@@ -1,0 +1,736 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import {
+	type AskAction,
+	type AskActionChanges,
+	askActionTitle,
+	capitalTerm,
+	prHostTerms,
+} from "@prismalens/contracts";
+import { Link } from "@tanstack/react-router";
+import {
+	ArrowRight,
+	ArrowUpFromLine,
+	Check,
+	CircleCheck,
+	Clock3,
+	Copy,
+	ExternalLink,
+	FileDiff,
+	FolderGit2,
+	GitBranch,
+	GitCommitHorizontal,
+	GitMerge,
+	GitPullRequest,
+	GitPullRequestDraft,
+	type LucideIcon,
+	MessageSquare,
+	Undo2,
+	UserRound,
+	X,
+} from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ActionButton } from "@/components/kit/ActionButton";
+import { DetailsCard } from "@/components/kit/DetailsCard";
+import type { DetailsRow } from "@/components/kit/details";
+import { fact } from "@/components/kit/fact";
+import { KitPopover } from "@/components/kit/Popover";
+import { Hint } from "@/components/shared/Hint";
+import { Button } from "@/components/ui/button";
+import {
+	type AskRequest,
+	actionButton,
+	actionHeading,
+	checksCount,
+	checksState,
+	counted,
+	isRequest,
+	isRisky,
+	openOnHost,
+} from "@/lib/ask-action";
+import { cn } from "@/lib/utils";
+
+const HOVER_MS = 150;
+const COPIED_MS = 1500;
+/** Rows a popover lists before it says how many more there are. */
+const LISTED = 8;
+/** An undo names its files on the card up to this many; past it they share one count. */
+const FILES_INLINE = 3;
+
+const ICON: Record<AskAction["kind"], [LucideIcon, string]> = {
+	merge: [GitMerge, "text-done"],
+	auto_merge_on: [GitMerge, "text-warn"],
+	auto_merge_off: [GitMerge, "text-text-3"],
+	mark_ready: [GitPullRequest, "text-ok"],
+	open_pr: [GitPullRequest, "text-ok"],
+	push: [ArrowUpFromLine, "text-ok"],
+	undo_turn: [Undo2, "text-warn"],
+};
+
+const dim = (v: ReactNode) => (
+	<span className="text-text-3 tabular-nums">{v}</span>
+);
+const baseName = (path: string) => path.split("/").pop() || path;
+
+/** `+42 −8`, each side only when it is known. */
+function Lines({ add, del }: { add?: number; del?: number }) {
+	if (add === undefined && del === undefined) return null;
+	return (
+		<span className="inline-flex gap-1 tabular-nums">
+			{add !== undefined && <span className="text-ok">+{add}</span>}
+			{!!del && <span className="text-danger">−{del}</span>}
+		</span>
+	);
+}
+
+/**
+ * One fact of the card that opens to what stands behind it: on a resting pointer, a press, a tap
+ * or Enter. A press keeps it open; opened by the pointer it never takes focus.
+ */
+function Ref({
+	label,
+	rows,
+	actions,
+	className,
+	testId,
+	children,
+}: {
+	/** What it shows, in words: the button's name and the popover's. */
+	label: string;
+	rows: DetailsRow[];
+	actions?: ReactNode;
+	className?: string;
+	testId: string;
+	children: ReactNode;
+}) {
+	const [open, setOpen] = useState(false);
+	const pinned = useRef(false);
+	const took = useRef(false);
+	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+	useEffect(() => () => clearTimeout(timer.current), []);
+	const later = (next: boolean) => (e: React.PointerEvent) => {
+		if (e.pointerType === "touch" || pinned.current) return;
+		clearTimeout(timer.current);
+		timer.current = setTimeout(() => setOpen(next), HOVER_MS);
+	};
+	const all: DetailsRow[] = actions
+		? [
+				...rows,
+				{
+					id: "actions",
+					group: "actions",
+					priority: 1,
+					label: "",
+					control: (
+						<div className="flex flex-wrap items-center gap-1 [&_a]:text-accent [&_button]:text-accent">
+							{actions}
+						</div>
+					),
+				},
+			]
+		: rows;
+	return (
+		<KitPopover
+			family="picker"
+			side="top"
+			label={label}
+			open={open}
+			onOpenChange={(next) => {
+				clearTimeout(timer.current);
+				pinned.current = next;
+				setOpen(next);
+			}}
+			trigger={
+				<button
+					type="button"
+					aria-label={label}
+					onPointerEnter={later(true)}
+					onPointerLeave={later(false)}
+					onClick={(e) => {
+						// Already open under the pointer: the press keeps it, where a toggle would close it.
+						if (!open || pinned.current) return;
+						e.preventDefault();
+						pinned.current = true;
+					}}
+					className={cn(
+						"inline-flex h-6 min-w-0 items-center gap-1 rounded-control px-1.5 whitespace-nowrap tabular-nums outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-surface-3 touch:h-11 [&_svg]:size-3.5 [&_svg]:shrink-0",
+						className,
+					)}
+					data-testid={testId}
+				>
+					{children}
+				</button>
+			}
+			contentProps={{
+				onPointerEnter: () => clearTimeout(timer.current),
+				onPointerLeave: later(false),
+				onOpenAutoFocus: (e) => {
+					took.current = pinned.current;
+					if (!pinned.current) e.preventDefault();
+				},
+				onCloseAutoFocus: (e) => {
+					if (!took.current) e.preventDefault();
+				},
+			}}
+		>
+			<DetailsCard rows={all} className="bg-transparent p-0" />
+		</KitPopover>
+	);
+}
+
+function OutLink({ href, children }: { href: string; children: string }) {
+	return (
+		<Button asChild variant="text" size="sm">
+			<a href={href} target="_blank" rel="noreferrer">
+				<ExternalLink aria-hidden />
+				{children}
+			</a>
+		</Button>
+	);
+}
+
+/** Copies one fact, and says so in place for a moment. */
+function CopyFact({ text, children }: { text: string; children: string }) {
+	const [copied, setCopied] = useState(false);
+	useEffect(() => {
+		if (!copied) return;
+		const t = setTimeout(() => setCopied(false), COPIED_MS);
+		return () => clearTimeout(t);
+	}, [copied]);
+	return (
+		<ActionButton
+			action="decision.copy"
+			ctx={{ title: text, copied: () => setCopied(true), facts: {} }}
+			variant="text"
+			size="sm"
+		>
+			{copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+			<span aria-live="polite">{copied ? "Copied" : children}</span>
+		</ActionButton>
+	);
+}
+
+/** The files, the first ones by name; the count stands for every file, listed or not. */
+function fileRows(c: AskActionChanges): DetailsRow[] {
+	const shown = c.files.slice(0, LISTED);
+	const more = (c.total ?? c.files.length) - shown.length;
+	return [
+		...shown.map(
+			(f): DetailsRow => ({
+				id: `file-${f.path}`,
+				group: "facts",
+				priority: 1,
+				icon: FileDiff,
+				label: baseName(f.path),
+				value: <Lines add={f.additions} del={f.deletions} />,
+			}),
+		),
+		...(more > 0
+			? [
+					{
+						id: "files-more",
+						group: "facts",
+						priority: 1,
+						label: counted(more, "more file"),
+						quiet: true,
+					} satisfies DetailsRow,
+				]
+			: []),
+	];
+}
+
+function ViewChanges({ threadId }: { threadId: string }) {
+	return (
+		<Button asChild variant="text" size="sm">
+			<Link
+				to="/threads/$id"
+				params={{ id: threadId }}
+				search={{ panel: "changes" }}
+			>
+				<FileDiff aria-hidden />
+				View changes
+			</Link>
+		</Button>
+	);
+}
+
+function ChangesRef({
+	changes: c,
+	threadId,
+}: {
+	changes: AskActionChanges | undefined;
+	threadId: string;
+}) {
+	const lines = c && (c.additions !== undefined || c.deletions !== undefined);
+	if (!c || (!lines && !c.total)) return null;
+	const words = [
+		c.total && counted(c.total, "file"),
+		c.additions !== undefined && `${c.additions} added`,
+		c.deletions !== undefined && `${c.deletions} removed`,
+	].filter(Boolean);
+	return (
+		<Ref
+			label={`Changes: ${words.join(", ")}`}
+			rows={fileRows(c)}
+			actions={<ViewChanges threadId={threadId} />}
+			className="text-body"
+			testId="ask-action-changes"
+		>
+			{lines ? (
+				<Lines add={c.additions} del={c.deletions} />
+			) : (
+				<>
+					<FileDiff aria-hidden className="text-text-3" />
+					{counted(c.total ?? 0, "file")}
+				</>
+			)}
+		</Ref>
+	);
+}
+
+const REVIEW: Record<
+	NonNullable<AskRequest["reviews"]>[number]["state"],
+	{ label: string; icon: LucideIcon; tone?: DetailsRow["tone"] }
+> = {
+	changes_requested: {
+		label: "Changes requested by",
+		icon: MessageSquare,
+		tone: "warn",
+	},
+	approved: { label: "Reviewed by", icon: UserRound, tone: "ok" },
+	commented: { label: "Commented on by", icon: MessageSquare },
+	requested: { label: "Waits for", icon: UserRound },
+};
+
+function requestRows(a: AskRequest): DetailsRow[] {
+	const row = { group: "facts", priority: 1 } as const;
+	const terms = prHostTerms(a.host);
+	const checks = a.checks;
+	const state = checksState(checks);
+	const rows: DetailsRow[] = [
+		a.kind === "mark_ready"
+			? { ...row, id: "state", icon: GitPullRequestDraft, label: "Draft" }
+			: {
+					...row,
+					id: "state",
+					icon: GitPullRequest,
+					tone: "ok",
+					label: "Open",
+				},
+	];
+	if (checks && state === "failing") {
+		const named = checks.failing.slice(0, LISTED);
+		rows.push(
+			...named.map(
+				(name): DetailsRow => ({
+					...row,
+					id: `check-${name}`,
+					icon: X,
+					tone: "danger",
+					label: name,
+					value: dim("Failed"),
+				}),
+			),
+		);
+		const rest = checks.failed - named.length;
+		if (rest > 0)
+			rows.push({
+				...row,
+				id: "checks-failed",
+				icon: X,
+				tone: "danger",
+				label: named.length
+					? `${rest} more ${rest === 1 ? terms.check : terms.checks}`
+					: capitalTerm(terms.checks),
+				value: dim(named.length ? "Failed" : `${rest} failed`),
+			});
+		const others = [
+			checks.passed && `${checks.passed} passed`,
+			checks.running && `${checks.running} running`,
+		].filter(Boolean);
+		if (others.length)
+			rows.push({
+				...row,
+				id: "checks-other",
+				icon: checks.running ? Clock3 : Check,
+				label: `Other ${terms.checks}`,
+				value: dim(others.join(", ")),
+			});
+	} else if (checks)
+		rows.push({
+			...row,
+			id: "checks",
+			icon: state === "running" ? Clock3 : Check,
+			...(state === "passing"
+				? { tone: "ok" as const }
+				: state === "running"
+					? { tone: "warn" as const }
+					: {}),
+			label: state ? capitalTerm(terms.checks) : `No ${terms.checks}`,
+			...(state === "running"
+				? { value: dim(`${checks.total - checks.running} of ${checks.total}`) }
+				: state === "passing" && checks.passed !== undefined
+					? { value: dim(`${checks.passed} of ${checks.total}`) }
+					: {}),
+		});
+	for (const [verdict, look] of Object.entries(REVIEW)) {
+		const who = a.reviews?.filter((r) => r.state === verdict) ?? [];
+		if (who.length)
+			rows.push({
+				...row,
+				id: `review-${verdict}`,
+				icon: look.icon,
+				tone: look.tone,
+				label: look.label,
+				value: (
+					<span className="block max-w-32 truncate text-text-3">
+						{who.map((r) => r.login).join(", ")}
+					</span>
+				),
+			});
+	}
+	if (a.changes?.total)
+		rows.push({
+			...row,
+			id: "files",
+			icon: FileDiff,
+			label: counted(a.changes.total, "file"),
+			value: <Lines add={a.changes.additions} del={a.changes.deletions} />,
+		});
+	return rows;
+}
+
+const CHECK_MARK = { failing: X, running: Clock3, passing: Check } as const;
+const CHECK_TONE = {
+	failing: "text-danger",
+	running: "text-warn",
+	passing: "text-ok",
+} as const;
+
+function RequestRef({ a }: { a: AskRequest }) {
+	const terms = prHostTerms(a.host);
+	const number = `${terms.numberPrefix}${a.number}`;
+	const state = checksState(a.checks);
+	const count = a.checks ? checksCount(a.checks) : null;
+	const Pr = a.kind === "mark_ready" ? GitPullRequestDraft : GitPullRequest;
+	const CheckIcon = state && CHECK_MARK[state];
+	const says = {
+		failing: `${count} ${count === "1" ? terms.check : terms.checks} failed`,
+		running: `${terms.checks} running, ${count?.replace("/", " of ")} done`,
+		passing: `${terms.checks} passed`,
+	};
+	return (
+		<Ref
+			label={[`${terms.short} ${number}`, state && says[state]]
+				.filter(Boolean)
+				.join(", ")}
+			rows={requestRows(a)}
+			actions={
+				<>
+					<OutLink href={a.url}>{openOnHost(a.host)}</OutLink>
+					<CopyFact text={a.url}>Copy link</CopyFact>
+				</>
+			}
+			className={cn(
+				"text-body",
+				state
+					? CHECK_TONE[state]
+					: a.kind === "mark_ready"
+						? "text-text-2"
+						: "text-ok",
+			)}
+			testId="ask-action-request"
+		>
+			<Pr aria-hidden />
+			{number}
+			{CheckIcon && (
+				<span className="ml-0.5 inline-flex items-center gap-0.5">
+					<CheckIcon aria-hidden />
+					{count}
+				</span>
+			)}
+		</Ref>
+	);
+}
+
+function BranchRef({
+	name,
+	rows,
+	actions,
+	label,
+	testId,
+}: {
+	name: string;
+	rows: DetailsRow[];
+	actions: ReactNode;
+	label: string;
+	testId: string;
+}) {
+	return (
+		<Ref
+			label={label}
+			rows={[
+				// The card may cut a long name; here it stands in full.
+				{
+					id: "branch",
+					group: "facts",
+					priority: 1,
+					icon: GitBranch,
+					mono: true,
+					lines: 2,
+					label: <span className="[overflow-wrap:anywhere]">{name}</span>,
+				},
+				...rows,
+			]}
+			actions={actions}
+			className="font-mono text-mono text-text-2 hover:text-text-1"
+			testId={testId}
+		>
+			<GitBranch aria-hidden />
+			<span className="max-w-44 truncate">{name}</span>
+		</Ref>
+	);
+}
+
+/** Head, how many commits arrive and as how many, then the branch they land on. */
+function Flow({ a }: { a: Exclude<AskAction, { kind: "undo_turn" }> }) {
+	const squash =
+		a.kind === "merge" || a.kind === "auto_merge_on"
+			? a.method === "squash"
+			: false;
+	const lands =
+		a.kind === "merge" || a.kind === "auto_merge_on"
+			? "text-done"
+			: a.kind === "push" || a.kind === "open_pr"
+				? "text-ok"
+				: "text-text-3";
+	const line = (
+		<i aria-hidden className="h-0.5 w-3.5 rounded-full bg-current" />
+	);
+	const commits =
+		a.commits && a.kind !== "open_pr" && a.kind !== "push" ? a.commits : null;
+	// A push lands on its own branch, so its card names no other.
+	const base = a.kind === "push" ? undefined : a.base;
+	return (
+		<span className="inline-flex min-w-0 flex-wrap items-center">
+			{a.head && (
+				<BranchRef
+					name={a.head}
+					label={`From ${a.head}`}
+					rows={
+						a.commits
+							? [
+									{
+										id: "commits",
+										group: "facts",
+										priority: 1,
+										icon: GitCommitHorizontal,
+										label: counted(a.commits, "commit"),
+									},
+								]
+							: []
+					}
+					actions={<CopyFact text={a.head}>Copy name</CopyFact>}
+					testId="ask-action-head"
+				/>
+			)}
+			{base && (
+				<span
+					className={cn("inline-flex items-center gap-1 text-meta", lands)}
+					data-testid="ask-action-flow"
+				>
+					{a.head && line}
+					{commits && (
+						<span className="inline-flex items-center gap-0.5 tabular-nums">
+							<span className="sr-only">
+								{counted(commits, "commit")}
+								{squash && commits > 1 ? " become 1" : ""}
+							</span>
+							<span aria-hidden>{commits}</span>
+							{squash && commits > 1 && (
+								<>
+									<ArrowRight aria-hidden className="size-2.5" />
+									<span aria-hidden>1</span>
+								</>
+							)}
+						</span>
+					)}
+					<ArrowRight aria-hidden className="size-4" />
+				</span>
+			)}
+			{base && (
+				<BranchRef
+					name={base}
+					label={`Into ${base}`}
+					rows={[
+						{
+							id: "repository",
+							group: "facts",
+							priority: 1,
+							icon: FolderGit2,
+							label: a.repository,
+						},
+					]}
+					actions={
+						a.repositoryUrl ? (
+							<OutLink href={a.repositoryUrl}>{openOnHost(a.host)}</OutLink>
+						) : null
+					}
+					testId="ask-action-base"
+				/>
+			)}
+		</span>
+	);
+}
+
+/** What an undo takes back: each file by name while they are few, else one count. */
+function UndoFiles({
+	a,
+	threadId,
+}: {
+	a: Extract<AskAction, { kind: "undo_turn" }>;
+	threadId: string;
+}) {
+	const c = a.changes;
+	if (!c) return null;
+	const total = c.total ?? c.files.length;
+	if (total > FILES_INLINE || c.files.length < total || !c.files.length)
+		return <ChangesRef changes={c} threadId={threadId} />;
+	return c.files.map((f) => (
+		<Ref
+			key={f.path}
+			label={f.path}
+			rows={[
+				{
+					id: "path",
+					group: "facts",
+					priority: 1,
+					icon: FileDiff,
+					mono: true,
+					lines: 2,
+					label: <span className="[overflow-wrap:anywhere]">{f.path}</span>,
+				},
+			]}
+			actions={<ViewChanges threadId={threadId} />}
+			className="font-mono text-mono text-text-2 hover:text-text-1"
+			testId="ask-action-file"
+		>
+			<FileDiff aria-hidden />
+			<span className="max-w-44 truncate">{baseName(f.path)}</span>
+			<Lines add={f.additions} del={f.deletions} />
+		</Ref>
+	));
+}
+
+const APPROVE_ICON: Partial<Record<AskAction["kind"], LucideIcon>> = {
+	auto_merge_on: Clock3,
+	mark_ready: CircleCheck,
+};
+
+/**
+ * An approval drawn from what it would do: the same card in the thread's dock and beside a
+ * sidebar row. Every fact on it is one the host gave; an absent one is not drawn.
+ */
+export function AskActionCard({
+	action: a,
+	threadId,
+	why,
+	busy,
+	variant = "primary",
+	keys,
+	corner,
+	onApprove,
+	onDecline,
+	testIds,
+}: {
+	action: AskAction;
+	threadId: string;
+	/** Why it asked, on the action's mark. */
+	why?: string;
+	busy: boolean;
+	variant?: "primary" | "secondary";
+	/** The keys its host answers by; the buttons only name them. */
+	keys: { approve: string; decline: string };
+	/** The host's own controls at the top right: the dock's pager and fold. */
+	corner?: ReactNode;
+	/** Absent when this ask takes no once-only yes. */
+	onApprove?: () => void;
+	onDecline: () => void;
+	testIds: { approve: string; decline: string };
+}) {
+	const [Icon, tone] = ICON[a.kind];
+	const Do = APPROVE_ICON[a.kind] ?? Icon;
+	const risky = isRisky(a);
+	const mark = <Icon className={cn("size-4 stroke-[1.75]", tone)} />;
+	return (
+		<section
+			aria-label={askActionTitle(a)}
+			className="flex min-w-0 flex-col gap-2"
+			data-testid="ask-action"
+			data-action={a.kind}
+		>
+			<header className="flex min-w-0 items-center gap-2">
+				{why ? (
+					<Hint label={why}>
+						<span role="img" aria-label={why} className="shrink-0">
+							{mark}
+						</span>
+					</Hint>
+				) : (
+					<span aria-hidden className="shrink-0">
+						{mark}
+					</span>
+				)}
+				<strong
+					dir="auto"
+					className="line-clamp-2 min-w-0 text-title font-semibold text-text-1 [overflow-wrap:anywhere]"
+					data-testid="ask-action-title"
+					{...fact("cause")}
+				>
+					{actionHeading(a)}
+				</strong>
+				{isRequest(a) && <RequestRef a={a} />}
+				{corner && <span className="ml-auto shrink-0">{corner}</span>}
+			</header>
+			<div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+				{a.kind === "undo_turn" ? (
+					<UndoFiles a={a} threadId={threadId} />
+				) : (
+					<>
+						<Flow a={a} />
+						<ChangesRef changes={a.changes} threadId={threadId} />
+					</>
+				)}
+				<span className="ml-auto flex gap-1.5 max-sm:w-full max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1">
+					<Hint label="Decline" keys={[keys.decline]}>
+						<Button
+							variant="secondary"
+							disabled={busy}
+							onClick={onDecline}
+							aria-keyshortcuts={keys.decline}
+							data-testid={testIds.decline}
+						>
+							Decline
+						</Button>
+					</Hint>
+					{onApprove && (
+						<Hint label={askActionTitle(a)} keys={[keys.approve]}>
+							<Button
+								variant={risky ? "danger" : variant}
+								className={cn(risky && "ring-1 ring-current ring-inset")}
+								disabled={busy}
+								onClick={onApprove}
+								aria-keyshortcuts={keys.approve}
+								data-testid={testIds.approve}
+							>
+								<Do aria-hidden />
+								{actionButton(a)}
+							</Button>
+						</Hint>
+					)}
+				</span>
+			</div>
+		</section>
+	);
+}

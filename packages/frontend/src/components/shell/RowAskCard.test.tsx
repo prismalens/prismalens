@@ -86,6 +86,46 @@ describe("RowAsk, the ask card", () => {
 	const text = (id: string) =>
 		host.querySelector(`[data-testid="${id}"]`)?.textContent;
 
+	it("draws an ask that names its action as the thread's own card does, and answers it from there", async () => {
+		const approve = vi.fn();
+		const decline = vi.fn();
+		await act(async () =>
+			root.render(
+				createElement(RowAsk, {
+					state: {
+						ask: {
+							...ask,
+							permission: {
+								toolKind: "other",
+								options: [],
+								action: { kind: "undo_turn", turn: 3 },
+							},
+						} as PendingAsk,
+						busy: false,
+						onHost: true,
+						approve,
+						decline,
+					} as unknown as RowAskState,
+					ended: false,
+					accessLevel: "supervised",
+					now: Date.parse("2026-11-12T12:00:00.000Z"),
+					count: 1,
+					openHref: () => {},
+				}),
+			),
+		);
+		const q = (id: string) =>
+			host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+		expect(q("ask-action-title")?.textContent).toBe("Turn 3");
+		expect(q("row-ask-why")).toBeNull();
+		expect(host.textContent).not.toContain("Run the migration");
+		expect(q("row-ask-approve")?.textContent).toBe("Undo turn");
+		await act(async () => q("row-ask-approve")?.click());
+		expect(approve).toHaveBeenCalledTimes(1);
+		await act(async () => q("row-ask-decline")?.click());
+		expect(decline.mock.calls).toEqual([[]]);
+	});
+
 	it("says our rule and the thread's mode beside the agent's message, which carries the agent's name", async () => {
 		const passedOn = {
 			...ask,

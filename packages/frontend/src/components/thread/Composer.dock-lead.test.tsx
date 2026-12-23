@@ -239,7 +239,7 @@ async function typeFeedback(text: string) {
 }
 
 describe("composer dock lead (#1345)", () => {
-	it("makes Allow once the only primary when a waiting ask is docked and the composer is empty", async () => {
+	it("makes Approve the only primary when a waiting ask is docked and the composer is empty", async () => {
 		await renderComposer({
 			dock: (
 				<AskDock
@@ -255,7 +255,7 @@ describe("composer dock lead (#1345)", () => {
 		expect(primaryControls(box)).toEqual(["ask-dock-allow"]);
 	});
 
-	it("hands primary to Send and demotes Allow once to secondary once feedback is typed", async () => {
+	it("hands primary to Send and demotes Approve to secondary once feedback is typed", async () => {
 		await renderComposer({
 			dock: (
 				<AskDock
@@ -293,43 +293,6 @@ describe("composer dock lead (#1345)", () => {
 		expect(q("ask-dock-allow")?.getAttribute("data-variant")).toBe("primary");
 	});
 
-	it("makes Deny with a reason submit primary when empty and secondary once typed", async () => {
-		await renderComposer({
-			dock: (
-				<AskDock
-					asks={[PERMISSION_ASK]}
-					threadId={THREAD}
-					agent="Claude Code"
-				/>
-			),
-		});
-		await act(async () => {
-			q("ask-dock-deny-reason")?.click();
-		});
-		const reasonInput = q("ask-dock-reason");
-		expect(reasonInput).not.toBeNull();
-		const denySubmit = reasonInput
-			?.closest("form")
-			?.querySelector<HTMLButtonElement>('button[type="submit"]');
-		expect(denySubmit?.textContent).toBe("Deny");
-
-		const box = q("composer-box") as HTMLElement;
-		expect(denySubmit?.getAttribute("data-variant")).toBe("primary");
-		expect(q("composer-send")?.getAttribute("data-variant")).toBe("secondary");
-		expect(
-			Array.from(
-				box.querySelectorAll<HTMLElement>(
-					'[data-variant="primary"], [data-variant="default"]',
-				),
-			),
-		).toEqual([denySubmit]);
-
-		await typeFeedback("Use staging instead");
-		expect(q("composer-send")?.getAttribute("data-variant")).toBe("primary");
-		expect(denySubmit?.getAttribute("data-variant")).toBe("secondary");
-		expect(primaryControls(box)).toEqual(["composer-send"]);
-	});
-
 	it("keeps Send primary when a lone single-select question is docked and the composer is empty", async () => {
 		await renderComposer({
 			dock: (
@@ -351,7 +314,7 @@ describe("composer dock lead (#1345)", () => {
 		expect(primaryControls(box)).toEqual(["composer-send"]);
 	});
 
-	it("makes Answer primary when a multi-select question is docked and the composer is empty", async () => {
+	it("makes Send in the card primary when a multi-select question is docked and the composer is empty", async () => {
 		await renderComposer({
 			dock: (
 				<AskDock
@@ -374,7 +337,7 @@ describe("composer dock lead (#1345)", () => {
 		expect(primaryControls(box)).toEqual(["composer-send"]);
 	});
 
-	it("makes Answer primary when a multi-question ask is docked and the composer is empty", async () => {
+	it("makes Send in the card primary when a multi-question ask is docked and the composer is empty", async () => {
 		await renderComposer({
 			dock: (
 				<AskDock
