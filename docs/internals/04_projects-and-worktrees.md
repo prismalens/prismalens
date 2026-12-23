@@ -43,4 +43,4 @@ A project is a folder the user added: usually a git repository, sometimes a plai
 
 ## Names
 
-The UI says "project"; the database, routes and files say "repository". A project can hold several repositories.
+The UI says "project"; the database, routes and files say "repository". Services, from the alert side, can still link several repositories.
