@@ -143,6 +143,11 @@ import { formatClock, formatDayClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { deriveTranscript } from "@/lib/investigation-events";
 import { lazyPart, useAfterFirstContent, useAfterFirstPaint } from "@/lib/lazy";
+import {
+	keepThreadView,
+	type ReadingPlace,
+	threadView,
+} from "@/lib/reading-place";
 import { openAsksOf } from "@/lib/run-asks";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { deriveSubagents } from "@/lib/subagents";
@@ -192,7 +197,7 @@ import {
 } from "./session/StopDocks";
 import { usePageSlots } from "./slots";
 import { headerPr, PrSurface, ThreadPrChip } from "./ThreadPrChip";
-import { threadLanding } from "./thread-landing";
+import { itemFromHash, threadLanding } from "./thread-landing";
 import { useRewind } from "./use-rewind";
 import { useSentSwitch } from "./use-sent-switch";
 import { useTranscriptJumps } from "./use-transcript-jumps";
@@ -399,7 +404,10 @@ export function ThreadPage({ id }: { id: string }) {
 	// then (#1101 category 12).
 	const afterFirst = useAfterFirstContent();
 	const transcriptWaits = !afterFirst && firstContentOf() === "diff";
-	const [landing] = useState(threadLanding);
+	const [landing] = useState(() => threadLanding(id));
+	// A link goes to its item; without one, a thread left mid-way reopens at that place.
+	const [linked] = useState(itemFromHash);
+	const [leftAt] = useState(() => (linked ? null : threadView(id).place));
 	// With no link, the thread opens at its first unseen event (#1101 category 3).
 	const run = useInvestigationRun(id, {
 		windowed: landing,
@@ -422,7 +430,12 @@ export function ThreadPage({ id }: { id: string }) {
 	const navigate = useNavigate();
 	const panelOpen = !!search.panel;
 	const [browserOpened, setBrowserOpened] = useState(false);
-	const [openSteps, setOpenSteps] = useState<ReadonlySet<number>>(new Set());
+	const [openSteps, setOpenSteps] = useState(() => threadView(id).steps);
+	useEffect(() => keepThreadView(id, { steps: openSteps }), [id, openSteps]);
+	const keepPlace = useCallback(
+		(place: ReadingPlace | null) => keepThreadView(id, { place }),
+		[id],
+	);
 	const [subagentId, setSubagentId] = useState<string | null>(null);
 	const [draft, setDraft] = useState("");
 	// Why a rewind kept its edited text in the box unsent; it goes when the box empties.
@@ -652,9 +665,9 @@ export function ThreadPage({ id }: { id: string }) {
 	const jumps = useTranscriptJumps(
 		win,
 		run.steps,
-		landing.at ?? win?.landing ?? undefined,
+		leftAt ? undefined : (linked ?? win?.landing ?? undefined),
 		setOpenSteps,
-		!!landing.at,
+		!!linked,
 	);
 	const steps = useMemo(
 		() => ({
@@ -889,7 +902,6 @@ export function ThreadPage({ id }: { id: string }) {
 						trimmed: win.trimmed,
 						hasAfter: win.hasAfter,
 						edges: win.edges,
-						change: win.change,
 						onBefore: () => void win.loadBefore(),
 						onAfter: () => void win.loadAfter(),
 						folded: win.folded,
@@ -905,9 +917,19 @@ export function ThreadPage({ id }: { id: string }) {
 						lost: win.lost,
 						fullFor: jumps.fullFor,
 						divider,
+						left: leftAt,
+						onPlace: keepPlace,
 					}
 				: undefined,
-		[win, jumps.target, jumps.setRange, jumps.fullFor, divider],
+		[
+			win,
+			jumps.target,
+			jumps.setRange,
+			jumps.fullFor,
+			divider,
+			leftAt,
+			keepPlace,
+		],
 	);
 	const decided = useMemo(() => decidedForYou(run.events), [run.events]);
 	const agentSaid = useMemo(() => {

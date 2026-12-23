@@ -28,6 +28,8 @@ vi.mock("virtua", () => ({
 		virtualizer.onScrollEnd = onScrollEnd;
 		useImperativeHandle(ref, () => ({
 			scrollToIndex: () => virtualizer.jump(),
+			getItemSize: () => 40,
+			viewportSize: 800,
 		}));
 		return null;
 	}),
@@ -49,7 +51,7 @@ it.each([
 		viewport: 400,
 		distance: 101,
 		follows: false,
-		badge: "1 new",
+		badge: "New messages",
 		nativeFirst: true,
 	},
 	{
@@ -63,21 +65,21 @@ it.each([
 		viewport: 800,
 		distance: 201,
 		follows: false,
-		badge: "1 new",
+		badge: "New messages",
 		nativeFirst: true,
 	},
 	{
 		viewport: 800,
 		distance: 201,
 		follows: false,
-		badge: "1 new",
+		badge: "New messages",
 		nativeFirst: false,
 	},
 	{
 		viewport: 250,
 		distance: 90,
 		follows: false,
-		badge: "1 new",
+		badge: "New messages",
 		nativeFirst: true,
 		transition: "dock-close",
 	},
@@ -93,7 +95,7 @@ it.each([
 		viewport: 400,
 		distance: 200,
 		follows: false,
-		badge: "1 new",
+		badge: "New messages",
 		nativeFirst: true,
 		transition: "message-jump",
 	},
@@ -118,7 +120,6 @@ it.each([
 			hasAfter: false,
 			trimmed: false,
 			edges: { before: "idle", after: "idle" },
-			change: "replace",
 			onBefore: vi.fn(),
 			onAfter: vi.fn(),
 			folded: new Map(),

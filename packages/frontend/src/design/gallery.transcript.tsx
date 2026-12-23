@@ -1602,36 +1602,31 @@ export const transcriptGallery: GallerySection[] = [
 				<div className={GRID}>
 					<Stage id="remote-fold-idle" caption="A turn the page sent folded">
 						<ol className="m-0 list-none p-0">
-							<RemoteFoldToggle fold={REMOTE} onOpen={async () => {}} />
+							<RemoteFoldToggle fold={REMOTE} state="idle" onOpen={() => {}} />
 						</ol>
 					</Stage>
 					<Stage id="remote-fold-failed" caption="With failed steps">
 						<ol className="m-0 list-none p-0">
 							<RemoteFoldToggle
 								fold={{ ...REMOTE, failed: 2 }}
-								onOpen={async () => {}}
+								state="idle"
+								onOpen={() => {}}
 							/>
 						</ol>
 					</Stage>
 					<Stage id="remote-fold-loading" caption="Opening: reading the turn">
-						<Pressed selector='[data-testid="turn-fold-remote"]'>
-							<ol className="m-0 list-none p-0">
-								<RemoteFoldToggle
-									fold={REMOTE}
-									onOpen={() => new Promise<void>(() => {})}
-								/>
-							</ol>
-						</Pressed>
+						<ol className="m-0 list-none p-0">
+							<RemoteFoldToggle
+								fold={REMOTE}
+								state="loading"
+								onOpen={() => {}}
+							/>
+						</ol>
 					</Stage>
 					<Stage id="remote-fold-error" caption="The read failed: Retry">
-						<Pressed selector='[data-testid="turn-fold-remote"]'>
-							<ol className="m-0 list-none p-0">
-								<RemoteFoldToggle
-									fold={REMOTE}
-									onOpen={() => Promise.reject(new Error("offline"))}
-								/>
-							</ol>
-						</Pressed>
+						<ol className="m-0 list-none p-0">
+							<RemoteFoldToggle fold={REMOTE} state="error" onOpen={() => {}} />
+						</ol>
 					</Stage>
 				</div>
 			</div>
@@ -1739,7 +1734,6 @@ export const transcriptGallery: GallerySection[] = [
 						kind: "choice",
 						key: "c1",
 						choice: "us-east-2",
-						next: "sent to the agent",
 					},
 				])}
 				{shot({ id: "question-other", title: "You wrote your own answer" }, [
@@ -1747,7 +1741,6 @@ export const transcriptGallery: GallerySection[] = [
 						kind: "choice",
 						key: "c2",
 						choice: "Other: use the replica in eu-west-1",
-						next: "sent to the agent",
 					},
 				])}
 				{shot({ id: "question-superseded", title: "Replaced by an edit" }, [

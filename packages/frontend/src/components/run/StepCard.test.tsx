@@ -7,6 +7,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ThemeProvider } from "@/lib/providers/theme-provider";
 import { terminalStore } from "@/lib/terminal/store";
 import type { RunStep } from "./run-steps";
 import { StepCard } from "./StepCard";
@@ -29,7 +30,12 @@ beforeEach(() => {
 	// The app root provides tooltips; the step's terminal icon has a hint.
 	const inner = createRoot(container);
 	root = {
-		render: (node) => inner.render(<TooltipProvider>{node}</TooltipProvider>),
+		render: (node) =>
+			inner.render(
+				<ThemeProvider>
+					<TooltipProvider>{node}</TooltipProvider>
+				</ThemeProvider>,
+			),
 		unmount: () => inner.unmount(),
 	} as Root;
 });
