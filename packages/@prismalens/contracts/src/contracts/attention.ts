@@ -11,7 +11,6 @@ import {
 	AttentionEventsInputSchema,
 	AttentionEventsSchema,
 	AttentionThreadSchema,
-	AwayViewSchema,
 	DeliveryClientSchema,
 	DeliverySchema,
 	FollowInputSchema,
@@ -74,17 +73,6 @@ export const attentionContract = {
 		})
 		.input(z.object({ ids: z.array(z.string().uuid()).min(1).max(100) }))
 		.output(z.array(AttentionThreadSchema)),
-
-	/** GET /attention/away */
-	away: oc
-		.route({
-			method: "GET",
-			path: "/attention/away",
-			summary: "What changed since the operator was last here",
-			tags: ["attention"],
-		})
-		.input(z.object({}))
-		.output(AwayViewSchema),
 
 	/** GET /threads/:id/read — the read position, before this visit advances it */
 	threadRead: oc

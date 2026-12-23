@@ -21,7 +21,6 @@ import {
 	AttentionKindSchema,
 	type AttentionSignal,
 	type AttentionThread,
-	type AwayView,
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	DEFAULT_NOTIFY_PREFS,
@@ -63,8 +62,6 @@ const FRESH_MS = 2 * 60_000;
 const TICK_MS = 20_000;
 /** No visible tab for this long starts a new "away". */
 export const AWAY_GAP_MS = 15 * 60_000;
-/** Away this long, Home shows a card per thread instead of a line. */
-export const LONG_GAP_MS = 2 * 60 * 60_000;
 const STILL_GOING: ThreadStatus[] = [
 	"working",
 	"waiting",
@@ -686,35 +683,6 @@ export class AttentionService
 		});
 		if (count) liveChanges.noteTopic("attention");
 		return count;
-	}
-
-	async away(): Promise<AwayView> {
-		const activity = await this.activity();
-		const rows = await this.prisma.attentionEvent.findMany({
-			where: { readAt: null, investigation: { archivedAt: null } },
-			orderBy: { createdAt: "desc" },
-			take: 200,
-		});
-		const events = await this.views(rows);
-		// One group per thread: a started thread is a sibling, never rolled into its starter (#1101 cat 3).
-		const byThread = new Map<string, AttentionEvent[]>();
-		for (const e of events)
-			byThread.set(e.thread.id, [...(byThread.get(e.thread.id) ?? []), e]);
-		const groups: AwayView["groups"] = [...byThread.values()].flatMap((list) =>
-			list[0]
-				? [
-						{
-							root: list[0].thread,
-							threads: [{ thread: list[0].thread, events: list }],
-						},
-					]
-				: [],
-		);
-		return {
-			since: activity.awaySince,
-			long: activity.gapMs >= LONG_GAP_MS,
-			groups,
-		};
 	}
 
 	private async views(
