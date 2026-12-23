@@ -133,6 +133,10 @@ export class ThreadsController {
 					requireOperate(context.request);
 					return this.threads
 						.start(input, undefined, signal)
+						.then(async (started) => ({
+							...started,
+							groupId: await this.threads.groupIdOf(started.investigationId),
+						}))
 						.catch((error: unknown) => {
 							if (signal?.aborted && error === signal.reason)
 								throw new ORPCError("CLIENT_CLOSED_REQUEST");

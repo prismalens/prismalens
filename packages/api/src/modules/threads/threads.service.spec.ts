@@ -620,6 +620,7 @@ describe("ThreadsController (#1020)", () => {
 		const threads = {
 			start: vi.fn(async () => ({ investigationId: RUN })),
 			list: vi.fn(async () => []),
+			groupIdOf: vi.fn(async () => null),
 		};
 		const attachments = {
 			uploadDraft: vi.fn(async () => ({ id: "a" })),
