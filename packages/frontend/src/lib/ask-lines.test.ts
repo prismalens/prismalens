@@ -66,6 +66,8 @@ describe("ask-lines (#1101 category 8)", () => {
 				permission: { why, options: [], toolKind: "act" },
 			});
 		expect(whyAsked(levelAsk("level"), "supervised")).toBe("Asked because this thread runs in Ask always.");
+		// No stored level asks as Ask always does.
+		expect(whyAsked(levelAsk("level"), null)).toBe("Asked because this thread runs in Ask always.");
 		expect(whyAsked(levelAsk("not_an_edit"), "auto-edits")).toBe("Asked because Auto-accept edits runs only file edits by itself.");
 		expect(whyAsked(levelAsk("auto_passed_on"), "auto")).toBe("Asked because Auto's review left this action to you.");
 
