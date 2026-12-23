@@ -3,7 +3,7 @@
 
 import { defineKind, guard } from "@prismalens/registry";
 import type { SurfaceId } from "@/components/kit/actions";
-import type { SettingsTab } from "@/components/settings/SettingsFrame";
+import type { SettingsTab } from "@/components/settings/settings-sections";
 import { defineSetting } from "../defines";
 import { drawnOnItsPage, labelled } from "../guards";
 import { dottedId, text, z } from "./schema";

@@ -5,9 +5,8 @@ import type { HTMLAttributes, ReactNode, Ref } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * A row of a settings pool (#673 w4): `[lead] [label / meta]
- * [trailing]`, at least 64 px, label 13/600, meta 12 px in two lines at most
- * inside 36rem, the control right and centred; a hairline between rows.
+ * A row of a list (design/GUIDELINES.md): `[lead] [label / meta] [trailing]`, 50 px, the
+ * meta in two lines at most, the control right and centred; a hairline between rows.
  */
 export function Row({
 	lead,
@@ -29,7 +28,7 @@ export function Row({
 	trailing?: ReactNode;
 	/** Full width under the row: an input that needs the room, an error. */
 	below?: ReactNode;
-	/** On a phone the trailing control drops under the label. */
+	/** On a phone a trailing control too wide for the label's line drops under it. */
 	stackOnPhone?: boolean;
 	/** Show every line of `meta`: for text the row exists to show, such as a search result's sentence. */
 	wholeMeta?: boolean;
@@ -45,9 +44,8 @@ export function Row({
 			{...surface}
 			id={anchor}
 			className={cn(
-				"flex min-h-16 min-w-0 flex-col justify-center border-t border-hairline py-3 first:border-t-0",
-				anchor &&
-					"scroll-mt-24 data-landed:-mx-4 data-landed:rounded-control data-landed:bg-surface-3 data-landed:px-4",
+				"relative flex min-h-[50px] min-w-0 flex-col justify-center py-[7px] after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:h-px after:bg-hairline first:after:hidden",
+				anchor && "scroll-mt-24 data-landed:bg-surface-2",
 				className,
 			)}
 			data-testid={testId}
@@ -55,7 +53,7 @@ export function Row({
 			<div
 				className={cn(
 					"flex min-w-0 items-center gap-4",
-					stackOnPhone && "max-sm:flex-col max-sm:items-stretch max-sm:gap-2",
+					stackOnPhone && "max-sm:flex-wrap max-sm:gap-y-1",
 				)}
 			>
 				{lead && (
@@ -63,12 +61,19 @@ export function Row({
 						{lead}
 					</span>
 				)}
-				<div className="min-w-0 max-w-[36rem] flex-1">
-					<div className="text-heading text-text-1">{label}</div>
+				<div
+					className={cn(
+						"min-w-0 max-w-[36rem] flex-1",
+						stackOnPhone && "max-sm:basis-40",
+					)}
+				>
+					<div data-row-label="" className="text-body font-medium text-text-1">
+						{label}
+					</div>
 					{meta && (
 						<div
 							className={cn(
-								"mt-0.5 text-meta text-text-2",
+								"text-meta text-text-3 wrap-anywhere",
 								!wholeMeta && "line-clamp-2",
 							)}
 						>
@@ -77,7 +82,7 @@ export function Row({
 					)}
 				</div>
 				{trailing && (
-					<div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:shrink-0 sm:flex-nowrap sm:justify-end">
+					<div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 sm:shrink-0 sm:flex-nowrap has-[[role=combobox]:last-child]:-mr-2">
 						{trailing}
 					</div>
 				)}
@@ -87,7 +92,7 @@ export function Row({
 	);
 }
 
-/** A settings pool: one step above the canvas, radius 10, rows inside 16 px. */
+/** A list of rows on the page itself; no box. */
 export function Pool({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-	return <div data-pool="" className={cn("pool px-4", className)} {...props} />;
+	return <div className={className} {...props} />;
 }

@@ -401,10 +401,10 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(results.nth(1)).toContainText("Nightly flush job");
 	});
 
-	test("f. Search opens with the sidebar hidden, on Settings, and reaches the terminal", async ({
+	test("f. Search opens with the sidebar hidden, reaches the terminal, and offers none on Settings", async ({
 		page,
 	}) => {
-		await page.goto("/settings");
+		await page.goto("/new");
 		await hydrated(page);
 		await page.keyboard.press("[");
 		await expect(page.getByTestId("sidebar")).toHaveCount(0);
@@ -417,20 +417,30 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page.getByTestId("thread-search")).toBeHidden();
 		await page.getByTestId("sidebar-show").click();
 
+		const terminal = page
+			.getByTestId("panel-bottom")
+			.getByTestId("terminal-panel");
+		await page.keyboard.press("Control+k");
+		await page.getByTestId("thread-search-input").fill("term");
+		await page.getByTestId("thread-search-action-terminal").click();
+		await expect(terminal).toBeVisible();
+
 		await page.getByTestId("nav-settings").click();
 		await expect(page.getByTestId("settings-frame")).toBeVisible({
 			timeout: 15_000,
 		});
-		// Settings keeps the same sidebar: no separate back bar.
-		await expect(page.getByTestId("sidebar")).toBeVisible();
-		await expect(page.getByTestId("settings-back")).toHaveCount(0);
+		await expect(page.getByTestId("sidebar")).toBeHidden();
+		await expect(terminal).toBeHidden();
 		await page.keyboard.press("Control+k");
 		await expect(page.getByTestId("thread-search")).toBeVisible();
-		await page.getByTestId("thread-search-input").fill("term");
-		await page.getByTestId("thread-search-action-terminal").click();
-		await expect(
-			page.getByTestId("panel-bottom").getByTestId("terminal-panel"),
-		).toBeVisible();
+		// An action that is offered proves the list is drawn before the absent one is read.
+		await page.getByTestId("thread-search-input").fill("sheet");
+		await expect(page.getByTestId("thread-search-action-help")).toBeVisible();
+		await page.getByTestId("thread-search-input").fill("terminal");
+		await expect(page.getByTestId("thread-search-action-help")).toBeHidden();
+		await expect(page.getByTestId("thread-search-action-terminal")).toHaveCount(
+			0,
+		);
 	});
 
 	test("h. Settings sets how many quiet days settle a thread", async ({

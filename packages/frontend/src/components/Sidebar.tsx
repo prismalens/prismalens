@@ -20,6 +20,7 @@ import {
 	SquarePen,
 } from "lucide-react";
 import {
+	Activity,
 	type ComponentProps,
 	useCallback,
 	useEffect,
@@ -54,6 +55,7 @@ import { SIDEBAR_FULL } from "@/hooks/use-media-query";
 import { useOperator } from "@/hooks/use-operator";
 import { useAppCommand } from "@/lib/app-commands";
 import { Yielding } from "@/lib/lazy";
+import { managing } from "@/lib/managing";
 import { GO_SHORTCUTS, goCaps } from "@/lib/places";
 import { SIDEBAR_NOTICES_ID } from "@/lib/restart-notice";
 import { capped, needsWords } from "@/lib/thread-list";
@@ -120,22 +122,27 @@ function Shell({ pathname }: { pathname: string }) {
 			?.focus({ preventScroll: true });
 	}, [hidden]);
 	useBreathePhase();
-	useFoldKey(toggleSidebar, true);
+	const away = managing(pathname);
+	useFoldKey(toggleSidebar, !away);
 	return (
 		<SearchHost enabled={signedIn}>
-			{hidden ? (
+			{hidden && !away && (
 				<ShowSidebar onShow={toggleSidebar} signedIn={signedIn} />
-			) : (
-				<aside
-					className="fixed bottom-0 left-0 top-0 z-40 hidden w-(--sidebar-w) flex-col bg-sidebar after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-hairline md:flex"
-					data-testid="sidebar"
-				>
-					<MainBar
-						pathname={pathname}
-						signedIn={signedIn}
-						onHide={toggleSidebar}
-					/>
-				</aside>
+			)}
+			{/* Away, the bar is out of reach and runs nothing, but keeps its folds for the way back. */}
+			{!hidden && (
+				<Activity mode={away ? "hidden" : "visible"}>
+					<aside
+						className="fixed bottom-0 left-0 top-0 z-40 hidden w-(--sidebar-w) flex-col bg-sidebar after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-hairline md:flex [[data-managing]_&]:hidden"
+						data-testid="sidebar"
+					>
+						<MainBar
+							pathname={pathname}
+							signedIn={signedIn}
+							onHide={toggleSidebar}
+						/>
+					</aside>
+				</Activity>
 			)}
 			<PhoneStrip pathname={pathname} signedIn={signedIn} />
 		</SearchHost>

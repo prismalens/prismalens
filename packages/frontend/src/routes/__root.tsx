@@ -17,9 +17,15 @@ import {
 	useRouterState,
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
-import { useEffect } from "react";
+import {
+	type CSSProperties,
+	type ReactNode,
+	useEffect,
+	useLayoutEffect,
+} from "react";
 import { UnreadProvider } from "@/components/attention/UnreadProvider";
 import { Sidebar } from "@/components/Sidebar";
+import { useLastWorkingPage } from "@/components/settings/use-leave";
 import { FaultNotice } from "@/components/shell/Fault";
 import { ReconnectLine } from "@/components/shell/ReconnectLine";
 import { SearchAddress } from "@/components/shell/SearchAddress";
@@ -32,6 +38,7 @@ import { desktopBridge } from "@/lib/desktop";
 import { EARLY_KEYS_SCRIPT } from "@/lib/early-keys";
 import { EARLY_FETCH_SCRIPT } from "@/lib/first-paint";
 import { useLateFonts } from "@/lib/late-fonts";
+import { MANAGING, managing } from "@/lib/managing";
 import { ThemeProvider } from "@/lib/providers/theme-provider";
 import { DEFAULT_THEME, SYSTEM_DARK, THEME_COOKIE } from "@/lib/theme";
 import { useTitleRowEdges } from "@/lib/title-row";
@@ -53,6 +60,7 @@ var g=function(n){var m=document.cookie.match(new RegExp('(^|; )'+n+'=([^;]*)'))
 var e=document.documentElement;
 var c=g(${JSON.stringify(THEME_COOKIE)});var t=c==='light'?'light':c==='system'?(window.matchMedia(${JSON.stringify(SYSTEM_DARK)}).matches?'dark':'light'):${JSON.stringify(DEFAULT_THEME)};
 e.classList.remove('light','dark');e.classList.add(t);
+if(${MANAGING}.test(location.pathname))e.setAttribute('data-managing','');
 var d=window.prismalensDesktop;if(d)e.setAttribute('data-desktop',d.platform);
 try{var l=JSON.parse(localStorage.getItem('pl.layout')||'{}');var b=l.sidebar||(l.sidebarFolded?'folded':'full');if(b==='folded')e.setAttribute('data-sidebar-folded','');if(b==='hidden')e.setAttribute('data-sidebar-hidden','');}catch(_){}
 if(g(${JSON.stringify(FONT_COOKIE)})==='system'){e.style.setProperty('--font-sans',${JSON.stringify(SYSTEM_FONT_STACK)});e.setAttribute('data-font','system');}
@@ -104,6 +112,26 @@ function RouteOutlet() {
 	return useHydrated() ? <Outlet /> : null;
 }
 
+/** Everything measures the left bar by `--sidebar-w`; a managing page has none. */
+function AppFrame({ children }: { children: ReactNode }) {
+	const hydrated = useHydrated();
+	const away =
+		useRouterState({ select: (s) => managing(s.location.pathname) }) &&
+		hydrated;
+	// Before hydration the prepaint mark hides the prerendered bar; the route decides from here on.
+	useLayoutEffect(() => {
+		if (hydrated) document.documentElement.removeAttribute("data-managing");
+	}, [hydrated]);
+	return (
+		<div
+			className="min-h-dvh bg-canvas text-text-1"
+			style={away ? ({ "--sidebar-w": "0px" } as CSSProperties) : undefined}
+		>
+			{children}
+		</div>
+	);
+}
+
 function RootLayout() {
 	const router = useRouter();
 	useEffect(
@@ -122,6 +150,8 @@ function RootLayout() {
 			}),
 		[router],
 	);
+	// Not in the page layout: the sidebar can be used before that has loaded.
+	useLastWorkingPage();
 	useTitleRowEdges();
 	useLateFonts();
 	return (
@@ -134,7 +164,7 @@ function RootLayout() {
 					<QueryClientProvider client={queryClient}>
 						<Toaster>
 							<UnreadProvider>
-								<div className="min-h-dvh bg-canvas text-text-1">
+								<AppFrame>
 									<Sidebar />
 									<main className="min-w-0 md:pl-(--sidebar-w)">
 										<ReconnectLine />
@@ -142,7 +172,7 @@ function RootLayout() {
 											<RouteOutlet />
 										</div>
 									</main>
-								</div>
+								</AppFrame>
 							</UnreadProvider>
 						</Toaster>
 						{/* Opt-in: its floating toggle covered content in every shot and judged build (#1101). */}

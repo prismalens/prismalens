@@ -83,7 +83,7 @@ const rows = (c: HTMLElement) =>
 	Array.from(
 		c.querySelectorAll('[data-testid="project-repository"]'),
 		(row) => ({
-			label: row.querySelector(".text-heading")?.textContent,
+			label: row.querySelector("[data-row-label]")?.textContent,
 			gone:
 				row.querySelector('[data-testid="project-repository-missing"]')
 					?.textContent ?? null,
@@ -494,7 +494,7 @@ async function several(
 			app.container.querySelectorAll<HTMLElement>(
 				'[data-testid="project-repository"]',
 			),
-		).find((r) => r.querySelector(".text-heading")?.textContent === name);
+		).find((r) => r.querySelector("[data-row-label]")?.textContent === name);
 		if (!found) throw new Error(`no repository ${name}`);
 		return found;
 	};

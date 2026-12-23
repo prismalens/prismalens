@@ -102,7 +102,7 @@ test.describe("Home on a new workspace", () => {
 	test("New in the sidebar opens the same box on a busy workspace", async ({
 		page,
 	}) => {
-		await visit(page, "/settings");
+		await visit(page, "/threads/f9999999-9999-4999-8999-999999999999");
 		await page.getByTestId("nav-new").click();
 		await expect(page).toHaveURL(/\/new$/);
 		await expect(

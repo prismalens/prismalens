@@ -24,32 +24,49 @@ export type SettingsTab =
 	| "telemetry"
 	| "about";
 
+/** The page list's headings, in order. */
+export const SETTINGS_NAV_GROUPS = [
+	"This app",
+	"Agents and limits",
+	"Projects and Git",
+	"Usage and about",
+] as const;
+
 export interface SettingsSectionItem {
 	tab: SettingsTab;
+	/** The page's one name: in the list, as its heading and in search. */
 	label: string;
+	/** The heading it sits under in the page list. */
+	under: (typeof SETTINGS_NAV_GROUPS)[number];
 }
 
-/**
- * The settings pages, flat and in this order (#848, #1101 cat 18): the list
- * beside each page, and the phone's landing page. No headings, no lines.
- */
+/** The page Settings opens on. */
+export const FIRST_SETTINGS_TAB: SettingsTab = "general";
+
+/** Every settings page, flat and in order: the list beside each page, and the phone's landing page. */
 export const SETTINGS_SECTIONS: readonly SettingsSectionItem[] = [
-	{ tab: "general", label: "General" },
-	{ tab: "projects", label: "Projects" },
-	{ tab: "pullRequests", label: "Pull requests" },
-	{ tab: "triggers", label: "Triggers" },
-	{ tab: "models", label: "Models" },
-	{ tab: "permissions", label: "Permissions" },
-	{ tab: "organizer", label: "Agent-started threads" },
-	{ tab: "agent", label: "Agents" },
-	{ tab: "appearance", label: "Appearance" },
-	{ tab: "notifications", label: "Notifications" },
-	{ tab: "shortcuts", label: "Keyboard shortcuts" },
-	{ tab: "browser", label: "Browser" },
-	{ tab: "usage", label: "Usage" },
-	{ tab: "runs", label: "Runs" },
-	{ tab: "gitHosts", label: "Git hosts" },
-	{ tab: "devices", label: "Devices" },
-	{ tab: "telemetry", label: "Usage data" },
-	{ tab: "about", label: "About" },
+	{ tab: "general", label: "General", under: "This app" },
+	{ tab: "appearance", label: "Appearance", under: "This app" },
+	{ tab: "notifications", label: "Notifications", under: "This app" },
+	{ tab: "shortcuts", label: "Keyboard shortcuts", under: "This app" },
+	{ tab: "devices", label: "Devices", under: "This app" },
+	{ tab: "agent", label: "Agents", under: "Agents and limits" },
+	{ tab: "models", label: "Models", under: "Agents and limits" },
+	{ tab: "permissions", label: "Permissions", under: "Agents and limits" },
+	{ tab: "organizer", label: "Limits", under: "Agents and limits" },
+	{ tab: "projects", label: "Projects", under: "Projects and Git" },
+	{ tab: "runs", label: "Runs", under: "Projects and Git" },
+	{ tab: "pullRequests", label: "Pull requests", under: "Projects and Git" },
+	{ tab: "gitHosts", label: "Git hosts", under: "Projects and Git" },
+	{ tab: "triggers", label: "Triggers", under: "Projects and Git" },
+	{ tab: "browser", label: "Browser", under: "Projects and Git" },
+	{ tab: "usage", label: "Usage", under: "Usage and about" },
+	{ tab: "telemetry", label: "Usage data", under: "Usage and about" },
+	{ tab: "about", label: "About", under: "Usage and about" },
 ];
+
+/** The pages under each heading. */
+export const SETTINGS_NAV = SETTINGS_NAV_GROUPS.map((group) => ({
+	group,
+	pages: SETTINGS_SECTIONS.filter((s) => s.under === group),
+}));

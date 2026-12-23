@@ -366,9 +366,9 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(sidebar).toBeVisible();
 		// Projects and Triggers are Settings pages, not doors; the mark is the way Home.
 		const doors: [string, RegExp][] = [
-			["nav-settings", /\/settings/],
 			["nav-home", HOME_URL],
 			["nav-new", HOME_URL],
+			["nav-settings", /\/settings/],
 		];
 		for (const [door] of doors)
 			await expect(sidebar.getByTestId(door)).toBeVisible();
@@ -400,7 +400,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(page).toHaveURL(HOME_URL);
 		// Ctrl Shift O opens Home
 		await page.goto("/settings");
-		await expect(page.getByTestId("thread-list")).toBeVisible();
+		await expect(page.getByTestId("settings-sections")).toBeVisible();
 		await page.evaluate(() =>
 			(document.activeElement as HTMLElement | null)?.blur(),
 		);
