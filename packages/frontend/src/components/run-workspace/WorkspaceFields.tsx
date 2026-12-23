@@ -33,7 +33,7 @@ const METHOD = {
 	clone: "Clone of your repo",
 } as const;
 const RETENTION: Record<Retention["kind"], string> = {
-	"keep-until-resolved": "Keep until the incident is resolved",
+	"keep-until-resolved": "Keep until I remove it",
 	"remove-unless-changed": "Remove unless changed",
 	"always-remove": "Always remove",
 	"keep-days": "Keep for some days",
@@ -353,12 +353,12 @@ export const REASONS: Record<string, string> = {
 	unchanged: "nothing had changed",
 	"always-remove": "the setting is Always remove",
 	expired: "its days were up",
-	resolved: "its incident was resolved",
+	resolved: "you removed it",
 	"removed-by-user": "you removed it",
 	gone: "it was already gone",
 	changed: "it holds changes",
 	"keep-days": "kept for some days",
-	"keep-until-resolved": "kept until its incident is resolved",
+	"keep-until-resolved": "kept until you remove it",
 	"keep-until-removed": "kept until you remove it",
 	live: "its run is still going",
 	"locked-by-other": "another program holds it",

@@ -33,8 +33,8 @@ export const modelsDelegate = define.setting({
 	sentence: "Threads an agent starts; an agent may still name its own.",
 	also: "model child sub thread",
 	description:
-		"The agent and model for threads an agent starts. Unset follows the parent thread; the agent may still name its own.",
-	default: { follows: "parent thread's" },
+		"The agent and model for threads an agent starts. Unset, they use the agent and model of the thread that started them; the agent may still name its own.",
+	default: { follows: "same as the thread that started it" },
 	scope: "server",
 	store: { kind: "settings", key: "HARNESS", path: "useDefaults.delegate" },
 	sensitivity: "read",

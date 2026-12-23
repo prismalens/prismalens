@@ -10,10 +10,11 @@ export const perStarter = define.setting({
 	group: "Threads agents start",
 	order: 2,
 	anchor: "agent-threads-children-row",
-	label: "Running per thread",
-	sentence: "How many threads one thread's agent may run at once.",
+	label: "Running, started by one thread",
+	sentence: "How many threads started from one thread may run at once.",
 	also: "organizer limit started",
-	description: "How many threads one thread's agent may have running at once.",
+	description:
+		"How many threads started from one thread may run at the same time. They run on their own.",
 	default: { value: 4 },
 	scope: "server",
 	store: { kind: "settings", key: "threads.tree", path: "children" },
@@ -33,7 +34,7 @@ export const atOnce = define.setting({
 	sentence: "How many agent-started threads may run at once.",
 	also: "organizer limit",
 	description:
-		"How many agent-started threads may run at once, across all start chains.",
+		"How many agent-started threads may run at once, whichever threads started them.",
 	default: { value: 10 },
 	scope: "server",
 	store: { kind: "settings", key: "threads.tree", path: "perTree" },
