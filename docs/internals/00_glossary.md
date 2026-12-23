@@ -6,6 +6,8 @@ The words PrismaLens uses for its own concepts, in the code, the UI and reviews.
 
 **Turn**: one message from the user and everything the agent does in response.
 
+**Sub-agent**: a helper an agent starts inside its own session. It belongs to that thread and isn't a thread itself; see [threads](03_threads.md).
+
 **Project**: a folder, usually a git repository, that threads can work in.
 
 **Worktree**: a separate git checkout of a project that one thread works in, so threads in the same project don't get in each other's way. A thread can also work in the project's own checkout.

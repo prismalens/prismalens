@@ -730,11 +730,7 @@ export class InvestigationsService {
 			).data;
 			if (e?.kind === "subagent" && e.sessionId === sessionId && e.textCapped)
 				cut = true;
-			if (
-				e?.kind !== "tool_result" ||
-				e.path.length ||
-				e.result.toolCallId !== sessionId
-			)
+			if (e?.kind !== "tool_result" || e.result.toolCallId !== sessionId)
 				continue;
 			result = e.result.preview.trim() || null;
 			if (e.result.cut) cut = true;

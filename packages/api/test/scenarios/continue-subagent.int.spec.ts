@@ -118,6 +118,9 @@ const STEP = "PL-STEP: the pool config caps at ten";
 const TOOL_OUTPUT = "PL-TOOL: max is 10";
 const ASK = "PL-ASK: run the pool probe";
 const RESULT = "PL-RESULT: a leaked transaction holds them";
+const OUTER = "sub-outer";
+const OUTER_SAID = "PL-OUTER-STEP: handing the pool to a helper";
+const OUTER_RESULT = "PL-OUTER-RESULT: the deploy changed the pool size";
 const WAIT = 30_000;
 
 interface Shape {
@@ -127,11 +130,13 @@ interface Shape {
 	capped?: boolean;
 	/** The sub-agent's last step already says the result. */
 	saidLast?: boolean;
+	/** The sub-agent was started by another sub-agent, `OUTER`, not by the main agent. */
+	nested?: boolean;
 	source?: Record<string, unknown>;
 }
 
 /** A thread in a project whose agent ran one sub-agent, as the run's record stores it. */
-async function withSubagent({ status = "completed", state, result, capped, saidLast, source: over }: Shape) {
+async function withSubagent({ status = "completed", state, result, capped, saidLast, nested, source: over }: Shape) {
 	const prisma = await db();
 	const project = await pl.api<{ id: string }>("/repositories/source", {
 		method: "POST",
@@ -145,18 +150,32 @@ async function withSubagent({ status = "completed", state, result, capped, saidL
 		...over,
 	});
 	const ts = new Date().toISOString();
+	// Where the call to the sub-agent and its return sit, and where its own work does.
+	const caller = nested ? [OUTER] : [];
+	const own = [...caller, SUB];
+	const call = (toolCallId: string, description: string, prompt: string) => ({ toolCallId, name: "Task", args: { description, prompt } });
+	const returned = (toolCallId: string, path: string[], preview: string) => ({
+		kind: "tool_result",
+		path,
+		result: { name: "Task", toolCallId, source: "Task", ok: true, preview },
+	});
 	const bodies: Record<string, unknown>[] = [
-		{ kind: "agent_step", path: [], text: "PL-PARENT: sending a helper.", toolCalls: [{ toolCallId: SUB, name: "Task", args: { description: "Pool", prompt: TASK } }] },
-		{ kind: "subagent", path: [], sessionId: SUB, phase: "started", title: "Pool", task: TASK, state: "running" },
-		{ kind: "agent_step", path: [SUB], text: STEP, toolCalls: [{ toolCallId: "sub-call", name: "Bash", args: { command: "grep max pool.ts" } }] },
-		{ kind: "permission_ask", path: [SUB], askId: randomUUID(), title: ASK, detail: ASK, toolKind: "execute" },
-		{ kind: "tool_result", path: [SUB], result: { name: "Bash", toolCallId: "sub-call", source: "Bash", ok: true, preview: TOOL_OUTPUT } },
-		...(saidLast ? [{ kind: "agent_step", path: [SUB], text: RESULT, toolCalls: [] }] : []),
-		...(capped ? [{ kind: "subagent", path: [], sessionId: SUB, phase: "state", textCapped: true }] : []),
-		...(state === "completed" ? [{ kind: "subagent", path: [], sessionId: SUB, phase: "state", state }] : []),
-		...(result
-			? [{ kind: "tool_result", path: [], result: { name: "Task", toolCallId: SUB, source: "Task", ok: true, preview: RESULT } }]
+		{ kind: "agent_step", path: [], text: "PL-PARENT: sending a helper.", toolCalls: [nested ? call(OUTER, "Outer", "Find the cause") : call(SUB, "Pool", TASK)] },
+		...(nested
+			? [
+					{ kind: "subagent", path: [], sessionId: OUTER, phase: "started", title: "Outer", task: "Find the cause", state: "running" },
+					{ kind: "agent_step", path: caller, text: OUTER_SAID, toolCalls: [call(SUB, "Pool", TASK)] },
+				]
 			: []),
+		{ kind: "subagent", path: caller, sessionId: SUB, phase: "started", title: "Pool", task: TASK, state: "running" },
+		{ kind: "agent_step", path: own, text: STEP, toolCalls: [{ toolCallId: "sub-call", name: "Bash", args: { command: "grep max pool.ts" } }] },
+		{ kind: "permission_ask", path: own, askId: randomUUID(), title: ASK, detail: ASK, toolKind: "execute" },
+		{ kind: "tool_result", path: own, result: { name: "Bash", toolCallId: "sub-call", source: "Bash", ok: true, preview: TOOL_OUTPUT } },
+		...(saidLast ? [{ kind: "agent_step", path: own, text: RESULT, toolCalls: [] }] : []),
+		...(capped ? [{ kind: "subagent", path: caller, sessionId: SUB, phase: "state", textCapped: true }] : []),
+		...(state === "completed" ? [{ kind: "subagent", path: caller, sessionId: SUB, phase: "state", state }] : []),
+		...(result ? [returned(SUB, caller, RESULT)] : []),
+		...(nested ? [returned(OUTER, [], OUTER_RESULT), { kind: "subagent", path: [], sessionId: OUTER, phase: "state", state }] : []),
 	];
 	await prisma.investigationEvent.createMany({
 		data: bodies.map((b, seq) => ({
@@ -166,8 +185,10 @@ async function withSubagent({ status = "completed", state, result, capped, saidL
 			event: JSON.stringify({ runId: source.id, branchId: "run", label: null, seq, ts, ...b }),
 		})),
 	});
+	const session = { investigationId: source.id, state, ...(state === "completed" ? { endedAt: new Date(ts) } : {}) };
+	if (nested) await prisma.subagentSession.create({ data: { ...session, sessionId: OUTER, title: "Outer", task: "Find the cause" } });
 	await prisma.subagentSession.create({
-		data: { investigationId: source.id, sessionId: SUB, title: "Pool", task: TASK, state, ...(state === "completed" ? { endedAt: new Date(ts) } : {}) },
+		data: { ...session, sessionId: SUB, title: "Pool", task: TASK, ...(nested ? { parentSessionId: OUTER } : {}) },
 	});
 	return { source, folder, projectId: project.id };
 }
@@ -176,8 +197,8 @@ const continueIt = (id: string, sessionId: string) =>
 	pl.fetchAs("POST", `${threadPath(id)}/subagents/${sessionId}/continue`, undefined);
 
 /** Continues the sub-agent and returns the idle thread's id. */
-async function idle(sourceId: string): Promise<string> {
-	const res = await answer(await continueIt(sourceId, SUB));
+async function idle(sourceId: string, sessionId = SUB): Promise<string> {
+	const res = await answer(await continueIt(sourceId, sessionId));
 	expect(res).toEqual({ status: 200, body: { investigationId: expect.stringMatching(/^[0-9a-f-]{36}$/) } });
 	return (res.body as { investigationId: string }).investigationId;
 }
@@ -296,6 +317,34 @@ describe("POST /threads/{id}/subagents/{sessionId}/continue", () => {
 		expect(events[3]).toMatchObject({ text: RESULT });
 		expect(JSON.stringify(events)).not.toContain(ASK);
 		expect(JSON.stringify(events)).not.toContain("PL-PARENT");
+	});
+
+	it("keeps what a sub-agent started by another sub-agent returned, and nothing its callers said", async () => {
+		const { source } = await withSubagent({ state: "completed", result: true, nested: true });
+
+		const id = await idle(source.id);
+
+		const events = await eventsOf(id);
+		// Soft, so one run shows both the record and what the first message carries.
+		expect.soft(events.map((e) => e.kind)).toEqual(["operator_message", "agent_step", "tool_result", "agent_step"]);
+		expect.soft(events.map((e) => ("path" in e ? e.path : null))).toEqual([[], [], [], []]);
+		expect(events[0]).toMatchObject({ text: TASK });
+		expect(events[1]).toMatchObject({ text: STEP });
+		expect(events[2]).toMatchObject({ result: { toolCallId: "sub-call", preview: TOOL_OUTPUT } });
+		expect.soft(events.at(-1)).toMatchObject({ kind: "agent_step", text: RESULT });
+		for (const other of ["PL-PARENT", OUTER_SAID, OUTER_RESULT]) expect(JSON.stringify(events)).not.toContain(other);
+		const { prompt } = await send(id);
+		expect.soft(prompt).toContain(RESULT);
+		expect.soft(prompt).not.toMatch(/not captured/i);
+		for (const other of ["PL-PARENT", OUTER_SAID, OUTER_RESULT]) expect(prompt).not.toContain(other);
+	});
+
+	it("ends a calling sub-agent's record with its own returned result, not its helper's", async () => {
+		const { source } = await withSubagent({ state: "completed", result: true, nested: true });
+
+		const events = await eventsOf(await idle(source.id, OUTER));
+
+		expect(events.at(-1)).toMatchObject({ kind: "agent_step", path: [], text: OUTER_RESULT });
 	});
 
 	it.each([

@@ -453,7 +453,7 @@ export const ForkThreadResponseSchema = /* @__PURE__ */ lazySchema(
 export const ContinueSubagentSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
-		sessionId: z.string().min(1).max(200),
+		sessionId: z.string().min(1),
 	}),
 );
 export type ContinueSubagentInput = z.infer<typeof ContinueSubagentSchema>;
