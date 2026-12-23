@@ -9,12 +9,13 @@ import type {
 import { Link } from "@tanstack/react-router";
 import { PanelBottom, PanelRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { AgentReadyChip } from "@/components/home/HomeComposer";
+import { AgentReadyChip, agentTrigger } from "@/components/home/HomeComposer";
 import { InboundRowView } from "@/components/investigation/transcript/InboundRow";
 import { ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
 import { MARKS, type MarkId } from "@/components/kit/marks";
 import { keyText } from "@/components/kit/menu-entries";
+import { Picker } from "@/components/kit/Picker";
 import { NotFound } from "@/components/shared/State";
 import { FaultNotice } from "@/components/shell/Fault";
 import { faultPlaces } from "@/components/shell/fault-places";
@@ -375,6 +376,25 @@ const MORE_STOPS: { id: string; title: string; dock: ReactNode }[] = [
 
 const panelKeys = () => keyText(bindingOf("app.rightPanel")).split("+");
 
+/** Home's agent chip where it opens the picker, with no list behind it. */
+function HomeAgentPicker({
+	name,
+	...chip
+}: Parameters<typeof agentTrigger>[0] & { name: string }) {
+	const { state, ...display } = agentTrigger(chip, name);
+	return (
+		<Picker
+			label="Model"
+			options={[]}
+			value=""
+			onChange={() => undefined}
+			display={display}
+			state={state}
+			side="bottom"
+		/>
+	);
+}
+
 /** UI 3's states in the gallery (#1024, #1101). Only UI 3 edits this file. */
 export const appGallery: GallerySection[] = [
 	{
@@ -446,9 +466,21 @@ export const appGallery: GallerySection[] = [
 		render: () => (
 			<Stage
 				id="app-home-chips"
-				caption="Agent ready, needs sign-in, not installed; no code linked"
+				caption="Agent picker ready and out of credit; agent ready, needs sign-in, not installed; no code linked"
 			>
-				<div className="flex items-center gap-0.5">
+				<div className="flex flex-wrap items-center gap-0.5">
+					<HomeAgentPicker
+						agent="opencode"
+						name="OpenCode"
+						state="ready"
+						word="OpenCode ready"
+					/>
+					<HomeAgentPicker
+						agent="claude-code"
+						name="Claude Code"
+						state="signIn"
+						word="Claude Code is out of credit on its API account"
+					/>
 					<AgentReadyChip
 						agent="claude-code"
 						state="ready"
