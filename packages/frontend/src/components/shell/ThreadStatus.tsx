@@ -9,6 +9,7 @@ import type {
 import { createContext } from "react";
 /** How a thread's status is drawn and worded wherever a thread is listed. */
 import { fact } from "@/components/kit/fact";
+import { MARKS } from "@/components/kit/marks";
 import { relTime } from "@/components/kit/rel-time";
 import {
 	Status,
@@ -40,11 +41,21 @@ export const RowUnread = createContext<(t: ThreadRow) => boolean>(
 /** One status as a shape in its colour, the word for screen readers (#1101 category 2 item 1). */
 export function StatusMark({
 	status,
+	quiet = false,
 	className,
 }: {
 	status: StatusKind;
+	/** Working, with no event for a while: the moon stands in for the ring (#1101 category 2 item 5). */
+	quiet?: boolean;
 	className?: string;
 }) {
+	const Moon = MARKS.reason.icons.quiet;
+	if (quiet)
+		return (
+			<span className={cn(GLYPH_COL, className)}>
+				<Moon aria-hidden className={cn(GLYPH, "text-text-3")} />
+			</span>
+		);
 	const Icon = statusIcon(status);
 	if (!Icon)
 		return (

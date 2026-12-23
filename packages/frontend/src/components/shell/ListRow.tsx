@@ -11,6 +11,7 @@ import { MessageSquare, MoreHorizontal, Pin } from "lucide-react";
 import {
 	type KeyboardEvent,
 	memo,
+	type PointerEvent,
 	type ReactElement,
 	useContext,
 	useRef,
@@ -21,6 +22,7 @@ import { StartedByMark } from "@/components/kit/MarkBadges";
 import { relTime } from "@/components/kit/rel-time";
 import { statusWord } from "@/components/kit/Status";
 import { GLYPH_COL } from "@/components/shared/glyph";
+import { Hint } from "@/components/shared/Hint";
 import { Problem } from "@/components/shared/State";
 import {
 	type RowAskEntry,
@@ -42,6 +44,7 @@ import { threadLink } from "@/lib/thread-rows";
 import {
 	ageWord,
 	elapsedWord,
+	infoReason,
 	isAskStatus,
 	needsYouNow,
 	rowSettled,
@@ -257,6 +260,10 @@ function ListRowView({
 	// Just settled, it already wears the mark its section will show.
 	const shows: ThreadStatus | "settled" =
 		leaving && !asks ? "settled" : shownStatus(t, status);
+	const quiet =
+		shows === "working" && node.info.quietSince
+			? infoReason(node.info, now)
+			: null;
 	const read =
 		shows === "settled" ||
 		(status === "done" && !unread) ||
@@ -275,6 +282,11 @@ function ListRowView({
 		pop.shut();
 		setPeek(false);
 		if (askOpen) setAskOpen(false);
+	};
+	const hover = (e: PointerEvent) => {
+		if (e.pointerType !== "mouse" || on || !box.current) return;
+		if (entry || holds) pop.enter();
+		else rest.enter(box.current);
 	};
 	const openCard = () => (entry ? setAskOpen(true) : setPeek(true));
 	const onKey = (e: KeyboardEvent) => {
@@ -314,7 +326,7 @@ function ListRowView({
 	const settle = onSettle && (() => onSettle(t));
 	const mark = (
 		<span className={cn("flex", read && "opacity-45 grayscale")}>
-			<StatusMark status={shows} />
+			<StatusMark status={shows} quiet={!!quiet} />
 		</span>
 	);
 	return (
@@ -331,9 +343,7 @@ function ListRowView({
 				data-card-open={askSeen || peek || fixSeen || undefined}
 				onPointerEnter={(e) => {
 					preloadCards();
-					if (e.pointerType !== "mouse" || on || !box.current) return;
-					if (entry || holds) pop.enter();
-					else rest.enter(box.current);
+					hover(e);
 				}}
 				onPointerLeave={() => {
 					rest.leave();
@@ -360,14 +370,34 @@ function ListRowView({
 							{mark}
 						</button>
 					) : (
-						<span
-							role="img"
-							aria-label={statusWord(shows)}
-							className="flex size-4 shrink-0 items-center justify-center"
-							{...fact("status")}
-						>
-							{mark}
-						</span>
+						<Hint label={quiet ?? ""} when={!!quiet}>
+							<span
+								role="img"
+								aria-label={quiet ?? statusWord(shows)}
+								// The tip says what the row's card would, so only one of them shows.
+								onPointerEnter={quiet ? rest.leave : undefined}
+								onPointerLeave={quiet ? hover : undefined}
+								className={cn(
+									"flex size-4 shrink-0 items-center justify-center",
+									quiet && "relative z-10",
+								)}
+								{...fact("status")}
+							>
+								{quiet ? (
+									// Above the row's own link to take the pointer, so it opens the thread too.
+									<Link
+										{...threadLink(t)}
+										aria-hidden
+										tabIndex={-1}
+										className="flex touch:min-h-0!"
+									>
+										{mark}
+									</Link>
+								) : (
+									mark
+								)}
+							</span>
+						</Hint>
 					)}
 					<Link
 						{...threadLink(t)}

@@ -151,7 +151,7 @@
   - img "Codex"
   - button "Settle"
   - button "Thread actions"
-  - img "Working"
+  - img /Working, quiet for \d+ min/
   - link "Check replica lag":
     - /url: /threads/00000000-0000-4000-8000-000000000004
   - time: /[\d,.]+[bkmBKM]+/
