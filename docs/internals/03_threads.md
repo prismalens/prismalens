@@ -18,7 +18,9 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **Switching agent or model.** A message to a finished turn is a follow-up, and it can change the agent, model, effort or permission level. `follow-up-route.ts` picks how to continue: reopen the same agent's session, return to another agent's earlier session with what happened since, or hand off to a fresh one seeded with a summary. A handoff keeps the thread's permission level. A live turn takes messages but not a switch. The conversation notes a switch only when the agent, model or context changes.
 
-**A group has no owner.** Any thread may join or leave, and none carries another's state. Who started a thread decides only what two agents may read and send. Sub-agents belong to their thread, which shows their state, questions and results.
+**A group has no owner.** Any thread may join or leave, and none carries another's state. Who started a thread decides only what two agents may read and send.
+
+**A sub-agent is not a thread.** It is a helper an agent starts inside its own session, and it can start helpers too, to any depth. The thread it runs in owns it: its state, questions and results show there, and that is where you answer. It takes no messages, because an agent lets us stop its sub-agent at most, never write to it. A thread an agent starts is different: it has its own session, takes messages and can outlive its starter's turn. Every sub-agent is stored with the one that started it, so none is lost when only part of a conversation is loaded.
 
 **Status is one value.** A thread has one ranked status, computed from open asks, how the agent stopped and what the thread is waiting on. "Settled" is derived too: a thread is settled when the user settled it and nothing has happened since. Settling ends the thread's wakes, pull request watches and schedules.
 

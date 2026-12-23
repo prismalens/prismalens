@@ -17,7 +17,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { homeTree } from "@prismalens/config";
 import { rename, rm } from "@prismalens/config/held-files";
 import {
@@ -32,13 +32,18 @@ import { copyIndex } from "../../core/harness/copy-index.js";
 import { spawnGit } from "../../core/harness/git-spawn.js";
 import {
 	baseEnv,
+	gitPaths,
 	linkedPath,
 	MAX_REFUSED,
 	objectsOf,
 	recordedRoot,
 	repoConfig,
 	samePath,
+	sameState,
 } from "./worktree-changes.js";
+import { filteredBy, filteredStates } from "./worktree-filters.js";
+
+export { sameState };
 
 const GIT_TIMEOUT_MS = 60_000;
 /** All untracked files a snapshot takes, together. */
@@ -89,6 +94,9 @@ export interface SnapshotStore {
 	repo: Repo;
 	/** The locations the workspace was recorded under, re-checked before each write. */
 	roots: readonly string[];
+	/** The checkout's `core.fileMode` and clean filters. */
+	fileMode: boolean;
+	filters: ReadonlySet<string>;
 	git: (args: string[], o?: GitOpts) => Promise<string>;
 }
 
@@ -158,7 +166,7 @@ export async function openStore(
 	// A sparse checkout's absent files would read as deletions.
 	if (config.sparse) throw new SnapshotUnavailable("unsupported");
 	// `info/` is shared by every worktree of the repo, as git's `--git-path info/exclude` resolves it.
-	const exclude = join(dirname(objects), "info", "exclude");
+	const info = join(dirname(objects), "info");
 	const gitDir = join(snapshotsDirFor(runId), `${repoIndex}.git`);
 	if (!(await exists(join(gitDir, "HEAD")))) {
 		await mkdir(join(gitDir, "objects", "info"), { recursive: true });
@@ -168,12 +176,13 @@ export async function openStore(
 	}
 	const q = (p: string) => JSON.stringify(p.replaceAll("\\", "/"));
 	const empty = join(gitDir, "empty");
-	// The workspace's own excludes become ours; the host's global ignore file is the user's.
+	// The workspace's own excludes and attributes become ours; the host's global ignore file is the user's.
 	await mkdir(join(gitDir, "info"), { recursive: true });
-	await putFile(
-		join(gitDir, "info", "exclude"),
-		await readFile(exclude).catch(() => ""),
-	);
+	for (const name of ["exclude", "attributes"])
+		await putFile(
+			join(gitDir, "info", name),
+			await readFile(join(info, name)).catch(() => ""),
+		);
 	// Checked on each open: a workspace recreated at the same path brings its own objects.
 	await putFile(
 		join(gitDir, "config"),
@@ -195,6 +204,8 @@ export async function openStore(
 		root,
 		repo,
 		roots,
+		fileMode: config.fileMode,
+		filters: config.filters,
 		git: async (args, o = {}) => {
 			const over: Record<string, string> = o.work
 				? {
@@ -274,17 +285,24 @@ export interface Snapshot {
 	skipped: string[];
 }
 
-export function skippedOf(message: string): string[] {
+/** One list of paths from a snapshot's note; empty for a commit that is not a snapshot. */
+function notedPaths(message: string, key: "skipped" | "filtered"): string[] {
 	const m = /\n\n(\{[\s\S]*\})\s*$/.exec(message);
 	try {
-		const v = m ? (JSON.parse(m[1] as string) as { skipped?: unknown }) : null;
-		return Array.isArray(v?.skipped)
-			? v.skipped.filter((p): p is string => typeof p === "string")
+		const v = (m ? JSON.parse(m[1] as string) : {}) as Record<string, unknown>;
+		const paths = v[key];
+		return Array.isArray(paths)
+			? paths.filter((p): p is string => typeof p === "string")
 			: [];
 	} catch {
 		return [];
 	}
 }
+
+export const skippedOf = (message: string) => notedPaths(message, "skipped");
+
+/** The paths a snapshot holds by Git's view of them, not by their bytes: never a state to write. */
+export const filteredOf = (message: string) => notedPaths(message, "filtered");
 
 const zsplit = (s: string) => s.split("\0").filter(Boolean);
 
@@ -360,24 +378,35 @@ async function captureSnapshot(
 	const skipped: string[] = [];
 	const drop = new Set<string>();
 	const extraSet = new Set(extras);
-	const ignored = extras.length
-		? zsplit(
-				await store
+	const [ignored, filtered] = await Promise.all([
+		extras.length
+			? store
 					// check-ignore refuses literal pathspecs: with them on it failed, and nothing was dropped.
 					.git(["check-ignore", "-z", "--stdin", "--no-index"], {
 						...work,
 						input: `${extras.join("\0")}\0`,
 						magic: true,
 					})
-					.catch(() => ""),
-			)
-		: [];
+					.then(zsplit, () => [])
+			: [],
+		filteredBy((args, x) => store.git(args, { ...work, ...x }), store.filters, [
+			...changed,
+			...others,
+		]),
+	]);
 	for (const p of ignored) drop.add(p);
+	/** Set from Git's view of them, never from their bytes. */
+	const opaque = new Map<string, string>();
 	const take: string[] = [];
 	for (const path of changed) {
 		if (!isSafeRepoPath(path) || (await linkedPath(store.root, path))) {
 			skipped.push(path);
 			if (extraSet.has(path)) drop.add(path);
+			continue;
+		}
+		const driver = filtered.get(path);
+		if (driver !== undefined) {
+			if (!drop.has(path)) opaque.set(path, driver);
 			continue;
 		}
 		if (extraSet.has(path) && !drop.has(path)) {
@@ -399,6 +428,12 @@ async function captureSnapshot(
 		}
 		if (await linkedPath(store.root, path)) {
 			skipped.push(path);
+			continue;
+		}
+		const driver = filtered.get(path);
+		if (driver !== undefined && count < WORKTREE_MAX_FILES) {
+			count++;
+			opaque.set(path, driver);
 			continue;
 		}
 		const st = await lstat(join(store.root, path)).catch(() => null);
@@ -436,10 +471,24 @@ async function captureSnapshot(
 			["add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"],
 			{ ...work, input: `${take.join("\0")}\0` },
 		);
+	const states = await filteredStates(
+		(args, x) => store.git(args, { ...work, ...x }),
+		{
+			root: store.root,
+			index: (await gitPaths(store.root))?.index ?? null,
+			parent: store.gitDir,
+			paths: opaque,
+			fileMode: store.fileMode,
+			write: true,
+			...(signal ? { signal } : {}),
+		},
+	);
+	await setEntries(store, states, work);
+	if (!store.fileMode && others.length) await keepModes(store, head, work);
 	const tree = (await store.git(["write-tree"], work)).trim();
 	const commit = (
 		await store.git(["commit-tree", tree, "-p", head, "-F", "-"], {
-			input: `${NOTE}\n\n${JSON.stringify({ skipped })}\n`,
+			input: `${NOTE}\n\n${JSON.stringify({ skipped, filtered: [...opaque.keys()] })}\n`,
 			signal,
 		})
 	).trim();
@@ -451,6 +500,42 @@ async function captureSnapshot(
 	// A snapshot that came too late is never published.
 	if (o.ref && !signal?.aborted) await store.git(["update-ref", o.ref, commit]);
 	return { commit, head, skipped };
+}
+
+/** Sets index entries to `mode blob` or `absent`, by one git process (#1154). */
+export async function setEntries(
+	store: SnapshotStore,
+	states: ReadonlyMap<string, string>,
+	o: GitOpts,
+): Promise<void> {
+	if (!states.size) return;
+	const none = `0 ${"0".repeat(store.repo.head.length)}`;
+	const rows = [...states].map(
+		([p, s]) => `${s === "absent" ? none : s}\t${p}`,
+	);
+	await store.git(["update-index", "-z", "--index-info"], {
+		...o,
+		input: `${rows.join("\0")}\0`,
+	});
+}
+
+/**
+ * A file deleted and written again is added as 100644 where the disk holds no execute bit;
+ * it keeps HEAD's mode, as it does in the checkout's own index.
+ */
+async function keepModes(store: SnapshotStore, head: string, o: GitOpts) {
+	const f = (
+		await store.git(
+			["diff-index", "--cached", "--raw", "--diff-filter=M", "-z", head],
+			o,
+		)
+	).split("\0");
+	const states = new Map<string, string>();
+	for (let i = 0; i + 1 < f.length; i += 2) {
+		const m = /^:100755 100644 [0-9a-f]+ ([0-9a-f]+) M$/.exec(f[i] as string);
+		if (m) states.set(f[i + 1] as string, `100755 ${m[1]}`);
+	}
+	await setEntries(store, states, o);
 }
 
 /** Fills a store's index when it has none for HEAD, so the next turn's snapshot reads only what changed. */
@@ -513,6 +598,8 @@ export interface TurnSnapshot {
 export interface StoreRefs {
 	/** The run's turns that have a snapshot, oldest first. */
 	turns: TurnSnapshot[];
+	/** Each rewind, undo and restore, with the objects its refs name. */
+	ops: Map<string, Map<string, string>>;
 	/** Reverts with a before and a target but no after: cut off mid-write. */
 	interrupted: string[];
 	redo?: string;
@@ -528,7 +615,16 @@ export async function storeRefs(store: SnapshotStore): Promise<StoreRefs> {
 	]);
 	const turns = new Map<number, TurnSnapshot>();
 	const seen = new Map<string, Set<string>>();
+	const ops: StoreRefs["ops"] = new Map();
 	for (const line of out.split("\n")) {
+		const o = /^refs\/pl\/op\/([0-9a-f-]{36})\/(\w+) ([0-9a-f]{40,64})$/.exec(
+			line.trim(),
+		);
+		if (o) {
+			const op = ops.get(o[1] as string) ?? new Map<string, string>();
+			ops.set(o[1] as string, op.set(o[2] as string, o[3] as string));
+			continue;
+		}
 		const t = /^refs\/pl\/turn\/(\d+)\/(start|end) ([0-9a-f]{40,64})$/.exec(
 			line.trim(),
 		);
@@ -550,6 +646,7 @@ export async function storeRefs(store: SnapshotStore): Promise<StoreRefs> {
 	}
 	return {
 		turns: [...turns.values()].sort((a, b) => a.seq - b.seq),
+		ops,
 		pending: [...seen].find(([, s]) => s.has("pending"))?.[0],
 		redo: [...seen]
 			.filter(([, s]) => s.has("redo"))
@@ -581,23 +678,46 @@ export async function interruptedReverts(
 	return (await storeRefs(store)).interrupted;
 }
 
+/** Each path that differs between two commits and its state at each, gitlinks left out. */
+export async function rawDiff(
+	store: SnapshotStore,
+	from: string,
+	to: string,
+): Promise<{ path: string; from: string; to: string }[]> {
+	const f = (
+		await store.git([
+			"diff-tree",
+			"-r",
+			"--raw",
+			"--no-abbrev",
+			"--no-renames",
+			"-z",
+			"--ignore-submodules=all",
+			from,
+			to,
+		])
+	).split("\0");
+	const out: { path: string; from: string; to: string }[] = [];
+	for (let i = 0; i + 1 < f.length; i += 2) {
+		const m = /^:(\d{6}) (\d{6}) ([0-9a-f]+) ([0-9a-f]+) /.exec(f[i] as string);
+		const path = f[i + 1] as string;
+		if (!m || !isSafeRepoPath(path)) continue;
+		const state = (mode: string, oid: string) =>
+			mode === "000000" ? "absent" : `${mode} ${oid}`;
+		const was = state(m[1] as string, m[3] as string);
+		const is = state(m[2] as string, m[4] as string);
+		if (!sameState(store, was, is)) out.push({ path, from: was, to: is });
+	}
+	return out;
+}
+
 /** Paths that differ between two commits, gitlinks left out. */
 export async function changedPaths(
 	store: SnapshotStore,
 	from: string,
 	to: string,
 ): Promise<string[]> {
-	const out = await store.git([
-		"diff-tree",
-		"-r",
-		"--no-renames",
-		"--name-only",
-		"-z",
-		"--ignore-submodules=all",
-		from,
-		to,
-	]);
-	return zsplit(out).filter(isSafeRepoPath);
+	return (await rawDiff(store, from, to)).map((d) => d.path);
 }
 
 const PATHS_PER_CALL_CHARS = 16_000;

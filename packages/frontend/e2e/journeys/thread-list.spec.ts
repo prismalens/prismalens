@@ -186,7 +186,7 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page.getByTestId("composer-slash-note")).toHaveCount(0);
 	});
 
-	test("c. a thread settles from its row, and Undo brings it back", async ({
+	test("c. a thread settles from its row, and Undo pressed before Settle answers brings it back", async ({
 		page,
 	}) => {
 		let settledAt: string | null = null;
@@ -227,16 +227,16 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(row).toHaveAttribute("data-id", RUN_ID);
 		await recents.getByTestId("thread-row-wrap").hover();
 		await recents.getByTestId("thread-settle").click();
-		// Undo waits for Settle's answer: without it, it would not know what to restore.
-		await expect(page.getByTestId("settle-undo")).toBeDisabled();
 		await expect(row).toHaveCount(0);
-		answer();
-		await expect(page.getByTestId("settle-undo")).toBeEnabled();
 		await expect(page.getByTestId("settle-undo-line")).toContainText(
 			"Settled Why does checkout cache miss",
 		);
-		await expect(row).toHaveCount(0);
 		await page.getByTestId("settle-undo").click();
+		await expect(page.getByTestId("settle-undo")).toBeDisabled();
+		// The restore needs the states Settle answers with, so nothing more is sent yet.
+		expect(settles).toEqual([{ settled: true }]);
+		await expect(row).toHaveCount(0);
+		answer();
 		await expect(row).toBeVisible();
 		await expect(page.getByTestId("settle-undo-line")).toHaveCount(0);
 		// Undo sends back what Settle answered, so each thread returns exactly (#1020).

@@ -87,7 +87,7 @@ describe("each agent's Auto line says who reviews", () => {
 	const claudeNamed = { modes: [{ id: "auto", name: "Auto mode" }, { id: "acceptEdits", name: "Accept Edits mode" }] };
 
 	it.each([
-		["agent.opencode", null, `OpenCode runs its build agent; ${RULES}`],
+		["agent.opencode", null, `The level decides what runs and overrides OpenCode's own permission rules; ${RULES}`],
 		[
 			"agent.claude-code",
 			null,
@@ -105,7 +105,11 @@ describe("each agent's Auto line says who reviews", () => {
 			"Codex runs in Agent mode, its own reviewer; what it still asks waits for you.",
 		],
 		["agent.cursor", null, `Cursor (legacy)'s modes are not permission levels; ${RULES}`],
-		["agent.antigravity", null, `Antigravity runs in Default; ${RULES}`],
+		[
+			"agent.antigravity",
+			null,
+			"Antigravity runs in Auto, its own reviewer; what it still asks waits for you.",
+		],
 		["agent.copilot", null, `GitHub Copilot's modes are not permission levels; ${RULES}`],
 		["agent.grok", null, `Grok Build has no modes; ${RULES}`],
 		["agent.local", null, `Local agent has no modes; ${RULES}`],

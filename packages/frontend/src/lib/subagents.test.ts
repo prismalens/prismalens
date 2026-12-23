@@ -160,6 +160,74 @@ describe("deriveSubagents", () => {
 		]);
 		expect(views[0]).toMatchObject({ title: "general-purpose", state: "running" });
 	});
+
+	it("gives a helper inside a helper its own view, step and result", () => {
+		const views = deriveSubagents([
+			step(0, "", { calls: [{ id: "OUTER", name: "Task", args: { description: "Outer helper" } }] }),
+			step(1, "", {
+				path: ["OUTER"],
+				label: "Task",
+				calls: [{ id: "INNER", name: "Agent", args: { description: "Inner helper", prompt: "Read it" } }],
+			}),
+			step(2, "", { path: ["OUTER", "INNER"], label: "Agent", calls: [{ id: "READ", name: "Read" }] }),
+			result(3, "READ", { path: ["OUTER", "INNER"] }),
+			result(4, "INNER", { path: ["OUTER"], ok: false }),
+			result(5, "OUTER"),
+		]);
+		expect(views.map((v) => [v.sessionId, v.parent, v.title, v.task, v.step, v.state])).toEqual([
+			["OUTER", [], "Outer helper", null, "Agent", "completed"],
+			["INNER", ["OUTER"], "Inner helper", "Read it", "Read", "failed"],
+		]);
+	});
+});
+
+describe("deriveSubagents endedAt", () => {
+	const started = (s: number, id: string) => sub(s, { sessionId: id, phase: "started", title: id, state: "running" });
+	const ended = (s: number, id: string, state: "completed" | "failed" | "cancelled" | "running") =>
+		sub(s, { sessionId: id, phase: "state", state });
+	const endedAt = (events: CanonicalEvent[], opts?: { ended?: boolean }) =>
+		Object.fromEntries(
+			deriveSubagents(events, opts).map((v) => [v.sessionId, (v as { endedAt?: string | null }).endedAt]),
+		);
+
+	it("is the time of the event that gave a session its end state, and null while it runs", () => {
+		expect(
+			endedAt([
+				started(0, "a"),
+				started(1, "b"),
+				started(2, "c"),
+				started(3, "d"),
+				ended(10, "a", "completed"),
+				ended(11, "b", "failed"),
+				ended(12, "c", "cancelled"),
+			]),
+		).toEqual({ a: at(10), b: at(11), c: at(12), d: null });
+	});
+
+	it("is null again when a later event sets a session running", () => {
+		expect(endedAt([started(0, "a"), ended(5, "a", "completed"), ended(9, "a", "running")])).toEqual({ a: null });
+	});
+
+	it("is the time of its own call's result for one with no session, at any path", () => {
+		const call = (id: string, path: string[], s: number) =>
+			step(s, "", { path, calls: [{ id, name: "Task", args: { description: id } }] });
+		expect(
+			endedAt([
+				call("OUTER", [], 0),
+				call("INNER", ["OUTER"], 1),
+				call("OPEN", ["OUTER"], 2),
+				step(3, "Working.", { path: ["OUTER", "INNER"] }),
+				step(4, "Working.", { path: ["OUTER", "OPEN"] }),
+				result(20, "INNER", { path: ["OUTER"] }),
+				result(30, "OUTER"),
+			]),
+		).toEqual({ OUTER: at(30), INNER: at(20), OPEN: null });
+	});
+
+	it("is null for one a finished turn left running, whose end time is not known", () => {
+		expect(endedAt([started(0, "a"), ended(4, "b", "completed")], { ended: true })).toEqual({ a: null, b: at(4) });
+		expect(deriveSubagents([started(0, "a")], { ended: true })[0]?.state).toBe("cancelled");
+	});
 });
 
 describe("subagentEvents", () => {
