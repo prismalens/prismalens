@@ -234,6 +234,34 @@ describe("the dialog", () => {
 		expect(document.activeElement).toBe(opener);
 	});
 
+	it("on touch closes as Shift+Tab leaves the panel that holds focus, back to its opener", async () => {
+		const real = window.matchMedia;
+		vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+			query === "(pointer: coarse)"
+				? ({
+						...real(query),
+						matches: true,
+						addEventListener() {},
+						removeEventListener() {},
+					} as MediaQueryList)
+				: real.call(window, query),
+		);
+		await draw();
+		await press("agent-picker");
+		await vi.waitFor(() => expect(document.activeElement).toBe(dialog()));
+		await act(async () => {
+			dialog()?.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Tab",
+					shiftKey: true,
+					bubbles: true,
+				}),
+			);
+		});
+		await vi.waitFor(() => expect(dialog()).toBeNull());
+		expect(document.activeElement).toBe(q("agent-picker"));
+	});
+
 	it("has six efforts, two speeds and four permissions, with what is missing disabled in place", async () => {
 		await draw();
 		await press("agent-picker");

@@ -207,7 +207,9 @@ export function AgentControl({
 			...e.currentTarget.querySelectorAll<HTMLElement>("button, input"),
 		].filter((el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled);
 		const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
-		if (document.activeElement !== edge) return;
+		// On touch the panel itself holds focus, before the first stop.
+		const first = e.shiftKey && document.activeElement === e.currentTarget;
+		if (document.activeElement !== edge && !first) return;
 		leaving.current = true;
 		buttons.current[at]?.focus({ preventScroll: true });
 		setOpen(false);
@@ -319,7 +321,12 @@ export function AgentControl({
 				side={side}
 				label={lean ? "Agent and model" : LABEL}
 				open={isOpen}
-				onOpenChange={setOpen}
+				onOpenChange={(next) => {
+					// At once, not after the close animation: a quick Enter then opens it again.
+					if (!next && panel.current?.contains(document.activeElement))
+						buttons.current[at]?.focus({ preventScroll: true });
+					setOpen(next);
+				}}
 				contentProps={{
 					onOpenAutoFocus: (e) => {
 						e.preventDefault();
