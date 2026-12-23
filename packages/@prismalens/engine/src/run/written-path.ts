@@ -23,8 +23,7 @@ export function plainPathText(
 	written: string,
 	platform: NodeJS.Platform = process.platform,
 ): boolean {
-	// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses.
-	if (/[\u0000-\u001f\u007f]/.test(written)) return false;
+	if (/\p{Cc}/u.test(written)) return false;
 	if (platform !== "win32") return true;
 	if (written.replace(/^[a-z]:(?=[\\/])/i, "").includes(":")) return false;
 	return !written
