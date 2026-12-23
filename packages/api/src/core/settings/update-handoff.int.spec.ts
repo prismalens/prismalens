@@ -101,6 +101,18 @@ describe("runHandoff", () => {
 		expect(readHandoffResult(cfg.workspaceDir)?.result).toBe("done");
 	});
 
+	it.each(["terminal", "systemd"] as const)("in %s mode, stops and starts nothing when the old version is still running after a minute", async (mode) => {
+		const { d, launched, ran } = deps(() => null);
+		const wrapper = readFileSync(join(cfg.binDir, "pl"), "utf8");
+		const result = await runHandoff({ ...cfg, mode }, { ...d, alive: () => true });
+		expect(result).toMatchObject({ result: "failed", reason: "0.5.1 kept running, so 0.6.0 wasn't started" });
+		expect(d.now()).toBe(60_000);
+		expect(launched).toEqual([]);
+		expect(ran).toEqual([]);
+		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toBe(wrapper);
+		expect(readHandoffResult(cfg.workspaceDir)).toEqual(result);
+	});
+
 	it("another home's server on the port, on the new version, doesn't count as the new version", async () => {
 		const { d } = deps(() => null);
 		const result = await runHandoff(cfg, { ...d, health: async () => ({ version: "0.6.0", instanceId: "another home" }) });

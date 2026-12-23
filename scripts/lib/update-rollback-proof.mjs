@@ -51,7 +51,8 @@ function check(cond, msg) {
 const MAC = process.platform === "darwin";
 const uid = process.getuid?.();
 const work = realpathSync(mkdtempSync(join(tmpdir(), "pl-rollback-proof-")));
-const home = join(work, "home");
+// systemd would expand the variable in the arguments of the handoff it is given.
+const home = join(work, "home-$PL_UNSET");
 const mirror = join(work, "mirror");
 // launchd loads a plist from any folder, so there a scratch HOME holds the service's files too.
 const userHome = MAC ? join(work, "user") : homedir();

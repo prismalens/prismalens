@@ -16,17 +16,24 @@ import { restartExitCode } from "../lifecycle/restart-exit.js";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import { AboutService } from "./about.service.js";
 import { UpdateRefused, UpdateService } from "./update.service.js";
+import { startHandoff } from "./update-handoff.js";
 
 const NEXT = "99.0.0";
 const CURRENT = resolveServiceVersion();
 
+let root: string;
 let workspace: string;
 let dataDir: string;
 let saved: NodeJS.ProcessEnv;
 beforeEach(() => {
-	workspace = mkdtempSync(join(tmpdir(), "pl-update-"));
-	dataDir = join(workspace, "prismalens");
 	saved = { ...process.env };
+	root = mkdtempSync(join(tmpdir(), "pl-update-"));
+	openWorkspace(root);
+});
+function openWorkspace(dir: string) {
+	workspace = dir;
+	dataDir = join(workspace, "prismalens");
+	mkdirSync(workspace, { recursive: true });
 	openTestHome(workspace);
 	mkdirSync(join(workspace, "config"), { recursive: true });
 	mkdirSync(join(workspace, "cache/update"), { recursive: true });
@@ -40,10 +47,10 @@ beforeEach(() => {
 		join(workspace, "cache/update/release-notes.json"),
 		JSON.stringify({ version: NEXT, notes: "## New", publishedAt: "2026-11-01T00:00:00Z", fetchedAt: Date.now() }),
 	);
-});
+}
 afterEach(() => {
 	process.env = saved;
-	rmSync(workspace, { recursive: true, force: true });
+	rmSync(root, { recursive: true, force: true });
 	vi.useRealTimers();
 });
 
@@ -922,6 +929,32 @@ describe("UpdateService edges", () => {
 		const { s } = service({ env: { SYSTEMD_EXEC_PID: String(process.pid + 1), INVOCATION_ID: "abc" } });
 		s.platform = "linux";
 		expect((await s.aboutFor(true)).update.install).toEqual({ available: true });
+		await s.install(NEXT, true);
+		expect((await settled(s)).phase).toBe("restarting");
+	});
+
+	it("escapes the dollar signs in a workspace path, which systemd would expand", async () => {
+		openWorkspace(join(root, "pl-$HOME-${PL_UNSET}"));
+		const systemdRun = fakeInstaller(0);
+		const { s } = service({ systemdRun });
+		s.env.PRISMALENS_SERVICE = "1";
+		s.platform = "linux";
+		await s.install(NEXT, true);
+		expect((await settled(s)).phase).toBe("restarting");
+		const argv = (systemdRun.mock.calls[0] as unknown as [string, string[]])[1];
+		expect(argv.at(-1)).toBe(join(root, "pl-$$HOME-$${PL_UNSET}", "state/update/handoff.json"));
+	});
+
+	it("fails and lets runs start again when the handoff's folder can't be created", async () => {
+		const { s, admission, handoff } = service({});
+		rmSync(join(workspace, "state/update"), { recursive: true });
+		writeFileSync(join(workspace, "state/update"), "");
+		await s.install(NEXT, true);
+		await settled(s);
+		expect(s.getStatus()).toMatchObject({ phase: "failed", error: expect.stringMatching(/^Couldn't start the restart: EEXIST/) });
+		expect(admission.draining).toBe(false);
+		expect(handoff).not.toHaveBeenCalled();
+		expect(s.shutdown).not.toHaveBeenCalled();
 	});
 
 	it("keeps running, and passes on what systemd said, when systemd refuses to start the handoff", async () => {
@@ -965,6 +998,23 @@ describe("UpdateService edges", () => {
 			error: "Couldn't start the restart: systemd-run didn't finish",
 		});
 		expect(s.shutdown).not.toHaveBeenCalled();
+
+		// systemd starts the handoff only now.
+		let now = 0;
+		const run = vi.fn(() => true);
+		const late = startHandoff(calls[0].argv.at(-1) ?? "", {
+			alive: () => false,
+			health: async () => null,
+			sleep: async (ms) => {
+				now += ms;
+			},
+			now: () => now,
+			launch: () => ({ exited: () => true, kill: () => {} }),
+			run,
+			task: async () => null,
+		}).catch((e: NodeJS.ErrnoException) => e.code);
+		expect(await late).toBe("ENOENT");
+		expect(run).not.toHaveBeenCalled();
 	});
 
 	it("gives the handoff an HTTPS address to check when the workspace serves HTTPS", async () => {

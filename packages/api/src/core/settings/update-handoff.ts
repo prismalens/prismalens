@@ -186,6 +186,7 @@ export function systemdHandoffArgv(
 	handoff: string[],
 	env: NodeJS.ProcessEnv,
 ): string[] {
+	const [node, ...args] = handoff;
 	return [
 		"systemd-run",
 		"--user",
@@ -198,7 +199,9 @@ export function systemdHandoffArgv(
 			? [`--setenv=XDG_CONFIG_HOME=${env.XDG_CONFIG_HOME}`]
 			: []),
 		"--",
-		...handoff,
+		node,
+		// systemd expands $NAME in arguments, though not in the program's own path.
+		...args.map((arg) => arg.replaceAll("$", () => "$$")),
 	];
 }
 
@@ -293,6 +296,18 @@ export async function runHandoff(
 ): Promise<HandoffResult> {
 	const waitUntil = deps.now() + 60_000;
 	while (deps.alive(cfg.pid) && deps.now() < waitUntil) await deps.sleep(250);
+	// It was called off, or never stopped: starting or stopping anything now would hit that version.
+	if (deps.alive(cfg.pid)) {
+		const kept: HandoffResult = {
+			from: cfg.from,
+			to: cfg.to,
+			result: "failed",
+			reason: `${cfg.from} kept running, so ${cfg.to} wasn't started`,
+			at: new Date(deps.now()).toISOString(),
+		};
+		writeResult(cfg.workspaceDir, kept);
+		return kept;
+	}
 	try {
 		const log = lstatSync(cfg.logPath, { throwIfNoEntry: false });
 		if (log?.isFile() && log.size > SERVICE_LOG_CAP)
@@ -368,6 +383,15 @@ export async function runHandoff(
 			`could not restart ${rollback.start}: ${errorText(err)}`,
 		);
 	}
+}
+
+/** The script's entry point. A handoff that was called off has no config left, so it fails here. */
+export async function startHandoff(
+	cfgPath: string,
+	deps: HandoffDeps,
+): Promise<HandoffResult> {
+	const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as HandoffConfig;
+	return runHandoff(cfg, deps);
 }
 
 /**
@@ -490,9 +514,6 @@ if (
 	process.argv[1] &&
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-	const cfg = JSON.parse(
-		readFileSync(process.argv[2], "utf8"),
-	) as HandoffConfig;
-	void runHandoff(cfg, realDeps).then(() => process.exit(0));
+	void startHandoff(process.argv[2], realDeps).then(() => process.exit(0));
 }
 /* v8 ignore stop */

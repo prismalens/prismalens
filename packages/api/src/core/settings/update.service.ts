@@ -514,7 +514,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			uid: process.getuid?.() ?? 0,
 			serviceToken: readWindowsUnit(serviceUnitPath() ?? "")?.token,
 		};
-		const cfgPath = homeFile(workspaceDir, UPDATE_PATHS.handoff);
+		const cfgPath = join(workspaceDir, UPDATE_PATHS.handoff);
 		try {
 			writeFileSync(homeFile(workspaceDir, RESULT_FILE), "{}\n");
 			writeFileSync(cfgPath, JSON.stringify(cfg));
