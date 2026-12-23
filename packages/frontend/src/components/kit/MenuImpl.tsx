@@ -31,7 +31,7 @@ import { FAMILY_CLASS, SURFACE } from "./Popover";
 // The menus' Radix half: loaded after a page's first content, or on the first open (#1101 category 12).
 
 const ITEM =
-	"relative flex h-8 cursor-default items-center gap-2 rounded-control px-2 text-body outline-hidden select-none focus:bg-surface-3 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[danger]:text-danger";
+	"relative flex h-7 cursor-default items-center gap-2 rounded-control px-2 text-body outline-hidden select-none focus:bg-surface-3 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[danger]:text-danger";
 
 function Items({
 	entries,
@@ -44,6 +44,8 @@ function Items({
 }) {
 	// A run that settles while the menu is open frees its row (menu-entries `liveRow`).
 	useSyncExternalStore(subscribeAdmission, admissionVersion, admissionVersion);
+	// Labels share one left edge: beside items with an icon, one without keeps its place.
+	const icons = entries.some((e) => !("separator" in e) && e.icon);
 	return orderEntries(entries).map((entry) => {
 		if ("separator" in entry)
 			return (
@@ -65,6 +67,7 @@ function Items({
 				}
 				onSelect={e.onSelect}
 			>
+				{!e.icon && icons && <span aria-hidden className="size-3.5 shrink-0" />}
 				{e.icon && (
 					<e.icon
 						aria-hidden
@@ -120,6 +123,7 @@ function useMenuKeys(
 	openedByKey: boolean,
 	home: () => HTMLElement | null,
 	close: () => void,
+	entries: () => MenuEntry[],
 ) {
 	const byKey = useRef(openedByKey);
 	const tabbedOut = useRef(false);
@@ -140,6 +144,16 @@ function useMenuKeys(
 			},
 			onKeyDownCapture: (e: KeyboardEvent<HTMLDivElement>) => {
 				if (escapedHere(e)) return close();
+				// A key shown beside an entry runs it; Radix would jump to a label that starts with it.
+				const at = plainKey(e, true) && e.key.length === 1
+					? entries().find((x) => !("separator" in x) && x.keys?.toLowerCase() === e.key.toLowerCase())
+					: undefined;
+				const own = at && e.currentTarget.querySelector<HTMLElement>(`[data-testid="menu-${CSS.escape(at.id)}"]:not([data-disabled])`);
+				if (own) {
+					e.preventDefault();
+					e.stopPropagation();
+					return own.click();
+				}
 				if (e.key !== "Tab" || !plainKey(e, true)) return;
 				e.stopPropagation();
 				tabbedOut.current = true;
@@ -208,6 +222,7 @@ export function Menu({
 		defaultOpen === "key",
 		() => triggerRef.current,
 		() => setOpen(false),
+		() => entries,
 	);
 	useHandoff(handoff, triggerRef);
 	return (
@@ -255,7 +270,7 @@ export function ContextMenuAt({
 	onClose,
 }: {
 	/** `byKey`: opened by Shift+F10 or the Menu key, so it lands on its first item. */
-	at: { x: number; y: number; byKey?: boolean };
+	at: { x: number; y: number; byKey?: boolean; byTouch?: boolean };
 	entries: () => MenuEntry[];
 	label: string;
 	onClose: () => void;
@@ -264,10 +279,12 @@ export function ContextMenuAt({
 	const [back] = useState(() =>
 		typeof document === "undefined" ? null : document.activeElement,
 	);
+	const pressed = useRef(false);
 	const keys = useMenuKeys(
 		!!at.byKey,
 		() => (back instanceof HTMLElement && back.isConnected ? back : null),
 		onClose,
+		entries,
 	);
 	return (
 		<DM.Root
@@ -283,7 +300,7 @@ export function ContextMenuAt({
 						aria-hidden
 						style={{
 							position: "fixed",
-							left: at.x,
+							left: Math.max(8, Math.min(at.x, window.innerWidth - 230)),
 							top: at.y,
 							width: 0,
 							height: 0,
@@ -295,16 +312,22 @@ export function ContextMenuAt({
 			<DM.Portal>
 				<DM.Content
 					ref={(menu) => openedFrom(menu, back)}
-					side="bottom"
+					side="right"
 					align="start"
 					sideOffset={0}
-					collisionPadding={{ top: titleRowHeight(), bottom: 8 }}
+					collisionPadding={{ top: titleRowHeight(), bottom: 8, left: 8, right: 8 }}
 					aria-label={label}
 					data-float="pop"
 					data-escape="own"
 					data-behaviour="menu"
 					className={cn(SURFACE, FAMILY_CLASS.menu, "p-1")}
 					{...keys.props}
+					// A long press opens the menu under the finger; lifting it there picks nothing.
+					// Lifting it also focuses the row, which is not leaving the menu.
+					onFocusOutside={(e) => at.byTouch && e.preventDefault()}
+					onPointerDownCapture={() => { pressed.current = true; }}
+					onPointerUpCapture={(e) => { if (!pressed.current && e.pointerType === "touch") { e.stopPropagation(); e.preventDefault(); } }}
+					onClickCapture={(e) => { if (!pressed.current && e.detail > 0) { e.stopPropagation(); e.preventDefault(); } }}
 					onCloseAutoFocus={(e) => {
 						if (keys.tabbed()) return e.preventDefault();
 						if (!(back instanceof HTMLElement) || !back.isConnected) return;

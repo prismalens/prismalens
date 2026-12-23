@@ -37,6 +37,8 @@ export function modelSubstituted(f: RunFidelity): boolean {
 
 /** Characters of one artifact's HTML (#871). */
 export const ARTIFACT_HTML_CHARS = 200_000;
+/** A pl_tell_user note: a line or two Home can show whole. */
+export const TELL_USER_CHARS = 500;
 
 // Match the schema's code-point limit without loading Zod when a thread opens.
 export function fitsArtifactHtml(html: string): boolean {

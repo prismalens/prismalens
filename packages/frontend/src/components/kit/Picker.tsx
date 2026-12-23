@@ -84,6 +84,7 @@ export function Picker({
 	rail,
 	hint,
 	reselect,
+	inline,
 }: {
 	/** The control's name for screen readers and the search placeholder. */
 	label: string;
@@ -122,6 +123,8 @@ export function Picker({
 	hint?: string;
 	/** Picking the current row still calls `onChange`: it shows a level other than the one stored. */
 	reselect?: boolean;
+	/** The trigger is words inside a sentence, in its type and size; `blank` when nothing is chosen yet. */
+	inline?: "chosen" | "blank";
 }) {
 	const [own, setOwn] = useState(false);
 	const triggerRef = useRef<HTMLButtonElement>(null);
@@ -148,7 +151,11 @@ export function Picker({
 		<button
 			ref={triggerRef}
 			type="button"
-			aria-label={`${label}: ${shown?.name ?? "none"}${hint ? ` · ${hint}` : ""}`}
+			aria-label={
+				inline && hint
+					? `${label}: ${hint}`
+					: `${label}: ${shown?.name ?? "none"}${hint ? ` · ${hint}` : ""}`
+			}
 			aria-disabled={locked ? true : undefined}
 			disabled={disabled && !locked}
 			data-testid={testId}
@@ -157,13 +164,18 @@ export function Picker({
 			onClick={locked ? () => setTold(true) : undefined}
 			onBlur={locked ? () => setTold(false) : undefined}
 			className={cn(
-				"inline-flex h-7 max-w-[220px] min-w-0 shrink-0 items-center max-sm:h-11 max-sm:min-w-12! max-sm:max-w-[140px] max-sm:justify-center gap-1.5 has-[[data-clear-space]]:gap-2 rounded-control px-2 text-body font-medium text-text-2 disabled:text-text-3 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1",
+				inline
+					? cn(
+							"inline-flex max-w-[16em] min-w-0 items-center gap-1 rounded-control px-1 -mx-1 hover:bg-surface-2 data-[state=open]:bg-surface-2",
+							inline === "blank" ? "text-text-3" : "text-text-1",
+						)
+					: "inline-flex h-7 max-w-[220px] min-w-0 shrink-0 items-center max-sm:h-11 max-sm:min-w-12! max-sm:max-w-[140px] max-sm:justify-center gap-1.5 has-[[data-clear-space]]:gap-2 rounded-control px-2 text-body font-medium text-text-2 disabled:text-text-3 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1",
 				locked || disabled
 					? "cursor-default"
-					: "hover:bg-surface-3 hover:text-text-1",
+					: !inline && "hover:bg-surface-3 hover:text-text-1",
 			)}
 		>
-			<OptionIcon option={shown} />
+			{!inline && <OptionIcon option={shown} />}
 			<span
 				className={cn(
 					"truncate",
@@ -187,7 +199,8 @@ export function Picker({
 				<ChevronDown
 					aria-hidden
 					className={cn(
-						"size-3.5 shrink-0 stroke-[1.75] text-text-3",
+						"shrink-0 stroke-[1.75]",
+						inline ? "-ml-0.5 size-4" : "size-3.5 text-text-3",
 						compact && "max-sm:hidden",
 					)}
 				/>
@@ -221,7 +234,13 @@ export function Picker({
 			family={rail ? "rail" : "picker"}
 			side={side}
 			label={label}
-			hint={hint ? `${label}: ${shown?.name ?? "none"} · ${hint}` : undefined}
+			hint={
+				hint && inline
+					? `${label}: ${hint}`
+					: hint
+						? `${label}: ${shown?.name ?? "none"} · ${hint}`
+						: undefined
+			}
 			open={isOpen}
 			onOpenChange={setOpen}
 			dismiss="tab-out"

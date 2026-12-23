@@ -17,15 +17,18 @@ export function RowCard({
 	testId,
 	onClose,
 	passive = false,
+	hold,
 	children,
 }: {
 	anchor: RefObject<HTMLElement | null>;
-	side: "right" | "bottom";
+	side: "left" | "right" | "bottom";
 	label: string;
 	testId: string;
 	onClose: () => void;
 	/** Opened by a resting pointer: it takes no pointer, so leaving the row closes it. */
 	passive?: boolean;
+	/** Keeps a card a resting pointer opened while the pointer is on it. */
+	hold?: { onPointerEnter: () => void; onPointerLeave: () => void; onPointerDownCapture: () => void } | undefined;
 	children: ReactNode;
 }) {
 	return (
@@ -51,10 +54,11 @@ export function RowCard({
 					className={cn(
 						SURFACE,
 						FAMILY_CLASS.card,
-						"p-2.5",
+						"p-3",
 						passive && "pointer-events-none",
 					)}
 					data-testid={testId}
+					{...hold}
 				>
 					{children}
 				</P.Content>

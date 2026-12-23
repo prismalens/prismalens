@@ -20,16 +20,19 @@ import { primeAside } from "@/components/thread/aside-bus";
 import { openNewThread } from "@/components/thread/composer/quote";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { userMovedThreads } from "@/hooks/use-list-hold";
+import { archivedNow, userMovedThreads } from "@/hooks/use-list-hold";
 import { useOperator } from "@/hooks/use-operator";
 import { toast } from "@/hooks/use-toast";
 import {
 	threadMenuMutations,
 	useRenameThread,
 } from "@/lib/api/hooks/use-threads-orpc";
-import { client } from "@/lib/api/orpc-client";
+import { client, orpc } from "@/lib/api/orpc-client";
 import { copyPending, copyText } from "@/lib/clipboard";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { f2Mode } from "@/design/f2-live";
+import { useMove } from "@/design/f2-move";
+import { groupOf, useGroups } from "@/design/f2-place";
 import { lazyPart } from "@/lib/lazy";
 import { PROJECT_SETTINGS_ANCHOR } from "@/lib/project-source";
 import { senderName } from "@/lib/sender";
@@ -43,6 +46,7 @@ import type {
 } from "./thread.actions";
 
 // The schedule dialog loads only when the item is picked (#1101 cat 12).
+const MoveDialog = lazyPart(() => import("@/design/f2-move").then((m) => m.default));
 const AddSchedule = lazyPart(
 	() =>
 		import("@/components/schedules/schedule-templates").then(
@@ -71,7 +75,7 @@ export type MenuThread = Pick<
 	| "archivedAt"
 > &
 	Partial<
-		Pick<ThreadRow, "section" | "state" | "waitingAsk" | "awaitingApprovalAt">
+		Pick<ThreadRow, "section" | "state" | "waitingAsk" | "awaitingApprovalAt" | "startedBy">
 	>;
 
 /** Why an item cannot run now, or null when it can. */
@@ -159,6 +163,9 @@ export function useThreadCtx(
 ) {
 	// Each dialog keeps the thread that opened it: the header's thread can change under it.
 	const [renaming, setRenaming] = useState<MenuThread | null>(null);
+	const [moving, setMoving] = useState<MenuThread | null>(null);
+	const move = useMove();
+	useGroups();
 	const [scheduling, setScheduling] = useState<{
 		title: string | null;
 		repositoryId: string | null;
@@ -179,32 +186,46 @@ export function useThreadCtx(
 	const doArchive = () => {
 		const on = !thread.archivedAt;
 		userMovedThreads([thread.id]);
-		archive(on).then(
-			() =>
-				on &&
-				toast({
+		if (on) archivedNow.set(thread.id, true);
+		const sent = archive(on);
+		const shown = on
+			? toast({
 					title: "Thread archived",
 					action: (
 						<Button
 							size="sm"
 							variant="secondary"
-							onClick={() => void archive(false).catch(() => {})}
+							onClick={() => {
+								archivedNow.set(thread.id, false);
+								shown?.dismiss();
+								void sent.then(() => archive(false)).catch(() => {});
+							}}
 							data-testid="archive-undo"
 						>
 							Undo
 						</Button>
 					) as never,
-				}),
-			(e: unknown) =>
+				})
+			: null;
+		sent
+			.catch((e: unknown) => {
+				shown?.dismiss();
 				toast({
-					title: "Not archived",
+					title: on ? "Not archived" : "Still archived",
 					description: getErrorMessage(e),
 					variant: "destructive",
-				}),
-		);
+				});
+			})
+			// Once the list is read again it says itself where the thread is.
+			.finally(() =>
+				queryClient
+					.invalidateQueries({ queryKey: orpc.threads.feed.key() })
+					.finally(() => archivedNow.set(thread.id, false)),
+			);
 	};
 	const standalone = !thread.incidentId && !thread.scheduleId;
 	const ctx: ThreadCtx = {
+		title: thread.title ?? null,
 		rename: done(() => (onRename ? onRename() : setRenaming(thread))),
 		nameAgain: done(() => {
 			setNaming(true);
@@ -235,6 +256,8 @@ export function useThreadCtx(
 				.mutate({ id: thread.id, on: !thread.pinnedAt })
 				.catch(() => {});
 		}),
+		moveUnder: done(() => setMoving(thread)),
+		moveOut: done(() => move(thread, null)),
 		toggleArchive: done(doArchive),
 		settle: done(() => onSettle?.()),
 		unsettle: done(() => {
@@ -301,9 +324,11 @@ export function useThreadCtx(
 		facts: {
 			is: {
 				pinned: !!thread.pinnedAt,
+				nested: !!groupOf(thread.id),
 				archived: !!thread.archivedAt,
 				live: isWorkflowLive(thread.status),
-				settleable: !!onSettle && (!row || rowSettleable(thread)),
+				settleable: !!onSettle && ((!row && !f2Mode()) || rowSettleable(thread)),
+				settleLater: !!onSettle && (row || !!f2Mode()) && !rowSettleable(thread) && !rowSettled(thread),
 				settled: rowSettled(thread),
 				standalone,
 				naming,
@@ -319,6 +344,7 @@ export function useThreadCtx(
 			{renaming && (
 				<RenameDialog thread={renaming} onClose={() => setRenaming(null)} />
 			)}
+			{moving && <MoveDialog thread={moving} onClose={() => setMoving(null)} />}
 			{scheduling && (
 				<AddSchedule
 					title={scheduling.title}

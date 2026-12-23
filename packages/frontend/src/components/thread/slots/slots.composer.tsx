@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { f2Mode } from "@/design/f2-live";
 import type { HarnessId } from "@prismalens/config/harness";
 import type { PendingAsk } from "@prismalens/contracts";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
@@ -25,6 +26,7 @@ import {
 	useInvestigation,
 } from "@/lib/api/hooks/use-investigations-orpc";
 import { askSubject } from "@/lib/ask-lines";
+import { askPicks } from "@/lib/ask-picks";
 import { startedByPrismaLens } from "@/lib/ask-refusal";
 import { lazyPart } from "@/lib/lazy";
 import { DOCK_ORDER, type LaneSlots, type SlotContext } from "./types";
@@ -155,7 +157,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 	if (!threadId) return {};
 	return {
 		interceptor:
-			typed && typedQ && ctx.live
+			typed && typedQ && (ctx.live || f2Mode())
 				? async (env) => {
 						const text = env.text.trim();
 						if (!text) return null;
@@ -164,7 +166,13 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 							askId: typed.askId,
 							answer: {
 								kind: "question",
-								answers: { [typedQ.id]: { options: [], other: text } },
+								answers: {
+									[typedQ.id]: {
+										// What is ticked in the dock goes with the typed words.
+										options: typedQ.multiSelect ? [...askPicks(typed.askId)] : [],
+										other: text,
+									},
+								},
 							},
 						});
 						return { result: "sent" };

@@ -20,6 +20,7 @@ import { StartedByMark } from "@/components/kit/MarkBadges";
 import { Status } from "@/components/kit/Status";
 import { toolsWord } from "@/components/run/RunTools";
 import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
+import { F2Box, f2Mode } from "@/design/f2-live";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import { levelSandbox, sandboxLine } from "@/lib/access-levels";
@@ -80,12 +81,14 @@ export function startedHeading(r: number): string {
  */
 export function StartedSection({
 	links,
+	threadId = "",
 	isHost,
 	harness = null,
 	onRevoke,
 	onOpenSubagent,
 }: {
 	links: ThreadLinks;
+	threadId?: string;
 	isHost: boolean;
 	/** The thread's own agent, which ran its sub-agents. */
 	harness?: string | null;
@@ -100,7 +103,7 @@ export function StartedSection({
 	const subagents = links.subagents ?? [];
 	return (
 		<div className="flex flex-col" data-testid="started-section">
-			{by && (
+			{by && !f2Mode() && (
 				<Link
 					to="/threads/$id"
 					params={{ id: by.id }}
@@ -119,14 +122,18 @@ export function StartedSection({
 				</Link>
 			)}
 			{(links.started.length > 0 || subagents.length > 0) && (
+				f2Mode() ? (
+					<F2Box threadId={threadId} links={links} onOpen={(id) => onOpenSubagent?.(id)} />
+				) : (
 				<DetailsStarted
 					started={links.started}
 					subagents={subagents}
 					harness={harness}
 					{...(onOpenSubagent ? { onOpenSubagent } : {})}
 				/>
+				)
 			)}
-			<p
+			{(!f2Mode() || running >= links.limits.perStarter) && <p
 				className="flex h-7 items-center gap-x-1.5 px-2 text-meta text-text-3"
 				data-testid="thread-tree-limits"
 			>
@@ -146,7 +153,7 @@ export function StartedSection({
 						Limits
 					</Link>
 				</Hint>
-			</p>
+			</p>}
 			{links.allowance && (
 				<p
 					className="flex h-7 items-center gap-2 px-2 text-meta text-text-2"
@@ -302,7 +309,7 @@ export function SessionSection({
 					value={<span {...fact("agent")}>{agentName(agent.harness)}</span>}
 				/>
 			)}
-			{agent.harness && (
+			{agent.harness && (!f2Mode() || agent.model || agent.effort) && (
 				<SessionRow
 					id="model"
 					label="Model"
@@ -314,20 +321,19 @@ export function SessionSection({
 					hint={agent.model ? null : "Agent default"}
 				/>
 			)}
-			<SessionRow
+			{(!f2Mode() || opening) && <SessionRow
 				id="session"
 				label="Session"
 				value={sessionWord(opening)}
 				hint={
 					opening ? sessionLine(opening, { agent: agentName, model }) : null
 				}
-			/>
+			/>}
 			{sandbox?.state === "none" && (
 				<SessionRow
 					id="sandbox"
 					label="Access"
 					value={sandboxLine(sandbox)}
-					tone="warn"
 				/>
 			)}
 			{connections.includes(false) && !connections.includes(true) && (

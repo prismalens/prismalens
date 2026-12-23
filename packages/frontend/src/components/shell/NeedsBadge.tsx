@@ -3,6 +3,7 @@
 
 import type { ThreadStatus } from "@prismalens/contracts";
 import { fact } from "@/components/kit/fact";
+import { F2Counts, f2Mode, useWantCounts, wantLabel } from "@/design/f2-live";
 import { useThreadListModel } from "@/components/shell/ThreadList";
 import { StatusMark } from "@/components/shell/ThreadTree";
 import { lazyPart } from "@/lib/lazy";
@@ -14,7 +15,7 @@ export type BadgeProps = {
 	testId: string;
 	side?: "bottom" | "right";
 };
-export type BadgeFaceProps = { count: number; top: ThreadStatus };
+export type BadgeFaceProps = { count: number; top: ThreadStatus; label?: string };
 
 export const BADGE_CLASS =
 	"flex items-center gap-1.5 rounded-control font-medium text-text-1 tabular-nums hover:bg-surface-2";
@@ -25,6 +26,7 @@ export function BadgeFace({
 	top,
 	countClassName,
 }: BadgeFaceProps & { countClassName?: string }) {
+	if (f2Mode()) return <F2Counts countClassName={countClassName} />;
 	return (
 		<>
 			<span className="flex" {...fact("status")}>
@@ -41,10 +43,12 @@ export function BadgeFace({
  */
 export function NeedsBadge(props: BadgeProps) {
 	const { model } = useThreadListModel();
-	const count = model.needsCount;
-	const top = model.needs[0]?.info.status;
+	const want = useWantCounts();
+	const f2 = !!f2Mode();
+	const count = f2 ? want.answer + want.look : model.needsCount;
+	const top = f2 ? (want.answer ? "question" : "failed") : model.needs[0]?.info.status;
 	if (!count || !top) return null;
-	return <NeedsBadgePart {...props} count={count} top={top} />;
+	return <NeedsBadgePart {...props} {...(f2 ? { label: wantLabel(want.answer, want.look) || "Nothing needs you" } : {})} count={count} top={top ?? "question"} />;
 }
 
 let clickedEarly: string | null = null;
@@ -61,7 +65,7 @@ export const NeedsBadgePart = lazyPart(
 	(p: BadgeProps & BadgeFaceProps) => (
 		<button
 			type="button"
-			aria-label={badgeLabel(p.count)}
+			aria-label={p.label ?? badgeLabel(p.count)}
 			onPointerEnter={() => void NeedsBadgePart.preload(true)}
 			onFocus={() => void NeedsBadgePart.preload(true)}
 			onClick={() => {

@@ -7,10 +7,11 @@
  * started are ordinary rows; those that need nothing sink below the rest. Pure, so
  * the order has tests.
  */
-import type {
-	ThreadRow,
-	ThreadStatusInfo,
-	ThreadUnit,
+import {
+	isNeedsYou,
+	type ThreadRow,
+	type ThreadStatusInfo,
+	type ThreadUnit,
 } from "@prismalens/contracts";
 import { statusUrgency } from "@/components/kit/Status";
 import { isAskStatus, needsYouNow, statusOf } from "@/lib/thread-status";
@@ -60,6 +61,80 @@ export function nodesOf(
 /** An agent started it; a person's fork is not. */
 export const agentStarted = (n: ListNode) =>
 	n.thread.startedBy?.via === "agent";
+
+/** A starter's agent-started threads at any depth, by bucket, from the rows loaded. */
+export interface FamilyCounts {
+	needs: number;
+	working: number;
+	failed: number;
+	done: number;
+}
+
+/** Each loaded starter's family counts; a fork or side question is not family. */
+export function familyCounts(
+	nodes: readonly ListNode[],
+): Map<string, FamilyCounts> {
+	const byId = new Map(nodes.map((n) => [n.id, n]));
+	const out = new Map<string, FamilyCounts>();
+	for (const n of nodes) {
+		const s = n.info.status;
+		const bucket: keyof FamilyCounts = isNeedsYou(s)
+			? "needs"
+			: s === "failed"
+				? "failed"
+				: s === "working"
+					? "working"
+					: "done";
+		const seen = new Set([n.id]);
+		for (let up = n; agentStarted(up); ) {
+			const id = up.thread.startedBy?.id;
+			if (!id || seen.has(id)) break;
+			seen.add(id);
+			const c = out.get(id) ?? { needs: 0, working: 0, failed: 0, done: 0 };
+			c[bucket]++;
+			out.set(id, c);
+			const parent = byId.get(id);
+			if (!parent) break;
+			up = parent;
+		}
+	}
+	return out;
+}
+
+/** The loaded top starter of an agent-started row, or null when it has none in `byId`. */
+export function topStarter(
+	n: ListNode,
+	byId: ReadonlyMap<string, ListNode>,
+): ListNode | null {
+	let top: ListNode | null = null;
+	const seen = new Set([n.id]);
+	for (let up = n; agentStarted(up); ) {
+		const parent = byId.get(up.thread.startedBy?.id ?? "");
+		if (!parent || seen.has(parent.id)) break;
+		seen.add(parent.id);
+		top = parent;
+		up = parent;
+	}
+	return top;
+}
+
+/** One indent level: each row whose top starter is listed follows it, in list order. */
+export function nestUnder(
+	nodes: readonly ListNode[],
+): { node: ListNode; nested: boolean }[] {
+	const byId = new Map(nodes.map((n) => [n.id, n]));
+	const under = new Map<string, ListNode[]>();
+	const tops: ListNode[] = [];
+	for (const n of nodes) {
+		const top = topStarter(n, byId);
+		if (top) under.set(top.id, [...(under.get(top.id) ?? []), n]);
+		else tops.push(n);
+	}
+	return tops.flatMap((t) => [
+		{ node: t, nested: false },
+		...(under.get(t.id) ?? []).map((node) => ({ node, nested: true })),
+	]);
+}
 
 /** Rows that need nothing recede once seen. */
 export function recedes(n: ListNode): boolean {

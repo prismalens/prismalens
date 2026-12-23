@@ -58,7 +58,14 @@ export function threadSection(
 	status?: ThreadStatus,
 ): ThreadSection {
 	const live = isWorkflowLive(t.status);
-	if (status) {
+	// A stopped thread stays settled until something new happens; an open ask does not.
+	const putAway =
+		!live &&
+		!!t.settledAt &&
+		t.settledAt >= t.lastActivityAt &&
+		status !== "approval" &&
+		status !== "question";
+	if (status && !putAway) {
 		const waitsOnItself =
 			status === "limited" &&
 			limitedResumesItself({
@@ -71,7 +78,7 @@ export function threadSection(
 			(status !== "failed" || isUnseen(t))
 		)
 			return "needs";
-	} else if ((live && t.awaitingApprovalAt) || isUnseen(t)) return "needs";
+	} else if (!putAway && ((live && t.awaitingApprovalAt) || isUnseen(t))) return "needs";
 	if (live) return "active";
 	// Settling holds only until new activity: anything later returns it to Active.
 	if (t.settledAt && t.settledAt >= t.lastActivityAt) return "settled";

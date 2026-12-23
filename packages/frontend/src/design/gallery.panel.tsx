@@ -54,6 +54,7 @@ import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
 import { GALLERY_HARNESS } from "./gallery.app";
 import { browserGallery } from "./gallery.browser";
+import { subagentStudy } from "./gallery.subagents";
 
 const TONE_STATE: Record<PrTone, PullRequestView["state"]> = {
 	ready: "open",
@@ -639,6 +640,7 @@ const panelStates: GallerySection[] = [
 ];
 
 export const panelGallery: GallerySection[] = [
+	...subagentStudy,
 	{
 		id: "pane-tabs",
 		title: "Pane tabs: right-click a tab to show, tile or link it",

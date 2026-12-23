@@ -17,6 +17,7 @@ import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
+import { f2Mode } from "@/design/f2-live";
 import { cn } from "@/lib/utils";
 import type { DetailsCtx, EditorChoice } from "./details.actions";
 import type { GitAction } from "./git-action";
@@ -36,6 +37,12 @@ const VARIANT: Record<GitAction, "primary" | "secondary" | "danger-fill"> = {
 	reread: "primary",
 	viewPr: "secondary",
 	branchAndPush: "primary",
+};
+
+/** Beside its own fact a step needs only its verb. */
+const SHORT: Partial<Record<GitAction, string>> = {
+	fixChecks: "Fix",
+	resolveConflicts: "Fix",
 };
 
 type Row = Exclude<MenuEntry, { separator: true }>;
@@ -72,10 +79,11 @@ export function DetailsActions({
 			aria-disabled={action.disabled}
 			onClick={action.disabled ? undefined : action.onSelect}
 			data-testid="details-git-action"
+			{...(f2Mode() && SHORT[id] ? { "aria-label": action.label, title: action.label } : {})}
 			data-action={id}
 		>
 			{action.icon && <action.icon aria-hidden />}
-			{action.label}
+			{(f2Mode() && SHORT[id]) || action.label}
 		</Button>
 	);
 	return (
@@ -330,7 +338,7 @@ function FolderSplit({ ctx }: { ctx: DetailsCtx }) {
 						data-testid="details-open-folder"
 					>
 						<FolderOpen aria-hidden className="size-3.5 shrink-0" />
-						{wide && <span className="truncate">{folder.label}</span>}
+						{wide && <span className="truncate">{f2Mode() ? "Open" : folder.label}</span>}
 					</button>
 				</Hint>
 			)}

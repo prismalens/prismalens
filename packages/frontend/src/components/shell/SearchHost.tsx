@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { historyKey, leftSearch } from "@/design/f2-search";
 import { useNavigate } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import {
@@ -33,7 +34,7 @@ const Palette = lazyPart(
 	</div>,
 );
 
-const OpenSearch = createContext<() => void>(() => {});
+const OpenSearch = createContext<(words?: string) => void>(() => {});
 
 /** Opens the Search palette from anywhere inside `SearchHost`. */
 export const useOpenSearch = () => useContext(OpenSearch);
@@ -67,6 +68,20 @@ export function SearchHost({
 		setOpen(next);
 	};
 	useEffect(() => () => stopHolding.current(), []);
+	useEffect(() => {
+		const back = () => {
+			const at = leftSearch.at;
+			if (!at || at.key !== historyKey()) return;
+			leftSearch.at = null;
+			if (!at.query) return;
+			leftSearch.back = at.active;
+			held.current = { take: () => { const q = at.query; at.query = ""; return q; } };
+			setTab(at.tab as "all" | "messages");
+			setOpen(true);
+		};
+		window.addEventListener("popstate", back);
+		return () => window.removeEventListener("popstate", back);
+	}, []);
 	useAppCommand("search", () => openSearch(), enabled);
 	useAppCommand("findMessages", () => openSearch("messages"), enabled);
 	// Ctrl K's first open draws the palette, not an empty dialog (#1101 category 19).
@@ -75,7 +90,7 @@ export function SearchHost({
 	}, [enabled]);
 	useAppCommand("newThread", () => void navigate({ to: "/new" }), enabled);
 	return (
-		<OpenSearch.Provider value={() => openSearch()}>
+		<OpenSearch.Provider value={(words) => { openSearch(); if (words) { let left = words; held.current = { take: () => { const q = left; left = ""; return q; } }; } }}>
 			{children}
 			{enabled && (
 				<ThreadSearch
@@ -147,6 +162,8 @@ export function ThreadSearch({
 				// The body loads on the first Ctrl K, so the dialog's own first focus would land on
 				// Close; the input takes focus when it mounts (`autoFocus` in `Palette`).
 				onOpenAutoFocus={(e) => e.preventDefault()}
+				// Esc in a result's actions goes back to the results.
+				onEscapeKeyDown={(e) => document.querySelector("[data-testid=thread-search-input][data-actions]") && e.preventDefault()}
 			>
 				<DialogTitle className="sr-only">Search</DialogTitle>
 				{open && (

@@ -539,6 +539,8 @@ export const ThreadRowPrSchema = /* @__PURE__ */ lazySchema(() =>
 		count: z.number().int().positive().optional(),
 		/** For the palette's PR results and preview (#1101 category 19). */
 		title: z.string().nullable().optional(),
+		/** Its page on the host, so a row's menu can open and copy it. */
+		url: z.string().url().optional(),
 		checks: PrChecksSchema.optional(),
 		/** The thread's PRs newest first, at most PR_STACK_MAX, for the row's PR list (#1020). */
 		stack: z

@@ -59,7 +59,7 @@ export function NewTabPage({
 								<span className="shrink-0 text-body text-text-1">
 									{t.label}
 								</span>
-								<span className="min-w-0 truncate text-meta text-text-3">
+								<span className="min-w-0 text-balance py-1 text-meta text-text-3">
 									{t.detail}
 								</span>
 							</button>

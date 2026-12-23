@@ -27,12 +27,14 @@ import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
 import type { ListNode } from "@/lib/thread-list";
 import { threadLink } from "@/lib/thread-rows";
+import { F2WantList, f2Mode } from "@/design/f2-live";
 import { cn } from "@/lib/utils";
 
 /** The badge's list with its fixes: loads with the popover, so the shell carries no registry. */
 export function NeedsPopoverList() {
 	const { model, asks } = useThreadListModel();
 	const now = useNow(30_000) ?? 0;
+	if (f2Mode()) return <F2WantList />;
 	return <NeedsList needs={model.needs} asks={asks} now={now} />;
 }
 

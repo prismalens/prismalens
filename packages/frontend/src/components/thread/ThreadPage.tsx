@@ -26,6 +26,10 @@ import {
 	PanelRight,
 	Plus,
 	TriangleAlert,
+	ListTodo,
+	Bell, Ellipsis,
+	Copy,
+	PanelRightOpen,
 } from "lucide-react";
 import {
 	type ReactElement,
@@ -96,7 +100,7 @@ import { listenKeys } from "@/hooks/use-global-shortcuts";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
-import { knownAccessLevel } from "@/lib/access-levels";
+import { knownAccessLevel, levelSandbox, sandboxLine } from "@/lib/access-levels";
 import { browserLinks } from "@/lib/api/hooks/use-browser-orpc";
 import {
 	useAnswerAsk,
@@ -109,6 +113,7 @@ import { useThreadContext } from "@/lib/api/hooks/use-thread-context-orpc";
 import { usePanelPullRequests } from "@/lib/api/hooks/use-thread-pull-requests";
 import {
 	useLinksFollowSubagents,
+	useRevokeTreeAllowance,
 	useThreadLinks,
 } from "@/lib/api/hooks/use-thread-tree-orpc";
 import {
@@ -143,6 +148,11 @@ import { deriveTranscript } from "@/lib/investigation-events";
 import { lazyPart, useAfterFirstContent, useAfterFirstPaint } from "@/lib/lazy";
 import { openAsksOf } from "@/lib/run-asks";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
+import { cn } from "@/lib/utils";
+import { F2Back, F2Card, F2SubFacts, F2Title, F2History, f2Mode, f2Path, useBoxOpen, useFamily, useNearLimit, F2SubMark, PrMark as F2PrMark, prCause, subCtx, subWhy } from "@/design/f2-live";
+import { useBoxPrefs } from "@/design/f2-box";
+import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
+import type { Tab as F2TabData } from "@/design/f2-panel";
 import { deriveSubagents } from "@/lib/subagents";
 import { threadLogin } from "@/lib/thread-login";
 import { onPullThread } from "@/lib/thread-pull";
@@ -188,7 +198,11 @@ import {
 	signInOf,
 } from "./session/StopDocks";
 import { usePageSlots } from "./slots";
-import { headerPr, PrSurface, ThreadPrChip } from "./ThreadPrChip";
+import { headerPr, prCtx, PrSurface, ThreadPrChip } from "./ThreadPrChip";
+import { agentRequest } from "./send-turn";
+import { ContextMenu, type MenuEntry } from "@/components/kit/Menu";
+import { copyText } from "@/lib/clipboard";
+import { surfaceEntries } from "@/components/kit/registry";
 import { threadLanding } from "./thread-landing";
 import { useRewind } from "./use-rewind";
 import { useTranscriptJumps } from "./use-transcript-jumps";
@@ -293,6 +307,7 @@ const KindTab = lazyPart(
 	<Loading />,
 	{ now: true },
 );
+const F2Panel = lazyPart(() => import("@/design/f2-panel").then((m) => m.default), <Loading />, { now: true });
 const FilesPane = lazyPart(
 	() =>
 		import("@/components/thread/panel/ThreadFilesAndSteps").then(
@@ -345,6 +360,12 @@ const ThreadBrowser = lazyPart(
 );
 
 /** A session that received the prompt can pick up where it stopped. */
+/** A header control's place while its thread loads. */
+const Held = ({ icon: Icon, label }: { icon: typeof PanelRight; label: string }) => (
+	<button type="button" disabled aria-label={label} className="flex size-8 shrink-0 items-center justify-center rounded-control text-text-3 opacity-45 max-sm:size-11">
+		<Icon aria-hidden className="size-4" />
+	</button>
+);
 const RETRY_NOTE = "Try that again.";
 
 /** Where Back goes: the thread's project, or home. */
@@ -420,6 +441,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const [browserOpened, setBrowserOpened] = useState(false);
 	const [openSteps, setOpenSteps] = useState<ReadonlySet<number>>(new Set());
 	const [subagentId, setSubagentId] = useState<string | null>(null);
+	const [f2Open, setF2Open] = useState<ReadonlySet<string> | null>(null);
 	const [draft, setDraft] = useState("");
 	// Why a rewind kept its edited text in the box unsent; it goes when the box empties.
 	const [keptWhy, setKeptWhy] = useState<string | null>(null);
@@ -456,7 +478,12 @@ export function ThreadPage({ id }: { id: string }) {
 	// A diff landing's panel is its first content, so it renders in the first pass.
 	const [diffLanding] = useState(() => firstContentOf() === "diff");
 	const panelReady = settled || (diffLanding && !run.isLoading && !!inv);
-	const title = inv?.title ?? "Thread";
+	// The row that was clicked already names it, so the header never reads "Thread" on the way in.
+	const known = useFeedRow(id);
+	// The sidebar, the header and the box lead with the same pull request.
+	const leadPr = <T extends { number: number; state: Parameters<typeof headerPr>[0][number]["state"] }>(all: T[]) =>
+		(f2Mode() ? all.find((p) => p.number === known?.pr?.number) : undefined) ?? headerPr(all);
+	const title = inv?.title ?? known?.title ?? "Thread";
 	usePageTitle(title);
 	const harness = harnesses.find((h) => h.id === inv?.harness);
 	// A thread whose agent never started recorded none: its next send runs the default (#1101 6).
@@ -542,7 +569,7 @@ export function ThreadPage({ id }: { id: string }) {
 	// Opening pushes, so Back closes the panel; moving inside it replaces (#1024).
 	// A pane opens in a transition: its first render yields instead of blocking the click (#1130).
 	const openPanel = useCallback(
-		(next: PanelSearch, stepFileOrigin?: string) =>
+		(next: PanelSearch, stepFileOrigin?: string, step = false) =>
 			startTransition(
 				() =>
 					void navigate({
@@ -559,7 +586,8 @@ export function ThreadPage({ id }: { id: string }) {
 							...next,
 						}),
 						state: { stepFileOrigin },
-						replace: panelOpen,
+						// A step inside the panel is one the browser's Back undoes.
+						replace: panelOpen && !step,
 					}),
 			),
 		[navigate, panelOpen],
@@ -616,6 +644,7 @@ export function ThreadPage({ id }: { id: string }) {
 	);
 	const openSubagent = useCallback(
 		(sessionId: string) => {
+			if (f2Mode()) return openPanel({ panel: "thread", section: `sub-agent:${sessionId}` });
 			setSubagentId(sessionId);
 			openPanel({ panel: search.panel ?? "thread" });
 		},
@@ -1179,7 +1208,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const wide = areaW === 0 || dockFor(areaW) === "docked";
 	// The box is always there beside the transcript; this toggle opens and closes the panel (#1101 cat 21).
 	const toggleDetails = () =>
-		panelOpen ? closePanel() : openPanel({ panel: "thread" });
+		panelOpen ? closePanel() : openPanel({ panel: f2Mode() ? "new" : "thread" });
 	const startLinks = useThreadLinks(id, run.isActive);
 	useLinksFollowSubagents(
 		id,
@@ -1238,7 +1267,8 @@ export function ThreadPage({ id }: { id: string }) {
 	const detailRows = context.data
 		? detailsRows(
 				detailsOf({
-					context: context.data,
+					// The header and the box name the same pull request.
+					context: f2Mode() ? { ...context.data, pullRequests: [leadPr(context.data.pullRequests)].filter((x) => !!x) } : context.data,
 					links: startLinks.data,
 					// Git trouble's step is the composer's strip; the box never says it twice.
 					actions: context.data.git ? undefined : card.actions,
@@ -1249,7 +1279,7 @@ export function ThreadPage({ id }: { id: string }) {
 						diff: workspace ? () => openPanel({ panel: "changes" }) : undefined,
 						// The PR row lands on that PR's checks, as the header chip does (#1101 category 15).
 						pr: () => {
-							const own = headerPr(context.data?.pullRequests ?? []);
+							const own = leadPr(context.data?.pullRequests ?? []);
 							openPanel({
 								panel: "thread",
 								section: own ? `pull-requests:${own.id}` : "pull-requests",
@@ -1289,7 +1319,14 @@ export function ThreadPage({ id }: { id: string }) {
 			}
 		: null;
 	// The box holds the PR on wide screens; the header carries it when the box gives way.
-	const boxShown = !phone && !panelOpen && wide;
+	const [boxOpen, flipBox] = useBoxOpen();
+	// Held here: the header is drawn anew once the thread has loaded, and an open Details stays open.
+	const [detailsOn, setDetailsOn] = useState<string | null>(null);
+	const family = useFamily(id, startLinks.data);
+	const near = useNearLimit(id);
+	const { sidebarHidden } = useLayoutPrefs();
+	const { shows: boxShows } = useBoxPrefs();
+	const boxShown = !phone && (f2Mode() || !panelOpen) && wide && (!f2Mode() || boxOpen);
 	// The tab row's `+`: add a tab of the chosen type; All panes says why the rest can't open here.
 	useAppCommand("paneAll", () =>
 		openPanel({
@@ -1447,6 +1484,7 @@ export function ThreadPage({ id }: { id: string }) {
 				toolConnections={win?.state?.toolConnections}
 				section={search.section}
 				place={panelPlace}
+				code={f2Mode() && detailRows ? { rows: detailRows, changes: phoneTotals, step: card.primary } : undefined}
 				onOpenPr={(prId) =>
 					openPanel({ panel: "thread", section: `pull-requests:${prId}` })
 				}
@@ -1472,7 +1510,7 @@ export function ThreadPage({ id }: { id: string }) {
 	});
 	const back = inv ? backOf(inv) : backOf({});
 	const prs = context.data?.pullRequests ?? [];
-	const chipPr = headerPr(prs);
+	const chipPr = leadPr(prs);
 	// A thread with a PR fetches its view's code before the click (#1101 category 15 item 1).
 	useEffect(() => {
 		if (chipPr) onFirstContent(() => void PrView.preload().catch(() => {}));
@@ -1489,10 +1527,49 @@ export function ThreadPage({ id }: { id: string }) {
 			void DiffParts.preload().catch(() => {});
 		});
 	}, [gitWorkspace, queryClient, id]);
+	const boxAccess = knownAccessLevel(inv?.accessLevel);
+	const boxSandbox = boxAccess && inv?.harness ? levelSandbox(boxHarness, boxAccess) : undefined;
+	const revokeStarts = useRevokeTreeAllowance();
+	const f2Card = (bare = false, failed = false) => (
+		<F2Card
+			failed={failed ? () => { void run.refetch(); void context.refetch(); void startLinks.refetch(); } : undefined}
+			bare={bare}
+			rows={cardRows ?? null}
+			family={family}
+			pr={chipPr}
+			others={(prs as PullRequestView[]).filter((p) => p !== chipPr)}
+			step={card.primary}
+			changes={phoneTotals}
+			known={feedRow}
+			notes={{
+				sandbox: boxSandbox?.state === "none" ? sandboxLine(boxSandbox) : null,
+				tools: (() => { const c = Object.values(win?.state?.toolConnections ?? {}); return c.includes(false) && !c.includes(true) ? "This thread's tools did not reach the agent" : null; })(),
+				allowed: !!startLinks.data?.allowance,
+				onRevoke: !context.data ? undefined : context.data.machine.isHost ? () => revokeStarts.mutate({ id }) : null,
+			}}
+			retry={startLinks.isError ? () => void startLinks.refetch() : undefined}
+			prMenu={(key) => { const at = (prs as PullRequestView[]).find((p) => p.id === key); return at ? surfaceEntries("pr.chip", "context", prCtx(agentRequest(sendTurn), at, openPrPanel, () => void context.refetch(), context.data?.ownPrIds?.includes(at.id))) : []; }}
+			onOpen={(sub) => {
+				openPanel({ panel: "thread", section: sub.startsWith("pr:") ? `pull-requests:${sub.slice(3)}` : sub === "*" ? "sub-agents" : `sub-agent:${sub}` });
+			}}
+		/>
+	);
 	const openPrPanel = (prId: string) =>
 		openPanel({ panel: "thread", section: `pull-requests:${prId}` });
+	const gitMenu = f2Mode() ? surfaceEntries("thread.details", "context", card.ctx) : [];
+	const folderish = (e: MenuEntry) => e.id === "openFolder" || e.id === "openTerminal";
+	const gitOnly = gitMenu.filter((e) => !("separator" in e) && !folderish(e));
+	// Each row's right-click offers what that row is about; the box's own menu is for the empty space.
+	const rowMenu = (rid: string): MenuEntry[] =>
+		rid === "place" ? gitMenu.filter(folderish)
+		: rid === "branch" ? [...(context.data?.workspace?.repos[0]?.branch ? [{ id: "f2-copy-branch", label: "Copy branch name", icon: Copy, onSelect: () => void copyText(context.data?.workspace?.repos[0]?.branch ?? "") }] : []), ...(gitOnly.length ? [{ id: "f2-branch-sep", separator: true as const }, ...gitOnly] : [])]
+		: rid === "changes" ? [{ id: "f2-open-changes", label: "Open changes", icon: PanelRightOpen, onSelect: () => openPanel({ panel: "changes" }) }, ...(gitOnly.length ? [{ id: "f2-changes-sep", separator: true as const }, ...gitOnly] : [])]
+		: rid === "pr" ? gitOnly
+		: [];
 	const cardRows = detailRows?.map((r) =>
-		r.id === "pr" && chipPr
+		f2Mode() && !(r.id === "pr" && chipPr) && !r.wrap && rowMenu(r.id).length > 0
+			? { ...r, wrap: (row: ReactElement) => <ContextMenu label={`${r.id} actions`} entries={rowMenu(r.id)}>{row}</ContextMenu> }
+		: r.id === "pr" && chipPr
 			? {
 					...r,
 					wrap: (row: ReactElement) => (
@@ -1665,23 +1742,27 @@ export function ThreadPage({ id }: { id: string }) {
 	const header = (
 		<header
 			data-title-row
-			className="flex min-h-(--header-h) shrink-0 items-center gap-2 bg-surface-1 py-1.5 pr-3 pl-2 max-sm:gap-1 max-sm:pr-1 max-sm:pl-1"
+			className="flex min-h-(--header-h) shrink-0 items-center gap-2 bg-surface-1 py-1.5 pr-3 pl-2 max-sm:h-14 max-sm:py-0 max-sm:gap-1 max-sm:pr-1 max-sm:pl-1"
 		>
+			{/* Room for Show and its badge, which sit here while the sidebar is hidden. */}
+			<span aria-hidden className="hidden w-[calc(var(--header-h)+var(--needs-badge-w,0px)-0.75rem)] shrink-0 md:in-data-sidebar-hidden:block" />
 			<Button variant="ghost" size="icon-lg" aria-label={back.label} asChild>
 				<Link to={back.to} params={back.params}>
 					<ChevronLeft />
 				</Link>
 			</Button>
-			{inv && <ParentLink threadId={inv.id} />}
+			{inv && !f2Mode() && <ParentLink threadId={inv.id} />}
 			{/* One line beside a wide panel, the whole title in its tooltip (#1101 category 16). */}
-			<h1
-				className="min-w-0 flex-1 truncate text-title"
-				title={title}
-				data-testid="thread-title"
-				{...fact("title")}
-			>
-				{title}
-			</h1>
+			<F2Title thread={feedRow ?? undefined}>
+				<h1
+					className="min-w-0 flex-1 truncate text-title sm:min-w-32"
+					title={title}
+					data-testid="thread-title"
+					{...fact("title")}
+				>
+					{title}
+				</h1>
+			</F2Title>
 			{workspace?.layout === "folder" && (
 				// A plain folder's thread works in the folder itself (#1020).
 				<Hint label="No undo" when={phone}>
@@ -1702,16 +1783,17 @@ export function ThreadPage({ id }: { id: string }) {
 				>
 					<Status
 						kind={statusKind}
-						word={statusShort(statusKind) ?? statusWord(statusKind)}
+						showWord={!f2Mode()}
+						word={(!f2Mode() && statusShort(statusKind)) || statusWord(statusKind)}
 					/>
 				</span>
 			)}
 			{gitCtx && <GitStateChip ctx={gitCtx} phone={phone} />}
 			{/* The PR rides the phone header too: its icon and number, the checks in its panel (#1101). */}
-			{boxShown ? null : chipPr ? (
+			{boxShown || f2Mode() ? null : chipPr ? (
 				<ThreadPrChip
 					pr={chipPr}
-					more={prs.length - 1}
+					more={f2Mode() ? 0 : prs.length - 1}
 					onOpen={(prId) =>
 						openPanel({ panel: "thread", section: `pull-requests:${prId}` })
 					}
@@ -1736,7 +1818,12 @@ export function ThreadPage({ id }: { id: string }) {
 					/>
 				)
 			)}
-			{statusUnknown && (
+			{f2Mode() && !inv && feedRow && (
+				<span className={cn("inline-flex items-center gap-2 text-body text-text-2 max-sm:px-1", !sidebarHidden && "xl:hidden [[data-sidebar-folded]_&]:xl:inline-flex")} data-testid="thread-state">
+					<Status kind={statusOf(feedRow).status} showWord={!phone} />
+				</span>
+			)}
+			{(statusUnknown || (f2Mode() && !inv && !feedRow)) && (
 				<span
 					role="status"
 					aria-label="Reading status"
@@ -1754,11 +1841,14 @@ export function ThreadPage({ id }: { id: string }) {
 					data-testid="thread-state"
 					{...fact("status")}
 				>
-					<StatusLabel
-						info={statusInfo}
-						kind={statusKind ?? statusInfo.status}
-						now={Date.now()}
-					/>
+					{/* The thread's own row says it wherever the list shows. */}
+					<span className={cn("contents", f2Mode() && !sidebarHidden && "xl:hidden [[data-sidebar-folded]_&]:xl:contents")}>
+						<StatusLabel
+							info={statusInfo}
+							kind={statusKind ?? statusInfo.status}
+							now={Date.now()}
+						/>
+					</span>
 					{run.stopRequested && (
 						<span className="text-meta text-text-3">Stopping</span>
 					)}
@@ -1775,7 +1865,8 @@ export function ThreadPage({ id }: { id: string }) {
 			{!phone && inv && (
 				<FollowButton threadId={inv.id} running={run.isActive} />
 			)}
-			{phone && detailRows && (
+			{!phone && !inv && f2Mode() && <Held icon={Bell} label="Follow" />}
+			{phone && !f2Mode() && detailRows && (
 				// The box's facts ride the phone header: the change totals, the whole box on a tap (#1101 cat 21).
 				<KitPopover
 					family="picker"
@@ -1807,6 +1898,33 @@ export function ThreadPage({ id }: { id: string }) {
 					/>
 				</KitPopover>
 			)}
+			{f2Mode() && (() => {
+				// The dot says only what the box itself shows in that colour.
+				const tones = prs.map((p) => p.tone);
+				const missing = startLinks.isError || (!inv && !run.isLoading);
+				const mark = boxShown ? null : (family.mark ?? (missing || tones.includes("failing") ? "failed" : tones.includes("attention") ? "question" : null) ?? near);
+				const docks = wide && !phone;
+				const button = (
+					<button
+						type="button"
+						aria-label="Details"
+						aria-pressed={boxShown}
+						onClick={docks ? flipBox : undefined}
+						className={cn("relative flex size-7 shrink-0 items-center justify-center rounded-control text-text-3 hover:bg-surface-3 hover:text-text-1 data-[state=open]:bg-surface-3 max-sm:size-11", boxShown && "text-text-1")}
+						data-testid="f2-box-toggle"
+					>
+						<ListTodo aria-hidden className="size-4" />
+						{mark && <span className={cn("absolute top-0.5 right-0.5 size-1.5 rounded-full max-sm:top-2.5 max-sm:right-2.5", mark === "failed" ? "bg-danger" : "bg-warn")} />}
+					</button>
+				);
+				return docks ? (
+					<Hint label={boxShown ? "Hide details" : "Show details"}>{button}</Hint>
+				) : (
+					<KitPopover family="picker" align="end" label="Details" hint="Details" trigger={button} open={detailsOn === id} onOpenChange={(on) => setDetailsOn(on ? id : null)}>
+						{card.wrap(f2Card(true, !inv && !run.isLoading))}
+					</KitPopover>
+				);
+			})()}
 			{/* One ⋯ at every width; a phone also folds the header's own controls into it. */}
 			{inv && (
 				<HeaderMenu
@@ -1828,6 +1946,8 @@ export function ThreadPage({ id }: { id: string }) {
 								settledAt,
 								pinnedAt: feedRow?.pinnedAt ?? null,
 								archivedAt: feedRow?.archivedAt ?? null,
+								startedBy: feedRow?.startedBy ?? null,
+								...(feedRow ? { state: feedRow.state, waitingAsk: feedRow.waitingAsk, awaitingApprovalAt: feedRow.awaitingApprovalAt } : {}),
 							}}
 							page={page}
 							triggerClassName="flex size-8 shrink-0 items-center justify-center rounded-control text-text-2 hover:bg-surface-3 hover:text-text-1 max-sm:size-11"
@@ -1837,6 +1957,7 @@ export function ThreadPage({ id }: { id: string }) {
 					)}
 				/>
 			)}
+			{!inv && f2Mode() && <Held icon={Ellipsis} label="Thread actions" />}
 			{settling && inv && (
 				<SettleDialog
 					thread={{ id: inv.id, title: inv.title ?? null }}
@@ -1852,8 +1973,22 @@ export function ThreadPage({ id }: { id: string }) {
 		return (
 			<div className="flex h-full min-h-0 flex-col" data-testid="thread-page">
 				{header}
-				<div className="mx-auto w-full max-w-(--lane-w) px-4 pt-5">
-					<Loading rows={5} />
+				<div ref={areaRef} className="flex min-h-0 flex-1 flex-col">
+					<DetailsDock
+						off={!f2Mode() || !boxShown}
+						card={f2Mode() ? f2Card() : undefined}
+						button={false}
+						rows={null}
+						layout={boxLayout}
+						height={BOX_H}
+						wrapCard={card.wrap}
+						className="pr-3"
+					>
+						<div className="mx-auto flex h-full w-full max-w-(--lane-w) flex-col px-4 pt-5">
+							<Loading rows={5} />
+							{f2Mode() && <div aria-hidden className="mt-auto mb-4 h-24 shrink-0 rounded-pool bg-surface-2 opacity-60" data-testid="composer-wait" />}
+						</div>
+					</DetailsDock>
 				</div>
 			</div>
 		);
@@ -1864,7 +1999,21 @@ export function ThreadPage({ id }: { id: string }) {
 			</Button>
 		);
 		const gone =
-			!run.error || (run.error as { status?: number }).status === 404;
+			(!run.error && !f2Mode()) || (run.error as { status?: number } | null)?.status === 404;
+		// Nothing came back at all, as when the connection drops: the thread is not known to be gone.
+		if (f2Mode() && !gone)
+			return (
+				<div className="flex h-full min-h-0 flex-col" data-testid="thread-page">
+					{header}
+					<div ref={areaRef} className="flex min-h-0 flex-1 flex-col">
+					<DetailsDock off={!boxShown} card={f2Card(false, true)} button={false} rows={null} layout={boxLayout} height={BOX_H} wrapCard={card.wrap} className="pr-3">
+					<div className="mx-auto w-full max-w-(--lane-w) px-4 pt-5">
+						<Problem text={run.error ? getErrorMessage(run.error) : "This thread did not load"} onRetry={() => void run.refetch()} />
+					</div>
+					</DetailsDock>
+					</div>
+				</div>
+			);
 		return gone ? (
 			<NotFound text="No thread here." back={home} />
 		) : (
@@ -2078,6 +2227,81 @@ export function ThreadPage({ id }: { id: string }) {
 	const viewedSubagent =
 		subagents.find((s) => s.sessionId === subagentId) ?? storedSubagent;
 
+	const agentAt = (key: string) => subagents.find((x) => x.sessionId === key) ?? startLinks.data?.subagents?.find((x) => x.sessionId === key);
+	const prAt = (key: string) => ((pulls.data?.pullRequests ?? prs) as PullRequestView[]).find((p) => p.id === key);
+	const goneBody = (text: string, close: () => void) => <p className="m-0 flex items-center gap-2 p-4 text-body text-text-3">{text}<Button variant="text" size="sm" onClick={close}>Close tab</Button></p>;
+	// One body per tab, on its own state: two Changes tabs can show two scopes.
+	const f2Body = (t: F2TabData, on: { set: (next: PanelSearch) => void; close: () => void }) => {
+		const file = t.type === "file" ? fileFromParam(t.key, workspace) : null;
+		const agent = t.type === "sub-agent" ? agentAt(t.key) : undefined;
+		const pr = t.type === "pull-request" ? prAt(t.key) : undefined;
+		const toSub = (sessionId: string) => openPanel({ panel: "thread", section: `sub-agent:${sessionId}` }, undefined, true);
+		switch (t.type) {
+			case "changes":
+				return workspace && workspace.layout !== "folder" ? (
+					<DiffSurface runId={id} threadId={id} live={run.isActive} workspace={workspace} search={{ panel: "changes", ...t.params }} onSearch={(next) => on.set({ ...next, panel: "changes" })} />
+				) : goneBody("No code here", on.close);
+			case "file":
+				return file && workspace ? (
+					<FileView
+						runId={id}
+						threadId={id}
+						workspace={workspace}
+						repo={file.repo}
+						path={file.path}
+						line={t.params.line ?? file.line}
+						live={run.isActive}
+						onBack={() => openPanel({ panel: "files" })}
+						backLabel="Files"
+						onShowChanges={() => openPanel({ panel: "changes", path: `${file.repo}:${file.path}` })}
+					/>
+				) : goneBody("File not found", on.close);
+			case "files":
+				return <FilesPane files={{ ...files, viewing: null }} onJump={() => {}} />;
+			case "browser":
+				return <ThreadBrowser threadId={id} />;
+			case "runs":
+				return context.data ? <PanelStack><KindTab context={context.data} /></PanelStack> : <Loading />;
+			case "sub-agents":
+				if (startLinks.isError && !startLinks.data) return <Problem className="px-3" text="Sub-agents did not load" onRetry={() => void startLinks.refetch()} />;
+				return startLinks.data ? <F2History threadId={id} subagents={startLinks.data.subagents ?? []} open={f2Open} setOpen={setF2Open} onOpen={toSub} /> : <div className="p-3"><Loading rows={6} /></div>;
+			case "sub-agent":
+				return agent ? (
+					<>
+						<F2Back path={f2Path(startLinks.data?.subagents ?? [], agent.sessionId)} onBack={() => openPanel({ panel: "thread", section: "sub-agents" })} />
+						<SubagentPane
+							runId={inv.id}
+							agent={agent}
+							facts={<F2SubFacts threadId={id} agent={agent} at={startLinks.data?.subagents?.find((x) => x.sessionId === agent.sessionId)} />}
+							events={run.events}
+							live={run.isActive}
+							onAskMain={askMain}
+							onOpenSubagent={toSub}
+						/>
+					</>
+				) : startLinks.data ? goneBody("This sub-agent is gone", on.close) : <Loading />;
+			case "pull-request":
+				return pr ? (
+					<PrView
+						pr={pr}
+						initialTab="checks"
+						onAppend={(text) => {
+							setKeptText((last) => ({ id: (last?.id ?? 0) + 1, text }));
+							if (phone && panelOpen) {
+								focusAfterPanel.current = true;
+								closePanel();
+							} else setFocusSignal((n) => n + 1);
+						}}
+						threadId={inv.id}
+						onOpenFile={workspace?.repos?.length ? openPrFile : undefined}
+						onBack={on.close}
+						own={context.data?.ownPrIds?.includes(pr.id)}
+					/>
+				) : context.data ? goneBody("No longer linked", on.close) : <Loading />;
+			default:
+				return null;
+		}
+	};
 	const main = (
 		<>
 			{slots.banner}
@@ -2212,7 +2436,7 @@ ${about}`
 								return Promise.resolve("sent" as const);
 							}
 							// Typing while an ask waits declines it with your words as the reason (#1101 cat 8 item 4).
-							const waiting = asks[0];
+							const waiting = f2Mode() ? openAsks.find((a) => a.kind === "permission") : asks[0];
 							if (waiting && env.text.trim() && !env.attachments.length)
 								return declineAsk
 									.mutateAsync({
@@ -2241,8 +2465,11 @@ ${about}`
 						}}
 						resuming={resume.isPending}
 						placeholder={
-							asks.length
-								? "Type to decline with feedback"
+							asks.length || (f2Mode() && openAsks.length)
+								? openAsks.find((a) => a.askId === asks[0]?.askId || f2Mode())?.kind ===
+									"question"
+									? f2Mode() && !openAsks[0]?.questions?.[0]?.allowOther ? "Pick an answer above" : "Type your own answer"
+									: "Type to decline with feedback"
 								: run.isActive
 									? "Message the agent"
 									: // A send that forks says so on its button; the box always reads Reply.
@@ -2367,12 +2594,15 @@ ${about}`
 					<div
 						className="flex h-full min-h-0 flex-col"
 						data-testid="thread-page"
+						data-box-context={(f2Mode() && boxShows("context")) || undefined}
+						data-box-limits={(f2Mode() && boxShown && boxShows("limits")) || undefined}
 					>
 						{header}
 						<div ref={areaRef} className="flex min-h-0 flex-1 flex-col">
 							{/* Always the dock, so opening a pane never remounts the transcript and composer (#1130). */}
 							<DetailsDock
-								off={phone || panelOpen}
+								off={phone || (f2Mode() ? !boxOpen : panelOpen)}
+								card={f2Mode() ? f2Card() : undefined}
 								button={false}
 								rows={cardRows ?? null}
 								layout={boxLayout}
@@ -2396,21 +2626,70 @@ ${about}`
 							onClose={closePanel}
 						>
 							<FaultBoundary place="panel">
+								{f2Mode() ? (
+									panelReady ? (
+										<F2Panel
+											key={id}
+											threadId={id}
+											// A link to "the pull request" means the one the thread leads with.
+											search={search.section === "pull-requests" && chipPr ? { ...search, section: `pull-requests:${chipPr.id}` } : search}
+											go={(next) => openPanel(next)}
+											onClose={closePanel}
+											can={(t) => (t === "changes" ? (projectCode ? null : "No code") : t === "files" ? (workspace ? null : "No folder") : t === "runs" ? (context.data?.kind === "schedule" ? null : "No schedule") : t === "sub-agents" ? (startLinks.data?.subagents?.length ? null : "None") : t === "pull-request" ? (chipPr ? null : "None") : null)}
+											lead={(t) => (t === "pull-request" ? chipPr?.id : undefined)}
+											name={(t, key) =>
+												t === "file" ? key.split(/[/:]/).pop()
+												: t === "sub-agent" ? agentAt(key)?.title
+												: t === "pull-request" ? (prAt(key) ? `#${prAt(key)?.number} ${prAt(key)?.title ?? ""}`.trim() : undefined)
+												: undefined}
+											mark={(t, key) => (t === "sub-agent" && agentAt(key) ? <F2SubMark state={(agentAt(key) as NonNullable<ReturnType<typeof agentAt>>).state} /> : t === "pull-request" && prAt(key) ? <F2PrMark tone={(prAt(key) as PullRequestView).tone} /> : null)}
+											why={(t, key) => (t === "sub-agent" ? subWhy(key) : t === "pull-request" && prAt(key) ? prCause(prAt(key) as PullRequestView) : null)}
+											menu={(t, key) => {
+												const sub = t === "sub-agent" ? startLinks.data?.subagents?.find((x) => x.sessionId === key) : undefined;
+												if (sub) return surfaceEntries("subagent.node", "context", subCtx(sub, id)).filter((e) => !("label" in e) || e.label !== "Copy title");
+												const at = t === "pull-request" ? prAt(key) : undefined;
+												if (!at) return [];
+												const ctx = prCtx(agentRequest(sendTurn), at, openPrPanel, () => void context.refetch(), context.data?.ownPrIds?.includes(at.id));
+												// Its view is already here, so the fix starts in it: every failing check, else the first one.
+												const press = (sel: string) => { const el = document.querySelector<HTMLElement>(`[data-testid=pr-view] ${sel}`); el?.click(); return !!el; };
+												const fixChecks = () => {
+													openPrPanel(at.id);
+													setTimeout(() => {
+														if (press("[data-testid=pr-fix-batch]") || press("[data-testid=pr-fix-thread]")) return;
+														press("[data-state=failing] [data-testid=pr-check-toggle]");
+														setTimeout(() => press("[data-testid=pr-fix-thread]"), 150);
+													}, 150);
+												};
+												return surfaceEntries("pr.chip", "context", { ...ctx, fixChecks });
+											}}
+											render={(t, on) => f2Body(t, on)}
+										/>
+									) : <Loading />
+								) : (
 								<ThreadSidePanel
 									tabs={tabs}
 									tab={tab}
 									onTab={(t: PanelId) => openPanel({ panel: t })}
 									onClose={closePanel}
 									override={
-										viewedSubagent ? (
+										f2Mode() && subagentId === "*" ? (
+											<>
+											<F2Back to="Details" path={[]} onBack={() => setSubagentId(null)} />
+											<F2History threadId={id} subagents={startLinks.data?.subagents ?? []} open={f2Open} setOpen={setF2Open} onOpen={setSubagentId} />
+											</>
+										) : viewedSubagent ? (
+											<>
+											{f2Mode() && <F2Back path={f2Path(startLinks.data?.subagents ?? [], viewedSubagent.sessionId)} onBack={() => setSubagentId("*")} />}
 											<SubagentPane
 												key={viewedSubagent.sessionId}
 												runId={inv.id}
 												agent={viewedSubagent}
+												facts={f2Mode() ? <F2SubFacts threadId={id} agent={viewedSubagent} at={startLinks.data?.subagents?.find((s) => s.sessionId === viewedSubagent.sessionId)} /> : undefined}
 												events={run.events}
 												live={run.isActive}
 												onAskMain={askMain}
 											/>
+											</>
 										) : (
 											viewedPr && (
 												<PrView
@@ -2443,7 +2722,7 @@ ${about}`
 											? "Sub-agent"
 											: viewedPr
 												? "Pull request"
-												: "Sub-agent"
+												: subagentId === "*" ? "Sub-agents" : "Sub-agent"
 									}
 									paneMenu={paneMenu}
 									paneCtx={(p) => ({
@@ -2500,6 +2779,7 @@ ${about}`
 									}
 									content={panelReady ? paneBody(tab) : <Loading />}
 								/>
+								)}
 							</FaultBoundary>
 						</RightPanel>
 					</div>

@@ -113,8 +113,8 @@ const SPECS: Spec[] = [
 		parent: "A",
 		title: "Collect error samples",
 		ago: 30,
-		say: "Saved 40 sample traces to the report.",
-		seen: true,
+		say: "Which services should I sample?",
+		ask: "question",
 	},
 	{
 		key: "A9",
@@ -376,7 +376,7 @@ function prDetail(number: number, tone: NonNullable<Spec["prWatch"]>["tone"]) {
 	return {
 		author: { login: "prismalens-agent" },
 		reviewers: [],
-		headRef: `pl/pr-${number}`,
+		headRef: number === 331 ? "rollback/pool-size" : `pl/pr-${number}`,
 		baseRef: "main",
 		mergeState: tone === "failing" ? "blocked" : "clean",
 		checkRuns: CHECK_NAMES.map((name, i) => ({
@@ -474,12 +474,15 @@ function askOf(threadId: string, s: Spec, at: Date): PendingAsk {
 			{
 				id: "q1",
 				prompt: s.say,
-				multiSelect: false,
-				allowOther: false,
+				multiSelect: /Which services/.test(s.say),
+				allowOther: true,
 				options: [
-					{ id: "a", label: "The first one" },
-					{ id: "b", label: "The second one" },
-					{ id: "c", label: "Both, in order" },
+					...(/commit/.test(s.say)
+						? ["4e1b9c Lower the pool to 5", "a83f20 Retry on a closed socket", "Both, in order"]
+						: /Which services/.test(s.say)
+							? ["checkout", "payments", "search"]
+							: ["Yes", "No", "Only in CI"]
+					).map((label, i) => ({ id: "abc"[i] as string, label })),
 				],
 			},
 		],

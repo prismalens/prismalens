@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { f2Mode } from "@/design/f2-live";
 import type { HarnessStatus, InterruptCause } from "@prismalens/contracts";
 import { interruptedAt, interruptedLabel } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -237,7 +238,8 @@ export function FailedDock({
 			<Strip
 				testId="failed-dock"
 				status="failed"
-				head="Failed"
+				// The header says Failed; with no cause to add, the strip says what is left to retry.
+				head={f2Mode() && !refusal && !cause ? "The last turn didn't finish" : "Failed"}
 				label="Turn failed"
 				title={refusal?.raw ?? cause ?? undefined}
 				detail={

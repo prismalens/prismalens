@@ -887,6 +887,10 @@ export function Composer({
 			editorKit().focusEnd(editor.view);
 		handOff.current = false;
 	}, [editor]);
+	// The editor draws its hint only when it changes, so a new one is asked for.
+	useEffect(() => {
+		if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false));
+	}, [editor, placeholder]);
 	const editorOptions = {
 		content: doc,
 		immediatelyRender: false,

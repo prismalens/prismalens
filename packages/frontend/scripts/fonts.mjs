@@ -68,11 +68,12 @@ writeFileSync(
 	cut,
 );
 
-const face = (src, unicodeRange, weight = "100 700") => `@font-face {
+// One weight range for every face: a unicode-range set only combines within the same descriptors.
+const face = (src, unicodeRange) => `@font-face {
   font-family: 'IBM Plex Sans Variable';
   font-style: normal;
   font-display: swap;
-  font-weight: ${weight};
+  font-weight: ${WEIGHTS.min} ${WEIGHTS.max};
   src: url(${src}) format('woff2-variations');
   unicode-range: ${unicodeRange};
 }`;
@@ -84,7 +85,7 @@ writeFileSync(
 	new URL("../src/styles/fonts.css", import.meta.url),
 	`/* Written by scripts/fonts.mjs; edit that, not this. The UI's glyphs come from a ${cut.length}-byte
    cut of IBM Plex Sans, and the fallback is sized to its metrics so the swap moves nothing. */
-${face("../assets/fonts/ibm-plex-sans-ui.woff2", range, `${WEIGHTS.min} ${WEIGHTS.max}`)}
+${face("../assets/fonts/ibm-plex-sans-ui.woff2", range)}
 
 ${face(`${files}/ibm-plex-sans-latin-wght-normal.woff2`, REST)}
 

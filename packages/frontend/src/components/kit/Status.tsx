@@ -198,7 +198,7 @@ export function Status({
 				{s.Icon ? (
 					<s.Icon aria-hidden className="size-3.5 stroke-[1.75]" />
 				) : (
-					<Ring className="size-3.5 text-accent" />
+					<Ring className="size-3.5" />
 				)}
 			</span>
 			{showWord ? (

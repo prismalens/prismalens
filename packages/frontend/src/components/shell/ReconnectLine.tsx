@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { useIsFetching } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
+import { Loader } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { frameless } from "@/components/Sidebar";
+import { f2Mode } from "@/design/f2-live";
 import { useNow } from "@/hooks/use-now";
 import { lineAsOf, useStreamStatus } from "@/lib/api/live-refresh";
 import { connectionWord } from "@/lib/connection-word";
 import { formatClock } from "@/lib/format-time";
+
+const SLOW_MS = 3_000;
+/** Over the page, not above it: nothing moves when it comes or goes. */
+const OVER = "pointer-events-none fixed top-[calc(var(--header-h)+0.5rem)] left-[calc(50%+var(--sidebar-w)/2)] z-30 flex h-7 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-control bg-surface-3 px-3 text-meta text-text-1 shadow-(--shadow-raised)";
 
 /**
  * One line at the top of the main area while the change stream is down
@@ -25,11 +32,17 @@ export function ReconnectLine() {
 	else offlineSince.current ??= now;
 	const asOf =
 		now === null ? null : (lineAsOf(status, now) ?? offlineSince.current);
+	// Threads asked for and still not here: said, or grey bars look like a fault.
+	const waits = useIsFetching({ predicate: (q) => q.state.status === "pending" && /^\[\["(threads","feed|investigations","get)"\]/.test(JSON.stringify(q.queryKey)) });
+	const slowSince = useRef<number | null>(null);
+	if (!f2Mode() || !waits || now === null) slowSince.current = null;
+	else slowSince.current ??= now;
+	const slow = asOf === null && now !== null && slowSince.current !== null && now - slowSince.current >= SLOW_MS;
 	const bare = frameless(useLocation({ select: (l) => l.pathname }));
-	const shown = asOf !== null && !bare;
+	const shown = (asOf !== null || slow) && !bare;
 	useEffect(() => {
 		const root = document.documentElement;
-		root.style.setProperty("--reconnect-h", shown ? "28px" : "0px");
+		root.style.setProperty("--reconnect-h", shown && !f2Mode() ? "28px" : "0px");
 		root.toggleAttribute("data-reconnecting", shown);
 		return () => {
 			root.style.setProperty("--reconnect-h", "0px");
@@ -37,11 +50,18 @@ export function ReconnectLine() {
 		};
 	}, [shown]);
 	if (!shown) return null;
+	if (asOf === null)
+		return (
+			<div role="status" className={OVER} data-testid="slow-line">
+				<Loader aria-hidden className="size-3.5 text-text-3" />
+				Slow connection, still loading
+			</div>
+		);
 	return (
 		<div
 			role="status"
-			className="fixed inset-x-0 top-(--header-h) z-30 flex h-7 items-center gap-2 bg-surface-1 px-4 text-meta text-text-2 md:top-0 md:left-(--sidebar-w) md:px-6"
-			data-title-row
+			className={f2Mode() ? OVER : "fixed inset-x-0 top-(--header-h) z-30 flex h-7 items-center gap-2 bg-surface-1 px-4 text-meta text-text-2 md:top-0 md:left-(--sidebar-w) md:px-6"}
+			data-title-row={!f2Mode() || undefined}
 			data-testid="reconnect-line"
 		>
 			<span aria-hidden className="h-3 w-[3px] shrink-0 rounded-full bg-warn" />

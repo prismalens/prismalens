@@ -6,6 +6,8 @@ import type { ReactElement } from "react";
 import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
+import { f2Mode, PrMark, prTint } from "@/design/f2-live";
+import { cn } from "@/lib/utils";
 import {
 	checksCount,
 	checksParts,
@@ -113,6 +115,25 @@ export function ThreadPrChip({
 	const word = PR_TONE_WORD[pr.tone];
 	// "Failing" beside "1 failing" says it twice; the counts carry it.
 	const quietWord = pr.tone === "failing" && !!parts;
+	if (f2Mode())
+		return (
+			<PrSurface pr={pr} onOpen={onOpen} onRefresh={onRefresh} own={own}>
+				<button
+					type="button"
+					onClick={() => onOpen(pr.id)}
+					title={title ?? undefined}
+					className={cn("inline-flex h-7 shrink-0 items-center gap-1 rounded-control px-2 text-meta tabular-nums hover:bg-surface-3", prTint(pr.tone))}
+					aria-label={`${prLabel(pr.host, pr.number)}, ${word}${title ? `, ${title}` : ""}. Open it`}
+					data-testid="thread-pr-chip"
+					data-tone={pr.tone}
+				>
+					<PrMark tone={pr.tone} />
+					{terms.numberPrefix}
+					{pr.number}
+					{more > 0 && <span className="text-text-3">+{more}</span>}
+				</button>
+			</PrSurface>
+		);
 	return (
 		<PrSurface pr={pr} onOpen={onOpen} onRefresh={onRefresh} own={own}>
 			<button

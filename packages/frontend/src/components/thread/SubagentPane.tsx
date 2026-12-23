@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { Surface } from "@/components/kit/Surface";
 import type { CanonicalEvent, SubagentSummary } from "@prismalens/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { MessageSquareQuote } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { Transcript } from "@/components/investigation/Transcript";
 import { deriveSteps } from "@/components/run/run-steps";
 import { MutationError } from "@/components/shared/MutationError";
@@ -40,7 +41,13 @@ export function SubagentPane({
 	events,
 	live,
 	onAskMain,
+	onOpenSubagent,
+	facts,
 }: {
+	/** Opens one it started. */
+	onOpenSubagent?: (sessionId: string) => void;
+	/** Stands in for the state word: its state, age and why it failed, under the name. */
+	facts?: ReactNode;
 	runId: string;
 	/** The window's view, or the stored summary when the window never reached it. */
 	agent: SubagentView | SubagentSummary;
@@ -98,18 +105,23 @@ export function SubagentPane({
 	return (
 		<div className="flex min-h-0 flex-1 flex-col" data-testid="subagent-pane">
 			<div className="flex shrink-0 flex-col gap-1.5 px-3 py-2.5 text-body shadow-[0_1px_0_var(--hairline)]">
+				<Surface id="subagent.node" ctx={{ title: agent.title, facts: { is: {} } }}>
 				<div className="flex min-w-0 items-center gap-2">
-					<SubagentMark state={agent.state} />
+					<span className="flex size-4 shrink-0 items-center justify-center"><SubagentMark state={agent.state} /></span>
 					<h2
 						className="min-w-0 flex-1 truncate font-medium text-text-1"
 						data-testid="subagent-title"
 					>
 						{agent.title}
 					</h2>
-					<span className="shrink-0 text-meta text-text-3">
-						{SUBAGENT_WORD[agent.state]}
-					</span>
+					{!facts && (
+						<span className="shrink-0 text-meta text-text-3">
+							{SUBAGENT_WORD[agent.state]}
+						</span>
+					)}
 				</div>
+				</Surface>
+				{facts}
 				{agent.task && (
 					<p
 						dir="auto"
@@ -185,10 +197,12 @@ export function SubagentPane({
 						agent={agent.title}
 						steps={steps}
 						runId={runId}
+						foldTurns={{ live: agent.state === "running" }}
+						{...(onOpenSubagent ? { onOpenSubagent } : {})}
 					/>
 				) : (
 					<div className="px-3">
-						<Empty text="No steps yet" testId="subagent-empty" />
+						<Empty text={agent.state === "running" ? "No steps yet" : "No steps recorded"} testId="subagent-empty" />
 					</div>
 				)}
 			</div>

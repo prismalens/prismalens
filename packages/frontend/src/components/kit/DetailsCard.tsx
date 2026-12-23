@@ -38,7 +38,7 @@ const TONE = {
 const ICON_BTN =
 	"flex size-7 items-center justify-center rounded-control text-text-2 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-surface-3";
 
-function Row({ row }: { row: DetailsRow }) {
+export function Row({ row }: { row: DetailsRow }) {
 	const el = RowBody({ row });
 	return row.wrap ? row.wrap(el) : el;
 }
@@ -58,7 +58,7 @@ function RowBody({ row }: { row: DetailsRow }) {
 		<>
 			<span
 				className={cn(
-					"flex h-5 w-3.5 shrink-0 items-center justify-center",
+					"flex h-5 w-4 shrink-0 items-center justify-center",
 					row.tone ? TONE[row.tone] : "text-text-3",
 				)}
 			>
@@ -69,7 +69,8 @@ function RowBody({ row }: { row: DetailsRow }) {
 			</span>
 			<span
 				className={cn(
-					"min-w-0 flex-1 text-text-1",
+					"min-w-0 flex-1",
+					row.id === "pr" && (row.tone === "danger" || row.tone === "warn") ? TONE[row.tone] : "text-text-1",
 					row.lines === 2 ? "line-clamp-2" : "truncate",
 					row.mono && "font-mono text-mono leading-5",
 					row.quiet && "text-text-3",
@@ -90,7 +91,7 @@ function RowBody({ row }: { row: DetailsRow }) {
 	);
 	const cls = cn(
 		"flex w-full min-w-0 gap-2 rounded-control px-2 text-left text-body",
-		row.lines === 2 ? "min-h-11 items-start py-1" : "h-7 items-center",
+		row.lines === 2 ? "min-h-11 items-start py-1" : "h-7 items-center touch:h-11",
 	);
 	return row.onOpen ? (
 		<button
@@ -277,7 +278,10 @@ export function DetailsDock({
 	children,
 	className,
 	wrapCard = (card) => card,
+	card,
 }: {
+	/** Drawn in place of the slotted card, at its own height. */
+	card?: ReactElement | undefined;
 	/** Too narrow to dock, the card waits behind a button; false when the page's own toggle opens the details. */
 	button?: boolean;
 	/** Null while the thread's facts load: the box shows its slots as placeholders. */
@@ -311,7 +315,9 @@ export function DetailsDock({
 			<div className="min-w-0 flex-1">{children}</div>
 			{mode === "docked" && (
 				<div className="relative shrink-0 pt-2" style={{ width: CARD_W }}>
-					{rows ? (
+					{card ? (
+						wrapCard(card)
+					) : rows ? (
 						wrapCard(<SlotCard rows={rows} layout={layout} height={height} />)
 					) : (
 						<SlotCard rows={null} layout={layout} height={height} />

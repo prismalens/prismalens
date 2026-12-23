@@ -12,6 +12,11 @@
 
 /* The app toggles a `.dark` class on <html>; stock Tailwind `dark:` compiles to
    `@media (prefers-color-scheme: dark)` and would follow the OS instead (#423). */
+@custom-variant touch {
+	@media (pointer: coarse), (max-width: 767px) {
+		@slot;
+	}
+}
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* Inside the Electron window (#736): `data-desktop` carries the platform. */
@@ -62,10 +67,61 @@
   border-radius: var(--radius-pool);
 }
 
-* {
-  border-color: var(--hairline);
-  scrollbar-width: thin;
-  scrollbar-color: var(--surface-4) transparent;
+:root:not(.dark) svg.text-warn {
+  color: oklch(0.62 0.16 62);
+}
+
+/* Element defaults stay in the base layer: outside every layer they would beat each utility
+   that names the same property, whatever its class says. */
+@layer base {
+  * {
+    border-color: var(--hairline);
+    scrollbar-width: thin;
+    scrollbar-color: var(--surface-4) transparent;
+  }
+
+  body {
+    background-color: var(--canvas);
+    color: var(--text-1);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :where(:root:not(.dark)) body {
+    letter-spacing: -0.005em;
+  }
+
+  code, pre, kbd, samp {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+  }
+
+  pre {
+    line-height: 1.6;
+  }
+
+  /* Inline code sits on the hover surface, at the size of the text around it. */
+  code {
+    background-color: var(--surface-3);
+    padding: 0.0625rem 0.3125rem;
+    border-radius: 4px;
+  }
+
+  /* In a display or title line, code is plain mono, no chip. */
+  :is(h1, h2, h3, .text-display, .text-title) code {
+    background: none;
+    padding: 0;
+    font-size: 0.95em;
+  }
+
+  pre code {
+    font-size: inherit;
+    background: none;
+    padding: 0;
+  }
 }
 
 /* Safari ignores scrollbar-color; Chromium uses the standard pair above and skips these. */
@@ -82,49 +138,6 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background-color: var(--text-3);
-}
-
-body {
-  background-color: var(--canvas);
-  color: var(--text-1);
-  font-family: var(--font-sans);
-  font-size: 13px;
-  line-height: 20px;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-:where(:root:not(.dark)) body {
-  letter-spacing: -0.005em;
-}
-
-code, pre, kbd, samp {
-  font-family: var(--font-mono);
-  font-size: 0.92em;
-}
-
-pre {
-  line-height: 1.6;
-}
-
-/* Inline code sits on the hover surface, at the size of the text around it. */
-code {
-  background-color: var(--surface-3);
-  padding: 0.0625rem 0.3125rem;
-  border-radius: 4px;
-}
-
-/* In a display or title line, code is plain mono, no chip. */
-:is(h1, h2, h3, .text-display, .text-title) code {
-  background: none;
-  padding: 0;
-  font-size: 0.95em;
-}
-
-pre code {
-  font-size: inherit;
-  background: none;
-  padding: 0;
 }
 
 ::selection {
@@ -246,4 +259,94 @@ pre code {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+}
+
+/* Design experiment: the right panel's tabs (f2-panel.tsx), on the app's own tokens. */
+.dockview-theme-pl {
+	--dv-tabs-and-actions-container-height: 40px;
+	--dv-tabs-and-actions-container-font-size: 13px;
+	--dv-tab-font-size: 13px;
+	--dv-group-view-background-color: transparent;
+	--dv-tabs-and-actions-container-background-color: transparent;
+	--dv-activegroup-visiblepanel-tab-background-color: var(--color-surface-2);
+	--dv-inactivegroup-visiblepanel-tab-background-color: var(--color-surface-2);
+	--dv-activegroup-hiddenpanel-tab-background-color: transparent;
+	--dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+	--dv-activegroup-visiblepanel-tab-color: var(--color-text-1);
+	--dv-inactivegroup-visiblepanel-tab-color: var(--color-text-1);
+	--dv-activegroup-hiddenpanel-tab-color: var(--color-text-3);
+	--dv-inactivegroup-hiddenpanel-tab-color: var(--color-text-3);
+	--dv-tab-divider-color: transparent;
+	--dv-separator-border: var(--hairline);
+	--dv-active-sash-color: var(--accent);
+	--dv-paneview-active-outline-color: transparent;
+	--dv-drag-over-background-color: color-mix(in oklab, var(--accent) 14%, transparent);
+	--dv-drag-over-border: 1px solid var(--accent);
+	--dv-tabs-container-scrollbar-color: transparent;
+	--dv-tab-border-radius: 6px;
+	--dv-tab-margin: 6px 1px;
+}
+.dockview-theme-pl .dv-tab {
+	box-sizing: border-box;
+	flex: 0 0 calc(var(--tab-w, 10rem) - 2px);
+	width: calc(var(--tab-w, 10rem) - 2px);
+	min-width: 0;
+	scroll-snap-align: start;
+}
+.dockview-theme-pl .dv-tabs-container {
+	scroll-snap-type: x mandatory;
+}
+.dockview-theme-pl .dv-tab:focus-visible::after {
+	outline: 2px solid var(--accent) !important;
+	outline-offset: -2px;
+	border-radius: 6px;
+}
+.dockview-theme-pl .dv-tabs-overflow-dropdown-default {
+	height: 100%;
+	margin: 0;
+	padding: 0 6px;
+	align-items: center;
+	color: var(--color-text-3);
+	font-size: 12px;
+}
+.dockview-theme-pl .dv-popover-anchor {
+	z-index: 30;
+}
+/* Drawn at the page's edge of the dock, so it brings its own surface and takes its own presses. */
+.dv-tabs-overflow-container.dv-tabs-overflow-container {
+	min-width: 12rem;
+	margin-top: 30px;
+	padding: 4px;
+	border: 0;
+	border-radius: var(--radius-pool, 10px);
+	background: var(--color-surface-2);
+	box-shadow: var(--shadow-raised);
+	pointer-events: auto;
+}
+.dv-tabs-overflow-container .dv-tab {
+	height: 32px;
+	max-width: 20rem;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	font-size: 13px;
+	cursor: pointer;
+}
+.dv-tabs-overflow-container .dv-tab:hover {
+	background: var(--color-row-hover);
+}
+@media (pointer: coarse), (max-width: 767px) {
+	.dockview-theme-pl {
+		--dv-tabs-and-actions-container-height: 48px;
+	}
+	.dockview-theme-pl .dv-tab,
+	.dv-tabs-overflow-container .dv-tab {
+		min-height: 0;
+	}
+	.dv-tabs-overflow-container .dv-tab {
+		height: 44px;
+	}
+}
+.dockview-theme-pl .dv-scrollbar {
+	display: none;
 }

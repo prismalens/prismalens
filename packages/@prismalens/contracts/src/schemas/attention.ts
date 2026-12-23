@@ -12,7 +12,7 @@ import { THREAD_NOTICES } from "./attention-values.js";
 import { DateStringSchema, SeveritySchema } from "./common.js";
 import { ThreadStatusSchema } from "./thread-status.js";
 
-/** What happened: a thread newly needs you, finished, failed, hit a limit, got blocked, or a trigger started it. */
+/** What happened: a thread newly needs you, finished, failed, hit a limit, got blocked, a trigger started it, or its agent left the user a note. */
 export const ATTENTION_KINDS = [
 	"needs_you",
 	"limited",
@@ -20,6 +20,7 @@ export const ATTENTION_KINDS = [
 	"failed",
 	"finished",
 	"started",
+	"note",
 ] as const;
 export const AttentionKindSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(ATTENTION_KINDS),

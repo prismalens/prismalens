@@ -148,7 +148,7 @@ export function ContextControl({
 				<span className="font-medium max-sm:sr-only">
 					{CONTEXT_MODES[mode].word}
 				</span>
-				<span className="text-text-3 tabular-nums max-sm:hidden">
+				<span className="text-text-3 tabular-nums max-sm:hidden [[data-box-context]_&]:hidden">
 					{tokenCount(choice.used)}
 				</span>
 			</button>

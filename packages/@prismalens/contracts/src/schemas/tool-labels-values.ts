@@ -51,6 +51,16 @@ export const PL_TOOL_FACES = {
 		},
 		tally: ["question", "questions", "asked"],
 	},
+	pl_tell_user: {
+		kind: "ask",
+		label: {
+			step: "Left you a note",
+			ask: "Leave you a note",
+			running: "Leaving you a note",
+			done: "Left you a note",
+		},
+		tally: ["note", "notes", "left"],
+	},
 	pl_secret_request: {
 		kind: "ask",
 		label: {

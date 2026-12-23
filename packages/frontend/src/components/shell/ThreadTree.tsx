@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	isNeedsYou,
 	isWorkflowLive,
 	type ThreadRow,
 	type ThreadStatus,
@@ -64,10 +65,21 @@ import {
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { askSubject, whyAsked } from "@/lib/ask-lines";
+import {
+	type Band,
+	railIndent,
+	type TreeRow,
+	treeRows,
+	type Worst,
+} from "@/lib/family-tree";
 import { lazyPart, useAfterFirstContent } from "@/lib/lazy";
 import type { Destination } from "@/lib/thread-hold";
 import {
+	type FamilyCounts,
+	familyCounts,
 	type ListNode,
+	agentStarted,
+	nestUnder,
 	recedes,
 	type ThreadListModel,
 } from "@/lib/thread-list";
@@ -173,7 +185,7 @@ export function StatusMark({
 	status,
 	className,
 }: {
-	status: ThreadStatus;
+	status: ThreadStatus | "settled";
 	className?: string;
 }) {
 	const Icon = statusIcon(status);
@@ -186,6 +198,115 @@ export function StatusMark({
 	return (
 		<span className={cn(GLYPH_COL, className)}>
 			<Icon aria-hidden className={cn(GLYPH, statusTint(status))} />
+		</span>
+	);
+}
+
+const WORST_STATUS: Record<Worst, ThreadStatus> = {
+	needs: "question",
+	failed: "failed",
+	unread: "done",
+	working: "working",
+};
+const WORST_WORD: Record<Worst, string> = {
+	needs: "something under it needs you",
+	failed: "something under it failed",
+	unread: "something under it finished",
+	working: "something under it is working",
+};
+
+const bandOf = (n: ListNode): Band =>
+	// Failed sits in the Needs you statuses too, so it is read first.
+	n.info.status === "failed"
+		? "failed"
+		: isNeedsYou(n.info.status)
+			? "needs"
+			: n.info.status === "working"
+				? "working"
+				: "rest";
+
+/** A tree row's left edge: one guide per level on a compressed rail, then its toggle. */
+function TreeGutter({
+	row,
+	onToggle,
+}: {
+	row: TreeRow<ListNode>;
+	onToggle?: (id: string) => void;
+}) {
+	const indent = railIndent(row.depth);
+	const worst = !row.open ? row.worstBelow : null;
+	return (
+		<span
+			className="relative flex shrink-0 items-start pt-2"
+			style={{ width: indent + 18 + (worst && row.depth > 0 ? 16 : 0) }}
+			data-testid="tree-gutter"
+			data-depth={row.depth}
+		>
+			{Array.from({ length: row.depth }, (_, i) => (
+				<span
+					// biome-ignore lint/suspicious/noArrayIndexKey: a guide per level, fixed by depth
+					key={i}
+					aria-hidden
+					className="absolute top-0 bottom-0 w-px bg-hairline"
+					style={{ left: railIndent(i) + 8 }}
+				/>
+			))}
+			{row.hasChildren ? (
+				<button
+					type="button"
+					aria-expanded={row.open}
+					aria-label={`${row.open ? "Close" : "Open"} the threads it started${worst ? `, ${WORST_WORD[worst]}` : ""}`}
+					onClick={() => onToggle?.(row.id)}
+					className="absolute flex size-4 items-center justify-center rounded-control text-text-3 hover:bg-row-hover hover:text-text-1"
+					style={{ left: indent }}
+					data-testid="tree-toggle"
+					data-worst={worst ?? undefined}
+				>
+					<ChevronRight
+						aria-hidden
+						className={cn("size-3 transition-transform", row.open && "rotate-90")}
+					/>
+					{worst && (
+						<span
+							aria-hidden
+							className={cn(
+								"absolute flex scale-75",
+								row.depth > 0 ? "left-4" : "top-5",
+							)}
+						>
+							<StatusMark status={WORST_STATUS[worst]} />
+						</span>
+					)}
+				</button>
+			) : null}
+		</span>
+	);
+}
+
+const FAMILY: { key: keyof FamilyCounts; status: ThreadStatus; word: string }[] =
+	[
+		{ key: "needs", status: "question", word: "need you" },
+		{ key: "failed", status: "failed", word: "failed" },
+		{ key: "working", status: "working", word: "working" },
+		{ key: "done", status: "done", word: "done" },
+	];
+
+/** A starter's threads at any depth, each bucket as its status mark and count. */
+export function FamilyLine({ counts }: { counts: FamilyCounts }) {
+	const shown = FAMILY.filter((f) => counts[f.key] > 0);
+	return (
+		<span
+			role="img"
+			aria-label={`Started ${shown.map((f) => `${counts[f.key]} ${f.word}`).join(", ")}`}
+			className="flex min-w-0 items-center gap-2 tabular-nums"
+			data-testid="row-family"
+		>
+			{shown.map((f) => (
+				<span key={f.key} className="flex items-center gap-0.5">
+					<StatusMark status={f.status} />
+					{counts[f.key]}
+				</span>
+			))}
 		</span>
 	);
 }
@@ -276,6 +397,10 @@ export interface TreeProps {
 	moving?: ReadonlyMap<string, Destination>;
 	/** Needs you unfiltered while a filter narrows the rest, and the control that asks for it. */
 	needsAll?: boolean;
+	/** How a starter's threads show: counts on its row, one level under it, or a tree to any depth. */
+	family?: "counts" | "nested" | "tree";
+	/** Tree mode: the families open at first. */
+	familyOpen?: readonly string[];
 	onShowAllNeeds?: () => void;
 	/** Needs-you rows past what loaded: they come first in the feed, so the next page brings them. */
 	onMoreNeeds?: () => void;
@@ -304,6 +429,8 @@ export function ThreadTreeView({
 	threadsAction,
 	moving,
 	needsAll = false,
+	family: familyMode,
+	familyOpen,
 	onShowAllNeeds,
 	onMoreNeeds,
 	children,
@@ -325,6 +452,26 @@ export function ThreadTreeView({
 		useAfterFirstContent() || expandAll
 			? Number.POSITIVE_INFINITY
 			: FIRST_FRAME_ROWS;
+	const families = familyMode
+		? familyCounts([
+				...model.needs,
+				...model.pinned,
+				...model.active,
+				...model.settled,
+			])
+		: null;
+	const nestedIds = new Set<string>();
+	const [openIds, setOpenIds] = useState(() => new Set(familyOpen ?? []));
+	const toggle = useCallback(
+		(id: string) =>
+			setOpenIds((s) => {
+				const next = new Set(s);
+				if (!next.delete(id)) next.add(id);
+				return next;
+			}),
+		[],
+	);
+	const treeOf = new Map<string, TreeRow<ListNode>>();
 	const rows = (
 		n: ListNode,
 		inNeeds = false,
@@ -342,8 +489,12 @@ export function ThreadTreeView({
 						stopRequestedAt={stops?.get(n.id)}
 						onSettle={onSettle ? settle : undefined}
 						inNeeds={inNeeds}
-						oneLine={oneLine}
+						oneLine={oneLine || (!inNeeds && (treeOf.get(n.id)?.depth ?? 0) > 0)}
 						moving={moving?.get(n.id)}
+						family={familyMode === "tree" ? undefined : families?.get(n.id)}
+						nested={nestedIds.has(n.id)}
+						tree={inNeeds ? undefined : treeOf.get(n.id)}
+						onToggle={toggle}
 					/>,
 				]
 			: [];
@@ -351,7 +502,35 @@ export function ThreadTreeView({
 	const needsFiltered = !!filter && !needsAll;
 	const needs = needsFiltered ? model.needs.filter(keep) : model.needs;
 	const needsLeft = needsFiltered ? 0 : model.needsCount - model.needs.length;
-	const active = model.active.filter(keep);
+	const listed = model.active.filter(keep);
+	// A family stays whole: a row in Needs you keeps its place in the tree too.
+	const starterOf = (n: ListNode) =>
+		agentStarted(n) ? (n.thread.startedBy?.id ?? null) : null;
+	const starters = new Set(
+		[...model.needs, ...listed].map(starterOf).filter(Boolean),
+	);
+	const inTree = [
+		...listed,
+		...model.needs.filter((n) => keep(n) && (starterOf(n) || starters.has(n.id))),
+	];
+	const active =
+		familyMode === "nested"
+			? nestUnder(listed).map(({ node, nested }) => {
+					if (nested) nestedIds.add(node.id);
+					return node;
+				})
+			: familyMode === "tree"
+				? treeRows(
+						inTree,
+						(n) => n.id,
+						starterOf,
+						bandOf,
+						(id) => openIds.has(id),
+					).map((r) => {
+						treeOf.set(r.id, r);
+						return r.item;
+					})
+				: listed;
 	const settledRows = model.settled.filter(keep);
 	// Rows past the loaded pages count too, so "Show N more" stays until the last (#1101 cat 1.5).
 	const activeLeft =
@@ -597,6 +776,10 @@ function sameRow(a: RowProps, b: RowProps): boolean {
 		a.inNeeds !== b.inNeeds ||
 		a.oneLine !== b.oneLine ||
 		a.moving !== b.moving ||
+		a.nested !== b.nested ||
+		JSON.stringify(a.tree && { ...a.tree, item: 0 }) !==
+			JSON.stringify(b.tree && { ...b.tree, item: 0 }) ||
+		JSON.stringify(a.family) !== JSON.stringify(b.family) ||
 		a.stopRequestedAt !== b.stopRequestedAt ||
 		!a.onSettle !== !b.onSettle ||
 		a.asks.length !== b.asks.length ||
@@ -625,6 +808,13 @@ type RowProps = {
 	oneLine?: boolean;
 	/** Held where the reader saw it; where it goes once they leave the list. */
 	moving?: Destination;
+	/** A starter's family counts, said in place of its branch. */
+	family?: FamilyCounts;
+	/** Listed one level in, under its top starter. */
+	nested?: boolean;
+	/** Tree mode: its depth, whether it has children and is open, and the worst state below. */
+	tree?: TreeRow<ListNode>;
+	onToggle?: (id: string) => void;
 };
 
 const ListRow = memo(ListRowView, sameRow);
@@ -640,6 +830,10 @@ function ListRowView({
 	oneLine = false,
 	askOpenAtStart = false,
 	moving,
+	family,
+	nested = false,
+	tree,
+	onToggle,
 }: RowProps) {
 	const unread = useContext(RowUnread)(node.thread);
 	const navigate = useNavigate();
@@ -661,7 +855,7 @@ function ListRowView({
 	const detail = detailLine(node, now, entry);
 	const t = node.thread;
 	const by = t.startedBy ?? null;
-	const quiet = recedes(node) && !on;
+	const quiet = (recedes(node) || (nested && !isNeedsYou(mark))) && !on;
 	const settleable =
 		!isWorkflowLive(t.status) &&
 		// The thread's own section, as its menu reads it (#1101 cat 2.2).
@@ -820,7 +1014,7 @@ function ListRowView({
 			) : (
 				<>
 					{reason?.mark && <ReasonMark reason={reason} />}
-					<RowBranch t={t} />
+					{family ? <FamilyLine counts={family} /> : <RowBranch t={t} />}
 				</>
 			)}
 		</>
@@ -850,6 +1044,9 @@ function ListRowView({
 				onPointerLeave={closeRest}
 			>
 				<div className="flex items-stretch" ref={rowBox}>
+					{tree && (
+						<TreeGutter row={tree} onToggle={onToggle} />
+					)}
 					<Link
 						{...link}
 						onClick={(e) => {
@@ -873,15 +1070,17 @@ function ListRowView({
 						aria-keyshortcuts={entry ? "Y N Space" : "Space"}
 						className={cn(
 							// The scroll margin keeps a focused row clear of the Needs you bar.
-							"flex min-w-0 flex-1 scroll-mt-8 flex-col justify-center gap-0.5 rounded-control py-1.5 pr-2 pl-2.5 text-text-2 max-sm:min-h-11 transition-colors duration-(--dur-instant)",
+							"flex min-w-0 flex-1 scroll-mt-8 flex-col justify-center gap-0.5 rounded-control py-1.5 pr-2 text-text-2 max-sm:min-h-11 transition-colors duration-(--dur-instant)",
 							// Height marks attention: only a row that waits on you is raised (GUIDELINES rule 3).
 							inNeeds
 								? "raised hover:bg-surface-2"
 								: "hover:bg-row-hover focus-visible:bg-row-hover",
 							on &&
 								"bg-row-selected hover:bg-row-selected focus-visible:bg-row-selected",
+							nested ? "pl-6" : tree ? "pl-1" : "pl-2.5",
 						)}
 						data-testid="thread-row"
+						data-nested={nested || undefined}
 						data-list-row
 						data-id={t.id}
 						// The slow-link census reads how stale the row is (#1181).

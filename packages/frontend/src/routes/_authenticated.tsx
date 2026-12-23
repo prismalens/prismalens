@@ -10,6 +10,7 @@ import {
 import { useCallback, useState } from "react";
 import { BrowserGuestLayer } from "@/components/run/BrowserGuestLayer";
 import { PanelShell } from "@/components/shell/PanelShell";
+import { Loading } from "@/components/shared/State";
 import { TerminalDock } from "@/components/terminal/TerminalDock";
 import { readOperator } from "@/hooks/use-operator";
 import { useLiveChanges } from "@/lib/api/live-refresh";
@@ -66,6 +67,10 @@ export const Route = createFileRoute("/_authenticated")({
 			});
 	},
 	component: AuthenticatedLayout,
+	// A slow link shows that the page is coming, never a blank one.
+	pendingComponent: () => <div className="mx-auto w-full max-w-(--lane-w) px-4 pt-16"><Loading rows={5} /></div>,
+	pendingMs: 400,
+	pendingMinMs: 0,
 });
 
 function AuthenticatedLayout() {

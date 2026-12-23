@@ -454,6 +454,7 @@ export class PullRequestsService implements OnModuleInit {
 				tone: v.tone,
 				count: counts.get(r.investigationId) ?? 1,
 				title: v.title,
+				...(v.url ? { url: v.url } : {}),
 				checks: v.checks,
 				stack: [item],
 			});

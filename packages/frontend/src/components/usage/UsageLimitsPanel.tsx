@@ -160,7 +160,7 @@ export function UsageWarnRing({
 				tabIndex={0}
 				aria-label={`${look.label}: ${hint}`}
 				className={cn(
-					"relative inline-flex size-7 shrink-0 items-center justify-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-accent",
+					"relative inline-flex size-7 shrink-0 items-center justify-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-accent [[data-box-limits]_&]:hidden",
 					look.className,
 				)}
 				data-testid="composer-usage-ring"

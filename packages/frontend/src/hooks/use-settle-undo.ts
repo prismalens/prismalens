@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { ORPCError } from "@orpc/client";
 import type { SettledState, ThreadRow } from "@prismalens/contracts";
 import { useEffect, useState } from "react";
 
@@ -29,6 +30,8 @@ export interface UndoEntry {
 	title: string;
 	previous?: SettledState[];
 	restoring?: boolean;
+	/** Undo was pressed before Settle answered: it runs as soon as it can. */
+	wanted?: boolean;
 	/** When Undo closes, from the server, never a timer started on arrival. */
 	until?: number;
 }
@@ -36,6 +39,23 @@ export interface SettleUndo {
 	undo: UndoEntry | null;
 	settle: (t: ThreadRow) => void;
 	restore: () => void;
+}
+
+/**
+ * Undo of a Settle. Past the server's window its waits are already over, so the exact state can't be
+ * put back; the thread still returns to the list, which is what Undo was pressed for.
+ */
+export async function bringBack(
+	settle: (vars: SettleVars) => Promise<unknown>,
+	id: string,
+	previous: SettledState[],
+) {
+	try {
+		await settle({ id, settled: false, restore: previous });
+	} catch (e) {
+		if (!(e instanceof ORPCError) || e.code !== "CONFLICT") throw e;
+		await settle({ id, settled: false });
+	}
 }
 
 /**
@@ -51,7 +71,8 @@ export function useSettleUndo(
 		if (!undo?.previous || undo.restoring) return;
 		const t = window.setTimeout(
 			() => setUndo((u) => (u === undo ? null : u)),
-			undo.until ? Math.max(0, undo.until - Date.now()) : UNDO_MS,
+			// A slow answer can use up the server's window; the person still gets time to press.
+			undo.until ? Math.max(4_000, undo.until - Date.now()) : UNDO_MS,
 		);
 		return () => window.clearTimeout(t);
 	}, [undo]);
@@ -79,6 +100,7 @@ export function useSettleUndo(
 	};
 
 	const restore = () => {
+		if (undo && !undo.previous) return setUndo({ ...undo, wanted: true });
 		if (!undo?.previous || undo.restoring) return;
 		const { id, previous } = undo;
 		setUndo({ ...undo, restoring: true });
@@ -86,11 +108,20 @@ export function useSettleUndo(
 			{ id, settled: false, restore: previous },
 			{
 				onSuccess: () => setUndo((u) => (u?.id === id ? null : u)),
-				onError: () =>
-					setUndo((u) => (u?.id === id ? { ...u, restoring: false } : u)),
+				onError: (e) => {
+					const back = () => setUndo((u) => (u?.id === id ? { ...u, restoring: false, wanted: false } : u));
+					if (!(e instanceof ORPCError) || e.code !== "CONFLICT") return back();
+					// Past the server's window the exact state is gone; the thread still comes back.
+					mutate({ id, settled: false }, { onSuccess: () => setUndo((u) => (u?.id === id ? null : u)), onError: back });
+				},
 			},
 		);
 	};
+
+	const early = !!undo?.wanted && !!undo.previous && !undo.restoring;
+	useEffect(() => {
+		if (early) restore();
+	}, [early]);
 
 	return { undo, settle, restore };
 }

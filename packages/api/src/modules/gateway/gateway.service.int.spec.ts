@@ -232,6 +232,7 @@ const ALL_TOOLS = [
 	"pl_propose_action",
 	"pl_run_status",
 	"pl_service_get",
+	"pl_tell_user",
 	"pl_thread_list",
 	"pl_thread_read",
 	"pl_thread_title",
@@ -291,6 +292,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			"pl_pr_unsubscribe",
 			"pl_pr_update",
 			"pl_propose_action",
+			"pl_tell_user",
 			"pl_thread_title",
 			"pl_usage_read",
 			"pl_wakeup_schedule",
@@ -485,6 +487,7 @@ describe("gateway views, search and the call record (#848)", () => {
 			"pl_pr_unsubscribe",
 			"pl_pr_update",
 			"pl_propose_action",
+			"pl_tell_user",
 			"pl_thread_title",
 			"pl_tools_call",
 			"pl_tools_search",
@@ -721,6 +724,9 @@ describe("read tools for the coding agent (#848)", () => {
 				),
 				findMany: vi.fn(async () => [rows[FINISHED], rows[LIVE]]),
 				updateMany: vi.fn(async () => ({ count: 1 })),
+			},
+			attentionEvent: {
+				create: vi.fn(async () => ({ id: "note-1" })),
 			},
 			investigationEvent: {
 				findMany: vi.fn(async () => [
@@ -978,6 +984,39 @@ describe("read tools for the coding agent (#848)", () => {
 				const out = await use(mocks(), "pl_thread_title", { title });
 				expect(out.value).toEqual(failure("invalid_input"));
 			}
+		});
+	});
+
+	describe("pl_tell_user", () => {
+		it("leaves this thread's note as an unread, silent note event Home lists", async () => {
+			const m = mocks();
+			const out = await use(m, "pl_tell_user", { text: "  Tests pass; I kept the old API.  " });
+			expect(out.value).toEqual({ noteId: "note-1", status: "left" });
+			expect(m.attentionEvent.create).toHaveBeenCalledWith({
+				data: expect.objectContaining({
+					investigationId: RUN_A,
+					kind: "note",
+					detail: "Tests pass; I kept the old API.",
+					notify: false,
+				}),
+				select: { id: true },
+			});
+		});
+
+		it("refuses an empty note and one past 500 characters", async () => {
+			for (const text of ["   ", "x".repeat(501)]) {
+				const m = mocks();
+				const out = await use(m, "pl_tell_user", { text });
+				expect(out.value).toEqual(failure("invalid_input"));
+				expect(m.attentionEvent.create).not.toHaveBeenCalled();
+			}
+		});
+
+		it("a gone thread leaves no note and says why", async () => {
+			const m = mocks({ run: null });
+			const out = await use(m, "pl_tell_user", { text: "Done." });
+			expect(out.value).toEqual(failure("run_ended"));
+			expect(m.attentionEvent.create).not.toHaveBeenCalled();
 		});
 	});
 

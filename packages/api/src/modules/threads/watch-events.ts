@@ -62,6 +62,8 @@ export async function recordWatchEvent(
 	bus: EventBus,
 	threadId: string,
 	body: Record<string, unknown>,
+	/** When it counts as written; a note about Settle must not read as new activity after it. */
+	createdAt?: Date,
 ): Promise<void> {
 	for (let attempt = 0; ; attempt++) {
 		try {
@@ -85,6 +87,7 @@ export async function recordWatchEvent(
 						seq: event.seq,
 						branchId: WATCHES_BRANCH,
 						event: JSON.stringify(event),
+						...(createdAt ? { createdAt } : {}),
 					},
 				});
 				return event;

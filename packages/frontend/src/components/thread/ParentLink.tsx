@@ -42,7 +42,7 @@ export function ParentLinkView({
 				to="/threads/$id"
 				params={{ id }}
 				aria-label={label}
-				className="inline-flex max-w-[30%] shrink items-center gap-1 rounded-control px-1 py-0.5 text-meta text-text-3 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent max-sm:max-w-none max-sm:shrink-0"
+				className="inline-flex min-w-0 max-w-[30%] shrink items-center gap-1 rounded-control px-1 py-0.5 text-meta text-text-3 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent max-sm:max-w-none max-sm:shrink-0"
 				data-testid="thread-parent"
 				data-via={by.via}
 			>

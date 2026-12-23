@@ -7,6 +7,8 @@ import {
 	BellOff,
 	BellRing,
 	CalendarClock,
+	Folders,
+	Ungroup,
 	Check,
 	Copy,
 	FileCode2,
@@ -37,8 +39,13 @@ import {
 /** A thread, from a sidebar row, its page header or a palette result. */
 export interface ThreadCtx {
 	rename: () => void;
+	/** Names the thread where its actions are listed away from it. */
+	title?: string | null;
 	nameAgain: () => void;
 	togglePin: () => void;
+	/** Picks the thread this one stands under in the list. */
+	moveUnder?: () => void;
+	moveOut?: () => void;
 	toggleArchive: () => void;
 	settle: () => void;
 	/** Takes a settled thread back to the open list, any time after the toast's Undo is gone. */
@@ -76,9 +83,13 @@ export interface ThreadPageControls {
 /** `live`: a run is going; `standalone`: neither an incident's nor a schedule's thread. */
 export type ThreadState =
 	| "pinned"
+	/** It stands under another thread in the list. */
+	| "nested"
 	| "archived"
 	| "live"
 	| "settleable"
+	/** It would settle, but it runs or waits on an answer. */
+	| "settleLater"
 	| "settled"
 	| "standalone"
 	/** A title is being made now. */
@@ -137,7 +148,7 @@ export const threadRename = defineAction({
 
 export const threadNameAgain = defineAction({
 	id: "thread.nameAgain",
-	label: "Name it again",
+	label: "Rename automatically",
 	icon: RefreshCw,
 	disabled: (f) => !!f.is?.naming,
 	run: (c) => c.nameAgain(),
@@ -153,6 +164,21 @@ export const threadPin = defineAction({
 	label: (c: ThreadCtx) => (pinned(c) ? "Unpin" : "Pin"),
 	icon: (c: ThreadCtx) => (pinned(c) ? PinOff : Pin),
 	run: (c) => c.togglePin(),
+});
+
+export const threadMoveUnder = defineAction({
+	id: "thread.moveUnder",
+	label: "Move to group…",
+	icon: Folders,
+	run: (c) => c.moveUnder?.(),
+});
+
+export const threadMoveOut = defineAction({
+	id: "thread.moveOut",
+	label: "Remove from group",
+	icon: Ungroup,
+	disabled: (f) => (f.is?.nested ? false : "Not in a group"),
+	run: (c) => c.moveOut?.(),
 });
 
 export const threadArchive = defineAction({
@@ -197,7 +223,8 @@ export const threadSettle = defineAction({
 	keys: { combo: "S", label: "Settle the focused thread", group: "Thread" },
 	label: "Settle",
 	icon: Check,
-	when: (f) => !!f.is?.settleable,
+	when: (f) => !!f.is?.settleable || !!f.is?.settleLater,
+	disabled: (f) => (f.is?.settleLater ? (f.is.live ? STOP_FIRST : "Answer it first") : false),
 	run: (c) => c.settle(),
 });
 

@@ -4,11 +4,9 @@
 import type {
 	AttentionEvent,
 	AttentionKind,
-	AwayView as AwayData,
-	ThreadStatus,
 } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { currentEvent, digestLines, unreadThreadCount } from "./AwayView";
+import { currentEvent, unreadThreadCount } from "./current-event";
 
 const event = (
 	id: string,
@@ -25,30 +23,15 @@ const event = (
 		thread: { id: threadId, status: "done", title: "Checkout", incident: null },
 	}) as unknown as AttentionEvent;
 
-const away = (status: ThreadStatus, events: AttentionEvent[]) =>
-	({
-		since: null,
-		long: false,
-		groups: [
-			{
-				root: { id: "t1" },
-				threads: [
-					{ thread: { id: "t1", status, title: "Checkout", incident: null }, events },
-				],
-			},
-		],
-	}) as unknown as AwayData;
-
 describe("one latest-run state per thread", () => {
 	it("reads Done, not Failed, for a thread whose failed run was followed by a finished one", () => {
 		const events = [event("e1", "failed"), event("e2", "finished")];
 		expect(currentEvent(events, "done")?.id).toBe("e2");
-		expect(digestLines(away("done", events))[0]?.status).toBe("done");
 	});
 
 	it("keeps a stop leading while the thread is still stopped", () => {
 		const events = [event("e1", "started"), event("e2", "failed")];
-		expect(digestLines(away("failed", events))[0]?.status).toBe("failed");
+		expect(currentEvent(events, "failed")?.id).toBe("e2");
 	});
 
 	it("counts threads, not events, so Unread 5 never sits over 3 rows", () => {

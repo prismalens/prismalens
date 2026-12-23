@@ -5,7 +5,11 @@
  * The one registry of PrismaLens's own `pl_*` tools (#1125): the MCP server reads the name,
  * title and description, the gateway the access level, and the UI every label and kind.
  */
-import { ARTIFACT_HTML_CHARS, plToolName } from "./investigation-values.js";
+import {
+	ARTIFACT_HTML_CHARS,
+	plToolName,
+	TELL_USER_CHARS,
+} from "./investigation-values.js";
 import {
 	humanizeTool,
 	PL_TOOL_FACES,
@@ -91,6 +95,15 @@ export const PL_TOOL_DEFS = [
 		describe: withRules(
 			"Ask the user for one credential, such as an API token. Use it when a task needs a secret you were not given. Name the environment variable you will read (capitals, digits and _) and say in `reason` what it is for. The user types it into PrismaLens, never into this conversation. End your turn after calling. When the session opens again the variable holds the value by default. With delivery: 'file' it holds a private file path for one turn instead. Delete the file immediately after reading it. Never print the secret.",
 			"a question or a choice: use pl_ask_user.",
+		),
+	}),
+	defineTool({
+		name: "pl_tell_user",
+		access: "record",
+		title: "Leave the user a note",
+		describe: withRules(
+			`Leave the user a short note (at most ${TELL_USER_CHARS} characters) that Home shows until they read it. Use it for something they should know when they come back, such as a result, a risk or a choice you made for them. This returns at once and expects no answer.`,
+			"a question: use pl_ask_user. Progress updates: they belong in the thread.",
 		),
 	}),
 	defineTool({

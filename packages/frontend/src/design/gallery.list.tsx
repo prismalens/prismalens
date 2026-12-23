@@ -26,6 +26,8 @@ import {
 import type { ThreadCtx } from "@/components/shell/thread.actions";
 import { threadList } from "@/lib/thread-list";
 import { infoReason } from "@/lib/thread-status";
+import { familyStudy } from "./gallery.family";
+import { tasksGallery } from "./gallery.tasks";
 import type { GallerySection } from "./gallery";
 
 const NOW = Date.parse("2026-11-12T15:15:00Z");
@@ -275,6 +277,36 @@ const FX: Fx[] = [
 	})),
 ];
 
+/** Three families to depth 3 and one lone thread, in mixed states: the F2 nesting candidates' data. */
+const FAMILY_FX: Fx[] = [
+	{ n: 101, title: "Ship the billing export", state: st("working"), ago: 2, say: "Waiting on the CSV writer", seen: true },
+	{ n: 102, parent: 101, title: "Write the CSV writer", state: st("working"), ago: 1, say: "Streaming rows in batches", seen: true },
+	{ n: 103, parent: 102, title: "Test quoted fields", state: st("done"), ago: 9, say: "All 14 cases pass", seen: true },
+	{ n: 104, parent: 102, title: "Benchmark a million rows", state: st("question"), ago: 4, say: "Which machine size?" },
+	{ n: 105, parent: 104, title: "Profile the gzip step", state: st("failed"), ago: 6, say: "", error: "Profiler exited 137" },
+	{ n: 106, parent: 101, title: "Update the export docs", state: st("done"), ago: 15, say: "Docs updated", seen: true },
+	{ n: 110, title: "Upgrade the date library", state: st("waiting"), ago: 3, say: "Waiting on the timezone tests", seen: true },
+	{ n: 111, parent: 110, title: "Fix the timezone tests", state: st("working"), ago: 2, say: "Two of five fixed", seen: true },
+	{ n: 112, parent: 111, title: "Find the flaky DST test", state: st("working"), ago: 1, say: "Bisecting the fixtures", seen: true },
+	{ n: 113, parent: 112, title: "Re-run on a UTC runner", state: st("approval"), ago: 2, say: "Run the suite on a new runner?" },
+	{ n: 114, parent: 110, title: "Check the bundle size", state: st("done"), ago: 20, say: "Smaller by 4 kB", seen: true },
+	{ n: 120, title: "Review the open pull requests", state: st("done"), ago: 30, say: "Three reviewed", seen: true },
+	{ n: 121, parent: 120, title: "Review #482", state: st("done"), ago: 35, say: "Approved", seen: true },
+	{ n: 122, parent: 120, title: "Review #486", state: st("failed"), ago: 33, say: "", error: "Checkout failed" },
+	{ n: 123, parent: 120, title: "Review #491", state: st("working"), ago: 1, say: "Reading the diff", seen: true },
+	{ n: 130, title: "Rename the settings keys", state: st("working"), ago: 5, say: "Renaming in 12 files", seen: true },
+];
+export const familyModel = () =>
+	threadList(
+	FAMILY_FX.map((f) => row(f, FAMILY_FX)).map((t) => ({
+		section: "active",
+		incident: null,
+		threads: [t],
+	})),
+	undefined,
+	0,
+);
+
 const BRANCHES = [
 	"fix/checkout-pool-size",
 	"feat/orders-index-restore-concurrently",
@@ -298,9 +330,9 @@ export const GALLERY_PROJECT_ICONS: ReadonlyMap<string, string> = new Map([
 	],
 ]);
 
-function row(f: Fx): ThreadRow {
+function row(f: Fx, all: readonly Fx[] = FX): ThreadRow {
 	const project = projectOf(f.n);
-	const starter = f.parent ? FX.find((x) => x.n === f.parent) : undefined;
+	const starter = f.parent ? all.find((x) => x.n === f.parent) : undefined;
 	return {
 		id: uuid(f.n),
 		incidentId: null,
@@ -367,7 +399,7 @@ function row(f: Fx): ThreadRow {
 }
 
 function units(): ThreadUnit[] {
-	return FX.map(row).map((t) => ({
+	return FX.map((f) => row(f)).map((t) => ({
 		section: t.section === "settled" ? "settled" : "active",
 		incident: null,
 		threads: [t],
@@ -485,7 +517,51 @@ const LABELS: {
 ];
 
 /** The thread list, statuses, a row's ask and the thread menu (#1101 categories 1, 2, 8, 20). */
+
+const familyFrame = (
+	id: string,
+	props: Partial<ComponentProps<typeof ThreadTreeView>>,
+) => (
+	<div className="w-[280px] bg-surface-1 py-2" data-testid={`gallery-${id}`}>
+		<GalleryTree
+			model={familyModel()}
+			asks={new Map()}
+			now={NOW}
+			currentId={null}
+			onSettle={() => {}}
+			{...props}
+		/>
+	</div>
+);
+const FAMILY_OPEN = [101, 102, 104, 110, 111, 112, 120].map(uuid);
+
 export const listGallery: GallerySection[] = [
+	...familyStudy,
+	...tasksGallery,
+	{
+		id: "f2-sidebar-today",
+		title: "F2 today: three families, flat siblings",
+		render: () => familyFrame("f2-sidebar-today", {}),
+	},
+	{
+		id: "f2-sidebar-groups",
+		title: "F2 candidate R: one-level groups under the top starter",
+		render: () => familyFrame("f2-sidebar-groups", { family: "nested" }),
+	},
+	{
+		id: "f2-sidebar-tree-closed",
+		title: "F2 candidate 1A: tree, every family closed, worst state below on the toggle",
+		render: () => familyFrame("f2-sidebar-tree-closed", { family: "tree" }),
+	},
+	{
+		id: "f2-sidebar-tree-open",
+		title: "F2 candidate 1A: tree, families open to depth 3",
+		render: () =>
+			familyFrame("f2-sidebar-tree-open", {
+				family: "tree",
+				familyOpen: FAMILY_OPEN,
+			}),
+	},
 	{
 		id: "thread-statuses",
 		title: "Thread statuses: word, shape and colour",

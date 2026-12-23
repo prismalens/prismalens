@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { f2Mode } from "@/design/f2-live";
 import type { PrTone, ThreadContext, ThreadLinks } from "@prismalens/contracts";
 import type { ReactNode } from "react";
 import type { Details, DetailsPr } from "@/components/kit/details-registry";
@@ -173,7 +174,7 @@ export function detailsOf(o: {
 		...(name ? { place: { name, ...(cwd ? { path: cwd } : {}) } } : {}),
 		...(o.folder ? { folder: o.folder } : {}),
 		...(o.actions ? { actions: o.actions } : {}),
-		...(started ? { started } : {}),
+		...(started ? { started: f2Mode() ? links?.started.length || started : started } : {}),
 		...(running ? { running } : {}),
 		...(counted.length
 			? {

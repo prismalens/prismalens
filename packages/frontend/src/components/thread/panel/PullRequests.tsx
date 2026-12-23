@@ -21,6 +21,7 @@ import {
 	type LucideIcon,
 } from "lucide-react";
 import type { StatusKind } from "@/components/kit/Status";
+import { f2Mode, prTint } from "@/design/f2-live";
 import { cn } from "@/lib/utils";
 
 /** The word beside every tone mark: colour never speaks alone. */
@@ -330,11 +331,11 @@ export function PullRequestRow({
 				<Icon
 					className={cn(
 						"size-3.5 shrink-0 stroke-[1.75]",
-						prMarkClass(pr.tone),
+						f2Mode() ? prTint(pr.tone) : prMarkClass(pr.tone),
 					)}
 					aria-hidden
 				/>
-				<span className="shrink-0 text-text-1 tabular-nums">
+				<span className={cn("shrink-0 tabular-nums", f2Mode() ? prTint(pr.tone) : "text-text-1")}>
 					{prHostTerms(pr.host).numberPrefix}
 					{pr.number}
 				</span>

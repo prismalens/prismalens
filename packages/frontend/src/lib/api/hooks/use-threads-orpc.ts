@@ -111,7 +111,8 @@ export function useSettleThread() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.settle.mutationOptions(),
-		onSettled: () => refreshThreads(queryClient),
+		// Answers once the server has, so an Undo never waits for the list to load.
+		onSettled: () => void refreshThreads(queryClient),
 	});
 }
 
@@ -187,12 +188,14 @@ export const threadMenuMutations = {
 	archive: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
 			...orpc.threads.archive.mutationOptions(),
-			onSettled: () => refreshThreads(queryClient),
+			// Answers once the server has, so an Undo never waits for the list to load.
+			onSettled: () => void refreshThreads(queryClient),
 		}),
 	settle: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
 			...orpc.threads.settle.mutationOptions(),
-			onSettled: () => refreshThreads(queryClient),
+			// Answers once the server has, so an Undo never waits for the list to load.
+			onSettled: () => void refreshThreads(queryClient),
 		}),
 	nameAgain: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {

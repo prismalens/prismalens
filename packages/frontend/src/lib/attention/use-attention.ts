@@ -41,13 +41,6 @@ export function useMarkEventsRead() {
 	});
 }
 
-export function useAwayView() {
-	return useQuery({
-		...orpc.attention.away.queryOptions({ input: {} }),
-		refetchInterval: useLiveRefreshInterval(),
-	});
-}
-
 export function useNotifyPrefs(): NotifyPrefs {
 	const q = useQuery(orpc.attention.prefs.queryOptions({ input: {} }));
 	return q.data ?? DEFAULT_NOTIFY_PREFS;

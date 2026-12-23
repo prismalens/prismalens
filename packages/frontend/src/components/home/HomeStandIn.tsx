@@ -14,7 +14,7 @@ export function HomeStandIn() {
 			data-testid="home-stand-in"
 		>
 			<h2 className="text-center text-display text-text-1">
-				What should we work on?
+				Start a thread <span className="text-text-3">in a project</span>
 			</h2>
 			<ComposerStandIn placeholder="Ask anything" chipRow />
 		</div>

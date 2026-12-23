@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { PrMark as F2PrMark } from "@/design/f2-live";
+import { PrSurface } from "@/components/thread/ThreadPrChip";
+import { ThreadContextMenu } from "@/components/shell/ThreadMenu";
+import { sidebarSettle } from "@/design/f2-settle";
+import { historyKey, leftSearch } from "@/design/f2-search";
 import { lastPlainLine, type ThreadRow } from "@prismalens/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -65,7 +70,7 @@ import { appFacts } from "@/lib/app-commands";
 import { goCaps, PLACES } from "@/lib/places";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { rowContext, rowLine, threadLink } from "@/lib/thread-rows";
-import { needsYouNow, statusOf, statusReason } from "@/lib/thread-status";
+import { needsYouNow, shownStatus, statusOf, statusReason } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 
 export const PALETTE_TABS = [
@@ -80,6 +85,8 @@ export const PALETTE_TABS = [
 export type PaletteTab = (typeof PALETTE_TABS)[number]["id"];
 
 interface Item {
+	/** A pull request result: its own menu and preview. */
+	pr?: NonNullable<ThreadRow["pr"]>;
 	key: string;
 	tab: Exclude<PaletteTab, "all">;
 	label: string;
@@ -137,6 +144,9 @@ export function Palette({
 	}, []);
 	const [tab, setTab] = useState<PaletteTab>(firstTab);
 	const [active, setActive] = useState("");
+	// Back from a result lands on that result, once it is listed again.
+	const [backTo, setBackTo] = useState(() => leftSearch.back);
+	useEffect(() => { leftSearch.back = null; }, []);
 	const [actionsFor, setActionsFor] = useState<ThreadRow | null>(null);
 	const q = query.trim().toLowerCase();
 	const typed = useDeferredValue(query.trim());
@@ -187,6 +197,7 @@ export function Palette({
 		t.title?.trim() || caseTitle.get(t.id) || "Thread";
 	// Until the server answers the typed words, the previous feed shows only the rows they name.
 	const staleFeed = feed.isPlaceholderData || typed !== query.trim();
+	const stalePrs = prFeed.isPlaceholderData || typed !== query.trim();
 	const threads = units
 		.flatMap((u) => u.threads)
 		.filter((t) => !t.archivedAt && (!staleFeed || named(threadLabel(t))))
@@ -203,7 +214,7 @@ export function Palette({
 				key: `thread-${t.id}`,
 				tab: "threads",
 				label: threadLabel(t),
-				sub: rowContext(t),
+				sub: [t.startedBy?.title && `↳ ${t.startedBy.title}`, rowContext(t)].filter(Boolean).join(" · "),
 				icon: MessageSquare,
 				thread: t,
 				run: () => void navigate(threadLink(t)),
@@ -214,19 +225,25 @@ export function Palette({
 		...(prFeed.data?.pages.flatMap((p) => p.units) ?? [])
 			.flatMap((u) => u.threads)
 			.filter((t) => t.pr && !t.archivedAt && (q || tab === "prs"))
+			.filter(
+				(t) =>
+					!stalePrs ||
+					named(`#${t.pr?.number} ${t.pr?.title ?? ""} ${threadLabel(t)}`),
+			)
 			.slice(0, 8)
 			.map(withStatus)
 			.map((t): Item => {
 				const pr = t.pr as NonNullable<ThreadRow["pr"]>;
 				const look = markLook("changeRequest", pr.tone);
 				return {
+					pr,
 					key: `pr-${t.id}`,
 					tab: "prs",
 					label: `#${pr.number}${pr.title ? ` ${pr.title}` : ""}`,
 					sub: t.title?.trim() || "Thread",
 					icon: look.icon,
 					glyph: (
-						<look.icon aria-hidden className={cn("size-4", look.className)} />
+						<F2PrMark tone={pr.tone} className="size-4 justify-center" />
 					),
 					thread: t,
 					// A case's or a schedule's thread opens where it lives; a plain one on its PR.
@@ -248,7 +265,8 @@ export function Palette({
 				key: `message-${h.threadId}-${h.key}`,
 				tab: "messages",
 				label: h.snippet,
-				sub: `${h.title ?? "Thread"}${h.count > 1 ? `, ${h.count} hits` : ""}`,
+				// A hit in the title itself is not said twice.
+				sub: [h.title?.trim() !== h.snippet.trim() && (h.title ?? "Thread"), h.count > 1 && `${h.count} hits`].filter(Boolean).join(", "),
 				icon: MessageSquareText,
 				run: () => void navigate(findLink(h.threadId, typed, h.key) as never),
 				testId: "thread-search-message",
@@ -371,6 +389,14 @@ export function Palette({
 				i.tab !== "actions" ||
 				all.filter((x) => x.tab === "actions").indexOf(i) < REST_ACTIONS,
 		);
+	const searching = typed !== query.trim() || feed.isFetching || prFeed.isFetching || messages.isFetching || repos.isFetching;
+	const returned = !!backTo && items.some((i) => i.key === backTo);
+	useEffect(() => {
+		if (!returned || !backTo) return;
+		// After the list has picked its own first row.
+		const t = setTimeout(() => { setActive(backTo); setBackTo(null); for (const ms of [30, 500]) setTimeout(() => document.querySelector(`[data-slot=command-item][data-value="${CSS.escape(backTo)}"]`)?.scrollIntoView({ block: "nearest" }), ms); }, 60);
+		return () => clearTimeout(t);
+	}, [returned, backTo]);
 	const current = items.find((i) => i.key === active) ?? items[0];
 	// A focused surface's actions sit outside `items`; with one highlighted, no thread is.
 	const pickedThread = (active ? items.find((i) => i.key === active) : items[0])
@@ -378,6 +404,7 @@ export function Palette({
 	// With no thread among the results the preview could only repeat a label; the list takes the room.
 	const previews = items.some((i) => i.thread);
 	const go = (fn: () => void) => {
+		leftSearch.at = { key: historyKey(), query, tab, active: current?.key ?? "" };
 		onDone();
 		fn();
 	};
@@ -428,6 +455,7 @@ export function Palette({
 						? `Actions for ${actionsFor.title ?? "thread"}`
 						: "Search threads, messages, triggers"
 				}
+				data-actions={actionsFor ? "" : undefined}
 				data-testid="thread-search-input"
 			/>
 			<div className="px-3" data-scroll-x data-testid="palette-tabs">
@@ -450,7 +478,12 @@ export function Palette({
 					<CommandEmpty>
 						{typed.length === 1 && tab === "messages"
 							? "Type two letters"
-							: "Nothing found"}
+							: searching ? "Searching" : (
+								<>
+									Nothing found
+									<button type="button" onClick={() => setQuery("")} className="ml-1 h-7 rounded-control px-2 font-medium text-accent outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent">Clear</button>
+								</>
+							)}
 					</CommandEmpty>
 					{actionsFor ? (
 						<ThreadResultActions
@@ -473,7 +506,7 @@ export function Palette({
 							<SurfaceActions query={q} onDone={onDone} />
 							{groups.map(({ g, rows }) => (
 								<CommandGroup key={g} heading={heading(g)}>
-									{rows.map((i) => (
+									{rows.map((i) => { const item = (
 										<CommandItem
 											key={i.key}
 											value={i.key}
@@ -484,7 +517,7 @@ export function Palette({
 											{i.glyph ? (
 												i.glyph
 											) : i.thread ? (
-												<StatusMark status={statusOf(i.thread).status} />
+												<StatusMark status={shownStatus(i.thread, statusOf(i.thread).status)} />
 											) : (
 												<i.icon aria-hidden />
 											)}
@@ -492,13 +525,15 @@ export function Palette({
 												{i.label}
 											</span>
 											{i.sub && (
-												<span className="max-w-[40%] shrink-0 truncate text-right text-meta text-text-3">
+												<span className="max-w-[50%] shrink-0 truncate text-right text-meta text-text-3">
 													{i.sub}
 												</span>
 											)}
 											{i.keys && <Keys keys={i.keys} />}
 										</CommandItem>
-									))}
+									);
+									if (i.pr) return <PrSurface key={i.key} pr={{ id: "", number: i.pr.number, tone: i.pr.tone, checks: i.pr.checks as never, ...(i.pr.url ? { url: i.pr.url } : {}) }} onOpen={() => go(i.run)}>{item}</PrSurface>;
+									return i.thread ? <ThreadContextMenu key={i.key} thread={i.thread} onSettle={() => i.thread && sidebarSettle.run?.(i.thread)}>{item}</ThreadContextMenu> : item; })}
 								</CommandGroup>
 							))}
 						</>
@@ -511,7 +546,8 @@ export function Palette({
 						aria-label="Preview"
 						data-testid="palette-preview"
 					>
-						<Preview item={current} now={now} />
+						{/* An action on the open thread is picked: no other thread is previewed beside it. */}
+						{!active || items.some((i) => i.key === active) ? <Preview item={current} now={now} /> : null}
 					</aside>
 				)}
 			</div>
@@ -573,6 +609,7 @@ function Preview({ item, now }: { item: Item; now: number }) {
 		);
 	const info = statusOf(t);
 	const reason = statusReason(t, info, now);
+	const shows = shownStatus(t, info.status);
 	return (
 		<div
 			className="flex flex-col gap-1.5 text-body"
@@ -582,12 +619,13 @@ function Preview({ item, now }: { item: Item; now: number }) {
 				{item.label}
 			</p>
 			<p className="flex items-center gap-1.5 text-meta" {...fact("status")}>
-				<StatusMark status={info.status} />
+				<StatusMark status={shows} />
 				<span className={cn("font-medium", wordTone(info.status))}>
-					{statusWord(info.status)}
+					{reason?.startsWith(statusWord(info.status)) ? reason : statusWord(shows)}
 				</span>
 			</p>
-			{reason && (
+			{t.startedBy?.title && <p className="text-meta text-text-2">Started by {t.startedBy.title}</p>}
+			{reason && !reason.startsWith(statusWord(info.status)) && (
 				<p className="text-meta text-text-2" {...fact("cause")}>
 					{reason}
 				</p>
@@ -598,7 +636,7 @@ function Preview({ item, now }: { item: Item; now: number }) {
 					{rowLine(t) ?? lastPlainLine(t.latestText) ?? "No reply yet"}
 				</p>
 			)}
-			{t.pr && <PrLine pr={t.pr} />}
+			{t.pr && !(reason?.includes(`#${t.pr.number}`) && (item.pr || t.pr.title === item.label)) && <PrLine pr={t.pr} numbered={!reason?.includes(`#${t.pr.number}`)} titled={!!item.pr} counts={!/check/i.test(reason ?? "")} />}
 			{t.limit && statusReason(t, { status: "limited" }, now) !== reason && (
 				<p className="text-meta text-text-2" {...fact("cause")}>
 					{statusReason(t, { status: "limited" }, now)}
@@ -609,7 +647,7 @@ function Preview({ item, now }: { item: Item; now: number }) {
 }
 
 /** The preview's PR line: its mark, number and what is not passing, every count in words. */
-function PrLine({ pr }: { pr: NonNullable<ThreadRow["pr"]> }) {
+function PrLine({ pr, numbered = true, titled = false, counts = true }: { /** Off when the reason above names it. */ numbered?: boolean; /** The preview is headed by the pull request itself. */ titled?: boolean; /** Off when the reason above says them. */ counts?: boolean; pr: NonNullable<ThreadRow["pr"]> }) {
 	const look = markLook("changeRequest", pr.tone);
 	const parts = pr.checks ? checksParts(pr.checks) : null;
 	return (
@@ -618,14 +656,11 @@ function PrLine({ pr }: { pr: NonNullable<ThreadRow["pr"]> }) {
 			data-testid="palette-preview-pr"
 		>
 			<span className="flex min-w-0 items-center gap-1">
-				<look.icon
-					aria-label={look.word ?? pr.tone}
-					className={cn("size-3.5 shrink-0", look.className)}
-				/>
-				<span className="text-text-1 tabular-nums">#{pr.number}</span>
-				{pr.title && <span className="min-w-0 truncate">{pr.title}</span>}
+				<span role="img" aria-label={look.word ?? pr.tone} className="flex"><F2PrMark tone={pr.tone} /></span>
+				{titled ? <span>{look.word ?? pr.tone}</span> : <>{numbered && <span className="text-text-1 tabular-nums">#{pr.number}</span>}
+				{pr.title && <span className="min-w-0 truncate">{pr.title}</span>}</>}
 			</span>
-			{parts && (
+			{parts && counts && (
 				<span className="tabular-nums">
 					{parts.map((p, i) => (
 						<span key={p.text}>
@@ -718,13 +753,17 @@ function SurfaceActions({
 	onDone: () => void;
 }) {
 	const active = activeSurface();
+	const named = (e: MenuEntry): MenuEntry =>
+		"separator" in e || !/openIn\./.test(e.id) ? e : { ...e, label: `Open in ${e.label}` };
 	const label = active ? surfaceById(active.id)?.label : undefined;
-	const entries = activeEntries().filter(
+	// "Open folder" already opens the file manager.
+	const entries = activeEntries().filter((e) => !/openIn\.system/.test(e.id)).map(named).filter(
 		(e) => "separator" in e || !query || e.label.toLowerCase().includes(query),
 	);
+	const title = active?.id.startsWith("thread.") ? (active.ctx() as { title?: string | null }).title : null;
 	if (!label || !entries.some((e) => !("separator" in e))) return null;
 	return (
-		<CommandGroup heading={label}>
+		<CommandGroup heading={title ? `${label}: ${title}` : label}>
 			<ActionItems entries={entries} prefix="surface-action" onDone={onDone} />
 		</CommandGroup>
 	);

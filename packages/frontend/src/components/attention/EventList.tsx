@@ -9,11 +9,6 @@
 import type { AttentionEvent } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import {
-	currentEvent,
-	kindStatus,
-	unreadThreadCount,
-} from "@/components/home/AwayView";
 import { StartedByMark } from "@/components/kit/MarkBadges";
 import { relTime } from "@/components/kit/rel-time";
 import { Status } from "@/components/kit/Status";
@@ -28,6 +23,7 @@ import {
 } from "@/lib/attention/use-attention";
 import { ageWord } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
+import { currentEvent, kindStatus, unreadThreadCount } from "./current-event";
 
 const LIST_LIMIT = 50;
 

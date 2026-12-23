@@ -39,6 +39,7 @@ import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { hasWildcard } from "../../shared/utils/literal-like.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
+import { leaveNote } from "../attention/notes.js";
 import { attachmentsDir } from "../investigations/attachments.service.js";
 import { Citations } from "../references/citations.js";
 import { threadLink } from "../thread-tree/tree-text.js";
@@ -652,6 +653,7 @@ export class GatewayService {
 				(await this.toolAsks()?.secret(runId, input)) ?? {
 					error: "PrismaLens cannot ask the user here.",
 				},
+			tell: (runId, text) => leaveNote(this.prisma, runId, text),
 		},
 		threads: {
 			list: (q) => this.listThreads(q),

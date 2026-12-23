@@ -10,7 +10,7 @@ import type {
 } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { ListFilter } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ComponentProps, type ReactNode, useEffect } from "react";
 import { Hint } from "@/components/shared/Hint";
 import { Loading, Problem } from "@/components/shared/State";
 import { usePanelPullRequests } from "@/lib/api/hooks/use-thread-pull-requests";
@@ -19,6 +19,7 @@ import {
 	useThreadLinks,
 } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { PanelStack } from "./PanelStack";
+import { F2Cap, f2Mode, F2Tab } from "@/design/f2-live";
 import { PullRequestList, type PullRequestView } from "./PullRequests";
 import {
 	PanelSection,
@@ -50,6 +51,7 @@ export function ThreadTab({
 	onOpenPr,
 	onOpenSubagent,
 	place,
+	code,
 }: {
 	threadId: string;
 	context: ThreadContext | undefined;
@@ -72,6 +74,8 @@ export function ThreadTab({
 	onOpenSubagent?: (sessionId: string) => void;
 	/** The box's folder row and opener, which the docked box hides while this pane is open. */
 	place?: ReactNode;
+	/** The box's own rows, which the tab draws in the same frame. */
+	code?: Pick<ComponentProps<typeof F2Tab>, "rows" | "changes" | "step"> | undefined;
 }) {
 	const links = useThreadLinks(threadId, live);
 	const navigate = useNavigate();
@@ -99,7 +103,7 @@ export function ThreadTab({
 	const l = links.data;
 	const hasLinks =
 		!!l &&
-		(!!l.startedBy ||
+		((!!l.startedBy && !f2Mode()) ||
 			l.started.length > 0 ||
 			(l.subagents?.length ?? 0) > 0 ||
 			!!l.allowance);
@@ -108,16 +112,53 @@ export function ThreadTab({
 			to: ".",
 			search: (prev: Record<string, unknown>) => ({ ...prev, by: threadId }),
 		} as never);
-	return (
-		<PanelStack>
-			{place && (
-				<PanelSection id="workspace" title="Workspace">
+	const workspacePart = place && (
+				<PanelSection key="workspace" id="workspace" title="Workspace">
 					{place}
 				</PanelSection>
-			)}
-			{prs.length > 0 && (
+			);
+	const filterEnd = !!l?.started.length && (
+							<Hint label="Show only these in the list">
+								<button
+									type="button"
+									aria-label="Show only these in the list"
+									onClick={filter}
+									className="flex size-5 shrink-0 items-center justify-center self-center rounded-control text-text-3 hover:bg-surface-3 hover:text-text-1"
+									data-testid="details-started-filter"
+								>
+									<ListFilter aria-hidden className="size-3.5" />
+								</button>
+							</Hint>
+	);
+	const startedBody = l && (
+					<StartedSection
+						links={l}
+						threadId={threadId}
+						isHost={context.machine.isHost}
+						harness={context.agent.harness}
+						onRevoke={() => revoke.mutate({ id: threadId })}
+						{...(onOpenSubagent ? { onOpenSubagent } : {})}
+					/>
+	);
+	const startedPart = l && hasLinks && (
+				<PanelSection
+					key="agents"
+					id="threads"
+					title={startedHeading(startedCount(l).running)}
+					aside={filterEnd}
+				>
+					{startedBody}
+				</PanelSection>
+			);
+	const prList = prs.length > 0 && (
+		<F2Cap unfold={section === "pull-requests"} items={[...prs].sort((a, b) => Number(b.state === "open") - Number(a.state === "open") || b.number - a.number)}>{(shown) => <PullRequestList prs={shown} focusId={focusPr} onOpen={onOpenPr} />}</F2Cap>
+	);
+	return (
+		<PanelStack>
+			{f2Mode() && code ? <F2Tab {...code} prs={prList} agents={l ? hasLinks && startedBody : <Loading rows={2} />} filter={filterEnd} /> : workspacePart}
+			{!f2Mode() && prList && (
 				<PanelSection id="pull-requests" title="Pull requests">
-					<PullRequestList prs={prs} focusId={focusPr} onOpen={onOpenPr} />
+					{prList}
 				</PanelSection>
 			)}
 			{links.isError && !l && (
@@ -130,35 +171,7 @@ export function ThreadTab({
 					</div>
 				</PanelSection>
 			)}
-			{l && hasLinks && (
-				<PanelSection
-					id="threads"
-					title={startedHeading(startedCount(l).running)}
-					aside={
-						l.started.length > 0 && (
-							<Hint label="Show only these in the list">
-								<button
-									type="button"
-									aria-label="Show only these in the list"
-									onClick={filter}
-									className="flex size-5 shrink-0 items-center justify-center self-center rounded-control text-text-3 hover:bg-surface-3 hover:text-text-1"
-									data-testid="details-started-filter"
-								>
-									<ListFilter aria-hidden className="size-3.5" />
-								</button>
-							</Hint>
-						)
-					}
-				>
-					<StartedSection
-						links={l}
-						isHost={context.machine.isHost}
-						harness={context.agent.harness}
-						onRevoke={() => revoke.mutate({ id: threadId })}
-						{...(onOpenSubagent ? { onOpenSubagent } : {})}
-					/>
-				</PanelSection>
-			)}
+			{!f2Mode() && startedPart}
 			{context.plan && context.plan.length > 0 && (
 				<PanelSection id="plan" title="Plan">
 					<PlanSection plan={context.plan} />

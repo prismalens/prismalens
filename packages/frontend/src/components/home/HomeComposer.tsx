@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { StartingIn } from "@/design/f2-group";
 import type { HarnessId } from "@prismalens/config/harness";
 import {
 	type HarnessStatus,
@@ -35,11 +36,15 @@ import {
 } from "@/lib/api/hooks/use-repositories-orpc";
 import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
 import type { ImportedAgent } from "@/lib/import-agent";
-import { lastSubject, onlyProject, subjectMenu } from "@/lib/last-subject";
+import {
+	lastSubject,
+	onlyProject,
+	shortName,
+	subjectMenu,
+} from "@/lib/last-subject";
 import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import { AgentRecovery } from "./AgentRecovery";
-import { HomeHandover as HomeHandoverView } from "./HomeHandover";
 import { useImportHandOff } from "./use-import-handoff";
 
 /** Repeat's dialog loads when it opens (#1101 category 12). */
@@ -60,9 +65,8 @@ export interface NewThreadSearch {
 	agent?: string;
 }
 
-// Home's own queries (projects, schedules) redraw the box; the parts below take no
-// props and redraw only on their own data (#1101 cat 1.8: no task over 100 ms while it loads).
-const HomeHandover = memo(HomeHandoverView);
+// Home's own queries (projects, schedules) redraw the box; this takes no props and
+// redraws only on its own data (#1101 cat 1.8: no task over 100 ms while it loads).
 const RestartNoticeInline = memo(function RestartNoticeInline() {
 	return <RestartNotice inline />;
 });
@@ -73,8 +77,8 @@ export function subjectOf(search: NewThreadSearch): ThreadStartSubject {
 }
 
 /**
- * Home (#1020): the cursor in one box under one row of chips, each a mark:
- * the subject (and whether its code is linked) and the agent's readiness.
+ * Home (#1020): one question that names its project, and the cursor in one box
+ * under it, with the agent's readiness as a mark.
  * Nothing is assumed (sheet §1, #1101).
  */
 export function HomeComposer({
@@ -163,13 +167,7 @@ export function HomeComposer({
 			className="flex flex-wrap items-center gap-0.5"
 			data-testid="composer-top"
 		>
-			<SubjectPicker
-				value={picked.project ? `project:${picked.project}` : "none"}
-				projects={repos.map((r) => ({ id: r.id, name: r.fullName }))}
-				onPick={pick}
-				onAddProject={() => setAdding(true)}
-			/>
-			{/* A partial list would read as every project; it says so beside the picker. */}
+			{/* A partial list would read as every project; it says so above the box. */}
 			<ProjectsProblem className="py-0 text-meta" failure={reposQ.failure} />
 			{adding && (
 				<AddProjectFlow
@@ -213,8 +211,15 @@ export function HomeComposer({
 			data-testid="home"
 		>
 			<h2 className="text-center text-display text-text-1">
-				What should we work on?
+				Start a thread{" "}
+				<SubjectPicker
+					value={picked.project ? `project:${picked.project}` : "none"}
+					projects={repos.map((r) => ({ id: r.id, name: r.fullName }))}
+					onPick={pick}
+					onAddProject={() => setAdding(true)}
+				/>
 			</h2>
+			<StartingIn />
 			<NewThread
 				key={search.draft ?? "home"}
 				quiet={showSetup}
@@ -255,7 +260,6 @@ export function HomeComposer({
 			)}
 			{children}
 			<RestartNoticeInline />
-			<HomeHandover />
 			{repeat && (
 				<ScheduleDialog
 					open
@@ -270,7 +274,7 @@ export function HomeComposer({
 	);
 }
 
-/** The subject chip: the kit picker of projects, searchable past nine rows. */
+/** The project, named in the question itself: "… in shop?", or a blank to fill when none is picked. */
 function SubjectPicker({
 	value,
 	projects,
@@ -309,23 +313,32 @@ function SubjectPicker({
 			testId: `subject-project-${p.id}`,
 		})),
 	];
+	const project = projects.find((p) => `project:${p.id}` === value);
 	return (
-		<Picker
-			label="Subject"
-			side="bottom"
-			value={value}
-			onChange={onPick}
-			options={options}
-			actions={[
-				{
-					id: "add-project",
-					name: "Add project",
-					icon: Plus,
-					run: onAddProject,
-				},
-			]}
-			testId="composer-subject"
-		/>
+		<span className="inline-flex max-w-full items-baseline whitespace-nowrap">
+			{project && <>in&nbsp;</>}
+			<Picker
+				label="Project"
+				side="bottom"
+				inline={project ? "chosen" : "blank"}
+				display={{
+					name: project ? shortName(project.name, projects) : "in a project",
+				}}
+				hint={project?.name ?? "No project"}
+				value={value}
+				onChange={onPick}
+				options={options}
+				actions={[
+					{
+						id: "add-project",
+						name: "Add project",
+						icon: Plus,
+						run: onAddProject,
+					},
+				]}
+				testId="composer-subject"
+			/>
+		</span>
 	);
 }
 

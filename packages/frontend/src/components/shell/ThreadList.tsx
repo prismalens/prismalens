@@ -25,7 +25,7 @@ import {
 	Webhook,
 	X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAgentChoice } from "@/components/agent/agent-choice";
 import { fact } from "@/components/kit/fact";
 import { DefaultAgent, StartedByMark } from "@/components/kit/MarkBadges";
@@ -40,7 +40,10 @@ import {
 } from "@/components/shell/ThreadFilterTrigger";
 import { ThreadTreeView } from "@/components/shell/ThreadTree";
 import { gitWord } from "@/components/thread/git/git-state";
-import { useListHold } from "@/hooks/use-list-hold";
+import { useFocusKeeper } from "@/design/f2-focus";
+import { sidebarSettle } from "@/design/f2-settle";
+import { Button } from "@/components/ui/button";
+import { archivedNow, userMovedThreads, useListHold } from "@/hooks/use-list-hold";
 import { useNow } from "@/hooks/use-now";
 import { useRowKeys } from "@/hooks/use-row-keys";
 import { useSettleUndo } from "@/hooks/use-settle-undo";
@@ -57,6 +60,8 @@ import { formatElapsed } from "@/lib/format-time";
 import { lazyPart } from "@/lib/lazy";
 import { runElapsed } from "@/lib/run-elapsed";
 import { rowWhen } from "@/lib/thread-groups";
+import { F2List, F2Switch, f2Mode } from "@/design/f2-live";
+import { ListNotice } from "@/design/f2-notice";
 import {
 	type ListNode,
 	STARTED_BY_FILTERS,
@@ -281,11 +286,12 @@ export function ThreadList() {
 		[stopRequests],
 	);
 	const now = useNow(30_000) ?? 0;
+	const f2 = f2Mode();
 	// The tab title reads the list's own count as soon as the list has it, not after the deferred attention code (#1101 bar 4.3).
 	const listed = !!feed.data;
 	useEffect(() => {
-		if (listed) setNeedsCount(model.needsCount);
-	}, [listed, model.needsCount]);
+		if (listed && !f2) setNeedsCount(model.needsCount);
+	}, [listed, f2, model.needsCount]);
 	// Selected fields only: a thread page's own search (a diff file pick) must not redraw the list.
 	const pathname = useLocation({ select: (l) => l.pathname });
 	const investigation = useLocation({
@@ -305,7 +311,15 @@ export function ThreadList() {
 	const listRef = useRef<HTMLDivElement>(null);
 	useRowKeys(listRef, 'a[data-testid="thread-row"]');
 	// Nothing in the list moves while the reader is in it (#1247 D25).
+	useFocusKeeper();
+	useEffect(() => {
+		sidebarSettle.run = onSettle;
+		return () => {
+			sidebarSettle.run = null;
+		};
+	});
 	const held = useListHold(listRef, model);
+	const gone = useSyncExternalStore(archivedNow.hear, archivedNow.read, archivedNow.read);
 	const [storedHide, storeHide] = useStoredFlag(HIDE_AGENTS_KEY);
 	// The URL holds the filter so a reload or a shared link keeps it; the device's last pick fills in (#1101 cat 1.7).
 	const started = useLocation({
@@ -365,14 +379,13 @@ export function ThreadList() {
 		);
 	if (feed.isError && units.length === 0)
 		return (
-			<p
-				className="px-4 py-2 text-meta text-danger"
-				data-testid="threads-failed"
-			>
+			<div className="flex items-center justify-between gap-2 py-2 pr-2 pl-4 text-meta text-danger" data-testid="threads-failed">
 				Threads did not load
-			</p>
+				<Button variant="ghost" size="sm" disabled={feed.isFetching} onClick={() => void feed.refetch()}>Retry</Button>
+			</div>
 		);
-	const hidden = undo?.id;
+	const hidden = f2 ? undefined : undo?.id;
+	const leaving = (id: string) => id === undo?.id || held.moving.get(id) === "settled";
 	const more = () => {
 		// The rows the reader asked for show though the list is held.
 		held.expectMore();
@@ -384,15 +397,16 @@ export function ThreadList() {
 		: (feed.data?.pages[0]?.counts?.active ?? 0) - model.pinned.length;
 	// Agent-started rows that need nothing can be hidden; Needs you always shows them.
 	const keep = (n: ListNode) =>
-		n.id !== hidden && (!hideAgents || STARTED_BY_FILTERS.people.keep(n));
+		n.id !== hidden && !gone.has(n.id) && (!hideAgents || STARTED_BY_FILTERS.people.keep(n));
 	const base = held.model;
 	const shown: ThreadListModel =
-		hidden || hideAgents
+		hidden || hideAgents || gone.size
 			? {
 					...base,
 					active: base.active.filter(keep),
-					settled: base.settled.filter(keep),
-					needs: base.needs.filter((n) => n.id !== hidden),
+					settled: base.settled.filter((n) => !gone.has(n.id) && (!hideAgents || keep(n))),
+					pinned: base.pinned.filter((n) => !gone.has(n.id)),
+					needs: base.needs.filter((n) => n.id !== hidden && !gone.has(n.id)),
 				}
 			: base;
 	return (
@@ -404,23 +418,40 @@ export function ThreadList() {
 			<div role="status" aria-live="polite" className="sr-only">
 				{said}
 			</div>
+			<F2Switch />
+			{f2 && !undo && <ListNotice />}
 			{undo && (
+				<div className={f2 ? "-mx-2 -bottom-2 -mb-2 pointer-events-auto sticky z-30 order-last flex h-12 items-center border-hairline border-t bg-sidebar px-2" : "contents"}>
 				<div
 					// Sticky: a settle from a scrolled list keeps its Undo in sight (#1101 category 20).
-					className="sticky top-0 z-10 flex h-7 items-center gap-2 rounded-control bg-surface-2 px-2.5 text-meta text-text-2"
+					className="sticky top-0 z-30 flex h-8 items-center gap-2 rounded-control bg-surface-2 px-2.5 text-meta text-text-2 data-[foot=true]:static data-[foot=true]:min-w-0 data-[foot=true]:flex-1"
+					data-foot={!!f2}
 					data-testid="settle-undo-line"
 				>
 					<span className="min-w-0 truncate">Settled {undo.title}</span>
 					<button
 						type="button"
-						// Until Settle answers there is nothing exact to restore (#1020).
-						disabled={!undo.previous || undo.restoring}
-						onClick={restore}
+						disabled={undo.restoring || undo.wanted}
+						onClick={() => {
+							// A row the list still holds is already where Undo puts it.
+							if (held.model.settled.some((n) => n.id === undo.id)) userMovedThreads([undo.id]);
+							restore();
+							// Once the row is back, and never within the same key press, which would open it.
+							const land = (tries: number) => {
+								const row = document.querySelector<HTMLElement>(`[data-f2="${undo.id}"] [data-list-row]`);
+								const at = document.activeElement;
+								if (at && at !== document.body && !listRef.current?.contains(at)) return;
+								if (row) row.focus({ preventScroll: true });
+								else if (tries > 0) setTimeout(() => land(tries - 1), 50);
+							};
+							setTimeout(() => land(60), 120);
+						}}
 						className="ml-auto shrink-0 rounded-control px-1.5 font-medium text-text-1 hover:bg-surface-3 disabled:text-text-3"
 						data-testid="settle-undo"
 					>
 						Undo
 					</button>
+				</div>
 				</div>
 			)}
 			{by && (
@@ -440,6 +471,9 @@ export function ThreadList() {
 			<DefaultAgent.Provider value={agentNow}>
 				<ProjectIconsFeedPart onIcons={setProjectIcons} />
 				<RowProjectIcons.Provider value={projectIcons}>
+					{f2 ? (
+						<F2List leaving={leaving} still={held.still} asks={asks} onSettle={onSettle} model={shown} mode={f2} currentId={currentId} hasMore={!!feed.hasNextPage} onMore={more} />
+					) : (
 					<ThreadTreeView
 						model={shown}
 						{...(by || typed
@@ -480,21 +514,25 @@ export function ThreadList() {
 						needsAll={needsAllFor === filterKey}
 						onShowAllNeeds={() => setNeedsAllFor(filterKey)}
 					/>
+					)}
 				</RowProjectIcons.Provider>
 			</DefaultAgent.Provider>
-			{held.pending > 0 && (
+			{held.pending > 0 && !(f2 && undo) && (
 				// Takes no room at the list's foot; the moves it holds apply on a click (#1247 D25).
-				<div className="pointer-events-none sticky bottom-2 z-10 h-0">
+				<div className={cn("sticky z-10", f2 ? "-mx-2 -bottom-2 -mb-2 h-12 border-hairline border-t bg-sidebar" : "pointer-events-none bottom-2 h-0")}>
 					<button
 						type="button"
-						onClick={held.update}
-						aria-label={`${held.pending} ${held.pending === 1 ? "row" : "rows"} moved. Update the list`}
-						className="pointer-events-auto absolute bottom-0 left-1/2 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full bg-accent-solid px-3 text-meta font-medium text-accent-fg"
+						onClick={() => {
+							held.update();
+							// This button leaves with the press; focus stays in the list.
+							if (f2) setTimeout(() => listRef.current?.querySelector<HTMLElement>("[data-list-row]")?.focus({ preventScroll: true }), 50);
+						}}
+						aria-label={f2 ? undefined : `${held.pending} ${held.pending === 1 ? "row" : "rows"} moved. Update the list`}
+						className="pointer-events-auto absolute bottom-1.5 left-1/2 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full bg-surface-3 px-3 text-meta font-medium text-text-1"
 						data-testid="list-update"
 					>
 						<ArrowDownUp aria-hidden className="size-3" />
-						Update
-						<span className="tabular-nums">{held.pending}</span>
+						{f2 ? "Update the list" : <>Update <span className="tabular-nums">{held.pending}</span></>}
 					</button>
 				</div>
 			)}

@@ -116,7 +116,7 @@ export function ContextMeter({
 							? `Context ${percent} percent used`
 							: "Context use not reported"
 					}
-					className="flex h-6 items-center gap-1 rounded-control px-1 text-meta text-text-3 tabular-nums hover:bg-surface-3 hover:text-text-1"
+					className="flex h-6 items-center gap-1 rounded-control px-1 text-meta text-text-3 tabular-nums hover:bg-surface-3 hover:text-text-1 [[data-box-context]_&]:hidden"
 					data-testid="context-meter"
 					data-reported={usage ? "" : undefined}
 				>

@@ -148,7 +148,7 @@ export function focusable(el: HTMLElement | null) {
 	el.classList.add(...FOCUS_RING);
 }
 
-type Point = { x: number; y: number; byKey?: boolean };
+type Point = { x: number; y: number; byKey?: boolean; byTouch?: boolean };
 
 /** Marks an element that opens a context menu; the keyboard fallback looks for it. */
 const MENU_ATTR = "data-context-menu";
@@ -214,12 +214,16 @@ function installKeyMenus() {
  * open it at the point; selected text, and links when asked, keep the browser's menu. An
  * inner trigger that handled the event first wins.
  */
+/** Presses an inner object already took: a row inside a card opens its own menu, not both. */
+const takenPress = new WeakSet<Event>();
+
 export function useContextTrigger(nativeOnLinks = false) {
 	useEffect(installKeyMenus, []);
 	const [at, setAt] = useState<Point | null>(null);
 	const native = useRef(false);
 	const fromKeys = useRef(0);
 	const press = useRef<number | null>(null);
+	const held = useRef(false);
 	const unpress = () => {
 		if (press.current === null) return;
 		window.clearTimeout(press.current);
@@ -234,16 +238,27 @@ export function useContextTrigger(nativeOnLinks = false) {
 				native.current = link || selectedWithin(e.currentTarget);
 			} else if (e.pointerType === "touch") {
 				unpress();
+				if (takenPress.has(e.nativeEvent)) return;
+				takenPress.add(e.nativeEvent);
+				held.current = false;
 				const point = { x: e.clientX, y: e.clientY };
 				press.current = window.setTimeout(() => {
 					press.current = null;
-					setAt(point);
+					held.current = true;
+					setAt({ ...point, byTouch: true });
 				}, 700);
 			}
 		},
 		onPointerMove: unpress,
 		onPointerUp: unpress,
 		onPointerCancel: unpress,
+		// Lifting the finger that opened the menu is not a tap on what it pressed.
+		onClickCapture: (e: MouseEvent<HTMLElement>) => {
+			if (!held.current) return;
+			held.current = false;
+			e.preventDefault();
+			e.stopPropagation();
+		},
 		onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
 			if (e.defaultPrevented || !isMenuKey(e)) return;
 			e.preventDefault();

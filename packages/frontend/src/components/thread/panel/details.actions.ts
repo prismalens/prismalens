@@ -236,7 +236,7 @@ export const detailsBranchAndPush = defineAction({
 		c.gitDialog?.(c.newBranch?.pushable ? "branchAndPush" : "createBranch"),
 });
 
-const openInLabel = (c: DetailsCtx, e: EditorChoice) => c.editor?.label(e) ?? e;
+const openInLabel = (c: DetailsCtx, e: EditorChoice) => c.editor?.label(e) ?? (e === "system" ? "file manager" : e);
 
 export const detailsOpenFolder = defineAction({
 	id: "details.openFolder",
