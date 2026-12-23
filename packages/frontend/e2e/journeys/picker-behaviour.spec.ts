@@ -712,13 +712,17 @@ async function holdsFocus(page: Page, { trigger, popup, home }: Reopened) {
 	await expect(trigger).not.toBeFocused();
 }
 
-async function quickKeys(page: Page, picker: Reopened) {
+async function quickKeys(
+	page: Page,
+	picker: Reopened,
+	keys = ["Enter", "Tab", "Shift+Tab", "Enter"],
+) {
 	await openedOnce(page, picker);
 	await page.keyboard.press("Escape");
 	await expect(picker.popup).toHaveCount(0);
 	await picker.trigger.focus();
 	await expect(picker.trigger).toBeFocused();
-	for (const key of ["Enter", "Tab", "Shift+Tab", "Enter"]) {
+	for (const key of keys) {
 		await page.keyboard.press(key);
 	}
 	await holdsFocus(page, picker);
@@ -921,10 +925,14 @@ function phone() {
 			"tap",
 		);
 	});
-	test("Enter, Tab, Shift+Tab, Enter with no waits on the /new agent picker puts focus on the panel within 1 s and keeps it off the trigger, at 390×844 with touch @behaviour:picker#open-focus", async ({
+	test("Enter, Escape, Enter with no waits on the /new agent picker puts focus on the panel within 1 s and keeps it off the trigger, at 390×844 with touch @behaviour:picker#open-focus", async ({
 		page,
 	}) => {
-		await quickKeys(page, await agentPicker(page, "panel"));
+		await quickKeys(page, await agentPicker(page, "panel"), [
+			"Enter",
+			"Escape",
+			"Enter",
+		]);
 	});
 	test("Escape then an immediate tap on the /new agent picker puts focus on the panel within 1 s and keeps it off the trigger, at 390×844 with touch @behaviour:picker#open-focus", async ({
 		page,

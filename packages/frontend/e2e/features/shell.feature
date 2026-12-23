@@ -31,7 +31,8 @@ Feature: Shell and Back
   Scenario: Shortcuts live in tooltips and the help sheet
     When I hover Search in the sidebar
     Then the tooltip shows its shortcut
-    When I press "?"
+    When I open Settings
+    And I press "?"
     Then a sheet lists the shortcuts
     And no screen shows a line of key names
 

@@ -702,6 +702,29 @@ describe("ThreadWindowStore", () => {
 		expect(store.hasAfter).toBe(true);
 	});
 
+	it("gives a new delta for an event that arrives while the reader is away, so what is worked out from it is worked out again", () => {
+		const store = new ThreadWindowStore();
+		store.applyOpen(
+			makeOpen(
+				1,
+				makePage(
+					1,
+					[{ key: "main:1", ordinal: 1, event: operatorMessage(1, "one") }],
+					{ lo: "main:1", hi: "main:1", hasBefore: false, hasAfter: false },
+				),
+			),
+		);
+		store.follow(false, true);
+		const before = store.delta;
+		expect(store.delta).toBe(before);
+
+		const arrived = operatorMessage(2, "two");
+		store.applyLive(1, arrived);
+		expect(store.delta).not.toBe(before);
+		expect(store.delta).toEqual([arrived]);
+		expect(before).toEqual([]);
+	});
+
 	it("a before or replace page clears trimmed; an after page does not", () => {
 		const store = new ThreadWindowStore();
 		const page = makePage(

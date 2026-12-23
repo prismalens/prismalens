@@ -145,12 +145,11 @@ Then(
 		const failed = page.locator('[data-testid="step"]').filter({
 			has: page.locator('[data-testid="step-verb"]:text("Failed")'),
 		});
-		if (!(await failed.getByTestId("step-body").isVisible())) {
-			await failed.getByTestId("step-toggle").click();
-		}
-		await expect(failed.getByTestId("step-why")).toHaveText(
-			`${prefix} it reaches a host outside the brief.`,
-		);
+		await expect(
+			failed.getByText(`${prefix} it reaches a host outside the brief.`, {
+				exact: true,
+			}),
+		).toBeVisible();
 	},
 );
 
@@ -359,11 +358,13 @@ Then(
 		// The run may end while this reads, folding its turn and then its tool group: open
 		// whatever is folded and read the line again, until it reads the answer.
 		const folded = page.locator(
-			'[data-testid="turn-fold"][aria-expanded="false"], [data-testid="turn-fold-remote"]:not([disabled]), [data-testid="transcript-tools"][data-folded] [data-testid="tools-expand"]',
+			'[data-testid="turn-fold"][aria-expanded="false"], [data-testid="turn-fold-remote"]:not([disabled]), [data-testid="transcript-tools"][data-folded] [data-testid="tools-expand"]:not([disabled])',
 		);
 		const expectedState = text === "You approved it" ? "approved" : "denied";
 		await expect(async () => {
-			for (const b of await folded.all()) await b.click();
+			// Each click changes what is still folded, so take the first one anew.
+			while (await folded.count())
+				await folded.first().click({ timeout: 1000 });
 			await expect(line).toHaveAttribute("data-state", expectedState, {
 				timeout: 1000,
 			});
