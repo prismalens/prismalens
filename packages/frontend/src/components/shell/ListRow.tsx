@@ -122,6 +122,8 @@ export interface ListRowProps {
 	on: boolean;
 	/** The ask to answer here, the oldest of `askCount`. */
 	entry?: RowAskEntry | undefined;
+	/** The ask the thread waits on, also while the open thread answers it in its own box. */
+	askId: string | null;
 	askCount: number;
 	/** Its answer card is open and stays until it is closed. */
 	answering: boolean;
@@ -143,6 +145,7 @@ function sameRow(a: ListRowProps, b: ListRowProps): boolean {
 		"now",
 		"on",
 		"entry",
+		"askId",
 		"askCount",
 		"answering",
 		"leaving",
@@ -191,6 +194,7 @@ function ListRowView({
 	now,
 	on,
 	entry,
+	askId,
 	askCount,
 	answering,
 	onAnswering,
@@ -248,11 +252,7 @@ function ListRowView({
 		},
 	};
 	useAskKeys(askSeen, ask);
-	const note = useAnswerNote(
-		node.id,
-		entry?.ask.askId ?? null,
-		stopRequestedAt,
-	);
+	const note = useAnswerNote(node.id, askId, stopRequestedAt);
 	const title = rowTitle(node);
 	// Just settled, it already wears the mark its section will show.
 	const shows: ThreadStatus | "settled" =

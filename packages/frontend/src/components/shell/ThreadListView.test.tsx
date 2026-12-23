@@ -249,6 +249,17 @@ describe("a row", () => {
 		expect(router.state.location.pathname).toBe("/threads/a");
 		expect(q("row-ask-card")).toBeNull();
 	});
+
+	it("says nothing about its ask when its thread opens, and says who answered once the ask is gone", async () => {
+		const model = listOf(row("a", "approval", 2));
+		const { again } = await draw({ model, asks: asksFor("a") });
+		await again({ model, asks: asksFor("a"), currentId: "a" });
+		expect(q("row-ask-elsewhere")).toBeNull();
+		await again({ model, asks: new Map(), currentId: "a" });
+		expect(q("row-ask-elsewhere")?.textContent).toBe(
+			"Answered on another device",
+		);
+	});
 });
 
 describe("search in the list", () => {

@@ -188,6 +188,7 @@ export function ThreadListView({
 						on={currentId === n.id}
 						// The open thread answers in its own message box, once.
 						entry={currentId === n.id ? undefined : asks.get(n.id)?.[0]}
+						askId={asks.get(n.id)?.[0]?.ask.askId ?? null}
 						askCount={asks.get(n.id)?.length ?? 0}
 						answering={run.answering === n.id}
 						onAnswering={run.setAnswering}
