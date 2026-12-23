@@ -4,9 +4,14 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ThreadFeed, ThreadRow } from "@prismalens/contracts";
+import type { CanonicalEvent, ThreadFeed, ThreadRow } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { installFakeAgent, setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import type { CronService } from "../../src/modules/cron/cron.service.js";
+import type { InvestigationsService } from "../../src/modules/investigations/investigations.service.js";
+import type { ThreadTreeService } from "../../src/modules/thread-tree/thread-tree.service.js";
+import type { SessionLifecycleService } from "../../src/modules/wakes/session-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { toolClient } from "./support/tool-client.js";
 
@@ -110,17 +115,23 @@ describe("GET /threads/feed: working", () => {
 const SUB = "sub-pool";
 const TASK = "Trace why the PL-TASK connection pool drains";
 const STEP = "PL-STEP: the pool config caps at ten";
+const TOOL_OUTPUT = "PL-TOOL: max is 10";
+const ASK = "PL-ASK: run the pool probe";
 const RESULT = "PL-RESULT: a leaked transaction holds them";
+const WAIT = 30_000;
 
 interface Shape {
 	status?: string;
 	state: "running" | "completed";
 	result?: boolean;
 	capped?: boolean;
+	/** The sub-agent's last step already says the result. */
+	saidLast?: boolean;
+	source?: Record<string, unknown>;
 }
 
 /** A thread in a project whose agent ran one sub-agent, as the run's record stores it. */
-async function withSubagent({ status = "completed", state, result, capped }: Shape) {
+async function withSubagent({ status = "completed", state, result, capped, saidLast, source: over }: Shape) {
 	const prisma = await db();
 	const project = await pl.api<{ id: string }>("/repositories/source", {
 		method: "POST",
@@ -131,12 +142,16 @@ async function withSubagent({ status = "completed", state, result, capped }: Sha
 		status,
 		repositoryId: project.id,
 		workspace: JSON.stringify({ layout: "single", cwd: folder, repos: [] }),
+		...over,
 	});
 	const ts = new Date().toISOString();
 	const bodies: Record<string, unknown>[] = [
-		{ kind: "agent_step", path: [], text: "Sending a helper.", toolCalls: [{ toolCallId: SUB, name: "Task", args: { description: "Pool", prompt: TASK } }] },
+		{ kind: "agent_step", path: [], text: "PL-PARENT: sending a helper.", toolCalls: [{ toolCallId: SUB, name: "Task", args: { description: "Pool", prompt: TASK } }] },
 		{ kind: "subagent", path: [], sessionId: SUB, phase: "started", title: "Pool", task: TASK, state: "running" },
-		{ kind: "agent_step", path: [SUB], text: STEP, toolCalls: [] },
+		{ kind: "agent_step", path: [SUB], text: STEP, toolCalls: [{ toolCallId: "sub-call", name: "Bash", args: { command: "grep max pool.ts" } }] },
+		{ kind: "permission_ask", path: [SUB], askId: randomUUID(), title: ASK, detail: ASK, toolKind: "execute" },
+		{ kind: "tool_result", path: [SUB], result: { name: "Bash", toolCallId: "sub-call", source: "Bash", ok: true, preview: TOOL_OUTPUT } },
+		...(saidLast ? [{ kind: "agent_step", path: [SUB], text: RESULT, toolCalls: [] }] : []),
 		...(capped ? [{ kind: "subagent", path: [], sessionId: SUB, phase: "state", textCapped: true }] : []),
 		...(state === "completed" ? [{ kind: "subagent", path: [], sessionId: SUB, phase: "state", state }] : []),
 		...(result
@@ -157,93 +172,175 @@ async function withSubagent({ status = "completed", state, result, capped }: Sha
 	return { source, folder, projectId: project.id };
 }
 
-const continueIt = (id: string, sessionId: string, text: string) =>
-	pl.fetchAs("POST", `${threadPath(id)}/subagents/${sessionId}/continue`, { text });
+const continueIt = (id: string, sessionId: string) =>
+	pl.fetchAs("POST", `${threadPath(id)}/subagents/${sessionId}/continue`, undefined);
 
-/** The first prompt of the agent session that got `text`, the thread namer's aside. */
-function promptWith(text: string): string | null {
-	const log = join(pl.fakeState, "prompts.jsonl");
-	if (!existsSync(log)) return null;
-	for (const line of readFileSync(log, "utf8").split("\n").filter(Boolean)) {
-		const got = (JSON.parse(line) as { prompt: { text?: string }[] }).prompt.map((b) => b.text ?? "").join("");
-		if (got.includes(text) && !got.startsWith("You name threads.")) return got;
-	}
-	return null;
+/** Continues the sub-agent and returns the idle thread's id. */
+async function idle(sourceId: string): Promise<string> {
+	const res = await answer(await continueIt(sourceId, SUB));
+	expect(res).toEqual({ status: 200, body: { investigationId: expect.stringMatching(/^[0-9a-f-]{36}$/) } });
+	return (res.body as { investigationId: string }).investigationId;
 }
 
-/** Continues the sub-agent and returns the new thread's id and what its agent was sent. */
-async function carried(sourceId: string) {
-	const text = `Carry on from here ${randomUUID()}`;
-	const res = await continueIt(sourceId, SUB, text);
-	const body = (await res.json()) as { investigationId: string };
-	expect(res.status).toBe(200);
-	const prompt = await eventually(
-		async () => promptWith(text),
-		(p) => p !== null,
-		"the fake agent to get the new thread's prompt",
-		30_000,
+function logged(name: string): string[] {
+	const file = join(pl.fakeState, name);
+	return existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
+}
+
+/** Every prompt an agent session got that carries `text`, the thread namer's aside. */
+const promptsWith = (text: string) =>
+	logged("prompts.jsonl")
+		.map((l) => (JSON.parse(l) as { prompt: { text?: string }[] }).prompt.map((b) => b.text ?? "").join(""))
+		.filter((p) => p.includes(text) && !p.startsWith("You name threads."));
+
+async function eventsOf(id: string): Promise<CanonicalEvent[]> {
+	const found = await (await db()).investigationEvent.findMany({ where: { investigationId: id }, orderBy: { seq: "asc" } });
+	return found.map((r) => JSON.parse(r.event) as CanonicalEvent);
+}
+
+const said = async (id: string, text: string) =>
+	(await eventsOf(id)).flatMap((e) => (e.kind === "operator_message" && e.text === text ? [e] : []));
+
+const shown = (id: string) => pl.api<{ status: string; resumable: boolean }>(threadPath(id));
+
+const ended = (id: string) =>
+	eventually(
+		() => row(id),
+		(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null,
+		"the turn to end",
+		WAIT,
 	);
-	await eventually(
-		() => pl.investigation(body.investigationId),
-		(i) => !["pending", "running"].includes(i.status),
-		"the new thread's run to end",
-		30_000,
-	);
-	return { id: body.investigationId, text, prompt: prompt as string };
+
+const post = (id: string, text: string, choice: Record<string, unknown> = {}) =>
+	pl.fetchAs("POST", `${threadPath(id)}/messages`, { text, mode: "queue", ...choice });
+
+/** The one prompt that carried `text`, once the turn it started has ended. */
+async function promptFor(id: string, text: string): Promise<string> {
+	await eventually(async () => promptsWith(text).length, (n) => n > 0, "the agent to get the message", WAIT);
+	await ended(id);
+	const prompts = promptsWith(text);
+	expect(prompts).toHaveLength(1);
+	return prompts[0] as string;
+}
+
+async function send(id: string, choice: Record<string, unknown> = {}) {
+	const text = `Carry on PL-NEXT-${randomUUID()}`;
+	expect((await post(id, text, choice)).status).toBe(202);
+	return { text, prompt: await promptFor(id, text) };
+}
+
+function expectRecord(prompt: string, folder: string) {
+	for (const part of [TASK, STEP, RESULT, folder]) expect(prompt).toContain(part);
+}
+
+async function service<T>(path: string, name: string): Promise<T> {
+	const module = (await import(path)) as Record<string, unknown>;
+	const found = pl.resolve<T>(module[name]);
+	if (!found) throw new Error(`no ${name}`);
+	return found;
 }
 
 describe("POST /threads/{id}/subagents/{sessionId}/continue", () => {
-	it("starts a fork of the thread with the same project and agent, opening with the text, and carries the task, step, result and folder", async () => {
-		const { source, folder, projectId } = await withSubagent({ state: "completed", result: true });
+	it("makes an idle fork with the sub-agent's title and the source's project, agent, model, effort and level, starting and prompting nothing", async () => {
+		const { source, projectId } = await withSubagent({
+			state: "completed",
+			result: true,
+			source: { model: "claude-sonnet-5-5", effort: "low", accessLevel: "auto" },
+		});
+		const prompted = logged("prompts.jsonl");
+		const opened = logged("opens.jsonl");
 
-		const made = await carried(source.id);
+		const id = await idle(source.id);
+		await pl.tick();
+		await new Promise((r) => setTimeout(r, 1_500));
 
-		expect(made.id).not.toBe(source.id);
-		expect(await row(made.id)).toMatchObject({ parentId: source.id, rootId: null, depth: 0, role: "fork", repositoryId: projectId, harness: "claude-code" });
-		const job = await (await db()).job.findUniqueOrThrow({ where: { investigationId: made.id } });
-		expect((JSON.parse(job.payload) as { chat: { text: string } }).chat.text).toBe(made.text);
-		expect(made.prompt).toContain(TASK);
-		expect(made.prompt).toContain(STEP);
-		expect(made.prompt).toContain(RESULT);
-		expect(made.prompt).toContain(folder);
+		expect(id).not.toBe(source.id);
+		expect(await row(id)).toMatchObject({
+			status: "completed",
+			parentId: source.id,
+			rootId: null,
+			depth: 0,
+			role: "fork",
+			title: "Pool",
+			repositoryId: projectId,
+			harness: "claude-code",
+			agentInstance: null,
+			model: "claude-sonnet-5-5",
+			effort: "low",
+			accessLevel: "auto",
+			workspace: null,
+			startedAt: null,
+		});
+		const job = await (await db()).job.findUnique({ where: { investigationId: id } });
+		expect(["pending", "running"]).not.toContain(job?.status);
+		expect(await (await db()).threadMessage.count({ where: { toId: id } })).toBe(0);
+		expect((await eventsOf(id)).filter((e) => e.kind === "message_queued")).toEqual([]);
+		expect(logged("prompts.jsonl")).toEqual(prompted);
+		expect(logged("opens.jsonl")).toEqual(opened);
+		expect((await shown(id)).resumable).toBe(true);
 	});
 
-	it("says the result was not captured for a completed sub-agent with none", async () => {
+	it.each([
+		{ name: "adds the returned result once, last", saidLast: false },
+		{ name: "does not repeat a result its last step already said", saidLast: true },
+	])("records the task from the source, then the steps and tool results in order with no ask, and $name", async ({ saidLast }) => {
+		const { source } = await withSubagent({ state: "completed", result: true, saidLast });
+
+		const events = await eventsOf(await idle(source.id));
+
+		expect(events.map((e) => e.kind)).toEqual(["operator_message", "agent_step", "tool_result", "agent_step"]);
+		expect(events.map((e) => ("path" in e ? e.path : null))).toEqual([[], [], [], []]);
+		expect(events[0]).toMatchObject({ text: TASK, origin: { kind: "thread", id: source.id } });
+		expect(events[1]).toMatchObject({ text: STEP });
+		expect(events[2]).toMatchObject({ result: { toolCallId: "sub-call", preview: TOOL_OUTPUT } });
+		expect(events[3]).toMatchObject({ text: RESULT });
+		expect(JSON.stringify(events)).not.toContain(ASK);
+		expect(JSON.stringify(events)).not.toContain("PL-PARENT");
+	});
+
+	it.each([
+		{ name: "a completed one with no result: not captured", shape: { state: "completed" }, kinds: 3, says: /not captured/i },
+		{ name: "a running one: still running", shape: { status: "running", state: "running" }, kinds: 3, says: /still running/i },
+		{ name: "a capped one: its record was cut", shape: { state: "completed", result: true, capped: true }, kinds: 4, says: /Its record was cut/ },
+	] as const)("the first message carries the record and says what is missing of $name", async ({ shape, kinds, says }) => {
+		const { source, folder } = await withSubagent(shape);
+		const id = await idle(source.id);
+		expect(await eventsOf(id)).toHaveLength(kinds);
+
+		const { prompt } = await send(id);
+
+		for (const part of [TASK, STEP, folder]) expect(prompt).toContain(part);
+		expect(prompt.includes(RESULT)).toBe("result" in shape);
+		expect(prompt).toMatch(says);
+	});
+
+	it("the first message starts a turn carrying the text, task, step, result and folder in a workspace of its own, and a second one goes without the record", async () => {
 		const { source, folder } = await withSubagent({ state: "completed" });
+		const id = await idle(source.id);
 
-		const { prompt } = await carried(source.id);
+		const first = await send(id);
 
-		expect(prompt).toContain(TASK);
-		expect(prompt).toContain(STEP);
-		expect(prompt).toContain(folder);
-		expect(prompt).toMatch(/not captured/i);
+		expect(first.prompt).toContain(first.text);
+		for (const part of [TASK, STEP, folder]) expect(first.prompt).toContain(part);
+		expect(first.prompt).toMatch(/not captured/i);
+		const made = await row(id);
+		expect(made.status).toBe("completed");
+		const cwd = (JSON.parse(made.workspace ?? "null") as { cwd: string } | null)?.cwd;
+		expect(cwd).toEqual(expect.any(String));
+		expect(cwd).not.toBe(folder);
+
+		const second = await send(id);
+
+		expect(second.prompt).toContain(second.text);
+		for (const part of [TASK, STEP, folder]) expect(second.prompt).not.toContain(part);
+		expect(second.prompt).not.toMatch(/not captured/i);
 	});
 
-	it("says a running sub-agent is still running, carrying its task, step and folder", async () => {
-		const { source, folder } = await withSubagent({ status: "running", state: "running" });
-
-		const { prompt } = await carried(source.id);
-
-		expect(prompt).toContain(TASK);
-		expect(prompt).toContain(STEP);
-		expect(prompt).toContain(folder);
-		expect(prompt).toMatch(/still running/i);
-	});
-
-	it("says a capped sub-agent's text was cut, carrying its task, step, result and folder", async () => {
-		const { source, folder } = await withSubagent({ state: "completed", result: true, capped: true });
-
-		const { prompt } = await carried(source.id);
-
-		expect(prompt).toContain(TASK);
-		expect(prompt).toContain(STEP);
-		expect(prompt).toContain(RESULT);
-		expect(prompt).toContain(folder);
-		expect(prompt).toMatch(/\bcut\b/i);
-	});
-
-	it("leaves the source thread, its events and the sub-agent row untouched", async () => {
-		const { source } = await withSubagent({ state: "completed", result: true });
+	it.each([
+		{ name: "completed", shape: { state: "completed", result: true } },
+		{ name: "still running", shape: { status: "running", state: "running" } },
+	] as const)("leaves the source thread, its events, sub-agent row and job untouched while the sub-agent is $name", async ({ shape }) => {
+		const { source } = await withSubagent(shape);
 		const snapshot = async () => {
 			const prisma = await db();
 			return {
@@ -255,18 +352,186 @@ describe("POST /threads/{id}/subagents/{sessionId}/continue", () => {
 		};
 		const before = await snapshot();
 
-		await carried(source.id);
+		await idle(source.id);
 
 		expect(await snapshot()).toEqual(before);
 	});
 
-	it("answers 404 for a sub-agent that thread does not have, and starts no thread", async () => {
+	it("answers 404 for a sub-agent that thread does not have, and makes no thread", async () => {
 		const { source } = await withSubagent({ state: "completed" });
 		const other = await thread();
 		const count = await (await db()).investigation.count();
 
-		expect((await continueIt(source.id, "sub-missing", "Go on.")).status).toBe(404);
-		expect((await continueIt(other.id, SUB, "Go on.")).status).toBe(404);
+		expect((await continueIt(source.id, "sub-missing")).status).toBe(404);
+		expect((await continueIt(other.id, SUB)).status).toBe(404);
 		expect(await (await db()).investigation.count()).toBe(count);
+	});
+});
+
+describe("an idle continued thread", () => {
+	async function made(source: Record<string, unknown> = {}) {
+		const from = await withSubagent({ state: "completed", result: true, source });
+		return { ...from, id: await idle(from.source.id) };
+	}
+
+	it("lists as active and seen, neither working nor waiting for you", async () => {
+		const { id } = await made();
+
+		expect(await feedRow(id)).toMatchObject({ section: "active", unseen: false });
+		expect((await feed()).counts).toMatchObject({ needs: 0, working: 0 });
+	});
+
+	it("archives, un-archives, settles and un-settles before any message, then takes its first one", async () => {
+		const { id, folder } = await made();
+		const listed = async () => [
+			rows(await feed()).some((t) => t.id === id),
+			rows(await feed("&archived=true")).some((t) => t.id === id),
+		];
+		const act = (name: string, body: unknown) => pl.api(`${threadPath(id)}/${name}`, { method: "POST", body });
+
+		await act("archive", { on: true });
+		expect(await listed()).toEqual([false, true]);
+		await act("archive", { on: false });
+		expect(await listed()).toEqual([true, false]);
+		await act("settle", { settled: true });
+		expect((await feedRow(id)).section).toBe("settled");
+		await act("settle", { settled: false });
+		expect((await feedRow(id)).section).toBe("active");
+
+		expectRecord((await send(id)).prompt, folder);
+	});
+
+	it("is deleted and put back by Undo before any message, then takes its first one", async () => {
+		const { id, folder } = await made();
+		const { batchId } = await pl.api<{ batchId: string }>("/threads/batch/count", { method: "POST", body: { action: "delete", ids: [id] } });
+
+		expect(await pl.api(`/threads/batch/${batchId}/apply`, { method: "POST" })).toMatchObject({ done: 1 });
+		expect(rows(await feed()).some((t) => t.id === id)).toBe(false);
+		expect(await pl.api(`/threads/batch/${batchId}/undo`, { method: "POST" })).toMatchObject({ restored: 1 });
+		expect((await feedRow(id)).section).toBe("active");
+
+		expectRecord((await send(id)).prompt, folder);
+	});
+
+	it("survives a restart still idle, then takes its first message", async () => {
+		const { id, folder } = await made();
+
+		await pl.stop();
+		await pl.boot();
+
+		expect(await row(id)).toMatchObject({ status: "completed", workspace: null, startedAt: null });
+		expect((await shown(id)).resumable).toBe(true);
+		expectRecord((await send(id)).prompt, folder);
+	});
+
+	it("still carries the task, step, result and folder after its source thread is deleted", async () => {
+		const { id, folder, source } = await made();
+		const investigations = await service<InvestigationsService>(
+			"../../src/modules/investigations/investigations.service.js",
+			"InvestigationsService",
+		);
+
+		expect(await investigations.delete(source.id)).toBe(true);
+
+		expectRecord((await send(id)).prompt, folder);
+	});
+
+	it("starts its first turn, with the record, on another thread's pl_thread_send, delivered once", async () => {
+		const { id, folder, source } = await made({ accessLevel: "full-access" });
+		const call = await toolClient(pl, source.id);
+		const text = `PL-PEER-${randomUUID()}`;
+
+		expect((await call("pl_thread_send", { to: id, text, requestId: randomUUID() })).isError).toBe(false);
+		const tree = await service<ThreadTreeService>("../../src/modules/thread-tree/thread-tree.service.js", "ThreadTreeService");
+		await tree.tick();
+
+		expectRecord(await promptFor(id, text), folder);
+		await tree.tick();
+		await ended(id);
+		expect((await said(id, text)).map((e) => [e.delivered, e.origin?.id])).toEqual([[true, source.id]]);
+		expect(promptsWith(text)).toHaveLength(1);
+		const sent = await (await db()).threadMessage.findMany({ where: { toId: id } });
+		expect(sent.map((m) => m.state)).toEqual(["delivered"]);
+	});
+
+	it("starts its first turn, with the record, on a cron job's fire, delivered once", async () => {
+		const { id, folder } = await made();
+		const text = `PL-CRON-${randomUUID()}`;
+		const now = new Date();
+		const job = await (await db()).cronJob.create({
+			data: { investigationId: id, name: "nightly check", schedule: "0 0 1 1 *", prompt: text, recurring: true, nextAt: now },
+		});
+		const cron = await service<CronService>("../../src/modules/cron/cron.service.js", "CronService");
+		const lifecycle = await service<SessionLifecycleService>("../../src/modules/wakes/session-lifecycle.service.js", "SessionLifecycleService");
+		const pass = async () => {
+			await cron.tick(now);
+			await lifecycle.process(now);
+			await pl.tick();
+		};
+
+		await pass();
+
+		expectRecord(await promptFor(id, text), folder);
+		await pass();
+		await ended(id);
+		expect((await said(id, text)).map((e) => [e.delivered, e.origin])).toEqual([
+			[true, { kind: "schedule", id: job.id, name: "nightly check" }],
+		]);
+		expect(promptsWith(text)).toHaveLength(1);
+	});
+
+	it("opens on an agent login that cannot run, refuses the message, and takes it with the record once the login is gone", async () => {
+		const missing = "clunknowninstance12345678";
+		const { id, folder } = await made({ agentInstance: missing });
+		expect((await row(id)).agentInstance).toBe(missing);
+		const events = await eventsOf(id);
+
+		const refused = await answer(await post(id, "PL-REFUSED"));
+
+		expect(refused).toMatchObject({
+			status: 412,
+			body: { message: `Agent instance ${missing} does not exist. Choose another agent in Settings → Agents.` },
+		});
+		expect(await eventsOf(id)).toEqual(events);
+		expect(promptsWith("PL-REFUSED")).toEqual([]);
+		expect((await shown(id)).resumable).toBe(true);
+		await (await db()).investigation.update({ where: { id }, data: { agentInstance: null } });
+		expectRecord((await send(id)).prompt, folder);
+	});
+
+	it("takes the message again, still with the record, after an agent that exits on every opening", async () => {
+		const { id, folder } = await made();
+		setFakeCapability("exitOnEveryOpen", true, pl.fakeState);
+		try {
+			expect((await post(id, "PL-LOST")).status).toBe(202);
+			await eventually(() => row(id), (r) => r.status === "failed" && r.liveTurn === null, "the start to fail", WAIT);
+		} finally {
+			setFakeCapability("exitOnEveryOpen", false, pl.fakeState);
+		}
+
+		expect((await shown(id)).resumable).toBe(true);
+		expectRecord((await send(id)).prompt, folder);
+	}, 90_000);
+
+	it("runs its first turn on the model and effort that message names", async () => {
+		const bin = join(pl.workspace, "harness-bin");
+		installFakeAgent(bin, { session: "session-boundaries", stateDir: pl.fakeState, mcp: true });
+		try {
+			const { id, folder } = await made({ model: "claude-sonnet-5-5", effort: "low" });
+
+			const { prompt } = await send(id, { model: "claude-opus-5-5", effort: "high" });
+
+			expectRecord(prompt, folder);
+			const ran = await row(id);
+			expect(ran).toMatchObject({ status: "completed", model: "claude-opus-5-5", effort: "high" });
+			const set = logged("config.jsonl")
+				.map((l) => JSON.parse(l) as { sessionId: string; configId: string; value: string })
+				.filter((c) => c.sessionId === ran.acpSessionId)
+				.map((c) => [c.configId, c.value]);
+			expect(set).toContainEqual(["model", "claude-opus-5-5"]);
+			expect(set).toContainEqual(["effort", "high"]);
+		} finally {
+			installFakeAgent(bin, { session: "success", stateDir: pl.fakeState, mcp: true });
+		}
 	});
 });
