@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdmission } from "@/components/kit/admission";
 import { runAction, setActiveSurface } from "@/components/kit/registry";
 import type { PrCtx } from "../thread/panel/pr.actions";
-import { feedInput, projectOptions } from "./ThreadFilters";
 
 const h = vi.hoisted(() => ({
 	phone: false,
@@ -43,7 +42,7 @@ vi.mock("@/lib/api/orpc-client", () => {
 		},
 	};
 });
-vi.mock("@/components/shell/ThreadTree", () => ({
+vi.mock("@/components/shell/ThreadStatus", () => ({
 	StatusMark: () => <svg data-testid="status-mark" />,
 	wordTone: () => "text-text-2",
 }));
@@ -369,39 +368,6 @@ describe("the palette project search (#1020)", () => {
 			input.dispatchEvent(new Event("input", { bubbles: true }));
 		});
 		expect(h.repoArgs.at(-1)).toMatchObject({ search: "sho", enabled: true });
-	});
-});
-
-describe("projectOptions (#1020)", () => {
-	it("keeps a picked project the loaded page does not hold", () => {
-		const repos = [{ id: "r1", fullName: "shop" }];
-		expect(projectOptions(repos, undefined)).toEqual([["r1", "shop"]]);
-		expect(projectOptions(repos, "r1")).toEqual([["r1", "shop"]]);
-		expect(projectOptions(repos, "r9")).toEqual([
-			["r9", "Selected project"],
-			["r1", "shop"],
-		]);
-	});
-});
-
-describe("feedInput (#1020)", () => {
-	it("turns the filter popover's picks into the list's query", () => {
-		expect(feedInput({})).toEqual({});
-		const at = Date.parse("2026-11-03T12:00:00Z");
-		expect(
-			feedInput({
-				kind: "report",
-				section: "settled",
-				repositoryId: "r1",
-				since: "1d",
-				sinceAt: at,
-			}),
-		).toEqual({
-			kind: "report",
-			section: "settled",
-			repositoryId: "r1",
-			since: new Date(at - 86_400_000),
-		});
 	});
 });
 

@@ -3,7 +3,7 @@
 
 import type { ThreadRow } from "@prismalens/contracts";
 import { type ReactNode, useCallback, useMemo } from "react";
-import { RowUnread } from "@/components/shell/ThreadTree";
+import { RowUnread } from "@/components/shell/ThreadStatus";
 import { useOperator } from "@/hooks/use-operator";
 import { useUnreadAttention } from "@/lib/attention/use-attention";
 

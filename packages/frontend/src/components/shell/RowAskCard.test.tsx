@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 describe("RowAsk, the ask card", () => {
-	it("puts the cursor in the reason field when Deny with reason opens it", async () => {
+	it("puts the cursor in the reason field when Decline with a reason opens it", async () => {
 		const decline = vi.fn();
 		await act(async () =>
 			root.render(

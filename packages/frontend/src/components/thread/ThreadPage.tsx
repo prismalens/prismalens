@@ -84,7 +84,7 @@ import {
 	useRightPanelControl,
 } from "@/components/shell/LayoutToggles";
 import { RightPanel, useRightPanelWidth } from "@/components/shell/PanelShell";
-import { StatusLabel } from "@/components/shell/ThreadTree";
+import { StatusLabel } from "@/components/shell/ThreadStatus";
 import type {
 	PageState,
 	ThreadPageControls,

@@ -11,6 +11,7 @@ import {
 	Play,
 	RotateCw,
 	SquareArrowOutUpRight,
+	Wrench,
 } from "lucide-react";
 import {
 	defineAction,
@@ -37,6 +38,10 @@ export interface NeedsCtx {
 	/** The agent's own sign-in command, e.g. `opencode auth login`. */
 	signInCommand: string | null;
 	retryNow: () => void;
+	/** Queues a message to the thread's own agent. */
+	tell: (text: string) => void;
+	/** The PR whose checks failed the thread, when its number is known. */
+	checksOn: number | null;
 	/** Picks up a run PrismaLens's restart cut off. */
 	resume: () => void;
 	open: () => void;
@@ -45,10 +50,20 @@ export interface NeedsCtx {
 
 /**
  * `ask`: an ask waits here; `key`, `credit`, `cap`: the stop cause's registered fix (`stopCause`),
- * the last two only with a known account page; `disk`: no disk left; `interrupted`: a restart cut it off.
+ * the last two only with a known account page; `disk`: no disk left; `interrupted`: a restart cut it off;
+ * `failed`: its run failed; `checks`: its PR's checks did.
  */
 export type NeedsState =
-	"ask" | "key" | "credit" | "cap" | "busy" | "disk" | "signIn" | "interrupted";
+	| "ask"
+	| "key"
+	| "credit"
+	| "cap"
+	| "busy"
+	| "disk"
+	| "signIn"
+	| "interrupted"
+	| "failed"
+	| "checks";
 
 /** The needs object: the context its actions run with and the states they test. */
 export const needsObject = defineObject<NeedsCtx, NeedsState>("needs");
@@ -108,6 +123,27 @@ export const needsRetryNow = defineAction({
 	icon: RotateCw,
 	disabled: (f) => !!f.is?.busy,
 	run: (c) => c.retryNow(),
+});
+
+export const needsRetry = defineAction({
+	id: "needs.retry",
+	label: "Retry",
+	icon: RotateCw,
+	when: (f) => !!f.is?.failed,
+	disabled: (f) => !!f.is?.busy,
+	run: (c) => c.tell("Try that again."),
+});
+
+export const needsFixChecks = defineAction({
+	id: "needs.fixChecks",
+	label: "Fix checks",
+	icon: Wrench,
+	when: (f) => !!f.is?.checks,
+	disabled: (f) => !!f.is?.busy,
+	run: (c) =>
+		c.tell(
+			`Checks fail on ${c.checksOn ? `#${c.checksOn}` : "your pull request"}. Find the cause, fix it on this branch and push.`,
+		),
 });
 
 export const needsResume = defineAction({

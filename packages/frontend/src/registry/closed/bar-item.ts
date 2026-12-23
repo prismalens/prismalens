@@ -208,7 +208,7 @@ export const barItems = defineClosed(
 		"1.2": {
 			category: "1",
 			mark: "checked",
-			text: "Needs-you rows sit on top, and the section header always shows the full count.",
+			text: "Rows that need you sit on top of Threads, and the bar above the list always shows the full count.",
 		},
 		"1.3": {
 			category: "1",

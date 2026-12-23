@@ -103,7 +103,10 @@ export const STATUS_DEFS: Readonly<Record<StatusKind, StatusDef>> = {
 		urgency: 1,
 		wash: "bg-danger/10",
 		// A signed-out agent's fix is its own sign-in, never Retry alone.
-		fix: { byCause: { sign_in: "needs.signIn" }, else: "needs.open" },
+		fix: {
+			byCause: { sign_in: "needs.signIn", checks: "needs.fixChecks" },
+			else: "needs.retry",
+		},
 	},
 	// PrismaLens's own restart cut the run off: nothing broke, so warn, and Resume picks it up.
 	interrupted: {

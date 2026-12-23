@@ -2,19 +2,20 @@
 // Copyright 2026 Sumit Patel
 
 import type { AccessLevel } from "@prismalens/config/harness";
-import { ACCESS_LEVEL_LABEL } from "@prismalens/contracts";
 import { useState } from "react";
 
 const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
 
 import { CommandText } from "@/components/kit/CommandText";
 import { fact } from "@/components/kit/fact";
+import { OptionMark } from "@/components/kit/OptionMark";
 import { Status } from "@/components/kit/Status";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import { alwaysLine, askSubject, waitedFor, whyAsked } from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
-import type { RowAskState } from "./RowAsk";
+import { cn } from "@/lib/utils";
+import { Kbd, type RowAskState } from "./RowAsk";
 
 /**
  * A waiting ask in the card beside its row (sheet §1; #1101 category 8 item 2): the
@@ -28,6 +29,7 @@ export function RowAsk({
 	now,
 	count,
 	openHref,
+	why,
 }: {
 	state: RowAskState;
 	ended: boolean;
@@ -36,9 +38,12 @@ export function RowAsk({
 	/** Asks this thread holds; the card shows the oldest. */
 	count: number;
 	openHref: () => void;
+	/** The agent's own reason, in place of the rule that made it ask. */
+	why?: string | null;
 }) {
 	const { ask } = state;
 	const [reason, setReason] = useState<string | null>(null);
+	const [typed, setTyped] = useState("");
 	if (!ask) return null;
 	const subject = askSubject(ask);
 	const always = alwaysLine(ask);
@@ -50,25 +55,30 @@ export function RowAsk({
 			data-testid="row-ask"
 			data-kind={ask.kind}
 		>
-			<p className="flex items-center gap-1.5 text-meta text-text-3">
+			{/* The card's own header names the thread; this line stays for who asks and how many wait. */}
+			<p
+				className={cn(
+					"flex items-center gap-2 text-meta text-text-3",
+					ask.source.kind !== "subagent" && count <= 1 && "sr-only",
+				)}
+			>
 				<Status
 					kind={ask.kind === "question" ? "question" : "approval"}
 					showWord={false}
 				/>
-				<span className="min-w-0 flex-1 truncate">
-					{who} · {waitedFor(ask.openedAt, now)}
-					{accessLevel && (
-						<Hint label={whyAsked(ask, accessLevel)}>
-							<span data-testid="row-ask-mode">
-								{" "}
-								· {ACCESS_LEVEL_LABEL[accessLevel]}
-							</span>
-						</Hint>
-					)}
-				</span>
+				<span className="min-w-0 flex-1 truncate">{who}</span>
 				{count > 1 && <span data-testid="row-ask-count">1 of {count}</span>}
+				<time className="tabular-nums">{waitedFor(ask.openedAt, now)}</time>
 			</p>
-			<p className="text-body font-medium text-text-1">{ask.title}</p>
+			<p
+				className={cn(
+					"text-body font-medium text-text-1 text-pretty",
+					// The question starts where its answers start.
+					state.question && "pl-5.5",
+				)}
+			>
+				{ask.title}
+			</p>
 			{subject && (
 				<code
 					className="block max-h-24 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-control bg-surface-3 px-2 py-1 font-mono text-meta text-text-1"
@@ -81,8 +91,7 @@ export function RowAsk({
 			{!ended && ask.kind === "permission" && (
 				// Why it asked and what Always keeps, on the card itself (#1101 cat 8 item 6).
 				<p className="text-meta text-text-3" data-testid="row-ask-why">
-					{whyAsked(ask, accessLevel)}
-					{always ? ` ${always}` : ""}
+					{why ?? whyAsked(ask, accessLevel)}
 				</p>
 			)}
 			{ended ? (
@@ -117,7 +126,7 @@ export function RowAsk({
 							variant="secondary"
 							disabled={state.busy}
 						>
-							Deny
+							Decline
 						</Button>
 					</form>
 				) : (
@@ -132,6 +141,7 @@ export function RowAsk({
 								data-testid="row-ask-approve"
 							>
 								Approve
+								<Kbd>Y</Kbd>
 							</Button>
 						</Hint>
 						<Hint label="Decline" keys={["N"]}>
@@ -144,53 +154,116 @@ export function RowAsk({
 								data-testid="row-ask-decline"
 							>
 								Decline
+								<Kbd>N</Kbd>
 							</Button>
 						</Hint>
-						{/* Always and Deny with reason are one step away, never in a menu (#1101 cat 8 item 2). */}
+						<span aria-hidden className="basis-full" />
+						{/* Always and a reason are one step away, never in a menu (#1101 cat 8 item 2). */}
+						<Button
+							size="sm"
+							variant="text"
+							className="-ml-2"
+							disabled={state.busy}
+							onClick={() => setReason("")}
+							data-testid="row-ask-deny-reason"
+						>
+							Decline with a reason
+						</Button>
 						{always && (
-							<Hint label={always}>
+							<>
 								<Button
 									size="sm"
-									variant="secondary"
+									variant="text"
 									disabled={state.busy}
+									aria-describedby="row-ask-scope"
 									onClick={state.always}
 									data-testid="row-ask-always"
 								>
 									Always allow
 								</Button>
-							</Hint>
+								<p
+									id="row-ask-scope"
+									className="m-0 basis-full text-meta text-text-3"
+								>
+									{always}
+								</p>
+							</>
 						)}
-						<Button
-							size="sm"
-							variant="text"
-							disabled={state.busy}
-							onClick={() => setReason("")}
-							data-testid="row-ask-deny-reason"
-						>
-							Deny with reason
-						</Button>
 					</div>
 				)
-			) : ask.kind === "question" && state.single ? (
-				<div className="flex flex-col">
-					{ask.questions?.[0]?.options.map((o, n) => (
-						<Hint
-							key={o.id}
-							label={o.label}
-							keys={[String(n + 1)]}
-							side="right"
+			) : state.question ? (
+				<div className="flex flex-col gap-1.5">
+					<fieldset
+						aria-label={ask.title}
+						className="-mx-1.5 flex min-w-0 flex-col"
+					>
+						{state.question.options.map((o, n) => {
+							const on = state.picked.includes(o.id);
+							return (
+								<button
+									key={o.id}
+									type="button"
+									disabled={state.busy}
+									aria-pressed={on}
+									aria-keyshortcuts={n < 9 ? String(n + 1) : undefined}
+									onClick={() => state.pick(n + 1)}
+									className="flex min-h-7 items-start gap-2 rounded-control px-1.5 py-1 touch:min-h-11 touch:items-center text-left text-body text-text-1 outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent"
+									data-testid="row-ask-option"
+								>
+									<span className="flex h-5 items-center">
+										<OptionMark on={on} many={!state.single} />
+									</span>
+									<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+										{o.label}
+									</span>
+									{n < 9 && (
+										<Kbd className="mt-0.5 touch:hidden">{String(n + 1)}</Kbd>
+									)}
+								</button>
+							);
+						})}
+					</fieldset>
+					{(!state.single || state.question.allowOther) && (
+						<form
+							className="flex items-center justify-end gap-1.5 pt-0.5"
+							onSubmit={(e) => {
+								e.preventDefault();
+								if (typed.trim()) state.write(typed);
+								else state.submit();
+							}}
 						>
-							<button
-								type="button"
-								disabled={state.busy}
-								onClick={() => state.pick(n + 1)}
-								className="flex min-h-7 items-center rounded-control px-2 text-left text-body text-text-1 outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent"
-								data-testid="row-ask-option"
+							{state.question.allowOther && (
+								<input
+									aria-label="Your own answer"
+									placeholder={
+										state.question.options.length
+											? "Or type your own answer"
+											: "Type your answer"
+									}
+									disabled={state.busy}
+									value={typed}
+									onChange={(e) => setTyped(e.target.value)}
+									onKeyDown={(e) => {
+										if (e.key !== "Escape") e.stopPropagation();
+									}}
+									className="h-7 min-w-0 flex-1 rounded-control bg-surface-3 px-2 text-body text-text-1 outline-none placeholder:text-text-3 focus-visible:ring-2 focus-visible:ring-accent touch:h-11"
+									data-testid="row-ask-other"
+								/>
+							)}
+							<Button
+								type="submit"
+								variant="primary"
+								className="touch:h-11"
+								disabled={
+									state.busy ||
+									!(typed.trim() || (!state.single && state.picked.length > 0))
+								}
+								data-testid="row-ask-submit"
 							>
-								{o.label}
-							</button>
-						</Hint>
-					))}
+								Send
+							</Button>
+						</form>
+					)}
 				</div>
 			) : (
 				<Button
