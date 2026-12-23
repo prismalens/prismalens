@@ -43,7 +43,7 @@ signs your browser in; there is no account. Set up an agent in
 | `clean` | Clear caches, old temporary files and excess backups. Print the bytes freed. |
 | `reset` | Delete the workspace: database, secrets and logs. |
 | `upgrade` | Upgrade PrismaLens the same way it was installed: npm, the installer, Homebrew or Scoop. |
-| `service` | Run PrismaLens in the background for this user (`install`, `status`, `restart`, `uninstall`); Linux and macOS. |
+| `service` | Run PrismaLens in the background for this user (`install`, `status`, `start`, `stop`, `restart`, `uninstall`). |
 
 ## Documentation
 

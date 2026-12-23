@@ -33,8 +33,6 @@ export const investigationKeys = {
 		orpc.investigations.list.key({ input: filters }),
 	detail: (id: string) => orpc.investigations.get.key({ input: { id } }),
 	status: (id: string) => orpc.investigations.getStatus.key({ input: { id } }),
-	byIncident: (incidentId: string) =>
-		orpc.investigations.list.key({ input: { incidentId } }),
 };
 
 /**
@@ -79,38 +77,6 @@ export function useInvestigationStatus(
 		enabled: !!id,
 		staleTime: 5_000, // Shorter staleTime for status (frequently polled)
 		refetchInterval: options?.refetchInterval,
-	});
-}
-
-/**
- * Fetch investigations for a specific incident
- */
-export function useInvestigationsByIncident(incidentId: string) {
-	return useQuery({
-		...orpc.investigations.list.queryOptions({
-			input: { incidentId },
-		}),
-		enabled: !!incidentId,
-		staleTime: INVESTIGATION_STALE_TIME,
-	});
-}
-
-/**
- * Create (start) a new investigation
- */
-export function useCreateInvestigation() {
-	const queryClient = useQueryClient();
-
-	return useMutation({
-		...orpc.investigations.create.mutationOptions(),
-		onSuccess: (investigation) => {
-			queryClient.invalidateQueries({ queryKey: investigationKeys.lists() });
-			if (investigation.incidentId) {
-				queryClient.invalidateQueries({
-					queryKey: investigationKeys.byIncident(investigation.incidentId),
-				});
-			}
-		},
 	});
 }
 

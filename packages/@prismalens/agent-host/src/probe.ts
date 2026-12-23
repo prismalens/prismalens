@@ -598,16 +598,35 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 		}
 		const meta =
 			input.sessionMeta ?? AGENT_REGISTRY[input.agent].sessionMeta?.();
-		const session = await race(
-			connection.agent.request(methods.agent.session.new, {
-				cwd: input.cwd,
-				mcpServers: input.mcpServers ?? [],
-				...(meta ? { _meta: meta } : {}),
-			}),
-			budgets.session,
-		);
+		const newSession = () =>
+			race(
+				connection.agent.request(methods.agent.session.new, {
+					cwd: input.cwd,
+					mcpServers: input.mcpServers ?? [],
+					...(meta ? { _meta: meta } : {}),
+				}),
+				budgets.session,
+			);
+		let session = await newSession();
 		if (session === "died" || session === "timeout")
 			return ended(session, "session/new", budgets.session);
+		const discovery = AGENT_REGISTRY[input.agent].modelDiscoveryWaitMs?.(
+			input.env,
+		);
+		// An abort kills the child, so `died` ends this wait too.
+		if (
+			discovery &&
+			(await race(new Promise(() => {}), discovery)) !== "died"
+		) {
+			input.signal?.throwIfAborted();
+			// The first session already qualified the agent; only a sign-in refusal changes that.
+			const relisted = await newSession().catch((err: unknown) => {
+				if (err instanceof RequestError && err.code === AUTH_REQUIRED)
+					throw err;
+				return "refused" as const;
+			});
+			if (typeof relisted === "object") session = relisted;
+		}
 		result.raw.session = session;
 		const wait = input.authStatusWaitMs ?? 0;
 		if (

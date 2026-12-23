@@ -46,6 +46,7 @@ import {
 } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
 import {
+	borrowedPaths,
 	WORKTREE_PREFIX,
 	worktreeRoots,
 } from "../../core/harness/run-worktree.js";
@@ -102,8 +103,10 @@ export interface ScopeContext {
 }
 
 function rootsOf(ws: RunWorkspace, ctx: ScopeContext): readonly string[] {
-	const borrowed = ws.layout === "in_place" ? ws.borrowed?.path : undefined;
-	return borrowed ? [join(borrowed, "..")] : (ctx.roots ?? worktreeRoots());
+	const borrowed = borrowedPaths(ws);
+	return borrowed.length
+		? borrowed.map((path) => join(path, ".."))
+		: (ctx.roots ?? worktreeRoots());
 }
 
 function blockOf(ws: RunWorkspace, ctx: ScopeContext): RevertBlock | null {

@@ -158,9 +158,9 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		const links = await pl.api<ThreadLinks>(`/threads/${root}/links`);
 		const child = links.started[0]?.id as string;
 		const row = await (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id: child } });
-		expect(row).toMatchObject({ parentId: root, rootId: root, depth: 1, role: null, repositoryId: null, serviceId: null, incidentId: null });
+		expect(row).toMatchObject({ parentId: root, rootId: root, depth: 1, role: null, repositoryId: null });
 		const g = await pl.gateway();
-		const view = runView(servedTo(g.tools, { subject: "none", owes: "answer", tree: true }), { search: true });
+		const view = runView(servedTo(g.tools, { subject: "none", tree: true }), { search: true });
 		expect(view.direct.map((t) => t.name)).toEqual(expect.arrayContaining(["pl_thread_start", "pl_thread_send", "pl_thread_cancel"]));
 		expect([...view.direct, ...view.deferred].map((t) => t.name)).not.toEqual(expect.arrayContaining(["pl_thread_wait"]));
 		// pl_thread_list is found and run through search: `startedBy: me` lists the starter's two threads.
@@ -226,7 +226,7 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 	it("Given Never, Then a new run's view offers no start, message or stop tools", async () => {
 		await setTree("never");
 		const g = await pl.gateway();
-		const lease = await g.lease(root, "prismalens-tree", undefined, undefined, { subject: "none", owes: "answer" });
+		const lease = await g.lease(root, "prismalens-tree", undefined, undefined, { subject: "none" });
 		expect(lease?.tools).not.toContain("pl_thread_start");
 		expect(lease?.tools).not.toContain("pl_thread_send");
 		expect(lease?.tools).not.toContain("pl_thread_cancel");

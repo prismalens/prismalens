@@ -157,5 +157,4 @@ describe("Thread list state on SQLite (#1020)", () => {
 		});
 		expect(await search("80%")).toEqual(["raise the cap to 80% now"]);
 	});
-
 });

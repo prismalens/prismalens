@@ -58,16 +58,9 @@ const thread = (over: Partial<ThreadRow>): ThreadRow =>
 		...over,
 	}) as ThreadRow;
 
-// The incident's unit is active while one of its threads is; the other stays settled.
+// A unit is active while one of its threads is; the other stays settled.
 const mixed: ThreadUnit = {
 	section: "active",
-	incident: {
-		id: "00000000-0000-4000-8000-000000000001",
-		number: 7,
-		title: "Checkout errors",
-		severity: "high",
-		status: "investigating",
-	},
 	threads: [
 		thread({ id: "open", title: "Open" }),
 		thread({
@@ -94,7 +87,7 @@ afterEach(async () => {
 });
 
 describe("a row's Settle control reads the thread's own state, as its menu does", () => {
-	it("offers Settle on the incident's open thread and not on its settled one", async () => {
+	it("offers Settle on the open thread and not on the settled one", async () => {
 		await act(async () =>
 			root.render(
 				createElement(

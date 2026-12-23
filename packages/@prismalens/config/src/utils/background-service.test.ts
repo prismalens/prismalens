@@ -17,8 +17,9 @@ describe("background service paths", () => {
 	it("is systemd on Linux, launchd on macOS, none on Windows", () => {
 		expect(serviceManagerKind("linux")).toBe("systemd");
 		expect(serviceManagerKind("darwin")).toBe("launchd");
-		expect(serviceManagerKind("win32")).toBe(null);
-		expect(serviceUnitPath("win32", {}, "/h")).toBe(null);
+		expect(serviceManagerKind("win32")).toBe("schtasks");
+		expect(serviceManagerKind("freebsd")).toBe(null);
+		expect(serviceUnitPath("freebsd", {}, "/h")).toBe(null);
 	});
 	it("honours XDG_CONFIG_HOME for the systemd unit", () => {
 		expect(serviceUnitPath("linux", {}, "/h")).toBe("/h/.config/systemd/user/prismalens.service");

@@ -80,7 +80,7 @@ describe("plSummary (#1101)", () => {
 			"pl_thread_start",
 			"pl_pr_watch",
 			"pl_attachment_read",
-			"pl_service_get",
+			"pl_citation_read",
 			"run_status",
 		];
 		expect(plSummary(names)).toBe(
@@ -212,7 +212,6 @@ describe("pl-tools and spine registry guards (#1125)", () => {
 	it("gatewayNode maps specific tools to their expected spine node kinds", async () => {
 		const { gatewayNode } = await import("./spine");
 		expect(gatewayNode("pl_browser_navigate")).toBe("browse");
-		expect(gatewayNode("pl_evidence_record")).toBe("evidence");
 		expect(gatewayNode("pl_run_status")).toBe("knowledge");
 	});
 });

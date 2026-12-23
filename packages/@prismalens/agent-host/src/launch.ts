@@ -588,6 +588,8 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 	// After the user's own values, so a JSON env such as CODEX_CONFIG keeps what they set in it.
 	const limits = subagentLimitLayers(row, input.subagents, env);
 	for (const layer of [limits.env, input.overrides ?? {}]) overlay(env, layer);
+	for (const [key, value] of Object.entries(row.envDefaults ?? {}))
+		if (envValue(env, key) === undefined) env[key] = value;
 
 	for (const key of Object.keys(env))
 		if (refused(key) || foreign(key)) delete env[key];

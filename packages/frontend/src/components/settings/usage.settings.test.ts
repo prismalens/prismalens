@@ -47,6 +47,10 @@ vi.mock("@/lib/api/orpc-client", () => ({
 	},
 }));
 
+
+// A query or mutation answers between polls; waiting inside act keeps that update in it.
+const settle = (check: () => void) => act(() => vi.waitFor(check));
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -89,7 +93,7 @@ async function render(shows = "price-line") {
 			),
 		);
 	});
-	await vi.waitFor(() => {
+	await settle(() => {
 		if (!q(shows)) throw new Error(`${shows} has not drawn`);
 	});
 }
@@ -167,7 +171,7 @@ describe("usage.prices (#1180)", () => {
 		await render();
 		await fillPrice();
 		await act(async () => saveButton().click());
-		await vi.waitFor(() => {
+		await settle(() => {
 			if (!q("price-save-failed")) throw new Error("no failure shown");
 		});
 		expect(q("price-save-failed")?.textContent).toBe(
@@ -175,7 +179,7 @@ describe("usage.prices (#1180)", () => {
 		);
 		expect(q("price-model")).not.toBeNull();
 		await act(async () => saveButton().click());
-		await vi.waitFor(() => {
+		await settle(() => {
 			if (q("price-model")) throw new Error("form still open");
 		});
 		expect(q("price-save-failed")).toBeNull();
@@ -188,7 +192,7 @@ describe("usage.prices (#1180)", () => {
 		});
 		await render();
 		await act(async () => removeButtons()[0]?.click());
-		await vi.waitFor(() => {
+		await settle(() => {
 			if (!q("price-save-failed")) throw new Error("no failure shown");
 		});
 		expect(all("price-row")).toHaveLength(2);
@@ -198,7 +202,7 @@ describe("usage.prices (#1180)", () => {
 		setPrices.mockImplementationOnce(() => new Promise<ModelPrices>(() => {}));
 		await render();
 		await act(async () => removeButtons()[0]?.click());
-		await vi.waitFor(() => {
+		await settle(() => {
 			if (!removeButtons()[1]?.disabled) throw new Error("not saving yet");
 		});
 		await act(async () => removeButtons()[1]?.click());

@@ -12,6 +12,7 @@ import {
 	ModelsSection,
 	RuntimeFields,
 } from "@/components/settings/AgentDetail";
+import { AgentInstances } from "@/components/settings/AgentInstances";
 import { AgentProgram } from "@/components/settings/AgentProgram";
 import { UpdateAvailable } from "@/components/settings/about/UpdatesPanel";
 import { BrowserSettings } from "@/components/settings/BrowserSettings";
@@ -559,7 +560,7 @@ const USES: Use[] = [
 		name: "settings/PermissionsSettings",
 		file: "components/settings/PermissionsSettings.tsx",
 		mount: () => <PermissionsSettings />,
-		api: { ...agentApi(harness()), "usage.enforcement": { rows: [] } },
+		api: agentApi(harness()),
 		route: UPDATE,
 		sends: { accessLevels: { "claude-code": "full-access" } },
 		opener: () => tid("permissions-agent-claude-code-select"),
@@ -666,6 +667,32 @@ const USES: Use[] = [
 		route: "settings.update.install",
 		sends: { version: "0.6.0", whenBusy: "stop" },
 		opener: () => tid("about-install"),
+	},
+	{
+		name: "settings/AgentInstances",
+		file: "components/settings/AgentInstances.tsx",
+		mount: () => <AgentInstances agent={harness() as never} />,
+		api: {
+			"settings.harnesses.getHarnesses": {
+				harnesses: [harness()],
+				instances: [
+					{
+						id: "cwork00000000000000000001",
+						harness: "claude-code",
+						label: "Work",
+						home: "/instances/cwork00000000000000000001/home",
+						localDefault: { permission: null },
+						endpoint: null,
+						createdAt: "2026-01-01T00:00:00Z",
+						checked: null,
+					},
+				],
+				selection: { harness: "claude-code" },
+			},
+		},
+		route: "agents.instances.remove",
+		sends: { id: "cwork00000000000000000001" },
+		opener: () => buttonNamed("Remove"),
 	},
 	{
 		name: "routes/schedules/$id",

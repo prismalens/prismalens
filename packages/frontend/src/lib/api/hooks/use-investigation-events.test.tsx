@@ -47,30 +47,6 @@ function makeStepEvent(
 	};
 }
 
-function makeReportEvent(
-	seq: number,
-	summary: string = "Summary",
-): CanonicalEvent {
-	return {
-		kind: "report",
-		runId: "00000000-0000-0000-0000-000000000001",
-		seq,
-		ts: `2026-10-21T00:00:0${seq}Z`,
-		report: {
-			summary,
-			rootCause: null,
-			rootCauseCategory: null,
-			hypotheses: [],
-			ruledOut: [],
-			coverage: {
-				queried: [],
-				notQueried: [],
-			},
-			nextSteps: [],
-		},
-	};
-}
-
 describe("use-investigation-events (#874)", () => {
 	let container: HTMLDivElement;
 	let app: RenderedApp | undefined;
@@ -121,11 +97,6 @@ describe("use-investigation-events (#874)", () => {
 			const e2BranchB = makeStepEvent(2, "b2");
 			const withBranch = appendEvents([e1, e2], [e2BranchB]);
 			expect(withBranch).toEqual([e1, e2, e2BranchB]);
-
-			// Report event identity check
-			const rep2 = makeReportEvent(2);
-			const withReport = appendEvents([e2], [rep2]);
-			expect(withReport).toEqual([e2, rep2]);
 		});
 	});
 

@@ -46,18 +46,6 @@ describe("follow-up label (#673 walk 4)", () => {
 		expect(op).toMatchObject({ state: "asked" });
 	});
 
-	it("resumed operator message with followUp continue resolves to resumed state (#673 walk 4)", () => {
-		// resumed + followUp "continue" -> state "resumed"
-		const event: CanonicalEvent = {
-			...operator(0, "Continue investigation"),
-			resumed: [{ name: "repo", head: "3b7e0d" }],
-			followUp: "continue",
-		} as CanonicalEvent;
-		const items = deriveTranscript([event], { run: ended });
-		const op = items.find((i) => i.kind === "operator");
-		expect(op).toMatchObject({ state: "resumed" });
-	});
-
 	it("resumed operator message without followUp on run kind chat resolves to asked state (#673 walk 4)", () => {
 		// resumed without followUp on run.kind "chat" -> "asked"
 		const event: CanonicalEvent = {

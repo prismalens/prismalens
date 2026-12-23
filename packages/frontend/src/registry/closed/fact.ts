@@ -93,12 +93,12 @@ export const factPlaces = defineClosed(
 		"home.card": {
 			title: "A card or row on Home, and the Needs you badge with its list",
 			match:
-				'[data-testid="home-needs-card"], [data-needs-badge], [data-testid="needs-popover"], [data-testid="home-handover"], [data-testid="home"]',
+				'[data-testid="home-needs-card"], [data-needs-badge], [data-testid="needs-popover"], [data-testid="home"]',
 			facts: ["title", "status", "agent", "cause", "activity", "project"],
 		},
 		"list.row": {
-			title: "A row on a list page: What changed",
-			match: '[data-testid="away-line"]',
+			title: "A row on the changes page",
+			match: '[data-testid="event-row"]',
 			facts: ["title", "status", "cause", "activity", "project"],
 		},
 		"thread.header": {

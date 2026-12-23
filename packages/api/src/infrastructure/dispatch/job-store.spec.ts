@@ -357,13 +357,13 @@ describe("PrismaJobStore", () => {
 
 	describe("scheduled jobs (#979)", () => {
 		const sched = (n: number, startBy: Date | null) =>
-			job(n, { kind: "scheduled", incidentId: null, startBy, priority: 5 });
+			job(n, { kind: "scheduled", startBy, priority: 5 });
 
 		it("clears a scheduled deadline when a person re-arms the row (adversary OBJ-012)", async () => {
 			await store.enqueue(sched(1, at(1_000)));
 			const [claimed] = await store.claim("o", 1, at(0));
 			await store.complete(claimed?.id as string, "succeeded");
-			await store.enqueue(job(1, { incidentId: null }));
+			await store.enqueue(job(1, {}));
 			expect(delegate.rows[0]?.startBy).toBeNull();
 			expect((await store.claim("o", 1, at(60_000))).map((j) => j.investigationId)).toEqual(["inv-1"]);
 		});
@@ -381,7 +381,7 @@ describe("PrismaJobStore", () => {
 			const [stale] = await store.scheduledPastDeadline(at(2_000));
 			const [claimed] = await store.claim("o", 1, at(500));
 			await store.complete(claimed?.id as string, "succeeded");
-			await store.enqueue(job(1, { incidentId: null }));
+			await store.enqueue(job(1, {}));
 			expect(await store.expireScheduledJob(stale?.id as string, at(2_000))).toBe(false);
 			expect(delegate.rows[0]).toMatchObject({ status: "pending", kind: "thread-run", startBy: null });
 		});
@@ -394,12 +394,6 @@ describe("PrismaJobStore", () => {
 			expect(await store.claim("o", 3, at(0))).toEqual([]);
 			await store.complete(first.find((j) => j.investigationId === "inv-1")?.id as string, "succeeded");
 			expect((await store.claim("o", 3, at(0))).map((j) => j.investigationId)).toEqual(["inv-2"]);
-		});
-
-		it("keeps a null incident null", async () => {
-			await store.enqueue(sched(1, null));
-			const [claimed] = await store.claim("o", 1, at(0));
-			expect(claimed?.incidentId).toBeNull();
 		});
 	});
 });

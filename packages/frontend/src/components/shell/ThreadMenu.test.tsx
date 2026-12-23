@@ -14,7 +14,6 @@ const makeThread = (over: Partial<MenuThread> = {}): MenuThread => ({
 	id: "t-1",
 	title: "Test Thread",
 	status: "completed",
-	incidentId: null,
 	scheduleId: null,
 	repositoryId: "repo-1",
 	settledAt: null,
@@ -29,13 +28,6 @@ describe("ThreadMenu helpers (#1101 category 20)", () => {
 	it("disabledWhy for archive on a running thread ('Stop the run first')", () => {
 		const runningThread = makeThread({ status: "running" });
 		expect(disabledWhy(runningThread, "archive")).toBe("Stop the run first");
-	});
-
-	it("disabledWhy for fork on an incident thread", () => {
-		const incidentThread = makeThread({ incidentId: "inc-1" });
-		expect(disabledWhy(incidentThread, "fork")).toBe(
-			"Incident threads fork from their page",
-		);
 	});
 
 	// cp6 follow-up (#1101): a schedule's thread takes a reply, so it forks like any other.

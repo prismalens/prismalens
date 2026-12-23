@@ -496,7 +496,9 @@ exec "${target}" "$@"
 				check: async () => ({ ok: false, reason: "crashed" }),
 				stop: () => true,
 				start,
-				switchBack: () => switchInstallerRuntime({ dataDir: data, binDir: bin, version: "0.5.6" }),
+				// The fixture is the sh installer's, on every host.
+				switchBack: () =>
+					switchInstallerRuntime({ dataDir: data, binDir: bin, version: "0.5.6", platform: "linux" }),
 				...over,
 			},
 			receiptPath: join(data, "receipt"),

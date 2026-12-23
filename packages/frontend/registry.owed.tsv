@@ -12,7 +12,6 @@ block	error.detail	27bf69902e88	tests
 block	fault.detail	e2dc4958ce9d	data,words,why,tests
 block	log.tail	c387da4e7586	tests
 block	next.command	a53d7385a6b3	data,words,why,tests
-block	report.evidence	3a6d73eef048	data,words,why,tests
 block	table	0f8cdb562a1e	tests
 block	tool.input	5b87c5de2199	tests
 surface	agent.detail	3fd63de53ce7	data,words,why,tests
@@ -23,7 +22,6 @@ surface	decision	46515bd0dc84	data,words,why,tests
 surface	diff.tree	09abafc5932e	tests
 surface	drift.row	5961f039ce15	tests
 surface	git.state	2f4d76419fc1	tests
-surface	incident.header	bc04f7ca4391	data,words,why,tests
 surface	sample.row	085305df69bf	data,words,why,tests
 surface	settings.row	ca9a8dbc4a8a	data,words,why,tests
 surface	thread.result	b25eaf52ec04	data,words,why,tests

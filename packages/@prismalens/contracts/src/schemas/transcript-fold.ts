@@ -89,7 +89,6 @@ export const EVENT_FOLD: { readonly [K in CanonicalEvent["kind"]]: FoldClass } =
 		action_proposed: "read",
 		action_resolved: "read",
 		artifact_published: "read",
-		finding_recorded: "work",
 		permission_ask: "read",
 		subagent: "work",
 		permission_answer: "read",
@@ -120,7 +119,6 @@ export const EVENT_FOLD: { readonly [K in CanonicalEvent["kind"]]: FoldClass } =
 		rewind_undone: "read",
 		rewind_interrupted: "read",
 		rewind_restored: "read",
-		report: "read",
 	};
 
 /** An event's fold class; a delivered message from another thread is `thread`, an outcome `read`. */

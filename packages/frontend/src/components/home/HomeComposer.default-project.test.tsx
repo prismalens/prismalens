@@ -54,11 +54,16 @@ vi.mock("@tanstack/react-router", () => ({
 	Link: () => null,
 	useNavigate: () => vi.fn(),
 }));
-vi.mock("@/components/kit/Picker", () => ({ Picker: () => null }));
+vi.mock("@/components/kit/Picker", () => ({
+	Picker: (p: { display: { name: string }; hint: string }) => (
+		<button type="button" aria-label={p.hint}>
+			{p.display.name}
+		</button>
+	),
+}));
 vi.mock("@/components/shell/RestartNotice", () => ({
 	RestartNotice: () => null,
 }));
-vi.mock("./HomeHandover", () => ({ HomeHandover: () => null }));
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -99,5 +104,35 @@ describe("Home's only-project default (#1216)", () => {
 		await act(async () => h.box?.onText("checkout is down"));
 		await loadOneProject();
 		expect(h.box?.scopeSubject).toEqual({ kind: "none" });
+	});
+});
+
+describe("Home's question", () => {
+	const question = () => {
+		const h2 = container.querySelector("h2");
+		return {
+			text: h2?.textContent?.replace(/\s+/g, " "),
+			full: h2?.querySelector("button")?.getAttribute("aria-label"),
+		};
+	};
+	it("names the picked project without its owner, and in full on the control", async () => {
+		await loadOneProject();
+		expect(question()).toEqual({
+			text: "What should we work on in api?",
+			full: "acme/api",
+		});
+	});
+	it("leaves a blank to fill when no project is picked", async () => {
+		h.repos = [];
+		await render();
+		expect(question()).toEqual({
+			text: "What should we work on in a project?",
+			full: "Choose a project",
+		});
+	});
+	it("lists nothing under the box", async () => {
+		await loadOneProject();
+		const home = container.querySelector('[data-testid="home"]');
+		expect(home?.lastElementChild?.tagName).toBe("H2");
 	});
 });

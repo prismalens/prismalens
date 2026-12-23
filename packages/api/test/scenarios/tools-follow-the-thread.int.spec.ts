@@ -22,7 +22,6 @@ import { threadPath } from "@prismalens/contracts/thread-paths";
 vi.setConfig({ testTimeout: 6_000 }); // slowest test 1974 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
-const SERVICE = "cart-api";
 /** The latest run of each subject, and an earlier thread it may read. */
 type Seeded = {
 	id: string;
@@ -75,26 +74,15 @@ beforeAll(async () => {
 	git("init", "-q", "-b", "main");
 	git("add", ".");
 	git("commit", "-q", "-m", "init");
-	const service = await pl.api<{ id: string }>("/services", {
+	const added = await pl.api<{ id: string }>("/repositories/source", {
 		method: "POST",
-		body: { name: SERVICE },
+		body: { source: repo },
 	});
-	await pl.api("/repositories/source", {
-		method: "POST",
-		body: { serviceId: service.id, source: repo },
-	});
-	const link = await (await pl.prisma()).serviceRepository.findFirstOrThrow({
-		where: { serviceId: service.id },
-	});
-	const project = { kind: "project", repositoryId: link.repositoryId };
+	const project = { kind: "project", repositoryId: added.id };
 
 	const p1 = await thread(project, "What does the cart do?");
 	const p2 = await thread(project, "And how is it restarted?", "pods: 3\n");
 	runs.set("project", { id: p2.id, other: p1.id, file: p2.file });
-
-	const s1 = await thread({ kind: "service", serviceId: service.id }, "Is cart healthy?");
-	const s2 = await thread({ kind: "service", serviceId: service.id }, "Any deploys today?", "v42\n");
-	runs.set("service", { id: s2.id, other: s1.id, file: s2.file });
 
 	// Every subject reads its run's own files (#1024), a no-subject thread included.
 	const none = await thread({ kind: "none" }, "hi", "nothing yet\n");
@@ -104,7 +92,8 @@ beforeAll(async () => {
 		method: "POST",
 		body: {
 			name: "Cart check",
-			serviceId: service.id,
+			serviceId: null,
+			repositoryId: added.id,
 			runbook: null,
 			// The echo session finds nothing, so the check stays a schedule thread with no incident.
 			brief: "fake-session:echo Check the cart",
@@ -124,7 +113,7 @@ beforeAll(async () => {
 		30_000,
 	);
 	const check = detail.ticks.find((t) => t.run)?.run?.id as string;
-runs.set("schedule", { id: check, other: s1.id });
+	runs.set("schedule", { id: check, other: p1.id });
 
 	// pl_citation_read answers only for a message the user cited into the thread (#1195): each run sends one.
 	for (const run of runs.values()) {
@@ -163,18 +152,10 @@ function inputFor(tool: string, run: Seeded) {
 			return { threadId: run.other };
 		case "pl_attachment_read":
 			return { id: run.file };
-		case "pl_service_get":
-			return { name: SERVICE };
 		case "pl_thread_title":
 			return { title: "Restarting the cart service" };
 		case "pl_artifact_publish":
 			return { title: "Cart", html: "<p>cart</p>" };
-		case "pl_evidence_record":
-			return { observation: "Cart pods restarted", source: "kubectl", quote: "restarted" };
-		case "pl_hypothesis_record":
-			return { statement: "A bad deploy", status: "speculative" };
-		case "pl_report_validate":
-			return { report: "{}" };
 		// Ask each time opens a card for the start; a thread nobody started has no `starter` (2cc93e1ad).
 		case "pl_thread_start":
 			return { title: "Check the cart", brief: "Find why the cart fails and return the cause.", requestId: "cov-start" };
@@ -252,7 +233,6 @@ const REWIND_CARD = [
  */
 const REWIND = {
 	project: { answer: "ok", cards: [REWIND_CARD] },
-	service: { answer: "ok", cards: [REWIND_CARD] },
 	schedule: { answer: "ok", cards: [REWIND_CARD] },
 	none: { answer: "invalid_input", cards: [] },
 } as const;
@@ -270,7 +250,7 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 		expect(JSON.stringify(r)).toContain(project?.other);
 	});
 
-	it.each(["project", "service", "schedule", "none"] as const)(
+	it.each(["project", "schedule", "none"] as const)(
 		"Given a seeded %s thread, Then every tool its view offers answers something other than not_found",
 		async (subject) => {
 			const g = await pl.gateway();
@@ -306,9 +286,8 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 					since: new Date(),
 				},
 			});
-			const owes = row.kind === "chat" ? "answer" : "report";
-			await g.lease(run.id, "prismalens-coverage", undefined, undefined, { subject, owes });
-			const offered = servedTo(g.tools, { subject, owes });
+			await g.lease(run.id, "prismalens-coverage", undefined, undefined, { subject });
+			const offered = servedTo(g.tools, { subject });
 			expect(offered.length).toBeGreaterThan(0);
 			const answers: Record<string, string> = {};
 			for (const tool of offered) {
@@ -364,7 +343,7 @@ describe("First lease of a project thread with no saved workspace (git actions)"
 			"prismalens-first",
 			undefined,
 			undefined,
-			{ subject: "project", owes: "answer" },
+			{ subject: "project" },
 			undefined,
 			repos,
 		);

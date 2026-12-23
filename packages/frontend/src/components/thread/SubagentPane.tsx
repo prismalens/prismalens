@@ -18,7 +18,6 @@ import {
 	type SubagentView,
 	subagentEvents,
 } from "@/lib/subagents";
-import { useThreadSchemasReady } from "@/lib/thread-schemas-load";
 import { quoteOf, sendQuote } from "./composer/quote";
 import { SubagentMark } from "./SubagentNode";
 
@@ -73,11 +72,7 @@ export function SubagentPane({
 		[windowed, stored.data],
 	);
 	const ended = agent.state !== "running";
-	const schemasReady = useThreadSchemasReady();
-	const items = useMemo(
-		() => (own.length ? deriveTranscript(own, { schemasReady }) : []),
-		[own, schemasReady],
-	);
+	const items = useMemo(() => (own.length ? deriveTranscript(own) : []), [own]);
 	const all = useMemo(() => deriveSteps(own, { ended }), [own, ended]);
 	const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
 	const onToggle = useCallback(
@@ -186,7 +181,6 @@ export function SubagentPane({
 				) : items.length ? (
 					<Transcript
 						items={items}
-						incidentId={null}
 						agent={agent.title}
 						steps={steps}
 						runId={runId}

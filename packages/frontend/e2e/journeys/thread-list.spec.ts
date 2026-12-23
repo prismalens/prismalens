@@ -99,7 +99,6 @@ async function serveFeed(
 				body: JSON.stringify({
 					units: list.map((r) => ({
 						section: r.section,
-						incident: null,
 						threads: [r],
 					})),
 					nextCursor: nextCursor(params),
@@ -134,8 +133,8 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page).toHaveURL(/\/new/);
 		await expect(page.getByTestId("home")).toBeVisible({ timeout: 15_000 });
 		await page.getByTestId("composer-subject").click();
-		// The subject is a searchable picker (#1101): No project, the projects, then Add project.
-		const picker = page.getByRole("dialog", { name: "Subject" });
+		// The question names the project; it is a searchable picker (#1101): No project, the projects, then Add project.
+		const picker = page.getByRole("dialog", { name: "Project" });
 		await expect(
 			picker.getByRole("option", { name: /^No project/ }),
 		).toBeVisible();
@@ -164,8 +163,8 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page.getByTestId("composer-input")).toBeVisible();
 	});
 
-	// Home's `/` lists Report on any subject; Investigate and Note belong to no new thread.
-	test("b2. Home's slash commands offer Report, never Investigate or Note, with or without a project", async ({
+	// Report, Investigate and Note belong to no new thread, on any subject.
+	test("b2. Home's slash commands never offer Report, Investigate or Note, with or without a project", async ({
 		page,
 	}) => {
 		const projectId = await addProject(page);
@@ -173,7 +172,7 @@ test.describe("#1020 — thread list and Home", () => {
 		const input = page.getByTestId("composer-input");
 		await expect(input).toBeVisible({ timeout: 15_000 });
 		await input.fill("/");
-		await expect(page.getByTestId("composer-slash-report")).toBeVisible();
+		await expect(page.getByTestId("composer-slash-report")).toHaveCount(0);
 		await expect(page.getByTestId("composer-slash-investigate")).toHaveCount(0);
 		await expect(page.getByTestId("composer-slash-note")).toHaveCount(0);
 		await input.fill("");
@@ -182,7 +181,7 @@ test.describe("#1020 — thread list and Home", () => {
 		await page.getByTestId(`subject-project-${projectId}`).click();
 		await expect(page).toHaveURL(new RegExp(`project=${projectId}`));
 		await input.fill("/");
-		await expect(page.getByTestId("composer-slash-report")).toBeVisible();
+		await expect(page.getByTestId("composer-slash-report")).toHaveCount(0);
 		await expect(page.getByTestId("composer-slash-investigate")).toHaveCount(0);
 		await expect(page.getByTestId("composer-slash-note")).toHaveCount(0);
 	});
@@ -364,7 +363,6 @@ test.describe("#1020 — thread list and Home", () => {
 					body: JSON.stringify({
 						units: list.map((r) => ({
 							section: r.section,
-							incident: null,
 							threads: [r],
 						})),
 						nextCursor: null,

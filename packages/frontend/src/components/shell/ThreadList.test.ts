@@ -3,36 +3,15 @@
 
 import type {
 	ThreadRow as FeedRow,
-	IncidentWithRelations,
 	ThreadUnit,
 } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { isPlainChat } from "@/lib/trigger";
 import { ORIGIN_WORD, STATE_WORD, unitRow, unitState } from "./ThreadList";
 
 const at = (m: number) => new Date(Date.UTC(2026, 10, 4, 12, m)).toISOString();
-type Alert = NonNullable<IncidentWithRelations["alerts"]>[number];
-
-const alert = (source: string) =>
-	({ id: "a", status: "triggered", source, triggeredAt: at(0) }) as Alert;
-const incident = (p: Partial<IncidentWithRelations>) =>
-	({
-		id: crypto.randomUUID(),
-		number: 1,
-		title: "Checkout slow",
-		status: "investigating",
-		severity: "high",
-		triggeredAt: at(0),
-		alertCount: 0,
-		alerts: [],
-		investigations: [],
-		...p,
-	}) as IncidentWithRelations;
-
 const thread = (p: Partial<FeedRow>) =>
 	({
 		id: crypto.randomUUID(),
-		incidentId: null,
 		scheduleId: null,
 		repositoryId: null,
 		kind: "chat",
@@ -57,7 +36,6 @@ const thread = (p: Partial<FeedRow>) =>
 const unit = (threads: FeedRow[]) =>
 	({
 		section: threads[0]?.section ?? "settled",
-		incident: null,
 		threads,
 	}) as ThreadUnit;
 
@@ -103,41 +81,10 @@ describe("feed rows (#1020)", () => {
 		expect(unitRow(unit([thread({ section: "settled" })])).settled).toBe(true);
 		expect(unitRow(unit([thread({ section: "active" })])).settled).toBe(false);
 	});
-	it("names an untitled case run by its case and opens its thread", () => {
-		const t = thread({ incidentId: "i1", title: null, kind: "report" });
-		const row = unitRow({
-			section: "active",
-			incident: {
-				id: "i1",
-				number: 7,
-				title: "Gateway 502 spike",
-				severity: "high",
-				status: "investigating",
-			},
-			threads: [t],
-		} as ThreadUnit);
-		expect(row.title).toBe("Gateway 502 spike");
-		expect(row.link).toEqual({
-			to: "/threads/$id",
-			params: { id: t.id },
-		});
-	});
 	it("opens a schedule's run on its thread page", () => {
-		const t = thread({ scheduleId: "s1", kind: "report" });
+		const t = thread({ scheduleId: "s1", kind: "chat" });
 		const row = unitRow(unit([t]));
 		expect(ORIGIN_WORD[row.origin]).toBe("Scheduled");
 		expect(row.link).toEqual({ to: "/threads/$id", params: { id: t.id } });
-	});
-});
-
-describe("plain chats started from Home (#1020 D10)", () => {
-	const chat = (p: Partial<IncidentWithRelations>) =>
-		incident({ tags: ["chat"], ...p } as Partial<IncidentWithRelations>);
-	it("is a chat only with the tag and no alert behind it", () => {
-		expect(isPlainChat(chat({}))).toBe(true);
-		expect(isPlainChat(incident({}))).toBe(false);
-		expect(
-			isPlainChat(chat({ alertCount: 1, alerts: [alert("prometheus")] })),
-		).toBe(false);
 	});
 });

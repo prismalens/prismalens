@@ -32,13 +32,11 @@ export const TRIGGER_KINDS: Record<ReferenceTrigger, readonly ReferenceKind[]> =
 			"file",
 			"folder",
 			"thread",
-			"service",
 			"project",
 			"schedule",
 			"attachment",
 			"artifact",
 			"pull_request",
-			"alert",
 		],
 		"#": ["thread", "message", "pull_request", "issue"],
 	};

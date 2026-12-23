@@ -8,8 +8,8 @@ import type {
 	RunBase,
 	ThreadStartSubject,
 } from "@prismalens/contracts";
+import { THREAD_ROOTS_MAX } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { FileText } from "lucide-react";
 import {
 	type ReactNode,
 	useEffect,
@@ -27,7 +27,6 @@ import {
 	forLogin,
 } from "@/components/agent/agent-choice";
 import { modeOnSwitch } from "@/components/agent/agent-modes";
-import { CHIP } from "@/components/agent/chip";
 import { InstancePicker } from "@/components/agent/InstancePicker";
 import {
 	defaultWorkspace,
@@ -52,7 +51,6 @@ import {
 import { rememberSubject } from "@/lib/last-subject";
 import { randomId } from "@/lib/random-id";
 import { useTerminalPlace } from "@/lib/terminal/store";
-import { cn } from "@/lib/utils";
 import { CarryLine } from "./CarryLine";
 import { Composer, type SlashCommand } from "./Composer";
 import { takeNewThreadSeed } from "./composer/quote";
@@ -154,10 +152,6 @@ export function NewThread({
 	const threadSettings = useThreadSettings();
 	// "Ask in a new thread" and `/new` hand over a quote, a linked thread and the agent (#1024).
 	const [seed] = useState(() => takeNewThreadSeed(draft));
-	// `/report`: this send starts a thread that ends in a report, not a chat.
-	const [report, setReport] = useState(false);
-	const offersReport = !seed?.forkOf && !place;
-	const reporting = report && offersReport;
 	const projectId =
 		subject.kind === "project" ? subject.repositoryId : undefined;
 	// A pick belongs to the project it was made on: another project starts from its own default,
@@ -205,6 +199,18 @@ export function NewThread({
 	// default applies, only once that default is known here too; until then, what shows is sent.
 	const defaultKnown = !!runBase?.workIn || threadSettings.data !== undefined;
 	const sentWorkspace = workspace ?? (defaultKnown ? null : workspaceNow);
+	// A first send on a project of many repositories: the server lists them instead of opening all.
+	const [choose, setChoose] = useState<{
+		projectId?: string;
+		/** The project as it was when the server listed these. */
+		revision?: number;
+		roots: { memberId: string }[];
+		first?: string;
+	} | null>(null);
+	const sendNow = useRef<(() => Promise<void>) | null>(null);
+	// Taken by the next send that goes out: a warned agent holds Open all until Run anyway.
+	const openAll = useRef(false);
+	const many = choose?.projectId === projectId ? choose : null;
 	const fork = useForkThread();
 	// Each `void navigate` is not awaited: the box clears its kept draft when onSend settles,
 	// and a page that unloads mid-navigation must not keep the sent text in it (#1100).
@@ -294,6 +300,8 @@ export function NewThread({
 		const from = visit.current;
 		setFailedCheck(undefined);
 		const { text } = env;
+		const all = openAll.current ? many : null;
+		openAll.current = false;
 		if (seed?.forkOf) {
 			// A fork is a child of the thread it came from; its quote is the response.
 			const quotes = env.quotes?.length ? env.quotes : undefined;
@@ -317,11 +325,18 @@ export function NewThread({
 			text,
 			...messageContext(env),
 			...(place ? { place } : {}),
-			...(reporting ? { kind: "report" as const } : {}),
 			...(offersWorkspace && sentWorkspace
 				? {
 						...workspaceFields(sentWorkspace),
 						...(workspace ? {} : { rememberWorkIn: false }),
+					}
+				: {}),
+			...(all
+				? {
+						roots: all.roots,
+						...(all.revision === undefined
+							? {}
+							: { projectRevision: all.revision }),
 					}
 				: {}),
 			...run,
@@ -381,7 +396,22 @@ export function NewThread({
 		} catch (e) {
 			if (visit.current === from) onFocusBox?.();
 			if (controller.signal.aborted) return "cancelled" as const;
-			const data = (e as { data?: { failure?: string } } | null)?.data;
+			const data = (
+				e as {
+					data?: {
+						failure?: string;
+						chooseRoots?: { memberId: string; name: string }[];
+						revision?: number;
+					};
+				} | null
+			)?.data;
+			if (visit.current === from && data?.chooseRoots)
+				setChoose({
+					projectId,
+					revision: data.revision,
+					roots: data.chooseRoots.map(({ memberId }) => ({ memberId })),
+					first: data.chooseRoots[0]?.name,
+				});
 			if (visit.current === from && data?.failure === "not-ready")
 				setFailedCheck(hid);
 			throw e;
@@ -403,6 +433,7 @@ export function NewThread({
 			holdSend={reserveWorkspace || !!harness?.replacementNotice}
 			usageRing
 			lean={lean}
+			sendRef={sendNow}
 			onSend={onSend}
 			onText={onText}
 			scope={scope}
@@ -440,14 +471,43 @@ export function NewThread({
 					>
 						Agent settings
 					</Button>
+				) : many && projectId ? (
+					<div className="flex flex-wrap items-center gap-2 px-3 text-meta text-text-2">
+						<Button
+							type="button"
+							variant="text"
+							size="sm"
+							onClick={() => {
+								openAll.current = true;
+								void sendNow.current?.();
+							}}
+							data-testid="composer-open-all"
+						>
+							{many.roots.length > THREAD_ROOTS_MAX
+								? `Open ${THREAD_ROOTS_MAX} of ${many.roots.length}`
+								: many.roots.length === 1 && many.first
+									? `Open ${many.first}`
+									: `Open all ${many.roots.length}`}
+						</Button>
+						<Button
+							type="button"
+							variant="text"
+							size="sm"
+							onClick={() =>
+								void navigate({
+									to: "/projects/$id",
+									params: { id: projectId },
+								})
+							}
+							data-testid="composer-ignore-some"
+						>
+							Ignore some in the project
+						</Button>
+					</div>
 				) : null
 			}
 			seed={seed}
-			placeholder={
-				reporting
-					? "What should the report cover?"
-					: (placeholder ?? "Ask or describe a change")
-			}
+			placeholder={placeholder ?? "Ask or describe a change"}
 			choice={{ harness, model, effort, accessLevel, agentMode }}
 			onChoice={(next) =>
 				setPicked((p) => ({
@@ -486,7 +546,6 @@ export function NewThread({
 			autoFocus={autoFocus}
 			top={
 				seed?.forkOf ||
-				reporting ||
 				offersWorkspace ||
 				runBaseFailed ||
 				reserveWorkspace ||
@@ -494,18 +553,6 @@ export function NewThread({
 					<>
 						{seed?.forkOf && <CarryLine threadId={seed.forkOf.id} />}
 						{top}
-						{reporting && (
-							<button
-								type="button"
-								aria-pressed="true"
-								onClick={() => setReport(false)}
-								className={cn(CHIP, "gap-1.5 bg-surface-3 text-text-1")}
-								data-testid="composer-report"
-							>
-								<FileText aria-hidden className="size-3.5" />
-								Report
-							</button>
-						)}
 						{/* A fork keeps its parent's sign-in only for the same agent. */}
 						{!seed?.forkOf && (
 							<InstancePicker
@@ -554,16 +601,6 @@ export function NewThread({
 			tools={tools}
 			slash={[
 				...(slash ?? []),
-				...(offersReport
-					? [
-							{
-								id: "report",
-								label: "Report",
-								detail: "Ends in a report",
-								run: () => setReport(true),
-							},
-						]
-					: []),
 				// Repeat lives in `/`, not beside Send: Home's first screen stays light (#1101).
 				...(onRepeat
 					? [

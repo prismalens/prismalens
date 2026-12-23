@@ -259,6 +259,8 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useThreadStatuses: () => threadStatuses,
 	useSettleThread: () => ({ mutate: vi.fn() }),
 	useForkThread: () => ({ mutateAsync: forkThread }),
+	useThreadRoots: () => ({ data: undefined, error: null, isFetching: false }),
+	useThreadRootActions: () => ({}),
 }));
 vi.mock("./aside", () => ({
 	AsideHost: () => null,
@@ -400,9 +402,12 @@ if (typeof globalThis.ResizeObserver === "undefined") {
 let container: HTMLDivElement;
 let root: Root;
 
-// The page loads its composer after its first frame; warm the mock so one act resolves it.
+// The page loads its composer and Details panel after its first frame; warm both, or under
+// load the panel's chunk outlasts a 1 s waitFor.
 beforeAll(async () => {
 	await import("./Composer");
+	await import("./panel/ThreadSidePanel");
+	await import("./panel/DetailsActions");
 });
 
 beforeEach(() => {

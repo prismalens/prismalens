@@ -1,0 +1,47 @@
+# A removed or reassigned stored-id row needs the operator's label (docs/contributing/registry.md);
+# touching a guard path does not (--no-paths). Counts only fall, and the owed-facts ledger only
+# shrinks whatever the labels say (docs/contributing/registry-facts.md).
+name: Registry label check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+cache-mode: read
+
+concurrency:
+  group: registry-label-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  label-check:
+    name: Registry label check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The check diffs from the fork point with the base branch.
+          fetch-depth: 0
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      # The registry's git calls load agent-host's built child env.
+      - name: Build agent-host
+        run: pnpm turbo run build --filter=@prismalens/agent-host
+      - name: Nothing grows that the labels do not waive
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: pnpm registry label-check --base "$BASE" --head "$HEAD" --no-paths

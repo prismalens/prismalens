@@ -5,7 +5,7 @@
 /**
  * First use (#1239 §1): open, Add project, Local folder, the chip reads "<Agent> ready" with no
  * click, type, Send, reply. A fresh workspace (Factory reset), Codex's fake on PATH, which no check
- * has read, one fixture git folder. Zero incidents and zero services, and no app-owned word for
+ * has read, one fixture git folder. Zero incidents, and no app-owned word for
  * an incident, alert, service or webhook on any resting state of the path.
  * @reset-data: the first step factory-resets the stack, so it runs alone after the rest (playwright.config.ts).
  */
@@ -104,7 +104,7 @@ test.describe("First use on a fresh workspace (#1239)", {
 		const threadId = new URL(page.url()).pathname.split("/").pop();
 		// A run that ended before the page opened folds its work, so the answer is the one line every open shows.
 		await expect(page.getByTestId("transcript-prose").last()).toHaveText(
-			"The p99 rise follows d37d888, which dropped the index the book list query uses.",
+			/^Commit d37d888 dropped an index the list query uses:\s+GET \/books now scans the table\s+p99 rose right after the deploy\s*$/,
 			{ timeout: 30_000 },
 		);
 		const run = await page.request.get(`/api${threadPath(String(threadId))}`);
@@ -112,8 +112,6 @@ test.describe("First use on a fresh workspace (#1239)", {
 			agent.id,
 		);
 
-		const services = await page.request.get("/api/services?limit=1");
-		expect((await services.json()).total).toBe(0);
 		const harnesses = (await (
 			await page.request.get("/api/settings/harnesses")
 		).json()) as {

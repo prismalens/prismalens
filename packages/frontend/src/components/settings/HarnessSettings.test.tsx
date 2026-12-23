@@ -149,7 +149,6 @@ vi.mock("@tanstack/react-query", () => ({
 	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 vi.mock("@/lib/api/orpc-client", () => ({
-	orpc: { usage: { enforcement: { queryOptions: () => ({}) } } },
 	client: { settings: { harnesses: { checkHarness: checkHarnessSpy } } },
 }));
 vi.mock("@/lib/terminal/use-terminal-availability", () => ({

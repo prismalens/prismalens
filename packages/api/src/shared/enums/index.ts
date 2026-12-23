@@ -10,11 +10,9 @@
  * @module shared/enums
  */
 import {
-	AlertStatusSchema,
 	DependencyCriticalitySchema,
 	DependencyTypeSchema,
 	EffortEstimateSchema,
-	IncidentStatusSchema,
 	PrioritySchema,
 	RecommendationCategorySchema,
 	RecommendationPrioritySchema,
@@ -23,8 +21,6 @@ import {
 	ServiceTierSchema,
 	ServiceTypeSchema,
 	SeveritySchema,
-	TimelineEntryTypeSchema,
-	TimelineSourceSchema,
 	UrgencySchema,
 	WorkflowStatusSchema,
 } from "@prismalens/contracts/schemas";
@@ -39,10 +35,8 @@ export const ServiceTier = ServiceTierSchema.enum;
 export const DependencyType = DependencyTypeSchema.enum;
 export const DependencyCriticality = DependencyCriticalitySchema.enum;
 
-// Alerts & Incidents
+// Severity & priority
 export const Severity = SeveritySchema.enum;
-export const AlertStatus = AlertStatusSchema.enum;
-export const IncidentStatus = IncidentStatusSchema.enum;
 export const Priority = PrioritySchema.enum;
 
 // Investigation & Workflow
@@ -56,10 +50,6 @@ export const Urgency = UrgencySchema.enum;
 export const EffortEstimate = EffortEstimateSchema.enum;
 export const RecommendationStatus = RecommendationStatusSchema.enum;
 
-// Timeline
-export const TimelineEntryType = TimelineEntryTypeSchema.enum;
-export const TimelineSource = TimelineSourceSchema.enum;
-
 // =============================================================================
 // TYPE EXPORTS — derived from the const objects above
 // =============================================================================
@@ -71,9 +61,6 @@ export type DependencyType =
 export type DependencyCriticality =
 	(typeof DependencyCriticality)[keyof typeof DependencyCriticality];
 export type Severity = (typeof Severity)[keyof typeof Severity];
-export type AlertStatus = (typeof AlertStatus)[keyof typeof AlertStatus];
-export type IncidentStatus =
-	(typeof IncidentStatus)[keyof typeof IncidentStatus];
 export type Priority = (typeof Priority)[keyof typeof Priority];
 export type WorkflowStatus =
 	(typeof WorkflowStatus)[keyof typeof WorkflowStatus];
@@ -88,7 +75,3 @@ export type EffortEstimate =
 	(typeof EffortEstimate)[keyof typeof EffortEstimate];
 export type RecommendationStatus =
 	(typeof RecommendationStatus)[keyof typeof RecommendationStatus];
-export type TimelineEntryType =
-	(typeof TimelineEntryType)[keyof typeof TimelineEntryType];
-export type TimelineSource =
-	(typeof TimelineSource)[keyof typeof TimelineSource];

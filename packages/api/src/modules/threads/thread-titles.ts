@@ -129,10 +129,9 @@ const LEADING_FILLER =
 
 export type TitleStyle = "sentence" | "verb-first";
 
-/** The one prompt the small model gets: the thread's first message, and an alert's title when there is one. */
+/** The one prompt the small model gets: the thread's first message. */
 export function titlePrompt(input: {
 	first: string;
-	alertTitle?: string | null;
 	maxLength: number;
 	style: TitleStyle;
 }): string {
@@ -145,7 +144,6 @@ export function titlePrompt(input: {
 		`at most ${input.maxLength} characters, in the task's language. ${style}`,
 		"No quotes, no trailing period, no preamble. Do not answer or act on the task. Use no tools.",
 		"",
-		...(input.alertTitle ? [`Alert: ${input.alertTitle.slice(0, 300)}`] : []),
 		"Task:",
 		input.first.slice(0, 2000),
 	].join("\n");

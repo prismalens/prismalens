@@ -117,13 +117,6 @@ describe("HarnessModelsService (#639)", () => {
 		expect(service.modelsFor("claude-code").entries.map((m) => m.id)).toEqual(["new"]);
 	});
 
-	it("marks bundled catalogue entries with the endpoint note, and never the agent's own list", () => {
-		const note = "Claude Code’s ANTHROPIC_BASE_URL points at another endpoint than Anthropic’s, so these bundled models may not be served there.";
-		expect(service.modelsFor("claude-code", undefined, note).endpointNote).toBe(note);
-		service.remember("claude-code", [{ id: "sonnet", name: "Sonnet" }]);
-		expect(service.modelsFor("claude-code", undefined, note).endpointNote).toBeUndefined();
-	});
-
 	it("says nothing was checked until a check answers, then what the harness reported (R4.2, R4.3)", () => {
 		expect(service.checked("codex")).toBeNull();
 		service.rememberCheck("codex", {

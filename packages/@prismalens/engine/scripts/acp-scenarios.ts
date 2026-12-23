@@ -54,7 +54,6 @@ const DEFAULT_PROMPT_MS = 120_000;
 
 export const CONTEXT: InvestigationContext = {
 	mode: "project-chat",
-	alerts: [],
 	thread: { subject: "none" },
 };
 
@@ -550,65 +549,6 @@ export function gatewayProblem(
 		if (i < 0)
 			return `no ${w.ok ? "successful" : "failed"} ${w.name}${w.outputHas ? ` answering "${w.outputHas}"` : ""} after call ${at}; saw ${calls.map((c) => `${c.name}${c.isError ? "!" : ""}`).join(",") || "no PrismaLens call"}`;
 		at = i + 1;
-	}
-	const ids = (type: "evidence" | "hypothesis") =>
-		events.flatMap((e) =>
-			e.kind === "finding_recorded" &&
-			e.finding.type === type &&
-			(e.finding.type === "evidence"
-				? e.finding.observation.trim() && e.finding.quote.trim()
-				: e.finding.statement.trim())
-				? [e.finding.id]
-				: [],
-		);
-	for (const [type, wanted] of [
-		["evidence", want.records?.evidence],
-		["hypothesis", want.records?.hypotheses],
-	] as const)
-		for (const id of wanted ?? [])
-			if (!ids(type).includes(id))
-				return `no recorded ${type} "${id}" (saw ${ids(type).join(",") || "none"})`;
-	for (const [id, words] of Object.entries(want.evidenceHas ?? {})) {
-		const found = events.find(
-			(e) =>
-				e.kind === "finding_recorded" &&
-				e.finding.type === "evidence" &&
-				e.finding.id === id,
-		);
-		if (
-			found?.kind !== "finding_recorded" ||
-			found.finding.type !== "evidence" ||
-			!found.finding.observation.includes(words)
-		)
-			return `evidence "${id}" does not hold "${words}"`;
-	}
-	const finding = (type: "evidence" | "hypothesis", id: string) =>
-		events.flatMap((e) =>
-			e.kind === "finding_recorded" &&
-			e.finding.type === type &&
-			e.finding.id === id
-				? [e.finding]
-				: [],
-		)[0];
-	for (const [id, quote] of Object.entries(want.evidenceQuote ?? {})) {
-		const f = finding("evidence", id);
-		if (f?.type !== "evidence" || f.quote !== quote)
-			return `evidence "${id}" quote is not ${JSON.stringify(quote)}`;
-	}
-	for (const [id, source] of Object.entries(want.evidenceSource ?? {})) {
-		const f = finding("evidence", id);
-		if (f?.type !== "evidence" || f.source !== source)
-			return `evidence "${id}" source is not ${JSON.stringify(source)}`;
-	}
-	for (const [id, is] of Object.entries(want.hypothesisIs ?? {})) {
-		const f = finding("hypothesis", id);
-		if (
-			f?.type !== "hypothesis" ||
-			f.status !== is.status ||
-			(is.statement !== undefined && f.statement !== is.statement) ||
-			JSON.stringify(f.evidenceIds) !== JSON.stringify(is.evidenceIds)
-		)
-			return `hypothesis "${id}" is not ${JSON.stringify(is)}`;
 	}
 	const titles = events.flatMap((e) =>
 		e.kind === "artifact_published" ? [e.artifact.title] : [],

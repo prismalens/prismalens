@@ -292,6 +292,12 @@ export class HarnessModelsService {
 		this.runtimes.delete(id);
 	}
 
+	/** Drops everything kept for a removed login, its model options included. */
+	drop(id: string): void {
+		this.forget(id);
+		this.options.delete(id);
+	}
+
 	/** Every kept check with its runtime and offered models, for the HARNESS_CHECKS row. */
 	snapshot(): ChecksSnapshot {
 		const agents: ChecksSnapshot["agents"] = {};
@@ -408,11 +414,10 @@ export class HarnessModelsService {
 		};
 	}
 
-	/** `endpointNote` marks the bundled entries only: the agent's own list is what its endpoint offers. */
+	/** The agent's own list once it has offered one, else the bundled catalogue. */
 	modelsFor(
 		id: HarnessId,
 		catalogue = this.catalogue(),
-		endpointNote?: string | null,
 	): HarnessStatus["models"] {
 		const vendor = HARNESS_REGISTRY[id].vendor;
 		return (
@@ -420,7 +425,6 @@ export class HarnessModelsService {
 				source: "catalogue",
 				state: "unknown",
 				asOf: catalogue.updatedAt,
-				...(endpointNote ? { endpointNote } : {}),
 				entries: catalogueModels(catalogue, id).map((m) => ({
 					id: m.id,
 					name: m.name,

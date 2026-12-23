@@ -30,11 +30,6 @@ const VIEWS: Record<TranscriptItem["kind"], FoldView> = {
 		why: "A call the run's level answered without asking.",
 	},
 	tools: { class: "work", level: "item", why: "Tool rows and their output." },
-	finding: {
-		class: "work",
-		level: "item",
-		why: "Evidence or a suspect recorded mid-turn.",
-	},
 	gateway: { class: "work", level: "item", why: "A PrismaLens tool call." },
 	thought: { class: "work", level: "item", why: "Thinking time." },
 	subagent: { class: "work", level: "item", why: "A sub-agent's steps." },

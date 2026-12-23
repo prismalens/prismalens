@@ -47,13 +47,11 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 		harness: null,
 		model: null,
 		effort: null,
-		hasReport: false,
 		startedAt: new Date().toISOString(),
 		completedAt: state.status === "running" ? null : new Date().toISOString(),
 		summary: null,
 		rootCause: null,
 		rootCauseCategory: null,
-		report: null,
 		error: null,
 		liveTurn: state.status === "running" ? "answer" : null,
 		workspace: {

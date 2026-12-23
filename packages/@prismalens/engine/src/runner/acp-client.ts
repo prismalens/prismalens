@@ -6,7 +6,6 @@ import type {
 	InitializeResponse,
 	LoadSessionResponse,
 	NewSessionResponse,
-	RequestPermissionRequest,
 	SessionUpdate,
 	StopReason,
 	ToolCallStatus,
@@ -21,7 +20,6 @@ import type {
 	Artifact,
 	AskWhy,
 	PermissionAskOutcome,
-	RecordedFinding,
 	RunFailure,
 	TurnUsage,
 } from "@prismalens/contracts/schemas";
@@ -112,8 +110,6 @@ export type AcpStreamItem =
 	| { kind: "nudge" }
 	/** The run's gateway saw the agent call one of PrismaLens's tools (#848). */
 	| { kind: "harness_tool_call"; call: GatewayCall }
-	/** The agent recorded evidence or a hypothesis through the gateway (#930). */
-	| { kind: "harness_finding"; finding: RecordedFinding }
 	/** The agent published an HTML artifact through the gateway (#871). */
 	| { kind: "harness_artifact"; artifact: Artifact }
 	/** The agent asked a question or for input through `elicitation/create` (#1024). */
@@ -1626,7 +1622,7 @@ export class AcpSession {
 	inject(
 		item: Extract<
 			AcpStreamItem,
-			{ kind: "harness_tool_call" | "harness_finding" | "harness_artifact" }
+			{ kind: "harness_tool_call" | "harness_artifact" }
 		>,
 	): void {
 		this.push(item);

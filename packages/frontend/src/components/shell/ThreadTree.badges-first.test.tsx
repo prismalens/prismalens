@@ -60,7 +60,6 @@ const thread = (over: Partial<ThreadRow> & { state?: unknown }): ThreadRow =>
 
 const one = (t: ThreadRow): ThreadUnit => ({
 	section: "active",
-	incident: null,
 	threads: [t],
 });
 
