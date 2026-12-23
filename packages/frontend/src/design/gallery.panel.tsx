@@ -18,6 +18,7 @@ import {
 } from "@/components/kit/details-registry";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { Loading, Problem } from "@/components/shared/State";
+import type { AppCtx } from "@/components/shell/app.actions";
 import type {
 	DiffFileCtx,
 	DiffLineCtx,
@@ -423,6 +424,7 @@ const PANE_TOOLS: PaneTool[] = PANEL_TABS.flatMap(
 					id,
 					label,
 					icon,
+					action: offer.action,
 					keys: bindingOf(offer.action),
 					...(id === "terminal"
 						? {
@@ -523,6 +525,18 @@ const OPEN_ROWS: OpenRow[] = PANE_TOOLS.map(({ label, ...t }) => ({
 	state: OPEN_STATES[t.id],
 	run: noopFile,
 }));
+
+const OPEN_CTX: AppCtx = {
+	facts: {
+		is: {
+			paneBrowser: true,
+			paneChanges: true,
+			paneFiles: true,
+			panePulls: true,
+			paneSubagents: true,
+		},
+	},
+};
 
 const TAB_ROW: OpenAsk[] = [
 	{ type: "changes", from: "plus" },
@@ -694,7 +708,7 @@ export const panelGallery: GallerySection[] = [
 		render: () => (
 			<div className="flex h-[260px] justify-start">
 				<PanelPlus
-					ctx={{ facts: {} }}
+					ctx={OPEN_CTX}
 					rows={OPEN_ROWS}
 					open
 					onOpenChange={noopFile}

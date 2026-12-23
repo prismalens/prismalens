@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { type LucideIcon, Plus } from "lucide-react";
-import { Menu } from "@/components/kit/Menu";
-import { isMac, keyText } from "@/components/kit/menu-entries";
-import { Surface } from "@/components/kit/Surface";
+import type { ActionId } from "@/components/kit/actions";
+import { isMac, keyText, type RowDress } from "@/components/kit/menu-entries";
+import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
 import type { AppCtx } from "@/components/shell/app.actions";
 import { toast } from "@/hooks/use-toast";
@@ -14,6 +14,8 @@ import type { OpenState } from "./open-state";
 /** One type the panel can open. */
 export interface OpenRow {
 	id: string;
+	/** The registered action that opens it, which is its row in the + menu. */
+	action: ActionId;
 	name: string;
 	icon: LucideIcon;
 	/** The binding that opens it; empty when none does. */
@@ -119,6 +121,21 @@ function OpenCard({ row }: { row: OpenRow }) {
 	);
 }
 
+const dressOf = ({ name, state, unavailable, run }: OpenRow): RowDress => ({
+	label: name,
+	run,
+	why: unavailable?.short,
+	note: state && (
+		<span
+			className={cn("flex items-center gap-1.5", state.tone ?? "text-text-2")}
+		>
+			{state.mark}
+			<span aria-hidden>{state.count}</span>
+			<span className="sr-only">{state.said}</span>
+		</span>
+	),
+});
+
 /** The `+` after the tabs: the same types as a menu. */
 export function PanelPlus({
 	ctx,
@@ -134,35 +151,13 @@ export function PanelPlus({
 	return (
 		<Surface id="pane.open" ctx={ctx}>
 			<span className="flex shrink-0" tabIndex={-1}>
-				<Menu
-					label="Open a tab"
+				<SurfaceMore
+					id="pane.open"
+					ctx={ctx}
 					align="start"
 					open={open}
 					onOpenChange={onOpenChange}
-					entries={rows.map(({ state, unavailable, ...r }) => ({
-						id: r.id,
-						label: r.name,
-						icon: r.icon,
-						keys: r.keys,
-						onSelect: r.run,
-						...(unavailable ? { disabled: true, why: unavailable.short } : {}),
-						...(state
-							? {
-									note: (
-										<span
-											className={cn(
-												"flex items-center gap-1.5",
-												state.tone ?? "text-text-2",
-											)}
-										>
-											{state.mark}
-											<span aria-hidden>{state.count}</span>
-											<span className="sr-only">{state.said}</span>
-										</span>
-									),
-								}
-							: {}),
-					}))}
+					dress={Object.fromEntries(rows.map((r) => [r.action, dressOf(r)]))}
 					trigger={
 						<button
 							type="button"

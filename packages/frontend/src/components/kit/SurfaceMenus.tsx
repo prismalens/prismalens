@@ -2,9 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { type ReactNode, useEffect } from "react";
-import type { SurfaceCtx, SurfaceId } from "./actions";
+import type { ActionId, SurfaceCtx, SurfaceId } from "./actions";
 import type { Handoff, Press } from "./Menu";
 import { ContextMenuAt, Menu } from "./MenuImpl";
+import type { RowDress } from "./menu-entries";
 import { surfaceById, surfaceEntries } from "./registry";
 import { contextIds } from "./surface-menus";
 
@@ -57,11 +58,13 @@ export function SurfaceMoreMenu<S extends SurfaceId>({
 	defaultOpen,
 	handoff,
 	lead = [],
+	dress,
 }: {
 	id: S;
 	ctx: SurfaceCtx<S>;
 	/** Sections of other objects before this surface's rows: a thread before its incident. */
 	lead?: readonly SurfaceSection[];
+	dress?: Partial<Record<ActionId, RowDress>>;
 	trigger: (label: string) => ReactNode;
 	side?: "top" | "bottom";
 	align?: "start" | "end";
@@ -79,7 +82,7 @@ export function SurfaceMoreMenu<S extends SurfaceId>({
 					...surfaceEntries(sec.id, "more", sec.ctx),
 					{ id: `sep-lead-${i}`, separator: true as const },
 				]),
-				...surfaceEntries(id, "more", ctx),
+				...surfaceEntries(id, "more", ctx, dress),
 			]}
 			side={side}
 			align={align}

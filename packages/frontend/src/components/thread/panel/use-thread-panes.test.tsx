@@ -87,16 +87,18 @@ describe("useThreadPanes", () => {
 	});
 
 	it.each([null, "Project"])(
-		"lists the six offered types with their label and keys on a thread about %s",
+		"lists the six offered types with their label, keys and action on a thread about %s",
 		async (subject) => {
 			const { result } = await mount({ subject, workspace: true });
-			expect(result.current.tools.map((t) => [t.id, t.label, t.keys])).toEqual([
-				["browser", "Browser", "Alt+4"],
-				["terminal", "Terminal", "Ctrl+`"],
-				["changes", "Changes", "Alt+2"],
-				["files", "Files", "Alt+3"],
-				["pull-requests", "Pull requests", "Alt+1"],
-				["sub-agents", "Sub-agents", "Alt+5"],
+			expect(
+				result.current.tools.map((t) => [t.id, t.label, t.keys, t.action]),
+			).toEqual([
+				["browser", "Browser", "Alt+4", "app.paneBrowser"],
+				["terminal", "Terminal", "Ctrl+`", "app.terminal"],
+				["changes", "Changes", "Alt+2", "app.paneChanges"],
+				["files", "Files", "Alt+3", "app.paneFiles"],
+				["pull-requests", "Pull requests", "Alt+1", "app.panePulls"],
+				["sub-agents", "Sub-agents", "Alt+5", "app.paneSubagents"],
 			]);
 		},
 	);

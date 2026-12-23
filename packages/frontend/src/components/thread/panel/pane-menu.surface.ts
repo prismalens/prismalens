@@ -10,8 +10,6 @@ const ROWS = [
 	"app.paneFiles",
 	"app.panePulls",
 	"app.paneSubagents",
-	"-",
-	"app.reopenTab",
 ] as const;
 
 /** The panel's `+`: a click opens the types with their state, a right-click these rows. */
@@ -19,7 +17,7 @@ export const paneOpen = defineSurface({
 	id: "pane.open",
 	object: "app",
 	label: "Open a tab",
-	menus: { context: ROWS, more: ROWS },
+	menus: { context: [...ROWS, "-", "app.reopenTab"], more: ROWS },
 	states: { default: "pane-menu", phone: "pane-menu", empty: "pane-new-tab" },
 	marks: [],
 	data: [

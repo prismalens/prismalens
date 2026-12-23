@@ -1179,7 +1179,7 @@ export function ThreadPage({ id }: { id: string }) {
 				to: ".",
 				search: (s: Record<string, unknown>) => ({ ...s, box: undefined }),
 				replace: true,
-			} as never),
+			}),
 	});
 	const backToBox = () => setFocusSignal((n) => n + 1);
 	/** One tab's body: the thing itself, wherever its tab sits. */

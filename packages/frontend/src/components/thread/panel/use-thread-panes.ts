@@ -3,6 +3,7 @@
 
 import type { LucideIcon } from "lucide-react";
 import { useCallback, useMemo } from "react";
+import type { ActionId } from "@/components/kit/actions";
 import { useAppCommand } from "@/lib/app-commands";
 import { bindingOf } from "@/lib/shortcuts";
 import { terminalStore } from "@/lib/terminal/store";
@@ -17,6 +18,7 @@ export interface PaneTool {
 	id: PanelTabId;
 	label: string;
 	icon: LucideIcon;
+	action: ActionId;
 	/** The binding that opens it. */
 	keys: string;
 	/** Set when it cannot open here: why, what to do, and the why in three words for a menu row. */
@@ -76,6 +78,7 @@ export function useThreadPanes(o: {
 				id,
 				label,
 				icon,
+				action: offer.action,
 				keys: bindingOf(offer.action),
 				...(why ? { unavailable: why } : {}),
 			};

@@ -5,6 +5,17 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { isPending } from "./admission";
 
+/** What the page that draws a surface's menu adds to one of its rows. */
+export interface RowDress {
+	label?: string;
+	/** Its live state as a mark and a count. */
+	note?: ReactNode;
+	/** Set, the row is listed though its action cannot run here, and says this. */
+	why?: string;
+	/** Runs in place of the action, when this page has its own way to do it. */
+	run?: () => void;
+}
+
 /** A menu row is an icon and a verb, nothing under it (pattern sheet §0.3). */
 export type MenuEntry =
 	| {

@@ -14,9 +14,10 @@ import {
 } from "react";
 import { useAfterFirstContent } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
-import type { SurfaceCtx, SurfaceId } from "./actions";
+import type { ActionId, SurfaceCtx, SurfaceId } from "./actions";
 import { setActiveSurface } from "./active-surface";
 import { focusable, type Press, Pressed, useContextTrigger } from "./Menu";
+import type { RowDress } from "./menu-entries";
 import { useRegistry } from "./registry-load";
 import type { SurfaceSection } from "./SurfaceMenus";
 import { contextIds } from "./surface-menus";
@@ -87,11 +88,14 @@ export function SurfaceMore<S extends SurfaceId>({
 	open,
 	onOpenChange,
 	lead,
+	dress,
 }: {
 	id: S;
 	ctx: SurfaceCtx<S>;
 	/** Other objects' sections first, as an incident thread's header shows its thread's. */
 	lead?: readonly SurfaceSection[];
+	/** Live state, or why it cannot run here, for some of the rows. */
+	dress?: Partial<Record<ActionId, RowDress>>;
 	/** A custom trigger; the default is the kit's ⋯ button. */
 	trigger?: ReactNode;
 	className?: string;
@@ -140,6 +144,7 @@ export function SurfaceMore<S extends SurfaceId>({
 				defaultOpen={pressed || undefined}
 				handoff={handoff}
 				lead={lead}
+				dress={dress}
 			/>
 		</Suspense>
 	);

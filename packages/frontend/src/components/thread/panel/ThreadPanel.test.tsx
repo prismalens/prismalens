@@ -263,6 +263,59 @@ describe("ThreadPanel: the empty panel", () => {
 	});
 });
 
+describe("ThreadPanel: the + menu", () => {
+	const items = (page: Mounted) =>
+		page.all('[role="menuitem"]').map((el) => el.dataset.testid);
+	const SIX = [
+		"menu-paneBrowser",
+		"menu-terminal",
+		"menu-paneChanges",
+		"menu-paneFiles",
+		"menu-panePulls",
+		"menu-paneSubagents",
+	];
+	const press = (page: Mounted, type: "pointerdown" | "contextmenu") =>
+		step(async () => {
+			page
+				.one('[data-testid="panel-plus"]')
+				.dispatchEvent(
+					type === "pointerdown"
+						? new PointerEvent(type, { bubbles: true, button: 0 })
+						: new MouseEvent(type, { bubbles: true, cancelable: true }),
+				);
+			await vi.dynamicImportSettled();
+		});
+
+	it("lists the six types, and those with no code say so", async () => {
+		const page = await mount({ worktree: false });
+		await page.show({ panel: "browser" });
+		await press(page, "pointerdown");
+		expect(items(page)).toEqual(SIX);
+		expect(page.one('[data-testid="menu-paneChanges-why"]').textContent).toBe(
+			"No code here",
+		);
+		expect(page.one('[data-testid="menu-paneFiles-why"]').textContent).toBe(
+			"No code here",
+		);
+	});
+
+	it.each([
+		["pointerdown", "leaves Reopen closed tab out of the menu", SIX],
+		[
+			"contextmenu",
+			"offers Reopen closed tab on a right-click",
+			[...SIX, "menu-reopenTab"],
+		],
+	] as const)("%s after a closed tab %s", async (type, _, expected) => {
+		const page = await mount();
+		await page.show({ panel: "browser" });
+		await page.show({ panel: "files" });
+		await page.click('[data-testid="panel-tab-close"]');
+		await press(page, type);
+		expect(items(page)).toEqual(expected);
+	});
+});
+
 describe("ThreadPanel: a tab's menu", () => {
 	/** Four tabs, in the order Browser, Changes, Files, Pull requests. */
 	async function four() {

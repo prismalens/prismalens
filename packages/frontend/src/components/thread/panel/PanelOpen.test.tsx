@@ -29,6 +29,7 @@ function rows() {
 	const list: OpenRow[] = [
 		{
 			id: "changes",
+			action: "app.paneChanges",
 			name: "Changes",
 			icon: FileCode2,
 			keys: "Alt+2",
@@ -40,6 +41,7 @@ function rows() {
 		},
 		{
 			id: "files",
+			action: "app.paneFiles",
 			name: "Files",
 			icon: FolderTree,
 			keys: "Alt+3",
@@ -49,6 +51,7 @@ function rows() {
 		},
 		{
 			id: "browser",
+			action: "app.paneBrowser",
 			name: "Browser",
 			icon: Globe,
 			keys: "Mod+B",
@@ -142,12 +145,15 @@ describe("PanelEmpty", () => {
 	});
 });
 
-async function menu() {
+/** The facts of the types that can open here; an unavailable one has none. */
+const CAN = { is: { paneBrowser: true, paneChanges: true } };
+
+async function menu(list?: OpenRow[], facts: AppCtx["facts"] = CAN) {
 	const made = rows();
 	await renderWithApp(
 		<PanelPlus
-			ctx={{} as AppCtx}
-			rows={made.list}
+			ctx={{ facts } as AppCtx}
+			rows={list ?? made.list}
 			open
 			onOpenChange={() => {}}
 		/>,
@@ -158,25 +164,75 @@ async function menu() {
 	return made;
 }
 
+const items = () => [
+	...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+];
+const ids = () => items().map((el) => el.dataset.testid);
+
 describe("PanelPlus", () => {
+	it("lists the six types in the registered order, whatever order the rows come in", async () => {
+		const six = [
+			["app.paneSubagents", "Sub-agents"],
+			["app.panePulls", "Pull requests"],
+			["app.paneFiles", "Files"],
+			["app.paneChanges", "Changes"],
+			["app.terminal", "Terminal"],
+			["app.paneBrowser", "Browser"],
+		] as const;
+		await menu(
+			six.map(([action, name]) => ({
+				id: name,
+				action,
+				name,
+				icon: Globe,
+				keys: "",
+				run: () => {},
+			})),
+			{
+				is: {
+					paneBrowser: true,
+					terminal: true,
+					paneChanges: true,
+					paneFiles: true,
+					panePulls: true,
+					paneSubagents: true,
+					reopenTab: true,
+				},
+			},
+		);
+		expect(ids()).toEqual([
+			"menu-paneBrowser",
+			"menu-terminal",
+			"menu-paneChanges",
+			"menu-paneFiles",
+			"menu-panePulls",
+			"menu-paneSubagents",
+		]);
+		expect(items().map((el) => el.querySelector("span")?.textContent)).toEqual([
+			"Browser",
+			"Terminal",
+			"Changes",
+			"Files",
+			"Pull requests",
+			"Sub-agents",
+		]);
+	});
+
 	it("lists the rows as a menu, with each available row's state read out", async () => {
 		await menu();
+		expect(ids()).toEqual([
+			"menu-paneBrowser",
+			"menu-paneChanges",
+			"menu-paneFiles",
+		]);
 		expect(
-			[...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(
-				(el) => el.dataset.testid,
-			),
-		).toEqual(["menu-changes", "menu-files", "menu-browser"]);
-		expect(find("menu-changes").querySelector(".sr-only")?.textContent).toBe(
-			"7 lines added, 2 removed",
-		);
-		expect(find("menu-browser").querySelector(".sr-only")?.textContent).toBe(
-			"2 failed",
-		);
+			find("menu-paneChanges").querySelector(".sr-only")?.textContent,
+		).toBe("7 lines added, 2 removed");
+		const browser = find("menu-paneBrowser");
+		expect(browser.querySelector(".sr-only")?.textContent).toBe("2 failed");
+		expect(browser.querySelector('[data-testid="mark"]')).not.toBeNull();
 		expect(
-			find("menu-browser").querySelector('[data-testid="mark"]'),
-		).not.toBeNull();
-		expect(
-			find("menu-browser")
+			browser
 				.querySelector(".sr-only")
 				?.parentElement?.classList.contains("text-danger"),
 		).toBe(true);
@@ -184,9 +240,9 @@ describe("PanelPlus", () => {
 
 	it("disables an unavailable row with the short reason and no state", async () => {
 		const { run } = await menu();
-		const row = find("menu-files");
+		const row = find("menu-paneFiles");
 		expect(row.getAttribute("aria-disabled")).toBe("true");
-		expect(find("menu-files-why").textContent).toBe("No code here");
+		expect(find("menu-paneFiles-why").textContent).toBe("No code here");
 		expect(row.querySelector(".sr-only")).toBe(null);
 		await act(async () => row.click());
 		expect(run.files.mock.calls.length).toBe(0);
@@ -194,7 +250,7 @@ describe("PanelPlus", () => {
 
 	it("runs the row a person picks", async () => {
 		const { run } = await menu();
-		await act(async () => find("menu-changes").click());
+		await act(async () => find("menu-paneChanges").click());
 		expect(run.changes.mock.calls.length).toBe(1);
 		expect(run.browser.mock.calls.length).toBe(0);
 	});

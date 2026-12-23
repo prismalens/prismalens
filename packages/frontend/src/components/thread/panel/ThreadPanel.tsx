@@ -117,10 +117,11 @@ export function ThreadPanel(props: ThreadPanelProps) {
 
 	const states = openStates({ totals, facts, shells: shells.length });
 	const rows: OpenRow[] = tools.map(
-		({ id, label, icon, keys, unavailable }) => ({
+		({ id, label, icon, action, keys, unavailable }) => ({
 			id,
 			name: label,
 			icon,
+			action,
 			keys,
 			...(states[id] ? { state: states[id] } : {}),
 			...(unavailable ? { unavailable } : {}),
