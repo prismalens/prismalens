@@ -61,10 +61,14 @@ async function objectTexts(
 	return texts;
 }
 
-/** The store's finished operations, in the order they ran. */
+/**
+ * The store's finished operations, in the order they ran. A record from before places were kept
+ * has none and is left out, unless it is `known` to have run at `afterSeq` (#1697).
+ */
 export async function finishedOps(
 	store: SnapshotStore,
 	refs: StoreRefs,
+	known?: { op: string; afterSeq: number },
 ): Promise<FinishedOp[]> {
 	const found = [...refs.ops].flatMap(([op, r]) => {
 		const [meta, backup, after, receipt] = [
@@ -88,7 +92,15 @@ export async function finishedOps(
 			const place = JSON.parse(
 				commit.slice(commit.indexOf("\n\n") + 2),
 			) as Partial<OpPlace>;
-			const { afterTurn, order } = place;
+			const { afterTurn, order } =
+				place.order === undefined && known?.op === op
+					? {
+							afterTurn:
+								refs.turns.findLast((t) => t.seq <= known.afterSeq)?.seq ?? -1,
+							// Every operation with a place ran later, and its order is at least 1.
+							order: 0,
+						}
+					: place;
 			if (afterTurn === undefined || order === undefined) return [];
 			const receipt = JSON.parse(texts[i * 2 + 1] as string) as ReceiptRow[];
 			return [{ op, backup, after, afterTurn, order, receipt }];

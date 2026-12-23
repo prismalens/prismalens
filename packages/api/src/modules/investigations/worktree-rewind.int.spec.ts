@@ -1059,6 +1059,48 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 		expect([read("a.txt"), read("b.txt")]).toEqual([A1, null]);
 	}, CHAIN_MS);
 
+	/** Rewrites an operation's meta as a version that kept no place among the turns wrote it. */
+	const withoutPlace = async (op: string) => {
+		const { git: run } = await store();
+		const ref = `refs/pl/op/${op}/meta`;
+		const { afterTurn, order, ...meta } = JSON.parse(await run(["log", "-1", "--format=%B", ref]));
+		if (afterTurn === undefined || order === undefined) throw new Error("the meta held no place");
+		const tree = (await run(["rev-parse", `${ref}^{tree}`])).trim();
+		const commit = (await run(["commit-tree", tree, "-m", JSON.stringify(meta)])).trim();
+		await run(["update-ref", ref, commit]);
+	};
+
+	it("Undo of a rewind whose record has no place among the turns restores its backup, and keeps a file the user saved since", async () => {
+		await turn(2, () => {
+			put("a.txt", A1);
+			put("b.txt", NEW);
+			put("agent.txt", NEW);
+		});
+		const a = await rewindTo(1, [{ seq: 3, paths: ["a.txt", "b.txt", "agent.txt"] }]);
+		await withoutPlace(a.op);
+		await turn(11, () => put("a.txt", A2));
+		put("agent.txt", "saved by hand\n");
+
+		const u = await undoOf(a.op, 10);
+
+		expect([u.reverted, u.kept]).toEqual([["a.txt", "b.txt"], [{ path: "agent.txt", why: "yours" }]]);
+		expect([read("a.txt"), read("b.txt"), read("agent.txt")]).toEqual([A1, NEW, "saved by hand\n"]);
+	}, CHAIN_MS);
+
+	it("Undo of a rewind whose record has no place counts a later rewind's writes as after it, with no turn between", async () => {
+		await turn(2, () => put("b.txt", NEW));
+		await turn(6, () => put("a.txt", A1));
+		const a = await rewindTo(5, [{ seq: 7, paths: ["a.txt"] }]);
+		await withoutPlace(a.op);
+		const b = await rewindTo(1, [{ seq: 3, paths: ["b.txt"] }]);
+		expect([b.reverted, read("a.txt"), read("b.txt")]).toEqual([["b.txt"], A0, null]);
+
+		const u = await undoOf(a.op, 10);
+
+		expect([u.reverted, u.kept]).toEqual([["a.txt", "b.txt"], []]);
+		expect([read("a.txt"), read("b.txt")]).toEqual([A1, NEW]);
+	}, CHAIN_MS);
+
 	it("a rewind further back sets back what the turn after an earlier rewind changed", async () => {
 		await turn(2, () => put("b.txt", NEW));
 		await turn(6, () => put("a.txt", A1));

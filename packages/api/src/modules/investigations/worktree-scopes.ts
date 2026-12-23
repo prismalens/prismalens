@@ -1704,7 +1704,10 @@ export async function undoRewindFiles(
 		return { state: "refused", repo: repoName, reason: "gone", paths: [] };
 	return withStoreLock(store.gitDir, async () => {
 		const refs = await storeRefs(store);
-		const ops = await finishedOps(store, refs);
+		const ops = await finishedOps(store, refs, {
+			op: o.of,
+			afterSeq: o.afterSeq,
+		});
 		const of = ops.find((x) => x.op === o.of);
 		if (!of)
 			return {
