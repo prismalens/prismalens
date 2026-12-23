@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import type { LaunchPlan } from "@prismalens/agent-host";
 import { EventSourceParserStream } from "eventsource-parser/stream";
+import * as clock from "../clock.js";
 
 /** A loopback port free now, and a password for the agent's own server on it. */
 export async function permissionServer(): Promise<{
@@ -95,7 +96,7 @@ export class SessionRules {
 		this.following = true;
 		if (this.stop.signal.aborted) throw stopped();
 		const connect = new AbortController();
-		const timer = setTimeout(() => connect.abort(), 10_000);
+		const timer = clock.setTimeout(() => connect.abort(), 10_000);
 		const res = await fetch(
 			`${this.plan.url}/event?directory=${encodeURIComponent(this.cwd)}`,
 			{
@@ -109,7 +110,7 @@ export class SessionRules {
 					? new Error("the agent's event stream did not answer in 10s")
 					: error;
 			})
-			.finally(() => clearTimeout(timer));
+			.finally(() => clock.clearTimeout(timer));
 		if (!res.ok || !res.body)
 			throw new Error(`the agent's event stream refused (HTTP ${res.status})`);
 		void this.read(res.body);

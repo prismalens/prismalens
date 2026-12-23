@@ -2281,7 +2281,8 @@ async function* sessionRun(
 						if (session.sessionId) await delivered(session.sessionId, sent);
 					}
 				}
-				if (rulesFailed)
+				// A turn that already failed keeps its own cause; the agent exiting also ends the stream.
+				if (rulesFailed && "stop" in end)
 					return yield* ended({
 						error: `${label}: ${(rulesFailed as Error).message}`,
 					});
