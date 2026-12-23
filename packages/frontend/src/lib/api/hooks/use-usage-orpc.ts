@@ -46,18 +46,16 @@ export function useLimitReadsOnOpen(
 	const [reading, setReading] = useState<readonly string[]>([]);
 	const { mutate } = useMutation({
 		...orpc.usage.readLimits.mutationOptions(),
-		onSettled: () =>
-			client.invalidateQueries({ queryKey: orpc.usage.limits.key() }),
+		// Per-call callbacks fire only for the latest mutate; this one runs for every read.
+		onSettled: (_d, _e, { agent }) => {
+			setReading((r) => r.filter((a) => a !== agent));
+			return client.invalidateQueries({ queryKey: orpc.usage.limits.key() });
+		},
 	});
 	const refresh = useCallback(
 		(agent: string) => {
 			setReading((r) => (r.includes(agent) ? r : [...r, agent]));
-			mutate(
-				{ agent },
-				{
-					onSettled: () => setReading((r) => r.filter((a) => a !== agent)),
-				},
-			);
+			mutate({ agent });
 		},
 		[mutate],
 	);
