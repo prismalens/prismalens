@@ -139,6 +139,7 @@ export class SettingsService {
 			// No relation reaches it: it holds PR URLs, account names and text hashes (#1179).
 			await tx.prOwnWrite.deleteMany({});
 			await tx.investigation.deleteMany({});
+			await tx.threadBatch.deleteMany({});
 			await tx.attachment.deleteMany({});
 		});
 		removeAllAttachmentFiles();
@@ -160,6 +161,7 @@ export class SettingsService {
 			// No relation reaches it: it holds PR URLs, account names and text hashes (#1179).
 			await tx.prOwnWrite.deleteMany({});
 			await tx.investigation.deleteMany({});
+			await tx.threadBatch.deleteMany({});
 			await tx.attachment.deleteMany({});
 			// Integrations
 			await tx.connection.deleteMany({});

@@ -53,6 +53,8 @@ const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
 
 const plural = (n: number, one: string, many = `${one}s`) =>
 	`${n} ${n === 1 ? one : many}`;
+/** Why a folder the person chose stays: PrismaLens never touches it. */
+export const OWN_FOLDER = "Your own folder: left as it is";
 const NOTHING_ENDED: Ended = { wakes: 0, watches: 0, crons: 0, cronNames: [] };
 
 /**
@@ -394,7 +396,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
  * Per directory the thread worked in: removed when clean and pushed, kept with why
  * otherwise. The user's own checkout is never touched; only its lease is released.
  */
-async function worktreeVerdicts(row: {
+export async function worktreeVerdicts(row: {
 	id: string;
 	workspace: string | null;
 }): Promise<WorktreeVerdict[]> {
@@ -410,7 +412,7 @@ async function worktreeVerdicts(row: {
 				threadId: row.id,
 				dir,
 				action: "keep",
-				reason: "Your own folder: left as it is",
+				reason: OWN_FOLDER,
 			});
 			continue;
 		}

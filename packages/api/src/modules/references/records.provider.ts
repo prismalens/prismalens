@@ -193,6 +193,7 @@ export class RecordsProvider implements ReferenceProvider {
 					(filter) =>
 						this.prisma.investigation.findMany({
 							where: {
+								deleteAt: null,
 								...(filter && like ? { title: like } : {}),
 								...(ctx.threadId ? { id: { not: ctx.threadId } } : {}),
 							},
@@ -208,7 +209,10 @@ export class RecordsProvider implements ReferenceProvider {
 						}),
 					(skip) =>
 						this.prisma.investigation.findMany({
-							where: ctx.threadId ? { id: { not: ctx.threadId } } : {},
+							where: {
+								deleteAt: null,
+								...(ctx.threadId ? { id: { not: ctx.threadId } } : {}),
+							},
 							orderBy: { updatedAt: "desc" },
 							skip,
 							take: SCAN_PAGE,

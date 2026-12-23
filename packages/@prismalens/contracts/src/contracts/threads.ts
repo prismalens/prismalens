@@ -10,6 +10,7 @@ import {
 	AttachmentSchema,
 	AutoSettleResponseSchema,
 	ContinueSubagentSchema,
+	CountThreadBatchSchema,
 	DeleteCronJobSchema,
 	FixPreviewSchema,
 	FixThreadInputSchema,
@@ -60,6 +61,9 @@ import {
 	StartThreadResponseSchema,
 	StartThreadSchema,
 	ThreadAsksSchema,
+	ThreadBatchCountSchema,
+	ThreadBatchIdSchema,
+	ThreadBatchResultSchema,
 	ThreadContextSchema,
 	ThreadCronSchema,
 	ThreadFeedQuerySchema,
@@ -74,6 +78,8 @@ import {
 	ThreadSettingsSchema,
 	ThreadStatusesInputSchema,
 	ThreadStatusesSchema,
+	UndoableBatchesSchema,
+	UndoThreadBatchResultSchema,
 	UnlinkPullRequestSchema,
 	UploadDraftAttachmentSchema,
 	UploadThreadAttachmentSchema,
@@ -153,6 +159,50 @@ export const threadsContract = {
 		})
 		.input(ThreadIdSchema)
 		.output(z.object({ ok: z.literal(true) })),
+
+	/** Fix and count the threads one action would touch (#1334 L16) */
+	countBatch: oc
+		.route({
+			method: "POST",
+			path: "/threads/batch/count",
+			summary:
+				"Count the threads a stop, settle, archive or delete would touch",
+			tags: ["threads"],
+		})
+		.input(CountThreadBatchSchema)
+		.output(ThreadBatchCountSchema),
+
+	/** Apply a counted batch: each thread gets its own outcome */
+	applyBatch: oc
+		.route({
+			method: "POST",
+			path: "/threads/batch/{batchId}/apply",
+			summary: "Stop, settle, archive or delete the threads a count fixed",
+			tags: ["threads"],
+		})
+		.input(ThreadBatchIdSchema)
+		.output(ThreadBatchResultSchema),
+
+	/** Put back what a settle, archive or delete did, until its deadline */
+	undoBatch: oc
+		.route({
+			method: "POST",
+			path: "/threads/batch/{batchId}/undo",
+			summary: "Undo a settle, archive or delete within its window",
+			tags: ["threads"],
+		})
+		.input(ThreadBatchIdSchema)
+		.output(UndoThreadBatchResultSchema),
+
+	/** Agents' batches a person can still undo */
+	undoableBatches: oc
+		.route({
+			method: "GET",
+			path: "/threads/batch/undoable",
+			summary: "List the bulk changes agents made that can still be undone",
+			tags: ["threads"],
+		})
+		.output(UndoableBatchesSchema),
 
 	/** Message text across threads, newest activity first; `next` walks on past them (#1101 cat 13). */
 	searchMessages: oc

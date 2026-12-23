@@ -52,10 +52,17 @@ import { committedHeads } from "../threads/committed-heads.js";
 import { RewindService } from "../threads/rewind.service.js";
 import { isSettled } from "../threads/settled.js";
 import { fixOf, startedVia } from "../threads/started-via.js";
+import { ThreadBatchService } from "../threads/thread-batch.service.js";
 import { isGrouped, ROOTS_PROJECT } from "../threads/thread-roots.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { actionReason, ThreadsService } from "../threads/threads.service.js";
 import { InboxService } from "../wakes/inbox.service.js";
+import {
+	type BatchArgs,
+	type BatchCall,
+	batchExecutor,
+	bindBatch,
+} from "./batch-actions.js";
 import { PendingActionsService } from "./pending-actions.service.js";
 import { PutOff } from "./put-off.js";
 import {
@@ -68,7 +75,12 @@ import {
 } from "./stop-notices.js";
 import { isDuplicate, TreeIo } from "./tree-io.service.js";
 import { TreeSettings } from "./tree-settings.service.js";
-import { NOT_AGENT_STARTED, threadLink, treeMessageText } from "./tree-text.js";
+import {
+	AGENT_ROLE,
+	AGENT_STARTED,
+	threadLink,
+	treeMessageText,
+} from "./tree-text.js";
 
 export { threadLink };
 
@@ -172,11 +184,6 @@ const ROW = {
 } as const;
 
 const LIVE = [...LIVE_WORKFLOW_STATUSES];
-
-const AGENT_ROLE = {
-	OR: [{ role: null }, { role: { notIn: NOT_AGENT_STARTED } }],
-};
-const AGENT_STARTED = { parentId: { not: null }, ...AGENT_ROLE };
 
 export function nodeState(row: { status: string }): ThreadNodeState {
 	switch (row.status) {
@@ -297,6 +304,7 @@ export class ThreadTreeService
 		@Optional() private readonly inbox?: InboxService,
 		@Optional() private readonly statuses?: ThreadStatusService,
 		@Optional() private readonly rewinds?: RewindService,
+		@Optional() private readonly batches?: ThreadBatchService,
 	) {
 		// The starter's next prompt carries what changed in the threads it started.
 		dispatch.addPromptNote?.((id) => this.statusLine(id));
@@ -321,6 +329,7 @@ export class ThreadTreeService
 				`started ${(value as { link: string }).link}. Nothing comes back by itself: it messages you only if its brief asks it to.`,
 		});
 		this.rewindExecutor();
+		if (batches) actions.register("pl_thread_batch", batchExecutor(batches));
 		actions.register("pl_thread_cancel", {
 			check: (caller, args) =>
 				this.cancelRefusal(caller, (args as { id: string }).id),
@@ -338,6 +347,40 @@ export class ThreadTreeService
 			done: (_args, value) =>
 				`${(value as { link: string }).link} was asked to stop.`,
 		});
+	}
+
+	/** The set an agent's batch names, counted and fixed before the gate (#1334 L16). */
+	async bindBatch(
+		callerId: string,
+		call: BatchCall,
+	): Promise<BatchArgs | Failure> {
+		if (!this.batches)
+			return fail("internal", "Batches are not wired.", "Continue without it.");
+		const ids: string[] = [];
+		for (const name of call.threads ?? []) {
+			const row = await this.resolve(callerId, name);
+			if (!row && isStarter(name)) return NO_STARTER();
+			if (!row || !(await this.canRead(callerId, row.id)))
+				return fail(
+					"not_found",
+					`No thread "${name}" that this thread can read.`,
+					"Pass links from pl_thread_list, or `starter`.",
+				);
+			if (row.id === callerId)
+				return fail(
+					"invalid_input",
+					"A thread can't act on itself here.",
+					"Leave it out, or ask the user.",
+				);
+			ids.push(row.id);
+		}
+		return bindBatch(
+			this.batches,
+			callerId,
+			call,
+			call.threads ? ids : undefined,
+			(id) => this.canRead(callerId, id),
+		);
 	}
 
 	/** The edit an agent asked for, bound to what it was shown (#1193 R11). */
@@ -590,7 +633,7 @@ export class ThreadTreeService
 		if (!row) return null;
 		const starter = row.parentId ? await this.row(row.parentId) : null;
 		const started = await this.prisma.investigation.findMany({
-			where: { parentId: id },
+			where: { parentId: id, deleteAt: null },
 			orderBy: { createdAt: "asc" },
 			select: ROW,
 		});
@@ -695,8 +738,14 @@ export class ThreadTreeService
 		// A plain folder has no commits to branch from, so a new thread would share this thread's folder.
 		const project = await this.prisma.investigation.findUnique({
 			where: { id: callerId },
-			select: { repository: { select: ROOTS_PROJECT } },
+			select: { deleteAt: true, repository: { select: ROOTS_PROJECT } },
 		});
+		if (project?.deleteAt)
+			return fail(
+				"run_ended",
+				"The user deleted this thread.",
+				"Stop starting threads.",
+			);
 		if (project?.repository?.plain && !isGrouped(project.repository))
 			return fail(
 				"invalid_input",

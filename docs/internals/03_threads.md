@@ -16,9 +16,9 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **The engine is a library.** It drives one turn and reports through two outputs: a live stream that may drop events, and a durable store that must not. The backend owns concurrency, retries and what happens between turns. The engine also redacts secrets an agent echoes back and fences untrusted text before it reaches the agent.
 
-**Switching agent or model.** A message to a finished turn is a follow-up, and it can change the agent, model, effort or permission level. `follow-up-route.ts` picks how to continue: reopen the same agent's session, return to another agent's earlier session with only what happened since, or hand off to a fresh session seeded with a summary of the thread. A handoff keeps the thread's permission level. A live turn takes messages but not a switch. The conversation notes a switch only when the agent, model or context changes.
+**Switching agent or model.** A message to a finished turn is a follow-up, and it can change the agent, model, effort or permission level. `follow-up-route.ts` picks how to continue: reopen the same agent's session, return to another agent's earlier session with only what happened since, or hand off to a fresh session seeded with a summary of the thread. A handoff keeps the permission level. A live turn takes messages but not a switch.
 
-**Status is one value.** A thread has one ranked status, computed from open asks, how the agent stopped and what the thread is waiting on. "Settled" is derived too: a thread is settled when the user settled it and nothing has happened since. Settling ends the thread's wakes, pull request watches and schedules.
+**Status is one value.** A thread has one ranked status, computed from open asks, how the agent stopped and what the thread is waiting on. "Settled" is derived too: a thread is settled when the user settled it and nothing has happened since. Settling ends its wakes, pull request watches and schedules.
 
 **Wakes resume threads.** A wake is a scheduled resume: after a usage limit resets, before a prompt cache expires where the agent's registry entry says so, or when a schedule fires. A user's stop or settle ends the agent's wakes.
 
@@ -26,7 +26,9 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **Restarts.** A turn cut off by a backend restart resumes on its own only when it was recently active, its old agent process is gone and it isn't a crash loop.
 
-**Attention.** Status changes become notices. A thread the user is watching in the foreground stays quiet, and threads an agent started notify only when they need the user.
+**Bulk actions** act only on the counted set. A deleted thread goes once Undo expires; threads it started stay.
+
+**Attention.** Status changes become notices. A thread the user is watching stays quiet, and threads an agent started notify only when they need the user.
 
 ## Constraints
 

@@ -76,6 +76,9 @@ interface Activity {
 	gapMs: number;
 }
 
+/** Archived and deleted threads tell nobody anything, a delete within its Undo included. */
+const LISTED = { archivedAt: null, deleteAt: null };
+
 /** A thread another thread's agent started; a person's fork or side question was not. */
 const agentStarted = (r: { parentId: string | null; role: string | null }) =>
 	!!r.parentId && r.role !== "fork" && r.role !== SIDE_QUESTION;
@@ -142,7 +145,7 @@ export class AttentionService
 	async delivery(scope: string, client: DeliveryClient) {
 		const prefs = await this.prefs();
 		const rows = await this.prisma.attentionEvent.findMany({
-			where: { readAt: null, investigation: { archivedAt: null } },
+			where: { readAt: null, investigation: LISTED },
 			select: {
 				id: true,
 				createdAt: true,
@@ -197,7 +200,7 @@ export class AttentionService
 				? await this.prisma.attentionEvent.findMany({
 						where: {
 							readAt: null,
-							investigation: { archivedAt: null },
+							investigation: LISTED,
 							createdAt: oldest.createdAt,
 							id: { lt: oldest.id },
 						},
@@ -315,7 +318,7 @@ export class AttentionService
 		const unreadAsk = { kind: "needs_you", readAt: null };
 		const rows = await this.prisma.investigation.findMany({
 			where: {
-				archivedAt: null,
+				...LISTED,
 				OR: [
 					{ status: { in: [...LIVE_WORKFLOW_STATUSES] } },
 					{ updatedAt: { gte: since } },
@@ -661,7 +664,7 @@ export class AttentionService
 		const rows = await this.prisma.attentionEvent.findMany({
 			where: {
 				...(input.filter === "unread" ? { readAt: null } : {}),
-				investigation: { archivedAt: null },
+				investigation: LISTED,
 			},
 			orderBy: { createdAt: "desc" },
 			take: input.limit,
@@ -670,7 +673,7 @@ export class AttentionService
 		const unread = (
 			await this.prisma.attentionEvent.groupBy({
 				by: ["investigationId"],
-				where: { readAt: null, investigation: { archivedAt: null } },
+				where: { readAt: null, investigation: LISTED },
 			})
 		).length;
 		return { events: await this.views(rows), unread };

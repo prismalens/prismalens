@@ -20,6 +20,7 @@ import { ServerOff } from "lucide-react";
 import { useEffect } from "react";
 import { UnreadProvider } from "@/components/attention/UnreadProvider";
 import { Sidebar } from "@/components/Sidebar";
+import { AgentBatchToasts } from "@/components/shell/batch-toast";
 import { FaultNotice } from "@/components/shell/Fault";
 import { ReconnectLine } from "@/components/shell/ReconnectLine";
 import { SearchAddress } from "@/components/shell/SearchAddress";
@@ -135,6 +136,7 @@ function RootLayout() {
 						<Toaster>
 							<UnreadProvider>
 								<div className="min-h-dvh bg-canvas text-text-1">
+									<AgentBatchToasts />
 									<Sidebar />
 									<main className="min-w-0 md:pl-(--sidebar-w)">
 										<ReconnectLine />

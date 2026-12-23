@@ -211,7 +211,10 @@ export interface TreePort {
 	statusLine(runId: string): Promise<string | null>;
 }
 
-/** The tools that start, message and stop other threads: off with "Agents may start threads: Never". */
+/**
+ * The tools that start, message and stop other threads: off with "Agents may start threads: Never".
+ * `pl_thread_batch` stays: it follows the thread's own permission level.
+ */
 const TREE_TOOLS = new Set([
 	"pl_thread_start",
 	"pl_thread_send",
@@ -649,6 +652,8 @@ export class GatewayService {
 					: NO_TREE(),
 			rewind: async (runId, input) =>
 				this.treePort ? this.treePort.tree.rewind(runId, input) : NO_TREE(),
+			batch: async (runId, input) =>
+				this.treePort ? this.treePort.tree.batch(runId, input) : NO_TREE(),
 		},
 		proposals: {
 			propose: async (runId, change, why) =>
@@ -714,7 +719,11 @@ export class GatewayService {
 		limit: number,
 		query?: string,
 	): Promise<{ threads: ThreadSummary[]; incomplete?: boolean }> {
-		const where = query ? { ...scope, title: { contains: query } } : scope;
+		const where = {
+			...scope,
+			deleteAt: null,
+			...(query ? { title: { contains: query } } : {}),
+		};
 		// SQLite LIKE treats _ and % as wildcards. Filter scoped candidates before counting matches.
 		const literal = query && hasWildcard(query) ? query.toLowerCase() : null;
 		const scanLimit = 500;

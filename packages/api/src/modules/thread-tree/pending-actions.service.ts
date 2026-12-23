@@ -3,11 +3,13 @@
 
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
+	AccessLevelSchema,
 	type AskAnswer,
 	LIVE_WORKFLOW_STATUSES,
 	plToolName,
 } from "@prismalens/contracts";
 import type { PendingAction } from "@prismalens/database";
+import { type LevelVerdict, levelVerdict } from "@prismalens/engine";
 import {
 	type Failure,
 	fail,
@@ -17,6 +19,7 @@ import {
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import {
 	ASKS_PORT,
 	AskConflict,
@@ -30,6 +33,8 @@ import { TreeSettings } from "./tree-settings.service.js";
 
 /** What one `act` tool does once allowed; `check` runs at the call and again at approval. */
 export interface ActExecutor {
+	/** The running turn's permission level decides, never the start setting or a chain's allowance. */
+	byLevel?: true;
 	/** A refusal now: a cap, the setting, the caller's tree. */
 	check(callerId: string, args: unknown): Promise<Failure | null>;
 	/** Idempotent on `actionId`: a retry finds what the first attempt did. */
@@ -108,10 +113,19 @@ export class PendingActionsService {
 			);
 		const seen = await this.byRequest(call.callerId, call.requestId);
 		if (seen) return this.answerFor(seen);
-		const { agentsStartThreads } = await this.settings.get();
-		const allowed =
-			agentsStartThreads === "allow" || (await this.allowanceOn(call.rootId));
-		if (allowed)
+		const verdict = executor.byLevel
+			? await this.verdictOfLevel(call)
+			: (await this.settings.get()).agentsStartThreads === "allow" ||
+					(await this.allowanceOn(call.rootId))
+				? "allow"
+				: "ask";
+		if (verdict === "refuse")
+			return fail(
+				"disabled",
+				"Nobody is there to approve this, so it was not done.",
+				"Say in your answer what you would have done.",
+			);
+		if (verdict === "allow")
 			return this.serial(laneOf(call.tool, call.rootId), () =>
 				this.runNow(call, executor),
 			);
@@ -140,11 +154,15 @@ export class PendingActionsService {
 					input: JSON.stringify(call.args).slice(0, 4000),
 					options: [
 						{ optionId: "allow", name: "Allow once", kind: "allow_once" },
-						{
-							optionId: "allow_tree",
-							name: "Allow for threads started from here",
-							kind: "allow_always",
-						},
+						...(executor.byLevel
+							? []
+							: [
+									{
+										optionId: "allow_tree",
+										name: "Allow for threads started from here",
+										kind: "allow_always" as const,
+									},
+								]),
 						{ optionId: "deny", name: "Deny", kind: "reject_once" },
 					],
 				},
@@ -175,6 +193,35 @@ export class PendingActionsService {
 		});
 		this.listen(askId);
 		return this.answerFor({ ...row, askId });
+	}
+
+	/** What the caller's turn may do unasked at its level; Auto has no reviewer for this, so it asks. */
+	private async verdictOfLevel(
+		call: GateCall,
+	): Promise<LevelVerdict["verdict"]> {
+		const [thread, job] = await Promise.all([
+			this.prisma.investigation.findUnique({
+				where: { id: call.callerId },
+				select: { accessLevel: true },
+			}),
+			this.prisma.job.findUnique({
+				where: { investigationId: call.callerId },
+				select: { payload: true },
+			}),
+		]);
+		const turn = safeParseJsonObject(job?.payload ?? null);
+		const level = AccessLevelSchema.safeParse(
+			turn?.accessLevel ?? thread?.accessLevel,
+		).data;
+		return levelVerdict(
+			{
+				level: level ?? "supervised",
+				reviewer: null,
+				unattended: turn?.unattended === true,
+				waitForAsks: turn?.waitForAsks === true,
+			},
+			{ kind: "other", title: call.tool },
+		).verdict;
 	}
 
 	/** Runs `work` after every earlier one queued for `key`. */
@@ -335,7 +382,12 @@ export class PendingActionsService {
 			},
 		});
 		if (!count) return;
-		if (approved && answer?.kind === "permission" && answer.scope === "tree")
+		if (
+			approved &&
+			answer?.kind === "permission" &&
+			answer.scope === "tree" &&
+			!this.executors.get(plToolName(row.tool))?.byLevel
+		)
 			await this.prisma.treeAllowance.upsert({
 				where: { rootId: row.rootId },
 				create: { rootId: row.rootId, grantedBy: "host" },

@@ -232,6 +232,8 @@ const AGENT_KINDS = [
 
 /** A follow-up the run's state rules out; the controller answers CONFLICT with it. */
 export { FollowUpRefused };
+/** A deleted thread takes nothing new while Undo can still bring it back. */
+export const THREAD_DELETED = "This thread was deleted. Undo that first.";
 
 /** The thread's checkout is gone or moved (#1024): retrying never admits it, unlike a held lease. */
 export class CheckoutGone extends FollowUpRefused {}
@@ -1674,9 +1676,11 @@ export class DispatchService
 				agentSessions: true,
 				endReason: true,
 				endedNote: true,
+				deleteAt: true,
 			},
 		});
 		if (!row || !isWorkflowTerminal(row.status)) return false;
+		if (row.deleteAt) throw new FollowUpRefused(THREAD_DELETED);
 		// What a settle ended rides this turn once, fenced, so the agent can re-arm it (#1024 surface F).
 		// A slash command only runs as its exact text, so the note waits for the next message.
 		const noted = !!row.endedNote && !commandOf(said);

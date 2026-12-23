@@ -276,9 +276,8 @@ describe("delete (#1487)", () => {
 	}
 	const present = (id: string) => threadFolders(id).map((folder) => existsSync(join(folder, "x")));
 	type Tables = { threads: Set<string>; deliveries: Set<string> };
-	type Write = (tables: Tables) => void;
 
-	/** Queries are lazy, as Prisma's are: only a committed transaction changes the tables. */
+	/** Only a committed transaction changes the tables. */
 	function deleting(ids: string[], commitFails = false) {
 		for (const folder of ids.flatMap(threadFolders)) {
 			mkdirSync(folder, { recursive: true });
@@ -286,24 +285,30 @@ describe("delete (#1487)", () => {
 		}
 		const rows: Tables = { threads: new Set(ids), deliveries: new Set(ids) };
 		const filesAtCommit: boolean[][] = [];
-		const prisma = {
+		const untracked = { deleteMany: async () => ({ count: 0 }) };
+		const writer = (tables: Tables) => ({
+			job: untracked,
+			toolAsk: untracked,
+			composerDraft: untracked,
+			attachment: untracked,
+			pushOutbox: untracked,
+			$executeRaw: async () => 0,
 			prDelivery: {
-				deleteMany:
-					({ where }: { where: { investigationId: string } }): Write =>
-					(tables) => {
-						tables.deliveries.delete(where.investigationId);
-					},
+				deleteMany: async ({ where }: { where: { investigationId: string } }) => {
+					tables.deliveries.delete(where.investigationId);
+				},
 			},
 			investigation: {
-				delete:
-					({ where }: { where: { id: string } }): Write =>
-					(tables) => {
-						if (!tables.threads.delete(where.id)) throw new Error("Record to delete does not exist");
-					},
+				delete: async ({ where }: { where: { id: string } }) => {
+					if (!tables.threads.delete(where.id)) throw new Error("Record to delete does not exist");
+				},
 			},
-			$transaction: async (writes: Write[]) => {
+		});
+		const prisma = {
+			attachment: { findMany: async () => [] },
+			$transaction: async (run: (tx: ReturnType<typeof writer>) => Promise<void>) => {
 				const draft = { threads: new Set(rows.threads), deliveries: new Set(rows.deliveries) };
-				for (const write of writes) write(draft);
+				await run(writer(draft));
 				filesAtCommit.push(...ids.map(present));
 				if (commitFails) throw new Error("database is locked");
 				Object.assign(rows, draft);

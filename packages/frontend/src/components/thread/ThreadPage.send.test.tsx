@@ -253,6 +253,11 @@ vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => ({ data: { canEdit: false } }),
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
+	useThreadBatch: () => ({
+		count: { mutateAsync: vi.fn(async () => ({ threads: 0 })) },
+		apply: { mutateAsync: vi.fn() },
+		undo: { mutateAsync: vi.fn() },
+	}),
 	useVisitThread: vi.fn(),
 	useFeedRow: () => undefined,
 	useThreadAskState: () => ({ asks: new Map() }),

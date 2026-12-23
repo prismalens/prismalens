@@ -58,6 +58,7 @@ import {
 	DispatchService,
 	FollowUpRefused,
 	type FollowUpSession,
+	THREAD_DELETED,
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
 import type { RootCauseCategory as DtoRootCauseCategory } from "../../shared/enums/index.js";
@@ -103,6 +104,7 @@ import {
 } from "./investigations.service.js";
 import { threadSubject } from "./run-scope.js";
 import { readRunDiff, readRunTree } from "./run-views.js";
+import { CANCEL_PUBLISH_RETRY_MS, stopThread } from "./stop-thread.js";
 import { ThreadSearchService } from "./thread-window/thread-search.service.js";
 import { ThreadWindowService } from "./thread-window/thread-window.service.js";
 import { ToolAsksService } from "./tool-asks.service.js";
@@ -121,13 +123,6 @@ const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
 	"failed",
 	"cancelled",
 ]);
-
-/**
- * Grace between cancel-publish retries: long enough for a worker that just locked
- * the job to reach its cancel subscribe (milliseconds after lock), short enough
- * that the cancel request stays interactive.
- */
-const CANCEL_PUBLISH_RETRY_MS = 250;
 
 // Reads pass: a record view reads its run three ways, and a 429 left it "did not load".
 @Controller()
@@ -428,72 +423,17 @@ export class InvestigationsController {
 							message: `Investigation ${input.id} is already ${investigation.status}`,
 						});
 					}
-					// A stop ends what the agent asked for too: its own wakes and PR watches (#1024 spec B).
-					await this.investigationsService.endAgentWakes(input.id);
-					if (investigation.status === "pending") {
-						const cancelledJob = await this.dispatchService.cancelPendingJob(
-							input.id,
-						);
-						if (cancelledJob) {
-							// A follow-up is put back, never cancelled as a first run (#804 OBJ-031).
-							const restoredFollowUp = await this.restoreStoppedFollowUp(
-								input.id,
-								"Stopped before the follow-up started.",
-							);
-							if (restoredFollowUp) {
-								const restored = await this.investigationsService.findById(
-									input.id,
-								);
-								return this.serializeInvestigation(restored ?? investigation);
-							}
-							const cancelled = await this.investigationsService.cancelPending(
-								input.id,
-							);
-							// Refused: the row ended on its own meanwhile; say what it is now (#804 OBJ-025).
-							return this.serializeInvestigation(
-								cancelled ??
-									(await this.investigationsService.findById(input.id)) ??
-									investigation,
-							);
-						}
-						// Lost the race — a dispatcher claimed the job. Fall through to publish
-						// so the run that holds it owns the terminal write.
-					}
-					await this.investigationsService.markStopRequested(input.id);
-					let receivers = await this.dispatchService.requestCancel(input.id);
-					for (let attempt = 0; receivers === 0 && attempt < 2; attempt++) {
-						await clock.sleep(CANCEL_PUBLISH_RETRY_MS);
-						receivers = await this.dispatchService.requestCancel(input.id);
-					}
-					if (receivers === 0) {
-						// Nobody holds the run, so the job row is orphaned too. Cancel it
-						// before writing the investigation record: a row left `running` would
-						// otherwise sit there until the next restart, when `failRunning`
-						// marks it failed instead of the cancellation the user asked for.
-						await this.dispatchService.cancelOrphanedRun(input.id);
-						// An orphaned follow-up puts its thread's standing back, as a stop (#673 w59).
-						const restored = await this.restoreStoppedFollowUp(
-							input.id,
-							"Stopped; no run held the follow-up.",
-						);
-						if (restored) {
-							const after = await this.investigationsService.findById(input.id);
-							return this.serializeInvestigation(after ?? investigation);
-						}
-						const cancelled = await this.investigationsService.cancelPending(
-							input.id,
-						);
-						// Refused: the row ended on its own meanwhile; say what it is now (#804 OBJ-025).
-						return this.serializeInvestigation(
-							cancelled ??
-								(await this.investigationsService.findById(input.id)) ??
-								investigation,
-						);
-					}
-					// The run heard the cancel; return the still-running investigation
-					// unchanged — the terminal "cancelled" state arrives from the run + the
-					// SSE stream's terminal event (the UI refetches on completion).
-					return this.serializeInvestigation(investigation);
+					const stopped = await stopThread(
+						this.investigationsService,
+						this.dispatchService,
+						investigation,
+					);
+					// A run that heard the cancel is still running here; its end arrives on the stream.
+					return this.serializeInvestigation(
+						(stopped === "ended" &&
+							(await this.investigationsService.findById(input.id))) ||
+							investigation,
+					);
 				},
 			),
 
@@ -776,6 +716,8 @@ export class InvestigationsController {
 						investigation,
 						context?.request as Request | undefined,
 					);
+					if (investigation.deleteAt)
+						throw new ORPCError("CONFLICT", { message: THREAD_DELETED });
 					const refuse = () =>
 						new ORPCError("CONFLICT", {
 							message: "The run ended before your message reached it.",
@@ -1100,22 +1042,6 @@ export class InvestigationsController {
 	private parseWorkspace(raw: Investigation["workspace"]) {
 		const parsed = RunWorkspaceSchema.safeParse(safeParseJsonObject(raw));
 		return parsed.success ? parsed.data : null;
-	}
-
-	/**
-	 * Puts a stopped follow-up's standing back; false when the job was a first
-	 * run. It is retried once and never falls back to cancelling the row: a
-	 * row it cannot reach stays live for boot to settle (#804 OBJ-031).
-	 */
-	private async restoreStoppedFollowUp(
-		id: string,
-		reason: string,
-	): Promise<boolean> {
-		try {
-			return await this.dispatchService.restoreFollowUp(id, reason, "stopped");
-		} catch {
-			return this.dispatchService.restoreFollowUp(id, reason, "stopped");
-		}
 	}
 
 	/** The model the message asks for; its agent's default by name where the open session would keep another. */
