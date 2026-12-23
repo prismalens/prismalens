@@ -144,6 +144,8 @@ test.describe("#1020 — thread list and Home", () => {
 		await page.getByTestId(`subject-project-${projectId}`).click();
 		await expect(page).toHaveURL(new RegExp(`project=${projectId}`));
 		await page.getByTestId("composer-input").fill("Tidy the retry helper");
+		// Send waits for the project's branch and worktrees, which a repository with many reads slowly.
+		await expect(page.getByTestId("composer-send")).toBeEnabled();
 		await page.getByTestId("composer-input").press("Enter");
 		await expect(page).toHaveURL(new RegExp(`/threads/${THREAD_ID}`));
 		expect(started[0]).toMatchObject({
