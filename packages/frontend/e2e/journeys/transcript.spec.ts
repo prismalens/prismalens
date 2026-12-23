@@ -95,6 +95,7 @@ test("a failed command marks the closed turn, and the mark leads to the failed s
 	const mark = turn(page).getByTestId("tools-failed");
 	await expect(mark).toHaveText("1");
 	await mark.click();
+	await page.getByRole("button", { name: /^1 failed.*Show it$/ }).click();
 	const failed = stepNamed(page, "make check");
 	await expect(failed).toBeInViewport();
 	await expect(failed.getByTestId("step-verb")).toHaveText("Failed");
@@ -120,7 +121,7 @@ test("an edit step shows its change under its file name, and a denied edit is ne
 		kept.getByTestId("step-change").locator(":scope > span"),
 	).toHaveText(["-a = 1", "+a = 2"]);
 	const refused = stepNamed(page, "refused.py");
-	await expect(refused.getByTestId("step-verb")).toHaveText("Denied");
+	await expect(refused.getByTestId("step-verb")).toHaveText("Denied by you");
 	await refused.getByTestId("step-toggle").click();
 	await expect(
 		refused.getByTestId("step-change").locator(":scope > span"),

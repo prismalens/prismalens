@@ -111,12 +111,12 @@ When("I expand {string}", async ({ page }, _label: string) => {
 });
 
 Then(
-	"each row shows the command or path that ran, such as {string} or {string}",
-	async ({ page }, command: string, path: string) => {
+	"each row shows the command or path that ran, such as {string} or {string} in {string}",
+	async ({ page }, command: string, file: string, folder: string) => {
 		const rows = page.getByTestId("step");
 		await expect(rows.filter({ hasText: command })).toHaveCount(1);
 		await expect(
-			rows.filter({ hasText: path.replace("read ", "read repo/") }),
+			rows.getByRole("button", { name: `Read ${file} ${folder}`, exact: true }),
 		).toHaveCount(1);
 	},
 );
@@ -148,7 +148,7 @@ Then(
 		if (!(await failed.getByTestId("step-body").isVisible())) {
 			await failed.getByTestId("step-toggle").click();
 		}
-		await expect(failed.getByTestId("step-output")).toHaveText(
+		await expect(failed.getByTestId("step-why")).toHaveText(
 			`${prefix} it reaches a host outside the brief.`,
 		);
 	},
@@ -325,12 +325,15 @@ Given("a thread waits for approval", async ({ page, unique }) => {
 	await runOn(page, unique("AskProbe"), "ask");
 	await openConversation(page);
 });
-Then('the card shows "Waiting for your approval"', async ({ page }) => {
-	await expect(page.getByTestId("ask-dock")).toBeVisible();
-	await expect(page.getByTestId("step-ask")).toContainText(
-		"Waiting for your approval",
-	);
-});
+Then(
+	'the transcript says "Asked for approval" where it was asked, and the card holds the answer',
+	async ({ page }) => {
+		await expect(page.getByTestId("ask-dock")).toBeVisible();
+		await expect(page.getByTestId("transcript-ask-ref")).toContainText(
+			"Asked for approval",
+		);
+	},
+);
 
 Then(
 	/^(?:the )?(?:ask )?card names "(.+)"$/,
