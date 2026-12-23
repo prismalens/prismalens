@@ -598,7 +598,7 @@ export class ThreadTreeService
 			orderBy: { startedAt: "asc" },
 			take: 200,
 		});
-		const below = await this.below(started);
+		const { rows: below, count } = await this.below(started);
 		const texts = await latestTexts(
 			this.prisma,
 			[...started, ...below].map((r) => r.id),
@@ -658,6 +658,7 @@ export class ThreadTreeService
 				// It runs inside its agent's session, so nothing but that agent can write to it.
 				takesMessages: false,
 			})),
+			descendantCount: count,
 			descendants: await Promise.all(
 				below.map(async (m) => ({
 					...(await this.linkOf(m, status?.get(m.id)?.status)),
@@ -682,28 +683,54 @@ export class ThreadTreeService
 		};
 	}
 
-	/** Every thread under the given ones, oldest first, up to the most its links carry. */
-	private async below(started: Row[]): Promise<Row[]> {
-		const found = new Map<string, Row>();
+	/**
+	 * The threads under the given ones, newest first, and how many there are: every live one, then
+	 * the newest up to the cap, each with the parents it nests under.
+	 */
+	private async below(started: Row[]): Promise<{ rows: Row[]; count: number }> {
+		const found = new Map<
+			string,
+			Pick<Row, "id" | "parentId" | "status" | "createdAt">
+		>();
 		const seen = new Set(started.map((r) => r.id));
 		let level = [...seen];
-		while (level.length && found.size < THREAD_DESCENDANTS_MAX) {
-			const rows = await this.prisma.investigation.findMany({
+		while (level.length) {
+			const next = await this.prisma.investigation.findMany({
 				where: { parentId: { in: level } },
-				orderBy: { createdAt: "asc" },
-				take: THREAD_DESCENDANTS_MAX - found.size,
-				select: ROW,
+				select: { id: true, parentId: true, status: true, createdAt: true },
 			});
-			const fresh = rows.filter((r) => !seen.has(r.id));
-			for (const r of fresh) {
+			level = [];
+			for (const r of next) {
+				if (seen.has(r.id)) continue;
 				seen.add(r.id);
 				found.set(r.id, r);
+				level.push(r.id);
 			}
-			level = fresh.map((r) => r.id);
 		}
-		return [...found.values()].sort(
-			(a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+		const live = (r: { status: string }) =>
+			(LIVE as string[]).includes(r.status);
+		const newest = [...found.values()].sort(
+			(a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
 		);
+		const keep = new Set<string>();
+		for (const r of [
+			...newest.filter(live),
+			...newest.filter((r) => !live(r)),
+		]) {
+			if (!live(r) && keep.size >= THREAD_DESCENDANTS_MAX) break;
+			for (
+				let at: typeof r | undefined = r;
+				at && !keep.has(at.id);
+				at = found.get(at.parentId ?? "")
+			)
+				keep.add(at.id);
+		}
+		const rows = await this.prisma.investigation.findMany({
+			where: { id: { in: [...keep] } },
+			orderBy: { createdAt: "desc" },
+			select: ROW,
+		});
+		return { rows, count: found.size };
 	}
 
 	/** Resolves `to` from an agent: a link, an id, or `starter`. */
