@@ -24,7 +24,6 @@ import {
 import { type Paint, shellLang, usePaint } from "@/lib/highlight";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { cn } from "@/lib/utils";
-import type { BlockSpec } from "@/registry/kinds/block";
 
 const lineCount = (text: string) => text.trimEnd().split("\n").length;
 
@@ -38,20 +37,18 @@ const sizeOf = (text: string) => {
  * One named part of an opened step: what it is, how long it is, its copy button, and its
  * text in a box that scrolls once it is tall. The wheel passes on at the box's ends.
  */
-function Region<D>({
-	spec,
-	data,
+function Region({
+	chrome,
 	name,
 	size,
 	tools,
 	end,
 	failed,
-	testId,
 	bare,
 	children,
 }: {
-	spec: BlockSpec<D>;
-	data: D;
+	/** The block's own Copy and the rest. */
+	chrome: ReactNode;
 	name: string;
 	size?: string | null;
 	/** Controls beside the name, such as Page and Code. */
@@ -60,49 +57,44 @@ function Region<D>({
 	end?: boolean;
 	/** The name in the danger colour: the call failed. */
 	failed?: boolean;
-	testId?: string;
 	/** The part draws its own box. */
 	bare?: boolean;
 	children: ReactNode;
 }) {
 	const box = useRef<HTMLElement>(null);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the size changes when the rest arrives.
+	// The size changes when the rest arrives; any other redraw leaves the reader's place alone.
+	const endedAt = useRef<string | null | undefined | false>(false);
 	useLayoutEffect(() => {
-		if (end && box.current) box.current.scrollTop = box.current.scrollHeight;
+		if (!end || !box.current || endedAt.current === size) return;
+		endedAt.current = size;
+		box.current.scrollTop = box.current.scrollHeight;
 	}, [end, size]);
 	return (
-		<Block spec={spec} data={data} testId={testId}>
-			{(chrome) => (
-				<>
-					<div className="flex min-h-7 min-w-0 items-center gap-2 text-meta text-text-3">
-						<span
-							className={cn(
-								"font-medium",
-								failed ? "text-danger" : "text-text-2",
-							)}
-						>
-							{name}
-						</span>
-						{size && <span className="tabular-nums">{size}</span>}
-						{tools}
-						<span className="flex-1" />
-						{chrome}
-					</div>
-					{bare ? (
-						children
-					) : (
-						<section
-							ref={box}
-							aria-label={name}
-							className="max-h-72 overflow-auto rounded-control bg-surface-1 px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-accent"
-							data-testid="step-region"
-						>
-							{children}
-						</section>
-					)}
-				</>
+		<>
+			<div className="flex min-h-7 min-w-0 items-center gap-2 text-meta text-text-3">
+				<span
+					className={cn("font-medium", failed ? "text-danger" : "text-text-2")}
+				>
+					{name}
+				</span>
+				{size && <span className="tabular-nums">{size}</span>}
+				{tools}
+				<span className="flex-1" />
+				{chrome}
+			</div>
+			{bare ? (
+				children
+			) : (
+				<section
+					ref={box}
+					aria-label={name}
+					className="max-h-72 overflow-auto rounded-control bg-surface-1 px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-accent"
+					data-testid="step-region"
+				>
+					{children}
+				</section>
 			)}
-		</Block>
+		</>
 	);
 }
 
@@ -156,30 +148,32 @@ export function CommandView({
 		useMode(),
 	);
 	return (
-		<Region
-			spec={commandBlock}
-			data={{ command, shell }}
-			name={shell ? "Command" : "Call"}
-			size={sizeOf(shown)}
-			testId="step-command"
-		>
-			<pre className={cn(PRE, "text-text-1")}>
-				{shell && <span className="text-text-3 select-none">$ </span>}
-				<code>
-					{commandPairs(shown).map((p) => (
-						<span
-							key={p.at}
-							className={cn(
-								/\S\s\S/.test(p.text) &&
-									"inline-block max-w-full whitespace-pre-wrap",
-							)}
-						>
-							{painted(shown, paint, p.at, p.at + p.text.length)}
-						</span>
-					))}
-				</code>
-			</pre>
-		</Region>
+		<Block spec={commandBlock} data={{ command, shell }} testId="step-command">
+			{(chrome) => (
+				<Region
+					chrome={chrome}
+					name={shell ? "Command" : "Call"}
+					size={sizeOf(shown)}
+				>
+					<pre className={cn(PRE, "text-text-1")}>
+						{shell && <span className="text-text-3 select-none">$ </span>}
+						<code>
+							{commandPairs(shown).map((p) => (
+								<span
+									key={p.at}
+									className={cn(
+										/\S\s\S/.test(p.text) &&
+											"inline-block max-w-full whitespace-pre-wrap",
+									)}
+								>
+									{painted(shown, paint, p.at, p.at + p.text.length)}
+								</span>
+							))}
+						</code>
+					</pre>
+				</Region>
+			)}
+		</Block>
 	);
 }
 
@@ -263,44 +257,47 @@ export function ChangeView({ text, path }: { text: string; path?: string }) {
 	const code = useMemo(() => lines.map((l) => l.slice(1)).join("\n"), [lines]);
 	const paint = usePaint(code, { path }, useMode());
 	let at = 0;
-	return (
-		<Region
-			spec={toolChangeBlock}
-			data={{ text }}
-			name="Change"
-			size={sizeOf(text)}
-		>
-			<pre className={cn(PRE, "text-text-1")} data-testid="step-change">
-				{lines.map((line) => {
-					const from = at;
-					at += line.length;
-					const sign = line[0] ?? " ";
-					return (
+	// Drawn here, not in the block: it can redraw alone, and `at` counts once.
+	const body = (
+		<pre className={cn(PRE, "text-text-1")} data-testid="step-change">
+			{lines.map((line) => {
+				const from = at;
+				at += line.length;
+				const sign = line[0] ?? " ";
+				return (
+					<span
+						key={from}
+						className={cn(
+							"flex min-h-[1lh]",
+							sign === "+" && "bg-ok/10",
+							sign === "-" && "bg-danger/10",
+						)}
+					>
 						<span
-							key={from}
 							className={cn(
-								"flex min-h-[1lh]",
-								sign === "+" && "bg-ok/10",
-								sign === "-" && "bg-danger/10",
+								"w-5 shrink-0 text-center",
+								sign === "+" && "text-ok",
+								sign === "-" && "text-danger",
 							)}
 						>
-							<span
-								className={cn(
-									"w-5 shrink-0 text-center",
-									sign === "+" && "text-ok",
-									sign === "-" && "text-danger",
-								)}
-							>
-								{sign}
-							</span>
-							<span className="min-w-0 flex-1">
-								{painted(code, paint, from, from + line.length - 1)}
-							</span>
+							{sign}
 						</span>
-					);
-				})}
-			</pre>
-		</Region>
+						<span className="min-w-0 flex-1">
+							{painted(code, paint, from, from + line.length - 1)}
+						</span>
+					</span>
+				);
+			})}
+		</pre>
+	);
+	return (
+		<Block spec={toolChangeBlock} data={{ text }}>
+			{(chrome) => (
+				<Region chrome={chrome} name="Change" size={sizeOf(text)}>
+					{body}
+				</Region>
+			)}
+		</Block>
 	);
 }
 
@@ -315,19 +312,18 @@ export function FileView({
 	name?: string;
 }) {
 	return (
-		<Region
-			spec={toolChangeBlock}
-			data={{ text }}
-			name={name}
-			size={sizeOf(text)}
-		>
-			<Code
-				text={text.replace(/\n$/, "")}
-				path={path}
-				first={1}
-				testId="step-change"
-			/>
-		</Region>
+		<Block spec={toolChangeBlock} data={{ text }}>
+			{(chrome) => (
+				<Region chrome={chrome} name={name} size={sizeOf(text)}>
+					<Code
+						text={text.replace(/\n$/, "")}
+						path={path}
+						first={1}
+						testId="step-change"
+					/>
+				</Region>
+			)}
+		</Block>
 	);
 }
 
@@ -339,38 +335,41 @@ export function PageView({ html, title }: { html: string; title: string }) {
 	const [code, setCode] = useState(false);
 	const page = useMemo(() => drawable(html), [html]);
 	return (
-		<Region
-			spec={artifactSourceBlock}
-			data={{ html }}
-			name="Page"
-			bare={!code}
-			tools={
-				<span className="flex items-center gap-0.5">
-					{[false, true].map((c) => (
-						<button
-							key={String(c)}
-							type="button"
-							aria-pressed={code === c}
-							onClick={() => setCode(c)}
-							className={TAB}
-						>
-							{c ? "Code" : "Preview"}
-						</button>
-					))}
-				</span>
-			}
-		>
-			{code ? (
-				<Code text={html} lang="html" first={1} testId="step-page-code" />
-			) : (
-				<PageFrame
-					title={title}
-					page={page}
-					className="h-72"
-					testId="step-page"
-				/>
+		<Block spec={artifactSourceBlock} data={{ html }}>
+			{(chrome) => (
+				<Region
+					chrome={chrome}
+					name="Page"
+					bare={!code}
+					tools={
+						<span className="flex items-center gap-0.5">
+							{[false, true].map((c) => (
+								<button
+									key={String(c)}
+									type="button"
+									aria-pressed={code === c}
+									onClick={() => setCode(c)}
+									className={TAB}
+								>
+									{c ? "Code" : "Preview"}
+								</button>
+							))}
+						</span>
+					}
+				>
+					{code ? (
+						<Code text={html} lang="html" first={1} testId="step-page-code" />
+					) : (
+						<PageFrame
+							title={title}
+							page={page}
+							className="h-72"
+							testId="step-page"
+						/>
+					)}
+				</Region>
 			)}
-		</Region>
+		</Block>
 	);
 }
 
@@ -394,28 +393,27 @@ export function InputView({ text }: { text: string }) {
 		return null;
 	}, [text]);
 	return (
-		<Region
-			spec={toolInputBlock}
-			data={{ text }}
-			name="Asked with"
-			size={sizeOf(text)}
-		>
-			{fields ? (
-				<dl
-					className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-mono max-md:grid-cols-1"
-					data-testid="step-input"
-				>
-					{fields.map(([k, v]) => (
-						<div key={k} className="contents">
-							<dt className="text-text-3">{k}</dt>
-							<dd className={cn(PRE, "text-text-1")}>{valueText(v)}</dd>
-						</div>
-					))}
-				</dl>
-			) : (
-				<Code text={text} lang="json" testId="step-input" />
+		<Block spec={toolInputBlock} data={{ text }}>
+			{(chrome) => (
+				<Region chrome={chrome} name="Asked with" size={sizeOf(text)}>
+					{fields ? (
+						<dl
+							className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-mono max-md:grid-cols-1"
+							data-testid="step-input"
+						>
+							{fields.map(([k, v]) => (
+								<div key={k} className="contents">
+									<dt className="text-text-3">{k}</dt>
+									<dd className={cn(PRE, "text-text-1")}>{valueText(v)}</dd>
+								</div>
+							))}
+						</dl>
+					) : (
+						<Code text={text} lang="json" testId="step-input" />
+					)}
+				</Region>
 			)}
-		</Region>
+		</Block>
 	);
 }
 
@@ -455,35 +453,38 @@ export function OutputView({
 	const start = !cut && keptOnlyStart(text);
 	const data: ToolTextData = { text: file?.code ?? text };
 	return (
-		<Region
-			spec={failed ? logTailBlock : toolOutputBlock}
-			data={data}
-			name={failed ? "Error" : file ? "File" : "Output"}
-			size={
-				cut
-					? null
-					: start
-						? `only the first ${lineCount(text)} lines were kept`
-						: sizeOf(text)
-			}
-			end={failed}
-			failed={failed}
-		>
-			{file ? (
-				<Code
-					text={file.code}
-					path={path}
-					first={file.first}
-					testId="step-output"
-				/>
-			) : json ? (
-				<Code text={json} lang="json" testId="step-output" />
-			) : (
-				<pre className={cn(PRE, "text-text-2")} data-testid="step-output">
-					{text}
-				</pre>
+		<Block spec={failed ? logTailBlock : toolOutputBlock} data={data}>
+			{(chrome) => (
+				<Region
+					chrome={chrome}
+					name={failed ? "Error" : file ? "File" : "Output"}
+					size={
+						cut
+							? null
+							: start
+								? `only the first ${lineCount(text)} lines were kept`
+								: sizeOf(text)
+					}
+					end={failed}
+					failed={failed}
+				>
+					{file ? (
+						<Code
+							text={file.code}
+							path={path}
+							first={file.first}
+							testId="step-output"
+						/>
+					) : json ? (
+						<Code text={json} lang="json" testId="step-output" />
+					) : (
+						<pre className={cn(PRE, "text-text-2")} data-testid="step-output">
+							{text}
+						</pre>
+					)}
+				</Region>
 			)}
-		</Region>
+		</Block>
 	);
 }
 

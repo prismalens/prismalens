@@ -25,28 +25,20 @@ export function linkChipData(
 	target: LinkTarget,
 	threadId?: string,
 ): { "data-chip": string } | null {
-	switch (target.type) {
-		case "thread":
-			return ref("thread", target.id, target.title ?? "Thread");
-		case "file":
-			return ref("file", target.path, target.path);
-		case "pull_request": {
-			const pr = target.pullRequest;
-			return pr.repositoryId
-				? ref(
-						"pull_request",
-						`${pr.repositoryId}:pull_request:${pr.number}`,
-						`#${pr.number}${pr.title ? ` ${pr.title}` : ""}`,
-					)
-				: null;
-		}
-		case "artifact":
-			return threadId
-				? ref("artifact", `${threadId}/${target.id}`, target.title)
-				: null;
-		default:
-			return null;
+	if (target.type === "thread")
+		return ref("thread", target.id, target.title ?? "Thread");
+	if (target.type === "file") return ref("file", target.path, target.path);
+	if (target.type === "artifact" && threadId)
+		return ref("artifact", `${threadId}/${target.id}`, target.title);
+	if (target.type === "pull_request" && target.pullRequest.repositoryId) {
+		const { repositoryId, number, title } = target.pullRequest;
+		return ref(
+			"pull_request",
+			`${repositoryId}:pull_request:${number}`,
+			`#${number}${title ? ` ${title}` : ""}`,
+		);
 	}
+	return null;
 }
 
 /** A sent file, by its stored id. */

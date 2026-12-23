@@ -52,6 +52,7 @@ export const toolInputBlock = define.block<ToolTextData>({
 		line: "What a tool call took in shows under its line, and Copy takes it.",
 		issue: 1101,
 	},
+	tests: ["src/components/run/StepCard.body.test.tsx"],
 });
 
 export const toolOutputBlock = define.block<ToolTextData>({
@@ -90,6 +91,7 @@ export const toolChangeBlock = define.block<ToolTextData>({
 		line: "An opened edit shows the lines it took out and put in, and Copy takes them.",
 		issue: 1101,
 	},
+	tests: ["src/components/run/StepCard.body.test.tsx"],
 });
 
 /** A failed call's output: what it wrote to stderr, or the last of its log. */
@@ -108,4 +110,5 @@ export const logTailBlock = define.block<ToolTextData>({
 		line: "A failed call's output shows what it wrote to stderr, or the last of its log, under a name in the danger colour.",
 		issue: 1101,
 	},
+	tests: ["src/components/run/StepCard.body.test.tsx"],
 });
