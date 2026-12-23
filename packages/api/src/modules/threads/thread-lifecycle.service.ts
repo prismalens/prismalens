@@ -282,7 +282,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			for (const id of list) {
 				const row = await this.prisma.investigation.findUnique({
 					where: { id },
-					select: { updatedAt: true },
+					select: { updatedAt: true, settledAt: true },
 				});
 				// Keeps `updatedAt`, which the settled test falls back on.
 				await this.prisma.investigation.updateMany({
@@ -292,10 +292,17 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 						...(row ? { updatedAt: row.updatedAt } : {}),
 					},
 				});
-				await recordWatchEvent(this.prisma, this.bus, id, {
-					kind: "jobs_ended",
-					text: line,
-				}).catch(() => undefined);
+				// Stamped at settledAt: a later note would read as activity and un-settle it.
+				await recordWatchEvent(
+					this.prisma,
+					this.bus,
+					id,
+					{
+						kind: "jobs_ended",
+						text: line,
+					},
+					row?.settledAt ?? undefined,
+				).catch(() => undefined);
 			}
 		const done = await this.prisma.investigation.findMany({
 			where: { id: { in: list }, status: { notIn: LIVE } },

@@ -62,6 +62,7 @@ export async function recordWatchEvent(
 	bus: EventBus,
 	threadId: string,
 	body: Record<string, unknown>,
+	createdAt?: Date,
 ): Promise<void> {
 	for (let attempt = 0; ; attempt++) {
 		try {
@@ -77,7 +78,7 @@ export async function recordWatchEvent(
 					path: [],
 					seq: (_max.seq ?? -1) + 1,
 					label: null,
-					ts: clock.date().toISOString(),
+					ts: (createdAt ?? clock.date()).toISOString(),
 				} as unknown as CanonicalEvent;
 				await tx.investigationEvent.create({
 					data: {
@@ -85,6 +86,7 @@ export async function recordWatchEvent(
 						seq: event.seq,
 						branchId: WATCHES_BRANCH,
 						event: JSON.stringify(event),
+						...(createdAt ? { createdAt } : {}),
 					},
 				});
 				return event;
