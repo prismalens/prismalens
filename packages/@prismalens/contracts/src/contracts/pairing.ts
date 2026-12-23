@@ -10,9 +10,9 @@
  * device's.
  */
 
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { oc } from "./access.js";
 import { PushHealthSchema } from "./push.js";
 
 const DeviceSchema = /* @__PURE__ */ lazySchema(() =>
@@ -71,6 +71,11 @@ const RedeemResponseSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
+const OWNER = {
+	access: "owner",
+	refusal: "Only the owner manages paired devices.",
+} as const;
+
 /** The operator's half: a loopback or signed-in caller, never a paired device. */
 const manageContract = {
 	/** POST /pairing/links */
@@ -81,6 +86,7 @@ const manageContract = {
 			summary: "Mint a one-time pairing link for another device",
 			tags: ["pairing"],
 		})
+		.meta(OWNER)
 		.input(CreateLinkInputSchema)
 		.output(CreateLinkResponseSchema),
 
@@ -92,6 +98,7 @@ const manageContract = {
 			summary: "Paired devices that can reach this instance",
 			tags: ["pairing"],
 		})
+		.meta(OWNER)
 		.input(z.object({}))
 		.output(z.object({ devices: z.array(DeviceSchema) })),
 
@@ -103,6 +110,7 @@ const manageContract = {
 			summary: "Rename a paired device",
 			tags: ["pairing"],
 		})
+		.meta(OWNER)
 		.input(z.object({ id: z.string(), name: z.string().trim().min(1).max(80) }))
 		.output(DeviceSchema),
 
@@ -114,6 +122,7 @@ const manageContract = {
 			summary: "Revoke a paired device; its next request is refused",
 			tags: ["pairing"],
 		})
+		.meta(OWNER)
 		.input(z.object({ id: z.string() }))
 		.output(z.object({ revoked: z.boolean() })),
 };

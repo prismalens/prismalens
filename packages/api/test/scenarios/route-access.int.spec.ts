@@ -1,0 +1,336 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+/**
+ * Writing routes over real HTTP: a device paired to view and answer reads, answers and marks as
+ * read; every other write needs the operate or the owner scope, whatever spelling the URL has.
+ */
+import { randomUUID } from "node:crypto";
+import { request as httpRequest } from "node:http";
+import { createPairingLink, DEVICE_SCOPES, prismaPairingStore, READ_SCOPE } from "@prismalens/auth";
+import type { PendingAsk } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/contracts/thread-paths";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { eventually, ScenarioApp } from "./support/scenario-app.js";
+
+vi.setConfig({ testTimeout: 120_000 });
+
+const pl = new ScenarioApp({ mcp: true });
+let viewer = "";
+let operator = "";
+let thread = "";
+let project = "";
+let prId = "";
+
+async function pairDevice(name: string, scopes: readonly string[]): Promise<string> {
+	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
+		label: name,
+		scopes: scopes as typeof DEVICE_SCOPES,
+	});
+	const res = await fetch(`${pl.url}/api/pairing/redeem`, {
+		method: "POST",
+		headers: { "content-type": "application/json", origin: pl.url },
+		body: JSON.stringify({ token: link.token, name }),
+	});
+	const cookie = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."));
+	if (res.status !== 200 || !cookie) throw new Error(`pairing failed: ${res.status}`);
+	return cookie.split(";")[0] ?? "";
+}
+
+type Call = [method: string, path: string, body?: unknown];
+
+async function send(cookie: string, [method, path, body]: Call, headers: Record<string, string> = {}) {
+	const form = body instanceof FormData;
+	const res = await fetch(`${pl.url}/api${path}`, {
+		method,
+		headers: {
+			...(form || body === undefined ? {} : { "content-type": "application/json" }),
+			origin: pl.url,
+			cookie,
+			...headers,
+		},
+		...(body === undefined ? {} : { body: form ? body : JSON.stringify(body) }),
+	});
+	const text = await res.text();
+	const json = text.startsWith("{") ? (JSON.parse(text) as { code?: string }) : {};
+	return { status: res.status, code: json.code, text };
+}
+
+/** Every stored row but the paired devices' own, whose last-seen time each request moves. */
+async function stored(): Promise<Record<string, string>> {
+	// Imported here: the package reads the config, which boot() needs to find unread.
+	const { Prisma } = await import("@prismalens/database");
+	const db = await pl.prisma();
+	const tables = await db.$queryRaw<{ name: string }[]>`
+		SELECT name FROM sqlite_master
+		WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'device_session'`;
+	const out: Record<string, string> = {};
+	for (const { name } of tables)
+		out[name] = JSON.stringify(await db.$queryRaw(Prisma.raw(`SELECT * FROM "${name}"`)), (_, v) =>
+			typeof v === "bigint" ? String(v) : v,
+		);
+	return out;
+}
+
+const file = () => {
+	const body = new FormData();
+	body.append("file", new File(["note"], "note.txt", { type: "text/plain" }));
+	return body;
+};
+const PREFS = {
+	mode: "off",
+	events: { needsYou: false, finished: false, failed: false },
+	when: "always",
+};
+const SCOPE = "new:home";
+const draft = { version: 2, doc: { type: "doc", content: [{ type: "paragraph" }] }, text: "", draftKey: null, attachments: [], quotes: [], references: [], choice: {} };
+
+/** Real requests, one group per part of the API. */
+const groups: Record<string, () => Call[]> = {
+	"a thread's menu": () => [
+		["POST", `${threadPath(thread)}/pin`, { on: true }],
+		["POST", `${threadPath(thread)}/archive`, { on: true }],
+		["POST", `${threadPath(thread)}/title`, { title: "Renamed" }],
+		["POST", `${threadPath(thread)}/settle`, { settled: true }],
+		["PUT", `${threadPath(thread)}/auto-settle`, { mode: "never" }],
+	],
+	"a thread's runs": () => [
+		["POST", "/threads", { subject: { kind: "none" }, text: "hello" }],
+		["POST", `${threadPath(thread)}/messages`, { text: "go on" }],
+		["POST", `${threadPath(thread)}/cancel`, {}],
+	],
+	"a thread's pull requests": () => [
+		["POST", `${threadPath(thread)}/pull-requests`, { url: "https://github.com/acme/shop/pull/2" }],
+		["DELETE", `${threadPath(thread)}/pull-requests/${prId}`],
+		["POST", `${threadPath(thread)}/pull-requests/refresh`, {}],
+		["POST", `${threadPath(thread)}/pr-subscriptions`, { prId }],
+	],
+	"uploaded files": () => [
+		["POST", `${threadPath(thread)}/attachments`, file()],
+		["POST", `/threads/drafts/${randomUUID()}/attachments`, file()],
+	],
+	"proposals and thread settings": () => [
+		["POST", `${threadPath(thread)}/proposals/${randomUUID()}/dismiss`, {}],
+		["PUT", "/threads/settings", {}],
+		["PUT", "/threads/tree-settings", {}],
+	],
+	"notification choices": () => [
+		["PUT", "/attention/prefs", PREFS],
+		["PUT", `${threadPath(thread)}/follow`, { follow: "mute" }],
+	],
+	"drafts and references": () => [
+		["PUT", `/drafts/${SCOPE}`, { ...draft, baseRev: 0, generation: 0 }],
+		["DELETE", `/drafts/${SCOPE}`],
+		["POST", "/references/uses", { kind: "thread", id: thread }],
+	],
+	"agent settings": () => [
+		["PATCH", "/settings/harness", { harness: "opencode" }],
+		["POST", "/settings/harness/check", { id: "opencode" }],
+		["POST", "/settings/harness/check-all", {}],
+		["POST", "/settings/agent-instances", { harness: "opencode", label: "second" }],
+		["POST", "/agents/updates/list", {}],
+	],
+	"app settings": () => [
+		["PUT", "/settings/shortcuts", {}],
+		["PUT", "/settings/person", { values: { "probe.key": "1" } }],
+		["PUT", "/settings/telemetry", { enabled: true }],
+		["PUT", "/usage/prices", { prices: [] }],
+	],
+	"git hosts and connections": () => [
+		["PUT", "/sources/host-images", { enabled: false }],
+		["POST", "/sources/test", {}],
+		["POST", "/sources/connect", {}],
+		["POST", `/integrations/connections/${randomUUID()}/test`, {}],
+	],
+	projects: () => [
+		["PATCH", `/repositories/${project}`, { name: "renamed" }],
+		["DELETE", `/repositories/${project}`],
+		["PATCH", `/repositories/${project}/settings`, {}],
+		["POST", "/projects/import/scan", {}],
+	],
+	"schedules, worktrees and the browser": () => [
+		["POST", "/schedules", {}],
+		["POST", "/settings/run-workspace/clean", {}],
+		["POST", "/browser/clear", {}],
+	],
+	"other devices and the terminal": () => [
+		["POST", "/pairing/links", {}],
+		["DELETE", `/pairing/devices/${randomUUID()}`],
+		["POST", "/terminal/ticket", {}],
+	],
+};
+
+beforeAll(async () => {
+	await pl.boot();
+	// OpenCode: Claude Code and Codex ask through their own question tool instead.
+	await pl.api("/settings/harness", { method: "PATCH", body: { harness: "opencode" } });
+	viewer = await pairDevice("tablet", [READ_SCOPE]);
+	operator = await pairDevice("phone", DEVICE_SCOPES);
+	project = (await pl.projectWithRepo("shop")).id;
+	thread = await pl.startChat("fake-session:ask-user route access");
+	await eventually(
+		async () => (await pl.investigation(thread)).status,
+		(s) => s === "completed",
+		"the turn ends",
+		60_000,
+	);
+	prId = randomUUID();
+	await (await pl.prisma()).pullRequest.create({
+		data: {
+			id: prId,
+			investigationId: thread,
+			url: "https://github.com/acme/shop/pull/1",
+			host: "github",
+			repo: "acme/shop",
+			number: 1,
+			source: "user",
+		},
+	});
+	// The run's own late writes are in before a test compares what is stored.
+	let last = "";
+	await eventually(
+		async () => {
+			const now = JSON.stringify(await stored());
+			const same = now === last;
+			last = now;
+			return same;
+		},
+		(same) => same,
+		"the stored rows to stop changing",
+		30_000,
+	);
+}, 120_000);
+
+afterAll(async () => {
+	await pl.dispose();
+});
+
+describe("a device paired to view and answer", () => {
+	it.each(Object.keys(groups))("is refused FORBIDDEN on %s, and nothing stored changes", async (name) => {
+		const calls = groups[name]?.() ?? [];
+		const before = await stored();
+		const got: string[] = [];
+		for (const call of calls) {
+			const r = await send(viewer, call);
+			got.push(`${call[0]} ${call[1]} ${r.status} ${r.code}`);
+		}
+
+		expect(got).toEqual(calls.map(([method, path]) => `${method} ${path} 403 FORBIDDEN`));
+		expect(await stored()).toEqual(before);
+	});
+
+	it("is matched to the same level or not found when the URL is spelled another way, and nothing stored changes", async () => {
+		const pin = `${threadPath(thread)}/pin`;
+		const before = await stored();
+		const on = { on: true };
+		const got = [
+			await send(viewer, ["POST", `${pin}/`, on]),
+			await send(viewer, ["POST", pin.toUpperCase(), on]),
+			await send(viewer, ["POST", `${pin}?on=true`, on]),
+			await send(viewer, ["POST", pin.replace("/pin", "/%70in"), on]),
+			await send(viewer, ["POST", pin.replace("/pin", "%2Fpin"), on]),
+			await send(viewer, ["POST", pin.replace("/pin", "//pin"), on]),
+		].map((r) => r.status);
+
+		expect(got).toEqual([403, 403, 403, 404, 404, 404]);
+		expect(await stored()).toEqual(before);
+	});
+
+	it("gets no other method from an override header or field, and HEAD takes the GET's level", async () => {
+		const before = await stored();
+		const override = { "x-http-method-override": "POST", "x-method-override": "POST", "x-http-method": "POST" };
+		const pin = `${threadPath(thread)}/pin`;
+		const got = [
+			await send(viewer, ["GET", pin], override),
+			await send(viewer, ["GET", `${pin}?_method=POST`]),
+			await send(viewer, ["HEAD", pin]),
+			await send(viewer, ["HEAD", "/settings/about/diagnostics"]),
+			await send(viewer, ["HEAD", "/threads/feed"]),
+		].map((r) => r.status);
+
+		expect(got).toEqual([404, 404, 404, 403, 200]);
+		expect(await stored()).toEqual(before);
+	});
+
+	it("is refused before the body is read", async () => {
+		const status = await new Promise<number | undefined>((resolve, reject) => {
+			const url = new URL(`${pl.url}/api${threadPath(thread)}/pin`);
+			// The body is announced and never sent, so only an answer that did not wait for it arrives.
+			const req = httpRequest(url, {
+				method: "POST",
+				headers: { "content-type": "application/json", "content-length": "11", origin: pl.url, cookie: viewer },
+			});
+			req.setTimeout(10_000, () => req.destroy(new Error("no answer before the body")));
+			req.on("response", (res) => {
+				resolve(res.statusCode);
+				req.destroy();
+			});
+			req.on("error", reject);
+			req.flushHeaders();
+		});
+
+		expect(status).toBe(403);
+	});
+
+	it("still reads, marks a thread as read and answers the agent's question", async () => {
+		const asks = async () => {
+			const r = await send(viewer, ["GET", "/threads/asks"]);
+			return (JSON.parse(r.text) as { asks: { ask: PendingAsk; ended?: boolean }[] }).asks
+				.filter((a) => a.ask.threadId === thread && !a.ended)
+				.map((a) => a.ask);
+		};
+		const [ask] = await eventually(asks, (all) => all.length > 0, "the agent's question");
+		const visited = await send(viewer, ["POST", `${threadPath(thread)}/visit`, {}]);
+		const answered = await send(viewer, [
+			"POST",
+			`${threadPath(thread)}/asks/${ask?.askId}`,
+			{ answer: { kind: "question", answers: { q1: { options: ["o1"] } } } },
+		]);
+
+		expect([visited.status, answered.status, JSON.parse(answered.text)]).toEqual([200, 200, { outcome: "answered" }]);
+		expect(await asks()).toEqual([]);
+	});
+});
+
+describe("a device paired to operate", () => {
+	it("still changes a thread, its files, the drafts and the settings that are not the owner's", async () => {
+		const db = await pl.prisma();
+		const calls: Call[] = [
+			["POST", `${threadPath(thread)}/pin`, { on: true }],
+			["POST", `${threadPath(thread)}/title`, { title: "Renamed on the phone" }],
+			["POST", `${threadPath(thread)}/attachments`, file()],
+			["PUT", `${threadPath(thread)}/follow`, { follow: "mute" }],
+			["PUT", "/attention/prefs", PREFS],
+			["PUT", `/drafts/${SCOPE}`, { ...draft, baseRev: 0, generation: 0 }],
+			["PUT", "/sources/host-images", { enabled: false }],
+			["PUT", "/usage/prices", { prices: [] }],
+			["PATCH", `/repositories/${project}`, { name: "renamed" }],
+			["DELETE", `${threadPath(thread)}/pull-requests/${prId}`],
+		];
+		const got: string[] = [];
+		for (const call of calls) got.push(`${call[0]} ${call[1]} ${(await send(operator, call)).status}`);
+
+		expect(got).toEqual(calls.map(([method, path]) => `${method} ${path} 200`));
+		const row = await db.investigation.findUniqueOrThrow({ where: { id: thread } });
+		expect([row.title, row.pinnedAt !== null]).toEqual(["Renamed on the phone", true]);
+		expect(await db.pullRequest.count({ where: { id: prId } })).toBe(0);
+	});
+
+	it("is refused FORBIDDEN on what is the owner's", async () => {
+		const got = [
+			await send(operator, ["POST", "/schedules", {}]),
+			await send(operator, ["PUT", "/settings/telemetry", { enabled: true }]),
+			await send(operator, ["POST", "/pairing/links", {}]),
+			await send(operator, ["POST", "/settings/update/install/cancel", {}]),
+			await send(operator, ["POST", `/threads/${thread}/secrets/none`, {}]),
+		].map((r) => [r.status, r.code]);
+
+		expect(got).toEqual([
+			[403, "FORBIDDEN"],
+			[403, "FORBIDDEN"],
+			[403, "FORBIDDEN"],
+			[403, "FORBIDDEN"],
+			[403, "FORBIDDEN"],
+		]);
+	});
+});

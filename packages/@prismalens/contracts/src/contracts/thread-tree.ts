@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Threads that start threads (#1101 cat 10): who started a thread and what it started,
- * the cards an agent proposes, and the caps the user sets.
- */
-import { oc } from "@orpc/contract";
 import {
 	ProposalIdSchema,
 	ProposalSchema,
@@ -15,6 +10,16 @@ import {
 	ThreadTreeIdSchema,
 	ThreadTreeSettingsSchema,
 } from "../schemas/index.js";
+/**
+ * Threads that start threads (#1101 cat 10): who started a thread and what it started,
+ * the cards an agent proposes, and the caps the user sets.
+ */
+import { oc } from "./access.js";
+
+const OWNER = {
+	access: "owner",
+	refusal: "Only the owner can change what agents may run.",
+} as const;
 
 export const threadTreeContract = {
 	/**
@@ -56,6 +61,7 @@ export const threadTreeContract = {
 			summary: "Apply an agent's proposal",
 			tags: ["threads"],
 		})
+		.meta(OWNER)
 		.input(ProposalIdSchema)
 		.output(ProposalSchema),
 
@@ -69,6 +75,7 @@ export const threadTreeContract = {
 			summary: "Dismiss an agent's proposal",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ProposalIdSchema)
 		.output(ProposalSchema),
 
@@ -83,6 +90,7 @@ export const threadTreeContract = {
 			summary: "Revoke a start chain's allowance",
 			tags: ["threads"],
 		})
+		.meta(OWNER)
 		.input(ThreadTreeIdSchema)
 		.output(ThreadLinksSchema),
 
@@ -110,6 +118,7 @@ export const threadTreeContract = {
 			summary: "Change the agent-started thread settings",
 			tags: ["threads"],
 		})
+		.meta(OWNER)
 		.input(ThreadTreeSettingsSchema)
 		.output(ThreadTreeSettingsSchema),
 };

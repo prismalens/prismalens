@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { oc } from "./access.js";
 
 export const OperatorViaEnum = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["device"]),
