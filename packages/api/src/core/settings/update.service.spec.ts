@@ -94,6 +94,7 @@ function fakeInstaller(code: number, onRun?: () => void, version = NEXT) {
 			} else child.stderr.write("✗ Checksum mismatch; nothing was installed\n");
 			onRun?.();
 			child.emit("exit", code);
+			child.emit("close", code);
 		});
 		return child;
 	});
@@ -800,7 +801,6 @@ describe("UpdateService edges", () => {
 				[
 					"--user",
 					"--collect",
-					"--quiet",
 					`--unit=prismalens-update-${process.pid}`,
 					"--property=Type=exec",
 					"--setenv=XDG_CONFIG_HOME=/home/me/my config",
@@ -832,14 +832,14 @@ describe("UpdateService edges", () => {
 		expect((await s.aboutFor(true)).update.install).toEqual({ available: true });
 	});
 
-	it("keeps running when systemd refuses to start the handoff", async () => {
+	it("keeps running, and passes on what systemd said, when systemd refuses to start the handoff", async () => {
 		const { s } = service({ systemdRun: fakeInstaller(1) });
 		s.env.PRISMALENS_SERVICE = "1";
 		s.platform = "linux";
 		await s.install(NEXT, true);
 		const status = await settled(s);
 		expect(status.phase).toBe("failed");
-		expect(status.error).toBe("Couldn't start the restart: systemd-run exited with code 1");
+		expect(status.error).toBe("Couldn't start the restart: systemd-run exited with code 1: ✗ Checksum mismatch; nothing was installed");
 		expect(s.shutdown).not.toHaveBeenCalled();
 	});
 

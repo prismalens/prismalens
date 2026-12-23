@@ -349,6 +349,8 @@ jobs:
           export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
           export LOCALAPPDATA="$HOME/local" APPDATA="$HOME/app" PRISMALENS_HOME="$HOME/app-home" CODEX_HOME="$HOME/codex" TURBO_CONFIG_DIR_PATH="$HOME/turbo"
           for _ in $(seq 1 20); do systemctl --user show-environment >/dev/null 2>&1 && break; sleep 1; done
+          # The image's /etc/environment points every user's services at the runner's own XDG folders.
+          systemctl --user import-environment XDG_RUNTIME_DIR XDG_CONFIG_HOME
           node scripts/lib/service-proof.mjs tarballs
           node scripts/lib/update-rollback-proof.mjs tarballs
           PROOF

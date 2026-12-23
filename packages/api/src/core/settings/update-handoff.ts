@@ -187,7 +187,6 @@ export function systemdHandoffArgv(
 		"systemd-run",
 		"--user",
 		"--collect",
-		"--quiet",
 		`--unit=prismalens-update-${process.pid}`,
 		// Returns once the handoff is running, not merely queued.
 		"--property=Type=exec",

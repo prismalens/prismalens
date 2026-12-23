@@ -151,6 +151,7 @@ export const WORKFLOW_JOBS = {
 			"macos-tests": [],
 			"windows-tests": [],
 			"api-repeat": [],
+			"launchd-update": [],
 			"update-ownership": ["ownership"],
 			"packed-service": ["full"],
 			"gate-side-checks": ["full"],

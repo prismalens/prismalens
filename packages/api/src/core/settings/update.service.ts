@@ -482,29 +482,32 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		this.shutdown();
 	}
 
-	/** Rejects unless `argv` exits 0. */
+	/** Rejects, with what `argv` said, unless it exits 0. */
 	private runToEnd(argv: string[]): Promise<void> {
 		return new Promise((resolve, reject) => {
 			const child = this.spawnImpl(argv[0], argv.slice(1), {
-				stdio: "ignore",
+				stdio: ["ignore", "ignore", "pipe"],
 				windowsHide: true,
 			});
-			const settle = (error?: Error) => {
+			let said = "";
+			child.stderr?.on("data", (chunk: Buffer) => {
+				said = `${said}${chunk}`.slice(-1_000);
+			});
+			const settle = (failure?: string) => {
 				clock.clearTimeout(timer);
-				if (error) reject(error);
-				else resolve();
+				if (failure === undefined) return resolve();
+				const last = said.trim().split("\n").at(-1);
+				reject(
+					new Error(`${argv[0]} ${failure}${last ? `: ${last.trim()}` : ""}`),
+				);
 			};
 			const timer = clock.setTimeout(() => {
 				child.kill();
-				settle(new Error(`${argv[0]} didn't finish`));
+				settle("didn't finish");
 			}, SYSTEMD_RUN_TIMEOUT_MS);
-			child.on("error", settle);
-			child.on("exit", (code) =>
-				settle(
-					code === 0
-						? undefined
-						: new Error(`${argv[0]} exited with code ${code}`),
-				),
+			child.on("error", (error) => settle(`couldn't run (${error.message})`));
+			child.on("close", (code) =>
+				settle(code === 0 ? undefined : `exited with code ${code}`),
 			);
 		});
 	}
