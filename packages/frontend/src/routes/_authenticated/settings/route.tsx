@@ -8,14 +8,19 @@
 import { HARNESS_IDS, type HarnessId } from "@prismalens/config/harness";
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import {
+	CHANGED_VIEW,
 	SETTINGS_SECTIONS,
 	type SettingsTab,
+	type SettingsView,
 } from "@/components/settings/settings-sections";
 import { PageHeaderFrame } from "@/components/shell/PageHeaderFrame";
 
 export type { SettingsTab };
 
-const TABS: readonly SettingsTab[] = SETTINGS_SECTIONS.map((s) => s.tab);
+const VIEWS: readonly SettingsView[] = [
+	CHANGED_VIEW,
+	...SETTINGS_SECTIONS.map((s) => s.tab),
+];
 
 /** Tabs from before #848, and where each now lives. */
 export const LEGACY_SETTINGS_TABS: Readonly<
@@ -34,7 +39,7 @@ export const LEGACY_SETTINGS_TABS: Readonly<
 export const validateSettingsSearch = (
 	search: Record<string, unknown>,
 ): {
-	tab?: SettingsTab;
+	tab?: SettingsView;
 	agent?: HarnessId;
 	repositoryId?: string;
 	/** Projects opens Add project: Add project in the palette and elsewhere lands here. */
@@ -43,8 +48,8 @@ export const validateSettingsSearch = (
 	legacyAgent?: string;
 	q?: string;
 } => {
-	const tab = TABS.includes(search.tab as SettingsTab)
-		? (search.tab as SettingsTab)
+	const tab = VIEWS.includes(search.tab as SettingsView)
+		? (search.tab as SettingsView)
 		: undefined;
 	const agent =
 		tab === "agent" && HARNESS_IDS.includes(search.agent as HarnessId)

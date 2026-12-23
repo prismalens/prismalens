@@ -7,7 +7,15 @@ export const settingsRow = defineSurface({
 	id: "settings.row",
 	object: "setting",
 	label: "Setting actions",
-	menus: { context: ["setting.reset", "-", "setting.copyLink"] },
+	menus: {
+		context: [
+			"setting.undo",
+			"setting.reset",
+			"-",
+			"setting.copyValue",
+			"setting.copyLink",
+		],
+	},
 	states: { default: "settings-rows", phone: "settings-rows" },
 	marks: [],
 });

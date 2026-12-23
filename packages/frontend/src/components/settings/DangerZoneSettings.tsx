@@ -39,7 +39,7 @@ export function DangerZoneSettings() {
 				<Pool>
 					<SettingRow
 						label="Reset all data"
-						description="Deletes every alert, incident and run; integrations and settings stay"
+						description="Deletes every thread; integrations and settings stay"
 					>
 						<Button
 							variant="danger"
@@ -71,8 +71,6 @@ export function DangerZoneSettings() {
 					<>
 						<p>This permanently deletes:</p>
 						<ul>
-							<li>All alerts</li>
-							<li>All incidents</li>
 							<li>All threads</li>
 						</ul>
 						<p>Integrations and settings stay.</p>
@@ -122,7 +120,7 @@ export function DangerZoneSettings() {
 							This permanently deletes <strong>everything</strong>:
 						</p>
 						<ul>
-							<li>All alerts, incidents and threads</li>
+							<li>All threads</li>
 							<li>All integrations and connections</li>
 							<li>All settings</li>
 						</ul>

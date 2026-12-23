@@ -14,7 +14,6 @@ import {
 	type ReplacingToken,
 	SourceConnectDialog,
 } from "./SourceConnectDialog";
-import { SourceDisplayGroup } from "./SourceDisplaySettings";
 import { hostKind, KindIcon } from "./source-words";
 
 export function GitHostsSettings() {
@@ -141,7 +140,6 @@ export function GitHostsSettings() {
 					if (deleting) await remove.mutateAsync({ id: deleting });
 				}}
 			/>
-			<SourceDisplayGroup />
 		</div>
 	);
 }

@@ -8,9 +8,10 @@ import {
 	UpdateButton,
 } from "@/components/settings/AgentLines";
 import { CheckAllButton, CheckTimes } from "@/components/settings/agent-checks";
-import { ThreadTitleOptions } from "@/components/settings/ModelsSettings";
+import { SettingFormProvider } from "@/components/settings/form/setting-form";
 import { SettingsResults } from "@/components/settings/SettingsSearch";
 import { Keys } from "@/components/settings/ShortcutsSettings";
+import { SettingsForm } from "@/components/settings/settings-pages";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Button } from "@/components/ui/button";
@@ -96,11 +97,13 @@ export const settingsGallery: GallerySection[] = [
 		),
 	},
 	{
-		id: "settings-thread-titles",
-		title: "Models settings: Thread titles",
+		id: "settings-form",
+		title: "A settings page drawn from the registry",
 		render: () => (
 			<div className="max-w-[42rem]">
-				<ThreadTitleOptions />
+				<SettingFormProvider>
+					<SettingsForm tab="threads" />
+				</SettingFormProvider>
 			</div>
 		),
 	},
@@ -109,7 +112,9 @@ export const settingsGallery: GallerySection[] = [
 		title: "Settings search: results for model",
 		render: () => (
 			<div className="max-w-[42rem]">
-				<SettingsResults query="model" />
+				<SettingFormProvider>
+					<SettingsResults query="model" />
+				</SettingFormProvider>
 			</div>
 		),
 	},

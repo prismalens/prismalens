@@ -174,12 +174,12 @@ export function SettingGroup({
 			className={cn("mt-8 scroll-mt-24 first:mt-0", className)}
 			data-testid={testId}
 		>
-			<div className="mb-3">
-				<div className="flex min-h-5 items-center justify-between gap-3">
-					<h3 className="flex items-baseline gap-2 text-body font-medium text-text-2">
+			<div className="relative mb-1 pb-1.5 after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-hairline">
+				<div className="flex min-h-7 items-center justify-between gap-3">
+					<h3 className="flex items-baseline gap-2 text-title text-text-1">
 						{title}
 						{count !== undefined && (
-							<span className="font-normal text-text-3 tabular-nums">
+							<span className="text-body font-normal text-text-3 tabular-nums">
 								{count}
 							</span>
 						)}

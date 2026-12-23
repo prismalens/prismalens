@@ -6,50 +6,151 @@
 
 export type SettingsTab =
 	| "general"
-	| "projects"
-	| "pullRequests"
-	| "triggers"
-	| "models"
-	| "permissions"
-	| "organizer"
-	| "agent"
 	| "appearance"
 	| "notifications"
 	| "shortcuts"
+	| "devices"
+	| "agent"
+	| "models"
+	| "permissions"
+	| "threads"
+	| "organizer"
+	| "projects"
+	| "runs"
+	| "pullRequests"
+	| "gitHosts"
+	| "triggers"
 	| "browser"
 	| "usage"
-	| "runs"
-	| "gitHosts"
-	| "devices"
 	| "telemetry"
 	| "about";
 
 export interface SettingsSectionItem {
 	tab: SettingsTab;
+	/** The page's one name: in the list, as its title and in search. */
 	label: string;
+	/** The label it sits under in the page list. */
+	under: SettingsNavGroup;
+	/** Its headings in order; each setting's `group` is one of them. */
+	groups: readonly string[];
 }
 
-/**
- * The settings pages, flat and in this order (#848, #1101 cat 18): the list
- * beside each page, and the phone's landing page. No headings, no lines.
- */
+/** The page list's labels, in order. */
+export const SETTINGS_NAV_GROUPS = [
+	"App",
+	"Work",
+	"Code",
+	"PrismaLens",
+] as const;
+export type SettingsNavGroup = (typeof SETTINGS_NAV_GROUPS)[number];
+
+/** The list of every setting set away from its default: a view over the pages, not one of them. */
+export const CHANGED_VIEW = "changed";
+export type SettingsView = SettingsTab | typeof CHANGED_VIEW;
+
+/** The page Settings opens on. */
+export const FIRST_SETTINGS_TAB: SettingsTab = "general";
+
+/** Every settings page, flat and in order: the list beside each page, and the phone's landing page. */
 export const SETTINGS_SECTIONS: readonly SettingsSectionItem[] = [
-	{ tab: "general", label: "General" },
-	{ tab: "projects", label: "Projects" },
-	{ tab: "pullRequests", label: "Pull requests" },
-	{ tab: "triggers", label: "Triggers" },
-	{ tab: "models", label: "Models" },
-	{ tab: "permissions", label: "Permissions" },
-	{ tab: "organizer", label: "Agent-started threads" },
-	{ tab: "agent", label: "Agents" },
-	{ tab: "appearance", label: "Appearance" },
-	{ tab: "notifications", label: "Notifications" },
-	{ tab: "shortcuts", label: "Keyboard shortcuts" },
-	{ tab: "browser", label: "Browser" },
-	{ tab: "usage", label: "Usage" },
-	{ tab: "runs", label: "Runs" },
-	{ tab: "gitHosts", label: "Git hosts" },
-	{ tab: "devices", label: "Devices" },
-	{ tab: "telemetry", label: "Usage data" },
-	{ tab: "about", label: "About" },
+	{
+		tab: "general",
+		label: "General",
+		under: "App",
+		groups: ["Window", "Files and power"],
+	},
+	{
+		tab: "appearance",
+		label: "Appearance",
+		under: "App",
+		groups: ["Theme and text", "Threads"],
+	},
+	{
+		tab: "notifications",
+		label: "Notifications",
+		under: "App",
+		groups: ["Threads", "This browser"],
+	},
+	{
+		tab: "shortcuts",
+		label: "Keyboard shortcuts",
+		under: "App",
+		groups: ["Shortcuts"],
+	},
+	{ tab: "devices", label: "Devices", under: "App", groups: ["Devices"] },
+	{
+		tab: "agent",
+		label: "Agents",
+		under: "Work",
+		groups: ["Agents", "Checks", "PrismaLens set", "On each agent's page"],
+	},
+	{
+		tab: "models",
+		label: "Models",
+		under: "Work",
+		groups: ["Defaults", "Model picker"],
+	},
+	{
+		tab: "permissions",
+		label: "Permissions",
+		under: "Work",
+		groups: ["Each agent", "What agents receive"],
+	},
+	{
+		tab: "threads",
+		label: "Threads",
+		under: "Work",
+		groups: [
+			"New threads",
+			"Titles",
+			"While you talk",
+			"Long conversations",
+			"Settling",
+		],
+	},
+	{
+		tab: "organizer",
+		label: "Limits",
+		under: "Work",
+		groups: [
+			"Runs",
+			"Threads agents start",
+			"Sub-agents in one turn",
+			"Repeated prompts",
+		],
+	},
+	{ tab: "projects", label: "Projects", under: "Code", groups: ["Projects"] },
+	{
+		tab: "runs",
+		label: "Workspaces",
+		under: "Code",
+		groups: ["Checkout", "Commands", "After a run", "Disk"],
+	},
+	{
+		tab: "pullRequests",
+		label: "Pull requests",
+		under: "Code",
+		groups: ["Following", "New and merged"],
+	},
+	{
+		tab: "gitHosts",
+		label: "Git hosts",
+		under: "Code",
+		groups: ["Accounts", "Pictures"],
+	},
+	{ tab: "triggers", label: "Triggers", under: "Code", groups: ["Triggers"] },
+	{ tab: "browser", label: "Browser", under: "Code", groups: ["Browser"] },
+	{
+		tab: "usage",
+		label: "Usage",
+		under: "PrismaLens",
+		groups: ["Usage"],
+	},
+	{
+		tab: "telemetry",
+		label: "Privacy",
+		under: "PrismaLens",
+		groups: ["Privacy"],
+	},
+	{ tab: "about", label: "About", under: "PrismaLens", groups: ["About"] },
 ];

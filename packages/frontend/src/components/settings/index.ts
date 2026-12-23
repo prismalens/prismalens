@@ -4,6 +4,4 @@
 export { AboutSettings, useAbout } from "./AboutSettings";
 export { AgentDetail } from "./AgentDetail";
 export { DangerZoneSettings } from "./DangerZoneSettings";
-export { HarnessSettings } from "./HarnessSettings";
-export { NotificationsSettings } from "./NotificationsSettings";
-export { TelemetryConsent, TelemetrySettings } from "./TelemetrySettings";
+export { TelemetryConsent } from "./TelemetrySettings";

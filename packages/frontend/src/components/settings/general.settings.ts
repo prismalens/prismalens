@@ -6,6 +6,7 @@ import { define } from "@/registry/define";
 export const generalSidebar = define.setting({
 	id: "general.sidebar",
 	page: "general",
+	group: "Window",
 	anchor: "general-sidebar-row",
 	label: "Sidebar",
 	sentence: "Folded shows icons only. Press [ to hide it.",
@@ -16,11 +17,16 @@ export const generalSidebar = define.setting({
 	scope: "device",
 	store: { kind: "browser", key: "pl.layout", path: "sidebarRest" },
 	sensitivity: "read",
+	options: [
+		{ value: "full", label: "Full" },
+		{ value: "folded", label: "Folded" },
+	],
 });
 
 export const generalSettleQuietThreads = define.setting({
 	id: "general.settleQuietThreads",
-	page: "general",
+	page: "threads",
+	group: "Settling",
 	anchor: "general-settle-row",
 	label: "Settle quiet threads",
 	sentence:
@@ -31,11 +37,14 @@ export const generalSettleQuietThreads = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "threads.list", path: "settleAfterDays" },
 	sensitivity: "read",
+	control: { kind: "number", min: 1, max: 90, unit: "days" },
 });
 
 export const generalOpenFilesIn = define.setting({
 	id: "general.openFilesIn",
 	page: "general",
+	group: "Files and power",
+	order: 1,
 	anchor: "general-editor-row",
 	label: "Open files in",
 	sentence: "The editor a file link opens in.",
@@ -46,11 +55,15 @@ export const generalOpenFilesIn = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "threads.context", path: "editor" },
 	sensitivity: "read",
+	control: { kind: "own" },
+	hostOnly: true,
 });
 
 export const generalKeepAwake = define.setting({
 	id: "general.keepAwake",
 	page: "general",
+	group: "Files and power",
+	order: 2,
 	anchor: "general-keep-awake-row",
 	label: "Keep the computer awake while agents work",
 	sentence:
@@ -62,4 +75,5 @@ export const generalKeepAwake = define.setting({
 	scope: "device",
 	store: { kind: "file", key: "keep-awake.json" },
 	sensitivity: "read",
+	desktop: true,
 });

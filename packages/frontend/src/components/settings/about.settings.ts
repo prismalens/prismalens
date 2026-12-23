@@ -6,6 +6,7 @@ import { define } from "@/registry/define";
 export const aboutUpdates = define.setting({
 	id: "about.updates",
 	page: "about",
+	group: "About",
 	anchor: "about-updates",
 	label: "Updates",
 	sentence: "Version, channel and upgrades.",
@@ -16,6 +17,7 @@ export const aboutUpdates = define.setting({
 export const aboutAutoInstall = define.setting({
 	id: "about.autoInstall",
 	page: "about",
+	group: "About",
 	label: "Install updates",
 	sentence: "Whether an update installs when idle or only notifies you.",
 	also: "update upgrade install automatic",
@@ -25,11 +27,13 @@ export const aboutAutoInstall = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "update.prefs", path: "autoInstall" },
 	sensitivity: "read",
+	control: { kind: "panel", in: "about.updates" },
 });
 
 export const aboutCheckForUpdates = define.setting({
 	id: "about.checkForUpdates",
 	page: "about",
+	group: "About",
 	label: "Check for updates",
 	sentence: "Whether PrismaLens looks for new versions.",
 	also: "update version check",
@@ -40,11 +44,13 @@ export const aboutCheckForUpdates = define.setting({
 	store: { kind: "settings", key: "update.prefs", path: "checkForUpdates" },
 	sensitivity: "read",
 	env: "PRISMALENS_UPDATE_CHECK",
+	control: { kind: "panel", in: "about.updates" },
 });
 
 export const aboutChannel = define.setting({
 	id: "about.channel",
 	page: "about",
+	group: "About",
 	label: "Update channel",
 	sentence: "Which releases updates come from.",
 	also: "channel beta stable release",
@@ -55,4 +61,5 @@ export const aboutChannel = define.setting({
 	store: { kind: "file", key: "config/channel.json" },
 	sensitivity: "read",
 	env: "PRISMALENS_UPDATE_CHANNEL",
+	control: { kind: "panel", in: "about.updates" },
 });

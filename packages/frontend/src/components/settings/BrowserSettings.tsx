@@ -43,94 +43,30 @@ export function clearedWords(
 	return "Signed out of the server's browser";
 }
 
-/** Settings, Browser (#1411): who may use the browser beside a thread, and its sign-ins. */
-export function BrowserSettings() {
+/** Signs PrismaLens's own browser out of every site. */
+export function ClearBrowser() {
 	const { managesPairing: host } = useOperator();
-	const settings = useRead("browser settings", useBrowserSettings());
-	const update = useUpdateBrowserSettings();
 	const clear = useClearBrowser();
 	const { toast } = useToast();
 	const [asking, setAsking] = useState(false);
-	const desktop = !!desktopBridge();
-	const locked = host ? undefined : HOST_ONLY;
-	const agents = settingOf("agent.agentBrowser");
-	const links = settingOf("browser.links");
 	const sites = settingOf("browser.clear");
 	return (
-		<SettingGroup title="Browser" testId="browser-settings">
-			<Pool>
-				<Read
-					read={settings}
-					failed="Browser settings didn't load."
-					empty={null}
+		<>
+			<SettingRow
+				label={sites.label}
+				description={sites.sentence}
+				locked={host ? undefined : HOST_ONLY}
+				testId={sites.anchor}
+			>
+				<Button
+					variant="danger"
+					disabled={!host}
+					onClick={() => setAsking(true)}
+					data-testid="browser-clear"
 				>
-					{(data) => (
-						<>
-							<SettingRow
-								label={<label htmlFor="agent-browser">{agents.label}</label>}
-								description={agents.sentence}
-								locked={locked}
-								testId={agents.anchor}
-							>
-								<Switch
-									id="agent-browser"
-									checked={data.agentBrowser}
-									disabled={update.isPending || !host}
-									onCheckedChange={(agentBrowser) =>
-										update.mutate({ agentBrowser })
-									}
-									data-testid="agent-browser"
-								/>
-							</SettingRow>
-							{desktop && (
-								<SettingRow
-									label={links.label}
-									description={links.sentence}
-									locked={locked}
-									testId={links.anchor}
-								>
-									<Select
-										value={data.links}
-										disabled={update.isPending || !host}
-										onValueChange={(v) =>
-											update.mutate({ links: v as "system" | "thread" })
-										}
-									>
-										<SelectTrigger
-											aria-label={links.label}
-											data-testid="browser-links"
-										>
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											{browserLinks.options?.map((o) => (
-												<SelectItem key={o.value} value={o.value}>
-													{o.label}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-								</SettingRow>
-							)}
-						</>
-					)}
-				</Read>
-				<SettingRow
-					label={sites.label}
-					description={sites.sentence}
-					locked={locked}
-					testId={sites.anchor}
-				>
-					<Button
-						variant="danger"
-						disabled={!host}
-						onClick={() => setAsking(true)}
-						data-testid="browser-clear"
-					>
-						Clear
-					</Button>
-				</SettingRow>
-			</Pool>
+					Clear
+				</Button>
+			</SettingRow>
 			<Confirm
 				open={asking}
 				onOpenChange={setAsking}
@@ -139,10 +75,10 @@ export function BrowserSettings() {
 				confirmLabel="Clear"
 				onConfirm={async () => {
 					const { browsers } = await clear.mutateAsync();
-					toast({ title: clearedWords(browsers, desktop) });
+					toast({ title: clearedWords(browsers, !!desktopBridge()) });
 				}}
 				testId="browser-clear-confirm"
 			/>
-		</SettingGroup>
+		</>
 	);
 }

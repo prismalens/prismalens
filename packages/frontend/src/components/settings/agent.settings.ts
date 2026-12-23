@@ -6,6 +6,7 @@ import { define } from "@/registry/define";
 export const agentAgents = define.setting({
 	id: "agent.agents",
 	page: "agent",
+	group: "Agents",
 	anchor: "harness-registry",
 	label: "Agents",
 	sentence: "The coding agents on this computer; add one or check it.",
@@ -13,19 +14,11 @@ export const agentAgents = define.setting({
 	nav: true,
 });
 
-export const agentSubAgentDepthAndConcurrency = define.setting({
-	id: "agent.subAgentDepthAndConcurrency",
-	page: "agent",
-	anchor: "harness-subagents",
-	label: "Sub-agents",
-	sentence: "Limits on the sub-agents inside one agent's turn.",
-	also: "subagent sub-agent",
-	nav: true,
-});
-
 export const agentResumeAfterAUsageLimit = define.setting({
 	id: "agent.resumeAfterAUsageLimit",
-	page: "agent",
+	page: "threads",
+	group: "Long conversations",
+	order: 1,
 	anchor: "harness-resume-after-limit-row",
 	label: "Resume after a usage limit",
 	sentence: "The run carries on when the limit resets.",
@@ -36,11 +29,14 @@ export const agentResumeAfterAUsageLimit = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "HARNESS", path: "resumeAfterLimit" },
 	sensitivity: "read",
+	hostOnly: true,
 });
 
 export const agentResumeAfterARestart = define.setting({
 	id: "agent.resumeAfterARestart",
-	page: "agent",
+	page: "threads",
+	group: "Long conversations",
+	order: 2,
 	anchor: "harness-resume-after-restart-row",
 	label: "Resume after a restart",
 	sentence:
@@ -51,13 +47,16 @@ export const agentResumeAfterARestart = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "HARNESS", path: "resumeAfterRestart" },
 	sensitivity: "read",
+	hostOnly: true,
 });
 
 export const agentUnattendedTurnLimit = define.setting({
 	id: "agent.unattendedTurnLimit",
-	page: "agent",
+	page: "organizer",
+	group: "Runs",
+	order: 3,
 	anchor: "harness-unattended-turn-limit-row",
-	label: "Unattended turn limit",
+	label: "Longest scheduled turn",
 	sentence:
 		"How long a scheduled turn may run. Threads you start have no limit.",
 	also: "timeout time limit wall clock minutes schedule",
@@ -67,11 +66,23 @@ export const agentUnattendedTurnLimit = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "HARNESS", path: "unattendedTurnMinutes" },
 	sensitivity: "read",
+	options: [
+		{ value: 5, label: "5 minutes" },
+		{ value: 15, label: "15 minutes" },
+		{ value: 30, label: "30 minutes" },
+		{ value: 60, label: "1 hour" },
+		{ value: 120, label: "2 hours" },
+		{ value: 240, label: "4 hours" },
+		{ value: 480, label: "8 hours" },
+	],
+	hostOnly: true,
 });
 
 export const agentWhenAConversationHasGoneCold = define.setting({
 	id: "agent.whenAConversationHasGoneCold",
-	page: "agent",
+	page: "threads",
+	group: "Long conversations",
+	order: 3,
 	anchor: "harness-cold-resume-row",
 	label: "When a conversation has gone cold",
 	sentence: "Large conversations re-read everything once idle.",
@@ -82,11 +93,19 @@ export const agentWhenAConversationHasGoneCold = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "HARNESS", path: "coldResume" },
 	sensitivity: "read",
+	options: [
+		{ value: "ask", label: "Ask" },
+		{ value: "compact", label: "Compact, then send" },
+		{ value: "send", label: "Send as is" },
+	],
+	hostOnly: true,
 });
 
 export const agentOnlyPassNamedVariables = define.setting({
 	id: "agent.onlyPassNamedVariables",
-	page: "agent",
+	page: "permissions",
+	group: "What agents receive",
+	order: 2,
 	anchor: "harness-strict-env-row",
 	label: "Only pass named variables",
 	sentence: "Agents get named variables only, not your environment.",
@@ -97,11 +116,13 @@ export const agentOnlyPassNamedVariables = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "HARNESS", path: "strictEnv" },
 	sensitivity: "read",
+	hostOnly: true,
 });
 
 export const agentSharedSet = define.setting({
 	id: "agent.sharedSet",
 	page: "agent",
+	group: "PrismaLens set",
 	anchor: "agent-shared-set",
 	label: "PrismaLens set",
 	sentence:
@@ -114,7 +135,9 @@ export const agentSharedSet = define.setting({
 export const agentUseSharedSet = define.setting({
 	id: "agent.useSharedSet",
 	page: "agent",
-	label: "Use PrismaLens set",
+	group: "On each agent's page",
+	order: 1,
+	label: "Uses the PrismaLens set",
 	sentence: "This agent gets the PrismaLens set's instructions and servers.",
 	also: "shared mcp server instructions",
 	description:
@@ -123,13 +146,15 @@ export const agentUseSharedSet = define.setting({
 	scope: "agent",
 	store: { kind: "settings", key: "AGENT_SHARED_SET", path: "instructionsFor" },
 	sensitivity: "read",
+	control: { kind: "agents" },
 });
 
 export const agentCheckEvery = define.setting({
 	id: "agent.checkEvery",
 	page: "agent",
+	group: "Checks",
 	anchor: "harness-check-every-row",
-	label: "Check every",
+	label: "Check agents every",
 	sentence: "Agents with a safe check are checked in the background.",
 	also: "refresh background check interval",
 	description:
@@ -138,11 +163,21 @@ export const agentCheckEvery = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "HARNESS", path: "refreshMinutes" },
 	sensitivity: "read",
+	options: [
+		{ value: 0, label: "Off" },
+		{ value: 5, label: "5 minutes" },
+		{ value: 15, label: "15 minutes" },
+		{ value: 30, label: "30 minutes" },
+		{ value: 60, label: "1 hour" },
+	],
+	hostOnly: true,
 });
 
 export const agentCleanProfile = define.setting({
 	id: "agent.cleanProfile",
 	page: "agent",
+	group: "On each agent's page",
+	order: 6,
 	anchor: "agent-clean-profile-row",
 	label: "Clean profile",
 	sentence: "Skips your hooks and plugins.",
@@ -153,39 +188,50 @@ export const agentCleanProfile = define.setting({
 	scope: "agent",
 	store: { kind: "settings", key: "HARNESS", path: "cleanProfile" },
 	sensitivity: "read",
+	control: { kind: "agents" },
+	hostOnly: true,
 });
 
 export const agentSubagentDepth = define.setting({
 	id: "agent.subagentDepth",
-	page: "agent",
+	page: "organizer",
+	group: "Sub-agents in one turn",
+	order: 1,
 	label: "Sub-agent depth",
 	sentence: "How deep sub-agents inside one turn may nest.",
 	also: "subagent nesting depth",
 	description:
 		"Levels of sub-agents an agent may start inside one turn, 1 to 8. Unset uses the agent's own default.",
-	default: { follows: "the agent's own" },
+	default: { follows: "agent's own" },
 	scope: "server",
 	store: { kind: "settings", key: "HARNESS", path: "subagentDepth" },
 	sensitivity: "read",
+	control: { kind: "number", min: 1, max: 8, unit: "levels" },
+	hostOnly: true,
 });
 
 export const agentSubagentConcurrency = define.setting({
 	id: "agent.subagentConcurrency",
-	page: "agent",
+	page: "organizer",
+	group: "Sub-agents in one turn",
+	order: 2,
 	label: "Sub-agents at once",
 	sentence: "How many sub-agents inside one turn may run at once.",
 	also: "subagent parallel concurrency",
 	description:
 		"Sub-agents one turn may run at the same time, 1 to 8. Unset uses the agent's own default; more at once uses more tokens.",
-	default: { follows: "the agent's own" },
+	default: { follows: "agent's own" },
 	scope: "server",
 	store: { kind: "settings", key: "HARNESS", path: "subagentConcurrency" },
 	sensitivity: "read",
+	control: { kind: "number", min: 1, max: 8 },
+	hostOnly: true,
 });
 
 export const agentSharedInstructions = define.setting({
 	id: "agent.sharedInstructions",
 	page: "agent",
+	group: "PrismaLens set",
 	label: "PrismaLens instructions",
 	sentence: "Your text PrismaLens sends to the agents in its set.",
 	also: "instructions prompt shared",
@@ -195,11 +241,13 @@ export const agentSharedInstructions = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "AGENT_SHARED_SET", path: "instructions" },
 	sensitivity: "private",
+	control: { kind: "panel", in: "agent.sharedSet" },
 });
 
 export const agentSharedServers = define.setting({
 	id: "agent.sharedServers",
 	page: "agent",
+	group: "PrismaLens set",
 	label: "PrismaLens MCP servers",
 	sentence: "MCP servers PrismaLens gives the agents in its set.",
 	also: "mcp servers shared",
@@ -209,11 +257,14 @@ export const agentSharedServers = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "AGENT_SHARED_SERVERS" },
 	sensitivity: "credential",
+	control: { kind: "panel", in: "agent.sharedSet" },
 });
 
 export const agentRunsAtOncePerAgent = define.setting({
 	id: "agent.runsAtOncePerAgent",
-	page: "agent",
+	page: "organizer",
+	group: "Runs",
+	order: 2,
 	label: "Runs at once per agent",
 	sentence: "A lower cap on runs at once for one agent.",
 	also: "concurrency per agent limit",
@@ -223,12 +274,16 @@ export const agentRunsAtOncePerAgent = define.setting({
 	scope: "agent",
 	store: { kind: "settings", key: "HARNESS", path: "concurrency.perAgent" },
 	sensitivity: "read",
+	control: { kind: "own", wide: true },
+	hostOnly: true,
 });
 
 export const agentColdResumeTokens = define.setting({
 	id: "agent.coldResumeTokens",
-	page: "agent",
-	label: "Cold conversation threshold",
+	page: "threads",
+	group: "Long conversations",
+	order: 4,
+	label: "Counts as large from",
 	sentence: "Context size above which a cold conversation asks first.",
 	also: "cold tokens threshold",
 	description:
@@ -237,14 +292,18 @@ export const agentColdResumeTokens = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "HARNESS", path: "coldResumeTokens" },
 	sensitivity: "read",
+	control: { kind: "number", min: 0, max: 10000000, unit: "tokens" },
+	hostOnly: true,
 });
 
 export const agentCompactIdle = define.setting({
 	id: "agent.compactIdle",
-	page: "agent",
+	page: "threads",
+	group: "Long conversations",
+	order: 5,
 	anchor: "harness-compact-idle-row",
 	label: "Compact idle conversations",
-	sentence: "Before the agent's cache expires",
+	sentence: "Shortens an idle conversation before the agent's cache expires.",
 	also: "compact idle cache",
 	description:
 		"Idle threads are compacted before their agent's prompt cache expires, so the next message is cheaper. Compacting costs one turn. Shown only when an agent states a cache lifetime.",
@@ -252,11 +311,14 @@ export const agentCompactIdle = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "HARNESS", path: "compactIdle" },
 	sensitivity: "read",
+	hostOnly: true,
 });
 
 export const agentOff = define.setting({
 	id: "agent.off",
 	page: "agent",
+	group: "On each agent's page",
+	order: 2,
 	label: "Turned off",
 	sentence: "A turned-off agent is kept but skipped for new runs.",
 	also: "disable turn off agent",
@@ -266,12 +328,15 @@ export const agentOff = define.setting({
 	scope: "agent",
 	store: { kind: "settings", key: "HARNESS", path: "off" },
 	sensitivity: "read",
+	control: { kind: "agents" },
 });
 
 export const agentAdded = define.setting({
 	id: "agent.added",
 	page: "agent",
-	label: "Added by hand",
+	group: "On each agent's page",
+	order: 8,
+	label: "Listed without passing its check",
 	sentence: "Agents you added that did not pass their check are listed anyway.",
 	also: "add agent manual",
 	description:
@@ -280,12 +345,15 @@ export const agentAdded = define.setting({
 	scope: "agent",
 	store: { kind: "settings", key: "HARNESS", path: "added" },
 	sensitivity: "read",
+	control: { kind: "agents" },
 });
 
 export const agentBinaryPath = define.setting({
 	id: "agent.binaryPath",
 	page: "agent",
-	label: "Program",
+	group: "On each agent's page",
+	order: 3,
+	label: "Agent program",
 	sentence: "The agent's own program; empty uses PATH.",
 	also: "binary path executable program",
 	description:
@@ -294,26 +362,34 @@ export const agentBinaryPath = define.setting({
 	scope: "agent",
 	store: { kind: "settings", key: "HARNESS", path: "binaryPaths" },
 	sensitivity: "private",
+	control: { kind: "agents" },
+	hostOnly: true,
 });
 
 export const agentConfigDir = define.setting({
 	id: "agent.configDir",
 	page: "agent",
+	group: "On each agent's page",
+	order: 4,
 	label: "Config folder",
 	sentence: "The folder the agent's config variable points at.",
 	also: "config folder directory home",
 	description:
 		"The folder the agent reads its own config from. Empty uses the agent's own. Kept per agent.",
-	default: { follows: "the agent's own" },
+	default: { follows: "agent's own" },
 	scope: "agent",
 	store: { kind: "settings", key: "HARNESS", path: "configDirs" },
 	sensitivity: "private",
+	control: { kind: "agents" },
+	hostOnly: true,
 });
 
 export const agentVariables = define.setting({
 	id: "agent.variables",
 	page: "agent",
-	label: "Variables",
+	group: "On each agent's page",
+	order: 5,
+	label: "Environment variables",
 	sentence: "Environment variables set for this agent's runs.",
 	also: "environment env variables secrets",
 	description:
@@ -322,11 +398,15 @@ export const agentVariables = define.setting({
 	scope: "agent",
 	store: { kind: "settings", key: "HARNESS_ENV" },
 	sensitivity: "credential",
+	control: { kind: "agents" },
+	hostOnly: true,
 });
 
 export const agentLocalAgent = define.setting({
 	id: "agent.localAgent",
 	page: "agent",
+	group: "On each agent's page",
+	order: 7,
 	label: "Local agent command",
 	sentence: "The command and arguments of your own ACP agent.",
 	also: "acp local custom command",
@@ -336,4 +416,6 @@ export const agentLocalAgent = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "HARNESS", path: "localAgent" },
 	sensitivity: "private",
+	control: { kind: "agents" },
+	hostOnly: true,
 });

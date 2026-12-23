@@ -7,8 +7,10 @@ import { define } from "@/registry/define";
 export const perStarter = define.setting({
 	id: "organizer.perStarter",
 	page: "organizer",
+	group: "Threads agents start",
+	order: 2,
 	anchor: "agent-threads-children-row",
-	label: "At once per starter",
+	label: "Running per thread",
 	sentence: "How many threads one thread's agent may run at once.",
 	also: "organizer limit started",
 	description: "How many threads one thread's agent may have running at once.",
@@ -16,14 +18,18 @@ export const perStarter = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "threads.tree", path: "children" },
 	sensitivity: "read",
+	control: { kind: "number", min: 1, max: 20, unit: "threads" },
+	hostOnly: true,
 });
 
 /** How many agent-started threads may run at once, checked in one lane across start chains. */
 export const atOnce = define.setting({
 	id: "organizer.atOnce",
 	page: "organizer",
+	group: "Threads agents start",
+	order: 3,
 	anchor: "agent-threads-perTree-row",
-	label: "At once in total",
+	label: "Running in total",
 	sentence: "How many agent-started threads may run at once.",
 	also: "organizer limit",
 	description:
@@ -32,13 +38,17 @@ export const atOnce = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "threads.tree", path: "perTree" },
 	sensitivity: "read",
+	control: { kind: "number", min: 2, max: 50, unit: "threads" },
+	hostOnly: true,
 });
 
 export const perDay = define.setting({
 	id: "organizer.perDay",
 	page: "organizer",
+	group: "Threads agents start",
+	order: 4,
 	anchor: "agent-threads-turnsPerDay-row",
-	label: "A day",
+	label: "Starts and messages",
 	sentence: "Thread starts and messages agents send in 24 hours.",
 	also: "organizer limit daily cap turns",
 	description:
@@ -47,12 +57,16 @@ export const perDay = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "threads.tree", path: "turnsPerDay" },
 	sensitivity: "read",
+	control: { kind: "number", min: 1, max: 1000, unit: "a day" },
+	hostOnly: true,
 });
 
 /** Past it, messages between two threads are held unread and wake neither. */
 export const pairPerDay = define.setting({
 	id: "organizer.pairPerDay",
 	page: "organizer",
+	group: "Threads agents start",
+	order: 5,
 	anchor: "agent-threads-pairPerDay-row",
 	label: "Messages per pair",
 	sentence: "Messages between two threads in 24 hours before they stay unread.",
@@ -63,13 +77,17 @@ export const pairPerDay = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "threads.tree", path: "pairPerDay" },
 	sensitivity: "read",
+	control: { kind: "number", min: 1, max: 200, unit: "a day" },
+	hostOnly: true,
 });
 
 /** A thread's cron limits (#1334 L10); a refusal names the one it hit. */
 export const cronJobs = define.setting({
 	id: "organizer.cronJobs",
 	page: "organizer",
-	label: "Repeated prompts per thread",
+	group: "Repeated prompts",
+	order: 1,
+	label: "Prompts per thread",
 	sentence: "How many repeated prompts an agent may keep on one thread.",
 	also: "cron jobs schedule limit recurring",
 	description:
@@ -78,12 +96,15 @@ export const cronJobs = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "threads.list", path: "cron.jobs" },
 	sensitivity: "read",
+	control: { kind: "number", min: 1, max: 200, unit: "prompts" },
 });
 
 export const cronMinGap = define.setting({
 	id: "organizer.cronMinGap",
 	page: "organizer",
-	label: "Least time between repeats",
+	group: "Repeated prompts",
+	order: 2,
+	label: "Shortest gap",
 	sentence: "Minutes between two fires of one repeated prompt.",
 	also: "cron gap interval minutes schedule",
 	description:
@@ -92,12 +113,15 @@ export const cronMinGap = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "threads.list", path: "cron.minGapMinutes" },
 	sensitivity: "read",
+	control: { kind: "number", min: 1, max: 1440, unit: "minutes" },
 });
 
 export const cronExpiry = define.setting({
 	id: "organizer.cronExpiry",
 	page: "organizer",
-	label: "Repeated prompts last",
+	group: "Repeated prompts",
+	order: 3,
+	label: "Prompts end after",
 	sentence: "Days a repeated prompt keeps firing before it ends.",
 	also: "cron expiry expires days schedule",
 	description:
@@ -106,12 +130,15 @@ export const cronExpiry = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "threads.list", path: "cron.expiresDays" },
 	sensitivity: "read",
+	control: { kind: "number", min: 1, max: 365, unit: "days" },
 });
 
 /** Runs past the cap wait in the queue; `PRISMALENS_DISPATCH_CONCURRENCY` wins when set. */
 export const runsAtOnce = define.setting({
 	id: "agent.runsAtOnce",
-	page: "agent",
+	page: "organizer",
+	group: "Runs",
+	order: 1,
 	label: "Runs at once",
 	sentence: "How many runs work at the same time, in total and per agent.",
 	also: "concurrency parallel queue limit slots",
@@ -122,14 +149,18 @@ export const runsAtOnce = define.setting({
 	store: { kind: "settings", key: "HARNESS", path: "concurrency.total" },
 	sensitivity: "read",
 	env: "PRISMALENS_DISPATCH_CONCURRENCY",
+	control: { kind: "number", min: 1, max: 100, unit: "runs" },
+	hostOnly: true,
 });
 
 /** What each agent can honour comes from its registry fact `subagentsOnStop`, never from here. */
 export const subagentsOnStop = define.setting({
 	id: "agent.subagentsOnStop",
-	page: "agent",
+	page: "threads",
+	group: "While you talk",
+	order: 1,
 	anchor: "harness-subagents-stop-row",
-	label: "When you stop a turn",
+	label: "Sub-agents when you stop a turn",
 	sentence: "Whether a turn's running sub-agents stop with it or finish.",
 	also: "subagent sub-agent cancel interrupt stop cascade",
 	description:
@@ -142,12 +173,15 @@ export const subagentsOnStop = define.setting({
 		{ value: "stop", label: "Stop them too" },
 		{ value: "finish", label: "Let them finish" },
 	],
+	hostOnly: true,
 });
 
 /** How an edited message's turn continues (#1193); an agent that can't cut its session replays. */
 export const rewindSession = define.setting({
 	id: "agent.rewindSession",
-	page: "agent",
+	page: "threads",
+	group: "While you talk",
+	order: 2,
 	anchor: "harness-rewind-session-row",
 	label: "When you edit a sent message",
 	sentence: "How the agent's session continues after an edit.",

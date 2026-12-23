@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { allSettings, settingOf } from "@/components/kit/registry";
-import { desktopBridge } from "@/lib/desktop";
+import { allSettings } from "@/components/kit/registry";
 import { shortcuts } from "@/lib/shortcuts";
-import { idleCompactionApplies } from "./ConversationSettings";
-import type { SettingsTab } from "./SettingsFrame";
+import { anchorOf, appliesHere } from "./form/setting-form";
+import { SETTINGS_SECTIONS, type SettingsTab } from "./settings-sections";
 
 /** One search result: a setting's page, the row's anchor, its name and one plain sentence. */
 export interface SettingResult {
+	/** The setting's id; absent on a key from the keyboard. */
+	id?: string;
 	tab: SettingsTab;
 	/** The row's or group's test id, which is also its anchor; absent opens the page's top. */
 	anchor?: string;
@@ -19,27 +20,10 @@ export interface SettingResult {
 }
 
 /** Each page's own name, lowercased, so a query naming a page ranks its rows first; in page order. */
-const PAGE_WORDS: Record<SettingsTab, string> = {
-	general: "general",
-	projects: "projects",
-	pullRequests: "pull requests",
-	triggers: "triggers",
-	models: "models",
-	permissions: "permissions",
-	organizer: "organizer limits",
-	agent: "agents",
-	appearance: "appearance",
-	notifications: "notifications",
-	shortcuts: "keyboard shortcuts",
-	browser: "browser",
-	usage: "usage",
-	runs: "runs",
-	gitHosts: "git hosts",
-	devices: "devices",
-	telemetry: "usage data",
-	about: "about",
-};
-const PAGE_ORDER = Object.keys(PAGE_WORDS) as SettingsTab[];
+const PAGE_WORDS = Object.fromEntries(
+	SETTINGS_SECTIONS.map((s) => [s.tab, s.label.toLowerCase()]),
+) as Record<SettingsTab, string>;
+const PAGE_ORDER = SETTINGS_SECTIONS.map((s) => s.tab);
 
 /**
  * What search lists (#1101 cat 18): every registered setting, in page order,
@@ -47,6 +31,8 @@ const PAGE_ORDER = Object.keys(PAGE_WORDS) as SettingsTab[];
  */
 export function settingRows(): SettingResult[] {
 	const settings = allSettings()
+		// Rows their page leaves out here, so a result never opens a page without its row.
+		.filter(appliesHere)
 		.map((s, i) => ({ s, i }))
 		.sort(
 			(a, b) =>
@@ -54,8 +40,9 @@ export function settingRows(): SettingResult[] {
 				a.i - b.i,
 		)
 		.map(({ s }) => ({
+			id: s.id,
 			tab: s.page,
-			anchor: s.anchor,
+			anchor: "nav" in s ? s.anchor : anchorOf(s),
 			name: s.label,
 			sentence: s.sentence,
 			also: s.also,
@@ -86,17 +73,11 @@ export function searchSettings(
 		`${s.name} ${s.sentence} ${s.also ?? ""}`.toLowerCase();
 	const first = words[0] as string;
 	const score = (s: SettingResult) =>
+		// A key from the keyboard comes after every setting.
+		(s.id ? 4 : 0) +
 		(PAGE_WORDS[s.tab].includes(first) ? 2 : 0) +
 		(s.name.toLowerCase().includes(first) ? 1 : 0);
-	// Rows their page leaves out here, so a result never opens a page without its row.
-	const hidden = new Set([
-		...(desktopBridge()?.keepAwake
-			? []
-			: [settingOf("general.keepAwake").anchor]),
-		...(idleCompactionApplies() ? [] : [settingOf("agent.compactIdle").anchor]),
-	]);
 	return index
-		.filter((s) => !hidden.has(s.anchor))
 		.filter((s) => words.every((w) => hay(s).includes(w)))
 		.map((s, i) => ({ s, i, score: score(s) }))
 		.sort((a, b) => b.score - a.score || a.i - b.i)

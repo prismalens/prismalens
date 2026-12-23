@@ -6,6 +6,7 @@ import { define } from "@/registry/define";
 export const usageUsage = define.setting({
 	id: "usage.usage",
 	page: "usage",
+	group: "Usage",
 	label: "Usage",
 	sentence: "Tokens, cost and each agent's limits.",
 	also: "cost tokens limits quota spend",
@@ -15,6 +16,7 @@ export const usageUsage = define.setting({
 export const usagePrices = define.setting({
 	id: "usage.prices",
 	page: "usage",
+	group: "Usage",
 	anchor: "usage-prices",
 	label: "Prices",
 	sentence: "API prices for models whose agent reports no cost.",
@@ -25,4 +27,5 @@ export const usagePrices = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "USAGE_PRICES" },
 	sensitivity: "read",
+	control: { kind: "panel", in: "usage.usage" },
 });

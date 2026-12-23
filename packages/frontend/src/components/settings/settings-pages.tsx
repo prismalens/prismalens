@@ -7,107 +7,35 @@ import { Loading, Problem } from "@/components/shared/State";
 import { lazyPart } from "@/lib/lazy";
 import type { SettingsTab } from "./settings-sections";
 
-export interface SettingsPageProps {
-	agent?: HarnessId;
-	add?: boolean;
-}
+const options = {
+	now: true,
+	failed: (retry: () => void) => (
+		<Problem text="This page didn't load." onRetry={retry} />
+	),
+} as const;
 
-const page = (
-	load: () => Promise<ComponentType<SettingsPageProps>>,
-): ComponentType<SettingsPageProps> & {
-	preload: (now?: boolean) => Promise<unknown>;
-} =>
-	lazyPart(load, <Loading rows={3} />, {
-		now: true,
-		failed: (retry) => (
-			<Problem text="This page didn't load." onRetry={retry} />
-		),
-	});
+/** One agent's own page, under Agents. */
+export const AgentPage: ComponentType<{ id: HarnessId }> = lazyPart(
+	() => import("./AgentDetail").then((m) => m.AgentDetail),
+	<Loading rows={3} />,
+	options,
+);
 
-/**
- * Each settings page's code, loaded when it opens: a cold Settings load fetches one page,
- * not all fifteen with the charts (#1130). The route's loader starts the open one's code.
- */
-export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
-	general: page(() =>
-		import("./GeneralSettings").then((m) => () => <m.GeneralSettings />),
-	),
-	projects: page(() =>
-		import("@/components/projects/ProjectList").then(
-			(m) =>
-				({ add }: SettingsPageProps) => <m.ProjectList add={add} />,
-		),
-	),
-	triggers: page(() =>
-		import("./TriggersSettings").then((m) => () => <m.TriggersSettings />),
-	),
-	models: page(() =>
-		import("./ModelsSettings").then((m) => () => <m.ModelsSettings />),
-	),
-	permissions: page(() =>
-		import("./PermissionsSettings").then((m) => () => (
-			<m.PermissionsSettings />
-		)),
-	),
-	organizer: page(() =>
-		import("./AgentThreadsSettings").then((m) => () => <m.OrganizerSettings />),
-	),
-	shortcuts: page(() =>
-		import("./ShortcutsSettings").then((m) => () => <m.ShortcutsSettings />),
-	),
-	browser: page(() =>
-		import("./BrowserSettings").then((m) => () => <m.BrowserSettings />),
-	),
-	appearance: page(() =>
-		import("./AppearanceSettings").then((m) => () => <m.AppearanceSettings />),
-	),
-	agent: page(() =>
-		Promise.all([import("./AgentDetail"), import("./HarnessSettings")]).then(
-			([d, h]) =>
-				({ agent, add }: SettingsPageProps) =>
-					agent ? (
-						<d.AgentDetail id={agent} />
-					) : (
-						<h.HarnessSettings add={add} />
-					),
-		),
-	),
-	runs: page(() =>
-		import("./RunWorkspaceSettings").then((m) => () => (
-			<m.RunWorkspaceSettings />
-		)),
-	),
-	pullRequests: page(() =>
-		import("./SourceDisplaySettings").then((m) => m.PullRequestSettings),
-	),
-	gitHosts: page(() =>
-		import("./GitHostsSettings").then((m) => m.GitHostsSettings),
-	),
-	notifications: page(() =>
-		import("./NotificationsSettings").then((m) => () => (
-			<m.NotificationsSettings />
-		)),
-	),
-	devices: page(() =>
-		import("./DevicesTab").then((m) => () => <m.DevicesTab />),
-	),
-	usage: page(() =>
-		import("@/components/usage/UsageView").then((m) => () => <m.UsageView />),
-	),
-	telemetry: page(() =>
-		import("./TelemetrySettings").then((m) => () => <m.TelemetrySettings />),
-	),
-	about: page(() =>
-		import("./AboutSettings").then((m) => () => <m.AboutSettings />),
-	),
-};
+/** Every page's rows, drawn from the registry; a page's lists load on their own (form/panels). */
+export const SettingsForm = lazyPart(
+	(): Promise<ComponentType<{ tab: SettingsTab; add?: boolean }>> =>
+		import("./form/SettingsForm").then((m) => m.SettingsForm),
+	<Loading rows={5} />,
+	options,
+);
 
-// A cold load starts the open page's code with the route's, not after its first render (#1130).
-if (typeof window !== "undefined" && location.pathname === "/settings") {
-	const tab = new URLSearchParams(location.search)
-		.get("tab")
-		?.replace(/"/g, "");
-	void SETTINGS_PAGES[(tab ?? "general") as SettingsTab]
-		?.preload(true)
-		.catch(() => {});
-}
+export const ChangedSettings = lazyPart(
+	(): Promise<ComponentType> =>
+		import("./form/SettingsForm").then((m) => m.ChangedSettings),
+	<Loading rows={3} />,
+	options,
+);
+
+// A cold load starts the form's code with the route's, not after its first render (#1130).
+if (typeof window !== "undefined" && location.pathname === "/settings")
+	void SettingsForm.preload(true).catch(() => {});

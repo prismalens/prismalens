@@ -6,6 +6,8 @@ import { define } from "@/registry/define";
 export const agentAgentBrowser = define.setting({
 	id: "agent.agentBrowser",
 	page: "browser",
+	group: "Browser",
+	order: 1,
 	anchor: "agent-browser-row",
 	label: "Agents can use the browser",
 	sentence: "Its own profile; take control any time",
@@ -16,11 +18,14 @@ export const agentAgentBrowser = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "browser.agent", path: "agentBrowser" },
 	sensitivity: "read",
+	hostOnly: true,
 });
 
 export const browserLinks = define.setting({
 	id: "browser.links",
 	page: "browser",
+	group: "Browser",
+	order: 2,
 	anchor: "browser-links-row",
 	label: "Open links in",
 	sentence: "Pages this computer serves always open beside the thread.",
@@ -35,11 +40,15 @@ export const browserLinks = define.setting({
 		{ value: "system", label: "Your browser" },
 		{ value: "thread", label: "Beside the thread" },
 	],
+	hostOnly: true,
+	desktop: true,
 });
 
 export const browserClear = define.setting({
 	id: "browser.clear",
 	page: "browser",
+	group: "Browser",
+	order: 3,
 	anchor: "browser-clear-row",
 	label: "Clear sign-ins",
 	sentence: "Signs out of every site and closes every tab.",

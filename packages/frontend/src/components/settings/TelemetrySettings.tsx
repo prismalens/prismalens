@@ -23,13 +23,13 @@ const telemetrySummary = () => settingOf("telemetry.usageData").sentence;
 export const TELEMETRY_SENT = [
 	"An install id: a random identifier created once for this workspace.",
 	"The PrismaLens version, whether it is a release or a development build, how it was installed (npm, the installer, Homebrew, Scoop or the desktop app), the operating system, CPU architecture and Node major version.",
-	"One event per milestone, carrying fixed categories only: setup finished; a service gained a repository (local folder or git); an integration was configured (which vendor); the first alert this install ever received (which source); a run started (which coding agent, and whether it was asked for by hand or by an alert); a run ended (its outcome, how long it took as one of four ranges, and a category for the failure); a report was viewed; a report was exported (Markdown); an incident was closed.",
+	"One event per milestone, carrying fixed categories only: setup finished; an integration was configured (which vendor); a run started (which coding agent, and what started it); a run ended (its outcome, how long it took as one of four ranges, and a category for the failure).",
 	"Once a day while PrismaLens is running and sharing is on: a sign that this install is active, with nothing else attached.",
 ];
 
 /** What cannot be sent, because no property in the taxonomy could carry it. */
 export const TELEMETRY_NEVER_SENT =
-	"Never sent: alert text or payloads, repository names or URLs, prompts, anything a model wrote, API keys, hostnames, workspace paths, email addresses, names, or error messages. Each event is recorded with its date only, never the time of day. Every property is a fixed category, a range or a yes/no; there is no free-text field anywhere in what is sent.";
+	"Never sent: repository names or URLs, prompts, anything a model wrote, API keys, hostnames, workspace paths, email addresses, names, or error messages. Each event is recorded with its date only, never the time of day. Every property is a fixed category, a range or a yes/no; there is no free-text field anywhere in what is sent.";
 
 export function useTelemetrySettings() {
 	const queryClient = useQueryClient();
@@ -98,56 +98,14 @@ export function TelemetryConsent() {
 	);
 }
 
-/**
- * Settings, Usage data (decision 8, study-v3 §7): one switch whose line says
- * what is sent, the full disclosure folded in the row under it, and what was
- * recently sent. An env lock reads as words, never as an ordinary off switch.
- */
-export function TelemetrySettings() {
-	const { query, update } = useTelemetrySettings();
-	const settings = query.data;
-	const sent = settings?.recentlySent ?? [];
+/** What is sent and what never is, folded, then the last events as they were sent. */
+export function TelemetrySent() {
+	const { query } = useTelemetrySettings();
+	const sent = query.data?.recentlySent ?? [];
 	return (
 		<>
 			<SettingGroup title="Sending">
 				<Pool>
-					<SettingRow
-						label={
-							<label htmlFor="telemetry-enabled">
-								{settingOf("telemetry.usageData").label}
-							</label>
-						}
-						description={
-							settings?.forcedOff ? (
-								<>
-									Off for this process: <Mono>PRISMALENS_TELEMETRY=off</Mono> or{" "}
-									<Mono>pl up --telemetry=off</Mono> is set
-								</>
-							) : (
-								telemetrySummary()
-							)
-						}
-						testId={settingOf("telemetry.usageData").anchor}
-					>
-						{settings?.forcedOff ? (
-							<span className="text-meta text-text-3">Locked off</span>
-						) : settings?.choice === null ? (
-							// Unanswered: either answer in one write, so declining never passes through on.
-							<div className="flex shrink-0 items-center gap-1">
-								<ChoiceButtons update={update} />
-							</div>
-						) : (
-							<Switch
-								id="telemetry-enabled"
-								checked={settings?.enabled ?? false}
-								disabled={!settings || update.isPending}
-								onCheckedChange={(checked) =>
-									update.mutate({ choice: checked ? "on" : "off" })
-								}
-								data-testid="telemetry-switch"
-							/>
-						)}
-					</SettingRow>
 					<Row
 						testId="telemetry-disclosure-row"
 						label={
@@ -202,7 +160,6 @@ export function TelemetrySettings() {
 					/>
 				</Pool>
 			</SettingGroup>
-			<MutationError error={update.error} className="mt-2" />
 			<SettingGroup
 				title="Recently sent"
 				count={sent.length || undefined}

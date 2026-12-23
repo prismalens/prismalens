@@ -11,7 +11,7 @@ import {
 import { EventListView } from "@/components/attention/EventList";
 import { unseenLabel } from "@/components/investigation/unseen.surface";
 import { UnseenDivider } from "@/components/investigation/WindowedTranscript";
-import { NotifyChoicesView } from "@/components/settings/NotifyChoices";
+import { NotifyHereView } from "@/components/settings/NotifyHere";
 import { NeedsList } from "@/components/shell/NeedsList";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import {
@@ -282,9 +282,8 @@ export const attentionGallery: GallerySection[] = [
 		...stage,
 		render: () => (
 			<div className="max-w-[720px]" data-testid={`gallery-notify-${p}`}>
-				<NotifyChoicesView
+				<NotifyHereView
 					prefs={DEFAULT_NOTIFY_PREFS}
-					onChange={noop}
 					permission={p}
 					onAllow={noop}
 				/>

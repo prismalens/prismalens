@@ -6,6 +6,7 @@ import { define } from "@/registry/define";
 export const devicesDevices = define.setting({
 	id: "devices.devices",
 	page: "devices",
+	group: "Devices",
 	anchor: "devices-list",
 	label: "Paired devices",
 	sentence: "Phones and computers paired with this instance.",
@@ -16,6 +17,7 @@ export const devicesDevices = define.setting({
 export const devicesPush = define.setting({
 	id: "devices.push",
 	page: "devices",
+	group: "Devices",
 	anchor: "devices-push",
 	label: "Phone push",
 	sentence: "Turn push on for this device; Test sends one to any device.",
@@ -26,4 +28,5 @@ export const devicesPush = define.setting({
 	scope: "device",
 	store: { kind: "column", key: "PushSubscription" },
 	sensitivity: "credential",
+	control: { kind: "panel", in: "devices.devices" },
 });

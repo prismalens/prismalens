@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
-import { Pool, Row } from "@/components/shared/Row";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import type { ComponentType } from "react";
+import { Loading } from "@/components/shared/State";
 import { Input } from "@/components/ui/input";
-import { searchSettings } from "./settings-search";
-import { SETTINGS_SECTIONS, type SettingsTab } from "./settings-sections";
+import { lazyPart } from "@/lib/lazy";
+import { type SettingResult, searchSettings } from "./settings-search";
+import type { SettingsView } from "./settings-sections";
+
+const ResultRows = lazyPart(
+	(): Promise<
+		ComponentType<{ found: readonly SettingResult[]; query: string }>
+	> => import("./form/ResultRows").then((m) => m.ResultRows),
+	<Loading rows={3} />,
+	{ now: true },
+);
 
 /** The search kept in the URL (`?q=`), so a result's Back returns to the list. */
 export function useSettingsQuery(): string {
@@ -17,7 +26,7 @@ export function useSettingsQuery(): string {
 export function SettingsSearchBox({ query }: { query: string }) {
 	const navigate = useNavigate();
 	const tab = useSearch({ strict: false, select: (s) => s.tab }) as
-		| SettingsTab
+		| SettingsView
 		| undefined;
 	return (
 		<Input
@@ -38,46 +47,26 @@ export function SettingsSearchBox({ query }: { query: string }) {
 	);
 }
 
-/** Every row the query finds: its name, one sentence, and the page it lives on. */
+/** Every setting the query finds, changeable right here, with the page it lives on. */
 export function SettingsResults({ query }: { query: string }) {
 	const found = searchSettings(query);
-	// Read here, not at module load: SettingsFrame imports this file too.
-	const page = new Map(SETTINGS_SECTIONS.map((s) => [s.tab, s.label]));
 	return (
 		<div data-testid="settings-results">
-			<h2 className="mb-4 text-display">Results</h2>
+			<h2 className="mb-5 flex items-baseline gap-2 text-display">
+				Results
+				<span
+					role="status"
+					className="text-body font-normal text-text-3 tabular-nums"
+				>
+					{found.length || ""}
+				</span>
+			</h2>
 			{found.length === 0 ? (
 				<p className="text-body text-text-2" data-testid="settings-no-results">
 					No setting matches.
 				</p>
 			) : (
-				<Pool>
-					{found.map((s) => (
-						<Row
-							key={`${s.tab}-${s.anchor ?? s.name}`}
-							className="relative"
-							testId="settings-result"
-							label={
-								<Link
-									to="/settings"
-									search={{ tab: s.tab }}
-									hash={s.anchor}
-									className="after:absolute after:inset-0"
-								>
-									{s.name}
-								</Link>
-							}
-							meta={s.sentence}
-							wholeMeta
-							trailing={
-								<span className="flex items-center gap-1 text-meta text-text-3">
-									{page.get(s.tab)}
-									<ChevronRight className="size-4" aria-hidden />
-								</span>
-							}
-						/>
-					))}
-				</Pool>
+				<ResultRows found={found} query={query} />
 			)}
 		</div>
 	);

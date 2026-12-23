@@ -1,106 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { Check } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Help } from "@/components/kit/Help";
-import { Tabs } from "@/components/kit/Tabs";
-import { PageHeader } from "@/components/shell/PageHeader";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
+import { type ReactNode, type RefObject, useEffect } from "react";
+import { PageHeaderFrame } from "@/components/shell/PageHeaderFrame";
+import { Button } from "@/components/ui/button";
 import { useLandOnHash } from "@/hooks/use-land-on-hash";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { cn } from "@/lib/utils";
+import { useChangedSettings } from "./form/setting-form";
 import {
 	SettingsResults,
 	SettingsSearchBox,
 	useSettingsQuery,
 } from "./SettingsSearch";
-
-import type { SettingsTab } from "./settings-sections";
-import { SETTINGS_SECTIONS } from "./settings-sections";
-
-export {
+import {
+	CHANGED_VIEW,
+	SETTINGS_NAV_GROUPS,
 	SETTINGS_SECTIONS,
-	type SettingsTab,
+	type SettingsView,
 } from "./settings-sections";
+import { useLeaveSettings } from "./use-leave-settings";
 
-export interface SettingsNavItem {
-	tab: SettingsTab;
-	label: string;
-	/** Pages folded into this entry, drawn as a tab row above the page. */
-	pages?: readonly SettingsTab[];
-}
-
-/**
- * The list beside each page and the phone's landing page: each thing has its
- * own entry (#1101 navigation); only close kin fold into a tab row.
- */
-export const SETTINGS_NAV: readonly SettingsNavItem[] = [
-	// Paired devices sit with where alerts reach them (ui-budget).
-	{ tab: "general", label: "General" },
-	// Where code lives and what starts threads: set up once, so beside General, not in the sidebar.
-	{ tab: "projects", label: "Projects" },
-	{ tab: "pullRequests", label: "Pull requests" },
-	{ tab: "triggers", label: "Triggers" },
-	{
-		tab: "agent",
-		label: "Agents",
-		pages: ["agent", "permissions", "organizer", "runs"],
-	},
-	{ tab: "models", label: "Models" },
-	{ tab: "appearance", label: "Appearance" },
-	{ tab: "shortcuts", label: "Shortcuts" },
-	{
-		tab: "notifications",
-		label: "Notifications",
-		pages: ["notifications", "devices"],
-	},
-	{ tab: "browser", label: "Browser" },
-	{ tab: "usage", label: "Usage" },
-	{ tab: "gitHosts", label: "Git hosts" },
-	{ tab: "about", label: "About", pages: ["about", "telemetry"] },
-];
-
-/** A folded page's word in its tab row, where the page's own title is longer. */
-const TAB_WORD: Partial<Record<SettingsTab, string>> = {
-	// A group's first page is named apart from the group, so the lit entry is never ambiguous.
-	agent: "All agents",
-	notifications: "What notifies you",
-	about: "Version",
-	organizer: "Limits",
-	shortcuts: "Shortcuts",
-};
-
-/** The nav entry a page sits under. */
-export function navOf(tab: SettingsTab): SettingsNavItem | undefined {
-	return SETTINGS_NAV.find(
-		(n) => n.tab === tab || n.pages?.includes(tab as SettingsTab),
-	);
-}
-
-/** The page Settings opens on. */
-export const FIRST_SETTINGS_TAB: SettingsTab = "general";
-
-/**
- * The content of a Settings section. The header reads "Settings  Agent"; Back
- * lives at the foot of the section list (#848), and on the phone, where the
- * list is a page of its own, at the head of each section (L65 ruling).
- */
+/** The page list and one page beside it; on a phone the list is a page of its own. */
 export function SettingsFrame({
 	section,
 	title,
-	intro,
-	actions,
 	wide,
 	children,
 }: {
-	section: SettingsTab;
+	section: SettingsView;
 	title: string;
-	intro?: ReactNode;
-	actions?: ReactNode;
-	/** Master-detail pages take the room beside the list (#848). */
+	/** Charts take the room beside the list (#848). */
 	wide?: boolean;
 	children: ReactNode;
 }) {
@@ -108,17 +41,16 @@ export function SettingsFrame({
 	const query = useSettingsQuery();
 	usePageTitle(`${title}, Settings`);
 	const frame = useLandOnHash();
+	useFocusLanded(frame);
+	const leave = useLeaveSettings();
 	return (
 		<div
 			className="flex h-full flex-col bg-canvas"
 			ref={frame}
 			data-testid="settings-frame"
 		>
-			<PageHeader title="Settings">
-				<span className="text-body text-text-3" aria-hidden>
-					{title}
-				</span>
-				{phone && (
+			<PageHeaderFrame title="Settings">
+				{phone ? (
 					<Link
 						to="/settings"
 						className="-order-1 flex h-8 items-center rounded-control pr-1 text-body font-medium text-text-1"
@@ -126,15 +58,40 @@ export function SettingsFrame({
 					>
 						Back
 					</Link>
+				) : (
+					<span className="-order-1 -ml-1">
+						<Button
+							variant="text"
+							size="sm"
+							onClick={leave}
+							data-testid="settings-leave"
+						>
+							<ArrowLeft aria-hidden className="size-4" />
+							Back
+						</Button>
+					</span>
 				)}
-			</PageHeader>
+			</PageHeaderFrame>
 			<div className="flex min-h-0 flex-1">
-				{!phone && <SectionList current={section} query={query} />}
+				{!phone && (
+					<nav
+						className="relative flex w-60 shrink-0 flex-col after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-hairline"
+						aria-label="Settings pages"
+						data-testid="settings-sections"
+					>
+						<div className="px-3 pt-4">
+							<SettingsSearchBox query={query} />
+						</div>
+						<div className="min-h-0 flex-1 overflow-y-auto px-3 pb-6">
+							<PageList current={query ? undefined : section} />
+						</div>
+					</nav>
+				)}
 				<div className="min-h-0 flex-1 overflow-y-auto">
 					<div
 						className={cn(
-							"mx-auto w-full px-4 pt-6 pb-12",
-							wide ? "max-w-[64rem]" : "max-w-[42rem]",
+							"mx-auto w-full px-4 pt-6 pb-16 sm:px-8",
+							wide ? "max-w-[64rem]" : "max-w-[48rem]",
 						)}
 					>
 						{phone && <SettingsSearchBox query={query} />}
@@ -142,29 +99,9 @@ export function SettingsFrame({
 							<SettingsResults query={query} />
 						) : (
 							<>
-								{/* Beside the list its sub-entries switch pages; the phone has no list, so it keeps the tab row. */}
-								{phone && <PageTabs section={section} />}
-								<div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-									{/* The section's intro is opt-in behind one ? beside its title (sheet §0.3). */}
-									<div className="flex min-w-0 items-center gap-1.5">
-										<h2 className="text-display" data-testid="settings-title">
-											{title}
-										</h2>
-										{typeof intro === "string" ? (
-											<Help about={title} text={intro} />
-										) : (
-											intro && (
-												<p className="mt-1 min-w-0 text-body text-text-2">
-													{intro}
-												</p>
-											)
-										)}
-									</div>
-									<span className="ml-auto flex items-center gap-2">
-										<SavedMark />
-										{actions}
-									</span>
-								</div>
+								<h2 className="mb-5 text-display" data-testid="settings-title">
+									{title}
+								</h2>
 								{children}
 							</>
 						)}
@@ -175,151 +112,80 @@ export function SettingsFrame({
 	);
 }
 
-/** How long the saved mark stays after a change lands. */
-const SAVED_MS = 2500;
-
-/**
- * A tick and "Saved" for a moment after any change on the page lands, so a
- * toggle or a picker confirms itself (#1101 cold start).
- */
-function SavedMark() {
-	const client = useQueryClient();
-	const [at, setAt] = useState(0);
-	useEffect(
-		() =>
-			client.getMutationCache().subscribe((e) => {
-				if (
-					e.type === "updated" &&
-					e.mutation.state.status === "success" &&
-					!e.mutation.meta?.notASave
-				)
-					setAt(Date.now());
-			}),
-		[client],
-	);
+/** A row a link lands on takes the focus: its control, not its name or its ?. */
+function useFocusLanded(frame: RefObject<HTMLElement | null>) {
 	useEffect(() => {
-		if (!at) return;
-		const t = window.setTimeout(() => setAt(0), SAVED_MS);
-		return () => window.clearTimeout(t);
-	}, [at]);
-	return (
-		<span
-			role="status"
-			className={cn(
-				"inline-flex items-center gap-1 text-meta text-text-2 transition-opacity duration-(--dur-fast)",
-				at ? "opacity-100" : "opacity-0",
-			)}
-			data-testid="settings-saved"
-		>
-			{at ? (
-				<>
-					<Check aria-hidden className="size-3.5 text-ok" />
-					Saved
-				</>
-			) : null}
-		</span>
-	);
+		const root = frame.current;
+		if (!root) return;
+		const seen = new MutationObserver((all) => {
+			const row = all.find((m) =>
+				(m.target as Element).matches("[data-landed]"),
+			);
+			if (!row) return;
+			const to = (row.target as Element).querySelector<HTMLElement>(
+				"[data-control] :is(button, input, textarea, a):not(:disabled)",
+			);
+			(to ?? (row.target as HTMLElement)).focus({ preventScroll: true });
+		});
+		seen.observe(root, { subtree: true, attributeFilter: ["data-landed"] });
+		return () => seen.disconnect();
+	}, [frame]);
 }
 
-/** The sections beside the page, so the app's own sidebar stays put in Settings. */
-function SectionList({
-	current,
-	query,
-}: {
-	current: SettingsTab;
-	query: string;
-}) {
+/** Every page, flat under its group's label, after the settings that differ from their default. */
+export function PageList({ current }: { current?: SettingsView }) {
+	const changed = useChangedSettings().length;
 	return (
-		<nav
-			className="relative grid w-52 shrink-0 content-start gap-0.5 overflow-y-auto px-2 pt-4 after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-hairline"
-			aria-label="Settings sections"
-			data-testid="settings-sections"
-		>
-			<SettingsSearchBox query={query} />
-			{SETTINGS_NAV.map((s) => (
-				// Every group's pages stay listed, so each is one click from anywhere.
-				// The entry itself is the group's first page; its other pages sit under it.
-				<div key={s.tab} className="contents">
-					<NavEntry
-						tab={s.tab}
-						label={s.label}
-						on={current === s.tab}
-						testId={`settings-nav-${s.tab}`}
-					/>
-					{s.pages
-						?.filter((tab) => tab !== s.tab)
-						.map((tab) => (
-							<NavEntry
-								key={tab}
-								tab={tab}
-								label={settingsPageWord(tab)}
-								on={current === tab}
-								testId={`settings-sub-${tab}`}
-								sub
-							/>
-						))}
-				</div>
+		<>
+			<PageEntry
+				view={CHANGED_VIEW}
+				label="Changed"
+				count={changed}
+				on={current === CHANGED_VIEW}
+			/>
+			{SETTINGS_NAV_GROUPS.map((group) => (
+				<section key={group} aria-label={group} className="mt-4">
+					<h3 className="px-2 pb-1 text-meta text-text-3">{group}</h3>
+					{SETTINGS_SECTIONS.filter((s) => s.under === group).map((s) => (
+						<PageEntry
+							key={s.tab}
+							view={s.tab}
+							label={s.label}
+							on={current === s.tab}
+						/>
+					))}
+				</section>
 			))}
-		</nav>
+		</>
 	);
 }
 
-function NavEntry({
-	tab,
+function PageEntry({
+	view,
 	label,
+	count,
 	on,
-	testId,
-	sub = false,
 }: {
-	tab: SettingsTab;
+	view: SettingsView;
 	label: string;
+	count?: number;
 	on: boolean;
-	testId: string;
-	sub?: boolean;
 }) {
 	return (
 		<Link
 			to="/settings"
-			search={{ tab }}
+			search={{ tab: view }}
 			aria-current={on ? "page" : undefined}
-			data-testid={testId}
+			data-testid={`settings-nav-${view}`}
 			className={cn(
-				"flex min-h-8 min-w-0 items-center rounded-control px-3 text-body text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-2 hover:text-text-1",
-				sub && "pl-6",
+				"flex min-h-7 min-w-0 items-center justify-between gap-2 rounded-control px-2 text-body text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-2 hover:text-text-1 max-sm:min-h-11 max-sm:text-text-1",
 				on && "bg-surface-3 font-medium text-text-1 hover:bg-surface-3",
 			)}
 		>
 			<span className="truncate">{label}</span>
+			{count !== undefined && (
+				<span className="text-meta text-text-3 tabular-nums">{count}</span>
+			)}
 		</Link>
-	);
-}
-
-/** A folded page's short word, as its tab and its nav entry name it. */
-export const settingsPageWord = (tab: SettingsTab): string =>
-	TAB_WORD[tab] ?? SETTINGS_SECTIONS.find((s) => s.tab === tab)?.label ?? tab;
-
-/** A folded entry's pages as one tab row over the page; a single page draws none. */
-function PageTabs({ section }: { section: SettingsTab }) {
-	const navigate = useNavigate();
-	const nav = navOf(section);
-	if (!nav?.pages) return null;
-	return (
-		<div className="mb-5" data-testid="settings-page-tabs">
-			<Tabs
-				label={nav.label}
-				value={section}
-				onValueChange={(tab) =>
-					void navigate({
-						to: "/settings",
-						search: { tab: tab as SettingsTab },
-					})
-				}
-				items={nav.pages.map((tab) => ({
-					value: tab,
-					label: settingsPageWord(tab),
-					testId: `settings-tab-${tab}`,
-				}))}
-			/>
-		</div>
 	);
 }

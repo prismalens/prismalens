@@ -3,18 +3,11 @@
 
 import { define } from "@/registry/define";
 
-export const runsRunWorkspaces = define.setting({
-	id: "runs.runWorkspaces",
-	page: "runs",
-	label: "Run workspaces",
-	sentence: "Where a run checks out the code, and what is kept.",
-	also: "worktree checkout disk",
-	nav: true,
-});
-
 export const runsDisk = define.setting({
 	id: "runs.disk",
 	page: "runs",
+	group: "Disk",
+	order: 1,
 	label: "Disk",
 	sentence: "Free space, and every run's workspace by size, with Remove.",
 	also: "free space full disk worktree size remove",
@@ -24,9 +17,10 @@ export const runsDisk = define.setting({
 /** Where a new thread on a local git project works unless its composer picks otherwise. */
 export const runsNewThreadsWorkIn = define.setting({
 	id: "runs.newThreadsWorkIn",
-	page: "runs",
+	page: "threads",
+	group: "New threads",
 	anchor: "runs-work-in-row",
-	label: "New threads work in",
+	label: "Threads work in",
 	sentence:
 		"Where a new thread on a local git project works. The composer can pick otherwise.",
 	also: "worktree checkout local folder default composer",
@@ -36,11 +30,18 @@ export const runsNewThreadsWorkIn = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "threads.list", path: "newThreadsWorkIn" },
 	sensitivity: "read",
+	options: [
+		{ value: "worktree", label: "New worktree" },
+		{ value: "checkout", label: "My checkout" },
+	],
+	overriddenBy: "thread",
 });
 
 export const runsWorkspaceMethod = define.setting({
 	id: "runs.workspaceMethod",
 	page: "runs",
+	group: "Checkout",
+	order: 1,
 	label: "Workspace method",
 	sentence: "How a run checks out the code.",
 	also: "worktree clone",
@@ -50,11 +51,19 @@ export const runsWorkspaceMethod = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "runWorkspace.global", path: "method" },
 	sensitivity: "read",
+	options: [
+		{ value: "worktree", label: "Worktree of your repo" },
+		{ value: "clone", label: "Clone of your repo" },
+	],
+	hostOnly: true,
+	overriddenBy: "project",
 });
 
 export const runsWorkspaceLocation = define.setting({
 	id: "runs.workspaceLocation",
 	page: "runs",
+	group: "Checkout",
+	order: 2,
 	label: "Workspace location",
 	sentence: "The folder run workspaces go in.",
 	also: "folder disk location",
@@ -64,11 +73,15 @@ export const runsWorkspaceLocation = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "runWorkspace.global", path: "location" },
 	sensitivity: "private",
+	control: { kind: "text", placeholder: "App data", mono: true },
+	hostOnly: true,
+	overriddenBy: "project",
 });
 
 export const runsWorkspaceRetention = define.setting({
 	id: "runs.workspaceRetention",
 	page: "runs",
+	group: "After a run",
 	label: "Keep workspaces",
 	sentence: "How long a run's workspace is kept.",
 	also: "retention keep delete",
@@ -79,14 +92,19 @@ export const runsWorkspaceRetention = define.setting({
 	store: {
 		kind: "settings",
 		key: "runWorkspace.global",
-		path: "retention.kind",
+		path: "retention",
 	},
 	sensitivity: "read",
+	control: { kind: "own" },
+	hostOnly: true,
+	overriddenBy: "project",
 });
 
 export const runsWorkspaceSetup = define.setting({
 	id: "runs.workspaceSetup",
 	page: "runs",
+	group: "Commands",
+	order: 1,
 	label: "Setup commands",
 	sentence: "Commands run in a new workspace before the agent starts.",
 	also: "setup install command",
@@ -96,11 +114,16 @@ export const runsWorkspaceSetup = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "runWorkspace.global", path: "setup" },
 	sensitivity: "private",
+	control: { kind: "own", wide: true },
+	hostOnly: true,
+	overriddenBy: "project",
 });
 
 export const runsWorkspaceTeardown = define.setting({
 	id: "runs.workspaceTeardown",
 	page: "runs",
+	group: "Commands",
+	order: 2,
 	label: "Teardown commands",
 	sentence: "Commands run before a workspace is removed.",
 	also: "teardown cleanup command",
@@ -110,11 +133,16 @@ export const runsWorkspaceTeardown = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "runWorkspace.global", path: "teardown" },
 	sensitivity: "private",
+	control: { kind: "own", wide: true },
+	hostOnly: true,
+	overriddenBy: "project",
 });
 
 export const runsWorkspaceCopyIn = define.setting({
 	id: "runs.workspaceCopyIn",
 	page: "runs",
+	group: "Checkout",
+	order: 7,
 	label: "Copy in",
 	sentence: "Untracked files copied into each workspace.",
 	also: "copy env files",
@@ -124,11 +152,16 @@ export const runsWorkspaceCopyIn = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "runWorkspace.global", path: "copyIn" },
 	sensitivity: "private",
+	control: { kind: "own", wide: true },
+	hostOnly: true,
+	overriddenBy: "project",
 });
 
 export const runsWorkspaceSubmodules = define.setting({
 	id: "runs.workspaceSubmodules",
 	page: "runs",
+	group: "Checkout",
+	order: 6,
 	label: "Submodules",
 	sentence: "Whether submodules are checked out.",
 	also: "submodule",
@@ -138,11 +171,20 @@ export const runsWorkspaceSubmodules = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "runWorkspace.global", path: "submodules" },
 	sensitivity: "read",
+	options: [
+		{ value: "skip", label: "Skip" },
+		{ value: "top-level", label: "Top level" },
+		{ value: "recursive", label: "Recursive" },
+	],
+	hostOnly: true,
+	overriddenBy: "project",
 });
 
 export const runsWorkspaceBranch = define.setting({
 	id: "runs.workspaceBranch",
 	page: "runs",
+	group: "Checkout",
+	order: 4,
 	label: "Workspace branch",
 	sentence: "Whether a workspace is on a named branch.",
 	also: "branch detached",
@@ -152,11 +194,19 @@ export const runsWorkspaceBranch = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "runWorkspace.global", path: "branch" },
 	sensitivity: "read",
+	options: [
+		{ value: "detached", label: "Detached" },
+		{ value: "named", label: "Named for its thread" },
+	],
+	hostOnly: true,
+	overriddenBy: "project",
 });
 
 export const runsWorkspaceBranchPrefix = define.setting({
 	id: "runs.workspaceBranchPrefix",
 	page: "runs",
+	group: "Checkout",
+	order: 5,
 	label: "Branch prefix",
 	sentence: "What a thread's branch name starts with.",
 	also: "branch name prefix feat",
@@ -166,4 +216,39 @@ export const runsWorkspaceBranchPrefix = define.setting({
 	scope: "server",
 	store: { kind: "settings", key: "runWorkspace.global", path: "branchPrefix" },
 	sensitivity: "read",
+	control: { kind: "text", placeholder: "pl", mono: true, max: 60 },
+	hostOnly: true,
+	overriddenBy: "project",
+});
+
+/** Where a git URL is cloned once (#925); one copy serves every project, so no project sets its own. */
+export const runsCopiesLocation = define.setting({
+	id: "runs.copiesLocation",
+	page: "runs",
+	group: "Checkout",
+	order: 3,
+	anchor: "run-workspace-copies",
+	label: "Copies of git URLs",
+	sentence: "The folder a git URL is cloned into, once.",
+	also: "clone folder cache",
+	description:
+		"A git URL is cloned once into this folder and fetched after that. Changing it clones each URL again on its next run; old copies go once nothing uses them.",
+	default: { follows: "app data" },
+	scope: "server",
+	store: { kind: "settings", key: "runWorkspace.copies", path: "location" },
+	sensitivity: "private",
+	control: { kind: "text", placeholder: "App data", mono: true },
+	hostOnly: true,
+});
+
+export const runsRemovals = define.setting({
+	id: "runs.removals",
+	page: "runs",
+	group: "Disk",
+	order: 2,
+	anchor: "run-workspace-removals",
+	label: "Recent removals",
+	sentence: "Which workspaces were removed or kept, and why.",
+	also: "history deleted worktree",
+	nav: true,
 });
