@@ -8,6 +8,7 @@
  */
 import path from "node:path";
 import { parse } from "shell-quote";
+import { plainPathText } from "./written-path.js";
 
 /** The folder a thread works in, and what the reviewer reads of the disk there. */
 export interface ThreadFolder {
@@ -135,15 +136,10 @@ function inside(
 	f: Folder,
 	root: "root-too" | "below" = "root-too",
 ): boolean {
-	if (word.includes("\0") || word.startsWith("~")) return false;
+	if (word.startsWith("~") || !plainPathText(word, f.platform)) return false;
 	if (/^[a-z][a-z0-9+.-]*:\/\//i.test(word)) return false;
-	if (f.win) {
-		// Network and device paths, drive-relative paths, alternate streams, and names Windows trims.
-		if (/^[\\/]{2}/.test(word)) return false;
-		if (word.replace(/^[a-z]:(?=[\\/])/i, "").includes(":")) return false;
-		if (word.split(/[\\/]/).some((s) => /[. ]$/.test(s) && !/^\.\.?$/.test(s)))
-			return false;
-	}
+	// Network and device paths.
+	if (f.win && /^[\\/]{2}/.test(word)) return false;
 	const asWritten = physical(f.p.resolve(from, word), from, f);
 	const followed = physical(word, from, f);
 	return [asWritten, followed].every((target) => {
