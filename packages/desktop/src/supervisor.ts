@@ -63,11 +63,13 @@ export function reachableHost(host: string | undefined): string {
  * Attach to the live owner at its real bind; else start, never
  * enable, a service that owns the workspace; else spawn on the workspace's own
  * port, never a random one, so its address and cookies stay put (#763).
+ * A Windows task `pl service stop` disabled is left stopped: starting it re-enables it.
  */
 export function planLaunch(input: {
 	lock: WorkspaceLockState;
 	service: InstalledService | null;
 	ownsWorkspace: boolean;
+	serviceDisabled?: boolean;
 	storedPort: number;
 	protocol: "http" | "https";
 }): LaunchPlan {
@@ -83,7 +85,7 @@ export function planLaunch(input: {
 			},
 		};
 	}
-	if (service && input.ownsWorkspace) {
+	if (service && input.ownsWorkspace && !input.serviceDisabled) {
 		return {
 			kind: "service",
 			target: {

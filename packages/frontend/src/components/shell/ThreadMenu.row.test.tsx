@@ -41,7 +41,6 @@ const thread = (over: Partial<MenuThread> = {}): MenuThread => ({
 	id: "t-1",
 	title: "Thread",
 	status: "completed",
-	incidentId: null,
 	scheduleId: null,
 	repositoryId: null,
 	settledAt: null,
@@ -99,16 +98,15 @@ const forks = async (t: MenuThread) => {
 	);
 };
 
-// The API refuses to fork a thread with an incident until pass C retires the case conversation.
-describe("a row's menu forks only a thread with no case or schedule", () => {
-	it("offers Fork here and Side question on a plain thread, and turns both off with why on a case's thread", async () => {
+describe("a row's menu forks only a thread with no schedule", () => {
+	it("offers Fork here and Side question on a plain thread, and turns both off with why on a schedule's thread", async () => {
 		expect(await forks(thread())).toEqual([
 			["fork", false, null],
 			["aside", false, null],
 		]);
-		expect(await forks(thread({ incidentId: "inc-1" }))).toEqual([
-			["fork", true, "Not on incident threads"],
-			["aside", true, "Not on incident threads"],
+		expect(await forks(thread({ scheduleId: "s1" }))).toEqual([
+			["fork", true, "Not on scheduled threads"],
+			["aside", true, "Not on scheduled threads"],
 		]);
 	});
 });

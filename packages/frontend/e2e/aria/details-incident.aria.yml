@@ -1,8 +1,0 @@
-- text: Incident thread
-- region "Details":
-  - text: /Severity High v2\.\d+\.\d+ cut the checkout DB pool from \d+ to 5 connections, so requests queue past the gateway timeout\. kubectl set env deploy\/checkout DB_POOL_SIZE=\d+/
-  - button "CheckoutLatencyHigh Firing"
-  - 'button /#\d+ · Passing · 9\/9 Restore the orders index Review: Approved Merge: Can merge/':
-    - text: ""
-    - 'img "Review: Approved"'
-    - 'img "Merge: Can merge"'

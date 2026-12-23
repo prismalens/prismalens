@@ -47,7 +47,6 @@ export interface RestartNoticeView {
 	/** The first run that could not resume, for the action. */
 	open: {
 		investigationId: string;
-		incidentId: string | null;
 		label: string;
 	} | null;
 }
@@ -57,11 +56,7 @@ export function restartNoticeView(
 	now: number,
 ): RestartNoticeView {
 	const first = summary.skipped[0];
-	const name = first
-		? first.incidentNumber === null
-			? first.title
-			: `INC-${first.incidentNumber}`
-		: null;
+	const name = first ? first.title : null;
 	return {
 		title: "PrismaLens started again",
 		gap: summary.stoppedAt
@@ -81,7 +76,6 @@ export function restartNoticeView(
 			first && name
 				? {
 						investigationId: first.investigationId,
-						incidentId: first.incidentId,
 						label: `Open ${name}`,
 					}
 				: null,

@@ -3,11 +3,11 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	noServiceLine,
 	runningLine,
 	serviceFailed,
 	unitInTransition,
 	userManagerMissing,
+	windowsStatus,
 } from "./service.js";
 
 const reply = (out: string, ok = true) => () => ({ ok, out });
@@ -19,8 +19,8 @@ describe("serviceFailed (#776 review)", () => {
 		["ActiveState=activating\nSubState=auto-restart", true],
 		["ActiveState=failed\nSubState=failed", true],
 		["ActiveState=inactive\nSubState=dead", true],
-	])("systemd %j is down: %s", (out, down) => {
-		expect(serviceFailed("systemd", 1000, reply(out))).toBe(down);
+	])("systemd %j is down: %s", async (out, down) => {
+		expect(await serviceFailed("systemd", 1000, reply(out))).toBe(down);
 	});
 
 	it.each([
@@ -28,13 +28,13 @@ describe("serviceFailed (#776 review)", () => {
 		["state = running\n\tlast exit code = 0", false],
 		["state = not running\n\tlast exit code = 0", true],
 		["state = spawn scheduled\n\tlast exit code = 1", true],
-	])("launchd %j is down: %s", (out, down) => {
-		expect(serviceFailed("launchd", 501, reply(out))).toBe(down);
+	])("launchd %j is down: %s", async (out, down) => {
+		expect(await serviceFailed("launchd", 501, reply(out))).toBe(down);
 	});
 
-	it("reads a job the manager no longer knows as down", () => {
-		expect(serviceFailed("launchd", 501, reply("", false))).toBe(true);
-		expect(serviceFailed("systemd", 1000, reply("", false))).toBe(true);
+	it("reads a job the manager no longer knows as down", async () => {
+		expect(await serviceFailed("launchd", 501, reply("", false))).toBe(true);
+		expect(await serviceFailed("systemd", 1000, reply("", false))).toBe(true);
 	});
 });
 
@@ -86,19 +86,59 @@ describe("unitInTransition (#673)", () => {
 	});
 });
 
-describe("noServiceLine", () => {
-	it("win32 directs to desktop app tray menu without pl service install", () => {
-		expect(noServiceLine("win32")).toBe(
-			"No background service runs on Windows. On Windows, turn on Start at login in the desktop app's tray menu.",
-		);
+describe("the Windows service (schtasks)", () => {
+	const status = { pid: 1, child: 2, starts: 1, lastExit: 1 };
+	it.each([
+		["running", false],
+		["waiting", true],
+		["stopping", true],
+	] as const)("a %s supervisor is down: %s", async (state, down) => {
+		expect(await serviceFailed("schtasks", 0, reply(""), async () => ({ ...status, state }))).toBe(down);
 	});
 
-	it.each(["linux", "darwin"] as const)(
-		"%s directs to pl service install",
-		(platform) => {
-			expect(noServiceLine(platform)).toBe(
-				"No background service is installed. Install one with: pl service install",
-			);
-		},
-	);
+	it("no supervisor is down", async () => {
+		expect(await serviceFailed("schtasks", 0, reply(""), async () => null)).toBe(true);
+	});
+
+	const unit = {
+		manager: "schtasks" as const,
+		task: "PrismaLens-PC-me",
+		token: "t",
+		workspace: "C:\\ws",
+		port: 6473,
+		program: ["C:\\n\\node.exe", "C:\\p\\pl.js"],
+		args: ["up", "--no-open"],
+		env: {},
+		logPath: "C:\\ws\\logs\\service.log",
+	};
+
+	it("status names the task and stored paths, and says how to stop it", () => {
+		expect(
+			windowsStatus(unit, "ready", [], { ...status, state: "running" }),
+		).toEqual({
+			lines: [
+				"Task:      PrismaLens-PC-me (starts when you sign in)",
+				"Starts:    C:\\n\\node.exe C:\\p\\pl.js",
+			],
+			warnings: [
+				"To stop it, use pl service stop. If you end its process by hand, Windows starts it again within 5 minutes.",
+			],
+		});
+	});
+
+	it("status says a stopped service won't start at sign-in, and how to start it", () => {
+		const s = windowsStatus(unit, "disabled", [], null);
+		expect(s.lines[0]).toBe(
+			"Task:      PrismaLens-PC-me (stopped, and won't start when you sign in)",
+		);
+		expect(s.warnings).toEqual(["Start it with: pl service start"]);
+	});
+
+	it("status gives the repair for a stored path that is gone", () => {
+		expect(
+			windowsStatus(unit, "ready", ["C:\\n\\node.exe"], null).warnings,
+		).toEqual([
+			'C:\\n\\node.exe is gone, so the service can\'t start. Repair it with: pl service install --port 6473 --home "C:\\ws"',
+		]);
+	});
 });

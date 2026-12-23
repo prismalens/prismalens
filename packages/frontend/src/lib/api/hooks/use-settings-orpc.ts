@@ -125,6 +125,16 @@ export function useCreateAgentInstance() {
 	});
 }
 
+/** Remove an added login (`POST /agents/instances/remove`): its row, sign-in and history. */
+export function useRemoveAgentInstance() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		...orpc.agents.instances.remove.mutationOptions(),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: harnessKeys.status() }),
+	});
+}
+
 /** Check all (`POST /settings/harness/check-all`, #1180): every installed agent whose check runs isolated, in turn. */
 export function useCheckAllHarnesses() {
 	const queryClient = useQueryClient();

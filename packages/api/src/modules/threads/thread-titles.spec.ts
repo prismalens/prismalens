@@ -249,30 +249,6 @@ describe("titlePrompt (#1101)", () => {
 		expect(sentence).toContain('Use sentence case, e.g. "Checkout p99 latency regression".');
 	});
 
-	it("includes the alert line only when alertTitle is given", () => {
-		const withAlert = titlePrompt({
-			first: "Fix bug",
-			alertTitle: "Checkout 500 spike",
-			maxLength: 50,
-			style: "sentence",
-		});
-		expect(withAlert).toContain("Alert: Checkout 500 spike");
-
-		const withoutAlert = titlePrompt({
-			first: "Fix bug",
-			maxLength: 50,
-			style: "sentence",
-		});
-		expect(withoutAlert).not.toContain("Alert:");
-
-		const withNullAlert = titlePrompt({
-			first: "Fix bug",
-			alertTitle: null,
-			maxLength: 50,
-			style: "sentence",
-		});
-		expect(withNullAlert).not.toContain("Alert:");
-	});
 });
 
 describe("setGeneratedTitle (#1101)", () => {

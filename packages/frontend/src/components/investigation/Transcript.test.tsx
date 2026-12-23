@@ -86,7 +86,6 @@ describe("Transcript asks (#820)", () => {
 		await show(
 			<Transcript
 				items={[item]}
-				incidentId="inc-1"
 				agent="Claude Code"
 				steps={steps([{ ...ask, state: "waiting" }])}
 			/>,
@@ -103,7 +102,6 @@ describe("Transcript asks (#820)", () => {
 		await show(
 			<Transcript
 				items={[item]}
-				incidentId="inc-1"
 				agent="Claude Code"
 				steps={steps([{ ...ask, clamped: true }])}
 			/>,
@@ -119,7 +117,6 @@ describe("Transcript asks (#820)", () => {
 		await show(
 			<Transcript
 				items={[item]}
-				incidentId="inc-1"
 				agent="Claude Code"
 				steps={steps([{ ...ask, step: 1 }])}
 			/>,
@@ -147,9 +144,7 @@ describe("Transcript level lines (#673 w21)", () => {
 			},
 		];
 
-		await show(
-			<Transcript items={levelItems} incidentId="inc-1" agent="Claude Code" />,
-		);
+		await show(<Transcript items={levelItems} agent="Claude Code" />);
 
 		const allowed = container.querySelector(
 			'[data-testid="transcript-allowed"]',
@@ -172,7 +167,6 @@ describe("Transcript report drafts (#673 w8-14)", () => {
 		await show(
 			<Transcript
 				items={[{ kind: "prose", key: "p", text: "No cause yet.", draft }]}
-				incidentId="inc-1"
 				agent="Claude Code"
 			/>,
 		);
@@ -217,7 +211,6 @@ describe("a step you denied (#673 w8-18)", () => {
 						callIds: ["c1"],
 					},
 				]}
-				incidentId="inc-1"
 				agent="Claude Code"
 				steps={{
 					all: [
@@ -286,7 +279,6 @@ describe("a tool group", () => {
 						callIds: ["c1"],
 					},
 				]}
-				incidentId="inc-1"
 				agent="Claude Code"
 				steps={{
 					all: [step],
@@ -338,7 +330,7 @@ describe("Transcript spine (#1020)", () => {
 				at: "x",
 			},
 		];
-		await show(<Transcript items={items} incidentId={null} agent="Agent" />);
+		await show(<Transcript items={items} agent="Agent" />);
 		const delivery = container.querySelectorAll(
 			'[data-testid="transcript-delivery"]',
 		);
@@ -366,7 +358,7 @@ describe("Transcript spine (#1020)", () => {
 				attachments: [],
 			},
 		];
-		await show(<Transcript items={items} incidentId={null} agent="Agent" />);
+		await show(<Transcript items={items} agent="Agent" />);
 		const rows = container.querySelectorAll(
 			'[data-testid="transcript-operator"]',
 		);
@@ -389,26 +381,11 @@ describe("Transcript spine (#1020)", () => {
 
 	it("never calls a chat's first message a brief", async () => {
 		const items = [op("hi", "started", "2026-11-03T10:00:00Z")];
-		await show(
-			<Transcript
-				items={items}
-				incidentId={null}
-				agent="Agent"
-				runName="Hi"
-				chat
-			/>,
-		);
+		await show(<Transcript items={items} agent="Agent" runName="Hi" chat />);
 		const line = container.querySelector('[data-testid="transcript-delivery"]');
 		expect(line?.textContent).toBe("sent");
 		expect(container.textContent).not.toMatch(/brief/i);
-		await show(
-			<Transcript
-				items={items}
-				incidentId={null}
-				agent="Agent"
-				runName="Run 2"
-			/>,
-		);
+		await show(<Transcript items={items} agent="Agent" runName="Run 2" />);
 		expect(
 			container.querySelector('[data-testid="transcript-delivery"]')
 				?.textContent,
@@ -428,7 +405,7 @@ describe("Transcript spine (#1020)", () => {
 			attachments: [],
 			system: cause,
 		}));
-		await show(<Transcript items={items} incidentId={null} agent="Agent" />);
+		await show(<Transcript items={items} agent="Agent" />);
 		expect(
 			[
 				...container.querySelectorAll(
@@ -466,12 +443,7 @@ describe("Transcript spine (#1020)", () => {
 			},
 		];
 		await show(
-			<Transcript
-				items={items}
-				incidentId={null}
-				agent="Agent"
-				foldTurns={{ live: false }}
-			/>,
+			<Transcript items={items} agent="Agent" foldTurns={{ live: false }} />,
 		);
 		const fold = container.querySelector<HTMLButtonElement>(
 			'[data-testid="turn-fold"]',
@@ -520,7 +492,6 @@ describe("Transcript spine (#1020)", () => {
 		await show(
 			<Transcript
 				items={[item]}
-				incidentId="inc-1"
 				agent="Agent"
 				steps={{
 					all: stepsAll,
@@ -591,7 +562,6 @@ describe("Transcript spine (#1020)", () => {
 		await show(
 			<Transcript
 				items={[opItem, toolsItem, proseItem]}
-				incidentId="inc-1"
 				agent="Agent"
 				steps={{
 					all: [editStep as never],
@@ -626,9 +596,7 @@ describe("the user's own message (#1193)", () => {
 				attachments: [],
 			},
 		];
-		await show(
-			<Transcript items={items} incidentId={null} agent="Claude Code" />,
-		);
+		await show(<Transcript items={items} agent="Claude Code" />);
 		const own = container.querySelector('[data-testid="transcript-operator"]');
 		expect(own?.getAttribute("data-surface")).toBe("message");
 		await act(async () => {
@@ -696,7 +664,6 @@ describe("an ask a rewind superseded (#1193)", () => {
 		await show(
 			<Transcript
 				items={items}
-				incidentId="inc-1"
 				agent="OpenCode"
 				steps={{
 					all: [],
@@ -779,7 +746,6 @@ describe("a thread's rewind rows (#1193)", () => {
 			>
 				<Transcript
 					items={items}
-					incidentId="inc-1"
 					agent="OpenCode"
 					steps={{
 						all: [],
@@ -909,7 +875,6 @@ describe("refused or unfinished write/edit calls in rendered Transcript", () => 
 		await show(
 			<Transcript
 				items={items}
-				incidentId="inc-1"
 				agent="OpenCode"
 				steps={{
 					all: allSteps,
@@ -1062,7 +1027,6 @@ describe("resumed chat follow-up Stop in rendered Transcript", () => {
 			await show(
 				<Transcript
 					items={items}
-					incidentId={null}
 					agent="Claude Code"
 					chat
 					foldTurns={{ live: false }}
@@ -1099,7 +1063,6 @@ async function showTurn(runId: string, events: CanonicalEvent[], api?: ApiMap) {
 	const ui = (
 		<Transcript
 			items={items}
-			incidentId={null}
 			agent="OpenCode"
 			foldTurns={{ live: false }}
 			{...(api
@@ -1436,7 +1399,7 @@ describe("what the agent got, from a message's details (#1166)", () => {
 			Promise.resolve() as unknown as undefined;
 		try {
 			app = await renderWithApp(
-				<Transcript items={[sent]} incidentId={null} agent="Claude Code" />,
+				<Transcript items={[sent]} agent="Claude Code" />,
 				{ api },
 			);
 			container = app.container;
@@ -1466,7 +1429,6 @@ describe("what the agent got, from a message's details (#1166)", () => {
 		await show(
 			<Transcript
 				items={[{ ...sent, inputs: undefined }]}
-				incidentId={null}
 				agent="Claude Code"
 			/>,
 		);
@@ -1491,11 +1453,7 @@ describe("what the agent got, from a message's details (#1166)", () => {
 
 	it("opens the same details from a handoff divider's What it got", async () => {
 		app = await renderWithApp(
-			<Transcript
-				items={[handoff("main-2"), sent]}
-				incidentId={null}
-				agent="OpenCode"
-			/>,
+			<Transcript items={[handoff("main-2"), sent]} agent="OpenCode" />,
 			{ api },
 		);
 		container = app.container;
@@ -1521,11 +1479,7 @@ describe("what the agent got, from a message's details (#1166)", () => {
 			},
 		} as TranscriptItem;
 		app = await renderWithApp(
-			<Transcript
-				items={[handoff("main-2"), restart]}
-				incidentId={null}
-				agent="OpenCode"
-			/>,
+			<Transcript items={[handoff("main-2"), restart]} agent="OpenCode" />,
 			{ api },
 		);
 		container = app.container;
@@ -1560,7 +1514,7 @@ describe("what the agent got, from a message's details (#1166)", () => {
 			inputs,
 		};
 		app = await renderWithApp(
-			<Transcript items={[received]} incidentId={null} agent="Claude Code" />,
+			<Transcript items={[received]} agent="Claude Code" />,
 			{ api },
 		);
 		container = app.container;

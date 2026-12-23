@@ -17,10 +17,6 @@ const TRIGGER_TYPES: Record<InvestigationTriggerType, TriggerTypeView> = {
 		byUser: false,
 		why: "A critical alert fired; runs start on their own for those",
 	},
-	auto_tier: {
-		byUser: false,
-		why: "The service's tier starts a run on its own when an alert fires",
-	},
 	alert_threshold: { byUser: false },
 	scheduled: { byUser: false },
 	re_trigger: {

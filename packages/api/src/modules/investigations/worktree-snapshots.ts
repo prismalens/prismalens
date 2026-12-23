@@ -317,6 +317,10 @@ async function captureSnapshot(
 		if (index) await copyIndex(savedIndex, index);
 	} else {
 		await store.git(["read-tree", head], work);
+		// A fresh index holds no stats, so every tracked file would read as changed and be added
+		// again. Exits 1 when a file does differ; the reads below find those.
+		await store.git(["update-index", "-q", "--refresh"], work).catch(() => {});
+		signal?.throwIfAborted();
 		if (!index) await writeFile(baseFile, `${head}\n`);
 	}
 	const [changed, others, extras] = await Promise.all([
@@ -435,6 +439,24 @@ async function captureSnapshot(
 	// A snapshot that came too late is never published.
 	if (o.ref && !signal?.aborted) await store.git(["update-ref", o.ref, commit]);
 	return { commit, head, skipped };
+}
+
+/** Fills a store's index when it has none for HEAD, so the next turn's snapshot reads only what changed. */
+export function warmIndex(
+	store: SnapshotStore,
+	signal: AbortSignal,
+): Promise<void> {
+	return withStoreLock(store.gitDir, async () => {
+		if (signal.aborted) return;
+		const base = await readFile(
+			join(store.gitDir, "pl-index-base"),
+			"utf8",
+		).catch(() => "");
+		const warm =
+			(await exists(join(store.gitDir, "index"))) &&
+			base.trim() === (await worktreeHead(store));
+		if (!warm) await takeSnapshot(store, { signal });
+	});
 }
 
 const recent = new Map<string, { at: number; snap: Snapshot }>();

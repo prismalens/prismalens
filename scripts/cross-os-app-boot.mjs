@@ -568,8 +568,7 @@ ok("/health 200");
 // asserted below, so a module missing from `AppModule` reports itself by name.
 const BOOT_ROUTES = [
 	"/api/thread-records",
-	"/api/services",
-	"/api/events",
+	"/api/repositories",
 	"/api/integrations",
 ];
 const unregistered = [];

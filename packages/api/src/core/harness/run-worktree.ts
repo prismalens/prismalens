@@ -5,11 +5,11 @@
  * A local-folder run works in a `git worktree` (or a clone) of the user's repo under
  * `<location>/pl-<run>`, so the trust the user gave that repo in their agent covers
  * the run (#918). The checkout is agent-host's workspace (#916), made and
- * released under the user's run workspace settings (#925): the app's, overridden per project or service.
+ * released under the user's run workspace settings (#925): the app's, overridden per project.
  */
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { Logger } from "@nestjs/common";
 import {
 	createWorkspace,
@@ -33,6 +33,7 @@ import { agentCommand } from "@prismalens/config/harness";
 import { rmSync } from "@prismalens/config/held-files";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
+	type RunWorkspace,
 	type RunWorkspaceOverride,
 	type RunWorkspaceSettings,
 	resolveRunWorkspaceSettings,
@@ -48,22 +49,35 @@ const LOCK_PREFIX = "prismalens run ";
 /** Where the settings come from and where decisions go; the Nest service sets it at boot. */
 export interface RunWorkspaceSource {
 	global(): RunWorkspaceSettings;
-	/** A project's or a service's own values, by its id. */
+	/** A project's own values, by its id. */
 	override(ownerId: string): RunWorkspaceOverride | undefined;
-	/** Every location a project or service names or any setting ever named, so a sweep still finds their workspaces. */
+	/** Every location a project names or any setting ever named, so a sweep still finds their workspaces. */
 	locations(): string[];
-	serviceIdOf(serviceName: string): Promise<string | null>;
 	record(removals: WorkspaceRemoval[]): void;
+	/** What each repository of a thread that opened several uses, by its folder in the thread's, as saved at its start. */
+	rootSettings?(
+		runId: string,
+	): Promise<ReadonlyMap<string, RunWorkspaceOverride>>;
+	/** Resolves once every removal reported so far is stored. */
+	settled?(): Promise<void>;
 }
 
 const NO_SOURCE: RunWorkspaceSource = {
 	global: () => DEFAULT_RUN_WORKSPACE_SETTINGS,
 	override: () => undefined,
 	locations: () => [],
-	serviceIdOf: async () => null,
 	record: () => {},
 };
 let source: RunWorkspaceSource = NO_SOURCE;
+
+/** The folders in a thread's `keptWorktrees`. */
+export function readKept(json: string | null | undefined): string[] {
+	const dirs: unknown = JSON.parse(json ?? "[]");
+	return Array.isArray(dirs) ? dirs.filter((d) => typeof d === "string") : [];
+}
+
+export const removalsStored = (): Promise<void> =>
+	source.settled?.() ?? Promise.resolve();
 
 export function setRunWorkspaceSource(next: RunWorkspaceSource | null): void {
 	source = next ?? NO_SOURCE;
@@ -101,36 +115,31 @@ interface RunBinding {
 	settings: RunWorkspaceSettings;
 	root: string;
 	branch: string;
+	roots: ReadonlyMap<string, RunWorkspaceOverride>;
 }
+const NO_ROOTS: ReadonlyMap<string, RunWorkspaceOverride> = new Map();
+const rootsOf = async (runId: string) =>
+	(await source.rootSettings?.(runId)) ?? NO_ROOTS;
+/** A repository's folder in its run's, with `/`, as its saved destination names it. */
+const destinationOf = (runDir: string, dir: string) =>
+	relative(runDir, dir).split(sep).join("/");
 const runs = new Map<string, RunBinding>();
 
 /**
- * Fixes a run's settings before its checkouts: those of its project or its incident's
- * service, or the global ones. A follow-up whose workspace is still on disk keeps that workspace's folder.
+ * Fixes a run's settings before its checkouts: those of its project, or the global ones. A follow-up whose workspace is still on disk keeps that workspace's folder.
  */
 export async function bindRun(
 	runId: string,
 	opts: {
-		serviceName?: string | null;
-		/** The service's stable id when known (a rename breaks the name lookup); null is the global policy. */
-		serviceId?: string | null;
-		/** Null for a scheduled check with no incident (#979). */
-		incidentId: string | null;
 		/** A follow-up's recorded workspace path: its folder stays the run's even after the location changed. */
 		recorded?: string;
 		/** A project thread's project name, for its branch (#1020). */
 		project?: string | null;
-		/** The project whose settings apply; they win over a service's. */
+		/** The project whose settings apply; none takes the global ones. */
 		projectId?: string | null;
 	},
 ): Promise<RunBinding> {
-	const ownerId = opts.projectId
-		? opts.projectId
-		: opts.serviceId !== undefined
-			? opts.serviceId
-			: opts.serviceName
-				? await source.serviceIdOf(opts.serviceName).catch(() => null)
-				: null;
+	const ownerId = opts.projectId ?? null;
 	const settings = settingsFor(ownerId);
 	const binding: RunBinding = {
 		ownerId,
@@ -140,6 +149,7 @@ export async function bindRun(
 			recordedRootOf(runId, opts.recorded) ??
 			rootOf(settings.location),
 		branch: runBranch(runId, opts, settings.branchPrefix),
+		roots: await rootsOf(runId),
 	};
 	runs.set(runId, binding);
 	return binding;
@@ -162,10 +172,9 @@ export function ownBranch(rest: string, prefix = ""): string {
 
 export function runBranch(
 	runId: string,
-	opts: { incidentId: string | null; project?: string | null },
+	opts: { project?: string | null },
 	prefix = "",
 ): string {
-	if (opts.incidentId) return ownBranch(`${opts.incidentId}-${runId}`, prefix);
 	const slug = opts.project ? projectSlug(opts.project) : "";
 	return ownBranch(slug ? `${slug}-${runId}` : runId, prefix);
 }
@@ -266,16 +275,36 @@ function mustStay(dir: string): boolean {
 export function runIdOf(dir: string): string | null {
 	const roots = worktreeRoots();
 	if (roots.includes(resolve(dir))) return null;
-	const name = basename(
-		roots.includes(resolve(dirname(dir))) ? dir : dirname(dir),
-	);
+	// A repository keeps its place in the project, so it may sit several folders down.
+	let top = resolve(dir);
+	while (!roots.includes(dirname(top)) && dirname(top) !== top)
+		top = dirname(top);
+	const name = basename(dirname(top) === top ? dirname(dir) : top);
 	return name.startsWith(WORKTREE_PREFIX)
 		? name.slice(WORKTREE_PREFIX.length)
 		: null;
 }
 
-function policyForDir(dir: string): WorkspacePolicy {
-	return toPolicy(settingsFor(workspaceInfo(dir)?.project));
+/**
+ * The rule for `dir`: its project's now, with the commands its thread was started with. Those come
+ * from the database, since an agent can write the file beside its worktree and teardown runs here.
+ */
+async function policyForDir(dir: string): Promise<WorkspacePolicy> {
+	const settings = settingsFor(workspaceInfo(dir)?.project);
+	const runId = runIdOf(dir);
+	const own = runId
+		? (await rootsOf(runId)).get(destinationOf(runDirOf(dir), dir))
+		: undefined;
+	return toPolicy({ ...settings, ...own });
+}
+
+/** The `pl-<run>` folder that holds `dir`. */
+function runDirOf(dir: string): string {
+	const roots = worktreeRoots();
+	let top = resolve(dir);
+	while (!roots.includes(dirname(top)) && dirname(top) !== top)
+		top = dirname(top);
+	return top;
 }
 
 function toRemoval(r: RemovalRecord, reason?: string): WorkspaceRemoval {
@@ -328,6 +357,8 @@ export async function addRunWorktree(
 		onOutput?: (chunk: string) => void;
 		/** `repo` is a URL's shared mirror: a branch in it would be pruned by its next fetch. */
 		mirror?: boolean;
+		/** The branch a deleted worktree stood on: taken up again instead of the run's own. */
+		branch?: string;
 	} = {},
 ): Promise<AddedWorktree> {
 	// A Remove or sweep already deciding on this folder finishes first; a follow-up never resumes mid-removal.
@@ -342,18 +373,22 @@ export async function addRunWorktree(
 	});
 	if (resumed) return resumed;
 	await releaseWorktree(dest, undefined, true);
-	const settings = binding?.settings ?? settingsFor(null);
+	const settings = {
+		...(binding?.settings ?? settingsFor(null)),
+		...(binding?.roots.get(destinationOf(runWorktreeDir(runId), dest)) ?? {}),
+	};
+	const policy = toPolicy(
+		settings,
+		opts.mirror && settings.method === "worktree" ? undefined : binding?.branch,
+	);
 	const workspace = await createWorkspace({
 		...asWorkspace(dest),
 		lockLabel: runId,
 		...(binding?.ownerId ? { project: binding.ownerId } : {}),
 		source: { kind: "local", repo, commit },
-		policy: toPolicy(
-			settings,
-			opts.mirror && settings.method === "worktree"
-				? undefined
-				: binding?.branch,
-		),
+		policy: opts.branch
+			? { ...policy, branch: { kind: "named", name: opts.branch } }
+			: policy,
 		...(signal ? { signal } : {}),
 		...(opts.onOutput ? { onOutput: opts.onOutput } : {}),
 	});
@@ -366,27 +401,35 @@ export async function addRunWorktree(
 /**
  * Applies the workspace's retention rule at `dir`: removed unless a guard or the rule keeps it,
  * or, with `onlyLock`, a later attempt re-added it. `discard` removes an unfinished attempt's
- * leftover whatever the rule. True when it is gone.
+ * leftover whatever the rule; `"if-clean"` removes it only while it holds no change. True when it is gone.
  */
 export async function releaseWorktree(
 	dir: string,
 	onlyLock?: string,
-	discard = false,
+	discard: boolean | "if-clean" = false,
 ): Promise<boolean> {
-	const policy = policyForDir(dir);
+	const policy = await policyForDir(dir);
 	const records = await releaseWorkspace({
 		...asWorkspace(dir),
 		policy: discard
-			? { ...policy, retention: { kind: "always-remove" } }
+			? {
+					...policy,
+					retention: {
+						kind:
+							discard === "if-clean"
+								? "remove-unless-changed"
+								: "always-remove",
+					},
+				}
 			: policy,
 		...(onlyLock !== undefined ? { onlyLock } : {}),
 	});
-	report(records, discard);
+	report(records, !!discard);
 	return records[0]?.removed === true;
 }
 
 /**
- * Releases `dir` if it is a workspace, else every workspace directly inside it,
+ * Releases `dir` if it is a workspace, else every workspace inside it at any depth,
  * then deletes what is left. A kept or someone else's workspace keeps `dir`.
  */
 export async function releaseWorktreesIn(
@@ -400,19 +443,42 @@ export async function releaseWorktreesIn(
 	else if (lstatSync(dir).isSymbolicLink()) kept = true;
 	else if (isPlainClone(dir)) kept = await keptClone(dir);
 	else {
-		for (const entry of readdirSync(dir, { withFileTypes: true })) {
-			const child = join(dir, entry.name);
-			if (!entry.isDirectory()) continue;
+		for (const child of checkoutsIn(dir)) {
 			if (isWorkspace(child)) {
 				// Not ours: it keeps its place and so keeps the run folder.
 				if (madeHere(child, LOCK_PREFIX))
 					kept = !(await releaseWorktree(child, onlyLock)) || kept;
 				else logger.warn(`Kept ${child}: a worktree PrismaLens did not create`);
-			} else if (isPlainClone(child)) kept = (await keptClone(child)) || kept;
+			} else kept = (await keptClone(child)) || kept;
 		}
-		kept ||= readdirSync(dir).some((name) => mustStay(join(dir, name)));
+		kept ||= holdsWork(dir);
 	}
 	if (!kept) rmSync(dir, { recursive: true, force: true });
+}
+
+/** A repository keeps its place in the project, this many folders down at most. */
+const NESTED_MAX = 12;
+
+/** Every checkout in a thread's folder, never looking inside one or through a link. */
+function checkoutsIn(dir: string, depth = 0): string[] {
+	if (depth > NESTED_MAX) return [];
+	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		if (!entry.isDirectory()) return [];
+		const child = join(dir, entry.name);
+		return isWorkspace(child) || isPlainClone(child)
+			? [child]
+			: checkoutsIn(child, depth + 1);
+	});
+}
+
+/** Something in a thread's folder that deleting the folder must not take. */
+function holdsWork(dir: string, depth = 0): boolean {
+	if (depth > NESTED_MAX) return true;
+	return readdirSync(dir, { withFileTypes: true }).some((entry) => {
+		const child = join(dir, entry.name);
+		if (mustStay(child)) return true;
+		return entry.isDirectory() && holdsWork(child, depth + 1);
+	});
 }
 
 /** A clone an earlier version made without a sidecar (`runs/<id>/repo`). */
@@ -457,11 +523,18 @@ async function sweepIn(
 	opts: SweepOptions,
 ): Promise<RemovalRecord[]> {
 	const runOf = (id: string) => (prefix ? id : (runIdOf(parentDir) ?? id));
+	const held = prefix ? null : runIdOf(join(parentDir, "any"));
+	const own = held ? await rootsOf(held) : NO_ROOTS;
+	const at = held ? runDirOf(join(parentDir, "any")) : parentDir;
 	const records = await sweepWorkspaces({
 		parentDir,
 		prefix,
 		lockPrefix: LOCK_PREFIX,
-		policy: (project) => toPolicy(settingsFor(project)),
+		policy: (project, id) =>
+			toPolicy({
+				...settingsFor(project),
+				...(id ? own.get(destinationOf(at, join(parentDir, id))) : undefined),
+			}),
 		// A run bound in this process is live even if it started after the caller looked.
 		isLive: (id) => untouchable(opts, runOf(id)),
 		isResolved: (id) => opts.isResolved?.(runOf(id)) ?? false,
@@ -518,8 +591,9 @@ async function sweepAll(opts: SweepOptions): Promise<string[]> {
 				untouchable(scoped, runId)
 			)
 				continue;
-			report(await sweepIn(dir, "", scoped), true);
-			if (readdirSync(dir).some((name) => mustStay(join(dir, name)))) continue;
+			for (const parent of new Set([dir, ...checkoutsIn(dir).map(dirname)]))
+				report(await sweepIn(parent, "", scoped), true);
+			if (holdsWork(dir)) continue;
 			try {
 				rmSync(dir, { recursive: true, force: true });
 				gone.push(runId);
@@ -558,10 +632,15 @@ export function keptWorkspaces(runId?: string, any = false): WorkspaceInfo[] {
 			if (runId && entry.name !== `${WORKTREE_PREFIX}${runId}`) continue;
 			const dir = join(root, entry.name);
 			if (isWorkspace(dir)) take(dir);
-			else
+			else if (entry.isSymbolicLink()) {
 				for (const inner of readdirSync(dir, { withFileTypes: true }))
 					if (inner.isDirectory() || inner.isSymbolicLink())
 						take(join(dir, inner.name));
+			} else {
+				for (const inner of readdirSync(dir, { withFileTypes: true }))
+					if (inner.isSymbolicLink()) take(join(dir, inner.name));
+				for (const path of checkoutsIn(dir)) take(path);
+			}
 		}
 	}
 	return out;
@@ -619,11 +698,7 @@ export async function cleanOrphanWorktrees(
 			if (!/^[A-Za-z0-9_-]+$/.test(id) || runs.has(id) || !(await missing(id)))
 				continue;
 			if (!stillOwned()) continue;
-			const paths = isWorkspace(parent)
-				? [parent]
-				: readdirSync(parent, { withFileTypes: true })
-						.filter((child) => child.isDirectory())
-						.map((child) => join(parent, child.name));
+			const paths = isWorkspace(parent) ? [parent] : checkoutsIn(parent);
 			for (const path of paths) {
 				try {
 					if (
@@ -672,21 +747,32 @@ export async function removeKeptWorkspace(
 ): Promise<{ removed: boolean; reason: string }> {
 	const run = runIdOf(dir);
 	if (run && runs.has(run)) return { removed: false, reason: "live" };
+	// Marked before the first await: a turn that starts meanwhile waits for the removal.
 	const [r] = await whileRemoving(
 		dir,
-		releaseWorkspace({
-			...asWorkspace(dir),
-			policy: {
-				...policyForDir(dir),
-				retention: { kind: "always-remove" },
-			},
-		}),
+		policyForDir(dir).then((policy) =>
+			releaseWorkspace({
+				...asWorkspace(dir),
+				policy: { ...policy, retention: { kind: "always-remove" } },
+			}),
+		),
 	);
 	if (!r) return { removed: false, reason: "gone" };
 	const reason = r.removed ? "removed-by-user" : r.reason;
 	source.record([toRemoval(r, reason)]);
-	const parent = dirname(dir);
-	if (r.removed && runIdOf(parent) && readdirSync(parent).length === 0)
+	// The folders that only led to it go too, up to the thread's own.
+	for (
+		let parent = dirname(dir);
+		r.removed && runIdOf(parent) && readdirSync(parent).length === 0;
+		parent = dirname(parent)
+	)
 		rmSync(parent, { recursive: true, force: true });
 	return { removed: r.removed, reason };
+}
+
+/** Every checkout the thread borrowed, first one first. */
+export function borrowedPaths(ws: RunWorkspace): string[] {
+	if (ws.layout !== "in_place") return [];
+	const each = ws.repos.flatMap((r) => (r.borrowed ? [r.borrowed.path] : []));
+	return each.length ? each : ws.borrowed ? [ws.borrowed.path] : [];
 }

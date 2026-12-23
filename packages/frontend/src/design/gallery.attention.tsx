@@ -5,17 +5,10 @@ import {
 	type AttentionEvent,
 	type AttentionKind,
 	type AttentionThread,
-	type AwayView,
 	DEFAULT_NOTIFY_PREFS,
 	type PendingAsk,
 } from "@prismalens/contracts";
 import { EventListView } from "@/components/attention/EventList";
-import {
-	AwayDigestCard,
-	AwayFold,
-	AwayList,
-	digestLines,
-} from "@/components/home/AwayView";
 import { unseenLabel } from "@/components/investigation/unseen.surface";
 import { UnseenDivider } from "@/components/investigation/WindowedTranscript";
 import { NotifyChoicesView } from "@/components/settings/NotifyChoices";
@@ -50,7 +43,6 @@ const thread = (
 	title,
 	kind: "chat",
 	startedBy: null,
-	incident: null,
 	answer: null,
 	error: null,
 	endReason: null,
@@ -80,7 +72,6 @@ const event = (
 });
 
 const INCIDENT = thread(1, "Checkout 502s after deploy", {
-	incident: { id: uuid(90), number: 41, severity: "high" },
 	answer: "v2.14.1 cut the checkout DB pool from 50 to 5 connections.",
 });
 const RESTART = thread(2, "Restart the checkout pods", {
@@ -113,58 +104,6 @@ const EVENTS: AttentionEvent[] = [
 	}),
 	event(7, "finished", RETRY, 8, { readAt: at(1) }),
 ];
-
-const AWAY: AwayView = {
-	since: at(9),
-	long: false,
-	groups: [
-		{
-			root: INCIDENT,
-			threads: [
-				{ thread: INCIDENT, events: [EVENTS[1] as AttentionEvent] },
-				{ thread: RESTART, events: [EVENTS[0] as AttentionEvent] },
-				{ thread: BISECT, events: [EVENTS[2] as AttentionEvent] },
-			],
-		},
-		{
-			root: CRON,
-			threads: [{ thread: CRON, events: [EVENTS[3] as AttentionEvent] }],
-		},
-		{
-			root: FLAKY,
-			threads: [{ thread: FLAKY, events: [EVENTS[4] as AttentionEvent] }],
-		},
-		{
-			root: SDK,
-			threads: [{ thread: SDK, events: [EVENTS[5] as AttentionEvent] }],
-		},
-		{
-			root: RETRY,
-			threads: [{ thread: RETRY, events: [EVENTS[6] as AttentionEvent] }],
-		},
-	],
-};
-
-const RESTART_ASK: RowAskEntry = {
-	ended: false,
-	accessLevel: "supervised",
-	ask: {
-		askId: uuid(50),
-		threadId: RESTART.id,
-		kind: "permission",
-		requiresHost: false,
-		source: { kind: "agent" },
-		title: "Run kubectl",
-		openedAt: at(4),
-		permission: {
-			toolKind: "execute",
-			command: "kubectl rollout restart deploy/checkout -n prod",
-			pattern: "kubectl rollout *",
-			identity: "x",
-			options: [],
-		},
-	} as PendingAsk,
-};
 
 const PERMISSIONS: { id: string; title: string; p: PermissionState }[] = [
 	{
@@ -243,22 +182,6 @@ export const attentionGallery: GallerySection[] = [
 		),
 	},
 	{
-		id: "home-handover",
-		title: "Home's handover: what changed",
-		render: () => (
-			<div
-				className="flex max-w-[680px] flex-col gap-6"
-				data-testid="gallery-home-handover"
-			>
-				<AwayDigestCard
-					since={AWAY.since}
-					lines={digestLines(AWAY)}
-					now={NOW}
-				/>
-			</div>
-		),
-	},
-	{
 		id: "home-needs-fixes",
 		title:
 			"The Needs you badge's list by urgency, each row with its status's registered fix",
@@ -284,39 +207,6 @@ export const attentionGallery: GallerySection[] = [
 				</div>
 			);
 		},
-	},
-	{
-		id: "away-fold",
-		title: "Home's away view, folded",
-		render: () => (
-			<div className="max-w-[640px]" data-testid="gallery-away-fold">
-				<AwayFold data={AWAY} now={NOW} onOpen={noop} />
-			</div>
-		),
-	},
-	{
-		id: "away-list",
-		title: "Home after a short time away: changes by thread, under each root",
-		render: () => (
-			<div className="max-w-[640px]" data-testid="gallery-away-list">
-				<AwayList data={AWAY} asks={[]} now={NOW} onMarkAll={noop} />
-			</div>
-		),
-	},
-	{
-		id: "away-cards",
-		title:
-			"Home after a night away: a card per thread, the ask answerable inside",
-		render: () => (
-			<div className="max-w-[640px]" data-testid="gallery-away-cards">
-				<AwayList
-					data={{ ...AWAY, long: true }}
-					asks={[RESTART_ASK]}
-					now={NOW}
-					onMarkAll={noop}
-				/>
-			</div>
-		),
 	},
 	{
 		id: "unseen-divider",

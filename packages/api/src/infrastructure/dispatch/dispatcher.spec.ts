@@ -99,10 +99,8 @@ function job(n: number, over: { kind?: string; harness?: string } = {}): JobFiel
 		id: `job-${n}`,
 		kind: over.kind ?? "thread-run",
 		investigationId: `inv-${n}`,
-		incidentId: `inc-${n}`,
 		payload: JSON.stringify({
 			investigationId: `inv-${n}`,
-			incidentId: `inc-${n}`,
 			...(over.harness ? { harness: over.harness } : {}),
 		}),
 		priority: 3,

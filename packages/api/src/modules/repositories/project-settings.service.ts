@@ -266,8 +266,12 @@ export class ProjectSettingsService {
 	}
 
 	/** Takes out an added or a missing repository. One in the project's folder would only be found again. */
-	async removeMember(id: string, memberId: string): Promise<View> {
-		await this.change(id, null, async (tx, project) => {
+	async removeMember(
+		id: string,
+		memberId: string,
+		revision: number,
+	): Promise<View> {
+		await this.change(id, revision, async (tx, project) => {
 			const member = memberOf(project, memberId);
 			if (!member.added && !member.missingAt)
 				throw new BadRequestException(

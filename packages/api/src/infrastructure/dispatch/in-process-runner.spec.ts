@@ -17,7 +17,6 @@ function job(payload: unknown): ClaimedJob {
 		id: "job-1",
 		kind: "thread-run",
 		investigationId: "inv-1",
-		incidentId: "inc-1",
 		payload: JSON.stringify(payload),
 		priority: 3,
 		attempts: 1,
@@ -47,14 +46,13 @@ describe("createInProcessRunner", () => {
 			return {
 				success: true,
 				investigationId: "inv-1",
-				incidentId: "inc-1",
 				findings: {},
 			};
 		});
 
 		const runner = createInProcessRunner(ports);
 		const s = sink();
-		const running = runner(job({ investigationId: "inv-1", incidentId: "inc-1" }), s);
+		const running = runner(job({ investigationId: "inv-1"}), s);
 		const outcome = await running.done;
 
 		expect(outcome).toEqual({ outcome: "succeeded" });
@@ -67,7 +65,7 @@ describe("createInProcessRunner", () => {
 
 		const runner = createInProcessRunner(ports);
 		const s = sink();
-		const running = runner(job({ investigationId: "inv-1", incidentId: "inc-1" }), s);
+		const running = runner(job({ investigationId: "inv-1"}), s);
 		const outcome = await running.done;
 
 		expect(outcome).toEqual({ outcome: "failed", error: "boom" });
@@ -79,14 +77,13 @@ describe("createInProcessRunner", () => {
 		vi.mocked(runInvestigationJob).mockResolvedValue({
 			success: false,
 			investigationId: "inv-1",
-			incidentId: "inc-1",
 			findings: {},
 			error: "Investigation cancelled",
 			errorType: "cancelled",
 		});
 
 		const runner = createInProcessRunner(ports);
-		const running = runner(job({ investigationId: "inv-1", incidentId: "inc-1" }), sink());
+		const running = runner(job({ investigationId: "inv-1"}), sink());
 		const outcome = await running.done;
 
 		expect(outcome).toEqual({
@@ -106,7 +103,7 @@ describe("createInProcessRunner", () => {
 		);
 		const appendEvents = vi.fn(async () => {});
 		const runner = createInProcessRunner({ ...ports, lastEventSeq: async () => 4, appendEvents } as unknown as RunPorts);
-		const running = runner(job({ investigationId: "inv-1", incidentId: "inc-1" }), sink());
+		const running = runner(job({ investigationId: "inv-1"}), sink());
 		expect(running.message?.(fromPerson("The pool is full."), "queue", [], undefined, "m-1")).toBe("queued");
 		failRun(new Error("no workspace"));
 		expect(await running.done).toEqual({ outcome: "failed", error: "no workspace" });
@@ -127,7 +124,7 @@ describe("createInProcessRunner", () => {
 		);
 		const appendEvents = vi.fn(async () => {});
 		const runner = createInProcessRunner({ ...ports, lastEventSeq: async () => 4, appendEvents } as unknown as RunPorts);
-		const running = runner(job({ investigationId: "inv-1", incidentId: "inc-1" }), sink());
+		const running = runner(job({ investigationId: "inv-1"}), sink());
 		const origin = { kind: "child", id: "t2", name: "Check the db", link: "/threads/t2" } as const;
 		const parts = [
 			{ origin, text: "done" },
@@ -150,7 +147,7 @@ describe("createInProcessRunner", () => {
 		});
 
 		const runner = createInProcessRunner(ports);
-		const running = runner(job({ investigationId: "inv-1", incidentId: "inc-1" }), sink());
+		const running = runner(job({ investigationId: "inv-1"}), sink());
 		await vi.waitFor(() => expect(sawSignal).toBeDefined());
 
 		expect(sawSignal?.aborted).toBe(false);
@@ -172,7 +169,6 @@ describe("createInProcessRunner", () => {
 			return {
 				success: true,
 				investigationId: "inv-1",
-				incidentId: "inc-1",
 				findings: {},
 			};
 		});
@@ -182,7 +178,7 @@ describe("createInProcessRunner", () => {
 			markAwaitingApproval,
 		} as unknown as RunPorts);
 		const running = runner(
-			job({ investigationId: "inv-1", incidentId: "inc-1" }),
+			job({ investigationId: "inv-1"}),
 			sink(),
 		);
 
@@ -231,7 +227,6 @@ describe("createInProcessRunner", () => {
 			return {
 				success: true,
 				investigationId: "inv-1",
-				incidentId: "inc-1",
 				findings: {},
 			};
 		});
@@ -241,7 +236,7 @@ describe("createInProcessRunner", () => {
 			markAwaitingApproval,
 		} as unknown as RunPorts);
 		const running = runner(
-			job({ investigationId: "inv-1", incidentId: "inc-1" }),
+			job({ investigationId: "inv-1"}),
 			sink(),
 		);
 

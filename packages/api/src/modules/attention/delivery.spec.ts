@@ -34,7 +34,6 @@ function ev(
 			title: threadId,
 			kind: "chat",
 			startedBy: null,
-			incident: null,
 			answer: null,
 			error: null,
 			endReason: null,

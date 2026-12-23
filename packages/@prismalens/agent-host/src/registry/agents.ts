@@ -91,6 +91,20 @@ export function sendsAuthenticate(
 	);
 }
 
+/** The models an agent's endpoint serves; `note` says why the list could not be narrowed. */
+export interface ServedModels {
+	models: { id: string; name: string; description?: string }[];
+	note?: string;
+}
+
+export interface ServedModelsContext {
+	env: Readonly<Record<string, string | undefined>>;
+	/** The model the agent reported as current. */
+	current: string | null;
+	/** A file's text under the agent's `configDir`, null when missing. */
+	readConfig: (file: string) => Promise<string | null>;
+}
+
 export interface AgentDescriptor {
 	id: AgentId;
 	label: string;
@@ -140,6 +154,11 @@ export interface AgentDescriptor {
 	sandboxedModes?: readonly string[];
 	/** `acp`: the session's own `model` config option; `unsupported`: a set model refuses the run. */
 	modelVia: "acp" | "unsupported";
+	/** Narrows the agent's offered models to what its configured endpoint serves; null when it uses the vendor's. */
+	servedModels?: (
+		offered: readonly { id: string; name: string }[],
+		ctx: ServedModelsContext,
+	) => Promise<ServedModels | null>;
 	/** ACP `authenticate` methods, first match wins; absent, the agent signs itself in (#1235). */
 	authenticate?: readonly AuthenticateMethod[];
 	/** Its handshake answers signed out: credentials are checked at the first prompt turn. */
@@ -178,6 +197,8 @@ export interface AgentDescriptor {
 		reaching?: RegExp;
 		/** The versions the isolation is known to hold for; outside `range` the card shows `refusal` with `<v>` filled in, and a run is refused. */
 		versions?: { range: string; refusal: string };
+		/** How the agent names an instance's token outside its home: the start of the name, which a per-home suffix may follow. Named on removal, never deleted. */
+		keychain?: { platform: NodeJS.Platform; entry: string };
 	};
 	/** The agent's documented keys for in-session sub-agent limits; absent, the agent sets its own. */
 	subagentLimits?: {

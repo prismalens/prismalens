@@ -65,8 +65,6 @@ describe("the one status-word list", () => {
 			error: null,
 			startedAt: null,
 			completedAt: null,
-			incidentId: null,
-			incidentNumber: null,
 			...over,
 		});
 		const runs = [

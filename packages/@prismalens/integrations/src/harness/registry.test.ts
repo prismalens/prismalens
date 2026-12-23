@@ -526,17 +526,17 @@ describe("servedTo (#1020): a run sees the tools its subject can use", () => {
 		});
 	const tools = [
 		tool("anywhere", { subjects: EVERY_SUBJECT }),
-		tool("incident_only", { subjects: ["incident"] }),
+		tool("schedule_only", { subjects: ["schedule"] }),
 	];
-	const names = (subject?: "incident" | "project") =>
+	const names = (subject?: "schedule" | "project") =>
 		servedTo(tools, { subject }).map((t) => t.name);
 
 	it("keeps a subject's tools and drops the rest", () => {
 		expect(names("project")).toEqual(["anywhere"]);
-		expect(names("incident")).toEqual(["anywhere", "incident_only"]);
+		expect(names("schedule")).toEqual(["anywhere", "schedule_only"]);
 	});
 
 	it("keeps every tool when the scope is unknown", () => {
-		expect(names()).toEqual(["anywhere", "incident_only"]);
+		expect(names()).toEqual(["anywhere", "schedule_only"]);
 	});
 });

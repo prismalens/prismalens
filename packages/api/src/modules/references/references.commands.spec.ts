@@ -26,7 +26,6 @@ function prisma() {
 							id: RUN,
 							incidentId: null,
 							repositoryId: null,
-							serviceId: null,
 							workspace: null,
 							harness: "claude-code",
 							agentCommands: JSON.stringify(CLAUDE_COMMANDS),

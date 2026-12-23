@@ -45,8 +45,8 @@ export function KeptWorkspaces({ runId }: { runId: string }) {
 }
 
 /**
- * Kept workspaces with Open folder and Remove; the run page, Settings' over-10 warning and
- * Free space share it. With a size and a title (Free space), each row names its thread.
+ * Kept workspaces with Open folder and Remove; the run page and Free space share it.
+ * With a size and a title (Free space), each row names its thread.
  */
 export function KeptWorkspaceRows({
 	workspaces,

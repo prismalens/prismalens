@@ -25,20 +25,18 @@ afterEach(() => {
 });
 
 describe("ThreadLifecycleService seams (#1024 surface F)", () => {
-	it("Given no thread, Then its block is empty; Given an incident's thread, Then the block is every thread of that incident", async () => {
-		const findUnique = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ incidentId: "inc-1" });
-		const findMany = vi.fn().mockResolvedValue([{ id: "t1" }, { id: "t2" }]);
-		const svc = lifecycle({ investigation: { findUnique, findMany } });
+	it("Given no thread, Then its block is empty; Given a thread, Then the block is that thread alone", async () => {
+		const findUnique = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "t1" });
+		const svc = lifecycle({ investigation: { findUnique } });
 		expect(await svc.block("gone")).toEqual([]);
-		expect(await svc.block("t1")).toEqual(["t1", "t2"]);
-		expect(findMany).toHaveBeenCalledWith({ where: { incidentId: "inc-1" }, select: { id: true } });
+		expect(await svc.block("t1")).toEqual(["t1"]);
 	});
 
 	it("Given a pending run, a held run and an orphaned run, When settle stops them, Then each ends by its own path and the count is 3", async () => {
 		const live = [
-			{ id: "pending", status: "pending", incidentId: null },
-			{ id: "held", status: "running", incidentId: null },
-			{ id: "orphan", status: "running", incidentId: "inc" },
+			{ id: "pending", status: "pending" },
+			{ id: "held", status: "running" },
+			{ id: "orphan", status: "running" },
 		];
 		const dispatch = {
 			cancelPendingJob: vi.fn().mockResolvedValue(true),
@@ -56,8 +54,8 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 		expect(investigations.markStopRequested.mock.calls.map((c) => c[0])).toEqual(["held", "orphan"]);
 		expect(dispatch.cancelOrphanedRun.mock.calls.map((c) => c[0])).toEqual(["orphan"]);
 		expect(investigations.cancelPending.mock.calls).toEqual([
-			["pending", null, "Stopped when the thread was settled"],
-			["orphan", "inc", "Stopped when the thread was settled"],
+			["pending"],
+			["orphan"],
 		]);
 	});
 

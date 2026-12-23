@@ -225,12 +225,10 @@ export function StatusLabel({
 /** Only the icon carries colour (sheet §9.1); a word that needs you reads at full strength. */
 export const wordTone = (s: ThreadStatus) => statusText(s);
 
-/** The title a row shows: its own, else its case's until cases go (removal step 5). */
+/** The title a row shows: its own, else its kind's word. */
 function rowTitle(n: ListNode): string {
 	return (
-		n.thread.title?.trim() ||
-		n.unit.incident?.title ||
-		(n.thread.kind === "chat" ? "Thread" : "Run")
+		n.thread.title?.trim() || (n.thread.kind === "chat" ? "Thread" : "Run")
 	);
 }
 
@@ -889,6 +887,7 @@ function ListRowView({
 						data-state={mark}
 						data-started-by={by?.via}
 						data-quiet={quiet || undefined}
+						data-unread={unread || undefined}
 					>
 						{oneLine ? (
 							<span

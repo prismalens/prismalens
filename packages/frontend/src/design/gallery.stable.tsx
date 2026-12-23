@@ -20,6 +20,7 @@ import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
 import {
 	Facts,
 	LatestNote,
+	ScheduleHeader,
 	TickRow,
 } from "@/components/schedules/ScheduleParts";
 import { ScheduleRow } from "@/components/schedules/SchedulesSection";
@@ -105,8 +106,6 @@ const run = (
 	error: null,
 	startedAt: at(-40),
 	completedAt: at(-35),
-	incidentId: null,
-	incidentNumber: null,
 	unseen: false,
 	limit: null,
 	...p,
@@ -227,7 +226,6 @@ const EVERY_TICK: [ScheduleTick, ThreadStatusInfo?][] = [
 const schedule = (p: Partial<Schedule>): Schedule => ({
 	id: "s-fixture",
 	name: "Nightly dependency check",
-	serviceId: null,
 	repositoryId: "p1",
 	runbook: null,
 	brief: "Check for outdated dependencies and open a PR.",
@@ -240,7 +238,6 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 	missedPolicy: "run_once",
 	catchUpMinutes: 60,
 	subject: "project",
-	serviceName: "",
 	repositoryName: "acme/checkout",
 	alwaysAllow: [],
 	description: "Every day",
@@ -314,6 +311,17 @@ const access = (p: Partial<GitAccess>): GitAccess => ({
 	account: "dana",
 	via: "gh",
 	...p,
+});
+
+const headerCtx = (editable: boolean) => ({
+	href: "/schedules/s1",
+	open: noop,
+	runNow: noop,
+	setEnabled: noop,
+	edit: noop,
+	duplicate: noop,
+	remove: noop,
+	facts: { is: { enabled: true, editable, busy: false, page: true } },
 });
 
 export const stableGallery: GallerySection[] = [
@@ -464,6 +472,32 @@ export const stableGallery: GallerySection[] = [
 					schedule={schedule({})}
 					canEdit
 					onRun={noop}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "schedule-header",
+		title: "Schedule page header: may edit, a run in flight, and view only",
+		render: () => (
+			<div className="grid gap-3">
+				<ScheduleHeader
+					name="Nightly dependency audit"
+					ctx={headerCtx(true)}
+					canEdit
+					running={false}
+				/>
+				<ScheduleHeader
+					name="A schedule whose name runs far past the width of the header row it sits in"
+					ctx={headerCtx(true)}
+					canEdit
+					running
+				/>
+				<ScheduleHeader
+					name="Nightly dependency audit"
+					ctx={headerCtx(false)}
+					canEdit={false}
+					running={false}
 				/>
 			</div>
 		),

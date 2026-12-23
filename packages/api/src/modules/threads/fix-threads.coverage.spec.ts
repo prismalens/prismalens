@@ -119,6 +119,7 @@ function world(rows: Row[], prs: Record<string, PullRequest>) {
 				fullName: "prismalens/prismalens",
 				sourceKind: "folder",
 				plain: false,
+				members: [],
 				url: "/path/to/repo",
 			})),
 		},

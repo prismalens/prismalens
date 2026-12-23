@@ -142,17 +142,6 @@ export const ThreadContextSchema = /* @__PURE__ */ lazySchema(() =>
 			scripts: z.array(ProjectScriptSchema),
 		}),
 		z.object({
-			kind: z.literal("service"),
-			...ContextBaseShape,
-			service: z.object({
-				id: z.string(),
-				name: z.string(),
-				tier: z.string(),
-				owner: z.string().nullable(),
-				dependencies: z.array(z.object({ id: z.string(), name: z.string() })),
-			}),
-		}),
-		z.object({
 			kind: z.literal("schedule"),
 			...ContextBaseShape,
 			schedule: z.object({

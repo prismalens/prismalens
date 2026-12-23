@@ -135,6 +135,14 @@ export async function folderBusy(
 		select: { plain: true, url: true },
 	});
 	if (!repo?.plain) return false;
+	// A thread that opens the folder's repositories works in those, never in the folder itself.
+	const opens =
+		selfId &&
+		(await db.investigation.findFirst({
+			where: { id: selfId, roots: { some: {} } },
+			select: { id: true },
+		}));
+	if (opens) return false;
 	return busyAt(db, repo.url, selfId);
 }
 
@@ -196,6 +204,7 @@ export async function liveIn(
 			...(selfId ? { id: { not: selfId } } : {}),
 			status: { in: [...LIVE_WORKFLOW_STATUSES] },
 			repository: { plain: true },
+			roots: { none: {} },
 		},
 		select: { repository: { select: { url: true } } },
 	});

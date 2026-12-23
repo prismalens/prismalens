@@ -607,25 +607,6 @@ const QUIET_ROWS = detailsRows({
 	machine: "DESKTOP-B5 · Windows",
 	place: { name: "scratch" },
 });
-const INCIDENT_ROWS = detailsRows({
-	kind: "incident",
-	severity: { word: "High", tone: "sev-high" },
-	cause:
-		"v2.14.1 cut the checkout DB pool from 50 to 5 connections, so requests queue past the gateway timeout.",
-	next: "kubectl set env deploy/checkout DB_POOL_SIZE=50",
-	alert: { name: "CheckoutLatencyHigh", firing: true },
-	pr: {
-		number: 418,
-		word: "Passing",
-		tone: "passing",
-		checks: "9/9",
-		title: "Restore the orders index",
-		review: { state: "approved", word: "Approved" },
-		merge: { state: "clean", word: "Can merge" },
-	},
-	open: { alert: noop, pr: noop },
-});
-
 const FAKE_TRANSCRIPT = (
 	<div className="flex flex-col gap-3 px-2 pt-2 text-body text-text-1">
 		<p>The orders list query lost its index in the last migration.</p>
@@ -795,17 +776,6 @@ function Details() {
 					subagents={SUBAGENTS}
 					harness="claude-code"
 					onOpenSubagent={noop}
-				/>
-			</Stage>
-			<Stage
-				id="details-incident"
-				caption="Incident thread"
-				className="w-[280px]"
-			>
-				<DetailsCard
-					rows={INCIDENT_ROWS}
-					layout={DETAILS_LAYOUT.incident}
-					height={BOX_H}
 				/>
 			</Stage>
 			<Stage
