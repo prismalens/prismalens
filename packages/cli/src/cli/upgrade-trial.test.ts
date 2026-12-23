@@ -188,7 +188,10 @@ describe("settleTrial", () => {
 			check: async () => ({ ok: false, reason: "crashed" }),
 			stop: () => true,
 			switchBack: () => null,
-			start: () => true,
+			start: () => {
+				writeFileSync(join(ws, "data", "prismalens.db"), `${read("prismalens.db")}, used again`);
+				return true;
+			},
 		}).finally(() => {
 			halfDelete.dir = "";
 		});
@@ -197,7 +200,7 @@ describe("settleTrial", () => {
 		expect(existsSync(join(ws, SNAPSHOT_DIR, "prismalens.db"))).toBe(false);
 		expect(readTrial(ws)).toBeNull();
 		expect(completePendingRestore(ws)).toBe(false);
-		expect(read("prismalens.db")).toBe("old-db");
+		expect(read("prismalens.db")).toBe("old-db, used again");
 	});
 
 	it("leaves the service stopped when the channel can't switch back", async () => {
