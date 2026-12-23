@@ -3,7 +3,7 @@
 
 /**
  * Background refresh and Check all (#1180 §1.4): every `Check every` minutes, check each
- * installed agent that is on, then read limits. Only agents whose check runs isolated are
+ * installed agent that is on, then read the limits of those whose read may run unasked. Only agents whose check runs isolated are
  * launched (R1); the others keep their last check and its date.
  */
 import {
@@ -15,6 +15,7 @@ import {
 import type { HarnessId } from "@prismalens/config/harness";
 import type { HarnessProbeResult } from "@prismalens/contracts/schemas";
 import { checkIsolationOf } from "@prismalens/engine";
+import { readsInBackground } from "../../modules/usage/limit-reads.js";
 import type { UsageService } from "../../modules/usage/usage.service.js";
 import * as clock from "../clock.js";
 import type { HarnessService } from "./harness.service.js";
@@ -35,6 +36,8 @@ export interface RefreshPort {
 	readLimits(id: HarnessId): Promise<unknown>;
 	/** The agent's check runs isolated, so a pass may start it. */
 	safeCheck(id: HarnessId): boolean;
+	/** A pass may read the agent's limits; others are read only when the person asks. */
+	readsInBackground(id: HarnessId): boolean;
 }
 
 export const REFRESH_PORT = Symbol("REFRESH_PORT");
@@ -96,7 +99,7 @@ export class HarnessRefreshService
 			const ids = await this.port.targets();
 			await this.checkEach(ids);
 			for (const id of ids)
-				if (this.port.safeCheck(id))
+				if (this.port.safeCheck(id) && this.port.readsInBackground(id))
 					await this.port.readLimits(id).catch(() => undefined);
 		}).finally(() => {
 			this.running = null;
@@ -143,5 +146,6 @@ export function harnessRefreshPort(
 		check: (id) => harness.check(id, { requireIsolation: true }),
 		readLimits: (id) => usage.readLimits(id),
 		safeCheck: checksInBackground,
+		readsInBackground,
 	};
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { ORPCError } from "@orpc/client";
 import type { SettledState } from "@prismalens/contracts";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -98,6 +99,74 @@ describe("Settle and Undo on the thread list (#1020)", () => {
 		await act(async () => vi.advanceTimersByTime(8000));
 		expect(hook.undo?.previous).toBe(prev);
 		await act(async () => vi.advanceTimersByTime(12000));
+		expect(hook.undo).toBeNull();
+	});
+
+	it("Undo pressed before Settle answers restores the previous states once they arrive", async () => {
+		await act(async () => hook.settle(row));
+		await act(async () => hook.restore());
+		expect(calls).toHaveLength(1);
+		expect(hook.undo?.wanted).toBe(true);
+		await act(async () =>
+			calls[0]?.opts.onSuccess?.({ ids: ["t1"], previous: prev }),
+		);
+		expect(calls).toHaveLength(2);
+		expect(calls[1]?.vars).toEqual({ id: "t1", settled: false, restore: prev });
+	});
+
+	it.each([
+		["a CONFLICT with another reason", { reason: "changed" }],
+		["a CONFLICT with no reason", undefined],
+	])(
+		"an Undo refused by %s sends nothing more and says it failed",
+		async (_, data) => {
+			await act(async () => hook.settle(row));
+			await act(async () =>
+				calls[0]?.opts.onSuccess?.({ ids: ["t1"], previous: prev }),
+			);
+			await act(async () => hook.restore());
+			await act(async () =>
+				calls[1]?.opts.onError?.(new ORPCError("CONFLICT", { data })),
+			);
+			expect(calls).toHaveLength(2);
+			expect(hook.undo).toEqual({
+				id: "t1",
+				title: "Pool",
+				previous: prev,
+				restoring: false,
+				wanted: false,
+				failed: true,
+			});
+		},
+	);
+
+	it("an Undo refused as ended, past the server's window, still unsettles the thread", async () => {
+		await act(async () => hook.settle(row));
+		await act(async () =>
+			calls[0]?.opts.onSuccess?.({ ids: ["t1"], previous: prev }),
+		);
+		await act(async () => hook.restore());
+		await act(async () =>
+			calls[1]?.opts.onError?.(
+				new ORPCError("CONFLICT", { data: { reason: "ended" } }),
+			),
+		);
+		expect(calls[2]?.vars).toEqual({ id: "t1", settled: false });
+		await act(async () =>
+			calls[2]?.opts.onSuccess?.({ ids: ["t1"], previous: [] }),
+		);
+		expect(hook.undo).toBeNull();
+	});
+
+	it("an answer that arrives after undoUntil still leaves Undo up for 4 s", async () => {
+		const undoUntil = new Date(Date.now() - 1000).toISOString();
+		await act(async () => hook.settle(row));
+		await act(async () =>
+			calls[0]?.opts.onSuccess?.({ ids: ["t1"], previous: prev, undoUntil }),
+		);
+		await act(async () => vi.advanceTimersByTime(3900));
+		expect(hook.undo?.previous).toBe(prev);
+		await act(async () => vi.advanceTimersByTime(200));
 		expect(hook.undo).toBeNull();
 	});
 });
