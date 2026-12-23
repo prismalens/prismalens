@@ -6,7 +6,6 @@ import type { PanelTabId } from "@/registry/registry.gen";
 import {
 	browserTab,
 	changesTab,
-	detailsTab,
 	filesTab,
 	fileTab,
 	kindTab,
@@ -30,7 +29,6 @@ const TABS: { readonly [Id in PanelTabId]: PanelTabSpec } = {
 	files: filesTab,
 	"pull-requests": pullRequestsTab,
 	"sub-agents": subagentsTab,
-	details: detailsTab,
 	kind: kindTab,
 	file: fileTab,
 	"pull-request": pullRequestTab,

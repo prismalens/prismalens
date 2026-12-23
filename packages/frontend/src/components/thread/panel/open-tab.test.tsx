@@ -25,8 +25,6 @@ describe("PANEL_TABS", () => {
 			"files",
 			"pull-requests",
 			"sub-agents",
-			"details",
-			"kind",
 		]);
 	});
 
@@ -39,7 +37,6 @@ describe("PANEL_TABS", () => {
 				]),
 			),
 		).toEqual({
-			details: "thread",
 			changes: "changes",
 			files: "files",
 			file: "files keyed",
@@ -85,7 +82,6 @@ const ROUND_TRIPS = [
 		{ panel: "thread", section: "sub-agent:s1" },
 		[{ type: "sub-agent", key: "s1" }],
 	],
-	[{ type: "details" }, { panel: "thread" }, [{ type: "details" }]],
 	[
 		{ type: "file", key: "repo:src/a.ts", params: { line: 42 } },
 		{ panel: "files", path: "repo:src/a.ts", line: 42 },
@@ -127,16 +123,18 @@ describe("searchOfTab and tabsOf", () => {
 	});
 
 	it("tabsOf lists the shown tab first, then the split's", () => {
-		expect(tabsOf({ panel: "changes", split: "thread" })).toEqual([
+		expect(tabsOf({ panel: "changes", split: "files" })).toEqual([
 			{ type: "changes" },
-			{ type: "details" },
+			{ type: "files" },
 		]);
 	});
 
-	it("tabsOf reads the threads section as Details", () => {
-		expect(tabsOf({ panel: "thread", section: "threads" })).toEqual([
-			{ type: "details" },
-		]);
+	it.each([
+		{ panel: "thread" },
+		{ panel: "thread", section: "threads" },
+		{ panel: "thread", section: "plan" },
+	] as const)("tabsOf shows no tab for %o", (search) => {
+		expect(tabsOf(search)).toEqual([]);
 	});
 
 	it("subagentOf gives the sub-agent a search names, else null", () => {
@@ -148,7 +146,6 @@ describe("searchOfTab and tabsOf", () => {
 
 type Host = Parameters<typeof useTabHost>[0];
 const TOOLS: Host["tools"] = [
-	{ id: "details" },
 	{ id: "changes" },
 	{ id: "files" },
 	{ id: "browser" },
@@ -199,7 +196,7 @@ async function mountPage(over: Partial<Host> = {}, readerThread = "t1") {
 
 describe("openTab with a thread page", () => {
 	it("returns false with no thread page mounted", () => {
-		expect(openTab({ type: "details" })).toBe(false);
+		expect(openTab({ type: "changes" })).toBe(false);
 	});
 
 	it.each(ROUND_TRIPS)("shows the search of %o", async (tab, search) => {
@@ -243,8 +240,11 @@ describe("openTab with a thread page", () => {
 		async (tab) => {
 			const { log, open } = await mountPage({
 				tools: [
-					{ id: "details" },
-					{ id: "changes", unavailable: { why: "No worktree.", next: "x" } },
+					{ id: "files" },
+					{
+						id: "changes",
+						unavailable: { why: "No worktree.", next: "x", short: "y" },
+					},
 				],
 			});
 			expect(open(tab)).toBe(false);
@@ -259,7 +259,7 @@ describe("openTab with a thread page", () => {
 	] as const)(
 		"returns false and moves nothing for %o when its pane has no tool",
 		async (tab) => {
-			const { log, open } = await mountPage({ tools: [{ id: "details" }] });
+			const { log, open } = await mountPage({ tools: [{ id: "changes" }] });
 			expect(open(tab)).toBe(false);
 			expect(log).toEqual([]);
 		},
@@ -267,7 +267,7 @@ describe("openTab with a thread page", () => {
 });
 
 describe("useShownTabs", () => {
-	const TABS = [{ type: "changes" }, { type: "details" }] as const;
+	const TABS = [{ type: "changes" }, { type: "files" }] as const;
 
 	it("gives the tabs the page says are on screen for that thread", async () => {
 		const { shown } = await mountPage({ shown: TABS });
@@ -291,7 +291,7 @@ describe("useShownTabs", () => {
 			</>,
 		);
 		expect(shown.current).toEqual([]);
-		expect(open({ type: "details" })).toBe(false);
+		expect(open({ type: "changes" })).toBe(false);
 		expect(log).toEqual([]);
 	});
 });

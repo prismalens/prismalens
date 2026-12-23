@@ -10,11 +10,12 @@ export const panelTab = (page: Page, type: string): Locator =>
 		.getByRole("tab")
 		.filter({ has: page.getByTestId(`panel-tab-${type}`) });
 
-/** Opens a type from the empty panel's list, or from `+` when tabs are open. */
+/** Opens a type from the empty panel's cards, or from `+` when tabs are open. */
 export async function openFromList(page: Page, type: string): Promise<void> {
-	const empty = page.getByTestId("panel-empty");
+	const card = page.getByTestId(`panel-open-${type}`);
 	const plus = page.getByTestId("panel-plus");
 	await plus.waitFor();
-	if (!(await empty.isVisible())) await plus.click();
-	await page.getByTestId(`panel-open-${type}`).click();
+	if (await card.isVisible()) return card.click();
+	await plus.click();
+	await page.getByTestId(`menu-${type}`).click();
 }

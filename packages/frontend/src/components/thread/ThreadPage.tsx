@@ -21,13 +21,7 @@ import {
 	useNavigate,
 	useSearch,
 } from "@tanstack/react-router";
-import {
-	ChevronLeft,
-	FileDiff,
-	PanelRight,
-	Plus,
-	TriangleAlert,
-} from "lucide-react";
+import { ChevronLeft, FileDiff, Info, Plus, TriangleAlert } from "lucide-react";
 import {
 	type ReactElement,
 	type ReactNode,
@@ -90,7 +84,7 @@ import type {
 	ThreadPageControls,
 } from "@/components/shell/thread.actions";
 import { docksHere } from "@/components/thread/composer/decided";
-import type { EvidenceFiles } from "@/components/thread/panel/ThreadFilesAndSteps";
+import type { EvidenceFiles } from "@/components/thread/panel/FilesPane";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
@@ -167,6 +161,7 @@ import type { FindView } from "./find/find-highlight";
 import { GitStateChip, GitStateStrip } from "./git/GitStateChip";
 import type { GitStateCtx } from "./git/git-state.actions";
 import { useGitAction } from "./git/use-git-action";
+import { useOpenBox } from "./open-box";
 import { notOpenedLine, openingLine } from "./opening";
 import { ParentLink } from "./ParentLink";
 import { type TabRef, useTabHost } from "./panel/open-tab";
@@ -175,6 +170,7 @@ import type { PullRequestView } from "./panel/PullRequests";
 import type { DockTab } from "./panel/panel-layout";
 import { hasDesktopBrowser, hrefOf, placeOf } from "./panel/panel-links";
 import { KIND_TAB, type PanelSearch } from "./panel/panel-model";
+import { panelTabOf } from "./panel/panel-tabs";
 import { openBeside } from "./panel/thread-browser";
 import { detailsOf } from "./panel/thread-details";
 import { useDetailsCard } from "./panel/use-details-card";
@@ -273,29 +269,13 @@ const ThreadPanel = lazyPart(
 	<Loading rows={3} />,
 	{ now: true },
 );
-const ThreadTab = lazyPart(
-	() => import("./panel/ThreadTab").then((m) => m.ThreadTab),
-	<Loading />,
-	{ now: true },
-);
 const KindTab = lazyPart(
 	() => import("./panel/KindTab").then((m) => m.KindTab),
 	<Loading />,
 	{ now: true },
 );
 const FilesPane = lazyPart(
-	() =>
-		import("@/components/thread/panel/ThreadFilesAndSteps").then(
-			(m) => m.FilesPane,
-		),
-	<Loading />,
-	{ now: true },
-);
-const StepsList = lazyPart(
-	() =>
-		import("@/components/thread/panel/ThreadFilesAndSteps").then(
-			(m) => m.StepsList,
-		),
+	() => import("@/components/thread/panel/FilesPane").then((m) => m.FilesPane),
 	<Loading />,
 	{ now: true },
 );
@@ -560,15 +540,13 @@ export function ThreadPage({ id }: { id: string }) {
 			} else setFocusSignal((n) => n + 1);
 		});
 	}, [phone, panelOpen, closePanel]);
-	const restoreStep = useRef<string | null>(null);
 	const [fileBack, setFileBack] = useState<FileAt | null>(null);
 	const openFile = useCallback(
-		(f: FileAt, origin?: string) => {
+		(f: FileAt) => {
 			const path = fileParam({ ...f, line: null, end: null });
-			const step = origin?.startsWith("steps-row-") ? origin : undefined;
 			openPanel(
 				{ panel: "files", path, ...(f.line ? { line: f.line } : {}) },
-				{ from: "list", ...(step ? { origin: step } : {}) },
+				{ from: "list" },
 			);
 		},
 		[openPanel],
@@ -672,12 +650,11 @@ export function ThreadPage({ id }: { id: string }) {
 	const statuses = useThreadStatuses([id]);
 	const declineAsk = useAnswerAsk();
 	const { goTo } = jumps;
-	const focusStep = useRef<number | null>(null);
 	const wasSheet = useRef(false);
 	useEffect(() => {
 		const closed = wasSheet.current && !panelOpen;
 		wasSheet.current = phone && panelOpen;
-		if (!closed || focusStep.current !== null) return;
+		if (!closed) return;
 		const frame = requestAnimationFrame(() => {
 			if (document.activeElement === document.body)
 				document
@@ -688,51 +665,6 @@ export function ThreadPage({ id }: { id: string }) {
 		});
 		return () => cancelAnimationFrame(frame);
 	}, [panelOpen, phone]);
-	const jumpStep = (n: number) => {
-		focusStep.current = n;
-		if (phone) closePanel();
-		jumps.jumpStep(n);
-	};
-	useEffect(() => {
-		if (
-			search.panel !== "thread" ||
-			search.section !== "steps" ||
-			!restoreStep.current
-		)
-			return;
-		const row = restoreStep.current;
-		restoreStep.current = null;
-		const frame = requestAnimationFrame(() =>
-			document.getElementById(row)?.focus(),
-		);
-		return () => cancelAnimationFrame(frame);
-	}, [search.panel, search.section]);
-	useEffect(() => {
-		const n = focusStep.current;
-		if (
-			n === null ||
-			!jumps.target ||
-			jumps.highlight !== n ||
-			(phone && panelOpen)
-		)
-			return;
-		// A windowed transcript may mount the target after the sheet has closed.
-		let frame: number;
-		const focus = () => {
-			const button = document.querySelector<HTMLElement>(
-				`#step-${n} [data-testid=step-toggle]`,
-			);
-			if (!button) {
-				frame = requestAnimationFrame(focus);
-				return;
-			}
-			focusStep.current = null;
-			button.focus({ preventScroll: true });
-			button.scrollIntoView({ block: "center" });
-		};
-		frame = requestAnimationFrame(focus);
-		return () => cancelAnimationFrame(frame);
-	}, [jumps.highlight, jumps.target, phone, panelOpen]);
 	const starting = items.some((i) => i.kind === "line" && i.key === "starting");
 	const roots = useThreadRoots(id, !!inv?.repositoryId, starting);
 	const openingNow = starting ? openingLine(roots.data?.roots ?? []) : null;
@@ -1099,7 +1031,7 @@ export function ThreadPage({ id }: { id: string }) {
 	useTabHost({
 		threadId: id,
 		shown: shownTabs,
-		tools: panes.tools,
+		tools: subject ? [...panes.tools, { id: "kind" }] : panes.tools,
 		show: openPanel,
 		openPane: panes.open,
 	});
@@ -1219,19 +1151,15 @@ export function ThreadPage({ id }: { id: string }) {
 								}
 							: undefined,
 						kind: () => openPanel({ panel: "kind" }),
-						started: () => openPanel({ panel: "thread", section: "threads" }),
+						// Threads it started are in the thread list; the panel lists its sub-agents.
+						started: startLinks.data?.subagents?.length
+							? () => openPanel({ panel: "thread", section: "sub-agents" })
+							: undefined,
 					},
 				}),
 			)
 		: null;
 	const boxLayout = DETAILS_LAYOUT.thread;
-	// The pane hides the docked box, so the Details tab carries its folder row and opener.
-	const placeRows = detailRows?.filter(
-		(r) => (r.id === "place" || r.id === "actions") && !r.quiet,
-	);
-	const panelPlace = placeRows?.length
-		? card.wrap(<DetailsCard rows={placeRows} />)
-		: undefined;
 	const counted = (context.data?.workspace?.repos ?? []).filter(
 		(r) => r.additions !== null && r.deletions !== null,
 	);
@@ -1243,11 +1171,21 @@ export function ThreadPage({ id }: { id: string }) {
 		: null;
 	// The box holds the PR on wide screens; the header carries it when the box gives way.
 	const boxShown = !phone && !panelOpen && wide;
+	const box = useOpenBox({
+		asked: search.box,
+		ready: !!detailRows,
+		onLanded: () =>
+			void navigate({
+				to: ".",
+				search: (s: Record<string, unknown>) => ({ ...s, box: undefined }),
+				replace: true,
+			} as never),
+	});
 	const backToBox = () => setFocusSignal((n) => n + 1);
 	/** One tab's body: the thing itself, wherever its tab sits. */
 	const bodyOf = (tab: DockTab): ReactNode => {
 		if (!panelReady || !inv) return <Loading />;
-		const { search: at, origin } = panel.placeOf(tab);
+		const { search: at } = panel.placeOf(tab);
 		if (tab.type === "file") {
 			const file = tab.key ? fileFromParam(tab.key, workspace) : null;
 			if (!file || !workspace)
@@ -1268,15 +1206,10 @@ export function ThreadPage({ id }: { id: string }) {
 					line={at.line ?? file.line}
 					live={run.isActive}
 					onBack={() => {
-						restoreStep.current = origin ?? null;
-						if (!origin) setFileBack({ ...file });
-						openPanel(
-							origin
-								? { panel: "thread", section: "steps" }
-								: { panel: "files" },
-						);
+						setFileBack({ ...file });
+						openPanel({ panel: "files" });
 					}}
-					backLabel={origin ? "Steps" : "Files"}
+					backLabel="Files"
 					onShowChanges={() =>
 						openPanel(
 							{
@@ -1404,28 +1337,7 @@ export function ThreadPage({ id }: { id: string }) {
 				);
 			}
 			default:
-				return (
-					<ThreadTab
-						threadId={id}
-						context={context.data}
-						contextFailed={context.isError}
-						onRetryContext={() => void context.refetch()}
-						harness={inv.harness ? boxHarness : undefined}
-						onOpenSubagent={openSubagent}
-						live={run.isActive}
-						session={inv.session}
-						access={knownAccessLevel(inv.accessLevel)}
-						toolConnections={win?.state?.toolConnections}
-						section={at.section}
-						place={panelPlace}
-						onOpenPr={openPrPanel}
-						steps={
-							run.steps.length ? (
-								<StepsList steps={run.steps} files={files} onJump={jumpStep} />
-							) : undefined
-						}
-					/>
-				);
+				return null;
 		}
 	};
 
@@ -1484,7 +1396,9 @@ export function ThreadPage({ id }: { id: string }) {
 						</PrSurface>
 					),
 				}
-			: r,
+			: r.id === "schedule"
+				? { ...r, onOpen: () => openPanel({ panel: "kind" }) }
+				: r,
 	);
 	// A review thread's path:line lands on that file and line in the diff (cp1 L6a item 1).
 	const openPrFile = (
@@ -1549,17 +1463,15 @@ export function ThreadPage({ id }: { id: string }) {
 			? "settled"
 			: statusInfo.status
 		: null;
-	const kindTool = panes.tools.find((t) => t.id === "kind");
 	const hasPane = (id: string) => panes.tools.some((t) => t.id === id);
 	const phoneControls = {
 		prLabel: chipPr ? `PR #${chipPr.number}` : "Pull request",
 		openPr: () =>
 			chipPr &&
 			openPanel({ panel: "thread", section: `pull-requests:${chipPr.id}` }),
-		details: () => openPanel({ panel: "thread" }),
 		openPane: (t: "changes" | "files" | "browser" | "kind") => panes.open(t),
-		kindLabel: kindTool?.label ?? "Subject",
-		kindIcon: kindTool?.icon ?? PanelRight,
+		kindLabel: subject ?? "Subject",
+		kindIcon: panelTabOf("kind").icon,
 		find: openFind,
 	};
 	const phoneFacts: PageFacts = {
@@ -1568,7 +1480,7 @@ export function ThreadPage({ id }: { id: string }) {
 		paneChanges: hasPane("changes"),
 		paneFiles: hasPane("files"),
 		paneBrowser: hasPane("browser"),
-		paneKind: !!kindTool,
+		paneKind: !!subject,
 	};
 	// The feed answers long before the context on a slow link; its row carries the same state.
 	const git = (context.data ? context.data.git : feedRow?.git) ?? null;
@@ -1748,9 +1660,11 @@ export function ThreadPage({ id }: { id: string }) {
 			{!phone && inv && (
 				<FollowButton threadId={inv.id} running={run.isActive} />
 			)}
-			{phone && detailRows && (
-				// The box's facts ride the phone header: the change totals, the whole box on a tap (#1101 cat 21).
+			{!boxShown && detailRows && (
+				// Where the box isn't docked its facts ride the header: the change totals, the whole box on a press.
 				<KitPopover
+					open={box.open}
+					onOpenChange={box.setOpen}
 					family="picker"
 					align="end"
 					label="Details"
@@ -1759,11 +1673,15 @@ export function ThreadPage({ id }: { id: string }) {
 						<button
 							type="button"
 							aria-label="Details"
-							className="flex min-h-11 shrink-0 items-center gap-1 rounded-control px-1.5 font-mono text-mono text-text-2 tabular-nums data-[state=open]:bg-surface-3"
+							className="flex h-7 shrink-0 items-center gap-1 rounded-control px-1.5 font-mono text-mono text-text-2 tabular-nums outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-surface-3 max-sm:h-auto max-sm:min-h-11"
 							data-testid="phone-facts"
 						>
-							<FileDiff className="size-4 text-text-3" aria-hidden />
-							{phoneTotals ? (
+							{phone ? (
+								<FileDiff className="size-4 text-text-3" aria-hidden />
+							) : (
+								<Info className="size-3.5" aria-hidden />
+							)}
+							{phone && phoneTotals ? (
 								<span>
 									<span className="text-ok">+{phoneTotals.added}</span>{" "}
 									<span className="text-danger">−{phoneTotals.removed}</span>
@@ -1772,12 +1690,14 @@ export function ThreadPage({ id }: { id: string }) {
 						</button>
 					}
 				>
-					<DetailsCard
-						rows={cardRows ?? []}
-						layout={boxLayout}
-						fit
-						className="bg-transparent p-0"
-					/>
+					{card.wrap(
+						<DetailsCard
+							rows={cardRows ?? []}
+							layout={boxLayout}
+							fit
+							className="bg-transparent p-0"
+						/>,
+					)}
 				</KitPopover>
 			)}
 			{/* One ⋯ at every width; a phone also folds the header's own controls into it. */}
@@ -2388,10 +2308,8 @@ ${about}`
 						>
 							<FaultBoundary place="panel">
 								<ThreadPanel
-									threadId={id}
 									panel={panel}
 									facts={{ prs: threadPrs, subagents: knownSubagents, subject }}
-									workspace={workspace}
 									tools={panes.tools}
 									totals={phoneTotals}
 									onOpenTool={panes.open}

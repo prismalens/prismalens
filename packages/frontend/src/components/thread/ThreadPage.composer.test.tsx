@@ -409,9 +409,6 @@ vi.mock("./panel/HostBrowserPane", () => ({
 	HostBrowserPane: () => <div data-testid="browser-pane" />,
 }));
 
-vi.mock("./panel/ThreadTab", () => ({
-	ThreadTab: () => null,
-}));
 vi.mock("@/components/schedules/schedule-templates", () => ({
 	AddScheduleFromThread: () => null,
 }));
@@ -905,7 +902,7 @@ describe("thread Git actions from a cached feed row", () => {
 	it("loads detached conflicts, retries a failed import without repeating Git, and restores the phone panel on Close", async () => {
 		finished();
 		viewport(390);
-		panelState.search = { panel: "thread" };
+		panelState.search = { panel: "new" };
 		h.git = {
 			state: "conflict",
 			op: "rebase",
@@ -980,7 +977,7 @@ describe("thread Git actions from a cached feed row", () => {
 		async ({ width, open }) => {
 			finished();
 			viewport(width);
-			panelState.search = { panel: "thread" };
+			panelState.search = { panel: "new" };
 			h.runGit.mockResolvedValue({
 				message: "Resolve conflicts",
 				conflicts: ["current.txt"],
@@ -1021,7 +1018,7 @@ describe("thread Git actions from a cached feed row", () => {
 });
 
 it("Show browser while a sub-agent's view fills the panel replaces that view", async () => {
-	panelState.search = { panel: "thread" };
+	panelState.search = { panel: "new" };
 	panelState.subagents = [
 		{
 			sessionId: "sub-1",

@@ -1,7 +1,14 @@
-- text: A pane while it loads
-- tablist "Panes":
-  - tab "Details"
-  - tab "Files" [selected]
-- button "Close panel"
-- tabpanel "Files":
+- text: A tab while it loads
+- region "Changes":
+  - tablist:
+    - tab "Changes" [selected]:
+      - text: ""
+      - button "Close Changes"
+    - tab "Files"
+  - button "Open a tab"
+  - button "Close panel"
+  - tabpanel "Changes"
+- status: files opened
+- alert
+- region "Changes":
   - status "Loading"

@@ -1,7 +1,17 @@
-- 'heading "Pane tabs: right-click a tab to show, tile or link it" [level=2]'
-- tablist "Panes":
-  - tab "Details"
-  - tab "Changes" [selected]
-  - tab "Files"
-- button "Close panel"
-- tabpanel "Changes"
+- 'heading "The panel''s tabs: the shown one by name, a temporary one in italics" [level=2]'
+- region "Changes":
+  - tablist:
+    - tab "Changes" [selected]:
+      - text: ""
+      - button "Close Changes"
+    - tab "Files"
+    - tab /#\d+, Failing/: /#\d+ Failing/
+    - tab "Read the pool settings, Working": Read the pool settings Working
+    - tab "pool.ts"
+  - button "Open a tab"
+  - button "Close panel"
+  - tabpanel "Changes"
+- status: file opened
+- alert
+- region "Changes":
+  - paragraph: changes

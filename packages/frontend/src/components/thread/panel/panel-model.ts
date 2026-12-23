@@ -22,16 +22,9 @@ export const paneWide = (id: PanelId): boolean => id === "changes";
 export const DIFF_SCOPES = ["all", "turn", "uncommitted", "outside"] as const;
 export type DiffScope = (typeof DIFF_SCOPES)[number];
 
-/** The Thread tab's sections, top first; each is absent when empty. */
-export const THREAD_SECTIONS = [
-	"pull-requests",
-	"threads",
-	"plan",
-	"steps",
-	"scheduled",
-	"machine",
-] as const;
-export type ThreadSection = (typeof THREAD_SECTIONS)[number];
+/** Where in the details box an address lands. */
+export const BOX_SECTIONS = ["workspace", "scheduled", "machine"] as const;
+export type BoxSection = (typeof BOX_SECTIONS)[number];
 
 /**
  * `?panel=<tab>&section=<id>&path=&line=&scope=&turn=&view=&split=`: the panel's state on
@@ -50,16 +43,48 @@ export interface PanelSearch {
 	split?: PanelId;
 	/** Open find with this query: a palette hit lands with find at it (#1101 cat 13). */
 	find?: string;
+	/** The details box, which the page opens and then drops from the address. */
+	box?: BoxSection;
+}
+
+const boxSection = (id: unknown) => BOX_SECTIONS.find((s) => s === id);
+
+/**
+ * `panel=thread` once named a tab of the thread's details. Those are in the box now, so such an
+ * address opens the box; one that also named a second pane opens that pane.
+ */
+function withoutDetails(
+	search: Record<string, unknown>,
+): Record<string, unknown> {
+	const { split, section } = search;
+	const at = split === "thread" ? { ...search, split: undefined } : search;
+	if (at.panel !== "thread") return at;
+	if (section === "threads") return { ...at, section: "sub-agents" };
+	if (typeof section === "string" && /^(pull-requests|sub-agent)/.test(section))
+		return at;
+	const rest = { ...at, section: undefined, split: undefined };
+	return PANEL_IDS.some((p) => p === at.split)
+		? { ...rest, panel: at.split }
+		: {
+				...rest,
+				panel: undefined,
+				box: boxSection(section) ?? "workspace",
+			};
 }
 
 export function panelSearchOf(raw: Record<string, unknown>): PanelSearch {
-	const search = panelLink(raw);
+	const search = withoutDetails(panelLink(raw));
+	const box = boxSection(search.box);
 	const panel = PANEL_IDS.find((p) => p === search.panel);
 	const line = Number(search.line);
 	const turn = search.turn === undefined ? Number.NaN : Number(search.turn);
 	const scope = DIFF_SCOPES.find((s) => s === search.scope);
 	const split = PANEL_IDS.find((p) => p === search.split);
 	return {
+		// The router lays this over the raw address, so a name that moved is cleared in words.
+		...(raw.panel === "thread" || raw.split === "thread"
+			? { panel: undefined, section: undefined, split: undefined }
+			: {}),
 		...(panel ? { panel } : {}),
 		...(typeof search.section === "string" && search.section
 			? { section: search.section }
@@ -79,6 +104,7 @@ export function panelSearchOf(raw: Record<string, unknown>): PanelSearch {
 		...(typeof search.find === "string" && search.find
 			? { find: search.find.slice(0, 200) }
 			: {}),
+		...(box ? { box } : {}),
 	};
 }
 

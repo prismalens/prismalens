@@ -72,15 +72,18 @@ export const useDock = (dock: DockStore) =>
 
 /** Below this a group's other tabs show only their icon and mark. */
 const NAMES_FROM = 560;
+/** Below this, as in a split at 1280, the shown tab and the corner give each other room. */
+const TIGHT = 300;
 
 function Tab({ api }: IDockviewPanelHeaderProps) {
 	const { dock, face, menu } = useParts();
 	const view = useDock(dock);
-	const [wide, setWide] = useState(api.group.api.width >= NAMES_FROM);
+	const [width, setWidth] = useState(api.group.api.width);
+	const wide = width >= NAMES_FROM;
 	const [on, setOn] = useState(api.isActive);
 	useEffect(() => {
 		const read = () => {
-			setWide(api.group.api.width >= NAMES_FROM);
+			setWidth(api.group.api.width);
 			setOn(api.group.activePanel?.id === api.id);
 		};
 		read();
@@ -124,8 +127,9 @@ function Tab({ api }: IDockviewPanelHeaderProps) {
 			className={cn(
 				"group/tab relative flex h-[30px] items-center gap-[7px] rounded-control text-body",
 				on
-					? "max-w-[200px] bg-surface-2 pr-1 pl-2 text-text-1 shadow-[0_0_0_1px_var(--hairline),0_1px_2px_rgb(0_0_0/0.12)]"
+					? "bg-surface-2 pr-1 pl-2 text-text-1 shadow-[0_0_0_1px_var(--hairline),0_1px_2px_rgb(0_0_0/0.12)]"
 					: "text-text-3 hover:text-text-1",
+				on && (width < TIGHT ? "max-w-[128px]" : "max-w-[200px]"),
 				!on && (named ? "max-w-[160px] px-2" : "w-9 justify-center"),
 			)}
 		>
@@ -236,15 +240,30 @@ function Corner({ containerApi, group }: IDockviewHeaderActionsProps) {
 		});
 	};
 	const [mine, setMine] = useState(own);
+	const [tight, setTight] = useState(group.api.width < TIGHT);
 	const read = useRef(own);
 	read.current = own;
 	useEffect(() => {
-		setMine(read.current());
-		const off = containerApi.onDidLayoutChange(() => setMine(read.current()));
-		return () => off.dispose();
-	}, [containerApi]);
+		const look = () => {
+			setMine(read.current());
+			setTight(group.api.width < TIGHT);
+		};
+		look();
+		const off = [
+			containerApi.onDidLayoutChange(look),
+			group.api.onDidDimensionsChange(look),
+		];
+		return () => {
+			for (const d of off) d.dispose();
+		};
+	}, [containerApi, group]);
 	return mine && !phone ? (
-		<div className="flex h-full items-center gap-0.5">{corner}</div>
+		<div
+			className="group/corner flex h-full items-center gap-0.5"
+			data-tight={tight || undefined}
+		>
+			{corner}
+		</div>
 	) : null;
 }
 

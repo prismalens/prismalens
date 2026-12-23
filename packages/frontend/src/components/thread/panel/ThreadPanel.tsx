@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { RunWorkspace } from "@prismalens/contracts";
-import { Maximize2, Minimize2, SquareTerminal, X } from "lucide-react";
+import { Maximize2, Minimize2, X } from "lucide-react";
 import {
 	type KeyboardEvent,
 	type ReactElement,
@@ -23,19 +22,12 @@ import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/hooks/use-toast";
 import { useAppCommand } from "@/lib/app-commands";
 import { bindingOf } from "@/lib/shortcuts";
-import { SUBAGENT_WORD } from "@/lib/subagents";
 import { terminalStore } from "@/lib/terminal/store";
-import { SubagentMark } from "../SubagentNode";
+import { openStates } from "./open-state";
 import { PanelDock } from "./PanelDock";
-import {
-	type OpenRow,
-	type OpenRows,
-	PanelOpen,
-	PanelPlus,
-} from "./PanelOpenList";
-import { prSummary } from "./PullRequests";
+import { type OpenRow, PanelEmpty, PanelPlus } from "./PanelOpen";
 import type { PaneCtx } from "./pane.actions";
-import { type FaceFacts, faceOf, PrIcon } from "./panel-face";
+import { type FaceFacts, faceOf } from "./panel-face";
 import type { DockTab } from "./panel-layout";
 import { type PanelId, paneWide } from "./panel-model";
 import { panelTabOf } from "./panel-tabs";
@@ -43,24 +35,12 @@ import type { Panel } from "./use-panel";
 import type { PaneTool } from "./use-thread-panes";
 
 const FIELD = "input, textarea, select, [contenteditable=true], .xterm";
-/** The rows a menu shows before its own list says the rest. */
-const THINGS = 5;
-const BUSY_FIRST = { failed: 0, running: 1, cancelled: 2, completed: 3 };
-const PR_FIRST: Record<string, number> = {
-	failing: 0,
-	attention: 1,
-	ready: 2,
-	open: 3,
-	draft: 4,
-};
 
 export interface ThreadPanelProps {
-	threadId: string;
 	panel: Panel;
 	facts: FaceFacts;
-	workspace: RunWorkspace | null | undefined;
 	tools: readonly PaneTool[];
-	/** Lines the thread's diff adds and removes, for its row. */
+	/** Lines the thread's diff adds and removes. */
 	totals: { added: number; removed: number } | null;
 	onOpenTool: (id: PaneTool["id"]) => void;
 	body: (tab: DockTab) => ReactNode;
@@ -73,7 +53,7 @@ export interface ThreadPanelProps {
 
 /** The thread's right panel: its tabs and splits, `+`, the empty page and what the keys do. */
 export function ThreadPanel(props: ThreadPanelProps) {
-	const { threadId, panel, facts, workspace, tools, totals, phone } = props;
+	const { panel, facts, tools, totals, phone } = props;
 	const { dock, view, placeOf } = panel;
 	const width = useRightPanelWidth();
 	const [plus, setPlus] = useState(false);
@@ -84,17 +64,19 @@ export function ThreadPanel(props: ThreadPanelProps) {
 	).tabs.filter((t) => t.exitCode === undefined);
 	const face = (tab: DockTab) => faceOf(tab, placeOf(tab).search, facts);
 
-	// Each tab opens the panel at its own width: the diff wide, the rest narrow, until the person
+	// Each tab opens the panel at its own width: the diff and a split wide, the rest narrow, until the person
 	// changes it there. Only a change of tab resizes, so a dragged width is kept.
 	const shownType = view.tabs.find((t) => t.id === view.active)?.type;
+	const split =
+		!!view.active && dock.row(view.active).length < view.tabs.length;
 	const widthNow = useRef(width);
 	widthNow.current = width;
 	useEffect(() => {
 		const w = widthNow.current;
 		const pane = shownType && panelTabOf(shownType).pane;
 		if (pane && pane !== "terminal" && w.can)
-			w.setWide(paneWide(pane as PanelId));
-	}, [shownType]);
+			w.setWide(split || paneWide(pane as PanelId));
+	}, [shownType, split]);
 
 	const closeMany = (ids: readonly string[]) => {
 		const last = ids[0];
@@ -133,91 +115,18 @@ export function ThreadPanel(props: ThreadPanelProps) {
 	useAppCommand("previousTab", () => step(-1), view.tabs.length > 1);
 	useAppCommand("paneAll", () => setPlus(true));
 
-	const things: OpenRow[] = [
-		...facts.prs
-			.filter((p) => p.tone !== "merged" && p.tone !== "closed")
-			.sort((a, b) => (PR_FIRST[a.tone] ?? 9) - (PR_FIRST[b.tone] ?? 9))
-			.map((pr) => ({
-				id: `pull-request:${pr.id}`,
-				name: `#${pr.number} ${pr.title ?? pr.repo}`,
-				icon: <PrIcon pr={pr} />,
-				note: prSummary(pr),
-				run: () =>
-					panel.show(
-						{ panel: "thread", section: `pull-requests:${pr.id}` },
-						{ from: "plus" },
-					),
-			})),
-		...[...facts.subagents]
-			.sort((a, b) => BUSY_FIRST[a.state] - BUSY_FIRST[b.state])
-			.map((s) => ({
-				id: `sub-agent:${s.sessionId}`,
-				name: s.title,
-				icon: <SubagentMark state={s.state} />,
-				note: SUBAGENT_WORD[s.state],
-				run: () =>
-					panel.show(
-						{ panel: "thread", section: `sub-agent:${s.sessionId}` },
-						{ from: "plus" },
-					),
-			})),
-	].slice(0, THINGS);
-	const rowsFor = (done: () => void): OpenRows => {
-		const then = (run: () => void) => () => {
-			done();
-			run();
-		};
-		return {
-			types: tools.map((t) => ({
-				id: t.id,
-				name: t.label,
-				icon: <t.icon className="size-3.5" />,
-				detail: t.detail,
-				keys: t.keys,
-				...(t.id === "changes" && totals && !t.unavailable
-					? {
-							note: (
-								<>
-									<span className="text-ok">+{totals.added}</span>{" "}
-									<span className="text-danger">−{totals.removed}</span>
-								</>
-							),
-						}
-					: {}),
-				...(t.unavailable ? { unavailable: t.unavailable } : {}),
-				run: then(() => props.onOpenTool(t.id)),
-			})),
-			things: things.map((r) => ({ ...r, run: then(r.run) })),
-			running: phone
-				? []
-				: shells.map((t) => ({
-						id: `shell:${t.id}`,
-						name: t.title,
-						icon: <SquareTerminal className="size-3.5" />,
-						run: then(() => {
-							terminalStore.activate(t.id);
-							terminalStore.requestOpen();
-						}),
-					})),
-			closed: view.closes
-				.flat()
-				.slice(0, 3)
-				.map(({ tab }) => {
-					const f = face(tab);
-					return {
-						id: `closed:${tab.id}`,
-						name: f.name,
-						icon: f.icon,
-						run: then(() => dock.undo(tab.id)),
-					};
-				}),
-		};
-	};
-	const onFile = (path: string, line?: number) =>
-		panel.show(
-			{ panel: "files", path, ...(line ? { line } : {}) },
-			{ from: "plus" },
-		);
+	const states = openStates({ totals, facts, shells: shells.length });
+	const rows: OpenRow[] = tools.map(
+		({ id, label, icon, keys, unavailable }) => ({
+			id,
+			name: label,
+			icon,
+			keys,
+			...(states[id] ? { state: states[id] } : {}),
+			...(unavailable ? { unavailable } : {}),
+			run: () => props.onOpenTool(id),
+		}),
+	);
 	const can = (id: PaneTool["id"]) =>
 		tools.some((t) => t.id === id && !t.unavailable);
 	const plusCtx: AppCtx = {
@@ -229,13 +138,10 @@ export function ThreadPanel(props: ThreadPanelProps) {
 				paneFiles: can("files"),
 				panePulls: can("pull-requests"),
 				paneSubagents: can("sub-agents"),
-				paneDetails: can("details"),
-				paneKind: can("kind"),
 				reopenTab: view.closes.length > 0,
 			},
 		},
 	};
-	const shut = () => setPlus(false);
 
 	const paneCtx = (tab: DockTab): PaneCtx => {
 		const row = dock.row(tab.id);
@@ -300,7 +206,8 @@ export function ThreadPanel(props: ThreadPanelProps) {
 						aria-label={expandLabel}
 						aria-pressed={width.full}
 						onClick={() => width.setFull(!width.full)}
-						className="text-text-3"
+						// Its key still works where a split leaves the button no room.
+						className="text-text-3 group-data-tight/corner:hidden"
 						data-testid="panel-widen"
 					>
 						{width.full ? (
@@ -350,29 +257,11 @@ export function ThreadPanel(props: ThreadPanelProps) {
 						ctx={plusCtx}
 						open={plus}
 						onOpenChange={setPlus}
-						list={
-							<PanelOpen
-								runId={threadId}
-								workspace={workspace}
-								rows={rowsFor(shut)}
-								onFile={(path, line) => {
-									shut();
-									onFile(path, line);
-								}}
-							/>
-						}
+						rows={rows}
 					/>
 				}
 				corner={corner}
-				empty={
-					<PanelOpen
-						page
-						runId={threadId}
-						workspace={workspace}
-						rows={rowsFor(() => {})}
-						onFile={onFile}
-					/>
-				}
+				empty={<PanelEmpty rows={rows} />}
 				phone={phone}
 				focus={panel.focus}
 			/>

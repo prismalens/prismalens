@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import {
 	deriveSteps,
 	evidenceStep,
-	filterSteps,
 	type RunStep,
 	stepFromHash,
 	stepOfCall,
@@ -304,14 +303,3 @@ describe("a step's verb and subject never repeat the verb (#1101 cat 9)", () => 
 	});
 });
 
-describe("filterSteps", () => {
-	const s = (n: number, kind: "command" | "file", ok: boolean | null) =>
-		({ n, kind, ok }) as RunStep;
-	const all = [s(1, "command", true), s(2, "file", true), s(3, "command", false), s(4, "file", null)];
-	it("filters by commands, files and failures", () => {
-		expect(filterSteps(all, "command").map((x) => x.n)).toEqual([1, 3]);
-		expect(filterSteps(all, "file").map((x) => x.n)).toEqual([2, 4]);
-		expect(filterSteps(all, "failed").map((x) => x.n)).toEqual([3]);
-		expect(filterSteps(all, "all").map((x) => x.n)).toEqual([1, 2, 3, 4]);
-	});
-});

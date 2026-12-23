@@ -3,14 +3,9 @@
 
 import type { RunWorkspace } from "@prismalens/contracts";
 import { type ReactNode, useState } from "react";
-import {
-	filterSteps,
-	type RunStep,
-	type StepFilter,
-} from "@/components/run/run-steps";
+import type { RunStep } from "@/components/run/run-steps";
 import { Loading } from "@/components/shared/State";
 import type { FileAt } from "@/lib/evidence-files";
-import { formatClockSeconds } from "@/lib/format-time";
 import { lazyPart } from "@/lib/lazy";
 import type { TouchedFile } from "@/lib/run-panel";
 import { cn } from "@/lib/utils";
@@ -30,16 +25,9 @@ export interface EvidenceFiles {
 	/** Files shown in the Touched tree. */
 	touched: TouchedFile[];
 	onOpen: OpenFile;
-	/** The file a Steps row opens; null when the step names none in the clone. */
+	/** The file a step opens; null when it names none in the clone. */
 	stepFile: (s: RunStep) => FileAt | null;
 }
-
-const FILTERS: { id: StepFilter; label: string }[] = [
-	{ id: "all", label: "All" },
-	{ id: "command", label: "Commands" },
-	{ id: "file", label: "Files" },
-	{ id: "failed", label: "Failed" },
-];
 
 export function ChangesToggle({
 	on,
@@ -68,83 +56,6 @@ export function ChangesToggle({
 	);
 }
 
-/** The run's steps, filtered and timestamped; a failed one is a click from its step. */
-export function StepsList({
-	steps,
-	files,
-	onJump,
-}: {
-	steps: RunStep[];
-	files: Pick<EvidenceFiles, "stepFile" | "onOpen">;
-	onJump: (n: number) => void;
-}) {
-	const [filter, setFilter] = useState<StepFilter>("all");
-	const shown = filterSteps(steps, filter);
-	return (
-		<div className="flex flex-col" data-testid="run-details-steps">
-			<fieldset
-				aria-label="Show"
-				className="m-0 flex min-w-0 shrink-0 gap-1 border-0 px-1 pt-0.5 pb-0"
-			>
-				{FILTERS.map((f) => (
-					<ChangesToggle
-						key={f.id}
-						on={f.id === filter}
-						onClick={() => setFilter(f.id)}
-						testId={`steps-filter-${f.id}`}
-					>
-						{f.label}
-					</ChangesToggle>
-				))}
-			</fieldset>
-			<ol className="m-0 list-none px-1 pt-2">
-				{shown.length === 0 && (
-					<li className="px-2 py-1.5 text-text-2">No steps match.</li>
-				)}
-				{shown.map((s) => {
-					const file = files.stepFile(s);
-					const id = `steps-row-${s.n}`;
-					return (
-						<li key={s.callId}>
-							<button
-								type="button"
-								id={id}
-								// A step that read a file in the clone opens it; any other jumps to the step.
-								onClick={() => (file ? files.onOpen(file, id) : onJump(s.n))}
-								className="flex w-full items-baseline gap-2.5 rounded-control px-2 py-1.5 text-left transition-colors duration-(--dur-instant) hover:bg-surface-3"
-								data-testid="steps-row"
-								data-step={s.n}
-							>
-								<span className="w-11 shrink-0 text-meta text-text-3">
-									Step {s.n}
-								</span>
-								<span className="flex min-w-0 flex-1 flex-col">
-									<span
-										className={cn(
-											"truncate",
-											s.ok === false ? "text-danger" : "text-text-1",
-										)}
-									>
-										{s.title}
-									</span>
-									{s.title !== s.command && (
-										<span className="truncate font-mono text-mono text-text-3">
-											{s.command}
-										</span>
-									)}
-								</span>
-								<span className="shrink-0 text-meta text-text-3 tabular-nums">
-									{formatClockSeconds(s.at)}
-								</span>
-							</button>
-						</li>
-					);
-				})}
-			</ol>
-		</div>
-	);
-}
-
 /** The Files tab (#973): the workspace as a tree. A file opens in a tab of its own, so the tree stays. */
 export function FilesPane({
 	files,
@@ -154,7 +65,13 @@ export function FilesPane({
 	/** The file a person came back from: its row takes focus. */
 	back?: FileAt | null;
 }) {
-	const [mode, setMode] = useState<"touched" | "all">("touched");
+	// A thread that touched nothing opens on every file. What the person sees when they first act
+	// stays, so a run's first file never swaps the tree under them.
+	const [picked, setPicked] = useState<"touched" | "all" | null>(null);
+	const mode = picked ?? (files.touched.length ? "touched" : "all");
+	const hold = () => {
+		if (!picked) setPicked(mode);
+	};
 	const [last, setLast] = useState<FileAt | null>(null);
 	const [done, setDone] = useState<FileAt | null>(null);
 	const { workspace } = files;
@@ -162,6 +79,8 @@ export function FilesPane({
 		<div
 			id="run-files-tree"
 			tabIndex={-1}
+			onPointerDownCapture={hold}
+			onKeyDownCapture={hold}
 			className="flex min-h-0 flex-1 flex-col outline-none"
 		>
 			<fieldset
@@ -175,7 +94,7 @@ export function FilesPane({
 						onClick={() => {
 							setLast(null);
 							setDone(back);
-							setMode(m);
+							setPicked(m);
 						}}
 						testId={`files-mode-${m}`}
 					>

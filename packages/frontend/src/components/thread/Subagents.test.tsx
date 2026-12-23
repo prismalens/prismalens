@@ -52,7 +52,7 @@ vi.mock("@/components/investigation/Transcript", () => ({
 		</ol>
 	),
 }));
-vi.mock("@/components/thread/panel/ThreadFilesAndSteps", () => ({
+vi.mock("@/components/thread/panel/FilesPane", () => ({
 	FilesPane: () => null,
 }));
 vi.mock("@/components/run/BrowserTab", () => ({ BrowserTab: () => null }));
@@ -306,7 +306,6 @@ describe("a sub-agent's read-only view (#1025)", () => {
 		const nothing = () => {};
 		await render(
 			<ThreadPanel
-				threadId="t-sub"
 				panel={{
 					dock,
 					view: dock.view(),
@@ -327,7 +326,6 @@ describe("a sub-agent's read-only view (#1025)", () => {
 					],
 					subject: null,
 				}}
-				workspace={null}
 				tools={[]}
 				totals={null}
 				onOpenTool={nothing}

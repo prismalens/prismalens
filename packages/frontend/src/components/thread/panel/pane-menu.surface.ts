@@ -10,13 +10,11 @@ const ROWS = [
 	"app.paneFiles",
 	"app.panePulls",
 	"app.paneSubagents",
-	"app.paneDetails",
-	"app.paneKind",
 	"-",
 	"app.reopenTab",
 ] as const;
 
-/** The panel's `+`: a click opens the list with its search, a right-click these rows. */
+/** The panel's `+`: a click opens the types with their state, a right-click these rows. */
 export const paneOpen = defineSurface({
 	id: "pane.open",
 	object: "app",
@@ -30,7 +28,7 @@ export const paneOpen = defineSurface({
 	],
 	words: {},
 	why: {
-		line: "The plus on the tab row opens a tab or a file by name, and says why a type cannot open here.",
+		line: "The plus on the tab row opens a tab, and says why a type cannot open here.",
 		issue: 1127,
 	},
 	tests: ["src/components/thread/panel/ThreadPanel.test.tsx"],

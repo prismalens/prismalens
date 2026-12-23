@@ -75,6 +75,9 @@ function Items({
 					/>
 				)}
 				<span className="min-w-0 flex-1 truncate">{e.label}</span>
+				{e.note && !e.disabled && (
+					<span className="shrink-0 text-meta tabular-nums">{e.note}</span>
+				)}
 				{e.disabled && e.why ? (
 					<span
 						className="min-w-0 max-w-[55%] shrink truncate text-meta text-text-3"

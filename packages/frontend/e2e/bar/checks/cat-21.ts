@@ -44,9 +44,7 @@ export default defineChecks([
 			const newTabPage = page.getByTestId("panel-empty");
 			await expect(newTabPage).toBeVisible();
 
-			const toolRows = newTabPage
-				.getByRole("group", { name: "Open" })
-				.getByRole("option");
+			const toolRows = newTabPage.getByRole("button");
 			const count = await toolRows.count();
 			const seen: { id: string; label: string; keys: string }[] = [];
 			for (let i = 0; i < count; i++) {
@@ -54,8 +52,7 @@ export default defineChecks([
 				const testId = (await row.getAttribute("data-testid")) ?? "";
 				const id = testId.replace("panel-open-", "");
 				const label =
-					(await row.locator(":scope > span").nth(1).textContent())?.trim() ??
-					"";
+					(await row.getAttribute("aria-label"))?.split(",")[0]?.trim() ?? "";
 				const keys = (await row.locator("kbd").allTextContents())
 					.join(" ")
 					.trim();
@@ -67,8 +64,7 @@ export default defineChecks([
 				fails.push(`expected at least 5 tools, found ${seen.length}`);
 			}
 			for (const t of seen) {
-				// Details has no key: its parts move to other tabs.
-				if (!t.keys && t.id !== "details") {
+				if (!t.keys) {
 					fails.push(`tool ${t.label || t.id} has no keys shown`);
 				}
 			}
@@ -84,17 +80,19 @@ export default defineChecks([
 		async run({ page, open, sim, browser }) {
 			const fails: string[] = [];
 
-			// 1. Panes tile: open with panel=thread and split=changes
-			await open(`${sim.thread("huge.diff", 0)}?panel=thread&split=changes`);
+			// 1. Panes tile: Changes splits to the right of Files
+			await open(`${sim.thread("huge.diff", 0)}?panel=files&split=changes`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 
+			await page.getByTestId("panel-tab-changes").click({ button: "right" });
+			await page.getByTestId("menu-splitRight").click();
 			const bodies = page.getByTestId("panel-body").filter({ visible: true });
 			await expect(bodies).toHaveCount(2);
 			const tiled = await bodies.evaluateAll((els) =>
 				els.map((e) => e.getAttribute("data-tab") ?? ""),
 			);
 			if (!tiled.includes("changes"))
-				fails.push(`no tab beside Details shows Changes (saw: ${tiled})`);
+				fails.push(`no tab beside Files shows Changes (saw: ${tiled})`);
 
 			// 2. On a paired device that is not the host, the browser pane says why
 			const paired = await browser.newContext({
@@ -223,7 +221,7 @@ export default defineChecks([
 		item: "21.5",
 		async run({ page, open, sim }) {
 			const fails: string[] = [];
-			await open(`${sim.thread("huge.diff", 0)}?panel=thread`);
+			await open(`${sim.thread("huge.diff", 0)}?panel=new`);
 			const panel = page.getByTestId("panel-right");
 			await expect(panel).toBeVisible();
 
@@ -322,7 +320,7 @@ export default defineChecks([
 			}
 
 			// 2. Gives way to the open panel
-			await open(`${sim.thread("huge.diff", 0)}?panel=thread`);
+			await open(`${sim.thread("huge.diff", 0)}?panel=new`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 			await expect(page.getByTestId("thread-panel")).toBeVisible();
 
@@ -343,8 +341,8 @@ export default defineChecks([
 		item: "21.7",
 		async run({ page, open, sim }) {
 			const fails: string[] = [];
-			await open(`${sim.thread("huge.diff", 0)}?panel=thread`);
-			await expect(page.getByTestId("panel-tab-details")).toBeVisible({
+			await open(`${sim.thread("huge.diff", 0)}?panel=browser`);
+			await expect(page.getByTestId("panel-tab-browser")).toBeVisible({
 				timeout: 30_000,
 			});
 			await page.keyboard.press("Alt+2");
@@ -387,10 +385,12 @@ export default defineChecks([
 
 			// `+` opens the rest, each by its key.
 			await page.getByTestId("panel-plus").click();
-			const options = page.getByTestId("panel-open-list").getByRole("option");
+			const options = page
+				.getByRole("menu", { name: "Open a tab" })
+				.getByRole("menuitem");
 			await expect(options.first()).toBeVisible();
 			const listed = await options.evaluateAll((els) =>
-				els.map((e) => (e.getAttribute("data-testid") ?? "").slice(11)),
+				els.map((e) => (e.getAttribute("data-testid") ?? "").slice(5)),
 			);
 			const keyed = await options.filter({ has: page.locator("kbd") }).count();
 			if (keyed < 3) fails.push(`the + list shows keys on ${keyed} rows`);

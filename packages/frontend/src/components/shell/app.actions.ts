@@ -157,14 +157,6 @@ export const appExpandAll = define.action({
 });
 
 /** The thread panel's tabs; the ones used most open by number. */
-export const appPaneDetails = define.action({
-	id: "app.paneDetails",
-	label: "Open Details",
-	icon: PanelRight,
-	when: (f) => !!f.is?.paneDetails,
-	run: () => runAppCommand("paneDetails"),
-});
-
 export const appPaneChanges = define.action({
 	id: "app.paneChanges",
 	label: "Open Changes",

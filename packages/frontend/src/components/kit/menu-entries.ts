@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { isPending } from "./admission";
 
 /** A menu row is an icon and a verb, nothing under it (pattern sheet §0.3). */
@@ -22,6 +23,8 @@ export type MenuEntry =
 			why?: string;
 			/** A choice that is on: a tick at the row's end. */
 			checked?: boolean;
+			/** Its live state as a mark and a count, before its keys. */
+			note?: ReactNode;
 			/** The entry's binding from the shortcut registry (`bindingOf(id)`), shown at the row's end. */
 			keys?: string;
 	  }

@@ -1,0 +1,10 @@
+- 'heading "The panel on a phone: a list of the open tabs" [level=2]'
+- button "Changes, 5 open tabs": Changes 5
+- button "Open a tab"
+- button "Close panel"
+- region "Changes":
+  - tabpanel "Changes"
+- status: file opened
+- alert
+- region "Changes":
+  - paragraph: changes

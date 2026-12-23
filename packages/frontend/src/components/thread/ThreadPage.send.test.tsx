@@ -23,6 +23,7 @@ import {
 import type { SendEnvelope, SendInterceptor } from "@/lib/composer-send";
 import type { AttachmentView } from "@/lib/investigation-events";
 import type { ComposerReply } from "./Composer";
+import { panelSearchOf } from "./panel/panel-model";
 import type { ThreadPanelProps } from "./panel/ThreadPanel";
 import { SendTurn } from "./send-turn";
 import { ThreadPage } from "./ThreadPage";
@@ -405,8 +406,7 @@ afterEach(async () => {
 	container.remove();
 });
 
-it("shows the workspace name in Details for a non-host viewer without a folder opener", async () => {
-	panelState.search = { panel: "thread" };
+it("shows the workspace name in the details box for a non-host viewer without a folder opener", async () => {
 	panelState.context = {
 		kind: "none",
 		threadId: "inv-1",
@@ -425,17 +425,16 @@ it("shows the workspace name in Details for a non-host viewer without a folder o
 		pullRequests: [],
 	};
 	await act(async () => root.render(<ThreadPage id="inv-1" />));
-	const workspace = () =>
-		container.querySelector(
-			'[data-testid="thread-panel"] [data-testid="panel-section-workspace"]',
-		);
+	const card = () =>
+		document.body.querySelector('[data-testid="details-card"]');
 	await vi.waitFor(() =>
 		expect(
-			workspace()?.querySelector('[data-testid="details-place-name"]')
-				?.textContent,
+			card()?.querySelector('[data-testid="details-place-name"]')?.textContent,
 		).toBe("release-notes"),
 	);
-	expect(workspace()?.querySelectorAll("button")).toHaveLength(0);
+	expect(card()?.querySelector('[data-testid="details-place"]')?.tagName).toBe(
+		"DIV",
+	);
 });
 
 describe("ThreadPage send handling (#1024)", () => {
@@ -740,7 +739,7 @@ describe("ThreadPage pane tabs (#1199)", () => {
 		});
 
 		it.each(["folder" as const, "unmapped" as const])(
-			"keeps Files absent on %s without ?panel=files or ?split=files, and adds and opens it when asked",
+			"draws no tab on %s for an old thread address, and Files once ?panel=files asks",
 			async (layout) => {
 				invState.investigation.workspace = {
 					layout,
@@ -748,26 +747,28 @@ describe("ThreadPage pane tabs (#1199)", () => {
 					repos: [],
 				};
 
-				panelState.search = { panel: "thread" };
+				panelState.search = { ...panelSearchOf({ panel: "thread" }) };
 				await act(async () => {
 					root.render(<ThreadPage id="inv-1" />);
 				});
-				expect(panelState.tabs).toEqual(["details"]);
-				expect(panelState.tab).toBe("details");
+				expect(panelState.tabs).toEqual([]);
+				expect(panelState.tab).toBe(null);
 
 				panelState.search = { panel: "files" };
 				await act(async () => {
 					root.render(<ThreadPage id="inv-1" />);
 				});
-				expect(panelState.tabs).toEqual(["details", "files"]);
+				expect(panelState.tabs).toEqual(["files"]);
 				expect(panelState.tab).toBe("files");
 
-				panelState.search = { panel: "thread", split: "files" };
+				panelState.search = {
+					...panelSearchOf({ panel: "thread", split: "files" }),
+				};
 				await act(async () => {
 					root.render(<ThreadPage id="inv-1" />);
 				});
-				expect(panelState.tabs).toEqual(["details", "files"]);
-				expect(panelState.tab).toBe("details");
+				expect(panelState.tabs).toEqual(["files"]);
+				expect(panelState.tab).toBe("files");
 			},
 		);
 

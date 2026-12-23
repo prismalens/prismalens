@@ -31,7 +31,12 @@ const CLOSED = {
 const FIELDS = Object.keys(CLOSED) as (keyof typeof CLOSED)[];
 
 /** Only the panel's fields, without a split: where one tab is. */
-const placeIn = ({ split: _, find: __, ...at }: PanelSearch): PanelSearch => at;
+const placeIn = ({
+	split: _,
+	find: __,
+	box: ___,
+	...at
+}: PanelSearch): PanelSearch => at;
 const keyOf = (s: PanelSearch) =>
 	JSON.stringify(FIELDS.map((f) => s[f] ?? null));
 const sameScope = (a: PanelSearch, b: PanelSearch) =>
@@ -46,13 +51,10 @@ declare module "@tanstack/react-router" {
 
 interface TabPlace {
 	search: PanelSearch;
-	/** The Steps row a file was opened from. */
-	origin?: string;
 }
 
 export interface OpenHow {
 	from?: OpenAsk["from"];
-	origin?: string;
 	another?: boolean;
 	/** An address that arrived, not a person's press: a glance stays a glance. */
 	arrives?: boolean;
@@ -174,11 +176,7 @@ export function usePanel(o: {
 								...(another ? { another } : {}),
 							});
 				const tab = dock.view().tabs.find((t) => t.id === id) ?? null;
-				if (inside || !placesNow.current.has(id))
-					put(id, {
-						search: asked,
-						...(how.origin ? { origin: how.origin } : {}),
-					});
+				if (inside || !placesNow.current.has(id)) put(id, { search: asked });
 				if (under) {
 					// An old address that named two panes opens both as tabs.
 					dock.open({ ...under, from: "key" });
@@ -218,9 +216,8 @@ export function usePanel(o: {
 		(id: string, next: PanelSearch) => {
 			const tab = dock.view().tabs.find((t) => t.id === id);
 			if (!tab) return;
-			const { origin } = placeOf.current(tab);
 			const to = { ...placeIn(next), panel: panelOf(tab) };
-			put(id, { search: to, ...(origin ? { origin } : {}) });
+			put(id, { search: to });
 			if (dock.view().active === id) go(to, false);
 		},
 		[dock, go, put],

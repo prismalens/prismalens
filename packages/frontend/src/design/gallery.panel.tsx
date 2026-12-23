@@ -16,9 +16,7 @@ import {
 	DETAILS_LAYOUT,
 	detailsRows,
 } from "@/components/kit/details-registry";
-import { keyText } from "@/components/kit/menu-entries";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
-import type { RunStep } from "@/components/run/run-steps";
 import { Loading, Problem } from "@/components/shared/State";
 import type {
 	DiffFileCtx,
@@ -39,27 +37,22 @@ import {
 	PullRequestsTab,
 	SubagentsTab,
 } from "@/components/thread/panel/ListTabs";
+import { openStates } from "@/components/thread/panel/open-state";
 import { searchOfTab } from "@/components/thread/panel/open-tab";
 import { useDock } from "@/components/thread/panel/PanelDock";
-import {
-	type OpenRows,
-	PanelOpenList,
-} from "@/components/thread/panel/PanelOpenList";
+import { type OpenRow, PanelPlus } from "@/components/thread/panel/PanelOpen";
 import { PrView } from "@/components/thread/panel/PrView";
 import {
 	type PrWatch,
 	PullRequestList,
 	type PullRequestView,
-	prSummary,
 } from "@/components/thread/panel/PullRequests";
 import type { PaneCtx } from "@/components/thread/panel/pane.actions";
-import { PrIcon } from "@/components/thread/panel/panel-face";
 import {
 	EMPTY_LAYOUT,
 	writeLayout,
 } from "@/components/thread/panel/panel-layout";
 import { PANEL_TABS } from "@/components/thread/panel/panel-tabs";
-import { StepsList } from "@/components/thread/panel/ThreadFilesAndSteps";
 import { ThreadPanel } from "@/components/thread/panel/ThreadPanel";
 import {
 	PlanSection,
@@ -425,18 +418,18 @@ const paneCtx: PaneCtx = {
 /** The types a thread offers, one unavailable, for `+` and the empty panel. */
 const PANE_TOOLS: PaneTool[] = PANEL_TABS.flatMap(
 	({ id, label, icon, offer }) =>
-		offer && id !== "kind"
+		offer
 			? {
 					id,
 					label,
 					icon,
-					detail: offer.detail,
-					keys: keyText(bindingOf(offer.action)).split("+").filter(Boolean),
+					keys: bindingOf(offer.action),
 					...(id === "terminal"
 						? {
 								unavailable: {
 									why: "The terminal opens only on the host.",
 									next: "Open PrismaLens on that machine, or use Copy on any command.",
+									short: "Only on the host",
 								},
 							}
 						: {}),
@@ -500,10 +493,8 @@ function PanelOf({
 	};
 	return (
 		<ThreadPanel
-			threadId={`gallery-${id}`}
 			panel={panel}
 			facts={PANEL_FACTS}
-			workspace={null}
 			tools={PANE_TOOLS}
 			totals={{ added: 120, removed: 14 }}
 			onOpenTool={noopFile}
@@ -521,25 +512,17 @@ function PanelOf({
 	);
 }
 
-const OPEN_ROWS: OpenRows = {
-	types: PANE_TOOLS.map((t) => ({
-		id: t.id,
-		name: t.label,
-		icon: <t.icon className="size-3.5" />,
-		keys: t.keys,
-		...(t.unavailable ? { unavailable: t.unavailable } : {}),
-		run: noopFile,
-	})),
-	things: PANEL_FACTS.prs.map((p) => ({
-		id: p.id,
-		name: `#${p.number} ${p.title}`,
-		icon: <PrIcon pr={p} />,
-		note: prSummary(p),
-		run: noopFile,
-	})),
-	running: [],
-	closed: [],
-};
+const OPEN_STATES = openStates({
+	totals: { added: 120, removed: 14 },
+	facts: PANEL_FACTS,
+	shells: 2,
+});
+const OPEN_ROWS: OpenRow[] = PANE_TOOLS.map(({ label, ...t }) => ({
+	...t,
+	name: label,
+	state: OPEN_STATES[t.id],
+	run: noopFile,
+}));
 
 const TAB_ROW: OpenAsk[] = [
 	{ type: "changes", from: "plus" },
@@ -559,46 +542,6 @@ const PLAN: PlanEntry[] = [
 	},
 	{ content: "Run the checkout e2e", status: "pending" },
 	{ content: "Open a PR", status: "pending" },
-];
-
-const STEP_AT = "2026-11-05T12:00:00Z";
-const step = (n: number, p: Partial<RunStep>): RunStep => ({
-	n,
-	callId: `c${n}`,
-	title: `rg -n "orders_created_at" services/api`,
-	command: `rg -n "orders_created_at" services/api`,
-	kind: "command",
-	node: "command",
-	verb: "Ran",
-	ok: true,
-	unfinished: false,
-	output: "",
-	at: STEP_AT,
-	took: 0.4,
-	input: null,
-	...p,
-});
-const STEPS: RunStep[] = [
-	step(1, {}),
-	step(2, {
-		title: "Read services/api/list.ts",
-		command: "services/api/list.ts",
-		kind: "file",
-		node: "read",
-		verb: "Read",
-		at: "2026-11-05T12:00:04Z",
-	}),
-	step(3, {
-		title: "pnpm test --filter api",
-		command: "pnpm test --filter api",
-		ok: false,
-		at: "2026-11-05T12:00:31Z",
-	}),
-	step(4, {
-		title: "git log -n 5 --oneline",
-		command: "git log -n 5 --oneline",
-		at: "2026-11-05T12:01:02Z",
-	}),
 ];
 
 /** Full access runs this agent unsandboxed, and its tools never connected: both rows read amber. */
@@ -690,25 +633,13 @@ const panelStates: GallerySection[] = [
 	},
 	{
 		id: "details-plan-steps",
-		title: "Details: the agent's plan, and the run's steps",
+		title: "The agent's plan",
 		render: () => (
-			<div className="grid gap-4 md:grid-cols-2">
-				<div className={box} data-kit-state="details-plan">
-					<p className="px-2 text-meta text-text-3">
-						Two done, one under way, two to go
-					</p>
-					<PlanSection plan={PLAN} />
-				</div>
-				<div className={box} data-kit-state="details-steps">
-					<p className="px-2 text-meta text-text-3">
-						Steps, one failed; a filter narrows them
-					</p>
-					<StepsList
-						steps={STEPS}
-						files={{ stepFile: () => null, onOpen: noopFile }}
-						onJump={noopFile}
-					/>
-				</div>
+			<div className={box} data-kit-state="details-plan">
+				<p className="px-2 text-meta text-text-3">
+					Two done, one under way, two to go
+				</p>
+				<PlanSection plan={PLAN} />
 			</div>
 		),
 	},
@@ -759,23 +690,21 @@ export const panelGallery: GallerySection[] = [
 	},
 	{
 		id: "pane-menu",
-		title: "What + opens: types, then this thread's own things",
+		title: "What + opens: the types, with their live state",
 		render: () => (
-			<div className="w-[280px] rounded-pool bg-surface-2 p-1">
-				<PanelOpenList
+			<div className="flex h-[260px] justify-start">
+				<PanelPlus
+					ctx={{ facts: {} }}
 					rows={OPEN_ROWS}
-					files={null}
-					query=""
-					onQuery={noopFile}
-					onFile={noopFile}
-					findsFiles
+					open
+					onOpenChange={noopFile}
 				/>
 			</div>
 		),
 	},
 	{
 		id: "pane-new-tab",
-		title: "The empty panel: the same list laid open",
+		title: "The empty panel: each type as a card",
 		render: () => (
 			<div className="flex h-[560px] w-full max-w-[420px] flex-col">
 				<PanelOf id="empty" />

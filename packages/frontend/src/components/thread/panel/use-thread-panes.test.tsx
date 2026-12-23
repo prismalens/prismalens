@@ -86,37 +86,47 @@ describe("useThreadPanes", () => {
 		expect(show).not.toHaveBeenCalled();
 	});
 
-	it("lists the tools in order with their label and keys, the kind tool only with a subject", async () => {
-		const listed = async (subject: string | null) => {
-			const { result } = await mount({ subject, workspace: true });
-			return result.current.tools.map((t) => [t.id, t.label, t.keys]);
-		};
-		const always = [
-			["browser", "Browser", ["Alt", "4"]],
-			["terminal", "Terminal", ["Ctrl", "`"]],
-			["changes", "Changes", ["Alt", "2"]],
-			["files", "Files", ["Alt", "3"]],
-			["pull-requests", "Pull requests", ["Alt", "1"]],
-			["sub-agents", "Sub-agents", ["Alt", "5"]],
-			["details", "Details", []],
-		];
-
-		expect(await listed("Project")).toEqual([
-			...always,
-			["kind", "Project", []],
-		]);
-		expect(await listed(null)).toEqual(always);
-	});
-
-	it.each(["Project", "Runs"])(
-		"offers the %s tab and opens it at the address ?panel=kind reads as",
+	it.each([null, "Project"])(
+		"lists the six offered types with their label and keys on a thread about %s",
 		async (subject) => {
-			const show = vi.fn();
-			const { result } = await mount({ subject, workspace: false, show });
-			expect(toolOf(result, "kind")?.label).toBe(subject);
-			expect(toolOf(result, "kind")?.unavailable).toBeUndefined();
-			act(() => result.current.open("kind"));
-			expect(show.mock.calls).toEqual([[{ panel: "kind" }, { from: "plus" }]]);
+			const { result } = await mount({ subject, workspace: true });
+			expect(result.current.tools.map((t) => [t.id, t.label, t.keys])).toEqual([
+				["browser", "Browser", "Alt+4"],
+				["terminal", "Terminal", "Ctrl+`"],
+				["changes", "Changes", "Alt+2"],
+				["files", "Files", "Alt+3"],
+				["pull-requests", "Pull requests", "Alt+1"],
+				["sub-agents", "Sub-agents", "Alt+5"],
+			]);
 		},
 	);
+
+	it("says why a type with no code cannot open, what to do, and in three words", async () => {
+		const { result } = await mount({ workspace: false });
+		const off = {
+			why: "This thread has no code worktree.",
+			next: "Start a thread from a project to get one.",
+			short: "No code here",
+		};
+		expect(toolOf(result, "changes")?.unavailable).toEqual(off);
+		expect(toolOf(result, "files")?.unavailable).toEqual(off);
+		expect(toolOf(result, "browser")?.unavailable).toBeUndefined();
+	});
+
+	it("opens the kind tab by its command on a thread with a subject", async () => {
+		const show = vi.fn();
+		await mount({ subject: "Project", workspace: false, show });
+		act(() => {
+			expect(runAppCommand("paneKind")).toBe(true);
+		});
+		expect(show.mock.calls).toEqual([[{ panel: "kind" }, { from: "key" }]]);
+	});
+
+	it("has no kind command without a subject, and no details command at all", async () => {
+		const show = vi.fn();
+		await mount({ workspace: true, show });
+		expect(runAppCommand("paneKind")).toBe(false);
+		expect(runAppCommand("paneDetails" as never)).toBe(false);
+		expect(show).not.toHaveBeenCalled();
+	});
 });

@@ -3,7 +3,6 @@
 
 import type { LucideIcon } from "lucide-react";
 import { useCallback, useMemo } from "react";
-import { keyText } from "@/components/kit/menu-entries";
 import { useAppCommand } from "@/lib/app-commands";
 import { bindingOf } from "@/lib/shortcuts";
 import { terminalStore } from "@/lib/terminal/store";
@@ -18,37 +17,35 @@ export interface PaneTool {
 	id: PanelTabId;
 	label: string;
 	icon: LucideIcon;
-	/** What it shows, in a few words. */
-	detail: string;
-	/** Empty when no key opens it. */
-	keys: string[];
-	/** Set when it cannot open here: why, then what to do. */
-	unavailable?: { why: string; next: string };
+	/** The binding that opens it. */
+	keys: string;
+	/** Set when it cannot open here: why, what to do, and the why in three words for a menu row. */
+	unavailable?: { why: string; next: string; short: string };
 }
 
 const TERMINAL_WHY = {
 	"not-host": {
 		why: "The terminal opens only on the host.",
 		next: "Open PrismaLens on that machine, or use Copy on any command.",
+		short: "Only on the host",
 	},
 	"no-key": {
 		why: "This browser has no terminal key.",
 		next: "Run pl pair --operator on the host and open its link here.",
+		short: "No terminal key",
 	},
 	unsupported: {
 		why: "The terminal module did not load here.",
 		next: "Use Copy on any command instead.",
+		short: "Did not load",
 	},
 } as const;
 
 const NO_CODE = {
 	why: "This thread has no code worktree.",
 	next: "Start a thread from a project to get one.",
+	short: "No code here",
 };
-
-/** The keys of an action as the shortcut registry binds them now. */
-const keysOf = (action: string) =>
-	keyText(bindingOf(action)).split("+").filter(Boolean);
 
 /** What `+` offers in this thread, why some of it cannot open here, and the keys that open it. */
 export function useThreadPanes(o: {
@@ -73,19 +70,17 @@ export function useThreadPanes(o: {
 				return TERMINAL_WHY[terminal.reason];
 		};
 		return PANEL_TABS.flatMap(({ id, label, icon, offer }) => {
-			// A thread about nothing has no such tab, so nothing says why.
-			if (!offer || (offer.needs === "subject" && !subject)) return [];
+			if (!offer) return [];
 			const why = unavailable(offer.needs);
 			return {
 				id,
-				label: offer.needs === "subject" && subject ? subject : label,
+				label,
 				icon,
-				detail: offer.detail,
-				keys: keysOf(offer.action),
+				keys: bindingOf(offer.action),
 				...(why ? { unavailable: why } : {}),
 			};
 		});
-	}, [workspace, folder, terminal, subject]);
+	}, [workspace, folder, terminal]);
 	const open = useCallback(
 		(id: PanelTabId, from: OpenAsk["from"] = "plus") => {
 			if (id === "terminal") {
@@ -101,10 +96,9 @@ export function useThreadPanes(o: {
 		tools.some((t) => t.id === id && !t.unavailable);
 	useAppCommand("panePulls", () => open("pull-requests", "key"));
 	useAppCommand("paneSubagents", () => open("sub-agents", "key"));
-	useAppCommand("paneDetails", () => open("details", "key"));
 	useAppCommand("paneChanges", () => open("changes", "key"), can("changes"));
 	useAppCommand("paneFiles", () => open("files", "key"), can("files"));
 	useAppCommand("paneBrowser", () => open("browser", "key"));
-	useAppCommand("paneKind", () => open("kind", "key"), can("kind"));
+	useAppCommand("paneKind", () => open("kind", "key"), !!subject);
 	return { tools, open };
 }

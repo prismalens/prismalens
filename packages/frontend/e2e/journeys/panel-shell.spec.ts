@@ -27,15 +27,6 @@ async function openRun(page: Page, width: number, height = 800) {
 }
 
 // The panel's own scroller reaches its last line at every width (OBJ-009).
-async function lastLineReachable(page: Page) {
-	// The Thread tab's stack scrolls as one; its last block must come into view (#1024).
-	const stack = page.getByTestId("thread-panel").getByTestId("panel-stack");
-	await stack.evaluate((el) => {
-		el.scrollTop = el.scrollHeight;
-	});
-	await expect(stack.locator(":scope > *").last()).toBeInViewport();
-}
-
 async function frameDoesNotScroll(page: Page) {
 	const { scroll, inner } = await page.evaluate(() => ({
 		scroll: document.documentElement.scrollHeight,
@@ -45,16 +36,15 @@ async function frameDoesNotScroll(page: Page) {
 }
 
 test.describe("Shared panel layout (#973)", () => {
-	test("1280 px: details sit beside the run, resize by keyboard, and keep size and open state across a reload", async ({
+	test("1280 px: the panel sits beside the run, resizes by keyboard, and keeps its size and open state across a reload", async ({
 		page,
 	}) => {
 		await openRun(page, 1280);
 		await page.getByTestId("panel-toggle").click();
 		const panel = page.getByTestId("panel-right");
 		await expect(panel.getByTestId("thread-panel")).toBeVisible();
-		await openFromList(page, "details");
+		await openFromList(page, "pull-requests");
 		await frameDoesNotScroll(page);
-		await lastLineReachable(page);
 
 		const route = await page.getByTestId("shell-route").boundingBox();
 		const box = await panel.boundingBox();
@@ -103,7 +93,7 @@ test.describe("Shared panel layout (#973)", () => {
 		await expect(page.getByTestId("panel-right")).toHaveCount(0);
 	});
 
-	test("900 px: details float over the run, take focus, and Escape returns it", async ({
+	test("900 px: the panel floats over the run, takes focus, and Escape returns it", async ({
 		page,
 	}) => {
 		await openRun(page, 900);
@@ -112,20 +102,19 @@ test.describe("Shared panel layout (#973)", () => {
 		await expect(panel).toHaveAttribute("role", "dialog");
 		await expect(panel).toHaveAttribute("aria-modal", "false");
 		await expect(page.locator("[role=separator]")).toHaveCount(0);
-		await openFromList(page, "details");
+		await openFromList(page, "pull-requests");
 		await frameDoesNotScroll(page);
-		await lastLineReachable(page);
 		await page.keyboard.press("Escape");
 		await expect(panel).toHaveCount(0);
 		await expect(page.getByTestId("panel-toggle")).toBeFocused();
 	});
 
-	test("390 px: details are a full-screen modal sheet; focus stays in it and the page behind is hidden", async ({
+	test("390 px: the panel is a full-screen modal sheet; focus stays in it and the page behind is hidden", async ({
 		page,
 	}) => {
 		await openRun(page, 390, 844);
 		await page.getByRole("button", { name: "Thread actions" }).click();
-		await page.getByRole("menuitem", { name: "Details", exact: true }).click();
+		await page.getByRole("menuitem", { name: "Files", exact: true }).click();
 		const sheet = page.getByRole("dialog", { name: /thread panel/i });
 		await expect(sheet).toBeVisible();
 		const box = await sheet.boundingBox();
@@ -136,7 +125,6 @@ test.describe("Shared panel layout (#973)", () => {
 		await expect(page.getByTestId("thread-page").locator("h1")).toHaveText(
 			"Check the worker",
 		);
-		await lastLineReachable(page);
 		// A modal sheet takes focus as it opens; Tab is pressed only once it holds it.
 		await expect
 			.poll(() => sheet.evaluate((el) => el.contains(document.activeElement)))

@@ -24,7 +24,6 @@ export const appSurface = define.surface({
 			"app.paneFiles",
 			"app.paneBrowser",
 			"app.paneSubagents",
-			"app.paneDetails",
 			"app.paneKind",
 			"app.paneAll",
 			"app.closeTab",

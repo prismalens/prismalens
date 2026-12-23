@@ -77,12 +77,12 @@ export function tabsOf(search: PanelSearch): TabRef[] {
 		if (section === PULLS) return { type: "pull-requests" };
 		if (section?.startsWith(`${PULLS}:`))
 			return { type: "pull-request", key: section.slice(PULLS.length + 1) };
-		return { type: section === SUBAGENTS ? SUBAGENTS : "details" };
+		return section === SUBAGENTS ? { type: SUBAGENTS } : null;
 	})();
 	const under: TabRef | null =
-		!top || !split || split === "new"
+		!top || !split || split === "new" || split === "thread"
 			? null
-			: { type: split === "thread" ? "details" : split };
+			: { type: split };
 	return [top, under].filter((t): t is TabRef => !!t);
 }
 

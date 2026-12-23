@@ -70,15 +70,63 @@ describe("panelSearchOf links by tab type", () => {
 		{ panel: "changes" },
 		{ panel: "files" },
 		{ panel: "browser" },
-		{ panel: "thread" },
 		{ panel: "kind" },
 		{ panel: "new" },
 		{ panel: "thread", section: "pull-requests" },
-		{ panel: "thread", section: "threads" },
+		{ panel: "thread", section: "sub-agents" },
+		{ panel: "thread", section: "sub-agent:s1" },
+		{ panel: "thread", section: "pull-requests:p1" },
 		{ panel: "files", path: "repo:a.ts", line: 3, view: "file" },
-		{ panel: "changes", scope: "turn", turn: 0, view: "diff", split: "thread" },
+		{ panel: "changes", scope: "turn", turn: 0, view: "diff", split: "files" },
 		{ panel: "changes", path: "repo:a.ts", scope: "uncommitted" },
 	])("reads the old pane link %o exactly as before", (link) => {
 		expect(panelSearchOf(link)).toEqual(link);
+	});
+});
+
+describe("panelSearchOf old thread addresses", () => {
+	const moved = { panel: undefined, section: undefined, split: undefined };
+
+	it.each([
+		[{ panel: "thread" }, "workspace"],
+		[{ panel: "thread", section: "plan" }, "workspace"],
+		[{ panel: "thread", section: "machine" }, "machine"],
+		[{ panel: "thread", section: "scheduled" }, "scheduled"],
+	])("opens the box for %o at %s", (link, box) => {
+		const read = panelSearchOf(link);
+		expect(read).toStrictEqual({ ...moved, box });
+		expect(panelSearchOf({ ...read })).toEqual({ box });
+	});
+
+	it("opens the sub-agents tab for the threads section", () => {
+		expect(
+			panelSearchOf({ panel: "thread", section: "threads" }),
+		).toStrictEqual({
+			panel: "thread",
+			section: "sub-agents",
+			split: undefined,
+		});
+	});
+
+	it.each([
+		{ panel: "thread", split: "changes" },
+		{ panel: "thread", section: "machine", split: "changes" },
+		{ panel: "changes", split: "thread" },
+	])("reads %o as the other pane alone, with no box", (link) => {
+		expect(panelSearchOf(link)).toStrictEqual({
+			...moved,
+			panel: "changes",
+		});
+	});
+
+	it.each(["workspace", "scheduled", "machine"])(
+		"keeps box=%s as it is",
+		(box) => {
+			expect(panelSearchOf({ box })).toStrictEqual({ box });
+		},
+	);
+
+	it("drops an unknown box", () => {
+		expect(panelSearchOf({ box: "threads" })).toStrictEqual({});
 	});
 });

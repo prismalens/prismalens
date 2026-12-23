@@ -1,2 +1,2 @@
-- 'heading "The pane menu: each tool that works here, by its key" [level=2]'
-- button "Open a pane" [expanded]: Panes
+- 'heading "What + opens: the types, with their live state" [level=2]'
+- button "Open a tab" [expanded]

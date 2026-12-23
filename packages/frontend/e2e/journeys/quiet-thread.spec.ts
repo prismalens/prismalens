@@ -129,7 +129,7 @@ test("a quiet thread says one thing at the agent switch, keeps its marks in the 
 		for (const panel of ["closed", "open"]) {
 			await test.step(`the marks sit left of the text at ${width} wide with the panel ${panel}`, async () => {
 				await page.setViewportSize({ width, height: 900 });
-				await open(panel === "open" ? "?panel=thread" : "");
+				await open(panel === "open" ? "?panel=new" : "");
 				await expect(messageOf(page, SWITCH)).toBeVisible({ timeout: 30_000 });
 				await expect(page.locator("[data-rail-item]").first()).toBeVisible();
 				const g = await gutter(page);
