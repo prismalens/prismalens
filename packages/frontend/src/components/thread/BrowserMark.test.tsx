@@ -6,6 +6,7 @@ import type { BrowserStatus } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { waitForUi } from "@/test/wait-for-ui";
 import { BrowserMark } from "./BrowserMark";
 import { onBrowserPick } from "./panel/thread-browser";
 
@@ -144,13 +145,11 @@ it("gives a device that cannot drive a button that says the tab is on the host a
 	await act(async () => button?.click());
 	const words =
 		"Agent has a browser tab open on the host. Its pages show only there.";
-	await act(async () => {
-		await vi.waitFor(() =>
-			expect(
-				[...document.querySelectorAll("p")].map((p) => p.textContent),
-			).toEqual([words]),
-		);
-	});
+	await waitForUi(() =>
+		expect(
+			[...document.querySelectorAll("p")].map((p) => p.textContent),
+		).toEqual([words]),
+	);
 	expect({ picked, shows: onShow.mock.calls.length }).toEqual({
 		picked: [],
 		shows: 0,

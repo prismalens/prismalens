@@ -139,7 +139,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Test
-        run: pnpm turbo run test --concurrency=2 --filter=!@prismalens/api
+        run: pnpm turbo run test --continue --concurrency=2 --filter=!@prismalens/api
 
       # Beside another package's test pool the api's SQLite specs ran 20-100x slower and timed out (#1412).
       - name: Test the api, alone on the runner
@@ -224,7 +224,8 @@ jobs:
       matrix:
         os: ${{ fromJSON(inputs.ownership_os) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 50
+    # Windows takes 42 to 48 minutes on a normal night.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

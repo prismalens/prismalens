@@ -452,7 +452,7 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 		jobs["macos-tests"].steps.some(
 			(st) =>
 				st.run ===
-				"pnpm turbo run test --concurrency=2 --filter=!@prismalens/api",
+				"pnpm turbo run test --continue --concurrency=2 --filter=!@prismalens/api",
 		),
 		true,
 	);
