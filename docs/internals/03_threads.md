@@ -26,17 +26,6 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **Every message says who sent it.** Only the sending code sets its typed origin. A header line tells the agent when the sender isn't the user; a lone slash command goes bare so it runs, a batched one as headed text.
 
-**Sent is not read.** A message has one state, and each says only what PrismaLens knows:
-
-- **Waiting**: the agent doesn't have it. It can still be edited or taken back.
-- **Handed over**: on its way to the agent, or there. No promise that the agent saw it.
-- **Read**: a model request held it. Not that the agent agreed or obeyed. An agent that can't prove a read only shows that it has gone on since.
-- **Unsure**: the turn ended without a sign. Sending it again could make the agent do the work twice.
-- **Not sent**: it will never reach the agent, and the reason is given.
-- **Taken back**: withdrawn before the agent had it.
-
-The contracts package declares these, their moves and their words (`message-state-values.ts`). The queue doesn't use them yet: its `delivered` can mean stored or handed over, never read.
-
 **Restarts.** A turn cut off by a backend restart resumes on its own only when it was recently active, its old agent process is gone and it isn't a crash loop.
 
 **Attention.** Status changes become notices. A thread the user is watching in the foreground stays quiet, and threads an agent started notify only when they need the user.

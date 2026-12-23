@@ -27,7 +27,7 @@
 		"docs/internals/00_glossary.md": 360,
 		"docs/internals/01_architecture.md": 430,
 		"docs/internals/02_agents.md": 580,
-		"docs/internals/03_threads.md": 750,
+		"docs/internals/03_threads.md": 600,
 		"docs/internals/04_projects-and-worktrees.md": 490,
 		"docs/internals/05_git-and-code-hosts.md": 570,
 		"docs/internals/06_agent-tools.md": 480,
