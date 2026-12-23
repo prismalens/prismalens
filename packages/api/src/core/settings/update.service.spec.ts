@@ -3,7 +3,7 @@
 
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -130,7 +130,7 @@ function service(opts: {
 	const systemdRun = opts.systemdRun ?? fakeInstaller(0);
 	const installer = opts.spawn ?? fakeInstaller(0);
 	s.spawnImpl = ((file: string, ...rest: unknown[]) =>
-		file === "systemd-run"
+		file.startsWith("system")
 			? (systemdRun as (...a: unknown[]) => unknown)(file, ...rest)
 			: file === process.execPath
 			? (handoff as (...a: unknown[]) => unknown)(file, ...rest)
@@ -801,7 +801,7 @@ describe("UpdateService edges", () => {
 				[
 					"--user",
 					"--collect",
-					`--unit=prismalens-update-${process.pid}`,
+					`--unit=prismalens-update-${process.pid}.service`,
 					"--property=Type=exec",
 					"--setenv=XDG_CONFIG_HOME=/home/me/my config",
 					"--",
@@ -837,9 +837,41 @@ describe("UpdateService edges", () => {
 		s.env.PRISMALENS_SERVICE = "1";
 		s.platform = "linux";
 		await s.install(NEXT, true);
-		const status = await settled(s);
+		await vi.waitUntil(() => s.getStatus().phase === "failed");
+		const status = s.getStatus();
 		expect(status.phase).toBe("failed");
 		expect(status.error).toBe("Couldn't start the restart: systemd-run exited with code 1: ✗ Checksum mismatch; nothing was installed");
+		expect(s.shutdown).not.toHaveBeenCalled();
+	});
+
+	it("calls the handoff off when systemd-run doesn't finish, so a late start can't stop the running version", async () => {
+		const config = join(workspace, "state/update/handoff.json");
+		const calls: { argv: string[]; config: boolean }[] = [];
+		const { s } = service({
+			systemdRun: vi.fn((file: string, args: string[]) => {
+				calls.push({ argv: [file, ...args], config: existsSync(config) });
+				const child = Object.assign(new EventEmitter(), { stderr: new PassThrough(), kill: () => {} });
+				if (file === "systemctl") setImmediate(() => child.emit("close", 0));
+				return child;
+			}) as never,
+		});
+		s.env.PRISMALENS_SERVICE = "1";
+		s.platform = "linux";
+		await s.install(NEXT, true);
+		await settled(s);
+		await vi.advanceTimersByTimeAsync(30_001);
+		await vi.waitUntil(() => s.getStatus().phase === "failed");
+		const unit = `prismalens-update-${process.pid}.service`;
+		expect(calls.map(({ argv, config }) => ({ argv: argv.slice(0, 3), config }))).toEqual([
+			{ argv: ["systemd-run", "--user", "--collect"], config: true },
+			{ argv: ["systemctl", "--user", "stop"], config: false },
+		]);
+		expect(calls[0].argv).toContain(`--unit=${unit}`);
+		expect(calls[1].argv.slice(3)).toEqual([unit]);
+		expect(s.getStatus()).toMatchObject({
+			phase: "failed",
+			error: "Couldn't start the restart: systemd-run didn't finish",
+		});
 		expect(s.shutdown).not.toHaveBeenCalled();
 	});
 

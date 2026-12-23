@@ -44,6 +44,7 @@ import {
 	upgradeCommand,
 	writeUpdateChannel,
 } from "@prismalens/config";
+import { rm } from "@prismalens/config/held-files";
 import type {
 	About,
 	QuitCheck,
@@ -65,6 +66,7 @@ import {
 	readHandoffResult,
 	switchWrappers,
 	systemdHandoffArgv,
+	systemdHandoffUnit,
 } from "./update-handoff.js";
 
 const PREFS_KEY = "update.prefs";
@@ -457,8 +459,8 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			uid: process.getuid?.() ?? 0,
 			serviceToken: readWindowsUnit(serviceUnitPath() ?? "")?.token,
 		};
+		const cfgPath = homeFile(workspaceDir, UPDATE_PATHS.handoff);
 		try {
-			const cfgPath = homeFile(workspaceDir, UPDATE_PATHS.handoff);
 			writeFileSync(homeFile(workspaceDir, RESULT_FILE), "{}\n");
 			writeFileSync(cfgPath, JSON.stringify(cfg));
 			const handoff = [process.execPath, this.handoffScript, cfgPath];
@@ -472,6 +474,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				}).unref();
 			}
 		} catch (e) {
+			if (cfg.mode === "systemd") await this.callOffHandoff(cfgPath);
 			return this.fail(
 				version,
 				`Couldn't start the restart: ${(e as Error).message}`,
@@ -480,6 +483,17 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		this.logger.log(`Installed ${version}; restarting into it`);
 		requestRestartExit(managed ? RESTART_EXIT_CODE : 0);
 		this.shutdown();
+	}
+
+	/**
+	 * systemd may still start a unit whose `systemd-run` gave up, and that handoff would stop this
+	 * version. Without its config it exits at once; one that already read it is stopped.
+	 */
+	private async callOffHandoff(cfgPath: string): Promise<void> {
+		await rm(cfgPath, { force: true }).catch(() => {});
+		const stop = ["systemctl", "--user", "stop", systemdHandoffUnit()];
+		// It fails when there is no such unit, the usual case.
+		await this.runToEnd(stop).catch(() => {});
 	}
 
 	/** Rejects, with what `argv` said, unless it exits 0. */

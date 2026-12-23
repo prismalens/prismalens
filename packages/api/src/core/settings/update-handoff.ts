@@ -175,6 +175,9 @@ export function readHandoffResult(workspaceDir: string): HandoffResult | null {
 	}
 }
 
+export const systemdHandoffUnit = () =>
+	`prismalens-update-${process.pid}.service`;
+
 /**
  * argv that runs the handoff in a systemd unit of its own. A child of the service, detached or
  * not, stays in its cgroup, and systemd kills that whole group when the service stops or exits.
@@ -187,7 +190,7 @@ export function systemdHandoffArgv(
 		"systemd-run",
 		"--user",
 		"--collect",
-		`--unit=prismalens-update-${process.pid}`,
+		`--unit=${systemdHandoffUnit()}`,
 		// Returns once the handoff is running, not merely queued.
 		"--property=Type=exec",
 		// Where the handoff looks for the service's unit file.
