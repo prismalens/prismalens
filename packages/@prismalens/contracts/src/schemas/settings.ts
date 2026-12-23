@@ -805,21 +805,6 @@ export const HarnessProbeResultSchema = /* @__PURE__ */ lazySchema(() =>
 export type HarnessProbeResult = z.infer<typeof HarnessProbeResultSchema>;
 
 // =============================================================================
-// INVESTIGATION POLICIES
-// =============================================================================
-
-/**
- * Per-service auto-investigation policy, stored under the service's
- * `metadata.investigation.trigger` and read by the API's trigger service when an
- * alert lands on an incident. A service without one uses the default.
- */
-export const TriggerPolicySchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["always", "critical_and_high", "critical_only", "never"]),
-);
-export type TriggerPolicy = z.infer<typeof TriggerPolicySchema>;
-export const DEFAULT_TRIGGER_POLICY: TriggerPolicy = "critical_and_high";
-
-// =============================================================================
 // INVESTIGATION TRIGGERS
 // =============================================================================
 
@@ -837,22 +822,6 @@ export const InvestigationTriggerTypeSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type InvestigationTriggerType = z.infer<
 	typeof InvestigationTriggerTypeSchema
->;
-
-/**
- * Update strategy for alerts arriving during investigation
- */
-export const InvestigationUpdateStrategySchema = /* @__PURE__ */ lazySchema(
-	() =>
-		z.enum([
-			"ignore", // Don't notify - investigation proceeds
-			"notify", // Add to pendingAlerts for Commander awareness
-			"queue_partial", // Queue partial re-analysis after completion
-			"restart", // Cancel and restart investigation
-		]),
-);
-export type InvestigationUpdateStrategy = z.infer<
-	typeof InvestigationUpdateStrategySchema
 >;
 
 // =============================================================================

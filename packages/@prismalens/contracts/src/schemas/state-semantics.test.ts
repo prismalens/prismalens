@@ -1,40 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
-	PrioritySchema,
-	RecommendationPrioritySchema,
-	SeveritySchema,
 	WorkflowStatusSchema,
 } from "./common.js";
 import {
-	awaitingApproval,
 	latestRun,
-	liveRun,
 	isRunStateLive,
 	isWorkflowLive,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
-	PRIORITY_WEIGHT,
 	runState,
-	RECOMMENDATION_PRIORITY_WEIGHT,
-	SEVERITY_WEIGHT,
 	TERMINAL_WORKFLOW_STATUSES,
 	WORKFLOW_STATUS_PHASE,
 } from "./state-semantics.js";
 
 describe("state semantics", () => {
 	it("declares a meaning for every enum value", () => {
-		expect(Object.keys(SEVERITY_WEIGHT).sort()).toEqual(
-			[...SeveritySchema.options].sort(),
-		);
-		expect(Object.keys(PRIORITY_WEIGHT).sort()).toEqual(
-			[...PrioritySchema.options].sort(),
-		);
-		expect(Object.keys(RECOMMENDATION_PRIORITY_WEIGHT).sort()).toEqual(
-			[...RecommendationPrioritySchema.options].sort(),
-		);
 		expect(Object.keys(WORKFLOW_STATUS_PHASE).sort()).toEqual(
 			[...WorkflowStatusSchema.options].sort(),
 		);
@@ -97,74 +80,3 @@ describe("latestRun (#673: runs as threads)", () => {
 		expect(latestRun({ investigations: [] }, { kind: "chat" })).toBeNull();
 	});
 });
-
-describe("liveRun picks the live row, not the newest (#673 w59, OBJ-014)", () => {
-	it("finds a resumed older row while newer ones have ended", () => {
-		const incident = {
-			investigations: [
-				{ id: "new-done", status: "completed", createdAt: "2026-10-08T12:00:00Z" },
-				{ id: "old-live", status: "running", createdAt: "2026-10-08T09:00:00Z" },
-			],
-		};
-		expect(latestRun(incident)?.id).toBe("new-done");
-		expect(liveRun(incident)?.id).toBe("old-live");
-	});
-
-	it("is null when nothing is live, pending included as live", () => {
-		expect(liveRun({ investigations: [{ id: "a", status: "failed", createdAt: "2026-10-08T09:00:00Z" }] })).toBeNull();
-		expect(liveRun({ investigations: [{ id: "p", status: "pending", createdAt: "2026-10-08T09:00:00Z" }] })?.id).toBe("p");
-		expect(liveRun({})).toBeNull();
-	});
-
-	it("two live rows from old data: the newest, and the caller hears of it once", () => {
-		const onMany = vi.fn();
-		const incident = {
-			investigations: [
-				{ id: "older", status: "running", createdAt: "2026-10-08T09:00:00Z" },
-				{ id: "newer", status: "pending", createdAt: "2026-10-08T10:00:00Z" },
-			],
-		};
-		expect(liveRun(incident, onMany)?.id).toBe("newer");
-		expect(onMany).toHaveBeenCalledTimes(1);
-		expect(onMany.mock.calls[0]?.[0]).toHaveLength(2);
-	});
-});
-
-describe("awaitingApproval (#673 w21)", () => {
-	it("is true only when the live run has awaitingApprovalAt", () => {
-		expect(
-			awaitingApproval({
-				investigations: [
-					{
-						status: "completed",
-						createdAt: "2026-10-08T12:00:00Z",
-						awaitingApprovalAt: "2026-10-08T11:50:00Z",
-					},
-				],
-			}),
-		).toBe(false);
-		expect(
-			awaitingApproval({
-				investigations: [
-					{
-						status: "running",
-						createdAt: "2026-10-08T12:00:00Z",
-						awaitingApprovalAt: "2026-10-08T12:05:00Z",
-					},
-				],
-			}),
-		).toBe(true);
-		expect(
-			awaitingApproval({
-				investigations: [
-					{
-						status: "running",
-						createdAt: "2026-10-08T12:00:00Z",
-						awaitingApprovalAt: null,
-					},
-				],
-			}),
-		).toBe(false);
-	});
-});
-
