@@ -7,10 +7,10 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Outbound } from "./outbound.js";
-import { type RelayServer, ToolRelay } from "./relay.js";
-import { type SettingRows, SignIns } from "./sign-ins.js";
+import { giveBack, type RelayServer, ToolRelay } from "./relay.js";
+import { type Kept, type SettingRows, type SignIn, SignIns } from "./sign-ins.js";
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body: string) => void;
 interface Seen {
@@ -69,7 +69,7 @@ async function signIn(over: { access?: string; refresh?: string | null; expiresI
 	const ref = server as RelayServer;
 	await signIns.save(ref, signIns.press(ref), {
 		client: { client_id: "c" },
-		service: { url: base, metadata: { issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`, response_types_supported: ["code"] }, resource: null },
+		service: { url: base, metadata: { issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`, revocation_endpoint: `${base}/revoke`, response_types_supported: ["code"] }, resource: null },
 		scope,
 		tokens: { access_token: access, token_type: "Bearer", ...(refresh ? { refresh_token: refresh } : {}) },
 		expiresAt: expiresIn === null ? null : Date.now() + expiresIn * 1000,
@@ -295,6 +295,29 @@ describe("renewing", () => {
 		expect(await said(await ask(LIST))).toBe("The sign-in to linear was changed just now. Call the tool again.");
 		expect(mcpCalls()).toEqual(["Bearer access-token-number-1"]);
 		expect((await kept())?.signIn?.tokens.access_token).toBe("access-token-number-9");
+	});
+});
+
+describe("tokens a renewal brings too late to keep", () => {
+	const revoked = () => seen.filter((s) => s.path === "/revoke").map((s) => new URLSearchParams(s.body).get("token"));
+	it("are given back to the service when the person signed out meanwhile", async () => {
+		await signIn({ expiresIn: 0 });
+		token = async (...to) => {
+			await signIns.signOut(server as RelayServer);
+			grants("access-token-number-2", { refresh_token: "refresh-token-number-2" })(...to);
+		};
+		expect(await said(await ask(LIST))).toBe("The sign-in to linear was changed just now. Call the tool again.");
+		await vi.waitFor(() => expect(revoked()).toEqual(["refresh-token-number-2"]));
+	});
+	it("are left when a newer sign-in with the same client could go with them", async () => {
+		const was = (await kept()) as Kept;
+		const late = was.signIn as SignIn;
+		await signIn({ access: "access-token-number-9" });
+		expect(await giveBack({ signIns, outbound }, server as RelayServer, was, late)).toBe(false);
+		expect(revoked()).toEqual([]);
+		mcp = (_q, res) => res.writeHead(200).end();
+		expect(await giveBack({ signIns, outbound }, server as RelayServer, was, { ...late, client: { client_id: "another" } })).toBe(true);
+		expect(revoked()).toEqual(["refresh-token-number-1"]);
 	});
 });
 

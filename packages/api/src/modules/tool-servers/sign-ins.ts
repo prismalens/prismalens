@@ -138,6 +138,13 @@ interface Seal {
 }
 
 const newId = () => randomBytes(12).toString("base64url");
+const jsonOf = (text: string): unknown => {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return null;
+	}
+};
 
 const EndedSchema = z.object({
 	list: z.string().min(1),
@@ -147,6 +154,7 @@ const EndedSchema = z.object({
 /**
  * Ids of ended sign-ins, in a file beside the database, so restoring an older database brings none
  * back. A lost or damaged file starts a new list, and sign-ins made beside the old one don't count.
+ * One that can't be read right now is neither: the call fails, and the next one reads it again.
  */
 class EndedList {
 	private held: z.infer<typeof EndedSchema> = { list: "", ended: [] };
@@ -155,15 +163,20 @@ class EndedList {
 
 	/** Read once; every other call needs it first. */
 	load(): Promise<void> {
-		this.loading ??= readFile(this.path, "utf8")
-			.then((text) => {
-				this.held = EndedSchema.parse(JSON.parse(text));
-			})
-			.catch(() => {
-				this.held = { list: newId(), ended: [] };
-				return this.write();
-			});
+		this.loading ??= this.open().catch((e) => {
+			this.loading = undefined;
+			throw e;
+		});
 		return this.loading;
+	}
+	private async open(): Promise<void> {
+		const text = await readFile(this.path, "utf8").catch((e) => {
+			if (e.code === "ENOENT") return "";
+			throw e;
+		});
+		const found = EndedSchema.safeParse(jsonOf(text));
+		if (found.success) this.held = found.data;
+		else await this.write({ list: newId(), ended: [] });
 	}
 	get id(): string {
 		return this.held.list;
@@ -174,20 +187,20 @@ class EndedList {
 	/** On disk before it returns: the database is changed only after. */
 	async add(id: string): Promise<void> {
 		if (this.has(id)) return;
-		this.held.ended.push(id);
-		await this.write();
+		await this.write({ ...this.held, ended: [...this.held.ended, id] });
 	}
-	private async write(): Promise<void> {
+	private async write(next: z.infer<typeof EndedSchema>): Promise<void> {
 		await mkdir(dirname(this.path), { recursive: true });
 		const tmp = `${this.path}.tmp`;
 		const file = await open(tmp, "w", 0o600);
 		try {
-			await file.writeFile(JSON.stringify(this.held));
+			await file.writeFile(JSON.stringify(next));
 			await file.sync();
 		} finally {
 			await file.close();
 		}
 		await rename(tmp, this.path);
+		this.held = next;
 	}
 }
 
@@ -204,6 +217,8 @@ export class SignIns {
 		private readonly db: { setting: SettingRows },
 		private readonly seal: Seal,
 		endedFile: string,
+		/** Called after each change to what the person sees of a server. */
+		private readonly changed: () => void = () => undefined,
 	) {
 		this.ended = new EndedList(endedFile);
 	}
@@ -214,8 +229,15 @@ export class SignIns {
 		return run;
 	}
 
+	/** Null when it can't be opened: sealed with another key, or in a newer version's shape. */
 	private parse(value: string): Kept | null {
-		const kept = KeptSchema.safeParse(this.seal.decryptFromBase64(value));
+		let opened: unknown;
+		try {
+			opened = this.seal.decryptFromBase64(value);
+		} catch {
+			return null;
+		}
+		const kept = KeptSchema.safeParse(opened);
 		if (!kept.success) return null;
 		const s = kept.data.signIn;
 		// Asked for again, as one the service ended is.
@@ -231,8 +253,10 @@ export class SignIns {
 		const row = await this.db.setting.findUnique({
 			where: { key: ROW + server.id },
 		});
-		const kept = row && this.parse(row.value);
-		if (!kept || kept.hash !== server.hash) return null;
+		if (!row) return null;
+		const kept = this.parse(row.value);
+		if (!kept) return this.unopened(server);
+		if (kept.hash !== server.hash) return null;
 		if (!this.live.has(server.id)) this.remember(server, kept);
 		return kept;
 	}
@@ -264,16 +288,38 @@ export class SignIns {
 			create: { key, value, type: "encrypted", category: "ai" },
 		});
 		this.remember(server, kept);
+		this.changed();
 	}
 
 	private blank(server: ServerRef): Kept {
 		return KeptSchema.parse({ hash: server.hash });
 	}
 
-	/** One read-change-write; `fn` gives null to leave the row as it is. */
+	/** A sign-in to make again. Where the server was is lost too, so none of its inside addresses are let through. */
+	private unopened(server: ServerRef): Kept {
+		return { ...this.blank(server), ended: true, inside: false };
+	}
+	private async canOpen(server: ServerRef): Promise<boolean> {
+		const row = await this.db.setting.findUnique({
+			where: { key: ROW + server.id },
+		});
+		return !row || this.parse(row.value) !== null;
+	}
+
+	/** The person acts on this server: a row that can't be opened no longer waits for the key it was sealed with. */
+	startOver(server: ServerRef): Promise<void> {
+		return this.serial(async () => {
+			await this.ended.load();
+			if (await this.canOpen(server)) return;
+			await this.write(server, { ...this.blank(server), ended: true });
+		});
+	}
+
+	/** One read-change-write; `fn` gives null to leave the row as it is. A row that can't be opened is left too. */
 	change(server: ServerRef, fn: (kept: Kept) => Kept | null): Promise<boolean> {
 		return this.serial(async () => {
 			await this.ended.load();
+			if (!(await this.canOpen(server))) return false;
 			const kept = (await this.read(server)) ?? this.blank(server);
 			const next = fn(kept);
 			if (!next) return false;
@@ -358,6 +404,7 @@ export class SignIns {
 	/** The person signed out; what they typed or allowed stays. Returns what was held. */
 	async signOut(server: ServerRef): Promise<Kept | null> {
 		this.cancel(server);
+		await this.startOver(server);
 		let was: Kept | null = null;
 		await this.change(server, (kept) => {
 			was = kept;

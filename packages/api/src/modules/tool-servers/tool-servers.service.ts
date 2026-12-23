@@ -32,6 +32,7 @@ import {
 	AgentSetupService,
 	type ToolServersPort,
 } from "../../core/harness/agent-setup.service.js";
+import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { GatewayService } from "../gateway/gateway.service.js";
 import { CredentialsService } from "../integrations/crypto/credentials.service.js";
@@ -120,6 +121,9 @@ function withKey(
 	};
 }
 
+/** Of use only to someone who may change the server. */
+const HIDDEN = { client: null, returnAddress: null, network: [] };
+
 /** What stays true of an address when its key changes. */
 const carried = (kept: Kept | null) =>
 	kept && {
@@ -143,6 +147,9 @@ function waysOf(
 		return ["key", "client-id"];
 	return ["sign-in", "client-id", "key"];
 }
+
+/** The Tools page, wherever it is open, reads the list again. */
+const told = () => liveChanges.noteTopic("tools");
 
 @Injectable()
 export class ToolServersService
@@ -171,10 +178,11 @@ export class ToolServersService
 			prisma as unknown as { setting: SettingRows },
 			credentials,
 			homeTree.endedSignIns(),
+			told,
 		);
 		this.outbound = new Outbound({ own: () => this.own() });
 		const deps = { signIns: this.signIns, outbound: this.outbound };
-		this.flow = new SignInFlow(deps);
+		this.flow = new SignInFlow(deps, told);
 		this.relayed = new ToolRelay({
 			...deps,
 			verify: (runId, token) => gateway.holds(runId, token),
@@ -226,6 +234,7 @@ export class ToolServersService
 		after: readonly SharedMcpServerStored[],
 	): Promise<void> {
 		const left = after.flatMap((s) => (s.id ? [s.id] : []));
+		told();
 		try {
 			const gone = before.flatMap((s) => {
 				const at = targetOf(s);
@@ -251,8 +260,12 @@ export class ToolServersService
 		const servers = new Map<string, RelayServer>();
 		for (const s of stored) {
 			const at = targetOf(s);
-			if (at && (at.values.length > 0 || (await this.signIns.read(at))))
-				servers.set(s.name, at);
+			if (!at) continue;
+			// Unknown for a moment counts as held: the call itself reads it again.
+			const holds =
+				at.values.length > 0 ||
+				(await this.signIns.read(at).then(Boolean, () => true));
+			if (holds) servers.set(s.name, at);
 		}
 		if (run?.gateway)
 			this.relayed.open(run.id, { agent, servers, attended: run.attended });
@@ -309,7 +322,9 @@ export class ToolServersService
 		const servers = await Promise.all(
 			set.servers.map(async (row) => {
 				const s = stored.find((x) => x.name === row.name);
-				return s ? { ...row, live: await this.live(s, origin) } : row;
+				if (!s) return row;
+				const live = await this.live(s, origin);
+				return { ...row, live: isOwner(req) ? live : { ...live, ...HIDDEN } };
 			}),
 		);
 		return { ...set, servers, signIn: true, can: this.can(req) };
@@ -430,6 +445,7 @@ export class ToolServersService
 			// The key is what the person wants used now.
 			await this.leave(at);
 		}
+		await this.signIns.startOver(at);
 		await this.signIns.change(at, (k) => ({
 			...k,
 			...(at.id === old?.id ? {} : carried(kept)),
@@ -451,17 +467,19 @@ export class ToolServersService
 			def: s.def.type === "http" && !s.from ? { ...s.def, headers: [] } : s.def,
 		}));
 		const at = targetOf(next);
-		if (at && kept)
-			await this.signIns.change(at, (k) => ({
-				...k,
-				...(at.id === old?.id ? {} : carried(kept)),
-				refused: false,
-				since: clock.now(),
-			}));
+		if (!at || !kept) return;
+		await this.signIns.startOver(at);
+		await this.signIns.change(at, (k) => ({
+			...k,
+			...(at.id === old?.id ? {} : carried(kept)),
+			refused: false,
+			since: clock.now(),
+		}));
 	}
 
 	async saveClient(input: SaveToolServerClientInput): Promise<void> {
 		const at = await this.server(input.name, input.revision);
+		await this.signIns.startOver(at);
 		await this.signIns.change(at, (k) => ({
 			...k,
 			client: input.client,

@@ -190,7 +190,7 @@ export const SharedSetSchema = /* @__PURE__ */ lazySchema(() =>
 		revision: z.string(),
 		servers: z.array(SharedMcpServerViewSchema).max(32),
 		/** Whether servers can be signed in to here. */
-		signIn: z.boolean().default(false),
+		signIn: z.boolean().optional(),
 		can: ToolServerCanSchema.optional(),
 	}),
 );

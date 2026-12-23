@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -145,6 +145,85 @@ describe("a restored database can't bring an ended sign-in back", () => {
 		await expect(store.signOut(LINEAR)).rejects.toThrow("the power went");
 		expect(JSON.parse(readFileSync(file, "utf8")).ended).toEqual([id]);
 		expect(await access(open())).toBeNull();
+	});
+});
+
+describe("a list of ended sign-ins that can't be read or written for a moment", () => {
+	it("is left alone, and is read again by the next call", async () => {
+		await signIn("1");
+		const text = readFileSync(file, "utf8");
+		renameSync(file, `${file}.away`);
+		mkdirSync(file);
+		const later = open();
+		await expect(later.read(LINEAR)).rejects.toMatchObject({ code: "EISDIR" });
+		expect(existsSync(`${file}.tmp`)).toBe(false);
+		rmdirSync(file);
+		renameSync(`${file}.away`, file);
+		expect(await access(later)).toBe("access-1");
+		expect(readFileSync(file, "utf8")).toBe(text);
+	});
+	it("fails the first call that can't start one, and not the next", async () => {
+		mkdirSync(`${file}.tmp`);
+		await expect(store.read(LINEAR)).rejects.toMatchObject({ code: "EISDIR" });
+		rmdirSync(`${file}.tmp`);
+		await signIn("1");
+		expect(await access(open())).toBe("access-1");
+	});
+	it("keeps the sign-in when its end can't be written, and writes it the next time", async () => {
+		const id = await signIn("1");
+		const backup = db.copy();
+		mkdirSync(`${file}.tmp`);
+		await expect(store.signOut(LINEAR)).rejects.toMatchObject({ code: "EISDIR" });
+		expect(await access()).toBe("access-1");
+		rmdirSync(`${file}.tmp`);
+		await store.signOut(LINEAR);
+		expect(JSON.parse(readFileSync(file, "utf8")).ended).toEqual([id]);
+		db.restore(backup);
+		expect(await access(open())).toBeNull();
+	});
+});
+
+describe("what is held for a server but can't be opened", () => {
+	const KEY = "TOOL_SERVER_SIGN_IN:srv-1";
+	const held = async () => (await db.setting.findUnique({ where: { key: KEY } }))?.value;
+	const NEWER = seal.encryptToBase64({ hash: "h1", signIn: "a newer shape" });
+	beforeEach(() => signIn("1"));
+	const harm = (value: string) => db.restore(new Map([...db.copy(), [KEY, { key: KEY, value }]]));
+
+	it.each([
+		["sealed with another key", "not sealed with this key"],
+		["in a newer shape", NEWER],
+	])("%s: asks for the sign-in again, and is left as it is until the person acts", async (_how, value) => {
+		harm(value);
+		const kept = await store.read(LINEAR);
+		expect([kept?.signIn, kept?.ended]).toEqual([null, true]);
+		expect(await store.change(LINEAR, (k) => ({ ...k, refused: true }))).toBe(false);
+		expect(await held()).toBe(value);
+		await store.startOver(LINEAR);
+		expect((await store.read(LINEAR))?.ended).toBe(true);
+		await signIn("2");
+		expect(await access(open())).toBe("access-2");
+	});
+	it("stays blocked inside the network until the person acts", async () => {
+		harm("not sealed with this key");
+		expect((await store.read(LINEAR))?.inside).toBe(false);
+	});
+	it("is signed out, and starting over leaves a readable one alone", async () => {
+		await store.startOver(LINEAR);
+		expect(await access()).toBe("access-1");
+		harm("not sealed with this key");
+		await store.signOut(LINEAR);
+		const kept = await store.read(LINEAR);
+		expect([kept?.signIn, kept?.ended]).toEqual([null, false]);
+	});
+	it("doesn't keep a removed server's sign-in from ending", async () => {
+		const other = { id: "srv-2", hash: "h2" };
+		await store.save(other, store.press(other), tokens("other"));
+		const id = (await store.read(other))?.signIn?.id;
+		harm("not sealed with this key");
+		await store.keepOnly([]);
+		expect(db.keys()).toEqual([]);
+		expect(JSON.parse(readFileSync(file, "utf8")).ended).toEqual([id]);
 	});
 });
 
