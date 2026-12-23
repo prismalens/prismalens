@@ -12,12 +12,10 @@ import { orpc } from "@/lib/api/orpc-client";
 export function ContinueSubagentDialog({
 	runId,
 	sessionId,
-	title,
 	onClose,
 }: {
 	runId: string;
 	sessionId: string;
-	title: string;
 	onClose: () => void;
 }) {
 	const queryClient = useQueryClient();
@@ -42,8 +40,8 @@ export function ContinueSubagentDialog({
 			open
 			onOpenChange={(o) => !o && onClose()}
 			title="Continue as thread"
-			description={`A new thread starts with what "${title}" was asked, did and returned. The sub-agent and its thread stay as they are.`}
-			submitLabel="Start thread"
+			description="The new thread starts with this sub-agent's task, its work so far and any result. The sub-agent and its thread stay as they are."
+			submitLabel="Continue as thread"
 			submitDisabled={!text.trim()}
 			dirty={!!text.trim()}
 			onSubmit={submit}

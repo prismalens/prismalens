@@ -191,7 +191,6 @@ export function SubagentPane({
 				<ContinueSubagentDialog
 					runId={runId}
 					sessionId={agent.sessionId}
-					title={agent.title}
 					onClose={() => setContinuing(false)}
 				/>
 			)}

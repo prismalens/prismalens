@@ -102,7 +102,7 @@ const message = () =>
 const submit = () =>
 	Array.from(
 		q("continue-subagent-dialog")?.querySelectorAll("button") ?? [],
-	).find((b) => b.textContent === "Start thread");
+	).find((b) => b.textContent === "Continue as thread");
 
 async function type(text: string) {
 	const box = message();
@@ -131,10 +131,10 @@ describe("a sub-agent's Continue as thread", () => {
 		expect(document.body.querySelector("textarea")).toBeNull();
 		await openDialog();
 		expect(message()?.value).toBe("");
-		expect(submit()?.textContent).toBe("Start thread");
+		expect(submit()?.textContent).toBe("Continue as thread");
 	});
 
-	it("holds Start thread while the message is blank", async () => {
+	it("holds Continue as thread while the message is blank", async () => {
 		await open();
 		await openDialog();
 		const held = [submit()?.disabled];

@@ -132,7 +132,7 @@ test.describe("promote: Continue as thread from a sub-agent (#1334)", () => {
 			const dialog = page.getByTestId("continue-subagent-dialog");
 			const text = `Carry on PL-NEXT-${randomUUID()}`;
 			await dialog.getByRole("textbox", { name: "First message" }).fill(text);
-			await dialog.getByRole("button", { name: "Start thread" }).click();
+			await dialog.getByRole("button", { name: "Continue as thread" }).click();
 
 			await expect(page).not.toHaveURL(new RegExp(source));
 			await expect(page).toHaveURL(/\/threads\/[0-9a-f-]{36}/);
