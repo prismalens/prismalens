@@ -101,7 +101,7 @@ describe("RowAsk, the ask card", () => {
 			said: { agent: "claude-code", text: "Clears the stuck connections." },
 		});
 		expect(text("row-ask-why")).toBe(
-			"Asked because this run had nobody watching, so it waits for you. · Auto",
+			"Asked because this run had nobody watching, so it waits for you · Auto",
 		);
 		expect(text("row-ask-mode")).toBe("Auto");
 		expect(text("row-ask-said")).toBe(

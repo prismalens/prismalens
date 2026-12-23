@@ -48,7 +48,7 @@ function AskRule({
 				</>
 			) : (
 				<>
-					{rule}
+					{word ? rule.replace(/\.$/, "") : rule}
 					{word && <> · {word}</>}
 				</>
 			)}
