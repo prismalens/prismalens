@@ -52,6 +52,7 @@ export const RESULT_FILE = UPDATE_PATHS.result;
 /** An ordinary shutdown forces itself to exit after 10 s; past this, the new version is killed. */
 const STOP_GRACE_MS = 15_000;
 const RELEASE_DEADLINE_MS = 30_000;
+const SERVICE_START_DEADLINE_MS = 30_000;
 
 export interface HandoffConfig {
 	/** The old server's pid; nothing starts until it has exited. */
@@ -174,31 +175,73 @@ export function readHandoffResult(workspaceDir: string): HandoffResult | null {
 	}
 }
 
-function serviceArgv(cfg: HandoffConfig, action: "stop" | "start"): string[][] {
+/**
+ * argv that runs the handoff in a systemd unit of its own. A child of the service, detached or
+ * not, stays in its cgroup, and systemd kills that whole group when the service stops or exits.
+ */
+export function systemdHandoffArgv(
+	handoff: string[],
+	env: NodeJS.ProcessEnv,
+): string[] {
+	return [
+		"systemd-run",
+		"--user",
+		"--collect",
+		"--quiet",
+		`--unit=prismalens-update-${process.pid}`,
+		// Returns once the handoff is running, not merely queued.
+		"--property=Type=exec",
+		// Where the handoff looks for the service's unit file.
+		...(env.XDG_CONFIG_HOME
+			? [`--setenv=XDG_CONFIG_HOME=${env.XDG_CONFIG_HOME}`]
+			: []),
+		"--",
+		...handoff,
+	];
+}
+
+function stopService(cfg: HandoffConfig, deps: HandoffDeps): void {
 	if (cfg.mode === "systemd")
-		return action === "stop"
-			? [["systemctl", "--user", "stop", "prismalens.service"]]
-			: [
-					["systemctl", "--user", "reset-failed", "prismalens.service"],
-					["systemctl", "--user", "start", "prismalens.service"],
-				];
-	if (cfg.mode === "launchd") {
-		const domain = `gui/${cfg.uid}`;
-		const target = `${domain}/io.prismalens.server`;
-		// Unloaded, not signalled: KeepAlive starts a job again after a signal.
-		return action === "stop"
-			? [["launchctl", "bootout", target]]
-			: [
-					[
-						"launchctl",
-						"bootstrap",
-						domain,
-						serviceUnitPath(cfg.platform) ?? "",
-					],
-					["launchctl", "kickstart", target],
-				];
+		deps.run(["systemctl", "--user", "stop", "prismalens.service"]);
+	// Unloaded, not signalled: KeepAlive starts a job again after a signal.
+	if (cfg.mode === "launchd")
+		deps.run(["launchctl", "bootout", launchdTarget(cfg)]);
+}
+
+const launchdTarget = (cfg: HandoffConfig) =>
+	`gui/${cfg.uid}/io.prismalens.server`;
+
+/** Starts the service again; null, or the command that kept failing. */
+async function startService(
+	cfg: HandoffConfig,
+	deps: HandoffDeps,
+): Promise<string | null> {
+	const until = deps.now() + SERVICE_START_DEADLINE_MS;
+	let start = ["systemctl", "--user", "start", "prismalens.service"];
+	if (cfg.mode === "systemd")
+		deps.run(["systemctl", "--user", "reset-failed", "prismalens.service"]);
+	else {
+		start = [
+			"launchctl",
+			"bootstrap",
+			`gui/${cfg.uid}`,
+			serviceUnitPath(cfg.platform) ?? "",
+		];
+		// Nothing says bootout waits for the job to close, nor that a closing job can be loaded.
+		while (
+			deps.run(["launchctl", "print", launchdTarget(cfg)]) &&
+			deps.now() < until
+		)
+			await deps.sleep(500);
 	}
-	return [];
+	while (!deps.run(start)) {
+		if (deps.now() >= until)
+			return `could not start the service again: ${start.join(" ")} failed`;
+		await deps.sleep(1_000);
+	}
+	if (cfg.mode === "launchd")
+		deps.run(["launchctl", "kickstart", launchdTarget(cfg)]);
+	return null;
 }
 
 /**
@@ -236,7 +279,7 @@ async function claimWorkspace(
 	}
 }
 
-/** Tells the service's manager to stop or start it; null, or why it wasn't told. */
+/** Has the service's manager stop or start it; null, or why it didn't. */
 async function manage(
 	cfg: HandoffConfig,
 	deps: HandoffDeps,
@@ -247,7 +290,8 @@ async function manage(
 	const service = installedService(cfg.platform);
 	if (service && !serviceOwnsWorkspace(cfg.workspaceDir, service))
 		return `${service.unitPath} now runs another home, so it was left alone`;
-	for (const argv of serviceArgv(cfg, action)) deps.run(argv);
+	if (action === "start") return startService(cfg, deps);
+	stopService(cfg, deps);
 	return null;
 }
 

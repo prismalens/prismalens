@@ -103,6 +103,7 @@ function service(opts: {
 	channel?: "installer" | "npm";
 	running?: () => number;
 	spawn?: ReturnType<typeof fakeInstaller>;
+	systemdRun?: ReturnType<typeof fakeInstaller>;
 	build?: string | null;
 	env?: NodeJS.ProcessEnv;
 	agents?: Pick<AgentInstallService, "refresh" | "sweep">;
@@ -125,9 +126,12 @@ function service(opts: {
 	s.env = env;
 	s.shutdown = vi.fn();
 	const handoff = vi.fn(() => ({ unref() {} }));
+	const systemdRun = opts.systemdRun ?? fakeInstaller(0);
 	const installer = opts.spawn ?? fakeInstaller(0);
 	s.spawnImpl = ((file: string, ...rest: unknown[]) =>
-		file === process.execPath
+		file === "systemd-run"
+			? (systemdRun as (...a: unknown[]) => unknown)(file, ...rest)
+			: file === process.execPath
 			? (handoff as (...a: unknown[]) => unknown)(file, ...rest)
 			: (installer as (...a: unknown[]) => unknown)(file, ...rest)) as never;
 	return { s, about, admission, drain, handoff, installer, settings, prefsReads };
@@ -769,6 +773,45 @@ describe("UpdateService edges", () => {
 		const cfg = JSON.parse(readFileSync(join(workspace, "state/update/handoff.json"), "utf8"));
 		expect(cfg.mode).toBe(mode);
 		expect(restartExitCode()).toBe(75);
+	});
+
+	it("under systemd, starts the handoff in a unit of its own, which stopping the service doesn't reach", async () => {
+		const systemdRun = fakeInstaller(0);
+		const { s, handoff } = service({ systemdRun, env: { XDG_CONFIG_HOME: "/home/me/my config" } });
+		s.env.PRISMALENS_SERVICE = "1";
+		s.platform = "linux";
+		await s.install(NEXT, true);
+		expect((await settled(s)).phase).toBe("restarting");
+		expect(systemdRun.mock.calls.map((call) => (call as unknown[]).slice(0, 2))).toEqual([
+			[
+				"systemd-run",
+				[
+					"--user",
+					"--collect",
+					"--quiet",
+					`--unit=prismalens-update-${process.pid}`,
+					"--property=Type=exec",
+					"--setenv=XDG_CONFIG_HOME=/home/me/my config",
+					"--",
+					process.execPath,
+					s.handoffScript,
+					join(workspace, "state/update/handoff.json"),
+				],
+			],
+		]);
+		expect(handoff).not.toHaveBeenCalled();
+		expect(s.shutdown).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps running when systemd refuses to start the handoff", async () => {
+		const { s } = service({ systemdRun: fakeInstaller(1) });
+		s.env.PRISMALENS_SERVICE = "1";
+		s.platform = "linux";
+		await s.install(NEXT, true);
+		const status = await settled(s);
+		expect(status.phase).toBe("failed");
+		expect(status.error).toBe("Couldn't start the restart: systemd-run exited with code 1");
+		expect(s.shutdown).not.toHaveBeenCalled();
 	});
 
 	it("gives the handoff an HTTPS address to check when the workspace serves HTTPS", async () => {

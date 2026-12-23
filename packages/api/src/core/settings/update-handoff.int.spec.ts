@@ -180,14 +180,42 @@ describe("runHandoff", () => {
 		]);
 	});
 
-	it("under launchd it unloads the agent, which KeepAlive would restart, and loads it again after the rollback", async () => {
+	it("under launchd it unloads the agent, waits until launchd has let it go, then loads it again", async () => {
 		const { d, ran } = deps(() => null);
-		await runHandoff({ ...cfg, mode: "launchd", platform: "darwin" }, d);
+		let closing = 2;
+		const run = (argv: string[]) => d.run(argv) && (argv[1] !== "print" || closing-- > 0);
+		const result = await runHandoff({ ...cfg, mode: "launchd", platform: "darwin" }, { ...d, run });
+		const print = ["launchctl", "print", "gui/501/io.prismalens.server"];
 		expect(ran).toEqual([
 			["launchctl", "bootout", "gui/501/io.prismalens.server"],
+			print,
+			print,
+			print,
 			["launchctl", "bootstrap", "gui/501", serviceUnitPath("darwin")],
 			["launchctl", "kickstart", "gui/501/io.prismalens.server"],
 		]);
+		expect(result.reason).not.toContain("bootstrap");
+	});
+
+	it("under launchd it tries again when launchd refuses to load the agent", async () => {
+		const { d, ran } = deps(() => null);
+		let refusals = 2;
+		const run = (argv: string[]) => d.run(argv) && argv[1] !== "print" && (argv[1] !== "bootstrap" || refusals-- <= 0);
+		const result = await runHandoff({ ...cfg, mode: "launchd", platform: "darwin" }, { ...d, run });
+		expect(ran.filter((argv) => argv[1] === "bootstrap")).toHaveLength(3);
+		expect(result.reason).not.toContain("bootstrap");
+	});
+
+	it.each([
+		["systemd", "linux", "systemctl --user start prismalens.service"],
+		["launchd", "darwin", `launchctl bootstrap gui/501 ${serviceUnitPath("darwin")}`],
+	] as const)("records that %s would not start the previous version", async (mode, platform, command) => {
+		const { d, ran } = deps(() => null);
+		const run = (argv: string[]) => d.run(argv) && !["start", "bootstrap", "print"].some((verb) => argv.includes(verb));
+		const result = await runHandoff({ ...cfg, mode, platform }, { ...d, run });
+		expect(ran.map((argv) => argv.join(" "))).toContain(command);
+		expect(result.reason?.endsWith(`; could not start the service again: ${command} failed`)).toBe(true);
+		expect(readHandoffResult(cfg.workspaceDir)?.reason).toBe(result.reason);
 	});
 
 	it("under launchd it leaves the agent, the database and the new version alone once the agent runs another home", async () => {

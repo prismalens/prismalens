@@ -64,11 +64,13 @@ import {
 	RESULT_FILE,
 	readHandoffResult,
 	switchWrappers,
+	systemdHandoffArgv,
 } from "./update-handoff.js";
 
 const PREFS_KEY = "update.prefs";
 const INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
 const HEALTH_DEADLINE_MS = 120_000;
+const SYSTEMD_RUN_TIMEOUT_MS = 30_000;
 const AUTO_CHECK_MS = 60_000;
 
 /** A refusal the controller maps to an HTTP status. */
@@ -446,16 +448,16 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			const cfgPath = homeFile(workspaceDir, UPDATE_PATHS.handoff);
 			writeFileSync(homeFile(workspaceDir, RESULT_FILE), "{}\n");
 			writeFileSync(cfgPath, JSON.stringify(cfg));
-			const child = this.spawnImpl(
-				process.execPath,
-				[this.handoffScript, cfgPath],
-				{
+			const handoff = [process.execPath, this.handoffScript, cfgPath];
+			if (cfg.mode === "systemd") {
+				await this.runToEnd(systemdHandoffArgv(handoff, this.env));
+			} else {
+				this.spawnImpl(handoff[0], handoff.slice(1), {
 					detached: true,
 					stdio: "ignore",
 					windowsHide: true,
-				},
-			);
-			child.unref();
+				}).unref();
+			}
 		} catch (e) {
 			return this.fail(
 				version,
@@ -465,6 +467,33 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		this.logger.log(`Installed ${version}; restarting into it`);
 		requestRestartExit(managed ? RESTART_EXIT_CODE : 0);
 		this.shutdown();
+	}
+
+	/** Rejects unless `argv` exits 0. */
+	private runToEnd(argv: string[]): Promise<void> {
+		return new Promise((resolve, reject) => {
+			const child = this.spawnImpl(argv[0], argv.slice(1), {
+				stdio: "ignore",
+				windowsHide: true,
+			});
+			const settle = (error?: Error) => {
+				clock.clearTimeout(timer);
+				if (error) reject(error);
+				else resolve();
+			};
+			const timer = clock.setTimeout(() => {
+				child.kill();
+				settle(new Error(`${argv[0]} didn't finish`));
+			}, SYSTEMD_RUN_TIMEOUT_MS);
+			child.on("error", settle);
+			child.on("exit", (code) =>
+				settle(
+					code === 0
+						? undefined
+						: new Error(`${argv[0]} exited with code ${code}`),
+				),
+			);
+		});
 	}
 
 	/** The installer for `version`, with its progress lines mapped to phases; null on success. */
