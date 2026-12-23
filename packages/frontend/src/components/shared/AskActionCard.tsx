@@ -10,7 +10,6 @@ import {
 } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import {
-	ArrowRight,
 	ArrowUpFromLine,
 	Check,
 	CircleCheck,
@@ -493,6 +492,24 @@ function BranchRef({
 	);
 }
 
+/** The head of the line between two branches, or two counts: which way the commits go. */
+function FlowHead({ className }: { className: string }) {
+	return (
+		<svg
+			aria-hidden
+			viewBox="0 0 16 16"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth={1.5}
+			strokeLinecap="round"
+			strokeLinejoin="round"
+			className={className}
+		>
+			<path d="M2.5 8h11M9 3.5 13.5 8 9 12.5" />
+		</svg>
+	);
+}
+
 /** Head, how many commits arrive and as how many, then the branch they land on. */
 function Flow({ a }: { a: Exclude<AskAction, { kind: "undo_turn" }> }) {
 	const squash =
@@ -550,13 +567,13 @@ function Flow({ a }: { a: Exclude<AskAction, { kind: "undo_turn" }> }) {
 							<span aria-hidden>{commits}</span>
 							{squash && commits > 1 && (
 								<>
-									<ArrowRight aria-hidden className="size-2.5" />
+									<FlowHead className="size-2.5" />
 									<span aria-hidden>1</span>
 								</>
 							)}
 						</span>
 					)}
-					<ArrowRight aria-hidden className="size-4" />
+					<FlowHead className="size-4" />
 				</span>
 			)}
 			{base && (
