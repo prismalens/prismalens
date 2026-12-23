@@ -14,19 +14,19 @@ Feature: Agent and model picker
     When I star "Claude Sonnet 5.5"
     Then it is listed under Starred and first on OpenCode's tile on the next open
 
-  Scenario: The box's chips follow what the agent supports
+  Scenario: The box's control follows what the agent supports
     When I pick Codex and open a new run's draft
-    Then the effort chip reads Codex's default "Medium", and its menu tags it "Codex's pick"
+    Then the effort reads Codex's default "Medium", and its panel offers only "Low, Medium, High"
     And the model chip's list is the one Codex offers, with no "List its models"
     When I pick Claude Code and open a new run's draft
-    Then the effort chip offers only Claude Code's context window "200k"
-    And every agent's access chip lists its own modes, or the four levels where it lists none, the one a run takes ticked
+    Then the control names no effort, and its panel says "Set by Claude Code"
+    And every agent's panel has the same four permission levels in place, the one a run takes pressed
 
-  Scenario: The access chip lists the agent's own modes, the level a run takes named for it
+  Scenario: The panel keeps a permission level the agent lacks in its place and dims it
     When I pick Codex and open a new run's draft
-    Then the access chip reads "Ask always"
-    When I open the access chip
-    Then the popover lists Codex's three modes with "Ask always" first and ticked
+    Then the permission is "Ask always"
+    When I open the permission part
+    Then "Ask always" is pressed and only "Auto-accept edits" can't be picked
 
   Scenario: A chip changes only this run, never Settings
     Given OpenCode and Codex are checked and Settings names OpenCode

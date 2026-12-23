@@ -142,34 +142,43 @@ test.describe("Home on a new workspace", () => {
 		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
 		await expect(trigger).toBeFocused();
 
-		// Tab dismisses and moves focus forward to the next footer control (Permission, since this agent offers no effort level).
+		// Tab walks the panel's rows (this agent has no effort level to stop on); past the last it
+		// closes and moves on from the button that opened it, to Permission.
 		await trigger.click();
 		await expect(search).toBeFocused();
+		await page.keyboard.press("Tab");
+		await expect(page.getByTestId("speed-standard")).toBeFocused();
+		await page.keyboard.press("Tab");
+		await expect(page.getByTestId("access-level-supervised")).toBeFocused();
 		await page.keyboard.press("Tab");
 		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
 		await expect(page.getByTestId("effort-chip")).toHaveCount(0);
 		await expect(page.getByTestId("access-chip")).toBeFocused();
 
-		// Shift+Tab dismisses and moves focus backward to Attach a file.
+		// Shift+Tab past the first stop, the shown agent's tile, closes and moves back to Attach a file.
 		await trigger.click();
 		await expect(search).toBeFocused();
+		await page.keyboard.press("Shift+Tab");
+		await expect(page.getByTestId("rail-add-agent")).toBeFocused();
+		await page.keyboard.press("Shift+Tab");
+		await expect(activeTab).toBeFocused();
 		await page.keyboard.press("Shift+Tab");
 		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
 		await expect(
 			page.getByRole("button", { name: "Attach a file" }),
 		).toBeFocused();
 
-		// From anywhere inside: Tab from a rail tile leaves the same way, and the
-		// chip still names the model it had (a row's star: settings-harness.spec.ts).
+		// Showing another agent's tile and leaving picks nothing: the control still names its model.
 		const label = await trigger.getAttribute("aria-label");
 		await trigger.click();
 		await page.keyboard.press("ArrowLeft");
 		await expect(activeTab).toBeFocused();
 		await page.keyboard.press("ArrowDown");
-		await page.keyboard.press("Tab");
+		await page.keyboard.press("Shift+Tab");
 		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
-		await expect(page.getByTestId("effort-chip")).toHaveCount(0);
-		await expect(page.getByTestId("access-chip")).toBeFocused();
+		await expect(
+			page.getByRole("button", { name: "Attach a file" }),
+		).toBeFocused();
 		await expect(trigger).toHaveAttribute("aria-label", label ?? "");
 	});
 });

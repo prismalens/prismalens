@@ -3,7 +3,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
-import { defineChecks, notSetUp, verdict } from "../bar";
+import { defineChecks, notSetUp, permissionWord, verdict } from "../bar";
 import {
 	clearComposer,
 	getEditorState,
@@ -483,14 +483,12 @@ export default defineChecks([
 			const accessChip = page.getByTestId("access-chip");
 			await expect(accessChip).toBeVisible();
 
-			const initialLevel = (await accessChip.textContent())?.trim() ?? "";
+			const initialLevel = await permissionWord(page);
 
 			// Shift+Tab cycles permission
 			await page.keyboard.press("Shift+Tab");
-			await expect
-				.poll(async () => (await accessChip.textContent())?.trim())
-				.not.toBe(initialLevel);
-			const nextLevel = (await accessChip.textContent())?.trim() ?? "";
+			await expect.poll(() => permissionWord(page)).not.toBe(initialLevel);
+			const nextLevel = await permissionWord(page);
 			if (nextLevel === initialLevel) {
 				fails.push("Shift+Tab did not cycle permission");
 			}
