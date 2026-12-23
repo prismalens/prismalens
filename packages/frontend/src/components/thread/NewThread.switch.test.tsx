@@ -12,6 +12,7 @@ import { seedNewThread } from "./composer/quote";
 import { NewThread } from "./NewThread";
 
 let instances: AgentInstance[] = [];
+let harnesses: object[] = [];
 let box: Pick<
 	ComposerProps,
 	"top" | "onSend" | "onChoice" | "choice" | "slash"
@@ -28,7 +29,7 @@ vi.mock("./Composer", () => ({
 }));
 vi.mock("@/components/agent/AgentPicker", () => ({
 	useAgentChoice: () => ({
-		harnesses: [],
+		harnesses,
 		instances,
 		effective: undefined,
 		model: "",
@@ -61,6 +62,7 @@ let root: Root;
 beforeEach(() => {
 	box = null;
 	instances = [];
+	harnesses = [];
 	startThread.mockClear();
 	localStorage.clear();
 	container = document.createElement("div");
@@ -100,26 +102,54 @@ const send = () =>
 	});
 
 describe("NewThread switched to another agent in place (#1239)", () => {
-	it("sends the picked mode on the agent it was picked for", async () => {
-		await draw();
-		await act(async () => box?.onChoice({ agentMode: "plan" }));
-		await send();
-		expect(startThread.mock.calls.map(([a]) => a.agentMode)).toEqual(["plan"]);
-	});
-
-	it("clears the mode picked for the previous agent: the next send names the new agent and no mode", async () => {
-		await draw();
-		await act(async () => box?.onChoice({ agentMode: "plan" }));
-		const before = box?.choice.agentMode;
-		await draw("codex");
-		const after = box?.choice.agentMode;
+	it("sends the picked effort and speed on the agent they were picked for", async () => {
+		harnesses = [
+			{
+				id: "claude-code",
+				label: "Claude Code",
+				installed: true,
+				checked: null,
+				models: { source: "harness", asOf: "", entries: [] },
+			},
+		];
+		await draw("claude-code");
+		await act(async () => box?.onChoice({ effort: "high" }));
+		await act(async () => box?.onChoice({ fast: true }));
 		await send();
 		const call = startThread.mock.calls[0]?.[0] ?? {};
-		expect([before, after, "agentMode" in call, call.harness]).toEqual([
-			"plan",
-			null,
-			false,
+		expect([call.harness, call.effort, call.fast]).toEqual([
+			"claude-code",
+			"high",
+			true,
+		]);
+	});
+
+	it.each(
+		["antigravity", "opencode"].flatMap((agent) =>
+			(["supervised", "auto-edits", "auto", "full-access"] as const).map(
+				(level) => [agent, level] as const,
+			),
+		),
+	)("starts a thread on %s at the picked level %s", async (agent, level) => {
+		await draw(agent);
+		await act(async () => box?.onChoice({ accessLevel: level }));
+		expect(box?.choice.accessLevel).toBe(level);
+		await send();
+		const call = startThread.mock.calls[0]?.[0] ?? {};
+		expect([call.harness, call.accessLevel]).toEqual([agent, level]);
+	});
+
+	it("drops the previous agent's effort and speed when the box switches agent", async () => {
+		await draw("claude-code");
+		await act(async () => box?.onChoice({ effort: "high" }));
+		await act(async () => box?.onChoice({ fast: true }));
+		await draw("codex");
+		await send();
+		const call = startThread.mock.calls[0]?.[0] ?? {};
+		expect([call.harness, "effort" in call, "fast" in call]).toEqual([
 			"codex",
+			false,
+			false,
 		]);
 	});
 });

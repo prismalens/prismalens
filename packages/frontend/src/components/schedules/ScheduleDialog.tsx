@@ -18,6 +18,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAgentChoice } from "@/components/agent/AgentPicker";
 import { InstancePicker } from "@/components/agent/InstancePicker";
+import { sentChoices } from "@/components/agent/run-choices";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import { Composer } from "@/components/thread/Composer";
 import { Button } from "@/components/ui/button";
@@ -125,6 +126,7 @@ export interface SchedulePrefill {
 	harness?: HarnessId;
 	model?: string;
 	effort?: string | null;
+	fast?: boolean;
 	accessLevel?: AccessLevel;
 	/** The box's picked sign-in; absent, your own login. */
 	agentInstance?: string | null;
@@ -189,6 +191,7 @@ export function ScheduleDialog({
 	const [model, setModel] = useState("");
 	const [agentInstance, setAgentInstance] = useState<string | null>(null);
 	const [effort, setEffort] = useState<string | null>(null);
+	const [fast, setFast] = useState<boolean | null>(null);
 	const [accessLevel, setAccessLevel] = useState<AccessLevel | null>(null);
 	const [whenAsks, setWhenAsks] = useState<WhenAsks>("decide");
 	const [missedPolicy, setMissedPolicy] = useState<"run_once" | "skip">(
@@ -230,6 +233,7 @@ export function ScheduleDialog({
 			seed ? (seed.agentInstance ?? null) : (prefill?.agentInstance ?? null),
 		);
 		setEffort(seed ? (seed.effort ?? null) : (prefill?.effort ?? null));
+		setFast((seed ? seed.fast : prefill?.fast) ?? null);
 		setAccessLevel(seed?.accessLevel ?? prefill?.accessLevel ?? null);
 		setWhenAsks(seed?.whenAsks ?? "decide");
 		setMissedPolicy(seed?.missedPolicy ?? "run_once");
@@ -267,6 +271,7 @@ export function ScheduleDialog({
 	// A Folder project runs only in a thread you start (#1020 R26).
 	const folder = !!project && projectKindOf(project) === "folder";
 	const level = accessLevel ?? AUTO_START_ACCESS_LEVEL;
+	const sent = sentChoices(agent, model, { effort, fast });
 	const input = (text: string): ScheduleInput | null =>
 		recurrence &&
 		name.trim() &&
@@ -283,7 +288,8 @@ export function ScheduleDialog({
 					harness: harness as HarnessId,
 					agentInstance,
 					model: model || null,
-					effort,
+					effort: effort && (sent.effort ?? effort),
+					fast: sent.fast ?? null,
 					accessLevel,
 					whenAsks,
 					missedPolicy,
@@ -378,16 +384,26 @@ export function ScheduleDialog({
 							placeholder="What should it do?"
 							text={brief}
 							onText={setBrief}
-							choice={{ harness: agent, model, effort, accessLevel: level }}
+							choice={{
+								harness: agent,
+								model,
+								effort,
+								fast,
+								accessLevel: level,
+							}}
 							onChoice={(next) => {
 								if (next.harnessId) {
-									// A model pick re-sends the same agent; only a new agent drops the instance.
-									if (next.harnessId !== harness) setAgentInstance(null);
+									// A model pick re-sends the same agent; only a new agent drops the rest.
+									if (next.harnessId !== harness) {
+										setAgentInstance(null);
+										setEffort(null);
+										setFast(null);
+									}
 									setHarness(next.harnessId);
-									setEffort(null);
 								}
 								if (next.model !== undefined) setModel(next.model);
 								if (next.effort !== undefined) setEffort(next.effort);
+								if (next.fast !== undefined) setFast(next.fast);
 								if (next.accessLevel) setAccessLevel(next.accessLevel);
 							}}
 							sendLabel={editing ? "Save" : "Create schedule"}
@@ -403,7 +419,6 @@ export function ScheduleDialog({
 								(brief.trim() ? (missing ?? undefined) : undefined)
 							}
 							noFiles
-							levelModesOnly
 							top={
 								<div
 									className="flex flex-wrap items-center gap-1.5 px-0.5"

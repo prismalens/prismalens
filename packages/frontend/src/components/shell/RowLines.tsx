@@ -1,27 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * A sidebar row's fixed lines (#1020): where it runs and its status corner, the title, a
- * Needs-you cause, then who started it and its branch. The badges at the meta line's end
- * load after first content (`RowBadges`); resting on the row opens one card with them all.
- */
+/** A sidebar row's project mark, and the wait before its card opens under a resting pointer. */
 import type { ThreadRow } from "@prismalens/contracts";
-import {
-	createContext,
-	type ReactNode,
-	useContext,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
-import { fact } from "@/components/kit/fact";
-import { middleCut } from "@/components/kit/MarkBadges";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { markLook } from "@/components/kit/marks";
-import { DistinctName } from "@/components/shared/DistinctName";
-import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
 import { lazyPart } from "@/lib/lazy";
-import { cn } from "@/lib/utils";
 
 /**
  * The badge's code loads after first content; its stand-in is the xs mark's own box,
@@ -80,98 +64,6 @@ export function RowProjectMark({
 					{`${PROJECT} ${t.projectName}, `}
 				</span>
 			)}
-		</>
-	);
-}
-
-/** The project a thread runs on, by its badge or icon and name; nothing without one. */
-export function RowPlace({
-	t,
-}: {
-	t: Pick<ThreadRow, "projectName" | "repositoryId">;
-}) {
-	if (!t.projectName) return null;
-	return (
-		<span
-			role="img"
-			aria-label={`${PROJECT} ${t.projectName}`}
-			className="flex min-w-0 items-center gap-1.5 text-meta text-text-3"
-			data-testid="row-place"
-			{...fact("project")}
-		>
-			<RowProjectMark t={t} named />
-			<DistinctName name={t.projectName} />
-		</span>
-	);
-}
-
-/** The branch, cut in the middle; its icon turns danger while the worktree is in a conflict. */
-export function RowBranch({ t }: { t: Pick<ThreadRow, "branch" | "git"> }) {
-	if (!t.branch) return null;
-	const conflict = t.git?.state === "conflict";
-	const look = conflict
-		? markLook("gitState", "conflict")
-		: markLook("branch", "any");
-	return (
-		<span
-			role="img"
-			aria-label={`Branch ${t.branch}${conflict ? ", in a conflict" : ""}`}
-			className="flex min-w-0 items-center gap-1"
-			data-testid="row-branch"
-			{...fact("branch")}
-		>
-			<span className={GLYPH_COL}>
-				<look.icon aria-hidden className={cn(GLYPH, look.className)} />
-			</span>
-			<span className="truncate font-mono">{middleCut(t.branch, 20)}</span>
-		</span>
-	);
-}
-
-/** The row's lines in their fixed slots; every row draws all but the cause. */
-export function RowLines({
-	place,
-	corner,
-	title,
-	cause,
-	lead,
-	badges,
-}: {
-	place: ReactNode;
-	/** The status icon and the row's one time, top right. */
-	corner: ReactNode;
-	title: ReactNode;
-	cause?: ReactNode;
-	/** The meta line's start: the starter, then the reason or where a held row goes, then the branch. */
-	lead: ReactNode;
-	badges: ReactNode;
-}) {
-	return (
-		<>
-			<span
-				className="flex min-h-4 min-w-0 items-center justify-between gap-2"
-				data-testid="row-context"
-			>
-				<span className="flex min-w-0 flex-1">{place}</span>
-				<span
-					className="flex shrink-0 items-center gap-1.5"
-					data-testid="row-corner"
-				>
-					{corner}
-				</span>
-			</span>
-			{title}
-			{cause}
-			{/* Some agents' logos have a 20 px floor (their brand rules): every meta line keeps that height. */}
-			<span
-				className="flex h-5 min-w-0 items-center justify-between gap-2"
-				data-testid="row-meta"
-			>
-				<span className="flex min-w-0 flex-1 items-center gap-1.5 text-meta text-text-3">
-					{lead}
-				</span>
-				{badges}
-			</span>
 		</>
 	);
 }

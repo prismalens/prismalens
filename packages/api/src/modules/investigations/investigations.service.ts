@@ -322,6 +322,7 @@ export class InvestigationsService {
 			agentInstance?: string | null;
 			model?: string;
 			effort?: string;
+			fast?: boolean;
 			acpSessionId?: string;
 			workspace?: string;
 			agentMode?: string;
@@ -359,6 +360,7 @@ export class InvestigationsService {
 		}
 		if (facts?.model) updateData.model = facts.model;
 		if (facts?.effort) updateData.effort = facts.effort;
+		if (facts?.fast !== undefined) updateData.fast = facts.fast;
 		if (facts?.acpSessionId) updateData.acpSessionId = facts.acpSessionId;
 		if (facts?.workspace) updateData.workspace = facts.workspace;
 		if (facts?.agentMode) updateData.agentMode = facts.agentMode;
@@ -702,6 +704,40 @@ export class InvestigationsService {
 			events.push(e);
 		}
 		return { events, capped: false };
+	}
+
+	/** What a sub-agent returned to the agent that called it, and whether any of its text was not kept. */
+	async subagentReturn(
+		investigationId: string,
+		sessionId: string,
+	): Promise<{ result: string | null; cut: boolean }> {
+		const rows = await this.prisma.investigationEvent.findMany({
+			where: {
+				foldedBy: null,
+				investigationId,
+				event: { contains: JSON.stringify(sessionId) },
+				OR: [
+					{ event: { contains: '"kind":"tool_result"' } },
+					{ event: { contains: '"textCapped":true' } },
+				],
+			},
+			orderBy: { seq: "asc" },
+			select: { event: true },
+		});
+		let result: string | null = null;
+		let cut = false;
+		for (const r of rows) {
+			const e = CanonicalEventSchema.safeParse(
+				safeParseJsonObject(r.event),
+			).data;
+			if (e?.kind === "subagent" && e.sessionId === sessionId && e.textCapped)
+				cut = true;
+			if (e?.kind !== "tool_result" || e.result.toolCallId !== sessionId)
+				continue;
+			result = e.result.preview.trim() || null;
+			if (e.result.cut) cut = true;
+		}
+		return { result, cut };
 	}
 
 	/** One sub-agent the run's agent started, as its events last left it (#1025). */

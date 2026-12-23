@@ -160,6 +160,7 @@ model Investigation {
   harness           String? // the harness the run started with (#743)
   model             String? // the model id it was asked for, if any (#743)
   effort            String? // the effort it was asked for, if any (#673 w52)
+  fast              Boolean? // the agent's Fast mode as asked; null leaves it to the agent
   usage             String? // JSON RunUsage: the harness's last ACP usage_update; null when it sent none
   stopRequestedAt   DateTime? // the operator asked it to stop (#743)
   acpSessionId      String? // the harness's own session id, set only when it can be loaded again (#747)
@@ -559,6 +560,7 @@ model Schedule {
   agentInstance  String? // null: the harness's external login, never "the current default" (#1398)
   model          String?
   effort         String?
+  fast           Boolean? // the agent's Fast mode; null leaves it to the agent
   accessLevel    String? // null: the level alert runs use
   /// false: each run is a chat that owes an answer, not a report (#1020).
   whenAsks       String  @default("decide") // decide | wait

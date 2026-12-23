@@ -34,7 +34,7 @@ export interface SettingRowProps {
 
 /**
  * One setting: a Row whose meta says what it does or what it is set to, the
- * control on the right; on a phone the control drops under the label.
+ * control on the right; on a phone a wide control drops under the label.
  */
 export function SettingRow({
 	label,
@@ -150,6 +150,15 @@ const linkTo = (anchor: string) =>
 		? `#${anchor}`
 		: `${window.location.origin}${window.location.pathname}${window.location.search}#${anchor}`;
 
+/** Every section's title line: the title leads its rows, and the hairline is where they start. */
+const TITLE_LINE =
+	"relative mb-1 pb-1.5 after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-hairline";
+
+/** The title of a section that is not a group of settings, such as a project's threads. */
+export const SectionTitle = ({ children }: { children: ReactNode }) => (
+	<h2 className={cn(TITLE_LINE, "pt-1 text-title text-text-1")}>{children}</h2>
+);
+
 /** A titled group of setting rows; a count and one quiet action beside the title. */
 export function SettingGroup({
 	title,
@@ -174,12 +183,12 @@ export function SettingGroup({
 			className={cn("mt-8 scroll-mt-24 first:mt-0", className)}
 			data-testid={testId}
 		>
-			<div className="mb-3">
-				<div className="flex min-h-5 items-center justify-between gap-3">
-					<h3 className="flex items-baseline gap-2 text-body font-medium text-text-2">
+			<div className={TITLE_LINE}>
+				<div className="flex min-h-7 items-center justify-between gap-3">
+					<h3 className="flex items-baseline gap-2 text-title text-text-1">
 						{title}
 						{count !== undefined && (
-							<span className="font-normal text-text-3 tabular-nums">
+							<span className="text-body font-normal text-text-3 tabular-nums">
 								{count}
 							</span>
 						)}

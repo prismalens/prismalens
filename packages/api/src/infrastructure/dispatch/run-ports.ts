@@ -90,6 +90,8 @@ export interface RunPorts {
 		model: string | null;
 		/** The effort the run asked for; a follow-up asks for it again (#673 w52). */
 		effort?: string | null;
+		/** Whether it asked for the agent's Fast mode; null left it to the agent. */
+		fast?: boolean | null;
 		acpSessionId: string | null;
 		/** JSON RunWorkspace. */
 		workspace: string | null;
@@ -117,6 +119,7 @@ export interface RunPorts {
 			agentInstance?: string | null;
 			model: string | null;
 			effort: string | null;
+			fast?: boolean | null;
 			acpSessionId: string | null;
 		},
 	): Promise<void>;
@@ -133,7 +136,7 @@ export interface RunPorts {
 	recordAccepted?(
 		id: string,
 		harness: HarnessId,
-		accepted: { model?: string; effort?: string },
+		accepted: { model?: string; effort?: string; fast?: boolean },
 		instance?: string | null,
 	): Promise<void>;
 	/** `sessionId` answered a prompt (#1168): `harness` has seen up to `seq`, while that session is still its own. */
@@ -169,6 +172,7 @@ export interface RunPorts {
 			agentInstance?: string | null;
 			model?: string;
 			effort?: string;
+			fast?: boolean;
 			acpSessionId?: string;
 			/** JSON RunWorkspace. */
 			workspace?: string;

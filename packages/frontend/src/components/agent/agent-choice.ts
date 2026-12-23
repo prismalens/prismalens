@@ -83,6 +83,7 @@ export function forLogin(
 		readiness: login?.readiness,
 		localDefault: login?.localDefault ?? { permission: null },
 		checked: login?.checked ?? null,
+		modelFacts: login?.modelFacts,
 		checking: login?.checking,
 		accountStops: login?.accountStops,
 		providerSignIn: undefined,

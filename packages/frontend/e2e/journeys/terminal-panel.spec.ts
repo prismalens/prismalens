@@ -12,8 +12,7 @@ import { hideQueryDevtools } from "./live-stream-fixtures";
  * The terminal in the layout's bottom panel (#931). The suite's browser reaches
  * the API through Vite, which the host check refuses, so availability is served
  * as the host's answer; these assert up to the staged line, not a live shell.
- * Settings is the page: specs that reset the workspace share a worker's stack,
- * and the demo incident a run page needs is gone by then.
+ * New thread is the page: it needs no thread, and Settings has no terminal of its own.
  */
 
 // The release flow refreshes the bundled registry, so the pinned version is read, not typed.
@@ -41,20 +40,20 @@ async function asHost(page: Page) {
 	);
 }
 
-async function openSettings(page: Page, width: number) {
+async function openNew(page: Page, width: number) {
 	await page.setViewportSize({ width, height: 900 });
 	await hideQueryDevtools(page);
 	await asHost(page);
-	await page.goto("/settings");
-	await settingsLoaded(page);
+	await page.goto("/new");
+	await newLoaded(page);
 }
 
-// The sidebar draws before the layout's key listener is attached; the settings frame is after it.
-async function settingsLoaded(page: Page) {
-	await expect(page.getByTestId("settings-frame")).toBeVisible({
+// The sidebar draws before the layout's key listener is attached; the page is after it.
+async function newLoaded(page: Page) {
+	await expect(page.getByTestId("new-thread-page")).toBeVisible({
 		timeout: 15_000,
 	});
-	await expect(page.getByTestId("nav-search")).toBeVisible();
+	await expect(page.getByTestId("list-search")).toBeVisible();
 }
 
 async function openRegistryChip(page: Page) {
@@ -72,7 +71,7 @@ test.describe("Terminal panel (#931)", () => {
 	test("Ctrl+` and the palette show and hide it, and it stays open across a reload", async ({
 		page,
 	}) => {
-		await openSettings(page, 1440);
+		await openNew(page, 1440);
 		const panel = page.getByTestId("panel-bottom");
 		await expect(panel).toHaveCount(0);
 
@@ -81,12 +80,12 @@ test.describe("Terminal panel (#931)", () => {
 		await page.keyboard.press("Control+Backquote");
 		await expect(panel).toHaveCount(0);
 
-		await page.getByTestId("nav-search").click();
+		await page.keyboard.press("Control+k");
 		await page.getByTestId("thread-search-action-terminal").click();
 		await expect(panel.getByTestId("terminal-panel")).toBeVisible();
 
 		await page.reload();
-		await settingsLoaded(page);
+		await newLoaded(page);
 		await expect(panel.getByTestId("terminal-panel")).toBeVisible();
 		await panel
 			.getByTestId("terminal-panel")
@@ -124,6 +123,11 @@ test.describe("Terminal panel (#931)", () => {
 		await expect(draft).toHaveValue(AUGGIE_COMMAND);
 		await expect(page.getByTestId("add-agent-dialog")).toHaveCount(0);
 		await expect(draft).toBeFocused();
+
+		// Settings shows the terminal for that press only: the next page has none.
+		await page.getByTestId("settings-nav-general").click();
+		await expect(page.getByTestId("settings-title")).toHaveText("General");
+		await expect(page.getByTestId("panel-bottom")).toHaveCount(0);
 	});
 
 	test("390 px: a command has Copy and no Run in terminal", async ({

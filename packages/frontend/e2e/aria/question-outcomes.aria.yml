@@ -2,11 +2,11 @@
 - text: You chose an option
 - log:
   - list:
-    - listitem: You chose us-east-2 · sent to the agent
+    - listitem: You chose us-east-2
 - text: You wrote your own answer
 - log:
   - list:
-    - listitem: "You chose Other: use the replica in eu-west-1 · sent to the agent"
+    - listitem: "You chose Other: use the replica in eu-west-1"
 - text: Replaced by an edit
 - log:
   - list:

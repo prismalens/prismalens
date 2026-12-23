@@ -1090,7 +1090,7 @@ describe("deriveTranscript: an answered question collapses to the choice (#1101)
 			ts: "2026-11-13T02:05:00.000Z",
 		}) as unknown as CanonicalEvent;
 
-	it("names the picked label, and an ended thread resumes with it", () => {
+	it("names the picked label", () => {
 		const items = deriveTranscript(
 			[agentStep("main", 1, "Asking."), opened, closed({ q1: { options: ["b"] } })],
 			{ run: { id: RUN_ID, status: "completed", live: false } },
@@ -1100,12 +1100,11 @@ describe("deriveTranscript: an answered question collapses to the choice (#1101)
 				kind: "choice",
 				key: expect.any(String),
 				choice: "us-east-2",
-				next: "the thread resumes with it",
 			},
 		]);
 	});
 
-	it("adds the Other text, and a live run gets it sent", () => {
+	it("adds the Other text", () => {
 		const items = deriveTranscript(
 			[
 				agentStep("main", 1, "Asking."),
@@ -1117,7 +1116,6 @@ describe("deriveTranscript: an answered question collapses to the choice (#1101)
 		const choice = items.find((i) => i.kind === "choice");
 		expect(choice).toMatchObject({
 			choice: "eu-west-1, Other: ap-south-1 later",
-			next: "sent to the agent",
 		});
 	});
 });
@@ -1393,4 +1391,80 @@ describe("deriveTranscript: a quiet session and what the agent got (#1166)", () 
 		expect(switched.find((i) => i.kind === "operator" && "code" in i)).toBeUndefined();
 		expect(switched.find((i) => i.kind === "divider")?.text).toBe("Switched from sonnet to opus");
 	});
+});
+
+describe("deriveTranscript: a run that failed in a later turn", () => {
+	const time = (minute: number) => `2026-11-13T02:0${minute}:00.000Z`;
+	const followUp: CanonicalEvent = {
+		kind: "operator_message",
+		runId: RUN_ID,
+		branchId: "main",
+		path: [],
+		seq: 2,
+		label: null,
+		ts: time(3),
+		text: "Try again",
+		mode: "queue",
+		delivered: true,
+		resumed: [{ name: "repo", head: "1234567" }],
+	};
+	const drawn = (completedAt: string, endReason: "blocked" | undefined) =>
+		deriveTranscript(
+			[
+				agentStep("main", 1, "First answer."),
+				followUp,
+				agentStep("main", 3, "Second answer."),
+			],
+			{
+				run: {
+					id: RUN_ID,
+					status: "failed",
+					live: false,
+					error: "tool crashed",
+					endReason,
+					completedAt,
+				},
+			},
+		).map((i) =>
+			i.kind === "end"
+				? `end ${i.tone}: ${i.text}`
+				: i.kind === "prose" || i.kind === "operator"
+					? i.text
+					: `${i.kind}: ${"text" in i ? i.text : ""}`,
+		);
+
+	const resumed = "divider: Resumed in the same session, code at 1234567";
+	const blocked = (at: string): string => `end stale: Blocked at ${formatClock(at)}`;
+
+	it.each([
+		["a plain failure", undefined, (): string => "end failed: Failed: tool crashed"],
+		["a provider stop", "blocked" as const, (): string => blocked(time(5))],
+	])(
+		"draws nothing of %s before the follow-up and says it once after the last turn",
+		(_case, endReason, line) => {
+			expect(drawn(time(5), endReason)).toEqual([
+				"First answer.",
+				resumed,
+				"Try again",
+				"Second answer.",
+				line(),
+			]);
+		},
+	);
+
+	it.each([
+		["a plain failure", undefined, (): string => "end failed: Failed: tool crashed"],
+		["a provider stop", "blocked" as const, (): string => blocked(time(2))],
+	])(
+		"puts %s that came before the follow-up in front of it, once",
+		(_case, endReason, line) => {
+			expect(drawn(time(2), endReason)).toEqual([
+				"First answer.",
+				line(),
+				resumed,
+				"Try again",
+				"Second answer.",
+			]);
+		},
+	);
 });

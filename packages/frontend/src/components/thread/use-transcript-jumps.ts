@@ -32,7 +32,9 @@ export function useTranscriptJumps(
 	holdLanding: boolean,
 ) {
 	const [target, setTarget] = useState<
-		| (NonNullable<TranscriptWindow["target"]> & { step?: number | undefined })
+		| (NonNullable<TranscriptWindow["target"]> & {
+				step?: number | undefined;
+		  })
 		| null
 	>(null);
 	const [range, setRangeState] = useState<{
@@ -76,9 +78,10 @@ export function useTranscriptJumps(
 
 	const targetItem = target && items?.find((i) => i.key === target.key);
 	const call = targetItem ? callsOf(targetItem.event)[0] : null;
-	const selected =
-		target?.step ??
-		(call ? steps.find((s) => s.callId === call)?.n : undefined);
+	const selected = target?.quiet
+		? undefined
+		: (target?.step ??
+			(call ? steps.find((s) => s.callId === call)?.n : undefined));
 	useEffect(() => {
 		if (selected === undefined || !target) {
 			setHighlight(null);
@@ -101,7 +104,12 @@ export function useTranscriptJumps(
 			: hashAt;
 		if (!key) return;
 		nonce.current++;
-		setTarget({ key, nonce: nonce.current, hold: holdLanding });
+		setTarget({
+			key,
+			nonce: nonce.current,
+			hold: holdLanding,
+			quiet: !holdLanding,
+		});
 	}, [hashAt, source, items, holdLanding]);
 
 	// Events a page cut, by item: a tool group's calls, or a message's own key.

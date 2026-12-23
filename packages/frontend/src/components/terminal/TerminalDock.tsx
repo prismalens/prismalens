@@ -78,31 +78,51 @@ function TerminalLoading({
  * authenticated layout; Ctrl+`, the sidebar's Terminal door and Run in
  * terminal open it. Hidden, it stays mounted, so its shells keep running.
  */
-export function TerminalDock() {
+export function TerminalDock({
+	managing,
+}: {
+	/** The managing page open now: it shows the terminal only for a button pressed on that page. */
+	managing?: string;
+}) {
 	const { bottomPanel, setBottomPanel } = useLayoutPrefs();
-	const [opened, setOpened] = useState(bottomPanel);
-	if (bottomPanel && !opened) setOpened(true);
+	const [asked, setAsked] = useState<{ page: string; by: Element | null }>();
+	if (asked && asked.page !== managing) setAsked(undefined);
+	const shown = managing ? asked?.page === managing : bottomPanel;
+	const [opened, setOpened] = useState(shown);
+	if (shown && !opened) setOpened(true);
 	// The dock is the host before its panel's code loads, so Run in terminal shows from the start.
 	useEffect(() => terminalStore.registerHost(), []);
 	// A phone has no bottom panel: the command would open nothing there (#1154).
 	const phone = useMediaQuery(PHONE);
-	useAppCommand("terminal", () => setBottomPanel(!bottomPanel), !phone);
+	useAppCommand(
+		"terminal",
+		() => setBottomPanel(!bottomPanel),
+		!phone && !managing,
+	);
 
 	useEffect(() => {
-		const off = terminalStore.onOpenRequest(() => setBottomPanel(true));
+		const off = terminalStore.onOpenRequest(() => {
+			if (managing) setAsked({ page: managing, by: document.activeElement });
+			else setBottomPanel(true);
+		});
 		return () => {
 			off();
 		};
-	}, [setBottomPanel]);
+	}, [managing, setBottomPanel]);
+
+	const hide = () => {
+		if (!managing) return setBottomPanel(false);
+		setAsked(undefined);
+		// A button in a dialog that closed is gone; the page's heading takes the focus then.
+		const to = asked?.by?.isConnected
+			? asked.by
+			: document.querySelector("main h1");
+		(to as HTMLElement | null)?.focus();
+	};
 
 	return (
-		<BottomPanel label="Terminal" open={bottomPanel}>
-			{opened && (
-				<TerminalPanel
-					open={bottomPanel}
-					onHide={() => setBottomPanel(false)}
-				/>
-			)}
+		<BottomPanel label="Terminal" open={shown}>
+			{opened && <TerminalPanel open={shown} onHide={hide} />}
 		</BottomPanel>
 	);
 }

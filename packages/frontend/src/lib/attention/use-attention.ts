@@ -60,16 +60,14 @@ export function useFollowThread() {
 
 /**
  * Where the operator had read this thread to when the page opened. Read once and
- * held: the position advances while the page shows the thread, the divider stays.
+ * held, through live refreshes too: the position advances while the page shows the
+ * thread, the divider stays.
  */
 export function useOpeningRead(id: string) {
 	return useQuery({
 		...orpc.attention.threadRead.queryOptions({ input: { id } }),
-		staleTime: Number.POSITIVE_INFINITY,
+		staleTime: "static",
 		gcTime: 0,
-		refetchOnWindowFocus: false,
-		refetchOnReconnect: false,
-		refetchInterval: false,
 	});
 }
 

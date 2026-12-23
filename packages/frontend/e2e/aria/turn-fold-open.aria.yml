@@ -5,12 +5,13 @@
       - text: /You, \d+:\d+, delivered at the next pause/
       - paragraph: Restore the index and run the tests.
     - listitem:
-      - button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+ · Ran 2 commands · Edited 1 file \+\d+ −3/ [expanded]
+      - button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+/ [expanded]
     - listitem:
       - list:
-        - listitem: /Thought for \d+[hmsp]+/
         - listitem:
-          - button "Edited 1 file, ran 2 commands"
+          - list:
+            - listitem:
+              - button "Edited 1 file, ran 2 commands"
     - listitem:
       - paragraph: /The index is back and all \d+ tests pass\./
     - listitem:

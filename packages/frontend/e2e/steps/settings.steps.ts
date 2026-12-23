@@ -362,18 +362,40 @@ When("I pick Codex and open a new run's draft", async ({ page, agents }) => {
 	await openDraft(page);
 });
 
+/** An option group's options by accessible name: those that can't be picked, and the pressed one. */
+const optionsOf = (page: Page, menu: string) =>
+	page
+		.getByTestId(menu)
+		.locator("[data-option]")
+		.evaluateAll((els) => {
+			const name = (e: Element) => e.getAttribute("aria-label");
+			return {
+				all: els.map(name),
+				off: els
+					.filter((e) => e.getAttribute("aria-disabled") === "true")
+					.map(name),
+				pressed: els
+					.filter((e) => e.getAttribute("aria-pressed") === "true")
+					.map(name),
+			};
+		});
+const EFFORTS = ["Low", "Medium", "High", "Extra high", "Max", "Ultra"];
+const LEVELS = ["Ask always", "Auto-accept edits", "Auto", "Full access"];
+
 Then(
-	/^the effort chip reads Codex's default "(.+)", and its menu tags it "(.+)"$/,
-	async ({ page }, level: string, tag: string) => {
+	/^the effort reads Codex's default "(.+)", and its panel offers only "(.+)"$/,
+	async ({ page }, level: string, offered: string) => {
 		const effort = page.getByTestId("effort-chip");
-		await expect(effort).toContainText(level);
+		await expect(effort).toHaveText(level);
 		await effort.click();
-		const option = page.getByTestId("effort-option").filter({ hasText: level });
-		await expect(page.getByTestId("effort-menu")).not.toContainText("Default");
-		// A row's tag is its hint, shown on hover (kit Picker, #1101).
-		await option.hover();
-		await expect(page.getByTestId("hint").last()).toHaveText(tag);
+		await expect(page.getByTestId("effort-menu")).toBeVisible();
+		expect(await optionsOf(page, "effort-menu")).toEqual({
+			all: EFFORTS,
+			off: EFFORTS.filter((e) => !offered.split(", ").includes(e)),
+			pressed: [level],
+		});
 		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("effort-menu")).toBeHidden();
 	},
 );
 
@@ -395,81 +417,72 @@ When("I pick Claude Code and open a new run's draft", async ({ page }) => {
 	await openDraft(page);
 });
 
-// With no effort levels the chip offers only a context window; the large one needs a model id to suffix (AgentPicker EffortChip).
 Then(
-	"the effort chip offers only Claude Code's context window {string}",
-	async ({ page }, base: string) => {
-		const effort = page.getByTestId("effort-chip");
-		await expect(effort).toBeVisible();
-		await expect(effort).not.toHaveAttribute("data-locked");
-		await expect(effort).toHaveAttribute("aria-label", `Effort: ${base}`);
-		await effort.click();
+	"the control names no effort, and its panel says {string}",
+	async ({ page }, words: string) => {
+		await page.getByTestId("agent-picker").click();
+		await expect(
+			page.locator('[data-option-group="effort-menu"]'),
+		).toContainText(words);
 		await expect(page.getByTestId("effort-option")).toHaveCount(0);
-		await expect(page.getByTestId("window-option")).toHaveText([base]);
+		await expect(page.getByTestId("effort-chip")).toHaveCount(0);
 		await page.keyboard.press("Escape");
 	},
 );
 
 Then(
-	"every agent's access chip lists its own modes, or the four levels where it lists none, the one a run takes ticked",
+	"every agent's panel has the same four permission levels in place, the one a run takes pressed",
 	async ({ page }) => {
-		for (const id of ["claude-code", "codex", "opencode"]) {
+		for (const [id, off] of [
+			["claude-code", []],
+			// Its fake lists no workspace-write mode, which that level needs.
+			["codex", ["Auto-accept edits"]],
+			["opencode", []],
+		] as const) {
 			await pickAgent(page, id);
 			await page.reload();
 			await expect(page.getByTestId("home")).toBeVisible();
 			const chip = page.getByTestId("access-chip");
 			await chip.click();
-			const menu = page.getByTestId("access-menu");
-			await expect(menu).toBeVisible();
-			const modes = await page.request.get("/api/settings/harnesses");
-			const listed = (
-				(await modes.json()) as {
-					harnesses: { id: string; checked?: { modes?: unknown[] } | null }[];
-				}
-			).harnesses.find((h) => h.id === id)?.checked?.modes?.length;
-			await expect(menu.locator("[cmdk-item]")).toHaveCount(listed || 4);
-			const ticked = menu.locator("[cmdk-item][data-on]");
-			await expect(ticked).toHaveCount(1);
-			expect((await chip.innerText()).trim()).toBe(
-				(await ticked.innerText()).trim(),
+			await expect(page.getByTestId("access-menu")).toBeVisible();
+			expect(await optionsOf(page, "access-menu"), id).toEqual({
+				all: LEVELS,
+				off,
+				pressed: ["Ask always"],
+			});
+			await expect(chip).toHaveAttribute(
+				"aria-label",
+				"Permission: Ask always",
 			);
 			await page.keyboard.press("Escape");
-			await expect(menu).toBeHidden();
+			await expect(page.getByTestId("access-menu")).toBeHidden();
 		}
 		await pickAgent(page, "auto");
 	},
 );
 
-Then("the access chip reads {string}", async ({ page }, text: string) => {
-	await expect(page.getByTestId("access-chip")).toContainText(text);
+Then("the permission is {string}", async ({ page }, level: string) => {
+	await expect(page.getByTestId("access-chip")).toHaveAttribute(
+		"aria-label",
+		`Permission: ${level}`,
+	);
 });
 
-When("I open the access chip", async ({ page }) => {
+When("I open the permission part", async ({ page }) => {
 	await page.getByTestId("access-chip").click();
 	await expect(page.getByTestId("access-menu")).toBeVisible();
 });
 
 Then(
-	'the popover lists Codex\'s three modes with "Ask always" first and ticked',
-	async ({ page }) => {
-		// The chip is the agent's own modes, a mode a level runs named for it (agent-modes.ts).
-		const options = page.getByTestId("access-menu").locator("[cmdk-item]");
-		await expect(options).toHaveCount(3);
-		const modes = ["read-only", "agent", "agent-full-access"];
-		for (let i = 0; i < modes.length; i++)
-			await expect(options.nth(i)).toHaveAttribute(
-				"data-testid",
-				`access-mode-${modes[i]}`,
-			);
-		await expect(options.first()).toHaveText("Ask always");
-		await expect(options.first()).toHaveAttribute("data-on", "true");
+	"{string} is pressed and only {string} can't be picked",
+	async ({ page }, pressed: string, off: string) => {
+		expect(await optionsOf(page, "access-menu")).toEqual({
+			all: LEVELS,
+			off: [off],
+			pressed: [pressed],
+		});
 	},
 );
-
-When("I pick {string} in the access menu", async ({ page }, level: string) => {
-	const menu = page.getByTestId("access-menu");
-	await menu.getByText(level, { exact: true }).click();
-});
 
 // --- A chip changes only this run (#673 w52) ------------------------------------------
 
@@ -503,7 +516,10 @@ When(
 		).toHaveAttribute("aria-label", `Model: ${model} · via Codex`);
 		await page.getByTestId("effort-chip").click();
 		await page.getByTestId("effort-option").filter({ hasText: level }).click();
-		await expect(page.getByTestId("effort-chip")).toContainText(level);
+		await expect(page.getByTestId("effort-chip")).toHaveText(level);
+		// A pick leaves the panel open.
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("effort-menu")).toBeHidden();
 	},
 );
 

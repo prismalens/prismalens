@@ -61,7 +61,6 @@ export {
 	POPOVER_WIDTH,
 	type PopoverFamily,
 } from "./Popover";
-export { effortIcon, modeIcon } from "./picker-icons";
 export {
 	RAIL_WINDOW,
 	Rail,

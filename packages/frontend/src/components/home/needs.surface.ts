@@ -16,6 +16,8 @@ export const needsCard = defineSurface({
 			"needs.freeSpace",
 			"needs.signIn",
 			"needs.retryNow",
+			"needs.retry",
+			"needs.fixChecks",
 			"needs.resume",
 			"-",
 			"needs.open",

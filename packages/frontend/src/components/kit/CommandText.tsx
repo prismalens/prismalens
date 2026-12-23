@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** `-n prod` and `--since 2h`: a flag and its value, never split across lines. */
-function pairs(text: string): { at: number; text: string }[] {
+/** Longer than this, a pair may wrap: a narrow card must never cut a command off. */
+const PAIR_MAX = 28;
+
+/** `-n prod` and `--since 2h`: a flag and its short value, never split across lines. */
+export function commandPairs(text: string): { at: number; text: string }[] {
 	const words = text.split(/(\s+)/);
 	const out: { at: number; text: string }[] = [];
 	let at = 0;
@@ -26,8 +29,8 @@ function pairs(text: string): { at: number; text: string }[] {
  * as written, since each pair keeps its own space.
  */
 export function CommandText({ text }: { text: string }) {
-	return pairs(text).map((p) =>
-		/\S\s\S/.test(p.text) ? (
+	return commandPairs(text).map((p) =>
+		/\S\s\S/.test(p.text) && p.text.length <= PAIR_MAX ? (
 			<span key={p.at} className="whitespace-nowrap">
 				{p.text}
 			</span>

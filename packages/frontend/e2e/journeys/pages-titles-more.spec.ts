@@ -79,7 +79,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 					body: JSON.stringify({
 						units: [{ section: "active", threads: [row] }],
 						nextCursor: null,
-						counts: { needs: 0, active: 1, settled: 0 },
+						counts: { needs: 0, working: 0, active: 1, settled: 0 },
 					}),
 				});
 			},
@@ -216,7 +216,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 			.first();
 		const menu = row.getByTestId("thread-menu");
 		await expect(menu).toBeEnabled();
-		const rename = page.getByRole("menuitem", { name: "Rename" });
+		const rename = page.getByRole("menuitem", { name: "Rename", exact: true });
 		// A remount after this check can still close the menu, so open it until Rename stays.
 		await expect(async () => {
 			await row.hover();
@@ -231,9 +231,9 @@ test.describe("#1020 — pages, titles, schedules", () => {
 		await input.press("Enter");
 
 		// New title shows in thread list
-		await expect(
-			page.getByTestId("thread-row").getByTestId("row-title").first(),
-		).toHaveText(attackTitle);
+		await expect(page.getByTestId("thread-row").first()).toHaveText(
+			attackTitle,
+		);
 
 		// Opens thread page and title shows there
 		await page.goto(`/threads/${THREAD_ID}`);
@@ -242,9 +242,9 @@ test.describe("#1020 — pages, titles, schedules", () => {
 		// Survives reload
 		await page.reload();
 		await expect(page.getByTestId("thread-title")).toHaveText(attackTitle);
-		await expect(
-			page.getByTestId("thread-row").getByTestId("row-title").first(),
-		).toHaveText(attackTitle);
+		await expect(page.getByTestId("thread-row").first()).toHaveText(
+			attackTitle,
+		);
 
 		// Plain text rendering: no dialog triggered and no img element injected
 		expect(dialogTriggered).toBe(false);

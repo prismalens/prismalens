@@ -85,11 +85,11 @@ vi.mock("@/lib/api/hooks/use-references-orpc", async (importOriginal) => ({
 	useReferenceUse: () => ({ mutate: vi.fn() }),
 	useResolveLinks: () => ({ mutate: vi.fn() }),
 }));
+vi.mock("@/components/agent/AgentControl", () => ({
+	AgentControl: () => null,
+}));
 vi.mock("@/components/agent/AgentPicker", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/components/agent/AgentPicker")>()),
-	ModelChip: () => <span />,
-	EffortChip: () => <span />,
-	ModeChip: () => <span />,
 	effortLevels: () => [],
 	useAgentChoice: () => ({
 		harnesses: [],
