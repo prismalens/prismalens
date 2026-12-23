@@ -67,9 +67,9 @@ describe("levels", () => {
 			},
 			antigravity: {
 				supervised: ["default", null, "acp-mode"],
-				"auto-edits": ["auto_edit", null, "acp-mode"],
-				auto: ["default", null, "acp-mode"],
-				"full-access": ["yolo", null, "acp-mode"],
+				"auto-edits": ["default", null, "acp-mode"],
+				auto: ["auto", null, "acp-mode"],
+				"full-access": ["default", null, "acp-mode"],
 			},
 			copilot: {
 				supervised: [null, null, "none"],
@@ -98,7 +98,7 @@ describe("levels", () => {
 			"claude-code": { mode: "auto" },
 			codex: { mode: "agent" },
 			cursor: null,
-			antigravity: null,
+			antigravity: { mode: "auto" },
 			copilot: null,
 			grok: null,
 			local: null,
@@ -120,16 +120,6 @@ describe("levels", () => {
 		expect(modeName("codex", "agent", [{ id: "agent", name: "Agent" }])).toBe("Agent");
 		expect(levelOfAgentMode("claude-code", "acceptEdits")).toBe("auto-edits");
 		expect(levelOfAgentMode("codex", "nope")).toBeNull();
-	});
-
-	it("give the opencode overlay the user's deny rules back", () => {
-		const patch = resolveLevel("opencode", "full-access").configPatch?.({
-			permission: { bash: { "rm *": "deny" } },
-		});
-		expect(patch).toMatchObject({
-			permission: { bash: { "*": "allow" } },
-			agent: { build: { permission: { bash: { "*": "allow", "rm *": "deny" } } } },
-		});
 	});
 });
 

@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { waitForUi } from "@/test/wait-for-ui";
 import {
 	useBrowserActions,
 	useUpdateBrowserSettings,
@@ -96,12 +97,10 @@ it.each([
 	async ({ server, run, title }) => {
 		server.mockRejectedValue(new Error("The server said why."));
 		await act(async () => run());
-		await act(async () => {
-			await vi.waitFor(() =>
-				expect(h.toast.mock.calls).toEqual([
-					[{ title, description: "The server said why." }],
-				]),
-			);
-		});
+		await waitForUi(() =>
+			expect(h.toast.mock.calls).toEqual([
+				[{ title, description: "The server said why." }],
+			]),
+		);
 	},
 );

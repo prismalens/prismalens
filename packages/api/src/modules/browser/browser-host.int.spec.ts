@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import type { BrowserStreamEvent } from "@prismalens/contracts";
 import type { CDPSession } from "playwright-core";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, type TestContext, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import * as browserEngine from "./browser-engine.js";
 import { BrowserHostService } from "./browser-host.service.js";
@@ -67,6 +67,85 @@ afterAll(async () => {
 	if (profileDir) rmSync(profileDir, { recursive: true, force: true, maxRetries: 5 });
 	if (site) await new Promise((r) => site.close(r));
 }, 30_000);
+
+describe("BrowserHostService.watch", () => {
+	/** A service whose tabs cast nothing, with `screenshot` standing in for each page's own. */
+	function stillHost(ctx: TestContext, screenshot: (real: () => Promise<Buffer>) => Promise<Buffer>) {
+		const launch = browserEngine.launchEngine;
+		const launchSpy = vi.spyOn(browserEngine, "launchEngine").mockImplementation(async (...args) => {
+			const engine = await launch(...args);
+			if (engine) {
+				vi.spyOn(engine.context, "newCDPSession").mockRejectedValue(new Error("no cast"));
+				const newPage = engine.context.newPage.bind(engine.context);
+				vi.spyOn(engine.context, "newPage").mockImplementation(async () => {
+					const page = await newPage();
+					const real = page.screenshot.bind(page);
+					vi.spyOn(page, "screenshot").mockImplementation((o) => screenshot(() => real(o)));
+					return page;
+				});
+			}
+			return engine;
+		});
+		const dir = mkdtempSync(join(tmpdir(), "pl-browser-watch-"));
+		const host = new BrowserHostService({ setting: { findUnique: async () => null } } as unknown as PrismaService, dir);
+		ctx.onTestFinished(async () => {
+			launchSpy.mockRestore();
+			await host.onModuleDestroy();
+			rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+		}, 30_000);
+		return host;
+	}
+	const within = <T>(ms: number, p: Promise<T>) =>
+		Promise.race([p, new Promise((r) => setTimeout(r, ms, "nothing came"))]);
+
+	it("shows a still page whose cast sends nothing and whose first four captures miss their time (skipped when no Chromium engine is installed)", async (ctx) => {
+		if (skipReason) {
+			ctx.skip(skipReason);
+			return;
+		}
+		let captures = 0;
+		const host = stillHost(ctx, async (real) => {
+			if (++captures <= 4) throw new Error("Timeout 5000ms exceeded");
+			return real();
+		});
+		const tab = await host.openByUser("th-still", base);
+		const ac = new AbortController();
+		const stream = host.watch("th-still", tab.id, ac.signal);
+		try {
+			const frame = await within(20_000, nextEvent(stream, (e) => e.kind === "frame"));
+			expect(frame).toMatchObject({ kind: "frame", width: 1280, height: 800 });
+			expect(captures).toBe(5);
+		} finally {
+			ac.abort();
+		}
+	}, 60_000);
+
+	it("ends for a viewer who leaves while the first capture is still pending, and gives it no frame (skipped when no Chromium engine is installed)", async (ctx) => {
+		if (skipReason) {
+			ctx.skip(skipReason);
+			return;
+		}
+		let finish = (_: Buffer) => {};
+		const pending = new Promise<Buffer>((r) => {
+			finish = r;
+		});
+		const asked = vi.fn(() => pending);
+		const host = stillHost(ctx, asked);
+		const tab = await host.openByUser("th-leaving", base);
+		const ac = new AbortController();
+		const stream = host.watch("th-leaving", tab.id, ac.signal);
+		const seen: string[] = [];
+		const left = (async () => {
+			for await (const e of stream) seen.push(e.kind);
+			return "left";
+		})();
+		await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+		ac.abort();
+		expect(await within(3_000, left)).toBe("left");
+		finish(Buffer.from("late"));
+		expect(new Set(seen)).toEqual(new Set(["tab"]));
+	}, 60_000);
+});
 
 describe("BrowserHostService.resize", () => {
 	it("publishes initial and resized frames without relying on CDP, preserves the resize frame when an old CDP frame arrives, and remembers the size for later tabs (skipped when no Chromium engine is installed)", async (ctx) => {
