@@ -33,7 +33,7 @@ async function run(mode: string, extra: Partial<Options>, env: Record<string, st
 	const events: CanonicalEvent[] = [];
 	for await (const event of runInvestigation({
 		runId: "11111111-1111-4111-8111-111111111111",
-		context: { alerts: [], service: { name: "checkout" } },
+		context: { mode: "service-check", check: { by: "person" } },
 		harness: "opencode",
 		descriptor: {
 			binary: process.execPath,
@@ -76,7 +76,7 @@ describe("a message whose turn never went out", () => {
 			onTurn: async (phase) => {
 				if (phase !== "start") return;
 				starts++;
-				if (starts === 1) steer.send({ text: "second message" }, "queue", undefined, LINE_ID);
+				if (starts === 1) steer.send({ text: "second message", origin: { kind: "person" } }, "queue", undefined, LINE_ID);
 				else stop.abort();
 			},
 		});
@@ -96,7 +96,7 @@ describe("a message whose turn never went out", () => {
 			onTurn: async (phase) => {
 				if (phase !== "start" || sent) return;
 				sent = true;
-				steer.send({ text: "second message" }, "queue", undefined, LINE_ID);
+				steer.send({ text: "second message", origin: { kind: "person" } }, "queue", undefined, LINE_ID);
 			},
 		});
 		expect(prompts).toHaveLength(2);
@@ -116,7 +116,7 @@ describe("a message whose turn never went out", () => {
 			"resume",
 			{
 				signal: stop.signal,
-				resume: { sessionId: "ses_old", text, mode: "queue", messageId: COMMAND_ID },
+				resume: { sessionId: "ses_old", heads: [], text, mode: "queue", messageId: COMMAND_ID },
 				onTurn: async (phase) => {
 					if (phase === "start") stop.abort();
 				},
@@ -129,7 +129,7 @@ describe("a message whose turn never went out", () => {
 });
 
 describe("a resumed command that needs a lead turn first", () => {
-	const resume = { sessionId: "ses_old", text: "/review the diff", mode: "queue", messageId: COMMAND_ID, afterRestart: true } as const;
+	const resume = { sessionId: "ses_old", heads: [], text: "/review the diff", mode: "queue", messageId: COMMAND_ID, afterRestart: true } satisfies Options["resume"];
 
 	it("is recorded after the lead turn, in sequence order too", async () => {
 		const { events, prompts } = await run("resume", { resume }, { FAKE_LOAD_SESSION: "1" });
@@ -161,7 +161,7 @@ it("a retry of a resumed command's lead turn names the command", async () => {
 		"resume",
 		{
 			sleep: async () => {},
-			resume: { sessionId: "ses_old", text: "/review the diff", mode: "queue", messageId: COMMAND_ID, afterRestart: true },
+			resume: { sessionId: "ses_old", heads: [], text: "/review the diff", mode: "queue", messageId: COMMAND_ID, afterRestart: true },
 		},
 		{ FAKE_LOAD_SESSION: "1", FAKE_RATE_LIMIT_ON: RESTART_NOTE },
 	);
@@ -180,11 +180,11 @@ it("a retry of a queued message's turn names that message, not the follow-up bef
 		{
 			steer: steer.port,
 			sleep: async () => {},
-			resume: { sessionId: "ses_old", text: "carry on", mode: "queue", messageId: COMMAND_ID },
+			resume: { sessionId: "ses_old", heads: [], text: "carry on", mode: "queue", messageId: COMMAND_ID },
 			onTurn: async (phase) => {
 				if (phase !== "start" || queued) return;
 				queued = true;
-				steer.send({ text: "second message" }, "queue", undefined, LINE_ID);
+				steer.send({ text: "second message", origin: { kind: "person" } }, "queue", undefined, LINE_ID);
 			},
 		},
 		{ FAKE_LOAD_SESSION: "1", FAKE_RATE_LIMIT_ON: "second message" },
