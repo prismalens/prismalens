@@ -1047,24 +1047,28 @@ describe("UpdateService races at the last turn count", () => {
 	it("refuses Install when idle with CONFLICT when an install starts during its last turn count, and keeps no hold", async () => {
 		const g = gate();
 		let counts = 0;
+		let live = 0;
 		const { s, installer } = service({
 			running: () => {
 				counts += 1;
 				if (counts === 3) g.arm();
-				return g.count(0);
+				return g.count(live);
 			},
-			spawn: fakeInstaller(0, () => {}),
+			spawn: fakeInstaller(1),
 		});
 		const held = s.install(NEXT, true, "idle");
 		await g.at;
 		expect(await s.install(NEXT, true)).toMatchObject({ phase: "downloading", version: NEXT });
+		live = 1;
 		g.release(1);
 		await expect(held).rejects.toMatchObject({
 			code: "CONFLICT",
 			message: "An install is already under way.",
 		});
 		expect(installer).toHaveBeenCalledOnce();
-		expect((await s.aboutFor(true)).update.install?.idleFor).toBeUndefined();
+		// About hides a hold while an install runs, so look once the failed one has ended.
+		expect(await settled(s)).toMatchObject({ phase: "failed" });
+		expect((await s.aboutFor(true)).update.install).toStrictEqual({ available: true, liveTurns: 1 });
 	});
 
 	it("refuses an install when the channel changes during its last turn count", async () => {
