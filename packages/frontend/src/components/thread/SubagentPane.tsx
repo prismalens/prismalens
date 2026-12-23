@@ -104,6 +104,7 @@ export function SubagentPane({
 		title: agent.title,
 		target: `${runId}:${agent.sessionId}`,
 		onContinue: async () => {
+			if (cancel.isError) cancel.reset();
 			const { investigationId } = await continued.mutateAsync({
 				id: runId,
 				sessionId: agent.sessionId,
@@ -184,9 +185,10 @@ export function SubagentPane({
 								size="sm"
 								variant="secondary"
 								disabled={cancel.isPending || cancel.isSuccess}
-								onClick={() =>
-									cancel.mutate({ id: runId, sessionId: agent.sessionId })
-								}
+								onClick={() => {
+									if (continued.isError) continued.reset();
+									cancel.mutate({ id: runId, sessionId: agent.sessionId });
+								}}
 								data-testid="subagent-cancel"
 							>
 								{cancel.isSuccess ? "Cancelling" : "Cancel"}
