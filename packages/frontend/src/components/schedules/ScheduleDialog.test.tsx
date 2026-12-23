@@ -261,6 +261,21 @@ describe("ScheduleDialog (#979)", () => {
 		expect(document.body.textContent).toContain("back within 1 hour.");
 	});
 
+	it("Duplicate keeps the source's Fast, and a schedule with no speed picked saves null", async () => {
+		await render({ copyOf: { ...source, fast: true } as Schedule });
+		await send();
+		expect(create).toHaveBeenLastCalledWith(
+			expect.objectContaining({ harness: "claude-code", fast: true }),
+		);
+		act(() => root.unmount());
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		await render({ copyOf: source });
+		await send();
+		expect(create).toHaveBeenLastCalledWith(
+			expect.objectContaining({ harness: "claude-code", fast: null }),
+		);
+	});
+
 	it("Duplicate keeps the source's effort, catch-up window, subject and When it asks", async () => {
 		await render({
 			copyOf: { ...source, whenAsks: "wait" } as Schedule,

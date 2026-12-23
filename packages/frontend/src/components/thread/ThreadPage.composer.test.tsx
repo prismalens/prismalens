@@ -631,6 +631,33 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 		expect(sent).toEqual({ accessLevel: "full-access" });
 	});
 
+	it("on a finished thread sends a Fast pick as fast true", async () => {
+		finished();
+		await render();
+		await act(async () => q("agent-picker")?.click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const fast = q("speed-fast");
+		if (!fast) throw new Error("the panel did not open");
+		await act(async () => fast.click());
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "fix it");
+		await act(async () => q("composer-send")?.click());
+
+		expect(sendMessage).toHaveBeenCalledTimes(1);
+		const options = sendMessage.mock.calls[0]?.[2] as {
+			to?: object;
+			fields?: object;
+		};
+		const { draftScope: _scope, ...sent } = {
+			...options.to,
+			...options.fields,
+		} as Record<string, unknown>;
+		expect(sent).toEqual({ fast: true });
+	});
+
 	it('while the run is active is locked and says "The agent is working. Change it when the turn ends."', async () => {
 		await render();
 		const chip = q("access-chip");
