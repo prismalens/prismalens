@@ -563,6 +563,20 @@ export class ThreadsService {
 				createdAt: now,
 			})),
 		});
+		// Read to its end, so it opens on the result with no "new since" line.
+		const { eventGeneration, eventOrdinal } =
+			await tx.investigation.findUniqueOrThrow({
+				where: { id },
+				select: { eventGeneration: true, eventOrdinal: true },
+			});
+		await tx.threadRead.create({
+			data: {
+				investigationId: id,
+				generation: eventGeneration,
+				ordinal: eventOrdinal,
+				readAt: now,
+			},
+		});
 		await this.dispatch.holdThreadJob(run, tx);
 	}
 
