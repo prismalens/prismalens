@@ -22,6 +22,7 @@ import {
 	createWorkspace,
 	unblockedBranch,
 	gitEnv,
+	lostWorktree,
 	releaseWorkspace,
 	removeOrphanWorktree,
 	resolveWorkspacePolicy,
@@ -274,6 +275,21 @@ describe("releaseWorkspace retention", () => {
 		expect(existsSync(ws.dir)).toBe(false);
 	}, 60_000);
 
+	it("keep-days keeps a commit made only on its own branch, whatever the branch prefix", async () => {
+		const policy: WorkspacePolicy = { ...POLICY, retention: { kind: "keep-days", days: 2 } };
+		const named = (name: string): WorkspacePolicy => ({ ...policy, branch: { kind: "named", name } });
+		const made = [await create("k1", named("team/fix-k1")), await create("k2", named("pl/fix-k2"))];
+		// Distinct messages: two empty commits made in the same second would be the same commit.
+		for (const ws of made) sh(ws.dir, "commit", "-q", "--allow-empty", "-m", `work in ${ws.dir}`);
+		await releaseWorkspace({ ...owner, id: "k1", policy });
+		await releaseWorkspace({ ...owner, id: "k2", policy });
+		const recs = await sweepWorkspaces({ ...owner, policy, isLive: () => false, now: new Date(Date.now() + 3 * 86_400_000) });
+		expect(recs.map((r) => [r.id, r.removed]).sort()).toEqual([
+			["k1", false],
+			["k2", false],
+		]);
+	}, 60_000);
+
 	it("keep-until-resolved keeps until the incident is resolved", async () => {
 		const policy: WorkspacePolicy = { ...POLICY, retention: { kind: "keep-until-resolved" } };
 		await create("c6", policy);
@@ -298,6 +314,27 @@ describe("releaseWorkspace retention", () => {
 		expect(existsSync(join(owner.parentDir, "pl-k2"))).toBe(true);
 		expect(existsSync(join(owner.parentDir, "pl-k3"))).toBe(true);
 	}, 90_000);
+
+	it("a sweep evicts over the cap with the teardown of the workspace it removes", async () => {
+		const policy: WorkspacePolicy = { ...POLICY, method: "clone", retention: { kind: "keep-until-resolved" }, keptPerProject: 9 };
+		for (const id of ["v1", "v2"]) {
+			await create(id, policy);
+			await releaseWorkspace({ ...owner, id, policy });
+			await new Promise((r) => setTimeout(r, 20));
+		}
+		const recs = await sweepWorkspaces({
+			...owner,
+			policy: (_project, id) => ({
+				...policy,
+				keptPerProject: 1,
+				...(id === "v1" ? { teardown: both(nodeCmd("process.exit(0)")) } : {}),
+			}),
+			isLive: () => false,
+			isResolved: () => false,
+		});
+		const evicted = recs.filter((r) => r.removed);
+		expect(evicted.map((r) => [r.id, r.reason, r.teardown?.status])).toEqual([["v1", "over-cap", "ok"]]);
+	}, 60_000);
 
 	it("re-checks changes after teardown, and keeps what the teardown left", async () => {
 		const policy: WorkspacePolicy = {
@@ -545,4 +582,18 @@ describe("removeOrphanWorktree", () => {
 		expect(head).not.toBe(commit);
 		expect(result?.removed ?? false).toBe(false);
 	}, 60_000);
+});
+
+describe("lostWorktree", () => {
+	it("names the branch git no longer lists a worktree for, and null for one that is gone too", async () => {
+		sh(repo, "branch", "pl/work");
+		const dir = join(root, "nowhere");
+		expect(await lostWorktree(repo, dir, "pl/work")).toEqual({ branch: "pl/work", head: commit });
+		expect(await lostWorktree(repo, dir, "pl")).toBeNull();
+		expect(await lostWorktree(repo, dir)).toBeNull();
+	});
+
+	it("fails when git cannot list the worktrees, instead of finding none", async () => {
+		await expect(lostWorktree(root, join(root, "nowhere"))).rejects.toThrow(/not a git repository/);
+	});
 });

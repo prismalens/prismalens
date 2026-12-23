@@ -43,13 +43,9 @@ vi.mock("@/lib/api/hooks", async (importOriginal) => {
 	});
 	return {
 		...(await importOriginal<typeof import("@/lib/api/hooks")>()),
-		useServices: () => ({ data: { data: [] } }),
 		useRepositories,
 		useAllRepositories: useRepositories,
 		useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
-		useCreateIncident: () => ({ mutateAsync: vi.fn() }),
-		useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
-		useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
 	};
 });
 vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
@@ -115,7 +111,6 @@ vi.mock("@/components/usage/UsageLimitsPanel", async (importOriginal) => ({
 	>()),
 	ComposerUsageRing: () => null,
 }));
-vi.mock("./HomeHandover", () => ({ HomeHandover: () => null }));
 vi.mock("@/components/shell/RestartNotice", () => ({
 	RestartNotice: () => null,
 }));

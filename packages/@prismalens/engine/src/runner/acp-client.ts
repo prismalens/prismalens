@@ -6,7 +6,6 @@ import type {
 	InitializeResponse,
 	LoadSessionResponse,
 	NewSessionResponse,
-	RequestPermissionRequest,
 	SessionUpdate,
 	StopReason,
 	ToolCallStatus,
@@ -21,7 +20,6 @@ import type {
 	Artifact,
 	AskWhy,
 	PermissionAskOutcome,
-	RecordedFinding,
 	RunFailure,
 	TurnUsage,
 } from "@prismalens/contracts/schemas";
@@ -112,8 +110,6 @@ export type AcpStreamItem =
 	| { kind: "nudge" }
 	/** The run's gateway saw the agent call one of PrismaLens's tools (#848). */
 	| { kind: "harness_tool_call"; call: GatewayCall }
-	/** The agent recorded evidence or a hypothesis through the gateway (#930). */
-	| { kind: "harness_finding"; finding: RecordedFinding }
 	/** The agent published an HTML artifact through the gateway (#871). */
 	| { kind: "harness_artifact"; artifact: Artifact }
 	/** The agent asked a question or for input through `elicitation/create` (#1024). */
@@ -514,6 +510,37 @@ export function offeredModels(
 	return out;
 }
 
+/**
+ * The legacy unstable `models` field of a `session/new` or `session/load` answer, which an
+ * agent with no `model` config option may send; selected with `session/set_model`.
+ */
+export function legacyModels(
+	answer: unknown,
+): { current: string | null; available: AcpOfferedModel[] } | null {
+	const field = (answer as { models?: unknown } | null)?.models as
+		| { currentModelId?: unknown; availableModels?: unknown }
+		| undefined;
+	if (!field || !Array.isArray(field.availableModels)) return null;
+	const available = (
+		field.availableModels as Array<Record<string, unknown>>
+	).flatMap((m) =>
+		typeof m?.modelId === "string" && m.modelId
+			? [
+					{
+						id: m.modelId,
+						name: typeof m.name === "string" && m.name ? m.name : m.modelId,
+					},
+				]
+			: [],
+	);
+	if (!available.length) return null;
+	return {
+		current:
+			typeof field.currentModelId === "string" ? field.currentModelId : null,
+		available,
+	};
+}
+
 /** A permission mode as the agent's own ACP list names it (#673 w21). */
 export interface AcpOfferedMode {
 	id: string;
@@ -646,6 +673,76 @@ export function offeredEffort(
 	return null;
 }
 
+/** One config option as the agent lists it: a choice from a list, or on/off. */
+export type AcpOfferedOption = {
+	id: string;
+	name: string;
+	description?: string;
+	category?: string;
+} & (
+	| {
+			type: "select";
+			value: string | null;
+			choices: { id: string; name: string; description?: string }[];
+	  }
+	| { type: "boolean"; value: boolean }
+);
+
+/**
+ * Every config option the agent lists, except its model picker, which `offeredModels` reads.
+ * An option of an unknown shape is skipped, never fatal.
+ */
+export function offeredOptions(
+	configOptions: NewSessionResponse["configOptions"] | unknown,
+): AcpOfferedOption[] {
+	if (!Array.isArray(configOptions)) return [];
+	const named = (id: string, o: Record<string, unknown>) => ({
+		id,
+		name: typeof o.name === "string" && o.name ? o.name : id,
+		...(typeof o.description === "string" && o.description
+			? { description: o.description }
+			: {}),
+	});
+	return (configOptions as Array<Record<string, unknown>>).flatMap(
+		(option): AcpOfferedOption[] => {
+			if (typeof option?.id !== "string" || option.category === "model")
+				return [];
+			const base = {
+				...named(option.id, option),
+				...(typeof option.category === "string"
+					? { category: option.category }
+					: {}),
+			};
+			if (option.type === "boolean")
+				return typeof option.currentValue === "boolean"
+					? [{ ...base, type: "boolean", value: option.currentValue }]
+					: [];
+			if (option.type !== "select" || !Array.isArray(option.options)) return [];
+			const choices = (option.options as Array<Record<string, unknown>>)
+				.flatMap((e) =>
+					Array.isArray(e?.options)
+						? (e.options as Array<Record<string, unknown>>)
+						: [e],
+				)
+				.flatMap((o) =>
+					typeof o?.value === "string" ? [named(o.value, o)] : [],
+				);
+			if (!choices.length) return [];
+			return [
+				{
+					...base,
+					type: "select",
+					value:
+						typeof option.currentValue === "string"
+							? option.currentValue
+							: null,
+					choices,
+				},
+			];
+		},
+	);
+}
+
 /** The id of the `select` option in `category`; null when the harness offers none. */
 export function optionIdOf(
 	configOptions: NewSessionResponse["configOptions"] | unknown,
@@ -663,11 +760,12 @@ export function optionIdOf(
 function currentValueOf(
 	configOptions: unknown,
 	configId: string,
-): string | null {
+): string | boolean | null {
 	if (!Array.isArray(configOptions)) return null;
 	for (const option of configOptions as Array<Record<string, unknown>>) {
 		if (option?.id === configId)
-			return typeof option.currentValue === "string"
+			return typeof option.currentValue === "string" ||
+				typeof option.currentValue === "boolean"
 				? option.currentValue
 				: null;
 	}
@@ -687,6 +785,8 @@ export type PromptPart =
 			size?: number;
 	  };
 
+const STOPPED_SETUP = "cancelled while the session was being set up";
+
 export class AcpSession {
 	private readonly launcher: HarnessLauncher;
 	private readonly ownsLauncher: boolean;
@@ -705,6 +805,8 @@ export class AcpSession {
 	private wake: (() => void) | null = null;
 	private closed = false;
 	private closing?: Promise<void>;
+	/** Stop was asked: no further setup request is sent. */
+	private stopped = false;
 	private exitMessage: string | null = null;
 	private readonly stderrChunks: string[] = [];
 	private readonly driftSeen = new Set<string>();
@@ -726,6 +828,10 @@ export class AcpSession {
 	effort: AcpOfferedEffort | null = null;
 	/** The id of the `model` config option; null when the harness offers none. */
 	modelOptionId: string | null = null;
+	/** How `setModel` selects: the `model` config option, else the legacy `session/set_model`. */
+	modelVia: "config" | "legacy" | null = null;
+	/** The legacy `models` field the session last opened with. */
+	private legacy: ReturnType<typeof legacyModels> = null;
 	/** `initialize` advertised `promptCapabilities.image` (R4.3). */
 	takesImages = false;
 	/** `initialize` advertised `sessionCapabilities.additionalDirectories` (#918, #1024). */
@@ -992,6 +1098,7 @@ export class AcpSession {
 					this.reopenMs = Date.now() - started;
 				})) as Partial<LoadSessionResponse> | typeof FELL_BACK | null;
 			if (loaded !== FELL_BACK) {
+				this.legacy = legacyModels(loaded);
 				this.takeOptions(loaded?.configOptions);
 				this.modes = offeredModes(loaded);
 				return;
@@ -1010,6 +1117,7 @@ export class AcpSession {
 			throw new Error("ACP session/new returned no sessionId");
 		if (this.reopen === "fresh") this.reopenMs = Date.now() - started;
 		this.currentSessionId = session.sessionId;
+		this.legacy = legacyModels(session);
 		this.takeOptions(session.configOptions);
 		this.modes = offeredModes(session);
 	}
@@ -1068,6 +1176,7 @@ export class AcpSession {
 				return fail("the fork returned no session");
 			forked = answer.sessionId;
 		} catch (e) {
+			if (e instanceof OpenStopped) throw e;
 			return fail(
 				`the fork failed: ${e instanceof Error ? e.message : String(e)}`,
 			);
@@ -1101,6 +1210,7 @@ export class AcpSession {
 			);
 		if (last.text.trim() !== fork.tail.text.trim())
 			return fail("the fork's last message is not the one recorded");
+		this.legacy = legacyModels(loaded);
 		this.takeOptions(loaded?.configOptions);
 		this.modes = offeredModes(loaded);
 		return true;
@@ -1151,23 +1261,72 @@ export class AcpSession {
 		this.servedModel = selectedModel(options);
 		this.effort = offeredEffort(options);
 		this.modelOptionId = optionIdOf(options, "model");
+		this.modelVia = this.modelOptionId
+			? "config"
+			: this.legacy
+				? "legacy"
+				: null;
+		// The config option wins when both are sent, so a list is never doubled.
+		if (this.modelVia === "legacy" && this.legacy) {
+			this.models = this.legacy.available;
+			this.servedModel = this.legacy.current;
+		}
+	}
+
+	/**
+	 * Selects `model` the way the session listed it. Answers the model the agent then
+	 * serves; null when it refused or offers no way to select one.
+	 */
+	async setModel(model: string): Promise<string | null> {
+		if (
+			this.modelVia === "legacy" &&
+			!this.legacy?.available.some((m) => m.id === model)
+		)
+			return null;
+		if (this.servedModel === model && this.modelVia) return model;
+		if (this.modelVia === "config" && this.modelOptionId) {
+			const took = await this.setConfigOption(this.modelOptionId, model);
+			return typeof took === "string" ? took : null;
+		}
+		if (this.modelVia !== "legacy" || !this.currentSessionId) return null;
+		const ok = await this.request(
+			"session/set_model",
+			{ sessionId: this.currentSessionId, modelId: model },
+			this.config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
+		).then(
+			() => true,
+			(err: unknown) => {
+				if (err instanceof AcpRpcError) return false;
+				throw err;
+			},
+		);
+		if (!ok) return null;
+		this.servedModel = model;
+		if (this.legacy) this.legacy = { ...this.legacy, current: model };
+		return model;
 	}
 
 	/**
 	 * `session/set_config_option` (R4.2). Answers the option's `currentValue`
 	 * from the harness's reply, the proof of what it took; null when the reply
 	 * carries no such option or the agent refused the value as invalid params
-	 * (#1171). The caller refuses anything but the asked value.
+	 * (#1171). The caller refuses anything but the asked value. An on/off option takes
+	 * `true` or `false`, which ACP marks with `type: "boolean"`.
 	 */
 	async setConfigOption(
 		configId: string,
-		value: string,
-	): Promise<string | null> {
+		value: string | boolean,
+	): Promise<string | boolean | null> {
 		if (!this.currentSessionId)
 			throw new Error("setConfigOption before open()");
 		const answer = (await this.request(
 			"session/set_config_option",
-			{ sessionId: this.currentSessionId, configId, value },
+			{
+				sessionId: this.currentSessionId,
+				configId,
+				...(typeof value === "boolean" ? { type: "boolean" } : {}),
+				value,
+			},
 			this.config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
 		).catch((err: unknown) => {
 			if (err instanceof AcpRpcError && err.code === INVALID_PARAMS)
@@ -1322,9 +1481,15 @@ export class AcpSession {
 					!failure &&
 					err.code !== -32000 &&
 					err.code !== -32800;
+				// Every reader past here knows a sign-in by its words, so the code's meaning goes into them.
+				const signedOut =
+					err instanceof AcpRpcError &&
+					!failure &&
+					err.code === -32000 &&
+					!/authentication required|auth_required/i.test(said);
 				this.push({
 					kind: "error",
-					message: said,
+					message: signedOut ? `Authentication required: ${said}` : said,
 					...(failure ? { failure } : {}),
 					...(refused ? { refused: true as const } : {}),
 				});
@@ -1365,14 +1530,15 @@ export class AcpSession {
 	 */
 	stop(reason?: unknown): void {
 		this.cancel(reason);
-		// A reopen the agent never answers would otherwise hold Stop until the init timeout.
-		// Its pending entry, not the replay flag: a replay marker clears `loading` before the answer.
-		const opening = this.pending.get(this.loadRequestId);
-		if (opening) {
-			this.pending.delete(this.loadRequestId);
-			opening.reject(new OpenStopped("cancelled while the session reopened"));
+		this.stopped = true;
+		if (!this.turnOpen) {
+			// A setup request the agent never answers would otherwise hold Stop until the init timeout.
+			const waiting = [...this.pending.values()];
+			this.pending.clear();
+			for (const p of waiting) p.reject(new OpenStopped(STOPPED_SETUP));
+			return;
 		}
-		if (!this.turnOpen || this.cancelTimer) return;
+		if (this.cancelTimer) return;
 		this.cancelTimer = clock.setTimeout(() => {
 			this.cancelTimer = null;
 			if (!this.turnOpen || this.closed) return;
@@ -1462,7 +1628,7 @@ export class AcpSession {
 	inject(
 		item: Extract<
 			AcpStreamItem,
-			{ kind: "harness_tool_call" | "harness_finding" | "harness_artifact" }
+			{ kind: "harness_tool_call" | "harness_artifact" }
 		>,
 	): void {
 		this.push(item);
@@ -1520,6 +1686,8 @@ export class AcpSession {
 		params: Record<string, unknown>,
 		timeoutMs: number | undefined,
 	): Promise<unknown> {
+		if (this.stopped && !this.turnOpen)
+			return Promise.reject(new OpenStopped(STOPPED_SETUP));
 		return new Promise<unknown>((resolve, reject) => {
 			const id = this.nextId++;
 			const timer =

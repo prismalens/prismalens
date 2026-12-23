@@ -1,0 +1,7 @@
+- 'heading "PR files: the host''s list, one patch open, one too large to show" [level=2]'
+- list:
+  - listitem:
+    - button "src/orders/query.ts Modified +2 −1" [expanded]
+    - region "Changes to src/orders/query.ts, read-only":
+      - code: "1 2 2 3 import { db } from './db'; const q = db.orders.find(); const q = db.orders.find().orderBy('createdAt'); export default q;"
+  - listitem: /pnpm-lock\.yaml Too large to show \+\d+ −\d+/

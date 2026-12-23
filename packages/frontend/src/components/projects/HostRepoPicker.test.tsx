@@ -13,10 +13,12 @@ const { useHostRepositoriesMock } = vi.hoisted(() => ({
 	useHostRepositoriesMock: vi.fn(),
 }));
 
+vi.mock("@/lib/api/hooks/use-sources-orpc", () => ({
+	useHostImages: () => true,
+}));
 vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
 	useHostRepositories: (host: string | null, search: string) =>
 		useHostRepositoriesMock(host, search),
-	useHostImages: () => true,
 }));
 
 vi.mock("@/components/settings/SourceConnectDialog", () => ({

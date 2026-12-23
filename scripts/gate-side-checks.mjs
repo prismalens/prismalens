@@ -33,7 +33,8 @@
  *              linked from $XDG_RUNTIME_DIR, memory-capped.
  *   optout     (Linux) `pl service install` under DO_NOT_TRACK=1 keeps it in
  *              the unit and sends nothing; after a Settings opt-out and
- *              `pl service restart`, closing an incident sends nothing (#1243).
+ *              `pl service restart`, saving a git host token sends nothing,
+ *              though it sends integration_configured when on (#1243).
  *
  * PostHog and the GitHub releases endpoint are never reached: a preload
  * (NODE_OPTIONS=--import) points fetch() for those hosts at a local stub,
@@ -892,14 +893,13 @@ async function checkReset() {
 			);
 			return page.body.data;
 		};
-		const incidents = await list("/api/incidents");
 		const investigations = await list("/api" + THREAD_RECORDS_PATH);
 		assert(
-			incidents.length === 0 && investigations.length === 0,
-			`not clean: ${incidents.length} incidents, ${investigations.length} investigations`,
+			investigations.length === 0,
+			`not clean: ${investigations.length} investigations`,
 		);
 		await p.stop();
-		return `reset during a running run → 409 "queued or running", thread kept; ${delays.length} races (${outcomes.join(", ")}), no 5xx, no admitted thread lost; final reset leaves 0 incidents, 0 runs`;
+		return `reset during a running run → 409 "queued or running", thread kept; ${delays.length} races (${outcomes.join(", ")}), no 5xx, no admitted thread lost; final reset leaves 0 runs`;
 	} catch (err) {
 		const code = err?.cause?.code ? ` (${err.cause.code})` : "";
 		throw new Error(
@@ -1278,17 +1278,30 @@ async function checkOptOut() {
 			`the service sent no ${event}: ${JSON.stringify(since(from))}`,
 		);
 	};
-	const closeIncident = async (call, serviceId, title) => {
-		const made = await call("/api/incidents", {
+	// Saving a git host token is a person's own action that sends integration_configured when on.
+	let integrationId = null;
+	const addToken = async (call, label) => {
+		if (!integrationId) {
+			const i = await call("/api/integrations", {
+				method: "POST",
+				body: JSON.stringify({
+					templateId: "git-host-token",
+					label: "Git host",
+				}),
+			});
+			assert(i.status < 300, `POST /api/integrations ${i.status}`);
+			integrationId = i.body.id;
+		}
+		const r = await call("/api/integrations/connections", {
 			method: "POST",
-			body: JSON.stringify({ title, serviceId }),
+			body: JSON.stringify({
+				integrationId,
+				label,
+				credentials: { token: "gate-token" },
+				connectionConfig: { host: "github.com" },
+			}),
 		});
-		assert(made.status < 300, `POST /api/incidents ${made.status}`);
-		const r = await call(`/api/incidents/${made.body.id}`, {
-			method: "PATCH",
-			body: JSON.stringify({ status: "closed" }),
-		});
-		assert(r.status < 300, `PATCH /api/incidents closed ${r.status}`);
+		assert(r.status < 300, `POST /api/integrations/connections ${r.status}`);
 	};
 
 	// Choose on first, so the service's own boots may send. Under DO_NOT_TRACK this app can't send, so
@@ -1332,13 +1345,9 @@ async function checkOptOut() {
 		await install({});
 		await sent("install_active", atOn);
 		const call = api(base, await pairOperator(sb, base));
-		const project = await call("/api/services", {
-			method: "POST",
-			body: JSON.stringify({ name: "gate-optout" }),
-		});
-		assert(project.status < 300, `POST /api/services ${project.status}`);
-		await closeIncident(call, project.body.id, "gate opt-out: on");
-		await sent("incident_closed", atOn);
+		const atToken = mark();
+		await addToken(call, "on");
+		await sent("integration_configured", atToken);
 
 		const off = await call("/api/settings/telemetry", {
 			method: "PUT",
@@ -1356,7 +1365,7 @@ async function checkOptOut() {
 		);
 		await healthy();
 		const after = api(base, await pairOperator(sb, base));
-		await closeIncident(after, project.body.id, "gate opt-out: off");
+		await addToken(after, "off");
 		await sleep(5000);
 		assert(
 			since(atOff).length === 0,
@@ -1368,7 +1377,7 @@ async function checkOptOut() {
 				settings.body?.recentlySent?.length === 0,
 			`Settings after the restart: ${JSON.stringify(settings.body).slice(0, 300)}`,
 		);
-		return "unit installed under DO_NOT_TRACK=1 keeps it and sent 0; without it install_active and incident_closed arrive; opted out in Settings, restarted, closed an incident: 0 sent, Recently sent empty";
+		return "unit installed under DO_NOT_TRACK=1 keeps it and sent 0; without it install_active and integration_configured arrive; opted out in Settings, restarted, saved a token: 0 sent, Recently sent empty";
 	} finally {
 		await pl(["service", "uninstall"]);
 		await run(systemctl, ["--user", "stop", UNIT], env);

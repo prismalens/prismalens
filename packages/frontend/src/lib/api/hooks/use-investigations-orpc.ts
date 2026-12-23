@@ -22,7 +22,6 @@ import { useRef } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { resumeFailed } from "@/lib/restart";
 import { orpc } from "../orpc-client";
-import { incidentKeys } from "./use-incidents-orpc";
 
 /**
  * Query key factory for investigations
@@ -34,8 +33,6 @@ export const investigationKeys = {
 		orpc.investigations.list.key({ input: filters }),
 	detail: (id: string) => orpc.investigations.get.key({ input: { id } }),
 	status: (id: string) => orpc.investigations.getStatus.key({ input: { id } }),
-	byIncident: (incidentId: string) =>
-		orpc.investigations.list.key({ input: { incidentId } }),
 };
 
 /**
@@ -84,38 +81,6 @@ export function useInvestigationStatus(
 }
 
 /**
- * Fetch investigations for a specific incident
- */
-export function useInvestigationsByIncident(incidentId: string) {
-	return useQuery({
-		...orpc.investigations.list.queryOptions({
-			input: { incidentId },
-		}),
-		enabled: !!incidentId,
-		staleTime: INVESTIGATION_STALE_TIME,
-	});
-}
-
-/**
- * Create (start) a new investigation
- */
-export function useCreateInvestigation() {
-	const queryClient = useQueryClient();
-
-	return useMutation({
-		...orpc.investigations.create.mutationOptions(),
-		onSuccess: (investigation) => {
-			queryClient.invalidateQueries({ queryKey: investigationKeys.lists() });
-			if (investigation.incidentId) {
-				queryClient.invalidateQueries({
-					queryKey: investigationKeys.byIncident(investigation.incidentId),
-				});
-			}
-		},
-	});
-}
-
-/**
  * Cancel an investigation
  */
 export function useCancelInvestigation() {
@@ -152,7 +117,6 @@ export function useResumeInvestigation(
 					queryKey: investigationKeys.detail(id),
 				}),
 				queryClient.invalidateQueries({ queryKey: investigationKeys.lists() }),
-				queryClient.invalidateQueries({ queryKey: incidentKeys.all() }),
 				queryClient.invalidateQueries({ queryKey: orpc.threads.feed.key() }),
 			]),
 	});

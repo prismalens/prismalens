@@ -1,0 +1,6 @@
+- text: "Delivery: resumed"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, continued the run/
+      - paragraph: Check whether the orders index still exists.

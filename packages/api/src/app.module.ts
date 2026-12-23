@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type DynamicModule, Module } from "@nestjs/common";
+import { type DynamicModule, HttpException, Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD, REQUEST } from "@nestjs/core";
 import { EventEmitterModule } from "@nestjs/event-emitter";
@@ -73,20 +73,16 @@ import { HealthModule } from "./infrastructure/health/health.module.js";
 // Feature modules
 import { AttentionModule } from "./modules/attention/attention.module.js";
 import { BrowserModule } from "./modules/browser/browser.module.js";
-import { EventsModule } from "./modules/events/events.module.js";
 import { ImagesModule } from "./modules/images/images.module.js";
-import { IncidentsModule } from "./modules/incidents/incidents.module.js";
 import { IntegrationsModule } from "./modules/integrations/integrations.module.js";
 import { InvestigationsModule } from "./modules/investigations/investigations.module.js";
 import { OpenAPIModule } from "./modules/openapi/openapi.module.js";
 import { PushModule } from "./modules/push/push.module.js";
 import { RepositoriesModule } from "./modules/repositories/repositories.module.js";
 import { SchedulesModule } from "./modules/schedules/schedules.module.js";
-import { ServicesModule } from "./modules/services/services.module.js";
 import { TerminalModule } from "./modules/terminal/terminal.module.js";
 import { ThreadTreeModule } from "./modules/thread-tree/thread-tree.module.js";
 import { ThreadsModule } from "./modules/threads/threads.module.js";
-import { TimelineModule } from "./modules/timeline/timeline.module.js";
 import { UsageModule } from "./modules/usage/usage.module.js";
 import { WakesModule } from "./modules/wakes/wakes.module.js";
 import { resolveServiceVersion } from "./shared/utils/service-version.js";
@@ -120,9 +116,9 @@ const orpcLogger = new Logger({ context: "oRPC" });
 				interceptors: [
 					onError((error) => {
 						// Client errors are not server errors; avoid logging them with a stack trace.
-						if (error instanceof ORPCError && error.status < 500) {
+						if (error instanceof ORPCError && error.status < 500) return;
+						if (error instanceof HttpException && error.getStatus() < 500)
 							return;
-						}
 						// Log oRPC errors for debugging
 						orpcLogger.error(`oRPC Error: ${error.message}`, error);
 					}),
@@ -177,15 +173,11 @@ const orpcLogger = new Logger({ context: "oRPC" });
 		...staticModule(),
 
 		// Feature modules (incident-centric architecture)
-		EventsModule, // Raw event ingestion
 		SchedulesModule, // Scheduled tasks (#979)
 		WakesModule, // Wakes and the session lifecycle (#1024)
-		ServicesModule, // Service catalog
 		RepositoriesModule, // Repository management
 		ImagesModule, // The one image proxy (#1024 E)
-		IncidentsModule, // Incident management (primary entity)
 		InvestigationsModule, // AI investigation (replaces AnalysisModule)
-		TimelineModule, // Incident timeline
 		TerminalModule, // host-only shells (#931)
 		ThreadsModule, // project, service and no-subject threads (#1020)
 		ThreadTreeModule, // threads that start threads (#1024)
@@ -193,7 +185,7 @@ const orpcLogger = new Logger({ context: "oRPC" });
 		UsageModule, // the Usage view and keyboard remaps (#1101)
 		PushModule, // phone push (#859)
 		AttentionModule, // read state, away view, notifications (#1101)
-		IntegrationsModule, // External tool integrations (GitHub, Prometheus)
+		IntegrationsModule, // git host sign-ins and stored tokens
 		OpenAPIModule, // OpenAPI spec and documentation
 	],
 	controllers: [AppController],

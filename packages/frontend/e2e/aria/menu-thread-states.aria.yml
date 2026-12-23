@@ -1,0 +1,7 @@
+- text: "@ threads, each with its status"
+- listbox "Suggestions":
+  - group "Threads":
+    - text: ""
+    - option "Checkout p99 after deploy Working Open" [selected]
+    - option "Pool size review Question Open"
+    - option /Payments \d+[hmsp]+ Failed Open/

@@ -3,8 +3,8 @@
 
 import type { Artifact } from "@prismalens/contracts";
 import { fitsArtifactHtml } from "@prismalens/contracts/schemas";
-import { Maximize2 } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { Download, Maximize2 } from "lucide-react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Block } from "@/components/kit/Block";
 import { artifactSourceBlock } from "@/components/run/artifact.blocks";
 import { Hint } from "@/components/shared/Hint";
@@ -15,7 +15,16 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { saveHtml } from "@/lib/download";
 import { formatClock } from "@/lib/format-time";
+import {
+	frameDoc,
+	leftOutText,
+	pageFileName,
+	type StaticPage,
+	savedPage,
+	staticPage,
+} from "@/lib/static-page";
 import { cn } from "@/lib/utils";
 
 const root = () => document.documentElement;
@@ -35,38 +44,67 @@ function themeStyle(): string {
 	return `<style>:root{color-scheme:${dark ? "dark" : "light"}}body{background:${pick("--surface-2", dark ? "#1e1e22" : "#fff")};color:${pick("--text-1", dark ? "#f2f2f4" : "#1a1a1d")}}</style>`;
 }
 
-/** "" while the page cannot be drawn, else the srcdoc. */
-function drawable(html: string): string | null {
+/** Null while the page cannot be drawn. */
+function drawable(html: string): StaticPage | null {
 	if (!html.trim() || !fitsArtifactHtml(html)) return null;
-	return html;
+	return staticPage(html);
 }
 
 const TOO_BIG = "This page is empty or too large to draw.";
+const NOT_SAVED = "Couldn’t save this page. Try again, or pick another folder.";
 
-/** The frame's own policy: nothing is fetched, only inline style and data images (#871). */
-export const NO_FETCH = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">`;
+const ICON_BUTTON =
+	"flex size-7 shrink-0 items-center justify-center rounded-control text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1";
 
-/** `sandbox=""` plus NO_FETCH: no scripts, no same-origin, no navigation, nothing fetched. */
+/** `sandbox=""` around a cleaned page: no scripts, no same-origin, no links, nothing fetched. */
 function Frame({
-	artifact,
+	title,
+	page,
 	className,
 	testId,
 }: {
-	artifact: Artifact;
+	title: string;
+	page: StaticPage | null;
 	className: string;
 	testId: string;
 }) {
 	const theme = useSyncExternalStore(watchTheme, themeStyle, () => "");
-	const html = drawable(artifact.html);
-	if (html === null) return <Problem text={TOO_BIG} />;
+	if (page === null) return <Problem text={TOO_BIG} />;
+	const leftOut = leftOutText(page);
 	return (
-		<iframe
-			sandbox=""
-			srcDoc={NO_FETCH + theme + html}
-			title={artifact.title}
-			className={cn("w-full rounded-control border-0 bg-surface-2", className)}
-			data-testid={testId}
-		/>
+		<>
+			<iframe
+				sandbox=""
+				srcDoc={frameDoc(page, theme)}
+				title={title}
+				className={cn(
+					"w-full rounded-control border-0 bg-surface-2",
+					className,
+				)}
+				data-testid={testId}
+			/>
+			{leftOut && (
+				<p className="text-meta text-text-3" data-testid="artifact-left-out">
+					{leftOut}
+				</p>
+			)}
+		</>
+	);
+}
+
+function SaveButton({ title, onSave }: { title: string; onSave: () => void }) {
+	return (
+		<Hint label="Save as HTML">
+			<button
+				type="button"
+				aria-label={`Save ${title} as HTML`}
+				onClick={onSave}
+				className={ICON_BUTTON}
+				data-testid="artifact-save"
+			>
+				<Download className="size-4" aria-hidden />
+			</button>
+		</Hint>
 	);
 }
 
@@ -76,7 +114,28 @@ function Frame({
  */
 export function ArtifactCard({ artifact }: { artifact: Artifact }) {
 	const [larger, setLarger] = useState(false);
-	const ok = drawable(artifact.html) !== null;
+	const [failed, setFailed] = useState(false);
+	const saving = useRef(false);
+	const page = useMemo(() => drawable(artifact.html), [artifact.html]);
+	const save = async () => {
+		// A second picker over an open one is an error, not a second save.
+		if (!page || saving.current) return;
+		saving.current = true;
+		setFailed(false);
+		try {
+			await saveHtml(
+				pageFileName(artifact.title),
+				savedPage(artifact.title, page, themeStyle()),
+			);
+		} catch {
+			setFailed(true);
+		} finally {
+			saving.current = false;
+		}
+	};
+	const problem = failed && (
+		<Problem text={NOT_SAVED} onRetry={() => void save()} />
+	);
 	return (
 		<li
 			className="rounded-pool bg-surface-2 px-3 pt-2.5 pb-3"
@@ -89,20 +148,23 @@ export function ArtifactCard({ artifact }: { artifact: Artifact }) {
 			>
 				{(chrome) => (
 					<>
-						<div className="flex min-w-0 items-center gap-2">
+						<div className="flex min-w-0 items-center gap-3">
 							<span className="flex min-w-0 flex-1 flex-col">
 								<span className="truncate font-semibold">{artifact.title}</span>
 								<span className="text-meta text-text-3">
 									Published at {formatClock(artifact.at)}.
 								</span>
 							</span>
-							{ok && (
+							{page && (
+								<SaveButton title={artifact.title} onSave={() => void save()} />
+							)}
+							{page && (
 								<Hint label="Open larger">
 									<button
 										type="button"
 										aria-label={`Open ${artifact.title} larger`}
 										onClick={() => setLarger(true)}
-										className="flex size-7 shrink-0 items-center justify-center rounded-control text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1"
+										className={ICON_BUTTON}
 										data-testid="artifact-open"
 									>
 										<Maximize2 className="size-4" aria-hidden />
@@ -112,10 +174,12 @@ export function ArtifactCard({ artifact }: { artifact: Artifact }) {
 							{chrome}
 						</div>
 						<Frame
-							artifact={artifact}
+							title={artifact.title}
+							page={page}
 							className="h-80"
 							testId="artifact-frame"
 						/>
+						{!larger && problem}
 						<Dialog open={larger} onOpenChange={setLarger}>
 							<DialogContent
 								size="xl"
@@ -123,13 +187,23 @@ export function ArtifactCard({ artifact }: { artifact: Artifact }) {
 								data-testid="artifact-preview"
 							>
 								<DialogHeader>
-									<DialogTitle>{artifact.title}</DialogTitle>
+									<div className="flex items-center gap-2 pr-10">
+										<DialogTitle className="min-w-0 flex-1">
+											{artifact.title}
+										</DialogTitle>
+										<SaveButton
+											title={artifact.title}
+											onSave={() => void save()}
+										/>
+									</div>
 								</DialogHeader>
 								<Frame
-									artifact={artifact}
-									className="h-[70vh]"
+									title={artifact.title}
+									page={page}
+									className="h-[min(70vh,calc(80dvh-11rem))]"
 									testId="artifact-frame-larger"
 								/>
+								{problem}
 							</DialogContent>
 						</Dialog>
 					</>

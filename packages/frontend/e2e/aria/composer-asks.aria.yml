@@ -1,0 +1,75 @@
+- heading "Asks at the box" [level=2]
+- region "Codex asks":
+  - paragraph: Which environment should I check?
+  - button "Reply instead"
+  - group:
+    - button "Production"
+    - button "Staging"
+  - button "Skip"
+- region "Codex asks":
+  - paragraph: Run kubectl rollout restart deploy/api
+  - button "Reply instead"
+  - 'img "Reach: Runs a command"'
+  - code: kubectl rollout restart deploy/api
+  - paragraph: Asked because the agent's own mode asks first.
+  - button "Allow once"
+  - button "Deny"
+  - button "Deny with a reason"
+  - button "Skip"
+- region "Codex asks":
+  - paragraph: Create issue · github
+  - button "Reply instead"
+  - paragraph: Asked because the agent's own mode asks first.
+  - button "Allow once"
+  - button "Deny"
+  - button "Deny with a reason"
+  - button "Skip"
+- region "Codex asks":
+  - paragraph: Create a schedule
+  - button "Reply instead"
+  - paragraph: Asked because the agent's own mode asks first.
+  - button "Allow once"
+  - button "Deny"
+  - button "Deny with a reason"
+  - button "Skip"
+- region "Codex asks":
+  - paragraph: Plan ready
+  - button "Reply instead"
+  - paragraph: The agent finished planning and waits for your go.
+  - button "Approve"
+  - button "Keep planning"
+  - button "Skip"
+- region "Codex asks":
+  - paragraph: Where should the report go?
+  - button "Reply instead"
+  - text: Channel
+  - textbox "Channel"
+  - text: Urgent
+  - checkbox "Urgent"
+  - button "Answer"
+  - button "Skip"
+- region "Codex asks":
+  - paragraph: "GRAFANA_TOKEN: to read the dashboards"
+  - button "Reply instead"
+  - textbox "Secret"
+  - button "Give" [disabled]
+- region "Codex asks":
+  - paragraph: Run kubectl rollout restart deploy/api
+  - button "Reply instead"
+  - 'img "Reach: Runs a command"'
+  - code: kubectl rollout restart deploy/api
+  - paragraph: Asked because the agent's own mode asks first.
+  - button "Allow once"
+  - button "Deny"
+  - button "Deny with a reason"
+  - button "Skip"
+- region "Codex asks":
+  - paragraph: Which environment should I check?
+  - button "Previous ask" [disabled]
+  - text: 1/3
+  - button "Next ask"
+  - button "Reply instead"
+  - group:
+    - button "Production"
+    - button "Staging"
+  - button "Skip"

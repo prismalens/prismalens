@@ -138,12 +138,7 @@ describe("Transcript render probe (#874)", () => {
 
 		await act(async () => {
 			root.render(
-				<Transcript
-					items={items}
-					incidentId="inc-1"
-					agent="Claude Code"
-					steps={steps}
-				/>,
+				<Transcript items={items} agent="Claude Code" steps={steps} />,
 			);
 		});
 
@@ -155,12 +150,7 @@ describe("Transcript render probe (#874)", () => {
 
 		await act(async () => {
 			root.render(
-				<Transcript
-					items={items}
-					incidentId="inc-1"
-					agent="Claude Code"
-					steps={steps}
-				/>,
+				<Transcript items={items} agent="Claude Code" steps={steps} />,
 			);
 		});
 
@@ -184,7 +174,6 @@ describe("Transcript render probe (#874)", () => {
 			root.render(
 				<Transcript
 					items={previousItems}
-					incidentId="inc-1"
 					agent="Claude Code"
 					steps={stepsObj}
 				/>,
@@ -205,7 +194,6 @@ describe("Transcript render probe (#874)", () => {
 			root.render(
 				<Transcript
 					items={sharedItems}
-					incidentId="inc-1"
 					agent="Claude Code"
 					steps={nextStepsObj}
 				/>,
@@ -231,12 +219,7 @@ describe("Transcript render probe (#874)", () => {
 
 		await act(async () => {
 			root.render(
-				<Transcript
-					items={items}
-					incidentId="inc-1"
-					agent="Claude Code"
-					steps={steps}
-				/>,
+				<Transcript items={items} agent="Claude Code" steps={steps} />,
 			);
 		});
 
@@ -266,12 +249,7 @@ describe("Transcript render probe (#874)", () => {
 
 		await act(async () => {
 			root.render(
-				<Transcript
-					items={staleItems}
-					incidentId="inc-1"
-					agent="Claude Code"
-					steps={steps}
-				/>,
+				<Transcript items={staleItems} agent="Claude Code" steps={steps} />,
 			);
 		});
 
@@ -297,12 +275,7 @@ describe("Transcript render probe (#874)", () => {
 
 		await act(async () => {
 			root.render(
-				<Transcript
-					items={items}
-					incidentId="inc-1"
-					agent="Claude Code"
-					steps={steps1}
-				/>,
+				<Transcript items={items} agent="Claude Code" steps={steps1} />,
 			);
 		});
 
@@ -313,12 +286,7 @@ describe("Transcript render probe (#874)", () => {
 
 		await act(async () => {
 			root.render(
-				<Transcript
-					items={items}
-					incidentId="inc-1"
-					agent="Claude Code"
-					steps={steps2}
-				/>,
+				<Transcript items={items} agent="Claude Code" steps={steps2} />,
 			);
 		});
 

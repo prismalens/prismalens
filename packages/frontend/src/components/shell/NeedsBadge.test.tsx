@@ -33,6 +33,9 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 vi.mock("@/lib/api/hooks/use-session-orpc", () => ({
 	useRetryNow: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+vi.mock("@/lib/api/hooks/use-settings-orpc", () => ({
+	useHarnesses: () => ({ data: undefined }),
+}));
 let listed: ThreadListModel;
 vi.mock("@/components/shell/ThreadList", () => ({
 	useThreadListModel: () => ({ model: listed, asks: new Map() }),
@@ -67,7 +70,6 @@ const thread = (id: string, status: string): ThreadRow =>
 
 const unit = (t: ThreadRow): ThreadUnit => ({
 	section: "active",
-	incident: null,
 	threads: [t],
 });
 

@@ -14,8 +14,6 @@ import { lazySchema } from "../lazy-schema.js";
 export const LIVE_CURSOR_HEADER = "x-pl-live-cursor";
 
 export const LIVE_TOPICS = [
-	"incidents",
-	"alerts",
 	"investigations",
 	"schedules",
 	/** An agent's event: the thread list's previews and activity moved (#1020). */
@@ -26,6 +24,8 @@ export const LIVE_TOPICS = [
 	"visits",
 	/** A project or service changed, from any page, the CLI or another browser. */
 	"projects",
+	/** A thread's browser tabs opened, closed, changed hands, or were asked to show (#1411). */
+	"browser",
 ] as const;
 export const LiveTopicSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(LIVE_TOPICS),

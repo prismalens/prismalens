@@ -30,8 +30,8 @@ export function DeleteConnectionDialog({
 		<Confirm
 			open={open}
 			onOpenChange={onOpenChange}
-			title="Delete connection?"
-			description={<p>This removes the connection. The integration stays.</p>}
+			title="Delete token?"
+			description={<p>PrismaLens forgets this token.</p>}
 			confirmLabel="Delete"
 			onConfirm={onDelete}
 			isLoading={isLoading}
@@ -45,7 +45,7 @@ export function DeleteConnectionDialog({
 				<DeletionImpactSection
 					impact={impact}
 					showConnections={false}
-					emptyLine="Nothing else uses this connection."
+					emptyLine="Nothing uses this token."
 				/>
 			) : null}
 		</Confirm>

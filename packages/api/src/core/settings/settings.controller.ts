@@ -247,6 +247,7 @@ export class SettingsController {
 						try {
 							return await this.harnessService.check(id, {
 								instance: input.agentInstance ?? null,
+								...(input.model ? { model: input.model } : {}),
 							});
 						} catch (error) {
 							if (error instanceof HarnessSettingsError)
@@ -257,6 +258,7 @@ export class SettingsController {
 						return await this.harnessService.backgroundCheck(
 							id,
 							input.agentInstance ?? null,
+							input.model,
 						);
 					} catch (error) {
 						if (error instanceof HarnessSettingsError)

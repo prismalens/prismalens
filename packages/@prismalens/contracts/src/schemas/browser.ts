@@ -5,17 +5,26 @@
  * The host browser (#1061): one persistent profile per host, tabs owned by a
  * thread, driven by the agent through `pl_browser_*` and watched in the pane.
  */
+import {
+	BrowserGuestSchema,
+	BrowserInputSchema,
+	BrowserOwnerSchema,
+} from "@prismalens/config/desktop-browser";
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { QueryBooleanSchema } from "./common.js";
+
+export {
+	type BrowserGuest,
+	BrowserGuestSchema,
+	type BrowserInput,
+	BrowserInputSchema,
+	type BrowserOwner,
+	BrowserOwnerSchema,
+} from "@prismalens/config/desktop-browser";
 
 export const BROWSER_TABS_PER_THREAD = 8;
 export const BROWSER_TABS_PER_HOST = 32;
-
-/** Who acts on a tab now; a takeover bumps `generation`, so the agent's stale refs fail. */
-export const BrowserOwnerSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["agent", "human"]),
-);
-export type BrowserOwner = z.infer<typeof BrowserOwnerSchema>;
 
 export const BrowserTabSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -30,6 +39,10 @@ export const BrowserTabSchema = /* @__PURE__ */ lazySchema(() =>
 		lastAction: z.string().nullable(),
 		/** An agent action runs now. */
 		busy: z.boolean(),
+		/** Set while the desktop app's window holds this tab as the live page in `slot`; absent, it is streamed as frames. */
+		guest: BrowserGuestSchema.extend({ slot: z.string() }).optional(),
+		/** A streamed tab beside the desktop app: its sign-ins are not the app window's. */
+		ownSignIns: z.boolean().optional(),
 	}),
 );
 export type BrowserTab = z.infer<typeof BrowserTabSchema>;
@@ -50,6 +63,12 @@ export const BrowserStatusSchema = /* @__PURE__ */ lazySchema(() =>
 		tabs: z.array(BrowserTabSchema),
 		/** The tab the agent works in; its tools act here unless they name another. */
 		agentTab: z.string().nullable(),
+		/** The agent has a tab open; said on every device, which may not see the tabs themselves. */
+		agentOpen: z.boolean().optional(),
+		/** The last ask to show a tab: a window already on this thread opens its pane when `serial` grows. */
+		show: z
+			.object({ tab: z.string(), serial: z.number().int().positive() })
+			.nullish(),
 	}),
 );
 export type BrowserStatus = z.infer<typeof BrowserStatusSchema>;
@@ -58,11 +77,25 @@ export const BrowserSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** Settings → Agent → "Agents can use the browser"; on by default. */
 		agentBrowser: z.boolean(),
+		/**
+		 * Where a link in a thread opens in the desktop app: `system`, the person's own browser,
+		 * except pages this computer serves; `thread`, the thread's browser.
+		 */
+		links: z.enum(["system", "thread"]).default("system"),
 	}),
 );
+/** A change to some of the settings; what it leaves out keeps its value. */
+export const BrowserSettingsChangeSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		agentBrowser: z.boolean().optional(),
+		links: z.enum(["system", "thread"]).optional(),
+	}),
+);
+export type BrowserSettingsChange = z.infer<typeof BrowserSettingsChangeSchema>;
 export type BrowserSettings = z.infer<typeof BrowserSettingsSchema>;
 export const BROWSER_SETTINGS_DEFAULTS: BrowserSettings = {
 	agentBrowser: true,
+	links: "system",
 };
 
 const BoxSchema = /* @__PURE__ */ lazySchema(() =>
@@ -91,28 +124,6 @@ export const BrowserStreamEventSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type BrowserStreamEvent = z.infer<typeof BrowserStreamEventSchema>;
 
-/** The user's own input on the frame, in the frame's CSS pixels. Owner only. */
-export const BrowserInputSchema = /* @__PURE__ */ lazySchema(() =>
-	z.discriminatedUnion("kind", [
-		z.object({
-			kind: z.literal("click"),
-			x: z.number().min(0).max(10_000),
-			y: z.number().min(0).max(10_000),
-			clicks: z.number().int().min(1).max(3).default(1),
-		}),
-		z.object({
-			kind: z.literal("wheel"),
-			x: z.number().min(0).max(10_000),
-			y: z.number().min(0).max(10_000),
-			dx: z.number().min(-10_000).max(10_000),
-			dy: z.number().min(-10_000).max(10_000),
-		}),
-		z.object({ kind: z.literal("key"), key: z.string().min(1).max(40) }),
-		z.object({ kind: z.literal("text"), text: z.string().min(1).max(2_000) }),
-	]),
-);
-export type BrowserInput = z.infer<typeof BrowserInputSchema>;
-
 export const BrowserThreadSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ id: z.string().min(1) }),
 );
@@ -121,6 +132,10 @@ export const BrowserTabRefSchema = /* @__PURE__ */ lazySchema(() =>
 		id: z.string().min(1),
 		tab: z.string().min(1),
 	}),
+);
+/** `frames: false`: only the tab's state and what the agent does, for a window that holds the page itself. */
+export const BrowserWatchInputSchema = /* @__PURE__ */ lazySchema(() =>
+	BrowserTabRefSchema.extend({ frames: QueryBooleanSchema.optional() }),
 );
 
 export const BrowserOpenInputSchema = /* @__PURE__ */ lazySchema(() =>

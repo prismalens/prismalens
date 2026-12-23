@@ -44,9 +44,6 @@ vi.mock("./RowAskCard", async (importOriginal) => {
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ via: "token", managesPairing: true }),
 }));
-vi.mock("@/lib/api/hooks/use-active-incidents", () => ({
-	useActiveIncidents: () => [],
-}));
 
 const NOW = Date.parse("2026-11-12T12:00:00.000Z");
 
@@ -79,9 +76,7 @@ const ask = {
 	title: "Run the migration",
 	openedAt: "2026-11-12T11:58:00.000Z",
 } as PendingAsk;
-const units: ThreadUnit[] = [
-	{ section: "active", incident: null, threads: [row] },
-];
+const units: ThreadUnit[] = [{ section: "active", threads: [row] }];
 
 let container: HTMLDivElement;
 let root: Root;

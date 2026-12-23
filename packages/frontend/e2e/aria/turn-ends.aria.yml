@@ -1,0 +1,105 @@
+- 'heading "Run ends: each known failure, stops, dividers, empty, starting and stopping" [level=2]'
+- text: "Failed: Claude Code would not switch to gpt-5.2; it offered opus, sonnet"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code does not take the model gpt-5\\.2\\. Pick another model\\./"
+      - group: The agent's error
+- text: "Failed: Your credit balance is too low to access the Anthropic API."
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code is out of credit on its API account\\. Add credit on the provider's billing page, then try again\\./"
+      - group: The provider's error
+- text: "Failed: spend_limit_exceeded: workspace spend limit reached"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Your organization's spend cap was reached\\. Raise the cap on the provider's limits page, or switch to another agent\\./"
+      - group: The provider's error
+- text: "/Failed: \\d+ authentication_error: invalid x-api-key/"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code's API key was rejected\\. Update the key in the agent's settings, then try again\\./"
+      - group: The provider's error
+- text: "/Failed: \\d+ overloaded_error: Overloaded/"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: The model provider was busy\\. Nothing is wrong with your setup\\. Try again in a minute, or pick another model\\./"
+      - group: The provider's error
+- text: "/Failed: \\d+ rate_limit_error: Number of requests exceeded/"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: The model provider limited the request rate\\. Try again in a minute, or pick another model\\./"
+      - group: The provider's error
+- text: "Failed: OAuth token has expired. Please log in again."
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code's sign-in has expired\\. Sign in to Claude Code again, then start a new run\\./"
+      - group: The agent's error
+- text: "Failed: Not logged in · Please run /login"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code is not signed in to its model provider\\. Sign in with its own CLI, then retry\\./"
+      - group: The agent's error
+- text: "/Failed: Request timed out after \\d+ ms/"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code answered \"Request timed out after \\d+ ms\"\\./"
+- text: "Failed: No disk space left to check out the worktree (needs 1.2 GB)"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: There was no disk space left for the thread's worktree, so the agent never started\\. Free some space, then send the message again\\./"
+      - group: What PrismaLens recorded
+- text: Failed with no reason
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: The agent's session ended without giving a reason\\. Retry runs it again from here\\./"
+- text: "Failed: Segmentation fault in worker 3"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code answered \"Segmentation fault in worker 3\"\\./"
+- text: Failed, with what the box can do next
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code answered \"Segmentation fault in worker 3\"\\. Send a message to try again\\./"
+- text: The header's Blocked word on the last end
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Blocked at \\d+:\\d+: Claude Code is out of credit on its API account\\. Add credit on the provider's billing page, then try again\\./"
+      - group: The provider's error
+- text: Stopped by you
+- log:
+  - list:
+    - listitem:
+      - paragraph: /Stopped by you at \d+:\d+ after [\d,.]+[bkmBKM]+ \d+[hmsp]+\./
+- text: A provider stop's end
+- log:
+  - list:
+    - listitem:
+      - paragraph: /Usage limit reached\. Resumes \d+:\d+\./
+- text: Restart separator and Settled
+- log:
+  - list:
+    - separator: /PrismaLens stopped at \d+:\d+/
+    - listitem: /Settled \d+:\d+/
+- text: A thread with no messages
+- log:
+  - list:
+    - listitem: No messages yet. Write below.
+- text: Starting and stopping lines
+- log:
+  - list:
+    - listitem: Starting…
+    - listitem: Stopping…

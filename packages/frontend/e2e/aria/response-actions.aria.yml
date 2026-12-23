@@ -1,0 +1,4 @@
+- text: "After a response: Copy, Copy as text and Fork, quiet"
+- paragraph: /The pool sizing is the likely cause; v2\.\d+\.\d+ set it to 5\./
+- button "Copy"
+- button "Fork from here"

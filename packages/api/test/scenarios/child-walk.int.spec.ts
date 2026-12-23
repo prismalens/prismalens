@@ -68,9 +68,11 @@ describe("Walk 6: watch an agent start a thread that reports back by message (#1
 		expect(messages.map((m) => [m.fromId, m.toId, m.type, m.text, m.state])).toEqual([[db, root, "message", REPORT, "delivered"]]);
 		expect((await eventsOf(db)).find((e) => e.kind === "thread_message")).toMatchObject({ direction: "sent", peerTitle: expect.any(String), text: REPORT });
 		expect((await eventsOf(root)).find((e) => e.kind === "thread_message")).toMatchObject({ direction: "received", peerTitle: "Check the database pool", text: REPORT });
-		const heard = (await eventsOf(root)).flatMap((e) => (e.kind === "operator_message" ? [e.text] : []));
-		expect(heard.find((x) => x.includes(REPORT))).toContain(`[Message from Check the database pool (/threads/${db})] ${REPORT}`);
+		const heard = (await eventsOf(root)).flatMap((e) => (e.kind === "operator_message" ? [e] : []));
+		expect(heard.filter((e) => e.origin?.kind === "child").map((e) => [e.origin, e.text])).toEqual([
+			[{ kind: "child", id: db, name: "Check the database pool", link: `/threads/${db}` }, REPORT],
+		]);
 		// The started thread's finish sends nothing on its own.
-		expect(heard.filter((x) => x.includes("finished:"))).toEqual([]);
+		expect(heard.filter((e) => e.text.includes("finished:"))).toEqual([]);
 	});
 });

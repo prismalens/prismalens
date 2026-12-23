@@ -1,33 +1,43 @@
 # Projects and worktrees
 
-A project is a folder the user added: usually a git repository, sometimes a plain folder or a git URL. A thread in a project works in a workspace, normally a fresh git worktree of the project. For a local repository, a person can instead let the thread work in their own checkout.
+A project is a folder the user added: usually a git repository, sometimes a plain folder or a git URL. A thread works in a fresh git worktree of it, or in the person's own checkout.
 
 ## Where it lives
 
-- **Projects**: `packages/api/src/modules/repositories/`. Adding, importing and removing projects, project scripts, and what a new thread starts from.
-- **Workspaces**: `packages/api/src/modules/run-workspaces/` for settings and cleanup; `packages/api/src/core/harness/run-worktree.ts` for where workspaces go and how branches are named; `packages/@prismalens/agent-host/src/workspace/` for the git mechanics.
+- **Projects**: `packages/api/src/modules/repositories/`.
+- **Workspaces**: `packages/api/src/modules/run-workspaces/` for settings and cleanup; `packages/api/src/core/harness/run-worktree.ts` for paths and branches; `packages/@prismalens/agent-host/src/workspace/` for git.
 - **Sharing a checkout**: `packages/api/src/infrastructure/dispatch/checkout-lease.ts` and `folder-lock.ts`.
 - **Shapes**: `packages/@prismalens/contracts/src/schemas/repository.ts`.
 
 ## How it works
 
-**Worktrees, so the user's trust carries over.** A run works in a `git worktree` of the user's repository, so whatever trust the user gave that repository in their agent applies to the run too. The only state PrismaLens keeps beside a workspace is a small sidecar file outside the checkout.
+**Worktrees, so the user's trust carries over.** Whatever trust the user gave a repository in their agent applies to its worktrees too.
 
-**Branch names are always valid.** Thread branches are `pl/<...>`, and project names pass through a slug so no name can make an invalid ref.
+**Branch names are always valid.** They are `pl/<...>` or the set prefix, through a slug.
 
-**Borrowing the user's checkout.** When a thread works in the user's own checkout, PrismaLens itself only reads it: a few read-only git commands, with writes refused in code before git sees them. One live run holds a checkout at a time, through a lease. Which way a project works is remembered per project, and a thread never switches between the two.
+**Borrowing the user's checkout.** PrismaLens itself only reads it, with writes refused in code. One live run holds a checkout at a time, through a lease. A thread never switches between the two.
 
-**Plain folders.** Without git, a run works in place. Turning the folder into a repository waits until no run or lease is near it.
+**A project's settings sit over the app's.** Each value inherits alone, so an app change reaches every project without its own; an empty value is a choice. Only the owner edits them, because setup and teardown run on the host.
 
-**One project per folder on disk.** Paths are resolved to the disk's own name, through links, junctions, short names and case, so two spellings of one folder are one project. Those reads are time-boxed so a stalled drive can't hold up requests.
+**Repositories in a folder are found, not declared.** A bounded scan adds what it finds and never drops what it missed.
 
-**Import suggests repositories, not worktrees.** When a scan finds a linked worktree, it suggests the worktree's main checkout instead.
+**A project outlives its folder.** When the folder is gone, Locate keeps the project's id, threads and settings, and repairs its worktrees' links.
+
+**Plain folders.** Without git, a run works in place. Starting git waits until no run or lease is near it.
+
+**One project per folder on disk.** Paths resolve to the disk's own name, so two spellings of one folder are one project.
+
+**Import suggests repositories, not worktrees.** A linked worktree suggests its main checkout instead.
 
 **URL projects share a mirror.** Each git URL gets one bare mirror under app data, and its threads branch from it.
 
-**Multi-repo workspaces.** A workspace can hold several repositories, one checkout each, and the agent gets both the workspace folder and the primary repository as working directories.
+**A thread opens a project's repositories as one set.** The list is saved with the thread or schedule; a thread also keeps its commands, a schedule's run takes today's. Forks and children inherit it at its committed work; a Fix opens only its pull request's repository.
 
-**Removing a project hides it.** Removal hides the project with its threads and schedules; nothing on disk or on the code host is deleted, and adding the same folder again brings it all back. Running threads must stop first: if one won't stop, nothing is removed.
+**All of them open, or the thread does not start.** What the person leaves out is named in the thread and to the agent.
+
+**A deleted worktree is never rebuilt in silence.** Its uncommitted work is lost, so the person picks a new worktree or Stop. A drive that does not answer is not deleted.
+
+**Removing a project hides it.** Its threads and schedules hide too, nothing on disk is deleted, and adding it again restores all. Running threads must stop first.
 
 **Cleanup.** An hourly sweep removes finished runs' workspaces by the user's rule. A live run's workspace is never touched, and a run cut off by a restart is kept so it can resume.
 

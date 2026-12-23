@@ -1,0 +1,27 @@
+- 'heading "Project scripts: stored ones the owner changes, then detected; then none" [level=2]'
+- region "acme/shop":
+  - heading "acme/shop" [level=3]
+  - paragraph:
+    - link "Open the project":
+      - /url: /projects/p1
+- region "Scripts":
+  - heading "Scripts Add script" [level=3]:
+    - text: ""
+    - button "Add script"
+  - list:
+    - listitem:
+      - code: pnpm db:seed
+      - button "Edit seed"
+      - button "Remove seed"
+    - listitem:
+      - code: pnpm run test
+- region "acme/shop":
+  - heading "acme/shop" [level=3]
+  - paragraph:
+    - link "Open the project":
+      - /url: /projects/p1
+- region "Scripts":
+  - heading "Scripts Add script" [level=3]:
+    - text: ""
+    - button "Add script"
+  - text: No scripts yet

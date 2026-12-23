@@ -11,23 +11,6 @@ import { hideQueryDevtools } from "./live-stream-fixtures";
 
 const THREAD_ID = "f5555555-5555-4555-8555-555555555555";
 
-async function emptyServices(page: Page): Promise<void> {
-	await page.route("**/api/services/teams*", (route) =>
-		route.fulfill({
-			status: 200,
-			contentType: "application/json",
-			body: JSON.stringify({ teams: [] }),
-		}),
-	);
-	await page.route("**/api/services?*", (route) =>
-		route.fulfill({
-			status: 200,
-			contentType: "application/json",
-			body: JSON.stringify({ data: [], total: 0 }),
-		}),
-	);
-}
-
 async function captureStart(
 	page: Page,
 	threadId = THREAD_ID,
@@ -72,13 +55,11 @@ async function serveThread(
 		harness: null,
 		model: null,
 		effort: null,
-		hasReport: false,
 		startedAt: new Date().toISOString(),
 		completedAt: new Date().toISOString(),
 		summary: null,
 		rootCause: null,
 		rootCauseCategory: null,
-		report: null,
 		error: null,
 		liveTurn: null,
 		workspace: null,
@@ -157,7 +138,6 @@ async function serveThread(
 					state: {
 						openAsks: [],
 						queue: [],
-						hypotheses: [],
 					},
 					landing: null,
 				}),
@@ -170,33 +150,7 @@ test.describe("helper threads more journeys (#1020)", () => {
 		await hideQueryDevtools(page);
 	});
 
-	test("1a. a helper thread can be started from the empty Services page", async ({
-		page,
-	}) => {
-		await emptyServices(page);
-		const start = await captureStart(page);
-		await page.goto("/services");
-		const helper = page.getByTestId("helper-thread");
-		await expect(helper).toHaveAttribute("data-place", "services", {
-			timeout: 20_000,
-		});
-		const input = helper.getByTestId("composer-input");
-		await expect(input).toHaveAttribute(
-			"aria-label",
-			"Ask how to add a service",
-		);
-		await input.fill("How do I add a service?");
-		await input.press("Enter");
-		await expect(page).toHaveURL(new RegExp(`/threads/${THREAD_ID}`));
-		const body = start.body() ?? "";
-		expect(JSON.parse(body)).toMatchObject({
-			subject: { kind: "none" },
-			text: "How do I add a service?",
-			place: "services",
-		});
-	});
-
-	test("1b. with no schedules the host starts from a template, and another device can start a helper thread", async ({
+	test("1a. with no schedules the host starts from a template, and another device can start a helper thread", async ({
 		page,
 	}) => {
 		await emptySchedules(page, true);
@@ -233,7 +187,7 @@ test.describe("helper threads more journeys (#1020)", () => {
 		});
 	});
 
-	test("1c. a helper thread can be started from the empty schedules page with a prompt", async ({
+	test("1b. a helper thread can be started from the empty schedules page with a prompt", async ({
 		page,
 	}) => {
 		await emptySchedules(page, false);

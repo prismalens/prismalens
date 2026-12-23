@@ -121,7 +121,7 @@ vi.mock("./slots", () => ({
 	usePageSlots: () => slotState.slots,
 }));
 
-const sendMessage = vi.fn().mockResolvedValue(undefined);
+const sendMessage = vi.fn().mockResolvedValue(true);
 const forkThread = vi.hoisted(() =>
 	vi.fn().mockResolvedValue({ investigationId: "inv-fork" }),
 );
@@ -231,13 +231,6 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
 }));
 
 // The header reads an alert's thread as its incident (#1101).
-vi.mock("@/lib/api/hooks/use-incidents-orpc", () => ({
-	useIncident: () => ({ data: undefined }),
-}));
-
-vi.mock("@/lib/api/hooks/use-services-orpc", () => ({
-	useService: () => ({ data: null }),
-}));
 
 vi.mock("@/components/shell/ThreadMenu", () => ({ ThreadMenu: () => null }));
 
@@ -248,6 +241,7 @@ vi.mock("@/lib/attention/use-attention", () => ({
 	useTabVisible: () => true,
 }));
 // 2e87e72c3: the header ⋯ reads the follow state at every width.
+vi.mock("./BrowserMark", () => ({ BrowserMark: () => null }));
 vi.mock("@/components/attention/FollowButton", () => ({
 	FollowButton: () => null,
 }));
@@ -265,6 +259,8 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useThreadStatuses: () => threadStatuses,
 	useSettleThread: () => ({ mutate: vi.fn() }),
 	useForkThread: () => ({ mutateAsync: forkThread }),
+	useThreadRoots: () => ({ data: undefined, error: null, isFetching: false }),
+	useThreadRootActions: () => ({}),
 }));
 vi.mock("./aside", () => ({
 	AsideHost: () => null,
@@ -406,9 +402,12 @@ if (typeof globalThis.ResizeObserver === "undefined") {
 let container: HTMLDivElement;
 let root: Root;
 
-// The page loads its composer after its first frame; warm the mock so one act resolves it.
+// The page loads its composer and Details panel after its first frame; warm both, or under
+// load the panel's chunk outlasts a 1 s waitFor.
 beforeAll(async () => {
 	await import("./Composer");
+	await import("./panel/ThreadSidePanel");
+	await import("./panel/DetailsActions");
 });
 
 beforeEach(() => {

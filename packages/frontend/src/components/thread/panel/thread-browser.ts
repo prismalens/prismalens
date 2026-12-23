@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { toast } from "@/hooks/use-toast";
+import { client } from "@/lib/api/orpc-client";
+import { getErrorMessage } from "@/lib/get-error-message";
+
+/** The tab something outside the pane wants it on, kept until a pane of that thread takes it (#1411). */
+const waiting = new Map<string, string>();
+const listeners = new Set<() => void>();
+
+export function pickBrowserTab(threadId: string, tab: string): void {
+	waiting.set(threadId, tab);
+	for (const l of listeners) l();
+}
+
+/** Gives `take` the waiting tab, now and whenever one arrives. */
+export function onBrowserPick(
+	threadId: string,
+	take: (tab: string) => void,
+): () => void {
+	const check = () => {
+		const tab = waiting.get(threadId);
+		if (tab === undefined) return;
+		waiting.delete(threadId);
+		take(tab);
+	};
+	listeners.add(check);
+	check();
+	return () => listeners.delete(check);
+}
+
+/** Opens a link as a tab of the thread's browser, in front in its pane. */
+export async function openBeside(threadId: string, url: string): Promise<void> {
+	try {
+		const tab = await client.browser.open({ id: threadId, url });
+		pickBrowserTab(threadId, tab.id);
+	} catch (e) {
+		toast({
+			title: "Could not open the page",
+			description: getErrorMessage(e),
+		});
+	}
+}

@@ -1,0 +1,13 @@
+- text: "The search failed: Retry"
+- search "Find in thread":
+  - searchbox "Find in thread": orders_created_at
+  - button "Retry"
+  - group "Find in":
+    - button "All" [pressed]
+    - button "Mine"
+    - button "Agent"
+    - button "Tools"
+  - button "Match case"
+  - button "Previous match" [disabled]
+  - button "Next match" [disabled]
+  - button "Close find"

@@ -1,0 +1,22 @@
+- 'heading "Kit: side question" [level=2]'
+- text: An answer, with earlier asides
+- region "Side question":
+  - text: Why did the canary pass?
+  - button "Earlier aside"
+  - text: 2/3
+  - button "Later aside"
+  - button "Close"
+  - paragraph: /The canary takes 2% of traffic, which never fills five connections\. The pool only runs dry above about \d+ requests per second\./
+  - button "Keep as thread"
+- text: Reply Answering
+- region "Side question":
+  - text: Which region is next?
+  - button "Close"
+  - text: Answering
+  - button "Keep as thread" [disabled]
+- text: Reply Failed
+- region "Side question":
+  - text: Which region is next?
+  - button "Close"
+  - text: The agent is not signed in
+  - button "Retry"

@@ -1,0 +1,6 @@
+- text: "/Failed: \\d+ authentication_error: invalid x-api-key/"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code's API key was rejected\\. Update the key in the agent's settings, then try again\\./"
+      - group: The provider's error

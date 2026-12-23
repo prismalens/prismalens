@@ -68,7 +68,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		if (!askEvent || askEvent.kind !== "permission_ask") {
 			throw new Error("expected permission_ask event");
 		}
-		expect(askEvent.title).toBe("Write /tmp/pl-ask-probe.txt");
+		expect(askEvent.title).toBe("Write pl-ask-probe.txt");
 		const askId = askEvent.askId;
 
 		const answer = await pl.api<{ outcome: string }>(
@@ -121,7 +121,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		if (!askEvent || askEvent.kind !== "permission_ask") {
 			throw new Error("expected permission_ask event");
 		}
-		expect(askEvent.title).toBe("Write /tmp/pl-ask-probe.txt");
+		expect(askEvent.title).toBe("Write pl-ask-probe.txt");
 		const askId = askEvent.askId;
 
 		const answer = await pl.api<{ outcome: string }>(
@@ -218,15 +218,16 @@ describe("Walk: Auto on an agent with no reviewer of its own", () => {
 	}, 60_000);
 });
 
-it("a scheduled report continues past a permission request and records the cause", async () => {
-	const id = await pl.scheduledRun("Payments", "PaymentsSlow fake-session:ask", { report: true });
-	const done = await eventually(
+it("a scheduled run continues past a permission request and records the agent's answer", async () => {
+	const id = await pl.scheduledRun("Payments", "PaymentsSlow fake-session:ask");
+	await eventually(
 		() => pl.api<InvestigationWithApproval>(threadPath(id)),
 		(i) => i.status === "completed",
-		"the report to complete without waiting for approval",
+		"the run to complete without waiting for approval",
 		30_000,
 	);
 	const { events } = await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(id)}/events`);
 	expect(events.flatMap((e) => (e.kind === "permission_answer" ? [e.outcome] : []))).toEqual(["unattended"]);
-	expect(done.report?.rootCause).toContain("d37d888");
+	const said = events.flatMap((e) => (e.kind === "agent_step" ? [e.text] : [])).join("");
+	expect(said).toContain("d37d888");
 }, 60_000);

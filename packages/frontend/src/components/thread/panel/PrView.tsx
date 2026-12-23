@@ -360,6 +360,7 @@ function PrContent({
 								kind={PR_STATUS[pr.tone]}
 								word={PR_TONE_WORD[pr.tone]}
 								fact="pr"
+								vocab="pr"
 							/>
 						</span>
 						<span className="text-text-1 tabular-nums">

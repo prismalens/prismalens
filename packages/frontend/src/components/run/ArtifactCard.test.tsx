@@ -10,11 +10,17 @@ import {
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { saveHtml } from "@/lib/download";
 import { deriveTranscript } from "@/lib/investigation-events";
-import { ArtifactCard, NO_FETCH } from "./ArtifactCard";
+import { NO_FETCH } from "@/lib/static-page";
+import { ArtifactCard } from "./ArtifactCard";
 
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock("@/lib/download", async (original) => ({
+	...(await original<typeof import("@/lib/download")>()),
+	saveHtml: vi.fn(),
 }));
 
 (
@@ -25,6 +31,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+	vi.mocked(saveHtml).mockReset();
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -104,6 +111,47 @@ describe("ArtifactCard", () => {
 			container.querySelector('[data-testid="state-problem"]'),
 		).not.toBeNull();
 		expect(container.querySelector('[data-testid="artifact-open"]')).toBeNull();
+	});
+});
+
+describe("saving a page from the card", () => {
+	const press = (selector: string) =>
+		act(async () =>
+			container.querySelector<HTMLButtonElement>(selector)?.click(),
+		);
+	const problem = () =>
+		container.querySelector('[data-testid="state-problem"]');
+
+	it("shows nothing when the person cancels", async () => {
+		vi.mocked(saveHtml).mockResolvedValue(false);
+		await mount(artifact);
+		await press('[data-testid="artifact-save"]');
+		expect(vi.mocked(saveHtml).mock.calls.map((c) => c[0])).toEqual([
+			"Pool timeline.html",
+		]);
+		expect(problem()).toBeNull();
+		expect(container.textContent).not.toContain("Couldn’t save");
+	});
+
+	it("says a failed save in the card, and Retry saves again", async () => {
+		vi.mocked(saveHtml)
+			.mockRejectedValueOnce(new Error("disk full"))
+			.mockResolvedValue(true);
+		await mount(artifact);
+		await press('[data-testid="artifact-save"]');
+		expect(problem()?.textContent).toContain(
+			"Couldn’t save this page. Try again, or pick another folder.",
+		);
+		const retry = [...(problem()?.querySelectorAll("button") ?? [])].find(
+			(b) => b.textContent === "Retry",
+		);
+		await act(async () => retry?.click());
+		const calls = vi.mocked(saveHtml).mock.calls;
+		expect(calls).toHaveLength(2);
+		expect(calls[1]).toEqual(calls[0]);
+		expect(calls[1]?.[0]).toBe("Pool timeline.html");
+		expect(calls[1]?.[1]).toContain("<iframe");
+		expect(problem()).toBeNull();
 	});
 });
 

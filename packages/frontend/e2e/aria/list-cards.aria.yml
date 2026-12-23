@@ -1,0 +1,21 @@
+- text: Cards in a reflowing grid
+- list "Schedules":
+  - listitem:
+    - button "Watch checkout"
+    - text: /Nothing wrong found Weekdays \d+:\d+/
+  - listitem:
+    - button "Daily digest"
+    - text: /Usage limit Resumes \d+:\d+/
+  - listitem:
+    - button "Restart the checkout pods"
+    - text: Approval needed kubectl rollout restart deploy/checkout
+  - listitem:
+    - button "Migrate the cron jobs"
+    - text: /Failed The scheduler refused the \d+:\d+ job/
+  - listitem:
+    - button "Bisect the deploy"
+    - text: /Done Since \d+:\d+/
+    - paragraph: "/Found it: 3f2a1c9 changes DB_POOL_SIZE from \\d+ to 5, which the checkout pods read at start\\./"
+  - listitem:
+    - button "Review changes"
+    - text: Idle When PrismaLens starts

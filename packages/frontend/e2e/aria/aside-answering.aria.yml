@@ -1,0 +1,7 @@
+- text: Answering
+- region "Side question":
+  - text: Which region is next?
+  - button "Close"
+  - text: Answering
+  - button "Keep as thread" [disabled]
+- text: Reply

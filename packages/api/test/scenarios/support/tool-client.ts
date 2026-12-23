@@ -21,7 +21,6 @@ export async function toolClient(pl: ScenarioApp, threadId: string) {
 		undefined,
 		{
 			subject: "none",
-			owes: "answer",
 			attended: true,
 		},
 	);

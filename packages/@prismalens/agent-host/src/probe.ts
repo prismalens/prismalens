@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Readiness probe: `initialize` then `session/new`, no prompt turn, no model call,
- * never `authenticate`. A pass means "answers ACP", not "signed in": some agents
+ * Readiness probe: `initialize` then `session/new`, and one model switch when asked,
+ * no prompt turn, no model call, never `authenticate`. A pass means "answers ACP", not "signed in": some agents
  * check credentials only at the first turn (#630, #916).
  */
 import { Readable, Writable } from "node:stream";
@@ -110,6 +110,8 @@ export interface ProbeInput {
 	authStatusWaitMs?: number;
 	nonInteractive?: boolean;
 	initializeOnly?: boolean;
+	/** Switch the session to this model after `session/new`, to read the options it offers. */
+	model?: string;
 	signal?: AbortSignal;
 }
 
@@ -172,7 +174,29 @@ export interface LevelCheck {
 	runs: string | null;
 }
 
+/**
+ * What came of `ProbeInput.model`. `configOptions` is the agent's list while that model is
+ * selected; only `read` has one, and no other result changes the probe's own outcome.
+ */
+export type ModelProbe = {
+	/** Why the agent may still be on another model than its own; absent when it was put back. */
+	notRestored?: string;
+} & (
+	| {
+			model: string;
+			outcome: "read";
+			configOptions: NonNullable<NewSessionResponse["configOptions"]>;
+	  }
+	| {
+			model: string;
+			outcome: "refused" | "no-model-option" | "no-answer";
+			detail: string;
+	  }
+);
+
 export interface ProbeResult {
+	/** Absent when no model was asked for or the session never opened. */
+	model?: ModelProbe;
 	outcome: ProbeOutcome;
 	agentInfo: { name: string; title?: string | null; version: string } | null;
 	protocolVersion: number | null;
@@ -412,6 +436,87 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 		clearTimeout(t);
 		return answer;
 	};
+	const switchModel = async (
+		model: string,
+		session: NewSessionResponse,
+	): Promise<ModelProbe> => {
+		const modelOption = (
+			options: NewSessionResponse["configOptions"] | undefined,
+		) =>
+			options?.find((o) => o.category === "model" && o.type === "select") ??
+			null;
+		const option = modelOption(session.configOptions);
+		if (!option)
+			return {
+				model,
+				outcome: "no-model-option",
+				detail: "the agent offers no model option",
+			};
+		if (option.currentValue === model)
+			return {
+				model,
+				outcome: "read",
+				configOptions: session.configOptions ?? [],
+			};
+		const select = (value: string) =>
+			race(
+				connection.agent
+					.request(methods.agent.session.setConfigOption, {
+						sessionId: session.sessionId,
+						configId: option.id,
+						value,
+					})
+					.catch((err: unknown) =>
+						err instanceof Error ? err : new Error(String(err)),
+					),
+				budgets.session,
+			);
+		type Answer = Awaited<ReturnType<typeof select>>;
+		const noAnswer = (answer: Answer): string | null => {
+			if (answer === "timeout")
+				return `session/set_config_option: no answer in ${Math.max(1, Math.round(budgets.session / 1000))}s`;
+			// A closed connection rejects the request before the child's exit is seen.
+			return answer === "died" ||
+				(answer instanceof Error && !(answer instanceof RequestError))
+				? "session/set_config_option: the agent exited"
+				: null;
+		};
+		const optionsIn = (answer: Answer) =>
+			typeof answer === "object" &&
+			!(answer instanceof Error) &&
+			Array.isArray(answer?.configOptions)
+				? answer.configOptions
+				: undefined;
+		const answer = await select(model);
+		const silent = noAnswer(answer);
+		if (silent) return { model, outcome: "no-answer", detail: silent };
+		if (answer instanceof Error)
+			return { model, outcome: "refused", detail: oneLine(answer.message) };
+		const configOptions = optionsIn(answer);
+		const now = modelOption(configOptions)?.currentValue;
+		// OpenCode starts its next session on the last one's model, so a check puts it back.
+		const own = option.currentValue;
+		let notRestored: string | undefined;
+		if (typeof own === "string" && now !== own) {
+			const back = await select(own);
+			const after = modelOption(optionsIn(back))?.currentValue;
+			if (after !== own)
+				notRestored =
+					noAnswer(back) ??
+					(back instanceof Error
+						? oneLine(back.message)
+						: `the agent stayed on ${String(after ?? now ?? model)}`);
+		}
+		const left = notRestored === undefined ? {} : { notRestored };
+		return configOptions && now === model
+			? { model, outcome: "read", configOptions, ...left }
+			: {
+					model,
+					outcome: "refused",
+					detail: `the agent stayed on ${String(now ?? own)}`,
+					...left,
+				};
+	};
 	const ended = (
 		why: "died" | "timeout",
 		step: ProbeStep,
@@ -437,6 +542,8 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 				protocolVersion: PROTOCOL_VERSION,
 				clientCapabilities: {
 					fs: { readTextFile: false, writeTextFile: false },
+					// Without it an agent may not list its on/off options.
+					session: { configOptions: { boolean: {} } },
 				},
 			}),
 			budgets.initialize,
@@ -491,16 +598,35 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 		}
 		const meta =
 			input.sessionMeta ?? AGENT_REGISTRY[input.agent].sessionMeta?.();
-		const session = await race(
-			connection.agent.request(methods.agent.session.new, {
-				cwd: input.cwd,
-				mcpServers: input.mcpServers ?? [],
-				...(meta ? { _meta: meta } : {}),
-			}),
-			budgets.session,
-		);
+		const newSession = () =>
+			race(
+				connection.agent.request(methods.agent.session.new, {
+					cwd: input.cwd,
+					mcpServers: input.mcpServers ?? [],
+					...(meta ? { _meta: meta } : {}),
+				}),
+				budgets.session,
+			);
+		let session = await newSession();
 		if (session === "died" || session === "timeout")
 			return ended(session, "session/new", budgets.session);
+		const discovery = AGENT_REGISTRY[input.agent].modelDiscoveryWaitMs?.(
+			input.env,
+		);
+		// An abort kills the child, so `died` ends this wait too.
+		if (
+			discovery &&
+			(await race(new Promise(() => {}), discovery)) !== "died"
+		) {
+			input.signal?.throwIfAborted();
+			// The first session already qualified the agent; only a sign-in refusal changes that.
+			const relisted = await newSession().catch((err: unknown) => {
+				if (err instanceof RequestError && err.code === AUTH_REQUIRED)
+					throw err;
+				return "refused" as const;
+			});
+			if (typeof relisted === "object") session = relisted;
+		}
 		result.raw.session = session;
 		const wait = input.authStatusWaitMs ?? 0;
 		if (
@@ -526,6 +652,7 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 				result.account = answer.account;
 			}
 		}
+		if (input.model) result.model = await switchModel(input.model, session);
 		const modes = offeredModes(session);
 		return {
 			...result,

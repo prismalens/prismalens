@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	PermissionRequirement,
-	TemplateCategory,
-} from "@prismalens/config/integrations";
 import { z } from "zod";
 
 // =============================================================================
@@ -78,7 +74,7 @@ export interface AuthTemplate {
 	id: string;
 	name: string;
 	version: string;
-	category: TemplateCategory;
+	category: "vcs" | "git";
 	authMode: AuthMode;
 	icon?: string;
 	docsUrl?: string;
@@ -104,14 +100,8 @@ export interface AuthTemplate {
 		method: "GET" | "POST";
 		path: string;
 	};
-	/** Addressed by the connection's baseUrl, which `verify` runs against (#633); auth comes from `credentialKinds`. */
-	urlOnly?: true;
-	/** The credential kinds (contracts `SOURCE_CREDENTIAL_KINDS`) this source accepts, first is the default (#848). */
-	credentialKinds?: readonly string[];
 	/** A token git sends over HTTPS to clone; Test runs `git ls-remote` instead of `verify` (#673). */
 	gitHost?: true;
-	/** Permission requirements — single source of truth for capabilities, defaultPermissions, and scopes */
-	requiredPermissions?: PermissionRequirement[];
 	/** How connections are created for this template */
 	connectionCreation: {
 		mode: "form" | "oauth_redirect";

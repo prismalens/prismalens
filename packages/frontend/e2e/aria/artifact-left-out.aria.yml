@@ -1,0 +1,9 @@
+- text: Parts the page cannot keep, named
+- list:
+  - listitem:
+    - text: /Pool usage Published at \d+:\d+\./
+    - button "Save Pool usage as HTML"
+    - button "Open Pool usage larger"
+    - button "Copy source"
+    - iframe
+    - paragraph: "Left out of this page: links, scripts, remote files."

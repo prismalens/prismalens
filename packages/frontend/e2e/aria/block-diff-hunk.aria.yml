@@ -1,0 +1,3 @@
+- text: "A change: Copy new text"
+- button "Copy new text"
+- text: Revert this change

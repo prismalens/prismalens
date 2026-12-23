@@ -10,31 +10,58 @@ import { useAppSlots } from "./slots.app";
 
 const resume = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const idle = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
+const roots = vi.hoisted(() => ({
+	data: undefined as unknown,
+	error: null as Error | null,
+	isFetching: false,
+	refetch: vi.fn(),
+}));
+const startAgain = vi.hoisted(() => ({
+	mutate: vi.fn(),
+	reset: vi.fn(),
+	isPending: false,
+	error: null as Error | null,
+}));
+const choice = vi.hoisted(() => ({
+	harnesses: [] as unknown[],
+	instances: [] as unknown[],
+}));
 const investigation = vi.hoisted(() => ({
 	data: {
 		id: "inv-1",
 		harness: "opencode",
+		agentInstance: null as string | null,
 		model: null,
 		status: "failed",
-		endReason: null,
+		endReason: null as string | null,
 		error: null,
-		session: undefined,
-		cut: { turnId: "turn-7", cause: "provider" },
+		session: undefined as unknown,
+		cut: { turnId: "turn-7", cause: "provider" } as Record<string, unknown>,
 	},
 }));
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/components/agent/agent-choice", () => ({
-	useAgentChoice: () => ({ harnesses: [] }),
+	useAgentChoice: () => choice,
 	agentCurrentModel: () => null,
 }));
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useInvestigation: () => investigation,
 	useResumeInvestigation: () => resume,
 }));
+vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
+	useThreadRoots: () => roots,
+	useThreadRootActions: () => ({ startAgain }),
+}));
 vi.mock("@/lib/api/hooks/use-session-orpc", () => ({
 	useRetryNow: () => idle,
 	useSetAutoResume: () => idle,
+}));
+// The button's terminal check needs a query client; the test reads only the login it was given.
+vi.mock("@/components/thread/session/SignInButton", () => ({
+	SignInButton: ({ login }: { login: { command: string } }) => (
+		<span data-testid="sign-in-login">{login.command}</span>
+	),
 }));
 // The Radix action needs its toast root; the test shows the action node on its own.
 vi.mock("@/components/ui/toast", () => ({
@@ -76,14 +103,15 @@ function Page({ threadId = "inv-1" }: { threadId?: string }) {
 	const slots = useAppSlots({
 		page: "thread",
 		threadId,
-		incidentId: null,
 		live: false,
 		asks: [],
 	});
-	const dock = slots.dock?.find((d) => d?.id === "interrupted");
+	const dock = (id: string) => slots.dock?.find((d) => d?.id === id)?.node;
 	return (
 		<>
-			{dock?.node}
+			{dock("interrupted")}
+			{dock("repositories")}
+			{dock("usage-limit")}
 			<OpenToasts />
 		</>
 	);
@@ -127,6 +155,8 @@ beforeEach(async () => {
 	document.body.appendChild(probe);
 	probeRoot = createRoot(probe);
 	investigation.data.cut = { turnId: "turn-7", cause: "provider" };
+	choice.harnesses = [];
+	choice.instances = [];
 	await act(async () => root.render(<Page />));
 });
 
@@ -137,6 +167,74 @@ afterEach(async () => {
 	probe.remove();
 	toastStore({ title: "reset" }).dismiss();
 	vi.useRealTimers();
+});
+
+describe("the repositories dock, wired in useAppSlots", () => {
+	it("Check again clears an earlier action's error and reads the repositories again", async () => {
+		investigation.data.endReason = "repo_failed";
+		const failed = (name: string) => ({
+			roots: [
+				{
+					memberId: name,
+					name,
+					path: `/work/${name}`,
+					skipped: null,
+					failure: `${name} has no branch dev`,
+					state: null,
+				},
+			],
+			gone: [],
+			unreachable: [],
+			canStartAgain: true,
+		});
+		startAgain.error = new Error("This thread already started again.");
+		const draw = () => root.render(<Page threadId="inv-2" />);
+		// As the real hooks do: reset drops the error, and a read brings the new list.
+		startAgain.reset.mockImplementation(() => {
+			startAgain.error = null;
+			draw();
+		});
+		roots.refetch.mockImplementation(() => {
+			roots.data = failed("web");
+			draw();
+		});
+		try {
+			await act(async () => draw());
+			expect(container.textContent).toContain(
+				"This thread already started again.",
+			);
+			await click(
+				container.querySelector('[data-testid="repo-failed-dock-check"]'),
+			);
+			expect(container.textContent).not.toContain(
+				"This thread already started again.",
+			);
+			expect(container.textContent).toContain("web has no branch dev");
+		} finally {
+			investigation.data.endReason = null;
+			startAgain.error = null;
+			startAgain.reset.mockReset();
+			roots.refetch.mockReset();
+			roots.data = undefined;
+		}
+	});
+
+	it("a deleted folder takes the place of a usage limit that is still waiting", async () => {
+		investigation.data.endReason = "folder_gone";
+		investigation.data.session = {
+			limit: { kind: "usage_limit", resetsAt: null, autoResume: null },
+		};
+		try {
+			await act(async () => root.render(<Page threadId="inv-3" />));
+			expect(
+				container.querySelector('[data-testid="gone-dock"]'),
+			).not.toBeNull();
+			expect(container.querySelector('[data-testid="limit-dock"]')).toBeNull();
+		} finally {
+			investigation.data.endReason = null;
+			investigation.data.session = undefined;
+		}
+	});
 });
 
 describe("the interrupted dock's skip, wired in useAppSlots (#1334 L3-03)", () => {
@@ -295,5 +393,30 @@ describe("a pending skip that outlives its page or its cut (#1334 L3-03)", () =>
 			id: "inv-1",
 			turnId: "turn-7",
 		});
+	});
+});
+
+describe("the interrupted dock's sign-in, wired in useAppSlots (#1334 L6)", () => {
+	it("signs in the login a switch was cut on, not the thread's own", async () => {
+		choice.harnesses = [
+			{ id: "opencode", signIn: { command: "opencode auth login" } },
+			{ id: "claude-code", signIn: { command: "claude /login" } },
+		];
+		choice.instances = [
+			{
+				id: "work",
+				harness: "claude-code",
+				signIn: { command: "claude /login --home work" },
+			},
+		];
+		investigation.data.cut = {
+			turnId: "turn-7",
+			cause: "sign_in",
+			login: { harness: "claude-code", agentInstance: "work" },
+		};
+		await act(async () => root.render(<Page threadId="inv-1" key="login" />));
+		expect(
+			container.querySelector('[data-testid="sign-in-login"]')?.textContent,
+		).toBe("claude /login --home work");
 	});
 });

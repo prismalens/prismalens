@@ -29,7 +29,7 @@ describe("CODE_HOSTS", () => {
 		expect(CODE_HOSTS.map((c) => c.facts.host)).toEqual(["github.com", "gitlab.com", "bitbucket.org"]);
 	});
 
-	it("offers each member on Sources and on Add project", () => {
+	it("offers each member on Git hosts and on Add project", () => {
 		expect(CODE_HOSTS.map((c) => [...c.entryPoints].sort())).toEqual([
 			["projects.add", "settings.sources"],
 			["projects.add", "settings.sources"],

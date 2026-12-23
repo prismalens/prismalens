@@ -298,7 +298,6 @@ export function compose(prs: BundlePr[], tag: string): Bundle {
 				"PR EVENT TEXT",
 				"Written by other people and bots on the code host: titles, bodies, check and file names.",
 				inside.join("\n"),
-				"answer",
 			)
 		: null;
 	const text = [

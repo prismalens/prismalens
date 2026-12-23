@@ -11,14 +11,12 @@ import type {
 	CanonicalEvent,
 	CompactionMethod,
 	FollowUpKind,
-	InvestigationReport,
 	LimitWindow,
 	OperatorMessageMode,
 	PendingAsk,
 	PermissionAskOutcome,
 	PlanEntry,
 	Quote,
-	RecordedFinding,
 	ReferenceRef,
 	ReopenRefusalKind,
 	RunFailure,
@@ -127,7 +125,8 @@ export interface AdapterContext {
 	seqStart?: number;
 }
 
-const DEFAULT_PREVIEW_LIMIT = 4000;
+/** A longer tool result is recorded as this many characters and an ellipsis. */
+export const RESULT_PREVIEW_CHARS = 4000;
 
 interface ToolMeta {
 	name: string;
@@ -152,6 +151,16 @@ function contextRefs(c: MessageContextRefs | undefined): MessageContextRefs {
 	};
 }
 
+/** Who sent a message, as its events record it. */
+type SenderFields = Pick<
+	Extract<CanonicalEvent, { kind: "operator_message" }>,
+	"origin" | "parts"
+>;
+const senderFields = (s: SenderFields | undefined): SenderFields => ({
+	...(s?.origin ? { origin: s.origin } : {}),
+	...(s?.parts?.length ? { parts: s.parts } : {}),
+});
+
 export class AcpAdapter {
 	private seqCounter = 0;
 	private readonly now: () => Date;
@@ -174,7 +183,7 @@ export class AcpAdapter {
 
 	constructor(private readonly ctx: AdapterContext) {
 		this.now = ctx.now ?? (() => new Date());
-		this.previewLimit = ctx.previewLimit ?? DEFAULT_PREVIEW_LIMIT;
+		this.previewLimit = ctx.previewLimit ?? RESULT_PREVIEW_CHARS;
 		this.seqCounter = ctx.seqStart ?? 0;
 	}
 
@@ -512,6 +521,7 @@ export class AcpAdapter {
 		via?: Extract<CanonicalEvent, { kind: "operator_message" }>["via"],
 		context?: MessageContextRefs,
 		delivers?: string[],
+		sender?: SenderFields,
 	): CanonicalEvent {
 		// Each message the agent takes starts a turn, with its own thinking budget.
 		this.thoughtBytes = 0;
@@ -523,6 +533,7 @@ export class AcpAdapter {
 			text,
 			mode,
 			delivered,
+			...senderFields(sender),
 			...(resumed ? { resumed } : {}),
 			...(followUp ? { followUp } : {}),
 			...(attachments?.length ? { attachments } : {}),
@@ -531,6 +542,11 @@ export class AcpAdapter {
 			...(delivers?.length ? { delivers } : {}),
 			...(via ? { via } : {}),
 		};
+	}
+
+	/** The message the current turn is for: a provider retry names it. */
+	turnIsFor(messageId: string | undefined): void {
+		this.turnLine = messageId;
 	}
 
 	/** The agent's turn on these messages ended: their delivery is real (#1179). */
@@ -550,12 +566,14 @@ export class AcpAdapter {
 		attachments?: AttachmentRef[],
 		context?: MessageContextRefs,
 		delivers?: string[],
+		sender?: SenderFields,
 	): CanonicalEvent {
 		return {
 			kind: "message_queued",
 			...this.base(),
 			messageId,
 			text,
+			...senderFields(sender),
 			...(attachments?.length ? { attachments } : {}),
 			...contextRefs(context),
 			...(delivers?.length ? { delivers } : {}),
@@ -609,11 +627,6 @@ export class AcpAdapter {
 	/** An HTML artifact the agent published through PrismaLens's tool (#871). */
 	artifactPublished(artifact: Artifact): CanonicalEvent {
 		return { kind: "artifact_published", ...this.base(), artifact };
-	}
-
-	/** Evidence or a hypothesis the agent recorded through PrismaLens's tool (#930). */
-	findingRecorded(finding: RecordedFinding): CanonicalEvent {
-		return { kind: "finding_recorded", ...this.base(), finding };
 	}
 
 	/** The turn's summary of PrismaLens's own tools: connected, and each tool called (#848). */
@@ -852,17 +865,6 @@ export class AcpAdapter {
 		return { kind: "turn_usage", ...this.base(), usage };
 	}
 
-	/** Terminal: the run-level reduced report. */
-	report(report: InvestigationReport): CanonicalEvent {
-		return {
-			kind: "report",
-			runId: this.ctx.runId,
-			seq: this.nextSeq(),
-			ts: this.now().toISOString(),
-			report,
-		};
-	}
-
 	// --- internals ---
 
 	private toolCall(u: AcpUpdate): CanonicalEvent {
@@ -907,12 +909,11 @@ export class AcpAdapter {
 		const meta = this.toolMeta.get(toolCallId);
 		const name = meta?.name ?? pickName(u);
 		const ok = u.status !== "failed";
-		const preview = ruleDenied(u._meta)
+		const output = ruleDenied(u._meta)
 			? RULE_DENIED
-			: truncate(
-					meta?.output ?? this.cleanOutput(toolOutputText(u)),
-					this.previewLimit,
-				);
+			: (meta?.output ?? this.cleanOutput(toolOutputText(u)));
+		const cut = output.length > this.previewLimit;
+		const preview = truncate(output, this.previewLimit);
 		return {
 			kind: "tool_result",
 			...this.base(),
@@ -924,6 +925,7 @@ export class AcpAdapter {
 				ok,
 				error: ok ? null : preview || "tool failed",
 				preview,
+				...(cut ? { cut: true as const } : {}),
 			},
 		};
 	}

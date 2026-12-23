@@ -22,6 +22,7 @@ import {
 import { Virtualizer, type VirtualizerHandle } from "virtua";
 import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { Ring } from "@/components/shared/Ring";
+import { HOLD_PLACE } from "@/components/thread/session/TurnInput";
 import type { TranscriptItem } from "@/lib/investigation-events";
 import { plSummary } from "@/lib/pl-tools";
 import { workedLabel } from "@/lib/spine";
@@ -84,7 +85,7 @@ export function itemEventKey(itemKey: string): string | null {
 	);
 	const m = /^(.*)-(\d+)$/.exec(k);
 	if (!m) return null;
-	return m[1] === "report" ? `report:${m[2]}` : `${m[1]}:${m[2]}`;
+	return `${m[1]}:${m[2]}`;
 }
 
 /** The last row at or before an event key: the row that shows it. */
@@ -123,7 +124,7 @@ export const Item = forwardRef<
 >(function Item({ style, children }, ref) {
 	return (
 		<li ref={ref} style={style} data-testid="transcript-item">
-			<div className="px-4 pt-3">
+			<div className="pt-3 pr-4 pl-(--lane-pl)">
 				<div className="mx-auto w-full max-w-(--lane-w) min-w-0">
 					{children}
 				</div>
@@ -325,10 +326,17 @@ export function WindowedTranscript({
 		};
 		const kinds = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 		for (const k of kinds) el.addEventListener(k, mark, { passive: true });
+		// Details opened on a message keep that message in place, not the tail under it.
+		const hold = () => {
+			holdingItem.current = true;
+			setFollowing(false);
+		};
+		el.addEventListener(HOLD_PLACE, hold);
 		return () => {
+			el.removeEventListener(HOLD_PLACE, hold);
 			for (const k of kinds) el.removeEventListener(k, mark);
 		};
-	}, []);
+	}, [setFollowing]);
 	useEffect(() => {
 		// Rows measured taller than their estimate, and a view the composer shrinks, both
 		// move the tail after the first pin; each re-pins while the reader is at it (#1101 bar 5.3).
@@ -459,7 +467,7 @@ export function WindowedTranscript({
 				</div>
 				{!win.hasAfter && (win.unsaved > 0 || win.lost > 0) && (
 					<p
-						className="mx-auto w-full max-w-(--lane-w) px-4 pb-3 text-meta text-text-3"
+						className="mx-auto w-full max-w-(--lane-w) pr-4 pb-3 pl-(--lane-pl) text-meta text-text-3"
 						data-testid="transcript-incomplete"
 					>
 						{win.unsaved + win.lost === 1

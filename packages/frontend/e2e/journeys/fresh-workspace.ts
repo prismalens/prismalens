@@ -43,7 +43,7 @@ export function fixtureRepo(name: string, branch = "main"): string {
 
 /**
  * An empty workspace through Settings, Danger zone, Factory reset (it refuses while runs are live):
- * Reset data keeps services, and the stack's demo seed has some. The projects it leaves go too.
+ * The projects Reset data leaves go too.
  */
 export async function resetWorkspace(page: Page): Promise<void> {
 	await expect
@@ -145,23 +145,6 @@ export async function addProjectFromHome(
 	await dialog.getByTestId("add-project-source").fill(dir);
 	await dialog.getByTestId("add-project-submit").click();
 	await expect(dialog).toBeHidden();
-}
-
-/**
- * Services, then Make it a service on the project's own row: the name-and-rule form (#1239 §2),
- * never the project page. A cold load keeps the list; the Services door would open the first
- * service wherever one exists (ruling L32). Returns the form.
- */
-export async function openMakeService(page: Page, projectName: string) {
-	await page.goto("/services");
-	await page
-		.locator("li")
-		.filter({ has: page.getByText(projectName, { exact: true }) })
-		.getByRole("button", { name: "Make it a service" })
-		.click();
-	const form = page.getByTestId("make-service");
-	await expect(form).toBeVisible();
-	return form;
 }
 
 /** Elements whose words come from the person's own project or thread, never from the app. */

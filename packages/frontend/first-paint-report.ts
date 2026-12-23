@@ -35,7 +35,7 @@ const REGISTRY =
 
 /** What no first paint may load, by reason; each renders only behind a route that loads it. */
 export const NOT_AT_FIRST_PAINT: Readonly<Record<string, RegExp>> = {
-	"a code-host provider, which only Settings → Sources and Add project render":
+	"a code-host provider, which only Settings → Git hosts and Add project render":
 		/[\\/]providers[\\/](?:src|dist)[\\/](?:code-host[\\/]|code-hosts\.|registry\.code-host\.gen\.)/,
 };
 

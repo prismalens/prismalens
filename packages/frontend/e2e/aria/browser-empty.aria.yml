@@ -1,0 +1,18 @@
+- 'heading "The browser with no pages: what the agent does here, and yours" [level=2]'
+- text: The agent browses here
+- list "What the agent can do here":
+  - listitem:
+    - img "Opens pages"
+  - listitem:
+    - img "Clicks and types"
+  - listitem:
+    - img "Reads the page"
+  - listitem:
+    - img "Takes screenshots"
+  - listitem:
+    - img "Reads the console"
+  - listitem:
+    - img "Reads network calls"
+  - listitem:
+    - img "Runs scripts, as you allow"
+- text: Type an address above Click a page to steer

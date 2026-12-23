@@ -7,20 +7,15 @@
  * SQLite serialises writers and `startOrGet` does its check and its insert in
  * one transaction, so the count+delete of a reset and a create cannot
  * interleave. What is left is ordering: a create that commits *after* the reset
- * commits lands on an incident the reset just deleted and fails on the foreign
+ * commits lands on a project the reset just deleted and fails on the foreign
  * key. These cover both ends of that — the flag that refuses a create before it
  * starts, and the P2003 that catches the one already in flight.
  */
 
-import { ORPCError } from "@orpc/nest";
 import { describe, expect, it, vi } from "vitest";
-import type { TimelineService } from "../../modules/timeline/timeline.service.js";
 import { InvestigationsService } from "../../modules/investigations/investigations.service.js";
-import { InvestigationsController } from "../../modules/investigations/investigations.controller.js";
-import type { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import { ResetInProgressError, SettingsService } from "./settings.service.js";
-import { telemetryStub } from "../../../test/factories/index.js";
 
 /** A Prisma client whose only job is to let one reset transaction run. */
 function prismaWith(
@@ -50,7 +45,6 @@ function investigations(options: {
 	);
 	return new InvestigationsService(
 		prisma,
-		{ create: vi.fn() } as unknown as TimelineService,
 		options.settings as SettingsService,
 	);
 }
@@ -62,16 +56,11 @@ describe("the resetting flag", () => {
 			prismaWith(async (fn) => {
 				seen.push(service.isResetting());
 				return fn({
-					recommendation: { deleteMany: vi.fn() },
 					prDelivery: { deleteMany: vi.fn() },
 					prOwnWrite: { deleteMany: vi.fn() },
 					investigation: { deleteMany: vi.fn(), count: async () => 0 },
 					job: { count: async () => 0 },
-					timelineEntry: { deleteMany: vi.fn() },
 					attachment: { deleteMany: vi.fn() },
-					incident: { deleteMany: vi.fn() },
-					alert: { deleteMany: vi.fn() },
-					event: { deleteMany: vi.fn() },
 				});
 			}),
 		);
@@ -88,16 +77,11 @@ describe("the resetting flag", () => {
 			prismaWith(async (fn) => {
 				if (fail) throw new Error("database is locked");
 				return fn({
-					recommendation: { deleteMany: vi.fn() },
 					prDelivery: { deleteMany: vi.fn() },
 					prOwnWrite: { deleteMany: vi.fn() },
 					investigation: { deleteMany: vi.fn(), count: async () => 0 },
 					job: { count: async () => 0 },
-					timelineEntry: { deleteMany: vi.fn() },
 					attachment: { deleteMany: vi.fn() },
-					incident: { deleteMany: vi.fn() },
-					alert: { deleteMany: vi.fn() },
-					event: { deleteMany: vi.fn() },
 				});
 			}),
 		);
@@ -138,7 +122,7 @@ describe("creating a run while a reset is in progress", () => {
 			transaction: transaction as never,
 		});
 
-		await expect(service.startOrGet({ incidentId: "inc-1" })).rejects.toThrow(
+		await expect(service.startOrGet({ repositoryId: "repo-1" })).rejects.toThrow(
 			ResetInProgressError,
 		);
 		expect(transaction).not.toHaveBeenCalled();
@@ -153,26 +137,26 @@ describe("creating a run while a reset is in progress", () => {
 				resetSince: () => resetting,
 			},
 			transaction: async () => ({
-				investigation: { id: "inv-1", incidentId: "inc-1" },
+				investigation: { id: "inv-1" },
 				created: true,
 			}),
 		});
 
-		await expect(service.startOrGet({ incidentId: "inc-1" })).rejects.toThrow(
+		await expect(service.startOrGet({ repositoryId: "repo-1" })).rejects.toThrow(
 			ResetInProgressError,
 		);
 		resetting = false;
 		await expect(
-			service.startOrGet({ incidentId: "inc-1" }),
+			service.startOrGet({ repositoryId: "repo-1" }),
 		).resolves.toMatchObject({ created: true });
 	});
 
 	/**
 	 * The create that was already inside its transaction when the flag went up.
-	 * SQLite answers with a foreign key violation because the incident is gone;
+	 * SQLite answers with a foreign key violation because the project is gone;
 	 * that is the same situation, so it gets the same answer rather than a 500.
 	 */
-	it("turns the foreign key violation of a deleted incident into the same error", async () => {
+	it("turns the foreign key violation of a deleted project into the same error", async () => {
 		// A reset that started and finished while the create was in flight:
 		// `isResetting()` is false again by now, but the generation moved.
 		let generation = 0;
@@ -190,12 +174,12 @@ describe("creating a run while a reset is in progress", () => {
 			},
 		});
 
-		await expect(service.startOrGet({ incidentId: "inc-1" })).rejects.toThrow(
+		await expect(service.startOrGet({ repositoryId: "repo-1" })).rejects.toThrow(
 			ResetInProgressError,
 		);
 	});
 
-	// A well-formed but stale incident ID also causes P2003 (#662).
+	// A well-formed but stale project ID also causes P2003 (#662).
 	it("re-throws a foreign key violation when no reset happened", async () => {
 		const service = investigations({
 			settings: quiet(false),
@@ -207,7 +191,7 @@ describe("creating a run while a reset is in progress", () => {
 		});
 
 		const failure = await service
-			.startOrGet({ incidentId: "no-such-incident" })
+			.startOrGet({ repositoryId: "no-such-repo" })
 			.catch((e: unknown) => e);
 		expect(failure).not.toBeInstanceOf(ResetInProgressError);
 		expect((failure as Error).message).toMatch(/Foreign key/);
@@ -221,49 +205,8 @@ describe("creating a run while a reset is in progress", () => {
 			},
 		});
 
-		await expect(service.startOrGet({ incidentId: "inc-1" })).rejects.toThrow(
+		await expect(service.startOrGet({ repositoryId: "repo-1" })).rejects.toThrow(
 			"unique constraint",
-		);
-	});
-
-	it("reaches the caller as CONFLICT, not as a 500", async () => {
-		const investigationsService = {
-			startOrGet: vi.fn(async () => {
-				throw new ResetInProgressError();
-			}),
-		} as unknown as InvestigationsService;
-		const controller = new InvestigationsController(
-			investigationsService,
-			{} as DispatchService,
-			telemetryStub(),
-				{} as never,
-			{} as never,
-			{} as never,
-			{} as never,
-			{} as never,
-			{} as never,
-		);
-		const create = (
-			controller.investigations() as unknown as Record<
-				string,
-				{ "~orpc": { handler: (a: { input: unknown }) => Promise<unknown> } }
-			>
-		).create["~orpc"].handler;
-
-		const failure = await create({
-			input: { incidentId: "inc-1" },
-			context: {
-				request: {
-					operator: {
-						device: { scopes: ["investigate:read", "investigate:operate"] },
-					},
-				},
-			},
-		} as never).catch((e: unknown) => e);
-		expect(failure).toBeInstanceOf(ORPCError);
-		expect(failure).toMatchObject({ code: "CONFLICT" });
-		expect((failure as ORPCError<never, never>).message).toMatch(
-			/reset is in progress/i,
 		);
 	});
 });

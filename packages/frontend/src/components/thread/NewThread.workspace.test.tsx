@@ -49,11 +49,7 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 	}),
 	defaultAccessOf: () => ({ level: { level: "supervised" } }),
 }));
-vi.mock("@/lib/api/hooks", () => ({
-	useCreateIncident: () => ({ mutateAsync: vi.fn() }),
-	useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
-	useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
-}));
+vi.mock("@/lib/api/hooks", () => ({}));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useStartThread: () => ({ mutateAsync: h.startThread }),
 	useForkThread: () => ({ mutateAsync: vi.fn() }),
@@ -172,18 +168,8 @@ describe("the composer's workspace chip", () => {
 		).toBe("main");
 	});
 
-	it("is absent with no run base yet, and on a service or no subject", async () => {
+	it("is absent with no run base yet, and on no subject", async () => {
 		await act(async () => root.render(project("r1")));
-		expect(chip()).toBeNull();
-		await act(async () =>
-			root.render(
-				<NewThread
-					subject={{ kind: "service", serviceId: "s1" }}
-					branch="main"
-					runBase={base()}
-				/>,
-			),
-		);
 		expect(chip()).toBeNull();
 		await act(async () =>
 			root.render(
@@ -350,12 +336,12 @@ describe("a run folder named by a uuid", () => {
 describe("a run base that could not be read", () => {
 	const retry = vi.fn();
 	beforeEach(() => retry.mockClear());
-	const failed = (kind: "project" | "service" = "project") => (
+	const failed = (kind: "project" | "none" = "project") => (
 		<NewThread
 			subject={
 				kind === "project"
 					? { kind: "project", repositoryId: "r1" }
-					: { kind: "service", serviceId: "s1" }
+					: { kind: "none" }
 			}
 			branch={null}
 			onRetryRunBase={retry}
@@ -376,10 +362,10 @@ describe("a run base that could not be read", () => {
 		expect(retry).toHaveBeenCalledTimes(1);
 	});
 
-	it("says nothing when no retry is given, and nothing on a service", async () => {
+	it("says nothing when no retry is given, and nothing with no subject", async () => {
 		await act(async () => root.render(project("r1")));
 		expect(problem()).toBeNull();
-		await act(async () => root.render(failed("service")));
+		await act(async () => root.render(failed("none")));
 		expect(problem()).toBeNull();
 	});
 });
@@ -523,8 +509,8 @@ describe("a run base whose worktrees git could not list", () => {
 		expect(problem()).toBeNull();
 	});
 
-	it("says nothing on a service whose run base says so", async () => {
-		await render({ subject: { kind: "service", serviceId: "s1" } });
+	it("says nothing with no subject whose run base says so", async () => {
+		await render({ subject: { kind: "none" } });
 		expect(problem()).toBeNull();
 	});
 });

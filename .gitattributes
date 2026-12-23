@@ -3,3 +3,5 @@
 * text=auto eol=lf
 # Vendored verbatim and pinned by hash (launcher.test.mjs): keep its own bytes.
 scripts/launcher/ini.cjs -text
+# One ARIA snapshot per gallery state, written by gallery-aria.spec.ts: collapsed in diffs.
+packages/frontend/e2e/aria/*.aria.yml linguist-generated=true

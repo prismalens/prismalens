@@ -1,0 +1,8 @@
+- 'heading "Composer''s agent setup: Checked, asks for a sign-in: the login command" [level=2]'
+- region "Set up OpenCode":
+  - status: OpenCode needs a sign-in before it can run here.
+  - button "Close setup"
+  - paragraph: Run this in a terminal, then check again.
+  - code: opencode login
+  - button "Copy command"
+  - button "Check again"

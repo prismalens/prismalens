@@ -2,30 +2,75 @@
 // Copyright 2026 Sumit Patel
 
 import type {
-	ServiceWithRelations,
+	HarnessStatus,
+	ThreadRoots,
 	ThreadSession,
 } from "@prismalens/contracts";
+import { Link } from "@tanstack/react-router";
+import { PanelBottom, PanelRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { AgentReadyChip } from "@/components/home/HomeComposer";
+import { AgentReadyChip, agentTrigger } from "@/components/home/HomeComposer";
 import { InboundRowView } from "@/components/investigation/transcript/InboundRow";
 import { ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
 import { MARKS, type MarkId } from "@/components/kit/marks";
-import { ServiceCard } from "@/components/services/ServiceCard";
+import { keyText } from "@/components/kit/menu-entries";
+import { Picker } from "@/components/kit/Picker";
+import { NotFound } from "@/components/shared/State";
 import { FaultNotice } from "@/components/shell/Fault";
 import { faultPlaces } from "@/components/shell/fault-places";
+import { HeaderToggle } from "@/components/thread/HeaderToggle";
 import { ParentLinkView } from "@/components/thread/ParentLink";
 import { LimitDock } from "@/components/thread/session/LimitDock";
 import {
 	ConnectionDock,
+	DiskDock,
 	FailedDock,
+	GoneDock,
 	InterruptedDock,
+	RepoFailedDock,
+	ScheduledFailedDock,
 } from "@/components/thread/session/StopDocks";
+import { Button } from "@/components/ui/button";
 import { ChunkUnavailable } from "@/lib/chunk-load";
 import type { InboundRow } from "@/lib/inbound-rows";
+import { bindingOf } from "@/lib/shortcuts";
 import type { GallerySection } from "./gallery";
 
 const noop = () => undefined;
+
+const goneRepo = {
+	name: "api",
+	path: "~/.prismalens/worktrees/3f2a/api",
+	from: "branch" as const,
+	branch: "prismalens/3f2a",
+	head: "1a2b3c4d5e6f",
+};
+const goneDocks: [string, Pick<ThreadRoots, "gone" | "unreachable">][] = [
+	["Its worktree was deleted", { gone: [goneRepo], unreachable: [] }],
+	[
+		"Deleted, with no branch or commit found",
+		{
+			gone: [{ ...goneRepo, from: "start", branch: null }],
+			unreachable: [],
+		},
+	],
+	[
+		"Several deleted, one without its later commits",
+		{
+			gone: [
+				goneRepo,
+				{ ...goneRepo, name: "web" },
+				{ ...goneRepo, name: "lib", from: "start", branch: null },
+			],
+			unreachable: [],
+		},
+	],
+	[
+		"Its worktree is on a drive that does not answer",
+		{ gone: [], unreachable: ["D:/worktrees/3f2a/api"] },
+	],
+];
 const NOW = Date.parse("2026-11-05T12:00:00Z");
 const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
 
@@ -45,34 +90,6 @@ function Stage({
 		</div>
 	);
 }
-
-const service = (
-	name: string,
-	over: Partial<ServiceWithRelations> = {},
-): ServiceWithRelations =>
-	({
-		id: `svc-${name}`,
-		name,
-		displayName: name,
-		type: "service",
-		tier: "tier_2",
-		team: "platform",
-		repositories: [],
-		...over,
-	}) as unknown as ServiceWithRelations;
-
-const linked = {
-	repositories: [
-		{
-			isPrimary: true,
-			subPath: null,
-			repository: {
-				sourceKind: "git",
-				url: "https://example.com/acme/api.git",
-			},
-		},
-	],
-} as unknown as Partial<ServiceWithRelations>;
 
 /** Each state a mark from `marks.ts` can take, with its word. */
 function MarkRow({ id }: { id: MarkId }) {
@@ -230,6 +247,154 @@ const LIMIT_INBOUND: InboundRow[] = [
 	}),
 ];
 
+/** An installed Claude Code whose last check failed on the ACP protocol: the adapter-refusal dock and Settings' agent. */
+export const GALLERY_HARNESS: HarnessStatus = {
+	id: "claude-code",
+	label: "Claude Code",
+	binary: "claude",
+	installed: true,
+	runnable: true,
+	tested: { version: "0.8.0", date: "2026-11-01", companion: "4.0.0" },
+	install: "",
+	defaultModel: null,
+	localDefault: { permission: null },
+	modelVia: "acp",
+	loginHint: "claude /login",
+	envModel: null,
+	windowsOnlyPath: null,
+	cliBinary: "claude",
+	configDir: null,
+	providerKeys: [],
+	envVars: [],
+	models: { source: "harness", asOf: "", entries: [] },
+	checked: {
+		at: "2026-11-12T15:00:00.000Z",
+		outcome: "failed-to-start",
+		detail: "failed to start: Unsupported ACP protocol version 2; expected 1",
+		version: "0.9.1",
+		companionVersion: "4.5.6",
+		servedModel: null,
+		effort: null,
+		modes: null,
+		efforts: null,
+		images: false,
+		sandbox: null,
+	},
+};
+
+/** Stops not in the list above: auto-resume off and on, sign-in, an adapter's refusal, a schedule, the disk. */
+const MORE_STOPS: { id: string; title: string; dock: ReactNode }[] = [
+	{
+		id: "stop-limit-resume-off",
+		title: "Usage limit, auto-resume off: Resume at reset",
+		dock: (
+			<LimitDock
+				limit={{
+					...base,
+					autoResume: false,
+					mode: "usage_limit",
+					window: "session",
+					resetsAt: at(135),
+				}}
+				now={STOP_NOW}
+				clock={clock}
+				onDontResume={noop}
+				onSendAtReset={noop}
+				onResumeAtReset={noop}
+				onRemoveQueued={noop}
+				onSend={noop}
+				onRetryNow={noop}
+				onUpdateKey={noop}
+			/>
+		),
+	},
+	{
+		id: "stop-limit-resume-on",
+		title: "Usage limit, auto-resume on, nothing queued: Cancel auto-resume",
+		dock: (
+			<LimitDock
+				limit={{
+					...base,
+					mode: "usage_limit",
+					window: "weekly",
+					resetsAt: at(135),
+					nextAttemptAt: at(137),
+				}}
+				now={STOP_NOW}
+				clock={clock}
+				onDontResume={noop}
+				onSendAtReset={noop}
+				onResumeAtReset={noop}
+				onRemoveQueued={noop}
+				onSend={noop}
+				onRetryNow={noop}
+				onUpdateKey={noop}
+			/>
+		),
+	},
+	{
+		id: "stop-failed-sign-in",
+		title: "Failed turn: the agent is signed out, Sign in then Retry",
+		dock: (
+			<FailedDock
+				cause="Claude Code is not signed in. Run claude /login, then Retry."
+				signIn={{ agent: "claude-code", command: "claude /login" }}
+				onRetry={noop}
+			/>
+		),
+	},
+	{
+		id: "stop-failed-adapter",
+		title: "Failed turn: an adapter on PATH speaks another ACP protocol",
+		dock: (
+			<FailedDock
+				agent={GALLERY_HARNESS}
+				error="Unsupported ACP protocol version 2; expected 1"
+				cause="Unsupported ACP protocol version 2; expected 1"
+				runVersion="0.9.1"
+				adapterPath="/usr/local/bin/claude-code-acp"
+				onRetry={noop}
+			/>
+		),
+	},
+	{
+		id: "stop-scheduled-failed",
+		title: "A scheduled run failed and kept no workspace: Retry runs it again",
+		dock: (
+			<ScheduledFailedDock
+				scheduleId="s1"
+				cause="checkout-api answered 502 on every health probe"
+			/>
+		),
+	},
+	{
+		id: "stop-disk",
+		title: "Blocked: no disk space for the worktree",
+		dock: <DiskDock onFreeSpace={noop} />,
+	},
+];
+
+const panelKeys = () => keyText(bindingOf("app.rightPanel")).split("+");
+
+/** Home's agent chip where it opens the picker, with no list behind it. */
+function HomeAgentPicker({
+	name,
+	...chip
+}: Parameters<typeof agentTrigger>[0] & { name: string }) {
+	const { state, ...display } = agentTrigger(chip, name);
+	return (
+		<Picker
+			label="Model"
+			options={[]}
+			value=""
+			onChange={() => undefined}
+			display={display}
+			state={state}
+			side="bottom"
+		/>
+	);
+}
+
 /** UI 3's states in the gallery (#1024, #1101). Only UI 3 edits this file. */
 export const appGallery: GallerySection[] = [
 	{
@@ -284,7 +449,6 @@ export const appGallery: GallerySection[] = [
 							"severity",
 							"firing",
 							"alert",
-							"health",
 							"code",
 							"reach",
 							"repeats",
@@ -302,9 +466,21 @@ export const appGallery: GallerySection[] = [
 		render: () => (
 			<Stage
 				id="app-home-chips"
-				caption="Agent ready, needs sign-in, not installed; no code linked"
+				caption="Agent picker ready and out of credit; agent ready, needs sign-in, not installed; no code linked"
 			>
-				<div className="flex items-center gap-0.5">
+				<div className="flex flex-wrap items-center gap-0.5">
+					<HomeAgentPicker
+						agent="opencode"
+						name="OpenCode"
+						state="ready"
+						word="OpenCode ready"
+					/>
+					<HomeAgentPicker
+						agent="claude-code"
+						name="Claude Code"
+						state="signIn"
+						word="Claude Code is out of credit on its API account"
+					/>
 					<AgentReadyChip
 						agent="claude-code"
 						state="ready"
@@ -324,46 +500,6 @@ export const appGallery: GallerySection[] = [
 						<Mark id="code" state="missing" word="No code linked" />
 					</span>
 				</div>
-			</Stage>
-		),
-	},
-	{
-		id: "app-services",
-		title: "Service cards",
-		render: () => (
-			<Stage
-				id="app-services"
-				caption="Healthy with code, degraded, down, stopped reporting"
-			>
-				<ListGrid label="Services">
-					<ServiceCard
-						service={service("checkout-api", linked)}
-						open={0}
-						health="ok"
-					/>
-					<ServiceCard
-						service={service("payments", { type: "database" })}
-						open={1}
-						health="degraded"
-					/>
-					<ServiceCard
-						service={service("edge-gateway", {
-							type: "gateway",
-							tier: "tier_1",
-						})}
-						open={3}
-						health="down"
-					/>
-					<ServiceCard
-						service={service("ledger-sync", {
-							...linked,
-							lastReportAt: ago(3 * 24 * 60),
-						})}
-						open={0}
-						health="silent"
-						now={NOW}
-					/>
-				</ListGrid>
 			</Stage>
 		),
 	},
@@ -392,6 +528,54 @@ export const appGallery: GallerySection[] = [
 						/>
 					</div>
 				))}
+				{goneDocks.map(([name, roots]) => (
+					<div key={name} className="flex flex-col gap-1">
+						<span className="text-meta text-text-3">{name}</span>
+						<GoneDock
+							roots={roots}
+							onContinue={noop}
+							onStop={noop}
+							onCheck={noop}
+						/>
+					</div>
+				))}
+				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">
+						A repository did not open
+					</span>
+					<RepoFailedDock
+						roots={{
+							canStartAgain: true,
+							roots: [
+								{
+									memberId: "a",
+									name: "api",
+									path: "~/code/shop/api",
+									skipped: null,
+									failure: null,
+									state: null,
+								},
+								{
+									memberId: "b",
+									name: "web",
+									path: "~/code/shop/web",
+									skipped: null,
+									failure: "its setup command ended with exit code 1",
+									state: null,
+								},
+							],
+						}}
+						onTryAgain={noop}
+						onWithout={noop}
+						onCheck={noop}
+					/>
+				</div>
+				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">
+						No disk space for its worktrees
+					</span>
+					<DiskDock onFreeSpace={noop} onTryAgain={noop} />
+				</div>
 				<div className="flex flex-col gap-1">
 					<span className="text-meta text-text-3">Interrupted by restart</span>
 					<InterruptedDock onResume={noop} />
@@ -423,7 +607,7 @@ export const appGallery: GallerySection[] = [
 						cause="sign_in"
 						onResume={noop}
 						notResumed="Claude Code needs you to sign in again before it can reopen this thread's conversation."
-						signIn="claude /login"
+						signIn={{ agent: "claude-code", command: "claude /login" }}
 					/>
 				</div>
 				<div className="flex flex-col gap-1">
@@ -478,6 +662,91 @@ export const appGallery: GallerySection[] = [
 					<FailedDock onRetry={noop} />
 				</div>
 			</div>
+		),
+	},
+	{
+		id: "provider-stops-more",
+		title: "Provider stops: auto-resume, sign-in, adapter, schedule and disk",
+		render: () => (
+			<div className="flex max-w-[760px] flex-col gap-4">
+				{MORE_STOPS.map((s) => (
+					<Stage key={s.id} id={s.id} caption={s.title}>
+						{s.dock}
+					</Stage>
+				))}
+			</div>
+		),
+	},
+	{
+		id: "header-toggles",
+		title: "Header layout toggles: pressed, not pressed, no panel here",
+		render: () => (
+			<div className="flex flex-wrap gap-6">
+				<Stage id="header-toggle-open" caption="Panel open: pressed">
+					<HeaderToggle
+						label="Close the panel"
+						keys={panelKeys()}
+						pressed
+						onToggle={noop}
+						icon={<PanelRight className="size-4" aria-hidden />}
+						testId="gallery-panel-toggle-open"
+					/>
+				</Stage>
+				<Stage
+					id="header-toggle-closed"
+					caption="Panel closed, terminal hidden"
+				>
+					<div className="flex gap-1">
+						<HeaderToggle
+							label="Show the terminal"
+							pressed={false}
+							onToggle={noop}
+							icon={<PanelBottom className="size-4" aria-hidden />}
+							testId="gallery-terminal-toggle"
+						/>
+						<HeaderToggle
+							label="Open the panel"
+							keys={panelKeys()}
+							pressed={false}
+							onToggle={noop}
+							icon={<PanelRight className="size-4" aria-hidden />}
+							testId="gallery-panel-toggle-closed"
+						/>
+					</div>
+				</Stage>
+				<Stage
+					id="header-toggle-disabled"
+					caption="No panel on this page: inert, its hint says why"
+				>
+					<HeaderToggle
+						label="No panel on this page"
+						pressed={false}
+						disabled
+						onToggle={noop}
+						icon={<PanelRight className="size-4" aria-hidden />}
+						testId="gallery-panel-toggle-disabled"
+					/>
+				</Stage>
+			</div>
+		),
+	},
+	{
+		id: "thread-not-found",
+		title: "A thread that is not there",
+		render: () => (
+			<Stage
+				id="thread-not-found"
+				caption="Deleted or never existed: the way home"
+			>
+				<NotFound
+					text="No thread here."
+					back={
+						<Button variant="text" size="sm" asChild>
+							<Link to="/">Back home</Link>
+						</Button>
+					}
+				/>
+			</Stage>
 		),
 	},
 	{

@@ -1,0 +1,29 @@
+- 'heading "Provider stops: auto-resume, sign-in, adapter, schedule and disk" [level=2]'
+- text: "Usage limit, auto-resume off: Resume at reset"
+- region "Usage limit reached":
+  - text: /Usage limit reached Resets \d+:\d+/
+  - button "Retry now"
+  - button "Resume at reset"
+- text: "Usage limit, auto-resume on, nothing queued: Cancel auto-resume"
+- region "Usage limit reached":
+  - text: /Usage limit reached Resumes \d+:\d+/
+  - button "Retry now"
+  - button "Cancel auto-resume"
+- text: "Failed turn: the agent is signed out, Sign in then Retry"
+- region "Turn failed":
+  - text: Failed Claude Code is not signed in. Run claude /login, then Retry.
+  - button "Sign in"
+  - button "Retry"
+- text: "Failed turn: an adapter on PATH speaks another ACP protocol"
+- region "Turn failed":
+  - text: Failed Claude Code's ACP adapter at /usr/local/bin/claude-code-acp (0.9.1) uses protocol 2; this PrismaLens supports 1. Update or remove that adapter to use the one PrismaLens ships.
+  - link "Agent settings":
+    - /url: /settings?tab=agent&agent=claude-code
+- text: "A scheduled run failed and kept no workspace: Retry runs it again"
+- region "Turn failed":
+  - text: /Failed checkout-api answered \d+ on every health probe/
+  - button "Retry"
+- text: "Blocked: no disk space for the worktree"
+- region "No disk space left for its worktree":
+  - text: ""
+  - button "Free space"

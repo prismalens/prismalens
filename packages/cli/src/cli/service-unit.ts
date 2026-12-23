@@ -7,7 +7,7 @@
  * the I/O.
  */
 
-import { resolve } from "node:path";
+import { resolve, win32 } from "node:path";
 import { dirname, join } from "node:path/posix";
 import {
 	doNotTrack,
@@ -15,7 +15,13 @@ import {
 	SERVICE_LOG_CAP,
 	type ServiceManagerKind,
 	SYSTEMD_UNIT_NAME,
+	system32,
+	type WindowsServiceUnit,
 } from "@prismalens/config";
+import { homebrewLauncher, viaOpt } from "./homebrew.js";
+
+/** The managers driven by commands alone; the Windows task is in config's windows-service.ts. */
+export type UnitManagerKind = Exclude<ServiceManagerKind, "schtasks">;
 
 export interface ServicePlan {
 	/** argv the service runs; the first entry is an absolute path. */
@@ -137,17 +143,26 @@ export function buildPlan(input: {
 	};
 }
 
-/** The stable `pl` to run: the installer's wrapper and npm's launcher survive upgrades; the runtime they exec does not. */
+/** The stable `pl` to run: the installer's wrapper, npm's launcher and Homebrew's links survive upgrades; the runtime they exec does not. */
 export function resolveLauncher(input: {
 	channel: string;
 	argv1: string;
 	installerBinDir: string | null;
 	npmLauncher?: string;
+	execPath?: string;
+	realpath?: (path: string) => string;
 }): string {
 	if (input.channel === "installer" && input.installerBinDir) {
 		return join(input.installerBinDir, "pl");
 	}
 	if (input.channel === "npm" && input.npmLauncher) return input.npmLauncher;
+	if (input.channel === "homebrew") {
+		const linked = homebrewLauncher(
+			input.execPath ?? process.execPath,
+			input.realpath,
+		);
+		if (linked) return linked;
+	}
 	return input.argv1;
 }
 
@@ -155,7 +170,7 @@ export function resolveLauncher(input: {
 export function servicePath(shellPath: string, execPath: string): string {
 	const dirs = [
 		...shellPath.split(":"),
-		dirname(execPath),
+		dirname(viaOpt(execPath)),
 		"/opt/homebrew/bin",
 		"/usr/local/bin",
 		"/usr/bin",
@@ -164,11 +179,84 @@ export function servicePath(shellPath: string, execPath: string): string {
 	return [...new Set(dirs.filter((d) => d.startsWith("/")))].join(":");
 }
 
+/** The `pl` the task runs: a `.cmd` that survives upgrades, or Node with npm's launcher. */
+export function windowsProgram(input: {
+	channel: string;
+	argv1: string;
+	execPath: string;
+	installerBinDir: string | null;
+	npmLauncher?: string;
+	npmLauncherNode?: string;
+	exists: (path: string) => boolean;
+}): string[] {
+	if (input.channel === "installer" && input.installerBinDir)
+		return [win32.join(input.installerBinDir, "pl.cmd")];
+	if (input.channel === "npm" && input.npmLauncher)
+		return [input.npmLauncherNode ?? input.execPath, input.npmLauncher];
+	// <root>\app\dist\bin\prismalens.js; Scoop's root is its `current` link.
+	const shim = win32.join(input.argv1, "..", "..", "..", "..", "bin", "pl.cmd");
+	return input.exists(shim) ? [shim] : [input.execPath, input.argv1];
+}
+
+/** The installing shell's PATH, plus the Node running now and System32. */
+export function windowsServicePath(
+	shellPath: string,
+	execPath: string,
+	env: NodeJS.ProcessEnv = process.env,
+): string {
+	const dirs = [
+		...shellPath.split(";"),
+		win32.dirname(execPath),
+		win32.dirname(system32("cmd.exe", env)),
+	];
+	return [...new Set(dirs.filter((d) => win32.isAbsolute(d)))].join(";");
+}
+
+/** One name per account: tasks share one list across everyone on the machine. */
+export function windowsTaskName(env: NodeJS.ProcessEnv): string {
+	// Set only by the service proofs, which must never meet a real service.
+	if (env.PRISMALENS_SERVICE_TASK) return env.PRISMALENS_SERVICE_TASK;
+	const account = [env.USERDOMAIN, env.USERNAME].filter(Boolean).join("-");
+	return `PrismaLens-${account.replace(/[\\/:*?"<>|]/g, "_")}`;
+}
+
+/** cmd.exe expands `%NAME%` even inside quotes, so a path holding one would reach another place. */
+export function windowsPathProblem(
+	program: string[],
+	workspace: string,
+): string | null {
+	if (!/\.cmd$/i.test(program[0] ?? "")) return null;
+	const bad = [...program, workspace].find((path) => path.includes("%"));
+	return bad
+		? `The background service can't start from a path with % in it: ${bad}. Use another folder.`
+		: null;
+}
+
+export function windowsUnit(
+	plan: ServicePlan,
+	input: {
+		task: string;
+		token: string;
+		program: string[];
+		workspace: string;
+		port: number;
+		host?: string;
+	},
+): WindowsServiceUnit {
+	return {
+		manager: "schtasks",
+		...input,
+		args: plan.program.slice(1),
+		env: plan.env,
+		logPath: win32.join(input.workspace, "logs", "service.log"),
+	};
+}
+
 function systemdQuote(value: string): string {
 	return `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("%", "%%")}"`;
 }
 
-function logPrelude(manager: ServiceManagerKind): string {
+function logPrelude(manager: UnitManagerKind): string {
 	const stat =
 		manager === "launchd" ? "/usr/bin/stat -f %z" : "/usr/bin/stat -c %s";
 	const links =
@@ -278,14 +366,14 @@ export interface Step {
 export type Action = "start" | "stop" | "restart" | "remove";
 
 /** Exits 0 while the unit is running (systemd) or loaded (launchd). */
-export function activeProbe(kind: ServiceManagerKind, uid: number): string[] {
+export function activeProbe(kind: UnitManagerKind, uid: number): string[] {
 	return kind === "systemd"
 		? ["systemctl", "--user", "is-active", "--quiet", SYSTEMD_UNIT_NAME]
 		: ["launchctl", "print", `gui/${uid}/${LAUNCHD_LABEL}`];
 }
 
 export function steps(
-	kind: ServiceManagerKind,
+	kind: UnitManagerKind,
 	action: Action,
 	unitPath: string,
 	uid: number,

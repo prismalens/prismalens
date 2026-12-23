@@ -1,0 +1,6 @@
+- text: "/Failed: \\d+ overloaded_error: Overloaded/"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: The model provider was busy\\. Nothing is wrong with your setup\\. Try again in a minute, or pick another model\\./"
+      - group: The provider's error

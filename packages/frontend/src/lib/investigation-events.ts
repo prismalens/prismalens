@@ -6,10 +6,10 @@ import type {
 	Artifact,
 	AskTime,
 	CanonicalEvent,
+	MessageOrigin,
 	OutcomeVerdict,
 	PendingAsk,
 	Quote,
-	RecordedFinding,
 	ReferenceRef,
 	ResumeCause,
 	RunCredential,
@@ -19,15 +19,17 @@ import type {
 import {
 	ACCESS_LEVEL_LABEL,
 	askTime,
+	authorOf,
 	deliveryEnvelope,
 	HARNESS_DATA_NOTE,
 	INTERRUPT_CAUSES,
 	interruptedAt,
 	isPlServerName,
-	MODEL_REPORT_KEYS,
 	plToolName,
+	splitReportDraft,
 	stopReasonOf,
 	systemWritten,
+	withEditedText,
 } from "@prismalens/contracts";
 import { defineClosed } from "@prismalens/registry";
 import { replaceEqualDeep } from "@tanstack/react-query";
@@ -47,7 +49,8 @@ import { addRetry, foldInbound, type InboundRow } from "./inbound-rows";
 import type { RestartVia } from "./restart";
 import { endHint, isStopMessage, messageEndLine } from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
-import { sessionLine, startsOver } from "./session-boundary";
+import { senderName } from "./sender";
+import { sessionNotice, startsOver } from "./session-boundary";
 import { gatewayNode, matchGateway, type NodeKind, outcomeLine } from "./spine";
 import {
 	deriveSubagents,
@@ -55,7 +58,6 @@ import {
 	laneOf,
 	type SubagentView,
 } from "./subagents";
-import { loadThreadSchemas, threadSchemas } from "./thread-schemas-load";
 
 export type EventIcon =
 	"activity" | "brain" | "tool" | "lightbulb" | "warning" | "check";
@@ -71,109 +73,11 @@ export interface EventRow {
 	callId?: string;
 }
 
-export const REPORT_DRAFTED = "Report drafted";
-export const REPORT_CUT = "Report draft cut off";
-
-/**
- * Is this block the report itself? The schema decides — not a guess at two of
- * its field names.
- *
- * The previous version accepted any object with a string `summary` and an array
- * `hypotheses`. Both names are schema-REQUIRED, so that check never rejected a
- * real report — it was strictly looser than the contract, and its whole failure
- * mode was over-hiding: an agent printing
- * `{"summary":"what I'll do next","hypotheses":["a","b"]}` had that text
- * silently replaced by "Report drafted" and lost. `safeParse` makes the answer
- * exactly "what the contract calls a report", so there is no third opinion
- * about the report's shape left to drift out of sync with the other two.
- *
- * `ModelReportSchema`, the one the engine accepts a report by: a stricter
- * schema printed a report the engine took as raw JSON (#673 w7-5). It strips
- * the host-stamped `fidelity`, so a stamped report passes too.
- *
- * Only a COMPLETE object is recognised; see {@link agentStepMessage} for a
- * block cut off mid-way.
- */
-function isReportJson(body: string): boolean {
-	const trimmed = body.trim();
-	if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return false;
-	try {
-		return reportCheck(JSON.parse(trimmed)) !== null;
-	} catch {
-		return false;
-	}
-}
-
-/**
- * The report's summary when `value` passes ModelReportSchema, else null. The schema loads
- * apart from the page (#1130): until it lands a block reads as a draft, folded and never lost,
- * and the views reading this re-derive once it has (`useThreadSchemasReady`).
- */
-function reportCheck(value: unknown): string | null {
-	const s = threadSchemas();
-	if (s) {
-		const r = s.ModelReportSchema.safeParse(value);
-		return r.success ? r.data.summary : null;
-	}
-	void loadThreadSchemas().catch(() => {});
-	return null;
-}
-
-/** The summary of the report a step drafted, for a chat to show as its answer. */
-function draftedSummary(text: string): string | null {
-	const bodies = [
-		...Array.from(
-			text.matchAll(/```(?:json)?[ \t]*\r?\n([\s\S]*?)^```/gim),
-			(m) => m[1] ?? "",
-		),
-		...Array.from(
-			text.matchAll(/^[ \t]*(\{[\s\S]*\})[ \t]*$/gm),
-			(m) => m[1] ?? "",
-		),
-	];
-	for (const body of bodies) {
-		try {
-			const summary = reportCheck(JSON.parse(body.trim()));
-			if (summary !== null) return summary;
-		} catch {}
-	}
-	return null;
-}
-
-/**
- * The agent's last text is the report itself, as JSON: bare, fenced, or after
- * a line of prose (#659). The panel names that step instead of printing the
- * document; a draft that fails the schema is cut from the text (see
- * {@link splitAgentText}). A fence closes only on its own
- * line, so a backtick run inside a JSON string does not end the block early.
- *
- * A message sent mid-turn flushes the text so far, so a report can arrive cut
- * off: an unclosed ```json block opening with `"summary"` reads as a line (#673 walk 4).
- */
+/** The agent's text without a retired report's JSON, which old transcripts may still hold. */
 export function agentStepMessage(text: string): string {
 	return splitAgentText(text).text;
 }
 
-const REPORT_KEYS: ReadonlySet<string> = new Set(MODEL_REPORT_KEYS);
-
-/** JSON carrying two or more of the report's own fields: a draft, whether it validates or not (#673 w8-14). */
-function isReportShaped(body: string): boolean {
-	const trimmed = body.trim();
-	if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return false;
-	let keys: string[];
-	try {
-		const value: unknown = JSON.parse(trimmed);
-		keys = value && typeof value === "object" ? Object.keys(value) : [];
-	} catch {
-		keys = Array.from(trimmed.matchAll(/"(\w+)"\s*:/g), (m) => m[1] ?? "");
-	}
-	return new Set(keys.filter((k) => REPORT_KEYS.has(k))).size >= 2;
-}
-
-/**
- * The agent's text with every report-shaped JSON block taken out. The engine
- * retries a draft that fails the schema; the draft folds instead of printing.
- */
 /** The end of the JSON value starting at `at`, or -1 when it does not close. */
 function jsonEnd(text: string, at: number): number {
 	let depth = 0;
@@ -232,60 +136,7 @@ export function splitAgentText(raw: string): {
 	draft?: string;
 } {
 	const text = withoutDataEcho(raw);
-	const whole = wholeReport(text);
-	if (whole) return { text: whole };
-	const drafts: string[] = [];
-	let rest = "";
-	let from = 0;
-	for (const open of Array.from(text.matchAll(/```(?:json)?[ \t]*\r?\n/gi))) {
-		const at = open.index ?? 0;
-		if (at < from) continue;
-		const start = at + open[0].length;
-		for (const close of Array.from(
-			text.slice(start).matchAll(/^```[ \t]*$/gm),
-		)) {
-			const end = start + (close.index ?? 0);
-			if (!isReportShaped(text.slice(start, end))) continue;
-			drafts.push(text.slice(start, end).trim());
-			rest += text.slice(from, at);
-			from = end + close[0].length;
-			break;
-		}
-	}
-	rest += text.slice(from);
-	if (drafts.length === 0)
-		for (const line of Array.from(rest.matchAll(/^[ \t]*\{/gm))) {
-			if (!isReportShaped(rest.slice(line.index))) continue;
-			drafts.push(rest.slice(line.index).trim());
-			rest = rest.slice(0, line.index);
-			break;
-		}
-	if (drafts.length === 0) return { text };
-	return { text: rest.trim(), draft: drafts.join("\n\n") };
-}
-
-/** The whole step as one line: a report the engine takes, or one cut off mid-block. */
-function wholeReport(text: string): string | null {
-	for (const open of Array.from(text.matchAll(/```(?:json)?[ \t]*\r?\n/gi))) {
-		const start = (open.index ?? 0) + open[0].length;
-		for (const close of Array.from(
-			text.slice(start).matchAll(/^```[ \t]*$/gm),
-		)) {
-			if (isReportJson(text.slice(start, start + (close.index ?? 0)))) {
-				return REPORT_DRAFTED;
-			}
-		}
-	}
-	for (const line of Array.from(text.matchAll(/^[ \t]*\{/gm))) {
-		if (isReportJson(text.slice(line.index))) return REPORT_DRAFTED;
-	}
-	// Every opener is checked: an earlier closed block must not hide a later cut one (#805).
-	for (const open of Array.from(text.matchAll(/```(?:json)?[ \t]*\r?\n/gi))) {
-		const rest = text.slice((open.index ?? 0) + open[0].length);
-		if (/^\s*\{\s*"summary"\s*:/.test(rest) && !/^```[ \t]*$/m.test(rest))
-			return REPORT_CUT;
-	}
-	return null;
+	return splitReportDraft(text);
 }
 
 export type EventKind = CanonicalEvent["kind"];
@@ -354,14 +205,6 @@ export const EVENT_VIEWS = {
 			message: `Error: ${event.message}`,
 		}),
 	},
-	report: {
-		transcript: "built-in",
-		row: (event) => ({
-			key: `report-${event.seq}`,
-			icon: "check",
-			message: "Report ready",
-		}),
-	},
 	operator_message: {
 		transcript: "built-in",
 		row: (event) => ({
@@ -383,7 +226,6 @@ export const EVENT_VIEWS = {
 	session_opened: builtIn,
 	turn_input: builtIn,
 	artifact_published: builtIn,
-	finding_recorded: builtIn,
 	harness_tools: builtIn,
 	harness_tool_call: builtIn,
 	message_queued: builtIn,
@@ -478,8 +320,6 @@ export interface BranchGroup {
 export interface GroupedEventRows {
 	/** Per-branch rows, in first-seen branch order. */
 	branches: BranchGroup[];
-	/** The reduce-step `report` row(s) — branch-less, rendered once for the whole run. */
-	reportRows: EventRow[];
 }
 
 /**
@@ -496,16 +336,10 @@ export function groupEventsByBranch(
 	const branchOrder: string[] = [];
 	const branchRows = new Map<string, Map<string, EventRow>>();
 	const branchFocus = new Map<string, string>();
-	const reportRows = new Map<string, EventRow>();
 
 	for (const event of events) {
 		const row = canonicalEventToRow(event);
 		if (!row) continue;
-
-		if (event.kind === "report") {
-			reportRows.set(row.key, row);
-			continue;
-		}
 
 		let rows = branchRows.get(event.branchId);
 		if (!rows) {
@@ -530,14 +364,13 @@ export function groupEventsByBranch(
 			focus: branchFocus.get(branchId) ?? null,
 			rows: Array.from(branchRows.get(branchId)?.values() ?? []),
 		})),
-		reportRows: Array.from(reportRows.values()),
 	};
 }
 
 export interface StreamView extends GroupedEventRows {
 	/** True only when the run really fanned out. */
 	isMultiBranch: boolean;
-	/** Single-branch rendering: one flat list, report row last. Empty otherwise. */
+	/** Single-branch rendering: one flat list. Empty otherwise. */
 	flatRows: EventRow[];
 }
 
@@ -555,9 +388,7 @@ export function deriveStreamView(events: CanonicalEvent[]): StreamView {
 	return {
 		...grouped,
 		isMultiBranch,
-		flatRows: isMultiBranch
-			? []
-			: [...(grouped.branches[0]?.rows ?? []), ...grouped.reportRows],
+		flatRows: isMultiBranch ? [] : (grouped.branches[0]?.rows ?? []),
 	};
 }
 
@@ -641,7 +472,6 @@ export interface TranscriptRun {
 	live: boolean;
 	/** A thread's kind and what it can do next decide its end line (#673 w59). */
 	kind?: string | null;
-	hasReport?: boolean;
 	continuable?: boolean;
 	/** How the last follow-up ended; read when its own events were dropped (#804 OBJ-028). */
 	lastTurnOutcome?: string | null;
@@ -668,7 +498,7 @@ export type TranscriptItem =
 			key: string;
 			text: string;
 			at?: string;
-			/** Report JSON the agent wrote here, folded under the text (#673 w8-14). */
+			/** A retired report's JSON in an old transcript, folded under the text (#673 w8-14). */
 			draft?: string;
 	  }
 	/** Where an ask was; it shows only when no step of the run carries it (#820). */
@@ -693,14 +523,12 @@ export type TranscriptItem =
 			/** The turn ended with calls unanswered: they read "not finished", never "running". */
 			unfinished?: boolean;
 			rows: EventRow[];
-			/** The tool calls in the group, so a report's evidence link can open it. */
+			/** The tool calls in the group, so their steps can be found. */
 			callIds: string[];
 			/** When the group opened and its last call or result came, for a turn's duration. */
 			at?: string;
 			until?: string;
 	  }
-	/** Evidence or a suspect the agent recorded; a re-recorded id updates in place (#1020). */
-	| { kind: "finding"; key: string; finding: RecordedFinding; at: string }
 	/** A PrismaLens tool call no ordinary call carries, with its outcome line (#1020). */
 	| {
 			kind: "gateway";
@@ -723,12 +551,12 @@ export type TranscriptItem =
 			text: string;
 			/** PrismaLens's restart gap, announced as a separator (#981). */
 			separator?: boolean;
-			/** A session boundary (#1166); `input` is the key of the turn input that shows what a new session got. */
+			/** A session boundary (#1166); `input` is the key of the item whose `inputs` show what a new session got. */
 			session?: SessionOpening;
 			input?: string;
 	  }
-	/** What PrismaLens sent the agent in one prompt, its body fetched when opened (#1166). */
-	| { kind: "input"; key: string; input: TurnInputRef }
+	/** What PrismaLens sent the agent in a turn no message started, such as an alert's first. */
+	| { kind: "input"; key: string; inputs: TurnInputRef[] }
 	/** Counts up from `since`, the last event that drew something, on the shared clock in its own leaf (#874). */
 	| {
 			kind: "thinking";
@@ -755,9 +583,12 @@ export type TranscriptItem =
 			restart?: RestartVia;
 			/** PrismaLens wrote it to resume (a limit's reset, a wake); never labelled "You" (#1193). */
 			system?: ResumeCause;
-			/** With `restart`: the session it resumed in, in words, and what the agent got (#1166). */
+			/** With `restart`: what was unusual about the session it resumed in, in words (#1166). */
 			session?: string;
-			input?: TurnInputRef;
+			/** The code a reopened session continued at. */
+			code?: string;
+			/** What the agent got for this message, one per try (#1166). */
+			inputs?: TurnInputRef[];
 			/** A wake, schedule, PR or thread delivered it: drawn as that source, never "You". */
 			inbound?: InboundRow;
 			/** Its event's seq: where its turn starts, for the turn's snapshot (#1110). */
@@ -772,19 +603,21 @@ export type TranscriptItem =
 			error?: string | null;
 			at?: string | null;
 			detail?: string;
-			report?: boolean;
 			path?: string;
 
 			/** What the box can do next, under the line (run-end-line.ts). */
 			hint?: string | null;
-			/** A finished report offers `Investigate again` (#673 w59). */
-			recheck?: boolean;
 			/** A restart cut the run off and nothing took it up: the card offers Resume (#981). */
 			interrupted?: boolean;
 	  }
 	| { kind: "empty"; key: string; text: string }
 	/** An event kind no branch here handles, drawn by a lane's registry entry (transcript/registry.ts). */
-	| { kind: "node"; key: string; event: CanonicalEvent }
+	| {
+			kind: "node";
+			key: string;
+			event: CanonicalEvent;
+			inputs?: TurnInputRef[];
+	  }
 	/** An incoming message, its states and provider retries folded into one row (#1101 cat 17 item 9). */
 	| { kind: "inbound"; key: string; row: InboundRow }
 	/** What became of a call that waited on your approval, never drawn as your message (#1101 cat 9). */
@@ -795,6 +628,7 @@ export type TranscriptItem =
 			verdict: OutcomeVerdict;
 			title: string;
 			text: string;
+			inputs?: TurnInputRef[];
 	  };
 
 /** A `turn_input` event as the transcript needs it (#1166). */
@@ -813,8 +647,8 @@ const THREAD_DELIVERY = /^\[Message from (.+?) \((\/[^)\s]+)\)\] ([\s\S]*)$/;
 const TREE_DELIVERY = /^\[FROM (.+?) #(\d+)\] ([a-z_]+): ([\s\S]*)$/;
 
 /**
- * A message another thread sent, from the text it was delivered as; null for your own
- * message. An old database's results arrive only this way, with no `thread_message` (#1101).
+ * A message another thread sent, by its recorded origin; null for any other message. One from
+ * before messages recorded an origin is read from the text it was delivered as (#1101).
  */
 export function threadDelivery(e: {
 	runId: string;
@@ -823,7 +657,26 @@ export function threadDelivery(e: {
 	seq: number;
 	ts: string;
 	text: string;
+	origin?: MessageOrigin;
 }): Extract<CanonicalEvent, { kind: "thread_message" }> | null {
+	if (e.origin) {
+		const { kind, id, name, link } = e.origin;
+		if (kind !== "thread" && kind !== "child") return null;
+		return {
+			kind: "thread_message",
+			runId: e.runId,
+			branchId: e.branchId,
+			path: e.path,
+			seq: e.seq,
+			ts: e.ts,
+			direction: "received",
+			peerId: id ?? "",
+			peerTitle: name ?? "A thread",
+			peerLink: link ?? "",
+			text: e.text.trim(),
+			mode: "queue",
+		};
+	}
 	const now = THREAD_DELIVERY.exec(e.text);
 	if (now)
 		return {
@@ -1123,8 +976,6 @@ function levelLine(
 export function deriveTranscript(
 	events: CanonicalEvent[],
 	opts: {
-		/** Reports were checked by their schema (`useThreadSchemasReady`); a memo re-derives on it. */
-		schemasReady?: boolean;
 		run?: TranscriptRun;
 		pending?: PendingMessage[];
 		/** The picker's name for a model id (`haiku` reads `Haiku 5.5`, #673 w5-3). */
@@ -1170,10 +1021,6 @@ export function deriveTranscript(
 		e !== undefined && stopTurns.has(turnOf.get(e) ?? 0);
 	// The run's stop classifies its last error only: an earlier one, before a resume, keeps its own message.
 	const lastError = events.findLast((e) => e.kind === "error");
-	const findings = new Map<
-		string,
-		Extract<TranscriptItem, { kind: "finding" }>
-	>();
 	let group: OpenGroup | null = null;
 	let lastTs: string | null = null;
 	let visibleTs: string | null = null;
@@ -1185,12 +1032,21 @@ export function deriveTranscript(
 	const stopRecorded = events.some(
 		(e) => e.kind === "usage_limit" || e.kind === "provider_blocked",
 	);
-	let sawReport = false;
 	/** Accepted model config lines since the last opening; its divider says the model instead. */
 	const modelLines = new Set<string>();
 	/** An opening its own event drew since the last message: that message draws no legacy divider. */
 	let openedByEvent = false;
-	// The run's first end (report, stop, failure) is its standing; any later end is a follow-up's.
+	/** The last opening drawn or passed over; the next one is unusual only against it. */
+	let opening: SessionOpening | null = null;
+	/** What started the turn, which holds what the agent got; undefined before the window's first. */
+	let turnOwner: { inputs?: TurnInputRef[] } | null | undefined;
+	/** A carried message whose received row is recorded after its turn starts, and the row holding its input meanwhile. */
+	let awaiting: {
+		messageId?: string;
+		text?: string;
+		row?: Extract<TranscriptItem, { kind: "input" }>;
+	} | null = null;
+	// The run's first end (stop, failure) is its standing; any later end is a follow-up's.
 	let sawEnd = prior?.ended ?? false;
 	let standingAt = -1;
 	let lastFollowUpAt = -1;
@@ -1307,10 +1163,7 @@ export function deriveTranscript(
 			owner.waits ??= [];
 			owner.waits.push(wait);
 		}
-		const key =
-			event.kind === "report"
-				? `report-${event.seq}`
-				: `${event.branchId}-${event.seq}`;
+		const key = `${event.branchId}-${event.seq}`;
 		if (isSubagentStep(event)) {
 			lastTs = event.ts;
 			visibleTs = event.ts;
@@ -1348,19 +1201,7 @@ export function deriveTranscript(
 			case "agent_step": {
 				sawAgent = true;
 				const { text, draft } = splitAgentText(event.text.trim());
-				// A chat shows its drafted report's summary as the answer, not "Report drafted" (#1020).
-				const answer =
-					run?.kind === "chat" && text === REPORT_DRAFTED
-						? draftedSummary(event.text)
-						: null;
-				if (answer) {
-					closeGroup();
-					items.push({ kind: "prose", key, text: answer, at: event.ts });
-					answerPending();
-				} else if (text === REPORT_DRAFTED || text === REPORT_CUT) {
-					closeGroup();
-					items.push({ kind: "line", key, text });
-				} else if (text || draft) {
+				if (text || draft) {
 					closeGroup();
 					items.push({
 						kind: "prose",
@@ -1440,10 +1281,31 @@ export function deriveTranscript(
 			case "operator_message": {
 				// A carried message is drawn by its card; its queued copy must not redraw it at the tail.
 				if (event.messageId) queued.delete(event.messageId);
-				if (event.messageId && carried.has(event.messageId)) break;
-				const fromThread = threadDelivery(event);
-				if (fromThread && carriedText.has(fromThread.text)) break;
-				const env = deliveryEnvelope(event.text);
+				// Another thread's brief opens this one: it stays the opening message, whose row names the starter.
+				const isFirst =
+					!sawAgent && operators.length === 0 && !prior?.operators;
+				const fromThread =
+					isFirst && event.origin ? null : threadDelivery(event);
+				if (
+					(event.messageId && carried.has(event.messageId)) ||
+					(fromThread && carriedText.has(fromThread.text))
+				) {
+					turnOwner =
+						items.findLast(
+							(i): i is Extract<TranscriptItem, { kind: "node" }> =>
+								i.kind === "node" &&
+								i.event.kind === "thread_message" &&
+								i.event.direction === "received" &&
+								(event.messageId && i.event.messageId
+									? i.event.messageId === event.messageId
+									: i.event.text === fromThread?.text),
+						) ?? null;
+					if (!turnOwner)
+						awaiting = { messageId: event.messageId, text: fromThread?.text };
+					break;
+				}
+				const env =
+					authorOf(event) === "system" ? deliveryEnvelope(event.text) : null;
 				if (env?.from === "outcome") {
 					closeGroup();
 					items.push({
@@ -1454,11 +1316,13 @@ export function deriveTranscript(
 						title: env.title,
 						text: env.text,
 					});
+					turnOwner = items.at(-1) as typeof turnOwner;
 					break;
 				}
 				if (fromThread) {
 					closeGroup();
 					items.push({ kind: "node", key, event: fromThread });
+					turnOwner = items.at(-1) as typeof turnOwner;
 					break;
 				}
 				closeGroup();
@@ -1499,6 +1363,11 @@ export function deriveTranscript(
 					agent: opts.agentName ?? ((id: string) => id),
 					model: opts.modelName ?? ((id: string) => id),
 				};
+				const code = event.resumed ? pinnedTo({ repos: event.resumed }) : null;
+				const notice = via?.session
+					? sessionNotice(via.session, names, opening, code)
+					: null;
+				if (via?.session) opening = via.session;
 				if (via?.restart) {
 					// The resumed message's own row is the one restart line (#1101 cat 23).
 					const cut = items.findLastIndex(
@@ -1508,18 +1377,15 @@ export function deriveTranscript(
 				} else if (openedByEvent) {
 					// Its opening's own divider is already drawn (#1166).
 					openedByEvent = false;
-				} else if (via?.session)
-					items.push({
-						kind: "divider",
-						key: `session-${key}`,
-						text: sessionLine(
-							via.session,
-							names,
-							event.resumed ? pinnedTo({ repos: event.resumed }) : null,
-						),
-						session: via.session,
-					});
-				else if (event.resumed && via?.handoff)
+				} else if (via?.session) {
+					if (notice)
+						items.push({
+							kind: "divider",
+							key: `session-${key}`,
+							text: notice,
+							session: via.session,
+						});
+				} else if (event.resumed && via?.handoff)
 					items.push({
 						kind: "line",
 						key: `handoff-${key}`,
@@ -1535,6 +1401,17 @@ export function deriveTranscript(
 						text: resumedLine(event.resumed),
 					});
 				openedByEvent = false;
+				// A start that failed before its agent ran sends the same first message again: one row.
+				const unsent = operators.at(-1)?.item;
+				if (
+					!sawAgent &&
+					event.delivered &&
+					unsent?.state === "not_delivered" &&
+					unsent.text === event.text
+				) {
+					cutItem(items.indexOf(unsent));
+					operators.pop();
+				}
 				// The run's first message started it; it never waited for a pause (#673).
 				const brief = !sawAgent && operators.length === 0 && !prior?.operators;
 				// A wake, schedule or PR message: its own row says who sent it, never "You".
@@ -1557,9 +1434,8 @@ export function deriveTranscript(
 					...(!via?.restart && systemWritten(event) && via?.cause
 						? { system: via.cause }
 						: {}),
-					...(via?.restart && via.session
-						? { session: sessionLine(via.session, names) }
-						: {}),
+					...(via?.restart && notice ? { session: notice } : {}),
+					...(via?.session && code && !notice ? { code } : {}),
 					...(host?.kind === "inbound"
 						? {
 								inbound: event.delivered
@@ -1587,6 +1463,7 @@ export function deriveTranscript(
 				operators.push({ item, brief });
 				if (sawEnd) lastFollowUpAt = items.length;
 				items.push(item);
+				turnOwner = item;
 				break;
 			}
 			case "subagent":
@@ -1598,21 +1475,25 @@ export function deriveTranscript(
 				break;
 			case "session_opened": {
 				closeGroup();
-				// The divider names the model, so the config line that set it is not said again.
+				// An opening says a changed model itself, so the config line that set it is not said again.
 				for (let i = items.length - 1; i >= 0; i--)
 					if (modelLines.has(items[i]?.key ?? "")) cutItem(i);
 				modelLines.clear();
 				openedByEvent = event.carrier === "event";
-				if (event.carrier === "event")
-					items.push({
-						kind: "divider",
-						key,
-						text: sessionLine(event, {
+				if (event.carrier === "event") {
+					const notice = sessionNotice(
+						event,
+						{
 							agent: opts.agentName ?? ((id) => id),
 							model: opts.modelName ?? ((id) => id),
-						}),
-						session: event,
-					});
+						},
+						opening,
+					);
+					opening = event;
+					turnOwner = null;
+					if (notice)
+						items.push({ kind: "divider", key, text: notice, session: event });
+				}
 				break;
 			}
 			case "turn_input": {
@@ -1624,11 +1505,17 @@ export function deriveTranscript(
 					chars: event.chars,
 					recorded: event.recorded !== false,
 				};
-				// A restart's note is the prompt itself: its row opens to the body, never a second row.
-				const last = items.at(-1);
-				if (last?.kind === "operator" && last.restart && !last.input)
-					last.input = input;
-				else items.push({ kind: "input", key, input });
+				// A turn's tries share its message; a second first try is a later turn no message started.
+				if (turnOwner && (input.attempt > 1 || !turnOwner.inputs?.length)) {
+					turnOwner.inputs = [...(turnOwner.inputs ?? []), input];
+					break;
+				}
+				// The message that started this turn is on a page not loaded yet, and takes it when it is.
+				if (turnOwner === undefined && prior?.operators) break;
+				const row = { kind: "input" as const, key, inputs: [input] };
+				items.push(row);
+				turnOwner = row;
+				if (awaiting && !awaiting.row) awaiting.row = row;
 				break;
 			}
 			case "session_config":
@@ -1648,24 +1535,6 @@ export function deriveTranscript(
 				closeGroup();
 				items.push({ kind: "artifact", key, artifact: event.artifact });
 				break;
-			case "finding_recorded": {
-				const id = `${event.finding.type}:${event.finding.id}`;
-				const known = findings.get(id);
-				if (known) {
-					known.finding = event.finding;
-					break;
-				}
-				closeGroup();
-				const item = {
-					kind: "finding" as const,
-					key,
-					finding: event.finding,
-					at: event.ts,
-				};
-				findings.set(id, item);
-				items.push(item);
-				break;
-			}
 			case "harness_tools":
 				// A server of the user's own by our reserved name is said once per run (#1101).
 				if (event.reservedBy && !items.some((i) => i.key === "reserved-name"))
@@ -1791,12 +1660,7 @@ export function deriveTranscript(
 					break;
 				}
 				// A message's own end on a thread whose standing it does not change (#673 w59, #804 OBJ-028).
-				if (
-					!first ||
-					sawReport ||
-					run?.kind === "chat" ||
-					isStopMessage(event.message)
-				) {
+				if (!first || run?.kind === "chat" || isStopMessage(event.message)) {
 					items.push({
 						kind: "end",
 						key,
@@ -1817,19 +1681,6 @@ export function deriveTranscript(
 				});
 				break;
 			}
-			case "report":
-				closeGroup();
-				sawReport = true;
-				sawEnd = true;
-				items.push({
-					kind: "end",
-					key,
-					tone: "done",
-					text: "Report ready",
-					report: true,
-					recheck: run?.kind !== "chat",
-				});
-				break;
 			case "message_inbound": {
 				const at = inboundAt.get(event.messageId);
 				const prev = at === undefined ? undefined : items[at];
@@ -1914,7 +1765,27 @@ export function deriveTranscript(
 						);
 						if (at >= 0) cutItem(at);
 					}
-					items.push({ kind: "node", key, event });
+					const node: Extract<TranscriptItem, { kind: "node" }> = {
+						kind: "node",
+						key,
+						event,
+					};
+					const held = awaiting?.row;
+					if (
+						held &&
+						event.kind === "thread_message" &&
+						event.direction === "received" &&
+						(awaiting?.messageId && event.messageId
+							? event.messageId === awaiting.messageId
+							: event.text === awaiting?.text)
+					) {
+						node.inputs = held.inputs;
+						const at = items.indexOf(held);
+						if (at >= 0) cutItem(at);
+						if (turnOwner === held) turnOwner = node;
+						awaiting = null;
+					}
+					items.push(node);
 				}
 			}
 		}
@@ -1925,7 +1796,9 @@ export function deriveTranscript(
 		const it = items[i];
 		if (it?.kind !== "divider" || !it.session || !startsOver(it.session))
 			continue;
-		const next = items.slice(i + 1).find((n) => n.kind === "input");
+		const next = items
+			.slice(i + 1)
+			.find((n) => "inputs" in n && n.inputs?.length);
 		if (next) it.input = next.key;
 	}
 
@@ -1990,7 +1863,11 @@ export function deriveTranscript(
 		const toolRunning = last?.kind === "tools" && last.running > 0;
 		if (run.stopRequested) {
 			items.push({ kind: "line", key: "stopping", text: "Stopping…" });
-		} else if (!sawAgent && !items.some((i) => i.kind !== "operator")) {
+		} else if (
+			!sawAgent &&
+			!opening &&
+			!items.some((i) => i.kind !== "operator")
+		) {
 			// Only a run with nothing past its first message is starting; after a tool call it is working.
 			items.push({ kind: "line", key: "starting", text: "Starting…" });
 		} else if (lastTs && !toolRunning && waiting.length === 0) {
@@ -2166,7 +2043,7 @@ export function latestAgentText(events: CanonicalEvent[]): string | null {
 		const e = events[i];
 		if (e?.kind !== "agent_step" || laneOf(e).length > 0) continue;
 		const text = agentStepMessage(e.text.trim());
-		if (text && text !== REPORT_DRAFTED && text !== REPORT_CUT) return text;
+		if (text) return text;
 	}
 	return null;
 }
@@ -2207,6 +2084,8 @@ export function queuedMessages(
 	key: string;
 	/** The server's id; absent until the API answers a just-sent message. */
 	messageId?: string;
+	/** Who sent it, when that isn't you. */
+	from?: string;
 	text: string;
 	attachments: AttachmentView[];
 }[] {
@@ -2218,7 +2097,7 @@ export function queuedMessages(
 		if (e.kind === "message_queued") open.set(e.messageId, e);
 		else if (e.kind === "message_edited") {
 			const q = open.get(e.messageId);
-			if (q) open.set(e.messageId, { ...q, text: e.text });
+			if (q) open.set(e.messageId, withEditedText(q, e.text));
 		} else if (
 			e.kind === "message_withdrawn" ||
 			(e.kind === "operator_message" && e.messageId)
@@ -2229,6 +2108,7 @@ export function queuedMessages(
 		...Array.from(open.values()).map((q) => ({
 			key: q.messageId,
 			messageId: q.messageId,
+			...(authorOf(q) === "you" ? {} : { from: senderName(q) }),
 			text: q.text,
 			attachments: q.attachments ?? [],
 		})),

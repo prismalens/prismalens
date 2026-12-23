@@ -49,7 +49,6 @@ export function fakeDb(seed: {
 	repositories?: Row[];
 	investigations?: Row[];
 	settings?: Row[];
-	incidents?: Row[];
 	events?: Row[];
 	wakes?: Row[];
 	cronJobs?: Row[];
@@ -60,7 +59,6 @@ export function fakeDb(seed: {
 	const repositories = seed.repositories ?? [];
 	const investigations = seed.investigations ?? [];
 	const settings = seed.settings ?? [];
-	const incidents = seed.incidents ?? [];
 	const events = seed.events ?? [];
 	const relations: Relations = {
 		pullRequests: prs as unknown as Row[],
@@ -72,10 +70,6 @@ export function fakeDb(seed: {
 	const db = {
 		prs,
 		repository: { findMany: async () => repositories },
-		incident: {
-			findUnique: async ({ where }: { where: Row }) =>
-				incidents.find((r) => matches(r, where)) ?? null,
-		},
 		investigation: {
 			findUnique: async ({ where }: { where: Row }) =>
 				investigations.find((r) => matches(r, where)) ?? null,

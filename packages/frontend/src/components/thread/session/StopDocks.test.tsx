@@ -3,21 +3,27 @@
 // Copyright 2026 Sumit Patel
 
 import type {
+	AgentInstance,
 	HarnessStatus,
 	TerminalAvailability,
 } from "@prismalens/contracts";
-import { act } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { reconnectNow } from "@/lib/api/live-refresh";
 import { formatClock } from "@/lib/format-time";
+import { threadLogin } from "@/lib/thread-login";
 import { SignInButton } from "./SignInButton";
 import {
 	ConnectionDock,
+	DiskDock,
 	FailedDock,
 	failedCause,
+	GoneDock,
 	InterruptedDock,
+	RepoFailedDock,
 	ScheduledFailedDock,
 } from "./StopDocks";
 
@@ -26,6 +32,23 @@ let availability: TerminalAvailability | undefined = {
 } as never;
 vi.mock("@/lib/terminal/use-terminal-availability", () => ({
 	useTerminalAvailability: () => availability,
+}));
+
+const { stage, checkHarness } = vi.hoisted(() => ({
+	stage: vi.fn(),
+	checkHarness: vi.fn(),
+}));
+vi.mock("@/lib/api/orpc-client", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/lib/api/orpc-client")>();
+	return {
+		...actual,
+		client: { settings: { harnesses: { checkHarness } } },
+	};
+});
+vi.mock("@/lib/terminal/store", () => ({
+	terminalStore: { stage },
+	useTerminalState: (pick: (s: { hosts: number }) => unknown) =>
+		pick({ hosts: 1 }),
 }));
 
 const runNow = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
@@ -64,6 +87,13 @@ vi.mock("@/lib/api/live-refresh", async (importOriginal) => {
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+const queryClient = new QueryClient();
+const Providers = ({ children }: { children: ReactNode }) => (
+	<QueryClientProvider client={queryClient}>
+		<TooltipProvider>{children}</TooltipProvider>
+	</QueryClientProvider>
+);
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -84,9 +114,9 @@ describe("InterruptedDock", () => {
 	it("names an agent exit as the cause, not a restart (#1334 L3)", async () => {
 		await act(async () =>
 			root.render(
-				<TooltipProvider>
+				<Providers>
 					<InterruptedDock cause="agent_exit" onResume={vi.fn()} />
-				</TooltipProvider>,
+				</Providers>,
 			),
 		);
 
@@ -104,9 +134,9 @@ describe("InterruptedDock", () => {
 		async (cause, label) => {
 			await act(async () =>
 				root.render(
-					<TooltipProvider>
+					<Providers>
 						<InterruptedDock cause={cause as never} onResume={vi.fn()} />
-					</TooltipProvider>,
+					</Providers>,
 				),
 			);
 
@@ -120,9 +150,9 @@ describe("InterruptedDock", () => {
 		async (cause) => {
 			await act(async () =>
 				root.render(
-					<TooltipProvider>
+					<Providers>
 						<InterruptedDock cause={cause as never} onResume={vi.fn()} />
-					</TooltipProvider>,
+					</Providers>,
 				),
 			);
 
@@ -138,9 +168,9 @@ describe("InterruptedDock", () => {
 		const onResume = vi.fn();
 		await act(async () =>
 			root.render(
-				<TooltipProvider>
+				<Providers>
 					<InterruptedDock onResume={onResume} />
-				</TooltipProvider>,
+				</Providers>,
 			),
 		);
 
@@ -171,9 +201,9 @@ describe("InterruptedDock", () => {
 		const reason = "Resume after a restart is off in Settings.";
 		await act(async () =>
 			root.render(
-				<TooltipProvider>
+				<Providers>
 					<InterruptedDock notResumed={reason} onResume={vi.fn()} />
-				</TooltipProvider>,
+				</Providers>,
 			),
 		);
 
@@ -186,13 +216,13 @@ describe("InterruptedDock", () => {
 	it("a sign_in cut with a command offers Sign in before Resume, titled with the command (#1334)", async () => {
 		await act(async () =>
 			root.render(
-				<TooltipProvider>
+				<Providers>
 					<InterruptedDock
 						cause="sign_in"
-						signIn="codex login"
+						signIn={{ agent: "codex", command: "codex login" }}
 						onResume={vi.fn()}
 					/>
-				</TooltipProvider>,
+				</Providers>,
 			),
 		);
 		const signIn = container.querySelector<HTMLButtonElement>(
@@ -216,13 +246,13 @@ describe("InterruptedDock", () => {
 		async (cause) => {
 			await act(async () =>
 				root.render(
-					<TooltipProvider>
+					<Providers>
 						<InterruptedDock
 							cause={cause}
-							signIn="codex login"
+							signIn={{ agent: "codex", command: "codex login" }}
 							onResume={vi.fn()}
 						/>
-					</TooltipProvider>,
+					</Providers>,
 				),
 			);
 			expect(
@@ -235,18 +265,18 @@ describe("InterruptedDock", () => {
 		},
 	);
 
-	it.each([null, undefined, ""] as const)(
+	it.each([null, undefined])(
 		"a sign_in cut with signIn=%j offers no Sign in, only Resume (#1334)",
 		async (signIn) => {
 			await act(async () =>
 				root.render(
-					<TooltipProvider>
+					<Providers>
 						<InterruptedDock
 							cause="sign_in"
 							signIn={signIn}
 							onResume={vi.fn()}
 						/>
-					</TooltipProvider>,
+					</Providers>,
 				),
 			);
 			expect(
@@ -263,13 +293,13 @@ describe("InterruptedDock", () => {
 		availability = { available: false, reason: "not-host" } as never;
 		await act(async () =>
 			root.render(
-				<TooltipProvider>
+				<Providers>
 					<InterruptedDock
 						cause="sign_in"
-						signIn="codex login"
+						signIn={{ agent: "codex", command: "codex login" }}
 						onResume={vi.fn()}
 					/>
-				</TooltipProvider>,
+				</Providers>,
 			),
 		);
 		await act(async () =>
@@ -303,9 +333,9 @@ describe("SignInButton then (#1334)", () => {
 			availability = { available: false, reason: "not-host" } as never;
 			await act(async () =>
 				root.render(
-					<TooltipProvider>
+					<Providers>
 						<SignInButton
-							command="codex login"
+							login={{ agent: "codex", command: "codex login" }}
 							then={then}
 							trigger={(onClick) => (
 								<button type="button" data-testid="t" onClick={onClick}>
@@ -313,7 +343,7 @@ describe("SignInButton then (#1334)", () => {
 								</button>
 							)}
 						/>
-					</TooltipProvider>,
+					</Providers>,
 				),
 			);
 			await act(async () =>
@@ -341,9 +371,9 @@ describe("ConnectionDock", () => {
 		const fixedAsOf = Date.parse("2026-11-12T15:30:00.000Z");
 		await act(async () =>
 			root.render(
-				<TooltipProvider>
+				<Providers>
 					<ConnectionDock fixedAsOf={fixedAsOf} />
-				</TooltipProvider>,
+				</Providers>,
 			),
 		);
 
@@ -369,9 +399,9 @@ describe("FailedDock", () => {
 		const onRetry = vi.fn();
 		await act(async () =>
 			root.render(
-				<TooltipProvider>
+				<Providers>
 					<FailedDock cause="exit 137" onRetry={onRetry} />
-				</TooltipProvider>,
+				</Providers>,
 			),
 		);
 		expect(
@@ -391,9 +421,9 @@ describe("FailedDock", () => {
 	it("has no Retry and no detail when given neither", async () => {
 		await act(async () =>
 			root.render(
-				<TooltipProvider>
+				<Providers>
 					<FailedDock />
-				</TooltipProvider>,
+				</Providers>,
 			),
 		);
 		expect(
@@ -462,9 +492,9 @@ describe("FailedDock incompatible ACP protocol (#1489)", () => {
 	) =>
 		act(async () =>
 			root.render(
-				<TooltipProvider>
+				<Providers>
 					<FailedDock cause={props.error} onRetry={vi.fn()} {...props} />
-				</TooltipProvider>,
+				</Providers>,
 			),
 		);
 	const detail = () =>
@@ -640,7 +670,7 @@ describe("FailedDock incompatible ACP protocol (#1489)", () => {
 		async ({ at, link, button, title, runs }) => {
 			await act(async () =>
 				root.render(
-					<TooltipProvider>
+					<Providers>
 						<ScheduledFailedDock
 							agent={checkedAt(at, "answers-acp")}
 							error={unsupported(2)}
@@ -649,7 +679,7 @@ describe("FailedDock incompatible ACP protocol (#1489)", () => {
 							runVersion="0.9.0"
 							scheduleId="sch-1"
 						/>
-					</TooltipProvider>,
+					</Providers>,
 				),
 			);
 			expect.soft(settingsLink()?.textContent).toBe(link);
@@ -663,7 +693,7 @@ describe("FailedDock incompatible ACP protocol (#1489)", () => {
 	it("a scheduled run's refusal names the run's adapter version", async () => {
 		await act(async () =>
 			root.render(
-				<TooltipProvider>
+				<Providers>
 					<ScheduledFailedDock
 						agent={agent}
 						error={unsupported(2)}
@@ -671,7 +701,7 @@ describe("FailedDock incompatible ACP protocol (#1489)", () => {
 						runVersion="0.9.0"
 						scheduleId="sch-1"
 					/>
-				</TooltipProvider>,
+				</Providers>,
 			),
 		);
 		expect(detail()).toBe(
@@ -751,9 +781,9 @@ describe("ScheduledFailedDock", () => {
 	it("runs the schedule again from Retry and opens the new run", async () => {
 		await act(async () =>
 			root.render(
-				<TooltipProvider>
+				<Providers>
 					<ScheduledFailedDock cause={null} scheduleId="sch-1" />
-				</TooltipProvider>,
+				</Providers>,
 			),
 		);
 		const retry = container.querySelector<HTMLButtonElement>(
@@ -787,5 +817,389 @@ describe("failedCause", () => {
 		expect(failedCause("Claude Code", null, undefined)).toBe(
 			"The agent's session ended without giving a reason. Retry runs it again from here.",
 		);
+	});
+});
+
+describe("Sign in on the thread's own login (#1334 L6)", () => {
+	const agent: HarnessStatus = {
+		id: "opencode",
+		label: "OpenCode",
+		binary: "opencode",
+		installed: true,
+		runnable: true,
+		tested: null,
+		install: "",
+		defaultModel: null,
+		localDefault: { permission: null },
+		modelVia: "acp",
+		loginHint: "Sign in with `opencode auth login`.",
+		envModel: null,
+		windowsOnlyPath: null,
+		cliBinary: "",
+		configDir: null,
+		providerKeys: [],
+		envVars: [],
+		models: { source: "harness", asOf: "", entries: [] },
+		checked: null,
+		signIn: { command: "opencode auth login" },
+	};
+	const work: AgentInstance = {
+		id: "work",
+		harness: "opencode",
+		label: "Work",
+		home: "",
+		createdAt: "",
+		checked: null,
+		localDefault: { permission: null },
+		signIn: { command: "opencode auth login --home work" },
+	};
+	const bare: AgentInstance = { ...work, id: "bare", signIn: null };
+
+	it("a thread on no instance gets the agent's own login", () => {
+		expect(threadLogin(agent, [work], null)).toEqual({
+			agent: "opencode",
+			command: "opencode auth login",
+		});
+	});
+
+	it("a thread on an isolated instance gets that instance's login, which differs from the agent's", () => {
+		const login = threadLogin(agent, [work], "work");
+		expect(login).toEqual({
+			agent: "opencode",
+			agentInstance: "work",
+			command: "opencode auth login --home work",
+		});
+		expect(login?.command).not.toBe(agent.signIn?.command);
+	});
+
+	it("an agent whose status carries no signIn takes the command in its loginHint", () => {
+		const { signIn: _s, ...absent } = agent;
+		expect(threadLogin(absent, [work], undefined)).toEqual({
+			agent: "opencode",
+			command: "opencode auth login",
+		});
+	});
+
+	it("an agent whose signIn is null, as a stored login key leaves it, gets no login, though its loginHint has one", () => {
+		expect(
+			threadLogin({ ...agent, signIn: null }, [work], undefined),
+		).toBeNull();
+	});
+
+	it.each([
+		["is gone", "gone"],
+		["has no signIn", "bare"],
+	])(
+		"a thread whose instance %s gets no login, though the agent has one",
+		(_, id) => {
+			expect(threadLogin(agent, [work, bare], id)).toBeNull();
+		},
+	);
+
+	const docks = [
+		[
+			"InterruptedDock",
+			"interrupted-dock-sign-in",
+			(signIn: ReturnType<typeof threadLogin>) => (
+				<InterruptedDock cause="sign_in" signIn={signIn} onResume={vi.fn()} />
+			),
+		],
+		[
+			"FailedDock",
+			"failed-dock-sign-in",
+			(signIn: ReturnType<typeof threadLogin>) => (
+				<FailedDock signIn={signIn} onRetry={vi.fn()} />
+			),
+		],
+	] as const;
+	const logins = [
+		["default login", null, "opencode auth login; exit", { id: "opencode" }],
+		[
+			"isolated login",
+			"work",
+			"opencode auth login --home work; exit",
+			{ id: "opencode", agentInstance: "work" },
+		],
+	] as const;
+
+	it.each(
+		docks.flatMap(([dock, testId, draw]) =>
+			logins.map(([login, instance, line, check]) => ({
+				dock,
+				testId,
+				draw,
+				login,
+				instance,
+				line,
+				check,
+			})),
+		),
+	)(
+		"$dock's Sign in on the $login stages $line in a fresh tab and checks $check when the tab ends",
+		async ({ testId, draw, instance, line, check }) => {
+			await act(async () =>
+				root.render(
+					<Providers>{draw(threadLogin(agent, [work], instance))}</Providers>,
+				),
+			);
+			await act(async () =>
+				container
+					.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)
+					?.click(),
+			);
+			expect(stage).toHaveBeenCalledTimes(1);
+			expect(stage).toHaveBeenCalledWith(line, {
+				fresh: true,
+				onEnd: expect.any(Function),
+			});
+			expect(checkHarness).not.toHaveBeenCalled();
+
+			const [, { onEnd }] = stage.mock.calls[0] as [
+				string,
+				{ onEnd: () => void },
+			];
+			await act(async () => onEnd());
+			expect(checkHarness).toHaveBeenCalledTimes(1);
+			expect(checkHarness).toHaveBeenCalledWith(check);
+		},
+	);
+});
+
+const draw = (node: React.ReactNode) =>
+	act(async () => root.render(<TooltipProvider>{node}</TooltipProvider>));
+const actionsOf = (dock: string) =>
+	Array.from(
+		container.querySelectorAll<HTMLButtonElement>(
+			`button[data-testid^="${dock}-"]`,
+		),
+	);
+const press = (dock: string, label: string) =>
+	act(async () => {
+		const found = actionsOf(dock).find((b) => b.textContent === label);
+		if (!found) throw new Error(`no action ${label}`);
+		found.click();
+	});
+
+describe("GoneDock", () => {
+	const gone = (
+		name: string,
+		from: "branch" | "commit" | "start",
+		branch: string | null,
+	) => ({
+		name,
+		path: `/trees/${name}`,
+		from,
+		branch,
+		head: "0123456789abcdef",
+	});
+	const calls = () => ({
+		onContinue: vi.fn(),
+		onStop: vi.fn(),
+		onCheck: vi.fn(),
+	});
+
+	it("says what comes back and where each new worktree starts, and offers Continue in a new worktree and Stop", async () => {
+		const on = calls();
+		await draw(
+			<GoneDock
+				roots={{
+					gone: [
+						gone("api", "branch", "fix/cart"),
+						gone("web", "commit", null),
+						gone("lib", "start", null),
+					],
+					unreachable: [],
+				}}
+				{...on}
+			/>,
+		);
+		expect(container.textContent).toContain(
+			"Later commits were not found in lib. Other committed work comes back. Uncommitted changes in the deleted folders don't. New worktrees: api from fix/cart at 0123456; web from commit 0123456; 1 more",
+		);
+		await press("gone-dock", "1 more");
+		expect(container.textContent).toContain(
+			"web from commit 0123456; lib from 0123456, where this thread started.",
+		);
+		expect(actionsOf("gone-dock").map((b) => b.textContent)).toEqual([
+			"Continue in a new worktree",
+			"Stop",
+		]);
+		await press("gone-dock", "Continue in a new worktree");
+		expect(on.onContinue).toHaveBeenCalledTimes(1);
+		expect(on.onStop).not.toHaveBeenCalled();
+		await press("gone-dock", "Stop");
+		expect(on.onStop).toHaveBeenCalledTimes(1);
+		expect(on.onCheck).not.toHaveBeenCalled();
+	});
+
+	it("promises no committed work back when only the starting commit was found", async () => {
+		await draw(
+			<GoneDock
+				roots={{ gone: [gone("lib", "start", null)], unreachable: [] }}
+				{...calls()}
+			/>,
+		);
+		expect(container.textContent).not.toContain("ommitted work comes back");
+		expect(container.textContent).toContain(
+			"Later commits were not found. Uncommitted changes in the deleted folder don't come back. New worktree: lib from 0123456, where this thread started.",
+		);
+	});
+
+	it("when its repositories can't be read, shows why and offers only Check again", async () => {
+		const on = calls();
+		await draw(<GoneDock error="Could not reach PrismaLens" {...on} />);
+		expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+			"Could not reach PrismaLens",
+		);
+		expect(actionsOf("gone-dock").map((b) => b.textContent)).toEqual([
+			"Check again",
+		]);
+		await press("gone-dock", "Check again");
+		expect(on.onCheck).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		["nothing else gone", []],
+		["a worktree also gone", [gone("api", "branch", "main")]],
+	])(
+		"with an unreachable folder and %s offers Check again and Stop, never a new worktree",
+		async (_name, lost) => {
+			const on = calls();
+			await draw(
+				<GoneDock
+					roots={{ gone: lost, unreachable: ["/mnt/usb/api"] }}
+					{...on}
+				/>,
+			);
+			expect(actionsOf("gone-dock").map((b) => b.textContent)).toEqual([
+				"Check again",
+				"Stop",
+			]);
+			expect(container.textContent).not.toContain("new worktree");
+			await press("gone-dock", "Check again");
+			expect(on.onCheck).toHaveBeenCalledTimes(1);
+			expect(on.onContinue).not.toHaveBeenCalled();
+		},
+	);
+
+	it("with nothing gone and nothing unreachable offers Continue and Stop", async () => {
+		const on = calls();
+		await draw(<GoneDock roots={{ gone: [], unreachable: [] }} {...on} />);
+		expect(actionsOf("gone-dock").map((b) => b.textContent)).toEqual([
+			"Continue",
+			"Stop",
+		]);
+		await press("gone-dock", "Continue");
+		expect(on.onContinue).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("RepoFailedDock", () => {
+	const repo = (
+		memberId: string,
+		name: string,
+		over: { failure?: string; skipped?: string } = {},
+	) => ({
+		memberId,
+		name,
+		path: `/work/${name}`,
+		skipped: over.skipped ?? null,
+		failure: over.failure ?? null,
+		state: null,
+	});
+	const failed = repo("m2", "web", { failure: "fatal: invalid reference" });
+
+	it("names the failed repository and its reason, and calls back with its memberId", async () => {
+		const onTryAgain = vi.fn();
+		const onWithout = vi.fn();
+		await draw(
+			<RepoFailedDock
+				roots={{ roots: [repo("m1", "api"), failed], canStartAgain: true }}
+				onTryAgain={onTryAgain}
+				onWithout={onWithout}
+				onCheck={vi.fn()}
+			/>,
+		);
+		expect(container.textContent).toContain("Couldn't open web");
+		expect(container.textContent).toContain("fatal: invalid reference");
+		expect(actionsOf("repo-failed-dock").map((b) => b.textContent)).toEqual([
+			"Try again",
+			"Start without it",
+		]);
+		expect(
+			actionsOf("repo-failed-dock").map((b) => b.getAttribute("aria-label")),
+		).toEqual([null, "Start without it: web"]);
+		await press("repo-failed-dock", "Try again");
+		expect(onTryAgain).toHaveBeenCalledTimes(1);
+		expect(onWithout).not.toHaveBeenCalled();
+		await press("repo-failed-dock", "Start without it");
+		expect(onWithout.mock.calls).toEqual([["m2"]]);
+	});
+
+	it.each([
+		["it is the only repository", [failed]],
+		[
+			"every other one is skipped",
+			[repo("m1", "api", { skipped: "ignored" }), failed],
+		],
+	])("offers no Start without when %s", async (_name, roots) => {
+		await draw(
+			<RepoFailedDock
+				roots={{ roots, canStartAgain: true }}
+				onTryAgain={vi.fn()}
+				onWithout={vi.fn()}
+				onCheck={vi.fn()}
+			/>,
+		);
+		expect(actionsOf("repo-failed-dock").map((b) => b.textContent)).toEqual([
+			"Try again",
+		]);
+	});
+
+	it("when its repositories can't be read, offers Check again", async () => {
+		const onCheck = vi.fn();
+		await draw(
+			<RepoFailedDock
+				error="Could not reach PrismaLens"
+				onTryAgain={vi.fn()}
+				onWithout={vi.fn()}
+				onCheck={onCheck}
+			/>,
+		);
+		expect(actionsOf("repo-failed-dock").map((b) => b.textContent)).toEqual([
+			"Check again",
+		]);
+		await press("repo-failed-dock", "Check again");
+		expect(onCheck).toHaveBeenCalledTimes(1);
+	});
+
+	it("offers no actions when the thread cannot start again", async () => {
+		await draw(
+			<RepoFailedDock
+				roots={{ roots: [repo("m1", "api"), failed], canStartAgain: false }}
+				onTryAgain={vi.fn()}
+				onWithout={vi.fn()}
+				onCheck={vi.fn()}
+			/>,
+		);
+		expect(container.textContent).toContain("Couldn't open web");
+		expect(container.querySelectorAll("button")).toHaveLength(0);
+	});
+});
+
+describe("DiskDock", () => {
+	it("offers Try again only when given onTryAgain", async () => {
+		await draw(<DiskDock onFreeSpace={vi.fn()} />);
+		expect(actionsOf("disk-dock").map((b) => b.textContent)).toEqual([
+			"Free space",
+		]);
+		const onTryAgain = vi.fn();
+		await draw(<DiskDock onFreeSpace={vi.fn()} onTryAgain={onTryAgain} />);
+		expect(actionsOf("disk-dock").map((b) => b.textContent)).toEqual([
+			"Free space",
+			"Try again",
+		]);
+		await press("disk-dock", "Try again");
+		expect(onTryAgain).toHaveBeenCalledTimes(1);
 	});
 });

@@ -9,11 +9,8 @@ import { ASKS_PORT } from "../asks/asks.contract.js";
 import { AsksService } from "../asks/asks.service.js";
 import { ComposerModule } from "../composer/composer.module.js";
 import { TOOL_ASKS } from "../gateway/tools/asks.js";
-import { IncidentsModule } from "../incidents/incidents.module.js";
 import { IntegrationsModule } from "../integrations/integrations.module.js";
-import { TimelineModule } from "../timeline/timeline.module.js";
 import { AttachmentsService } from "./attachments.service.js";
-import { ContextPackService } from "./context-pack.service.js";
 import { InvestigationStreamController } from "./investigation-stream.controller.js";
 import { InvestigationsController } from "./investigations.controller.js";
 import { InvestigationsService } from "./investigations.service.js";
@@ -26,8 +23,6 @@ import { ToolAsksService } from "./tool-asks.service.js";
 	imports: [
 		ConfigModule,
 		HarnessModule,
-		forwardRef(() => TimelineModule),
-		forwardRef(() => IncidentsModule),
 		SettingsModule,
 		IntegrationsModule,
 		ComposerModule,
@@ -36,7 +31,6 @@ import { ToolAsksService } from "./tool-asks.service.js";
 	providers: [
 		InvestigationsService,
 		StreamRelayService,
-		ContextPackService,
 		AttachmentsService,
 		ThreadWindowService,
 		ThreadSearchService,
@@ -54,7 +48,6 @@ import { ToolAsksService } from "./tool-asks.service.js";
 		AttachmentsService,
 		InvestigationsService,
 		StreamRelayService,
-		ContextPackService,
 		ThreadWindowService,
 		ThreadSearchService,
 	],

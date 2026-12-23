@@ -35,7 +35,7 @@ import { tarballVersion } from "./lib/launcher-mirror.mjs";
 import { targetGuard } from "./lib/target-guard.mjs";
 import { threadPath } from "./lib/thread-paths.mjs";
 
-const SERVICE = "packed-layout";
+const PROJECT = "packed-layout";
 const log = (/** @type {string} */ message) =>
 	console.log(`[packed-layout] ${message}`);
 
@@ -77,14 +77,15 @@ async function main(
 
 	const from = Date.now();
 	const app = await guard.adopt(
-		await openPackedTarget({ ...config, tgz, env }, log),
+		// The report starts from a schedule, which only the owner creates.
+		await openPackedTarget({ ...config, tgz, env, operator: true }, log),
 	);
 	const home = /** @type {string} */ (app.workspace);
 	const marker = { version: tarballVersion(tgz), from, to: Date.now() };
 	assertHomeMarker(home, marker);
 	log("OK   home.json is exact on first boot");
 
-	const report = await startLinkedReport(app, SERVICE);
+	const report = await startLinkedReport(app, PROJECT);
 	await completed(app, report.id);
 	const id = await chat(app);
 

@@ -3,12 +3,13 @@
 
 import type { RunState } from "@prismalens/contracts";
 import { LogIn, TriangleAlert } from "lucide-react";
-import { RunDot } from "@/components/incidents/RunTree";
 import { Status, type StatusKind, statusWord } from "@/components/kit/Status";
+import { RunDot } from "@/components/run/RunDot";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import { SignInButton } from "@/components/thread/session/SignInButton";
 import { Button } from "@/components/ui/button";
+import type { ThreadLogin } from "@/lib/thread-login";
 import { cn } from "@/lib/utils";
 
 export interface StripChip {
@@ -57,7 +58,7 @@ export function RunStrip({
 	onRetry?: () => void;
 	retrying?: boolean;
 	/** A signed-out agent's own sign-in command, run in the terminal or on the host (#1101 cat 23). */
-	signIn?: string | null;
+	signIn?: ThreadLogin | null;
 }) {
 	const warns = [model?.warn ? model : null, tools].filter(
 		(c): c is StripChip => !!c,
@@ -129,7 +130,7 @@ export function RunStrip({
 			)}
 			{signIn && (
 				<SignInButton
-					command={signIn}
+					login={signIn}
 					then={onResume ? "Resume" : "Retry"}
 					trigger={(onClick) => (
 						<Button
@@ -137,7 +138,7 @@ export function RunStrip({
 							size="sm"
 							className="shrink-0 max-md:hidden"
 							onClick={onClick}
-							title={`Run ${signIn}, then ${onResume ? "Resume" : "Retry"}`}
+							title={`Run ${signIn.command}, then ${onResume ? "Resume" : "Retry"}`}
 							data-testid="run-strip-sign-in"
 						>
 							<LogIn aria-hidden />

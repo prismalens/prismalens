@@ -43,12 +43,14 @@ import {
 	ConversationScrollButton,
 } from "@/components/ai/conversation";
 import { type MessageLinks, MessageResponse } from "@/components/ai/message";
-import { messageCtx } from "@/components/investigation/message.actions";
+import {
+	type MessageEdit,
+	messageCtx,
+} from "@/components/investigation/message.actions";
 import { errorDetailBlock } from "@/components/investigation/transcript.blocks";
 import { Block } from "@/components/kit/Block";
 import { Clamp, estimateLines } from "@/components/kit/Clamp";
 import { FoldArea } from "@/components/kit/FoldArea";
-import { fact } from "@/components/kit/fact";
 import { Mark } from "@/components/kit/Mark";
 import { MARKS, markLook } from "@/components/kit/marks";
 import { ResponseActions } from "@/components/kit/ResponseActionsPart";
@@ -61,7 +63,6 @@ import type { RunStep } from "@/components/run/run-steps";
 import { StepCard } from "@/components/run/StepCard";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
-import { AskAgent } from "@/components/thread/AskAgent";
 import {
 	CitedIn,
 	useCitedTurn,
@@ -76,11 +77,11 @@ import {
 } from "@/components/thread/rewind-edit";
 import { SubagentNode } from "@/components/thread/SubagentNode";
 import {
-	openTurnInput,
-	TurnInput,
-	TurnInputBody,
+	TurnInputButton,
+	TurnInputRow,
+	TurnInputs,
+	turnInputFold,
 } from "@/components/thread/session/TurnInput";
-import { CommandChip } from "@/components/ui/command-chip";
 import { useSecondClock } from "@/hooks/use-clock";
 import { useToast } from "@/hooks/use-toast";
 import { useResolvedLinks } from "@/lib/api/hooks/use-thread-context-orpc";
@@ -119,10 +120,8 @@ import {
 	refusedVerb,
 } from "@/lib/run-asks";
 import {
-	NODE_ICON,
 	type RunFold,
 	runFolds,
-	statusWord,
 	type TurnFold,
 	turnFolds,
 	workedLabel,
@@ -208,14 +207,6 @@ export interface TranscriptSteps {
 	onOpenFile?: (s: RunStep) => void;
 }
 
-/** Once a report exists, the work between the brief and the report folds behind one row. */
-export interface WorkedFold {
-	seconds: number;
-	steps: number;
-	open: boolean;
-	onToggle: () => void;
-}
-
 const NONE: ReadonlySet<number> = new Set();
 
 /** A tool group's own steps, and the ask on each; kept by identity while unchanged. */
@@ -269,13 +260,9 @@ export const Transcript = memo(function Transcript({
 	runName,
 	briefBy = "You",
 	briefFrom,
-	report,
 	empty,
-	worked,
-	afterReport,
 	lead,
 	loginHint,
-	limits,
 	runId,
 	foldTurns,
 	chat = false,
@@ -300,37 +287,20 @@ export const Transcript = memo(function Transcript({
 	/** Fork a new thread from this response; the row shows Fork only when it is set. */
 	onFork?: (itemKey: string) => void;
 	items: TranscriptItem[];
-	incidentId?: string | null;
 	/** The run's workspace, shown as `repo/` (walk f16). */
 	cwd?: string | null;
 	agent: string;
 	steps?: TranscriptSteps;
-	/** `Run 2`, in the brief's line and the report card. */
+	/** `Run 2`, in the brief's line. */
 	runName?: string;
 	/** Who wrote the brief: you, or PrismaLens when the alert started the run. */
 	briefBy?: string;
 	/** The starter thread's id: its name on the first prompt links there (#1101 cat 10.2). */
 	briefFrom?: string;
-	/** The report card's title and summary, when the run reported. */
-	report?: {
-		title: string;
-		summary: string;
-		/** The first way to stop the impact, with its command; null says it named none. */
-		stop?: { title: string; command?: string } | null;
-		/** The agent flagged text that tried to instruct it, so the stop's command asks to be read first. */
-		flagged?: boolean;
-		/** The report's lasting fix; null says it named none. */
-		lasting?: string | null;
-	} | null;
 	/** What shows before anything is sent: the new conversation's box. */
 	empty?: boolean;
 	/** The agent's sign-in line, so a signed-out failure names its command. */
 	loginHint?: string;
-	/** What the run could not read, said beside its conclusion (#1020). */
-	limits?: string | null;
-	worked?: WorkedFold | null;
-	/** Drawn right under the report card, outside the fold: the hypotheses card. */
-	afterReport?: ReactNode;
 	/** The first node: what started the thread, when it came from the world (#1020). */
 	lead?: ReactNode;
 	/** The run a waiting ask's inline card answers (#1020). */
@@ -342,7 +312,7 @@ export const Transcript = memo(function Transcript({
 	/** Opens one sub-agent's read-only view (#1025). */
 	onOpenSubagent?: (sessionId: string) => void;
 }) {
-	useRenderProbe("Transcript", { items, steps, worked, report });
+	useRenderProbe("Transcript", { items, steps });
 	// The markdown converter loads once the page is idle; a copy before then is the browser's own.
 	useEffect(() => {
 		let copy: ((e: ClipboardEvent) => void) | null = null;
@@ -360,23 +330,6 @@ export const Transcript = memo(function Transcript({
 		};
 	}, []);
 	const groups = useGroupSteps(items, steps);
-	const brief = items.findIndex(
-		(i) => i.kind === "operator" && i.state === "started",
-	);
-	const end = items.findIndex((i) => i.kind === "end" && i.report);
-	const folds = !!worked && end > brief + 1;
-	const beforeReport = useMemo(
-		() =>
-			new Set(
-				end < 0
-					? []
-					: items
-							.slice(0, end)
-							.filter((i) => i.kind === "operator")
-							.map((i) => i.key),
-			),
-		[items, end],
-	);
 	const live = foldTurns?.live;
 	// The saved view level, or Full while Expand all holds for this thread (#1101 cat 12).
 	const view = useTranscriptView();
@@ -519,12 +472,6 @@ export const Transcript = memo(function Transcript({
 	// One row per node, so the same list renders whole or windowed (#1101 cat 12).
 	const rows: TranscriptRowNode[] = [];
 	if (lead) rows.push({ key: "lead", at: null, node: lead, keep: true });
-	if (folds && worked && brief === -1)
-		rows.push({
-			key: "worked-top",
-			at: null,
-			node: <WorkedToggle worked={worked} />,
-		});
 	const lastEnd = items.findLastIndex((x) => x.kind === "end");
 	// A status row with no decision in it joins the next message's hover (`META_ROW`).
 	const notes = new Map<number, string>();
@@ -537,6 +484,9 @@ export const Transcript = memo(function Transcript({
 			notes.set(next, it.text);
 			noted.add(i);
 		});
+	items.forEach((it, i) => {
+		if (it.kind === "operator" && it.code) notes.set(i, `code at ${it.code}`);
+	});
 	// Filled from the end, so the first is the latest response.
 	const lastResponse = responseEnds.values().next().value;
 	const now = Date.now();
@@ -601,16 +551,7 @@ export const Transcript = memo(function Transcript({
 					/>
 				),
 			});
-		const shown =
-			!turnHidden.has(i) &&
-			!runHidden.has(i) &&
-			(!folds ||
-				worked?.open ||
-				i <= brief ||
-				i >= end ||
-				item.kind === "artifact" ||
-				// An incoming message's outcome is a result, never folded into the work (sheet §10).
-				item.kind === "inbound");
+		const shown = !turnHidden.has(i) && !runHidden.has(i);
 		if (shown)
 			push(i, {
 				key: item.key,
@@ -624,14 +565,8 @@ export const Transcript = memo(function Transcript({
 						briefBy={briefBy}
 						briefFrom={briefFrom}
 						chat={chat}
-						reportTitle={report?.title}
-						reportSummary={report?.summary}
-						reportStop={report?.stop}
-						reportFlagged={report?.flagged}
-						reportLasting={report?.lasting}
 						loginHint={loginHint}
 						endStatus={i === lastEnd ? status : undefined}
-						limits={limits}
 						hasSteps={!!steps}
 						group={group}
 						open={has(steps?.open)}
@@ -702,12 +637,6 @@ export const Transcript = memo(function Transcript({
 				at,
 				node: <ShowFull onShow={full} />,
 			});
-		if (folds && worked && i === brief)
-			push(i, {
-				key: `${item.key}:worked`,
-				at,
-				node: <WorkedToggle worked={worked} />,
-			});
 		const turnEnd = ends.get(i);
 		const endTurn = turnEnd ? turnOfEnd.get(i) : undefined;
 		const shut = !!endTurn && turnShut.has(endTurn.start);
@@ -730,8 +659,6 @@ export const Transcript = memo(function Transcript({
 					/>
 				),
 			});
-		if (i === end && report && afterReport)
-			push(i, { key: `${item.key}:after`, at, node: afterReport });
 	});
 	// An opened turn or long run keeps your place: its rows scroll in one area (#1101 cat 12 item 6).
 	if (level !== "full")
@@ -779,7 +706,7 @@ export const Transcript = memo(function Transcript({
 		return (
 			<FoldProvider value={fold}>
 				<TranscriptLinksContext.Provider value={linkValue}>
-					<EditProvider edit={edit} beforeReport={beforeReport}>
+					<EditProvider edit={edit}>
 						<WindowedTranscript
 							rows={rows}
 							win={window}
@@ -793,9 +720,9 @@ export const Transcript = memo(function Transcript({
 	return (
 		<FoldProvider value={fold}>
 			<TranscriptLinksContext.Provider value={linkValue}>
-				<EditProvider edit={edit} beforeReport={beforeReport}>
+				<EditProvider edit={edit}>
 					<Conversation className="h-full" data-testid="transcript-scroller">
-						<ConversationContent className="px-4 pt-5 pb-2">
+						<ConversationContent className="pt-5 pr-4 pb-2 pl-(--lane-pl)">
 							<ol
 								className="mx-auto flex w-full max-w-(--lane-w) min-w-0 list-none flex-col gap-3 p-0"
 								data-testid="transcript"
@@ -809,9 +736,7 @@ export const Transcript = memo(function Transcript({
 							</ol>
 						</ConversationContent>
 						<ConversationScrollButton />
-						<ReleaseOnUnfold
-							open={!!worked?.open || turns.some((t) => fold.isOpen(t.key))}
-						/>
+						<ReleaseOnUnfold open={turns.some((t) => fold.isOpen(t.key))} />
 						{/* A jump to a step unfolds its group; the growth must not pull the reader back to the bottom. */}
 						<ReleaseOnUnfold open={(steps?.highlight ?? null) !== null} />
 					</Conversation>
@@ -953,26 +878,6 @@ function ReleaseOnUnfold({ open }: { open: boolean }) {
 	return null;
 }
 
-/** `Worked for 4m 12s, 23 steps`: the steps-unfold row with the sidebar tree's disclosure chevron. */
-function WorkedToggle({ worked }: { worked: WorkedFold }) {
-	const label = workedLabel(worked.seconds, worked.steps);
-	if (!label) return null;
-	return (
-		<li>
-			<button
-				type="button"
-				onClick={worked.onToggle}
-				aria-expanded={worked.open}
-				className={TOOL_LINE}
-				data-testid="worked-toggle"
-			>
-				<span className="truncate">{label}</span>
-				<ToolLineChevron open={worked.open} />
-			</button>
-		</li>
-	);
-}
-
 /**
  * A finished turn's steps as one line (#1101 cat 12 item 6): how long, what it ran and
  * what it edited, then PrismaLens's actions apart (#1101 cat 9.1).
@@ -1042,27 +947,29 @@ const RESUME_WORDS: Readonly<Record<ResumeCause, string>> = {
 };
 
 function RestartNote({
+	itemKey,
 	restart,
 	text,
 	session,
-	input,
+	inputs,
 	agent,
 	cause,
 }: {
+	itemKey: string;
 	restart?: RestartVia;
 	text: string;
 	session?: string;
-	input?: TurnInputRef;
+	inputs?: TurnInputRef[];
 	agent: string;
 	/** A resume PrismaLens wrote without a restart: its line names why. */
 	cause?: ResumeCause;
 }) {
-	const [open, setOpen] = useState(false);
+	const [open, toggle] = useFold(turnInputFold(itemKey), false);
 	return (
 		<li data-testid={restart ? "transcript-restart" : "transcript-system"}>
 			<button
 				type="button"
-				onClick={() => setOpen((o) => !o)}
+				onClick={toggle}
 				aria-expanded={open}
 				className={TOOL_LINE}
 				title={
@@ -1079,14 +986,93 @@ function RestartNote({
 				</span>
 				<ToolLineChevron open={open} />
 			</button>
-			{open && input ? (
-				<TurnInputBody input={input} agent={agent} />
+			{open && inputs?.length ? (
+				<TurnInputs inputs={inputs} agent={agent} onToggle={toggle} />
 			) : open ? (
 				<p className="mt-1 whitespace-pre-wrap border-border border-l-2 pl-3 text-meta text-text-2">
 					{text}
 				</p>
 			) : null}
 		</li>
+	);
+}
+
+/** A session boundary worth saying, and, for a new session, what it got. */
+function SessionDivider({
+	item,
+}: {
+	item: Extract<TranscriptItem, { kind: "divider" }>;
+}) {
+	const [open, toggle] = useFold(turnInputFold(item.input ?? ""), false);
+	return (
+		<li
+			className={cn("flex items-center gap-3 text-meta text-text-3", ENTER)}
+			data-testid="transcript-divider"
+			data-session={item.session?.how}
+		>
+			<span aria-hidden className="h-px min-w-4 flex-1 bg-hairline" />
+			<span className="min-w-0 text-center [overflow-wrap:anywhere]">
+				{item.text}
+			</span>
+			{item.input ? (
+				<button
+					type="button"
+					onClick={toggle}
+					aria-expanded={open}
+					className="shrink-0 rounded-control text-text-2 outline-none hover:text-text-1 hover:underline focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11"
+					data-testid="session-what-it-got"
+				>
+					What it got
+				</button>
+			) : null}
+			<span aria-hidden className="h-px min-w-4 flex-1 bg-hairline" />
+		</li>
+	);
+}
+
+/** A turn no message started: one quiet line stands in for the message and holds its details. */
+function MessagelessTurn({
+	itemKey,
+	inputs,
+	agent,
+}: {
+	itemKey: string;
+	inputs: readonly TurnInputRef[];
+	agent: string;
+}) {
+	const [open, toggle] = useFold(turnInputFold(itemKey), false);
+	return (
+		<li data-testid="turn-input">
+			<TurnInputs inputs={inputs} agent={agent} open={open} onToggle={toggle} />
+		</li>
+	);
+}
+
+/**
+ * A row that started a turn without being your message (another thread's, a wake, an outcome):
+ * its own row, then a button for what the agent got.
+ */
+function TurnInputAside({
+	itemKey,
+	inputs,
+	agent,
+	children,
+}: {
+	itemKey: string;
+	inputs: readonly TurnInputRef[] | undefined;
+	agent: string;
+	children: ReactNode;
+}) {
+	const [open, toggle] = useFold(turnInputFold(itemKey), false);
+	if (!inputs?.length) return children;
+	return (
+		<>
+			<li className="flex min-w-0 items-start gap-1">
+				<ul className="m-0 min-w-0 flex-1 list-none p-0">{children}</ul>
+				<TurnInputButton open={open} onToggle={toggle} />
+			</li>
+			{open && <TurnInputRow inputs={inputs} agent={agent} onClose={toggle} />}
+		</>
 	);
 }
 
@@ -1160,13 +1146,7 @@ const TranscriptRow = memo(function TranscriptRow({
 	runName,
 	briefBy,
 	briefFrom,
-	reportTitle,
-	reportSummary,
-	reportStop,
-	reportFlagged,
-	reportLasting,
 	loginHint,
-	limits,
 	ask,
 	runId,
 	chat,
@@ -1189,13 +1169,7 @@ const TranscriptRow = memo(function TranscriptRow({
 	runName?: string;
 	briefBy: string;
 	briefFrom?: string;
-	reportTitle?: string;
-	reportSummary?: string;
-	reportStop?: { title: string; command?: string } | null;
-	reportFlagged?: boolean;
-	reportLasting?: string | null;
 	loginHint?: string;
-	limits?: string | null;
 
 	ask?: AskRecord;
 	runId?: string;
@@ -1270,37 +1244,15 @@ const TranscriptRow = memo(function TranscriptRow({
 				</li>
 			);
 		case "input":
-			return <TurnInput itemKey={item.key} input={item.input} agent={agent} />;
+			return (
+				<MessagelessTurn
+					itemKey={item.key}
+					inputs={item.inputs}
+					agent={agent}
+				/>
+			);
 		case "divider":
-			if (item.session) {
-				const to = item.input;
-				return (
-					<li
-						className={cn(
-							"flex items-center gap-3 text-meta text-text-3",
-							ENTER,
-						)}
-						data-testid="transcript-divider"
-						data-session={item.session.how}
-					>
-						<span aria-hidden className="h-px min-w-4 flex-1 bg-hairline" />
-						<span className="min-w-0 text-center [overflow-wrap:anywhere]">
-							{item.text}
-						</span>
-						{to ? (
-							<button
-								type="button"
-								onClick={() => openTurnInput(to)}
-								className="shrink-0 rounded-control text-text-2 outline-none hover:text-text-1 hover:underline focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11"
-								data-testid="session-what-it-got"
-							>
-								What it got
-							</button>
-						) : null}
-						<span aria-hidden className="h-px min-w-4 flex-1 bg-hairline" />
-					</li>
-				);
-			}
+			if (item.session) return <SessionDivider item={item} />;
 			return (
 				<li
 					className={cn("text-meta text-text-3", ENTER)}
@@ -1376,8 +1328,6 @@ const TranscriptRow = memo(function TranscriptRow({
 		}
 		case "artifact":
 			return <ArtifactCard artifact={item.artifact} />;
-		case "finding":
-			return <FindingRow finding={item.finding} />;
 		case "gateway":
 			return (
 				<li
@@ -1430,32 +1380,36 @@ const TranscriptRow = memo(function TranscriptRow({
 			if (item.restart)
 				return (
 					<RestartNote
+						itemKey={item.key}
 						restart={item.restart}
 						text={item.text}
 						session={item.session}
-						input={item.input}
+						inputs={item.inputs}
 						agent={agent}
 					/>
 				);
 			if (item.system && !item.inbound)
 				return (
 					<RestartNote
+						itemKey={item.key}
 						cause={item.system}
 						text={item.text}
-						input={item.input}
+						inputs={item.inputs}
 						agent={agent}
 					/>
 				);
 			if (item.inbound)
 				return (
-					<InboundRowView
-						row={{
-							...item.inbound,
-							state: item.inbound.state === "failed" ? "failed" : "delivered",
-							arrivedAt: item.at,
-							text: item.text,
-						}}
-					/>
+					<TurnInputAside itemKey={item.key} inputs={item.inputs} agent={agent}>
+						<InboundRowView
+							row={{
+								...item.inbound,
+								state: item.inbound.state === "failed" ? "failed" : "delivered",
+								arrivedAt: item.at,
+								text: item.text,
+							}}
+						/>
+					</TurnInputAside>
 				);
 			// Only the user's own sent words can be edited (#1193): never a queued one, never a starter's brief.
 			const own =
@@ -1468,104 +1422,23 @@ const TranscriptRow = memo(function TranscriptRow({
 					text={item.text}
 				>
 					{(edit) => (
-						<Surface
-							id="message"
-							ctx={messageCtx(
-								item.text,
-								onFork ? () => onFork(item.key) : undefined,
-								undefined,
-								messageQuote(item.text, itemEventKey(item.key)),
-								edit,
-							)}
-						>
-							<OperatorMessage
-								item={item}
-								chat={chat}
-								runName={runName}
-								briefBy={briefBy}
-								briefFrom={briefFrom}
-								note={note}
-								runId={runId}
-							/>
-						</Surface>
+						<SentMessage
+							item={item}
+							chat={chat}
+							runName={runName}
+							briefBy={briefBy}
+							briefFrom={briefFrom}
+							note={note}
+							runId={runId}
+							agent={agent}
+							edit={edit}
+							onFork={onFork ? () => onFork(item.key) : undefined}
+						/>
 					)}
 				</EditableMessage>
 			);
 		}
 		case "end": {
-			if (item.report && reportTitle !== undefined)
-				return (
-					<li
-						className={cn(
-							"flex flex-col gap-1.5 rounded-pool bg-surface-2 px-3.5 py-3 [overflow-wrap:anywhere]",
-							ENTER,
-						)}
-						data-testid="transcript-report"
-					>
-						<span id="report" className="font-semibold">
-							{reportTitle}
-						</span>
-						<span dir="auto" className="text-text-2">
-							{reportSummary}
-						</span>
-						{limits && (
-							<span className="text-meta text-warn" data-testid="report-limits">
-								{limits}
-							</span>
-						)}
-						{reportStop !== undefined && (
-							<div className="flex flex-col gap-1" data-testid="report-stop">
-								<span className="text-meta text-text-3">Stop the impact</span>
-								{reportStop ? (
-									<>
-										<span dir="auto">{reportStop.title}</span>
-										{reportStop.command && (
-											<CommandChip command={reportStop.command} />
-										)}
-										{reportStop.command && reportFlagged && (
-											<span
-												className="text-meta text-warn"
-												data-testid="report-flagged"
-											>
-												The agent flagged text that tried to instruct it while
-												it worked. Read this command before you run it.
-											</span>
-										)}
-									</>
-								) : (
-									<span className="text-text-2">None suggested.</span>
-								)}
-							</div>
-						)}
-						{reportLasting !== undefined && (
-							<div className="flex flex-col gap-1" data-testid="report-lasting">
-								<span className="text-meta text-text-3">Lasting fix</span>
-								{reportLasting ? (
-									<span dir="auto">{reportLasting}</span>
-								) : (
-									<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-										<span className="text-text-2">None named yet.</span>
-										<AskAgent
-											text={
-												"What lasting fix would stop this from happening again?"
-											}
-											label="Ask the agent for a lasting fix"
-											testId="report-ask-lasting"
-										/>
-									</span>
-								)}
-							</div>
-						)}
-						{item.hint && (
-							<span
-								className="text-meta text-text-3"
-								data-testid="transcript-end-hint"
-							>
-								{item.hint}
-							</span>
-						)}
-					</li>
-				);
 			if (item.interrupted)
 				return (
 					<li
@@ -1648,10 +1521,16 @@ const TranscriptRow = memo(function TranscriptRow({
 		case "inbound":
 			return <InboundRowView row={item.row} />;
 		case "outcome":
-			return <OutcomeRow item={item} />;
+			return (
+				<TurnInputAside itemKey={item.key} inputs={item.inputs} agent={agent}>
+					<OutcomeRow item={item} />
+				</TurnInputAside>
+			);
 		case "node":
 			return (
-				<TranscriptNode event={item.event} runId={runId} incidentId={null} />
+				<TurnInputAside itemKey={item.key} inputs={item.inputs} agent={agent}>
+					<TranscriptNode event={item.event} runId={runId} />
+				</TurnInputAside>
 			);
 	}
 });
@@ -1894,57 +1773,6 @@ function StepGroup({
 	);
 }
 
-/**
- * Evidence or a suspect the agent recorded (#1020): its own words as plain text. Evidence
- * whose quote was not found is marked unverified; a suspect keeps the agent's status word.
- */
-function FindingRow({
-	finding,
-}: {
-	finding: Extract<TranscriptItem, { kind: "finding" }>["finding"];
-}) {
-	const evidence = finding.type === "evidence";
-	const Icon = NODE_ICON[evidence ? "evidence" : "suspect"];
-	return (
-		<li
-			className={cn(
-				"flex min-w-0 gap-2.5 rounded-surface bg-surface-1 px-3 py-2",
-				ENTER,
-			)}
-			data-testid="transcript-finding"
-			data-type={finding.type}
-		>
-			<Icon className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden />
-			<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-				<p className="flex min-w-0 items-baseline gap-2 text-meta">
-					<span className="text-accent">
-						{evidence ? "Evidence" : "Suspect"}
-					</span>
-					{evidence && !finding.anchor && (
-						<span className="text-warn" data-testid="finding-unverified">
-							Unverified
-						</span>
-					)}
-					<span className="ml-auto min-w-0 truncate text-text-3">
-						{evidence ? (
-							<span className="font-mono text-mono">
-								{finding.path ?? finding.source}
-							</span>
-						) : (
-							<span data-testid="finding-status" {...fact("cause")}>
-								{statusWord(finding.status)}
-							</span>
-						)}
-					</span>
-				</p>
-				<p dir="auto" className="[overflow-wrap:anywhere] text-text-1">
-					{evidence ? finding.observation : finding.statement}
-				</p>
-			</div>
-		</li>
-	);
-}
-
 /** The dock card answering this ask: into view, focus on its first button. */
 function goToAsk(askId: string) {
 	const card = document.querySelector<HTMLElement>(
@@ -1998,6 +1826,45 @@ function ThinkingLine({
  * hover beside it (`META_SENDER`, `META_STATE`); only a sender that isn't you and a verb
  * still pending or failed keep a visible line (#1101 operator review, 2026-11-15).
  */
+/** Your message with its menu, and what the agent got for it while its details are open. */
+function SentMessage({
+	agent,
+	edit,
+	onFork,
+	...message
+}: {
+	agent: string;
+	edit: MessageEdit | undefined;
+	onFork: (() => void) | undefined;
+} & Omit<ComponentPropsWithRef<typeof OperatorMessage>, "received">) {
+	const { item } = message;
+	const [open, toggle] = useFold(turnInputFold(item.key), false);
+	const inputs = item.inputs?.length ? item.inputs : null;
+	return (
+		<>
+			<Surface
+				id="message"
+				ctx={messageCtx(
+					item.text,
+					onFork,
+					undefined,
+					messageQuote(item.text, itemEventKey(item.key)),
+					edit,
+					inputs ? toggle : undefined,
+				)}
+			>
+				<OperatorMessage
+					{...message}
+					received={inputs ? { open, onToggle: toggle } : undefined}
+				/>
+			</Surface>
+			{open && inputs && (
+				<TurnInputRow inputs={inputs} agent={agent} onClose={toggle} />
+			)}
+		</>
+	);
+}
+
 function OperatorMessage({
 	item,
 	chat,
@@ -2006,6 +1873,7 @@ function OperatorMessage({
 	briefFrom,
 	note,
 	runId,
+	received,
 	...slot
 }: {
 	item: Extract<TranscriptItem, { kind: "operator" }>;
@@ -2015,6 +1883,8 @@ function OperatorMessage({
 	briefFrom?: string;
 	note?: string;
 	runId?: string;
+	/** Set once the agent got something for it: the details' button. */
+	received?: { open: boolean; onToggle: () => void };
 } & ComponentPropsWithRef<"li">) {
 	const meta = useMessageMeta();
 	const brief = item.state === "started" && !chat;
@@ -2072,6 +1942,16 @@ function OperatorMessage({
 					/>
 				)}
 				{note && `, ${note}`}
+				{received && (
+					<TurnInputButton
+						{...received}
+						words
+						className={cn(
+							"ml-1 align-middle max-md:ml-0 max-md:w-full max-md:justify-start",
+							!meta.open && "max-md:hidden",
+						)}
+					/>
+				)}
 			</MessageMeta>
 			{(sender === "shown" || verb === "shown") && (
 				<span className="text-meta text-text-3">

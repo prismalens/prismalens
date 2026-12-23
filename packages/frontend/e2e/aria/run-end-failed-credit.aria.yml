@@ -1,0 +1,6 @@
+- text: "Failed: Your credit balance is too low to access the Anthropic API."
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code is out of credit on its API account\\. Add credit on the provider's billing page, then try again\\./"
+      - group: The provider's error

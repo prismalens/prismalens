@@ -21,11 +21,21 @@
 // or "auth-required" (offers authMethods, then answers session/new with ACP's -32000).
 // FAKE_MODELS / FAKE_EFFORTS offer model and thought_level options that session/set_config_option
 // switches (FAKE_REFUSE_SET keeps the old value; FAKE_REJECT_SET answers with an RPC error instead);
-// FAKE_LEGACY_MODELS is the JSON `models` field session/new sends;
+// FAKE_LEGACY_MODELS is the JSON `models` field session/new sends; session/set_model takes
+// any of its availableModels and refuses anything else (FAKE_LEGACY_TAKES_ANY=1 takes any id);
+// FAKE_MODEL_EFFORTS=<JSON {model: [effort]}> gives each listed model its own thought_level list;
+// FAKE_BOOLEAN_OPTION=<id> offers an on/off option, only to a client that declares
+// clientCapabilities.session.configOptions.boolean; FAKE_EXTRA_OPTIONS=<JSON array> is appended as is;
+// FAKE_MODEL_LANDS=<JSON {asked: landed}> makes a switch to one model end on another;
+// FAKE_REJECT_MODEL=<id> answers a switch to that model with an RPC error;
+// FAKE_MODEL_LISTS=<JSON {model: [id]}> is the model list offered once that model is selected;
+// FAKE_HANG_SET=1 never answers session/set_config_option; FAKE_EXIT_ON_SET=1 exits on it;
+// FAKE_RECORD_METHODS=<path>: every method received, with its params, one JSON line each.
 // FAKE_MODES offers modes for session/new and session/load (first is currentModeId);
 // FAKE_USAGE=1 sends one usage_update before the final message; FAKE_RATE_LIMIT=1 adds
 // Claude Code's `_claude/rateLimit` five-hour window to it.
 // FAKE_FAIL_ON=<prefix> answers any prompt starting with it with an RPC error.
+// FAKE_RATE_LIMIT_ON=<prefix> answers any prompt starting with it with a retryable rate limit.
 // FAKE_PROMPT_ERROR=<JSON {code,message,data}> answers every prompt with that RPC error, in any mode (#1334 L3-03).
 // FAKE_SESSION_DELAY_MS delays the session/new answer in any mode.
 // FAKE_ADDITIONAL_DIRS=1 advertises sessionCapabilities.additionalDirectories.
@@ -192,6 +202,21 @@ const current = {
 	model: process.env.FAKE_SERVED_MODEL ?? offered.model[0],
 	reasoning_effort: offered.reasoning_effort[0],
 };
+const modelEfforts = JSON.parse(process.env.FAKE_MODEL_EFFORTS ?? "{}");
+const modelLands = JSON.parse(process.env.FAKE_MODEL_LANDS ?? "{}");
+const modelLists = JSON.parse(process.env.FAKE_MODEL_LISTS ?? "{}");
+const booleanId = process.env.FAKE_BOOLEAN_OPTION;
+let clientBooleans = false;
+let booleanValue = false;
+/** The current model's own effort list takes over, holding a value from that list. */
+const useModelEfforts = () => {
+	const own = modelEfforts[current.model];
+	if (!own) return;
+	offered.reasoning_effort = own;
+	if (!own.includes(current.reasoning_effort))
+		current.reasoning_effort = own[0];
+};
+useModelEfforts();
 // The session's modes: FAKE_MODES (`id` or `id=Name`, first current), else the profile's.
 const CLAUDE_MODES =
 	"default=Manual,acceptEdits=Accept Edits,auto=Auto,bypassPermissions=Bypass Permissions,plan=Plan";
@@ -245,6 +270,7 @@ const configOptions = () => [
 		? [
 				{
 					id: "model",
+					name: "Model",
 					type: "select",
 					category: "model",
 					currentValue: current.model,
@@ -256,6 +282,7 @@ const configOptions = () => [
 		? [
 				{
 					id: "reasoning_effort",
+					name: "Effort",
 					type: "select",
 					category: "thought_level",
 					currentValue: current.reasoning_effort,
@@ -263,6 +290,17 @@ const configOptions = () => [
 				},
 			]
 		: []),
+	...(booleanId && clientBooleans
+		? [
+				{
+					id: booleanId,
+					name: booleanId,
+					type: "boolean",
+					currentValue: booleanValue,
+				},
+			]
+		: []),
+	...JSON.parse(process.env.FAKE_EXTRA_OPTIONS ?? "[]"),
 ];
 let onCancel = null;
 // A cancel can land before the turn awaits it (#809); it is latched until the turn ends.
@@ -704,7 +742,6 @@ async function turn(sessionId, promptText) {
 }
 
 createInterface({ input: process.stdin }).on("line", async (line) => {
-	if (mode === "hang") return; // never answer; the client's own timeout ends the probe
 	let msg;
 	try {
 		msg = JSON.parse(line);
@@ -716,7 +753,16 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		pending.delete(msg.id);
 		return;
 	}
+	if (process.env.FAKE_RECORD_METHODS)
+		appendFileSync(
+			process.env.FAKE_RECORD_METHODS,
+			`${JSON.stringify({ method: msg.method, params: msg.params })}
+`,
+		);
+	if (mode === "hang") return; // never answer; the client's own timeout ends the probe
 	if (msg.method === "initialize") {
+		clientBooleans =
+			!!msg.params?.clientCapabilities?.session?.configOptions?.boolean;
 		const meta = msg.params?.clientCapabilities?._meta;
 		terminalDeltas =
 			!meta?.jetbrains?.air || meta.terminal_output_delta === true;
@@ -950,10 +996,27 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 				sessionUpdate: "agent_message_chunk",
 				content: { type: "text", text: "REPLAYED with no id" },
 			});
+	} else if (msg.method === "session/set_model") {
+		const legacy = JSON.parse(process.env.FAKE_LEGACY_MODELS ?? "{}");
+		const ids = (legacy.availableModels ?? []).map((m) => m.modelId);
+		send(
+			process.env.FAKE_LEGACY_TAKES_ANY || ids.includes(msg.params?.modelId)
+				? { jsonrpc: "2.0", id: msg.id, result: {} }
+				: {
+						jsonrpc: "2.0",
+						id: msg.id,
+						error: { code: -32602, message: `no model ${msg.params?.modelId}` },
+					},
+		);
 	} else if (msg.method === "session/set_config_option") {
 		const { configId, value } = msg.params ?? {};
+		if (process.env.FAKE_HANG_SET) return;
+		if (process.env.FAKE_EXIT_ON_SET) process.exit(3);
 		// FAKE_REJECT_SET: the agent answers with an RPC error instead of a silent non-switch.
-		if (process.env.FAKE_REJECT_SET) {
+		if (
+			process.env.FAKE_REJECT_SET ||
+			(configId === "model" && process.env.FAKE_REJECT_MODEL === value)
+		) {
 			send({
 				jsonrpc: "2.0",
 				id: msg.id,
@@ -976,8 +1039,14 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		} else if (
 			!process.env.FAKE_REFUSE_SET &&
 			offered[configId]?.includes(value)
-		)
+		) {
 			current[configId] = value;
+			if (configId === "model") {
+				current.model = modelLands[value] ?? value;
+				offered.model = modelLists[current.model] ?? offered.model;
+				useModelEfforts();
+			}
+		} else if (configId === booleanId && clientBooleans) booleanValue = value;
 		send({
 			jsonrpc: "2.0",
 			id: msg.id,
@@ -1022,6 +1091,21 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 				jsonrpc: "2.0",
 				id: msg.id,
 				error: { code: -32603, message: "The command failed" },
+			});
+			return;
+		}
+		if (
+			process.env.FAKE_RATE_LIMIT_ON &&
+			text.startsWith(process.env.FAKE_RATE_LIMIT_ON)
+		) {
+			send({
+				jsonrpc: "2.0",
+				id: msg.id,
+				error: {
+					code: -32603,
+					message: "Rate limit exceeded",
+					data: { code: "rate_limit_exceeded" },
+				},
 			});
 			return;
 		}

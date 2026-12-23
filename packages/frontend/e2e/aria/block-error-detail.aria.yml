@@ -1,0 +1,4 @@
+- text: The agent's error
+- paragraph: "/API Error: \\d+ overloaded_error/"
+- button "Wrap lines"
+- button "Copy error"

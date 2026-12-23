@@ -6,8 +6,6 @@ export * from "./agents.js";
 export { attentionContract } from "./attention.js";
 export { browserContract } from "./browser.js";
 export { draftsContract, referencesContract } from "./composer.js";
-export { eventsContract } from "./events.js";
-export { incidentsContract } from "./incidents.js";
 export { type InstanceInfo, instanceContract } from "./instance.js";
 export { integrationsContract } from "./integrations.js";
 export { investigationsContract } from "./investigations.js";
@@ -36,6 +34,7 @@ export {
 export { type PairedDevice, pairingContract } from "./pairing.js";
 export { prSubscriptionsContract } from "./pr-subscriptions.js";
 export { projectImportContract } from "./project-import.js";
+export { projectSettingsContract } from "./project-settings.js";
 export {
 	ASK_LINK_STATES,
 	type AskLinkState,
@@ -51,7 +50,6 @@ export {
 export { repositoriesContract } from "./repositories.js";
 export { runWorkspacesContract } from "./run-workspaces.js";
 export { schedulesContract } from "./schedules.js";
-export { servicesContract } from "./services.js";
 export { settingsContract } from "./settings.js";
 export {
 	SETUP_STEP_ORDER,
@@ -64,7 +62,6 @@ export { sourcesContract } from "./sources.js";
 export { terminalContract } from "./terminal.js";
 export { threadTreeContract } from "./thread-tree.js";
 export { threadsContract } from "./threads.js";
-export { timelineContract } from "./timeline.js";
 export { usageContract } from "./usage.js";
 
 import { agentsContract } from "./agents.js";
@@ -72,8 +69,6 @@ import { agentsContract } from "./agents.js";
 import { attentionContract } from "./attention.js";
 import { browserContract } from "./browser.js";
 import { draftsContract, referencesContract } from "./composer.js";
-import { eventsContract } from "./events.js";
-import { incidentsContract } from "./incidents.js";
 import { instanceContract } from "./instance.js";
 import { integrationsContract } from "./integrations.js";
 import { investigationsContract } from "./investigations.js";
@@ -82,18 +77,17 @@ import { operatorContract } from "./operator.js";
 import { pairingContract } from "./pairing.js";
 import { prSubscriptionsContract } from "./pr-subscriptions.js";
 import { projectImportContract } from "./project-import.js";
+import { projectSettingsContract } from "./project-settings.js";
 import { pushContract } from "./push.js";
 import { repositoriesContract } from "./repositories.js";
 import { runWorkspacesContract } from "./run-workspaces.js";
 import { schedulesContract } from "./schedules.js";
-import { servicesContract } from "./services.js";
 import { settingsContract } from "./settings.js";
 import { setupContract } from "./setup.js";
 import { sourcesContract } from "./sources.js";
 import { terminalContract } from "./terminal.js";
 import { threadTreeContract } from "./thread-tree.js";
 import { threadsContract } from "./threads.js";
-import { timelineContract } from "./timeline.js";
 import { usageContract } from "./usage.js";
 
 /**
@@ -106,16 +100,13 @@ export type Contract = {
 	attention: typeof attentionContract;
 	drafts: typeof draftsContract;
 	references: typeof referencesContract;
-	incidents: typeof incidentsContract;
 	investigations: typeof investigationsContract;
 	live: typeof liveContract;
 	projectImport: typeof projectImportContract;
+	projectSettings: typeof projectSettingsContract;
 	repositories: typeof repositoriesContract;
 	runWorkspaces: typeof runWorkspacesContract;
 	schedules: typeof schedulesContract;
-	services: typeof servicesContract;
-	events: typeof eventsContract;
-	timeline: typeof timelineContract;
 	integrations: typeof integrationsContract;
 	agents: typeof agentsContract;
 	settings: typeof settingsContract;
@@ -137,16 +128,13 @@ export const contract: Contract = {
 	attention: attentionContract,
 	drafts: draftsContract,
 	references: referencesContract,
-	incidents: incidentsContract,
 	investigations: investigationsContract,
 	live: liveContract,
 	projectImport: projectImportContract,
+	projectSettings: projectSettingsContract,
 	repositories: repositoriesContract,
 	runWorkspaces: runWorkspacesContract,
 	schedules: schedulesContract,
-	services: servicesContract,
-	events: eventsContract,
-	timeline: timelineContract,
 	integrations: integrationsContract,
 	agents: agentsContract,
 	settings: settingsContract,

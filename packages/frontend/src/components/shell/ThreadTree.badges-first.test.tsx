@@ -60,7 +60,6 @@ const thread = (over: Partial<ThreadRow> & { state?: unknown }): ThreadRow =>
 
 const one = (t: ThreadRow): ThreadUnit => ({
 	section: "active",
-	incident: null,
 	threads: [t],
 });
 
@@ -77,7 +76,7 @@ describe("a row's badges arrive with it (#1247 D25)", () => {
 						one(
 							thread({
 								id: "all",
-								serviceName: "checkout-api",
+								projectName: "checkout-api",
 								branch: "feat/x",
 								harness: "codex",
 								commits: 2,

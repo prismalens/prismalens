@@ -1,0 +1,8 @@
+- 'heading "Pair: opened with no link" [level=2]'
+- text: PrismaLens
+- heading "Nothing to pair" [level=1]
+- paragraph: This page opens a pairing link, and none came with it.
+- heading "Get a new one" [level=2]
+- text: On the machine running PrismaLens, open Settings, Devices, and press Create a link. Or run
+- code: pl pair --tailscale
+- text: there and open the link it prints on this device.

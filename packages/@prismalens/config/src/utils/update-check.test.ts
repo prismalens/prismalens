@@ -47,7 +47,7 @@ describe("fetchLatestVersion", () => {
 		});
 		expect(await lookupLatestVersion(releases([null, 7, { tag_name: "v0.5.7", draft: false, assets: {} }]), "nightly")).toEqual({
 			version: null,
-			reason: "none of GitHub's newest 10 releases is a release with its downloads attached",
+			reason: "none of GitHub's newest 3 releases is a release with its downloads attached",
 		});
 	});
 
@@ -58,6 +58,46 @@ describe("fetchLatestVersion", () => {
 		);
 		expect(version).toBe("0.5.6-nightly.20261117.12");
 		expect(requested.at(-1)).toBe("https://api.github.com/repos/prismalens/prismalens/releases?per_page=10");
+	});
+
+	it("pages past ten newer non-nightly releases to the newest ready nightly, and gives up after five pages", async () => {
+		const ready = (tag: string) => ({ tag_name: tag, draft: false, assets: [{ name: "SHA256SUMS" }] });
+		const stables = (page: number, count = 10) => Array.from({ length: count }, (_, i) => ready(`v1.${page}.${count - i}`));
+		const pagedFetch = (pages: unknown[][]) =>
+			(async (url: string | URL | Request) => {
+				const page = Number(/&page=(\d+)/.exec(String(url))?.[1] ?? 1);
+				return { ok: true, json: async () => pages[page - 1] ?? [] } as unknown as Response;
+			}) as unknown as typeof fetch;
+		const nightly = ready("v0.5.6-nightly.20261117.12");
+
+		expect(await lookupLatestVersion(pagedFetch([stables(1), [...stables(2, 9), nightly]]), "nightly", true)).toEqual({ version: "0.5.6-nightly.20261117.12" });
+		expect(await lookupLatestVersion(pagedFetch([1, 2, 3, 4].map((p) => stables(p)).concat([[...stables(5, 9), nightly]])), "nightly", true)).toEqual({ version: "0.5.6-nightly.20261117.12" });
+		expect(await lookupLatestVersion(pagedFetch([1, 2, 3, 4, 5].map((p) => stables(p)).concat([[nightly]])), "nightly", true)).toEqual({
+			version: null,
+			reason: "none of GitHub's newest 50 releases is a nightly release with its downloads attached",
+		});
+	});
+
+	it("reports the number of releases it read when the list runs out", async () => {
+		const ready = (tag: string) => ({ tag_name: tag, draft: false, assets: [{ name: "SHA256SUMS" }] });
+		const pages = [Array.from({ length: 10 }, (_, i) => ready(`v1.0.${i}`)), [ready("v1.1.0")]];
+		const pagedFetch = (async (url: string | URL | Request) => {
+			const page = Number(/&page=(\d+)/.exec(String(url))?.[1] ?? 1);
+			return { ok: true, json: async () => pages[page - 1] ?? [] } as unknown as Response;
+		}) as unknown as typeof fetch;
+		expect(await lookupLatestVersion(pagedFetch, "nightly", true)).toEqual({
+			version: null,
+			reason: "none of GitHub's newest 11 releases is a nightly release with its downloads attached",
+		});
+	});
+
+	it("gives a background nightly check 3 s per page, not the manual 20 s", async () => {
+		const silent = ((_url: string | URL | Request, init?: RequestInit) =>
+			new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)))) as unknown as typeof fetch;
+		expect(await lookupLatestVersion(silent, "nightly", true, "background")).toEqual({
+			version: null,
+			reason: "GitHub didn't answer within 3 s",
+		});
 	});
 
 	it("picks a stable release once it overtakes the newest nightly", async () => {

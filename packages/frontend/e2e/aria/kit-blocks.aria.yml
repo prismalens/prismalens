@@ -1,0 +1,76 @@
+- 'heading "Kit: special blocks" [level=2]'
+- text: "A command: Send to terminal, Copy $ kubectl get pods -n checkout"
+- button "Copy command"
+- text: Tool input and output
+- button "Ran kubectl get pods" [expanded]
+- text: NAME READY STATUS checkout-api-7d9f 1/1 Running
+- button "Wrap lines"
+- button "Copy output"
+- text: "/A failed call's stderr Error: connect ECONNREFUSED \\d+\\.\\d+\\.3\\.4:\\d+/"
+- button "Wrap lines"
+- button "Copy output"
+- text: /A failing check's log FAIL src\/pool\.test\.ts expected \d+, got 5/
+- button "Copy log"
+- text: "/A file, lines 2 to 3 selected export const pool = createPool\\(\\{ max: \\d+, idleTimeoutMs: 30_000, \\}\\);/"
+- button "Copy file"
+- text: "A change: Copy new text"
+- button "Copy new text"
+- text: Revert this change A code block in a message
+- code: kubectl rollout restart deploy/checkout-api
+- button "Wrap lines"
+- button "Copy code"
+- text: "A table in a message: scrolls, copies as Markdown"
+- table:
+  - rowgroup:
+    - row "Pod Restarts Last exit":
+      - columnheader "Pod"
+      - columnheader "Restarts"
+      - columnheader "Last exit"
+  - rowgroup:
+    - row /checkout-7f9c \d+ OOMKilled/:
+      - cell "checkout-7f9c"
+      - cell /\d+/
+      - cell "OOMKilled"
+    - row "checkout-2b1d 3 Error":
+      - cell "checkout-2b1d"
+      - cell "3"
+      - cell "Error"
+- button "Copy as Markdown"
+- text: /A long diff in a message becomes a row 1 file \+\d+ −0/
+- button "Show here"
+- text: A next-step command
+- code: kubectl rollout undo deploy/checkout-api
+- button "Copy command"
+- text: "A published page: Copy source"
+- list:
+  - listitem:
+    - text: /Pool usage Published at \d+:\d+\./
+    - button "Save Pool usage as HTML"
+    - button "Open Pool usage larger"
+    - button "Copy source"
+    - iframe
+- text: The context breakdown
+- table:
+  - rowgroup:
+    - row /Other tool results [\d,.]+[bkmBKM]+ \d+%/:
+      - cell "Other tool results"
+      - cell /[\d,.]+[bkmBKM]+/
+      - cell /\d+%/
+    - row /Agent replies [\d,.]+[bkmBKM]+ \d+%/:
+      - cell "Agent replies"
+      - cell /[\d,.]+[bkmBKM]+/
+      - cell /\d+%/
+    - row /Free [\d,.]+[bkmBKM]+/:
+      - cell "Free"
+      - cell /[\d,.]+[bkmBKM]+/
+      - cell
+- button "Copy breakdown"
+- paragraph: Largest items
+- paragraph: /kubectl logs [\d,.]+[bkmBKM]+/
+- paragraph: Estimated
+- text: The agent's error
+- paragraph: "/API Error: \\d+ overloaded_error/"
+- button "Wrap lines"
+- button "Copy error"
+- text: Right-click a block
+- button "Block actions" [expanded]

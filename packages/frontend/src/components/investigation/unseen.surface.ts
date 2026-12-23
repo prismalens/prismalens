@@ -14,6 +14,15 @@ export const unseenDivider = defineSurface({
 	menus: {},
 	states: { default: "unseen-divider", phone: "unseen-divider" },
 	marks: ["away"],
+	data: [
+		"attention.threadRead",
+		"src/lib/attention/use-attention.ts#useOpeningRead",
+	],
+	words: {},
+	why: {
+		line: "A thread with news opens at its first unseen event, under a line that says how many are new and since when you last read.",
+		issue: 1101,
+	},
 });
 
 /** The divider's words: how much is new, and since when you last read. */

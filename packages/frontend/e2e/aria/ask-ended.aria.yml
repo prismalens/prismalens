@@ -1,0 +1,5 @@
+- text: "Its run ended: nothing to answer"
+- region "Codex asks":
+  - paragraph: Which environment should I check?
+  - button "Reply instead"
+  - paragraph: Ended with its run; nothing to answer

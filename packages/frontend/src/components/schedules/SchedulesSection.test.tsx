@@ -15,6 +15,7 @@ const schedules = vi.hoisted(() => ({
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => schedules.value,
 	useSetScheduleEnabled: () => ({ mutate: vi.fn() }),
+	useRunScheduleNow: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@/components/thread/HelperThread", () => ({
 	HelperThread: () => <div data-testid="helper-thread" />,
@@ -57,5 +58,53 @@ describe("an empty Schedules page", () => {
 		schedules.value = empty(false);
 		const html = renderToStaticMarkup(<SchedulesSection />);
 		expect(html).toContain('data-testid="helper-thread"');
+	});
+});
+
+describe("a schedule row's cadence says how often it really runs", () => {
+	const row = (recurrence: unknown, description: string) => ({
+		id: "s1",
+		name: "Check",
+		recurrence,
+		description,
+		enabled: true,
+		nextRunAt: null,
+		lastTick: null,
+		unreadRuns: 0,
+	});
+	vi.stubGlobal("window", { location: { origin: "http://host" } });
+	const listed = (s: ReturnType<typeof row>) => {
+		schedules.value = {
+			isLoading: false,
+			error: null,
+			data: { canEdit: true, hostName: "host", schedules: [s], builtIns: [] },
+		};
+		return renderToStaticMarkup(<SchedulesSection />);
+	};
+	const every = (everyMinutes: number) => ({
+		type: "interval",
+		everyMinutes,
+		anchorAt: "2026-11-05T00:00:00.000Z",
+	});
+
+	it.each([
+		[15, "Every 15 min"],
+		[90, "Every 90 min"],
+		[360, "Every 6 h"],
+	])("an interval of %i minutes reads %s", (m, text) => {
+		const html = listed(row(every(m), "ignored"));
+		expect(html).toContain(text);
+		expect(html).not.toContain("Every 1 h");
+	});
+
+	it("a custom cron reads the server's description, not Custom", () => {
+		const html = listed(
+			row(
+				{ type: "cron", expr: "*/5 * * * *", timezone: "UTC" },
+				"Every 5 minutes",
+			),
+		);
+		expect(html).toContain("Every 5 minutes");
+		expect(html).not.toContain(">Custom<");
 	});
 });

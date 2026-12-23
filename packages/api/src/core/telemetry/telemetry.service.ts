@@ -93,12 +93,7 @@ export function utcMidnightTimestamp(date: Date): string {
 }
 
 export const SERVICE_SOURCES = ["local", "git"] as const;
-export const INTEGRATION_KINDS = [
-	"github",
-	"slack",
-	"render",
-	"other",
-] as const;
+export const INTEGRATION_KINDS = ["github", "slack", "other"] as const;
 export const INVESTIGATION_TRIGGERS = ["manual", "chat", "other"] as const;
 export const INVESTIGATION_STATES = [
 	"completed",
@@ -106,7 +101,6 @@ export const INVESTIGATION_STATES = [
 	"cancelled",
 ] as const;
 export const DURATION_BUCKETS = ["<1m", "1-5m", "5-15m", ">15m"] as const;
-export const EXPORT_TARGETS = ["markdown", "github"] as const;
 /**
  * A closed vocabulary for why a run ended badly. Derived from the error by
  * {@link classifyError}, which matches shapes and returns one of these — the
@@ -148,7 +142,6 @@ export function integrationKindFor(
 		return host?.toLowerCase() === "github.com" ? "github" : "other";
 	if (id.startsWith("github")) return "github";
 	if (id.startsWith("slack")) return "slack";
-	if (id.startsWith("render")) return "render";
 	return "other";
 }
 
@@ -157,7 +150,6 @@ export type IntegrationKind = (typeof INTEGRATION_KINDS)[number];
 export type InvestigationTrigger = (typeof INVESTIGATION_TRIGGERS)[number];
 export type InvestigationState = (typeof INVESTIGATION_STATES)[number];
 export type DurationBucket = (typeof DURATION_BUCKETS)[number];
-export type ExportTarget = (typeof EXPORT_TARGETS)[number];
 export type ErrorClass = (typeof ERROR_CLASSES)[number];
 
 export interface TelemetryEventProps {
@@ -173,8 +165,6 @@ export interface TelemetryEventProps {
 		duration_bucket: DurationBucket;
 		error_class: ErrorClass;
 	};
-	report_viewed: Record<string, never>;
-	report_exported: { target: ExportTarget };
 	incident_closed: Record<string, never>;
 	install_active: Record<string, never>;
 }
@@ -196,7 +186,6 @@ export const ALLOWED_PROPERTY_VALUES: Record<
 	state: INVESTIGATION_STATES,
 	duration_bucket: DURATION_BUCKETS,
 	error_class: ERROR_CLASSES,
-	target: EXPORT_TARGETS,
 	run_mode: RUN_MODES,
 	build: BUILD_MODES,
 	os: ["aix", "darwin", "freebsd", "linux", "openbsd", "sunos", "win32"],
@@ -561,11 +550,6 @@ export class TelemetryService
 			),
 			error_class: classifyError(state, options.error),
 		});
-	}
-
-	/** Report a report being looked at once per investigation, not once per poll. */
-	async captureReportViewed(investigationId: string): Promise<void> {
-		await this.onceAndSend(`viewed:${investigationId}`, "report_viewed", {});
 	}
 
 	/** True the first time a key is seen; prunes by age on the way through. */

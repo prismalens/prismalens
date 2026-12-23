@@ -1,0 +1,13 @@
+- text: No match
+- search "Find in thread":
+  - searchbox "Find in thread": zzz
+  - text: 0/0
+  - group "Find in":
+    - button "All" [pressed]
+    - button "Mine"
+    - button "Agent"
+    - button "Tools"
+  - button "Match case"
+  - button "Previous match" [disabled]
+  - button "Next match" [disabled]
+  - button "Close find"

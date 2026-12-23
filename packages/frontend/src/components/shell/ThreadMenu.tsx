@@ -3,6 +3,7 @@
 
 import {
 	type CanonicalEvent,
+	eachPart,
 	isWorkflowLive,
 	type SettlePreview,
 	type ThreadRow,
@@ -30,6 +31,8 @@ import { client } from "@/lib/api/orpc-client";
 import { copyPending, copyText } from "@/lib/clipboard";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
+import { PROJECT_SETTINGS_ANCHOR } from "@/lib/project-source";
+import { senderName } from "@/lib/sender";
 import { settleEndsLine } from "@/lib/settle-holds";
 import { threadLink } from "@/lib/thread-rows";
 import { rowSettleable, rowSettled } from "@/lib/thread-status";
@@ -60,7 +63,6 @@ export type MenuThread = Pick<
 	| "id"
 	| "title"
 	| "status"
-	| "incidentId"
 	| "scheduleId"
 	| "repositoryId"
 	| "settledAt"
@@ -76,8 +78,7 @@ export function disabledWhy(
 	t: MenuThread,
 	item: "fork" | "archive",
 ): string | null {
-	if (item === "fork")
-		return t.incidentId ? "Incident threads fork from their page" : null;
+	if (item === "fork") return null;
 	return isWorkflowLive(t.status) && !t.archivedAt
 		? "Stop the run first"
 		: null;
@@ -92,7 +93,8 @@ export function settlePreviewLine(p: SettlePreview): string {
 export function transcriptText(events: readonly CanonicalEvent[]): string {
 	const lines: string[] = [];
 	for (const e of events) {
-		if (e.kind === "operator_message") lines.push(`You: ${e.text}`);
+		if (e.kind === "operator_message")
+			for (const m of eachPart(e)) lines.push(`${senderName(m)}: ${m.text}`);
 		else if (e.kind === "agent_step" && e.text?.trim())
 			lines.push(`Agent: ${e.text.trim()}`);
 	}
@@ -199,7 +201,7 @@ export function useThreadCtx(
 				}),
 		);
 	};
-	const standalone = !thread.incidentId && !thread.scheduleId;
+	const standalone = !thread.scheduleId;
 	const ctx: ThreadCtx = {
 		rename: done(() => (onRename ? onRename() : setRenaming(thread))),
 		nameAgain: done(() => {
@@ -286,6 +288,14 @@ export function useThreadCtx(
 				from: scheduleFrom,
 			}),
 		),
+		projectSettings: done(() => {
+			if (thread.repositoryId)
+				void navigate({
+					to: "/projects/$id",
+					params: { id: thread.repositoryId },
+					hash: PROJECT_SETTINGS_ANCHOR,
+				});
+		}),
 		facts: {
 			is: {
 				pinned: !!thread.pinnedAt,
@@ -295,6 +305,7 @@ export function useThreadCtx(
 				settled: rowSettled(thread),
 				standalone,
 				naming,
+				inProject: !!thread.repositoryId,
 				project: standalone && !!thread.repositoryId,
 				canSchedule: operator.managesPairing,
 				scheduleLoading: operator.isPending,

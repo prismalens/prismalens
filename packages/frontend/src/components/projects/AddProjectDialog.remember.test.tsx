@@ -24,6 +24,9 @@ const mockHostRepos = {
 	hasMore: false,
 };
 
+vi.mock("@/lib/api/hooks/use-sources-orpc", () => ({
+	useHostImages: () => true,
+}));
 vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
 	useGitHosts: () => ({ data: mockGitHosts }),
 	useHostRepositories: () => ({
@@ -32,7 +35,6 @@ vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
 		error: null,
 		refetch: vi.fn(),
 	}),
-	useHostImages: () => true,
 }));
 
 vi.mock("@/hooks/use-operator", () => ({

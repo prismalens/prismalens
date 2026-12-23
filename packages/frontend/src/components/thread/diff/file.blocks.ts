@@ -38,6 +38,22 @@ export const fileExcerptBlock = define.block<FileExcerptData>({
 	source: (d) => ({ kind: "file", path: d.path, line: d.line, end: d.end }),
 	marks: ["code"],
 	states: { default: "block-file-excerpt", phone: "block-file-excerpt" },
+	data: [
+		"investigations.getChangesFile",
+		"investigations.getBlob",
+		"runWorkspaces.openInEditor",
+		"src/components/thread/diff/use-scoped-changes.ts#useScopedChanges",
+	],
+	words: { conditions: ["huge.binary"] },
+	why: {
+		line: "A file the run read or changed opens read-only at the cited line, with Open in editor, Copy path and Attach to message.",
+		issue: 973,
+	},
+	tests: [
+		"src/components/thread/diff/FileView.test.tsx",
+		"e2e/journeys/evidence-file-resize.spec.ts",
+		"e2e/journeys/thread-file-ports.spec.ts",
+	],
 });
 
 export const diffHunkBlock = define.block<DiffHunkData>({
@@ -49,4 +65,13 @@ export const diffHunkBlock = define.block<DiffHunkData>({
 	source: (d) => ({ kind: "file", path: d.path, line: d.line, end: d.end }),
 	marks: [],
 	states: { default: "block-diff-hunk", phone: "block-diff-hunk" },
+	data: [
+		"investigations.getChangesPatch",
+		"src/components/thread/diff/use-scoped-changes.ts#useFilePatch",
+	],
+	words: {},
+	why: {
+		line: "One change in a diff can be copied as its new text or quoted into the composer from the bar over it.",
+		issue: 1101,
+	},
 });

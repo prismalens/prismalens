@@ -1,0 +1,22 @@
+- heading "Project settings on a device that can't change them" [level=2]
+- heading "Worktrees" [level=3]
+- paragraph: "Only the owner can change these: setup and teardown run commands on the host."
+- text: Location From app The folder run workspaces are made in.
+- textbox "Location" [disabled]:
+  - /placeholder: /home/sam/.prismalens/worktrees
+- text: "Branch prefix Project override. App: None, so pl/ What a thread's branch name starts with: feat makes feat/fix-login. Empty uses pl."
+- textbox "Branch prefix" [disabled]:
+  - /placeholder: pl
+  - text: feat
+- text: "Setup command Project override. App: macOS and Linux: pnpm install; Windows: pnpm install Runs in the new workspace before the agent starts. Cancelled after 5 minutes with no output."
+- textbox "Setup command on macOS and Linux" [disabled]:
+  - /placeholder: macOS and Linux, e.g. pnpm install
+- textbox "Setup command on Windows" [disabled]:
+  - /placeholder: Windows, e.g. pnpm install
+- text: /Teardown command From app Runs before a workspace is removed, for \d+ seconds at most\. Changes are checked again after it\./
+- textbox "Teardown command on macOS and Linux" [disabled]:
+  - /placeholder: macOS and Linux, e.g. pnpm install
+- textbox "Teardown command on Windows" [disabled]:
+  - /placeholder: Windows, e.g. pnpm install
+- text: Submodules From app Whether to check out the repo's submodules.
+- combobox "Submodules" [disabled]: Skip

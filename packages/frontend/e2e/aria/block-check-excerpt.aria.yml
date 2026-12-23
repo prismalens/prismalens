@@ -1,0 +1,2 @@
+- text: /A failing check's log FAIL src\/pool\.test\.ts expected \d+, got 5/
+- button "Copy log"

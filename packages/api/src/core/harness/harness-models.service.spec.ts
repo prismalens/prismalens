@@ -8,6 +8,7 @@ import { BUNDLED_MODEL_CATALOGUE } from "@prismalens/config/harness";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { configStamp } from "./agent-config.js";
 import {
+	ChecksSnapshotSchema,
 	HarnessModelsService,
 	OPERATOR_CATALOGUE_FILE,
 } from "./harness-models.service.js";
@@ -47,25 +48,76 @@ describe("HarnessModelsService (#639)", () => {
 		expect(service.catalogue()).toBe(BUNDLED_MODEL_CATALOGUE);
 	});
 
-	it("the harness's own list wins once a check saw one, and an empty list forgets it", () => {
+	it("is unknown, from the bundled catalogue, until a check reads the agent's list", () => {
+		const models = service.modelsFor("opencode");
+		expect(models.source).toBe("catalogue");
+		expect(models.state).toBe("unknown");
+	});
+
+	it("the harness's own list wins once a check saw one, confirmed", () => {
 		service.remember("opencode", [{ id: "x/offered", name: "Offered" }]);
 		const models = service.modelsFor("opencode");
 		expect(models.source).toBe("harness");
+		expect(models.state).toBe("confirmed");
 		// A model the snapshot lacks takes the provider its id routes through as its maker (#1101).
 		expect(models.entries).toEqual([{ id: "x/offered", name: "Offered", status: null, training: false, maker: "x" }]);
-		service.remember("opencode", []);
-		expect(service.modelsFor("opencode").source).toBe("catalogue");
 	});
 
-	it("drops the agent's offered list once one of its config files changes, and only then", async () => {
+	it("an agent that lists no models is empty, never the bundled catalogue", () => {
+		service.remember("opencode", [{ id: "x/offered", name: "Offered" }]);
+		service.remember("opencode", []);
+		const models = service.modelsFor("opencode");
+		expect(models.source).toBe("harness");
+		expect(models.state).toBe("empty");
+		expect(models.entries).toEqual([]);
+	});
+
+	it("a list the check could not read keeps the last one", () => {
+		service.remember("opencode", [{ id: "x/offered", name: "Offered" }]);
+		service.remember("opencode", undefined);
+		expect(service.modelsFor("opencode").entries.map((m) => m.id)).toEqual(["x/offered"]);
+	});
+
+	it("marks the agent's list stale once one of its config files changes, and only then", async () => {
 		const file = join(dir, "settings.json");
 		writeFileSync(file, "{}");
 		service.remember("claude-code", [{ id: "sonnet", name: "Sonnet" }], await configStamp([file]));
 		expect(await service.configChanged("claude-code", [file])).toBe(false);
-		expect(service.modelsFor("claude-code").source).toBe("harness");
+		expect(service.modelsFor("claude-code").state).toBe("confirmed");
 		writeFileSync(file, JSON.stringify({ env: { ANTHROPIC_DEFAULT_SONNET_MODEL: "gemma4" } }));
 		expect(await service.configChanged("claude-code", [file])).toBe(true);
-		expect(service.modelsFor("claude-code").source).toBe("catalogue");
+		const models = service.modelsFor("claude-code");
+		expect(models.source).toBe("harness");
+		expect(models.state).toBe("stale");
+		expect(models.entries.map((m) => m.id)).toEqual(["sonnet"]);
+		expect(await service.configChanged("claude-code", [file])).toBe(false);
+	});
+
+	it("saves no stale list, so a build that cannot read the mark never dispatches from it", async () => {
+		const file = join(dir, "settings.json");
+		writeFileSync(file, "{}");
+		service.remember("claude-code", [{ id: "sonnet", name: "Sonnet" }], await configStamp([file]));
+		service.rememberCheck("claude-code", { servedModel: null } as never);
+		writeFileSync(file, "{ }");
+		await service.configChanged("claude-code", [file]);
+		const back = new HarnessModelsService();
+		const saved = service.snapshot();
+		expect(saved.agents["claude-code"]?.offered).toBeNull();
+		back.restore(saved, () => "");
+		expect(back.modelsFor("claude-code").state).toBe("unknown");
+	});
+
+	it("keeps the endpoint note on a saved list through the snapshot schema", () => {
+		const note = "Codex's model provider lab did not answer http://h/v1/models (HTTP 503), so these models may not be served there.";
+		service.remember("codex", [{ id: "gemma", name: "gemma" }], undefined, note);
+		service.rememberCheck("codex", { servedModel: null } as never);
+		const saved = service.snapshot();
+		const offered = ChecksSnapshotSchema.shape.agents.valueType.shape.offered.parse(
+			JSON.parse(JSON.stringify(saved.agents.codex?.offered)),
+		);
+		const back = new HarnessModelsService();
+		back.restore({ ...saved, agents: { codex: { ...saved.agents.codex!, offered } } }, () => "");
+		expect(back.modelsFor("codex")).toMatchObject({ source: "harness", note });
 	});
 
 	it("keeps a list a probe published while the config files were being read", async () => {
@@ -79,11 +131,15 @@ describe("HarnessModelsService (#639)", () => {
 		expect(service.modelsFor("claude-code").entries.map((m) => m.id)).toEqual(["new"]);
 	});
 
-	it("marks bundled catalogue entries with the endpoint note, and never the agent's own list", () => {
-		const note = "Claude Code’s ANTHROPIC_BASE_URL points at another endpoint than Anthropic’s, so these bundled models may not be served there.";
-		expect(service.modelsFor("claude-code", undefined, note).endpointNote).toBe(note);
-		service.remember("claude-code", [{ id: "sonnet", name: "Sonnet" }]);
-		expect(service.modelsFor("claude-code", undefined, note).endpointNote).toBeUndefined();
+	it("says why a list may be unserved: the endpoint's note on the agent's list, a signed-out check on the catalogue", () => {
+		const note = "Codex's model provider lab did not answer http://h/v1/models (HTTP 503), so these models may not be served there.";
+		service.rememberCheck("codex", { outcome: "sign-in-needed" } as never);
+		expect(service.modelsFor("codex")).toMatchObject({
+			source: "catalogue",
+			note: "Codex is signed out, so it listed no models; these are bundled suggestions.",
+		});
+		service.remember("codex", [{ id: "gemma", name: "gemma" }], undefined, note);
+		expect(service.modelsFor("codex")).toMatchObject({ source: "harness", note });
 	});
 
 	it("says nothing was checked until a check answers, then what the harness reported (R4.2, R4.3)", () => {

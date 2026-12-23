@@ -1,0 +1,5 @@
+- 'heading "Agents: the first-run offer" [level=2]'
+- heading "Your agents' setups" [level=3]
+- text: Each agent keeps its own config Or share its MCP servers with every agent, as you approve them.
+- button "Use as set up"
+- button "Share with every agent"

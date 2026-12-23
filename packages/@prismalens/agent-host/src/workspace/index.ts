@@ -246,9 +246,18 @@ async function hasLocalWork(
 	if (admin && !common) return true;
 	if (common && isManagedMirror(common)) return !(await pushed(common, opts));
 
-	// Only a linked checkout leaves local branches behind. Run branches aren't independent copies.
+	// Only a linked checkout leaves local branches behind. Run branches aren't independent copies,
+	// nor is the branch checked out here, whatever prefix named it.
+	const own = common
+		? (
+				await git(["symbolic-ref", "--quiet", "--short", "HEAD"], opts).catch(
+					() => "",
+				)
+			).trim()
+		: "";
 	const branches = common
 		? [
+				...(own ? [`--exclude=${own}`] : []),
 				"--exclude=pl/*",
 				"--exclude=pl-*",
 				"--exclude=prismalens/*",
@@ -705,6 +714,49 @@ async function dropRegistration(
 	});
 }
 
+/**
+ * Where a deleted worktree of `repo` at `dir` stood: its branch or commit, from the entry git
+ * keeps until a prune, else the tip of `branch` if it is still there. Null once both are gone;
+ * a repository git cannot read throws.
+ */
+export async function lostWorktree(
+	repo: string,
+	dir: string,
+	branch?: string | null,
+): Promise<{ branch: string | null; head: string } | null> {
+	const opts = { cwd: repo, env: gitEnv(process.env) };
+	const out = await git(["worktree", "list", "--porcelain", "-z"], opts);
+	let parent = dirname(dir);
+	// The whole thread folder may be gone: resolve the nearest part that is still there.
+	const tail = [basename(dir)];
+	while (!existsSync(parent) && dirname(parent) !== parent) {
+		tail.unshift(basename(parent));
+		parent = dirname(parent);
+	}
+	try {
+		parent = realpathSync.native(parent);
+	} catch {}
+	const real = join(parent, ...tail);
+	for (const block of out.split("\0\0")) {
+		const fields = block.split("\0").filter(Boolean);
+		const at = fields.find((f) => f.startsWith("worktree "))?.slice(9);
+		const head = fields.find((f) => f.startsWith("HEAD "))?.slice(5);
+		if (!at || !head || /^0+$/.test(head)) continue;
+		if (!samePath(at, dir) && !samePath(at, real)) continue;
+		const ref = fields.find((f) => f.startsWith("branch "))?.slice(7);
+		return { branch: ref?.replace(/^refs\/heads\//, "") ?? null, head };
+	}
+	if (!branch) return null;
+	const ref = `refs/heads/${branch}`;
+	const tips = await git(
+		["for-each-ref", "--format=%(objectname) %(refname)", ref],
+		opts,
+	);
+	// The pattern also matches every branch under `branch/`.
+	const tip = tips.split("\n").find((l) => l.endsWith(` ${ref}`));
+	return tip ? { branch, head: tip.slice(0, tip.indexOf(" ")) } : null;
+}
+
 export interface ReleaseInput extends WorkspaceOwner {
 	id: string;
 	policy: WorkspacePolicy;
@@ -738,6 +790,7 @@ async function evictOverCap(
 	policy: WorkspacePolicy,
 	judge: Judge,
 	teardownCapMs: number,
+	policyFor: (id: string) => WorkspacePolicy = () => policy,
 ): Promise<RemovalRecord[]> {
 	if (!project) return [];
 	const cap = policy.keptPerProject ?? DEFAULT_KEPT_PER_PROJECT;
@@ -753,7 +806,7 @@ async function evictOverCap(
 				e.id,
 				"over-cap",
 				false,
-				policy,
+				policyFor(e.id),
 				judge,
 				teardownCapMs,
 			),
@@ -947,8 +1000,10 @@ function ownedEntries(owner: WorkspaceOwner): { id: string; dir: string }[] {
 }
 
 export interface SweepInput extends WorkspaceOwner {
-	/** One policy, or the policy for a workspace's project (a per-project override). */
-	policy: WorkspacePolicy | ((project: string | undefined) => WorkspacePolicy);
+	/** One policy, or the policy for a workspace's project (a per-project override) and its own id. */
+	policy:
+		| WorkspacePolicy
+		| ((project: string | undefined, id?: string) => WorkspacePolicy);
 	/** A workspace whose run is still going is never touched. */
 	isLive: (id: string) => boolean;
 	/** For `keep-until-resolved`. */
@@ -969,8 +1024,10 @@ export async function sweepWorkspaces(
 	const judge: Judge = { owner: input, env, isLive: input.isLive };
 	const cap = input.teardownCapMs ?? TEARDOWN_CAP_MS;
 	const now = (input.now ?? new Date()).getTime();
-	const policyOf = (project: string | undefined) =>
-		typeof input.policy === "function" ? input.policy(project) : input.policy;
+	const policyOf = (project: string | undefined, id?: string) =>
+		typeof input.policy === "function"
+			? input.policy(project, id)
+			: input.policy;
 	const out: RemovalRecord[] = [];
 	const projects = new Set<string>();
 	for (const { id, dir } of ownedEntries(input)) {
@@ -978,14 +1035,21 @@ export async function sweepWorkspaces(
 		if (side?.project) projects.add(side.project);
 		// One entry that throws (EBUSY on Windows) is recorded and the sweep goes on (#918).
 		try {
-			out.push(await sweepOne(id, dir, side, policyOf(side?.project)));
+			out.push(await sweepOne(id, dir, side, policyOf(side?.project, id)));
 		} catch {
 			out.push(record(dir, id, side, false, "remove-failed"));
 		}
 	}
 	for (const project of projects)
 		out.push(
-			...(await evictOverCap(input, project, policyOf(project), judge, cap)),
+			...(await evictOverCap(
+				input,
+				project,
+				policyOf(project),
+				judge,
+				cap,
+				(id) => policyOf(project, id),
+			)),
 		);
 	return out;
 
@@ -1084,6 +1148,17 @@ export function workspaceInfo(dir: string): WorkspaceInfo | null {
 		createdAt: side.createdAt,
 		...(side.keptAt ? { keptAt: side.keptAt } : {}),
 	};
+}
+
+/** A repository that moved still has worktrees linked to its old folder; git rewrites both ends. */
+export async function repairWorktrees(
+	repo: string,
+	dirs: readonly string[],
+): Promise<void> {
+	await git(["worktree", "repair", ...dirs], {
+		cwd: repo,
+		env: gitEnv(process.env),
+	});
 }
 
 /**

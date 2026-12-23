@@ -153,3 +153,17 @@ export const runsWorkspaceBranch = define.setting({
 	store: { kind: "settings", key: "runWorkspace.global", path: "branch" },
 	sensitivity: "read",
 });
+
+export const runsWorkspaceBranchPrefix = define.setting({
+	id: "runs.workspaceBranchPrefix",
+	page: "runs",
+	label: "Branch prefix",
+	sentence: "What a thread's branch name starts with.",
+	also: "branch name prefix feat",
+	description:
+		"Goes before the name of each branch PrismaLens makes, such as feat for feat/fix-login. Unset is pl.",
+	default: { follows: "none" },
+	scope: "server",
+	store: { kind: "settings", key: "runWorkspace.global", path: "branchPrefix" },
+	sensitivity: "read",
+});

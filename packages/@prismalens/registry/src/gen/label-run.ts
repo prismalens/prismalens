@@ -18,7 +18,7 @@ const git = (cwd: string, args: string[]) =>
 
 export type LabelHost = Pick<
 	Config,
-	"root" | "ratchet" | "protected" | "label" | "budgets" | "ledger"
+	"root" | "ratchet" | "protected" | "label" | "budgets" | "ledger" | "owed"
 >;
 
 const labelList = (labels: string) =>
@@ -106,6 +106,15 @@ export function labelCheck(
 			labels: named,
 			renames: renames(cfg.root, [from, head], prefix),
 			label,
+			...(cfg.owed
+				? {
+						owed: {
+							path: posix.join(prefix, cfg.owed),
+							base: showAt(from, posix.join(prefix, cfg.owed)),
+							head: showAt(head, posix.join(prefix, cfg.owed)),
+						},
+					}
+				: {}),
 			budgets: (cfg.budgets ?? []).map((path) => ({
 				path,
 				base: showAt(from, path),

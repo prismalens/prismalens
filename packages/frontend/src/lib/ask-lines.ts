@@ -37,6 +37,8 @@ export function whyAsked(
 			return "Asked because Wait for me is on: every action waits for you.";
 		case "unattended":
 			return "Asked because this run had nobody watching, so it waits for you.";
+		case "credential":
+			return "Asked because the agent wants to read a file that may hold keys or passwords.";
 		case "no_allow_option":
 			return "Asked because the agent offered no way to allow it by itself.";
 	}

@@ -33,6 +33,9 @@ vi.mock("@/lib/api/orpc-client", () => ({
 	},
 }));
 
+// A query or mutation answers between polls; waiting inside act keeps that update in it.
+const settle = (check: () => void) => act(() => vi.waitFor(check));
+
 let served: UsageLimits = { agents: [] };
 const NOW = new Date("2026-11-26T12:00:00.000Z").getTime();
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
@@ -205,7 +208,7 @@ describe("AgentLimitsRow (#1180)", () => {
 				</QueryClientProvider>,
 			);
 		});
-		await vi.waitFor(() => {
+		await settle(() => {
 			if (!text("limits-checked-codex")) throw new Error("limits not loaded");
 		});
 		expect(text("limits-checked-codex")).toBe("Checked 7m ago");

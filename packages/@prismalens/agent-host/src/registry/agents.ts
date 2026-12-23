@@ -91,6 +91,20 @@ export function sendsAuthenticate(
 	);
 }
 
+/** The models an agent's endpoint serves; `note` says why the list could not be narrowed. */
+export interface ServedModels {
+	models: { id: string; name: string; description?: string }[];
+	note?: string;
+}
+
+export interface ServedModelsContext {
+	env: Readonly<Record<string, string | undefined>>;
+	/** The model the agent reported as current. */
+	current: string | null;
+	/** A file's text under the agent's `configDir`, null when missing. */
+	readConfig: (file: string) => Promise<string | null>;
+}
+
 export interface AgentDescriptor {
 	id: AgentId;
 	label: string;
@@ -104,6 +118,12 @@ export interface AgentDescriptor {
 	acpArgs: (env: AgentRunEnv) => string[];
 	/** Env vars the host sets on the child; Settings refuses them as stored values. */
 	acpEnv: (env: AgentRunEnv) => Record<string, string>;
+	/** Env vars set only where the host, the user and the overrides left them unset. */
+	envDefaults?: Readonly<Record<string, string>>;
+	/** How long the agent may take to list an endpoint's models after its first `session/new`; null, no wait. */
+	modelDiscoveryWaitMs?: (
+		env: Readonly<Record<string, string | undefined>>,
+	) => number | null;
 	/** Files written under configDir before the run. */
 	configFiles?: (env: AgentRunEnv) => Record<string, string>;
 	/** This config file goes inline in the env key instead, merged over a value the user set there. */
@@ -127,6 +147,11 @@ export interface AgentDescriptor {
 	sandboxedModes?: readonly string[];
 	/** `acp`: the session's own `model` config option; `unsupported`: a set model refuses the run. */
 	modelVia: "acp" | "unsupported";
+	/** Narrows the agent's offered models to what its configured endpoint serves; null when it uses the vendor's. */
+	servedModels?: (
+		offered: readonly { id: string; name: string }[],
+		ctx: ServedModelsContext,
+	) => Promise<ServedModels | null>;
 	/** ACP `authenticate` methods, first match wins; absent, the agent signs itself in (#1235). */
 	authenticate?: readonly AuthenticateMethod[];
 	/** Its handshake answers signed out: credentials are checked at the first prompt turn. */
@@ -144,8 +169,6 @@ export interface AgentDescriptor {
 	 * `{configDir}` is the folder above (or its default), `{xdgConfig}` XDG_CONFIG_HOME or ~/.config.
 	 */
 	modelConfigFiles?: readonly string[];
-	/** The env var naming the endpoint the agent sends model calls to, and the vendor's own host suffix. */
-	modelEndpoint?: { envKey: string; vendorHost: string; vendor: string };
 	/**
 	 * How an isolated instance gets its own home (#1398): `configDir` points the env var above at it;
 	 * `dataDir` leaves config alone and only `instanceCredentials.dirs` point into it.
@@ -167,6 +190,8 @@ export interface AgentDescriptor {
 		reaching?: RegExp;
 		/** The versions the isolation is known to hold for; outside `range` the card shows `refusal` with `<v>` filled in, and a run is refused. */
 		versions?: { range: string; refusal: string };
+		/** How the agent names an instance's token outside its home: the start of the name, which a per-home suffix may follow. Named on removal, never deleted. */
+		keychain?: { platform: NodeJS.Platform; entry: string };
 	};
 	/** The agent's documented keys for in-session sub-agent limits; absent, the agent sets its own. */
 	subagentLimits?: {

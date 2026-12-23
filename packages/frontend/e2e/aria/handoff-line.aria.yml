@@ -1,0 +1,4 @@
+- text: Another agent took over
+- log:
+  - list:
+    - listitem: /Codex, GPT-6\.2, took over from Claude Code at \d+:\d+, in a fresh session\. It got a summary of \d+ turns\./

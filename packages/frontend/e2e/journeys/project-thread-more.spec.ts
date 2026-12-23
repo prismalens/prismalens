@@ -45,13 +45,11 @@ async function serveThread(
 		harness: null,
 		model: null,
 		effort: null,
-		hasReport: false,
 		startedAt: new Date().toISOString(),
 		completedAt: state.status === "running" ? null : new Date().toISOString(),
 		summary: null,
 		rootCause: null,
 		rootCauseCategory: null,
-		report: null,
 		error: null,
 		liveTurn: state.status === "running" ? "answer" : null,
 		workspace: {
@@ -124,9 +122,6 @@ test.describe("#1020 — project thread journeys", () => {
 		const projectName =
 			(await page.getByTestId("project-name").textContent()) ?? "";
 		expect(projectName).not.toBe("");
-
-		// Make it a service lives under Projects, Services (#1239), not on the project's page.
-		await expect(page.getByTestId("make-service")).toHaveCount(0);
 
 		// It appears in the list
 		await page.getByRole("link", { name: "Back to projects" }).click();
@@ -225,7 +220,7 @@ test.describe("#1020 — project thread journeys", () => {
 		).toBeVisible();
 	});
 
-	test("3. start a thread with no subject (none) and one on a service; both open on the standalone thread page", async ({
+	test("3. a thread started with no subject (none) opens on the standalone thread page", async ({
 		page,
 	}) => {
 		const state: ThreadState = {
@@ -254,41 +249,19 @@ test.describe("#1020 — project thread journeys", () => {
 			},
 		);
 
-		// No subject: New thread starts on "No project"
+		// No subject: the question leaves the project blank
 		await page.goto("/new?none=true");
 		await expect(page.getByTestId("new-thread-page")).toBeVisible({
 			timeout: 15_000,
 		});
-		await expect(page.getByTestId("composer-subject")).toHaveText(
-			/no project/i,
+		await expect(page.getByTestId("composer-subject")).toHaveAccessibleName(
+			"Project: Choose a project",
 		);
 		await page.getByTestId("composer-input").fill("Thread with no subject");
 		await page.getByTestId("composer-input").press("Enter");
 		await expect(page).toHaveURL(new RegExp(`/threads/${THREAD_ID}`));
 		await expect(page.getByTestId("thread-page")).toBeVisible();
 		expect(started[0]).toMatchObject({ subject: { kind: "none" } });
-
-		// A service: picked in the same subject picker
-		const name = `svc-${Date.now()}`;
-		const created = await page.request.post("/api/services", {
-			data: { name },
-		});
-		expect(created.ok()).toBe(true);
-		const serviceId = ((await created.json()) as { id: string }).id;
-		await page.goto("/threads/new");
-		await expect(page.getByTestId("new-thread-page")).toBeVisible({
-			timeout: 15_000,
-		});
-		await page.getByTestId("composer-subject").click();
-		await page.getByTestId(`subject-service-${serviceId}`).click();
-		await page.getByTestId("composer-input").fill("Thread on a service");
-		await page.getByTestId("composer-input").press("Enter");
-		await expect(page).toHaveURL(new RegExp(`/threads/${THREAD_ID}`));
-		await expect(page.getByTestId("thread-page")).toBeVisible();
-		expect(started[1]).toMatchObject({
-			subject: { kind: "service", serviceId },
-			text: "Thread on a service",
-		});
 	});
 
 	test("4. an attachment added to a thread draft is not visible from a different thread", async ({

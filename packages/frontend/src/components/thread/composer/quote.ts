@@ -123,7 +123,6 @@ export function selectionSource(
 ): Quote["source"]["kind"] | null {
 	const el = node instanceof Element ? node : (node?.parentElement ?? null);
 	if (!el?.closest('[data-testid="transcript"]')) return null;
-	if (el.closest('[data-testid="transcript-report"]')) return "report";
 	if (el.closest("pre, [data-testid*='tool']")) return "tool_output";
 	return "transcript";
 }
@@ -226,10 +225,9 @@ export function scrollToQuote(q: Quote) {
 
 export type NewThreadSearch = {
 	project?: string;
-	service?: string;
 	none?: true;
 };
-/** Null search: the page's own subject (the thread's project or service). `draft` keys the box's own draft. */
+/** Null search: the page's own subject (the thread's project). `draft` keys the box's own draft. */
 type Go = (search: NewThreadSearch | null, draft: string) => void;
 let go: Go | null = null;
 

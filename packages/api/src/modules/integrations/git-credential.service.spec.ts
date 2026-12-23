@@ -72,6 +72,15 @@ describe("GitCredentialService & host-token (#810)", () => {
 		vi.restoreAllMocks();
 	});
 
+	it("projectAccess on a project that does not exist is a 404, Project not found", async () => {
+		const id = "00000000-0000-4000-8000-000000000000";
+		await expect(service.projectAccess(id)).rejects.toMatchObject({
+			status: 404,
+			message: "Project not found",
+		});
+		expect(mockPrisma.repository.findUnique).toHaveBeenCalledWith({ where: { id } });
+	});
+
 	it("T1: folder -> none, label folder", async () => {
 		const ref: GitRepoRef = {
 			sourceKind: "folder",

@@ -15,7 +15,6 @@ import {
 	type WhenAsks,
 } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { FileCheck2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAgentChoice } from "@/components/agent/AgentPicker";
 import { InstancePicker } from "@/components/agent/InstancePicker";
@@ -43,7 +42,7 @@ import {
 } from "@/components/ui/select";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/hooks/use-toast";
-import { useAllRepositories, useServices } from "@/lib/api/hooks";
+import { useAllRepositories } from "@/lib/api/hooks";
 import {
 	useCreateSchedule,
 	useSchedulePreview,
@@ -55,6 +54,7 @@ import {
 	formOf,
 	type Preset,
 	recurrenceOf,
+	spanText,
 	type WhenForm,
 } from "./schedule-form";
 import { nextRunsText } from "./schedule-time";
@@ -85,6 +85,9 @@ const DAY_NAMES = [
 	"Saturday",
 ];
 const HOURS = [1, 2, 3, 4, 6, 8, 12];
+/** A stored interval off the list (15 minutes, 5 hours) stays selectable as itself. */
+const withCurrent = (list: number[], h: number) =>
+	list.includes(h) ? list : [...list, h].sort((a, b) => a - b);
 const HOST_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const CATCH_UP_MINUTES = 360;
 
@@ -119,8 +122,6 @@ export interface SchedulePrefill {
 	name?: string;
 	/** A template's cadence over the default. */
 	when?: Partial<WhenForm>;
-	/** Off: each run is a chat that owes an answer. */
-	report?: boolean;
 	harness?: HarnessId;
 	model?: string;
 	effort?: string | null;
@@ -129,24 +130,23 @@ export interface SchedulePrefill {
 	agentInstance?: string | null;
 }
 
-/** The subject picker's value: `none`, `project:<id>` or `service:<id>`. */
-export function aboutOf(s: {
-	serviceId?: string | null;
-	repositoryId?: string | null;
-}): string {
-	return s.repositoryId
-		? `project:${s.repositoryId}`
-		: s.serviceId
-			? `service:${s.serviceId}`
-			: "none";
+/** The subject picker's value: `none` or `project:<id>`. */
+export function aboutOf(s: { repositoryId?: string | null }): string {
+	return s.repositoryId ? `project:${s.repositoryId}` : "none";
+}
+
+/** What a saved schedule loses when its subject changes: the server clears its grants then. */
+export function droppedBy(s: Schedule, keepsGrants: boolean): string | null {
+	const lost = [
+		!keepsGrants && s.alwaysAllow.length > 0 && "what you always allowed",
+	].filter((l): l is string => !!l);
+	return lost.length
+		? `Saving drops ${new Intl.ListFormat("en").format(lost)}.`
+		: null;
 }
 
 function subjectAbout(subject: ThreadStartSubject): string {
-	return subject.kind === "project"
-		? `project:${subject.repositoryId}`
-		: subject.kind === "service"
-			? `service:${subject.serviceId}`
-			: "none";
+	return subject.kind === "project" ? aboutOf(subject) : "none";
 }
 
 /** A short name from the text's first line, for a schedule made from New thread. */
@@ -156,8 +156,8 @@ export function nameFrom(text: string): string {
 }
 
 /**
- * New and Edit schedule (#979, #1020): a saved composer. Above the box what it is about and
- * Report; inside it the text and the agent chips; below, when it runs and when it asks.
+ * New and Edit schedule (#979, #1020): a saved composer. Above the box what it is about;
+ * inside it the text and the agent chips; below, when it runs and when it asks.
  */
 export function ScheduleDialog({
 	open,
@@ -177,14 +177,12 @@ export function ScheduleDialog({
 	canSetHostZone: boolean;
 }) {
 	const agents = useAgentChoice();
-	const services = useServices({ limit: 100 }).data?.data ?? [];
 	const projectsQ = useAllRepositories();
 	const projects = projectsQ.data?.data ?? [];
 	const create = useCreateSchedule();
 	const update = useUpdateSchedule();
 	const [name, setName] = useState("");
 	const [about, setAbout] = useState("none");
-	const [runbook, setRunbook] = useState("");
 	const [brief, setBrief] = useState("");
 	const [when, setWhen] = useState<WhenForm>(defaultWhen(HOST_ZONE));
 	const [harness, setHarness] = useState<string>("");
@@ -192,7 +190,6 @@ export function ScheduleDialog({
 	const [agentInstance, setAgentInstance] = useState<string | null>(null);
 	const [effort, setEffort] = useState<string | null>(null);
 	const [accessLevel, setAccessLevel] = useState<AccessLevel | null>(null);
-	const [report, setReport] = useState(true);
 	const [whenAsks, setWhenAsks] = useState<WhenAsks>("decide");
 	const [missedPolicy, setMissedPolicy] = useState<"run_once" | "skip">(
 		"run_once",
@@ -219,7 +216,6 @@ export function ScheduleDialog({
 		setAbout(
 			seed ? aboutOf(seed) : prefill ? subjectAbout(prefill.subject) : "none",
 		);
-		setRunbook(seed?.runbook ?? "");
 		setBrief(seed?.brief ?? prefill?.brief ?? "");
 		setWhen(
 			seed
@@ -235,7 +231,6 @@ export function ScheduleDialog({
 		);
 		setEffort(seed ? (seed.effort ?? null) : (prefill?.effort ?? null));
 		setAccessLevel(seed?.accessLevel ?? prefill?.accessLevel ?? null);
-		setReport(seed?.report ?? prefill?.report ?? true);
 		setWhenAsks(seed?.whenAsks ?? "decide");
 		setMissedPolicy(seed?.missedPolicy ?? "run_once");
 	}, [open, editing, copyOf, prefill, agents.effective?.id, agents.model]);
@@ -265,8 +260,9 @@ export function ScheduleDialog({
 	const source = editing ?? copyOf;
 	const catchUp = source?.catchUpMinutes ?? CATCH_UP_MINUTES;
 	const [kind, aboutId = null] = about.split(":");
-	const serviceId = kind === "service" ? aboutId : null;
 	const repositoryId = kind === "project" ? aboutId : null;
+	const dropped =
+		source && about !== aboutOf(source) ? droppedBy(source, !editing) : null;
 	const project = projects.find((r) => r.id === repositoryId);
 	// A Folder project runs only in a thread you start (#1020 R26).
 	const folder = !!project && projectKindOf(project) === "folder";
@@ -280,9 +276,8 @@ export function ScheduleDialog({
 		!unavailable
 			? {
 					name: name.trim(),
-					serviceId,
 					repositoryId,
-					runbook: serviceId ? runbook.trim() || null : null,
+					runbook: null,
 					brief: text.trim(),
 					recurrence,
 					harness: harness as HarnessId,
@@ -290,7 +285,6 @@ export function ScheduleDialog({
 					model: model || null,
 					effort,
 					accessLevel,
-					report,
 					whenAsks,
 					missedPolicy,
 					catchUpMinutes: catchUp,
@@ -343,7 +337,6 @@ export function ScheduleDialog({
 		onOpenChange(false);
 	};
 
-	const serviceName = services.find((s) => s.id === serviceId)?.name;
 	const zone = when.timezone;
 	const label = "mb-1.5 block text-meta text-text-3";
 
@@ -453,63 +446,22 @@ export function ScheduleDialog({
 													))}
 												</SelectGroup>
 											)}
-											{services.length > 0 && (
-												<SelectGroup>
-													<SelectLabel>Services</SelectLabel>
-													{services.map((sv) => (
-														<SelectItem
-															key={sv.id}
-															value={`service:${sv.id}`}
-															data-testid={`schedule-subject-service-${sv.id}`}
-														>
-															{sv.name}
-														</SelectItem>
-													))}
-												</SelectGroup>
-											)}
 										</SelectContent>
 									</Select>
 									<ProjectsProblem
 										className="py-0 text-meta"
 										failure={projectsQ.failure}
 									/>
-									<button
-										type="button"
-										aria-pressed={report}
-										onClick={() => setReport((r) => !r)}
-										className={cn(
-											"inline-flex h-7 items-center gap-1.5 rounded-control px-2 text-meta transition-colors duration-(--dur-instant)",
-											report
-												? "bg-surface-3 font-medium text-text-1"
-												: "bg-surface-2 text-text-2 hover:text-text-1",
-										)}
-										data-testid="schedule-report"
-									>
-										<FileCheck2 aria-hidden className="size-3.5" />
-										Report
-									</button>
 								</div>
 							}
 						/>
-						{serviceId && (
-							<div>
-								<Label className={label} htmlFor="sch-runbook">
-									Follow a runbook (optional)
-								</Label>
-								<Input
-									id="sch-runbook"
-									value={runbook}
-									onChange={(e) => setRunbook(e.target.value)}
-									placeholder="docs/runbooks/morning.md"
-								/>
-							</div>
-						)}
-						{serviceId && report && (
-							<p className="text-meta text-text-3">
-								If the agent finds a likely cause, PrismaLens opens an incident
-								on {serviceName ?? "the service"} with the report, or adds it to
-								one already open there. Otherwise the run is kept in this
-								schedule's history.
+						{dropped && (
+							<p
+								className="text-meta text-warn"
+								role="status"
+								data-testid="schedule-dropped"
+							>
+								{dropped}
 							</p>
 						)}
 					</section>
@@ -566,9 +518,9 @@ export function ScheduleDialog({
 											<SelectValue />
 										</SelectTrigger>
 										<SelectContent>
-											{HOURS.map((h) => (
+											{withCurrent(HOURS, when.everyHours).map((h) => (
 												<SelectItem key={h} value={String(h)}>
-													{h === 1 ? "1 hour" : `${h} hours`}
+													{spanText(Math.round(h * 60))}
 												</SelectItem>
 											))}
 										</SelectContent>

@@ -371,53 +371,36 @@ test.describe("Thread panel navigation", () => {
 		page,
 	}) => {
 		await page.addInitScript(() => {
-			const calls: unknown[] = [];
-			let onState: ((s: unknown) => void) | null = null;
-			let onGuest: ((t: string | null) => void) | null = null;
-			let state: unknown = null;
-			(window as unknown as { __calls: unknown[] }).__calls = calls;
+			const calls: string[] = [];
+			(window as unknown as { __calls: string[] }).__calls = calls;
+			// Any call but the three subscriptions below would be the app steering the page.
+			const known: Record<string, unknown> = {
+				onGuests: (listener: (g: { tab: string; token: string }[]) => void) => {
+					calls.push("onGuests");
+					listener([{ tab: "slot-1", token: "guest-1" }]);
+					return () => {};
+				},
+				onLeave: () => {
+					calls.push("onLeave");
+					return () => {};
+				},
+				onPress: () => {
+					calls.push("onPress");
+					return () => {};
+				},
+			};
 			(window as unknown as { prismalensDesktop: unknown }).prismalensDesktop =
 				{
 					platform: "win32",
 					setTheme: () => {},
-					browser: {
-						open: (url: string) => {
-							calls.push({ open: url });
-							state = {
-								url,
-								title: "",
-								canGoBack: false,
-								canGoForward: false,
-								loading: false,
-								refused: null,
-								popup: null,
-								login: false,
-								temporary: null,
-								focused: false,
-							};
-							onGuest?.("guest-1");
-							onState?.(state);
-						},
-						owner: (id: string) => calls.push({ owner: id }),
-						go: (to: string) => {
-							calls.push({ go: to });
-							if (to === "state") onState?.(state);
-						},
-						onState: (l: (s: unknown) => void) => {
-							onState = l;
-							return () => {
-								onState = null;
-							};
-						},
-						onGuest: (l: (t: string | null) => void) => {
-							onGuest = l;
-							return () => {
-								onGuest = null;
-							};
-						},
-						onLeave: () => () => {},
-						onPress: () => () => {},
-					},
+					browser: new Proxy(known, {
+						get: (target, name: string) =>
+							target[name] ??
+							((..._args: unknown[]) => {
+								calls.push(name);
+								return () => {};
+							}),
+					}),
 				};
 		});
 		await page.route(
@@ -425,10 +408,28 @@ test.describe("Thread panel navigation", () => {
 			(route) =>
 				route.fulfill({
 					json: {
-						engine: "missing",
-						engineName: null,
-						canDrive: false,
-						tabs: [],
+						engine: "running",
+						engineName: "Chromium",
+						canDrive: true,
+						tabs: [
+							{
+								id: "t1",
+								threadId: INVESTIGATION_ID,
+								url: "https://status.example.invalid/d/x",
+								title: "Status",
+								loading: false,
+								owner: "human",
+								generation: 1,
+								lastAction: null,
+								busy: false,
+								guest: {
+									slot: "slot-1",
+									temporary: null,
+									refused: null,
+									login: false,
+								},
+							},
+						],
 						agentTab: null,
 					},
 				}),
@@ -441,20 +442,13 @@ test.describe("Thread panel navigation", () => {
 			"aria-selected",
 			"true",
 		);
-		await page
-			.getByTestId("browser-address")
-			.fill("status.example.invalid/d/x");
-		await page.getByTestId("browser-address").press("Enter");
 		const slot = page.getByTestId("browser-slot");
 		const guest = page.locator("webview");
 		await expect(slot).toBeVisible();
 		await expect(guest).toHaveCount(1);
 		await expect(guest).toHaveAttribute("src", "about:blank#guest-1");
 		const calls = () =>
-			page.evaluate(() => (window as unknown as { __calls: object[] }).__calls);
-		expect((await calls()).filter((c) => "open" in c)).toEqual([
-			{ open: "status.example.invalid/d/x" },
-		]);
+			page.evaluate(() => (window as unknown as { __calls: string[] }).__calls);
 		// CSS anchors the guest to the slot; the app never sends bounds (#1520).
 		const overlap = async () => {
 			const [s, g] = [await slot.boundingBox(), await guest.boundingBox()];
@@ -489,15 +483,18 @@ test.describe("Thread panel navigation", () => {
 		await guest.evaluate((el) => {
 			(el as unknown as { __same: boolean }).__same = true;
 		});
-		// Leaving the tab hides the guest without unmounting it; coming back finds the same node (#977 OBJ-006).
+		// Leaving the tab parks the guest behind the page without unmounting it; coming back finds the same node (#977 OBJ-006).
 		await page.getByTestId("panel-tab-changes").click();
 		await expect(slot).toHaveCount(0);
 		await expect(guest).toHaveCount(1);
-		await expect(guest).toBeHidden();
+		await expect(guest).toHaveAttribute("data-shown", "false");
+		await expect(guest).toHaveAttribute("aria-hidden", "true");
+		await expect.poll(async () => (await topmost(center)).guest).toBe(false);
 		await page.getByTestId("panel-tab-files").click();
 		await page.getByTestId("panel-tab-browser").click();
 		await expect(slot).toBeVisible();
-		await expect(guest).toBeVisible();
+		await expect(guest).toHaveAttribute("data-shown", "true");
+		await expect.poll(async () => (await topmost(center)).guest).toBe(true);
 		expect(
 			await guest.evaluate(
 				(el) => (el as unknown as { __same?: boolean }).__same,
@@ -508,7 +505,6 @@ test.describe("Thread panel navigation", () => {
 		await page.evaluate(() =>
 			(document.activeElement as HTMLElement | null)?.blur(),
 		);
-		const before = (await calls()).length;
 		await page.getByRole("button", { name: "Search", exact: true }).click();
 		await expect(page.getByRole("dialog").last()).toBeVisible();
 		await expect.poll(async () => (await topmost(center)).guest).toBe(false);
@@ -522,9 +518,11 @@ test.describe("Thread panel navigation", () => {
 				(el) => (el as unknown as { __same?: boolean }).__same,
 			),
 		).toBe(true);
-		const all = await calls();
-		expect(all.filter((c) => "bounds" in c)).toEqual([]);
-		expect(all.slice(before).filter((c) => "open" in c)).toEqual([]);
+		expect(
+			(await calls()).filter(
+				(c) => !["onGuests", "onLeave", "onPress"].includes(c),
+			),
+		).toEqual([]);
 	});
 
 	test("an older desktop shell without the guest bridge shows the host browser, no guest and none of its calls", async ({

@@ -39,7 +39,7 @@ export function DangerZoneSettings() {
 				<Pool>
 					<SettingRow
 						label="Reset all data"
-						description="Deletes every alert, incident and run; services, integrations and settings stay"
+						description="Deletes every alert, incident and run; integrations and settings stay"
 					>
 						<Button
 							variant="danger"
@@ -51,7 +51,7 @@ export function DangerZoneSettings() {
 					</SettingRow>
 					<SettingRow
 						label="Factory reset"
-						description="Reset data, plus every service, integration and setting; devices stay paired"
+						description="Reset data, plus every integration and setting; devices stay paired"
 					>
 						<Button
 							variant="danger"
@@ -74,9 +74,8 @@ export function DangerZoneSettings() {
 							<li>All alerts</li>
 							<li>All incidents</li>
 							<li>All threads</li>
-							<li>All recommendations</li>
 						</ul>
-						<p>Services, integrations and settings stay.</p>
+						<p>Integrations and settings stay.</p>
 					</>
 				}
 				confirmWord="RESET"
@@ -124,7 +123,7 @@ export function DangerZoneSettings() {
 						</p>
 						<ul>
 							<li>All alerts, incidents and threads</li>
-							<li>All services, integrations and connections</li>
+							<li>All integrations and connections</li>
 							<li>All settings</li>
 						</ul>
 						<p>Paired devices stay paired.</p>

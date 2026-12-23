@@ -18,12 +18,24 @@ export const antigravity = {
 		{ methodId: "gemini-api-key", env: "GEMINI_API_KEY" },
 		{ methodId: "oauth-personal" },
 	],
-	// 1.5.2 session/new modes; it has no reviewer, so Auto runs `default`, as Gemini CLI does.
+	// 1.5.2 session/new modes; it has no reviewer, so Auto runs `default` and PrismaLens answers its asks.
 	levels: {
-		supervised: { mode: "default", mechanism: "acp-mode" },
-		"auto-edits": { mode: "auto_edit", mechanism: "acp-mode" },
-		auto: { mode: "default", mechanism: "acp-mode" },
-		"full-access": { mode: "yolo", mechanism: "acp-mode" },
+		supervised: {
+			mode: "default",
+			mechanism: "acp-mode",
+			enforcement: "native",
+		},
+		"auto-edits": {
+			mode: "auto_edit",
+			mechanism: "acp-mode",
+			enforcement: "native",
+		},
+		auto: { mode: "default", mechanism: "acp-mode", enforcement: "asks" },
+		"full-access": {
+			mode: "yolo",
+			mechanism: "acp-mode",
+			enforcement: "native",
+		},
 	},
 	autoReviewer: null,
 	modeNames: { default: "Default", auto_edit: "Auto Edit", yolo: "YOLO" },

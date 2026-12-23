@@ -100,42 +100,9 @@ export const PL_TOOL_FACES = {
 		kind: "ask",
 		label: { step: "Proposed a change" },
 	},
-	pl_evidence_record: {
-		kind: "evidence",
-		label: {
-			step: "Recorded evidence",
-			ask: "Record evidence",
-			running: "Recording evidence",
-			done: "Recorded evidence",
-		},
-		tally: ["evidence", "evidence", "recorded"],
-	},
-	pl_hypothesis_record: {
-		kind: "hypothesis",
-		label: {
-			step: "Recorded a hypothesis",
-			ask: "Record a likely cause",
-			running: "Recording a hypothesis",
-			done: "Recorded hypothesis",
-		},
-		tally: ["hypothesis", "hypotheses", "recorded"],
-	},
-	pl_report_validate: {
-		kind: "report",
-		label: { step: "Checked the report" },
-	},
 	pl_run_status: {
 		kind: "lookup",
 		label: { step: "Checked the run" },
-	},
-	pl_service_get: {
-		kind: "lookup",
-		label: {
-			step: "Read a service",
-			ask: "Read a service",
-			running: "Reading service",
-			done: "Read service",
-		},
 	},
 	pl_thread_start: {
 		kind: "thread",

@@ -5,6 +5,7 @@ import { REWIND_BLOCK_WORDS, type RewindBlock } from "@prismalens/contracts";
 import {
 	Copy,
 	GitFork,
+	Info,
 	MessageSquarePlus,
 	MessagesSquare,
 	Pencil,
@@ -23,9 +24,8 @@ import { copyPending } from "@/lib/clipboard";
 const markdown = () => import("@/lib/markdown");
 
 /** What the message menu can tell about Edit before the server's preview (#1193). */
-type EditState =
-	"editable" | "editRunning" | "editQueued" | "editReport" | "editViewOnly";
-type MessageState = "forkable" | "quotable" | EditState;
+type EditState = "editable" | "editRunning" | "editQueued" | "editViewOnly";
+type MessageState = "forkable" | "quotable" | "received" | EditState;
 
 /** A user's sent message: Edit opens it in place, or why it can't now. */
 export interface MessageEdit {
@@ -42,6 +42,8 @@ export interface MessageCtx {
 	quote?: MessageQuote;
 	/** Set on the user's own sent messages only (#1193). */
 	edit?: MessageEdit;
+	/** Opens or closes what the agent got for it, once it got something (#1166). */
+	onReceived?: () => void;
 	facts: Facts<MessageState>;
 }
 
@@ -121,9 +123,7 @@ export const messageEdit = defineAction({
 				? REWIND_BLOCK_WORDS.running
 				: f.is?.editQueued
 					? REWIND_BLOCK_WORDS.queued
-					: f.is?.editReport
-						? REWIND_BLOCK_WORDS["before-report"]
-						: false,
+					: false,
 	run: (c) => c.edit?.run(),
 });
 
@@ -135,6 +135,15 @@ export const messageFork = defineAction({
 	run: (c) => c.onFork?.(),
 });
 
+/** What PrismaLens sent the agent for this message (#1166), opened under it. */
+export const messageReceived = defineAction({
+	id: "message.received",
+	label: "What the agent got",
+	icon: Info,
+	when: (f) => !!f.is?.received,
+	run: (c) => c.onReceived?.(),
+});
+
 /** A message's context, with `forkable` set exactly when a fork handler is given. */
 export function messageCtx(
 	text: string,
@@ -142,6 +151,7 @@ export function messageCtx(
 	onCopied?: () => void,
 	quote?: MessageQuote,
 	edit?: MessageEdit,
+	onReceived?: () => void,
 ): MessageCtx {
 	return {
 		text,
@@ -149,6 +159,7 @@ export function messageCtx(
 		onCopied,
 		quote,
 		...(edit ? { edit } : {}),
+		...(onReceived ? { onReceived } : {}),
 		// Read when a menu opens: the thread's box registers after the first render.
 		facts: {
 			get is() {
@@ -156,10 +167,10 @@ export function messageCtx(
 				return {
 					forkable: !!onFork,
 					quotable: !!text && !!quote?.can(),
+					received: !!onReceived,
 					editable: !!edit,
 					editRunning: b === "running",
 					editQueued: b === "queued",
-					editReport: b === "before-report",
 					editViewOnly: b === "view-only",
 				};
 			},

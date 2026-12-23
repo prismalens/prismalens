@@ -82,7 +82,7 @@ function match(method: string, pathname: string) {
 			fixed++;
 			return seg === part;
 		});
-		// A literal segment beats a `{id}` one: /incidents/stats over /incidents/{id}.
+		// A literal segment beats a `{id}` one: /schedules/preview over /schedules/{id}.
 		if (ok && (!best || fixed > best.fixed)) best = { route, params, fixed };
 	}
 	return best;

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { Logger as NestLogger } from "@nestjs/common";
+import { Logger } from "@prismalens/logger";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 10_000 });
@@ -35,9 +37,42 @@ describe("Thread route precedence", () => {
 	});
 });
 
+describe("What a refused or failed route logs", () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	const errors = () => {
+		const logged: string[] = [];
+		vi.spyOn(Logger.prototype, "error").mockImplementation((message) => {
+			logged.push(String(message));
+		});
+		return logged;
+	};
+
+	it("Git access for a missing project answers 404, Project not found, and logs no error", async () => {
+		const logged = errors();
+		const res = await pl.fetchRaw(`/sources/git-access/${missing}`);
+		expect(res.status).toBe(404);
+		expect(await res.json()).toMatchObject({ message: "Project not found" });
+		expect(logged).toEqual([]);
+	});
+
+	it("a route that fails on the server answers 500 and logs its error", async () => {
+		const { GitCredentialService } = await import("../../src/modules/integrations/git-credential.service.js");
+		const git = pl.resolve<InstanceType<typeof GitCredentialService>>(GitCredentialService)!;
+		vi.spyOn(git, "projectAccess").mockRejectedValue(new Error("disk full"));
+		// Nest's exception filter logs the rethrown error too; kept off the console the warnings gate reads.
+		const nest = vi.spyOn(NestLogger.prototype, "error").mockImplementation(() => {});
+		const logged = errors();
+		const res = await pl.fetchRaw(`/sources/git-access/${missing}`);
+		expect(res.status).toBe(500);
+		expect(logged).toEqual(["oRPC Error: disk full"]);
+		expect(nest).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe("Thread route wire inventory", () => {
 	it.each([
-		["POST", "/investigations", "/thread-records", 400],
+		["POST", "/investigations", "/thread-records", 404],
 		["GET", "/investigations", "/thread-records", 200],
 		["GET", "/investigations/invalid", "/threads/invalid", 400],
 		["GET", "/investigations/invalid/status", "/threads/invalid/status", 400],
@@ -58,8 +93,6 @@ describe("Thread route wire inventory", () => {
 		["POST", "/investigations/invalid/subagents/invalid/cancel", "/threads/invalid/subagents/invalid/cancel", 400],
 		["GET", "/investigations/invalid/subagents/invalid/events", "/threads/invalid/subagents/invalid/events", 400],
 		["POST", "/investigations/invalid/secrets/invalid", "/threads/invalid/secrets/invalid", 400],
-		["POST", "/investigations/invalid/result", "/threads/invalid/result", 400],
-		["GET", "/investigations/invalid/report.md", "/threads/invalid/report.md", 400],
 		["GET", "/investigations/invalid/blob", "/threads/invalid/blob", 400],
 		["GET", "/investigations/invalid/tree", "/threads/invalid/tree", 400],
 		["GET", "/investigations/invalid/diff", "/threads/invalid/diff", 400],

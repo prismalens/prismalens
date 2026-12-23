@@ -21,6 +21,7 @@ const EMPTY: RunWorkspaceSettings = {
 	copyIn: [],
 	submodules: "skip",
 	branch: "detached",
+	branchPrefix: "",
 };
 
 it("Files to copy in keeps a new line while typing a second path", async () => {

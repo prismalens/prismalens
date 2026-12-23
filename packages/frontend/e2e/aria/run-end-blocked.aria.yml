@@ -1,0 +1,6 @@
+- text: The header's Blocked word on the last end
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Blocked at \\d+:\\d+: Claude Code is out of credit on its API account\\. Add credit on the provider's billing page, then try again\\./"
+      - group: The provider's error

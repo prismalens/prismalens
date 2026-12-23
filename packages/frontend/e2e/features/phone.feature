@@ -16,8 +16,8 @@ Feature: Phone
     Given a fresh phone tab opens a thread link
     Then the phone shows the linked thread
 
-  Scenario: Home for a service on the phone
-    When I open Home for a service
+  Scenario: Home for a project on the phone
+    When I open Home for a project
     Then Home fits the screen without sideways scrolling
 
   Scenario: Settings on the phone lands on its sections

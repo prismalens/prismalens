@@ -1,0 +1,15 @@
+- paragraph: Steps, one failed; a filter narrows them
+- group "Show":
+  - button "All" [pressed]
+  - button "Commands"
+  - button "Files"
+  - button "Failed"
+- list:
+  - listitem:
+    - button /Step 1 rg -n "orders_created_at" services\/api \d+:\d+:\d+/
+  - listitem:
+    - button /Step 2 Read services\/api\/list\.ts services\/api\/list\.ts \d+:\d+:\d+/
+  - listitem:
+    - button /Step 3 pnpm test --filter api \d+:\d+:\d+/
+  - listitem:
+    - button /Step 4 git log -n 5 --oneline \d+:\d+:\d+/

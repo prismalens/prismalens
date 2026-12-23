@@ -1,0 +1,10 @@
+- 'heading "Models settings: Thread titles" [level=2]'
+- heading "Thread titles" [level=3]
+- text: Name new threads
+- switch "Name new threads" [checked]
+- text: Model
+- 'button "Model: None · via Claude Code"': None
+- text: Length
+- combobox "Title length": /\d+ characters/
+- text: Style
+- combobox "Title style": Names the problem

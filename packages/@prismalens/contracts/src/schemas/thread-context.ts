@@ -67,7 +67,7 @@ const ContextRepoSchema = /* @__PURE__ */ lazySchema(() =>
 export const ThreadLineageRunSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string(),
-		kind: z.enum(["report", "chat"]),
+		kind: z.enum(["chat"]),
 		harness: z.string().nullable(),
 		model: z.string().nullable(),
 		status: z.string(),
@@ -140,17 +140,6 @@ export const ThreadContextSchema = /* @__PURE__ */ lazySchema(() =>
 			...ContextBaseShape,
 			project: z.object({ id: z.string(), name: z.string() }),
 			scripts: z.array(ProjectScriptSchema),
-		}),
-		z.object({
-			kind: z.literal("service"),
-			...ContextBaseShape,
-			service: z.object({
-				id: z.string(),
-				name: z.string(),
-				tier: z.string(),
-				owner: z.string().nullable(),
-				dependencies: z.array(z.object({ id: z.string(), name: z.string() })),
-			}),
 		}),
 		z.object({
 			kind: z.literal("schedule"),
@@ -311,7 +300,7 @@ export const ThreadContextSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 			)
 			.optional(),
 		editor: z.union([EditorIdSchema, z.literal("system")]),
-		/** Settings → Sources → "Re-run checks from PrismaLens" (#1176 D9). */
+		/** Settings → Pull requests → "Re-run checks from PrismaLens" (#1176 D9). */
 		rerunChecks: z.boolean().default(false),
 	}),
 );

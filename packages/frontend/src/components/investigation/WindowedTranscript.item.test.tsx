@@ -2,9 +2,11 @@
 // Copyright 2026 Sumit Patel
 // @vitest-environment happy-dom
 
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TurnInputRow } from "@/components/thread/session/TurnInput";
+import { type ApiMap, renderWithApp } from "@/test/render";
 import {
 	Item,
 	type TranscriptRowNode,
@@ -43,7 +45,9 @@ describe("the windowed transcript's row item", () => {
 		expect(item?.tagName).toBe("LI");
 		expect(item?.getAttribute("class")).toBeNull();
 		expect(item?.getAttribute("style")).toBe("position: absolute; top: 40px;");
-		expect(item?.firstElementChild?.getAttribute("class")).toBe("px-4 pt-3");
+		expect(item?.firstElementChild?.getAttribute("class")).toBe(
+			"pt-3 pr-4 pl-(--lane-pl)",
+		);
 		expect(item?.textContent).toBe("row");
 	});
 });
@@ -197,5 +201,129 @@ describe("WindowedTranscript trimmed head (#1181)", () => {
 		});
 
 		expect(onBefore).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("WindowedTranscript: a message's details opened from any entry (#1166)", () => {
+	const RUN_ID = "00000000-0000-4000-8000-000000000001";
+	const INPUT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+	const inputs = [
+		{
+			runId: RUN_ID,
+			inputId: INPUT_ID,
+			attempt: 1,
+			chars: 2040,
+			recorded: true,
+		},
+	];
+	const api: ApiMap = {
+		"investigations.turnInput": {
+			id: INPUT_ID,
+			seq: 1,
+			attempt: 1,
+			chars: 2040,
+			parts: [{ type: "text", text: "Read the deploy note" }],
+		},
+	};
+	// The menu's "What the agent got" opens the details through state, with no hold mark on what was clicked.
+	function Message() {
+		const [open, setOpen] = useState(false);
+		return (
+			<ol>
+				<li>
+					<button
+						type="button"
+						data-testid="menu-open"
+						onClick={() => setOpen(true)}
+					>
+						What the agent got
+					</button>
+				</li>
+				{open && (
+					<TurnInputRow
+						inputs={inputs}
+						agent="Claude Code"
+						onClose={() => setOpen(false)}
+					/>
+				)}
+			</ol>
+		);
+	}
+
+	it("releases the tail and leaves the message where it is when the details open", async () => {
+		const scroll = vi.fn();
+		const before = Element.prototype.scrollIntoView;
+		Element.prototype.scrollIntoView = scroll;
+		const onFollow = vi.fn();
+		const ro = globalThis.ResizeObserver;
+		// virtua draws rows only once its viewport has a size.
+		globalThis.ResizeObserver = class {
+			constructor(private cb: ResizeObserverCallback) {}
+			observe(target: Element) {
+				setTimeout(() =>
+					this.cb(
+						[
+							{
+								target,
+								contentRect: { width: 800, height: 600 },
+							} as ResizeObserverEntry,
+						],
+						this as unknown as ResizeObserver,
+					),
+				);
+			}
+			unobserve() {}
+			disconnect() {}
+		} as unknown as typeof ResizeObserver;
+		const win: TranscriptWindow = {
+			hasBefore: false,
+			hasAfter: false,
+			trimmed: false,
+			edges: { before: "idle", after: "idle" },
+			change: "replace",
+			onBefore: vi.fn(),
+			onAfter: vi.fn(),
+			folded: new Map(),
+			onUnfold: vi.fn().mockResolvedValue(undefined),
+			target: null,
+			earlier: 0,
+			messages: 1,
+			onToTail: vi.fn(),
+			onFollow,
+			connection: "idle",
+			unsaved: 0,
+			lost: 0,
+		};
+		try {
+			const app = await renderWithApp(
+				<WindowedTranscript
+					rows={[{ key: "row-1", at: "main:1", node: <Message /> }]}
+					win={win}
+					live={true}
+				/>,
+				{ api },
+			);
+			await act(async () => {
+				await new Promise((r) => setTimeout(r, 50));
+			});
+			onFollow.mockClear();
+			await act(async () => {
+				app.container
+					.querySelector<HTMLElement>('[data-testid="menu-open"]')
+					?.click();
+			});
+			expect(
+				app.container.querySelector('[data-testid="turn-input"]'),
+			).not.toBeNull();
+			expect(onFollow.mock.calls).toEqual([[false]]);
+			expect(scroll).not.toHaveBeenCalled();
+			await act(async () => {
+				await new Promise((r) => setTimeout(r, 50));
+			});
+			await app.unmount();
+		} finally {
+			Element.prototype.scrollIntoView = before;
+			globalThis.ResizeObserver = ro;
+		}
 	});
 });

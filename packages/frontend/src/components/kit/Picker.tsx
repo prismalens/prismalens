@@ -8,6 +8,7 @@ import { lazyModule } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import { type FactId, fact as factAttr } from "./fact";
 import { KitPopover } from "./Popover";
+import { Text } from "./Text";
 
 const TOLD_MS = 3000;
 
@@ -83,6 +84,9 @@ export function Picker({
 	fact,
 	rail,
 	hint,
+	reselect,
+	inline,
+	state,
 }: {
 	/** The control's name for screen readers and the search placeholder. */
 	label: string;
@@ -99,7 +103,11 @@ export function Picker({
 		name: string;
 		icon?: LucideIcon;
 		mark?: ReactNode;
+		/** The trigger's whole label, when it says more than the control and the name. */
+		label?: string;
 	};
+	/** What the display's mark says, as `data-mark-state`; Radix owns `data-state`. */
+	state?: string;
 	/** Action rows under a hairline at the end, such as "Add agent". */
 	actions?: PickerOption[];
 	emptyText?: string;
@@ -119,6 +127,10 @@ export function Picker({
 	rail?: PickerRail;
 	/** Words after the name in the trigger's tip and label, such as the agent a model runs on. */
 	hint?: string;
+	/** Picking the current row still calls `onChange`: it shows a level other than the one stored. */
+	reselect?: boolean;
+	/** The trigger is words inside a sentence, in its type and size; `blank` when nothing is chosen yet. */
+	inline?: "chosen" | "blank";
 }) {
 	const [own, setOwn] = useState(false);
 	const triggerRef = useRef<HTMLButtonElement>(null);
@@ -139,13 +151,23 @@ export function Picker({
 	const values = Array.isArray(value) ? value : [value];
 	const current = options.find((o) => values.includes(o.id));
 	const shown = display ?? current;
+	const name = shown?.name ?? label;
+	const tip =
+		display?.label ??
+		(hint && inline
+			? `${label}: ${hint}`
+			: hint
+				? `${label}: ${shown?.name ?? "none"} · ${hint}`
+				: undefined);
+	const nameClass = cn(compact && "max-sm:sr-only", short && "max-sm:hidden");
 	// On a phone the trigger is as wide as its 48 px tap area, so that area never reaches a neighbour;
 	// `!` beats tokens.css's unlayered 36 px touch minimum.
 	const trigger = (
 		<button
 			ref={triggerRef}
 			type="button"
-			aria-label={`${label}: ${shown?.name ?? "none"}${hint ? ` · ${hint}` : ""}`}
+			aria-label={tip ?? `${label}: ${shown?.name ?? "none"}`}
+			data-mark-state={state}
 			aria-disabled={locked ? true : undefined}
 			disabled={disabled && !locked}
 			data-testid={testId}
@@ -154,25 +176,36 @@ export function Picker({
 			onClick={locked ? () => setTold(true) : undefined}
 			onBlur={locked ? () => setTold(false) : undefined}
 			className={cn(
-				"inline-flex h-7 max-w-[220px] min-w-0 shrink-0 items-center max-sm:h-11 max-sm:min-w-12! max-sm:max-w-[140px] max-sm:justify-center gap-1.5 has-[[data-clear-space]]:gap-2 rounded-control px-2 text-body font-medium text-text-2 disabled:text-text-3 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1",
+				inline
+					? cn(
+							"inline-flex max-w-[16em] min-w-0 items-center gap-1 rounded-control px-1 -mx-1 hover:bg-surface-2 data-[state=open]:bg-surface-2",
+							inline === "blank" ? "text-text-3" : "text-text-1",
+						)
+					: "inline-flex h-7 max-w-[220px] min-w-0 shrink-0 items-center max-sm:h-11 max-sm:min-w-12! max-sm:max-w-[140px] max-sm:justify-center gap-1.5 has-[[data-clear-space]]:gap-2 rounded-control px-2 text-body font-medium text-text-2 disabled:text-text-3 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1",
 				locked || disabled
 					? "cursor-default"
-					: "hover:bg-surface-3 hover:text-text-1",
+					: !inline && "hover:bg-surface-3 hover:text-text-1",
 			)}
 		>
-			<OptionIcon option={shown} />
-			<span
-				className={cn(
-					"truncate",
-					compact && "max-sm:sr-only",
-					short && "max-sm:hidden",
-				)}
-			>
-				{shown?.name ?? label}
-			</span>
+			{!inline && <OptionIcon option={shown} />}
+			{locked ? (
+				<span className={cn("truncate", nameClass)}>{name}</span>
+			) : (
+				// On touch it stays one line: the tap opens the list, which names it whole.
+				<Text
+					overflow="truncate"
+					told={!!tip}
+					className={cn(
+						"pointer-coarse:whitespace-nowrap pointer-coarse:break-normal",
+						nameClass,
+					)}
+				>
+					{name}
+				</Text>
+			)}
 			{short && !compact && (
 				<span aria-hidden className="truncate sm:hidden">
-					{short(shown?.name ?? label)}
+					{short(name)}
 				</span>
 			)}
 			{locked ? (
@@ -184,7 +217,8 @@ export function Picker({
 				<ChevronDown
 					aria-hidden
 					className={cn(
-						"size-3.5 shrink-0 stroke-[1.75] text-text-3",
+						"shrink-0 stroke-[1.75]",
+						inline ? "-ml-0.5 size-4" : "size-3.5 text-text-3",
 						compact && "max-sm:hidden",
 					)}
 				/>
@@ -210,7 +244,7 @@ export function Picker({
 	const pick = (o: PickerOption) => {
 		setOpen(false);
 		if (o.run) o.run();
-		else if (!values.includes(o.id)) onChange(o.id);
+		else if (reselect || !values.includes(o.id)) onChange(o.id);
 	};
 	return (
 		<KitPopover
@@ -218,7 +252,7 @@ export function Picker({
 			family={rail ? "rail" : "picker"}
 			side={side}
 			label={label}
-			hint={hint ? `${label}: ${shown?.name ?? "none"} · ${hint}` : undefined}
+			hint={tip}
 			open={isOpen}
 			onOpenChange={setOpen}
 			dismiss="tab-out"

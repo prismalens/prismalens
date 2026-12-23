@@ -11,7 +11,7 @@ import {
 
 /**
  * One git host's credential contract: where its REST API lives, how a token signs it, which
- * extra fields it takes, and the git user a clone sends. Settings → Sources and Add project
+ * extra fields it takes, and the git user a clone sends. Settings → Git hosts and Add project
  * both read it, and a token's check is its repository listing, so the two never differ.
  */
 export interface CodeHostFacts {

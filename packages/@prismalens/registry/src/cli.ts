@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import { spawnSync } from "node:child_process";
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -19,6 +19,7 @@ import {
 import { repoPaths } from "./gen/git.ts";
 import { ratchetGuard } from "./gen/guard.ts";
 import { type Config, generate, loadConfig } from "./gen/index.ts";
+import { inspect, inspectText } from "./gen/inspect.ts";
 import { guardLabelCheck, labelCheck } from "./gen/label-run.ts";
 import { ratchet } from "./gen/ratchet-run.ts";
 import { generateWorkspace, workspaceOf } from "./gen/workspace.ts";
@@ -37,6 +38,9 @@ export const USAGE = `usage: registry [--config <file>] <command>
                                 every host, or only this config's; --write-ledger appends new claims
   where "<thing>"               which kind it is, the file to create, an example and the guards
   ls [kind] [--surface <id>]    what exists
+  inspect <id> [--state <s>] [--json]
+                                one entry: why, its data, its words, its tests, and each gallery state
+                                with its ARIA snapshot (the config's aria folder)
   new <kind> <object.name> [--said "<quote>" --date <utc> --where <source>]
                                 scaffold an entry, a test stub and a gallery stub, then regenerate
   new behaviour <id> --rows <a,b,…>
@@ -46,7 +50,7 @@ export const USAGE = `usage: registry [--config <file>] <command>
                                 check, or write, the lint and suppression counts of every host that
                                 keeps them and of the workspace guard, or only this config's;
                                 --report reads a Biome JSON report instead of running Biome again
-  label-check --base <sha> [--head <sha>]   what fails the PR, and what the operator's label waives (PR_LABELS=a,b)
+  label-check --base <sha> [--head <sha>] [--no-paths]   what fails the PR, and what the operator's label waives (PR_LABELS=a,b); --no-paths skips the guard-path ask
   render bar [--apply]          print #1101's category, walk and condition tables and each category's
                                 numbered bar items (barItem); --apply writes them into the bar issue's
                                 <!-- registry:... --> blocks
@@ -97,6 +101,15 @@ const readManifest = (cfg: Config): Manifest => {
 /** The host that declares a kind: in a workspace, the one whose manifest lists it. */
 const hostOf = (cfg: Config, kind: string): Config =>
 	workspaceOf(cfg)?.hosts.find((h) => generate(h).manifest.kinds[kind]) ?? cfg;
+
+/** The host's folder in the repo and the way back to its top; the host itself outside a git checkout. */
+const placeOf = (root: string) => {
+	try {
+		return repoPaths(root);
+	} catch {
+		return { prefix: "", toRoot: "" };
+	}
+};
 
 /** Formats what `new` wrote, the way the pre-commit hook would. */
 function format(cfg: Config, files: readonly string[]) {
@@ -241,6 +254,27 @@ export function main(argv: string[]): number {
 			console.error(`category ${cat} is not tested: ${why.join("; ")}`);
 		return fail(r.problems);
 	}
+	if (cmd === "inspect") {
+		const state = opt(rest, "--state");
+		const json = rest.includes("--json");
+		const id = rest.find((a) => !a.startsWith("--"));
+		if (!id) return fail([USAGE]);
+		const { toRoot } = placeOf(cfg.root);
+		const r = inspect(readManifest(cfg), id, {
+			state,
+			aria: (g, kind) => {
+				const host = hostOf(cfg, kind);
+				const { prefix } = placeOf(host.root);
+				return posix.join(prefix, host.aria ?? "e2e/aria", `${g}.aria.yml`);
+			},
+			exists: (p) => existsSync(join(cfg.root, toRoot, p)),
+		});
+		if (r.found.length && !r.problems.length)
+			console.log(
+				json ? JSON.stringify(r.found, null, 2) : inspectText(r.found),
+			);
+		return fail(r.problems);
+	}
 	if (cmd === "ls") {
 		const surface = opt(rest, "--surface");
 		console.log(ls(readManifest(cfg), rest[0], surface));
@@ -332,9 +366,22 @@ export function main(argv: string[]): number {
 		const head = opt(rest, "--head") ?? "HEAD";
 		const ws = workspaceOf(cfg);
 		const labels = process.env.PR_LABELS ?? "";
+		// CI drops the guard-path ask: the label is owed for ledger rows, not for touching a path (docs/contributing/registry.md).
+		const paths = !rest.includes("--no-paths");
+		const open = <T extends { protected?: readonly string[] }>(c: T): T =>
+			paths ? c : { ...c, protected: [] };
 		const code = fail([
-			...(ws?.hosts ?? [cfg]).flatMap((h) => labelCheck(h, base, head, labels)),
-			...(ws ? guardLabelCheck(ws, base, head, labels) : []),
+			...(ws?.hosts ?? [cfg]).flatMap((h) =>
+				labelCheck(open(h), base, head, labels),
+			),
+			...(ws
+				? guardLabelCheck(
+						ws.guard ? { ...ws, guard: open(ws.guard) } : ws,
+						base,
+						head,
+						labels,
+					)
+				: []),
 		]);
 		if (!code) console.log("label check: passes");
 		return code;

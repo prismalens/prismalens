@@ -1,0 +1,9 @@
+- heading "Thinking and Quiet lines (they count from the live clock)" [level=2]
+- text: /Thinking for \d+[hmsp]+/
+- log:
+  - list:
+    - listitem: /Thinking for \d+[hmsp]+/
+- text: /Quiet for [\d,.]+[bkmBKM]+/
+- log:
+  - list:
+    - listitem: /Quiet for [\d,.]+[bkmBKM]+ \d+[hmsp]+/

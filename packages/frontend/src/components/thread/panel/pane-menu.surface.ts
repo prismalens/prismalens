@@ -21,4 +21,17 @@ export const paneOpen = defineSurface({
 	},
 	states: { default: "pane-menu", phone: "pane-menu" },
 	marks: [],
+	data: [
+		"src/components/thread/panel/use-thread-panes.ts#useThreadPanes",
+		"src/components/thread/panel/panel-model.ts#PANEL_IDS",
+	],
+	words: {},
+	why: {
+		line: "The plus on the tab row lists each tool the thread can open here, by its key, and the New tab page says why one cannot.",
+		issue: 1127,
+	},
+	tests: [
+		"src/components/thread/panel/panel-model.test.ts",
+		"e2e/journeys/diff-panes.spec.ts",
+	],
 });

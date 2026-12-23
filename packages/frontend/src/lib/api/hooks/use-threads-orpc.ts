@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Project, service and no-subject threads (#1020).
+ * Project and no-subject threads (#1020).
  */
 import type {
 	ThreadAsks,
@@ -35,14 +35,11 @@ export const threadKeys = {
 	lists: () => orpc.threads.list.key(),
 };
 
-/** A project's or a service's own threads, newest first. */
-export function useThreads(params: {
-	repositoryId?: string;
-	serviceId?: string;
-}) {
+/** A project's own threads, newest first. */
+export function useThreads(params: { repositoryId?: string }) {
 	return useQuery({
 		...orpc.threads.list.queryOptions({ input: { ...params, limit: 50 } }),
-		enabled: !!(params.repositoryId || params.serviceId),
+		enabled: !!params.repositoryId,
 	});
 }
 
@@ -65,6 +62,40 @@ export function useStartThread() {
 			queryClient.invalidateQueries({ queryKey: orpc.threads.feed.key() });
 		},
 	});
+}
+
+/** A thread's repositories and its deleted worktrees; read each second while they open. */
+export function useThreadRoots(id: string, enabled: boolean, opening = false) {
+	return useQuery({
+		...orpc.threads.roots.queryOptions({ input: { id } }),
+		enabled,
+		refetchOnMount: "always",
+		refetchInterval: opening ? 1_000 : false,
+	});
+}
+
+/** The ways on from a start that failed or a worktree that was deleted. */
+export function useThreadRootActions() {
+	const queryClient = useQueryClient();
+	const settled = () =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: threadKeys.all() }),
+			queryClient.invalidateQueries({ queryKey: orpc.investigations.key() }),
+		]);
+	return {
+		startAgain: useMutation({
+			...orpc.threads.startAgain.mutationOptions(),
+			onSettled: settled,
+		}),
+		continueInNew: useMutation({
+			...orpc.threads.continueInNewWorktree.mutationOptions(),
+			onSettled: settled,
+		}),
+		stopGone: useMutation({
+			...orpc.threads.stopGone.mutationOptions(),
+			onSettled: settled,
+		}),
+	};
 }
 
 /** Every thread in its section, a page of units at a time, refetched while anything is live. */

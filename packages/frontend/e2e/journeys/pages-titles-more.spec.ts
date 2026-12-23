@@ -9,26 +9,11 @@
  * 2. Renaming a thread from its row updates the list, the thread page, survives reload, and renders
  *    untrusted input containing HTML/XSS as plain text.
  * 3. Automation lists schedules, /schedules redirects there, and a schedule opens.
- * 5. Projects, Services, Make it a service takes name only and shows the read-only service=<name> rule.
  * 6. After a user rename, an agent title update cannot overwrite the user's title.
  */
-import { execFileSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { expect } from "@playwright/test";
-import { test } from "../steps/fixtures";
-import { openMakeService } from "./fresh-workspace";
-
-/** A folder no other journey adds: a folder inside this checkout resolves to the same project. */
-const ownFolder = () => {
-	const dir = mkdtempSync(join(tmpdir(), "pl-e2e-project-"));
-	// A git folder: a plain one is a Folder project, which cannot be a service (#1020).
-	execFileSync("git", ["init", "-q"], { cwd: dir });
-	return dir;
-};
-
 import { threadPath } from "@prismalens/contracts/thread-paths";
+import { test } from "../steps/fixtures";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 
 const THREAD_ID = "e1020000-0000-4000-8000-000000000001";
@@ -92,7 +77,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 					status: 200,
 					contentType: "application/json",
 					body: JSON.stringify({
-						units: [{ section: "active", incident: null, threads: [row] }],
+						units: [{ section: "active", threads: [row] }],
 						nextCursor: null,
 						counts: { needs: 0, active: 1, settled: 0 },
 					}),
@@ -133,13 +118,11 @@ test.describe("#1020 — pages, titles, schedules", () => {
 						harness: null,
 						model: null,
 						effort: null,
-						hasReport: false,
 						startedAt: new Date().toISOString(),
 						completedAt: new Date().toISOString(),
 						summary: null,
 						rootCause: null,
 						rootCauseCategory: null,
-						report: null,
 						error: null,
 						workspace: null,
 						resumable: false,
@@ -218,7 +201,6 @@ test.describe("#1020 — pages, titles, schedules", () => {
 						state: {
 							openAsks: [],
 							queue: [],
-							hypotheses: [],
 						},
 						landing: null,
 					}),
@@ -234,9 +216,14 @@ test.describe("#1020 — pages, titles, schedules", () => {
 			.first();
 		const menu = row.getByTestId("thread-menu");
 		await expect(menu).toBeEnabled();
-		await row.hover();
-		await menu.click();
-		await page.getByRole("menuitem", { name: "Rename" }).click();
+		const rename = page.getByRole("menuitem", { name: "Rename" });
+		// A remount after this check can still close the menu, so open it until Rename stays.
+		await expect(async () => {
+			await row.hover();
+			if (!(await rename.isVisible())) await menu.click();
+			await expect(rename).toBeVisible({ timeout: 2_000 });
+		}).toPass({ timeout: 30_000 });
+		await rename.click();
 
 		const input = page.getByTestId("thread-rename-input");
 		await expect(input).toBeFocused();
@@ -267,18 +254,13 @@ test.describe("#1020 — pages, titles, schedules", () => {
 	test("3. Automation lists schedules; /schedules redirects there; a schedule can be opened from it", async ({
 		page,
 	}) => {
-		const services = await page.request.get("/api/services");
-		const serviceId = ((await services.json()) as { data: { id: string }[] })
-			.data[0]?.id;
-		expect(serviceId).toBeDefined();
-
 		const scheduleName = `Scheduled test ${Date.now()}`;
 		const created = await page.request.post("/api/schedules", {
 			data: {
 				name: scheduleName,
-				serviceId,
+				serviceId: null,
 				runbook: null,
-				brief: "Check service metrics and report anomalies",
+				brief: "Check the metrics and report anomalies",
 				recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 				harness: "opencode",
 				model: null,
@@ -314,30 +296,5 @@ test.describe("#1020 — pages, titles, schedules", () => {
 		} finally {
 			await page.request.delete(`/api/schedules/${scheduleId}`);
 		}
-	});
-
-	test("5. Services tab Make it a service: name only, shows the service=<name> rule read-only (no editable matcher)", async ({
-		page,
-	}) => {
-		const serviceName = `service-make-${Date.now()}`;
-		await page.goto("/settings?tab=projects&add=1");
-		await page.getByTestId("add-project-source").fill(ownFolder());
-		await page.getByTestId("add-project-submit").click();
-		await expect(page.getByTestId("project-page")).toBeVisible();
-		const projectName =
-			(await page.getByTestId("project-name").textContent()) ?? "";
-		expect(projectName).not.toBe("");
-
-		const makeSection = await openMakeService(page, projectName);
-
-		// Name only: only one input for service name, no editable matcher
-		const nameInput = page.getByTestId("make-service-name");
-		await expect(nameInput).toBeVisible();
-		await expect(makeSection.locator("input, textarea")).toHaveCount(1);
-		await expect(page.getByLabel("Matcher")).toHaveCount(0);
-
-		// Shows the service=<name> rule read-only (no editable matcher)
-		await nameInput.fill(serviceName);
-		await expect(makeSection.getByText(`service=${serviceName}`)).toBeVisible();
 	});
 });

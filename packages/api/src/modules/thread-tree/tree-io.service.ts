@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { Injectable, Optional } from "@nestjs/common";
 import { type CanonicalEvent, isWorkflowTerminal } from "@prismalens/contracts";
 import { Prisma } from "@prismalens/database";
+import type { OutgoingMessage } from "@prismalens/engine";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -93,19 +94,19 @@ export class TreeIo {
 	}
 
 	/**
-	 * Hands `text` to the thread's agent. A live run takes it at its next pause (`steer`:
+	 * Hands `said` to the thread's agent. A live run takes it at its next pause (`steer`:
 	 * now); an ended one reopens only when `reopen` says so, else it is kept.
 	 */
 	async deliver(
 		threadId: string,
-		text: string,
+		said: OutgoingMessage,
 		opts: { steer?: boolean; reopen: boolean; messageId?: string },
 	): Promise<Delivery> {
 		// A tree message keeps its own id, so the run's record of it names the message (#1101).
 		const messageId = opts.messageId ?? randomUUID();
 		const state = this.dispatch.sendMessage(
 			threadId,
-			text,
+			said,
 			opts.steer ? "now" : "queue",
 			[],
 			undefined,
@@ -133,7 +134,7 @@ export class TreeIo {
 		try {
 			const resumed = await this.dispatch.resumeInvestigation(
 				threadId,
-				text,
+				said,
 				"queue",
 				"chat",
 				[],

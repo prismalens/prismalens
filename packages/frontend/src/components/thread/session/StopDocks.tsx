@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessStatus, InterruptCause } from "@prismalens/contracts";
+import type {
+	HarnessStatus,
+	InterruptCause,
+	ThreadRoots,
+} from "@prismalens/contracts";
 import { interruptedAt, interruptedLabel } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
+import { useState } from "react";
 import { actionById } from "@/components/kit/registry";
 import { Status } from "@/components/kit/Status";
 import { Strip, StripAction } from "@/components/kit/Strip";
@@ -17,13 +22,10 @@ import {
 	useStreamStatus,
 } from "@/lib/api/live-refresh";
 import { failureSentence } from "@/lib/failure-sentence";
-import {
-	failureWords,
-	protocolRefusal,
-	signInCommand,
-} from "@/lib/failure-words";
+import { failureWords, protocolRefusal } from "@/lib/failure-words";
 import { formatClock } from "@/lib/format-time";
 import { stopCause } from "@/lib/stop-causes";
+import type { ThreadLogin } from "@/lib/thread-login";
 import { SignInButton } from "./SignInButton";
 
 /**
@@ -43,8 +45,8 @@ export function InterruptedDock({
 }: {
 	/** What cut the turn (#1334 L3). */
 	cause?: InterruptCause;
-	/** The agent's sign-in command; a sign-in cut offers it before Resume. */
-	signIn?: string | null;
+	/** This thread's login; a sign-in cut offers it before Resume. */
+	signIn?: ThreadLogin | null;
 	/** Why the start did not resume it by itself. */
 	notResumed?: string | null;
 	onResume: () => void;
@@ -90,12 +92,12 @@ export function InterruptedDock({
 					<>
 						{cause === "sign_in" && signIn && (
 							<SignInButton
-								command={signIn}
+								login={signIn}
 								then="Resume"
 								trigger={(onClick) => (
 									<StripAction
 										onClick={onClick}
-										title={`Run ${signIn}, then Resume`}
+										title={`Run ${signIn.command}, then Resume`}
 										testId="interrupted-dock-sign-in"
 									>
 										Sign in
@@ -140,7 +142,18 @@ export function InterruptedDock({
  * No disk space for the thread's worktree (#1101 git.worktree-disk): Blocked, with the
  * cause's registered fix, Free space, which opens the workspaces and their sizes.
  */
-export function DiskDock({ onFreeSpace }: { onFreeSpace: () => void }) {
+export function DiskDock({
+	onFreeSpace,
+	onTryAgain,
+	pending = false,
+	error,
+}: {
+	onFreeSpace: () => void;
+	/** Only where the first message can run again in this thread. */
+	onTryAgain?: () => void;
+	pending?: boolean;
+	error?: string | null;
+}) {
 	const cause = stopCause("disk_full");
 	// The cause's registered fix, so the dock and Home's card offer the same action.
 	const fix = cause.fix ? actionById(cause.fix) : undefined;
@@ -154,11 +167,29 @@ export function DiskDock({ onFreeSpace }: { onFreeSpace: () => void }) {
 				head={cause.head}
 				label={cause.name}
 				title={cause.next}
+				detail={
+					error && (
+						<span className="text-danger" role="alert">
+							{error}
+						</span>
+					)
+				}
 				actions={
-					<StripAction onClick={onFreeSpace} testId="disk-dock-free-space">
-						{Icon && <Icon className="size-3" aria-hidden />}
-						{label}
-					</StripAction>
+					<>
+						<StripAction onClick={onFreeSpace} testId="disk-dock-free-space">
+							{Icon && <Icon className="size-3" aria-hidden />}
+							{label}
+						</StripAction>
+						{onTryAgain && (
+							<StripAction
+								disabled={pending}
+								onClick={onTryAgain}
+								testId="disk-dock-try-again"
+							>
+								Try again
+							</StripAction>
+						)}
+					</>
 				}
 			/>
 		</div>
@@ -226,8 +257,8 @@ export function FailedDock({
 	onRetry?: () => void;
 	retryHint?: string;
 	pending?: boolean;
-	/** A signed-out agent's sign-in command: Sign in opens the terminal to run it (#1101 cat 23). */
-	signIn?: string | null;
+	/** A signed-out thread's login: Sign in stages its command in the terminal (#1101 cat 23). */
+	signIn?: ThreadLogin | null;
 }) {
 	const refusal =
 		agent && protocolRefusal(agent, error, runVersion, adapterPath);
@@ -267,11 +298,11 @@ export function FailedDock({
 						<>
 							{signIn && (
 								<SignInButton
-									command={signIn}
+									login={signIn}
 									trigger={(onClick) => (
 										<StripAction
 											onClick={onClick}
-											title={`Run ${signIn}, then Retry`}
+											title={`Run ${signIn.command}, then Retry`}
 											testId="failed-dock-sign-in"
 										>
 											Sign in
@@ -331,12 +362,12 @@ export function ScheduledFailedDock({
 	);
 }
 
-/** The agent's sign-in command when signing in is what fixes this error; null otherwise. */
+/** The thread's login when signing in is what fixes this error; null otherwise. */
 export function signInOf(
 	error: string | null | undefined,
-	hint: string | undefined,
-): string | null {
-	return error && failureWords(error).signIn ? signInCommand(hint) : null;
+	login: ThreadLogin | null,
+): ThreadLogin | null {
+	return error && failureWords(error).signIn ? login : null;
 }
 
 /** The failed dock's one line, always: the strip carries the cause even when the transcript also says it (#1101). */
@@ -348,4 +379,232 @@ export function failedCause(
 	const s = failureSentence(agent, error, hint);
 	if (!s.words) return s.detail && s.next ? `${s.said} ${s.next}` : s.said;
 	return s.words;
+}
+
+const shortHead = (head: string) => head.slice(0, 7);
+
+/** Where a new worktree starts, in the person's words. */
+const startsAt = (g: ThreadRoots["gone"][number]) =>
+	g.from === "branch"
+		? `${g.name} from ${g.branch} at ${shortHead(g.head)}`
+		: g.from === "commit"
+			? `${g.name} from commit ${shortHead(g.head)}`
+			: `${g.name} from ${shortHead(g.head)}, where this thread started`;
+
+/** This many are named at once; the rest wait behind a count. */
+const NAMED_MAX = 2;
+
+/** What a new worktree holds, saying first what it can't. */
+function whatComesBack(gone: ThreadRoots["gone"]): string {
+	const lost = gone.filter((g) => g.from === "start");
+	const folders = gone.length > 1 ? "folders" : "folder";
+	if (lost.length === gone.length)
+		return `Later commits were not found. Uncommitted changes in the deleted ${folders} don't come back.`;
+	const back = `committed work comes back. Uncommitted changes in the deleted ${folders} don't.`;
+	return lost.length
+		? `Later commits were not found in ${lost.map((g) => g.name).join(", ")}. Other ${back}`
+		: `C${back.slice(1)}`;
+}
+
+function CheckAgain({
+	dock,
+	...rest
+}: {
+	dock: string;
+	disabled: boolean;
+	onClick: () => void;
+}) {
+	return (
+		<StripAction {...rest} testId={`${dock}-check`}>
+			Check again
+		</StripAction>
+	);
+}
+
+/**
+ * The thread's worktree was deleted outside PrismaLens. A drive that does not answer offers no
+ * new worktree: the work may still be there.
+ */
+export function GoneDock({
+	roots,
+	onContinue,
+	onStop,
+	onCheck,
+	pending = false,
+	error,
+}: {
+	/** Absent while it loads. */
+	roots?: Pick<ThreadRoots, "gone" | "unreachable">;
+	onContinue: () => void;
+	onStop: () => void;
+	onCheck: () => void;
+	pending?: boolean;
+	error?: string | null;
+}) {
+	const cause = stopCause("folder_gone");
+	const away = !!roots?.unreachable.length;
+	const back = !!roots && !away && !roots.gone.length;
+	const [all, setAll] = useState(false);
+	const gone = roots?.gone ?? [];
+	const named = all ? gone : gone.slice(0, NAMED_MAX);
+	const more = gone.length - named.length;
+	return (
+		<div className="contents" data-testid="gone-dock">
+			<Strip
+				status="blocked"
+				head={away ? "Can't reach its folder" : cause.head}
+				label={cause.name}
+				title={
+					away
+						? roots.unreachable.join(", ")
+						: roots?.gone.map((g) => g.path).join(", ") || cause.next
+				}
+				detail={
+					error ? (
+						<span className="text-danger" role="alert">
+							{error}
+						</span>
+					) : !roots ? (
+						"Checking…"
+					) : away ? (
+						"Reconnect the drive, then check again."
+					) : back ? (
+						"It is back. Continue to use it again."
+					) : (
+						<span className="[overflow-wrap:anywhere]">
+							{whatComesBack(gone)} New worktree{gone.length > 1 && "s"}:{" "}
+							{named.map(startsAt).join("; ")}
+							{more ? (
+								<>
+									{"; "}
+									<button
+										type="button"
+										className="underline underline-offset-2 hover:text-text-1"
+										onClick={() => setAll(true)}
+										data-testid="gone-dock-more"
+									>
+										{more} more
+									</button>
+								</>
+							) : (
+								"."
+							)}
+						</span>
+					)
+				}
+				actions={
+					!roots ? (
+						error && (
+							<CheckAgain
+								dock="gone-dock"
+								disabled={pending}
+								onClick={onCheck}
+							/>
+						)
+					) : (
+						<>
+							{away ? (
+								<CheckAgain
+									dock="gone-dock"
+									disabled={pending}
+									onClick={onCheck}
+								/>
+							) : (
+								<StripAction
+									disabled={pending}
+									onClick={onContinue}
+									testId="gone-dock-continue"
+								>
+									{back ? "Continue" : "Continue in a new worktree"}
+								</StripAction>
+							)}
+							<StripAction
+								disabled={pending}
+								onClick={onStop}
+								testId="gone-dock-stop"
+							>
+								Stop
+							</StripAction>
+						</>
+					)
+				}
+			/>
+		</div>
+	);
+}
+
+/** One repository stopped the start. The saved first message runs again, with or without it. */
+export function RepoFailedDock({
+	roots,
+	onTryAgain,
+	onWithout,
+	onCheck,
+	pending = false,
+	error,
+}: {
+	roots?: Pick<ThreadRoots, "roots" | "canStartAgain">;
+	onTryAgain: () => void;
+	onWithout: (memberId: string) => void;
+	onCheck: () => void;
+	pending?: boolean;
+	error?: string | null;
+}) {
+	const cause = stopCause("repo_failed");
+	const failed = roots?.roots.find((r) => r.failure);
+	const others = roots?.roots.some((r) => r !== failed && !r.skipped);
+	return (
+		<div className="contents" data-testid="repo-failed-dock">
+			<Strip
+				status="blocked"
+				head={failed ? `Couldn't open ${failed.name}` : cause.head}
+				label={cause.name}
+				title={failed?.path ?? cause.next}
+				detail={
+					error ? (
+						<span className="text-danger" role="alert">
+							{error}
+						</span>
+					) : (
+						(failed?.failure && (
+							<span className="line-clamp-2 [overflow-wrap:anywhere]">
+								{failed.failure}
+							</span>
+						)) ||
+						(!roots && "Checking…")
+					)
+				}
+				actions={
+					!roots
+						? error && (
+								<CheckAgain
+									dock="repo-failed-dock"
+									disabled={pending}
+									onClick={onCheck}
+								/>
+							)
+						: roots.canStartAgain && (
+								<>
+									<StripAction
+										disabled={pending}
+										onClick={onTryAgain}
+										testId="repo-failed-dock-again"
+									>
+										Try again
+									</StripAction>
+									{failed && others && (
+										<StripAction
+											disabled={pending}
+											onClick={() => onWithout(failed.memberId)}
+											testId="repo-failed-dock-without"
+											aria-label={`Start without it: ${failed.name}`}
+										>
+											Start without it
+										</StripAction>
+									)}
+								</>
+							)
+				}
+			/>
+		</div>
+	);
 }

@@ -23,7 +23,7 @@ const env = await vi.hoisted(async () => {
 });
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { call as orpcCall } from "@orpc/server";
@@ -327,5 +327,26 @@ describe("repositories.runBase (#1239 PR D)", () => {
 		expect(base).toEqual({ workspace: "worktree", branch: "main", head: h2 });
 		expect(lookups.map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0, 0]);
 		lookups.forEach((spy) => spy.mockRestore());
+	});
+});
+
+describe("adding a project's folder again", () => {
+	it("keeps the folder-gone mark while the folder is gone, and clears it once the folder is back", async () => {
+		// A folder with no git keeps the name it was added by; git would name a repository its own way.
+		const dir = join(env.root, "w", "comes-back");
+		mkdirSync(dir, { recursive: true });
+		const added = await repos.addSource({ source: dir });
+		const at = new Date("2026-01-02T03:04:05Z");
+		await prisma.repository.update({ where: { id: added.id }, data: { missingAt: at } });
+		const away = `${dir}-away`;
+		renameSync(dir, away);
+
+		const again = await repos.addSource({ source: dir });
+		const whileGone = await prisma.repository.findUnique({ where: { id: added.id } });
+		renameSync(away, dir);
+		await repos.addSource({ source: dir });
+		const back = await prisma.repository.findUnique({ where: { id: added.id } });
+
+		expect([again.id, whileGone?.missingAt, back?.missingAt]).toEqual([added.id, at, null]);
 	});
 });

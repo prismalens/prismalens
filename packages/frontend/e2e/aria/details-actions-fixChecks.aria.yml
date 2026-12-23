@@ -1,0 +1,3 @@
+- text: "Primary: fixChecks"
+- button "Ask the agent to fix checks"
+- button "More Git actions"

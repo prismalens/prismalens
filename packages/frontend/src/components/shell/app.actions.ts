@@ -189,11 +189,11 @@ export const appPaneBrowser = define.action({
 
 export const appPaneKind = define.action({
 	id: "app.paneKind",
-	label: "Open the thread's project, incident or service",
+	label: "Open the thread's project or schedule",
 	icon: Layers,
 	keys: {
 		combo: "Alt+5",
-		label: "Open the project, incident or service pane",
+		label: "Open the project or schedule pane",
 		group: "Thread",
 	},
 	when: (f) => !!f.is?.paneKind,

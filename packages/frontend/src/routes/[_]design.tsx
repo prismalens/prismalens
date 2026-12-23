@@ -32,6 +32,7 @@ import { phoneGallery } from "@/design/gallery.phone";
 import { prGallery } from "@/design/gallery.pr";
 import { registryGallery } from "@/design/gallery.registry";
 import { settingsGallery } from "@/design/gallery.settings";
+import { stableGallery } from "@/design/gallery.stable";
 import { transcriptGallery } from "@/design/gallery.transcript";
 import { usageGallery } from "@/design/gallery.usage";
 import { pseudoLocalise } from "@/design/pseudo-loc";
@@ -48,22 +49,32 @@ export const Route = createFileRoute("/_design")({
 });
 
 /** Each lane adds its states to its own file, so lanes never edit this one (#1024). */
-const LANE_SECTIONS = [
-	...kitGallery,
-	...blocksGallery,
-	...composerGallery,
-	...panelGallery,
-	...appGallery,
-	...transcriptGallery,
-	...listGallery,
-	...attentionGallery,
-	...importGallery,
-	...prGallery,
-	...settingsGallery,
-	...usageGallery,
-	...phoneGallery,
-	...registryGallery,
-];
+const LANES = {
+	kit: kitGallery,
+	blocks: blocksGallery,
+	composer: composerGallery,
+	panel: panelGallery,
+	app: appGallery,
+	transcript: transcriptGallery,
+	list: listGallery,
+	attention: attentionGallery,
+	import: importGallery,
+	pr: prGallery,
+	settings: settingsGallery,
+	usage: usageGallery,
+	phone: phoneGallery,
+	registry: registryGallery,
+	stable: stableGallery,
+};
+const LANE_SECTIONS = Object.values(LANES).flat();
+
+/** `?lane=kit` draws one lane's file alone: a spec that drives a few states skips the rest's weight. */
+const laneOnly = (): (typeof LANE_SECTIONS)[number][] | null => {
+	const lane = new URLSearchParams(location.search).get("lane");
+	return lane && Object.hasOwn(LANES, lane)
+		? LANES[lane as keyof typeof LANES]
+		: null;
+};
 
 const NOW = Date.parse("2026-11-05T12:00:00Z");
 const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
@@ -72,7 +83,6 @@ const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
 const threadRow = (title: string, scheduled = false): ThreadRow =>
 	unitRow({
 		section: "active",
-		incident: null,
 		threads: [
 			{
 				id: `fixture-${title}`,
@@ -115,7 +125,7 @@ const ITEMS: TranscriptItem[] = [
 		key: "p2",
 		text: "The p99 rise follows `d37d888`, which dropped the index the list query uses.",
 	},
-	{ kind: "end", key: "e1", tone: "done", text: "Report ready", report: true },
+	{ kind: "end", key: "e1", tone: "done", text: "Answered" },
 ];
 
 function Gallery() {
@@ -152,6 +162,13 @@ function Complete({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
 }
 
 function Sections() {
+	const only = laneOnly();
+	if (only)
+		return only.map((s) => (
+			<Section key={s.id} id={s.id} title={s.title}>
+				{s.render()}
+			</Section>
+		));
 	return (
 		<>
 			<Section title="Thread rows: sidebar, then the Threads page">
@@ -195,19 +212,9 @@ function Sections() {
 				</div>
 			</Section>
 
-			<Section title="Transcript: a folded tool group and the report card">
+			<Section title="Transcript: a folded tool group">
 				<div className="h-[420px] rounded-pool bg-canvas">
-					<Transcript
-						items={ITEMS}
-						incidentId={null}
-						agent="The agent"
-						report={{
-							title: "Run 1 concluded: likely cause",
-							summary: "The p99 rise follows d37d888.",
-							stop: null,
-							lasting: null,
-						}}
-					/>
+					<Transcript items={ITEMS} agent="The agent" />
 				</div>
 			</Section>
 
@@ -242,7 +249,7 @@ function Sections() {
 					<Empty text="No threads yet." />
 					<Loading rows={3} />
 					<Problem text="This run did not load." onRetry={() => undefined} />
-					<Blank title="Add your first service" testId="gallery-blank">
+					<Blank title="Add your first project" testId="gallery-blank">
 						<p className="text-body text-text-2">One action fills this.</p>
 					</Blank>
 				</div>

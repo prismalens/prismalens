@@ -3,11 +3,9 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	browserState,
 	browserUrl,
 	guestPreferences,
 	isAppOrigin,
-	isGo,
 	trustedSender,
 	webUrl,
 } from "./browser.js";
@@ -19,7 +17,7 @@ describe("browserUrl", () => {
 		"http://localhost:3000/",
 		"http://10.0.0.5/health",
 		"http://[::1]:8080/",
-	])("opens %s, as T3 Code and Traycer do", (url) => {
+	])("opens %s", (url) => {
 		expect(browserUrl(url)?.href).toBe(new URL(url).href);
 	});
 
@@ -149,59 +147,11 @@ describe("trustedSender", () => {
 	});
 });
 
-describe("isGo", () => {
-	it("takes the four moves, a state request and a clear, nothing else", () => {
-		for (const g of ["back", "forward", "reload", "external", "state", "clear"])
-			expect(isGo(g)).toBe(true);
-		expect(isGo("close")).toBe(false);
-	});
-});
-
 describe("isAppOrigin", () => {
 	it("compares origins, not prefixes", () => {
 		const app = "http://127.0.0.1:3001";
 		expect(isAppOrigin("http://127.0.0.1:3001/settings", app)).toBe(true);
 		expect(isAppOrigin("http://127.0.0.1:3001.evil/", app)).toBe(false);
 		expect(isAppOrigin("not a url", app)).toBe(false);
-	});
-});
-
-describe("browserState", () => {
-	const none = { refused: null, popup: null, login: false };
-	const page = {
-		getURL: () => "https://example.com/",
-		getTitle: () => "Example",
-		isLoading: () => true,
-		navigationHistory: { canGoBack: () => true, canGoForward: () => false },
-	};
-
-	it("says a refusal before any view exists, with an idle page (#977)", () => {
-		expect(browserState(undefined, { ...none, refused: "file:///etc/passwd" })).toEqual({
-			url: "",
-			title: "",
-			canGoBack: false,
-			canGoForward: false,
-			loading: false,
-			refused: "file:///etc/passwd",
-			popup: null,
-			login: false,
-		});
-	});
-
-	it("answers null when there is no view and nothing was refused", () => {
-		expect(browserState(undefined, none)).toBeNull();
-	});
-
-	it("reads the page when there is a view, refusal or not", () => {
-		expect(browserState(page, { ...none, popup: "https://example.com/p" })).toEqual({
-			url: "https://example.com/",
-			title: "Example",
-			canGoBack: true,
-			canGoForward: false,
-			loading: true,
-			refused: null,
-			popup: "https://example.com/p",
-			login: false,
-		});
 	});
 });

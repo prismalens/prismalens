@@ -144,6 +144,8 @@ export const RepositorySchema = /* @__PURE__ */ lazySchema(() =>
 		plain: z.boolean(),
 		/** Where the project's next thread works; null is a new worktree (#1024). */
 		workIn: WorkInSchema.nullable().optional(),
+		/** Its folder was not on disk when last looked for. */
+		missing: z.boolean().optional(),
 		description: z.string().nullable(),
 		language: z.string().nullable(),
 		defaultBranch: z.string(),
@@ -258,13 +260,9 @@ const SubPathSchema = /* @__PURE__ */ lazySchema(() =>
 		),
 );
 
-/**
- * A folder or git URL; save validates it. With a service it becomes that service's primary
- * repo; without one it is a project on its own (#1020).
- */
+/** A folder or git URL; save validates it, and it becomes a project (#1020). */
 export const AddRepositorySourceSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		serviceId: z.string().uuid().optional(),
 		source: z.string().trim().min(1),
 		subPath: SubPathSchema.optional(),
 	}),
@@ -304,35 +302,6 @@ export const RemoveProjectScriptSchema = /* @__PURE__ */ lazySchema(() =>
 );
 
 // =============================================================================
-// SERVICE REPOSITORY JUNCTION SCHEMAS
-// =============================================================================
-
-export const ServiceRepositorySchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string().uuid(),
-		serviceId: z.string().uuid(),
-		repositoryId: z.string().uuid(),
-		subPath: z.string().nullable(),
-		isPrimary: z.boolean(),
-		createdAt: DateStringSchema,
-	}),
-);
-
-export const LinkRepositorySchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		serviceId: z.string().uuid(),
-		subPath: SubPathSchema.optional(),
-		isPrimary: z.boolean().optional(),
-	}),
-);
-
-export const RepositoryWithServicesSchema = /* @__PURE__ */ lazySchema(() =>
-	RepositorySchema.extend({
-		services: z.array(ServiceRepositorySchema).optional(),
-	}),
-);
-
-// =============================================================================
 // TYPE EXPORTS
 // =============================================================================
 
@@ -343,9 +312,4 @@ export type AddRepositorySourceInput = z.infer<
 >;
 export type SetRepositoryCredentialInput = z.infer<
 	typeof SetRepositoryCredentialSchema
->;
-export type ServiceRepository = z.infer<typeof ServiceRepositorySchema>;
-export type LinkRepositoryInput = z.infer<typeof LinkRepositorySchema>;
-export type RepositoryWithServices = z.infer<
-	typeof RepositoryWithServicesSchema
 >;

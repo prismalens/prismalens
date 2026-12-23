@@ -3,10 +3,10 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	spanText,
 	cadenceText,
 	formOf,
 	recurrenceOf,
-	serviceChoice,
 	type WhenForm,
 } from "./schedule-form";
 
@@ -68,14 +68,6 @@ describe("recurrenceOf (#979)", () => {
 	});
 });
 
-describe("serviceChoice (#984)", () => {
-	it("sends a new schedule to Services when there is no service, and waits while they load", () => {
-		expect(serviceChoice(undefined)).toBe("loading");
-		expect(serviceChoice([])).toBe("none");
-		expect(serviceChoice([{ id: "s1" }])).toBe("pick");
-	});
-});
-
 describe("cadenceText (#1101 bar 22.1)", () => {
 	const cron = (expr: string) => ({ type: "cron" as const, expr, timezone: "UTC" });
 	it.each([
@@ -97,3 +89,20 @@ describe("cadenceText (#1101 bar 22.1)", () => {
 	});
 });
 
+
+describe("an interval that is not a whole hour", () => {
+	const stored = { type: "interval" as const, everyMinutes: 15, anchorAt: "2026-10-30T00:00:00.000Z" };
+	it("opens in the dialog as 15 minutes and saves 15 minutes, not an hour", () => {
+		const f = formOf(stored, "UTC");
+		expect(f.everyHours).toBe(0.25);
+		expect(recurrenceOf(f, new Date("2026-10-30T12:40:00Z"))).toEqual(stored);
+	});
+	it.each([
+		[45, "45 minutes"],
+		[60, "1 hour"],
+		[90, "90 minutes"],
+		[360, "6 hours"],
+	])("a span of %i minutes reads %s", (m, text) => {
+		expect(spanText(m)).toBe(text);
+	});
+});

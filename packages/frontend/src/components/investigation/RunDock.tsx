@@ -93,6 +93,7 @@ export function RunDock({
 type Queued = {
 	key: string;
 	messageId?: string;
+	from?: string;
 	text: string;
 	attachments: AttachmentView[];
 };
@@ -191,6 +192,7 @@ function QueuedList({
 								word={`Queued ${n + 1} of ${shown.length}: waits for the agent's next pause`}
 							/>
 							<span dir="auto" className="min-w-0 flex-1 truncate text-text-2">
+								{m.from && <span className="text-text-3">{m.from}: </span>}
 								{text}
 							</span>
 							{m.attachments.length > 0 && (

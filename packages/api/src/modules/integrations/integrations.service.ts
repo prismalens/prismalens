@@ -8,22 +8,12 @@ import {
 	NotFoundException,
 	type OnModuleInit,
 } from "@nestjs/common";
-import type { ServiceIntegrationWithStatus } from "@prismalens/contracts";
-import {
-	type ParsedSourceCredential,
-	parseSourceCredential,
-} from "@prismalens/contracts/schemas";
-import type {
-	Connection,
-	Integration,
-	ServiceIntegration,
-} from "@prismalens/database";
+import type { Connection, Integration } from "@prismalens/database";
 import {
 	type AuthenticatedRequestFn,
 	AuthManager,
 	type AuthManagerDeps,
 	type AuthTemplate,
-	createAdapter,
 	getAllTemplates,
 	getTemplate,
 	isLegacyTemplateId,
@@ -59,44 +49,17 @@ import { CredentialsService } from "./crypto/credentials.service.js";
 import type {
 	CreateConnectionDto,
 	CreateIntegrationDto,
-	CreateServiceIntegrationDto,
 } from "./dto/create-connection.dto.js";
 import type {
 	UpdateConnectionDto,
 	UpdateIntegrationDto,
 } from "./dto/update-connection.dto.js";
 import { type HostToken, pickOf, readHostToken } from "./host-token.js";
-import {
-	type ErrorMarker,
-	errorMarker,
-	sourceAnswered,
-	sourceErrorKind,
-	sourceErrorSentence,
-	withShownAddress,
-} from "./source-query.js";
-import { sourceRequestFn } from "./source-request.js";
-import { readStored, type StoredState } from "./stored-credential.js";
-
-/** A source's stored credential, and whether one was saved at all (#848). */
-export type SourceCredentialRead = ParsedSourceCredential & {
-	state: StoredState;
-};
+import { errorMarker } from "./source-query.js";
 
 export interface ConnectionWithIntegration extends Connection {
 	integration: Integration;
 }
-
-export interface IntegrationContext {
-	type: string;
-	connectionId: string;
-	credentials: Record<string, unknown>;
-	config: Record<string, unknown>;
-	specUrl?: string | null;
-	serviceOverrides?: Record<string, unknown>;
-}
-
-/** Upper bound for connection queries — prevents unbounded result sets in single-tenant deployments */
-const MAX_CONNECTIONS_PER_QUERY = 1000;
 
 export interface TestConnectionResult {
 	success: boolean;
@@ -421,7 +384,6 @@ export class IntegrationsService implements OnModuleInit {
 			integration.templateId,
 			dto.connectionConfig,
 		);
-		checkSourceCredential(integration.templateId, dto.credentials);
 		const connection = await this.prisma.connection.create({
 			data: {
 				integrationId: dto.integrationId,
@@ -476,7 +438,6 @@ export class IntegrationsService implements OnModuleInit {
 
 		if (dto.status !== undefined) updateData.status = dto.status;
 		if (dto.credentials) {
-			checkSourceCredential(connection.integration.templateId, dto.credentials);
 			updateData.credentialsEnc = this.credentialsService.encrypt(
 				dto.credentials,
 			);
@@ -562,63 +523,6 @@ export class IntegrationsService implements OnModuleInit {
 		});
 	}
 
-	async connectionBaseUrl(connectionId: string): Promise<string | null> {
-		const conn = await this.prisma.connection.findUnique({
-			where: { id: connectionId },
-			select: { connectionConfigEnc: true },
-		});
-		return conn ? this.baseUrlOf(conn) : null;
-	}
-
-	/** The URL a URL-only source was added with; null when it has none. */
-	baseUrlOf(conn: {
-		connectionConfigEnc: Uint8Array | Buffer | null;
-	}): string | null {
-		if (!conn.connectionConfigEnc) return null;
-		try {
-			const config = this.credentialsService.decrypt<Record<string, unknown>>(
-				Buffer.from(conn.connectionConfigEnc),
-			);
-			return typeof config.baseUrl === "string" ? config.baseUrl : null;
-		} catch {
-			return null;
-		}
-	}
-
-	/** The credential a URL-addressed source sends (#848); a row saved before kinds is `none`. */
-	async sourceCredential(connectionId: string): Promise<SourceCredentialRead> {
-		const conn = await this.prisma.connection.findUnique({
-			where: { id: connectionId },
-			select: {
-				credentialsEnc: true,
-				integration: { select: { templateId: true } },
-			},
-		});
-		if (!conn)
-			return {
-				ok: false,
-				reason: "invalid",
-				message: "Connection not found",
-				state: "invalid",
-			};
-		try {
-			const stored = readStored(
-				conn.integration.templateId,
-				this.credentialsService.decrypt<unknown>(
-					Buffer.from(conn.credentialsEnc),
-				),
-			);
-			return { ...stored.credential, state: stored.state };
-		} catch {
-			return {
-				ok: false,
-				reason: "invalid",
-				message: "Saved credentials could not be read",
-				state: "invalid",
-			};
-		}
-	}
-
 	async testConnection(id: string): Promise<TestConnectionResult> {
 		const connection = await this.findConnectionById(id);
 		if (!connection) {
@@ -634,29 +538,12 @@ export class IntegrationsService implements OnModuleInit {
 		try {
 			const template = getTemplate(connection.integration.templateId);
 			let testResult: TestConnectionResult;
-			let marker: ErrorMarker = { kind: "failed" };
+			let kind: string = "failed";
 
 			if (template?.gitHost) {
 				testResult = await this.testGitHostToken(connection);
 				if (testResult.untested) return testResult;
-				marker = { kind: testResult.errorKind ?? "failed" };
-			} else if (template?.urlOnly && template.verify) {
-				const base = await this.connectionBaseUrl(id);
-				if (!base) {
-					testResult = { success: false, error: "Connection has no baseUrl" };
-				} else {
-					const res = await sourceRequestFn(
-						base,
-						await this.sourceCredential(id),
-					)(template.verify.method, template.verify.path);
-					testResult = res.ok
-						? { success: true }
-						: {
-								success: false,
-								error: sourceAnswered(base, res.status),
-							};
-					marker = { kind: "status", status: res.status };
-				}
+				kind = testResult.errorKind ?? "failed";
 			} else {
 				const verified = await this.getAuthManager().verifyConnection(id);
 				testResult = verified.error
@@ -673,9 +560,7 @@ export class IntegrationsService implements OnModuleInit {
 							? "CREDENTIALS_INVALID"
 							: "ERROR",
 					lastUsedAt: clock.date(),
-					lastErrorMessage: testResult.success
-						? null
-						: errorMarker(marker.kind, marker.status),
+					lastErrorMessage: testResult.success ? null : errorMarker(kind),
 					lastErrorAt: testResult.success ? null : clock.date(),
 					consecutiveErrors: testResult.success
 						? 0
@@ -686,24 +571,17 @@ export class IntegrationsService implements OnModuleInit {
 
 			const { errorKind: _kind, ...answer } = testResult;
 			return answer;
-		} catch (error) {
-			const template = getTemplate(connection.integration.templateId);
-			const caught: ErrorMarker = template?.urlOnly
-				? sourceErrorKind(error)
-				: { kind: "failed" };
-			const errorMessage =
-				sourceErrorSentence(caught, this.baseUrlOf(connection) ?? "") ??
-				"the check failed";
+		} catch {
 			await this.prisma.connection.update({
 				where: { id },
 				data: {
 					status: "ERROR",
-					lastErrorMessage: errorMarker(caught.kind, caught.status),
+					lastErrorMessage: errorMarker("failed"),
 					lastErrorAt: clock.date(),
 					consecutiveErrors: connection.consecutiveErrors + 1,
 				},
 			});
-			return { success: false, error: errorMessage };
+			return { success: false, error: "the check failed" };
 		}
 	}
 
@@ -917,313 +795,6 @@ export class IntegrationsService implements OnModuleInit {
 	}
 
 	// =========================================================================
-	// SERVICE INTEGRATIONS (Per-service overrides)
-	// =========================================================================
-
-	async createServiceIntegration(
-		dto: CreateServiceIntegrationDto,
-	): Promise<ServiceIntegration> {
-		const connection = await this.findConnectionById(dto.connectionId);
-		if (!connection) {
-			throw new NotFoundException("Connection not found");
-		}
-
-		const existing = await this.prisma.serviceIntegration.findUnique({
-			where: {
-				serviceId_connectionId: {
-					serviceId: dto.serviceId,
-					connectionId: dto.connectionId,
-				},
-			},
-		});
-
-		if (existing) {
-			throw new BadRequestException(
-				"A service integration override already exists for this connection",
-			);
-		}
-
-		return this.prisma.serviceIntegration.create({
-			data: {
-				serviceId: dto.serviceId,
-				connectionId: dto.connectionId,
-				config: dto.config ? JSON.stringify(dto.config) : null,
-				priority: dto.priority ?? 0,
-				isEnabled: dto.isEnabled ?? true,
-			},
-		});
-	}
-
-	async updateServiceIntegrationById(
-		id: string,
-		data: {
-			priority?: number;
-			config?: Record<string, unknown>;
-			isEnabled?: boolean;
-		},
-	): Promise<ServiceIntegration | null> {
-		const existing = await this.prisma.serviceIntegration.findUnique({
-			where: { id },
-		});
-		if (!existing) return null;
-
-		const updateData: Record<string, unknown> = {};
-		if (data.priority !== undefined) updateData.priority = data.priority;
-		if (data.isEnabled !== undefined) updateData.isEnabled = data.isEnabled;
-		if (data.config !== undefined)
-			updateData.config = JSON.stringify(data.config);
-
-		return this.prisma.serviceIntegration.update({
-			where: { id },
-			data: updateData,
-		});
-	}
-
-	/**
-	 * Gives the service's mappings priorities by their place, first highest, in one
-	 * transaction; null when an id is not one of its mappings or repeats. Selection
-	 * reads the same `priority` (#848 C5).
-	 */
-	async setServiceIntegrationOrder(
-		serviceId: string,
-		overrideIds: string[],
-	): Promise<ServiceIntegration[] | null> {
-		const found = await this.prisma.serviceIntegration.count({
-			where: { id: { in: overrideIds }, serviceId },
-		});
-		if (found !== overrideIds.length) return null;
-		return this.prisma.$transaction(
-			overrideIds.map((id, i) =>
-				this.prisma.serviceIntegration.update({
-					where: { id },
-					data: { priority: overrideIds.length - i },
-				}),
-			),
-		);
-	}
-
-	async deleteServiceIntegrationById(id: string): Promise<boolean> {
-		try {
-			await this.prisma.serviceIntegration.delete({ where: { id } });
-			return true;
-		} catch {
-			return false;
-		}
-	}
-
-	async getServiceIntegrationsWithStatus(
-		serviceId: string,
-	): Promise<ServiceIntegrationWithStatus[]> {
-		const activeConnections = await this.prisma.connection.findMany({
-			where: { status: "ACTIVE" },
-			include: { integration: true },
-			take: MAX_CONNECTIONS_PER_QUERY,
-		});
-
-		const serviceOverrides = await this.prisma.serviceIntegration.findMany({
-			where: { serviceId },
-			include: {
-				connection: {
-					include: { integration: true },
-				},
-			},
-		});
-
-		const overridesByConnectionId = new Map(
-			serviceOverrides.map((so) => [so.connectionId, so]),
-		);
-
-		const results: ServiceIntegrationWithStatus[] = [];
-
-		for (const conn of activeConnections) {
-			const template = getTemplate(conn.integration.templateId);
-			const override = overridesByConnectionId.get(conn.id);
-			const connectionConfig = conn.connectionConfigEnc
-				? this.credentialsService.decrypt<Record<string, unknown>>(
-						Buffer.from(conn.connectionConfigEnc),
-					)
-				: null;
-			let serviceConfig: Record<string, unknown> | null = null;
-			if (override?.config) {
-				try {
-					serviceConfig = JSON.parse(override.config) as Record<
-						string,
-						unknown
-					>;
-				} catch {
-					this.logger.warn(
-						`Invalid JSON in service integration config: ${override.id}`,
-					);
-				}
-			}
-
-			results.push({
-				connectionId: conn.id,
-				// Two connections of one type read apart by their own label (#831 walk 7).
-				connectionName: conn.label || conn.integration.label,
-				templateId: conn.integration.templateId,
-				templateName: template?.name ?? conn.integration.templateId,
-				category: template?.category ?? "unknown",
-				status: conn.status as
-					| "ACTIVE"
-					| "TOKEN_EXPIRED"
-					| "REFRESH_FAILED"
-					| "CREDENTIALS_INVALID"
-					| "REVOKED"
-					| "ERROR",
-				isGlobal: true,
-				hasOverride: !!override,
-				overrideId: override?.id,
-				priority: override?.priority,
-				globalConfig: withShownAddress(connectionConfig),
-				serviceConfig: withShownAddress(serviceConfig),
-				effectiveConfig: withShownAddress(serviceConfig ?? connectionConfig),
-			});
-		}
-
-		return results;
-	}
-
-	async findServiceIntegrations(serviceId: string): Promise<
-		(ServiceIntegration & {
-			connection: ConnectionWithIntegration;
-		})[]
-	> {
-		return this.prisma.serviceIntegration.findMany({
-			where: { serviceId, isEnabled: true },
-			include: {
-				connection: {
-					include: { integration: true },
-				},
-			},
-			orderBy: { priority: "desc" },
-		});
-	}
-
-	// =========================================================================
-	// INTEGRATION CONTEXT FOR WORKER
-	// =========================================================================
-
-	async getIntegrationsForService(
-		serviceId?: string,
-	): Promise<IntegrationContext[]> {
-		const contexts: IntegrationContext[] = [];
-
-		const activeConnections = await this.prisma.connection.findMany({
-			where: { status: "ACTIVE" },
-			include: { integration: true },
-			take: MAX_CONNECTIONS_PER_QUERY,
-		});
-
-		for (const conn of activeConnections) {
-			const template = getTemplate(conn.integration.templateId);
-
-			if (!template) continue;
-			const credentials = this.credentialsService.decrypt<
-				Record<string, unknown>
-			>(Buffer.from(conn.credentialsEnc));
-
-			const config = conn.connectionConfigEnc
-				? this.credentialsService.decrypt<Record<string, unknown>>(
-						Buffer.from(conn.connectionConfigEnc),
-					)
-				: {};
-
-			contexts.push({
-				type:
-					createAdapter(conn.integration.templateId)?.name ??
-					conn.integration.templateId,
-				connectionId: conn.id,
-				credentials,
-				config,
-			});
-		}
-
-		if (serviceId) {
-			const serviceIntegrations = await this.findServiceIntegrations(serviceId);
-
-			for (const si of serviceIntegrations) {
-				const existingIndex = contexts.findIndex(
-					(c) => c.connectionId === si.connectionId,
-				);
-
-				let serviceOverrides: Record<string, unknown> | undefined;
-				if (si.config) {
-					try {
-						serviceOverrides = JSON.parse(si.config) as Record<string, unknown>;
-					} catch {
-						this.logger.warn(
-							`Invalid JSON in service integration config: ${si.id}`,
-						);
-					}
-				}
-
-				if (existingIndex >= 0) {
-					contexts[existingIndex] = {
-						...contexts[existingIndex],
-						serviceOverrides,
-					};
-				} else {
-					const credentials = this.credentialsService.decrypt<
-						Record<string, unknown>
-					>(Buffer.from(si.connection.credentialsEnc));
-					const config = si.connection.connectionConfigEnc
-						? this.credentialsService.decrypt<Record<string, unknown>>(
-								Buffer.from(si.connection.connectionConfigEnc),
-							)
-						: {};
-
-					contexts.push({
-						type:
-							createAdapter(si.connection.integration.templateId)?.name ??
-							si.connection.integration.templateId,
-						connectionId: si.connectionId,
-						credentials,
-						config,
-						serviceOverrides,
-					});
-				}
-			}
-		}
-
-		return contexts;
-	}
-
-	async getIntegrationsByConnectionIds(
-		connectionIds: string[],
-	): Promise<IntegrationContext[]> {
-		if (connectionIds.length === 0) return [];
-
-		const connections = await this.prisma.connection.findMany({
-			where: {
-				id: { in: connectionIds },
-				status: "ACTIVE",
-			},
-			include: { integration: true },
-		});
-
-		return connections.map((conn) => {
-			const credentials = this.credentialsService.decrypt<
-				Record<string, unknown>
-			>(Buffer.from(conn.credentialsEnc));
-			const config = conn.connectionConfigEnc
-				? this.credentialsService.decrypt<Record<string, unknown>>(
-						Buffer.from(conn.connectionConfigEnc),
-					)
-				: {};
-
-			return {
-				type:
-					createAdapter(conn.integration.templateId)?.name ??
-					conn.integration.templateId,
-				connectionId: conn.id,
-				credentials,
-				config,
-			};
-		});
-	}
-
-	// =========================================================================
 	// DELETION IMPACT PREVIEW
 	// =========================================================================
 
@@ -1234,7 +805,6 @@ export class IntegrationsService implements OnModuleInit {
 				connections: {
 					include: {
 						repositories: { select: { id: true, fullName: true } },
-						serviceMappings: { include: { service: true } },
 					},
 				},
 			},
@@ -1250,7 +820,6 @@ export class IntegrationsService implements OnModuleInit {
 			where: { id: connectionId },
 			include: {
 				repositories: { select: { id: true, fullName: true } },
-				serviceMappings: { include: { service: true } },
 			},
 		});
 
@@ -1265,18 +834,9 @@ export class IntegrationsService implements OnModuleInit {
 			id: string;
 			integration?: { label: string } | null;
 			repositories: Array<{ id: string; fullName: string }>;
-			serviceMappings: Array<{
-				service: { id: string; name: string };
-			}>;
 		}>,
 	) {
 		const repos = new Map<string, { id: string; fullName: string }>();
-		type ImpactType = "integration_override_lost";
-		const affectedMap = new Map<
-			string,
-			{ id: string; name: string; impact: ImpactType }
-		>();
-
 		for (const conn of connections) {
 			for (const repo of [
 				...conn.repositories,
@@ -1286,16 +846,6 @@ export class IntegrationsService implements OnModuleInit {
 					id: repo.id,
 					fullName: shownRepoName("url", repo.fullName),
 				});
-
-			for (const sm of conn.serviceMappings) {
-				if (!affectedMap.has(`${sm.service.id}:integration_override_lost`)) {
-					affectedMap.set(`${sm.service.id}:integration_override_lost`, {
-						id: sm.service.id,
-						name: sm.service.name,
-						impact: "integration_override_lost",
-					});
-				}
-			}
 		}
 
 		return {
@@ -1304,7 +854,6 @@ export class IntegrationsService implements OnModuleInit {
 				label: c.integration?.label ?? String(c.id).slice(0, 8),
 			})),
 			repositories: [...repos.values()],
-			affectedServices: Array.from(affectedMap.values()),
 		};
 	}
 }
@@ -1345,19 +894,4 @@ async function releaseRepositories(
 				data: { metadata: JSON.stringify(meta) },
 			});
 		}
-}
-
-/** A source with credential kinds refuses an unknown, malformed or not-yet-supported kind by name. */
-function checkSourceCredential(
-	templateId: string,
-	credentials: Record<string, string>,
-): void {
-	const kinds = getTemplate(templateId)?.credentialKinds;
-	if (!kinds) return;
-	const parsed = parseSourceCredential(credentials);
-	if (!parsed.ok) throw new BadRequestException(parsed.message);
-	if (!kinds.includes(parsed.credential.kind))
-		throw new BadRequestException(
-			`This source does not take ${parsed.credential.kind} credentials.`,
-		);
 }

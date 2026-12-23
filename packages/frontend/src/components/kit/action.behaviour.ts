@@ -21,7 +21,6 @@ export const action = define.behaviour({
 		"checkpoint-fresh-attempt",
 		"refreshes",
 		"submit-once",
-		"link-retry",
 		"saved-status",
 	],
 	lint: "L12",

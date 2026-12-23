@@ -26,15 +26,6 @@ vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
 	useUpdateTreeSettings: () => ({ mutate: updateSpy, isPending: false }),
 }));
 
-const browserUpdateSpy = vi.fn();
-vi.mock("@/lib/api/hooks/use-browser-orpc", () => ({
-	useBrowserSettings: () => ({ data: { agentBrowser: true } }),
-	useUpdateBrowserSettings: () => ({
-		mutate: browserUpdateSpy,
-		isPending: false,
-	}),
-}));
-
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => mockOperator,
 }));
@@ -153,7 +144,6 @@ beforeEach(() => {
 	document.body.appendChild(container);
 	root = createRoot(container);
 	updateSpy.mockClear();
-	browserUpdateSpy.mockClear();
 	mockTreeSettings = {
 		agentsStartThreads: "ask",
 		children: 4,
@@ -254,26 +244,5 @@ describe("AgentThreadsSettings", () => {
 			allow: "Allowed within limits",
 			never: "Never",
 		});
-	});
-
-	it("shows Agents can use the browser switched on, and turning it off saves false (#1061)", async () => {
-		await act(async () => {
-			root.render(<AgentThreadsGroup />);
-		});
-		const row = container.querySelector('[data-testid="agent-browser-row"]');
-		expect(row?.textContent).toContain("Agents can use the browser");
-		// The row's line changed when the per-site ask went (79de724ca);
-		// 729edb0d1 makes it the label's hint, not a ? button.
-		expect(
-			row
-				?.querySelector('[data-testid="setting-about"]')
-				?.getAttribute("aria-description"),
-		).toBe("Its own profile; take control any time");
-		const toggle = container.querySelector(
-			'[data-testid="agent-browser"]',
-		) as HTMLButtonElement;
-		expect(toggle.getAttribute("aria-checked")).toBe("true");
-		await act(async () => toggle.click());
-		expect(browserUpdateSpy).toHaveBeenCalledWith(false);
 	});
 });

@@ -5,7 +5,7 @@ import {
 	type MarkProps,
 	ProjectMarkView,
 } from "@/components/shared/ProjectMarkView";
-import { useHostImages } from "@/lib/api/hooks/use-app-settings-orpc";
+import { useHostImages } from "@/lib/api/hooks/use-sources-orpc";
 
 export {
 	monogramOf,

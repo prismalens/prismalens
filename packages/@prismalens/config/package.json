@@ -49,9 +49,9 @@
 			"types": "./dist/mcp.d.ts",
 			"import": "./dist/mcp.js"
 		},
-		"./integrations": {
-			"types": "./dist/integrations.d.ts",
-			"import": "./dist/integrations.js"
+		"./desktop-browser": {
+			"types": "./dist/desktop-browser.d.ts",
+			"import": "./dist/desktop-browser.js"
 		},
 		"./investigation": {
 			"types": "./dist/investigation.d.ts",

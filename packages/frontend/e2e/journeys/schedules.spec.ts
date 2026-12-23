@@ -5,19 +5,16 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
 
-/** A workspace with no schedules of its own and no service, over the real API. */
+/** A workspace with no schedules of its own, over the real API. */
 async function emptyWorkspace(page: Page) {
-	for (const [path, key] of [
-		[/\/api\/schedules(\?.*)?$/, "schedules"],
-		[/\/api\/services(\?.*)?$/, "data"],
-	] as const)
-		await page.route(path, async (route) => {
-			if (route.request().method() !== "GET") return route.continue();
-			const res = await route.fetch();
-			const body = await res.json();
-			body[key] = [];
-			await route.fulfill({ response: res, json: body });
+	await page.route(/\/api\/schedules(\?.*)?$/, async (route) => {
+		if (route.request().method() !== "GET") return route.continue();
+		const res = await route.fetch();
+		await route.fulfill({
+			response: res,
+			json: { ...(await res.json()), schedules: [] },
 		});
+	});
 }
 
 /** #979 - Search opens the schedules list (#1020), and a schedule opens its history. */
@@ -25,17 +22,13 @@ test.describe("#979 - schedules", () => {
 	test("Search opens the Schedules list, and a row opens that schedule's history", async ({
 		page,
 	}) => {
-		const services = await page.request.get("/api/services");
-		const serviceId = ((await services.json()) as { data: { id: string }[] })
-			.data[0]?.id;
-		expect(serviceId).toBeDefined();
 		const name = `Journey check ${Date.now()}`;
 		const created = await page.request.post("/api/schedules", {
 			data: {
 				name,
-				serviceId,
+				serviceId: null,
 				runbook: null,
-				brief: "Check the service health",
+				brief: "Check the checkout",
 				recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 				harness: "opencode",
 				model: null,
@@ -63,7 +56,7 @@ test.describe("#979 - schedules", () => {
 		await page.request.delete(`/api/schedules/${id}`);
 	});
 
-	test("with no schedule of its own the page has one New schedule, and with no service a schedule is about no project", async ({
+	test("with no schedule of its own the page has one New schedule, and a new schedule is about no project", async ({
 		page,
 	}) => {
 		await emptyWorkspace(page);
@@ -88,11 +81,11 @@ test.describe("#979 - schedules", () => {
 		await expect(
 			dialog.getByRole("button", { name: "Create schedule" }),
 		).toBeDisabled();
-		// A services read still in flight must not outlive the test's routes.
+		// A schedules read still in flight must not outlive the test's routes.
 		await page.unrouteAll({ behavior: "ignoreErrors" });
 	});
 
-	test("a schedule is a saved composer: no project, Report off, Wait for me (#1020)", async ({
+	test("a schedule is a saved composer: no project, no Report toggle, Wait for me (#1020)", async ({
 		page,
 	}) => {
 		await page.goto("/settings?tab=triggers");
@@ -106,11 +99,7 @@ test.describe("#979 - schedules", () => {
 			box.locator("xpath=ancestor::form").getByTestId("access-chip"),
 		).toBeVisible();
 		await box.fill("Summarise what changed this week");
-		await dialog.getByTestId("schedule-report").click();
-		await expect(dialog.getByTestId("schedule-report")).toHaveAttribute(
-			"aria-pressed",
-			"false",
-		);
+		await expect(dialog.getByTestId("schedule-report")).toHaveCount(0);
 		await dialog.getByTestId("schedule-asks-wait").click();
 		await dialog.getByRole("button", { name: "Create schedule" }).click();
 		await expect(dialog).toBeHidden();
@@ -121,17 +110,14 @@ test.describe("#979 - schedules", () => {
 				id: string;
 				name: string;
 				subject: string;
-				report: boolean;
 				whenAsks: string;
-				serviceId: string | null;
 			}>
 		).find((s) => s.name === name);
 		expect(made).toMatchObject({
 			subject: "none",
-			report: false,
 			whenAsks: "wait",
-			serviceId: null,
 		});
+		expect(made).not.toHaveProperty("serviceId");
 		await expect(page.getByText("No project").first()).toBeVisible();
 		await page.request.delete(`/api/schedules/${made?.id}`);
 	});

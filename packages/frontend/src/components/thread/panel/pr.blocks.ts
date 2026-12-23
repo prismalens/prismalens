@@ -19,4 +19,15 @@ export const checkExcerptBlock = define.block<CheckExcerptData>({
 	source: (d) => ({ kind: "log", name: d.name }),
 	marks: ["checks"],
 	states: { default: "block-check-excerpt", phone: "block-check-excerpt" },
+	data: ["threads.prCheckLog", "threads.prCheckLogFull"],
+	words: {},
+	why: {
+		line: "A failing check's log is read in the panel, as the code host returned it, so you can see why it failed without leaving the thread.",
+		issue: 1176,
+	},
+	tests: [
+		"src/components/thread/panel/PrView.test.tsx",
+		"src/components/thread/panel/PullRequests.test.tsx",
+		"e2e/sim/thread-panel-a.spec.ts",
+	],
 });

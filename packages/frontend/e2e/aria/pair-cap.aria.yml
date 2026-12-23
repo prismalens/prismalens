@@ -1,0 +1,16 @@
+- 'heading "Pair cap reached: held on both threads, woke nothing" [level=2]'
+- paragraph:
+  - text: Messaged
+  - link "Check the orders index":
+    - /url: /threads/00000000-0000-4000-8000-0000000000c1
+  - text: /\d+:\d+/
+- paragraph: Check whether orders_created_at still exists on the primary.
+- status: "Message loop stopped. This message and later ones stay unread: these two threads reached today's message cap"
+- paragraph:
+  - text: From
+  - link "Check the orders index":
+    - /url: /threads/00000000-0000-4000-8000-0000000000c1
+  - text: /\d+:\d+/
+- paragraph: /The index is gone on the primary since \d+:\d+\. The list query now scans [\d,.]+[bkmBKM]+ rows; p99 went from \d+ ms to 1\.9 s\. Recreating it concurrently takes about 6 minutes\./
+- button "Show all"
+- status: "Message loop stopped. This message woke nothing: these two threads reached today's message cap"

@@ -1,0 +1,5 @@
+- heading "A thread opened at its first unseen event" [level=2]
+- paragraph: Starting with the call sites in billing.
+- text: /2 new since \d+:\d+/
+- paragraph: /Moved \d+ call sites to the new helper\./
+- paragraph: "/Done: retries now back off with jitter, and all \\d+ tests pass\\./"

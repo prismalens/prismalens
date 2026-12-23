@@ -27,7 +27,7 @@ import { CODE_HOSTS } from "./registry.js";
 import { CONTRACT_FIXTURES } from "./__fixtures__/contract.js";
 
 const req = (impl: typeof fetch, base: string) =>
-	sourceRequestFn(base, { ok: true, credential: { kind: "none" } }, {
+	sourceRequestFn(base, { kind: "none" }, {
 		fetchImpl: impl,
 		maxRedirects: 0,
 		maxBytes: 1024 * 1024,

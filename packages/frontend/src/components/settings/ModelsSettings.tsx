@@ -3,9 +3,9 @@
 
 import type { HarnessId } from "@prismalens/config/harness";
 import {
-	smallestModel,
 	THREAD_TITLE_LENGTH,
 	type ThreadTitleSettings,
+	titleModelOf,
 } from "@prismalens/contracts";
 import { ModelChip, useAgentChoice } from "@/components/agent/AgentPicker";
 import { settingOf } from "@/components/kit/registry";
@@ -134,7 +134,7 @@ export function ThreadTitleOptions() {
 	const chosen = harness
 		? current.models?.[harness.id as HarnessId]
 		: undefined;
-	const small = harness ? smallestModel(harness.models.entries) : null;
+	const small = harness ? titleModelOf(harness.models) : null;
 	return (
 		<SettingGroup
 			title={settingOf("models.threadTitles").label}
@@ -163,7 +163,7 @@ export function ThreadTitleOptions() {
 					<ModelChip
 						harness={harness}
 						model={chosen ?? ""}
-						emptyName={small ? "Smallest" : "None listed"}
+						emptyName={small ? "Smallest" : "None"}
 						side="bottom"
 						disabled={busy || !on}
 						onPick={(h, model) =>

@@ -5,12 +5,17 @@ import {
 	ACCESS_LEVELS,
 	type AccessLevel,
 	DEFAULT_ACCESS_LEVEL,
+	HARNESS_REGISTRY,
 	type HarnessId,
+	type LevelInForce,
+	levelInForce,
 	NO_MODE_KEY,
 	resolveAccess,
+	supportedLevels,
 } from "@prismalens/config/harness";
 import {
 	ACCESS_LEVEL_LABEL,
+	ACCESS_LEVEL_LINE,
 	type AxisSource,
 	type HarnessStatus,
 	NO_SANDBOX,
@@ -93,4 +98,75 @@ export function permissionLine(
 export function agentNote(h: HarnessStatus): string | null {
 	const note = agentFacts(h.id)?.ownSettingsNote;
 	return note ? note(h.checked ? { modes: h.checked.modes } : null) : null;
+}
+
+/** The row note on a level the agent holds only by PrismaLens answering its asks. */
+export const ASKS_NOTE = "Applies when this agent asks.";
+
+const offeredModes = (h: HarnessStatus) => h.checked?.modes ?? null;
+
+/** The levels this agent holds, from the modes its last check listed. */
+export function levelsOffered(h: HarnessStatus | undefined): AccessLevel[] {
+	return h && HARNESS_REGISTRY[harnessId(h)]
+		? supportedLevels(harnessId(h), offeredModes(h))
+		: [...ACCESS_LEVELS];
+}
+
+/** The level a run at `level` holds: itself, or a narrower one; null when none is offered. */
+export function levelHeld(
+	h: HarnessStatus | undefined,
+	level: AccessLevel,
+): LevelInForce | null {
+	if (!h || !HARNESS_REGISTRY[harnessId(h)])
+		return { asked: level, level, enforcement: "native", lowered: false };
+	return levelInForce(harnessId(h), level, offeredModes(h));
+}
+
+/** Why the chip shows a different level than the one stored; null when it runs as stored. */
+export function heldLine(
+	h: HarnessStatus | undefined,
+	level: AccessLevel,
+): string | null {
+	const held = levelHeld(h, level);
+	if (held && !held.lowered) return null;
+	return `${h?.label ?? "This agent"} doesn't offer ${ACCESS_LEVEL_LABEL[level]} here`;
+}
+
+/** Settings' line on a stored level the agent lacks: what runs instead, or that nothing can. */
+export function inForceLine(
+	h: HarnessStatus | undefined,
+	level: AccessLevel,
+): string | null {
+	const lacks = heldLine(h, level);
+	if (!lacks) return null;
+	const held = levelHeld(h, level);
+	return held
+		? `${lacks}, so it runs at ${ACCESS_LEVEL_LABEL[held.level]}.`
+		: `${lacks}, nor any narrower level, so a run stops before it starts.`;
+}
+
+/** Settings' line on a level held only by answering the agent's asks; null when its own mode holds it. */
+export function asksLine(
+	h: HarnessStatus | undefined,
+	level: AccessLevel,
+): string | null {
+	const held = levelHeld(h, level);
+	return held?.enforcement === "asks"
+		? `${ACCESS_LEVEL_LABEL[held.level]} applies when this agent asks.`
+		: null;
+}
+
+/** A level's row words, with {@link ASKS_NOTE} where only answered asks hold it. */
+export function levelLine(
+	h: HarnessStatus | undefined,
+	level: AccessLevel,
+): string {
+	const asks =
+		levelHeld(h, level)?.enforcement === "asks" ||
+		(!!h &&
+			!!HARNESS_REGISTRY[harnessId(h)] &&
+			resolveAccess(harnessId(h), level).enforcement === "asks");
+	return asks
+		? `${ACCESS_LEVEL_LINE[level]} ${ASKS_NOTE}`
+		: ACCESS_LEVEL_LINE[level];
 }

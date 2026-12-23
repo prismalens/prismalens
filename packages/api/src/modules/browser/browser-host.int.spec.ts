@@ -157,7 +157,8 @@ describe("BrowserHostService.resize", () => {
 			expect(dimensions.result.value).toEqual([500, 360]);
 			const live = {
 				...stale,
-				data: "live-frame",
+				// A frame is emitted only when its JPEG is the size it is labelled.
+				data: resizedFrame.data,
 				sessionId: 1,
 				metadata: { deviceWidth: 500, deviceHeight: 360 },
 			};
@@ -167,7 +168,7 @@ describe("BrowserHostService.resize", () => {
 			});
 			expect(await nextEvent(stream1, (e) => e.kind === "frame")).toEqual({
 				kind: "frame",
-				data: "live-frame",
+				data: resizedFrame.data,
 				width: 500,
 				height: 360,
 			});

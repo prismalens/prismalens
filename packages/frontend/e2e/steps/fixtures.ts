@@ -13,15 +13,10 @@ import {
 	releaseDir,
 	releaseRun,
 } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { hideQueryDevtools } from "../journeys/live-stream-fixtures";
 import { markRows, removeRowsSince } from "./stack-rows";
 
 interface Fixtures {
-	alertmanager: FakeAlertmanager;
 	/** Alert names are unique per scenario so parallel scenarios never see each other's. */
 	unique: (name: string) => string;
 	/** The fake agents on the servers' PATH; put back as they were after the scenario. */
@@ -81,12 +76,6 @@ export const test = base.extend<Fixtures & { isolated: undefined }>({
 			})
 			.catch(() => null);
 		removeRowsSince(before, testInfo.titlePath.join(" › "));
-	},
-	// biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
-	alertmanager: async ({}, use) => {
-		const am = await startFakeAlertmanager();
-		await use(am);
-		await am.close();
 	},
 	agents: async ({ page }, use) => {
 		const extra = new Set<string>();

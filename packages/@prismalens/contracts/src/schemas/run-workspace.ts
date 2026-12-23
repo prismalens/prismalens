@@ -43,6 +43,27 @@ const CopyInPathSchema = /* @__PURE__ */ lazySchema(() =>
 		),
 );
 
+/** Only what git accepts in any position, so a prefix and a slug always make a valid branch. Empty uses `pl`. */
+export const BranchPrefixSchema = /* @__PURE__ */ lazySchema(() =>
+	z
+		.string()
+		.trim()
+		.max(60)
+		.transform((p) => p.replace(/^\/+|\/+$/g, ""))
+		.refine(
+			(p) =>
+				!p ||
+				p
+					.split("/")
+					.every(
+						(s) =>
+							/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(s) &&
+							!/\.\.|\.$|\.lock$/i.test(s),
+					),
+			"Letters, numbers, dots, dashes and slashes, as git allows in a branch name",
+		),
+);
+
 const LocationSchema = /* @__PURE__ */ lazySchema(() =>
 	z
 		.string()
@@ -66,6 +87,8 @@ export const RunWorkspaceSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		copyIn: z.array(CopyInPathSchema).max(50),
 		submodules: z.enum(["skip", "top-level", "recursive"]),
 		branch: z.enum(["detached", "named"]),
+		/** What a branch PrismaLens names starts with; empty is `pl`. */
+		branchPrefix: BranchPrefixSchema,
 	}),
 );
 export type RunWorkspaceSettings = z.infer<typeof RunWorkspaceSettingsSchema>;
@@ -79,6 +102,7 @@ export const DEFAULT_RUN_WORKSPACE_SETTINGS: RunWorkspaceSettings = {
 	copyIn: [],
 	submodules: "skip",
 	branch: "detached",
+	branchPrefix: "",
 };
 
 /** A service's own fields; an absent one reads "From global settings". */
@@ -113,27 +137,6 @@ export type RunWorkspaceGlobal = z.infer<typeof RunWorkspaceGlobalSchema>;
 export const UpdateRunWorkspaceCopiesSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		location: LocationSchema.nullable(),
-	}),
-);
-
-export const ServiceWorkspaceSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		serviceId: z.string(),
-		override: RunWorkspaceOverrideSchema,
-		/** What a run of this service gets. */
-		effective: RunWorkspaceSettingsSchema,
-		/** Fields that read "From global settings". */
-		inherited: z.array(z.string()),
-		canEdit: z.boolean(),
-	}),
-);
-export type ServiceWorkspace = z.infer<typeof ServiceWorkspaceSchema>;
-
-export const UpdateServiceWorkspaceSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		serviceId: z.string(),
-		/** The whole override; a field left out inherits. */
-		override: RunWorkspaceOverrideSchema,
 	}),
 );
 

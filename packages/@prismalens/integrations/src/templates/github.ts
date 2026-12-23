@@ -1,31 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PermissionRequirement } from "@prismalens/config/integrations";
 import type { AuthTemplate } from "../types.js";
 
 // =============================================================================
-// GitHub PAT — user-scoped token permissions. Unlisted since 0.5.1: saved rows
+// GitHub PAT — unlisted: saved rows
 // keep cloning as a git host token for github.com or their GHES host (#673).
 // =============================================================================
-
-const githubTokenPermissions: PermissionRequirement[] = [
-	{
-		key: "read:org",
-		reason: "List organizations the user belongs to",
-		capabilities: ["vcs:list_orgs"],
-	},
-	{
-		key: "repo",
-		reason: "Access repositories for code analysis",
-		capabilities: ["vcs:list_repos", "vcs:read_file"],
-	},
-	{
-		key: "repo:status",
-		reason: "Read commit/CI statuses",
-		capabilities: ["vcs:read_commit_status"],
-	},
-];
 
 export const githubToken: AuthTemplate = {
 	id: "github-token",
@@ -67,7 +48,6 @@ export const githubToken: AuthTemplate = {
 				"For GitHub Enterprise Server, use https://your-domain.com/api/v3",
 		},
 	],
-	requiredPermissions: githubTokenPermissions,
 	authenticate: {
 		headers: { Authorization: "Bearer {{apiKey}}" },
 	},

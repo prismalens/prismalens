@@ -1,0 +1,8 @@
+- 'heading "Composer''s agent setup: Installed, never checked: Check now" [level=2]'
+- region "Set up OpenCode":
+  - status: OpenCode has not been checked on this computer yet.
+  - button "Close setup"
+  - paragraph: Press Check now. If it asks for a sign-in, run this in a terminal, then check again.
+  - code: opencode login
+  - button "Copy command"
+  - button "Check now"

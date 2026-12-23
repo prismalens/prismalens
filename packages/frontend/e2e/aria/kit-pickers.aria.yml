@@ -1,0 +1,14 @@
+- 'heading "Kit: composer pickers" [level=2]'
+- text: The composer's row, closed; the last one locked
+- 'button "Model: Opus 5.5"'
+- 'button "Effort: High"'
+- 'button "Permission: Default"'
+- 'button "Permission: Plan" [disabled]'
+- text: Model, with search
+- 'button "Model: Opus 5.5"'
+- text: Effort
+- 'button "Effort: High"'
+- text: Model with agent rail and stars
+- 'button "Model: Opus 5.5"'
+- text: The agent's own modes
+- 'button "Permission: Default"'

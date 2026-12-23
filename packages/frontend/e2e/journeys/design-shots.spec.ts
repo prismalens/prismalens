@@ -7,7 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import { ensureService, LIVE, visit } from "../steps/product";
+import { visit } from "../steps/product";
 import { designChat, fresh as it, waitForChat } from "./design-chat";
 
 /**
@@ -163,13 +163,10 @@ it("design shots D2", async ({ page, agents }) => {
 	await shots("first-run", "/new", "telemetry-consent");
 	await page.unrouteAll();
 
-	const service = await ensureService(page, LIVE);
 	await page.request.put("/api/settings/telemetry", {
 		data: { choice: "off" },
 	});
 
-	await shots("services", "/services", "services-page");
-	await shots("service-detail", `/services/${service}`, "service-page");
 	await shots("settings-agent", "/settings?tab=agent", "harness-settings");
 	await shots("settings-usage", "/settings?tab=telemetry", "telemetry-switch");
 });

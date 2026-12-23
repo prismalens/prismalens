@@ -96,8 +96,8 @@ export type AskPermissionOption = z.infer<typeof AskPermissionOptionSchema>;
 
 /**
  * Why the run showed a permission ask instead of answering it: its level asks first, the level
- * asks before commands and other non-edits, Auto's review left it to the person, Wait for me holds it, the run is unattended, or
- * the agent offered no way to allow it (#1193).
+ * asks before commands and other non-edits, Auto's review left it to the person, Wait for me holds it, the run is unattended,
+ * a read names a credential file, or the agent offered no way to allow it (#1193).
  */
 export const ASK_WHYS = [
 	"level",
@@ -106,6 +106,7 @@ export const ASK_WHYS = [
 	"wait_for_me",
 	"unattended",
 	"no_allow_option",
+	"credential",
 ] as const;
 export type AskWhy = (typeof ASK_WHYS)[number];
 

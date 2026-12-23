@@ -95,23 +95,35 @@ function cap(/** @type {Parameters<typeof setFakeCapability>[0]} */ name, on) {
 }
 
 async function reportCase() {
-	const incident = await api("/incidents", {
+	const { selection } = await api("/settings/harnesses");
+	const schedule = await api("/schedules", {
 		method: "POST",
 		body: {
-			title: `Session boundaries ${Date.now()}`,
-			description: `fake-session:${SESSION}`,
-			severity: "high",
+			name: `Session boundaries ${Date.now()}`,
+			serviceId: null,
+			repositoryId: null,
+			runbook: null,
+			brief: `fake-session:${SESSION}`,
+			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
+			harness: selection.harness,
+			model: null,
+			effort: null,
+			accessLevel: null,
+			whenAsks: "decide",
+			missedPolicy: "run_once",
+			catchUpMinutes: 60,
 		},
 	});
-	const { investigationId: id } = await api(
-		`/incidents/${incident.id}/investigate`,
-		{
-			method: "POST",
-			body: {},
-		},
-	);
-	threads.add(id);
-	await ended(id);
+	// The schedule exists only to start this run; it goes once the run ends.
+	let id;
+	try {
+		const tick = await api(`/schedules/${schedule.id}/run`, { method: "POST" });
+		id = tick.run.id;
+		threads.add(id);
+		await ended(id);
+	} finally {
+		await api(`/schedules/${schedule.id}`, { method: "DELETE" });
+	}
 	const evs = await events(api, id);
 	const first = evs.find((e) => e.kind === "session_opened");
 	check(

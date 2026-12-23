@@ -66,8 +66,6 @@ export function KindTab({ context }: { context: ThreadContext }) {
 	switch (context.kind) {
 		case "schedule":
 			return <RunsKind context={context} />;
-		case "service":
-			return <ServiceKind context={context} />;
 		case "project":
 			return <ProjectKind context={context} />;
 		case "none":
@@ -108,37 +106,6 @@ function RunsKind({ context }: { context: Of<"schedule"> }) {
 									<span className="flex-1 text-text-1">
 										{when.format(new Date(r.at))}
 									</span>
-								</Link>
-							</li>
-						))}
-					</ul>
-				</PanelSection>
-			)}
-		</div>
-	);
-}
-
-function ServiceKind({ context }: { context: Of<"service"> }) {
-	const { service } = context;
-	return (
-		<div className="flex flex-col gap-4" data-testid="kind-tab-service">
-			<PanelSection id="service" title={service.name}>
-				<Rows>
-					<Row term="Tier">{service.tier}</Row>
-					<Row term="Owner">{service.owner ?? "No owner"}</Row>
-				</Rows>
-			</PanelSection>
-			{service.dependencies.length > 0 && (
-				<PanelSection id="dependencies" title="Depends on">
-					<ul className="m-0 flex list-none flex-col p-0">
-						{service.dependencies.map((d) => (
-							<li key={d.id}>
-								<Link
-									to="/services/$id"
-									params={{ id: d.id }}
-									className="block rounded-control px-2 py-1 text-meta text-text-1 hover:bg-surface-3"
-								>
-									{d.name}
 								</Link>
 							</li>
 						))}

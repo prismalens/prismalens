@@ -35,7 +35,6 @@ export function validateNewSearch(
 ): NewThreadSearch {
 	return {
 		project: id(search.project),
-		service: id(search.service),
 		none: yes(search.none),
 		draft: id(search.draft),
 		setup: slug(search.setup),
@@ -52,9 +51,6 @@ export const Route = createFileRoute("/_authenticated/new")({
 		const harnesses = orpc.settings.harnesses;
 		void q.prefetchQuery(harnesses.getHarnesses.queryOptions({ input: {} }));
 		void q.prefetchQuery(harnesses.getSettings.queryOptions({ input: {} }));
-		void q.prefetchQuery(
-			orpc.services.list.queryOptions({ input: { limit: 100 } }),
-		);
 		// Home reads every page under this key; a later list lets typing beat the one-project default (#1216).
 		void q.prefetchInfiniteQuery(allRepositoriesOptions());
 	},

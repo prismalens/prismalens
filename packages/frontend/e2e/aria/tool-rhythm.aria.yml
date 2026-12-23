@@ -1,0 +1,29 @@
+- heading "Thought, a folded group with a failure, retries" [level=2]
+- log:
+  - list:
+    - listitem: /Thought for \d+[hmsp]+/
+    - listitem:
+      - button "Read 3 files, searched 1 pattern, ran 2 commands 1 failed":
+        - text: ""
+        - img "1 failed"
+      - paragraph: git log -n 5 -- db/
+    - listitem:
+      - 'button /Failed Failed psql -c ''\\d orders'' psql: error: connection refused \(\d+\) exit 2 [\d,.]+[hmsp]+/':
+        - img "Failed"
+        - text: ""
+    - listitem: /Retry 3\/5 · Rate limited · tried \d+:\d+/
+- list:
+  - listitem:
+    - button /Read db\/schema\.sql [\d,.]+[hmsp]+/
+  - listitem:
+    - 'button /Failed Failed psql -c ''\\d orders'' psql: error: connection refused \(\d+\) exit 2 [\d,.]+[hmsp]+/':
+      - img "Failed"
+      - text: ""
+  - listitem:
+    - button /Searched orders_created_at [\d,.]+[hmsp]+/
+  - listitem:
+    - button "Running Running git log -n 5 -- db/":
+      - img "Running"
+      - text: ""
+- list:
+  - listitem: /Retry 4\/5 · went through at \d+:\d+/

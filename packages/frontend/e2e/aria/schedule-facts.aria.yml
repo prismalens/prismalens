@@ -1,0 +1,22 @@
+- 'heading "Schedule page facts: Runs, When, Agent, If missed" [level=2]'
+- term: Runs
+- definition: acme/checkout
+- term: When
+- definition: Every day
+- definition: /Next Thu 5 Nov, \d+:\d+/
+- term: Agent
+- definition: Claude Code, claude-haiku-5-5
+- definition: Auto access
+- term: If missed
+- definition: Run once when back
+- definition: Within 1 hour
+- term: Runs
+- definition: No project
+- term: When
+- definition: Every day
+- definition: Paused
+- term: Agent
+- definition: Claude Code
+- definition: Auto access
+- term: If missed
+- definition: Skip it

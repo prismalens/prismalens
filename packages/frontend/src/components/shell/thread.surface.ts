@@ -21,6 +21,8 @@ export const threadRow = defineSurface({
 			"thread.link",
 			"thread.transcript",
 			"-",
+			"thread.projectSettings",
+			"-",
 			"thread.settle",
 			"thread.unsettle",
 			"thread.archive",
@@ -37,6 +39,8 @@ export const threadRow = defineSurface({
 			"-",
 			"thread.link",
 			"thread.transcript",
+			"-",
+			"thread.projectSettings",
 			"-",
 			"thread.settle",
 			"thread.unsettle",
@@ -86,6 +90,8 @@ export const threadHeader = defineSurface({
 			"thread.link",
 			"thread.transcript",
 			"-",
+			"thread.projectSettings",
+			"-",
 			"thread.settle",
 			"thread.unsettle",
 			"thread.archive",
@@ -93,6 +99,20 @@ export const threadHeader = defineSurface({
 	},
 	states: { default: "thread-header-menu", phone: "thread-header-menu" },
 	marks: ["status"],
+	data: [
+		"threads.feed",
+		"src/lib/api/hooks/use-threads-orpc.ts#useFeedRow",
+		"src/components/shell/ThreadMenu.tsx#useThreadCtx",
+	],
+	words: {},
+	why: {
+		line: "The thread page's ⋯ menu holds the page's own controls and the same thread actions as the sidebar row.",
+		issue: 1101,
+	},
+	tests: [
+		"src/lib/shortcuts-thread.test.ts",
+		"src/registry/bar-static.test.ts",
+	],
 });
 
 /** A thread in the Ctrl K palette: Alt+Enter lists these. */

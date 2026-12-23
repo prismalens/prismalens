@@ -1,0 +1,40 @@
+- heading "A crash, worded for where it is caught" [level=2]
+- text: "Each fault place: a sentence and its next step, the exception behind Details"
+- alert:
+  - heading "PrismaLens hit a problem" [level=2]
+  - paragraph: Your threads and drafts are kept, and running agents keep going. Reload to carry on.
+  - button "Reload"
+  - button "Go home"
+  - group: Details
+- alert:
+  - heading "This page stopped working" [level=2]
+  - paragraph: Nothing you saved is lost. Reload the page, or go home.
+  - button "Reload this page"
+  - button "Go home"
+  - group: Details
+- alert:
+  - heading "This thread stopped showing" [level=2]
+  - paragraph: The thread is kept and its agent keeps running. Reload it, or go home.
+  - button "Reload this thread"
+  - button "Go home"
+  - group: Details
+- alert:
+  - heading "The transcript stopped showing" [level=2]
+  - paragraph: The agent and the box below still work.
+  - button "Reload the transcript"
+  - group: Details
+- alert:
+  - heading "This panel stopped showing" [level=2]
+  - paragraph: The rest of the thread still works.
+  - button "Reload the panel"
+  - group: Details
+- alert:
+  - heading "Part of this page could not load" [level=2]
+  - paragraph: PrismaLens restarted or could not be reached. Your threads and drafts are kept; reload when it is back.
+  - button "Reload"
+  - group: Details
+- alert:
+  - heading "Part of this page could not load" [level=2]
+  - paragraph: PrismaLens restarted or could not be reached. Your threads and drafts are kept; reload when it is back.
+  - button "Reload"
+  - group: Details

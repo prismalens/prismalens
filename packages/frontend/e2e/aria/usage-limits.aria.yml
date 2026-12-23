@@ -1,0 +1,21 @@
+- 'heading "Usage: limits, one agent reports none" [level=2]'
+- group "Range":
+  - button /\d+[hmsp]+/
+  - button "7d" [pressed]
+  - button "30d"
+- 'button "Project: All projects"'
+- 'button "Agent: All agents"'
+- tablist "Usage":
+  - tab "Tokens"
+  - tab "Cost"
+  - tab "Limits" [selected]
+- tabpanel "Limits":
+  - region "Claude Code":
+    - heading "Claude Code" [level=3]
+    - text: /\d+:\d+/
+    - 'button /Session, 5 hours: \d+% left\. Resets Thu, \d+:\d+ PM UTC · \d+% of the window passed · Ahead of pace/': /\d+ Session, 5 hours \d+% left \d+[hmsp]+ [\d,.]+[bkmBKM]+/
+    - 'button /Weekly: \d+% left\. Resets Sun, \d+:\d+ PM UTC · \d+% of the window passed · On pace/': /\d+ Weekly \d+% left 3d \d+[hmsp]+/
+    - 'button /Weekly, Opus: Not reported\. Not reported · Resets Sun, \d+:\d+ PM UTC · \d+% of the window passed/': /\? Weekly, Opus 3d \d+[hmsp]+/
+  - region "Codex":
+    - heading "Codex" [level=3]
+    - text: Not reported

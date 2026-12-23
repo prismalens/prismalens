@@ -29,9 +29,8 @@ export {
 	type TabFacts,
 } from "@prismalens/contracts";
 
-/** Why a run failed, in words: the report's cause, the recorded error, how it ended, or its last answer. */
+/** Why a run failed, in words: the recorded error, how it ended, or its last answer. */
 export function failedCause(t: AttentionEvent["thread"]): string {
-	if (t.cause) return t.cause;
 	if (t.error) return failureLine(failureWords(plainError(t.error)));
 	if (t.endReason === "interrupted") return "A restart cut the run off.";
 	if (t.endReason === "limited") return "It stopped at a usage limit.";
@@ -93,7 +92,7 @@ export function eventWords(
 						? statusWord("stopped")
 						: KIND_WORD.finished,
 				// A card quotes plain words: no Markdown marks or paths (#1105).
-				detail: cardExcerpt(t.answer ?? t.cause ?? "") || "No written answer",
+				detail: cardExcerpt(t.answer ?? "") || "No written answer",
 			};
 		case "started":
 			return {

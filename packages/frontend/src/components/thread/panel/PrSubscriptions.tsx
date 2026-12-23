@@ -70,7 +70,7 @@ function StateWord({ s }: { s: PrSubscriptionView }) {
 		word = (
 			<Link
 				to="/settings"
-				search={{ tab: "sources" }}
+				search={{ tab: "pullRequests" }}
 				className="hover:text-text-1 hover:underline"
 			>
 				Paused: setting off

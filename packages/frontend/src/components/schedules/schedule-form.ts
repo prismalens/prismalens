@@ -83,7 +83,8 @@ export function formOf(r: RecurrenceInput, hostZone = "UTC"): WhenForm {
 		return {
 			...defaultWhen(hostZone),
 			preset: "hours",
-			everyHours: Math.max(1, Math.round(r.everyMinutes / 60)),
+			// Exact, so an edit of a 15-minute schedule saves 15 minutes, not a rounded hour.
+			everyHours: r.everyMinutes / 60,
 			startAt,
 		};
 	}
@@ -109,18 +110,23 @@ export function formOf(r: RecurrenceInput, hostZone = "UTC"): WhenForm {
 	return { ...base, preset: "cron" };
 }
 
-/** What the dialog's service field shows: a wait, a way to Services, or the picker (#984). */
-export function serviceChoice(
-	services: readonly { id: string }[] | undefined,
-): "loading" | "none" | "pick" {
-	if (!services) return "loading";
-	return services.length ? "pick" : "none";
-}
-
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/** A recurrence as a card's few words (#1101 bar 22.1): "Weekdays 09:00", "Every 6 h"; null for a custom cron. */
+/** "6 h" for whole hours, "15 min" for anything else. */
+export function shortSpan(minutes: number): string {
+	return minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`;
+}
+
+/** "1 hour", "6 hours", "45 minutes": a span in words, never a fraction of an hour. */
+export function spanText(minutes: number): string {
+	if (minutes % 60 !== 0)
+		return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+	return minutes === 60 ? "1 hour" : `${minutes / 60} hours`;
+}
+
+/** A recurrence as a card's few words (#1101 bar 22.1): "Weekdays 09:00", "Every 15 min"; null for a custom cron. */
 export function cadenceText(r: RecurrenceInput): string | null {
+	if (r.type === "interval") return `Every ${shortSpan(r.everyMinutes)}`;
 	const f = formOf(r);
 	switch (f.preset) {
 		case "daily":
@@ -129,8 +135,6 @@ export function cadenceText(r: RecurrenceInput): string | null {
 			return `Weekdays ${f.time}`;
 		case "weekly":
 			return `${f.days.map((d) => DAY[d]).join(", ")} ${f.time}`;
-		case "hours":
-			return `Every ${f.everyHours} h`;
 		default:
 			return null;
 	}

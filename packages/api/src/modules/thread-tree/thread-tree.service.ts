@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import {
 	Injectable,
 	type OnApplicationBootstrap,
@@ -11,12 +9,12 @@ import {
 } from "@nestjs/common";
 import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/config/harness";
 import {
+	type CanonicalEvent,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
 	REWIND_BLOCK_WORDS,
 	type RewindBlock,
 	type RewindPreview,
-	RunWorkspaceSchema,
 	STOP_REASONS,
 	SUBAGENT_STATES,
 	type SubagentState,
@@ -45,14 +43,16 @@ import * as clock from "../../core/clock.js";
 import { storedUseDefault } from "../../core/harness/harness.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+import { fromSystem } from "../../infrastructure/dispatch/message-origin.js";
 import {
 	InvestigationsService,
 	isForeignKeyViolation,
 } from "../investigations/investigations.service.js";
+import { committedHeads } from "../threads/committed-heads.js";
 import { RewindService } from "../threads/rewind.service.js";
 import { isSettled } from "../threads/settled.js";
-import { SIDE_QUESTION } from "../threads/side-question.js";
 import { fixOf, startedVia } from "../threads/started-via.js";
+import { isGrouped, ROOTS_PROJECT } from "../threads/thread-roots.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { actionReason, ThreadsService } from "../threads/threads.service.js";
 import { InboxService } from "../wakes/inbox.service.js";
@@ -68,11 +68,10 @@ import {
 } from "./stop-notices.js";
 import { isDuplicate, TreeIo } from "./tree-io.service.js";
 import { TreeSettings } from "./tree-settings.service.js";
-import { threadLink, treeMessageText } from "./tree-text.js";
+import { NOT_AGENT_STARTED, threadLink, treeMessageText } from "./tree-text.js";
 
 export { threadLink };
 
-const git = promisify(execFile);
 const logger = new Logger({ context: "ThreadTree" });
 
 /** How often queued messages and approved actions are looked at. */
@@ -83,6 +82,8 @@ const MESSAGE_BATCH = 100;
 const WAKE_GAP_MS = 60_000;
 /** Refused reopens of an idle receiver before its message waits for the receiver's next run. */
 const REOPEN_TRIES = 30;
+/** Turns that may end without reading one message before it waits for the receiver's next run. */
+const UNREAD_TRIES = 3;
 
 interface CapDb {
 	investigation: {
@@ -130,7 +131,6 @@ type Row = Pick<
 	| "rootId"
 	| "depth"
 	| "status"
-	| "incidentId"
 	| "scheduleId"
 	| "createdAt"
 	| "startedAt"
@@ -155,7 +155,6 @@ const ROW = {
 	rootId: true,
 	depth: true,
 	status: true,
-	incidentId: true,
 	scheduleId: true,
 	createdAt: true,
 	startedAt: true,
@@ -174,8 +173,6 @@ const ROW = {
 
 const LIVE = [...LIVE_WORKFLOW_STATUSES];
 
-/** A person's fork and a side question also carry `parentId`; neither was started by an agent. */
-const NOT_AGENT_STARTED = ["fork", SIDE_QUESTION];
 const AGENT_ROLE = {
 	OR: [{ role: null }, { role: { notIn: NOT_AGENT_STARTED } }],
 };
@@ -236,7 +233,6 @@ function rewindBlockFailure(block: RewindBlock | null): Failure | null {
 		"not-yours": "Pick a message the user sent; pass a larger `back`.",
 		running: "Stop it first with pl_thread_cancel.",
 		queued: "Wait until its queued messages are sent, then call again.",
-		"before-report": "Start a fork with pl_thread_start instead.",
 	};
 	return fail("invalid_input", REWIND_BLOCK_WORDS[block], next[block]);
 }
@@ -278,6 +274,8 @@ export class ThreadTreeService
 	private readonly putOff = new PutOff();
 	/** Refused or failed reopens per message; past REOPEN_TRIES it waits for a running receiver. */
 	private readonly refused = new Map<string, number>();
+	/** Turns that ended without reading a message they had taken, per message. */
+	private readonly unread = new Map<string, number>();
 	private draining: Promise<void> = Promise.resolve();
 	/** Set by the gateway binding; until then only linked threads are readable. */
 	canRead: CanRead = (a, b) => this.linked(a, b);
@@ -302,6 +300,7 @@ export class ThreadTreeService
 	) {
 		// The starter's next prompt carries what changed in the threads it started.
 		dispatch.addPromptNote?.((id) => this.statusLine(id));
+		investigations.onEventsAppended((id, events) => this.takeBack(id, events));
 		actions.register("pl_thread_start", {
 			check: (caller) => this.startRefusal(caller),
 			run: (caller, args, actionId) =>
@@ -696,9 +695,9 @@ export class ThreadTreeService
 		// A plain folder has no commits to branch from, so a new thread would share this thread's folder.
 		const project = await this.prisma.investigation.findUnique({
 			where: { id: callerId },
-			select: { repository: { select: { plain: true } } },
+			select: { repository: { select: ROOTS_PROJECT } },
 		});
-		if (project?.repository?.plain)
+		if (project?.repository?.plain && !isGrouped(project.repository))
 			return fail(
 				"invalid_input",
 				"This project is a plain folder with no git, so a new thread would work in the same folder as this one.",
@@ -757,27 +756,22 @@ export class ThreadTreeService
 		);
 	}
 
-	/** The new thread's subject: the starter's project or service; an incident's gets its service. */
+	/** The new thread's subject: the starter's project or service. */
 	private async subjectFor(callerId: string) {
 		const row = await this.prisma.investigation.findUniqueOrThrow({
 			where: { id: callerId },
 			select: {
 				repositoryId: true,
-				serviceId: true,
 				accessLevel: true,
 				harness: true,
 				model: true,
 				effort: true,
 				workspace: true,
-				incident: { select: { serviceId: true } },
 			},
 		});
-		const serviceId = row.incident ? row.incident.serviceId : row.serviceId;
 		const subject = row.repositoryId
 			? { kind: "project" as const, repositoryId: row.repositoryId }
-			: serviceId
-				? { kind: "service" as const, serviceId }
-				: { kind: "none" as const };
+			: { kind: "none" as const };
 		return { row, subject };
 	}
 
@@ -789,25 +783,7 @@ export class ThreadTreeService
 	): Promise<Map<string, string> | string | undefined> {
 		if (kind === "same_project_fresh") return undefined;
 		if (kind === "new_from_ref") return ref;
-		const ws = workspace
-			? RunWorkspaceSchema.safeParse(JSON.parse(workspace))
-			: null;
-		if (!ws?.success) return undefined;
-		const pins = new Map<string, string>();
-		for (const repo of ws.data.repos) {
-			let head = repo.head;
-			// A folder's worktree shares its objects, so a commit the starter made is reachable.
-			if (repo.sourceKind === "folder")
-				head =
-					(
-						await git("git", ["-C", repo.dir, "rev-parse", "HEAD"], {
-							windowsHide: true,
-							timeout: 5_000,
-						}).catch(() => ({ stdout: head }))
-					).stdout.trim() || head;
-			pins.set(repo.url, head);
-		}
-		return pins;
+		return committedHeads(workspace);
 	}
 
 	private async startThread(
@@ -868,6 +844,12 @@ export class ThreadTreeService
 						depth: caller.depth + 1,
 						title: args.title,
 						actionId,
+						origin: {
+							kind: "thread",
+							id: caller.id,
+							name: nameOf(caller).slice(0, 200),
+							link: threadLink(caller),
+						},
 						admit: async (tx) => {
 							const refused = await this.startCaps(tx, callerId, s);
 							if (refused) throw new StartRefused(refused);
@@ -1144,22 +1126,71 @@ export class ThreadTreeService
 		}
 	}
 
+	/**
+	 * A turn takes a message before its agent reads it; one that ended first records it not
+	 * delivered. It is queued again, and reopens the receiver unless the user stopped that turn.
+	 */
+	private async takeBack(
+		threadId: string,
+		events: CanonicalEvent[],
+	): Promise<void> {
+		const ids = new Set<string>();
+		for (const e of events) {
+			if (e.kind !== "operator_message") continue;
+			for (const id of [e.messageId, ...(e.delivers ?? [])]) {
+				if (!id) continue;
+				if (e.delivered) {
+					ids.delete(id);
+					this.unread.delete(id);
+				} else ids.add(id);
+			}
+		}
+		if (!ids.size) return;
+		const rows = await this.prisma.threadMessage.findMany({
+			where: {
+				id: { in: [...ids] },
+				toId: threadId,
+				state: "delivered",
+				// A notice has no try limit, so a starter that keeps failing would be woken for it forever.
+				type: { not: NOTICE },
+			},
+			select: { id: true },
+		});
+		if (!rows.length) return;
+		const receiver = await this.prisma.investigation.findUnique({
+			where: { id: threadId },
+			select: { status: true, stopRequestedAt: true },
+		});
+		const stopped =
+			receiver?.status === "cancelled" || !!receiver?.stopRequestedAt;
+		for (const { id } of rows) {
+			const tries = (this.unread.get(id) ?? 0) + 1;
+			this.unread.set(id, tries);
+			if (stopped || tries >= UNREAD_TRIES) this.refused.set(id, REOPEN_TRIES);
+		}
+		await this.prisma.threadMessage.updateMany({
+			where: { id: { in: rows.map((r) => r.id) }, state: "delivered" },
+			data: { state: "queued" },
+		});
+	}
+
 	private async deliverMessage(m: ThreadMessageRow): Promise<"refused" | void> {
-		const text = await treeMessageText(this.prisma, m);
+		const said = await treeMessageText(this.prisma, m);
 		// A limit's resume may have carried it since this pass read it.
 		const fresh = await this.prisma.threadMessage.findUnique({
 			where: { id: m.id },
 			select: { state: true },
 		});
 		if (fresh?.state !== "queued") return;
-		const got = await this.io.deliver(m.toId, text, {
+		const got = await this.io.deliver(m.toId, said, {
 			steer: m.mode === "steer",
 			reopen: true,
 			messageId: m.id,
 		});
 		if (got.state !== "delivered") {
 			this.putOff.defer(m.id);
-			if (got.state === "later") this.refuse(m.id);
+			// A busy or starting receiver refused nothing: the message waits for it however long that takes.
+			if (got.state === "later" && got.refused) this.refuse(m.id);
 			return got.state === "later" && got.refused ? "refused" : undefined;
 		}
 		this.refused.delete(m.id);
@@ -1167,6 +1198,8 @@ export class ThreadTreeService
 			where: { id: m.id, state: "queued" },
 			data: { state: "delivered", deliveredAt: clock.date() },
 		});
+		// Delivered again after a turn left it unread: the receiver's record of its arrival stands.
+		if (m.deliveredAt) return;
 		const from = await this.row(m.fromId);
 		if (!from) return;
 		await this.io.record(m.toId, {
@@ -1245,7 +1278,7 @@ export class ThreadTreeService
 				.filter(Boolean)
 				.join("\n");
 			try {
-				const got = await this.io.deliver(starter, text, {
+				const got = await this.io.deliver(starter, fromSystem(text), {
 					reopen: wake,
 					messageId: list[0]?.id as string,
 				});
@@ -1412,13 +1445,13 @@ export class ThreadTreeService
 			row.status === "pending" &&
 			(await this.dispatch.cancelPendingJob(id))
 		) {
-			await this.investigations.cancelPending(id, row.incidentId, why);
+			await this.investigations.cancelPending(id);
 			return;
 		}
 		await this.investigations.markStopRequested(id);
 		if ((await this.dispatch.requestCancel(id)) === 0) {
 			await this.dispatch.cancelOrphanedRun(id);
-			await this.investigations.cancelPending(id, row.incidentId, why);
+			await this.investigations.cancelPending(id);
 		}
 	}
 }

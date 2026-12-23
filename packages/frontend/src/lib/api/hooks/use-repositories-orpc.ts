@@ -16,7 +16,6 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { orpc } from "../orpc-client";
-import { serviceKeys } from "./use-services-orpc";
 
 export function useGitAccess(id: string) {
 	return useQuery({
@@ -120,17 +119,6 @@ export type RepositoriesFailure = {
 };
 
 /**
- * Fetch count of unlinked repositories
- */
-export function useUnlinkedRepositoryCount() {
-	return useQuery(
-		orpc.repositories.unlinkedCount.queryOptions({
-			input: {},
-		}),
-	);
-}
-
-/**
  * Fetch a single repository by ID
  */
 export function useRepository(id: string) {
@@ -168,76 +156,20 @@ export function useSetRepositoryCredential() {
 		...orpc.repositories.setCredential.mutationOptions(),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: repositoryKeys.all() });
-			queryClient.invalidateQueries({ queryKey: serviceKeys.all() });
 		},
 	});
 }
 
 /**
- * Point a service at its code: a folder path or git URL, validated on save
+ * Add a project: a folder path or git URL, validated on save
  */
 export function useAddRepositorySource() {
 	const queryClient = useQueryClient();
 
 	return useMutation({
 		...orpc.repositories.addSource.mutationOptions(),
-		onSuccess: (_, variables) => {
+		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: repositoryKeys.lists() });
-			if (variables.serviceId)
-				queryClient.invalidateQueries({
-					queryKey: serviceKeys.detail(variables.serviceId),
-				});
-			queryClient.invalidateQueries({ queryKey: serviceKeys.lists() });
-		},
-	});
-}
-
-/**
- * Link a repository to a service
- */
-export function useLinkRepository() {
-	const queryClient = useQueryClient();
-
-	return useMutation({
-		...orpc.repositories.link.mutationOptions(),
-		onSuccess: (_, variables) => afterRepositoryLink(queryClient, variables),
-	});
-}
-
-/** After a link: the project's own detail carries `services`, so its page refetches too (#1020). */
-export function afterRepositoryLink(
-	queryClient: QueryClient,
-	variables: { id: string; serviceId: string },
-) {
-	return Promise.all([
-		queryClient.invalidateQueries({ queryKey: repositoryKeys.lists() }),
-		queryClient.invalidateQueries({
-			queryKey: repositoryKeys.detail(variables.id),
-		}),
-		queryClient.invalidateQueries({
-			queryKey: serviceKeys.detail(variables.serviceId),
-		}),
-		queryClient.invalidateQueries({ queryKey: serviceKeys.lists() }),
-	]);
-}
-
-/**
- * Unlink a repository from a service
- */
-export function useUnlinkRepository() {
-	const queryClient = useQueryClient();
-
-	return useMutation({
-		...orpc.repositories.unlink.mutationOptions(),
-		onSuccess: (_, variables) => {
-			queryClient.invalidateQueries({ queryKey: repositoryKeys.lists() });
-			queryClient.invalidateQueries({
-				queryKey: repositoryKeys.detail(variables.id),
-			});
-			queryClient.invalidateQueries({
-				queryKey: serviceKeys.detail(variables.serviceId),
-			});
-			queryClient.invalidateQueries({ queryKey: serviceKeys.lists() });
 		},
 	});
 }

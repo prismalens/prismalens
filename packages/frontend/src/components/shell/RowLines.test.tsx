@@ -105,30 +105,21 @@ describe("RowBadges", () => {
 });
 
 describe("RowPlace", () => {
-	it("names a service before a project, and draws nothing for neither", async () => {
-		await draw(
-			<RowPlace t={{ serviceName: "checkout-api", projectName: "shop" }} />,
-		);
-		const place = host.querySelector('[data-testid="row-place"]');
-		expect([
-			place?.getAttribute("aria-label"),
-			place?.getAttribute("data-place"),
-		]).toEqual(["Service checkout-api, project shop", "service"]);
-		await draw(<RowPlace t={{ serviceName: null, projectName: "shop" }} />);
+	it("names the project, and draws nothing without one", async () => {
+		await draw(<RowPlace t={{ projectName: "shop" }} />);
 		expect(
 			host
 				.querySelector('[data-testid="row-place"]')
 				?.getAttribute("aria-label"),
 		).toBe("Project shop");
-		await draw(<RowPlace t={{ serviceName: null, projectName: null }} />);
+		await draw(<RowPlace t={{ projectName: null }} />);
 		expect(host.innerHTML).toBe("");
 	});
 
-	it("shows the project mark without a generic svg icon for a project thread, and puts the project mark before the service icon when a service thread has a projectName", async () => {
+	it("shows the project mark without a generic svg icon for a project thread", async () => {
 		await draw(
 			<RowPlace
 				t={{
-					serviceName: null,
 					projectName: "acme/shop",
 					repositoryId: "r1",
 				}}
@@ -139,7 +130,6 @@ describe("RowPlace", () => {
 			'[data-testid="row-place"]',
 		) as HTMLElement;
 		expect(place.getAttribute("aria-label")).toBe("Project acme/shop");
-		expect(place.getAttribute("data-place")).toBe("project");
 		expect(place.querySelector("svg")).toBeNull();
 		expect(
 			Array.from(
@@ -151,106 +141,23 @@ describe("RowPlace", () => {
 		expect(projectMark?.getAttribute("data-mark")).toBe("monogram");
 		expect(projectMark?.textContent).toBe("S");
 		expect(place.lastElementChild?.textContent).toBe("acme/shop");
-
-		await draw(
-			<RowPlace
-				t={{
-					serviceName: "checkout-api",
-					projectName: "acme/shop",
-					repositoryId: "r1",
-				}}
-			/>,
-		);
-		await waitForMark();
-		const svcWithProject = host.querySelector(
-			'[data-testid="row-place"]',
-		) as HTMLElement;
-		expect(svcWithProject.getAttribute("aria-label")).toBe(
-			"Service checkout-api, project acme/shop",
-		);
-		expect(svcWithProject.getAttribute("data-place")).toBe("service");
-		expect(
-			Array.from(
-				svcWithProject.children,
-				(el) => el.getAttribute("data-testid") ?? el.tagName.toLowerCase(),
-			),
-		).toEqual(["project-mark", "svg", "span"]);
-		expect(svcWithProject.lastElementChild?.textContent).toBe("checkout-api");
-
-		await draw(
-			<RowPlace
-				t={{
-					serviceName: "checkout-api",
-					projectName: null,
-					repositoryId: null,
-				}}
-			/>,
-		);
-		const svcOnly = host.querySelector(
-			'[data-testid="row-place"]',
-		) as HTMLElement;
-		expect(svcOnly.getAttribute("aria-label")).toBe("Service checkout-api");
-		expect(svcOnly.querySelector('[data-testid="project-mark"]')).toBeNull();
-		expect(
-			Array.from(svcOnly.children, (el) => el.tagName.toLowerCase()),
-		).toEqual(["svg", "span"]);
 	});
 
-	it("announces service and project together in aria-label without row-project-name, and keeps project-only and service-only labels single", async () => {
+	it("says the project once, in its label: the mark is hidden and no row-project-name is drawn", async () => {
 		await draw(
-			<RowPlace
-				t={{
-					serviceName: "Checkout API",
-					projectName: "acme/cart",
-					repositoryId: "r1",
-				}}
-			/>,
+			<RowPlace t={{ projectName: "acme/cart", repositoryId: "r1" }} />,
 		);
 		await waitForMark();
-		const both = host.querySelector('[data-testid="row-place"]') as HTMLElement;
-		expect(both.getAttribute("aria-label")).toBe(
-			"Service Checkout API, project acme/cart",
-		);
+		const place = host.querySelector(
+			'[data-testid="row-place"]',
+		) as HTMLElement;
+		expect(place.getAttribute("aria-label")).toBe("Project acme/cart");
 		expect(
-			both
+			place
 				.querySelector('[data-testid="project-mark"]')
 				?.getAttribute("aria-hidden"),
 		).toBe("true");
-		expect(both.querySelector('[data-testid="row-project-name"]')).toBeNull();
-
-		await draw(
-			<RowPlace
-				t={{
-					serviceName: null,
-					projectName: "acme/cart",
-					repositoryId: "r1",
-				}}
-			/>,
-		);
-		const projectOnly = host.querySelector(
-			'[data-testid="row-place"]',
-		) as HTMLElement;
-		expect(projectOnly.getAttribute("aria-label")).toBe("Project acme/cart");
-		expect(
-			projectOnly.querySelector('[data-testid="row-project-name"]'),
-		).toBeNull();
-
-		await draw(
-			<RowPlace
-				t={{
-					serviceName: "Checkout API",
-					projectName: null,
-					repositoryId: null,
-				}}
-			/>,
-		);
-		const serviceOnly = host.querySelector(
-			'[data-testid="row-place"]',
-		) as HTMLElement;
-		expect(serviceOnly.getAttribute("aria-label")).toBe("Service Checkout API");
-		expect(
-			serviceOnly.querySelector('[data-testid="row-project-name"]'),
-		).toBeNull();
+		expect(place.querySelector('[data-testid="row-project-name"]')).toBeNull();
 	});
 });
 

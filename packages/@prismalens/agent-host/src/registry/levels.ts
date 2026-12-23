@@ -19,14 +19,39 @@ export type JsonObject = Record<string, unknown>;
 export const isJsonObject = (v: unknown): v is JsonObject =>
 	!!v && typeof v === "object" && !Array.isArray(v);
 
+/** One config the agent merges before the run's. */
+export interface ConfigLayer {
+	config: JsonObject;
+	/** From the project's folder, which a cloned repo or the agent itself can write. */
+	project?: boolean;
+}
+
+/** What a level's overlay may need to know about the run it is written for. */
+export interface LevelRun {
+	/** Nobody is there to answer an ask. */
+	unattended?: boolean;
+	/** The name the product's own MCP server is offered under; its tools never ask. */
+	gateway?: string;
+	/** Every config the agent merges before the run's, in its order. */
+	layers: readonly ConfigLayer[];
+	/** The environment the agent starts with. */
+	env: Readonly<Record<string, string | undefined>>;
+}
+
+/** `native`: the agent's own mode or config holds the level; `asks`: only PrismaLens's answers to its asks do. */
+export type LevelEnforcement = "native" | "asks";
+
 /** One permission level on one agent: the agent's own mode, a config overlay, or nothing to set. */
 export interface LevelFacts {
 	/** The agent's own mode id; null when the agent has no modes and the host answers each ask. */
 	mode: string | null;
 	/** Run when `mode` is not offered, or the agent refuses it. */
 	fallbackMode?: string;
+	/** `asks` when the fallback mode still asks for what the level allows, so answering keeps the level. */
+	fallbackEnforcement?: "asks";
+	enforcement: LevelEnforcement;
 	/** Deep-merged into the row's generated JSON config files; `user` is the user's own config the agent loads before them. */
-	configPatch?: (user: JsonObject) => JsonObject;
+	configPatch?: (user: JsonObject, run?: LevelRun) => JsonObject;
 	/** Recorded as the run's `fidelity.mechanism`. */
 	mechanism: string;
 }

@@ -28,8 +28,9 @@ export const harnessKeys = {
 	settings: () => orpc.settings.harnesses.getSettings.key(),
 };
 
-export function useHarnesses() {
+export function useHarnesses(enabled = true) {
 	return useQuery({
+		enabled,
 		...orpc.settings.harnesses.getHarnesses.queryOptions({
 			input: {},
 		}),
@@ -119,6 +120,16 @@ export function useCreateAgentInstance() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.settings.harnesses.createInstance.mutationOptions(),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: harnessKeys.status() }),
+	});
+}
+
+/** Remove an added login (`POST /agents/instances/remove`): its row, sign-in and history. */
+export function useRemoveAgentInstance() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		...orpc.agents.instances.remove.mutationOptions(),
 		onSuccess: () =>
 			queryClient.invalidateQueries({ queryKey: harnessKeys.status() }),
 	});

@@ -7,12 +7,6 @@ import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";
 
 async function withoutProjects(page: Page) {
-	await page.route("**/api/services*", async (route) => {
-		await route.fulfill({
-			contentType: "application/json",
-			json: { data: [], total: 0 },
-		});
-	});
 	await page.route("**/api/repositories*", async (route) => {
 		await route.fulfill({
 			contentType: "application/json",
@@ -93,28 +87,16 @@ test.describe("Home on a new workspace", () => {
 		await expect(page).toHaveURL(/\/new\?none=true$/);
 	});
 
-	test("the subject picker offers no Add a service, and the Services page opens the service form with its code field", async ({
+	test("with no project the subject picker offers No project and Add project, and nothing else", async ({
 		page,
 	}) => {
 		await withoutProjects(page);
 		await visit(page, "/new");
 		await page.getByTestId("composer-subject").click();
-		await expect(
-			page.getByRole("option", { name: "Add project" }),
-		).toBeVisible();
-		await expect(
-			page.getByRole("option", { name: "Add a service" }),
-		).toHaveCount(0);
-		await page.keyboard.press("Escape");
-
-		// With no project the Projects page offers no Services link, so Services opens by address.
-		await visit(page, "/settings?tab=projects", "projects-page");
-		await expect(page.getByTestId("projects-services")).toHaveCount(0);
-		await visit(page, "/services");
-		await page.getByTestId("add-service").click();
-		const dialog = page.getByTestId("service-form-dialog");
-		await expect(dialog).toBeVisible();
-		await expect(dialog.getByTestId("service-repository-input")).toBeVisible();
+		await expect(page.getByRole("option")).toHaveText([
+			"No project",
+			"Add project",
+		]);
 	});
 
 	test("New in the sidebar opens the same box on a busy workspace", async ({

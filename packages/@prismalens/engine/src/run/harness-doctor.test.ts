@@ -85,6 +85,7 @@ describe("probeHarness", () => {
 			version: "0",
 			companionVersion: null,
 			// What it reported of itself, for the picker (R4.2, R4.3): nothing here.
+			models: [],
 			servedModel: null,
 			effort: null,
 			modes: null,
@@ -171,6 +172,11 @@ describe("probeHarness", () => {
 		expect([only.models, only.servedModel]).toEqual([[{ id: "lab/a", name: "Lab A" }], "lab/a"]);
 		const both = await read({ FAKE_MODELS: "new/b" });
 		expect([both.models?.map((m) => m.id), both.servedModel]).toEqual([["new/b"], "new/b"]);
+	});
+
+	it("reports an agent that answered with no models as an empty list, not an unread one", async () => {
+		const result = await probeHarness("opencode", { descriptor: descriptor("ok") });
+		expect([result.outcome, result.models]).toEqual(["answers-acp", []]);
 	});
 
 	it("lists the agent's own modes and effort levels by name (#673 w21)", async () => {
@@ -700,5 +706,242 @@ describe("probeHarness of a managed Codex copy", () => {
 			// The sweep in afterEach reads os.tmpdir(), this file's own.
 			rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 		}
+	});
+});
+
+describe("probeHarness reading one model's options", () => {
+	const dirs: string[] = [];
+	afterAll(() => {
+		for (const d of dirs) rmSync(d, { recursive: true, force: true });
+	});
+
+	const TWO_MODELS = {
+		FAKE_MODELS: "lab/a,lab/b",
+		FAKE_MODEL_EFFORTS: JSON.stringify({ "lab/a": ["low", "high"], "lab/b": ["minimal", "max"] }),
+	};
+	const effort = (value: string, levels: string[]) => ({
+		id: "reasoning_effort",
+		name: "Effort",
+		category: "thought_level",
+		type: "select",
+		value,
+		choices: levels.map((v) => ({ id: v, name: v })),
+	});
+	const A = effort("low", ["low", "high"]);
+	const B = effort("minimal", ["minimal", "max"]);
+
+	/** Probes a fake agent and reads back every method it received. */
+	async function read(
+		model: string,
+		env: Record<string, string>,
+		opts: { session?: number; row?: object } = {},
+	) {
+		const dir = mkdtempSync(join(tmpdir(), "pl-options-"));
+		dirs.push(dir);
+		const log = join(dir, "methods.jsonl");
+		const result = await probeHarness("opencode", {
+			descriptor: {
+				...descriptor("ok"),
+				...opts.row,
+				acpEnv: () => ({ FAKE_ACP_MODE: "ok", FAKE_RECORD_METHODS: log, ...env }),
+			},
+			model,
+			...(opts.session ? { budgets: { session: opts.session } } : {}),
+		});
+		const wire = readFileSync(log, "utf8")
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l) as { method: string; params: Record<string, unknown> });
+		return { result, wire, methods: wire.map((m) => m.method) };
+	}
+
+	const SWITCHED = ["initialize", "session/new", "session/set_config_option"];
+
+	it("switches to the asked model, reads its options, switches back and sends no prompt, leaving the agent's own model in the result", async () => {
+		const { result, wire, methods } = await read("lab/b", TWO_MODELS);
+		expect(methods).toEqual([...SWITCHED, "session/set_config_option"]);
+		expect(wire.slice(2).map((m) => m.params)).toStrictEqual([
+			{ sessionId: "s1", configId: "model", value: "lab/b" },
+			{ sessionId: "s1", configId: "model", value: "lab/a" },
+		]);
+		expect(result.modelOptions).toEqual({
+			"lab/a": { options: [A] },
+			"lab/b": { options: [B] },
+		});
+		expect(result.modelCheck).toEqual({ model: "lab/b", outcome: "read" });
+		expect([result.outcome, result.servedModel]).toEqual(["answers-acp", "lab/a"]);
+		expect(result.efforts).toEqual([
+			{ id: "low", name: "low", default: true },
+			{ id: "high", name: "high", default: false },
+		]);
+		expect(result.effort).toEqual({
+			id: "reasoning_effort",
+			values: ["low", "high"],
+			default: "low",
+			levels: [
+				{ id: "low", name: "low" },
+				{ id: "high", name: "high" },
+			],
+		});
+	});
+
+	it("declares boolean config options in initialize and reports an on/off option with its boolean value", async () => {
+		const { result, wire } = await read("lab/a", { FAKE_MODELS: "lab/a", FAKE_BOOLEAN_OPTION: "fast" });
+		expect(wire[0]?.params.clientCapabilities).toHaveProperty("session.configOptions.boolean", {});
+		expect(result.modelOptions).toEqual({
+			"lab/a": { options: [{ id: "fast", name: "fast", type: "boolean", value: false }] },
+		});
+	});
+
+	it("flattens grouped choices, keeps mode and unknown categories, and leaves out the model option and unknown types", async () => {
+		const extra = [
+			{
+				id: "region",
+				name: "Region",
+				description: "Where it runs",
+				category: "lab_region",
+				type: "select",
+				currentValue: "eu",
+				options: [
+					{ group: "west", name: "West", options: [{ value: "eu", name: "EU", description: "Europe" }] },
+					{ group: "east", name: "East", options: [{ value: "ap", name: "AP" }] },
+				],
+			},
+			{ id: "temperature", name: "Temperature", type: "slider", currentValue: 1 },
+			{ id: "mode", name: "Mode", category: "mode", type: "select", currentValue: "ask", options: [{ value: "ask", name: "Ask" }] },
+		];
+		const { result } = await read("lab/a", { FAKE_MODELS: "lab/a", FAKE_EXTRA_OPTIONS: JSON.stringify(extra) });
+		expect(result.modelOptions).toEqual({
+			"lab/a": {
+				options: [
+					{
+						id: "region",
+						name: "Region",
+						description: "Where it runs",
+						category: "lab_region",
+						type: "select",
+						value: "eu",
+						choices: [
+							{ id: "eu", name: "EU", description: "Europe" },
+							{ id: "ap", name: "AP" },
+						],
+					},
+					{ id: "mode", name: "Mode", category: "mode", type: "select", value: "ask", choices: [{ id: "ask", name: "Ask" }] },
+				],
+			},
+		});
+	});
+
+	it("needs no switch when the asked model is the served one", async () => {
+		const { result, methods } = await read("lab/a", TWO_MODELS);
+		expect(methods).toEqual(["initialize", "session/new"]);
+		expect(result.modelOptions).toEqual({ "lab/a": { options: [A] } });
+		expect(result.modelCheck).toEqual({ model: "lab/a", outcome: "read" });
+	});
+
+	it.each([
+		["the agent answers with an RPC error", { FAKE_REJECT_SET: "1" }, "refused", "rejected: model=lab/b"],
+		["the agent keeps its model", { FAKE_REFUSE_SET: "1" }, "refused", "the agent stayed on lab/a"],
+		["the agent exits", { FAKE_EXIT_ON_SET: "1" }, "no-answer", "session/set_config_option: the agent exited"],
+		["the agent never answers", { FAKE_HANG_SET: "1" }, "no-answer", "session/set_config_option: no answer in 2s"],
+	])("when %s, says so and keeps the check of the agent's own model", async (_, env, outcome, detail) => {
+		const { result, methods } = await read("lab/b", { ...TWO_MODELS, ...env }, { session: 2_000 });
+		expect(methods).toEqual(SWITCHED);
+		expect(result.modelCheck).toEqual({ model: "lab/b", outcome, detail });
+		expect(result.modelOptions).toEqual({ "lab/a": { options: [A] } });
+		expect([result.outcome, result.servedModel]).toEqual(["answers-acp", "lab/a"]);
+		expect(result.effort).toEqual({
+			id: "reasoning_effort",
+			values: ["low", "high"],
+			default: "low",
+			levels: [
+				{ id: "low", name: "low" },
+				{ id: "high", name: "high" },
+			],
+		});
+		expect(result.efforts).toEqual([
+			{ id: "low", name: "low", default: true },
+			{ id: "high", name: "high", default: false },
+		]);
+	});
+
+	it("puts the agent's own model back when a refused switch left it on a third one", async () => {
+		const { result, wire } = await read("lab/b", {
+			FAKE_MODELS: "lab/a,lab/b,lab/c",
+			FAKE_MODEL_LANDS: JSON.stringify({ "lab/b": "lab/c" }),
+		});
+		expect(wire.slice(2).map((m) => [m.method, m.params.value])).toEqual([
+			["session/set_config_option", "lab/b"],
+			["session/set_config_option", "lab/a"],
+		]);
+		expect(result.modelCheck).toStrictEqual({
+			model: "lab/b",
+			outcome: "refused",
+			detail: "the agent stayed on lab/c",
+		});
+		expect([result.outcome, result.servedModel]).toEqual(["answers-acp", "lab/a"]);
+	});
+
+	it.each([
+		["answers with an RPC error", { FAKE_REJECT_MODEL: "lab/a" }, "rejected: model=lab/a"],
+		["stays on the asked model", { FAKE_MODEL_LANDS: JSON.stringify({ "lab/a": "lab/b" }) }, "the agent stayed on lab/b"],
+	])("when the switch back %s, says so beside the options it read", async (_, env, notRestored) => {
+		const { result, methods } = await read("lab/b", { ...TWO_MODELS, ...env });
+		expect(methods).toEqual([...SWITCHED, "session/set_config_option"]);
+		expect(result.modelCheck).toEqual({ model: "lab/b", outcome: "read", notRestored });
+		expect(result.modelOptions).toEqual({ "lab/a": { options: [A] }, "lab/b": { options: [B] } });
+		expect([result.outcome, result.servedModel]).toEqual(["answers-acp", "lab/a"]);
+	});
+
+	it("says the agent offers no model option when it lists none", async () => {
+		const { result, methods } = await read("lab/b", { FAKE_EFFORTS: "low,high" });
+		expect(methods).toEqual(["initialize", "session/new"]);
+		expect(result.modelCheck).toEqual({
+			model: "lab/b",
+			outcome: "no-model-option",
+			detail: "the agent offers no model option",
+		});
+		expect(result.outcome).toBe("answers-acp");
+	});
+
+	const WINDOW = { modelWindow: { alias: "[1m]", base: "200k", large: "1M" } };
+
+	it.each([
+		["sonnet", "sonnet[1m]"],
+		["sonnet[1m]", "sonnet"],
+	])("serving %s and asked for %s, both list the two context windows", async (served, asked) => {
+		const env = { FAKE_MODELS: "sonnet,sonnet[1m]", FAKE_SERVED_MODEL: served };
+		const { result } = await read(asked, env, { row: WINDOW });
+		const contextWindows = [
+			{ model: "sonnet", name: "200k" },
+			{ model: "sonnet[1m]", name: "1M" },
+		];
+		expect(result.modelOptions).toEqual({
+			[served]: { options: [], contextWindows },
+			[asked]: { options: [], contextWindows },
+		});
+	});
+
+	const BOTH_WINDOWS = [
+		{ model: "sonnet", name: "200k" },
+		{ model: "sonnet[1m]", name: "1M" },
+	];
+
+	it.each([
+		["drops the larger window", "opus,sonnet,sonnet[1m]", ["opus", "sonnet"], { options: [] }],
+		["adds the larger window", "opus,sonnet", ["opus", "sonnet", "sonnet[1m]"], { options: [], contextWindows: BOTH_WINDOWS }],
+	])("when the model list after the switch %s, the asked model's windows follow it", async (_, before, after, sonnet) => {
+		const { result } = await read(
+			"sonnet",
+			{ FAKE_MODELS: before, FAKE_MODEL_LISTS: JSON.stringify({ sonnet: after }) },
+			{ row: WINDOW },
+		);
+		expect(result.modelOptions).toStrictEqual({ opus: { options: [] }, sonnet });
+		expect(result.models?.map((m) => m.id)).toEqual(before.split(","));
+	});
+
+	it.each(["sonnet", "sonnet[1m]"])("lists no context windows when the agent offers only %s", async (only) => {
+		const { result } = await read(only, { FAKE_MODELS: only }, { row: WINDOW });
+		expect(result.modelOptions).toStrictEqual({ [only]: { options: [] } });
 	});
 });

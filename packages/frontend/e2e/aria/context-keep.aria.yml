@@ -1,0 +1,2 @@
+- text: "Keep: the agent can compact, not chosen"
+- button /Keep [\d,.]+[bkmBKM]+/

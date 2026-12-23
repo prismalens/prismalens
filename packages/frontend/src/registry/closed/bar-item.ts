@@ -44,7 +44,6 @@ export const barItems = defineClosed(
 		"3.1",
 		"3.2",
 		"3.3",
-		"3.4",
 		"3.5",
 		"3.6",
 		"3.7",
@@ -279,17 +278,12 @@ export const barItems = defineClosed(
 		"3.2": {
 			category: "3",
 			mark: "checked",
-			text: "Home lists what changed by thread: finished (with its answer or cause), failed, newly needs you, started by a trigger. Counts alone are never the content.",
+			text: "The sidebar marks each thread that finished, failed or newly needs you since you last opened it. Home is the question and the composer, and lists no threads under them.",
 		},
 		"3.3": {
 			category: "3",
 			mark: "checked",
 			text: 'Opening a thread with new activity lands at the first unseen event, under an "N new since 14:02" divider.',
-		},
-		"3.4": {
-			category: "3",
-			mark: "judged",
-			text: "After a long gap, each thread gets a short card: what finished, what is blocked, and the one thing waiting on the user, answerable inside the card.",
 		},
 		"3.5": {
 			category: "3",
@@ -985,7 +979,7 @@ export const barItems = defineClosed(
 		"20.4": {
 			category: "20",
 			mark: "checked",
-			text: "Service and incident rows open, on right-click, the same action list as their page's menu; an action that needs the page opens it and runs there.",
+			text: "A schedule's card opens, on right-click, actions its page's menu also lists; they act on that schedule, and Open leads to its page.",
 		},
 		"21.1": {
 			category: "21",
@@ -1045,7 +1039,7 @@ export const barItems = defineClosed(
 		"22.4": {
 			category: "22",
 			mark: "checked",
-			text: "Templates: watch a service, a daily digest, re-check a PR.",
+			text: "Templates: a daily digest, re-check a PR.",
 		},
 		"22.5": {
 			category: "22",

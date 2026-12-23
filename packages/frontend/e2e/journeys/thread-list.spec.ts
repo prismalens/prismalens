@@ -99,7 +99,6 @@ async function serveFeed(
 				body: JSON.stringify({
 					units: list.map((r) => ({
 						section: r.section,
-						incident: null,
 						threads: [r],
 					})),
 					nextCursor: nextCursor(params),
@@ -134,17 +133,14 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page).toHaveURL(/\/new/);
 		await expect(page.getByTestId("home")).toBeVisible({ timeout: 15_000 });
 		await page.getByTestId("composer-subject").click();
-		// The subject is a searchable picker (#1101): No project, the projects, the services, then Add project.
-		const picker = page.getByRole("dialog", { name: "Subject" });
+		// The question names the project; it is a searchable picker (#1101): No project, the projects, then Add project.
+		const picker = page.getByRole("dialog", { name: "Project" });
 		await expect(
 			picker.getByRole("option", { name: /^No project/ }),
 		).toBeVisible();
 		await expect(
 			picker.getByRole("option", { name: "Add project" }),
 		).toBeVisible();
-		await expect(
-			picker.getByRole("option", { name: "Add a service" }),
-		).toHaveCount(0);
 		await page.getByTestId(`subject-project-${projectId}`).click();
 		await expect(page).toHaveURL(new RegExp(`project=${projectId}`));
 		await page.getByTestId("composer-input").fill("Tidy the retry helper");
@@ -167,27 +163,25 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page.getByTestId("composer-input")).toBeVisible();
 	});
 
-	// Home's `/` lists Report on any subject; Investigate and Note belong to no new thread.
-	test("b2. Home's slash commands offer Report, never Investigate or Note, with or without a service", async ({
+	// Report, Investigate and Note belong to no new thread, on any subject.
+	test("b2. Home's slash commands never offer Report, Investigate or Note, with or without a project", async ({
 		page,
 	}) => {
+		const projectId = await addProject(page);
 		await page.goto("/new?none=true");
 		const input = page.getByTestId("composer-input");
 		await expect(input).toBeVisible({ timeout: 15_000 });
 		await input.fill("/");
-		await expect(page.getByTestId("composer-slash-report")).toBeVisible();
+		await expect(page.getByTestId("composer-slash-report")).toHaveCount(0);
 		await expect(page.getByTestId("composer-slash-investigate")).toHaveCount(0);
 		await expect(page.getByTestId("composer-slash-note")).toHaveCount(0);
 		await input.fill("");
 
 		await page.getByTestId("composer-subject").click();
-		await page
-			.getByRole("dialog", { name: "Subject" })
-			.getByRole("option", { name: "API Gateway" })
-			.click();
-		await expect(page).toHaveURL(/service=/);
+		await page.getByTestId(`subject-project-${projectId}`).click();
+		await expect(page).toHaveURL(new RegExp(`project=${projectId}`));
 		await input.fill("/");
-		await expect(page.getByTestId("composer-slash-report")).toBeVisible();
+		await expect(page.getByTestId("composer-slash-report")).toHaveCount(0);
 		await expect(page.getByTestId("composer-slash-investigate")).toHaveCount(0);
 		await expect(page.getByTestId("composer-slash-note")).toHaveCount(0);
 	});
@@ -287,14 +281,14 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page.getByTestId("thread-search-result")).toHaveText(
 			/Why does checkout cache miss/,
 		);
-		await page.getByTestId("thread-search-input").fill("serv");
-		const services = page
+		await page.getByTestId("thread-search-input").fill("trig");
+		const triggers = page
 			.getByTestId("thread-search-place")
-			.filter({ hasText: "Services" });
-		await expect(services).toHaveCount(1);
-		await services.click();
+			.filter({ hasText: "Triggers" });
+		await expect(triggers).toHaveCount(1);
+		await triggers.click();
 		await expect(page.getByTestId("thread-search")).toHaveCount(0);
-		await expect(page).toHaveURL(/\/services/);
+		await expect(page).toHaveURL(/\/settings\?tab=triggers$/);
 	});
 
 	// More results went with the palette's paging (#1101 category 19): one search reads 30.
@@ -369,7 +363,6 @@ test.describe("#1020 — thread list and Home", () => {
 					body: JSON.stringify({
 						units: list.map((r) => ({
 							section: r.section,
-							incident: null,
 							threads: [r],
 						})),
 						nextCursor: null,

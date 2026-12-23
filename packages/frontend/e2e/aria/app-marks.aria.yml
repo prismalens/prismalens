@@ -1,0 +1,54 @@
+- heading "Marks for lists" [level=2]
+- text: Every state of the list marks Agent
+- 'img "Agent: ready"'
+- text: ready
+- 'img "Agent: signIn"'
+- text: signIn
+- 'img "Agent: missing"'
+- text: missing Severity
+- 'img "Severity: critical"'
+- text: critical
+- 'img "Severity: high"'
+- text: high
+- 'img "Severity: medium"'
+- text: medium
+- 'img "Severity: low"'
+- text: low
+- 'img "Severity: info"'
+- text: info Alerts
+- 'img "Alerts: worse"'
+- text: worse
+- 'img "Alerts: steady"'
+- text: steady
+- 'img "Alerts: clear"'
+- text: clear
+- 'img "Alerts: none"'
+- text: none Alert
+- 'img "Alert: triggered"'
+- text: triggered
+- 'img "Alert: acknowledged"'
+- text: acknowledged
+- 'img "Alert: correlated"'
+- text: correlated
+- 'img "Alert: resolved"'
+- text: resolved
+- 'img "Alert: suppressed"'
+- text: suppressed Code
+- 'img "Code: linked"'
+- text: linked
+- 'img "Code: missing"'
+- text: missing Reach
+- 'img "Reach: read"'
+- text: read
+- 'img "Reach: write"'
+- text: write
+- 'img "Reach: delete"'
+- text: delete
+- 'img "Reach: run"'
+- text: run
+- 'img "Reach: network"'
+- text: network
+- 'img "Reach: other"'
+- text: other Repeats
+- 'img "Repeats: any"'
+- text: any

@@ -43,6 +43,7 @@ const opencode = {
 	},
 };
 let forking = false;
+let agentsHere = false;
 vi.mock("./CarryLine", () => ({ CarryLine: () => null }));
 
 vi.mock("@/components/agent/AgentPicker", () => ({
@@ -51,8 +52,8 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 	ModeChip: () => <span data-testid="access-chip" />,
 	effortLevels: () => [],
 	useAgentChoice: () => ({
-		harnesses: forking ? [claude, opencode] : [],
-		effective: forking ? claude : undefined,
+		harnesses: forking || agentsHere ? [claude, opencode] : [],
+		effective: forking || agentsHere ? claude : undefined,
 		model: "",
 		models: {},
 		efforts: {},
@@ -61,11 +62,7 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 	}),
 	defaultAccessOf: () => ({ level: { level: "supervised" } }),
 }));
-vi.mock("@/lib/api/hooks", () => ({
-	useCreateIncident: () => ({ mutateAsync: vi.fn() }),
-	useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
-	useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
-}));
+vi.mock("@/lib/api/hooks", () => ({}));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useStartThread: () => ({ mutateAsync: startThread }),
 	useForkThread: () => ({ mutateAsync: forkThread }),
@@ -109,6 +106,7 @@ let root: Root;
 
 beforeEach(() => {
 	forking = false;
+	agentsHere = false;
 	forkThread.mockClear();
 	startThread.mockClear();
 	localStorage.clear();
@@ -125,6 +123,7 @@ afterEach(async () => {
 const render = async (
 	runBase: RunBase | undefined,
 	runBaseLoading: boolean,
+	agent?: string,
 ) => {
 	await act(async () =>
 		root.render(
@@ -133,6 +132,7 @@ const render = async (
 				branch={runBase?.branch ?? null}
 				runBase={runBase}
 				runBaseLoading={runBaseLoading}
+				agent={agent}
 			/>,
 		),
 	);
@@ -227,5 +227,113 @@ describe("NewThread holds Send while runBaseLoading is true (COMP1)", () => {
 				subject: { kind: "project", repositoryId: "r1" },
 			}),
 		);
+	});
+});
+
+describe("NewThread on a project of many repositories", () => {
+	const askToChoose = (
+		chooseRoots = [
+			{ memberId: "m1", name: "api" },
+			{ memberId: "m2", name: "web" },
+		],
+	) =>
+		startThread.mockRejectedValueOnce(
+			Object.assign(new Error("Choose which repositories to open."), {
+				data: { chooseRoots, revision: 7 },
+			}),
+		);
+	const sent = () =>
+		(startThread.mock.calls as unknown as [Record<string, unknown>][]).map(
+			([input]) => input,
+		);
+
+	it("Open all under an agent rated broken since waits for Run anyway, which then opens every repository", async () => {
+		agentsHere = true;
+		askToChoose();
+		await render(base, false);
+		const box = inputBox();
+		if (!box) throw new Error("composer-input missing");
+		await act(async () => {
+			getEditor(box).commands.insertContent("go");
+		});
+		await act(async () => sendBtn()?.click());
+		await render(base, false, "opencode");
+		await act(async () =>
+			container
+				.querySelector<HTMLButtonElement>('[data-testid="composer-open-all"]')
+				?.click(),
+		);
+		expect(sent().map((i) => [i.harness, i.acceptRating])).toEqual([
+			["claude-code", undefined],
+		]);
+		const accept = Array.from(container.querySelectorAll("button")).find(
+			(b) => b.textContent?.trim() === "Run anyway",
+		);
+		if (!accept) throw new Error("Run anyway missing");
+		await act(async () => accept.click());
+		expect(sent().map((i) => [i.harness, i.acceptRating, i.roots])).toEqual([
+			["claude-code", undefined, undefined],
+			["opencode", true, [{ memberId: "m1" }, { memberId: "m2" }]],
+		]);
+	});
+
+	it("Run anyway given before the choice still holds for Open all with the same agent", async () => {
+		agentsHere = true;
+		askToChoose();
+		await render(base, false, "opencode");
+		const box = inputBox();
+		if (!box) throw new Error("composer-input missing");
+		await act(async () => {
+			getEditor(box).commands.insertContent("go");
+		});
+		const accept = Array.from(container.querySelectorAll("button")).find(
+			(b) => b.textContent?.trim() === "Run anyway",
+		);
+		if (!accept) throw new Error("Run anyway missing");
+		await act(async () => accept.click());
+		await act(async () =>
+			container
+				.querySelector<HTMLButtonElement>('[data-testid="composer-open-all"]')
+				?.click(),
+		);
+		expect(sent().map((i) => [i.harness, i.acceptRating, i.roots])).toEqual([
+			["opencode", true, undefined],
+			["opencode", true, [{ memberId: "m1" }, { memberId: "m2" }]],
+		]);
+	});
+
+	it("offers the only repository left by name", async () => {
+		askToChoose([{ memberId: "m2", name: "web" }]);
+		await render(base, false);
+		const box = inputBox();
+		if (!box) throw new Error("composer-input missing");
+		await act(async () => {
+			getEditor(box).commands.insertContent("go");
+		});
+		await act(async () => sendBtn()?.click());
+		expect(
+			container.querySelector('[data-testid="composer-open-all"]')?.textContent,
+		).toBe("Open web");
+	});
+
+	it("keeps the typed text when asked to choose, and Open all sends it to every repository of the list it was shown", async () => {
+		askToChoose();
+		await render(base, false);
+		const box = inputBox();
+		if (!box) throw new Error("composer-input missing");
+		await act(async () => {
+			getEditor(box).commands.insertContent("go");
+		});
+		await act(async () => sendBtn()?.click());
+		expect(box.textContent).toBe("go");
+		const openAll = container.querySelector<HTMLButtonElement>(
+			'[data-testid="composer-open-all"]',
+		);
+		expect(openAll?.textContent).toBe("Open all 2");
+		await act(async () => openAll?.click());
+		expect(sent().map((i) => [i.text, i.roots, i.projectRevision])).toEqual([
+			["go", undefined, undefined],
+			["go", [{ memberId: "m1" }, { memberId: "m2" }], 7],
+		]);
 	});
 });

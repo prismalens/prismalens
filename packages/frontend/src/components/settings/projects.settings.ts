@@ -8,7 +8,7 @@ export const projectsList = define.setting({
 	page: "projects",
 	label: "Projects",
 	sentence: "Where your code lives: folders and git URLs, with Add project.",
-	also: "repository repo folder git add project services code",
+	also: "repository repo folder git add project code",
 	nav: true,
 });
 

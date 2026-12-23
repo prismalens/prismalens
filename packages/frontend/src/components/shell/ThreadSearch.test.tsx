@@ -7,14 +7,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdmission } from "@/components/kit/admission";
 import { runAction, setActiveSurface } from "@/components/kit/registry";
-import type { IncidentCtx } from "../run/incident.actions";
+import type { PrCtx } from "../thread/panel/pr.actions";
 import { feedInput, projectOptions } from "./ThreadFilters";
 
 const h = vi.hoisted(() => ({
 	phone: false,
 	navigate: vi.fn(),
 	repoArgs: [] as Array<Record<string, unknown>>,
-	incidents: [] as Array<Record<string, unknown>>,
 	threads: [
 		{ id: "t1", title: "Why the pool", kind: "chat" },
 		{ id: "t2", title: "Checkout down", kind: "report" },
@@ -29,16 +28,7 @@ vi.mock("@/hooks/use-layout-prefs", () => ({
 	useLayoutPrefs: () => ({ bottomPanel: false, setBottomPanel: vi.fn() }),
 }));
 vi.mock("@tanstack/react-query", () => ({
-	useQuery: (opts: { queryKey?: [string, { limit?: number } | undefined] }) => {
-		const [route, input] = opts.queryKey ?? [];
-		const rows = route === "incidents.list" ? h.incidents : undefined;
-		return {
-			data:
-				rows && input?.limit === 1
-					? { data: rows.slice(0, 1), total: rows.length }
-					: undefined,
-		};
-	},
+	useQuery: () => ({ data: undefined }),
 }));
 vi.mock("@/lib/api/orpc-client", () => {
 	const route = (name: string) => ({
@@ -48,7 +38,6 @@ vi.mock("@/lib/api/orpc-client", () => {
 	});
 	return {
 		orpc: {
-			incidents: { list: route("incidents.list") },
 			schedules: { list: route("schedules.list") },
 			threads: { searchMessages: route("threads.searchMessages") },
 		},
@@ -70,7 +59,6 @@ vi.mock("@/lib/api/hooks", () => ({
 		h.repoArgs.push(args);
 		return { data: { data: [{ id: "r1", fullName: "shop" }], total: 1 } };
 	},
-	useServices: () => ({ data: { data: [] } }),
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useThreadAskState: () => ({
@@ -114,7 +102,6 @@ let root: Root;
 const THREADS = [...h.threads];
 beforeEach(() => {
 	h.threads = [...THREADS];
-	h.incidents = [];
 	h.navigate.mockClear();
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -195,7 +182,6 @@ describe("the search palette (#1101 category 19)", () => {
 			"Add project",
 			"Go to Home",
 			"Go to Projects",
-			"Go to Services",
 			"Go to Settings",
 			"Go to Triggers",
 			"Use the light theme",
@@ -214,10 +200,10 @@ describe("the search palette (#1101 category 19)", () => {
 			"value",
 		)?.set;
 		await act(async () => {
-			set?.call(input, "services");
+			set?.call(input, "repositories");
 			input.dispatchEvent(new Event("input", { bubbles: true }));
 		});
-		expect(actionLabels()).toEqual(["Go to Services"]);
+		expect(actionLabels()).toEqual(["Go to Projects"]);
 	});
 });
 
@@ -539,24 +525,21 @@ describe("an open palette's action rows follow admission (#1335)", () => {
 		const held = new Promise<void>((resolve) => {
 			release = resolve;
 		});
-		const target: IncidentCtx = {
-			id: "inc-1",
-			toggleDetails: () => undefined,
-			detailsLabel: "Run details",
-			newConversation: () => undefined,
-			investigateAgain: () => held,
-			exportReport: () => undefined,
-			openMerged: () => undefined,
-			facts: { is: { canInvestigateAgain: true } },
+		const target: PrCtx = {
+			url: "https://example.test/pr/1",
+			openPanel: () => undefined,
+			refresh: () => held as unknown as void,
+			draftFix: () => undefined,
+			fixChecks: () => undefined,
+			fixComments: () => undefined,
+			facts: { is: { refreshable: true } },
 		};
-		runAction("incident.investigateAgain", target);
-		setActiveSurface({ id: "incident.header", ctx: () => target });
+		runAction("pr.refresh", target);
+		setActiveSurface({ id: "pr.chip", ctx: () => target });
 		const { Palette } = await import("./Palette");
 		await act(async () => root.render(<Palette onDone={() => {}} />));
 		const row = () =>
-			document.querySelector(
-				'[data-testid="palette-surface-action-investigateAgain"]',
-			);
+			document.querySelector('[data-testid="palette-surface-action-refresh"]');
 		expect(row()?.getAttribute("data-disabled")).toBe("true");
 
 		await act(async () => {

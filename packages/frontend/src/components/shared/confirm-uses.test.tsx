@@ -5,20 +5,22 @@
 import { resolveSpec, type ThreadContext } from "@prismalens/contracts";
 import { act, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { RemoveProject } from "@/components/projects/RemoveProject";
 import { KeptWorkspaces } from "@/components/run/KeptWorkspaces";
-import { DeleteServiceDialog } from "@/components/services/DeleteServiceDialog";
 import {
 	EnvironmentRows,
 	ModelsSection,
 	RuntimeFields,
 } from "@/components/settings/AgentDetail";
+import { AgentInstances } from "@/components/settings/AgentInstances";
 import { AgentProgram } from "@/components/settings/AgentProgram";
+import { BrowserSettings } from "@/components/settings/BrowserSettings";
 import { DangerZoneSettings } from "@/components/settings/DangerZoneSettings";
 import { DevicesTab } from "@/components/settings/DevicesTab";
+import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
 import { UnattendedGithubRow } from "@/components/settings/HarnessSettings";
 import { PermissionsSettings } from "@/components/settings/PermissionsSettings";
 import { SharedSetSettings } from "@/components/settings/SharedSetSettings";
-import { SourcesSettings } from "@/components/settings/SourcesSettings";
 import { SettleDialog } from "@/components/shell/SettleDialog";
 import { GitOutcome } from "@/components/thread/git/GitOutcome";
 import { KindTab } from "@/components/thread/panel/KindTab";
@@ -27,8 +29,6 @@ import { PrSubscriptions } from "@/components/thread/panel/PrSubscriptions";
 import { RewindDialog } from "@/components/thread/RewindDialog";
 import type { RewindTarget } from "@/components/thread/use-rewind";
 import { Route as ScheduleRoute } from "@/routes/_authenticated/schedules/$id";
-import { Route as ServiceRoute } from "@/routes/_authenticated/services/$id/index";
-import { Route as ServicesRoute } from "@/routes/_authenticated/services/index";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -248,27 +248,18 @@ const program = {
 const chrome: ApiMap = {
 	...settingsApi,
 	"threads.asks": { asks: [] },
-	"services.list": { data: [], total: 0 },
 	"repositories.list": { data: [], total: 0 },
 	"schedules.preview": { next: [] },
-	"sources.overview": { sources: [], gitHosts: [] },
-	"runWorkspaces.getService": {},
+	"sources.gitHosts": [],
+	"sources.hostImages": { enabled: true },
 	"runWorkspaces.get": {},
-	"services.teams": { teams: [] },
 	"drafts.get": null,
 	"threads.getSettings": {},
-	"incidents.list": { data: [], pagination: { total: 0 } },
 };
 const routePage = (route: { options: { component?: unknown } }) => () => {
 	const Page = route.options.component as () => ReactNode;
 	return <Page />;
 };
-const service = j(
-	'{"id":"id-1","name":"demo-shop","displayName":"","description":null,"type":"service","team":null,"metadata":{},"repositories":[],"createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}',
-);
-const repo = j(
-	'{"id":"repo-1","fullName":"acme/demo","url":"https://github.com/acme/demo","subPath":null,"description":null,"services":[],"kind":"git"}',
-);
 const openMenu = async () => {
 	await pointer(tid("schedule.header-more"), "pointerdown");
 	await wait();
@@ -326,27 +317,6 @@ const USES: Use[] = [
 		result: { removed: true, reason: "removed-by-user" },
 		sends: { runId: "run-1", dir: "/w/a" },
 		opener: () => buttonNamed("Remove"),
-	},
-	{
-		name: "services/DeleteServiceDialog",
-		file: "components/services/DeleteServiceDialog.tsx",
-		mount: () => (
-			<Opener>
-				{(open, set) => (
-					<DeleteServiceDialog
-						open={open}
-						onOpenChange={set}
-						serviceId="svc-1"
-						serviceName="demo-shop"
-					/>
-				)}
-			</Opener>
-		),
-		api: {},
-		route: "services.delete",
-		result: {},
-		sends: { id: "svc-1" },
-		opener: () => buttonNamed("Open it"),
 	},
 	{
 		name: "thread/panel/KindTab",
@@ -451,6 +421,23 @@ const USES: Use[] = [
 		opener: () => buttonNamed("Remove"),
 	},
 	{
+		name: "settings/BrowserSettings",
+		file: "components/settings/BrowserSettings.tsx",
+		mount: () => <BrowserSettings />,
+		api: {
+			"browser.getSettings": { agentBrowser: true, links: "system" },
+			"operator.whoami": { via: "token", scopes: ["admin:access"] },
+		},
+		route: "browser.clear",
+		sends: {},
+		result: { browsers: { desktop: false, web: true } },
+		// Held until the operator read says this is the host.
+		opener: () =>
+			document.querySelector<HTMLElement>(
+				'[data-testid="browser-clear"]:not([disabled])',
+			),
+	},
+	{
 		name: "settings/DangerZoneSettings reset",
 		file: "components/settings/DangerZoneSettings.tsx",
 		mount: () => <DangerZoneSettings />,
@@ -549,33 +536,30 @@ const USES: Use[] = [
 		opener: opens,
 	},
 	{
-		name: "settings/DeleteConnectionDialog (SourcesSettings)",
+		name: "settings/DeleteConnectionDialog (GitHostsSettings)",
 		file: "components/settings/DeleteConnectionDialog.tsx",
-		mount: () => <SourcesSettings source="s-1" />,
+		mount: () => <GitHostsSettings />,
 		api: {
-			"sources.overview": j(
-				'{"gitHosts":[],"sources":[{"connectionId":"s-1","kind":"prometheus","label":"Prometheus","address":"http://localhost:9090","status":"ACTIVE","testedAt":"2026-10-25T00:00:00Z","problem":null,"lastErrorMessage":null,"credential":"none","usedBy":[]}]}',
+			"sources.gitHosts": j(
+				'[{"host":"github.com","order":["stored"],"ambiguous":false,"stored":[{"connectionId":"s-1","label":"work","fingerprint":"fp","status":"ACTIVE","testedAt":null,"pinnedRepos":[]}],"env":null,"machine":null,"unpinnedRepos":[]}]',
 			),
+			"sources.hostImages": { enabled: true },
 			"integrations.getConnectionDeletionImpact": {
 				repositories: [],
-				affectedServices: [],
 				connections: [],
 			},
-			"integrations.listConnections": [],
-			"integrations.listIntegrations": [],
-			"integrations.listTemplates": [],
 			"settings.threadContext.get": {},
 			"operator.whoami": { via: "token", scopes: [] },
 		},
 		route: "integrations.deleteConnection",
 		sends: { id: "s-1" },
-		opener: () => tid("source-delete"),
+		opener: () => tid("host-delete-token"),
 	},
 	{
 		name: "settings/PermissionsSettings",
 		file: "components/settings/PermissionsSettings.tsx",
 		mount: () => <PermissionsSettings />,
-		api: { ...agentApi(harness()), "usage.enforcement": { rows: [] } },
+		api: agentApi(harness()),
 		route: UPDATE,
 		sends: { accessLevels: { "claude-code": "full-access" } },
 		opener: () => tid("permissions-agent-claude-code-select"),
@@ -652,6 +636,32 @@ const USES: Use[] = [
 		opener: () => buttonNamed("Remove PrismaLens's copy"),
 	},
 	{
+		name: "settings/AgentInstances",
+		file: "components/settings/AgentInstances.tsx",
+		mount: () => <AgentInstances agent={harness() as never} />,
+		api: {
+			"settings.harnesses.getHarnesses": {
+				harnesses: [harness()],
+				instances: [
+					{
+						id: "cwork00000000000000000001",
+						harness: "claude-code",
+						label: "Work",
+						home: "/instances/cwork00000000000000000001/home",
+						localDefault: { permission: null },
+						endpoint: null,
+						createdAt: "2026-01-01T00:00:00Z",
+						checked: null,
+					},
+				],
+				selection: { harness: "claude-code" },
+			},
+		},
+		route: "agents.instances.remove",
+		sends: { id: "cwork00000000000000000001" },
+		opener: () => buttonNamed("Remove"),
+	},
+	{
 		name: "routes/schedules/$id",
 		file: "routes/_authenticated/schedules/$id.tsx",
 		mount: routePage(ScheduleRoute),
@@ -667,35 +677,26 @@ const USES: Use[] = [
 		open: openMenu,
 	},
 	{
-		name: "routes/services/$id",
-		file: "routes/_authenticated/services/$id/index.tsx",
-		mount: routePage(ServiceRoute),
-		api: {
-			...chrome,
-			"services.get": service,
-			"services.getTopology": {
-				upstream: [
-					{ service: { id: "dep-1", name: "postgres", type: "database" } },
-				],
-				downstream: [],
-			},
-		},
-		route: "services.removeDependency",
-		sends: { id: "id-1", dependencyId: "dep-1" },
-		opener: () => buttonNamed("Remove"),
-	},
-	{
-		name: "projects/RemoveProject from routes/services/index",
+		name: "projects/RemoveProject",
 		file: "components/projects/RemoveProject.tsx",
-		mount: routePage(ServicesRoute),
+		mount: () => (
+			<Opener>
+				{(open, set) => (
+					<RemoveProject
+						id="repo-1"
+						name="acme/demo"
+						open={open}
+						onOpenChange={set}
+					/>
+				)}
+			</Opener>
+		),
 		api: {
-			...chrome,
-			"repositories.list": { data: [repo], total: 1 },
 			"repositories.removal": { threads: 0, running: 0, schedules: 0 },
 		},
 		route: "repositories.delete",
 		sends: { id: "repo-1", stopRunning: false },
-		opener: () => buttonNamed("Remove"),
+		opener: () => buttonNamed("Open it"),
 	},
 ];
 

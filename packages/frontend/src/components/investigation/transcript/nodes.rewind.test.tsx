@@ -96,7 +96,7 @@ it("keeps Redo available for kept paths and disables Restored after a complete r
 		});
 	const app = await renderWithApp(
 		<RewindRowsProvider value={rows}>
-			<Turn event={event} incidentId={null} />
+			<Turn event={event} />
 		</RewindRowsProvider>,
 		{ api: { "investigations.revertChanges": redo } },
 	);
@@ -118,7 +118,7 @@ it("keeps Redo available for kept paths and disables Restored after a complete r
 async function showFolded(events: unknown[]) {
 	await renderWithApp(
 		<RewindRowsProvider value={rows}>
-			<Row event={rewound} incidentId={null} />
+			<Row event={rewound} />
 		</RewindRowsProvider>,
 		{ api: { "threads.rewindFolded": { events } } },
 	);
@@ -178,6 +178,73 @@ describe("a rewind's folded turns (#1193)", () => {
 			"Checkout fix: The tests pass now",
 			"PrismaLens: Continue where you left off",
 			"Agent: Done",
+		]);
+	});
+
+	it("labels each part of a folded batch by its own sender", async () => {
+		await showFolded([
+			said(1, "Carry on\n\nmy draft", {
+				origin: { kind: "system" },
+				parts: [
+					{ origin: { kind: "system" }, text: "Carry on" },
+					{ origin: { kind: "person" }, text: "my draft" },
+				],
+			}),
+		]);
+		await vi.waitFor(() => expect(q("rewind-folded")).not.toBeNull(), {
+			timeout: 10_000,
+		});
+		expect(
+			[...document.querySelectorAll('[data-testid="rewind-folded"] li')].map(
+				(li) => li.textContent,
+			),
+		).toEqual(["PrismaLens: Carry on", "You: my draft"]);
+	});
+
+	it("keeps each sender of a batch replayed after a restart, and names a restart note PrismaLens", async () => {
+		const restart = {
+			stoppedAt: TS,
+			resumedAt: TS,
+			by: "auto" as const,
+			cause: "provider" as const,
+		};
+		await showFolded([
+			said(1, "nightly run\n\nmy draft", {
+				origin: { kind: "system" },
+				parts: [
+					{
+						origin: { kind: "schedule", name: "nightly" },
+						text: "nightly run",
+					},
+					{ origin: { kind: "person" }, text: "my draft" },
+				],
+				via: {
+					harness: "claude-code",
+					model: null,
+					accessLevel: null,
+					restart,
+				},
+			}),
+			said(2, "PrismaLens restarted", {
+				via: {
+					harness: "claude-code",
+					model: null,
+					accessLevel: null,
+					restart,
+				},
+			}),
+		]);
+		await vi.waitFor(() => expect(q("rewind-folded")).not.toBeNull(), {
+			timeout: 10_000,
+		});
+		expect(
+			[...document.querySelectorAll('[data-testid="rewind-folded"] li')].map(
+				(li) => li.textContent,
+			),
+		).toEqual([
+			"nightly: nightly run",
+			"You: my draft",
+			"PrismaLens: PrismaLens restarted",
 		]);
 	});
 });

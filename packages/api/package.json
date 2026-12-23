@@ -34,8 +34,6 @@
 		"fixture:pr-checks": "tsx scripts/fixture-pr-checks.ts"
 	},
 	"dependencies": {
-		"@lezer/highlight": "^1.2.5",
-		"@lezer/lr": "^1.4.14",
 		"@lydell/node-pty": "1.2.0-beta.19",
 		"@modelcontextprotocol/client": "~2.5.0",
 		"@modelcontextprotocol/server": "~2.5.0",
@@ -58,7 +56,6 @@
 		"@prismalens/engine": "workspace:*",
 		"@prismalens/integrations": "workspace:*",
 		"@prismalens/logger": "workspace:*",
-		"@prometheus-io/lezer-promql": "^0.317.0",
 		"class-transformer": "^0.5.1",
 		"class-validator": "^0.15.1",
 		"compression": "1.8.2",
@@ -76,7 +73,7 @@
 		"reflect-metadata": "^0.2.2",
 		"rxjs": "catalog:",
 		"svix": "^2.11.2",
-		"tar": "8.1.8",
+		"tar": "8.1.10",
 		"undici": "8.14.1",
 		"unpdf": "3.1.0",
 		"web-push": "^4.0.0",
@@ -100,6 +97,7 @@
 		"@vitest/coverage-v8": "^5.1.2",
 		"cross-env": "^10.1.0",
 		"dotenv-cli": "^11.1.0",
+		"jpeg-js": "0.4.4",
 		"tsx": "catalog:",
 		"typescript": "catalog:",
 		"unplugin-swc": "^2.0.0",

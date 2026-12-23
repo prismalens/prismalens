@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent } from "./investigation.js";
+import type {
+	CanonicalEvent,
+	MessageOrigin,
+	MessagePart,
+} from "./investigation.js";
 import { plToolFace } from "./tool-labels-values.js";
 
 export interface AskTime {
@@ -85,7 +89,6 @@ export const EVENT_FOLD: { readonly [K in CanonicalEvent["kind"]]: FoldClass } =
 		action_proposed: "read",
 		action_resolved: "read",
 		artifact_published: "read",
-		finding_recorded: "work",
 		permission_ask: "read",
 		subagent: "work",
 		permission_answer: "read",
@@ -116,15 +119,15 @@ export const EVENT_FOLD: { readonly [K in CanonicalEvent["kind"]]: FoldClass } =
 		rewind_undone: "read",
 		rewind_interrupted: "read",
 		rewind_restored: "read",
-		report: "read",
 	};
 
 /** An event's fold class; a delivered message from another thread is `thread`, an outcome `read`. */
 export function eventFold(e: CanonicalEvent): FoldClass {
 	if (e.kind === "operator_message") {
-		const env = deliveryEnvelope(e.text);
-		if (env?.from === "thread") return "thread";
-		if (env?.from === "outcome") return "read";
+		const author = authorOf(e);
+		if (author === "thread") return "thread";
+		if (author === "system" && deliveryEnvelope(e.text)?.from === "outcome")
+			return "read";
 	}
 	return EVENT_FOLD[e.kind];
 }
@@ -198,4 +201,99 @@ export function deliveryEnvelope(text: string): DeliveryEnvelope | null {
 		title,
 		text: text.slice(o[0].length).trim(),
 	};
+}
+
+/** Resume causes whose message PrismaLens wrote; a `compact` resume carries the user's own words. */
+const SYSTEM_CAUSES = new Set([
+	"limit",
+	"retry",
+	"idle_compact",
+	"wake",
+	"skip",
+]);
+
+/** PrismaLens wrote this message (a restart, a limit's resume, a wake), so it is never the user's (#1193). */
+export function systemWritten(
+	e: Extract<CanonicalEvent, { kind: "operator_message" }>,
+): boolean {
+	return !!e.via?.restart || SYSTEM_CAUSES.has(e.via?.cause ?? "");
+}
+
+type OperatorMessage = Extract<CanonicalEvent, { kind: "operator_message" }>;
+/** A message wherever it is kept: an event, a queued line or a job's follow-up. */
+export type SaidMessage = Pick<OperatorMessage, "text" | "origin" | "parts"> & {
+	via?: Pick<NonNullable<OperatorMessage["via"]>, "restart" | "cause">;
+};
+
+const WAKE_ENVELOPE = /^The wake you scheduled(?: \(pl_[a-z_]+\))? is due:\s*/;
+
+/**
+ * Each message `m` holds, with its sender. A recorded origin is the only word on who sent it;
+ * a record from before #1334 L12 has none, so its envelope is read and cut from the text.
+ */
+export function partsOf(m: SaidMessage): MessagePart[] {
+	if (m.parts?.length) return m.parts;
+	if (m.origin) return [{ origin: m.origin, text: m.text }];
+	const system = (): MessagePart[] => [
+		{ origin: { kind: "system" }, text: m.text },
+	];
+	if (m.via?.restart) return system();
+	const env = deliveryEnvelope(m.text);
+	if (env?.from === "thread") {
+		const id = env.link?.split("/").pop();
+		return [
+			{
+				origin: {
+					kind: "thread",
+					name: env.name.slice(0, 200),
+					...(id ? { id: id.slice(0, 200) } : {}),
+					...(env.link ? { link: env.link.slice(0, 500) } : {}),
+				},
+				text: env.text,
+			},
+		];
+	}
+	if (WAKE_ENVELOPE.test(m.text))
+		return [{ origin: { kind: "wake" }, text: m.text }];
+	return env || SYSTEM_CAUSES.has(m.via?.cause ?? "")
+		? system()
+		: [{ origin: { kind: "person" }, text: m.text }];
+}
+
+/** Who sent `m`; a batch recorded with no origin of its own is PrismaLens's. */
+export function originOf(m: SaidMessage): MessageOrigin {
+	return (
+		m.origin ??
+		(m.parts?.length
+			? { kind: "system" }
+			: (partsOf(m)[0] as MessagePart).origin)
+	);
+}
+
+/** Whose turn `m` is: yours, another thread's, or PrismaLens's own (a schedule, a wake, a restart note). */
+export function authorOf(m: SaidMessage): "you" | "thread" | "system" {
+	if (m.via?.restart) return "system";
+	const { kind } = originOf(m);
+	if (kind === "person") return "you";
+	return kind === "thread" || kind === "child" ? "thread" : "system";
+}
+
+/** `m` as one message per part of its batch, each with that part's sender and words. */
+export function eachPart<M extends SaidMessage>(m: M): M[] {
+	if ((m.parts?.length ?? 0) < 2) return [m];
+	// A batch replayed after a restart keeps `via.restart`, but each part names its own sender.
+	const { parts, via, ...rest } = m;
+	const { restart: _restart, ...kept } = via ?? {};
+	return (parts ?? []).map((p) => ({
+		...(rest as M),
+		...(via ? { via: kept } : {}),
+		origin: p.origin,
+		text: p.text,
+	}));
+}
+
+/** `m` with its words replaced: an edit is one text again, so a batch's parts go. */
+export function withEditedText<M extends SaidMessage>(m: M, text: string): M {
+	const { parts: _parts, ...rest } = m;
+	return { ...(rest as M), text };
 }

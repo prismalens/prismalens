@@ -180,72 +180,88 @@ async function rowTabCloses(page: Page, key: "Tab" | "Shift+Tab") {
 	expect(await ran(page)).toEqual([]);
 }
 
-const SERVICES = ["alpha-api", "bravo-api", "charlie-api"];
+const SCHEDULES = ["alpha-check", "bravo-check", "charlie-check"];
 
-/** The real services list over three served rows, so each stop around bravo-api is known. */
-async function serviceRowMenu(page: Page) {
-	await page.route("**/api/services?*", async (route) => {
+/** The real schedules list over three served rows, so each stop around bravo-check is known. */
+async function scheduleRowMenu(page: Page) {
+	await page.route(/\/api\/schedules(\?.*)?$/, async (route) => {
 		await route.fulfill({
 			json: {
-				data: SERVICES.map((name, i) => ({
+				schedules: SCHEDULES.map((name, i) => ({
 					id: `00000000-0000-4000-8000-00000000000${i}`,
 					name,
-					displayName: name,
-					description: null,
-					type: "service",
-					tier: "tier_3",
-					team: "platform",
-					slackChannel: null,
-					tags: null,
-					metadata: null,
+					subject: "none",
+					serviceId: null,
+					serviceName: "",
+					repositoryId: null,
+					repositoryName: null,
+					runbook: null,
+					brief: "Check the checkout",
+					recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
+					harness: "opencode",
+					model: null,
+					effort: null,
+					missedPolicy: "run_once",
+					catchUpMinutes: 60,
+					whenAsks: "wait",
+					alwaysAllow: [],
+					description: "Every weekday at 09:00",
+					shape: "fixed",
+					enabled: true,
+					pausedReason: null,
+					nextRunAt: "2026-09-21T09:00:00.000Z",
+					lastTick: null,
+					liveRunId: null,
+					revision: 1,
 					createdAt: "2026-09-19T00:00:00.000Z",
 					updatedAt: "2026-09-19T00:00:00.000Z",
 				})),
-				total: SERVICES.length,
+				builtIns: [],
+				canEdit: true,
+				hostName: "localhost",
 			},
 		});
 	});
-	await visit(page, "/services");
-	const link = page.getByRole("link", { name: "bravo-api", exact: true });
+	await visit(page, "/settings?tab=triggers");
+	const link = page.getByRole("link", { name: "bravo-check", exact: true });
 	await expect(link).toBeVisible();
 	await recordRuns(page);
 	await link.focus();
 	await expect(link).toBeFocused();
 	await page.keyboard.press("Shift+F10");
 	const menu = page.getByRole("menu", {
-		name: "bravo-api actions",
+		name: "bravo-check actions",
 		exact: true,
 	});
 	await expect(menu).toBeVisible();
 	await expect(menu.getByRole("menuitem")).toHaveText([
 		"Open",
-		"New thread about it",
-		"Edit",
+		"Run now",
+		"Pause",
 		"Copy link",
-		"Delete",
 	]);
 	return menu;
 }
 
-async function serviceFirstItem(page: Page) {
-	const menu = await serviceRowMenu(page);
+async function scheduleFirstItem(page: Page) {
+	const menu = await scheduleRowMenu(page);
 	await expect(
 		menu.getByRole("menuitem", { name: "Open", exact: true }),
 	).toBeFocused();
 }
 
-/** `touch` shows every card's actions button, so it is the stop before bravo-api. */
-async function serviceTabCloses(
+/** `touch` shows every card's actions button, so it is the stop before bravo-check. */
+async function scheduleTabCloses(
 	page: Page,
 	key: "Tab" | "Shift+Tab",
 	touch = false,
 ) {
-	const menu = await serviceRowMenu(page);
+	const menu = await scheduleRowMenu(page);
 	const stop = {
-		Tab: page.getByRole("button", { name: "bravo-api actions", exact: true }),
+		Tab: page.getByRole("button", { name: "bravo-check actions", exact: true }),
 		"Shift+Tab": touch
-			? page.getByRole("button", { name: "alpha-api actions", exact: true })
-			: page.getByRole("link", { name: "alpha-api", exact: true }),
+			? page.getByRole("button", { name: "alpha-check actions", exact: true })
+			: page.getByRole("link", { name: "alpha-check", exact: true }),
 	}[key];
 	const open = menu.getByRole("menuitem", { name: "Open", exact: true });
 	await open.focus();
@@ -253,7 +269,7 @@ async function serviceTabCloses(
 	await page.keyboard.press(key);
 	await expect(menu).toHaveCount(0);
 	await expect(stop).toBeFocused();
-	await expect(page).toHaveURL(/\/services$/);
+	await expect(page).toHaveURL(/\/settings\?tab=triggers$/);
 	expect(await ran(page)).toEqual([]);
 }
 
@@ -362,20 +378,20 @@ function at1280() {
 	}) => {
 		await rowTabCloses(page, "Shift+Tab");
 	});
-	test("Tab from Open in the bravo-api service row menu closes it, runs nothing, stays on /services, and focuses the bravo-api actions button, at 1280×800 @behaviour:menu#tab-closes", async ({
+	test("Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Triggers, and focuses the bravo-check actions button, at 1280×800 @behaviour:menu#tab-closes", async ({
 		page,
 	}) => {
-		await serviceTabCloses(page, "Tab");
+		await scheduleTabCloses(page, "Tab");
 	});
-	test("Shift+Tab from Open in the bravo-api service row menu closes it, runs nothing, stays on /services, and focuses the alpha-api link, at 1280×800 @behaviour:menu#tab-closes", async ({
+	test("Shift+Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Triggers, and focuses the alpha-check link, at 1280×800 @behaviour:menu#tab-closes", async ({
 		page,
 	}) => {
-		await serviceTabCloses(page, "Shift+Tab");
+		await scheduleTabCloses(page, "Shift+Tab");
 	});
-	test("Shift+F10 on the bravo-api service row opens Open, New thread about it, Edit, Copy link, Delete and focuses Open, at 1280×800 @behaviour:menu#shift-f10", async ({
+	test("Shift+F10 on the bravo-check schedule row opens Open, Run now, Pause, Copy link and focuses Open, at 1280×800 @behaviour:menu#shift-f10", async ({
 		page,
 	}) => {
-		await serviceFirstItem(page);
+		await scheduleFirstItem(page);
 	});
 	test("Enter on Thread actions opens the menu, focuses Rename, and lists Rename, Settle, Archive, at 1280×800 @behaviour:menu#enter-opens", async ({
 		page,
@@ -455,20 +471,20 @@ function at390() {
 	}) => {
 		await rowTabCloses(page, "Shift+Tab");
 	});
-	test("Tab from Open in the bravo-api service row menu closes it, runs nothing, stays on /services, and focuses the bravo-api actions button, at 390×844 with touch @behaviour:menu#tab-closes", async ({
+	test("Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Triggers, and focuses the bravo-check actions button, at 390×844 with touch @behaviour:menu#tab-closes", async ({
 		page,
 	}) => {
-		await serviceTabCloses(page, "Tab");
+		await scheduleTabCloses(page, "Tab");
 	});
-	test("Shift+Tab from Open in the bravo-api service row menu closes it, runs nothing, stays on /services, and focuses the alpha-api actions button, at 390×844 with touch @behaviour:menu#tab-closes", async ({
+	test("Shift+Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Triggers, and focuses the alpha-check actions button, at 390×844 with touch @behaviour:menu#tab-closes", async ({
 		page,
 	}) => {
-		await serviceTabCloses(page, "Shift+Tab", true);
+		await scheduleTabCloses(page, "Shift+Tab", true);
 	});
-	test("Shift+F10 on the bravo-api service row opens Open, New thread about it, Edit, Copy link, Delete and focuses Open, at 390×844 with touch @behaviour:menu#shift-f10", async ({
+	test("Shift+F10 on the bravo-check schedule row opens Open, Run now, Pause, Copy link and focuses Open, at 390×844 with touch @behaviour:menu#shift-f10", async ({
 		page,
 	}) => {
-		await serviceFirstItem(page);
+		await scheduleFirstItem(page);
 	});
 	test("Enter on Thread actions opens the menu, focuses Rename, and lists Rename, Settle, Archive, at 390×844 with touch @behaviour:menu#enter-opens", async ({
 		page,

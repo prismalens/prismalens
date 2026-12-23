@@ -1,0 +1,13 @@
+- text: "/Hits: the third of \\d+/"
+- search "Find in thread":
+  - searchbox "Find in thread": orders_created_at
+  - text: /3\/\d+/
+  - group "Find in":
+    - button "All" [pressed]
+    - button "Mine"
+    - button "Agent"
+    - button "Tools"
+  - button "Match case"
+  - button "Previous match"
+  - button "Next match"
+  - button "Close find"

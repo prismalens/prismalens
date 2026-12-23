@@ -3,10 +3,12 @@
 
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
-import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
+import type { CanonicalEvent, MessageOrigin, PendingAsk } from "@prismalens/contracts";
+import type { OutgoingMessage } from "@prismalens/engine";
 import { isFailure, type ToolOutcome } from "@prismalens/integrations/harness";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AsksPort, ClosedAsk, OpenAsk } from "../asks/asks.contract.js";
+import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
 
 vi.setConfig({ testTimeout: 6_000 }); // slowest test 1753 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -92,18 +94,18 @@ class FakeAsks implements AsksPort {
 }
 
 /** What the run side did: messages to live runs, reopened sessions, stops. */
-const sent: { id: string; text: string; mode: string }[] = [];
-const resumed: { id: string; text: string }[] = [];
+const sent: { id: string; text: string; origin: MessageOrigin; mode: string }[] = [];
+const resumed: { id: string; text: string; origin: MessageOrigin }[] = [];
 let live = new Set<string>();
 
 const dispatch = {
-	sendMessage: vi.fn((id: string, text: string, mode: string) => {
+	sendMessage: vi.fn((id: string, { text, origin }: OutgoingMessage, mode: string) => {
 		if (!live.has(id)) return null;
-		sent.push({ id, text, mode });
+		sent.push({ id, text, origin, mode });
 		return "queued";
 	}),
-	resumeInvestigation: vi.fn(async (id: string, text: string) => {
-		resumed.push({ id, text });
+	resumeInvestigation: vi.fn(async (id: string, { text, origin }: OutgoingMessage) => {
+		resumed.push({ id, text, origin });
 		await prisma.investigation.update({ where: { id }, data: { status: "pending" } });
 		return true;
 	}),
@@ -118,7 +120,7 @@ const investigations = {
 	appendEvents: async (id: string, events: CanonicalEvent[]) => {
 		for (const e of events)
 			await prisma.investigationEvent.create({
-				data: { investigationId: id, seq: e.seq, branchId: "branchId" in e ? e.branchId : "__report__", event: JSON.stringify(e) },
+				data: { investigationId: id, seq: e.seq, branchId: e.branchId, event: JSON.stringify(e) },
 			});
 		return { inserted: events.length, duplicates: 0 };
 	},
@@ -126,7 +128,16 @@ const investigations = {
 		prisma.investigation.update({ where: { id }, data: { status: "cancelled", completedAt: new Date() } }),
 	),
 	markStopRequested: vi.fn(async () => {}),
+	onEventsAppended: vi.fn(),
 };
+
+/** Stores events as the run's record does, telling the tree as InvestigationsService would. */
+async function append(id: string, bodies: Record<string, unknown>[]) {
+	let seq = (await investigations.lastEventSeq(id)) + 1;
+	const added = bodies.map((b) => ({ runId: id, branchId: "run", path: [], ts: new Date().toISOString(), seq: seq++, ...b }) as unknown as CanonicalEvent);
+	await investigations.appendEvents(id, added);
+	for (const [listener] of investigations.onEventsAppended.mock.calls.slice(-1)) await listener(id, added);
+}
 
 /** ThreadsService.start as far as starting sees it: one row, marked with who started it. */
 const starts: { input: Record<string, unknown>; tree: Record<string, unknown>; pinned?: string }[] = [];
@@ -145,7 +156,6 @@ const threads = {
 				role: tree.role,
 				depth: tree.depth,
 				accessLevel: (input.accessLevel as string) ?? null,
-				...(subject.kind === "service" ? { serviceId: subject.serviceId } : {}),
 				...(subject.kind === "project" ? { repositoryId: subject.repositoryId } : {}),
 			},
 		});
@@ -317,21 +327,6 @@ describe("pl_thread_start behind the host's approval (#1024 spec F)", () => {
 		const b = value(await start(root.id, { requestId: "r1" }));
 		expect(b.id).toBe(a.id);
 		expect(starts).toHaveLength(1);
-	});
-
-	it("Given an incident's thread, Then its child is about the incident's service, never the incident", async () => {
-		await settings.set({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
-		const service = await prisma.service.create({ data: { name: `svc-${randomUUID()}` } });
-		const incident = await prisma.incident.create({
-			data: { number: Math.floor(Math.random() * 1e6), title: "boom", severity: "high", serviceId: service.id },
-		});
-		const root = await thread({ incidentId: incident.id, kind: "report" });
-		const v = value(await start(root.id));
-		expect(starts[0]?.input.subject).toEqual({ kind: "service", serviceId: service.id });
-		const child = await prisma.investigation.findUniqueOrThrow({ where: { id: v.id as string } });
-		expect(child.incidentId).toBeNull();
-		await prisma.investigation.deleteMany({ where: { incidentId: incident.id } });
-		await prisma.incident.delete({ where: { id: incident.id } });
 	});
 
 	it("Given a wider access than the parent's, Then the child is clamped to the parent's and told so", async () => {
@@ -560,7 +555,7 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		live.add(f.root);
 		const r = value(await tree.send(f.api, msg("starter", "the pool is 10", "m1")));
 		expect(r).toMatchObject({ status: "delivered", link: `/threads/${f.root}` });
-		expect(sent.at(-1)).toEqual({ id: f.root, text: `[Message from api (/threads/${f.api})] the pool is 10`, mode: "queue" });
+		expect(sent.at(-1)).toEqual({ id: f.root, text: "the pool is 10", origin: { kind: "child", id: f.api, name: "api", link: `/threads/${f.api}` }, mode: "queue" });
 		value(await tree.send(f.api, msg("starter", "the pool is 10", "m1")));
 		expect(await prisma.threadMessage.count()).toBe(1);
 		expect((await prisma.threadMessage.findFirstOrThrow()).type).toBe("message");
@@ -577,7 +572,7 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		await prisma.investigation.update({ where: { id: f.root }, data: { status: "completed", completedAt: new Date() } });
 		const r = value(await tree.send(f.api, msg(`/threads/${f.root}`, "done: raise the pool to 20", "w1")));
 		expect(r.status).toBe("reopened");
-		expect(resumed).toEqual([{ id: f.root, text: `[Message from api (/threads/${f.api})] done: raise the pool to 20` }]);
+		expect(resumed).toEqual([{ id: f.root, text: "done: raise the pool to 20", origin: { kind: "child", id: f.api, name: "api", link: `/threads/${f.api}` } }]);
 	});
 
 	it("refuses a settled receiver up front, and never reopens one for a message already queued", async () => {
@@ -604,8 +599,8 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		const third = value(await tree.send(f.api, msg("starter", "three", "p3")));
 		expect(third).toMatchObject({ status: "held", note: expect.stringContaining("have sent each other 2 messages in 24 hours, the cap") });
 		expect(sent.filter((m) => m.id === f.root).map((m) => m.text)).toEqual([
-			`[Message from api (/threads/${f.api})] one`,
-			`[Message from api (/threads/${f.api})] two`,
+			`one`,
+			`two`,
 		]);
 		expect((await prisma.threadMessage.findFirstOrThrow({ where: { requestId: "p3" } })).state).toBe("held");
 		const held = (e: CanonicalEvent) => e.kind === "thread_message" && e.held === true;
@@ -620,7 +615,7 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		tree.canRead = async () => true;
 		live.add(f.db);
 		value(await tree.send(f.api, msg(`/threads/${f.db}`, "wrong table", "st1", "steer")));
-		expect(sent.at(-1)).toEqual({ id: f.db, text: `[Message from api (/threads/${f.api})] wrong table`, mode: "now" });
+		expect(sent.at(-1)).toEqual({ id: f.db, text: "wrong table", origin: { kind: "thread", id: f.api, name: "api", link: `/threads/${f.api}` }, mode: "now" });
 	});
 
 	it("refuses a thread it cannot read, itself, and `starter` on a thread nobody started", async () => {
@@ -652,7 +647,7 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		});
 		await tree.drain();
 		await tree.drain();
-		expect(sent.filter((m) => m.id === f.root).map((m) => m.text)).toEqual([`[Message from api (/threads/${f.api})] /threads/x finished: answered.`]);
+		expect(sent.filter((m) => m.id === f.root).map((m) => m.text)).toEqual([`/threads/x finished: answered.`]);
 	});
 
 	it("serves start links: its starter, the threads it started with state and unread, and a fork's forked-from", async () => {
@@ -779,9 +774,8 @@ describe("start and stop edges (#1101 cat 10)", () => {
 	const fails = (o: ToolOutcome) => (isFailure(o) ? o.failure : null);
 
 	it("links each kind of thread where the app shows it, and rings each status", () => {
-		expect(threadLink({ id: "t", incidentId: "i", scheduleId: null })).toBe("/threads/t");
-		expect(threadLink({ id: "t", incidentId: null, scheduleId: "s" })).toBe("/schedules/s/runs/t");
-		expect(threadLink({ id: "t", incidentId: null, scheduleId: null })).toBe("/threads/t");
+		expect(threadLink({ id: "t", scheduleId: "s" })).toBe("/schedules/s/runs/t");
+		expect(threadLink({ id: "t", scheduleId: null })).toBe("/threads/t");
 		expect(["pending", "running", "completed", "failed", "cancelled"].map((status) => nodeState({ status }))).toEqual([
 			"queued",
 			"running",
@@ -822,17 +816,16 @@ describe("start and stop edges (#1101 cat 10)", () => {
 		expect(starts.at(-1)?.pinned).toBeUndefined();
 	});
 
-	it("gives a project thread's start the project, and a service thread's the service", async () => {
+	it("gives a project thread's start the project, and a thread on nothing no subject", async () => {
 		await allow();
 		const repo = await prisma.repository.create({
 			data: { fullName: `org/r-${randomUUID()}`, sourceKind: "url", url: `https://example.test/${randomUUID()}.git` },
 		});
-		const service = await prisma.service.create({ data: { name: `svc-${randomUUID()}` } });
 		value(await startIn((await thread({ repositoryId: repo.id })).id));
-		value(await startIn((await thread({ serviceId: service.id })).id));
+		value(await startIn((await thread()).id));
 		expect(starts.map((s) => s.input.subject)).toEqual([
 			{ kind: "project", repositoryId: repo.id },
-			{ kind: "service", serviceId: service.id },
+			{ kind: "none" },
 		]);
 	});
 
@@ -978,17 +971,17 @@ describe("delivery (#1024 spec F)", () => {
 		const io = new TreeIo(prisma, dispatch as never, investigations as never, relay as never);
 		const t = await thread({ status: "pending" });
 		dispatch.sendMessage.mockReturnValueOnce("conflict" as never);
-		expect((await io.deliver(t.id, "x", { reopen: false })).state).toBe("later");
-		expect((await io.deliver(t.id, "x", { reopen: false })).state).toBe("later");
-		expect((await io.deliver(randomUUID(), "x", { reopen: true })).state).toBe("parked");
+		expect((await io.deliver(t.id, fromPerson("x"), { reopen: false })).state).toBe("later");
+		expect((await io.deliver(t.id, fromPerson("x"), { reopen: false })).state).toBe("later");
+		expect((await io.deliver(randomUUID(), fromPerson("x"), { reopen: true })).state).toBe("parked");
 		const ended = await thread({ status: "completed" });
-		expect((await io.deliver(ended.id, "x", { reopen: false })).state).toBe("parked");
+		expect((await io.deliver(ended.id, fromPerson("x"), { reopen: false })).state).toBe("parked");
 		dispatch.resumeInvestigation.mockRejectedValueOnce(new FollowUpRefused("busy"));
-		expect((await io.deliver(ended.id, "x", { reopen: true })).state).toBe("later");
+		expect((await io.deliver(ended.id, fromPerson("x"), { reopen: true })).state).toBe("later");
 		dispatch.resumeInvestigation.mockResolvedValueOnce(false);
-		expect((await io.deliver(ended.id, "x", { reopen: true })).state).toBe("later");
+		expect((await io.deliver(ended.id, fromPerson("x"), { reopen: true })).state).toBe("later");
 		dispatch.resumeInvestigation.mockRejectedValueOnce(new Error("db down"));
-		await expect(io.deliver(ended.id, "x", { reopen: true })).rejects.toThrow("db down");
+		await expect(io.deliver(ended.id, fromPerson("x"), { reopen: true })).rejects.toThrow("db down");
 	});
 
 	it("emits a recorded node onto a live stream, and never throws when it cannot record", async () => {
@@ -1030,7 +1023,7 @@ describe("delivery (#1024 spec F)", () => {
 		const t = await thread({ status: "failed", endReason: "limited" });
 		dispatch.resumeInvestigation.mockClear();
 
-		const result = await io.deliver(t.id, "x", { reopen: true });
+		const result = await io.deliver(t.id, fromPerson("x"), { reopen: true });
 
 		expect(result).toEqual({ state: "parked" });
 		expect(dispatch.resumeInvestigation).not.toHaveBeenCalled();
@@ -1042,20 +1035,20 @@ describe("delivery (#1024 spec F)", () => {
 		live.add(liveRun.id);
 		dispatch.sendMessage.mockClear();
 
-		const liveResult = await io.deliver(liveRun.id, "x", { reopen: false, messageId: "m-1" });
+		const liveResult = await io.deliver(liveRun.id, fromPerson("x"), { reopen: false, messageId: "m-1" });
 		expect(liveResult).toEqual({ state: "delivered", messageId: "m-1" });
-		expect(dispatch.sendMessage).toHaveBeenCalledWith(liveRun.id, "x", "queue", [], undefined, "m-1");
+		expect(dispatch.sendMessage).toHaveBeenCalledWith(liveRun.id, fromPerson("x"), "queue", [], undefined, "m-1");
 		live.delete(liveRun.id);
 
 		const ended = await thread({ status: "completed" });
 		dispatch.resumeInvestigation.mockClear();
 		dispatch.resumeInvestigation.mockResolvedValueOnce(true);
 
-		const reopenResult = await io.deliver(ended.id, "x", { reopen: true, messageId: "m-1" });
+		const reopenResult = await io.deliver(ended.id, fromPerson("x"), { reopen: true, messageId: "m-1" });
 		expect(reopenResult).toEqual({ state: "delivered", messageId: "m-1" });
 		expect(dispatch.resumeInvestigation).toHaveBeenCalledWith(
 			ended.id,
-			"x",
+			fromPerson("x"),
 			"queue",
 			"chat",
 			[],
@@ -1072,24 +1065,20 @@ describe("applying proposals (#1024 spec F)", () => {
 		return new ProposalsService(prisma, io, settings, repos as never, schedules as never);
 	}
 
-	it("applies a link, a project and a schedule through their services", async () => {
-		const linkToService = vi.fn(async () => ({}));
+	it("applies a project and a schedule through their services", async () => {
 		const addSource = vi.fn(async () => ({ id: "repo-1" }));
 		const create = vi.fn(async () => ({ id: "sched-1" }));
-		const p = proposals({ linkToService, addSource }, { create });
-		const service = await prisma.service.create({ data: { name: `svc-${randomUUID()}` } });
-		const root = await thread({ harness: "claude-code", model: "m", effort: "high", serviceId: service.id });
+		const p = proposals({ addSource }, { create });
+		const root = await thread({ harness: "claude-code", model: "m", effort: "high" });
 		const apply = async (change: Parameters<typeof p.propose>[1]) => {
 			const made = await p.propose(root.id, change, "because");
 			if ("error" in made) throw new Error(made.error);
 			return p.apply(root.id, made.id, "dev-1");
 		};
-		expect((await apply({ kind: "service_link", serviceId: "s", repositoryId: "r" })).outcome).toBe("Linked.");
-		expect(linkToService).toHaveBeenCalledWith("r", { serviceId: "s" });
 		expect((await apply({ kind: "project_add", source: "/code/shop" })).outcome).toBe("Added project repo-1.");
 		const schedule = { kind: "schedule" as const, name: "Daily", brief: "Check it", cron: "0 9 * * 1-5", timezone: "UTC" };
 		expect((await apply(schedule)).outcome).toBe("Scheduled sched-1.");
-		expect(create).toHaveBeenCalledWith(expect.objectContaining({ serviceId: service.id, harness: "claude-code", report: false }), "dev-1");
+		expect(create).toHaveBeenCalledWith(expect.objectContaining({ repositoryId: null, harness: "claude-code" }), "dev-1");
 	});
 
 	it("leaves a card open, not applying, when its stored change no longer parses", async () => {
@@ -1128,8 +1117,8 @@ describe("one runner per action, and messages put off (#1024 spec F)", () => {
 	const allow = () => settings.set({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
 	const restoreResume = () => {
 		dispatch.resumeInvestigation.mockReset();
-		dispatch.resumeInvestigation.mockImplementation(async (id: string, text: string) => {
-			resumed.push({ id, text });
+		dispatch.resumeInvestigation.mockImplementation(async (id: string, { text, origin }: OutgoingMessage) => {
+			resumed.push({ id, text, origin });
 			await prisma.investigation.update({ where: { id }, data: { status: "pending" } });
 			return true;
 		});
@@ -1204,7 +1193,92 @@ describe("one runner per action, and messages put off (#1024 spec F)", () => {
 		await prisma.investigation.update({ where: { id: root.id }, data: { status: "running" } });
 		live.add(root.id);
 		await tree.drain();
-		expect(sent.filter((m) => m.id === root.id).map((m) => m.text)).toEqual([`[Message from Check the db (/threads/${db})] done`]);
+		expect(sent.filter((m) => m.id === root.id).map((m) => m.text)).toEqual([`done`]);
+	});
+});
+
+describe("a message its receiver did not read is never lost", () => {
+	const allow = () => settings.set({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
+
+	async function report(status: string) {
+		await allow();
+		const root = await thread({ status: "completed" });
+		const from = value(await startIn(root.id)).id as string;
+		await prisma.investigation.update({ where: { id: root.id }, data: { status } });
+		const m = await prisma.threadMessage.create({ data: { rootId: root.id, fromId: from, toId: root.id, type: "message", text: "done", requestId: "unread" } });
+		return { root: root.id, id: m.id, text: "done", origin: { kind: "child", id: from, name: "Check the db", link: `/threads/${from}` } as MessageOrigin };
+	}
+	const state = async (id: string) => (await prisma.threadMessage.findUniqueOrThrow({ where: { id } })).state;
+	const unread = (messageId: string) => [{ kind: "operator_message", text: "done", mode: "queue", delivered: false, messageId }];
+	const received = async (id: string) => (await events(id)).filter((e) => e.kind === "thread_message" && e.direction === "received").length;
+
+	it("Given a receiver that stays busy for more than 30 passes and ends between two, Then its message still reopens it", async () => {
+		const { root, id, text, origin } = await report("pending");
+		for (let i = 0; i < 31; i++) await tree.drain();
+		expect(await state(id)).toBe("queued");
+		await prisma.investigation.update({ where: { id: root }, data: { status: "completed" } });
+		await tree.drain();
+		expect(resumed).toEqual([{ id: root, text, origin }]);
+		expect(await state(id)).toBe("delivered");
+	});
+
+	it("Given a caller that stays busy for more than 30 passes and ends between two, Then its action's outcome still reopens it", async () => {
+		await allow();
+		const caller = await thread({ status: "pending" });
+		const row = await prisma.pendingAction.create({
+			data: { callerId: caller.id, rootId: caller.id, tool: "pl_thread_start", args: "{}", requestId: "busy", state: "denied" },
+		});
+		for (let i = 0; i < 31; i++) await actions.deliverOutcomes();
+		await prisma.investigation.update({ where: { id: caller.id }, data: { status: "completed" } });
+		await actions.deliverOutcomes();
+		expect(resumed).toEqual([
+			{ id: caller.id, text: '[PrismaLens] Your pl_thread_start call (requestId "busy") was denied by the user. Do not ask again for the same thing.', origin: { kind: "system", id: "busy", name: "pl_thread_start" } },
+		]);
+		expect((await prisma.pendingAction.findUniqueOrThrow({ where: { id: row.id } })).deliveredAt).not.toBeNull();
+	});
+
+	it("Given a turn that fails with the message unread, Then it is queued again, reopens the receiver and is recorded received once", async () => {
+		const { root, id, text, origin } = await report("running");
+		live.add(root);
+		await tree.drain();
+		expect(await state(id)).toBe("delivered");
+		live.clear();
+		await append(root, unread(id));
+		expect(await state(id)).toBe("queued");
+		await prisma.investigation.update({ where: { id: root }, data: { status: "failed" } });
+		await tree.drain();
+		expect(resumed).toEqual([{ id: root, text, origin }]);
+		expect(await state(id)).toBe("delivered");
+		expect(await received(root)).toBe(1);
+	});
+
+	it("Given a turn the user stopped with the message unread, Then the receiver stays stopped and reads it at its next run", async () => {
+		const { root, id, text, origin } = await report("running");
+		live.add(root);
+		await tree.drain();
+		live.clear();
+		await prisma.investigation.update({ where: { id: root }, data: { stopRequestedAt: new Date() } });
+		await append(root, unread(id));
+		await prisma.investigation.update({ where: { id: root }, data: { status: "cancelled", stopRequestedAt: null } });
+		await tree.drain();
+		expect(resumed).toEqual([]);
+		expect(await state(id)).toBe("queued");
+		sent.length = 0;
+		await prisma.investigation.update({ where: { id: root }, data: { status: "running" } });
+		live.add(root);
+		await tree.drain();
+		expect(sent).toEqual([{ id: root, text, origin, mode: "queue" }]);
+	});
+
+	it("Given reopened turns that keep failing before the agent reads, Then it reopens the receiver 3 times in all and then waits", async () => {
+		const { root, id } = await report("completed");
+		for (let i = 0; i < 5; i++) {
+			await tree.drain();
+			await append(root, [{ kind: "operator_message", text: "done", mode: "queue", delivered: false, delivers: [id] }]);
+			await prisma.investigation.update({ where: { id: root }, data: { status: "completed" } });
+		}
+		expect(resumed).toHaveLength(3);
+		expect(await state(id)).toBe("queued");
 	});
 });
 
@@ -1360,8 +1434,8 @@ describe("records follow their threads, and nothing waits forever (#1024 spec F)
 			tries = dispatch.resumeInvestigation.mock.calls.length;
 		} finally {
 			dispatch.resumeInvestigation.mockReset();
-			dispatch.resumeInvestigation.mockImplementation(async (id: string, text: string) => {
-				resumed.push({ id, text });
+			dispatch.resumeInvestigation.mockImplementation(async (id: string, { text, origin }: OutgoingMessage) => {
+				resumed.push({ id, text, origin });
 				await prisma.investigation.update({ where: { id }, data: { status: "pending" } });
 				return true;
 			});
@@ -1522,8 +1596,8 @@ describe("plain folders and overlapping deliveries (#1024 spec F)", () => {
 describe("one failing delivery never stops the rest (#1024 spec F)", () => {
 	const restore = () => {
 		dispatch.resumeInvestigation.mockReset();
-		dispatch.resumeInvestigation.mockImplementation(async (id: string, text: string) => {
-			resumed.push({ id, text });
+		dispatch.resumeInvestigation.mockImplementation(async (id: string, { text, origin }: OutgoingMessage) => {
+			resumed.push({ id, text, origin });
 			await prisma.investigation.update({ where: { id }, data: { status: "pending" } });
 			return true;
 		});
@@ -1564,9 +1638,9 @@ describe("one failing delivery never stops the rest (#1024 spec F)", () => {
 		await prisma.pendingAction.create({
 			data: { callerId: later.id, rootId: later.id, tool: "pl_thread_start", args: "{}", requestId: "after", state: "denied" },
 		});
-		dispatch.resumeInvestigation.mockImplementation(async (id: string, text: string) => {
+		dispatch.resumeInvestigation.mockImplementation(async (id: string, { text, origin }: OutgoingMessage) => {
 			if (id === ended.id) throw new Error("UNIQUE constraint failed: jobs.id");
-			resumed.push({ id, text });
+			resumed.push({ id, text, origin });
 			return true;
 		});
 		try {

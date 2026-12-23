@@ -102,7 +102,6 @@ async function loop(concurrency = 1, opts: { beforeStart?: () => Promise<unknown
 	const add = async (name: string, harness?: string, kind = "thread-run", priority = 3) => {
 		await store.enqueue({
 			investigationId: name,
-			incidentId: null,
 			kind,
 			priority,
 			payload: JSON.stringify({ threadId: name, incidentId: randomUUID(), ...(harness ? { harness } : {}) }),
@@ -117,11 +116,9 @@ async function loop(concurrency = 1, opts: { beforeStart?: () => Promise<unknown
 	const followUp = async (investigationId: string, to?: { harness: string }) => {
 		await store.enqueue({
 			investigationId,
-			incidentId: null,
 			priority: 3,
 			payload: JSON.stringify({
 				threadId: investigationId,
-				incidentId: null,
 				resume: {
 					text: "still there?",
 					mode: "queue",
@@ -151,18 +148,20 @@ async function finishedThread(harness: string) {
 	return id;
 }
 
-/** A pending investigation queued as an alert starts one: its job names no agent. */
-async function alertRun(title: string) {
+/** A pending investigation queued by a schedule: its job names no agent. */
+async function queuedRun(title: string) {
 	const id = randomUUID();
 	const prisma = await pl.prisma();
-	const incident = await pl.api<{ id: string }>("/incidents", { method: "POST", body: { title } });
 	await prisma.investigation.create({
-		data: { id, incidentId: incident.id, kind: "report", status: "pending", title },
+		data: { id, kind: "chat", status: "pending", title },
 	});
 	await pl.resolve<DispatchService>(DispatchService)!.addInvestigationJob({
-		incidentId: incident.id,
 		threadId: id,
-		startedBy: "alert",
+		origin: { kind: "system" },
+		startedBy: "schedule",
+		// The fake agent holds the turn until a release names text in its prompt.
+		kind: "chat",
+		chat: { text: title },
 	});
 	const job = await prisma.job.findUniqueOrThrow({ where: { investigationId: id } });
 	const payload = JSON.parse(job.payload) as Record<string, unknown>;
@@ -314,7 +313,7 @@ describe("runs at once (#1334 L10)", () => {
 		await l.dispatcher.tick();
 
 		const prisma = await pl.prisma();
-		const id = await alertRun("unnamed");
+		const id = await queuedRun("unnamed");
 		real.push(id);
 		next = "codex";
 		await l.dispatcher.tick();
@@ -352,7 +351,7 @@ describe("runs at once (#1334 L10)", () => {
 		});
 		const prisma = await pl.prisma();
 		const title = "uncapped unnamed run";
-		const id = await alertRun(title);
+		const id = await queuedRun(title);
 		real.push(id);
 		expect((await pl.resolve<HarnessService>(HarnessService)!.getSettings()).harness).toBe("claude-code");
 

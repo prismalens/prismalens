@@ -1,0 +1,57 @@
+- 'heading "Session: usage, context tone, cost and the session row" [level=2]'
+- paragraph: Usage, two currencies, a resumed session
+- term: Agent
+- definition: claude-code
+- term: Model
+- definition: Agent default, high
+- term: Session
+- definition: Same session
+- term: Context
+- definition: /[\d,.]+[bkmBKM]+ of [\d,.]+[bkmBKM]+/
+- term: Tokens
+- definition: /[\d,.]+[bkmBKM]+, 3 turns/
+- term: Cost
+- definition: /\d+\.\d+ USD \+ \d+\.\d+ EUR/
+- term: Machine
+- definition: build-box · Linux
+- paragraph: /Context at \d+% \(warn\), one turn unpriced, a new session/
+- term: Agent
+- definition: claude-code
+- term: Model
+- definition: Agent default, high
+- term: Session
+- definition: New session
+- term: Context
+- definition: /[\d,.]+[bkmBKM]+ of [\d,.]+[bkmBKM]+/
+- term: Tokens
+- definition: /[\d,.]+[bkmBKM]+, 4 turns/
+- term: Cost
+- definition: /\d+\.\d+ USD/
+- term: Machine
+- definition: build-box · Linux
+- paragraph: /Context at \d+% \(danger\), no turn priced/
+- term: Agent
+- definition: claude-code
+- term: Model
+- definition: Agent default, high
+- term: Session
+- definition: Not recorded
+- term: Context
+- definition: /[\d,.]+[bkmBKM]+ of [\d,.]+[bkmBKM]+/
+- term: Tokens
+- definition: /[\d,.]+[bkmBKM]+, 2 turns/
+- term: Cost
+- definition: Not priced
+- term: Machine
+- definition: build-box · Linux
+- paragraph: Nothing reported, no session recorded
+- term: Agent
+- definition: claude-code
+- term: Model
+- definition: Agent default, high
+- term: Session
+- definition: Not recorded
+- term: Context
+- definition: Not reported
+- term: Machine
+- definition: build-box · Linux

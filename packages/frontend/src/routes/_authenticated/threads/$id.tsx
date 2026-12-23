@@ -11,7 +11,7 @@ import { client, orpc } from "@/lib/api/orpc-client";
 import { useTerminalPlace } from "@/lib/terminal/store";
 import { prefetchWindow } from "@/lib/thread-window/prefetch";
 
-/** A project, service or no-subject thread's own page (#1020). */
+/** A project or no-subject thread's own page (#1020). */
 export const Route = createFileRoute("/_authenticated/threads/$id")({
 	// `find` and `at` open find on a palette message hit (#1101 category 19 item 4).
 	validateSearch: (s: Record<string, unknown>) => ({

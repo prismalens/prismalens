@@ -1,0 +1,8 @@
+- heading "Pushed PR status in the transcript" [level=2]
+- list:
+  - listitem:
+    - 'button /PR #\d+, Failing, 7 of 9 checks passing · 1 failing · 1 running: CI failed: unit tests on 9f3c2ab/': /#\d+ 1 failing · 1 running 9f3c2ab/
+  - listitem:
+    - 'button /PR #\d+, Needs attention, 7 of 9 checks passing · 1 failing · 1 running: Review: @dana requested changes: "Keep the index name stable"/': /#\d+ 1 failing · 1 running/
+  - listitem:
+    - 'button /PR #\d+, Ready, 9 of 9 checks passing: Check recovered: unit tests on 4e1d0aa; Review: @lee approved/': /#\d+ 9 passing 4e1d0aa/

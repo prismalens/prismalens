@@ -2,30 +2,76 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import type { InvestigationJobData } from "@prismalens/contracts";
+import {
+	AttachmentRefSchema,
+	briefAsChat,
+	type CanonicalEvent,
+	type InvestigationJobData,
+} from "@prismalens/contracts";
 import {
 	createAskChannel,
 	createSteerChannel,
 	elicitationAccepts,
+	type SteerLine,
 } from "@prismalens/engine";
 import { Logger } from "@prismalens/logger";
+import * as clock from "../../core/clock.js";
 import type { JobRunner, RunningJob, RunSink } from "./dispatcher.js";
 import runInvestigationJob, {
 	type InvestigationResult,
 } from "./investigation-run.js";
 import type { ClaimedJob } from "./job-store.js";
-import { payloadTurn } from "./prisma-investigation-store.js";
+import { fromPerson } from "./message-origin.js";
 import { SHUTDOWN_REASON } from "./run-abort.js";
 import type { RunPorts } from "./run-ports.js";
 
 const logger = new Logger({ context: "InProcessRunner" });
+
+/** A run that ended before its agent listened says which messages it never read, as the engine does for a later end (#820). */
+async function recordUnread(
+	ports: RunPorts,
+	sink: RunSink,
+	id: string,
+	lines: SteerLine[],
+): Promise<void> {
+	let seq = (await ports.lastEventSeq(id)) + 1;
+	const events = lines.map(
+		(line): CanonicalEvent => ({
+			kind: "operator_message" as const,
+			runId: id,
+			branchId: "run",
+			path: [],
+			seq: seq++,
+			ts: clock.date().toISOString(),
+			text: line.text,
+			...(line.origin ? { origin: line.origin } : {}),
+			...(line.parts?.length ? { parts: line.parts } : {}),
+			mode: "queue" as const,
+			delivered: false,
+			...(line.id ? { messageId: line.id } : {}),
+			...(line.attachments?.length
+				? {
+						attachments: line.attachments.map((a) =>
+							AttachmentRefSchema.parse(a),
+						),
+					}
+				: {}),
+			...(line.context?.quotes?.length ? { quotes: line.context.quotes } : {}),
+			...(line.context?.references?.length
+				? { references: line.context.references }
+				: {}),
+		}),
+	);
+	await ports.appendEvents(id, events);
+	for (const event of events) sink.onEvent(event);
+}
 
 export function createInProcessRunner(ports: RunPorts): JobRunner {
 	return (job: ClaimedJob, sink: RunSink): RunningJob => {
 		// Parse BEFORE running. A malformed payload is a permanent fault.
 		let payload: InvestigationJobData;
 		try {
-			payload = JSON.parse(job.payload) as InvestigationJobData;
+			payload = briefAsChat(JSON.parse(job.payload)) as InvestigationJobData;
 		} catch (error) {
 			throw new Error(
 				`Job ${job.id} has an unparseable payload: ${
@@ -46,20 +92,6 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 					.catch((e) => logger.warn("Could not record the waiting ask", e));
 			},
 		});
-		const owes =
-			payloadTurn({
-				chat: !!payload.chat,
-				...(payload.resume
-					? {
-							resume: {
-								note: "",
-								continuing: payload.resume.kind === "continue",
-							},
-						}
-					: {}),
-			}) === "report"
-				? "continue"
-				: "chat";
 
 		// Idempotent: the run calls `streamDone` on every path it completes through,
 		// but a thrown error or the sticky-cancel skip (returns without ever
@@ -105,9 +137,15 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 			},
 			ports,
 		)
-			.finally(() => {
+			.finally(async () => {
 				finished = true;
 				asks.close();
+				const unread = steer.close();
+				if (unread.length)
+					await recordUnread(ports, sink, job.investigationId, unread).catch(
+						(e) =>
+							logger.warn("Could not record the messages a run never read", e),
+					);
 			})
 			.then(
 				(result: InvestigationResult) => {
@@ -137,16 +175,27 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 			},
 			cancel: () => controller.abort(),
 			kill: () => controller.abort(SHUTDOWN_REASON),
-			// The turn this job runs answers only what it owes (#804 OBJ-032).
-			message: (text, mode, attachments, kind, id, context) =>
-				kind && kind !== owes
-					? "conflict"
-					: steer.send(text, mode, attachments, id, context),
+			message: (said, mode, attachments, _kind, id, context) =>
+				steer.send(
+					said,
+					// Going now ends the agent's step and its open ask, which only a person may answer.
+					said.origin.kind !== "person" && asks.pending().length
+						? "queue"
+						: mode,
+					attachments,
+					id,
+					context,
+				),
 			answer: (askId, answer) => {
 				const result = asks.answer(askId, answer);
 				// ACP carries no reason on a rejection, so it follows as the next message (#1024).
 				if (result && result !== "invalid" && result.reason)
-					steer.send(result.reason, "queue", undefined, randomUUID());
+					steer.send(
+						fromPerson(result.reason),
+						"queue",
+						undefined,
+						randomUUID(),
+					);
 				return result;
 			},
 			change: (messageId, text) => steer.change(messageId, text),

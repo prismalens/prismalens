@@ -247,7 +247,7 @@ describe("AcpAdapter.normalize", () => {
 			status: "completed",
 			rawOutput: { formatted_output: "0123456789", exit_code: 0 },
 		});
-		expect(r).toMatchObject({ result: { preview: "01234…" } });
+		expect(r).toMatchObject({ result: { preview: "01234…", cut: true } });
 		const mcp = new AcpAdapter(ctx).normalize({
 			sessionUpdate: "tool_call_update",
 			toolCallId: "c2",
@@ -258,6 +258,7 @@ describe("AcpAdapter.normalize", () => {
 			},
 		});
 		expect(mcp).toMatchObject({ result: { preview: "pong" } });
+		expect(mcp?.kind === "tool_result" && "cut" in mcp.result).toBe(false);
 	});
 
 	it("keeps Claude content ahead of rawOutput", () => {
@@ -443,19 +444,8 @@ describe("AcpAdapter.normalize", () => {
 		const step = adapter.normalize(lsToolCall); // 0
 		const result = adapter.normalize(lsToolUpdate); // 1
 		const done = adapter.branchDone("submitted"); // 2
-		const report = adapter.report({
-			summary: "ordered-evidence report",
-			rootCause: null,
-			rootCauseCategory: null,
-			hypotheses: [],
-			ruledOut: [],
-			coverage: { queried: [], notQueried: [] },
-			nextSteps: [],
-		}); // 3
-		expect([step?.seq, result?.seq, done.seq, report.seq]).toEqual([
-			0, 1, 2, 3,
-		]);
-		for (const ev of [step, result, done, report]) {
+		expect([step?.seq, result?.seq, done.seq]).toEqual([0, 1, 2]);
+		for (const ev of [step, result, done]) {
 			expect(CanonicalEventSchema.safeParse(ev).success).toBe(true);
 		}
 	});

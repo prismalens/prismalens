@@ -21,7 +21,7 @@ Pick `module` for a kind the server reads, and keep its entry files free of buil
 
 Run `pnpm registry where "<thing>"` to see which kind it is, then `pnpm new <kind> <id>`. A provider is `pnpm new provider <family>.<member>`, for example `pnpm new provider code-host.gitea`. It writes the descriptor (its family's required entry points listed), its fixtures and the barrel entry.
 
-Fill the descriptor in, then run `pnpm registry gen`. Its guards name anything the entry still lacks. A member may skip a family check only through `skips: [{ case, reason }]`; the kit prints the reason in the test name.
+Fill the descriptor in, then run `pnpm registry gen`. Its guards name anything the entry still lacks. A member may skip a family check only through `skips: [{ case, reason }]`; the kit prints the reason in the test name. Screen entries carry [facts](registry-facts.md).
 
 ## Add a kind
 

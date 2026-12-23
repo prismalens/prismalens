@@ -14,6 +14,10 @@ import {
 	type DiskWorkspace,
 	type EditorId,
 	type KeptWorkspace,
+	type MemberOverride,
+	MemberOverrideSchema,
+	type ProjectOverride,
+	ProjectOverrideSchema,
 	type RunWorkspaceGlobal,
 	type RunWorkspaceOverride,
 	RunWorkspaceOverrideSchema,
@@ -22,7 +26,6 @@ import {
 	RunWorkspaceSettingsSchema,
 	resolveRunWorkspaceSettings,
 	type ServiceKeptWorkspace,
-	type ServiceWorkspace,
 	type WorkspaceRemoval,
 	WorkspaceRemovalSchema,
 } from "@prismalens/contracts";
@@ -39,13 +42,14 @@ import {
 	defaultWorktreeRoot,
 	isRunBound,
 	keptWorkspaces,
+	readKept,
 	removeKeptWorkspace,
 	runIdOf,
 	setRunWorkspaceSource,
 	sweepRunWorktrees,
 } from "../../core/harness/run-worktree.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { alertStarted } from "../attention/alert-started.js";
+import { sameCheckout } from "../../infrastructure/dispatch/checkout-lease.js";
 import { readThreadContextSettings } from "../threads/thread-context-settings.js";
 import { cleanStorage, LOCATIONS_KEY } from "./clean-storage.js";
 import { folderBytes, freeBytesAt } from "./disk-usage.js";
@@ -57,7 +61,8 @@ import {
 } from "./editors.js";
 
 const GLOBAL_KEY = "runWorkspace.global";
-const OVERRIDE_PREFIX = "runWorkspace.service.";
+// Read only: a service's saved override still governs the workspaces it kept (#1673).
+const SERVICE_OVERRIDE_PREFIX = "runWorkspace.service.";
 const REMOVALS_KEY = "runWorkspace.removals";
 const COPIES_KEY = "runWorkspace.copies";
 const CopiesSchema = z.object({
@@ -66,11 +71,25 @@ const CopiesSchema = z.object({
 });
 const REMOVALS_KEPT = 100;
 const HOUR_MS = 60 * 60_000;
+const PROJECT_OWN = {
+	id: true,
+	url: true,
+	overrides: true,
+	settingsRevision: true,
+	members: { select: { path: true, overrides: true } },
+} as const;
+interface ProjectOwn {
+	id: string;
+	url: string;
+	overrides: string | null;
+	settingsRevision: number;
+	members: { path: string; overrides: string | null }[];
+}
 
 export class RunWorkspaceNotFoundError extends Error {}
 
 /**
- * Run workspace settings (#925): the global ones and each service's override, held in
+ * Run workspace settings (#925): the global ones and each project's override, held in
  * memory for the run path and the sweeps, which read them synchronously. Sweeps at boot
  * (from dispatch, once these are loaded) and hourly.
  */
@@ -78,7 +97,11 @@ export class RunWorkspaceNotFoundError extends Error {}
 export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	private readonly logger = new Logger(RunWorkspacesService.name);
 	private global: RunWorkspaceSettings = DEFAULT_RUN_WORKSPACE_SETTINGS;
-	private overrides = new Map<string, RunWorkspaceOverride>();
+	private serviceOverrides = new Map<string, RunWorkspaceOverride>();
+	private projects = new Map<
+		string,
+		{ revision: number; own: RunWorkspaceOverride }
+	>();
 	/** Every location a setting ever named, so a workspace left there is still swept and listed. */
 	private locations = new Set<string>();
 	private copies: z.infer<typeof CopiesSchema> = {
@@ -91,27 +114,36 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	private retaining: Promise<number> | null = null;
 	private pending: WorkspaceRemoval[] = [];
 	private writing: Promise<void> = Promise.resolve();
+	private writeError: string | null = null;
 
 	constructor(private readonly prisma: PrismaService) {}
 
 	onModuleInit(): Promise<void> {
 		setRunWorkspaceSource({
 			global: () => this.global,
-			override: (id) => this.overrides.get(id),
+			override: (id) => this.overrideOf(id),
 			locations: () => [
 				...this.locations,
-				...[...this.overrides.values()].flatMap((o) =>
-					o.location ? [o.location] : [],
-				),
+				...[
+					...this.serviceOverrides.values(),
+					...[...this.projects.values()].map((p) => p.own),
+				].flatMap((o) => (o.location ? [o.location] : [])),
 			],
-			serviceIdOf: async (name) =>
-				(
-					await this.prisma.service.findUnique({
-						where: { name },
-						select: { id: true },
-					})
-				)?.id ?? null,
 			record: (removals) => this.record(removals),
+			rootSettings: async (runId) =>
+				new Map(
+					(
+						await this.prisma.threadRoot.findMany({
+							where: { threadId: runId },
+							select: { destination: true, settings: true },
+						})
+					).map((r) => [
+						r.destination,
+						RunWorkspaceOverrideSchema.safeParse(parseJson(r.settings)).data ??
+							{},
+					]),
+				),
+			settled: () => this.settled(),
 		});
 		this.timer = clock.setInterval(() => void this.sweep(), HOUR_MS);
 		this.timer.unref();
@@ -195,16 +227,61 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					...(value as object),
 				});
 				if (parsed.success) this.global = parsed.data;
-			} else if (row.key.startsWith(OVERRIDE_PREFIX)) {
+			} else if (row.key.startsWith(SERVICE_OVERRIDE_PREFIX)) {
 				const parsed = RunWorkspaceOverrideSchema.safeParse(value);
 				if (parsed.success)
-					this.overrides.set(
-						row.key.slice(OVERRIDE_PREFIX.length),
+					this.serviceOverrides.set(
+						row.key.slice(SERVICE_OVERRIDE_PREFIX.length),
 						parsed.data,
 					);
 			}
 		}
+		// A removed project's kept worktrees are still swept by its own rules.
+		const projects = await this.prisma.withRemoved.repository.findMany({
+			where: {
+				OR: [
+					{ overrides: { not: null } },
+					{ members: { some: { overrides: { not: null } } } },
+				],
+			},
+			select: PROJECT_OWN,
+		});
+		for (const row of projects) this.holdProject(row);
 		setMirrorLocations(this.copies.location, this.copies.previous);
+	}
+
+	private overrideOf(ownerId: string): RunWorkspaceOverride | undefined {
+		return (
+			this.projects.get(ownerId)?.own ?? this.serviceOverrides.get(ownerId)
+		);
+	}
+
+	/** Reads a project's values again after a change to them, for the next checkout and every sweep. */
+	async refreshProject(id: string): Promise<void> {
+		await this.ready();
+		const row = await this.prisma.withRemoved.repository.findUnique({
+			where: { id },
+			select: PROJECT_OWN,
+		});
+		if (!row) return;
+		this.holdProject(row);
+	}
+
+	/** Stores a location before an edit that names it commits, so a sweep always looks there. */
+	rememberLocations(...named: (string | null | undefined)[]): Promise<void> {
+		return this.remember(...named);
+	}
+
+	/** The project's values with its own repository's exceptions on top; an older read never lands on a newer one. */
+	private holdProject(row: ProjectOwn): void {
+		const held = this.projects.get(row.id);
+		if (held && held.revision > row.settingsRevision) return;
+		const { workIn: _, ...project } = readProjectOverride(row.overrides);
+		const self = row.members.find((m) => m.path === row.url);
+		this.projects.set(row.id, {
+			revision: row.settingsRevision,
+			own: { ...project, ...readMemberOverride(self?.overrides ?? null) },
+		});
 	}
 
 	/** The hourly sweep; a live run's workspace is never touched, and two sweeps never overlap. */
@@ -213,18 +290,11 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			try {
 				await this.retainFiles();
 				await this.ready();
-				const [live, resolved] = await Promise.all([
-					this.prisma.investigation.findMany({
-						where: { status: { in: ["pending", "running"] } },
-						select: { id: true },
-					}),
-					this.prisma.investigation.findMany({
-						where: { incident: { status: { in: ["resolved", "closed"] } } },
-						select: { id: true },
-					}),
-				]);
+				const live = await this.prisma.investigation.findMany({
+					where: { status: { in: ["pending", "running"] } },
+					select: { id: true },
+				});
 				const liveIds = new Set(live.map((r) => r.id));
-				const resolvedIds = new Set(resolved.map((r) => r.id));
 				const interrupted = await interruptedRunIds(this.prisma);
 				await sweepRunWorktrees({
 					hasRun: async (id) =>
@@ -233,7 +303,6 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 							select: { id: true },
 						})),
 					isLive: (id) => liveIds.has(id),
-					isResolved: (id) => resolvedIds.has(id),
 					isInterrupted: (id) => interrupted.has(id),
 				});
 				await this.sweepCopies();
@@ -310,49 +379,6 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		return this.getGlobal();
 	}
 
-	async getService(
-		serviceId: string,
-	): Promise<Omit<ServiceWorkspace, "canEdit">> {
-		await this.ready();
-		await this.requireService(serviceId);
-		const override = this.overrides.get(serviceId) ?? {};
-		const { effective, inherited } = resolveRunWorkspaceSettings(
-			this.global,
-			override,
-		);
-		return { serviceId, override, effective, inherited };
-	}
-
-	async setService(serviceId: string, override: RunWorkspaceOverride) {
-		await this.requireService(serviceId);
-		const own = Object.fromEntries(
-			Object.entries(override).filter(([, v]) => v !== undefined),
-		) as RunWorkspaceOverride;
-		const key = `${OVERRIDE_PREFIX}${serviceId}`;
-		if (Object.keys(own).length === 0) {
-			await this.remember(this.overrides.get(serviceId)?.location);
-			await this.prisma.setting.deleteMany({ where: { key } });
-			this.overrides.delete(serviceId);
-		} else {
-			await this.remember(
-				this.overrides.get(serviceId)?.location,
-				own.location,
-			);
-			await this.prisma.setting.upsert({
-				where: { key },
-				create: {
-					key,
-					value: JSON.stringify(own),
-					type: "json",
-					category: "runs",
-				},
-				update: { value: JSON.stringify(own) },
-			});
-			this.overrides.set(serviceId, own);
-		}
-		return this.getService(serviceId);
-	}
-
 	private async remember(
 		...named: (string | null | undefined)[]
 	): Promise<void> {
@@ -369,14 +395,6 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		this.locations = next;
 	}
 
-	private async requireService(id: string): Promise<void> {
-		const found = await this.prisma.service.findUnique({
-			where: { id },
-			select: { id: true },
-		});
-		if (!found) throw new RunWorkspaceNotFoundError("Service not found");
-	}
-
 	async removals(): Promise<WorkspaceRemoval[]> {
 		await this.writing;
 		const row = await this.prisma.setting.findUnique({
@@ -388,13 +406,41 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		return parsed.success ? parsed.data : [];
 	}
 
+	/** Every removal stored; one whose write failed is tried again, and fails this if it must wait. */
+	private async settled(): Promise<void> {
+		await this.writing;
+		if (!this.pending.length) return;
+		this.record([]);
+		await this.writing;
+		if (this.pending.length)
+			throw new Error(
+				`Could not record workspace removals: ${this.writeError ?? "try again"}`,
+			);
+	}
+
 	/** Newest first, the last {@link REMOVALS_KEPT}; writes are queued so none is lost. */
 	private record(removals: WorkspaceRemoval[]): void {
 		this.pending.push(...removals);
 		this.writing = this.writing
 			.then(async () => {
-				const batch = this.pending.splice(0);
+				const batch = [...this.pending];
 				if (!batch.length) return;
+				// A folder PrismaLens removed itself is made again in silence, never reported as gone.
+				for (const r of batch) {
+					if (!r.removed || !r.runId || r.reason === "gone") continue;
+					const row = await this.prisma.investigation.findUnique({
+						where: { id: r.runId },
+						select: { keptWorktrees: true },
+					});
+					if (!row?.keptWorktrees) continue;
+					const left = readKept(row.keptWorktrees).filter(
+						(dir) => !sameCheckout(dir, r.dir),
+					);
+					await this.prisma.investigation.updateMany({
+						where: { id: r.runId },
+						data: { keptWorktrees: JSON.stringify(left) },
+					});
+				}
 				const row = await this.prisma.setting.findUnique({
 					where: { key: REMOVALS_KEY },
 				});
@@ -402,7 +448,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					.array(WorkspaceRemovalSchema)
 					.safeParse(parseJson(row?.value ?? "[]"));
 				const value = JSON.stringify(
-					[...batch.reverse(), ...(before.success ? before.data : [])].slice(
+					[...batch.toReversed(), ...(before.success ? before.data : [])].slice(
 						0,
 						REMOVALS_KEPT,
 					),
@@ -412,12 +458,14 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					create: { key: REMOVALS_KEY, value, type: "json", category: "runs" },
 					update: { value },
 				});
+				this.pending.splice(0, batch.length);
 			})
-			.catch((e) =>
+			.catch((e) => {
+				this.writeError = (e as Error).message;
 				this.logger.warn(
-					`Could not record workspace removals: ${(e as Error).message}`,
-				),
-			);
+					`Could not record workspace removals: ${this.writeError}`,
+				);
+			});
 	}
 
 	/** A finished run's workspaces still on disk, kept by its rule or by a guard, with the latest reason recorded. */
@@ -447,19 +495,14 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		);
 	}
 
-	/** The runs a person started, not an alert: their "until resolved" means until removed. */
+	/** The runs still stored: their "until resolved" means until removed. */
 	private async plainRuns(ids: string[]): Promise<Set<string>> {
 		if (!ids.length) return new Set();
 		const runs = await this.prisma.investigation.findMany({
 			where: { id: { in: [...new Set(ids)] } },
-			select: {
-				id: true,
-				triggerType: true,
-				scheduleId: true,
-				incidentId: true,
-			},
+			select: { id: true },
 		});
-		return new Set(runs.filter((r) => !alertStarted(r)).map((r) => r.id));
+		return new Set(runs.map((r) => r.id));
 	}
 
 	/**
@@ -480,15 +523,10 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			select: {
 				id: true,
 				title: true,
-				triggerType: true,
-				scheduleId: true,
-				incidentId: true,
 			},
 		});
 		const titles = new Map(runs.map((r) => [r.id, r.title]));
-		const plain = new Set(
-			runs.filter((r) => !alertStarted(r)).map((r) => r.id),
-		);
+		const plain = new Set(runs.map((r) => r.id));
 		const workspaces = await Promise.all(
 			found.map(async ({ w, runId }) => ({
 				...this.toKept(w, history, plain.has(runId)),
@@ -502,19 +540,19 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		return { workspaces, freeBytes: await freeBytesAt(defaultWorktreeRoot()) };
 	}
 
-	/** Every service's kept workspaces, for Settings' warning about a service holding too many. */
+	/** Every project's kept workspaces, for Settings' warning about a project holding too many. */
 	async listKept(): Promise<ServiceKeptWorkspace[]> {
 		const history = await this.removals();
 		const kept = keptWorkspaces().flatMap((w) => {
 			const runId = runIdOf(w.dir);
 			return runId && w.project ? [{ w, runId, serviceId: w.project }] : [];
 		});
-		const services = await this.prisma.service.findMany({
-			where: { id: { in: [...new Set(kept.map((k) => k.serviceId))] } },
-			select: { id: true, name: true },
-		});
 		const plain = await this.plainRuns(kept.map((k) => k.runId));
-		const names = new Map(services.map((s) => [s.id, s.name]));
+		const projects = await this.prisma.repository.findMany({
+			where: { id: { in: [...new Set(kept.map((k) => k.serviceId))] } },
+			select: { id: true, fullName: true },
+		});
+		const names = new Map(projects.map((p) => [p.id, p.fullName] as const));
 		return kept.map(({ w, runId, serviceId }) => ({
 			...this.toKept(w, history, plain.has(runId)),
 			runId,
@@ -533,7 +571,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			keptReason(
 				resolveRunWorkspaceSettings(
 					this.global,
-					w.project ? this.overrides.get(w.project) : undefined,
+					w.project ? this.overrideOf(w.project) : undefined,
 				).effective,
 			);
 		return {
@@ -541,7 +579,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			serviceId: w.project ?? null,
 			method: w.method,
 			keptAt: w.keptAt ?? w.createdAt,
-			// A person's thread has no alert to resolve, so it stays until removed (#1101).
+			// No thread has an incident to resolve, so it stays until removed (#1101).
 			reason:
 				plain && reason === "keep-until-resolved"
 					? "keep-until-removed"
@@ -597,7 +635,11 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	open(runId: string, dir: string): { opened: boolean } {
-		const target = this.kept(runId, dir);
+		return this.reveal(this.kept(runId, dir));
+	}
+
+	/** Opens a folder in this computer's file manager; the caller vouches for the path. */
+	reveal(target: string): { opened: boolean } {
 		const [cmd, args] =
 			process.platform === "win32"
 				? ["explorer.exe", [target]]
@@ -649,6 +691,14 @@ function keptReason(s: RunWorkspaceSettings): string {
 		s.retention.kind === "keep-until-resolved"
 		? s.retention.kind
 		: "changed";
+}
+
+export function readProjectOverride(json: string | null): ProjectOverride {
+	return ProjectOverrideSchema.safeParse(parseJson(json ?? "")).data ?? {};
+}
+
+export function readMemberOverride(json: string | null): MemberOverride {
+	return MemberOverrideSchema.safeParse(parseJson(json ?? "")).data ?? {};
 }
 
 function parseJson(text: string): unknown {

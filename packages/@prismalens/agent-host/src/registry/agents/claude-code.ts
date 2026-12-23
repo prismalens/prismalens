@@ -74,23 +74,49 @@ export const claudeCode = {
 		"ANTHROPIC_DEFAULT_SONNET_MODEL",
 		"ANTHROPIC_DEFAULT_HAIKU_MODEL",
 		"CLAUDE_CODE_SUBAGENT_MODEL",
+		"CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY",
+		"CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS",
+		"ANTHROPIC_CUSTOM_HEADERS",
 	],
+	// Claude Code lists a gateway's GET /v1/models only with this on; off by default upstream.
+	envDefaults: { CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "1" },
+	// The CLI fetches the listing after its first session starts, and a later session reads it (llm-gateway-protocol "Model discovery").
+	modelDiscoveryWaitMs: (env) => {
+		if (env.CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY !== "1") return null;
+		if (!customBaseUrl(env.ANTHROPIC_BASE_URL)) return null;
+		if (Object.keys(env).some((k) => k.startsWith("CLAUDE_CODE_USE_")))
+			return null;
+		const timeout = Number(env.CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS);
+		return Math.min(timeout > 0 ? timeout : 3_000, 30_000) + 500;
+	},
 	envModelKey: "ANTHROPIC_MODEL",
 	// claude-agent-acp 0.81.1 takes an id outside its list only through this (#808 probe).
 	customModelEnvKey: "ANTHROPIC_CUSTOM_MODEL_OPTION",
 	levels: {
-		supervised: { mode: "default", mechanism: "acp-mode" },
-		"auto-edits": { mode: "acceptEdits", mechanism: "acp-mode" },
+		supervised: {
+			mode: "default",
+			mechanism: "acp-mode",
+			enforcement: "native",
+		},
+		"auto-edits": {
+			mode: "acceptEdits",
+			mechanism: "acp-mode",
+			enforcement: "native",
+		},
 		// A custom model id is outside the adapter's model list, so the CLI itself can refuse Auto (#809).
 		auto: {
 			mode: "auto",
 			fallbackMode: "acceptEdits",
+			fallbackEnforcement: "asks",
 			mechanism: "acp-mode",
+			enforcement: "native",
 		},
 		"full-access": {
 			mode: "bypassPermissions",
 			fallbackMode: "acceptEdits",
+			fallbackEnforcement: "asks",
 			mechanism: "acp-mode",
+			enforcement: "native",
 		},
 	},
 	autoReviewer: { mode: "auto" },
@@ -105,17 +131,13 @@ export const claudeCode = {
 	signInAtFirstTurn: true,
 	configDir: { envKey: "CLAUDE_CONFIG_DIR", shownDefault: "~/.claude" },
 	modelConfigFiles: ["{configDir}/settings.json"],
-	modelEndpoint: {
-		envKey: "ANTHROPIC_BASE_URL",
-		vendorHost: "anthropic.com",
-		vendor: "Anthropic",
-	},
 	instanceHome: "configDir",
 	// code.claude.com/docs/en/authentication: every credential that outranks the instance's own login.
 	instanceCredentials: {
 		unset: [
 			"ANTHROPIC_API_KEY",
 			"ANTHROPIC_AUTH_TOKEN",
+			"ANTHROPIC_CUSTOM_HEADERS",
 			"CLAUDE_CODE_OAUTH_TOKEN",
 			"CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
 			"CLAUDE_CODE_OAUTH_SCOPES",
@@ -144,6 +166,9 @@ export const claudeCode = {
 		// Profiles and the keyless Console sign-in live here, not under CLAUDE_CONFIG_DIR.
 		dirs: { ANTHROPIC_CONFIG_DIR: "anthropic" },
 		endpoint: "ANTHROPIC_BASE_URL",
+		// The same page: on macOS the OAuth token sits in the Keychain, not the config folder;
+		// a custom CLAUDE_CONFIG_DIR adds a hash suffix to this name.
+		keychain: { platform: "darwin", entry: "Claude Code-credentials" },
 	},
 	subagentLimits: {
 		depth: { env: "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH" },

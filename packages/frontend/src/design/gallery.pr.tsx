@@ -5,6 +5,8 @@ import {
 	type CanonicalEvent,
 	type FixPreview,
 	type GitState,
+	NO_CHECKS,
+	PR_TONES,
 	type PrCheckRun,
 	type PrStatusMark,
 	prHostTerms,
@@ -35,12 +37,13 @@ import {
 import { checkFixMessage } from "@/components/thread/panel/pr-fix";
 import { ThreadPrChip } from "@/components/thread/ThreadPrChip";
 import type { GallerySection } from "./gallery";
+import { fixtureId } from "./gallery";
 
 const SHA = "9f3c2ab71d0e4c55b8a1e2f3d4c5b6a798e0f1a2";
 
 /** A PR with failing, running and passing checks and an open review thread (#1101 category 15). */
 export const FIXTURE_PR: PullRequestView = {
-	id: "pr-1101",
+	id: fixtureId("pr-1101"),
 	url: "https://example.com/acme/shop/pull/412",
 	host: "github",
 	can: { rerunCheck: true },
@@ -165,7 +168,6 @@ const at = (m: number) =>
 const schedule = (p: Partial<Schedule>): Schedule => ({
 	id: "s1",
 	name: "Watch checkout",
-	serviceId: null,
 	repositoryId: null,
 	runbook: null,
 	brief: "Check checkout's errors and deploys.",
@@ -174,13 +176,11 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 	model: null,
 	effort: null,
 	accessLevel: null,
-	report: true,
 	whenAsks: "decide",
 	missedPolicy: "run_once",
 	catchUpMinutes: 360,
-	subject: "service",
-	serviceName: "checkout",
-	repositoryName: null,
+	subject: "project",
+	repositoryName: "acme/checkout",
 	alwaysAllow: [],
 	description: "Every 2 hours",
 	shape: "interval",
@@ -198,12 +198,10 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 		run: {
 			id: "r1",
 			status: "completed",
-			summary: "Nothing wrong found",
+			summary: null,
 			error: null,
 			startedAt: at(-40),
 			completedAt: at(-35),
-			incidentId: null,
-			incidentNumber: null,
 			unseen: true,
 			limit: null,
 		},
@@ -220,7 +218,6 @@ const LIMITED = schedule({
 	id: "s2",
 	name: "Daily digest",
 	subject: "none",
-	serviceName: "",
 	description: "Weekdays at 09:00",
 	unreadRuns: 0,
 	lastTick: {
@@ -238,8 +235,6 @@ const LIMITED = schedule({
 			error: "Usage limit reached",
 			startedAt: at(-30),
 			completedAt: at(-28),
-			incidentId: null,
-			incidentNumber: null,
 			unseen: false,
 			limit: { resetsAt: at(140) },
 		},
@@ -415,7 +410,7 @@ const PREVIEW: FixPreview = {
 };
 
 const LINK = {
-	id: "t-fix",
+	id: fixtureId("t-fix"),
 	title: "Fix unit tests on PR #412",
 	link: "/threads/t-fix",
 	state: "running" as const,
@@ -656,6 +651,40 @@ const fixGallery: GallerySection[] = [
 	},
 ];
 
+/** Checks per tone as a header chip meets them; the stand-in has only what the transcript knew (no id). */
+const CHIP_CHECKS: Record<
+	(typeof PR_TONES)[number],
+	PullRequestView["checks"]
+> = {
+	ready: { state: "passing", total: 6, failed: 0, pending: 0 },
+	open: { state: "pending", total: 6, failed: 0, pending: 2 },
+	draft: NO_CHECKS,
+	attention: { state: "passing", total: 6, failed: 0, pending: 0 },
+	failing: { state: "failing", total: 9, failed: 1, pending: 1 },
+	merged: { state: "passing", total: 6, failed: 0, pending: 0 },
+	closed: NO_CHECKS,
+	unknown: NO_CHECKS,
+};
+
+/** The refresh line's states; it shows only with a thread, whose reads stay pending here. */
+const FRESHNESS: { id: string; title: string; pr: PullRequestView }[] = [
+	{
+		id: "pr-view-stale",
+		title: "The last read failed: Refresh failed, with the age of what shows",
+		pr: { ...FIXTURE_PR, reviewThreads: [], stale: true },
+	},
+	{
+		id: "pr-view-partial",
+		title: "The host answered in part: Partial results",
+		pr: { ...FIXTURE_PR, reviewThreads: [], complete: false },
+	},
+	{
+		id: "pr-view-hours-old",
+		title: "Read three hours ago",
+		pr: { ...FIXTURE_PR, reviewThreads: [] },
+	},
+];
+
 export const prGallery: GallerySection[] = [
 	{
 		id: "git-state-strip",
@@ -718,6 +747,60 @@ export const prGallery: GallerySection[] = [
 					prs={[{ ...FIXTURE_PR, reviewThreads: [] }]}
 					onOpen={noop}
 				/>
+			</div>
+		),
+	},
+	{
+		id: "pr-chip-tones",
+		title: "PR chip: every tone, then the stand-in before the PR is read",
+		render: () => (
+			<div
+				className="flex max-w-[760px] flex-wrap gap-2"
+				data-kit-state="pr-chip-tones"
+			>
+				{PR_TONES.map((tone, i) => (
+					<ThreadPrChip
+						key={tone}
+						pr={{
+							...FIXTURE_PR,
+							id: `pr-chip-${tone}`,
+							number: 420 + i,
+							tone,
+							checks: CHIP_CHECKS[tone],
+						}}
+						more={0}
+						onOpen={noop}
+					/>
+				))}
+				<ThreadPrChip
+					pr={{ id: "", number: 431, tone: "open", checks: NO_CHECKS }}
+					more={0}
+					onOpen={noop}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "pr-view-freshness",
+		title: "PR view: refresh failed, partial results, read hours ago",
+		render: () => (
+			<div className="flex flex-wrap gap-4">
+				{FRESHNESS.map((f) => (
+					<div key={f.id} className="flex flex-col gap-2" data-kit-state={f.id}>
+						<span className="text-meta text-text-3">{f.title}</span>
+						<div className={VIEW}>
+							<PrView
+								pr={{
+									...f.pr,
+									// The view reads ages against the clock, so only an age from now stays "3 h ago".
+									fetchedAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+								}}
+								threadId="gallery-thread"
+								onDraft={noop}
+							/>
+						</div>
+					</div>
+				))}
 			</div>
 		),
 	},
@@ -848,7 +931,6 @@ export const prGallery: GallerySection[] = [
 								},
 							],
 						)}
-						incidentId={null}
 					/>
 				</li>
 				<li>
@@ -859,7 +941,6 @@ export const prGallery: GallerySection[] = [
 							2,
 							[{ kind: "review", state: "changes_requested", name: "dana" }],
 						)}
-						incidentId={null}
 					/>
 				</li>
 				<li>
@@ -882,7 +963,6 @@ export const prGallery: GallerySection[] = [
 							],
 							{ state: "passing", total: 9, failed: 0, pending: 0 },
 						)}
-						incidentId={null}
 					/>
 				</li>
 			</ul>

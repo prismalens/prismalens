@@ -1,0 +1,19 @@
+- text: The context breakdown
+- table:
+  - rowgroup:
+    - row /Other tool results [\d,.]+[bkmBKM]+ \d+%/:
+      - cell "Other tool results"
+      - cell /[\d,.]+[bkmBKM]+/
+      - cell /\d+%/
+    - row /Agent replies [\d,.]+[bkmBKM]+ \d+%/:
+      - cell "Agent replies"
+      - cell /[\d,.]+[bkmBKM]+/
+      - cell /\d+%/
+    - row /Free [\d,.]+[bkmBKM]+/:
+      - cell "Free"
+      - cell /[\d,.]+[bkmBKM]+/
+      - cell
+- button "Copy breakdown"
+- paragraph: Largest items
+- paragraph: /kubectl logs [\d,.]+[bkmBKM]+/
+- paragraph: Estimated

@@ -106,18 +106,9 @@ export function lineAsOf(s: StreamStatus, now: number): number | null {
 }
 
 const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
-	// A Do now tick and a Timeline entry are written under the incident's topic (live-changes.ts).
-	incidents: () => [
-		orpc.incidents.key(),
-		orpc.setup.key(),
-		orpc.timeline.key(),
-		orpc.threads.key(),
-	],
-	alerts: () => [orpc.incidents.key(), orpc.setup.key()],
 	// A run's record carries its PR subscriptions' changes and receipts (#1179).
 	investigations: () => [
 		orpc.investigations.key(),
-		orpc.incidents.key(),
 		orpc.schedules.key(),
 		orpc.threads.key(),
 		orpc.threadTree.key(),
@@ -136,10 +127,10 @@ const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 	projects: () => [
 		orpc.repositories.list.key(),
 		orpc.repositories.get.key(),
-		orpc.repositories.unlinkedCount.key(),
-		orpc.services.key(),
+		orpc.projectSettings.get.key(),
 		orpc.threads.key(),
 	],
+	browser: () => [orpc.browser.status.key()],
 };
 
 export const ALL_TOPICS = Object.keys(KEYS_BY_TOPIC) as LiveTopic[];
@@ -271,7 +262,8 @@ export function invalidateTopics(
 	refresh(
 		queryClient,
 		topics
-			.flatMap((t) => KEYS_BY_TOPIC[t]())
+			// An older tab can relay a topic this build retired; skip it, keep the rest.
+			.flatMap((t) => KEYS_BY_TOPIC[t]?.() ?? [])
 			.map((queryKey) => ({
 				queryKey,
 				predicate: (q: Query) => mutable(q) && !elsewhere(q),

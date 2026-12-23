@@ -157,24 +157,4 @@ describe("Thread list state on SQLite (#1020)", () => {
 		});
 		expect(await search("80%")).toEqual(["raise the cap to 80% now"]);
 	});
-
-	it("Given 501 incidents, When the incident search is _ or %, Then only literal titles match", async () => {
-		const prisma = await pl.prisma();
-		const top = await prisma.incident.aggregate({ _max: { number: true } });
-		const first = (top._max.number ?? 0) + 1;
-		await prisma.incident.createMany({
-			data: Array.from({ length: 501 }, (_, i) => ({
-				number: first + i,
-				title: i === 0 ? "pool_size too small" : `plain incident ${i}`,
-			})),
-		});
-		const titles = async (q: string) =>
-			(
-				await pl.api<{ data: { title: string }[] }>(
-					`/incidents?limit=100&search=${encodeURIComponent(q)}`,
-				)
-			).data.map((i) => i.title);
-		expect(await titles("_")).toEqual(["pool_size too small"]);
-		expect(await titles("%")).toEqual([]);
-	});
 });

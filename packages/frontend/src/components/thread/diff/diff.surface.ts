@@ -26,6 +26,21 @@ export const diffFile = defineSurface({
 	},
 	states: { default: "diff-file-menu", phone: "diff-file-menu" },
 	marks: ["risk"],
+	data: [
+		"investigations.getChanges",
+		"investigations.getChangesPatch",
+		"investigations.getChangesFile",
+		"investigations.revertChanges",
+		"runWorkspaces.openInEditor",
+		"src/components/thread/diff/use-scoped-changes.ts#useFilePatch",
+		"src/components/thread/diff/use-scoped-changes.ts#useRevert",
+	],
+	words: {},
+	why: {
+		line: "The open file's header in the diff pane lists what to do with that one file: view it, open it in an editor, copy its path, attach it or revert it.",
+		issue: 973,
+	},
+	tests: ["e2e/journeys/diff-panes.spec.ts"],
 });
 
 const TREE_ROW = [
@@ -45,6 +60,15 @@ export const diffTree = defineSurface({
 	menus: { context: TREE_ROW, more: TREE_ROW },
 	states: { default: "diff-tree-menu", phone: "diff-tree-menu" },
 	marks: ["risk"],
+	data: [
+		"investigations.getChanges",
+		"src/components/thread/diff/use-scoped-changes.ts#useScopedChanges",
+	],
+	words: { conditions: ["huge.diff"] },
+	why: {
+		line: "The changed files of the open diff are listed as a tree, and a right-click on a row opens, views, copies or attaches that file.",
+		issue: 973,
+	},
 });
 
 const LINE = [
@@ -64,4 +88,14 @@ export const diffLine = defineSurface({
 	menus: { context: LINE, more: LINE },
 	states: { default: "diff-line-menu", phone: "diff-line-menu" },
 	marks: [],
+	data: [
+		"investigations.getChangesPatch",
+		"src/components/thread/diff/use-scoped-changes.ts#useFilePatch",
+	],
+	words: {},
+	why: {
+		line: "A line of the open diff can be commented on, quoted into the composer, copied, or opened in the file view or an editor.",
+		issue: 1127,
+	},
+	tests: ["e2e/journeys/diff-panes.spec.ts"],
 });

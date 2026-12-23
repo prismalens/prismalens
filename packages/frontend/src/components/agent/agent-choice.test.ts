@@ -71,6 +71,11 @@ describe("agent choice on a login", () => {
 		expect(onWork && chipModel(onWork, WORK_PRO.id)).toBe("Work Pro");
 	});
 
+	it("picks no model from a list a config edit made stale", () => {
+		const stale = { ...external, models: { ...models("harness", [EXTERNAL]), state: "stale" as const } };
+		expect(defaultModel(stale, null)).toBeNull();
+	});
+
 	it("still offers the external login's model when no login is named", () => {
 		expect(defaultModel(forLogin(external, [work], null) ?? external, null)).toEqual({
 			id: EXTERNAL.id,

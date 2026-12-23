@@ -24,7 +24,7 @@ export type BrowserAction =
 
 /** `tab` absent: the thread's current tab, the one the agent last opened or switched to. */
 export type BrowserToolCall =
-	| { tool: "pl_browser_navigate"; tab?: string; to: string }
+	| { tool: "pl_browser_navigate"; tab?: string; to: string; show?: boolean }
 	| { tool: "pl_browser_snapshot"; tab?: string }
 	| { tool: "pl_browser_screenshot"; tab?: string; ref?: string }
 	| {
@@ -35,9 +35,10 @@ export type BrowserToolCall =
 	  }
 	| {
 			tool: "pl_browser_tabs";
-			action: "list" | "open" | "switch" | "close";
+			action: "list" | "open" | "switch" | "show" | "close";
 			tab?: string;
 			url?: string;
+			show?: boolean;
 	  }
 	| {
 			tool: "pl_browser_console";
@@ -87,6 +88,10 @@ const TAB = z
 	.regex(/^t\d{1,6}$/)
 	.optional()
 	.describe("A tab id from pl_browser_tabs; absent, your current tab.");
+const SHOW = z
+	.boolean()
+	.optional()
+	.describe("Open the tab where the user sees it; absent, nothing opens.");
 const REF = z
 	.string()
 	.trim()
@@ -109,12 +114,18 @@ export function browserTools(data: BrowserData): HarnessTool[] {
 		defineHarnessTool({
 			...base,
 			...registered("pl_browser_navigate"),
-			input: z.object({ tab: TAB, to: z.string().trim().min(1).max(4_000) }),
+			input: z.object({
+				tab: TAB,
+				to: z.string().trim().min(1).max(4_000),
+				show: SHOW,
+			}),
 			run: (i, ctx) =>
-				call({ tool: "pl_browser_navigate", tab: i.tab, to: i.to })(
-					ctx.runId,
-					ctx.signal,
-				),
+				call({
+					tool: "pl_browser_navigate",
+					tab: i.tab,
+					to: i.to,
+					show: i.show,
+				})(ctx.runId, ctx.signal),
 		}),
 		defineHarnessTool({
 			...base,
@@ -181,9 +192,12 @@ export function browserTools(data: BrowserData): HarnessTool[] {
 			...base,
 			...registered("pl_browser_tabs"),
 			input: z.object({
-				action: z.enum(["list", "open", "switch", "close"]).default("list"),
+				action: z
+					.enum(["list", "open", "switch", "show", "close"])
+					.default("list"),
 				tab: TAB,
 				url: z.string().trim().min(1).max(4_000).optional(),
+				show: SHOW,
 			}),
 			run: (i, ctx) =>
 				call({
@@ -191,6 +205,7 @@ export function browserTools(data: BrowserData): HarnessTool[] {
 					action: i.action,
 					tab: i.tab,
 					url: i.url,
+					show: i.show,
 				})(ctx.runId, ctx.signal),
 		}),
 		defineHarnessTool({

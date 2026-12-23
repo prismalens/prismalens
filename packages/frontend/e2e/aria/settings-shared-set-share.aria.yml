@@ -1,0 +1,25 @@
+- 'heading "Agents: sharing a server, every argument as dots until revealed" [level=2]'
+- combobox "Share from": docs, from Claude Code
+- text: Name
+- textbox "Name": docs
+- text: Command /usr/local/bin/node Argument 1 ••••••
+- button "Reveal"
+- button "Confirm" [disabled]
+- button "Secret"
+- text: Argument 2 ••••••
+- button "Reveal"
+- button "Confirm" [disabled]
+- button "Secret"
+- text: DOCS_TOKEN Never read from the agent's file.
+- textbox "Value for DOCS_TOKEN":
+  - /placeholder: Secret
+- group "Agents":
+  - text: ""
+  - checkbox "OpenCode" [checked]
+  - text: OpenCode
+  - checkbox "Claude Code" [checked]
+  - text: Claude Code
+  - checkbox "Codex" [checked]
+  - text: Codex
+- paragraph: Shared as shown to every agent you pick.
+- paragraph: Starts in each thread's folder and may read config there. A script named relative to that folder is not sent; give its full path.

@@ -4,54 +4,17 @@
 import type { WebPreferences } from "electron";
 
 export const BROWSER_CHANNEL = {
-	open: "prismalens:browser:open",
-	guest: "prismalens:browser:guest",
-	owner: "prismalens:browser:owner",
+	/** The page is up and can hold guests; main answers with the ones it has. */
+	mounted: "prismalens:browser:mounted",
+	guests: "prismalens:browser:guests",
 	press: "prismalens:browser:press",
 	leave: "prismalens:browser:leave",
-	go: "prismalens:browser:go",
-	state: "prismalens:browser:state",
 } as const;
 
-export interface BrowserState {
-	url: string;
-	title: string;
-	canGoBack: boolean;
-	canGoForward: boolean;
-	loading: boolean;
-	/** Set when a navigation was refused, with the address that was. */
-	refused: string | null;
-	/** A window the page tried to open, blocked; the panel offers it (#977 OBJ-019). */
-	popup: string | null;
-	/** The page asked for the browser's login box, which the panel never answers (#977 OBJ-020). */
-	login: boolean;
-	temporary?: "locked" | "unavailable" | null;
-	focused?: boolean;
-}
-
-interface PageFacts {
-	getURL(): string;
-	getTitle(): string;
-	isLoading(): boolean;
-	navigationHistory: { canGoBack(): boolean; canGoForward(): boolean };
-}
-
-export function browserState(
-	page: PageFacts | undefined,
-	flags: Pick<
-		BrowserState,
-		"refused" | "popup" | "login" | "temporary" | "focused"
-	>,
-): BrowserState | null {
-	if (!page && flags.refused === null && !flags.temporary) return null;
-	return {
-		url: page?.getURL() ?? "",
-		title: page?.getTitle() ?? "",
-		canGoBack: page?.navigationHistory.canGoBack() ?? false,
-		canGoForward: page?.navigationHistory.canGoForward() ?? false,
-		loading: page?.isLoading() ?? false,
-		...flags,
-	};
+/** One tab the app page shows as a `<webview>`, admitted by its token. */
+export interface GuestSlot {
+	tab: string;
+	token: string;
 }
 
 export function guestPreferences(
@@ -111,7 +74,7 @@ export function webUrl(raw: string): URL | null {
 export function browserUrl(raw: string): URL | null {
 	const text = raw.trim();
 	if (!text) return null;
-	// `localhost:3000` is a host and port, not a scheme; a typed loopback address is http, as in T3 Code (#977 OBJ-014).
+	// `localhost:3000` is a host and port, not a scheme; a typed loopback address is http (#977).
 	const scheme =
 		/^[a-z][a-z0-9+.-]*:/i.test(text) &&
 		!/^[a-z0-9.-]+:\d{1,5}(\/|$)/i.test(text);
@@ -157,19 +120,5 @@ export function trustedSender(
 		!!frame &&
 		frame.parent === null &&
 		isAppOrigin(frame.url, base)
-	);
-}
-
-export type BrowserGo =
-	"back" | "forward" | "reload" | "external" | "state" | "clear";
-
-export function isGo(v: unknown): v is BrowserGo {
-	return (
-		v === "back" ||
-		v === "forward" ||
-		v === "reload" ||
-		v === "external" ||
-		v === "state" ||
-		v === "clear"
 	);
 }

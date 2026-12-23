@@ -126,6 +126,7 @@ export function ThreadPrChip({
 				<Status
 					kind={PR_STATUS[pr.tone]}
 					fact="pr"
+					vocab="pr"
 					word={word}
 					className={
 						quietWord

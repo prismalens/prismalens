@@ -8,7 +8,7 @@ export const settingsSources = defineEntryPoint({
 	family: "code-host",
 	required: true,
 	about:
-		"Settings → Sources → Add source: a code host's token form, checked before it is saved.",
+		"Settings → Git hosts → Add a token: a code host's token form, checked before it is saved.",
 	screen: "packages/frontend/src/components/settings/SourceConnectDialog.tsx",
 });
 

@@ -17,7 +17,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^console: src/(components/projects/ProjectList\\.test\\.tsx|components/agent/AgentMark\\.test\\.tsx|components/run/RunTools\\.test\\.tsx|components/settings/usage\\.settings\\.test\\.ts|components/settings/agent-checks\\.test\\.tsx|components/usage/UsageLimitsPanel\\.test\\.tsx|hooks/use-row-keys\\.test\\.tsx|components/services/ServiceFormDialog\\.test\\.tsx|components/kit/Tabs\\.test\\.tsx|components/shared/RingTick\\.test\\.tsx|components/icons/brand-marks\\.test\\.tsx): The current testing environment is not configured to support act",
+			"match": "^console: src/(components/projects/ProjectList\\.test\\.tsx|components/agent/AgentMark\\.test\\.tsx|components/run/RunTools\\.test\\.tsx|components/settings/usage\\.settings\\.test\\.ts|components/settings/agent-checks\\.test\\.tsx|components/usage/UsageLimitsPanel\\.test\\.tsx|hooks/use-row-keys\\.test\\.tsx|components/kit/Tabs\\.test\\.tsx|components/shared/RingTick\\.test\\.tsx|components/icons/brand-marks\\.test\\.tsx): The current testing environment is not configured to support act",
 			"why": "these frontend tests render without IS_REACT_ACT_ENVIRONMENT set",
 			"ref": "#1392"
 		},
@@ -37,19 +37,19 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^console: src/engine/provider-http-error\\.test\\.ts: \\[RenderAdapter\\] fetchProjectMap failed \\(non-blocking\\)",
-			"why": "the spec drives this failure path on purpose",
-			"ref": "#1392"
-		},
-		{
-			"match": "^console: src/modules/integrations/git-credential\\.service\\.spec\\.ts: Template 'unknown-template' not found",
-			"why": "the spec drives this failure path on purpose",
-			"ref": "#1392"
-		},
-		{
 			"match": "^(turbo|console: \\S+): (WARNING  )?no output files found for task \\S+#test\\.",
 			"why": "`test` lists coverage/** as its outputs, and only cli, database and api write coverage",
 			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[InvestigationProcessor\\] Job failed: Couldn't open b: (it has no branch or commit (gone-branch|no-such-ref)|the disk refused)",
+			"why": "thread-roots.int.spec fails a start on purpose: a branch that does not exist, and a disk that refuses",
+			"ref": "#1671"
+		},
+		{
+			"match": "^pino: \\[InvestigationProcessor\\] Job failed: no agent can run this thread$",
+			"why": "gateway.service.int.spec fails a run before its agent starts, to show the bearer is revoked",
+			"ref": "#1680"
 		},
 		{
 			"match": "^pino: Job failed: \\[",

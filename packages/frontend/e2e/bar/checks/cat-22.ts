@@ -9,16 +9,13 @@ async function withSchedule<T>(
 	page: Page,
 	use: (s: { id: string; name: string }) => Promise<T>,
 ): Promise<T> {
-	const services = await page.request.get("/api/services");
-	const serviceId =
-		((await services.json()) as { data: { id: string }[] }).data[0]?.id ?? null;
 	const name = `Bar 22 check ${Date.now()}`;
 	const created = await page.request.post("/api/schedules", {
 		data: {
 			name,
-			serviceId,
+			serviceId: null,
 			runbook: null,
-			brief: "Check the service health",
+			brief: "Check the checkout",
 			recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 			harness: "opencode",
 			model: null,
@@ -191,17 +188,14 @@ export default defineChecks([
 			const templatesSection = page.getByTestId("schedule-templates");
 			await expect(templatesSection).toBeVisible();
 
-			const t1 = page.getByTestId("schedule-template-watch-service");
-			const t2 = page.getByTestId("schedule-template-daily-digest");
-			const t3 = page.getByTestId("schedule-template-recheck-pr");
+			const t1 = page.getByTestId("schedule-template-daily-digest");
+			const t2 = page.getByTestId("schedule-template-recheck-pr");
 
-			if (!(await t1.isVisible()))
-				fails.push("template missing: Watch a service");
-			if (!(await t2.isVisible())) fails.push("template missing: Daily digest");
-			if (!(await t3.isVisible()))
+			if (!(await t1.isVisible())) fails.push("template missing: Daily digest");
+			if (!(await t2.isVisible()))
 				fails.push("template missing: Re-check a PR");
 
-			// Click Watch a service and verify prefilled dialog
+			// Click Daily digest and verify prefilled dialog
 			await t1.click();
 			const dialog = page.getByTestId("schedule-dialog");
 			await expect(dialog).toBeVisible();
@@ -210,9 +204,9 @@ export default defineChecks([
 			await expect(nameInput).toBeVisible();
 			const prefilledName = await nameInput.inputValue();
 
-			if (!prefilledName.includes("Watch a service")) {
+			if (!prefilledName.includes("Daily digest")) {
 				fails.push(
-					`name input prefill is "${prefilledName}", expected "Watch a service"`,
+					`name input prefill is "${prefilledName}", expected "Daily digest"`,
 				);
 			}
 
@@ -220,7 +214,7 @@ export default defineChecks([
 
 			return verdict(
 				fails,
-				`3 templates present (Watch a service, Daily digest, Re-check a PR); clicking template opens dialog with name prefilled to "${prefilledName}"`,
+				`2 templates present (Daily digest, Re-check a PR); clicking template opens dialog with name prefilled to "${prefilledName}"`,
 			);
 		},
 	},

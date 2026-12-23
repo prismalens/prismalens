@@ -1,0 +1,8 @@
+- text: "A published page: Copy source"
+- list:
+  - listitem:
+    - text: /Pool usage Published at \d+:\d+\./
+    - button "Save Pool usage as HTML"
+    - button "Open Pool usage larger"
+    - button "Copy source"
+    - iframe

@@ -122,7 +122,7 @@ export function detailsOf(o: {
 	/** The box's git action and folder opener, drawn by the caller. */
 	actions?: ReactNode;
 	folder?: ReactNode;
-	/** The project's or service's name, when the thread has one. */
+	/** The project's name, when the thread has one. */
 	project?: string | null;
 	/** The repo URL or folder the worktree came from, which names it when nothing else does. */
 	source?: string | null;

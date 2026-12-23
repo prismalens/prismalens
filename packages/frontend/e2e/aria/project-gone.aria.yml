@@ -1,0 +1,6 @@
+- heading "A project whose folder is gone" [level=2]
+- region "Folder is gone":
+  - heading "Folder is gone" [level=2]
+  - paragraph: "Nothing is at /home/sam/code/northwind. If it moved, show where it is now: its threads and settings stay."
+  - button "Locate"
+  - button "Remove project"

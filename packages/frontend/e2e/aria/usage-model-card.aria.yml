@@ -1,0 +1,19 @@
+- 'heading "Usage: a model''s card" [level=2]'
+- term: Cost, estimate
+- definition: /\$\d+\.\d+/
+- term: Per million tokens
+- definition: /\$\d+\.\d+/
+- term: Cache hit rate
+- definition: /\d+%/
+- term: Input
+- definition: /[\d,.]+[bkmBKM]+/
+- term: Output
+- definition: /[\d,.]+[bkmBKM]+/
+- term: Cache read
+- definition: /[\d,.]+[bkmBKM]+/
+- term: Cache write
+- definition: /[\d,.]+[bkmBKM]+/
+- term: Total tokens
+- definition: /[\d,.]+[bkmBKM]+/
+- figure "Tokens over time for claude-sonnet-5-5":
+  - application: /Nov 5 Nov 6 Nov 7 Nov 8 Nov 9 Nov \d+ 0 [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+/

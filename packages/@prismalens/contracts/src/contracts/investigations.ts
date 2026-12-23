@@ -15,7 +15,6 @@ import {
 	CancelSubagentSchema,
 	CanonicalEventSchema,
 	CompactInvestigationSchema,
-	CreateInvestigationSchema,
 	EditQueuedMessageSchema,
 	EventFullInputSchema,
 	EventFullSchema,
@@ -27,10 +26,8 @@ import {
 	IdParamSchema,
 	InvestigationEventsPageSchema,
 	InvestigationQuerySchema,
-	InvestigationReportMarkdownSchema,
 	InvestigationSchema,
 	InvestigationStatusSchema,
-	InvestigationWithRelationsSchema,
 	OpenThreadInputSchema,
 	OpenThreadSchema,
 	paginatedResponseSchema,
@@ -64,24 +61,9 @@ import {
 	WorktreeFileQuerySchema,
 	WorktreePatchQuerySchema,
 	WorktreePatchSchema,
-	WriteInvestigationResultSchema,
 } from "../schemas/index.js";
 
 export const investigationsContract = {
-	/**
-	 * Create a new investigation
-	 * POST /thread-records
-	 */
-	create: oc
-		.route({
-			method: "POST",
-			path: "/thread-records",
-			summary: "Create a new investigation",
-			tags: ["investigations"],
-		})
-		.input(CreateInvestigationSchema)
-		.output(InvestigationSchema),
-
 	/**
 	 * List investigations with filtering
 	 * GET /thread-records
@@ -94,7 +76,7 @@ export const investigationsContract = {
 			tags: ["investigations"],
 		})
 		.input(InvestigationQuerySchema)
-		.output(paginatedResponseSchema(InvestigationWithRelationsSchema)),
+		.output(paginatedResponseSchema(InvestigationSchema)),
 
 	/**
 	 * Get a single investigation by ID
@@ -108,7 +90,7 @@ export const investigationsContract = {
 			tags: ["investigations"],
 		})
 		.input(IdParamSchema)
-		.output(InvestigationWithRelationsSchema),
+		.output(InvestigationSchema),
 
 	/**
 	 * Get investigation status (includes job queue info)
@@ -391,34 +373,6 @@ export const investigationsContract = {
 		})
 		.input(UpdateInvestigationStatusSchema)
 		.output(InvestigationSchema),
-
-	/**
-	 * Write investigation result (Worker)
-	 * POST /threads/:id/result
-	 */
-	writeResult: oc
-		.route({
-			method: "POST",
-			path: "/threads/{id}/result",
-			summary: "Write investigation result",
-			tags: ["investigations"],
-		})
-		.input(WriteInvestigationResultSchema)
-		.output(InvestigationWithRelationsSchema),
-
-	/**
-	 * A completed investigation's report as Markdown
-	 * GET /threads/:id/report.md
-	 */
-	exportMarkdown: oc
-		.route({
-			method: "GET",
-			path: "/threads/{id}/report.md",
-			summary: "Export the report as Markdown",
-			tags: ["investigations"],
-		})
-		.input(IdParamSchema)
-		.output(InvestigationReportMarkdownSchema),
 
 	/**
 	 * A file the run read, at the commit it recorded: read-only, tracked blobs only

@@ -6,11 +6,19 @@ import { define } from "@/registry/define";
 export const incidents = define.area({
 	id: "incidents",
 	label: "Incidents: an incident's record and its investigations",
-	roots: [
-		"packages/frontend/src/components/incidents",
-		"packages/frontend/src/components/ai",
-		"packages/api/src/modules/incidents",
-		"packages/api/src/modules/timeline",
+	roots: ["packages/frontend/src/components/ai"],
+	data: [
+		"src/components/run/run-facts.ts#runNumber",
+		"src/components/run/run-facts.ts#runAccessLine",
+	],
+	words: {},
+	why: {
+		line: "What is left of a case's record: the run facts and message parts threads still borrow, until the removal retires the rest.",
+		issue: 1526,
+	},
+	tests: [
+		"src/components/run/run-facts.test.ts",
+		"src/components/ai/message.test.tsx",
 	],
 });
 

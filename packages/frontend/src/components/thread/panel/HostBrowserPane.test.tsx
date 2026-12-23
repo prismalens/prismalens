@@ -12,7 +12,10 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrowserView } from "@/lib/api/hooks/use-browser-orpc";
+import { LEAVE_HINT } from "@/lib/desktop";
+import { setHeldGuests } from "@/lib/guest-slots";
 import { HostBrowserPane, LiveView } from "./HostBrowserPane";
+import { pickBrowserTab } from "./thread-browser";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -26,6 +29,9 @@ const mockStatus = vi.hoisted(() => ({
 		tabs: [] as BrowserTab[],
 		agentTab: null as string | null,
 	} as BrowserStatus | undefined,
+	status: "success" as "pending" | "error" | "success",
+	errorUpdateCount: 0,
+	refetch: vi.fn(),
 }));
 
 const mockControlMutate = vi.hoisted(() => vi.fn());
@@ -35,6 +41,7 @@ const mockCloseMutate = vi.hoisted(() => vi.fn());
 const mockInput = vi.hoisted(() => vi.fn());
 const mockResize = vi.hoisted(() => vi.fn());
 
+const mockStreamArgs = vi.hoisted(() => vi.fn());
 const mockStream = vi.hoisted(() => ({
 	view: {
 		frame: null,
@@ -58,7 +65,10 @@ vi.mock("@/lib/api/hooks/use-browser-orpc", () => ({
 		input: mockInput,
 		resize: mockResize,
 	}),
-	useBrowserStream: () => mockStream.view,
+	useBrowserStream: (...args: unknown[]) => {
+		mockStreamArgs(...args);
+		return mockStream.view;
+	},
 }));
 
 let container: HTMLDivElement;
@@ -74,6 +84,9 @@ beforeEach(() => {
 	mockCloseMutate.mockClear();
 	mockInput.mockClear();
 	mockResize.mockClear();
+	mockStatus.status = "success";
+	mockStatus.errorUpdateCount = 0;
+	mockStatus.refetch.mockClear();
 });
 
 afterEach(async () => {
@@ -359,6 +372,88 @@ describe("HostBrowserPane (#1061)", () => {
 		} finally {
 			globalThis.ResizeObserver = originalRO;
 		}
+	});
+});
+
+describe("a status that has not answered (#1411)", () => {
+	const find = (id: string) =>
+		container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+	const render = async (
+		status: "pending" | "error",
+		errorUpdateCount: number,
+	) => {
+		mockStatus.data = undefined;
+		mockStatus.status = status;
+		mockStatus.errorUpdateCount = errorUpdateCount;
+		await act(async () => {
+			root.render(<HostBrowserPane threadId="th-1" />);
+		});
+	};
+
+	it("shows the loading state, with no address field or empty state, before any answer", async () => {
+		await render("pending", 0);
+		expect({
+			loading: find("state-loading")?.getAttribute("aria-label"),
+			problem: !!find("state-problem"),
+			address: !!find("browser-address"),
+			empty: !!find("browser-empty"),
+		}).toEqual({
+			loading: "Loading",
+			problem: false,
+			address: false,
+			empty: false,
+		});
+	});
+
+	it("says the tabs didn't load after a failed read, and Retry refetches once", async () => {
+		await render("error", 1);
+		const problem = find("state-problem");
+		expect(problem?.querySelector("span.min-w-0")?.textContent).toBe(
+			"The browser's tabs didn't load.",
+		);
+		expect(problem?.textContent).toBe("The browser's tabs didn't load.Retry");
+		expect(mockStatus.refetch).toHaveBeenCalledTimes(0);
+		await act(async () => problem?.querySelector("button")?.click());
+		expect(mockStatus.refetch).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps the failed text while a failed read retries", async () => {
+		await render("pending", 1);
+		expect(find("state-problem")?.textContent).toBe(
+			"The browser's tabs didn't load.Retry",
+		);
+		expect(find("state-loading")).toBeNull();
+	});
+});
+
+describe("a long title in the tab strip (#1411)", () => {
+	const tab = (id: string, title: string): BrowserTab => ({
+		id,
+		threadId: "th-1",
+		url: "https://example.com",
+		title,
+		loading: false,
+		owner: "human",
+		generation: 1,
+		lastAction: null,
+		busy: false,
+	});
+
+	it("cuts it to 23 whole characters plus an ellipsis, keeping an emoji at the cut unbroken", async () => {
+		mockStatus.data = {
+			engine: "ready",
+			engineName: "Chromium",
+			canDrive: true,
+			// The emoji is the 23rd character and two UTF-16 units wide.
+			tabs: [tab("t1", `${"a".repeat(22)}😀bb`), tab("t2", "Short")],
+			agentTab: null,
+		};
+		await act(async () => {
+			root.render(<HostBrowserPane threadId="th-1" />);
+		});
+		expect(
+			container.querySelector('[data-testid="browser-tab-t1"]')?.textContent,
+		).toBe(`${"a".repeat(22)}😀…`);
 	});
 });
 
@@ -714,5 +809,286 @@ describe("LiveView resize and click mapping", () => {
 			img.dispatchEvent(wheelAt(60, 80, 0, 50));
 		});
 		expect(onInput).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("a tab the desktop window holds (#1411)", () => {
+	const guestTab = (owner: "agent" | "human"): BrowserTab => ({
+		id: "t1",
+		threadId: "th-1",
+		url: "https://example.com",
+		title: "Example",
+		loading: false,
+		owner,
+		generation: 1,
+		lastAction: 'Clicked "Save"',
+		busy: true,
+		guest: { slot: "t1", temporary: null, refused: null, login: false },
+	});
+	const WINDOWS = [
+		{ window: "this window holds it", held: "t1", holds: true },
+		{ window: "another window holds it", held: "t9", holds: false },
+	];
+	const render = async (owner: "agent" | "human", held: string) => {
+		await act(async () => setHeldGuests([{ tab: held, token: "token" }]));
+		mockStatus.data = {
+			engine: "ready",
+			engineName: "Chromium",
+			canDrive: true,
+			tabs: [guestTab(owner)],
+			agentTab: owner === "agent" ? "t1" : null,
+		};
+		await act(async () => {
+			root.render(<HostBrowserPane threadId="th-1" />);
+		});
+	};
+	const find = (id: string) =>
+		container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+	beforeEach(() => {
+		mockStreamArgs.mockClear();
+		mockStream.view = {
+			frame: { data: "AA==", width: 800, height: 600 },
+			tab: null,
+			flash: null,
+			closed: false,
+		};
+	});
+
+	afterEach(async () => {
+		await act(async () => setHeldGuests([]));
+		mockStream.view = { frame: null, tab: null, flash: null, closed: false };
+	});
+
+	it.each(WINDOWS)(
+		"shows the guest slot or the frames, never both, when $window",
+		async ({ held, holds }) => {
+			await render("agent", held);
+			expect({
+				slot: !!find("browser-slot"),
+				frame: !!find("browser-frame"),
+				images: container.querySelectorAll("img").length,
+				stream: mockStreamArgs.mock.lastCall,
+			}).toEqual({
+				slot: holds,
+				frame: !holds,
+				images: holds ? 0 : 1,
+				stream: ["th-1", "t1", !holds],
+			});
+		},
+	);
+
+	it.each(WINDOWS)(
+		"keeps the control strip, last action and Take control when $window",
+		async ({ held }) => {
+			await render("agent", held);
+			expect(find("browser-control-strip")?.textContent).toBe(
+				'Agent is using this tabClicked "Save"Take control',
+			);
+			expect(find("browser-last-action")?.textContent).toBe('Clicked "Save"');
+			await act(async () => find("browser-take-control")?.click());
+			expect(mockControlMutate.mock.calls).toEqual([
+				[{ tab: "t1", to: "human" }],
+			]);
+		},
+	);
+
+	it.each(WINDOWS)("keeps Hand back when $window", async ({ held }) => {
+		await render("human", held);
+		expect(find("browser-control-strip")?.textContent).toBe(
+			"You have controlHand back",
+		);
+		await act(async () => find("browser-hand-back")?.click());
+		expect(mockControlMutate.mock.calls).toEqual([
+			[{ tab: "t1", to: "agent" }],
+		]);
+	});
+});
+
+describe("what a tab says beside its page (#1411)", () => {
+	const find = (id: string) =>
+		container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+	const tab = (over: Partial<BrowserTab> = {}): BrowserTab => ({
+		id: "t1",
+		threadId: "th-1",
+		url: "https://example.com",
+		title: "Example",
+		loading: false,
+		owner: "human",
+		generation: 1,
+		lastAction: null,
+		busy: false,
+		...over,
+	});
+	const guest = (over: Partial<NonNullable<BrowserTab["guest"]>>) =>
+		tab({
+			guest: {
+				slot: "t1",
+				temporary: null,
+				refused: null,
+				login: false,
+				...over,
+			},
+		});
+	const render = (t: BrowserTab, focused: boolean) =>
+		act(async () => {
+			root.render(
+				<LiveView
+					slot="t1"
+					focused={focused}
+					tab={t}
+					frame={null}
+					flash={null}
+					onControl={vi.fn()}
+					onInput={vi.fn()}
+				/>,
+			);
+		});
+
+	it("keeps the way out's room with an empty notice, and shows it once the page has the keys", async () => {
+		const room = () =>
+			[
+				...(find("browser-notice")?.parentElement?.querySelectorAll(
+					'span[aria-hidden="true"].invisible',
+				) ?? []),
+			].map((s) => s.textContent);
+		await render(guest({}), false);
+		expect(find("browser-notice")?.textContent).toBe("");
+		expect(room()).toEqual([LEAVE_HINT]);
+		await render(guest({}), true);
+		expect(find("browser-notice")?.textContent).toBe(LEAVE_HINT);
+	});
+
+	it("keeps the room of a refused address's notice with its way out, before the page has the keys", async () => {
+		await render(guest({ refused: "mailto:a@example.com" }), false);
+		const room = [
+			...(find("browser-notice")?.parentElement?.querySelectorAll(
+				'span[aria-hidden="true"].invisible',
+			) ?? []),
+		].map((s) => s.textContent);
+		expect(room).toContain(
+			`Not opened: mailto:a@example.com. PrismaLens opens only http and https pages here. ${LEAVE_HINT}`,
+		);
+	});
+
+	it.each([
+		{
+			of: "a temporary profile",
+			state: { temporary: "locked" as const },
+			words: LEAVE_HINT,
+		},
+		{
+			of: "a refused address",
+			state: { refused: "mailto:a@example.com" },
+			words: `Not opened: mailto:a@example.com. PrismaLens opens only http and https pages here. ${LEAVE_HINT}`,
+		},
+		{
+			of: "a login request",
+			state: { login: true },
+			words: `This page asks for a browser login, which this panel does not answer. Open it in your browser. ${LEAVE_HINT}`,
+		},
+	])(
+		"says the way out for $of while the page has the keys",
+		async ({ state, words }) => {
+			await render(guest(state), true);
+			expect(find("browser-notice")?.textContent).toBe(words);
+		},
+	);
+
+	it.each(["human", "agent"] as const)(
+		"says the page is loading in the control strip of a tab the %s owns, only while it loads",
+		async (owner) => {
+			const words = () => ({
+				strip: find("browser-control-strip")?.textContent?.includes(
+					"Loading the page",
+				),
+				mark: find("browser-loading")?.textContent ?? null,
+			});
+			await render(tab({ owner, loading: true }), false);
+			expect(words()).toEqual({ strip: true, mark: "Loading the page" });
+			await render(tab({ owner, loading: false }), false);
+			expect(words()).toEqual({ strip: false, mark: null });
+		},
+	);
+});
+
+describe("an address being typed while the agent switches tabs (#1411)", () => {
+	const tab = (id: string): BrowserTab => ({
+		id,
+		threadId: "th-1",
+		url: `https://${id}.example.com`,
+		title: id,
+		loading: false,
+		owner: "agent",
+		generation: 1,
+		lastAction: null,
+		busy: false,
+	});
+	const render = async (agentTab: string) => {
+		mockStatus.data = {
+			engine: "ready",
+			engineName: "Chromium",
+			canDrive: true,
+			tabs: [tab("t1"), tab("t2")],
+			agentTab,
+		};
+		await act(async () => {
+			root.render(<HostBrowserPane threadId="th-1" />);
+		});
+	};
+	const field = () =>
+		container.querySelector<HTMLInputElement>(
+			'[data-testid="browser-address"]',
+		) as HTMLInputElement;
+	const shown = () =>
+		container
+			.querySelector('[role="tab"][aria-selected="true"]')
+			?.getAttribute("data-testid");
+	/** On the first tab, with an address half typed, when the agent moves to the second. */
+	const typeThenAgentMoves = async () => {
+		await render("t2");
+		await render("t1");
+		await act(async () => {
+			field().focus();
+			Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				"value",
+			)?.set?.call(field(), "typed.example.com");
+			field().dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		await render("t2");
+		expect({ tab: shown(), address: field().value }).toEqual({
+			tab: "browser-tab-t1",
+			address: "typed.example.com",
+		});
+	};
+
+	it("stays on the tab and Enter opens the typed address in it", async () => {
+		await typeThenAgentMoves();
+		await act(async () => field().form?.requestSubmit());
+		expect(mockNavigateMutate.mock.calls).toEqual([
+			[{ tab: "t1", to: "typed.example.com" }],
+		]);
+		expect(mockOpenMutate.mock.calls).toEqual([]);
+	});
+
+	it("stays on the tab when the agent asks to show another, and shows it once the edit ends", async () => {
+		await typeThenAgentMoves();
+		await act(async () => pickBrowserTab("th-1", "t2"));
+		await act(async () => field().form?.requestSubmit());
+		expect(mockNavigateMutate.mock.calls).toEqual([
+			[{ tab: "t1", to: "typed.example.com" }],
+		]);
+		await act(async () => field().blur());
+		expect(shown()).toBe("browser-tab-t2");
+	});
+
+	it("follows the agent once the edit ends", async () => {
+		await typeThenAgentMoves();
+		await act(async () => field().blur());
+		expect({ tab: shown(), address: field().value }).toEqual({
+			tab: "browser-tab-t2",
+			address: "https://t2.example.com",
+		});
 	});
 });

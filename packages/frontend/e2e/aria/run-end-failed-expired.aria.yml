@@ -1,0 +1,6 @@
+- text: "Failed: OAuth token has expired. Please log in again."
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code's sign-in has expired\\. Sign in to Claude Code again, then start a new run\\./"
+      - group: The agent's error

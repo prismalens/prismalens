@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
-import { createElement, type ReactNode } from "react";
+import { act, createElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { threadList } from "@/lib/thread-list";
 import { renderWithApp } from "@/test/render";
@@ -61,7 +61,6 @@ const interruptedThread = (
 
 const unit = (t: ThreadRow): ThreadUnit => ({
 	section: "needs",
-	incident: null,
 	threads: [t],
 });
 
@@ -89,5 +88,88 @@ describe("NeedsList sign-in cut row fix (#1334)", () => {
 		const restartFix = restartRow?.querySelector('[data-testid="needs-fix"]');
 		expect(restartFix?.getAttribute("data-action")).toBe("needs.resume");
 		expect(restartFix?.textContent).toBe("Resume");
+	});
+
+	it("copies an isolated login's own command, not the agent's default one (#1334 L6)", async () => {
+		const row = {
+			...interruptedThread("iso", "sign_in"),
+			agentInstance: "work",
+		};
+		const model = threadList([unit(row)]);
+		const { container } = await renderWithApp(
+			<NeedsList needs={model.needs} asks={new Map()} now={NOW} />,
+			{
+				api: {
+					"settings.harnesses.getHarnesses": {
+						harnesses: [{ id: "codex", signIn: { command: "codex login" } }],
+						instances: [
+							{
+								id: "work",
+								harness: "codex",
+								signIn: { command: "codex login --home work" },
+							},
+						],
+					},
+				},
+			},
+		);
+		const fix = () =>
+			container.querySelector('[data-testid="needs-fix"]')?.textContent;
+		// The agents' answer re-renders the row, so the wait for it runs inside act.
+		await act(async () => {
+			await vi.waitUntil(() => fix() !== "Open");
+		});
+		expect(fix()).toBe("Copy codex login --home work");
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, "clipboard", {
+			value: { writeText },
+			configurable: true,
+		});
+		await act(async () => {
+			container
+				.querySelector<HTMLButtonElement>('[data-testid="needs-fix"]')
+				?.click();
+		});
+		expect(writeText.mock.calls).toEqual([["codex login --home work"]]);
+	});
+
+	it("copies the command of the login a switch was cut on, not the thread's own (#1334 L6)", async () => {
+		const base = interruptedThread("hop", "sign_in");
+		const row = {
+			...base,
+			state: {
+				status: "interrupted",
+				turnId: "turn-hop",
+				cause: "sign_in",
+				login: { harness: "codex", agentInstance: "work" },
+			},
+		} as unknown as ThreadRow;
+		const model = threadList([unit(row)]);
+		const { container } = await renderWithApp(
+			<NeedsList needs={model.needs} asks={new Map()} now={NOW} />,
+			{
+				api: {
+					"settings.harnesses.getHarnesses": {
+						harnesses: [{ id: "codex", signIn: { command: "codex login" } }],
+						instances: [
+							{
+								id: "work",
+								harness: "codex",
+								signIn: { command: "codex login --home work" },
+							},
+						],
+					},
+				},
+			},
+		);
+		const fix = () =>
+			container.querySelector('[data-testid="needs-fix"]')?.textContent;
+		await act(async () => {
+			await vi.waitUntil(
+				() => fix() !== "Open" && fix() !== "Copy codex login",
+				{ timeout: 2_000 },
+			);
+		});
+		expect(fix()).toBe("Copy codex login --home work");
 	});
 });

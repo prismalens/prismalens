@@ -17,8 +17,6 @@ import { galleryComplete } from "../steps/gallery";
 import {
 	apiOriginOf,
 	asHostBrowser,
-	ensureService,
-	LIVE,
 	setFirstRunDone,
 	sidewaysFaults,
 	visit,
@@ -28,7 +26,7 @@ import { designChat, fresh as it } from "./design-chat";
 import { walkOpenStates } from "./gallery-walk";
 import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
 import { liveStreamOnce, seedLongThread } from "./long-thread-fixtures";
-import { measurePage } from "./page-measure";
+import { hoverShifts, measurePage, measureShape } from "./page-measure";
 import { type SlowLinkHandle, slowLink } from "./slow-link";
 import {
 	serveWatchThread,
@@ -121,6 +119,14 @@ interface Measure {
 	viewport: { width: number; height: number };
 	consoleErrors: string[];
 	axeOther: string[];
+	/** Rows whose height differs from the rest of their list (rule 22). */
+	rowHeights: string[];
+	/** The colours each state's mark has on the page (rule 24). */
+	looks: Record<string, string[]>;
+	/** The details box's blocks, top to bottom (rule 25). */
+	boxBlocks: string[];
+	/** Rows whose title moved under the pointer (rule 23); read only where a shot loads its page. */
+	hoverShifts?: string[];
 	/** Visible controls in the page's main area, for the budget's control ceiling. */
 	controls: number;
 	/** From navigation to the page's first-paint frame, when the shot navigated. */
@@ -338,6 +344,7 @@ async function measure(page: Page, errors: string[]): Promise<Measure> {
 		consoleErrors: errors.splice(0),
 		axeOther,
 		controls,
+		...(await page.evaluate(measureShape)),
 	};
 }
 
@@ -415,6 +422,8 @@ it("design coverage matrix", async ({ page, agents }) => {
 						...(await measure(page, errors)),
 						firstContentMs,
 						...timing,
+						// Last, since it moves the pointer; a phone has none.
+						...(size.w >= 768 ? { hoverShifts: await hoverShifts(page) } : {}),
 					};
 					save();
 				}
@@ -438,11 +447,6 @@ it("design coverage matrix", async ({ page, agents }) => {
 	};
 
 	// Empty: a new install with an agent.
-	const seeded = (await (
-		await page.request.get("/api/services?limit=100")
-	).json()) as { data: { id: string }[] };
-	for (const s of seeded.data)
-		await page.request.delete(`/api/services/${s.id}`);
 	agents.install(["claude-agent-acp"], "claude");
 	await page.request.post("/api/settings/harness/check", {
 		data: { id: "claude-code" },
@@ -466,9 +470,6 @@ it("design coverage matrix", async ({ page, agents }) => {
 
 	const home = (p: Page) => expect(p.getByTestId("home")).toBeVisible();
 	await shoot("empty-home", "/new", home);
-	await shoot("empty-services", "/services", (p) =>
-		expect(p.getByTestId("services-empty")).toBeVisible(),
-	);
 	await shoot("settings", "/settings", (p) =>
 		expect(p.getByTestId("settings-frame")).toBeVisible(),
 	);
@@ -508,13 +509,6 @@ it("design coverage matrix", async ({ page, agents }) => {
 	for (const t of THEMES) {
 		await theme(page, t);
 		await page.setViewportSize({ width: DESK.w, height: DESK.h });
-		await visit(page, "/services");
-		await page.getByTestId("add-service").first().click();
-		await expect(page.getByRole("dialog")).toBeVisible();
-		await shotHere(`dialog-add-service-${DESK.w}-${t}`);
-		await page.getByTestId("service-more").click();
-		await shotHere(`dialog-add-service-more-${DESK.w}-${t}`);
-		await page.keyboard.press("Escape");
 		// Add project from the agents' history, through Home's picker: the list scrolls inside the box (rule 20).
 		await page.route("**/projects/import/available", (r) =>
 			r.fulfill({ json: IMPORT_AVAILABLE }),
@@ -557,16 +551,15 @@ it("design coverage matrix", async ({ page, agents }) => {
 		await shotHere(`hover-send-${DESK.w}-${t}`, false);
 	}
 
-	// Keyboard-only walk: Tab stops on Home and in Add service.
+	// Keyboard-only walk: Tab stops on Home and in Add project.
 	await theme(page, "dark");
 	for (const [name, path, open] of [
 		["home", "/new", null],
-		["add-service", "/services", "add-service"],
+		["add-project", "/settings?tab=projects&add=1", "add-project-dialog"],
 	] as const) {
 		await visit(page, path);
 		if (open) {
-			await page.getByTestId(open).first().click();
-			await expect(page.getByRole("dialog")).toBeVisible();
+			await expect(page.getByTestId(open)).toBeVisible();
 		} else await page.locator("body").click({ position: { x: 700, y: 760 } });
 		walk[name] = [];
 		for (let i = 0; i < 14; i++) {
@@ -607,13 +600,6 @@ it("design coverage matrix", async ({ page, agents }) => {
 		}
 		await page.keyboard.press("Escape");
 	}
-
-	// A single service before the long list.
-	await ensureService(page, {
-		name: "checkout-api-eu-west-payments-gateway-v2",
-		displayName: "Checkout API EU West Payments Gateway v2",
-	});
-	await shoot("one-service-home", "/new", home, { widths: [DESK] });
 
 	// Plain chats are the default case (harness first): one, many, running, finished.
 	const firstChat = await designChat(
@@ -694,11 +680,10 @@ it("design coverage matrix", async ({ page, agents }) => {
 	}
 
 	// A schedule's run, and Home after time away (both in the same slots as any thread).
-	const svc = await ensureService(page, LIVE);
 	const sched = await page.request.post("/api/schedules", {
 		data: {
 			name: "Nightly checkout check",
-			serviceId: svc,
+			serviceId: null,
 			runbook: null,
 			brief: "Check error rates and slow queries from the last day.",
 			recurrence: { type: "cron", expr: "0 2 * * *", timezone: "UTC" },
@@ -738,13 +723,6 @@ it("design coverage matrix", async ({ page, agents }) => {
 		(p) => expect(p.getByTestId("transcript")).toBeVisible(),
 		{ widths: [DESK] },
 	);
-	// Home after time away reads the server's unread events (#1101 category 3); 546388e43 made it one digest.
-	await shoot(
-		"away-board",
-		"/new",
-		(p) => expect(p.getByTestId("away-digest")).toBeVisible(),
-		{ widths: [DESK] },
-	);
 	await shoot("live-run", runningChat, (p) =>
 		expect(p.getByTestId("transcript")).toBeVisible(),
 	);
@@ -774,9 +752,6 @@ it("design coverage matrix", async ({ page, agents }) => {
 		"/_design",
 		(p) => expect(p.getByTestId("design-gallery")).toBeVisible(),
 		{ widths: SLOW ? [] : WIDTHS },
-	);
-	await shoot("many-services", "/services", (p) =>
-		expect(p.getByTestId("services-page")).toBeVisible(),
 	);
 
 	// An open menu and the sidebar row's hover and focus, at the desk width.

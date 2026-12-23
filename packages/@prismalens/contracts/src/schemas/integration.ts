@@ -64,8 +64,6 @@ export const AuthTemplateResponseSchema = /* @__PURE__ */ lazySchema(() =>
 		postCreationNavigateTo: z.string().optional(),
 		/** A git host token: Test runs `git ls-remote` against matching repositories (#673). */
 		gitHost: z.boolean().optional(),
-		/** The credential kinds a source accepts, picked in the form; absent for fixed-shape templates (#848). */
-		credentialKinds: z.array(z.string()).optional(),
 		/** False keeps the template out of the Add menu; saved rows still work. */
 		listed: z.boolean().optional(),
 	}),
@@ -134,8 +132,6 @@ export const ConnectionSchema = /* @__PURE__ */ lazySchema(() =>
 
 export const ConnectionWithIntegrationSchema = /* @__PURE__ */ lazySchema(() =>
 	ConnectionSchema.extend({
-		/** A URL-only source's URL (Alertmanager, Prometheus); absent for the rest. */
-		baseUrl: z.string().nullable().optional(),
 		integration: IntegrationSchema.optional(),
 		templateId: z.string().optional(),
 		templateName: z.string().optional(),
@@ -196,90 +192,6 @@ export const IntegrationQuerySchema = /* @__PURE__ */ lazySchema(() =>
 );
 
 // =============================================================================
-// GIT PROVIDER SCHEMAS (from @prismalens/config — single source of truth)
-// =============================================================================
-
-export type {
-	Capability,
-	GitFileContent,
-	PermissionRequirement,
-} from "@prismalens/config/integrations";
-export {
-	CapabilitySchema,
-	GitFileContentSchema,
-	PermissionRequirementSchema,
-} from "@prismalens/config/integrations";
-
-// =============================================================================
-// SERVICE INTEGRATION SCHEMAS (Per-service overrides)
-// =============================================================================
-
-export const ServiceIntegrationSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string().uuid(),
-		serviceId: z.string().uuid(),
-		connectionId: z.string().uuid(),
-		priority: z.number().int().default(0),
-		config: z.record(z.string(), z.unknown()).nullable(),
-		isEnabled: z.boolean().default(true),
-		createdAt: DateStringSchema,
-		updatedAt: DateStringSchema,
-	}),
-);
-
-export const CreateServiceIntegrationSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		serviceId: z.string().uuid(),
-		connectionId: z.string().uuid(),
-		priority: z.number().int().optional(),
-		config: z.record(z.string(), z.unknown()).optional(),
-		isEnabled: z.boolean().optional(),
-	}),
-);
-
-export const UpdateServiceIntegrationSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		priority: z.number().int().optional(),
-		config: z.record(z.string(), z.unknown()).optional(),
-		isEnabled: z.boolean().optional(),
-	}),
-);
-
-/** A service's mappings, highest priority first; each gets a priority by its place (#848). */
-export const ServiceIntegrationOrderSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		serviceId: z.string().uuid(),
-		overrideIds: z
-			.array(z.string().uuid())
-			.min(1)
-			.max(1000)
-			.refine((ids) => new Set(ids).size === ids.length, {
-				message: "Each mapping appears once",
-			}),
-	}),
-);
-
-export const ServiceIntegrationWithStatusSchema = /* @__PURE__ */ lazySchema(
-	() =>
-		z.object({
-			connectionId: z.string().uuid(),
-			connectionName: z.string(),
-			templateId: z.string(),
-			templateName: z.string(),
-			category: z.string(),
-			status: ConnectionStatusSchema,
-			isGlobal: z.boolean(),
-			hasOverride: z.boolean(),
-			overrideId: z.string().uuid().optional(),
-			/** The mapping's priority, set with the override; higher wins within a deployment group (#848 C5). */
-			priority: z.number().int().optional(),
-			globalConfig: z.record(z.string(), z.unknown()).nullable(),
-			serviceConfig: z.record(z.string(), z.unknown()).nullable(),
-			effectiveConfig: z.record(z.string(), z.unknown()).nullable(),
-		}),
-);
-
-// =============================================================================
 // DELETION IMPACT SCHEMAS
 // =============================================================================
 
@@ -295,13 +207,6 @@ export const DeletionImpactSchema = /* @__PURE__ */ lazySchema(() =>
 			z.object({
 				id: z.string().uuid(),
 				fullName: z.string(),
-			}),
-		),
-		affectedServices: z.array(
-			z.object({
-				id: z.string().uuid(),
-				name: z.string(),
-				impact: z.enum(["repo_link_lost", "integration_override_lost"]),
 			}),
 		),
 	}),
@@ -323,23 +228,6 @@ export type ConnectionWithIntegration = z.infer<
 export type CreateConnectionInput = z.infer<typeof CreateConnectionSchema>;
 export type UpdateConnectionInput = z.infer<typeof UpdateConnectionSchema>;
 export type IntegrationQuery = z.infer<typeof IntegrationQuerySchema>;
-
-// Git provider types — re-exported from @prismalens/config/integrations above
-
-// Service integration types
-export type ServiceIntegration = z.infer<typeof ServiceIntegrationSchema>;
-export type CreateServiceIntegrationInput = z.infer<
-	typeof CreateServiceIntegrationSchema
->;
-export type UpdateServiceIntegrationInput = z.infer<
-	typeof UpdateServiceIntegrationSchema
->;
-export type ServiceIntegrationWithStatus = z.infer<
-	typeof ServiceIntegrationWithStatusSchema
->;
-export type ServiceIntegrationOrder = z.infer<
-	typeof ServiceIntegrationOrderSchema
->;
 
 // Deletion impact types
 export type DeletionImpact = z.infer<typeof DeletionImpactSchema>;

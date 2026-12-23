@@ -10,6 +10,7 @@ import {
 } from "@/components/thread/panel/HostBrowserPane";
 import { PaneUnavailable } from "@/components/thread/panel/PaneBodies";
 import type { GallerySection } from "./gallery";
+import { fixtureId } from "./gallery";
 
 const noop = () => {};
 const box = "flex min-w-0 flex-col gap-2 rounded-pool bg-surface-1 p-2";
@@ -17,7 +18,7 @@ const frameBox =
 	"flex h-[420px] min-w-0 flex-col gap-2 rounded-pool bg-surface-1 p-2";
 
 const TAB: BrowserTab = {
-	id: "t1",
+	id: fixtureId("t1"),
 	threadId: "t-browser",
 	url: "https://grafana.example.com/d/checkout?from=now-1h",
 	title: "Checkout latency",
@@ -112,7 +113,7 @@ export const browserGallery: GallerySection[] = [
 	{
 		id: "browser",
 		title:
-			"Browser pane: the agent acting, between actions, the user in control, and a script's ask",
+			"Browser pane: the agent acting, between actions, the user in control, what a tab says of its sign-ins, no engine, a page loading, and a script's ask",
 		render: () => (
 			<div className="grid max-w-[1040px] gap-3 md:grid-cols-2">
 				<div className={frameBox} data-testid="gallery-browser-agent">
@@ -146,11 +147,55 @@ export const browserGallery: GallerySection[] = [
 						onInput={noop}
 					/>
 				</div>
+				<div className={frameBox} data-testid="gallery-browser-temporary">
+					<LiveView
+						tab={{
+							...TAB,
+							owner: "human",
+							busy: false,
+							guest: {
+								slot: "g1",
+								temporary: "locked",
+								refused: null,
+								login: false,
+							},
+						}}
+						frame={FRAME}
+						flash={null}
+						onControl={noop}
+						onInput={noop}
+					/>
+				</div>
+				<div className={frameBox} data-testid="gallery-browser-own-sign-ins">
+					<LiveView
+						tab={{ ...TAB, busy: false, ownSignIns: true }}
+						frame={FRAME}
+						flash={null}
+						onControl={noop}
+						onInput={noop}
+					/>
+				</div>
 				<div className={box}>
 					<PaneUnavailable
 						title="Only the host can watch"
 						why="The browser may be signed in to your accounts, so its pages show only on the computer running PrismaLens."
 						testId="gallery-browser-host-only"
+					/>
+				</div>
+				<div className={box} data-kit-state="browser-no-engine">
+					<PaneUnavailable
+						title="No browser engine found"
+						why="PrismaLens drives Chromium, Chrome or Edge on this computer, and found none. Install one, for example with npx playwright-core install chromium, then open this pane again."
+						testId="gallery-browser-missing"
+					/>
+				</div>
+				<div className={frameBox} data-kit-state="browser-loading-page">
+					<LiveView
+						tab={{ ...TAB, loading: true, busy: false, lastAction: null }}
+						frame={null}
+						flash={null}
+						onControl={noop}
+						onInput={noop}
 					/>
 				</div>
 				<div className={box} data-testid="gallery-browser-script-ask">

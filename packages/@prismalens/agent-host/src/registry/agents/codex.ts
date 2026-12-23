@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { AgentDescriptor } from "../agents.js";
+import { codexServedModels } from "../codex-models.js";
 import { codexProbeIsolation } from "../isolation.js";
 import { probed } from "../row.js";
 
@@ -23,14 +24,23 @@ export const codex = {
 	// codex-acp 2.2.2 src/AgentMode.ts, set through its `mode` config option. Before 2.0 there was
 	// no workspace-write (codex-acp#480); the fallback keeps an older PATH install working.
 	levels: {
-		supervised: { mode: "read-only", mechanism: "acp-config" },
+		supervised: {
+			mode: "read-only",
+			mechanism: "acp-config",
+			enforcement: "native",
+		},
 		"auto-edits": {
 			mode: "workspace-write",
 			fallbackMode: "read-only",
 			mechanism: "acp-config",
+			enforcement: "native",
 		},
-		auto: { mode: "agent", mechanism: "acp-config" },
-		"full-access": { mode: "agent-full-access", mechanism: "acp-config" },
+		auto: { mode: "agent", mechanism: "acp-config", enforcement: "native" },
+		"full-access": {
+			mode: "agent-full-access",
+			mechanism: "acp-config",
+			enforcement: "native",
+		},
 	},
 	autoReviewer: { mode: "agent" },
 	modeNames: {
@@ -42,6 +52,7 @@ export const codex = {
 	modeMechanism: "acp",
 	sandboxedModes: ["read-only", "workspace-write", "agent"],
 	modelVia: "acp",
+	servedModels: codexServedModels,
 	configDir: { envKey: "CODEX_HOME", shownDefault: "~/.codex" },
 	modelConfigFiles: ["{configDir}/config.toml"],
 	instanceHome: "configDir",

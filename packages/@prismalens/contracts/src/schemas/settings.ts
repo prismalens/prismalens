@@ -12,6 +12,7 @@ import {
 } from "@prismalens/config/harness";
 import { z } from "zod";
 import { AgentInstanceIdSchema } from "./agent-instance.js";
+import { BLOCKED_MODES } from "./provider-failure-values.js";
 import { MODEL_LABELS, UNATTENDED_TURN_MINUTES } from "./settings-values.js";
 import { SubagentLimitSchema, SubagentsOnStopSchema } from "./subagents.js";
 
@@ -97,6 +98,43 @@ export const EffortLevelSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type EffortLevel = z.infer<typeof EffortLevelSchema>;
 
+const OptionFields = {
+	id: z.string(),
+	name: z.string(),
+	description: z.string().optional(),
+};
+/** One config option as the agent lists it (ACP `configOptions`): a choice from a list, or on/off. */
+export const AgentOptionSchema = /* @__PURE__ */ lazySchema(() =>
+	z.discriminatedUnion("type", [
+		z.object({
+			...OptionFields,
+			category: z.string().optional(),
+			type: z.literal("select"),
+			value: z.string().nullable(),
+			choices: z.array(z.object(OptionFields)),
+		}),
+		z.object({
+			...OptionFields,
+			category: z.string().optional(),
+			type: z.literal("boolean"),
+			value: z.boolean(),
+		}),
+	]),
+);
+export type AgentOption = z.infer<typeof AgentOptionSchema>;
+
+/** What an agent offers while one model is selected. */
+export const ModelOptionsSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		options: z.array(AgentOptionSchema),
+		/** The model id that picks each context window; absent unless the agent lists both for this model. */
+		contextWindows: z
+			.array(z.object({ model: z.string(), name: z.string() }))
+			.optional(),
+	}),
+);
+export type ModelOptions = z.infer<typeof ModelOptionsSchema>;
+
 /** A starred model, across agents (R4.2). */
 export const FavouriteModelSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -178,6 +216,7 @@ const AgentReadinessSchema = /* @__PURE__ */ lazySchema(() =>
 			"unchecked",
 			"sign-in-needed",
 			"login-unread",
+			"account-stopped",
 			"failed",
 			"incompatible",
 		]),
@@ -185,6 +224,15 @@ const AgentReadinessSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type AgentReadiness = z.infer<typeof AgentReadinessSchema>;
+
+/** A provider account that stopped an agent's last run, until a run on it succeeds or a person checks the agent. */
+export const AccountStopSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** The provider on a multi-provider agent; null is the agent's only account. */
+		provider: z.string().nullable(),
+		mode: z.enum(BLOCKED_MODES),
+	}),
+);
 
 export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -227,6 +275,7 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 		providerSignIn: z
 			.enum(["signed-in", "signed-out", "unchecked", "na"])
 			.optional(),
+		accountStops: z.array(AccountStopSchema).optional(),
 		/** Turned off in Settings: auto and new runs skip it (#1171). */
 		off: z.boolean().optional(),
 		/** Put through Add agent without passing; listed so it can be signed in (#1171). */
@@ -266,9 +315,14 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 		 */
 		models: z.object({
 			source: z.enum(["harness", "catalogue"]),
+			/**
+			 * `unknown`: no check has read the agent's list, so the catalogue is a placeholder.
+			 * `empty`: the agent listed none. `stale`: its config changed since. `confirmed`: as read.
+			 */
+			state: z.enum(["unknown", "empty", "stale", "confirmed"]).optional(),
 			asOf: z.string(),
-			/** Why the bundled entries may not run: the agent is pointed at another endpoint. */
-			endpointNote: z.string().optional(),
+			/** Why the agent's own list may not be what its endpoint serves, e.g. the endpoint did not answer. */
+			note: z.string().optional(),
 			entries: z.array(
 				z.object({
 					id: z.string(),
@@ -431,15 +485,6 @@ export const ThreadTitleSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type ThreadTitleSettings = z.infer<typeof ThreadTitleSettingsSchema>;
-
-const SMALL_MODEL = /\b(haiku|mini|nano|flash|lite|small)\b/i;
-
-/** The agent's smallest listed model, by name; null when it lists none. */
-export function smallestModel(
-	models: readonly { id: string; name: string }[],
-): string | null {
-	return models.find((m) => SMALL_MODEL.test(`${m.id} ${m.name}`))?.id ?? null;
-}
 
 /**
  * Persisted harness choice; PRISMALENS_HARNESS wins over it. The model is
@@ -674,6 +719,7 @@ export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 		localDefault: HarnessStatusSchema.shape.localDefault,
 		models: HarnessStatusSchema.shape.models.optional(),
 		checking: HarnessStatusSchema.shape.checking,
+		accountStops: HarnessStatusSchema.shape.accountStops,
 		envModel: HarnessStatusSchema.shape.envModel.optional(),
 		/** Its own login and sign-out, staged in the terminal against its home; null when the agent has none. */
 		signIn: z.object({ command: z.string() }).nullable().optional(),
@@ -687,6 +733,8 @@ export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 		note: z.string().nullable().optional(),
 		/** Why it cannot run on the version last checked; null when it can. */
 		versionRefusal: z.string().nullable().optional(),
+		/** The start of the vendor keychain entry name that may hold its token on this computer; removing the login leaves it. */
+		keychain: z.string().nullable().optional(),
 	}),
 );
 export type AgentInstance = z.infer<typeof AgentInstanceSchema>;
@@ -718,11 +766,13 @@ export const CheckHarnessInputSchema = /* @__PURE__ */ lazySchema(() =>
 		agentInstance: AgentInstanceIdSchema.optional(),
 		/** Home's ask for an agent never checked: only the isolated check the startup sweep runs (#1239). */
 		background: z.boolean().optional(),
+		/** Also read the options this model offers; the agent's own model keeps the rest of the check. */
+		model: ModelIdSchema.optional(),
 	}),
 );
 export type CheckHarnessInput = z.infer<typeof CheckHarnessInputSchema>;
 
-/** `initialize` + `session/new`, no prompt turn. Four outcomes; `detail` is the words Settings shows, one line. */
+/** `initialize` + `session/new`, and the asked model's switch, no prompt turn. Four outcomes; `detail` is the words Settings shows, one line. */
 export const HarnessProbeResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.enum(HARNESS_IDS),
@@ -748,6 +798,18 @@ export const HarnessProbeResultSchema = /* @__PURE__ */ lazySchema(() =>
 		modes: z.array(AgentModeOptionSchema).nullable().optional(),
 		efforts: z.array(EffortLevelSchema).nullable().optional(),
 		images: z.boolean().optional(),
+		/** By model id: the agent's own model, and the asked one when the agent took it. */
+		modelOptions: z.record(z.string(), ModelOptionsSchema).optional(),
+		/** What came of the asked `model`; a refusal leaves `outcome` as it was. */
+		modelCheck: z
+			.object({
+				model: z.string(),
+				outcome: z.enum(["read", "refused", "no-model-option", "no-answer"]),
+				detail: z.string().optional(),
+				/** Why the agent may still be on another model than its own; absent when it was put back. */
+				notRestored: z.string().optional(),
+			})
+			.optional(),
 		mcpHttp: z.boolean().optional(),
 		sandbox: SandboxChecksSchema.nullable().optional(),
 		account: AgentAccountSchema.nullable().optional(),
@@ -783,7 +845,6 @@ export const InvestigationTriggerTypeSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum([
 		"manual", // User clicks "Investigate" button
 		"auto_critical", // Auto-triggered for critical severity
-		"auto_tier", // Auto-triggered based on service tier
 		"alert_threshold", // Auto-triggered when alert count exceeds threshold
 		"scheduled", // Auto-triggered for stale incidents
 		"re_trigger", // A refire reopened the incident (#673 w25)
@@ -848,7 +909,6 @@ export type McpServerId = MCPServerId;
 
 /**
  * Per-server MCP configuration stored in DB
- * Note: Credentials come from IntegrationContext, not stored here
  */
 export const McpServerSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({

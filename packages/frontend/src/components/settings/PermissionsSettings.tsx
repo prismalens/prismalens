@@ -9,10 +9,8 @@ import {
 import {
 	ACCESS_LEVEL_LABEL,
 	ACCESS_LEVEL_LINE,
-	type EnforcementRow,
 	type HarnessStatus,
 } from "@prismalens/contracts";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {
@@ -23,9 +21,14 @@ import { settingOf } from "@/components/kit/registry";
 import { Confirm } from "@/components/shared/Confirm";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
-import { agentNote, permissionLine } from "@/lib/access-levels";
+import {
+	agentNote,
+	asksLine,
+	inForceLine,
+	levelsOffered,
+	permissionLine,
+} from "@/lib/access-levels";
 import { useUpdateHarnessSettings } from "@/lib/api/hooks";
-import { orpc } from "@/lib/api/orpc-client";
 import { AxisSelect, LEVEL_OPTIONS } from "./HarnessSettings";
 
 /** The one level whose risk the row states and a second confirm guards. */
@@ -33,20 +36,9 @@ const DANGEROUS: AccessLevel = "full-access";
 const FULL_ACCESS_RISK =
 	"Risk: nothing asks first; the agent can delete files, push and run any command as you.";
 
-const FIDELITY_WORD: Record<EnforcementRow["fidelity"], string> = {
-	enforced: "enforced by its sandbox",
-	cooperative: "held by the agent's own mode",
-	advisory: "asked of the agent, not enforced",
-};
-
 /** Settings → Permissions (#1101 cat 18): the ladder, each agent's default and unattended GitHub access. */
 export function PermissionsSettings() {
 	const { harnesses } = useAgentChoice();
-	const enforcement = useQuery(
-		orpc.usage.enforcement.queryOptions({ input: {} }),
-	);
-	const rows = enforcement.data?.rows ?? [];
-	const label = (id: string) => harnesses.find((h) => h.id === id)?.label ?? id;
 	const listed = harnesses.filter((h) => h.runnable);
 	return (
 		<div data-testid="permissions-settings">
@@ -56,36 +48,21 @@ export function PermissionsSettings() {
 				testId={settingOf("permissions.permissionLevels").anchor}
 			>
 				<Pool>
-					{ACCESS_LEVELS.map((level) => {
-						const seen = rows.filter((r) => r.access === level);
-						return (
-							<SettingRow
-								key={level}
-								label={ACCESS_LEVEL_LABEL[level]}
-								description={
-									<>
-										{ACCESS_LEVEL_LINE[level]}
-										{level === DANGEROUS && (
-											<span className="block text-warn">
-												{FULL_ACCESS_RISK}
-											</span>
-										)}
-										{seen.map((r) => (
-											<span
-												key={r.agent}
-												className="block text-text-3"
-												data-testid={`permissions-enforced-${level}-${r.agent}`}
-											>
-												{label(r.agent)}: {FIDELITY_WORD[r.fidelity]}, {r.runs}{" "}
-												{r.runs === 1 ? "run" : "runs"}
-											</span>
-										))}
-									</>
-								}
-								testId={`permissions-level-${level}`}
-							/>
-						);
-					})}
+					{ACCESS_LEVELS.map((level) => (
+						<SettingRow
+							key={level}
+							label={ACCESS_LEVEL_LABEL[level]}
+							description={
+								<>
+									{ACCESS_LEVEL_LINE[level]}
+									{level === DANGEROUS && (
+										<span className="block text-warn">{FULL_ACCESS_RISK}</span>
+									)}
+								</>
+							}
+							testId={`permissions-level-${level}`}
+						/>
+					))}
 				</Pool>
 			</SettingGroup>
 
@@ -119,6 +96,9 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 	const set = axes.accessLevels[id];
 	const value = set ?? defaultAccessOf(harness, axes).level.level;
 	const note = agentNote(harness);
+	const held = inForceLine(harness, value);
+	const asks = asksLine(harness, value);
+	const offered = levelsOffered(harness);
 	return (
 		<SettingRow
 			label={
@@ -134,6 +114,15 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 						<span className="block text-warn">{FULL_ACCESS_RISK}</span>
 					)}
 					{note && <span className="block text-text-3">{note}</span>}
+					{held && (
+						<span
+							className="block text-text-3"
+							data-testid={`permissions-held-${harness.id}`}
+						>
+							{held}
+						</span>
+					)}
+					{asks && <span className="block text-text-3">{asks}</span>}
 				</>
 			}
 			testId={`permissions-agent-${harness.id}`}
@@ -142,7 +131,10 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 		>
 			<AxisSelect
 				value={value}
-				options={LEVEL_OPTIONS}
+				// The stored level stays listed while the agent lacks it, so the row still shows it.
+				options={LEVEL_OPTIONS.filter(
+					(o) => offered.includes(o.value) || o.value === value,
+				)}
 				label={`Permission for ${harness.label}`}
 				testId={`permissions-agent-${harness.id}`}
 				onChange={(v) =>

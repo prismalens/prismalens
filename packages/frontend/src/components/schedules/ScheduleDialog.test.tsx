@@ -32,7 +32,6 @@ let agents: {
 let reposFailure: RepositoriesFailure | null = null;
 const create = vi.fn();
 const update = vi.fn();
-const SERVICE = "11111111-1111-4111-8111-111111111111";
 const PROJECT = "22222222-2222-4222-8222-222222222222";
 const FOLDER = "33333333-3333-4333-8333-333333333333";
 
@@ -102,9 +101,6 @@ vi.mock("@/lib/api/hooks", () => {
 		settled: true,
 	});
 	return {
-		useServices: () => ({
-			data: { data: [{ id: SERVICE, name: "checkout" }] },
-		}),
 		useRepositories,
 		useAllRepositories: useRepositories,
 	};
@@ -129,9 +125,7 @@ const codex: Agent = { id: "codex", label: "Codex" };
 const source = {
 	id: "s1",
 	name: "Morning check",
-	serviceId: SERVICE,
-	repositoryId: null,
-	serviceName: "checkout",
+	repositoryId: PROJECT,
 	runbook: null,
 	brief: "Look at the pool",
 	recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
@@ -139,11 +133,20 @@ const source = {
 	model: "opus",
 	effort: "high",
 	accessLevel: null,
-	report: true,
+	alwaysAllow: [],
 	whenAsks: "decide",
 	missedPolicy: "skip",
 	catchUpMinutes: 90,
 } as unknown as Schedule;
+
+for (const [k, v] of Object.entries({
+	hasPointerCapture: (): boolean => false,
+	setPointerCapture: (): void => undefined,
+	releasePointerCapture: (): void => undefined,
+	scrollIntoView: (): void => undefined,
+})) {
+	if (!(k in Element.prototype)) Object.assign(Element.prototype, { [k]: v });
+}
 
 let root: Root;
 const render = (props: Partial<Parameters<typeof ScheduleDialog>[0]> = {}) =>
@@ -258,9 +261,9 @@ describe("ScheduleDialog (#979)", () => {
 		expect(document.body.textContent).toContain("back within 1 hour.");
 	});
 
-	it("Duplicate keeps the source's effort, catch-up window, subject, Report and When it asks", async () => {
+	it("Duplicate keeps the source's effort, catch-up window, subject and When it asks", async () => {
 		await render({
-			copyOf: { ...source, report: false, whenAsks: "wait" } as Schedule,
+			copyOf: { ...source, whenAsks: "wait" } as Schedule,
 		});
 		await send();
 		expect(create).toHaveBeenCalledWith(
@@ -268,9 +271,7 @@ describe("ScheduleDialog (#979)", () => {
 				name: "Morning check (copy)",
 				effort: "high",
 				catchUpMinutes: 90,
-				serviceId: SERVICE,
-				repositoryId: null,
-				report: false,
+				repositoryId: PROJECT,
 				whenAsks: "wait",
 			}),
 		);
@@ -278,26 +279,24 @@ describe("ScheduleDialog (#979)", () => {
 });
 
 describe("a schedule is a saved composer (#1020)", () => {
-	it("puts the subject and Report above the box, the agent chips inside it, and no attach", async () => {
+	it("puts the subject above the box, the agent chips inside it, and no attach", async () => {
 		await render();
 		const box = q("composer-input")?.closest("form");
 		expect(box?.contains(q("chip"))).toBe(true);
 		expect(box?.contains(q("access-chip"))).toBe(true);
 		expect(q("access-chip")?.textContent).toBe("auto");
 		expect(box?.contains(q("schedule-subject"))).toBe(false);
-		expect(q("schedule-report")?.getAttribute("aria-pressed")).toBe("true");
 		expect(q("composer-attach")).toBeNull();
 		expect(q("schedule-asks-decide")?.getAttribute("data-state")).toBe(
 			"checked",
 		);
 	});
 
-	it("saves a schedule with no code, Report off, as a chat that waits for you", async () => {
+	it("saves a schedule with no code as a chat that waits for you", async () => {
 		agents = { ...agents, effective: claude, model: "sonnet" };
 		await render();
 		await typeIn(document.getElementById("sch-name"), "Weekly summary");
 		await typeIn(q("composer-input"), "Summarise the week");
-		await act(async () => (q("schedule-report") as HTMLButtonElement).click());
 		await act(async () =>
 			(q("schedule-asks-wait") as HTMLButtonElement).click(),
 		);
@@ -306,9 +305,7 @@ describe("a schedule is a saved composer (#1020)", () => {
 			expect.objectContaining({
 				name: "Weekly summary",
 				brief: "Summarise the week",
-				serviceId: null,
 				repositoryId: null,
-				report: false,
 				whenAsks: "wait",
 				runbook: null,
 				accessLevel: null,
@@ -333,7 +330,6 @@ describe("a schedule is a saved composer (#1020)", () => {
 		expect(create).toHaveBeenCalledWith(
 			expect.objectContaining({
 				repositoryId: PROJECT,
-				serviceId: null,
 				accessLevel: "supervised",
 			}),
 		);
@@ -381,12 +377,7 @@ describe("a schedule is a saved composer (#1020)", () => {
 	});
 
 	it("reads the subject and names a schedule from its first line", () => {
-		expect(aboutOf({ serviceId: SERVICE, repositoryId: null })).toBe(
-			`service:${SERVICE}`,
-		);
-		expect(aboutOf({ serviceId: null, repositoryId: PROJECT })).toBe(
-			`project:${PROJECT}`,
-		);
+		expect(aboutOf({ repositoryId: PROJECT })).toBe(`project:${PROJECT}`);
 		expect(aboutOf({})).toBe("none");
 		expect(nameFrom("x".repeat(80))).toHaveLength(60);
 	});

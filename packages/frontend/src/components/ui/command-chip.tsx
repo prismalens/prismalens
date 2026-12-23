@@ -3,7 +3,7 @@
 
 import type { ReactNode } from "react";
 import { Block } from "@/components/kit/Block";
-import { nextCommandBlock } from "@/components/run/report.blocks";
+import { nextCommandBlock } from "@/components/run/command.blocks";
 import { cn } from "@/lib/utils";
 
 /**

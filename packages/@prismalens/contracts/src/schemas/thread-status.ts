@@ -8,9 +8,9 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
-import { THREAD_STATUSES } from "./thread-status-values.js";
+import { HOST_STOPS, THREAD_STATUSES } from "./thread-status-values.js";
 
-export { THREAD_STATUSES };
+export { HOST_STOPS, THREAD_STATUSES };
 
 import { DateStringSchema } from "./common.js";
 import type { InterruptCause, TurnCut } from "./investigation.js";
@@ -32,8 +32,6 @@ export function bucketOf(
 	return s === "working" ? "working" : s === "waiting" ? "waiting" : "done";
 }
 
-/** Host conditions that stop a thread before its agent starts; each reads Blocked (#1101). */
-export const HOST_STOPS = ["disk_full"] as const;
 export const HostStopSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(HOST_STOPS),
 );
@@ -41,6 +39,8 @@ export type HostStop = z.infer<typeof HostStopSchema>;
 /** The reason line each host stop reads under Blocked. */
 export const HOST_STOP_WORDS: Readonly<Record<HostStop, string>> = {
 	disk_full: "No disk space left for its worktree",
+	folder_gone: "Its folder is gone",
+	repo_failed: "A repository could not be opened",
 };
 
 /** What a Waiting thread waits on (#1101 category 2 item 3). */
@@ -81,6 +81,10 @@ export const ThreadStatusInfoSchema = /* @__PURE__ */ lazySchema(() =>
 		turnId: z.string().max(80).optional(),
 		/** Interrupted only: what cut it, a restart or its agent's exit. */
 		cause: z.enum(INTERRUPT_CAUSES).optional(),
+		/** Interrupted by sign_in on a switch to another login: the login to sign in. */
+		login: z
+			.object({ harness: z.string(), agentInstance: z.string().nullable() })
+			.optional(),
 		/** Settled with nothing since: every surface reads Settled, not Done, after a reload (#1101 category 2). */
 		settledAt: DateStringSchema.optional(),
 	}),
@@ -95,10 +99,41 @@ export function turnCutOf(row: {
 	status: string;
 	cutTurnId: string | null;
 	cutCause: string | null;
+	cutLogin?: string | null;
+	harness?: string | null;
+	agentInstance?: string | null;
 }): TurnCut | null {
 	if (!row.cutTurnId || isWorkflowLive(row.status)) return null;
 	const cause = INTERRUPT_CAUSES.find((c) => c === row.cutCause) ?? "restart";
-	return { turnId: row.cutTurnId, cause };
+	const login = cause === "sign_in" ? cutLoginOf(row) : undefined;
+	return { turnId: row.cutTurnId, cause, ...(login ? { login } : {}) };
+}
+
+/** Naming only an agent means its own login; naming neither keeps the thread's, as the run resolves it (#1398). */
+function cutLoginOf(row: {
+	cutLogin?: string | null;
+	harness?: string | null;
+	agentInstance?: string | null;
+}): { harness: string; agentInstance: string | null } | undefined {
+	if (!row.cutLogin) return undefined;
+	let to: { harness?: unknown; agentInstance?: unknown };
+	try {
+		to = JSON.parse(row.cutLogin) ?? {};
+	} catch {
+		return undefined;
+	}
+	const named = typeof to.harness === "string" ? to.harness : undefined;
+	const harness = named ?? row.harness;
+	if (!harness) return undefined;
+	const agentInstance =
+		typeof to.agentInstance === "string"
+			? to.agentInstance
+			: named
+				? null
+				: (row.agentInstance ?? null);
+	const own =
+		harness === row.harness && agentInstance === (row.agentInstance ?? null);
+	return own ? undefined : { harness, agentInstance };
 }
 
 export const STATUS_RANK: Record<ThreadStatus, number> = Object.fromEntries(

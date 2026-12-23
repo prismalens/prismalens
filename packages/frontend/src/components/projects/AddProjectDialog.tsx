@@ -638,12 +638,22 @@ export function BrowseButton({
 	onPick,
 	folderOnly = false,
 	disabled = false,
+	label = "Browse",
+	ariaLabel,
 	testId = "browse-folder",
+	pending = false,
+	error = null,
 }: {
-	onPick: (source: string) => void;
+	/** A promise keeps the dialog and its pick open until it resolves; a rejection shows `error` there. */
+	onPick: (source: string) => void | Promise<unknown>;
 	folderOnly?: boolean;
 	disabled?: boolean;
+	label?: string;
+	/** Names what it is for, where several stand on one page; starts with `label`. */
+	ariaLabel?: string;
 	testId?: string;
+	pending?: boolean;
+	error?: string | null;
 }) {
 	const [open, setOpen] = useState(false);
 	return (
@@ -651,12 +661,13 @@ export function BrowseButton({
 			<Button
 				type="button"
 				variant="secondary"
+				aria-label={ariaLabel}
 				disabled={disabled}
 				onClick={() => setOpen(true)}
 				data-testid={testId}
 			>
 				<FolderOpen />
-				Browse
+				{label}
 			</Button>
 			{open && (
 				<AddProjectDialog
@@ -665,9 +676,15 @@ export function BrowseButton({
 					title={folderOnly ? "Choose a folder" : "Choose code"}
 					submitLabel="Use"
 					folderOnly={folderOnly}
+					pending={pending}
+					error={error}
 					onChoose={(s) => {
-						onPick(s);
-						setOpen(false);
+						const done = onPick(s);
+						if (!done) {
+							setOpen(false);
+							return;
+						}
+						return done.then(() => setOpen(false));
 					}}
 				/>
 			)}

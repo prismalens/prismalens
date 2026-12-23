@@ -16,18 +16,11 @@ import {
 	SettingsSearchBox,
 	useSettingsQuery,
 } from "@/components/settings/SettingsSearch";
-import {
-	AddSourceButton,
-	SETTINGS_PAGES,
-} from "@/components/settings/settings-pages";
-import {
-	MANY_SOURCES,
-	type SettingsTab,
-} from "@/components/settings/settings-sections";
+import { SETTINGS_PAGES } from "@/components/settings/settings-pages";
+import type { SettingsTab } from "@/components/settings/settings-sections";
 import { Pool, Row } from "@/components/shared/Row";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
-import { useSourcesOverview } from "@/lib/api/hooks/use-sources-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +49,10 @@ const SECTIONS: Record<SettingsTab, { title: string; intro?: string }> = {
 		intro:
 			"Remaps are kept on this instance, so every device you pair reads them.",
 	},
+	browser: {
+		title: "Browser",
+		intro: "The browser beside a thread, which you and its agent share.",
+	},
 	appearance: { title: "Appearance" },
 	agent: {
 		title: "Agents",
@@ -75,7 +72,6 @@ const SECTIONS: Record<SettingsTab, { title: string; intro?: string }> = {
 		title: "Git hosts",
 		intro: "Which account PrismaLens uses to read code and pull requests.",
 	},
-	sources: { title: "Sources", intro: "What a run reads before it starts." },
 	notifications: {
 		title: "Notifications",
 		intro: "How threads reach you, and where reports go.",
@@ -100,7 +96,6 @@ function SettingsPage() {
 	const {
 		tab: picked,
 		agent,
-		source,
 		add,
 	} = useSearch({
 		from: "/_authenticated/settings",
@@ -109,10 +104,6 @@ function SettingsPage() {
 	const query = useSettingsQuery();
 	const phone = useMediaQuery(PHONE);
 	const queryClient = useQueryClient();
-	const sources = useSourcesOverview(tab === "sources");
-	const manySources =
-		(sources.data?.sources.length ?? 0) + (sources.data?.gitHosts.length ?? 0) >
-		MANY_SOURCES;
 
 	// Actions on other screens change what these sections show; refetch on entry.
 	useEffect(() => {
@@ -130,11 +121,10 @@ function SettingsPage() {
 			section={tab}
 			title={section.title}
 			intro={section.intro}
-			actions={tab === "sources" ? <AddSourceButton /> : undefined}
-			wide={(tab === "sources" && manySources) || tab === "usage"}
+			wide={tab === "usage"}
 		>
 			{/* Only the validated `true` opens Add project; the router's merge can keep a raw `add=0`. */}
-			<Page agent={agent} source={source} add={add === true} />
+			<Page agent={agent} add={add === true} />
 		</SettingsFrame>
 	);
 }

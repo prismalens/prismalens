@@ -1,0 +1,42 @@
+- heading "Phone ask card" [level=2]
+- region "Codex asks":
+  - paragraph: Which environment should I check?
+  - button "Reply instead"
+  - group:
+    - button "Production"
+    - button "Staging"
+  - button "Skip"
+- region "Codex asks":
+  - paragraph: Run kubectl rollout restart deploy/api
+  - button "Reply instead"
+  - 'img "Reach: Runs a command"'
+  - code: kubectl rollout restart deploy/api
+  - paragraph: Asked because the agent's own mode asks first.
+  - button "Allow once"
+  - button "Deny"
+  - button "Deny with a reason"
+  - button "Skip"
+- region "Codex asks":
+  - paragraph: Run kubectl rollout restart deploy/api
+  - button "Reply instead"
+  - 'img "Reach: Runs a command"'
+  - code: kubectl rollout restart deploy/api
+  - paragraph: Asked because the agent's own mode asks first.
+  - note:
+    - paragraph: "Only the computer running PrismaLens can answer this: PrismaLens started the run, so its asks stay on that computer."
+  - button "Allow once" [disabled]
+  - button "Deny" [disabled]
+  - button "Deny with a reason" [disabled]
+  - button "Skip" [disabled]
+- region "Codex asks":
+  - paragraph: Run kubectl rollout restart deploy/api
+  - button "Reply instead"
+  - 'img "Reach: Runs a command"'
+  - code: kubectl rollout restart deploy/api
+  - paragraph: Asked because the agent's own mode asks first.
+  - note:
+    - paragraph: "Only the computer running PrismaLens can answer this: a PrismaLens tool asked, and its answers stay on that computer."
+  - button "Allow once" [disabled]
+  - button "Deny" [disabled]
+  - button "Deny with a reason" [disabled]
+  - button "Skip" [disabled]

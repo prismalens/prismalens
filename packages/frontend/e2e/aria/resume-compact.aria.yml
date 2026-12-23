@@ -1,0 +1,5 @@
+- text: "PrismaLens resumed: compact"
+- log:
+  - list:
+    - listitem:
+      - button "PrismaLens compacted and resumed"

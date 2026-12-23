@@ -4,7 +4,11 @@
 import { type BrowserWindow, shell } from "electron";
 import { isAppOrigin, webUrl } from "./browser.js";
 
-export { attachBrowser } from "./browser-guest.js";
+export {
+	attachBrowser,
+	hideWhileInUse,
+	serveBrowser,
+} from "./browser-guest.js";
 
 export function navigateWindow(
 	window: BrowserWindow,

@@ -1,0 +1,32 @@
+- 'heading "A filter hiding checked rows: the count and Clear selection" [level=2]'
+- region "Start from the projects you already work in":
+  - text: PrismaLens
+  - button "Skip"
+  - heading "Start from the projects you already work in" [level=1]
+  - paragraph: From Claude Code, Codex and OpenCode history · Stays on this computer
+  - paragraph: /\d+ projects found/
+  - textbox "Filter projects":
+    - /placeholder: Filter
+    - text: billing
+  - list "Projects found":
+    - listitem:
+      - checkbox "billing-service ~/code/billing-service" [checked]
+      - text: billing-service ~/code/billing-service github.com/acme/billing-service
+      - img "OpenCode"
+      - img "Codex"
+      - img "Antigravity"
+      - time: 9d ago
+  - paragraph:
+    - text: /\d+ checked projects are hidden by the filter\./
+    - button "Clear selection"
+  - button "Already added (1)"
+  - list "What each agent's history gave":
+    - listitem: "OpenCode: 4 found·"
+    - listitem: "Claude Code: 2 found·"
+    - listitem: "Codex: 2 found·"
+    - listitem: "Antigravity: 2 found·"
+    - listitem: "GitHub Copilot: no history on this computer·"
+    - listitem: ": history could not be read (permission denied)·"
+    - listitem: 2 on other drives, not read
+  - button "Choose a folder"
+  - button /Add \d+ projects/

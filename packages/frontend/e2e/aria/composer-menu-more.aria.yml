@@ -1,0 +1,28 @@
+- 'heading "Composer menu: nothing recent, no git host, more commands, thread states" [level=2]'
+- text: "@ untyped, nothing used yet"
+- listbox "Suggestions"
+- text: "/Nothing recent # untyped, no git host connected A number, a key or words: #\\d+, PROJ-\\d+/"
+- listbox "Suggestions"
+- text: Connect a git host
+- link "Settings, Git hosts":
+  - /url: /settings?tab=gitHosts
+- text: "/ untyped: five of the agent's commands, then type to filter"
+- listbox "Suggestions":
+  - group "PrismaLens":
+    - text: ""
+    - option "/compact Compact the conversation" [selected]
+  - group "Codex":
+    - text: ""
+    - option "/review Review the current changes"
+    - option "/init Write an agents file"
+    - option "/diff Show the working diff"
+    - option "/model Choose a model"
+    - option "/status Show the session's status"
+    - text: "3 more: type to filter"
+- text: "@ threads, each with its status"
+- listbox "Suggestions":
+  - group "Threads":
+    - text: ""
+    - option "Checkout p99 after deploy Working Open" [selected]
+    - option "Pool size review Question Open"
+    - option /Payments \d+[hmsp]+ Failed Open/

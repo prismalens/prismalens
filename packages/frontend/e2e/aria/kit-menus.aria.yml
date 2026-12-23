@@ -1,0 +1,5 @@
+- 'heading "Kit: menus" [level=2]'
+- text: Header ⋯ menu
+- button "Thread actions"
+- text: "Right-click a row for the same menu Restart the checkout pods One registered surface: right-click and ⋯ list the same actions kubectl get pods"
+- button "Tool actions" [expanded]

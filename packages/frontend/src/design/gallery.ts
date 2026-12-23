@@ -9,3 +9,9 @@ export interface GallerySection {
 	title: string;
 	render: () => ReactNode;
 }
+
+/**
+ * A fixture's own id (a thread's, a PR's): the registry reads `{ id: "…", title }` literals
+ * as gallery states, so a fixture names its id through this and is not taken for one.
+ */
+export const fixtureId = (id: string) => id;

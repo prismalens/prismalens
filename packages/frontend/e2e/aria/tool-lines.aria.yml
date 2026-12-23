@@ -1,0 +1,6 @@
+- text: Lines, collapsed Read src/orders/query.ts
+- button /Ran kubectl logs checkout-\d+-0 --tail=\d+/
+- text: "/Opened PR #\\d+ Running pnpm test --filter orders/"
+- 'button "Failed Ran pnpm test exit 1: 1 test failed"':
+  - img "Failed"
+  - text: ""

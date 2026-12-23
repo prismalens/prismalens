@@ -8,7 +8,7 @@ const tokenHelp = CODE_HOSTS.map(
 	(c) => `${c.name}: ${fieldsOf(c).find((f) => f.secret)?.description ?? ""}`,
 ).join(" ");
 
-/** A token git sends over HTTPS to one host. No adapter: cloning needs no API (#673). */
+/** A token git sends over HTTPS to one host. */
 export const gitHostToken: AuthTemplate = {
 	id: "git-host-token",
 	name: "Git host token",

@@ -2,20 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * #347 F1 — the shared "a provider said no" error, and the three provider
- * clients wired to it.
- *
- * Every one of these call sites used to interpolate the full non-2xx response
- * body into the thrown message. Provider error bodies echo what was sent
- * (tokens, authorization codes, client credentials) and these errors are
- * logged, so the body is now never read and never rendered. These tests fail
- * against the pre-fix code.
+ * A provider's error body echoes what was sent (tokens, authorization codes,
+ * client credentials) and these errors are logged: the body is never rendered (#347).
  */
 import { inspect } from "node:util";
-import { describe, expect, it, vi } from "vitest";
-import { GitHubAdapter } from "../providers/github/github.adapter.js";
-import { RenderAdapter } from "../providers/render/render.adapter.js";
-import type { AuthenticatedRequestFn } from "../providers/types.js";
+import { describe, expect, it } from "vitest";
 import {
 	httpStatusDiagnostic,
 	providerHttpError,
@@ -144,53 +135,5 @@ describe("providerJsonParseError", () => {
 				leaked,
 			);
 		}
-	});
-});
-
-/**
- * A stub for the bound authenticated request function the providers are given.
- * Providers never see raw tokens, so the only thing under test here is what
- * they do with a non-2xx `Response`.
- */
-function failingRequest(status: number, body: string): AuthenticatedRequestFn {
-	return vi.fn(async () => new Response(body, { status }));
-}
-
-describe("provider clients do not leak the response body (#347 F1)", () => {
-	it("GitHubAdapter", async () => {
-		const request = failingRequest(
-			422,
-			JSON.stringify({ message: `bad token ${SENTINEL}` }),
-		);
-
-		const error = expectNoSentinel(
-			await new GitHubAdapter().vcs
-				.getOrganizations(request)
-				.then(() => {
-					throw new Error("expected getOrganizations to reject");
-				})
-				.catch((e: unknown) => e),
-		);
-
-		expect(error.message).toBe(
-			"GitHub API request failed for provider 'github' (HTTP 422 Unprocessable Entity)",
-		);
-	});
-
-	it("RenderAdapter", async () => {
-		const request = failingRequest(500, `internal error: ${SENTINEL}`);
-
-		const error = expectNoSentinel(
-			await new RenderAdapter().deployment
-				.listServices(request)
-				.then(() => {
-					throw new Error("expected listServices to reject");
-				})
-				.catch((e: unknown) => e),
-		);
-
-		expect(error.message).toBe(
-			"Render API request failed for provider 'render' (HTTP 500 Internal Server Error)",
-		);
 	});
 });

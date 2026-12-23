@@ -105,23 +105,20 @@ const render = async (
 
 describe("SourceConnectDialog kinds", () => {
 	it.each(CODE_HOSTS.map((c) => memberOf(c)))(
-		"offers %s as a kind of source",
+		"offers %s as a host",
 		async (member) => {
 			await render({});
 			expect(byId(`source-kind-${member}`)).not.toBeNull();
 		},
 	);
 
-	it("lists the code hosts in registry order after the telemetry kinds", async () => {
+	it("lists the code hosts in registry order", async () => {
 		await render({});
 		expect(
 			Array.from(
 				document.body.querySelectorAll('[data-testid^="source-kind-"]'),
 			).map((el) => el.getAttribute("data-testid")),
 		).toEqual([
-			"source-kind-prometheus",
-			"source-kind-alertmanager",
-			"source-kind-loki",
 			"source-kind-github",
 			"source-kind-gitlab",
 			"source-kind-bitbucket",
@@ -210,20 +207,6 @@ describe("SourceConnectDialog address follows the kind", () => {
 		expect(url()).toBe("https://gitlab.example.com");
 	});
 
-	it("leaves the address empty when a typed Prometheus address meets Loki after Back", async () => {
-		await render({});
-		await click(byId("source-kind-prometheus"));
-		await click(button("Next"));
-		await typeUrl("http://prom.corp.example:9090");
-		await click(button("Back"));
-		await click(byId("source-kind-loki"));
-		await click(button("Next"));
-		expect(url()).toBe("");
-		expect(byId("source-url")?.getAttribute("placeholder")).toBe(
-			"http://loki.internal:3100",
-		);
-	});
-
 	const value = (el: HTMLElement | null) =>
 		(el as HTMLInputElement | null)?.value;
 
@@ -258,61 +241,6 @@ describe("SourceConnectDialog address follows the kind", () => {
 		await click(button("Next"));
 		expect(value(input("cred-token"))).toBe("glpat-old");
 		expect(value(byId("source-name"))).toBe("old gitlab");
-	});
-
-	it("gives a telemetry kind back its default credential type and empty fields after Back", async () => {
-		await render({});
-		await click(byId("source-kind-prometheus"));
-		await click(button("Next"));
-		const trigger = byId("source-credential-kind") as HTMLElement;
-		const bearerLabel = trigger.textContent;
-		const mouse = (type: string) =>
-			new PointerEvent(type, {
-				bubbles: true,
-				cancelable: true,
-				button: 0,
-				ctrlKey: false,
-				pointerType: "mouse",
-			});
-		await act(async () => trigger.dispatchEvent(mouse("pointerdown")));
-		const basic = Array.from(
-			document.body.querySelectorAll<HTMLElement>('[role="option"]'),
-		).find((o) => o.textContent === "Username and password");
-		await act(async () => {
-			basic?.dispatchEvent(
-				new KeyboardEvent("keydown", {
-					key: "Enter",
-					bubbles: true,
-					cancelable: true,
-				}),
-			);
-		});
-		expect(input("cred-username")).not.toBeNull();
-		await type(input("cred-username"), "admin");
-		await type(input("cred-password"), "hunter2");
-		await type(byId("source-name") as HTMLInputElement, "prom prod");
-		await click(button("Back"));
-		await click(byId("source-kind-loki"));
-		await click(button("Next"));
-		expect(byId("source-credential-kind")?.textContent).toBe(bearerLabel);
-		expect(input("cred-username")).toBeNull();
-		expect(input("cred-password")).toBeNull();
-		expect(value(input("cred-token"))).toBe("");
-		expect(value(byId("source-name"))).toBe("");
-	});
-
-	it("clears a filled git address when the kind goes back to Prometheus", async () => {
-		await render({});
-		await click(byId("source-kind-github"));
-		await click(button("Next"));
-		expect(url()).toBe("https://github.com");
-		await click(button("Back"));
-		await click(byId("source-kind-prometheus"));
-		await click(button("Next"));
-		expect(url()).toBe("");
-		expect(byId("source-url")?.getAttribute("placeholder")).toBe(
-			"http://prometheus.internal:9090",
-		);
 	});
 });
 

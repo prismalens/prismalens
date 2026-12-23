@@ -1,0 +1,2 @@
+- text: Compact first, near the agent's own compaction point
+- button /Compact [\d,.]+[bkmBKM]+/ [pressed]

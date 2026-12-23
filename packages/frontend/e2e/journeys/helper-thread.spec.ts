@@ -61,32 +61,4 @@ test.describe("helper threads on empty pages (#1020)", () => {
 		});
 		expect(body).not.toContain(token);
 	});
-
-	test("the empty Services page offers the same composer for its page", async ({
-		page,
-	}) => {
-		await page.route("**/api/services/teams*", (route) =>
-			route.fulfill({
-				status: 200,
-				contentType: "application/json",
-				body: JSON.stringify({ teams: [] }),
-			}),
-		);
-		await page.route("**/api/services?*", (route) =>
-			route.fulfill({
-				status: 200,
-				contentType: "application/json",
-				body: JSON.stringify({ data: [], total: 0 }),
-			}),
-		);
-		await page.goto("/services");
-		const helper = page.getByTestId("helper-thread");
-		await expect(helper).toHaveAttribute("data-place", "services", {
-			timeout: 20_000,
-		});
-		await expect(helper.getByTestId("composer-input")).toHaveAttribute(
-			"aria-label",
-			"Ask how to add a service",
-		);
-	});
 });

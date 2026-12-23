@@ -9,46 +9,19 @@
 
 // Re-export the oRPC client for direct usage
 export { client, orpc } from "../orpc-client";
-// Incident hooks
-export {
-	incidentKeys,
-	useCreateIncident,
-	useIncident,
-	useIncidents,
-	useInvestigateIncident,
-	useResolveIncident,
-	useUpdateIncident,
-} from "./use-incidents-orpc";
 // Integration hooks
 export {
-	integrationsKeys,
-	useConnection,
 	useConnectionDeletionImpact,
-	useConnections,
-	useCreateConnection,
-	useCreateIntegration,
 	useDeleteConnection,
-	useDeleteIntegration,
-	useIntegrationDeletionImpact,
-	useIntegrations,
-	// Service integration hooks
-	useTemplate,
-	// New names (three-layer model)
-	useTemplates,
 	useTestConnection,
-	useUpdateConnection,
-	useUpdateConnectionConfig,
-	useUpdateIntegration,
 } from "./use-integrations-orpc";
 // Investigation hooks
 export {
 	investigationKeys,
 	useCancelInvestigation,
-	useCreateInvestigation,
 	useInvestigation,
 	useInvestigationStatus,
 	useInvestigations,
-	useInvestigationsByIncident,
 	useRestartSummary,
 	useResumeInvestigation,
 } from "./use-investigations-orpc";
@@ -58,28 +31,11 @@ export {
 	useAddRepositorySource,
 	useAllRepositories,
 	useDeleteRepository,
-	useLinkRepository,
 	useRepositories,
 	useRepository,
 	useSetRepositoryCredential,
-	useUnlinkedRepositoryCount,
-	useUnlinkRepository,
 } from "./use-repositories-orpc";
 
-// Service hooks
-export {
-	serviceKeys,
-	useAddServiceDependency,
-	useCreateService,
-	useDeleteService,
-	useRemoveServiceDependency,
-	useService,
-	useServices,
-	useServiceTeams,
-	useServiceTopology,
-	useUpdateService,
-	useUpdateServiceDependency,
-} from "./use-services-orpc";
 // Settings hooks
 export {
 	harnessKeys,
@@ -90,6 +46,7 @@ export {
 	useHarnesses,
 	useHarnessSettings,
 	useInvestigationReadiness,
+	useRemoveAgentInstance,
 	useResetData,
 	useUpdateHarnessSettings,
 } from "./use-settings-orpc";

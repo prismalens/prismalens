@@ -1,0 +1,107 @@
+// @vitest-environment happy-dom
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+	useBrowserActions,
+	useUpdateBrowserSettings,
+} from "./use-browser-orpc";
+
+const h = vi.hoisted(() => ({
+	toast: vi.fn(),
+	open: vi.fn(),
+	navigate: vi.fn(),
+	control: vi.fn(),
+	close: vi.fn(),
+	setSettings: vi.fn(),
+}));
+vi.mock("@/hooks/use-toast", () => ({ toast: h.toast }));
+vi.mock("../live-refresh", () => ({ useLiveRefreshInterval: () => false }));
+vi.mock("../orpc-client", () => ({
+	client: { browser: h },
+	orpc: { browser: { status: { key: () => ["status"] } } },
+}));
+
+(
+	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+let api: {
+	actions: ReturnType<typeof useBrowserActions>;
+	settings: ReturnType<typeof useUpdateBrowserSettings>;
+};
+let unmount: () => void;
+
+function Probe() {
+	api = {
+		actions: useBrowserActions("th-1"),
+		settings: useUpdateBrowserSettings(),
+	};
+	return null;
+}
+
+beforeEach(async () => {
+	const root = createRoot(document.createElement("div"));
+	await act(async () =>
+		root.render(
+			<QueryClientProvider client={new QueryClient()}>
+				<Probe />
+			</QueryClientProvider>,
+		),
+	);
+	unmount = () => root.unmount();
+});
+afterEach(async () => {
+	await act(async () => unmount());
+	vi.resetAllMocks();
+});
+
+it.each([
+	{
+		act: "open",
+		server: h.open,
+		run: () => api.actions.open.mutate("mailto:a@example.com"),
+		title: "Could not open the page",
+	},
+	{
+		act: "navigate",
+		server: h.navigate,
+		run: () => api.actions.navigate.mutate({ tab: "t1", to: "reload" }),
+		title: "Could not open the page",
+	},
+	{
+		act: "control",
+		server: h.control,
+		run: () => api.actions.control.mutate({ tab: "t1", to: "agent" }),
+		title: "Could not change who has control",
+	},
+	{
+		act: "close",
+		server: h.close,
+		run: () => api.actions.close.mutate("t1"),
+		title: "Could not close the tab",
+	},
+	{
+		act: "settings save",
+		server: h.setSettings,
+		run: () => api.settings.mutate({ agentBrowser: false }),
+		title: "Could not save the setting",
+	},
+])(
+	"says $title with the server's sentence when $act is rejected",
+	async ({ server, run, title }) => {
+		server.mockRejectedValue(new Error("The server said why."));
+		await act(async () => run());
+		await act(async () => {
+			await vi.waitFor(() =>
+				expect(h.toast.mock.calls).toEqual([
+					[{ title, description: "The server said why." }],
+				]),
+			);
+		});
+	},
+);

@@ -21,7 +21,7 @@ import { shortAge } from "@/lib/short-text";
 export interface HostChoice {
 	host: string;
 	label: string;
-	/** The Add source kind that connects it. */
+	/** The code host that connects it. */
 	kindId: string;
 	/** A credential PrismaLens can use is stored, in the environment or on the machine. */
 	connected: boolean;

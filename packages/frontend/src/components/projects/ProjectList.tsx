@@ -15,7 +15,7 @@ import { KIND_ICON, KIND_WORD } from "@/lib/project-source";
 import { AddProjectFlow } from "./AddProjectFlow";
 import { ProjectsProblem } from "./ProjectsProblem";
 
-/** Settings → Projects: every project, a folder or git URL, with or without a service (#1020). */
+/** Settings → Projects: every project, a folder or git URL (#1020). */
 export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 	const repos = useAllRepositories();
 	const navigate = useNavigate();
@@ -53,12 +53,6 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 					>
 						<Plus />
 						Add project
-					</Button>
-					{/* Services group projects so an alert reaches its code (the places registry's hint). */}
-					<Button variant="text" asChild>
-						<Link to="/services" data-testid="projects-services">
-							Manage services
-						</Link>
 					</Button>
 				</div>
 			)}
@@ -127,7 +121,15 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 											testId="project-row-url"
 										/>
 									</span>
-									{r.syncBranch && (
+									{r.missing && (
+										<span
+											className="text-meta text-warn"
+											data-testid="project-row-missing"
+										>
+											Folder gone
+										</span>
+									)}
+									{r.syncBranch && !r.missing && (
 										<span className="text-meta text-text-3">
 											{r.syncBranch}
 										</span>

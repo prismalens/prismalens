@@ -528,13 +528,19 @@ export class PendingActionsService {
 		ready: PendingAction[],
 	): Promise<Delivery> {
 		const reopen = (REOPENS as readonly string[]).includes(row.state);
-		const got = await this.io.deliver(row.callerId, this.outcomeText(row), {
-			reopen,
-		});
+		const got = await this.io.deliver(
+			row.callerId,
+			{
+				text: this.outcomeText(row),
+				origin: { kind: "system", id: row.requestId, name: row.tool },
+			},
+			{ reopen },
+		);
 		if (got.state !== "delivered" && ready.includes(row))
 			this.putOff.defer(row.id);
 		if (got.state === "later") {
-			this.refusedReopen(row.id);
+			// A busy or starting caller refused nothing; its outcome waits for it.
+			if (got.refused) this.refusedReopen(row.id);
 			return got;
 		}
 		// Parked: kept for the caller's next run, when it is delivered as a message.

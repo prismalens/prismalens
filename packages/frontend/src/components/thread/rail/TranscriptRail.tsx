@@ -11,7 +11,6 @@ import { useMemo } from "react";
 import { markLook } from "@/components/kit/marks";
 import { Rail, type RailBreak, type RailItem } from "@/components/kit/Rail";
 import { formatClock, formatDayClock } from "@/lib/format-time";
-import { deliveredWords } from "@/lib/inbound-rows";
 
 /** A mark's name, e.g. "Usage limit, resets 18:30". */
 export function markLabel(mark: RailMark, detail: string | null): string {
@@ -32,8 +31,6 @@ export function markLabel(mark: RailMark, detail: string | null): string {
 			return "Interrupted by restart";
 		case "error":
 			return "Error";
-		case "report":
-			return "Report";
 		case "child":
 			return detail ? `Child thread ${detail}` : "Child thread finished";
 		case "pr":
@@ -41,7 +38,7 @@ export function markLabel(mark: RailMark, detail: string | null): string {
 	}
 }
 
-/** The marks that break a thread, each a dash of its own; reports, children and PRs are not breaks. */
+/** The marks that break a thread, each a dash of its own; children and PRs are not breaks. */
 const BREAK_OF: Partial<Record<RailMark, RailBreak>> = {
 	usage_limit: "limit",
 	rate_limit: "limit",
@@ -96,18 +93,9 @@ export function plainText(markdown: string): string {
 const PLAIN = new Map<string, string>();
 const PLAIN_MAX = 2_000;
 
-/** A turn's first words; a delivered message names its sender, never the envelope the agent got. */
-function turnTitle(text: string): string {
-	const d = deliveredWords(text);
-	const words = plainText(d.text);
-	if (d.from === "thread") return `${d.name}: ${words}`;
-	if (d.from === "wake") return `${markLook("inbound", "wake").word}: ${words}`;
-	return words;
-}
-
 /**
  * The rail's dashes from the light index: one per turn (your message, or one
- * from another thread, with the agent's last words as its excerpt) and one per
+ * from another thread, which the index already names, with the agent's last words as its excerpt) and one per
  * break between them; a run of the same break, like retries, is one dash.
  */
 export function railItems(
@@ -125,7 +113,7 @@ export function railItems(
 	for (const [key, author, mark, text, at, detail] of entries) {
 		const brk = mark ? BREAK_OF[mark] : undefined;
 		if (!mark && (author === "you" || author === "thread")) {
-			turn = { id: key, kind: "turn", title: turnTitle(text) };
+			turn = { id: key, kind: "turn", title: plainText(text) };
 			items.push(turn);
 		} else if (!mark && author === "agent") {
 			if (!turn) {
@@ -221,8 +209,8 @@ export interface RailProps {
 
 /**
  * The thread's rail at the pane's left edge, against the sidebar (#1101 bar 14.1), from
- * the light index, so a dash can point where no page is loaded. Hidden below `sm`: a
- * phone has no gutter and no hover; find and scrolling cover it there.
+ * the light index, so a dash can point where no page is loaded. The page reserves its gutter
+ * (`--lane-pl`); hidden on a phone and in a pane too narrow for one, where find covers it.
  */
 export function TranscriptRail({
 	entries,
@@ -243,7 +231,7 @@ export function TranscriptRail({
 	return (
 		<nav
 			aria-label="Thread outline"
-			className="absolute top-1/2 left-1 z-10 hidden -translate-y-1/2 sm:block"
+			className="absolute top-1/2 left-1 z-10 hidden -translate-y-1/2 sm:@min-[30rem]/pane:block"
 			data-testid="transcript-rail"
 		>
 			<Rail

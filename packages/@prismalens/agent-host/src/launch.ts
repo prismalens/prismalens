@@ -22,6 +22,7 @@ import {
 	type AgentDescriptor,
 	type AgentId,
 	type AgentRunEnv,
+	type ConfigLayer,
 	isJsonObject,
 	isSafeGatewayUrl,
 	type JsonObject,
@@ -209,8 +210,10 @@ export interface PlanLaunchInput {
 	stored?: Readonly<Record<string, string>>;
 	/** The caller's last word, e.g. a custom model key. Still subject to every refusal. */
 	overrides?: Readonly<Record<string, string>>;
-	/** The user's own agent config the level's overlay keeps rules from (OpenCode); the product reads it. */
-	userConfig?: JsonObject;
+	/** Every config file the agent merges, in its order, that the level's overlay keeps rules from (OpenCode); the product reads them. */
+	configLayers?: readonly ConfigLayer[];
+	/** Nobody is there to answer an ask. */
+	unattended?: boolean;
 	/** The product's MCP gateway; reaches the run only on a row with `gatewayDelivery` (#848). */
 	gateway?: AgentRunEnv["gateway"];
 	/**
@@ -585,6 +588,8 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 	// After the user's own values, so a JSON env such as CODEX_CONFIG keeps what they set in it.
 	const limits = subagentLimitLayers(row, input.subagents, env);
 	for (const layer of [limits.env, input.overrides ?? {}]) overlay(env, layer);
+	for (const [key, value] of Object.entries(row.envDefaults ?? {}))
+		if (envValue(env, key) === undefined) env[key] = value;
 
 	for (const key of Object.keys(env))
 		if (refused(key) || foreign(key)) delete env[key];
@@ -638,8 +643,17 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 	const inline = row.configEnv
 		? userConfigEnv(row.configEnv.key, env[row.configEnv.key])
 		: {};
+	const layers = [...(input.configLayers ?? []), { config: inline }];
 	const patch = level?.configPatch?.(
-		mergeConfigPatch(input.userConfig ?? {}, inline),
+		layers
+			.filter((layer) => !layer.project)
+			.reduce<JsonObject>((all, l) => mergeConfigPatch(all, l.config), {}),
+		{
+			layers,
+			env,
+			...(input.unattended ? { unattended: true } : {}),
+			...(input.gateway ? { gateway: input.gateway.name } : {}),
+		},
 	);
 	const planned = Object.fromEntries(
 		Object.entries(levelFiles(row.configFiles?.(runEnv) ?? {}, patch)).map(

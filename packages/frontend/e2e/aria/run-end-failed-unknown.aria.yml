@@ -1,0 +1,5 @@
+- text: "Failed: Segmentation fault in worker 3"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code answered \"Segmentation fault in worker 3\"\\./"

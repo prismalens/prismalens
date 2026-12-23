@@ -1,0 +1,39 @@
+- 'heading "PR view: failing checks with Fix in a new thread, the batch, a cancelled run, the others line" [level=2]'
+- button "Back"
+- heading "Restore the orders index the checkout query lost" [level=2]
+- link "Open on the host":
+  - /url: https://example.com/acme/shop/pull/412
+- paragraph: "/Failing #\\d+ \\d+\\/\\d+ checks Merge blocked Changes requested/"
+- status: Updated 26d
+- button "Refresh"
+- link /See all \d+ checks on host/:
+  - /url: https://example.com/acme/shop/pull/412
+- alert:
+  - text: Subscriptions didn't load
+  - button "Retry"
+- paragraph: fix/orders-index into main
+- tablist "Pull request":
+  - tab "Checks 4" [selected]
+  - tab "Reviews 2"
+  - tab "Files"
+- tabpanel "Checks 4":
+  - region "Failing 4":
+    - text: ""
+    - button "Fix 3 in one thread"
+    - list:
+      - listitem:
+        - button "deploy preview Cancelled" [expanded]
+        - text: The host refused the log
+        - button "Ask the agent to fix"
+        - button "Edit first"
+        - button "Full log"
+        - button "Re-run" [disabled]
+      - listitem:
+        - button "integration"
+      - listitem:
+        - button "unit tests · CI"
+      - listitem:
+        - button "unit tests · Other CI"
+  - list "Waiting checks":
+    - listitem: e2e
+  - button /\d+ other checks/

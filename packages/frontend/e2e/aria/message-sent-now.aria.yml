@@ -1,0 +1,7 @@
+- text: "Delivery: sent_now"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+/
+      - 'img "Delivery: Steered: sent now, stopping the agent''s step"'
+      - paragraph: Check whether the orders index still exists.

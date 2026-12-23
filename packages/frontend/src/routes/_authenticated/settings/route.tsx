@@ -28,7 +28,7 @@ export const LEGACY_SETTINGS_TABS: Readonly<
 
 /**
  * The router spreads this over the raw search, so an unknown tab is overwritten, not omitted (w8-2).
- * `agent` opens one agent's page under Agent (#907); `source` one connection on Sources (#848).
+ * `agent` opens one agent's page under Agent (#907).
  * `repositoryId` rides the raw search unvalidated: the agent page uses it only for a listed project (#1180).
  */
 export const validateSettingsSearch = (
@@ -36,7 +36,6 @@ export const validateSettingsSearch = (
 ): {
 	tab?: SettingsTab;
 	agent?: HarnessId;
-	source?: string;
 	repositoryId?: string;
 	/** Projects opens Add project: Add project in the palette and elsewhere lands here. */
 	add?: true;
@@ -50,10 +49,6 @@ export const validateSettingsSearch = (
 	const agent =
 		tab === "agent" && HARNESS_IDS.includes(search.agent as HarnessId)
 			? (search.agent as HarnessId)
-			: undefined;
-	const source =
-		tab === "sources" && typeof search.source === "string" && search.source
-			? search.source
 			: undefined;
 	// An old tab survives validation under its own key, so beforeLoad can still move it.
 	const old =
@@ -70,7 +65,6 @@ export const validateSettingsSearch = (
 	return {
 		tab,
 		agent,
-		source,
 		// Named even when refused: the router merges search over the raw query, so a dropped key
 		// would let `add=0` through.
 		add: add ? (true as const) : undefined,

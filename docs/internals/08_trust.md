@@ -18,11 +18,13 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 
 **Secrets are encrypted at rest.** The key comes from the environment, a named file, or a file created on first run with owner-only permissions. A named key file that can't be read is an error, never a quiet new key. Saved tokens show a fingerprint, never their value.
 
-**An agent's environment depends on who started it.** A person's thread inherits the user's environment minus PrismaLens's own secrets. Anything started without a person, such as an alert or a schedule, gets an allowlist only and no GitHub token, because that text can be written by an attacker. Untrusted text is fenced, and the agent is told to report instructions found in it, not follow them.
+**An agent's environment depends on who started it.** A person's thread inherits the user's environment minus PrismaLens's own secrets. Anything started without a person, such as a schedule, gets an allowlist only and no GitHub token, because that text can be written by an attacker. Untrusted text is fenced, and the agent is told to report instructions found in it, not follow them.
 
-**Permission levels answer the agent's asks.** Each level maps onto the agent's own modes (see [agents](02_agents.md)), and the thread's level decides the answer. At Ask always, every request waits for the person. At Auto, PrismaLens's rules reviewer (`packages/@prismalens/engine/src/run/auto-review.ts`) passes edits inside the thread's folders, read-only commands and the project's test, build and lint scripts, and sends anything else to the person. A run nobody is watching refuses every request at once.
+**Permission levels answer the agent's asks.** Each level maps onto the agent's own modes (see [agents](02_agents.md)). At Ask always, every request waits for the person. OpenCode's MCP asks come from the thread's config, and a project's config can only deny. At Auto, the rules reviewer (`packages/@prismalens/engine/src/run/auto-review.ts`) passes edits inside the thread's folders, read-only commands and the project's test, build and lint scripts, and sends anything else to the person. An unwatched run refuses every request.
 
-**Agent writes are narrow.** An agent opens pull requests only through the backend, and only mid-turn. Tokens PrismaLens injected are redacted if an agent echoes them.
+**Agent writes are narrow.** An agent opens pull requests only through the backend, and only mid-turn. Injected tokens are redacted if an agent echoes them.
+
+**An agent's page can't act.** An allowlist cleans it before the sandbox, which a middle-clicked link escapes. Saved copies keep both.
 
 **Nothing leaves without consent.** Telemetry is off until the user turns it on, and only sends enums, buckets and booleans. Images from code hosts go through a proxy with an origin allowlist and no credentials. An agent's own sign-in is never read or stored by PrismaLens.
 

@@ -8,6 +8,5 @@ export {
 	CommitFrameSchema,
 	DoneFrameSchema,
 	LiveFrameSchema,
-	ModelReportSchema,
 	ResetFrameSchema,
 } from "@prismalens/contracts";

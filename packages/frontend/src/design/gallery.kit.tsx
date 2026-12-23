@@ -45,6 +45,7 @@ import type { DetailsCtx } from "@/components/thread/panel/details.actions";
 import type { GitAction } from "@/components/thread/panel/git-action";
 import { Button } from "@/components/ui/button";
 import type { GallerySection } from "./gallery";
+import { fixtureId } from "./gallery";
 
 const noop = () => undefined;
 const THREAD_BOX = DETAILS_LAYOUT.thread;
@@ -131,6 +132,7 @@ function Cards() {
 						title="Watch checkout"
 						status="done"
 						statusWord="Nothing wrong found"
+						statusVocab="run"
 						meta="Weekdays 09:00"
 						onOpen={noop}
 						menu={ROW_MENU}
@@ -139,6 +141,7 @@ function Cards() {
 						title="Daily digest"
 						status="limited"
 						statusWord="Usage limit"
+						statusVocab="run"
 						meta="Resumes 10:15"
 						onOpen={noop}
 						menu={ROW_MENU}
@@ -518,6 +521,7 @@ function Pickers() {
 const detailsCtx = (
 	primary: GitAction | null,
 	host: DetailsCtx["host"] = "github",
+	also: { running?: boolean; notOwner?: boolean; commit?: boolean } = {},
 ): DetailsCtx => ({
 	branch: "fix/orders-index",
 	host,
@@ -531,6 +535,7 @@ const detailsCtx = (
 			...(primary ? { [primary]: true } : {}),
 			folder: true,
 			terminal: true,
+			...also,
 		},
 	},
 });
@@ -602,25 +607,6 @@ const QUIET_ROWS = detailsRows({
 	machine: "DESKTOP-B5 · Windows",
 	place: { name: "scratch" },
 });
-const INCIDENT_ROWS = detailsRows({
-	kind: "incident",
-	severity: { word: "High", tone: "sev-high" },
-	cause:
-		"v2.14.1 cut the checkout DB pool from 50 to 5 connections, so requests queue past the gateway timeout.",
-	next: "kubectl set env deploy/checkout DB_POOL_SIZE=50",
-	alert: { name: "CheckoutLatencyHigh", firing: true },
-	pr: {
-		number: 418,
-		word: "Passing",
-		tone: "passing",
-		checks: "9/9",
-		title: "Restore the orders index",
-		review: { state: "approved", word: "Approved" },
-		merge: { state: "clean", word: "Can merge" },
-	},
-	open: { alert: noop, pr: noop },
-});
-
 const FAKE_TRANSCRIPT = (
 	<div className="flex flex-col gap-3 px-2 pt-2 text-body text-text-1">
 		<p>The orders list query lost its index in the last migration.</p>
@@ -670,23 +656,115 @@ function Details() {
 			>
 				{(
 					[
-						["push", "github"],
-						["createPr", "gitlab"],
-						["fixChecks", "github"],
-						["resolveConflicts", "github"],
-						["markReady", "github"],
-						["viewPr", "gitlab"],
+						{
+							id: "details-actions-push",
+							title: "Primary: push",
+							a: "push",
+							host: "github",
+						},
+						{
+							id: "details-actions-createPr",
+							title: "Primary: createPr",
+							a: "createPr",
+							host: "gitlab",
+						},
+						{
+							id: "details-actions-fixChecks",
+							title: "Primary: fixChecks",
+							a: "fixChecks",
+							host: "github",
+						},
+						{
+							id: "details-actions-resolveConflicts",
+							title: "Primary: resolveConflicts",
+							a: "resolveConflicts",
+							host: "github",
+						},
+						{
+							id: "details-actions-markReady",
+							title: "Primary: markReady",
+							a: "markReady",
+							host: "github",
+						},
+						{
+							id: "details-actions-viewPr",
+							title: "Primary: viewPr",
+							a: "viewPr",
+							host: "gitlab",
+						},
+						{
+							id: "details-actions-update",
+							title: "Primary: update",
+							a: "update",
+							host: "github",
+						},
+						{
+							id: "details-actions-compare",
+							title: "Primary: compare",
+							a: "compare",
+							host: "github",
+						},
+						{
+							id: "details-actions-publish",
+							title: "Primary: publish",
+							a: "publish",
+							host: "github",
+						},
+						{
+							id: "details-actions-commit",
+							title: "Primary: commit",
+							a: "commit",
+							host: "github",
+						},
+						{
+							id: "details-actions-createBranch",
+							title: "Primary: createBranch",
+							a: "createBranch",
+							host: "github",
+						},
+						{
+							id: "details-actions-restoreBranch",
+							title: "Primary: restoreBranch",
+							a: "restoreBranch",
+							host: "github",
+						},
+						{
+							id: "details-actions-reread",
+							title: "Primary: reread",
+							a: "reread",
+							host: "github",
+						},
 					] as const
-				).map(([a, host]) => (
+				).map(({ id, title, a, host }) => (
 					<Stage
-						key={a}
-						id={`details-actions-${a}`}
-						caption={`Primary: ${a}`}
+						key={id}
+						id={id}
+						caption={title}
 						className="w-full min-w-0 max-w-[280px]"
 					>
 						<DetailsActions ctx={detailsCtx(a, host)} primary={a} />
 					</Stage>
 				))}
+				<Stage
+					id="details-actions-running"
+					caption="Push while a turn runs: inert, its hint says why"
+					className="w-full min-w-0 max-w-[280px]"
+				>
+					<DetailsActions
+						ctx={detailsCtx("push", "github", { running: true, commit: true })}
+						primary="push"
+					/>
+				</Stage>
+				<Stage
+					id="details-actions-not-owner"
+					caption="Another device: the owner's default, locked, under the chevron"
+					className="w-full min-w-0 max-w-[280px]"
+				>
+					<DetailsActions
+						ctx={detailsCtx("push", "github", { notOwner: true, commit: true })}
+						primary="push"
+					/>
+				</Stage>
 			</div>
 			<Stage
 				id="details-started"
@@ -698,17 +776,6 @@ function Details() {
 					subagents={SUBAGENTS}
 					harness="claude-code"
 					onOpenSubagent={noop}
-				/>
-			</Stage>
-			<Stage
-				id="details-incident"
-				caption="Incident thread"
-				className="w-[280px]"
-			>
-				<DetailsCard
-					rows={INCIDENT_ROWS}
-					layout={DETAILS_LAYOUT.incident}
-					height={BOX_H}
 				/>
 			</Stage>
 			<Stage
@@ -1016,7 +1083,7 @@ function TabsDemo() {
 
 const ASIDES: AsideEntry[] = [
 	{
-		id: "a1",
+		id: fixtureId("a1"),
 		question: "What does DB_POOL_SIZE default to?",
 		state: "done",
 		answer: <p>50, set in config/checkout.yaml; v2.14.1 overrides it to 5.</p>,

@@ -24,7 +24,7 @@ import type {
 	CanonicalEvent,
 	JobMessageContext,
 } from "@prismalens/contracts";
-import type { AskResult } from "@prismalens/engine";
+import type { AskResult, OutgoingMessage } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
 import {
 	type EventBus,
@@ -65,7 +65,7 @@ export interface RunningJob {
 	kill(): void;
 	/** Hand the run an operator message; null once it no longer listens. */
 	message?(
-		text: string,
+		said: OutgoingMessage,
 		mode: "queue" | "now",
 		attachments?: JobAttachment[],
 		kind?: FollowUpKind,
@@ -106,6 +106,8 @@ export interface DispatcherOptions {
 	onClaim?: (job: ClaimedJob) => void;
 	/** Awaited between a job's claim and its start: a thread's rewind finishes first (#1193). */
 	beforeStart?: (job: ClaimedJob) => Promise<void>;
+	/** Called once `turn()` answers for the thread. */
+	onTurn?: (threadId: string) => void;
 	/** Called when a job reaches a terminal state. */
 	onSettled?: (job: ClaimedJob, outcome: RunOutcome) => void;
 	log?: {
@@ -127,6 +129,8 @@ const NOOP_LOG = {
 export class Dispatcher {
 	private readonly owner: string;
 	private readonly inFlight = new Map<string, RunningJob>();
+	/** Each in-flight job's end, by thread. */
+	private readonly turns = new Map<string, Promise<void>>();
 	/** Each in-flight job's agent, for the per-agent caps. */
 	private readonly agents = new Map<string, string | null>();
 	private readonly log: NonNullable<DispatcherOptions["log"]>;
@@ -159,6 +163,11 @@ export class Dispatcher {
 	/** How many runs this loop currently owns. */
 	get running(): number {
 		return this.inFlight.size;
+	}
+
+	/** The end of the thread's running turn, or null with none running. */
+	turn(investigationId: string): Promise<void> | null {
+		return this.turns.get(investigationId) ?? null;
 	}
 
 	get working(): number {
@@ -328,6 +337,12 @@ export class Dispatcher {
 		}
 
 		this.inFlight.set(job.id, running);
+		const turn = running.done.then(
+			() => {},
+			() => {},
+		);
+		this.turns.set(job.investigationId, turn);
+		this.options.onTurn?.(job.investigationId);
 
 		// Cancel is out-of-band: the API publishes on the run's cancel topic and this
 		// subscription forwards it to the run. The subscriber count IS the answer to
@@ -348,7 +363,7 @@ export class Dispatcher {
 			(m) =>
 				m.reply(
 					running.message?.(
-						m.text,
+						m.said,
 						m.mode,
 						m.attachments,
 						m.kind,
@@ -413,6 +428,8 @@ export class Dispatcher {
 				subagentSub.unsubscribe();
 				queueSub.unsubscribe();
 				this.inFlight.delete(job.id);
+				if (this.turns.get(job.investigationId) === turn)
+					this.turns.delete(job.investigationId);
 				this.agents.delete(job.id);
 				// A freed slot is worth claiming into immediately rather than waiting for
 				// the next enqueue — but not from inside this callback's stack.

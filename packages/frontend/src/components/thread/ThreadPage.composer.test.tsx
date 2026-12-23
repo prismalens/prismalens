@@ -21,6 +21,7 @@ import {
 } from "vitest";
 import { runAppCommand } from "@/lib/app-commands";
 import type { SendInterceptor } from "@/lib/composer-send";
+import { formatClock } from "@/lib/format-time";
 import { setTranscriptView } from "@/lib/transcript-view";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import { settleEditor, typeIn } from "./composer/editor/test-helpers";
@@ -47,11 +48,29 @@ const h = vi.hoisted(() => ({
 	accessLevels: {} as Record<string, string>,
 	asks: new Map<string, ThreadAsks["asks"]>(),
 	status: undefined as ThreadStatusInfo | undefined,
+	openSubagent: null as null | ((sessionId: string) => void),
 }));
 
 vi.mock("@/components/agent/AgentPicker", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/components/agent/AgentPicker")>()),
-	ModelChip: () => null,
+	// The chip alone: the agent and model the composer runs next, and a pick of Codex.
+	ModelChip: ({
+		harness,
+		model,
+		onPick,
+	}: Parameters<
+		typeof import("@/components/agent/AgentPicker").ModelChip
+	>[0]) => (
+		<button
+			type="button"
+			data-testid="agent-picker"
+			onClick={() =>
+				onPick({ id: "codex" } as Parameters<typeof onPick>[0], "gpt-x")
+			}
+		>
+			{harness?.label} {model}
+		</button>
+	),
 }));
 vi.mock("@/components/usage/UsageLimitsPanel", () => ({
 	ComposerUsageRing: () => null,
@@ -93,12 +112,14 @@ vi.mock("@/components/investigation/Transcript", async (importOriginal) => {
 		>();
 	return {
 		...actual,
-		Transcript: (props: Parameters<typeof actual.Transcript>[0]) =>
-			h.realTranscript ? (
+		Transcript: (props: Parameters<typeof actual.Transcript>[0]) => {
+			h.openSubagent = props.onOpenSubagent ?? null;
+			return h.realTranscript ? (
 				<actual.Transcript {...props} />
 			) : (
 				<div data-testid="transcript" />
-			),
+			);
+		},
 	};
 });
 
@@ -119,7 +140,7 @@ vi.mock("./slots", () => ({
 	usePageSlots: () => slotState.slots,
 }));
 
-const sendMessage = vi.fn().mockResolvedValue(undefined);
+const sendMessage = vi.fn().mockResolvedValue(true);
 const forkThread = vi.hoisted(() =>
 	vi.fn().mockResolvedValue({ investigationId: "inv-fork" }),
 );
@@ -129,6 +150,9 @@ const panelState = vi.hoisted(() => ({
 	search: {} as Record<string, unknown>,
 	paneCtx: null as null | ((p: string) => { closeTab: () => void }),
 	layouts: [] as ((l: { closed: string[]; split: string | null }) => unknown)[],
+	/** What the page handed the browser mark, and the sub-agents the thread stored. */
+	showBrowser: null as null | (() => void),
+	subagents: undefined as undefined | Array<Record<string, unknown>>,
 }));
 const invState = vi.hoisted(() => ({
 	investigation: {
@@ -182,7 +206,11 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 				label: "Agent",
 				checked: { outcome: "answers-acp" },
 			},
-			{ id: "codex", label: "Codex", checked: { outcome: "answers-acp" } },
+			{
+				id: "codex",
+				label: "Codex",
+				checked: { outcome: "answers-acp" },
+			},
 		],
 		effective: undefined,
 		model: "base-model",
@@ -219,13 +247,6 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
 }));
 
 // The header reads an alert's thread as its incident (#1101).
-vi.mock("@/lib/api/hooks/use-incidents-orpc", () => ({
-	useIncident: () => ({ data: undefined }),
-}));
-
-vi.mock("@/lib/api/hooks/use-services-orpc", () => ({
-	useService: () => ({ data: null }),
-}));
 
 vi.mock("@/components/shell/ThreadMenu", () => ({ ThreadMenu: () => null }));
 
@@ -236,6 +257,12 @@ vi.mock("@/lib/attention/use-attention", () => ({
 	useTabVisible: () => true,
 }));
 // 2e87e72c3: the header ⋯ reads the follow state at every width.
+vi.mock("./BrowserMark", () => ({
+	BrowserMark: (props: { onShow: () => void }) => {
+		panelState.showBrowser = props.onShow;
+		return null;
+	},
+}));
 vi.mock("@/components/attention/FollowButton", () => ({
 	FollowButton: () => null,
 }));
@@ -255,6 +282,8 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	}),
 	useSettleThread: () => ({ mutate: vi.fn() }),
 	useForkThread: () => ({ mutateAsync: forkThread }),
+	useThreadRoots: () => ({ data: undefined, error: null, isFetching: false }),
+	useThreadRootActions: () => ({}),
 }));
 vi.mock("./aside", () => ({
 	AsideHost: () => null,
@@ -264,7 +293,11 @@ vi.mock("./aside", () => ({
 }));
 
 vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
-	useThreadLinks: () => ({ data: undefined }),
+	useThreadLinks: () => ({
+		data: panelState.subagents
+			? { subagents: panelState.subagents }
+			: undefined,
+	}),
 	useLinksFollowSubagents: () => undefined,
 }));
 vi.mock("@/lib/api/hooks/use-thread-context-orpc", () => ({
@@ -336,9 +369,16 @@ vi.mock("@/components/shell/PanelShell", () => ({
 vi.mock("./panel/ThreadSidePanel", () => ({
 	ThreadSidePanel: (props: {
 		paneCtx?: (p: string) => { closeTab: () => void };
+		override?: ReactNode;
+		content?: ReactNode;
+		tab?: string;
 	}) => {
 		panelState.paneCtx = props.paneCtx ?? null;
-		return <div data-testid="thread-panel" />;
+		return (
+			<div data-testid="thread-panel" data-tab={props.tab}>
+				{props.override || (props.tab === "browser" && props.content)}
+			</div>
+		);
 	},
 	PanelStack: ({ children }: { children: ReactNode }) => children,
 }));
@@ -365,6 +405,10 @@ vi.mock("./panel/use-thread-panes", () => ({
 
 vi.mock("./panel/KindTab", () => ({
 	KindTab: () => null,
+}));
+
+vi.mock("./panel/HostBrowserPane", () => ({
+	HostBrowserPane: () => <div data-testid="browser-pane" />,
 }));
 
 vi.mock("./panel/ThreadTab", () => ({
@@ -450,6 +494,7 @@ beforeEach(() => {
 	h.accessLevels = {};
 	h.asks = new Map();
 	h.status = undefined;
+	panelState.subagents = undefined;
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
@@ -583,6 +628,47 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 	});
 });
 
+describe("a finished thread sent to another agent", () => {
+	const agent = () => q("agent-picker")?.textContent;
+	const sendToCodex = async () => {
+		await act(async () => q("agent-picker")?.click());
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "carry on");
+		await act(async () => q("composer-send")?.click());
+	};
+
+	it("shows the new agent before the thread's row names it, and the thread's own again when that run ends without switching", async () => {
+		finished();
+		await render();
+		expect(agent()).toBe("Agent base-model");
+		await sendToCodex();
+		expect(sendMessage.mock.calls[0]?.[2].fields.harness).toBe("codex");
+		expect(agent()).toBe("Codex gpt-x");
+		invState.isActive = true;
+		await render();
+		expect(agent()).toBe("Codex gpt-x");
+		finished();
+		await render();
+		expect(agent()).toBe("Agent base-model");
+	});
+
+	it("keeps the pick unsent when the API refuses the message, so the next send asks for that agent again", async () => {
+		sendMessage.mockResolvedValueOnce(false);
+		finished();
+		await render();
+		await sendToCodex();
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "again");
+		await act(async () => q("composer-send")?.click());
+		expect(sendMessage.mock.calls.map(([, , o]) => o.fields.harness)).toEqual([
+			"codex",
+			"codex",
+		]);
+	});
+});
+
 describe("the thread page's Summarize / Compact / Keep control (COMP1)", () => {
 	const usage = { used: 261_000, size: 1_000_000 };
 
@@ -687,6 +773,26 @@ describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
 		await render();
 		expect(q("failed-dock-retry")?.textContent).toBe("Retry");
 	});
+});
+
+describe("the thread page's end line on a stop before the agent started", () => {
+	it.each(["repo_failed", "folder_gone"] as const)(
+		"says when a thread stopped by %s stopped",
+		async (endReason) => {
+			h.realTranscript = true;
+			finished({
+				status: "failed",
+				endReason,
+				error: "The folder is gone.",
+				completedAt: "2026-10-11T16:05:00.000Z",
+				cut: null,
+			});
+			await render();
+			expect(q("transcript")?.textContent).toContain(
+				`Stopped at ${formatClock("2026-10-11T16:05:00.000Z")}, before the agent started`,
+			);
+		},
+	);
 });
 
 describe("thread Git actions from a cached feed row", () => {
@@ -838,4 +944,37 @@ describe("thread Git actions from a cached feed row", () => {
 			expect(sendMessage).not.toHaveBeenCalled();
 		},
 	);
+});
+
+it("Show browser while a sub-agent's view fills the panel replaces that view", async () => {
+	panelState.search = { panel: "thread" };
+	panelState.subagents = [
+		{
+			sessionId: "sub-1",
+			parentSessionId: null,
+			title: "Check the docs",
+			state: "running",
+			startedAt: "2026-10-11T16:00:00.000Z",
+			endedAt: null,
+		},
+	];
+	await render();
+	await act(async () => h.openSubagent?.("sub-1"));
+	expect(
+		q("thread-panel")?.querySelector('[data-testid="subagent-pane"]'),
+	).not.toBeNull();
+	await act(async () => panelState.showBrowser?.());
+	expect(q("subagent-pane")).toBeNull();
+	panelState.search = navigate.mock.calls
+		.at(-1)?.[0]
+		?.search(panelState.search);
+	await render();
+	await act(async () => {
+		await vi.dynamicImportSettled();
+	});
+	expect(q("thread-panel")?.dataset.tab).toBe("browser");
+	expect(
+		q("thread-panel")?.querySelector('[data-testid="browser-pane"]'),
+	).not.toBeNull();
+	expect(q("subagent-pane")).toBeNull();
 });

@@ -66,13 +66,11 @@ async function serve(page: Page, frame: string) {
 		harness: null,
 		model: null,
 		effort: null,
-		hasReport: false,
 		startedAt: now,
 		completedAt: null,
 		summary: null,
 		rootCause: null,
 		rootCauseCategory: null,
-		report: null,
 		error: null,
 		liveTurn: null,
 		workspace: null,
@@ -208,11 +206,61 @@ test.describe("#1061 — the browser pane while an agent drives it", () => {
 		expect(controls).toEqual([{ to: "human" }, { to: "agent" }]);
 	});
 
-	test("Settings → Agent has the browser switch, on by default, as only the host can change it", async ({
+	test("with the panel closed, a mark says the agent has a tab open, one click shows the live tab, and closing the panel leaves the tab alone", async ({
+		page,
+	}) => {
+		await serve(page, await frameOf(page));
+		await page.route(
+			(u) => u.pathname === `/api/threads/${ID}/browser`,
+			(r) =>
+				r.fulfill({
+					status: 200,
+					contentType: "application/json",
+					body: JSON.stringify({
+						engine: "running",
+						engineName: "Microsoft Edge",
+						canDrive: true,
+						tabs: [tab("agent")],
+						agentTab: "t1",
+						agentOpen: true,
+					}),
+				}),
+		);
+		// A control post or a tab close; the pane's own resize is neither.
+		const sent: string[] = [];
+		page.on("request", (r) => {
+			const { pathname } = new URL(r.url());
+			if (!pathname.startsWith(`/api/threads/${ID}/browser/`)) return;
+			if (pathname.endsWith("/control") || r.method() === "DELETE")
+				sent.push(`${r.method()} ${pathname}`);
+		});
+		await page.setViewportSize({ width: 1600, height: 900 });
+		await page.goto(`/threads/${ID}`);
+		const mark = page.getByTestId("browser-mark");
+		const panel = page.getByRole("region", { name: "Thread panel" });
+		const strip = page.getByTestId("browser-control-strip");
+		await expect(mark).toHaveText("Show browser");
+		await expect(panel).toHaveCount(0);
+		await expect(strip).toHaveCount(0);
+		await mark.click();
+		await expect(strip).toHaveAttribute("data-owner", "agent");
+		await expect(
+			page.getByTestId("browser-frame").locator("img"),
+		).toBeVisible();
+		await expect(page.getByTestId("browser-address")).toHaveValue(URL_);
+		await expect(mark).toHaveCount(0);
+		await page.getByRole("button", { name: "Close the panel" }).click();
+		await expect(panel).toHaveCount(0);
+		await expect(strip).toHaveCount(0);
+		await expect(mark).toHaveText("Show browser");
+		expect(sent).toEqual([]);
+	});
+
+	test("Settings → Browser has the agents switch, on by default, as only the host can change it", async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width: 1280, height: 800 });
-		await page.goto("/settings?tab=organizer");
+		await page.goto("/settings?tab=browser");
 		const row = page.getByTestId("agent-browser-row");
 		await expect(row).toContainText("Agents can use the browser");
 		await expect(row.getByTestId("setting-about")).toHaveAttribute(

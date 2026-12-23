@@ -11,7 +11,7 @@ import { renderWithApp } from "@/test/render";
 import { ProjectIconsFeed } from "./ProjectIconsFeed";
 
 const repositoriesQueryKey = allRepositoriesOptions().queryKey;
-const sourcesOverviewQueryKey = orpc.sources.overview.queryOptions({
+const hostImagesQueryKey = orpc.sources.hostImages.queryOptions({
 	input: {},
 }).queryKey;
 
@@ -20,7 +20,7 @@ async function waitForSettled(queryClient: QueryClient) {
 		expect(queryClient.getQueryState(repositoriesQueryKey)?.status).toBe(
 			"success",
 		);
-		expect(queryClient.getQueryState(sourcesOverviewQueryKey)?.status).toBe(
+		expect(queryClient.getQueryState(hostImagesQueryKey)?.status).toBe(
 			"success",
 		);
 	});
@@ -42,11 +42,7 @@ describe("ProjectIconsFeed", () => {
 					],
 					total: 3,
 				},
-				"sources.overview": {
-					sources: [],
-					gitHosts: [],
-					hostImages: true,
-				},
+				"sources.hostImages": { enabled: true },
 			},
 		});
 
@@ -68,11 +64,7 @@ describe("ProjectIconsFeed", () => {
 					data: [{ id: "r1", iconUrl: "https://x/one.png" }],
 					total: 1,
 				},
-				"sources.overview": {
-					sources: [],
-					gitHosts: [],
-					hostImages: false,
-				},
+				"sources.hostImages": { enabled: false },
 			},
 		});
 

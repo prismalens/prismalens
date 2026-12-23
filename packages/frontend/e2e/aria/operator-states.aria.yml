@@ -1,0 +1,88 @@
+- heading "Your message in each delivery state, a starter's brief, clamps and a time break" [level=2]
+- text: "Delivery: started"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, brief for this run/
+      - paragraph: Check whether the orders index still exists.
+- text: "Delivery: resumed"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, continued the run/
+      - paragraph: Check whether the orders index still exists.
+- text: "Delivery: asked"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, asked/
+      - paragraph: Check whether the orders index still exists.
+- text: "Delivery: queued"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+ waits for the next pause/
+      - paragraph: Check whether the orders index still exists.
+- text: "Delivery: sent_now"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+/
+      - 'img "Delivery: Steered: sent now, stopping the agent''s step"'
+      - paragraph: Check whether the orders index still exists.
+- text: "Delivery: delivered"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, delivered at the next pause/
+      - paragraph: Check whether the orders index still exists.
+- text: "Delivery: answered"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, answered/
+      - paragraph: Check whether the orders index still exists.
+- text: "Delivery: not_delivered"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+ not delivered/
+      - paragraph: Check whether the orders index still exists.
+- text: Queued behind a usage limit
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+ waiting for the limit/
+      - paragraph: Check whether the orders index still exists.
+- text: A brief another thread wrote, its name linked
+- log:
+  - list:
+    - listitem:
+      - text: /\d+:\d+, brief for Run 2/
+      - link "Pool size review":
+        - /url: /threads/22222222-2222-4222-8222-222222222222
+      - paragraph: Check whether the orders index still exists.
+- text: "Twelve lines: clamped with Show more"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, delivered at the next pause/
+      - paragraph: "/Line 1: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 2: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 3: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 4: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 5: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 6: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 7: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 8: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 9: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line \\d+: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line \\d+: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line \\d+: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\./"
+      - button "Show more"
+- text: /\d+ characters without a break/
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, delivered at the next pause/
+      - paragraph: orders_created_at_orders_created_at_orders_created_at_orders_created_at_orders_created_at_orders_created_at_orders_created_at_orders_created_at_orders_created_at_orders_created_at_orders_created_at_
+- text: "Two messages 2.5 h apart: a time break between"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, delivered at the next pause/
+      - paragraph: Check whether the orders index still exists.
+    - listitem:
+      - time: /Nov 5, \d+ \d+:\d+/
+    - listitem:
+      - text: /You, \d+:\d+, delivered at the next pause/
+      - paragraph: Any news on the index?

@@ -22,7 +22,7 @@ import type { HarnessService } from "./harness.service.js";
 
 export const REFRESH_MINUTES = [0, 5, 15, 30, 60] as const;
 export type RefreshMinutes = (typeof REFRESH_MINUTES)[number];
-/** T3 Code's lightest preset: a pass launches every agent, often on an always-on box. */
+/** Not shorter by default: a pass launches every agent, often on an always-on box. */
 export const REFRESH_DEFAULT_MINUTES: RefreshMinutes = 15;
 const TICK_MS = 60_000;
 

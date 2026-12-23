@@ -14,6 +14,8 @@ export interface SettingRowProps {
 	label: ReactNode;
 	/** One line under the label: what the setting does or what it is set to. */
 	description?: ReactNode;
+	/** Show every line of a description that the row exists to show. */
+	wholeDescription?: boolean;
 	/** The control, right-aligned: a switch, a button, an input, a state word. */
 	children?: ReactNode;
 	/** Below the row, full width: an input that needs the room, an error. */
@@ -21,6 +23,8 @@ export interface SettingRowProps {
 	className?: string;
 	/** Also the row's anchor, so Settings search can land on it. */
 	testId?: string;
+	/** The row's own link target, where `testId` repeats on the page. */
+	anchor?: string;
 	/** Set away from its default: the row offers Reset (#1101 cat 18). */
 	changed?: boolean;
 	onReset?: () => void;
@@ -35,10 +39,12 @@ export interface SettingRowProps {
 export function SettingRow({
 	label,
 	description,
+	wholeDescription,
 	children,
 	below,
 	className,
 	testId,
+	anchor: ownAnchor,
 	changed,
 	onReset,
 	locked,
@@ -60,6 +66,7 @@ export function SettingRow({
 	const shown = explains ? undefined : description;
 	const canReset = !!(changed && onReset && !locked);
 	const anchor =
+		ownAnchor ??
 		testId ??
 		(typeof label === "string"
 			? `setting-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
@@ -116,6 +123,7 @@ export function SettingRow({
 			}
 			below={below}
 			stackOnPhone
+			wholeMeta={wholeDescription}
 			className={className}
 			testId={testId}
 			anchor={anchor}

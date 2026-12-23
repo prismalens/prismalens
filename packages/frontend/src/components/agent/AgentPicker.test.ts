@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
 	agentCurrentModel,
+	agentModelLabel,
 	chipModel,
 	shortModel,
 	defaultModel,
@@ -447,6 +448,14 @@ describe("the model a run uses with none picked, by its real name (#907)", () =>
 		expect(agentCurrentModel(unlisted)).toEqual({ id: null, name: "Nova 9" });
 	});
 
+	it("names no model from a list a config edit made stale, by its default row or its first", () => {
+		const stale = { ...listed, state: "stale" as const };
+		const onStale = (servedModel: string | null) =>
+			claude({ models: stale, checked: { ...(claude().checked as NonNullable<HarnessStatus["checked"]>), servedModel } });
+		expect(defaultModel(onStale("default"), null)).toBeNull();
+		expect(agentModelLabel(onStale(null), "").model).toBe("its default model");
+	});
+
 	it("prefers the starred model, then the agent's, then the list's first; never the word Default", () => {
 		expect(defaultModel(served("default"), "claude-sonnet-5-5")?.name).toBe("Sonnet 5.5");
 		expect(defaultModel(served("default"), "default")?.name).toBe("Opus 5.5");
@@ -654,5 +663,72 @@ describe("shortModel, the phone footer's model name (#1101 bar 5.7)", () => {
 
 	it("keeps a name that is only a suffix", () => {
 		expect(shortModel("(free)")).toBe("(free)");
+	});
+});
+
+describe("the permission chip holds only levels the agent can", () => {
+	const withModes = (id: string, label: string, modes: string[]) =>
+		claude({
+			id,
+			label,
+			checked: {
+				...(claude().checked as NonNullable<HarnessStatus["checked"]>),
+				modes: modes.map((m) => ({ id: m, name: m })),
+			},
+		});
+
+	it("notes each level a mode-less agent holds only by answering its asks", () => {
+		const html = renderToStaticMarkup(
+			React.createElement(ModeChip, {
+				harness: claude({ id: "grok", label: "Grok", checked: null }),
+				level: "auto-edits",
+				onPick: () => {},
+			}),
+		);
+		expect(html).toContain(
+			'data-hint="Reads and file changes are approved and logged; every other ask waits for you. Applies when this agent asks."',
+		);
+		const notes = new Set(
+			Array.from(html.matchAll(/data-hint="([^"]*Applies when this agent asks\.)"/g), (m) => m[1]),
+		);
+		expect(notes.size).toBe(4);
+	});
+
+	it("shows a stored level the agent lacks as the narrower one it runs, and says so", () => {
+		const html = renderToStaticMarkup(
+			React.createElement(ModeChip, {
+				harness: withModes("antigravity", "Antigravity", ["default", "yolo"]),
+				level: "auto-edits",
+				onPick: () => {},
+			}),
+		);
+		expect(html).toContain(
+			'aria-label="Permission: Ask always · Antigravity doesn&#x27;t offer Auto-accept edits here"',
+		);
+		expect(html).toMatch(/data-on="true"[^>]*data-testid="access-mode-default"/);
+	});
+
+	it("shows Codex's read-only fallback as the level it runs and says it was lowered", () => {
+		const html = renderToStaticMarkup(
+			React.createElement(ModeChip, {
+				harness: withModes("codex", "Codex", ["read-only", "agent", "agent-full-access"]),
+				level: "auto-edits",
+				onPick: () => {},
+			}),
+		);
+		expect(html).toContain(
+			'aria-label="Permission: Ask always · Codex doesn&#x27;t offer Auto-accept edits here"',
+		);
+	});
+
+	it("says nothing extra when the stored level runs as itself", () => {
+		const html = renderToStaticMarkup(
+			React.createElement(ModeChip, {
+				harness: withModes("antigravity", "Antigravity", ["default", "auto_edit", "yolo"]),
+				level: "auto-edits",
+				onPick: () => {},
+			}),
+		);
+		expect(html).toContain('aria-label="Permission: Auto-accept edits"');
 	});
 });

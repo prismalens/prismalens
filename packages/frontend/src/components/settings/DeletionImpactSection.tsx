@@ -4,7 +4,7 @@
 "use client";
 
 import type { DeletionImpact } from "@prismalens/contracts";
-import { ChevronRight, FolderGit2, Server } from "lucide-react";
+import { ChevronRight, FolderGit2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -92,22 +92,12 @@ interface DeletionImpactSectionProps {
 	emptyLine?: string;
 }
 
-/** What a service loses with the connection, in words. */
-const SERVICE_IMPACT: Record<
-	DeletionImpact["affectedServices"][number]["impact"],
-	string
-> = {
-	repo_link_lost: "loses its repository link",
-	integration_override_lost: "loses its own setting for this connection",
-};
-
 export function DeletionImpactSection({
 	impact,
 	showConnections = true,
 	emptyLine,
 }: DeletionImpactSectionProps) {
-	const hasResources =
-		impact.repositories.length > 0 || impact.affectedServices.length > 0;
+	const hasResources = impact.repositories.length > 0;
 
 	return (
 		<div className="space-y-2 py-2 text-body">
@@ -133,20 +123,6 @@ export function DeletionImpactSection({
 						id: r.id,
 						label: r.fullName,
 						badge: "falls back to Auto",
-					}))}
-				/>
-			)}
-
-			{impact.affectedServices.length > 0 && (
-				<ImpactLine
-					icon={<Server className="h-3 w-3" />}
-					count={impact.affectedServices.length}
-					singular="service affected"
-					plural="services affected"
-					items={impact.affectedServices.map((s) => ({
-						id: `${s.id}-${s.impact}`,
-						label: s.name,
-						badge: SERVICE_IMPACT[s.impact],
 					}))}
 				/>
 			)}

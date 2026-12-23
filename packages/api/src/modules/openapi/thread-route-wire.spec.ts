@@ -6,7 +6,6 @@ import { buildOpenApiSpec } from "./build-spec.js";
 
 // The thread API includes 37 oRPC operations and one raw Nest stream, covered by the HTTP scenarios.
 const routes = [
-	["post", "/thread-records"],
 	["get", "/thread-records"],
 	["get", "/threads/{id}"],
 	["get", "/threads/{id}/status"],
@@ -27,8 +26,6 @@ const routes = [
 	["post", "/threads/{id}/subagents/{sessionId}/cancel"],
 	["get", "/threads/{id}/subagents/{sessionId}/events"],
 	["post", "/threads/{id}/secrets/{requestId}"],
-	["post", "/threads/{id}/result"],
-	["get", "/threads/{id}/report.md"],
 	["get", "/threads/{id}/blob"],
 	["get", "/threads/{id}/tree"],
 	["get", "/threads/{id}/diff"],
@@ -61,7 +58,7 @@ describe("OpenAPI thread route wire", () => {
 		spec = await buildOpenApiSpec([{ url: "/api", description: "test" }]);
 	});
 
-	it("documents exactly the signed contract methods and paths and keeps both unchanged routes", () => {
+	it("documents exactly the signed contract methods and paths, keeps /restart and documents no /investigations or /incidents route", () => {
 		const paths = spec.paths ?? {};
 		const methods = ["get", "post", "patch", "delete", "put", "head", "options", "trace"] as const;
 		const moved = Object.entries(paths).flatMap(([path, operations]) => {
@@ -78,7 +75,7 @@ describe("OpenAPI thread route wire", () => {
 		);
 		expect(Object.keys(paths).filter((path) => /^\/investigations(?:\/|$)/.test(path))).toEqual([]);
 		expect(Object.keys(paths["/restart"] ?? {})).toContain("get");
-		expect(Object.keys(paths["/incidents/{id}/investigate"] ?? {})).toContain("post");
+		expect(Object.keys(paths).filter((path) => /^\/incidents(?:\/|$)/.test(path))).toEqual([]);
 	});
 
 	it("keeps the request and response schemas at their signed paths", () => {

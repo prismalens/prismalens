@@ -2,13 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import type { Schedule, ScheduleTick } from "@prismalens/contracts";
-import type { StatusKind } from "@/components/kit/Status";
+import { type StatusKind, statusWord } from "@/components/kit/Status";
 
 /** What a schedule is about, in the list and on its page (#1020). */
 export function aboutText(
-	s: Pick<Schedule, "subject" | "serviceName" | "repositoryName">,
+	s: Pick<Schedule, "subject" | "repositoryName">,
 ): string {
-	if (s.subject === "service") return `Check ${s.serviceName}`;
 	if (s.subject === "project") return s.repositoryName ?? "A project";
 	return "No project";
 }
@@ -66,7 +65,7 @@ export function tickLine(
 			return {
 				tone: "warn",
 				status: "blocked",
-				text: "Skipped and paused: the service's repositories or notes changed",
+				text: "Skipped and paused: its repositories or notes changed",
 				link: null,
 			};
 		case "expired_host_busy":
@@ -77,54 +76,53 @@ export function tickLine(
 				link: r ? { kind: "run", id: r.id, label: "Open run" } : null,
 			};
 	}
+	// The outcome leads, as the row's status word (#1101); a late start follows it.
 	const late =
 		t.outcome === "late_started"
-			? `Ran late at ${time(t.decidedAt)}${t.reason === "asleep" ? " after sleep" : t.reason === "off" ? " after PrismaLens was off" : ""}: `
+			? ` (ran late at ${time(t.decidedAt)}${t.reason === "asleep" ? " after sleep" : t.reason === "off" ? " after PrismaLens was off" : ""})`
 			: "";
 	if (!r)
 		return {
 			tone: "muted",
 			status: "idle",
-			text: `${late || "Started"}`,
+			text: `Started${late}`,
 			link: null,
 		};
 	const open = { kind: "run" as const, id: r.id, label: "Open run" };
-	const lower = (s: string) =>
-		late ? s.charAt(0).toLowerCase() + s.slice(1) : s;
 	// A run waiting on its agent's limit is Limited, whatever its status says (#1101).
 	if (r.limit)
 		return {
 			tone: "warn",
 			status: "limited",
-			text: `${late}${lower(limitLine(r.limit.resetsAt, time))}`,
+			text: `${limitLine(r.limit.resetsAt, time)}${late}`,
 			link: open,
 		};
 	if (r.status === "pending" || r.status === "running")
 		return {
 			tone: "live",
 			status: r.status === "running" ? "working" : "waiting",
-			text: `${late}${lower(r.status === "running" ? "Running now" : "Waiting to start")}`,
+			text: `${r.status === "running" ? "Running now" : "Waiting to start"}${late}`,
 			link: open,
 		};
 	if (r.status === "failed")
 		return {
 			tone: "bad",
 			status: "failed",
-			text: `${late}${lower(`Failed: ${firstLine(r.error) ?? firstLine(r.summary) ?? "the run stopped"}`)}`,
+			text: `Failed: ${firstLine(r.error) ?? firstLine(r.summary) ?? "the run stopped"}${late}`,
 			link: open,
 		};
 	if (r.status === "cancelled")
 		return {
 			tone: "muted",
 			status: "stopped",
-			text: `${late}${lower("Stopped")}`,
+			text: `Stopped${late}`,
 			link: open,
 		};
 	const answer = firstLine(r.summary);
 	return {
 		tone: "ok",
 		status: "done",
-		text: `${late}${lower(answer ?? "Nothing wrong found")}`,
+		text: `${answer ? `Done: ${answer}` : "Nothing wrong found"}${late}`,
 		link: open,
 	};
 }
@@ -157,3 +155,7 @@ export function latestNote(t: ScheduleTick): "failed" | "asleep" | null {
 	if (t.outcome === "late_started" && t.reason === "asleep") return "asleep";
 	return null;
 }
+
+/** A run row that shows its thread's own status says the thread's word, then why it stopped. */
+export const threadWord = (status: StatusKind, why: string | null) =>
+	[statusWord(status), why].filter(Boolean).join(": ");

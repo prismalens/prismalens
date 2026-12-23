@@ -55,12 +55,14 @@ type Session = {
 
 type Event = { kind: string; [k: string]: unknown };
 
-async function startThread(sessionName: string, text = "Please inspect books"): Promise<string> {
+/** `harness` where a test names the agent: Auto leaves one that an earlier test's account stop hit. */
+async function startThread(sessionName: string, text = "Please inspect books", harness?: HarnessId): Promise<string> {
 	const res = await pl.api<{ investigationId: string }>("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "none" },
 			text: `${text} fake-session:${sessionName}`,
+			...(harness ? { harness } : {}),
 		},
 	});
 	return res.investigationId;
@@ -143,22 +145,21 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 		expect(promptsWith(EXIT_WARNING).filter((t) => t.includes(marker))).toEqual([]);
 	}, 31_000); // 10241 ms on ubuntu CI; 3x, rounded up to the second (#1154)
 
-	it("Given an agent that exits because it is not signed in, Then the run fails on its own words and is not continued as an agent exit", async () => {
+	it("Given an agent that exits because it is not signed in, Then the turn is cut for its sign-in and is not continued as an agent exit", async () => {
 		const marker = `Not signed in then exit ${Date.now()}`;
 		const id = await startThread("not-signed-in", marker);
 
-		const failed = await eventually(
+		const cut = await eventually(
 			() => row(id),
-			(r) => r.status === "failed" && r.liveTurn === null,
-			"the run to fail",
+			(r) => r.status === "failed" && r.liveTurn === null && r.cutTurnId !== null,
+			"the turn to be cut",
 			20_000,
 		);
 		// Give a wrongly started continuation the time it would take to open.
 		await new Promise((r) => setTimeout(r, 1_500));
 
-		expect(await row(id)).toMatchObject({ status: "failed", cutTurnId: null, cutCause: null });
-		expect(failed.error).toBe("harness exited early (code=1 signal=null): Not logged in. Run claude /login");
-		expect((await events(id)).filter((e) => e.kind === "run_interrupted")).toEqual([]);
+		expect(await row(id)).toMatchObject({ status: "failed", cutTurnId: cut.cutTurnId, cutCause: "sign_in" });
+		expect((await events(id)).filter((e) => e.kind === "run_interrupted").map((e) => e.reason)).toEqual(["sign_in"]);
 		expect(promptsWith(marker)).toHaveLength(1);
 	}, 31_000);
 
@@ -214,7 +215,7 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 		setFakeCapability("exitOnEveryOpen", true, pl.fakeState);
 		const marker = `Never opens ${Date.now()}`;
 		try {
-			const id = await startThread("success", marker);
+			const id = await startThread("success", marker, "opencode");
 
 			const cut = await eventually(
 				() => row(id),
@@ -241,7 +242,7 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 	}, 40_000);
 
 	it("Given an agent that exits every time, When it has been continued 3 times, Then PrismaLens stops trying and leaves the turn cut, its thread Interrupted by the exit", async () => {
-		const id = await startThread("exit-always", "Keep starting");
+		const id = await startThread("exit-always", "Keep starting", "opencode");
 
 		const cut = await eventually(
 			() => row(id),
@@ -302,8 +303,6 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 	const SKIP_NOTE =
 		"Your previous request failed at the model provider and was set aside; it is not part of this conversation. Reply in one line that you are ready.";
 
-	const SKIP_REPORT_NOTE =
-		"Your previous request failed at the model provider and was set aside; it is not part of this conversation. Continue the investigation from your last step.";
 	const NOTHING_BEFORE = "Nothing came before this message to carry on with. Resume sends it again.";
 	const ALREADY_RESUMING = "This turn is already resuming.";
 
@@ -410,7 +409,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 
 		const again = await eventually(
 			() => row(initial.id),
-			(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId !== cut.cutTurnId,
+			(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId !== null && r.cutTurnId !== cut.cutTurnId,
 			"retried poison turn to settle",
 			20_000,
 		);
@@ -694,34 +693,6 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(await row(id)).toMatchObject({ cutTurnId: cut.cutTurnId, cutCause: "provider" });
 	}, 60_000);
 
-	it("Resume of a refused report-repair prompt sends the agent the exact repair text again, unwrapped, with no provider note", async () => {
-		const brief = "BooksListSlow fake-session:provider-repair-refused";
-		const id = await pl.scheduledRun("Repair", brief, { report: true });
-		const cut = await eventually(() => row(id), (r) => settled(r), "the repair prompt to be refused", 30_000);
-		expect(cut.cutCause).toBe("provider");
-		expect(cut.acpSessionId).toEqual(expect.any(String));
-
-		const [repair] = promptsWith("Your final message did not carry a valid report");
-		expect(repair).toContain("Reply with ONLY one fenced");
-		expect(said(await events(id)).filter((e) => e.kind === "operator_message" && e.delivered === true).map((e) => e.text)).toEqual([brief]);
-
-		const res = await pl.fetchAs("POST", `${threadPath(id)}/resume`, { turnId: cut.cutTurnId });
-		expect(res.status).toBeLessThan(300);
-		await eventually(
-			async () => promptsWith("Your final message did not carry a valid report"),
-			(p) => p.length === 2,
-			"the repair prompt to go again",
-			30_000,
-		);
-
-		const sent = promptsWith("Your final message did not carry a valid report");
-		expect(sent[1]).toBe(repair);
-		expect(sent[1]).not.toContain("The message it refused was");
-		expect(sent[1]).not.toContain("Your model provider refused");
-		expect(promptsWith("The message it refused was")).toEqual([]);
-		expect(promptsWith("Continue the investigation from your last step.")).toEqual([]);
-	}, 90_000);
-
 	it("a Start fresh with a summary after a skip seeds the new session without the refused message, and the refused text went out once", async () => {
 		const mark = `PL-MARK-fresh${Date.now()}`;
 		const poison = `PL-POISON-fresh-${Date.now()}`;
@@ -883,45 +854,38 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		return { id, hold };
 	}
 
-	async function heldReportRun(tag: string, session = "provider-report-once") {
+	async function heldScheduledRun(tag: string, session = "provider-report-once") {
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
-		const incident = await pl.storedAlertCase(`books-${tag}`, `Slow fake-session:${session} ${hold}`);
-		await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: { accessLevel: "supervised" } });
-		const [started] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the run started");
-		await heldAtTool(started.id);
-		return { id: started.id, hold };
+		const id = await pl.scheduledRun(`Books ${tag}`, `Slow books-${tag} fake-session:${session} ${hold}`);
+		await heldAtTool(id);
+		return { id, hold };
 	}
 
-	/** Each held-run scenario on an ordinary chat and on an alert's report run. */
+	/** Each held-run scenario on an ordinary chat and on a scheduled run, which is a chat too. */
 	const TURNS = [
 		{
 			arm: "chat",
 			start: heldChat,
-			ends: "with no report",
-			report: null,
 			skipNote: SKIP_NOTE,
 			// The fresh session's seed quotes the first message, hold key and all.
 			skipReleasedBy: (hold: string) => hold,
 			restartLine: (text: string) => `You were answering: "${text}". Answer it.`,
 			followUp: {},
 		},
-		// Alert runs only: this arm, heldReportRun and SKIP_REPORT_NOTE.
 		{
-			arm: "alert report",
-			start: heldReportRun,
-			ends: "with its report",
-			report: expect.stringContaining("ix_books_owner_lower_title"),
-			skipNote: SKIP_REPORT_NOTE,
-			// Its prompt carries the note, not the hold key.
-			skipReleasedBy: () => "Continue the investigation from your last step.",
-			restartLine: (text: string) => `You were acting on: "${text}". Carry on with it.`,
-			followUp: { kind: "continue" },
+			arm: "scheduled chat",
+			start: heldScheduledRun,
+			skipNote: SKIP_NOTE,
+			// The fresh session's seed quotes the saved text, hold key and all.
+			skipReleasedBy: (hold: string) => hold,
+			restartLine: (text: string) => `You were answering: "${text}". Answer it.`,
+			followUp: {},
 		},
 	];
 
 	const ended = (r: { status: string; liveTurn: unknown }) => !["pending", "running"].includes(r.status) && r.liveTurn === null;
 
-	it.each(TURNS)("Resume of a message sent Now during a held first turn and refused (CodeRabbit r4881342749) sends the message again verbatim with no restart note, and the run ends completed $ends ($arm)", async ({ start, report }) => {
+	it.each(TURNS)("Resume of a message sent Now during a held first turn and refused (CodeRabbit r4881342749) sends the message again verbatim with no restart note, and the run ends completed ($arm)", async ({ start }) => {
 		const { id } = await start("resume");
 		const b = `PL-POISON-B-report-${Date.now()}`;
 		await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: b, mode: "now" } });
@@ -940,10 +904,9 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(sent[1]).not.toContain("PrismaLens is sending it again");
 		expect(sent[1]).toBe(first);
 		expect(done).toMatchObject({ status: "completed", cutTurnId: null, error: null });
-		expect(done.report).toEqual(report);
 	}, 90_000);
 
-	it.each(TURNS)("skip: true on a message refused during a held first turn sends the skip note once and completes $ends, and the row shows no refusal text once no cut exists ($arm)", async ({ start, report, skipNote, skipReleasedBy }) => {
+	it.each(TURNS)("skip: true on a message refused during a held first turn sends the skip note once and completes, and the row shows no refusal text once no cut exists ($arm)", async ({ start, skipNote, skipReleasedBy }) => {
 		const { id, hold } = await start("skip");
 		const b = `PL-POISON-B-skip-${Date.now()}`;
 		await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: b, mode: "now" } });
@@ -971,14 +934,12 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(promptsWith(b)).toHaveLength(1);
 		expect(seen.filter((r) => r.cutTurnId === null && /refused/i.test(r.error ?? ""))).toEqual([]);
 		expect(done).toMatchObject({ status: "completed", error: null });
-		expect(done.report).toEqual(report);
 	}, 90_000);
 
-	it.each(TURNS)("an ordinary message after a provider cut on a thread whose first turn completed $ends settles with error null ($arm)", async ({ start, report }) => {
+	it.each(TURNS)("an ordinary message after a provider cut on a thread whose first turn completed settles with error null ($arm)", async ({ start }) => {
 		const { id, hold } = await start("after-first");
 		releaseRun(hold, pl.fakeState);
 		const first = await eventually(() => row(id), (r) => r.status === "completed" && r.liveTurn === null, "the first turn to complete", 40_000);
-		expect(first.report).toEqual(report);
 		const b = `PL-POISON-after-first-${Date.now()}`;
 		await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: b } });
 		const cut = await eventually(() => row(id), (r) => settled(r), "the follow-up to be refused", 30_000);
@@ -991,7 +952,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(done).toMatchObject({ status: "completed", cutTurnId: null, cutCause: null, error: null });
 	}, 120_000);
 
-	it.each(TURNS)("a follow-up sent while the first turn's job is still running returns 202 resumed, reaches the agent once on the same job and ends completed $ends ($arm)", async ({ start, report }) => {
+	it.each(TURNS)("a follow-up sent while the first turn's job is still running returns 202 resumed, reaches the agent once on the same job and ends completed ($arm)", async ({ start }) => {
 		const { id, hold } = await start("job-finishing");
 		const prisma = await pl.prisma();
 		const jobRow = () => prisma.job.findUniqueOrThrow({ where: { investigationId: id } });
@@ -1054,7 +1015,6 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			);
 			expect(done.job.id).toBe(old.id);
 			expect(done.run).toMatchObject({ status: "completed", liveTurn: null, cutTurnId: null, cutCause: null, error: null });
-			expect(done.run.report).toEqual(report);
 			expect(promptsWith(followUp).filter((p) => !p.startsWith("You name threads."))).toHaveLength(1);
 		} finally {
 			release();
@@ -1291,7 +1251,8 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(sent[1]).toContain("BooksSlow");
 	}, 90_000);
 
-	it.each(TURNS)("a refused follow-up to a stopped first turn goes again with the shared instructions once and its file again ($arm)", async ({ arm, start, followUp }) => {
+	// A scheduled run takes no files, so only the chat carries one into its follow-up.
+	it.each(TURNS.filter((t) => t.arm === "chat"))("a refused follow-up to a stopped first turn goes again with the shared instructions once and its file again ($arm)", async ({ arm, start, followUp }) => {
 		// An agent with a system-prompt slot takes the instructions there; OpenCode takes them in its first prompt.
 		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "opencode" } });
 		const { id } = await start("continue-shared");
@@ -1623,7 +1584,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		await eventually(() => row(initial.id), (r) => r.status === "completed" && r.liveTurn === null && r.harness === to, "the new agent to answer", 40_000);
 
 		const [handoff] = promptsWith(next);
-		expect(handoff).toContain("You are taking over an investigation");
+		expect(handoff).toContain("You are taking over a thread");
 		const [userPart, ownPart] = (handoff ?? "").split("## PrismaLens's own messages\n");
 		expect(userPart).toMatch(new RegExp(`## The user's messages[^\\n]*\\n1\\. Remember ${mark} [^\\n]*\\n2\\. ${good}\\n`));
 		expect(userPart).not.toContain(poison);
@@ -1667,7 +1628,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 
 	// ----- r9: CodeRabbit r4881997285 and r4882022172 -----
 
-	it.each(TURNS)("Resume of a message queued during the first turn and refused (CodeRabbit r4881997285) sends it again verbatim with no note, and the run ends completed $ends ($arm)", async ({ start, report }) => {
+	it.each(TURNS)("Resume of a message queued during the first turn and refused (CodeRabbit r4881997285) sends it again verbatim with no note, and the run ends completed ($arm)", async ({ start }) => {
 		const { id, hold } = await start("resume-queued");
 		const b = `PL-POISON-B-queued-${Date.now()}`;
 		await send(id, { text: b, mode: "queue" });
@@ -1686,7 +1647,6 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(sent[1]).not.toContain("PrismaLens is sending it again");
 		expect(sent[1]).toBe(first);
 		expect(done).toMatchObject({ status: "completed", cutTurnId: null, error: null });
-		expect(done.report).toEqual(report);
 	}, 120_000);
 
 	it("Resume of a later prompt queued while the first turn was held, with an image and a reference (CodeRabbit r4882022172), sends the image and the reference's composed text again", async () => {

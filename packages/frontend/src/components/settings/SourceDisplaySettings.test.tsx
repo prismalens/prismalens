@@ -14,6 +14,9 @@ const updateSpy = vi.fn();
 let mockUpdatePending = false;
 let mockContext: unknown;
 
+vi.mock("@/lib/api/hooks/use-sources-orpc", () => ({
+	useHostImages: () => mockHostImages,
+}));
 vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
 	useThreadContextSettings: () => ({
 		data: mockContext,
@@ -28,7 +31,6 @@ vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
 		isPending: mockUpdatePending,
 		isError: false,
 	}),
-	useHostImages: () => mockHostImages,
 	useSetHostImages: () => ({
 		mutate: setImagesSpy,
 		isPending: false,

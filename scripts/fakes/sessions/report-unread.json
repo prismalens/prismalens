@@ -1,0 +1,19 @@
+{
+	"description": "A starter whose held first turn ends with no answer once released, so the run fails with whatever reached it still queued; reopened, it answers (#1101 cat 10).",
+	"agent": {
+		"name": "opencode",
+		"version": "1.18.30-fake"
+	},
+	"turns": [
+		[
+			{
+				"waitForRelease": true
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Heard: {{prompt}}"
+		}
+	]
+}

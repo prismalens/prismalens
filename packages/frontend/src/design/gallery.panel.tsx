@@ -3,6 +3,7 @@
 
 import {
 	NO_CHECKS,
+	type PlanEntry,
 	PR_TONES,
 	type PrTone,
 	type ThreadContext,
@@ -15,7 +16,8 @@ import {
 	detailsRows,
 } from "@/components/kit/details-registry";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
-import { Problem } from "@/components/shared/State";
+import type { RunStep } from "@/components/run/run-steps";
+import { Loading, Problem } from "@/components/shared/State";
 import type {
 	DiffFileCtx,
 	DiffLineCtx,
@@ -38,14 +40,19 @@ import {
 	type PullRequestView,
 } from "@/components/thread/panel/PullRequests";
 import type { PaneCtx } from "@/components/thread/panel/pane.actions";
+import { StepsList } from "@/components/thread/panel/ThreadFilesAndSteps";
 import {
+	PlanSection,
 	SessionSection,
 	StartedSection,
 	startedHeading,
 } from "@/components/thread/panel/ThreadSections";
 import { ThreadSidePanel } from "@/components/thread/panel/ThreadSidePanel";
 import { startedCount } from "@/components/thread/panel/thread-details";
+import { levelModeId } from "@/lib/access-levels";
 import type { GallerySection } from "./gallery";
+import { fixtureId } from "./gallery";
+import { GALLERY_HARNESS } from "./gallery.app";
 import { browserGallery } from "./gallery.browser";
 
 const TONE_STATE: Record<PrTone, PullRequestView["state"]> = {
@@ -111,7 +118,7 @@ const WATCHES: PrWatch[] = [
 
 const LINKS: ThreadLinks = {
 	startedBy: {
-		id: "t0",
+		id: fixtureId("t0"),
 		title: "Checkout 502s after deploy",
 		link: "/threads/t0",
 		state: "running",
@@ -280,17 +287,6 @@ const KINDS: ThreadContext[] = [
 	},
 	{
 		...base,
-		kind: "service",
-		service: {
-			id: "svc1",
-			name: "checkout-api",
-			tier: "tier 1",
-			owner: "payments",
-			dependencies: [{ id: "svc2", name: "orders-db" }],
-		},
-	},
-	{
-		...base,
 		kind: "project",
 		project: { id: "p1", name: "acme/shop" },
 		scripts: [{ runner: "pnpm", name: "test", command: "pnpm run test" }],
@@ -437,6 +433,208 @@ const PANE_TOOLS: PaneTool[] = [
 			why: "The terminal opens only on the host.",
 			next: "Open PrismaLens on that machine, or use Copy on any command.",
 		},
+	},
+];
+
+const PLAN: PlanEntry[] = [
+	{ content: "Read the pool settings in db.ts", status: "completed" },
+	{ content: "Compare p99 before and after d37d888", status: "completed" },
+	{
+		content:
+			"Restore the orders index the list query lost, with a migration that builds it concurrently so checkout keeps writing",
+		status: "in_progress",
+	},
+	{ content: "Run the checkout e2e", status: "pending" },
+	{ content: "Open a PR", status: "pending" },
+];
+
+const STEP_AT = "2026-11-05T12:00:00Z";
+const step = (n: number, p: Partial<RunStep>): RunStep => ({
+	n,
+	callId: `c${n}`,
+	title: `rg -n "orders_created_at" services/api`,
+	command: `rg -n "orders_created_at" services/api`,
+	kind: "command",
+	node: "command",
+	verb: "Ran",
+	ok: true,
+	unfinished: false,
+	output: "",
+	at: STEP_AT,
+	took: 0.4,
+	input: null,
+	...p,
+});
+const STEPS: RunStep[] = [
+	step(1, {}),
+	step(2, {
+		title: "Read services/api/list.ts",
+		command: "services/api/list.ts",
+		kind: "file",
+		node: "read",
+		verb: "Read",
+		at: "2026-11-05T12:00:04Z",
+	}),
+	step(3, {
+		title: "pnpm test --filter api",
+		command: "pnpm test --filter api",
+		ok: false,
+		at: "2026-11-05T12:00:31Z",
+	}),
+	step(4, {
+		title: "git log -n 5 --oneline",
+		command: "git log -n 5 --oneline",
+		at: "2026-11-05T12:01:02Z",
+	}),
+];
+
+/** Full access runs this agent unsandboxed, and its tools never connected: both rows read amber. */
+const UNSANDBOXED = {
+	...GALLERY_HARNESS,
+	checked: GALLERY_HARNESS.checked && {
+		...GALLERY_HARNESS.checked,
+		outcome: "answers-acp" as const,
+		sandbox: {
+			[levelModeId(GALLERY_HARNESS, "full-access")]: {
+				state: "none" as const,
+				reason: "full access turns the sandbox off",
+			},
+		},
+	},
+};
+
+const panelStates: GallerySection[] = [
+	{
+		id: "pane-frames",
+		title: "The panel frame: one pane, a view in its place, two tiled, loading",
+		render: () => (
+			<div className="grid gap-4 md:grid-cols-2">
+				<div
+					className="flex h-[200px] min-w-0 flex-col gap-2"
+					data-kit-state="pane-one-tab"
+				>
+					<span className="text-meta text-text-3">
+						One pane: its name as the title, New tab beside Close
+					</span>
+					<ThreadSidePanel
+						tabs={[{ id: "changes", label: "Changes" }]}
+						tab="changes"
+						onTab={noopFile}
+						onClose={noopFile}
+						onNewTab={noopFile}
+						content={<p className="px-3 text-meta text-text-2">The diff</p>}
+					/>
+				</div>
+				<div
+					className="flex h-[200px] min-w-0 flex-col gap-2"
+					data-kit-state="pane-override"
+				>
+					<span className="text-meta text-text-3">
+						A sub-agent's view in place of the tabs
+					</span>
+					<ThreadSidePanel
+						tabs={[
+							{ id: "thread", label: "Details" },
+							{ id: "changes", label: "Changes" },
+						]}
+						tab="thread"
+						onTab={noopFile}
+						onClose={noopFile}
+						content={null}
+						override={
+							<p className="px-3 text-meta text-text-2">
+								Read the pool settings: 14 steps
+							</p>
+						}
+						overrideLabel="Sub-agent"
+					/>
+				</div>
+				<div
+					className="flex h-[280px] min-w-0 flex-col gap-2"
+					data-kit-state="pane-split"
+				>
+					<span className="text-meta text-text-3">
+						Two panes tiled, the lower one flagged
+					</span>
+					<ThreadSidePanel
+						tabs={[
+							{ id: "changes", label: "Changes" },
+							{ id: "files", label: "Files", flagged: 2 },
+						]}
+						tab="changes"
+						onTab={noopFile}
+						onClose={noopFile}
+						content={<p className="px-3 text-meta text-text-2">The diff</p>}
+						split={{
+							label: "Terminal",
+							content: (
+								<p className="px-3 font-mono text-meta text-text-2">
+									$ pnpm test
+								</p>
+							),
+							onClose: noopFile,
+							ratio: 0.6,
+							onRatio: noopFile,
+						}}
+						paneCtx={(id) => paneCtx(id === "changes")}
+					/>
+				</div>
+				<div
+					className="flex h-[200px] min-w-0 flex-col gap-2"
+					data-kit-state="pane-loading"
+				>
+					<span className="text-meta text-text-3">A pane while it loads</span>
+					<ThreadSidePanel
+						tabs={[
+							{ id: "thread", label: "Details" },
+							{ id: "files", label: "Files" },
+						]}
+						tab="files"
+						onTab={noopFile}
+						onClose={noopFile}
+						content={<Loading rows={3} />}
+					/>
+				</div>
+			</div>
+		),
+	},
+	{
+		id: "details-plan-steps",
+		title: "Details: the agent's plan, and the run's steps",
+		render: () => (
+			<div className="grid gap-4 md:grid-cols-2">
+				<div className={box} data-kit-state="details-plan">
+					<p className="px-2 text-meta text-text-3">
+						Two done, one under way, two to go
+					</p>
+					<PlanSection plan={PLAN} />
+				</div>
+				<div className={box} data-kit-state="details-steps">
+					<p className="px-2 text-meta text-text-3">
+						Steps, one failed; a filter narrows them
+					</p>
+					<StepsList
+						steps={STEPS}
+						files={{ stepFile: () => null, onOpen: noopFile }}
+						onJump={noopFile}
+					/>
+				</div>
+			</div>
+		),
+	},
+	{
+		id: "session-warnings",
+		title: "Session: no sandbox and no tools, in amber",
+		render: () => (
+			<div className={box} data-kit-state="session-warnings">
+				<SessionSection
+					context={base}
+					access="full-access"
+					harness={UNSANDBOXED}
+					toolConnections={{ first: false }}
+				/>
+			</div>
+		),
 	},
 ];
 
@@ -680,7 +878,8 @@ export const panelGallery: GallerySection[] = [
 		render: () => (
 			<div className="grid gap-4 md:grid-cols-2">
 				{[true, false].map((pushable) => (
-					<div key={String(pushable)} className="w-full max-w-[280px]">
+					// Wide enough that "Open with" never folds: at 280 px Linux fonts fold it and Windows' don't.
+					<div key={String(pushable)} className="w-full max-w-[360px]">
 						<DetailsCard
 							rows={detachedRows(pushable)}
 							layout={DETAILS_LAYOUT.thread}
@@ -728,6 +927,7 @@ export const panelGallery: GallerySection[] = [
 			</div>
 		),
 	},
+	...panelStates,
 	// The browser pane keeps its states in its own file (#1061).
 	...browserGallery,
 ];

@@ -6,6 +6,7 @@
  */
 import { rmSync } from "node:fs";
 import type { CanonicalEvent } from "@prismalens/contracts";
+import type { OutgoingMessage } from "@prismalens/engine";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 13_000 }); // slowest test 4279 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -45,7 +46,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			listener = fn;
 		},
 		resumeInvestigation: vi.fn(
-			async (id: string, text: string, _mode: string, kind: string, _a: unknown, _to: unknown, _context: unknown, session: unknown) => {
+			async (id: string, { text }: OutgoingMessage, _mode: string, kind: string, _a: unknown, _to: unknown, _context: unknown, session: unknown) => {
 				if (refuse) throw refuse;
 				const { wakeId, wakeDoneAt } = (session ?? {}) as { wakeId?: string; wakeDoneAt?: Date };
 				if (wakeId) {
@@ -59,7 +60,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 				return true;
 			},
 		),
-		sendMessage: vi.fn((id: string, text: string, _mode?: string, _a?: unknown, _k?: unknown, messageId?: string) => {
+		sendMessage: vi.fn((id: string, { text }: OutgoingMessage, _mode?: string, _a?: unknown, _k?: unknown, messageId?: string) => {
 			sent.push({ id, text, ...(messageId ? { messageId } : {}) });
 			return sendState;
 		}),
@@ -80,7 +81,8 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			return { inserted: events.length, duplicates: 0 };
 		},
 	};
-	const harness = { getSettings: async () => settings };
+	const noteAccount = vi.fn(async () => {});
+	const harness = { getSettings: async () => settings, noteAccount };
 
 	function lifecycle(now = new Date(2026, 10, 7, 13, 12)) {
 		const s = new SessionLifecycleService(prisma, wakes, dispatch as never, harness as never, investigations as never);
@@ -385,7 +387,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 				{
 					id: t.id,
 					text: `${LIMIT_RESET_NOTE}\n\nWhy is checkout slow?`,
-					kind: "continue",
+					kind: "chat",
 					session: { wakeId: expect.any(String), wakeDoneAt: expect.any(Date), cause: "limit" },
 				},
 			]);
@@ -605,6 +607,24 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			expect(await kinds(t.id)).not.toContain("resumed");
 			expect(dispatch.resumeInvestigation).not.toHaveBeenCalled();
 			expect(held).toHaveBeenCalledOnce();
+		});
+
+		it("tells the agents' default of an account stop and of the success that ends it, by agent and model", async () => {
+			const t = await thread({ harness: "claude-code", model: "haiku", error: "Credit balance is too low" });
+			const opened = { kind: "session_opened", seq: 0, ts: "2026-11-07T07:00:00.000Z" };
+			await prisma.investigationEvent.create({
+				data: { investigationId: t.id, seq: 0, branchId: "run", event: JSON.stringify(opened) },
+			});
+			const s = lifecycle();
+			noteAccount.mockClear();
+			await s.onSettled(t.id, { outcome: "failed", error: "Credit balance is too low" });
+			await s.onSettled(t.id, { outcome: "failed", error: "The agent crashed" });
+			await s.onSettled(t.id, { outcome: "succeeded" });
+			const run = { harness: "claude-code", instance: null, model: "haiku", openedAt: new Date("2026-11-07T07:00:00.000Z") };
+			expect(noteAccount.mock.calls).toEqual([
+				[run, "out_of_credit"],
+				[run, null],
+			]);
 		});
 
 		it("retryNow on a Blocked thread resumes once and a second retryNow returns false", async () => {

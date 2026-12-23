@@ -9,7 +9,7 @@
 
 /** A run resumes on its own only within this long of its last activity: older state has moved on. */
 export const RESUME_WITHIN_MS = 24 * 60 * 60_000;
-/** Consecutive recoveries of one run; T3 Code stops at three continuations per chain. */
+/** Consecutive recoveries of one run before it stops and waits for the person. */
 export const RESTART_ATTEMPT_CAP = 3;
 /** A start this soon after the last one that resumed runs is read as a crash loop. */
 export const BOOT_LOOP_MS = 2 * 60_000;
@@ -64,7 +64,7 @@ export type WorkspaceState =
 
 export interface RestartFacts {
 	/** What cut the turn; absent is PrismaLens's own restart (#1334 L3). */
-	cause?: "restart" | "agent_exit" | "provider";
+	cause?: "restart" | "agent_exit" | "provider" | "sign_in";
 	stoppedAt: Date;
 	resumedAt: Date;
 	/** Renders times; the host's own clock, with its offset named once. */
@@ -85,9 +85,11 @@ export function composeRestartMessage(f: RestartFacts): string {
 	const parts = [
 		f.cause === "provider"
 			? `Your model provider refused to go on with this turn at ${clock(f.stoppedAt)} (${offsetName(f.stoppedAt, f.timeZone)}), after some of its tools had run. Confirm a state-changing command did not take effect before repeating it.`
-			: f.cause === "agent_exit"
-				? `Your agent process exited at ${clock(f.stoppedAt)} (${offsetName(f.stoppedAt, f.timeZone)}) during this turn and PrismaLens started it again. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it.`
-				: `PrismaLens stopped at ${clock(f.stoppedAt)} and started again at ${clock(f.resumedAt)} (${offsetName(f.resumedAt, f.timeZone)}), ${span(f.resumedAt.getTime() - f.stoppedAt.getTime())} later. Your last command may or may not have completed: check before relying on its effect.`,
+			: f.cause === "sign_in"
+				? "Your sign-in expired during this turn, so it stopped part way, and PrismaLens is continuing it. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it."
+				: f.cause === "agent_exit"
+					? `Your agent process exited at ${clock(f.stoppedAt)} (${offsetName(f.stoppedAt, f.timeZone)}) during this turn and PrismaLens started it again. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it.`
+					: `PrismaLens stopped at ${clock(f.stoppedAt)} and started again at ${clock(f.resumedAt)} (${offsetName(f.resumedAt, f.timeZone)}), ${span(f.resumedAt.getTime() - f.stoppedAt.getTime())} later. Your last command may or may not have completed: check before relying on its effect.`,
 	];
 	for (const ask of f.deniedAsks)
 		parts.push(

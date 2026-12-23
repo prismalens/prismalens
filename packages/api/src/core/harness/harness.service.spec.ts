@@ -10,7 +10,6 @@ import { HARNESS_IDS, HARNESS_REGISTRY, type HarnessId } from "@prismalens/confi
 import { type LaunchCopies, resolveOnPath, shippedAdapter } from "@prismalens/config/harness-selection";
 import { HarnessesResponseSchema } from "@prismalens/contracts/schemas";
 import { CheckNotIsolatedError, PRISMALENS_OWN_SECRETS } from "@prismalens/engine";
-import { envVars, QUERY_KINDS } from "../../modules/integrations/source-query.js";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import {
 	envVarStates,
@@ -1034,8 +1033,10 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		expect((await svc.runtimeFor("codex")).env.ANTHROPIC_BASE_URL).toBeUndefined();
 	});
 
-	it("counts every telemetry source token PrismaLens reads by name among its own secrets (#817)", () => {
-		for (const kind of QUERY_KINDS) expect(PRISMALENS_OWN_SECRETS.names).toContain(envVars(kind).token);
+	it("counts every telemetry source token among its own secrets (#817)", () => {
+		expect(PRISMALENS_OWN_SECRETS.names).toEqual(
+			expect.arrayContaining(["PROMETHEUS_TOKEN", "ALERTMANAGER_TOKEN", "LOKI_TOKEN"]),
+		);
 	});
 
 	it("resume after a restart is on by default, stored only when turned off (#981)", async () => {
@@ -1594,6 +1595,79 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		models.forget("claude-code");
 		await expect(svc["restoreChecks"]()).resolves.toBeUndefined();
 		expect(models.checked("claude-code")).toBeNull();
+	});
+
+	describe("kept model options in HARNESS_CHECKS", () => {
+		const check = {
+			at: "2026-11-17T00:00:00.000Z",
+			outcome: "answers-acp",
+			detail: "answers ACP",
+			version: "1.0.0",
+			companionVersion: null,
+			servedModel: null,
+			modes: null,
+			efforts: null,
+			effort: null,
+			images: false,
+			sandbox: null,
+			protocol: null,
+			account: null,
+			lastTry: null,
+		};
+		const entry = {
+			options: [{ id: "fast", name: "Fast", type: "boolean", value: true }],
+			at: "2026-11-17T00:00:00.000Z",
+			version: "1.0.0",
+			companionVersion: null,
+			confirmed: true,
+		};
+		const seed = (snapshot: object) => {
+			store.HARNESS_CHECKS = { key: "HARNESS_CHECKS", value: JSON.stringify({ v: 1, ...snapshot }), type: "json" };
+		};
+
+		it("loads a snapshot saved before model options, keeping its check without a warning", async () => {
+			const { svc, models } = runtimeService();
+			const warn = vi.spyOn(svc["logger"], "warn");
+			seed({ agents: { codex: { check, runtime: svc["runtimeKey"]("codex"), offered: null } } });
+			await svc["restoreChecks"]();
+			expect(models.checked("codex")?.detail).toBe("answers ACP");
+			expect(warn.mock.calls).toEqual([]);
+		});
+
+		it.each([
+			["matches", true],
+			["differs", false],
+		])("restores options whose check's runtime %s as confirmed %s", async (match, confirmed) => {
+			const { svc, models } = runtimeService();
+			const runtime = match === "matches" ? svc["runtimeKey"]("codex") : "stale-runtime-key";
+			seed({ agents: { codex: { check, runtime, offered: null } }, modelOptions: { codex: { "m-a": entry } } });
+			await svc["restoreChecks"]();
+			expect(models.modelOptions("codex", "m-a")).toEqual({ ...entry, confirmed });
+		});
+
+		it("drops the options of a login that no longer exists", async () => {
+			const { svc, models } = runtimeService();
+			seed({
+				agents: { codex: { check, runtime: svc["runtimeKey"]("codex"), offered: null } },
+				modelOptions: { codex: { "m-a": entry }, [isolatedId]: { "m-a": entry } },
+			});
+			await svc["restoreChecks"]();
+			expect(models.modelOptions("codex", "m-a")).toEqual(entry);
+			expect(models.modelOptions(isolatedId, "m-a")).toBeNull();
+		});
+
+		it("unconfirms an agent's options, deleting none, when Settings change what it runs", async () => {
+			const { svc, models } = runtimeService();
+			seed({
+				agents: { codex: { check, runtime: svc["runtimeKey"]("codex"), offered: null } },
+				modelOptions: { codex: { "m-a": entry, "m-b": entry } },
+			});
+			await svc["restoreChecks"]();
+			expect(models.modelOptions("codex", "m-a")).toEqual(entry);
+			await svc.updateSettings({ env: { codex: { OPENAI_API_KEY: "sk-1" } } });
+			expect(models.modelOptions("codex", "m-a")).toEqual({ ...entry, confirmed: false });
+			expect(models.modelOptions("codex", "m-b")).toEqual({ ...entry, confirmed: false });
+		});
 	});
 });
 

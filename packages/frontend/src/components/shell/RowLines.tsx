@@ -84,36 +84,23 @@ export function RowProjectMark({
 	);
 }
 
-/** The service or project a thread runs on, by its badge or icon and name; nothing for neither. */
+/** The project a thread runs on, by its badge or icon and name; nothing without one. */
 export function RowPlace({
 	t,
 }: {
-	t: Pick<ThreadRow, "serviceName" | "projectName" | "repositoryId">;
+	t: Pick<ThreadRow, "projectName" | "repositoryId">;
 }) {
-	const kind = t.serviceName ? "service" : t.projectName ? "project" : null;
-	if (!kind) return null;
-	const look = markLook("place", kind);
-	const name = t.serviceName ?? t.projectName;
-	// A service thread's badge is its project's, so the label names both.
-	const label =
-		kind === "service" && t.projectName
-			? `${look.word} ${name}, ${PROJECT.toLowerCase()} ${t.projectName}`
-			: `${look.word} ${name}`;
+	if (!t.projectName) return null;
 	return (
 		<span
 			role="img"
-			aria-label={label}
+			aria-label={`${PROJECT} ${t.projectName}`}
 			className="flex min-w-0 items-center gap-1.5 text-meta text-text-3"
 			data-testid="row-place"
-			data-place={kind}
 			{...fact("project")}
 		>
 			<RowProjectMark t={t} named />
-			{/* The badge already says project; a service keeps its own icon after it. */}
-			{kind === "service" && (
-				<look.icon aria-hidden className={cn(GLYPH, look.className)} />
-			)}
-			<DistinctName name={name ?? ""} />
+			<DistinctName name={t.projectName} />
 		</span>
 	);
 }

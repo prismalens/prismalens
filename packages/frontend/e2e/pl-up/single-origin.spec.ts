@@ -80,7 +80,7 @@ test("a startup link works once: a second browser opening it cannot pair", async
 	).toBeVisible({
 		timeout: 30_000,
 	});
-	expect((await page.request.get("/api/incidents")).status()).toBe(401);
+	expect((await page.request.get("/api/thread-records")).status()).toBe(401);
 	await context.close();
 });
 
@@ -111,7 +111,9 @@ test("a second device pairs, cannot manage pairing, and is refused once revoked"
 	const phonePage = await phone.newPage();
 	await phonePage.goto(`/pair#${token}`);
 	await expect(phonePage).toHaveURL(/\/new/, { timeout: 30_000 });
-	expect((await phonePage.request.get("/api/incidents")).status()).toBe(200);
+	expect((await phonePage.request.get("/api/thread-records")).status()).toBe(
+		200,
+	);
 
 	const mint = await phonePage.request.post("/api/pairing/links", { data: {} });
 	expect(mint.status()).toBe(403);
@@ -125,8 +127,10 @@ test("a second device pairs, cannot manage pairing, and is refused once revoked"
 
 	const revoke = await host.request.delete(`/api/pairing/devices/${other}`);
 	expect(revoke.status()).toBe(200);
-	expect((await phonePage.request.get("/api/incidents")).status()).toBe(401);
-	expect((await host.request.get("/api/incidents")).status()).toBe(200);
+	expect((await phonePage.request.get("/api/thread-records")).status()).toBe(
+		401,
+	);
+	expect((await host.request.get("/api/thread-records")).status()).toBe(200);
 	await host.close();
 	await phone.close();
 });
@@ -140,7 +144,7 @@ test.describe("paired", () => {
 		// A deep link the API has no controller for. It must return the SPA shell —
 		// this is the assertion that a wrong `exclude` list or a missing index.html
 		// breaks, and it cannot be made against the dev stack at all.
-		const deep = await page.request.get("/services");
+		const deep = await page.request.get("/settings?tab=projects");
 		expect(deep.status()).toBe(200);
 		expect(deep.headers()["content-type"]).toContain("text/html");
 
@@ -152,11 +156,9 @@ test.describe("paired", () => {
 		// And the client router takes over from that shell: a deep link to a guarded
 		// route resolves its guard in the browser, which it can only do after the
 		// SPA bundle loaded and reached the API on this same origin.
-		await page.goto("/services");
-		await page.waitForURL(/\/services/, { timeout: 30_000 });
-		await expect(
-			page.getByRole("heading", { name: "Services", exact: true }),
-		).toBeVisible();
+		await page.goto("/settings?tab=projects");
+		await page.waitForURL(/\/settings\?tab=projects/, { timeout: 30_000 });
+		await expect(page.getByTestId("projects-page")).toBeVisible();
 	});
 
 	test("theme survives a reload with no server function behind it", async ({

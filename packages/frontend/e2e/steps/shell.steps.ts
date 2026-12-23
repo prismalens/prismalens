@@ -6,13 +6,12 @@ import { type Browser, devices, expect, type Page } from "@playwright/test";
 import { guessDeviceName } from "../../src/lib/device-name";
 import { designChat } from "../journeys/design-chat";
 import { Given, Then, When } from "./fixtures";
-import { ensureService, FIRST_PAINT, visit } from "./product";
+import { FIRST_PAINT, visit } from "./product";
 
 interface World {
 	/** The page the scenario is on, when a step opened a fresh tab. */
 	page?: Page;
 	thread?: string;
-	newCounts?: { screen: string; header: number; creators: number }[];
 	link?: string;
 }
 const worlds = new WeakMap<Page, World>();
@@ -27,7 +26,6 @@ const world = (page: Page): World => {
 const here = (page: Page) => world(page).page ?? page;
 const pathOf = (p: Page) => new URL(p.url()).pathname;
 
-const SERVICE = { name: "booklogr-api", displayName: "Booklogr API" };
 const PIXEL_9_UA =
 	"Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 
@@ -39,10 +37,6 @@ Given("a paired browser at {int} px", async ({ page }, width: number) => {
 
 Given("a paired phone at {int} px", async ({ page }, width: number) => {
 	await page.setViewportSize({ width, height: 844 });
-});
-
-Given("the Booklogr API service exists", async ({ page }) => {
-	await ensureService(page, SERVICE);
 });
 
 // --- Shell and Back --------------------------------------------------------
@@ -116,68 +110,13 @@ Then(
 	},
 );
 
-When(
-	"I create a service with a folder from Services",
-	async ({ page, unique }) => {
-		await visit(page, "/services");
-		await page.getByRole("button", { name: "New service" }).click();
-		const dialog = page.getByRole("dialog");
-		await dialog.locator("#name").fill(unique("pr2-folder-service"));
-		await dialog
-			.getByTestId("service-repository-input")
-			.fill(join(process.cwd(), "..", ".."));
-		await dialog.getByRole("button", { name: /create service/i }).click();
-		await expect(dialog).toBeHidden({ timeout: 20_000 });
-	},
-);
-
-Then(
-	"the new service lists that folder as its code",
-	async ({ page, unique }) => {
-		const row = page
-			.getByTestId("service-row")
-			.filter({ hasText: unique("pr2-folder-service") });
-		await expect(row.getByTestId("service-code")).toHaveAttribute(
-			"aria-label",
-			`Code: ${join(process.cwd(), "..", "..").replace(/\\/g, "/")}`,
-		);
-	},
-);
-
-When("I open Services, then Settings", async ({ page }) => {
-	const counts: NonNullable<World["newCounts"]> = [];
-	for (const door of ["services", "settings"]) {
-		await visit(page, `/${door}`);
-		const header = page.getByTestId("page-header");
-		await expect(header).toBeVisible();
-		await expect(header.getByRole("heading").first()).toBeVisible();
-		const label = "New service";
-		counts.push({
-			screen: door,
-			header: await header
-				.getByRole("button", { name: label, exact: true })
-				.count(),
-			creators: await page
-				.getByRole("button", {
-					name: /^(\+ )?new/i,
-				})
-				.count(),
-		});
-	}
-	world(page).newCounts = counts;
+Then("no button on the page creates anything", async ({ page }) => {
+	const header = page.getByTestId("page-header");
+	await expect(header.getByRole("heading").first()).toBeVisible();
+	await expect(page.getByRole("button", { name: /^(\+ )?new/i })).toHaveCount(
+		0,
+	);
 });
-
-Then(
-	'Services shows one "New service", Settings none, and nothing else creates',
-	async ({ page }) => {
-		expect(world(page).newCounts).toEqual(
-			["services", "settings"].map((screen) => {
-				const n = screen === "services" ? 1 : 0;
-				return { screen, header: n, creators: n };
-			}),
-		);
-	},
-);
 
 Given("I am on my chat", async ({ page, unique }) => {
 	const state = world(page);
@@ -211,9 +150,7 @@ When("I open New from the sidebar", async ({ page }) => {
 });
 
 const KEYS = new Set(["Escape", "Enter", "Tab", "?"]);
-const OPENS_ON: Record<string, string> = {
-	"Add source": "/settings?tab=sources",
-};
+const OPENS_ON: Record<string, string> = {};
 
 /** A key by its name, Back in Settings' bar, else the button with that label, an open dialog's first. */
 When("I press {string}", async ({ page }, key: string) => {
@@ -252,7 +189,7 @@ When("I open Settings and press Escape", async ({ page }) => {
 });
 
 When("I hover Search in the sidebar", async ({ page }) => {
-	await visit(page, "/services");
+	await visit(page, "/settings");
 	await page.getByTestId("nav-search").hover();
 });
 
@@ -272,7 +209,7 @@ Then("a sheet lists the shortcuts", async ({ page }) => {
 });
 
 Then("no screen shows a line of key names", async ({ page }) => {
-	for (const path of ["/new", "/services", "/settings"]) {
+	for (const path of ["/new", "/settings?tab=projects", "/settings"]) {
 		await visit(page, path);
 		await expect(
 			page.getByTestId(path === "/new" ? "home" : "page-header"),
@@ -358,9 +295,16 @@ Then("the phone shows the linked thread", async ({ page }) => {
 	expect(pathOf(here(page))).toBe(world(page).thread);
 });
 
-When("I open Home for a service", async ({ page }) => {
-	const service = await ensureService(page, SERVICE);
-	await visit(page, `/new?service=${service}`);
+When("I open Home for a project", async ({ page }) => {
+	const added = await page.request.post("/api/repositories/source", {
+		data: { source: join(process.cwd(), "..", "..") },
+	});
+	expect(added.ok(), await added.text()).toBe(true);
+	const project = (await added.json()) as { id: string; fullName: string };
+	await visit(page, `/new?project=${project.id}`);
+	await expect(page.getByTestId("composer-subject")).toHaveAccessibleName(
+		`Project: ${project.fullName}`,
+	);
 	await expect(page.getByTestId("composer-input")).toBeVisible();
 });
 

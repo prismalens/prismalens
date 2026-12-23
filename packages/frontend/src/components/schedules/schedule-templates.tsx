@@ -2,13 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import type { ThreadStartSubject } from "@prismalens/contracts";
-import { CalendarClock, GitPullRequest, Newspaper, Radar } from "lucide-react";
+import { CalendarClock, GitPullRequest, Newspaper } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { ListCard, ListGrid } from "@/components/kit/ListCard";
 import { Hint } from "@/components/shared/Hint";
 import { useOperator } from "@/hooks/use-operator";
 import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
-import { useServices } from "@/lib/api/hooks/use-services-orpc";
 import { lazyPart, useOpenedOnce } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import type {
@@ -27,7 +26,7 @@ function ScheduleDialog(props: ComponentProps<typeof Dialog>) {
 }
 
 export interface ScheduleTemplate {
-	id: "watch-service" | "daily-digest" | "recheck-pr";
+	id: "daily-digest" | "recheck-pr";
 	title: string;
 	/** What it does and when, in one line. */
 	line: string;
@@ -37,20 +36,6 @@ export interface ScheduleTemplate {
 
 /** Starting points for a new schedule (#1101 category 22 item 4). */
 export const SCHEDULE_TEMPLATES: ScheduleTemplate[] = [
-	{
-		id: "watch-service",
-		title: "Watch a service",
-		line: "Every 2 hours, new errors",
-		icon: <Radar className="size-3.5" aria-hidden />,
-		prefill: (subject) => ({
-			name: "Watch a service",
-			subject,
-			brief:
-				"Check this service's recent errors, alerts and deploys. Say whether anything new is wrong, with the evidence, or that nothing is.",
-			when: { preset: "hours", everyHours: 2 },
-			report: true,
-		}),
-	},
 	{
 		id: "daily-digest",
 		title: "Daily digest",
@@ -62,7 +47,6 @@ export const SCHEDULE_TEMPLATES: ScheduleTemplate[] = [
 			brief:
 				"Summarize what changed since yesterday: incidents, alerts, deploys and open pull requests. Lead with anything that needs me.",
 			when: { preset: "weekdays", time: "09:00", days: [1, 2, 3, 4, 5] },
-			report: false,
 		}),
 	},
 	{
@@ -75,7 +59,6 @@ export const SCHEDULE_TEMPLATES: ScheduleTemplate[] = [
 			subject,
 			brief: `Re-check the pull request ${prUrl ?? "(paste its link here)"}: its checks, open review threads and merge state. Say what blocks the merge and the next command.`,
 			when: { preset: "hours", everyHours: 1 },
-			report: false,
 		}),
 	},
 ];
@@ -89,22 +72,15 @@ export function ScheduleTemplates({
 	className?: string;
 }) {
 	const { data } = useSchedules();
-	const services = useServices();
 	const [prefill, setPrefill] = useState<SchedulePrefill | null>(null);
 	if (!data?.canEdit) return null;
-	// Watch a service needs one to watch (#1239).
-	const hasService =
-		subject.kind === "service" || (services.data?.data.length ?? 0) > 0;
-	const templates = SCHEDULE_TEMPLATES.filter(
-		(t) => t.id !== "watch-service" || hasService,
-	);
 	return (
 		<section className={className} data-testid="schedule-templates">
 			<h2 className="mb-1.5 ml-1 text-heading text-text-2">
 				Start from a template
 			</h2>
 			<ListGrid label="Templates">
-				{templates.map((t) => (
+				{SCHEDULE_TEMPLATES.map((t) => (
 					<ListCard
 						key={t.id}
 						title={t.title}
@@ -152,7 +128,9 @@ export function AddScheduleFromThread({
 	const open = held ?? own;
 	const setOpen = onOpenChange ?? setOwn;
 	if (!managesPairing) return null;
-	const recheck = SCHEDULE_TEMPLATES[2] as ScheduleTemplate;
+	const recheck = SCHEDULE_TEMPLATES.find(
+		(t) => t.id === "recheck-pr",
+	) as ScheduleTemplate;
 	const prefill: SchedulePrefill = prUrl
 		? recheck.prefill(subject, prUrl)
 		: {
@@ -160,7 +138,6 @@ export function AddScheduleFromThread({
 				subject,
 				brief: `Follow up on the thread "${title ?? "untitled"}": check whether what it found still holds, and say what changed since.`,
 				when: { preset: "daily", time: "09:00" },
-				report: false,
 			};
 	return (
 		<>

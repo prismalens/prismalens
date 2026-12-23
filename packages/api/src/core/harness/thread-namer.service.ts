@@ -13,9 +13,9 @@ import {
 	type HarnessId,
 } from "@prismalens/config/harness";
 import {
-	smallestModel,
 	THREAD_TITLE_LENGTH,
 	type ThreadTitleSettings,
+	titleModelOf,
 } from "@prismalens/contracts/schemas";
 import { nameThread } from "@prismalens/engine";
 import {
@@ -48,13 +48,13 @@ export class ThreadNamerService {
 	/** The model a title on `agent` would use; null when titles keep the instant one. */
 	modelFor(agent: HarnessId, s: ThreadTitleSettings): string | null {
 		if (s.enabled === false) return null;
-		const entries = this.models.modelsFor(agent)?.entries ?? [];
-		return s.models?.[agent] ?? smallestModel(entries);
+		const listed = this.models.modelsFor(agent);
+		return s.models?.[agent] ?? (listed ? titleModelOf(listed) : null);
 	}
 
 	/**
 	 * The thread menu's "Name it again", from what started the thread: a chat's first
-	 * message event, else the job's brief or alert, else the incident title.
+	 * message event, else the job's brief, else its title.
 	 */
 	async regenerate(runId: string): Promise<NameOutcome> {
 		const row = await this.prisma.investigation.findUnique({
@@ -62,7 +62,6 @@ export class ThreadNamerService {
 			select: {
 				title: true,
 				harness: true,
-				incident: { select: { title: true } },
 			},
 		});
 		if (!row?.harness || !HARNESS_IDS.includes(row.harness as HarnessId))
@@ -70,7 +69,6 @@ export class ThreadNamerService {
 		const first =
 			(await this.firstMessage(runId)) ??
 			(await this.jobText(runId)) ??
-			row.incident?.title ??
 			row.title ??
 			"";
 		if (!first.trim()) return "empty";
@@ -101,16 +99,9 @@ export class ThreadNamerService {
 		});
 		return textOf(job?.payload, (raw) => {
 			if (raw.resume) return null;
-			const alert = Array.isArray(raw.alerts)
-				? (raw.alerts[0] as
-						| { alertname?: unknown; annotations?: { summary?: unknown } }
-						| undefined)
-				: undefined;
-			const summary = alert?.annotations?.summary;
 			const candidates = [
 				(raw.chat as { text?: unknown } | undefined)?.text,
 				raw.brief,
-				typeof summary === "string" ? summary : alert?.alertname,
 			];
 			return candidates.find((c): c is string => typeof c === "string") ?? null;
 		});
@@ -144,7 +135,6 @@ export class ThreadNamerService {
 				select: {
 					title: true,
 					titleSetBy: true,
-					incident: { select: { title: true } },
 				},
 			});
 			// A rename is final; unasked, an agent's or an earlier generated title stays too (#1101).
@@ -156,7 +146,6 @@ export class ThreadNamerService {
 			const answer = await this.name(agent, {
 				prompt: titlePrompt({
 					first,
-					alertTitle: row.incident?.title ?? null,
 					maxLength,
 					style: settings.style ?? "sentence",
 				}),

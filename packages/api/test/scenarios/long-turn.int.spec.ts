@@ -155,7 +155,7 @@ describe("An ask on a thread a person started waits for an answer (#1334)", () =
 		const { id, ask } = await askedThread("payments");
 		expect(ask).not.toHaveProperty("expiresAt");
 		expect(ask).not.toHaveProperty("clamped");
-		expect(ask.title).toBe("Write /tmp/pl-ask-probe.txt");
+		expect(ask.title).toBe("Write pl-ask-probe.txt");
 
 		await pass(11);
 		expect(kinds(await eventsOf(id), "permission_answer")).toEqual([]);

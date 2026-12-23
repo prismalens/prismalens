@@ -459,13 +459,6 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 			createdAt: new Date(),
 			updatedAt: new Date(),
 		});
-		const promConn = (lastErrorMessage: string | null, baseUrl = "https://prom.example:9090") => ({
-			...gitConn(lastErrorMessage),
-			id: "conn-prom",
-			integration: base("prometheus", "Prometheus"),
-			connectionConfigEnc: credentialsService.encrypt({ baseUrl }),
-		});
-
 		const handlerOf = async (name: "listConnections" | "getConnection") => {
 			const { IntegrationsController } = await import("./integrations.controller.js");
 			const controller = new IntegrationsController(service, { invalidate: vi.fn() } as any);
@@ -488,39 +481,14 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 			'{"pl":1,"kind":"reach https://user:sentinel@x"}',
 		];
 		it.each(LEGACY)("a legacy row reads as the fallback in the list and the detail, whatever it starts with: %s", async (stored) => {
-			const source = await shown(promConn(stored));
-			expect(source.list.lastErrorMessage).toBe("the last check failed");
-			expect(source.detail.lastErrorMessage).toBe("the last check failed");
-
 			const git = await shown(gitConn(stored));
 			expect(git.list.lastErrorMessage).toBe("the check failed");
 			expect(git.detail.lastErrorMessage).toBe("the check failed");
-			expect(JSON.stringify([source, git])).not.toContain("sentinel");
-		});
-
-		const SOURCE_KINDS: [string, number | undefined, (h: string) => string][] = [
-			["reach", undefined, (h) => `Could not reach ${h}: connection refused or host not found`],
-			["timeout", undefined, (h) => `Could not reach ${h}: no answer in time`],
-			["tls", undefined, (h) => `Could not reach ${h}: its TLS certificate was not accepted`],
-			["redirect", undefined, (h) => `Could not reach ${h}: it redirected elsewhere, which PrismaLens does not follow`],
-			["credential", undefined, (h) => `Could not use the saved credential for ${h}`],
-			["status", 503, (h) => `The source at ${h} answered 503`],
-			["response", undefined, (h) => `The source at ${h} sent a response this kind of source does not give`],
-			["failed", undefined, () => "the check failed"],
-		];
-		it.each(SOURCE_KINDS)("a stored %s marker renders with the connection's own IPv6 host and port", async (kind, status, text) => {
-			const { errorMarker } = await import("./source-query.js");
-			const conn = promConn(errorMarker(kind, status), "https://user:sentinel@[::1]:9090/?api_key=sentinel");
-
-			const { list, detail } = await shown(conn);
-
-			expect(list.lastErrorMessage).toBe(text("[::1]:9090"));
-			expect(detail.lastErrorMessage).toBe(list.lastErrorMessage);
-			expect(JSON.stringify([list, detail])).not.toContain("sentinel");
+			expect(JSON.stringify(git)).not.toContain("sentinel");
 		});
 
 		const GIT_KINDS: [string, string][] = [
-			["token-expired", 'Token "GitLab Token" has expired. Replace it in Settings → Sources.'],
+			["token-expired", 'Token "GitLab Token" has expired. Replace it in Settings → Git hosts.'],
 			["token-rejected", 'gitlab.example:8443 rejected token "GitLab Token". It was revoked or mistyped; replace it.'],
 			["no-access", `Token "GitLab Token" can't see a repository on gitlab.example:8443: it doesn't exist or the token has no access to it. Check the URL or grant the repository on the token.`],
 			["unreachable", "Could not reach gitlab.example:8443."],
@@ -535,54 +503,6 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 
 			expect(list.lastErrorMessage).toBe(text);
 			expect(detail.lastErrorMessage).toBe(text);
-		});
-
-		it("a base URL with userinfo, a query key and a fragment comes back without them", async () => {
-			const conn = promConn(null, "https://user:sentinel@prom.example:9090/p/?api_key=sentinel#sentinel");
-
-			const { list, detail } = await shown(conn);
-
-			expect(list.baseUrl).toBe("https://prom.example:9090/p/");
-			expect(detail.baseUrl).toBe("https://prom.example:9090/p/");
-			expect(JSON.stringify([list, detail])).not.toContain("sentinel");
-		});
-
-		it("a base URL that does not parse is never echoed", async () => {
-			const { list } = await shown(promConn(null, "https:user:sentinel@"));
-
-			expect(list.baseUrl).toBe("an address PrismaLens cannot show");
-		});
-
-		it("a mapping's config comes back without credentials from reorder, create and update (#848)", async () => {
-			const row = {
-				id: "map-1",
-				serviceId: "svc-1",
-				connectionId: "conn-prom",
-				priority: 1,
-				config: JSON.stringify({
-					baseUrl: "https://user:sentinel@prom.example:9090/p/?api_key=sentinel#sentinel",
-					nested: { grafanaUrl: "https://prom.example/d?token=sentinel" },
-					note: "keep",
-				}),
-				isEnabled: true,
-				createdAt: new Date(),
-				updatedAt: new Date(),
-			};
-			vi.spyOn(service, "setServiceIntegrationOrder").mockResolvedValue([row] as any);
-			vi.spyOn(service, "createServiceIntegration").mockResolvedValue(row as any);
-			vi.spyOn(service, "updateServiceIntegrationById").mockResolvedValue(row as any);
-			const { IntegrationsController } = await import("./integrations.controller.js");
-			const api = new IntegrationsController(service, { invalidate: vi.fn() } as any).integrations() as any;
-			const call = (name: string, input: object) => api[name]["~orpc"].handler({ input, context: {} });
-
-			const reordered = await call("setServiceIntegrationOrder", { serviceId: "svc-1", overrideIds: ["map-1"] });
-			const created = await call("createServiceIntegration", { serviceId: "svc-1", connectionId: "conn-prom" });
-			const updated = await call("updateServiceIntegration", { id: "map-1" });
-
-			expect(created.config.baseUrl).toBe("https://prom.example:9090/p/");
-			expect(created.config.nested.grafanaUrl).toBe("https://prom.example/d");
-			expect(created.config.note).toBe("keep");
-			expect(JSON.stringify([reordered, created, updated])).not.toContain("sentinel");
 		});
 
 		const REPO = "https://gitlab.com/https://user:sentinel@other.example/org/repo.git";
@@ -620,41 +540,6 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 			expect(JSON.stringify([result, written])).not.toContain("sentinel");
 		});
 
-		it("a thrown error on a source connection stores a code and returns the sentence, never the message", async () => {
-			const conn = promConn(null);
-			mockPrisma.connection.findFirst.mockResolvedValue(conn);
-			mockPrisma.connection.findUnique.mockResolvedValue(conn);
-			mockPrisma.connection.update.mockResolvedValue(conn);
-			globalThis.fetch = vi.fn(async () => {
-				throw new TypeError("fetch failed: https://user:\nsentinel\n@prom.example/", { cause: { code: "ECONNREFUSED" } });
-			}) as typeof fetch;
-
-			const result = await service.testConnection("conn-prom");
-
-			expect(result.error).toBe("Could not reach prom.example:9090: connection refused or host not found");
-			expect(mockPrisma.connection.update).toHaveBeenCalledWith({
-				where: { id: "conn-prom" },
-				data: expect.objectContaining({ lastErrorMessage: '{"pl":1,"kind":"reach"}' }),
-			});
-			expect(JSON.stringify([result, mockPrisma.connection.update.mock.calls])).not.toContain("sentinel");
-		});
-
-		it("a non-OK answer stores the status as a number", async () => {
-			const conn = promConn(null);
-			mockPrisma.connection.findFirst.mockResolvedValue(conn);
-			mockPrisma.connection.findUnique.mockResolvedValue(conn);
-			mockPrisma.connection.update.mockResolvedValue(conn);
-			globalThis.fetch = vi.fn(async () => new Response("denied: user:sentinel", { status: 401 })) as typeof fetch;
-
-			const result = await service.testConnection("conn-prom");
-
-			expect(result.error).toBe("The source at prom.example:9090 answered 401");
-			expect(mockPrisma.connection.update).toHaveBeenCalledWith({
-				where: { id: "conn-prom" },
-				data: expect.objectContaining({ lastErrorMessage: '{"pl":1,"kind":"status","status":401}' }),
-			});
-		});
-
 		it("recordGitFailure stores only the code, whatever message the failure carries", async () => {
 			mockPrisma.connection.findUnique.mockResolvedValueOnce({ status: "ACTIVE", lastErrorMessage: null });
 			mockPrisma.connection.update.mockResolvedValue({});
@@ -677,42 +562,6 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 				expect(repoPath(url)).toBe("a repository PrismaLens cannot show");
 			expect(repoPath("git@github.com:owner/repo.git")).toBe("owner/repo");
 			expect(repoPath("https://gitlab.com/group/sub/repo.git")).toBe("group/sub/repo");
-		});
-	});
-
-	describe("a service's Telemetry rows (#831 walk 7)", () => {
-		it("names two connections of one type by their own labels, the integration's when unlabelled", async () => {
-			const integration = {
-				templateId: "prometheus",
-				label: "Prometheus",
-			};
-			mockPrisma.connection.findMany.mockResolvedValue([
-				{ id: "c1", label: "prod", status: "ACTIVE", integration },
-				{ id: "c2", label: "", status: "ACTIVE", integration },
-			]);
-			mockPrisma.serviceIntegration = {
-				findMany: vi.fn().mockResolvedValue([]),
-			};
-
-			const rows = await service.getServiceIntegrationsWithStatus("svc-1");
-
-			expect(rows.map((r) => r.connectionName)).toEqual(["prod", "Prometheus"]);
-		});
-	});
-
-	describe("deletion impact (#831 w6-7)", () => {
-		it("names a service whose Turn off here override sits on the connection", async () => {
-			mockPrisma.connection.findFirst.mockResolvedValue({
-				id: "c1",
-				repositories: [],
-				serviceMappings: [{ service: { id: "s1", name: "booklogr-api" } }],
-			});
-
-			const impact = await service.getConnectionDeletionImpact("c1");
-
-			expect(impact?.affectedServices).toEqual([
-				{ id: "s1", name: "booklogr-api", impact: "integration_override_lost" },
-			]);
 		});
 	});
 
@@ -828,57 +677,19 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 		});
 	});
 
-	describe("sourceCredential state (#848 C5)", () => {
-		it("sourceCredential returns state set, absent, or invalid", async () => {
-			const setConn = {
-				id: "conn-set",
-				integration: { templateId: "prometheus" },
-				credentialsEnc: credentialsService.encrypt({ kind: "bearer", token: "tok-123" }),
-			};
-			const noneConn = {
-				id: "conn-none",
-				integration: { templateId: "prometheus" },
-				credentialsEnc: credentialsService.encrypt({ kind: "none" }),
-			};
-			const absentConn = {
-				id: "conn-absent",
-				integration: { templateId: "prometheus" },
-				credentialsEnc: credentialsService.encrypt({}),
-			};
-			mockPrisma.connection.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => {
-				if (where.id === "conn-set") return setConn;
-				if (where.id === "conn-none") return noneConn;
-				if (where.id === "conn-absent") return absentConn;
-				return null;
-			});
-
-			const resSet = await service.sourceCredential("conn-set");
-			expect(resSet).toMatchObject({ ok: true, state: "set", credential: { kind: "bearer", token: "tok-123" } });
-
-			const resNone = await service.sourceCredential("conn-none");
-			expect(resNone).toMatchObject({ ok: true, state: "set", credential: { kind: "none" } });
-
-			const resAbsent = await service.sourceCredential("conn-absent");
-			expect(resAbsent).toMatchObject({ ok: true, state: "absent", credential: { kind: "none" } });
-
-			const resMissing = await service.sourceCredential("conn-missing");
-			expect(resMissing).toMatchObject({ ok: false, state: "invalid", reason: "invalid" });
-		});
-	});
-
 	describe("testedAt tracking on testConnection and updateConnection (#848)", () => {
 		it("testedAt is set by a passing Test and cleared by an address edit", async () => {
-			const connEnc = credentialsService.encrypt({ kind: "none" });
-			const configEnc = credentialsService.encrypt({ baseUrl: "http://prom:9090" });
+			const connEnc = credentialsService.encrypt({ token: "glpat_x" });
+			const configEnc = credentialsService.encrypt({ host: "gitlab.com" });
 			const conn = {
 				id: "conn-tested-1",
-				label: "Prometheus",
+				label: "Git host token",
 				status: "ACTIVE",
 				consecutiveErrors: 0,
 				testedAt: null,
 				integration: {
-					templateId: "prometheus",
-					label: "Prometheus",
+					templateId: "git-host-token",
+					label: "Git host token",
 				},
 				credentialsEnc: connEnc,
 				connectionConfigEnc: configEnc,
@@ -888,7 +699,10 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 			mockPrisma.connection.findUnique.mockResolvedValue(conn);
 			mockPrisma.connection.update.mockResolvedValue(conn);
 
-			globalThis.fetch = vi.fn(async () => new Response("ready", { status: 200 })) as any;
+			mockPrisma.repository.findMany.mockResolvedValue([{ url: "https://gitlab.com/org/repo.git" }]);
+			const { spawnGit } = await import("../../core/harness/git-spawn.js");
+			vi.mocked(spawnGit).mockReset();
+			vi.mocked(spawnGit).mockResolvedValue({ stdout: "", stderr: "" } as any);
 
 			await service.testConnection("conn-tested-1");
 			expect(mockPrisma.connection.update).toHaveBeenCalledWith(
@@ -902,7 +716,7 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 
 			mockPrisma.connection.update.mockClear();
 			await service.updateConnection("conn-tested-1", {
-				connectionConfig: { baseUrl: "http://new-prom:9090" },
+				connectionConfig: { host: "gitlab.example" },
 			});
 			expect(mockPrisma.connection.update).toHaveBeenCalledWith(
 				expect.objectContaining({
@@ -917,17 +731,17 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 		it("updateConnectionConfig clears testedAt when the address changes (#848)", async () => {
 			const conn = {
 				id: "conn-tested-2",
-				label: "Prometheus",
+				label: "Git host token",
 				status: "ACTIVE",
 				testedAt: new Date(),
-				integration: { templateId: "prometheus", label: "Prometheus" },
-				credentialsEnc: credentialsService.encrypt({ kind: "none" }),
-				connectionConfigEnc: credentialsService.encrypt({ baseUrl: "http://prom:9090" }),
+				integration: { templateId: "git-host-token", label: "Git host token" },
+				credentialsEnc: credentialsService.encrypt({ token: "glpat_x" }),
+				connectionConfigEnc: credentialsService.encrypt({ host: "gitlab.com" }),
 			};
 			mockPrisma.connection.findFirst.mockResolvedValue(conn);
 			mockPrisma.connection.update.mockResolvedValue(conn);
 
-			await service.updateConnectionConfig("conn-tested-2", { baseUrl: "http://new-prom:9090" });
+			await service.updateConnectionConfig("conn-tested-2", { host: "gitlab.example" });
 
 			expect(mockPrisma.connection.update).toHaveBeenCalledWith(
 				expect.objectContaining({
@@ -938,101 +752,6 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 					}),
 				}),
 			);
-		});
-	});
-
-	describe("service integration priority and ordering (#848)", () => {
-		it("getServiceIntegrationsWithStatus returns priority on mapped rows, undefined on unmapped ones", async () => {
-			const conn1 = {
-				id: "conn-1",
-				label: "Prometheus 1",
-				status: "ACTIVE",
-				integration: { templateId: "prometheus", label: "Prometheus" },
-				connectionConfigEnc: null,
-			};
-			const conn2 = {
-				id: "conn-2",
-				label: "Prometheus 2",
-				status: "ACTIVE",
-				integration: { templateId: "prometheus", label: "Prometheus" },
-				connectionConfigEnc: null,
-			};
-			mockPrisma.connection.findMany = vi.fn().mockResolvedValue([conn1, conn2]);
-			mockPrisma.serviceIntegration = {
-				...mockPrisma.serviceIntegration,
-				findMany: vi.fn().mockResolvedValue([
-					{
-						id: "override-1",
-						connectionId: "conn-1",
-						serviceId: "svc-1",
-						priority: 5,
-						config: null,
-						connection: conn1,
-					},
-				]),
-			};
-
-			const rows = await service.getServiceIntegrationsWithStatus("svc-1");
-			const mapped = rows.find((r) => r.connectionId === "conn-1");
-			const unmapped = rows.find((r) => r.connectionId === "conn-2");
-
-			expect(mapped?.priority).toBe(5);
-			expect(unmapped?.priority).toBeUndefined();
-		});
-
-		it("setServiceIntegrationOrder(svc, [a, b, c]) sets priorities 3, 2, 1 in one $transaction", async () => {
-			mockPrisma.serviceIntegration = {
-				...mockPrisma.serviceIntegration,
-				count: vi.fn().mockResolvedValue(3),
-				update: vi.fn(({ where, data }: { where: { id: string }; data: { priority: number } }) => ({
-					id: where.id,
-					priority: data.priority,
-				})),
-			};
-			mockPrisma.$transaction = vi.fn(async (ops: unknown[]) => ops);
-
-			const res = await service.setServiceIntegrationOrder("svc-1", ["a", "b", "c"]);
-
-			expect(mockPrisma.serviceIntegration.count).toHaveBeenCalledWith({
-				where: { id: { in: ["a", "b", "c"] }, serviceId: "svc-1" },
-			});
-			expect(mockPrisma.$transaction).toHaveBeenCalledWith([
-				expect.anything(),
-				expect.anything(),
-				expect.anything(),
-			]);
-			expect(mockPrisma.serviceIntegration.update).toHaveBeenNthCalledWith(1, {
-				where: { id: "a" },
-				data: { priority: 3 },
-			});
-			expect(mockPrisma.serviceIntegration.update).toHaveBeenNthCalledWith(2, {
-				where: { id: "b" },
-				data: { priority: 2 },
-			});
-			expect(mockPrisma.serviceIntegration.update).toHaveBeenNthCalledWith(3, {
-				where: { id: "c" },
-				data: { priority: 1 },
-			});
-			expect(res).toEqual([
-				{ id: "a", priority: 3 },
-				{ id: "b", priority: 2 },
-				{ id: "c", priority: 1 },
-			]);
-		});
-
-		it("returns null with no update when an id belongs to another service or doesn't exist", async () => {
-			mockPrisma.serviceIntegration = {
-				...mockPrisma.serviceIntegration,
-				count: vi.fn().mockResolvedValue(2),
-				update: vi.fn(),
-			};
-			mockPrisma.$transaction = vi.fn();
-
-			const res = await service.setServiceIntegrationOrder("svc-1", ["a", "b", "foreign-or-missing"]);
-
-			expect(res).toBeNull();
-			expect(mockPrisma.$transaction).not.toHaveBeenCalled();
-			expect(mockPrisma.serviceIntegration.update).not.toHaveBeenCalled();
 		});
 	});
 });

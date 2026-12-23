@@ -1,0 +1,2 @@
+- 'heading "The pane menu: each tool that works here, by its key" [level=2]'
+- button "Open a pane" [expanded]: Panes

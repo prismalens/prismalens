@@ -23,8 +23,6 @@ const run = (over: Partial<NonNullable<ScheduleTick["run"]>> = {}) => ({
 	error: null,
 	startedAt: null,
 	completedAt: null,
-	incidentId: null,
-	incidentNumber: null,
 	...over,
 });
 const fmt = (iso: string) => iso.slice(11, 16);
@@ -47,9 +45,9 @@ describe("tickLine (#979)", () => {
 		expect(tickLine(tick({ run: run({ status: "running" }) }), fmt)).toMatchObject({ tone: "live", text: "Running now" });
 	});
 
-	it("says a late run ran after sleep, and when", () => {
+	it("says a late run's outcome first, then that it ran late after sleep, and when", () => {
 		expect(tickLine(tick({ outcome: "late_started", reason: "asleep", run: run() }), fmt).text).toBe(
-			"Ran late at 14:34 after sleep: nothing wrong found",
+			"Nothing wrong found (ran late at 14:34 after sleep)",
 		);
 		expect(tickLine(tick({ outcome: "missed_off", missedCount: 3 }), fmt).text).toBe(
 			"Missed 3 runs: PrismaLens was off",
@@ -80,11 +78,11 @@ describe("tickLine status and words (#1101 category 22, cp1 L6a item 2)", () => 
 		expect(tickLine(tick({ run: run({ status: "failed" }) }), fmt).text).toBe("Failed: the run stopped");
 	});
 
-	it("gives a finished run its answer's first line and the Done status", () => {
+	it("gives a finished run the Done status, led by Done before its answer's first line", () => {
 		expect(tickLine(tick({ run: run({ summary: "Checkout p99 is back under 200 ms.\nDetails follow." }) }), fmt)).toMatchObject({
 			tone: "ok",
 			status: "done",
-			text: "Checkout p99 is back under 200 ms.",
+			text: "Done: Checkout p99 is back under 200 ms.",
 		});
 		expect(tickLine(tick({ run: run() }), fmt)).toMatchObject({ status: "done", text: "Nothing wrong found" });
 	});
@@ -104,10 +102,9 @@ describe("tickLine cancelled run", () => {
 });
 
 describe("aboutText (#1020)", () => {
-	it("names a service's check, a project, or no project", () => {
-		expect(aboutText({ subject: "service", serviceName: "checkout", repositoryName: null })).toBe("Check checkout");
-		expect(aboutText({ subject: "project", serviceName: "", repositoryName: "acme/shop" })).toBe("acme/shop");
-		expect(aboutText({ subject: "none", serviceName: "", repositoryName: null })).toBe("No project");
+	it("names a project, or no project", () => {
+		expect(aboutText({ subject: "project", repositoryName: "acme/shop" })).toBe("acme/shop");
+		expect(aboutText({ subject: "none", repositoryName: null })).toBe("No project");
 	});
 });
 

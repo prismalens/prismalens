@@ -1,0 +1,23 @@
+- 'heading "Notifications, browser permission: default" [level=2]'
+- heading "Notifications" [level=3]
+- text: Threads
+- button "About threads"
+- combobox "Threads": In the background
+- text: A thread needs you
+- button "About a thread needs you"
+- switch "A thread needs you" [checked]
+- text: A thread finished
+- button "About a thread finished"
+- switch "A thread finished" [checked]
+- text: A thread failed
+- switch "A thread failed" [checked]
+- text: Sound
+- button "About sound"
+- switch "Sound"
+- text: This browser
+- button "About this browser"
+- text: Allow them to hear about threads while this tab is in the background.
+- 'img "Browser notifications: Not asked yet"'
+- button "Allow"
+- text: Send a test
+- button "Test"

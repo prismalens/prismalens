@@ -1,0 +1,9 @@
+- heading "A sub-agent's node, working and finished" [level=2]
+- list:
+  - listitem:
+    - 'button "Run: Working Check the orders index rg -n orders_idx db/"':
+      - 'img "Run: Working"'
+      - text: ""
+  - listitem:
+    - 'img "Run: Done"'
+    - text: Check the orders index rg -n orders_idx db/

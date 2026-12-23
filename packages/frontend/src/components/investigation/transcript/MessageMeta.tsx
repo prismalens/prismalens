@@ -50,13 +50,18 @@ export function MessageMeta({
 	return (
 		<span
 			className={cn(
-				"absolute whitespace-nowrap text-meta text-text-3 tabular-nums opacity-0 transition-opacity duration-150",
-				side === "left" ? "right-full bottom-2 mr-2" : "top-full left-0 mt-0.5",
-				!dismissed &&
-					"md:group-hover/msg:opacity-100 md:group-focus-within/msg:opacity-100",
+				"absolute text-meta text-text-3 tabular-nums opacity-0 transition-opacity duration-150",
+				// Padding, not margin: the pointer crosses to a button in here without leaving the message.
+				// It wraps inside what the message leaves of the lane, so it never reaches the turn marks.
+				side === "left"
+					? "right-full bottom-2 w-max max-w-[calc(min(var(--lane-w),100cqw-4.25rem)-100%)] pr-2 text-right"
+					: "top-full left-0 whitespace-nowrap pt-0.5",
+				dismissed
+					? "pointer-events-none"
+					: "md:group-hover/msg:opacity-100 md:group-focus-within/msg:opacity-100",
 				// On the phone a tap opens it inside the message: a shift the reader asked for.
 				open &&
-					"max-md:static max-md:mr-0 max-md:whitespace-normal max-md:opacity-100",
+					"max-md:static max-md:w-auto max-md:max-w-none max-md:pr-0 max-md:text-left max-md:whitespace-normal max-md:opacity-100",
 			)}
 			data-testid="message-meta"
 			data-open={open || undefined}

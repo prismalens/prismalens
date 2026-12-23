@@ -1,0 +1,7 @@
+- text: A pane while it loads
+- tablist "Panes":
+  - tab "Details"
+  - tab "Files" [selected]
+- button "Close panel"
+- tabpanel "Files":
+  - status "Loading"

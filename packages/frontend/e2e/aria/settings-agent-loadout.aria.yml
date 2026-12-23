@@ -1,0 +1,27 @@
+- 'heading "Agent: What loads, with a report, a project server and one not sent" [level=2]'
+- paragraph:
+  - time: /Reported \d+[hmsp]+ ago/
+  - link "Open thread":
+    - /url: /threads/t-1
+- heading "Instructions 1" [level=3]
+- text: CLAUDE.md ~/.claude/CLAUDE.md
+- 'img "Known from: On disk"'
+- 'img /Known from: Reported \d+[hmsp]+ ago/'
+- 'img "Loads: Loads"'
+- heading "Plugins 0" [level=3]
+- paragraph: None found
+- heading "Skills 1" [level=3]
+- text: review ~/.claude/skills/review
+- 'img "Known from: On disk"'
+- 'img "Loads: Found"'
+- heading "MCP servers 2" [level=3]
+- text: github .mcp.json
+- 'img "Known from: On disk"'
+- 'img /Known from: Reported \d+[hmsp]+ ago/'
+- 'img "Loads: In this project"'
+- text: pl-tickets
+- 'img "Loads: Not sent: needs values"'
+- heading "Hooks 1" [level=3]
+- text: PreToolUse ~/.claude/settings.json
+- 'img "Known from: On disk"'
+- 'img "Loads: Could not read"'

@@ -1,0 +1,6 @@
+- text: "One pane: its name as the title, New tab beside Close"
+- heading "Changes" [level=2]
+- button "New tab"
+- button "Close panel"
+- region "Changes":
+  - paragraph: The diff

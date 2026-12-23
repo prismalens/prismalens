@@ -65,6 +65,7 @@ const FENCE =
 export function spokenPart(/** @type {string} */ prompt) {
 	return prompt
 		.replace(FENCE, "")
+		.replace(/^\[From [^\]\n]*\]\n/gm, "")
 		.replace(/fake-session:[a-z0-9-]+|delay-ms:\d+/g, "")
 		.trim();
 }
@@ -484,7 +485,7 @@ function run() {
 				"{{from}}",
 				[
 					...prompt.matchAll(
-						/\[Message from [^\]]*\((\/threads\/[0-9a-f-]{36})\)\]/g,
+						/^\[From [^\]]*\((\/threads\/[0-9a-f-]{36})\), (?:a|another) thread[^\]]*\]$/gm,
 					),
 				].at(-1)?.[1] ?? "starter",
 			)
@@ -949,6 +950,21 @@ function run() {
 		return true;
 	}
 
+	/** Every config option a session was sent, for a proof to read and a reopen to restore. */
+	const CONFIG_LOG = join(PICKED_DIR, "config.jsonl");
+
+	/** A reopened session holds the options it was last set to, as a real agent's does. */
+	function restoreConfig(/** @type {string} */ id) {
+		if (!existsSync(CONFIG_LOG)) return;
+		for (const line of readFileSync(CONFIG_LOG, "utf8").split(/\r?\n/)) {
+			if (!line) continue;
+			const sent = JSON.parse(line);
+			if (sent.sessionId !== id || !sent.took) continue;
+			const option = script.configOptions?.find((o) => o.id === sent.configId);
+			if (option) option.currentValue = sent.value;
+		}
+	}
+
 	/** Which way a stored session was reopened, for a proof to read (#1168). */
 	function logOpen(/** @type {string} */ method, /** @type {string} */ id) {
 		mkdirSync(PICKED_DIR, { recursive: true });
@@ -1147,6 +1163,7 @@ function run() {
 			case "session/set_config_option": {
 				// Takes a value its option lists, unless the script refuses switches.
 				const { configId, value } = msg.params ?? {};
+				let took = false;
 				for (const option of script.configOptions ?? []) {
 					const values = (option.options ?? []).flatMap((o) =>
 						o.options ? o.options : [o],
@@ -1156,9 +1173,16 @@ function run() {
 						!script.refuseConfig &&
 						!(cap("refuseEffort") && option.category === "thought_level") &&
 						values.some((o) => o.value === value)
-					)
+					) {
 						option.currentValue = value;
+						took = true;
+					}
 				}
+				mkdirSync(PICKED_DIR, { recursive: true });
+				appendFileSync(
+					CONFIG_LOG,
+					`${JSON.stringify({ sessionId, configId, value, took })}\n`,
+				);
 				return reply({ configOptions: script.configOptions ?? [] });
 			}
 			case "session/load": {
@@ -1192,6 +1216,7 @@ function run() {
 						sessionModes()?.availableModes.find(
 							(m) => m.id !== sessionModes()?.currentModeId,
 						)?.id ?? null;
+				restoreConfig(sessionId);
 				replayPrompts(sessionId);
 				await play(sessionId, script.load ?? [], "");
 				if (cap("replayComplete"))
@@ -1263,6 +1288,7 @@ function run() {
 				}
 				turns = (script.turns ?? []).length;
 				loaded = true;
+				restoreConfig(sessionId);
 				reply({ ...modesOf(), ...configOf() });
 				advertise();
 				return;

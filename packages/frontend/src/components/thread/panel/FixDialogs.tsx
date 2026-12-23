@@ -160,7 +160,11 @@ export function FixPreviewBody({ preview }: { preview: FixPreview }) {
 						data-testid="fix-refusal"
 						data-reason={preview.refusal.reason}
 					>
-						<Status kind="failed" word={REFUSAL_WORD[preview.refusal.reason]} />
+						<Status
+							kind="failed"
+							word={REFUSAL_WORD[preview.refusal.reason]}
+							vocab={null}
+						/>
 					</p>
 				</Hint>
 			)}
@@ -203,6 +207,7 @@ export function FixPreviewBody({ preview }: { preview: FixPreview }) {
 								<Status
 									kind={c.link.status ?? linkStates.get(c.link.state).status}
 									word="Has a thread"
+									vocab={null}
 									fact={null}
 								/>
 							</Link>

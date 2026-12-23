@@ -12,18 +12,13 @@ import {
 	ConnectionWithIntegrationSchema,
 	CreateConnectionSchema,
 	CreateIntegrationSchema,
-	CreateServiceIntegrationSchema,
 	DeletionImpactSchema,
 	IdParamSchema,
 	IntegrationQuerySchema,
 	IntegrationSchema,
-	ServiceIntegrationOrderSchema,
-	ServiceIntegrationSchema,
-	ServiceIntegrationWithStatusSchema,
 	TestConnectionResponseSchema,
 	UpdateConnectionSchema,
 	UpdateIntegrationSchema,
-	UpdateServiceIntegrationSchema,
 } from "../schemas/index.js";
 
 export const integrationsContract = {
@@ -140,10 +135,6 @@ export const integrationsContract = {
 		.input(IdParamSchema)
 		.output(TestConnectionResponseSchema),
 
-	// =========================================================================
-	// GIT PROVIDER ENDPOINTS
-	// =========================================================================
-
 	updateConnectionConfig: oc
 		.route({
 			method: "PATCH",
@@ -157,62 +148,6 @@ export const integrationsContract = {
 			}),
 		)
 		.output(ConnectionSchema),
-
-	// =========================================================================
-	// SERVICE INTEGRATION ENDPOINTS (Per-service overrides)
-	// Must be defined before /integrations/{id} to avoid route collision
-	// =========================================================================
-
-	getServiceIntegrations: oc
-		.route({
-			method: "GET",
-			path: "/integrations/service/{serviceId}",
-			summary: "Get integrations for a service with override status",
-			tags: ["integrations", "services"],
-		})
-		.input(z.object({ serviceId: z.string().uuid() }))
-		.output(z.array(ServiceIntegrationWithStatusSchema)),
-
-	setServiceIntegrationOrder: oc
-		.route({
-			method: "PUT",
-			path: "/integrations/service/{serviceId}/order",
-			summary:
-				"Order a service's mappings: the first gets the highest priority",
-			tags: ["integrations", "services"],
-		})
-		.input(ServiceIntegrationOrderSchema)
-		.output(z.array(ServiceIntegrationSchema)),
-
-	createServiceIntegration: oc
-		.route({
-			method: "POST",
-			path: "/integrations/service-integrations",
-			summary: "Create per-service integration override",
-			tags: ["integrations", "services"],
-		})
-		.input(CreateServiceIntegrationSchema)
-		.output(ServiceIntegrationSchema),
-
-	updateServiceIntegration: oc
-		.route({
-			method: "PATCH",
-			path: "/integrations/service-integrations/{id}",
-			summary: "Update per-service integration override",
-			tags: ["integrations", "services"],
-		})
-		.input(IdParamSchema.merge(UpdateServiceIntegrationSchema))
-		.output(ServiceIntegrationSchema),
-
-	deleteServiceIntegration: oc
-		.route({
-			method: "DELETE",
-			path: "/integrations/service-integrations/{id}",
-			summary: "Delete per-service integration override",
-			tags: ["integrations", "services"],
-		})
-		.input(IdParamSchema)
-		.output(z.void()),
 
 	// =========================================================================
 	// INTEGRATION by ID (parameterized — must be LAST to avoid collisions)

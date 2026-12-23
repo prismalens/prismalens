@@ -88,6 +88,49 @@ describe("ls", () => {
 	});
 });
 
+describe("inspect", () => {
+	const facts = `export const w2 = define.widget({ id: "w.two", label: "Two", states: { default: "two", phone: "two-phone" }, data: ["threads.feed"], words: { status: ["failed", "done"] }, why: { line: "Shows two.", issue: 7 }, tests: ["src/a/two.test.ts"] });`;
+
+	it("prints an entry's why, data, words, tests and each state's ARIA snapshot under the config's aria folder, returning 0", () => {
+		put("src/a/two.widgets.ts", facts);
+		put("shots/a11y/two-phone.aria.yml", "- text: Two\n");
+		writeFileSync(cfgFile, JSON.stringify({ ...JSON.parse(readFileSync(cfgFile, "utf8")), aria: "shots/a11y" }));
+		const log = vi.spyOn(console, "log").mockReturnValue(undefined);
+		expect(main(["--config", cfgFile, "inspect", "w.two"])).toBe(0);
+		expect(log.mock.calls).toEqual([
+			[
+				[
+					"widget w.two: Two (src/a/two.widgets.ts)",
+					"  why: Shows two. (#7)",
+					"  data: threads.feed",
+					"  words: status failed, status done",
+					"  tests: src/a/two.test.ts",
+					"  state default: gallery two, aria shots/a11y/two.aria.yml (not recorded)",
+					"  state phone: gallery two-phone, aria shots/a11y/two-phone.aria.yml",
+				].join("\n"),
+			],
+		]);
+	});
+
+	it("--state with --json prints only that state as JSON", () => {
+		put("src/a/two.widgets.ts", facts);
+		writeFileSync(cfgFile, JSON.stringify({ ...JSON.parse(readFileSync(cfgFile, "utf8")), aria: "shots/a11y" }));
+		const log = vi.spyOn(console, "log").mockReturnValue(undefined);
+		expect(main(["--config", cfgFile, "inspect", "w.two", "--state", "phone", "--json"])).toBe(0);
+		const out = JSON.parse(String(log.mock.calls[0]?.[0])) as { id: string; states: { name: string; aria: string; ariaExists: boolean }[] }[];
+		expect(out.map((f) => [f.id, f.states])).toEqual([
+			["w.two", [{ name: "phone", gallery: "two-phone", aria: "shots/a11y/two-phone.aria.yml", ariaExists: false }]],
+		]);
+	});
+
+	it("prints the problem to stderr and returns 1 for an unknown id or a missing id", () => {
+		const err = vi.spyOn(console, "error").mockReturnValue(undefined);
+		expect(main(["--config", cfgFile, "inspect", "w.none"])).toBe(1);
+		expect(main(["--config", cfgFile, "inspect"])).toBe(1);
+		expect(err.mock.calls).toEqual([['no entry "w.none"; `registry ls` lists them'], [USAGE]]);
+	});
+});
+
 describe("where", () => {
 	it("prints the kind info for a known thing and returns 0", () => {
 		const log = vi.spyOn(console, "log").mockReturnValue(undefined);
@@ -414,5 +457,68 @@ describe("a host that names its workspace", () => {
 		expect(log.mock.calls).toEqual([
 			["widget\t1\t.widgets.ts\ngadget\t1\t.gadgets.ts"],
 		]);
+	});
+
+	it("inspect names another host's snapshot under that host's folder, not the invoking one's", () => {
+		git(["init", "-q"], { cwd: root });
+		put(
+			"other/registry.config.json",
+			JSON.stringify({ src: "src", kinds: "src/registry/kinds", out: "src/registry", gallery: "src/design", aria: "snaps" }),
+		);
+		put("other/src/registry/kinds/gadget.ts", KIND_SRC.replaceAll("widget", "gadget").replace("defineWidget", "defineGadget"));
+		put("other/src/a/b.gadgets.ts", 'export const g = define.gadget({ id: "g.one", label: "One", states: { default: "g-one", phone: "g-one" } });');
+		put("other/src/design/.keep", "");
+		put("other/snaps/g-one.aria.yml", "- text: One\n");
+		workspace([], ["other/registry.config.json"]);
+		const log = vi.spyOn(console, "log").mockReturnValue(undefined);
+		expect(main(["--config", cfgFile, "inspect", "g.one", "--json"])).toBe(0);
+		const out = JSON.parse(String(log.mock.calls[0]?.[0])) as { states: { aria: string; ariaExists: boolean }[] }[];
+		expect(out.flatMap((f) => f.states.map((st) => [st.aria, st.ariaExists]))).toEqual([
+			["other/snaps/g-one.aria.yml", true],
+			["other/snaps/g-one.aria.yml", true],
+		]);
+	});
+});
+
+describe("label-check", { timeout: 30_000 }, () => {
+	const commitAll = (rel: string, text: string) => {
+		put(rel, text);
+		git(["add", "-A"], { cwd: root });
+		git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", rel], { cwd: root });
+		return git(["rev-parse", "HEAD"], { cwd: root }).trim();
+	};
+	const setup = () => {
+		writeFileSync(
+			cfgFile,
+			JSON.stringify({
+				src: "src",
+				kinds: "src/registry/kinds",
+				out: "src/registry",
+				gallery: "src/design",
+				protected: ["src/registry/kinds/"],
+			}),
+		);
+		git(["init", "-q"], { cwd: root });
+		const base = commitAll("README.md", "one\n");
+		const head = commitAll("src/registry/kinds/extra.ts", "export {};\n");
+		return { base, head };
+	};
+
+	it("asks for the label when the PR touches a guard path", () => {
+		const { base, head } = setup();
+		const err = vi.spyOn(console, "error").mockImplementation(() => {});
+		expect(main(["--config", cfgFile, "label-check", "--base", base, "--head", head])).toBe(1);
+		expect(err.mock.calls.flat().join("\n")).toContain(
+			'src/registry/kinds/extra.ts is a registry guard path. Fix: undo it, or ask the operator to add the "registry-approved" label.',
+		);
+	});
+
+	it("passes the same guard-path change with --no-paths", () => {
+		const { base, head } = setup();
+		const log = vi.spyOn(console, "log").mockImplementation(() => {});
+		expect(
+			main(["--config", cfgFile, "label-check", "--base", base, "--head", head, "--no-paths"]),
+		).toBe(0);
+		expect(log).toHaveBeenCalledWith("label check: passes");
 	});
 });

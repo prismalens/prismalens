@@ -43,7 +43,6 @@ vi.mock("@/lib/api/hooks", () => {
 		settled: h.reposSettled,
 	});
 	return {
-		useServices: () => ({ data: { data: [] } }),
 		useRepositories,
 		useAllRepositories: useRepositories,
 		useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
@@ -73,7 +72,6 @@ vi.mock("@/components/kit/Picker", () => ({ Picker: () => null }));
 vi.mock("@/components/shell/RestartNotice", () => ({
 	RestartNotice: () => null,
 }));
-vi.mock("./HomeHandover", () => ({ HomeHandover: () => null }));
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }

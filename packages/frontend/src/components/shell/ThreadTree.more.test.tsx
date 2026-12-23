@@ -63,7 +63,6 @@ const unit = (
 	section: "active" | "settled" = "active",
 ): ThreadUnit => ({
 	section,
-	incident: null,
 	threads: [
 		thread({
 			id: `${section}-${i}`,

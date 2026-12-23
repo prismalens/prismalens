@@ -21,6 +21,8 @@ import { HarnessModelsService } from "./harness-models.service.js";
 export class HarnessProbeService {
 	/** Per instance key, the start number of the last published probe; an older result never publishes (#1171). */
 	private readonly published = new Map<string, number>();
+	/** The same, per instance key and model, so checks of two models in flight both keep their options. */
+	private readonly publishedOptions = new Map<string, number>();
 
 	constructor(private readonly models: HarnessModelsService) {}
 
@@ -49,18 +51,22 @@ export class HarnessProbeService {
 			requireIsolation?: boolean;
 			key?: string;
 			nonInteractive?: boolean;
+			/** Also read the options this model offers. */
+			model?: string;
 			/** The agent's model config files, stamped before the launch and kept with the list it reads. */
 			configPaths?: string[];
 		} = {},
 	): Promise<HarnessProbeResult> {
 		const key = opts.key ?? id;
 		const order = seq ?? (this.published.get(key) ?? 0) + 1;
+		const gen = this.models.configGeneration(key);
 		const config = opts.configPaths
 			? await configStamp(opts.configPaths)
 			: undefined;
 		const probed = await probeHarness(id, {
 			...(opts.nonInteractive ? { nonInteractive: true } : {}),
 			...(opts.requireIsolation ? { requireIsolation: true } : {}),
+			...(opts.model ? { model: opts.model } : {}),
 			...(runtime ? { env: runtime.env } : {}),
 			...(runtime?.instanceHome ? { instanceHome: runtime.instanceHome } : {}),
 			...(runtime?.policy ? { policy: runtime.policy } : {}),
@@ -68,12 +74,15 @@ export class HarnessProbeService {
 			...(runtime?.launch ? { launch: runtime.launch } : {}),
 			...(runtime?.launchArgs ? { launchArgs: runtime.launchArgs } : {}),
 		});
-		const current =
-			(!guard || guard.current() === guard.key) &&
-			order > (this.published.get(key) ?? 0);
+		const sameRuntime = !guard || guard.current() === guard.key;
+		const current = sameRuntime && order > (this.published.get(key) ?? 0);
 		if (current) this.published.set(key, order);
-		if (current && probed.outcome === "answers-acp")
-			this.models.remember(key, probed.models, config);
+		const fresh =
+			config === undefined || !this.models.staleConfig(key, config, gen);
+		if (current && fresh && config !== undefined)
+			this.models.rememberConfig(key, config);
+		if (current && fresh && probed.outcome === "answers-acp")
+			this.models.remember(key, probed.models, config, probed.modelsNote);
 		// The handshake passes signed out; the agent's own push says so (w8-9).
 		const result: typeof probed =
 			probed.outcome === "answers-acp" && probed.signedOut === true
@@ -124,6 +133,7 @@ export class HarnessProbeService {
 				},
 				guard?.key,
 			);
+		if (sameRuntime) this.publishOptions(key, order, probed, config);
 		return {
 			id: result.id,
 			...(key !== id ? { agentInstance: key } : {}),
@@ -149,6 +159,38 @@ export class HarnessProbeService {
 						sandbox: result.sandbox ?? null,
 					}
 				: {}),
+			...(result.modelOptions ? { modelOptions: result.modelOptions } : {}),
+			...(result.modelCheck ? { modelCheck: result.modelCheck } : {}),
 		};
+	}
+
+	private publishOptions(
+		key: string,
+		order: number,
+		probed: Awaited<ReturnType<typeof probeHarness>>,
+		config?: string,
+	): void {
+		const newest = (model: string) => {
+			const slot = JSON.stringify([key, model]);
+			if (order <= (this.publishedOptions.get(slot) ?? 0)) return false;
+			this.publishedOptions.set(slot, order);
+			return true;
+		};
+		const refused = probed.modelCheck;
+		if (
+			(refused?.outcome === "refused" ||
+				refused?.outcome === "no-model-option") &&
+			newest(refused.model)
+		)
+			this.models.unconfirmOptions(key, { model: refused.model });
+		const read = Object.entries(probed.modelOptions ?? {}).filter(([model]) =>
+			newest(model),
+		);
+		if (read.length)
+			this.models.rememberOptions(key, Object.fromEntries(read), {
+				version: probed.version ?? null,
+				companionVersion: probed.companionVersion ?? null,
+				...(config === undefined ? {} : { config }),
+			});
 	}
 }

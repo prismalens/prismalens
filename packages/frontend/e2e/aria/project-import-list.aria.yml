@@ -1,0 +1,54 @@
+- 'heading "The settled list: pre-checked rows, agent marks, Already added, each agent''s line" [level=2]'
+- region "Start from the projects you already work in":
+  - text: PrismaLens
+  - button "Skip"
+  - heading "Start from the projects you already work in" [level=1]
+  - paragraph: From Claude Code, Codex and OpenCode history · Stays on this computer
+  - paragraph: 6 projects found
+  - list "Projects found":
+    - listitem:
+      - checkbox "checkout-api ~/code/checkout-api" [checked]
+      - text: checkout-api ~/code/checkout-api github.com/acme/checkout-api
+      - img "OpenCode"
+      - img "Claude Code"
+      - time: now
+    - listitem:
+      - checkbox "web-dashboard ~/code/web-dashboard" [checked]
+      - text: web-dashboard ~/code/web-dashboard github.com/acme/web-dashboard
+      - img "Claude Code"
+      - time: 2d ago
+    - listitem:
+      - checkbox "billing-service ~/code/billing-service" [checked]
+      - text: billing-service ~/code/billing-service github.com/acme/billing-service
+      - img "OpenCode"
+      - img "Codex"
+      - img "Antigravity"
+      - time: 9d ago
+    - listitem:
+      - checkbox "notes ~/code/notes" [checked]
+      - text: notes ~/code/notes
+      - img "Codex"
+      - time: 21d ago
+    - listitem:
+      - checkbox "legacy-importer ~/code/legacy-importer"
+      - text: legacy-importer ~/code/legacy-importer github.com/acme/legacy-importer
+      - img "OpenCode"
+      - time: 64d ago
+    - listitem:
+      - checkbox "scratch ~/code/scratch"
+      - text: scratch ~/code/scratch
+      - img "Antigravity"
+      - text: unknown
+  - paragraph:
+    - button "Clear selection"
+  - button "Already added (1)"
+  - list "What each agent's history gave":
+    - listitem: "OpenCode: 4 found·"
+    - listitem: "Claude Code: 2 found·"
+    - listitem: "Codex: 2 found·"
+    - listitem: "Antigravity: 2 found·"
+    - listitem: "GitHub Copilot: no history on this computer·"
+    - listitem: ": history could not be read (permission denied)·"
+    - listitem: 2 on other drives, not read
+  - button "Choose a folder"
+  - button "Add 4 projects"

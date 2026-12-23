@@ -51,7 +51,6 @@ export const APP_COMMANDS: {
 	description: string;
 	needs?: "thread" | "compact";
 }[] = [
-	{ name: "report", description: "Ends in a report" },
 	{ name: "ask", description: "Ends in an answer" },
 	{
 		name: "compact",
@@ -93,8 +92,6 @@ export const agentCommandsKey = (harness: string) =>
 interface Resolved {
 	threadId: string | null;
 	repositoryId: string | null;
-	incidentId: string | null;
-	serviceId: string | null;
 	root: string | null;
 	/** The thread's agent, or the new thread's chosen one. */
 	harness: string | null;
@@ -151,7 +148,6 @@ export class ReferencesService {
 		const base: ReferenceContext = {
 			...(ctx.threadId ? { threadId: ctx.threadId } : {}),
 			...(ctx.repositoryId ? { repositoryId: ctx.repositoryId } : {}),
-			...(ctx.incidentId ? { incidentId: ctx.incidentId } : {}),
 			root: ctx.root,
 			kinds,
 			limit: input.limit,
@@ -259,14 +255,12 @@ export class ReferencesService {
 		const at = {
 			threadId: ctx.threadId,
 			root: ctx.root,
-			incidentId: ctx.incidentId,
 			repositoryId: ctx.repositoryId,
-			serviceId: ctx.serviceId,
 		};
 		const out: ReferenceSnapshot[] = [];
 		for (const ref of refs) {
 			if (ref.kind === "command") continue;
-			// Several sources serve one kind (stored and live alerts): the first that knows the id answers.
+			// Several sources may serve one kind: the first that knows the id answers.
 			let snap: ReferenceSnapshot | null = null;
 			for (const provider of this.providers.filter((p) =>
 				p.kinds.includes(ref.kind),
@@ -510,8 +504,6 @@ export class ReferencesService {
 		const empty: Resolved = {
 			threadId: null,
 			repositoryId: null,
-			incidentId: null,
-			serviceId: null,
 			root: null,
 			harness: null,
 			commands: { list: [], fromLastRun: false },
@@ -533,9 +525,7 @@ export class ReferencesService {
 				where: { id },
 				select: {
 					id: true,
-					incidentId: true,
 					repositoryId: true,
-					serviceId: true,
 					workspace: true,
 					harness: true,
 					agentCommands: true,
@@ -557,8 +547,6 @@ export class ReferencesService {
 			return {
 				threadId: run.id,
 				repositoryId: run.repositoryId,
-				incidentId: run.incidentId,
-				serviceId: run.serviceId,
 				root,
 				harness: run.harness,
 				commands,
@@ -576,10 +564,6 @@ export class ReferencesService {
 				root: repo?.sourceKind === "folder" ? repo.url : null,
 			};
 		}
-		if (scope?.startsWith("new:incident:"))
-			return { ...fresh, incidentId: idAfter(scope, "new:incident:") };
-		if (scope?.startsWith("new:service:"))
-			return { ...fresh, serviceId: idAfter(scope, "new:service:") };
 		return fresh;
 	}
 

@@ -1,0 +1,20 @@
+- heading "PrismaLens tool row, folded and open" [level=2]
+- list:
+  - listitem:
+    - 'button /Watching PR #\d+ Watching until its checks finish [\d,.]+[hmsp]+/'
+    - paragraph: "/prId: \\d+ · until: checks/"
+  - listitem:
+    - 'button /Watching PR #\d+ Watching until its checks finish [\d,.]+[hmsp]+/ [expanded]'
+    - paragraph: "/prId: \\d+ · until: checks/"
+    - text: $
+    - code: pl_pr_watch
+    - button "Copy command"
+    - text: "/\\{\"prId\":\"\\d+\",\"until\":\"checks\"\\}/"
+    - button "Copy input"
+    - text: /Watching until its checks finish \(\d+ hours at most\)\./
+    - button "Wrap lines"
+    - button "Copy output"
+  - listitem:
+    - 'button /Failed Failed rg -n "index" services\/api Error: connection refused \(\d+\) [\d,.]+[hmsp]+/':
+      - img "Failed"
+      - text: ""

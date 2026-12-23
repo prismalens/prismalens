@@ -567,10 +567,8 @@ ok("/health 200");
 // used to count is not (PR #394). An unregistered path answers the JSON 404
 // asserted below, so a module missing from `AppModule` reports itself by name.
 const BOOT_ROUTES = [
-	"/api/incidents",
 	"/api/thread-records",
-	"/api/services",
-	"/api/events",
+	"/api/repositories",
 	"/api/integrations",
 ];
 const unregistered = [];

@@ -4,6 +4,7 @@
 import { MoreHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import type { StatusVocab } from "@/registry/status-words";
 import { fact } from "./fact";
 import { ContextMenu, Menu, type MenuEntry } from "./Menu";
 import { Status, type StatusKind } from "./Status";
@@ -21,6 +22,7 @@ export function ListCard({
 	title,
 	status,
 	statusWord,
+	statusVocab,
 	meta,
 	detail,
 	footer,
@@ -37,6 +39,8 @@ export function ListCard({
 	status?: StatusKind;
 	/** Overrides the status's own word, e.g. "Usage limit" for limited. */
 	statusWord?: string;
+	/** The list `statusWord` is checked against: a schedule run's, an event's. */
+	statusVocab?: StatusVocab | null;
 	meta?: ReactNode;
 	/** Up to two lines under the meta: an answer excerpt or a cause in words. */
 	detail?: ReactNode;
@@ -103,7 +107,12 @@ export function ListCard({
 				{(status || meta) && (
 					<div className="flex min-w-0 items-center gap-1.5 text-meta text-text-2">
 						{status && (
-							<Status kind={status} word={statusWord} className="shrink-0" />
+							<Status
+								kind={status}
+								word={statusWord}
+								vocab={statusVocab}
+								className="shrink-0"
+							/>
 						)}
 						{status && meta && (
 							<span aria-hidden className="text-text-3">

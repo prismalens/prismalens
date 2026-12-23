@@ -11,6 +11,7 @@
  */
 
 import { execFileSync } from "node:child_process";
+import { EventEmitter } from "node:events";
 import {
 	appendFileSync,
 	existsSync,
@@ -24,7 +25,11 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { acquireBrowserLock, homeTree } from "@prismalens/config";
+import {
+	acquireBrowserLock,
+	DESKTOP_BROWSER,
+	homeTree,
+} from "@prismalens/config";
 import {
 	app,
 	BrowserWindow,
@@ -34,7 +39,11 @@ import {
 	shell,
 	webContents,
 } from "electron";
-import { attachBrowser, guardAppWindow } from "../dist/browser-pane.js";
+import {
+	attachBrowser,
+	guardAppWindow,
+	serveBrowser,
+} from "../dist/browser-pane.js";
 import {
 	flushBrowserSession,
 	prepareBrowserSession,
@@ -276,6 +285,19 @@ async function main() {
 	});
 	guardAppWindow(win, () => base);
 	attachBrowser(win, () => base, true);
+	// The backend's end of the IPC: what it hears, and the one tab these claims use (#1411).
+	const heard = [];
+	const backend = Object.assign(new EventEmitter(), {
+		connected: true,
+		send: (event) => heard.push(event),
+	});
+	serveBrowser(backend);
+	const tell = (command) =>
+		backend.emit("message", { kind: DESKTOP_BROWSER, ...command });
+	let tab = null;
+	let serial = 0;
+	const last = (type) =>
+		heard.findLast((e) => e.type === type && e.tab === tab) ?? null;
 	// Registered after the guard, so it sees each attach as the guard left it.
 	const attachEvents = [];
 	win.webContents.on("will-attach-webview", (event, _prefs, params) => {
@@ -294,32 +316,43 @@ async function main() {
 	};
 	const bridged = await win.webContents.executeJavaScript(
 		`(() => { const b = window.prismalensDesktop.browser;
-		window.__s = []; window.__tokens = []; window.__left = 0;
-		b.onState((s) => window.__s.push(s));
-		if (typeof b.onLeave === "function") b.onLeave(() => window.__left++);
-		if (typeof b.onGuest !== "function") return false;
-		b.onGuest((token) => {
+		window.__tokens = []; window.__left = 0;
+		b.onLeave(() => window.__left++);
+		if (typeof b.onGuests !== "function") return false;
+		window.__mount = () => b.onGuests((list) => {
+			const token = list.at(-1)?.token ?? null;
 			window.__tokens.push(token);
 			const old = document.querySelector("webview[data-guest]");
-			if (token && old?.getAttribute("src") === "about:blank#" + token) return;
+			if (token && old?.dataset.guest === token) return;
 			old?.remove();
 			if (!token || window.__hold) return;
 			const w = document.createElement("webview");
-			w.dataset.guest = "";
+			w.dataset.guest = token;
 			for (const [k, v] of Object.entries(${JSON.stringify(hostile)})) w.setAttribute(k, v);
 			w.setAttribute("src", "about:blank#" + token);
 			w.style.cssText = "display:flex;width:600px;height:400px";
 			document.body.append(w);
 		});
+		window.__off = window.__mount();
 		return true; })()`,
 	);
 	check("the local window's bridge offers a guest", bridged === true, bridged);
 	if (!bridged) return finish();
 
 	const app$ = (code) => win.webContents.executeJavaScript(code);
-	const state = () => app$("window.__s.at(-1)");
-	const open = (url) =>
-		app$(`window.prismalensDesktop.browser.open(${JSON.stringify(url)})`);
+	const state = () => {
+		const page = last("page");
+		return page && { url: page.url, ...page.guest };
+	};
+	const start = () => {
+		tab = `tab-${++serial}`;
+		tell({ type: "open", tab, owner: "human" });
+	};
+	const open = async (url) => {
+		if (!tab) start();
+		await until(() => last("attached"));
+		tell({ type: "navigate", tab, to: url });
+	};
 	let guest;
 	const go = async (url) => {
 		await open(url);
@@ -399,8 +432,8 @@ async function main() {
 		{ storagePath: guest.session.getStoragePath(), profile },
 	);
 	check(
-		"a profile this instance holds is not called temporary, and the state says if it is focused",
-		opened?.temporary === null && typeof opened?.focused === "boolean",
+		"a profile this instance holds is not called temporary",
+		opened?.temporary === null,
 		opened,
 	);
 	check(
@@ -578,14 +611,14 @@ async function main() {
 	// it, keep the token, and then attach a clean webview carrying that same token. The
 	// observer above reads the real will-attach-webview event, so no timer decides denial.
 	const mint = async () => {
-		await app$("window.prismalensDesktop.browser.go('clear')");
+		tell({ type: "close", tab });
 		await until(
 			async () =>
 				guests().length === 0 &&
 				(await app$("window.__tokens.at(-1)")) === null,
 		);
 		await app$("window.__hold = true");
-		await open(`${base}/page`);
+		start();
 		await until(async () => !!(await app$("window.__tokens.at(-1)")));
 		return app$("window.__tokens.at(-1)");
 	};
@@ -613,11 +646,12 @@ async function main() {
 			`document.querySelectorAll("webview:not([data-guest])").forEach((w) => w.remove())`,
 		);
 		await app$(
-			`(() => { const w = document.createElement("webview"); w.dataset.guest = "";
+			`(() => { const w = document.createElement("webview"); w.dataset.guest = ${JSON.stringify(token)};
 			w.setAttribute("src", "about:blank#" + ${JSON.stringify(token)});
 			w.style.cssText = "display:flex;width:600px;height:400px";
 			document.body.append(w); })()`,
 		);
+		await open(`${base}/page`);
 		const clean = await until(
 			() =>
 				attachEvents.length > mark + 1 &&
@@ -662,12 +696,11 @@ async function main() {
 		guest.getURL(),
 	);
 
-	await app$("window.__s=[]");
 	await open("javascript:alert(1)");
 	await wait(300);
 	const refused = await state();
 	check(
-		"the bridge refuses javascript: and says so",
+		"a javascript: address is refused and said",
 		refused?.refused === "javascript:alert(1)" && guest.getURL() === before,
 		refused,
 	);
@@ -709,14 +742,14 @@ async function main() {
 	check("a good navigation clears the refusal", after?.refused === null, after);
 
 	await tryInGuest(`window.open(${JSON.stringify(`${base}/popup`)})`);
-	const blocked = await state();
+	const popup = last("popup");
 	check(
-		"a popup opens nowhere and is named for the user (#977 OBJ-019)",
+		"a popup opens no window and its address goes to the backend, as a tab of the thread (#1411)",
 		BrowserWindow.getAllWindows().length === 1 &&
 			guest.getURL() === before &&
 			!seen.some((s) => s.url === "/popup") &&
-			blocked?.popup === `${base}/popup`,
-		{ windows: BrowserWindow.getAllWindows().length, blocked },
+			popup?.url === `${base}/popup`,
+		{ windows: BrowserWindow.getAllWindows().length, popup },
 	);
 
 	// tel: and someapp: are not hosts: a page's link or its server's redirect to one is refused (#977 OBJ-017).
@@ -816,30 +849,31 @@ async function main() {
 		{ once, twice: await left() },
 	);
 
-	await app$(`window.__s=[]; window.prismalensDesktop.browser.go("state")`);
-	await wait(300);
-	const asked = await state();
+	const current = await app$("window.__tokens.at(-1)");
+	await app$(
+		"window.__tokens = []; window.__off(); window.__off = window.__mount(); 0",
+	);
+	await until(async () => (await app$("window.__tokens.length")) > 0);
+	const asked = await app$("window.__tokens.at(-1)");
 	check(
-		"a panel that mounts again can ask where the guest is",
-		asked?.url === `${base}/form`,
-		asked,
+		"a guest layer that mounts again is told the guest it holds, which keeps its page",
+		asked === current &&
+			guests().length === 1 &&
+			guest.getURL() === `${base}/form`,
+		{ asked, current, url: guest.getURL() },
 	);
 
-	// A page that guards against leaving, with the user's activation: clear still ends it (#977 OBJ-021).
+	// A page that guards against leaving, with the user's activation: closing the tab still ends it (#977 OBJ-021).
 	await go(`${base}/unsaved`);
 	await inGuest(
 		`window.addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }); 1`,
 		true,
 	);
 	const old = guest;
-	await app$(`window.__s=[]; window.prismalensDesktop.browser.go("clear")`);
-	// Guest destruction can precede delivery of both clear events to the renderer.
+	tell({ type: "close", tab });
 	await until(
 		async () =>
-			old.isDestroyed() &&
-			(await app$(
-				"window.__tokens.at(-1) === null && window.__s.at(-1) === null",
-			)),
+			old.isDestroyed() && (await app$("window.__tokens.at(-1) === null")),
 	);
 	const cleared = {
 		destroyed: old.isDestroyed(),
@@ -847,14 +881,14 @@ async function main() {
 		webviews: await app$(
 			`document.querySelectorAll("webview[data-guest]").length`,
 		),
-		state: await state(),
+		detached: !!last("detached"),
 	};
 	check(
-		"leaving a run ends its page, even one that asks to stay (#977 OBJ-012, OBJ-021)",
+		"closing a tab ends its page, even one that asks to stay (#977 OBJ-012, OBJ-021)",
 		cleared.destroyed &&
 			cleared.token === null &&
 			cleared.webviews === 0 &&
-			cleared.state === null,
+			cleared.detached,
 		cleared,
 	);
 

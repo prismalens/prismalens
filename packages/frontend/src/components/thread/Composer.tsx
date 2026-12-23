@@ -90,6 +90,7 @@ import {
 	usePersistedState,
 	writeStored,
 } from "@/hooks/use-persisted-state";
+import { levelsOffered } from "@/lib/access-levels";
 import { agentFacts as factsOf } from "@/lib/agent-facts";
 import { ratingNotice } from "@/lib/agent-rating";
 import { useCompactThread } from "@/lib/api/hooks/use-investigations-orpc";
@@ -318,6 +319,8 @@ export interface ComposerProps {
 	onFilesChange?: (files: File[]) => void;
 	/** Kept current with what is in the box. */
 	boxRef?: MutableRefObject<ComposerSend | null>;
+	/** Sends what is in the box, for a page's own answer to a refused send. */
+	sendRef?: MutableRefObject<(() => Promise<void>) | null>;
 	/** Access is shown read-only with this reason; the agent chips stay live. */
 	accessHint?: string;
 	/** Offer only modes a level maps to: the host stores a level alone (a schedule). */
@@ -536,7 +539,7 @@ function connectHint(url: string): string {
 	if (host === "github.com") return "Connect GitHub to preview";
 	if (host === "gitlab.com") return "Connect GitLab to preview";
 	if (host === "bitbucket.org") return "Connect Bitbucket to preview";
-	return "Connect a source to preview";
+	return "Connect a git host to preview";
 }
 
 /**
@@ -608,6 +611,7 @@ export function Composer({
 	initialFiles,
 	onFilesChange,
 	boxRef,
+	sendRef,
 	accessHint,
 	levelModesOnly,
 	scheduled,
@@ -1423,10 +1427,10 @@ export function Composer({
 			setHint(`Permission: ${modeName(harness, next, mapped ?? undefined)}`);
 			return;
 		}
+		const offered = levelsOffered(harness);
 		const next =
-			ACCESS_LEVELS[
-				(ACCESS_LEVELS.indexOf(choice.accessLevel) + 1) % ACCESS_LEVELS.length
-			] ?? "supervised";
+			offered[(offered.indexOf(choice.accessLevel) + 1) % offered.length] ??
+			"supervised";
 		onChoice({ accessLevel: next, agentMode: null });
 		setHint(`Permission: ${ACCESS_LEVEL_LABEL[next]}`);
 	};
@@ -1462,8 +1466,11 @@ export function Composer({
 		editorKit().pickInto(v, trigger, { chip: "ref", ref: hit.ref });
 	};
 
+	// The warning the person chose to run past: another agent's, or a changed one, asks again.
+	const accepted = useRef<string | null>(null);
 	const submit = async (now: boolean, acceptRating = false) => {
 		if (!canSend || (rating?.broken && !acceptRating)) return;
+		accepted.current = rating?.broken ? rating.text : null;
 		const sentDocNow = docNow.current;
 		let sentText = parts.text;
 		let shift = 0;
@@ -1575,6 +1582,12 @@ export function Composer({
 			setSending(false);
 		}
 	};
+
+	useEffect(() => {
+		if (sendRef)
+			sendRef.current = () =>
+				submit(false, !!rating?.broken && accepted.current === rating.text);
+	});
 
 	/** Up on an empty box, then Up and Down through sent messages with their chips (#1101 row 13). */
 	const recallStep = (step: 1 | -1): boolean => {
@@ -2220,7 +2233,7 @@ export function Composer({
 						{hint ?? "Not saved yet"}
 						{hint?.startsWith("Connect") && (
 							<Button variant="text" size="sm" asChild>
-								<Link to="/settings" search={{ tab: "sources" }}>
+								<Link to="/settings" search={{ tab: "gitHosts" }}>
 									Settings
 								</Link>
 							</Button>

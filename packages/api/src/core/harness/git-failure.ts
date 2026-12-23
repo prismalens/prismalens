@@ -166,7 +166,7 @@ export function gitErrorSentence(
 	const label = token.label.replace(/\s+/g, " ");
 	switch (kind) {
 		case "token-expired":
-			return `Token "${label}" has expired. Replace it in Settings → Sources.`;
+			return `Token "${label}" has expired. Replace it in Settings → Git hosts.`;
 		case "token-rejected":
 			return `${host} rejected token "${label}". It was revoked or mistyped; replace it.`;
 		case "no-access":
@@ -206,7 +206,7 @@ export function diagnoseGitFailure(input: DiagnoseInput): GitFailure {
 	)
 		return fail(
 			"token-expired",
-			`Token "${token}" expired on ${formatDay(input.tokenExpiresAt)}. Replace it in Settings → Sources.`,
+			`Token "${token}" expired on ${formatDay(input.tokenExpiresAt)}. Replace it in Settings → Git hosts.`,
 			"replace-token",
 		);
 	if (
@@ -239,7 +239,7 @@ export function diagnoseGitFailure(input: DiagnoseInput): GitFailure {
 	if (source !== "connection" && has(stderr, COULD_NOT_READ_USER))
 		return fail(
 			"no-credential",
-			`No credential for ${host}. Add a Git host token in Settings → Sources, or sign your machine's git in to ${host}.`,
+			`No credential for ${host}. Add a Git host token in Settings → Git hosts, or sign your machine's git in to ${host}.`,
 			"add-credential",
 		);
 	if (source === "machine" && has(stderr, /Host key verification failed/i))

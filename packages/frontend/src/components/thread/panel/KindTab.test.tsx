@@ -148,29 +148,6 @@ describe("KindTab (#1024)", () => {
 		expect(container.textContent).toContain("0 9 * * 1-5 (UTC)");
 	});
 
-	it("renders kind-tab-service with service owner and a dependency", async () => {
-		const context: ThreadContext = {
-			...baseContext,
-			kind: "service",
-			service: {
-				id: "srv-1",
-				name: "Billing Service",
-				tier: "tier-1",
-				owner: "Payment Platform",
-				dependencies: [{ id: "dep-1", name: "auth-service" }],
-			},
-		};
-
-		await act(async () => {
-			root.render(<KindTab context={context} />);
-		});
-
-		const el = container.querySelector('[data-testid="kind-tab-service"]');
-		expect(el).not.toBeNull();
-		expect(container.textContent).toContain("Payment Platform");
-		expect(container.textContent).toContain("auth-service");
-	});
-
 	it("renders kind-tab-project with a script command", async () => {
 		const context: ThreadContext = {
 			...baseContext,

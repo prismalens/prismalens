@@ -4,6 +4,7 @@
 // The agent and model choice without the picker's UI, for rows and lists that only name them.
 import {
 	type AccessLevel,
+	accountStopFor,
 	type HarnessId,
 	modelProvider,
 	preferredModel,
@@ -14,9 +15,11 @@ import {
 import {
 	type AgentInstance,
 	type AxisSource,
+	choosableModels,
 	effectiveAccess,
 	type HarnessSetting,
 	type HarnessStatus,
+	failureLine as stopLine,
 } from "@prismalens/contracts";
 import { useMemo } from "react";
 import { agentFacts } from "@/lib/agent-facts";
@@ -80,6 +83,8 @@ export function forLogin(
 		readiness: login?.readiness,
 		localDefault: login?.localDefault ?? { permission: null },
 		checked: login?.checked ?? null,
+		checking: login?.checking,
+		accountStops: login?.accountStops,
 		providerSignIn: undefined,
 	};
 }
@@ -156,7 +161,7 @@ export function agentCurrentModel(h: HarnessStatus): NamedModel | null {
 	const raw = h.envModel?.model || h.checked?.servedModel || null;
 	if (!raw) return null;
 	if (!isFoldedId(h, raw)) return { id: raw, name: modelName(h, raw) ?? raw };
-	const said = h.models.entries.find((e) => e.id === raw)?.description;
+	const said = choosableModels(h.models).find((e) => e.id === raw)?.description;
 	const name = said ? modelName(h, said) : null;
 	if (!name) return null;
 	const listed = h.models.entries.find(
@@ -180,15 +185,14 @@ export function defaultModel(
 	const preferred = preferredModel(
 		h.id as HarnessId,
 		{ ...h.checked, servedModel: own?.id ?? null },
-		h.models.source === "harness"
-			? h.models.entries.filter((e) => !isAgentDefault(e))
-			: [],
+		choosableModels(h.models).filter((e) => !isAgentDefault(e)),
+		h.accountStops,
 	);
 	if (preferred && preferred !== own?.id)
 		return { id: preferred, name: modelName(h, preferred) ?? preferred };
 	if (own) return own;
 	// A catalogue can label a model, but its first row is not the agent's default.
-	if (h.models.source !== "harness") return null;
+	if (!choosableModels(h.models).length) return null;
 	return firstModel(h);
 }
 
@@ -212,7 +216,9 @@ export function agentModelLabel(
 		agent: effective.label,
 		model:
 			defaultModel(effective, model)?.name ??
-			(needsModelList(effective) ? null : firstModel(effective)?.name) ??
+			(needsModelList(effective) || effective.models.state === "stale"
+				? null
+				: firstModel(effective)?.name) ??
 			"its default model",
 	};
 }
@@ -315,12 +321,24 @@ function checkedModel(
 	return h.providerSignIn ? h.checked?.servedModel : defaultModel(h, null)?.id;
 }
 
+/** The provider account stop a run of `model` would meet again (the agent's own pick when none is named). */
+export function accountStop(h: HarnessStatus, model?: string | null) {
+	return accountStopFor(
+		h.id as HarnessId,
+		h.accountStops,
+		model && !isFoldedId(h, model) ? model : defaultModel(h, null)?.id,
+	);
+}
+
 /** Why an installed agent cannot take a run, in the gate's words; null when it can. */
 export function unreadyReason(
 	h: HarnessStatus,
 	model?: string | null,
 ): string | null {
 	if (!h.installed || !h.checked) return null;
+	const stop = accountStop(h, model);
+	if (stop && h.checked.outcome === "answers-acp")
+		return stopLine(stop, h.label);
 	if (h.checked.outcome === "answers-acp")
 		return providerState(h, model) === "signed-out"
 			? providerSignedOutLine(h.id as HarnessId, checkedModel(h, model))
@@ -349,7 +367,8 @@ export function composerGate(
 	const line = unreadyLine(h, model) ?? undefined;
 	if (!h.installed || h.checked?.outcome !== "answers-acp")
 		return { blockedReason: line };
-	if (providerState(h, model) !== "unchecked") return { warning: line };
+	if (accountStop(h, model) || providerState(h, model) !== "unchecked")
+		return { warning: line };
 	return {
 		warning: `${h.label}: sign-in not checked. Check it in Settings, Agent.`,
 	};

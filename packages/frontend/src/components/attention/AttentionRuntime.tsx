@@ -6,12 +6,11 @@
  * holds this device's foreground lease, keeps the needs-you count for the tab title
  * and the badge, and turns each new event into a toast, a notification or a sound.
  */
-import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
 
 import { useThreadListModel } from "@/components/shell/ThreadList";
-import { client, orpc } from "@/lib/api/orpc-client";
+import { client } from "@/lib/api/orpc-client";
 import {
 	setAttentionToasts,
 	useAttentionToastOwner,
@@ -53,7 +52,6 @@ function permission(): NotificationPermission | "unsupported" {
 
 function usePresence(threadId: string | null) {
 	const visible = useTabFocused();
-	const queryClient = useQueryClient();
 	useEffect(() => {
 		if (!visible) {
 			void client.attention
@@ -63,14 +61,10 @@ function usePresence(threadId: string | null) {
 		}
 		const hold = () =>
 			client.attention.presence({ threadId, visible: true }).catch(() => {});
-		// The first lease is what starts a new away; Home's baseline is read again after it,
-		// so every device shows the same "Since" (#1101 cat 3 item 1).
-		void hold().then(() =>
-			queryClient.invalidateQueries({ queryKey: orpc.attention.away.key() }),
-		);
+		void hold();
 		const t = setInterval(hold, RENEW_MS);
 		return () => clearInterval(t);
-	}, [visible, threadId, queryClient]);
+	}, [visible, threadId]);
 	useEffect(() => {
 		const drop = () =>
 			void client.attention

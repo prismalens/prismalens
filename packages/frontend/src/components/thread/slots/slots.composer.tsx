@@ -95,12 +95,10 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 		},
 		[threadId],
 	);
-	// New thread keeps this thread's subject: its project, its service, or none.
+	// New thread keeps this thread's subject: its project or none.
 	const subject = inv?.repositoryId
 		? { project: inv.repositoryId }
-		: inv?.serviceId
-			? { service: inv.serviceId }
-			: { none: true as const };
+		: { none: true as const };
 	const subjectKey = JSON.stringify(subject);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: subjectKey stands for subject.
 	useEffect(() => {

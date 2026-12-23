@@ -1,0 +1,41 @@
+- 'heading "Settings search: results for model" [level=2]'
+- heading "Results" [level=2]
+- link "Added to the picker":
+  - /url: /settings?tab=models
+- text: Model ids you added beside the agent's own list. Models
+- link "Delegate":
+  - /url: /settings?tab=models#models-use-delegate
+- text: Threads an agent starts; an agent may still name its own. Models
+- link "Favourites":
+  - /url: /settings?tab=models
+- text: Models pinned to the top of the picker. Models
+- link "Hidden from the picker":
+  - /url: /settings?tab=models
+- text: Models left out of the picker. Models
+- link "Default per agent":
+  - /url: /settings?tab=models
+- text: The model each agent uses for a thread you start. Models
+- link "Picker order":
+  - /url: /settings?tab=models
+- text: Your order of an agent's models in the picker. Models
+- link "New thread":
+  - /url: /settings?tab=models#harness-run-row
+- text: The agent and model a thread you start takes. Models
+- link "Organizer":
+  - /url: /settings?tab=models#models-use-organizer
+- text: The thread you start organizes the threads its agent starts, so it runs on New thread. Models
+- link "Thread titles":
+  - /url: /settings?tab=models#models-titles
+- text: The small model that names each new thread, its length and style. Models
+- link "Name new threads":
+  - /url: /settings?tab=models
+- text: A small model names each new thread. Models
+- link "Title writer":
+  - /url: /settings?tab=models
+- text: The model that names threads on each agent. Models
+- link "Open the model list":
+  - /url: /settings?tab=shortcuts#shortcut-model-list
+- text: Keyboard shortcut, fixed. Keyboard shortcuts
+- link "Prices":
+  - /url: /settings?tab=usage#usage-prices
+- text: API prices for models whose agent reports no cost. Usage

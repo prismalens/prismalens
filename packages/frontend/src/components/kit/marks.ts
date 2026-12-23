@@ -173,15 +173,14 @@ export const MARKS = {
 		label: "Branch",
 		tones: { any: "muted" },
 	}),
-	/** Where a thread runs: a service (code with its alerts) or a project (code alone). */
+	/** The project a thread runs on. */
 	place: defineMark({
 		id: "place",
 		fact: "project",
 		icon: FolderGit2,
-		icons: { service: HardDrive, project: FolderGit2 },
 		label: "Place",
-		words: { service: "Service", project: "Project" },
-		tones: { service: "muted", project: "muted" },
+		words: { project: "Project" },
+		tones: { project: "muted" },
 	}),
 	/** Commits a thread's branch holds over its base, never coloured. */
 	commits: defineMark({
@@ -660,14 +659,6 @@ export const MARKS = {
 			resolved: "muted",
 			suppressed: "muted",
 		},
-	}),
-	/** A service's health: the worst open severity; silent is hollow and never green. */
-	health: defineMark({
-		id: "health",
-		icon: CircleCheck,
-		icons: { degraded: CircleAlert, down: OctagonAlert, silent: Circle },
-		label: "Health",
-		tones: { ok: "ok", degraded: "warn", down: "danger", silent: "muted" },
 	}),
 	/** This device's live link to the computer running PrismaLens. */
 	connection: defineMark({

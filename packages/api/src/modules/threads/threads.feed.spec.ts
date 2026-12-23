@@ -20,20 +20,8 @@ let n = 0;
 const uuid = () =>
 	`00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
 
-const incident = (over: Record<string, unknown> = {}) => ({
-	id: uuid(),
-	number: 7,
-	title: "Checkout slow",
-	severity: "high",
-	status: "investigating",
-	closedAt: null,
-	service: { name: "checkout-api", displayName: null },
-	...over,
-});
-
 const run = (over: Record<string, unknown> = {}) => ({
 	id: uuid(),
-	incidentId: null,
 	serviceId: null,
 	scheduleId: null,
 	repositoryId: null,
@@ -56,7 +44,6 @@ const run = (over: Record<string, unknown> = {}) => ({
 	schemaVersion: 1,
 	createdAt: new Date("2026-11-10T11:00:00Z"),
 	updatedAt: new Date("2026-11-10T11:00:00Z"),
-	incident: null,
 	repository: null,
 	service: null,
 	...over,
@@ -97,7 +84,6 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 	const service = () =>
 		new ThreadsService(
 			prisma as never,
-			{} as never,
 			{} as never,
 			{} as never,
 			{} as never,
@@ -162,12 +148,9 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 	});
 
 	it("lists every subject in sections, Needs you first, with counts", async () => {
-		const inc = incident();
 		const ask = run({
 			status: "running",
 			kind: "report",
-			incidentId: inc.id,
-			incident: inc,
 			awaitingApprovalAt: new Date("2026-11-10T11:30:00Z"),
 		});
 		const project = run({
@@ -192,11 +175,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			settled: 1,
 			needsThreads: 1,
 		});
-		expect(feed.units[0]?.incident).toMatchObject({
-			number: 7,
-			severity: "high",
-		});
-		expect(feed.units[0]?.threads[0]?.serviceName).toBe("checkout-api");
+		expect(feed.units[0]?.threads[0]).not.toHaveProperty("serviceName");
 		expect(feed.units[1]?.threads[0]?.projectName).toBe("acme/shop");
 	});
 
@@ -235,7 +214,6 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			{} as never,
 			{} as never,
 			{} as never,
-			{} as never,
 			{ withDrafts: async () => drafts } as never,
 			{} as never,
 			{ rowGlyphs: async () => new Map() } as never,
@@ -248,23 +226,6 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		expect(byId.get(waiting.id)?.hasDraft).toBe(false);
 		expect(byId.get(quiet.id)?.waitingAsk).toBeNull();
 		expect(byId.get(quiet.id)?.hasDraft).toBe(true);
-	});
-
-	it("pages an incident's threads as one unit", async () => {
-		const inc = incident();
-		const a = run({ incidentId: inc.id, incident: inc, kind: "report" });
-		const b = run({ incidentId: inc.id, incident: inc });
-		const c = run({ createdAt: new Date("2026-11-10T10:00:00Z") });
-		feedRows = [a, c, b];
-		const first = await service().feed(query({ limit: 1 }), NOW);
-		expect(first.units).toHaveLength(1);
-		expect(first.units[0]?.threads.map((t) => t.id).sort()).toEqual(
-			[a.id, b.id].sort(),
-		);
-		expect(first.nextCursor).toBe(1);
-		const second = await service().feed(query({ limit: 1, cursor: 1 }), NOW);
-		expect(second.units[0]?.threads.map((t) => t.id)).toEqual([c.id]);
-		expect(second.nextCursor).toBeNull();
 	});
 
 	it("counts the last event as activity, so a settled thread wakes", async () => {
@@ -287,7 +248,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		);
 	});
 
-	it("filters by section and time, and searches titles, names and INC numbers", async () => {
+	it("filters by section and time, and searches titles and names, never an incident", async () => {
 		const quiet = run({ createdAt: new Date("2026-11-01T00:00:00Z") });
 		const fresh = run();
 		feedRows = [fresh, quiet];
@@ -300,19 +261,12 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		);
 		expect(recent.units.map((u) => u.threads[0]?.id)).toEqual([fresh.id]);
 
-		await service().feed(query({ search: "INC-7", kind: "report" }), NOW);
+		await service().feed(query({ search: "INC-7" }), NOW);
 		const where = prisma.investigation.findMany.mock.calls
 			.map((c) => c[0]?.where)
-			.find((w) => w?.kind === "report");
-		expect(where.kind).toBe("report");
+			.find((w) => w?.OR?.some((o: { title?: unknown }) => o.title));
 		expect(where.OR).toContainEqual({ title: { contains: "INC-7" } });
-		expect(where.OR).toContainEqual({
-			incident: {
-				is: {
-					OR: [{ title: { contains: "INC-7" } }, { number: 7 }],
-				},
-			},
-		});
+		expect(where.OR.filter((o: object) => "incident" in o)).toEqual([]);
 	});
 
 	it("reads the quiet days from settings, defaulting to 7", async () => {
@@ -398,7 +352,6 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 	it("reports a conflict, not success, when every read-state write loses its race", async () => {
 		const id = uuid();
 		prisma.investigation.findUnique.mockResolvedValue({
-			incidentId: null,
 			updatedAt: new Date("2026-01-01T00:00:00Z"),
 		});
 		prisma.investigation.findMany.mockResolvedValue([{ id, settledAt: null, lastActivityAt: null, updatedAt: new Date(), teardownAt: null }]);
@@ -413,7 +366,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		expect(prisma.prWatch.deleteMany).not.toHaveBeenCalled();
 	});
 
-	it("settles an incident's whole block, and undoes it", async () => {
+	it("settles a whole block, and undoes it", async () => {
 		const ids = [uuid(), uuid()];
 		const stamp = new Date("2026-01-01T00:00:00Z");
 		lifecycle.block.mockResolvedValue(ids);
@@ -466,13 +419,12 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		});
 	});
 
-	it("Undo puts each thread of an incident block back as it was, an earlier Settle included", async () => {
-		const inc = uuid();
+	it("Undo puts each thread of a block back as it was, an earlier Settle included", async () => {
 		const earlier = new Date("2020-01-01T08:00:00Z");
 		const stamp = new Date("2026-01-01T00:00:00Z");
 		const rows = [
-			{ id: uuid(), incidentId: inc, settledAt: earlier, teardownAt: null as Date | null },
-			{ id: uuid(), incidentId: inc, settledAt: null as Date | null, teardownAt: null as Date | null },
+			{ id: uuid(), settledAt: earlier, teardownAt: null as Date | null },
+			{ id: uuid(), settledAt: null as Date | null, teardownAt: null as Date | null },
 		];
 		lifecycle.block.mockResolvedValue(rows.map((r) => r.id));
 		lifecycle.descendants.mockResolvedValue([]);
@@ -656,10 +608,9 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		expect(feed.units[0]?.threads[0]?.latestText).toBe("Reading retry.ts");
 	});
 
-	it("a live row carries its branch's commit count, a settled one none, and an incident unit its alert count", async () => {
+	it("a live row carries its branch's commit count, a settled one none", async () => {
 		const workspace = JSON.stringify({ layout: "single", cwd: "/work/fix", repos: [] });
-		const inc = incident({ alertCount: 4 });
-		const live = run({ status: "running", workspace, incidentId: inc.id, incident: inc });
+		const live = run({ status: "running", workspace });
 		const settled = run({ workspace, settledAt: new Date("2026-11-10T11:30:00Z") });
 		feedRows = [live, settled];
 		commits.calls = [];
@@ -668,6 +619,5 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		expect(rows.find((t) => t.id === live.id)?.commits).toBe(3);
 		expect(rows.find((t) => t.id === settled.id)?.commits).toBeNull();
 		expect(commits.calls).toHaveLength(1);
-		expect(feed.units.find((u) => u.incident)?.incident?.alertCount).toBe(4);
 	});
 });

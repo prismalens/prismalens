@@ -10,7 +10,7 @@ import { github } from "./github.js";
 import { gitlab } from "./gitlab.js";
 
 const req = (impl: typeof fetch, base: string) =>
-	sourceRequestFn(base, { ok: true, credential: { kind: "none" } }, {
+	sourceRequestFn(base, { kind: "none" }, {
 		fetchImpl: impl,
 		maxRedirects: 0,
 		maxBytes: 1024 * 1024,

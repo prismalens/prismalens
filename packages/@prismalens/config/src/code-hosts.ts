@@ -25,7 +25,7 @@ export type CodeHostMember =
 		? M
 		: never;
 
-/** Every code host the app offers, in declared order: Sources and Add project list exactly these. */
+/** Every code host the app offers, in declared order: Git hosts and Add project list exactly these. */
 export const CODE_HOSTS: readonly CodeHostDef[] = codeHosts();
 
 /** The code host `host` belongs to; a host no member names is self-managed GitLab. */

@@ -77,7 +77,10 @@ export async function main({
 		);
 	}
 	const tgz = findTarball(argv[2], env);
-	const app = await guard.adopt(await openTarget({ ...config, tgz }, log));
+	// Its journeys start reports from schedules, which only the owner creates.
+	const app = await guard.adopt(
+		await openTarget({ ...config, tgz, operator: true }, log),
+	);
 	/** @type {Map<string, string[]>} */
 	const ran = new Map();
 	let failure;

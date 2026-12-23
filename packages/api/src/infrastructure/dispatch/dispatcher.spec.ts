@@ -99,10 +99,8 @@ function job(n: number, over: { kind?: string; harness?: string } = {}): JobFiel
 		id: `job-${n}`,
 		kind: over.kind ?? "thread-run",
 		investigationId: `inv-${n}`,
-		incidentId: `inc-${n}`,
 		payload: JSON.stringify({
 			investigationId: `inv-${n}`,
-			incidentId: `inc-${n}`,
 			...(over.harness ? { harness: over.harness } : {}),
 		}),
 		priority: 3,
@@ -132,8 +130,8 @@ function controllableRunner() {
 		return {
 			done,
 			cancel: () => cancelled.push(j.id),
-			message: (text, mode) => {
-				messages.push(`${mode}:${text}`);
+			message: (said, mode) => {
+				messages.push(`${mode}:${said.text}`);
 				return mode === "now" ? "sent" : "queued";
 			},
 			answer: (askId, answer) => {
@@ -351,7 +349,7 @@ describe("Dispatcher", () => {
 			await dispatcher.tick();
 			const answers: Array<string | null> = [];
 			bus.publish(runMessageTopic("inv-1"), {
-				text: "check the TTL",
+				said: { text: "check the TTL", origin: { kind: "person" } },
 				mode: "now",
 				reply: (s: string | null) => answers.push(s),
 			});

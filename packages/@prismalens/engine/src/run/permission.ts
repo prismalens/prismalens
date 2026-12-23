@@ -16,6 +16,8 @@ import {
  */
 import * as clock from "../clock.js";
 import {
+	fileChangeInside,
+	namesCredential,
 	type ReviewedAction,
 	reviewedByRules,
 	type ThreadFolder,
@@ -152,7 +154,6 @@ export const unattendedPolicy: PermissionPolicy = (req) =>
 	);
 
 const READS = new Set(["read", "search"]);
-const FILE_CHANGES = new Set(["edit", "delete", "move"]);
 
 /** The agent's allow option as PrismaLens's own answer; the card when it offered none. */
 function allowed(
@@ -331,6 +332,8 @@ export interface LevelState {
 	level: AccessLevel;
 	/** Null when none can act; Auto then asks. */
 	reviewer: AutoReviewer | null;
+	/** The run's workspace and chosen folders; without it Auto-accept edits asks. */
+	folder?: ThreadFolder;
 	unattended?: boolean;
 	waitForAsks?: boolean;
 }
@@ -352,17 +355,19 @@ const isMcpCall = (a: ReviewedAction & { _meta?: unknown }): boolean => {
 };
 
 /**
- * The level's own verdict on an action: reads and searches run; with nobody there the rest is
- * refused; Wait for me and Ask always ask; Auto-accept edits allows file changes; Auto allows
- * what its reviewer passes, never what it does not know; Full access allows.
+ * The level's own verdict on an action: reads and searches run unless they name a credential
+ * file; with nobody there the rest is refused; Wait for me and Ask always ask; Auto-accept
+ * edits allows file changes inside the folder; Auto allows what its reviewer passes; Full access allows.
  */
 export function levelVerdict(
 	state: LevelState,
 	action: ReviewedAction & { _meta?: unknown },
 ): LevelVerdict {
 	const { kind } = action;
-	if (kind && READS.has(kind)) return { verdict: "allow" };
+	const read = !!kind && READS.has(kind);
+	if (read && !namesCredential(action)) return { verdict: "allow" };
 	if (state.unattended) return { verdict: "refuse", why: "unattended" };
+	if (read) return { verdict: "ask", why: "credential" };
 	if (state.waitForAsks) return { verdict: "ask", why: "wait_for_me" };
 	switch (state.level) {
 		case "full-access":
@@ -375,7 +380,7 @@ export function levelVerdict(
 				? { verdict: "allow" }
 				: { verdict: "ask", why: "auto_passed_on" };
 		case "auto-edits":
-			return kind && FILE_CHANGES.has(kind)
+			return state.folder && fileChangeInside(action, state.folder)
 				? { verdict: "allow" }
 				: { verdict: "ask", why: "not_an_edit" };
 		case "supervised":
@@ -399,6 +404,8 @@ export function levelPolicy(
 		gateway?: GatewayAsks;
 		/** Who reviews at Auto now, read at each ask: the session can reach another mode than asked. */
 		reviewer?: () => AutoReviewer;
+		/** The workspace and chosen folders Auto-accept edits may change, read at each ask. */
+		folder?: () => ThreadFolder;
 		/** Asks a person allowed always on this schedule; matched on kind and title exactly (#1020). */
 		remembered?: readonly RememberedAsk[];
 	} = {},
@@ -414,6 +421,7 @@ export function levelPolicy(
 			{
 				level,
 				reviewer: opts.reviewer?.() ?? null,
+				...(opts.folder ? { folder: opts.folder() } : {}),
 				unattended: opts.unattended,
 				waitForAsks: opts.waitForAsks,
 			},

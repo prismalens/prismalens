@@ -1,0 +1,17 @@
+- 'heading "What became of a question: chosen, Other, superseded, not answered" [level=2]'
+- text: You chose an option
+- log:
+  - list:
+    - listitem: You chose us-east-2 · sent to the agent
+- text: You wrote your own answer
+- log:
+  - list:
+    - listitem: "You chose Other: use the replica in eu-west-1 · sent to the agent"
+- text: Replaced by an edit
+- log:
+  - list:
+    - listitem: Superseded by an edit
+- text: Cut off by a restart
+- log:
+  - list:
+    - listitem: "Not answered: PrismaLens restarted"

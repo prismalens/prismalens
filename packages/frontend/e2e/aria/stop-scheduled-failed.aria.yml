@@ -1,0 +1,4 @@
+- text: "A scheduled run failed and kept no workspace: Retry runs it again"
+- region "Turn failed":
+  - text: /Failed checkout-api answered \d+ on every health probe/
+  - button "Retry"

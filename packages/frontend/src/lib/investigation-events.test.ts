@@ -2,10 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import type { CanonicalEvent } from "@prismalens/contracts";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	queuedMessages,
-	agentStepMessage,
 	deriveStreamView,
 	deriveTranscript,
 	latestAgentText,
@@ -15,19 +14,10 @@ import {
 } from "./investigation-events";
 import { formatClock } from "./format-time";
 import walk8 from "./__fixtures__/walk8-report-drafts.json";
-import { loadThreadSchemas } from "./thread-schemas-load";
-
-// The report schema loads apart from the page since this branch's #1130 split; these cases
-// assert the checked behaviour, so it is loaded first.
-beforeAll(() => loadThreadSchemas());
 
 const RUN_ID = "00000000-0000-0000-0000-000000000001";
 
-/**
- * A report the contract actually accepts. The fixtures here used to be
- * `{summary, hypotheses}` — which `InvestigationReportSchema` rejects, and
- * which is precisely the shape the old duck-typed check hid by mistake.
- */
+/** A retired report as an old transcript holds it. */
 const VALID_REPORT = {
 	summary: "pool saturated",
 	rootCause: null,
@@ -52,24 +42,6 @@ function agentStep(branchId: string, seq: number, text: string): CanonicalEvent 
 	};
 }
 
-function report(seq: number): CanonicalEvent {
-	return {
-		kind: "report",
-		runId: RUN_ID,
-		seq,
-		ts: "2026-08-22T00:00:00Z",
-		report: {
-			summary: "checkout-api saturated its connection pool",
-			rootCause: null,
-			rootCauseCategory: null,
-			hypotheses: [],
-			ruledOut: [],
-			coverage: { queried: [], notQueried: [] },
-			nextSteps: [],
-		},
-	};
-}
-
 describe("deriveStreamView", () => {
 	it("treats no events as a single flat, empty list", () => {
 		const view = deriveStreamView([]);
@@ -78,16 +50,16 @@ describe("deriveStreamView", () => {
 		expect(view.flatRows).toEqual([]);
 	});
 
-	it("renders one 'root' branch flat, report row last", () => {
+	it("renders one 'root' branch flat", () => {
 		const view = deriveStreamView([
 			agentStep("root", 0, "Mapping services"),
-			report(1),
+			agentStep("root", 1, "Reading the pool"),
 		]);
 
 		expect(view.isMultiBranch).toBe(false);
 		expect(view.flatRows.map((row) => row.message)).toEqual([
 			"Mapping services",
-			"Report ready",
+			"Reading the pool",
 		]);
 	});
 
@@ -115,7 +87,6 @@ describe("deriveStreamView", () => {
 		const view = deriveStreamView([
 			agentStep("b0", 0, "Mapping services"),
 			agentStep("b1", 0, "Correlating deploys"),
-			report(1),
 		]);
 
 		expect(view.isMultiBranch).toBe(true);
@@ -124,37 +95,70 @@ describe("deriveStreamView", () => {
 			"b0",
 			"b1",
 		]);
-		expect(view.reportRows.map((row) => row.message)).toEqual(["Report ready"]);
 	});
 
-	it("names the drafted report instead of printing its JSON, fenced or bare", () => {
+	it("folds a retired report's JSON, fenced or bare, leaving no text", () => {
 		const json = JSON.stringify(VALID_REPORT);
-		const view = deriveStreamView([
-			agentStep("main", 1, "Reading the workers next."),
-			agentStep("main", 2, json),
-			agentStep("main", 3, `\`\`\`json\n${json}\n\`\`\``),
+		const items = deriveTranscript([
+			agentStep("main", 1, json),
+			agentStep("main", 2, `\`\`\`json\n${json}\n\`\`\``),
 		]);
-		expect(view.flatRows.map((row) => row.message)).toEqual([
-			"Reading the workers next.",
-			"Report drafted",
-			"Report drafted",
+		expect(items).toEqual([
+			{ kind: "prose", key: "main-1", text: "", at: "2026-08-22T00:00:00Z", draft: json },
+			{ kind: "prose", key: "main-2", text: "", at: "2026-08-22T00:00:00Z", draft: json },
 		]);
 	});
 
-	it("names the drafted report when prose precedes its JSON (#659)", () => {
+	it("keeps prose above a retired report's JSON and folds the JSON (#659)", () => {
 		const json = JSON.stringify(VALID_REPORT, null, 2);
-		const view = deriveStreamView([
-			agentStep("main", 1, `The pool ran dry.\n\n\`\`\`json\n${json}\n\`\`\`\n`),
-			agentStep("main", 2, `Final report follows.\n${json}`),
-			agentStep("main", 3, "Checked {config} and ```bash\nls\n``` output."),
-			report(4),
+		const { text, draft } = splitAgentText(
+			`The pool ran dry.\n\n\`\`\`json\n${json}\n\`\`\`\n`,
+		);
+		expect(text).toBe("The pool ran dry.");
+		expect(draft).toBe(json);
+	});
+
+	it("folds a retired report's JSON that was cut off mid-block, keeping the prose above it", () => {
+		const cut = '{"summary":"pool saturated","rootCause":"retr';
+		const { text, draft } = splitAgentText(
+			`The pool ran dry.\n\n\`\`\`json\n${cut}`,
+		);
+		expect(text).toBe("The pool ran dry.");
+		expect(draft).toBe(cut);
+	});
+
+	it("folds a cut-off report draft in the transcript, and never takes it as the latest reply", () => {
+		const cut = '{"summary":"pool saturated","rootCause":"retr';
+		const step = agentStep("main", 1, `\`\`\`json\n${cut}`);
+		expect(deriveTranscript([step])).toEqual([
+			{ kind: "prose", key: "main-1", text: "", at: "2026-08-22T00:00:00Z", draft: cut },
 		]);
-		expect(view.flatRows.map((row) => row.message)).toEqual([
-			"Report drafted",
-			"Report drafted",
-			"Checked {config} and ```bash\nls\n``` output.",
-			"Report ready",
+		expect(latestAgentText([step])).toBeNull();
+	});
+
+	it("folds a complete report draft and a cut-off retry in one step, keeping only the prose", () => {
+		const json = JSON.stringify(VALID_REPORT, null, 2);
+		const cut = '{"summary":"pool saturated","rootCause":"retr';
+		const step = agentStep(
+			"main",
+			1,
+			`The pool ran dry.\n\n\`\`\`json\n${json}\n\`\`\`\n\n\`\`\`json\n${cut}`,
+		);
+		expect(deriveTranscript([step])).toEqual([
+			{
+				kind: "prose",
+				key: "main-1",
+				text: "The pool ran dry.",
+				at: "2026-08-22T00:00:00Z",
+				draft: `${json}\n\n${cut}`,
+			},
 		]);
+		expect(latestAgentText([step])).toBe("The pool ran dry.");
+	});
+
+	it("folds a cut-off report draft whatever its field order", () => {
+		const cut = '{"rootCause":null,"summary":"pool satu';
+		expect(splitAgentText(`Answer.\n\`\`\`json\n${cut}`)).toEqual({ text: "Answer.", draft: cut });
 	});
 
 	it("keeps JSON that is not the report visible", () => {
@@ -186,109 +190,6 @@ describe("deriveStreamView", () => {
 			{ kind: "prose", text: "", draft: lookalike },
 			{ kind: "prose", text: "", draft: lookalike },
 		]);
-	});
-
-	/**
-	 * Characterisation, not a regression: `summary` and `hypotheses` are both
-	 * schema-required, so the old check never rejected a real report — it was
-	 * strictly looser than the contract. This pins the other direction shut, so
-	 * a later tightening cannot start printing reports raw.
-	 */
-	it("shows a chat's drafted report as its answer, by the report's summary (#1020)", () => {
-		const json = JSON.stringify(VALID_REPORT);
-		const chat = { status: "completed", live: false, kind: "chat" } as const;
-		const items = deriveTranscript([agentStep("main", 1, json)], { run: chat });
-		expect(items).toContainEqual(
-			expect.objectContaining({ kind: "prose", text: VALID_REPORT.summary }),
-		);
-		const investigation = deriveTranscript([agentStep("main", 1, json)], {
-			run: { status: "completed", live: false },
-		});
-		expect(investigation).toContainEqual(
-			expect.objectContaining({ kind: "line", text: "Report drafted" }),
-		);
-	});
-
-	it("hides a real report that omits every optional field", () => {
-		const json = JSON.stringify(VALID_REPORT);
-		const view = deriveStreamView([agentStep("main", 1, json)]);
-		expect(view.flatRows.map((row) => row.message)).toEqual(["Report drafted"]);
-	});
-
-	it("hides a report carrying the host-stamped fidelity field too", () => {
-		// `ModelReportSchema` omits `fidelity`; the stamped report has it. One
-		// schema has to accept both, and this is the half the model never writes.
-		// Also characterisation — it guards the choice of schema, not the bug.
-		const json = JSON.stringify({ ...VALID_REPORT, fidelity: null });
-		const view = deriveStreamView([agentStep("main", 1, json)]);
-		expect(view.flatRows.map((row) => row.message)).toEqual(["Report drafted"]);
-	});
-
-	it("hides a fenced report the engine took though an option carries five facts (#673 w7-5)", () => {
-		const report = {
-			...VALID_REPORT,
-			nextSteps: [
-				{
-					title: "Confirm which metric fired the alert",
-					detail: "Read the rule that produced it from Prometheus.",
-					kind: "probe",
-					facts: ["a", "b", "c", "d", "e"],
-				},
-			],
-		};
-		const json = `\`\`\`json\n${JSON.stringify(report, null, 2)}\n\`\`\``;
-		const view = deriveStreamView([agentStep("main", 1, json)]);
-		expect(view.flatRows.map((row) => row.message)).toEqual(["Report drafted"]);
-	});
-
-	/**
-	 * A bare fragment is SHOWN: it is indistinguishable from prose starting
-	 * with `{`. A message sent mid-turn does cut a report off, though, and an
-	 * unclosed ```json block opening with "summary" reads as one line (#673 walk 4).
-	 */
-	it("shows a bare report fragment and names a cut-off fenced one", () => {
-		const whole = JSON.stringify(VALID_REPORT, null, 2);
-		const head = whole.slice(0, Math.floor(whole.length / 2));
-		const view = deriveStreamView([
-			agentStep("main", 1, head),
-			agentStep("main", 2, `\`\`\`json\n${head}`),
-		]);
-		expect(view.flatRows.map((row) => row.message)).toEqual([
-			head,
-			"Report draft cut off",
-		]);
-	});
-
-	it("hides the report once the final chunk completes it", () => {
-		const whole = JSON.stringify(VALID_REPORT, null, 2);
-		const view = deriveStreamView([
-			agentStep("main", 1, whole.slice(0, 20)),
-			agentStep("main", 2, whole),
-		]);
-		expect(view.flatRows.map((row) => row.message)).toEqual([
-			whole.slice(0, 20),
-			"Report drafted",
-		]);
-	});
-
-	it("hides a fenced report with CRLF line endings", () => {
-		const json = JSON.stringify(VALID_REPORT);
-		const view = deriveStreamView([
-			agentStep("main", 1, `Done.\r\n\`\`\`json\r\n${json}\r\n\`\`\`\r\n`),
-		]);
-		expect(view.flatRows.map((row) => row.message)).toEqual(["Report drafted"]);
-	});
-
-	it("hides a fenced report whose strings contain a backtick fence", () => {
-		const json = JSON.stringify(
-			{ ...VALID_REPORT, summary: "ran ```kubectl get pods``` twice" },
-			null,
-			2,
-		);
-		const view = deriveStreamView([
-			agentStep("main", 1, `Done.\n\`\`\`json\n${json}\n\`\`\``),
-		]);
-		expect(view.flatRows.map((row) => row.message)).toEqual(["Report drafted"]);
 	});
 
 	// The badge only ever prints "N branches", so N is never 1.
@@ -325,17 +226,19 @@ describe("report drafts from walk 8 (#673 w8-14)", () => {
 		expect(text).toMatch(/Compare pool-wait time with the p99 .*\.$/);
 	});
 
-	it("reads Run 2 as prose, its draft folded, then Report drafted", () => {
+	it("reads Run 2 as prose with its draft folded, then its report folded", () => {
 		const items = deriveTranscript(
 			[
 				agentStep("main", 1, walk8.run2Answer),
 				agentStep("main", 2, walk8.run2Report),
 			],
 		);
-		expect(items.map((i) => i.kind)).toEqual(["prose", "line"]);
+		expect(items.map((i) => i.kind)).toEqual(["prose", "prose"]);
 		const prose = items[0] as Extract<TranscriptItem, { kind: "prose" }>;
 		expect(prose.draft).toContain('"flaggedContent"');
-		expect(items[1]).toMatchObject({ text: "Report drafted" });
+		expect(items[1]).toMatchObject({ text: "" });
+		const report = items[1] as Extract<TranscriptItem, { kind: "prose" }>;
+		expect(report.draft).toMatch(/^\{\n {2}"summary": "Root cause of BooklogrApiLatencyP99High/);
 	});
 
 	it("a step that is only a draft shows the fold and no text", () => {
@@ -346,94 +249,8 @@ describe("report drafts from walk 8 (#673 w8-14)", () => {
 			],
 		);
 		expect(items[0]).toMatchObject({ kind: "prose", text: "" });
-		expect(items[1]).toMatchObject({ text: "Report drafted" });
+		expect(items[1]).toMatchObject({ kind: "prose", text: "" });
 		expect(latestAgentText([agentStep("main", 1, walk8.run4Draft)])).toBeNull();
-	});
-});
-
-describe("a report cut off mid-block (#673 walk 4)", () => {
-	const walkShape =
-		"```json\n{\n  \"summary\": \"The 'CodexProbe' alert ...\",\n  \"coverage\": {\n    \"queried\": [\n      \"sum(rate(flask_http_request_total{job='booklogr-api',status=~'";
-
-	it("agentStepMessage: the walk shape returns 'Report draft cut off' (#673 walk 4)", () => {
-		expect(agentStepMessage(walkShape)).toBe("Report draft cut off");
-	});
-
-	it("agentStepMessage: prose line followed by an unclosed json block starting with summary returns 'Report draft cut off' (#673 walk 4)", () => {
-		const text = `Working on the report.\n\n\`\`\`json\n{\n  "summary": "The alert fired",\n  "hypotheses": [`;
-		expect(agentStepMessage(text)).toBe("Report draft cut off");
-	});
-
-	it("agentStepMessage: an unclosed bare fence starting with summary returns 'Report draft cut off' (#673 walk 4)", () => {
-		const text = "```\n{\n  \"summary\": \"The alert fired\",\n  \"hypotheses\": [";
-		expect(agentStepMessage(text)).toBe("Report draft cut off");
-	});
-
-	it("agentStepMessage: unclosed json block starting with another key is returned unchanged (#673 walk 4)", () => {
-		const text = "```json\n{\n  \"plan\": \"check the database\",\n  \"steps\": [";
-		expect(agentStepMessage(text)).toBe(text);
-	});
-
-	it("agentStepMessage: an earlier closed summary block does not hide a later cut one (#805)", () => {
-		const text =
-			"```json\n{\n  \"summary\": \"draft one\"\n}\n```\n\nRevised:\n\n```json\n{\n  \"summary\": \"draft two\",\n  \"hypotheses\": [";
-		expect(agentStepMessage(text)).toBe("Report draft cut off");
-	});
-
-	it("agentStepMessage: a closed json block starting with summary that fails schema is returned unchanged (#673 walk 4)", () => {
-		const text = "```json\n{\n  \"summary\": \"just a summary with no other schema fields\"\n}\n```";
-		expect(agentStepMessage(text)).toBe(text);
-	});
-
-	it("deriveTranscript: walk shape followed by operator messages gives a line item and no prose item containing json fence (#673 walk 4)", () => {
-		const events: CanonicalEvent[] = [
-			agentStep("main", 1, walkShape),
-			{
-				kind: "operator_message",
-				runId: RUN_ID,
-				branchId: "main",
-				path: [],
-				seq: 2,
-				label: null,
-				ts: "2026-08-22T00:00:01Z",
-				text: "queued follow-up",
-				mode: "queue",
-				delivered: true,
-			},
-			{
-				kind: "operator_message",
-				runId: RUN_ID,
-				branchId: "main",
-				path: [],
-				seq: 3,
-				label: null,
-				ts: "2026-08-22T00:00:02Z",
-				text: "immediate follow-up",
-				mode: "now",
-				delivered: true,
-			},
-		];
-		const items = deriveTranscript(events, {
-			run: { status: "completed", live: false },
-		});
-		expect(items).toContainEqual(
-			expect.objectContaining({
-				kind: "line",
-				text: "Report draft cut off",
-			}),
-		);
-		const proseWithJson = items.filter(
-			(i) => i.kind === "prose" && i.text.includes("```json"),
-		);
-		expect(proseWithJson).toHaveLength(0);
-	});
-
-	it("latestAgentText: skips a cut-off report step and returns the newest real prose (#673 walk 4)", () => {
-		const events: CanonicalEvent[] = [
-			agentStep("main", 1, "Checked the pool."),
-			agentStep("main", 2, walkShape),
-		];
-		expect(latestAgentText(events)).toBe("Checked the pool.");
 	});
 });
 
@@ -459,6 +276,45 @@ describe("pinnedTo for newer-run line (#673 w27)", () => {
 				],
 			}),
 		).toBe("api@1a2b3c4, worker@5d6e7f8");
+	});
+});
+
+describe("deriveTranscript: a first message that starts again", () => {
+	const said = (seq: number, text: string, delivered: boolean) =>
+		({
+			kind: "operator_message",
+			runId: RUN_ID,
+			branchId: "run",
+			path: [],
+			seq,
+			label: null,
+			ts: "2026-08-22T00:00:00Z",
+			text,
+			mode: "queue",
+			delivered,
+		}) as CanonicalEvent;
+	const sent = (events: CanonicalEvent[]) =>
+		deriveTranscript(events).flatMap((i) =>
+			i.kind === "operator" ? [[i.text, i.state]] : [],
+		);
+
+	it("shows once, as started, when no agent ran before it", () => {
+		expect(sent([said(1, "go", false), said(2, "go", true)])).toEqual([
+			["go", "started"],
+		]);
+	});
+
+	it("keeps an undelivered message that says something else, or that follows an agent's step", () => {
+		expect(sent([said(1, "go", false), said(2, "stop", true)])).toEqual([
+			["go", "not_delivered"],
+			["stop", "delivered"],
+		]);
+		expect(
+			sent([agentStep("run", 1, "Hi"), said(2, "go", false), said(3, "go", true)]),
+		).toEqual([
+			["go", "not_delivered"],
+			["go", "delivered"],
+		]);
 	});
 });
 
@@ -623,6 +479,7 @@ describe("deriveTranscript: handoff record", () => {
 				cause: "limit",
 				harness: "claude-code",
 				model: "opus",
+				modelFrom: "sonnet",
 			},
 			{
 				kind: "message_inbound",
@@ -800,6 +657,7 @@ describe("deriveTranscript: handoff record", () => {
 				cause: "compact",
 				harness: "claude-code",
 				model: "opus",
+				modelFrom: "sonnet",
 			},
 			{
 				kind: "compaction",
@@ -1295,5 +1153,244 @@ describe("deriveTranscript: a set-aside turn leaves no mark in the transcript (#
 		const items = deriveTranscript([agentStep("run", 1, "Refused turn words."), last, aside], live);
 
 		expect(items.at(-1)).toEqual({ kind: "thinking", key: "thinking", since: last.ts });
+	});
+});
+
+describe("deriveTranscript: a quiet session and what the agent got (#1166)", () => {
+	const at = (seq: number) => ({
+		runId: RUN_ID,
+		branchId: "main",
+		path: [] as string[],
+		seq,
+		label: null,
+		ts: `2026-11-17T10:00:${String(seq).padStart(2, "0")}.000Z`,
+	});
+	const opening = (o: Record<string, unknown>) => ({
+		how: "new",
+		cause: "first",
+		harness: "claude-code",
+		model: "opus",
+		...o,
+	});
+	const via = (extra: Record<string, unknown> = {}) => ({
+		harness: "claude-code",
+		model: "opus",
+		accessLevel: null,
+		...extra,
+	});
+	const message = (seq: number, text: string, extra: Record<string, unknown> = {}) =>
+		({
+			kind: "operator_message",
+			...at(seq),
+			text,
+			mode: "queue",
+			delivered: true,
+			...extra,
+		}) as CanonicalEvent;
+	const input = (seq: number, inputId: string, attempt = 1, chars = 2040) =>
+		({
+			kind: "turn_input",
+			...at(seq),
+			inputId,
+			attempt,
+			chars,
+			partKinds: ["text"],
+		}) as CanonicalEvent;
+	const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+	const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+	const ref = (inputId: string, attempt = 1) => ({
+		runId: RUN_ID,
+		inputId,
+		attempt,
+		chars: 2040,
+		recorded: true,
+	});
+
+	it("draws no divider and no input item for a first start then a plain reload, and hands each message its own input", () => {
+		const items = deriveTranscript([
+			message(1, "Read the deploy note", { via: via({ session: opening({}) }) }),
+			input(2, A),
+			agentStep("main", 3, "Read it."),
+			message(4, "And the rollback?", {
+				resumed: [],
+				via: via({ session: opening({ how: "load", cause: "follow_up", replayed: 4 }) }),
+			}),
+			input(5, B),
+		]);
+		expect(items.filter((i) => i.kind === "divider")).toEqual([]);
+		expect(items.filter((i) => i.kind === "input")).toEqual([]);
+		const operators = items.filter((i) => i.kind === "operator");
+		expect(operators.map((o) => [o.text, o.inputs])).toEqual([
+			["Read the deploy note", [ref(A)]],
+			["And the rollback?", [ref(B)]],
+		]);
+	});
+
+	it("appends a retry's second attempt to the same message", () => {
+		const items = deriveTranscript([message(1, "Retry me"), input(2, A, 1), input(3, B, 2)]);
+		const operators = items.filter((i) => i.kind === "operator");
+		expect(operators).toHaveLength(1);
+		expect(operators[0]?.inputs).toEqual([ref(A, 1), ref(B, 2)]);
+		expect(items.filter((i) => i.kind === "input")).toEqual([]);
+	});
+
+	it("keeps a later turn's first prompt apart from the message before it", () => {
+		const items = deriveTranscript([
+			message(1, "Read the deploy note"),
+			input(2, A, 1),
+			agentStep("main", 3, "Read it."),
+			input(4, B, 1),
+		]);
+		const operators = items.filter((i) => i.kind === "operator");
+		expect(operators.map((o) => o.inputs)).toEqual([[ref(A)]]);
+		expect(items.filter((i) => i.kind === "input").map((i) => i.inputs)).toEqual([[ref(B)]]);
+	});
+
+	it("hands a carried message's input to its received row when that row is recorded after it", () => {
+		const messageId = "22222222-2222-4222-8222-222222222222";
+		const text = "[Message from Checkout 502s (/threads/peer)] Pool is saturated";
+		const items = deriveTranscript(
+			[
+				message(1, text, { messageId }),
+				input(2, A),
+				{
+					kind: "thread_message",
+					...at(3),
+					messageId,
+					direction: "received",
+					peerId: "peer",
+					peerLink: "/threads/peer",
+					peerTitle: "Checkout 502s",
+					mode: "queue",
+					text: "Pool is saturated",
+				} as CanonicalEvent,
+			],
+			{ nodes: () => true, prior: { agent: true, ended: false, operators: 1 } },
+		);
+		const nodes = items.filter((i) => i.kind === "node");
+		expect(nodes.map((n) => [n.event.kind, n.inputs])).toEqual([["thread_message", [ref(A)]]]);
+		expect(items.filter((i) => i.kind === "input")).toEqual([]);
+	});
+
+	it("hands a received thread message its input, and draws no operator row for it", () => {
+		const messageId = "11111111-1111-4111-8111-111111111111";
+		const items = deriveTranscript(
+			[
+				{
+					kind: "thread_message",
+					...at(1),
+					messageId,
+					direction: "received",
+					peerId: "peer",
+					peerLink: "/threads/peer",
+					peerTitle: "Checkout 502s",
+					mode: "queue",
+					text: "Pool is saturated",
+				} as CanonicalEvent,
+				message(2, "[Message from Checkout 502s (/threads/peer)] Pool is saturated", { messageId }),
+				input(3, A),
+			],
+			{ nodes: () => true },
+		);
+		const nodes = items.filter((i) => i.kind === "node");
+		expect(nodes).toHaveLength(1);
+		expect(nodes[0]?.inputs).toEqual([ref(A)]);
+		expect(items.filter((i) => i.kind === "operator")).toEqual([]);
+	});
+
+	it("hands a restart's message its input, with a session only when the restart opened an unusual one", () => {
+		const restart = { stoppedAt: "2026-11-17T09:00:00.000Z", resumedAt: "2026-11-17T09:05:00.000Z", by: "auto" };
+		const reload = deriveTranscript([
+			message(1, "Continue", {
+				via: via({ restart, session: opening({ how: "load", cause: "follow_up" }) }),
+			}),
+			input(2, A),
+		]).filter((i) => i.kind === "operator");
+		expect(reload).toHaveLength(1);
+		expect(reload[0]?.inputs).toEqual([ref(A)]);
+		expect("session" in (reload[0] as object)).toBe(false);
+
+		const handoff = deriveTranscript([
+			message(1, "Continue", {
+				via: via({
+					restart,
+					session: opening({ how: "handoff", cause: "follow_up", from: "opencode", carried: "the report" }),
+				}),
+			}),
+			input(2, A),
+		]).filter((i) => i.kind === "operator");
+		expect(handoff[0]?.inputs).toEqual([ref(A)]);
+		expect(handoff[0]?.session).toBe("New session · claude-code · opus · handed off from opencode. It got the report.");
+	});
+
+	it("keeps one input item for a turn no message started", () => {
+		const items = deriveTranscript([
+			{ kind: "session_opened", ...at(1), ...opening({ how: "load", cause: "wake" }), carrier: "event" } as CanonicalEvent,
+			input(2, A),
+		]);
+		expect(items.filter((i) => i.kind === "divider")).toEqual([]);
+		expect(items.filter((i) => i.kind === "operator")).toEqual([]);
+		const inputs = items.filter((i) => i.kind === "input");
+		expect(inputs).toEqual([{ kind: "input", key: "main-2", inputs: [ref(A)] }]);
+	});
+
+	it("draws nothing for an input whose message is on a page not loaded yet", () => {
+		const events = [input(7, A)];
+		expect(
+			deriveTranscript(events, { prior: { agent: true, ended: false, operators: 1 } }).map((i) => i.kind),
+		).toEqual(["empty"]);
+		expect(deriveTranscript(events).map((i) => i.kind)).toEqual(["input"]);
+	});
+
+	it("points a handoff's divider at the message that follows it", () => {
+		const items = deriveTranscript([
+			message(1, "First"),
+			input(2, A),
+			agentStep("main", 3, "Done."),
+			message(4, "Switch", {
+				resumed: [],
+				via: via({
+					harness: "opencode",
+					session: opening({ how: "handoff", cause: "follow_up", harness: "opencode", model: null, from: "claude-code", carried: "the report" }),
+				}),
+			}),
+			input(5, B),
+		]);
+		const dividers = items.filter((i) => i.kind === "divider");
+		expect(dividers).toHaveLength(1);
+		expect(dividers[0]?.text).toBe("New session · opencode · handed off from claude-code. It got the report.");
+		expect(dividers[0]?.input).toBe("main-4");
+		expect(items.find((i) => i.kind === "operator" && i.key === "main-4")?.kind).toBe("operator");
+	});
+
+	it("points a handoff's divider at a restart's message when that message carries the input", () => {
+		const items = deriveTranscript([
+			{
+				kind: "session_opened",
+				...at(1),
+				...opening({ how: "handoff", cause: "follow_up", from: "opencode", carried: "the report" }),
+				carrier: "event",
+			} as CanonicalEvent,
+			message(2, "Continue", {
+				via: via({ restart: { stoppedAt: "2026-11-17T09:00:00.000Z", resumedAt: "2026-11-17T09:05:00.000Z", by: "auto" } }),
+			}),
+			input(3, A),
+		]);
+		const dividers = items.filter((i) => i.kind === "divider");
+		expect(dividers.map((d) => [d.key, d.input])).toEqual([["main-1", "main-2"]]);
+		expect(items.find((i) => i.kind === "operator")?.inputs).toEqual([ref(A)]);
+	});
+
+	it("carries the code a quiet reopened message continued at, and no code when the reopening is not quiet", () => {
+		const resumed = [{ name: "app", head: "1a2b3c4d5e6f" }];
+		const quiet = deriveTranscript([
+			message(1, "More", { resumed, via: via({ session: opening({ how: "resume", cause: "follow_up" }) }) }),
+		]).filter((i) => i.kind === "operator");
+		expect(quiet[0]?.code).toBe("1a2b3c4");
+		const switched = deriveTranscript([
+			message(1, "More", { resumed, via: via({ session: opening({ how: "load", cause: "follow_up", modelFrom: "sonnet" }) }) }),
+		]);
+		expect(switched.find((i) => i.kind === "operator" && "code" in i)).toBeUndefined();
+		expect(switched.find((i) => i.kind === "divider")?.text).toBe("Switched from sonnet to opus");
 	});
 });

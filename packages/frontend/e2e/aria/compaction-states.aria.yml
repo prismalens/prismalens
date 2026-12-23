@@ -1,0 +1,4 @@
+- heading "Compaction started, a summary, the agent's own failed, no counts" [level=2]
+- text: Started Compacting A fresh session from a summary Started fresh with summary
+- group: Summary
+- text: The agent's own, failed Compaction failed Done, no token counts Compacted Agent command

@@ -2,8 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	type GitAccess,
 	type Investigation,
 	projectKindOf,
+	type Repository,
 	type ThreadStatus,
 } from "@prismalens/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -19,8 +21,10 @@ import { Empty, Loading, NotFound, Problem } from "@/components/shared/State";
 import { LayoutToggles } from "@/components/shell/LayoutToggles";
 import { NewThread } from "@/components/thread/NewThread";
 import { Button } from "@/components/ui/button";
+import { useLandOnHash } from "@/hooks/use-land-on-hash";
 import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
+import { useProjectSettings } from "@/lib/api/hooks/use-project-settings-orpc";
 import {
 	repositoryKeys,
 	runBaseLabel,
@@ -36,7 +40,12 @@ import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { useTerminalPlace } from "@/lib/terminal/store";
 import { isAskStatus, runStatusInfo } from "@/lib/thread-status";
+import { CredentialPicker } from "./CredentialPicker";
+import { ProjectGone } from "./ProjectGone";
+import { ProjectIdentity, RemoveProjectSection } from "./ProjectIdentity";
 import { KindMark } from "./ProjectList";
+import { ProjectRepositories } from "./ProjectRepositories";
+import { ProjectSettingsSection } from "./ProjectSettings";
 import { RemoveProject } from "./RemoveProject";
 
 const TONE = {
@@ -49,17 +58,11 @@ const TONE = {
 
 /**
  * A project's page (#1020): its name and code, a new thread on it and its threads.
- * Make it a service lives on the Services tab (#1239). Thread titles are the user's own first lines, plain text.
+ * Thread titles are the user's own first lines, plain text.
  */
 export function ProjectPage({ id }: { id: string }) {
 	const repo = useRepository(id);
-	const check = useGitAccess(id);
-	const threads = useThreads({ repositoryId: id });
-	const { statusFor } = useThreadAskState();
-	const runBase = useRunBase(id);
-	const [removing, setRemoving] = useState(false);
 	useTerminalPlace({ project: id });
-	const navigate = useNavigate();
 	usePageTitle(repo.data ? `${repo.data.fullName}, Projects` : "Projects");
 	const back = (
 		<Button variant="text" size="sm" asChild>
@@ -82,9 +85,22 @@ export function ProjectPage({ id }: { id: string }) {
 			/>
 		);
 	}
-	const p = repo.data;
+	return <LoadedProject project={repo.data} />;
+}
+
+function LoadedProject({ project: p }: { project: Repository }) {
+	const id = p.id;
+	const settings = useProjectSettings(id);
+	const check = useGitAccess(id);
+	const threads = useThreads({ repositoryId: id });
+	const { statusFor } = useThreadAskState();
+	const runBase = useRunBase(id);
+	const [removing, setRemoving] = useState(false);
+	const navigate = useNavigate();
+	const frame = useLandOnHash();
 	const kind = projectKindOf(p);
 	const rows = threads.data?.data ?? [];
+	const gone = settings.data ? settings.data.missing : !!p.missing;
 	return (
 		<div className="flex h-full flex-col bg-canvas" data-testid="project-page">
 			<header
@@ -108,14 +124,6 @@ export function ProjectPage({ id }: { id: string }) {
 				>
 					{p.fullName}
 				</h1>
-				<Button
-					variant="text"
-					size="sm"
-					onClick={() => setRemoving(true)}
-					data-testid="project-remove"
-				>
-					Remove
-				</Button>
 				<LayoutToggles />
 			</header>
 			<RemoveProject
@@ -125,8 +133,8 @@ export function ProjectPage({ id }: { id: string }) {
 				onOpenChange={setRemoving}
 				onRemoved={() => void navigate({ to: "/" })}
 			/>
-			<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
-				<div className="mx-auto grid max-w-(--reading-w) gap-5 pt-4">
+			<div ref={frame} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+				<div className="mx-auto grid max-w-(--reading-w) grid-cols-1 gap-5 pt-4 [&_section]:mt-0">
 					<section
 						aria-label="Code"
 						className="grid gap-1 rounded-pool bg-surface-2 px-3.5 py-3 text-body"
@@ -150,91 +158,138 @@ export function ProjectPage({ id }: { id: string }) {
 										.join(" ")}
 						</span>
 						{!p.plain && (
-							<div className="flex flex-wrap items-center gap-2 text-meta text-text-2">
-								{check.isPending ? (
-									<Loading rows={1} className="w-32" />
-								) : check.isError ? (
-									<Problem
-										text="Could not check Git access."
-										onRetry={() => void check.refetch()}
-									/>
-								) : (
-									<>
-										<span className="min-w-0 wrap-anywhere" aria-live="polite">
-											{[
-												check.data.host,
-												check.data.account &&
-													check.data.account + " via " + check.data.via,
-												check.data.state === "public"
-													? "Public repository"
-													: null,
-												check.data.fix,
-											]
-												.filter(Boolean)
-												.join(" \u00b7 ")}
-										</span>
-										{check.data.state !== "local" && (
-											<Button
-												variant="text"
-												size="sm"
-												disabled={check.isFetching}
-												onClick={() => void check.refetch()}
-											>
-												Refresh
-											</Button>
-										)}
-									</>
-								)}
-								{check.data?.host && (
-									<Link
-										className="underline"
-										to="/settings"
-										search={{ tab: "gitHosts" }}
-									>
-										Git hosts
-									</Link>
-								)}
-							</div>
+							<GitAccessLine
+								pending={check.isPending}
+								failed={check.isError}
+								fetching={check.isFetching}
+								access={check.data}
+								onRefresh={() => void check.refetch()}
+							/>
 						)}
+						<CredentialPicker repo={p} />
 						{kind === "folder" && <StartGit id={id} />}
 					</section>
-					<NewThread
-						subject={{ kind: "project", repositoryId: id }}
-						branch={runBaseLabel(runBase.data)}
-						runBase={runBase.data ?? undefined}
-						runBaseLoading={kind === "repo" && runBase.isPending}
-						onRetryRunBase={
-							runBase.isError ? () => void runBase.refetch() : undefined
-						}
-						onFocusBox={() => void runBase.refetch()}
+					{gone ? (
+						<ProjectGone
+							id={id}
+							path={p.url}
+							canLocate={!!settings.data?.canEdit}
+							onRemove={() => setRemoving(true)}
+						/>
+					) : (
+						<NewThread
+							subject={{ kind: "project", repositoryId: id }}
+							branch={runBaseLabel(runBase.data)}
+							runBase={runBase.data ?? undefined}
+							runBaseLoading={kind === "repo" && runBase.isPending}
+							onRetryRunBase={
+								runBase.isError ? () => void runBase.refetch() : undefined
+							}
+							onFocusBox={() => void runBase.refetch()}
+						/>
+					)}
+					<ProjectThreads
+						rows={rows}
+						loading={threads.isLoading}
+						error={threads.error}
+						onRetry={() => void threads.refetch()}
+						statusOf={(t) => statusFor(t.id, runStatusInfo(t.status)).status}
 					/>
+					<ProjectIdentity project={p} gone={gone} />
+					<ProjectSettingsSection id={id} kind={kind} />
 					<PrDefaults projectId={id} />
-					<section aria-label="Threads" data-testid="project-threads">
-						<h2 className="mb-1.5 ml-1 text-heading text-text-2">Threads</h2>
-						{threads.isLoading ? (
-							<Loading rows={2} />
-						) : threads.error ? (
-							<Problem
-								text={getErrorMessage(threads.error)}
-								onRetry={() => void threads.refetch()}
-							/>
-						) : rows.length === 0 ? (
-							<Empty text="No threads yet" />
-						) : (
-							<ul className="grid gap-1">
-								{rows.map((t) => (
-									<ThreadRow
-										key={t.id}
-										thread={t}
-										status={statusFor(t.id, runStatusInfo(t.status)).status}
-									/>
-								))}
-							</ul>
-						)}
-					</section>
+					<ProjectRepositories id={id} kind={kind} />
+					<RemoveProjectSection onRemove={() => setRemoving(true)} />
 				</div>
 			</div>
 		</div>
+	);
+}
+
+/** Who reaches the project's remote, and how; the gallery renders it from fixtures. */
+export function GitAccessLine({
+	pending,
+	failed,
+	fetching,
+	access,
+	onRefresh,
+}: {
+	pending: boolean;
+	failed: boolean;
+	fetching: boolean;
+	access: GitAccess | undefined;
+	onRefresh: () => void;
+}) {
+	return (
+		<div className="flex flex-wrap items-center gap-2 text-meta text-text-2">
+			{pending ? (
+				<Loading rows={1} className="w-32" />
+			) : failed || !access ? (
+				<Problem text="Could not check Git access." onRetry={onRefresh} />
+			) : (
+				<>
+					<span className="min-w-0 wrap-anywhere" aria-live="polite">
+						{[
+							access.host,
+							access.account && `${access.account} via ${access.via}`,
+							access.state === "public" ? "Public repository" : null,
+							access.fix,
+						]
+							.filter(Boolean)
+							.join(" \u00b7 ")}
+					</span>
+					{access.state !== "local" && (
+						<Button
+							variant="text"
+							size="sm"
+							disabled={fetching}
+							onClick={onRefresh}
+						>
+							Refresh
+						</Button>
+					)}
+				</>
+			)}
+			{access?.host && (
+				<Link className="underline" to="/settings" search={{ tab: "gitHosts" }}>
+					Git hosts
+				</Link>
+			)}
+		</div>
+	);
+}
+
+/** The project's threads, as the API lists them; the gallery renders it from fixtures. */
+export function ProjectThreads({
+	rows,
+	loading,
+	error,
+	onRetry,
+	statusOf,
+}: {
+	rows: Investigation[];
+	loading: boolean;
+	error: unknown;
+	onRetry: () => void;
+	statusOf: (thread: Investigation) => ThreadStatus;
+}) {
+	return (
+		<section aria-label="Threads" data-testid="project-threads">
+			<h2 className="mb-1.5 ml-1 text-heading text-text-2">Threads</h2>
+			{loading ? (
+				<Loading rows={2} />
+			) : error ? (
+				<Problem text={getErrorMessage(error)} onRetry={onRetry} />
+			) : rows.length === 0 ? (
+				<Empty text="No threads yet" />
+			) : (
+				<ul className="grid gap-1">
+					{rows.map((t) => (
+						<ThreadRow key={t.id} thread={t} status={statusOf(t)} />
+					))}
+				</ul>
+			)}
+		</section>
 	);
 }
 

@@ -1,0 +1,6 @@
+- text: "Failed: Claude Code would not switch to gpt-5.2; it offered opus, sonnet"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code does not take the model gpt-5\\.2\\. Pick another model\\./"
+      - group: The agent's error

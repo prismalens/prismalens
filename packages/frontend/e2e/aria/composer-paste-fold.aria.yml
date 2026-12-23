@@ -1,0 +1,16 @@
+- heading "A folded paste and its expand control" [level=2]
+- textbox "Composer example":
+  - paragraph:
+    - text: check
+    - 'button /Pasted text, \d+ lines: details/'
+    - button "Expand into the box"
+    - button /Remove Pasted text, \d+ lines/
+    - text: for the cause
+- textbox "Composer example":
+  - paragraph:
+    - text: check
+    - 'button /Pasted text, \d+ lines: details/'
+    - button "Expand into the box"
+    - button /Remove Pasted text, \d+ lines/
+    - text: for the cause
+- button /Pasted text, \d+ lines/ [expanded]

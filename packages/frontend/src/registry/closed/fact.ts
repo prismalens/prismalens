@@ -93,12 +93,12 @@ export const factPlaces = defineClosed(
 		"home.card": {
 			title: "A card or row on Home, and the Needs you badge with its list",
 			match:
-				'[data-testid="home-needs-card"], [data-needs-badge], [data-testid="needs-popover"], [data-testid="home-handover"], [data-testid="home"]',
+				'[data-testid="home-needs-card"], [data-needs-badge], [data-testid="needs-popover"], [data-testid="home"]',
 			facts: ["title", "status", "agent", "cause", "activity", "project"],
 		},
 		"list.row": {
-			title: "A row on a list page: What changed, Services",
-			match: '[data-testid="away-line"], [data-testid="service-row"]',
+			title: "A row on the changes page",
+			match: '[data-testid="event-row"]',
 			facts: ["title", "status", "cause", "activity", "project"],
 		},
 		"thread.header": {
@@ -251,7 +251,7 @@ export const facts = defineClosed(
 		host: { label: "Host", home: "thread.box" },
 		folder: { label: "Folder or worktree", home: "thread.box" },
 		project: {
-			label: "Project or service",
+			label: "Project",
 			home: "thread.header",
 			repeats: [
 				{ places: ["sidebar.row", "thread.header"], why: ROW_MIRRORS_PAGE },

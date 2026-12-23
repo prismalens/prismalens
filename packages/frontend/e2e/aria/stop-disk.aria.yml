@@ -1,0 +1,4 @@
+- text: "Blocked: no disk space for the worktree"
+- region "No disk space left for its worktree":
+  - text: ""
+  - button "Free space"

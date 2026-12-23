@@ -24,4 +24,14 @@ export const paneTab = defineSurface({
 	menus: { context: ROWS, more: ROWS },
 	states: { default: "pane-tabs", phone: "pane-tabs", menu: "pane-tab-menu" },
 	marks: [],
+	data: [
+		"src/components/thread/panel/use-thread-panes.ts#useThreadPanes",
+		"src/components/thread/panel/panel-model.ts#PANEL_IDS",
+	],
+	words: {},
+	why: {
+		line: "Each tab on the side panel has a menu to show, tile, widen, move, copy a link to or close it.",
+		issue: 1127,
+	},
+	tests: ["src/components/thread/panel/ThreadSidePanel.test.tsx"],
 });

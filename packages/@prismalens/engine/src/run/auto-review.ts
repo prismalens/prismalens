@@ -41,12 +41,8 @@ export function reviewedByRules(
 	action: ReviewedAction,
 	folder: ThreadFolder,
 ): boolean {
-	const win = folder.platform === "win32";
-	const f: Folder = { ...folder, win, p: win ? path.win32 : path.posix };
-	const raw =
-		action.rawInput && typeof action.rawInput === "object"
-			? (action.rawInput as Record<string, unknown>)
-			: {};
+	const f = folderOf(folder);
+	const raw = rawOf(action);
 	// A command decides first, whatever kind the agent gave the call.
 	if (action.kind === "execute" || raw.command !== undefined)
 		return (
@@ -59,6 +55,38 @@ export function reviewedByRules(
 		fileChangeAllowed(action, raw, f)
 	);
 }
+
+/** True for an edit, delete or move whose every named path, both ends of a move, stays in the folder. */
+export function fileChangeInside(
+	action: ReviewedAction,
+	folder: ThreadFolder,
+): boolean {
+	return (
+		!!action.kind &&
+		FILE_CHANGES.has(action.kind) &&
+		fileChangeAllowed(action, rawOf(action), folderOf(folder))
+	);
+}
+
+/** True when a path the action names is a credential file, or its paths cannot be read. */
+export function namesCredential(action: ReviewedAction): boolean {
+	const named = pathsIn(rawOf(action), "");
+	const shown = shownPaths(action);
+	if (!named || !shown) return true;
+	return [...named, ...shown].some((w) =>
+		CREDENTIALS.test(w.split(/[\\/]/).at(-1) ?? ""),
+	);
+}
+
+const folderOf = (folder: ThreadFolder): Folder => {
+	const win = folder.platform === "win32";
+	return { ...folder, win, p: win ? path.win32 : path.posix };
+};
+
+const rawOf = (action: ReviewedAction): Record<string, unknown> =>
+	action.rawInput && typeof action.rawInput === "object"
+		? (action.rawInput as Record<string, unknown>)
+		: {};
 
 // Paths
 

@@ -50,6 +50,8 @@ export interface Config {
 	/** A module host's entry field that splits its barrel into one `registry.<value>.gen.ts` per value, so a reader imports only its own. */
 	readonly barrelBy?: string;
 	readonly gallery?: string;
+	/** Where the gallery's ARIA snapshots live, one `<gallery id>.aria.yml` each; `inspect` names them. */
+	readonly aria?: string;
 	/** The ratchet TSV, and the dirs whose text rules it counts. */
 	readonly ratchet?: string;
 	readonly ratchetDirs?: readonly string[];
@@ -60,6 +62,8 @@ export interface Config {
 	readonly label?: string;
 	/** Repo-relative JSON budgets that ratchet: a number may fall freely, only the label raises one. */
 	readonly budgets?: readonly string[];
+	/** A host-relative ledger of entries that owe facts: its rows may only lose fields or leave. */
+	readonly owed?: string;
 	/** Where the registry's L1 plugins live, and the gallery file `new` adds section stubs to. */
 	readonly plugins?: string;
 	readonly newGallery?: string;

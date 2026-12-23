@@ -33,10 +33,14 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { Tabs } from "@/components/kit/Tabs";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
+import { Ring } from "@/components/shared/Ring";
+import { Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import {
 	BROWSER_TEXT_MAX,
@@ -45,9 +49,11 @@ import {
 	useBrowserStream,
 } from "@/lib/api/hooks/use-browser-orpc";
 import { desktopBridge, LEAVE_HINT } from "@/lib/desktop";
+import { showGuest, useGuests } from "@/lib/guest-slots";
 import { isMac } from "@/lib/shortcuts";
 import type { BrowserTabCtx } from "./browser.actions";
 import { PaneUnavailable } from "./PaneBodies";
+import { onBrowserPick } from "./thread-browser";
 
 /** Keys the frame forwards as presses; printable text goes as typed text. */
 const KEYS = new Set([
@@ -107,11 +113,19 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 	const tabs = status.data?.tabs ?? [];
 	const [picked, setPicked] = useState<string | null>(null);
 	const agentTab = status.data?.agentTab ?? null;
+	const [asked, setAsked] = useState<string | null>(null);
+	useEffect(() => onBrowserPick(threadId, setAsked), [threadId]);
 	// The pane follows the agent to the tab it switches to, until the user picks another.
 	const [followed, setFollowed] = useState(agentTab);
-	if (agentTab !== followed) {
+	// An address being typed belongs to the tab it was started on.
+	const [typing, setTyping] = useState(false);
+	if (agentTab !== followed && !typing) {
 		setFollowed(agentTab);
 		if (agentTab) setPicked(agentTab);
+	}
+	if (asked && !typing) {
+		setAsked(null);
+		setPicked(asked);
 	}
 	const current =
 		tabs.find((t) => t.id === picked) ?? tabs[tabs.length - 1] ?? null;
@@ -123,7 +137,21 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 		facts: { is: { hasUrl: !!t.url, agent: t.owner === "agent" } },
 	});
 
-	if (status.data && !status.data.canDrive)
+	if (!status.data)
+		return (
+			<div className="p-3">
+				{/* A failed read goes back to pending while it retries, and stays failed until it answers. */}
+				{status.errorUpdateCount > 0 ? (
+					<Problem
+						text="The browser's tabs didn't load."
+						onRetry={() => void status.refetch()}
+					/>
+				) : (
+					<Loading />
+				)}
+			</div>
+		);
+	if (!status.data.canDrive)
 		return (
 			<PaneUnavailable
 				title="Only the host can watch"
@@ -131,7 +159,7 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 				testId="browser-host-only"
 			/>
 		);
-	if (status.data?.engine === "missing") {
+	if (status.data.engine === "missing") {
 		const desktop = desktopBridge();
 		return (
 			<PaneUnavailable
@@ -173,6 +201,7 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 			)}
 			<AddressBar
 				tab={current}
+				onTyping={setTyping}
 				onOpen={(url) =>
 					current
 						? actions.navigate.mutate({ tab: current.id, to: url })
@@ -257,16 +286,19 @@ export function BrowserEmpty() {
 
 const shortTitle = (t: BrowserTab) => {
 	const text = t.title || t.url.replace(/^https?:\/\//, "") || "New tab";
-	return text.length > 24 ? `${text.slice(0, 23)}…` : text;
+	const letters = [...text];
+	return letters.length > 24 ? `${letters.slice(0, 23).join("")}…` : text;
 };
 
 function AddressBar({
 	tab,
+	onTyping,
 	onOpen,
 	onGo,
 	onClose,
 }: {
 	tab: BrowserTab | null;
+	onTyping: (typing: boolean) => void;
 	onOpen: (url: string) => void;
 	onGo: (to: "back" | "forward" | "reload") => void;
 	onClose: () => void;
@@ -279,6 +311,7 @@ function AddressBar({
 	const submit = (e: FormEvent) => {
 		e.preventDefault();
 		editing.current = false;
+		onTyping(false);
 		if (address.trim()) onOpen(address.trim());
 	};
 	return (
@@ -321,10 +354,12 @@ function AddressBar({
 				value={address}
 				onChange={(e) => {
 					editing.current = true;
+					onTyping(true);
 					setAddress(e.target.value);
 				}}
 				onBlur={() => {
 					editing.current = false;
+					onTyping(false);
 				}}
 				aria-label="Address"
 				placeholder="Address"
@@ -336,7 +371,9 @@ function AddressBar({
 				type="button"
 				variant="text"
 				size="icon"
-				aria-label="Open in a new tab"
+				aria-label={
+					desktopBridge() ? "Open in your browser" : "Open in a new tab"
+				}
 				disabled={!tab?.url}
 				onClick={() => tab?.url && window.open(tab.url, "_blank", "noreferrer")}
 			>
@@ -367,9 +404,14 @@ function Live({
 	actions: ReturnType<typeof useBrowserActions>;
 	menu: BrowserTabCtx;
 }) {
-	const view = useBrowserStream(threadId, tab.id);
+	const { held, focused } = useGuests();
+	const slot = tab.guest?.slot;
+	// Only the window that holds the page shows it; any other watches its frames.
+	const here = !!slot && held.some((g) => g.tab === slot);
+	const view = useBrowserStream(threadId, tab.id, !here);
 	return (
 		<LiveView
+			{...(here ? { slot, focused: focused === slot } : {})}
 			// The stream and the status poll both report the tab; the later generation wins.
 			tab={view.tab && view.tab.generation >= tab.generation ? view.tab : tab}
 			frame={
@@ -390,7 +432,22 @@ function Live({
 	);
 }
 
-/** One tab as the user sees it: who drives, and the live frame; from props only, for the gallery too. */
+/** What a tab must say beside its page, or null; while the page has the keys, the way out comes with it. */
+function tabNotice(tab: BrowserTab, focused: boolean): string | null {
+	const out = focused ? ` ${LEAVE_HINT}` : "";
+	if (tab.guest?.refused)
+		return `Not opened: ${tab.guest.refused}. PrismaLens opens only http and https pages here.${out}`;
+	if (tab.guest?.login)
+		return `This page asks for a browser login, which this panel does not answer. Open it in your browser.${out}`;
+	if (focused) return LEAVE_HINT;
+	if (tab.guest?.temporary)
+		return `${tab.guest.temporary === "locked" ? "Profile in use elsewhere." : "Browser profile unavailable."} Sign-ins here won't be kept after you quit.`;
+	return tab.ownSignIns
+		? "This tab has its own sign-ins, apart from the desktop app's."
+		: null;
+}
+
+/** One tab as the user sees it: who drives, and the live page or its frames; from props only, for the gallery too. */
 export function LiveView({
 	tab,
 	frame,
@@ -399,7 +456,13 @@ export function LiveView({
 	onInput,
 	onResize,
 	menu,
+	slot,
+	focused = false,
 }: {
+	/** This window holds the page: it is drawn over this slot by `BrowserGuestLayer`. */
+	slot?: string;
+	/** The held page has the keys. */
+	focused?: boolean;
 	/** The frame area's size in CSS pixels, so the page is laid out to fill it. */
 	onResize?: (size: { width: number; height: number }) => void;
 	/** The tab's menu on its control strip, so one tab without a strip of tabs has it too. */
@@ -464,6 +527,17 @@ export function LiveView({
 		return { x, y };
 	};
 	const strip = useRef<HTMLDivElement>(null);
+	useEffect(() => (slot ? showGuest(slot) : undefined), [slot]);
+	useEffect(
+		() =>
+			slot
+				? desktopBridge()?.browser?.onLeave((tab) => {
+						if (tab === slot) strip.current?.querySelector("button")?.focus();
+					})
+				: undefined,
+		[slot],
+	);
+	const notice = tabNotice(live, focused);
 	const lastEscape = useRef(Number.NEGATIVE_INFINITY);
 	const onKey = (e: KeyboardEvent) => {
 		const key = pageKey(e);
@@ -492,6 +566,12 @@ export function LiveView({
 			});
 	};
 
+	const loading = live.loading && (
+		<span className="inline-flex shrink-0" data-testid="browser-loading">
+			<Ring />
+			<span className="sr-only">Loading the page</span>
+		</span>
+	);
 	const controls = (
 		<div
 			ref={strip}
@@ -505,15 +585,18 @@ export function LiveView({
 						kind={live.busy ? "working" : "idle"}
 						fact={null}
 						word="Agent is using this tab"
+						vocab="tab"
 						className="shrink-0"
 					/>
+					{loading}
 					{live.lastAction && (
-						<span
-							className="order-last min-w-0 basis-full truncate text-text-3 @sm:order-none @sm:basis-auto @sm:flex-1"
-							data-testid="browser-last-action"
+						<Text
+							overflow="truncate"
+							className="order-last basis-full text-text-3 @sm:order-none @sm:basis-auto @sm:flex-1"
+							testId="browser-last-action"
 						>
 							{live.lastAction}
-						</span>
+						</Text>
 					)}
 					<Button
 						variant="text"
@@ -528,6 +611,7 @@ export function LiveView({
 			) : (
 				<>
 					<span className="font-medium text-text-2">You have control</span>
+					{loading}
 					<Button
 						variant="text"
 						size="sm"
@@ -550,57 +634,121 @@ export function LiveView({
 			) : (
 				controls
 			)}
-			<div
-				ref={area}
-				className="relative mx-2 mb-2 min-h-0 flex-1 overflow-hidden rounded-surface bg-surface-2"
-			>
-				{view.frame ? (
-					<div
-						// biome-ignore lint/a11y/noNoninteractiveTabindex: the frame takes the user's keys, as a page does.
-						tabIndex={0}
-						role="application"
-						aria-label={`Page: ${live.title || live.url}`}
-						aria-description={LEAVE_HINT}
-						className="relative h-full w-full outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]"
-						onKeyDown={onKey}
-						onPaste={onPaste}
-						data-testid="browser-frame"
+			{/* A held page keeps the hint's room: a line appearing on focus would move the page under the press. */}
+			{(notice || slot) && (
+				<div className="grid shrink-0 px-3 pb-1.5 text-meta text-text-3">
+					<p
+						role="status"
+						className="col-start-1 row-start-1 wrap-anywhere"
+						data-testid="browser-notice"
 					>
-						<img
-							ref={img}
-							src={view.frame.src}
-							alt=""
-							draggable={false}
-							className="h-full w-full select-none object-contain object-top"
-							onClick={(e) => {
-								const p = at(e.clientX, e.clientY);
-								if (p)
-									actions.input(tab.id, {
-										kind: "click",
-										...p,
-										clicks: e.detail > 1 ? 2 : 1,
-									});
-							}}
-							onWheel={(e) => {
-								const p = at(e.clientX, e.clientY);
-								if (p)
-									actions.input(tab.id, {
-										kind: "wheel",
-										...p,
-										dx: e.deltaX,
-										dy: e.deltaY,
-									});
-							}}
-						/>
-						{view.flash && (
-							<Flash box={view.flash} frame={view.frame} img={img.current} />
+						{notice}
+					</p>
+					{slot &&
+						[
+							...new Set([
+								LEAVE_HINT,
+								tabNotice(live, false),
+								tabNotice(live, true),
+							]),
+						].map(
+							(words) =>
+								words && (
+									<span
+										key={words}
+										aria-hidden
+										className="invisible col-start-1 row-start-1 wrap-anywhere"
+									>
+										{words}
+									</span>
+								),
 						)}
-					</div>
-				) : (
-					<p className="p-3 text-meta text-text-3">Loading the page</p>
-				)}
-			</div>
+				</div>
+			)}
+			{slot ? (
+				<div
+					style={{ anchorName: "--browser-slot" }}
+					className="mx-2 mb-2 min-h-0 flex-1 rounded-surface bg-surface-2"
+					data-testid="browser-slot"
+				>
+					{view.flash && <SlotFlash box={view.flash} />}
+				</div>
+			) : (
+				<div
+					ref={area}
+					className="relative mx-2 mb-2 min-h-0 flex-1 overflow-hidden rounded-surface bg-surface-2"
+				>
+					{view.frame ? (
+						<div
+							// biome-ignore lint/a11y/noNoninteractiveTabindex: the frame takes the user's keys, as a page does.
+							tabIndex={0}
+							role="application"
+							aria-label={`Page: ${live.title || live.url}`}
+							aria-description={LEAVE_HINT}
+							className="relative h-full w-full outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]"
+							onKeyDown={onKey}
+							onPaste={onPaste}
+							data-testid="browser-frame"
+						>
+							<img
+								ref={img}
+								src={view.frame.src}
+								alt=""
+								draggable={false}
+								className="h-full w-full select-none object-contain object-top"
+								onClick={(e) => {
+									const p = at(e.clientX, e.clientY);
+									if (p)
+										actions.input(tab.id, {
+											kind: "click",
+											...p,
+											clicks: e.detail > 1 ? 2 : 1,
+										});
+								}}
+								onWheel={(e) => {
+									const p = at(e.clientX, e.clientY);
+									if (p)
+										actions.input(tab.id, {
+											kind: "wheel",
+											...p,
+											dx: e.deltaX,
+											dy: e.deltaY,
+										});
+								}}
+							/>
+							{view.flash && (
+								<Flash box={view.flash} frame={view.frame} img={img.current} />
+							)}
+						</div>
+					) : (
+						<p className="p-3 text-meta text-text-3">Loading the page</p>
+					)}
+				</div>
+			)}
 		</div>
+	);
+}
+
+/** The same outline over a live page, which is drawn above this pane. */
+function SlotFlash({
+	box,
+}: {
+	box: { x: number; y: number; width: number; height: number };
+}) {
+	return createPortal(
+		<span
+			aria-hidden
+			className="pointer-events-none fixed rounded-control shadow-[0_0_0_2px_var(--accent)]"
+			style={{
+				positionAnchor: "--browser-slot",
+				left: `calc(anchor(left) + ${box.x}px)`,
+				top: `calc(anchor(top) + ${box.y}px)`,
+				width: box.width,
+				height: box.height,
+			}}
+			data-testid="browser-flash"
+		/>,
+		document.body,
 	);
 }
 

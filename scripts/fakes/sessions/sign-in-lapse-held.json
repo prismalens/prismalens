@@ -1,0 +1,68 @@
+{
+	"description": "Turn 1 runs a command, then holds until released; the batched later prompt runs a command and the sign-in expires (#1334 L6).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.109.0"
+	},
+	"turns": [
+		[
+			{
+				"say": "Holding the first turn.\n"
+			},
+			{
+				"tool": {
+					"id": "toolu_held",
+					"title": "`ls`",
+					"rawInput": {
+						"command": "ls"
+					},
+					"ask": false,
+					"output": "README.md"
+				}
+			},
+			{
+				"waitForRelease": true
+			},
+			{
+				"say": "{{prompt}}"
+			}
+		]
+	],
+	"followUpWhen": [
+		{
+			"match": "Your sign-in expired during this turn",
+			"steps": [
+				{
+					"say": "Picked up after the sign-in: {{reply}}"
+				}
+			]
+		},
+		{
+			"match": "PL-LAPSE-AUTH",
+			"steps": [
+				{
+					"tool": {
+						"id": "toolu_lapse",
+						"title": "`ls`",
+						"rawInput": {
+							"command": "ls"
+						},
+						"ask": false,
+						"output": "README.md"
+					}
+				},
+				{
+					"error": {
+						"code": -32000,
+						"message": "Authentication required"
+					}
+				}
+			]
+		}
+	],
+	"followUp": [
+		{
+			"say": "Ready: {{reply}}"
+		}
+	]
+}

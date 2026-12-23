@@ -25,7 +25,6 @@ describe("Walk #724: work that arrives during an update install waits for the re
 		const chatId = await pl.startChat("Check books fake-session:success");
 		const input: ScheduleInput = {
 			name: "Books check",
-			serviceId: null,
 			runbook: null,
 			brief: "Check books fake-session:success",
 			recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
@@ -36,7 +35,6 @@ describe("Walk #724: work that arrives during an update install waits for the re
 			catchUpMinutes: 60,
 			repositoryId: null,
 			accessLevel: null,
-			report: false,
 			whenAsks: "decide",
 		};
 		const schedule = await pl.api<Schedule>("/schedules", { method: "POST", body: input });
@@ -70,15 +68,10 @@ describe("Walk #724: work that arrives during an update install waits for the re
 });
 
 describe("Report runs during an update install", () => {
-	it("Given admission drained, When a scheduled report and a manual investigation arrive, Then each queues and starts after the restart", async () => {
+	it("Given admission drained, When a scheduled run and a chat arrive, Then each queues and starts after the restart", async () => {
 		(await pl.admission()).drain();
-		const reportId = await pl.scheduledRun("Carts", "Check carts fake-session:success", { report: true });
-		const quiet = await pl.storedAlertCase("ledger", "Ledger is slow");
-		expect(await pl.investigations(quiet.id)).toHaveLength(0);
-		const { investigationId } = await pl.api<{ investigationId: string }>(`/incidents/${quiet.id}/investigate`, {
-			method: "POST",
-			body: { brief: "fake-session:success" },
-		});
+		const reportId = await pl.scheduledRun("Carts", "Check carts fake-session:success");
+		const investigationId = await pl.startChat("Ledger is slow fake-session:success");
 
 		await pl.tick();
 		const ids = [reportId, investigationId];

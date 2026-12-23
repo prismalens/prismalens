@@ -162,19 +162,6 @@ describe("Telemetry consent regressions", () => {
 		expect(stored()).not.toHaveProperty("setupReported");
 	});
 
-	it("reports a view after consent even if the same report was viewed before consent", async () => {
-		const { service, sent } = setup();
-		await service.captureReportViewed("inv-1");
-		expect(sent()).toEqual([]);
-		await service.update({ choice: "on" });
-		await service.captureReportViewed("inv-1");
-		await service.captureReportViewed("inv-1");
-		const views = sent().filter((event) => event.event === "report_viewed");
-		expect(views).toHaveLength(1);
-		expect(views[0]).toMatchObject({ event: "report_viewed", properties: { app_version: "0.0.1" } });
-		expect(JSON.stringify(views[0])).not.toContain("inv-1");
-	});
-
 	it("reports setup and activity when opting in without waiting for the hourly check", async () => {
 		const { service, events } = setup();
 		await service.update({ choice: "on" });
@@ -281,7 +268,7 @@ describe("TelemetryService explicit consent", () => {
 		const queued = service.capture("service_added", { source: "git" });
 		held.release();
 		const [saved] = await Promise.all([save, queued]);
-		await service.capture("report_viewed", {});
+		await service.capture("incident_closed", {});
 
 		expect(saved).toMatchObject({ choice: "off", enabled: false, forcedOff: false });
 		expect(stored()).toMatchObject({ choice: "off", chosenAt: "2026-10-07T10:00:00.000Z" });
@@ -395,7 +382,7 @@ describe("TelemetryService (#602)", () => {
 	it("disables PostHog's server-side geolocation on every event", async () => {
 		const { service, optIn, sent, propsOf } = setup();
 		await optIn();
-		await service.capture("report_viewed", {});
+		await service.capture("incident_closed", {});
 		expect(sent()).toHaveLength(3);
 		for (let i = 0; i < 3; i++) {
 			// Without this PostHog attaches $ip and city-level $geoip_* at ingest.
@@ -449,15 +436,6 @@ describe("TelemetryService (#602)", () => {
 		});
 	});
 
-	it("reports a report view once per investigation, not once per poll", async () => {
-		const { service, optIn, sent } = setup();
-		await optIn();
-		await service.captureReportViewed("inv-1");
-		await service.captureReportViewed("inv-1");
-		await service.captureReportViewed("inv-2");
-		expect(sent().filter((e) => e.event === "report_viewed")).toHaveLength(2);
-	});
-
 	it("isEnabled answers before a caller gathers properties", async () => {
 		const { service, optIn } = setup();
 		expect(await service.isEnabled()).toBe(false);
@@ -481,7 +459,7 @@ describe("TelemetryService (#602)", () => {
 		await optIn();
 
 		vi.stubEnv("PRISMALENS_RUN_MODE", "electron");
-		await service.capture("report_viewed", {});
+		await service.capture("incident_closed", {});
 
 		vi.stubEnv("PRISMALENS_RUN_MODE", "something-else");
 		await service.capture("incident_closed", {});
@@ -533,7 +511,7 @@ describe("TelemetryService (#602)", () => {
 		vi.stubEnv("PRISMALENS_TELEMETRY", "internal");
 		const { service, optIn, sent, stored } = setup();
 		await optIn();
-		await service.capture("report_viewed", {});
+		await service.capture("incident_closed", {});
 		expect(sent().map((e) => e.distinct_id)).toEqual([
 			"internal-install-1",
 			"internal-install-1",
@@ -553,13 +531,13 @@ describe("TelemetryService (#602)", () => {
 		const clockLate = () => new Date("2026-09-25T23:59:59.999Z");
 		const lateSetup = setup(clockLate);
 		await lateSetup.optIn();
-		await lateSetup.service.capture("report_viewed", {});
+		await lateSetup.service.capture("incident_closed", {});
 		expect(lateSetup.sent().map((event) => event.timestamp)).toEqual(Array(3).fill("2026-09-25T00:00:00.000Z"));
 
 		const clockEarly = () => new Date("2026-09-26T00:01:00.000Z");
 		const earlySetup = setup(clockEarly);
 		await earlySetup.optIn();
-		await earlySetup.service.capture("report_viewed", {});
+		await earlySetup.service.capture("incident_closed", {});
 		expect(earlySetup.sent().map((event) => event.timestamp)).toEqual(Array(3).fill("2026-09-26T00:00:00.000Z"));
 	});
 
@@ -767,8 +745,6 @@ describe("no event property is free text", () => {
 			duration_bucket: ">15m",
 			error_class: "timeout",
 		},
-		report_viewed: {},
-		report_exported: { target: "markdown" },
 		incident_closed: {},
 		install_active: {},
 	};
@@ -788,8 +764,6 @@ describe("no event property is free text", () => {
 				"integration_configured",
 				"run_finished",
 				"run_started",
-				"report_exported",
-				"report_viewed",
 				"service_added",
 				"setup_completed",
 			].sort(),
@@ -913,7 +887,7 @@ describe("buckets and classes", () => {
 		expect(integrationKindFor("github-token")).toBe("github");
 		expect(integrationKindFor("git-host-token", "github.com")).toBe("github");
 		expect(integrationKindFor("git-host-token", "gitlab.com")).toBe("other");
-		expect(integrationKindFor("render")).toBe("render");
+		expect(integrationKindFor("slack")).toBe("slack");
 		expect(integrationKindFor("slack-webhook")).toBe("slack");
 		expect(integrationKindFor("some-vendor-nobody-shipped")).toBe("other");
 	});
@@ -949,7 +923,7 @@ describe("telemetryForcedOff", () => {
 		vi.stubEnv("PRISMALENS_TELEMETRY", "off");
 		const { service, optIn, sent } = setup();
 		await optIn();
-		await service.capture("report_viewed", {});
+		await service.capture("incident_closed", {});
 		expect(sent()).toEqual([]);
 	});
 

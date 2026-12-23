@@ -42,8 +42,6 @@ export function proposalLine(p: Proposal): string {
 			return `Set ${c.key} to ${c.value}`;
 		case "schedule":
 			return `Schedule "${c.name}" (${c.cron}, ${c.timezone})`;
-		case "service_link":
-			return "Link a service to a project";
 		case "project_add":
 			return `Add the project ${c.source}`;
 	}

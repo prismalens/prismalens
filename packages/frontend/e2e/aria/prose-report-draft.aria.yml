@@ -1,0 +1,8 @@
+- text: The draft as the agent wrote it, folded
+- log:
+  - list:
+    - listitem:
+      - paragraph: Here is the report.
+      - group: Report draft as the agent wrote it
+    - listitem:
+      - button "Copy"

@@ -3,7 +3,12 @@
 
 /** Pure data and pure functions: no `node:` import, safe for the browser. */
 import { AGENT_IDS, AGENT_REGISTRY, type AgentId } from "./agents.js";
-import { ACCESS_LEVELS, type AccessLevel, type LevelFacts } from "./levels.js";
+import {
+	ACCESS_LEVELS,
+	type AccessLevel,
+	type LevelEnforcement,
+	type LevelFacts,
+} from "./levels.js";
 
 export * from "./agents.js";
 export * from "./facts.js";
@@ -82,6 +87,55 @@ export function levelOfAgentMode(
 	if (!modeId) return null;
 	const row = AGENT_REGISTRY[agent];
 	return ACCESS_LEVELS.find((l) => row.levels[l].mode === modeId) ?? null;
+}
+
+/** The level a run actually holds when one is asked for; `lowered` when that is a narrower one. */
+export interface LevelInForce {
+	asked: AccessLevel;
+	level: AccessLevel;
+	enforcement: LevelEnforcement;
+	lowered: boolean;
+}
+
+/** What `level` runs as, given the modes the agent advertised; null when it cannot run at or below it. */
+function runsAs(
+	agent: AgentId,
+	level: AccessLevel,
+	offered?: readonly { id: string }[] | null,
+): Omit<LevelInForce, "asked" | "lowered"> | null {
+	const row = AGENT_REGISTRY[agent];
+	const facts = row.levels[level];
+	const own = { level, enforcement: facts.enforcement };
+	if (!offered?.length || !facts.mode) return own;
+	const has = (id?: string) => !!id && offered.some((m) => m.id === id);
+	if (has(facts.mode)) return own;
+	if (!has(facts.fallbackMode)) return null;
+	if (facts.fallbackEnforcement) return { level, enforcement: "asks" };
+	const runs = levelOfAgentMode(agent, facts.fallbackMode ?? null);
+	return runs && ACCESS_LEVELS.indexOf(runs) < ACCESS_LEVELS.indexOf(level)
+		? { level: runs, enforcement: row.levels[runs].enforcement }
+		: null;
+}
+
+/** The levels this agent holds as themselves; before a check lists its modes, every declared one. */
+export function supportedLevels(
+	agent: AgentId,
+	offered?: readonly { id: string }[] | null,
+): AccessLevel[] {
+	return ACCESS_LEVELS.filter((l) => runsAs(agent, l, offered)?.level === l);
+}
+
+/** `asked`, else the nearest narrower level the agent holds; never a wider one, so null when none is. */
+export function levelInForce(
+	agent: AgentId,
+	asked: AccessLevel,
+	offered?: readonly { id: string }[] | null,
+): LevelInForce | null {
+	for (let i = ACCESS_LEVELS.indexOf(asked); i >= 0; i--) {
+		const runs = runsAs(agent, ACCESS_LEVELS[i] as AccessLevel, offered);
+		if (runs) return { asked, ...runs, lowered: runs.level !== asked };
+	}
+	return null;
 }
 
 /** Env names the host sets itself on this agent's child; Settings refuses them as stored values (#907). */

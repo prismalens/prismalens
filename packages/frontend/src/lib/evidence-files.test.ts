@@ -32,7 +32,6 @@ const ws: RunWorkspace = {
 			connectionId: null,
 			head: sha,
 			branch: "main",
-			services: [],
 		},
 	],
 };

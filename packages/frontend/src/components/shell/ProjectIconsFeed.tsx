@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo } from "react";
 import { useAllRepositories } from "@/lib/api/hooks/use-repositories-orpc";
-import { useSourcesOverview } from "@/lib/api/hooks/use-sources-orpc";
+import { useHostImages } from "@/lib/api/hooks/use-sources-orpc";
 
 /**
  * Reads each project's logo by repository id for the sidebar rows' badges and hands the map up;
@@ -15,8 +15,7 @@ export function ProjectIconsFeed({
 	onIcons: (icons: ReadonlyMap<string, string>) => void;
 }) {
 	const { data } = useAllRepositories();
-	// useHostImages's own read, not its module: that one pulls zod into the first paint.
-	const images = useSourcesOverview().data?.hostImages !== false;
+	const images = useHostImages();
 	const icons = useMemo(
 		() =>
 			new Map(

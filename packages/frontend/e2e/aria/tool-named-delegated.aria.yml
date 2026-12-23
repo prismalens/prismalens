@@ -1,0 +1,5 @@
+- text: Named the thread, delegated a sub-agent
+- log:
+  - list:
+    - listitem: Named · Orders index check
+    - listitem: "Delegated a sub-agent: Check the replica"

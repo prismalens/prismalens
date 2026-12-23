@@ -1,0 +1,4 @@
+- 'heading "Composer''s agent setup: Ready after Check again" [level=2]'
+- region "Set up OpenCode":
+  - status: OpenCode is ready. Ask it anything above.
+  - button "Close setup"

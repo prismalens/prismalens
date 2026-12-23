@@ -35,10 +35,19 @@ export async function serializeRepository(
 	iconFor?: (repo: PrismaRepository) => IconView,
 ): Promise<Repository> {
 	const url = shownRepoUrl(repo.sourceKind, repo.url);
-	const { iconKey: _key, iconCheckedAt: _checked, ...row } = repo;
+	const {
+		iconKey: _key,
+		iconCheckedAt: _checked,
+		// The project settings route serves these, with who may change them.
+		overrides: _overrides,
+		settingsRevision: _revision,
+		missingAt,
+		...row
+	} = repo;
 	return {
 		...row,
 		...(iconFor ? iconFor(repo) : {}),
+		...(missingAt ? { missing: true } : {}),
 		url,
 		fullName: shownFullName(repo, url),
 		createdAt: repo.createdAt.toISOString(),

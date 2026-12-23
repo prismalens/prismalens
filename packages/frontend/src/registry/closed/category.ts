@@ -56,7 +56,6 @@ export const categories = defineClosed(
 				"sidebar-waiting",
 				"chats-home",
 				"new",
-				"one-service-home",
 				"hover-row",
 				"focus-row",
 			],
@@ -79,7 +78,7 @@ export const categories = defineClosed(
 			title: "Away view and catching up",
 			area: "Threads and attention",
 			reference: "10-away-and-notifications",
-			shots: ["away-board"],
+			shots: [],
 		},
 		"4": {
 			title: "Notifications",

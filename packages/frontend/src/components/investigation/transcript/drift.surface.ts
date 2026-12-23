@@ -10,4 +10,10 @@ export const driftRow = defineSurface({
 	menus: { context: ["drift.copy"] },
 	states: { default: "pl-row", phone: "pl-row" },
 	marks: ["drift"],
+	data: ["src/lib/thread-window/use-thread-window.ts#useThreadWindow"],
+	words: { marks: ["drift"], conditions: ["protocol.drift"] },
+	why: {
+		line: "An update the agent sent that this app does not know shows as a plain line, never dropped and never blocking.",
+		issue: 1101,
+	},
 });

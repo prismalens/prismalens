@@ -1,0 +1,14 @@
+- text: "Edit: files changed during a turn Rewind and send the edit?"
+- list:
+  - listitem: Folds 2 turns after this message. You can show or restore them.
+  - listitem: "Sets 1 file back: src/pool.ts"
+  - listitem: "Keeps 1 file: README.md (you changed it)"
+  - listitem:
+    - text: "Changed during the agent's turn but not by its edits: dist/pool.js"
+    - checkbox "Set these back too"
+    - text: Set these back too
+  - listitem: "Stays: the PR comment it posted, 2 commits on the branch"
+  - listitem: The agent's session is cut back to this message.
+- paragraph: If an editor or process saves a file after its final safety check but before rewind, Undo, or Restore overwrites or deletes it, that save may be lost and may not be in the backup.
+- paragraph: Undo and Restore may normalize mixed or noncanonical line endings to the checkout format; they do not promise byte-for-byte recovery.
+- text: Cancel · Rewind and send

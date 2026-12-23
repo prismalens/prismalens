@@ -63,7 +63,6 @@ const unit = (
 	section: ThreadUnit["section"] = "active",
 ): ThreadUnit => ({
 	section,
-	incident: null,
 	threads: [t],
 });
 

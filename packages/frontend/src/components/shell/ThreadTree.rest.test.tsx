@@ -68,7 +68,6 @@ const thread = (over: Partial<ThreadRow> & { state?: unknown }): ThreadRow =>
 
 const one = (t: ThreadRow): ThreadUnit => ({
 	section: "active",
-	incident: null,
 	threads: [t],
 });
 
@@ -156,7 +155,7 @@ describe("resting on a row (#1020)", () => {
 		await render([
 			thread({
 				id: "w",
-				serviceName: "checkout-api",
+				projectName: "checkout-api",
 				pr,
 			} as Partial<ThreadRow>),
 		]);
@@ -188,7 +187,7 @@ describe("resting on a row (#1020)", () => {
 		await render([
 			thread({
 				id: "r",
-				serviceName: "checkout-api",
+				projectName: "checkout-api",
 				commits: 3,
 				pr,
 				harness: "codex",
@@ -206,9 +205,10 @@ describe("resting on a row (#1020)", () => {
 			{ timeout: 3000 },
 		);
 		expect(
-			card("row-rest-card")?.querySelector('[data-testid="row-place"]')
-				?.textContent,
-		).toBe("checkout-api");
+			card("row-rest-card")
+				?.querySelector('[data-testid="row-place"]')
+				?.getAttribute("aria-label"),
+		).toBe("Project checkout-api");
 		// The row's lazy menu wrapper redraws it once on load, so it is found again.
 		const row = wrapOf("r");
 		// React reads a move between its own nodes from the out event of the node left.
