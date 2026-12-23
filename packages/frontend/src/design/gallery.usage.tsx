@@ -291,8 +291,9 @@ export const usageGallery: GallerySection[] = [
 	},
 	{
 		id: "usage-limits-reading",
-		title: "Usage: limits while Refresh reads Claude Code",
-		render: () => panel("limits", WITH_DATA, LIMITS, [], ["claude-code"]),
+		title: "Usage: limits while Refresh reads the first agent",
+		render: () =>
+			panel("limits", WITH_DATA, LIMITS, [], [LIMITS.agents[0]?.agent ?? ""]),
 	},
 	{
 		id: "usage-limits-hot",
