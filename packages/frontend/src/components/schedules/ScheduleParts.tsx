@@ -10,14 +10,7 @@ import {
 	type ThreadStatusInfo,
 } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
-import {
-	ChevronLeft,
-	Lock,
-	Moon,
-	Pencil,
-	Play,
-	TriangleAlert,
-} from "lucide-react";
+import { Lock, Moon, Pencil, Play, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import type { SurfaceCtx } from "@/components/kit/actions";
 import { Status } from "@/components/kit/Status";
@@ -34,6 +27,7 @@ import {
 	threadWord,
 	tickLine,
 } from "@/components/schedules/tick-copy";
+import { BackMark, PageTop } from "@/components/settings/PageTop";
 import { Button } from "@/components/ui/button";
 import { scheduleWhen } from "@/lib/format-time";
 import { stopRowWords } from "@/lib/provider-stop";
@@ -241,21 +235,15 @@ export function ScheduleHeader({
 }) {
 	return (
 		<Surface id="schedule.header" ctx={ctx}>
-			<header
-				data-title-row
-				className="flex min-h-(--header-h) shrink-0 items-center gap-2 bg-surface-1 py-1.5 pr-3 pl-2"
-			>
-				<Button
-					variant="ghost"
-					size="icon-lg"
-					aria-label="Back to Schedules"
-					asChild
-				>
+			<PageTop
+				className="md:mb-0"
+				title={name}
+				back={
 					<Link to="/schedules">
-						<ChevronLeft />
+						<BackMark />
 					</Link>
-				</Button>
-				<h1 className="min-w-0 flex-1 truncate text-title">{name}</h1>
+				}
+			>
 				{canEdit ? (
 					<>
 						<Button variant="secondary" onClick={ctx.runNow} disabled={running}>
@@ -275,7 +263,7 @@ export function ScheduleHeader({
 					</span>
 				)}
 				{end}
-			</header>
+			</PageTop>
 		</Surface>
 	);
 }

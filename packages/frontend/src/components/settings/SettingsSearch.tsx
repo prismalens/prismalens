@@ -45,7 +45,6 @@ export function SettingsResults({ query }: { query: string }) {
 	const page = new Map(SETTINGS_SECTIONS.map((s) => [s.tab, s.label]));
 	return (
 		<div data-testid="settings-results">
-			<h2 className="mb-4 text-display">Results</h2>
 			{found.length === 0 ? (
 				<p className="text-body text-text-2" data-testid="settings-no-results">
 					No setting matches.

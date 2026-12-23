@@ -15,6 +15,8 @@ import {
 	useRenameProject,
 } from "@/lib/api/hooks/use-project-settings-orpc";
 import { PROJECT_SETTINGS_ANCHOR } from "@/lib/project-source";
+import { terminalStore, useTerminalState } from "@/lib/terminal/store";
+import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
 
 /** The project's name and folder; a "Project settings" link lands here. */
 export function ProjectIdentity({
@@ -27,6 +29,8 @@ export function ProjectIdentity({
 	const { managesPairing: host } = useOperator();
 	const rename = useRenameProject();
 	const open = useOpenProjectFolder();
+	const terminal = useTerminalAvailability();
+	const hasPanel = useTerminalState((s) => s.hosts > 0);
 	const [draft, setDraft] = useState<string | null>(null);
 	const name = draft ?? project.fullName;
 	const next = name.trim();
@@ -82,6 +86,16 @@ export function ProjectIdentity({
 						testId="project-setting-folder"
 						below={<MutationError error={open.error} className="mt-2" />}
 					>
+						{hasPanel && terminal?.available && !gone && (
+							<Button
+								size="sm"
+								variant="secondary"
+								onClick={() => terminalStore.openProject(project.id)}
+								data-testid="project-open-terminal"
+							>
+								Open terminal
+							</Button>
+						)}
 						{host && !gone && (
 							<Button
 								size="sm"

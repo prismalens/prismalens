@@ -19,7 +19,7 @@ import {
 	SlidersHorizontal,
 	SquarePen,
 } from "lucide-react";
-import { type ComponentProps, useEffect, useState } from "react";
+import { Activity, type ComponentProps, useEffect, useState } from "react";
 import { PrismaLensMark } from "@/components/icons/prismalens-mark";
 import { useAbout } from "@/components/settings/use-about";
 import { Hint } from "@/components/shared/Hint";
@@ -61,6 +61,10 @@ const SHELL_PATH = "/";
 export const frameless = (pathname: string) =>
 	pathname.startsWith("/pair") || pathname.startsWith("/_design");
 
+/** Pages where a person manages things: they take the whole window, with no thread list or docks. */
+export const MANAGING = /^\/(settings|projects|schedules)(\/|$)/;
+export const managing = (pathname: string) => MANAGING.test(pathname);
+
 export function Sidebar() {
 	// Only the path: a thread page's search (a diff file pick) must not redraw the sidebar.
 	const live = useLocation({ select: (l) => l.pathname });
@@ -89,22 +93,27 @@ function Shell({ pathname }: { pathname: string }) {
 	const signedIn = useHydrated() && via !== null;
 	const { sidebarHidden: hidden, toggleSidebar } = useLayoutPrefs();
 	useBreathePhase();
-	useFoldKey(toggleSidebar, true);
+	const away = managing(pathname);
+	useFoldKey(toggleSidebar, !away);
 	return (
 		<SearchHost enabled={signedIn}>
-			{hidden ? (
+			{hidden && !away && (
 				<ShowSidebar onShow={toggleSidebar} signedIn={signedIn} />
-			) : (
-				<aside
-					className="fixed bottom-0 left-0 top-0 z-40 hidden w-(--sidebar-w) flex-col bg-sidebar after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-hairline md:flex"
-					data-testid="sidebar"
-				>
-					<MainBar
-						pathname={pathname}
-						signedIn={signedIn}
-						onHide={toggleSidebar}
-					/>
-				</aside>
+			)}
+			{/* Away, the bar is out of reach and runs nothing, but keeps its folds for the way back. */}
+			{!hidden && (
+				<Activity mode={away ? "hidden" : "visible"}>
+					<aside
+						className="fixed bottom-0 left-0 top-0 z-40 hidden w-(--sidebar-w) flex-col bg-sidebar after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-hairline md:flex [[data-managing]_&]:hidden"
+						data-testid="sidebar"
+					>
+						<MainBar
+							pathname={pathname}
+							signedIn={signedIn}
+							onHide={toggleSidebar}
+						/>
+					</aside>
+				</Activity>
 			)}
 			<PhoneStrip pathname={pathname} signedIn={signedIn} />
 		</SearchHost>
