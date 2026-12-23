@@ -1882,7 +1882,11 @@ async function* sessionRun(
 				if (rulesFailed) throw rulesFailed;
 			} catch (error) {
 				yield* leftovers();
-				yield adapter.error(`${label}: ${(error as Error).message}`);
+				yield adapter.error(
+					opts.signal?.aborted
+						? CANCELLED_MESSAGE
+						: `${label}: ${(error as Error).message}`,
+				);
 				return;
 			}
 		}

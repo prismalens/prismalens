@@ -83,7 +83,7 @@ import { createInterface } from "node:readline";
 // FAKE_CHILD=1: the first prompt announces a child session on /event and waits for its PATCH.
 // FAKE_HELD_RULES=<JSON array>: rules a reopened session already holds; a PATCH appends to them, as OpenCode does.
 // FAKE_CHILD_PATCH=<status>: a child session's PATCH answers with that status. FAKE_EVENT_END=1: the first
-// prompt closes /event. FAKE_EVENT_STALL=1: /event never answers.
+// prompt closes /event. FAKE_EVENT_STALL=1: /event never answers; the request is logged.
 const http = { subscribers: new Set(), patched: new Map(), waits: new Map() };
 const httpLog = (entry) => {
 	if (process.env.FAKE_HTTP_LOG)
@@ -98,7 +98,10 @@ if (portAt > 0 && process.env.OPENCODE_SERVER_PASSWORD) {
 			return;
 		}
 		if (req.method === "GET" && req.url?.startsWith("/event")) {
-			if (process.env.FAKE_EVENT_STALL === "1") return;
+			if (process.env.FAKE_EVENT_STALL === "1") {
+				httpLog({ at: "event" });
+				return;
+			}
 			res.writeHead(200, { "content-type": "text/event-stream" });
 			res.write(
 				`data: ${JSON.stringify({ type: "server.connected", properties: {} })}\n\n`,

@@ -150,10 +150,19 @@ describe("OpenCode's permission level as session rules", () => {
 
 	it("lets Stop end a run whose event stream never answers", async () => {
 		const stop = new AbortController();
-		setTimeout(() => stop.abort(), 300);
-		const started = Date.now();
-		const { events } = await collect("ok", { accessLevel: "supervised", signal: stop.signal, env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_EVENT_STALL: "1" } });
-		expect(Date.now() - started).toBeLessThan(5000);
+		const log = join(tmp("http"), "http.jsonl");
+		let stoppedAt = 0;
+		const waiting = setInterval(() => {
+			if (existsSync(log) && readFileSync(log, "utf8").includes('"event"')) {
+				clearInterval(waiting);
+				stoppedAt = Date.now();
+				stop.abort();
+			}
+		}, 20);
+		const { events } = await collect("ok", { accessLevel: "supervised", signal: stop.signal, env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_EVENT_STALL: "1", FAKE_HTTP_LOG: log } });
+		clearInterval(waiting);
+		expect(stoppedAt).toBeGreaterThan(0);
+		expect(Date.now() - stoppedAt).toBeLessThan(5000);
 		expect(events.filter((e) => e.kind === "error").map((e) => (e as { message?: string }).message)).toEqual([
 			"investigation cancelled",
 		]);
