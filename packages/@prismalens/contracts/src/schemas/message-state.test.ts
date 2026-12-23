@@ -103,6 +103,31 @@ describe("MessageReceiptSchema", () => {
 		expect(paths(receipt)).toEqual([path]);
 	});
 
+	const ended = { ...handedOver.at, turnEnded: TS };
+	it.each([
+		["its command ran", { ...handedOver.at, commandRun: TS }, true, true],
+		["its turn ended after the agent went on", { ...ended, wentOn: TS }, true, true],
+		["its turn still runs", handedOver.at, false, false],
+		["the agent went on and its turn still runs", { ...handedOver.at, wentOn: TS }, false, false],
+		["its turn ended without the read its agent could prove", ended, true, false],
+	])("holds a handed-over message's final to its facts: %s", (_name, at, canProveRead, final) => {
+		const receipt = { ...handedOver, at, canProveRead };
+		expect(paths({ ...receipt, final })).toBeUndefined();
+		expect(paths({ ...receipt, final: !final })).toEqual(["final"]);
+	});
+
+	it("takes either final when only the agent's ability to show progress decides it", () => {
+		const receipt = { ...handedOver, at: ended, canProveRead: false };
+		expect(paths({ ...receipt, final: true })).toBeUndefined();
+		expect(paths({ ...receipt, final: false })).toBeUndefined();
+	});
+
+	it("keeps a message held for the person not final", () => {
+		const receipt = { ...waiting, why: why("paused"), next: "person" };
+		expect(paths({ ...receipt, final: false })).toBeUndefined();
+		expect(paths({ ...receipt, final: true })).toEqual(["final"]);
+	});
+
 	it.each([
 		["at the top", { ...waiting, extra: 1 }, "", "extra"],
 		["in at", { ...waiting, at: { saved: TS, extra: 1 } }, "at", "extra"],

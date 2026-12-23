@@ -74,7 +74,7 @@ export function moveAtTurnEnd(
 	return "lose_proof";
 }
 
-/** Whether a wait on this message ends here. Late proof or an undo then shows as a later change. */
+/** Whether nothing more is expected for this message. Late proof or an undo then shows as a later change. */
 export function isMessageFinal(f: HandOverFacts): boolean {
 	if (f.state === "waiting") return false;
 	if (f.state !== "handed_over") return true;
@@ -174,7 +174,7 @@ const limitReached: Words = (f) =>
 	sentence(`${senderAs(f)} is at its limit of running threads`);
 
 interface WaitingReasonRow {
-	/** The message stays until the person does something, so a caller's wait ends. */
+	/** Only the person can move it on: a caller's wait returns early, though the message isn't final. */
 	needsPerson: boolean;
 	words: Words;
 }

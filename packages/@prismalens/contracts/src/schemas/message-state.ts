@@ -9,6 +9,7 @@ import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { DateStringSchema } from "./common.js";
 import {
+	isMessageFinal,
 	MESSAGE_HOWS,
 	MESSAGE_STATES,
 	messageActions,
@@ -44,7 +45,7 @@ export const MessageReceiptSchema = /* @__PURE__ */ lazySchema(() =>
 			id: z.string().min(1),
 			thread: z.string().min(1),
 			state: MessageStateSchema,
-			/** A wait on this message ends here. */
+			/** Nothing more is expected for this message. A wait also returns, not final, when `why` needs the person. */
 			final: z.boolean(),
 			how: MessageHowSchema,
 			/** What the send stopped, once confirmed; `follow_up` is a turn the agent had begun by itself. */
@@ -93,9 +94,20 @@ export const MessageReceiptSchema = /* @__PURE__ */ lazySchema(() =>
 			const reasons = REASONS_OF[r.state];
 			if (reasons ? !r.why || !(r.why.code in reasons) : r.why)
 				wrong(["why"], `why must be a reason for ${r.state}`);
-			// A handed-over message's `final` rests on facts the receipt doesn't hold.
-			if (r.state !== "handed_over" && r.final !== (r.state !== "waiting"))
-				wrong(["final"], `final must fit the state ${r.state}`);
+			const finalIf = (canShowProgress: boolean) =>
+				isMessageFinal({
+					state: r.state,
+					turnEnded: !!r.at.turnEnded,
+					wentOn: !!r.at.wentOn,
+					commandRun: !!r.at.commandRun,
+					canShowProgress,
+				});
+			// The receipt doesn't say whether an agent that can't prove a read can show progress.
+			if (
+				r.final !== finalIf(true) &&
+				(r.canProveRead || r.final !== finalIf(false))
+			)
+				wrong(["final"], `final must fit the state ${r.state} and its times`);
 			if (r.state === "read" && !r.canProveRead)
 				wrong(["state"], "read needs an agent that can prove it");
 			if ((r.state === "read") !== !!r.at.read)
