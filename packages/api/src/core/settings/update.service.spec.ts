@@ -973,6 +973,54 @@ describe("UpdateService overlapping and held installs", () => {
 		expect(await s.autoInstallTick()).toBe(false);
 		expect(installer).not.toHaveBeenCalled();
 	});
+
+	const thrownBy = (act: () => unknown): unknown => {
+		try {
+			act();
+		} catch (error) {
+			return error;
+		}
+		return "nothing thrown";
+	};
+
+	it("takes back a held install: the status stays idle, About drops idleFor and the tick with no turns running installs nothing", async () => {
+		let running = 1;
+		const { s, installer } = service({ running: () => running });
+		await s.install(NEXT, true, "idle");
+		expect(s.cancelHeld(true)).toMatchObject({ phase: "idle", version: CURRENT, draining: false });
+		expect((await s.aboutFor(true)).update.install).toStrictEqual({ available: true, liveTurns: 1 });
+		running = 0;
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(installer).not.toHaveBeenCalled();
+		expect(s.getStatus().phase).toBe("idle");
+		expect((await s.aboutFor(true)).update.install).toStrictEqual({ available: true });
+	});
+
+	it("refuses to take back a held install for a paired device with FORBIDDEN and keeps the hold", async () => {
+		const { s } = service({ running: () => 1 });
+		await s.install(NEXT, true, "idle");
+		const refusal = thrownBy(() => s.cancelHeld(false));
+		expect(refusal).toBeInstanceOf(UpdateRefused);
+		expect(refusal).toMatchObject({ code: "FORBIDDEN", message: "Only the owner can install an update." });
+		expect((await s.aboutFor(true)).update.install).toStrictEqual({ available: true, liveTurns: 1, idleFor: NEXT });
+	});
+
+	it("refuses with CONFLICT to take back a held install that has begun, and the install carries on", async () => {
+		let running = 1;
+		const { s, installer, handoff } = service({ running: () => running });
+		await s.install(NEXT, true, "idle");
+		running = 0;
+		expect(await s.autoInstallTick()).toBe(true);
+		const refusal = thrownBy(() => s.cancelHeld(true));
+		expect(refusal).toBeInstanceOf(UpdateRefused);
+		expect(refusal).toMatchObject({
+			code: "CONFLICT",
+			message: "The turns ended and the install has begun, so it can't be cancelled now.",
+		});
+		expect(await settled(s)).toMatchObject({ phase: "restarting", version: NEXT });
+		expect(installer).toHaveBeenCalledOnce();
+		expect(handoff).toHaveBeenCalledOnce();
+	});
 });
 
 describe("UpdateService keeps the running runtime", () => {

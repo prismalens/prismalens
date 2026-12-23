@@ -21,6 +21,7 @@ import { UpdateAvailable } from "./UpdatesPanel";
 
 const posted = vi.hoisted(() => ({
 	install: vi.fn(),
+	cancelHeld: vi.fn(),
 	status: vi.fn(),
 	about: vi.fn(),
 }));
@@ -67,6 +68,13 @@ vi.mock("@/lib/api/orpc-client", async (original) => {
 											...options,
 										}),
 									};
+								if (prop === "cancelHeld")
+									return {
+										mutationOptions: (options: object = {}) => ({
+											mutationFn: (input: unknown) => posted.cancelHeld(input),
+											...options,
+										}),
+									};
 								if (prop === "status")
 									return {
 										queryOptions: () => ({
@@ -110,6 +118,7 @@ let root: Root;
 
 beforeEach(() => {
 	posted.install.mockReset();
+	posted.cancelHeld.mockReset();
 	posted.status.mockReset();
 	posted.status.mockResolvedValue(null);
 	posted.about.mockReset();
@@ -314,5 +323,65 @@ describe("UpdateAvailable when the server knows more than the loaded About", () 
 		expect(byId("about-install-choice")?.textContent ?? "").toContain(
 			"2 turns are running. Installing now stops them; each continues once after the restart.",
 		);
+	});
+});
+
+describe("UpdateAvailable taking back Install when idle", () => {
+	const held = () =>
+		aboutWith({ available: true, liveTurns: 2, idleFor: LATEST });
+
+	it("offers Cancel beside the waiting line only when the hold names the offered version", async () => {
+		await render(
+			aboutWith({ available: true, liveTurns: 2, idleFor: "0.5.9" }),
+		);
+		expect(byId("about-install-idle-cancel")).toBeNull();
+		await render(held());
+		expect(byId("about-install-idle-cancel")?.textContent).toBe("Cancel");
+		expect(byId("about-install-idle-cancel")?.previousElementSibling).toBe(
+			byId("about-install-idle"),
+		);
+	});
+
+	it("posts cancelHeld with no input, refetches About and drops the waiting line and Cancel", async () => {
+		posted.about.mockResolvedValueOnce(held());
+		posted.about.mockResolvedValue(
+			aboutWith({ available: true, liveTurns: 2 }),
+		);
+		posted.status.mockResolvedValue({ phase: "idle", version: "0.5.2" });
+		posted.cancelHeld.mockResolvedValue({ phase: "idle", version: "0.5.2" });
+		await renderFromQuery();
+		expect(posted.about).toHaveBeenCalledTimes(1);
+		await click("about-install-idle-cancel");
+		await tick(10);
+		expect(posted.cancelHeld.mock.calls).toEqual([[{}]]);
+		expect(posted.about).toHaveBeenCalledTimes(2);
+		expect(byId("about-install-idle")).toBeNull();
+		expect(byId("about-install-idle-cancel")).toBeNull();
+		expect(byId("about-install-cancel-error")).toBeNull();
+		expect(posted.install).not.toHaveBeenCalled();
+	});
+
+	it("shows the server's message when the install has begun and can't be cancelled", async () => {
+		const message =
+			"The turns ended and the install has begun, so it can't be cancelled now.";
+		posted.status.mockResolvedValue({ phase: "idle", version: "0.5.2" });
+		posted.cancelHeld.mockRejectedValue(new ORPCError("CONFLICT", { message }));
+		posted.about.mockResolvedValue(held());
+		await renderFromQuery();
+		expect(byId("about-install-cancel-error")).toBeNull();
+		await click("about-install-idle-cancel");
+		await tick(10);
+		expect(byId("about-install-cancel-error")?.textContent).toBe(message);
+	});
+
+	it("takes Cancel away once the held install is working", async () => {
+		posted.about.mockResolvedValue(held());
+		posted.status.mockResolvedValue({ phase: "idle", version: "0.5.2" });
+		await renderFromQuery();
+		expect(byId("about-install-idle-cancel")?.textContent).toBe("Cancel");
+		posted.status.mockResolvedValue({ phase: "downloading", version: LATEST });
+		await tick(1600);
+		expect(byId("about-install")?.textContent).toBe("Downloading");
+		expect(byId("about-install-idle-cancel")).toBeNull();
 	});
 });
