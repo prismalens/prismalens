@@ -73,7 +73,7 @@ export interface ThreadPageControls {
 	find: () => void;
 }
 
-/** `live`: a run is going; `standalone`: neither an incident's nor a schedule's thread. */
+/** `live`: a run is going; `standalone`: not a schedule's thread. */
 export type ThreadState =
 	| "pinned"
 	| "archived"
@@ -310,8 +310,8 @@ export const threadSchedule = defineAction({
 	run: (c) => c.schedule?.(),
 });
 
-// A fork is a child in the tree; incident and scheduled threads fork from their own page.
-const NOT_HERE = "Not on incident threads";
+// A fork is a child in the tree; scheduled threads fork from their own page.
+const NOT_HERE = "Not on scheduled threads";
 const forkOff = (f: Facts<ThreadState>) =>
 	f.is?.standalone ? false : NOT_HERE;
 

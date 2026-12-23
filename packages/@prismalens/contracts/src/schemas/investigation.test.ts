@@ -3,7 +3,6 @@
 
 import { describe, expect, it } from "vitest";
 import { StartThreadSchema } from "./thread.js";
-import { InvestigateIncidentSchema } from "./incident.js";
 import {
 	AnswerAskSchema,
 	CanonicalEventSchema,
@@ -17,7 +16,6 @@ import {
 	SendInvestigationMessageSchema,
 	serviceCheckContext,
 	SendInvestigationMessageResultSchema,
-	toFiringAlert,
 } from "./investigation.js";
 import {
 	fidelityAccess,
@@ -193,81 +191,6 @@ describe("InvestigationSchema envelope record identity stamps", () => {
 });
 
 
-const ALERT = {
-	alertname: "HighLatency",
-	severity: "critical",
-	labels: {},
-	annotations: {},
-	startsAt: null,
-};
-
-function pack(overrides: Record<string, unknown> = {}) {
-	return {
-		window: { start: "2026-07-27T01:00:00Z", end: "2026-07-27T02:15:00Z" },
-		neighbors: [
-			{ name: "payments", relation: "dependent", criticality: "required" },
-		],
-		unavailable: [],
-		assembledAt: "2026-07-27T02:15:01Z",
-		...overrides,
-	};
-}
-
-describe("InvestigationContextSchema.contextPack", () => {
-	it("parses with NO contextPack — every pre-pack context stays valid", () => {
-		const parsed = InvestigationContextSchema.parse({
-			alerts: [ALERT],
-		});
-		expect(parsed.contextPack).toBeUndefined();
-	});
-
-	it("round-trips a full pack losslessly", () => {
-		const input = { alerts: [ALERT], contextPack: pack() };
-		expect(InvestigationContextSchema.parse(input)).toEqual(input);
-	});
-
-	it("parses a neighbour with relation 'dependency' and fails with 'sibling'", () => {
-		const valid = InvestigationContextSchema.parse({
-			alerts: [ALERT],
-			contextPack: pack({
-				neighbors: [
-					{ name: "postgres", relation: "dependency", criticality: null },
-				],
-			}),
-		});
-		expect(valid.contextPack?.neighbors[0].relation).toBe("dependency");
-
-		expect(() =>
-			InvestigationContextSchema.parse({
-				alerts: [ALERT],
-				contextPack: pack({
-					neighbors: [
-						{ name: "postgres", relation: "sibling", criticality: null },
-					],
-				}),
-			}),
-		).toThrow();
-	});
-});
-
-describe("toFiringAlert", () => {
-	it("parses JSON string labels/annotations and formats Date timestamps", () => {
-		const rawRow = {
-			title: "Database Lock",
-			severity: "high",
-			labels: JSON.stringify({ service: "checkout", environment: "prod" }),
-			annotations: JSON.stringify({ summary: "High latency" }),
-			triggeredAt: new Date("2026-07-31T10:00:00.000Z"),
-		};
-		const alert = toFiringAlert(rawRow);
-		expect(alert.alertname).toBe("Database Lock");
-		expect(alert.severity).toBe("high");
-		expect(alert.labels).toEqual({ service: "checkout", environment: "prod" });
-		expect(alert.annotations).toEqual({ summary: "High latency" });
-		expect(alert.startsAt).toBe("2026-07-31T10:00:00.000Z");
-	});
-});
-
 describe("follow-up on a finished run (#747)", () => {
 	const runId = "11111111-1111-4111-8111-111111111111";
 	const message = {
@@ -362,9 +285,9 @@ describe("values stored before reports were retired read as chats", () => {
 });
 
 describe("a run's own chips (#673 w52)", () => {
-	it("takes a known agent, a model or null, an effort or null, on investigate, chat and the job", () => {
+	it("takes a known agent, a model or null, an effort or null, on a run choice, chat and the job", () => {
 		const choice = { harness: "claude-code", model: "opus[1m]", effort: null };
-		expect(InvestigateIncidentSchema.parse(choice)).toMatchObject(choice);
+		expect(RunChoiceSchema.parse(choice)).toMatchObject(choice);
 		const chat = { subject: { kind: "none" }, text: "hi", ...choice, model: null };
 		expect(StartThreadSchema.parse(chat)).toEqual(chat);
 		expect(
@@ -378,15 +301,15 @@ describe("a run's own chips (#673 w52)", () => {
 
 	it("refuses an agent this build does not know and an empty model, and takes Cursor and Antigravity", () => {
 		expect(
-			InvestigateIncidentSchema.safeParse({ harness: "not-an-agent" }).success,
+			RunChoiceSchema.safeParse({ harness: "not-an-agent" }).success,
 		).toBe(false);
 		expect(
 			[
-				InvestigateIncidentSchema.safeParse({ harness: "cursor" }).success,
-				InvestigateIncidentSchema.safeParse({ harness: "antigravity" }).success,
+				RunChoiceSchema.safeParse({ harness: "cursor" }).success,
+				RunChoiceSchema.safeParse({ harness: "antigravity" }).success,
 			],
 		).toEqual([true, true]);
-		expect(InvestigateIncidentSchema.safeParse({ model: "" }).success).toBe(
+		expect(RunChoiceSchema.safeParse({ model: "" }).success).toBe(
 			false,
 		);
 	});
@@ -515,14 +438,13 @@ describe("permission_ask and permission_answer events (#673 w21)", () => {
 
 
 describe("InvestigationContextSchema service-check mode (#979)", () => {
-	it("still rejects an empty alerts list on an alert run", () => {
-		expect(() => InvestigationContextSchema.parse({ alerts: [] })).toThrow();
+	it("rejects a context with no mode", () => {
+		expect(() => InvestigationContextSchema.parse({})).toThrow();
 	});
 
-	it("accepts no alerts in service-check mode", () => {
+	it("accepts a service-check context", () => {
 		const parsed = InvestigationContextSchema.parse({
 			mode: "service-check",
-			alerts: [],
 			service: { name: "checkout" },
 			check: { brief: "Look.", runbook: null },
 		});
@@ -530,12 +452,8 @@ describe("InvestigationContextSchema service-check mode (#979)", () => {
 	});
 
 	it("builds a service-check context without an alert", () => {
-		const built = serviceCheckContext(
-			{ name: "checkout" },
-			{ brief: "Look.", runbook: "rb.md" },
-		);
+		const built = serviceCheckContext({ brief: "Look.", runbook: "rb.md" });
 		expect(InvestigationContextSchema.parse(built)).toEqual(built);
-		expect(built.alerts).toEqual([]);
 	});
 });
 

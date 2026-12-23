@@ -64,8 +64,6 @@ export const TickRunSchema = /* @__PURE__ */ lazySchema(() =>
 		error: z.string().nullable(),
 		startedAt: DateStringSchema.nullable(),
 		completedAt: DateStringSchema.nullable(),
-		incidentId: z.string().nullable(),
-		incidentNumber: z.number().int().nullable(),
 		/** The run's thread finished after it was last opened (#1101 category 22). */
 		unseen: z.boolean().optional(),
 		/** It waits on its agent's usage limit; `resetsAt` null when the agent gave no time. */
@@ -113,9 +111,9 @@ export const AllowedAskSchema = /* @__PURE__ */ lazySchema(() =>
 export type AllowedAsk = z.infer<typeof AllowedAskSchema>;
 export const ALWAYS_ALLOW_MAX = 50;
 
-/** What a schedule is about (#1020): a service, a project, or nothing (no code). */
+/** What a schedule is about (#1020): a project, or nothing (no code). */
 export const ScheduleSubjectSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["service", "project", "none"]),
+	z.enum(["project", "none"]),
 );
 export type ScheduleSubject = z.infer<typeof ScheduleSubjectSchema>;
 
@@ -123,8 +121,14 @@ export type ScheduleSubject = z.infer<typeof ScheduleSubjectSchema>;
 export const ScheduleInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		name: z.string().trim().min(1).max(120),
-		/** At most one of service and project; neither is a schedule with no code. */
-		serviceId: z.string().uuid().nullable(),
+		/** Retired: refused rather than dropped, so an older client's service schedule isn't saved on nothing. */
+		serviceId: z
+			.null({
+				message:
+					"Schedules no longer run on a service. Pick a project or none.",
+			})
+			.optional(),
+		/** Null: a schedule with no code. */
 		repositoryId: z.string().uuid().nullable().default(null),
 		runbook: z.string().trim().min(1).max(500).nullable(),
 		brief: z.string().trim().min(1).max(4000),
@@ -147,8 +151,6 @@ export const ScheduleSchema = /* @__PURE__ */ lazySchema(() =>
 	ScheduleInputSchema.extend({
 		id: z.string(),
 		subject: ScheduleSubjectSchema,
-		/** "" when the schedule is not about a service. */
-		serviceName: z.string(),
 		/** The project's name; null when it is not about a project. */
 		repositoryName: z.string().nullable(),
 		alwaysAllow: z.array(AllowedAskSchema),

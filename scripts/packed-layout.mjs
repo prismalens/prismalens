@@ -35,7 +35,7 @@ import { tarballVersion } from "./lib/launcher-mirror.mjs";
 import { targetGuard } from "./lib/target-guard.mjs";
 import { threadPath } from "./lib/thread-paths.mjs";
 
-const SERVICE = "packed-layout";
+const PROJECT = "packed-layout";
 const log = (/** @type {string} */ message) =>
 	console.log(`[packed-layout] ${message}`);
 
@@ -85,7 +85,7 @@ async function main(
 	assertHomeMarker(home, marker);
 	log("OK   home.json is exact on first boot");
 
-	const report = await startLinkedReport(app, SERVICE);
+	const report = await startLinkedReport(app, PROJECT);
 	await completed(app, report.id);
 	const id = await chat(app);
 

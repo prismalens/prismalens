@@ -111,14 +111,13 @@ test.describe("#979 - schedules", () => {
 				name: string;
 				subject: string;
 				whenAsks: string;
-				serviceId: string | null;
 			}>
 		).find((s) => s.name === name);
 		expect(made).toMatchObject({
 			subject: "none",
 			whenAsks: "wait",
-			serviceId: null,
 		});
+		expect(made).not.toHaveProperty("serviceId");
 		await expect(page.getByText("No project").first()).toBeVisible();
 		await page.request.delete(`/api/schedules/${made?.id}`);
 	});

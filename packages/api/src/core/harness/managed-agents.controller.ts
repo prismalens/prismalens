@@ -2,17 +2,40 @@
 // Copyright 2026 Sumit Patel
 
 import { Controller, UseGuards } from "@nestjs/common";
-import { Implement, implement } from "@orpc/nest";
+import { Implement, implement, ORPCError } from "@orpc/nest";
 import { agentsContract } from "@prismalens/contracts";
 import { requireHostOwner } from "../auth/host.js";
 import { MutationThrottleGuard } from "../throttle/mutation-throttle.guard.js";
+import { InstanceInUseError } from "./agent-instance.service.js";
+import { HarnessService } from "./harness.service.js";
+import { HarnessSettingsError } from "./harness-settings-error.js";
 import { ManagedAgentsService } from "./managed-agents.service.js";
 
-const { managed, updates } = agentsContract;
+const { instances, managed, updates } = agentsContract;
 
 @Controller()
 export class ManagedAgentsController {
-	constructor(private readonly agents: ManagedAgentsService) {}
+	constructor(
+		private readonly agents: ManagedAgentsService,
+		private readonly harness: HarnessService,
+	) {}
+	@UseGuards(MutationThrottleGuard)
+	@Implement(instances.remove)
+	removeInstance() {
+		return implement(instances.remove).handler(async ({ input, context }) => {
+			requireHostOwner(context.request);
+			try {
+				await this.harness.removeInstance(input.id);
+				return {};
+			} catch (error) {
+				if (error instanceof InstanceInUseError)
+					throw new ORPCError("CONFLICT", { message: error.message });
+				if (error instanceof HarnessSettingsError)
+					throw new ORPCError(error.code, { message: error.message });
+				throw error;
+			}
+		});
+	}
 	// POST carries the browser Origin required by the host check even for a same-origin read.
 	@Implement(managed.program)
 	program() {

@@ -5,8 +5,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
 	lastSubject,
-	onlyProject,
-	rememberSubject,
+	onlyProject, rememberSubject, shortName,
 	subjectMenu,
 } from "./last-subject";
 
@@ -57,7 +56,20 @@ describe("onlyProject", () => {
 		expect(onlyProject([{ id: "r1" }], { none: true })).toBeUndefined();
 		expect(onlyProject([{ id: "r1" }], { project: "r9" })).toBeUndefined();
 	});
-	it("names none when an incident was asked for, so the request is not turned into a plain thread", () => {
-		expect(onlyProject([{ id: "r1" }], { incident: true })).toBeUndefined();
+});
+
+describe("shortName", () => {
+	const named = (...names: string[]) => names.map((name) => ({ id: name, name }));
+	it("drops the owner, and keeps a name that has none", () => {
+		expect(shortName("acme/shop", named("acme/shop", "acme/api"))).toBe("shop");
+		expect(shortName("workbench", named("workbench"))).toBe("workbench");
+	});
+	it("keeps a name that ends in a slash whole", () => {
+		expect(shortName("work/", named("work/"))).toBe("work/");
+	});
+	it("keeps the owner when two projects share the last part", () => {
+		expect(shortName("acme/shop", named("acme/shop", "globex/shop"))).toBe(
+			"acme/shop",
+		);
 	});
 });

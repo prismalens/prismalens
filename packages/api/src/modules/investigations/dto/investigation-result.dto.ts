@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { TURN_OUTCOMES, type TurnOutcome } from "@prismalens/contracts";
-import { IsEnum, IsIn, IsObject, IsOptional, IsString } from "class-validator";
+import { IsEnum, IsIn, IsOptional, IsString } from "class-validator";
 import {
 	RootCauseCategory,
 	WorkflowStatus,
@@ -21,11 +21,6 @@ const ResultStatusEnum = {
 export class InternalInvestigationResultDto {
 	@IsEnum(ResultStatusEnum)
 	status!: ResultStatus;
-
-	/** Null for a service check no finding has linked to an incident (#979). */
-	@IsOptional()
-	@IsString()
-	incidentId!: string | null;
 
 	/** Executive summary of findings */
 	@IsOptional()
@@ -51,13 +46,4 @@ export class InternalInvestigationResultDto {
 	@IsOptional()
 	@IsIn(TURN_OUTCOMES)
 	lastTurnOutcome?: TurnOutcome;
-
-	/** Timeline entry for completion (optional - can be created separately) */
-	@IsOptional()
-	@IsObject()
-	timelineEntry?: {
-		title: string;
-		description?: string;
-		metadata?: Record<string, unknown>;
-	};
 }

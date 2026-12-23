@@ -38,7 +38,7 @@ const CHANGES = [
 	["scan", ["p1"]],
 	["addMember", ["p1", "/x"]],
 	["updateMember", [INPUT]],
-	["removeMember", ["p1", "m1"]],
+	["removeMember", ["p1", "m1", 1]],
 	["locate", ["p1", "/x", "m1"]],
 ] as const;
 

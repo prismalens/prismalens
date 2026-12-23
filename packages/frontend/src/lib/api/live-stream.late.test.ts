@@ -42,7 +42,7 @@ describe("reads answered from before the page joined the stream (#1181)", () => 
 
 		const first = heldRead(qc, "first", "ep1.4");
 		const second = heldRead(qc, "second", "ep1.5");
-		applyChange(qc, { cursor: "ep1.10", topics: ["incidents"] });
+		applyChange(qc, { cursor: "ep1.10", topics: ["schedules"] });
 
 		first.answer();
 		await vi.waitFor(() => expect(first.queryFn).toHaveBeenCalledTimes(2));
@@ -61,7 +61,7 @@ describe("reads answered from before the page joined the stream (#1181)", () => 
 	it("a read begun after the join is not re-read, though it is in flight when a late answer lands", async () => {
 		const qc = new QueryClient();
 		const late = heldRead(qc, "late-a", "ep2.4");
-		applyChange(qc, { cursor: "ep2.10", topics: ["incidents"] });
+		applyChange(qc, { cursor: "ep2.10", topics: ["schedules"] });
 		const fresh = heldRead(qc, "fresh-a", "ep2.11");
 
 		late.answer();

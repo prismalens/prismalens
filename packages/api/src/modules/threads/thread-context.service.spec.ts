@@ -97,33 +97,6 @@ describe("ThreadContextService (#1024 decision 1)", () => {
 		expect(ctx.scripts).toEqual([{ runner: "npm", name: "test", command: "npm run test" }]);
 	});
 
-	it("serves a service thread with tier, owner and dependencies", async () => {
-		const { svc } = service(
-			run({
-				serviceId: "s1",
-				service: {
-					id: "s1",
-					name: "cart",
-					displayName: "Cart",
-					tier: "tier_1",
-					team: "payments",
-					dependencies: [
-						{ dependency: { id: "s2", name: "db", displayName: null } },
-					],
-				},
-			}),
-		);
-		const ctx = parse(await svc.context(RUN, false));
-		if (ctx.kind !== "service") throw new Error("kind");
-		expect(ctx.service).toEqual({
-			id: "s1",
-			name: "Cart",
-			tier: "tier_1",
-			owner: "payments",
-			dependencies: [{ id: "s2", name: "db" }],
-		});
-	});
-
 	it("serves a schedule thread with its recurrence, next run and last runs", async () => {
 		const { svc } = service(run({ scheduleId: "c1" }), {
 			schedule: {
@@ -154,10 +127,10 @@ describe("ThreadContextService (#1024 decision 1)", () => {
 	});
 
 	it("serves a no-subject thread with its helper place, and a bad plan as none", async () => {
-		const { svc } = service(run({ helperPlace: "services", agentPlan: "{" }));
+		const { svc } = service(run({ helperPlace: "schedules", agentPlan: "{" }));
 		const ctx = parse(await svc.context(RUN, false));
 		expect(ctx.machine.isHost).toBe(false);
-		expect(ctx).toMatchObject({ kind: "none", helperPlace: "services", plan: null });
+		expect(ctx).toMatchObject({ kind: "none", helperPlace: "schedules", plan: null });
 	});
 
 	it("offers Undo only for the thread's own worktree, never a folder run's", async () => {

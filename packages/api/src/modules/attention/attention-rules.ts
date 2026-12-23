@@ -21,7 +21,7 @@ export interface MoveFacts {
 	/** The status the feed last saw; undefined when it never saw this thread. */
 	prev: ThreadStatus | null | undefined;
 	next: ThreadStatus;
-	/** A trigger started it (an alert, a schedule), not a person. */
+	/** A trigger started it (a schedule), not a person. */
 	triggered: boolean;
 	/** It was created moments ago, so a first sighting is its start. */
 	fresh: boolean;

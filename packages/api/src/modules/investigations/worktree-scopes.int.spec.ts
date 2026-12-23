@@ -120,7 +120,6 @@ describe("worktree-scopes (#1101 category 16)", () => {
 					connectionId: null,
 					head,
 					branch: "main",
-					services: [],
 				},
 			],
 		};
@@ -716,7 +715,6 @@ describe("worktree-scopes (#1101 category 16)", () => {
 					connectionId: null,
 					head,
 					branch: "main",
-					services: [],
 				},
 			],
 		};
@@ -1611,7 +1609,6 @@ describe("worktree-scopes (#1101 category 16)", () => {
 					connectionId: null,
 					head: head2,
 					branch: "main",
-					services: [],
 				},
 			],
 		};
@@ -1693,7 +1690,6 @@ describe("worktree-scopes (#1101 category 16)", () => {
 					connectionId: null,
 					head: git(["rev-parse", "HEAD"], r.dir),
 					branch: "main",
-					services: [],
 				};
 			});
 			multi = { layout: "multi", cwd: multiRoot, repos };
@@ -1870,7 +1866,6 @@ describe("worktree-scopes (#1101 category 16)", () => {
 					connectionId: null,
 					head: git(["rev-parse", "HEAD"], r.dir),
 					branch: "main",
-					services: [],
 				};
 			});
 			multi = { layout: "multi", cwd: multiRoot, repos };

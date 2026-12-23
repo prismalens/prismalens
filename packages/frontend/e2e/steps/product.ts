@@ -82,6 +82,7 @@ const FRAMES: [RegExp, string][] = [
 	[/^\/threads\/[^/?]+/, "thread-page"],
 	[/^\/threads/, "threads-page"],
 	[/^\/settings(\?|$)/, "settings-frame"],
+	[/^\/events/, "event-list"],
 	[/^\/welcome/, "welcome"],
 ];
 
@@ -226,14 +227,19 @@ export function apiOriginOf(baseURL: string | undefined): string {
  */
 export async function asHostBrowser(page: Page, apiOrigin: string) {
 	const pattern = "**/api/projects/import/**";
-	const handler = async (route: Route) =>
-		route.fulfill({
-			response: await route.fetch({
-				headers: { ...route.request().headers(), origin: apiOrigin },
-			}),
+	let undone = false;
+	const handler = async (route: Route) => {
+		const response = await route.fetch({
+			headers: { ...route.request().headers(), origin: apiOrigin },
 		});
+		// Unrouting answers a call still out, such as a slow scan; a second answer throws.
+		if (!undone) await route.fulfill({ response });
+	};
 	await page.route(pattern, handler);
-	return () => page.unroute(pattern, handler);
+	return () => {
+		undone = true;
+		return page.unroute(pattern, handler);
+	};
 }
 
 /** Opts runs into the fake adapters on PATH again after Factory reset drops the opt-in with every setting. */

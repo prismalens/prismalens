@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { AgentDescriptor } from "../agents.js";
+import { codexServedModels } from "../codex-models.js";
 import { codexProbeIsolation } from "../isolation.js";
 import { probed } from "../row.js";
 
@@ -51,6 +52,7 @@ export const codex = {
 	modeMechanism: "acp",
 	sandboxedModes: ["read-only", "workspace-write", "agent"],
 	modelVia: "acp",
+	servedModels: codexServedModels,
 	configDir: { envKey: "CODEX_HOME", shownDefault: "~/.codex" },
 	modelConfigFiles: ["{configDir}/config.toml"],
 	instanceHome: "configDir",

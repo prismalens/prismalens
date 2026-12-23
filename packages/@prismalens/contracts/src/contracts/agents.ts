@@ -4,6 +4,7 @@
 import { oc } from "@orpc/contract";
 import { HARNESS_IDS } from "@prismalens/config/harness";
 import { z } from "zod";
+import { AgentInstanceIdSchema } from "../schemas/agent-instance.js";
 
 const agent = z.enum(HARNESS_IDS);
 const offer = z.object({
@@ -83,6 +84,18 @@ const maintenance = (action: "rollback" | "repair" | "remove") =>
 	});
 
 export const agentsContract = {
+	instances: {
+		/** Deletes an added login's row, sign-in and history; refused while a run, queued follow-up, schedule or live session uses it. */
+		remove: oc
+			.route({
+				method: "POST",
+				path: "/agents/instances/remove",
+				summary: "Remove an added agent login",
+				tags: ["agents"],
+			})
+			.input(z.object({ id: AgentInstanceIdSchema }))
+			.output(z.object({})),
+	},
 	updates: {
 		list: oc
 			.route({

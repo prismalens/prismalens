@@ -109,7 +109,7 @@ export function RestartNotice({
 		<Button
 			variant="secondary"
 			asChild
-			className="self-start"
+			className="max-w-full min-w-0 self-start"
 			data-testid="restart-notice-open"
 		>
 			<Link
@@ -117,7 +117,8 @@ export function RestartNotice({
 				params={{ id: view.open.investigationId }}
 				onClick={dismiss}
 			>
-				{view.open.label}
+				{/* A long thread title would widen a 320px phone page past its edge. */}
+				<span className="truncate">{view.open.label}</span>
 			</Link>
 		</Button>
 	);
@@ -146,7 +147,7 @@ export function RestartNotice({
 				{...hold}
 			>
 				<div className="flex min-w-0 flex-1 flex-col gap-1.5 py-2 text-meta">
-					<p>
+					<p className="[overflow-wrap:anywhere]">
 						<span className="font-semibold">{view.title}.</span>{" "}
 						<span className="text-text-2">
 							{[phone ? null : view.gap, view.resumed, view.skipped]

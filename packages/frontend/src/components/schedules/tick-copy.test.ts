@@ -23,8 +23,6 @@ const run = (over: Partial<NonNullable<ScheduleTick["run"]>> = {}) => ({
 	error: null,
 	startedAt: null,
 	completedAt: null,
-	incidentId: null,
-	incidentNumber: null,
 	...over,
 });
 const fmt = (iso: string) => iso.slice(11, 16);
@@ -104,10 +102,9 @@ describe("tickLine cancelled run", () => {
 });
 
 describe("aboutText (#1020)", () => {
-	it("names a service's check, a project, or no project", () => {
-		expect(aboutText({ subject: "service", serviceName: "checkout", repositoryName: null })).toBe("Check checkout");
-		expect(aboutText({ subject: "project", serviceName: "", repositoryName: "acme/shop" })).toBe("acme/shop");
-		expect(aboutText({ subject: "none", serviceName: "", repositoryName: null })).toBe("No project");
+	it("names a project, or no project", () => {
+		expect(aboutText({ subject: "project", repositoryName: "acme/shop" })).toBe("acme/shop");
+		expect(aboutText({ subject: "none", repositoryName: null })).toBe("No project");
 	});
 });
 

@@ -76,9 +76,7 @@ const ask = {
 	title: "Run the migration",
 	openedAt: "2026-11-12T11:58:00.000Z",
 } as PendingAsk;
-const units: ThreadUnit[] = [
-	{ section: "active", incident: null, threads: [row] },
-];
+const units: ThreadUnit[] = [{ section: "active", threads: [row] }];
 
 let container: HTMLDivElement;
 let root: Root;

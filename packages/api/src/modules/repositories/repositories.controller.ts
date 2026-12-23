@@ -4,11 +4,7 @@
 import { Controller, Get, Param, ParseUUIDPipe, Res } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
 import { repositoriesContract } from "@prismalens/contracts";
-import type {
-	Repository,
-	RepositoryWithServices,
-	ServiceRepository,
-} from "@prismalens/contracts/schemas";
+import type { Repository } from "@prismalens/contracts/schemas";
 import type { Repository as PrismaRepository } from "@prismalens/database";
 import type { Request, Response } from "express";
 import { isHostOwner, requireHostOwner } from "../../core/auth/host.js";
@@ -61,20 +57,6 @@ export class RepositoriesController {
 			return;
 		}
 		sendImage(res, found.bytes, found.type, 3600);
-	}
-
-	private async serializeWithServices(
-		repo: PrismaRepository & {
-			services?: Array<{ createdAt: Date; [key: string]: unknown }>;
-		},
-	): Promise<RepositoryWithServices> {
-		return {
-			...(await this.serialize(repo)),
-			services: repo.services?.map((s) => ({
-				...s,
-				createdAt: s.createdAt.toISOString(),
-			})) as ServiceRepository[] | undefined,
-		} as RepositoryWithServices;
 	}
 
 	@Implement(repositoriesContract)
@@ -136,14 +118,6 @@ export class RepositoriesController {
 				},
 			),
 
-			// GET /repositories/unlinked-count - Count unlinked repositories
-			unlinkedCount: implement(repositoriesContract.unlinkedCount).handler(
-				async () => {
-					const count = await this.repositoriesService.countUnlinked();
-					return { count };
-				},
-			),
-
 			// GET /repositories - List all repositories
 			list: implement(repositoriesContract.list).handler(async ({ input }) => {
 				const { data, total } = await this.repositoriesService.findAll({
@@ -153,9 +127,7 @@ export class RepositoriesController {
 					offset: input.offset,
 				});
 				return {
-					data: await Promise.all(
-						data.map((r) => this.serializeWithServices(r)),
-					),
+					data: await Promise.all(data.map((r) => this.serialize(r))),
 					total,
 				};
 			}),
@@ -168,7 +140,7 @@ export class RepositoriesController {
 						message: "Repository not found",
 					});
 				}
-				return this.serializeWithServices(repo);
+				return this.serialize(repo);
 			}),
 
 			runBase: implement(repositoriesContract.runBase).handler(
@@ -179,31 +151,6 @@ export class RepositoriesController {
 							message: "Repository not found",
 						});
 					return base;
-				},
-			),
-
-			// POST /repositories/:id/link - Link repository to service
-			link: implement(repositoriesContract.link).handler(
-				async ({ input, context }) => {
-					const { id, ...linkData } = input;
-					const result = await this.repositoriesService.linkToService(
-						id,
-						linkData,
-					);
-					return {
-						...result,
-						createdAt: result.createdAt.toISOString(),
-					};
-				},
-			),
-
-			// DELETE /repositories/:id/unlink/:serviceId - Unlink repository
-			unlink: implement(repositoriesContract.unlink).handler(
-				async ({ input, context }) => {
-					await this.repositoriesService.unlinkFromService(
-						input.id,
-						input.serviceId,
-					);
 				},
 			),
 

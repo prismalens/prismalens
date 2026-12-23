@@ -390,7 +390,6 @@ function Rewind() {
 				<Stage id="rewind-fold" caption="The fold row">
 					<div>
 						<Fold
-							incidentId={null}
 							event={{
 								...base,
 								seq: 1,
@@ -412,7 +411,6 @@ function Rewind() {
 				</Stage>
 				<Stage id="rewind-interrupted" caption="An interrupted rewind">
 					<Interrupted
-						incidentId={null}
 						event={{
 							...base,
 							seq: 2,

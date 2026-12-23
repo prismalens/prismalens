@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** Run workspaces (#925): settings, a service's override, kept workspaces, removals. */
+/** Run workspaces (#925): settings, kept workspaces, removals. */
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
@@ -12,9 +12,7 @@ import {
 	RunWorkspacesSchema,
 	RunWorkspaceTargetSchema,
 	ServiceKeptWorkspacesSchema,
-	ServiceWorkspaceSchema,
 	UpdateRunWorkspaceCopiesSchema,
-	UpdateServiceWorkspaceSchema,
 	WorkspaceRemovalsSchema,
 } from "../schemas/run-workspace.js";
 import {
@@ -76,26 +74,6 @@ export const runWorkspacesContract = {
 		.input(UpdateRunWorkspaceCopiesSchema)
 		.output(RunWorkspaceGlobalSchema),
 
-	getService: oc
-		.route({
-			method: "GET",
-			path: "/services/{serviceId}/run-workspace",
-			summary: "Get a service's run workspace override and what it resolves to",
-			tags,
-		})
-		.input(z.object({ serviceId: z.string() }))
-		.output(ServiceWorkspaceSchema),
-
-	updateService: oc
-		.route({
-			method: "PUT",
-			path: "/services/{serviceId}/run-workspace",
-			summary: "Set a service's run workspace override. Host only",
-			tags,
-		})
-		.input(UpdateServiceWorkspaceSchema)
-		.output(ServiceWorkspaceSchema),
-
 	removals: oc
 		.route({
 			method: "GET",
@@ -110,7 +88,7 @@ export const runWorkspacesContract = {
 		.route({
 			method: "GET",
 			path: "/settings/run-workspace/kept",
-			summary: "Every finished run's kept workspace, with its service",
+			summary: "Every finished run's kept workspace, with its project",
 			tags,
 		})
 		.output(ServiceKeptWorkspacesSchema),

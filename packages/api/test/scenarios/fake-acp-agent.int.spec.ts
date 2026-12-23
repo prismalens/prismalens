@@ -28,8 +28,7 @@ async function run(
 	for await (const ev of runInvestigation({
 		runId: "11111111-1111-4111-8111-111111111111",
 		context: {
-			alerts: [{ alertname: "BooksSlow", severity: "critical", labels: {}, annotations: {}, startsAt: null }],
-			service: { name: "books" },
+			mode: "service-check",
 		},
 		harness: "claude-code",
 		descriptor: {
