@@ -9,6 +9,7 @@ import { z } from "zod";
 import {
 	AttachmentSchema,
 	AutoSettleResponseSchema,
+	ContinueSubagentSchema,
 	DeleteCronJobSchema,
 	FixPreviewSchema,
 	FixThreadInputSchema,
@@ -332,6 +333,27 @@ export const threadsContract = {
 			CONFLICT: {
 				data: SettleRefusalSchema,
 				message: "The thread cannot be settled as asked",
+			},
+		}),
+
+	/**
+	 * A new thread seeded with a sub-agent's task, steps and result (#1334 L8)
+	 * POST /threads/:id/subagents/:sessionId/continue
+	 */
+	continueSubagent: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/subagents/{sessionId}/continue",
+			summary: "Continue a sub-agent as a thread",
+			tags: ["threads"],
+		})
+		.input(ContinueSubagentSchema)
+		.output(ForkThreadResponseSchema)
+		.errors({
+			NOT_FOUND: { message: "No such sub-agent" },
+			PRECONDITION_FAILED: {
+				data: InvestigationRefusalSchema,
+				message: "The new thread cannot be started",
 			},
 		}),
 

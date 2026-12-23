@@ -8,15 +8,22 @@ import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	AccessLevelSchema,
 	type AutoSettle,
+	type CanonicalEvent,
 	type ForkPreview,
 	isWorkflowLive,
 	type Quote,
 	type RunChoice,
 	RunChoiceSchema,
+	RunWorkspaceSchema,
 	retryAttachments,
 	undeliveredFirstMessage,
 } from "@prismalens/contracts";
-import { buildFreshSummary, type Handoff } from "@prismalens/engine";
+import type { Investigation } from "@prismalens/database";
+import {
+	buildFreshSummary,
+	buildSubagentCarry,
+	type Handoff,
+} from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -93,6 +100,37 @@ export class ThreadMenuService {
 				});
 		}
 		return this.flag(id, "archivedAt", on);
+	}
+
+	/** "Continue as thread" (#1334 L8): a new thread seeded from a sub-agent's stored record. */
+	async continueSubagent(id: string, sessionId: string, text: string) {
+		const [parent, agent] = await Promise.all([
+			this.prisma.investigation.findUnique({ where: { id } }),
+			this.investigations.subagent(id, sessionId),
+		]);
+		if (!parent || !agent)
+			throw new ORPCError("NOT_FOUND", { message: "No such sub-agent" });
+		const { events, capped } = await this.investigations.subagentEvents(
+			id,
+			sessionId,
+		);
+		const about = await this.investigations.subagentReturn(id, sessionId);
+		const workspace = RunWorkspaceSchema.safeParse(
+			safeParseJsonObject(parent.workspace),
+		).data;
+		return this.startFrom(parent, "fork", text, {
+			title: agent.title,
+			carry: buildSubagentCarry({
+				title: agent.title,
+				task: agent.task,
+				state: agent.state,
+				events: events.map((e) => ({ ...e, path: [] }) as CanonicalEvent),
+				result: about.result,
+				folder: workspace?.cwd ?? null,
+				cut: capped || about.cut,
+				budgetChars: FORK_SUMMARY_CHARS,
+			}),
+		});
 	}
 
 	private async flag(
@@ -205,6 +243,41 @@ export class ThreadMenuService {
 			throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
 		// A schedule's thread is a thread: it forks like any other (#1101, every thread takes a reply).
 		const title = parent.title?.trim() || "Thread";
+		if (
+			retryFirst &&
+			(parent.workspace || parent.kind !== "chat" || parent.status !== "failed")
+		)
+			throw new ORPCError("CONFLICT", {
+				message: "Reload the thread before retrying.",
+			});
+		const recovery = retryFirst ? await this.retryOpening(id, text) : undefined;
+		if (recovery?.accepted) return recovery.accepted;
+		const carry = retryFirst ? undefined : (await this.summary(parent)).text;
+		return this.startFrom(parent, mode, text, {
+			title: text.split("\n")[0]?.slice(0, 80) ?? title,
+			carry,
+			choice,
+			quotes,
+			input: recovery?.input,
+		});
+	}
+
+	/** Starts a thread beside `parent`, on its project, agent and level unless `choice` says otherwise. */
+	private async startFrom(
+		parent: Investigation,
+		mode: "fork" | "side",
+		text: string,
+		from: {
+			title: string;
+			carry: string | undefined;
+			choice?: RunChoice;
+			quotes?: Quote[];
+			input?: NonNullable<
+				Awaited<ReturnType<ThreadMenuService["retryOpening"]>>["input"]
+			>;
+		},
+	) {
+		const { choice = {}, quotes } = from;
 		const access =
 			choice.accessLevel ??
 			AccessLevelSchema.safeParse(parent.accessLevel).data;
@@ -218,29 +291,19 @@ export class ThreadMenuService {
 			choice.model !== undefined ? choice.model : same ? parent.model : null;
 		const effort =
 			choice.effort !== undefined ? choice.effort : same ? parent.effort : null;
-		if (
-			retryFirst &&
-			(parent.workspace || parent.kind !== "chat" || parent.status !== "failed")
-		)
-			throw new ORPCError("CONFLICT", {
-				message: "Reload the thread before retrying.",
-			});
-		const recovery = retryFirst ? await this.retryOpening(id, text) : undefined;
-		if (recovery?.accepted) return recovery.accepted;
-		// A fork of several repositories starts at what each has committed now, not at the project's.
+		// A thread of several repositories hands on what each has committed now, not the project's start.
 		const heads =
-			!retryFirst &&
-			(await this.prisma.threadRoot.count({ where: { threadId: id } }))
+			!from.input &&
+			(await this.prisma.threadRoot.count({ where: { threadId: parent.id } }))
 				? await committedHeads(parent.workspace)
 				: undefined;
-		const carry = retryFirst ? undefined : (await this.summary(parent)).text;
 		return this.threads.start(
 			{
 				subject: parent.repositoryId
 					? { kind: "project", repositoryId: parent.repositoryId }
 					: { kind: "none" },
 				text,
-				...recovery?.input,
+				...from.input,
 				...(quotes?.length ? { quotes } : {}),
 				...(choice.acceptRating ? { acceptRating: true } : {}),
 				...(access ? { accessLevel: access } : {}),
@@ -250,14 +313,14 @@ export class ThreadMenuService {
 				...(effort ? { effort } : {}),
 			},
 			{
-				parentId: id,
+				parentId: parent.id,
 				rootId: null,
 				role: FORK_ROLE[mode],
 				depth: 0,
-				title: text.split("\n")[0]?.slice(0, 80) ?? title,
-				actionId: recovery?.input.attemptId ?? randomUUID(),
+				title: from.title,
+				actionId: from.input?.attemptId ?? randomUUID(),
 				origin: { kind: "person" },
-				carry,
+				carry: from.carry,
 				...(heads ? { at: (r) => heads.get(r.url) } : {}),
 			},
 		);

@@ -704,6 +704,44 @@ export class InvestigationsService {
 		return { events, capped: false };
 	}
 
+	/** What a sub-agent returned to the agent that called it, and whether any of its text was not kept. */
+	async subagentReturn(
+		investigationId: string,
+		sessionId: string,
+	): Promise<{ result: string | null; cut: boolean }> {
+		const rows = await this.prisma.investigationEvent.findMany({
+			where: {
+				foldedBy: null,
+				investigationId,
+				event: { contains: JSON.stringify(sessionId) },
+				OR: [
+					{ event: { contains: '"kind":"tool_result"' } },
+					{ event: { contains: '"textCapped":true' } },
+				],
+			},
+			orderBy: { seq: "asc" },
+			select: { event: true },
+		});
+		let result: string | null = null;
+		let cut = false;
+		for (const r of rows) {
+			const e = CanonicalEventSchema.safeParse(
+				safeParseJsonObject(r.event),
+			).data;
+			if (e?.kind === "subagent" && e.sessionId === sessionId && e.textCapped)
+				cut = true;
+			if (
+				e?.kind !== "tool_result" ||
+				e.path.length ||
+				e.result.toolCallId !== sessionId
+			)
+				continue;
+			result = e.result.preview.trim() || null;
+			if (e.result.cut) cut = true;
+		}
+		return { result, cut };
+	}
+
 	/** One sub-agent the run's agent started, as its events last left it (#1025). */
 	subagent(investigationId: string, sessionId: string) {
 		return this.prisma.subagentSession.findUnique({

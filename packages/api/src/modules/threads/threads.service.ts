@@ -788,7 +788,13 @@ export class ThreadsService {
 			})
 			.filter((r) => !q.since || r.lastActivityAt >= q.since);
 		const units = unitsOf(sectioned);
-		const counts = { needs: 0, active: 0, settled: 0, needsThreads: 0 };
+		const counts = {
+			needs: 0,
+			working: 0,
+			active: 0,
+			settled: 0,
+			needsThreads: 0,
+		};
 		for (const u of units) counts[u.section]++;
 		for (const t of sectioned) if (t.section === "needs") counts.needsThreads++;
 		const listed = q.section
