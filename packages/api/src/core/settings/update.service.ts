@@ -32,8 +32,11 @@ import {
 	nightlyBlockedBy,
 	nightlyBlockedText,
 	RESTART_EXIT_CODE,
+	readWindowsUnit,
 	releaseNotesFor,
 	resolvePort,
+	serviceManagerKind,
+	serviceUnitPath,
 	UPDATE_PATHS,
 	underServiceManager,
 	updateCheckDisabledBy,
@@ -420,9 +423,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		const cfg: HandoffConfig = {
 			pid: process.pid,
 			mode: managed
-				? this.platform === "darwin"
-					? "launchd"
-					: "systemd"
+				? (serviceManagerKind(this.platform) ?? "terminal")
 				: "terminal",
 			from: this.version,
 			to: version,
@@ -439,6 +440,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			upArgs: this.upArgs(),
 			platform: this.platform,
 			uid: process.getuid?.() ?? 0,
+			serviceToken: readWindowsUnit(serviceUnitPath() ?? "")?.token,
 		};
 		try {
 			const cfgPath = homeFile(workspaceDir, UPDATE_PATHS.handoff);
@@ -553,7 +555,9 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			!["0.0.0.0", "::"].includes(this.env.PRISMALENS_HOST)
 				? this.env.PRISMALENS_HOST
 				: "127.0.0.1";
-		return `http://${host.includes(":") ? `[${host}]` : host}:${port}/health`;
+		const protocol =
+			this.env.PRISMALENS_PROTOCOL === "https" ? "https" : "http";
+		return `${protocol}://${host.includes(":") ? `[${host}]` : host}:${port}/api/instance`;
 	}
 
 	/** `pl up`'s own arguments, opened without a browser: the old page reloads itself. */

@@ -356,7 +356,7 @@ Then(
 		// The run may end while this reads, folding its turn and then its tool group: open
 		// whatever is folded and read the line again, until it reads the answer.
 		const folded = page.locator(
-			'[data-testid="worked-toggle"][aria-expanded="false"], [data-testid="turn-fold"][aria-expanded="false"], [data-testid="turn-fold-remote"]:not([disabled]), [data-testid="transcript-tools"][data-folded] [data-testid="tools-expand"]',
+			'[data-testid="turn-fold"][aria-expanded="false"], [data-testid="turn-fold-remote"]:not([disabled]), [data-testid="transcript-tools"][data-folded] [data-testid="tools-expand"]',
 		);
 		const expectedState = text === "You approved it" ? "approved" : "denied";
 		await expect(async () => {

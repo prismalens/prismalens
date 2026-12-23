@@ -34,3 +34,6 @@ export const FIX_BATCH_MAX = 5;
 
 /** How a thread came to be started from another (#1176): an agent's start, a person's fork, side question or fix. */
 export const STARTED_BY_VIAS = ["agent", "fork", "side", "fix"] as const;
+
+/** At most this many repositories open in one thread. */
+export const THREAD_ROOTS_MAX = 32;

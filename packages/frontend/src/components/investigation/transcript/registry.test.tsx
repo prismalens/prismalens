@@ -87,7 +87,7 @@ describe("transcript registry (#1024)", () => {
 		const event = baseEvent("thread_started");
 		const items = deriveTranscript([event], { nodes: hasTranscriptNode });
 		await act(async () => {
-			root.render(<Transcript items={items} incidentId={null} agent="agent" />);
+			root.render(<Transcript items={items} agent="agent" />);
 		});
 		const el = container.querySelector(
 			'[data-testid="transcript-node"][data-kind="thread_started"]',
@@ -99,7 +99,7 @@ describe("transcript registry (#1024)", () => {
 		const event = baseEvent("action_proposed");
 		const items = deriveTranscript([event], { nodes: hasTranscriptNode });
 		await act(async () => {
-			root.render(<Transcript items={items} incidentId={null} agent="agent" />);
+			root.render(<Transcript items={items} agent="agent" />);
 		});
 		const el = container.querySelector(
 			'[data-testid="transcript-node"][data-kind="action_proposed"]',
@@ -111,7 +111,7 @@ describe("transcript registry (#1024)", () => {
 		const event = baseEvent("action_resolved");
 		const items = deriveTranscript([event], { nodes: hasTranscriptNode });
 		await act(async () => {
-			root.render(<Transcript items={items} incidentId={null} agent="agent" />);
+			root.render(<Transcript items={items} agent="agent" />);
 		});
 		const el = container.querySelector(
 			'[data-testid="transcript-node"][data-kind="action_resolved"]',
@@ -126,16 +126,12 @@ describe("transcript registry (#1024)", () => {
 		expect(items.some((item) => item.kind === "node")).toBe(false);
 
 		await act(async () => {
-			root.render(
-				<TranscriptNode event={event} incidentId={null} nodes={{}} />,
-			);
+			root.render(<TranscriptNode event={event} nodes={{}} />);
 		});
 		expect(container.firstElementChild).toBeNull();
 
 		await act(async () => {
-			root.render(
-				<TranscriptNode event={event} incidentId={null} nodes={{}} />,
-			);
+			root.render(<TranscriptNode event={event} nodes={{}} />);
 		});
 		expect(container.firstElementChild).toBeNull();
 

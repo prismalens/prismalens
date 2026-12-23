@@ -1,6 +1,0 @@
-- text: Evidence with its place
-- log:
-  - list:
-    - listitem:
-      - paragraph: Evidence db/migrations/0041_orders.sql
-      - paragraph: The migration drops orders_created_at on the primary.

@@ -8,12 +8,7 @@
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { AskKindSchema, PendingAskSchema } from "./asks.js";
-import {
-	CoerceDateSchema,
-	DateStringSchema,
-	IncidentStatusSchema,
-	SeveritySchema,
-} from "./common.js";
+import { CoerceDateSchema, DateStringSchema } from "./common.js";
 import {
 	MAX_QUOTES_PER_MESSAGE,
 	MessageContextShape,
@@ -38,17 +33,80 @@ import { ThreadRowPrSchema } from "./pull-request.js";
 import { WorkInSchema } from "./repository.js";
 import { AccessLevelSchema } from "./settings.js";
 import { ThreadStatusInfoSchema } from "./thread-status.js";
-import { STARTED_BY_VIAS } from "./thread-tree-values.js";
+import { STARTED_BY_VIAS, THREAD_ROOTS_MAX } from "./thread-tree-values.js";
 import { QueryFlagSchema } from "./thread-window.js";
 
 export const ThreadStartSubjectSchema = /* @__PURE__ */ lazySchema(() =>
 	z.discriminatedUnion("kind", [
 		z.object({ kind: z.literal("project"), repositoryId: z.string().uuid() }),
-		z.object({ kind: z.literal("service"), serviceId: z.string().uuid() }),
 		z.object({ kind: z.literal("none") }),
 	]),
 );
 export type ThreadStartSubject = z.infer<typeof ThreadStartSubjectSchema>;
+
+/** A project with more repositories than this opens none by itself the first time. */
+export const FIRST_ROOTS_MAX = 8;
+
+/** One repository a new thread opens; their order is the thread's. */
+export const ThreadRootChoiceSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		memberId: z.string().uuid(),
+		/** The branch or commit its worktree starts from; absent is what its checkout has now. */
+		baseRef: z
+			.string()
+			.regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/)
+			.optional(),
+	}),
+);
+export type ThreadRootChoice = z.infer<typeof ThreadRootChoiceSchema>;
+
+/** Where one repository of a starting thread is. */
+export const ThreadRootStateSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(["waiting", "opening", "open", "failed"]),
+);
+export type ThreadRootState = z.infer<typeof ThreadRootStateSchema>;
+
+/** The repositories a thread opens, and what is missing from disk now. */
+export const ThreadRootsSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		roots: z.array(
+			z.object({
+				memberId: z.string(),
+				name: z.string(),
+				path: z.string(),
+				/** Why it was not opened; null once it was, or will be. */
+				skipped: z.string().nullable(),
+				/** Why it stopped the last start. */
+				failure: z.string().nullable(),
+				/** Only while the thread starts. */
+				state: ThreadRootStateSchema.nullable(),
+			}),
+		),
+		/** Worktrees deleted outside PrismaLens; `from` says what a new one holds. */
+		gone: z.array(
+			z.object({
+				name: z.string(),
+				path: z.string(),
+				from: z.enum(["branch", "commit", "start"]),
+				branch: z.string().nullable(),
+				head: z.string(),
+			}),
+		),
+		/** Worktrees on a drive that does not answer now. */
+		unreachable: z.array(z.string()),
+		/** The first message never reached its agent, so the same thread can start again. */
+		canStartAgain: z.boolean(),
+	}),
+);
+export type ThreadRoots = z.infer<typeof ThreadRootsSchema>;
+
+/** `POST /threads/{id}/start-again`: the saved first message again, without the repositories named here. */
+export const StartAgainSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string().uuid(),
+		without: z.array(z.string().uuid()).max(THREAD_ROOTS_MAX).optional(),
+	}),
+);
 
 /** Body of `POST /threads`: the first message starts the thread's run. */
 export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
@@ -72,6 +130,22 @@ export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			rememberWorkIn: z.boolean().optional(),
 			/** An existing worktree of a local git project, from its run base's `worktrees`; borrowed like a checkout. */
 			worktree: z.string().min(1).optional(),
+			/** The project's repositories to open; absent takes the last selection, else the first default. */
+			roots: z
+				.array(ThreadRootChoiceSchema)
+				.min(1)
+				// Past THREAD_ROOTS_MAX they are named as not opened, so every one may be sent.
+				.max(500)
+				.refine((r) => new Set(r.map((x) => x.memberId)).size === r.length, {
+					message: "Each repository can be picked once.",
+				})
+				.optional(),
+			/** The project settings revision `roots` was picked under; an older one is refused. */
+			projectRevision: z.number().int().optional(),
+		})
+		.refine((v) => !v.roots || v.subject.kind === "project", {
+			message: "Only a project's thread opens repositories.",
+			path: ["roots"],
 		})
 		.refine(hasMessage, { message: EMPTY_MESSAGE, path: ["text"] })
 		.refine((v) => !(v.worktree && v.workIn === "worktree"), {
@@ -96,7 +170,6 @@ export const StartThreadResponseSchema = /* @__PURE__ */ lazySchema(() =>
 export const ThreadListQuerySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		repositoryId: z.string().uuid().optional(),
-		serviceId: z.string().uuid().optional(),
 		limit: z.coerce.number().int().min(1).max(100).default(50),
 	}),
 );
@@ -132,18 +205,6 @@ export const ThreadFeedQuerySchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type ThreadFeedQuery = z.infer<typeof ThreadFeedQuerySchema>;
-
-export const ThreadIncidentChipSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string().uuid(),
-		number: z.number().int(),
-		title: z.string(),
-		severity: SeveritySchema,
-		status: IncidentStatusSchema,
-		/** Alerts grouped into the incident, for the row's alert badge (#1020). */
-		alertCount: z.number().int().nonnegative().optional(),
-	}),
-);
 
 /** A row: the run, its context names, and the plain-text line under its title. */
 /**
@@ -189,7 +250,6 @@ export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
 		titleSetBy: z.enum(["agent", "user"]).nullable(),
 		/** `never`: quiet days never move it to Settled (#1334 L2). Absent on older APIs. */
 		autoSettle: AutoSettleSchema.optional(),
-		serviceName: z.string().nullable(),
 		/** The newest ask the thread waits on, for the row's approval preview (#1024). */
 		waitingAsk: z
 			.object({ kind: AskKindSchema, title: z.string() })
@@ -242,11 +302,10 @@ export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ThreadRow = z.infer<typeof ThreadRowSchema>;
 
-/** One thread, or every listed thread of one incident, which page as one. */
+/** One thread, which pages as one unit. */
 export const ThreadUnitSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		section: ThreadSectionSchema,
-		incident: ThreadIncidentChipSchema.nullable(),
 		threads: z.array(ThreadRowSchema).min(1),
 	}),
 );

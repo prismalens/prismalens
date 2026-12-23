@@ -4,41 +4,59 @@
 /**
  * The detached half of Install and restart (#724). The old server starts this
  * with its own Node and exits; this waits for it, brings the new version up
- * (a terminal copy) or lets the service manager do it, and watches `/health`.
- * If the new version never reports itself, it puts the previous runtime, and
- * the database backup the new version's migration took, back, and starts the
- * previous version again. Node built-ins only: it runs after the API is gone.
+ * (a terminal copy) or lets the service manager do it, and watches `/api/instance`.
+ * If the new version never reports itself, it stops it, takes the workspace lock
+ * and puts the previous runtime, and the database backup the new version's
+ * migration took, back, then starts the previous version again.
  */
 
 import { type ChildProcess, spawnSync } from "node:child_process";
 import {
-	copyFileSync,
 	existsSync,
 	lstatSync,
 	openSync,
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
-import { join, sep } from "node:path";
+import { basename, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { killProcessTree } from "@prismalens/agent-host";
 import { spawnProgram } from "@prismalens/agent-host/spawn";
 import {
+	acquireWorkspaceLock,
 	BACKUPS_DIR,
 	backupsNewestFirst,
 	DATABASE_FILE,
+	installedService,
+	readHomeMarker,
+	readWindowsUnit,
 	SERVICE_LOG_CAP,
+	serviceOwnsWorkspace,
+	serviceUnitPath,
+	startTask,
+	stopTask,
 	UPDATE_PATHS,
+	WorkspaceLockedError,
 } from "@prismalens/config";
-import { renameSync, rmSync } from "@prismalens/config/held-files";
+import { renameSync } from "@prismalens/config/held-files";
+import {
+	completePendingRestore,
+	stageRestore,
+} from "@prismalens/database/migrator";
+import { Agent, fetch } from "undici";
 import { isProcessAlive } from "../../infrastructure/dispatch/process-signals.js";
 import * as clock from "../clock.js";
 
 export const RESULT_FILE = UPDATE_PATHS.result;
 
+/** An ordinary shutdown forces itself to exit after 10 s; past this, the new version is killed. */
+const STOP_GRACE_MS = 15_000;
+const RELEASE_DEADLINE_MS = 30_000;
+
 export interface HandoffConfig {
 	/** The old server's pid; nothing starts until it has exited. */
 	pid: number;
-	mode: "terminal" | "systemd" | "launchd";
+	mode: "terminal" | "systemd" | "launchd" | "schtasks";
 	from: string;
 	to: string;
 	healthUrl: string;
@@ -54,6 +72,8 @@ export interface HandoffConfig {
 	upArgs: string[];
 	platform: NodeJS.Platform;
 	uid: number;
+	/** The Windows service's token when the update began: the task the handoff may stop and start. */
+	serviceToken?: string;
 }
 
 export interface HandoffResult {
@@ -66,15 +86,20 @@ export interface HandoffResult {
 
 export interface HandoffDeps {
 	alive(pid: number): boolean;
-	health(url: string): Promise<string | null>;
+	/** What the server at `url` says it is; null when nothing answers. */
+	health(
+		url: string,
+	): Promise<{ version?: unknown; instanceId?: unknown } | null>;
 	sleep(ms: number): Promise<void>;
 	now(): number;
 	/** Starts a detached `pl up`; returns a probe that is true once it has exited. */
 	launch(
 		runtimeDir: string,
 		cfg: HandoffConfig,
-	): { exited(): boolean; kill(): void };
+	): { exited(): boolean; kill(signal: "SIGTERM" | "SIGKILL"): void };
 	run(argv: string[]): boolean;
+	/** Stops or starts the Windows task; null, or why it failed. */
+	task(action: "stop" | "start", cfg: HandoffConfig): Promise<string | null>;
 }
 
 function launcher(runtimeDir: string, platform: NodeJS.Platform): string {
@@ -94,10 +119,10 @@ export function switchWrappers(
 		const path = join(binDir, name);
 		if (!existsSync(path)) continue;
 		const body = readFileSync(path, "utf8");
-		// With the separator, so 0.6.1 never matches inside 0.6.10.
-		const next = body
-			.split(`${join(runtimeRoot, from)}${sep}`)
-			.join(`${join(runtimeRoot, to)}${sep}`);
+		// The path may be relative to the wrapper. With the separators, 0.6.1 never matches in 0.6.10.
+		const runtime = (version: string) =>
+			`${sep}${join(basename(runtimeRoot), version)}${sep}`;
+		const next = body.split(runtime(from)).join(runtime(to));
 		if (next !== body) writeFileSync(path, next, { mode: 0o755 });
 	}
 	const receipt = join(dataDir, "receipt");
@@ -110,17 +135,18 @@ export function switchWrappers(
 	return null;
 }
 
-/** The migration runner's newest backup taken after `since`, put back over the database. */
-export function restoreBackup(
+/**
+ * The migration runner's newest backup taken after `since`, staged beside the database;
+ * null when the new version never migrated. The caller holds the workspace lock.
+ */
+export async function stageBackup(
 	workspaceDir: string,
 	since: number,
-): string | null {
+): Promise<string | null> {
 	const dir = join(workspaceDir, BACKUPS_DIR);
 	const newest = backupsNewestFirst(dir).find((b) => b.at >= since);
 	if (!newest) return null;
-	const db = join(workspaceDir, DATABASE_FILE);
-	for (const side of ["-wal", "-shm"]) rmSync(`${db}${side}`, { force: true });
-	copyFileSync(join(dir, newest.name), db);
+	await stageRestore(join(workspaceDir, DATABASE_FILE), join(dir, newest.name));
 	return newest.name;
 }
 
@@ -156,18 +182,73 @@ function serviceArgv(cfg: HandoffConfig, action: "stop" | "start"): string[][] {
 					["systemctl", "--user", "reset-failed", "prismalens.service"],
 					["systemctl", "--user", "start", "prismalens.service"],
 				];
-	if (cfg.mode === "launchd")
+	if (cfg.mode === "launchd") {
+		const domain = `gui/${cfg.uid}`;
+		const target = `${domain}/io.prismalens.server`;
+		// Unloaded, not signalled: KeepAlive starts a job again after a signal.
 		return action === "stop"
-			? []
+			? [["launchctl", "bootout", target]]
 			: [
 					[
 						"launchctl",
-						"kickstart",
-						"-k",
-						`gui/${cfg.uid}/io.prismalens.server`,
+						"bootstrap",
+						domain,
+						serviceUnitPath(cfg.platform) ?? "",
 					],
+					["launchctl", "kickstart", target],
 				];
+	}
 	return [];
+}
+
+/**
+ * Takes the workspace lock and returns once the stopped version is gone, or says why it isn't.
+ * A free lock alone proves nothing: a version still loading hasn't taken it yet.
+ */
+async function claimWorkspace(
+	cfg: HandoffConfig,
+	deps: HandoffDeps,
+	child: ReturnType<HandoffDeps["launch"]> | null,
+): Promise<{ release: () => void } | { heldBy: string }> {
+	const start = deps.now();
+	let release: (() => void) | null = null;
+	let heldBy = "";
+	let killed = false;
+	for (;;) {
+		if (!release)
+			try {
+				release = acquireWorkspaceLock(cfg.workspaceDir, { port: 0 });
+				heldBy = `${cfg.to} didn't stop`;
+			} catch (error) {
+				heldBy = errorText(error);
+				if (!(error instanceof WorkspaceLockedError)) return { heldBy };
+			}
+		if (release && (!child || child.exited())) return { release };
+		if (deps.now() - start >= RELEASE_DEADLINE_MS) {
+			release?.();
+			return { heldBy };
+		}
+		if (!killed && deps.now() - start >= STOP_GRACE_MS) {
+			killed = true;
+			child?.kill("SIGKILL");
+		}
+		await deps.sleep(250);
+	}
+}
+
+/** Tells the service's manager to stop or start it; null, or why it wasn't told. */
+async function manage(
+	cfg: HandoffConfig,
+	deps: HandoffDeps,
+	action: "stop" | "start",
+): Promise<string | null> {
+	if (cfg.mode === "schtasks") return deps.task(action, cfg);
+	// One service per user: installing it for another home takes this name over.
+	const service = installedService(cfg.platform);
+	if (service && !serviceOwnsWorkspace(cfg.workspaceDir, service))
+		return `${service.unitPath} now runs another home, so it was left alone`;
+	for (const argv of serviceArgv(cfg, action)) deps.run(argv);
+	return null;
 }
 
 function errorText(err: unknown): string {
@@ -197,13 +278,15 @@ export async function runHandoff(
 			launchError = `could not start ${cfg.to}: ${errorText(err)}`;
 		}
 	}
+	const instanceId = readHomeMarker(cfg.workspaceDir)?.instanceId;
 	const deadline = deps.now() + cfg.deadlineMs;
 	let reason =
 		launchError ??
 		`${cfg.to} didn't answer on ${cfg.healthUrl} within ${Math.round(cfg.deadlineMs / 1000)}s`;
 	while (!launchError && deps.now() < deadline) {
-		const version = await deps.health(cfg.healthUrl);
-		if (version === cfg.to) {
+		const server = await deps.health(cfg.healthUrl);
+		// Another home's server can be on the port, on the same version.
+		if (server?.version === cfg.to && server.instanceId === instanceId) {
 			const done: HandoffResult = {
 				from: cfg.from,
 				to: cfg.to,
@@ -220,42 +303,82 @@ export async function runHandoff(
 		await deps.sleep(1_000);
 	}
 
-	child?.kill();
-	for (const argv of serviceArgv(cfg, "stop")) deps.run(argv);
-	const restored = restoreBackup(cfg.workspaceDir, cfg.startedAt);
-	const switched = switchWrappers(
-		cfg.binDir,
-		cfg.runtimeRoot,
-		cfg.to,
-		cfg.from,
-		join(cfg.runtimeRoot, ".."),
-	);
-	let failed: HandoffResult = {
-		from: cfg.from,
-		to: cfg.to,
-		result: "failed",
-		reason: [
-			reason,
-			restored ? `database restored from ${restored}` : null,
-			switched,
-		]
-			.filter(Boolean)
-			.join("; "),
-		at: new Date(deps.now()).toISOString(),
+	const settle = (...notes: (string | null)[]): HandoffResult => {
+		const failed: HandoffResult = {
+			from: cfg.from,
+			to: cfg.to,
+			result: "failed",
+			reason: [reason, ...notes].filter(Boolean).join("; "),
+			at: new Date(deps.now()).toISOString(),
+		};
+		writeResult(cfg.workspaceDir, failed);
+		return failed;
 	};
-	writeResult(cfg.workspaceDir, failed);
-	if (cfg.mode === "terminal") {
-		try {
-			deps.launch(join(cfg.runtimeRoot, cfg.from), cfg);
-		} catch (err) {
-			failed = {
-				...failed,
-				reason: `${failed.reason}; could not restart ${cfg.from}: ${errorText(err)}`,
-			};
-			writeResult(cfg.workspaceDir, failed);
-		}
-	} else for (const argv of serviceArgv(cfg, "start")) deps.run(argv);
-	return failed;
+	child?.kill("SIGTERM");
+	const leftInPlace = `the database and ${cfg.to} were left in place`;
+	const stopFailed = await manage(cfg, deps, "stop");
+	if (stopFailed) return settle(stopFailed, leftInPlace);
+	const claim = await claimWorkspace(cfg, deps, child);
+	if ("heldBy" in claim) return settle(claim.heldBy, leftInPlace);
+
+	const rollback = await rollBack(cfg, settle).finally(claim.release);
+	const failed = settle(...rollback.notes);
+	if (cfg.mode !== "terminal") {
+		const startFailed = await manage(cfg, deps, "start");
+		return startFailed ? settle(...rollback.notes, startFailed) : failed;
+	}
+	try {
+		deps.launch(join(cfg.runtimeRoot, rollback.start), cfg);
+		return failed;
+	} catch (err) {
+		return settle(
+			...rollback.notes,
+			`could not restart ${rollback.start}: ${errorText(err)}`,
+		);
+	}
+}
+
+/**
+ * Puts the backup and the previous runtime back, under the workspace lock. The staged backup
+ * comes first: from then on either version finishes the restore when it starts, so a handoff
+ * cut short never leaves the previous version on a database it can't read.
+ */
+async function rollBack(
+	cfg: HandoffConfig,
+	settle: (...notes: string[]) => void,
+): Promise<{ start: string; notes: (string | null)[] }> {
+	const databaseFile = join(cfg.workspaceDir, DATABASE_FILE);
+	let backup: string | null;
+	try {
+		backup = await stageBackup(cfg.workspaceDir, cfg.startedAt);
+	} catch (err) {
+		// Only the new version can open what is there.
+		return {
+			start: cfg.to,
+			notes: [errorText(err), `the database and ${cfg.to} were left in place`],
+		};
+	}
+	// On record before the swap, for the version that finishes it.
+	if (backup) settle(`restoring the database from ${backup}`);
+	let switched: string | null;
+	try {
+		switched = switchWrappers(
+			cfg.binDir,
+			cfg.runtimeRoot,
+			cfg.to,
+			cfg.from,
+			join(cfg.runtimeRoot, ".."),
+		);
+	} catch (err) {
+		switched = `pl still starts ${cfg.to}: ${errorText(err)}`;
+	}
+	let restored = backup && `database restored from ${backup}`;
+	try {
+		await completePendingRestore(databaseFile);
+	} catch (err) {
+		restored = `the next start restores the database from ${backup}: ${errorText(err)}`;
+	}
+	return { start: cfg.from, notes: [restored, switched] };
 }
 
 /**
@@ -276,14 +399,19 @@ export function spawnLauncher(
 }
 
 /* v8 ignore start -- the real process glue; runHandoff is tested through HandoffDeps */
+// This machine's own server: its certificate names the host people open, not the loopback address.
+const ownServer = new Agent({ connect: { rejectUnauthorized: false } });
+
 const realDeps: HandoffDeps = {
 	alive: isProcessAlive,
 	async health(url) {
 		try {
-			const res = await fetch(url, { signal: AbortSignal.timeout(2_000) });
+			const res = await fetch(url, {
+				signal: AbortSignal.timeout(2_000),
+				dispatcher: ownServer,
+			});
 			if (!res.ok) return null;
-			const body = (await res.json()) as { version?: unknown };
-			return typeof body.version === "string" ? body.version : null;
+			return (await res.json()) as { version?: unknown; instanceId?: unknown };
 		} catch {
 			return null;
 		}
@@ -304,12 +432,9 @@ const realDeps: HandoffDeps = {
 		child.unref();
 		return {
 			exited: () => exited,
-			kill: () => {
-				try {
-					child.kill();
-				} catch {
-					// Already gone.
-				}
+			// The tree: on Windows the launcher is a cmd.exe with the server under it.
+			kill: (signal) => {
+				if (!exited) killProcessTree(child, signal, cfg.platform);
 			},
 		};
 	},
@@ -318,6 +443,14 @@ const realDeps: HandoffDeps = {
 			spawnSync(argv[0], argv.slice(1), { windowsHide: true, stdio: "ignore" })
 				.status === 0
 		);
+	},
+	async task(action, cfg) {
+		const path = serviceUnitPath() ?? "";
+		const unit = readWindowsUnit(path);
+		if (!unit) return `${path} is missing or damaged`;
+		if (unit.token !== cfg.serviceToken)
+			return `${path} now names another service, so it was left alone`;
+		return action === "stop" ? stopTask(unit) : startTask(unit, path);
 	},
 };
 

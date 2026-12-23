@@ -4,7 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import { visit } from "../steps/product";
+import { sidewaysFaults, visit } from "../steps/product";
 
 // The walk's browser drew real scrollbars, which narrow a scrolling pane; headless hides them by default.
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
@@ -97,6 +97,45 @@ test("an ordinary thread fits the phone with its title and input visible", async
 			await expect(page.getByTestId("composer-input")).toBeVisible();
 		},
 	);
+});
+
+test("a restart notice naming a long thread title keeps a 320px phone page its own width", async ({
+	page,
+}) => {
+	const title = "Reconcile".repeat(12);
+	await page.route(
+		(url) => url.pathname.endsWith("/restart"),
+		(route) =>
+			route.request().method() === "GET"
+				? route.fulfill({
+						status: 200,
+						contentType: "application/json",
+						body: JSON.stringify({
+							at: new Date().toISOString(),
+							stoppedAt: null,
+							resumed: [],
+							skipped: [
+								{
+									investigationId: "thread-long",
+									title,
+									reason: "harness_missing",
+								},
+							],
+						}),
+					})
+				: route.fallback(),
+	);
+	await page.setViewportSize({ width: 320, height: 844 });
+	await visit(page, "/new?none=true", "home");
+	const open = page.getByTestId("restart-notice-open").first();
+	await expect(open).toHaveText(`Open ${title}`);
+	const widths = await page.evaluate(() => ({
+		scroll: document.documentElement.scrollWidth,
+		client: document.documentElement.clientWidth,
+	}));
+	expect(widths).toEqual({ scroll: 320, client: 320 });
+	expect(await sidewaysFaults(page)).toEqual([]);
+	await expect(open).toBeInViewport({ ratio: 1 });
 });
 
 // Its beforeEach empties the stack (Reset data), so it runs alone after the rest (#1154).

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import {
 	Injectable,
 	type OnApplicationBootstrap,
@@ -17,7 +15,6 @@ import {
 	REWIND_BLOCK_WORDS,
 	type RewindBlock,
 	type RewindPreview,
-	RunWorkspaceSchema,
 	STOP_REASONS,
 	SUBAGENT_STATES,
 	type SubagentState,
@@ -51,9 +48,11 @@ import {
 	InvestigationsService,
 	isForeignKeyViolation,
 } from "../investigations/investigations.service.js";
+import { committedHeads } from "../threads/committed-heads.js";
 import { RewindService } from "../threads/rewind.service.js";
 import { isSettled } from "../threads/settled.js";
 import { fixOf, startedVia } from "../threads/started-via.js";
+import { isGrouped, ROOTS_PROJECT } from "../threads/thread-roots.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { actionReason, ThreadsService } from "../threads/threads.service.js";
 import { InboxService } from "../wakes/inbox.service.js";
@@ -73,7 +72,6 @@ import { NOT_AGENT_STARTED, threadLink, treeMessageText } from "./tree-text.js";
 
 export { threadLink };
 
-const git = promisify(execFile);
 const logger = new Logger({ context: "ThreadTree" });
 
 /** How often queued messages and approved actions are looked at. */
@@ -133,7 +131,6 @@ type Row = Pick<
 	| "rootId"
 	| "depth"
 	| "status"
-	| "incidentId"
 	| "scheduleId"
 	| "createdAt"
 	| "startedAt"
@@ -158,7 +155,6 @@ const ROW = {
 	rootId: true,
 	depth: true,
 	status: true,
-	incidentId: true,
 	scheduleId: true,
 	createdAt: true,
 	startedAt: true,
@@ -237,7 +233,6 @@ function rewindBlockFailure(block: RewindBlock | null): Failure | null {
 		"not-yours": "Pick a message the user sent; pass a larger `back`.",
 		running: "Stop it first with pl_thread_cancel.",
 		queued: "Wait until its queued messages are sent, then call again.",
-		"before-report": "Start a fork with pl_thread_start instead.",
 	};
 	return fail("invalid_input", REWIND_BLOCK_WORDS[block], next[block]);
 }
@@ -700,9 +695,9 @@ export class ThreadTreeService
 		// A plain folder has no commits to branch from, so a new thread would share this thread's folder.
 		const project = await this.prisma.investigation.findUnique({
 			where: { id: callerId },
-			select: { repository: { select: { plain: true } } },
+			select: { repository: { select: ROOTS_PROJECT } },
 		});
-		if (project?.repository?.plain)
+		if (project?.repository?.plain && !isGrouped(project.repository))
 			return fail(
 				"invalid_input",
 				"This project is a plain folder with no git, so a new thread would work in the same folder as this one.",
@@ -761,27 +756,22 @@ export class ThreadTreeService
 		);
 	}
 
-	/** The new thread's subject: the starter's project or service; an incident's gets its service. */
+	/** The new thread's subject: the starter's project or service. */
 	private async subjectFor(callerId: string) {
 		const row = await this.prisma.investigation.findUniqueOrThrow({
 			where: { id: callerId },
 			select: {
 				repositoryId: true,
-				serviceId: true,
 				accessLevel: true,
 				harness: true,
 				model: true,
 				effort: true,
 				workspace: true,
-				incident: { select: { serviceId: true } },
 			},
 		});
-		const serviceId = row.incident ? row.incident.serviceId : row.serviceId;
 		const subject = row.repositoryId
 			? { kind: "project" as const, repositoryId: row.repositoryId }
-			: serviceId
-				? { kind: "service" as const, serviceId }
-				: { kind: "none" as const };
+			: { kind: "none" as const };
 		return { row, subject };
 	}
 
@@ -793,25 +783,7 @@ export class ThreadTreeService
 	): Promise<Map<string, string> | string | undefined> {
 		if (kind === "same_project_fresh") return undefined;
 		if (kind === "new_from_ref") return ref;
-		const ws = workspace
-			? RunWorkspaceSchema.safeParse(JSON.parse(workspace))
-			: null;
-		if (!ws?.success) return undefined;
-		const pins = new Map<string, string>();
-		for (const repo of ws.data.repos) {
-			let head = repo.head;
-			// A folder's worktree shares its objects, so a commit the starter made is reachable.
-			if (repo.sourceKind === "folder")
-				head =
-					(
-						await git("git", ["-C", repo.dir, "rev-parse", "HEAD"], {
-							windowsHide: true,
-							timeout: 5_000,
-						}).catch(() => ({ stdout: head }))
-					).stdout.trim() || head;
-			pins.set(repo.url, head);
-		}
-		return pins;
+		return committedHeads(workspace);
 	}
 
 	private async startThread(
@@ -1473,13 +1445,13 @@ export class ThreadTreeService
 			row.status === "pending" &&
 			(await this.dispatch.cancelPendingJob(id))
 		) {
-			await this.investigations.cancelPending(id, row.incidentId, why);
+			await this.investigations.cancelPending(id);
 			return;
 		}
 		await this.investigations.markStopRequested(id);
 		if ((await this.dispatch.requestCancel(id)) === 0) {
 			await this.dispatch.cancelOrphanedRun(id);
-			await this.investigations.cancelPending(id, row.incidentId, why);
+			await this.investigations.cancelPending(id);
 		}
 	}
 }

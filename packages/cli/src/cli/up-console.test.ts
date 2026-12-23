@@ -381,15 +381,10 @@ describe("browserCommand", () => {
 
 describe("serviceHint", () => {
 	const hint = "For a machine that should always be on: pl service install";
-	it("shown for a foreground pl up on Linux and macOS", () => {
-		for (const platform of ["linux", "darwin"] as const) {
+	it("shown for a foreground pl up on Linux, macOS and Windows", () => {
+		for (const platform of ["linux", "darwin", "win32"] as const) {
 			expect(serviceHint({ platform, env: {}, serviceOwnsWorkspace: false })).toBe(hint);
 		}
-	});
-	it("names the tray's Start at login on Windows, where there is no service to install", () => {
-		expect(serviceHint({ platform: "win32", env: {}, serviceOwnsWorkspace: false })).toBe(
-			"For a machine that should always be on: On Windows, turn on Start at login in the desktop app's tray menu.",
-		);
 	});
 	it("linux with empty env and serviceOwnsWorkspace false returns pl service install hint", () => {
 		expect(

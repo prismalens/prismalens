@@ -32,7 +32,6 @@ let agents: {
 let reposFailure: RepositoriesFailure | null = null;
 const create = vi.fn();
 const update = vi.fn();
-const SERVICE = "11111111-1111-4111-8111-111111111111";
 const PROJECT = "22222222-2222-4222-8222-222222222222";
 const FOLDER = "33333333-3333-4333-8333-333333333333";
 
@@ -126,9 +125,7 @@ const codex: Agent = { id: "codex", label: "Codex" };
 const source = {
 	id: "s1",
 	name: "Morning check",
-	serviceId: null,
 	repositoryId: PROJECT,
-	serviceName: "",
 	runbook: null,
 	brief: "Look at the pool",
 	recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
@@ -137,7 +134,6 @@ const source = {
 	effort: "high",
 	accessLevel: null,
 	alwaysAllow: [],
-	report: true,
 	whenAsks: "decide",
 	missedPolicy: "skip",
 	catchUpMinutes: 90,
@@ -265,9 +261,9 @@ describe("ScheduleDialog (#979)", () => {
 		expect(document.body.textContent).toContain("back within 1 hour.");
 	});
 
-	it("Duplicate keeps the source's effort, catch-up window, subject, Report and When it asks", async () => {
+	it("Duplicate keeps the source's effort, catch-up window, subject and When it asks", async () => {
 		await render({
-			copyOf: { ...source, report: false, whenAsks: "wait" } as Schedule,
+			copyOf: { ...source, whenAsks: "wait" } as Schedule,
 		});
 		await send();
 		expect(create).toHaveBeenCalledWith(
@@ -275,9 +271,7 @@ describe("ScheduleDialog (#979)", () => {
 				name: "Morning check (copy)",
 				effort: "high",
 				catchUpMinutes: 90,
-				serviceId: null,
 				repositoryId: PROJECT,
-				report: false,
 				whenAsks: "wait",
 			}),
 		);
@@ -285,26 +279,24 @@ describe("ScheduleDialog (#979)", () => {
 });
 
 describe("a schedule is a saved composer (#1020)", () => {
-	it("puts the subject and Report above the box, the agent chips inside it, and no attach", async () => {
+	it("puts the subject above the box, the agent chips inside it, and no attach", async () => {
 		await render();
 		const box = q("composer-input")?.closest("form");
 		expect(box?.contains(q("chip"))).toBe(true);
 		expect(box?.contains(q("access-chip"))).toBe(true);
 		expect(q("access-chip")?.textContent).toBe("auto");
 		expect(box?.contains(q("schedule-subject"))).toBe(false);
-		expect(q("schedule-report")?.getAttribute("aria-pressed")).toBe("true");
 		expect(q("composer-attach")).toBeNull();
 		expect(q("schedule-asks-decide")?.getAttribute("data-state")).toBe(
 			"checked",
 		);
 	});
 
-	it("saves a schedule with no code, Report off, as a chat that waits for you", async () => {
+	it("saves a schedule with no code as a chat that waits for you", async () => {
 		agents = { ...agents, effective: claude, model: "sonnet" };
 		await render();
 		await typeIn(document.getElementById("sch-name"), "Weekly summary");
 		await typeIn(q("composer-input"), "Summarise the week");
-		await act(async () => (q("schedule-report") as HTMLButtonElement).click());
 		await act(async () =>
 			(q("schedule-asks-wait") as HTMLButtonElement).click(),
 		);
@@ -313,9 +305,7 @@ describe("a schedule is a saved composer (#1020)", () => {
 			expect.objectContaining({
 				name: "Weekly summary",
 				brief: "Summarise the week",
-				serviceId: null,
 				repositoryId: null,
-				report: false,
 				whenAsks: "wait",
 				runbook: null,
 				accessLevel: null,
@@ -340,7 +330,6 @@ describe("a schedule is a saved composer (#1020)", () => {
 		expect(create).toHaveBeenCalledWith(
 			expect.objectContaining({
 				repositoryId: PROJECT,
-				serviceId: null,
 				accessLevel: "supervised",
 			}),
 		);
@@ -508,82 +497,5 @@ describe("schedule sign-in choice (#1398)", () => {
 				input.schedule.agentInstance,
 			]),
 		).toEqual([["s1", 4, "claude-code", "claude-work"]]);
-	});
-});
-
-describe("a saved schedule that still has a service", () => {
-	const GRANT = { kind: "checkout", identity: "ab".repeat(32) };
-	const saved = {
-		...source,
-		serviceId: SERVICE,
-		repositoryId: null,
-		serviceName: "checkout",
-		runbook: "Check the pool first.",
-		alwaysAllow: [GRANT],
-		revision: 3,
-	} as Schedule;
-	const save = () =>
-		act(async () =>
-			(
-				document.querySelector('button[aria-label="Save"]') as HTMLButtonElement
-			)?.click(),
-		);
-	const openSubject = () =>
-		act(async () => {
-			q("schedule-subject")?.dispatchEvent(
-				new KeyboardEvent("keydown", {
-					key: "Enter",
-					bubbles: true,
-					cancelable: true,
-				}),
-			);
-		});
-	const pickSubject = async (id: string) => {
-		await openSubject();
-		await act(async () => (q(id) as HTMLElement | null)?.click());
-	};
-
-	it("shows the service's name as the subject and saves a rename with the same service and runbook, drawing no drop note", async () => {
-		await render({ editing: saved });
-		expect(q("schedule-subject")?.textContent).toBe("checkout");
-
-		await typeIn(document.getElementById("sch-name"), "Renamed check");
-		await save();
-
-		expect(q("schedule-dropped")).toBeNull();
-		expect(update).toHaveBeenCalledTimes(1);
-		expect(update.mock.calls[0]?.[0].schedule).toMatchObject({
-			name: "Renamed check",
-			serviceId: SERVICE,
-			runbook: "Check the pool first.",
-			repositoryId: null,
-		});
-	});
-
-	it("says switching to No project drops the link, runbook and grants, saves null for both, and clears the note when the service is picked again", async () => {
-		await render({ editing: saved });
-
-		await pickSubject("schedule-subject-none");
-		expect(q("schedule-subject")?.textContent).toBe("No project");
-		expect(q("schedule-dropped")?.textContent).toBe(
-			"Saving drops its link to checkout, its runbook, and what you always allowed.",
-		);
-		await save();
-		expect(update.mock.calls[0]?.[0].schedule).toMatchObject({
-			serviceId: null,
-			runbook: null,
-			repositoryId: null,
-		});
-
-		await pickSubject("schedule-subject-service");
-		expect(q("schedule-subject")?.textContent).toBe("checkout");
-		expect(q("schedule-dropped")).toBeNull();
-	});
-
-	it("offers no service in the subject list of a new schedule", async () => {
-		await render();
-		await openSubject();
-		expect(q("schedule-subject-none")?.textContent).toBe("No project");
-		expect(q("schedule-subject-service")).toBeNull();
 	});
 });

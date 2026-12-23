@@ -10,7 +10,9 @@ import {
 	type OnModuleInit,
 	Optional,
 } from "@nestjs/common";
+import { HARNESS_IDS } from "@prismalens/config/harness";
 import {
+	type BlockedMode,
 	type CanonicalEvent,
 	COLD_RESUME_TOKENS,
 	failureLine,
@@ -76,8 +78,9 @@ const THREAD_FIELDS = {
 	status: true,
 	kind: true,
 	harness: true,
+	agentInstance: true,
+	model: true,
 	usage: true,
-	report: true,
 	workspace: true,
 	endReason: true,
 	error: true,
@@ -96,8 +99,9 @@ type ThreadRow = {
 	status: string;
 	kind: string;
 	harness: string | null;
+	agentInstance: string | null;
+	model: string | null;
 	usage: string | null;
-	report: string | null;
 	workspace: string | null;
 	endReason: string | null;
 	error: string | null;
@@ -156,8 +160,11 @@ export class SessionLifecycleService implements OnModuleInit {
 			return this.recordLimit(row, text, failure);
 		if (failure && isRetryMode(failure.mode))
 			return this.recordRetry(row, text, failure);
-		if (failure && isBlockedMode(failure.mode))
+		if (failure && isBlockedMode(failure.mode)) {
+			await this.noteAccount(row, failure.mode);
 			return this.recordBlocked(row, text, failure);
+		}
+		if (outcome.outcome === "succeeded") await this.noteAccount(row, null);
 		await this.wakes.cancelKind(id, "limit");
 		await this.wakes.retireStopped(id);
 		await this.prisma.investigation.updateMany({
@@ -170,6 +177,43 @@ export class SessionLifecycleService implements OnModuleInit {
 			},
 		});
 		if (outcome.outcome === "succeeded") await this.scheduleIdleCompact(row);
+	}
+
+	/** When the agent process that ran the thread's last turn opened, with the account it holds. */
+	private async openedAt(id: string): Promise<Date | null> {
+		const row = await this.prisma.investigationEvent.findFirst({
+			where: {
+				investigationId: id,
+				event: { contains: '"kind":"session_opened"' },
+			},
+			orderBy: { seq: "desc" },
+			select: { event: true },
+		});
+		return row ? new Date(JSON.parse(row.event).ts) : null;
+	}
+
+	/** What the default agent and model skip next time; never in the way of the run's own end. */
+	private async noteAccount(
+		row: ThreadRow,
+		mode: BlockedMode | null,
+	): Promise<void> {
+		const harness = HARNESS_IDS.find((h) => h === row.harness);
+		if (!harness) return;
+		try {
+			await this.harness.noteAccount(
+				{
+					harness,
+					instance: row.agentInstance,
+					model: row.model,
+					openedAt: await this.openedAt(row.id),
+				},
+				mode,
+			);
+		} catch (e) {
+			this.logger.warn(
+				`Could not keep the account's state: ${(e as Error).message}`,
+			);
+		}
 	}
 
 	/**

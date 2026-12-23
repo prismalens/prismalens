@@ -11,7 +11,7 @@ describe("SCHEDULE_TEMPLATES (#1101)", () => {
 		repositoryId: "11111111-1111-4111-8111-111111111111",
 	};
 
-	it("daily-digest prefill gives exact name, when, report and subject", () => {
+	it("daily-digest prefill gives exact name, when, subject and brief", () => {
 		const template = SCHEDULE_TEMPLATES.find((t) => t.id === "daily-digest");
 		if (!template) throw new Error("daily-digest template not found");
 		const prefill = template.prefill(subject);
@@ -21,21 +21,19 @@ describe("SCHEDULE_TEMPLATES (#1101)", () => {
 			time: "09:00",
 			days: [1, 2, 3, 4, 5],
 		});
-		expect(prefill.report).toBe(false);
 		expect(prefill.subject).toEqual(subject);
 		expect(prefill.brief).toBe(
 			"Summarize what changed since yesterday: incidents, alerts, deploys and open pull requests. Lead with anything that needs me.",
 		);
 	});
 
-	it("recheck-pr prefill gives exact name, when, report, subject, and puts given URL in brief", () => {
+	it("recheck-pr prefill gives exact name, when, subject, and puts given URL in brief", () => {
 		const template = SCHEDULE_TEMPLATES.find((t) => t.id === "recheck-pr");
 		if (!template) throw new Error("recheck-pr template not found");
 		const url = "https://github.com/prismalens/prismalens/pull/1101";
 		const prefillWithUrl = template.prefill(subject, url);
 		expect(prefillWithUrl.name).toBe("Re-check a PR");
 		expect(prefillWithUrl.when).toEqual({ preset: "hours", everyHours: 1 });
-		expect(prefillWithUrl.report).toBe(false);
 		expect(prefillWithUrl.subject).toEqual(subject);
 		expect(prefillWithUrl.brief).toBe(
 			`Re-check the pull request ${url}: its checks, open review threads and merge state. Say what blocks the merge and the next command.`,

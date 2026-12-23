@@ -18,7 +18,6 @@ import type {
 import {
 	AllowedAskSchema,
 	CanonicalEventSchema,
-	INVESTIGATION_REPORT_BRANCH,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
 	SUBAGENT_EVENTS_MAX,
@@ -36,17 +35,12 @@ import {
 	ResetInProgressError,
 	SettingsService,
 } from "../../core/settings/settings.service.js";
-import { TimelineEntryType, TimelineSource } from "../../shared/enums/index.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { owePush, pushOwedBy } from "../push/push-outbox.js";
 import { withAsk } from "../schedules/allowed-asks.js";
 import { instantTitle } from "../threads/thread-titles.js";
-import { TimelineService } from "../timeline/timeline.service.js";
 import { endAgentWakes } from "../wakes/agent-wakes.js";
-import {
-	CreateInvestigationDto,
-	type InternalInvestigationResultDto,
-} from "./dto/index.js";
+import { type InternalInvestigationResultDto } from "./dto/index.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
 import { recordLane, recordSubagent } from "./subagent-sessions.js";
 
@@ -54,7 +48,7 @@ export type { Investigation };
 
 /**
  * Prisma P2003: a write referenced a row that does not exist. On this path it
- * only ever means the incident was deleted underneath the create.
+ * only ever means a row it names was deleted underneath the create.
  */
 export function isForeignKeyViolation(error: unknown): boolean {
 	return (
@@ -74,23 +68,7 @@ export function followUpBlockedReason(
 	return inv.workspace ? null : "No workspace to continue in";
 }
 
-export type InvestigationWithRelations = Investigation & {
-	/** Null for a service check no finding has linked to an incident (#979). */
-	incident: {
-		id: string;
-		number: number;
-		title: string;
-		severity: string;
-		status: string;
-		/** Selected by findById only, for the report export (#673 w41). */
-		actualCause?: string | null;
-		actualCauseCategory?: string | null;
-		closedAt?: Date | null;
-		mergedIntoId?: string | null;
-		/** The incident a merge moved this one's alerts to (#673 w37). */
-		mergedInto?: { number: number } | null;
-	} | null;
-};
+export type InvestigationWithRelations = Investigation;
 
 /** Waits before each retry of a busy status write: three attempts in all. */
 const STATUS_WRITE_BACKOFF_MS = [100, 400];
@@ -111,43 +89,31 @@ export class InvestigationsService {
 
 	constructor(
 		private readonly prisma: PrismaService,
-		@Inject(forwardRef(() => TimelineService))
-		private readonly timelineService: TimelineService,
 		private readonly settingsService: SettingsService,
 	) {}
 
 	/**
-	 * Create a new investigation for an incident
-	 */
-	/**
-	 * The incident's pending or running investigation, or a new one. Check and insert share
+	 * The scope's pending or running investigation, or a new one. Check and insert share
 	 * one transaction, so two clicks or a click and a trigger cannot both start a run (#637).
 	 */
-	async startOrGet(
-		dto: Omit<CreateInvestigationDto, "incidentId"> & {
-			/** Null for a scheduled service check, which is scoped by `scheduleId` instead (#979). */
-			incidentId: string | null;
-			attemptId?: string;
-			scheduleId?: string;
-			serviceId?: string;
-			/** A project thread's repository (#1020). */
-			repositoryId?: string;
-			/** A no-subject helper's empty page (#1020). */
-			helperPlace?: HelperPlace;
-			triggerType?: string;
-			triggerReason?: string;
-			/** The incident was already resolved or closed; it stays so (#743). */
-			afterResolve?: boolean;
-			/** A run is a thread (#673); set at create, never scanned for later. */
-			kind?: InvestigationKind;
-			title?: string | null;
-			titleLength?: number;
-			accessLevel?: AccessLevel | null;
-			/** Runs in the create's transaction; a throw leaves no run behind (#1020). */
-			onCreate?: (tx: Prisma.TransactionClient, id: string) => Promise<void>;
-		},
-	): Promise<{ investigation: Investigation; created: boolean }> {
-		// Both manual and incident starts must respect the reset guard (#662).
+	async startOrGet(dto: {
+		attemptId?: string;
+		scheduleId?: string;
+		/** A project thread's repository (#1020). */
+		repositoryId?: string;
+		/** A no-subject helper's empty page (#1020). */
+		helperPlace?: HelperPlace;
+		triggerType?: string;
+		triggerReason?: string;
+		/** A run is a thread (#673); set at create, never scanned for later. */
+		kind?: InvestigationKind;
+		title?: string | null;
+		titleLength?: number;
+		accessLevel?: AccessLevel | null;
+		/** Runs in the create's transaction; a throw leaves no run behind (#1020). */
+		onCreate?: (tx: Prisma.TransactionClient, id: string) => Promise<void>;
+	}): Promise<{ investigation: Investigation; created: boolean }> {
+		// Every start respects the reset guard (#662).
 		if (this.settingsService.isResetting()) throw new ResetInProgressError();
 
 		// Read before the write, compared after: a reset that starts and
@@ -177,16 +143,14 @@ export class InvestigationsService {
 				const investigation = await tx.investigation.create({
 					data: {
 						...(dto.attemptId ? { id: dto.attemptId } : {}),
-						incidentId: dto.incidentId,
 						...(dto.scheduleId ? { scheduleId: dto.scheduleId } : {}),
-						...(dto.serviceId ? { serviceId: dto.serviceId } : {}),
 						...(dto.repositoryId ? { repositoryId: dto.repositoryId } : {}),
 						...(dto.helperPlace ? { helperPlace: dto.helperPlace } : {}),
 						status: "pending",
 						...(dto.triggerType ? { triggerType: dto.triggerType } : {}),
 						...(dto.triggerReason ? { triggerReason: dto.triggerReason } : {}),
 						...(dto.kind ? { kind: dto.kind } : {}),
-						liveTurn: dto.kind === "chat" ? "answer" : "report",
+						liveTurn: "answer",
 						// One line from the first sentence; a small model may rename it later (#1101).
 						...(dto.title
 							? {
@@ -206,7 +170,7 @@ export class InvestigationsService {
 				return { investigation, created: true };
 			});
 		} catch (error) {
-			// A stale incident ID and a reset racing this insert both cause P2003.
+			// A stale row ID and a reset racing this insert both cause P2003.
 			// Only a reset since the start of this request warrants a retry (#662).
 			if (
 				isForeignKeyViolation(error) &&
@@ -217,107 +181,30 @@ export class InvestigationsService {
 			throw error;
 		}
 		if (!result.created) return result;
-		const { investigation } = result;
-
-		this.logger.log(
-			`Created investigation ${investigation.id} for incident ${dto.incidentId}`,
-		);
-		try {
-			await this.timelineService.create({
-				incidentId: dto.incidentId,
-				type: TimelineEntryType.investigation_started,
-				title:
-					dto.kind === "chat"
-						? "Chat queued"
-						: dto.afterResolve
-							? "Investigation started after resolve"
-							: "Investigation started",
-				description: "Queued for the agent.",
-				source: TimelineSource.system,
-				metadata: { investigationId: investigation.id },
-			});
-		} catch (error) {
-			if (!dto.onCreate) throw error;
-			this.logger.warn(
-				"Could not record the start of thread " + investigation.id,
-			);
-		}
+		this.logger.log(`Created investigation ${result.investigation.id}`);
 		return result;
 	}
 
 	/** By id with its relations; null for a thread of a removed project, which findFirst hides. */
 	async findById(id: string): Promise<InvestigationWithRelations | null> {
-		const investigation = await this.prisma.investigation.findFirst({
-			where: { id },
-			include: {
-				incident: {
-					select: {
-						id: true,
-						number: true,
-						title: true,
-						severity: true,
-						status: true,
-						actualCause: true,
-						actualCauseCategory: true,
-						closedAt: true,
-						mergedIntoId: true,
-					},
-				},
-			},
-		});
-		const mergedIntoId = investigation?.incident?.mergedIntoId;
-		if (!investigation || !mergedIntoId) return investigation;
-		const mergedInto = await this.prisma.incident.findUnique({
-			where: { id: mergedIntoId },
-			select: { number: true },
-		});
-		return {
-			...investigation,
-			incident: investigation.incident && {
-				...investigation.incident,
-				mergedInto,
-			},
-		};
-	}
-
-	/**
-	 * Find investigations by incident ID
-	 */
-	async findByIncidentId(incidentId: string): Promise<Investigation[]> {
-		return this.prisma.investigation.findMany({
-			where: { incidentId },
-			orderBy: { createdAt: "desc" },
-		});
+		return this.prisma.investigation.findFirst({ where: { id } });
 	}
 
 	/**
 	 * Find all investigations
 	 */
 	async findAll(options?: {
-		incidentId?: string;
 		status?: string;
 		limit?: number;
 		offset?: number;
 	}): Promise<{ data: InvestigationWithRelations[]; total: number }> {
 		const where = {
-			...(options?.incidentId && { incidentId: options.incidentId }),
 			...(options?.status && { status: options.status }),
 		};
 
 		const [data, total] = await Promise.all([
 			this.prisma.investigation.findMany({
 				where,
-				include: {
-					incident: {
-						select: {
-							id: true,
-							number: true,
-							title: true,
-							severity: true,
-							status: true,
-						},
-					},
-				},
 				orderBy: { createdAt: "desc" },
 				take: options?.limit,
 				skip: options?.offset,
@@ -496,9 +383,9 @@ export class InvestigationsService {
 		});
 	}
 
-	/** `Run #N` as the sidebar counts it: every thread on the incident, oldest first. */
+	/** `Run #N` as the sidebar counts it: every thread in its scope, oldest first. */
 	async runNumber(
-		inv: Pick<Investigation, "incidentId" | "scheduleId" | "createdAt"> & {
+		inv: Pick<Investigation, "scheduleId" | "createdAt"> & {
 			id?: string;
 		},
 	): Promise<number> {
@@ -514,7 +401,7 @@ export class InvestigationsService {
 	async liveKindRefusal(
 		inv: Pick<
 			Investigation,
-			"incidentId" | "scheduleId" | "createdAt" | "kind" | "liveTurn"
+			"scheduleId" | "createdAt" | "kind" | "liveTurn"
 		> & { id?: string },
 		_kind: FollowUpKind,
 	): Promise<string | null> {
@@ -572,23 +459,8 @@ export class InvestigationsService {
 		return count === 1;
 	}
 
-	async cancelPending(
-		id: string,
-		incidentId: string | null,
-		description = "The investigation was cancelled before it started.",
-	): Promise<Investigation | null> {
-		const updated = await this.updateStatus(id, "cancelled");
-		if (!updated) return null;
-		await this.timelineService.create({
-			incidentId,
-			type: TimelineEntryType.investigation_completed,
-			title:
-				updated?.kind === "chat" ? "Chat stopped" : "Investigation stopped",
-			description,
-			source: TimelineSource.system,
-			metadata: { investigationId: id },
-		});
-		return updated;
+	async cancelPending(id: string): Promise<Investigation | null> {
+		return this.updateStatus(id, "cancelled");
 	}
 
 	async writeResultWithRelations(
@@ -598,17 +470,14 @@ export class InvestigationsService {
 		try {
 			const investigation = await this.prisma.investigation.findUnique({
 				where: { id },
-				select: {
-					incidentId: true,
-					kind: true,
-				},
+				select: { kind: true },
 			});
 
 			if (!investigation) return null;
 			const chat = investigation.kind === "chat";
 
-			// One statement checks and writes (#673 w59): only a live row takes it, a
-			// stop asked for wins, and a thread's report is written once.
+			// One statement checks and writes (#673 w59): only a live row takes it,
+			// and a stop asked for wins.
 			const applied = await this.prisma.$transaction(async (tx) => {
 				// 1. Update investigation with results
 				const { count } = await tx.investigation.updateMany({
@@ -616,13 +485,11 @@ export class InvestigationsService {
 						id,
 						status: { in: [...LIVE_WORKFLOW_STATUSES] },
 						stopRequestedAt: null,
-						...(dto.report ? { report: null } : {}),
 					},
 					data: {
 						summary: dto.summary,
 						rootCause: dto.rootCause,
 						rootCauseCategory: dto.rootCauseCategory,
-						report: dto.report ? JSON.stringify(dto.report) : null,
 						error: dto.error,
 						status: dto.status,
 						completedAt: clock.date(),
@@ -641,40 +508,6 @@ export class InvestigationsService {
 						investigationId: id,
 					});
 
-				const timelineTitle = chat
-					? dto.status === "failed"
-						? "Chat error"
-						: "Chat ended"
-					: dto.status === "failed"
-						? "Investigation failed"
-						: "Investigation completed";
-				const timelineDescription =
-					dto.status === "failed"
-						? `${chat ? "Chat" : "Investigation"} failed: ${dto.error ?? "Unknown error"}`
-						: chat
-							? "The agent answered; the conversation holds it."
-							: dto.rootCause
-								? `Root cause identified: ${dto.rootCause}`
-								: "Investigation completed";
-
-				if (investigation.incidentId)
-					await tx.timelineEntry.create({
-						data: {
-							incidentId: investigation.incidentId,
-							type:
-								dto.status === "failed"
-									? "investigation_failed"
-									: "investigation_completed",
-							title: timelineTitle,
-							description: timelineDescription,
-							source: "ai_worker",
-							metadata: JSON.stringify({
-								investigationId: id,
-								rootCause: dto.rootCause,
-								rootCauseCategory: dto.rootCauseCategory,
-							}),
-						},
-					});
 				return true;
 			});
 			if (!applied) {
@@ -730,8 +563,7 @@ export class InvestigationsService {
 	 * Append a batch of canonical events to the durable record
 	 * (`store.append`). Idempotent: each row is keyed on
 	 * `(investigationId, branchId, seq)`, so a duplicate from a batch retry is a
-	 * no-op (P2002 swallowed), not an error. The terminal `report` event carries no
-	 * `branchId`, so it lands under the {@link INVESTIGATION_REPORT_BRANCH} sentinel.
+	 * no-op (P2002 swallowed), not an error.
 	 *
 	 * Insert strategy — SQLite's `createMany` has no `skipDuplicates` (the generated
 	 * client omits it), so a per-row insert that swallows the unique violation is
@@ -782,8 +614,7 @@ export class InvestigationsService {
 		count: (n: { inserted: number; duplicates: number }) => void,
 	): Promise<void> {
 		for (const event of events) {
-			const branchId =
-				"branchId" in event ? event.branchId : INVESTIGATION_REPORT_BRANCH;
+			const { branchId } = event;
 			const data = {
 				investigationId,
 				seq: event.seq,

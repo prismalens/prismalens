@@ -13,7 +13,6 @@ import { type CitationsData, citationTools } from "./citations.js";
 import { type CronData, cronTools } from "./cron.js";
 import { type ProposalsData, proposeTools } from "./propose.js";
 import { type RunStatusLookup, runTools } from "./run.js";
-import { type ServiceLookup, serviceTools } from "./services.js";
 import { type ThreadTreeData, threadTreeTools } from "./thread-tree.js";
 import { type ThreadsData, threadTools } from "./threads.js";
 import { type UsageData, usageTools } from "./usage.js";
@@ -37,10 +36,8 @@ export type { CitationsData, CitedTurnView } from "./citations.js";
 export { CRON_JOBS, type CronData } from "./cron.js";
 export type { ProposalsData } from "./propose.js";
 export type { RunStatusLookup, RunStatusView } from "./run.js";
-export type { ServiceLookup, ServiceView } from "./services.js";
 export type { ThreadTreeData } from "./thread-tree.js";
 export type {
-	ThreadReport,
 	ThreadSummary,
 	ThreadsData,
 	ThreadView,
@@ -53,7 +50,6 @@ export interface GatewayToolData {
 	artifacts: ArtifactsData;
 	threads: ThreadsData;
 	citations: CitationsData;
-	service: ServiceLookup;
 	runStatus: RunStatusLookup;
 	attachments: AttachmentsData;
 	tree: ThreadTreeData;
@@ -75,7 +71,6 @@ export function gatewayTools(data: GatewayToolData): readonly HarnessTool[] {
 		...artifactTools(data.artifacts),
 		...threadTools(data.threads),
 		...citationTools(data.citations),
-		...serviceTools(data.service),
 		...runTools(data.runStatus),
 		...attachmentTools(data.attachments),
 		...threadTreeTools(data.tree),

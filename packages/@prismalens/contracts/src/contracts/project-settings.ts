@@ -8,8 +8,8 @@ import { IdParamSchema } from "../schemas/common.js";
 import {
 	AddProjectMemberSchema,
 	LocateProjectSchema,
-	ProjectMemberParamSchema,
 	ProjectSettingsSchema,
+	RemoveProjectMemberSchema,
 	RenameProjectSchema,
 	UpdateProjectMemberSchema,
 	UpdateProjectSettingsSchema,
@@ -77,7 +77,7 @@ export const projectSettingsContract = {
 				"Take an added repository out of a project; its files stay. Owner only",
 			tags,
 		})
-		.input(ProjectMemberParamSchema)
+		.input(RemoveProjectMemberSchema)
 		.output(ProjectSettingsSchema),
 
 	locate: oc

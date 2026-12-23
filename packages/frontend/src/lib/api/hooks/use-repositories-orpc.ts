@@ -119,17 +119,6 @@ export type RepositoriesFailure = {
 };
 
 /**
- * Fetch count of unlinked repositories
- */
-export function useUnlinkedRepositoryCount() {
-	return useQuery(
-		orpc.repositories.unlinkedCount.queryOptions({
-			input: {},
-		}),
-	);
-}
-
-/**
  * Fetch a single repository by ID
  */
 export function useRepository(id: string) {

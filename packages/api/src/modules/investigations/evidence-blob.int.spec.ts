@@ -54,7 +54,6 @@ function workspace(
 				connectionId: null,
 				head,
 				branch: "main",
-				services: ["checkout"],
 				...repo,
 			},
 		],

@@ -94,7 +94,6 @@ const timeoutMs = Number(
 
 const context: InvestigationContext = {
 	mode: "project-chat",
-	alerts: [],
 	thread: { subject: "none" },
 };
 const recall =
@@ -289,7 +288,6 @@ const r5 = await (async (): Promise<string> => {
 			fresh: async () => {
 				const h = buildHandoff({
 					events,
-					report: null,
 					accessLevel: "auto",
 					from: HARNESS_REGISTRY[harness].label,
 				});

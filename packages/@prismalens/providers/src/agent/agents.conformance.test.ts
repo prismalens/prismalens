@@ -69,8 +69,8 @@ conformance("agent", agents(), [
 	},
 	{
 		id: "unattended",
-		title: "offers a sign-in path alert and scheduled runs may use",
+		title: "offers a sign-in path scheduled runs may use",
 		run: (p) =>
-			expect(p.auth?.methods?.some((m) => runsUnder(m.terms.runs, "alert"))).toBe(true),
+			expect(p.auth?.methods?.some((m) => runsUnder(m.terms.runs, "schedule"))).toBe(true),
 	},
 ]);

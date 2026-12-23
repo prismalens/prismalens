@@ -7,23 +7,23 @@ import {
 	ended,
 	eventsOf,
 	eventually,
+	projectWithRepo,
 	scriptedSession,
-	serviceWithRepo,
 } from "./lib.mjs";
 
 /** @import { Journey, JourneyContext, Target } from "./types.mjs" */
 
 /** @param {Target} target @param {string} name */
 export async function startLinkedReport(target, name) {
-	const { repo, service } = await serviceWithRepo(target, name);
+	const { repo, project } = await projectWithRepo(target, name);
 	// A schedule names its agent; the one Settings selects is what a manual start used.
 	const { selection } = await target.api("/settings/harnesses");
 	const schedule = await target.api("/schedules", {
 		method: "POST",
 		body: {
 			name: `${name} report`,
-			serviceId: service.id,
-			repositoryId: null,
+			serviceId: null,
+			repositoryId: project.id,
 			runbook: null,
 			brief: `Empty token file${scriptedSession(target, "intake")}. The receiver answers 500 when the bearer token file is empty. Find the cause.`,
 			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
@@ -31,7 +31,6 @@ export async function startLinkedReport(target, name) {
 			model: null,
 			effort: null,
 			accessLevel: "supervised",
-			report: true,
 			// The ask waits in the thread, so waitForRun answers it as the person would.
 			whenAsks: "wait",
 			missedPolicy: "run_once",
@@ -49,7 +48,7 @@ export async function startLinkedReport(target, name) {
 export const caseToReport = {
 	name: "case-to-report",
 	title:
-		"A scheduled run on a service's repository completes, its ask answered in the thread",
+		"A scheduled run on a project's repository completes, its ask answered in the thread",
 	timeoutMs: 20 * 60_000,
 	async run(target, ctx) {
 		const { id } = await startLinkedReport(target, "packed-intake");

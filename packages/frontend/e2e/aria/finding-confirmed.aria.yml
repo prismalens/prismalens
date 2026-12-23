@@ -1,6 +1,0 @@
-- text: "A suspect: Confirmed"
-- log:
-  - list:
-    - listitem:
-      - paragraph: Suspect Confirmed
-      - paragraph: /The dropped index makes the list query scan [\d,.]+[bkmBKM]+ rows\./

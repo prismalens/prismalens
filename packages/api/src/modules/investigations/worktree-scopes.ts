@@ -46,6 +46,7 @@ import {
 } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
 import {
+	borrowedPaths,
 	WORKTREE_PREFIX,
 	worktreeRoots,
 } from "../../core/harness/run-worktree.js";
@@ -76,6 +77,7 @@ import {
 	type TurnSnapshot,
 	takeSnapshot,
 	turnSnapshots,
+	warmIndex,
 	withStoreLock,
 	worktreeHead,
 } from "./worktree-snapshots.js";
@@ -102,8 +104,10 @@ export interface ScopeContext {
 }
 
 function rootsOf(ws: RunWorkspace, ctx: ScopeContext): readonly string[] {
-	const borrowed = ws.layout === "in_place" ? ws.borrowed?.path : undefined;
-	return borrowed ? [join(borrowed, "..")] : (ctx.roots ?? worktreeRoots());
+	const borrowed = borrowedPaths(ws);
+	return borrowed.length
+		? borrowed.map((path) => join(path, ".."))
+		: (ctx.roots ?? worktreeRoots());
 }
 
 function blockOf(ws: RunWorkspace, ctx: ScopeContext): RevertBlock | null {
@@ -391,9 +395,7 @@ export async function snapshotTurn(
 		canWrite: false,
 		...(roots ? { roots } : {}),
 	};
-	for (let i = 0; i < ws.repos.length; i++) {
-		if (signal.aborted) return;
-		const repo = ws.repos[i] as RunWorkspace["repos"][number];
+	const one = async (repo: RunWorkspace["repos"][number], i: number) => {
 		const store = await openStore(runId, i, repo, rootsOf(ws, ctx));
 		const snap = await withStoreLock(store.gitDir, async () => {
 			if (signal.aborted) return;
@@ -405,7 +407,36 @@ export async function snapshotTurn(
 		});
 		if (snap && phase === "end" && !signal.aborted)
 			void warmSummary(store, snap.commit).catch(() => {});
-	}
+	};
+	// Side by side: a repo that fails or is slow costs no other repo its snapshot.
+	const failed = (await Promise.allSettled(ws.repos.map(one))).find(
+		(r) => r.status === "rejected",
+	);
+	if (failed) throw failed.reason;
+}
+
+/**
+ * Fills cold snapshot indexes while the agent starts: a first read of every tracked file
+ * outlasts the start snapshot's deadline, and that turn's edits would then read as the user's.
+ */
+export async function warmSnapshots(
+	ws: RunWorkspace | null,
+	runId: string,
+	signal: AbortSignal,
+	roots?: readonly string[],
+): Promise<void> {
+	if (!ws || ws.layout === "folder") return;
+	const ctx: ScopeContext = {
+		runId,
+		running: false,
+		canWrite: false,
+		...(roots ? { roots } : {}),
+	};
+	await Promise.allSettled(
+		ws.repos.map(async (repo, i) =>
+			warmIndex(await openStore(runId, i, repo, rootsOf(ws, ctx)), signal),
+		),
+	);
 }
 
 const reachedCache = new Set<string>();

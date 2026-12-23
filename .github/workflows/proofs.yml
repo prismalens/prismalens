@@ -363,7 +363,7 @@ jobs:
     needs: pack
     if: ${{ !cancelled() && (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && inputs.tarballs != '' && inputs.ref == '')) && (inputs.full || (inputs.code && !inputs.ci)) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 50
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
@@ -413,6 +413,10 @@ jobs:
       - name: Install the launchd agent, check /health, uninstall it
         if: ${{ !cancelled() && runner.os == 'macOS' && inputs.full && !inputs.ci }}
         run: node scripts/lib/service-proof-launchd.mjs tarballs
+
+      - name: Install the Windows task, crash it, stop it, upgrade it, uninstall it
+        if: ${{ !cancelled() && runner.os == 'Windows' && inputs.full && !inputs.ci }}
+        run: node scripts/lib/service-proof-schtasks.mjs tarballs
 
   agent-legs:
     name: Agents with a pin

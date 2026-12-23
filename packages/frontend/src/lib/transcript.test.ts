@@ -806,11 +806,7 @@ describe("Send now carries the queued message (#673 walk 4)", () => {
 });
 
 
-describe("the spine's findings and PrismaLens calls (#1020)", () => {
-	const finding = (
-		s: number,
-		f: Extract<CanonicalEvent, { kind: "finding_recorded" }>["finding"],
-	): CanonicalEvent => ({ kind: "finding_recorded", ...base(s), finding: f });
+describe("the spine's PrismaLens calls (#1020)", () => {
 	const gateway = (s: number, name: string, output: string, isError = false): CanonicalEvent => ({
 		kind: "harness_tool_call",
 		...base(s),
@@ -822,30 +818,17 @@ describe("the spine's findings and PrismaLens calls (#1020)", () => {
 		isError,
 	});
 
-	it("draws each finding once where it was first recorded, at its latest", () => {
-		const items = deriveTranscript([
-			step(0, "Looking"),
-			finding(1, { type: "hypothesis", id: "h1", statement: "Retry storm", status: "speculative", evidenceIds: [], at: at(1) }),
-			finding(2, { type: "evidence", id: "e1", observation: "No backoff", source: "retry.ts", quote: "x", direction: "supports", anchor: null, at: at(2) }),
-			finding(3, { type: "hypothesis", id: "h1", statement: "Retry storm", status: "supported", evidenceIds: ["e1"], at: at(3) }),
-		]);
-		const found = items.filter((i) => i.kind === "finding");
-		expect(found).toHaveLength(2);
-		expect(found[0]).toMatchObject({ finding: { id: "h1", status: "supported" } });
-		expect(found[1]).toMatchObject({ finding: { id: "e1", anchor: null } });
-	});
-
 	it("gives a PrismaLens call no step carries its own row with its outcome; a carried one stays the step", () => {
 		const items = deriveTranscript([
 			step(0, "", [{ id: "c1", name: "mcp__prismalens-1__run_status" }]),
 			gateway(1, "pl_run_status", "Running on the first turn"),
 			gateway(2, "pl_usage_read", "3 entries\nmore"),
-			gateway(3, "pl_service_get", "", true),
+			gateway(3, "pl_citation_read", "", true),
 		]);
 		const rows = items.filter((i) => i.kind === "gateway");
 		expect(rows).toEqual([
 			expect.objectContaining({ name: "pl_usage_read", node: "knowledge", outcome: "3 entries" }),
-			expect.objectContaining({ name: "pl_service_get", node: "failed", failed: true, outcome: "Failed" }),
+			expect.objectContaining({ name: "pl_citation_read", node: "failed", failed: true, outcome: "Failed" }),
 		]);
 		expect(items.find((i) => i.kind === "tools")).toMatchObject({ at: at(0), until: at(0) });
 	});

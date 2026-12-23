@@ -5,6 +5,8 @@ import type { HarnessId } from "@prismalens/config/harness";
 import type { AgentInstance, HarnessStatus } from "@prismalens/contracts";
 import { useState } from "react";
 import { ActionButton, useActionForm } from "@/components/kit/ActionButton";
+import { dispatchAction } from "@/components/kit/registry";
+import { Confirm } from "@/components/shared/Confirm";
 import { Mono } from "@/components/shared/Mono";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Button } from "@/components/ui/button";
@@ -14,6 +16,7 @@ import {
 	useCheckHarness,
 	useCreateAgentInstance,
 	useHarnesses,
+	useRemoveAgentInstance,
 } from "@/lib/api/hooks";
 import { failedCheckLabel } from "@/lib/failure-words";
 import type { AgentCtx } from "./agent.actions";
@@ -24,6 +27,8 @@ import { StatePill, type Word } from "./source-words";
 export function instanceState(
 	i: Pick<AgentInstance, "readiness" | "checked">,
 ): Word {
+	if (i.readiness?.state === "account-stopped")
+		return { text: "Account stopped", tone: "warn" };
 	if (i.readiness?.state === "ready") return { text: "Ready", tone: "ok" };
 	if (i.readiness?.state === "unchecked")
 		return { text: "Not checked yet", tone: "neutral" };
@@ -75,7 +80,7 @@ const none = () => {};
 /** The agent object's context for one instance action; the menu's lines stay off here. */
 const instanceCtx = (
 	target: string,
-	run: Pick<AgentCtx, "checkInstance" | "addInstance">,
+	run: Pick<AgentCtx, "checkInstance" | "addInstance" | "removeInstance">,
 ): AgentCtx => ({
 	update: none,
 	signOut: none,
@@ -89,9 +94,12 @@ const instanceCtx = (
 
 function InstanceRow({ instance: i }: { instance: AgentInstance }) {
 	const check = useCheckHarness();
+	const remove = useRemoveAgentInstance();
+	const [confirming, setConfirming] = useState(false);
 	const ctx = instanceCtx(i.id, {
 		checkInstance: () =>
 			check.mutateAsync({ id: i.harness as HarnessId, agentInstance: i.id }),
+		removeInstance: () => remove.mutateAsync({ id: i.id }),
 	});
 	const state = instanceState(i);
 	const signedIn =
@@ -183,6 +191,42 @@ function InstanceRow({ instance: i }: { instance: AgentInstance }) {
 			>
 				{check.isPending ? "Checking" : "Check"}
 			</ActionButton>
+			<Button
+				variant="text"
+				size="sm"
+				onClick={() => setConfirming(true)}
+				data-testid={`agent-instance-remove-${i.id}`}
+			>
+				Remove
+			</Button>
+			{confirming && (
+				<Confirm
+					open
+					onOpenChange={(open) => {
+						if (!open) setConfirming(false);
+					}}
+					title={`Remove ${i.label}?`}
+					description={
+						<>
+							Delete its sign-in and history ({i.home.replace(/[\\/]home$/, "")}
+							)?
+							{i.keychain && (
+								<span className="block">
+									Its token may also be in your keychain, in an entry whose name
+									starts with “{i.keychain}”. PrismaLens leaves that entry;
+									remove it there if you want it gone.
+								</span>
+							)}
+						</>
+					}
+					confirmLabel="Remove"
+					onConfirm={async () => {
+						const outcome = await dispatchAction("agent.removeInstance", ctx);
+						if (outcome?.status === "failed") throw outcome.error;
+					}}
+					testId={`agent-instance-remove-confirm-${i.id}`}
+				/>
+			)}
 		</SettingRow>
 	);
 }

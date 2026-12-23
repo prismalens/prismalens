@@ -9,11 +9,9 @@ import { insideRoot, lastAnswer, RecordsProvider } from "./records.provider.js";
 
 const RUN = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const INC = "8c8b1c0e-0d55-4f27-9f0a-3e7d1d1b6b11";
-const SVC = "1d2e3f40-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
 const REPO = "2e3f4051-6b7c-4d8e-9fa0-1b2c3d4e5f60";
 const SCH = "3f405162-7c8d-4e9f-a0b1-2c3d4e5f6071";
 const ATT = "40516273-8d9e-4fa0-b1c2-3d4e5f607182";
-const ALERT = "51627384-9eaf-4ab1-82d3-4e5f60718293";
 const base = { runId: RUN, branchId: "run", path: [], label: null, ts: "2026-11-07T10:00:00.000Z" };
 
 function prisma() {
@@ -29,21 +27,11 @@ function prisma() {
 							status: "running",
 							incidentId: INC,
 							repositoryId: REPO,
-							serviceId: SVC,
 							scheduleId: SCH,
 							summary: null,
 						}
 					: null,
 			),
-		},
-		service: {
-			findMany: vi.fn(async () => [{ id: SVC, name: "checkout-api", displayName: "Checkout" }]),
-			findUnique: vi.fn(async () => ({
-				id: SVC,
-				name: "checkout-api",
-				displayName: "Checkout",
-				repositories: [{ repository: { fullName: "acme/shop", url: "https://github.com/acme/shop" } }],
-			})),
 		},
 		repository: {
 			findMany: vi.fn(async () => [{ id: REPO, fullName: "acme/shop", url: "https://github.com/acme/shop" }]),
@@ -56,18 +44,6 @@ function prisma() {
 		attachment: {
 			findMany: vi.fn(async () => [{ id: ATT, name: "app.log", mimeType: "text/plain" }]),
 			findUnique: vi.fn(async () => ({ id: ATT, name: "app.log", mimeType: "text/plain", size: 20, investigationId: RUN })),
-		},
-		alert: {
-			findMany: vi.fn(async () => [{ id: ALERT, title: "CheckoutSlow", status: "triggered" }]),
-			findUnique: vi.fn(async () => ({
-				title: "CheckoutSlow",
-				status: "triggered",
-				severity: "high",
-				labels: '{"service":"checkout-api"}',
-				description: "p99 above 2s",
-				triggeredAt: new Date(base.ts),
-				sourceUrl: "http://prom/graph",
-			})),
 		},
 		pullRequest: {
 			findMany: vi.fn(async ({ where }: { where?: { number?: number } }) => [
@@ -104,9 +80,9 @@ describe("RecordsProvider (#1024)", () => {
 			limit: 50,
 		});
 		const kinds = new Set(hits.map((h) => h.ref.kind));
-		for (const k of ["file", "thread", "service", "project", "schedule", "attachment", "artifact", "alert", "pull_request"])
-			expect(kinds.has(k as never)).toBe(true);
-		expect(kinds.has("incident")).toBe(false);
+		expect([...kinds]).toEqual(
+			expect.arrayContaining(["file", "thread", "project", "schedule", "attachment", "artifact", "pull_request"]),
+		);
 		expect(hits.find((h) => h.ref.kind === "pull_request")).toMatchObject({
 			ref: { id: "local:pull_request:331", label: "#331 Roll back the pool change" },
 			group: "Pull requests",
@@ -154,15 +130,10 @@ describe("RecordsProvider (#1024)", () => {
 		expect(await snap("file", "pool.ts")).toMatchObject({ outOfScope: false, text: `File: ${join(dir, "pool.ts")}` });
 		expect(await snap("file", "../../etc/passwd")).toMatchObject({ outOfScope: true });
 		expect((await snap("thread", RUN))?.text).toContain("The pool ran out.");
-		expect(await snap("service", SVC)).toMatchObject({
-			outOfScope: false,
-			text: expect.stringContaining("acme/shop"),
-		});
 		expect(await snap("project", REPO)).toMatchObject({ outOfScope: false });
 		expect((await snap("schedule", SCH))?.text).toContain("Check the pool");
 		expect(await snap("attachment", ATT)).toMatchObject({ readTool: "pl_attachment_read" });
 		expect((await snap("artifact", `${RUN}/a1`))?.text).toContain("Latency chart");
-		expect((await snap("alert", ALERT))?.text).toContain("p99 above 2s");
 		expect(await snap("command", "review")).toBeNull();
 	});
 

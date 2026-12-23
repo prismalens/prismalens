@@ -23,7 +23,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { UPDATE_PATHS } from "@prismalens/config";
+import { STAGED_RESTORE_FILE, UPDATE_PATHS } from "@prismalens/config";
 import { renameSync, rmSync } from "@prismalens/config/held-files";
 import { instanceUrl } from "./instance-check.js";
 
@@ -124,10 +124,14 @@ export function takeSnapshot(workspace: string, trial: Trial): Trial {
 	const dir = join(workspace, SNAPSHOT_DIR);
 	rmSync(dir, { recursive: true, force: true });
 	mkdirSync(dir, { recursive: true });
-	for (const name of DB_FILES) {
-		const src = join(workspace, DB_DIR, name);
-		if (existsSync(src)) durableCopy(src, dir, name);
-	}
+	// A staged restore replaces the database on the next start, so it is the one to come back to.
+	const staged = join(workspace, STAGED_RESTORE_FILE);
+	if (existsSync(staged)) durableCopy(staged, dir, DB_FILES[0]);
+	else
+		for (const name of DB_FILES) {
+			const src = join(workspace, DB_DIR, name);
+			if (existsSync(src)) durableCopy(src, dir, name);
+		}
 	// trial.json last: its presence means the snapshot is whole.
 	durableWrite(dir, TRIAL_FILE, JSON.stringify(trial));
 	return trial;
@@ -322,7 +326,7 @@ export interface TrialDeps {
 	check: () => Promise<{ ok: true } | { ok: false; reason: string }>;
 	/** Stops the trial; true only once nothing holds the database. */
 	stop: () => Promise<boolean> | boolean;
-	start: () => boolean;
+	start: () => Promise<boolean> | boolean;
 	/** Reinstates the previous runtime; a reason when this channel can't. */
 	switchBack: () => string | null;
 }
@@ -354,7 +358,7 @@ export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 	}
 	restoreSnapshot(workspace);
 	const blocked = deps.switchBack();
-	const restarted = blocked === null && deps.start();
+	const restarted = blocked === null && (await deps.start());
 	const outcome: Outcome = {
 		...pick(trial),
 		result: restarted ? "rolled-back" : "restored-only",
@@ -377,19 +381,29 @@ export function switchInstallerRuntime(input: {
 	dataDir: string;
 	binDir: string;
 	version: string;
+	platform?: NodeJS.Platform;
 }): string | null {
 	const runtime = join(input.dataDir, "runtime", input.version);
-	if (!existsSync(join(runtime, "bin", "pl"))) {
+	const windows = (input.platform ?? process.platform) === "win32";
+	if (!existsSync(join(runtime, "bin", windows ? "pl.cmd" : "pl"))) {
 		return `the installer no longer keeps ${input.version}`;
 	}
 	for (const name of ["pl", "prismalens"]) {
-		const path = join(input.binDir, name);
+		const file = windows ? `${name}.cmd` : name;
+		const path = join(input.binDir, file);
 		if (!existsSync(path)) continue;
-		const body = readFileSync(path, "utf8").replace(
-			/^exec ".*\/bin\/(pl|prismalens)"/m,
-			`exec "${join(runtime, "bin", name)}"`,
-		);
-		durableWrite(input.binDir, name, body, 0o755);
+		const body = readFileSync(path, "utf8");
+		// install.ps1 writes `"<...>runtime\<version>\bin\pl.cmd" %*`, sometimes relative to %~dp0.
+		const next = windows
+			? body.replace(
+					/runtime\\[^\\"]+\\bin\\(pl|prismalens)\.cmd"/,
+					(_, bin) => `runtime\\${input.version}\\bin\\${bin}.cmd"`,
+				)
+			: body.replace(
+					/^exec ".*\/bin\/(pl|prismalens)"/m,
+					`exec "${join(runtime, "bin", name)}"`,
+				);
+		durableWrite(input.binDir, file, next, 0o755);
 	}
 	const receipt = join(input.dataDir, "receipt");
 	if (existsSync(receipt)) {

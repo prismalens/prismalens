@@ -67,13 +67,11 @@ test.beforeAll(async ({ browser }) => {
 	mkdirSync(SHOTS, { recursive: true });
 	const page = await browser.newPage();
 	const list = await api<{
-		data: { id: string; title: string | null; incidentId: string | null }[];
+		data: { id: string; title: string | null }[];
 	}>(page, `${THREAD_RECORDS_PATH}?limit=100`);
 	const thread = list.data.find((r) => r.title === "Fix the slow orders query");
 	const standalone = list.data.find(
-		(r) =>
-			r.title === "Checkout 502s after the orders index was dropped" &&
-			r.incidentId === null,
+		(r) => r.title === "Checkout 502s after the orders index was dropped",
 	);
 	expect(thread?.id, "the PR checks fixture's project thread").toMatch(
 		/^[0-9a-f-]{36}$/,

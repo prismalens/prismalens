@@ -26,7 +26,6 @@ export interface RunStatusView {
 		subPath: string | null;
 		branch: string | null;
 		commit: string;
-		services: string[];
 	}[];
 }
 

@@ -52,6 +52,7 @@ import * as clock from "../../core/clock.js";
 import { GitFailure } from "../../core/harness/git-failure.js";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { sameCheckout } from "../../infrastructure/dispatch/checkout-lease.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import {
 	EVENT_BUS,
@@ -174,6 +175,8 @@ function linkedRemote(
 
 interface Remote extends KnownRemote {
 	ref: GitRepoRef;
+	/** The repository inside the project, when the project's own folder is not it. */
+	member?: { id: string; path: string };
 }
 
 /** A stored host image URL to what a read serves; undefined drops it. */
@@ -1859,17 +1862,37 @@ export class PullRequestsService implements OnModuleInit {
 				url: true,
 				connectionId: true,
 				metadata: true,
+				members: {
+					where: { ignored: false },
+					orderBy: { position: "asc" },
+					select: { id: true, path: true },
+				},
 			},
 		});
 		const out: Remote[] = [];
+		const several = async (r: (typeof repos)[number]) => {
+			for (const m of r.members ?? []) {
+				if (sameCheckout(m.path, r.url)) continue;
+				const url = await originOf(m.path).catch(() => null);
+				const known = url ? remoteOf(r.id, url) : null;
+				if (url && known)
+					out.push({
+						...known,
+						member: m,
+						ref: { sourceKind: "url", url, connectionId: null, pick: null },
+					});
+			}
+		};
 		for (const r of repos) {
 			const url =
 				r.sourceKind === "folder"
 					? await originOf(r.url).catch(() => null)
 					: r.url;
-			if (!url) continue;
-			const known = remoteOf(r.id, url);
-			if (!known) continue;
+			const known = url ? remoteOf(r.id, url) : null;
+			if (!url || !known) {
+				await several(r);
+				continue;
+			}
 			const meta = safeParseJsonObject(r.metadata) as {
 				credentialConnectionId?: unknown;
 			} | null;
@@ -1886,6 +1909,7 @@ export class PullRequestsService implements OnModuleInit {
 								pick: typeof pinned === "string" ? pinned : null,
 							},
 			});
+			await several(r);
 		}
 		return out;
 	}

@@ -300,7 +300,7 @@ export function refuseModel(
 export function resumeBlockedReason(harnessId: HarnessId): string | null {
 	const row = HARNESS_REGISTRY[harnessId];
 	if (reopens(row)) return null;
-	return `${row.label} can't reopen a finished session, so a new run starts from the report.`;
+	return `${row.label} can't reopen a finished session, so a new session starts from the thread's record.`;
 }
 
 /** A provider's name and its models.dev id compare equal: `Ollama Cloud` and `ollama-cloud`. */
@@ -333,10 +333,68 @@ export function providerSignIn(
 		: "signed-out";
 }
 
+/** A provider account that stopped an agent's last run on it; `provider` null is the agent's only account. */
+export interface AccountStop {
+	provider: string | null;
+	mode: "out_of_credit" | "key_rejected" | "spend_cap";
+}
+
+/** The provider account a run of `modelId` bills on a multi-provider agent; null where the agent has one. */
+export function accountProvider(
+	harness: HarnessId,
+	modelId: string | null | undefined,
+): string | null {
+	return HARNESS_REGISTRY[harness].providerAuth && modelId
+		? modelProvider(modelId)
+		: null;
+}
+
+/** The stop a run of `modelId` would meet again, or undefined. */
+export function accountStopFor<T extends AccountStop>(
+	harness: HarnessId,
+	stops: readonly T[] | null | undefined,
+	modelId: string | null | undefined,
+): T | undefined {
+	const provider = accountProvider(harness, modelId);
+	return stops?.find((s) => s.provider === provider);
+}
+
+/** The env names that hold a key to `provider`: its own prefix, and those its vendor's agents sign in with. */
+function namesAccountOf(provider: string): (name: string) => boolean {
+	const prefix = `${provider.toUpperCase().replace(/-/g, "_")}_`;
+	const signIns = HARNESS_IDS.map((id) => HARNESS_REGISTRY[id])
+		.filter((row) => row.vendor === provider)
+		.flatMap((row) => row.signIn.methods.flatMap((m) => m.env ?? []));
+	return (name) =>
+		(name.startsWith(prefix) && name.endsWith("_API_KEY")) ||
+		signIns.some((e) => e.name === name);
+}
+
+/**
+ * The host env key a run bills when the account may be shared with another agent, by name.
+ * Null when the run signs in another way, or when several set keys leave it unknown.
+ */
+export function hostAccountKey(
+	harness: HarnessId,
+	provider: string | null,
+	env: Readonly<Record<string, string | undefined>>,
+): string | null {
+	const row = HARNESS_REGISTRY[harness];
+	const signsIn = harnessAuthPath(harness, env)?.method.env;
+	const bills = !row.providerAuth
+		? (name: string) => !!signsIn?.some((e) => e.name === name)
+		: provider
+			? namesAccountOf(provider)
+			: () => false;
+	const set = row.providerKeys.filter((n) => env[n]?.trim() && bills(n));
+	return set.length === 1 ? (set[0] ?? null) : null;
+}
+
 /**
  * The model a run takes when none is starred: the agent's own when its provider is signed in,
  * else the first listed one whose provider is. The agent's own when none is, or its logins were not read.
  * An agent with `preferModelSuffix` takes the first listed model so named over its own keyless default.
+ * A model on a stopped provider account gives way to any that can run.
  */
 export function preferredModel(
 	harness: HarnessId,
@@ -345,14 +403,21 @@ export function preferredModel(
 		| null
 		| undefined,
 	entries: readonly { id: string }[],
+	stops: readonly AccountStop[] = [],
 ): string | null {
-	const pick = signedInModel(harness, checked, entries);
+	const pick = signedInModel(harness, checked, entries, stops);
 	const suffix = HARNESS_REGISTRY[harness].preferModelSuffix;
 	if (!suffix || pick?.endsWith(suffix)) return pick;
 	// A model behind a provider the person signed in to is their choice; the agent's keyless default is not.
 	const keyless = HARNESS_REGISTRY[harness].providerAuth?.keyless ?? [];
 	const provider = pick ? modelProvider(pick) : null;
-	if (pick && provider && !keyless.includes(provider)) return pick;
+	if (
+		pick &&
+		provider &&
+		!keyless.includes(provider) &&
+		!accountStopFor(harness, stops, pick)
+	)
+		return pick;
 	return entries.find((e) => e.id.endsWith(suffix))?.id ?? pick;
 }
 
@@ -360,13 +425,21 @@ function signedInModel(
 	harness: HarnessId,
 	checked: Parameters<typeof preferredModel>[1],
 	entries: readonly { id: string }[],
+	stops: readonly AccountStop[],
 ): string | null {
 	const own = checked?.servedModel ?? null;
-	if (!HARNESS_REGISTRY[harness].providerAuth || !checked?.providers)
+	const stopped = (id: string) => !!accountStopFor(harness, stops, id);
+	if (!HARNESS_REGISTRY[harness].providerAuth) return own;
+	if (!checked?.providers && !(own && stopped(own))) return own;
+	if (
+		own &&
+		!stopped(own) &&
+		providerSignIn(harness, checked, own) === "signed-in"
+	)
 		return own;
-	if (own && providerSignIn(harness, checked, own) === "signed-in") return own;
 	const signedIn = entries.find(
-		(e) => providerSignIn(harness, checked, e.id) === "signed-in",
+		(e) =>
+			!stopped(e.id) && providerSignIn(harness, checked, e.id) === "signed-in",
 	);
 	return signedIn?.id ?? own;
 }

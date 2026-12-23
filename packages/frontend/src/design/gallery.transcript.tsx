@@ -443,7 +443,6 @@ function Box({
 		<div className={cn(h, "rounded-pool bg-canvas")}>
 			<Transcript
 				items={items}
-				incidentId={null}
 				agent="Claude Code"
 				{...(all ? { steps: { all, ...NO_STEPS } } : {})}
 				{...rest}
@@ -652,40 +651,6 @@ const UNFINISHED = step(50, {
 	command: "pnpm build",
 	output: null,
 	took: null,
-});
-
-const evidence = (
-	id: string,
-	anchored: boolean,
-): Extract<TranscriptItem, { kind: "finding" }>["finding"] => ({
-	type: "evidence",
-	id,
-	observation: anchored
-		? "The migration drops orders_created_at on the primary."
-		: "The deploy log says the index was rebuilt at 11:40.",
-	source: anchored ? "rg -n orders_created_at db/" : "deploy log",
-	quote: "DROP INDEX orders_created_at;",
-	direction: "supports",
-	...(anchored ? { path: "db/migrations/0041_orders.sql" } : {}),
-	anchor: anchored
-		? { in: "file", path: "db/migrations/0041_orders.sql", line: 12 }
-		: null,
-	at: AT,
-});
-
-const suspect = (
-	id: string,
-	status: "speculative" | "confirmed",
-): Extract<TranscriptItem, { kind: "finding" }>["finding"] => ({
-	type: "hypothesis",
-	id,
-	statement:
-		status === "confirmed"
-			? "The dropped index makes the list query scan 4.1M rows."
-			: "Retries from checkout double the load on the pool.",
-	status,
-	evidenceIds: [],
-	at: AT,
 });
 
 const NAMES = {
@@ -1131,7 +1096,7 @@ export const transcriptGallery: GallerySection[] = [
 		title: "Files where they sat, code with its copy",
 		render: () => (
 			<div className="h-[320px] rounded-pool bg-canvas">
-				<Transcript items={PLACED} incidentId={null} agent="The agent" />
+				<Transcript items={PLACED} agent="The agent" />
 			</div>
 		),
 	},
@@ -1162,7 +1127,6 @@ export const transcriptGallery: GallerySection[] = [
 				<div className="h-[220px] rounded-pool bg-canvas">
 					<Transcript
 						items={RHYTHM}
-						incidentId={null}
 						agent="The agent"
 						steps={{
 							all: MIXED,
@@ -1179,7 +1143,7 @@ export const transcriptGallery: GallerySection[] = [
 					))}
 				</ol>
 				<ul className="list-none p-0">
-					<TranscriptNode event={retry(4, "succeeded")} incidentId={null} />
+					<TranscriptNode event={retry(4, "succeeded")} />
 				</ul>
 			</div>
 		),
@@ -1247,7 +1211,6 @@ export const transcriptGallery: GallerySection[] = [
 			<div className="h-[520px] rounded-pool bg-canvas">
 				<Transcript
 					items={GROUP}
-					incidentId={null}
 					agent="The agent"
 					steps={{
 						all: STEPS,
@@ -1278,7 +1241,6 @@ export const transcriptGallery: GallerySection[] = [
 		render: () => (
 			<div className="h-[260px] rounded-pool bg-canvas">
 				<Transcript
-					incidentId={null}
 					agent="The agent"
 					items={[
 						{
@@ -1401,8 +1363,8 @@ export const transcriptGallery: GallerySection[] = [
 		title: "Compaction dividers",
 		render: () => (
 			<div className="flex flex-col gap-2">
-				<CompactionDivider event={compaction("completed")} incidentId={null} />
-				<CompactionDivider event={compaction("failed")} incidentId={null} />
+				<CompactionDivider event={compaction("completed")} />
+				<CompactionDivider event={compaction("failed")} />
 			</div>
 		),
 	},
@@ -1415,7 +1377,6 @@ export const transcriptGallery: GallerySection[] = [
 				<div className="h-[160px] rounded-pool bg-canvas">
 					<Transcript
 						items={CITED}
-						incidentId={null}
 						agent="The agent"
 						runId="11111111-1111-4111-8111-111111111111"
 					/>
@@ -1767,47 +1728,7 @@ export const transcriptGallery: GallerySection[] = [
 			</div>
 		),
 	},
-	{
-		id: "finding-rows",
-		title: "Evidence and suspects the agent recorded",
-		render: () => (
-			<div className={GRID}>
-				{shot({ id: "finding-evidence", title: "Evidence with its place" }, [
-					{ kind: "finding", key: "f1", at: AT, finding: evidence("e1", true) },
-				])}
-				{shot(
-					{
-						id: "finding-unverified",
-						title: "Evidence whose quote was not found",
-					},
-					[
-						{
-							kind: "finding",
-							key: "f2",
-							at: AT,
-							finding: evidence("e2", false),
-						},
-					],
-				)}
-				{shot({ id: "finding-speculative", title: "A suspect: Speculative" }, [
-					{
-						kind: "finding",
-						key: "f3",
-						at: AT,
-						finding: suspect("h1", "speculative"),
-					},
-				])}
-				{shot({ id: "finding-confirmed", title: "A suspect: Confirmed" }, [
-					{
-						kind: "finding",
-						key: "f4",
-						at: AT,
-						finding: suspect("h2", "confirmed"),
-					},
-				])}
-			</div>
-		),
-	},
+
 	{
 		id: "question-outcomes",
 		title: "What became of a question: chosen, Other, superseded, not answered",
@@ -2008,7 +1929,7 @@ export const transcriptGallery: GallerySection[] = [
 				{STOP_NODES.map(({ id, title, event }) => (
 					<Stage key={id} id={id} caption={title}>
 						<ul className="m-0 list-none p-0">
-							<TranscriptNode event={event} incidentId={null} />
+							<TranscriptNode event={event} />
 						</ul>
 					</Stage>
 				))}
@@ -2067,10 +1988,7 @@ export const transcriptGallery: GallerySection[] = [
 		render: () => (
 			<div className="flex flex-col gap-3">
 				<Stage id="compaction-started" caption="Started">
-					<CompactionDivider
-						event={compactionEvent({ phase: "started" })}
-						incidentId={null}
-					/>
+					<CompactionDivider event={compactionEvent({ phase: "started" })} />
 				</Stage>
 				<Stage id="compaction-summary" caption="A fresh session from a summary">
 					<CompactionDivider
@@ -2081,17 +1999,15 @@ export const transcriptGallery: GallerySection[] = [
 							summary:
 								"The orders index was dropped by migration 0041; restoring it is next.",
 						})}
-						incidentId={null}
 					/>
 				</Stage>
 				<Stage id="compaction-auto-failed" caption="The agent's own, failed">
 					<CompactionDivider
 						event={compactionEvent({ method: "agent_auto", phase: "failed" })}
-						incidentId={null}
 					/>
 				</Stage>
 				<Stage id="compaction-no-counts" caption="Done, no token counts">
-					<CompactionDivider event={compactionEvent({})} incidentId={null} />
+					<CompactionDivider event={compactionEvent({})} />
 				</Stage>
 			</div>
 		),

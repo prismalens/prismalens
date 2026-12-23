@@ -245,7 +245,7 @@ describe("UpdateService.install", () => {
 		const cfg = JSON.parse(readFileSync(join(workspace, "state/update/handoff.json"), "utf8"));
 		expect(cfg).toMatchObject({ from: CURRENT, to: NEXT, mode: "terminal", pid: process.pid });
 		expect(cfg.upArgs).toContain("--no-open");
-		expect(cfg.healthUrl).toBe("http://127.0.0.1:3999/health");
+		expect(cfg.healthUrl).toBe("http://127.0.0.1:3999/api/instance");
 		expect(restartExitCode()).toBe(0);
 		expect(s.shutdown).toHaveBeenCalledOnce();
 	});
@@ -757,15 +757,27 @@ describe("UpdateService edges", () => {
 		expect((await settled(s)).error).toContain("is missing");
 	});
 
-	it("under the installed service, exits with the code the manager restarts on", async () => {
+	it.each([
+		["linux", "systemd"],
+		["darwin", "launchd"],
+	] as const)("under the installed service on %s, hands off to %s and exits with the code it restarts on", async (platform, mode) => {
 		const { s } = service({});
 		s.env.PRISMALENS_SERVICE = "1";
-		s.platform = "linux";
+		s.platform = platform;
 		await s.install(NEXT, true);
 		await settled(s);
 		const cfg = JSON.parse(readFileSync(join(workspace, "state/update/handoff.json"), "utf8"));
-		expect(cfg.mode).toBe("systemd");
+		expect(cfg.mode).toBe(mode);
 		expect(restartExitCode()).toBe(75);
+	});
+
+	it("gives the handoff an HTTPS address to check when the workspace serves HTTPS", async () => {
+		const { s } = service({});
+		s.env.PRISMALENS_PROTOCOL = "https";
+		await s.install(NEXT, true);
+		await settled(s);
+		const cfg = JSON.parse(readFileSync(join(workspace, "state/update/handoff.json"), "utf8"));
+		expect(cfg.healthUrl).toBe("https://127.0.0.1:3999/api/instance");
 	});
 
 	it("treats a user's own systemd unit as a terminal copy", async () => {

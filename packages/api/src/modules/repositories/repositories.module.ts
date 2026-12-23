@@ -34,6 +34,6 @@ import { RepositoryIconService } from "./repository-icon.service.js";
 		ProjectImportService,
 		ProjectSettingsService,
 	],
-	exports: [RepositoriesService, RepositoryIconService],
+	exports: [RepositoriesService, RepositoryIconService, ProjectSettingsService],
 })
 export class RepositoriesModule {}

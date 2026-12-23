@@ -54,7 +54,6 @@ const logger = new Logger({ context: "PrismaInvestigationStore" });
 
 export interface PrismaInvestigationStoreParams {
 	investigationId: string;
-	incidentId: string | null;
 	runId: string;
 	harness?: string;
 	/** Bound with `harness`: null is its external login (#1398). */
@@ -91,7 +90,6 @@ export function createPrismaInvestigationStore(
 	ports: RunPorts,
 	{
 		investigationId,
-		incidentId,
 		runId,
 		harness,
 		agentInstance,
@@ -190,14 +188,6 @@ export function createPrismaInvestigationStore(
 			if (resume) {
 				await ports.followUpStatus(investigationId, { status: "running" });
 				await ports.initLiveTurn(investigationId, turn);
-				await ports.createTimelineEntry({
-					incidentId,
-					type: "investigation_started",
-					title: chat ? "Chat resumed" : "Investigation resumed",
-					description: resume.note,
-					source: "ai_worker",
-					metadata: { investigationId },
-				});
 				return;
 			}
 			await ports.updateStatus(investigationId, {
@@ -211,16 +201,6 @@ export function createPrismaInvestigationStore(
 				...(accessLevel ? { accessLevel } : {}),
 			});
 			await ports.initLiveTurn(investigationId, turn);
-			await ports.createTimelineEntry({
-				incidentId,
-				type: "investigation_started",
-				title: chat ? "Chat started" : "Agent started",
-				description: chat
-					? "The agent is answering your message."
-					: "The agent is reading the incident.",
-				source: "ai_worker",
-				metadata: { investigationId },
-			});
 		},
 
 		async append(event: CanonicalEvent) {
@@ -255,7 +235,6 @@ export function createPrismaInvestigationStore(
 			if (resume) return;
 			refused = !(await ports.writeResult(investigationId, {
 				status: "completed",
-				incidentId,
 			}));
 		},
 
@@ -280,14 +259,6 @@ export function createPrismaInvestigationStore(
 			// A refused write (Stop asked for) leaves the end to the run (#673 w59).
 			refused = !applied;
 			if (!applied) return;
-			await ports.createTimelineEntry({
-				incidentId,
-				type: "investigation_completed",
-				title: chat ? "Chat error" : "Investigation failed",
-				description: error,
-				source: "ai_worker",
-				metadata: { investigationId, error },
-			});
 		},
 	};
 }

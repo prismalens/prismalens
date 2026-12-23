@@ -68,17 +68,6 @@ export interface GatewayExpectation {
 		outputHas?: string;
 		input?: Record<string, unknown>;
 	}[];
-	records?: { evidence?: string[]; hypotheses?: string[] };
-	/** Words each recorded evidence item's observation must hold, by id. */
-	evidenceHas?: Record<string, string>;
-	/** Each recorded evidence item's exact quote and source, by id. */
-	evidenceQuote?: Record<string, string>;
-	evidenceSource?: Record<string, string>;
-	/** Each recorded hypothesis's status and the evidence ids it links, by id. */
-	hypothesisIs?: Record<
-		string,
-		{ status: string; evidenceIds: string[]; statement?: string }
-	>;
 	/** Titles of the HTML pages the run must have published (#871). */
 	artifacts?: string[];
 }

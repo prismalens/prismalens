@@ -37,9 +37,10 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homeTree } from "@prismalens/config";
+import { rename, rm } from "@prismalens/config/held-files";
 import Database from "better-sqlite3";
 import {
 	readShippedMigrations,
@@ -47,6 +48,11 @@ import {
 	type ShippedMigration,
 } from "./migration-source.js";
 import { migratePrKeys } from "./pr-keys.js";
+import {
+	completePendingRestore,
+	fsyncFolderOf,
+	stagedRestore,
+} from "./restore.js";
 
 const MIGRATIONS_TABLE = "_prisma_migrations";
 /** First migration of the pre-0.5.0 lineage; its presence marks a pre-release database. */
@@ -82,6 +88,8 @@ const PRISMA_MIGRATIONS_COLUMNS = `(
 export const CREATE_MIGRATIONS_TABLE_SQL = `CREATE TABLE IF NOT EXISTS "${MIGRATIONS_TABLE}" ${PRISMA_MIGRATIONS_COLUMNS}`;
 const DEFAULT_BUSY_TIMEOUT_MS = 30_000;
 const LOCK_ATTEMPTS = 5;
+/** A backup still being written, or cut short. */
+const PARTIAL = ".partial";
 const LOCK_RETRY_DELAY_MS = 250;
 
 /** Why a migration run refused to proceed. Stable strings — logged and asserted on. */
@@ -301,6 +309,8 @@ export function backupsDir(databaseFile: string): string {
  * ordering is what makes the backup match the state the migration will run
  * against. Readers are still admitted under a RESERVED lock, and no DDL has run
  * yet, so what this copies is the last committed state.
+ *
+ * It gets its name only once whole: an upgrade that fails restores the backup it finds by name.
  */
 async function backupDatabase(
 	databaseFile: string,
@@ -310,12 +320,16 @@ async function backupDatabase(
 	const dir = backupsDir(databaseFile);
 	mkdirSync(dir, { recursive: true });
 	const backupFile = join(dir, `prismalens.${from}-${to}.${Date.now()}.db`);
+	for (const name of readdirSync(dir))
+		if (name.endsWith(PARTIAL)) await rm(join(dir, name), { force: true });
 	const source = new Database(databaseFile, { readonly: true });
 	try {
-		await source.backup(backupFile);
+		await source.backup(`${backupFile}${PARTIAL}`);
 	} finally {
 		source.close();
 	}
+	await rename(`${backupFile}${PARTIAL}`, backupFile);
+	await fsyncFolderOf(backupFile);
 	return backupFile;
 }
 
@@ -392,6 +406,11 @@ export async function runMigrations(
 	}
 
 	mkdirSync(dirname(databaseFile), { recursive: true });
+	if (
+		existsSync(stagedRestore(databaseFile)) &&
+		(await completePendingRestore(databaseFile))
+	)
+		log(`Finished an interrupted restore of ${databaseFile}.`);
 	const db = new Database(databaseFile);
 
 	try {

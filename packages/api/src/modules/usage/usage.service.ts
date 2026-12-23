@@ -5,14 +5,11 @@ import { Inject, Injectable, Optional } from "@nestjs/common";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import {
 	type AgentLimits,
-	type Enforcement,
-	type EnforcementRow,
 	LIMIT_WINDOWS,
 	type LimitWindow,
 	type ModelIdentity,
 	type ModelPrice,
 	type ModelPrices,
-	RunFidelitySchema,
 	type UsageBucket,
 	type UsageLimits,
 	type UsageModel,
@@ -48,7 +45,6 @@ import {
 } from "./usage.js";
 
 const QUOTA_EVENTS = 1_000;
-const ENFORCEMENT_RUNS = 300;
 const SEP = "\u0000";
 
 /** The Usage view's numbers, from the turns agents reported into PrismaLens's own record (#1101 cat 17). */
@@ -393,36 +389,6 @@ export class UsageService {
 		return price ? estimateCost(usage, price) : null;
 	}
 
-	/** What each agent's runs enforced at each level, from the newest runs' report fidelity. */
-	async enforcement(): Promise<Enforcement> {
-		const runs = await this.prisma.investigation.findMany({
-			where: { report: { not: null }, harness: { not: null } },
-			select: { harness: true, report: true, createdAt: true },
-			orderBy: { createdAt: "desc" },
-			take: ENFORCEMENT_RUNS,
-		});
-		const rows = new Map<string, EnforcementRow>();
-		for (const run of runs) {
-			const fidelity = readFidelity(run.report);
-			const access = fidelity?.ranAccess ?? fidelity?.access;
-			if (!fidelity || !access) continue;
-			const agent = run.harness as string;
-			const key = `${agent}${SEP}${access}`;
-			const row = rows.get(key);
-			if (row) row.runs += 1;
-			else
-				rows.set(key, {
-					agent,
-					access,
-					fidelity: fidelity.fidelity,
-					mechanism: fidelity.mechanism,
-					runs: 1,
-					lastAt: run.createdAt.toISOString(),
-				});
-		}
-		return { rows: [...rows.values()] };
-	}
-
 	private async agentsThatRan(): Promise<string[]> {
 		const rows = await this.prisma.investigation.findMany({
 			where: { harness: { not: null } },
@@ -430,16 +396,6 @@ export class UsageService {
 			select: { harness: true },
 		});
 		return rows.map((r) => r.harness as string).sort();
-	}
-}
-
-function readFidelity(report: string | null) {
-	try {
-		const raw = JSON.parse(report ?? "null") as { fidelity?: unknown } | null;
-		const parsed = RunFidelitySchema.safeParse(raw?.fidelity);
-		return parsed.success ? parsed.data : null;
-	} catch {
-		return null;
 	}
 }
 

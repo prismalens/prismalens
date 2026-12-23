@@ -31,16 +31,9 @@ describe("RepositoriesService.addSource", () => {
 			update: vi.fn(),
 			create: vi.fn(),
 		},
-		serviceRepository: {
-			updateMany: vi.fn(),
-			findFirst: vi.fn(),
-			update: vi.fn(),
-			create: vi.fn(),
-		},
 	};
 
 	const mockPrisma = {
-		service: { findUnique: vi.fn() },
 		repository: {
 			findFirst: vi.fn(),
 			findUnique: vi.fn(),
@@ -71,7 +64,6 @@ describe("RepositoriesService.addSource", () => {
 		vi.clearAllMocks();
 		vi.spyOn(Logger.prototype, "log").mockImplementation(() => {});
 
-		mockPrisma.service.findUnique.mockResolvedValue({ id: "svc-1" });
 		mockPrisma.$transaction.mockImplementation(
 			async (fn: (tx: typeof mockTx) => unknown) => fn(mockTx),
 		);
@@ -82,9 +74,6 @@ describe("RepositoriesService.addSource", () => {
 				...data,
 			}),
 		);
-		mockTx.serviceRepository.updateMany.mockResolvedValue({ count: 0 });
-		mockTx.serviceRepository.findFirst.mockResolvedValue(null);
-		mockTx.serviceRepository.create.mockResolvedValue({ id: "link-1" });
 
 		const moduleRef = await Test.createTestingModule({
 			providers: [
@@ -105,7 +94,6 @@ describe("RepositoriesService.addSource", () => {
 		);
 
 		const repo = await service.addSource({
-			serviceId: "svc-1",
 			source: "/no/such/dir",
 		});
 
@@ -123,7 +111,7 @@ describe("RepositoriesService.addSource", () => {
 		);
 	});
 
-	it("adds a project with no service: the repository only, no link and no service lookup (#1020)", async () => {
+	it("adds a project: the repository on its own (#1020)", async () => {
 		mockRepoSource.checkFolder.mockResolvedValue({
 			root: "/code/shop",
 			prefix: "",
@@ -133,10 +121,7 @@ describe("RepositoriesService.addSource", () => {
 
 		const repo = await service.addSource({ source: "/code/shop" });
 
-		expect(repo).toMatchObject({ id: "repo-1", syncBranch: "main" });
-		expect(mockPrisma.service.findUnique).not.toHaveBeenCalled();
-		expect(mockTx.serviceRepository.updateMany).not.toHaveBeenCalled();
-		expect(mockTx.serviceRepository.create).not.toHaveBeenCalled();
+		expect(repo).toMatchObject({ id: "repo-1", syncBranch: "main", fullName: "shop", subPath: null });
 	});
 
 	it("refuses to start git in a folder a live run is working in (#1020)", async () => {
@@ -154,13 +139,6 @@ describe("RepositoriesService.addSource", () => {
 		expect(mockPrisma.repository.update).not.toHaveBeenCalled();
 	});
 
-	it("refuses a service that does not exist", async () => {
-		mockPrisma.service.findUnique.mockResolvedValue(null);
-		await expect(
-			service.addSource({ serviceId: "svc-x", source: "/code/shop" }),
-		).rejects.toThrow(/Service not found/);
-	});
-
 	it("stores fixed text as syncError when a URL's git call fails with its query in stderr (#848)", async () => {
 		const source = "https://127.0.0.1:1/org/repo.git?api_key=sentinel";
 		mockGitCredentials.withAccess.mockRejectedValue(
@@ -175,7 +153,7 @@ describe("RepositoriesService.addSource", () => {
 			),
 		);
 
-		await service.addSource({ serviceId: "svc-1", source: "https://127.0.0.1:1/org/repo.git" });
+		await service.addSource({ source: "https://127.0.0.1:1/org/repo.git" });
 
 		const { data } = mockTx.repository.create.mock.calls[0]?.[0] as {
 			data: { syncError: string };
@@ -190,33 +168,12 @@ describe("RepositoriesService.addSource", () => {
 		mockGitCredentials.withAccess.mockRejectedValue(new Error(message));
 
 		const failure = await service
-			.addSource({ serviceId: "svc-1", source })
+			.addSource({ source })
 			.catch((e: unknown) => e);
 
 		expect(failure).toBeInstanceOf(BadRequestException);
 		expect((failure as BadRequestException).message).toBe(message);
 		expect(mockTx.repository.create).not.toHaveBeenCalled();
-		expect(mockTx.serviceRepository.create).not.toHaveBeenCalled();
-	});
-
-	it("links the new repository as the service's primary", async () => {
-		mockRepoSource.checkFolder.mockResolvedValue({
-			root: "/repo",
-			prefix: "",
-			branch: "main",
-			head: "abc123",
-		});
-
-		await service.addSource({ serviceId: "svc-1", source: "/repo" });
-
-		expect(mockTx.serviceRepository.create).toHaveBeenCalledWith({
-			data: {
-				serviceId: "svc-1",
-				repositoryId: "repo-1",
-				subPath: null,
-				isPrimary: true,
-			},
-		});
 	});
 
 	it("joins the folder's place inside the repo with a given sub-path", async () => {
@@ -228,12 +185,11 @@ describe("RepositoriesService.addSource", () => {
 		});
 
 		await service.addSource({
-			serviceId: "svc-1",
 			source: "/repo/packages/api",
 			subPath: "src",
 		});
 
-		expect(mockTx.serviceRepository.create).toHaveBeenCalledWith({
+		expect(mockTx.repository.create).toHaveBeenCalledWith({
 			data: expect.objectContaining({ subPath: "packages/api/src" }),
 		});
 	});
@@ -333,59 +289,6 @@ describe("RepositoriesService.addSource", () => {
 		expect(mockTx.repository.create).not.toHaveBeenCalled();
 	});
 
-	it("refuses a plain folder as a service's code: a service runs unattended (#1020)", async () => {
-		mockRepoSource.checkFolder.mockRejectedValue(
-			new PlainFolderError("/notes"),
-		);
-		await expect(
-			service.addSource({ serviceId: "svc-1", source: "/notes" }),
-		).rejects.toThrow(/has no git/);
-		expect(mockTx.repository.create).not.toHaveBeenCalled();
-	});
-
-	it("Make it a service refuses a plain folder and keeps a subfolder project's sub-path (#1020)", async () => {
-		const create = vi.fn(async ({ data }) => ({ ...data, createdAt: new Date() }));
-		(mockPrisma as Record<string, unknown>).serviceRepository = { create };
-		mockPrisma.repository.findUnique.mockResolvedValueOnce({
-			id: "repo-1",
-			plain: true,
-			subPath: null,
-		});
-		await expect(
-			service.linkToService("repo-1", { serviceId: "svc-1" }),
-		).rejects.toThrow(/has no git/);
-		mockPrisma.repository.findUnique.mockResolvedValueOnce({
-			id: "repo-2",
-			plain: false,
-			subPath: "packages/api",
-		});
-		await service.linkToService("repo-2", { serviceId: "svc-1" });
-		expect(create).toHaveBeenCalledWith({
-			data: expect.objectContaining({ subPath: "packages/api" }),
-		});
-	});
-
-	it("demotes whichever repo held the primary slot before this one, before linking the new one", async () => {
-		mockRepoSource.checkFolder.mockResolvedValue({
-			root: "/repo",
-			prefix: "",
-			branch: "main",
-			head: "abc123",
-		});
-
-		await service.addSource({ serviceId: "svc-1", source: "/repo" });
-
-		expect(mockTx.serviceRepository.updateMany).toHaveBeenCalledWith({
-			where: { serviceId: "svc-1" },
-			data: { isPrimary: false },
-		});
-		const demoteOrder =
-			mockTx.serviceRepository.updateMany.mock.invocationCallOrder[0];
-		const createOrder =
-			mockTx.serviceRepository.create.mock.invocationCallOrder[0];
-		expect(demoteOrder).toBeLessThan(createOrder);
-	});
-
 	it("T16: setCredential writes metadata.credentialConnectionId, leaves connectionId alone, and re-validates", async () => {
 		const repoRow = {
 			id: "repo-1",
@@ -477,7 +380,7 @@ describe("RepositoriesService.addSource", () => {
 		expect(scripts.map((x) => x.name)).toEqual(["lint", "seed"]);
 	});
 
-	it("T16b: deleting a picked connection clears the pick and leaves repository and ServiceRepository intact (B1)", async () => {
+	it("T16b: deleting a picked connection clears the pick and leaves the repository intact (B1)", async () => {
 		const repoRow = {
 			id: "repo-pinned",
 			fullName: "acme/api",
@@ -518,8 +421,6 @@ describe("RepositoriesService.addSource", () => {
 			where: { id: "repo-pinned" },
 			data: { metadata: "{}" },
 		});
-		// Assert repository and service link are not deleted
-		expect(mockTx.serviceRepository.updateMany).not.toHaveBeenCalled();
 	});
 
 	it("T16c: addSource uses withAccess and stores the returned credential's label on the row preview", async () => {
@@ -538,7 +439,6 @@ describe("RepositoriesService.addSource", () => {
 		});
 
 		const repo = await service.addSource({
-			serviceId: "svc-1",
 			source: "https://github.com/acme/new-repo.git",
 		});
 

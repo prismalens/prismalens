@@ -232,7 +232,6 @@ export async function serveThreadWindow(
 					state: {
 						openAsks: [],
 						queue: [],
-						hypotheses: [],
 						toolConnections: connections ?? toolConnections,
 					},
 					landing: null,
@@ -504,10 +503,8 @@ export async function serveChat(
 		serviceId: null,
 		scheduleId: null,
 		repositoryId: null,
-		hasReport: false,
 		status: "completed",
 		resumable: true,
-		report: null,
 		error: null,
 		liveTurn: null,
 		createdAt: at,

@@ -154,7 +154,6 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 					connectionId: null,
 					head: git(["rev-parse", "HEAD"]),
 					branch: "main",
-					services: [],
 				},
 			],
 		};
