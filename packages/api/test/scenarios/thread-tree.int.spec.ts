@@ -549,3 +549,60 @@ describe("Two calls that arrive together at one below a cap", () => {
 		await expectStarted(admitted[0]?.value.id as string, from, answers[0]?.isError ? "Child-2" : "Child-1");
 	});
 });
+
+describe("Reading a thread's sub-agents a page at a time", () => {
+	type Page = { subagents: { sessionId: string; parentSessionId: string | null; children: number }[]; total: number; next: string | null };
+	const get = (path: string) => pl.fetchRaw(`${threadPath(root)}/subagents${path}`);
+	const pad = (i: number) => `p${String(i).padStart(2, "0")}`;
+
+	beforeAll(async () => {
+		const db = await pl.prisma();
+		const row = (sessionId: string, at: number, parentSessionId: string | null) => ({
+			investigationId: root,
+			sessionId,
+			parentSessionId,
+			title: sessionId,
+			task: "",
+			state: "completed",
+			startedAt: new Date(Date.UTC(2026, 10, 18, 0, at)),
+		});
+		await db.subagentSession.createMany({
+			data: [
+				...Array.from({ length: 55 }, (_, i) => row(pad(i), i, null)),
+				row("n1", 100, "p00"),
+				row("n2", 101, "p00"),
+				row("g1", 102, "n1"),
+			],
+		});
+	});
+
+	it("Given 55 top-level sub-agents, When no limit is given, Then the newest 50 come back with the total and a next that reads the other 5", async () => {
+		const res = await get("");
+		expect(res.status).toBe(200);
+		const first = (await res.json()) as Page;
+		expect(first.subagents.map((a) => a.sessionId)).toEqual(Array.from({ length: 50 }, (_, i) => pad(54 - i)));
+		expect([first.total, typeof first.next]).toEqual([55, "string"]);
+		expect(first.subagents.at(-1)).toMatchObject({ sessionId: "p05", parentSessionId: null });
+		const last = (await (await get(`?before=${encodeURIComponent(first.next ?? "")}`)).json()) as Page;
+		expect(last.subagents.map((a) => a.sessionId)).toEqual(["p04", "p03", "p02", "p01", "p00"]);
+		expect([last.total, last.next]).toEqual([55, null]);
+		expect(last.subagents.at(-1)?.children).toBe(2);
+	});
+
+	it("Then limits 1 and 200 are taken, and 0 and 201 are refused with 400", async () => {
+		expect(((await (await get("?limit=1")).json()) as Page).subagents.map((a) => a.sessionId)).toEqual(["p54"]);
+		expect((await get("?limit=200")).status).toBe(200);
+		expect((await get("?limit=0")).status).toBe(400);
+		expect((await get("?limit=201")).status).toBe(400);
+	});
+
+	it("Then a parent returns only its direct children, newest first, and an unknown thread is 404", async () => {
+		const nested = (await (await get("?parent=p00")).json()) as Page;
+		expect(nested.subagents.map((a) => [a.sessionId, a.parentSessionId, a.children])).toEqual([
+			["n2", "p00", 0],
+			["n1", "p00", 1],
+		]);
+		expect([nested.total, nested.next]).toEqual([2, null]);
+		expect((await pl.fetchRaw(`${threadPath(randomUUID())}/subagents`)).status).toBe(404);
+	});
+});

@@ -43,6 +43,16 @@ export class ThreadTreeController {
 				),
 			),
 
+			// GET /threads/:id/subagents - One parent's sub-agents, a page at a time
+			subagents: implement(threadTreeContract.subagents).handler(
+				async ({ input: { id, ...page } }) => {
+					const found = await this.tree.subagents(id, page);
+					if (!found)
+						throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
+					return found;
+				},
+			),
+
 			// POST /threads/:id/proposals/:pid/apply - Host only, through the normal service
 			applyProposal: implement(threadTreeContract.applyProposal).handler(
 				async ({ input, context }) => {

@@ -18,6 +18,8 @@ import {
 	STOP_REASONS,
 	SUBAGENT_STATES,
 	type SubagentState,
+	type SubagentSummary,
+	type SubagentsPage,
 	startedByLine,
 	stopReasonOf,
 	THREAD_MESSAGE_CHARS,
@@ -31,6 +33,7 @@ import {
 import type {
 	Investigation,
 	Prisma,
+	SubagentSession,
 	ThreadMessage as ThreadMessageRow,
 } from "@prismalens/database";
 import {
@@ -172,6 +175,13 @@ const ROW = {
 } as const;
 
 const LIVE = [...LIVE_WORKFLOW_STATUSES];
+/** The newest sub-agents a thread's links carry; running ones come on top. */
+const SUBAGENTS_LISTED = 200;
+/** The id settles rows that started in the same millisecond, so a page never skips or repeats one. */
+const SUBAGENTS_NEWEST = [
+	{ startedAt: "desc" },
+	{ id: "desc" },
+] satisfies Prisma.SubagentSessionOrderByWithRelationInput[];
 
 const AGENT_ROLE = {
 	OR: [{ role: null }, { role: { notIn: NOT_AGENT_STARTED } }],
@@ -594,13 +604,7 @@ export class ThreadTreeService
 			orderBy: { createdAt: "asc" },
 			select: ROW,
 		});
-		const subagents = await this.prisma.subagentSession.findMany({
-			where: { investigationId: id },
-			orderBy: { startedAt: "asc" },
-			take: 200,
-		});
-		// A turn that ended took its sub-agents with it (#1176 D16).
-		const ended = !(LIVE as string[]).includes(row.status);
+		const subagents = await this.subagentLinks(row);
 		const chainId = this.chainOf(row);
 		const allowance = await this.prisma.treeAllowance.findUnique({
 			where: { rootId: chainId },
@@ -637,19 +641,7 @@ export class ThreadTreeService
 					};
 				}),
 			),
-			subagents: subagents.map((a) => ({
-				sessionId: a.sessionId.slice(0, 200),
-				parentSessionId: a.parentSessionId?.slice(0, 200) ?? null,
-				title: a.title.slice(0, 200),
-				state:
-					ended && a.state === "running"
-						? "cancelled"
-						: (SUBAGENT_STATES as readonly string[]).includes(a.state)
-							? (a.state as SubagentState)
-							: "running",
-				startedAt: a.startedAt.toISOString(),
-				endedAt: a.endedAt?.toISOString() ?? null,
-			})),
+			...subagents,
 			allowance: allowance
 				? { grantedAt: allowance.grantedAt.toISOString() }
 				: null,
@@ -662,6 +654,121 @@ export class ThreadTreeService
 				pairPerDay: s.pairPerDay,
 			},
 		};
+	}
+
+	/** The newest sub-agents, plus every running one with the ancestors it sits under. */
+	private async subagentLinks(row: Row) {
+		const where = { investigationId: row.id };
+		const live = (LIVE as string[]).includes(row.status);
+		const [newest, running, subagentsTotal, subagentsDirect] =
+			await Promise.all([
+				this.prisma.subagentSession.findMany({
+					where,
+					orderBy: SUBAGENTS_NEWEST,
+					take: SUBAGENTS_LISTED,
+				}),
+				live
+					? this.prisma.subagentSession.findMany({
+							where: { ...where, state: "running" },
+						})
+					: [],
+				this.prisma.subagentSession.count({ where }),
+				this.prisma.subagentSession.count({
+					where: { ...where, parentSessionId: null },
+				}),
+			]);
+		const kept = new Map([...newest, ...running].map((a) => [a.sessionId, a]));
+		const walked = new Set<string>();
+		let level = running;
+		while (level.length) {
+			const up = level.flatMap((a) =>
+				a.parentSessionId && !walked.has(a.parentSessionId)
+					? [a.parentSessionId]
+					: [],
+			);
+			for (const p of up) walked.add(p);
+			const missing = [...new Set(up)].filter((p) => !kept.has(p));
+			const found = missing.length
+				? await this.prisma.subagentSession.findMany({
+						where: { ...where, sessionId: { in: missing } },
+					})
+				: [];
+			for (const a of found) kept.set(a.sessionId, a);
+			level = [...new Set(up)].flatMap((p) => kept.get(p) ?? []);
+		}
+		const rows = [...kept.values()].sort(
+			(a, b) =>
+				a.startedAt.getTime() - b.startedAt.getTime() || (a.id < b.id ? -1 : 1),
+		);
+		return {
+			subagents: await this.subagentRows(row, rows),
+			subagentsTotal,
+			subagentsDirect,
+		};
+	}
+
+	/** One level of a thread's sub-agents, newest first; null when the thread is gone. */
+	async subagents(
+		id: string,
+		page: { parent?: string; before?: string; limit: number },
+	): Promise<SubagentsPage | null> {
+		const row = await this.row(id);
+		if (!row) return null;
+		const where = { investigationId: id, parentSessionId: page.parent ?? null };
+		const [found, total] = await Promise.all([
+			this.prisma.subagentSession.findMany({
+				where,
+				orderBy: SUBAGENTS_NEWEST,
+				take: page.limit + 1,
+				...(page.before
+					? {
+							cursor: {
+								investigationId_sessionId: {
+									investigationId: id,
+									sessionId: page.before,
+								},
+							},
+							skip: 1,
+						}
+					: {}),
+			}),
+			this.prisma.subagentSession.count({ where }),
+		]);
+		const rows = found.slice(0, page.limit);
+		return {
+			subagents: await this.subagentRows(row, rows),
+			total,
+			next:
+				found.length > rows.length ? (rows.at(-1)?.sessionId ?? null) : null,
+		};
+	}
+
+	private async subagentRows(
+		thread: Row,
+		rows: SubagentSession[],
+	): Promise<SubagentSummary[]> {
+		// A turn that ended took its sub-agents with it (#1176 D16).
+		const ended = !(LIVE as string[]).includes(thread.status);
+		const counts = await this.prisma.subagentSession.groupBy({
+			by: ["parentSessionId"],
+			where: { investigationId: thread.id, parentSessionId: { not: null } },
+			_count: true,
+		});
+		const children = new Map(counts.map((c) => [c.parentSessionId, c._count]));
+		return rows.map((a) => ({
+			sessionId: a.sessionId.slice(0, 200),
+			parentSessionId: a.parentSessionId?.slice(0, 200) ?? null,
+			title: a.title.slice(0, 200),
+			state:
+				ended && a.state === "running"
+					? "cancelled"
+					: (SUBAGENT_STATES as readonly string[]).includes(a.state)
+						? (a.state as SubagentState)
+						: "running",
+			startedAt: a.startedAt.toISOString(),
+			endedAt: a.endedAt?.toISOString() ?? null,
+			children: children.get(a.sessionId) ?? 0,
+		}));
 	}
 
 	/** Resolves `to` from an agent: a link, an id, or `starter`. */

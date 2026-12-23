@@ -103,4 +103,30 @@ describe("Walk: the user answers a sub-agent's ask and stops it where its agent 
 		// A finished run's sub-agents cannot be stopped again.
 		expect((await cancel(runId, "sub-deploys")).status).toBe(409);
 	}, 120_000);
+
+	it("Given an agent that sends no sub-agent sessions and a helper's helpers, When the thread's links are read, Then each helper's row names its immediate parent and ends by its own result", async () => {
+		const runId = await startRun("shelves", "subagents-nested");
+		const all = await eventually(
+			() => events(runId),
+			(evs) => evs.some((e) => e.kind === "branch_done"),
+			"the run to finish",
+			60_000,
+		);
+		const links = await pl.api<{
+			subagents: { sessionId: string; parentSessionId: string | null; state: string; endedAt: string | null }[];
+		}>(`${threadPath(runId)}/links`);
+		const rows = [...links.subagents].sort((a, b) => a.sessionId.localeCompare(b.sessionId));
+		expect(rows.map((r) => [r.sessionId, r.parentSessionId, r.state, r.endedAt !== null])).toEqual([
+			["INNER_A", "OUTER", "completed", true],
+			["INNER_B", "OUTER", "failed", true],
+			["OUTER", null, "completed", true],
+		]);
+		// Each row ends at the time of its own call's result.
+		const resultAt = (id: string) =>
+			all.find((e) => e.kind === "tool_result" && e.result.toolCallId === id)?.ts;
+		for (const r of rows) expect(r.endedAt && Date.parse(r.endedAt)).toBe(Date.parse(resultAt(r.sessionId) ?? ""));
+		expect(
+			all.filter((e) => e.kind === "tool_result" && e.result.toolCallId === "INNER_A").map((e) => "path" in e && e.path),
+		).toEqual([["OUTER"]]);
+	}, 120_000);
 });
