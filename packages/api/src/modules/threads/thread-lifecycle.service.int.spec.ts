@@ -513,8 +513,10 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 	const DEADLINE = new Date("2100-01-01T00:00:00.000Z");
 	const TEARDOWN_NOW = new Date(DEADLINE.getTime() + 1000);
 
+	/** The only thread due, so a pass cut short or raced is cut short or raced on this one. */
 	async function seedDueSettledThread(title: string): Promise<{ id: string; cronId: string; wakeId: string }> {
 		const prisma = await pl.prisma();
+		await prisma.investigation.updateMany({ where: { teardownAt: { not: null } }, data: { teardownAt: null } });
 		const id = await createThread(title, "completed", {
 			harness: "claude-code",
 			workspace: JSON.stringify({ layout: "single", cwd: pl.workspace, repos: [] }),
@@ -570,20 +572,6 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		expect([row.teardownAt, crons, wake.state]).toEqual([null, [], "cancelled"]);
 	});
 
-	/** Once, runs `before` when the next transaction is asked for, and only then starts it. */
-	async function beforeNextTransaction(before: () => Promise<void>) {
-		const prisma = await pl.prisma();
-		const real = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
-		let armed = true;
-		return vi.spyOn(prisma, "$transaction", "get").mockReturnValue((async (...args: unknown[]) => {
-			if (armed) {
-				armed = false;
-				await before();
-			}
-			return real(...args);
-		}) as never);
-	}
-
 	it.each([
 		["messages", 202, (id: string) => pl.fetchAs("POST", `${threadPath(id)}/messages`, { text: "I am back" })],
 		["reopens", 200, (id: string) => pl.fetchAs("POST", `/threads/${id}/settle`, { settled: false })],
@@ -594,8 +582,10 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		await lifecycle.tick();
 
 		let answered: number | null = null;
-		const spy = await beforeNextTransaction(async () => {
+		const endThread = lifecycle.endThread.bind(lifecycle);
+		const spy = vi.spyOn(lifecycle, "endThread").mockImplementationOnce(async (...args) => {
 			answered = (await act(id)).status;
+			return endThread(...args);
 		});
 		try {
 			await lifecycle.teardownDue(TEARDOWN_NOW);
