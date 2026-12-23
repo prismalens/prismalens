@@ -169,14 +169,17 @@ describe("UpdateService.install refusals", () => {
 		await expect(s.install(NEXT, true)).rejects.toBeInstanceOf(UpdateRefused);
 	});
 
-	it("refuses while a run is live, and says why on About", async () => {
+	it("asks how to treat running turns before installing, and counts them on About", async () => {
 		const { s, installer } = service({ running: () => 1 });
-		expect((await s.aboutFor(true)).update.install).toEqual({ available: false, blockedBy: "busy" });
-		await expect(s.install(NEXT, true)).rejects.toMatchObject({ code: "CONFLICT" });
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: true, liveTurns: 1 });
+		await expect(s.install(NEXT, true)).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: "1 turn is running. Installing now stops them; each can continue once after the restart.",
+		});
 		expect(installer).not.toHaveBeenCalled();
 	});
 
-	it("refuses installation when a run starts during update discovery", async () => {
+	it("asks again when a run starts during update discovery", async () => {
 		let running = 0;
 		const { s, about, installer } = service({ running: () => running });
 		const discovery = pauseDiscovery(about);
@@ -186,7 +189,7 @@ describe("UpdateService.install refusals", () => {
 		discovery.resume();
 		await expect(attempt).rejects.toMatchObject({
 			code: "CONFLICT",
-			message: "A run is live or an install is under way; try again once it ends.",
+			message: "1 turn is running. Installing now stops them; each can continue once after the restart.",
 		});
 		expect(installer).not.toHaveBeenCalled();
 	});
@@ -286,6 +289,95 @@ describe("UpdateService.install", () => {
 			JSON.stringify({ from: CURRENT, to: NEXT, result: "failed", reason: "it never answered", at: "x" }),
 		);
 		expect(s.getStatus()).toMatchObject({ phase: "failed", version: NEXT, error: "it never answered" });
+	});
+});
+
+describe("UpdateService.install with turns running", () => {
+	const RUNNING_WORDS = (n: number) =>
+		`${n === 1 ? "1 turn is" : `${n} turns are`} running. Installing now stops them; each can continue once after the restart.`;
+
+	it("reports liveTurns on About with turns running and a bare available with none", async () => {
+		let running = 2;
+		const { s } = service({ running: () => running });
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: true, liveTurns: 2 });
+		running = 0;
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: true });
+	});
+
+	it("refuses with no choice in the plural, naming the count, and starts no installer", async () => {
+		const { s, installer } = service({ running: () => 2 });
+		await expect(s.install(NEXT, true)).rejects.toMatchObject({ code: "CONFLICT", message: RUNNING_WORDS(2) });
+		expect(installer).not.toHaveBeenCalled();
+	});
+
+	it("holds an Install when idle, then installs on the very next tick once the runs end, without 15 quiet minutes or Install when idle on", async () => {
+		let running = 1;
+		const { s, installer } = service({ running: () => running });
+		await s.install(NEXT, true, "idle");
+		expect(installer).not.toHaveBeenCalled();
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: true, liveTurns: 1, idleFor: NEXT });
+		expect((await s.prefs()).autoInstall).toBe("notify");
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(installer).not.toHaveBeenCalled();
+		running = 0;
+		expect(await s.autoInstallTick()).toBe(true);
+		expect(installer).toHaveBeenCalledOnce();
+		expect(s.getStatus()).toMatchObject({ phase: "downloading", version: NEXT });
+		await settled(s);
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: false, blockedBy: "busy" });
+	});
+
+	it("drops the hold and installs nothing when the offered latest is no longer the held version", async () => {
+		let running = 1;
+		const { s, installer } = service({ running: () => running });
+		await s.install(NEXT, true, "idle");
+		writeFileSync(
+			join(workspace, "cache/update/check.json"),
+			JSON.stringify({ checkedAt: Date.now(), latest: "99.1.0" }),
+		);
+		running = 0;
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(installer).not.toHaveBeenCalled();
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: true });
+	});
+
+	it("Stop them and install starts at once and does not abort for the runs still live after the installer", async () => {
+		const { s, installer, handoff } = service({ running: () => 1 });
+		const first = await s.install(NEXT, true, "stop");
+		expect(first).toMatchObject({ phase: "downloading", version: NEXT });
+		expect(installer).toHaveBeenCalledOnce();
+		const end = await settled(s);
+		expect(end).toMatchObject({ phase: "restarting", version: NEXT });
+		expect(end.error).toBeUndefined();
+		expect(handoff).toHaveBeenCalledOnce();
+		expect(s.shutdown).toHaveBeenCalledOnce();
+	});
+
+	it("ignores whenBusy with nothing running and installs as before", async () => {
+		const { s, installer } = service({ running: () => 0 });
+		expect(await s.install(NEXT, true, "idle")).toMatchObject({ phase: "downloading", version: NEXT });
+		expect(installer).toHaveBeenCalledOnce();
+		expect((await settled(s)).phase).toBe("restarting");
+		const second = service({ running: () => 0 });
+		expect(await second.s.install(NEXT, true, "stop")).toMatchObject({ phase: "downloading", version: NEXT });
+		expect(second.installer).toHaveBeenCalledOnce();
+		expect((await settled(second.s)).phase).toBe("restarting");
+	});
+
+	it("still aborts for a run that started during an ordinary install with nothing running", async () => {
+		let live = 0;
+		const { s, handoff } = service({
+			running: () => live,
+			spawn: fakeInstaller(0, () => {
+				live = 1;
+			}),
+		});
+		await s.install(NEXT, true, "stop");
+		const end = await settled(s);
+		expect(end.phase).toBe("failed");
+		expect(end.error).toContain("A run started during the install");
+		expect(handoff).not.toHaveBeenCalled();
 	});
 });
 
@@ -811,6 +903,225 @@ describe("UpdateService concurrency", () => {
 		expect(refused.reason).toMatchObject({ code: "CONFLICT" });
 		await settled(s);
 		expect(installer).toHaveBeenCalledOnce();
+	});
+});
+
+describe("UpdateService overlapping and held installs", () => {
+	it("leaves a running install's policy alone when it refuses a second Stop them and install, so a live run still aborts it", async () => {
+		let live = 0;
+		let counts = 0;
+		let reached = () => {};
+		let release = (_turns: number) => {};
+		const atTurnCount = new Promise<void>((resolve) => { reached = resolve; });
+		const held = new Promise<number>((resolve) => { release = resolve; });
+		const { s, installer, handoff } = service({
+			// The second request's third count is the one it reads its turns from.
+			running: () => {
+				counts += 1;
+				if (counts !== 3) return live;
+				reached();
+				return held as unknown as number;
+			},
+			spawn: fakeInstaller(0, () => {
+				live = 1;
+			}),
+		});
+		const second = s.install(NEXT, true, "stop");
+		const refused = expect(second).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: "An install is already under way.",
+		});
+		await atTurnCount;
+		expect(await s.install(NEXT, true)).toMatchObject({ phase: "downloading", version: NEXT });
+		release(1);
+		await refused;
+		expect(await settled(s)).toMatchObject({
+			phase: "failed",
+			error: `A run started during the install, so PrismaLens kept running ${CURRENT}.`,
+		});
+		expect(installer).toHaveBeenCalledOnce();
+		expect(handoff).not.toHaveBeenCalled();
+	});
+
+	it("does not start a held install when checks are turned off while the tick is discovering", async () => {
+		let running = 1;
+		const { s, about, installer } = service({ running: () => running });
+		await s.install(NEXT, true, "idle");
+		running = 0;
+		const discovery = pauseDiscovery(about);
+		const attempt = s.autoInstallTick();
+		await discovery.checking;
+		await s.setPrefs({ checkForUpdates: false }, true);
+		discovery.resume();
+		expect(await attempt).toBe(false);
+		expect(installer).not.toHaveBeenCalled();
+		expect(s.getStatus().phase).toBe("idle");
+	});
+
+	it("drops the hold when About sees another offer while turns run, and does not revive it when the offer returns", async () => {
+		let running = 1;
+		const { s, about, installer } = service({ running: () => running });
+		let offer = NEXT;
+		about.fetchImpl = vi.fn<typeof fetch>(async (url) =>
+			String(url).endsWith("/SHA256SUMS")
+				? new Response(null, { status: 302 })
+				: new Response(null, {
+					status: 302,
+					headers: { location: `https://github.com/prismalens/prismalens/releases/tag/v${offer}` },
+				}),
+		);
+		s.fetchImpl = vi.fn<typeof fetch>(async () => new Response(null, { status: 404 }));
+		await s.install(NEXT, true, "idle");
+		offer = "99.1.0";
+		const seen = await s.aboutFor(true, true);
+		expect(seen.update.latest).toBe("99.1.0");
+		expect(seen.update.install).toEqual({ available: true, liveTurns: 1 });
+		offer = NEXT;
+		expect((await s.aboutFor(true, true)).update.latest).toBe(NEXT);
+		running = 0;
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(installer).not.toHaveBeenCalled();
+	});
+
+	const thrownBy = (act: () => unknown): unknown => {
+		try {
+			act();
+		} catch (error) {
+			return error;
+		}
+		return "nothing thrown";
+	};
+
+	it("takes back a held install: the status stays idle, About drops idleFor and the tick with no turns running installs nothing", async () => {
+		let running = 1;
+		const { s, installer } = service({ running: () => running });
+		await s.install(NEXT, true, "idle");
+		expect(s.cancelHeld(true)).toMatchObject({ phase: "idle", version: CURRENT, draining: false });
+		expect((await s.aboutFor(true)).update.install).toStrictEqual({ available: true, liveTurns: 1 });
+		running = 0;
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(installer).not.toHaveBeenCalled();
+		expect(s.getStatus().phase).toBe("idle");
+		expect((await s.aboutFor(true)).update.install).toStrictEqual({ available: true });
+	});
+
+	it("refuses to take back a held install for a paired device with FORBIDDEN and keeps the hold", async () => {
+		const { s } = service({ running: () => 1 });
+		await s.install(NEXT, true, "idle");
+		const refusal = thrownBy(() => s.cancelHeld(false));
+		expect(refusal).toBeInstanceOf(UpdateRefused);
+		expect(refusal).toMatchObject({ code: "FORBIDDEN", message: "Only the owner can install an update." });
+		expect((await s.aboutFor(true)).update.install).toStrictEqual({ available: true, liveTurns: 1, idleFor: NEXT });
+	});
+
+	it("refuses with CONFLICT to take back a held install that has begun, and the install carries on", async () => {
+		let running = 1;
+		const { s, installer, handoff } = service({ running: () => running });
+		await s.install(NEXT, true, "idle");
+		running = 0;
+		expect(await s.autoInstallTick()).toBe(true);
+		const refusal = thrownBy(() => s.cancelHeld(true));
+		expect(refusal).toBeInstanceOf(UpdateRefused);
+		expect(refusal).toMatchObject({
+			code: "CONFLICT",
+			message: "The turns ended and the install has begun, so it can't be cancelled now.",
+		});
+		expect(await settled(s)).toMatchObject({ phase: "restarting", version: NEXT });
+		expect(installer).toHaveBeenCalledOnce();
+		expect(handoff).toHaveBeenCalledOnce();
+	});
+});
+
+describe("UpdateService races at the last turn count", () => {
+	// Pauses the next count of running turns until release() answers it.
+	const gate = () => {
+		let armed = false;
+		let reached = () => {};
+		let release = (_turns: number) => {};
+		const at = new Promise<void>((resolve) => { reached = resolve; });
+		const answer = new Promise<number>((resolve) => { release = resolve; });
+		return {
+			arm: () => { armed = true; },
+			at,
+			release: (turns: number) => release(turns),
+			count: (otherwise: number) => {
+				if (!armed) return otherwise;
+				armed = false;
+				reached();
+				return answer as unknown as number;
+			},
+		};
+	};
+
+	it("refuses Install when idle with CONFLICT when an install starts during its last turn count, and keeps no hold", async () => {
+		const g = gate();
+		let counts = 0;
+		let live = 0;
+		const { s, installer } = service({
+			running: () => {
+				counts += 1;
+				if (counts === 3) g.arm();
+				return g.count(live);
+			},
+			spawn: fakeInstaller(1),
+		});
+		const held = s.install(NEXT, true, "idle");
+		await g.at;
+		expect(await s.install(NEXT, true)).toMatchObject({ phase: "downloading", version: NEXT });
+		live = 1;
+		g.release(1);
+		await expect(held).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: "An install is already under way.",
+		});
+		expect(installer).toHaveBeenCalledOnce();
+		// About hides a hold while an install runs, so look once the failed one has ended.
+		expect(await settled(s)).toMatchObject({ phase: "failed" });
+		expect((await s.aboutFor(true)).update.install).toStrictEqual({ available: true, liveTurns: 1 });
+	});
+
+	it("refuses an install when the channel changes during its last turn count", async () => {
+		const g = gate();
+		let counts = 0;
+		const { s, installer } = service({
+			running: () => {
+				counts += 1;
+				if (counts === 3) g.arm();
+				return g.count(0);
+			},
+		});
+		const attempt = s.install(NEXT, true);
+		await g.at;
+		writeFileSync(join(workspace, "config/channel.json"), '{"channel":"nightly"}\n');
+		g.release(0);
+		await expect(attempt).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: "The update channel changed during the check. Check again before installing.",
+		});
+		expect(installer).not.toHaveBeenCalled();
+	});
+
+	it("does not start a held install that was taken back during the tick's last turn count", async () => {
+		const g = gate();
+		let running = 1;
+		let ticking = false;
+		let counts = 0;
+		const { s, installer } = service({
+			running: () => {
+				if (ticking && ++counts === 2) g.arm();
+				return g.count(running);
+			},
+		});
+		await s.install(NEXT, true, "idle");
+		running = 0;
+		ticking = true;
+		const attempt = s.autoInstallTick();
+		await g.at;
+		s.cancelHeld(true);
+		g.release(0);
+		expect(await attempt).toBe(false);
+		expect(installer).not.toHaveBeenCalled();
+		expect(s.getStatus().phase).toBe("idle");
 	});
 });
 
