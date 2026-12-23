@@ -5,6 +5,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Picker } from "./Picker";
 import { Text } from "./Text";
 
 (
@@ -79,5 +80,29 @@ describe("text-fit", () => {
 		expect(span.hasAttribute("data-full-text")).toBe(false);
 		hover(span, 100, 50);
 		expect(document.querySelector('[role="tooltip"]')).toBeNull();
+	});
+	it("opens only the picker's own hint over its cut name when that hint says more", async () => {
+		act(() =>
+			root.render(
+				<Picker
+					label="Model"
+					options={[]}
+					value=""
+					onChange={() => undefined}
+					display={{ name: "Claude Code", label: "Agent: Claude Code ready" }}
+				/>,
+			),
+		);
+		// The popover's second half replaces the trigger once it loads: hover the one that stays.
+		await act(async () => {
+			vi.runAllTimers();
+			await vi.dynamicImportSettled();
+		});
+		hover(host.querySelector("[data-full-text]") as HTMLSpanElement, 100, 50);
+		expect(
+			[...document.querySelectorAll('[role="tooltip"]')].map(
+				(t) => t.textContent,
+			),
+		).toEqual(["Agent: Claude Code ready"]);
 	});
 });

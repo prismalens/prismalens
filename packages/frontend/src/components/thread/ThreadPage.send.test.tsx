@@ -121,7 +121,7 @@ vi.mock("./slots", () => ({
 	usePageSlots: () => slotState.slots,
 }));
 
-const sendMessage = vi.fn().mockResolvedValue(undefined);
+const sendMessage = vi.fn().mockResolvedValue(true);
 const forkThread = vi.hoisted(() =>
 	vi.fn().mockResolvedValue({ investigationId: "inv-fork" }),
 );

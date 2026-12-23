@@ -63,8 +63,10 @@ const LimitDock = lazyPart(
 	},
 );
 
-/** The note a switch sends with the other model or agent: it picks the interrupted turn up. */
+/** The note a switch to another model sends: the same session picks its turn up. */
 const SWITCH_NOTE = "Continue where you left off.";
+/** Another agent never started the work; the handoff before this note holds the messages it means. */
+const TAKE_OVER_NOTE = "Take over from here and finish what I last asked for.";
 
 /**
  * UI 3's page slots (#1024, #1101): the provider-stop dock (usage limit, rate limit,
@@ -163,7 +165,7 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 			onSwitchModel={(model) => void ctx.send?.(SWITCH_NOTE, { model })}
 			onSwitchAgent={(id) =>
 				ctx
-					.send?.(SWITCH_NOTE, { harness: id as HarnessId })
+					.send?.(TAKE_OVER_NOTE, { harness: id as HarnessId })
 					.catch((e: unknown) =>
 						toast({
 							title: `Not switched to ${harnesses.find((h) => h.id === id)?.label ?? id}`,

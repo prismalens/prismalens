@@ -27,6 +27,8 @@ import { StatePill, type Word } from "./source-words";
 export function instanceState(
 	i: Pick<AgentInstance, "readiness" | "checked">,
 ): Word {
+	if (i.readiness?.state === "account-stopped")
+		return { text: "Account stopped", tone: "warn" };
 	if (i.readiness?.state === "ready") return { text: "Ready", tone: "ok" };
 	if (i.readiness?.state === "unchecked")
 		return { text: "Not checked yet", tone: "neutral" };

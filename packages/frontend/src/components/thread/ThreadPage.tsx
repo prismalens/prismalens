@@ -194,6 +194,7 @@ import { usePageSlots } from "./slots";
 import { headerPr, PrSurface, ThreadPrChip } from "./ThreadPrChip";
 import { threadLanding } from "./thread-landing";
 import { useRewind } from "./use-rewind";
+import { useSentSwitch } from "./use-sent-switch";
 import { useTranscriptJumps } from "./use-transcript-jumps";
 
 declare module "@tanstack/react-router" {
@@ -463,9 +464,16 @@ export function ThreadPage({ id }: { id: string }) {
 	usePageTitle(title);
 	const harness = harnesses.find((h) => h.id === inv?.harness);
 	// A thread whose agent never started recorded none: its next send runs the default (#1101 6).
-	const boxHarness = inv?.harness
-		? forLogin(harness, instances, inv.agentInstance)
-		: effective;
+	const [sentSwitch, setSentSwitch] = useSentSwitch({
+		harness: inv?.harness,
+		active: run.isActive,
+		refresh: run.refetch,
+	});
+	const boxHarness = sentSwitch
+		? harnesses.find((h) => h.id === sentSwitch.harness)
+		: inv?.harness
+			? forLogin(harness, instances, inv.agentInstance)
+			: effective;
 	const repo = useRepository(inv?.repositoryId ?? "");
 	const workspace = inv?.workspace;
 	const context = useThreadContext(inv?.id ?? null, run.isActive);
@@ -690,9 +698,15 @@ export function ThreadPage({ id }: { id: string }) {
 
 	const { sendMessage } = run;
 	const sendWith = useCallback(
-		(text: string, fields: { model?: string; harness?: HarnessId }) =>
-			sendMessage(text, "queue", { kind: "chat", to: fields }),
-		[sendMessage],
+		async (text: string, fields: { model?: string; harness?: HarnessId }) => {
+			const taken = await sendMessage(text, "queue", {
+				kind: "chat",
+				to: fields,
+			});
+			if (taken && fields.harness)
+				setSentSwitch({ harness: fields.harness, model: fields.model });
+		},
+		[sendMessage, setSentSwitch],
 	);
 	const { openAsks, answeredHere } = useOpenThreadAsks(
 		id,
@@ -923,7 +937,9 @@ export function ThreadPage({ id }: { id: string }) {
 		accessLevel?: AccessLevel;
 	}>({});
 	// An accepted follow-up pick is persisted on the thread, so its model is the thread's own (#1166).
-	const lastModel = inv?.model ?? null;
+	const lastModel = sentSwitch
+		? (sentSwitch.model ?? null)
+		: (inv?.model ?? null);
 	// A thread that kept no workspace can't take a follow-up: a send forks it into a fresh one.
 	const fork = useForkThread();
 	const startsFresh =
@@ -1006,7 +1022,7 @@ export function ThreadPage({ id }: { id: string }) {
 			const attachments = await uploadEach(env.attachments, (f) =>
 				uploadThreadAttachment({ runId: id }, f),
 			);
-			await sendMessage(env.text, now ? "now" : "queue", {
+			const taken = await sendMessage(env.text, now ? "now" : "queue", {
 				attachments,
 				kind: "chat",
 				fields: {
@@ -1017,14 +1033,30 @@ export function ThreadPage({ id }: { id: string }) {
 					...nextChoice,
 				},
 			});
+			// Refused: the pick stays, since the thread is still on its own agent.
+			if (!taken) return;
 			// The chip's turn and the source's "Cited in" come from the rows this send kept (#1195).
 			if (env.quotes.length || env.references.length)
 				void queryClient?.invalidateQueries({
 					queryKey: orpc.references.citations.key(),
 				});
+			if (nextChoice.harness)
+				setSentSwitch({
+					harness: nextChoice.harness,
+					model: nextChoice.model,
+				});
 			setNextChoice({});
 		},
-		[id, sendMessage, nextChoice, startsFresh, fork, navigate, queryClient],
+		[
+			id,
+			sendMessage,
+			nextChoice,
+			startsFresh,
+			fork,
+			navigate,
+			queryClient,
+			setSentSwitch,
+		],
 	);
 	const { interceptors } = slots;
 	const onSend = useCallback(
@@ -2272,7 +2304,7 @@ ${about}`
 							harness:
 								harnesses.find((h) => h.id === nextChoice.harness) ??
 								boxHarness,
-							...(inv.harness
+							...(inv.harness && !sentSwitch
 								? { recorded: { agent: inv.harness, model: inv.model } }
 								: {}),
 							model: nextChoice.model ?? lastModel ?? "",

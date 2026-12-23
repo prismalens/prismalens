@@ -26,6 +26,7 @@ import {
 	forgetNow,
 	openStore,
 	takeSnapshot,
+	turnSnapshots,
 	withStoreLock,
 } from "./worktree-snapshots.js";
 import {
@@ -34,6 +35,7 @@ import {
 	readScopedChanges,
 	revertChanges,
 	snapshotTurn,
+	warmSnapshots,
 } from "./worktree-scopes.js";
 
 vi.mock(import("./worktree-summary-cache.js"), async (importOriginal) => {
@@ -178,6 +180,36 @@ describe("worktree-scopes (#1101 category 16)", () => {
 		const scoped = repo.scoped as ScopedDiff;
 		expect(scoped.turn).toBe(10);
 		expect(scoped.live).toBe(false);
+	});
+
+	it("a repo whose snapshot fails is reported and costs the next repo nothing", async () => {
+		const good = ws.repos[0] as RunWorkspace["repos"][number];
+		const two: RunWorkspace = {
+			...ws,
+			layout: "multi",
+			repos: [{ ...good, name: "gone", dir: join(loc, "gone") }, good],
+		};
+		await expect(snapshotTurn(two, runId, "start", 10, sig, [loc])).rejects.toMatchObject({ reason: "removed" });
+		const store = await openStore(runId, 1, good, [loc]);
+		expect((await turnSnapshots(store)).map((t) => [t.seq, !!t.start])).toEqual([[10, true]]);
+	});
+
+	it("after warmSnapshots, a turn's first start snapshot reads no tree and an unchanged HEAD is not warmed twice", async () => {
+		const seen: string[] = [];
+		gitHook.before = (args) => void seen.push(args.find((a) => !a.startsWith("-")) ?? "");
+		try {
+			await warmSnapshots(ws, runId, sig, [loc]);
+			expect(seen.filter((a) => a === "read-tree")).toEqual(["read-tree"]);
+			seen.length = 0;
+			await warmSnapshots(ws, runId, sig, [loc]);
+			expect(seen.filter((a) => a === "diff-files")).toEqual([]);
+			await snapshotTurn(ws, runId, "start", 10, sig, [loc]);
+			expect(seen.filter((a) => a === "read-tree")).toEqual([]);
+		} finally {
+			gitHook.before = null;
+		}
+		const store = await openStore(runId, 0, ws.repos[0] as RunWorkspace["repos"][number], [loc]);
+		expect((await turnSnapshots(store)).map((t) => [t.seq, !!t.start])).toEqual([[10, true]]);
 	});
 
 	// The refs are read in the lock the snapshot is taken in: a turn end queued ahead is in the answer (#1197 review).
