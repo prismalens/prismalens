@@ -336,7 +336,7 @@ export function AccessAction({
 				variant="secondary"
 				size="sm"
 				className="relative z-10"
-				aria-label={`Enter a key for ${server.name}`}
+				aria-label={`Enter key for ${server.name}`}
 				aria-expanded={access.open !== null}
 				onClick={() => access.setOpen(access.open ? null : "key")}
 				data-testid="tool-enter-key"
@@ -352,7 +352,7 @@ export function AccessAction({
 			size="sm"
 			className="relative z-10"
 			aria-label={
-				label ? `${label} to ${server.name}` : `Give ${server.name} more access`
+				label ? `${label} to ${server.name}` : `Give access for ${server.name}`
 			}
 			disabled={access.pending}
 			onClick={() => access.signIn(!label)}

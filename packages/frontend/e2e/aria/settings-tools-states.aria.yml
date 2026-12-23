@@ -1,0 +1,49 @@
+- 'heading "Tools: every state of a server''s sign-in or key" [level=2]'
+- button "Add an MCP server"
+- heading /Shared with your agents \d+/ [level=3]
+- link "tickets":
+  - /url: /settings?tab=tools&server=tickets
+- text: tickets.example.com · All agents Signed in
+- link "issues":
+  - /url: /settings?tab=tools&server=issues
+- text: issues.example.com · All agents Signed in Needs more access
+- button "Give access for issues": Give access
+- link "metrics":
+  - /url: /settings?tab=tools&server=metrics
+- text: metrics.example.com · All agents Key saved
+- link "wiki":
+  - /url: /settings?tab=tools&server=wiki
+- text: wiki.example.com · All agents Needs your sign-in
+- button "Sign in to wiki"
+- link "chat":
+  - /url: /settings?tab=tools&server=chat
+- text: chat.example.com · All agents Signing in
+- button "Cancel signing in to chat"
+- link "errors":
+  - /url: /settings?tab=tools&server=errors
+- text: errors.example.com · All agents Sign-in ended
+- button "Sign in again to errors"
+- link "code":
+  - /url: /settings?tab=tools&server=code
+- text: code.example.com · All agents Needs a key
+- button "Enter key for code": Enter key
+- link "pages":
+  - /url: /settings?tab=tools&server=pages
+- text: pages.example.com · All agents Key refused
+- button "Enter key for pages": Enter key
+- link "docs":
+  - /url: /settings?tab=tools&server=docs
+- text: docs.example.com · All agents Its certificate couldn't be verified. Can't be reached
+- link "old":
+  - /url: /settings?tab=tools&server=old
+- text: old.example.com · All agents It uses an older connection type that PrismaLens doesn't support. Can't be used
+- link "intranet":
+  - /url: /settings?tab=tools&server=intranet
+- text: intranet.example.com · All agents Needs your sign-in
+- button "Sign in to intranet"
+- paragraph: /intranet wants to reach auth\.example\.com:\d+ \(\d+\.\d+\.\d+\.\d+\), inside your network\./
+- button "Don't allow"
+- button "Allow"
+- link "new":
+  - /url: /settings?tab=tools&server=new
+- text: new.example.com · All agents

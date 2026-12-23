@@ -397,6 +397,46 @@ describe("adding an MCP server", () => {
 		]);
 	});
 
+	it("offers no Add while the installed agents load, then sends a server added at once to every one", async () => {
+		let land: () => void = () => {};
+		const loading = new Promise<void>((r) => {
+			land = r;
+		});
+		const approved: unknown[] = [];
+		await renderWithApp(<ToolsSettings />, {
+			api: {
+				"operator.whoami": { via: "token", scopes: ["admin:access"] },
+				"settings.harnesses.getSettings": { canEditRuntime: true },
+				"settings.harnesses.getHarnesses": async () => {
+					await loading;
+					return {
+						harnesses: HARNESSES,
+						instances: [],
+						selection: { harness: null },
+					};
+				},
+				"settings.agentSetup.sharedSet": setOf([]),
+				"settings.agentSetup.sharedSources": [],
+				"settings.agentSetup.approveSharedServer": (req: ApiRequest) => {
+					approved.push(req.body);
+					return setOf([]);
+				},
+			},
+		});
+		await settle();
+		await settle();
+		expect([tid("tools-add"), tid("tools-add-line")]).toEqual([null, null]);
+		await act(async () => land());
+		await until(() => tid("tools-add") !== null);
+		await press("tools-add");
+		await type("tools-add-line", "https://mcp.example.com/mcp");
+		await press("tools-add-submit");
+		await until(() => approved.length > 0);
+		expect(
+			approved.map((a) => (a as { recipients: string[] }).recipients),
+		).toEqual([["claude-code", "codex"]]);
+	});
+
 	it("says a command runs as the person, and adds it under the next free name", async () => {
 		const approved = await adding([server({ name: "files" })]);
 		await type("tools-add-line", "npx -y @scope/server-files");
