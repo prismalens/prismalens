@@ -4174,3 +4174,110 @@ describe("a managed Codex copy with helper directories", () => {
 		expect(asked).toEqual([entry]);
 	});
 });
+
+describe("Claude Code's tool servers over stdin", () => {
+	/** A `claude` whose `--version` runs `line`. */
+	const claude = (line: string) => {
+		const file = join(tmp("claude"), process.platform === "win32" ? "claude.cmd" : "claude");
+		writeFileSync(file, process.platform === "win32" ? `@${line}\r\n` : `#!/bin/sh\n${line}\n`);
+		chmodSync(file, 0o755);
+		return file;
+	};
+	const claudeRow = () => {
+		const { facts, sessionMeta } = HARNESS_REGISTRY["claude-code"];
+		return { ...opts("ok").descriptor, companionBinary: "claude", facts, sessionMeta };
+	};
+	const shared = {
+		servers: [{ name: "pl-docs", command: "/bin/docs", args: [], env: [{ name: "TOKEN", value: "tok-0123456789abcdef" }] }],
+		hidden: ["tok-0123456789abcdef"],
+		revision: "r1",
+		instructions: null,
+		fingerprint: "f1",
+		profile: "own" as const,
+	};
+	const run = async (extra: Parameters<typeof collect>[1], mode = "ok", method = "session/new") => {
+		const { runDir, events } = await collect(mode, {
+			harness: "claude-code",
+			descriptor: claudeRow(),
+			shared,
+			env: { ...process.env, FAKE_ACP_MODE: mode, FAKE_LOAD_SESSION: "1", FAKE_MODES: "default=Manual" },
+			...extra,
+		});
+		const opened = readFileSync(join(runDir, "transcript.jsonl"), "utf8")
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l) as { d: string; m: string })
+			.filter((e) => e.d === "out")
+			.map((e) => JSON.parse(e.m) as { method?: string; params?: { mcpServers?: { name: string }[]; _meta?: any } })
+			.find((m) => m.method === method);
+		return {
+			last: events.at(-1)?.kind,
+			servers: opened?.params?.mcpServers?.map((s) => s.name),
+			options: opened?.params?._meta?.claudeCode?.options as Record<string, unknown> | undefined,
+		};
+	};
+	const managed = (version: string) => ({
+		launch: {
+			command: process.execPath,
+			args: [FAKE],
+			env: {},
+			shipped: true,
+			source: "managed" as const,
+			version,
+			adapter: { source: "bundled" as const, version: null },
+			// Exits 1, so only the managed copy's recorded version can answer.
+			companionPath: claude("exit 1"),
+		},
+	});
+
+	it.each(["2.1.326", "2.1.327", "2.2.0", "3.0.0"])("a person's own Claude Code %s gets them over stdin", async (version) => {
+		const got = await run({ binaryPath: claude(`echo ${version} (Claude Code)`.replace(/[()]/g, process.platform === "win32" ? "$&" : "\\$&")) });
+		expect(got.last).toBe("branch_done");
+		expect(got.servers).toEqual(["pl-docs"]);
+		expect(got.options?.mcpServersDelivery).toBe("initialize");
+		expect(got.options?.settingSources).toEqual(["user", "project", "local"]);
+	});
+
+	it.each([
+		["2.1.325", "echo 2.1.325"],
+		["2.0.999", "echo 2.0.999"],
+		["a beta of the first version", "echo 2.1.326-beta.1"],
+		["a version nobody can read", "echo hello"],
+		["a version check that fails", "exit 1"],
+	])("%s opens its session without the option", async (_name, line) => {
+		const got = await run({ binaryPath: claude(line) });
+		expect(got.last).toBe("branch_done");
+		expect(got.servers).toEqual(["pl-docs"]);
+		expect(got.options?.settingSources).toEqual(["user", "project", "local"]);
+		expect(got.options).not.toHaveProperty("mcpServersDelivery");
+	});
+
+	it("the managed copy goes by its recorded version", async () => {
+		expect((await run(managed("2.1.329"))).options?.mcpServersDelivery).toBe("initialize");
+		const old = await run(managed("2.1.325"));
+		expect(old.servers).toEqual(["pl-docs"]);
+		expect(old.options).not.toHaveProperty("mcpServersDelivery");
+	});
+
+	it("a reopened session, an unattended run and a clean profile get them over stdin too", async () => {
+		const reopened = await run(
+			{ ...managed("2.1.329"), resume: { sessionId: "ses_old", text: "go on", mode: "queue", heads: [] } },
+			"continue",
+			"session/load",
+		);
+		expect(reopened.servers).toEqual(["pl-docs"]);
+		expect(reopened.options?.mcpServersDelivery).toBe("initialize");
+		const unattended = await run({ ...managed("2.1.329"), unattended: true });
+		expect(unattended.servers).toEqual(["pl-docs"]);
+		expect(unattended.options?.mcpServersDelivery).toBe("initialize");
+		const clean = await run({ ...managed("2.1.329"), cleanProfile: { mcp: [] } });
+		expect(clean.options?.mcpServersDelivery).toBe("initialize");
+		expect(clean.options?.settingSources).toEqual(["project", "local"]);
+	});
+
+	it("an agent whose row has no such fact gets no option, whatever its version", async () => {
+		const got = await run({ ...managed("2.1.329"), descriptor: { ...claudeRow(), facts: HARNESS_REGISTRY.codex.facts } });
+		expect(got.servers).toEqual(["pl-docs"]);
+		expect(got.options).not.toHaveProperty("mcpServersDelivery");
+	});
+});
