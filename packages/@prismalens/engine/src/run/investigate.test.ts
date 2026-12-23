@@ -155,7 +155,7 @@ describe("OpenCode's permission level as session rules", () => {
 		const { events } = await collect("ok", { accessLevel: "supervised", signal: stop.signal, env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_EVENT_STALL: "1" } });
 		expect(Date.now() - started).toBeLessThan(5000);
 		expect(events.filter((e) => e.kind === "error").map((e) => (e as { message?: string }).message)).toEqual([
-			"OpenCode: the run stopped before the agent's event stream answered",
+			"investigation cancelled",
 		]);
 	}, 30_000);
 });
