@@ -272,6 +272,13 @@ async function start(service: ManagedAgentsService, input: Input) {
 const apply = async (service: ManagedAgentsService, input: Input) =>
 	(await start(service, input)).outcome;
 
+/** The offers read from the test's registry; none at all means it didn't answer in time. */
+async function offers(service: ManagedAgentsService) {
+	const { rows } = await service.updates();
+	if (!rows.length) throw new Error("The local registry didn't answer: no offer was read.");
+	return rows;
+}
+
 const reaches = (service: ManagedAgentsService, jobs: object[]) =>
 	vi.waitFor(() => expect(service.status()).toEqual(jobs), { timeout: 10_000 });
 
@@ -502,7 +509,7 @@ describe("an agent and its adapter", () => {
 	it("updates both in one step and rolls both back", async () => {
 		await codex();
 		const { service } = setup();
-		expect((await service.updates()).rows).toEqual([
+		expect(await offers(service)).toEqual([
 			row("codex", "1.0.0", offer),
 		]);
 
@@ -961,6 +968,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 		expect(await service.applyWhenIdle()).toEqual([KEY]);
 
 		await outcome;
+		await service.maintain("opencode", "rollback");
 		expect(
 			JSON.parse((await db.setting.findUnique({ where: { key: TRIED } }))?.value ?? "null"),
 		).toEqual([KEY]);
@@ -1022,7 +1030,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 			const next = firstValueFrom(service.outcomes);
 			expect(await service.applyWhenIdle()).toEqual([KEY]);
 			expect(await next).toMatchObject({ version: "1.2.0", result: "installed" });
-			expect(await stored()).toEqual([KEY]);
+			expect(state("opencode")).toEqual({ active: "1.2.0", previous: "1.0.0" });
 		} finally {
 			vi.useRealTimers();
 		}
@@ -1071,6 +1079,21 @@ describe("applyWhenIdle (Install when idle)", () => {
 		expect(await stored()).toEqual([KEY]);
 		expect(await service.applyWhenIdle()).toEqual([]);
 		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+	});
+
+	it("does not install again a version the person updated to themselves and then rolled back", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = withDb();
+		expect(await apply(service, { agent: "opencode", version: "1.2.0" })).toMatchObject({ result: "installed" });
+		expect(await stored()).toEqual([]);
+		await service.maintain("opencode", "rollback");
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: "1.2.0" });
+		expect(await stored()).toEqual([KEY]);
+
+		expect(await service.applyWhenIdle()).toEqual([]);
+		expect(await withDb().service.applyWhenIdle()).toEqual([]);
+
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: "1.2.0" });
 	});
 
 	it("leaves the active copy alone while a run uses the agent and activates once it is released", async () => {

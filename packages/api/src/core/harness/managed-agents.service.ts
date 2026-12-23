@@ -108,6 +108,7 @@ export class ManagedAgentsService {
 		return changeAgentProgram(agent, async () => {
 			try {
 				if (action === "rollback") {
+					const before = await this.installs.halves(agent);
 					const swap = await this.agreedSwap(agent, target, expected);
 					await this.installs.rollback(
 						component,
@@ -116,6 +117,8 @@ export class ManagedAgentsService {
 							? { component: other, expected: swap.pair }
 							: undefined,
 					);
+					// The rollback is done either way; failing to remember it can't undo it.
+					await this.rememberRolledBack(agent, before).catch(() => {});
 				} else await this.installs[action](component);
 				if (
 					(action === "rollback" ||
@@ -352,8 +355,24 @@ export class ManagedAgentsService {
 			this.retryAt.set(key, clock.now() + 3_600_000);
 			return;
 		}
+		// An installed copy is no longer offered; a rollback remembers it (rememberRolledBack).
+		if (result === "installed") return;
 		const done = await this.triedVersions();
 		done.add(key);
+		await this.saveTried(done);
+	}
+	/** A rolled-back version stays rolled back: Install when idle won't offer it again. */
+	private async rememberRolledBack(
+		agent: HarnessId,
+		before: Awaited<ReturnType<AgentInstallService["halves"]>>,
+	) {
+		const after = await this.installs.halves(agent);
+		const done = await this.triedVersions();
+		for (const target of ["cli", "adapter"] as const) {
+			const was = before[target]?.active;
+			if (was && was !== after[target]?.active)
+				done.add(`${agent}:${target}@${was}`);
+		}
 		await this.saveTried(done);
 	}
 	/** Kept in settings, so a version the person rolled back stays skipped after a restart. */
