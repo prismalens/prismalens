@@ -92,6 +92,7 @@ function ItemRow({ item, now }: { item: LoadedItem; now: number | null }) {
 			testId={`loadout-item-${key}`}
 			label={item.name}
 			meta={item.path ? <Mono>{item.path}</Mono> : undefined}
+			wholeMeta
 			trailing={
 				<span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-text-2">
 					{loadedVia(item, now).map((v) => (
