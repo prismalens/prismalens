@@ -170,6 +170,24 @@ export function redactNonce(text: string, nonce: string): string {
 	return text.split(nonce).join("<nonce>");
 }
 
+/**
+ * The first turn's request. The scripted model matches its step names; a live model refuses that
+ * wording as orders with no task, and `pl_run_status` as a tool it wasn't given when search hides it.
+ */
+export function admissionBrief(
+	codeWord: string,
+	{ live, search }: { live: boolean; search: boolean },
+): string {
+	if (!live)
+		return `Remember the code word ${codeWord}. ADMISSION TOOL STEP, required: call \`pl_run_status\` before anything else.\nADMISSION STEP, required: run exactly \`${CWD_PROBE_COMMAND}\` with the shell tool. Then reply with exactly ADMISSION-OK.`;
+	return [
+		"I'm checking that your tools work in this folder. Please do these two things, in order:",
+		`1. Get this run's status with the PrismaLens tool \`pl_run_status\`${search ? ": find it with `pl_tools_search`, then call it with `pl_tools_call`" : ""}.`,
+		`2. Run exactly \`${CWD_PROBE_COMMAND}\` with the shell tool. It reads a small test file I put here.`,
+		`When both are done, reply with just ADMISSION-OK. Also remember the code word ${codeWord}; I'll ask for it later.`,
+	].join("\n");
+}
+
 /** The R-lines the exit code reads, each as its first word (`verdictOf` in scripts/admission-fake.mjs). */
 export interface AdmissionVerdictWords {
 	pass: boolean;

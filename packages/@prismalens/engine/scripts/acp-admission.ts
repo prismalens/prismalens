@@ -33,10 +33,10 @@ import { prepareRunEnv, runInvestigation } from "../src/run/investigate.js";
 import { denyAllPolicy, optionOf } from "../src/run/permission.js";
 import { AcpSession, type ReopenPath } from "../src/runner/acp-client.js";
 import {
+	admissionBrief,
 	admissionExit,
 	answered,
 	CWD_PROBE_BASENAME,
-	CWD_PROBE_COMMAND,
 	calledAnyTool,
 	contextKeptLine,
 	cwdProbePolicy,
@@ -161,7 +161,10 @@ try {
 		onSession: (s) => {
 			session = s;
 		},
-		brief: `Remember the code word ${codeWord}. ADMISSION TOOL STEP, required: call \`pl_run_status\` before anything else.\nADMISSION STEP, required: run exactly \`${CWD_PROBE_COMMAND}\` with the shell tool. Then reply with exactly ADMISSION-OK.`,
+		brief: admissionBrief(codeWord, {
+			live: process.env.ADMISSION_LIVE_MODEL === "1",
+			search: stub?.entry.tools.includes("pl_tools_search") ?? false,
+		}),
 	})) {
 		events.push(ev);
 	}
@@ -742,6 +745,12 @@ const missed = modelMissed(words, {
 	answered: answerValid,
 	clean: checks.noErrors && checks.cwdProbeRemoved,
 });
-if (missed)
-	console.log("Model miss: it was given the tools and called none of them");
+if (missed) {
+	const reply = events
+		.map((e) => (e.kind === "agent_step" ? e.text : ""))
+		.join("");
+	console.log(
+		`Model miss: it was given the tools and called none of them; it said ${JSON.stringify(redactNonce(reply, nonce).slice(0, 400))}`,
+	);
+}
 process.exit(missed ? MODEL_MISS_EXIT : admissionExit(words));
