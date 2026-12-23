@@ -338,6 +338,8 @@ export interface ComposerProps {
 	notice?: string;
 	/** Send waits, e.g. on a handoff preview. */
 	holdSend?: boolean;
+	/** What a send needs from the page: Enter while it loads goes once it is here, never after it failed. */
+	sendNeeds?: "loading" | "failed";
 	pending?: boolean;
 	/** A message the run ended before taking; its words stay in the transcript. */
 	undeliverable?: string | null;
@@ -622,6 +624,7 @@ export function Composer({
 	ended,
 	notice,
 	holdSend,
+	sendNeeds,
 	pending,
 	undeliverable,
 	above,
@@ -740,11 +743,19 @@ export function Composer({
 	// A deferred draft stays locked while it is unchanged; editing it makes a new send.
 	const draftId = JSON.stringify(doc);
 	const busy = sending || held.has(draftId) || !!pending;
-	const canSend =
+	const sendable =
 		!busy &&
 		!blocked &&
 		!holdSend &&
 		(hasText || hasChips || !!command || !!emptySend);
+	const canSend = sendable && sendNeeds !== "loading";
+	// The Enter that waits for `sendNeeds`: only for this box as it was, so an edit drops it.
+	const [queued, setQueued] = useState<{
+		scope: ComposerScope | null;
+		draftId: string;
+		now: boolean;
+	} | null>(null);
+	const queuedHolds = queued?.scope === scope && queued.draftId === draftId;
 	const { harness } = choice;
 	const rating = live || agentless || noRun ? null : ratingNotice(harness);
 	// A footer choice that can't change now says why, an open ask included (#1101 6 item 4).
@@ -1469,7 +1480,10 @@ export function Composer({
 	// The warning the person chose to run past: another agent's, or a changed one, asks again.
 	const accepted = useRef<string | null>(null);
 	const submit = async (now: boolean, acceptRating = false) => {
-		if (!canSend || (rating?.broken && !acceptRating)) return;
+		if (rating?.broken && !acceptRating) return;
+		if (sendable && sendNeeds === "loading")
+			return setQueued({ scope, draftId, now });
+		if (!canSend) return;
 		accepted.current = rating?.broken ? rating.text : null;
 		const sentDocNow = docNow.current;
 		let sentText = parts.text;
@@ -1582,6 +1596,12 @@ export function Composer({
 			setSending(false);
 		}
 	};
+
+	useEffect(() => {
+		if (!queued || (queuedHolds && sendNeeds === "loading")) return;
+		setQueued(null);
+		if (queuedHolds && !sendNeeds) void submit(queued.now);
+	});
 
 	useEffect(() => {
 		if (sendRef)
@@ -1891,7 +1911,7 @@ export function Composer({
 					<span className="inline-flex">
 						<PromptInputSubmit
 							variant={leadVariant(lead, "send")}
-							status={busy ? "submitted" : undefined}
+							status={busy || queued ? "submitted" : undefined}
 							disabled={!canSend || rating?.broken}
 							aria-label={sendLabel}
 							data-testid="composer-send"

@@ -489,8 +489,11 @@ export function NewThread({
 	const box = (
 		<Composer
 			state="ready"
+			holdSend={!!harness?.replacementNotice}
 			// Until the workspace shows, a send could land somewhere the person never saw.
-			holdSend={reserveWorkspace || !!harness?.replacementNotice}
+			sendNeeds={
+				reserveWorkspace ? "loading" : runBaseFailed ? "failed" : undefined
+			}
 			usageRing
 			lean={lean}
 			sendRef={sendNow}
