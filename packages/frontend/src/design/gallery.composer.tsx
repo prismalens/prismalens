@@ -343,15 +343,15 @@ const SHOP_PR = {
 const GREEN = { total: 12, failed: 0, running: 0, passed: 12, failing: [] };
 
 /** What each approval that names its action draws; the last ones leave out what the host never said. */
-const ACTIONS: { id: string; caption: string; action: unknown }[] = [
+const ACTIONS: { id: string; title: string; action: unknown }[] = [
 	{
-		id: "merge",
-		caption: "Merge",
+		id: "ask-action-merge",
+		title: "Merge",
 		action: { kind: "merge", method: "squash", ...SHOP_PR, checks: GREEN },
 	},
 	{
-		id: "merge-failing",
-		caption: "Merge while checks fail",
+		id: "ask-action-merge-failing",
+		title: "Merge while checks fail",
 		action: {
 			kind: "merge",
 			method: "squash",
@@ -366,8 +366,8 @@ const ACTIONS: { id: string; caption: string; action: unknown }[] = [
 		},
 	},
 	{
-		id: "auto-merge-on",
-		caption: "Merge when checks pass",
+		id: "ask-action-auto-merge-on",
+		title: "Merge when checks pass",
 		action: {
 			kind: "auto_merge_on",
 			method: "squash",
@@ -376,24 +376,24 @@ const ACTIONS: { id: string; caption: string; action: unknown }[] = [
 		},
 	},
 	{
-		id: "auto-merge-off",
-		caption: "Turn off auto-merge",
+		id: "ask-action-auto-merge-off",
+		title: "Turn off auto-merge",
 		action: { kind: "auto_merge_off", ...SHOP_PR, checks: GREEN },
 	},
 	{
-		id: "mark-ready",
-		caption: "Mark ready for review",
+		id: "ask-action-mark-ready",
+		title: "Mark ready for review",
 		action: { kind: "mark_ready", ...SHOP_PR, checks: GREEN },
 	},
 	{
-		id: "open",
-		caption: "Open a pull request",
+		id: "ask-action-open",
+		title: "Open a pull request",
 		action: { kind: "open_pr", ...SHOP, title: "Round cart totals per line" },
 	},
-	{ id: "push", caption: "Push", action: { kind: "push", ...SHOP } },
+	{ id: "ask-action-push", caption: "Push", action: { kind: "push", ...SHOP } },
 	{
-		id: "undo",
-		caption: "Undo a turn",
+		id: "ask-action-undo",
+		title: "Undo a turn",
 		action: {
 			kind: "undo_turn",
 			turn: 3,
@@ -407,8 +407,8 @@ const ACTIONS: { id: string; caption: string; action: unknown }[] = [
 		},
 	},
 	{
-		id: "undo-many",
-		caption: "Undo a turn that changed many files",
+		id: "ask-action-undo-many",
+		title: "Undo a turn that changed many files",
 		action: {
 			kind: "undo_turn",
 			turn: 3,
@@ -416,8 +416,8 @@ const ACTIONS: { id: string; caption: string; action: unknown }[] = [
 		},
 	},
 	{
-		id: "bare",
-		caption: "A host that said little: only what is known",
+		id: "ask-action-bare",
+		title: "A host that said little: only what is known",
 		action: {
 			kind: "merge",
 			method: "merge",
@@ -429,8 +429,8 @@ const ACTIONS: { id: string; caption: string; action: unknown }[] = [
 		},
 	},
 	{
-		id: "long",
-		caption: "Long names",
+		id: "ask-action-long",
+		title: "Long names",
 		action: {
 			kind: "merge",
 			method: "rebase",
@@ -1134,7 +1134,7 @@ export const composerGallery: GallerySection[] = [
 		render: () => (
 			<div className="grid max-w-[760px] gap-3">
 				{ACTIONS.map((a) => (
-					<Stage key={a.id} id={`ask-action-${a.id}`} caption={a.caption}>
+					<Stage key={a.id} id={a.id} caption={a.title}>
 						<Box>
 							<AskDock
 								asks={[actionAsk(a.action)]}
