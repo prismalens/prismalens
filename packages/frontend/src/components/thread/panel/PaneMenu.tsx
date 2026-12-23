@@ -2,16 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { LucideIcon } from "lucide-react";
-import {
-	FileCode2,
-	FolderGit2,
-	FolderTree,
-	Globe,
-	Layers,
-	PanelRight,
-	Plus,
-	SquareTerminal,
-} from "lucide-react";
+import { FolderGit2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { SurfaceMore } from "@/components/kit/Surface";
 import type { AppCtx } from "@/components/shell/app.actions";
@@ -21,6 +12,7 @@ import { PANE_VIEW, type PanelId } from "./panel-model";
 export interface PaneTool {
 	id: PanelId | "terminal";
 	label: string;
+	icon: LucideIcon;
 	/** What it shows, in a few words. */
 	detail: string;
 	keys: string[];
@@ -28,22 +20,12 @@ export interface PaneTool {
 	unavailable?: { why: string; next: string; action?: ReactNode };
 }
 
-const ICON: Record<PaneTool["id"], LucideIcon> = {
-	kind: Layers,
-	thread: PanelRight,
-	changes: FileCode2,
-	files: FolderTree,
-	browser: Globe,
-	terminal: SquareTerminal,
-	new: Plus,
-};
-
 /** The kind pane is named by the thread's kind; each kind keeps its own icon. */
 const KIND_ICON: Record<string, LucideIcon> = {
 	project: FolderGit2,
 };
 export const iconOf = (t: PaneTool) =>
-	t.id === "kind" ? (KIND_ICON[t.label.toLowerCase()] ?? Layers) : ICON[t.id];
+	(t.id === "kind" && KIND_ICON[t.label.toLowerCase()]) || t.icon;
 
 /**
  * The panes a thread can open (#1101 category 21), from the registry (#1127): one row

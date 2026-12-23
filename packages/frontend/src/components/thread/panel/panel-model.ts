@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { ThreadContextKind } from "@prismalens/contracts";
+import { panelLink } from "./open-tab";
 
 /** The panes as the URL names them (#1024); none open shows the details card (sheet §3). */
 export const PANEL_IDS = [
@@ -65,7 +66,7 @@ export type ThreadSection = (typeof THREAD_SECTIONS)[number];
 /**
  * `?panel=<tab>&section=<id>&path=&line=&scope=&turn=&view=&split=`: the panel's state on
  * every thread route. `path=<repo>:<path>&line=N` is the stable "file at line" address; `split`
- * names the pane tiled under the shown one.
+ * names the pane tiled under the shown one. `?panel=<tab type>&key=` names a thing instead (`panelLink`).
  */
 export interface PanelSearch {
 	panel?: PanelId;
@@ -81,7 +82,8 @@ export interface PanelSearch {
 	find?: string;
 }
 
-export function panelSearchOf(search: Record<string, unknown>): PanelSearch {
+export function panelSearchOf(raw: Record<string, unknown>): PanelSearch {
+	const search = panelLink(raw);
 	const panel = PANEL_IDS.find((p) => p === search.panel);
 	const line = Number(search.line);
 	const turn = search.turn === undefined ? Number.NaN : Number(search.turn);

@@ -168,6 +168,7 @@ import type { GitStateCtx } from "./git/git-state.actions";
 import { useGitAction } from "./git/use-git-action";
 import { notOpenedLine, openingLine } from "./opening";
 import { ParentLink } from "./ParentLink";
+import { useTabHost } from "./panel/open-tab";
 import { PanelStack } from "./panel/PanelStack";
 import { iconOf, PaneMenu } from "./panel/PaneMenu";
 import type { PullRequestView } from "./panel/PullRequests";
@@ -1172,6 +1173,15 @@ export function ThreadPage({ id }: { id: string }) {
 		folder: !!workspace,
 		desktopBrowser: hasDesktopBrowser(),
 		onOpen: (t) => openPanel({ panel: t }),
+	});
+	useTabHost({
+		threadId: id,
+		search,
+		subagentId,
+		tools: panes.tools,
+		openPanel,
+		openPane: panes.open,
+		viewSubagent: setSubagentId,
 	});
 	const tabs = arrangeTabs(
 		panelTabs({

@@ -6,6 +6,7 @@ import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runAppCommand } from "@/lib/app-commands";
 import { renderHookWithApp } from "@/test/render";
+import type { PanelTab } from "./panel-model";
 import { useThreadPanes } from "./use-thread-panes";
 
 const API = {
@@ -97,5 +98,34 @@ describe("useThreadPanes", () => {
 		expect(runAppCommand("paneChanges")).toBe(false);
 		expect(runAppCommand("paneFiles")).toBe(false);
 		expect(onOpen).not.toHaveBeenCalled();
+	});
+
+	it("lists the tools in order with their label and keys, the kind tool only with a kind tab", async () => {
+		const listed = async (tabs: PanelTab[]) => {
+			const { result } = await renderHookWithApp(
+				() =>
+					useThreadPanes({
+						threadId: "th-list",
+						tabs,
+						workspace: true,
+						onOpen: vi.fn(),
+					}),
+				{ api: API },
+			);
+			return result.current.tools.map((t) => [t.id, t.label, t.keys]);
+		};
+		const always = [
+			["thread", "Details", ["Alt", "1"]],
+			["changes", "Changes", ["Alt", "2"]],
+			["files", "Files", ["Alt", "3"]],
+			["browser", "Browser", ["Alt", "4"]],
+			["terminal", "Terminal", ["Ctrl", "`"]],
+		];
+
+		expect(await listed([{ id: "kind", label: "Project" }])).toEqual([
+			...always,
+			["kind", "Project", ["Alt", "5"]],
+		]);
+		expect(await listed([{ id: "thread", label: "Details" }])).toEqual(always);
 	});
 });
