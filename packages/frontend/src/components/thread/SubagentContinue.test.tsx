@@ -166,3 +166,58 @@ describe("a sub-agent's Continue as thread", () => {
 		expect(NO_DIALOG()).toEqual([null, null]);
 	});
 });
+
+describe("a sub-agent pane's one error line", () => {
+	const CONTINUE = {
+		testId: "subagent-continue",
+		route: "threads.continueSubagent",
+		message: "No such sub-agent",
+	} as const;
+	const CANCEL = {
+		testId: "subagent-cancel",
+		route: "investigations.cancelSubagent",
+		message: "The agent already stopped",
+	} as const;
+	const alerts = () =>
+		Array.from(
+			q("subagent-pane")?.querySelectorAll('[role="alert"]') ?? [],
+			(a) => a.textContent,
+		);
+
+	it.each([
+		{ order: "Continue then Cancel", first: CONTINUE, second: CANCEL },
+		{ order: "Cancel then Continue", first: CANCEL, second: CONTINUE },
+	])(
+		"shows only the latest failure after $order, and drops the earlier one while the second request is pending",
+		async ({ first, second }) => {
+			// happy-dom has no reportError, which the action path calls on a failure.
+			vi.stubGlobal("reportError", vi.fn());
+			let refuse: (e: Error) => void = () => {};
+			const asked: string[] = [];
+			await open("running", {
+				[first.route]: () => {
+					asked.push(first.route);
+					throw new Error(first.message);
+				},
+				[second.route]: () => {
+					asked.push(second.route);
+					return new Promise((_, reject) => {
+						refuse = reject;
+					});
+				},
+			});
+
+			await click(q(first.testId));
+			await vi.waitFor(() => expect(alerts()).toEqual([first.message]));
+
+			await click(q(second.testId));
+			expect(asked).toEqual([first.route, second.route]);
+			// Soft, so the run also shows what the line says once the second request fails.
+			expect.soft(alerts()).toEqual([]);
+
+			await act(async () => refuse(new Error(second.message)));
+			await flush();
+			expect(alerts()).toEqual([second.message]);
+		},
+	);
+});
