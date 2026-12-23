@@ -11,6 +11,7 @@ import { TreeIo } from "../thread-tree/tree-io.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
+import type { ThreadFeed } from "@prismalens/contracts";
 
 vi.setConfig({ testTimeout: 13_000 }); // slowest test 4209 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -493,7 +494,7 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		try {
 			await lifecycle.teardownDue(now);
 			const kept = await prisma.investigation.findUnique({ where: { id }, select: { teardownAt: true } });
-			expect([busy.mock.calls, kept?.teardownAt?.getTime()]).toEqual([[[[id]]], teardownAt.getTime()]);
+			expect([busy.mock.calls, kept?.teardownAt?.getTime()]).toEqual([[[[id], now]], teardownAt.getTime()]);
 		} finally {
 			busy.mockRestore();
 		}
@@ -559,6 +560,49 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 			kind: "jobs_ended",
 			text: "Settling ended 1 cron job (ended-job). Re-arm what you still need.",
 		});
+	});
+
+	it("Settling a thread with a cron job by hand, past the Undo window, stamps the jobs_ended note at settledAt and the feed keeps the thread in the settled section", async () => {
+		const prisma = await pl.prisma();
+		const id = await createThread("settle-keeps-settled", "completed", {
+			lastVisitedAt: new Date(Date.now() + 2 * 60 * 60_000),
+		});
+		await prisma.cronJob.create({
+			data: { investigationId: id, name: "hand-job", schedule: "0 * * * *", prompt: "prompt", recurring: true, nextAt: new Date() },
+		});
+		await pl.api(`/threads/${id}/settle`, { method: "POST", body: { settled: true } });
+		const lifecycle = pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!;
+		await lifecycle.teardownDue(new Date(Date.now() + 60 * 60_000));
+
+		const { settledAt } = await prisma.investigation.findUniqueOrThrow({ where: { id }, select: { settledAt: true } });
+		const note = await prisma.investigationEvent.findFirstOrThrow({
+			where: { investigationId: id, event: { contains: '"kind":"jobs_ended"' } },
+		});
+		const feed = await pl.api<ThreadFeed>("/threads/feed?limit=100");
+		const section = feed.units.find((u) => u.threads.some((t) => t.id === id))?.section;
+		expect([note.createdAt.toISOString(), section]).toEqual([settledAt?.toISOString(), "settled"]);
+	});
+
+	it("A teardown whose thread's settledAt was restored to a future time stamps the jobs_ended note at the teardown's now, and the feed's lastActivityAt is that now", async () => {
+		const prisma = await pl.prisma();
+		// Due only at this later `now`, which the app's own real-clock pass never reaches.
+		const now = new Date(Date.now() + 60 * 60_000);
+		const id = await createThread("future-settled-at", "completed", {
+			settledAt: new Date(now.getTime() + 24 * 60 * 60_000),
+			teardownAt: new Date(now.getTime() - 1000),
+			lastVisitedAt: new Date(now.getTime() + 48 * 60 * 60_000),
+		});
+		await prisma.cronJob.create({
+			data: { investigationId: id, name: "future-job", schedule: "0 * * * *", prompt: "prompt", recurring: true, nextAt: now },
+		});
+		await pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!.teardownDue(now);
+
+		const note = await prisma.investigationEvent.findFirstOrThrow({
+			where: { investigationId: id, event: { contains: '"kind":"jobs_ended"' } },
+		});
+		const feed = await pl.api<ThreadFeed>("/threads/feed?limit=100");
+		const row = feed.units.flatMap((u) => u.threads).find((t) => t.id === id);
+		expect([note.createdAt.toISOString(), row?.lastActivityAt]).toEqual([now.toISOString(), now.toISOString()]);
 	});
 
 	it("Through the API routes (POST /threads/{id}/settle): settle with a running run and no stopRunning gets 409 with running: 1; a view-only device (READ scope, see src/core/auth/operate.spec.ts) settling a thread with a cron job is refused and nothing changes; an operating device succeeds; Undo within the window restores settledAt and leaves every job in place; Undo after undoUntil gets 409 Already ended; a message sent in the window through the real API clears teardownAt", async () => {
