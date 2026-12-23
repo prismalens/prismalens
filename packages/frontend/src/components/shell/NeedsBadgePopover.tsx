@@ -36,8 +36,10 @@ export function NeedsBadgePopover({
 	const returning = useRef(false);
 	const at = useLocation({ select: (l) => l.pathname });
 	// A thread opened from the list is what the person wants to see now, not the list over it.
+	const shownAt = useRef(at);
 	useEffect(() => {
-		if (!at) return;
+		if (shownAt.current === at) return;
+		shownAt.current = at;
 		pinned.current = false;
 		setOpen(false);
 	}, [at]);

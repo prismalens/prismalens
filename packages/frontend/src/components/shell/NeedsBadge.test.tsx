@@ -4,7 +4,7 @@
 
 import type { PendingAsk, ThreadRow, ThreadUnit } from "@prismalens/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, createElement, type ReactNode } from "react";
+import { act, createElement, type ReactNode, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
@@ -316,7 +316,14 @@ describe("the Needs you badge (#1247 D25)", () => {
 		const fresh = await import("./NeedsBadge");
 		listed = threadList([unit(thread("q", "question"))]);
 		await act(async () =>
-			root.render(inApp(createElement(fresh.NeedsBadge, { testId: "badge" }))),
+			root.render(
+				// React runs a new part's effects twice here, as the dev app does.
+				createElement(
+					StrictMode,
+					null,
+					inApp(createElement(fresh.NeedsBadge, { testId: "badge" })),
+				),
+			),
 		);
 		await act(async () => badge().click());
 		await act(async () => {

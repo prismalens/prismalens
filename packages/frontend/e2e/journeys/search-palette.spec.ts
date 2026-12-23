@@ -32,7 +32,7 @@ test.describe("Thread navigation", () => {
 		await expect(
 			tree
 				.getByTestId("thread-row-wrap")
-				.filter({ has: row })
+				.filter({ has: page.locator(`[data-id="${id}"]`) })
 				.getByRole("img", { name: "Done" }),
 		).toBeVisible();
 		await expect(row.getByTestId("row-status")).toHaveCount(0);
