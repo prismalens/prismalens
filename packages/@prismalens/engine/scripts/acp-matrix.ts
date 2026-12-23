@@ -15,6 +15,7 @@ import {
 } from "@prismalens/config/harness";
 import { matrixRows } from "../../../../scripts/fakes/scripted-model.mjs";
 import { runIsolationRow } from "./acp-isolation.js";
+import { runOutsideEntryRow } from "./acp-outside-entry.js";
 import {
 	checkFailure,
 	checkRow,
@@ -80,11 +81,13 @@ for (const [index, row] of rows.entries()) {
 		);
 		continue;
 	}
-	if (row.run.isolation || row.run.sharedSet) {
+	if (row.run.isolation || row.run.sharedSet || row.run.outsideEntry) {
 		const started = Date.now();
 		const { problem, saw } = await (row.run.sharedSet
 			? runSharedSetRow(row, harness, process.env)
-			: runIsolationRow(row, harness)
+			: row.run.outsideEntry
+				? runOutsideEntryRow(row, harness, process.env)
+				: runIsolationRow(row, harness)
 		).catch((e: unknown) => ({
 			problem: `the runner threw: ${e instanceof Error ? e.message : String(e)}`,
 			saw: "",

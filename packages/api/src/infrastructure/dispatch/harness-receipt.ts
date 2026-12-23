@@ -393,13 +393,15 @@ export function watchReceipt(
 		return () => {};
 	let busy = false;
 	let stopped = false;
-	const timer = clock.setInterval(() => {
+	const record = () => {
 		if (busy) return;
 		busy = true;
 		void snapshotReceipt(runDir, list, () => !stopped).finally(() => {
 			busy = false;
 		});
-	}, everyMs);
+	};
+	record();
+	const timer = clock.setInterval(record, everyMs);
 	timer.unref();
 	return () => {
 		stopped = true;

@@ -133,13 +133,29 @@ export function directToThisComputer(
 	return out;
 }
 
-/** Starts the plan's agent with the plan's env, this computer reached directly; `spawnProgram` runs a Windows `.cmd` shim without `shell: true`. */
+/**
+ * Set in every agent's environment, so whatever the agent starts is known to come from
+ * inside PrismaLens. Outside the `PRISMALENS_` prefix, which launch policies strip.
+ */
+export const AGENT_MARK = "PL_AGENT";
+
+/** `env` with the mark, once: Windows reads names that differ only in case as one variable. */
+function marked(env: Readonly<Record<string, string>>): Record<string, string> {
+	return {
+		...Object.fromEntries(
+			Object.entries(env).filter(([key]) => key.toUpperCase() !== AGENT_MARK),
+		),
+		[AGENT_MARK]: "1",
+	};
+}
+
+/** Starts the plan's agent with the plan's env and the agent mark, this computer reached directly; `spawnProgram` runs a Windows `.cmd` shim without `shell: true`. */
 export function spawnAgent(
 	plan: Pick<LaunchPlan, "command" | "args" | "cwd" | "env">,
 ): AgentChild {
 	const options: SpawnOptions = {
 		cwd: plan.cwd,
-		env: directToThisComputer(plan.env),
+		env: marked(directToThisComputer(plan.env)),
 		stdio: ["pipe", "pipe", "pipe"],
 		detached: process.platform !== "win32",
 	};

@@ -97,6 +97,7 @@ import {
 	type SessionSeed,
 	sessionOpening,
 } from "./handoff.js";
+import { leaveOutside } from "./leave-out.js";
 import { opencodeConfigLayers } from "./local-default.js";
 import {
 	commandOf,
@@ -406,6 +407,8 @@ export interface RunInvestigationOptions {
 	onSpawn?: (pid: number | undefined) => void;
 	/** After a follow-up's turn: how it reopened its session, what it dropped as replay, and how long the reopen took (#942). */
 	onReopen?: (r: { path: ReopenPath; replayed: number; ms: number }) => void;
+	/** PrismaLens's addresses for outside apps; the person's own entries for them stay out of the thread. */
+	outsideAddresses?: readonly string[];
 	/** PrismaLens's MCP gateway for this run; offered only to an agent that takes HTTP MCP servers (#848). */
 	gateway?: GatewayEntry;
 	/** Settings → Agent → Advanced: sub-agent depth and concurrency, through the agent's own keys (#1024 spec B). */
@@ -781,6 +784,8 @@ export type PrepareRunEnvOptions = Pick<
 	| "harness"
 	| "descriptor"
 	| "cwd"
+	| "roots"
+	| "outsideAddresses"
 	| "runDir"
 	| "model"
 	| "env"
@@ -825,7 +830,7 @@ export function prepareRunEnv(
 	runEnv: HarnessRunEnv;
 	launch: HarnessLaunch;
 	adapterPath?: string;
-	/** The clean profile's session `_meta`, merged over the row's; absent without one. */
+	/** The session `_meta` of a clean profile or a left-out entry, merged over the row's; absent without either. */
 	sessionMeta?: Record<string, unknown>;
 } {
 	const descriptor = opts.descriptor ?? HARNESS_REGISTRY[opts.harness];
@@ -869,7 +874,7 @@ export function prepareRunEnv(
 		),
 	);
 	const customKey = HARNESS_REGISTRY[opts.harness]?.customModelEnvKey;
-	const plan = planLaunch({
+	const planned = planLaunch({
 		agent: opts.harness,
 		...(opts.accessLevel ? { level: opts.accessLevel } : {}),
 		policy: opts.policy ?? prismalensLaunchPolicy(),
@@ -915,6 +920,13 @@ export function prepareRunEnv(
 				: {}),
 		},
 	});
+	const plan = leaveOutside(planned, {
+		agent: opts.harness,
+		cwd: opts.roots?.cwd ?? opts.cwd,
+		runDir: opts.runDir,
+		...(opts.outsideAddresses ? { addresses: opts.outsideAddresses } : {}),
+		...(opts.gateway ? { ours: [opts.gateway.serverName] } : {}),
+	});
 	writeLaunchFiles(plan);
 	return {
 		env: plan.env,
@@ -924,7 +936,7 @@ export function prepareRunEnv(
 		...(descriptor.adapterPackage && !launch.shipped
 			? { adapterPath: launch.command }
 			: {}),
-		...(opts.cleanProfile && plan.sessionMeta
+		...((opts.cleanProfile || plan !== planned) && plan.sessionMeta
 			? { sessionMeta: plan.sessionMeta }
 			: {}),
 	};

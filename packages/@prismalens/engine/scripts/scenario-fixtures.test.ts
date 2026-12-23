@@ -368,6 +368,7 @@ describe("the behaviour matrix is well formed (#914)", () => {
 				"probe-runs-no-user-code",
 				"clean-profile-skips-own-config",
 				"shared-set-reaches-agent",
+				"outside-entry-left-out",
 			].sort(),
 		);
 	});

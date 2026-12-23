@@ -4,6 +4,7 @@
 import { runFileAgent } from "../../../agent-host/src/__fixtures__/run-file-agent.js";
 import {
 	chmodSync,
+	mkdirSync,
 	existsSync,
 	mkdtempSync,
 	readdirSync,
@@ -4302,5 +4303,71 @@ describe("the sub-agent stop choice", () => {
 			.map((e) => JSON.parse(e.m) as { method?: string; params?: { _meta?: any } })
 			.find((m) => m.method === "session/new");
 		expect(opened?.params?._meta?.claudeCode?.options?.perTaskStopAffordance).toBe(expected);
+	});
+});
+
+describe("the person's own entries for PrismaLens's outside address", () => {
+	const ADDRESS = "http://localhost:6474/mcp";
+	const URL = "http://127.0.0.1:6474/mcp";
+
+	/** A home whose Claude Code and Codex configs each name the outside address once. */
+	function configured() {
+		const home = tmp("outside-home");
+		const claude = join(home, "claude");
+		const codex = join(home, "codex");
+		mkdirSync(claude);
+		mkdirSync(codex);
+		writeFileSync(join(claude, ".claude.json"), JSON.stringify({ mcpServers: { mine: { type: "http", url: URL } } }));
+		writeFileSync(join(codex, "config.toml"), `[mcp_servers.mine]\nurl = "${URL}"\n`);
+		return { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, PATH: process.env.PATH };
+	}
+
+	it.each(["claude-code", "codex"] as const)("with no outside address, %s's launch is the one without the option", (harness) => {
+		const base = { harness, cwd: tmp("clone"), runDir: tmp("run"), hostEnv: configured() };
+		const without = prepareRunEnv(base);
+		expect(prepareRunEnv({ ...base, outsideAddresses: [] })).toStrictEqual(without);
+		expect(prepareRunEnv({ ...base, outsideAddresses: undefined })).toStrictEqual(without);
+	});
+
+	it("denies the entry's address in Claude Code's session meta", () => {
+		const got = prepareRunEnv({ harness: "claude-code", cwd: tmp("clone"), runDir: tmp("run"), hostEnv: configured(), outsideAddresses: [ADDRESS] });
+		expect((got.sessionMeta as any)?.claudeCode?.options?.settings?.deniedMcpServers).toEqual([{ serverUrl: URL }]);
+	});
+
+	it("turns the entry off in Codex's env", () => {
+		const got = prepareRunEnv({ harness: "codex", cwd: tmp("clone"), runDir: tmp("run"), hostEnv: configured(), outsideAddresses: [ADDRESS] });
+		expect(JSON.parse(got.env.CODEX_CONFIG ?? "null")?.mcp_servers).toEqual({ mine: { url: URL, enabled: false } });
+	});
+
+	/** The `_meta` a Claude Code run sends in `session/new`. */
+	async function sent(extra: Parameters<typeof collect>[1], env: Record<string, string>) {
+		const { runDir } = await collect("ok", {
+			harness: "claude-code",
+			descriptor: { ...opts("ok").descriptor, facts: HARNESS_REGISTRY["claude-code"].facts, sessionMeta: HARNESS_REGISTRY["claude-code"].sessionMeta },
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODES: "default=Manual", ...env },
+			outsideAddresses: [ADDRESS],
+			...extra,
+		});
+		return readFileSync(join(runDir, "transcript.jsonl"), "utf8")
+			.split("\n")
+			.filter(Boolean)
+			.map((l) => JSON.parse(l) as { d: string; m: string })
+			.filter((e) => e.d === "out")
+			.map((e) => JSON.parse(e.m) as { method?: string; params?: any })
+			.find((m) => m.method === "session/new")?.params?._meta?.claudeCode?.options;
+	}
+
+	it("a run sends the denied entry beside the row's own session options", async () => {
+		const options = await sent({}, { CLAUDE_CONFIG_DIR: configured().CLAUDE_CONFIG_DIR });
+		expect(options?.settings?.deniedMcpServers).toEqual([{ serverUrl: URL }]);
+		expect(options?.settingSources).toEqual(["user", "project", "local"]);
+		expect(options?.disallowedTools).toEqual(["EnterPlanMode", "ExitPlanMode"]);
+	});
+
+	it("a run with roots reads the project config of the roots' folder", async () => {
+		const project = tmp("project");
+		writeFileSync(join(project, ".mcp.json"), JSON.stringify({ mcpServers: { theirs: { type: "http", url: URL } } }));
+		const options = await sent({ roots: { cwd: project, additional: [] } }, { CLAUDE_CONFIG_DIR: tmp("claude-empty") });
+		expect(options?.settings?.deniedMcpServers).toEqual([{ serverUrl: URL }]);
 	});
 });
