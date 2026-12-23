@@ -2,23 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	EVIDENCE_STATUS_PHASE,
-	HYPOTHESIS_STATUS_PHASE,
-	PRIORITY_WEIGHT,
-	RECOMMENDATION_PRIORITY_WEIGHT,
-	SEVERITY_WEIGHT,
 	WORKFLOW_STATUS_PHASE,
 } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
 import type { StateTone } from "@/components/shared/StateWord";
 import {
-	evidenceStatusTone,
-	hypothesisStatusTone,
-	priorityTone,
-	recommendationPriorityTone,
 	runStateTone,
 	runStatusTone,
-	severityTone,
 } from "./state-tone";
 
 // Look ruling §1.3, row by row, keyed by every value the contracts define: a
@@ -41,58 +31,6 @@ const DOMAINS: {
 			completed: "ok",
 			failed: "danger",
 			cancelled: "neutral",
-		},
-	},
-	{
-		name: "hypothesis status",
-		contract: Object.keys(HYPOTHESIS_STATUS_PHASE),
-		tone: hypothesisStatusTone,
-		expected: {
-			confirmed: "ok",
-			supported: "accent",
-			speculative: "warn",
-			refuted: "danger",
-		},
-	},
-	{
-		name: "evidence status",
-		contract: Object.keys(EVIDENCE_STATUS_PHASE),
-		tone: evidenceStatusTone,
-		expected: { verified: "ok", inferred: "neutral" },
-	},
-	{
-		name: "severity",
-		contract: Object.keys(SEVERITY_WEIGHT),
-		tone: severityTone,
-		expected: {
-			critical: "danger",
-			high: "sev-high",
-			medium: "warn",
-			low: "sev-low",
-			info: "quiet",
-		},
-	},
-	{
-		name: "priority",
-		contract: Object.keys(PRIORITY_WEIGHT),
-		tone: priorityTone,
-		expected: {
-			p1: "danger",
-			p2: "sev-high",
-			p3: "warn",
-			p4: "neutral",
-			p5: "neutral",
-		},
-	},
-	{
-		name: "recommendation priority",
-		contract: Object.keys(RECOMMENDATION_PRIORITY_WEIGHT),
-		tone: recommendationPriorityTone,
-		expected: {
-			critical: "danger",
-			high: "sev-high",
-			medium: "warn",
-			low: "neutral",
 		},
 	},
 	{
@@ -158,10 +96,6 @@ describe("state tone coverage: every status the app renders has exactly one tone
 		expect(danger.sort()).toEqual(
 			[
 				"persisted run status:failed",
-				"hypothesis status:refuted",
-				"severity:critical",
-				"priority:p1",
-				"recommendation priority:critical",
 				"run state:failed",
 			].sort(),
 		);

@@ -8,7 +8,6 @@ import {
 	ACCESS_LEVEL_LINE,
 	LIVE_TURN_LABEL,
 	NO_SANDBOX,
-	PRIORITY_LABEL,
 	runStateLabel,
 	TURN_OUTCOME_LABEL,
 } from "./state-labels.js";
