@@ -53,6 +53,8 @@ export const RESULT_FILE = UPDATE_PATHS.result;
 /** An ordinary shutdown forces itself to exit after 10 s; past this, the new version is killed. */
 const STOP_GRACE_MS = 15_000;
 const RELEASE_DEADLINE_MS = 30_000;
+/** Past a health check that times out and the sleep after it. */
+const LONGEST_STEP_MS = 5_000;
 
 export interface HandoffConfig {
 	/** The old server's pid; nothing starts until it has exited. */
@@ -290,10 +292,27 @@ function errorText(err: unknown): string {
 	return err instanceof Error ? err.message : String(err);
 }
 
+/**
+ * Milliseconds the machine was awake for. The waits check the time every few seconds at most, so
+ * a longer step means it slept, and a version it was waiting for had no time to stop or start.
+ */
+function awakeTime(now: () => number): () => number {
+	let last = now();
+	let awake = 0;
+	return () => {
+		const at = now();
+		awake += Math.min(Math.max(at - last, 0), LONGEST_STEP_MS);
+		last = at;
+		return awake;
+	};
+}
+
 export async function runHandoff(
 	cfg: HandoffConfig,
-	deps: HandoffDeps,
+	system: HandoffDeps,
 ): Promise<HandoffResult> {
+	const at = () => new Date(system.now()).toISOString();
+	const deps = { ...system, now: awakeTime(system.now) };
 	const waitUntil = deps.now() + 60_000;
 	while (deps.alive(cfg.pid) && deps.now() < waitUntil) await deps.sleep(250);
 	// It was called off, or never stopped: starting or stopping anything now would hit that version.
@@ -303,7 +322,7 @@ export async function runHandoff(
 			to: cfg.to,
 			result: "failed",
 			reason: `${cfg.from} kept running, so ${cfg.to} wasn't started`,
-			at: new Date(deps.now()).toISOString(),
+			at: at(),
 		};
 		writeResult(cfg.workspaceDir, kept);
 		return kept;
@@ -338,7 +357,7 @@ export async function runHandoff(
 				from: cfg.from,
 				to: cfg.to,
 				result: "done",
-				at: new Date(deps.now()).toISOString(),
+				at: at(),
 			};
 			writeResult(cfg.workspaceDir, done);
 			return done;
@@ -356,7 +375,7 @@ export async function runHandoff(
 			to: cfg.to,
 			result: "failed",
 			reason: [reason, ...notes].filter(Boolean).join("; "),
-			at: new Date(deps.now()).toISOString(),
+			at: at(),
 		};
 		writeResult(cfg.workspaceDir, failed);
 		return failed;
