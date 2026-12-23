@@ -173,7 +173,7 @@ export class AgentSetupService {
 		if (unreadable)
 			throw new AgentSetupError(
 				"BAD_REQUEST",
-				"The saved PrismaLens set can't be read by this version; nothing was changed",
+				"Your saved tools can't be read by this version; nothing was changed",
 			);
 		return servers;
 	}
@@ -341,7 +341,7 @@ export class AgentSetupService {
 			if (!existing && servers.length >= MAX_SHARED_SERVERS)
 				throw new AgentSetupError(
 					"BAD_REQUEST",
-					`The PrismaLens set holds at most ${MAX_SHARED_SERVERS} servers`,
+					`Tools holds at most ${MAX_SHARED_SERVERS} servers`,
 				);
 			const kept =
 				existing && existing.hash === hash && existing.valuesFor === hash
@@ -396,6 +396,25 @@ export class AgentSetupService {
 			await this.saveServers(servers.filter((s) => s.name !== name));
 		});
 		return this.sharedSet();
+	}
+
+	/** Only who gets the server changes: its approved definition and saved values stay. */
+	async setServerAgents(
+		name: string,
+		recipients: readonly string[],
+	): Promise<SharedMcpServerView> {
+		const next = await this.serial(async () => {
+			const servers = await this.writableServers();
+			const server = servers.find((s) => s.name === name);
+			if (!server) throw new AgentSetupError("NOT_FOUND", "No such server");
+			const changed = {
+				...server,
+				recipients: [...new Set(recipients)].filter(isAgent),
+			};
+			await this.saveServers(servers.map((s) => (s === server ? changed : s)));
+			return changed;
+		});
+		return this.view(next, await this.changedInSource(next));
 	}
 
 	/** `agent.useSharedSet`: the agent's membership in every server's recipients and the instructions. */
@@ -601,7 +620,7 @@ export class AgentSetupService {
 		if (unreadable)
 			ours.push({
 				kind: "mcp",
-				name: "PrismaLens set",
+				name: "Shared tools",
 				scope: "prismalens",
 				path: null,
 				disk: false,

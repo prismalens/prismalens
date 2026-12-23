@@ -25,6 +25,17 @@ import { DiagnosticsService } from "./diagnostics.service.js";
 import { ActiveRunsError, SettingsService } from "./settings.service.js";
 import { UpdateRefused, UpdateService } from "./update.service.js";
 
+/** A setup refusal as the API answers it. */
+async function setupErrors<T>(run: () => Promise<T>): Promise<T> {
+	try {
+		return await run();
+	} catch (error) {
+		if (error instanceof AgentSetupError)
+			throw new ORPCError(error.code, { message: error.message });
+		throw error;
+	}
+}
+
 @UseGuards(MutationThrottleGuard)
 @Controller()
 export class SettingsController {
@@ -290,6 +301,20 @@ export class SettingsController {
 		};
 	}
 
+	/** The Tools page's own changes to one shared server. */
+	@Implement(settingsContract.toolServers)
+	toolServersRoutes() {
+		const c = settingsContract.toolServers;
+		return {
+			setAgents: implement(c.setAgents).handler(({ input, context }) => {
+				requireOwner(context.request);
+				return setupErrors(() =>
+					this.agentSetup.setServerAgents(input.name, input.agents),
+				);
+			}),
+		};
+	}
+
 	/**
 	 * What loads, and the PrismaLens set (#1180 §3.1, §3.3). Approving, previewing and revealing
 	 * answer only the host's own local session, never a paired device.
@@ -298,42 +323,33 @@ export class SettingsController {
 	agentSetupRoutes() {
 		const c = settingsContract.agentSetup;
 		const s = this.agentSetup;
-		const guard = async <T>(run: () => Promise<T>): Promise<T> => {
-			try {
-				return await run();
-			} catch (error) {
-				if (error instanceof AgentSetupError)
-					throw new ORPCError(error.code, { message: error.message });
-				throw error;
-			}
-		};
 		return {
 			loadout: implement(c.loadout).handler(({ input }) =>
-				guard(() => s.loadout(input)),
+				setupErrors(() => s.loadout(input)),
 			),
 			sharedSet: implement(c.sharedSet).handler(() => s.sharedSet()),
 			updateSharedSet: implement(c.updateSharedSet).handler(
 				({ input, context }) => {
 					requireOwner(context.request);
-					return guard(() => s.updateSharedSet(input));
+					return setupErrors(() => s.updateSharedSet(input));
 				},
 			),
 			approveSharedServer: implement(c.approveSharedServer).handler(
 				({ input, context }) => {
 					requireHostOwner(context.request);
-					return guard(() => s.approveSharedServer(input));
+					return setupErrors(() => s.approveSharedServer(input));
 				},
 			),
 			removeSharedServer: implement(c.removeSharedServer).handler(
 				({ input, context }) => {
 					requireOwner(context.request);
-					return guard(() => s.removeSharedServer(input.name));
+					return setupErrors(() => s.removeSharedServer(input.name));
 				},
 			),
 			setSharedMembership: implement(c.setSharedMembership).handler(
 				({ input, context }) => {
 					requireOwner(context.request);
-					return guard(() => s.setMembership(input.id, input.member));
+					return setupErrors(() => s.setMembership(input.id, input.member));
 				},
 			),
 			sharedSources: implement(c.sharedSources).handler(() =>
@@ -342,13 +358,13 @@ export class SettingsController {
 			previewSharedServer: implement(c.previewSharedServer).handler(
 				({ input, context }) => {
 					requireHostOwner(context.request);
-					return guard(() => s.preview(input));
+					return setupErrors(() => s.preview(input));
 				},
 			),
 			revealSharedServerRow: implement(c.revealSharedServerRow).handler(
 				({ input, context }) => {
 					requireHostOwner(context.request);
-					return guard(() => s.reveal(input));
+					return setupErrors(() => s.reveal(input));
 				},
 			),
 		};

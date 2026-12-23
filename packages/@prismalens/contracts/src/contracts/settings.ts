@@ -13,6 +13,7 @@ import {
 	ApproveSharedServerInputSchema,
 	RevealSharedRowInputSchema,
 	SetSharedMembershipInputSchema,
+	SharedMcpServerViewSchema,
 	SharedServerPreviewSchema,
 	SharedSetSchema,
 	SharedSourceSchema,
@@ -44,6 +45,7 @@ import {
 	EditorsSchema,
 	ThreadContextSettingsSchema,
 } from "../schemas/thread-context.js";
+import { SetToolServerAgentsInputSchema } from "../schemas/tool-server.js";
 
 export const settingsContract = {
 	/**
@@ -383,6 +385,18 @@ export const settingsContract = {
 			})
 			.input(PersonSettingsSchema)
 			.output(PersonSettingsSchema),
+	},
+	/** The MCP servers on the Tools page, one at a time. */
+	toolServers: {
+		setAgents: oc
+			.route({
+				method: "PUT",
+				path: "/settings/tool-servers/agents",
+				summary: "Pick the agents one shared MCP server goes to",
+				tags: ["settings"],
+			})
+			.input(SetToolServerAgentsInputSchema)
+			.output(SharedMcpServerViewSchema),
 	},
 	/** What loads into each agent, and the one PrismaLens set beside its own (#1180 §3.1, §3.3). */
 	agentSetup: {

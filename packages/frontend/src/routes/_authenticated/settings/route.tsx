@@ -38,6 +38,8 @@ export const validateSettingsSearch = (
 	repositoryId?: string;
 	/** Projects opens Add project: Add project in the palette and elsewhere lands here. */
 	add?: true;
+	/** Tools opens one server's page. */
+	server?: string;
 	legacy?: string;
 	legacyAgent?: string;
 	q?: string;
@@ -57,6 +59,12 @@ export const validateSettingsSearch = (
 		typeof search.q === "string" && search.q.trim()
 			? search.q.slice(0, 100)
 			: undefined;
+	const server =
+		tab === "tools" &&
+		typeof search.server === "string" &&
+		/^[a-z0-9][a-z0-9-]{0,39}$/.test(search.server)
+			? search.server
+			: undefined;
 	const asked = search.add;
 	const add =
 		(tab === "projects" || (tab === "agent" && !agent)) &&
@@ -67,6 +75,7 @@ export const validateSettingsSearch = (
 		// Named even when refused: the router merges search over the raw query, so a dropped key
 		// would let `add=0` through.
 		add: add ? (true as const) : undefined,
+		server,
 		...(q ? { q } : {}),
 		...(legacy ? { legacy: old } : {}),
 		...(legacy && typeof search.agent === "string"

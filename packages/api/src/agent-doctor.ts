@@ -130,7 +130,7 @@ export async function agentDoctor(): Promise<string[]> {
 	const data = await snapshot(paths.home);
 	if (data?.unreadable)
 		lines.push(
-			"PrismaLens set: can't be read by this version; nothing is sent until it is.",
+			"Shared tools: can't be read by this version; nothing is sent until it is.",
 		);
 	if (data?.unreadable === "schema")
 		lines.push(

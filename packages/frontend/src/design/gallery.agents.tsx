@@ -8,11 +8,13 @@ import type {
 	SharedSet,
 } from "@prismalens/contracts";
 import { AgentLoadoutView } from "@/components/settings/AgentLoadout";
-import { SharedSetOfferView } from "@/components/settings/SharedSetOffer";
+import { SharedInstructionsView } from "@/components/settings/SharedInstructions";
+import { ShareServerForm } from "@/components/settings/ShareServerDialog";
+import { ToolDetailView } from "@/components/settings/ToolDetail";
 import {
-	SharedSetView,
-	ShareServerForm,
-} from "@/components/settings/SharedSetSettings";
+	type ToolSource,
+	ToolsView,
+} from "@/components/settings/ToolsSettings";
 import type { GallerySection } from "./gallery";
 
 const noop = () => {};
@@ -130,6 +132,24 @@ const set: SharedSet = {
 	],
 };
 
+const sources: ToolSource[] = [
+	...set.servers.flatMap((v) =>
+		v.fromSource ? [{ ...v.fromSource, transport: v.transport }] : [],
+	),
+	{
+		agent: A,
+		path: "~/.config/agent/config.json",
+		key: "browser",
+		transport: "stdio",
+	},
+	{
+		agent: C,
+		path: "~/.config/agent/config.json",
+		key: "metrics",
+		transport: "sse",
+	},
+];
+
 const preview: SharedServerPreview = {
 	source: { agent: B, path: "~/.config/agent/config.json", key: "docs" },
 	transport: "stdio",
@@ -143,7 +163,7 @@ const preview: SharedServerPreview = {
 	revision: "r-docs",
 };
 
-/** Settings → Agents (#1180 §3.1-§3.3): What loads, the PrismaLens set, its share form and the first-run offer. */
+/** Settings → Agents and Tools (#1180 §3.1-§3.3): What loads, shared instructions, the tools and sharing one. */
 export const agentsGallery: GallerySection[] = [
 	{
 		id: "settings-agent-loadout",
@@ -175,52 +195,95 @@ export const agentsGallery: GallerySection[] = [
 		),
 	},
 	{
-		id: "settings-shared-set",
-		title:
-			"Agents: the PrismaLens set, a server needing values and one changed at its source",
+		id: "settings-shared-instructions",
+		title: "Agents: shared instructions and who gets them",
 		render: () => (
 			<div className="max-w-[42rem]">
-				<SharedSetView
+				<SharedInstructionsView
 					set={set}
 					agents={AGENTS}
-					labelOf={labelOf}
-					canEdit
 					saving={false}
-					onSaveInstructions={async () => undefined}
-					onShare={noop}
-					onCopyAgain={noop}
-					onRemove={noop}
-					onMember={noop}
+					onSave={async () => undefined}
+					onAgents={noop}
 				/>
 			</div>
 		),
 	},
 	{
-		id: "settings-shared-set-share",
-		title: "Agents: sharing a server, every argument as dots until revealed",
+		id: "settings-tools",
+		title:
+			"Tools: one needing values, one changed at its source, two in an agent's own setup",
+		render: () => (
+			<div className="max-w-[42rem]">
+				<ToolsView
+					set={set}
+					sources={sources}
+					agents={AGENTS}
+					labelOf={labelOf}
+					onHost
+					adding={false}
+					onAdding={noop}
+					onAdd={async () => undefined}
+					onShare={noop}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "settings-tools-none",
+		title: "Tools: none yet",
+		render: () => (
+			<div className="max-w-[42rem]">
+				<ToolsView
+					set={{ ...set, servers: [] }}
+					sources={[]}
+					agents={AGENTS}
+					labelOf={labelOf}
+					onHost
+					adding={false}
+					onAdding={noop}
+					onAdd={async () => undefined}
+					onShare={noop}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "settings-tools-one",
+		title: "Tools: one tool's page",
+		render: () => (
+			<div className="max-w-[42rem]">
+				{set.servers.slice(0, 1).map((server) => (
+					<ToolDetailView
+						key={server.name}
+						server={server}
+						source={server.fromSource ?? undefined}
+						agents={AGENTS}
+						labelOf={labelOf}
+						onHost
+						owner
+						saveError={null}
+						onAgents={noop}
+						onShare={noop}
+						onRemove={noop}
+					/>
+				))}
+			</div>
+		),
+	},
+	{
+		id: "settings-tools-share",
+		title: "Tools: sharing a server, every argument as dots until revealed",
 		render: () => (
 			<div className="max-w-[40rem]">
 				<ShareServerForm
-					sources={[{ ...preview.source, transport: "stdio" }]}
 					agents={AGENTS}
-					labelOf={labelOf}
-					initial={preview.source}
+					taken={[]}
 					preview={preview}
-					previewing={false}
-					onPick={noop}
 					onReveal={async () => "server.js"}
 					onApprove={noop}
 					onState={noop}
 				/>
-			</div>
-		),
-	},
-	{
-		id: "settings-shared-set-offer",
-		title: "Agents: the first-run offer",
-		render: () => (
-			<div className="max-w-[42rem]">
-				<SharedSetOfferView pending={false} onAsIs={noop} onShare={noop} />
 			</div>
 		),
 	},

@@ -71,10 +71,13 @@ export function resolveCommand(
 	if (/[\\/]/.test(command))
 		throw new ShareRefused("relative-path", "Uses a relative path");
 	const path = env.PATH ?? env.Path ?? "";
+	// Windows can't start a file with no extension, and Node ships `npx` beside `npx.cmd`.
+	const known = (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";");
+	const named = known.some((e) =>
+		command.toLowerCase().endsWith(e.toLowerCase()),
+	);
 	const exts =
-		platform === "win32"
-			? ["", ...(env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";")]
-			: [""];
+		platform !== "win32" ? [""] : named ? ["", ...known] : [...known, ""];
 	for (const dir of path.split(delimiter).filter(Boolean))
 		for (const ext of exts) {
 			const p = resolve(dir, command + ext);

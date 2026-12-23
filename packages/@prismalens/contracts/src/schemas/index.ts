@@ -75,6 +75,7 @@ export * from "./thread-tree-values.js";
 export * from "./thread-window.js";
 export * from "./thread-window-values.js";
 export * from "./tool-labels-values.js";
+export * from "./tool-server.js";
 export * from "./tools.js";
 export * from "./transcript-fold.js";
 export * from "./usage.js";

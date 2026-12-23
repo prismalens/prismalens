@@ -99,27 +99,17 @@ export const agentOnlyPassNamedVariables = define.setting({
 	sensitivity: "read",
 });
 
-export const agentSharedSet = define.setting({
-	id: "agent.sharedSet",
-	page: "agent",
-	anchor: "agent-shared-set",
-	label: "PrismaLens set",
-	sentence:
-		"Instructions and MCP servers PrismaLens sends to the agents you pick.",
-	also: "shared mcp server instructions setup",
-	nav: true,
-});
-
 /** Drawn on each agent's own page, so search opens the Agents page's top. */
 export const agentUseSharedSet = define.setting({
 	id: "agent.useSharedSet",
 	page: "agent",
-	label: "Use PrismaLens set",
-	sentence: "This agent gets the PrismaLens set's instructions and servers.",
-	also: "shared mcp server instructions",
+	label: "Use shared tools and instructions",
+	sentence:
+		"This agent gets every tool in Tools, and your shared instructions.",
+	also: "prismalens set mcp server",
 	description:
-		"Whether this agent gets the PrismaLens set's instructions and MCP servers. Kept per agent.",
-	default: { follows: "not in the set" },
+		"Whether this agent gets your shared MCP servers and instructions. Kept per agent.",
+	default: { follows: "not shared with" },
 	scope: "agent",
 	store: { kind: "settings", key: "AGENT_SHARED_SET", path: "instructionsFor" },
 	sensitivity: "read",
@@ -186,11 +176,12 @@ export const agentSubagentConcurrency = define.setting({
 export const agentSharedInstructions = define.setting({
 	id: "agent.sharedInstructions",
 	page: "agent",
-	label: "PrismaLens instructions",
-	sentence: "Your text PrismaLens sends to the agents in its set.",
-	also: "instructions prompt shared",
+	anchor: "agent-shared-set",
+	label: "Shared instructions",
+	sentence: "Sent to the agents you pick and kept with each thread.",
+	also: "instructions prompt prismalens set",
 	description:
-		"Instructions PrismaLens adds to every session of the agents in the set, up to 32,768 characters.",
+		"Instructions PrismaLens adds to every session of the agents you pick, up to 32,768 characters.",
 	default: { value: "" },
 	scope: "server",
 	store: { kind: "settings", key: "AGENT_SHARED_SET", path: "instructions" },
@@ -199,12 +190,13 @@ export const agentSharedInstructions = define.setting({
 
 export const agentSharedServers = define.setting({
 	id: "agent.sharedServers",
-	page: "agent",
-	label: "PrismaLens MCP servers",
-	sentence: "MCP servers PrismaLens gives the agents in its set.",
-	also: "mcp servers shared",
+	page: "tools",
+	anchor: "tools-shared",
+	label: "Shared with your agents",
+	sentence: "MCP servers PrismaLens gives to the agents you pick.",
+	also: "tools mcp server service connect prismalens set",
 	description:
-		"MCP servers handed to the agents in the set. Their configs can hold tokens, so an agent sees only whether each is set.",
+		"MCP servers handed to the agents you pick. Their configs can hold tokens, so an agent sees only whether each is set.",
 	default: { follows: "no servers" },
 	scope: "server",
 	store: { kind: "settings", key: "AGENT_SHARED_SERVERS" },

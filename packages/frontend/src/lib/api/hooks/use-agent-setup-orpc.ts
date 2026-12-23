@@ -69,6 +69,32 @@ export function useApproveSharedServer() {
 	});
 }
 
+/** The agents one server goes to; the others keep theirs. */
+export function useSetToolServerAgents() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		...orpc.settings.toolServers.setAgents.mutationOptions(),
+		onSuccess: async (server) => {
+			const queryKey = agentSetupKeys.sharedSet();
+			await queryClient.cancelQueries({ queryKey });
+			queryClient.setQueryData<SharedSet>(
+				queryKey,
+				(set) =>
+					set && {
+						...set,
+						servers: set.servers.map((s) =>
+							s.name === server.name ? server : s,
+						),
+					},
+			);
+			void queryClient.invalidateQueries({ queryKey });
+			void queryClient.invalidateQueries({
+				queryKey: orpc.settings.agentSetup.loadout.key(),
+			});
+		},
+	});
+}
+
 export function useRemoveSharedServer() {
 	const onSet = useSetChange();
 	return useMutation({

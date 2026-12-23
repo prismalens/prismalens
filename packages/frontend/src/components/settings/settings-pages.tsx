@@ -10,6 +10,8 @@ import type { SettingsTab } from "./settings-sections";
 export interface SettingsPageProps {
 	agent?: HarnessId;
 	add?: boolean;
+	/** The Tools page's open server. */
+	server?: string;
 }
 
 const page = (
@@ -71,6 +73,11 @@ export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 						<h.HarnessSettings add={add} />
 					),
 		),
+	),
+	tools: page(() =>
+		import("./ToolsSettings").then((m) => ({ server }: SettingsPageProps) => (
+			<m.ToolsSettings server={server} />
+		)),
 	),
 	runs: page(() =>
 		import("./RunWorkspaceSettings").then((m) => () => (
