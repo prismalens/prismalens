@@ -8,6 +8,8 @@ import { managing } from "@/lib/managing";
 
 const KEY = "pl.lastWorkingPage";
 const HOME = "/new";
+/** Pages outside the app's own frame, and the bare address that forwards to Home. */
+const NOT_WORK = /^\/($|welcome|pair|_design)/;
 
 interface Place {
 	href: string;
@@ -32,7 +34,7 @@ export function useLastWorkingPage(): void {
 	useEffect(() => {
 		let opener: Element | null = null;
 		const keep = (l: typeof router.state.location) => {
-			if (managing(l.pathname) || l.pathname === "/") return;
+			if (managing(l.pathname) || NOT_WORK.test(l.pathname)) return;
 			const place: Place = { href: l.href, at: stepOf(l) };
 			try {
 				window.sessionStorage.setItem(KEY, JSON.stringify(place));

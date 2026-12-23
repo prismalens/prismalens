@@ -9,7 +9,6 @@ import {
 } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
 import { BrowserGuestLayer } from "@/components/run/BrowserGuestLayer";
-import { useLastWorkingPage } from "@/components/settings/use-leave";
 import { PanelShell } from "@/components/shell/PanelShell";
 import { TerminalDock } from "@/components/terminal/TerminalDock";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
@@ -88,7 +87,6 @@ function AuthenticatedLayout() {
 		select: (l) => `${l.pathname}#${(l.search as { tab?: string }).tab ?? ""}`,
 	});
 	const phone = useMediaQuery(PHONE);
-	useLastWorkingPage();
 	const helpMounted = useOpenedOnce(helpOpen);
 	return (
 		<>

@@ -25,6 +25,7 @@ import {
 } from "react";
 import { UnreadProvider } from "@/components/attention/UnreadProvider";
 import { Sidebar } from "@/components/Sidebar";
+import { useLastWorkingPage } from "@/components/settings/use-leave";
 import { FaultNotice } from "@/components/shell/Fault";
 import { ReconnectLine } from "@/components/shell/ReconnectLine";
 import { SearchAddress } from "@/components/shell/SearchAddress";
@@ -149,6 +150,8 @@ function RootLayout() {
 			}),
 		[router],
 	);
+	// Not in the page layout: the sidebar can be used before that has loaded.
+	useLastWorkingPage();
 	useTitleRowEdges();
 	useLateFonts();
 	return (

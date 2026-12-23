@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+// Areas (#1419): @area:settings
+
+/** Managing pages take the whole window, and the way back finds the app as it was. */
+import { expect, type Page } from "@playwright/test";
+import { test } from "../steps/fixtures";
+
+const threadRow = (i: number, section: "active" | "settled") => {
+	const at = new Date(Date.now() - i * 60_000).toISOString();
+	return {
+		id: `f8888888-8888-4888-8888-${String(i).padStart(12, "0")}`,
+		incidentId: null,
+		serviceId: null,
+		scheduleId: null,
+		repositoryId: null,
+		subject: "none",
+		status: "completed",
+		kind: "chat",
+		title: `Checkout question ${i}`,
+		accessLevel: null,
+		harness: null,
+		model: null,
+		effort: null,
+		startedAt: null,
+		completedAt: at,
+		summary: null,
+		rootCause: null,
+		rootCauseCategory: null,
+		error: null,
+		awaitingApprovalAt: null,
+		origin: "local",
+		schemaVersion: 1,
+		createdAt: at,
+		updatedAt: at,
+		section,
+		lastActivityAt: at,
+		lastVisitedAt: at,
+		settledAt: section === "settled" ? at : null,
+		unseen: false,
+		latestText: "It misses after the nightly flush",
+		projectName: null,
+		titleSetBy: null,
+		serviceName: null,
+	};
+};
+
+/** 20 threads, five past the list's first 15, and two settled. */
+async function serveFeed(page: Page) {
+	const rows = [
+		...Array.from({ length: 20 }, (_, i) => threadRow(i, "active")),
+		...Array.from({ length: 2 }, (_, i) => threadRow(20 + i, "settled")),
+	];
+	await page.route(
+		(url) => url.pathname === "/api/threads/feed",
+		(route) =>
+			route.fulfill({
+				status: 200,
+				contentType: "application/json",
+				body: JSON.stringify({
+					units: rows.map((r) => ({ section: r.section, threads: [r] })),
+					nextCursor: null,
+					counts: { needs: 0, active: 20, settled: 2 },
+				}),
+			}),
+	);
+}
+
+const MISSING_THREAD = "/threads/f9999999-9999-4999-8999-999999999999";
+
+/** From a thread address with no thread, so no message box takes the focus on the way back. */
+async function openSettingsFromMissingThread(page: Page) {
+	await page.goto(MISSING_THREAD);
+	// The page must have mounted before Settings is pressed.
+	await expect(page.getByTestId("state-not-found")).toContainText(
+		"No thread here.",
+		{ timeout: 15_000 },
+	);
+	await expect(page.getByTestId("composer-input")).toHaveCount(0);
+	await page.getByTestId("nav-settings").focus();
+	await page.keyboard.press("Enter");
+	await expect(page.getByTestId("pages-back")).toBeVisible();
+	await expect(page.getByTestId("sidebar")).toBeHidden();
+}
+
+test.describe("full-screen managing pages", () => {
+	test.use({ viewport: { width: 1440, height: 900 } });
+
+	test("Back to New thread keeps the thread list as it was unfolded and puts focus in the message box", async ({
+		page,
+	}) => {
+		await serveFeed(page);
+		await page.goto("/new");
+		const threads = page
+			.getByTestId("thread-section-threads")
+			.getByTestId("thread-row");
+		await expect(threads).toHaveCount(15, { timeout: 15_000 });
+		await page.getByTestId("threads-show-more").click();
+		await expect(threads).toHaveCount(20);
+		const settled = page.getByTestId("settled-toggle");
+		await settled.click();
+		await expect(settled).toHaveAttribute("aria-expanded", "true");
+
+		const door = page.getByTestId("nav-settings");
+		await door.focus();
+		await page.keyboard.press("Enter");
+		await expect(page.getByTestId("pages-back")).toBeVisible();
+		await expect(page.getByTestId("sidebar")).toBeHidden();
+		await page.getByTestId("pages-back").click();
+
+		await expect(page).toHaveURL(/\/new$/);
+		await expect(settled).toHaveAttribute("aria-expanded", "true");
+		await expect(threads).toHaveCount(20);
+		// The New thread page takes the focus itself, so the door does not.
+		await expect(page.getByTestId("composer-input")).toBeFocused();
+	});
+
+	test("Back by the button returns focus to the Settings door on a page with no message box", async ({
+		page,
+	}) => {
+		await openSettingsFromMissingThread(page);
+		await page.getByTestId("pages-back").click();
+		await expect(page).toHaveURL(new RegExp(`${MISSING_THREAD}$`));
+		await expect(page.getByTestId("nav-settings")).toBeFocused();
+	});
+
+	test("Back by Escape returns focus to the Settings door on a page with no message box", async ({
+		page,
+	}) => {
+		await openSettingsFromMissingThread(page);
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(new RegExp(`${MISSING_THREAD}$`));
+		await expect(page.getByTestId("nav-settings")).toBeFocused();
+	});
+
+	test("Settings pressed while the page is still loading goes Back to that page, not to New thread", async ({
+		page,
+	}) => {
+		// The layout gives its first-run question 3 s; stretched, only this test ends the wait.
+		await page.addInitScript(() => {
+			const real = window.setTimeout.bind(window);
+			window.setTimeout = ((run: TimerHandler, ms?: number, ...rest: []) =>
+				real(run, ms === 3_000 ? 600_000 : ms, ...rest)) as typeof setTimeout;
+		});
+		let release = () => {};
+		const released = new Promise<void>((r) => {
+			release = r;
+		});
+		let ask = () => {};
+		const asked = new Promise<void>((r) => {
+			ask = r;
+		});
+		await page.route(
+			(url) => url.pathname === "/api/projects/import/available",
+			async (route) => {
+				ask();
+				await released;
+				await route.continue();
+			},
+		);
+
+		await page.goto(MISSING_THREAD);
+		await asked;
+		// The thread list draws once the app is live, so the door is a working link by then.
+		await expect(page.getByTestId("thread-list")).toBeVisible({
+			timeout: 15_000,
+		});
+		await expect(page.getByTestId("state-not-found")).toHaveCount(0);
+		await page.getByTestId("nav-settings").click();
+		await expect(page).toHaveURL(/\/settings$/);
+		await expect(page.getByTestId("pages-back")).toHaveCount(0);
+		release();
+		await page.getByTestId("pages-back").click();
+
+		await expect(page).toHaveURL(new RegExp(`${MISSING_THREAD}$`));
+		await expect(page.getByTestId("state-not-found")).toContainText(
+			"No thread here.",
+		);
+	});
+
+	test("searching Settings lights no page, and clearing lights the open one again", async ({
+		page,
+	}) => {
+		await page.goto("/settings?tab=appearance");
+		const sections = page.getByTestId("settings-sections");
+		const lit = sections.locator("[aria-current]");
+		await expect(lit).toHaveText(["Appearance"], { timeout: 15_000 });
+		const search = page.getByTestId("settings-search");
+		await search.fill("theme");
+		await expect(page.getByTestId("settings-results")).toBeVisible();
+		await expect(lit).toHaveCount(0);
+		await search.fill("");
+		await expect(lit).toHaveText(["Appearance"]);
+	});
+
+	test("Enter in the search box opens the first result's page and focuses its title", async ({
+		page,
+	}) => {
+		await page.goto("/settings?tab=appearance");
+		const search = page.getByTestId("settings-search");
+		await search.fill("branch");
+		// The first of the two rows "branch" finds, on the Runs page.
+		await expect(
+			page.getByTestId("settings-result").first().getByRole("link"),
+		).toHaveText("Workspace branch");
+		await search.press("Enter");
+
+		await expect(page).toHaveURL(/\/settings\?tab=runs$/);
+		const title = page.getByTestId("settings-title");
+		await expect(title).toHaveText("Runs");
+		await expect(title).toBeFocused();
+	});
+
+	test("clearing the search box by keyboard keeps focus in the box", async ({
+		page,
+	}) => {
+		await page.goto("/settings?tab=appearance");
+		const search = page.getByTestId("settings-search");
+		await search.fill("branch");
+		await expect(page.getByTestId("settings-results")).toBeVisible();
+		// Keys go to whatever has focus, so nothing here puts it back in the box.
+		await page.keyboard.press("ControlOrMeta+a");
+		await page.keyboard.press("Backspace");
+
+		await expect(search).toHaveValue("");
+		await expect(page.getByTestId("settings-results")).toHaveCount(0);
+		await expect(search).toBeFocused();
+	});
+});
+
+test.describe("Settings on a phone", () => {
+	test.use({ viewport: { width: 390, height: 844 } });
+
+	test("opening a page from the list by Enter focuses its title", async ({
+		page,
+	}) => {
+		await page.goto("/settings");
+		const row = page.getByTestId("settings-section-appearance");
+		await row.focus();
+		await page.keyboard.press("Enter");
+
+		await expect(page).toHaveURL(/\/settings\?tab=appearance$/);
+		const title = page.getByTestId("settings-title");
+		await expect(title).toHaveText("Appearance");
+		await expect(title).toBeFocused();
+	});
+});

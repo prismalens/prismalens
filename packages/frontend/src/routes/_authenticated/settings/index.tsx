@@ -4,7 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { BackMark, PageTop } from "@/components/settings/PageTop";
 import { SettingsFrame } from "@/components/settings/SettingsFrame";
 import {
@@ -70,6 +70,18 @@ function SettingsPage() {
 		queryClient.invalidateQueries({ queryKey: orpc.integrations.key() });
 		queryClient.invalidateQueries({ queryKey: orpc.settings.key() });
 	}, [queryClient]);
+
+	// A result, or a phone's row, is gone once it opens its page: the focus goes to the new title.
+	const view = `${picked ?? ""}?${query}`;
+	const seen = useRef(view);
+	useEffect(() => {
+		if (seen.current === view) return;
+		seen.current = view;
+		if (document.activeElement === document.body)
+			document
+				.querySelector<HTMLElement>("[data-title-row] h1")
+				?.focus({ preventScroll: true });
+	}, [view]);
 
 	// On the phone Settings lands on its sections; one opens, the Settings door returns here.
 	if (phone && !picked) return <SectionList query={query} />;
