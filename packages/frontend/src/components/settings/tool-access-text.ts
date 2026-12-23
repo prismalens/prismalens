@@ -57,7 +57,8 @@ const REFUSAL: Record<ToolServerRefusal, string> = {
 	"question-answered": "This was already answered.",
 	"not-owner": "Only the owner of this PrismaLens can do this.",
 	"not-this-computer": "This works only on the computer running PrismaLens.",
-	"not-https": "A key can't be sent over this connection.",
+	"not-https":
+		"This works only over HTTPS or on the computer running PrismaLens.",
 	"bad-address": "This address isn't complete.",
 	"address-has-sign-in": "Remove the user name and password from the address.",
 	"own-address": "This is PrismaLens's own address.",
