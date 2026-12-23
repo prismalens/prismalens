@@ -1273,7 +1273,7 @@ describe("a schedule's composer (#1020)", () => {
 						efforts: [],
 						modes: [
 							{ id: "default", name: "default" },
-							{ id: "yolo", name: "yolo" },
+							{ id: "auto", name: "Auto" },
 						],
 					},
 				} as unknown as HarnessStatus,

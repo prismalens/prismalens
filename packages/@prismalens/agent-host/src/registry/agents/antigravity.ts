@@ -18,7 +18,8 @@ export const antigravity = {
 		{ methodId: "gemini-api-key", env: "GEMINI_API_KEY" },
 		{ methodId: "oauth-personal" },
 	],
-	// 1.5.2 session/new modes; it has no reviewer, so Auto runs `default` and PrismaLens answers its asks.
+	// 1.6.1 advertises default, accept-edits, auto and plan and refuses any other id. Auto-accept
+	// edits and Full access stay in `default`, where PrismaLens answers each ask by the level's rules.
 	levels: {
 		supervised: {
 			mode: "default",
@@ -26,19 +27,19 @@ export const antigravity = {
 			enforcement: "native",
 		},
 		"auto-edits": {
-			mode: "auto_edit",
+			mode: "default",
 			mechanism: "acp-mode",
-			enforcement: "native",
+			enforcement: "asks",
 		},
-		auto: { mode: "default", mechanism: "acp-mode", enforcement: "asks" },
+		auto: { mode: "auto", mechanism: "acp-mode", enforcement: "native" },
 		"full-access": {
-			mode: "yolo",
+			mode: "default",
 			mechanism: "acp-mode",
-			enforcement: "native",
+			enforcement: "asks",
 		},
 	},
-	autoReviewer: null,
-	modeNames: { default: "Default", auto_edit: "Auto Edit", yolo: "YOLO" },
+	autoReviewer: { mode: "auto" },
+	modeNames: { default: "Default", auto: "Auto" },
 	modeMechanism: "acp",
 	modelVia: "acp",
 	configDir: { envKey: "GEMINI_HOME", shownDefault: "~/.gemini" },

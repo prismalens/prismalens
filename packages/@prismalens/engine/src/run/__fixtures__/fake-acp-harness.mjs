@@ -75,8 +75,81 @@ import {
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+
+// `--port <n>` with OPENCODE_SERVER_PASSWORD serves OpenCode's session API on 127.0.0.1: PATCH
+// /session/:id and GET /event. FAKE_HTTP_LOG=<path>: each PATCH and each prompt, one JSON line each.
+// FAKE_CHILD=1: the first prompt announces a child session on /event and waits for its PATCH.
+// FAKE_HELD_RULES=<JSON array>: rules a reopened session already holds; a PATCH appends to them, as OpenCode does.
+// FAKE_CHILD_PATCH=<status>: a child session's PATCH answers with that status. FAKE_EVENT_END=1: the first
+// prompt closes /event. FAKE_EVENT_STALL=1: /event never answers; the request is logged.
+const http = { subscribers: new Set(), patched: new Map(), waits: new Map() };
+const httpLog = (entry) => {
+	if (process.env.FAKE_HTTP_LOG)
+		appendFileSync(process.env.FAKE_HTTP_LOG, `${JSON.stringify(entry)}\n`);
+};
+const portAt = process.argv.indexOf("--port");
+if (portAt > 0 && process.env.OPENCODE_SERVER_PASSWORD) {
+	const expected = `Basic ${Buffer.from(`opencode:${process.env.OPENCODE_SERVER_PASSWORD}`).toString("base64")}`;
+	createServer((req, res) => {
+		if (req.headers.authorization !== expected) {
+			res.writeHead(401).end();
+			return;
+		}
+		if (req.method === "GET" && req.url?.startsWith("/event")) {
+			if (process.env.FAKE_EVENT_STALL === "1") {
+				httpLog({ at: "event" });
+				return;
+			}
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			res.write(
+				`data: ${JSON.stringify({ type: "server.connected", properties: {} })}\n\n`,
+			);
+			http.subscribers.add(res);
+			req.on("close", () => http.subscribers.delete(res));
+			return;
+		}
+		const id = /^\/session\/([^/?]+)/.exec(req.url ?? "")?.[1];
+		if (req.method !== "PATCH" || !id) {
+			res.writeHead(404).end();
+			return;
+		}
+		let body = "";
+		req.on("data", (c) => (body += c));
+		req.on("end", () => {
+			const { permission } = JSON.parse(body);
+			httpLog({ at: "patch", session: id, permission });
+			if (process.env.FAKE_CHILD_PATCH && id.endsWith("-child")) {
+				res.writeHead(Number(process.env.FAKE_CHILD_PATCH)).end();
+				setTimeout(() => http.waits.get(id)?.(), 300);
+				return;
+			}
+			const held =
+				http.patched.get(id) ?? JSON.parse(process.env.FAKE_HELD_RULES ?? "[]");
+			http.patched.set(id, [...held, ...permission]);
+			http.waits.get(id)?.();
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify({ id, permission: http.patched.get(id) }));
+		});
+	}).listen(Number(process.argv[portAt + 1]), "127.0.0.1");
+}
+const announceChild = (parentID) =>
+	new Promise((resolve) => {
+		const id = `${parentID}-child`;
+		const timer = setTimeout(resolve, 3000);
+		http.waits.set(id, () => {
+			clearTimeout(timer);
+			resolve();
+		});
+		const event = {
+			type: "session.created",
+			properties: { info: { id, parentID } },
+		};
+		for (const res of http.subscribers)
+			res.write(`data: ${JSON.stringify(event)}\n\n`);
+	});
 
 const modeFile = process.env.FAKE_MODE_FILE;
 const mode =
@@ -1081,6 +1154,15 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		process.stderr.write(`fake: mode ${currentMode}\n`);
 		send({ jsonrpc: "2.0", id: msg.id, result: {} });
 	} else if (msg.method === "session/prompt") {
+		httpLog({ at: "prompt", session: msg.params?.sessionId });
+		if (process.env.FAKE_EVENT_END === "1") {
+			for (const res of http.subscribers) res.end();
+			await new Promise((r) => setTimeout(r, 300));
+		}
+		if (process.env.FAKE_CHILD === "1" && !http.childDone) {
+			http.childDone = true;
+			await announceChild(msg.params?.sessionId);
+		}
 		const blocks = msg.params?.prompt ?? [];
 		for (const b of blocks)
 			if (b.type === "image")

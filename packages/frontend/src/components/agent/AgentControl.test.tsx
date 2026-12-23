@@ -74,12 +74,11 @@ const claude = make("claude-code", "Claude Code", {
 	],
 	fast: false,
 });
-const antigravity = make(
-	"antigravity",
-	"Antigravity",
-	{ efforts: [], fast: null },
-	["default", "yolo"],
-);
+const codex = make("codex", "Codex", { efforts: [], fast: null }, [
+	"read-only",
+	"agent",
+	"agent-full-access",
+]);
 
 let host: HTMLDivElement;
 let root: Root;
@@ -87,7 +86,7 @@ beforeAll(async () =>
 	pickerList.prime(await import("@/components/kit/PickerList")),
 );
 beforeEach(() => {
-	h.harnesses = [claude, antigravity];
+	h.harnesses = [claude, codex];
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
@@ -168,10 +167,10 @@ describe("the closed control", () => {
 	});
 
 	it("has no effort word for a model without levels, and says a lowered permission", async () => {
-		await draw({ harness: antigravity, level: "auto-edits" });
+		await draw({ harness: codex, level: "auto-edits" });
 		expect(q("effort-chip")).toBeNull();
 		expect(label("access-chip")).toBe(
-			"Permission: Ask always · Antigravity doesn't offer Auto-accept edits here",
+			"Permission: Ask always · Codex doesn't offer Auto-accept edits here",
 		);
 	});
 
@@ -262,10 +261,10 @@ describe("the dialog", () => {
 	});
 
 	it("keeps the rows for an agent with no levels and no Fast, and says who sets the effort", async () => {
-		const calls = await draw({ harness: antigravity, level: "auto-edits" });
+		const calls = await draw({ harness: codex, level: "auto-edits" });
 		await press("agent-picker");
 		expect(q("effort-menu")).toBeNull();
-		expect(dialog()?.textContent).toContain("Set by Antigravity");
+		expect(dialog()?.textContent).toContain("Set by Codex");
 		expect(off("speed-menu")).toEqual(["Fast"]);
 		expect(names("access-menu")).toHaveLength(4);
 		expect(off("access-menu")).toEqual(["Auto-accept edits"]);
@@ -314,14 +313,14 @@ describe("the dialog", () => {
 		const order = [
 			"rail-starred",
 			"rail-claude-code",
-			"rail-antigravity",
+			"rail-codex",
 			"rail-add-agent",
 		];
 		await draw();
 		await press("agent-picker");
 		expect(rail()).toEqual(order);
 		await press("agent-picker");
-		await draw({ harness: antigravity });
+		await draw({ harness: codex });
 		await press("agent-picker");
 		expect(rail()).toEqual(order);
 	});

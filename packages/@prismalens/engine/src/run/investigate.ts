@@ -9,6 +9,7 @@ import {
 	AGENT_REGISTRY,
 	AgentHostError,
 	authenticateMethod,
+	type LaunchPlan,
 	type LaunchPolicy,
 	type PlanLaunchInput,
 	planLaunch,
@@ -96,7 +97,6 @@ import {
 	type SessionSeed,
 	sessionOpening,
 } from "./handoff.js";
-import { opencodeConfigLayers } from "./local-default.js";
 import {
 	commandOf,
 	type OutgoingMessage,
@@ -145,6 +145,7 @@ import {
 	initItems,
 	initOf,
 } from "./sdk-init.js";
+import { permissionServer, SessionRules } from "./session-rules.js";
 import type { RunShared } from "./shared-set.js";
 import { sessionFolder, threadFolder } from "./thread-folder.js";
 
@@ -803,7 +804,10 @@ export type PrepareRunEnvOptions = Pick<
 	| "subagentLimits"
 	| "cleanProfile"
 	| "instanceHome"
->;
+> & {
+	/** Where the agent's own server takes the level's session rules; chosen per run. */
+	permissionServer?: { port: number; password: string };
+};
 
 /** The clean profile's isolation input to `planLaunch`; none unless asked for. */
 function cleanProfileInput(
@@ -833,6 +837,7 @@ export function prepareRunEnv(
 	adapterPath?: string;
 	/** The clean profile's session `_meta`, merged over the row's; absent without one. */
 	sessionMeta?: Record<string, unknown>;
+	sessionRules?: LaunchPlan["sessionRules"];
 } {
 	const descriptor = opts.descriptor ?? HARNESS_REGISTRY[opts.harness];
 	// A swapped-in binary (tests, admission) runs as given; a row nobody installed fails to start.
@@ -894,10 +899,8 @@ export function prepareRunEnv(
 		...(opts.customModel && opts.model && customKey
 			? { overrides: { [customKey]: opts.model } }
 			: {}),
-		...(opts.harness === "opencode"
-			? {
-					configLayers: opencodeConfigLayers({ ...host, ...stored }, opts.cwd),
-				}
+		...(opts.permissionServer
+			? { permissionServer: opts.permissionServer }
 			: {}),
 		...(opts.unattended ? { unattended: true } : {}),
 		...(opts.gateway
@@ -933,6 +936,7 @@ export function prepareRunEnv(
 		...(opts.cleanProfile && plan.sessionMeta
 			? { sessionMeta: plan.sessionMeta }
 			: {}),
+		...(plan.sessionRules ? { sessionRules: plan.sessionRules } : {}),
 	};
 }
 
@@ -1174,7 +1178,7 @@ async function* sessionRun(
 		!opts.accessLevel &&
 		!opts.agentMode &&
 		!opts.toolFree &&
-		!access.configPatch;
+		!access.sessionRules;
 	// The level asks are answered at: a run lowered to a narrower level answers at that one.
 	let answerLevel: AccessLevel = keepMode ? "supervised" : level;
 	let ranAt = level;
@@ -1210,6 +1214,9 @@ async function* sessionRun(
 	try {
 		prepared = prepareRunEnv({
 			...opts,
+			...(access.sessionRules && !keepMode
+				? { permissionServer: await permissionServer() }
+				: {}),
 			requireAdapter: true,
 			...(keepMode ? { accessLevel: undefined } : { accessLevel: level }),
 		});
@@ -1232,6 +1239,7 @@ async function* sessionRun(
 		runEnv,
 		adapterPath,
 		sessionMeta: cleanMeta,
+		sessionRules: rulesPlan,
 	} = prepared;
 	const keyed = apiKeyIn(env, HARNESS_REGISTRY[opts.harness]?.providerKeys);
 	const reservedBy = opts.gateway
@@ -1812,6 +1820,19 @@ async function* sessionRun(
 	const modelVia =
 		descriptor.modelVia ?? HARNESS_REGISTRY[opts.harness]?.modelVia;
 
+	// A sub-agent left without the level's rules, or a lost event stream, ends the run.
+	let rulesFailed: Error | null = null;
+	const rules = rulesPlan
+		? new SessionRules(
+				rulesPlan,
+				opts.cwd,
+				(error) => {
+					rulesFailed ??= error;
+					session.stop(error);
+				},
+				opts.signal,
+			)
+		: null;
 	try {
 		spawnedAt = Date.now();
 		await session.open();
@@ -1859,6 +1880,22 @@ async function* sessionRun(
 			if (held?.lowered) {
 				answerLevel = held.level;
 				ranAt = held.level;
+			}
+		}
+		// The level lives in the session's own rules; none is prompted before they hold.
+		if (rules && session.sessionId) {
+			try {
+				await rules.follow();
+				await rules.set(session.sessionId);
+				if (rulesFailed) throw rulesFailed;
+			} catch (error) {
+				yield* leftovers();
+				yield adapter.error(
+					opts.signal?.aborted
+						? CANCELLED_MESSAGE
+						: `${label}: ${(error as Error).message}`,
+				);
+				return;
 			}
 		}
 		if (!keepMode) heldMode = session.currentMode;
@@ -2288,6 +2325,11 @@ async function* sessionRun(
 						if (session.sessionId) await delivered(session.sessionId, sent);
 					}
 				}
+				// A turn that already failed keeps its own cause; the agent exiting also ends the stream.
+				if (rulesFailed && "stop" in end)
+					return yield* ended({
+						error: `${label}: ${(rulesFailed as Error).message}`,
+					});
 				if ("stop" in end) {
 					if (
 						end.stop === "end_turn" &&
@@ -2677,6 +2719,7 @@ async function* sessionRun(
 		unQueued?.();
 		unCancel?.();
 		opts.signal?.removeEventListener("abort", onAbort);
+		rules?.close();
 		await session.close();
 	}
 }
