@@ -56,8 +56,8 @@ const base = {
 const step = (n: number, p: Partial<RunStep> = {}): RunStep => ({
 	n,
 	callId: `c${n}`,
-	title: `rg -n "index" services/api`,
-	command: `rg -n "index" services/api`,
+	title: p.command ?? p.subject ?? `rg -n "index" services/api`,
+	command: p.subject ?? `rg -n "index" services/api`,
 	kind: "command",
 	node: "command",
 	verb: "Ran",

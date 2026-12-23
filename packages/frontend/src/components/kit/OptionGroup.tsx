@@ -23,12 +23,12 @@ export interface GroupOption {
 	testId?: string;
 }
 
-const STEP: Record<string, 1 | -1> = {
-	ArrowDown: 1,
-	ArrowRight: 1,
-	ArrowUp: -1,
-	ArrowLeft: -1,
-};
+const STEP = new Map([
+	["ArrowDown", 1],
+	["ArrowRight", 1],
+	["ArrowUp", -1],
+	["ArrowLeft", -1],
+]);
 const TOLD_MS = 3000;
 
 /**
@@ -76,7 +76,7 @@ export function OptionGroup({
 			? value
 			: (options.find((o) => !o.unavailable) ?? options[0])?.id;
 	const keys = (e: KeyboardEvent<HTMLElement>) => {
-		const by = STEP[e.key];
+		const by = STEP.get(e.key);
 		if (!by || !plainKey(e)) return;
 		e.preventDefault();
 		const all = [

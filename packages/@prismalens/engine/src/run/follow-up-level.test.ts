@@ -32,10 +32,16 @@ afterEach(() => {
 		});
 });
 
-/** One follow-up on a reopened session, whose agent asks to run a `curl` before it answers. */
-async function followUp(
-	harness: "opencode" | "antigravity",
-	mode: string,
+/** The modes each agent advertises: Antigravity 1.6.1's and OpenCode's. */
+const MODES = {
+	opencode: "build,plan",
+	antigravity: "default,accept-edits,auto,plan",
+};
+
+/** One turn whose agent asks to edit a file, then to run a `curl`, before it answers. */
+async function turn(
+	at: "start" | "follow-up",
+	harness: keyof typeof MODES,
 	accessLevel: AccessLevel,
 ) {
 	const runDir = tmp("run");
@@ -53,12 +59,16 @@ async function followUp(
 		cwd: tmp("clone"),
 		runDir,
 		accessLevel,
-		resume: {
-			sessionId: "ses_old",
-			text: "go on",
-			mode: "queue",
-			heads: [],
-		},
+		...(at === "follow-up"
+			? {
+					resume: {
+						sessionId: "ses_old",
+						text: "go on",
+						mode: "queue" as const,
+						heads: [],
+					},
+				}
+			: {}),
 		permission: (req) => {
 			person.push(req.toolCall?.title ?? "");
 			const allow = optionOf(req, "allow");
@@ -71,7 +81,8 @@ async function followUp(
 			FAKE_ACP_MODE: "resume",
 			FAKE_LOAD_SESSION: "1",
 			FAKE_RESUME_CURL: "1",
-			FAKE_MODES: mode,
+			FAKE_ASK_EDIT: "1",
+			FAKE_MODES: MODES[harness],
 		},
 		initTimeoutMs: 10_000,
 		promptTimeoutMs: 10_000,
@@ -79,23 +90,30 @@ async function followUp(
 		kinds.push(event.kind);
 	const setModes = readFileSync(join(runDir, "transcript.jsonl"), "utf8")
 		.split("\n")
-		.filter((line) => line.includes("session/set_mode"));
+		.filter((line) => line.includes("session/set_mode"))
+		.map((line) => /modeId\\?":\\?"([\w-]+)/.exec(line)?.[1]);
 	return { person, setModes, last: kinds.at(-1) };
 }
 
 const CURL = "curl -s http://localhost:9090/api/v1/query?query=up";
+const EDIT = "Edit app.ts";
 
-describe("a follow-up at another level that runs in the same agent mode", () => {
+describe.each(["start", "follow-up"] as const)("the level picked at a thread's %s", (at) => {
 	// One run per case: each starts a fake agent.
 	it.each([
-		["opencode", "build", "supervised", [CURL]],
-		["opencode", "build", "full-access", []],
-		["antigravity", "default", "supervised", [CURL]],
-		["antigravity", "default", "full-access", []],
-	] as const)("%s keeps %s and answers its asks at %s", async (harness, mode, level, person) => {
-		expect(await followUp(harness, mode, level)).toEqual({
+		["opencode", "supervised", [EDIT, CURL], []],
+		["opencode", "auto-edits", [CURL], []],
+		["opencode", "auto", [CURL], []],
+		["opencode", "full-access", [], []],
+		["antigravity", "supervised", [EDIT, CURL], []],
+		["antigravity", "auto-edits", [CURL], []],
+		// Its own reviewer passes what it can in this mode, so what it still asks is the person's.
+		["antigravity", "auto", [EDIT, CURL], ["auto"]],
+		["antigravity", "full-access", [], []],
+	] as const)("%s at %s leaves the person %j and switches the mode to %j", async (harness, level, person, setModes) => {
+		expect(await turn(at, harness, level)).toEqual({
 			person,
-			setModes: [],
+			setModes,
 			last: "branch_done",
 		});
 	});

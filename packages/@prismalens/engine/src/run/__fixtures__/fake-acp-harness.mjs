@@ -458,6 +458,22 @@ async function turn(sessionId, promptText) {
 	if (process.env.FAKE_UPDATES_SENT)
 		writeFileSync(process.env.FAKE_UPDATES_SENT, "sent");
 	if (mode === "resume" || mode === "continue") {
+		// FAKE_ASK_EDIT: the turn asks to change a file of its folder first.
+		if (process.env.FAKE_ASK_EDIT)
+			await ask({
+				sessionId,
+				toolCall: {
+					toolCallId: "t_edit",
+					title: "Edit app.ts",
+					kind: "edit",
+					rawInput: { path: join(cwd, "app.ts") },
+					locations: [{ path: join(cwd, "app.ts") }],
+				},
+				options: [
+					{ optionId: "once", kind: "allow_once" },
+					{ optionId: "reject", kind: "reject_once" },
+				],
+			});
 		// FAKE_RESUME_CURL: the reopened session queries a host address first (#673 w26).
 		if (process.env.FAKE_RESUME_CURL) {
 			const command = "curl -s http://localhost:9090/api/v1/query?query=up";

@@ -124,6 +124,21 @@ describe("NewThread switched to another agent in place (#1239)", () => {
 		]);
 	});
 
+	it.each(
+		["antigravity", "opencode"].flatMap((agent) =>
+			(["supervised", "auto-edits", "auto", "full-access"] as const).map(
+				(level) => [agent, level] as const,
+			),
+		),
+	)("starts a thread on %s at the picked level %s", async (agent, level) => {
+		await draw(agent);
+		await act(async () => box?.onChoice({ accessLevel: level }));
+		expect(box?.choice.accessLevel).toBe(level);
+		await send();
+		const call = startThread.mock.calls[0]?.[0] ?? {};
+		expect([call.harness, call.accessLevel]).toEqual([agent, level]);
+	});
+
 	it("drops the previous agent's effort and speed when the box switches agent", async () => {
 		await draw("claude-code");
 		await act(async () => box?.onChoice({ effort: "high" }));

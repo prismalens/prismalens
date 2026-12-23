@@ -466,7 +466,7 @@ function Pickers() {
 				<Picker
 					label="Permission"
 					options={MODE_OPTIONS}
-					value="plan"
+					value="auto"
 					onChange={noop}
 					locked="Set when the run started"
 					testId="kit-picker-locked"

@@ -25,7 +25,7 @@ import { Ring } from "@/components/shared/Ring";
 import { clockNow, subscribeClock, useSecondClock } from "@/hooks/use-clock";
 import { formatElapsed } from "@/lib/format-time";
 import { seconds, type TranscriptItem } from "@/lib/investigation-events";
-import { plLabel } from "@/lib/pl-tools";
+import { plLabel, plSummary } from "@/lib/pl-tools";
 import { useRenderProbe } from "@/lib/render-probe";
 import { shortPath } from "@/lib/report-view";
 import { type AskRecord, refusedVerb } from "@/lib/run-asks";
@@ -396,7 +396,9 @@ export const WorkRow = memo(function WorkRow({
 	const finished = own.filter((s) => !running.includes(s));
 	const denied = asks.filter((a) => a?.state === "denied").length;
 	const broken = own.filter((s) => s.ok === false && !askOf(s));
-	const failed = broken.length;
+	const calls = items.filter((i) => i.kind === "gateway");
+	const failedCalls = calls.filter((c) => c.failed);
+	const failed = broken.length + failedCalls.length;
 	const lastBroken = broken.at(-1);
 	const card = (s: RunStep, nested = true, item?: ToolsItem) => (
 		<StepCard
@@ -493,7 +495,10 @@ export const WorkRow = memo(function WorkRow({
 		items
 			.flatMap((i) => (i.kind === "tools" && i.summary ? [i.summary] : []))
 			.map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-			.join(", ");
+			.join(", ") ||
+		(calls.length > 0
+			? `PrismaLens: ${plSummary(calls.map((c) => c.name))}`
+			: "");
 
 	// One thing done reads as itself: "Ran 1 command" would only hide it.
 	const parts = items.filter(
@@ -531,7 +536,13 @@ export const WorkRow = memo(function WorkRow({
 		<FailMark
 			n={failed}
 			fixed={didOf(done)?.fixed}
-			why={lastBroken?.output ? failLine(lastBroken.output) : null}
+			why={
+				lastBroken
+					? lastBroken.output
+						? failLine(lastBroken.output)
+						: null
+					: failedCalls.at(-1)?.outcome
+			}
 			onOpen={
 				lastBroken && steps.onToggle
 					? () => {
@@ -544,7 +555,9 @@ export const WorkRow = memo(function WorkRow({
 									?.scrollIntoView({ block: "nearest" }),
 							);
 						}
-					: undefined
+					: failedCalls.length > 0
+						? () => setExpanded(true)
+						: undefined
 			}
 		/>
 	);
@@ -576,6 +589,8 @@ export const WorkRow = memo(function WorkRow({
 				>
 					{live && !open ? (
 						<Ring className="size-3.5" />
+					) : own.length === 0 && calls.length > 0 ? (
+						<PlMark />
 					) : own.length === 0 && thoughts.length ? (
 						<Brain
 							aria-hidden

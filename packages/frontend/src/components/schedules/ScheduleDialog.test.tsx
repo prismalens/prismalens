@@ -47,11 +47,13 @@ vi.mock("@/components/agent/AgentControl", () => ({
 		model,
 		onPick,
 		level,
+		onLevel,
 	}: {
 		harness?: Agent;
 		model: string;
 		onPick: (agent: Agent, model: string) => void;
 		level: string;
+		onLevel: (level: string) => void;
 	}) => (
 		<>
 			<button
@@ -69,6 +71,14 @@ vi.mock("@/components/agent/AgentControl", () => ({
 				Claude Sonnet
 			</button>
 			<span data-testid="access-chip">{level}</span>
+			{["supervised", "auto-edits", "auto", "full-access"].map((l) => (
+				<button
+					key={l}
+					type="button"
+					data-testid={`level-${l}`}
+					onClick={() => onLevel(l)}
+				/>
+			))}
 		</>
 	),
 }));
@@ -260,6 +270,21 @@ describe("ScheduleDialog (#979)", () => {
 		await render({ copyOf: { ...source, catchUpMinutes: 60 } as Schedule });
 		expect(document.body.textContent).toContain("back within 1 hour.");
 	});
+
+	it.each(["supervised", "auto-edits", "auto", "full-access"])(
+		"saves the picked level %s and shows it",
+		async (level) => {
+			await render({ copyOf: source });
+			await act(async () =>
+				(q(`level-${level}`) as HTMLButtonElement | null)?.click(),
+			);
+			expect(q("access-chip")?.textContent).toBe(level);
+			await send();
+			expect(create).toHaveBeenCalledWith(
+				expect.objectContaining({ accessLevel: level }),
+			);
+		},
+	);
 
 	it("Duplicate keeps the source's Fast, and a schedule with no speed picked saves null", async () => {
 		await render({ copyOf: { ...source, fast: true } as Schedule });

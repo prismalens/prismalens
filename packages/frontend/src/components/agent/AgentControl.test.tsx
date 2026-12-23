@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { HarnessStatus } from "@prismalens/contracts";
-import { act, type ComponentProps } from "react";
+import { act, type ComponentProps, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
 	afterEach,
@@ -271,6 +271,77 @@ describe("the dialog", () => {
 		await act(async () => q("speed-fast")!.click());
 		expect(calls.onFast).not.toHaveBeenCalled();
 		// The shown level stands for the stored one that was lowered, so pressing it stores it.
+		await act(async () => q("access-level-supervised")!.click());
+		expect(calls.onLevel.mock.calls).toEqual([["supervised"]]);
+	});
+
+	const facts = { efforts: [], fast: null };
+	it.each([
+		[
+			"Antigravity",
+			make("antigravity", "Antigravity", facts, [
+				"default",
+				"accept-edits",
+				"auto",
+				"plan",
+			]),
+		],
+		["OpenCode", make("opencode", "OpenCode", facts, ["build", "plan"])],
+	])(
+		"offers every level on %s, whose levels share a mode, and names the one picked",
+		async (_label, harness) => {
+			function Held() {
+				const [level, setLevel] = useState<Props["level"]>("full-access");
+				return (
+					<AgentControl
+						harness={harness}
+						model="nova"
+						effort={null}
+						fast={null}
+						level={level}
+						onPick={() => {}}
+						onEffort={() => {}}
+						onFast={() => {}}
+						onLevel={setLevel}
+					/>
+				);
+			}
+			await act(async () =>
+				root.render(
+					<TooltipProvider>
+						<Held />
+					</TooltipProvider>,
+				),
+			);
+			await press("access-chip");
+			expect(off("access-menu")).toEqual([]);
+			const shown: unknown[] = [];
+			for (const id of ["supervised", "auto-edits", "auto", "full-access"]) {
+				await act(async () => q(`access-level-${id}`)!.click());
+				shown.push([label("access-chip"), checked("access-menu")]);
+			}
+			expect(shown).toEqual([
+				["Permission: Ask always", ["Ask always"]],
+				["Permission: Auto-accept edits", ["Auto-accept edits"]],
+				["Permission: Auto", ["Auto"]],
+				["Permission: Full access", ["Full access"]],
+			]);
+		},
+	);
+
+	it("stores Ask always when it is pressed on a control showing Auto-accept edits lowered to it", async () => {
+		const calls = await draw({
+			harness: make("claude-code", "Claude Code", facts, [
+				"default",
+				"bypassPermissions",
+			]),
+			level: "auto-edits",
+		});
+		expect(label("access-chip")).toBe(
+			"Permission: Ask always · Claude Code doesn't offer Auto-accept edits here",
+		);
+		await press("access-chip");
+		expect(checked("access-menu")).toEqual(["Ask always"]);
 		await act(async () => q("access-level-supervised")!.click());
 		expect(calls.onLevel.mock.calls).toEqual([["supervised"]]);
 	});

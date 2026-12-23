@@ -46,6 +46,8 @@ const h = vi.hoisted(() => ({
 	importResult: vi.fn(),
 	toast: vi.fn(),
 	accessLevels: {} as Record<string, string>,
+	/** More agents than the thread's own and Codex. */
+	agents: [] as object[],
 	asks: new Map<string, ThreadAsks["asks"]>(),
 	status: undefined as ThreadStatusInfo | undefined,
 	openSubagent: null as null | ((sessionId: string) => void),
@@ -217,6 +219,7 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 				models: { source: "harness", asOf: "", entries: [] },
 				checked: { outcome: "answers-acp" },
 			},
+			...h.agents,
 		],
 		effective: undefined,
 		model: "base-model",
@@ -630,6 +633,67 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 		} as Record<string, unknown>;
 		expect(sent).toEqual({ accessLevel: "full-access" });
 	});
+
+	it.each(
+		(
+			[
+				["antigravity", ["default", "accept-edits", "auto", "plan"]],
+				["opencode", ["build", "plan"]],
+			] as const
+		).flatMap(([agent, modes]) =>
+			(
+				[
+					["supervised", "Ask always"],
+					["auto-edits", "Auto-accept edits"],
+					["auto", "Auto"],
+					["full-access", "Full access"],
+				] as const
+			).map(([level, name]) => [agent, level, name, modes] as const),
+		),
+	)(
+		"on a finished %s thread sends a pick of %s and reads %s",
+		async (agent, level, name, modes) => {
+			const own = invState.investigation;
+			h.agents = [
+				{
+					id: agent,
+					label: "Its agent",
+					installed: true,
+					models: { source: "harness", asOf: "", entries: [] },
+					checked: {
+						outcome: "answers-acp",
+						modes: modes.map((id) => ({ id, name: id })),
+					},
+				},
+			];
+			try {
+				finished();
+				invState.investigation = { ...invState.investigation, harness: agent };
+				await render();
+				await act(async () => q("access-chip")?.click());
+				await act(async () => {
+					await vi.dynamicImportSettled();
+				});
+				await act(async () => q(`access-level-${level}`)?.click());
+				expect(q("access-chip")?.getAttribute("aria-label")).toBe(
+					`Permission: ${name}`,
+				);
+				const field = q("composer-input");
+				if (!field) throw new Error("no composer input");
+				await typeIn(field, "go on");
+				await act(async () => q("composer-send")?.click());
+				expect(sendMessage).toHaveBeenCalledTimes(1);
+				const options = sendMessage.mock.calls[0]?.[2] as {
+					fields?: { accessLevel?: string };
+					to?: { accessLevel?: string };
+				};
+				expect({ ...options.to, ...options.fields }.accessLevel).toBe(level);
+			} finally {
+				h.agents = [];
+				invState.investigation = own;
+			}
+		},
+	);
 
 	it("on a finished thread sends a Fast pick as fast true", async () => {
 		finished();

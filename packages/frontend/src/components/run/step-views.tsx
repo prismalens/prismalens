@@ -183,7 +183,7 @@ function numbered(text: string): { first: number; code: string } | null {
 	const code: string[] = [];
 	let first = 0;
 	for (const [i, line] of lines.entries()) {
-		const m = /^\s*(\d+)(?:\t|→)(.*)$/.exec(line);
+		const m = /^\s*(\d+)(?:\t|\u2192)(.*)$/.exec(line);
 		if (!m) return null;
 		if (i === 0) first = Number(m[1]);
 		else if (Number(m[1]) !== first + i) return null;
