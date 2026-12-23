@@ -82,12 +82,24 @@ export async function codexServedModels(
 	shown.username = shown.password = shown.search = shown.hash = "";
 	let why: string;
 	try {
-		const res = await fetch(url, {
+		const signal = AbortSignal.timeout(timeoutMs);
+		let res = await fetch(url, {
 			headers: provider.headers,
-			// A redirect would carry the provider's headers to another origin.
 			redirect: "manual",
-			signal: AbortSignal.timeout(timeoutMs),
+			signal,
 		});
+		// Follow redirects only within base_url's origin, so the provider's headers stay there.
+		for (let hop = 0; hop < 5 && res.status >= 300 && res.status < 400; hop++) {
+			const location = res.headers.get("location");
+			const next =
+				location && URL.canParse(location, url) ? new URL(location, url) : null;
+			if (next?.origin !== url.origin) break;
+			res = await fetch(next, {
+				headers: provider.headers,
+				redirect: "manual",
+				signal,
+			});
+		}
 		const body = res.ok ? await res.text() : "";
 		let ids: string[] | null = null;
 		try {

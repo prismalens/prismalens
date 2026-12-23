@@ -103,6 +103,25 @@ describe("Codex with a custom model_provider lists that provider's models", () =
 		expect(out?.note).toBe(`Codex's model provider mylab did not answer ${base}/models (HTTP 302), so these models may not be served there.`);
 	});
 
+	it("follows a same-origin redirect to the model list, keeping the provider header", async () => {
+		const hits: { url?: string; key?: string | string[] }[] = [];
+		server = createServer((req, res) => {
+			hits.push({ url: req.url, key: req.headers["x-team-key"] });
+			if (req.url === "/v1/models") return res.writeHead(302, { location: "/v2/models" }).end();
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify({ data: [{ id: "gpt-6.2-sol" }] }));
+		});
+		await new Promise<void>((ready) => server?.listen(0, "127.0.0.1", ready));
+		const base = `http://127.0.0.1:${(server?.address() as AddressInfo).port}/v1`;
+		config(`model_provider = "mylab"\n[model_providers.mylab]\nbase_url = "${base}"\nhttp_headers = { "x-team-key" = "secret-h" }\n`);
+		const out = await served(OFFERED, { CODEX_HOME: home }, null);
+		expect(hits).toEqual([
+			{ url: "/v1/models", key: "secret-h" },
+			{ url: "/v2/models", key: "secret-h" },
+		]);
+		expect(out).toEqual({ models: [{ id: "gpt-6.2-sol", name: "6.2 Sol" }] });
+	});
+
 	it("names the timeout when the endpoint stalls after its headers", async () => {
 		server = createServer((_req, res) => {
 			res.writeHead(200, { "content-type": "application/json" });
