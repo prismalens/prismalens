@@ -36,6 +36,10 @@ const api: ApiMap = {
 	"runWorkspaces.listForRun": { workspaces: [], canEdit: false },
 	"runWorkspaces.open": {},
 };
+vi.mock("@tanstack/react-router", async (original) => ({
+	...(await original<typeof import("@tanstack/react-router")>()),
+	useNavigate: () => vi.fn(),
+}));
 // The pane's steps render through the thread's own transcript; here, its prose is enough.
 vi.mock("@/components/investigation/Transcript", () => ({
 	Transcript: ({ items }: { items: TranscriptItem[] }) => (
