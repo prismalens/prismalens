@@ -226,9 +226,14 @@ test("a crash between output and commit leaves the committed prefix and Interrup
 		const { turnId, cause } = (await statusOf(page, id)) ?? {};
 		expect(turnId).toMatch(/^[0-9a-f-]{36}$/);
 		expect(cause).toBe("restart");
-		await expect(
-			page.getByRole("link", { name: /PrismaLens restarted mid-run/ }).first(),
-		).toBeVisible();
+		// The row says why under the pointer.
+		await page
+			.getByTestId("thread-row-wrap")
+			.filter({ has: page.locator(`[data-id="${id}"]`) })
+			.hover();
+		await expect(page.getByTestId("peek-why")).toContainText(
+			"PrismaLens restarted mid-run",
+		);
 
 		const resume = page.getByTestId("interrupted-dock-resume");
 		await expect(resume).toBeVisible({ timeout: 30_000 });
