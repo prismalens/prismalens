@@ -156,7 +156,7 @@ describe("spawnProgram rethrows everything else unchanged", () => {
 	it("refuses a bare command that is not on PATH with ENOENT, before anything starts", () => {
 		const f = fake("win32", null, null);
 		expect(() => spawnProgram("ghost", [], OPTS, f.impl)).toThrow(
-			expect.objectContaining({ code: "ENOENT", message: "spawn ghost ENOENT: not on PATH" }),
+			expect.objectContaining({ code: "ENOENT", message: "spawn ghost ENOENT" }),
 		);
 		expect(f.resolve).toHaveBeenCalledWith("ghost", OPTS);
 		expect(f.crossSpawn).not.toHaveBeenCalled();

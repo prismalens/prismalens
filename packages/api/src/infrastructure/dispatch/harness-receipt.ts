@@ -6,6 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { windowsProgram } from "@prismalens/agent-host/path-lookup";
 import { rmSync } from "@prismalens/config/held-files";
 import * as clock from "../../core/clock.js";
 import { isProcessAlive, signalProcess } from "./process-signals.js";
@@ -215,7 +216,7 @@ export async function endLeftovers(
 
 /** POSIX: the pids in process group `pgid`. */
 function groupMembers(pgid: number): number[] {
-	const out = spawnSync("ps", ["-A", "-o", "pid=,pgid="], {
+	const out = spawnSync("/bin/ps", ["-A", "-o", "pid=,pgid="], {
 		windowsHide: true,
 		encoding: "utf8",
 		timeout: SYNC_PROBE_TIMEOUT_MS,
@@ -458,10 +459,14 @@ export function osHost(): ProcessHost {
 			try {
 				if (group) signalProcess(-pid, "SIGKILL");
 				else
-					return promisify(execFile)("taskkill", ["/PID", String(pid), "/F"], {
-						windowsHide: true,
-						timeout: 10_000,
-					}).then(
+					return promisify(execFile)(
+						windowsProgram("System32", "taskkill.exe"),
+						["/PID", String(pid), "/F"],
+						{
+							windowsHide: true,
+							timeout: 10_000,
+						},
+					).then(
 						() => {},
 						() => {},
 					);
@@ -497,7 +502,7 @@ function linuxStartOf(pid: number): number | null {
 
 function psStartOf(pid: number): number | null {
 	// Bounded well under the lease transaction's limit: containment runs inside it.
-	const out = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+	const out = spawnSync("/bin/ps", ["-o", "lstart=", "-p", String(pid)], {
 		windowsHide: true,
 		encoding: "utf8",
 		timeout: SYNC_PROBE_TIMEOUT_MS,
@@ -514,7 +519,7 @@ function bootId(): string | null {
 	try {
 		if (process.platform === "linux")
 			return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
-		const out = spawnSync("sysctl", ["-n", "kern.boottime"], {
+		const out = spawnSync("/usr/sbin/sysctl", ["-n", "kern.boottime"], {
 			windowsHide: true,
 			encoding: "utf8",
 			timeout: SYNC_PROBE_TIMEOUT_MS,

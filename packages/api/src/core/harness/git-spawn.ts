@@ -4,6 +4,12 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
+import {
+	forgetProgram,
+	pathOf,
+	programOnPath,
+	windowsProgram,
+} from "@prismalens/agent-host/path-lookup";
 import { homeTree } from "@prismalens/config";
 import { signalProcess } from "../../infrastructure/dispatch/process-signals.js";
 import * as clock from "../clock.js";
@@ -73,7 +79,12 @@ export function spawnGit(
 ): Promise<GitOutput> {
 	opts.signal?.throwIfAborted();
 	const group = process.platform !== "win32";
-	const child = spawn("git", args, {
+	// git by its full path from PATH; a bare name would also run a git in the folder it works in.
+	const git =
+		programOnPath("git", pathOf(opts.env)) ??
+		(opts.cwd && !existsSync(opts.cwd) ? "git" : null);
+	if (!git) return Promise.reject(new GitMissingError());
+	const child = spawn(git, args, {
 		windowsHide: true,
 		cwd: opts.cwd,
 		env: opts.env,
@@ -88,7 +99,7 @@ export function spawnGit(
 				if (child.exitCode !== null || child.signalCode !== null) return;
 				// In the background: a synchronous taskkill held the API's event loop for seconds.
 				const killer = spawn(
-					"taskkill",
+					windowsProgram("System32", "taskkill.exe"),
 					["/pid", String(child.pid), "/T", "/F"],
 					{ stdio: "ignore", windowsHide: true },
 				);
@@ -155,6 +166,8 @@ export function spawnGit(
 		};
 		child.on("error", (err) => {
 			done();
+			if ((err as NodeJS.ErrnoException).code === "ENOENT")
+				forgetProgram("git", pathOf(opts.env));
 			// A missing cwd is ENOENT too; only an existing one means git itself is missing.
 			const missing =
 				(err as NodeJS.ErrnoException).code === "ENOENT" &&

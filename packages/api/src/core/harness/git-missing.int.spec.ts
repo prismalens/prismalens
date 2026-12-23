@@ -48,16 +48,19 @@ describe("no git on the PATH (#1024)", () => {
 });
 
 describe("git runs from PATH, never from the folder it works in", () => {
-	// Node's own Windows lookup leaves out the working folder; this holds it to that.
 	it.runIf(process.platform === "win32")("runs the installed git, not a git.exe in the working folder or the current folder", async () => {
 		copyFileSync(process.execPath, join(dir, "git.exe"));
 		const startedIn = process.cwd();
+		// A shell with this set hides the folder lookup; a person's app runs without it.
+		const hiding = process.env.NoDefaultCurrentDirectoryInExePath;
+		delete process.env.NoDefaultCurrentDirectoryInExePath;
 		process.chdir(dir);
 		try {
 			const out = await spawnGit(["--version"], { cwd: dir, env: process.env as Record<string, string>, timeoutMs: 5_000 });
 			expect(out.stdout).toMatch(/^git version \d/);
 		} finally {
 			process.chdir(startedIn);
+			if (hiding !== undefined) process.env.NoDefaultCurrentDirectoryInExePath = hiding;
 		}
 	});
 });

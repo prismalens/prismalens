@@ -16,6 +16,7 @@ import {
 	runDiagnostics,
 	type VersionRun,
 } from "@prismalens/config";
+import { programOnPath } from "@prismalens/config/harness-selection";
 import { defineCommand } from "citty";
 import consola from "consola";
 import { cliVersion } from "../version.js";
@@ -46,7 +47,10 @@ function toCheck(d: DiagnosticCheck): Check {
 type GitRun = DiagnosticGitRun;
 
 const runGit: GitRun = (args) => {
-	const r = spawnSync("git", args, {
+	const git = programOnPath("git");
+	if (!git)
+		return { status: null, stdout: "", error: new Error("git is not on PATH") };
+	const r = spawnSync(git, args, {
 		windowsHide: true,
 		encoding: "utf8",
 		timeout: 5_000,

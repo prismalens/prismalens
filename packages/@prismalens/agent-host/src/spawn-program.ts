@@ -6,7 +6,7 @@ import { spawn as nodeSpawn } from "node:child_process";
 import { isAbsolute, resolve } from "node:path";
 import { spawn as crossSpawn } from "cross-spawn";
 import { AgentHostError } from "./errors.js";
-import { findOnPath, pathOf } from "./path-lookup.js";
+import { findOnPath, notOnPath, pathOf } from "./path-lookup.js";
 
 const CMD_META = /[\^%]/;
 const DIRECT_EXE = /\.(?:com|exe)$/i;
@@ -58,10 +58,7 @@ export function spawnProgram(
 	// A bare command runs from PATH only; left to the OS, the run's own folder is searched first.
 	const bare = !/[\\/]/.test(command);
 	const found = bare ? impl.resolve(command, options) : command;
-	if (!found)
-		throw Object.assign(new Error(`spawn ${command} ENOENT: not on PATH`), {
-			code: "ENOENT",
-		});
+	if (!found) throw notOnPath(command);
 	try {
 		return impl.crossSpawn(found, args, options);
 	} catch (err) {

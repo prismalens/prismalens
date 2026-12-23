@@ -10,6 +10,13 @@ import {
 import { delimiter, join, resolve } from "node:path";
 import { shippedAdapter, shippedVersion } from "@prismalens/agent-adapters";
 import { searchDirs } from "@prismalens/agent-host/path-lookup";
+
+export {
+	pathOf,
+	programOnPath,
+	windowsProgram,
+} from "@prismalens/agent-host/path-lookup";
+
 import {
 	type ComponentId,
 	HARNESS_AUTO_ORDER,

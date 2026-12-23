@@ -24,7 +24,7 @@ function program(dir: string, word: string): string {
 
 function run(command: string, cwd: string, PATH: string): Promise<string> {
 	return new Promise((resolve, reject) => {
-		const child = spawnProgram(command, [], { cwd, env: { ...process.env, PATH, Path: PATH }, stdio: ["ignore", "pipe", "ignore"] });
+		const child = spawnProgram(command, [], { cwd, env: { ...process.env, PATH, Path: PATH, NoDefaultCurrentDirectoryInExePath: undefined }, stdio: ["ignore", "pipe", "ignore"] });
 		let out = "";
 		child.stdout?.on("data", (c: Buffer) => (out += c.toString()));
 		child.once("error", reject);
@@ -37,8 +37,11 @@ let here: string;
 let onPath: string;
 let real: string;
 const startedIn = process.cwd();
+// A shell with this set hides the current-folder lookup these tests guard; a person's app runs without it.
+const hiding = process.env.NoDefaultCurrentDirectoryInExePath;
 
 beforeEach(() => {
+	delete process.env.NoDefaultCurrentDirectoryInExePath;
 	root = realpathSync(mkdtempSync(join(tmpdir(), "pl-lookup-")));
 	here = join(root, "repo");
 	onPath = join(root, "bin");
@@ -49,6 +52,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	if (hiding !== undefined) process.env.NoDefaultCurrentDirectoryInExePath = hiding;
 	process.chdir(startedIn);
 	rmSync(root, { recursive: true, force: true });
 });
