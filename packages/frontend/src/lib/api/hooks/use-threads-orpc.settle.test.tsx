@@ -28,14 +28,16 @@ it("a Settle hands back the states for Undo while the thread list is still reloa
 			},
 		},
 	);
-	await vi.waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+	await act(() =>
+		vi.waitFor(() => expect(result.current.list.isSuccess).toBe(true)),
+	);
 	const onSuccess = vi.fn();
 
 	await act(async () =>
 		result.current.settle.mutate({ id: "t1", settled: true }, { onSuccess }),
 	);
 
-	await vi.waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+	await act(() => vi.waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1)));
 	expect(onSuccess.mock.calls[0]?.[0]).toEqual({ ids: ["t1"], previous });
 	expect(lists).toHaveBeenCalledTimes(2);
 });
