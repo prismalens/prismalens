@@ -7,6 +7,7 @@ import type { CreatePr } from "@prismalens/contracts";
 import {
 	CRON_USER_QUIET_DAYS,
 	isWorkflowLive,
+	type PrFinishInput,
 	type PullRequest,
 	RunWorkspaceSchema,
 } from "@prismalens/contracts";
@@ -17,6 +18,7 @@ import {
 	type EventBus,
 } from "../../infrastructure/dispatch/event-bus.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { within } from "../../shared/utils/within.js";
 import type {
 	OpenPins,
 	PrUpdate,
@@ -27,16 +29,19 @@ import {
 	completedTurn,
 	queueRevert,
 	revertCompleted,
+	undoFacts,
 } from "../investigations/turn-revert.js";
 import { WakesService } from "../wakes/wakes.service.js";
 import { GitActionsService } from "./git-actions.service.js";
 import { lastPersonMessageAt, personSilent } from "./person-clock.js";
+import { FACTS_MS, finishAction } from "./pr-ask.js";
 import {
 	PrSubscriptionsService,
 	type SubscribeInput,
 	type ToolAnswer,
 } from "./pr-subscriptions/pr-subscriptions.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
+import { readThreadContextSettings } from "./thread-context-settings.js";
 import { tryExclusive } from "./thread-gate.js";
 import { recordWatchEvent } from "./watch-events.js";
 
@@ -70,14 +75,14 @@ export class ThreadWatchesService implements WatchesData {
 		return (await this.gitActions?.supported(id, repos)) ?? false;
 	}
 	async toOpen(id: string, input: CreatePr) {
-		const pins = (await this.gitActions?.toOpen(id, input)) ?? {
+		const open = (await this.gitActions?.toOpen(id, input)) ?? {
 			message: "Git actions unavailable.",
 		};
-		return "commit" in pins
-			? pins
+		return "pins" in open
+			? open
 			: ({
 					error: "invalid_input",
-					message: pins.message,
+					message: open.message,
 					next: "Correct the problem and retry.",
 				} as const);
 	}
@@ -109,7 +114,15 @@ export class ThreadWatchesService implements WatchesData {
 
 	async toUndo(id: string, turn?: number) {
 		const found = await completedTurn(id, turn);
-		return "error" in found ? found : { turn: found.turn };
+		if ("error" in found) return found;
+		const facts = await within(
+			FACTS_MS,
+			undoFacts(id, found.active.ws, found.turn),
+		);
+		return {
+			turn: found.turn,
+			action: { kind: "undo_turn" as const, ...facts },
+		};
 	}
 
 	async undoTurn(id: string, turn: number): Promise<ToolAnswer> {
@@ -158,15 +171,26 @@ export class ThreadWatchesService implements WatchesData {
 		}
 	}
 
-	async toFinish(id: string, prId: string) {
-		const pr = await this.prs.one(id, prId);
-		return pr
-			? { repo: pr.repo, number: pr.number }
-			: ({
-					error: "not_found",
-					message: "Pull request not found.",
-					next: "Link it with pl_pr_link.",
-				} as const);
+	async toFinish(id: string, input: Omit<PrFinishInput, "id">) {
+		const { prId } = input;
+		const follows = (await readThreadContextSettings(this.prisma)).prStatus;
+		const now = follows
+			? await within(FACTS_MS, this.prs.refreshOne(id, prId))
+			: null;
+		const pr = now ?? (await this.prs.one(id, prId));
+		if (!pr)
+			return {
+				error: "not_found",
+				message: "Pull request not found.",
+				next: "Link it with pl_pr_link.",
+			} as const;
+		// After the refresh: files are kept by the commit it stored.
+		const files = follows
+			? await within(FACTS_MS, this.prs.files(id, prId))
+			: null;
+		return {
+			action: finishAction(pr, input, { live: !!now && !now.stale, files }),
+		};
 	}
 
 	async wakeup(

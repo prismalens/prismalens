@@ -157,6 +157,7 @@ export async function readGithub(
 					...(p.auto_merge !== undefined
 						? { autoMerge: p.auto_merge !== null }
 						: {}),
+					...(typeof p.commits === "number" ? { commits: p.commits } : {}),
 					...(str(p.mergeable_state)
 						? { hostReason: String(p.mergeable_state).slice(0, 300) }
 						: {}),

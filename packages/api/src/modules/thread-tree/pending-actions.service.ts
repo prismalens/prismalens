@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
+	type AskAction,
 	type AskAnswer,
 	type AskPermission,
 	LIVE_WORKFLOW_STATUSES,
@@ -41,7 +42,11 @@ export interface ActExecutor {
 	/** The action already took effect: a run resumed after a crash skips `check`, which its own effect would fail. */
 	already?(callerId: string, args: unknown, actionId: string): Promise<boolean>;
 	/** The card: what the user approves. */
-	describe(args: unknown): { title: string; detail: string };
+	describe(args: unknown): {
+		title: string;
+		detail?: string;
+		action?: AskAction;
+	};
 	/** One line for the agent once the action ran. */
 	done(args: unknown, value: unknown): string;
 }
@@ -171,7 +176,12 @@ export class PendingActionsService {
 				const was = JSON.parse(row.args) as LevelArgs;
 				if (JSON.stringify(was.input) !== JSON.stringify(call.args.input))
 					continue;
-				if (row.args === JSON.stringify(call.args)) return this.answerFor(row);
+				// The pins decide: a fact on the card, such as a check that ended, asks nothing new.
+				if (
+					JSON.stringify(was.asked.pins) ===
+					JSON.stringify(call.args.asked.pins)
+				)
+					return this.answerFor(row);
 				await this.withdraw(row);
 			}
 			return this.openCard(
@@ -186,7 +196,9 @@ export class PendingActionsService {
 				this.asks,
 				{
 					why: call.why,
-					input: JSON.stringify(call.args.input).slice(0, 4000),
+					...(call.args.asked.action
+						? {}
+						: { input: JSON.stringify(call.args.input).slice(0, 4000) }),
 					options: [ALLOW_ONCE, DENY],
 				},
 			);
@@ -210,7 +222,11 @@ export class PendingActionsService {
 				source: { kind: "tool", tool: call.tool, requestId: call.requestId },
 				title: card.title,
 				detail: card.detail,
-				permission: { toolKind: "act", ...permission },
+				permission: {
+					toolKind: "act",
+					...permission,
+					...(card.action ? { action: card.action } : {}),
+				},
 			})
 			.catch(async (e: unknown) => {
 				if (!(e instanceof AskConflict)) throw e;

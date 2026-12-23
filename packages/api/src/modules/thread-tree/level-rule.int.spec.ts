@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import type { AccessLevel } from "@prismalens/config/harness";
-import type { AskAnswer, PendingAsk } from "@prismalens/contracts";
+import type { AskAction, AskAnswer, PendingAsk } from "@prismalens/contracts";
 import { levelPolicy } from "@prismalens/engine";
 import { resultValue } from "@prismalens/integrations/harness";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -52,6 +52,15 @@ const MERGE = {
 };
 const OPEN = { title: "Fix the pool", body: "", base: "main", head: "feat", labels: [] };
 
+const WHERE = { host: "github", repository: "acme/shop", head: "feat", base: "main" } as const;
+const REQUEST = { ...WHERE, number: 7, url: "https://github.com/acme/shop/pull/7", title: "Fix the pool" } as const;
+const FACTS: Record<string, AskAction> = {
+	merge: { kind: "merge", ...REQUEST, method: "squash" },
+	enable: { kind: "auto_merge_on", ...REQUEST, method: "squash" },
+	open: { kind: "open_pr", ...WHERE, title: "Fix the pool", commits: 4 },
+	undo: { kind: "undo_turn", turn: 2, changes: { total: 1, additions: 3, deletions: 1, files: [{ path: "a.ts", additions: 3, deletions: 1 }] } },
+};
+
 /** What reached git or the host: one line per action that really ran. */
 const ran: [string, ...unknown[]][] = [];
 /** The branch's newest commit, as git would say now. */
@@ -62,7 +71,7 @@ const watches = {
 	toOpen: vi.fn(async (_id: string, input: { head: string }) =>
 		input.head === "gone"
 			? ({ error: "invalid_input", message: "The checked-out branch changed. Review it again.", next: "Correct the problem and retry." } as const)
-			: ({ commit: tip, destination: "github.com/acme/shop" }),
+			: ({ pins: { commit: tip, destination: "github.com/acme/shop" }, action: FACTS.open }),
 	),
 	createPr: vi.fn(async (_id: string, input: unknown, _signal: AbortSignal, approved?: { commit: string; destination: string }) => {
 		if (approved && approved.commit !== tip)
@@ -70,12 +79,12 @@ const watches = {
 		ran.push(["open", input]);
 		return { message: "Opened https://github.com/acme/shop/pull/7", url: "https://github.com/acme/shop/pull/7" };
 	}),
-	toFinish: vi.fn(async () => ({ repo: "acme/shop", number: 7 })),
+	toFinish: vi.fn(async (_id: string, input: { action: string }) => ({ action: FACTS[input.action] })),
 	finish: vi.fn(async (_id: string, input: unknown) => {
 		ran.push(["finish", input]);
 		return { value: { state: "confirmed" } };
 	}),
-	toUndo: vi.fn(async (_id: string, turn?: number) => ({ turn: turn ?? 3 })),
+	toUndo: vi.fn(async (_id: string, turn?: number) => ({ turn: turn ?? 3, action: FACTS.undo })),
 	undoTurn: vi.fn(async (_id: string, turn: number) => {
 		ran.push(["undo", turn]);
 		return { value: { turn, message: "Undid 1 file from turn 3." } };
@@ -95,32 +104,32 @@ const ACTIONS = [
 		tool: "pl_pr_finish",
 		args: MERGE,
 		ran: ["finish", MERGE],
-		title: "Merge for acme/shop #7",
-		detail: "aaaaaaaa into main as alice. Method: squash. The host checks the revision. The target branch can still change before the merge.",
+		title: "Merge PR #7",
+		action: FACTS.merge,
 	},
 	{
 		does: "turn on auto-merge",
 		tool: "pl_pr_finish",
 		args: { ...MERGE, action: "enable" },
 		ran: ["finish", { ...MERGE, action: "enable" }],
-		title: "Enable auto-merge for acme/shop #7",
-		detail: "aaaaaaaa into main as alice. Method: squash. The host will merge when its requirements pass. The target branch can still change.",
+		title: "Turn on auto-merge for PR #7",
+		action: FACTS.enable,
 	},
 	{
 		does: "push and open a pull request",
 		tool: "pl_pr_create",
 		args: { title: "Fix the pool", base: "main", head: "feat" },
 		ran: ["open", OPEN],
-		title: "Create a pull request: Fix the pool",
-		detail: "aaaaaaaa on feat into main at github.com/acme/shop",
+		title: "Open PR: Fix the pool",
+		action: FACTS.open,
 	},
 	{
 		does: "undo a turn",
 		tool: "pl_turn_revert",
 		args: { turn: 3 },
 		ran: ["undo", 3],
-		title: "Undo a turn",
-		detail: "Turn 3's file changes in every repository",
+		title: "Undo turn 2",
+		action: FACTS.undo,
 	},
 ] as const;
 /** A call reaches the gateway through the agent's own prompt or straight: the thread's level decides both. */
@@ -291,17 +300,17 @@ describe.each(AGENTS)("$agent, through its own prompt: $prompted", ({ agent, pro
 			expect(out).toMatchObject({ isError: false, body: { status: "pending_approval" } });
 			const open = await cards(id);
 			expect([...own, ...open.map((c) => c.title)]).toEqual([action.title]);
-			expect(open[0]).toMatchObject({
-				kind: "permission",
-				source: { kind: "tool", tool: action.tool },
-				detail: action.detail,
-				permission: {
+			expect(open[0]).toMatchObject({ kind: "permission", source: { kind: "tool", tool: action.tool } });
+			// The whole of it: no commit, account or raw input reaches the card.
+			expect(open[0]).not.toHaveProperty("detail");
+			expect(open[0]?.permission).toEqual({
+					toolKind: "act",
+					action: action.action,
 					why: { supervised: "level", "auto-edits": "not_an_edit", auto: "auto_passed_on" }[level as "auto"],
 					options: [
 						{ optionId: "allow", name: "Allow once", kind: "allow_once" },
 						{ optionId: "deny", name: "Deny", kind: "reject_once" },
 					],
-				},
 			});
 
 			await answer(id, "approve");
@@ -458,13 +467,28 @@ describe("the card", () => {
 		expect([b, c]).toEqual([a, a]);
 	});
 
+	it("stays the same card when only a fact on it changed, such as a check that finished", async () => {
+		const id = await thread("supervised");
+		const { call } = await run(id, direct);
+		const checks = (running: number) => ({ total: 2, failed: 0, running, passed: 2 - running, failing: [] });
+		watches.toFinish.mockResolvedValueOnce({ action: { ...FACTS.merge, checks: checks(1) } as AskAction });
+		const first = await call("pl_pr_finish", MERGE);
+		const [card] = await cards(id);
+		watches.toFinish.mockResolvedValueOnce({ action: { ...FACTS.merge, checks: checks(0) } as AskAction });
+		expect(await call("pl_pr_finish", MERGE)).toEqual(first);
+		expect((await cards(id)).map((c) => c.askId)).toEqual([card?.askId]);
+	});
+
 	it("is replaced when the branch has a newer commit, and Allow opens that one", async () => {
 		const id = await thread("supervised");
 		const { call } = await run(id, direct);
 		await call("pl_pr_create", OPEN);
+		const [old] = await cards(id);
 		tip = "b".repeat(40);
 		await call("pl_pr_create", OPEN);
-		expect((await cards(id)).map((c) => c.detail)).toEqual(["bbbbbbbb on feat into main at github.com/acme/shop"]);
+		const open = await cards(id);
+		expect(open).toHaveLength(1);
+		expect(open[0]?.askId).not.toBe(old?.askId);
 		await answer(id, "approve");
 		expect(ran).toEqual([["open", OPEN]]);
 	});

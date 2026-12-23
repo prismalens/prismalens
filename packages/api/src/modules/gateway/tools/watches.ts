@@ -2,6 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	type AskAction,
+	askActionTitle,
 	type CreatePr,
 	CreatePrSchema,
 	type GitResult,
@@ -16,9 +18,9 @@ import {
 	PrSubscriptionFilterSchema,
 	type PrSubscriptionSpecInput,
 	type PullRequest,
-	prFinishWords,
 } from "@prismalens/contracts";
 import {
+	type AskedCall,
 	defineHarnessTool,
 	fail,
 	type HarnessTool,
@@ -47,6 +49,7 @@ export type SubscriptionAnswer =
 type Refused = Extract<SubscriptionAnswer, { error: unknown }>;
 /** The commit and repository an approved pull request is held to. */
 export type OpenPins = { commit: string; destination: string };
+export type ToOpen = { pins: OpenPins; action: AskAction };
 
 export interface SubscribeArgs {
 	pr: string;
@@ -78,14 +81,17 @@ export interface WatchesData {
 		id: string,
 		input: Omit<PrFinishInput, "id">,
 	): Promise<SubscriptionAnswer>;
-	/** Which pull request a finish is about, for the card. */
+	/** What a finish would do, for the card. */
 	toFinish?(
 		id: string,
-		prId: string,
-	): Promise<Pick<PullRequest, "repo" | "number"> | Refused>;
+		input: Omit<PrFinishInput, "id">,
+	): Promise<{ action: AskAction } | Refused>;
 	queueRevert?(id: string, turn?: number): Promise<SubscriptionAnswer>;
 	/** The completed turn an undo means, named before anyone is asked. */
-	toUndo?(id: string, turn?: number): Promise<{ turn: number } | Refused>;
+	toUndo?(
+		id: string,
+		turn?: number,
+	): Promise<{ turn: number; action: AskAction } | Refused>;
 	/** An undo the person allowed: now, or when the turn that runs ends. */
 	undoTurn?(id: string, turn: number): Promise<SubscriptionAnswer>;
 	supportsPr?(
@@ -93,7 +99,7 @@ export interface WatchesData {
 		repos?: import("@prismalens/contracts").RunWorkspace["repos"],
 	): Promise<boolean>;
 	/** What a pull request would push and where, read before anyone is asked. */
-	toOpen?(id: string, input: CreatePr): Promise<OpenPins | Refused>;
+	toOpen?(id: string, input: CreatePr): Promise<ToOpen | Refused>;
 	createPr?(
 		id: string,
 		input: CreatePr,
@@ -124,6 +130,11 @@ const PR_REF = z.string().trim().min(1).max(2_000);
 const refusal = (r: Refused) => fail(r.error, r.message, r.next);
 const answered = (r: SubscriptionAnswer) =>
 	"error" in r ? refusal(r) : { value: r.value };
+const card = (action: AskAction, pins?: Record<string, string>): AskedCall => ({
+	title: askActionTitle(action),
+	action,
+	...(pins ? { pins } : {}),
+});
 const NO_SNAPSHOTS = {
 	error: "disabled",
 	message: "Turn snapshots unavailable.",
@@ -172,11 +183,7 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 			askFirst: async ({ turn }, ctx) => {
 				const r = (await data.toUndo?.(ctx.runId, turn)) ?? NO_SNAPSHOTS;
 				if ("error" in r) return refusal(r);
-				return {
-					title: "Undo a turn",
-					detail: `Turn ${r.turn}'s file changes in every repository`,
-					pins: { turn: String(r.turn) },
-				};
+				return card(r.action, { turn: String(r.turn) });
 			},
 			done: (value) => (value as { message: string }).message,
 			run: async ({ turn }, ctx) =>
@@ -194,11 +201,7 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 			askFirst: async (input, ctx) => {
 				const r = (await data.toOpen?.(ctx.runId, input)) ?? NO_GIT_ACTIONS;
 				if ("error" in r) return refusal(r);
-				return {
-					title: `Create a pull request: ${input.title}`,
-					detail: `${r.commit.slice(0, 8)} on ${input.head} into ${input.base} at ${r.destination}`,
-					pins: { ...r },
-				};
+				return card(r.action, r.pins);
 			},
 			done: (value) => (value as GitResult).message,
 			run: async (input, ctx) => {
@@ -237,9 +240,8 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 			serves: attended,
 			input: PrFinishInputSchema.omit({ id: true }),
 			askFirst: async (input, ctx) => {
-				const pr =
-					(await data.toFinish?.(ctx.runId, input.prId)) ?? NO_PR_ACTIONS;
-				return "error" in pr ? refusal(pr) : prFinishWords(pr, input);
+				const r = (await data.toFinish?.(ctx.runId, input)) ?? NO_PR_ACTIONS;
+				return "error" in r ? refusal(r) : card(r.action);
 			},
 			done: (value) =>
 				(value as { state: string }).state === "confirmed"

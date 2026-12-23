@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	PR_FINISH_LABEL,
-	type PrFinishInput,
-	prFinishActions,
-	prFinishWords,
-} from "@prismalens/contracts";
+import { type PrFinishInput, prFinishActions } from "@prismalens/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Confirm } from "@/components/shared/Confirm";
@@ -20,6 +15,13 @@ import {
 } from "@/components/ui/select";
 import { orpc } from "@/lib/api/orpc-client";
 import type { PullRequestView } from "./PullRequests";
+
+const labels = {
+	merge: "Merge",
+	enable: "Enable auto-merge",
+	disable: "Disable auto-merge",
+	ready: "Ready for review",
+};
 
 export function PrFinish({
 	pr,
@@ -66,13 +68,6 @@ export function PrFinish({
 	const selected =
 		pending?.method ?? (methods.includes(method) ? method : methods[0]);
 	if (selecting && !selected) return null;
-	const words = prFinishWords(pr, {
-		action,
-		method: selected ?? "merge",
-		headSha,
-		baseRef,
-		account,
-	});
 	const uncertain = write.data?.state === "uncertain";
 	const submit = async () => {
 		if (!pending) return;
@@ -122,7 +117,7 @@ export function PrFinish({
 					})
 				}
 			>
-				{PR_FINISH_LABEL[action]}
+				{labels[action]}
 			</Button>
 			<Confirm
 				open={!!key}
@@ -133,9 +128,21 @@ export function PrFinish({
 					}
 				}}
 				tone="plain"
-				title={`${words.title}?`}
-				description={words.detail}
-				confirmLabel={uncertain ? "Check result" : PR_FINISH_LABEL[action]}
+				title={labels[action] + " for " + pr.repo + " #" + pr.number + "?"}
+				description={
+					<>
+						{headSha.slice(0, 8)} into {baseRef} as {account}.{" "}
+						{selecting ? "Method: " + selected + ". " : ""}
+						{action === "enable"
+							? "The host will merge when its requirements pass. The target branch can still change."
+							: action === "merge"
+								? "The host checks the revision. The target branch can still change before the merge."
+								: action === "disable"
+									? "The host will stop waiting to merge."
+									: "Reviewers can review this change."}
+					</>
+				}
+				confirmLabel={uncertain ? "Check result" : labels[action]}
 				onConfirm={submit}
 				testId="pr-finish"
 			/>

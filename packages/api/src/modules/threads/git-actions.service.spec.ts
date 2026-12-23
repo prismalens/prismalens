@@ -485,8 +485,16 @@ describe("GitActionsService: an agent's pull request the user was asked about", 
 	const APPROVED: GitCommand = { ...CREATE_PR, expectedHead: "abc123", expectedDestination: DESTINATION };
 	const input = { title: "Fix pool", body: "", base: "main", head: "feat", labels: [] };
 
-	it("toOpen names the commit and the repository it would push to", async () => {
-		expect(await harness().service.toOpen(ID, input)).toEqual({ commit: "abc123", destination: DESTINATION });
+	const action = { kind: "open_pr", host: "github", repository: "acme/shop", repositoryUrl: "https://github.com/acme/shop", title: "Fix pool", head: "feat", base: "main" };
+	it("toOpen names the commit and the repository it would push to, and leaves out counts git did not give", async () => {
+		expect(await harness().service.toOpen(ID, input)).toEqual({ pins: { commit: "abc123", destination: DESTINATION }, action });
+	});
+
+	it("toOpen on GitLab names the project and its host", async () => {
+		expect(await harness({ url: "git@gitlab.com:acme/team/shop.git" }).service.toOpen(ID, input)).toEqual({
+			pins: { commit: "abc123", destination: "gitlab.com/acme/team/shop" },
+			action: { ...action, host: "gitlab", repository: "acme/team/shop", repositoryUrl: "https://gitlab.com/acme/team/shop" },
+		});
 	});
 
 	it.each([

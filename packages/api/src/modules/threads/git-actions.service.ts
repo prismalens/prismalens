@@ -2,10 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
+import { codeHostNamed, memberOf } from "@prismalens/config/code-hosts";
 import {
 	type CreatePr,
 	type GitCommand,
 	type GitResult,
+	PrHostSchema,
 	type RunWorkspaceRepo,
 	RunWorkspaceSchema,
 } from "@prismalens/contracts";
@@ -19,9 +21,12 @@ import {
 	holdConversion,
 } from "../../infrastructure/dispatch/folder-lock.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { within } from "../../shared/utils/within.js";
+import type { ToOpen } from "../gateway/tools/watches.js";
 import { originOf, supported } from "../integrations/git-access.js";
 import { GitCredentialService } from "../integrations/git-credential.service.js";
 import { forgetGitState } from "../investigations/git-state.js";
+import { branchFacts } from "./branch-facts.js";
 import {
 	CreateUnconfirmed,
 	fetchBranch,
@@ -43,6 +48,7 @@ import {
 	localGit,
 	mergeBase,
 } from "./git-local.js";
+import { FACTS_MS } from "./pr-ask.js";
 import { destinationOf, remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import {
@@ -127,24 +133,41 @@ export class GitActionsService {
 		);
 	}
 
-	/** The commit and repository a pull request would push now, so an approval names both. */
+	/** The commit and repository a pull request would push now, which an approval is held to, and what its card shows. */
 	async toOpen(
 		id: string,
 		input: CreatePr,
-	): Promise<{ commit: string; destination: string } | { message: string }> {
+	): Promise<ToOpen | { message: string }> {
 		try {
 			const repo = pick((await this.workspace(id)).repos, input.repository);
 			if (typeof repo === "string") return { message: repo };
 			const url = await urlOf(repo);
 			const remote = remoteOf("", url);
 			if (!remote || !supported(url)) return { message: noRemote };
-			const [commit, branch] = await Promise.all([
+			const [tip, branch] = await Promise.all([
 				localGit(repo.dir, ["rev-parse", "--verify", "HEAD"]),
 				localGit(repo.dir, ["branch", "--show-current"]),
 			]);
 			if (branch.trim() !== input.head) return { message: branchChanged };
 			if (input.head === input.base) return { message: sameBranch };
-			return { commit: commit.trim(), destination: destinationOf(remote) };
+			const commit = tip.trim();
+			const host = codeHostNamed(remote.host);
+			return {
+				pins: { commit, destination: destinationOf(remote) },
+				action: {
+					kind: "open_pr",
+					host: PrHostSchema.safeParse(host && memberOf(host)).data ?? "other",
+					repository: remote.repo,
+					repositoryUrl: `https://${remote.host}/${remote.repo}`,
+					title: input.title,
+					head: input.head,
+					base: input.base,
+					...(await within(
+						FACTS_MS,
+						branchFacts(repo.dir, commit, input.base),
+					)),
+				},
+			};
 		} catch (e) {
 			return { message: reasonOf(e) };
 		}
