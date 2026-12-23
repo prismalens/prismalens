@@ -2110,6 +2110,19 @@ describe("worktree-scopes (#1101 category 16)", () => {
 		expect(longest).toBeLessThan(20_000);
 	});
 
+	it("a file the turn deleted is not in the outside scope when the user puts a folder in its place", async () => {
+		await snapshotTurn(ws, runId, "start", 1, sig, [loc]);
+		rmSync(join(root, "a.txt"));
+		await snapshotTurn(ws, runId, "end", 1, sig, [loc]);
+		mkdirSync(join(root, "a.txt"));
+		writeFileSync(join(root, "a.txt", "child"), "by hand\n");
+
+		const repo = (await readScopedChanges(ws, "outside", undefined, ctx)).repos[0];
+
+		if (repo?.state !== "ok") throw new Error(`expected an ok diff, got ${JSON.stringify(repo)}`);
+		expect(repo.files).toEqual([{ path: "a.txt/child", status: "added", additions: 1, deletions: 0 }]);
+	});
+
 	describe("files a clean filter rewrites", () => {
 		const PLAIN = "plain secret\n";
 		const pointer = (body: string) =>
@@ -2156,6 +2169,33 @@ describe("worktree-scopes (#1101 category 16)", () => {
 			expect(after.patch).not.toContain("plain secret, edited");
 			expect(after.patch).not.toContain("plain and new");
 			expect([await holds("plain secret, edited\n"), await holds("plain and new\n")]).toEqual([false, false]);
+		});
+
+		it("a turn revert is refused, writing nothing, when the turn removed the attribute that filtered a file it changed", async () => {
+			git(["config", "filter.Crypt.clean", "sed s/plain/cipher/"]);
+			writeFileSync(join(root, ".gitattributes"), "*.key filter=Crypt\n");
+			writeFileSync(join(root, "s.key"), PLAIN);
+			git(["add", "-A"]);
+			git(["commit", "-q", "-m", "crypt"]);
+			writeFileSync(join(root, "s.key"), "plain, saved before the turn\n");
+			await snapshotTurn(ws, runId, "start", 1, sig, [loc]);
+			writeFileSync(join(root, ".gitattributes"), "\n");
+			writeFileSync(join(root, "s.key"), "plain, by the agent\n");
+			await snapshotTurn(ws, runId, "end", 1, sig, [loc]);
+			const diff = (await readScopedChanges(ws, "turn", 1, ctx)).repos[0];
+			if (diff?.state !== "ok" || !diff.scoped) throw new Error("expected an ok turn diff");
+
+			const res = await revertChanges(
+				ws,
+				{ id: runId, repo: "repo", scope: "turn", turn: 1, from: diff.scoped.from, target: { kind: "turn", seq: 1 }, expect: {} },
+				ctx,
+			);
+
+			expect(res).toEqual({ state: "refused", reason: "conflict", paths: ["s.key"], block: null });
+			expect([".gitattributes", "s.key"].map((p) => readFileSync(join(root, p), "utf8"))).toEqual([
+				"\n",
+				"plain, by the agent\n",
+			]);
 		});
 
 		it("a Git LFS file rewritten with the same bytes is not modified, and an edit shows as its new pointer", async () => {

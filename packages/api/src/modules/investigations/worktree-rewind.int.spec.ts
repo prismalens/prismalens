@@ -1150,4 +1150,51 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 		if (diff?.state !== "ok") throw new Error(`expected an ok diff, got ${JSON.stringify(diff)}`);
 		expect([diff.files.map((f) => f.path), diff.scoped?.outside]).toEqual([["README.md"], ["README.md"]]);
 	}, CHAIN_MS);
+
+	it("a file a filter rewrote when the turn began is kept as filtered once the turn removed the attribute, its bytes untouched", async () => {
+		git(["config", "filter.Crypt.clean", "sed s/plain/cipher/"]);
+		put(".gitattributes", "*.key filter=Crypt\n");
+		put("s.key", "plain one\n");
+		git(["add", "-A"]);
+		git(["commit", "-q", "-m", "filtered"]);
+		put("s.key", "plain two, saved before the turn\n");
+		await turn(2, () => {
+			put(".gitattributes", "\n");
+			put("s.key", "plain three, by the agent\n");
+		});
+
+		const r = await rewindTo(1, [{ seq: 3, paths: [".gitattributes", "s.key"] }]);
+
+		expect([r.reverted, r.kept]).toEqual([[".gitattributes"], [{ path: "s.key", why: "filtered" }]]);
+		expect([read(".gitattributes"), read("s.key")]).toEqual([
+			"*.key filter=Crypt\n",
+			"plain three, by the agent\n",
+		]);
+	}, CHAIN_MS);
+
+	it("Undo leaves alone a file that only a later Restore of another operation put back", async () => {
+		await turn(2, () => put("b.txt", NEW));
+		const cut = await rewindTo(1, [{ seq: 3, paths: ["b.txt"] }]);
+		const s = await store();
+		for (const k of ["receipt", "after", "committed"])
+			await s.git(["update-ref", "-d", `refs/pl/op/${cut.op}/${k}`]);
+		await turn(6, () => put("a.txt", A1));
+		const a = await rewindTo(5, [{ seq: 7, paths: ["a.txt"] }]);
+		const plan = await previewRestoreFiles(ws, "repo", ctx, cut.op);
+		if (typeof plan === "string") throw new Error(`expected a plan, got ${plan}`);
+		const restored = done(
+			await restoreFiles(ws, "repo", ctx, {
+				op: randomUUID(),
+				of: cut.op,
+				expect: { head: plan.head, tree: plan.tree },
+				include: new Set(),
+			}),
+		);
+		expect([restored.reverted, read("b.txt")]).toEqual([["b.txt"], NEW]);
+
+		const u = await undoOf(a.op, 10);
+
+		expect([u.reverted, u.kept]).toEqual([["a.txt"], []]);
+		expect([read("a.txt"), read("b.txt")]).toEqual([A1, NEW]);
+	}, CHAIN_MS);
 });
