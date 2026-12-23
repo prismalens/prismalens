@@ -41,6 +41,7 @@ import {
 	filteredBy,
 	filteredStates,
 } from "./worktree-filters.js";
+import { inBatches } from "../../core/in-batches.js";
 
 const READ_TIMEOUT_MS = 30_000;
 const NULL_FILE = "/dev/null";
@@ -846,18 +847,6 @@ async function filteredView(
 }
 
 const UNTRACKED_AT_ONCE = 16;
-
-/** `work` over `items`, `size` at a time, results in the items' order. */
-async function inBatches<T, R>(
-	items: readonly T[],
-	size: number,
-	work: (item: T) => Promise<R>,
-): Promise<R[]> {
-	const out: R[] = [];
-	for (let i = 0; i < items.length; i += size)
-		out.push(...(await Promise.all(items.slice(i, i + size).map(work))));
-	return out;
-}
 
 /** Each path's size, modified time and mode under `root`, as one string; a gone path says so. */
 async function fingerprintOf(

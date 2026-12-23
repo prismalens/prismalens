@@ -24,7 +24,9 @@ import { mergeGithub } from "../git-host-write.js";
 import type { CheckLogAccess, CodeHostAdapter } from "./adapter.js";
 import {
 	arr,
+	BRANCH_REQUESTS,
 	branchPair,
+	branchRequest,
 	type CheckLogRead,
 	type ChecksRead,
 	cachedGet,
@@ -33,7 +35,6 @@ import {
 	FILES_PAGES,
 	type FilesRead,
 	fileStatus,
-	firstWebUrl,
 	type HeadRead,
 	type HostRead,
 	HostReadError,
@@ -50,6 +51,7 @@ import {
 	type LogLocate,
 	type LogShape,
 	linkOf,
+	listOf,
 	logLines,
 	logTail,
 	merged,
@@ -58,6 +60,7 @@ import {
 	person,
 	prFile,
 	type ReplyPosted,
+	type ReviewThreadsRead,
 	readable,
 	run,
 	str,
@@ -208,32 +211,7 @@ export async function readGithub(
 		}).catch(() => ({}));
 		pull.policy = { ...pull.policy, ...repoPolicy };
 	}
-	const reviewed = await cachedGet<PrReviewer[]>(
-		req,
-		`${base}/pulls/${number}/reviews?per_page=100`,
-		cache,
-		(b) => {
-			const byUser = new Map<string, PrReviewer>();
-			for (const r of arr(b)) {
-				const o = obj(r);
-				const who = person(obj(o.user).login, obj(o.user).avatar_url);
-				const s = str(o.state);
-				if (!who || !s || s === "PENDING") continue;
-				const state =
-					s === "APPROVED"
-						? "approved"
-						: s === "CHANGES_REQUESTED"
-							? "changes_requested"
-							: "commented";
-				// A comment or a dismissal leaves an earlier verdict standing.
-				const prior = byUser.get(who.login);
-				if (state === "commented" && prior && prior.state !== "commented")
-					continue;
-				byUser.set(who.login, { ...who, state });
-			}
-			return [...byUser.values()];
-		},
-	);
+	const reviewed = await githubVerdicts(req, `${base}/pulls/${number}`, cache);
 	const states = reviewed.map((r) => r.state);
 	const review: PrReview = states.includes("changes_requested")
 		? "changes_requested"
@@ -271,6 +249,53 @@ export async function readGithub(
 		headRepo: pull.headRepo,
 		baseRef: pull.baseRef,
 	};
+}
+
+const REVIEW_PAGES = 20;
+
+/** Each reviewer's standing verdict. GitHub lists reviews oldest first, so the last page decides. */
+async function githubVerdicts(
+	req: AuthenticatedRequestFn,
+	pull: string,
+	cache: EtagCache,
+): Promise<PrReviewer[]> {
+	const byUser = new Map<string, PrReviewer>();
+	for (let page = 1; page <= REVIEW_PAGES; page++) {
+		const read = await cachedGet<{ full: boolean; last: PrReviewer[] }>(
+			req,
+			`${pull}/reviews?per_page=100&page=${page}`,
+			cache,
+			(b) => {
+				const rows = arr(b).map(obj);
+				const last = new Map<string, PrReviewer>();
+				for (const o of rows) {
+					const who = person(obj(o.user).login, obj(o.user).avatar_url);
+					const s = str(o.state);
+					if (!who || !s || s === "PENDING") continue;
+					addVerdict(last, {
+						...who,
+						state:
+							s === "APPROVED"
+								? "approved"
+								: s === "CHANGES_REQUESTED"
+									? "changes_requested"
+									: "commented",
+					});
+				}
+				return { full: rows.length >= 100, last: [...last.values()] };
+			},
+		);
+		for (const r of read.last) addVerdict(byUser, r);
+		if (!read.full) break;
+	}
+	return [...byUser.values()];
+}
+
+/** A comment or a dismissal leaves an earlier verdict standing. */
+function addVerdict(byUser: Map<string, PrReviewer>, r: PrReviewer): void {
+	const prior = byUser.get(r.login);
+	if (r.state === "commented" && prior && prior.state !== "commented") return;
+	byUser.set(r.login, r);
 }
 
 /** The files a pull request changes, at most FILES_PAGES pages of 100 (#1176 D14). */
@@ -498,7 +523,7 @@ async function readGithubActivity(
 	return [...reviews, ...issueComments, ...reviewComments];
 }
 
-const REVIEW_THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:${PR_REVIEW_THREADS_MAX}){nodes{id isResolved viewerCanResolve viewerCanUnresolve isOutdated path line originalLine comments(first:1){totalCount nodes{author{login} body url}} latest:comments(last:1){nodes{author{login} body url}}}}}}}`;
+const REVIEW_THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:${PR_REVIEW_THREADS_MAX}){pageInfo{hasNextPage} nodes{id isResolved viewerCanResolve viewerCanUnresolve isOutdated path line originalLine comments(first:1){totalCount nodes{author{login} body url}} latest:comments(last:1){nodes{author{login} body url}}}}}}}`;
 const REPLY_MUTATION = `mutation($thread:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$body}){comment{databaseId author{login} body url}}}`;
 
 async function reviewMutation(
@@ -575,7 +600,7 @@ export async function readGithubReviewThreads(
 	number: number,
 	/** GitHub Enterprise serves GraphQL beside `/api/v3`, not under it. */
 	graphqlPath = "graphql",
-): Promise<PrReviewThread[]> {
+): Promise<ReviewThreadsRead> {
 	const [owner, name] = repo.split("/");
 	const body = obj(
 		await jsonOf(
@@ -593,9 +618,10 @@ export async function readGithubReviewThreads(
 	);
 	if (arr(body.errors).length)
 		throw new HostReadError("the git host refused the review-thread query");
-	const nodes = arr(
-		obj(obj(obj(obj(body.data).repository).pullRequest).reviewThreads).nodes,
+	const read = obj(
+		obj(obj(obj(body.data).repository).pullRequest).reviewThreads,
 	);
+	const nodes = arr(read.nodes);
 	const out: PrReviewThread[] = [];
 	for (const raw of nodes) {
 		const t = obj(raw);
@@ -642,7 +668,7 @@ export async function readGithubReviewThreads(
 				: {}),
 		});
 	}
-	return out;
+	return { threads: out, truncated: obj(read.pageInfo).hasNextPage === true };
 }
 /**
  * GitHub: a check run's failing step and log tail. An Actions job shares its check
@@ -734,17 +760,35 @@ async function githubCheckOutput(
 	};
 }
 
-/** The newest pull request whose head is `branch`, as its web URL. */
+/** The repository's own pull request from `branch`, as its web URL. */
 async function findGithubByBranch(
 	req: AuthenticatedRequestFn,
 	repo: string,
 	branch: string,
+	since: Date,
 ): Promise<string | null> {
 	const owner = repo.split("/")[0] ?? "";
-	return firstWebUrl(
-		req,
-		`repos/${repo}/pulls?state=all&per_page=5&head=${encodeURIComponent(`${owner}:${branch}`)}`,
-		"html_url",
+	const page = (state: "all" | "open") =>
+		listOf(
+			req,
+			`repos/${repo}/pulls?state=${state}&per_page=${BRANCH_REQUESTS}&head=${encodeURIComponent(`${owner}:${branch}`)}`,
+		);
+	const rows = await page("all");
+	// A full page can hide an older request that is still open.
+	if (rows.length === BRANCH_REQUESTS) rows.push(...(await page("open")));
+	return branchRequest(
+		rows
+			// `head` filters by owner only, and one owner can hold a fork too.
+			.filter((p) => {
+				const source = obj(obj(p.head).repo).id;
+				return !!source && source === obj(obj(p.base).repo).id;
+			})
+			.map((p) => ({
+				url: str(p.html_url),
+				open: p.state === "open",
+				endedAt: str(p.closed_at),
+			})),
+		since,
 	);
 }
 
