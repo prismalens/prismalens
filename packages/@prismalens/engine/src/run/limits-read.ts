@@ -193,7 +193,7 @@ const kindFor = (mins: number): LimitWindow =>
 	mins >= MONTH_MINS ? "monthly" : mins >= WEEK_MINS ? "weekly" : "session";
 
 /**
- * Every bucket `account/rateLimits/read` returned, mapped as t3code's `codexUsageLimits.ts`:
+ * Every bucket `account/rateLimits/read` returned:
  * primary and secondary are positions; with no duration, paid plans read 5 hours and a
  * week and Free and Go a month. Any other bucket is a model window named by its id.
  */
@@ -379,7 +379,7 @@ const CLAUDE_WINDOWS: readonly [string, LimitWindow][] = [
 ];
 
 /**
- * `rate_limits` from the SDK's usage call, mapped as t3code's `claudeUsageLimits.ts`
+ * `rate_limits` from the SDK's usage call
  * (percentages already 0-100), keyed like the windows a run reports (`quotaOf`).
  */
 export function claudeWindows(limits: unknown): LimitReadWindow[] {

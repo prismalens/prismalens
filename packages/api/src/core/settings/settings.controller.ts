@@ -5,7 +5,7 @@ import { Controller, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
 import { getAppDataDir } from "@prismalens/config";
 import type { HarnessId } from "@prismalens/config/harness";
-import { settingsContract } from "@prismalens/contracts";
+import { type SharedSet, settingsContract } from "@prismalens/contracts";
 import { Logger } from "@prismalens/logger";
 import { editorCommand, launch } from "../../modules/run-workspaces/editors.js";
 import { requireHostOwner } from "../auth/host.js";
@@ -114,7 +114,17 @@ export class SettingsController {
 			install: implement(settingsContract.update.install).handler(
 				({ input, context }) =>
 					refusals(() =>
-						this.updateService.install(input.version, isOwner(context.request)),
+						this.updateService.install(
+							input.version,
+							isOwner(context.request),
+							input.whenBusy,
+						),
+					),
+			),
+			cancelHeld: implement(settingsContract.update.cancelHeld).handler(
+				({ context }) =>
+					refusals(async () =>
+						this.updateService.cancelHeld(isOwner(context.request)),
 					),
 			),
 			status: implement(settingsContract.update.status).handler(() =>
@@ -306,8 +316,11 @@ export class SettingsController {
 		return implement(settingsContract.toolServers.setAgents).handler(
 			({ input, context }) => {
 				requireOwner(context.request);
-				return setupErrors(() =>
-					this.agentSetup.setServerAgents(input.name, input.agents),
+				return setupErrors(async () =>
+					this.agentSetup.showServer(
+						await this.agentSetup.setServerAgents(input.name, input.agents),
+						context.request,
+					),
 				);
 			},
 		);
@@ -332,33 +345,39 @@ export class SettingsController {
 	agentSetupRoutes() {
 		const c = settingsContract.agentSetup;
 		const s = this.agentSetup;
+		const shown = (
+			context: { request: unknown },
+			run: () => Promise<SharedSet>,
+		) => setupErrors(async () => s.show(await run(), context.request));
 		return {
 			loadout: implement(c.loadout).handler(({ input }) =>
 				setupErrors(() => s.loadout(input)),
 			),
-			sharedSet: implement(c.sharedSet).handler(() => s.sharedSet()),
+			sharedSet: implement(c.sharedSet).handler(({ context }) =>
+				shown(context, () => s.sharedSet()),
+			),
 			updateSharedSet: implement(c.updateSharedSet).handler(
 				({ input, context }) => {
 					requireOwner(context.request);
-					return setupErrors(() => s.updateSharedSet(input));
+					return shown(context, () => s.updateSharedSet(input));
 				},
 			),
 			approveSharedServer: implement(c.approveSharedServer).handler(
 				({ input, context }) => {
 					requireHostOwner(context.request);
-					return setupErrors(() => s.approveSharedServer(input));
+					return shown(context, () => s.approveSharedServer(input));
 				},
 			),
 			removeSharedServer: implement(c.removeSharedServer).handler(
 				({ input, context }) => {
 					requireOwner(context.request);
-					return setupErrors(() => s.removeSharedServer(input.name));
+					return shown(context, () => s.removeSharedServer(input.name));
 				},
 			),
 			setSharedMembership: implement(c.setSharedMembership).handler(
 				({ input, context }) => {
 					requireOwner(context.request);
-					return setupErrors(() => s.setMembership(input.id, input.member));
+					return shown(context, () => s.setMembership(input.id, input.member));
 				},
 			),
 			sharedSources: implement(c.sharedSources).handler(() =>

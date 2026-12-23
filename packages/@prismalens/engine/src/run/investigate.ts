@@ -9,11 +9,14 @@ import {
 	AGENT_REGISTRY,
 	AgentHostError,
 	authenticateMethod,
+	directToThisComputer,
 	type LaunchPolicy,
 	type PlanLaunchInput,
 	planLaunch,
+	versionOf,
 	writeLaunchFiles,
 } from "@prismalens/agent-host";
+import { compareVersions } from "@prismalens/config";
 import {
 	type AccessLevel,
 	DEFAULT_ACCESS_LEVEL,
@@ -915,7 +918,11 @@ export function prepareRunEnv(
 	});
 	writeLaunchFiles(plan);
 	return {
-		env: plan.env,
+		env: opts.gateway
+			? directToThisComputer(plan.env, [
+					new URL(opts.gateway.url).hostname.replace(/^\[|\]$/g, ""),
+				])
+			: plan.env,
 		args: plan.args,
 		runEnv: plan.runEnv,
 		launch,
@@ -955,6 +962,18 @@ function sessionMetaOf(
 		meta = { ...meta, systemPrompt: { append: append.join("\n\n") } };
 	if (askInit) meta = mergeConfigPatch(meta, CLAUDE_INIT_META);
 	return Object.keys(meta).length ? meta : row;
+}
+
+/** Whether the agent's CLI reads its MCP servers over stdin; false when it is older or its version can't be read. */
+async function takesServersOverStdin(
+	facts: HarnessDescriptor["facts"],
+	cli: { path?: string; version: string | null; env: Record<string, string> },
+): Promise<boolean> {
+	const since = facts?.serversOverStdin?.value.since;
+	if (!since || !cli.path) return false;
+	const version =
+		cli.version ?? (await versionOf(cli.path, undefined, cli.env));
+	return !!version && (compareVersions(version, since) ?? -1) >= 0;
 }
 
 /** A session-opening request with each `pl-*` server reduced to its name and type (§3.3 sinks). */
@@ -1298,6 +1317,14 @@ async function* sessionRun(
 						sharedServers.filter((s) => caps?.http === true || !("type" in s)),
 					)
 			: null;
+	// Read while the agent starts, so an own install's version adds no wait.
+	const serversOverStdin = mcpServers
+		? takesServersOverStdin(descriptor.facts, {
+				path: runEnv.companionPath,
+				version: launch.version,
+				env,
+			})
+		: Promise.resolve(false);
 	const row = HARNESS_REGISTRY[opts.harness];
 	const inSystemPrompt = row?.facts?.systemPromptVia?.value === "claude-meta";
 	const reportsInit = row?.loadoutReport === "claude-sdk-init";
@@ -1390,18 +1417,23 @@ async function* sessionRun(
 				opts.limits?.wallClockMs,
 				Date.now() - spawnedAt,
 			),
-		sessionMeta: sessionMetaOf(
-			cleanMeta
-				? mergeConfigPatch(
-						(descriptor.sessionMeta?.() ?? {}) as Parameters<
-							typeof mergeConfigPatch
-						>[0],
-						cleanMeta as Parameters<typeof mergeConfigPatch>[1],
-					)
-				: descriptor.sessionMeta?.(),
-			inSystemPrompt && sharedText ? [sharedText] : [],
-			reportsInit && !!opts.shared,
-		),
+		sessionMeta: serversOverStdin.then((overStdin) => {
+			const onStop = opts.subagentLimits?.onStop;
+			const rowMeta = descriptor.sessionMeta?.({
+				...(onStop ? { subagentsOnStop: onStop } : {}),
+				...(overStdin ? { serversOverStdin: true } : {}),
+			});
+			return sessionMetaOf(
+				cleanMeta
+					? mergeConfigPatch(
+							(rowMeta ?? {}) as Parameters<typeof mergeConfigPatch>[0],
+							cleanMeta as Parameters<typeof mergeConfigPatch>[1],
+						)
+					: rowMeta,
+				inSystemPrompt && sharedText ? [sharedText] : [],
+				reportsInit && !!opts.shared,
+			);
+		}),
 		...authenticateOf(descriptor, env),
 		initTimeoutMs: opts.initTimeoutMs,
 		promptTimeoutMs: opts.promptTimeoutMs,

@@ -212,6 +212,15 @@ describe("agentDoctor (#1486)", () => {
 		expect(store.HARNESS_CHECKS?.value).toBe(stored);
 	});
 
+	it("names the provider account's stop on the login it stopped, and not on the other", async () => {
+		onPath("claude-agent-acp", "claude");
+		const { svc } = await checkedClaudeWorld();
+		await svc.noteAccount({ harness: "claude-code", model: null }, "out_of_credit");
+		const lines = await doctor();
+		expect(lines).toContain(`${CLAUDE}: Provider account stopped it (shared sign-in)`);
+		expect(lines).toContain(`${CLAUDE_WORK}: Ready`);
+	});
+
 	it("handshakes again, once per login, after the agent's program is replaced", async () => {
 		const dir = onPath("claude-agent-acp", "claude");
 		const { upsert } = await checkedClaudeWorld();

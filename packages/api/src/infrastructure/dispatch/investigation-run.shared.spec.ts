@@ -25,7 +25,7 @@ describe("sharedOf (#1180 §3.3)", () => {
 		] as unknown as CanonicalEvent[];
 		const ports = { sharedSet: async () => set, events: async () => thread } as unknown as RunPorts;
 		const held = async (harness: "opencode" | "claude-code") =>
-			(await sharedOf(ports, harness, "/ws", "thread-1"))?.held;
+			(await sharedOf(ports, harness, "/ws", { id: "thread-1", gateway: null, attended: () => true }, "thread-1"))?.held;
 		expect([await held("opencode"), await held("claude-code")]).toEqual(["r1", "r2"]);
 	});
 });

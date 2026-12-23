@@ -25,6 +25,7 @@ import {
 	forgetNow,
 	openStore,
 	takeSnapshot,
+	turnSnapshots,
 	withStoreLock,
 } from "./worktree-snapshots.js";
 import {
@@ -33,6 +34,7 @@ import {
 	readScopedChanges,
 	revertChanges,
 	snapshotTurn,
+	warmSnapshots,
 } from "./worktree-scopes.js";
 
 vi.mock(import("./worktree-summary-cache.js"), async (importOriginal) => {
@@ -54,6 +56,25 @@ vi.mock(import("../../core/harness/git-spawn.js"), async (importOriginal) => {
 			return real.spawnGit(args, opts);
 		},
 	};
+});
+
+const writeHook = vi.hoisted(() => ({
+	during: null as null | ((path: string) => Promise<void>),
+}));
+
+// A rewrite empties an existing file before it fills it; `writeHook.during` runs in between.
+vi.mock(import("node:fs/promises"), async (importOriginal) => {
+	const real = await importOriginal();
+	const writeFile: typeof real.writeFile = async (file, data, options) => {
+		const flag = typeof options === "object" ? options?.flag : undefined;
+		const path = String(file);
+		if (writeHook.during && (flag ?? "w") === "w" && (await real.lstat(path).catch(() => null))) {
+			await real.writeFile(path, "");
+			await writeHook.during(path);
+		}
+		return real.writeFile(file, data, options);
+	};
+	return { ...real, default: { ...real, writeFile }, writeFile };
 });
 
 vi.setConfig({ testTimeout: 69_000 }); // slowest test 22982 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -177,6 +198,85 @@ describe("worktree-scopes (#1101 category 16)", () => {
 		const scoped = repo.scoped as ScopedDiff;
 		expect(scoped.turn).toBe(10);
 		expect(scoped.live).toBe(false);
+	});
+
+	it("a repo whose snapshot fails is reported and costs the next repo nothing", async () => {
+		const good = ws.repos[0] as RunWorkspace["repos"][number];
+		const two: RunWorkspace = {
+			...ws,
+			layout: "multi",
+			repos: [{ ...good, name: "gone", dir: join(loc, "gone") }, good],
+		};
+		await expect(snapshotTurn(two, runId, "start", 10, sig, [loc])).rejects.toMatchObject({ reason: "removed" });
+		const store = await openStore(runId, 1, good, [loc]);
+		expect((await turnSnapshots(store)).map((t) => [t.seq, !!t.start])).toEqual([[10, true]]);
+	});
+
+	it("while a store is opened again, git on that store keeps reading the repository's objects and excludes", async () => {
+		const repo = ws.repos[0] as RunWorkspace["repos"][number];
+		writeFileSync(join(root, ".git", "info", "exclude"), "private.txt\n");
+		writeFileSync(join(root, "private.txt"), "kept out\n");
+		const store = await openStore(runId, 0, repo, [loc]);
+		const read = async () => {
+			await store.git(["read-tree", repo.head], { work: true });
+			return store.git(["ls-files", "--others", "--exclude-standard"], { work: true });
+		};
+		expect(await read()).toBe("");
+
+		// What a reader got at each moment a file of the store was part way through a rewrite.
+		const wrong: string[] = [];
+		writeHook.during = async (path) => {
+			if (!path.startsWith(store.gitDir)) return;
+			const got = await read().then(
+				(untracked) => (untracked ? `listed ${untracked.trim()}` : null),
+				(e: Error) => `failed: ${e.message}`,
+			);
+			if (got) wrong.push(`during a write of ${path.slice(store.gitDir.length + 1)}, git ${got}`);
+		};
+		try {
+			await openStore(runId, 0, repo, [loc]);
+		} finally {
+			writeHook.during = null;
+		}
+
+		expect(wrong).toEqual([]);
+		expect(await read()).toBe("");
+	});
+
+	it("a store opened again applies a line added to the repository's excludes since the last open", async () => {
+		const repo = ws.repos[0] as RunWorkspace["repos"][number];
+		const exclude = join(root, ".git", "info", "exclude");
+		writeFileSync(exclude, "private.txt\n");
+		writeFileSync(join(root, "private.txt"), "kept out\n");
+		writeFileSync(join(root, "later.txt"), "kept out later\n");
+		const untracked = async () => {
+			const store = await openStore(runId, 0, repo, [loc]);
+			await store.git(["read-tree", repo.head], { work: true });
+			return store.git(["ls-files", "--others", "--exclude-standard"], { work: true });
+		};
+		expect(await untracked()).toBe("later.txt\n");
+
+		writeFileSync(exclude, "private.txt\nlater.txt\n");
+
+		expect(await untracked()).toBe("");
+	});
+
+	it("after warmSnapshots, a turn's first start snapshot reads no tree and an unchanged HEAD is not warmed twice", async () => {
+		const seen: string[] = [];
+		gitHook.before = (args) => void seen.push(args.find((a) => !a.startsWith("-")) ?? "");
+		try {
+			await warmSnapshots(ws, runId, sig, [loc]);
+			expect(seen.filter((a) => a === "read-tree")).toEqual(["read-tree"]);
+			seen.length = 0;
+			await warmSnapshots(ws, runId, sig, [loc]);
+			expect(seen.filter((a) => a === "diff-files")).toEqual([]);
+			await snapshotTurn(ws, runId, "start", 10, sig, [loc]);
+			expect(seen.filter((a) => a === "read-tree")).toEqual([]);
+		} finally {
+			gitHook.before = null;
+		}
+		const store = await openStore(runId, 0, ws.repos[0] as RunWorkspace["repos"][number], [loc]);
+		expect((await turnSnapshots(store)).map((t) => [t.seq, !!t.start])).toEqual([[10, true]]);
 	});
 
 	// The refs are read in the lock the snapshot is taken in: a turn end queued ahead is in the answer (#1197 review).

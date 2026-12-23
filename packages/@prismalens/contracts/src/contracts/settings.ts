@@ -47,8 +47,14 @@ import {
 	ThreadContextSettingsSchema,
 } from "../schemas/thread-context.js";
 import {
+	AnswerNetworkInputSchema,
+	SaveToolServerClientInputSchema,
+	SaveToolServerKeyInputSchema,
 	SetToolServerAgentsInputSchema,
-	ToolServerDefinitionInputSchema,
+	SignOutResultSchema,
+	StartSignInInputSchema,
+	StartSignInResultSchema,
+	ToolServerNameInputSchema,
 } from "../schemas/tool-server.js";
 
 export const settingsContract = {
@@ -132,6 +138,18 @@ export const settingsContract = {
 				tags: ["settings"],
 			})
 			.input(InstallUpdateInputSchema)
+			.output(UpdateInstallStatusSchema),
+		/**
+		 * Take back Install when idle. Host only; refused once the held install has begun.
+		 * POST /settings/update/install/cancel
+		 */
+		cancelHeld: oc
+			.route({
+				method: "POST",
+				path: "/settings/update/install/cancel",
+				summary: "Take back an install waiting for the running turns",
+				tags: ["settings"],
+			})
 			.output(UpdateInstallStatusSchema),
 		/**
 		 * Where an install stands
@@ -390,7 +408,7 @@ export const settingsContract = {
 			.input(PersonSettingsSchema)
 			.output(PersonSettingsSchema),
 	},
-	/** The MCP servers on the Tools page, one at a time. */
+	/** The MCP servers on the Tools page, one at a time; a refusal's `data` is `ToolServerRefusalSchema`. */
 	toolServers: {
 		setAgents: oc
 			.route({
@@ -410,8 +428,72 @@ export const settingsContract = {
 					"The command or address one shared MCP server runs (this computer only)",
 				tags: ["settings"],
 			})
-			.input(ToolServerDefinitionInputSchema)
+			.input(ToolServerNameInputSchema)
 			.output(SharedMcpDefSchema),
+		saveKey: oc
+			.route({
+				method: "PUT",
+				path: "/settings/tool-servers/key",
+				summary: "Save a server's key, or values it already names",
+				tags: ["settings"],
+			})
+			.input(SaveToolServerKeyInputSchema)
+			.output(SharedMcpServerViewSchema),
+		forgetKey: oc
+			.route({
+				method: "POST",
+				path: "/settings/tool-servers/key/forget",
+				summary: "Forget a server's key",
+				tags: ["settings"],
+			})
+			.input(ToolServerNameInputSchema)
+			.output(SharedMcpServerViewSchema),
+		saveClient: oc
+			.route({
+				method: "PUT",
+				path: "/settings/tool-servers/client",
+				summary:
+					"Save the person's own client for a server's sign-in, or forget it",
+				tags: ["settings"],
+			})
+			.input(SaveToolServerClientInputSchema)
+			.output(SharedMcpServerViewSchema),
+		startSignIn: oc
+			.route({
+				method: "POST",
+				path: "/settings/tool-servers/sign-in",
+				summary: "Begin signing in: a link that works once, for a minute",
+				tags: ["settings"],
+			})
+			.input(StartSignInInputSchema)
+			.output(StartSignInResultSchema),
+		cancelSignIn: oc
+			.route({
+				method: "POST",
+				path: "/settings/tool-servers/sign-in/cancel",
+				summary: "Forget a sign-in that has not come back",
+				tags: ["settings"],
+			})
+			.input(ToolServerNameInputSchema)
+			.output(SharedMcpServerViewSchema),
+		signOut: oc
+			.route({
+				method: "POST",
+				path: "/settings/tool-servers/sign-out",
+				summary: "Sign out of a server, here and at the service",
+				tags: ["settings"],
+			})
+			.input(ToolServerNameInputSchema)
+			.output(SignOutResultSchema),
+		answerNetwork: oc
+			.route({
+				method: "POST",
+				path: "/settings/tool-servers/network",
+				summary: "Allow or refuse one address inside the person's network",
+				tags: ["settings"],
+			})
+			.input(AnswerNetworkInputSchema)
+			.output(SharedMcpServerViewSchema),
 	},
 	/** What loads into each agent, and the one PrismaLens set beside its own (#1180 §3.1, §3.3). */
 	agentSetup: {

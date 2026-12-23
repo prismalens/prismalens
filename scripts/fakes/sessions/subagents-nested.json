@@ -1,0 +1,234 @@
+{
+	"description": "A helper that starts two helpers and no sub-agent session: every step names its immediate parent call, and the calls end in turn, the second inner call failed (#1025).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.99.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"update": {
+					"sessionUpdate": "tool_call",
+					"toolCallId": "OUTER",
+					"title": "Task: outer helper",
+					"kind": "think",
+					"status": "pending",
+					"rawInput": {
+						"description": "Outer helper",
+						"prompt": "Do OUTER"
+					}
+				}
+			},
+			{
+				"update": {
+					"sessionUpdate": "tool_call",
+					"toolCallId": "INNER_A",
+					"title": "Task: inner a",
+					"kind": "think",
+					"status": "pending",
+					"rawInput": {
+						"description": "Inner A",
+						"prompt": "Do INNER_A"
+					},
+					"_meta": {
+						"claudeCode": {
+							"parentToolUseId": "OUTER"
+						}
+					}
+				}
+			},
+			{
+				"update": {
+					"sessionUpdate": "tool_call",
+					"toolCallId": "INNER_B",
+					"title": "Task: inner b",
+					"kind": "think",
+					"status": "pending",
+					"rawInput": {
+						"description": "Inner B",
+						"prompt": "Do INNER_B"
+					},
+					"_meta": {
+						"claudeCode": {
+							"parentToolUseId": "OUTER"
+						}
+					}
+				}
+			},
+			{
+				"update": {
+					"sessionUpdate": "tool_call",
+					"toolCallId": "READ_A",
+					"title": "Read a",
+					"kind": "read",
+					"status": "pending",
+					"rawInput": {
+						"file_path": "READ_A.txt"
+					},
+					"_meta": {
+						"claudeCode": {
+							"parentToolUseId": "INNER_A"
+						}
+					}
+				}
+			},
+			{
+				"update": {
+					"sessionUpdate": "tool_call_update",
+					"toolCallId": "READ_A",
+					"status": "completed",
+					"content": [
+						{
+							"type": "content",
+							"content": {
+								"type": "text",
+								"text": "a text"
+							}
+						}
+					],
+					"_meta": {
+						"claudeCode": {
+							"parentToolUseId": "INNER_A"
+						}
+					}
+				}
+			},
+			{
+				"update": {
+					"sessionUpdate": "tool_call",
+					"toolCallId": "READ_B",
+					"title": "Read b",
+					"kind": "read",
+					"status": "pending",
+					"rawInput": {
+						"file_path": "READ_B.txt"
+					},
+					"_meta": {
+						"claudeCode": {
+							"parentToolUseId": "INNER_B"
+						}
+					}
+				}
+			},
+			{
+				"update": {
+					"sessionUpdate": "tool_call_update",
+					"toolCallId": "READ_B",
+					"status": "completed",
+					"content": [
+						{
+							"type": "content",
+							"content": {
+								"type": "text",
+								"text": "b text"
+							}
+						}
+					],
+					"_meta": {
+						"claudeCode": {
+							"parentToolUseId": "INNER_B"
+						}
+					}
+				}
+			},
+			{
+				"delayMs": 400,
+				"update": {
+					"sessionUpdate": "tool_call_update",
+					"toolCallId": "INNER_B",
+					"status": "failed",
+					"content": [
+						{
+							"type": "content",
+							"content": {
+								"type": "text",
+								"text": "inner b failed"
+							}
+						}
+					],
+					"_meta": {
+						"claudeCode": {
+							"parentToolUseId": "OUTER"
+						}
+					}
+				}
+			},
+			{
+				"delayMs": 400,
+				"update": {
+					"sessionUpdate": "tool_call_update",
+					"toolCallId": "INNER_A",
+					"status": "completed",
+					"content": [
+						{
+							"type": "content",
+							"content": {
+								"type": "text",
+								"text": "inner a done"
+							}
+						}
+					],
+					"_meta": {
+						"claudeCode": {
+							"parentToolUseId": "OUTER"
+						}
+					}
+				}
+			},
+			{
+				"delayMs": 400,
+				"update": {
+					"sessionUpdate": "tool_call_update",
+					"toolCallId": "OUTER",
+					"status": "completed",
+					"content": [
+						{
+							"type": "content",
+							"content": {
+								"type": "text",
+								"text": "outer done"
+							}
+						}
+					]
+				}
+			},
+			{
+				"say": "Both helpers are back.\n"
+			},
+			{
+				"report": {
+					"summary": "The p99 rise follows d37d888, which dropped the index the book list query uses.",
+					"rootCause": "Commit d37d888 dropped ix_books_owner_lower_title, so GET /books scans the table.",
+					"rootCauseCategory": "code",
+					"hypotheses": [
+						{
+							"statement": "Dropping ix_books_owner_lower_title in d37d888 made the list query scan",
+							"status": "supported",
+							"evidence": [
+								{
+									"observation": "d37d888 'Schema cleanup: drop unused books title index' is the newest commit",
+									"source": "git log --oneline -5",
+									"direction": "supports",
+									"status": "verified",
+									"toolCallId": "READ_A"
+								}
+							]
+						}
+					],
+					"ruledOut": [],
+					"coverage": {
+						"queried": ["git log"],
+						"notQueried": ["prometheus"]
+					},
+					"nextSteps": [
+						{
+							"title": "Restore the index",
+							"detail": "Revert d37d888 or recreate ix_books_owner_lower_title.",
+							"priority": "high"
+						}
+					]
+				}
+			}
+		]
+	]
+}

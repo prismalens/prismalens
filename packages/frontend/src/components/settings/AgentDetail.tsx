@@ -38,7 +38,7 @@ import {
 	modelName,
 	useAgentChoice,
 } from "@/components/agent/AgentPicker";
-import { providerState } from "@/components/agent/agent-choice";
+import { accountStop, providerState } from "@/components/agent/agent-choice";
 import {
 	agentModels,
 	filterModels,
@@ -77,6 +77,7 @@ import {
 	protocolRefusal,
 	signInNext,
 } from "@/lib/failure-words";
+import { stopCause } from "@/lib/stop-causes";
 import { cn } from "@/lib/utils";
 import { AgentInstances, instanceState } from "./AgentInstances";
 import { AccountButtons, UpdateButton, useAgentCtx } from "./AgentLines";
@@ -125,10 +126,14 @@ export function agentState(h: HarnessStatus, model?: string | null): Word {
 	const outcome = h.checked?.outcome ?? null;
 	if (h.off) return { text: "Off", tone: "neutral" };
 	if (h.windowsOnlyPath) return { text: "Can't run in WSL", tone: "warn" };
+	const stop = outcome === "answers-acp" ? accountStop(h, model) : undefined;
+	if (stop) return { text: stopCause(stop.mode).name, tone: "warn" };
 	if (
 		h.readiness &&
 		(!model ||
-			!["ready", "login-unread", "sign-in-needed"].includes(h.readiness.state))
+			!["ready", "login-unread", "sign-in-needed", "account-stopped"].includes(
+				h.readiness.state,
+			))
 	)
 		return instanceState(h);
 	if (!h.installed) return { text: "Not installed", tone: "warn" };

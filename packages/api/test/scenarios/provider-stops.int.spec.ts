@@ -55,12 +55,14 @@ type Session = {
 
 type Event = { kind: string; [k: string]: unknown };
 
-async function startThread(sessionName: string, text = "Please inspect books"): Promise<string> {
+/** `harness` where a test names the agent: Auto leaves one that an earlier test's account stop hit. */
+async function startThread(sessionName: string, text = "Please inspect books", harness?: HarnessId): Promise<string> {
 	const res = await pl.api<{ investigationId: string }>("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "none" },
 			text: `${text} fake-session:${sessionName}`,
+			...(harness ? { harness } : {}),
 		},
 	});
 	return res.investigationId;
@@ -213,7 +215,7 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 		setFakeCapability("exitOnEveryOpen", true, pl.fakeState);
 		const marker = `Never opens ${Date.now()}`;
 		try {
-			const id = await startThread("success", marker);
+			const id = await startThread("success", marker, "opencode");
 
 			const cut = await eventually(
 				() => row(id),
@@ -240,7 +242,7 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 	}, 40_000);
 
 	it("Given an agent that exits every time, When it has been continued 3 times, Then PrismaLens stops trying and leaves the turn cut, its thread Interrupted by the exit", async () => {
-		const id = await startThread("exit-always", "Keep starting");
+		const id = await startThread("exit-always", "Keep starting", "opencode");
 
 		const cut = await eventually(
 			() => row(id),

@@ -6,7 +6,7 @@
  * Every shared server lives whole in one encrypted row; no route returns an argument, a URL
  * path or a value once approved.
  */
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { Injectable, Logger } from "@nestjs/common";
@@ -44,6 +44,7 @@ import {
 	readMcpSource,
 	readOnDisk,
 	refuseValueFiles,
+	type SharedRelay,
 	sharedServerHash,
 	sharedServerName,
 	valueNamesOf,
@@ -74,6 +75,7 @@ export class AgentSetupError extends Error {
 	constructor(
 		readonly code: "BAD_REQUEST" | "NOT_FOUND",
 		message: string,
+		readonly reason?: "unreadable",
 	) {
 		super(message);
 		this.name = "AgentSetupError";
@@ -91,6 +93,34 @@ const sourceChanged = () =>
 		"BAD_REQUEST",
 		"The source changed since it was shown; open it again",
 	);
+
+/** The run a set is read for. */
+export interface SetRun {
+	id: string;
+	gateway: { url: string; token: string } | null;
+	/** Whether a person's message is in the turn now. */
+	attended: () => boolean;
+}
+
+/** What signing in to servers adds to the set; bound only while that is on. */
+export interface ToolServersPort {
+	ready: Promise<void>;
+	/** The list was saved. */
+	changed(
+		before: readonly SharedMcpServerStored[],
+		after: readonly SharedMcpServerStored[],
+	): Promise<void>;
+	/** Which servers a run on `agent` gets through PrismaLens; it may call them from here on. */
+	relay(
+		agent: HarnessId,
+		stored: readonly SharedMcpServerStored[],
+		run: SetRun | null,
+	): Promise<SharedRelay>;
+	/** The set with each server's state, as the device asking may see and change it. */
+	show(set: SharedSet, request: unknown): Promise<SharedSet>;
+}
+
+const newId = () => randomBytes(12).toString("base64url");
 
 type Db = Pick<Prisma.TransactionClient, "setting">;
 
@@ -117,6 +147,28 @@ export class AgentSetupService {
 		private readonly credentials: CredentialsService,
 		private readonly models: HarnessModelsService,
 	) {}
+
+	private tools: ToolServersPort | undefined;
+	bindTools(port: ToolServersPort): void {
+		this.tools = port;
+	}
+
+	/** The set as the device asking may see and change it. */
+	async show(set: SharedSet, request: unknown): Promise<SharedSet> {
+		return this.tools ? this.tools.show(set, request) : set;
+	}
+
+	/** One server as the device asking may see it. */
+	async showServer(
+		server: SharedMcpServerView,
+		request: unknown,
+	): Promise<SharedMcpServerView> {
+		const set = await this.show(
+			{ ...(await this.sharedSet()), servers: [server] },
+			request,
+		);
+		return set.servers[0] ?? server;
+	}
 
 	/** Whether the agent's last check said it takes HTTP MCP servers; unknown sends them. */
 	/** Whether `id`'s last check saw its session take HTTP servers; unchecked is not a yes. */
@@ -175,6 +227,7 @@ export class AgentSetupService {
 			throw new AgentSetupError(
 				"BAD_REQUEST",
 				"Your saved tools can't be read by this version; nothing was changed",
+				"unreadable",
 			);
 		return servers;
 	}
@@ -193,6 +246,52 @@ export class AgentSetupService {
 				type: "encrypted",
 				category: "ai",
 			},
+		});
+	}
+
+	private async replaceServers(
+		before: readonly SharedMcpServerStored[],
+		after: SharedMcpServerStored[],
+	): Promise<void> {
+		await this.saveServers(after);
+		await this.tools?.changed(before, after);
+	}
+
+	/** One server's definition or values changed in place; a changed definition is another server, with its own id. */
+	async changeServer(
+		name: string,
+		fn: (server: SharedMcpServerStored) => SharedMcpServerStored,
+	): Promise<SharedMcpServerStored> {
+		return this.serial(async () => {
+			const servers = await this.writableServers();
+			const was = servers.find((s) => s.name === name);
+			if (!was) throw new AgentSetupError("NOT_FOUND", "No such server");
+			const made = fn(was);
+			const hash = sharedServerHash(made.def, made.files);
+			const next = {
+				...made,
+				hash,
+				valuesFor: hash,
+				id: hash === was.hash ? was.id : newId(),
+			};
+			await this.replaceServers(
+				servers,
+				servers.map((s) => (s === was ? next : s)),
+			);
+			return next;
+		});
+	}
+
+	/** Gives every server from before ids its own, and drops what is held for servers that are gone. */
+	async giveIds(): Promise<void> {
+		await this.serial(async () => {
+			const servers = await this.writableServers();
+			if (servers.every((s) => s.id))
+				return this.tools?.changed(servers, servers);
+			await this.replaceServers(
+				servers,
+				servers.map((s) => (s.id ? s : { ...s, id: newId() })),
+			);
 		});
 	}
 
@@ -273,6 +372,7 @@ export class AgentSetupService {
 			revision: row.revision,
 			servers: views,
 			unreadable: unreadable !== null,
+			signIn: false,
 		};
 	}
 
@@ -365,7 +465,15 @@ export class AgentSetupService {
 				Object.keys(input.values).length > 0 ||
 				names.length === 0 ||
 				Object.keys(kept).length > 0;
+			const same = existing?.hash === hash;
+			const unattended = same
+				? existing.unattended
+				: this.tools
+					? false
+					: undefined;
 			const next: SharedMcpServerStored = {
+				id: (same && existing.id) || newId(),
+				...(unattended === undefined ? {} : { unattended }),
 				name: input.name,
 				def: bound.def,
 				files: bound.files,
@@ -383,7 +491,7 @@ export class AgentSetupService {
 							}
 						: null,
 			};
-			await this.saveServers([
+			await this.replaceServers(servers, [
 				...servers.filter((s) => s.name !== input.name),
 				next,
 			]);
@@ -394,7 +502,10 @@ export class AgentSetupService {
 	async removeSharedServer(name: string): Promise<SharedSet> {
 		await this.serial(async () => {
 			const servers = await this.writableServers();
-			await this.saveServers(servers.filter((s) => s.name !== name));
+			await this.replaceServers(
+				servers,
+				servers.filter((s) => s.name !== name),
+			);
 		});
 		return this.sharedSet();
 	}
@@ -543,12 +654,18 @@ export class AgentSetupService {
 	}
 
 	/** The set as one run on `id` in `cwd` receives it: servers, values to hide, instructions, fingerprint. */
-	async forRun(id: HarnessId, cwd: string): Promise<RunShared> {
+	async forRun(
+		id: HarnessId,
+		cwd: string,
+		run: SetRun | null = null,
+	): Promise<RunShared> {
+		await this.tools?.ready;
 		const [env, [row, { servers: stored }]] = await Promise.all([
 			this.envOf(id),
 			this.rows(),
 		]);
-		const shared = await this.deliver(id, env, cwd, stored);
+		const relay = await this.tools?.relay(id, stored, run);
+		const shared = await this.deliver(id, env, cwd, stored, relay);
 		const member = row.instructionsFor.includes(id);
 		return {
 			servers: shared.servers,
@@ -573,6 +690,7 @@ export class AgentSetupService {
 		env: Record<string, string>,
 		cwd: string | null,
 		stored: SharedMcpServerStored[],
+		relay?: SharedRelay,
 	) {
 		const ownNames = allOnDisk(id, env, cwd)
 			.filter((i) => i.kind === "mcp")
@@ -583,6 +701,7 @@ export class AgentSetupService {
 			http: runFile ? true : this.takesHttp(id),
 			ownNames,
 			cwd,
+			...(relay ? { relay } : {}),
 			...(runFile ? { runFile: true } : {}),
 		});
 	}

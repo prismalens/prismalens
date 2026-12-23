@@ -85,6 +85,7 @@ import type { HarnessScope } from "@prismalens/integrations/harness";
 import { enrichContext, Logger } from "@prismalens/logger";
 import { runWithWideEvent } from "@prismalens/logger/standalone";
 import * as clock from "../../core/clock.js";
+import type { SetRun } from "../../core/harness/agent-setup.service.js";
 import {
 	AgentProgramChangingError,
 	useAgentProgram,
@@ -117,7 +118,10 @@ import {
 	activeTurns,
 	finishRevert,
 } from "../../modules/investigations/turn-revert.js";
-import { snapshotTurn } from "../../modules/investigations/worktree-scopes.js";
+import {
+	snapshotTurn,
+	warmSnapshots,
+} from "../../modules/investigations/worktree-scopes.js";
 import { RUN_WARNING, recordRunWarning } from "../../run-warning.js";
 import {
 	CheckoutUnreadable,
@@ -153,6 +157,7 @@ import { forgetRoots, noteRoot } from "./root-progress.js";
 import { isShutdown } from "./run-abort.js";
 import type { RunPorts, RunRepo } from "./run-ports.js";
 import { TurnSecretFiles } from "./secret-files.js";
+import { turnSender } from "./turn-sender.js";
 import {
 	goneReason,
 	missingWorktrees,
@@ -261,6 +266,19 @@ export interface JobContext {
 	id: string;
 	investigationId: string;
 	attempts: number;
+}
+
+/** Fills cold snapshot indexes until the returned call: git left in a worktree blocks its release on Windows. */
+function warmWhileRunning(
+	ws: RunWorkspace | null,
+	runId: string,
+): () => Promise<void> {
+	const stop = new AbortController();
+	const warming = warmSnapshots(ws, runId, stop.signal);
+	return () => {
+		stop.abort();
+		return warming;
+	};
 }
 
 export default async function runInvestigationJob(
@@ -455,7 +473,13 @@ async function runJobInternal(
 				return null;
 			});
 		const usage = usageWriter(ports, runId);
-		const shared = await sharedOf(ports, selection.harness, workspace.cwd);
+		const sender = turnSender({ origin: openingOrigin(data) }, io.steer);
+		const shared = await sharedOf(ports, selection.harness, workspace.cwd, {
+			id: runId,
+			gateway: gateway ?? null,
+			attended: sender.person,
+		});
+		const warmed = warmWhileRunning(toRunWorkspace(workspace), runId);
 		const outcome = await conductRun(
 			{
 				runId,
@@ -509,7 +533,7 @@ async function runJobInternal(
 				},
 				onUsage: usage.onUsage,
 				signal: io.signal,
-				...(io.steer ? { steer: io.steer } : {}),
+				...(sender.steer ? { steer: sender.steer } : {}),
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
@@ -522,7 +546,7 @@ async function runJobInternal(
 				onSession: (s) => keepSession(ports, runId, harness, s),
 			},
 			{ sink, store },
-		);
+		).finally(warmed);
 		await usage.flush();
 		await io.streamDone();
 
@@ -1091,7 +1115,15 @@ async function runFollowUp(
 		// The new session's first usage lands after the old one is cleared (ruling 13).
 		let handedOff: Promise<void> = Promise.resolve();
 		const usage = usageWriter(ports, id, () => handedOff);
-		const shared = await sharedOf(ports, harness, workspace.cwd, id);
+		const sender = turnSender(said, io.steer);
+		const shared = await sharedOf(
+			ports,
+			harness,
+			workspace.cwd,
+			{ id, gateway: gateway ?? null, attended: sender.person },
+			id,
+		);
+		const warmed = warmWhileRunning(toRunWorkspace(workspace), id);
 		const outcome = await conductRun(
 			{
 				runId: id,
@@ -1138,7 +1170,7 @@ async function runFollowUp(
 				},
 				onUsage: usage.onUsage,
 				signal: io.signal,
-				...(io.steer ? { steer: io.steer } : {}),
+				...(sender.steer ? { steer: sender.steer } : {}),
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
@@ -1367,7 +1399,7 @@ async function runFollowUp(
 				},
 				store,
 			},
-		);
+		).finally(warmed);
 		await usage.flush();
 		await io.streamDone();
 		end =
@@ -1753,11 +1785,12 @@ export async function sharedOf(
 	ports: RunPorts,
 	harness: HarnessId,
 	cwd: string,
+	run: SetRun,
 	/** A follow-up's thread: its session keeps the revision it holds (§3.3). */
 	threadId?: string,
 ): Promise<RunInvestigationOptions["shared"] | null> {
 	const shared =
-		(await ports.sharedSet?.(harness, cwd).catch((e) => {
+		(await ports.sharedSet?.(harness, cwd, run).catch((e) => {
 			logger.warn("Could not read the PrismaLens set", e);
 			return null;
 		})) ?? null;

@@ -229,8 +229,10 @@ export interface AcpSessionConfig {
 	/** The harness's pid once spawned, so a later boot can prove it is gone (#981). */
 	onSpawn?: (pid: number | undefined) => void;
 	permission: PermissionPolicy;
-	/** Sent as `_meta` on `session/new`. */
-	sessionMeta?: Record<string, unknown>;
+	/** Sent as `_meta` when the session opens, awaited first; it must not reject. */
+	sessionMeta?:
+		| Record<string, unknown>
+		| Promise<Record<string, unknown> | undefined>;
 	sessionFailure?: boolean;
 	terminalOutputDelta?: boolean;
 	/** An ACP `authenticate` method sent after `initialize` when the agent listed it, or it is `unlisted` (#1235). */
@@ -1035,13 +1037,14 @@ export class AcpSession {
 				);
 			});
 		const roots = this.takesDirectories && config.roots;
+		const meta = await config.sessionMeta;
 		const params = {
 			...(roots
 				? { cwd: roots.cwd, additionalDirectories: roots.additional }
 				: { cwd: config.cwd }),
 			mcpServers:
 				config.mcpServers?.(init?.agentCapabilities?.mcpCapabilities) ?? [],
-			...(config.sessionMeta ? { _meta: config.sessionMeta } : {}),
+			...(meta ? { _meta: meta } : {}),
 		};
 		const started = Date.now();
 		if (config.resume?.fork) {

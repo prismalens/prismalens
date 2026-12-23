@@ -10,6 +10,7 @@ import { gatewayOffer, type GatewayEntry } from "./gateway.js";
 import {
 	bindFiles,
 	deliverShared,
+	httpTarget,
 	resolveCommand,
 	ShareRefused,
 	sharedServerHash,
@@ -99,6 +100,57 @@ describe("deliverShared (#1180 §3.3)", () => {
 		]);
 		const without = await deliverShared([http()], "claude-code", { http: false, ownNames: [] });
 		expect([without.servers, without.items[0]?.note]).toEqual([[], "Not sent: no HTTP"]);
+	});
+
+	describe("a server whose key or sign-in PrismaLens adds itself", () => {
+		const run = { url: "http://127.0.0.1:4000/api/mcp/runs/r1", token: "run-bearer" };
+		const relay = { servers: new Set(["web"]), run };
+		const other = () => ({ ...http(), name: "open" });
+
+		it("gives an agent the run's own address and bearer, and hides the values it never got", async () => {
+			const out = await deliverShared([http(), other()], "claude-code", { http: true, ownNames: [], relay });
+			expect(out.servers).toEqual([
+				{
+					type: "http",
+					name: "pl-web",
+					url: `${run.url}/servers/web`,
+					headers: [{ name: "Authorization", value: "Bearer run-bearer" }],
+				},
+				{
+					type: "http",
+					name: "pl-open",
+					url: "https://mcp.example/v1?key=q-secret",
+					headers: [{ name: "Authorization", value: "Bearer h-secret" }],
+				},
+			]);
+			expect([...new Set(out.hidden)].sort()).toEqual(["Bearer h-secret", "q-secret", "run-bearer"]);
+		});
+
+		it("writes only the run's address and bearer for an agent with a run file", async () => {
+			const s = http({ recipients: ["grok"] });
+			const out = await deliverShared([s], "grok", { http: true, ownNames: [], runFile: true, relay });
+			expect(out.runFile).toEqual({
+				servers: { "pl-web": { type: "http", url: "${PL_SV_WEB_1}", headers: { Authorization: "${PL_SV_WEB_2}" } } },
+				env: { PL_SV_WEB_1: `${run.url}/servers/web`, PL_SV_WEB_2: "Bearer run-bearer" },
+			});
+		});
+
+		it("isn't sent to a run without PrismaLens tools", async () => {
+			const out = await deliverShared([http(), other()], "claude-code", { http: true, ownNames: [], relay: { ...relay, run: null } });
+			expect(out.items.map((i) => [i.name, i.state, i.note ?? null])).toEqual([
+				["pl-web", "not-sent", "Not sent: no PrismaLens tools"],
+				["pl-open", "loads", null],
+			]);
+			expect(out.servers.map((s) => s.name)).toEqual(["pl-open"]);
+		});
+
+		it("is reached with its values put in, each listed in every form sent", () => {
+			expect(httpTarget(http({ values: { key: "q secret", Authorization: "Bearer h-secret" } }))).toEqual({
+				url: "https://mcp.example/v1?key=q+secret",
+				headers: { Authorization: "Bearer h-secret" },
+				values: ["Bearer h-secret", "q secret", "q+secret"],
+			});
+		});
 	});
 
 	it("says why each server is not sent: not a recipient, values entered for another definition, name taken", async () => {

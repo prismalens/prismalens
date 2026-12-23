@@ -3,8 +3,14 @@
 
 import type { GitCommand } from "@prismalens/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeDb } from "./__fixtures__/fake-db.js";
 import { GitActionsService } from "./git-actions.service.js";
-import { GitActionError, WriteDenied } from "./git-host-write.js";
+import {
+	CreateUnconfirmed,
+	GitActionError,
+	WriteDenied,
+} from "./git-host-write.js";
+import { PullRequestsService } from "./pull-requests.service.js";
 
 const hoisted = vi.hoisted(() => ({
 	pushHead: vi.fn(),
@@ -255,7 +261,7 @@ describe("GitActionsService.execute: credential fallback", () => {
 describe("GitActionsService.execute: createPr retry after the push", () => {
 	const access = { credential: cred("a"), access: ready };
 
-	it("keeps the pushed branch when linking fails, then a retry links the same request", async () => {
+	it("keeps the pushed branch when linking fails, then a retry links the same request as opened here", async () => {
 		const h = harness();
 		h.credentials.checkAccess.mockResolvedValue(access);
 		h.prs.linkFromUser
@@ -285,9 +291,134 @@ describe("GitActionsService.execute: createPr retry after the push", () => {
 		]);
 		expect(h.prs.linkFromUser.mock.calls).toEqual([
 			[ID, PR, "user",expect.objectContaining({host:"github.com",openedHere:true})],
-			[ID, PR, "user",expect.objectContaining({host:"github.com",openedHere:false})],
+			[ID, PR, "user",expect.objectContaining({host:"github.com",openedHere:true})],
 		]);
 		expect(applyLabels).toHaveBeenCalledTimes(1);
+	});
+
+	const retried = async (failFirst: "create" | "link", retryBase: string) => {
+		const h = harness();
+		h.credentials.checkAccess.mockResolvedValue(access);
+		const found = { link: PR, created: false, applyLabels: vi.fn(async () => undefined) };
+		if (failFirst === "create") {
+			hoisted.openRequest
+				.mockRejectedValueOnce(new CreateUnconfirmed("not confirmed"))
+				.mockResolvedValue(found);
+		} else {
+			hoisted.openRequest
+				.mockResolvedValueOnce({ ...found, created: true })
+				.mockResolvedValue(found);
+			h.prs.linkFromUser.mockRejectedValueOnce(new GitActionError("link failed"));
+		}
+		const first = await h.service.execute(ID, CREATE_PR);
+		h.prs.linkFromUser.mockClear();
+		hoisted.openRequest.mockClear();
+		await h.service.execute(ID, { ...CREATE_PR, base: retryBase });
+		return {
+			first,
+			opened: hoisted.openRequest.mock.calls.map((c) => c[1].base),
+			linked: h.prs.linkFromUser.mock.calls,
+		};
+	};
+
+	it.each([
+		["an unconfirmed create", "the same", "create", "main", true],
+		["an unconfirmed create", "a different", "create", "release", false],
+		["a failed link", "the same", "link", "main", true],
+		["a failed link", "a different", "link", "release", false],
+	] as const)(
+		"after %s, a retry on %s base branch records openedHere from it",
+		async (_first, _which, failFirst, base, openedHere) => {
+			expect(await retried(failFirst, base)).toEqual({
+				first: {
+					error: true,
+					message:
+						failFirst === "create"
+							? "Pushed feat. Request not confirmed. alice: not confirmed"
+							: "Opened " + PR + ". Retry to link it. alice: link failed",
+				},
+				opened: [base],
+				linked: [[ID, PR, "user", expect.objectContaining({ host: "github.com", openedHere })]],
+			});
+		},
+	);
+
+	it.each(["a created request", "an unconfirmed create's found request"])(
+		"does not record openedHere for another request found after linking %s failed",
+		async (which) => {
+			const h = harness();
+			h.credentials.checkAccess.mockResolvedValue(access);
+			const applyLabels = vi.fn(async () => undefined);
+			const other = "https://github.com/acme/shop/pull/99";
+			const unconfirmed = which !== "a created request";
+			if (unconfirmed)
+				hoisted.openRequest.mockRejectedValueOnce(new CreateUnconfirmed("not confirmed"));
+			hoisted.openRequest
+				.mockResolvedValueOnce({ link: PR, created: !unconfirmed, applyLabels })
+				.mockResolvedValue({ link: other, created: false, applyLabels });
+			h.prs.linkFromUser.mockRejectedValueOnce(new GitActionError("link failed"));
+
+			if (unconfirmed) await h.service.execute(ID, CREATE_PR);
+			expect(await h.service.execute(ID, CREATE_PR)).toEqual({
+				error: true,
+				message: "Opened " + PR + ". Retry to link it. alice: link failed",
+			});
+			await h.service.execute(ID, CREATE_PR);
+			expect(h.prs.linkFromUser.mock.calls).toEqual([
+				[ID, PR, "user", expect.objectContaining({ openedHere: true })],
+				[ID, other, "user", expect.objectContaining({ openedHere: false })],
+			]);
+		},
+	);
+
+	it("stores openedHere on the request the thread opened, and not on another one a retry finds", async () => {
+		const other = "https://github.com/acme/shop/pull/99";
+		const applyLabels = vi.fn(async () => undefined);
+		const storedAfter = async (found: string) => {
+			const h = harness();
+			h.credentials.checkAccess.mockResolvedValue(access);
+			const db = fakeDb({
+				investigations: [{ id: ID, repositoryId: null, workspace: null }],
+				settings: [{ key: "threads.context", value: JSON.stringify({ prStatus: false }) }],
+				repositories: [],
+			});
+			const byUrl = db.pullRequest.findUnique;
+			(db.pullRequest as any).findUnique = async ({ where }: any) =>
+				where.id ? (db.prs.find((p) => p.id === where.id) ?? null) : byUrl({ where });
+			// The first link is cut off while its event is written.
+			const appendEvents = vi.fn(async () => ({ inserted: 1, duplicates: 0 }));
+			appendEvents.mockRejectedValueOnce(new GitActionError("interrupted"));
+			(db as any).investigationEvent = { findFirst: async () => null };
+			const real = new PullRequestsService(
+				db as never,
+				{} as never,
+				{ onEventsAppended: vi.fn(), lastEventSeq: async () => 0, appendEvents } as never,
+			);
+			h.prs.linkFromUser.mockImplementation(real.linkFromUser.bind(real) as never);
+			hoisted.openRequest
+				.mockReset()
+				.mockResolvedValueOnce({ link: PR, created: true, applyLabels })
+				.mockResolvedValueOnce({ link: found, created: false, applyLabels });
+
+			expect(await h.service.execute(ID, CREATE_PR)).toEqual({
+				error: true,
+				message: "Opened " + PR + ". Retry to link it. alice: interrupted",
+			});
+			expect(await h.service.execute(ID, CREATE_PR)).toEqual({ message: "Opened " + found, url: found });
+			return db.prs.map((p) => [p.url, JSON.parse(String(p.detail ?? "{}")).openedHere]);
+		};
+
+		expect(await storedAfter(PR)).toEqual([[PR, true]]);
+		expect(await storedAfter(other)).toEqual([
+			[PR, undefined],
+			[other, undefined],
+		]);
+	});
+
+	it("names an SSH remote's own port in the destination a person confirms", async () => {
+		const h = harness({ url: "ssh://git@github.example.com:2223/acme/shop.git" });
+		const { preview } = await h.service.execute(ID, { action: "preview" } as never);
+		expect(preview?.destination).toBe("github.example.com:2223/acme/shop");
 	});
 
 	it("does not fall back to another credential once the request is linked and labels are denied", async () => {

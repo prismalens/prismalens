@@ -14,6 +14,7 @@ import {
 } from "@/components/settings/AgentDetail";
 import { AgentInstances } from "@/components/settings/AgentInstances";
 import { AgentProgram } from "@/components/settings/AgentProgram";
+import { UpdateAvailable } from "@/components/settings/about/UpdatesPanel";
 import { BrowserSettings } from "@/components/settings/BrowserSettings";
 import { DangerZoneSettings } from "@/components/settings/DangerZoneSettings";
 import { DevicesTab } from "@/components/settings/DevicesTab";
@@ -635,6 +636,38 @@ const USES: Use[] = [
 		route: "agents.managed.remove",
 		sends: { agent: "opencode", target: "cli" },
 		opener: () => buttonNamed("Remove PrismaLens's copy"),
+	},
+	{
+		name: "settings/about/UpdatesPanel",
+		file: "components/settings/about/UpdatesPanel.tsx",
+		mount: () => (
+			<UpdateAvailable
+				about={
+					{
+						version: "0.5.2",
+						upgradeCommand: "pl upgrade",
+						update: {
+							available: true,
+							latest: "0.6.0",
+							notes: null,
+							install: { available: true, liveTurns: 2 },
+						},
+					} as never
+				}
+				liveRuns={2}
+			/>
+		),
+		api: {
+			"settings.update.status": {
+				phase: "downloading",
+				version: "0.6.0",
+				upgradeCommand: "pl upgrade",
+				draining: true,
+			},
+		},
+		route: "settings.update.install",
+		sends: { version: "0.6.0", whenBusy: "stop" },
+		opener: () => tid("about-install"),
 	},
 	{
 		name: "settings/AgentInstances",
