@@ -41,23 +41,22 @@ export default defineChecks([
 		async run({ page, open, sim }) {
 			await open(`${sim.thread("huge.diff", 0)}?panel=new`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
-			const newTabPage = page.getByTestId("new-tab-page");
+			const newTabPage = page.getByTestId("panel-empty");
 			await expect(newTabPage).toBeVisible();
 
-			const toolRows = newTabPage.locator("li[data-testid^='new-tab-']");
+			const toolRows = newTabPage
+				.getByRole("group", { name: "Open" })
+				.getByRole("option");
 			const count = await toolRows.count();
 			const seen: { id: string; label: string; keys: string }[] = [];
 			for (let i = 0; i < count; i++) {
 				const row = toolRows.nth(i);
 				const testId = (await row.getAttribute("data-testid")) ?? "";
-				const id = testId.replace("new-tab-", "");
+				const id = testId.replace("panel-open-", "");
 				const label =
-					(await row.locator("span.text-body").textContent())?.trim() ?? "";
-				const keys = (
-					await row
-						.locator("kbd, [data-testid^='keys-'], span.pr-2")
-						.allTextContents()
-				)
+					(await row.locator(":scope > span").nth(1).textContent())?.trim() ??
+					"";
+				const keys = (await row.locator("kbd").allTextContents())
 					.join(" ")
 					.trim();
 				seen.push({ id, label, keys });
@@ -68,7 +67,8 @@ export default defineChecks([
 				fails.push(`expected at least 5 tools, found ${seen.length}`);
 			}
 			for (const t of seen) {
-				if (!t.keys) {
+				// Details has no key: its parts move to other tabs.
+				if (!t.keys && t.id !== "details") {
 					fails.push(`tool ${t.label || t.id} has no keys shown`);
 				}
 			}
@@ -88,17 +88,13 @@ export default defineChecks([
 			await open(`${sim.thread("huge.diff", 0)}?panel=thread&split=changes`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 
-			const splitHandle = page.getByTestId("panel-split-handle");
-			await expect(splitHandle).toBeVisible();
-			const splitSection = page.getByTestId("panel-split");
-			await expect(splitSection).toBeVisible();
-
-			const splitTitle = (
-				await splitSection.locator("h3").textContent()
-			)?.trim();
-			if (!splitTitle?.includes("Changes")) {
-				fails.push(`split pane does not show Changes (saw: ${splitTitle})`);
-			}
+			const bodies = page.getByTestId("panel-body").filter({ visible: true });
+			await expect(bodies).toHaveCount(2);
+			const tiled = await bodies.evaluateAll((els) =>
+				els.map((e) => e.getAttribute("data-tab") ?? ""),
+			);
+			if (!tiled.includes("changes"))
+				fails.push(`no tab beside Details shows Changes (saw: ${tiled})`);
 
 			// 2. On a paired device that is not the host, the browser pane says why
 			const paired = await browser.newContext({
@@ -112,7 +108,7 @@ export default defineChecks([
 				await phone.goto(`/pair#${mintPairToken()}`);
 				await phone.waitForURL(/\/(new|incidents|threads)/);
 				await phone.goto(`${sim.thread("huge.diff", 0)}?panel=new`);
-				await phone.getByTestId("new-tab-browser").click();
+				await phone.getByTestId("panel-open-browser").click();
 				const unavailable = phone.getByTestId("browser-host-only");
 				await expect(unavailable).toBeVisible({ timeout: 30_000 });
 				const title = ((await unavailable.textContent()) ?? "").trim();
@@ -129,7 +125,7 @@ export default defineChecks([
 
 			return verdict(
 				fails,
-				`panes tile with split handle (${splitTitle}); a paired device's browser pane reads "Only the host can watch", and its help says "${helpText}"`,
+				`panes tile (${tiled.join(" and ")}); a paired device's browser pane reads "Only the host can watch", and its help says "${helpText}"`,
 			);
 		},
 	},
@@ -141,7 +137,7 @@ export default defineChecks([
 			const threadPath = sim.thread("huge.diff", 0);
 			const id = threadPath.split("/").pop() ?? "";
 			await open(`${threadPath}?panel=new`);
-			await page.getByTestId("new-tab-browser").click();
+			await page.getByTestId("panel-open-browser").click();
 			await expect(page).toHaveURL(/panel=browser/);
 
 			await expect(page.getByTestId("host-browser")).toBeVisible();
@@ -348,9 +344,14 @@ export default defineChecks([
 		async run({ page, open, sim }) {
 			const fails: string[] = [];
 			await open(`${sim.thread("huge.diff", 0)}?panel=thread`);
+			await expect(page.getByTestId("panel-tab-details")).toBeVisible({
+				timeout: 30_000,
+			});
+			await page.keyboard.press("Alt+2");
+			await page.keyboard.press("Alt+3");
 			const tabNames = () =>
 				page
-					.locator("[data-testid^='panel-tab-']")
+					.locator("[data-dock-tab]")
 					.evaluateAll((els) =>
 						els.map((e) => (e.getAttribute("data-testid") ?? "").slice(10)),
 					);
@@ -369,7 +370,7 @@ export default defineChecks([
 				fails.push(`Move left: ${start} -> ${moved}`);
 
 			// Close from the keyboard's right-click: the tab goes, and its key brings it back.
-			await files.focus();
+			await page.getByRole("tab").filter({ has: files }).focus();
 			await page.keyboard.press("Shift+F10");
 			await menuRows(page);
 			await page.getByTestId("menu-closeTab").click();
@@ -384,21 +385,19 @@ export default defineChecks([
 			await expect(page.getByTestId("panel-tab-changes")).toHaveCount(0);
 			const left = await tabNames();
 
-			// The panel's pane menu reopens the rest, each by its key.
-			await page.getByTestId("thread-panel").getByTestId("pane-menu").click();
-			const paneRows = await menuRows(page);
-			const keyed = await page
-				.getByRole("menu")
-				.last()
-				.locator("[data-testid$='-keys']")
-				.count();
-			if (keyed < 3) fails.push(`pane menu shows keys on ${keyed} rows`);
+			// `+` opens the rest, each by its key.
+			await page.getByTestId("panel-plus").click();
+			const options = page.getByTestId("panel-open-list").getByRole("option");
+			await expect(options.first()).toBeVisible();
+			const listed = await options.evaluateAll((els) =>
+				els.map((e) => (e.getAttribute("data-testid") ?? "").slice(11)),
+			);
+			const keyed = await options.filter({ has: page.locator("kbd") }).count();
+			if (keyed < 3) fails.push(`the + list shows keys on ${keyed} rows`);
 			await page.keyboard.press("Escape");
-			await page.keyboard.press("Alt+1");
-			await page.keyboard.press("Alt+2");
 			return verdict(
 				fails,
-				`tab menu lists ${rows.join(", ")}; Move left ${start} -> ${moved}; Close hid Files and Alt+3 brought it back; Close others left ${left.join(", ") || "Files alone"}; pane menu lists ${paneRows.join(", ")} with ${keyed} keys`,
+				`tab menu lists ${rows.join(", ")}; Move left ${start} -> ${moved}; Close hid Files and Alt+3 brought it back; Close others left ${left.join(", ") || "Files alone"}; + lists ${listed.join(", ")} with ${keyed} keys`,
 			);
 		},
 	},
@@ -407,7 +406,7 @@ export default defineChecks([
 		async run({ page, open, sim }) {
 			const fails: string[] = [];
 			await open(`${sim.thread("huge.diff", 0)}?panel=new`);
-			await page.getByTestId("new-tab-browser").click();
+			await page.getByTestId("panel-open-browser").click();
 			await expect(page.getByTestId("host-browser")).toBeVisible();
 			const address = page.getByTestId("browser-address");
 			await address.fill(`${sim.url}/new`);

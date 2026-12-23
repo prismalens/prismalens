@@ -15,6 +15,7 @@ import {
 	RUN_ID,
 	serveChat,
 } from "./live-stream-fixtures";
+import { openFromList, panelTab } from "./panel-tabs";
 
 const HEAD = "a".repeat(40);
 const RUN_URL = threadPath(INVESTIGATION_ID);
@@ -148,7 +149,7 @@ async function setup(page: Page, width = 1440, url = RUN_URL, reads = 1) {
 }
 
 test.describe("Panel views (#973)", () => {
-	test("a Read step opens the file under Files; Back, Forward and reload show what the URL names", async ({
+	test("a Read step opens the file in its own tab; Back, Forward and reload show what the URL names", async ({
 		page,
 	}) => {
 		await setup(page);
@@ -159,7 +160,7 @@ test.describe("Panel views (#973)", () => {
 			await step1.getByTestId("step-toggle").click();
 		await page.locator("#open-step-1").click();
 
-		await expect(page.getByTestId("panel-tab-files")).toHaveAttribute(
+		await expect(panelTab(page, "file")).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
@@ -217,8 +218,7 @@ test.describe("Panel views (#973)", () => {
 	test("Files lists what the run touched in a named tree", async ({ page }) => {
 		await setup(page);
 		await page.getByTestId("panel-toggle").click();
-
-		await page.getByTestId("panel-tab-files").click();
+		await openFromList(page, "files");
 		await expect(page).toHaveURL(/panel=files/);
 		await expect(
 			page
@@ -241,8 +241,7 @@ test.describe("Panel views (#973)", () => {
 	}) => {
 		await setup(page);
 		await page.getByTestId("panel-toggle").click();
-
-		await page.getByTestId("panel-tab-files").click();
+		await openFromList(page, "files");
 		await page.getByTestId("files-mode-all").click();
 		const tree = page.getByRole("tree", { name: /All files at/ });
 		const folder = tree.getByRole("treeitem", { name: /src/ }).first();
@@ -260,7 +259,7 @@ test("Files back restores the nested file opened with Enter in All files", async
 }) => {
 	await setup(page);
 	await page.getByTestId("panel-toggle").click();
-	await page.getByTestId("panel-tab-files").click();
+	await openFromList(page, "files");
 	const all = page.getByTestId("files-mode-all");
 	await all.click();
 	const tree = page.getByRole("tree", { name: /All files at/ });
@@ -279,7 +278,7 @@ test("Files back focuses the Touched tree when the open file leaves the list", a
 }) => {
 	await setup(page, 1440, RUN_URL, 2);
 	await page.getByTestId("panel-toggle").click();
-	await page.getByTestId("panel-tab-files").click();
+	await openFromList(page, "files");
 	const tree = page.getByRole("tree", { name: "Files this run touched" });
 	const item = tree.getByRole("treeitem", { name: /client\.\s?ts/ });
 	await item.click();
@@ -305,14 +304,14 @@ test.describe("Thread panel navigation", () => {
 		page,
 	}) => {
 		await setup(page, 1440, `${RUN_URL}?panel=changes`);
-		await expect(page.getByTestId("panel-tab-changes")).toHaveAttribute(
+		await expect(panelTab(page, "changes")).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
 		await expect(page.getByTestId("diff-surface")).toBeVisible();
 		await expect(page.getByTestId("diff-empty")).toHaveText("No changes here");
 		await page.getByTestId("panel-toggle").click();
-		await expect(page.getByTestId("panel-tab-changes")).toHaveCount(0);
+		await expect(panelTab(page, "changes")).toHaveCount(0);
 		await expect(page).not.toHaveURL(/panel=/);
 		await page.setViewportSize({ width: 900, height: 844 });
 		await page.goto(
@@ -329,17 +328,22 @@ test.describe("Thread panel navigation", () => {
 		test(`thread panel tabs fit at ${width}px`, async ({ page }) => {
 			await setup(page, width, `${RUN_URL}?panel=files`);
 			const panel = page.getByTestId("thread-panel");
-			await expect(panel.getByTestId("panel-tab-files")).toHaveAttribute(
+			if (width !== 1440) {
+				// A phone lists its tabs behind the shown one's name.
+				await expect(panel.getByRole("tab")).toHaveCount(0);
+				await panel.getByRole("button", { name: "Files, 1 open tab" }).click();
+				await expect(page.getByTestId("panel-tab-list-row")).toHaveText([
+					"Files",
+				]);
+				return;
+			}
+			await expect(panelTab(page, "files")).toHaveAttribute(
 				"aria-selected",
 				"true",
 			);
-			const list = panel.getByRole("tablist");
-			await expect(list).toBeVisible();
-			if (width === 1440)
-				expect(
-					(await page.getByTestId("panel-right").boundingBox())?.width,
-				).toBeCloseTo(420, -1);
-			await expect(list).toHaveAttribute("data-scroll-x");
+			expect(
+				(await page.getByTestId("panel-right").boundingBox())?.width,
+			).toBeCloseTo(420, -1);
 		});
 	}
 	test("an external link in a thread answer opens a separate browser tab", async ({
@@ -435,10 +439,8 @@ test.describe("Thread panel navigation", () => {
 				}),
 		);
 		await setup(page, 1440, `${RUN_URL}?panel=thread`);
-		await page.getByTestId("thread-panel").getByTestId("pane-menu").click();
-		await page.getByTestId("menu-paneAll").click();
-		await page.getByTestId("new-tab-browser").click();
-		await expect(page.getByTestId("panel-tab-browser")).toHaveAttribute(
+		await openFromList(page, "browser");
+		await expect(panelTab(page, "browser")).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
@@ -484,14 +486,14 @@ test.describe("Thread panel navigation", () => {
 			(el as unknown as { __same: boolean }).__same = true;
 		});
 		// Leaving the tab parks the guest behind the page without unmounting it; coming back finds the same node (#977 OBJ-006).
-		await page.getByTestId("panel-tab-changes").click();
-		await expect(slot).toHaveCount(0);
+		await openFromList(page, "changes");
+		await expect(slot).toBeHidden();
 		await expect(guest).toHaveCount(1);
 		await expect(guest).toHaveAttribute("data-shown", "false");
 		await expect(guest).toHaveAttribute("aria-hidden", "true");
 		await expect.poll(async () => (await topmost(center)).guest).toBe(false);
-		await page.getByTestId("panel-tab-files").click();
-		await page.getByTestId("panel-tab-browser").click();
+		await openFromList(page, "files");
+		await panelTab(page, "browser").click();
 		await expect(slot).toBeVisible();
 		await expect(guest).toHaveAttribute("data-shown", "true");
 		await expect.poll(async () => (await topmost(center)).guest).toBe(true);
@@ -568,10 +570,8 @@ test.describe("Thread panel navigation", () => {
 				}),
 		);
 		await setup(page, 1440, `${RUN_URL}?panel=thread`);
-		await page.getByTestId("thread-panel").getByTestId("pane-menu").click();
-		await page.getByTestId("menu-paneAll").click();
-		await page.getByTestId("new-tab-browser").click();
-		await expect(page.getByTestId("panel-tab-browser")).toHaveAttribute(
+		await openFromList(page, "browser");
+		await expect(panelTab(page, "browser")).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
@@ -594,13 +594,18 @@ test("arrow keys select and focus the adjacent thread panel tab", async ({
 	page,
 }) => {
 	await setup(page, 1440, `${RUN_URL}?panel=thread`);
-	const details = page.getByTestId("panel-tab-thread");
+	const details = panelTab(page, "details");
+	const changes = panelTab(page, "changes");
+	await openFromList(page, "changes");
+	await expect(changes).toHaveAttribute("aria-selected", "true");
+	await details.click();
 	await details.focus();
 	await page.keyboard.press("ArrowRight");
-	const changes = page.getByTestId("panel-tab-changes");
+	await page.keyboard.press("Enter");
 	await expect(changes).toHaveAttribute("aria-selected", "true");
 	await expect(changes).toBeFocused();
 	await page.keyboard.press("ArrowLeft");
+	await page.keyboard.press("Enter");
 	await expect(details).toHaveAttribute("aria-selected", "true");
 	await expect(details).toBeFocused();
 });
@@ -633,14 +638,16 @@ test("opening the same file by path forgets its previous Steps origin", async ({
 	const back = page.getByTestId("file-view-back");
 	await expect(back).toHaveText("Steps");
 	await back.click();
-	await page.getByTestId("thread-panel").getByTestId("pane-menu").click();
-	await page.getByTestId("menu-paneAll").click();
-	const path = page.getByTestId("new-tab-path");
+	await page.getByTestId("panel-plus").click();
+	const path = page.getByTestId("panel-open-search");
 	await path.fill("src/payments/client.ts:2");
+	await expect(
+		page.getByTestId("panel-open-file:repo:src/payments/client.ts"),
+	).toBeVisible();
 	await path.press("Enter");
 	await expect(back).toHaveText("Files");
 	await back.click();
-	await expect(page.getByTestId("panel-tab-files")).toHaveAttribute(
+	await expect(panelTab(page, "files")).toHaveAttribute(
 		"aria-selected",
 		"true",
 	);

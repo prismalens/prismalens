@@ -22,19 +22,19 @@ export type { PanelTabId };
 
 export type PanelTabEntry = PanelTabSpec & { id: PanelTabId };
 
-/** Every registered tab type, in the order the New tab page lists the ones it offers. */
+/** Every registered tab type, in the order `+` lists the ones it offers. */
 const TABS: { readonly [Id in PanelTabId]: PanelTabSpec } = {
-	details: detailsTab,
-	changes: changesTab,
-	files: filesTab,
-	file: fileTab,
 	browser: browserTab,
 	terminal: terminalTab,
+	changes: changesTab,
+	files: filesTab,
 	"pull-requests": pullRequestsTab,
-	"pull-request": pullRequestTab,
 	"sub-agents": subagentsTab,
-	"sub-agent": subagentTab,
+	details: detailsTab,
 	kind: kindTab,
+	file: fileTab,
+	"pull-request": pullRequestTab,
+	"sub-agent": subagentTab,
 };
 
 export const PANEL_TABS: readonly PanelTabEntry[] = (

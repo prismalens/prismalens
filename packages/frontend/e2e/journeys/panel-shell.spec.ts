@@ -10,6 +10,7 @@ import {
 	INVESTIGATION_ID,
 	serveChat,
 } from "./live-stream-fixtures";
+import { openFromList } from "./panel-tabs";
 
 // The shared panel layout (#973): the page, a right panel beside it, a frame that never scrolls.
 const RUN_URL = `/threads/${INVESTIGATION_ID}`;
@@ -51,6 +52,7 @@ test.describe("Shared panel layout (#973)", () => {
 		await page.getByTestId("panel-toggle").click();
 		const panel = page.getByTestId("panel-right");
 		await expect(panel.getByTestId("thread-panel")).toBeVisible();
+		await openFromList(page, "details");
 		await frameDoesNotScroll(page);
 		await lastLineReachable(page);
 
@@ -110,6 +112,7 @@ test.describe("Shared panel layout (#973)", () => {
 		await expect(panel).toHaveAttribute("role", "dialog");
 		await expect(panel).toHaveAttribute("aria-modal", "false");
 		await expect(page.locator("[role=separator]")).toHaveCount(0);
+		await openFromList(page, "details");
 		await frameDoesNotScroll(page);
 		await lastLineReachable(page);
 		await page.keyboard.press("Escape");

@@ -41,6 +41,7 @@ import { BASIC_JOURNEY, prepareBasicAgent } from "./basic-journey-agent";
 import { advanceBasicJourneyClock } from "./basic-journey-clock";
 import { escapeRegExp } from "./default-agent";
 import { git } from "./fresh-workspace";
+import { openFromList } from "./panel-tabs";
 
 const {
 	ready: START_REPLY,
@@ -343,7 +344,7 @@ async function assertFolderOpen(page: Page, id: string, dir: string) {
 }
 
 async function openFile(page: Page) {
-	await page.getByTestId("panel-tab-files").click();
+	await openFromList(page, "files");
 	await page.getByTestId("files-mode-all").click();
 	await page
 		.getByRole("tree", { name: /All files at/ })
@@ -539,6 +540,7 @@ for (const agentId of HARNESS_IDS) {
 				} else {
 					await test.step("A folder without a code host has no change request", async () => {
 						await page.getByTestId("panel-toggle").click();
+						await openFromList(page, "details");
 						await expect(
 							page.getByTestId("panel-section-machine"),
 						).toBeVisible();

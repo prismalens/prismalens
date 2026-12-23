@@ -21,7 +21,7 @@ export const detailsTab = define.panelTab({
 	pane: "thread",
 	offer: {
 		action: "app.paneDetails",
-		detail: "Pull requests, child threads, steps",
+		detail: "The plan, steps and session",
 	},
 	states: { default: "details-full", phone: "details-full" },
 	stored: [{ column: "panel", value: "details" }],
@@ -100,6 +100,10 @@ export const pullRequestsTab = define.panelTab({
 	icon: GitPullRequest,
 	pane: "thread",
 	place: { section: "pull-requests" },
+	offer: {
+		action: "app.panePulls",
+		detail: "This thread's pull requests and their checks",
+	},
 	states: { default: "pr-tones", phone: "pr-tones" },
 	stored: [{ column: "panel", value: "pull-requests" }],
 });
@@ -120,8 +124,11 @@ export const subagentsTab = define.panelTab({
 	label: "Sub-agents",
 	icon: Bot,
 	pane: "thread",
-	// Details lists sub-agents under what the thread started.
-	place: { section: "threads" },
+	place: { section: "sub-agents" },
+	offer: {
+		action: "app.paneSubagents",
+		detail: "Agents this thread started",
+	},
 	states: { default: "details-started", phone: "details-started" },
 	stored: [{ column: "panel", value: "sub-agents" }],
 });

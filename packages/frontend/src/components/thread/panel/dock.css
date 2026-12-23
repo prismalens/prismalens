@@ -24,6 +24,8 @@
 }
 
 .pl-dock .dv-tab {
+	display: flex;
+	align-items: center;
 	padding: 0;
 	outline: none;
 }
@@ -36,4 +38,13 @@
 
 .pl-dock .dv-tab:focus-visible [data-dock-tab] {
 	box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* A phone lists its tabs above the dock instead. */
+[data-phone] .pl-dock {
+	--dv-tabs-and-actions-container-height: 0px;
+}
+
+[data-phone] .pl-dock .dv-tabs-and-actions-container {
+	display: none;
 }

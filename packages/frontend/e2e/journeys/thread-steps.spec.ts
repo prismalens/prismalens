@@ -14,6 +14,7 @@ import {
 	serveChat,
 	serveThreadWindow,
 } from "./live-stream-fixtures";
+import { openFromList } from "./panel-tabs";
 
 const url = threadPath(INVESTIGATION_ID);
 function makeToolStepEvents(count: number, prose = true): CanonicalEvent[] {
@@ -143,7 +144,7 @@ test("Steps filters by command, file and failure and opens the selected step", a
 	const toggle = page.getByTestId("panel-toggle");
 	await expect(toggle).toBeVisible();
 	await toggle.click();
-	await expect(page.getByTestId("thread-panel")).toBeVisible();
+	await openFromList(page, "details");
 	const allFilter = page.getByTestId("steps-filter-all");
 	const cmdFilter = page.getByTestId("steps-filter-command");
 	const fileFilter = page.getByTestId("steps-filter-file");
@@ -187,6 +188,7 @@ test("jumping to a hidden tool unfolds its group", async ({ page }) => {
 	const step6 = page.locator('[data-testid="step"][data-step="6"]');
 	await expect(step6).toBeHidden();
 	await page.getByTestId("panel-toggle").click();
+	await openFromList(page, "details");
 	await page.locator("#steps-row-6").click();
 	await expect(unfold).toHaveCount(0);
 	await expect(step6).toBeVisible();

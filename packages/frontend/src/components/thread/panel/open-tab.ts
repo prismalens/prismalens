@@ -2,9 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import type { PaneTool } from "./PaneMenu";
+import type { OpenAsk } from "./dock-tabs";
 import type { DiffScope, PanelSearch } from "./panel-model";
 import { findPanelTab, type PanelTabId, panelTabOf } from "./panel-tabs";
+import type { PaneTool } from "./use-thread-panes";
 
 /** One thing the right panel can show: its type and, where there can be many, which one. */
 export interface TabRef {
@@ -19,9 +20,13 @@ export interface TabParams {
 	turn?: number;
 }
 
-export type OpenTab = TabRef & { params?: TabParams };
+export type OpenTab = TabRef & {
+	params?: TabParams;
+	/** What was pressed: a list or a link may open a glance. */
+	from?: OpenAsk["from"];
+};
 
-/** A sub-agent's place in the URL, which the thread page opens. */
+/** A sub-agent's place in the URL. */
 const SUBAGENT = "sub-agent:";
 export const subagentOf = (search: PanelSearch): string | null =>
 	search.panel === "thread" && search.section?.startsWith(SUBAGENT)
@@ -29,6 +34,7 @@ export const subagentOf = (search: PanelSearch): string | null =>
 		: null;
 
 const PULLS = "pull-requests";
+const SUBAGENTS = "sub-agents";
 
 /** The panel state that shows a tab; null for a terminal, or a type that needs a key and got none. */
 export function searchOfTab({
@@ -71,7 +77,7 @@ export function tabsOf(search: PanelSearch): TabRef[] {
 		if (section === PULLS) return { type: "pull-requests" };
 		if (section?.startsWith(`${PULLS}:`))
 			return { type: "pull-request", key: section.slice(PULLS.length + 1) };
-		return { type: section === "threads" ? "sub-agents" : "details" };
+		return { type: section === SUBAGENTS ? SUBAGENTS : "details" };
 	})();
 	const under: TabRef | null =
 		!top || !split || split === "new"
@@ -109,58 +115,38 @@ export function useShownTabs(threadId: string): readonly TabRef[] {
 	return useSyncExternalStore(subscribe, read, () => NONE);
 }
 
-/**
- * The thread page's side: it draws `search` and the sub-agent it views, and an opened tab
- * moves them. A type its thread has nothing for stays shut.
- */
+/** The thread page's side: what its panel shows, and how a tab opens in it. */
 export function useTabHost(host: {
 	threadId: string;
-	search: PanelSearch;
-	subagentId: string | null;
+	/** The tabs on screen; empty while the panel is closed. */
+	shown: readonly TabRef[];
 	tools: readonly Pick<PaneTool, "id" | "unavailable">[];
-	openPanel: (next: PanelSearch) => void;
-	openPane: (id: PaneTool["id"]) => void;
-	viewSubagent: (sessionId: string | null) => void;
+	show: (search: PanelSearch, how: { from?: OpenAsk["from"] }) => void;
+	openPane: (id: PanelTabId) => void;
 }): void {
 	const latest = useRef(host);
 	latest.current = host;
-	const { threadId, search, subagentId, openPanel, viewSubagent } = host;
-	const linked = subagentOf(search);
-	// A link's sub-agent becomes the page's own state, so Back and the tabs work as if it was clicked.
-	useEffect(() => {
-		if (!linked) return;
-		viewSubagent(linked);
-		openPanel({ panel: "thread" });
-	}, [linked, openPanel, viewSubagent]);
-	const viewed: TabRef[] =
-		search.panel && subagentId
-			? [{ type: "sub-agent", key: subagentId }]
-			: tabsOf(search);
-	const shown = JSON.stringify(viewed);
+	const { threadId } = host;
+	const shown = JSON.stringify(host.shown);
 	useEffect(() => {
 		const mine: Page = {
 			threadId,
 			shown: JSON.parse(shown) as TabRef[],
 			open: (tab) => {
 				const h = latest.current;
+				// A type with no tool of its own (a file, a pull request) opens where its pane's tool can.
 				const { pane } = panelTabOf(tab.type);
-				const tool = h.tools.find((t) => t.id === pane);
+				const tool =
+					h.tools.find((t) => t.id === tab.type) ??
+					h.tools.find((t) => panelTabOf(t.id).pane === pane);
 				if (!tool || tool.unavailable) return false;
 				if (pane === "terminal") {
-					h.openPane(pane);
+					h.openPane("terminal");
 					return true;
 				}
 				const next = searchOfTab(tab);
 				if (!next) return false;
-				if (tab.type === "sub-agent" && tab.key) {
-					h.viewSubagent(tab.key);
-					h.openPanel({ panel: h.search.panel ?? "thread" });
-					return true;
-				}
-				h.viewSubagent(null);
-				// The pane's own opener keeps the tab in the row once another one shows.
-				if (Object.keys(next).length === 1) h.openPane(pane);
-				else h.openPanel(next);
+				h.show(next, tab.from ? { from: tab.from } : {});
 				return true;
 			},
 		};

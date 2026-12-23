@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	type DockviewApi,
 	DockviewReact,
 	type DockviewTheme,
 	type IDockviewHeaderActionsProps,
@@ -10,11 +11,12 @@ import {
 } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
 import "./dock.css";
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import {
 	Activity,
 	createContext,
 	type KeyboardEvent,
+	type ReactElement,
 	type ReactNode,
 	useContext,
 	useEffect,
@@ -22,6 +24,8 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { KitPopover } from "@/components/kit/Popover";
+import { ROW } from "@/components/kit/row";
 import { Hint } from "@/components/shared/Hint";
 import { cn } from "@/lib/utils";
 import { type DockStore, tabIn } from "./dock-store";
@@ -44,13 +48,17 @@ export interface PanelDockProps {
 	/** A tab's body; it draws only while its tab is on screen. */
 	body: (tab: DockTab) => ReactNode;
 	/** Puts a tab inside its object's surface, for its menu. */
-	menu?: (tab: DockTab, el: ReactNode) => ReactNode;
+	menu?: (tab: DockTab, el: ReactElement) => ReactNode;
 	/** The `+` after a group's tabs. */
 	plus: ReactNode;
 	/** Expand and the panel toggles, at the end of the first row. */
 	corner: ReactNode;
 	/** What an open panel with no tabs shows. */
 	empty: ReactNode;
+	/** One group with a list of the tabs in place of their row. */
+	phone?: boolean;
+	/** The tab a person just opened: its body takes focus once it draws. */
+	focus?: { id: string } | null;
 }
 
 const Parts = createContext<PanelDockProps | null>(null);
@@ -98,9 +106,12 @@ function Tab({ api }: IDockviewPanelHeaderProps) {
 	if (!tab || !f) return null;
 	const named = on || wide;
 	const el = (
-		// biome-ignore lint/a11y/noStaticElementInteractions: the library's own element round it is the tab; this only adds the pointer's faster ways.
+		// The library's own element round it is the tab; this only adds the pointer's faster ways.
 		<div
+			role="presentation"
 			data-dock-tab={tab.id}
+			// The library's element is the one stop; this only holds the menu.
+			tabIndex={-1}
 			data-testid={`panel-tab-${tab.type}`}
 			onDoubleClick={() => dock.keep(tab.id)}
 			onMouseDown={(e) => {
@@ -160,7 +171,9 @@ function Tab({ api }: IDockviewPanelHeaderProps) {
 }
 
 function Body({ api }: IDockviewPanelProps) {
-	const { dock, body } = useParts();
+	const { dock, body, focus, face } = useParts();
+	const el = useRef<HTMLElement>(null);
+	const took = useRef<object | null>(null);
 	const view = useDock(dock);
 	const [visible, setVisible] = useState(api.isVisible);
 	useEffect(() => {
@@ -169,27 +182,47 @@ function Body({ api }: IDockviewPanelProps) {
 		return () => off.dispose();
 	}, [api]);
 	const tab = tabIn(view, api.id);
+	useEffect(() => {
+		if (!visible || !focus || focus.id !== api.id || took.current === focus)
+			return;
+		let frame = 0;
+		// The library shows a new tab's body a frame or more after it draws; until then it takes no focus.
+		const take = (tries: number) => {
+			const body = el.current;
+			if (!body?.contains(document.activeElement))
+				body?.focus({ preventScroll: true });
+			if (body?.contains(document.activeElement)) took.current = focus;
+			else if (tries) frame = requestAnimationFrame(() => take(tries - 1));
+		};
+		take(30);
+		return () => cancelAnimationFrame(frame);
+	}, [visible, focus, api]);
 	if (!tab) return null;
 	return (
 		// Hidden, its effects stop and its place is kept.
 		<Activity mode={visible ? "visible" : "hidden"}>
-			<div
-				className="flex h-full min-h-0 flex-col"
+			<section
+				ref={el}
+				tabIndex={-1}
+				aria-label={face(tab).name}
+				className="flex h-full min-h-0 flex-col outline-none"
 				data-testid="panel-body"
 				data-tab={tab.type}
 			>
 				{body(tab)}
-			</div>
+			</section>
 		</Activity>
 	);
 }
 
-const Plus = () => (
-	<div className="flex h-full items-center">{useParts().plus}</div>
-);
+// A phone's row above the dock has its own `+` and corner.
+function Plus() {
+	const { plus, phone } = useParts();
+	return phone ? null : <div className="flex h-full items-center">{plus}</div>;
+}
 
 function Corner({ containerApi, group }: IDockviewHeaderActionsProps) {
-	const { corner } = useParts();
+	const { corner, phone } = useParts();
 	// The window's corner belongs to one group: the one furthest right in the top row.
 	const own = () => {
 		const at = group.element.getBoundingClientRect();
@@ -210,13 +243,115 @@ function Corner({ containerApi, group }: IDockviewHeaderActionsProps) {
 		const off = containerApi.onDidLayoutChange(() => setMine(read.current()));
 		return () => off.dispose();
 	}, [containerApi]);
-	return mine ? (
+	return mine && !phone ? (
 		<div className="flex h-full items-center gap-0.5">{corner}</div>
 	) : null;
 }
 
+/** A phone's row: the shown tab by name with the count, which opens the list of all. */
+function PhoneHead() {
+	const { dock, face, plus, corner } = useParts();
+	const view = useDock(dock);
+	const [open, setOpen] = useState(false);
+	const shown = view.tabs.find((t) => t.id === view.active);
+	const f = shown && face(shown);
+	return (
+		<div
+			className="flex h-12 shrink-0 items-center gap-1 bg-surface-1 px-2 shadow-[0_1px_0_var(--hairline)]"
+			data-testid="panel-phone-head"
+		>
+			{f ? (
+				<KitPopover
+					family="menu"
+					align="start"
+					label="Open tabs"
+					open={open}
+					onOpenChange={setOpen}
+					trigger={
+						<button
+							type="button"
+							aria-label={`${f.name}, ${view.tabs.length} open ${view.tabs.length === 1 ? "tab" : "tabs"}`}
+							className="flex h-9 min-w-0 items-center gap-2 rounded-control px-2 text-body font-medium text-text-1 data-[state=open]:bg-surface-3"
+							data-testid="panel-tab-list"
+						>
+							<span aria-hidden className="flex size-3.5 shrink-0">
+								{f.icon}
+							</span>
+							<span
+								className={cn("min-w-0 truncate", shown.temporary && "italic")}
+							>
+								{f.name}
+							</span>
+							<span className="shrink-0 text-meta text-text-3 tabular-nums">
+								{view.tabs.length}
+							</span>
+							<ChevronDown
+								aria-hidden
+								className="size-3.5 shrink-0 text-text-3"
+							/>
+						</button>
+					}
+				>
+					<ul className="m-0 list-none p-0">
+						{view.tabs.map((t) => (
+							<PhoneRow key={t.id} tab={t} done={() => setOpen(false)} />
+						))}
+					</ul>
+				</KitPopover>
+			) : null}
+			{plus}
+			<span className="flex-1" />
+			{corner}
+		</div>
+	);
+}
+
+function PhoneRow({ tab, done }: { tab: DockTab; done: () => void }) {
+	const { dock, face, menu } = useParts();
+	const on = useDock(dock).active === tab.id;
+	const f = face(tab);
+	const row = (
+		// The highlight covers the whole row, its close button included.
+		<li
+			className={cn(ROW, "gap-0 px-0 hover:bg-surface-3", on && "bg-surface-3")}
+		>
+			<button
+				type="button"
+				aria-current={on ? "true" : undefined}
+				onClick={() => {
+					dock.show(tab.id);
+					done();
+				}}
+				className="flex h-full min-h-0! min-w-0 flex-1 items-center gap-2 rounded-control pl-2 text-left text-text-1 after:content-none"
+				data-testid="panel-tab-list-row"
+			>
+				<span aria-hidden className="flex size-3.5 shrink-0">
+					{f.icon}
+				</span>
+				<span className={cn("min-w-0 truncate", tab.temporary && "italic")}>
+					{f.name}
+				</span>
+				<span className="sr-only">{f.state}</span>
+			</button>
+			<button
+				type="button"
+				aria-label={`Close ${f.name}`}
+				onClick={() => dock.close([tab.id])}
+				className="grid h-full min-h-0! w-7 min-w-0! shrink-0 place-items-center rounded-control text-text-3 after:content-none hover:text-text-1 pointer-coarse:w-11"
+			>
+				<X aria-hidden className="size-3.5" />
+			</button>
+		</li>
+	);
+	return menu ? menu(tab, row) : row;
+}
+
 function Nothing() {
-	const { corner, plus, empty } = useParts();
+	const { corner, plus, empty, phone } = useParts();
+	if (phone)
+		return (
+			<div className="flex h-full min-h-0 flex-col bg-surface-2">{empty}</div>
+		);
 	return (
 		<div className="flex h-full min-h-0 flex-col bg-surface-2">
 			<div className="flex h-11 shrink-0 items-center gap-0.5 bg-surface-1 px-1.5 shadow-[0_1px_0_var(--hairline)]">
@@ -240,9 +375,19 @@ const theme: DockviewTheme = {
 
 /** The panel's tabs and splits. What a tab is and what `+` offers come from its page. */
 export function PanelDock(props: PanelDockProps) {
-	const { dock } = props;
+	const { dock, phone = false } = props;
+	useEffect(() => dock.alone(phone), [dock, phone]);
+	const drawn = useRef<DockviewApi | null>(null);
 	const detach = useRef<(() => void) | null>(null);
-	useEffect(() => () => detach.current?.(), []);
+	// React may run an effect again on the same library dock, which reports ready only once.
+	useEffect(() => {
+		if (drawn.current && !detach.current)
+			detach.current = dock.attach(drawn.current);
+		return () => {
+			detach.current?.();
+			detach.current = null;
+		};
+	}, [dock]);
 	const root = useRef<HTMLDivElement>(null);
 	const pointer = useRef<number | null>(null);
 	useEffect(() => {
@@ -271,9 +416,23 @@ export function PanelDock(props: PanelDockProps) {
 			return;
 		}
 		if (at.getAttribute("role") !== "tab") return;
-		const id = at
-			.querySelector("[data-dock-tab]")
-			?.getAttribute("data-dock-tab");
+		const own = at.querySelector("[data-dock-tab]");
+		const id = own?.getAttribute("data-dock-tab");
+		if (own && (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey))) {
+			// The menu hangs on what this file draws, inside the library's focused tab.
+			e.preventDefault();
+			e.stopPropagation();
+			const box = own.getBoundingClientRect();
+			own.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: box.left,
+					clientY: box.bottom,
+				}),
+			);
+			return;
+		}
 		if (!id || (e.key !== "Delete" && e.key !== "Backspace")) return;
 		e.preventDefault();
 		e.stopPropagation();
@@ -293,9 +452,11 @@ export function PanelDock(props: PanelDockProps) {
 	};
 	return (
 		<Parts value={props}>
+			{phone && <PhoneHead />}
 			<div
 				ref={root}
 				className="relative min-h-0 flex-1"
+				data-phone={phone || undefined}
 				onKeyDownCapture={onKeyDownCapture}
 				onPointerDownCapture={(e) => {
 					const tab = (e.target as Element).closest('[role="tab"]');
@@ -321,6 +482,7 @@ export function PanelDock(props: PanelDockProps) {
 					dndStrategy="pointer"
 					onReady={({ api }) => {
 						detach.current?.();
+						drawn.current = api;
 						detach.current = dock.attach(api);
 					}}
 				/>

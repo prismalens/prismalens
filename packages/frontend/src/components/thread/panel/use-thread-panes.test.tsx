@@ -6,7 +6,6 @@ import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runAppCommand } from "@/lib/app-commands";
 import { renderHookWithApp } from "@/test/render";
-import type { PanelTab } from "./panel-model";
 import { useThreadPanes } from "./use-thread-panes";
 
 const API = {
@@ -17,115 +16,107 @@ beforeEach(() => {
 	window.localStorage.clear();
 });
 
-describe("useThreadPanes", () => {
-	it("enables both Changes and Files when workspace is true and folder is omitted", async () => {
-		const onOpen = vi.fn();
-		const { result } = await renderHookWithApp(
-			() =>
-				useThreadPanes({
-					threadId: "th-git",
-					tabs: [{ id: "thread", label: "Details" }],
-					workspace: true,
-					onOpen,
-				}),
-			{ api: API },
-		);
+const mount = (o: {
+	subject?: string | null;
+	workspace: boolean;
+	folder?: boolean;
+	show?: Parameters<typeof useThreadPanes>[0]["show"];
+}) =>
+	renderHookWithApp(
+		() =>
+			useThreadPanes({
+				subject: o.subject ?? null,
+				workspace: o.workspace,
+				folder: o.folder ?? o.workspace,
+				show: o.show ?? vi.fn(),
+			}),
+		{ api: API },
+	);
+const toolOf = (
+	result: Awaited<ReturnType<typeof mount>>["result"],
+	id: string,
+) => result.current.tools.find((t) => t.id === id);
 
-		const changes = result.current.tools.find((t) => t.id === "changes");
-		const files = result.current.tools.find((t) => t.id === "files");
-		expect(changes?.unavailable).toBeUndefined();
-		expect(files?.unavailable).toBeUndefined();
+describe("useThreadPanes", () => {
+	it("opens Changes and Files by their keys in a worktree", async () => {
+		const show = vi.fn();
+		const { result } = await mount({ workspace: true, show });
+		expect(toolOf(result, "changes")?.unavailable).toBeUndefined();
+		expect(toolOf(result, "files")?.unavailable).toBeUndefined();
 
 		act(() => {
 			expect(runAppCommand("paneChanges")).toBe(true);
 		});
-		expect(onOpen).toHaveBeenCalledWith("changes");
-		expect(result.current.layout.opened).toEqual(["changes"]);
-
 		act(() => {
 			expect(runAppCommand("paneFiles")).toBe(true);
 		});
-		expect(onOpen).toHaveBeenCalledWith("files");
-		expect(result.current.layout.opened).toEqual(["changes", "files"]);
+		expect(show.mock.calls).toEqual([
+			[{ panel: "changes" }, { from: "key" }],
+			[{ panel: "files" }, { from: "key" }],
+		]);
 	});
 
-	it("gates Changes with no-worktree reason while allowing Files when workspace is false and folder is true", async () => {
-		const onOpen = vi.fn();
-		const { result } = await renderHookWithApp(
-			() =>
-				useThreadPanes({
-					threadId: "th-folder",
-					tabs: [{ id: "thread", label: "Details" }],
-					workspace: false,
-					folder: true,
-					onOpen,
-				}),
-			{ api: API },
+	it("gates Changes with no-worktree reason while allowing Files in a plain folder", async () => {
+		const show = vi.fn();
+		const { result } = await mount({ workspace: false, folder: true, show });
+		expect(toolOf(result, "changes")?.unavailable?.why).toBe(
+			"This thread has no code worktree.",
 		);
-
-		const changes = result.current.tools.find((t) => t.id === "changes");
-		const files = result.current.tools.find((t) => t.id === "files");
-		expect(changes?.unavailable?.why).toBe("This thread has no code worktree.");
-		expect(files?.unavailable).toBeUndefined();
+		expect(toolOf(result, "files")?.unavailable).toBeUndefined();
 
 		expect(runAppCommand("paneChanges")).toBe(false);
 		act(() => {
 			expect(runAppCommand("paneFiles")).toBe(true);
 		});
-		expect(onOpen).toHaveBeenCalledTimes(1);
-		expect(onOpen).toHaveBeenCalledWith("files");
-		expect(result.current.layout.opened).toEqual(["files"]);
+		expect(show.mock.calls).toEqual([[{ panel: "files" }, { from: "key" }]]);
 	});
 
-	it("gates both Changes and Files when workspace is false and folder is omitted", async () => {
-		const onOpen = vi.fn();
-		const { result } = await renderHookWithApp(
-			() =>
-				useThreadPanes({
-					threadId: "th-none",
-					tabs: [{ id: "thread", label: "Details" }],
-					workspace: false,
-					onOpen,
-				}),
-			{ api: API },
+	it("gates both Changes and Files with no folder", async () => {
+		const show = vi.fn();
+		const { result } = await mount({ workspace: false, show });
+		expect(toolOf(result, "changes")?.unavailable?.why).toBe(
+			"This thread has no code worktree.",
 		);
-
-		const changes = result.current.tools.find((t) => t.id === "changes");
-		const files = result.current.tools.find((t) => t.id === "files");
-		expect(changes?.unavailable?.why).toBe("This thread has no code worktree.");
-		expect(files?.unavailable?.why).toBe("This thread has no code worktree.");
+		expect(toolOf(result, "files")?.unavailable?.why).toBe(
+			"This thread has no code worktree.",
+		);
 
 		expect(runAppCommand("paneChanges")).toBe(false);
 		expect(runAppCommand("paneFiles")).toBe(false);
-		expect(onOpen).not.toHaveBeenCalled();
+		expect(show).not.toHaveBeenCalled();
 	});
 
-	it("lists the tools in order with their label and keys, the kind tool only with a kind tab", async () => {
-		const listed = async (tabs: PanelTab[]) => {
-			const { result } = await renderHookWithApp(
-				() =>
-					useThreadPanes({
-						threadId: "th-list",
-						tabs,
-						workspace: true,
-						onOpen: vi.fn(),
-					}),
-				{ api: API },
-			);
+	it("lists the tools in order with their label and keys, the kind tool only with a subject", async () => {
+		const listed = async (subject: string | null) => {
+			const { result } = await mount({ subject, workspace: true });
 			return result.current.tools.map((t) => [t.id, t.label, t.keys]);
 		};
 		const always = [
-			["thread", "Details", ["Alt", "1"]],
-			["changes", "Changes", ["Alt", "2"]],
-			["files", "Files", ["Alt", "3"]],
 			["browser", "Browser", ["Alt", "4"]],
 			["terminal", "Terminal", ["Ctrl", "`"]],
+			["changes", "Changes", ["Alt", "2"]],
+			["files", "Files", ["Alt", "3"]],
+			["pull-requests", "Pull requests", ["Alt", "1"]],
+			["sub-agents", "Sub-agents", ["Alt", "5"]],
+			["details", "Details", []],
 		];
 
-		expect(await listed([{ id: "kind", label: "Project" }])).toEqual([
+		expect(await listed("Project")).toEqual([
 			...always,
-			["kind", "Project", ["Alt", "5"]],
+			["kind", "Project", []],
 		]);
-		expect(await listed([{ id: "thread", label: "Details" }])).toEqual(always);
+		expect(await listed(null)).toEqual(always);
 	});
+
+	it.each(["Project", "Runs"])(
+		"offers the %s tab and opens it at the address ?panel=kind reads as",
+		async (subject) => {
+			const show = vi.fn();
+			const { result } = await mount({ subject, workspace: false, show });
+			expect(toolOf(result, "kind")?.label).toBe(subject);
+			expect(toolOf(result, "kind")?.unavailable).toBeUndefined();
+			act(() => result.current.open("kind"));
+			expect(show.mock.calls).toEqual([[{ panel: "kind" }, { from: "plus" }]]);
+		},
+	);
 });
