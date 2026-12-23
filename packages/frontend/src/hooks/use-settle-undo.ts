@@ -3,7 +3,7 @@
 
 import { ORPCError } from "@orpc/client";
 import type { SettledState, ThreadRow } from "@prismalens/contracts";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 export const UNDO_MS = 8000;
 
@@ -116,9 +116,9 @@ export function useSettleUndo(
 	};
 
 	const early = !!undo?.wanted && !!undo.previous && !undo.restoring;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `restore` is new on every render; `early` turns true once.
+	const restoreEarly = useEffectEvent(restore);
 	useEffect(() => {
-		if (early) restore();
+		if (early) restoreEarly();
 	}, [early]);
 
 	return { undo, settle, restore };
