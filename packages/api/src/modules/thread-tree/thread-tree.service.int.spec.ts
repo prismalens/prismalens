@@ -408,8 +408,10 @@ describe("pl_thread_start behind the host's approval (#1024 spec F)", () => {
 		expect(await prisma.treeAllowance.findUnique({ where: { rootId: root.id } })).not.toBeNull();
 		const second = value(await startIn(root.id));
 		expect(second.status).toBe("started");
-		await tree.revokeAllowance(root.id);
+		// From any thread in the chain, not only where it began.
+		expect(await tree.revokeAllowance(second.id as string)).toBe(true);
 		expect(value(await startIn(root.id)).status).toBe("pending_approval");
+		expect(await tree.revokeAllowance("no-such-thread")).toBe(false);
 	});
 
 	it("Given a restart between approval and execution, Then boot runs it once", async () => {
@@ -893,18 +895,19 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 
 		const walked: string[] = [];
 		const nexts: (string | null)[] = [];
+		const totals: (number | undefined)[] = [];
 		let before: string | undefined;
 		for (let i = 0; i < 5; i++) {
 			const p = await page(t.id, { limit: 2, ...(before ? { before } : {}) });
-			expect(p?.total).toBe(5);
+			totals.push(p?.total);
 			walked.push(...(p?.subagents.map((a) => a.sessionId) ?? []));
 			nexts.push(p?.next ?? null);
 			if (!p?.next) break;
-			expect(p.next).toBe(p.subagents.at(-1)?.sessionId);
 			before = p.next;
 		}
 		expect(walked).toEqual(order);
 		expect(nexts).toEqual([order[1], order[3], null]);
+		expect(totals).toEqual([5, 5, 5]);
 	});
 
 	it("subagents: rows that arrive between pages never repeat or lose a row that existed at the first page", async () => {
@@ -932,7 +935,7 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 			next = p?.next;
 		}
 		expect(next).toBeNull();
-		for (const id of existing) expect(walked.filter((w) => w === id)).toEqual([id]);
+		expect(walked.filter((w) => existing.includes(w)).sort()).toEqual(existing);
 		expect(new Set(walked).size).toBe(walked.length);
 	});
 

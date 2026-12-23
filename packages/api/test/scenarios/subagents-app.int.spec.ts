@@ -124,7 +124,9 @@ describe("Walk: the user answers a sub-agent's ask and stops it where its agent 
 		// Each row ends at the time of its own call's result.
 		const resultAt = (id: string) =>
 			all.find((e) => e.kind === "tool_result" && e.result.toolCallId === id)?.ts;
-		for (const r of rows) expect(r.endedAt && Date.parse(r.endedAt)).toBe(Date.parse(resultAt(r.sessionId) ?? ""));
+		expect(rows.map((r) => [r.sessionId, Date.parse(r.endedAt ?? "")])).toEqual(
+			["INNER_A", "INNER_B", "OUTER"].map((id) => [id, Date.parse(resultAt(id) ?? "no result")]),
+		);
 		expect(
 			all.filter((e) => e.kind === "tool_result" && e.result.toolCallId === "INNER_A").map((e) => "path" in e && e.path),
 		).toEqual([["OUTER"]]);

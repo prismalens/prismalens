@@ -70,8 +70,8 @@ export class ThreadTreeController {
 			revokeAllowance: implement(threadTreeContract.revokeAllowance).handler(
 				async ({ input, context }) => {
 					hostOnly(context?.request);
-					const links = await this.linksOf(input.id);
-					await this.tree.revokeAllowance(links.chainId);
+					if (!(await this.tree.revokeAllowance(input.id)))
+						throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
 					return this.linksOf(input.id);
 				},
 			),

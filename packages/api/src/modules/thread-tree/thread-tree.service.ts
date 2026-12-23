@@ -756,8 +756,8 @@ export class ThreadTreeService
 		});
 		const children = new Map(counts.map((c) => [c.parentSessionId, c._count]));
 		return rows.map((a) => ({
-			sessionId: a.sessionId.slice(0, 200),
-			parentSessionId: a.parentSessionId?.slice(0, 200) ?? null,
+			sessionId: a.sessionId,
+			parentSessionId: a.parentSessionId,
 			title: a.title.slice(0, 200),
 			state:
 				ended && a.state === "running"
@@ -1496,8 +1496,14 @@ export class ThreadTreeService
 		for (const c of cancelled) await this.actions.cancelFor(c.id);
 	}
 
-	async revokeAllowance(chainId: string): Promise<void> {
-		await this.prisma.treeAllowance.deleteMany({ where: { rootId: chainId } });
+	/** Ends the allowance of the chain this thread is in; false when the thread is gone. */
+	async revokeAllowance(id: string): Promise<boolean> {
+		const row = await this.row(id);
+		if (!row) return false;
+		await this.prisma.treeAllowance.deleteMany({
+			where: { rootId: this.chainOf(row) },
+		});
+		return true;
 	}
 
 	// ---------- pl_thread_cancel ----------

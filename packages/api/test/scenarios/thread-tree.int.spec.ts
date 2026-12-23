@@ -555,17 +555,18 @@ describe("Reading a thread's sub-agents a page at a time", () => {
 	const get = (path: string) => pl.fetchRaw(`${threadPath(root)}/subagents${path}`);
 	const pad = (i: number) => `p${String(i).padStart(2, "0")}`;
 
+	const row = (sessionId: string, at: number, parentSessionId: string | null) => ({
+		investigationId: root,
+		sessionId,
+		parentSessionId,
+		title: sessionId,
+		task: "",
+		state: "completed",
+		startedAt: new Date(Date.UTC(2026, 10, 18, 0, at)),
+	});
+
 	beforeAll(async () => {
 		const db = await pl.prisma();
-		const row = (sessionId: string, at: number, parentSessionId: string | null) => ({
-			investigationId: root,
-			sessionId,
-			parentSessionId,
-			title: sessionId,
-			task: "",
-			state: "completed",
-			startedAt: new Date(Date.UTC(2026, 10, 18, 0, at)),
-		});
 		await db.subagentSession.createMany({
 			data: [
 				...Array.from({ length: 55 }, (_, i) => row(pad(i), i, null)),
@@ -591,7 +592,11 @@ describe("Reading a thread's sub-agents a page at a time", () => {
 
 	it("Then limits 1 and 200 are taken, and 0 and 201 are refused with 400", async () => {
 		expect(((await (await get("?limit=1")).json()) as Page).subagents.map((a) => a.sessionId)).toEqual(["p54"]);
-		expect((await get("?limit=200")).status).toBe(200);
+		const all = await get("?limit=200");
+		expect(all.status).toBe(200);
+		const page = (await all.json()) as Page;
+		expect(page.subagents.map((a) => a.sessionId)).toEqual(Array.from({ length: 55 }, (_, i) => pad(54 - i)));
+		expect([page.total, page.next]).toEqual([55, null]);
 		expect((await get("?limit=0")).status).toBe(400);
 		expect((await get("?limit=201")).status).toBe(400);
 	});
@@ -604,5 +609,25 @@ describe("Reading a thread's sub-agents a page at a time", () => {
 		]);
 		expect([nested.total, nested.next]).toEqual([2, null]);
 		expect((await pl.fetchRaw(`${threadPath(randomUUID())}/subagents`)).status).toBe(404);
+	});
+
+	it("Given ids longer than 200 characters that differ only at the end, Then each comes back whole, pages on as `before` and selects its own children as `parent`", async () => {
+		const long = (end: string) => `${"x".repeat(200)}${end}`;
+		await (await pl.prisma()).subagentSession.createMany({
+			data: [
+				row(long("a"), 200, "n2"),
+				row(long("b"), 201, "n2"),
+				row("of-a", 202, long("a")),
+				row("of-b", 203, long("b")),
+			],
+		});
+		const read = async (query: Record<string, string>) => (await (await get(`?${new URLSearchParams(query)}`)).json()) as Page;
+
+		const first = await read({ parent: "n2", limit: "1" });
+		expect([first.subagents.map((a) => a.sessionId), first.next]).toEqual([[long("b")], long("b")]);
+		const last = await read({ parent: "n2", limit: "1", before: first.next ?? "" });
+		expect([last.subagents.map((a) => a.sessionId), last.next]).toEqual([[long("a")], null]);
+		const children = await read({ parent: long("a") });
+		expect(children.subagents.map((a) => [a.sessionId, a.parentSessionId])).toEqual([["of-a", long("a")]]);
 	});
 });

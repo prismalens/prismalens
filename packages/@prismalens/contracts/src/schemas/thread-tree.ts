@@ -94,8 +94,9 @@ export type ThreadLink = z.infer<typeof ThreadLinkSchema>;
 /** A sub-agent the thread's agent ran inside its session, from stored state (#1176). */
 export const SubagentSummarySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		sessionId: z.string().max(200),
-		parentSessionId: z.string().max(200).nullable(),
+		/** Whole, whatever its length: a page's `parent` and `before` name a row by it. */
+		sessionId: z.string(),
+		parentSessionId: z.string().nullable(),
 		title: z.string().max(200),
 		state: z.enum(SUBAGENT_STATES),
 		startedAt: z.string(),
@@ -110,9 +111,9 @@ export type SubagentSummary = z.infer<typeof SubagentSummarySchema>;
 export const SubagentsQuerySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
-		parent: z.string().min(1).max(200).optional(),
+		parent: z.string().min(1).optional(),
 		/** The last page's `next`. */
-		before: z.string().min(1).max(200).optional(),
+		before: z.string().min(1).optional(),
 		limit: z.coerce.number().int().min(1).max(200).default(50),
 	}),
 );

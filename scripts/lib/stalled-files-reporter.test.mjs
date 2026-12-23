@@ -60,13 +60,20 @@ test("a run that keeps finishing tests prints nothing, and a lasting quiet print
 	const a = file("a.spec.ts");
 	const { clock, printed, reporter } = started([a]);
 	reporter.onTestModuleQueued(a);
+	const [quick, slow] = [testIn(a, "quick"), testIn(a, "slow")];
+	reporter.onTestCaseReady(quick);
+	reporter.onTestCaseReady(slow);
+	// Each finished test is the only activity in its stretch, so only it can restart the quiet time.
 	clock.ms = 2 * MIN;
-	reporter.onTestCaseReady(testIn(a, "slow"));
-	clock.ms = 5 * MIN - 1;
+	reporter.onTestCaseResult(quick);
+	clock.ms = 4 * MIN;
+	reporter.check();
+	reporter.onTestCaseResult(slow);
+	clock.ms = 7 * MIN - 1;
 	reporter.check();
 	assert.deepEqual(printed, []);
 
-	for (const at of [5, 6, 7, 8]) {
+	for (const at of [7, 8, 9, 10]) {
 		clock.ms = at * MIN;
 		reporter.check();
 	}
