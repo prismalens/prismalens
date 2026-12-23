@@ -371,7 +371,15 @@ function ListRowView({
 					)}
 					<Link
 						{...threadLink(t)}
-						onClick={close}
+						onClick={(e) => {
+							close();
+							// A plain press ends the row's turn, so Y or N typed in the opened thread never answers its ask.
+							if (
+								e.button === 0 &&
+								!(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+							)
+								e.currentTarget.blur();
+						}}
 						onKeyDown={onKey}
 						onFocus={preloadCards}
 						onContextMenu={close}

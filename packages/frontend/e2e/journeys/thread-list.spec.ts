@@ -227,7 +227,8 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(row).toHaveAttribute("data-id", RUN_ID);
 		await recents.getByTestId("thread-row-wrap").hover();
 		await recents.getByTestId("thread-settle").click();
-		await expect(row).toHaveCount(0);
+		// The list holds still under the pointer, so the row stays in place and wears Settled's mark.
+		await expect(row).toHaveAttribute("data-state", "settled");
 		await expect(page.getByTestId("settle-undo-line")).toContainText(
 			"Settled Why does checkout cache miss",
 		);
@@ -235,9 +236,9 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page.getByTestId("settle-undo")).toBeDisabled();
 		// The restore needs the states Settle answers with, so nothing more is sent yet.
 		expect(settles).toEqual([{ settled: true }]);
-		await expect(row).toHaveCount(0);
+		await expect(row).toHaveAttribute("data-state", "settled");
 		answer();
-		await expect(row).toBeVisible();
+		await expect(row).toHaveAttribute("data-state", "done");
 		await expect(page.getByTestId("settle-undo-line")).toHaveCount(0);
 		// Undo sends back what Settle answered, so each thread returns exactly (#1020).
 		expect(settles).toEqual([
@@ -479,7 +480,7 @@ test.describe("#1020 — thread list and Home", () => {
 			await expect(menu).toBeEnabled();
 			await row.hover();
 			await menu.click();
-			await page.getByRole("menuitem", { name: "Rename" }).click();
+			await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
 		};
 		await rename();
 		const input = page.getByTestId("thread-rename-input");
@@ -599,10 +600,10 @@ test.describe("#1020 — thread list and Home", () => {
 			]);
 			await page.goto("/new");
 			const waiting = page.getByTestId("strip-waiting");
-			// The count is the most urgent status's mark and a number; its words are the label (#1247 D25).
+			// The count is the most pressing kind's mark and a number; its words are the label.
 			await expect(waiting).toHaveText("1");
-			await expect(waiting).toHaveAttribute("aria-label", "1 waiting for you");
-			await expect(waiting).toHaveAttribute("data-urgent", "approval");
+			await expect(waiting).toHaveAttribute("aria-label", "1 to answer");
+			await expect(waiting).toHaveAttribute("data-asks", "true");
 			await waiting.tap();
 			const needs = page.getByTestId("needs-popover");
 			await expect(needs.getByTestId("needs-row")).toHaveAttribute(
@@ -630,7 +631,10 @@ test.describe("#1020 — thread list and Home", () => {
 				type: "touchStart",
 				touchPoints: [{ x: box.x + box.width / 2, y: box.y + 14 }],
 			});
-			const rename = page.getByRole("menuitem", { name: "Rename" });
+			const rename = page.getByRole("menuitem", {
+				name: "Rename",
+				exact: true,
+			});
 			await expect(rename).toBeVisible();
 			await cdp.send("Input.dispatchTouchEvent", {
 				type: "touchEnd",

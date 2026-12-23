@@ -21,7 +21,12 @@ test.describe("Thread navigation", () => {
 		await expect(tree).toBeVisible({ timeout: 15_000 });
 		// One flat list (#1101 category 1): the thread is a row of its own, with no children.
 		const row = tree.locator(`[data-testid="thread-row"][data-id="${id}"]`);
-		await expect(row).toHaveCount(1);
+		// The list draws 25 rows at first; other tests' threads may stand above this one.
+		await expect(async () => {
+			if ((await row.count()) === 0)
+				await tree.getByTestId("threads-show-more").click({ timeout: 2_000 });
+			await expect(row).toHaveCount(1, { timeout: 2_000 });
+		}).toPass({ timeout: 30_000 });
 		await expect(row).toHaveAttribute("href", `/threads/${id}`);
 		// Its state is one status mark named by its word, never a fold (#1101 cat 1, cat 2).
 		await expect(

@@ -250,6 +250,19 @@ describe("the bar", () => {
 });
 
 describe("a row", () => {
+	it("lets go of focus once its thread opens, so a letter typed there never answers its ask", async () => {
+		const { router } = await draw({
+			model: listOf(row("a", "approval", 1)),
+			asks: asksFor("a"),
+		});
+		const link = document.querySelector<HTMLElement>('[data-id="a"]');
+		await act(async () => link?.focus());
+		expect(document.activeElement).toBe(link);
+		await press(link);
+		expect(router.state.location.pathname).toBe("/threads/a");
+		expect(document.activeElement).toBe(document.body);
+	});
+
 	it("opens its thread on a click and no ask card", async () => {
 		const { router } = await draw({
 			model: listOf(row("a", "approval", 2)),
