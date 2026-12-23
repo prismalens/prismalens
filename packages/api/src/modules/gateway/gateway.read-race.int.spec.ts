@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** Reading a linked thread that a message reopens while the read is under way, on a real database. */
+/**
+ * Reading a linked thread while something else is writing, on a real database: a message that
+ * reopens it mid-read, and another connection that holds the write lock.
+ */
+import { realpathSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { getConfig } from "@prismalens/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 36 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -124,8 +132,11 @@ function gateway(db: unknown): InstanceType<typeof GatewayService> {
 }
 
 /** The caller's `pl_thread_read` of the target, over the gateway's own endpoint. */
-async function read(g: InstanceType<typeof GatewayService>) {
-	const entry = await g.lease(caller, "prismalens-abcdefgh23");
+async function read(
+	g: InstanceType<typeof GatewayService>,
+	leased?: Awaited<ReturnType<typeof g.lease>>,
+) {
+	const entry = leased ?? (await g.lease(caller, "prismalens-abcdefgh23"));
 	const res = await g.serve(
 		caller,
 		new Request(`http://gateway/api/mcp/runs/${caller}`, {
@@ -207,3 +218,86 @@ describe("reading a linked thread that is reopened during the read", () => {
 		});
 	});
 });
+
+/** The database package's own SQLite driver, for a connection apart from the app's. */
+function connect(): {
+	exec: (sql: string) => void;
+	pragma: (sql: string) => unknown;
+	close: () => void;
+} {
+	const fromDatabase = createRequire(
+		join(
+			realpathSync(
+				fileURLToPath(
+					new URL(
+						"../../../node_modules/@prismalens/database",
+						import.meta.url,
+					),
+				),
+			),
+			"package.json",
+		),
+	);
+	const Database = createRequire(
+		fromDatabase.resolve("@prisma/adapter-better-sqlite3"),
+	)("better-sqlite3");
+	return new Database(getConfig().PRISMALENS_DB_URL.replace(/^file:/, ""));
+}
+
+/** Runs `work` while another connection holds the database's write lock. */
+async function whileLocked<T>(work: () => Promise<T>): Promise<T> {
+	const holder = connect();
+	try {
+		holder.exec("BEGIN IMMEDIATE");
+		const second = connect();
+		try {
+			second.pragma("busy_timeout = 0");
+			expect(() => second.exec("BEGIN IMMEDIATE")).toThrow(
+				expect.objectContaining({ code: "SQLITE_BUSY" }),
+			);
+		} finally {
+			second.close();
+		}
+		return await work();
+	} finally {
+		// Closing rolls the open transaction back and frees the lock.
+		holder.close();
+	}
+}
+
+const setStatus = (status: string) =>
+	prisma.investigation.update({ where: { id: target }, data: { status } });
+
+// A transaction that waits for the lock gives up only after the whole busy timeout.
+describe(
+	"reading a linked thread while another connection holds the write lock",
+	{ timeout: 90_000 },
+	() => {
+		it.each(["running", "completed"])(
+			"canRead is true for a %s thread",
+			async (status) => {
+				await setStatus(status);
+
+				const allowed = await whileLocked(() =>
+					gateway(prisma).canRead(caller, target),
+				);
+
+				expect(allowed).toBe(true);
+			},
+		);
+
+		it("pl_thread_read returns a running thread with its status and no answer", async () => {
+			await setStatus("running");
+			const g = gateway(prisma);
+			const entry = await g.lease(caller, "prismalens-abcdefgh23");
+
+			const out = await whileLocked(() => read(g, entry));
+
+			expect(out).toMatchObject({
+				isError: false,
+				value: { id: target, status: "running" },
+			});
+			expect(out.value.answer).toBeUndefined();
+		});
+	},
+);
