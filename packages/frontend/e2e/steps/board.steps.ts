@@ -40,7 +40,9 @@ Given("a paired browser on a workspace with no incidents", async ({ page }) => {
 Then("I see the Home question and the message box", async ({ page }) => {
 	const home = page.getByTestId("home");
 	await expect(home).toBeVisible();
-	await expect(home.getByRole("heading")).toHaveText("What should we work on?");
+	await expect(home.getByRole("heading")).toHaveText(
+		/^What should we work on in\s.+\?$/,
+	);
 	await expect(home.getByTestId("composer-input")).toBeVisible();
 });
 

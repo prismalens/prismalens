@@ -105,7 +105,7 @@ export default defineChecks([
 			if (count !== badgeCount)
 				fails.push(`the strip counts ${badgeCount}, its list holds ${count}`);
 			const onHome = await phone
-				.getByTestId("home-handover")
+				.getByTestId("home")
 				.getByTestId("needs-row")
 				.count();
 			if (onHome)
@@ -119,12 +119,7 @@ export default defineChecks([
 					.locator("a")
 					.first()
 					.getAttribute("href");
-				if (
-					!href?.startsWith("/threads/") &&
-					!href?.startsWith("/incidents/")
-				) {
-					unlinked++;
-				}
+				if (!href?.startsWith("/threads/")) unlinked++;
 			}
 			if (unlinked > 0) fails.push(`${unlinked} of ${count} rows link nowhere`);
 			const fixes = await rows

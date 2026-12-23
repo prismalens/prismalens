@@ -14,13 +14,11 @@ const at = (iso: string) => new Date(`2026-11-${iso}Z`);
 
 const facts = (over: Partial<SectionFacts> = {}): SectionFacts => ({
 	status: "completed",
-	incidentId: null,
 	awaitingApprovalAt: null,
 	lastTurnOutcome: "answered",
 	lastVisitedAt: at("10T11:00:00"),
 	settledAt: null,
 	lastActivityAt: at("10T10:00:00"),
-	incident: null,
 	...over,
 });
 
@@ -80,39 +78,15 @@ describe("threadSection (#1020)", () => {
 		}
 	});
 
-	it("settles an incident's thread once the incident is resolved", () => {
-		const open = facts({
-			incidentId: "i1",
-			incident: { status: "investigating", closedAt: null },
-		});
-		expect(threadSection(open, NOW, 3)).toBe("active");
-		const closed = facts({
-			incidentId: "i1",
-			incident: { status: "closed", closedAt: at("10T11:00:00") },
-		});
-		expect(threadSection(closed, NOW, 3)).toBe("settled");
-		const later = facts({
-			incidentId: "i1",
-			incident: { status: "closed", closedAt: at("10T09:00:00") },
-		});
-		expect(threadSection(later, NOW, 3)).toBe("active");
-	});
-
-	it("settles a thread with no incident after the quiet days", () => {
+	it("settles a thread after the quiet days", () => {
 		const quiet = facts({ lastActivityAt: at("07T12:00:00") });
 		expect(threadSection(quiet, NOW, 3)).toBe("settled");
 		expect(threadSection(quiet, NOW, 4)).toBe("active");
-		const incidentThread = facts({
-			incidentId: "i1",
-			lastActivityAt: at("01T12:00:00"),
-			incident: { status: "investigating", closedAt: null },
-		});
-		expect(threadSection(incidentThread, NOW, 3)).toBe("active");
 	});
 
-	it("tracks seen per thread, not per incident", () => {
-		const opened = facts({ incidentId: "i1", lastVisitedAt: at("10T11:00:00") });
-		const sibling = facts({ incidentId: "i1", lastVisitedAt: null });
+	it("tracks seen per thread", () => {
+		const opened = facts({ lastVisitedAt: at("10T11:00:00") });
+		const sibling = facts({ lastVisitedAt: null });
 		expect(isUnseen(opened)).toBe(false);
 		expect(isUnseen(sibling)).toBe(true);
 	});
@@ -141,56 +115,32 @@ describe("threadSection (#1020)", () => {
 describe("unitsOf (#1020)", () => {
 	const row = (
 		id: string,
-		incidentId: string | null,
 		section: "needs" | "active" | "settled",
 		hour: number,
 	) => ({
 		id,
-		incidentId,
 		section,
 		lastActivityAt: new Date(Date.UTC(2026, 10, 10, hour)),
 	});
 
-	it("groups an incident's threads into one unit with its best section", () => {
+	it("lists every thread, a started one included, as its own unit (#1101 cat 10)", () => {
 		const units = unitsOf([
-			row("a", "i1", "active", 1),
-			row("b", null, "active", 5),
-			row("c", "i1", "needs", 2),
-			row("d", null, "settled", 9),
+			{ ...row("child", "active", 3), rootId: "root" },
+			row("other", "needs", 2),
+			{ ...row("root", "active", 1), rootId: "root" },
 		]);
 		expect(units.map((u) => u.threads.map((t) => t.id))).toEqual([
-			["c", "a"],
-			["b"],
-			["d"],
-		]);
-		expect(units[0]?.section).toBe("needs");
-	});
-
-	it("lists a started thread as its own unit, and only an incident groups threads (#1101 cat 10, 2cc93e1ad)", () => {
-		const started = (id: string, incidentId: string | null, rootId: string, hour: number) => ({
-			...row(id, incidentId, "active", hour),
-			rootId,
-		});
-		const units = unitsOf([
-			started("child", null, "root", 3),
-			row("other", "i1", "needs", 2),
-			started("root", "i1", "root", 1),
-			started("solo-child", null, "solo", 4),
-			started("solo", null, "solo", 0),
-		]);
-		expect(units.map((u) => u.threads.map((t) => t.id).sort())).toEqual([
-			["other", "root"],
-			["solo-child"],
+			["other"],
 			["child"],
-			["solo"],
+			["root"],
 		]);
-		expect(units[0]).toMatchObject({ section: "needs", incidentId: "i1" });
+		expect(units.map((u) => u.section)).toEqual(["needs", "active", "active"]);
 	});
 	it("orders units by section, then latest activity", () => {
 		const units = unitsOf([
-			row("old", null, "active", 1),
-			row("new", null, "active", 8),
-			row("ask", null, "needs", 0),
+			row("old", "active", 1),
+			row("new", "active", 8),
+			row("ask", "needs", 0),
 		]);
 		expect(units.map((u) => u.threads[0]?.id)).toEqual(["ask", "new", "old"]);
 	});

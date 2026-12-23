@@ -61,7 +61,6 @@ const thread = (over: Partial<ThreadRow> & { state?: unknown }): ThreadRow =>
 
 const one = (t: ThreadRow): ThreadUnit => ({
 	section: "active",
-	incident: null,
 	threads: [t],
 });
 
@@ -118,13 +117,12 @@ const detail = (id: string) => {
 };
 
 describe("a row has fixed lines: place and status corner, title, meta (#1020)", () => {
-	it("draws no place label and links only to the thread for a thread whose stored service is checkout and whose project is null", async () => {
+	it("draws no place label and links only to the thread for a thread whose project is null", async () => {
 		await render([
 			thread({
 				id: "svc",
 				title: "Check the pool",
 				projectName: null,
-				serviceName: "checkout",
 			}),
 		]);
 		expect(wrapOf("svc").querySelector('[data-testid="row-place"]')).toBeNull();

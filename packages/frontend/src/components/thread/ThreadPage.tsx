@@ -10,6 +10,7 @@ import type { GitCommand, GitResult } from "@prismalens/contracts";
 import {
 	compareKeys,
 	FIRST_MESSAGE_LOST,
+	HOST_STOPS,
 	retryAttachments,
 	undeliveredFirstMessage,
 } from "@prismalens/contracts";
@@ -114,6 +115,7 @@ import {
 import {
 	useFeedRow,
 	useForkThread,
+	useThreadRoots,
 	useThreadStatuses,
 	useVisitThread,
 } from "@/lib/api/hooks/use-threads-orpc";
@@ -159,6 +161,7 @@ import type { FindView } from "./find/find-highlight";
 import { GitStateChip, GitStateStrip } from "./git/GitStateChip";
 import type { GitStateCtx } from "./git/git-state.actions";
 import { useGitAction } from "./git/use-git-action";
+import { notOpenedLine, openingLine } from "./opening";
 import { ParentLink } from "./ParentLink";
 import { PanelStack } from "./panel/PanelStack";
 import { iconOf, PaneMenu } from "./panel/PaneMenu";
@@ -775,6 +778,9 @@ export function ThreadPage({ id }: { id: string }) {
 		frame = requestAnimationFrame(focus);
 		return () => cancelAnimationFrame(frame);
 	}, [jumps.highlight, jumps.target, phone, panelOpen]);
+	const starting = items.some((i) => i.kind === "line" && i.key === "starting");
+	const roots = useThreadRoots(id, !!inv?.repositoryId, starting);
+	const openingNow = starting ? openingLine(roots.data?.roots ?? []) : null;
 	const itemsRef = useRef(items);
 	itemsRef.current = items;
 	useEffect(() => {
@@ -900,7 +906,6 @@ export function ThreadPage({ id }: { id: string }) {
 	const slots = usePageSlots({
 		page: "thread",
 		threadId: inv?.id ?? null,
-		incidentId: null,
 		live: run.isActive,
 		asks: openAsks,
 		decided,
@@ -922,11 +927,7 @@ export function ThreadPage({ id }: { id: string }) {
 	// A thread that kept no workspace can't take a follow-up: a send forks it into a fresh one.
 	const fork = useForkThread();
 	const startsFresh =
-		!!inv &&
-		run.ended &&
-		!run.resumable &&
-		inv.endReason !== "interrupted" &&
-		!inv.incidentId;
+		!!inv && run.ended && !run.resumable && inv.endReason !== "interrupted";
 	// Another agent picked: the preview says what its new session gets, or why it can't (#1166).
 	const switchTo = harnesses.find((h) => h.id === nextChoice.harness);
 	const previewing = !!switchTo && !run.isActive && !startsFresh;
@@ -1884,7 +1885,7 @@ export function ThreadPage({ id }: { id: string }) {
 	// Open asks come from the ask record: one outlives the run that opened it (#1024).
 	const asks = openAsksOf(run.asks, openAsks);
 	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet §2).
-	const forkable = !(inv.incidentId || inv.scheduleId);
+	const forkable = !inv.scheduleId;
 	const forkFrom = (key: string) => {
 		const item = items.find((i) => i.key === key);
 		if (item?.kind !== "prose") return;
@@ -1925,7 +1926,9 @@ export function ThreadPage({ id }: { id: string }) {
 	// The turn's failed end line, even with events (a PR's status) after it; a chat's
 	// error end reads "stale", as a message's own end does (investigation-events).
 	// The disk dock names its cause, so the transcript keeps only when it stopped (#1101 cat 23).
-	const diskEnd = !run.isActive && inv.endReason === "disk_full";
+	const diskEnd =
+		!run.isActive &&
+		(HOST_STOPS as readonly string[]).includes(inv.endReason ?? "");
 	const failedEndAt =
 		failedTurn || diskEnd
 			? items.findLastIndex(
@@ -1934,6 +1937,7 @@ export function ThreadPage({ id }: { id: string }) {
 				)
 			: -1;
 	const endItem = failedEndAt >= 0 ? items[failedEndAt] : undefined;
+	const stoppedAt = (endItem?.kind === "end" && endItem.at) || inv.completedAt;
 	// While the limit dock shows, it says the stop; the transcript's same line waits until it goes.
 	const limitDocked = !run.isActive && !!inv?.session?.limit;
 	const base: typeof items =
@@ -1947,8 +1951,8 @@ export function ThreadPage({ id }: { id: string }) {
 							? {
 									kind: "divider",
 									key: "disk-stop",
-									text: endItem.at
-										? `Stopped at ${formatClock(endItem.at)}, before the agent started`
+									text: stoppedAt
+										? `Stopped at ${formatClock(stoppedAt)}, before the agent started`
 										: "Stopped before the agent started",
 								}
 							: it,
@@ -1961,6 +1965,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const quietStart =
 		tail?.kind === "line" &&
 		tail.key === "starting" &&
+		!openingNow &&
 		quiet?.status === "working" &&
 		quiet.quietSince
 			? quiet.quietSince
@@ -1985,11 +1990,26 @@ export function ThreadPage({ id }: { id: string }) {
 					},
 				]
 			: base;
+	const left = notOpenedLine(roots.data?.roots ?? []);
+	const first = kept.findIndex((i) => i.kind === "operator");
+	const named: typeof items = [
+		...kept.slice(0, first + 1),
+		...(left
+			? [{ kind: "divider" as const, key: "not-opened", text: left }]
+			: []),
+		...kept
+			.slice(first + 1)
+			.map((i) =>
+				openingNow && i.kind === "line" && i.key === "starting"
+					? { ...i, text: openingNow }
+					: i,
+			),
+	];
 	// A settled thread ends on the line that says so (#1101 category 20).
 	const shownItems: typeof items =
 		settledAt && !run.isActive
 			? [
-					...kept,
+					...named,
 					{
 						kind: "divider",
 						key: "settled",
@@ -1997,7 +2017,7 @@ export function ThreadPage({ id }: { id: string }) {
 						separator: true,
 					},
 				]
-			: kept;
+			: named;
 	// The strip keeps the status and Retry; a cause the agent's last words already say stays in the transcript (#1101 one fact, one place).
 	const fullCause = failedCause(agentLabel, inv.error, harness?.loginHint);
 	const lastSaid = base.findLast(
@@ -2137,7 +2157,6 @@ export function ThreadPage({ id }: { id: string }) {
 						>
 							<Transcript
 								items={shownItems}
-								incidentId={null}
 								cwd={workspace?.cwd}
 								agent={[agentLabel, inv.model].filter(Boolean).join(", ")}
 								runName={title}

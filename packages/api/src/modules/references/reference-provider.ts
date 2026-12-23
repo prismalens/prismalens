@@ -13,8 +13,6 @@ export interface ReferenceContext {
 	threadId?: string;
 	/** A project thread's repository: its own items come first under `#`. */
 	repositoryId?: string;
-	/** An incident thread's incident: its records come first. */
-	incidentId?: string;
 	/** The workspace or project folder files are listed from; null before one exists. */
 	root: string | null;
 	/** The kinds the trigger asks for; a provider skips the search when it serves none. */
@@ -27,9 +25,7 @@ export interface ReferenceContext {
 export interface SnapshotContext {
 	threadId: string | null;
 	root: string | null;
-	incidentId?: string | null;
 	repositoryId?: string | null;
-	serviceId?: string | null;
 }
 
 /**

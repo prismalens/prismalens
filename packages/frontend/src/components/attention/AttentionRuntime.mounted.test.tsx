@@ -55,7 +55,6 @@ vi.mock("@/lib/api/orpc-client", () => ({
 			markRead: vi.fn(() => Promise.resolve()),
 		},
 	},
-	orpc: { attention: { away: { key: () => ["away"] } } },
 }));
 vi.mock("@/lib/attention/use-attention", () => ({
 	useNotifyPrefs: () => ({}),

@@ -10,9 +10,9 @@
  * from a list in this repo. A local registry proxies npmjs and carries the candidate's npm
  * launcher; a local release mirror carries this runner's archives of the candidate and of a
  * nightly after it (#717), and each published launcher release's own archive, which its pinned
- * digest admits alone (#1154). The chain installs the oldest release, boots it and writes an
- * incident, upgrades release by release up to the candidate launcher, then switches it to the
- * nightly and back to stable, booting after each step to check the incident survived. A second
+ * digest admits alone (#1154). The chain installs the oldest release, boots it and writes a
+ * thread, upgrades release by release up to the candidate launcher, then switches it to the
+ * nightly and back to stable, booting after each step to check the thread survived. A second
  * install of the oldest release upgrades straight to the candidate. The first release, 0.6.0, has
  * none: the chain cold-installs it into an empty prefix and workspace, then switches channels.
  *
@@ -229,16 +229,15 @@ const filler = (col) =>
 			? Date.now()
 			: "x";
 
-/** Boots the release once so it migrates its database, then writes the incident later boots must still hold. */
+/** Boots the release once so it migrates its database, then writes the thread later boots must still hold. */
 async function seed(line, version) {
 	await bootAndStop(line);
 	withDatabase(line, (db) => {
-		const cols = db.prepare('PRAGMA table_info("incidents")').all();
+		const cols = db.prepare('PRAGMA table_info("threads")').all();
 		const set = {
 			id: randomUUID(),
 			title: `written by ${version}`,
-			status: "investigating",
-			number: 1,
+			status: "completed",
 			createdAt: Date.now(),
 			updatedAt: Date.now(),
 		};
@@ -251,17 +250,17 @@ async function seed(line, version) {
 		);
 		const names = Object.keys(row);
 		db.prepare(
-			`INSERT INTO "incidents" (${names.map((n) => `"${n}"`).join(",")}) VALUES (${names.map(() => "?").join(",")})`,
+			`INSERT INTO "threads" (${names.map((n) => `"${n}"`).join(",")}) VALUES (${names.map(() => "?").join(",")})`,
 		).run(...Object.values(row));
 	});
 }
 
-/** Boots the upgraded release, which migrates, and checks every incident written so far is still there. */
+/** Boots the upgraded release, which migrates, and checks every thread written so far is still there. */
 async function survives(line, written) {
 	await bootAndStop(line);
 	const titles = withDatabase(line, (db) =>
 		db
-			.prepare('SELECT "title" FROM "incidents"')
+			.prepare('SELECT "title" FROM "threads"')
 			.all()
 			.map((r) => r.title),
 	);
@@ -319,7 +318,7 @@ async function switchChannels(line, stable, nightly, written) {
 			);
 		await survives(line, written);
 		ok(
-			`channel: ${channel} ${version} through ${via}; booted, ${written.length} earlier incident(s) kept`,
+			`channel: ${channel} ${version} through ${via}; booted, ${written.length} earlier thread(s) kept`,
 		);
 	};
 
@@ -377,7 +376,7 @@ async function walk(line, plan, written, label) {
 				);
 			await survives(line, written);
 			ok(
-				`${label}: ${hop.from} -> ${hop.to} through ${how}; booted, ${written.length} earlier incident(s) kept`,
+				`${label}: ${hop.from} -> ${hop.to} through ${how}; booted, ${written.length} earlier thread(s) kept`,
 			);
 		} catch (e) {
 			bad(`${label}: ${hop.from} -> ${hop.to}: ${e?.message ?? e}`);
@@ -473,11 +472,11 @@ async function main() {
 		);
 		await seed(chain, oldest);
 		ok(
-			`chain: ${oldest} installed from ${first ? "the local registry into an empty prefix and workspace" : "npm"}, booted and migrated, incident written`,
+			`chain: ${oldest} installed from ${first ? "the local registry into an empty prefix and workspace" : "npm"}, booted and migrated, thread written`,
 		);
 		const written = [oldest];
 		const steps = plan.filter((h) => h.kind === "step");
-		// Each hop is one release further, so the incident written first must outlive them all.
+		// Each hop is one release further, so the thread written first must outlive them all.
 		if (await walk(chain, steps, written, "chain")) {
 			try {
 				await switchChannels(chain, candidate, nightly, written);

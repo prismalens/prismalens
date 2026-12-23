@@ -49,11 +49,6 @@ export function useReferenceSearch(
 			}),
 			enabled: !!settled && !!input,
 			staleTime: 10_000,
-			// The server still ranks services, which have no page to open.
-			select: (r) => ({
-				...r,
-				hits: r.hits.filter((h) => h.ref.kind !== "service"),
-			}),
 			// Keep the last rows while the same trigger narrows, never another trigger's.
 			placeholderData: (prev, last) =>
 				(last?.queryKey[1] as { input?: { trigger?: string } } | undefined)

@@ -67,7 +67,6 @@ const row = (
 const units: ThreadUnit[] = [
 	{
 		section: "active",
-		incident: null,
 		threads: [
 			row(THREAD, "Run the migration", entry.ask.openedAt, "approval"),
 			...Array.from({ length: 15 }, (_, i) =>

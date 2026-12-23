@@ -6,7 +6,6 @@ import { buildOpenApiSpec } from "./build-spec.js";
 
 // The thread API includes 37 oRPC operations and one raw Nest stream, covered by the HTTP scenarios.
 const routes = [
-	["post", "/thread-records"],
 	["get", "/thread-records"],
 	["get", "/threads/{id}"],
 	["get", "/threads/{id}/status"],

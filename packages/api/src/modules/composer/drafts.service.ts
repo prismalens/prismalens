@@ -170,7 +170,7 @@ export class DraftsService implements OnApplicationBootstrap, OnModuleDestroy {
 	/** Deletes unclaimed draft files matching `where`, rows and bytes. */
 	private async dropFiles(where: Prisma.AttachmentWhereInput): Promise<number> {
 		const files = await this.prisma.attachment.findMany({
-			where: { ...where, investigationId: null, incidentId: null },
+			where: { ...where, investigationId: null },
 			select: { id: true },
 		});
 		if (!files.length) return 0;
@@ -283,7 +283,6 @@ export class DraftsService implements OnApplicationBootstrap, OnModuleDestroy {
 			where: {
 				draftKey: { not: null },
 				investigationId: null,
-				incidentId: null,
 				createdAt: { lt: before },
 			},
 			select: { id: true, draftKey: true },

@@ -1401,6 +1401,17 @@ export function deriveTranscript(
 						text: resumedLine(event.resumed),
 					});
 				openedByEvent = false;
+				// A start that failed before its agent ran sends the same first message again: one row.
+				const unsent = operators.at(-1)?.item;
+				if (
+					!sawAgent &&
+					event.delivered &&
+					unsent?.state === "not_delivered" &&
+					unsent.text === event.text
+				) {
+					cutItem(items.indexOf(unsent));
+					operators.pop();
+				}
 				// The run's first message started it; it never waited for a pause (#673).
 				const brief = !sawAgent && operators.length === 0 && !prior?.operators;
 				// A wake, schedule or PR message: its own row says who sent it, never "You".

@@ -49,7 +49,7 @@ const autoApprovePolicy: PermissionPolicy = (req) => {
 const FAKE = join(dirname(fileURLToPath(import.meta.url)), "__fixtures__", "fake-acp-harness.mjs");
 
 const context: InvestigationContext = {
-	alerts: [{ alertname: "HighLatency", severity: "critical", labels: { service: "checkout" }, annotations: {} }],
+	mode: "service-check",
 	service: { name: "checkout" },
 };
 
@@ -129,7 +129,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 		const path = join(tmp("report-file"), "app.log");
 		writeFileSync(path, "latency");
 		const attachment = { id: "22222222-2222-4222-8222-222222222222", name: "app.log", mimeType: "text/plain", size: 7, path };
-		const { runDir } = await collect("ok", { brief: "", attachments: [attachment], messageContext: { addendum: "ADDENDUM-TEXT", quotes: [] }, context: { alerts: [], mode: "service-check", check: { by: "person" } } });
+		const { runDir } = await collect("ok", { brief: "", attachments: [attachment], messageContext: { addendum: "ADDENDUM-TEXT", quotes: [] }, context: { mode: "service-check", check: { by: "person" } } });
 		const prompt = promptsSent(runDir)[0]?.map((block) => block.text ?? "").join("") ?? "";
 		expect(prompt.split("ADDENDUM-TEXT")).toHaveLength(2);
 	});
@@ -1500,7 +1500,7 @@ describe("prepareRunEnv and claude-code (#650)", () => {
 
 describe("the agent's own mode (#673 w21)", () => {
 	// A project thread's first prompt names the level and the mode the run is in.
-	const projectChat: InvestigationContext = { mode: "project-chat", alerts: [], thread: { subject: "none" } };
+	const projectChat: InvestigationContext = { mode: "project-chat", thread: { subject: "none" } };
 	const collect = (mode: string, extra: Partial<Parameters<typeof runInvestigation>[0]> = {}) =>
 		collectRun(mode, { context: projectChat, ...extra });
 	const wireOut = (runDir: string) =>

@@ -9,6 +9,7 @@ import { ImagesModule } from "../images/images.module.js";
 import { IntegrationsModule } from "../integrations/integrations.module.js";
 import { InvestigationsModule } from "../investigations/investigations.module.js";
 import { WORK_ITEMS } from "../references/work-items.provider.js";
+import { RepositoriesModule } from "../repositories/repositories.module.js";
 import { RunWorkspacesModule } from "../run-workspaces/run-workspaces.module.js";
 import { FixThreadsService } from "./fix-threads.service.js";
 import { GitActionsService } from "./git-actions.service.js";
@@ -23,6 +24,7 @@ import { ThreadContextService } from "./thread-context.service.js";
 import { ThreadContextSettingsController } from "./thread-context-settings.controller.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import { ThreadMenuService } from "./thread-menu.service.js";
+import { ThreadRootsService } from "./thread-roots.service.js";
 import { ThreadStatusService } from "./thread-status.service.js";
 import { ThreadWatchesService } from "./thread-watches.service.js";
 import { ThreadsController } from "./threads.controller.js";
@@ -37,6 +39,7 @@ import { ThreadsService } from "./threads.service.js";
 		RunWorkspacesModule,
 		ImagesModule,
 		CronModule,
+		RepositoriesModule,
 	],
 	controllers: [
 		ThreadsController,
@@ -56,6 +59,7 @@ import { ThreadsService } from "./threads.service.js";
 		ThreadLifecycleService,
 		ThreadStatusService,
 		ThreadMenuService,
+		ThreadRootsService,
 		FixThreadsService,
 		RewindService,
 		{ provide: THREAD_WATCHES, useExisting: ThreadWatchesService },

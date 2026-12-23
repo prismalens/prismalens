@@ -6,6 +6,6 @@ import { EVERY_SUBJECT } from "@prismalens/integrations/harness";
 
 /** Every subject with records to read: all but a no-subject thread (#1020). */
 export const SCOPED: HarnessServes = {
-	subjects: ["incident", "project", "service", "schedule"],
+	subjects: ["project", "schedule"],
 };
 export const ANYWHERE: HarnessServes = { subjects: EVERY_SUBJECT };

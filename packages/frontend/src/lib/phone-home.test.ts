@@ -23,7 +23,6 @@ describe("phone-home", () => {
 		const newer = Array.from({ length: 15 }, (_, i) => row(`newer-${i}`, now - i, "working"));
 		const units: ThreadUnit[] = [{
 			section: "active",
-			incident: null,
 			threads: [...newer, row("answered", now - 100, "approval"), row("older", now - 200, "working")],
 		}];
 		const activeFeedback = new Set(["answered"]);
@@ -126,7 +125,6 @@ describe("phone-home", () => {
 		const units: ThreadUnit[] = [
 			{
 				section: "active",
-				incident: null,
 				threads: [threadNeeds, threadRest],
 			},
 		];

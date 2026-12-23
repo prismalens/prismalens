@@ -11,12 +11,3 @@ export const SEVERITIES = [
 	"low",
 	"info",
 ] as const;
-
-/** An alert's statuses, in the order a list shows them. */
-export const ALERT_STATUSES = [
-	"triggered",
-	"acknowledged",
-	"correlated",
-	"resolved",
-	"suppressed",
-] as const;

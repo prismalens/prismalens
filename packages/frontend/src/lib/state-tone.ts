@@ -2,14 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	ALERT_STATUS_PHASE,
-	type AlertStatus,
 	EVIDENCE_STATUS_PHASE,
 	type EvidenceStatus,
 	HYPOTHESIS_STATUS_PHASE,
 	type HypothesisStatus,
-	INCIDENT_STATUS_PHASE,
-	type IncidentStatus,
 	isRunStateLive,
 	PRIORITY_WEIGHT,
 	type Priority,
@@ -69,27 +65,6 @@ export function recommendationPriorityTone(
 ): StateTone {
 	const weight = lookup(RECOMMENDATION_PRIORITY_WEIGHT, priority.toLowerCase());
 	return weight ? priorityToneOf[weight] : "warn";
-}
-
-/** Triggered wants a human; being worked is neutral; source cleared is ok; closed is quiet. */
-const incidentPhaseTone: Record<StatePhase, StateTone> = {
-	new: "danger",
-	live: "neutral",
-	watch: "neutral",
-	done: "ok",
-	failed: "danger",
-	closed: "quiet",
-};
-
-export function incidentStatusTone(status: IncidentStatus | string): StateTone {
-	const phase = lookup(INCIDENT_STATUS_PHASE, status);
-	return phase ? incidentPhaseTone[phase] : "neutral";
-}
-
-/** Firing is danger; acknowledged and correlated neutral; cleared ok; suppressed quiet. */
-export function alertStatusTone(status: AlertStatus | string): StateTone {
-	const phase = lookup(ALERT_STATUS_PHASE, status);
-	return phase ? incidentPhaseTone[phase] : "neutral";
 }
 
 /** A persisted run: running live, completed ok, failed danger, cancelled is a stop. */

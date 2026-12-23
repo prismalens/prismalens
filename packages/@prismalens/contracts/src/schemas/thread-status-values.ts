@@ -42,3 +42,6 @@ export const THREAD_STATUSES = [
 	"stopped",
 	"done",
 ] as const;
+
+/** Host conditions that stop a thread before its agent starts; each reads Blocked (#1101). */
+export const HOST_STOPS = ["disk_full", "folder_gone", "repo_failed"] as const;

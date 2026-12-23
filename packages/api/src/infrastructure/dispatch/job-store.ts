@@ -23,8 +23,6 @@ export interface JobFields {
 	id: string;
 	kind: string;
 	investigationId: string;
-	/** Null for a scheduled service check (#979). */
-	incidentId: string | null;
 	/** JSON-encoded job payload. */
 	payload: string;
 	priority: number;
@@ -45,7 +43,6 @@ export interface JobRecord extends JobFields {
 
 export interface EnqueueJobInput {
 	investigationId: string;
-	incidentId: string | null;
 	payload: string;
 	/** 1 (critical) … 5 (scheduled). Ordering only — this is not a fairness key. */
 	priority: number;
@@ -56,7 +53,7 @@ export interface EnqueueJobInput {
 	runAt?: Date;
 }
 
-/** Scheduled runs take one slot at a time, so they never crowd out runs a person or an alert started (#979). */
+/** Scheduled runs take one slot at a time, so they never crowd out runs a person started (#979). */
 export const SCHEDULED_KIND = "scheduled";
 export const SCHEDULED_CAP = 1;
 /** Rows read past `limit` per page of a claim. */
@@ -140,7 +137,6 @@ const CLAIMABLE_SELECT = {
 	id: true,
 	kind: true,
 	investigationId: true,
-	incidentId: true,
 	payload: true,
 	priority: true,
 	attempts: true,
@@ -152,7 +148,6 @@ function toJobFields(row: Record<string, unknown>): JobFields {
 		id: String(row.id),
 		kind: String(row.kind),
 		investigationId: String(row.investigationId),
-		incidentId: row.incidentId == null ? null : String(row.incidentId),
 		payload: String(row.payload),
 		priority: Number(row.priority),
 		attempts: Number(row.attempts),
@@ -200,7 +195,6 @@ export class PrismaJobStore implements JobStore {
 			},
 			data: {
 				kind: input.kind ?? "thread-run",
-				incidentId: input.incidentId,
 				payload,
 				priority: input.priority,
 				startBy: input.startBy ?? null,
@@ -228,7 +222,6 @@ export class PrismaJobStore implements JobStore {
 			data: {
 				kind: input.kind ?? "thread-run",
 				investigationId: input.investigationId,
-				incidentId: input.incidentId,
 				payload,
 				priority: input.priority,
 				startBy: input.startBy ?? null,

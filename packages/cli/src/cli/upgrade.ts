@@ -14,13 +14,13 @@ import { join } from "node:path";
 import {
 	type InstallChannel,
 	installedManagerPackage,
+	installerArgv,
 	isNightlyVersion,
 	isOlder,
 	managerPackage,
 	managerSwitchCommand,
 	parseVersion,
 	readWindowsUnit,
-	resolveWindowsPowerShell,
 	type UpdateChannel,
 	type UpdateOwner,
 } from "@prismalens/config";
@@ -28,6 +28,7 @@ import { defineCommand } from "citty";
 import consola from "consola";
 import { cliVersion } from "../version.js";
 import { assertKnownFlags } from "./flags.js";
+import { brewLeftVersion } from "./homebrew.js";
 import { lockBase } from "./instance-check.js";
 import {
 	installerBinDir,
@@ -406,20 +407,7 @@ export function upgradeArgv(
 				? ["cmd", "/c", "npm", "install", "-g", `prismalens@${version}`]
 				: ["npm", "install", "-g", `prismalens@${version}`];
 		case "installer":
-			return platform === "win32"
-				? [
-						resolveWindowsPowerShell(),
-						"-NoProfile",
-						"-ExecutionPolicy",
-						"Bypass",
-						"-Command",
-						`& ([scriptblock]::Create((irm https://prismalens.io/install.ps1))) -Version ${version}`,
-					]
-				: [
-						"sh",
-						"-c",
-						`curl -fsSL https://prismalens.io/install.sh | sh -s -- --version ${version}`,
-					];
+			return installerArgv(version, platform);
 		case "homebrew":
 			return ["brew", "upgrade", ...packages];
 		case "scoop":
@@ -793,21 +781,27 @@ export default defineCommand({
 			`Upgrading ${current} → ${target} with ${channel}: ${steps.map((step) => step.join(" ")).join(" && ")}`,
 		);
 		const result = runSteps(steps, plan?.undo ?? []);
-		if (!result.ok) {
-			const undone = plan?.undo.length
-				? result.undone
-					? ` npm's launcher is back on ${info?.version}.`
-					: ` npm's launcher could not be put back: run npm install -g prismalens@${info?.version}.`
-				: "";
+		const unmoved = result.ok && channel === "homebrew" && brewLeftVersion();
+		if (!result.ok || unmoved) {
+			const undone =
+				!result.ok && plan?.undo.length
+					? result.undone
+						? ` npm's launcher is back on ${info?.version}.`
+						: ` npm's launcher could not be put back: run npm install -g prismalens@${info?.version}.`
+					: "";
 			consola.error(
-				`The upgrade stopped at ${result.failed}; ${current} is still the version that runs.${undone} Run it yourself: ${command}`,
+				result.ok
+					? `${argv.join(" ")} left PrismaLens on ${current}: Homebrew may not have ${target} yet. Run pl upgrade again in a few minutes.`
+					: `The upgrade stopped at ${result.failed}; ${current} is still the version that runs.${undone} Run it yourself: ${command}`,
 			);
 			if (trial) {
 				finish(workspace, {
 					from: current,
 					to: target,
 					result: "rolled-back",
-					reason: "the upgrade command failed before anything changed",
+					reason: result.ok
+						? "Homebrew didn't install a newer version"
+						: "the upgrade command failed before anything changed",
 					at: new Date().toISOString(),
 				});
 			}

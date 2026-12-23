@@ -181,7 +181,6 @@ export function SubagentPane({
 				) : items.length ? (
 					<Transcript
 						items={items}
-						incidentId={null}
 						agent={agent.title}
 						steps={steps}
 						runId={runId}
