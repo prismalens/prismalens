@@ -10,7 +10,10 @@ import type {
 import { AgentLoadoutView } from "@/components/settings/AgentLoadout";
 import { SharedInstructionsView } from "@/components/settings/SharedInstructions";
 import { ShareServerForm } from "@/components/settings/ShareServerDialog";
-import { ToolDetailView } from "@/components/settings/ToolDetail";
+import {
+	ToolDefinition,
+	ToolDetailView,
+} from "@/components/settings/ToolDetail";
 import {
 	type ToolSource,
 	ToolsView,
@@ -132,6 +135,22 @@ const set: SharedSet = {
 	],
 };
 
+const MANY: SharedSet["servers"] = Array.from({ length: 32 }, (_, i) => ({
+	name: i ? `server-${i + 1}` : "internal-knowledge-base-search-staging-2",
+	transport: "http",
+	command: null,
+	argCount: 0,
+	host: i
+		? "mcp.example.com"
+		: "knowledge-base-search.staging.internal.eu-central-1.example-corporation.com",
+	valueNames: [],
+	missingValues: i ? [] : ["AUTHORIZATION"],
+	recipients: [A, B, C],
+	changedInSource: false,
+	fromAgent: null,
+	fromSource: null,
+}));
+
 const sources: ToolSource[] = [
 	...set.servers.flatMap((v) =>
 		v.fromSource ? [{ ...v.fromSource, transport: v.transport }] : [],
@@ -249,6 +268,25 @@ export const agentsGallery: GallerySection[] = [
 		),
 	},
 	{
+		id: "settings-tools-many",
+		title: "Tools: the most it holds, with a long name and a long address",
+		render: () => (
+			<div className="max-w-[42rem]">
+				<ToolsView
+					set={{ ...set, servers: MANY }}
+					sources={[]}
+					agents={AGENTS}
+					labelOf={labelOf}
+					onHost
+					adding={false}
+					onAdding={noop}
+					onAdd={async () => undefined}
+					onShare={noop}
+				/>
+			</div>
+		),
+	},
+	{
 		id: "settings-tools-one",
 		title: "Tools: one tool's page",
 		render: () => (
@@ -263,6 +301,16 @@ export const agentsGallery: GallerySection[] = [
 						onHost
 						owner
 						saveError={null}
+						definition={
+							<ToolDefinition
+								def={{
+									type: "stdio",
+									command: "/usr/local/bin/node",
+									args: ["server.js", { value: "ARG_1" }],
+									env: ["DOCS_TOKEN"],
+								}}
+							/>
+						}
 						onAgents={noop}
 						onShare={noop}
 						onRemove={noop}
@@ -278,7 +326,7 @@ export const agentsGallery: GallerySection[] = [
 			<div className="max-w-[40rem]">
 				<ShareServerForm
 					agents={AGENTS}
-					taken={[]}
+					taken={["docs"]}
 					preview={preview}
 					onReveal={async () => "server.js"}
 					onApprove={noop}

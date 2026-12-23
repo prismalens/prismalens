@@ -2,25 +2,53 @@
 // Copyright 2026 Sumit Patel
 
 /** One shared MCP server's page: what it is, which agents get it, and Remove. */
-import type { SharedMcpServerView, SharedSource } from "@prismalens/contracts";
+import type {
+	SharedMcpDef,
+	SharedMcpServerView,
+	SharedSource,
+} from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { Confirm } from "@/components/shared/Confirm";
 import { Mono } from "@/components/shared/Mono";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup } from "@/components/shared/SettingRow";
+import { Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
 	useRemoveSharedServer,
 	useSetToolServerAgents,
+	useToolServerDefinition,
 } from "@/lib/api/hooks/use-agent-setup-orpc";
 import type { ShareRequest } from "./ShareServerDialog";
 import { ToolMark, ToolState } from "./ToolsSettings";
-import { type AgentChoice, serverLine } from "./tool-text";
+import { type AgentChoice, definitionLines, serverLine } from "./tool-text";
+
+/** What runs, as typed; bars while it is read. */
+export function ToolDefinition({ def }: { def: SharedMcpDef | undefined }) {
+	if (!def) return <Loading rows={1} />;
+	return (
+		<Mono
+			className="block rounded-control bg-surface-3 px-3 py-2 text-meta wrap-anywhere whitespace-pre-wrap text-text-1"
+			data-testid="tool-definition"
+		>
+			{definitionLines(def).join("\n")}
+		</Mono>
+	);
+}
+
+function ReadDefinition({ name }: { name: string }) {
+	const { data, error, refetch } = useToolServerDefinition(name);
+	return error ? (
+		<Problem text="Could not read it" onRetry={() => void refetch()} />
+	) : (
+		<ToolDefinition def={data} />
+	);
+}
 
 export function ToolDetailView({
 	server,
@@ -30,6 +58,7 @@ export function ToolDetailView({
 	onHost,
 	owner,
 	saveError,
+	definition,
 	onAgents,
 	onShare,
 	onRemove,
@@ -42,10 +71,14 @@ export function ToolDetailView({
 	/** Changes its agents or removes it; another device's owner may too. */
 	owner: boolean;
 	saveError: Error | null;
+	/** What runs, drawn once asked for: an argument can hold a key. */
+	definition: ReactNode;
 	onAgents: (ids: string[]) => void;
 	onShare: (request: ShareRequest) => void;
 	onRemove: () => void;
 }) {
+	const [shown, setShown] = useState(false);
+	const what = server.transport === "stdio" ? "command" : "address";
 	return (
 		<>
 			<div className="mb-6 flex min-w-0 flex-wrap items-center gap-3">
@@ -70,6 +103,17 @@ export function ToolDetailView({
 						onHost={onHost}
 						onShare={onShare}
 					/>
+					{onHost && (
+						<Button
+							variant="secondary"
+							size="sm"
+							aria-expanded={shown}
+							onClick={() => setShown(!shown)}
+							data-testid="tool-show"
+						>
+							{shown ? `Hide ${what}` : `Show ${what}`}
+						</Button>
+					)}
 					<Button
 						variant="secondary"
 						size="sm"
@@ -80,6 +124,7 @@ export function ToolDetailView({
 						Remove
 					</Button>
 				</span>
+				{onHost && shown && <div className="basis-full">{definition}</div>}
 			</div>
 			<SettingGroup title="Agents that get it" testId="tool-agents">
 				<Pool>
@@ -163,6 +208,7 @@ export function ToolDetail({
 					onHost={onHost}
 					owner={owner}
 					saveError={setAgents.error}
+					definition={<ReadDefinition name={name} />}
 					onAgents={(ids) => setAgents.mutate({ name, agents: ids })}
 					onShare={onShare}
 					onRemove={() => setRemoving(true)}

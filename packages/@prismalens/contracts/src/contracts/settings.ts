@@ -13,6 +13,7 @@ import {
 	ApproveSharedServerInputSchema,
 	RevealSharedRowInputSchema,
 	SetSharedMembershipInputSchema,
+	SharedMcpDefSchema,
 	SharedMcpServerViewSchema,
 	SharedServerPreviewSchema,
 	SharedSetSchema,
@@ -45,7 +46,10 @@ import {
 	EditorsSchema,
 	ThreadContextSettingsSchema,
 } from "../schemas/thread-context.js";
-import { SetToolServerAgentsInputSchema } from "../schemas/tool-server.js";
+import {
+	SetToolServerAgentsInputSchema,
+	ToolServerDefinitionInputSchema,
+} from "../schemas/tool-server.js";
 
 export const settingsContract = {
 	/**
@@ -397,6 +401,17 @@ export const settingsContract = {
 			})
 			.input(SetToolServerAgentsInputSchema)
 			.output(SharedMcpServerViewSchema),
+		/** POST, so an argument that holds a key stays out of caches and logs of addresses. */
+		definition: oc
+			.route({
+				method: "POST",
+				path: "/settings/tool-servers/definition",
+				summary:
+					"The command or address one shared MCP server runs (this computer only)",
+				tags: ["settings"],
+			})
+			.input(ToolServerDefinitionInputSchema)
+			.output(SharedMcpDefSchema),
 	},
 	/** What loads into each agent, and the one PrismaLens set beside its own (#1180 §3.1, §3.3). */
 	agentSetup: {

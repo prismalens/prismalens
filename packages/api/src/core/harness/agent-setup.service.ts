@@ -23,6 +23,7 @@ import {
 	type LoadedItem,
 	type LoadoutProfile,
 	type RevealSharedRowInput,
+	type SharedMcpDef,
 	type SharedMcpServerStored,
 	type SharedMcpServerView,
 	type SharedServerPreview,
@@ -396,6 +397,14 @@ export class AgentSetupService {
 			await this.saveServers(servers.filter((s) => s.name !== name));
 		});
 		return this.sharedSet();
+	}
+
+	/** The approved command or address; a secret in it is the name of its value. */
+	async serverDefinition(name: string): Promise<SharedMcpDef> {
+		const { servers } = await this.readStored();
+		const server = servers.find((s) => s.name === name);
+		if (!server) throw new AgentSetupError("NOT_FOUND", "No such server");
+		return server.def;
 	}
 
 	/** Only who gets the server changes: its approved definition and saved values stay. */

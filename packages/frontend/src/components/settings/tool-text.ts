@@ -4,6 +4,7 @@
 /** What a person types to add an MCP server, read as an address or a command, and its name. */
 import type {
 	HarnessStatus,
+	SharedMcpDef,
 	SharedMcpServerView,
 	SharedServerPreview,
 	SharedSource,
@@ -168,6 +169,27 @@ export function serverLine(s: SharedMcpServerView): string {
 	if (s.transport !== "stdio") return s.host ?? "";
 	const args = s.argCount ? plural(s.argCount, "argument") : null;
 	return [s.command && program(s.command), args].filter(Boolean).join(", ");
+}
+
+export const DOTS = "••••••";
+
+const quoted = (arg: string) => (/^$|[\s"]/.test(arg) ? `"${arg}"` : arg);
+
+/** What runs, line by line, as a person would type it; a stored value is dots. */
+export function definitionLines(def: SharedMcpDef): string[] {
+	if (def.type === "http") {
+		const query = def.query.map((n) => `${n}=${DOTS}`).join("&");
+		return [
+			query ? `${def.url}?${query}` : def.url,
+			...def.headers.map((n) => `${n}: ${DOTS}`),
+		];
+	}
+	return [
+		...def.env.map((n) => `${n}=${DOTS}`),
+		[def.command, ...def.args]
+			.map((a) => (typeof a === "string" ? quoted(a) : DOTS))
+			.join(" "),
+	];
 }
 
 /** Who gets it, in a row: every installed agent, one by name, or how many. */

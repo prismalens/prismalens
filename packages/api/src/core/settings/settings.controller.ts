@@ -312,6 +312,11 @@ export class SettingsController {
 					this.agentSetup.setServerAgents(input.name, input.agents),
 				);
 			}),
+			// An argument nobody marked secret can still hold a key.
+			definition: implement(c.definition).handler(({ input, context }) => {
+				requireHostOwner(context.request);
+				return setupErrors(() => this.agentSetup.serverDefinition(input.name));
+			}),
 		};
 	}
 

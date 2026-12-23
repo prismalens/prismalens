@@ -35,6 +35,7 @@ import {
 } from "@/lib/api/hooks/use-agent-setup-orpc";
 import {
 	type AgentChoice,
+	DOTS,
 	freeName,
 	installedAgents,
 	nameProblem,
@@ -44,7 +45,6 @@ import {
 
 export const STARTS_IN_FOLDER =
 	"Starts in each thread's folder. A script needs its full path.";
-export const DOTS = "••••••";
 
 // ---------------------------------------------------------------- share form
 
@@ -112,12 +112,14 @@ function NameField({
 	onChange,
 	taken,
 	pinned = false,
+	hint,
 }: {
 	value: string;
 	onChange: (v: string) => void;
 	taken: readonly string[];
 	/** Copy again replaces the server under this name, so it is not edited. */
 	pinned?: boolean;
+	hint?: string;
 }) {
 	const id = useId();
 	const problem = pinned || !value ? null : nameProblem(value, taken);
@@ -136,6 +138,11 @@ function NameField({
 			{problem && (
 				<span className="text-meta text-danger" data-testid="share-name-error">
 					{problem}
+				</span>
+			)}
+			{hint && !problem && (
+				<span className="text-meta text-text-3" data-testid="share-name-hint">
+					{hint}
 				</span>
 			)}
 		</div>
@@ -275,9 +282,8 @@ function PreviewServer({
 	onApprove: (input: ApproveSharedServerInput) => unknown;
 	onState: (state: ShareState) => void;
 }) {
-	const [typed, setName] = useState(() =>
-		freeName(serverName(preview.source.key), taken),
-	);
+	const wanted = serverName(preview.source.key);
+	const [typed, setName] = useState(() => freeName(wanted, taken));
 	const name = replace?.name ?? typed;
 	const [args, setArgs] = useState<RowDraft[]>(preview.args.map(() => BLANK));
 	const [path, setPath] = useState<RowDraft>(BLANK);
@@ -351,6 +357,11 @@ function PreviewServer({
 				onChange={setName}
 				taken={taken}
 				pinned={!!replace}
+				hint={
+					!replace && taken.includes(wanted)
+						? `You already have ${wanted}. It stays as it is.`
+						: undefined
+				}
 			/>
 			<Pool>
 				<Row

@@ -50,7 +50,18 @@ function useSetChange() {
 		void queryClient.invalidateQueries({
 			queryKey: orpc.settings.agentSetup.loadout.key(),
 		});
+		void queryClient.invalidateQueries({
+			queryKey: orpc.settings.toolServers.definition.key(),
+		});
 	};
+}
+
+/** What one server runs; mounted only while the person has it open, and dropped right after. */
+export function useToolServerDefinition(name: string) {
+	return useQuery({
+		...orpc.settings.toolServers.definition.queryOptions({ input: { name } }),
+		gcTime: 0,
+	});
 }
 
 export function useUpdateSharedSet() {
