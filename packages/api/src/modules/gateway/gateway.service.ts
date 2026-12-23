@@ -111,6 +111,18 @@ const SUMMARY_SELECT = {
 	summary: true,
 } as const;
 
+/** What a thread's read decides from, in one row. */
+const THREAD_BODY = {
+	id: true,
+	kind: true,
+	status: true,
+	error: true,
+	repositoryId: true,
+	harness: true,
+	model: true,
+	eventsLost: true,
+} as const;
+
 /** A thread stored as a report before reports were retired reads as the chat it was. */
 const threadKind = (kind: string) => (kind === "report" ? "chat" : kind);
 /```(?:json)?[ \t]*\r?\n\s*\{\s*"summary"\s*:|^[ \t]*\{\s*"summary"\s*:/m;
@@ -795,7 +807,7 @@ export class GatewayService {
 	private async stepsPage(
 		id: string,
 		page: { afterSeq?: number; limit: number },
-		db: Prisma.TransactionClient | PrismaService = this.prisma,
+		db: Prisma.TransactionClient,
 	): Promise<NonNullable<ThreadView["page"]>> {
 		const rows = await db.investigationEvent.findMany({
 			where: {
@@ -828,41 +840,24 @@ export class GatewayService {
 		page?: { afterSeq?: number; limit: number },
 	): Promise<ThreadView | null> {
 		const member = await this.linked(runId, threadId);
-		const view = await this.threadBody(runId, threadId, member);
-		if (!view) return null;
-		if (view.kind === "chat" && view.status === "completed") {
-			// A wake can resume the chat after the access check. Read completion and both projections together.
-			return this.prisma.$transaction(async (tx) => {
-				const chat = await tx.investigation.findUnique({
-					where: {
-						id: threadId,
-						kind: { in: ["chat", "report"] },
-						status: "completed",
-					},
-					select: {
-						id: true,
-						kind: true,
-						harness: true,
-						model: true,
-						eventsLost: true,
-					},
-				});
-				if (!chat) return null;
-				// A saved report's steps stay readable only to a linked thread, as before.
-				const saved = chat.kind === "report";
-				return {
-					...view,
-					answer: chat.eventsLost ? null : await this.chatAnswer(tx, chat),
-					...(chat.eventsLost ? { eventsLost: chat.eventsLost } : {}),
-					...(page && (member || !saved)
-						? { page: await this.stepsPage(threadId, page, tx) }
-						: {}),
-				};
+		const scope = member ? null : await this.scopeOf(runId);
+		if (!scope && !member) return null;
+		// One read of the row decides everything: a message can reopen the thread at any moment.
+		return this.prisma.$transaction(async (tx) => {
+			const row = await tx.investigation.findUnique({
+				where: { id: threadId },
+				select: THREAD_BODY,
 			});
-		}
-		return page && member
-			? { ...view, page: await this.stepsPage(view.id, page) }
-			: view;
+			// A linked thread (no scope) is readable whatever its subject.
+			if (!row || (scope && !inScope(scope, row))) return null;
+			const view = await this.threadBody(tx, row);
+			// A saved report's steps stay readable only to a linked thread, as before.
+			const paged =
+				member || (row.status === "completed" && row.kind === "chat");
+			return page && paged
+				? { ...view, page: await this.stepsPage(row.id, page, tx) }
+				: view;
+		});
 	}
 
 	private async chatAnswer(
@@ -906,30 +901,20 @@ export class GatewayService {
 	}
 
 	private async threadBody(
-		runId: string,
-		threadId: string,
-		member: boolean,
-	): Promise<ThreadView | null> {
-		const scope = member ? null : await this.scopeOf(runId);
-		if (!scope && !member) return null;
-		const row = await this.prisma.investigation.findUnique({
-			where: { id: threadId },
-			select: {
-				id: true,
-				kind: true,
-				status: true,
-				error: true,
-				repositoryId: true,
-			},
-		});
-		if (!row) return null;
-		// A linked thread (no scope) is readable whatever its subject.
-		if (scope && !inScope(scope, row)) return null;
+		tx: Prisma.TransactionClient,
+		row: Prisma.InvestigationGetPayload<{ select: typeof THREAD_BODY }>,
+	): Promise<ThreadView> {
 		const head = { id: row.id, kind: threadKind(row.kind), status: row.status };
-		if (row.status === "completed") return { ...head, steps: [], error: null };
+		const bare = { ...head, steps: [], error: null };
+		if (row.status === "completed" && head.kind === "chat")
+			return {
+				...bare,
+				answer: row.eventsLost ? null : await this.chatAnswer(tx, row),
+				...(row.eventsLost ? { eventsLost: row.eventsLost } : {}),
+			};
 		// A live thread gives its status only: another run's unfinished reasoning is not evidence.
-		if (isWorkflowLive(row.status)) return { ...head, steps: [], error: null };
-		const events = await this.prisma.investigationEvent.findMany({
+		if (row.status === "completed" || isWorkflowLive(row.status)) return bare;
+		const events = await tx.investigationEvent.findMany({
 			where: {
 				foldedBy: null,
 				investigationId: row.id,
