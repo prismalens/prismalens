@@ -829,6 +829,27 @@ describe("read tools for the coding agent (#848)", () => {
 			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
 		});
 
+		it("a finished thread that reopens during the read is given as running, and stays readable", async () => {
+			const m = mocks();
+			let reopened = false;
+			m.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => {
+				reopened = true;
+				return fn(m);
+			});
+			m.investigation.findUnique.mockImplementation(
+				async ({ where }: { where: { id: string; status?: string } }) => {
+					if (where.id === RUN_A) return runRow();
+					if (!reopened) return thread(FINISHED);
+					return where.status === "completed" ? null : thread(FINISHED, { status: "running" });
+				},
+			);
+			const out = await use(m, "pl_thread_read", { threadId: FINISHED });
+			expect(out.isError).toBe(false);
+			expect(out.value).toEqual({ id: FINISHED, kind: "chat", status: "running", steps: [] });
+			reopened = false;
+			expect(await gateway(m).canRead(RUN_A, FINISHED)).toBe(true);
+		});
+
 		it("refuses a thread on another project", async () => {
 			const out = await use(mocks(), "pl_thread_read", { threadId: ON_SERVICE });
 			expect(out.isError).toBe(true);

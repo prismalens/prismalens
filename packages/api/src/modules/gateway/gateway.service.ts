@@ -832,7 +832,7 @@ export class GatewayService {
 		if (!view) return null;
 		if (view.kind === "chat" && view.status === "completed") {
 			// A wake can resume the chat after the access check. Read completion and both projections together.
-			return this.prisma.$transaction(async (tx) => {
+			const answered = await this.prisma.$transaction(async (tx) => {
 				const chat = await tx.investigation.findUnique({
 					where: {
 						id: threadId,
@@ -859,6 +859,8 @@ export class GatewayService {
 						: {}),
 				};
 			});
+			// Resumed in between: it is as readable as before, now as a running thread.
+			return answered ?? this.readThread(runId, threadId, page);
 		}
 		return page && member
 			? { ...view, page: await this.stepsPage(view.id, page) }

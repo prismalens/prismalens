@@ -201,6 +201,50 @@ export function admissionExit(v: AdmissionVerdictWords): 0 | 1 {
 		: 1;
 }
 
+/** The exit code of a run whose only fault is a live model that called no tool at all. */
+export const MODEL_MISS_EXIT = 3;
+
+/** Whether the agent reported any tool call, finished or not. */
+export function calledAnyTool(lines: WireLine[]): boolean {
+	return lines.some((l) => {
+		if (l.d !== "in") return false;
+		try {
+			const kind = (JSON.parse(l.m) as WireUpdate).params?.update
+				?.sessionUpdate;
+			return kind === "tool_call" || kind === "tool_call_update";
+		} catch {
+			return false;
+		}
+	});
+}
+
+/**
+ * A live model's miss, not the product's: it was given the tools, ended its turn without an
+ * error and called none. Every line that doesn't follow from that must still pass.
+ */
+export function modelMissed(
+	v: AdmissionVerdictWords,
+	turn: {
+		live: boolean;
+		toolsListed: boolean;
+		calledTool: boolean;
+		answered: boolean;
+		clean: boolean;
+	},
+): boolean {
+	// R11 ran a tool in this same agent, so its model does get tools. With no answer R5 and R9 never ran.
+	const rest = turn.answered ? {} : { r5: "pass", r9: "pass" };
+	return (
+		turn.live &&
+		turn.toolsListed &&
+		!turn.calledTool &&
+		turn.clean &&
+		v.r8 === "fail" &&
+		v.r11 === "pass" &&
+		admissionExit({ ...v, ...rest, pass: true, r8: "pass" }) === 0
+	);
+}
+
 interface WireUpdate {
 	method?: string;
 	params?: {

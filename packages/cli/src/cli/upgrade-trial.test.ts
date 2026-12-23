@@ -7,6 +7,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	readdirSync,
+	renameSync,
 	rmSync,
 	statSync,
 	writeFileSync,
@@ -29,6 +30,18 @@ import {
 	switchInstallerRuntime,
 	takeSnapshot,
 } from "./upgrade-trial.js";
+
+/** Deleting this folder takes its database file, then fails as a busy folder does. */
+const halfDelete = vi.hoisted(() => ({ dir: "" }));
+vi.mock("node:fs", async (original) => {
+	const fs = await original<typeof import("node:fs")>();
+	const rmSync: typeof fs.rmSync = (path, options) => {
+		if (!options?.recursive || path !== halfDelete.dir) return fs.rmSync(path, options);
+		fs.rmSync(`${halfDelete.dir}/prismalens.db`);
+		throw Object.assign(new Error("ENOTEMPTY"), { code: "ENOTEMPTY" });
+	};
+	return { ...fs, rmSync, default: { ...fs, rmSync } };
+});
 
 const trial = { from: "0.5.1", to: "0.5.2", channel: "installer", startedAt: "t" };
 let ws: string;
@@ -94,6 +107,97 @@ describe("settleTrial", () => {
 		expect(existsSync(join(ws, "data", "prismalens.db-shm"))).toBe(false);
 		expect(readOutcome(ws)).toMatchObject({ result: "rolled-back", restored: true });
 		expect(existsSync(join(ws, SNAPSHOT_DIR))).toBe(false);
+	});
+
+	it("leaves the previous version's pl up no restore to repeat, and records a crash before it starts", async () => {
+		takeSnapshot(ws, trial);
+		migrate();
+		const seen: unknown[] = [];
+		await settleTrial({
+			workspace: ws,
+			trial,
+			check: async () => ({ ok: false, reason: "crashed" }),
+			stop: () => true,
+			switchBack: () => null,
+			start: () => {
+				seen.push(completePendingRestore(ws), existsSync(join(ws, SNAPSHOT_DIR)), readOutcome(ws));
+				writeFileSync(join(ws, "data", "prismalens.db"), "old-db, used again");
+				return true;
+			},
+		});
+		expect(seen).toEqual([
+			false,
+			false,
+			expect.objectContaining({
+				result: "restored-only",
+				restored: true,
+				reason: "crashed; 0.5.1 didn't start again, so the service is stopped",
+			}),
+		]);
+		expect(read("prismalens.db")).toBe("old-db, used again");
+		expect(readOutcome(ws)).toMatchObject({ result: "rolled-back", restored: true, reason: "crashed" });
+	});
+
+	it.each([
+		["before it finished the staged restore", false],
+		["after it finished the staged restore and migrated", true],
+	])("a trial that fails %s ends on the restored database, which the previous version keeps writing to", async (_, consumed) => {
+		const staged = join(ws, "data", "prismalens.db.restore");
+		const db = join(ws, "data", "prismalens.db");
+		const finishStaged = () => {
+			for (const side of ["-wal", "-shm"]) rmSync(`${db}${side}`, { force: true });
+			if (existsSync(staged)) renameSync(staged, db);
+		};
+		writeFileSync(staged, "restored-db");
+		takeSnapshot(ws, trial);
+		if (consumed) {
+			finishStaged();
+			migrate();
+		}
+		let started = "";
+		const outcome = await settleTrial({
+			workspace: ws,
+			trial,
+			check: async () => ({ ok: false, reason: "crashed" }),
+			stop: () => true,
+			switchBack: () => null,
+			start: () => {
+				finishStaged();
+				started = read("prismalens.db");
+				writeFileSync(db, "restored-db, used again");
+				// The previous version's own `pl up` looks for a restore to repeat.
+				completePendingRestore(ws);
+				return true;
+			},
+		});
+		expect(outcome).toMatchObject({ result: "rolled-back", restored: true, reason: "crashed" });
+		expect(started).toBe("restored-db");
+		expect(read("prismalens.db")).toBe("restored-db, used again");
+		expect(existsSync(staged)).toBe(false);
+		expect(existsSync(join(ws, "data", "prismalens.db-wal"))).toBe(false);
+		expect(readTrial(ws)).toBeNull();
+	});
+
+	it("still starts the previous version when the snapshot is only half deleted, and never restores from it again", async () => {
+		takeSnapshot(ws, trial);
+		migrate();
+		halfDelete.dir = join(ws, SNAPSHOT_DIR);
+		const outcome = await settleTrial({
+			workspace: ws,
+			trial,
+			check: async () => ({ ok: false, reason: "crashed" }),
+			stop: () => true,
+			switchBack: () => null,
+			start: () => true,
+		}).finally(() => {
+			halfDelete.dir = "";
+		});
+		expect(outcome).toMatchObject({ result: "rolled-back", restored: true, reason: "crashed" });
+		expect(existsSync(join(ws, SNAPSHOT_DIR, "prismalens.db-wal"))).toBe(true);
+		expect(existsSync(join(ws, SNAPSHOT_DIR, "prismalens.db"))).toBe(false);
+		expect(readTrial(ws)).toBeNull();
+		expect(completePendingRestore(ws)).toBe(false);
+		expect(read("prismalens.db")).toBe("old-db");
 	});
 
 	it("leaves the service stopped when the channel can't switch back", async () => {

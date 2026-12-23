@@ -37,12 +37,15 @@ import {
 	answered,
 	CWD_PROBE_BASENAME,
 	CWD_PROBE_COMMAND,
+	calledAnyTool,
 	contextKeptLine,
 	cwdProbePolicy,
 	firstPromptEchoLine,
 	firstWord,
 	followUpToolLine,
 	initializeVersion,
+	MODEL_MISS_EXIT,
+	modelMissed,
 	parseTranscript,
 	permissionDecisions,
 	proveCwd,
@@ -721,16 +724,24 @@ const r9 = resumable
 	: "n/a (this agent cannot reopen a session)";
 console.log(`R9 tool call, follow-up: ${r9}`);
 await stub?.close();
-process.exit(
-	admissionExit({
-		pass,
-		r5: firstWord(r5),
-		r6: firstWord(r6),
-		r7: firstWord(r7),
-		r8: firstWord(r8),
-		r9: firstWord(r9),
-		r10: firstWord(r10),
-		r11: firstWord(r11),
-		resumable,
-	}),
-);
+const words = {
+	pass,
+	r5: firstWord(r5),
+	r6: firstWord(r6),
+	r7: firstWord(r7),
+	r8: firstWord(r8),
+	r9: firstWord(r9),
+	r10: firstWord(r10),
+	r11: firstWord(r11),
+	resumable,
+};
+const missed = modelMissed(words, {
+	live: process.env.ADMISSION_LIVE_MODEL === "1",
+	toolsListed: stub?.listed() ?? false,
+	calledTool: calledAnyTool(wireLines),
+	answered: answerValid,
+	clean: checks.noErrors && checks.cwdProbeRemoved,
+});
+if (missed)
+	console.log("Model miss: it was given the tools and called none of them");
+process.exit(missed ? MODEL_MISS_EXIT : admissionExit(words));

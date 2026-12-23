@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { waitForUi } from "@/test/wait-for-ui";
 import { AgentLimitsRow, UsageLimitsPanel } from "./UsageLimitsPanel";
 
 const readLimits = vi.hoisted(() =>
@@ -34,7 +35,7 @@ vi.mock("@/lib/api/orpc-client", () => ({
 }));
 
 // A query or mutation answers between polls; waiting inside act keeps that update in it.
-const settle = (check: () => void) => act(() => vi.waitFor(check));
+const settle = (check: () => void) => waitForUi(check);
 
 let served: UsageLimits = { agents: [] };
 const NOW = new Date("2026-11-26T12:00:00.000Z").getTime();
