@@ -108,7 +108,7 @@ export const githubContract: ContractFixture = {
 				],
 			},
 		},
-		[`${GH}/pulls?state=all&per_page=5&head=cli%3Afeature-branch`]: {
+		[`${GH}/pulls?state=all&per_page=20&head=cli%3Afeature-branch`]: {
 			body: [
 				{
 					state: "open",

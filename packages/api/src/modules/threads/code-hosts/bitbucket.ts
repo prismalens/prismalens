@@ -372,36 +372,49 @@ export const bitbucket: CodeHostAdapter = {
 		lines: [],
 		unavailable: "Open the build in Bitbucket to read its log.",
 	}),
-	findByBranch: (req, repo, branch, since) =>
-		cachedGet(
-			req,
-			pulls(repo) +
-				"?" +
-				new URLSearchParams([
-					["q", "source.branch.name = " + JSON.stringify(branch)],
-					["sort", "-updated_on"],
-					...states.map((state) => ["state", state]),
-				]),
-			{},
-			(b) =>
-				branchRequest(
-					arr(obj(b).values)
-						.map(obj)
-						.filter(
-							(v) =>
-								str(obj(obj(v.source).repository).full_name)?.toLowerCase() ===
-								repo.toLowerCase(),
-						)
-						// Bitbucket names no end time; the last update is never before it.
-						.map((v) => ({
-							url: link(v),
-							open: v.state === "OPEN",
-							endedAt: str(v.updated_on),
-						})),
-					since,
-				),
-		).catch((error: unknown) => {
+	async findByBranch(req, repo, branch, since) {
+		const from = "source.branch.name = " + JSON.stringify(branch);
+		const own =
+			from + " AND source.repository.full_name = " + JSON.stringify(repo);
+		const page = (q: string) =>
+			cachedGet(
+				req,
+				pulls(repo) +
+					"?" +
+					new URLSearchParams([
+						["q", q],
+						["sort", "-updated_on"],
+						...states.map((state) => ["state", state]),
+					]),
+				{},
+				(b) => ({ rows: arr(obj(b).values).map(obj), more: !!obj(b).next }),
+			);
+		try {
+			const first = await page(from);
+			let rows = first.rows;
+			// More pages can hide the repository's own requests behind forks', and an open one behind finished ones.
+			if (first.more)
+				rows = (
+					await Promise.all([page(own + ' AND state = "OPEN"'), page(own)])
+				).flatMap((p) => p.rows);
+			return branchRequest(
+				rows
+					.filter(
+						(v) =>
+							str(obj(obj(v.source).repository).full_name)?.toLowerCase() ===
+							repo.toLowerCase(),
+					)
+					// Bitbucket names no end time; the last update is never before it.
+					.map((v) => ({
+						url: link(v),
+						open: v.state === "OPEN",
+						endedAt: str(v.updated_on),
+					})),
+				since,
+			);
+		} catch (error) {
 			if (error instanceof HostReadError && error.status === 404) return null;
 			throw error;
-		}),
+		}
+	},
 };

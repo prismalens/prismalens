@@ -42,7 +42,7 @@ import {
 	safeRef,
 	safeRepo,
 } from "./fix-seed.js";
-import { parsePrUrl, remoteOf } from "./pr-url.js";
+import { destinationOf, parsePrUrl, remoteOf } from "./pr-url.js";
 import { keyedQueue, PullRequestsService } from "./pull-requests.service.js";
 import { readThreadContextSettings } from "./thread-context-settings.js";
 import { isGrouped } from "./thread-roots.js";
@@ -334,7 +334,7 @@ export class FixThreadsService {
 		else {
 			const urls = await pushUrls(folder);
 			const at = urls.length === 1 && urls[0] ? remoteOf("", urls[0]) : null;
-			if (at && at.host === remote.host && at.repo === remote.repo) {
+			if (at && destinationOf(at) === destinationOf(remote)) {
 				push = "branch";
 				pushUrl = shownRepoUrl("url", urls[0] as string);
 			} else pushNote = "push-elsewhere";

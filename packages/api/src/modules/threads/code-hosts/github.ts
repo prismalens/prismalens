@@ -24,6 +24,7 @@ import { mergeGithub } from "../git-host-write.js";
 import type { CheckLogAccess, CodeHostAdapter } from "./adapter.js";
 import {
 	arr,
+	BRANCH_REQUESTS,
 	branchPair,
 	branchRequest,
 	type CheckLogRead,
@@ -522,7 +523,7 @@ async function readGithubActivity(
 	return [...reviews, ...issueComments, ...reviewComments];
 }
 
-const REVIEW_THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:${PR_REVIEW_THREADS_MAX}){nodes{id isResolved viewerCanResolve viewerCanUnresolve isOutdated path line originalLine comments(first:1){totalCount nodes{author{login} body url}} latest:comments(last:1){nodes{author{login} body url}}}}}}}`;
+const REVIEW_THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:${PR_REVIEW_THREADS_MAX}){pageInfo{hasNextPage} nodes{id isResolved viewerCanResolve viewerCanUnresolve isOutdated path line originalLine comments(first:1){totalCount nodes{author{login} body url}} latest:comments(last:1){nodes{author{login} body url}}}}}}}`;
 const REPLY_MUTATION = `mutation($thread:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$body}){comment{databaseId author{login} body url}}}`;
 
 async function reviewMutation(
@@ -617,9 +618,10 @@ export async function readGithubReviewThreads(
 	);
 	if (arr(body.errors).length)
 		throw new HostReadError("the git host refused the review-thread query");
-	const nodes = arr(
-		obj(obj(obj(obj(body.data).repository).pullRequest).reviewThreads).nodes,
+	const read = obj(
+		obj(obj(obj(body.data).repository).pullRequest).reviewThreads,
 	);
+	const nodes = arr(read.nodes);
 	const out: PrReviewThread[] = [];
 	for (const raw of nodes) {
 		const t = obj(raw);
@@ -666,7 +668,7 @@ export async function readGithubReviewThreads(
 				: {}),
 		});
 	}
-	return { threads: out, truncated: nodes.length >= PR_REVIEW_THREADS_MAX };
+	return { threads: out, truncated: obj(read.pageInfo).hasNextPage === true };
 }
 /**
  * GitHub: a check run's failing step and log tail. An Actions job shares its check
@@ -766,10 +768,14 @@ async function findGithubByBranch(
 	since: Date,
 ): Promise<string | null> {
 	const owner = repo.split("/")[0] ?? "";
-	const rows = await listOf(
-		req,
-		`repos/${repo}/pulls?state=all&per_page=5&head=${encodeURIComponent(`${owner}:${branch}`)}`,
-	);
+	const page = (state: "all" | "open") =>
+		listOf(
+			req,
+			`repos/${repo}/pulls?state=${state}&per_page=${BRANCH_REQUESTS}&head=${encodeURIComponent(`${owner}:${branch}`)}`,
+		);
+	const rows = await page("all");
+	// A full page can hide an older request that is still open.
+	if (rows.length === BRANCH_REQUESTS) rows.push(...(await page("open")));
 	return branchRequest(
 		rows
 			// `head` filters by owner only, and one owner can hold a fork too.

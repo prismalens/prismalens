@@ -23,6 +23,7 @@ import { finishGitlab } from "../git-host-write.js";
 import type { CodeHostAdapter } from "./adapter.js";
 import {
 	arr,
+	BRANCH_REQUESTS,
 	branchPair,
 	branchRequest,
 	type CheckLogRead,
@@ -489,7 +490,7 @@ async function readGitlabThreads(
 			),
 		);
 		threads.push(...discussionThreads(rows));
-		if (threads.length >= PR_REVIEW_THREADS_MAX)
+		if (threads.length > PR_REVIEW_THREADS_MAX)
 			return {
 				threads: threads.slice(0, PR_REVIEW_THREADS_MAX),
 				truncated: true,
@@ -600,8 +601,6 @@ async function readGitlabHead(
 	}
 }
 
-const BRANCH_MRS = 20;
-
 /** The project's own merge request from `branch`; GitLab lists forks' requests from a same-named branch too. */
 async function findGitlabByBranch(
 	req: AuthenticatedRequestFn,
@@ -609,24 +608,30 @@ async function findGitlabByBranch(
 	branch: string,
 	since: Date,
 ): Promise<string | null> {
-	const path = `projects/${encodeURIComponent(project)}/merge_requests?per_page=${BRANCH_MRS}&source_branch=${encodeURIComponent(branch)}`;
-	const own = (rows: Record<string, unknown>[]) =>
-		rows.filter(
-			(m) =>
-				typeof m.source_project_id === "number" &&
-				m.source_project_id === m.target_project_id,
-		);
-	const all = await listOf(req, path);
-	let mine = own(all);
-	const id = all[0]?.target_project_id;
-	if (!mine.length && all.length === BRANCH_MRS && typeof id === "number")
-		mine = own(await listOf(req, `${path}&source_project_id=${id}`));
+	const path = `projects/${encodeURIComponent(project)}/merge_requests?per_page=${BRANCH_REQUESTS}&source_branch=${encodeURIComponent(branch)}`;
+	let rows = await listOf(req, path);
+	const id = rows[0]?.target_project_id;
+	// A full page can hide the project's own requests behind forks', and an open one behind finished ones.
+	if (rows.length === BRANCH_REQUESTS && typeof id === "number")
+		rows = (
+			await Promise.all(
+				["&state=opened", "&state=locked", ""].map((state) =>
+					listOf(req, `${path}&source_project_id=${id}${state}`),
+				),
+			)
+		).flat();
 	return branchRequest(
-		mine.map((m) => ({
-			url: str(m.web_url),
-			open: m.state === "opened" || m.state === "locked",
-			endedAt: str(m.merged_at) ?? str(m.closed_at),
-		})),
+		rows
+			.filter(
+				(m) =>
+					typeof m.source_project_id === "number" &&
+					m.source_project_id === m.target_project_id,
+			)
+			.map((m) => ({
+				url: str(m.web_url),
+				open: m.state === "opened" || m.state === "locked",
+				endedAt: str(m.merged_at) ?? str(m.closed_at),
+			})),
 		since,
 	);
 }

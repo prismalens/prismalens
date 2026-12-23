@@ -716,6 +716,9 @@ export async function listOf(
 	return arr(await res.json().catch(() => [])).map(obj);
 }
 
+/** How many requests a branch lookup reads before it asks for the open ones by themselves. */
+export const BRANCH_REQUESTS = 20;
+
 /**
  * The request a thread's branch stands for, from the repository's own, newest first: an open
  * one, else the newest that finished since the thread began. A reused name's older request is not it.

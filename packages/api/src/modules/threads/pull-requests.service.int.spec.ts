@@ -358,51 +358,49 @@ describe("PullRequestsService (#1024 decision 2)", () => {
 		expect(db.prs).toEqual([]);
 	});
 
-	it.each(["user", "branch"])(
-		"keeps one row, one linked event and openedHere when a link races the branch lookup and the %s create loses",
-		async (loser) => {
-			const { svc, db, appended } = setup({
+	it.each(["user", "branch"] as const)(
+		"keeps one row, one linked event and openedHere when a link and the branch lookup overlap and the %s link comes first",
+		async (first) => {
+			const { svc, db, appended, host } = setup({
 				workspace: branchWorkspace("fix/alias"),
 				routes: { ...recorded(), [`${GH}/pulls`]: { body: [OWN_OPEN] } },
 			});
-			// Both first lookups wait for each other; the loser's create waits for the winner's.
-			const gate = () => {
-				let open = () => {};
-				const passed = new Promise<void>((resolve) => {
-					open = resolve;
-				});
-				return { open, wait: () => Promise.race([passed, new Promise((r) => setTimeout(r, 200))]) };
-			};
-			const bothLooked = gate();
-			const winnerCreated = gate();
-			let lookups = 0;
-			const table = db.pullRequest as any;
-			const findUnique = table.findUnique;
-			table.findUnique = async (args: any) => {
-				const found = await findUnique(args);
-				if (args.where.investigationId_url && ++lookups <= 2) {
-					if (lookups === 2) bothLooked.open();
-					await bothLooked.wait();
-				}
-				return found;
-			};
-			const create = table.create;
-			table.create = async (args: any) => {
-				if (args.data.source === loser) await winnerCreated.wait();
-				if (db.prs.some((p) => p.url === args.data.url))
-					throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
-				const row = await create(args);
-				winnerCreated.open();
-				return row;
-			};
 			const remote = (await svc.remotes())[0];
 			if (!remote) throw new Error("no remote");
-			await Promise.all([
-				svc.linkFromUser(RUN, PR_URL, "user", { ...remote, openedHere: true }),
-				svc.list(RUN),
-			]);
-			expect(db.prs.map((p) => p.url)).toEqual([PR_URL]);
-			expect(appended.map((e) => e.kind)).toEqual(["pull_request_linked"]);
+			const table = db.pullRequest as any;
+			const create = table.create;
+			const creating: string[] = [];
+			let release = () => {};
+			const held = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			table.create = async (args: any) => {
+				creating.push(args.data.source);
+				if (creating.length === 1) await held;
+				if (db.prs.some((p) => p.url === args.data.url))
+					throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+				return create(args);
+			};
+			const runs = {
+				user: () => svc.linkFromUser(RUN, PR_URL, "user", { ...remote, openedHere: true }),
+				branch: () => svc.list(RUN),
+			};
+			const store = vi.spyOn(svc as any, "store");
+			const second = first === "user" ? "branch" : "user";
+
+			const one = runs[first]();
+			await vi.waitFor(() => expect(creating).toEqual([first]));
+			const two = runs[second]();
+			// The second link has asked to be stored while the first one's create is still open.
+			await vi.waitFor(() => expect(store.mock.calls.map((c) => c[3])).toEqual([first, second]));
+			await new Promise((r) => setImmediate(r));
+			release();
+			await Promise.all([one, two]);
+
+			expect(host.calls.filter((c) => c.url.includes("/pulls?"))).toHaveLength(1);
+			expect(creating).toEqual([first]);
+			expect(db.prs.map((p) => [p.url, p.source])).toEqual([[PR_URL, first]]);
+			expect(appended.map((e) => [e.kind, "source" in e ? e.source : null])).toEqual([["pull_request_linked", first]]);
 			expect(JSON.parse(String(db.prs[0]?.detail)).openedHere).toBe(true);
 		},
 	);

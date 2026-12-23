@@ -9,6 +9,7 @@ import { FixThreadsService } from "./fix-threads.service.js";
 import type { PullRequestsService } from "./pull-requests.service.js";
 import type { ThreadsService } from "./threads.service.js";
 import * as fixGit from "./fix-git.js";
+import { remoteOf } from "./pr-url.js";
 import { fixActionId } from "./fix-seed.js";
 
 vi.mock("./fix-git.js", () => ({
@@ -68,7 +69,7 @@ function setupService(overrides: {
 	sourceThread?: Record<string, unknown> | null;
 	pr?: PullRequest | null;
 	refreshedPr?: PullRequest | null;
-	remotes?: Array<{ host: string; repo: string; repositoryId: string }>;
+	remotes?: Array<{ host: string; repo: string; repositoryId: string; sshPort?: string }>;
 	project?: Record<string, unknown> | null;
 	jobs?: Array<{ id: string; investigationId: string }>;
 	pullRequests?: Array<{ id: string; url: string; investigationId: string }>;
@@ -390,6 +391,24 @@ describe("FixThreadsService: Push URL, workspace method, and coverage states (#1
 		expect(preview.place?.push).toBe("branch");
 		expect(preview.place?.pushUrl).toBe("https://github.com/prismalens/prismalens.git");
 		expect(preview.place?.pushUrl).not.toContain("secret123");
+	});
+
+	it.each([
+		["2222", "branch", null],
+		["2223", "none", "push-elsewhere"],
+	] as const)("a push to SSH port %s of a remote on port 2222 is offered as %s", async (port, push, pushNote) => {
+		const gitUrl = (at: string) => `ssh://git@github.example.com:${at}/prismalens/prismalens.git`;
+		vi.mocked(fixGit.pushUrls).mockResolvedValue([gitUrl(port)]);
+		const remote = remoteOf(REPO_ID, gitUrl("2222"));
+		if (!remote) throw new Error("no remote");
+		const { service } = setupService({
+			remotes: [remote],
+			pr: { ...defaultPr, url: "https://github.example.com/prismalens/prismalens/pull/10" },
+		});
+		const preview = await service.preview({ id: THREAD_ID, prId: PR_ID, items: [{ kind: "check", runId: "run-1" }] });
+		expect(preview.refusal).toBeNull();
+		expect(preview.place?.push).toBe(push);
+		expect(preview.place?.pushNote).toBe(pushNote);
 	});
 
 	it("coverage states: admitted, young unadmitted, stale and released", async () => {

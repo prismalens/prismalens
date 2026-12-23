@@ -85,6 +85,23 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 		expect("pushable" in unowned).toBe(false);
 	});
 
+	it.each([
+		["ssh://git@gitlab.example.com:2222/g/r.git", "ssh://git@gitlab.example.com:2223/g/r.git", false],
+		["git@gitlab.example.com:g/r.git", "ssh://git@gitlab.example.com:2222/g/r.git", false],
+		["git@gitlab.example.com:g/r.git", "ssh://git@gitlab.example.com:22/g/r.git", true],
+		["git@github.com:g/r.git", "ssh://git@ssh.github.com:443/g/r.git", true],
+	])("fetching %s and pushing %s is pushable: %s", async (fetch, push, pushable) => {
+		const origin = git(mainRepo, ["remote", "get-url", "origin"]);
+		git(mainRepo, ["remote", "set-url", "origin", fetch]);
+		git(mainRepo, ["remote", "set-url", "--push", "origin", push]);
+		try {
+			expect((await worktreeTip(linkedWorktree, true)).pushable).toBe(pushable);
+		} finally {
+			git(mainRepo, ["config", "--unset-all", "remote.origin.pushurl"]);
+			git(mainRepo, ["remote", "set-url", "origin", origin]);
+		}
+	});
+
 	it("reports the live branch of an own worktree that left detached HEAD, and none while detached", async () => {
 		const made = join(tempBase, "made-branch-worktree");
 		execFileSync("git", ["worktree", "add", "--detach", made, "HEAD"], {

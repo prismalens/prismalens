@@ -47,7 +47,7 @@ import {
 import { shownFullName } from "../repositories/serialize-repository.js";
 import { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
 import { addTurn, emptyBucket, readTurnUsage } from "../usage/usage.js";
-import { remoteOf } from "./pr-url.js";
+import { destinationOf, remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 
 /** Layouts whose kept worktree is the thread's own copy; a folder or in-place run has nothing to undo. */
@@ -142,7 +142,7 @@ export async function worktreeTip(
 	return {
 		...out,
 		...live,
-		pushable: !!a && !!b && a.host === b.host && a.repo === b.repo,
+		pushable: !!a && !!b && destinationOf(a) === destinationOf(b),
 	};
 }
 
