@@ -162,7 +162,7 @@ describe("UpdateAvailable with turns running", () => {
 			"Stop the running turns and install?",
 		);
 		expect(byId("about-install-choice")?.textContent).toContain(
-			"2 turns are running. Installing now stops them; each continues once after the restart.",
+			"2 turns are running. Installing now stops them; each can continue once after the restart.",
 		);
 		expect(byId("about-install-choice-ok")?.textContent).toBe(
 			"Stop them and install",
@@ -177,7 +177,7 @@ describe("UpdateAvailable with turns running", () => {
 		await render(aboutWith({ available: true, liveTurns: 1 }));
 		await click("about-install");
 		expect(byId("about-install-choice")?.textContent).toContain(
-			"1 turn is running. Installing now stops them; each continues once after the restart.",
+			"1 turn is running. Installing now stops them; each can continue once after the restart.",
 		);
 	});
 
@@ -266,7 +266,7 @@ describe("UpdateAvailable when the server knows more than the loaded About", () 
 		posted.install.mockRejectedValue(
 			new ORPCError("CONFLICT", {
 				message:
-					"2 turns are running. Installing now stops them; each continues once after the restart.",
+					"2 turns are running. Installing now stops them; each can continue once after the restart.",
 			}),
 		);
 		await renderFromQuery();
@@ -276,7 +276,7 @@ describe("UpdateAvailable when the server knows more than the loaded About", () 
 			{ version: LATEST },
 		]);
 		expect(byId("about-install-choice")?.textContent ?? "").toContain(
-			"2 turns are running. Installing now stops them; each continues once after the restart.",
+			"2 turns are running. Installing now stops them; each can continue once after the restart.",
 		);
 	});
 
@@ -321,7 +321,7 @@ describe("UpdateAvailable when the server knows more than the loaded About", () 
 		);
 		await tick(3000);
 		expect(byId("about-install-choice")?.textContent ?? "").toContain(
-			"2 turns are running. Installing now stops them; each continues once after the restart.",
+			"2 turns are running. Installing now stops them; each can continue once after the restart.",
 		);
 	});
 });
@@ -383,5 +383,40 @@ describe("UpdateAvailable taking back Install when idle", () => {
 		await tick(1600);
 		expect(byId("about-install")?.textContent).toBe("Downloading");
 		expect(byId("about-install-idle-cancel")).toBeNull();
+	});
+
+	it("drops the waiting line and Cancel when the server drops the hold while the status stays idle", async () => {
+		posted.about.mockResolvedValueOnce(held());
+		posted.about.mockResolvedValue(
+			aboutWith({ available: true, liveTurns: 2 }),
+		);
+		posted.status.mockResolvedValue({ phase: "idle", version: "0.5.2" });
+		await renderFromQuery();
+		expect(byId("about-install-idle")?.textContent).toBe(
+			"Installs when the running turns end",
+		);
+		await tick(5100);
+		expect(byId("about-install-idle")).toBeNull();
+		expect(byId("about-install-idle-cancel")).toBeNull();
+	});
+
+	it("keeps polling the status and reloads on the new version after About stops showing a hold the server started", async () => {
+		const reload = vi
+			.spyOn(window.location, "reload")
+			.mockImplementation(() => {});
+		posted.about.mockResolvedValueOnce(held());
+		posted.about.mockResolvedValue(
+			aboutWith({ available: true, liveTurns: 0, blockedBy: "busy" }),
+		);
+		posted.status.mockResolvedValue({ phase: "downloading", version: LATEST });
+		await renderFromQuery();
+		await tick(5100);
+		expect(byId("about-install-idle")).toBeNull();
+		const polls = posted.status.mock.calls.length;
+		await tick(1600);
+		expect(posted.status.mock.calls.length).toBe(polls + 1);
+		posted.status.mockResolvedValue({ phase: "done", version: LATEST });
+		await tick(1600);
+		expect(reload).toHaveBeenCalledOnce();
 	});
 });

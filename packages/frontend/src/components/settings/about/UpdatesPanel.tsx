@@ -351,6 +351,15 @@ export function UpdateAvailable({
 		);
 		return () => clearInterval(timer);
 	}, [choosing, queryClient]);
+	// The server can drop a hold on its own (another offer), and the status doesn't say so.
+	useEffect(() => {
+		if (!held) return;
+		const timer = setInterval(
+			() => void queryClient.refetchQueries({ queryKey: aboutKey() }),
+			5000,
+		);
+		return () => clearInterval(timer);
+	}, [held, queryClient]);
 	const installAs = async (whenBusy: "idle" | "stop") => {
 		if (!latest) return;
 		const next = await install.mutateAsync({ version: latest, whenBusy });
@@ -450,7 +459,7 @@ export function UpdateAvailable({
 				open={choosing}
 				onOpenChange={setChoosing}
 				title="Stop the running turns and install?"
-				description={`${liveTurns === 1 ? "1 turn is" : `${liveTurns} turns are`} running. Installing now stops them; each continues once after the restart.`}
+				description={`${liveTurns === 1 ? "1 turn is" : `${liveTurns} turns are`} running. Installing now stops them; each can continue once after the restart.`}
 				confirmLabel="Stop them and install"
 				onConfirm={() => installAs("stop")}
 				second={{

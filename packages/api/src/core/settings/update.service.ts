@@ -361,6 +361,8 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				`${version} isn't the newer release this copy last saw.`,
 			);
 		await assertAvailable(await this.prefs());
+		const turns = await this.liveTurns();
+		// Checked after the last await, so a switch during the count can't install the old channel.
 		if (updateChannel?.current !== this.selectedChannel())
 			throw new UpdateRefused(
 				"CONFLICT",
@@ -372,13 +374,14 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				"CONFLICT",
 				`The installer last installed ${ahead}, but this copy runs ${this.version}. Restart PrismaLens, or run the upgrade command from a terminal.`,
 			);
-		const turns = await this.liveTurns();
 		if (turns > 0 && !whenBusy)
 			throw new UpdateRefused(
 				"CONFLICT",
-				`${turns === 1 ? "1 turn is" : `${turns} turns are`} running. Installing now stops them; each continues once after the restart.`,
+				`${turns === 1 ? "1 turn is" : `${turns} turns are`} running. Installing now stops them; each can continue once after the restart.`,
 			);
 		if (turns > 0 && whenBusy === "idle") {
+			if (this.inProgress())
+				throw new UpdateRefused("CONFLICT", "An install is already under way.");
 			this.idleFor = version;
 			return this.getStatus();
 		}
@@ -635,16 +638,17 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			checkEnabled: prefs.checkForUpdates,
 		});
 		if (update.latest !== version || !update.available) {
-			this.idleFor = null;
+			if (this.idleFor === version) this.idleFor = null;
 			return false;
 		}
 		const now = await this.tickPrefs();
+		if (!now || !checksOnFor(now, this.env)) return false;
+		if (await this.live().catch(() => true)) return false;
+		// The hold may have been taken back or replaced while this tick awaited.
 		if (
-			!now ||
-			!checksOnFor(now, this.env) ||
+			this.idleFor !== version ||
 			updateChannel?.current !== this.selectedChannel() ||
 			this.receiptAhead() ||
-			(await this.live().catch(() => true)) ||
 			!this.start(version)
 		)
 			return false;

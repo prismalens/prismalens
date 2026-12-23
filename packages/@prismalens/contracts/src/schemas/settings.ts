@@ -1180,7 +1180,7 @@ export const InstallUpdateInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** The version the card offered; refused when the check now says otherwise. */
 		version: z.string().regex(/^\d+\.\d+\.\d+$/),
-		/** With turns running: install once they end, or stop them (each continues once after the restart). */
+		/** With turns running: install once they end, or stop them (each can continue once after the restart). */
 		whenBusy: z.enum(["idle", "stop"]).optional(),
 	}),
 );
