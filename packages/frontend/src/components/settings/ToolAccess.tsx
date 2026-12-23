@@ -9,7 +9,7 @@ import type {
 	ToolServerExtras,
 } from "@prismalens/contracts";
 import { type ReactNode, useId, useState } from "react";
-import { CopyButton } from "@/components/shared/CopyButton";
+import { Block } from "@/components/kit/Block";
 import { Mono } from "@/components/shared/Mono";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool, Row } from "@/components/shared/Row";
@@ -22,6 +22,7 @@ import {
 } from "@/lib/api/hooks/use-agent-setup-orpc";
 import { formatDate } from "@/lib/format-time";
 import { StatePill } from "./source-words";
+import { returnAddressBlock } from "./tool-access.blocks";
 import {
 	cantLine,
 	problemLine,
@@ -50,7 +51,7 @@ function Field({
 }) {
 	const id = useId();
 	return (
-		<div className="flex w-56 max-w-full flex-col gap-1">
+		<div className="flex w-56 max-w-full flex-col gap-1 max-sm:w-full">
 			<label htmlFor={id} className="text-meta text-text-2">
 				{label}
 			</label>
@@ -60,7 +61,6 @@ function Field({
 				autoComplete="off"
 				autoCapitalize="off"
 				spellCheck={false}
-				// biome-ignore lint/a11y/noAutofocus: it opens on the person's own press.
 				autoFocus={autoFocus}
 				value={value}
 				onChange={(e) => onChange(e.target.value)}
@@ -201,16 +201,21 @@ export function ClientForm({
 			{returnAddress && (
 				<div className="flex min-w-0 flex-col gap-1 text-meta text-text-2">
 					Create an app at the service with this return address:
-					<span className="flex min-w-0 items-center gap-2">
-						<Mono className="min-w-0 wrap-anywhere text-text-1">
-							{returnAddress}
-						</Mono>
-						<CopyButton
-							value={returnAddress}
-							className="shrink-0"
-							testId="tool-return-copy"
-						/>
-					</span>
+					<Block
+						spec={returnAddressBlock}
+						data={{ address: returnAddress }}
+						testId="tool-return-address"
+						reveal="always"
+					>
+						{(copy) => (
+							<span className="flex min-w-0 items-center gap-1">
+								<Mono className="min-w-0 wrap-anywhere text-text-1">
+									{returnAddress}
+								</Mono>
+								{copy}
+							</span>
+						)}
+					</Block>
 				</div>
 			)}
 			<div className="flex flex-wrap items-end gap-2">
