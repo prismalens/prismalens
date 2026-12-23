@@ -251,6 +251,14 @@ export function usePanel(o: {
 		});
 	}, [dock, go, close]);
 
+	const leave = useCallback(() => {
+		const to = cameFrom.current;
+		cameFrom.current = null;
+		if (!to?.isConnected) return false;
+		to.focus({ preventScroll: true });
+		return document.activeElement === to;
+	}, []);
+
 	// The address moved: a link, Back or a reload. One this page asked for has moved the dock already.
 	const panelNav = useLocation({ select: (l) => l.state?.panelNav ?? 0 });
 	const seen = useRef<number | null>(null);
@@ -266,7 +274,13 @@ export function usePanel(o: {
 		const next = searchNow.current;
 		address.current = given;
 		openNow.current = !!next.panel;
-		if (!next.panel) return;
+		if (!next.panel) {
+			// Back closed the panel under the keyboard: focus returns to what opened it.
+			const at = document.activeElement;
+			if (!first && (at === document.body || at?.closest("#thread-panel")))
+				leave();
+			return;
+		}
 		const tab = take(next, { from: "link", arrives: true });
 		const active =
 			tab ?? dock.view().tabs.find((t) => t.id === dock.view().active);
@@ -275,15 +289,7 @@ export function usePanel(o: {
 			const to = placeOf.current(active).search;
 			if (keyOf(to) !== given) go(to, false);
 		}
-	}, [given, panelNav, dock, take, go]);
-
-	const leave = useCallback(() => {
-		const to = cameFrom.current;
-		cameFrom.current = null;
-		if (!to?.isConnected) return false;
-		to.focus({ preventScroll: true });
-		return document.activeElement === to;
-	}, []);
+	}, [given, panelNav, dock, take, go, leave]);
 
 	return {
 		dock,
