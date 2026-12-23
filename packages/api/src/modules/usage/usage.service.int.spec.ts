@@ -640,6 +640,28 @@ describe("limit reads before a run (#1180)", () => {
 		return { source: harnessLimitSource(harness, models, read), read };
 	}
 
+	it("a read starts the copy a run would start, PrismaLens's managed one included", async () => {
+		const launch = {
+			source: "managed" as const,
+			version: "2.1.0",
+			adapter: null,
+			companionPath: "/pl/agents/claude/bin/claude",
+			command: "/pl/agents/claude/bin/claude-acp",
+			args: [],
+			env: { PL_MANAGED: "1" },
+			shipped: false,
+		};
+		const harness = {
+			configurationFor: async () => ({ env: { A: "1" }, note: null, launch }),
+			runtimeKey: () => "rt-1",
+		};
+		const s = harnessLimitSource(harness, { checked: () => null });
+		expect(await s.inputs("claude-code")).toEqual({
+			runtime: { env: { A: "1" }, launch },
+			key: "rt-1",
+		});
+	});
+
 	const claudeOf = <A extends { agent: string }>(l: { agents: A[] }) =>
 		l.agents.find((a) => a.agent === "claude-code");
 
