@@ -187,6 +187,9 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 							});
 				setLanding(result.landing);
 				store.applyOpen(result);
+				// A copy read before the run ended may stop short, and no live stream brings the
+				// rest: read on from its cursor once, until the server says that is all.
+				if (result === early && !liveNow.current) setCatchUp((n) => n + 1);
 				// The transcript renders from this; the calls held for it go out now.
 				// A diff landing's first content is its tree, which says so itself.
 				if (firstContentOf() !== "diff") markFirstContent();
