@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	type AskAction,
 	type ChipAttrs,
 	type ComposerDoc,
 	type ComposerInline,
@@ -17,6 +18,7 @@ import type { ReactNode } from "react";
 import { RunDock } from "@/components/investigation/RunDock";
 import { Mark } from "@/components/kit/Mark";
 import { SurfaceMore } from "@/components/kit/Surface";
+import { AskActionCard } from "@/components/shared/AskActionCard";
 import { AskDock } from "@/components/thread/composer/AskDock";
 import { ComposerMenu } from "@/components/thread/composer/ComposerMenu";
 import {
@@ -313,6 +315,146 @@ const SECRET = ask({
 	source: { kind: "tool", tool: "pl_secret_request", requestId: "r" },
 	title: "GRAFANA_TOKEN: to read the dashboards",
 });
+const SHOP = {
+	host: "github",
+	repository: "acme/shop",
+	repositoryUrl: "https://github.com/acme/shop",
+	head: "fix/cart-totals",
+	base: "main",
+	commits: 4,
+	changes: {
+		total: 3,
+		additions: 42,
+		deletions: 8,
+		files: [
+			{ path: "src/cart.ts", additions: 30, deletions: 6 },
+			{ path: "src/totals.ts", additions: 8, deletions: 2 },
+			{ path: "src/totals.test.ts", additions: 4, deletions: 0 },
+		],
+	},
+} as const;
+const SHOP_PR = {
+	...SHOP,
+	number: 7,
+	url: "https://github.com/acme/shop/pull/7",
+	title: "Round cart totals per line",
+	reviews: [{ login: "ana", state: "approved" as const }],
+};
+const GREEN = { total: 12, failed: 0, running: 0, passed: 12, failing: [] };
+
+/** What each approval that names its action draws; the last ones leave out what the host never said. */
+const ACTIONS: { id: string; caption: string; action: unknown }[] = [
+	{
+		id: "merge",
+		caption: "Merge",
+		action: { kind: "merge", method: "squash", ...SHOP_PR, checks: GREEN },
+	},
+	{
+		id: "merge-failing",
+		caption: "Merge while checks fail",
+		action: {
+			kind: "merge",
+			method: "squash",
+			...SHOP_PR,
+			checks: {
+				total: 12,
+				failed: 2,
+				running: 0,
+				passed: 10,
+				failing: ["build", "unit tests"],
+			},
+		},
+	},
+	{
+		id: "auto-merge-on",
+		caption: "Merge when checks pass",
+		action: {
+			kind: "auto_merge_on",
+			method: "squash",
+			...SHOP_PR,
+			checks: { total: 12, failed: 0, running: 3, passed: 9, failing: [] },
+		},
+	},
+	{
+		id: "auto-merge-off",
+		caption: "Turn off auto-merge",
+		action: { kind: "auto_merge_off", ...SHOP_PR, checks: GREEN },
+	},
+	{
+		id: "mark-ready",
+		caption: "Mark ready for review",
+		action: { kind: "mark_ready", ...SHOP_PR, checks: GREEN },
+	},
+	{
+		id: "open",
+		caption: "Open a pull request",
+		action: { kind: "open_pr", ...SHOP, title: "Round cart totals per line" },
+	},
+	{ id: "push", caption: "Push", action: { kind: "push", ...SHOP } },
+	{
+		id: "undo",
+		caption: "Undo a turn",
+		action: {
+			kind: "undo_turn",
+			turn: 3,
+			changes: {
+				total: 2,
+				files: [
+					{ path: "src/cart.ts", additions: 12, deletions: 3 },
+					{ path: "src/totals.ts", additions: 5, deletions: 1 },
+				],
+			},
+		},
+	},
+	{
+		id: "undo-many",
+		caption: "Undo a turn that changed many files",
+		action: {
+			kind: "undo_turn",
+			turn: 3,
+			changes: { ...SHOP.changes, total: 60 },
+		},
+	},
+	{
+		id: "bare",
+		caption: "A host that said little: only what is known",
+		action: {
+			kind: "merge",
+			method: "merge",
+			host: "gitlab",
+			repository: "acme/shop",
+			number: 7,
+			url: "https://gitlab.com/acme/shop/-/merge_requests/7",
+			base: "main",
+		},
+	},
+	{
+		id: "long",
+		caption: "Long names",
+		action: {
+			kind: "merge",
+			method: "rebase",
+			...SHOP_PR,
+			title:
+				"Round cart totals per line so a discount of a third never adds up to a cent more than the order",
+			head: "fix/cart-totals-round-per-line-before-the-discount-applies",
+			checks: GREEN,
+		},
+	},
+];
+const actionAsk = (action: unknown): PendingAsk =>
+	ask({
+		kind: "permission",
+		title: "Finish the pull request",
+		source: { kind: "tool", tool: "pl_pr_finish", requestId: THREAD },
+		permission: {
+			toolKind: "other",
+			options: [],
+			identity: "action",
+			action: action as NonNullable<PendingAsk["permission"]>["action"],
+		},
+	});
+
 const HOST = ask({
 	...APPROVAL,
 	askId: crypto.randomUUID(),
@@ -983,6 +1125,39 @@ export const composerGallery: GallerySection[] = [
 						agent="Codex"
 					/>
 				</Box>
+			</div>
+		),
+	},
+	{
+		id: "ask-actions",
+		title: "Approvals that name their action",
+		render: () => (
+			<div className="grid max-w-[760px] gap-3">
+				{ACTIONS.map((a) => (
+					<Stage key={a.id} id={`ask-action-${a.id}`} caption={a.caption}>
+						<Box>
+							<AskDock
+								asks={[actionAsk(a.action)]}
+								threadId={THREAD}
+								agent="Codex"
+								accessLevel="supervised"
+							/>
+						</Box>
+					</Stage>
+				))}
+				<Stage id="ask-action-row" caption="Beside a sidebar row">
+					<div className="floating w-[320px] max-w-full rounded-pool p-3">
+						<AskActionCard
+							action={ACTIONS[0]?.action as AskAction}
+							threadId={THREAD}
+							busy={false}
+							keys={{ approve: "Y", decline: "N" }}
+							onApprove={noop}
+							onDecline={noop}
+							testIds={{ approve: "row-yes", decline: "row-no" }}
+						/>
+					</div>
+				</Stage>
 			</div>
 		),
 	},

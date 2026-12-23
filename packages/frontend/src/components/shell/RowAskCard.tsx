@@ -13,6 +13,7 @@ import { CommandText } from "@/components/kit/CommandText";
 import { fact } from "@/components/kit/fact";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Status } from "@/components/kit/Status";
+import { AskActionCard } from "@/components/shared/AskActionCard";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import { alwaysLine, askSubject, waitedFor, whyAsked } from "@/lib/ask-lines";
@@ -85,6 +86,10 @@ export function RowAsk({
 	const [typed, setTyped] = useState("");
 	if (!ask) return null;
 	const subject = askSubject(ask);
+	const action =
+		!ended && !(ask.requiresHost && !state.onHost)
+			? ask.permission?.action
+			: undefined;
 	const always = alwaysLine(ask);
 	const who =
 		ask.source.kind === "subagent" ? `${ask.source.title} asks` : "Asks";
@@ -109,16 +114,29 @@ export function RowAsk({
 				{count > 1 && <span data-testid="row-ask-count">1 of {count}</span>}
 				<time className="tabular-nums">{waitedFor(ask.openedAt, now)}</time>
 			</p>
-			<p
-				className={cn(
-					"text-body font-medium text-text-1 text-pretty",
-					// The question starts where its answers start.
-					state.question && "pl-5.5",
-				)}
-			>
-				{ask.title}
-			</p>
-			{subject && (
+			{action ? (
+				<AskActionCard
+					action={action}
+					threadId={ask.threadId}
+					why={whyAsked(ask, accessLevel)}
+					busy={state.busy}
+					keys={{ approve: "Y", decline: "N" }}
+					onApprove={state.approve}
+					onDecline={() => state.decline()}
+					testIds={{ approve: "row-ask-approve", decline: "row-ask-decline" }}
+				/>
+			) : (
+				<p
+					className={cn(
+						"text-body font-medium text-text-1 text-pretty",
+						// The question starts where its answers start.
+						state.question && "pl-5.5",
+					)}
+				>
+					{ask.title}
+				</p>
+			)}
+			{!action && subject && (
 				<code
 					className="block max-h-24 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-control bg-surface-3 px-2 py-1 font-mono text-meta text-text-1"
 					data-testid="row-ask-subject"
@@ -127,7 +145,7 @@ export function RowAsk({
 					<CommandText text={subject} />
 				</code>
 			)}
-			{!ended && ask.kind === "permission" && (
+			{!ended && !action && ask.kind === "permission" && (
 				// Why it asked, on the card itself (#1101 cat 8 item 6).
 				<>
 					{said && (
@@ -148,7 +166,7 @@ export function RowAsk({
 					<AskRule ask={ask} level={accessLevel} />
 				</>
 			)}
-			{ended ? (
+			{action ? null : ended ? (
 				<p className="text-meta text-text-2" data-testid="row-ask-ended">
 					Ended
 				</p>

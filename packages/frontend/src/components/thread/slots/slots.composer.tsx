@@ -25,6 +25,7 @@ import {
 	useInvestigation,
 } from "@/lib/api/hooks/use-investigations-orpc";
 import { askSubject } from "@/lib/ask-lines";
+import { askPicks } from "@/lib/ask-picks";
 import { startedByPrismaLens } from "@/lib/ask-refusal";
 import { lazyPart } from "@/lib/lazy";
 import { DOCK_ORDER, type LaneSlots, type SlotContext } from "./types";
@@ -164,7 +165,15 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 							askId: typed.askId,
 							answer: {
 								kind: "question",
-								answers: { [typedQ.id]: { options: [], other: text } },
+								answers: {
+									[typedQ.id]: {
+										// What is ticked in the dock goes with the typed words.
+										options: typedQ.multiSelect
+											? [...askPicks(typed.askId)]
+											: [],
+										other: text,
+									},
+								},
 							},
 						});
 						return { result: "sent" };
