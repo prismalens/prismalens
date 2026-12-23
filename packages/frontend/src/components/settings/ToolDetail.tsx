@@ -83,9 +83,9 @@ export function ToolDetailView({
 		<>
 			<div className="mb-6 flex min-w-0 flex-wrap items-center gap-3">
 				<ToolMark transport={server.transport} />
-				<div className="min-w-0 flex-1">
+				<div className="min-w-0 flex-1 max-sm:basis-[calc(100%-2.75rem)]">
 					<h2
-						className="truncate text-title font-semibold text-text-1"
+						className="wrap-anywhere text-title font-semibold text-text-1"
 						data-testid="tool-detail-title"
 					>
 						{server.name}
@@ -95,7 +95,7 @@ export function ToolDetailView({
 						{server.fromAgent && ` · Copied from ${labelOf(server.fromAgent)}`}
 					</p>
 				</div>
-				<span className="flex flex-wrap items-center gap-2">
+				<span className="flex flex-wrap items-center gap-2 max-sm:pl-11">
 					<ToolState
 						server={server}
 						source={source}
