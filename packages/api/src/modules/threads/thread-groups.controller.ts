@@ -63,7 +63,7 @@ export class ThreadGroupsController {
 
 			// DELETE /thread-groups/:id - Ungroup
 			delete: implement(threadGroupsContract.delete).handler(({ input }) =>
-				this.groups.delete(input.id, input.ifEmpty),
+				this.groups.delete(input.params.id, input.query.ifEmpty),
 			),
 
 			// POST /thread-groups/restore

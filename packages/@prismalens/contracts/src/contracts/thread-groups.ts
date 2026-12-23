@@ -125,10 +125,14 @@ export const threadGroupsContract = {
 		.input(UndoThreadOrderSchema)
 		.output(UndoResponseSchema),
 
-	/** DELETE /thread-groups/:id - what it holds moves up a level */
+	/**
+	 * DELETE /thread-groups/:id?ifEmpty= - what it holds moves up a level. `detailed`, because a
+	 * compact DELETE reads its body only and would ungroup past an `ifEmpty` in the query.
+	 */
 	delete: oc
 		.route({
 			method: "DELETE",
+			inputStructure: "detailed",
 			path: "/thread-groups/{id}",
 			summary: "Ungroup a thread group",
 			tags,

@@ -165,9 +165,11 @@ export type UndoResponse = z.infer<typeof UndoResponseSchema>;
 
 export const DeleteThreadGroupSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		id: z.string().uuid(),
-		/** Refuse when it holds any thread or group, hidden and archived ones included. */
-		ifEmpty: QueryFlagSchema,
+		params: z.object({ id: z.string().uuid() }),
+		query: z.object({
+			/** Refuse when it holds any thread or group, hidden and archived ones included. */
+			ifEmpty: QueryFlagSchema,
+		}),
 	}),
 );
 export const DeleteThreadGroupResponseSchema = /* @__PURE__ */ lazySchema(() =>
