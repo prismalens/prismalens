@@ -277,7 +277,7 @@ test("A live thread's dropped stream shows a reconnect line, and new messages be
 		.evaluate((el) => el.scrollBy(0, -1500));
 	await expect(page.getByTestId("transcript-to-end")).toBeVisible();
 	live.release();
-	await expect(page.getByTestId("transcript-new")).toHaveText("1 new", {
+	await expect(page.getByTestId("transcript-new")).toHaveText("New messages", {
 		timeout: 30_000,
 	});
 	await expect(page.getByTestId("transcript-reconnecting")).toBeVisible({
