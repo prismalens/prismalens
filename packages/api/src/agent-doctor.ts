@@ -21,10 +21,12 @@ import {
 } from "@prismalens/contracts/schemas";
 import { TokenVault } from "@prismalens/integrations";
 import { z } from "zod";
+import { accountStopsOf } from "./core/harness/account-stops.js";
 import { AgentChannels } from "./core/harness/agent-channels.js";
 import { readLaunchCopies } from "./core/harness/agent-install.service.js";
 import type { ResolvedInstance } from "./core/harness/agent-instance.service.js";
 import {
+	accountKey,
 	agentPair,
 	agentReadiness,
 	checkInputs,
@@ -148,6 +150,33 @@ export async function agentDoctor(): Promise<string[]> {
 	const stored = data?.stored ?? {};
 	const models = new HarnessModelsService();
 	const probe = new HarnessProbeService(models);
+	const logins = new Map<string, ResolvedInstance>(
+		HARNESS_IDS.map((id) => [
+			id,
+			{ key: id, harness: id, id: null, home: null },
+		]),
+	);
+	for (const i of data?.instances ?? []) {
+		const harness = HARNESS_IDS.find((id) => id === i.harness);
+		if (harness && AgentInstanceIdSchema.safeParse(i.id).success)
+			logins.set(i.id, {
+				key: i.id,
+				harness,
+				id: i.id,
+				home: join(paths.agentInstance(i.id), "home"),
+			});
+	}
+	models.restore(
+		{ v: 1, agents: {}, accountStops: data?.checks?.accountStops },
+		() => null,
+		(key) => {
+			const inst = logins.get(key);
+			return inst ? accountKey(inst, settings, stored) : null;
+		},
+	);
+	const saved = Object.fromEntries(
+		Object.entries(stored).map(([id, rows]) => [id, Object.keys(rows)]),
+	);
 	for (const id of HARNESS_IDS) {
 		const row = HARNESS_REGISTRY[id];
 		if (!row.binary && !settings.localAgent) continue;
@@ -213,7 +242,14 @@ export async function agentDoctor(): Promise<string[]> {
 					);
 				}
 				const checked = models.checked(inst.key);
-				const model = settings.models?.[id] ?? models.runModel(id, inst.key);
+				const stops = accountStopsOf(
+					models.accountStops(),
+					id,
+					inst.key,
+					saved,
+				);
+				const model =
+					settings.models?.[id] ?? models.runModel(id, inst.key, stops);
 				const versionRefusal = inst.id
 					? models.versionRefusal(id, inst.id)
 					: null;
@@ -228,6 +264,7 @@ export async function agentDoctor(): Promise<string[]> {
 					off,
 					checked,
 					model,
+					stops,
 					versionRefusal,
 				});
 				lines.push(

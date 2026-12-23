@@ -359,9 +359,20 @@ export function accountStopFor<T extends AccountStop>(
 	return stops?.find((s) => s.provider === provider);
 }
 
+/** The env names that hold a key to `provider`: its own prefix, and those its vendor's agents sign in with. */
+function namesAccountOf(provider: string): (name: string) => boolean {
+	const prefix = `${provider.toUpperCase().replace(/-/g, "_")}_`;
+	const signIns = HARNESS_IDS.map((id) => HARNESS_REGISTRY[id])
+		.filter((row) => row.vendor === provider)
+		.flatMap((row) => row.signIn.methods.flatMap((m) => m.env ?? []));
+	return (name) =>
+		(name.startsWith(prefix) && name.endsWith("_API_KEY")) ||
+		signIns.some((e) => e.name === name);
+}
+
 /**
- * The host env key a run bills when the account may be shared with another agent:
- * the provider's own `<PROVIDER>_API_KEY`, or null when the run signs in another way.
+ * The host env key a run bills when the account may be shared with another agent, by name.
+ * Null when the run signs in another way, or when several set keys leave it unknown.
  */
 export function hostAccountKey(
 	harness: HarnessId,
@@ -369,11 +380,14 @@ export function hostAccountKey(
 	env: Readonly<Record<string, string | undefined>>,
 ): string | null {
 	const row = HARNESS_REGISTRY[harness];
-	const name = `${(provider ?? row.vendor ?? "").toUpperCase().replace(/-/g, "_")}_API_KEY`;
-	if (!row.providerKeys.includes(name) || !env[name]?.trim()) return null;
-	if (row.providerAuth) return name;
-	const method = harnessAuthPath(harness, env)?.method;
-	return method?.env?.some((e) => e.name === name) ? name : null;
+	const signsIn = harnessAuthPath(harness, env)?.method.env;
+	const bills = !row.providerAuth
+		? (name: string) => !!signsIn?.some((e) => e.name === name)
+		: provider
+			? namesAccountOf(provider)
+			: () => false;
+	const set = row.providerKeys.filter((n) => env[n]?.trim() && bills(n));
+	return set.length === 1 ? (set[0] ?? null) : null;
 }
 
 /**

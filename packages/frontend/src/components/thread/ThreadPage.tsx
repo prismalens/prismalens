@@ -699,8 +699,11 @@ export function ThreadPage({ id }: { id: string }) {
 	const { sendMessage } = run;
 	const sendWith = useCallback(
 		async (text: string, fields: { model?: string; harness?: HarnessId }) => {
-			await sendMessage(text, "queue", { kind: "chat", to: fields });
-			if (fields.harness)
+			const taken = await sendMessage(text, "queue", {
+				kind: "chat",
+				to: fields,
+			});
+			if (taken && fields.harness)
 				setSentSwitch({ harness: fields.harness, model: fields.model });
 		},
 		[sendMessage, setSentSwitch],
@@ -1019,7 +1022,7 @@ export function ThreadPage({ id }: { id: string }) {
 			const attachments = await uploadEach(env.attachments, (f) =>
 				uploadThreadAttachment({ runId: id }, f),
 			);
-			await sendMessage(env.text, now ? "now" : "queue", {
+			const taken = await sendMessage(env.text, now ? "now" : "queue", {
 				attachments,
 				kind: "chat",
 				fields: {
@@ -1030,6 +1033,8 @@ export function ThreadPage({ id }: { id: string }) {
 					...nextChoice,
 				},
 			});
+			// Refused: the pick stays, since the thread is still on its own agent.
+			if (!taken) return;
 			// The chip's turn and the source's "Cited in" come from the rows this send kept (#1195).
 			if (env.quotes.length || env.references.length)
 				void queryClient?.invalidateQueries({

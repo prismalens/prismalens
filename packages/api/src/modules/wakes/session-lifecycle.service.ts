@@ -179,6 +179,19 @@ export class SessionLifecycleService implements OnModuleInit {
 		if (outcome.outcome === "succeeded") await this.scheduleIdleCompact(row);
 	}
 
+	/** When the agent process that ran the thread's last turn opened, with the account it holds. */
+	private async openedAt(id: string): Promise<Date | null> {
+		const row = await this.prisma.investigationEvent.findFirst({
+			where: {
+				investigationId: id,
+				event: { contains: '"kind":"session_opened"' },
+			},
+			orderBy: { seq: "desc" },
+			select: { event: true },
+		});
+		return row ? new Date(JSON.parse(row.event).ts) : null;
+	}
+
 	/** What the default agent and model skip next time; never in the way of the run's own end. */
 	private async noteAccount(
 		row: ThreadRow,
@@ -188,7 +201,12 @@ export class SessionLifecycleService implements OnModuleInit {
 		if (!harness) return;
 		try {
 			await this.harness.noteAccount(
-				{ harness, instance: row.agentInstance, model: row.model },
+				{
+					harness,
+					instance: row.agentInstance,
+					model: row.model,
+					openedAt: await this.openedAt(row.id),
+				},
 				mode,
 			);
 		} catch (e) {

@@ -295,7 +295,7 @@ export function useInvestigationRun(
 
 	const { mutateAsync: messageSend } = message;
 	/**
-	 * Settles once the API answered: a 409 resolves (the text waits as undeliverable),
+	 * Settles once the API answered: true when it took the message, false on a 409 (the text waits as undeliverable);
 	 * any other failure rejects so the box keeps what was typed.
 	 */
 	const sendMessage = useCallback(
@@ -312,7 +312,7 @@ export function useInvestigationRun(
 				/** The envelope's quotes, references, draft and cold-dock choices (lib/composer-send.ts). */
 				fields?: MessageFields;
 			},
-		): Promise<void> => {
+		): Promise<boolean> => {
 			const places = opts?.fields?.attachmentsAt;
 			const attachments = (opts?.attachments ?? []).map((a, i) =>
 				places?.[i] === undefined ? a : { ...a, at: places[i] },
@@ -349,7 +349,7 @@ export function useInvestigationRun(
 						),
 					}));
 					setUndeliverable(text);
-					return;
+					return false;
 				}
 				setPending((p) => ({
 					runId: p.runId,
@@ -366,12 +366,13 @@ export function useInvestigationRun(
 					),
 				}));
 			// A follow-up reopened the run: refetch so it reads live and the stream connects.
-			if (result.state !== "resumed") return;
+			if (result.state !== "resumed") return true;
 			// A stop on the finished run must not read as a stop on its follow-up.
 			setStopRequestedFor(null);
 			setFollowUpFrom({ runId: id, seq: lastSeq });
 			queryClient.invalidateQueries({ queryKey: investigationKeys.detail(id) });
 			catchUp().catch(() => {});
+			return true;
 		},
 		[messageSend, id, queryClient, lastSeq, catchUp],
 	);

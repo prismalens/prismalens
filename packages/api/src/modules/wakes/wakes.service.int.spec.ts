@@ -611,12 +611,16 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 
 		it("tells the agents' default of an account stop and of the success that ends it, by agent and model", async () => {
 			const t = await thread({ harness: "claude-code", model: "haiku", error: "Credit balance is too low" });
+			const opened = { kind: "session_opened", seq: 0, ts: "2026-11-07T07:00:00.000Z" };
+			await prisma.investigationEvent.create({
+				data: { investigationId: t.id, seq: 0, branchId: "run", event: JSON.stringify(opened) },
+			});
 			const s = lifecycle();
 			noteAccount.mockClear();
 			await s.onSettled(t.id, { outcome: "failed", error: "Credit balance is too low" });
 			await s.onSettled(t.id, { outcome: "failed", error: "The agent crashed" });
 			await s.onSettled(t.id, { outcome: "succeeded" });
-			const run = { harness: "claude-code", instance: null, model: "haiku" };
+			const run = { harness: "claude-code", instance: null, model: "haiku", openedAt: new Date("2026-11-07T07:00:00.000Z") };
 			expect(noteAccount.mock.calls).toEqual([
 				[run, "out_of_credit"],
 				[run, null],

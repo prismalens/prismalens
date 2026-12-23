@@ -179,6 +179,47 @@ export function agentPair(id: HarnessId, settings: HarnessSettings) {
 	};
 }
 
+/** What decides which account a login bills, apart from the program that runs it. */
+function loginInputs(
+	inst: ResolvedInstance,
+	settings: HarnessSettings,
+	stored: StoredRows,
+) {
+	const id = inst.harness;
+	const row = HARNESS_REGISTRY[id];
+	const env = Object.entries(inst.id ? {} : (stored[id] ?? {})).sort(
+		([left], [right]) => left.localeCompare(right),
+	);
+	return {
+		hostRoute: inst.id ? null : harnessAuthPath(id, process.env)?.method.id,
+		configDir: inst.home ?? settings.configDirs?.[id] ?? null,
+		loginDirs: inst.id
+			? null
+			: row.loginEnvKeys?.map((name) => {
+					if (env.some(([key]) => key.toUpperCase() === name)) return null;
+					const override =
+						row.configDir?.envKey === name
+							? settings.configDirs?.[id]
+							: undefined;
+					return [name, override ?? process.env[name] ?? null];
+				}),
+		strict: settings.strictEnv === true,
+		env,
+	};
+}
+
+/** A login's account as a hash: a kept account stop holds while this matches, whatever program runs it. */
+export function accountKey(
+	inst: ResolvedInstance,
+	settings: HarnessSettings,
+	stored: StoredRows,
+): string {
+	const local = inst.harness === "local" ? settings.localAgent : null;
+	return createHash("sha256")
+		.update(JSON.stringify({ ...loginInputs(inst, settings, stored), local }))
+		.digest("hex");
+}
+
 export function checkRuntimeKey(
 	inst: ResolvedInstance,
 	settings: HarnessSettings,
@@ -188,35 +229,20 @@ export function checkRuntimeKey(
 	const id = inst.harness;
 	const row = HARNESS_REGISTRY[id];
 	const { copies, ...probe } = launchProbeOf(settings, id);
-	const cipher = Object.entries(inst.id ? {} : (stored[id] ?? {})).sort(
-		([left], [right]) => left.localeCompare(right),
-	);
-	const loginDirs = inst.id
-		? null
-		: row.loginEnvKeys?.map((name) => {
-				if (cipher.some(([key]) => key.toUpperCase() === name)) return null;
-				const override =
-					row.configDir?.envKey === name
-						? settings.configDirs?.[id]
-						: undefined;
-				return [name, override ?? process.env[name] ?? null];
-			});
+	const { hostRoute, ...login } = loginInputs(inst, settings, stored);
 	return createHash("sha256")
 		.update(
 			JSON.stringify({
 				pair,
 				instance: inst.key,
-				hostRoute: inst.id ? null : harnessAuthPath(id, process.env)?.method.id,
+				hostRoute,
 				launch: probe,
 				cli: selectedCopy(row, { ...probe, copies }),
 				adapter:
 					row.managed?.adapter && !probe.ownAdapter
 						? copies?.[row.managed.adapter]
 						: undefined,
-				configDir: inst.home ?? settings.configDirs?.[id] ?? null,
-				loginDirs,
-				strict: settings.strictEnv === true,
-				env: cipher,
+				...login,
 			}),
 		)
 		.digest("hex");

@@ -152,6 +152,13 @@ export function Picker({
 	const current = options.find((o) => values.includes(o.id));
 	const shown = display ?? current;
 	const name = shown?.name ?? label;
+	const tip =
+		display?.label ??
+		(hint && inline
+			? `${label}: ${hint}`
+			: hint
+				? `${label}: ${shown?.name ?? "none"} · ${hint}`
+				: undefined);
 	const nameClass = cn(compact && "max-sm:sr-only", short && "max-sm:hidden");
 	// On a phone the trigger is as wide as its 48 px tap area, so that area never reaches a neighbour;
 	// `!` beats tokens.css's unlayered 36 px touch minimum.
@@ -159,12 +166,7 @@ export function Picker({
 		<button
 			ref={triggerRef}
 			type="button"
-			aria-label={
-				display?.label ??
-				(inline && hint
-					? `${label}: ${hint}`
-					: `${label}: ${shown?.name ?? "none"}${hint ? ` · ${hint}` : ""}`)
-			}
+			aria-label={tip ?? `${label}: ${shown?.name ?? "none"}`}
 			data-mark-state={state}
 			aria-disabled={locked ? true : undefined}
 			disabled={disabled && !locked}
@@ -192,6 +194,7 @@ export function Picker({
 				// On touch it stays one line: the tap opens the list, which names it whole.
 				<Text
 					overflow="truncate"
+					told={!!tip}
 					className={cn(
 						"pointer-coarse:whitespace-nowrap pointer-coarse:break-normal",
 						nameClass,
@@ -249,14 +252,7 @@ export function Picker({
 			family={rail ? "rail" : "picker"}
 			side={side}
 			label={label}
-			hint={
-				display?.label ??
-				(hint && inline
-					? `${label}: ${hint}`
-					: hint
-						? `${label}: ${shown?.name ?? "none"} · ${hint}`
-						: undefined)
-			}
+			hint={tip}
 			open={isOpen}
 			onOpenChange={setOpen}
 			dismiss="tab-out"

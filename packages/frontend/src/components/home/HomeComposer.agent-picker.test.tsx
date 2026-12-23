@@ -19,7 +19,11 @@ import { settleEditor } from "@/components/thread/composer/editor/test-helpers";
 import { HomeComposer } from "./HomeComposer";
 
 const h = vi.hoisted(() => ({
-	status: {} as { harnesses: unknown[]; selection: { harness: string } },
+	status: {} as {
+		harnesses: unknown[];
+		selection: { harness: string };
+		instances?: unknown[];
+	},
 	setting: "auto",
 }));
 
@@ -143,8 +147,12 @@ afterEach(async () => {
 	container.remove();
 });
 
-const draw = async (selected: string, harnesses: unknown[]) => {
-	h.status = { harnesses, selection: { harness: selected } };
+const draw = async (
+	selected: string,
+	harnesses: unknown[],
+	instances: unknown[] = [],
+) => {
+	h.status = { harnesses, selection: { harness: selected }, instances };
 	await act(async () => root.render(<HomeComposer onSearch={() => {}} />));
 	await settleEditor();
 };
@@ -203,5 +211,53 @@ describe("Home's box picks its agent", () => {
 		expect(container.textContent).toContain(
 			"Claude Code is out of credit on its API account. Check it in Settings, Agent.",
 		);
+	});
+
+	const work = (over: Record<string, unknown> = {}) => {
+		const { checked, models, localDefault } = claude();
+		return {
+			id: "claude-work",
+			harness: "claude-code",
+			label: "Work",
+			checked,
+			models,
+			localDefault,
+			envModel: null,
+			readiness: { state: "ready", ready: true, shared: false, missing: null },
+			...over,
+		};
+	};
+	const pickWork = async () => {
+		await act(async () => get("composer-instance").click());
+		await act(async () => get("composer-instance-claude-work").click());
+	};
+	const stopped = "Claude Code is out of credit on its API account";
+	const said = () => ({
+		chip: get("composer-agent-ready").getAttribute("aria-label"),
+		box: container.textContent?.includes(stopped),
+	});
+
+	it("reads ready on an added login while the person's own is out of credit", async () => {
+		await draw("claude-code", [claude(outOfCredit)], [work()]);
+		expect(said()).toEqual({ chip: `Agent: ${stopped}`, box: true });
+		await pickWork();
+		expect(said()).toEqual({ chip: "Agent: Claude Code ready", box: false });
+	});
+
+	it("says an added login is out of credit while the person's own is ready", async () => {
+		const readiness = {
+			state: "account-stopped",
+			ready: false,
+			shared: false,
+			missing: null,
+		};
+		await draw(
+			"claude-code",
+			[claude()],
+			[work({ ...outOfCredit, readiness })],
+		);
+		expect(said()).toEqual({ chip: "Agent: Claude Code ready", box: false });
+		await pickWork();
+		expect(said()).toEqual({ chip: `Agent: ${stopped}`, box: true });
 	});
 });

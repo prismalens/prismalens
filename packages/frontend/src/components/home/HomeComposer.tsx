@@ -382,12 +382,19 @@ export function AgentReady({
 		agentId && !choice.isLoading
 			? choice.harnesses.find((x) => x.id === agentId)
 			: undefined;
-	const h = seeded ?? choice.effective;
+	// The box may run on an added login: its check, stops and models, not the person's own login's.
+	const h = forLogin(
+		seeded ?? choice.effective,
+		choice.instances,
+		agentInstance,
+	);
 	const { mutate: check, isPending } = useCheckHarness(h?.id);
-	const checking = !!(sending || isPending || h?.checking);
+	const checking = !!(sending || (isPending && !agentInstance) || h?.checking);
 	// Never checked: the startup sweep's isolated check, so the chip can reach Ready with no click.
 	const unchecked =
-		!checking && h?.installed && !h.checked ? (h.id as HarnessId) : null;
+		!checking && !agentInstance && h?.installed && !h.checked
+			? (h.id as HarnessId)
+			: null;
 	useEffect(() => {
 		if (!unchecked || askedChecks.has(unchecked)) return;
 		askedChecks.add(unchecked);
@@ -418,7 +425,7 @@ export function AgentReady({
 	if (!h || state === "missing" || !onPick) return <AgentReadyChip {...chip} />;
 	return (
 		<ModelChip
-			harness={forLogin(h, choice.instances, agentInstance)}
+			harness={h}
 			model={model}
 			side="bottom"
 			onPick={onPick}

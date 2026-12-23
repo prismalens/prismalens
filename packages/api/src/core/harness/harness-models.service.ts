@@ -68,6 +68,8 @@ const KeptStopSchema = z.object({
 	at: z.string(),
 	/** The host env key it billed, by name: another agent reading that key meets the same stop. */
 	hostKey: z.string().nullable(),
+	/** The login's account when it stopped (`accountKey`): another account there does not meet it. */
+	account: z.string(),
 });
 export type KeptStop = z.infer<typeof KeptStopSchema>;
 
@@ -320,7 +322,7 @@ export class HarnessModelsService {
 
 	/**
 	 * Drops what the last check saw, after a runtime field changed what the next run starts (#907).
-	 * Each model's options stay, unconfirmed.
+	 * Each model's options stay, unconfirmed; account stops stay too, since a new program bills the same account.
 	 */
 	forget(id: string): void {
 		this.unconfirmOptions(id);
@@ -328,12 +330,12 @@ export class HarnessModelsService {
 		this.configs.delete(id);
 		this.checks.delete(id);
 		this.runtimes.delete(id);
-		this.stops.delete(id);
 	}
 
 	/** Drops everything kept for a removed login, its model options included. */
 	drop(id: string): void {
 		this.forget(id);
+		this.stops.delete(id);
 		this.options.delete(id);
 	}
 
@@ -367,6 +369,8 @@ export class HarnessModelsService {
 		snapshot: ChecksSnapshot,
 		/** Null for a key that is neither a harness nor a live instance: its entry is dropped. */
 		currentRuntime: (key: string) => string | null,
+		/** The key's account now (`accountKey`); a stop met on another one is dropped. */
+		currentAccount: (key: string) => string | null = () => null,
 	): void {
 		for (const [key, entry] of Object.entries(snapshot.agents)) {
 			if (currentRuntime(key) !== entry.runtime) continue;
@@ -381,10 +385,9 @@ export class HarnessModelsService {
 			if (snapshot.agents[key]?.runtime !== runtime) this.unconfirmOptions(key);
 		}
 		for (const [key, kept] of Object.entries(snapshot.accountStops ?? {})) {
-			const runtime = currentRuntime(key);
-			const checked = snapshot.agents[key];
-			if (runtime !== null && (!checked || checked.runtime === runtime))
-				this.stops.set(key, kept);
+			const account = currentAccount(key);
+			const held = kept.filter((s) => s.account === account);
+			if (held.length) this.stops.set(key, held);
 		}
 	}
 

@@ -40,7 +40,6 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessId,
 	harnessEnvModel,
-	hostAccountKey,
 	instanceNote,
 	instanceVersionRefusal,
 	isSafeGatewayUrl,
@@ -102,6 +101,7 @@ import { CredentialsService } from "../../modules/integrations/crypto/credential
 import { redactAddress } from "../../modules/integrations/source-query.js";
 import * as clock from "../clock.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { accountStopsOf, hostKeyOf, sharedStop } from "./account-stops.js";
 import { modelConfigPaths } from "./agent-config.js";
 import { AgentInstallService } from "./agent-install.service.js";
 import {
@@ -111,6 +111,7 @@ import {
 	type ResolvedInstance,
 } from "./agent-instance.service.js";
 import {
+	accountKey,
 	agentPair,
 	agentReadiness,
 	checkInputs,
@@ -742,6 +743,8 @@ export class HarnessService implements OnApplicationBootstrap {
 	private lastSettings: LaunchSettings = { harness: "auto" };
 	/** The last HARNESS_ENV read, ciphertext only, for the runtime key. */
 	private lastStored: Partial<Record<HarnessId, Record<string, string>>> = {};
+	/** By instance key, when Settings last changed which account the login bills. */
+	private readonly accountSince = new Map<string, Date>();
 	/** Moves on each committed settings write: a read begun before it must not overwrite the cache after it. */
 	private cacheEpoch = 0;
 	/** Per instance key, the last probe start number handed out (#1171). */
@@ -854,6 +857,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			const isolated = [
 				...Object.keys(snapshot.agents),
 				...Object.keys(snapshot.modelOptions ?? {}),
+				...Object.keys(snapshot.accountStops ?? {}),
 			].some((key) => !HARNESS_IDS.includes(key as HarnessId));
 			const live = new Map(
 				(isolated ? await this.instances.list() : []).map((i) => [
@@ -861,12 +865,23 @@ export class HarnessService implements OnApplicationBootstrap {
 					{ key: i.id, harness: i.harness, id: i.id, home: i.home },
 				]),
 			);
-			this.models.restore(snapshot, (key) => {
-				const inst = HARNESS_IDS.includes(key as HarnessId)
+			const instOf = (key: string) =>
+				HARNESS_IDS.includes(key as HarnessId)
 					? externalInstance(key as HarnessId)
 					: live.get(key);
-				return inst ? this.runtimeKey(inst) : null;
-			});
+			this.models.restore(
+				snapshot,
+				(key) => {
+					const inst = instOf(key);
+					return inst ? this.runtimeKey(inst) : null;
+				},
+				(key) => {
+					const inst = instOf(key);
+					return inst
+						? accountKey(inst, this.lastSettings, this.lastStored)
+						: null;
+				},
+			);
 		} catch (err) {
 			this.logger.warn(
 				`${CHECKS_KEY} unreadable, checks start empty: ${(err as Error).message}`,
@@ -913,32 +928,11 @@ export class HarnessService implements OnApplicationBootstrap {
 	 * login those of an agent billing the same host env key.
 	 */
 	accountStops(id: HarnessId, key: string = id): AccountStop[] {
-		const found = new Map<string | null, AccountStop>();
-		for (const [owner, stops] of this.models.accountStops())
-			for (const s of stops) {
-				if (owner !== key && (key !== id || !this.readsHostKey(id, s.hostKey)))
-					continue;
-				let provider = s.provider;
-				// Another agent's stop, named as this agent names the same account.
-				if (owner !== key)
-					provider = HARNESS_REGISTRY[id].providerAuth
-						? (provider ?? HARNESS_REGISTRY[owner as HarnessId]?.vendor ?? null)
-						: null;
-				found.set(provider, { provider, mode: s.mode });
-			}
-		return [...found.values()];
+		return accountStopsOf(this.models.accountStops(), id, key, this.savedNames);
 	}
 
-	/** Whether `id`'s own login bills the host env's `name`, with no value of its own saved in Settings. */
-	private readsHostKey(id: HarnessId, name: string | null): boolean {
-		return (
-			!!name &&
-			!this.lastSettings.envNames?.[id]?.includes(name) &&
-			(HARNESS_REGISTRY[id].providerAuth
-				? !!process.env[name] &&
-					HARNESS_REGISTRY[id].providerKeys.includes(name)
-				: hostAccountKey(id, null, process.env) === name)
-		);
+	private get savedNames() {
+		return this.lastSettings.envNames ?? {};
 	}
 
 	private isStopped(id: HarnessId, model: string | undefined): boolean {
@@ -951,18 +945,32 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	/** A run ended: a stop on its provider account is kept, and a success clears one. */
 	async noteAccount(
-		run: { harness: HarnessId; instance?: string | null; model: string | null },
+		run: {
+			harness: HarnessId;
+			instance?: string | null;
+			model: string | null;
+			/** When its session opened: one older than the login's account says nothing about it. */
+			openedAt?: Date | null;
+		},
 		mode: AccountStop["mode"] | null,
 	): Promise<void> {
-		await this.launchSettings();
-		const key = run.instance ?? run.harness;
+		const settings = await this.launchSettings();
+		const inst = await this.instances.resolve(run);
+		const { key } = inst;
+		const since = this.accountSince.get(key);
+		if (since && run.openedAt && run.openedAt < since) return;
 		const model = run.model ?? this.models.checked(key)?.servedModel;
 		const provider = accountProvider(run.harness, model);
-		const host = run.instance
+		const hostKey = inst.id
 			? null
-			: hostAccountKey(run.harness, provider, process.env);
-		const hostKey = host && this.readsHostKey(run.harness, host) ? host : null;
-		if (mode) this.models.rememberStop(key, { provider, mode, hostKey });
+			: hostKeyOf(run.harness, provider, this.savedNames);
+		if (mode)
+			this.models.rememberStop(key, {
+				provider,
+				mode,
+				hostKey,
+				account: accountKey(inst, settings, await this.readEnv()),
+			});
 		else if (
 			!this.models.dropStops(
 				(owner, s) =>
@@ -1271,7 +1279,11 @@ export class HarnessService implements OnApplicationBootstrap {
 			const inputs = await this.probeInputs(inst);
 			// A person's own Check says the account may be fixed; a check never calls the model to prove it.
 			if (!opts.requireIsolation && !opts.model)
-				this.models.dropStops((owner) => owner === inst.key);
+				this.models.dropStops(
+					(owner, stop) =>
+						owner === inst.key ||
+						(!inst.id && !!sharedStop(id, owner, stop, this.savedNames)),
+				);
 			return await this.sharedProbe(
 				inst,
 				inputs,
@@ -1930,6 +1942,11 @@ export class HarnessService implements OnApplicationBootstrap {
 			...Object.keys(patch.agentSource ?? {}),
 			...Object.keys(patch.ownAdapter ?? {}),
 		] as HarnessId[];
+		const accountChanges = [
+			...Object.keys(patch.configDirs ?? {}),
+			...Object.keys(patch.env ?? {}),
+			...(patch.localAgent !== undefined ? ["local"] : []),
+		] as HarnessId[];
 		const changed = new Set<HarnessId>([
 			// The floor reaches every installed agent's env.
 			...(patch.strictEnv !== undefined &&
@@ -1939,9 +1956,7 @@ export class HarnessService implements OnApplicationBootstrap {
 						.map((h) => h.id as HarnessId)
 				: []),
 			...launchChanges,
-			...(Object.keys(patch.configDirs ?? {}) as HarnessId[]),
-			...(Object.keys(patch.env ?? {}) as HarnessId[]),
-			...(patch.localAgent !== undefined ? (["local"] as const) : []),
+			...accountChanges,
 		]);
 		// Reads begun before the commit are stale from here on and cannot write the cache.
 		this.cacheEpoch += 1;
@@ -1965,6 +1980,10 @@ export class HarnessService implements OnApplicationBootstrap {
 		const floor =
 			patch.strictEnv !== undefined &&
 			patch.strictEnv !== (current.strictEnv === true);
+		const moved = new Set<string>(accountChanges);
+		const now = clock.date();
+		for (const key of moved) this.accountSince.set(key, now);
+		this.models.dropStops((owner) => floor || moved.has(owner));
 		if (floor || shared.size)
 			for (const i of await this.instances.list())
 				if (floor || shared.has(i.harness)) {
@@ -2381,6 +2400,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			),
 			checked,
 			readiness,
+			...(stops.length ? { accountStops: stops } : {}),
 			signIn: staged(row.signInArgs),
 			signOut: staged(row.signOutArgs),
 			endpoint: endpointOf(row.instanceCredentials?.endpoint),
