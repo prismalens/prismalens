@@ -16,8 +16,6 @@ const STOPPED = new Date("2026-10-28T08:52:00").toISOString();
 
 const ref = (n: number, title: string) => ({
 	investigationId: `run-${n}`,
-	incidentId: `inc-${n}`,
-	incidentNumber: n,
 	title,
 });
 
@@ -108,31 +106,15 @@ describe("the startup notice (#981)", () => {
 			`It stopped at ${formatClock(STOPPED)} and was off for 22 minutes.`,
 		);
 		expect(text).toContain("3 threads resumed");
-		expect(text).toContain("1 couldn't: INC-41, Codex isn't signed in");
+		expect(text).toContain("1 couldn't: Payments, Codex isn't signed in");
 		expect(
 			container.querySelector('[data-testid="restart-notice-open"]')
 				?.textContent,
-		).toBe("Open INC-41");
-		expect(notice()?.getAttribute("data-layout")).toBe("toast");
-	});
-
-	it("opens a skipped run with no incident on its run page, not an incident", async () => {
-		data = summary({
-			skipped: [
-				{
-					investigationId: "run-7",
-					incidentId: null,
-					incidentNumber: null,
-					title: "Nightly checkout check",
-					reason: "Not resumed: Codex isn't signed in",
-				},
-			],
-		} as unknown as Partial<NonNullable<RestartSummary>>);
-		await mount();
+		).toBe("Open Payments");
 		const open = container.querySelector('[data-testid="restart-notice-open"]');
 		expect(open?.getAttribute("data-to")).toBe("/threads/$id");
-		expect(open?.getAttribute("data-id")).toBe("run-7");
-		expect(open?.textContent).toBe("Open Nightly checkout check");
+		expect(open?.getAttribute("data-id")).toBe("run-41");
+		expect(notice()?.getAttribute("data-layout")).toBe("toast");
 	});
 
 	it("leaves out the gap when PrismaLens does not know when it stopped", async () => {

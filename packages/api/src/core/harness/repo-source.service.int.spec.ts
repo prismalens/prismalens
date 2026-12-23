@@ -98,7 +98,6 @@ describe("repo-source.service", () => {
 			global: () => ({ ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "remove-unless-changed" } }),
 			override: () => undefined,
 			locations: () => [],
-			serviceIdOf: async () => null,
 			record: () => {},
 		});
 	});
@@ -807,7 +806,6 @@ describe("repo-source.service", () => {
 				global: () => ({ ...DEFAULT_RUN_WORKSPACE_SETTINGS, method: "clone" }),
 				override: () => undefined,
 				locations: () => [],
-				serviceIdOf: async () => null,
 				record: () => {},
 			});
 			try {

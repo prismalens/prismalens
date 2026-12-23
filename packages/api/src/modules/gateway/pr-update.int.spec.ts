@@ -45,7 +45,6 @@ function gateway(watches: Partial<WatchesData>) {
 		threadMessage: { count: async () => 0 },
 		connection: { findMany: async () => [] },
 		setting: { findUnique: async () => null },
-		serviceRepository: { count: async () => 0 },
 		investigation: { count: async () => 0, findUnique: async () => null },
 	};
 	return new GatewayService(prisma as never, http as never, moduleRef as never);

@@ -4,6 +4,7 @@
 // The agent and model choice without the picker's UI, for rows and lists that only name them.
 import {
 	type AccessLevel,
+	accountStopFor,
 	type HarnessId,
 	modelProvider,
 	preferredModel,
@@ -18,6 +19,7 @@ import {
 	effectiveAccess,
 	type HarnessSetting,
 	type HarnessStatus,
+	failureLine as stopLine,
 } from "@prismalens/contracts";
 import { useMemo } from "react";
 import { agentFacts } from "@/lib/agent-facts";
@@ -81,6 +83,8 @@ export function forLogin(
 		readiness: login?.readiness,
 		localDefault: login?.localDefault ?? { permission: null },
 		checked: login?.checked ?? null,
+		checking: login?.checking,
+		accountStops: login?.accountStops,
 		providerSignIn: undefined,
 	};
 }
@@ -182,6 +186,7 @@ export function defaultModel(
 		h.id as HarnessId,
 		{ ...h.checked, servedModel: own?.id ?? null },
 		choosableModels(h.models).filter((e) => !isAgentDefault(e)),
+		h.accountStops,
 	);
 	if (preferred && preferred !== own?.id)
 		return { id: preferred, name: modelName(h, preferred) ?? preferred };
@@ -316,12 +321,24 @@ function checkedModel(
 	return h.providerSignIn ? h.checked?.servedModel : defaultModel(h, null)?.id;
 }
 
+/** The provider account stop a run of `model` would meet again (the agent's own pick when none is named). */
+export function accountStop(h: HarnessStatus, model?: string | null) {
+	return accountStopFor(
+		h.id as HarnessId,
+		h.accountStops,
+		model && !isFoldedId(h, model) ? model : defaultModel(h, null)?.id,
+	);
+}
+
 /** Why an installed agent cannot take a run, in the gate's words; null when it can. */
 export function unreadyReason(
 	h: HarnessStatus,
 	model?: string | null,
 ): string | null {
 	if (!h.installed || !h.checked) return null;
+	const stop = accountStop(h, model);
+	if (stop && h.checked.outcome === "answers-acp")
+		return stopLine(stop, h.label);
 	if (h.checked.outcome === "answers-acp")
 		return providerState(h, model) === "signed-out"
 			? providerSignedOutLine(h.id as HarnessId, checkedModel(h, model))
@@ -350,7 +367,8 @@ export function composerGate(
 	const line = unreadyLine(h, model) ?? undefined;
 	if (!h.installed || h.checked?.outcome !== "answers-acp")
 		return { blockedReason: line };
-	if (providerState(h, model) !== "unchecked") return { warning: line };
+	if (accountStop(h, model) || providerState(h, model) !== "unchecked")
+		return { warning: line };
 	return {
 		warning: `${h.label}: sign-in not checked. Check it in Settings, Agent.`,
 	};

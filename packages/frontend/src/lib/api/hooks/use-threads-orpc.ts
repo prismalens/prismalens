@@ -64,6 +64,40 @@ export function useStartThread() {
 	});
 }
 
+/** A thread's repositories and its deleted worktrees; read each second while they open. */
+export function useThreadRoots(id: string, enabled: boolean, opening = false) {
+	return useQuery({
+		...orpc.threads.roots.queryOptions({ input: { id } }),
+		enabled,
+		refetchOnMount: "always",
+		refetchInterval: opening ? 1_000 : false,
+	});
+}
+
+/** The ways on from a start that failed or a worktree that was deleted. */
+export function useThreadRootActions() {
+	const queryClient = useQueryClient();
+	const settled = () =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: threadKeys.all() }),
+			queryClient.invalidateQueries({ queryKey: orpc.investigations.key() }),
+		]);
+	return {
+		startAgain: useMutation({
+			...orpc.threads.startAgain.mutationOptions(),
+			onSettled: settled,
+		}),
+		continueInNew: useMutation({
+			...orpc.threads.continueInNewWorktree.mutationOptions(),
+			onSettled: settled,
+		}),
+		stopGone: useMutation({
+			...orpc.threads.stopGone.mutationOptions(),
+			onSettled: settled,
+		}),
+	};
+}
+
 /** Every thread in its section, a page of units at a time, refetched while anything is live. */
 export function useThreadFeed(input: ThreadFeedInput, enabled = true) {
 	return useInfiniteQuery({

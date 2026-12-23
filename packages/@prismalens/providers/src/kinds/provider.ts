@@ -39,7 +39,7 @@ export const provider = defineKind({
 	name: "provider",
 	suffix: ".provider.ts",
 	about:
-		"A provider: an agent, code host, telemetry source or alert intake. Its id, name, mark, order, auth, operations and the entry points that offer it, read by the API, the engine and the UI.",
+		"A provider: an agent, code host, or telemetry source. Its id, name, mark, order, auth, operations and the entry points that offer it, read by the API, the engine and the UI.",
 	keywords: [
 		"provider",
 		"integration",
@@ -48,7 +48,6 @@ export const provider = defineKind({
 		"agent",
 		"telemetry",
 		"source",
-		"alert intake",
 		"connection",
 	],
 	schema: z.object({

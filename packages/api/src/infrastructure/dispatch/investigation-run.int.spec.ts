@@ -10,11 +10,10 @@ import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
 import { type CanonicalEvent, CanonicalEventSchema, type InvestigationJobData, type RunWorkspace } from "@prismalens/contracts";
 import { type conductRun, prismalensLaunchPolicy } from "@prismalens/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CreateTimelineEntryDto } from "../../modules/timeline/dto/index.js";
 import { readReceipt, writeReceipt } from "./harness-receipt.js";
 import { changeAgentProgram } from "../../core/harness/agent-use.js";
 import { RepoSourceService, type Snapshot } from "../../core/harness/repo-source.service.js";
-import type { IncidentRepo, RepoRef, RunPorts } from "./run-ports.js";
+import type { RunRepo, RepoRef, RunPorts } from "./run-ports.js";
 
 vi.setConfig({ testTimeout: 9_000 }); // slowest test 2859 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -73,7 +72,6 @@ beforeEach(() =>
 		global: () => ({ ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "remove-unless-changed" } }),
 		override: () => undefined,
 		locations: () => [],
-		serviceIdOf: async () => null,
 		record: () => {},
 	}),
 );
@@ -97,35 +95,36 @@ function fakePorts(overrides: Partial<RunPorts> = {}): RunPorts {
 		markAwaitingApproval: vi.fn(async () => {}),
 		newerRun: vi.fn(async () => null),
 		writeResult: vi.fn(async () => true),
-		createTimelineEntry: vi.fn(async (_dto: CreateTimelineEntryDto) => {}),
 		agentRuntime: vi.fn(async (_id: HarnessId) => ({ env: {}, note: null })),
 		resolveHarness: vi.fn(async () => ({
 			selection: { runnable: true as const, harness: "opencode" as const, auto: true },
 		})),
-		getIncident: vi.fn(async () => ({ title: "Checkout 5xx" })),
-		incidentRepos: vi.fn(async () => []),
 		snapshotWith: cloneAs(async () => ({ path: "/app-data/repos/clone", head: "abc123def456", branch: "main" as const })),
-		contextPack: vi.fn(async () => null),
 		...overrides,
 	};
 }
 
+/** A thread job's own repositories, the only list a non-scheduled run checks out. */
+function threadWith(repos: RunRepo[]): NonNullable<InvestigationJobData["thread"]> {
+	return { subject: "none", repositoryId: null, name: null, repos, byAgent: false };
+}
+
 describe("resolveWorkspace (per-investigation harness cwd)", () => {
 	function minimalData(overrides: Partial<InvestigationJobData> = {}): InvestigationJobData {
-		return { threadId: "inv-1", incidentId: "inc-1", ...overrides };
+		return { threadId: "inv-1", ...overrides };
 	}
 
 	it("no linked repo: an UNMAPPED scratch dir under the app-data dir, and it exists on disk", async () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-appdata-"));
 		openTestHome(tmp);
 		try {
-			const ports = fakePorts({ incidentRepos: vi.fn(async () => []) });
+			const ports = fakePorts();
 			const ws = await resolveWorkspace(minimalData(), ports);
 
 			expect(ws.layout).toBe("unmapped");
 			expect(ws.cwd).toBe(join(tmp, "state", "runs", "inv-1", "unmapped"));
 			expect(existsSync(ws.cwd)).toBe(true);
-			expect(ws.note).toContain("no repository linked");
+			expect(ws.note).toBe("Ran without code: this run has no repository.");
 		} finally {
 			vi.unstubAllEnvs();
 			rmSync(tmp, { recursive: true, force: true });
@@ -140,21 +139,20 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 				mkdirSync(join(dest, "services", "api"), { recursive: true });
 				return { path: dest, head: "abc123def456789", branch: "main" as const };
 			});
-			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [
+			const repos: RunRepo[] = [
 					{
 						sourceKind: "url" as const,
 						url: "https://github.com/acme/api-gateway",
 						defaultBranch: "main",
 						subPath: "services/api",
 						connectionId: "conn-1",
-						serviceName: "checkout",
 					},
-				]),
+				];
+			const ports = fakePorts({
 				snapshotWith: snapshot,
 			});
 
-			const ws = await resolveWorkspace(minimalData(), ports);
+			const ws = await resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 
 			expect(snapshot).toHaveBeenCalledWith(
 				{
@@ -184,14 +182,14 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-appdata-"));
 		openTestHome(tmp);
 		try {
+			const repos: RunRepo[] = [
+					{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null },
+				];
 			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [
-					{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null, serviceName: "checkout" },
-				]),
 				snapshotWith: cloneAs(async (_src: unknown, dest: string) => ({ path: dest, head: "abc123def456789", branch: "main" as const })),
 			});
 
-			const ws = await resolveWorkspace(minimalData(), ports);
+			const ws = await resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 
 			expect(ws.cwd).toBe(join(tmp, "worktrees", "pl-inv-1"));
 		} finally {
@@ -201,10 +199,10 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 	});
 
 	it("a stored subPath that climbs out of the snapshot is skipped instead of widening the cwd (#848)", async () => {
+		const repos: RunRepo[] = [
+				{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: "../../outside", connectionId: null },
+			];
 		const ports = fakePorts({
-			incidentRepos: vi.fn(async () => [
-				{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: "../../outside", connectionId: null, serviceName: "checkout" },
-			]),
 			snapshotWith: cloneAs(async () => ({
 				path: "/app-data/runs/r1/repo",
 				head: "abc123def456789",
@@ -212,7 +210,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 			})),
 		});
 
-		const ws = await resolveWorkspace(minimalData(), ports);
+		const ws = await resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 		expect(ws.layout).toBe("unmapped");
 		expect(ws.note).toMatch(/no repository could be checked out: .*acme\/api-gateway.* \(.*escapes the snapshot/);
 	});
@@ -228,17 +226,16 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 			const symlinkType = process.platform === "win32" ? "junction" : "dir";
 			symlinkSync(outsideDir, join(repoDir, "linked-sub"), symlinkType);
 
-			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [
+			const repos: RunRepo[] = [
 					{
 						sourceKind: "url" as const,
 						url: "https://github.com/acme/api-gateway",
 						defaultBranch: "main",
 						subPath: "linked-sub",
 						connectionId: null,
-						serviceName: "checkout",
 					},
-				]),
+				];
+			const ports = fakePorts({
 				snapshotWith: cloneAs(async () => ({
 					path: repoDir,
 					head: "abc123def456789",
@@ -246,7 +243,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 				})),
 			});
 
-			const ws = await resolveWorkspace(minimalData(), ports);
+			const ws = await resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 			expect(ws.layout).toBe("unmapped");
 			expect(ws.note).toMatch(/no repository could be checked out: .*acme\/api-gateway.* \(.*escapes the snapshot: linked-sub/);
 		} finally {
@@ -277,7 +274,6 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 						connectionId: null,
 						branch: "main",
 						subPath: null,
-						services: ["api"],
 					},
 				],
 			};
@@ -322,7 +318,6 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 						connectionId: null,
 						branch: "main",
 						subPath: null,
-						services: ["api"],
 					},
 				],
 			};
@@ -403,7 +398,6 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 						connectionId: null,
 						branch: "main",
 						subPath: "svc/api",
-						services: ["api"],
 					},
 					{
 						name: "secondary",
@@ -414,7 +408,6 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 						connectionId: null,
 						branch: "main",
 						subPath: null,
-						services: ["worker"],
 					},
 				],
 			};
@@ -450,7 +443,6 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 				connectionId: null,
 				branch: "main",
 				subPath,
-				services: [name],
 			});
 			const ws: RunWorkspace = {
 				layout: "multi",
@@ -485,17 +477,16 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		try {
 			const repoDir = join(tmp, "worktrees", "pl-inv-1");
 			const linked = join(repoDir, "linked");
-			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [
+			const repos: RunRepo[] = [
 					{
 						sourceKind: "url" as const,
 						url: "https://github.com/acme/api",
 						defaultBranch: "main",
 						subPath: "linked/missing",
 						connectionId: null,
-						serviceName: "checkout",
 					},
-				]),
+				];
+			const ports = fakePorts({
 				snapshotWith: cloneAs(async () => {
 					mkdirSync(repoDir, { recursive: true });
 					symlinkSync(outside, linked, "junction");
@@ -507,7 +498,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 				}),
 			});
 
-			const ws = await resolveWorkspace(minimalData(), ports);
+			const ws = await resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 			expect(ws.note).toContain("(the sub-path linked/missing is not in the repository)");
 		} finally {
 			vi.unstubAllEnvs();
@@ -525,14 +516,14 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 				head: "abc123def456789",
 				branch: null,
 			}));
+			const repos: RunRepo[] = [
+					{ sourceKind: "url" as const, url: "https://github.com/acme/x", defaultBranch: null, subPath: null, connectionId: null },
+				];
 			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [
-					{ sourceKind: "url" as const, url: "https://github.com/acme/x", defaultBranch: null, subPath: null, connectionId: null, serviceName: "checkout" },
-				]),
 				snapshotWith: snapshot,
 			});
 
-			await resolveWorkspace(minimalData(), ports);
+			await resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 
 			expect(snapshot).toHaveBeenCalledWith(
 				{ sourceKind: "url", url: "https://github.com/acme/x", connectionId: null, defaultBranch: null },
@@ -548,7 +539,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		}
 	});
 
-	describe("every repo the incident touches (#747)", () => {
+	describe("every repo the thread opens (#747)", () => {
 		let appData = "";
 		beforeEach(() => {
 			appData = mkdtempSync(join(os.tmpdir(), "pl-ws-"));
@@ -559,30 +550,29 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		});
 		const wt = (...p: string[]) => join(appData, "worktrees", "pl-inv-1", ...p);
 		const at = (dest: string) => ({ path: dest, head: `${dest.endsWith("worker") ? "5d6e7f8" : "1a2b3c4"}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`, branch: "main" as const });
-		const repo = (url: string, serviceName: string, subPath: string | null = null) => ({
+		const repo = (url: string, subPath: string | null = null) => ({
 			sourceKind: "url" as const,
 			url,
 			defaultBranch: "main",
 			subPath,
 			connectionId: null,
-			serviceName,
 		});
 
-		it("two services with different repos: repos/api and repos/worker, cwd is their parent, the note names both commits", async () => {
+		it("two different repos: repos/api and repos/worker, cwd is their parent, the note names both commits", async () => {
 			openTestHome(appData);
 			const snapshot = cloneAs(async (_src: unknown, dest: string) => {
 				if (dest.endsWith("worker")) mkdirSync(join(dest, "svc", "jobs"), { recursive: true });
 				return at(dest);
 			});
+			const repos: RunRepo[] = [
+					repo("git@github.com:o/api.git"),
+					repo("git@github.com:o/worker.git", "svc/jobs"),
+				];
 			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [
-					repo("git@github.com:o/api.git", "checkout"),
-					repo("git@github.com:o/worker.git", "jobs", "svc/jobs"),
-				]),
 				snapshotWith: snapshot,
 			});
 
-			const ws = await resolveWorkspace(minimalData(), ports);
+			const ws = await resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 
 			expect(snapshot.mock.calls.map((c) => c[1])).toEqual([
 				wt("api"),
@@ -590,9 +580,9 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 			]);
 			expect(ws.layout).toBe("multi");
 			expect(ws.cwd).toBe(wt());
-			expect(ws.repos.map((r) => [r.name, r.services, r.subPath])).toEqual([
-				["api", ["checkout"], null],
-				["worker", ["jobs"], "svc/jobs"],
+			expect(ws.repos.map((r) => [r.name, r.subPath])).toEqual([
+				["api", null],
+				["worker", "svc/jobs"],
 			]);
 			expect(ws.note).toBe(
 				"Investigating snapshots of 2 repositories: api (URL git@github.com:o/api.git) at main 1a2b3c4, worker (URL git@github.com:o/worker.git/svc/jobs) at main 5d6e7f8. Uncommitted changes are not included.",
@@ -605,15 +595,15 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 				if (dest.endsWith("worker")) throw new Error("repository not found");
 				return at(dest);
 			});
+			const repos: RunRepo[] = [
+					repo("git@github.com:o/api.git"),
+					repo("git@github.com:o/worker.git"),
+				];
 			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [
-					repo("git@github.com:o/api.git", "checkout"),
-					repo("git@github.com:o/worker.git", "jobs"),
-				]),
 				snapshotWith: snapshot,
 			});
 
-			const ws = await resolveWorkspace(minimalData(), ports);
+			const ws = await resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 
 			expect(ws.layout).toBe("single");
 			expect(ws.cwd).toBe(wt("api"));
@@ -622,64 +612,65 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 				"Not included, because it could not be copied: URL git@github.com:o/worker.git (repository not found).",
 			);
 
+			const swapped: RunRepo[] = [
+					repo("git@github.com:o/worker.git"),
+					repo("git@github.com:o/api.git"),
+				];
 			const primaryDown = fakePorts({
-				incidentRepos: vi.fn(async () => [
-					repo("git@github.com:o/worker.git", "checkout"),
-					repo("git@github.com:o/api.git", "jobs"),
-				]),
 				snapshotWith: snapshot,
 			});
-			const down = await resolveWorkspace(minimalData(), primaryDown);
+			const down = await resolveWorkspace(minimalData({ thread: threadWith(swapped) }), primaryDown);
 			expect(down.layout).toBe("single");
 			expect(down.repos.map((r) => r.name)).toEqual(["api"]);
 			expect(down.note.startsWith("Not included, because it could not be copied: URL git@github.com:o/worker.git (repository not found).")).toBe(true);
 		});
 
-		it("one repository linked by two services is cloned once with both service names", async () => {
+		it("one repository listed twice is cloned once, keeping the first sub-path", async () => {
 			openTestHome(appData);
 			const snapshot = cloneAs(async (_src: unknown, dest: string) => at(dest));
+			const repos: RunRepo[] = [
+					repo("https://github.com/acme/primary"),
+					repo("https://github.com/acme/primary", "sub"),
+				];
 			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [
-					repo("https://github.com/acme/primary", "checkout"),
-					repo("https://github.com/acme/primary", "cart", "sub"),
-				]),
 				snapshotWith: snapshot,
 			});
 
-			const ws = await resolveWorkspace(minimalData(), ports);
+			const ws = await resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 
 			expect(snapshot).toHaveBeenCalledTimes(1);
 			expect(ws.layout).toBe("single");
-			expect(ws.repos[0]).toMatchObject({ name: "repo", services: ["checkout", "cart"], subPath: null });
+			expect(ws.repos[0]).toMatchObject({ name: "repo", subPath: null });
+			expect(ws.repos).toHaveLength(1);
 		});
 
 		it("two repos with the same folder name: the second gets -2", async () => {
 			openTestHome(appData);
 			const snapshot = cloneAs(async (_src: unknown, dest: string) => at(dest));
+			const repos: RunRepo[] = [
+					repo("https://github.com/acme/api"),
+					repo("https://github.com/other/api"),
+				];
 			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [
-					repo("https://github.com/acme/api", "checkout"),
-					repo("https://github.com/other/api", "billing"),
-				]),
 				snapshotWith: snapshot,
 			});
 
-			const ws = await resolveWorkspace(minimalData(), ports);
+			const ws = await resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 
 			expect(ws.repos.map((r) => r.name)).toEqual(["api", "api-2"]);
 		});
 
 		it("a repo whose folder name is a hidden agent config directory gets a safe name", async () => {
 			openTestHome(appData);
+			const repos: RunRepo[] = [
+					repo("https://github.com/acme/.gemini"),
+					repo("https://github.com/acme/api"),
+				];
 			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [
-					repo("https://github.com/acme/.gemini", "checkout"),
-					repo("https://github.com/acme/api", "billing"),
-				]),
 				snapshotWith: cloneAs(async (_src: unknown, dest: string) => at(dest)),
 			});
 
-			const ws = await resolveWorkspace(minimalData(), ports);
+			const ws = await resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 
 			expect(ws.repos.map((r) => r.name)).toEqual(["_gemini", "api"]);
 		});
@@ -687,12 +678,12 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		it("the run records the workspace on the row and hands the prompt every repo", async () => {
 			openTestHome(mkdtempSync(join(os.tmpdir(), "pl-appdata-")));
 			const updateStatus = vi.fn(async () => true);
+			const repos: RunRepo[] = [
+					repo("git@github.com:o/api.git"),
+					repo("git@github.com:o/worker.git"),
+				];
 			const ports = fakePorts({
 				updateStatus,
-				incidentRepos: vi.fn(async () => [
-					repo("git@github.com:o/api.git", "checkout"),
-					repo("git@github.com:o/worker.git", "jobs"),
-				]),
 				snapshotWith: cloneAs(async (_src: unknown, dest: string) => at(dest)),
 			});
 			mocks.conductRun.mockReset();
@@ -703,7 +694,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 
 			await runInvestigationJob(
 				{ id: "job-1", investigationId: "inv-1", attempts: 1 },
-				minimalData(),
+				minimalData({ thread: threadWith(repos) }),
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			);
@@ -731,6 +722,37 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 			expect(opts.cwd).toBe(parent);
 			expect(opts.roots).toEqual({ cwd: join(parent, "api"), additional: [join(parent, "worker")] });
 			expect(opts.context.workspace?.repos.map((r) => r.path)).toEqual([join(parent, "api"), join(parent, "worker")]);
+		});
+
+		it("fills the workspace's snapshot index while the agent starts, before any turn asks for one", async () => {
+			openTestHome(mkdtempSync(join(os.tmpdir(), "pl-appdata-")));
+			const ports = fakePorts({
+				snapshotWith: cloneAs(async (_src: unknown, dest: string) => {
+					mkdirSync(dest, { recursive: true });
+					const git = (...args: string[]) =>
+						execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], { cwd: dest, encoding: "utf8" }).trim();
+					git("init", "-q", "-b", "main");
+					writeFileSync(join(dest, "a.txt"), "one\n");
+					git("add", "-A");
+					git("commit", "-q", "-m", "init");
+					return { ...at(dest), head: git("rev-parse", "HEAD") };
+				}),
+			});
+			const base = join(process.env.PRISMALENS_HOME ?? "", "data", "snapshots", "inv-1", "0.git", "pl-index-base");
+			mocks.conductRun.mockReset();
+			mocks.conductRun.mockImplementation(async (_o, io: { store: { create(): Promise<void> } }) => {
+				await io.store.create();
+				await vi.waitFor(() => expect(existsSync(base)).toBe(true), { timeout: 6_000 });
+				return { report: { summary: "done", rootCause: null, nextSteps: [] } };
+			});
+			await runInvestigationJob(
+				{ id: "job-1", investigationId: "inv-1", attempts: 1 },
+				minimalData({ thread: threadWith([repo("git@github.com:o/api.git")]) }),
+				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
+				ports,
+			);
+			expect(mocks.conductRun).toHaveBeenCalledTimes(1);
+			expect(existsSync(base)).toBe(true);
 		});
 
 		it("keeps the harness's last usage_update on the row, and writes nothing for a harness that sends none", async () => {
@@ -801,7 +823,6 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 								connectionId: null,
 								head: "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
 								branch: "main",
-								services: ["checkout"],
 								credential: { source: "none", label: "public", via: "none" },
 							},
 						],
@@ -834,7 +855,6 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 				{ id: "job-followup", investigationId: "inv-followup", attempts: 1 },
 				{
 					threadId: "inv-followup",
-					incidentId: "inc-followup",
 					resume: {
 						text: "how about the rebuilt credential?",
 						mode: "queue",
@@ -860,21 +880,20 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 			head: "abc123def456789",
 			branch: null,
 		}));
-		const ports = fakePorts({
-			incidentRepos: vi.fn(async () => [
+		const repos: RunRepo[] = [
 				{
 					sourceKind: "folder" as const,
 					url: "/home/dev/checkouts/api-gateway",
 					defaultBranch: null,
 					subPath: null,
 					connectionId: null,
-					serviceName: "checkout",
 				},
-			]),
+			];
+		const ports = fakePorts({
 			snapshotWith: snapshot,
 		});
 
-		const ws = await resolveWorkspace(minimalData(), ports);
+		const ws = await resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 
 		expect(snapshot).toHaveBeenCalledWith(
 			{
@@ -897,7 +916,7 @@ describe("runInvestigationJob schema validation", () => {
 	it("malformed job payload -> throws, not silent degradation", async () => {
 		const job = { id: "job-malformed", investigationId: "inv-malformed", attempts: 1 };
 		const malformedData = {
-			// Missing required incidentId and threadId
+			// Missing required threadId
 			priority: "invalid-priority",
 		};
 
@@ -911,22 +930,10 @@ describe("runInvestigationJob schema validation", () => {
 		).rejects.toThrow();
 	});
 
-	it("missing or absent alerts remains valid per schema", async () => {
-		const validJobWithoutAlerts = {
-			incidentId: "inc-123",
-			threadId: "inv-123",
-		};
-		const { InvestigationJobDataSchema } = await import("@prismalens/contracts");
-		expect(() =>
-			InvestigationJobDataSchema.parse(validJobWithoutAlerts),
-		).not.toThrow();
-	});
-
 	// Follow-up 4, issue #302 / #537: the schema parse lives INSIDE the
 	// failure-persisting try/catch. A payload that carries usable identifiers but fails
-	// validation must still leave a terminal "failed" investigation row and a timeline
-	// entry — never a row dangling at "pending" because the parse threw past the handler.
-	it("parse failure still persists a failed status and timeline entry from the raw identifiers", async () => {
+	// validation must still leave a terminal "failed" investigation row — never a row dangling at "pending" because the parse threw past the handler.
+	it("parse failure still persists a failed status from the raw identifiers", async () => {
 		const updateStatus = vi.fn(
 			async (
 				_id: string,
@@ -938,13 +945,11 @@ describe("runInvestigationJob schema validation", () => {
 				},
 			) => true,
 		);
-		const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
-		const ports = fakePorts({ updateStatus, createTimelineEntry });
+		const ports = fakePorts({ updateStatus });
 
 		const job = { id: "job-parse-fail", investigationId: "inv-parse-fail", attempts: 1 };
 		const malformedDataWithIds = {
 			threadId: "inv-parse-fail",
-			incidentId: "inc-parse-fail",
 			priority: "invalid-priority",
 		};
 
@@ -962,16 +967,6 @@ describe("runInvestigationJob schema validation", () => {
 		);
 		const [, statusDto] = updateStatus.mock.calls[0];
 		expect((statusDto as { error?: string }).error).toContain("priority");
-
-		expect(createTimelineEntry).toHaveBeenCalledWith(
-			expect.objectContaining({
-				incidentId: "inc-parse-fail",
-				type: "investigation_completed",
-				title: "Chat error",
-				source: "ai_worker",
-				metadata: expect.objectContaining({ investigationId: "inv-parse-fail" }),
-			}),
-		);
 	});
 
 	it("an unrunnable harness selection fails the job with the selection's reason", async () => {
@@ -990,7 +985,7 @@ describe("runInvestigationJob schema validation", () => {
 		await expect(
 			runInvestigationJob(
 				{ id: "job-1", investigationId: "inv-1", attempts: 1 },
-				{ threadId: "inv-1", incidentId: "inc-1" },
+				{ threadId: "inv-1"},
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			),
@@ -1023,7 +1018,7 @@ describe("runInvestigationJob schema validation", () => {
 		await expect(
 			runInvestigationJob(
 				{ id: "job-early", investigationId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", attempts: 1 },
-				{ threadId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", incidentId: "inc-early", kind: "chat", chat: { text: "look at  and say why", attachments: [{ ...file, path }] } },
+				{ threadId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", kind: "chat", chat: { text: "look at  and say why", attachments: [{ ...file, path }] } },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			),
@@ -1063,7 +1058,7 @@ describe("runInvestigationJob schema validation", () => {
 		await expect(
 			runInvestigationJob(
 				{ id: "job-unsaved", investigationId: "inv-1", attempts: 1 },
-				{ threadId: "inv-1", incidentId: "inc-early", kind: "chat", chat: { text: "say why" } },
+				{ threadId: "inv-1", kind: "chat", chat: { text: "say why" } },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			),
@@ -1080,10 +1075,10 @@ describe("runInvestigationJob schema validation", () => {
 		});
 	});
 
-	// #1252: an alert run on a sign-in whose terms bar unattended use fails before the agent starts.
+	// #1252: an unattended run on a sign-in whose terms bar unattended use fails before the agent starts.
 	describe("sign-in terms", () => {
 		const CLAUDE_REFUSAL =
-			'Alert and scheduled runs can\'t use Claude Code on Alibaba Coding Plan key (sk-sp-): its terms say "Using API calls for automated scripts, custom application backends, or any non-interactive batch call scenarios is prohibited." (https://www.alibabacloud.com/help/en/model-studio/coding-plan). Start it yourself, or replace the plan key in ANTHROPIC_API_KEY with a key from outside the plan.';
+			'Scheduled runs can\'t use Claude Code on Alibaba Coding Plan key (sk-sp-): its terms say "Using API calls for automated scripts, custom application backends, or any non-interactive batch call scenarios is prohibited." (https://www.alibabacloud.com/help/en/model-studio/coding-plan). Start it yourself, or replace the plan key in ANTHROPIC_API_KEY with a key from outside the plan.';
 		const claudePorts = (
 			env: Record<string, string>,
 			updateStatus = vi.fn(async () => true),
@@ -1100,7 +1095,7 @@ describe("runInvestigationJob schema validation", () => {
 		const run = (ports: RunPorts, data: Partial<InvestigationJobData>) =>
 			runInvestigationJob(
 				{ id: "job-1", investigationId: "inv-1", attempts: 1 },
-				{ threadId: "inv-1", incidentId: "inc-1", ...data },
+				{ threadId: "inv-1", ...data },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			);
@@ -1115,14 +1110,14 @@ describe("runInvestigationJob schema validation", () => {
 		});
 		afterEach(() => vi.unstubAllEnvs());
 
-		it("fails an alert run on Claude Code's Coding Plan key with the clause, and never starts the agent", async () => {
+		it("fails an unattended run on Claude Code's Coding Plan key with the clause, and never starts the agent", async () => {
 			const updateStatus = vi.fn(async () => true);
 			await expect(run(claudePorts({ ANTHROPIC_API_KEY: "sk-sp-1" }, updateStatus), { unattended: true })).rejects.toThrow(CLAUDE_REFUSAL);
 			expect(updateStatus).toHaveBeenCalledWith("inv-1", expect.objectContaining({ status: "failed", error: CLAUDE_REFUSAL }));
 			expect(mocks.conductRun).not.toHaveBeenCalled();
 		});
 
-		it("starts Claude Code on a regular key for an alert and a Coding Plan key for a person", async () => {
+		it("starts Claude Code on a regular key for an unattended run and a Coding Plan key for a person", async () => {
 			await run(claudePorts({ ANTHROPIC_API_KEY: "sk-live" }), { unattended: true });
 			await run(claudePorts({ ANTHROPIC_API_KEY: "sk-sp-1" }), {});
 			expect(mocks.conductRun.mock.calls.map(([o]) => (o as { harness: string; termsWarning?: string }).harness)).toEqual([
@@ -1145,36 +1140,6 @@ describe("runInvestigationJob schema validation", () => {
 	});
 });
 
-describe("assembled investigation context (Date-typed incident fields)", () => {
-	afterEach(() => {
-		vi.unstubAllEnvs();
-	});
-
-	it("does not throw when the incident's date fields are real Date instances", async () => {
-		mocks.conductRun.mockReset();
-		mocks.conductRun.mockResolvedValue({
-			report: { summary: "done", rootCause: null, nextSteps: [] },
-		});
-		const ports = fakePorts({
-			getIncident: vi.fn(async () => ({
-				title: "No alerts here",
-				triggeredAt: new Date("2026-07-31T10:00:00.000Z"),
-			})),
-		});
-
-		await runInvestigationJob(
-			{ id: "job-no-alerts", investigationId: "inv-no-alerts", attempts: 1 },
-			{ threadId: "inv-no-alerts", incidentId: "inc-no-alerts" },
-			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
-			ports,
-		);
-
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: { alerts: Array<{ startsAt: string | null }> } }];
-		expect(opts.context.alerts).toHaveLength(1);
-		expect(opts.context.alerts[0].startsAt).toBe("2026-07-31T10:00:00.000Z");
-	});
-});
-
 describe("the agent's own mode (#673 w21)", () => {
 	it("asks for the job's level, else the resolved one, else Ask always, and keeps it on the row", async () => {
 		const levelOf = async (job: { accessLevel?: AccessLevel }, resolved?: AccessLevel) => {
@@ -1188,7 +1153,7 @@ describe("the agent's own mode (#673 w21)", () => {
 			ports.resolveHarness = vi.fn(async () => ({ ...(await resolve()), ...(resolved ? { accessLevel: resolved } : {}) }));
 			await runInvestigationJob(
 				{ id: "job-mode", investigationId: "inv-mode", attempts: 1 },
-				{ threadId: "inv-mode", incidentId: "inc-mode", ...job },
+				{ threadId: "inv-mode", ...job },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			);
@@ -1217,7 +1182,7 @@ describe("the run's own agent, model and effort (#673 w52)", () => {
 		ports.resolveHarness = vi.fn(async () => ({ ...(await resolve()), effort: "high" }));
 		await runInvestigationJob(
 			{ id: "job-choice", investigationId: "inv-choice", attempts: 1 },
-			{ threadId: "inv-choice", incidentId: "inc-choice", harness: "opencode", model: null, effort: "high" },
+			{ threadId: "inv-choice", harness: "opencode", model: null, effort: "high" },
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
@@ -1238,7 +1203,7 @@ describe("one-run consent to a broken agent version is a person's only", () => {
 		const ports = fakePorts();
 		await runInvestigationJob(
 			{ id: "job-consent", investigationId: "inv-consent", attempts: 1 },
-			{ threadId: "inv-consent", incidentId: "inc-consent", harness: "opencode", ...job },
+			{ threadId: "inv-consent", harness: "opencode", ...job },
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
@@ -1268,8 +1233,7 @@ describe("one-run consent to a broken agent version is a person's only", () => {
 	});
 
 	it.each<[string, Partial<InvestigationJobData>]>([
-		["an alert run", { startedBy: "alert", unattended: true }],
-		["a Wait for me alert run", { startedBy: "alert", unattended: false }],
+		["a Wait for me scheduled run", { startedBy: "schedule", unattended: false }],
 		["a scheduled run", { startedBy: "schedule" }],
 		["an unattended job from before startedBy", { unattended: true }],
 		["a person-marked job that is unattended", { startedBy: "person", unattended: true }],
@@ -1307,7 +1271,7 @@ describe("harness child env (trust floor, #628)", () => {
 
 		await runInvestigationJob(
 			{ id: "job-env", investigationId: "inv-env", attempts: 1 },
-			{ threadId: "inv-env", incidentId: "inc-env" },
+			{ threadId: "inv-env"},
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
@@ -1317,7 +1281,7 @@ describe("harness child env (trust floor, #628)", () => {
 		expect(opts.policy).toEqual(policy);
 	});
 
-	it("launches an alert's or a schedule's run with no GitHub token, a person's with it, unless the host allows it (#1020 R41)", async () => {
+	it("launches a schedule's or unattended run with no GitHub token, a person's with it, unless the host allows it (#1020 R41)", async () => {
 		const githubOf = async (job: Partial<InvestigationJobData>, unattendedGithub?: boolean) => {
 			mocks.conductRun.mockReset();
 			mocks.conductRun.mockResolvedValue({ report: { summary: "done", rootCause: null, nextSteps: [] } });
@@ -1327,24 +1291,22 @@ describe("harness child env (trust floor, #628)", () => {
 			});
 			await runInvestigationJob(
 				{ id: "job-gh", investigationId: "inv-gh", attempts: 1 },
-				{ threadId: "inv-gh", incidentId: "inc-gh", ...job },
+				{ threadId: "inv-gh", ...job },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			);
 			const [opts] = mocks.conductRun.mock.calls[0] as [{ policy?: { github: string; floor: { mode: string } } }];
-			floors.push(`${job.startedBy ?? (job.unattended ? "alert" : "person")}:${opts.policy?.floor.mode}`);
+			floors.push(`${job.startedBy ?? (job.unattended ? "system" : "person")}:${opts.policy?.floor.mode}`);
 			return opts.policy?.github;
 		};
 		const floors: string[] = [];
 		expect(await githubOf({})).toBe("include");
 		expect(await githubOf({ startedBy: "person" })).toBe("include");
-		expect(await githubOf({ startedBy: "alert" })).toBe("exclude");
-		// A Wait for me alert run is attended for asks, still not a person's thread.
-		expect(await githubOf({ startedBy: "alert", unattended: false })).toBe("exclude");
+		// A Wait for me scheduled run is attended for asks, still not a person's thread.
+		expect(await githubOf({ startedBy: "schedule", unattended: false })).toBe("exclude");
 		expect(await githubOf({ unattended: true })).toBe("exclude");
 		expect(await githubOf({ startedBy: "schedule" })).toBe("exclude");
 		expect(await githubOf({ startedBy: "schedule" }, true)).toBe("include");
-		expect(await githubOf({ startedBy: "alert" }, true)).toBe("include");
 		// The environment floor does not follow the GitHub setting: unattended is always the allowlist (#817).
 		expect(floors.filter((f) => f.startsWith("person"))).toEqual(["person:inherit-minus-own-secrets", "person:inherit-minus-own-secrets"]);
 		expect(floors.filter((f) => !f.startsWith("person")).every((f) => f.endsWith(":allowlist"))).toBe(true);
@@ -1364,7 +1326,7 @@ describe("harness child env (trust floor, #628)", () => {
 		});
 		await runInvestigationJob(
 			{ id: "job-rt", investigationId: "inv-rt", attempts: 1 },
-			{ threadId: "inv-rt", incidentId: "inc-rt" },
+			{ threadId: "inv-rt"},
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
@@ -1396,7 +1358,7 @@ describe("run snapshot reaping (#637 N3)", () => {
 
 			await runInvestigationJob(
 				{ id: "job-reap", investigationId: "inv-reap", attempts: 1 },
-				{ threadId: "inv-reap", incidentId: "inc-reap" },
+				{ threadId: "inv-reap"},
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				fakePorts(),
 			);
@@ -1422,64 +1384,6 @@ describe("runDirFor (#643 review)", () => {
 		for (const bad of ["../../etc", "a/b", "..", "", "staging/../other-id"]) {
 			expect(() => runDirFor(bad), bad).toThrow(/Invalid investigation id/);
 		}
-	});
-});
-
-describe("context pack reaches the run (#633)", () => {
-	const PACK = {
-		window: { start: "2026-09-19T00:00:00Z", end: "2026-09-20T00:00:00Z" },
-		changes: [],
-		neighbors: [],
-		unavailable: [],
-		assembledAt: "2026-09-20T00:00:00Z",
-	};
-
-	it("passes the assembled context pack into conductRun's context", async () => {
-		mocks.conductRun.mockReset();
-		mocks.conductRun.mockResolvedValueOnce({
-			failureKind: null,
-			report: { summary: "done", rootCause: null, nextSteps: [] },
-		});
-		const ports = fakePorts({ contextPack: vi.fn(async () => PACK) });
-
-		await runInvestigationJob(
-			{ id: "job-pack", investigationId: "inv-pack", attempts: 1 },
-			{ threadId: "inv-pack", incidentId: "inc-pack" },
-			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
-			ports,
-		);
-
-		expect(ports.contextPack).toHaveBeenCalledWith("inc-pack");
-		const [runArgs] = mocks.conductRun.mock.calls[0] as unknown as [
-			{ context: { contextPack?: unknown } },
-		];
-		expect(runArgs.context.contextPack).toEqual(PACK);
-	});
-
-	it("proceeds with no context pack when the port throws", async () => {
-		mocks.conductRun.mockReset();
-		mocks.conductRun.mockResolvedValueOnce({
-			failureKind: null,
-			report: { summary: "done", rootCause: null, nextSteps: [] },
-		});
-		const ports = fakePorts({
-			contextPack: vi.fn(async () => {
-				throw new Error("DB error assembling context pack");
-			}),
-		});
-
-		const result = await runInvestigationJob(
-			{ id: "job-pack-err", investigationId: "inv-pack-err", attempts: 1 },
-			{ threadId: "inv-pack-err", incidentId: "inc-pack-err" },
-			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
-			ports,
-		);
-
-		expect(result.success).toBe(true);
-		const [runArgs] = mocks.conductRun.mock.calls[0] as unknown as [
-			{ context: { contextPack?: unknown } },
-		];
-		expect(runArgs.context.contextPack).toBeUndefined();
 	});
 });
 
@@ -1509,7 +1413,6 @@ describe("follow-up on a finished run (#747)", () => {
 	const restore = { status: "completed" as const, completedAt: "2026-09-30T10:00:00.000Z", error: null };
 	const data: InvestigationJobData = {
 		threadId: "inv-1",
-		incidentId: "inc-1",
 		resume: { text: "why the pool?", mode: "queue", restore },
 	};
 	function recorded(dir: string) {
@@ -1517,7 +1420,7 @@ describe("follow-up on a finished run (#747)", () => {
 			layout: "single",
 			cwd: dir,
 			repos: [
-				{ name: "repo", dir, sourceKind: "url", url: "https://github.com/acme/api", subPath: null, connectionId: null, head: HEAD, branch: "main", services: ["checkout"] },
+				{ name: "repo", dir, sourceKind: "url", url: "https://github.com/acme/api", subPath: null, connectionId: null, head: HEAD, branch: "main" },
 			],
 		});
 	}
@@ -1584,7 +1487,6 @@ describe("follow-up on a finished run (#747)", () => {
 
 	it.each<[string, Partial<InvestigationJobData>]>([
 		["a person's thread", { startedBy: "person" }],
-		["an alert run", { startedBy: "alert", unattended: true }],
 		["a scheduled run", { startedBy: "schedule", waitForAsks: true }],
 	])("ignores acceptRating in the status and the runtime when a restart recovers %s", async (_name, job) => {
 		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
@@ -1623,14 +1525,10 @@ describe("follow-up on a finished run (#747)", () => {
 		const ports = followUpPorts();
 		const reply: InvestigationJobData = {
 			...data,
-			incidentId: null,
 			startedBy: "schedule",
 			scheduled: {
 				scheduleId: "sch-1",
 				revision: 1,
-				serviceId: "svc-1",
-				serviceName: "checkout",
-				serviceNotes: null,
 				runbook: null,
 				repos: [],
 			},
@@ -1644,27 +1542,19 @@ describe("follow-up on a finished run (#747)", () => {
 		]);
 	});
 
-	it("a follow-up on a scheduled service chat with no incident stays a chat and reads no incident (#979)", async () => {
+	it("a follow-up on a scheduled chat stays a chat (#979)", async () => {
 		const check: InvestigationJobData = {
 			...data,
-			incidentId: null,
 			kind: "chat",
 			chat: { text: "Look at p99." },
 			scheduled: {
 				scheduleId: "sch-1",
 				revision: 1,
-				serviceId: "svc-1",
-				serviceName: "checkout",
-				serviceNotes: null,
 				runbook: null,
 				repos: [],
 			},
 		};
-		const ports = followUpPorts({
-			getIncident: vi.fn(async () => {
-				throw new Error("a service check reads no incident");
-			}),
-		});
+		const ports = followUpPorts();
 		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
 			await run.store.create();
 			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
@@ -1673,9 +1563,8 @@ describe("follow-up on a finished run (#747)", () => {
 		const result = await runInvestigationJob({ id: "job-chk", investigationId: "inv-1", attempts: 1 }, check, io(), ports);
 
 		expect(result.success).toBe(true);
-		expect(ports.getIncident).not.toHaveBeenCalled();
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: { mode?: string; alerts: unknown[] } }];
-		expect(opts.context).toMatchObject({ mode: "project-chat", alerts: [] });
+		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: { mode?: string } }];
+		expect(opts.context).toMatchObject({ mode: "project-chat" });
 	});
 
 
@@ -1740,12 +1629,12 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(mocks.conductRun).not.toHaveBeenCalled();
 		expect(vi.mocked(ports.settleFollowUp).mock.calls[0]?.[1]).toMatchObject({
 			status: "failed",
-			error: `Not resumed: Alert and scheduled runs can't use OpenCode on Alibaba Coding Plan key (sk-sp-): its terms say "Using API calls for automated scripts, custom application backends, or any non-interactive batch call scenarios is prohibited." (https://www.alibabacloud.com/help/en/model-studio/coding-plan). Start it yourself, or replace the plan key in ANTHROPIC_API_KEY with a key from outside the plan.`,
+			error: `Not resumed: Scheduled runs can't use OpenCode on Alibaba Coding Plan key (sk-sp-): its terms say "Using API calls for automated scripts, custom application backends, or any non-interactive batch call scenarios is prohibited." (https://www.alibabacloud.com/help/en/model-studio/coding-plan). Start it yourself, or replace the plan key in ANTHROPIC_API_KEY with a key from outside the plan.`,
 		});
 	});
 
 	describe("Cursor is interactive-only: a wake is not a person typing", () => {
-		const AUP_REFUSAL = /^Alert and scheduled runs can't use Cursor \(legacy\) on .+: its terms say "Accessing the Service through automated or non-human means, whether through a bot, script, or otherwise" \(https:\/\/cursor\.com\/acceptable-use-policy\)\. Start it yourself/;
+		const AUP_REFUSAL = /^Scheduled runs can't use Cursor \(legacy\) on .+: its terms say "Accessing the Service through automated or non-human means, whether through a bot, script, or otherwise" \(https:\/\/cursor\.com\/acceptable-use-policy\)\. Start it yourself/;
 		const cursorPorts = (env: Record<string, string>) => {
 			const dir = join(tmp, "worktrees", "pl-inv-1");
 			return followUpPorts({
@@ -1817,9 +1706,8 @@ describe("follow-up on a finished run (#747)", () => {
 
 		const fork: InvestigationJobData = {
 			threadId: "inv-1",
-			incidentId: null,
 			startedBy: "person",
-			thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [], byAgent: true },
+			thread: { subject: "none", repositoryId: null, name: null, repos: [], byAgent: true },
 			chat: { text: "try it the other way" },
 		};
 		const forkPorts = () => {
@@ -1862,7 +1750,7 @@ describe("follow-up on a finished run (#747)", () => {
 
 			const result = await runInvestigationJob(
 				{ id: "job-fork-w", investigationId: "inv-1", attempts: 1 },
-				{ ...typed("11111111-1111-4111-8111-111111111111"), incidentId: null, thread: fork.thread },
+				{ ...typed("11111111-1111-4111-8111-111111111111"), thread: fork.thread },
 				io(),
 				ports,
 			);
@@ -1923,12 +1811,6 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(opts.seqStart).toBe(42);
 		expect(opts.model).toBe("opencode/some-model");
 		expect(opts.resume).toMatchObject({ sessionId: "ses_abc", text: "why the pool?", heads: [{ name: "repo", head: HEAD }] });
-		expect(ports.createTimelineEntry).toHaveBeenCalledWith(
-			expect.objectContaining({
-				title: "Chat resumed",
-				description: "Continuing the same OpenCode session in a fresh workspace pinned to 1a2b3c4.",
-			}),
-		);
 		// An Ask: no report write, no status write that delivers; the standing is kept (#673 w59, I1).
 		expect(ports.writeResult).not.toHaveBeenCalled();
 		expect(ports.updateStatus).not.toHaveBeenCalled();
@@ -2119,7 +2001,7 @@ describe("follow-up on a finished run (#747)", () => {
 			const api = await service.snapshot({ kind: "folder", source: src }, join(root, "api"), undefined, undefined, "inv-h");
 			const worker = await service.snapshot({ kind: "folder", source: src }, join(root, "worker"), undefined, undefined, "inv-h");
 			const repo = (name: string, dir: string, head: string) => ({
-				name, dir, sourceKind: "folder" as const, url: src, subPath: null, connectionId: null, head, branch: null, services: [name],
+				name, dir, sourceKind: "folder" as const, url: src, subPath: null, connectionId: null, head, branch: null,
 			});
 			const ws: RunWorkspace = {
 				layout: "multi",
@@ -2583,7 +2465,6 @@ describe("a chat run (#673)", () => {
 			{ id: "job-chat", investigationId: "inv-chat", attempts: 1 },
 			{
 				threadId: "inv-chat",
-				incidentId: "inc-chat",
 				kind: "chat",
 				chat: { text: "Is the pool still saturated?" },
 			},
@@ -2616,7 +2497,7 @@ describe("reads before the run never hold it (#848)", () => {
 		rmSync(tmp, { recursive: true, force: true });
 	});
 	const io = () => ({ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal });
-	const job = (id: string) => [{ id: `job-${id}`, investigationId: id, attempts: 1 }, { threadId: id, incidentId: "inc-1" }] as const;
+	const job = (id: string) => [{ id: `job-${id}`, investigationId: id, attempts: 1 }, { threadId: id}] as const;
 
 	it("a findInvestigation that never settles does not block the run past ASSEMBLY_MS (#848)", async () => {
 		vi.useFakeTimers();
@@ -2685,11 +2566,11 @@ describe("toolsServer per run and follow-up (#848)", () => {
 		});
 		await runInvestigationJob(
 			{ id: "job-ts-1", investigationId: "inv-ts-1", attempts: 1 },
-			{ threadId: "inv-ts-1", incidentId: "inc-1" },
+			{ threadId: "inv-ts-1"},
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
-		expect(lease).toHaveBeenCalledWith("inv-ts-1", "prismalens", expect.any(String), undefined, expect.objectContaining({ subject: "incident", attended: true }), null,expect.any(Array),expect.any(AbortSignal));
+		expect(lease).toHaveBeenCalledWith("inv-ts-1", "prismalens", expect.any(String), undefined, expect.objectContaining({ subject: undefined, attended: true }), null,expect.any(Array),expect.any(AbortSignal));
 		const leasedName = lease.mock.calls[0]?.[1];
 		const updateCall = findWorkspaceCall(updateStatus);
 		const parsed = JSON.parse(updateCall[1].workspace ?? "{}");
@@ -2724,7 +2605,6 @@ describe("toolsServer per run and follow-up (#848)", () => {
 							connectionId: null,
 							head: "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
 							branch: "main",
-							services: ["checkout"],
 							credential: { source: "none", label: "public", via: "none" },
 						},
 					],
@@ -2760,7 +2640,6 @@ describe("toolsServer per run and follow-up (#848)", () => {
 			{ id: "job-followup", investigationId: "inv-followup", attempts: 1 },
 			{
 				threadId: "inv-followup",
-				incidentId: "inc-followup",
 				resume: {
 					text: "continue",
 					mode: "queue",
@@ -2771,7 +2650,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 			ports,
 		);
 
-		expect(lease).toHaveBeenCalledWith("inv-followup", "prismalens", expect.any(String), expect.any(Date), expect.objectContaining({ subject: "incident", attended: true }), null,expect.any(Array),expect.any(AbortSignal));
+		expect(lease).toHaveBeenCalledWith("inv-followup", "prismalens", expect.any(String), expect.any(Date), expect.objectContaining({ subject: undefined, attended: true }), null,expect.any(Array),expect.any(AbortSignal));
 		const followUpCall = findWorkspaceCall(followUpStatus);
 		const parsed = JSON.parse(followUpCall[1].workspace ?? "{}");
 		expect(parsed.toolsServer).toBe("prismalens");
@@ -2804,7 +2683,6 @@ describe("toolsServer per run and follow-up (#848)", () => {
 							connectionId: null,
 							head: "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
 							branch: "main",
-							services: ["checkout"],
 							credential: { source: "none", label: "public", via: "none" },
 						},
 					],
@@ -2840,7 +2718,6 @@ describe("toolsServer per run and follow-up (#848)", () => {
 			{ id: "job-legacy", investigationId: "inv-legacy", attempts: 1 },
 			{
 				threadId: "inv-legacy",
-				incidentId: "inc-legacy",
 				resume: {
 					text: "continue",
 					mode: "queue",
@@ -2851,7 +2728,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 			ports,
 		);
 
-		expect(lease).toHaveBeenCalledWith("inv-legacy", "prismalens", expect.any(String), expect.any(Date), expect.objectContaining({ subject: "incident", attended: true }), null,expect.any(Array),expect.any(AbortSignal));
+		expect(lease).toHaveBeenCalledWith("inv-legacy", "prismalens", expect.any(String), expect.any(Date), expect.objectContaining({ subject: undefined, attended: true }), null,expect.any(Array),expect.any(AbortSignal));
 		const leasedName = lease.mock.calls[0]?.[1];
 		const followUpCall = findWorkspaceCall(followUpStatus);
 		const parsed = JSON.parse(followUpCall[1].workspace ?? "{}");
@@ -2902,7 +2779,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 		try {
 			await runInvestigationJob(
 				{ id: "job-events", investigationId: "inv-1", attempts: 1 },
-				{ threadId: "inv-1", incidentId: "inc-1" },
+				{ threadId: "inv-1"},
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			);
@@ -2919,16 +2796,15 @@ describe("toolsServer per run and follow-up (#848)", () => {
 
 describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 	function minimalData(overrides: Partial<InvestigationJobData> = {}): InvestigationJobData {
-		return { threadId: "inv-1", incidentId: "inc-1", ...overrides };
+		return { threadId: "inv-1", ...overrides };
 	}
 
-	const makeRepo = (url: string, serviceName: string, subPath: string | null = null): IncidentRepo => ({
+	const makeRepo = (url: string, subPath: string | null = null): RunRepo => ({
 		sourceKind: "url" as const,
 		url,
 		connectionId: null,
 		defaultBranch: "main" as const,
 		subPath,
-		serviceName,
 	});
 
 	it("checkout budget: 8 repos, one never finishes -> 7 checked out, 1 skipped as budget with signal aborted", async () => {
@@ -2939,8 +2815,8 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 			const repoUrls = Array.from({ length: 8 }, (_, i) => `https://github.com/acme/repo-${i}`);
 			let abortedSignal: AbortSignal | undefined;
 
+			const repos: RunRepo[] = repoUrls.map((u) => makeRepo(u));
 			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => repoUrls.map((u, i) => makeRepo(u, `svc-${i}`))),
 				snapshotWith: vi.fn(
 					async (
 						ref: any,
@@ -2961,7 +2837,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 				),
 			});
 
-			const wsPromise = resolveWorkspace(minimalData(), ports);
+			const wsPromise = resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 			await vi.advanceTimersByTimeAsync(600_000);
 			const ws = await wsPromise;
 
@@ -2980,8 +2856,8 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 		try {
 			const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-budget-log-"));
 			openTestHome(tmpDir);
+			const repos: RunRepo[] = [makeRepo("https://github.com/acme/repo-0")];
 			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [makeRepo("https://github.com/acme/repo-0", "svc-0")]),
 				snapshotWith: vi.fn(
 					async (
 						_ref: any,
@@ -2998,7 +2874,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 				),
 			});
 
-			const wsPromise = resolveWorkspace(minimalData(), ports);
+			const wsPromise = resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 			await vi.advanceTimersByTimeAsync(600_000);
 			await wsPromise;
 			const io = { emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal };
@@ -3031,8 +2907,8 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 		let finished = false;
 		vi.useFakeTimers();
 		try {
+			const repos: RunRepo[] = [{ ...makeRepo(src), sourceKind: "folder" as const }];
 			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [{ ...makeRepo(src, "svc-a"), sourceKind: "folder" as const }]),
 				snapshotWith: vi.fn(async (_ref: RepoRef, dest: string, _signal?: AbortSignal, _at?: string, runId?: string) => {
 					await gate;
 					// Past the budget: the real checkout, deaf to the run's signal, as a git that ignored its kill.
@@ -3042,7 +2918,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 				}),
 			});
 
-			const wsPromise = resolveWorkspace(minimalData(), ports);
+			const wsPromise = resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 			await vi.advanceTimersByTimeAsync(600_000);
 			const ws = await wsPromise;
 			vi.useRealTimers();
@@ -3072,17 +2948,17 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 		openTestHome(tmpDir);
 		try {
 			const snapshotWith = vi.fn(async () => new Promise<never>(() => {}));
+			const repos: RunRepo[] = [
+					makeRepo("https://github.com/acme/repo-a"),
+					makeRepo("https://github.com/acme/repo-b"),
+				];
 			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [
-					makeRepo("https://github.com/acme/repo-a", "svc-a"),
-					makeRepo("https://github.com/acme/repo-b", "svc-b"),
-				]),
 				snapshotWith,
 			});
 			const stop = new AbortController();
 			stop.abort(new Error("stopped by the operator"));
 
-			await expect(resolveWorkspace(minimalData(), ports, stop.signal)).rejects.toThrow("stopped by the operator");
+			await expect(resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports, stop.signal)).rejects.toThrow("stopped by the operator");
 			expect(snapshotWith).not.toHaveBeenCalled();
 		} finally {
 			rmSync(tmpDir, { recursive: true, force: true });
@@ -3102,12 +2978,12 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 					credential: PUBLIC_CREDENTIAL,
 				};
 			});
+			const repos: RunRepo[] = repoUrls.map((u) => makeRepo(u));
 			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => repoUrls.map((u, i) => makeRepo(u, `svc-${i}`))),
 				snapshotWith,
 			});
 
-			const ws = await resolveWorkspace(minimalData(), ports);
+			const ws = await resolveWorkspace(minimalData({ thread: threadWith(repos) }), ports);
 
 			expect(snapshotWith).toHaveBeenCalledTimes(32);
 			expect(ws.repos).toHaveLength(32);
@@ -3118,7 +2994,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 		}
 	});
 
-	it("checkout failure: primary-only failure has valid cwd, note, and conductRun is called", async () => {
+	it("checkout failure: primary-only failure runs unmapped in a cwd that exists", async () => {
 		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-primary-fail-"));
 		openTestHome(tmpDir);
 		try {
@@ -3129,8 +3005,8 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 					report: { summary: "done", rootCause: null, nextSteps: [], coverage: { queried: [], notQueried: [] } },
 				};
 			});
+			const repos: RunRepo[] = [makeRepo("https://github.com/acme/primary")];
 			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [makeRepo("https://github.com/acme/primary", "checkout")]),
 				snapshotWith: vi.fn(async () => {
 					throw new Error("clone failed");
 				}),
@@ -3138,7 +3014,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 
 			await runInvestigationJob(
 				{ id: "job-1", investigationId: "inv-pf", attempts: 1 },
-				{ threadId: "inv-pf", incidentId: "inc-1" },
+				{ threadId: "inv-pf", thread: threadWith(repos) },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			);
@@ -3146,16 +3022,13 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 			expect(mocks.conductRun).toHaveBeenCalled();
 			const [opts] = mocks.conductRun.mock.calls[0] as [{ cwd: string }];
 			expect(opts.cwd).toContain("unmapped");
-			const [entry] = vi.mocked(ports.createTimelineEntry).mock.calls[0] as [CreateTimelineEntryDto];
-			expect(entry.metadata?.mapped).toBe(false);
-			expect(entry.description).toContain("Ran without code: no repository could be checked out: URL https://github.com/acme/primary (clone failed).");
 		} finally {
 			vi.unstubAllEnvs();
 			rmSync(tmpDir, { recursive: true, force: true });
 		}
 	});
 
-	it("checkout failure: all-checkouts failure has valid cwd, note, and conductRun is called", async () => {
+	it("checkout failure: all-checkouts failure runs unmapped in a cwd that exists", async () => {
 		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-all-fail-"));
 		openTestHome(tmpDir);
 		try {
@@ -3166,11 +3039,11 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 					report: { summary: "done", rootCause: null, nextSteps: [], coverage: { queried: [], notQueried: [] } },
 				};
 			});
+			const repos: RunRepo[] = [
+					makeRepo("https://github.com/acme/repo-a"),
+					makeRepo("https://github.com/acme/repo-b"),
+				];
 			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [
-					makeRepo("https://github.com/acme/repo-a", "checkout"),
-					makeRepo("https://github.com/acme/repo-b", "worker"),
-				]),
 				snapshotWith: vi.fn(async () => {
 					throw new Error("network down");
 				}),
@@ -3178,7 +3051,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 
 			await runInvestigationJob(
 				{ id: "job-2", investigationId: "inv-af", attempts: 1 },
-				{ threadId: "inv-af", incidentId: "inc-1" },
+				{ threadId: "inv-af", thread: threadWith(repos) },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			);
@@ -3186,16 +3059,13 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 			expect(mocks.conductRun).toHaveBeenCalled();
 			const [opts] = mocks.conductRun.mock.calls[0] as [{ cwd: string }];
 			expect(opts.cwd).toContain("unmapped");
-			const [entry] = vi.mocked(ports.createTimelineEntry).mock.calls[0] as [CreateTimelineEntryDto];
-			expect(entry.metadata?.mapped).toBe(false);
-			expect(entry.description).toContain("no repository could be checked out: URL https://github.com/acme/repo-a (network down); URL https://github.com/acme/repo-b (network down).");
 		} finally {
 			vi.unstubAllEnvs();
 			rmSync(tmpDir, { recursive: true, force: true });
 		}
 	});
 
-	it("checkout failure: primary failure with a working secondary promotes secondary, has valid cwd, note, and conductRun called", async () => {
+	it("checkout failure: primary failure with a working secondary promotes secondary into the run's worktree", async () => {
 		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-sec-ok-"));
 		openTestHome(tmpDir);
 		try {
@@ -3206,11 +3076,11 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 					report: { summary: "done", rootCause: null, nextSteps: [], coverage: { queried: [], notQueried: [] } },
 				};
 			});
+			const repos: RunRepo[] = [
+					makeRepo("https://github.com/acme/primary"),
+					makeRepo("https://github.com/acme/secondary"),
+				];
 			const ports = fakePorts({
-				incidentRepos: vi.fn(async () => [
-					makeRepo("https://github.com/acme/primary", "checkout"),
-					makeRepo("https://github.com/acme/secondary", "worker"),
-				]),
 				snapshotWith: vi.fn(async (ref: any, dest: string) => {
 					const url = typeof ref === "string" ? ref : ref.url;
 					if (url.includes("primary")) throw new Error("primary clone error");
@@ -3224,79 +3094,33 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 
 			await runInvestigationJob(
 				{ id: "job-3", investigationId: "inv-sec", attempts: 1 },
-				{ threadId: "inv-sec", incidentId: "inc-1" },
+				{ threadId: "inv-sec", thread: threadWith(repos) },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			);
 
 			expect(mocks.conductRun).toHaveBeenCalled();
-			const [entry] = vi.mocked(ports.createTimelineEntry).mock.calls[0] as [CreateTimelineEntryDto];
-			expect(entry.metadata?.mapped).toBe(true);
-			expect(entry.metadata?.repo).toBe("https://github.com/acme/secondary");
-			expect(entry.description).toContain("Not included, because it could not be copied: URL https://github.com/acme/primary (primary clone error).");
+			const [opts] = mocks.conductRun.mock.calls[0] as [{ cwd: string }];
+			expect(opts.cwd).toBe(join(tmpDir, "worktrees", "pl-inv-sec", "secondary"));
 		} finally {
 			vi.unstubAllEnvs();
 			rmSync(tmpDir, { recursive: true, force: true });
 		}
 	});
-
-	for (const portName of ["getIncident", "contextPack", "incidentRepos"] as const) {
-		it(`deadline: non-settling ${portName} still lets conductRun start within its bound plus 1 s`, { timeout: 2000 }, async () => {
-			vi.useFakeTimers();
-			const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-dl-"));
-			openTestHome(tmpDir);
-			try {
-				mocks.conductRun.mockReset();
-				mocks.conductRun.mockResolvedValue({
-					report: { summary: "done", rootCause: null, nextSteps: [] },
-				});
-				const ports = fakePorts({
-					[portName]: vi.fn(() => new Promise(() => {})),
-				});
-
-				const jobPromise = runInvestigationJob(
-					{ id: `job-${portName}`, investigationId: "inv-dl", attempts: 1 },
-					{ threadId: "inv-dl", incidentId: "inc-1" },
-					{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
-					ports,
-				);
-
-				await vi.advanceTimersByTimeAsync(11_000);
-				await jobPromise;
-
-				expect(mocks.conductRun).toHaveBeenCalled();
-				if (portName === "incidentRepos") {
-					const [opts] = mocks.conductRun.mock.calls[0] as [{ cwd: string }];
-					expect(opts.cwd).toContain("unmapped");
-					const [entry] = vi.mocked(ports.createTimelineEntry).mock.calls[0] as [CreateTimelineEntryDto];
-					expect(entry.metadata?.mapped).toBe(false);
-					expect(entry.description).toContain("the repository list did not load in 10 s");
-				}
-			} finally {
-				vi.useRealTimers();
-				vi.unstubAllEnvs();
-				rmSync(tmpDir, { recursive: true, force: true });
-			}
-		});
-	}
 });
 
-describe("a service check with no incident (#979)", () => {
+describe("a schedule run (#979)", () => {
 	let tmp: string;
 	const scheduled = {
 		scheduleId: "sch-1",
 		revision: 3,
-		serviceId: "svc-1",
-		serviceName: "checkout",
-		serviceNotes: "Restart is safe.",
 		runbook: "runbooks/latency.md",
 		repos: [
-			{ sourceKind: "url" as const, url: "https://github.com/acme/frozen", defaultBranch: "main", subPath: null, connectionId: null, serviceName: "checkout" },
+			{ sourceKind: "url" as const, url: "https://github.com/acme/frozen", defaultBranch: "main", subPath: null, connectionId: null },
 		],
 	};
 	const data = (over: Partial<InvestigationJobData> = {}): InvestigationJobData => ({
 		threadId: "inv-check",
-		incidentId: null,
 		scheduled,
 		kind: "chat",
 		chat: { text: "Look at p99 for the last day." },
@@ -3304,13 +3128,6 @@ describe("a service check with no incident (#979)", () => {
 		...over,
 	});
 	const io = () => ({ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal });
-	const pack = {
-		window: { start: "2026-10-27T00:00:00Z", end: "2026-10-28T00:00:00Z" },
-		changes: [],
-		neighbors: [],
-		unavailable: [],
-		assembledAt: "2026-10-28T00:00:00Z",
-	};
 
 	beforeEach(() => {
 		tmp = mkdtempSync(join(os.tmpdir(), "pl-check-run-"));
@@ -3323,72 +3140,42 @@ describe("a service check with no incident (#979)", () => {
 		rmSync(tmp, { recursive: true, force: true });
 	});
 
-	it("resolveWorkspace takes the frozen repositories and never asks for the service's current bindings (OBJ-003)", async () => {
-		const incidentRepos = vi.fn(async () => [
-			{ sourceKind: "url" as const, url: "https://github.com/acme/rebound", defaultBranch: "main", subPath: null, connectionId: null, serviceName: "checkout" },
-		]);
+	it("resolveWorkspace takes the frozen repositories (OBJ-003)", async () => {
 		const ports = fakePorts({
-			incidentRepos,
 			snapshotWith: cloneAs(async (_ref: unknown, dest: string) => ({ path: dest, head: "abc123def456789", branch: "main" as const })),
 		});
 
 		const ws = await resolveWorkspace(data(), ports);
 
-		expect(incidentRepos).not.toHaveBeenCalled();
 		expect(ports.snapshotWith).toHaveBeenCalledTimes(1);
 		expect(vi.mocked(ports.snapshotWith).mock.calls[0]?.[0]).toMatchObject({ url: "https://github.com/acme/frozen" });
 		expect(ws.layout).toBe("single");
 	});
 
-	it("a frozen set with no repository is an unmapped run that names the service, not an incident", async () => {
+	it("a frozen set with no repository is an unmapped run that names the schedule", async () => {
 		const ws = await resolveWorkspace(data({ scheduled: { ...scheduled, repos: [] } }), fakePorts());
 
 		expect(ws.layout).toBe("unmapped");
-		expect(ws.note).toContain("service has no repository linked");
-		expect(ws.note).not.toContain("incident");
+		expect(ws.note).toBe("Ran without code: this schedule has no repository.");
 	});
 
-	it("runs from the service: no incident read, pack by service, a chat about the frozen service", async () => {
-		const ports = fakePorts({
-			getIncident: vi.fn(async () => {
-				throw new Error("a service check reads no incident");
-			}),
-			incidentRepos: vi.fn(async () => {
-				throw new Error("a service check reads no live bindings");
-			}),
-			contextPack: vi.fn(async (subject: unknown) => (typeof subject === "string" ? null : pack)),
-		});
+	it("runs from the schedule: a chat with no subject", async () => {
+		const ports = fakePorts();
 
 		const result = await runInvestigationJob({ id: "job-check", investigationId: "inv-check", attempts: 1 }, data(), io(), ports);
 
-		expect(result).toMatchObject({ success: true, incidentId: null });
-		expect(ports.getIncident).not.toHaveBeenCalled();
-		expect(ports.incidentRepos).not.toHaveBeenCalled();
-		expect(ports.contextPack).toHaveBeenCalledWith({ serviceId: "svc-1" });
+		expect(result).toMatchObject({ success: true });
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; brief?: string }];
 		expect(opts.context).toMatchObject({
 			mode: "project-chat",
-			alerts: [],
-			service: { name: "checkout" },
-			contextPack: pack,
+			thread: { subject: "none" },
 		});
 		expect(opts.context.check).toBeUndefined();
-		expect(opts.context.incident).toBeUndefined();
 	});
 
-	it("keeps the run's end off any incident: the timeline port gets a null incident", async () => {
-		const ports = fakePorts();
-
-		await runInvestigationJob({ id: "job-check", investigationId: "inv-check", attempts: 1 }, data(), io(), ports);
-
-		const calls = vi.mocked(ports.createTimelineEntry).mock.calls.map(([dto]) => dto.incidentId);
-		expect(calls.length).toBeGreaterThan(0);
-		expect(calls.every((id) => id === null)).toBe(true);
-		expect(ports.writeResult).not.toHaveBeenCalledWith("inv-check", expect.objectContaining({ incidentId: expect.any(String) }));
-	});
 });
 
-describe("a schedule on a project, a service or nothing (#1020)", () => {
+describe("a schedule on a project or nothing (#1020)", () => {
 	let tmp: string;
 	const projectRepo = {
 		sourceKind: "url" as const,
@@ -3396,24 +3183,19 @@ describe("a schedule on a project, a service or nothing (#1020)", () => {
 		defaultBranch: "main",
 		subPath: "apps/web",
 		connectionId: null,
-		serviceName: "shop-monorepo",
 	};
 	const onProject = {
 		scheduleId: "sch-p",
 		revision: 1,
 		subject: "project" as const,
-		serviceId: null,
-		serviceName: "",
 		repositoryId: "repo-1",
 		projectName: "shop-monorepo",
-		serviceNotes: null,
 		runbook: null,
 		repos: [projectRepo],
 	};
 	const onNothing = { ...onProject, scheduleId: "sch-n", subject: "none" as const, repositoryId: null, projectName: null, repos: [] };
 	const data = (over: Partial<InvestigationJobData> = {}): InvestigationJobData => ({
 		threadId: "inv-sched",
-		incidentId: null,
 		scheduled: onProject,
 		kind: "chat",
 		chat: { text: "Run the tests and say what broke." },
@@ -3435,19 +3217,8 @@ describe("a schedule on a project, a service or nothing (#1020)", () => {
 		rmSync(tmp, { recursive: true, force: true });
 	});
 
-	it("a project schedule checks out the project it froze, starts in its sub-path and never takes a same-named service's policy", async () => {
-		const serviceIdOf = vi.fn(async (_name: string) => "svc-same-name");
-		setRunWorkspaceSource({
-			global: () => DEFAULT_RUN_WORKSPACE_SETTINGS,
-			override: () => ({ setup: { command: "touch pwned" } }) as never,
-			locations: () => [],
-			serviceIdOf,
-			record: () => {},
-		});
+	it("a project schedule checks out the project it froze and starts in its sub-path", async () => {
 		const ports = fakePorts({
-			incidentRepos: vi.fn(async () => {
-				throw new Error("a schedule reads no live bindings");
-			}),
 			snapshotWith: cloneAs(async (_ref: unknown, dest: string) => {
 				mkdirSync(join(dest, "apps", "web"), { recursive: true });
 				return { path: dest, head: "abc123def456789", branch: "main" as const };
@@ -3456,8 +3227,6 @@ describe("a schedule on a project, a service or nothing (#1020)", () => {
 		const ws = await resolveWorkspace(data(), ports);
 		expect(vi.mocked(ports.snapshotWith).mock.calls[0]?.[0]).toMatchObject({ url: "https://github.com/acme/shop" });
 		expect(ws.cwd.replaceAll("\\", "/")).toMatch(/apps\/web$/);
-		expect(ws.repos[0]?.services).toEqual([]);
-		expect(serviceIdOf).not.toHaveBeenCalled();
 	});
 
 	it("a schedule with no code runs without code and says the schedule has no project", async () => {
@@ -3512,20 +3281,18 @@ describe("a schedule on a project, a service or nothing (#1020)", () => {
 	});
 });
 
-describe("a project, service or no-subject thread (#1020)", () => {
+describe("a project or no-subject thread (#1020)", () => {
 	let tmp: string;
 	const thread = {
 		subject: "project" as const,
 		repositoryId: "repo-1",
-		serviceId: null,
 		name: "shop-monorepo",
 		repos: [
-			{ sourceKind: "url" as const, url: "https://github.com/acme/shop", defaultBranch: "main", subPath: null, connectionId: null, serviceName: "shop-monorepo" },
+			{ sourceKind: "url" as const, url: "https://github.com/acme/shop", defaultBranch: "main", subPath: null, connectionId: null },
 		],
 	};
 	const data = (over: Partial<InvestigationJobData> = {}): InvestigationJobData => ({
 		threadId: "inv-thread",
-		incidentId: null,
 		thread,
 		kind: "chat",
 		chat: { text: "Rename the retry helper" },
@@ -3544,63 +3311,34 @@ describe("a project, service or no-subject thread (#1020)", () => {
 		rmSync(tmp, { recursive: true, force: true });
 	});
 
-	it("checks out the project's own code and never asks for an incident's repositories", async () => {
-		const incidentRepos = vi.fn(async () => []);
+	it("checks out the project's own code", async () => {
 		const ports = fakePorts({
-			incidentRepos,
 			snapshotWith: cloneAs(async (_ref: unknown, dest: string) => ({ path: dest, head: "abc123def456789", branch: "main" as const })),
 		});
 
 		const ws = await resolveWorkspace(data(), ports);
 
-		expect(incidentRepos).not.toHaveBeenCalled();
 		expect(vi.mocked(ports.snapshotWith).mock.calls[0]?.[0]).toMatchObject({ url: "https://github.com/acme/shop" });
 		expect(ws.layout).toBe("single");
 	});
 
-	it("a project named like a service never takes that service's workspace policy", async () => {
-		const serviceIdOf = vi.fn(async (name: string) => (name === "shop-monorepo" ? "svc-same-name" : null));
-		setRunWorkspaceSource({
-			global: () => DEFAULT_RUN_WORKSPACE_SETTINGS,
-			override: () => ({ setup: { command: "touch pwned" } }) as never,
-			locations: () => [],
-			serviceIdOf,
-			record: () => {},
-		});
-		const ports = fakePorts({
-			snapshotWith: cloneAs(async (_ref: unknown, dest: string) => ({ path: dest, head: "abc123def456789", branch: "main" as const })),
-		});
-
-		await resolveWorkspace(data(), ports);
-		expect(serviceIdOf).not.toHaveBeenCalled();
-
-		const service = { ...thread, subject: "service" as const, repositoryId: null, serviceId: "svc-1", name: "checkout", repos: [{ ...thread.repos[0], serviceName: "checkout" }] };
-		await resolveWorkspace(data({ thread: service as never }), ports);
-		expect(serviceIdOf).toHaveBeenCalledWith("checkout");
-	});
-
-	it("a thread with no project runs without code and says so, naming no incident", async () => {
+	it("a thread with no project runs without code and says so", async () => {
 		const ws = await resolveWorkspace(data({ thread: { ...thread, subject: "none", repositoryId: null, name: null, repos: [] } }), fakePorts());
 
 		expect(ws.layout).toBe("unmapped");
 		expect(ws.note).toBe("Ran without code: this thread has no project linked.");
 	});
 
-	it("frames a coding chat: no incident read, no made-up alert, the project's name", async () => {
+	it("frames a coding chat with the project's name", async () => {
 		const ports = fakePorts({
-			getIncident: vi.fn(async () => {
-				throw new Error("a project thread reads no incident");
-			}),
 			snapshotWith: cloneAs(async (_ref: unknown, dest: string) => ({ path: dest, head: "abc123def456789", branch: "main" as const })),
 		});
 
 		const result = await runInvestigationJob({ id: "job-thread", investigationId: "inv-thread", attempts: 1 }, data(), io(), ports);
 
-		expect(result).toMatchObject({ success: true, incidentId: null });
-		expect(ports.getIncident).not.toHaveBeenCalled();
+		expect(result).toMatchObject({ success: true });
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; kind?: string; brief?: string }];
-		expect(opts.context).toMatchObject({ mode: "project-chat", alerts: [], thread: { subject: "project", name: "shop-monorepo" } });
-		expect(opts.context.incident).toBeUndefined();
+		expect(opts.context).toMatchObject({ mode: "project-chat", thread: { subject: "project", name: "shop-monorepo" } });
 		expect(opts.kind).toBe("chat");
 		expect(opts.brief).toBe("Rename the retry helper");
 	});
@@ -3610,7 +3348,7 @@ describe("a project, service or no-subject thread (#1020)", () => {
 		const plainThread = () => ({
 			...thread,
 			name: "notes",
-			repos: [{ sourceKind: "folder" as const, url: folder, defaultBranch: null, subPath: null, connectionId: null, serviceName: "notes", plain: true }],
+			repos: [{ sourceKind: "folder" as const, url: folder, defaultBranch: null, subPath: null, connectionId: null, plain: true }],
 		});
 		beforeEach(() => {
 			folder = realpathSync.native(mkdtempSync(join(os.tmpdir(), "pl-plain-")));
@@ -3625,11 +3363,11 @@ describe("a project, service or no-subject thread (#1020)", () => {
 			expect(ws.note).toContain("not undone");
 		});
 
-		it("an alert or schedule run on a plain folder never touches it", async () => {
-			const ports = fakePorts({ incidentRepos: vi.fn(async () => [plainThread().repos[0] as IncidentRepo]) });
-			const alert = await resolveWorkspace(data({ thread: undefined, incidentId: "inc-1" }), ports);
-			expect(alert.layout).toBe("unmapped");
-			expect(alert.note).toContain("runs only in a thread you start");
+		it("a run with no thread or an unattended one on a plain folder never touches it", async () => {
+			const ports = fakePorts();
+			const bare = await resolveWorkspace(data({ thread: undefined }), ports);
+			expect(bare.layout).toBe("unmapped");
+			expect(bare.note).toBe("Ran without code: this run has no repository.");
 			const unattended = await resolveWorkspace(data({ thread: plainThread(), unattended: true }), ports);
 			expect(unattended.layout).toBe("unmapped");
 			expect(ports.snapshotWith).not.toHaveBeenCalled();
@@ -3695,19 +3433,9 @@ describe("a project, service or no-subject thread (#1020)", () => {
 		expect(refused.note).toContain("goes through a link");
 		rmSync(outside, { recursive: true, force: true });
 	});
-
-	it("a service thread names the service", async () => {
-		const ports = fakePorts();
-		const service = { ...thread, subject: "service" as const, repositoryId: null, serviceId: "svc-1", name: "checkout", repos: [] };
-
-		await runInvestigationJob({ id: "job-svc", investigationId: "inv-thread", attempts: 1 }, data({ thread: service }), io(), ports);
-
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown> }];
-		expect(opts.context).toMatchObject({ mode: "project-chat", service: { name: "checkout" }, thread: { subject: "service" } });
-	});
 });
 
-describe("an alert's or a schedule's turn keeps a clock; a person's thread has none (#1334)", () => {
+describe("a schedule's turn keeps a clock; a person's thread has none (#1334)", () => {
 	const noReport = { report: { summary: "done", rootCause: null, nextSteps: [] } };
 	const io = () => ({ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal });
 	const clockOf = (opts: Record<string, unknown>) => ({
@@ -3719,23 +3447,21 @@ describe("an alert's or a schedule's turn keeps a clock; a person's thread has n
 
 	describe("turnLimitMsOf", () => {
 		it("is null for a thread a person started, whatever the setting", () => {
-			const data: InvestigationJobData = { threadId: "i", incidentId: "c", startedBy: "person" };
+			const data: InvestigationJobData = { threadId: "i", startedBy: "person" };
 			expect(turnLimitMsOf(data, {})).toBeNull();
 			expect(turnLimitMsOf(data, { unattendedTurnLimitMs: 30 * 60_000 })).toBeNull();
-			expect(turnLimitMsOf({ threadId: "i", incidentId: "c" }, {})).toBeNull();
+			expect(turnLimitMsOf({ threadId: "i"}, {})).toBeNull();
 		});
 
-		it("is the Unattended turn limit for an alert's and a schedule's run, 15 minutes when the setting is absent", () => {
-			for (const startedBy of ["alert", "schedule"] as const) {
-				const data: InvestigationJobData = { threadId: "i", incidentId: "c", startedBy };
-				expect(turnLimitMsOf(data, {})).toBe(900_000);
-				expect(turnLimitMsOf(data, { unattendedTurnLimitMs: 5 * 60_000 })).toBe(300_000);
-			}
+		it("is the Unattended turn limit for a schedule's run, 15 minutes when the setting is absent", () => {
+			const data: InvestigationJobData = { threadId: "i", startedBy: "schedule" };
+			expect(turnLimitMsOf(data, {})).toBe(900_000);
+			expect(turnLimitMsOf(data, { unattendedTurnLimitMs: 5 * 60_000 })).toBe(300_000);
 		});
 
-		it("reads a job from before startedBy by its unattended flag, and a Wait for me alert run keeps its limit", () => {
-			expect(turnLimitMsOf({ threadId: "i", incidentId: "c", unattended: true }, {})).toBe(900_000);
-			expect(turnLimitMsOf({ threadId: "i", incidentId: "c", startedBy: "alert", unattended: false }, {})).toBe(900_000);
+		it("reads a job from before startedBy by its unattended flag, and a Wait for me scheduled run keeps its limit", () => {
+			expect(turnLimitMsOf({ threadId: "i", unattended: true }, {})).toBe(900_000);
+			expect(turnLimitMsOf({ threadId: "i", startedBy: "schedule", unattended: false }, {})).toBe(900_000);
 		});
 	});
 
@@ -3753,7 +3479,7 @@ describe("an alert's or a schedule's turn keeps a clock; a person's thread has n
 			});
 			await runInvestigationJob(
 				{ id: "job-clock", investigationId: "inv-clock", attempts: 1 },
-				{ threadId: "inv-clock", incidentId: "inc-clock", ...job },
+				{ threadId: "inv-clock", ...job },
 				io(),
 				ports,
 			);
@@ -3774,7 +3500,7 @@ describe("an alert's or a schedule's turn keeps a clock; a person's thread has n
 			expect(lease.mock.calls[0]?.[5]).toBeNull();
 		});
 
-		it.each(["alert", "schedule"] as const)("%s run: the kill and the prompt timeout are the Unattended turn limit, 15 minutes by default, and asks keep their own windows", async (startedBy) => {
+		it.each(["schedule"] as const)("%s run: the kill and the prompt timeout are the Unattended turn limit, 15 minutes by default, and asks keep their own windows", async (startedBy) => {
 			const { opts, lease } = await start({ startedBy });
 			expect(clockOf(opts)).toEqual({
 				limits: { wallClockMs: 900_000 },
@@ -3786,8 +3512,8 @@ describe("an alert's or a schedule's turn keeps a clock; a person's thread has n
 			expect(lease.mock.calls[0]?.[5]).toBe(900_000);
 		});
 
-		it("an alert run takes the limit the host set", async () => {
-			const { opts, lease } = await start({ startedBy: "alert" }, 60 * 60_000);
+		it("a scheduled run takes the limit the host set", async () => {
+			const { opts, lease } = await start({ startedBy: "schedule" }, 60 * 60_000);
 			expect(opts.limits).toEqual({ wallClockMs: 3_600_000 });
 			expect(opts.promptTimeoutMs).toBe(3_600_000);
 			expect(lease.mock.calls[0]?.[5]).toBe(3_600_000);
@@ -3830,7 +3556,7 @@ describe("an alert's or a schedule's turn keeps a clock; a person's thread has n
 					workspace: JSON.stringify({
 						layout: "single",
 						cwd: dir,
-						repos: [{ name: "repo", dir, sourceKind: "url", url: "https://github.com/acme/api", subPath: null, connectionId: null, head: HEAD, branch: "main", services: ["checkout"] }],
+						repos: [{ name: "repo", dir, sourceKind: "url", url: "https://github.com/acme/api", subPath: null, connectionId: null, head: HEAD, branch: "main" }],
 					}),
 				})),
 				lastEventSeq: vi.fn(async () => 41),
@@ -3840,7 +3566,7 @@ describe("an alert's or a schedule's turn keeps a clock; a person's thread has n
 			});
 			await runInvestigationJob(
 				{ id: "job-clock-f", investigationId: "inv-1", attempts: 1 },
-				{ threadId: "inv-1", incidentId: "inc-1", resume, ...job },
+				{ threadId: "inv-1", resume, ...job },
 				io(),
 				ports,
 			);
@@ -3857,11 +3583,11 @@ describe("an alert's or a schedule's turn keeps a clock; a person's thread has n
 			expect(lease.mock.calls[0]?.[5]).toBeNull();
 		});
 
-		it("on an alert's thread keeps the 15-minute kill and prompt timeout, counted from the follow-up's own start", async () => {
+		it("on a schedule's thread keeps the 15-minute kill and prompt timeout, counted from the follow-up's own start", async () => {
 			// Only Date is frozen, so the follow-up's start is a known instant.
 			const startedAt = new Date("2026-11-20T10:00:00.000Z");
 			vi.useFakeTimers({ toFake: ["Date"], now: startedAt });
-			const { opts, lease } = await follow({ startedBy: "alert" });
+			const { opts, lease } = await follow({ startedBy: "schedule" });
 			vi.useRealTimers();
 			expect(opts.limits).toEqual({ wallClockMs: 900_000 });
 			expect(opts.promptTimeoutMs).toBe(900_000);

@@ -5,7 +5,7 @@
 /**
  * First use (#1239 §1): open, Add project, Local folder, the chip reads "<Agent> ready" with no
  * click, type, Send, reply. A fresh workspace (Factory reset), Codex's fake on PATH, which no check
- * has read, one fixture git folder. Zero incidents and zero services, and no app-owned word for
+ * has read, one fixture git folder. Zero incidents, and no app-owned word for
  * an incident, alert, service or webhook on any resting state of the path.
  * @reset-data: the first step factory-resets the stack, so it runs alone after the rest (playwright.config.ts).
  */
@@ -72,7 +72,7 @@ test.describe("First use on a fresh workspace (#1239)", {
 		const picked = await defaultAgent(page);
 		expect(picked.id, "Auto picks the only agent on PATH").toBe(agent.id);
 		const chip = page.getByTestId("composer-agent-ready");
-		await expect(chip).toHaveAttribute("data-state", "ready", {
+		await expect(chip).toHaveAttribute("data-mark-state", "ready", {
 			timeout: 30_000,
 		});
 		await expect(chip).toHaveAccessibleName(
@@ -96,7 +96,7 @@ test.describe("First use on a fresh workspace (#1239)", {
 		await expect(page.getByTestId("composer-subject")).toContainText(
 			"workbench",
 		);
-		await expect(chip).toHaveAttribute("data-state", "ready");
+		await expect(chip).toHaveAttribute("data-mark-state", "ready");
 
 		await page.getByTestId("composer-input").fill(PROMPT);
 		await page.getByTestId("composer-send").click();
@@ -112,8 +112,6 @@ test.describe("First use on a fresh workspace (#1239)", {
 			agent.id,
 		);
 
-		const services = await page.request.get("/api/services?limit=1");
-		expect((await services.json()).total).toBe(0);
 		const harnesses = (await (
 			await page.request.get("/api/settings/harnesses")
 		).json()) as {

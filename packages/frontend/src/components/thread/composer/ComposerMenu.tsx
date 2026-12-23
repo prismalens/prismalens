@@ -9,7 +9,6 @@ import type {
 } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import {
-	Bell,
 	CircleDot,
 	Clock,
 	FileText,
@@ -21,8 +20,6 @@ import {
 	MessageSquareText,
 	Package,
 	Paperclip,
-	Server,
-	Siren,
 	SquareSlash,
 } from "lucide-react";
 import { Status } from "@/components/kit/Status";
@@ -99,11 +96,10 @@ const RECENT_ROWS = 8;
 const WORK_ORDER: Partial<Record<ReferenceHit["ref"]["kind"], number>> = {
 	pull_request: 0,
 	issue: 1,
-	incident: 2,
-	thread: 3,
-	message: 4,
+	thread: 2,
+	message: 3,
 };
-const workFirst = (h: ReferenceHit) => WORK_ORDER[h.ref.kind] ?? 5;
+const workFirst = (h: ReferenceHit) => WORK_ORDER[h.ref.kind] ?? 4;
 
 /** The rows in keyboard order, across groups. */
 export const menuRows = (groups: readonly MenuGroup[]) =>
@@ -122,16 +118,13 @@ export const optionId = (i: number) => `composer-menu-option-${i}`;
 const KIND_ICON: Record<ReferenceHit["ref"]["kind"], LucideIcon> = {
 	file: FileText,
 	folder: Folder,
-	service: Server,
 	project: FolderGit2,
 	attachment: Paperclip,
 	artifact: Package,
 	thread: MessageSquare,
-	incident: Siren,
 	schedule: Clock,
 	pull_request: GitPullRequest,
 	issue: CircleDot,
-	alert: Bell,
 	command: SquareSlash,
 	message: MessageSquareText,
 };

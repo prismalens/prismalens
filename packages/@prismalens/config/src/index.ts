@@ -73,6 +73,7 @@ export {
 	installedService,
 	LAUNCHD_LABEL,
 	parseServiceUnit,
+	readWindowsUnit,
 	type ServiceManagerKind,
 	SYSTEMD_UNIT_NAME,
 	serviceManagerKind,
@@ -92,7 +93,6 @@ export {
 	runDiagnostics,
 	serviceCheck,
 	type VersionRun,
-	WINDOWS_START_AT_LOGIN,
 	workspaceCheck,
 } from "./utils/diagnostics.js";
 export { SECRET_DIRECTORY_PREFIX } from "./utils/home-clean.js";
@@ -137,6 +137,7 @@ export {
 export {
 	BACKUPS_DIR,
 	backupsNewestFirst,
+	capServiceLog,
 	cleanHome,
 	DATABASE_FILE,
 	deleteRunData,
@@ -145,6 +146,7 @@ export {
 	type RunClass,
 	retainHomeFiles,
 	SERVICE_LOG_CAP,
+	STAGED_RESTORE_FILE,
 	UPDATE_PATHS,
 } from "./utils/home-tree.js";
 export {
@@ -354,3 +356,27 @@ export type EnvironmentVariables = z.infer<typeof baseConfigSchema>;
 export function resetConfig(): void {
 	_config = null;
 }
+export {
+	askSupervisor,
+	endTaskByName,
+	missingProgram,
+	parseWindowsUnit,
+	pipeProof,
+	proofMatches,
+	querySupervisor,
+	reinstallCommand,
+	removeTask,
+	renderTaskEnv,
+	restartTask,
+	type SupervisorReply,
+	type SupervisorStatus,
+	servicePipe,
+	startTask,
+	stopTask,
+	system32,
+	TASK_RETRY_MINUTES,
+	type TaskDeps,
+	taskState,
+	type WindowsServiceUnit,
+	writeTaskFiles,
+} from "./utils/windows-service.js";

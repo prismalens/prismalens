@@ -1,0 +1,16 @@
+- heading "One repository's own commands over the project's" [level=2]
+- text: Setup command From project Runs in the new workspace before the agent starts. Cancelled after 5 minutes with no output.
+- textbox "Setup command on macOS and Linux":
+  - /placeholder: macOS and Linux, e.g. pnpm install
+- textbox "Setup command on Windows":
+  - /placeholder: Windows, e.g. pnpm install
+- text: /Teardown command From project Runs before a workspace is removed, for \d+ seconds at most\. Changes are checked again after it\./
+- textbox "Teardown command on macOS and Linux":
+  - /placeholder: macOS and Linux, e.g. pnpm install
+- textbox "Teardown command on Windows":
+  - /placeholder: Windows, e.g. pnpm install
+- text: "Files to copy in Repository override. Project: None Paths from the top of your folder, such as ignored .env files, copied into each workspace. A git URL has no folder to copy from."
+- button "Reset"
+- textbox "Files to copy in":
+  - /placeholder: ".env\nconfig/local.json"
+  - text: .env

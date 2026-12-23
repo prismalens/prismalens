@@ -40,6 +40,8 @@ describe("code-host registry", () => {
 	});
 });
 
+const SINCE = new Date("2026-11-01T00:00:00.000Z");
+
 describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (adapter) => {
 	const fixture = CONTRACT_FIXTURES[adapter.kind];
 
@@ -86,7 +88,7 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 	it("reads review threads returning expected ids and resolved flags", async () => {
 		const host = fakeHost(fixture.routes());
 		const client = req(host.impl, fixture.apiBase);
-		const threads = await adapter.readReviewThreads(
+		const { threads } = await adapter.readReviewThreads(
 			client,
 			fixture.repo,
 			fixture.number,
@@ -161,12 +163,12 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 	it("finds change request by branch returning expected URL and returns null on 404", async () => {
 		const host = fakeHost(fixture.routes());
 		const client = req(host.impl, fixture.apiBase);
-		const url = await adapter.findByBranch(client, fixture.repo, fixture.branch);
+		const url = await adapter.findByBranch(client, fixture.repo, fixture.branch, SINCE);
 		expect(url).toBe(fixture.findByBranchUrl);
 
 		const notFoundHost = fakeHost({});
 		const notFoundClient = req(notFoundHost.impl, fixture.apiBase);
-		const notFound = await adapter.findByBranch(notFoundClient, fixture.repo, fixture.branch);
+		const notFound = await adapter.findByBranch(notFoundClient, fixture.repo, fixture.branch, SINCE);
 		expect(notFound).toBeNull();
 	});
 
@@ -375,7 +377,7 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 	it("reads review threads including reply count and latest response details", async () => {
 		const host = fakeHost(fixture.threadedReviewRoutes);
 		const client = req(host.impl, fixture.apiBase);
-		const threads = await adapter.readReviewThreads(
+		const { threads } = await adapter.readReviewThreads(
 			client,
 			fixture.repo,
 			fixture.number,
@@ -407,7 +409,7 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 		async () => {
 			const host = fakeHost(fixture.routes());
 			const client = req(host.impl, fixture.apiBase);
-			await adapter.findByBranch(client, fixture.repo, fixture.branch);
+			await adapter.findByBranch(client, fixture.repo, fixture.branch, SINCE);
 			const lookup = new URL(host.calls[0]!.url);
 			expect(lookup.origin + lookup.pathname).toBe(
 				"https://api.bitbucket.org/2.0/repositories/team/repo/pullrequests",
@@ -637,7 +639,7 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 				},
 			});
 			const client = req(host.impl, enterpriseBase);
-			const threads = await adapter.readReviewThreads(
+			const { threads } = await adapter.readReviewThreads(
 				client,
 				fixture.repo,
 				fixture.number,
@@ -886,7 +888,7 @@ describe("Bitbucket Cloud reads", () => {
 				},
 			},
 		});
-		const threads = await bitbucket.readReviewThreads(
+		const { threads } = await bitbucket.readReviewThreads(
 			req(host.impl, bitbucket.apiBase("bitbucket.org")),
 			"team/repo",
 			12,

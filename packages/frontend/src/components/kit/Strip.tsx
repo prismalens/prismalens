@@ -53,7 +53,7 @@ export function Strip({
 				<Hint label={title ?? head} when={!!title}>
 					<span
 						className={cn(
-							"shrink-0 font-semibold",
+							"min-w-0 font-semibold [overflow-wrap:anywhere]",
 							status ? STATUS_DEFS[status].icon : "text-text-1",
 						)}
 						data-testid={testId && `${testId}-head`}

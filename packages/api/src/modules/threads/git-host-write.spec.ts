@@ -179,6 +179,20 @@ describe("openRequest on GitHub", () => {
 		expect(err.message).toBe(message);
 	});
 
+	const SECONDARY =
+		"You have exceeded a secondary rate limit. Please wait a few minutes before you try again.";
+
+	it.each([
+		["a secondary rate limit", SECONDARY, undefined, GitActionError, "Host rate limit reached. Retry in 60 seconds."],
+		["a secondary rate limit with retry-after", SECONDARY, { "retry-after": "30" }, GitActionError, "Host rate limit reached. Retry in 30 seconds."],
+		["a permission refusal", "Resource not accessible by personal access token", undefined, WriteDenied, ""],
+	])("reads a 403 for %s by its message", async (_name, said, headers, cls, message) => {
+		fetchMock.mockResolvedValueOnce(json({ message: said }, 403, headers));
+		const err = await openRequest(URL_, input(), credential()).catch((e) => e);
+		expect(err.constructor).toBe(cls);
+		expect(err.message).toBe(message);
+	});
+
 	it("surfaces a create failure after a clean lookup", async () => {
 		fetchMock.mockResolvedValueOnce(json([])).mockResolvedValueOnce(new Response("x", { status: 422 }));
 		await expect(openRequest(URL_, input(), credential())).rejects.toThrow(

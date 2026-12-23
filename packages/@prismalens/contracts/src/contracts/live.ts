@@ -14,8 +14,6 @@ import { lazySchema } from "../lazy-schema.js";
 export const LIVE_CURSOR_HEADER = "x-pl-live-cursor";
 
 export const LIVE_TOPICS = [
-	"incidents",
-	"alerts",
 	"investigations",
 	"schedules",
 	/** An agent's event: the thread list's previews and activity moved (#1020). */

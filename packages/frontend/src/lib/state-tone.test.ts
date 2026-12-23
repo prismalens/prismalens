@@ -3,10 +3,8 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	alertStatusTone,
 	evidenceStatusTone,
 	hypothesisStatusTone,
-	incidentStatusTone,
 	priorityTone,
 	recommendationPriorityTone,
 	runStateTone,
@@ -16,14 +14,6 @@ import {
 
 // The look ruling's §1.3 table, row by row: one status, one colour.
 describe("state tone map", () => {
-	it("incidents: triggered is danger, being worked neutral, cleared ok, closed quiet", () => {
-		expect(incidentStatusTone("triggered")).toBe("danger");
-		for (const s of ["investigating", "identified", "monitoring"])
-			expect(incidentStatusTone(s)).toBe("neutral");
-		expect(incidentStatusTone("resolved")).toBe("ok");
-		expect(incidentStatusTone("closed")).toBe("quiet");
-	});
-
 	it("runs: live states live, a stop neutral, failed danger, done ok", () => {
 		for (const s of ["starting", "working", "stopping"] as const)
 			expect(runStateTone(s)).toBe("live");
@@ -40,13 +30,6 @@ describe("state tone map", () => {
 		expect(runStatusTone("pending")).toBe("neutral");
 	});
 
-	it("alerts: firing danger, acknowledged and correlated neutral, cleared ok, suppressed quiet", () => {
-		expect(alertStatusTone("triggered")).toBe("danger");
-		expect(alertStatusTone("acknowledged")).toBe("neutral");
-		expect(alertStatusTone("correlated")).toBe("neutral");
-		expect(alertStatusTone("resolved")).toBe("ok");
-		expect(alertStatusTone("suppressed")).toBe("quiet");
-	});
 
 	it("confidence: confirmed ok, likely accent, unconfirmed warn", () => {
 		expect(hypothesisStatusTone("confirmed")).toBe("ok");

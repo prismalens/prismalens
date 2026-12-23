@@ -12,6 +12,7 @@ import {
 } from "@prismalens/config/harness";
 import { z } from "zod";
 import { AgentInstanceIdSchema } from "./agent-instance.js";
+import { BLOCKED_MODES } from "./provider-failure-values.js";
 import { MODEL_LABELS, UNATTENDED_TURN_MINUTES } from "./settings-values.js";
 import { SubagentLimitSchema, SubagentsOnStopSchema } from "./subagents.js";
 
@@ -215,6 +216,7 @@ const AgentReadinessSchema = /* @__PURE__ */ lazySchema(() =>
 			"unchecked",
 			"sign-in-needed",
 			"login-unread",
+			"account-stopped",
 			"failed",
 			"incompatible",
 		]),
@@ -222,6 +224,15 @@ const AgentReadinessSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type AgentReadiness = z.infer<typeof AgentReadinessSchema>;
+
+/** A provider account that stopped an agent's last run, until a run on it succeeds or a person checks the agent. */
+export const AccountStopSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** The provider on a multi-provider agent; null is the agent's only account. */
+		provider: z.string().nullable(),
+		mode: z.enum(BLOCKED_MODES),
+	}),
+);
 
 export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -264,6 +275,7 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 		providerSignIn: z
 			.enum(["signed-in", "signed-out", "unchecked", "na"])
 			.optional(),
+		accountStops: z.array(AccountStopSchema).optional(),
 		/** Turned off in Settings: auto and new runs skip it (#1171). */
 		off: z.boolean().optional(),
 		/** Put through Add agent without passing; listed so it can be signed in (#1171). */
@@ -309,6 +321,8 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 			 */
 			state: z.enum(["unknown", "empty", "stale", "confirmed"]).optional(),
 			asOf: z.string(),
+			/** Why the agent's own list may not be what its endpoint serves, e.g. the endpoint did not answer. */
+			note: z.string().optional(),
 			entries: z.array(
 				z.object({
 					id: z.string(),
@@ -705,6 +719,7 @@ export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 		localDefault: HarnessStatusSchema.shape.localDefault,
 		models: HarnessStatusSchema.shape.models.optional(),
 		checking: HarnessStatusSchema.shape.checking,
+		accountStops: HarnessStatusSchema.shape.accountStops,
 		envModel: HarnessStatusSchema.shape.envModel.optional(),
 		/** Its own login and sign-out, staged in the terminal against its home; null when the agent has none. */
 		signIn: z.object({ command: z.string() }).nullable().optional(),
@@ -718,6 +733,8 @@ export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 		note: z.string().nullable().optional(),
 		/** Why it cannot run on the version last checked; null when it can. */
 		versionRefusal: z.string().nullable().optional(),
+		/** The start of the vendor keychain entry name that may hold its token on this computer; removing the login leaves it. */
+		keychain: z.string().nullable().optional(),
 	}),
 );
 export type AgentInstance = z.infer<typeof AgentInstanceSchema>;
@@ -828,7 +845,6 @@ export const InvestigationTriggerTypeSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum([
 		"manual", // User clicks "Investigate" button
 		"auto_critical", // Auto-triggered for critical severity
-		"auto_tier", // Auto-triggered based on service tier
 		"alert_threshold", // Auto-triggered when alert count exceeds threshold
 		"scheduled", // Auto-triggered for stale incidents
 		"re_trigger", // A refire reopened the incident (#673 w25)
@@ -1017,6 +1033,10 @@ export const UpdateInstallAvailabilitySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		available: z.boolean(),
 		blockedBy: z.enum(UPDATE_INSTALL_BLOCKERS).optional(),
+		/** Turns running now: Install then asks to wait for them or stop them (now-rulings RUNSURVIVE1). */
+		liveTurns: z.number().int().positive().optional(),
+		/** The version Install when idle holds for the turns to end. */
+		idleFor: z.string().optional(),
 	}),
 );
 export type UpdateInstallAvailability = z.infer<
@@ -1175,6 +1195,8 @@ export const InstallUpdateInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** The version the card offered; refused when the check now says otherwise. */
 		version: z.string().regex(/^\d+\.\d+\.\d+$/),
+		/** With turns running: install once they end, or stop them (each can continue once after the restart). */
+		whenBusy: z.enum(["idle", "stop"]).optional(),
 	}),
 );
 

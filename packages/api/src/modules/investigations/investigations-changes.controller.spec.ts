@@ -35,7 +35,6 @@ const WORKSPACE = {
 			connectionId: null,
 			head: "a".repeat(40),
 			branch: "prismalens/shop-r1",
-			services: [],
 		},
 	],
 };

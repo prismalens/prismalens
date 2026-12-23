@@ -32,6 +32,9 @@ import {
 import {
 	ACCESS_LEVELS,
 	type AccessLevel,
+	type AccountStop,
+	accountProvider,
+	accountStopFor,
 	agentCommand,
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
@@ -98,6 +101,7 @@ import { CredentialsService } from "../../modules/integrations/crypto/credential
 import { redactAddress } from "../../modules/integrations/source-query.js";
 import * as clock from "../clock.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { accountStopsOf, hostKeyOf, sharedStop } from "./account-stops.js";
 import { modelConfigPaths } from "./agent-config.js";
 import { AgentInstallService } from "./agent-install.service.js";
 import {
@@ -107,6 +111,7 @@ import {
 	type ResolvedInstance,
 } from "./agent-instance.service.js";
 import {
+	accountKey,
 	agentPair,
 	agentReadiness,
 	checkInputs,
@@ -738,10 +743,14 @@ export class HarnessService implements OnApplicationBootstrap {
 	private lastSettings: LaunchSettings = { harness: "auto" };
 	/** The last HARNESS_ENV read, ciphertext only, for the runtime key. */
 	private lastStored: Partial<Record<HarnessId, Record<string, string>>> = {};
+	/** By instance key, when Settings last changed which account the login bills. */
+	private readonly accountSince = new Map<string, Date>();
 	/** Moves on each committed settings write: a read begun before it must not overwrite the cache after it. */
 	private cacheEpoch = 0;
 	/** Per instance key, the last probe start number handed out (#1171). */
 	private readonly started = new Map<string, number>();
+	/** Removed logins: a check already running for one never publishes. Ids are never reused. */
+	private readonly removed = new Set<string>();
 	/** HARNESS_CHECKS writes, one at a time; each writes the maps as they are then. */
 	private persisting: Promise<void> = Promise.resolve();
 	private settingsWrites: Promise<void> = Promise.resolve();
@@ -803,7 +812,9 @@ export class HarnessService implements OnApplicationBootstrap {
 			...(s.binaryPaths ? { binaryPaths: s.binaryPaths } : {}),
 			localAgent: s.localAgent ?? null,
 			isRunnable: (id) => !off.has(id) && this.checkPasses(id),
-			isSignedIn: (id) => this.providerKnown(id, s.models?.[id]),
+			isSignedIn: (id) =>
+				this.providerKnown(id, s.models?.[id]) &&
+				!this.isStopped(id, s.models?.[id]),
 			...(personStarted
 				? { readiness: (id: HarnessId) => this.readinessOf(id, s.models?.[id]) }
 				: {}),
@@ -813,6 +824,7 @@ export class HarnessService implements OnApplicationBootstrap {
 	/** Where a person-started Auto run ranks `id`, read against the model it would run. */
 	private readinessOf(id: HarnessId, model: string | undefined): AutoReadiness {
 		const c = this.models.checked(id);
+		if (this.isStopped(id, model)) return "account-stopped";
 		if (c?.outcome !== "answers-acp") return "unchecked";
 		const state = providerSignIn(id, c, model ?? this.runModelOf(id));
 		if (state === "signed-out") return "signed-out";
@@ -845,6 +857,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			const isolated = [
 				...Object.keys(snapshot.agents),
 				...Object.keys(snapshot.modelOptions ?? {}),
+				...Object.keys(snapshot.accountStops ?? {}),
 			].some((key) => !HARNESS_IDS.includes(key as HarnessId));
 			const live = new Map(
 				(isolated ? await this.instances.list() : []).map((i) => [
@@ -852,12 +865,23 @@ export class HarnessService implements OnApplicationBootstrap {
 					{ key: i.id, harness: i.harness, id: i.id, home: i.home },
 				]),
 			);
-			this.models.restore(snapshot, (key) => {
-				const inst = HARNESS_IDS.includes(key as HarnessId)
+			const instOf = (key: string) =>
+				HARNESS_IDS.includes(key as HarnessId)
 					? externalInstance(key as HarnessId)
 					: live.get(key);
-				return inst ? this.runtimeKey(inst) : null;
-			});
+			this.models.restore(
+				snapshot,
+				(key) => {
+					const inst = instOf(key);
+					return inst ? this.runtimeKey(inst) : null;
+				},
+				(key) => {
+					const inst = instOf(key);
+					return inst
+						? accountKey(inst, this.lastSettings, this.lastStored)
+						: null;
+				},
+			);
 		} catch (err) {
 			this.logger.warn(
 				`${CHECKS_KEY} unreadable, checks start empty: ${(err as Error).message}`,
@@ -896,13 +920,72 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	/** The model a run on `id` takes when none is starred or asked: one whose provider is signed in. */
 	runModelOf(id: HarnessId): string | null {
-		return this.models.runModel(id);
+		return this.models.runModel(id, id, this.accountStops(id));
+	}
+
+	/**
+	 * The provider accounts that stopped `id`'s last run on them: its own, and on the person's own
+	 * login those of an agent billing the same host env key.
+	 */
+	accountStops(id: HarnessId, key: string = id): AccountStop[] {
+		return accountStopsOf(this.models.accountStops(), id, key, this.savedNames);
+	}
+
+	private get savedNames() {
+		return this.lastSettings.envNames ?? {};
+	}
+
+	private isStopped(id: HarnessId, model: string | undefined): boolean {
+		return !!accountStopFor(
+			id,
+			this.accountStops(id),
+			model ?? this.runModelOf(id),
+		);
+	}
+
+	/** A run ended: a stop on its provider account is kept, and a success clears one. */
+	async noteAccount(
+		run: {
+			harness: HarnessId;
+			instance?: string | null;
+			model: string | null;
+			/** When its session opened: one older than the login's account says nothing about it. */
+			openedAt?: Date | null;
+		},
+		mode: AccountStop["mode"] | null,
+	): Promise<void> {
+		const settings = await this.launchSettings();
+		const inst = await this.instances.resolve(run);
+		const { key } = inst;
+		const since = this.accountSince.get(key);
+		if (since && run.openedAt && run.openedAt < since) return;
+		const model = run.model ?? this.models.checked(key)?.servedModel;
+		const provider = accountProvider(run.harness, model);
+		const hostKey = inst.id
+			? null
+			: hostKeyOf(run.harness, provider, this.savedNames);
+		if (mode)
+			this.models.rememberStop(key, {
+				provider,
+				mode,
+				hostKey,
+				account: accountKey(inst, settings, await this.readEnv()),
+			});
+		else if (
+			!this.models.dropStops(
+				(owner, s) =>
+					(owner === key && s.provider === provider) ||
+					(!!hostKey && s.hostKey === hostKey),
+			)
+		)
+			return;
+		await this.persistChecks();
 	}
 
 	/** A model to send when none is starred: only one that replaces the agent's own default, else null. */
 	runModelOverride(id: HarnessId, instance?: string | null): string | null {
 		const key = instance ?? id;
-		const model = this.models.runModel(id, key);
+		const model = this.models.runModel(id, key, this.accountStops(id, key));
 		return model && model !== this.models.checked(key)?.servedModel
 			? model
 			: null;
@@ -1194,6 +1277,13 @@ export class HarnessService implements OnApplicationBootstrap {
 		const release = useAgentProgram(id);
 		try {
 			const inputs = await this.probeInputs(inst);
+			// A person's own Check says the account may be fixed; a check never calls the model to prove it.
+			if (!opts.requireIsolation && !opts.model)
+				this.models.dropStops(
+					(owner, stop) =>
+						owner === inst.key ||
+						(!inst.id && !!sharedStop(id, owner, stop, this.savedNames)),
+				);
 			return await this.sharedProbe(
 				inst,
 				inputs,
@@ -1331,7 +1421,8 @@ export class HarnessService implements OnApplicationBootstrap {
 			}),
 			guard: {
 				key,
-				current: () => this.runtimeKey(inst),
+				current: () =>
+					this.removed.has(inst.key) ? null : this.runtimeKey(inst),
 			},
 		};
 	}
@@ -1467,7 +1558,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		});
 
 	/**
-	 * A run's level where the request named none (#673 w21): an alert-started
+	 * A run's level where the request named none (#673 w21): an unattended
 	 * run Auto (#818); any other run Settings, then the agent's own default, then PrismaLens's.
 	 */
 	async effectiveChoice(
@@ -1851,6 +1942,11 @@ export class HarnessService implements OnApplicationBootstrap {
 			...Object.keys(patch.agentSource ?? {}),
 			...Object.keys(patch.ownAdapter ?? {}),
 		] as HarnessId[];
+		const accountChanges = [
+			...Object.keys(patch.configDirs ?? {}),
+			...Object.keys(patch.env ?? {}),
+			...(patch.localAgent !== undefined ? ["local"] : []),
+		] as HarnessId[];
 		const changed = new Set<HarnessId>([
 			// The floor reaches every installed agent's env.
 			...(patch.strictEnv !== undefined &&
@@ -1860,9 +1956,7 @@ export class HarnessService implements OnApplicationBootstrap {
 						.map((h) => h.id as HarnessId)
 				: []),
 			...launchChanges,
-			...(Object.keys(patch.configDirs ?? {}) as HarnessId[]),
-			...(Object.keys(patch.env ?? {}) as HarnessId[]),
-			...(patch.localAgent !== undefined ? (["local"] as const) : []),
+			...accountChanges,
 		]);
 		// Reads begun before the commit are stale from here on and cannot write the cache.
 		this.cacheEpoch += 1;
@@ -1886,6 +1980,10 @@ export class HarnessService implements OnApplicationBootstrap {
 		const floor =
 			patch.strictEnv !== undefined &&
 			patch.strictEnv !== (current.strictEnv === true);
+		const moved = new Set<string>(accountChanges);
+		const now = clock.date();
+		for (const key of moved) this.accountSince.set(key, now);
+		this.models.dropStops((owner) => floor || moved.has(owner));
 		if (floor || shared.size)
 			for (const i of await this.instances.list())
 				if (floor || shared.has(i.harness)) {
@@ -2137,6 +2235,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				const off = settings.off?.includes(h.id) ?? false;
 				const checked = this.models.checked(h.id);
 				const model = settings.models?.[h.id] ?? this.runModelOf(h.id);
+				const stops = this.accountStops(h.id);
 				const missing = pairs.get(h.id)?.missing ?? null;
 				const installed = h.installed && missing === null;
 				const readiness = agentReadiness({
@@ -2150,6 +2249,7 @@ export class HarnessService implements OnApplicationBootstrap {
 					off,
 					checked,
 					model,
+					stops,
 				});
 				return {
 					...(lines[i] ?? {}),
@@ -2159,6 +2259,7 @@ export class HarnessService implements OnApplicationBootstrap {
 					installed,
 					runnable: installed && !off && this.checkPasses(h.id),
 					providerSignIn: providerSignIn(h.id, checked, model),
+					...(stops.length ? { accountStops: stops } : {}),
 					off,
 					added: settings.added?.includes(h.id) ?? false,
 					...(settings.unavailable?.[h.id]
@@ -2221,6 +2322,15 @@ export class HarnessService implements OnApplicationBootstrap {
 		);
 	}
 
+	/** Removes an added login and drops its kept check, saved one included, so nothing answers for it afterwards. */
+	async removeInstance(id: string): Promise<void> {
+		await this.instances.remove(id);
+		this.removed.add(id);
+		this.models.drop(id);
+		this.dropInFlight(id);
+		await this.persistChecks();
+	}
+
 	private isChecking(key: string): boolean {
 		return (
 			this.refreshing.has(key) ||
@@ -2246,6 +2356,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			checkRuntimeKey({ ...i, key: i.id }, s, {}, pair),
 		);
 		const versionRefusal = this.models.versionRefusal(i.harness, i.id);
+		const stops = this.accountStops(i.harness, i.id);
 		const models = this.models.offeredModels(i.harness, i.id, catalogue);
 		const readiness = agentReadiness({
 			launch: harnessLaunch(row, launchProbeOf(s, i.harness)) ?? undefined,
@@ -2257,7 +2368,9 @@ export class HarnessService implements OnApplicationBootstrap {
 			missing: pair.missing,
 			off: s.off?.includes(i.harness) ?? false,
 			checked,
-			model: s.models?.[i.harness] ?? this.models.runModel(i.harness, i.id),
+			model:
+				s.models?.[i.harness] ?? this.models.runModel(i.harness, i.id, stops),
+			stops,
 			versionRefusal,
 		});
 		const opts = {
@@ -2287,6 +2400,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			),
 			checked,
 			readiness,
+			...(stops.length ? { accountStops: stops } : {}),
 			signIn: staged(row.signInArgs),
 			signOut: staged(row.signOutArgs),
 			endpoint: endpointOf(row.instanceCredentials?.endpoint),
@@ -2297,6 +2411,10 @@ export class HarnessService implements OnApplicationBootstrap {
 				),
 			),
 			versionRefusal,
+			keychain:
+				row.instanceCredentials?.keychain?.platform === process.platform
+					? row.instanceCredentials.keychain.entry
+					: null,
 		};
 	}
 }

@@ -354,7 +354,6 @@ describe("the behaviour matrix is well formed (#914)", () => {
 				"gateway-artifact",
 				"gateway-thread-list",
 				"gateway-thread-read",
-				"gateway-service-get",
 				"gateway-run-status",
 				"gateway-attachments-list",
 				"gateway-attachment-read",

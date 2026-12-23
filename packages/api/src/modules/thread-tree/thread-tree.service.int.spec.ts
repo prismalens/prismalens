@@ -156,7 +156,6 @@ const threads = {
 				role: tree.role,
 				depth: tree.depth,
 				accessLevel: (input.accessLevel as string) ?? null,
-				...(subject.kind === "service" ? { serviceId: subject.serviceId } : {}),
 				...(subject.kind === "project" ? { repositoryId: subject.repositoryId } : {}),
 			},
 		});
@@ -328,21 +327,6 @@ describe("pl_thread_start behind the host's approval (#1024 spec F)", () => {
 		const b = value(await start(root.id, { requestId: "r1" }));
 		expect(b.id).toBe(a.id);
 		expect(starts).toHaveLength(1);
-	});
-
-	it("Given an incident's thread, Then its child is about the incident's service, never the incident", async () => {
-		await settings.set({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
-		const service = await prisma.service.create({ data: { name: `svc-${randomUUID()}` } });
-		const incident = await prisma.incident.create({
-			data: { number: Math.floor(Math.random() * 1e6), title: "boom", severity: "high", serviceId: service.id },
-		});
-		const root = await thread({ incidentId: incident.id, kind: "report" });
-		const v = value(await start(root.id));
-		expect(starts[0]?.input.subject).toEqual({ kind: "service", serviceId: service.id });
-		const child = await prisma.investigation.findUniqueOrThrow({ where: { id: v.id as string } });
-		expect(child.incidentId).toBeNull();
-		await prisma.investigation.deleteMany({ where: { incidentId: incident.id } });
-		await prisma.incident.delete({ where: { id: incident.id } });
 	});
 
 	it("Given a wider access than the parent's, Then the child is clamped to the parent's and told so", async () => {
@@ -790,9 +774,8 @@ describe("start and stop edges (#1101 cat 10)", () => {
 	const fails = (o: ToolOutcome) => (isFailure(o) ? o.failure : null);
 
 	it("links each kind of thread where the app shows it, and rings each status", () => {
-		expect(threadLink({ id: "t", incidentId: "i", scheduleId: null })).toBe("/threads/t");
-		expect(threadLink({ id: "t", incidentId: null, scheduleId: "s" })).toBe("/schedules/s/runs/t");
-		expect(threadLink({ id: "t", incidentId: null, scheduleId: null })).toBe("/threads/t");
+		expect(threadLink({ id: "t", scheduleId: "s" })).toBe("/schedules/s/runs/t");
+		expect(threadLink({ id: "t", scheduleId: null })).toBe("/threads/t");
 		expect(["pending", "running", "completed", "failed", "cancelled"].map((status) => nodeState({ status }))).toEqual([
 			"queued",
 			"running",
@@ -833,17 +816,16 @@ describe("start and stop edges (#1101 cat 10)", () => {
 		expect(starts.at(-1)?.pinned).toBeUndefined();
 	});
 
-	it("gives a project thread's start the project, and a service thread's the service", async () => {
+	it("gives a project thread's start the project, and a thread on nothing no subject", async () => {
 		await allow();
 		const repo = await prisma.repository.create({
 			data: { fullName: `org/r-${randomUUID()}`, sourceKind: "url", url: `https://example.test/${randomUUID()}.git` },
 		});
-		const service = await prisma.service.create({ data: { name: `svc-${randomUUID()}` } });
 		value(await startIn((await thread({ repositoryId: repo.id })).id));
-		value(await startIn((await thread({ serviceId: service.id })).id));
+		value(await startIn((await thread()).id));
 		expect(starts.map((s) => s.input.subject)).toEqual([
 			{ kind: "project", repositoryId: repo.id },
-			{ kind: "service", serviceId: service.id },
+			{ kind: "none" },
 		]);
 	});
 
@@ -1083,24 +1065,20 @@ describe("applying proposals (#1024 spec F)", () => {
 		return new ProposalsService(prisma, io, settings, repos as never, schedules as never);
 	}
 
-	it("applies a link, a project and a schedule through their services", async () => {
-		const linkToService = vi.fn(async () => ({}));
+	it("applies a project and a schedule through their services", async () => {
 		const addSource = vi.fn(async () => ({ id: "repo-1" }));
 		const create = vi.fn(async () => ({ id: "sched-1" }));
-		const p = proposals({ linkToService, addSource }, { create });
-		const service = await prisma.service.create({ data: { name: `svc-${randomUUID()}` } });
-		const root = await thread({ harness: "claude-code", model: "m", effort: "high", serviceId: service.id });
+		const p = proposals({ addSource }, { create });
+		const root = await thread({ harness: "claude-code", model: "m", effort: "high" });
 		const apply = async (change: Parameters<typeof p.propose>[1]) => {
 			const made = await p.propose(root.id, change, "because");
 			if ("error" in made) throw new Error(made.error);
 			return p.apply(root.id, made.id, "dev-1");
 		};
-		expect((await apply({ kind: "service_link", serviceId: "s", repositoryId: "r" })).outcome).toBe("Linked.");
-		expect(linkToService).toHaveBeenCalledWith("r", { serviceId: "s" });
 		expect((await apply({ kind: "project_add", source: "/code/shop" })).outcome).toBe("Added project repo-1.");
 		const schedule = { kind: "schedule" as const, name: "Daily", brief: "Check it", cron: "0 9 * * 1-5", timezone: "UTC" };
 		expect((await apply(schedule)).outcome).toBe("Scheduled sched-1.");
-		expect(create).toHaveBeenCalledWith(expect.objectContaining({ serviceId: service.id, harness: "claude-code" }), "dev-1");
+		expect(create).toHaveBeenCalledWith(expect.objectContaining({ repositoryId: null, harness: "claude-code" }), "dev-1");
 	});
 
 	it("leaves a card open, not applying, when its stored change no longer parses", async () => {

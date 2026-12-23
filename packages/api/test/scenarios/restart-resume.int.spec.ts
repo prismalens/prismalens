@@ -378,11 +378,6 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 		expect(left.error).toBe("Not resumed: Resume after a restart is off in Settings.");
 		expect(left.cut?.cause).toBe("restart");
 
-		const db = await pl.prisma();
-		expect((await db.job.findUniqueOrThrow({ where: { investigationId: id } })).incidentId).toBeNull();
-		await db.alert.create({
-			data: { dedupKey: "unlinked", title: "Someone else's alert", triggeredAt: new Date() },
-		});
 		await pl.api(`${threadPath(id)}/resume`, {
 			method: "POST",
 			body: { turnId: left.cut?.turnId },
@@ -391,7 +386,6 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 		expect(done.status).toBe("completed");
 		const [message] = restartMessages(await eventsOf(id));
 		expect(message.via?.restart?.by).toBe("operator");
-		expect(message.text).not.toContain("Someone else's alert");
 		expect(message.text).not.toContain("ALERTS_WHILE_STOPPED");
 
 		await pl.api("/settings/harness", {

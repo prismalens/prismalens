@@ -206,7 +206,8 @@ export function installerArgv(
 		: [
 				"sh",
 				"-c",
-				`curl -fsSL https://prismalens.io/install.sh | sh -s -- --version ${version}`,
+				// sh has no pipefail, so curl ends before the script starts: a failed or cut-short download runs nothing.
+				`script=$(curl -fsSL https://prismalens.io/install.sh) && printf '%s\\n' "$script" | sh -s -- --version ${version}`,
 			];
 }
 

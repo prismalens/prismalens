@@ -25,11 +25,19 @@ import {
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
 import { setRemoteHead } from "../investigations/remote-heads.js";
-import { HostWriteError, obj, writeRefusal } from "./code-hosts/common.js";
+import {
+	HostWriteError,
+	obj,
+	rateLimited,
+	rateLimitRetryAt,
+	writeRefusal,
+} from "./code-hosts/common.js";
 import { localGit } from "./git-local.js";
 
 export class WriteDenied extends Error {}
 export class GitActionError extends Error {}
+/** The host took a create whose outcome it never confirmed, so a request found later is ours. */
+export class CreateUnconfirmed extends GitActionError {}
 
 // "If you set it": an agent can write the repo's config, and a certificate it chose must not be made global.
 const tlsUnused = (e: RepoTlsUnused, url: string) =>
@@ -228,6 +236,16 @@ const requestShape = z.object({
 	target_project_id: z.number().optional(),
 });
 
+/** Set when the answer is a rate limit, so its 403 is not read as missing access. */
+function limitError(r: Response, said: string): GitActionError | undefined {
+	if (!rateLimited(r, said)) return undefined;
+	const at = rateLimitRetryAt(r);
+	const wait = at ? Math.max(1, Math.ceil((at - clock.now()) / 1000)) : 60;
+	return new GitActionError(
+		"Host rate limit reached. Retry in " + wait + " seconds.",
+	);
+}
+
 function hostApi(url: string, credential: GitCredential, signal?: AbortSignal) {
 	const host = urlHost(url);
 	const facts = host && codeHostNamed(host)?.facts;
@@ -281,12 +299,8 @@ function hostApi(url: string, credential: GitCredential, signal?: AbortSignal) {
 			errors?: unknown;
 			error?: unknown;
 		} | null;
-		if (r.status === 429 || r.headers.get("x-ratelimit-remaining") === "0")
-			throw new GitActionError(
-				"Host rate limit reached. Retry in " +
-					(r.headers.get("retry-after") ?? "60") +
-					" seconds.",
-			);
+		const limited = limitError(r, JSON.stringify(reason) ?? "");
+		if (limited) throw limited;
 		if ([401, 403].includes(r.status)) throw new WriteDenied();
 		if (r.status === 404)
 			throw new GitActionError(
@@ -619,7 +633,7 @@ export async function openRequest(
 			if (found) return found;
 		}
 		const kind = github || bitbucket ? "pull request" : "merge request";
-		throw new GitActionError(
+		throw new CreateUnconfirmed(
 			hostName +
 				" failed to confirm the " +
 				kind +
@@ -628,13 +642,8 @@ export async function openRequest(
 				". Retrying is safe: it looks for an existing request first.",
 		);
 	};
-	let created = !existing;
-	const pr =
-		existing ??
-		(await create().catch((error) => {
-			created = false;
-			return recover(error);
-		}));
+	// Nothing matched before the create, so one found after a lost answer is that create's.
+	const pr = existing ?? (await create().catch(recover));
 	const link = github || bitbucket ? pr.html_url : pr.web_url;
 	if (!link)
 		throw new GitActionError(
@@ -642,7 +651,7 @@ export async function openRequest(
 		);
 	return {
 		link,
-		created,
+		created: !existing,
 		notice: existing
 			? " Existing request linked. Its title, body and " +
 				(existing.draft ? "draft" : "review") +
@@ -685,7 +694,8 @@ export async function publishRepository(
 		signal: AbortSignal.timeout(20000),
 	});
 	if (!response.ok) {
-		await response.body?.cancel();
+		const limited = limitError(response, await response.text().catch(() => ""));
+		if (limited) throw limited;
 		if (github && response.status === 403)
 			throw new GitActionError(
 				"GitHub requires Administration (write) to create repositories. Update the token in Git hosts.",

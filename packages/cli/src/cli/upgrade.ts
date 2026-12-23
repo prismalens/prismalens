@@ -14,12 +14,13 @@ import { join } from "node:path";
 import {
 	type InstallChannel,
 	installedManagerPackage,
+	installerArgv,
 	isNightlyVersion,
 	isOlder,
 	managerPackage,
 	managerSwitchCommand,
 	parseVersion,
-	resolveWindowsPowerShell,
+	readWindowsUnit,
 	type UpdateChannel,
 	type UpdateOwner,
 } from "@prismalens/config";
@@ -27,6 +28,7 @@ import { defineCommand } from "citty";
 import consola from "consola";
 import { cliVersion } from "../version.js";
 import { assertKnownFlags } from "./flags.js";
+import { brewLeftVersion } from "./homebrew.js";
 import { lockBase } from "./instance-check.js";
 import {
 	installerBinDir,
@@ -34,6 +36,7 @@ import {
 	runAction,
 	serviceFailed,
 } from "./service.js";
+import { windowsProgram } from "./service-unit.js";
 import {
 	isNewer,
 	lookupLatestVersion,
@@ -189,6 +192,29 @@ export function runSteps(
 		return { ok: false, failed: `${argv.join(" ")} (${why})`, undone };
 	}
 	return { ok: true };
+}
+
+/** The `pl` a Windows service runs when it isn't this install's own; null when it is. */
+export function foreignService(
+	config: Config,
+	unitPath: string,
+	exists: (path: string) => boolean = existsSync,
+): string | null {
+	const unit = readWindowsUnit(unitPath);
+	if (!unit) return null;
+	const mine = windowsProgram({
+		channel: config.installChannel(),
+		argv1: process.argv[1] ?? "",
+		execPath: process.execPath,
+		installerBinDir: installerBinDir(config),
+		npmLauncher: process.env.PRISMALENS_LAUNCHER,
+		npmLauncherNode: process.env.PRISMALENS_LAUNCHER_NODE,
+		exists,
+	});
+	const same =
+		mine.length === unit.program.length &&
+		mine.every((p, i) => p.toLowerCase() === unit.program[i]?.toLowerCase());
+	return same ? null : unit.program.join(" ");
 }
 
 /** How `channel` puts `version` back after a failed trial; a reason when it can't (#766). */
@@ -381,20 +407,7 @@ export function upgradeArgv(
 				? ["cmd", "/c", "npm", "install", "-g", `prismalens@${version}`]
 				: ["npm", "install", "-g", `prismalens@${version}`];
 		case "installer":
-			return platform === "win32"
-				? [
-						resolveWindowsPowerShell(),
-						"-NoProfile",
-						"-ExecutionPolicy",
-						"Bypass",
-						"-Command",
-						`& ([scriptblock]::Create((irm https://prismalens.io/install.ps1))) -Version ${version}`,
-					]
-				: [
-						"sh",
-						"-c",
-						`curl -fsSL https://prismalens.io/install.sh | sh -s -- --version ${version}`,
-					];
+			return installerArgv(version, platform);
 		case "homebrew":
 			return ["brew", "upgrade", ...packages];
 		case "scoop":
@@ -647,37 +660,47 @@ export default defineCommand({
 		const kind = config.serviceManagerKind();
 		const uid = process.getuid?.() ?? 0;
 		const viaService = kind !== null && service !== null;
-		const startService = () =>
-			!viaService || runAction(kind, "start", service.unitPath, uid);
+		const foreign =
+			viaService &&
+			kind === "schtasks" &&
+			foreignService(config, service.unitPath);
+		if (foreign) {
+			// The service file is the account's: it may run another copy, which this upgrade doesn't change.
+			consola.error(
+				`The background service runs ${foreign}, not this pl, so this upgrade would leave it on its version. Upgrade with that copy, or point the service here first with: pl service install`,
+			);
+			process.exit(1);
+		}
+		const startService = async () =>
+			!viaService || (await runAction(kind, "start", service.unitPath, uid));
 		const trialMs = Number(args["trial-seconds"] ?? 120) * 1000;
 		if (!(trialMs > 0)) {
 			consola.error("--trial-seconds takes a positive number.");
 			process.exit(1);
 		}
+		const serves = (version: string) =>
+			awaitTrial({
+				base: lockBase(service as { host?: string; port: number }),
+				instanceId: config.readHomeMarker(workspace)?.instanceId ?? "",
+				version,
+				deadlineMs: trialMs,
+				logPath: join(workspace, "logs", "service.log"),
+				serviceProbe: viaService ? () => serviceFailed(kind, uid) : undefined,
+			});
 		const settle = (trial: Trial) =>
 			settleUpgradeTrial({
 				deps: {
 					workspace,
 					trial,
-					check: () =>
-						awaitTrial({
-							base: lockBase(service as { host?: string; port: number }),
-							instanceId: config.readHomeMarker(workspace)?.instanceId ?? "",
-							version: trial.to,
-							deadlineMs: trialMs,
-							logPath: join(workspace, "logs", "service.log"),
-							serviceProbe: viaService
-								? () => serviceFailed(kind, uid)
-								: undefined,
-						}),
+					check: () => serves(trial.to),
 					stop: async () => {
 						if (
-							!runAction(
+							!(await runAction(
 								kind as "systemd",
 								"stop",
 								service?.unitPath ?? "",
 								uid,
-							)
+							))
 						)
 							return false;
 						const free = () =>
@@ -685,7 +708,9 @@ export default defineCommand({
 						await lockReleased(free);
 						return free();
 					},
-					start: startService,
+					// Rolled back only once the previous version serves this home again.
+					start: async () =>
+						(await startService()) && (await serves(trial.from)).ok,
 					switchBack: switchBackFor(config, trial),
 				},
 				receiptPath: join(config.installerDataDir(), "receipt"),
@@ -707,7 +732,7 @@ export default defineCommand({
 				consola.warn(
 					`An upgrade from ${leftover.from} to ${leftover.to} didn't finish; checking it first.`,
 				);
-				startService();
+				await startService();
 				if (!(await settle(leftover))) process.exit(1);
 				consola.info(
 					"That upgrade is now settled. Run pl upgrade again to continue.",
@@ -715,7 +740,8 @@ export default defineCommand({
 				return;
 			}
 			consola.start("Stopping the background service for the upgrade…");
-			if (!runAction(kind, "stop", service.unitPath, uid)) process.exit(1);
+			if (!(await runAction(kind, "stop", service.unitPath, uid)))
+				process.exit(1);
 			await lockReleased(
 				() => config.readWorkspaceLockState(workspace).kind !== "held",
 			);
@@ -727,7 +753,7 @@ export default defineCommand({
 			consola.error(
 				`pl up is running (pid ${lock.owner.pid}). Stop it first, then run pl upgrade again.`,
 			);
-			startService();
+			await startService();
 			process.exit(1);
 		}
 
@@ -755,30 +781,36 @@ export default defineCommand({
 			`Upgrading ${current} → ${target} with ${channel}: ${steps.map((step) => step.join(" ")).join(" && ")}`,
 		);
 		const result = runSteps(steps, plan?.undo ?? []);
-		if (!result.ok) {
-			const undone = plan?.undo.length
-				? result.undone
-					? ` npm's launcher is back on ${info?.version}.`
-					: ` npm's launcher could not be put back: run npm install -g prismalens@${info?.version}.`
-				: "";
+		const unmoved = result.ok && channel === "homebrew" && brewLeftVersion();
+		if (!result.ok || unmoved) {
+			const undone =
+				!result.ok && plan?.undo.length
+					? result.undone
+						? ` npm's launcher is back on ${info?.version}.`
+						: ` npm's launcher could not be put back: run npm install -g prismalens@${info?.version}.`
+					: "";
 			consola.error(
-				`The upgrade stopped at ${result.failed}; ${current} is still the version that runs.${undone} Run it yourself: ${command}`,
+				result.ok
+					? `${argv.join(" ")} left PrismaLens on ${current}: Homebrew may not have ${target} yet. Run pl upgrade again in a few minutes.`
+					: `The upgrade stopped at ${result.failed}; ${current} is still the version that runs.${undone} Run it yourself: ${command}`,
 			);
 			if (trial) {
 				finish(workspace, {
 					from: current,
 					to: target,
 					result: "rolled-back",
-					reason: "the upgrade command failed before anything changed",
+					reason: result.ok
+						? "Homebrew didn't install a newer version"
+						: "the upgrade command failed before anything changed",
 					at: new Date().toISOString(),
 				});
 			}
-			startService();
+			await startService();
 			process.exit(1);
 		}
 		if (trial) {
 			consola.start(`Starting ${target} as a trial…`);
-			startService();
+			await startService();
 			if (!(await settle(trial))) process.exit(1);
 			consola.success(
 				`Upgraded to ${target}; the background service is running it.`,

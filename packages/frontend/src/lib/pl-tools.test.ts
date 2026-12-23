@@ -80,7 +80,7 @@ describe("plSummary (#1101)", () => {
 			"pl_thread_start",
 			"pl_pr_watch",
 			"pl_attachment_read",
-			"pl_service_get",
+			"pl_citation_read",
 			"run_status",
 		];
 		expect(plSummary(names)).toBe(

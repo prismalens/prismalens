@@ -72,7 +72,7 @@ describe("What a refused or failed route logs", () => {
 
 describe("Thread route wire inventory", () => {
 	it.each([
-		["POST", "/investigations", "/thread-records", 400],
+		["POST", "/investigations", "/thread-records", 404],
 		["GET", "/investigations", "/thread-records", 200],
 		["GET", "/investigations/invalid", "/threads/invalid", 400],
 		["GET", "/investigations/invalid/status", "/threads/invalid/status", 400],

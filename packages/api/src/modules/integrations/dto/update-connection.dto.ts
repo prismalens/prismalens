@@ -56,17 +56,3 @@ export class UpdateConnectionDto {
 	])
 	status?: string;
 }
-
-// Reserved for future use
-export class UpdateServiceIntegrationDto {
-	@IsOptional()
-	@IsObject()
-	config?: Record<string, unknown>;
-
-	@IsOptional()
-	priority?: number;
-
-	@IsOptional()
-	@IsBoolean()
-	isEnabled?: boolean;
-}

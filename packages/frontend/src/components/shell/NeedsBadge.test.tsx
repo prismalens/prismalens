@@ -70,7 +70,6 @@ const thread = (id: string, status: string): ThreadRow =>
 
 const unit = (t: ThreadRow): ThreadUnit => ({
 	section: "active",
-	incident: null,
 	threads: [t],
 });
 

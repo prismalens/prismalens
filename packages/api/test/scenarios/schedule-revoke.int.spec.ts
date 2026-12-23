@@ -38,16 +38,10 @@ const finished = (runId: string) =>
 		40_000,
 	);
 
-async function create(
-	name: string,
-	subject: "service" | "project" = "service",
-): Promise<{ schedule: Schedule; input: ScheduleInput }> {
-	const service = await pl.serviceWithRepo(name);
-	const repositoryId = subject === "project" ? await repositoryOf(service.id) : null;
+async function create(name: string): Promise<{ schedule: Schedule; input: ScheduleInput }> {
 	const input: ScheduleInput = {
 		name: `${name} check`,
-		serviceId: subject === "service" ? service.id : null,
-		repositoryId,
+		repositoryId: (await pl.projectWithRepo(name)).id,
 		runbook: null,
 		brief: "Check the service fake-session:ask",
 		recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
@@ -61,13 +55,6 @@ async function create(
 	};
 	const schedule = await pl.api<Schedule>("/schedules", { method: "POST", body: input });
 	return { schedule, input };
-}
-
-async function repositoryOf(serviceId: string): Promise<string> {
-	const link = await (await pl.prisma()).serviceRepository.findFirstOrThrow({
-		where: { serviceId },
-	});
-	return link.repositoryId;
 }
 
 const start = async (scheduleId: string): Promise<string> => {
@@ -187,25 +174,15 @@ describe("Revoking a schedule's Always allow grants (#1365)", () => {
 
 	const moves: Array<{
 		what: string;
-		subject: "service" | "project";
 		change: (input: ScheduleInput) => Promise<Partial<ScheduleInput>>;
 	}> = [
 		{
-			what: "service",
-			subject: "service",
-			change: async () => ({ serviceId: (await pl.serviceWithRepo("moved-service")).id }),
-		},
-		{
 			what: "repository",
-			subject: "project",
-			change: async () => ({
-				repositoryId: await repositoryOf((await pl.serviceWithRepo("moved-repo")).id),
-			}),
+			change: async () => ({ repositoryId: (await pl.projectWithRepo("moved-repo")).id }),
 		},
-		{ what: "harness", subject: "service", change: async () => ({ harness: "opencode" }) },
+		{ what: "harness", change: async () => ({ harness: "opencode" }) },
 		{
 			what: "agent instance",
-			subject: "service",
 			change: async () => ({
 				agentInstance: (
 					await pl.api<{ id: string }>("/settings/agent-instances", {
@@ -219,8 +196,8 @@ describe("Revoking a schedule's Always allow grants (#1365)", () => {
 
 	it.each(moves)(
 		"Given two grants, When the schedule's $what changes, Then every grant is cleared and reported",
-		async ({ what, subject, change }) => {
-			const { schedule: initial, input } = await create(`move-${what.replace(" ", "-")}`, subject);
+		async ({ what, change }) => {
+			const { schedule: initial, input } = await create(`move-${what.replace(" ", "-")}`);
 			const { schedule, held, other } = await twoGrants(initial, input);
 			const binding = await change(input);
 			const changed = { ...input, ...binding };

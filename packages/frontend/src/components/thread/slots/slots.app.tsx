@@ -17,7 +17,9 @@ import type {
 import {
 	ConnectionDock,
 	DiskDock,
+	GoneDock,
 	InterruptedDock,
+	RepoFailedDock,
 } from "@/components/thread/session/StopDocks";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -28,6 +30,10 @@ import {
 	useRetryNow,
 	useSetAutoResume,
 } from "@/lib/api/hooks/use-session-orpc";
+import {
+	useThreadRootActions,
+	useThreadRoots,
+} from "@/lib/api/hooks/use-threads-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
 import { accountLink, stopMode, stopStrip } from "@/lib/provider-stop";
@@ -57,8 +63,10 @@ const LimitDock = lazyPart(
 	},
 );
 
-/** The note a switch sends with the other model or agent: it picks the interrupted turn up. */
+/** The note a switch to another model sends: the same session picks its turn up. */
 const SWITCH_NOTE = "Continue where you left off.";
+/** Another agent never started the work; the handoff before this note holds the messages it means. */
+const TAKE_OVER_NOTE = "Take over from here and finish what I last asked for.";
 
 /**
  * UI 3's page slots (#1024, #1101): the provider-stop dock (usage limit, rate limit,
@@ -117,7 +125,9 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 	};
 	const mode = limit ? stopMode(limit) : null;
 	const pending = autoResume.isPending || retry.isPending;
-	const stopDock = limit && (
+	// No reset brings a deleted folder back, so its dock goes in place of the limit's.
+	const folderGone = inv?.endReason === "folder_gone";
+	const stopDock = limit && !folderGone && (
 		<LimitDock
 			limit={limit}
 			snoozeKey={threadId ?? undefined}
@@ -155,7 +165,7 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 			onSwitchModel={(model) => void ctx.send?.(SWITCH_NOTE, { model })}
 			onSwitchAgent={(id) =>
 				ctx
-					.send?.(SWITCH_NOTE, { harness: id as HarnessId })
+					.send?.(TAKE_OVER_NOTE, { harness: id as HarnessId })
 					.catch((e: unknown) =>
 						toast({
 							title: `Not switched to ${harnesses.find((h) => h.id === id)?.label ?? id}`,
@@ -222,14 +232,56 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 		/>
 	);
 	// No disk for its worktree: the agent never ran, so there is no session stop to dock.
-	const diskFull =
-		!live &&
-		!!threadId &&
-		!limit &&
-		inv?.status === "failed" &&
-		inv.endReason === "disk_full";
-	const diskDock = diskFull && (
+	const hostStop =
+		!live && threadId && inv?.status === "failed" && (!limit || folderGone)
+			? inv.endReason
+			: null;
+	const roots = useThreadRoots(
+		threadId ?? "",
+		["disk_full", "repo_failed", "folder_gone"].includes(hostStop ?? ""),
+	);
+	const rootActions = useThreadRootActions();
+	const act = Object.values(rootActions);
+	const rootsPending = act.some((a) => a.isPending) || roots.isFetching;
+	const failedAct = act.find((a) => a.error)?.error ?? roots.error;
+	const rootsError = failedAct ? getErrorMessage(failedAct) : null;
+	const checkRoots = () => {
+		// An earlier action's refusal is about what this read replaces.
+		for (const a of act) a.reset();
+		void roots.refetch();
+	};
+	const again = (without?: string[]) =>
+		rootActions.startAgain.mutate({
+			id: threadId ?? "",
+			...(without ? { without } : {}),
+		});
+	const goneDock =
+		hostStop === "folder_gone" ? (
+			<GoneDock
+				roots={roots.data}
+				pending={rootsPending}
+				error={rootsError}
+				onContinue={() =>
+					rootActions.continueInNew.mutate({ id: threadId ?? "" })
+				}
+				onStop={() => rootActions.stopGone.mutate({ id: threadId ?? "" })}
+				onCheck={checkRoots}
+			/>
+		) : hostStop === "repo_failed" ? (
+			<RepoFailedDock
+				roots={roots.data}
+				pending={rootsPending}
+				error={rootsError}
+				onTryAgain={() => again()}
+				onWithout={(memberId) => again([memberId])}
+				onCheck={checkRoots}
+			/>
+		) : null;
+	const diskDock = hostStop === "disk_full" && (
 		<DiskDock
+			onTryAgain={roots.data?.canStartAgain ? () => again() : undefined}
+			pending={rootsPending}
+			error={rootsError}
 			onFreeSpace={() =>
 				void navigate({ to: "/settings", search: { tab: "runs" } })
 			}
@@ -242,6 +294,14 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 						id: "disk-full",
 						order: DOCK_ORDER.usageLimit,
 						node: diskDock,
+						strip: true as const,
+					}
+				: null,
+			goneDock
+				? {
+						id: "repositories",
+						order: DOCK_ORDER.usageLimit,
+						node: goneDock,
 						strip: true as const,
 					}
 				: null,

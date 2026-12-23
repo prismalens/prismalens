@@ -28,7 +28,6 @@ const SYSTEM_TMP = TMP_VARS.map((k) => process.env[k]);
 export interface Investigation {
 	id: string;
 	/** Null for a scheduled check no finding linked yet (#979). */
-	incidentId: string | null;
 	status: string;
 	triggerType?: string | null;
 	/** The harness's own session id, kept only when it can be loaded again (#747). */
@@ -209,7 +208,6 @@ export class ScenarioApp {
 	async scheduledRun(name: string, brief: string): Promise<string> {
 		const input: ScheduleInput = {
 			name,
-			serviceId: null,
 			repositoryId: null,
 			runbook: null,
 			brief,
@@ -425,17 +423,11 @@ export class ScenarioApp {
 		return repo;
 	}
 
-	async serviceWithRepo(name: string): Promise<{ id: string }> {
-		const repo = this.localRepo(name);
-		const service = await this.api<{ id: string }>("/services", {
+	async projectWithRepo(name: string): Promise<{ id: string }> {
+		return this.api<{ id: string }>("/repositories/source", {
 			method: "POST",
-			body: { name },
+			body: { source: this.localRepo(name) },
 		});
-		await this.api("/repositories/source", {
-			method: "POST",
-			body: { serviceId: service.id, source: repo },
-		});
-		return service;
 	}
 
 	/** A run that ended limited or blocked, once its wake and stop events exist: the lifecycle listener writes them just after the row is terminal. */
