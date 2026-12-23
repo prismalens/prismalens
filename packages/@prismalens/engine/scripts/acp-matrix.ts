@@ -4,8 +4,9 @@
 /**
  * Runs every behaviour-matrix row (#914) for one agent and prints one line per row:
  *   ROW <row>: pass|fail|n/a (<what the engine saw>)
- * scripts/admission-fake.mjs starts the scripted model and passes its env; on its own:
- *   PL_MATRIX_SIGNED_OUT='{"OPENAI_API_KEY":null}' tsx scripts/acp-matrix.ts codex [--only a,b] [--require]
+ * scripts/admission-fake.mjs starts the scripted model and passes its env:
+ *   node scripts/admission-fake.mjs codex <cloneDir> --only matrix [--rows a,b] [--require]
+ * On its own it would run on the person's own sign-ins, so it needs `--real-sign-ins`.
  * `--require`: a row named in `--only` that is missing, misspelled or n/a for this agent fails the run.
  */
 import {
@@ -28,6 +29,12 @@ import { stubSearch } from "./stub-gateway.js";
 const harness = process.argv[2] as HarnessId;
 if (!HARNESS_IDS.includes(harness)) {
 	console.error(`usage: acp-matrix.ts <${HARNESS_IDS.join("|")}> [--only a,b]`);
+	process.exit(2);
+}
+if (!process.env.PL_MATRIX_MODEL && !process.argv.includes("--real-sign-ins")) {
+	console.error(
+		"This would use your own agent sign-ins. Run node scripts/admission-fake.mjs <agent> <cloneDir> --only matrix, or pass --real-sign-ins.",
+	);
 	process.exit(2);
 }
 const onlyAt = process.argv.indexOf("--only");
