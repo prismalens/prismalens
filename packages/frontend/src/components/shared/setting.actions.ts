@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { BrushCleaning, Download, Link2, RotateCcw } from "lucide-react";
+import { BrushCleaning, Download, Link2, RotateCcw, X } from "lucide-react";
 import {
 	defineAction,
 	defineObject,
@@ -15,16 +15,29 @@ export type SettingCtx = {
 	link: string;
 	facts: Facts<"changed" | "linkable">;
 } & (
-	| { reset: () => void; clearCaches?: never; updateDesktop?: never }
+	| {
+			reset: () => void;
+			clearCaches?: never;
+			updateDesktop?: never;
+			cancelHeld?: never;
+	  }
 	| {
 			clearCaches: () => Promise<unknown>;
 			reset?: never;
 			updateDesktop?: never;
+			cancelHeld?: never;
 	  }
 	| {
 			updateDesktop: () => Promise<unknown>;
 			reset?: never;
 			clearCaches?: never;
+			cancelHeld?: never;
+	  }
+	| {
+			cancelHeld: () => Promise<unknown>;
+			reset?: never;
+			clearCaches?: never;
+			updateDesktop?: never;
 	  }
 );
 
@@ -57,6 +70,15 @@ export const settingUpdateDesktop = defineAction({
 	placement: "form",
 	target: (ctx) => ctx.link,
 	run: (ctx) => ctx.updateDesktop?.(),
+});
+
+export const settingCancelHeldUpdate = defineAction({
+	id: "setting.cancelHeldUpdate",
+	label: "Cancel the waiting install",
+	icon: X,
+	placement: "form",
+	target: (ctx) => ctx.link,
+	run: (ctx) => ctx.cancelHeld?.(),
 });
 
 export const settingCopyLink = defineAction({
