@@ -89,8 +89,8 @@ function builtInPrice(
 
 /**
  * Tokens x price / 1e6; cache tokens without their own price go at the input price, thoughts
- * at output. Some agents count reasoning inside output: a total that leaves no room for
- * thoughts says so, and they are not charged twice.
+ * at output. The total tells the adapter's shape: equal to the parts without thoughts, output
+ * holds them; equal to input + output with cache, input holds the cache. Else each part once.
  */
 export function estimateCost(usage: TurnUsage, price: ModelPrice): number {
 	const m = price.perMillion;
@@ -99,12 +99,13 @@ export function estimateCost(usage: TurnUsage, price: ModelPrice): number {
 	const cacheRead = usage.cacheReadTokens ?? 0;
 	const cacheWrite = usage.cacheWriteTokens ?? 0;
 	const thought = usage.thoughtTokens ?? 0;
-	const inside =
-		usage.totalTokens != null &&
-		usage.totalTokens < input + output + cacheRead + cacheWrite + thought;
+	const total = usage.totalTokens;
+	const cache = cacheRead + cacheWrite;
+	const thoughtsInOutput = thought > 0 && total === input + output + cache;
+	const cacheInInput = cache > 0 && cache <= input && total === input + output;
 	return (
-		(input * m.input +
-			(output + (inside ? 0 : thought)) * m.output +
+		((cacheInInput ? input - cache : input) * m.input +
+			(output + (thoughtsInOutput ? 0 : thought)) * m.output +
 			cacheRead * (m.cacheRead ?? m.input) +
 			cacheWrite * (m.cacheWrite ?? m.input)) /
 		1e6

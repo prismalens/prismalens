@@ -12,26 +12,70 @@ const price = {
 	perMillion: { input: 1, output: 10 },
 } as ModelPrice;
 
-describe("estimateCost", () => {
-	it("charges thought tokens once when the turn's total shows output already holds them", () => {
-		// 1M in, 2M out of which 0.5M reasoning; total 3M = in + out.
+describe("estimateCost, by each adapter's token shape", () => {
+	// Prices per million: input 1, output 10, cache read 0.1, cache write 2.
+	const p = {
+		...price,
+		perMillion: { input: 1, output: 10, cacheRead: 0.1, cacheWrite: 2 },
+	} as ModelPrice;
+	const M = 1_000_000;
+
+	it("Claude Code: input leaves out cache, the total counts each part once", () => {
 		const usage = {
-			inputTokens: 1_000_000,
-			outputTokens: 2_000_000,
-			thoughtTokens: 500_000,
-			totalTokens: 3_000_000,
+			inputTokens: M,
+			outputTokens: M,
+			cacheReadTokens: 10 * M,
+			cacheWriteTokens: M,
+			totalTokens: 13 * M,
 		};
-		expect(estimateCost(usage, price)).toBe(21);
+		expect(estimateCost(usage, p)).toBe(14);
 	});
 
-	it("charges thought tokens at the output price when they sit outside output", () => {
+	it("Codex: reasoning sits inside output, so thoughts are not charged again", () => {
 		const usage = {
-			inputTokens: 1_000_000,
-			outputTokens: 2_000_000,
-			thoughtTokens: 500_000,
-			totalTokens: 3_500_000,
+			inputTokens: M,
+			outputTokens: 2 * M,
+			thoughtTokens: M / 2,
+			cacheReadTokens: 10 * M,
+			totalTokens: 13 * M,
 		};
-		expect(estimateCost(usage, price)).toBe(26);
+		expect(estimateCost(usage, p)).toBe(22);
+	});
+
+	it("OpenCode: the total adds reasoning and cache apart, so each is charged once", () => {
+		const usage = {
+			inputTokens: M,
+			outputTokens: 2 * M,
+			thoughtTokens: M / 2,
+			cacheReadTokens: 10 * M,
+			totalTokens: 13.5 * M,
+		};
+		expect(estimateCost(usage, p)).toBe(27);
+	});
+
+	it("Gemini CLI: input already holds cached tokens and thoughts sit apart", () => {
+		// total = input + output; 4M of the 5M input were cache reads.
+		const usage = {
+			inputTokens: 5 * M,
+			outputTokens: 2 * M,
+			thoughtTokens: M / 2,
+			cacheReadTokens: 4 * M,
+			totalTokens: 7 * M,
+		};
+		expect(estimateCost(usage, p)).toBe(26.4);
+	});
+
+	it("charges every part once when the total matches no known shape or is missing", () => {
+		const parts = {
+			inputTokens: M,
+			outputTokens: 2 * M,
+			thoughtTokens: M / 2,
+			cacheReadTokens: 10 * M,
+		};
+		expect([
+			estimateCost({ ...parts, totalTokens: 99 * M }, p),
+			estimateCost(parts, p),
+		]).toEqual([27, 27]);
 	});
 });
 
