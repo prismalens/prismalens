@@ -368,15 +368,122 @@ describe("Each sender's message keeps its origin and reaches the agent under its
 });
 
 describe("A cron job whose prompt is a slash command", () => {
-	it("due with another job, rides in one batch as text under its own header, oldest first", async () => {
-		const id = await finishedThread();
+	const header = (name: string, prompt: string) =>
+		`[From the schedule "${name}", not the user]\n${prompt}`;
+
+	/** text, /compact, text: pending oldest first. */
+	async function threeJobs(id: string): Promise<string[]> {
 		const t = Date.now();
-		await cronJob(id, "shrink", "/compact", new Date(t - 2000));
-		await cronJob(id, "rates", "read the rates", new Date(t - 1000));
-		expect(await runCron(id, 1)).toEqual([
-			'[From the schedule "shrink", not the user]\n/compact\n\n[From the schedule "rates", not the user]\nread the rates',
+		const rates = await cronJob(id, "rates", "read the rates", new Date(t - 3000));
+		const shrink = await cronJob(id, "shrink", "/compact", new Date(t - 2000));
+		const errors = await cronJob(id, "errors", "read the errors", new Date(t - 1000));
+		return [rates.id, shrink.id, errors.id];
+	}
+
+	const three = [
+		header("rates", "read the rates"),
+		"/compact",
+		header("errors", "read the errors"),
+	];
+
+	/** Each cron wake the thread was given, oldest first: its state and the jobs it carried. */
+	async function cronWakes(id: string) {
+		const rows = await (await pl.prisma()).threadWake.findMany({
+			where: { investigationId: id, kind: "cron" },
+			orderBy: { createdAt: "asc" },
+		});
+		return rows.map((w) => ({
+			state: w.state,
+			jobs: (JSON.parse(w.payload ?? "{}") as { jobs: { id: string }[] }).jobs.map(
+				(j) => j.id,
+			),
+		}));
+	}
+
+	const jobsOf = async (id: string) =>
+		(
+			await (await pl.prisma()).cronJob.findMany({
+				where: { investigationId: id },
+				orderBy: { createdAt: "asc" },
+			})
+		).map((j) => ({ name: j.name, pendingSince: j.pendingSince, skipped: j.skipped }));
+
+	const idle = (name: string) => ({ name, pendingSince: null, skipped: 0 });
+
+	it("due between two other jobs, it goes alone as the command and each job gets its own wake, oldest first", async () => {
+		const id = await finishedThread();
+		const [rates, shrink, errors] = await threeJobs(id);
+
+		expect(await runCron(id, 3)).toEqual(three);
+		expect(await cronWakes(id)).toEqual([
+			{ state: "done", jobs: [rates] },
+			{ state: "done", jobs: [shrink] },
+			{ state: "done", jobs: [errors] },
 		]);
-	});
+	}, 90_000); // three turns: 72 s on a heavily loaded Windows host
+
+	/** A thread on a fake session, with a command due before a plain job. */
+	async function commandThenText(session: string) {
+		const id = await pl.startChat(`Look at the pool fake-session:${session}`, "auto");
+		await ended(id);
+		const t = Date.now();
+		const shrink = await cronJob(id, "shrink", "/compact", new Date(t - 2000));
+		const rates = await cronJob(id, "rates", "read the rates", new Date(t - 1000));
+		return { id, shrink: shrink.id, rates: rates.id };
+	}
+
+	it("refused by the provider, the job behind it still goes and the schedule does not send the command again", async () => {
+		const { id, shrink, rates } = await commandThenText("provider-poison-compact");
+
+		expect(await runCron(id, 2)).toEqual(["/compact", header("rates", "read the rates")]);
+		expect(
+			(await eventsOf(id)).flatMap((e) => (e.kind === "run_interrupted" ? [e.reason] : [])),
+		).toEqual(["provider"]);
+		expect(await cronWakes(id)).toEqual([
+			{ state: "done", jobs: [shrink] },
+			{ state: "done", jobs: [rates] },
+		]);
+		expect(await jobsOf(id)).toEqual([idle("shrink"), idle("rates")]);
+	}, 60_000);
+
+	it.each([1, 2])(
+		"after a restart that follows wake %i of three, the rest go in order, once each",
+		async (before) => {
+			const id = await finishedThread();
+			// The app's own cron timer is stopped, so only this test queues wakes before the restart.
+			await (await cron()).onModuleDestroy();
+			const [rates, shrink, errors] = await threeJobs(id);
+			// One cron pass a wake: a second one could queue the next before the restart.
+			for (const count of [1, 2].slice(0, before)) {
+				await (await cron()).tick(new Date());
+				await eventually(
+					async () => {
+						await (await lifecycle()).process(new Date());
+						return { prompts: await promptsOf(id), wakes: await cronWakes(id) };
+					},
+					(r) => r.prompts.length >= count + 1 && r.wakes.every((w) => w.state === "done"),
+					`cron prompt ${count} before the restart`,
+					STEP,
+				);
+				await ended(id);
+			}
+			await ended(id);
+			expect((await promptsOf(id)).slice(1)).toEqual(three.slice(0, before));
+
+			await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+			await pl.stop();
+			await pl.boot();
+
+			expect(await runCron(id, 3)).toEqual(three);
+			expect(await cronWakes(id)).toEqual([
+				{ state: "done", jobs: [rates] },
+				{ state: "done", jobs: [shrink] },
+				{ state: "done", jobs: [errors] },
+			]);
+			expect(await jobsOf(id)).toEqual([idle("rates"), idle("shrink"), idle("errors")]);
+		},
+		90_000,
+	);
 
 	it("is not sent before a person's message already queued on the running thread", async () => {
 		const { id, askId } = await heldAtAsk();

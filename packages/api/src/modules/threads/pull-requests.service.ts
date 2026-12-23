@@ -34,7 +34,6 @@ import {
 	AgentPlanSchema,
 	NO_CHECKS,
 	PR_CHECK_LOGS_MAX,
-	PR_REVIEW_THREADS_MAX,
 	PR_STACK_MAX,
 	PrChecksSchema,
 	PrDetailSchema,
@@ -474,14 +473,31 @@ export class PullRequestsService implements OnModuleInit {
 	private async requireThread(id: string) {
 		const run = await this.prisma.investigation.findUnique({
 			where: { id },
-			select: { id: true, workspace: true, repositoryId: true },
+			select: {
+				id: true,
+				workspace: true,
+				repositoryId: true,
+				createdAt: true,
+			},
 		});
 		if (!run) throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
 		return run;
 	}
 
+	/** Queued per thread and URL: a branch lookup can find a PR while the action that opened it links it. */
+	private store(
+		investigationId: string,
+		pr: PrUrl,
+		remote: Remote,
+		source: PrSource,
+	): Promise<PullRequestRow> {
+		return this.rowQueue(`link:${investigationId}:${pr.url}`, () =>
+			this.storeOnce(investigationId, pr, remote, source),
+		);
+	}
+
 	/** Stores the PR once per thread; a first link also lands in the conversation. */
-	private async store(
+	private async storeOnce(
 		investigationId: string,
 		pr: PrUrl,
 		remote: Remote,
@@ -919,17 +935,22 @@ export class PullRequestsService implements OnModuleInit {
 			(account ?? undefined) === prev?.account
 				? prev?.reviewThreads
 				: undefined;
+		let truncated = prev?.reviewsTruncated;
 		let note: string | undefined;
 		try {
-			threads = await codeHost(pr.shape)?.readReviewThreads(
+			const got = await codeHost(pr.shape)?.readReviewThreads(
 				req,
 				pr.repo,
 				pr.number,
 				base,
 			);
+			threads = got?.threads;
+			truncated = got?.truncated;
 		} catch (e) {
 			note =
-				e instanceof HostReadError && (e.status === 401 || e.status === 403)
+				e instanceof HostReadError &&
+				!e.retryAt &&
+				(e.status === 401 || e.status === 403)
 					? "Review threads need a token for this repository: the host shows them only to a signed-in reader."
 					: "The host did not answer for review threads; they show as last read.";
 		}
@@ -946,8 +967,8 @@ export class PullRequestsService implements OnModuleInit {
 			...(prev?.own ? { own: prev.own } : {}),
 			...(threads
 				? {
-						reviewThreads: threads.slice(0, PR_REVIEW_THREADS_MAX),
-						reviewsTruncated: threads.length >= PR_REVIEW_THREADS_MAX,
+						reviewThreads: threads,
+						reviewsTruncated: truncated === true,
 					}
 				: {}),
 			...(note ? { reviewThreadsNote: note } : {}),
@@ -1005,8 +1026,13 @@ export class PullRequestsService implements OnModuleInit {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Reconnect your Git host account.",
 			});
-		const live = await host.readReviewThreads(req, pr.repo, pr.number, base);
-		const thread = live.find((t) => t.id === input.threadId);
+		const { threads } = await host.readReviewThreads(
+			req,
+			pr.repo,
+			pr.number,
+			base,
+		);
+		const thread = threads.find((t) => t.id === input.threadId);
 		if (!thread)
 			throw new ORPCError("NOT_FOUND", { message: "Conversation not found." });
 		if (thread.resolved !== input.resolved) {
@@ -1080,8 +1106,8 @@ export class PullRequestsService implements OnModuleInit {
 				// The last try's answer was lost: the host may hold the reply already.
 				const live = await host
 					.readReviewThreads(req, pr.repo, pr.number, base)
-					.catch((): PrReviewThread[] => []);
-				const last = live.find((t) => t.id === input.threadId)?.last;
+					.catch(() => null);
+				const last = live?.threads.find((t) => t.id === input.threadId)?.last;
 				if (last && last.excerpt === excerptOf(input.body))
 					posted = {
 						author: last.author,
@@ -1714,7 +1740,7 @@ export class PullRequestsService implements OnModuleInit {
 
 	/** A named branch on a remote a code-host adapter reads: its open or latest PR, once a minute at most. */
 	private async lookUpBranch(
-		run: { id: string; workspace: string | null },
+		run: { id: string; workspace: string | null; createdAt: Date },
 		force: boolean,
 	): Promise<void> {
 		const last = this.branchLookedUp.get(run.id);
@@ -1732,7 +1758,12 @@ export class PullRequestsService implements OnModuleInit {
 			if (!host) continue;
 			try {
 				const req = await this.requestFn(host.apiBase(remote.host), remote);
-				const found = await host.findByBranch(req, remote.repo, repo.branch);
+				const found = await host.findByBranch(
+					req,
+					remote.repo,
+					repo.branch,
+					run.createdAt,
+				);
 				if (found) {
 					const pr = parsePrUrl(found);
 					if (pr && trustedRemote(pr, remotes))

@@ -29,7 +29,7 @@ let thread = "";
 const realFetch = globalThis.fetch;
 const routes: Record<string, unknown> = {
 	[`${GH}/pulls/14927`]: hostFixture("github-pull"),
-	[`${GH}/pulls/14927/reviews?per_page=100`]: hostFixture("github-reviews"),
+	[`${GH}/pulls/14927/reviews?per_page=100&page=1`]: hostFixture("github-reviews"),
 	[`${GH}/commits/${SHA}/check-runs?per_page=100`]: hostFixture("github-check-runs"),
 	[`${GH}/pulls`]: [],
 };
