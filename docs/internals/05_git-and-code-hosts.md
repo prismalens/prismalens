@@ -23,8 +23,6 @@ Host facts such as the CLI, API base and auth scheme live in `packages/@prismale
 
 **A token goes only to its own host.** The API origin comes from configuration, never from a pasted URL, and a pasted link must point at a repository already set up. A token is attached only to HTTPS requests to its own host, and it is held in a private field so logs and serialisation never show it.
 
-**A token never meets a program the repository names.** Agents can write a repository's hooks and config, and git hands its environment, token included, to whatever they start. So a call with a token takes nothing from the repository that could run, reroute or record it. The repository's `pre-push` hook still runs, without the token.
-
 **Pushes go where they say.** A push is refused if git's `insteadOf` would rewrite the destination, and an action is refused if the remote changed since the user confirmed it.
 
 **One read serves every thread.** A pull request is read once for every thread linked to it, with ETags and a short cache. A host that fails leaves the stored state as it was. Linking a pull request is always allowed; reaching the host needs the "Follow pull requests" setting.
