@@ -84,6 +84,47 @@ describe("Codex with a custom model_provider lists that provider's models", () =
 		});
 	});
 
+	it("sends no provider header to another origin a redirect points at, and says it redirected", async () => {
+		let leaked: IncomingHttpHeaders | undefined;
+		const other = createServer((req, res) => {
+			leaked = req.headers;
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify({ data: [{ id: "gpt-6.2-sol" }] }));
+		});
+		await new Promise<void>((ready) => other.listen(0, "127.0.0.1", ready));
+		const target = `http://localhost:${(other.address() as AddressInfo).port}/v1/models`;
+		server = createServer((_req, res) => res.writeHead(302, { location: target }).end());
+		await new Promise<void>((ready) => server?.listen(0, "127.0.0.1", ready));
+		const base = `http://127.0.0.1:${(server?.address() as AddressInfo).port}/v1`;
+		config(`model_provider = "mylab"\n[model_providers.mylab]\nbase_url = "${base}"\nhttp_headers = { "x-team-key" = "secret-h" }\n`);
+		const out = await served(OFFERED, { CODEX_HOME: home }, null);
+		await new Promise<void>((done) => other.close(() => done()));
+		expect(leaked).toBeUndefined();
+		expect(out?.note).toBe(`Codex's model provider mylab did not answer ${base}/models (HTTP 302), so these models may not be served there.`);
+	});
+
+	it("names the timeout when the endpoint stalls after its headers", async () => {
+		server = createServer((_req, res) => {
+			res.writeHead(200, { "content-type": "application/json" });
+			res.write('{"data": [');
+		});
+		await new Promise<void>((ready) => server?.listen(0, "127.0.0.1", ready));
+		const base = `http://127.0.0.1:${(server?.address() as AddressInfo).port}/v1`;
+		config(`model_provider = "mylab"\n[model_providers.mylab]\nbase_url = "${base}"\n`);
+		const out = await AGENT_REGISTRY.codex.servedModels?.(
+			OFFERED,
+			{ env: { CODEX_HOME: home }, current: null, readConfig: (file) => readFile(join(home, file), "utf8") },
+		);
+		expect(out?.note).toBe(`Codex's model provider mylab did not answer ${base}/models in 3s, so these models may not be served there.`);
+		server.closeAllConnections();
+	}, 10_000);
+
+	it("keeps credentials and query values out of the note", async () => {
+		config(`model_provider = "mylab"\n[model_providers.mylab]\nbase_url = "http://user:pw@127.0.0.1:9/v1?api_key=tok"\n`);
+		const out = await served(OFFERED, { CODEX_HOME: home }, null);
+		expect(out?.note).toBe("Codex's model provider mylab did not answer http://127.0.0.1:9/v1/models (no connection), so these models may not be served there.");
+	});
+
 	it("changes nothing for the default OpenAI provider or with no config", async () => {
 		expect(await served(OFFERED, { CODEX_HOME: home }, null)).toBeNull();
 		config(`model_provider = "openai"\n`);

@@ -82,6 +82,7 @@ export const ChecksSnapshotSchema = z.object({
 						}),
 					),
 					config: z.string().optional(),
+					note: z.string().optional(),
 				})
 				.nullable(),
 		}),

@@ -50,7 +50,7 @@ async function providerOf(
 		text(entry.experimental_bearer_token) ??
 		env[text(entry.env_key) ?? ""]?.trim();
 	if (key) headers.authorization = `Bearer ${key}`;
-	return { id, baseUrl: baseUrl.replace(/\/+$/, ""), headers };
+	return { id, baseUrl, headers };
 }
 
 /** OpenAI's `{data: [{id}]}`, or `{models: [{id|name}]}` as some local servers answer. */
@@ -75,14 +75,24 @@ export async function codexServedModels(
 ): Promise<ServedModels | null> {
 	const provider = await providerOf(env, readConfig);
 	if (!provider) return null;
-	const url = `${provider.baseUrl}/models`;
+	if (!URL.canParse(provider.baseUrl)) return null;
+	const url = new URL(provider.baseUrl);
+	url.pathname = `${url.pathname.replace(/\/+$/, "")}/models`;
+	const shown = new URL(url);
+	shown.username = shown.password = shown.search = shown.hash = "";
 	let why: string;
 	try {
 		const res = await fetch(url, {
 			headers: provider.headers,
+			// A redirect would carry the provider's headers to another origin.
+			redirect: "manual",
 			signal: AbortSignal.timeout(timeoutMs),
 		});
-		const ids = res.ok ? idsIn(await res.json().catch(() => null)) : null;
+		const body = res.ok ? await res.text() : "";
+		let ids: string[] | null = null;
+		try {
+			ids = res.ok ? idsIn(JSON.parse(body)) : null;
+		} catch {}
 		if (ids) {
 			const servedIds = new Set(ids);
 			const kept = offered.filter(
@@ -103,6 +113,6 @@ export async function codexServedModels(
 	}
 	return {
 		models: [...offered],
-		note: `Codex's model provider ${provider.id} did not answer ${url} ${why}, so these models may not be served there.`,
+		note: `Codex's model provider ${provider.id} did not answer ${shown.href} ${why}, so these models may not be served there.`,
 	};
 }
