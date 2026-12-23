@@ -422,7 +422,9 @@ function RefreshLimits({
 	agent,
 	reading,
 	onRefresh,
+	className,
 }: {
+	className?: string;
 	agent: string;
 	reading: boolean;
 	onRefresh: (agent: string) => void;
@@ -433,8 +435,14 @@ function RefreshLimits({
 			size="sm"
 			disabled={reading}
 			onClick={() => onRefresh(agent)}
+			className={className}
+			aria-live="polite"
 			data-testid={`limits-refresh-${agent}`}
 		>
+			<RotateCw
+				aria-hidden
+				className={cn("size-3.5", reading && "motion-safe:animate-spin")}
+			/>
 			{reading ? "Reading…" : "Refresh"}
 		</Button>
 	);
@@ -482,13 +490,6 @@ function ShownPanel({
 										</Hint>
 									)}
 							<CheckedTime a={a} now={now} />
-							{onRefresh && agentFacts(a.agent)?.limitsBeforeRun && (
-								<RefreshLimits
-									agent={a.agent}
-									reading={reading.includes(a.agent)}
-									onRefresh={onRefresh}
-								/>
-							)}
 							{a.windows.length === 0 && (
 								<span data-testid={`limits-empty-${a.agent}`}>
 									<AgentGap
@@ -500,6 +501,14 @@ function ShownPanel({
 										}
 									/>
 								</span>
+							)}
+							{onRefresh && agentFacts(a.agent)?.limitsBeforeRun && (
+								<RefreshLimits
+									className="ml-auto"
+									agent={a.agent}
+									reading={reading.includes(a.agent)}
+									onRefresh={onRefresh}
+								/>
 							)}
 						</div>
 						{a.windows.length > 0 && <AgentWindows a={a} now={now} />}
