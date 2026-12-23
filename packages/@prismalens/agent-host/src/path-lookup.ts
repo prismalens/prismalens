@@ -43,25 +43,21 @@ export function findOnPath(
 
 const remembered = new Map<string, string>();
 
-/** `findOnPath`, remembered per command and PATH value; `forgetProgram` after a start fails with ENOENT. */
+/**
+ * `findOnPath`, remembered per command and PATH value. The remembered file is checked on each call,
+ * one file test rather than a PATH search, so a moved or reinstalled program is found again.
+ */
 export function programOnPath(
 	command: string,
 	pathEnv: string | undefined = process.env.PATH,
 ): string | null {
 	const key = `${command}\0${pathEnv ?? ""}`;
 	const known = remembered.get(key);
-	if (known) return known;
+	if (known && which.sync(known, { nothrow: true })) return known;
 	const found = findOnPath(command, pathEnv);
 	if (found) remembered.set(key, found);
+	else remembered.delete(key);
 	return found;
-}
-
-/** Drops what `programOnPath` remembered, so a moved or reinstalled program is found again. */
-export function forgetProgram(
-	command: string,
-	pathEnv: string | undefined = process.env.PATH,
-): void {
-	remembered.delete(`${command}\0${pathEnv ?? ""}`);
 }
 
 /** A program Windows ships, by its full path under the Windows folder. */

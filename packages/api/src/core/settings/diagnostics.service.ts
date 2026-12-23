@@ -10,7 +10,6 @@
 import { spawnSync } from "node:child_process";
 import { Injectable } from "@nestjs/common";
 import {
-	forgetProgram,
 	pathOf,
 	programOnPath,
 	windowsProgram,
@@ -30,8 +29,7 @@ export type GitRun = DiagnosticGitRun;
 
 const runGit: GitRun = (args) => {
 	// The machine source keeps the user's own credential helpers, which this check reports.
-	const path = pathOf(gitEnv({ source: "machine" }));
-	const git = programOnPath("git", path);
+	const git = programOnPath("git", pathOf(gitEnv({ source: "machine" })));
 	if (!git)
 		return { status: null, stdout: "", error: new Error("git is not on PATH") };
 	const r = spawnSync(git, args, {
@@ -40,8 +38,6 @@ const runGit: GitRun = (args) => {
 		windowsHide: true,
 		env: gitEnv({ source: "machine" }),
 	});
-	if ((r.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT")
-		forgetProgram("git", path);
 	return { status: r.status, stdout: r.stdout ?? "", error: r.error };
 };
 

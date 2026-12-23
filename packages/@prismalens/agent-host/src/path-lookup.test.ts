@@ -5,6 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { programOnPath } from "./path-lookup.js";
 import { detectAgent } from "./process.js";
 import { AGENT_REGISTRY, type AgentId } from "./registry/index.js";
 import { spawnProgram } from "./spawn-program.js";
@@ -84,5 +85,15 @@ describe("agents are looked up on PATH only", () => {
 
 	it("still runs a command given as a full path, a person's own setting", async () => {
 		expect(await run(join(here, WIN ? `${NAME}.cmd` : NAME), here, process.env.PATH ?? "")).toBe("DECOY");
+	});
+
+	it("finds a program again after it moves to another PATH folder, with no call failing", () => {
+		const other = join(root, "bin2");
+		mkdirSync(other);
+		const PATH = `${onPath}${delimiter}${other}`;
+		expect(programOnPath(NAME, PATH)?.toLowerCase()).toBe(real.toLowerCase());
+		rmSync(real);
+		const moved = program(other, "MOVED");
+		expect(programOnPath(NAME, PATH)?.toLowerCase()).toBe(moved.toLowerCase());
 	});
 });

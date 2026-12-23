@@ -6,7 +6,10 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { windowsProgram } from "@prismalens/agent-host/path-lookup";
+import {
+	programOnPath,
+	windowsProgram,
+} from "@prismalens/agent-host/path-lookup";
 import { rmSync } from "@prismalens/config/held-files";
 import * as clock from "../../core/clock.js";
 import { isProcessAlive, signalProcess } from "./process-signals.js";
@@ -216,11 +219,15 @@ export async function endLeftovers(
 
 /** POSIX: the pids in process group `pgid`. */
 function groupMembers(pgid: number): number[] {
-	const out = spawnSync("/bin/ps", ["-A", "-o", "pid=,pgid="], {
-		windowsHide: true,
-		encoding: "utf8",
-		timeout: SYNC_PROBE_TIMEOUT_MS,
-	});
+	const out = spawnSync(
+		programOnPath("ps") ?? "/bin/ps",
+		["-A", "-o", "pid=,pgid="],
+		{
+			windowsHide: true,
+			encoding: "utf8",
+			timeout: SYNC_PROBE_TIMEOUT_MS,
+		},
+	);
 	if (out.error || out.status !== 0) return [];
 	return out.stdout
 		.split(/\r?\n/)
@@ -502,11 +509,15 @@ function linuxStartOf(pid: number): number | null {
 
 function psStartOf(pid: number): number | null {
 	// Bounded well under the lease transaction's limit: containment runs inside it.
-	const out = spawnSync("/bin/ps", ["-o", "lstart=", "-p", String(pid)], {
-		windowsHide: true,
-		encoding: "utf8",
-		timeout: SYNC_PROBE_TIMEOUT_MS,
-	});
+	const out = spawnSync(
+		programOnPath("ps") ?? "/bin/ps",
+		["-o", "lstart=", "-p", String(pid)],
+		{
+			windowsHide: true,
+			encoding: "utf8",
+			timeout: SYNC_PROBE_TIMEOUT_MS,
+		},
+	);
 	if (out.error) throw out.error;
 	const text = out.stdout.trim();
 	if (!text && out.status === 1) return null;

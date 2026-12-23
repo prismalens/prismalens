@@ -5,7 +5,6 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 import {
-	forgetProgram,
 	pathOf,
 	programOnPath,
 	windowsProgram,
@@ -166,8 +165,6 @@ export function spawnGit(
 		};
 		child.on("error", (err) => {
 			done();
-			if ((err as NodeJS.ErrnoException).code === "ENOENT")
-				forgetProgram("git", pathOf(opts.env));
 			// A missing cwd is ENOENT too; only an existing one means git itself is missing.
 			const missing =
 				(err as NodeJS.ErrnoException).code === "ENOENT" &&
