@@ -138,6 +138,8 @@ export const ScheduleInputSchema = /* @__PURE__ */ lazySchema(() =>
 		agentInstance: AgentInstanceIdSchema.nullable().optional(),
 		model: z.string().min(1).max(200).nullable(),
 		effort: z.string().min(1).max(64).nullable(),
+		/** The agent's Fast mode; null leaves it to the agent. */
+		fast: z.boolean().nullable().optional(),
 		/** Null: the level alert-started runs use. */
 		accessLevel: AccessLevelSchema.nullable().default(null),
 		whenAsks: WhenAsksSchema.default("decide"),

@@ -838,6 +838,7 @@ export class InvestigationsController {
 									...(input.effort !== undefined
 										? { effort: input.effort }
 										: {}),
+									...(input.fast !== undefined ? { fast: input.fast } : {}),
 									...(input.accessLevel
 										? { accessLevel: input.accessLevel }
 										: {}),
@@ -1213,6 +1214,7 @@ export class InvestigationsController {
 			agentInstance: investigation.agentInstance ?? null,
 			model: investigation.model ?? null,
 			effort: investigation.effort ?? null,
+			fast: investigation.fast ?? null,
 			usage: this.parseUsage(investigation.usage),
 			stopRequestedAt: investigation.stopRequestedAt?.toISOString() ?? null,
 			awaitingApprovalAt:

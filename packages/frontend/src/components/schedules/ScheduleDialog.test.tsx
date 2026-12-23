@@ -40,14 +40,18 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 	defaultAccessOf: () => ({
 		level: { level: "supervised", from: "prismalens" },
 	}),
-	ModelChip: ({
+}));
+vi.mock("@/components/agent/AgentControl", () => ({
+	AgentControl: ({
 		harness,
 		model,
 		onPick,
+		level,
 	}: {
 		harness?: Agent;
 		model: string;
 		onPick: (agent: Agent, model: string) => void;
+		level: string;
 	}) => (
 		<>
 			<button
@@ -64,13 +68,9 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 			>
 				Claude Sonnet
 			</button>
+			<span data-testid="access-chip">{level}</span>
 		</>
 	),
-	EffortChip: () => null,
-	ModeChip: ({ level }: { level: string }) => (
-		<span data-testid="access-chip">{level}</span>
-	),
-	effortLevels: () => [],
 }));
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,

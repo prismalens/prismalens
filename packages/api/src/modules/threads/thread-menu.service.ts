@@ -289,6 +289,7 @@ export class ThreadMenuService {
 			choice.model !== undefined ? choice.model : same ? parent.model : null;
 		const effort =
 			choice.effort !== undefined ? choice.effort : same ? parent.effort : null;
+		const fast = choice.fast ?? (same ? parent.fast : null);
 		// A thread of several repositories hands on what each has committed now, not the project's start.
 		const heads =
 			!from.input &&
@@ -309,6 +310,7 @@ export class ThreadMenuService {
 				...(harness && agentInstance ? { agentInstance } : {}),
 				...(model ? { model } : {}),
 				...(effort ? { effort } : {}),
+				...(fast !== null ? { fast } : {}),
 			},
 			{
 				parentId: parent.id,

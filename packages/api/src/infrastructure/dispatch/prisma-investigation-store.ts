@@ -61,6 +61,8 @@ export interface PrismaInvestigationStoreParams {
 	model?: string;
 	/** The effort it asked for, kept so a follow-up asks again (#673 w52). */
 	effort?: string;
+	/** Whether it asked for the agent's Fast mode; kept the same way. */
+	fast?: boolean;
 	/** JSON RunWorkspace, kept on the row so a follow-up can rebuild it (#747). */
 	workspace?: string;
 	/** The agent's own mode id PrismaLens set (#673 w21). */
@@ -95,6 +97,7 @@ export function createPrismaInvestigationStore(
 		agentInstance,
 		model,
 		effort,
+		fast,
 		workspace,
 		agentMode,
 		accessLevel,
@@ -196,6 +199,7 @@ export function createPrismaInvestigationStore(
 				...(harness ? { harness, agentInstance: agentInstance ?? null } : {}),
 				...(model ? { model } : {}),
 				...(effort ? { effort } : {}),
+				...(fast !== undefined ? { fast } : {}),
 				...(workspace ? { workspace } : {}),
 				...(agentMode ? { agentMode } : {}),
 				...(accessLevel ? { accessLevel } : {}),
