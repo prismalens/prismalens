@@ -16,6 +16,7 @@ import {
 	PrSubscriptionFilterSchema,
 	type PrSubscriptionSpecInput,
 	type PullRequest,
+	prFinishWords,
 } from "@prismalens/contracts";
 import {
 	defineHarnessTool,
@@ -42,6 +43,10 @@ export type SubscriptionAnswer =
 			message: string;
 			next: string;
 	  };
+
+type Refused = Extract<SubscriptionAnswer, { error: unknown }>;
+/** The commit and repository an approved pull request is held to. */
+export type OpenPins = { commit: string; destination: string };
 
 export interface SubscribeArgs {
 	pr: string;
@@ -73,15 +78,27 @@ export interface WatchesData {
 		id: string,
 		input: Omit<PrFinishInput, "id">,
 	): Promise<SubscriptionAnswer>;
+	/** Which pull request a finish is about, for the card. */
+	toFinish?(
+		id: string,
+		prId: string,
+	): Promise<Pick<PullRequest, "repo" | "number"> | Refused>;
 	queueRevert?(id: string, turn?: number): Promise<SubscriptionAnswer>;
+	/** The completed turn an undo means, named before anyone is asked. */
+	toUndo?(id: string, turn?: number): Promise<{ turn: number } | Refused>;
+	/** An undo the person allowed: now, or when the turn that runs ends. */
+	undoTurn?(id: string, turn: number): Promise<SubscriptionAnswer>;
 	supportsPr?(
 		id: string,
 		repos?: import("@prismalens/contracts").RunWorkspace["repos"],
 	): Promise<boolean>;
+	/** What a pull request would push and where, read before anyone is asked. */
+	toOpen?(id: string, input: CreatePr): Promise<OpenPins | Refused>;
 	createPr?(
 		id: string,
 		input: CreatePr,
 		signal: AbortSignal,
+		approved?: OpenPins,
 	): Promise<GitResult>;
 	wakeup(
 		runId: string,
@@ -104,8 +121,24 @@ export interface WatchesData {
 
 const PR_REF = z.string().trim().min(1).max(2_000);
 
+const refusal = (r: Refused) => fail(r.error, r.message, r.next);
 const answered = (r: SubscriptionAnswer) =>
-	"error" in r ? fail(r.error, r.message, r.next) : { value: r.value };
+	"error" in r ? refusal(r) : { value: r.value };
+const NO_SNAPSHOTS = {
+	error: "disabled",
+	message: "Turn snapshots unavailable.",
+	next: "Open Changes in the thread.",
+} as const;
+const NO_PR_ACTIONS = {
+	error: "disabled",
+	message: "Pull request actions unavailable.",
+	next: "Open the pull request on the host.",
+} as const;
+const NO_GIT_ACTIONS = {
+	error: "invalid_input",
+	message: "Git actions unavailable.",
+	next: "Correct the problem and retry.",
+} as const;
 
 /** Waiting and watching: each writes only this thread's own record (#1024 spec B). */
 export function watchTools(data: WatchesData): HarnessTool[] {
@@ -135,31 +168,53 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 			...registered("pl_turn_revert"),
 			serves: attended,
 			world: "open",
-			runsCode: true,
 			input: z.object({ turn: z.number().int().nonnegative().optional() }),
+			askFirst: async ({ turn }, ctx) => {
+				const r = (await data.toUndo?.(ctx.runId, turn)) ?? NO_SNAPSHOTS;
+				if ("error" in r) return refusal(r);
+				return {
+					title: "Undo a turn",
+					detail: `Turn ${r.turn}'s file changes in every repository`,
+					pins: { turn: String(r.turn) },
+				};
+			},
+			done: (value) => (value as { message: string }).message,
 			run: async ({ turn }, ctx) =>
 				answered(
-					(await data.queueRevert?.(ctx.runId, turn)) ?? {
-						error: "disabled",
-						message: "Turn snapshots unavailable.",
-						next: "Open Changes in the thread.",
-					},
+					(await (ctx.approved
+						? data.undoTurn?.(ctx.runId, Number(ctx.approved.turn))
+						: data.queueRevert?.(ctx.runId, turn))) ?? NO_SNAPSHOTS,
 				),
 		}),
 		defineHarnessTool({
 			...base,
 			...registered("pl_pr_create"),
 			world: "open",
-			runsCode: true,
 			input: CreatePrSchema,
+			askFirst: async (input, ctx) => {
+				const r = (await data.toOpen?.(ctx.runId, input)) ?? NO_GIT_ACTIONS;
+				if ("error" in r) return refusal(r);
+				return {
+					title: `Create a pull request: ${input.title}`,
+					detail: `${r.commit.slice(0, 8)} on ${input.head} into ${input.base} at ${r.destination}`,
+					pins: { ...r },
+				};
+			},
+			done: (value) => (value as GitResult).message,
 			run: async (input, ctx) => {
-				const r = await data.createPr?.(ctx.runId, input, ctx.signal);
-				return !r || r.error
-					? fail(
-							"invalid_input",
-							r?.message ?? "Git actions unavailable.",
-							"Correct the problem and retry.",
+				const r = await (ctx.approved
+					? data.createPr?.(
+							ctx.runId,
+							input,
+							ctx.signal,
+							ctx.approved as OpenPins,
 						)
+					: data.createPr?.(ctx.runId, input, ctx.signal));
+				return !r || r.error
+					? refusal({
+							...NO_GIT_ACTIONS,
+							...(r ? { message: r.message } : {}),
+						})
 					: { value: r };
 			},
 		}),
@@ -173,27 +228,25 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 			run: async ({ change }, ctx) =>
 				data.updatePr
 					? answered(await data.updatePr(ctx.runId, change))
-					: fail(
-							"disabled",
-							"Pull request actions unavailable.",
-							"Open the pull request on the host.",
-						),
+					: refusal(NO_PR_ACTIONS),
 		}),
 		defineHarnessTool({
 			...base,
 			...registered("pl_pr_finish"),
-			runsCode: true,
 			world: "open",
 			serves: attended,
 			input: PrFinishInputSchema.omit({ id: true }),
+			askFirst: async (input, ctx) => {
+				const pr =
+					(await data.toFinish?.(ctx.runId, input.prId)) ?? NO_PR_ACTIONS;
+				return "error" in pr ? refusal(pr) : prFinishWords(pr, input);
+			},
+			done: (value) =>
+				(value as { state: string }).state === "confirmed"
+					? "the host confirmed it."
+					: "the host has not confirmed it. Check the result there before trying again.",
 			run: async (input, ctx) =>
-				data.finish
-					? answered(await data.finish(ctx.runId, input))
-					: fail(
-							"disabled",
-							"Pull request actions unavailable.",
-							"Open the pull request on the host.",
-						),
+				answered((await data.finish?.(ctx.runId, input)) ?? NO_PR_ACTIONS),
 		}),
 		defineHarnessTool({
 			...base,

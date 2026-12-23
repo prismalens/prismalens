@@ -39,6 +39,13 @@ describe("tool registry guard tests (#1125)", () => {
 		}
 	});
 
+	it("says who allows every tool that acts, and only those: merging, opening a pull request and undoing a turn follow the thread's level", () => {
+		const rules = Object.fromEntries(PL_TOOL_DEFS.flatMap((d) => (d.rule ? [[d.name, d.rule]] : [])));
+		expect(Object.keys(rules).sort()).toEqual(PL_TOOL_DEFS.filter((d) => d.access === "act").map((d) => d.name).sort());
+		expect(Object.keys(rules).filter((n) => rules[n] === "level").sort()).toEqual(["pl_pr_create", "pl_pr_finish", "pl_turn_revert"]);
+		expect(Object.keys(rules).filter((n) => rules[n] === "agent").sort()).toEqual(["pl_browser_run_script", "pl_pr_update"]);
+	});
+
 	it("plTool resolves legacy names like tools_call to pl_tools_call and returns undefined for foreign tools like Bash", () => {
 		expect(plTool("tools_call")?.name).toBe("pl_tools_call");
 		expect(plTool("Bash")).toBeUndefined();

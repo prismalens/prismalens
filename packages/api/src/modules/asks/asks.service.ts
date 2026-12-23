@@ -12,6 +12,7 @@ import {
 	type PendingAsk,
 	PendingAskSchema,
 	pendingAsks,
+	plTool,
 	projectAsks,
 } from "@prismalens/contracts";
 import type { Prisma } from "@prismalens/database";
@@ -41,6 +42,15 @@ const logger = new Logger({ context: "Asks" });
 
 /** A `tree` answer only exists for a PrismaLens tool's ask (surface F). */
 export class AskInvalid extends Error {}
+
+/**
+ * A tool's ask a paired device may answer: a question, and a call that follows the thread's level,
+ * as that device answers the agent's own approvals.
+ */
+const fromDevice = ({ kind, source }: Pick<OpenAsk, "kind" | "source">) =>
+	source.kind === "tool" &&
+	((kind === "question" && source.tool === ASK_USER) ||
+		(kind === "permission" && plTool(source.tool)?.rule === "level"));
 
 /** Tool asks' events live on their own branch, so they never race a live run's `seq` (#1024). */
 export const TOOL_ASK_BRANCH = "asks";
@@ -133,8 +143,7 @@ export class AsksService implements AsksPort {
 			openedAt: clock.date().toISOString(),
 			requiresHost:
 				input.requiresHost ||
-				(input.source.kind === "tool" &&
-					(input.kind !== "question" || input.source.tool !== ASK_USER)),
+				(input.source.kind === "tool" && !fromDevice(input)),
 		});
 		const thread = await this.prisma.investigation.findUnique({
 			where: { id: threadId },
@@ -285,7 +294,7 @@ export class AsksService implements AsksPort {
 		if (by.via === "run") throw new AskForbidden(ASK_REFUSAL.run);
 		if (
 			!by.host &&
-			(ask.requiresHost || by.via !== "device" || ask.kind !== "question")
+			(ask.requiresHost || by.via !== "device" || !fromDevice(ask))
 		)
 			throw new AskForbidden(ASK_REFUSAL.toolAsk);
 		if (answer.kind !== "decline" && answer.kind !== ask.kind)

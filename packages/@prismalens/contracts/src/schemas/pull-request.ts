@@ -583,6 +583,41 @@ export const PrFinishInputSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type PrFinishInput = z.infer<typeof PrFinishInputSchema>;
+export const PR_FINISH_LABEL: Record<PrFinishInput["action"], string> = {
+	merge: "Merge",
+	enable: "Enable auto-merge",
+	disable: "Disable auto-merge",
+	ready: "Ready for review",
+};
+/** What finishing a pull request would do, in the words the person confirms, here or on an agent's card. */
+export function prFinishWords(
+	pr: Pick<PullRequest, "repo" | "number">,
+	{
+		action,
+		method,
+		headSha,
+		baseRef,
+		account,
+	}: Pick<
+		PrFinishInput,
+		"action" | "method" | "headSha" | "baseRef" | "account"
+	>,
+): { title: string; detail: string } {
+	const how =
+		action === "merge" || action === "enable" ? `Method: ${method}. ` : "";
+	const what = {
+		merge:
+			"The host checks the revision. The target branch can still change before the merge.",
+		enable:
+			"The host will merge when its requirements pass. The target branch can still change.",
+		disable: "The host will stop waiting to merge.",
+		ready: "Reviewers can review this change.",
+	}[action];
+	return {
+		title: `${PR_FINISH_LABEL[action]} for ${pr.repo} #${pr.number}`,
+		detail: `${headSha.slice(0, 8)} into ${baseRef} as ${account}. ${how}${what}`,
+	};
+}
 export function prFinishActions(
 	pr: Pick<
 		PullRequest,

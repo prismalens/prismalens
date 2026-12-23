@@ -46,7 +46,8 @@ function gateway(watches: Partial<WatchesData>) {
 		threadMessage: { count: async () => 0 },
 		connection: { findMany: async () => [] },
 		setting: { findUnique: async () => null },
-		investigation: { count: async () => 0, findUnique: async () => null },
+		// At Full access, where the call runs without asking; level-rule.int.spec.ts holds the other levels.
+		investigation: { count: async () => 0, findUnique: async () => ({ accessLevel: "full-access" }) },
 	};
 	return new GatewayService(prisma as never, http as never, moduleRef as never);
 }

@@ -3,6 +3,7 @@
 
 import { createHash } from "node:crypto";
 import {
+	type ActRule,
 	PL_TOOLS,
 	type PlToolName,
 	THREAD_SUBJECTS,
@@ -114,6 +115,16 @@ export interface ToolContext {
 	/** The bearer's run; a tool's input never names one. */
 	runId: string;
 	signal: AbortSignal;
+	/** Set once the person allowed this call: what `askFirst` pinned when they were asked. */
+	approved?: Readonly<Record<string, string>>;
+}
+
+/** What the approval card says and what it holds the call to. */
+export interface AskedCall {
+	title: string;
+	detail: string;
+	/** Facts the call must still find when it runs, such as the commit. */
+	pins?: Record<string, string>;
 }
 
 export interface HarnessTool<
@@ -137,6 +148,12 @@ export interface HarnessTool<
 	 * permission level answers it as it answers a shell command (#1061).
 	 */
 	runsCode?: true;
+	/** Who allows an `act` call; with `level`, `executeTool` runs it only through the run's gate. */
+	rule?: ActRule;
+	/** `rule: "level"`: checks the call before anyone is asked, and says what they are asked. */
+	askFirst?(input: z.output<S>, ctx: ToolContext): Promise<AskedCall | Failure>;
+	/** `rule: "level"`: one line for the agent once an allowed call ran. */
+	done?(value: unknown): string;
 	run(input: z.output<S>, ctx: ToolContext): Promise<ToolOutcome>;
 }
 
@@ -156,6 +173,7 @@ export function registered<N extends PlToolName>(name: N) {
 		title: d.title,
 		description: d.describe,
 		effect: d.access,
+		...(d.rule ? { rule: d.rule } : {}),
 	};
 }
 

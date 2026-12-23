@@ -20,7 +20,8 @@ export function whyAsked(
 	ask: PendingAsk,
 	level: AccessLevel | null | undefined,
 ): string {
-	if (ask.source.kind === "tool")
+	// A tool that follows the thread's level says why, as an agent's own ask does.
+	if (ask.source.kind === "tool" && !ask.permission?.why)
 		return "PrismaLens tools always ask the host first.";
 	if (ask.kind !== "permission")
 		return "The agent asked you directly; no mode skips a question.";

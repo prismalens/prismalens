@@ -18,6 +18,8 @@ import { executeTool, resultValue } from "@prismalens/integrations/harness";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { worktreeRoots } from "../../core/harness/run-worktree.js";
 import { watchTools, type WatchesData } from "../gateway/tools/watches.js";
+import { ThreadWatchesService } from "../threads/thread-watches.service.js";
+import { tryExclusive } from "../threads/thread-gate.js";
 import { activeTurns, finishRevert, queueRevert } from "./turn-revert.js";
 import { revertChanges, snapshotTurn } from "./worktree-scopes.js";
 
@@ -57,7 +59,7 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 		const data = { queueRevert } as unknown as WatchesData;
 		const tool = watchTools(data).find((t) => t.name === "pl_turn_revert");
 		if (!tool) throw new Error("pl_turn_revert missing");
-		const c = await executeTool(tool, args, { runId, signal: sig });
+		const c = await executeTool(tool, args, { runId, signal: sig, byLevel: (t, input, ctx) => t.run(input, ctx) });
 		return { isError: c.isError, body: resultValue(c.output) as Record<string, unknown> };
 	};
 	/** Turns 1 and 2 are complete and turn 3 is running. */
@@ -310,5 +312,81 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 
 		expect(redo).toMatchObject({ state: "done", paths: ["a.txt"] });
 		expect(read("a.txt")).toBe(A2);
+	});
+
+	describe("an undo the user allowed", () => {
+		const recorded: Record<string, unknown>[] = [];
+		const service = (status: string, workspace: unknown = ws) => {
+			recorded.length = 0;
+			const investigationEvent = {
+				aggregate: async () => ({ _max: { seq: 9 } }),
+				create: async ({ data }: { data: { event: string } }) => recorded.push(JSON.parse(data.event)),
+			};
+			const prisma = {
+				investigation: { findUnique: async () => ({ status, workspace: JSON.stringify(workspace) }) },
+				$transaction: async (work: (tx: unknown) => Promise<unknown>) => work({ investigationEvent }),
+			};
+			return new ThreadWatchesService(prisma as never, {} as never, {} as never, {} as never, { publish: async () => {} } as never);
+		};
+		const twoTurns = async () => {
+			await turn(1, () => write("a.txt", A1));
+			await turn(2, () => write("a.txt", A2));
+		};
+
+		it("names the last completed turn before anyone is asked, and refuses one that is not there", async () => {
+			await runningThird();
+			const watches = service("running");
+			expect(await watches.toUndo(runId)).toEqual({ turn: 2 });
+			expect(await watches.toUndo(runId, 1)).toEqual({ turn: 1 });
+			expect(await watches.toUndo(runId, 99)).toMatchObject({ error: "not_found" });
+			expect(read("a.txt")).toBe(A2);
+			expect(await finishRevert(runId, RUNNING)).toBeUndefined();
+		});
+
+		it("runs at once when the turn has ended: the file is back and the thread shows the undo", async () => {
+			await twoTurns();
+			expect(await service("completed").undoTurn(runId, 2)).toEqual({ value: { turn: 2, message: "turn 2 is undone in 1 file." } });
+			expect(read("a.txt")).toBe(A1);
+			expect(recorded).toEqual([
+				expect.objectContaining({
+					kind: "turn_reverted",
+					turn: 2,
+					repo: "repo",
+					from: expect.stringMatching(/^[0-9a-f]{40}$/),
+					result: expect.objectContaining({ state: "done", paths: ["a.txt"] }),
+				}),
+			]);
+		});
+
+		it("waits for the running turn's end", async () => {
+			await runningThird();
+			expect(await service("running").undoTurn(runId, 2)).toEqual({ value: { turn: 2, message: "queued, runs when this turn ends" } });
+			expect(read("a.txt")).toBe(A2);
+			expect((await finishRevert(runId, RUNNING))?.result).toMatchObject({ state: "done" });
+			expect(read("a.txt")).toBe(A1);
+		});
+
+		it("keeps what the user saved since, and says so to the agent and in the thread", async () => {
+			await twoTurns();
+			write("a.txt", USER);
+			expect(await service("completed").undoTurn(runId, 2)).toEqual({
+				error: "disabled",
+				message: "Turn 2 was not undone (conflict).",
+				next: "Open Changes in the thread.",
+			});
+			expect(read("a.txt")).toBe(USER);
+			expect(recorded).toMatchObject([{ kind: "turn_reverted", turn: 2, result: { state: "refused", reason: "conflict" } }]);
+		});
+
+		it("writes nothing while the next turn is starting, while another action holds the thread, or for a turn it no longer has", async () => {
+			await twoTurns();
+			expect(await service("pending").undoTurn(runId, 2)).toMatchObject({ error: "disabled", message: "Turn 2 was not undone (running)." });
+			const release = tryExclusive(runId);
+			expect(await service("completed").undoTurn(runId, 2)).toMatchObject({ error: "disabled", message: "Another action is running on this thread." });
+			release?.();
+			expect(await service("completed").undoTurn(runId, 99)).toMatchObject({ error: "not_found" });
+			expect(await service("completed", null).undoTurn(runId, 2)).toMatchObject({ error: "not_found" });
+			expect(read("a.txt")).toBe(A2);
+		});
 	});
 });
