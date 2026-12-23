@@ -41,7 +41,7 @@ import {
 import { statusWord } from "@/components/kit/Status";
 import { Tabs } from "@/components/kit/Tabs";
 import { useThreadCtx } from "@/components/shell/ThreadMenu";
-import { StatusMark, wordTone } from "@/components/shell/ThreadTree";
+import { StatusMark, wordTone } from "@/components/shell/ThreadStatus";
 import { checksParts } from "@/components/thread/panel/PullRequests";
 import {
 	Command,

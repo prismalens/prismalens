@@ -5,13 +5,8 @@ import type { ListNode, ThreadListModel } from "@/lib/thread-list";
 import { isAskStatus } from "@/lib/thread-status";
 
 /** The sections a row can sit in, in list order. */
-export type HoldSection = "needs" | "pinned" | "active" | "settled";
-const SECTIONS: readonly HoldSection[] = [
-	"needs",
-	"pinned",
-	"active",
-	"settled",
-];
+export type HoldSection = "pinned" | "active" | "settled";
+const SECTIONS: readonly HoldSection[] = ["pinned", "active", "settled"];
 
 /** Where each row sat when the reader entered the list, and what it showed then. */
 export interface HeldLayout {
@@ -57,6 +52,7 @@ export function heldModel(
 			where.set(n.id, s);
 			liveNode.set(n.id, n);
 		}
+	const needs = new Set(live.needs.map((n) => n.id));
 	const moving = new Map<string, Destination>();
 	const out = {} as Record<HoldSection, ListNode[]>;
 	let pending = 0;
@@ -78,8 +74,12 @@ export function heldModel(
 		const liveIds = live[s].map((n) => n.id);
 		if (tail) {
 			// A later page's rows can sort among held ones; they join below them, and only a row
-			// above every held one waits, as a new arrival (#1193 bar 17.5).
-			const at = ids.map((id) => liveIds.indexOf(id)).filter((i) => i >= 0);
+			// above every held one waits, as a new arrival (#1193 bar 17.5). Rows that need the
+			// reader stand on top whatever their age, so they don't mark where the held ones begin.
+			const calm = ids.filter((id) => !needs.has(id));
+			const at = (calm.length ? calm : ids)
+				.map((id) => liveIds.indexOf(id))
+				.filter((i) => i >= 0);
 			const first = at.length ? Math.min(...at) : -1;
 			for (const n of live[s].slice(first + 1))
 				if (!held.nodes.has(n.id)) out[s].push(n);

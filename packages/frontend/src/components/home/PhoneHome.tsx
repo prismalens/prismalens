@@ -9,8 +9,8 @@ import { statusTint } from "@/components/kit/Status";
 import { Blank, Loading } from "@/components/shared/State";
 import { PageHeader } from "@/components/shell/PageHeader";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
-import { useThreadRows } from "@/components/shell/ThreadList";
-import { StatusMark } from "@/components/shell/ThreadTree";
+import { useThreadUnits } from "@/components/shell/ThreadList";
+import { StatusMark } from "@/components/shell/ThreadStatus";
 import { useNow } from "@/hooks/use-now";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { useThreadAskState } from "@/lib/api/hooks/use-threads-orpc";
@@ -27,7 +27,7 @@ import {
 /** The phone's landing page: what needs you, then everything else by status. */
 export function PhoneHome() {
 	usePageTitle("Home");
-	const { units, isLoading } = useThreadRows();
+	const { units, isLoading } = useThreadUnits();
 	const { asks, statusFor } = useThreadAskState();
 	const now = useNow(30_000);
 	const answers = useCardAnswers();

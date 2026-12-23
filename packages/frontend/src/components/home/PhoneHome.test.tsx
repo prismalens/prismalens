@@ -28,7 +28,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 }));
 vi.mock("@/components/shell/PageHeader", () => ({ PageHeader: () => null }));
 vi.mock("@/components/shell/ThreadList", () => ({
-	useThreadRows: () => ({ units, isLoading: false }),
+	useThreadUnits: () => ({ units, isLoading: false }),
 }));
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: true }),

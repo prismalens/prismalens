@@ -2,14 +2,18 @@
 // Copyright 2026 Sumit Patel
 
 import type { HarnessId } from "@prismalens/config/harness";
+import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { NeedsCtx } from "@/components/home/needs.actions";
 import { causeOf, stopOf } from "@/components/home/needs-cause";
+import { toast } from "@/hooks/use-toast";
 import { agentFacts } from "@/lib/agent-facts";
 import { useResumeInvestigation } from "@/lib/api/hooks/use-investigations-orpc";
 import { useRetryNow } from "@/lib/api/hooks/use-session-orpc";
 import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
+import { orpc } from "@/lib/api/orpc-client";
 import { signInCommand } from "@/lib/failure-words";
+import { getErrorMessage } from "@/lib/get-error-message";
 import { accountLink } from "@/lib/provider-stop";
 import { stopCause } from "@/lib/stop-causes";
 import type { ListNode } from "@/lib/thread-list";
@@ -21,6 +25,21 @@ export function useNeedsCtx(node: ListNode, answer: () => void): NeedsCtx {
 	const navigate = useNavigate();
 	const retry = useRetryNow(node.id);
 	const resume = useResumeInvestigation();
+	const tell = useMutation({
+		mutationFn: (text: string) =>
+			orpc.investigations.message.call({
+				id: node.id,
+				text,
+				mode: "queue",
+				kind: "chat",
+			}),
+		onError: (e) =>
+			toast({
+				title: "Message not sent",
+				description: getErrorMessage(e),
+				variant: "destructive",
+			}),
+	});
 	const t = node.thread;
 	const cause = causeOf(node);
 	// A sign_in cut of a switch names the login it switched to; otherwise the thread's own.
@@ -61,6 +80,8 @@ export function useNeedsCtx(node: ListNode, answer: () => void): NeedsCtx {
 		freeSpace: () =>
 			void navigate({ to: "/settings", search: { tab: "runs" } }),
 		retryNow: () => retry.mutate(),
+		tell: (text) => tell.mutate(text),
+		checksOn: node.info.checks?.number ?? null,
 		resume: () => {
 			const turnId = node.info.turnId;
 			if (turnId) resume.mutate({ id: node.id, turnId });
@@ -72,10 +93,17 @@ export function useNeedsCtx(node: ListNode, answer: () => void): NeedsCtx {
 				key: view?.fix === "needs.updateKey",
 				credit: !!url && view?.fix === "needs.addCredit",
 				cap: !!url && view?.fix === "needs.raiseCap",
-				busy: retry.isPending || resume.isPending,
+				// A message sent stays sent: the row leaves this state once its agent starts.
+				busy:
+					retry.isPending ||
+					resume.isPending ||
+					tell.isPending ||
+					tell.isSuccess,
 				disk: cause === "disk_full",
 				signIn: cause === "sign_in" && !!command,
 				interrupted: node.info.status === "interrupted",
+				failed: node.info.status === "failed" && cause === null,
+				checks: cause === "checks",
 			},
 		},
 	};

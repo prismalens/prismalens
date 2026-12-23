@@ -13,6 +13,9 @@ import { Peek } from "./RowPeek";
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+vi.mock("@/components/shell/RowFix", () => ({
+	RowFix: ({ id }: { id: string }) => createElement("i", null, id),
+}));
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children?: ReactNode }) => children,
 }));
@@ -64,12 +67,10 @@ const pr = {
 
 let host: HTMLDivElement;
 let root: Root;
-const draw = (n: ListNode, extra: { more?: string; only?: "prs" } = {}) =>
-	act(() =>
-		root.render(
-			createElement(Peek, { node: n, now: NOW, title: "Thread", ...extra }),
-		),
-	);
+const draw = (n: ListNode, titled = false) =>
+	renderIt(createElement(Peek, { node: n, now: NOW, titled }));
+const renderIt = (el: ReturnType<typeof createElement>) =>
+	act(async () => root.render(el));
 const text = (id: string) =>
 	host.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
 
@@ -83,55 +84,42 @@ afterEach(() => {
 	host.remove();
 });
 
-describe("Peek, the row's rest card", () => {
-	it("says in words where the thread runs, its agent, its counts, an ask's wait, and lists its PRs with how many more", async () => {
-		await draw(
-			node(
-				thread({
-					projectName: "checkout-api",
-					harness: "claude",
-					model: "opus",
-					commits: 2,
-					pr,
-				}),
-			),
-			{ more: "Waiting 3m · to run the migration" },
-		);
-		expect(
-			host
-				.querySelector('[data-testid="row-place"]')
-				?.getAttribute("aria-label"),
-		).toBe("Project checkout-api");
-		expect(text("peek-agent")).toBe("Claude · opus");
-		expect(text("peek-counts")).toBe("2 commits");
-		expect(text("peek-ask-more")).toBe("Waiting 3m · to run the migration");
-		expect(
-			[...host.querySelectorAll('[data-testid="peek-prs"] li')].map(
-				(li) => li.textContent,
-			),
-		).toEqual([
-			"#412fix: retry the payment",
-			"#410test: cover rounding",
-			"1 more",
-		]);
-	});
-
-	it("shows only the PR list when the PR badge was rested on", async () => {
-		await draw(node(thread({ projectName: "checkout-api", pr })), {
-			only: "prs",
-		});
-		expect(
-			host
-				.querySelector('[data-testid="peek-prs"]')
-				?.getAttribute("aria-label"),
-		).toBe("3 PRs, newest #412, open");
-		expect(host.querySelector('[data-testid="peek-latest"]')).toBeNull();
-		expect(host.querySelector('[data-testid="row-place"]')).toBeNull();
-	});
-
-	it("leaves out the counts line with no commits", async () => {
-		await draw(node(thread({ commits: 0 })));
-		expect(host.querySelector('[data-testid="peek-counts"]')).toBeNull();
+describe("Peek, the card a row opens", () => {
+	it("says the status, the last words, each open PR, and the model with how many PRs merged", async () => {
+		await draw(node(thread({ harness: "claude-code", model: "opus", pr })));
+		expect(text("peek-status")).toBe("Done");
 		expect(text("peek-latest")).toBe("Opened the fix");
+		expect(
+			[...host.querySelectorAll('[data-testid="peek-pr"]')].map(
+				(p) => p.textContent,
+			),
+		).toEqual(["#412fix: retry the payment"]);
+		expect(text("peek-agent")).toBe("opus · 1 merged");
+	});
+
+	it("says why a failed thread stopped, and says it once", async () => {
+		const failed = thread({
+			status: "failed",
+			error: "Exited with code 137",
+			latestText: "Exited with code 137",
+			unseen: true,
+		});
+		await draw({ ...node(failed), info: { status: "failed" } });
+		expect(text("peek-status")).toContain("Failed");
+		expect(text("peek-why")).toBe("Exited with code 137");
+		expect(text("peek-latest")).toBeNull();
+	});
+
+	it("leaves out last words that only name the PR its own line shows", async () => {
+		await draw(node(thread({ latestText: "Opened PR #412.", pr })));
+		expect(text("peek-latest")).toBeNull();
+	});
+
+	it("says the title only when the row cuts it", async () => {
+		const n = node(thread({ title: "Retry the payment" }));
+		await draw(n);
+		expect(host.textContent).not.toContain("Retry the payment");
+		await draw(n, true);
+		expect(host.textContent).toContain("Retry the payment");
 	});
 });

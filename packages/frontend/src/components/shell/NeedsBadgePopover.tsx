@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import * as P from "@radix-ui/react-popover";
+import { useLocation } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { FAMILY_CLASS, SURFACE } from "@/components/kit/Popover";
 import {
@@ -9,7 +10,6 @@ import {
 	BadgeFace,
 	type BadgeFaceProps,
 	type BadgeProps,
-	badgeLabel,
 	takeEarlyClick,
 } from "@/components/shell/NeedsBadge";
 import { NeedsPopoverList } from "@/components/shell/NeedsList";
@@ -19,21 +19,28 @@ import { cn } from "@/lib/utils";
 const HOVER_MS = 150;
 
 /**
- * The badge with its list: hover or focus previews the waiting threads grouped by urgency,
+ * The badge with its list: hover or focus previews the threads that need you by kind,
  * and a click or tap keeps them open, each with its one fix.
  */
 export function NeedsBadgePopover({
 	className,
-	countClassName,
 	testId,
 	side = "bottom",
 	count,
-	top,
+	asks,
+	says,
 }: BadgeProps & BadgeFaceProps) {
 	const [open, setOpen] = useState(false);
 	const pinned = useRef(false);
 	// Focus the closing list hands back to the badge must not open it again.
 	const returning = useRef(false);
+	const at = useLocation({ select: (l) => l.pathname });
+	// A thread opened from the list is what the person wants to see now, not the list over it.
+	useEffect(() => {
+		if (!at) return;
+		pinned.current = false;
+		setOpen(false);
+	}, [at]);
 	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	useEffect(() => () => clearTimeout(timer.current), []);
 	// A click on the badge before this code arrived opens the list now, kept open.
@@ -64,7 +71,7 @@ export function NeedsBadgePopover({
 			<P.Trigger asChild>
 				<button
 					type="button"
-					aria-label={badgeLabel(count)}
+					aria-label={says}
 					onPointerEnter={hoverIn}
 					onPointerLeave={hoverOut}
 					onFocus={(e) => {
@@ -80,10 +87,10 @@ export function NeedsBadgePopover({
 					}}
 					className={cn(BADGE_CLASS, className)}
 					data-testid={testId}
-					data-urgent={top}
+					data-asks={asks || undefined}
 					data-needs-badge
 				>
-					<BadgeFace count={count} top={top} countClassName={countClassName} />
+					<BadgeFace count={count} asks={asks} />
 				</button>
 			</P.Trigger>
 			<P.Portal>
@@ -95,7 +102,17 @@ export function NeedsBadgePopover({
 					aria-label="Needs you"
 					onPointerEnter={() => clearTimeout(timer.current)}
 					onPointerLeave={hoverOut}
-					onOpenAutoFocus={(e) => !pinned.current && e.preventDefault()}
+					onOpenAutoFocus={(e) => {
+						if (!pinned.current) return e.preventDefault();
+						// Radix skips links, so it would land on the first button, a fix far down the list.
+						const first =
+							e.currentTarget instanceof Element
+								? e.currentTarget.querySelector<HTMLElement>("a[href]")
+								: null;
+						if (!first) return;
+						e.preventDefault();
+						first.focus({ preventScroll: true });
+					}}
 					onCloseAutoFocus={() => {
 						returning.current = true;
 						setTimeout(() => {

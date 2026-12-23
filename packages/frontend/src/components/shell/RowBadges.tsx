@@ -1,20 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * The meta line's badges (#1020): PR, commits and the session's agent, named in words
- * only. They load after the list's first content into the line's reserved end (entry-budget.json).
- */
 import { agentName, type ThreadRow } from "@prismalens/contracts";
-import type { PointerEvent, ReactNode } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { fact } from "@/components/kit/fact";
 import { markLook } from "@/components/kit/marks";
-import { GLYPH } from "@/components/shared/glyph";
 import { cn } from "@/lib/utils";
-
-const plural = (n: number, one: string, many = `${one}s`) =>
-	`${n} ${n === 1 ? one : many}`;
 
 /** The PR badge's name: the count first once there are several (#1020). */
 export function prLabel(pr: NonNullable<ThreadRow["pr"]>): string {
@@ -25,80 +16,43 @@ export function prLabel(pr: NonNullable<ThreadRow["pr"]>): string {
 		: `Pull request #${pr.number}, ${word}`;
 }
 
-function Badge({
-	kind,
-	label,
-	children,
-	className,
-	...on
-}: {
-	kind: string;
-	label: string;
-	children: ReactNode;
-	className?: string;
-	onPointerEnter?: (e: PointerEvent<HTMLSpanElement>) => void;
-	onPointerLeave?: () => void;
-}) {
+/** A PR's mark and number together. */
+export function PrChip({ pr }: { pr: NonNullable<ThreadRow["pr"]> }) {
+	const look = markLook("changeRequest", pr.tone);
 	return (
 		<span
 			role="img"
-			aria-label={label}
-			className={cn("flex items-center gap-1", className)}
-			data-testid={`row-badge-${kind}`}
-			{...on}
+			aria-label={prLabel(pr)}
+			className={cn(
+				"flex shrink-0 items-center gap-0.5 text-meta tabular-nums",
+				look.className,
+			)}
+			data-testid="row-badge-pr"
+			{...fact("pr")}
 		>
-			{children}
+			<look.icon aria-hidden className="size-3" />#{pr.number}
 		</span>
 	);
 }
 
-/** The meta line's end: PR, commits, then the session's agent, always last. */
-export function RowBadges({
-	t,
-	onPrEnter,
-	onPrLeave,
-}: {
-	t: Pick<ThreadRow, "pr" | "commits" | "harness" | "model">;
-	onPrEnter?: (el: HTMLElement) => void;
-	onPrLeave?: () => void;
-}) {
-	const pr = t.pr;
-	const look = pr ? markLook("changeRequest", pr.tone) : null;
-	const more = (pr?.count ?? 1) - 1;
+/** The row's end: a PR still open, then the agent, always last. A merged PR is in the card. */
+export function RowBadges({ t }: { t: Pick<ThreadRow, "pr" | "harness"> }) {
+	const pr =
+		t.pr && t.pr.tone !== "merged" && t.pr.tone !== "closed" ? t.pr : null;
 	return (
-		<span className="flex shrink-0 items-center gap-2.5 text-meta text-text-3 tabular-nums">
-			{pr && look && (
-				<Badge
-					kind="pr"
-					label={prLabel(pr)}
-					{...fact("pr")}
-					onPointerEnter={(e) => onPrEnter?.(e.currentTarget)}
-					onPointerLeave={onPrLeave}
-				>
-					<look.icon aria-hidden className={cn(GLYPH, look.className)} />
-					<span>#{pr.number}</span>
-					{more > 0 && <span>+{more}</span>}
-				</Badge>
-			)}
-			{!!t.commits && (
-				<Badge kind="commits" label={plural(t.commits, "commit")}>
-					<CommitsIcon />
-					{t.commits}
-				</Badge>
-			)}
+		<>
+			{pr && <PrChip pr={pr} />}
 			{t.harness && (
-				<Badge
-					kind="agent"
-					label={`${agentName(t.harness)}${t.model ? ` · ${t.model}` : ""}`}
+				<span
+					role="img"
+					aria-label={agentName(t.harness)}
+					className="flex size-3.5 shrink-0 items-center justify-center overflow-hidden opacity-80"
+					data-testid="row-badge-agent"
+					{...fact("agent")}
 				>
 					<AgentMark id={t.harness} className="size-3.5" />
-				</Badge>
+				</span>
 			)}
-		</span>
+		</>
 	);
-}
-
-function CommitsIcon() {
-	const look = markLook("commits", "any");
-	return <look.icon aria-hidden className={GLYPH} />;
 }

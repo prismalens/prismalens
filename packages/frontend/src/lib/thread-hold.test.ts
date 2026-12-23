@@ -33,10 +33,7 @@ const row = (id: string, status: string, at: string, over = {}): ThreadUnit => (
 	],
 });
 
-const ids = (m: { needs: { id: string }[]; active: { id: string }[] }) => ({
-	needs: m.needs.map((n) => n.id),
-	active: m.active.map((n) => n.id),
-});
+const ids = (m: { active: { id: string }[] }) => m.active.map((n) => n.id);
 
 const before = threadList([
 	row("ask", "question", "2026-11-12T09:00:00.000Z"),
@@ -55,11 +52,12 @@ describe("heldModel keeps every row where the reader saw it (#1247 D25)", () => 
 			7,
 		);
 		const held = heldModel(live, layoutOf(before));
-		expect(ids(held.model)).toEqual({ needs: ["ask"], active: ["a", "b"] });
-		expect([...held.moving]).toEqual([["a", "needs"]]);
-		expect(held.model.active[0]?.info.status).toBe("approval");
+		expect(ids(held.model)).toEqual(["ask", "a", "b"]);
+		expect(ids(live)).toEqual(["a", "ask", "b"]);
+		expect(held.moving.size).toBe(0);
+		expect(held.model.active[1]?.info.status).toBe("approval");
 		expect(held.model.needsCount).toBe(7);
-		expect(held.pending).toBe(1);
+		expect(held.pending).toBe(2);
 	});
 
 	it("keeps rows in their held order when newer activity would reorder them, counting both as pending", () => {
@@ -69,9 +67,9 @@ describe("heldModel keeps every row where the reader saw it (#1247 D25)", () => 
 			row("b", "working", "2026-11-12T11:45:00.000Z"),
 		]);
 		const held = heldModel(live, layoutOf(before));
-		expect(ids(live)).toEqual({ needs: ["ask"], active: ["b", "a"] });
-		expect(ids(held.model)).toEqual({ needs: ["ask"], active: ["a", "b"] });
-		expect(held.model.active[1]?.info.status).toBe("working");
+		expect(ids(live)).toEqual(["ask", "b", "a"]);
+		expect(ids(held.model)).toEqual(["ask", "a", "b"]);
+		expect(held.model.active[2]?.info.status).toBe("working");
 		expect(held.moving.size).toBe(0);
 		expect(held.pending).toBe(2);
 	});
@@ -83,7 +81,7 @@ describe("heldModel keeps every row where the reader saw it (#1247 D25)", () => 
 			row("new", "working", "2026-11-12T11:50:00.000Z"),
 		]);
 		const held = heldModel(live, layoutOf(before));
-		expect(ids(held.model)).toEqual({ needs: ["ask"], active: ["a", "b"] });
+		expect(ids(held.model)).toEqual(["ask", "a", "b"]);
 		expect([...held.moving]).toEqual([["b", "gone"]]);
 		expect(held.pending).toBe(2);
 	});
@@ -106,10 +104,7 @@ describe("heldModel keeps every row where the reader saw it (#1247 D25)", () => 
 			row("old", "done", "2026-11-12T08:00:00.000Z"),
 		]);
 		const held = heldModel(live, layoutOf(before), true);
-		expect(ids(held.model)).toEqual({
-			needs: ["ask"],
-			active: ["a", "b", "mid", "old"],
-		});
+		expect(ids(held.model)).toEqual(["ask", "a", "b", "mid", "old"]);
 		expect(held.moving.size).toBe(0);
 		// "mid" moves above "b" when the hold ends, and "new" waits: three changes.
 		expect(held.pending).toBe(3);

@@ -3,6 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { PendingAsk, ThreadRow, ThreadUnit } from "@prismalens/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +18,9 @@ import { NeedsList } from "./NeedsList";
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const answer = vi.fn();
+let pathname = "/";
 vi.mock("@tanstack/react-router", () => ({
+	useLocation: () => pathname,
 	useNavigate: () => vi.fn(),
 	Link: ({ children, ...props }: { children?: ReactNode }) =>
 		createElement("a", props, children),
@@ -88,6 +91,9 @@ const permission = (threadId: string): RowAskEntry => ({
 
 let container: HTMLDivElement;
 let root: Root;
+/** A failed thread's Retry sends a message, so its row reads the query client. */
+const inApp = (el: ReactNode) =>
+	createElement(QueryClientProvider, { client: new QueryClient() }, el);
 
 beforeEach(() => {
 	answer.mockReset();
@@ -107,24 +113,20 @@ const list = (
 	asks = new Map<string, RowAskEntry[]>(),
 ) =>
 	act(async () =>
-		root.render(createElement(NeedsList, { needs, asks, now: NOW })),
+		root.render(inApp(createElement(NeedsList, { needs, asks, now: NOW }))),
 	);
-const tiers = () =>
-	Array.from(document.querySelectorAll('[data-testid="needs-tier"]')).map(
+const kinds = () =>
+	Array.from(document.querySelectorAll('[data-testid="needs-kind"]')).map(
 		(t) => ({
 			label: t.getAttribute("aria-label"),
-			icons: Array.from(t.querySelectorAll('h3 [role="img"]')).map((i) =>
-				i.getAttribute("aria-label"),
-			),
-			count: t.querySelector("h3")?.textContent,
 			rows: Array.from(t.querySelectorAll('[data-testid="needs-row"]')).map(
 				(r) => r.getAttribute("data-id"),
 			),
 		}),
 	);
 
-describe("the Needs you list groups waiting threads by the status registry's urgency (#1247 D25)", () => {
-	it("puts asks first, then Interrupted and Blocked, each tier headed by its icons and its count", async () => {
+describe("the Needs you list groups threads by what they need", () => {
+	it("puts questions first, then approvals, then what only wants a look, each with its count", async () => {
 		const model = threadList([
 			unit(thread("i", "interrupted")),
 			unit(thread("q", "question")),
@@ -132,20 +134,16 @@ describe("the Needs you list groups waiting threads by the status registry's urg
 			unit(thread("a", "approval")),
 		]);
 		await list(model.needs);
-		expect(tiers()).toEqual([
-			{
-				label: "Question, Approval needed: 2",
-				icons: ["Question", "Approval needed"],
-				count: "2",
-				rows: ["q", "a"],
-			},
-			{
-				label: "Interrupted, Blocked: 2",
-				icons: ["Interrupted", "Blocked"],
-				count: "2",
-				rows: ["i", "b"],
-			},
+		expect(kinds()).toEqual([
+			{ label: "Questions: 1", rows: ["q"] },
+			{ label: "Approvals: 1", rows: ["a"] },
+			{ label: "To look at: 2", rows: ["i", "b"] },
 		]);
+	});
+
+	it("says so when nothing needs you", async () => {
+		await list([]);
+		expect(container.textContent).toBe("Nothing needs you");
 	});
 
 	it("words a row's status and its ask beside the title", async () => {
@@ -176,7 +174,7 @@ describe("the Needs you list groups waiting threads by the status registry's urg
 		await act(async () => fix.click());
 		const approve = Array.from(
 			document.querySelectorAll('[data-testid="needs-ask-card"] button'),
-		).find((b) => b.textContent === "Approve") as HTMLButtonElement;
+		).find((b) => b.textContent?.startsWith("Approve")) as HTMLButtonElement;
 		await act(async () => approve.click());
 		expect(answer.mock.calls[0]?.[0]).toEqual({
 			id: "p",
@@ -191,18 +189,24 @@ describe("the Needs you badge (#1247 D25)", () => {
 		container.querySelector('[data-testid="badge"]') as HTMLButtonElement;
 	const draw = () =>
 		act(async () =>
-			root.render(createElement(NeedsBadge, { testId: "badge" })),
+			root.render(inApp(createElement(NeedsBadge, { testId: "badge" }))),
 		);
 
-	it("shows the count with the most urgent status, and nothing when nothing waits", async () => {
+	it("shows one number for all of it, marked for an answer first, and nothing when nothing waits", async () => {
 		listed = threadList(
 			[unit(thread("i", "interrupted")), unit(thread("q", "question"))],
 			9,
 		);
 		await draw();
 		expect(badge().textContent).toBe("9");
-		expect(badge().getAttribute("aria-label")).toBe("9 waiting for you");
-		expect(badge().dataset.urgent).toBe("question");
+		expect(badge().getAttribute("aria-label")).toBe(
+			"1 to answer, 8 need a look",
+		);
+		expect(badge().dataset.asks).toBe("true");
+		listed = threadList([unit(thread("i", "interrupted"))], 12);
+		await draw();
+		expect(badge().textContent).toBe("9+");
+		expect(badge().dataset.asks).toBeUndefined();
 		listed = threadList([]);
 		await draw();
 		expect(badge()).toBeNull();
@@ -256,7 +260,7 @@ describe("the Needs you badge (#1247 D25)", () => {
 			vi.advanceTimersByTime(150);
 		});
 		expect(
-			popover()?.querySelectorAll('[data-testid="needs-tier"]').length,
+			popover()?.querySelectorAll('[data-testid="needs-kind"]').length,
 		).toBe(2);
 	});
 	it("stays closed after Escape though focus returns to the badge", async () => {
@@ -292,12 +296,27 @@ describe("the Needs you badge (#1247 D25)", () => {
 		await act(async () => vi.advanceTimersByTime(300));
 		expect(popover()).toBeNull();
 	});
+	it("closes when a thread opens from it", async () => {
+		listed = threadList([unit(thread("q", "question"))]);
+		await NeedsBadgePart.preload(true);
+		await draw();
+		await act(async () => badge().click());
+		const popover = () =>
+			document.querySelector(
+				'[data-testid="needs-popover"][data-state="open"]',
+			);
+		expect(popover()).not.toBeNull();
+		pathname = "/threads/q";
+		await draw();
+		expect(popover()).toBeNull();
+		pathname = "/";
+	});
 	it("opens the list for a click that came before the badge's code had loaded", async () => {
 		vi.resetModules();
 		const fresh = await import("./NeedsBadge");
 		listed = threadList([unit(thread("q", "question"))]);
 		await act(async () =>
-			root.render(createElement(fresh.NeedsBadge, { testId: "badge" })),
+			root.render(inApp(createElement(fresh.NeedsBadge, { testId: "badge" }))),
 		);
 		await act(async () => badge().click());
 		await act(async () => {

@@ -6,6 +6,7 @@
  * threads page as units. Pure, so the rules have tests.
  */
 import {
+	FAILURE_NEEDS_MS,
 	isNeedsYou,
 	isWorkflowLive,
 	limitedResumesItself,
@@ -44,9 +45,11 @@ export function isUnseen(t: SectionFacts): boolean {
 	return true;
 }
 
+const isAsk = (s?: ThreadStatus) => s === "approval" || s === "question";
+
 /**
- * With its status (#1101 category 2), a thread needs you while it asks, is stopped
- * or failed unseen; a finished thread is Done, not needs-you, even unseen.
+ * With its status (#1101 category 2), a thread needs you while it asks, is stopped, or
+ * failed unseen or within a day; a finished thread is Done, not needs-you, even unseen.
  */
 export function threadSection(
 	t: SectionFacts,
@@ -55,7 +58,10 @@ export function threadSection(
 	status?: ThreadStatus,
 ): ThreadSection {
 	const live = isWorkflowLive(t.status);
-	if (status) {
+	// Settling answers a stop or a failure until something new happens; it never answers an ask.
+	const putAway =
+		!live && !!t.settledAt && t.settledAt >= t.lastActivityAt && !isAsk(status);
+	if (status && !putAway) {
 		const waitsOnItself =
 			status === "limited" &&
 			limitedResumesItself({
@@ -65,10 +71,13 @@ export function threadSection(
 		if (
 			isNeedsYou(status) &&
 			!waitsOnItself &&
-			(status !== "failed" || isUnseen(t))
+			(status !== "failed" ||
+				isUnseen(t) ||
+				now.getTime() - t.lastActivityAt.getTime() < FAILURE_NEEDS_MS)
 		)
 			return "needs";
-	} else if ((live && t.awaitingApprovalAt) || isUnseen(t)) return "needs";
+	} else if (!status && ((live && t.awaitingApprovalAt) || isUnseen(t)))
+		return "needs";
 	if (live) return "active";
 	// Settling holds only until new activity: anything later returns it to Active.
 	if (t.settledAt && t.settledAt >= t.lastActivityAt) return "settled";
