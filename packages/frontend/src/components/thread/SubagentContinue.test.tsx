@@ -147,6 +147,8 @@ describe("a sub-agent's Continue as thread", () => {
 	});
 
 	it("shows a refusal in the pane with its message and stays on the page", async () => {
+		// happy-dom has no reportError, which the action path calls on a failure.
+		vi.stubGlobal("reportError", vi.fn());
 		const router = await open("completed", {
 			"threads.continueSubagent": () => {
 				throw new Error("No such sub-agent");

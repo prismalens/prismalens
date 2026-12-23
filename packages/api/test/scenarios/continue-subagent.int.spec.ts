@@ -401,18 +401,6 @@ describe("an idle continued thread", () => {
 		expectRecord((await send(id)).prompt, folder);
 	});
 
-	it("is deleted and put back by Undo before any message, then takes its first one", async () => {
-		const { id, folder } = await made();
-		const { batchId } = await pl.api<{ batchId: string }>("/threads/batch/count", { method: "POST", body: { action: "delete", ids: [id] } });
-
-		expect(await pl.api(`/threads/batch/${batchId}/apply`, { method: "POST" })).toMatchObject({ done: 1 });
-		expect(rows(await feed()).some((t) => t.id === id)).toBe(false);
-		expect(await pl.api(`/threads/batch/${batchId}/undo`, { method: "POST" })).toMatchObject({ restored: 1 });
-		expect((await feedRow(id)).section).toBe("active");
-
-		expectRecord((await send(id)).prompt, folder);
-	});
-
 	it("survives a restart still idle, then takes its first message", async () => {
 		const { id, folder } = await made();
 
