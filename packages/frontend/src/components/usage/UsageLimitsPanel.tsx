@@ -17,6 +17,7 @@ import { markLook } from "@/components/kit/marks";
 import { Time } from "@/components/kit/Time";
 import { Hint } from "@/components/shared/Hint";
 import { Empty } from "@/components/shared/State";
+import { Button } from "@/components/ui/button";
 import { agentFacts } from "@/lib/agent-facts";
 import {
 	useLimitReadsOnOpen,
@@ -392,24 +393,71 @@ function AgentWindows({ a, now }: { a: AgentLimits; now: number }) {
 	);
 }
 
-/** Each agent's usage windows as it last reported them; `now` is passed so fixtures hold still. */
-export function UsageLimitsPanel({
-	limits,
-	now,
-	waiting = [],
-	readOnOpen = false,
-}: {
+type LimitsPanelProps = {
 	limits: UsageLimits;
 	now: number;
 	/** Threads that wait on a limit now, from the thread list's feed. */
 	waiting?: readonly WaitingThread[];
-	/** Read limits again on open where the newest read is old (#1180); off in the gallery. */
+	/** Read limits on open where the newest read is old, and on Refresh (#1180); off in the gallery. */
 	readOnOpen?: boolean;
+	/** Without `readOnOpen`: a Refresh per agent that reads before a run, and those reading now. */
+	onRefresh?: (agent: string) => void;
+	reading?: readonly string[];
+};
+
+/** Each agent's usage windows as it last reported them; `now` is passed so fixtures hold still. */
+export function UsageLimitsPanel({
+	readOnOpen = false,
+	...props
+}: LimitsPanelProps) {
+	return readOnOpen ? <ReadingPanel {...props} /> : <ShownPanel {...props} />;
+}
+
+function ReadingPanel(props: Omit<LimitsPanelProps, "readOnOpen">) {
+	const { refresh, reading } = useLimitReadsOnOpen(props.limits);
+	return <ShownPanel {...props} onRefresh={refresh} reading={reading} />;
+}
+
+function RefreshLimits({
+	agent,
+	reading,
+	onRefresh,
+	className,
+}: {
+	className?: string;
+	agent: string;
+	reading: boolean;
+	onRefresh: (agent: string) => void;
 }) {
+	return (
+		<Button
+			variant="ghost"
+			size="sm"
+			disabled={reading}
+			onClick={() => onRefresh(agent)}
+			className={className}
+			aria-live="polite"
+			data-testid={`limits-refresh-${agent}`}
+		>
+			<RotateCw
+				aria-hidden
+				className={cn("size-3.5", reading && "motion-safe:animate-spin")}
+			/>
+			{reading ? "Reading…" : "Refresh"}
+		</Button>
+	);
+}
+
+function ShownPanel({
+	limits,
+	now,
+	waiting = [],
+	onRefresh,
+	reading = [],
+}: Omit<LimitsPanelProps, "readOnOpen">) {
 	if (limits.agents.length === 0) return <Empty text="No agent installed" />;
 	return (
 		<div className="grid min-w-0 gap-4" data-testid="usage-limits">
-			{readOnOpen && <ReadOnOpen limits={limits} />}
 			{limits.agents.map((a) => {
 				const name = agentName(a.agent);
 				const held = waiting.filter((t) => t.harness === a.agent);
@@ -454,6 +502,14 @@ export function UsageLimitsPanel({
 									/>
 								</span>
 							)}
+							{onRefresh && agentFacts(a.agent)?.limitsBeforeRun && (
+								<RefreshLimits
+									className="ml-auto"
+									agent={a.agent}
+									reading={reading.includes(a.agent)}
+									onRefresh={onRefresh}
+								/>
+							)}
 						</div>
 						{a.windows.length > 0 && <AgentWindows a={a} now={now} />}
 						{held.length > 0 && <WaitingThreads threads={held} now={now} />}
@@ -462,11 +518,6 @@ export function UsageLimitsPanel({
 			})}
 		</div>
 	);
-}
-
-function ReadOnOpen({ limits }: { limits: UsageLimits }) {
-	useLimitReadsOnOpen(limits);
-	return null;
 }
 
 /** AgentDetail's limits row: this agent's windows and Checked time, read again on open (#1180). */

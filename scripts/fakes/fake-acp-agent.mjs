@@ -19,6 +19,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -319,7 +320,43 @@ export function installFakeAgent(binDir, opts = {}) {
 	return binaries.map((b) => join(binDir, b));
 }
 
+/** Each session's rules, as the session API last set them. */
+const sessionRules = new Map();
+
+/** OpenCode's own session API on `--port`: takes each PATCH of a session's rules and echoes them. */
+function serveSessionRules() {
+	const at = process.argv.indexOf("--port");
+	const password = process.env.OPENCODE_SERVER_PASSWORD;
+	if (at < 0 || !password) return;
+	// An open connection would keep the process alive after ACP's stdin closes.
+	process.stdin.once("end", () => process.exit(0));
+	const expected = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
+	createServer((req, res) => {
+		if (req.headers.authorization !== expected) return res.writeHead(401).end();
+		if (req.method === "GET" && req.url?.startsWith("/event")) {
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			res.write(
+				`data: ${JSON.stringify({ type: "server.connected", properties: {} })}\n\n`,
+			);
+			return;
+		}
+		const id = /^\/session\/([^/?]+)/.exec(req.url ?? "")?.[1];
+		if (req.method !== "PATCH" || !id) return res.writeHead(404).end();
+		let body = "";
+		req.on("data", (c) => (body += c));
+		req.on("end", () => {
+			const { permission } = JSON.parse(body);
+			sessionRules.set(id, permission);
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify({ id, permission }));
+		});
+	})
+		.listen(Number(process.argv[at + 1]), "127.0.0.1")
+		.unref();
+}
+
 function run() {
+	serveSessionRules();
 	const sessionArg = process.argv.indexOf("--session");
 	const defaultName =
 		process.env.FAKE_ACP_MODE === "switch-mode"
@@ -774,12 +811,20 @@ function run() {
 	}
 
 	/**
-	 * OpenCode's rule for a call: the build agent's catch-all in OPENCODE_CONFIG_CONTENT, else the
-	 * top level's. With no rule OpenCode runs it unasked, so a launch without its level never asks.
+	 * OpenCode's rule for a call: the session's last matching rule, else the build agent's catch-all
+	 * in OPENCODE_CONFIG_CONTENT, else the top level's. With no rule OpenCode runs it unasked.
 	 * @param {string} kind
+	 * @param {string} sessionId
 	 */
-	function configAsks(kind) {
+	function configAsks(kind, sessionId) {
 		const tool = kind === "edit" ? "edit" : "bash";
+		const held = sessionRules
+			.get(sessionId)
+			?.findLast(
+				(/** @type {{ permission: string, pattern: string }} */ r) =>
+					(r.permission === "*" || r.permission === tool) && r.pattern === "*",
+			);
+		if (held) return held.action === "ask";
 		let config = {};
 		try {
 			config = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? "{}");
@@ -836,7 +881,7 @@ function run() {
 		// Reads run unasked, as a supervised mode runs them; `ask: true` is a call the agent asks about (#673 w21).
 		if (
 			allowed &&
-			(t.ask === true || (t.ask === "config" && configAsks(kind)))
+			(t.ask === true || (t.ask === "config" && configAsks(kind, sessionId)))
 		) {
 			// The run dies on its own while the ask is open, as a crashed agent does (#1101 bar 8.5).
 			if (t.exitWhileAsking !== undefined)
