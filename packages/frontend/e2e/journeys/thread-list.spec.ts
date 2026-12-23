@@ -250,7 +250,14 @@ test.describe("#1020 — thread list and Home", () => {
 	});
 
 	// The row's Stop went with #1101's row actions; a working thread stops from its own page.
-	test("c2. a live thread offers no Settle on its row", async ({ page }) => {
+	test("c2. a live thread's Settle stands dim, says to stop the run first and sends nothing", async ({
+		page,
+	}) => {
+		const settles: string[] = [];
+		page.on("request", (r) => {
+			if (r.method() !== "GET" && /\/settle$/.test(new URL(r.url()).pathname))
+				settles.push(r.url());
+		});
 		await serveFeed(page, () => [
 			threadRow({
 				status: "running",
@@ -270,7 +277,17 @@ test.describe("#1020 — thread list and Home", () => {
 		);
 		await wrap.hover();
 		await expect(wrap.getByTestId("thread-menu")).toBeEnabled();
-		await expect(wrap.getByTestId("thread-settle")).toHaveCount(0);
+		const settle = wrap.getByTestId("thread-settle");
+		await expect(settle).toHaveAttribute("aria-disabled", "true");
+		await settle.hover();
+		await expect(page.getByRole("tooltip")).toHaveText("Stop the run first");
+		await settle.click({ force: true });
+		await expect(page.getByTestId("settle-undo-line")).toHaveCount(0);
+		await expect(wrap.getByTestId("thread-row")).toHaveAttribute(
+			"data-state",
+			"working",
+		);
+		expect(settles).toEqual([]);
 	});
 
 	test("d. the list's search hands its words on to Search, which finds a thread and places by name", async ({
