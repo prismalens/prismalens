@@ -8,7 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RunSubagentPanel } from "@/components/run/RunSubagentPanel";
 import type { TranscriptItem } from "@/lib/investigation-events";
 import type { SubagentView } from "@/lib/subagents";
-import { type RenderedApp, renderWithApp } from "@/test/render";
+import {
+	type ApiMap,
+	type ApiRequest,
+	type RenderedApp,
+	renderWithApp,
+} from "@/test/render";
 import { ThreadSidePanel } from "./panel/ThreadSidePanel";
 import { SubagentList } from "./StatusBox";
 import { SubagentNode } from "./SubagentNode";
@@ -19,43 +24,18 @@ const state = vi.hoisted(() => ({
 	refuse: false,
 }));
 
-vi.mock("@/lib/api/orpc-client", () => ({
-	orpc: {
-		investigations: {
-			getChanges: {
-				queryOptions: () => ({
-					queryKey: ["changes"],
-					queryFn: async () => ({ repos: [] }),
-				}),
-			},
-			subagentEvents: {
-				queryOptions: () => ({
-					queryKey: ["subagent-events"],
-					queryFn: async () => ({ events: [], capped: false }),
-				}),
-			},
-			cancelSubagent: {
-				mutationOptions: () => ({
-					mutationFn: async (v: unknown) => {
-						state.cancelled.push(v);
-						if (state.refuse)
-							throw new Error("The agent does not let this sub-agent stop");
-						return { state: "cancelling" };
-					},
-				}),
-			},
-		},
-		runWorkspaces: {
-			listForRun: {
-				queryOptions: () => ({
-					queryKey: ["kept"],
-					queryFn: async () => ({ workspaces: [], canEdit: false }),
-				}),
-			},
-			open: { mutationOptions: () => ({ mutationFn: async () => ({}) }) },
-		},
+const api: ApiMap = {
+	"investigations.getChanges": { repos: [] },
+	"investigations.subagentEvents": { events: [], capped: false },
+	"investigations.cancelSubagent": ({ params }: ApiRequest) => {
+		state.cancelled.push(params);
+		if (state.refuse)
+			throw new Error("The agent does not let this sub-agent stop");
+		return { state: "cancelling" };
 	},
-}));
+	"runWorkspaces.listForRun": { workspaces: [], canEdit: false },
+	"runWorkspaces.open": {},
+};
 // The pane's steps render through the thread's own transcript; here, its prose is enough.
 vi.mock("@/components/investigation/Transcript", () => ({
 	Transcript: ({ items }: { items: TranscriptItem[] }) => (
@@ -120,7 +100,7 @@ const all = (id: string) =>
 
 async function render(node: ReactNode) {
 	if (app) await app.rerender(node);
-	else app = await renderWithApp(node);
+	else app = await renderWithApp(node, { api });
 	container = app.container;
 	await act(async () => new Promise((r) => setTimeout(r, 10)));
 }
