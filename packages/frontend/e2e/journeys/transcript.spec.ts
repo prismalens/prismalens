@@ -223,10 +223,13 @@ test("a reader scrolled up is not moved by new writing, returns to the end, and 
 
 	release(title);
 	await expect(page.getByTestId("ask-dock")).toContainText("make release");
-	await expect(page.getByText("Later note 20 arrived.")).toBeAttached();
+	// The new writing waits behind the button; only the request shows itself at once.
+	const toNew = page.getByRole("button", { name: "New messages" });
+	await expect(toNew).toBeVisible();
+	await expect(page.getByText("Later note 20 arrived.")).toHaveCount(0);
 	expect(await top()).toBe(was);
 
-	await page.getByTestId(/^transcript-(new|to-end|new-messages)$/).click();
+	await toNew.click();
 	await expect(page.getByText("Later note 20 arrived.")).toBeInViewport();
 
 	await page.getByTestId("ask-dock-allow").click();
@@ -234,7 +237,15 @@ test("a reader scrolled up is not moved by new writing, returns to the end, and 
 	await completed(page, id);
 	await page.reload();
 	await turn(page).click();
-	await expect(page.getByTestId("step-ask")).toHaveText(["You approved it"]);
+	// The opened turn is long, and only the rows near the view are drawn.
+	await expect(async () => {
+		await page
+			.getByTestId("transcript-scroller")
+			.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+		await expect(page.getByTestId("step-ask")).toHaveText(["You approved it"], {
+			timeout: 1000,
+		});
+	}).toPass({ timeout: 15_000 });
 	expect(effects() - before).toBe(1);
 });
 
