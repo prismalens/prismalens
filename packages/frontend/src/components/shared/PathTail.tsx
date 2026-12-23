@@ -31,10 +31,9 @@ export function PathTail({
 
 /** The whole path, over as many lines as it needs, broken after a slash where it can be. */
 export const PathWhole = ({ path }: { path: string }) =>
-	path.split(/(?<=[\\/])/).map((part, i) => (
-		// biome-ignore lint/suspicious/noArrayIndexKey: a path's parts never reorder.
-		<Fragment key={i}>
-			{part}
+	Array.from(path.matchAll(/[^\\/]*[\\/]|[^\\/]+$/g), (part) => (
+		<Fragment key={part.index}>
+			{part[0]}
 			<wbr />
 		</Fragment>
 	));
