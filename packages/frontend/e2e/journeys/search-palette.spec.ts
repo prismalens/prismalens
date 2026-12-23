@@ -24,7 +24,12 @@ test.describe("Thread navigation", () => {
 		await expect(row).toHaveCount(1);
 		await expect(row).toHaveAttribute("href", `/threads/${id}`);
 		// Its state is one status mark named by its word, never a fold (#1101 cat 1, cat 2).
-		await expect(row.getByRole("img", { name: "Done" })).toBeVisible();
+		await expect(
+			tree
+				.getByTestId("thread-row-wrap")
+				.filter({ has: row })
+				.getByRole("img", { name: "Done" }),
+		).toBeVisible();
 		await expect(row.getByTestId("row-status")).toHaveCount(0);
 		await expect(tree.getByTestId("tree-toggle")).toHaveCount(0);
 		await expect(page.getByTestId("nav-settings")).toBeVisible();

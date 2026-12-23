@@ -104,6 +104,7 @@ async function serveFeed(
 					nextCursor: nextCursor(params),
 					counts: {
 						needs: count("needs"),
+						working: count("working"),
 						active: count("active"),
 						settled: count("settled"),
 					},
@@ -113,9 +114,8 @@ async function serveFeed(
 	);
 }
 
-/** A sidebar row's title: the row's link also carries its state words for screen readers. */
-const rowTitle = (page: Page) =>
-	page.getByTestId("thread-row").getByTestId("row-title");
+/** A sidebar row's link says its title and nothing else. */
+const rowTitle = (page: Page) => page.getByTestId("thread-row");
 
 /** The list renders only once the app has hydrated and read the feed, so keys and clicks land. */
 const hydrated = (page: Page) =>
@@ -254,6 +254,7 @@ test.describe("#1020 — thread list and Home", () => {
 				completedAt: null,
 				startedAt: new Date().toISOString(),
 				unseen: false,
+				section: "working",
 			}),
 		]);
 		await page.goto("/new");
@@ -269,15 +270,21 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(wrap.getByTestId("thread-settle")).toHaveCount(0);
 	});
 
-	test("d. Search finds a thread and places by name", async ({ page }) => {
+	test("d. the list's search hands its words on to Search, which finds a thread and places by name", async ({
+		page,
+	}) => {
 		await serveFeed(page, (params) =>
 			params.get("search") === "cache" ? [threadRow()] : [],
 		);
 		await page.goto("/new");
 		await hydrated(page);
-		await page.getByTestId("nav-search").click();
+		await page.getByTestId("list-search").fill("cache");
+		await expect(page.getByTestId("list-search-none")).toHaveText(
+			"No thread matches",
+		);
+		await page.getByTestId("list-search-all").click();
 		await expect(page.getByTestId("thread-search")).toBeVisible();
-		await page.getByTestId("thread-search-input").fill("cache");
+		await expect(page.getByTestId("thread-search-input")).toHaveValue("cache");
 		await expect(page.getByTestId("thread-search-result")).toHaveText(
 			/Why does checkout cache miss/,
 		);
@@ -366,7 +373,12 @@ test.describe("#1020 — thread list and Home", () => {
 							threads: [r],
 						})),
 						nextCursor: null,
-						counts: { needs: 0, active: list.length, settled: 0 },
+						counts: {
+							needs: 0,
+							working: 0,
+							active: list.length,
+							settled: 0,
+						},
 					}),
 				});
 			},
@@ -524,7 +536,7 @@ test.describe("#1020 — thread list and Home", () => {
 	test.describe("on a phone", () => {
 		test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-		test("g. the menu opens Search, which reaches Automation by touch", async ({
+		test("g. the menu's search opens Search, which reaches Automation by touch", async ({
 			page,
 		}) => {
 			await page.goto("/new");
@@ -537,7 +549,7 @@ test.describe("#1020 — thread list and Home", () => {
 			await strip.getByTestId("strip-menu").tap();
 			await expect(menu).toBeVisible();
 			// The menu holds the thread list itself, so it has no Threads door (#1101 sheet §1).
-			for (const id of ["menu-search", "menu-settings"])
+			for (const id of ["list-search", "menu-settings"])
 				await expect(menu.getByTestId(id)).toBeVisible();
 			// Home is the strip's New and the mark; Projects and Triggers are Settings pages.
 			for (const id of [
@@ -548,7 +560,8 @@ test.describe("#1020 — thread list and Home", () => {
 			])
 				await expect(menu.getByTestId(id)).toHaveCount(0);
 			await expect(menu.getByTestId("thread-list")).toBeVisible();
-			await menu.getByTestId("menu-search").tap();
+			await menu.getByTestId("list-search").fill("t");
+			await menu.getByTestId("list-search-all").tap();
 			await expect(menu).toHaveCount(0);
 			await expect(page.getByTestId("thread-search")).toBeVisible();
 			// A phone has no bottom panel, so Terminal is not offered.
@@ -572,7 +585,7 @@ test.describe("#1020 — thread list and Home", () => {
 			await expect(page.getByTestId("automation-page")).toBeVisible();
 		});
 
-		// The Threads page is gone (#1101 sheet §1): the count opens the menu, where Needs you heads the list.
+		// The Threads page is gone (#1101 sheet §1): the count opens the list of what waits.
 		test("g2. the strip shows what waits on you and lists it by urgency", async ({
 			page,
 		}) => {
@@ -596,6 +609,37 @@ test.describe("#1020 — thread list and Home", () => {
 				"data-id",
 				RUN_ID,
 			);
+		});
+
+		test("g3. holding a row opens its menu, and lifting the finger leaves it open on the same page", async ({
+			page,
+		}) => {
+			await serveFeed(page, () => [threadRow({ unseen: false })]);
+			await page.goto("/new");
+			await expect(page.getByTestId("composer-input")).toBeVisible();
+			await page.getByTestId("strip-menu").tap();
+			const row = page
+				.getByTestId("phone-menu")
+				.locator('[data-testid="thread-row-wrap"][data-surface="thread.row"]');
+			await expect(row).toBeVisible();
+			const box = await row.boundingBox();
+			if (!box) throw new Error("the row has no box");
+			// `tap` cannot hold, so the finger goes down and up by itself.
+			const cdp = await page.context().newCDPSession(page);
+			await cdp.send("Input.dispatchTouchEvent", {
+				type: "touchStart",
+				touchPoints: [{ x: box.x + box.width / 2, y: box.y + 14 }],
+			});
+			const rename = page.getByRole("menuitem", { name: "Rename" });
+			await expect(rename).toBeVisible();
+			await cdp.send("Input.dispatchTouchEvent", {
+				type: "touchEnd",
+				touchPoints: [],
+			});
+			// The click a lift makes comes within a frame or two of it.
+			await page.waitForTimeout(300);
+			await expect(rename).toBeVisible();
+			await expect(page).toHaveURL(/\/new$/);
 		});
 	});
 });

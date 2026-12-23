@@ -52,9 +52,13 @@ Then(
 	"the sidebar shows the threads with Search, New thread and Settings as icons and no Projects or Triggers door",
 	async ({ page }) => {
 		const sidebar = page.getByTestId("sidebar");
-		// Search, New thread and Settings are icons: a name and no words.
+		// The list has its own search at full width, so Search's icon is the rail's.
+		await expect(sidebar.getByTestId("list-search")).toHaveAccessibleName(
+			"Search threads",
+		);
+		await expect(sidebar.getByTestId("nav-search")).toBeHidden();
+		// New thread and Settings are icons: a name and no words.
 		for (const [door, name] of [
-			["search", "Search"],
 			["new", "New thread"],
 			["settings", "Settings"],
 		]) {
@@ -189,6 +193,8 @@ When("I open Settings and press Escape", async ({ page }) => {
 });
 
 When("I hover Search in the sidebar", async ({ page }) => {
+	// The rail shows Search as an icon; at full width the list has a search of its own.
+	await page.setViewportSize({ width: 1024, height: 900 });
 	await visit(page, "/settings");
 	await page.getByTestId("nav-search").hover();
 });
@@ -257,12 +263,10 @@ Then(
 		await strip.getByTestId("strip-menu").click();
 		const menu = page.getByTestId("phone-menu");
 		await expect(menu).toBeVisible();
-		for (const [slug, door] of [
-			["search", "Search"],
-			["settings", "Settings"],
-		]) {
-			await expect(menu.getByTestId(`menu-${slug}`)).toHaveText(door);
-		}
+		await expect(menu.getByTestId("list-search")).toHaveAccessibleName(
+			"Search threads",
+		);
+		await expect(menu.getByTestId("menu-settings")).toHaveText("Settings");
 		// Home is the strip's New and the mark; Projects and Triggers are Settings pages.
 		for (const slug of ["new", "automation", "projects"]) {
 			await expect(menu.getByTestId(`menu-${slug}`)).toHaveCount(0);
