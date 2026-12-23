@@ -492,7 +492,16 @@ describe("an idle continued thread", () => {
 		setFakeCapability("exitOnEveryOpen", true, pl.fakeState);
 		try {
 			expect((await post(id, "PL-LOST")).status).toBe(202);
-			await eventually(() => row(id), (r) => r.status === "failed" && r.liveTurn === null, "the start to fail", WAIT);
+			const cut = await eventually(
+				() => row(id),
+				(r) => !!r.error?.startsWith("Not resumed: ") && r.liveTurn === null,
+				"the start to be left cut",
+				WAIT,
+			);
+			expect([cut.error, cut.cutCause]).toEqual([
+				"Not resumed: Claude Code exited while opening its session 4 times, so PrismaLens stopped trying.",
+				"agent_exit",
+			]);
 		} finally {
 			setFakeCapability("exitOnEveryOpen", false, pl.fakeState);
 		}
