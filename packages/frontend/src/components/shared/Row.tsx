@@ -62,11 +62,13 @@ export function Row({
 					</span>
 				)}
 				<div className="min-w-0 max-w-[36rem] flex-1">
-					<div className="text-body font-medium text-text-1">{label}</div>
+					<div data-row-label="" className="text-body font-medium text-text-1">
+						{label}
+					</div>
 					{meta && (
 						<div
 							className={cn(
-								"text-meta text-text-3",
+								"text-meta text-text-3 wrap-anywhere",
 								!wholeMeta && "line-clamp-2",
 							)}
 						>

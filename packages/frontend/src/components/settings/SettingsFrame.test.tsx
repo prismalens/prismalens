@@ -75,7 +75,7 @@ describe("the Settings page list", () => {
 					"Browser",
 				],
 			],
-			["PrismaLens", ["Usage", "Usage data", "About"]],
+			["Usage and about", ["Usage", "Usage data", "About"]],
 		]);
 		expect(SETTINGS_NAV.flatMap((g) => g.pages)).toEqual(SETTINGS_SECTIONS);
 	});
