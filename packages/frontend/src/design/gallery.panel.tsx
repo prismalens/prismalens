@@ -15,6 +15,7 @@ import {
 	DETAILS_LAYOUT,
 	detailsRows,
 } from "@/components/kit/details-registry";
+import { keyText } from "@/components/kit/menu-entries";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import type { RunStep } from "@/components/run/run-steps";
 import { Loading, Problem } from "@/components/shared/State";
@@ -40,6 +41,7 @@ import {
 	type PullRequestView,
 } from "@/components/thread/panel/PullRequests";
 import type { PaneCtx } from "@/components/thread/panel/pane.actions";
+import { PANEL_TABS } from "@/components/thread/panel/panel-tabs";
 import { StepsList } from "@/components/thread/panel/ThreadFilesAndSteps";
 import {
 	PlanSection,
@@ -50,6 +52,7 @@ import {
 import { ThreadSidePanel } from "@/components/thread/panel/ThreadSidePanel";
 import { startedCount } from "@/components/thread/panel/thread-details";
 import { levelModeId } from "@/lib/access-levels";
+import { bindingOf } from "@/lib/shortcuts";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
 import { GALLERY_HARNESS } from "./gallery.app";
@@ -399,42 +402,26 @@ const paneCtx = (shown: boolean): PaneCtx => ({
 });
 
 /** The tools a thread offers, one unavailable, for the New tab page and the pane menu. */
-const PANE_TOOLS: PaneTool[] = [
-	{
-		id: "thread",
-		label: "Details",
-		detail: "PRs, child threads, steps",
-		keys: ["Alt", "1"],
-	},
-	{
-		id: "changes",
-		label: "Changes",
-		detail: "By turn or against base",
-		keys: ["Alt", "2"],
-	},
-	{
-		id: "files",
-		label: "Files",
-		detail: "In the worktree",
-		keys: ["Alt", "3"],
-	},
-	{
-		id: "browser",
-		label: "Browser",
-		detail: "Shared with the agent",
-		keys: ["Alt", "4"],
-	},
-	{
-		id: "terminal",
-		label: "Terminal",
-		detail: "A shell on the host",
-		keys: ["Ctrl", "`"],
-		unavailable: {
-			why: "The terminal opens only on the host.",
-			next: "Open PrismaLens on that machine, or use Copy on any command.",
-		},
-	},
-];
+const PANE_TOOLS: PaneTool[] = PANEL_TABS.flatMap(
+	({ id, pane, label, icon, offer }) =>
+		offer && id !== "kind"
+			? {
+					id: pane,
+					label,
+					icon,
+					detail: offer.detail,
+					keys: keyText(bindingOf(offer.action)).split("+"),
+					...(id === "terminal"
+						? {
+								unavailable: {
+									why: "The terminal opens only on the host.",
+									next: "Open PrismaLens on that machine, or use Copy on any command.",
+								},
+							}
+						: {}),
+				}
+			: [],
+);
 
 const PLAN: PlanEntry[] = [
 	{ content: "Read the pool settings in db.ts", status: "completed" },

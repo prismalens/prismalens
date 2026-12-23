@@ -117,6 +117,52 @@ describe("panelSearchOf (#1024)", () => {
 	});
 });
 
+describe("panelSearchOf links by tab type", () => {
+	it("reads a pull-request link by key as the same state as the old section link", () => {
+		const state = { panel: "thread", section: "pull-requests:p1" };
+		expect(panelSearchOf({ panel: "pull-request", key: "p1" })).toEqual(state);
+		expect(panelSearchOf(state)).toEqual(state);
+	});
+
+	it("reads a file link by key and line as the files pane at that line", () => {
+		expect(
+			panelSearchOf({ panel: "file", key: "repo:a.ts", line: "3" }),
+		).toEqual({ panel: "files", path: "repo:a.ts", line: 3 });
+	});
+
+	it("reads a sub-agent link by key as the thread pane's sub-agent section", () => {
+		expect(panelSearchOf({ panel: "sub-agent", key: "s1" })).toEqual({
+			panel: "thread",
+			section: "sub-agent:s1",
+		});
+	});
+
+	it("opens nothing for a terminal link", () => {
+		expect(panelSearchOf({ panel: "terminal" })).toEqual({});
+	});
+
+	it("opens nothing for a keyed type without a key, or an unknown panel", () => {
+		expect(panelSearchOf({ panel: "pull-request" })).toEqual({});
+		expect(panelSearchOf({ panel: "nope", key: "p1" })).toEqual({});
+	});
+
+	it.each([
+		{ panel: "changes" },
+		{ panel: "files" },
+		{ panel: "browser" },
+		{ panel: "thread" },
+		{ panel: "kind" },
+		{ panel: "new" },
+		{ panel: "thread", section: "pull-requests" },
+		{ panel: "thread", section: "threads" },
+		{ panel: "files", path: "repo:a.ts", line: 3, view: "file" },
+		{ panel: "changes", scope: "turn", turn: 0, view: "diff", split: "thread" },
+		{ panel: "changes", path: "repo:a.ts", scope: "uncommitted" },
+	])("reads the old pane link %o exactly as before", (link) => {
+		expect(panelSearchOf(link)).toEqual(link);
+	});
+});
+
 describe("shownTab (#1024)", () => {
 	it("falls back to the first tab when the asked tab is missing or undefined", () => {
 		const tabs: PanelTab[] = [

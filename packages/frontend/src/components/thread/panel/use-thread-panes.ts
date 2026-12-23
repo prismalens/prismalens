@@ -15,6 +15,7 @@ import {
 	rememberedLayout,
 	rememberLayout,
 } from "./panel-model";
+import { PANEL_TABS, type PanelTabNeed } from "./panel-tabs";
 
 const TERMINAL_WHY = {
 	"not-host": {
@@ -71,53 +72,25 @@ export function useThreadPanes(o: {
 			why: "This thread has no code worktree.",
 			next: "Start a thread from a project to get one.",
 		};
-		return [
-			{
-				id: "thread",
-				label: "Details",
-				detail: "PRs, child threads, steps",
-				keys: keysOf("app.paneDetails"),
-			},
-			{
-				id: "changes",
-				label: "Changes",
-				detail: "By turn or against base",
-				keys: keysOf("app.paneChanges"),
-				...(workspace ? {} : { unavailable: noCode }),
-			},
-			{
-				id: "files",
-				label: "Files",
-				detail: "In the worktree",
-				keys: keysOf("app.paneFiles"),
-				...(folder ? {} : { unavailable: noCode }),
-			},
-			{
-				id: "browser",
-				label: "Browser",
-				detail: "Shared with the agent",
-				keys: keysOf("app.paneBrowser"),
-			},
-			{
-				id: "terminal",
-				label: "Terminal",
-				detail: "A shell on the host",
-				keys: keysOf("app.terminal"),
-				...(terminal && !terminal.available
-					? { unavailable: TERMINAL_WHY[terminal.reason] }
-					: {}),
-			},
-			...(kind
-				? [
-						{
-							id: "kind" as const,
-							label: kind.label,
-							detail: "What this thread is about",
-							keys: keysOf("app.paneKind"),
-						},
-					]
-				: []),
-		];
+		const unavailable = (needs?: PanelTabNeed): PaneTool["unavailable"] => {
+			if (needs === "worktree" && !workspace) return noCode;
+			if (needs === "folder" && !folder) return noCode;
+			if (needs === "terminal" && terminal && !terminal.available)
+				return TERMINAL_WHY[terminal.reason];
+		};
+		return PANEL_TABS.flatMap(({ pane, label, icon, offer }) => {
+			// A thread about nothing has no such tab, so nothing says why.
+			if (!offer || (offer.needs === "subject" && !kind)) return [];
+			const why = unavailable(offer.needs);
+			return {
+				id: pane,
+				label: offer.needs === "subject" && kind ? kind.label : label,
+				icon,
+				detail: offer.detail,
+				keys: keysOf(offer.action),
+				...(why ? { unavailable: why } : {}),
+			};
+		});
 	}, [workspace, folder, terminal, kind]);
 	const open = useCallback(
 		(id: PaneTool["id"]) => {
