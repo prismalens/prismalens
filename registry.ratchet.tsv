@@ -10,7 +10,6 @@ packages/@prismalens/contracts/src/schemas/evidence-blob-values.ts	biome-ignore	
 packages/@prismalens/contracts/src/schemas/pr-subscription.ts	biome-ignore	1
 packages/@prismalens/engine/scripts/acp-admission.ts	agent-id-handmade	2
 packages/@prismalens/engine/scripts/stub-gateway.ts	as-never	1
-packages/@prismalens/engine/src/run/investigate.ts	agent-id-handmade	1
 packages/@prismalens/engine/src/run/local-default.ts	agent-id-handmade	2
 packages/@prismalens/engine/src/run/sandbox-check.ts	agent-id-handmade	4
 packages/@prismalens/integrations/src/templates/git-host-token.ts	L9	1

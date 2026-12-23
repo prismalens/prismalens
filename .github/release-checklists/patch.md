@@ -2,7 +2,7 @@
 
 Patch release {{VERSION}}: the per-release checklist. The walk is scoped to what CI cannot prove; what a patch release does is in [RELEASING.md](https://github.com/prismalens/prismalens/blob/main/RELEASING.md).
 
-- [ ] **`CI gate` green on the release PR's base SHA.** It proves the install, an alert-to-investigation run and the browser suite.
+- [ ] **`CI gate` green on the release PR's base SHA.** It proves the install, a thread run and the browser suite.
 - [ ] **Nightly green on the base SHA**, dispatched as [the workflows README](https://github.com/prismalens/prismalens/blob/main/.github/workflows/README.md) says. It proves the side checks on three OSes, `pl service`, agent admission and the macOS and Windows journeys.
 - [ ] **Manual walk of the steps CI cannot prove**, for the ones the release diff touched; each unchanged one carries forward with git-diff evidence that its files are untouched since the walk that last passed it:
   - one real, signed-in agent run per agent and per OS;
