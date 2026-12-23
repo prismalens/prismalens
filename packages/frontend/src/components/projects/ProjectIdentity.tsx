@@ -4,7 +4,7 @@
 import type { Repository } from "@prismalens/contracts";
 import { useState } from "react";
 import { MutationError } from "@/components/shared/MutationError";
-import { PathTail } from "@/components/shared/PathTail";
+import { PathWhole } from "@/components/shared/PathTail";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Button } from "@/components/ui/button";
@@ -81,7 +81,12 @@ export function ProjectIdentity({
 				{project.sourceKind === "folder" && (
 					<SettingRow
 						label="Folder"
-						description={<PathTail path={project.url} className="font-mono" />}
+						description={
+							<span className="font-mono">
+								<PathWhole path={project.url} />
+							</span>
+						}
+						wholeDescription
 						testId="project-setting-folder"
 						below={<MutationError error={open.error} className="mt-2" />}
 					>

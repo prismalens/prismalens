@@ -16,7 +16,7 @@ import { Status } from "@/components/kit/Status";
 import { TickDot } from "@/components/schedules/TickDot";
 import { BackMark, PageTop } from "@/components/settings/PageTop";
 import { PrDefaults } from "@/components/settings/SourceDisplaySettings";
-import { PathTail } from "@/components/shared/PathTail";
+import { PathWhole } from "@/components/shared/PathTail";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import { SectionTitle } from "@/components/shared/SettingRow";
 import { Empty, Loading, NotFound, Problem } from "@/components/shared/State";
@@ -131,11 +131,12 @@ function LoadedProject({ project: p }: { project: Repository }) {
 					>
 						{/* A folder's path is its Folder row below. */}
 						{(p.sourceKind !== "folder" || p.subPath) && (
-							<PathTail
-								path={p.subPath ? `${p.url}/${p.subPath}` : p.url}
-								className="text-text-1"
-								testId="project-path"
-							/>
+							<span
+								className="text-text-1 wrap-anywhere"
+								data-testid="project-path"
+							>
+								<PathWhole path={p.subPath ? `${p.url}/${p.subPath}` : p.url} />
+							</span>
 						)}
 						<span className="flex flex-wrap items-center gap-2 text-meta text-text-3">
 							<KindMark kind={kind} className="flex items-center gap-1.5" />
