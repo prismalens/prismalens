@@ -90,6 +90,7 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 		["git@gitlab.example.com:g/r.git", "ssh://git@gitlab.example.com:2222/g/r.git", false],
 		["git@gitlab.example.com:g/r.git", "ssh://git@gitlab.example.com:22/g/r.git", true],
 		["git@github.com:g/r.git", "ssh://git@ssh.github.com:443/g/r.git", true],
+		["ssh://git@github.com:2222/g/r.git", "ssh://git@github.com:2223/g/r.git", false],
 	])("fetching %s and pushing %s is pushable: %s", async (fetch, push, pushable) => {
 		const origin = git(mainRepo, ["remote", "get-url", "origin"]);
 		git(mainRepo, ["remote", "set-url", "origin", fetch]);

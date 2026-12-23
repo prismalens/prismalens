@@ -394,16 +394,18 @@ describe("FixThreadsService: Push URL, workspace method, and coverage states (#1
 	});
 
 	it.each([
-		["2222", "branch", null],
-		["2223", "none", "push-elsewhere"],
-	] as const)("a push to SSH port %s of a remote on port 2222 is offered as %s", async (port, push, pushNote) => {
-		const gitUrl = (at: string) => `ssh://git@github.example.com:${at}/prismalens/prismalens.git`;
+		["github.example.com", "2222", "branch", null],
+		["github.example.com", "2223", "none", "push-elsewhere"],
+		["github.com", "2222", "branch", null],
+		["github.com", "2223", "none", "push-elsewhere"],
+	] as const)("a push to %s on SSH port %s, for a remote on port 2222, is offered as %s", async (host, port, push, pushNote) => {
+		const gitUrl = (at: string) => `ssh://git@${host}:${at}/prismalens/prismalens.git`;
 		vi.mocked(fixGit.pushUrls).mockResolvedValue([gitUrl(port)]);
 		const remote = remoteOf(REPO_ID, gitUrl("2222"));
 		if (!remote) throw new Error("no remote");
 		const { service } = setupService({
 			remotes: [remote],
-			pr: { ...defaultPr, url: "https://github.example.com/prismalens/prismalens/pull/10" },
+			pr: { ...defaultPr, url: `https://${host}/prismalens/prismalens/pull/10` },
 		});
 		const preview = await service.preview({ id: THREAD_ID, prId: PR_ID, items: [{ kind: "check", runId: "run-1" }] });
 		expect(preview.refusal).toBeNull();

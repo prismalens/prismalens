@@ -3,12 +3,14 @@
 
 import type { GitCommand } from "@prismalens/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeDb } from "./__fixtures__/fake-db.js";
 import { GitActionsService } from "./git-actions.service.js";
 import {
 	CreateUnconfirmed,
 	GitActionError,
 	WriteDenied,
 } from "./git-host-write.js";
+import { PullRequestsService } from "./pull-requests.service.js";
 
 const hoisted = vi.hoisted(() => ({
 	pushHead: vi.fn(),
@@ -368,6 +370,50 @@ describe("GitActionsService.execute: createPr retry after the push", () => {
 			]);
 		},
 	);
+
+	it("stores openedHere on the request the thread opened, and not on another one a retry finds", async () => {
+		const other = "https://github.com/acme/shop/pull/99";
+		const applyLabels = vi.fn(async () => undefined);
+		const storedAfter = async (found: string) => {
+			const h = harness();
+			h.credentials.checkAccess.mockResolvedValue(access);
+			const db = fakeDb({
+				investigations: [{ id: ID, repositoryId: null, workspace: null }],
+				settings: [{ key: "threads.context", value: JSON.stringify({ prStatus: false }) }],
+				repositories: [],
+			});
+			const byUrl = db.pullRequest.findUnique;
+			(db.pullRequest as any).findUnique = async ({ where }: any) =>
+				where.id ? (db.prs.find((p) => p.id === where.id) ?? null) : byUrl({ where });
+			// The first link is cut off while its event is written.
+			const appendEvents = vi.fn(async () => ({ inserted: 1, duplicates: 0 }));
+			appendEvents.mockRejectedValueOnce(new GitActionError("interrupted"));
+			(db as any).investigationEvent = { findFirst: async () => null };
+			const real = new PullRequestsService(
+				db as never,
+				{} as never,
+				{ onEventsAppended: vi.fn(), lastEventSeq: async () => 0, appendEvents } as never,
+			);
+			h.prs.linkFromUser.mockImplementation(real.linkFromUser.bind(real) as never);
+			hoisted.openRequest
+				.mockReset()
+				.mockResolvedValueOnce({ link: PR, created: true, applyLabels })
+				.mockResolvedValueOnce({ link: found, created: false, applyLabels });
+
+			expect(await h.service.execute(ID, CREATE_PR)).toEqual({
+				error: true,
+				message: "Opened " + PR + ". Retry to link it. alice: interrupted",
+			});
+			expect(await h.service.execute(ID, CREATE_PR)).toEqual({ message: "Opened " + found, url: found });
+			return db.prs.map((p) => [p.url, JSON.parse(String(p.detail ?? "{}")).openedHere]);
+		};
+
+		expect(await storedAfter(PR)).toEqual([[PR, true]]);
+		expect(await storedAfter(other)).toEqual([
+			[PR, undefined],
+			[other, undefined],
+		]);
+	});
 
 	it("names an SSH remote's own port in the destination a person confirms", async () => {
 		const h = harness({ url: "ssh://git@github.example.com:2223/acme/shop.git" });

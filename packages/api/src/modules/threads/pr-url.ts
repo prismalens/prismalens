@@ -104,8 +104,11 @@ function hostOf(gitUrl: string): Pick<KnownRemote, "host" | "sshPort"> | null {
 	if (!isSshUrl(gitUrl)) return { host };
 	const [name = host, port] = host.split(/:(?=\d+$)/);
 	const cloud = name.replace(/^(?:alt)?ssh\./, "");
-	if (codeHostNamed(cloud)) return { host: cloud };
-	return port && port !== "22" ? { host: name, sshPort: port } : { host: name };
+	const known = codeHostNamed(cloud) ? cloud : name;
+	const usual = known === name ? "22" : "443";
+	return port && port !== "22" && port !== usual
+		? { host: known, sshPort: port }
+		: { host: known };
 }
 
 export function remoteOf(
