@@ -261,7 +261,7 @@ const OUTSIDE = [
 		["full"],
 	],
 	[
-		/^scripts\/(lib\/timeout-budget-reporter|lib\/budget-verdict|changed-line-coverage)(\.test)?\.mjs$/,
+		/^scripts\/(lib\/timeout-budget-reporter|lib\/stalled-files-reporter|lib\/budget-verdict|changed-line-coverage)(\.test)?\.mjs$/,
 		["code"],
 	],
 	// The warning gates (#1372): install, build and unit output in `build` and `test`, the app's log in e2e.

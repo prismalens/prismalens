@@ -124,7 +124,7 @@ export function threadTools(data: ThreadsData): HarnessTool[] {
 				if (!t)
 					return fail(
 						"not_found",
-						`No thread "${threadId}" on this thread's incident or project.`,
+						`No thread "${threadId}" on this thread's project.`,
 						"Call pl_thread_list and pass an id exactly as it returned it.",
 					);
 				const { steps, error, page, ...head } = t;
