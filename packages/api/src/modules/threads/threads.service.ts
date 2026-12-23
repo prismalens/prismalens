@@ -559,6 +559,8 @@ export class ThreadsService {
 				seq,
 				branchId: "run",
 				event: JSON.stringify({ ...e, runId: id, branchId: "run", seq }),
+				// Not later than the visit above, or the thread opens unread.
+				createdAt: now,
 			})),
 		});
 		await this.dispatch.holdThreadJob(run, tx);
