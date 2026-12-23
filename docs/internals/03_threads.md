@@ -6,17 +6,19 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 - **Runs and dispatch**: `packages/api/src/infrastructure/dispatch/`. The dispatcher, admission and follow-ups, the in-process event bus and restart recovery.
 - **Threads**: `packages/api/src/modules/threads/` for lifecycle, status and settling; `packages/api/src/modules/investigations/` for the message, handoff and cancel routes and `follow-up-route.ts`.
-- **Waiting and noticing**: `packages/api/src/modules/wakes/`, `attention/`, and `thread-tree/` for threads an agent starts.
+- **Waiting and noticing**: `packages/api/src/modules/wakes/`, `attention/` and `thread-tree/`.
 - **The engine**: `packages/@prismalens/engine/`. Runs one turn over ACP and classifies how it ended.
 - **Events**: `CanonicalEventSchema` in `packages/@prismalens/contracts/src/schemas/investigation.ts`.
 
 ## How it works
 
-**Runs live in the backend process.** The dispatcher starts runs in-process under a global cap, and an in-process event bus carries live events and cancels. When a cancel finds no listener, nothing holds the run, so the caller writes its end state.
+**Runs live in the backend process.** The dispatcher starts them under a global cap, and an in-process event bus carries events and cancels. When a cancel finds no listener, the caller writes the run's end state.
 
-**The engine is a library.** It drives one turn and reports through two outputs: a live stream that may drop events, and a durable store that must not. The backend owns concurrency, retries and what happens between turns. The engine also redacts secrets an agent echoes back and fences untrusted text before it reaches the agent.
+**The engine is a library.** It drives one turn and reports to a live stream that may drop events and a durable store that must not. The backend owns concurrency, retries and what happens between turns. The engine also redacts echoed secrets and fences untrusted text.
 
-**Switching agent or model.** A message to a finished turn is a follow-up, and it can change the agent, model, effort or permission level. `follow-up-route.ts` picks how to continue: reopen the same agent's session, return to another agent's earlier session with only what happened since, or hand off to a fresh session seeded with a summary of the thread. A handoff keeps the thread's permission level. A live turn takes messages but not a switch. The conversation notes a switch only when the agent, model or context changes.
+**Switching agent or model.** A message to a finished turn is a follow-up, and it can change the agent, model, effort or permission level. `follow-up-route.ts` picks how to continue: reopen the same agent's session, return to another agent's earlier session with what happened since, or hand off to a fresh one seeded with a summary. A handoff keeps the thread's permission level. A live turn takes messages but not a switch. The conversation notes a switch only when the agent, model or context changes.
+
+**A group has no owner.** Any thread may join or leave, and none carries another's state. Who started a thread decides only what two agents may read and send. Sub-agents belong to their thread, which shows their state, questions and results.
 
 **Status is one value.** A thread has one ranked status, computed from open asks, how the agent stopped and what the thread is waiting on. "Settled" is derived too: a thread is settled when the user settled it and nothing has happened since. Settling ends the thread's wakes, pull request watches and schedules.
 
@@ -32,8 +34,8 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 - A follow-up needs the thread's workspace to still exist (for any thread backed by a project or scratch workspace).
 - A thread never moves between the user's checkout and a worktree; that needs a new thread.
-- Threads started by something other than a person get a stricter environment and no GitHub token (see [trust](08_trust.md)).
+- Threads started by something other than a person get a stricter environment and no GitHub token ([trust](08_trust.md)).
 
 ## Names
 
-A thread is stored as the `Investigation` model, and many functions and the engine's own README still say "investigation". Alert-started investigations are now one kind of thread among others.
+A thread is stored as the `Investigation` model, and much code still says "investigation".
