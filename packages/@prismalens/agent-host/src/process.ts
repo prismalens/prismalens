@@ -8,8 +8,8 @@ import type {
 } from "node:child_process";
 import { spawn, spawnSync } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
-import which from "which";
 import type { LaunchCommand, LaunchPlan } from "./launch.js";
+import { findOnPath } from "./path-lookup.js";
 import {
 	AGENT_REGISTRY,
 	type AgentDescriptor,
@@ -192,11 +192,7 @@ export interface DetectOptions {
 }
 
 function onPath(bin: string, pathEnv: string | undefined): string | null {
-	if (!bin) return null;
-	return which.sync(bin, {
-		nothrow: true,
-		...(pathEnv !== undefined ? { path: pathEnv } : {}),
-	});
+	return findOnPath(bin, pathEnv);
 }
 
 /**

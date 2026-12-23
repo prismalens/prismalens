@@ -153,28 +153,32 @@ describe("spawnProgram rethrows everything else unchanged", () => {
 		expect(f.nodeSpawn).not.toHaveBeenCalled();
 	});
 
-	it("rethrows the same object when the command cannot be resolved", () => {
-		const err = metaError();
-		const f = fake("win32", null, err);
-		let thrown: unknown;
-		try {
-			spawnProgram("ghost", [], OPTS, f.impl);
-		} catch (e) {
-			thrown = e;
-		}
-		expect(thrown).toBe(err);
+	it("refuses a bare command that is not on PATH with ENOENT, before anything starts", () => {
+		const f = fake("win32", null, null);
+		expect(() => spawnProgram("ghost", [], OPTS, f.impl)).toThrow(
+			expect.objectContaining({ code: "ENOENT", message: "spawn ghost ENOENT: not on PATH" }),
+		);
+		expect(f.resolve).toHaveBeenCalledWith("ghost", OPTS);
+		expect(f.crossSpawn).not.toHaveBeenCalled();
 		expect(f.nodeSpawn).not.toHaveBeenCalled();
 	});
 });
 
 describe("spawnProgram when cross-spawn succeeds", () => {
-	it("returns its child and never resolves or starts directly", () => {
+	it("starts the file a bare command resolves to on PATH and returns cross-spawn's child", () => {
 		const f = fake("win32", "C:\\tools\\a.exe", null);
 		const child = spawnProgram("a", ["1"], OPTS, f.impl);
 		expect(child).toBe(f.crossChild);
-		expect(f.crossSpawn).toHaveBeenCalledWith("a", ["1"], OPTS);
-		expect(f.resolve).not.toHaveBeenCalled();
+		expect(f.resolve).toHaveBeenCalledWith("a", OPTS);
+		expect(f.crossSpawn).toHaveBeenCalledWith("C:\\tools\\a.exe", ["1"], OPTS);
 		expect(f.nodeSpawn).not.toHaveBeenCalled();
+	});
+
+	it("passes a command given as a path to cross-spawn unchanged, without a lookup", () => {
+		const f = fake("win32", null, null);
+		spawnProgram(PLAIN_EXE, ["1"], OPTS, f.impl);
+		expect(f.crossSpawn).toHaveBeenCalledWith(PLAIN_EXE, ["1"], OPTS);
+		expect(f.resolve).not.toHaveBeenCalled();
 	});
 });
 

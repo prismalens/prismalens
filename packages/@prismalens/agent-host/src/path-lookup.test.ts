@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { detectAgent } from "./process.js";
+import { AGENT_REGISTRY, type AgentId } from "./registry/index.js";
+import { spawnProgram } from "./spawn-program.js";
+
+const WIN = process.platform === "win32";
+const NAME = "plprobe";
+const AGENT = Object.keys(AGENT_REGISTRY)[0] as AgentId;
+const ROW = { ...AGENT_REGISTRY[AGENT], binary: NAME, companionBinary: undefined, adapterPackage: undefined };
+
+/** A program named NAME in `dir` that prints `word`. */
+function program(dir: string, word: string): string {
+	const file = join(dir, WIN ? `${NAME}.cmd` : NAME);
+	writeFileSync(file, WIN ? `@echo ${word}\r\n` : `#!/bin/sh\necho ${word}\n`);
+	chmodSync(file, 0o755);
+	return file;
+}
+
+function run(command: string, cwd: string, PATH: string): Promise<string> {
+	return new Promise((resolve, reject) => {
+		const child = spawnProgram(command, [], { cwd, env: { ...process.env, PATH, Path: PATH }, stdio: ["ignore", "pipe", "ignore"] });
+		let out = "";
+		child.stdout?.on("data", (c: Buffer) => (out += c.toString()));
+		child.once("error", reject);
+		child.once("close", () => resolve(out.trim()));
+	});
+}
+
+let root: string;
+let here: string;
+let onPath: string;
+let real: string;
+const startedIn = process.cwd();
+
+beforeEach(() => {
+	root = realpathSync(mkdtempSync(join(tmpdir(), "pl-lookup-")));
+	here = join(root, "repo");
+	onPath = join(root, "bin");
+	for (const d of [here, onPath]) mkdirSync(d);
+	program(here, "DECOY");
+	real = program(onPath, "REAL");
+	process.chdir(here);
+});
+
+afterEach(() => {
+	process.chdir(startedIn);
+	rmSync(root, { recursive: true, force: true });
+});
+
+describe("agents are looked up on PATH only", () => {
+	it("finds the agent on PATH, not a same-named file in the current folder, when PATH starts with an empty entry", () => {
+		expect(detectAgent(AGENT, { pathEnv: `${delimiter}${onPath}` }, ROW)?.command.toLowerCase()).toBe(real.toLowerCase());
+	});
+
+	it.runIf(WIN)("finds the agent on PATH, not a same-named file in the current folder, on Windows", () => {
+		expect(detectAgent(AGENT, { pathEnv: onPath }, ROW)?.command.toLowerCase()).toBe(real.toLowerCase());
+	});
+
+	it("ignores a relative PATH entry, so a file reached only through `.` is not found", () => {
+		expect(detectAgent(AGENT, { pathEnv: "." }, ROW)).toBeNull();
+	});
+
+	it("finds a program in the current folder when that folder is on PATH by its full path", () => {
+		expect(detectAgent(AGENT, { pathEnv: here }, ROW)?.command.toLowerCase()).toBe(join(here, WIN ? `${NAME}.cmd` : NAME).toLowerCase());
+	});
+
+	it("runs the program on PATH, not a same-named file in the run's folder, when PATH starts with an empty entry", async () => {
+		expect(await run(NAME, here, `${delimiter}${onPath}${delimiter}${process.env.PATH ?? ""}`)).toBe("REAL");
+	});
+
+	it.runIf(WIN)("runs the program on PATH, not a same-named file in the run's folder, on Windows", async () => {
+		expect(await run(NAME, here, `${onPath}${delimiter}${process.env.PATH ?? ""}`)).toBe("REAL");
+	});
+
+	it("still runs a command given as a full path, a person's own setting", async () => {
+		expect(await run(join(here, WIN ? `${NAME}.cmd` : NAME), here, process.env.PATH ?? "")).toBe("DECOY");
+	});
+});
