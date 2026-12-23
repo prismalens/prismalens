@@ -2,10 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import type { AccessLevel } from "@prismalens/config/harness";
+import {
+	ACCESS_LEVEL_LABEL,
+	agentName,
+	type PendingAsk,
+} from "@prismalens/contracts";
 import { useState } from "react";
-
-const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
-
+import { AgentMark } from "@/components/agent/AgentMark";
 import { CommandText } from "@/components/kit/CommandText";
 import { fact } from "@/components/kit/fact";
 import { OptionMark } from "@/components/kit/OptionMark";
@@ -16,6 +19,42 @@ import { alwaysLine, askSubject, waitedFor, whyAsked } from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
 import { cn } from "@/lib/utils";
 import { Kbd, type RowAskState } from "./RowAsk";
+
+const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
+
+/** The rule that made it ask, with the thread's mode: inside the sentence when it names it, else after it. */
+function AskRule({
+	ask,
+	level,
+}: {
+	ask: PendingAsk;
+	level: AccessLevel | null;
+}) {
+	const rule = whyAsked(ask, level);
+	const mode = level && ACCESS_LEVEL_LABEL[level];
+	const at = mode ? rule.indexOf(mode) : -1;
+	const word = mode && (
+		<span className="text-text-2" data-testid="row-ask-mode">
+			{mode}
+		</span>
+	);
+	return (
+		<p className="text-meta text-text-3" data-testid="row-ask-why">
+			{mode && at >= 0 ? (
+				<>
+					{rule.slice(0, at)}
+					{word}
+					{rule.slice(at + mode.length)}
+				</>
+			) : (
+				<>
+					{rule}
+					{word && <> · {word}</>}
+				</>
+			)}
+		</p>
+	);
+}
 
 /**
  * A waiting ask in the card beside its row (sheet §1; #1101 category 8 item 2): the
@@ -29,7 +68,7 @@ export function RowAsk({
 	now,
 	count,
 	openHref,
-	why,
+	said,
 }: {
 	state: RowAskState;
 	ended: boolean;
@@ -38,8 +77,8 @@ export function RowAsk({
 	/** Asks this thread holds; the card shows the oldest. */
 	count: number;
 	openHref: () => void;
-	/** The agent's own reason, in place of the rule that made it ask. */
-	why?: string | null;
+	/** The agent's latest message, shown under its own name so it never reads as our reason. */
+	said?: { agent: string; text: string } | null;
 }) {
 	const { ask } = state;
 	const [reason, setReason] = useState<string | null>(null);
@@ -89,10 +128,25 @@ export function RowAsk({
 				</code>
 			)}
 			{!ended && ask.kind === "permission" && (
-				// Why it asked and what Always keeps, on the card itself (#1101 cat 8 item 6).
-				<p className="text-meta text-text-3" data-testid="row-ask-why">
-					{why ?? whyAsked(ask, accessLevel)}
-				</p>
+				// Why it asked, on the card itself (#1101 cat 8 item 6).
+				<>
+					{said && (
+						<p
+							dir="auto"
+							className="flex items-start gap-1.5 text-meta text-text-2"
+							data-testid="row-ask-said"
+						>
+							<span className="flex h-lh shrink-0 items-center">
+								<AgentMark id={said.agent} className="size-3.5" />
+							</span>
+							<span className="line-clamp-3 min-w-0 [overflow-wrap:anywhere]">
+								<span className="font-medium">{agentName(said.agent)}:</span>{" "}
+								{said.text}
+							</span>
+						</p>
+					)}
+					<AskRule ask={ask} level={accessLevel} />
+				</>
 			)}
 			{ended ? (
 				<p className="text-meta text-text-2" data-testid="row-ask-ended">

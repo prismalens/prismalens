@@ -65,6 +65,7 @@ export function RowAskPop({
 	onClose: () => void;
 }) {
 	const t = node.thread;
+	const text = t.latestText?.trim();
 	const body = (
 		<>
 			<p className="flex items-center gap-1.5 pb-1.5 text-meta text-text-2">
@@ -85,7 +86,7 @@ export function RowAskPop({
 				now={now}
 				count={count}
 				openHref={onOpen}
-				why={t.latestText ?? null}
+				said={t.harness && text ? { agent: t.harness, text } : null}
 			/>
 		</>
 	);

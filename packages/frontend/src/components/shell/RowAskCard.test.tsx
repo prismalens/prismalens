@@ -68,4 +68,53 @@ describe("RowAsk, the ask card", () => {
 			"row-ask-reason",
 		);
 	});
+
+	const card = (props: Partial<Parameters<typeof RowAsk>[0]>) =>
+		act(async () =>
+			root.render(
+				createElement(RowAsk, {
+					state: { ask, busy: false, onHost: true } as unknown as RowAskState,
+					ended: false,
+					accessLevel: "supervised",
+					now: Date.parse("2026-11-12T12:00:00.000Z"),
+					count: 1,
+					openHref: () => {},
+					...props,
+				}),
+			),
+		);
+	const text = (id: string) =>
+		host.querySelector(`[data-testid="${id}"]`)?.textContent;
+
+	it("says our rule and the thread's mode beside the agent's message, which carries the agent's name", async () => {
+		const passedOn = {
+			...ask,
+			permission: { why: "unattended", options: [] },
+		} as unknown as PendingAsk;
+		await card({
+			state: {
+				ask: passedOn,
+				busy: false,
+				onHost: true,
+			} as unknown as RowAskState,
+			accessLevel: "auto",
+			said: { agent: "claude-code", text: "Clears the stuck connections." },
+		});
+		expect(text("row-ask-why")).toBe(
+			"Asked because this run had nobody watching, so it waits for you. · Auto",
+		);
+		expect(text("row-ask-mode")).toBe("Auto");
+		expect(text("row-ask-said")).toBe(
+			"Claude Code: Clears the stuck connections.",
+		);
+	});
+
+	it("says our rule and the thread's mode when the agent left no message", async () => {
+		await card({});
+		expect(text("row-ask-why")).toBe(
+			"Asked because this thread runs in Ask always.",
+		);
+		expect(text("row-ask-mode")).toBe("Ask always");
+		expect(host.querySelector('[data-testid="row-ask-said"]')).toBeNull();
+	});
 });
