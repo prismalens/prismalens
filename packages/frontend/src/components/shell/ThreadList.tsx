@@ -409,8 +409,7 @@ export function ThreadList() {
 					<span className="min-w-0 truncate">Settled {undo.title}</span>
 					<button
 						type="button"
-						// Until Settle answers there is nothing exact to restore (#1020).
-						disabled={!undo.previous || undo.restoring}
+						disabled={undo.restoring || undo.wanted}
 						onClick={restore}
 						className="ml-auto shrink-0 rounded-control px-1.5 font-medium text-text-1 hover:bg-surface-3 disabled:text-text-3"
 						data-testid="settle-undo"
