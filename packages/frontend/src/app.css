@@ -21,6 +21,13 @@
 	}
 }
 
+/* No mouse or trackpad at all, so likely no keyboard: a tablet with one attached keeps its key hints. */
+@custom-variant touch-only {
+	@media not (any-pointer: fine) {
+		@slot;
+	}
+}
+
 /* Inside the Electron window (#736): `data-desktop` carries the platform. */
 @custom-variant desktop (&:where([data-desktop] *));
 

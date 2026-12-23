@@ -124,7 +124,10 @@ export function Kbd({
 }) {
 	return (
 		// The button's name stays its verb; the key reaches screen readers as aria-keyshortcuts.
-		<kbd aria-hidden className={cn(KEYCAP, "text-text-2", className)}>
+		<kbd
+			aria-hidden
+			className={cn(KEYCAP, "text-text-2 touch-only:hidden", className)}
+		>
 			{children}
 		</kbd>
 	);

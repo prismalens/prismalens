@@ -216,9 +216,7 @@ export function RowAsk({
 									<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
 										{o.label}
 									</span>
-									{n < 9 && (
-										<Kbd className="mt-0.5 touch:hidden">{String(n + 1)}</Kbd>
-									)}
+									{n < 9 && <Kbd className="mt-0.5">{String(n + 1)}</Kbd>}
 								</button>
 							);
 						})}
