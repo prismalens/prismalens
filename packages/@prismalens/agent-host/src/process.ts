@@ -96,13 +96,19 @@ export function killProcessTreeAndWait(
 	]).finally(() => clearTimeout(timer));
 }
 
-/** Starts the plan's agent with exactly the plan's env; `spawnProgram` runs a Windows `.cmd` shim without `shell: true`. */
+/**
+ * Set in every agent's environment, so whatever the agent starts is known to come from
+ * inside PrismaLens. Outside the `PRISMALENS_` prefix, which launch policies strip.
+ */
+export const AGENT_MARK = "PL_AGENT";
+
+/** Starts the plan's agent with the plan's env and the agent mark; `spawnProgram` runs a Windows `.cmd` shim without `shell: true`. */
 export function spawnAgent(
 	plan: Pick<LaunchPlan, "command" | "args" | "cwd" | "env">,
 ): AgentChild {
 	const options: SpawnOptions = {
 		cwd: plan.cwd,
-		env: plan.env,
+		env: { ...plan.env, [AGENT_MARK]: "1" },
 		stdio: ["pipe", "pipe", "pipe"],
 		detached: process.platform !== "win32",
 	};

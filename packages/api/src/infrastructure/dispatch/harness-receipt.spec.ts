@@ -18,6 +18,7 @@ import {
 	snapshotReceipt,
 	stampOf,
 	treeOf,
+	watchReceipt,
 	writeReceipt,
 } from "./harness-receipt.js";
 
@@ -509,5 +510,46 @@ describe("harness receipt (#981 OBJ-010)", () => {
 		expect(calls).toBe(2);
 		expect(bResult).toEqual(snap2);
 		expect(cResult).toEqual(snap2);
+	});
+});
+
+describe("watchReceipt", () => {
+	const table: OsProcess[] = [
+		{ pid: 4120, parent: 1, created: T + 50 },
+		{ pid: 5000, parent: 4120, created: T + 1_000 },
+	];
+
+	it("records the tree at once, before the first interval has passed", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-receipt-"));
+		let stop = () => {};
+		try {
+			writeReceipt(dir, 4120, T);
+			stop = watchReceipt(dir, async () => table, 60_000);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(readReceipt(dir)?.tree).toEqual([{ pid: 5000, created: T + 1_000 }]);
+		} finally {
+			stop();
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("off Windows, returns at once only when given no list", async () => {
+		const platform = Object.getOwnPropertyDescriptor(process, "platform") as PropertyDescriptor;
+		const dir = mkdtempSync(join(tmpdir(), "pl-receipt-"));
+		const stops: (() => void)[] = [];
+		try {
+			Object.defineProperty(process, "platform", { ...platform, value: "linux" });
+			writeReceipt(dir, 4120, T);
+			stops.push(watchReceipt(dir));
+			expect(vi.getTimerCount()).toBe(0);
+			stops.push(watchReceipt(dir, async () => table, 60_000));
+			expect(vi.getTimerCount()).toBe(1);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(readReceipt(dir)?.tree).toEqual([{ pid: 5000, created: T + 1_000 }]);
+		} finally {
+			Object.defineProperty(process, "platform", platform);
+			for (const stop of stops) stop();
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
