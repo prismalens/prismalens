@@ -121,6 +121,7 @@ import {
 	snapshotTurn,
 	warmSnapshots,
 } from "../../modules/investigations/worktree-scopes.js";
+import { outsideAddresses } from "../../modules/tool-clients/outside-ports.js";
 import { RUN_WARNING, recordRunWarning } from "../../run-warning.js";
 import {
 	CheckoutUnreadable,
@@ -1653,8 +1654,10 @@ function runOptionsOf(runtime: AgentRuntime, data: InvestigationJobData) {
 	const policy = runtime.policy ?? prismalensLaunchPolicy();
 	const startedBy = startedByOf(data);
 	const github = githubFor(startedBy, runtime.unattendedGithub === true);
+	const outside = outsideAddresses();
 	return {
 		env: runtime.env,
+		...(outside.length > 0 ? { outsideAddresses: outside } : {}),
 		// R41: a schedule's run gets no GitHub token unless the host allows it (#1020).
 		policy: {
 			...policy,

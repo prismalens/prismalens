@@ -5,13 +5,20 @@ import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import type { AccessLevel } from "@prismalens/agent-host";
 import type { Prisma, ToolClient } from "@prismalens/database";
+import { Logger } from "@prismalens/logger";
 import { date } from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import {
+	type Ended,
+	type EndedReason,
+	EndedSignIns,
+} from "./ended-sign-ins.js";
 import {
 	may,
 	type Refusal,
 	type ToolClientAction,
 	type ToolClientTarget,
+	unusedAt,
 	type Verdict,
 } from "./grant.js";
 
@@ -22,7 +29,7 @@ export interface ToolClientLimits {
 	projects: string[] | null;
 }
 
-export type OffReason = "disconnected" | "unused" | "token_reused" | "reset";
+export type OffReason = EndedReason;
 
 export type ToolClientEventInput = {
 	by: "app" | "person" | "prismalens";
@@ -42,7 +49,18 @@ export type ToolClientEventInput = {
 	| { what: "denied"; reason: Refusal }
 );
 
-type Tx = Prisma.TransactionClient;
+export type Tx = Prisma.TransactionClient;
+
+export interface ConnectingApp {
+	id: string | null;
+	claimedName: string;
+	kind: "claude-code" | "codex" | "other";
+	address: "local" | "https";
+	limits: ToolClientLimits;
+	signInId: string;
+}
+
+const logger = new Logger({ context: "ToolClients" });
 
 export const CLIENT_NAME_MAX = 40;
 export const EVENT_DAYS = 90;
@@ -68,44 +86,40 @@ export function cleanName(raw: string): string {
 /** The apps a person connected: what each may do, and the record of what it did. */
 @Injectable()
 export class ToolClientsService {
+	private readonly ended = new EndedSignIns();
+
 	constructor(private readonly prisma: PrismaService) {}
 
 	/**
 	 * An app collected a sign-in the person allowed. With `id` it takes that app's row over: the
 	 * person's name for it stays, and every earlier sign-in of it ends.
 	 */
-	async connect(app: {
-		id: string | null;
-		claimedName: string;
-		kind: "claude-code" | "codex" | "other";
-		address: "local" | "https";
-		limits: ToolClientLimits;
-		signInId: string;
-	}): Promise<ToolClient> {
+	async connect(app: ConnectingApp): Promise<ToolClient> {
+		return this.prisma.$transaction((tx) => this.connectIn(tx, app));
+	}
+
+	/** `connect` in the transaction that uses up the app's code, so a second use finds it to end. */
+	async connectIn(tx: Tx, app: ConnectingApp): Promise<ToolClient> {
 		const now = date();
 		const claimedName = cleanName(app.claimedName);
-		return this.prisma.$transaction(async (tx) => {
-			const fields = {
-				...(await stored(tx, app.limits)),
-				claimedName,
-				kind: app.kind,
-				address: app.address,
-				signInId: app.signInId,
-				allowedAt: now,
-				lastUsedAt: null,
-				offAt: null,
-				offReason: null,
-				removedAt: null,
-			};
-			if (app.id) await endSignIns(tx, app.id, app.signInId);
-			const client = app.id
-				? await tx.toolClient.update({ where: { id: app.id }, data: fields })
-				: await tx.toolClient.create({
-						data: { ...fields, name: claimedName },
-					});
-			await record(tx, client.id, { what: "connected", by: "person" }, now);
-			return client;
-		});
+		const fields = {
+			...(await stored(tx, app.limits)),
+			claimedName,
+			kind: app.kind,
+			address: app.address,
+			signInId: app.signInId,
+			allowedAt: now,
+			lastUsedAt: null,
+			offAt: null,
+			offReason: null,
+			removedAt: null,
+		};
+		if (app.id) await endSignIns(tx, app.id, app.signInId);
+		const client = app.id
+			? await tx.toolClient.update({ where: { id: app.id }, data: fields })
+			: await tx.toolClient.create({ data: { ...fields, name: claimedName } });
+		await record(tx, client.id, { what: "connected", by: "person" }, now);
+		return client;
 	}
 
 	async rename(id: string, name: string): Promise<ToolClient> {
@@ -132,17 +146,116 @@ export class ToolClientsService {
 		reason: OffReason,
 		by: "person" | "prismalens",
 	): Promise<boolean> {
+		// It can sign in again between the read and the write; that new sign-in ends too.
+		for (;;) {
+			const client = await this.prisma.toolClient.findUnique({
+				where: { id },
+				select: { signInId: true, offAt: true },
+			});
+			if (!client?.signInId || client.offAt) return false;
+			if (await this.endSignIn(client.signInId, reason, by)) return true;
+		}
+	}
+
+	/**
+	 * Ends one sign-in: its codes and tokens are gone, and its app is off unless it has signed in
+	 * again since. False: no app was connected by it.
+	 */
+	async endSignIn(
+		signInId: string,
+		reason: OffReason,
+		by: "app" | "person" | "prismalens",
+	): Promise<boolean> {
+		try {
+			await this.ended.add(signInId, reason);
+		} catch (error) {
+			// Turning it off now matters more than keeping it off in a restored database.
+			logger.error("Could not note an ended sign-in in its file", error);
+		}
+		return this.end(signInId, reason, by);
+	}
+
+	private async end(
+		signInId: string,
+		reason: OffReason,
+		by: "app" | "person" | "prismalens",
+	): Promise<boolean> {
 		const now = date();
 		return this.prisma.$transaction(async (tx) => {
-			const { count } = await tx.toolClient.updateMany({
-				where: { id, offAt: null },
+			await tx.toolClientRecord.deleteMany({ where: { signInId } });
+			const client = await tx.toolClient.findFirst({
+				where: { signInId, offAt: null },
+				select: { id: true },
+			});
+			if (!client) return false;
+			await tx.toolClient.update({
+				where: { id: client.id },
 				data: { offAt: now, offReason: reason, signInId: null },
 			});
-			if (count === 0) return false;
-			await endSignIns(tx, id, null);
-			await record(tx, id, { what: "disconnected", reason, by }, now);
+			await endSignIns(tx, client.id, null);
+			await record(tx, client.id, { what: "disconnected", reason, by }, now);
 			return true;
 		});
+	}
+
+	/**
+	 * Before anything can call in: ends again what the file says had ended, for a database put back
+	 * from a backup. A file that can't be read, or is gone while an app is connected, ends every sign-in.
+	 */
+	async applyEnded(): Promise<void> {
+		let ended: Ended | null = null;
+		let readable = true;
+		try {
+			ended = await this.ended.read();
+		} catch (error) {
+			readable = false;
+			logger.error("Every connected app must sign in again", error);
+		}
+		if (ended) {
+			for (const [signInId, { reason }] of Object.entries(ended))
+				await this.end(signInId, reason, "prismalens");
+			return;
+		}
+		const live = await this.prisma.toolClient.findMany({
+			where: { offAt: null, signInId: { not: null } },
+			select: { signInId: true },
+		});
+		const ids = live.flatMap(({ signInId }) => signInId ?? []);
+		for (const id of ids) await this.end(id, "reset", "prismalens");
+		if (!readable || ids.length > 0)
+			await this.prisma.toolClientRecord.deleteMany({
+				where: { signInId: { not: null } },
+			});
+		const at = date().getTime();
+		await this.ended.write(
+			Object.fromEntries(ids.map((id) => [id, { at, reason: "reset" }])),
+		);
+	}
+
+	/** The app was heard from. A minute's accuracy is enough for a 30-day limit. */
+	async used(signInId: string): Promise<void> {
+		const now = date();
+		await this.prisma.toolClient.updateMany({
+			where: {
+				signInId,
+				OR: [
+					{ lastUsedAt: null },
+					{ lastUsedAt: { lt: new Date(now.getTime() - 60_000) } },
+				],
+			},
+			data: { lastUsedAt: now },
+		});
+	}
+
+	/** Marks off the apps nobody used in time, which `may` already refuses. */
+	async turnOffUnused(): Promise<void> {
+		const now = date();
+		const live = await this.prisma.toolClient.findMany({
+			where: { offAt: null },
+		});
+		for (const client of live)
+			if (client.signInId && unusedAt(client) <= now)
+				await this.endSignIn(client.signInId, "unused", "prismalens");
 	}
 
 	/** Hides an app that is off, or shows it again. False: it is still connected, or not there. */
