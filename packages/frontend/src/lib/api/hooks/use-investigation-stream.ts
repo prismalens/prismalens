@@ -36,10 +36,9 @@ export function applyEvents(
 	prev: StreamState,
 	batch: readonly CanonicalEvent[],
 ): StreamState {
-	let status = prev.status;
+	const status = batch.length ? "streaming" : prev.status;
 	let latestText = prev.latestText;
 	for (const event of batch) {
-		status = event.kind === "report" ? "completed" : "streaming";
 		if (event.kind === "agent_step" && event.text.trim())
 			latestText = agentStepMessage(event.text.trim());
 	}

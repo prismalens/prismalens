@@ -54,7 +54,7 @@ const { InvestigationsService } = await import("../investigations/investigations
 const { PushService } = await import("./push.service.js");
 const { createPairingLink, prismaPairingStore, redeemPairingLink } = await import("@prismalens/auth");
 
-const INCIDENT_TEXT = "checkout-db disk full on prod-eu";
+const THREAD_TEXT = "checkout-db disk full on prod-eu";
 
 describe("PushService", () => {
 	let prisma: InstanceType<typeof PrismaService>;
@@ -62,12 +62,8 @@ describe("PushService", () => {
 	let deviceId: string;
 
 	async function run(status = "running", kind = "report") {
-		const last = await prisma.incident.findFirst({ orderBy: { number: "desc" } });
-		const incident = await prisma.incident.create({
-			data: { number: (last?.number ?? 0) + 1, title: INCIDENT_TEXT },
-		});
 		return prisma.investigation.create({
-			data: { incidentId: incident.id, status, kind, title: INCIDENT_TEXT },
+			data: { status, kind, title: THREAD_TEXT },
 		});
 	}
 
@@ -106,7 +102,7 @@ describe("PushService", () => {
 		await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 		prisma = new PrismaService();
 		await prisma.$connect();
-		investigations = new InvestigationsService(prisma, {} as never, {} as never,);
+		investigations = new InvestigationsService(prisma, {} as never);
 		const store = prismaPairingStore(prisma);
 		const link = await createPairingLink(store, { label: "phone" });
 		deviceId = (await redeemPairingLink(store, { token: link.token, name: "phone" })).device.id;
@@ -179,7 +175,6 @@ describe("PushService", () => {
 	it("writes finding_ready with a completed report, and none for a chat's answer", async () => {
 		const inv = await run();
 		await investigations.writeResultWithRelations(inv.id, {
-			incidentId: inv.incidentId,
 			status: "completed",
 			summary: "s",
 		} as never);
@@ -189,7 +184,6 @@ describe("PushService", () => {
 
 		const chat = await run("running", "chat");
 		await investigations.writeResultWithRelations(chat.id, {
-			incidentId: chat.incidentId,
 			status: "completed",
 			summary: "s",
 		} as never);
@@ -257,7 +251,7 @@ describe("PushService", () => {
 		await push.flush();
 
 		const [call] = sent.calls;
-		expect(call?.payload).not.toContain(INCIDENT_TEXT);
+		expect(call?.payload).not.toContain(THREAD_TEXT);
 		expect(call?.payload).not.toContain("rm -rf");
 		const payload = JSON.parse(call?.payload ?? "{}");
 		expect(Object.keys(payload).sort()).toEqual(["askId", "id", "investigationId", "kind"]);
@@ -266,7 +260,7 @@ describe("PushService", () => {
 		const words = await push.notification(payload.id);
 		expect(words.title).toBe("PrismaLens");
 		expect(words.body).toBe("A thread needs your answer.");
-		expect(JSON.stringify(words)).not.toContain(INCIDENT_TEXT);
+		expect(JSON.stringify(words)).not.toContain(THREAD_TEXT);
 		expect(JSON.stringify(words)).not.toContain("rm -rf");
 		expect(words.url).toBe(`/threads/${inv.id}?ask=${askId}`);
 	});
@@ -311,7 +305,7 @@ describe("PushService", () => {
 				url: `/threads/${inv.id}${askId ? `?ask=${askId}` : ""}`,
 			});
 			const serialized = JSON.stringify(words);
-			expect(serialized).not.toContain(INCIDENT_TEXT);
+			expect(serialized).not.toContain(THREAD_TEXT);
 			expect(serialized).not.toContain("rm -rf");
 			expect(serialized).not.toContain("postgres");
 		},
@@ -339,11 +333,9 @@ describe("PushService", () => {
 
 	it("words a push for a scheduled run with no incident using fixed copy without schedule or run text", async () => {
 		const push = new PushService(prisma);
-		const service = await prisma.service.create({ data: { name: `checkout-${randomUUID()}` } });
 		const schedule = await prisma.schedule.create({
 			data: {
 				name: "Nightly checkout check",
-				serviceId: service.id,
 				brief: "look for disk pressure",
 				recurrence: "{}",
 				harness: "claude",
@@ -351,7 +343,7 @@ describe("PushService", () => {
 			},
 		});
 		const inv = await prisma.investigation.create({
-			data: { serviceId: service.id, scheduleId: schedule.id, status: "running", title: "Disk pressure sweep" },
+			data: { scheduleId: schedule.id, status: "running", title: "Disk pressure sweep" },
 		});
 		await investigations.updateStatusInternal(inv.id, "failed");
 		const row = await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: inv.id } });
@@ -365,7 +357,7 @@ describe("PushService", () => {
 		expect(serialized).not.toContain("Disk pressure sweep");
 		expect(serialized).not.toContain("Nightly checkout check");
 		expect(serialized).not.toContain("look for disk pressure");
-		expect((await push.askState(inv.id, randomUUID())).incidentId).toBeNull();
+		expect(await push.askState(inv.id, randomUUID())).toEqual({ state: "unknown", title: null, outcome: null });
 	});
 
 	it("marks a subscription the push service dropped as expired, and stops sending to it", async () => {

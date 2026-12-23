@@ -183,12 +183,6 @@ describe("A helper thread started from the empty Scheduled prompts page (#1020, 
 		expect(secretStream.text).not.toContain(token);
 	});
 
-	it("Then the export has nothing to give, and no token in its answer", async () => {
-		const res = await asDevice(`${threadPath(secretId)}/report.md`);
-		expect(res.status).toBe(404);
-		expect(await res.text()).not.toContain(token);
-	});
-
 	it("Then the jobs the runs were queued with hold the page, not the token, and neither does the job that answered", async () => {
 		const ids = [pageId, secretId].sort();
 		expect(queued.map((j) => j.investigationId).sort()).toEqual(ids);

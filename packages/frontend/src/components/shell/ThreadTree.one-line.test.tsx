@@ -43,7 +43,6 @@ const unit = (
 	over: Partial<ThreadRow> = {},
 ): ThreadUnit => ({
 	section,
-	incident: null,
 	threads: [
 		{
 			id,

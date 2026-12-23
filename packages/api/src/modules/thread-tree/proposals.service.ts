@@ -231,12 +231,6 @@ export class ProposalsService implements OnApplicationBootstrap {
 				await this.settings.set(next);
 				return `${change.key} is now ${change.value}.`;
 			}
-			case "service_link": {
-				await this.repositories.linkToService(change.repositoryId, {
-					serviceId: change.serviceId,
-				});
-				return "Linked.";
-			}
 			case "project_add": {
 				if (isRemotePath(change.source))
 					throw new ORPCError("BAD_REQUEST", { message: AGENT_SHARE });
@@ -253,8 +247,6 @@ export class ProposalsService implements OnApplicationBootstrap {
 						model: true,
 						effort: true,
 						repositoryId: true,
-						serviceId: true,
-						incident: { select: { serviceId: true } },
 					},
 				});
 				const harness = HARNESS_IDS.find((h) => h === thread.harness);
@@ -262,14 +254,10 @@ export class ProposalsService implements OnApplicationBootstrap {
 					throw new ORPCError("BAD_REQUEST", {
 						message: "This thread has no agent to run the schedule with.",
 					});
-				const serviceId = thread.repositoryId
-					? null
-					: (thread.incident?.serviceId ?? thread.serviceId);
 				const created = await this.schedules
 					.create(
 						{
 							name: change.name,
-							serviceId,
 							repositoryId: thread.repositoryId,
 							runbook: null,
 							brief: change.brief,
@@ -282,7 +270,6 @@ export class ProposalsService implements OnApplicationBootstrap {
 							model: thread.model,
 							effort: thread.effort,
 							accessLevel: null,
-							report: false,
 							whenAsks: "decide",
 							missedPolicy: "run_once",
 							catchUpMinutes: 60,

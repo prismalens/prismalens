@@ -39,9 +39,6 @@ export class UsageController {
 			setPrices: implement(usageContract.setPrices).handler(({ input }) =>
 				this.usage.setPrices(input),
 			),
-			enforcement: implement(usageContract.enforcement).handler(() =>
-				this.usage.enforcement(),
-			),
 		};
 	}
 

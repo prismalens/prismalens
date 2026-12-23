@@ -5,7 +5,6 @@ import { ALWAYS_ALLOW_MAX } from "@prismalens/contracts";
 import { describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import type { SettingsService } from "../../core/settings/settings.service.js";
-import type { TimelineService } from "../timeline/timeline.service.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
 import { allowedAsks, withAsk } from "./allowed-asks.js";
 
@@ -45,7 +44,6 @@ describe("InvestigationsService.rememberAsk (#1020 R33)", () => {
 		};
 		const svc = new InvestigationsService(
 			prisma as unknown as PrismaService,
-			{} as TimelineService,
 			{} as SettingsService,
 		);
 		vi.spyOn(svc, "allEvents").mockResolvedValue(events as never);

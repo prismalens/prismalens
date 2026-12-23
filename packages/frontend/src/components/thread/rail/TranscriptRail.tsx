@@ -31,8 +31,6 @@ export function markLabel(mark: RailMark, detail: string | null): string {
 			return "Interrupted by restart";
 		case "error":
 			return "Error";
-		case "report":
-			return "Report";
 		case "child":
 			return detail ? `Child thread ${detail}` : "Child thread finished";
 		case "pr":
@@ -40,7 +38,7 @@ export function markLabel(mark: RailMark, detail: string | null): string {
 	}
 }
 
-/** The marks that break a thread, each a dash of its own; reports, children and PRs are not breaks. */
+/** The marks that break a thread, each a dash of its own; children and PRs are not breaks. */
 const BREAK_OF: Partial<Record<RailMark, RailBreak>> = {
 	usage_limit: "limit",
 	rate_limit: "limit",

@@ -45,10 +45,3 @@ describe("Walk f22: a follow-up after a real finished run", () => {
 		expect(JSON.stringify(events)).toContain("On your question");
 	}, 60_000);
 });
-
-it("a scheduled report records the cause the agent found", async () => {
-	const id = await pl.scheduledRun("Books", "BooksListSlow fake-session:success", { report: true });
-	const done = await eventually(() => pl.investigation(id), finished, "the scheduled report", 30_000);
-	expect(done.status).toBe("completed");
-	expect(done.report?.rootCause).toContain("d37d888");
-});

@@ -18,9 +18,12 @@ import { threadLogin } from "@/lib/thread-login";
 import { SignInButton } from "./SignInButton";
 import {
 	ConnectionDock,
+	DiskDock,
 	FailedDock,
 	failedCause,
+	GoneDock,
 	InterruptedDock,
+	RepoFailedDock,
 	ScheduledFailedDock,
 } from "./StopDocks";
 
@@ -960,4 +963,243 @@ describe("Sign in on the thread's own login (#1334 L6)", () => {
 			expect(checkHarness).toHaveBeenCalledWith(check);
 		},
 	);
+});
+
+const draw = (node: React.ReactNode) =>
+	act(async () => root.render(<TooltipProvider>{node}</TooltipProvider>));
+const actionsOf = (dock: string) =>
+	Array.from(
+		container.querySelectorAll<HTMLButtonElement>(
+			`button[data-testid^="${dock}-"]`,
+		),
+	);
+const press = (dock: string, label: string) =>
+	act(async () => {
+		const found = actionsOf(dock).find((b) => b.textContent === label);
+		if (!found) throw new Error(`no action ${label}`);
+		found.click();
+	});
+
+describe("GoneDock", () => {
+	const gone = (
+		name: string,
+		from: "branch" | "commit" | "start",
+		branch: string | null,
+	) => ({
+		name,
+		path: `/trees/${name}`,
+		from,
+		branch,
+		head: "0123456789abcdef",
+	});
+	const calls = () => ({
+		onContinue: vi.fn(),
+		onStop: vi.fn(),
+		onCheck: vi.fn(),
+	});
+
+	it("says what comes back and where each new worktree starts, and offers Continue in a new worktree and Stop", async () => {
+		const on = calls();
+		await draw(
+			<GoneDock
+				roots={{
+					gone: [
+						gone("api", "branch", "fix/cart"),
+						gone("web", "commit", null),
+						gone("lib", "start", null),
+					],
+					unreachable: [],
+				}}
+				{...on}
+			/>,
+		);
+		expect(container.textContent).toContain(
+			"Later commits were not found in lib. Other committed work comes back. Uncommitted changes in the deleted folders don't. New worktrees: api from fix/cart at 0123456; web from commit 0123456; 1 more",
+		);
+		await press("gone-dock", "1 more");
+		expect(container.textContent).toContain(
+			"web from commit 0123456; lib from 0123456, where this thread started.",
+		);
+		expect(actionsOf("gone-dock").map((b) => b.textContent)).toEqual([
+			"Continue in a new worktree",
+			"Stop",
+		]);
+		await press("gone-dock", "Continue in a new worktree");
+		expect(on.onContinue).toHaveBeenCalledTimes(1);
+		expect(on.onStop).not.toHaveBeenCalled();
+		await press("gone-dock", "Stop");
+		expect(on.onStop).toHaveBeenCalledTimes(1);
+		expect(on.onCheck).not.toHaveBeenCalled();
+	});
+
+	it("promises no committed work back when only the starting commit was found", async () => {
+		await draw(
+			<GoneDock
+				roots={{ gone: [gone("lib", "start", null)], unreachable: [] }}
+				{...calls()}
+			/>,
+		);
+		expect(container.textContent).not.toContain("ommitted work comes back");
+		expect(container.textContent).toContain(
+			"Later commits were not found. Uncommitted changes in the deleted folder don't come back. New worktree: lib from 0123456, where this thread started.",
+		);
+	});
+
+	it("when its repositories can't be read, shows why and offers only Check again", async () => {
+		const on = calls();
+		await draw(<GoneDock error="Could not reach PrismaLens" {...on} />);
+		expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+			"Could not reach PrismaLens",
+		);
+		expect(actionsOf("gone-dock").map((b) => b.textContent)).toEqual([
+			"Check again",
+		]);
+		await press("gone-dock", "Check again");
+		expect(on.onCheck).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		["nothing else gone", []],
+		["a worktree also gone", [gone("api", "branch", "main")]],
+	])(
+		"with an unreachable folder and %s offers Check again and Stop, never a new worktree",
+		async (_name, lost) => {
+			const on = calls();
+			await draw(
+				<GoneDock
+					roots={{ gone: lost, unreachable: ["/mnt/usb/api"] }}
+					{...on}
+				/>,
+			);
+			expect(actionsOf("gone-dock").map((b) => b.textContent)).toEqual([
+				"Check again",
+				"Stop",
+			]);
+			expect(container.textContent).not.toContain("new worktree");
+			await press("gone-dock", "Check again");
+			expect(on.onCheck).toHaveBeenCalledTimes(1);
+			expect(on.onContinue).not.toHaveBeenCalled();
+		},
+	);
+
+	it("with nothing gone and nothing unreachable offers Continue and Stop", async () => {
+		const on = calls();
+		await draw(<GoneDock roots={{ gone: [], unreachable: [] }} {...on} />);
+		expect(actionsOf("gone-dock").map((b) => b.textContent)).toEqual([
+			"Continue",
+			"Stop",
+		]);
+		await press("gone-dock", "Continue");
+		expect(on.onContinue).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("RepoFailedDock", () => {
+	const repo = (
+		memberId: string,
+		name: string,
+		over: { failure?: string; skipped?: string } = {},
+	) => ({
+		memberId,
+		name,
+		path: `/work/${name}`,
+		skipped: over.skipped ?? null,
+		failure: over.failure ?? null,
+		state: null,
+	});
+	const failed = repo("m2", "web", { failure: "fatal: invalid reference" });
+
+	it("names the failed repository and its reason, and calls back with its memberId", async () => {
+		const onTryAgain = vi.fn();
+		const onWithout = vi.fn();
+		await draw(
+			<RepoFailedDock
+				roots={{ roots: [repo("m1", "api"), failed], canStartAgain: true }}
+				onTryAgain={onTryAgain}
+				onWithout={onWithout}
+				onCheck={vi.fn()}
+			/>,
+		);
+		expect(container.textContent).toContain("Couldn't open web");
+		expect(container.textContent).toContain("fatal: invalid reference");
+		expect(actionsOf("repo-failed-dock").map((b) => b.textContent)).toEqual([
+			"Try again",
+			"Start without it",
+		]);
+		expect(
+			actionsOf("repo-failed-dock").map((b) => b.getAttribute("aria-label")),
+		).toEqual([null, "Start without it: web"]);
+		await press("repo-failed-dock", "Try again");
+		expect(onTryAgain).toHaveBeenCalledTimes(1);
+		expect(onWithout).not.toHaveBeenCalled();
+		await press("repo-failed-dock", "Start without it");
+		expect(onWithout.mock.calls).toEqual([["m2"]]);
+	});
+
+	it.each([
+		["it is the only repository", [failed]],
+		[
+			"every other one is skipped",
+			[repo("m1", "api", { skipped: "ignored" }), failed],
+		],
+	])("offers no Start without when %s", async (_name, roots) => {
+		await draw(
+			<RepoFailedDock
+				roots={{ roots, canStartAgain: true }}
+				onTryAgain={vi.fn()}
+				onWithout={vi.fn()}
+				onCheck={vi.fn()}
+			/>,
+		);
+		expect(actionsOf("repo-failed-dock").map((b) => b.textContent)).toEqual([
+			"Try again",
+		]);
+	});
+
+	it("when its repositories can't be read, offers Check again", async () => {
+		const onCheck = vi.fn();
+		await draw(
+			<RepoFailedDock
+				error="Could not reach PrismaLens"
+				onTryAgain={vi.fn()}
+				onWithout={vi.fn()}
+				onCheck={onCheck}
+			/>,
+		);
+		expect(actionsOf("repo-failed-dock").map((b) => b.textContent)).toEqual([
+			"Check again",
+		]);
+		await press("repo-failed-dock", "Check again");
+		expect(onCheck).toHaveBeenCalledTimes(1);
+	});
+
+	it("offers no actions when the thread cannot start again", async () => {
+		await draw(
+			<RepoFailedDock
+				roots={{ roots: [repo("m1", "api"), failed], canStartAgain: false }}
+				onTryAgain={vi.fn()}
+				onWithout={vi.fn()}
+				onCheck={vi.fn()}
+			/>,
+		);
+		expect(container.textContent).toContain("Couldn't open web");
+		expect(container.querySelectorAll("button")).toHaveLength(0);
+	});
+});
+
+describe("DiskDock", () => {
+	it("offers Try again only when given onTryAgain", async () => {
+		await draw(<DiskDock onFreeSpace={vi.fn()} />);
+		expect(actionsOf("disk-dock").map((b) => b.textContent)).toEqual([
+			"Free space",
+		]);
+		const onTryAgain = vi.fn();
+		await draw(<DiskDock onFreeSpace={vi.fn()} onTryAgain={onTryAgain} />);
+		expect(actionsOf("disk-dock").map((b) => b.textContent)).toEqual([
+			"Free space",
+			"Try again",
+		]);
+		await press("disk-dock", "Try again");
+		expect(onTryAgain).toHaveBeenCalledTimes(1);
+	});
 });

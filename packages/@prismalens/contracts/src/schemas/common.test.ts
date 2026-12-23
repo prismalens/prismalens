@@ -4,7 +4,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { paginatedResponseSchema, QueryBooleanSchema } from "./common.js";
-import { EventQuerySchema } from "./event.js";
 
 describe("paginatedResponseSchema", () => {
 	it("parses valid paginated envelope correctly", () => {
@@ -86,21 +85,5 @@ describe("QueryBooleanSchema", () => {
 			expect(QueryBooleanSchema.safeParse(input).success).toBe(false);
 			expect(() => QueryBooleanSchema.parse(input)).toThrow();
 		}
-	});
-});
-
-describe("Query schemas boolean filter integration", () => {
-
-
-
-	it("EventQuerySchema parses 'false' string as boolean false for processed", () => {
-		const result = EventQuerySchema.parse({ processed: "false" });
-		expect(result.processed).toBe(false);
-		expect(EventQuerySchema.parse({ processed: "true" }).processed).toBe(
-			true,
-		);
-		expect(
-			EventQuerySchema.safeParse({ processed: "yes" }).success,
-		).toBe(false);
 	});
 });

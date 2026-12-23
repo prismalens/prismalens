@@ -86,7 +86,6 @@ describe("Transcript asks (#820)", () => {
 		await show(
 			<Transcript
 				items={[item]}
-				incidentId="inc-1"
 				agent="Claude Code"
 				steps={steps([{ ...ask, state: "waiting" }])}
 			/>,
@@ -103,7 +102,6 @@ describe("Transcript asks (#820)", () => {
 		await show(
 			<Transcript
 				items={[item]}
-				incidentId="inc-1"
 				agent="Claude Code"
 				steps={steps([{ ...ask, clamped: true }])}
 			/>,
@@ -119,7 +117,6 @@ describe("Transcript asks (#820)", () => {
 		await show(
 			<Transcript
 				items={[item]}
-				incidentId="inc-1"
 				agent="Claude Code"
 				steps={steps([{ ...ask, step: 1 }])}
 			/>,
@@ -147,9 +144,7 @@ describe("Transcript level lines (#673 w21)", () => {
 			},
 		];
 
-		await show(
-			<Transcript items={levelItems} incidentId="inc-1" agent="Claude Code" />,
-		);
+		await show(<Transcript items={levelItems} agent="Claude Code" />);
 
 		const allowed = container.querySelector(
 			'[data-testid="transcript-allowed"]',
@@ -172,7 +167,6 @@ describe("Transcript report drafts (#673 w8-14)", () => {
 		await show(
 			<Transcript
 				items={[{ kind: "prose", key: "p", text: "No cause yet.", draft }]}
-				incidentId="inc-1"
 				agent="Claude Code"
 			/>,
 		);
@@ -217,7 +211,6 @@ describe("a step you denied (#673 w8-18)", () => {
 						callIds: ["c1"],
 					},
 				]}
-				incidentId="inc-1"
 				agent="Claude Code"
 				steps={{
 					all: [
@@ -286,7 +279,6 @@ describe("a tool group", () => {
 						callIds: ["c1"],
 					},
 				]}
-				incidentId="inc-1"
 				agent="Claude Code"
 				steps={{
 					all: [step],
@@ -308,266 +300,6 @@ describe("a tool group", () => {
 	});
 });
 
-describe("the report card", () => {
-	it("says to read a stop's command first only when the agent flagged text", async () => {
-		const card = async (flagged: boolean) => {
-			await show(
-				<Transcript
-					items={[
-						{
-							kind: "end",
-							key: "end",
-							tone: "done",
-							text: "Report ready",
-							report: true,
-						},
-					]}
-					incidentId={null}
-					agent="Claude Code"
-					report={{
-						title: "Run 1 report",
-						summary: "d37d888 dropped the index.",
-						stop: { title: "Revert d37d888", command: "git revert d37d888" },
-						flagged,
-					}}
-				/>,
-			);
-			return container.querySelector(
-				'[data-testid="report-stop"] [data-testid="report-flagged"]',
-			)?.textContent;
-		};
-		expect(await card(true)).toBe(
-			"The agent flagged text that tried to instruct it while it worked. Read this command before you run it.",
-		);
-		expect(await card(false)).toBeUndefined();
-	});
-
-	it("reads the stop, says no lasting fix yet and offers to ask for one", async () => {
-		const asked = vi.fn();
-		window.addEventListener("pl:compose", asked);
-		await show(
-			<Transcript
-				items={[
-					{
-						kind: "end",
-						key: "end",
-						tone: "done",
-						text: "Report ready",
-						report: true,
-					},
-				]}
-				incidentId={null}
-				agent="Claude Code"
-				report={{
-					title: "Run 1 report",
-					summary: "d37d888 dropped the index.",
-					stop: { title: "Revert d37d888" },
-					lasting: null,
-				}}
-			/>,
-		);
-		expect(
-			container.querySelector('[data-testid="report-stop"]')?.textContent,
-		).toContain("Revert d37d888");
-		expect(
-			container.querySelector('[data-testid="report-lasting"]')?.textContent,
-		).toContain("None named yet.");
-		await act(async () => {
-			(
-				container.querySelector(
-					'[data-testid="report-ask-lasting"]',
-				) as HTMLButtonElement
-			).click();
-		});
-		window.removeEventListener("pl:compose", asked);
-		expect(asked).toHaveBeenCalledTimes(1);
-	});
-});
-
-describe("Worked fold", () => {
-	const reportData = {
-		title: "Investigation Report",
-		summary: "All systems recovered",
-	};
-
-	const items: TranscriptItem[] = [
-		{
-			kind: "operator",
-			key: "brief",
-			at: "2026-10-21T10:00:00Z",
-			state: "started",
-			mode: "now",
-			text: "Investigate outage",
-			attachments: [],
-		},
-		{
-			kind: "prose",
-			key: "p1",
-			text: "Checking logs...",
-		},
-		{
-			kind: "line",
-			key: "l1",
-			text: "Querying service status",
-		},
-		{
-			kind: "end",
-			key: "end",
-			tone: "done",
-			text: "Report ready",
-			report: true,
-		},
-	];
-
-	it("renders closed toggle with elapsed time, steps count, and hides middle items", async () => {
-		const onToggle = vi.fn();
-		const seconds = 252;
-		const steps = 23;
-
-		await show(
-			<Transcript
-				items={items}
-				incidentId="inc-1"
-				agent="Claude Code"
-				report={reportData}
-				worked={{ seconds, steps, open: false, onToggle }}
-			/>,
-		);
-
-		const toggle = container.querySelector('[data-testid="worked-toggle"]');
-		expect(toggle).not.toBeNull();
-		expect(toggle?.textContent).toBe(
-			`Worked for ${formatElapsed(seconds)}, ${steps} steps`,
-		);
-		expect(toggle?.getAttribute("aria-expanded")).toBe("false");
-
-		expect(
-			container.querySelector('[data-testid="transcript-operator"]'),
-		).not.toBeNull();
-		expect(
-			container.querySelector('[data-testid="transcript-report"]'),
-		).not.toBeNull();
-		expect(
-			container.querySelector('[data-testid="transcript-prose"]'),
-		).toBeNull();
-		expect(
-			container.querySelector('[data-testid="transcript-line"]'),
-		).toBeNull();
-	});
-
-	it("renders items when open and calls onToggle on click", async () => {
-		const onToggle = vi.fn();
-
-		await show(
-			<Transcript
-				items={items}
-				incidentId="inc-1"
-				agent="Claude Code"
-				report={reportData}
-				worked={{ seconds: 252, steps: 23, open: true, onToggle }}
-			/>,
-		);
-
-		const toggle = container.querySelector(
-			'[data-testid="worked-toggle"]',
-		) as HTMLButtonElement | null;
-		expect(toggle).not.toBeNull();
-		expect(toggle?.getAttribute("aria-expanded")).toBe("true");
-
-		expect(
-			container.querySelector('[data-testid="transcript-operator"]'),
-		).not.toBeNull();
-		expect(
-			container.querySelector('[data-testid="transcript-prose"]'),
-		).not.toBeNull();
-		expect(
-			container.querySelector('[data-testid="transcript-line"]'),
-		).not.toBeNull();
-		expect(
-			container.querySelector('[data-testid="transcript-report"]'),
-		).not.toBeNull();
-
-		await act(async () => {
-			toggle?.click();
-		});
-
-		expect(onToggle).toHaveBeenCalledTimes(1);
-	});
-
-	it("formats singular step when steps is 1", async () => {
-		await show(
-			<Transcript
-				items={items}
-				incidentId="inc-1"
-				agent="Claude Code"
-				report={reportData}
-				worked={{ seconds: 5, steps: 1, open: false, onToggle: () => {} }}
-			/>,
-		);
-
-		const toggle = container.querySelector('[data-testid="worked-toggle"]');
-		expect(toggle?.textContent).toBe("Worked for 5s, 1 step");
-	});
-
-	it("renders no toggle and every item when worked is null", async () => {
-		await show(
-			<Transcript
-				items={items}
-				incidentId="inc-1"
-				agent="Claude Code"
-				report={reportData}
-				worked={null}
-			/>,
-		);
-
-		expect(container.querySelector('[data-testid="worked-toggle"]')).toBeNull();
-		expect(
-			container.querySelector('[data-testid="transcript-operator"]'),
-		).not.toBeNull();
-		expect(
-			container.querySelector('[data-testid="transcript-prose"]'),
-		).not.toBeNull();
-		expect(
-			container.querySelector('[data-testid="transcript-line"]'),
-		).not.toBeNull();
-		expect(
-			container.querySelector('[data-testid="transcript-report"]'),
-		).not.toBeNull();
-	});
-
-	it("renders afterReport immediately after report card and omits it when report is null", async () => {
-		await show(
-			<Transcript
-				items={items}
-				incidentId="inc-1"
-				agent="Claude Code"
-				report={reportData}
-				afterReport={<li data-testid="after">hypotheses</li>}
-			/>,
-		);
-
-		const reportCard = container.querySelector(
-			'[data-testid="transcript-report"]',
-		);
-		const after = container.querySelector('[data-testid="after"]');
-		expect(reportCard).not.toBeNull();
-		expect(after).not.toBeNull();
-		expect(reportCard?.nextElementSibling).toBe(after);
-
-		await show(
-			<Transcript
-				items={items}
-				incidentId="inc-1"
-				agent="Claude Code"
-				report={null}
-				afterReport={<li data-testid="after">hypotheses</li>}
-			/>,
-		);
-
-		expect(container.querySelector('[data-testid="after"]')).toBeNull();
-	});
-});
-
 describe("Transcript spine (#1020)", () => {
 	const op = (
 		key: string,
@@ -584,38 +316,10 @@ describe("Transcript spine (#1020)", () => {
 	});
 
 	// 395146a00 introduces TurnEnd review query, requiring QueryClientProvider.
-	it("prints Answered, marks unquoted evidence unverified and keeps a suspect's own word", async () => {
+	it("prints Answered and a PrismaLens call's outcome", async () => {
 		const items: TranscriptItem[] = [
 			op("brief", "started", "2026-11-03T10:00:00Z"),
 			op("follow", "answered", "2026-11-03T10:01:00Z"),
-			{
-				kind: "finding",
-				key: "f1",
-				at: "2026-11-03T10:01:01Z",
-				finding: {
-					type: "evidence",
-					id: "e1",
-					observation: "<b>No backoff</b>",
-					source: "retry.ts",
-					quote: "q",
-					direction: "supports",
-					anchor: null,
-					at: "x",
-				},
-			},
-			{
-				kind: "finding",
-				key: "f2",
-				at: "2026-11-03T10:01:02Z",
-				finding: {
-					type: "hypothesis",
-					id: "h1",
-					statement: "Retry storm",
-					status: "speculative",
-					evidenceIds: [],
-					at: "x",
-				},
-			},
 			{
 				kind: "gateway",
 				key: "g1",
@@ -626,23 +330,11 @@ describe("Transcript spine (#1020)", () => {
 				at: "x",
 			},
 		];
-		await show(<Transcript items={items} incidentId={null} agent="Agent" />);
+		await show(<Transcript items={items} agent="Agent" />);
 		const delivery = container.querySelectorAll(
 			'[data-testid="transcript-delivery"]',
 		);
 		expect(delivery[1]?.textContent).toBe("answered");
-		const evidence = container.querySelector('[data-type="evidence"]');
-		expect(
-			evidence?.querySelector('[data-testid="finding-unverified"]')
-				?.textContent,
-		).toBe("Unverified");
-		// Agent text is plain text, never markup.
-		expect(evidence?.textContent).toContain("<b>No backoff</b>");
-		expect(evidence?.querySelector("b")).toBeNull();
-		expect(
-			container.querySelector('[data-testid="finding-status"]')?.textContent,
-		).toBe("Speculative");
-		expect(container.textContent).not.toMatch(/leading/i);
 		expect(
 			container.querySelector('[data-testid="transcript-gateway"]')
 				?.textContent,
@@ -666,7 +358,7 @@ describe("Transcript spine (#1020)", () => {
 				attachments: [],
 			},
 		];
-		await show(<Transcript items={items} incidentId={null} agent="Agent" />);
+		await show(<Transcript items={items} agent="Agent" />);
 		const rows = container.querySelectorAll(
 			'[data-testid="transcript-operator"]',
 		);
@@ -689,26 +381,11 @@ describe("Transcript spine (#1020)", () => {
 
 	it("never calls a chat's first message a brief", async () => {
 		const items = [op("hi", "started", "2026-11-03T10:00:00Z")];
-		await show(
-			<Transcript
-				items={items}
-				incidentId={null}
-				agent="Agent"
-				runName="Hi"
-				chat
-			/>,
-		);
+		await show(<Transcript items={items} agent="Agent" runName="Hi" chat />);
 		const line = container.querySelector('[data-testid="transcript-delivery"]');
 		expect(line?.textContent).toBe("sent");
 		expect(container.textContent).not.toMatch(/brief/i);
-		await show(
-			<Transcript
-				items={items}
-				incidentId={null}
-				agent="Agent"
-				runName="Run 2"
-			/>,
-		);
+		await show(<Transcript items={items} agent="Agent" runName="Run 2" />);
 		expect(
 			container.querySelector('[data-testid="transcript-delivery"]')
 				?.textContent,
@@ -728,7 +405,7 @@ describe("Transcript spine (#1020)", () => {
 			attachments: [],
 			system: cause,
 		}));
-		await show(<Transcript items={items} incidentId={null} agent="Agent" />);
+		await show(<Transcript items={items} agent="Agent" />);
 		expect(
 			[
 				...container.querySelectorAll(
@@ -766,12 +443,7 @@ describe("Transcript spine (#1020)", () => {
 			},
 		];
 		await show(
-			<Transcript
-				items={items}
-				incidentId={null}
-				agent="Agent"
-				foldTurns={{ live: false }}
-			/>,
+			<Transcript items={items} agent="Agent" foldTurns={{ live: false }} />,
 		);
 		const fold = container.querySelector<HTMLButtonElement>(
 			'[data-testid="turn-fold"]',
@@ -820,7 +492,6 @@ describe("Transcript spine (#1020)", () => {
 		await show(
 			<Transcript
 				items={[item]}
-				incidentId="inc-1"
 				agent="Agent"
 				steps={{
 					all: stepsAll,
@@ -891,7 +562,6 @@ describe("Transcript spine (#1020)", () => {
 		await show(
 			<Transcript
 				items={[opItem, toolsItem, proseItem]}
-				incidentId="inc-1"
 				agent="Agent"
 				steps={{
 					all: [editStep as never],
@@ -926,9 +596,7 @@ describe("the user's own message (#1193)", () => {
 				attachments: [],
 			},
 		];
-		await show(
-			<Transcript items={items} incidentId={null} agent="Claude Code" />,
-		);
+		await show(<Transcript items={items} agent="Claude Code" />);
 		const own = container.querySelector('[data-testid="transcript-operator"]');
 		expect(own?.getAttribute("data-surface")).toBe("message");
 		await act(async () => {
@@ -996,7 +664,6 @@ describe("an ask a rewind superseded (#1193)", () => {
 		await show(
 			<Transcript
 				items={items}
-				incidentId="inc-1"
 				agent="OpenCode"
 				steps={{
 					all: [],
@@ -1079,7 +746,6 @@ describe("a thread's rewind rows (#1193)", () => {
 			>
 				<Transcript
 					items={items}
-					incidentId="inc-1"
 					agent="OpenCode"
 					steps={{
 						all: [],
@@ -1209,7 +875,6 @@ describe("refused or unfinished write/edit calls in rendered Transcript", () => 
 		await show(
 			<Transcript
 				items={items}
-				incidentId="inc-1"
 				agent="OpenCode"
 				steps={{
 					all: allSteps,
@@ -1362,7 +1027,6 @@ describe("resumed chat follow-up Stop in rendered Transcript", () => {
 			await show(
 				<Transcript
 					items={items}
-					incidentId={null}
 					agent="Claude Code"
 					chat
 					foldTurns={{ live: false }}
@@ -1399,7 +1063,6 @@ async function showTurn(runId: string, events: CanonicalEvent[], api?: ApiMap) {
 	const ui = (
 		<Transcript
 			items={items}
-			incidentId={null}
 			agent="OpenCode"
 			foldTurns={{ live: false }}
 			{...(api
@@ -1736,7 +1399,7 @@ describe("what the agent got, from a message's details (#1166)", () => {
 			Promise.resolve() as unknown as undefined;
 		try {
 			app = await renderWithApp(
-				<Transcript items={[sent]} incidentId={null} agent="Claude Code" />,
+				<Transcript items={[sent]} agent="Claude Code" />,
 				{ api },
 			);
 			container = app.container;
@@ -1766,7 +1429,6 @@ describe("what the agent got, from a message's details (#1166)", () => {
 		await show(
 			<Transcript
 				items={[{ ...sent, inputs: undefined }]}
-				incidentId={null}
 				agent="Claude Code"
 			/>,
 		);
@@ -1791,11 +1453,7 @@ describe("what the agent got, from a message's details (#1166)", () => {
 
 	it("opens the same details from a handoff divider's What it got", async () => {
 		app = await renderWithApp(
-			<Transcript
-				items={[handoff("main-2"), sent]}
-				incidentId={null}
-				agent="OpenCode"
-			/>,
+			<Transcript items={[handoff("main-2"), sent]} agent="OpenCode" />,
 			{ api },
 		);
 		container = app.container;
@@ -1821,11 +1479,7 @@ describe("what the agent got, from a message's details (#1166)", () => {
 			},
 		} as TranscriptItem;
 		app = await renderWithApp(
-			<Transcript
-				items={[handoff("main-2"), restart]}
-				incidentId={null}
-				agent="OpenCode"
-			/>,
+			<Transcript items={[handoff("main-2"), restart]} agent="OpenCode" />,
 			{ api },
 		);
 		container = app.container;
@@ -1860,7 +1514,7 @@ describe("what the agent got, from a message's details (#1166)", () => {
 			inputs,
 		};
 		app = await renderWithApp(
-			<Transcript items={[received]} incidentId={null} agent="Claude Code" />,
+			<Transcript items={[received]} agent="Claude Code" />,
 			{ api },
 		);
 		container = app.container;

@@ -29,9 +29,6 @@ function makeEvent(over: Partial<AttentionEvent> = {}): AttentionEvent {
 			title: "Investigation 1",
 			kind: "incident",
 			startedBy: null,
-			incident: null,
-			cause: null,
-			nextCommand: null,
 			answer: null,
 			status: "working",
 			follow: null,
@@ -66,7 +63,7 @@ function makeTab(over: Partial<TabFacts> = {}): TabFacts {
 
 describe("notify-rules (#1101 category 4)", () => {
 	it("names untitled report and chat threads", () => {
-		const base = { title: null, incident: null, startedBy: null };
+		const base = { title: null, startedBy: null };
 		expect(threadName({ ...base, kind: "report" })).toBe("Report");
 		expect(threadName({ ...base, kind: "chat" })).toBe("Chat");
 	});
@@ -409,7 +406,7 @@ describe("notify-rules (#1101 category 4)", () => {
 			});
 		});
 
-		it("failed uses thread.cause before thread.answer", () => {
+		it("failed with no error or end reason uses thread.answer", () => {
 			const e = makeEvent({
 				kind: "failed",
 				thread: {
@@ -417,9 +414,6 @@ describe("notify-rules (#1101 category 4)", () => {
 					title: "Fail test",
 					kind: "chat",
 					startedBy: null,
-					incident: null,
-					cause: "primary cause",
-					nextCommand: null,
 					answer: "fallback answer",
 					status: "failed",
 					follow: null,
@@ -429,7 +423,7 @@ describe("notify-rules (#1101 category 4)", () => {
 			});
 			expect(eventWords(e, fixedClock)).toEqual({
 				word: "Failed",
-				detail: "primary cause",
+				detail: "fallback answer",
 			});
 		});
 
@@ -462,7 +456,7 @@ describe("notify-rules (#1101 category 4)", () => {
 
 	describe("notificationText", () => {
 		const SECRET = "SECRET";
-		// Every field that could carry a name, path, summary, answer, cause, prompt or error.
+		// Every field that could carry a name, path, summary, answer, prompt or error.
 		const sensitive = (over: Partial<AttentionEvent> = {}) =>
 			makeEvent({
 				detail: "SECRET-DETAIL /home/u/repo/.env",
@@ -472,9 +466,6 @@ describe("notify-rules (#1101 category 4)", () => {
 					title: "SECRET-TITLE acme-prod",
 					kind: "incident",
 					startedBy: { id: "parent-SECRET", title: "SECRET-PARENT" },
-					incident: { id: "inc-SECRET", number: 42, severity: "high" },
-					cause: "SECRET-CAUSE C:\\Users\\u\\log.txt",
-					nextCommand: "SECRET-CMD rm -rf /",
 					answer: "SECRET-ANSWER /home/u/repo/.env",
 					status: "working",
 					follow: null,
@@ -520,7 +511,7 @@ describe("notify-rules (#1101 category 4)", () => {
 			});
 		});
 
-		it("finished incident thread with severity, cause and title -> PrismaLens, A thread finished.", () => {
+		it("finished thread with a title -> PrismaLens, A thread finished.", () => {
 			expect(
 				notificationText(sensitive({ kind: "finished" }), fixedClock),
 			).toEqual({
@@ -571,7 +562,7 @@ describe("notify-rules (#1101 category 4)", () => {
 			});
 		});
 
-		it("serialised text carries none of the thread's names, paths, answers, causes, commands or errors", () => {
+		it("serialised text carries none of the thread's names, paths, answers or errors", () => {
 			const text = JSON.stringify(
 				notificationText(sensitive({ kind: "finished" }), fixedClock),
 			);

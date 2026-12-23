@@ -3,15 +3,13 @@
 
 /**
  * Thread-wide state for a windowed thread (#1101 cat 12): the server's materialized
- * open asks, queue and hypotheses, with only the events received since open laid
+ * open asks and queue, with only the events received since open laid
  * over them. Never replayed from a window, which holds a slice of the record.
  */
 import {
 	type CanonicalEvent,
 	type PendingAsk,
 	pendingAsks,
-	type RecordedHypothesis,
-	recordedFindings,
 	type ThreadState,
 } from "@prismalens/contracts";
 
@@ -49,14 +47,4 @@ export function queueEvents(
 		...(q.origin ? { origin: q.origin } : {}),
 		...(q.parts ? { parts: q.parts } : {}),
 	}));
-}
-
-/** Hypotheses by id, the delta's latest winning. */
-export function overlayHypotheses(
-	base: readonly RecordedHypothesis[],
-	delta: readonly CanonicalEvent[],
-): RecordedHypothesis[] {
-	const byId = new Map(base.map((h) => [h.id, h]));
-	for (const h of recordedFindings(delta).hypotheses) byId.set(h.id, h);
-	return Array.from(byId.values());
 }

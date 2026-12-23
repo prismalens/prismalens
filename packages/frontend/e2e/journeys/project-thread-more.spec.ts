@@ -45,13 +45,11 @@ async function serveThread(
 		harness: null,
 		model: null,
 		effort: null,
-		hasReport: false,
 		startedAt: new Date().toISOString(),
 		completedAt: state.status === "running" ? null : new Date().toISOString(),
 		summary: null,
 		rootCause: null,
 		rootCauseCategory: null,
-		report: null,
 		error: null,
 		liveTurn: state.status === "running" ? "answer" : null,
 		workspace: {
@@ -251,13 +249,13 @@ test.describe("#1020 — project thread journeys", () => {
 			},
 		);
 
-		// No subject: New thread starts on "No project"
+		// No subject: the question leaves the project blank
 		await page.goto("/new?none=true");
 		await expect(page.getByTestId("new-thread-page")).toBeVisible({
 			timeout: 15_000,
 		});
-		await expect(page.getByTestId("composer-subject")).toHaveText(
-			/no project/i,
+		await expect(page.getByTestId("composer-subject")).toHaveAccessibleName(
+			"Project: Choose a project",
 		);
 		await page.getByTestId("composer-input").fill("Thread with no subject");
 		await page.getByTestId("composer-input").press("Enter");

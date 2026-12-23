@@ -26,7 +26,6 @@ function prisma() {
 							id: RUN,
 							incidentId: null,
 							repositoryId: null,
-							serviceId: null,
 							workspace: null,
 							harness: "claude-code",
 							agentCommands: JSON.stringify(CLAUDE_COMMANDS),
@@ -54,7 +53,6 @@ describe("`/` commands (#1024)", () => {
 		const { hits } = await svc.search({ q: "", trigger: "/", threadId: RUN, limit: 50 });
 		expect(rows(hits).sort()).toEqual(
 			[
-				"Commands /report",
 				"Commands /ask",
 				"Commands /compact",
 				"Commands /new",
@@ -91,7 +89,7 @@ describe("`/` commands (#1024)", () => {
 			["Codex commands", "/init", "Create an AGENTS.md file (from the last run)"],
 		]);
 		expect(hits.filter((h) => h.source === "app").map((h) => h.ref.label).sort()).toEqual(
-			["/ask", "/effort", "/report", "/model"].sort(),
+			["/ask", "/effort", "/model"].sort(),
 		);
 	});
 });

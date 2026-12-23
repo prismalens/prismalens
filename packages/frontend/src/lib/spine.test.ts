@@ -47,10 +47,7 @@ describe("stepNode (#1020): an ordinary call by what it names", () => {
 		expect(stepNode({ name: "mcp__pl__run_status", args: {}, gateway: "pl_run_status" })).toBe(
 			"knowledge",
 		);
-		expect(gatewayNode("pl_evidence_record")).toBe("evidence");
-		expect(gatewayNode("pl_hypothesis_record")).toBe("suspect");
 		expect(gatewayNode("pl_artifact_publish")).toBe("artifact");
-		expect(gatewayNode("pl_report_validate")).toBe("report");
 		expect(gatewayNode("pl_usage_read")).toBe("knowledge");
 	});
 });
@@ -180,7 +177,7 @@ describe("turnFolds (#1020)", () => {
 			op("o1", "2026-11-03T10:00:00Z"),
 			{ kind: "prose", key: "p1", text: "Looking", at: "2026-11-03T10:00:05Z" },
 			{ kind: "tools", key: "t1", at: "2026-11-03T10:00:06Z", until: "2026-11-03T10:01:00Z" },
-			{ kind: "finding", key: "f1", at: "2026-11-03T10:01:10Z" },
+			{ kind: "gateway", key: "g1", at: "2026-11-03T10:01:10Z" },
 			{ kind: "artifact", key: "a1" },
 			{ kind: "prose", key: "p2", text: "The answer", at: "2026-11-03T10:02:00Z" },
 			{ kind: "end", key: "e1" },

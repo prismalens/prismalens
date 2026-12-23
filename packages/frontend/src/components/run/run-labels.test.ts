@@ -2,11 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import type { RunRef } from "@/components/incidents/record-context";
+import type { RunRef } from "./run-facts";
 import {
 	codeChip,
 	dayClock,
-	firingWord,
 	reportOutcome,
 	runAge,
 	runLabel,
@@ -19,7 +18,8 @@ import {
 const ref = (over: Partial<RunRef>): RunRef => ({
 	id: "r",
 	status: "completed",
-	kind: "report",
+	// A row written before reports were retired; 6b removes its labels.
+	kind: "report" as unknown as RunRef["kind"],
 	rootCause: null,
 	createdAt: "2026-10-10T01:05:00Z",
 	completedAt: "2026-10-10T01:07:16Z",
@@ -138,41 +138,6 @@ describe("the credential chip (operator ruling, #811)", () => {
 		expect(chip?.text).toBe("Code: token B, fell back");
 		expect(chip?.warn).toBe(true);
 		expect(chip?.title).toContain(". Fell back");
-	});
-});
-
-describe("firingWord (#811)", () => {
-	it("counts from the earliest firing alert, and says when none fire", () => {
-		const now = Date.parse("2026-10-10T12:18:00Z");
-		expect(
-			firingWord(
-				[
-					{ status: "triggered", triggeredAt: "2026-10-09T23:30:00Z" },
-					{ status: "resolved", triggeredAt: "2026-10-09T20:00:00Z" },
-				],
-				now,
-			),
-		).toEqual({ text: "Firing for 12h 48m", firing: true });
-		expect(firingWord([{ status: "resolved" }], now)).toEqual({
-			text: "Not firing",
-			firing: false,
-		});
-		expect(firingWord([], now)).toBeNull();
-	});
-
-	it("never says a webhook event fires", () => {
-		expect(
-			firingWord(
-				[
-					{
-						status: "triggered",
-						triggeredAt: "2026-10-09T23:30:00Z",
-						source: "github",
-					},
-				],
-				Date.parse("2026-10-10T12:18:00Z"),
-			),
-		).toBeNull();
 	});
 });
 

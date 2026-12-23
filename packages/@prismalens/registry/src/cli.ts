@@ -50,7 +50,7 @@ export const USAGE = `usage: registry [--config <file>] <command>
                                 check, or write, the lint and suppression counts of every host that
                                 keeps them and of the workspace guard, or only this config's;
                                 --report reads a Biome JSON report instead of running Biome again
-  label-check --base <sha> [--head <sha>]   what fails the PR, and what the operator's label waives (PR_LABELS=a,b)
+  label-check --base <sha> [--head <sha>] [--no-paths]   what fails the PR, and what the operator's label waives (PR_LABELS=a,b); --no-paths skips the guard-path ask
   render bar [--apply]          print #1101's category, walk and condition tables and each category's
                                 numbered bar items (barItem); --apply writes them into the bar issue's
                                 <!-- registry:... --> blocks
@@ -366,9 +366,22 @@ export function main(argv: string[]): number {
 		const head = opt(rest, "--head") ?? "HEAD";
 		const ws = workspaceOf(cfg);
 		const labels = process.env.PR_LABELS ?? "";
+		// CI drops the guard-path ask: the label is owed for ledger rows, not for touching a path (docs/contributing/registry.md).
+		const paths = !rest.includes("--no-paths");
+		const open = <T extends { protected?: readonly string[] }>(c: T): T =>
+			paths ? c : { ...c, protected: [] };
 		const code = fail([
-			...(ws?.hosts ?? [cfg]).flatMap((h) => labelCheck(h, base, head, labels)),
-			...(ws ? guardLabelCheck(ws, base, head, labels) : []),
+			...(ws?.hosts ?? [cfg]).flatMap((h) =>
+				labelCheck(open(h), base, head, labels),
+			),
+			...(ws
+				? guardLabelCheck(
+						ws.guard ? { ...ws, guard: open(ws.guard) } : ws,
+						base,
+						head,
+						labels,
+					)
+				: []),
 		]);
 		if (!code) console.log("label check: passes");
 		return code;

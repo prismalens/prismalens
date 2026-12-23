@@ -72,7 +72,7 @@ describe("What a refused or failed route logs", () => {
 
 describe("Thread route wire inventory", () => {
 	it.each([
-		["POST", "/investigations", "/thread-records", 400],
+		["POST", "/investigations", "/thread-records", 404],
 		["GET", "/investigations", "/thread-records", 200],
 		["GET", "/investigations/invalid", "/threads/invalid", 400],
 		["GET", "/investigations/invalid/status", "/threads/invalid/status", 400],
@@ -93,8 +93,6 @@ describe("Thread route wire inventory", () => {
 		["POST", "/investigations/invalid/subagents/invalid/cancel", "/threads/invalid/subagents/invalid/cancel", 400],
 		["GET", "/investigations/invalid/subagents/invalid/events", "/threads/invalid/subagents/invalid/events", 400],
 		["POST", "/investigations/invalid/secrets/invalid", "/threads/invalid/secrets/invalid", 400],
-		["POST", "/investigations/invalid/result", "/threads/invalid/result", 400],
-		["GET", "/investigations/invalid/report.md", "/threads/invalid/report.md", 400],
 		["GET", "/investigations/invalid/blob", "/threads/invalid/blob", 400],
 		["GET", "/investigations/invalid/tree", "/threads/invalid/tree", 400],
 		["GET", "/investigations/invalid/diff", "/threads/invalid/diff", 400],

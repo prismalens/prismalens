@@ -10,7 +10,7 @@ import { Reflector } from "@nestjs/core";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { ThrottlerException, ThrottlerStorageService } from "@nestjs/throttler";
 import { ORPCError } from "@orpc/nest";
-import { DispatchService, FollowUpRefused } from "../../infrastructure/dispatch/dispatch.service.js";
+import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { InvestigationsController } from "./investigations.controller.js";
 import { InvestigationsService } from "./investigations.service.js";
 import { AttachmentsService } from "./attachments.service.js";
@@ -28,7 +28,7 @@ const mockInvestigationsService = {
 	personSpoke: vi.fn(async () => {}),
 	releaseParkedPrDeliveries: vi.fn(async () => 0),
 	// The real rule, with the run numbered 3 (#673 w59).
-	liveKindRefusal: vi.fn((inv: never, kind: "chat" | "continue") =>
+	liveKindRefusal: vi.fn((inv: never, kind: "chat") =>
 		InvestigationsService.prototype.liveKindRefusal.call(
 			{ runNumber: async () => 3 } as never,
 			inv,
@@ -65,7 +65,6 @@ function investigation(id: string, status: string) {
 		summary: null,
 		rootCause: null,
 		rootCauseCategory: null,
-		report: null,
 		overlay: null,
 		error: null,
 		createdAt: now,
@@ -96,7 +95,7 @@ describe("InvestigationsController.message (#743)", () => {
 		controller = module.get(InvestigationsController);
 	});
 
-	type Input = { id: string; text: string; mode: "queue" | "now"; kind?: "chat" | "continue"; harness?: string; model?: string; draftScope?: string; draftRev?: number; compact?: boolean; fresh?: boolean; accessLevel?: string };
+	type Input = { id: string; text: string; mode: "queue" | "now"; kind?: "chat"; harness?: string; model?: string; draftScope?: string; draftRev?: number; compact?: boolean; fresh?: boolean; accessLevel?: string };
 	// biome-ignore lint/suspicious/noExplicitAny: unwrap the oRPC procedure wrapper.
 	function messageHandler(): (args: { input: Input; context?: unknown }) => Promise<any> {
 		// biome-ignore lint/suspicious/noExplicitAny: procedure map is loosely typed.
@@ -244,7 +243,7 @@ describe("InvestigationsController.message (#743)", () => {
 			expect(result).toEqual({ state: "resumed" });
 		});
 
-		it("continues a stopped run unless asked for a chat (R4.4)", async () => {
+		it("a message on a stopped run is a chat follow-up (R4.4)", async () => {
 			mockInvestigationsService.findById.mockResolvedValue({ ...finished("opencode"), status: "cancelled" });
 			mockDispatchService.resumeInvestigation.mockResolvedValue(true);
 
@@ -254,21 +253,10 @@ describe("InvestigationsController.message (#743)", () => {
 				"inv-1",
 				{ text: "only the 14:02 deploy", origin: { kind: "person" } },
 				"queue",
-				"continue",
+				"chat",
 				[],
 				{},
 			);
-		});
-
-		it("answers CONFLICT when the run is not a stopped one and the message asks to continue (R4.4)", async () => {
-			mockInvestigationsService.findById.mockResolvedValue(finished("opencode"));
-			mockDispatchService.resumeInvestigation.mockRejectedValue(
-				new FollowUpRefused("Only a stopped run can be continued."),
-			);
-
-			await expect(
-				messageHandler()({ input: { id: "inv-1", text: "go on", mode: "queue", kind: "continue" } }),
-			).rejects.toMatchObject({ code: "CONFLICT", message: "Only a stopped run can be continued." });
 		});
 
 		it("takes a follow-up on a harness that cannot reopen a session, and passes the chips' agent on", async () => {
@@ -297,7 +285,7 @@ describe("InvestigationsController.message (#743)", () => {
 			expect(mockDispatchService.resumeInvestigation).not.toHaveBeenCalled();
 		});
 
-		it("continue on a cancelled chat, explicit or omitted, is refused; omitted means Ask on a chat (T16)", async () => {
+		it("a message on a cancelled chat is an Ask (T16)", async () => {
 			const chat = { ...finished("opencode"), kind: "chat", status: "cancelled" };
 			mockInvestigationsService.findById.mockResolvedValue(chat);
 			mockDispatchService.resumeInvestigation.mockResolvedValue(true);
@@ -305,19 +293,13 @@ describe("InvestigationsController.message (#743)", () => {
 			await messageHandler()({ input: { id: "inv-1", text: "and then?", mode: "queue" } });
 			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "and then?", origin: { kind: "person" } }, "queue", "chat", [], {});
 
-			mockDispatchService.resumeInvestigation.mockRejectedValue(
-				new FollowUpRefused("A chat has no report to continue to. Ask, or start a new run to investigate."),
-			);
-			await expect(
-				messageHandler()({ input: { id: "inv-1", text: "go on", mode: "queue", kind: "continue" } }),
-			).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("A chat has no report") });
 		});
 
-		it("omitted kind continues a failed reportless investigation, and Asks on a completed one (T16)", async () => {
+		it("a message on a failed run, or on a completed one, is an Ask (T16)", async () => {
 			mockDispatchService.resumeInvestigation.mockResolvedValue(true);
 			mockInvestigationsService.findById.mockResolvedValue({ ...finished("opencode"), status: "failed", error: "boom" });
 			await messageHandler()({ input: { id: "inv-1", text: "try again", mode: "queue" } });
-			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "try again", origin: { kind: "person" } }, "queue", "continue", [], {});
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "try again", origin: { kind: "person" } }, "queue", "chat", [], {});
 
 			mockInvestigationsService.findById.mockResolvedValue({ ...finished("opencode"), report: "{}" });
 			await messageHandler()({ input: { id: "inv-1", text: "why?", mode: "queue" } });
@@ -357,7 +339,7 @@ describe("messages on a live row (#673 w59, T15, OBJ-004)", () => {
 		controller = module.get(InvestigationsController);
 	});
 	// biome-ignore lint/suspicious/noExplicitAny: unwrap the oRPC procedure wrapper.
-	const send = (input: { id: string; text: string; mode: "queue"; kind?: "chat" | "continue" }): Promise<any> =>
+	const send = (input: { id: string; text: string; mode: "queue"; kind?: "chat" }): Promise<any> =>
 		onFakeTime(
 			// biome-ignore lint/suspicious/noExplicitAny: procedure map is loosely typed.
 			(controller.investigations() as Record<string, any>).message["~orpc"].handler({
@@ -372,29 +354,12 @@ describe("messages on a live row (#673 w59, T15, OBJ-004)", () => {
 	});
 
 	it.each([
-		["continue on an answer turn", live("answer"), "continue", "Run #3 is working on an answer; wait or stop it"],
-		["chat on a report turn", live("report"), "chat", "Run #3 is working toward a report; wait or stop it"],
 		["an explicit kind while the turn is not yet known", live(null, "chat"), "chat", "Run #3 is starting; wait"],
 	] as const)("refuses %s with CONFLICT", async (_name, row, kind, message) => {
 		mockInvestigationsService.findById.mockResolvedValue(row);
 
 		await expect(send({ id: "inv-1", text: "hi", mode: "queue", kind })).rejects.toMatchObject({ code: "CONFLICT", message });
 		expect(mockDispatchService.sendMessage).not.toHaveBeenCalled();
-	});
-
-	it("a retry that lands on a newer Ask turn is refused there, not delivered (#804 OBJ-032)", async () => {
-		// The report turn's steer channel closed; during the retry delay it finished and an Ask was admitted.
-		mockInvestigationsService.findById
-			.mockResolvedValueOnce(live("report"))
-			.mockResolvedValueOnce(live("answer"));
-		mockDispatchService.sendMessage.mockReturnValueOnce(null).mockReturnValueOnce("conflict");
-
-		await expect(send({ id: "inv-1", text: "finish the report", mode: "queue", kind: "continue" })).rejects.toMatchObject({
-			code: "CONFLICT",
-			message: "Run #3 is working on an answer; wait or stop it",
-		});
-		expect(mockDispatchService.sendMessage).toHaveBeenCalledTimes(2);
-		for (const call of mockDispatchService.sendMessage.mock.calls) expect(call[4]).toBe("continue");
 	});
 
 	it("a matching kind, or no kind at all, steers the live turn", async () => {

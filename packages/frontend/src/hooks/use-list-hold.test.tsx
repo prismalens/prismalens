@@ -20,7 +20,6 @@ import {
 
 const unit = (id: string, status: string, at: string): ThreadUnit => ({
 	section: "active",
-	incident: null,
 	threads: [
 		{
 			id,

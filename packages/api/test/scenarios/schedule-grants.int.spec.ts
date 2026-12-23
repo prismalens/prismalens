@@ -40,11 +40,10 @@ const finished = (runId: string) =>
 	);
 
 async function create(name: string): Promise<{ schedule: Schedule; input: ScheduleInput }> {
-	const service = await pl.serviceWithRepo(name);
+	const project = await pl.projectWithRepo(name);
 	const input: ScheduleInput = {
 		name: `${name} check`,
-		serviceId: service.id,
-		repositoryId: null,
+		repositoryId: project.id,
 		runbook: null,
 		brief: "Check the service fake-session:ask",
 		// These checks use Run now. A wall-clock slot can fire during restart and take the next run.
@@ -53,7 +52,6 @@ async function create(name: string): Promise<{ schedule: Schedule; input: Schedu
 		model: null,
 		effort: null,
 		accessLevel: "supervised",
-		report: true,
 		whenAsks: "wait",
 		missedPolicy: "run_once",
 		catchUpMinutes: 60,
@@ -147,13 +145,13 @@ describe("AP-03: a schedule's Always allow grant (#1365)", () => {
 		expect(await writes(fourth)).toEqual([false]);
 	});
 
-	it("Given a grant, When the schedule is moved to another service, Then the same call asks again", async () => {
+	it("Given a grant, When the schedule is moved to another project, Then the same call asks again", async () => {
 		const { schedule, input } = await create("moved-from");
 		await grant(schedule.id);
-		const other = await pl.serviceWithRepo("moved-to");
+		const other = await pl.projectWithRepo("moved-to");
 		await pl.api(`/schedules/${schedule.id}`, {
 			method: "PUT",
-			body: { revision: schedule.revision, schedule: { ...input, serviceId: other.id } },
+			body: { revision: schedule.revision, schedule: { ...input, repositoryId: other.id } },
 		});
 
 		const next = await start(schedule.id);

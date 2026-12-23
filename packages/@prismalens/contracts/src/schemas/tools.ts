@@ -143,35 +143,8 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Propose a change to the user",
 		describe: withRules(
-			"Put a card in front of the user for one change PrismaLens makes for them: an agent-started threads setting, a scheduled prompt on this thread's project or service, linking a project to a service, or adding a project. Use it when the change needs the user's say. Nothing changes until they click Apply; the card shows `why`. Asynchronous: do not poll or ask again.",
+			"Put a card in front of the user for one change PrismaLens makes for them: an agent-started threads setting, a scheduled prompt on this thread's project, or adding a project. Use it when the change needs the user's say. Nothing changes until they click Apply; the card shows `why`. Asynchronous: do not poll or ask again.",
 			"changes you can make in your own workspace, or anything outside PrismaLens.",
-		),
-	}),
-	defineTool({
-		name: "pl_evidence_record",
-		access: "record",
-		title: "Record evidence",
-		describe: withRules(
-			"Record one piece of evidence as you find it; the run view shows it at once. `quote` is text copied exactly from a tool output you saw in this run, or from the file at `path` in the run's workspace. PrismaLens looks the quote up itself: one it cannot find is kept as unanchored and never counts as verified. Returns the evidence id (e1, e2…) that pl_hypothesis_record links. Use it whenever a tool output supports or refutes something.",
-			"guesses: record those as hypotheses.",
-		),
-	}),
-	defineTool({
-		name: "pl_hypothesis_record",
-		access: "record",
-		title: "Record a hypothesis",
-		describe: withRules(
-			"Record a hypothesis, or update one by its `id` (rh1, rh2…), as your thinking changes; the run view shows it at once. `evidence` lists ids pl_evidence_record returned; on an update it replaces the list, and leaving it out keeps it. Give the hypothesis the same `id` in your report, so the report joins its recorded evidence. Use it when your thinking changes.",
-			"evidence: record that with pl_evidence_record.",
-		),
-	}),
-	defineTool({
-		name: "pl_report_validate",
-		access: "read",
-		title: "Check your final report",
-		describe: withRules(
-			"Check your final report before you finish; PrismaLens rejects a report that fails this. Pass the full final answer you intend to give, including its fenced json block. Returns valid, or each field that fails and what it expects. Use it once, just before you finish.",
-			"drafts mid-investigation.",
 		),
 	}),
 	defineTool({
@@ -190,15 +163,6 @@ export const PL_TOOL_DEFS = [
 		describe: withRules(
 			"Each agent's plan-limit windows as last reported (used percent, reset time, status, or why none is known) and the tokens and cost PrismaLens's threads used in `range` (default 24h), with `agent` narrowing both. It reads what is recorded and never checks the agent's account itself. Use it to pace long or parallel work before a window fills.",
 			"this run's own context: use pl_run_status.",
-		),
-	}),
-	defineTool({
-		name: "pl_service_get",
-		access: "read",
-		title: "Look up a service",
-		describe: withRules(
-			"One service from PrismaLens's catalog, by name: tier, team, Slack channel, type, tags, the repositories bound to it (name, sub-path, branch) and what it depends on and what depends on it, each with its criticality. Use it to know who owns a service and what it touches.",
-			"listing every service.",
 		),
 	}),
 	defineTool({
@@ -240,9 +204,9 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_thread_list",
 		access: "read",
-		title: "Threads on this incident, project or service",
+		title: "Threads on this project",
 		describe: withRules(
-			"Earlier investigations and chats (threads) on this run's incident, project or service, or across one of its services named in `service`, newest first: id, link, title, kind, status, start and finish time, agent and model, and a one-line summary when finished. Excludes this run. Pass `query` to search titles within that scope. Narrow the query if `incomplete` is true (over 500 candidates for a literal % or _). `startedBy: me` lists the threads this one started, `starter` the thread that started it. Use it to see what was already tried, or to find a thread to message; read one with pl_thread_read.",
+			"Earlier investigations and chats (threads) on this run's project, newest first: id, link, title, kind, status, start and finish time, agent and model, and a one-line summary when finished. Excludes this run. Pass `query` to search titles within that scope. Narrow the query if `incomplete` is true (over 500 candidates for a literal % or _). `startedBy: me` lists the threads this one started, `starter` the thread that started it. Use it to see what was already tried, or to find a thread to message; read one with pl_thread_read.",
 			"this run itself.",
 		),
 	}),
@@ -251,7 +215,7 @@ export const PL_TOOL_DEFS = [
 		access: "read",
 		title: "Read one thread",
 		describe: withRules(
-			"One thread pl_thread_list returned, by id. A completed chat gives its last assistant answer with agent, model, branch, sequence and truncation flag, or null when the turn ended without text or `eventsLost` reports gaps in the transcript. A completed investigation gives its report: summary, root cause, hypotheses with status, next steps and culprit. A failed or stopped one gives its status, error and last 20 agent-step texts; a running one gives only its status. Readable: threads on this run's incident, project or services, its starter, the threads it started, and any thread it has messaged or heard from. Use it to see what a thread found; `afterSeq` and `limit` page a completed chat's or linked thread's steps, and `page.nextSeq` is the next `afterSeq`.",
+			"One thread pl_thread_list returned, by id. A completed chat gives its last assistant answer with agent, model, branch, sequence and truncation flag, or null when the turn ended without text or `eventsLost` reports gaps in the transcript. A failed or stopped one gives its status, error and last 20 agent-step texts; a running one gives only its status. Readable: threads on this run's project, its starter, the threads it started, and any thread it has messaged or heard from. Use it to see what a thread found; `afterSeq` and `limit` page a completed chat's or linked thread's steps, and `page.nextSeq` is the next `afterSeq`.",
 			"this run itself.",
 		),
 	}),

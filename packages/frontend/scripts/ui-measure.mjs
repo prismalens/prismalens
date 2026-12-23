@@ -33,9 +33,69 @@ export function measures(dir) {
 			consoleErrors: state.startsWith("error-") ? m.consoleErrors.length : 0,
 			otherAxe: m.axeOther.length,
 			controls: m.controls ?? 0,
+			rowHeights: (m.rowHeights ?? []).length,
+			hoverShifts: (m.hoverShifts ?? []).length,
+			stateLooks: Object.values(m.looks ?? {}).filter((c) => c.length > 1)
+				.length,
 		};
 	}
 	return out;
+}
+
+/** Rules 22 to 24, held on every state: 0 unless ui-budget.json's `shape` lists more. */
+export const SHAPE = ["rowHeights", "hoverShifts", "stateLooks"];
+
+/** Rules 22 to 25's measurements that no shot of a run holds: it predates them, so it is not clean. */
+export function unmeasured(report) {
+	const shots = Object.values(report);
+	return ["rowHeights", "hoverShifts", "looks", "boxBlocks"].filter(
+		(f) => !shots.some((m) => f in m),
+	);
+}
+
+/** Each state whose constant-shape count is over its ceiling. */
+export function shapeFaults(now, shape = {}) {
+	return Object.entries(now).flatMap(([state, m]) =>
+		SHAPE.filter((f) => m[f] > (shape[state]?.[f] ?? 0)).map(
+			(f) => `${state} ${f}: ${shape[state]?.[f] ?? 0} -> ${m[f]}`,
+		),
+	);
+}
+
+/**
+ * Each state drawn in one colour on one page and in another on a second, in the same theme.
+ * Two colours on one page are that page's `stateLooks`, held by its ceiling.
+ */
+export function lookFaults(report) {
+	const first = {};
+	const out = new Set();
+	for (const [shot, m] of Object.entries(report)) {
+		const theme = shot.endsWith("-light") ? "light" : "dark";
+		for (const [state, colours] of Object.entries(m.looks ?? {})) {
+			if (colours.length !== 1) continue;
+			const [colour] = colours;
+			first[`${theme} ${state}`] ??= { colour, shot };
+			const was = first[`${theme} ${state}`];
+			if (was.colour !== colour)
+				out.add(
+					`${theme} ${state}: ${was.colour} on ${was.shot}, ${colour} on ${shot}`,
+				);
+		}
+	}
+	return [...out];
+}
+
+/** Each shot whose details box has other blocks, or another order, than the first shot with a box. */
+export function boxFaults(report) {
+	const boxes = Object.entries(report).filter(([, m]) => m.boxBlocks?.length);
+	const [first, frame] = boxes[0] ?? [];
+	const want = frame?.boxBlocks.join(", ");
+	return boxes
+		.filter(([, m]) => m.boxBlocks.join(", ") !== want)
+		.map(
+			([state, m]) =>
+				`${state} box: ${m.boxBlocks.join(", ")}, but ${first} has ${want}`,
+		);
 }
 
 /** Whether a run on `platform` is held to `budget`: its counts move with the OS's fonts and scrollbars (#1238). */

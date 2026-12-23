@@ -112,7 +112,7 @@ describe("composer editor commands", () => {
 			expect(t).not.toBeNull();
 			const attrs: ChipAttrs = {
 				chip: "ref",
-				ref: { kind: "service", id: "codex", label: "Codex" },
+				ref: { kind: "project", id: "codex", label: "Codex" },
 				tone: "agent",
 			};
 
@@ -294,7 +294,7 @@ describe("composer editor commands", () => {
 			expect(t).not.toBeNull();
 			pickInto(editor.view, t!, {
 				chip: "ref",
-				ref: { kind: "service", id: "sam", label: "@sam" },
+				ref: { kind: "project", id: "sam", label: "@sam" },
 				tone: "user",
 			});
 			expect(editor.getText()).toBe("hello world @sam ");

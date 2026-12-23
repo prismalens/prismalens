@@ -16,7 +16,6 @@ function createService() {
 				title: "Instant Title" as string | null,
 				harness: "claude-code" as string | null,
 				titleSetBy: null as string | null,
-				incident: null as { title: string } | null,
 			})),
 			updateMany: vi.fn(async () => ({ count: 1 })),
 		},
@@ -89,7 +88,6 @@ describe("ThreadNamerService (#1101)", () => {
 			title: "User Custom Title",
 			harness: "claude-code",
 			titleSetBy: "user",
-			incident: null,
 		});
 		const outcome = await svc.nameOnce(
 			"run-1",
@@ -153,7 +151,6 @@ describe("ThreadNamerService (#1101)", () => {
 			title: "User Custom Title",
 			harness: "claude-code",
 			titleSetBy: "user",
-			incident: null,
 		});
 		const outcome = await svc.regenerate("run-1");
 		expect(outcome).toBe("kept");
@@ -166,7 +163,6 @@ describe("ThreadNamerService (#1101)", () => {
 			title: "Instant Title",
 			harness: "cursor",
 			titleSetBy: null,
-			incident: null,
 		});
 		expect(await svc.nameOnce("run-1", "cursor", "Fix the pool")).toBe("off");
 		expect(svc.name).not.toHaveBeenCalled();
@@ -219,28 +215,6 @@ describe("ThreadNamerService (#1101)", () => {
 		);
 	});
 
-	it("passes a prompt to name containing the incident title when the row has one", async () => {
-		const { svc, prisma } = createService();
-		prisma.investigation.findUnique.mockResolvedValue({
-			title: "Instant Title",
-			harness: "claude-code",
-			titleSetBy: null,
-			incident: { title: "Payment Service 500 Spike" },
-		});
-		const outcome = await svc.nameOnce(
-			"run-1",
-			"claude-code",
-			"Investigate checkout failures",
-		);
-		expect(outcome).toBe("named");
-		expect(svc.name).toHaveBeenCalledWith(
-			"claude-code",
-			expect.objectContaining({
-				prompt: expect.stringContaining("Alert: Payment Service 500 Spike"),
-			}),
-		);
-	});
-
 	it("names it again from the job's brief when no message event exists, not from the current title", async () => {
 		const { svc, prisma } = createService();
 		prisma.job.findUnique.mockResolvedValue({
@@ -253,13 +227,12 @@ describe("ThreadNamerService (#1101)", () => {
 		expect(prompt).not.toContain("Instant Title");
 	});
 
-	it("ignores a follow-up's job and falls back to the incident title", async () => {
+	it("ignores a follow-up's job and falls back to the thread's title", async () => {
 		const { svc, prisma } = createService();
 		prisma.investigation.findUnique.mockResolvedValue({
-			title: "Instant Title",
+			title: "Checkout 5xx spike",
 			harness: "claude-code",
 			titleSetBy: null,
-			incident: { title: "Checkout 5xx spike" },
 		});
 		prisma.job.findUnique.mockResolvedValue({
 			payload: JSON.stringify({ resume: { sessionId: "s" }, brief: "follow-up text" }),
@@ -283,14 +256,12 @@ describe("ThreadNamerService edges (#1101)", () => {
 			title: "Instant Title",
 			harness: null,
 			titleSetBy: null,
-			incident: null,
 		});
 		expect(await svc.regenerate("run-1")).toBe("no-model");
 		prisma.investigation.findUnique.mockResolvedValueOnce({
 			title: "Instant Title",
 			harness: "not-an-agent",
 			titleSetBy: null,
-			incident: null,
 		});
 		expect(await svc.regenerate("run-1")).toBe("no-model");
 		expect(svc.name).not.toHaveBeenCalled();
@@ -302,7 +273,6 @@ describe("ThreadNamerService edges (#1101)", () => {
 			title: null,
 			harness: "claude-code",
 			titleSetBy: null,
-			incident: null,
 		});
 		prisma.investigationEvent.findMany.mockResolvedValue([
 			{ event: JSON.stringify({ text: 42 }) },
@@ -310,22 +280,6 @@ describe("ThreadNamerService edges (#1101)", () => {
 		prisma.job.findUnique.mockResolvedValue({ payload: "not json" });
 		expect(await svc.regenerate("run-1")).toBe("empty");
 		expect(svc.name).not.toHaveBeenCalled();
-	});
-
-	it("names it again from an alert's summary, else its alertname", async () => {
-		const { svc, prisma } = createService();
-		prisma.job.findUnique.mockResolvedValueOnce({
-			payload: JSON.stringify({
-				alerts: [{ alertname: "HighLatency", annotations: { summary: "p99 over 2s on checkout" } }],
-			}),
-		});
-		expect(await svc.regenerate("run-1")).toBe("named");
-		prisma.job.findUnique.mockResolvedValueOnce({
-			payload: JSON.stringify({ alerts: [{ alertname: "HighLatency" }] }),
-		});
-		expect(await svc.regenerate("run-1")).toBe("named");
-		expect(callsOf(svc)[0][1].prompt).toContain("Task:\np99 over 2s on checkout");
-		expect(callsOf(svc)[1][1].prompt).toContain("Task:\nHighLatency");
 	});
 
 	it("passes the agent runtime's policy, binary path and launch args to name", async () => {

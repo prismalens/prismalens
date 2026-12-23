@@ -10,25 +10,19 @@
 import type { AccessLevel } from "@prismalens/config/harness";
 import type { z } from "zod";
 import type {
-	AlertStatus,
 	EvidenceDirection,
 	EvidenceStatus,
 	HypothesisStatus,
-	IncidentStatus,
 	Priority,
 	RecommendationPriority,
 	RecommendationStatus,
 	RootCauseCategory,
 	ServiceType,
 	Severity,
-	TimelineEntryType,
-	TimelineSource,
 	WorkflowStatus,
 } from "./common.js";
 import type { RunFidelity } from "./investigation.js";
 import type {
-	IncidentAction,
-	IncidentAttention,
 	InvestigationKind,
 	LiveTurn,
 	RunState,
@@ -49,41 +43,6 @@ export const PRIORITY_LABEL: Record<Priority, string> = {
 	p3: "P3 Medium",
 	p4: "P4 Low",
 	p5: "P5 Planning",
-};
-
-/**
- * One word for the end (R1a d1): stored `closed` is the operator's Resolve,
- * stored `resolved` is the source clearing the alerts. The working phases all
- * read Acknowledged; the run strip says what the agent is doing.
- */
-export const INCIDENT_STATUS_LABEL: Record<IncidentStatus, string> = {
-	triggered: "Triggered",
-	investigating: "Acknowledged",
-	identified: "Acknowledged",
-	monitoring: "Acknowledged",
-	resolved: "Alerts cleared",
-	closed: "Resolved",
-};
-
-/** The band's words; `close` writes `closed`, which the operator calls Resolve. */
-export const INCIDENT_ACTION_LABEL: Record<IncidentAction, string> = {
-	acknowledge: "Acknowledge",
-	investigate: "Investigate",
-	resolve: "Resolve",
-	reopen: "Reopen",
-	close: "Resolve",
-};
-
-/** A new incident whose alert fired after an earlier one ended (R1a d6). */
-export const REFIRE_LABEL = "Fired again";
-
-/** An alert's end is the source's, so it reads Cleared, never Resolved (study-v3 §4). */
-export const ALERT_STATUS_LABEL: Record<AlertStatus, string> = {
-	triggered: "Triggered",
-	acknowledged: "Acknowledged",
-	correlated: "Correlated",
-	resolved: "Cleared",
-	suppressed: "Suppressed",
 };
 
 export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
@@ -129,28 +88,6 @@ export const SERVICE_TYPE_LABEL: Record<ServiceType, string> = {
 	gateway: "Gateway",
 	external: "External",
 	infrastructure: "Infrastructure",
-};
-
-export const TIMELINE_ENTRY_TYPE_LABEL: Record<TimelineEntryType, string> = {
-	incident_created: "Incident created",
-	alert_added: "Alert added",
-	alert_removed: "Alert removed",
-	status_changed: "Status changed",
-	severity_changed: "Severity changed",
-	assigned: "Assigned",
-	investigation_started: "Investigation started",
-	investigation_completed: "Investigation completed",
-	recommendation_added: "Recommendation added",
-	recommendation_completed: "Recommendation completed",
-	comment: "Note",
-	postmortem_created: "Postmortem created",
-	custom: "Custom",
-};
-
-export const TIMELINE_SOURCE_LABEL: Record<TimelineSource, string> = {
-	system: "System",
-	user: "Operator",
-	ai_worker: "Agent",
 };
 
 export const HYPOTHESIS_STATUS_LABEL: Record<HypothesisStatus, string> = {
@@ -236,7 +173,6 @@ export function runStateLabel(
 
 /** The status line's word for a live turn; a null turn reads plain Working. */
 export const LIVE_TURN_LABEL: Record<LiveTurn, string> = {
-	report: "Working toward a report",
 	answer: "Working on an answer",
 };
 
@@ -245,14 +181,6 @@ export const TURN_OUTCOME_LABEL: Record<TurnOutcome, string> = {
 	answered: "answered",
 	stopped: "stopped by you",
 	error: "error",
-};
-
-export const INCIDENT_ATTENTION_LABEL: Record<IncidentAttention, string> = {
-	unacknowledged: "Needs acknowledging",
-	awaiting_approval: "Waiting for your approval",
-	failed_run: "Run failed",
-	reopened: "Reopened by you, cause not confirmed",
-	awaiting_close: "Alerts cleared, resolve it",
 };
 
 export interface EnumOption<V extends string> {

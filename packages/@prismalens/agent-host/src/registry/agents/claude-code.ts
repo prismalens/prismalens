@@ -166,6 +166,9 @@ export const claudeCode = {
 		// Profiles and the keyless Console sign-in live here, not under CLAUDE_CONFIG_DIR.
 		dirs: { ANTHROPIC_CONFIG_DIR: "anthropic" },
 		endpoint: "ANTHROPIC_BASE_URL",
+		// The same page: on macOS the OAuth token sits in the Keychain, not the config folder;
+		// a custom CLAUDE_CONFIG_DIR adds a hash suffix to this name.
+		keychain: { platform: "darwin", entry: "Claude Code-credentials" },
 	},
 	subagentLimits: {
 		depth: { env: "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH" },

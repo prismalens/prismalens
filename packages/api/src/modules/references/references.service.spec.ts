@@ -21,7 +21,6 @@ function prisma(over: Record<string, unknown> = {}) {
 			status: "running",
 			incidentId: INC,
 			repositoryId: null,
-			serviceId: null,
 			scheduleId: null,
 			workspace: null,
 			harness: "claude-code",
@@ -34,7 +33,6 @@ function prisma(over: Record<string, unknown> = {}) {
 			status: "completed",
 			incidentId: null,
 			repositoryId: null,
-			serviceId: null,
 			summary: "x".repeat(10_000),
 		},
 	};
@@ -43,11 +41,9 @@ function prisma(over: Record<string, unknown> = {}) {
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) => threads[where.id] ?? null),
 			findMany: vi.fn(async () => []),
 		},
-		service: { findMany: vi.fn(async () => []) },
 		repository: { findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null) },
 		schedule: { findMany: vi.fn(async () => []) },
 		attachment: { findMany: vi.fn(async () => []) },
-		alert: { findMany: vi.fn(async () => []) },
 		pullRequest: { findMany: vi.fn(async () => []) },
 		investigationEvent: { findMany: vi.fn(async () => []) },
 		referenceUse: { findMany: vi.fn(async () => []), upsert: vi.fn(async () => ({})) },
@@ -99,7 +95,7 @@ describe("ReferencesService (#1024)", () => {
 		const svc = new ReferencesService(prisma() as never);
 		const { hits } = await svc.search({ q: "", trigger: "/", threadId: RUN, limit: 20 });
 		expect(hits.filter((h) => h.source === "app").map((h) => h.ref.label)).toEqual(
-			expect.arrayContaining(["/report", "/ask"]),
+			expect.arrayContaining(["/ask"]),
 		);
 		expect(hits.find((h) => h.source === "agent")).toMatchObject({
 			ref: { label: "/review" },
@@ -218,19 +214,6 @@ describe("ReferencesService (#1024)", () => {
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}
-	});
-
-	it("a new thread's scope reaches the snapshot: its own service is in scope before any run exists", async () => {
-		const db = prisma({
-			service: { findUnique: async () => ({ id: OTHER, name: "Checkout", repositories: [] }) },
-		});
-		const svc = new ReferencesService(db as never);
-		const [snap] = await svc.snapshots(
-			[{ kind: "service", id: OTHER, label: "Checkout" }],
-			{ threadId: null, scope: `new:service:${OTHER}` },
-		);
-		expect(snap?.outOfScope).toBe(false);
-		expect(snap?.readTool).toBeUndefined();
 	});
 
 	it("reports unavailable with FILE_LIST_TIMED_OUT when file lister times out (#1066)", async () => {

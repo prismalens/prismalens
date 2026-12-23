@@ -74,7 +74,6 @@ export function DangerZoneSettings() {
 							<li>All alerts</li>
 							<li>All incidents</li>
 							<li>All threads</li>
-							<li>All recommendations</li>
 						</ul>
 						<p>Integrations and settings stay.</p>
 					</>

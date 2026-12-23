@@ -134,12 +134,7 @@ export const ThreadLinksSchema = /* @__PURE__ */ lazySchema(() =>
 export type ThreadLinks = z.infer<typeof ThreadLinksSchema>;
 
 /** What `pl_propose_action` may propose; the user's click applies it through the normal API. */
-export const PROPOSAL_KINDS = [
-	"setting",
-	"schedule",
-	"service_link",
-	"project_add",
-] as const;
+export const PROPOSAL_KINDS = ["setting", "schedule", "project_add"] as const;
 export const ProposalKindSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(PROPOSAL_KINDS),
 );
@@ -190,11 +185,6 @@ export const ProposalChangeSchema = /* @__PURE__ */ lazySchema(() =>
 			/** Five-field cron, in `timezone`. */
 			cron: z.string().trim().min(9).max(100),
 			timezone: z.string().trim().min(1).max(64).default("UTC"),
-		}),
-		z.object({
-			kind: z.literal("service_link"),
-			serviceId: z.string().min(1).max(100),
-			repositoryId: z.string().min(1).max(100),
 		}),
 		z.object({
 			kind: z.literal("project_add"),

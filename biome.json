@@ -466,7 +466,7 @@
 				"!packages/frontend/src/components/projects/ProjectPage.tsx",
 				"!packages/frontend/src/components/thread/ThreadPage.tsx",
 				"!packages/frontend/src/routes/_authenticated/incidents/$id/conversation.tsx",
-				"!packages/frontend/src/routes/_authenticated/schedules/$id.tsx",
+				"!packages/frontend/src/components/schedules/ScheduleParts.tsx",
 				"!packages/frontend/src/routes/_authenticated/schedules/$id_.runs.$runId.tsx",
 				"!packages/frontend/src/routes/_authenticated/services/$id/index.tsx"
 			]

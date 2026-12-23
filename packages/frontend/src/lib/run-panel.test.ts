@@ -30,7 +30,6 @@ const single: RunWorkspace = {
 			connectionId: null,
 			head: SHA,
 			branch: "main",
-			services: ["checkout"],
 		},
 	],
 };

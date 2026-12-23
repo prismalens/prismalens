@@ -10,8 +10,6 @@ import { join } from "node:path";
 import {
 	type CanonicalEvent,
 	PL_TOOLS,
-	type RecordedFinding,
-	recordedFindings,
 } from "@prismalens/contracts/schemas";
 import { resultValue, TOOLS_CALL, TOOLS_SEARCH } from "@prismalens/integrations/harness";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,7 +26,6 @@ const NAME = "prismalens-abcdefgh23";
 const EMPTY = {
 	connection: { findMany: async () => [] },
 	setting: { findUnique: async () => null },
-	serviceRepository: { count: async () => 0 },
 	investigation: { findUnique: async () => null },
 };
 
@@ -192,8 +189,14 @@ describe("gateway bearer (#848)", () => {
 
 	it("a run revokes its bearer when it fails before the agent starts", async () => {
 		const revoke = vi.fn();
+		const reason = "no agent can run this thread";
 		const ports = new Proxy(
-			{ gateway: { lease: vi.fn(async () => null), revoke } },
+			{
+				gateway: { lease: vi.fn(async () => null), revoke },
+				resolveHarness: vi.fn(async () => ({
+					selection: { runnable: false, reason },
+				})),
+			},
 			{
 				get: (target, key) =>
 					key in target
@@ -212,7 +215,7 @@ describe("gateway bearer (#848)", () => {
 				},
 				ports,
 			),
-		).rejects.toThrow();
+		).rejects.toThrow(reason);
 		expect(revoke).toHaveBeenCalledWith(RUN_A);
 	});
 });
@@ -225,8 +228,6 @@ const ALL_TOOLS = [
 	"pl_cron_create",
 	"pl_cron_delete",
 	"pl_cron_list",
-	"pl_evidence_record",
-	"pl_hypothesis_record",
 	"pl_pr_finish",
 	"pl_pr_link",
 	"pl_pr_subscribe",
@@ -234,9 +235,7 @@ const ALL_TOOLS = [
 	"pl_pr_unsubscribe",
 	"pl_pr_update",
 	"pl_propose_action",
-	"pl_report_validate",
 	"pl_run_status",
-	"pl_service_get",
 	"pl_thread_list",
 	"pl_thread_read",
 	"pl_thread_title",
@@ -275,13 +274,12 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		const entry = await gateway().lease(RUN_A, NAME);
 		expect([...(entry?.tools ?? [])].sort()).toEqual(ALL_TOOLS);
 		expect(entry?.promptLine).toContain("use the tools your own setup gives you");
-		expect(entry?.promptLine).toContain("`pl_evidence_record`, quoting the output exactly");
 		expect(entry?.promptLine).not.toMatch(/prometheus|loki|alertmanager|sources_list/);
 	});
 
-	it("a no-subject thread's lease includes linked PR actions and asks for no evidence (#1020)", async () => {
+	it("a no-subject thread's lease includes linked PR actions (#1020)", async () => {
 		const g = gateway();
-		const none = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "none", owes: "answer" });
+		const none = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "none" });
 		expect([...(none?.tools ?? [])].sort()).toEqual([
 			"pl_artifact_publish",
 			"pl_attachment_read",
@@ -301,16 +299,13 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			"pl_usage_read",
 			"pl_wakeup_schedule",
 		]);
-		expect(none?.promptLine).not.toContain("pl_evidence_record");
 		expect(none?.promptLine).not.toContain("pl_tools_search");
-		const incident = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "incident", owes: "report" });
-		expect([...(incident?.tools ?? [])].sort()).toEqual(ALL_TOOLS);
 	});
 
 	it("Given no ask dock to answer them, Then neither ask tool is offered to any run (#1024 spec B)", async () => {
 		const g = gateway();
 		for (const agent of ["opencode", "claude-code", undefined]) {
-			const lease = await g.lease(RUN_A, NAME, agent, undefined, { subject: "incident", owes: "report", attended: true, ...(agent ? { agent } : {}) });
+			const lease = await g.lease(RUN_A, NAME, agent, undefined, { subject: "project", attended: true, ...(agent ? { agent } : {}) });
 			expect(lease?.tools).not.toContain("pl_ask_user");
 			expect(lease?.tools).not.toContain("pl_secret_request");
 		}
@@ -318,27 +313,25 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 
 	it("Given a run nobody can answer, Then neither ask tool is offered; Given Claude Code or Codex, Then pl_ask_user is left to their own question tool (#1024 spec B)", async () => {
 		const g = gateway();
-		const alone = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "incident", owes: "report", attended: false, dock: true });
+		const alone = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "project", attended: false, dock: true });
 		expect(alone?.tools).not.toContain("pl_ask_user");
 		expect(alone?.tools).not.toContain("pl_secret_request");
 		for (const agent of ["claude-code", "codex"]) {
-			const own = await g.lease(RUN_A, NAME, agent, undefined, { subject: "incident", owes: "report", attended: true, agent, dock: true });
+			const own = await g.lease(RUN_A, NAME, agent, undefined, { subject: "project", attended: true, agent, dock: true });
 			expect(own?.tools).not.toContain("pl_ask_user");
 			expect(own?.tools).toContain("pl_secret_request");
 		}
-		const open = await g.lease(RUN_A, NAME, "opencode", undefined, { subject: "incident", owes: "report", attended: true, agent: "opencode", dock: true });
+		const open = await g.lease(RUN_A, NAME, "opencode", undefined, { subject: "project", attended: true, agent: "opencode", dock: true });
 		expect(open?.tools).toEqual(expect.arrayContaining(["pl_ask_user", "pl_secret_request"]));
 		// Asking is never a card of its own, and never found by search.
 		expect(open?.autoAllow).toEqual(expect.arrayContaining(["pl_ask_user", "pl_secret_request"]));
 	});
 
-	it("a project or service thread reads its own records (#1020)", async () => {
+	it("a project thread reads its own records (#1020)", async () => {
 		const g = gateway();
 		const records = ["pl_thread_list", "pl_thread_read", "pl_attachments_list"];
-		const project = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "project", owes: "answer" });
+		const project = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "project" });
 		expect(project?.tools).toEqual(expect.arrayContaining(records));
-		const service = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "service", owes: "answer" });
-		expect(service?.tools).toEqual(expect.arrayContaining(records));
 	});
 
 	it("every PrismaLens tool, search and call included, has a plain step name in PL_TOOLS (#1020; moved to the registry by #1125)", () => {
@@ -349,15 +342,6 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		expect(names).not.toEqual(expect.arrayContaining(["pl_thread_roster"]));
 		for (const n of names) expect(PL_TOOLS[n as keyof typeof PL_TOOLS].label.step, n).toMatch(/^[A-Z][a-z]+( [A-Za-z]+){1,4}$/);
 		expect(Object.keys(PL_TOOLS).sort()).toEqual([...names].sort());
-	});
-
-	it("a report's tools go by what the run owes, not by its subject (#1020)", async () => {
-		const g = gateway();
-		const report = ["pl_evidence_record", "pl_hypothesis_record", "pl_report_validate"];
-		const chat = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "incident", owes: "answer" });
-		for (const n of report) expect(chat?.tools).not.toContain(n);
-		const check = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "service", owes: "report" });
-		expect(check?.tools).toEqual(expect.arrayContaining(report));
 	});
 
 	it("toolsServer: lease carries the given serverName in the prompt line and entry", async () => {
@@ -411,214 +395,6 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 	});
 });
 
-describe("recording evidence and hypotheses (#930)", () => {
-	const dirs: string[] = [];
-	afterEach(() => {
-		for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
-	});
-
-	/** A live run whose workspace is a temp dir holding `repo/db.yaml`, with a file outside it. */
-	async function live() {
-		const root = mkdtempSync(join(tmpdir(), "pl-930-"));
-		dirs.push(root);
-		const cwd = join(root, "ws");
-		mkdirSync(join(cwd, "repo"), { recursive: true });
-		writeFileSync(join(cwd, "repo", "db.yaml"), "pool:\n  max: 50\n  idle: 5\n");
-		writeFileSync(join(root, "secret.txt"), "max: 50\n");
-		const workspace = JSON.stringify({ layout: "single", cwd, repos: [] });
-		const g = gateway({
-			...EMPTY,
-			investigation: { findUnique: async () => ({ workspace }) },
-		});
-		const entry = await g.lease(RUN_A, NAME);
-		if (!entry) throw new Error("no lease");
-		const found: RecordedFinding[] = [];
-		entry.onFinding?.((f) => found.push(f));
-		const call = async (name: string, args: Record<string, unknown>) => {
-			const res = await g.serve(
-				RUN_A,
-				rpc(RUN_A, "tools/call", { name, arguments: args }, entry.token),
-			);
-			if (res.status !== 200) throw new Error(`status ${res.status}`);
-			const r = (await body(res)).result as {
-				content: { text: string }[];
-				isError?: boolean;
-			};
-			const text = r.content[0]?.text ?? "{}";
-			return { isError: !!r.isError, text, value: resultValue(text) };
-		};
-		return { g, entry, found, call, root, cwd };
-	}
-
-	it("records evidence against a tool output the run saw, names the line, and never echoes the quote", async () => {
-		const { entry, found, call } = await live();
-		entry.sawOutput?.("toolu_1", "starting\nERROR pool exhausted: 50/50\n");
-		const out = await call("pl_evidence_record", {
-			observation: "the pool is full",
-			source: "kubectl logs api",
-			quote: "ERROR pool exhausted",
-		});
-		expect(out.isError).toBe(false);
-		expect(out.value).toEqual({
-			id: "e1",
-			anchor: { in: "tool-output", toolCallId: "toolu_1", line: 2 },
-		});
-		expect(out.text).not.toContain("ERROR pool exhausted");
-		expect(found).toEqual([
-			expect.objectContaining({
-				type: "evidence",
-				id: "e1",
-				direction: "supports",
-				quote: "ERROR pool exhausted",
-			}),
-		]);
-	});
-
-	it("a quote no output holds is recorded unanchored, with a note", async () => {
-		const { call } = await live();
-		const out = await call("pl_evidence_record", {
-			observation: "o",
-			source: "s",
-			quote: "never printed",
-		});
-		expect(out.value).toMatchObject({
-			id: "e1",
-			anchor: null,
-			note: expect.stringContaining("unanchored"),
-		});
-	});
-
-	it("an output landing after the record anchors it, and the run view hears the update", async () => {
-		const { entry, found, call } = await live();
-		await call("pl_evidence_record", { observation: "o", source: "s", quote: "late line" });
-		entry.sawOutput?.("toolu_9", "a\nlate line\n");
-		expect(found.map((f) => f.type === "evidence" && f.anchor)).toEqual([
-			null,
-			{ in: "tool-output", toolCallId: "toolu_9", line: 2 },
-		]);
-	});
-
-	it("a follow-up's lease restores what earlier turns recorded", async () => {
-		const g = gateway();
-		const first = await g.lease(RUN_A, NAME);
-		const earlier = {
-			evidence: [],
-			hypotheses: [
-				{ id: "rh1", statement: "pool", status: "speculative" as const, evidenceIds: [], at: "2026-10-28T10:00:00.000Z" },
-			],
-		};
-		await first?.restore?.(async () => earlier);
-		g.revoke(RUN_A);
-		const next = await g.lease(RUN_A, NAME);
-		expect(next?.findings?.()).toEqual({ evidence: [], hypotheses: [] });
-		await next?.restore?.(async () => earlier);
-		expect(next?.findings?.().hypotheses.map((h) => h.id)).toEqual(["rh1"]);
-	});
-
-	it("refuses to record while the run's history could not be read, and records once a retry reads it (OBJ-006)", async () => {
-		const { entry, found, call } = await live();
-		const e1: RecordedFinding = { type: "evidence", id: "e1", observation: "pool full", source: "logs", quote: "pool exhausted", direction: "supports", anchor: null, at: "2026-10-28T10:00:00.000Z" };
-		const stored: CanonicalEvent[] = [
-			{ kind: "finding_recorded", runId: RUN_A, branchId: "main", path: [], seq: 1, ts: "2026-10-28T10:00:00.000Z", finding: e1 },
-		];
-		let readable = false;
-		await entry.restore?.(async () => {
-			if (!readable) throw new Error("db busy");
-			return recordedFindings(stored);
-		});
-		const refused = await call("pl_evidence_record", { observation: "dns", source: "dig", quote: "SERVFAIL here" });
-		expect(refused.isError).toBe(true);
-		expect(refused.text).toMatch(/retry/i);
-		const hyp = await call("pl_hypothesis_record", { statement: "dns", status: "speculative" });
-		expect(hyp.isError).toBe(true);
-		expect(found).toEqual([]);
-		expect(entry.findings?.()).toEqual({ evidence: [], hypotheses: [] });
-		expect(recordedFindings(stored).evidence).toEqual([expect.objectContaining({ id: "e1", observation: "pool full" })]);
-		readable = true;
-		const ok = await call("pl_evidence_record", { observation: "dns", source: "dig", quote: "SERVFAIL here" });
-		expect(ok.value).toMatchObject({ id: "e2" });
-		expect(entry.findings?.().evidence.map((e) => e.id)).toEqual(["e1", "e2"]);
-	});
-
-	it("resolves a quote in a workspace file to its line, relative or absolute", async () => {
-		const { call, cwd } = await live();
-		const rel = await call("pl_evidence_record", {
-			observation: "max 50",
-			source: "config",
-			quote: "max: 50",
-			path: "repo/db.yaml",
-		});
-		expect(rel.value.anchor).toEqual({
-			in: "file",
-			path: join(cwd, "repo", "db.yaml"),
-			line: 2,
-		});
-		const abs = await call("pl_evidence_record", {
-			observation: "idle",
-			source: "config",
-			quote: "idle: 5",
-			path: join(cwd, "repo", "db.yaml"),
-		});
-		expect(abs.value.anchor).toMatchObject({ in: "file", line: 3 });
-	});
-
-	it("never reads a file outside the run's workspace", async () => {
-		const { call, root } = await live();
-		for (const path of ["../secret.txt", join(root, "secret.txt")]) {
-			const out = await call("pl_evidence_record", {
-				observation: "o",
-				source: "s",
-				quote: "max: 50",
-				path,
-			});
-			expect(out.value).toMatchObject({
-				anchor: null,
-				note: expect.stringContaining("not in that file"),
-			});
-		}
-	});
-
-	it("a hypothesis links recorded evidence by id and is updated by its id; unknown ids are refused", async () => {
-		const { entry, found, call } = await live();
-		await call("pl_evidence_record", { observation: "o", source: "s", quote: "q quote" });
-		const bad = await call("pl_hypothesis_record", {
-			statement: "pool",
-			status: "supported",
-			evidence: ["e2"],
-		});
-		expect(bad.isError).toBe(true);
-		const h = await call("pl_hypothesis_record", {
-			statement: "pool",
-			status: "speculative",
-			evidence: ["e1"],
-		});
-		expect(h.value).toEqual({ id: "rh1", evidence: ["e1"] });
-		await call("pl_hypothesis_record", {
-			id: "rh1",
-			statement: "pool exhausted",
-			status: "confirmed",
-		});
-		expect(
-			found.flatMap((f) => (f.type === "hypothesis" ? [f.status] : [])),
-		).toEqual(["speculative", "confirmed"]);
-		expect(entry.findings?.().hypotheses).toEqual([
-			expect.objectContaining({
-				id: "rh1",
-				statement: "pool exhausted",
-				evidenceIds: ["e1"],
-			}),
-		]);
-	});
-
-	it("nothing is recorded on a run that ended", async () => {
-		const { g, call } = await live();
-		g.revoke(RUN_A);
-		await expect(
-			call("pl_evidence_record", { observation: "o", source: "s", quote: "q quote" }),
-		).rejects.toThrow("status 401");
-	});
-});
-
 describe("gateway views, search and the call record (#848)", () => {
 	async function leased(g: GatewayService, runId: string, harness?: string) {
 		const entry = await g.lease(runId, NAME, harness);
@@ -666,12 +442,9 @@ describe("gateway views, search and the call record (#848)", () => {
 	});
 
 	it("a failure reaches the agent as {error, message, next}", async () => {
-		const g = gateway({
-			...EMPTY,
-			service: { findUnique: async () => null },
-		});
+		const g = gateway(EMPTY);
 		const a = await leased(g, RUN_A);
-		const out = await send(g, RUN_A, a.token, "pl_service_get", { name: "absent" });
+		const out = await send(g, RUN_A, a.token, "pl_thread_read", { threadId: "absent" });
 		expect((out.result as { isError?: boolean }).isError).toBe(true);
 		expect(textOf(out)).toEqual({
 			error: "not_found",
@@ -692,7 +465,7 @@ describe("gateway views, search and the call record (#848)", () => {
 		const findMany = vi.fn(async () => []);
 		const g = gateway({
 			...EMPTY,
-			investigation: { findUnique: async () => ({ serviceId: "s1" }), findMany },
+			investigation: { findUnique: async () => ({ repositoryId: "r1" }), findMany },
 		});
 		g.toolSearch = () => true;
 		const a = await leased(g, RUN_A, "any");
@@ -705,8 +478,6 @@ describe("gateway views, search and the call record (#848)", () => {
 			"pl_cron_create",
 			"pl_cron_delete",
 			"pl_cron_list",
-			"pl_evidence_record",
-			"pl_hypothesis_record",
 			"pl_pr_finish",
 			"pl_pr_link",
 			"pl_pr_subscribe",
@@ -739,12 +510,6 @@ describe("gateway views, search and the call record (#848)", () => {
 		expect(textOf(out)).toEqual({ threads: [] });
 		expect(findMany).toHaveBeenCalledTimes(1);
 		expect(seen).toEqual(["pl_thread_list"]);
-		const refused = await send(g, RUN_A, a.token, "pl_tools_call", {
-			name: "pl_evidence_record",
-			arguments: { observation: "o", source: "s", quote: "abcd" },
-		});
-		expect(textOf(refused).error).toBe("not_found");
-		expect(a.findings?.().evidence).toEqual([]);
 	});
 });
 
@@ -785,31 +550,13 @@ describe("pl_artifact_publish (#871)", () => {
 
 describe("read tools for the coding agent (#848)", () => {
 	const NOW = new Date("2026-10-25T09:00:00Z");
-	/** An alert's or a schedule's turn limit at its default (#1334). */
+	/** A schedule's turn limit at its default (#1334). */
 	const UNATTENDED_LIMIT_MS = 15 * 60_000;
 	const FINISHED = "33333333-3333-4333-8333-333333333333";
 	const LIVE = "44444444-4444-4444-8444-444444444444";
 	const ON_SERVICE = "55555555-5555-4555-8555-555555555555";
 	const UNRELATED = "66666666-6666-4666-8666-666666666666";
-	const incident = {
-		id: "inc-1",
-		number: 12,
-		triggeredAt: new Date("2026-10-24T09:00:00Z"),
-		serviceId: "svc-1",
-	};
-	const report = {
-		summary: "checkout ran out of connections",
-		rootCause: "pool max 50 is below the load",
-		rootCauseCategory: "config",
-		culprit: { service: "checkout", changeRef: "v2.1.0", mechanism: "pool" },
-		hypotheses: [
-			{ statement: "the pool is too small", status: "supported", evidence: [] },
-			{ statement: "a leak in the cart", status: "refuted", evidence: [] },
-		],
-		ruledOut: [],
-		coverage: { queried: ["logs"], notQueried: [] },
-		nextSteps: [{ title: "Raise the pool", detail: "max 50 to 100" }],
-	};
+	const SUMMARY = "checkout ran out of connections";
 	const thread = (id: string, over: Record<string, unknown> = {}) => ({
 		id,
 		kind: "report",
@@ -818,15 +565,13 @@ describe("read tools for the coding agent (#848)", () => {
 		completedAt: new Date("2026-10-20T10:09:00Z"),
 		harness: "claude-code",
 		model: "opus",
-		summary: report.summary,
-		rootCause: report.rootCause,
-		report: JSON.stringify(report),
+		summary: SUMMARY,
 		error: null,
-		incident: { id: "inc-1", number: 12, serviceId: "svc-1" },
+		repositoryId: "repo-1",
 		...over,
 	});
 	const runRow = (over: Record<string, unknown> = {}) => ({
-		...thread(RUN_A, { status: "running", completedAt: null, report: null }),
+		...thread(RUN_A, { status: "running", completedAt: null }),
 		startedAt: new Date(NOW.getTime() - 60_000),
 		accessLevel: "supervised",
 		usage: JSON.stringify({
@@ -848,11 +593,9 @@ describe("read tools for the coding agent (#848)", () => {
 					connectionId: null,
 					head: "abc1234def5678",
 					branch: "main",
-					services: ["checkout"],
 				},
 			],
 		}),
-		incident,
 		...over,
 	});
 	const rows: Record<string, unknown> = {
@@ -860,39 +603,15 @@ describe("read tools for the coding agent (#848)", () => {
 		[LIVE]: thread(LIVE, {
 			status: "running",
 			completedAt: null,
-			report: null,
 			summary: null,
-			rootCause: null,
 		}),
 		[ON_SERVICE]: thread(ON_SERVICE, {
-			incident: { id: "inc-7", number: 7, serviceId: "svc-2" },
+			repositoryId: "repo-7",
 		}),
 		[UNRELATED]: thread(UNRELATED, {
-			incident: { id: "inc-9", number: 9, serviceId: "svc-9" },
+			repositoryId: "repo-9",
 		}),
 	};
-	const known = [
-		{ id: "svc-1", name: "checkout" },
-		{ id: "svc-2", name: "payments" },
-	];
-	const checkout = {
-		...known[0],
-		displayName: "Checkout",
-		type: "service",
-		tier: "tier_1",
-		team: "commerce",
-		slackChannel: "#checkout-oncall",
-		tags: JSON.stringify(["web", "revenue"]),
-		repositories: [
-			{
-				subPath: "svc",
-				repository: { fullName: "acme/checkout-api", defaultBranch: "main" },
-			},
-		],
-		dependencies: [{ criticality: "required", dependency: { name: "payments" } }],
-		dependents: [{ criticality: "degraded", dependent: { name: "storefront" } }],
-	};
-
 	type AttachmentRow = {
 		id: string;
 		investigationId: string;
@@ -936,7 +655,10 @@ describe("read tools for the coding agent (#848)", () => {
 		},
 	];
 	function mocks(over: { run?: unknown } = {}) {
-		return {
+		const m = {
+			$transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(m)),
+			// A finished thread's answer: none of these fixtures has a final reply.
+			$queryRaw: vi.fn(async () => []),
 			attachment: {
 				findMany: vi.fn(async ({ where, orderBy }: {
 					where: { investigationId: string };
@@ -987,31 +709,9 @@ describe("read tools for the coding agent (#848)", () => {
 					{ serviceId: "svc-2" },
 				]),
 			},
-			service: {
-				findUnique: vi.fn(async ({ where }: { where: { name: string } }) =>
-					where.name === "checkout"
-						? checkout
-						: where.name === "payments"
-							? { ...known[1], tier: "tier_2" }
-							: where.name === "ledger"
-								? { id: "svc-9", name: "ledger" }
-								: null,
-				),
-				findMany: vi.fn(
-					async ({
-						where,
-					}: {
-						where: { id?: { in: string[] }; name?: { in: string[] } };
-					}) =>
-						known.filter((s) =>
-							where.name
-								? where.name.in.includes(s.name)
-								: where.id?.in.includes(s.id),
-						),
-				),
-			},
 			setting: { findUnique: async () => null },
 		};
+		return m;
 	}
 
 	type Result = {
@@ -1059,7 +759,7 @@ describe("read tools for the coding agent (#848)", () => {
 	});
 
 	describe("pl_thread_list", () => {
-		it("lists the incident's other threads, newest first, with what a thread needs to be picked and the link to message it by (2cc93e1ad)", async () => {
+		it("lists the project's other threads, newest first, with what a thread needs to be picked and the link to message it by (2cc93e1ad)", async () => {
 			const m = mocks();
 			const out = await use(m, "pl_thread_list");
 			expect(out.isError).toBe(false);
@@ -1067,18 +767,18 @@ describe("read tools for the coding agent (#848)", () => {
 				{
 					id: FINISHED,
 					link: `/threads/${FINISHED}`,
-					kind: "report",
+					kind: "chat",
 					status: "completed",
 					startedAt: "2026-10-20T10:00:00.000Z",
 					finishedAt: "2026-10-20T10:09:00.000Z",
 					agent: "claude-code",
 					model: "opus",
-					summary: report.summary,
+					summary: SUMMARY,
 				},
 				{
 					id: LIVE,
 					link: `/threads/${LIVE}`,
-					kind: "report",
+					kind: "chat",
 					status: "running",
 					startedAt: "2026-10-20T10:00:00.000Z",
 					finishedAt: null,
@@ -1088,47 +788,15 @@ describe("read tools for the coding agent (#848)", () => {
 			]);
 			expect(m.investigation.findMany).toHaveBeenCalledWith(
 				expect.objectContaining({
-					where: { id: { not: RUN_A }, incidentId: "inc-1" },
+					where: { id: { not: RUN_A }, repositoryId: "repo-1" },
 					orderBy: { createdAt: "desc" },
 					take: 10,
 				}),
 			);
 		});
 
-		it("lists a named service's threads across its incidents", async () => {
-			const m = mocks();
-			await use(m, "pl_thread_list", { service: "payments", limit: 3 });
-			expect(m.investigation.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({
-					where: { id: { not: RUN_A }, incident: { serviceId: "svc-2" } },
-					take: 3,
-				}),
-			);
-		});
-
-		it("refuses a service outside the run's, since pl_thread_read would refuse its threads", async () => {
-			const m = mocks();
-			const out = await use(m, "pl_thread_list", { service: "ledger" });
-			expect(out.isError).toBe(true);
-			expect(out.value).toEqual(failure("not_found"));
-			expect(m.investigation.findMany).not.toHaveBeenCalled();
-		});
-
-		it("with no incident, a named service is not_found too", async () => {
-			const out = await use(mocks({ run: { incident: null } }), "pl_thread_list", {
-				service: "payments",
-			});
-			expect(out.value).toEqual(failure("not_found"));
-		});
-
-		it("an unknown service is not_found", async () => {
-			const out = await use(mocks(), "pl_thread_list", { service: "nope" });
-			expect(out.isError).toBe(true);
-			expect(out.value).toEqual(failure("not_found"));
-		});
-
-		it("with no incident and no service is not_found", async () => {
-			const out = await use(mocks({ run: { incident: null } }), "pl_thread_list");
+		it("with no project is not_found", async () => {
+			const out = await use(mocks({ run: { repositoryId: null } }), "pl_thread_list");
 			expect(out.value).toEqual(failure("not_found"));
 		});
 
@@ -1139,22 +807,18 @@ describe("read tools for the coding agent (#848)", () => {
 	});
 
 	describe("pl_thread_read", () => {
-		it("returns a finished thread's report", async () => {
-			const out = await use(mocks(), "pl_thread_read", { threadId: FINISHED });
+		it("gives a finished saved-report thread as a chat, with no answer when its last step has no reply", async () => {
+			const m = mocks();
+			const out = await use(m, "pl_thread_read", { threadId: FINISHED });
 			expect(out.isError).toBe(false);
 			expect(out.value).toEqual({
 				id: FINISHED,
-				kind: "report",
+				kind: "chat",
 				status: "completed",
-				summary: report.summary,
-				rootCause: report.rootCause,
-				hypotheses: [
-					{ statement: "the pool is too small", status: "supported" },
-					{ statement: "a leak in the cart", status: "refuted" },
-				],
-				nextSteps: [{ title: "Raise the pool", detail: "max 50 to 100" }],
-				culprit: { service: "checkout", changeRef: "v2.1.0", mechanism: "pool" },
+				steps: [],
+				answer: null,
 			});
+			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
 		});
 
 		it("gives a running thread's status only: another run's unfinished reasoning is never read", async () => {
@@ -1165,13 +829,13 @@ describe("read tools for the coding agent (#848)", () => {
 			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
 		});
 
-		it("reads a thread on another incident of a service of this run's incident", async () => {
+		it("refuses a thread on another project", async () => {
 			const out = await use(mocks(), "pl_thread_read", { threadId: ON_SERVICE });
-			expect(out.isError).toBe(false);
-			expect(out.value.id).toBe(ON_SERVICE);
+			expect(out.isError).toBe(true);
+			expect(out.value).toEqual(failure("not_found"));
 		});
 
-		it("refuses a thread on an unrelated incident, and reads nothing of it", async () => {
+		it("refuses a thread on an unrelated project, and reads nothing of it", async () => {
 			const m = mocks();
 			const out = await use(m, "pl_thread_read", { threadId: UNRELATED });
 			expect(out.isError).toBe(true);
@@ -1179,13 +843,13 @@ describe("read tools for the coding agent (#848)", () => {
 			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
 		});
 
-		it("a thread with no incident, a scheduled check's (#984), is not_found", async () => {
+		it("a thread with no project, a scheduled check's (#984), is not_found", async () => {
 			const m = mocks();
 			m.investigation.findUnique.mockImplementation(
 				async ({ where }: { where: { id: string } }) =>
 					where.id === RUN_A
 						? runRow()
-						: thread("scheduled", { incident: null }),
+						: thread("scheduled", { repositoryId: null }),
 			);
 			const out = await use(m, "pl_thread_read", { threadId: "scheduled" });
 			expect(out.value).toEqual(failure("not_found"));
@@ -1231,38 +895,6 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 	});
 
-	describe("pl_service_get", () => {
-		it("returns the service's facts with dependencies both ways", async () => {
-			const out = await use(mocks(), "pl_service_get", { name: "checkout" });
-			expect(out.isError).toBe(false);
-			expect(out.value).toEqual({
-				name: "checkout",
-				displayName: "Checkout",
-				type: "service",
-				tier: "tier_1",
-				team: "commerce",
-				slackChannel: "#checkout-oncall",
-				tags: ["web", "revenue"],
-				repos: [{ name: "acme/checkout-api", subPath: "svc", branch: "main" }],
-				dependsOn: [{ name: "payments", criticality: "required" }],
-				dependedOnBy: [{ name: "storefront", criticality: "degraded" }],
-			});
-		});
-
-		it("an unknown service is not_found and points to tools every scoped thread has", async () => {
-			const out = await use(mocks(), "pl_service_get", { name: "nope" });
-			expect(out.isError).toBe(true);
-			expect(out.value).toEqual(failure("not_found"));
-			expect(out.value.next).toContain("pl_thread_list");
-			expect(JSON.stringify(out.value)).not.toContain("payments");
-		});
-
-		it("an empty name is invalid_input", async () => {
-			const out = await use(mocks(), "pl_service_get", { name: " " });
-			expect(out.value).toEqual(failure("invalid_input"));
-		});
-	});
-
 	describe("pl_run_status", () => {
 		it("reports usage, time left, access level and the workspace repos at their commits", async () => {
 			const out = await use(mocks(), "pl_run_status", {}, undefined, UNATTENDED_LIMIT_MS);
@@ -1282,7 +914,6 @@ describe("read tools for the coding agent (#848)", () => {
 						subPath: "svc",
 						branch: "main",
 						commit: "abc1234def5678",
-						services: ["checkout"],
 					},
 				],
 			});
@@ -1345,73 +976,6 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 	});
 
-	describe("pl_report_validate", () => {
-		const valid = JSON.stringify({
-			summary: "checkout ran out of connections",
-			rootCause: null,
-			rootCauseCategory: null,
-			hypotheses: [],
-			ruledOut: [],
-			coverage: { queried: ["logs"], notQueried: [] },
-			nextSteps: [],
-		});
-		const fenced = (json: string) => `Done.\n\n\`\`\`json\n${json}\n\`\`\`\n`;
-
-		it("says valid for a final answer that carries a valid report", async () => {
-			const out = await use(mocks(), "pl_report_validate", {
-				report: fenced(valid),
-			});
-			expect(out.isError).toBe(false);
-			expect(out.value).toEqual({ valid: true });
-		});
-
-		it("names each field that fails and what it expects", async () => {
-			const bad = JSON.stringify({ ...JSON.parse(valid), summary: 7 });
-			const out = await use(mocks(), "pl_report_validate", {
-				report: fenced(bad),
-			});
-			expect(out.isError).toBe(false);
-			expect(out.value.valid).toBe(false);
-			expect(out.value.problems).toEqual([
-				{ field: "summary", expected: expect.stringContaining("string") },
-			]);
-			expect(out.value.next).toEqual(expect.any(String));
-		});
-
-		it("lists a missing field by its path", async () => {
-			const { coverage: _c, ...rest } = JSON.parse(valid);
-			const out = await use(mocks(), "pl_report_validate", {
-				report: fenced(JSON.stringify(rest)),
-			});
-			expect(out.value.valid).toBe(false);
-			expect(out.value.problems?.map((p) => p.field)).toEqual(["coverage"]);
-		});
-
-		it("an answer with no json block has one problem about the block", async () => {
-			const out = await use(mocks(), "pl_report_validate", {
-				report: "All done.",
-			});
-			expect(out.value.valid).toBe(false);
-			expect(out.value.problems).toEqual([
-				{ field: "report", expected: expect.stringContaining("```json") },
-			]);
-		});
-
-		it("a block that is not JSON is a problem about the block", async () => {
-			const out = await use(mocks(), "pl_report_validate", {
-				report: fenced("{ not json"),
-			});
-			expect(out.value.valid).toBe(false);
-			expect(out.value.problems?.[0]?.field).toBe("report");
-		});
-
-		it("an empty answer is invalid_input", async () => {
-			const out = await use(mocks(), "pl_report_validate", { report: "" });
-			expect(out.isError).toBe(true);
-			expect(out.value).toEqual(failure("invalid_input"));
-		});
-	});
-
 	describe("pl_attachments_list", () => {
 		it("lists only the thread's attached files, newest first", async () => {
 			const m = mocks();
@@ -1451,8 +1015,8 @@ describe("read tools for the coding agent (#848)", () => {
 			expect(out.value).toEqual({ attachments: [] });
 		});
 
-		it("a run with no incident lists its own files, whatever its subject (#1024)", async () => {
-			const m = mocks({ run: { incident: null, serviceId: null, repositoryId: null } });
+		it("a run with no project lists its own files, whatever its subject (#1024)", async () => {
+			const m = mocks({ run: { serviceId: null, repositoryId: null } });
 			const out = await use(m, "pl_attachments_list");
 			expect(out.isError).toBe(false);
 			expect(out.value.attachments).toMatchObject([{ id: "att-1" }, { id: "att-2" }, { id: "att-big" }]);
@@ -1527,7 +1091,7 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 
 		it("a thread with no subject reads its own file, and no other run's (#1024)", async () => {
-			const none = { incident: null, serviceId: null, repositoryId: null };
+			const none = { serviceId: null, repositoryId: null };
 			const own = await use(mocks({ run: none }), "pl_attachment_read", { id: "att-1" });
 			expect(own.isError).toBe(false);
 			expect(own.value.text).toBe("ERROR pool exhausted\n");
@@ -1613,9 +1177,7 @@ describe("read tools for the coding agent (#848)", () => {
 		const LANE_TOOLS = [
 			"pl_attachment_read",
 			"pl_attachments_list",
-			"pl_report_validate",
 			"pl_run_status",
-			"pl_service_get",
 			"pl_thread_list",
 			"pl_thread_read",
 			"pl_usage_read",
@@ -1684,8 +1246,8 @@ describe("read tools for the coding agent (#848)", () => {
 	});
 });
 
-describe("recording closes before the report reads it (#848)", () => {
-	it("refuses evidence and pages once the engine stopped hearing the lease", async () => {
+describe("recording closes when the run ends (#848)", () => {
+	it("refuses pages once the engine stopped hearing the lease", async () => {
 		const g = gateway();
 		const a = await g.lease(RUN_A, NAME);
 		if (!a) throw new Error("no lease");
@@ -1699,17 +1261,9 @@ describe("recording closes before the report reads it (#848)", () => {
 					rpc(RUN_A, "tools/call", { name, arguments: args }, a.token),
 				),
 			);
-		const ev = await send("pl_evidence_record", {
-			observation: "o",
-			source: "s",
-			quote: "q quote",
-		});
 		const page = await send("pl_artifact_publish", { title: "t", html: "<p>x</p>" });
-		for (const out of [ev, page]) {
-			const text = (out.result as { content: { text: string }[] }).content[0]?.text ?? "";
-			expect(resultValue(text).error).toBe("run_ended");
-		}
-		expect(a.findings?.().evidence).toEqual([]);
+		const text = (page.result as { content: { text: string }[] }).content[0]?.text ?? "";
+		expect(resultValue(text).error).toBe("run_ended");
 		expect(pages).toEqual([]);
 	});
 });

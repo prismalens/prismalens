@@ -84,8 +84,7 @@ const restoreDone = { status: "completed" as const, completedAt: "2026-09-30T10:
 
 let prisma: InstanceType<typeof PrismaService>;
 let investigations: InstanceType<typeof InvestigationsService>;
-const timeline = { create: vi.fn(async () => ({})) };
-let incidentNo = 0;
+let legacyNo = 0;
 /** One pending job of each payload form, never claimed, so no liveTurn yet (T14); kept across tests. */
 const legacy: Record<"initial" | "chat" | "ask" | "continue", string> = {
 	initial: "",
@@ -102,20 +101,11 @@ beforeAll(async () => {
 	await runMigrations({ log: () => {} });
 	const { prisma: raw } = await import("@prismalens/database");
 	const seed = async (form: keyof typeof legacy, kind: string, payload: (id: string) => Row) => {
-		incidentNo++;
-		const incidentId = `00000000-0000-4000-8000-0000000000${String(incidentNo).padStart(2, "0")}`;
-		const id = `10000000-0000-4000-8000-0000000000${String(incidentNo).padStart(2, "0")}`;
+		legacyNo++;
+		const id = `10000000-0000-4000-8000-0000000000${String(legacyNo).padStart(2, "0")}`;
 		await raw.$executeRawUnsafe(
-			`INSERT INTO "incidents" ("id","number","title","updatedAt") VALUES (?,?,?,?)`,
-			incidentId,
-			incidentNo,
-			`legacy ${form}`,
-			Date.now(),
-		);
-		await raw.$executeRawUnsafe(
-			`INSERT INTO "threads" ("id","incidentId","status","kind","harness","acpSessionId","workspace","updatedAt") VALUES (?,?,?,?,?,?,?,?)`,
+			`INSERT INTO "threads" ("id","status","kind","harness","acpSessionId","workspace","updatedAt") VALUES (?,?,?,?,?,?,?)`,
 			id,
-			incidentId,
 			"pending",
 			kind,
 			"opencode",
@@ -124,11 +114,10 @@ beforeAll(async () => {
 			Date.now(),
 		);
 		await raw.$executeRawUnsafe(
-			`INSERT INTO "jobs" ("id","threadId","incidentId","payload","status","updatedAt") VALUES (?,?,?,?,?,?)`,
+			`INSERT INTO "jobs" ("id","threadId","payload","status","updatedAt") VALUES (?,?,?,?,?)`,
 			`job-legacy-${form}`,
 			id,
-			incidentId,
-			JSON.stringify({ incidentId, threadId: id, ...payload(id) }),
+			JSON.stringify({ threadId: id, ...payload(id) }),
 			"pending",
 			Date.now(),
 		);
@@ -144,7 +133,6 @@ beforeAll(async () => {
 	prisma = new PrismaService();
 	investigations = new InvestigationsService(
 		prisma,
-		timeline as never,
 		{ isResetting: () => false, resetGeneration: () => 0, resetSince: () => false } as never,
 	);
 });
@@ -163,9 +151,7 @@ beforeEach(async () => {
 	await prisma.threadWait.deleteMany();
 	await prisma.threadMessage.deleteMany();
 	await prisma.job.deleteMany({ where: { investigationId: { notIn: keep } } });
-	await prisma.incident.deleteMany({ where: { NOT: { title: { startsWith: "legacy " } } } });
-	await prisma.investigation.deleteMany({ where: { incidentId: null } });
-	timeline.create.mockClear();
+	await prisma.investigation.deleteMany({ where: { id: { notIn: keep } } });
 });
 
 function realDispatch(
@@ -182,7 +168,6 @@ function realDispatch(
 		fakeBus() as never,
 		{ attach } as never,
 		investigations,
-		timeline as never,
 		{
 			resolveSelection,
 			checkedOutcome,
@@ -194,7 +179,6 @@ function realDispatch(
 		{} as never,
 		prisma,
 		{} as never,
-		{} as never,
 		telemetry as never,
 	);
 	vi.spyOn(service["dispatcher"], "tick").mockResolvedValue(undefined);
@@ -202,15 +186,9 @@ function realDispatch(
 	return { service, telemetry, attach, ports: env.ports as RunPorts };
 }
 
-async function incident(title = `INC ${incidentNo + 1}`) {
-	incidentNo++;
-	return prisma.incident.create({ data: { number: incidentNo, title } });
-}
-
-async function thread(incidentId: string, data: Row = {}, at = Date.now()) {
+async function thread(data: Row = {}, at = Date.now()) {
 	return prisma.investigation.create({
 		data: {
-			incidentId,
 			status: "completed",
 			harness: "opencode",
 			acpSessionId: "ses_1",
@@ -221,12 +199,11 @@ async function thread(incidentId: string, data: Row = {}, at = Date.now()) {
 	});
 }
 
-async function job(investigationId: string, incidentId: string, payload: Partial<InvestigationJobData>, status: string) {
+async function job(investigationId: string, payload: Partial<InvestigationJobData>, status: string) {
 	return prisma.job.create({
 		data: {
 			investigationId,
-			incidentId,
-			payload: JSON.stringify({ incidentId, threadId: investigationId, ...payload }),
+			payload: JSON.stringify({ threadId: investigationId, ...payload }),
 			status,
 		},
 	});
@@ -303,11 +280,9 @@ describe("DispatchService.resolveHarness: the run's chips over Settings (#673 w5
 			fakeBus() as any,
 			{ attach: vi.fn() } as any,
 			{} as any,
-			{} as any,
 			harnessService as any,
 			{} as any,
 			fakePrisma([]),
-			{} as any,
 			{} as any,
 			{} as any,
 		);
@@ -403,9 +378,8 @@ describe("DispatchService.resolveHarness: the run's chips over Settings (#673 w5
 describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 	it("reopens a finished run as pending with an answer turn, and rearms its job with what to put back", async () => {
 		const { service, attach } = realDispatch();
-		const inc = await incident();
-		const done = await thread(inc.id, { completedAt: new Date(restoreDone.completedAt), report: "{}" });
-		await job(done.id, inc.id, {}, "succeeded");
+		const done = await thread({ completedAt: new Date(restoreDone.completedAt) });
+		await job(done.id, {}, "succeeded");
 
 		expect(await service.resumeInvestigation(done.id, fromPerson("why the pool?"), "queue")).toBe(true);
 
@@ -416,7 +390,6 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			text: "why the pool?",
 			origin: { kind: "person" },
 			mode: "queue",
-			kind: "chat",
 			restore: restoreDone,
 			to: { harness: "opencode" },
 		});
@@ -425,9 +398,8 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 	it("resumeInvestigation: live check, CAS, liveTurn and job rearm are one transaction; a failing rearm leaves the row and liveTurn untouched (T11)", async () => {
 		const { service } = realDispatch();
-		const inc = await incident();
-		const done = await thread(inc.id, { completedAt: new Date(restoreDone.completedAt) });
-		await job(done.id, inc.id, {}, "succeeded");
+		const done = await thread({ completedAt: new Date(restoreDone.completedAt) });
+		await job(done.id, {}, "succeeded");
 		const rearm = vi
 			.spyOn(PrismaJobStore.prototype, "enqueue")
 			.mockRejectedValueOnce(new Error("disk full"));
@@ -445,15 +417,13 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 	it("keeps the level the run asked for, and none on a row from before levels (#673 w21)", async () => {
 		const { service } = realDispatch();
-		const inc = await incident();
-		const ran = await thread(inc.id, { agentMode: "acceptEdits", accessLevel: "auto-edits" });
+		const ran = await thread({ agentMode: "acceptEdits", accessLevel: "auto-edits" });
 		await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue");
 		const kept = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
 		expect(JSON.parse(kept.payload)).toMatchObject({ accessLevel: "auto-edits" });
 
-		const inc2 = await incident();
-		const old = await thread(inc2.id, { agentMode: "acceptEdits" });
-		await job(old.id, inc2.id, { access: "workspace-write" } as never, "succeeded");
+		const old = await thread({ agentMode: "acceptEdits" });
+		await job(old.id, { access: "workspace-write" } as never, "succeeded");
 		await service.resumeInvestigation(old.id, fromPerson("and now?"), "queue");
 		const dropped = await prisma.job.findUniqueOrThrow({ where: { investigationId: old.id } });
 		expect(JSON.parse(dropped.payload)).not.toHaveProperty("accessLevel");
@@ -462,24 +432,21 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 	it("gives a follow-up on an alert-started run your level, not its Auto (#818)", async () => {
 		const { service } = realDispatch();
-		const inc = await incident();
-		const ran = await thread(inc.id, { triggerType: "auto_critical", accessLevel: "auto", agentMode: "build" });
+		const ran = await thread({ triggerType: "auto_critical", accessLevel: "auto", agentMode: "build" });
 		await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue");
 		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
 		expect(JSON.parse(rearmed.payload)).toMatchObject({ accessLevel: "supervised" });
 		expect(JSON.parse(rearmed.payload)).not.toHaveProperty("unattended");
 	});
 
-	it("keeps an alert-started thread's follow-up an alert's run for its GitHub token; a person's stays a person's (#1020 R41)", async () => {
+	it("keeps a thread PrismaLens started a scheduled run on follow-up, for its GitHub token; a person's stays a person's (#1020 R41)", async () => {
 		const { service } = realDispatch();
-		const inc = await incident();
-		const ran = await thread(inc.id, { triggerType: "auto_critical", accessLevel: "auto", agentMode: "build" });
+		const ran = await thread({ triggerType: "auto_critical", accessLevel: "auto", agentMode: "build" });
 		await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue");
 		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
-		expect(JSON.parse(rearmed.payload)).toMatchObject({ startedBy: "alert" });
+		expect(JSON.parse(rearmed.payload)).toMatchObject({ startedBy: "schedule" });
 
-		const inc2 = await incident();
-		const mine = await thread(inc2.id, { triggerType: "manual", accessLevel: "auto" });
+		const mine = await thread({ triggerType: "manual", accessLevel: "auto" });
 		await service.resumeInvestigation(mine.id, fromPerson("and now?"), "queue");
 		const own = await prisma.job.findUniqueOrThrow({ where: { investigationId: mine.id } });
 		expect(JSON.parse(own.payload)).toMatchObject({ startedBy: "person" });
@@ -487,8 +454,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 	it("a follow-up that names a level stores it on the run and sends it with the job (COMP1)", async () => {
 		const { service } = realDispatch();
-		const inc = await incident();
-		const ran = await thread(inc.id, { accessLevel: "auto-edits" });
+		const ran = await thread({ accessLevel: "auto-edits" });
 		const to = { accessLevel: "full-access" } as never;
 		expect(await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue", "chat", [], to)).toBe(true);
 		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
@@ -500,8 +466,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 	it("a level named on an alert-started run's follow-up is stored and sent, over your Settings level (COMP1)", async () => {
 		const { service } = realDispatch();
-		const inc = await incident();
-		const ran = await thread(inc.id, { triggerType: "auto_critical", accessLevel: "auto" });
+		const ran = await thread({ triggerType: "auto_critical", accessLevel: "auto" });
 		const to = { accessLevel: "full-access" } as never;
 		expect(await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue", "chat", [], to)).toBe(true);
 		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
@@ -522,8 +487,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		}
 
 		async function alertThread(data: Row) {
-			const inc = await incident();
-			return thread(inc.id, { triggerType: "auto_critical", ...data });
+			return thread({ triggerType: "auto_critical", ...data });
 		}
 
 		const queued = async (id: string) =>
@@ -568,6 +532,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 		it("a person's message queues the level of the thread's agent instance", async () => {
 			const { service, effectiveChoice } = savedFullAccess();
+			await prisma.agentInstance.upsert({ where: { id: "work" }, update: {}, create: { id: "work", harness: "opencode", label: "Work" } });
 			const ran = await alertThread({ accessLevel: "auto", agentInstance: "work" });
 			expect(await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue")).toBe(true);
 			expect((await queued(ran.id)).accessLevel).toBe("supervised");
@@ -575,11 +540,32 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		});
 	});
 
+	// The earlier resolve is stubbed to pass, so only the admission's own transaction can see the login is gone.
+	it.each([
+		{ login: "the login the follow-up names", row: null, to: { harness: "opencode" as const, agentInstance: "cgone00000000000000000001" } },
+		{ login: "the thread's own login, the follow-up naming none", row: "cgone00000000000000000001", to: {} },
+	])("refuses when $login was removed, and leaves the thread and its job as they were", async ({ row, to }) => {
+		const { service } = realDispatch();
+		const done = await thread({ agentInstance: row });
+		await job(done.id, {}, "succeeded");
+		const jobBefore = await prisma.job.findUniqueOrThrow({ where: { investigationId: done.id } });
+
+		const outcome = await service
+			.resumeInvestigation(done.id, fromPerson("why?"), "queue", "chat", [], to)
+			.catch((e: unknown) => e);
+
+		expect({ type: (outcome as Error).constructor, message: (outcome as Error).message }).toEqual({
+			type: FollowUpRefused,
+			message: "Agent instance cgone00000000000000000001 does not exist. Choose another agent in Settings → Agents.",
+		});
+		expect(await read(done.id)).toMatchObject({ status: "completed", liveTurn: null });
+		expect(await prisma.job.findUniqueOrThrow({ where: { investigationId: done.id } })).toEqual(jobBefore);
+	});
+
 	describe("a follow-up in another agent, or after a restart (never a dead end)", () => {
 		it("hands off to a fresh session of the agent the chips name, at the run's own level", async () => {
 			const { service } = realDispatch();
-			const inc = await incident();
-			const ran = await thread(inc.id, { accessLevel: "auto-edits" });
+			const ran = await thread({ accessLevel: "auto-edits" });
 			await service.resumeInvestigation(ran.id, fromPerson("second opinion?"), "queue", "chat", [], { harness: "codex", model: "gpt-x" });
 			const payload = JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } })).payload);
 			expect(payload.accessLevel).toBe("auto-edits");
@@ -588,8 +574,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 		it("loads the run's own session when the chips keep its agent", async () => {
 			const { service } = realDispatch();
-			const inc = await incident();
-			const ran = await thread(inc.id);
+			const ran = await thread();
 			await service.resumeInvestigation(ran.id, fromPerson("and?"), "queue", "chat", [], { effort: "high" });
 			const payload = JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } })).payload);
 			expect(payload.resume).not.toHaveProperty("handoff");
@@ -598,17 +583,15 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 		it("tells the agent a restart may have cut its last command short", async () => {
 			const { service } = realDispatch();
-			const inc = await incident();
-			const cut = await thread(inc.id, { status: "failed", endReason: "interrupted", acpSessionId: null });
-			await service.resumeInvestigation(cut.id, fromPerson("carry on"), "queue", "continue");
+			const cut = await thread({ status: "failed", endReason: "interrupted", acpSessionId: null });
+			await service.resumeInvestigation(cut.id, fromPerson("carry on"), "queue", "chat");
 			const payload = JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: cut.id } })).payload);
-			expect(payload.resume).toMatchObject({ kind: "continue", handoff: true, afterRestart: true });
+			expect(payload.resume).toMatchObject({ handoff: true, afterRestart: true });
 		});
 
 		it("handoff-L9: omits afterRestart on follow-up when an earlier follow-up already ran", async () => {
 			const { service } = realDispatch();
-			const inc = await incident();
-			const cut = await thread(inc.id, { status: "failed", endReason: "interrupted", acpSessionId: null });
+			const cut = await thread({ status: "failed", endReason: "interrupted", acpSessionId: null });
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: cut.id,
@@ -617,15 +600,14 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 					event: JSON.stringify({ kind: "operator_message", resumed: [], text: "earlier", mode: "queue", delivered: true }),
 				},
 			});
-			await service.resumeInvestigation(cut.id, fromPerson("carry on"), "queue", "continue");
+			await service.resumeInvestigation(cut.id, fromPerson("carry on"), "queue", "chat");
 			const payload = JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: cut.id } })).payload);
 			expect(payload.resume).not.toHaveProperty("afterRestart");
 		});
 
 		it("handoff-L9: afterRestart resolves false for non-interrupted and true for interrupted without follow-up events", async () => {
 			const { service } = realDispatch();
-			const inc = await incident();
-			const run = await thread(inc.id);
+			const run = await thread();
 			expect(await service.afterRestart(run.id, "limited")).toBe(false);
 			expect(await service.afterRestart(run.id, "interrupted")).toBe(true);
 		});
@@ -634,8 +616,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			const { service } = realDispatch(
 				vi.fn(async () => ({ runnable: false, failure: "pinned-harness-missing", reason: "Codex is not on this machine. Install: npm i -g @openai/codex", harness: "codex" })),
 			);
-			const inc = await incident();
-			const ran = await thread(inc.id);
+			const ran = await thread();
 			await expect(
 				service.resumeInvestigation(ran.id, fromPerson("and?"), "queue", "chat", [], { harness: "codex" }),
 			).rejects.toThrow("Codex is not on this machine. Install: npm i -g @openai/codex Install it (");
@@ -644,8 +625,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 		it("refuses an agent whose last check asked for a sign-in", async () => {
 			const { service } = realDispatch(undefined, vi.fn(() => "sign-in-needed"));
-			const inc = await incident();
-			const ran = await thread(inc.id);
+			const ran = await thread();
 			await expect(
 				service.resumeInvestigation(ran.id, fromPerson("and?"), "queue", "chat", [], { harness: "claude-code" }),
 			).rejects.toThrow("Claude Code is not signed in. Sign in:");
@@ -654,8 +634,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 	it("admits one of two follow-ups sent together", async () => {
 		const { service } = realDispatch();
-		const inc = await incident();
-		const failed = await thread(inc.id, { status: "failed", error: "boom" });
+		const failed = await thread({ status: "failed", error: "boom" });
 
 		const results = await Promise.all([
 			service.resumeInvestigation(failed.id, fromPerson("a"), "queue"),
@@ -668,9 +647,8 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 	it("with session.claims naming two queued thread messages to the thread, admission returns true, both rows read delivered, and a threadWait from the thread to the sender of a result claim is deleted", async () => {
 		const { service } = realDispatch();
-		const inc = await incident();
-		const done = await thread(inc.id, { completedAt: new Date(restoreDone.completedAt) });
-		const sender = await thread(inc.id, { completedAt: new Date(restoreDone.completedAt) });
+		const done = await thread({ completedAt: new Date(restoreDone.completedAt) });
+		const sender = await thread({ completedAt: new Date(restoreDone.completedAt) });
 
 		await prisma.threadMessage.create({
 			data: {
@@ -731,9 +709,8 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 	it("when one claimed row is already delivered, admission returns false, the thread's status is unchanged, no job is enqueued, and the other row is still queued", async () => {
 		const { service } = realDispatch();
-		const inc = await incident();
-		const done = await thread(inc.id, { status: "completed", completedAt: new Date(restoreDone.completedAt) });
-		const sender = await thread(inc.id, { completedAt: new Date(restoreDone.completedAt) });
+		const done = await thread({ status: "completed", completedAt: new Date(restoreDone.completedAt) });
+		const sender = await thread({ completedAt: new Date(restoreDone.completedAt) });
 
 		await prisma.threadMessage.create({
 			data: {
@@ -780,41 +757,6 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		expect(stillQueued.deliveredAt).toBeNull();
 	});
 
-	describe("continue is admitted only on a reportless stopped or failed investigation (T16)", () => {
-		it.each([
-			["a cancelled chat", { kind: "chat", status: "cancelled" }, "A chat has no report to continue to"],
-			["a completed investigation", { status: "completed", report: "{}" }, "This run has its report"],
-			["a stopped investigation that has a report", { status: "cancelled", report: "{}" }, "This run has its report"],
-		])("refuses %s", async (_name, data, sentence) => {
-			const { service } = realDispatch();
-			const inc = await incident();
-			const row = await thread(inc.id, data);
-
-			await expect(service.resumeInvestigation(row.id, fromPerson("go on"), "queue", "continue")).rejects.toThrow(
-				sentence,
-			);
-			await expect(service.resumeInvestigation(row.id, fromPerson("go on"), "queue", "continue")).rejects.toBeInstanceOf(
-				FollowUpRefused,
-			);
-			expect((await read(row.id)).status).toBe(data.status);
-		});
-
-		it("admits a failed reportless investigation, owing a report", async () => {
-			const { service } = realDispatch();
-			const inc = await incident();
-			const row = await thread(inc.id, { status: "failed", error: "report did not validate" });
-
-			expect(await service.resumeInvestigation(row.id, fromPerson("try the report again"), "queue", "continue")).toBe(true);
-
-			expect(await read(row.id)).toMatchObject({ status: "pending", liveTurn: "report", error: null });
-			const queued = await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } });
-			expect(JSON.parse(queued.payload).resume).toMatchObject({
-				kind: "continue",
-				restore: { status: "failed", error: "report did not validate" },
-			});
-		});
-	});
-
 	it("refuses a follow-up in a plain folder while another thread works in it or a folder inside it (#1020)", async () => {
 		const { service } = realDispatch();
 		const stamp = Date.now();
@@ -826,7 +768,6 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		});
 		const done = await prisma.investigation.create({
 			data: {
-				incidentId: null,
 				repositoryId: outer.id,
 				kind: "chat",
 				status: "completed",
@@ -836,7 +777,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			},
 		});
 		await prisma.investigation.create({
-			data: { incidentId: null, repositoryId: inner.id, kind: "chat", status: "running" },
+			data: { repositoryId: inner.id, kind: "chat", status: "running" },
 		});
 
 		await expect(service.resumeInvestigation(done.id, fromPerson("tidy up"), "queue")).rejects.toThrow(
@@ -844,65 +785,31 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		);
 		expect((await read(done.id)).status).toBe("completed");
 	});
-
-	describe("one live thread per incident (T17, OBJ-007)", () => {
-		it("refuses a resume while another row on the incident is live, with the sentence", async () => {
-			const { service } = realDispatch();
-			const inc = await incident();
-			const older = await thread(inc.id, {}, Date.now() - 60_000);
-			await thread(inc.id, { status: "running", liveTurn: "report" });
-
-			await expect(service.resumeInvestigation(older.id, fromPerson("why?"), "queue")).rejects.toThrow(
-				"Run #2 is working; message it or stop it.",
-			);
-			expect((await read(older.id)).status).toBe("completed");
-		});
-
-		it("a race between a start and a resume leaves one live row", async () => {
-			const { service } = realDispatch();
-			for (let round = 0; round < 5; round++) {
-				const inc = await incident();
-				const older = await thread(inc.id, {}, Date.now() - 60_000);
-				const settled = await Promise.allSettled([
-					investigations.startOrGet({ incidentId: inc.id }),
-					service.resumeInvestigation(older.id, fromPerson("why?"), "queue"),
-				]);
-				const live = await prisma.investigation.count({
-					where: { incidentId: inc.id, status: { in: ["pending", "running"] } },
-				});
-				expect(live, JSON.stringify(settled.map((s) => s.status))).toBe(1);
-			}
-		});
-	});
 });
 
 describe("a stale Stop never relabels a finished run (#804 OBJ-025)", () => {
 	it("Cancel read the run live, the report landed, then Cancel's fallback ran: completed stands, no Stop lingers", async () => {
-		const inc = await incident();
 		const completedAt = new Date("2026-10-08T17:02:00.000Z");
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
+		const row = await thread({ status: "running", liveTurn: "report" });
 		// The run finishes between Cancel's live read and its writes.
 		await prisma.investigation.update({
 			where: { id: row.id },
-			data: { status: "completed", report: "{}", summary: "s", completedAt, liveTurn: null },
+			data: { status: "completed", summary: "s", completedAt, liveTurn: null },
 		});
-		timeline.create.mockClear();
-
+	
 		// What the controller's fallback does next, with no receiver for the publish.
 		await investigations.markStopRequested(row.id);
-		const cancelled = await investigations.cancelPending(row.id, inc.id, "no run held it");
+		const cancelled = await investigations.cancelPending(row.id);
 
 		expect(cancelled).toBeNull();
-		expect(await read(row.id)).toMatchObject({ status: "completed", completedAt, stopRequestedAt: null, report: "{}" });
-		expect(timeline.create).not.toHaveBeenCalled();
+		expect(await read(row.id)).toMatchObject({ status: "completed", completedAt, stopRequestedAt: null });
 	});
 
 	it("Stop on an unclaimed Ask whose event read throws once: completed standing, original time and error, stopped, live columns cleared (#804 OBJ-031)", async () => {
 		const { service } = realDispatch();
-		const inc = await incident();
 		const completedAt = new Date(restoreDone.completedAt);
-		const row = await thread(inc.id, { status: "pending", liveTurn: "answer", report: "{}", summary: "s" });
-		await job(row.id, inc.id, { resume: { text: "why?", mode: "queue", restore: restoreDone } }, "cancelled");
+		const row = await thread({ status: "pending", liveTurn: "answer", summary: "s" });
+		await job(row.id, { resume: { text: "why?", mode: "queue", restore: restoreDone } }, "cancelled");
 		const seq = vi.spyOn(investigations, "lastEventSeq").mockRejectedValueOnce(new Error("SQLITE_BUSY"));
 
 		expect(await service.restoreFollowUp(row.id, "Stopped before the follow-up started.", "stopped")).toBe(true);
@@ -915,16 +822,14 @@ describe("a stale Stop never relabels a finished run (#804 OBJ-025)", () => {
 			lastTurnOutcome: "stopped",
 			liveTurn: null,
 			stopRequestedAt: null,
-			report: "{}",
 		});
 	});
 
 	it("a pending follow-up that ended meanwhile is not put back, and nothing is said in the conversation", async () => {
 		const { service } = realDispatch();
-		const inc = await incident();
 		const completedAt = new Date("2026-10-08T17:40:00.000Z");
-		const row = await thread(inc.id, { status: "completed", report: "{}", completedAt, lastTurnOutcome: "answered" });
-		await job(row.id, inc.id, { resume: { text: "why?", mode: "queue", restore: restoreDone } }, "cancelled");
+		const row = await thread({ status: "completed", completedAt, lastTurnOutcome: "answered" });
+		await job(row.id, { resume: { text: "why?", mode: "queue", restore: restoreDone } }, "cancelled");
 
 		await service.restoreFollowUp(row.id, "Stopped before the follow-up started.", "stopped");
 
@@ -936,8 +841,7 @@ describe("a stale Stop never relabels a finished run (#804 OBJ-025)", () => {
 describe("dispatch run telemetry", () => {
 	it("captures run_started once with the run's harness and trigger when it starts", async () => {
 		const { ports, telemetry } = realDispatch();
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "pending", harness: "opencode", triggerType: "manual" });
+		const row = await thread({ status: "pending", harness: "opencode", triggerType: "manual" });
 
 		expect(await ports.updateStatus(row.id, { status: "running" })).toBe(true);
 		expect(telemetry.capture).toHaveBeenCalledTimes(1);
@@ -948,8 +852,7 @@ describe("dispatch run telemetry", () => {
 describe("ports: refused and applied writes (T5, OBJ-010 a)", () => {
 	it("a failed status write after Stop: false back, no telemetry, the row stays live", async () => {
 		const { ports, telemetry } = realDispatch();
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report", stopRequestedAt: new Date() });
+		const row = await thread({ status: "running", liveTurn: "report", stopRequestedAt: new Date() });
 
 		expect(await ports.updateStatus(row.id, { status: "failed", error: "boom" })).toBe(false);
 
@@ -957,53 +860,45 @@ describe("ports: refused and applied writes (T5, OBJ-010 a)", () => {
 		expect(await read(row.id)).toMatchObject({ status: "running", liveTurn: "report" });
 	});
 
-	it("a result write after Stop: false back, no timeline entry", async () => {
+	it("a result write after Stop: false back", async () => {
 		const { ports } = realDispatch();
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report", stopRequestedAt: new Date() });
+		const row = await thread({ status: "running", liveTurn: "report", stopRequestedAt: new Date() });
 
 		const applied = await ports.writeResult(row.id, {
 			status: "completed",
-			incidentId: inc.id,
 			summary: "pool exhausted",
-			report: { summary: "pool exhausted" } as never,
 		});
 
 		expect(applied).toBe(false);
-		expect(await prisma.timelineEntry.count({ where: { incidentId: inc.id } })).toBe(0);
-		expect((await read(row.id)).report).toBeNull();
+		expect((await read(row.id)).summary).toBeNull();
 	});
 
-	it("a result write on an ended row: false back, the row and its timeline untouched", async () => {
+	it("a result write on an ended row: false back, the row untouched", async () => {
 		const { ports } = realDispatch();
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "failed", error: "boom" });
+		const row = await thread({ status: "failed", error: "boom" });
 
-		const applied = await ports.writeResult(row.id, { status: "completed", incidentId: inc.id, summary: "late" });
+		const applied = await ports.writeResult(row.id, { status: "completed", summary: "late" });
 
 		expect(applied).toBe(false);
-		expect(await prisma.timelineEntry.count({ where: { incidentId: inc.id } })).toBe(0);
 		expect(await read(row.id)).toMatchObject({ status: "failed", error: "boom" });
 	});
 
 	it("an applied write ends the live columns", async () => {
 		const { ports } = realDispatch();
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
+		const row = await thread({ status: "running", liveTurn: "report" });
 
 		expect(await ports.updateStatus(row.id, { status: "failed", error: "boom" })).toBe(true);
 
 		expect(await read(row.id)).toMatchObject({ status: "failed", liveTurn: null, stopRequestedAt: null });
 	});
 
-	it("newerRun: two runs on one incident, the newer with a workspace of one repo -> {number: 2, heads:[{name:'repo', head}]}; the newest run itself -> null (#673 w27)", async () => {
+	it("newerRun: two runs on one schedule, the newer with a workspace of one repo -> {number: 2, heads:[{name:'repo', head}]}; the newest run itself -> null (#673 w27)", async () => {
 		const { ports } = realDispatch();
-		const inc = await incident();
 		const head = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
-		const run1 = await thread(inc.id, {}, Date.now() - 10_000);
+		const run1 = await thread({ scheduleId: "sch-n" }, Date.now() - 10_000);
 		const run2 = await thread(
-			inc.id,
 			{
+				scheduleId: "sch-n",
 				workspace: JSON.stringify({
 					layout: "single",
 					cwd: "/x/repo",
@@ -1017,7 +912,6 @@ describe("ports: refused and applied writes (T5, OBJ-010 a)", () => {
 							connectionId: null,
 							head,
 							branch: "main",
-							services: ["api"],
 						},
 					],
 				}),
@@ -1088,8 +982,7 @@ describe("ports: refused and applied writes (T5, OBJ-010 a)", () => {
 	describe("ports: recordHandoff updates agent details and clears usage (handoff-L10)", () => {
 		it("updates harness, model, effort, acpSessionId and nulls usage (handoff-L10)", async () => {
 			const { ports } = realDispatch();
-			const inc = await incident();
-			const row = await thread(inc.id);
+			const row = await thread();
 
 			await prisma.investigation.update({
 				where: { id: row.id },
@@ -1123,9 +1016,8 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 	}
 
 	it("a pending follow-up whose job was cancelled is restored as stopped", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "pending", liveTurn: "answer", report: "{}" });
-		await job(row.id, inc.id, { resume: ask }, "cancelled");
+		const row = await thread({ status: "pending", liveTurn: "answer" });
+		await job(row.id, { resume: ask }, "cancelled");
 
 		await boot();
 
@@ -1138,8 +1030,7 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 	});
 
 	it("a pending first run with no job ends failed: restarted before it was queued", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "pending", liveTurn: "report" });
+		const row = await thread({ status: "pending", liveTurn: "report" });
 
 		await boot();
 
@@ -1151,9 +1042,8 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 	});
 
 	it("a running job whose row recorded a Stop ends cancelled, row and job alike (T6 after a restart, #804 OBJ-027)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report", stopRequestedAt: new Date() });
-		await job(row.id, inc.id, {}, "running");
+		const row = await thread({ status: "running", liveTurn: "report", stopRequestedAt: new Date() });
+		await job(row.id, {}, "running");
 
 		await boot();
 
@@ -1169,16 +1059,15 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 
 	it.each([
 		["a first run settled cancelled", { status: "cancelled", error: "Investigation cancelled", completedAt: new Date() }, { resume: false }, "cancelled"],
-		["a first run settled completed", { status: "completed", report: "{}", completedAt: new Date() }, { resume: false }, "succeeded"],
-		["an Ask settled stopped", { status: "completed", report: "{}", lastTurnOutcome: "stopped" }, { resume: true }, "cancelled"],
-		["an Ask settled answered", { status: "completed", report: "{}", lastTurnOutcome: "answered" }, { resume: true }, "succeeded"],
-		["an Ask settled in error", { status: "completed", report: "{}", lastTurnOutcome: "error" }, { resume: true }, "failed"],
+		["a first run settled completed", { status: "completed", completedAt: new Date() }, { resume: false }, "succeeded"],
+		["an Ask settled stopped", { status: "completed", lastTurnOutcome: "stopped" }, { resume: true }, "cancelled"],
+		["an Ask settled answered", { status: "completed", lastTurnOutcome: "answered" }, { resume: true }, "succeeded"],
+		["an Ask settled in error", { status: "completed", lastTurnOutcome: "error" }, { resume: true }, "failed"],
 	] as const)(
 		"%s, killed before its job completed: the job takes the row's outcome, no restart failure (#804 OBJ-027)",
 		async (_name, settled, payload, outcome) => {
-			const inc = await incident();
-			const row = await thread(inc.id, settled);
-			await job(row.id, inc.id, payload.resume ? { resume: ask } : {}, "running");
+			const row = await thread(settled);
+			await job(row.id, payload.resume ? { resume: ask } : {}, "running");
 
 			await boot();
 
@@ -1190,9 +1079,8 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 	);
 
 	it("a follow-up whose Stop was recorded before the restart: standing put back, job cancelled (#804 OBJ-027)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "answer", report: "{}", stopRequestedAt: new Date() });
-		await job(row.id, inc.id, { resume: ask }, "running");
+		const row = await thread({ status: "running", liveTurn: "answer", stopRequestedAt: new Date() });
+		await job(row.id, { resume: ask }, "running");
 
 		await boot();
 
@@ -1201,9 +1089,8 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 	});
 
 	it("a running first run without a Stop, at a boot that could not read what the runs did, ends failed with the restart reason and logs why", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		await job(row.id, inc.id, {}, "running");
+		const row = await thread({ status: "running", liveTurn: "report" });
+		await job(row.id, {}, "running");
 		const { service } = realDispatch();
 		vi.spyOn(service as unknown as { bootContext: () => Promise<unknown> }, "bootContext").mockRejectedValueOnce(
 			new Error("database busy"),
@@ -1218,9 +1105,8 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 	});
 
 	it("a boot whose cut write fails leaves the run for the next boot, which ends it with its cut (#1334 L3-01)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		await job(row.id, inc.id, { turn: { id: "turn-c", retries: 0 } }, "running");
+		const row = await thread({ status: "running", liveTurn: "report" });
+		await job(row.id, { turn: { id: "turn-c", retries: 0 } }, "running");
 		const updateMany = prisma.investigation.updateMany.bind(prisma.investigation);
 		const spy = vi.spyOn(prisma.investigation, "updateMany").mockImplementation(((args: { data?: { cutTurnId?: unknown } }) => {
 			if (args.data?.cutTurnId) throw new Error("the disk went away");
@@ -1235,9 +1121,8 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 	});
 
 	it("a follow-up cut off by a restart puts the finished run back with an error turn, and says so in the conversation", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "answer", report: "{}" });
-		await job(row.id, inc.id, { resume: ask }, "running");
+		const row = await thread({ status: "running", liveTurn: "answer" });
+		await job(row.id, { resume: ask }, "running");
 
 		await boot();
 
@@ -1248,10 +1133,9 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 	});
 
 	it("an Ask on a stopped reportless run cut off by a restart keeps it cancelled (T9 restart)", async () => {
-		const inc = await incident();
 		const stopped = { status: "cancelled" as const, completedAt: "2026-10-08T17:04:00.000Z", error: "Investigation cancelled" };
-		const row = await thread(inc.id, { status: "running", liveTurn: "answer" });
-		await job(row.id, inc.id, { resume: { ...ask, restore: stopped } }, "running");
+		const row = await thread({ status: "running", liveTurn: "answer" });
+		await job(row.id, { resume: { ...ask, restore: stopped } }, "running");
 
 		await boot();
 
@@ -1264,39 +1148,24 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 	});
 
 	it("leaves a row whose job is still pending to be claimed", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "pending", liveTurn: "report" });
-		await job(row.id, inc.id, {}, "pending");
+		const row = await thread({ status: "pending", liveTurn: "report" });
+		await job(row.id, {}, "pending");
 
 		await boot();
 
 		expect(await read(row.id)).toMatchObject({ status: "pending", liveTurn: "report" });
-	});
-
-	it("two live rows on one incident from old data: the newest stays, the other is settled", async () => {
-		const inc = await incident();
-		const older = await thread(inc.id, { status: "pending", liveTurn: "answer", report: "{}" }, Date.now() - 60_000);
-		await job(older.id, inc.id, { resume: ask }, "pending");
-		const newer = await thread(inc.id, { status: "pending", liveTurn: "report" });
-		await job(newer.id, inc.id, {}, "pending");
-
-		await boot();
-
-		expect(await read(newer.id)).toMatchObject({ status: "pending" });
-		expect(await read(older.id)).toMatchObject({ status: "completed", lastTurnOutcome: "error", liveTurn: null });
 	});
 });
 
 describe("denyAsksLeftWaiting and answerAsk (#673 w21)", () => {
 	it("denyAsksLeftWaiting at onModuleInit appends exactly one restarted answer per unanswered ask (an answered one gets none), clears awaitingApprovalAt, and runs before failRunning", async () => {
 		const { service } = realDispatch();
-		const inc = await incident();
-		const row = await thread(inc.id, {
+		const row = await thread({
 			status: "running",
 			liveTurn: "report",
 			awaitingApprovalAt: new Date("2026-10-09T10:00:00Z"),
 		});
-		await job(row.id, inc.id, {}, "running");
+		await job(row.id, {}, "running");
 
 		const answeredAskId = "11111111-1111-4111-8111-111111111111";
 		const unansweredAskId = "22222222-2222-4222-8222-222222222222";
@@ -1399,7 +1268,7 @@ describe("denyAsksLeftWaiting and answerAsk (#673 w21)", () => {
 });
 
 describe("pending jobs claimed after a boot (T14, OBJ-021)", () => {
-	it("one pending job of each form boots, claims, shows the right liveTurn, and refuses a mismatched explicit kind", async () => {
+	it("one pending job of each form boots, claims, and every form answers as a chat turn", async () => {
 		const { service, ports } = realDispatch();
 		await service.onModuleInit();
 		await service.beforeApplicationShutdown();
@@ -1415,24 +1284,15 @@ describe("pending jobs claimed after a boot (T14, OBJ-021)", () => {
 			const payload = JSON.parse(j.payload) as InvestigationJobData;
 			await createPrismaInvestigationStore(ports, {
 				investigationId: j.investigationId,
-				incidentId: j.incidentId,
 				runId: j.investigationId,
 				...(payload.chat ? { chat: true } : {}),
-				...(payload.resume ? { resume: { note: "", continuing: payload.resume.kind === "continue" } } : {}),
+				...(payload.resume ? { resume: { note: "" } } : {}),
 			}).create();
 		}
 
-		expect((await read(legacy.initial)).liveTurn).toBe("report");
-		expect((await read(legacy.chat)).liveTurn).toBe("answer");
-		expect((await read(legacy.ask)).liveTurn).toBe("answer");
-		expect((await read(legacy.continue)).liveTurn).toBe("report");
-
-		expect(await investigations.liveKindRefusal(await read(legacy.ask), "continue")).toMatch(
-			/^Run #\d+ is working on an answer; wait or stop it$/,
-		);
-		expect(await investigations.liveKindRefusal(await read(legacy.continue), "chat")).toMatch(
-			/^Run #\d+ is working toward a report; wait or stop it$/,
-		);
+		// A report or continue job from before reports were retired runs as a chat turn.
+		for (const id of Object.values(legacy)) expect((await read(id)).liveTurn).toBe("answer");
+		expect(await investigations.liveKindRefusal(await read(legacy.continue), "chat")).toBeNull();
 		expect(await investigations.liveKindRefusal(await read(legacy.ask), "chat")).toBeNull();
 	});
 });
@@ -1451,7 +1311,6 @@ describe("service checks with no incident never see each other (#979)", () => {
 				connectionId: null,
 				head: "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
 				branch: "main",
-				services: ["api"],
 			},
 		],
 	});
@@ -1459,7 +1318,6 @@ describe("service checks with no incident never see each other (#979)", () => {
 	async function check(scheduleId: string, data: Row = {}, at = Date.now()) {
 		return prisma.investigation.create({
 			data: {
-				incidentId: null,
 				scheduleId,
 				status: "completed",
 				triggerType: "scheduled",
@@ -1475,21 +1333,12 @@ describe("service checks with no incident never see each other (#979)", () => {
 	it("startOrGet returns only the same schedule's live run, and starts one for another schedule", async () => {
 		const a = await check("sch-a", { status: "running" });
 
-		const same = await investigations.startOrGet({ incidentId: null, scheduleId: "sch-a" } as never);
-		const other = await investigations.startOrGet({ incidentId: null, scheduleId: "sch-b" } as never);
+		const same = await investigations.startOrGet({ scheduleId: "sch-a" } as never);
+		const other = await investigations.startOrGet({ scheduleId: "sch-b" } as never);
 
 		expect(same).toMatchObject({ created: false, investigation: { id: a.id } });
 		expect(other.created).toBe(true);
-		expect(other.investigation).toMatchObject({ scheduleId: "sch-b", incidentId: null });
-	});
-
-	it("startOrGet on an incident ignores a live check", async () => {
-		await check("sch-a", { status: "running" });
-		const inc = await incident();
-
-		const got = await investigations.startOrGet({ incidentId: inc.id });
-
-		expect(got.created).toBe(true);
+		expect(other.investigation).toMatchObject({ scheduleId: "sch-b" });
 	});
 
 	it("Run #N counts only the schedule's own runs", async () => {
@@ -1528,14 +1377,12 @@ describe("service checks with no incident never see each other (#979)", () => {
 		);
 	});
 
-	it("a resume of a check carries its frozen subject, so the follow-up is still a service check", async () => {
+	it("a resume of a check carries its frozen subject, so the follow-up is still a scheduled check", async () => {
 		const { service } = realDispatch();
 		const scheduled = {
 			scheduleId: "sch-a",
 			revision: 2,
-			serviceId: "svc-1",
-			serviceName: "checkout",
-			serviceNotes: "Restart is safe.",
+			subject: "none" as const,
 			runbook: "runbooks/latency.md",
 			repos: [],
 		};
@@ -1543,13 +1390,14 @@ describe("service checks with no incident never see each other (#979)", () => {
 			configSnapshot: JSON.stringify({ ...scheduled, brief: "Look at p99.", harness: "opencode", model: null, effort: null }),
 		});
 		await prisma.job.create({
-			data: { investigationId: run.id, incidentId: null, payload: "{}", status: "succeeded" },
+			data: { investigationId: run.id, payload: "{}", status: "succeeded" },
 		});
 
 		expect(await service.resumeInvestigation(run.id, fromPerson("and now?"), "queue")).toBe(true);
 
 		const payload = JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: run.id } })).payload);
-		expect(payload).toMatchObject({ incidentId: null, scheduled, brief: "Look at p99." });
+		expect(payload).toMatchObject({ scheduled });
+		expect(payload).not.toHaveProperty("brief");
 	});
 
 	it("boot keeps one live run per schedule, not per null incident", async () => {
@@ -1558,7 +1406,7 @@ describe("service checks with no incident never see each other (#979)", () => {
 		const aNew = await check("sch-a", { status: "pending", liveTurn: "report" });
 		const b = await check("sch-b", { status: "pending", liveTurn: "report" }, Date.now() - 30_000);
 		for (const r of [aOld, aNew, b])
-			await prisma.job.create({ data: { investigationId: r.id, incidentId: null, payload: "{}", status: "pending" } });
+			await prisma.job.create({ data: { investigationId: r.id, payload: "{}", status: "pending" } });
 
 		await service.onModuleInit();
 		await service.beforeApplicationShutdown();
@@ -1578,17 +1426,16 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			fakeBus() as never,
 			{ attach } as never,
 			investigations,
-			timeline as never,
 			{
 				resolveSelection: async (asked: { harness?: string }) => ({ runnable: true, harness: asked.harness ?? "opencode", auto: false }),
 				checkedOutcome: () => null,
 				getSettings: vi.fn(async () => ({})),
 				effectiveChoice: vi.fn(async () => ({ accessLevel: "full" })),
 				resumeAfterRestart: vi.fn(async () => opts.enabled ?? true),
+				resolveInstance: vi.fn(async () => ({})),
 			} as never,
 			{} as never,
 			prisma,
-			{} as never,
 			{} as never,
 			{ isEnabled: vi.fn(async () => true), capture: vi.fn(async () => {}), captureFinished: vi.fn(async () => {}) } as never,
 			undefined,
@@ -1641,14 +1488,13 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a first run cut off mid-work is re-armed as the same turn, row and job in one go at startup", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		await job(row.id, inc.id, { accessLevel: "supervised" }, "running");
+		const row = await thread({ status: "running", liveTurn: "report" });
+		await job(row.id, { accessLevel: "supervised" }, "running");
 		const before = Date.now();
 
 		const service = await boot();
 
-		expect(await read(row.id)).toMatchObject({ status: "pending", endReason: "interrupted", liveTurn: "report", error: null });
+		expect(await read(row.id)).toMatchObject({ status: "pending", endReason: "interrupted", liveTurn: "answer", error: null });
 		const j = await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } });
 		expect(j.status).toBe("pending");
 		expect(j.runAt.getTime()).toBeLessThanOrEqual(Date.now());
@@ -1656,67 +1502,19 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const p = await payloadOf(row.id);
 		expect(p.accessLevel).toBe("supervised");
 		expect(p.resume).toMatchObject({
-			kind: "continue",
+			text: "PrismaLens restarted.",
 			mode: "queue",
 			to: { harness: "opencode" },
 			restore: { status: "failed", error: RESTART_REASON },
 			restart: { attempt: 1, by: "auto" },
 		});
 		const summary = await service.restartSummary();
-		expect(summary?.resumed.find((r) => r.investigationId === row.id)).toMatchObject({ incidentNumber: inc.number, title: inc.title });
-	});
-
-	it("replays the report brief and its attachments and context when only the operator message was recorded", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		const attachment = { id: "2f6f4a1e-8a1b-4c3d-9e0f-112233445566", name: "worker.log", mimeType: "text/plain", size: 2048, path: "/data/worker.log" };
-		const context = { addendum: "Use the attached log.", quotes: [] };
-		await job(row.id, inc.id, { kind: "report", brief: "Inspect latency", thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [] }, attachments: [{ ...attachment, at: 5 }], briefContext: context }, "running");
-		await event(row.id, 1, { kind: "operator_message", text: "Inspect latency" });
-
-		await boot();
-
-		const resume = (await payloadOf(row.id)).resume;
-		expect(resume?.text).toBe("Inspect latency");
-		expect(resume?.attachments).toEqual([attachment]);
-		expect(resume?.context).toEqual(context);
-	});
-
-	it("replays attachments and context for an undelivered attachment-only report", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		const attachment = { id: "2f6f4a1e-8a1b-4c3d-9e0f-112233445566", name: "worker.log", mimeType: "text/plain", size: 2048, path: "/data/worker.log" };
-		const context = { addendum: "Use the attached log.", quotes: [] };
-		await job(row.id, inc.id, { kind: "report", brief: "", thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [] }, attachments: [{ ...attachment, at: 5 }], briefContext: context }, "running");
-
-		await boot();
-
-		const resume = (await payloadOf(row.id)).resume;
-		expect(resume?.attachments).toEqual([attachment]);
-		expect(resume?.context).toEqual(context);
-	});
-
-	it("continues without attachments or context when the report prompt was recorded as sent", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		const attachment = { id: "2f6f4a1e-8a1b-4c3d-9e0f-112233445566", name: "worker.log", mimeType: "text/plain", size: 2048, path: "/data/worker.log" };
-		const context = { addendum: "Use the attached log.", quotes: [] };
-		await job(row.id, inc.id, { kind: "report", brief: "Inspect latency", thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [] }, attachments: [{ ...attachment, at: 5 }], briefContext: context }, "running");
-		await event(row.id, 1, { kind: "operator_message", text: "Inspect latency" });
-		await event(row.id, 2, { kind: "turn_input", text: "Inspect latency" });
-
-		await boot();
-
-		const resume = (await payloadOf(row.id)).resume;
-		expect(resume?.text).toBe("PrismaLens restarted.");
-		expect(resume?.attachments).toBeUndefined();
-		expect(resume?.context).toBeUndefined();
+		expect(summary?.resumed.find((r) => r.investigationId === row.id)).toMatchObject({ title: "" });
 	});
 
 	it("a crash's stop is no earlier than the run's last event, so the last minute is not called the gap", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		await job(row.id, inc.id, {}, "running");
+		const row = await thread({ status: "running", liveTurn: "report" });
+		await job(row.id, {}, "running");
 		const heartbeat = new Date(Date.now() - 22 * 60_000);
 		const lastEvent = new Date(heartbeat.getTime() + 40_000);
 		await event(row.id, 0, { kind: "agent_step", text: "reading", toolCalls: [] }, lastEvent);
@@ -1729,23 +1527,22 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		});
 	});
 
-	it("a scheduled check with no incident is named in the summary with a null incident, not an empty id", async () => {
+	it("a scheduled check with no title is named in the summary with an empty title", async () => {
 		const row = await prisma.investigation.create({
-			data: { incidentId: null, scheduleId: "sch-a", triggerType: "scheduled", status: "running", liveTurn: "report", harness: "opencode", acpSessionId: "ses_1", workspace: JSON.stringify({ layout: "unmapped", cwd: "/x", repos: [] }) },
+			data: { scheduleId: "sch-a", triggerType: "scheduled", status: "running", liveTurn: "report", harness: "opencode", acpSessionId: "ses_1", workspace: JSON.stringify({ layout: "unmapped", cwd: "/x", repos: [] }) },
 		});
-		await prisma.job.create({ data: { investigationId: row.id, incidentId: null, payload: JSON.stringify({ incidentId: null, threadId: row.id }), status: "running" } });
+		await prisma.job.create({ data: { investigationId: row.id, payload: JSON.stringify({ threadId: row.id }), status: "running" } });
 
 		const service = await boot();
 
 		const summary = await service.restartSummary();
 		const ref = [...(summary?.resumed ?? []), ...(summary?.skipped ?? [])].find((r) => r.investigationId === row.id);
-		expect(ref).toMatchObject({ incidentId: null, incidentNumber: null });
+		expect(ref).toEqual({ investigationId: row.id, title: "" });
 	});
 
 	it("a run the operator stopped stays stopped", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report", stopRequestedAt: new Date() });
-		await job(row.id, inc.id, {}, "running");
+		const row = await thread({ status: "running", liveTurn: "report", stopRequestedAt: new Date() });
+		await job(row.id, {}, "running");
 
 		await boot();
 
@@ -1754,9 +1551,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a run waiting on the operator's answer: the ask is closed as restarted, and the run resumes", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report", awaitingApprovalAt: new Date() });
-		await job(row.id, inc.id, {}, "running");
+		const row = await thread({ status: "running", liveTurn: "report", awaitingApprovalAt: new Date() });
+		await job(row.id, {}, "running");
 		const askId = "33333333-3333-4333-8333-333333333333";
 		const ts = new Date().toISOString();
 		await investigations.appendEvents(row.id, [
@@ -1771,9 +1567,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("an alert-started run keeps its unattended pin, its agent and its own level, never Settings' (#818)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report", triggerType: "auto_critical", accessLevel: "auto" });
-		await job(row.id, inc.id, { unattended: true, accessLevel: "auto", harness: "opencode", model: "fake/scripted" }, "running");
+		const row = await thread({ status: "running", liveTurn: "report", triggerType: "auto_critical", accessLevel: "auto" });
+		await job(row.id, { unattended: true, accessLevel: "auto", harness: "opencode", model: "fake/scripted" }, "running");
 
 		await boot();
 
@@ -1781,20 +1576,18 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("an interrupted Ask on a finished run keeps the run's own standing to fall back to, and asks the question again (OBJ-012)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "answer", report: "{}" });
-		await job(row.id, inc.id, { resume: ask }, "running");
+		const row = await thread({ status: "running", liveTurn: "answer" });
+		await job(row.id, { resume: ask }, "running");
 
 		await boot();
 
 		expect(await read(row.id)).toMatchObject({ status: "pending", liveTurn: "answer" });
-		expect((await payloadOf(row.id)).resume).toMatchObject({ kind: "chat", text: "why the pool?", restore: restoreDone, restart: { attempt: 1 } });
+		expect((await payloadOf(row.id)).resume).toMatchObject({ text: "why the pool?", restore: restoreDone, restart: { attempt: 1 } });
 	});
 
 	it("not resumed when the setting is off: interrupted, with the reason", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		await job(row.id, inc.id, {}, "running");
+		const row = await thread({ status: "running", liveTurn: "report" });
+		await job(row.id, {}, "running");
 
 		const service = await boot({ enabled: false });
 
@@ -1803,9 +1596,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("not resumed when it stopped working more than a day ago", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		await job(row.id, inc.id, {}, "running");
+		const row = await thread({ status: "running", liveTurn: "report" });
+		await job(row.id, {}, "running");
 		await event(row.id, 1, { kind: "agent_step", text: "x", toolCalls: [] }, new Date(Date.now() - 50 * 3_600_000));
 
 		await boot();
@@ -1814,9 +1606,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a crash loop stops at the cap: a fourth recovery of the same turn is not made", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report", endReason: "interrupted" });
-		await job(row.id, inc.id, { resume: recoveryOf(3) }, "running");
+		const row = await thread({ status: "running", liveTurn: "report", endReason: "interrupted" });
+		await job(row.id, { resume: recoveryOf(3) }, "running");
 
 		await boot();
 
@@ -1832,44 +1623,25 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			update: { value },
 			create: { key: "runtime.lastRecovery", type: "json", category: "general", value },
 		});
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		await job(row.id, inc.id, {}, "running");
+		const row = await thread({ status: "running", liveTurn: "report" });
+		await job(row.id, {}, "running");
 
 		await boot({ previous: { startedAt: previousStart, lastAliveAt: new Date(Date.now() - 10_000), stoppedCleanly: false } });
 
 		expect((await read(row.id)).error).toMatch(/^Not resumed: PrismaLens stopped again within 2 minutes/);
 	});
 
-	it("a turn that recorded its report before the stop is not run again (OBJ-004)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		const j = await job(row.id, inc.id, {}, "running");
-		await prisma.job.update({ where: { id: j.id }, data: { claimedAt: new Date(Date.now() - 60_000) } });
-		await event(row.id, 9, { kind: "report", report: {} });
-
-		await boot();
-
-		expect(await read(row.id)).toMatchObject({ status: "failed", error: RESTART_REASON, endReason: "interrupted", cutTurnId: null });
-		// No cut, so Resume cannot run the finished turn again (#1334 L3-01).
-		await expect(recovering().service.resumeInterrupted(row.id, row.id)).rejects.toThrow(
-			new FollowUpRefused("Only an interrupted turn can be resumed."),
-		);
-	});
-
 	it("a recovery an earlier boot re-armed but never started is checked again (OBJ-013)", async () => {
-		const inc = await incident();
-		const kept = await thread(inc.id, { status: "pending", liveTurn: "report", endReason: "interrupted" });
-		await job(kept.id, inc.id, { resume: recoveryOf(1) }, "pending");
+		const kept = await thread({ status: "pending", liveTurn: "report", endReason: "interrupted" });
+		await job(kept.id, { resume: recoveryOf(1) }, "pending");
 
 		await boot({ enabled: false });
 
 		expect(await read(kept.id)).toMatchObject({ status: "failed", endReason: "interrupted", error: "Not resumed: Resume after a restart is off in Settings." });
 		expect((await prisma.job.findUniqueOrThrow({ where: { investigationId: kept.id } })).status).toBe("cancelled");
 
-		const inc2 = await incident();
-		const again = await thread(inc2.id, { status: "pending", liveTurn: "report", endReason: "interrupted" });
-		await job(again.id, inc2.id, { resume: recoveryOf(1) }, "pending");
+		const again = await thread({ status: "pending", liveTurn: "report", endReason: "interrupted" });
+		await job(again.id, { resume: recoveryOf(1) }, "pending");
 		const before = Date.now();
 		await boot();
 		expect(await read(again.id)).toMatchObject({ status: "pending" });
@@ -1879,9 +1651,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a Resume the user clicked past the cap survives a restart before it starts (#1334 L3)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "pending", liveTurn: "report", endReason: "interrupted" });
-		await job(row.id, inc.id, { resume: { ...recoveryOf(4), restart: { ...auto(4), by: "operator" as const, cause: "agent_exit" as const } } }, "pending");
+		const row = await thread({ status: "pending", liveTurn: "report", endReason: "interrupted" });
+		await job(row.id, { resume: { ...recoveryOf(4), restart: { ...auto(4), by: "operator" as const, cause: "agent_exit" as const } } }, "pending");
 		const before = Date.now();
 
 		await boot();
@@ -1894,9 +1665,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a report turn that recorded branch_done before the stop is not run again (OBJ-004)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		await job(row.id, inc.id, {}, "running");
+		const row = await thread({ status: "running", liveTurn: "report" });
+		await job(row.id, {}, "running");
 		await prisma.job.update({ where: { investigationId: row.id }, data: { claimedAt: new Date(Date.now() - 60_000) } });
 		await event(row.id, 0, { kind: "branch_done" });
 
@@ -1907,9 +1677,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a run with no event is as old as its claim, not as new as the boot (OBJ-006)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		await job(row.id, inc.id, {}, "running");
+		const row = await thread({ status: "running", liveTurn: "report" });
+		await job(row.id, {}, "running");
 		await prisma.job.update({ where: { investigationId: row.id }, data: { claimedAt: new Date(Date.now() - 2 * 24 * 3_600_000) } });
 
 		await boot();
@@ -1919,10 +1688,9 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a recovery that left no agent event keeps the age it carried, not its new claim's (OBJ-006)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report", endReason: "interrupted" });
+		const row = await thread({ status: "running", liveTurn: "report", endReason: "interrupted" });
 		const carried = { ...auto(1), lastActivityAt: new Date(Date.now() - 46 * 3_600_000).toISOString() };
-		await job(row.id, inc.id, { resume: { ...recoveryOf(1), restart: carried } }, "running");
+		await job(row.id, { resume: { ...recoveryOf(1), restart: carried } }, "running");
 		await prisma.job.update({ where: { investigationId: row.id }, data: { claimedAt: new Date(Date.now() - 23 * 3_600_000) } });
 
 		await boot();
@@ -1931,12 +1699,10 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a refused recovery writes no line as the user's, and a pending one whose run ended is cancelled (OBJ-009, OBJ-013)", async () => {
-		const inc = await incident();
-		const kept = await thread(inc.id, { status: "pending", liveTurn: "report", endReason: "interrupted" });
-		await job(kept.id, inc.id, { resume: recoveryOf(1) }, "pending");
-		const inc2 = await incident();
-		const ended = await thread(inc2.id, { status: "failed", endReason: "interrupted", error: "Not resumed: x" });
-		await job(ended.id, inc2.id, { resume: recoveryOf(1) }, "pending");
+		const kept = await thread({ status: "pending", liveTurn: "report", endReason: "interrupted" });
+		await job(kept.id, { resume: recoveryOf(1) }, "pending");
+		const ended = await thread({ status: "failed", endReason: "interrupted", error: "Not resumed: x" });
+		await job(ended.id, { resume: recoveryOf(1) }, "pending");
 
 		await boot({ enabled: false });
 
@@ -1947,9 +1713,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a pending recovery whose check throws is refused, never run unchecked (OBJ-013)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "pending", liveTurn: "report", endReason: "interrupted" });
-		await job(row.id, inc.id, { resume: recoveryOf(1) }, "pending");
+		const row = await thread({ status: "pending", liveTurn: "report", endReason: "interrupted" });
+		await job(row.id, { resume: recoveryOf(1) }, "pending");
 		const { service } = recovering();
 		vi.spyOn(service as never as { planFollowUp: () => Promise<never> }, "planFollowUp").mockRejectedValue(new Error("db busy"));
 
@@ -1961,9 +1726,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("PrismaLens's own restart message is not activity: a recovery chain keeps the age of the agent's last step (OBJ-006)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report", endReason: "interrupted" });
-		await job(row.id, inc.id, { resume: { ...recoveryOf(1), restart: { ...auto(1), lastActivityAt: new Date(Date.now() - 46 * 3_600_000).toISOString() } } }, "running");
+		const row = await thread({ status: "running", liveTurn: "report", endReason: "interrupted" });
+		await job(row.id, { resume: { ...recoveryOf(1), restart: { ...auto(1), lastActivityAt: new Date(Date.now() - 46 * 3_600_000).toISOString() } } }, "running");
 		await event(row.id, 0, { kind: "agent_step", text: "x", toolCalls: [] }, new Date(Date.now() - 46 * 3_600_000));
 		await event(row.id, 1, { kind: "operator_message", text: "PrismaLens stopped at…", mode: "queue", via: { restart: { stoppedAt: "x", resumedAt: "y", by: "auto" } } }, new Date(Date.now() - 23 * 3_600_000));
 
@@ -1972,18 +1736,9 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect((await read(row.id)).error).toMatch(/^Not resumed: PrismaLens was off for/);
 	});
 
-	it("an interrupted Ask put back to its finished run keeps its files until the incident ends (OBJ-019)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "completed", endReason: "interrupted" });
-		const { service } = recovering();
-		const ctx = await (service as never as { bootContext: () => Promise<{ keep: Set<string> }> }).bootContext();
-		expect(ctx.keep.has(row.id)).toBe(true);
-	});
-
 	it("when the pending recoveries cannot even be listed, they are held for the next start, never run unchecked (OBJ-013)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "pending", liveTurn: "report", endReason: "interrupted" });
-		await job(row.id, inc.id, { resume: recoveryOf(1) }, "pending");
+		const row = await thread({ status: "pending", liveTurn: "report", endReason: "interrupted" });
+		await job(row.id, { resume: recoveryOf(1) }, "pending");
 		const { service } = recovering();
 		const findMany = prisma.job.findMany.bind(prisma.job);
 		const spy = vi.spyOn(prisma.job, "findMany").mockImplementation(((args: { select?: { payload?: boolean } }) =>
@@ -1999,9 +1754,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("when recoveries can be neither checked nor parked, dispatch is held until a check succeeds (OBJ-013)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "pending", liveTurn: "report", endReason: "interrupted" });
-		await job(row.id, inc.id, { resume: recoveryOf(1) }, "pending");
+		const row = await thread({ status: "pending", liveTurn: "report", endReason: "interrupted" });
+		await job(row.id, { resume: recoveryOf(1) }, "pending");
 		const { service } = recovering();
 		const findMany = prisma.job.findMany.bind(prisma.job);
 		const listing = vi.spyOn(prisma.job, "findMany").mockImplementation(((args: { select?: { payload?: boolean } }) =>
@@ -2024,9 +1778,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a refusal that could be neither written nor parked is tried again before dispatch is let go (OBJ-013)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "pending", liveTurn: "report", endReason: "interrupted" });
-		await job(row.id, inc.id, { resume: recoveryOf(1) }, "pending");
+		const row = await thread({ status: "pending", liveTurn: "report", endReason: "interrupted" });
+		await job(row.id, { resume: recoveryOf(1) }, "pending");
 		const { service } = recovering({ enabled: false });
 		const transaction = vi.spyOn(prisma, "$transaction").mockRejectedValue(new Error("database is locked"));
 		const updateMany = prisma.job.updateMany.bind(prisma.job);
@@ -2049,13 +1802,13 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("an agent that had a session but left no pid receipt is not proven gone (OBJ-010)", async () => {
-		const service = new DispatchService(fakeBus() as never, {} as never, investigations, timeline as never, {} as never, {} as never, prisma, {} as never, {} as never, {} as never);
+		const service = new DispatchService(fakeBus() as never, {} as never, investigations, {} as never, {} as never, prisma, {} as never, {} as never);
 		expect(await service.previousGone("no-receipt-run", "ses_1")).toBe(false);
 		expect(await service.previousGone("no-receipt-run", null)).toBe(true);
 	});
 
 	it("previousGone logs a missing receipt apart from an unreadable one (#1334 WINRR1)", async () => {
-		const service = new DispatchService(fakeBus() as never, {} as never, investigations, timeline as never, {} as never, {} as never, prisma, {} as never, {} as never, {} as never);
+		const service = new DispatchService(fakeBus() as never, {} as never, investigations, {} as never, {} as never, prisma, {} as never, {} as never);
 		const warn = vi.spyOn(service["logger"], "warn").mockImplementation(() => {});
 		const { runDirFor } = await import("./investigation-run.js");
 		const { mkdirSync, writeFileSync } = await import("node:fs");
@@ -2074,9 +1827,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	it("many runs at once are all re-armed; the dispatcher's cap paces them", async () => {
 		const ids: string[] = [];
 		for (let i = 0; i < 6; i++) {
-			const inc = await incident();
-			const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-			await job(row.id, inc.id, {}, "running");
+			const row = await thread({ status: "running", liveTurn: "report" });
+			await job(row.id, {}, "running");
 			ids.push(row.id);
 		}
 
@@ -2086,9 +1838,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("Resume on a run left interrupted re-arms it as the operator's, now; any other run is refused", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x" });
-		await job(row.id, inc.id, {}, "failed");
+		const row = await thread({ status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x" });
+		await job(row.id, {}, "failed");
 		const { service } = recovering();
 
 		await service.resumeInterrupted(row.id, "turn-1");
@@ -2096,19 +1847,33 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect(await read(row.id)).toMatchObject({ status: "pending", endReason: "interrupted", cutTurnId: null, cutCause: null });
 		expect((await payloadOf(row.id)).resume).toMatchObject({ restart: { attempt: 1, by: "operator" } });
 
-		const inc2 = await incident();
-		const done = await thread(inc2.id, { status: "completed" });
-		await job(done.id, inc2.id, {}, "succeeded");
+		const done = await thread({ status: "completed" });
+		await job(done.id, {}, "succeeded");
 		await expect(service.resumeInterrupted(done.id, "turn-1")).rejects.toThrow(
 			new FollowUpRefused("Only an interrupted turn can be resumed."),
 		);
 	});
 
+	it("Resume refuses a thread whose login was removed, and leaves the thread and its job as they were", async () => {
+		const row = await thread({ status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x", agentInstance: "cgone00000000000000000001" });
+		await job(row.id, {}, "failed");
+		const jobBefore = await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } });
+		const { service } = recovering();
+
+		const outcome = await service.resumeInterrupted(row.id, "turn-1").catch((e: unknown) => e);
+
+		expect({ type: (outcome as Error | undefined)?.constructor, message: (outcome as Error | undefined)?.message }).toEqual({
+			type: FollowUpRefused,
+			message: "Agent instance cgone00000000000000000001 does not exist. Choose another agent in Settings → Agents.",
+		});
+		expect(await read(row.id)).toMatchObject({ status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x" });
+		expect(await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } })).toEqual(jobBefore);
+	});
+
 	it("a follow-up a restart cut keeps its standing and its cut turn, and Resume continues that turn once (#1334 L3-01)", async () => {
 		const TURN = "6f1c2f9e-3f0a-4a54-9a51-0c2b9a8f0e11";
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "answer", report: "{}" });
-		await job(row.id, inc.id, { resume: ask, turn: { id: TURN, retries: 0 } }, "running");
+		const row = await thread({ status: "running", liveTurn: "answer" });
+		await job(row.id, { resume: ask, turn: { id: TURN, retries: 0 } }, "running");
 		const { service } = recovering({ enabled: false });
 		await service.onModuleInit();
 
@@ -2136,9 +1901,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a Resume the user clicked survives a restart with Resume after a restart off (#1334 L3-01)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x" });
-		await job(row.id, inc.id, { turn: { id: "turn-1", retries: 0 } }, "failed");
+		const row = await thread({ status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x" });
+		await job(row.id, { turn: { id: "turn-1", retries: 0 } }, "failed");
 		await recovering().service.resumeInterrupted(row.id, "turn-1");
 
 		await boot({ enabled: false });
@@ -2147,10 +1911,9 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a Resume the user clicked a day after the turn's last activity still runs after a restart (#1334 L3-01)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "pending", liveTurn: "report", endReason: "interrupted" });
+		const row = await thread({ status: "pending", liveTurn: "report", endReason: "interrupted" });
 		const restart = { ...auto(1), by: "operator" as const, lastActivityAt: new Date(Date.now() - 46 * 3_600_000).toISOString() };
-		await job(row.id, inc.id, { resume: { ...recoveryOf(1), restart }, turn: { id: "turn-9", retries: 0, from: "turn-8" } }, "pending");
+		await job(row.id, { resume: { ...recoveryOf(1), restart }, turn: { id: "turn-9", retries: 0, from: "turn-8" } }, "pending");
 
 		await boot({ enabled: false });
 
@@ -2158,27 +1921,13 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect((await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } })).status).toBe("pending");
 	});
 
-	it("Resume of a cut turn is refused while another run on its incident is live, and the cut stays (#1334 L3-01)", async () => {
-		const inc = await incident();
-		const older = await thread(inc.id, { status: "completed", cutTurnId: "turn-3", cutCause: "restart" }, Date.now() - 60_000);
-		await job(older.id, inc.id, { resume: ask, turn: { id: "turn-3", retries: 0 } }, "failed");
-		await thread(inc.id, { status: "running", liveTurn: "report" });
-		const { service } = recovering();
-
-		await expect(service.resumeInterrupted(older.id, "turn-3")).rejects.toThrow(
-			new FollowUpRefused("Run #2 is working; message it or stop it."),
-		);
-		expect(await read(older.id)).toMatchObject({ status: "completed", cutTurnId: "turn-3", cutCause: "restart" });
-	});
-
 	it("a Resume whose cut moved on between its read and its write takes no checkout lease (#1334 L3-01)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", cutTurnId: "turn-4", cutCause: "restart", error: "x" });
-		await job(row.id, inc.id, { turn: { id: "turn-4", retries: 0 } }, "failed");
+		const row = await thread({ status: "failed", endReason: "interrupted", cutTurnId: "turn-4", cutCause: "restart", error: "x" });
+		await job(row.id, { turn: { id: "turn-4", retries: 0 } }, "failed");
 		const { service } = recovering();
 		type Internals = {
 			recoverable: (id: string) => Promise<{ inv: { cutTurnId: string | null } } | null>;
-			borrowedCheckout: () => Promise<string>;
+			borrowedCheckouts: () => Promise<string[]>;
 			freeCheckout: () => Promise<void>;
 		};
 		const internals = service as never as Internals;
@@ -2188,7 +1937,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			const found = await read0(id);
 			return found && { ...found, inv: { ...found.inv, cutTurnId: "turn-3" } };
 		});
-		vi.spyOn(internals, "borrowedCheckout").mockResolvedValue("/code/borrowed");
+		vi.spyOn(internals, "borrowedCheckouts").mockResolvedValue(["/code/borrowed"]);
 		vi.spyOn(internals, "freeCheckout").mockResolvedValue();
 
 		await expect(service.resumeInterrupted(row.id, "turn-3")).rejects.toThrow(
@@ -2198,25 +1947,22 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a cut scheduled job re-armed by Resume stays a scheduled job at its own priority, under the scheduled slot (#1334 L3)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", cutTurnId: "turn-s", cutCause: "agent_exit", error: "x" });
+		const row = await thread({ status: "failed", endReason: "interrupted", cutTurnId: "turn-s", cutCause: "agent_exit", error: "x" });
 		await prisma.job.create({
 			data: {
 				investigationId: row.id,
-				incidentId: inc.id,
 				kind: SCHEDULED_KIND,
 				priority: 5,
-				payload: JSON.stringify({ incidentId: inc.id, threadId: row.id, turn: { id: "turn-s", retries: 0 } }),
+				payload: JSON.stringify({ threadId: row.id, turn: { id: "turn-s", retries: 0 } }),
 				status: "failed",
 			},
 		});
 		const { service } = recovering();
 
 		// Another schedule's run holds the scheduled slot.
-		const other = await incident();
-		const holder = await thread(other.id, { status: "running", liveTurn: "report" });
+		const holder = await thread({ status: "running", liveTurn: "report" });
 		await prisma.job.create({
-			data: { investigationId: holder.id, incidentId: other.id, kind: SCHEDULED_KIND, priority: 5, payload: "{}", status: "running" },
+			data: { investigationId: holder.id, kind: SCHEDULED_KIND, priority: 5, payload: "{}", status: "running" },
 		});
 
 		await service.resumeInterrupted(row.id, "turn-s");
@@ -2235,12 +1981,11 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("an agent exit whose terminal write lands while dispatch stops leaves its turn cut for Resume, and starts no agent (#1334 L3-05)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "failed", error: "harness exited early (code=1 signal=null)" });
+		const row = await thread({ status: "failed", error: "harness exited early (code=1 signal=null)" });
 		const claimedAt = new Date(Date.now() - 60_000);
-		const payload = JSON.stringify({ incidentId: inc.id, threadId: row.id, turn: { id: "turn-x", retries: 0 } });
+		const payload = JSON.stringify({ threadId: row.id, turn: { id: "turn-x", retries: 0 } });
 		const j = await prisma.job.create({
-			data: { investigationId: row.id, incidentId: inc.id, payload, status: "failed", claimedAt },
+			data: { investigationId: row.id, payload, status: "failed", claimedAt },
 		});
 		await event(row.id, 0, { kind: "turn_input" }, new Date(claimedAt.getTime() + 1_000));
 		const { service } = recovering();
@@ -2255,7 +2000,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 
 		// What the dispatcher calls once the run's terminal write has committed.
 		dispatcher.options.onSettled(
-			{ id: j.id, kind: j.kind, investigationId: row.id, incidentId: inc.id, payload, priority: j.priority, attempts: 1 },
+			{ id: j.id, kind: j.kind, investigationId: row.id, payload, priority: j.priority, attempts: 1 },
 			{ outcome: "failed", error: "harness exited early (code=1 signal=null)" },
 		);
 		await service.beforeApplicationShutdown();
@@ -2267,9 +2012,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a continuation a later start refuses leaves its turn cut, so Resume is still offered (#1334 L3-01)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "pending", liveTurn: "report", endReason: "interrupted" });
-		await job(row.id, inc.id, { resume: recoveryOf(1), turn: { id: "turn-7", retries: 0 } }, "pending");
+		const row = await thread({ status: "pending", liveTurn: "report", endReason: "interrupted" });
+		await job(row.id, { resume: recoveryOf(1), turn: { id: "turn-7", retries: 0 } }, "pending");
 
 		await boot({ enabled: false });
 
@@ -2277,9 +2021,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a stale Resume never continues a later cut of the same turn (#1334 L3-01)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", cutTurnId: "turn-5", cutCause: "agent_exit", error: "x" });
-		await job(row.id, inc.id, { turn: { id: "turn-5", retries: 0 } }, "failed");
+		const row = await thread({ status: "failed", endReason: "interrupted", cutTurnId: "turn-5", cutCause: "agent_exit", error: "x" });
+		await job(row.id, { turn: { id: "turn-5", retries: 0 } }, "failed");
 		const { service } = recovering();
 		await service.resumeInterrupted(row.id, "turn-5");
 		await expect(service.resumeInterrupted(row.id, "turn-5")).rejects.toThrow(new FollowUpRefused("This turn is already resuming."));
@@ -2295,9 +2038,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("two Resume clicks on one cut turn at once admit one; the other is refused (#1334 L3-01)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", cutTurnId: "turn-9", cutCause: "restart", error: "Not resumed: x" });
-		await job(row.id, inc.id, {}, "failed");
+		const row = await thread({ status: "failed", endReason: "interrupted", cutTurnId: "turn-9", cutCause: "restart", error: "Not resumed: x" });
+		await job(row.id, {}, "failed");
 		const { service } = recovering();
 
 		const results = await Promise.allSettled([
@@ -2313,9 +2055,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("a new message on a thread with a cut turn supersedes it: a Resume of that turn is refused (#1334 L3-01)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "completed", cutTurnId: "turn-3", cutCause: "restart" });
-		await job(row.id, inc.id, {}, "succeeded");
+		const row = await thread({ status: "completed", cutTurnId: "turn-3", cutCause: "restart" });
+		await job(row.id, {}, "succeeded");
 		const { service } = recovering();
 
 		expect(await service.resumeInvestigation(row.id, fromPerson("carry on"), "queue")).toBe(true);
@@ -2335,8 +2076,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const repo = await prisma.repository.create({
 			data: { sourceKind: "folder", fullName: `busy-${stamp}`, url: `/plain-${stamp}/busy`, plain: true },
 		});
-		const inc = await incident();
-		const row = await thread(inc.id, {
+		const row = await thread({
 			status: "failed",
 			endReason: "interrupted",
 			cutTurnId: "turn-1",
@@ -2344,9 +2084,9 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			error: "Not resumed: x",
 			repositoryId: repo.id,
 		});
-		await job(row.id, inc.id, {}, "failed");
+		await job(row.id, {}, "failed");
 		await prisma.investigation.create({
-			data: { incidentId: null, repositoryId: repo.id, kind: "chat", status: "running" },
+			data: { repositoryId: repo.id, kind: "chat", status: "running" },
 		});
 		const { service } = recovering();
 
@@ -2355,9 +2095,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("Resume on a run with a session but no pid receipt is refused, the same rule boot applies (OBJ-010)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x" });
-		await job(row.id, inc.id, {}, "failed");
+		const row = await thread({ status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x" });
+		await job(row.id, {}, "failed");
 		const { service } = recovering();
 		vi.mocked(service.previousGone).mockRestore();
 
@@ -2368,7 +2107,6 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	it("an interrupted run with no incident (a scheduled check) re-arms with no incident", async () => {
 		const row = await prisma.investigation.create({
 			data: {
-				incidentId: null,
 				status: "failed",
 				endReason: "interrupted",
 				cutTurnId: "turn-1",
@@ -2380,7 +2118,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			},
 		});
 		await prisma.job.create({
-			data: { investigationId: row.id, incidentId: null, payload: JSON.stringify({ incidentId: null, threadId: row.id }), status: "failed" },
+			data: { investigationId: row.id, payload: JSON.stringify({ threadId: row.id }), status: "failed" },
 		});
 		const { service } = recovering();
 
@@ -2389,7 +2127,6 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect(await read(row.id)).toMatchObject({ status: "pending", endReason: "interrupted", cutTurnId: null });
 		expect(await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } })).toMatchObject({
 			status: "pending",
-			incidentId: null,
 		});
 	});
 });
@@ -2401,11 +2138,10 @@ describe("project, service and no-subject threads (#1020)", () => {
 			data: { sourceKind: "folder", fullName: "shop", url: "/code/shop", defaultBranch: "main" },
 		});
 		const live = await prisma.investigation.create({
-			data: { incidentId: null, repositoryId: repo.id, status: "running", kind: "chat" },
+			data: { repositoryId: repo.id, status: "running", kind: "chat" },
 		});
 		const done = await prisma.investigation.create({
 			data: {
-				incidentId: null,
 				repositoryId: repo.id,
 				status: "completed",
 				kind: "chat",
@@ -2419,12 +2155,11 @@ describe("project, service and no-subject threads (#1020)", () => {
 
 		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: done.id } });
 		expect(JSON.parse(rearmed.payload)).toMatchObject({
-			incidentId: null,
 			thread: {
 				subject: "project",
 				repositoryId: repo.id,
 				name: "shop",
-				repos: [{ sourceKind: "folder", url: "/code/shop", serviceName: "shop" }],
+				repos: [{ sourceKind: "folder", url: "/code/shop" }],
 			},
 		});
 		expect((await read(live.id)).status).toBe("running");
@@ -2443,45 +2178,25 @@ describe("project, service and no-subject threads (#1020)", () => {
 			const repo = await prisma.repository.create({
 				data: { sourceKind: "url", fullName, url: fullName, defaultBranch: "main" },
 			});
-			const run = await service.threadRunOf({ repositoryId: repo.id, serviceId: null });
-			const shown = JSON.stringify({ name: run.name, names: run.repos.map((r) => r.serviceName) });
+			const run = await service.threadRunOf({ repositoryId: repo.id });
+			const shown = JSON.stringify({ name: run.name });
 			for (const secret of secrets) expect(shown).not.toContain(secret);
 			await prisma.repository.delete({ where: { id: repo.id } });
 		}
 	});
 
-	it("reads a service thread's repositories, and gives a no-subject thread none", async () => {
+	it("gives a no-subject thread no repositories, and a deleted project's thread is no-subject", async () => {
 		const { service } = realDispatch();
-		const svc = await prisma.service.create({ data: { name: "checkout" } });
-		const repo = await prisma.repository.create({
-			data: { sourceKind: "url", fullName: "acme/checkout", url: "https://github.com/acme/checkout", defaultBranch: "main" },
-		});
-		await prisma.serviceRepository.create({ data: { serviceId: svc.id, repositoryId: repo.id, subPath: "api" } });
-
-		expect(await service.threadRunOf({ repositoryId: null, serviceId: svc.id })).toMatchObject({
-			subject: "service",
-			serviceId: svc.id,
-			name: "checkout",
-			repos: [{ sourceKind: "url", subPath: "api", serviceName: "checkout" }],
-		});
-		expect(await service.threadRunOf({ repositoryId: null, serviceId: null })).toEqual({
+		expect(await service.threadRunOf({ repositoryId: null })).toEqual({
 			subject: "none",
 			repositoryId: null,
-			serviceId: null,
 			name: null,
 			repos: [],
 		});
 		// A helper's page rides on a no-subject thread; an unknown value is dropped (#1020).
-		expect(
-			(await service.threadRunOf({ repositoryId: null, serviceId: null, helperPlace: "services" })).place,
-		).toBe("services");
-		expect(
-			await service.threadRunOf({ repositoryId: null, serviceId: null, helperPlace: "elsewhere" }),
-		).not.toHaveProperty("place");
-		// A project or service deleted since is a no-subject thread now.
-		expect((await service.threadRunOf({ repositoryId: "gone", serviceId: null })).subject).toBe("none");
-		await prisma.service.delete({ where: { id: svc.id } });
-		await prisma.repository.delete({ where: { id: repo.id } });
+		expect((await service.threadRunOf({ repositoryId: null, helperPlace: "schedules" })).place).toBe("schedules");
+		expect(await service.threadRunOf({ repositoryId: null, helperPlace: "elsewhere" })).not.toHaveProperty("place");
+		expect((await service.threadRunOf({ repositoryId: "gone" })).subject).toBe("none");
 	});
 });
 
@@ -2506,9 +2221,8 @@ describe("DispatchService.abandonUnstarted: an admission that stored no job (#10
 
 	it("keeps both when a job was stored, since it runs or is reconciled at boot", async () => {
 		const { service } = realDispatch();
-		const inc = await incident();
-		const run = await thread(inc.id, { status: "pending", completedAt: null });
-		await job(run.id, inc.id, {}, "pending");
+		const run = await thread({ status: "pending", completedAt: null });
+		await job(run.id, {}, "pending");
 		await prisma.checkoutLease.create({
 			data: { canonicalPath: "/code/queued", investigationId: run.id },
 		});
@@ -2522,8 +2236,7 @@ describe("DispatchService.abandonUnstarted: an admission that stored no job (#10
 
 	it("leaves a run that already ended as it was", async () => {
 		const { service } = realDispatch();
-		const inc = await incident();
-		const done = await thread(inc.id, { completedAt: new Date(restoreDone.completedAt) });
+		const done = await thread({ completedAt: new Date(restoreDone.completedAt) });
 
 		await service.abandonUnstarted(done.id, "The thread could not be started.");
 
@@ -2531,19 +2244,19 @@ describe("DispatchService.abandonUnstarted: an admission that stored no job (#10
 	});
 });
 
-describe("DispatchService.borrowedCheckout: a checkout that cannot be read right now (#1024)", () => {
+describe("DispatchService.borrowedCheckouts: a checkout that cannot be read right now (#1024)", () => {
 	it("is refused as retryable, not as gone, so a wake tries again", async () => {
 		const { service } = realDispatch();
 		const lease = await import("./checkout-lease.js");
 		const { GitSpawnError } = await import("../../core/harness/git-spawn.js");
-		vi.spyOn(service, "recordedCheckout").mockResolvedValue("/code/shop");
+		vi.spyOn(service, "recordedCheckouts").mockResolvedValue(["/code/shop"]);
 		vi.spyOn(prisma.repository, "findUnique").mockResolvedValue({ url: "/code/shop" } as never);
 		lease.setCheckoutGit(async () =>
 			Promise.reject(new GitSpawnError("git rev-parse timed out", null, "", true)),
 		);
 		try {
 			const refused = await service
-				.borrowedCheckout("any-id", "repo-id")
+				.borrowedCheckouts("any-id", "repo-id")
 				.catch((e: unknown) => e);
 			expect(refused).toBeInstanceOf(FollowUpRefused);
 			expect(refused).not.toBeInstanceOf(CheckoutGone);
@@ -2551,7 +2264,7 @@ describe("DispatchService.borrowedCheckout: a checkout that cannot be read right
 			lease.setCheckoutGit(async () =>
 				Promise.reject(new GitSpawnError("git rev-parse failed (exit 128)", 128, "", false)),
 			);
-			await expect(service.borrowedCheckout("any-id", "repo-id")).rejects.toBeInstanceOf(CheckoutGone);
+			await expect(service.borrowedCheckouts("any-id", "repo-id")).rejects.toBeInstanceOf(CheckoutGone);
 		} finally {
 			lease.setCheckoutGit(null);
 			vi.restoreAllMocks();
@@ -2562,8 +2275,7 @@ describe("DispatchService.borrowedCheckout: a checkout that cannot be read right
 describe("DispatchService agent sessions recordSeen and recordAccepted (#1168)", () => {
 	it("recordSeen is monotonic: seq 10 then seq 7 leaves 10", async () => {
 		const { ports } = realDispatch();
-		const inc = await incident();
-		const t = await thread(inc.id, { harness: "opencode", acpSessionId: "ses_1" });
+		const t = await thread({ harness: "opencode", acpSessionId: "ses_1" });
 
 		await ports.recordSeen?.(t.id, {
 			harness: "opencode",
@@ -2587,11 +2299,10 @@ describe("DispatchService agent sessions recordSeen and recordAccepted (#1168)",
 
 	it("recordSeen for a session id that no longer matches the entry's acpSessionId changes nothing", async () => {
 		const { ports } = realDispatch();
-		const inc = await incident();
 		const sessions = JSON.stringify({
 			opencode: { acpSessionId: "ses_1", seenSeq: 5, receipts: 1, checkpoint: "chk-5", model: null, effort: null },
 		});
-		const t = await thread(inc.id, { harness: "opencode", acpSessionId: "ses_2", agentSessions: sessions });
+		const t = await thread({ harness: "opencode", acpSessionId: "ses_2", agentSessions: sessions });
 
 		await ports.recordSeen?.(t.id, {
 			harness: "opencode",
@@ -2609,12 +2320,11 @@ describe("DispatchService agent sessions recordSeen and recordAccepted (#1168)",
 
 	it("recordAccepted writes model and effort to row and entry only while harness is current; no-op otherwise", async () => {
 		const { ports } = realDispatch();
-		const inc = await incident();
 		const sessions = JSON.stringify({
 			opencode: { acpSessionId: "ses_1", seenSeq: 5, receipts: 1, checkpoint: "chk", model: null, effort: null },
 			codex: { acpSessionId: "ses_codex", seenSeq: 3, receipts: 1, checkpoint: "chk", model: null, effort: null },
 		});
-		const t = await thread(inc.id, {
+		const t = await thread({
 			harness: "opencode",
 			acpSessionId: "ses_1",
 			model: "initial-model",
@@ -2640,11 +2350,10 @@ describe("DispatchService agent sessions recordSeen and recordAccepted (#1168)",
 
 	it("two concurrent edits (for example recordSeen and recordAccepted fired together) both land", async () => {
 		const { ports } = realDispatch();
-		const inc = await incident();
 		const sessions = JSON.stringify({
 			opencode: { acpSessionId: "ses_1", seenSeq: 5, receipts: 1, checkpoint: "chk-5", model: null, effort: null },
 		});
-		const t = await thread(inc.id, {
+		const t = await thread({
 			harness: "opencode",
 			acpSessionId: "ses_1",
 			agentSessions: sessions,
@@ -2672,29 +2381,6 @@ describe("DispatchService agent sessions recordSeen and recordAccepted (#1168)",
 		expect(entry?.checkpoint).toBe("chk-15");
 		expect(entry?.model).toBe("concurrent-model");
 		expect(entry?.effort).toBe("medium");
-	});
-});
-
-describe("a run's timeline line for an incident deleted under it", () => {
-	it("is dropped without an error, and nothing is written", async () => {
-		const { TimelineService } = await import("../../modules/timeline/timeline.service.js");
-		const real = new TimelineService(prisma);
-		timeline.create.mockImplementationOnce(
-			((dto: Parameters<typeof real.create>[0]) => real.create(dto)) as never,
-		);
-		const { ports } = realDispatch();
-
-		await expect(
-			ports.createTimelineEntry({
-				incidentId: "a-deleted-incident",
-				type: "investigation_completed",
-				title: "Investigation stopped",
-				description: "The investigation was cancelled before it completed.",
-				source: "ai_worker",
-				metadata: { investigationId: "a-run" },
-			}),
-		).resolves.toBeUndefined();
-		expect(await prisma.timelineEntry.count({ where: { incidentId: "a-deleted-incident" } })).toBe(0);
 	});
 });
 

@@ -29,18 +29,6 @@ describe("RunWorkspacesController", () => {
 			settings: {} as any,
 			defaultLocation: "/default/worktrees",
 		})),
-		getService: vi.fn(async () => ({
-			serviceId: "svc-1",
-			override: {},
-			effective: {} as any,
-			inherited: [],
-		})),
-		setService: vi.fn(async () => ({
-			serviceId: "svc-1",
-			override: {},
-			effective: {} as any,
-			inherited: [],
-		})),
 		remove: vi.fn(async () => ({ removed: true, reason: "removed-by-user" })),
 		open: vi.fn(() => ({ opened: true })),
 		removals: vi.fn(async () => []),
@@ -56,24 +44,14 @@ describe("RunWorkspacesController", () => {
 
 	const getHandler = procs.get["~orpc"].handler;
 	const updateHandler = procs.update["~orpc"].handler;
-	const updateServiceHandler = procs.updateService["~orpc"].handler;
 	const removeHandler = procs.remove["~orpc"].handler;
 	const openHandler = procs.open["~orpc"].handler;
 
-	it("update, updateService, remove, open throw ORPCError FORBIDDEN when the request is not the host", async () => {
+	it("update, remove, open throw ORPCError FORBIDDEN when the request is not the host", async () => {
 		const nonHostReq = makeRequest(false);
 
 		await expect(
 			updateHandler({ input: {} as any, context: { request: nonHostReq } }),
-		).rejects.toMatchObject({
-			code: "FORBIDDEN",
-		});
-
-		await expect(
-			updateServiceHandler({
-				input: { serviceId: "svc-1", override: {} },
-				context: { request: nonHostReq },
-			}),
 		).rejects.toMatchObject({
 			code: "FORBIDDEN",
 		});

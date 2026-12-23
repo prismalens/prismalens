@@ -82,6 +82,7 @@ const FRAMES: [RegExp, string][] = [
 	[/^\/threads\/[^/?]+/, "thread-page"],
 	[/^\/threads/, "threads-page"],
 	[/^\/settings(\?|$)/, "settings-frame"],
+	[/^\/events/, "event-list"],
 	[/^\/welcome/, "welcome"],
 ];
 
@@ -207,23 +208,6 @@ export async function drag(page: Page, from: Locator, to: Locator) {
 	await page.mouse.up();
 }
 
-/** A reported run folds its work behind "Worked for …"; open it to read what the agent did. */
-export async function openWork(page: Page): Promise<void> {
-	const fold = page.getByTestId("worked-toggle");
-	await expect(
-		page
-			.getByTestId("transcript-report")
-			.or(page.getByTestId("transcript-end"))
-			.or(page.getByTestId("transcript-thinking"))
-			.first(),
-	).toBeVisible({ timeout: 15_000 });
-	if (
-		(await fold.count()) &&
-		(await fold.getAttribute("aria-expanded")) === "false"
-	)
-		await fold.click();
-}
-
 /**
  * The API's own origin for the stack serving `baseURL`. Host-only routes (#931) trust a request
  * whose Origin names the API; the dev stack's Vite proxy forwards another origin, built is one.
@@ -243,14 +227,19 @@ export function apiOriginOf(baseURL: string | undefined): string {
  */
 export async function asHostBrowser(page: Page, apiOrigin: string) {
 	const pattern = "**/api/projects/import/**";
-	const handler = async (route: Route) =>
-		route.fulfill({
-			response: await route.fetch({
-				headers: { ...route.request().headers(), origin: apiOrigin },
-			}),
+	let undone = false;
+	const handler = async (route: Route) => {
+		const response = await route.fetch({
+			headers: { ...route.request().headers(), origin: apiOrigin },
 		});
+		// Unrouting answers a call still out, such as a slow scan; a second answer throws.
+		if (!undone) await route.fulfill({ response });
+	};
 	await page.route(pattern, handler);
-	return () => page.unroute(pattern, handler);
+	return () => {
+		undone = true;
+		return page.unroute(pattern, handler);
+	};
 }
 
 /** Opts runs into the fake adapters on PATH again after Factory reset drops the opt-in with every setting. */

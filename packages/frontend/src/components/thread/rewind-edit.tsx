@@ -16,8 +16,6 @@ export interface TranscriptEdit {
 
 interface EditState {
 	edit: TranscriptEdit | undefined;
-	/** Messages before the report: Edit points to Fork instead. */
-	beforeReport: ReadonlySet<string>;
 	editing: { key: string; text: string } | null;
 	setEditing: (e: { key: string; text: string } | null) => void;
 }
@@ -29,18 +27,16 @@ const focusOnMount = (el: HTMLTextAreaElement | null) => el?.focus();
 
 export function EditProvider({
 	edit,
-	beforeReport,
 	children,
 }: {
 	edit: TranscriptEdit | undefined;
-	beforeReport: ReadonlySet<string>;
 	children: ReactNode;
 }) {
 	const [editing, setEditing] = useState<{ key: string; text: string } | null>(
 		null,
 	);
 	return (
-		<EditContext.Provider value={{ edit, beforeReport, editing, setEditing }}>
+		<EditContext.Provider value={{ edit, editing, setEditing }}>
 			{children}
 		</EditContext.Provider>
 	);
@@ -111,12 +107,10 @@ export function EditableMessage({
 				</form>
 			</li>
 		);
-	const block =
-		edit.block ?? (state.beforeReport.has(itemKey) ? "before-report" : null);
 	return (
 		<>
 			{children({
-				block,
+				block: edit.block,
 				run: () => state.setEditing({ key: itemKey, text }),
 			})}
 		</>

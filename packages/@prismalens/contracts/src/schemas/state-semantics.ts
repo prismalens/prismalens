@@ -3,16 +3,14 @@
 
 /**
  * What each enum value *means*, in one place, so the API and the UI agree on
- * which incidents are still open, which runs have ended, and how heavily a
+ * which runs have ended, and how heavily a
  * severity or priority weighs. Every table is exhaustive over its enum: adding
  * a value to a schema fails the build here until its meaning is declared.
  */
 
 import type {
-	AlertStatus,
 	EvidenceStatus,
 	HypothesisStatus,
-	IncidentStatus,
 	Priority,
 	RecommendationPriority,
 	Severity,
@@ -56,23 +54,6 @@ export const RECOMMENDATION_PRIORITY_WEIGHT: Record<
 	low: "low",
 };
 
-export const INCIDENT_STATUS_PHASE: Record<IncidentStatus, StatePhase> = {
-	triggered: "new",
-	investigating: "live",
-	identified: "live",
-	monitoring: "watch",
-	resolved: "done",
-	closed: "closed",
-};
-
-export const ALERT_STATUS_PHASE: Record<AlertStatus, StatePhase> = {
-	triggered: "new",
-	acknowledged: "live",
-	correlated: "live",
-	resolved: "done",
-	suppressed: "closed",
-};
-
 export const WORKFLOW_STATUS_PHASE: Record<WorkflowStatus, StatePhase> = {
 	pending: "watch",
 	running: "live",
@@ -106,24 +87,6 @@ function keysWhere<K extends string>(
 	return (Object.keys(table) as K[]).filter((k) => pick(table[k]));
 }
 
-/** Incident statuses that still want work: everything before resolved. */
-export const OPEN_INCIDENT_STATUSES: readonly IncidentStatus[] = keysWhere(
-	INCIDENT_STATUS_PHASE,
-	(p) => !ENDED_PHASES.has(p),
-);
-
-/** Incident statuses that have ended: resolved and closed. */
-export const ENDED_INCIDENT_STATUSES: readonly IncidentStatus[] = keysWhere(
-	INCIDENT_STATUS_PHASE,
-	(p) => ENDED_PHASES.has(p),
-);
-
-/** Alert statuses still in play: not resolved, not suppressed. */
-export const OPEN_ALERT_STATUSES: readonly AlertStatus[] = keysWhere(
-	ALERT_STATUS_PHASE,
-	(p) => !ENDED_PHASES.has(p),
-);
-
 /** Run statuses that will still change: pending and running. */
 export const LIVE_WORKFLOW_STATUSES: readonly WorkflowStatus[] = keysWhere(
 	WORKFLOW_STATUS_PHASE,
@@ -136,19 +99,6 @@ export const TERMINAL_WORKFLOW_STATUSES: readonly WorkflowStatus[] = keysWhere(
 	(p) => ENDED_PHASES.has(p),
 );
 
-/** An alert fires until it resolves or is suppressed; `correlated` still fires (walk f14). */
-export function isAlertFiring(status: string): status is AlertStatus {
-	return (OPEN_ALERT_STATUSES as readonly string[]).includes(status);
-}
-
-export function isIncidentOpen(status: string): status is IncidentStatus {
-	return (OPEN_INCIDENT_STATUSES as readonly string[]).includes(status);
-}
-
-export function isIncidentEnded(status: string): status is IncidentStatus {
-	return (ENDED_INCIDENT_STATUSES as readonly string[]).includes(status);
-}
-
 export function isWorkflowLive(status: string): status is WorkflowStatus {
 	return (LIVE_WORKFLOW_STATUSES as readonly string[]).includes(status);
 }
@@ -157,142 +107,8 @@ export function isWorkflowTerminal(status: string): status is WorkflowStatus {
 	return (TERMINAL_WORKFLOW_STATUSES as readonly string[]).includes(status);
 }
 
-/**
- * Which incident statuses admit each operator action. The API refuses the rest
- * with CONFLICT; the UI hides or greys the control for the same reason.
- */
-export type IncidentAction =
-	"acknowledge" | "investigate" | "resolve" | "reopen" | "close";
-
-export const INCIDENT_ACTION_FROM: Record<
-	IncidentAction,
-	readonly IncidentStatus[]
-> = {
-	acknowledge: ["triggered"],
-	// A resolved incident can be investigated again; its status stays (#743).
-	investigate: keysWhere(INCIDENT_STATUS_PHASE, () => true),
-	// The source's own ending (alerts cleared); no operator button writes it.
-	resolve: OPEN_INCIDENT_STATUSES,
-	// Only the operator's Resolve (stored `closed`) is undone by Reopen (R1a d4);
-	// on Alerts cleared there is nothing to reopen.
-	reopen: ["closed"],
-	// The operator's one step, shown as Resolve, from every open status and
-	// from Alerts cleared (R1a d2).
-	close: [...OPEN_INCIDENT_STATUSES, "resolved"],
-};
-
-/** The status each action writes; `investigate` leaves the status as it is. */
-export const INCIDENT_ACTION_WRITES: Partial<
-	Record<IncidentAction, IncidentStatus>
-> = {
-	acknowledge: "investigating",
-	resolve: "resolved",
-	reopen: "investigating",
-	close: "closed",
-};
-
-/**
- * The band's lifecycle actions, in the order its primary is picked (R1a d7).
- * `resolve` is the source's ending and has no button: its word is "Alerts cleared".
- */
-export const BAND_ACTIONS: readonly IncidentAction[] = [
-	"acknowledge",
-	"close",
-	"reopen",
-];
-
-export function canIncidentAction(
-	action: IncidentAction,
-	status: string,
-): boolean {
-	return (INCIDENT_ACTION_FROM[action] as readonly string[]).includes(status);
-}
-
-/**
- * Which statuses a generic update may move an incident *from*, per target.
- * Never backwards to triggered; out of closed only into investigating (a reopen).
- */
-export const INCIDENT_STATUS_SET_FROM: Record<
-	IncidentStatus,
-	readonly IncidentStatus[]
-> = {
-	triggered: [],
-	investigating: [
-		"triggered",
-		"identified",
-		"monitoring",
-		"resolved",
-		"closed",
-	],
-	identified: ["investigating", "monitoring"],
-	monitoring: ["investigating", "identified"],
-	resolved: INCIDENT_ACTION_FROM.resolve,
-	closed: INCIDENT_ACTION_FROM.close,
-};
-
-export function canSetIncidentStatus(from: string, to: string): boolean {
-	if (from === to) return true;
-	const allowed = INCIDENT_STATUS_SET_FROM[to as IncidentStatus];
-	return allowed !== undefined && (allowed as readonly string[]).includes(from);
-}
-
-/**
- * Why an incident wants a human right now, derived from data the list already
- * carries. The queue groups these first and the stats route counts them; both
- * read this one predicate so the number and the rows never disagree.
- */
-export type IncidentAttention =
-	| "unacknowledged"
-	| "awaiting_approval"
-	| "failed_run"
-	| "reopened"
-	| "awaiting_close";
-
-/** The order Needs you lists them in (study-v3 §3.1); Alerts cleared sits last, under "To wrap up". */
-export const INCIDENT_ATTENTIONS: readonly IncidentAttention[] = [
-	"unacknowledged",
-	"awaiting_approval",
-	"failed_run",
-	"reopened",
-	"awaiting_close",
-];
-
-/** Why an incident went back to work, and when (R1a d4); null on one never reopened. */
-export interface IncidentReopen {
-	reason?: string | null;
-	at?: string | Date | null;
-	/** When the incident's latest run started, if it has one. */
-	latestRunAt?: string | Date | null;
-}
-
 const time = (v: string | Date | null | undefined): number =>
 	v ? new Date(v).getTime() : Number.NaN;
-
-export function incidentAttention(
-	status: string,
-	latestRunStatus?: string | null,
-	reopen?: IncidentReopen | null,
-	/** A live run's agent is waiting on an Approve or Deny (#673 w21). */
-	awaitingApproval = false,
-): IncidentAttention | null {
-	if (awaitingApproval) return "awaiting_approval";
-	if (status === "resolved") return "awaiting_close";
-	if (!isIncidentOpen(status)) return null;
-	// A stopped run was the operator's choice; only a failure needs them (#743).
-	if (latestRunStatus === "failed") return "failed_run";
-	if (INCIDENT_STATUS_PHASE[status as IncidentStatus] === "new")
-		return "unacknowledged";
-	if (reopen?.reason === "operator") {
-		const ranSince = time(reopen.latestRunAt) >= time(reopen.at);
-		if (!ranSince) return "reopened";
-	}
-	return null;
-}
-
-/** The source refired inside the flap window and put the incident back (R1a d2). */
-export function isFlapReopen(reopen?: IncidentReopen | null): boolean {
-	return reopen?.reason === "flap";
-}
 
 /**
  * What a run is doing, in the run's own words (#743). Kept apart from the
@@ -325,57 +141,31 @@ export function isRunStateLive(state: RunState): boolean {
 }
 
 /** A run is a thread (#673): the alert workflow, or a chat a person's message started. */
-export const INVESTIGATION_KINDS = ["report", "chat"] as const;
+export const INVESTIGATION_KINDS = ["chat"] as const;
 export type InvestigationKind = (typeof INVESTIGATION_KINDS)[number];
 
 /** What a live turn owes (#673 w59): a report, or an answer. */
-export const LIVE_TURNS = ["report", "answer"] as const;
+export const LIVE_TURNS = ["answer"] as const;
 export type LiveTurn = (typeof LIVE_TURNS)[number];
 
 /**
  * Why a failed run ended: a restart cut it off, its provider limited it, its API account
- * blocked it, or the host had no disk left for its worktree (#1101).
+ * blocked it, the host had no disk left for its worktree (#1101), its worktree was deleted,
+ * or one of its repositories could not be opened.
  */
 export const RUN_END_REASONS = [
 	"interrupted",
 	"limited",
 	"blocked",
 	"disk_full",
+	"folder_gone",
+	"repo_failed",
 ] as const;
 export type RunEndReason = (typeof RUN_END_REASONS)[number];
 
 /** How a thread's last message ended (#673 w59). */
 export const TURN_OUTCOMES = ["answered", "stopped", "error"] as const;
 export type TurnOutcome = (typeof TURN_OUTCOMES)[number];
-
-/** A live row's turn; a row claimed before the column existed reads by its kind. */
-export function effectiveLiveTurn(row: {
-	kind?: string | null;
-	liveTurn?: string | null;
-}): LiveTurn {
-	if (row.liveTurn === "report" || row.liveTurn === "answer")
-		return row.liveTurn;
-	return row.kind === "chat" ? "answer" : "report";
-}
-
-/**
- * A thread `Investigate` can take on to its report in place: an investigation
- * that stopped or failed before writing one, whose session can be reopened.
- */
-export function continuableRun(row: {
-	kind?: string | null;
-	status: string;
-	hasReport?: boolean | null;
-	/** The session was kept and can be loaded again. */
-	sessionKept: boolean;
-}): boolean {
-	return (
-		row.sessionKept &&
-		(row.kind ?? "report") === "report" &&
-		(row.status === "cancelled" || row.status === "failed") &&
-		!row.hasReport
-	);
-}
 
 /**
  * The incident's live row: at most one by the admission rule (#673 w59). Old
@@ -421,7 +211,7 @@ export function latestRun<
 ): R | null {
 	let newest: R | null = null;
 	for (const run of incident.investigations ?? []) {
-		if (opts.kind && (run.kind ?? "report") !== opts.kind) continue;
+		if (opts.kind && (run.kind ?? "chat") !== opts.kind) continue;
 		if (!newest || time(run.createdAt) > time(newest.createdAt)) newest = run;
 	}
 	return newest;

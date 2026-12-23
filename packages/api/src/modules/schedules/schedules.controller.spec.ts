@@ -84,7 +84,6 @@ function state(over: Partial<Parameters<typeof decide>[0]> = {}) {
 		catchUpMinutes: 360,
 		repositoryId: null,
 		accessLevel: null,
-		report: true,
 		whenAsks: "decide" as const,
 		...over,
 	};

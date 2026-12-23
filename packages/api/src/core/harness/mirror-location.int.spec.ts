@@ -75,7 +75,6 @@ beforeEach(() => {
 		global: () => ({ ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "remove-unless-changed" } }),
 		override: () => undefined,
 		locations: () => [],
-		serviceIdOf: async () => null,
 		record: () => {},
 	});
 });

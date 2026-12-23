@@ -230,7 +230,7 @@ async function main(): Promise<void> {
 			data: events.slice(i, i + 500).map((e) => ({
 				investigationId: longId,
 				seq: e.seq,
-				branchId: "branchId" in e ? e.branchId : "__report__",
+				branchId: e.branchId,
 				event: JSON.stringify(e),
 			})),
 		});

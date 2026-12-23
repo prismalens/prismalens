@@ -3,7 +3,6 @@
 
 import type {
 	AttentionEvents,
-	AwayView,
 	ThreadRead,
 } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -146,27 +145,4 @@ describe("attention: read state, presence and the away view (#1101 categories 3 
 		expect(page.events.filter((e) => e.threadId === id).map((e) => e.kind)).toEqual(["finished", "finished"]);
 		expect(page.unread).toBe(new Set(page.events.map((e) => e.threadId)).size);
 	}, 2 * TWO_TURNS_TEST_MS);
-
-	it("a visible tab after a long gap opens a long away view since the last visit", async () => {
-		const prisma = await pl.prisma();
-		const lastSeen = new Date(Date.now() - 3 * 60 * 60_000);
-		await prisma.setting.upsert({
-			where: { key: "attention.activity" },
-			create: {
-				key: "attention.activity",
-				value: JSON.stringify({ lastActiveAt: lastSeen.toISOString(), awaySince: null, gapMs: 0 }),
-				type: "json",
-			},
-			update: {
-				value: JSON.stringify({ lastActiveAt: lastSeen.toISOString(), awaySince: null, gapMs: 0 }),
-			},
-		});
-		await pl.api("/attention/presence", {
-			method: "POST",
-			body: { threadId: null, visible: true },
-		});
-		const away = await pl.api<AwayView>("/attention/away");
-		expect(away.since).toBe(lastSeen.toISOString());
-		expect(away.long).toBe(true);
-	}, 30_000);
 });

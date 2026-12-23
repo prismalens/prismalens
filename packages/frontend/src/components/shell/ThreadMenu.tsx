@@ -63,7 +63,6 @@ export type MenuThread = Pick<
 	| "id"
 	| "title"
 	| "status"
-	| "incidentId"
 	| "scheduleId"
 	| "repositoryId"
 	| "settledAt"
@@ -79,8 +78,7 @@ export function disabledWhy(
 	t: MenuThread,
 	item: "fork" | "archive",
 ): string | null {
-	if (item === "fork")
-		return t.incidentId ? "Incident threads fork from their page" : null;
+	if (item === "fork") return null;
 	return isWorkflowLive(t.status) && !t.archivedAt
 		? "Stop the run first"
 		: null;
@@ -203,7 +201,7 @@ export function useThreadCtx(
 				}),
 		);
 	};
-	const standalone = !thread.incidentId && !thread.scheduleId;
+	const standalone = !thread.scheduleId;
 	const ctx: ThreadCtx = {
 		rename: done(() => (onRename ? onRename() : setRenaming(thread))),
 		nameAgain: done(() => {

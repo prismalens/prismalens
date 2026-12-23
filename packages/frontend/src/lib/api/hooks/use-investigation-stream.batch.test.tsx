@@ -267,42 +267,22 @@ describe("useInvestigationStream batching (#874)", () => {
 	});
 
 	describe("applyEvents pure function", () => {
-		it("sets completed after report, tracks latestText from agent_step, and keeps prev events in front", () => {
+		it("sets streaming on a batch, tracks latestText from agent_step, and keeps prev events in front", () => {
 			const prevEvents: CanonicalEvent[] = [
 				makeAgentStep(0, "Initial thought"),
 			];
 			const prevState = {
 				events: prevEvents,
-				status: "streaming" as const,
+				status: "connecting" as const,
 				latestText: "Initial thought",
 			};
 
-			const batch: CanonicalEvent[] = [
-				makeAgentStep(1, "Updated thinking"),
-				{
-					kind: "report",
-					runId: "00000000-0000-0000-0000-000000000001",
-					seq: 2,
-					ts: "2026-10-21T00:00:02Z",
-					report: {
-						summary: "Report summary",
-						rootCause: null,
-						rootCauseCategory: null,
-						hypotheses: [],
-						ruledOut: [],
-						coverage: {
-							queried: [],
-							notQueried: [],
-						},
-						nextSteps: [],
-					},
-				},
-			];
+			const batch: CanonicalEvent[] = [makeAgentStep(1, "Updated thinking")];
 
 			const nextState = applyEvents(prevState, batch);
 
 			expect(nextState.events).toEqual([...prevEvents, ...batch]);
-			expect(nextState.status).toBe("completed");
+			expect(nextState.status).toBe("streaming");
 			expect(nextState.latestText).toBe("Updated thinking");
 		});
 	});

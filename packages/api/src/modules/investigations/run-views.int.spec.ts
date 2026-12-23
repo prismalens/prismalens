@@ -61,7 +61,6 @@ function ws(head: string, compare?: RunComparison[]): RunWorkspace {
 				connectionId: null,
 				head,
 				branch: "main",
-				services: ["checkout"],
 			},
 		],
 		...(compare ? { compare } : {}),

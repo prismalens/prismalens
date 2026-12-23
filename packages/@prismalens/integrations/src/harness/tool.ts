@@ -20,12 +20,11 @@ export type HarnessEffect = ToolAccess;
 export type HarnessGroup = "core" | "knowledge" | "record";
 
 /**
- * Where a tool works (#1020): the thread subjects whose data it reads, and `owes: "report"`
- * for a report's own tools. A run's view is derived from this, so no offered tool always fails.
+ * Where a tool works (#1020): the thread subjects whose data it reads. A run's view is
+ * derived from this, so no offered tool always fails.
  */
 export interface HarnessServes {
 	subjects: readonly ThreadSubjectKind[];
-	owes?: "report";
 	/** Also served to any member of a thread tree, whatever its subject (#1024). */
 	tree?: true;
 	/** Only a run a person can answer: not one an alert or schedule started unwatched (#1024 spec B). */
@@ -39,10 +38,9 @@ export interface HarnessServes {
 /** Every subject: tools that need nothing but the run itself. */
 export const EVERY_SUBJECT: readonly ThreadSubjectKind[] = THREAD_SUBJECTS;
 
-/** What a run is: its subject and what it owes; unknown keeps every tool. */
+/** What a run is: its subject; unknown keeps every tool. */
 export interface HarnessScope {
 	subject?: ThreadSubjectKind;
-	owes?: "answer" | "report";
 	/** The run is a member of a thread tree (#1024). */
 	tree?: boolean;
 	/** False for a run nobody can answer; unknown keeps every tool. */
@@ -56,14 +54,13 @@ export interface HarnessScope {
 /** The tools a run's scope can use; replay reads recorded events, not this. */
 export function servedTo(
 	tools: readonly HarnessTool[],
-	{ subject, owes, tree, attended, agent, dock }: HarnessScope,
+	{ subject, tree, attended, agent, dock }: HarnessScope,
 ): readonly HarnessTool[] {
 	return tools.filter(
 		(t) =>
 			(!subject ||
 				t.serves.subjects.includes(subject) ||
 				(!!tree && !!t.serves.tree)) &&
-			(!owes || !t.serves.owes || t.serves.owes === owes) &&
 			(!t.serves.attended || attended !== false) &&
 			(!agent || !t.serves.notFor?.includes(agent)) &&
 			(!t.serves.dock || dock === true),

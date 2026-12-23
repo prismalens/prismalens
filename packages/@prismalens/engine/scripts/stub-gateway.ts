@@ -3,8 +3,7 @@
 
 /**
  * The API's gateway for the scripted-model runs (#848, #914): the API's own tool
- * declarations, views and MCP server over fixed data, behind the run's bearer, with a
- * real findings ledger. Tool search follows the agent's registry row, as a real run does;
+ * declarations, views and MCP server over fixed data, behind the run's bearer. Tool search follows the agent's registry row, as a real run does;
  * `PL_TOOL_SEARCH=on|off` overrides it to measure the other mode.
  */
 import { randomBytes } from "node:crypto";
@@ -13,7 +12,7 @@ import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
-import type { Artifact, RecordedFinding } from "@prismalens/contracts/schemas";
+import type { Artifact } from "@prismalens/contracts/schemas";
 import {
 	autoAllowed,
 	type HarnessCall,
@@ -24,11 +23,6 @@ import {
 	servedTo,
 } from "@prismalens/integrations/harness";
 import {
-	type EvidenceInput,
-	FindingsLedger,
-	type HypothesisInput,
-} from "../src/run/findings.js";
-import {
 	type GatewayCall,
 	type GatewayCallCount,
 	type GatewayEntry,
@@ -38,7 +32,6 @@ import {
 /** Words a row's fixture looks for in a tool's result to prove the real tool answered. */
 export const STUB_FACTS = {
 	threadSummary: "ScenarioPriorSummary",
-	threadCause: "ScenarioThreadCause",
 	team: "ScenarioTeamPlatform",
 	repo: "ScenarioRepo",
 	attachment: "ScenarioAttachment",
@@ -92,15 +85,10 @@ export async function startStubGateway(
 	let open = true;
 	const waiters = new Set<(ok: boolean) => void>();
 	const listeners = new Set<(c: GatewayCall) => void>();
-	const found = new Set<(f: RecordedFinding) => void>();
 	const published = new Set<(a: Artifact) => void>();
 	const pages: Artifact[] = [];
 	const counts = new Map<string, GatewayCallCount>();
 	const seen: HarnessCall[] = [];
-	const ledger = new FindingsLedger();
-	const tell = (f: RecordedFinding) => {
-		for (const l of [...found]) l(f);
-	};
 	const NOT_LIVE = {
 		error: "This run is not live, so nothing can be recorded on it",
 	};
@@ -110,7 +98,7 @@ export async function startStubGateway(
 				threads: [
 					{
 						id: STUB_THREAD,
-						kind: "report",
+						kind: "chat",
 						status: "completed",
 						startedAt: "2026-01-01T00:00:00.000Z",
 						finishedAt: "2026-01-01T00:05:00.000Z",
@@ -124,14 +112,15 @@ export async function startStubGateway(
 				threadId === STUB_THREAD
 					? {
 							id: STUB_THREAD,
-							kind: "report",
+							kind: "chat",
 							status: "completed",
-							report: {
-								summary: STUB_FACTS.threadSummary,
-								rootCause: STUB_FACTS.threadCause,
-								hypotheses: [],
-								nextSteps: [],
-								culprit: null,
+							answer: {
+								branchId: "main",
+								seq: 1,
+								text: STUB_FACTS.threadSummary,
+								truncated: false,
+								agent: "claude-code",
+								model: null,
 							},
 							steps: [],
 							error: null,
@@ -288,20 +277,6 @@ export async function startStubGateway(
 				return { id: artifact.id };
 			},
 		},
-		findings: {
-			recordEvidence: async (_run: string, input: EvidenceInput) => {
-				if (!open) return NOT_LIVE;
-				const r = ledger.addEvidence(input, null, new Date().toISOString());
-				if (!("error" in r)) tell({ type: "evidence", ...r });
-				return r;
-			},
-			recordHypothesis: async (_run: string, input: HypothesisInput) => {
-				if (!open) return NOT_LIVE;
-				const r = ledger.addHypothesis(input, new Date().toISOString());
-				if (!("error" in r)) tell({ type: "hypothesis", ...r });
-				return r;
-			},
-		},
 	});
 	// As the api leases an attended run of this agent; the dock is assumed, so the rows reach the ask tools' direct path (#1024 spec B).
 	const view = runView(
@@ -400,12 +375,6 @@ export async function startStubGateway(
 				return () => listeners.delete(listener);
 			},
 			calls: () => [...counts.values()].map((c) => ({ ...c })),
-			sawOutput: (toolCallId, text) => ledger.sawOutput(toolCallId, text),
-			onFinding: (listener) => {
-				found.add(listener);
-				return () => found.delete(listener);
-			},
-			findings: () => ledger.snapshot(),
 			closeRecording: () => {
 				open = false;
 			},

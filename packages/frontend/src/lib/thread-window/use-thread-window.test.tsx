@@ -144,7 +144,6 @@ describe("useThreadWindow", () => {
 			state: {
 				openAsks: [],
 				queue: [],
-				hypotheses: [],
 			},
 			landing: null,
 		};
@@ -204,7 +203,6 @@ describe("useThreadWindow", () => {
 			state: {
 				openAsks: [],
 				queue: [],
-				hypotheses: [],
 			},
 			landing: null,
 		};
@@ -243,7 +241,7 @@ describe("useThreadWindow", () => {
 				folded: [],
 				target: null,
 			},
-			state: { openAsks: [], queue: [], hypotheses: [] },
+			state: { openAsks: [], queue: [] },
 			landing: null,
 		});
 		const { result } = renderHook(() =>
@@ -306,7 +304,7 @@ describe("useThreadWindow", () => {
 				folded: [],
 				target: null,
 			},
-			state: { openAsks: [], queue: [], hypotheses: [] },
+			state: { openAsks: [], queue: [] },
 			landing: null,
 		});
 		await act(async () => {
@@ -366,7 +364,7 @@ describe("useThreadWindow", () => {
 				folded: [],
 				target: null,
 			},
-			state: { openAsks: [], queue: [], hypotheses: [] },
+			state: { openAsks: [], queue: [] },
 			landing: null,
 		};
 		mockedOpenWindow.mockResolvedValueOnce(minimalOpen);

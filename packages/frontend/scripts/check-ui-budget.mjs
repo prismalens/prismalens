@@ -4,12 +4,21 @@
 /**
  * Holds a design-matrix run to ui-budget.json: `node scripts/check-ui-budget.mjs <dir>`.
  * Exit 1 when a state's count rises (contrast fails, small targets, clipped text,
- * sideways scroll, window scroll, console errors, other axe findings, visible controls), or when the
+ * sideways scroll, window scroll, console errors, other axe findings, visible controls, row
+ * heights, titles that move, states with two looks on one page or between pages), when the details box's frame differs, or when the
  * facts shown twice on one screen pass the ratchet's `measure/facts` row (#1101).
  */
 import { readFileSync } from "node:fs";
 import { factCeiling, factRules, factTotal } from "./fact-repeats.mjs";
-import { heldOn, measures } from "./ui-measure.mjs";
+import {
+	boxFaults,
+	heldOn,
+	lookFaults,
+	measures,
+	SHAPE,
+	shapeFaults,
+	unmeasured,
+} from "./ui-measure.mjs";
 
 const dir = process.argv[2];
 if (!dir) {
@@ -34,16 +43,24 @@ for (const [state, m] of Object.entries(now)) {
 		continue;
 	}
 	for (const [field, value] of Object.entries(m))
-		if (value > (ceiling[field] ?? 0))
+		if (!SHAPE.includes(field) && value > (ceiling[field] ?? 0))
 			fails.push(`${state} ${field}: ${ceiling[field] ?? 0} -> ${value}`);
 }
 const missing = Object.keys(budget.states).filter((s) => !(s in now));
 if (missing.length) fails.push(`states not measured: ${missing.join(", ")}`);
-// Raising the row is an edit to registry.ratchet.tsv, the operator's call.
-const twice = factTotal(
-	JSON.parse(readFileSync(`${dir}/matrix.json`, "utf8")).report,
-	factRules("."),
+const { report } = JSON.parse(readFileSync(`${dir}/matrix.json`, "utf8"));
+const absent = unmeasured(report);
+if (absent.length)
+	fails.push(
+		`not measured: ${absent.join(", ")}; take the matrix again with pnpm ui:shots`,
+	);
+fails.push(
+	...shapeFaults(now, budget.shape),
+	...boxFaults(report),
+	...lookFaults(report),
 );
+// Raising the row is an edit to registry.ratchet.tsv, the operator's call.
+const twice = factTotal(report, factRules("."));
 const ceiling = factCeiling(readFileSync("registry.ratchet.tsv", "utf8"));
 if (twice > ceiling)
 	fails.push(

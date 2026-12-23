@@ -63,7 +63,6 @@ async function tool(threadId: string, name: string, args: Record<string, unknown
 	const gateway = await pl.gateway();
 	const lease = await gateway.lease(threadId, `prismalens-${threadId.slice(0, 8)}`, undefined, undefined, {
 		subject: "none",
-		owes: "answer",
 	});
 	const res = await gateway.serve(
 		threadId,

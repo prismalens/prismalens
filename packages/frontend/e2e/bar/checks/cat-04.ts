@@ -12,9 +12,6 @@ function makeThread(partial: Partial<AttentionThread> = {}): AttentionThread {
 		title: "Test",
 		kind: "chat",
 		startedBy: null,
-		incident: null,
-		cause: null,
-		nextCommand: null,
 		answer: null,
 		status: null,
 		error: null,
@@ -378,8 +375,7 @@ export default defineChecks([
 	},
 	{
 		item: "4.2",
-		async run({ page, open }) {
-			await open("/events", "events-page");
+		async run({ page }) {
 			const res = await page.request.get(
 				"/api/attention/events?filter=all&limit=200",
 			);
@@ -548,15 +544,11 @@ export default defineChecks([
 				);
 			const opened = new URL(page.url()).pathname;
 
-			await open("/events", "events-page");
-			const list = page.getByTestId("event-list");
-			await expect(list.getByRole("tab", { name: /Unread/i })).toBeVisible();
-			await expect(list.getByRole("tab", { name: /All/i })).toBeVisible();
 			await page.unrouteAll({ behavior: "ignoreErrors" });
 
 			return verdict(
 				fails,
-				`tab title "${title}"; 3 events showed ${shown} toast (in-app, no OS notification, ${armed.requests().length} delivery calls all focused, typing focus kept); Open on the group notice went to Home and on a single-event notice to ${opened.slice(0, 18)}, focus in main both times; event list has Unread and All`,
+				`tab title "${title}"; 3 events showed ${shown} toast (in-app, no OS notification, ${armed.requests().length} delivery calls all focused, typing focus kept); Open on the group notice went to Home and on a single-event notice to ${opened.slice(0, 18)}, focus in main both times`,
 			);
 		},
 	},

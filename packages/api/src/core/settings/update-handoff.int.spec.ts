@@ -70,6 +70,10 @@ function deps(health: (n: number) => string | null, exits = false) {
 			ran.push(argv);
 			return true;
 		},
+		task: async (action) => {
+			ran.push([action]);
+			return null;
+		},
 	};
 	return { d, launched, ran };
 }
@@ -147,6 +151,46 @@ describe("runHandoff", () => {
 		const { d, ran } = deps(() => null);
 		await runHandoff({ ...cfg, mode: "launchd" }, d);
 		expect(ran).toEqual([["launchctl", "kickstart", "-k", "gui/501/io.prismalens.server"]]);
+	});
+
+	it("under the Windows task it stops, then starts it after a rollback, and records a failed start", async () => {
+		writeFileSync(join(cfg.workspaceDir, "data", "backups", "prismalens.a-b.2000.db"), "before 0.6.0");
+		const { d, launched, ran } = deps(() => null);
+		const task = d.task;
+		const result = await runHandoff(
+			{ ...cfg, mode: "schtasks" },
+			{ ...d, task: async (action, c) => (await task(action, c)) ?? (action === "start" ? "schtasks /Run failed: denied" : null) },
+		);
+		expect(launched).toEqual([]);
+		expect(ran).toEqual([["stop"], ["start"]]);
+		expect(result.result).toBe("failed");
+		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("before 0.6.0");
+		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toBe(
+			`#!/bin/sh\nexec "${join(cfg.runtimeRoot, "0.5.1", "bin", "pl")}" "$@"\n`,
+		);
+		expect(result.reason).toMatch(/; schtasks \/Run failed: denied$/);
+		expect(readHandoffResult(cfg.workspaceDir)?.reason).toBe(result.reason);
+	});
+
+	it("under the Windows task a failed stop leaves the database and the new version in place, and starts nothing", async () => {
+		writeFileSync(join(cfg.workspaceDir, "data", "backups", "prismalens.a-b.2000.db"), "before 0.6.0");
+		const { d, launched, ran } = deps(() => null);
+		const task = d.task;
+		const result = await runHandoff(
+			{ ...cfg, mode: "schtasks" },
+			{ ...d, task: async (action, c) => (await task(action, c)) ?? "the supervisor (pid 7) didn't stop" },
+		);
+		expect(ran).toEqual([["stop"]]);
+		expect(launched).toEqual([]);
+		expect(result.result).toBe("failed");
+		expect(result.reason).toBe(
+			"0.6.0 didn't answer on http://127.0.0.1:3999/health within 5s; the supervisor (pid 7) didn't stop; the database and 0.6.0 were left in place",
+		);
+		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("migrated by 0.6.0");
+		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toBe(
+			`#!/bin/sh\nexec "${join(cfg.runtimeRoot, "0.6.0", "bin", "pl")}" "$@"\n`,
+		);
+		expect(readHandoffResult(cfg.workspaceDir)?.reason).toBe(result.reason);
 	});
 });
 

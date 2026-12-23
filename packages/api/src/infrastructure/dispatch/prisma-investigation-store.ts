@@ -23,11 +23,7 @@
  * directly to drain the same buffered tail before it resolves.
  */
 import type { AccessLevel } from "@prismalens/config/harness";
-import type {
-	CanonicalEvent,
-	InvestigationReport,
-	LiveTurn,
-} from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/contracts";
 import { isBlockedMode } from "@prismalens/contracts";
 import { classifyFailure, type InvestigationStore } from "@prismalens/engine";
 
@@ -58,7 +54,6 @@ const logger = new Logger({ context: "PrismaInvestigationStore" });
 
 export interface PrismaInvestigationStoreParams {
 	investigationId: string;
-	incidentId: string | null;
 	runId: string;
 	harness?: string;
 	/** Bound with `harness`: null is its external login (#1398). */
@@ -75,25 +70,12 @@ export interface PrismaInvestigationStoreParams {
 	/**
 	 * A follow-up (#747): the row only goes live, the timeline says resumed with
 	 * this note, and nothing is written at the end; the run settles the row.
-	 * `continuing` (R4.4): the end is written as a run's would be.
 	 */
-	resume?: { note: string; continuing?: boolean };
+	resume?: { note: string };
 	/** A chat (#673): its timeline says Chat, and its first turn finishes with no report. */
 	chat?: boolean;
 	/** Waits before each resend of a failed flush at the run's end. */
 	retryDelaysMs?: readonly number[];
-}
-
-/**
- * What a claimed job owes, read from its payload (#673 w59, OBJ-021): a
- * chat or an Ask answers, a first investigation or a `continue` reports.
- */
-export function payloadTurn(
-	params: Pick<PrismaInvestigationStoreParams, "chat" | "resume">,
-): LiveTurn {
-	if (params.chat) return "answer";
-	if (params.resume) return params.resume.continuing ? "report" : "answer";
-	return "report";
 }
 
 /** The store, plus whether its terminal write was refused (#673 w59). */
@@ -108,7 +90,6 @@ export function createPrismaInvestigationStore(
 	ports: RunPorts,
 	{
 		investigationId,
-		incidentId,
 		runId,
 		harness,
 		agentInstance,
@@ -203,18 +184,10 @@ export function createPrismaInvestigationStore(
 		delivered: () => delivered,
 
 		async create() {
-			const turn = payloadTurn({ chat, resume });
+			const turn = "answer" as const;
 			if (resume) {
 				await ports.followUpStatus(investigationId, { status: "running" });
 				await ports.initLiveTurn(investigationId, turn);
-				await ports.createTimelineEntry({
-					incidentId,
-					type: "investigation_started",
-					title: chat ? "Chat resumed" : "Investigation resumed",
-					description: resume.note,
-					source: "ai_worker",
-					metadata: { investigationId },
-				});
 				return;
 			}
 			await ports.updateStatus(investigationId, {
@@ -228,16 +201,6 @@ export function createPrismaInvestigationStore(
 				...(accessLevel ? { accessLevel } : {}),
 			});
 			await ports.initLiveTurn(investigationId, turn);
-			await ports.createTimelineEntry({
-				incidentId,
-				type: "investigation_started",
-				title: chat ? "Chat started" : "Agent started",
-				description: chat
-					? "The agent is answering your message."
-					: "The agent is reading the incident.",
-				source: "ai_worker",
-				metadata: { investigationId },
-			});
 		},
 
 		async append(event: CanonicalEvent) {
@@ -265,30 +228,13 @@ export function createPrismaInvestigationStore(
 			}
 		},
 
-		async finish(report: InvestigationReport | null) {
-			// Drain the durable record (incl. the buffered terminal `report` event)
-			// BEFORE the status write, then persist the result. writeResult ONLY on
-			// success — no "completed" timeline entry on success; only the started +
-			// failed entries.
+		async finish() {
+			// Drain the durable record BEFORE the status write.
 			await drainForEnd();
-			// A follow-up that never reached its agent is put back by the run (X1, #804 OBJ-026).
-			if (resume && !(resume.continuing && delivered)) return;
-			// A chat ends its turn with no report; the row completes all the same (#673).
-			if (!report) {
-				refused = !(await ports.writeResult(investigationId, {
-					status: "completed",
-					incidentId,
-				}));
-				return;
-			}
+			// A follow-up's end is written by the run (X1, #804 OBJ-026).
+			if (resume) return;
 			refused = !(await ports.writeResult(investigationId, {
 				status: "completed",
-				incidentId,
-				...(resume?.continuing ? { lastTurnOutcome: "answered" as const } : {}),
-				summary: report.summary,
-				rootCause: report.rootCause ?? undefined,
-				rootCauseCategory: report.rootCauseCategory ?? undefined,
-				report,
 			}));
 		},
 
@@ -304,24 +250,15 @@ export function createPrismaInvestigationStore(
 
 		async fail(error: string) {
 			await drainForEnd();
-			if (resume && !(resume.continuing && delivered)) return;
+			if (resume) return;
 			const applied = await ports.updateStatus(investigationId, {
 				status: "failed",
 				error,
-				...(resume?.continuing ? { lastTurnOutcome: "error" as const } : {}),
 				...stopReasonOf(error),
 			});
 			// A refused write (Stop asked for) leaves the end to the run (#673 w59).
 			refused = !applied;
 			if (!applied) return;
-			await ports.createTimelineEntry({
-				incidentId,
-				type: "investigation_completed",
-				title: chat ? "Chat error" : "Investigation failed",
-				description: error,
-				source: "ai_worker",
-				metadata: { investigationId, error },
-			});
 		},
 	};
 }

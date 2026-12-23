@@ -43,7 +43,7 @@ export interface AttachmentsData {
 
 /** Every subject a file can reach: a scheduled check takes no uploads, so it gets no file tools (#1024). */
 const FILE_SUBJECTS = {
-	subjects: ["incident", "project", "service", "none"],
+	subjects: ["project", "none"],
 } as const;
 
 type FileHead = { id: string; name: string; mimeType: string; size: number };

@@ -47,7 +47,6 @@ import {
 	type CustomModel,
 	customModelsOf,
 	DISPATCH_CONCURRENCY_DEFAULT,
-	ENDED_INCIDENT_STATUSES,
 	effectiveAccess,
 	HelperPlaceSchema,
 	InvestigationJobDataSchema,
@@ -73,6 +72,7 @@ import {
 	type OutgoingMessage,
 	reapLiveHarnesses,
 } from "@prismalens/engine";
+import { missingInstance } from "../../core/harness/agent-instance.service.js";
 import { AgentSetupService } from "../../core/harness/agent-setup.service.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { RepoSourceService } from "../../core/harness/repo-source.service.js";
@@ -91,7 +91,6 @@ import {
 	pickOf,
 } from "../../modules/integrations/git-credential.service.js";
 import { attachmentsDir } from "../../modules/investigations/attachments.service.js";
-import { ContextPackService } from "../../modules/investigations/context-pack.service.js";
 import type { InternalInvestigationResultDto } from "../../modules/investigations/dto/index.js";
 import {
 	type AgentSessions,
@@ -119,19 +118,14 @@ import {
 	RunWorkspacesService,
 } from "../../modules/run-workspaces/run-workspaces.service.js";
 import { endedNote } from "../../modules/threads/settled.js";
-import type { CreateTimelineEntryDto } from "../../modules/timeline/dto/index.js";
-import { TimelineService } from "../../modules/timeline/timeline.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import {
 	busyReason,
 	CheckoutUnreadable,
-	checkoutBusy,
 	checkoutRoot,
-	leasedBy,
 	releaseIfGone,
 	releaseLease,
 	sameCheckout,
-	takeLease,
 } from "./checkout-lease.js";
 import {
 	Dispatcher,
@@ -181,7 +175,6 @@ import {
 } from "./investigation-run.js";
 import {
 	type ClaimedJob,
-	type EnqueueJobInput,
 	FollowUpRefused,
 	type JobDelegate,
 	PrismaJobStore,
@@ -196,6 +189,13 @@ import {
 } from "./restart-recovery.js";
 import type { RequestedSecrets, RunPorts } from "./run-ports.js";
 import { sweepSecretFiles } from "./secret-files.js";
+import {
+	movedCheckout,
+	recordedCheckouts,
+	takeLeases,
+	worktreePorts,
+	worktreeRefusal,
+} from "./thread-worktrees.js";
 
 export type { InvestigationJobData };
 
@@ -227,7 +227,6 @@ const AGENT_KINDS = [
 	"agent_step",
 	"tool_result",
 	"permission_ask",
-	"report",
 	"branch_done",
 ] as const;
 
@@ -259,6 +258,8 @@ export interface FollowUpSession {
 	>;
 	/** With `setAside`: the cut turn whose `turn_set_aside` marker commits with the admission. */
 	setAsideTurn?: string;
+	/** Deleted worktrees the person chose to make again. */
+	recreate?: NonNullable<InvestigationJobData["resume"]>["recreate"];
 }
 
 /** A wake's admission found it already consumed; its transaction rolls back. */
@@ -281,7 +282,6 @@ const PRIORITY_ORDER: Record<string, number> = {
 function jobInput(data: InvestigationJobData) {
 	return {
 		investigationId: data.threadId,
-		incidentId: data.incidentId,
 		payload: JSON.stringify(data),
 		priority: PRIORITY_ORDER[data.priority ?? "normal"] ?? 3,
 	};
@@ -291,7 +291,7 @@ function jobInput(data: InvestigationJobData) {
 const RESTART_REASON = "API restarted while the run was in flight";
 const UNQUEUED_REASON = "PrismaLens restarted before the run was queued";
 const FOLLOW_UP_RESTART_REASON =
-	"PrismaLens stopped before the follow-up finished. The report is unchanged.";
+	"PrismaLens stopped before the follow-up finished.";
 
 /** The job payload's follow-up, or undefined for a first run or a payload that does not parse. */
 function jobResume(payload: string): InvestigationJobData["resume"] {
@@ -338,8 +338,6 @@ export function reopenRefusalCut(
 const NO_CUT = "Only an interrupted turn can be resumed.";
 const SKIP_NOTE =
 	"Your previous request failed at the model provider and was set aside; it is not part of this conversation. Reply in one line that you are ready.";
-const SKIP_REPORT_NOTE =
-	"Your previous request failed at the model provider and was set aside; it is not part of this conversation. Continue the investigation from your last step.";
 const SKIP_FIRST_PROMPT =
 	"Nothing came before this message to carry on with. Resume sends it again.";
 const SKIP_NOT_PROVIDER =
@@ -371,18 +369,15 @@ function fromTurnOf(payload: string): string | null {
 	return null;
 }
 
-/** An unlinked check's frozen subject and brief from its stored snapshot, for its follow-up job (#979). */
+/** An unlinked check's frozen subject from its stored snapshot, for its follow-up job (#979). */
 function serviceCheckOf(
 	snapshot: string | null,
-): Pick<InvestigationJobData, "scheduled" | "brief"> {
+): Pick<InvestigationJobData, "scheduled"> {
 	try {
-		const raw = JSON.parse(snapshot ?? "null") as { brief?: unknown } | null;
-		const scheduled = ScheduledRunSchema.safeParse(raw);
-		if (!scheduled.success) return {};
-		return {
-			scheduled: scheduled.data,
-			...(typeof raw?.brief === "string" ? { brief: raw.brief } : {}),
-		};
+		const scheduled = ScheduledRunSchema.safeParse(
+			JSON.parse(snapshot ?? "null"),
+		);
+		return scheduled.success ? { scheduled: scheduled.data } : {};
 	} catch {
 		return {};
 	}
@@ -393,8 +388,8 @@ function serviceCheckOf(
  * a model never gets here with one set: the selection refused it first
  * (`refuseModel`, #639 rec 4), and it never claims a `modelSource`.
  */
-/** PrismaLens started the run on its own (the trigger service's types); a person's is `manual` or none. */
-function startedByAlert(triggerType: string | null): boolean {
+/** PrismaLens started the run on its own (a schedule); a person's is `manual` or none. */
+function startedByPrismaLens(triggerType: string | null): boolean {
 	return !!triggerType && triggerType !== "manual";
 }
 
@@ -422,30 +417,16 @@ export function recoveryPayload(
 		harness: HarnessId;
 		agentInstance?: string | null;
 	},
-	turn: "report" | "answer",
 	restart: RestartRecovery,
-	sawEvidence = false,
 	ownSession = false,
-	briefPending = false,
 ): InvestigationJobData {
 	const { resume: prev, ...rest } = original;
-	// An answer is asked again in the agent's own words; a report turn carries on, or with a
-	// message a provider Resume sent again (#1334 L3-03).
-	const question =
-		turn === "answer"
-			? prev
-				? prev.text
-				: original.chat?.text
-			: // A `/report` stopped before its request reached the agent sends that request, every time.
-				briefPending
-				? original.brief
-				: prev?.restart && prev.text !== CONTINUE_TEXT
-					? prev.text
-					: undefined;
+	// The question is asked again in the agent's own words (#1334 L3-03).
+	const question = prev ? prev.text : original.chat?.text;
 	const said: OutgoingMessage =
 		question === undefined
 			? fromSystem(CONTINUE_TEXT)
-			: prev && !(turn === "report" && briefPending)
+			: prev
 				? jobMessage(prev)
 				: { text: question, origin: openingOrigin(original) };
 	// The note quotes the message, so an inline file's place in it no longer holds.
@@ -457,9 +438,6 @@ export function recoveryPayload(
 			text: said.text,
 			...senderOf(said),
 			mode: "queue",
-			kind: turn === "report" ? "continue" : "chat",
-			// Evidence from before the stop counts, or a report-only resume fails as "no tool ran" (#981).
-			...(turn === "report" ? { sawEvidence } : {}),
 			restore: prev?.restore ?? {
 				status: "failed",
 				completedAt: null,
@@ -480,7 +458,7 @@ export function recoveryPayload(
 			...(prev?.setAside && !ownSession ? { setAside: prev.setAside } : {}),
 			// The previous text keeps its identity, so its receipt names the wake it carried (#1179 D6).
 			// A first message has its attachments and context on `chat`, not `resume`.
-			...(turn === "answer" && !prev && original.chat
+			...(!prev && original.chat
 				? {
 						...(original.chat.attachments?.length
 							? { attachments: unplaced(original.chat.attachments) }
@@ -490,17 +468,7 @@ export function recoveryPayload(
 							: {}),
 					}
 				: {}),
-			...(turn === "report" && briefPending
-				? {
-						...(original.attachments?.length
-							? { attachments: unplaced(original.attachments) }
-							: {}),
-						...(original.briefContext
-							? { context: original.briefContext }
-							: {}),
-					}
-				: {}),
-			...(question !== undefined && prev && !(turn === "report" && briefPending)
+			...(question !== undefined && prev
 				? {
 						// The message whole: a fresh session has only this payload to read it from.
 						...(prev.attachments?.length
@@ -574,12 +542,10 @@ export class DispatchService
 		@Inject(EVENT_BUS) private readonly bus: EventBus,
 		private readonly streamRelay: StreamRelayService,
 		private readonly investigationsService: InvestigationsService,
-		private readonly timelineService: TimelineService,
 		private readonly harnessService: HarnessService,
 		private readonly repoSource: RepoSourceService,
 		private readonly prisma: PrismaService,
 		private readonly gitCredentials: GitCredentialService,
-		private readonly contextPackService: ContextPackService,
 		private readonly telemetry: TelemetryService,
 		@Optional() private readonly gateway?: GatewayService,
 		@Optional() private readonly runWorkspaces?: RunWorkspacesService,
@@ -611,7 +577,6 @@ export class DispatchService
 							workspace: investigation.workspace ?? null,
 							kind: investigation.kind,
 							stopRequestedAt: investigation.stopRequestedAt ?? null,
-							report: investigation.report ?? null,
 							usage: investigation.usage ?? null,
 							agentSessions: investigation.agentSessions ?? null,
 							accessLevel: investigation.accessLevel ?? null,
@@ -829,7 +794,6 @@ export class DispatchService
 					where: { id },
 					select: {
 						id: true,
-						incidentId: true,
 						scheduleId: true,
 						createdAt: true,
 					},
@@ -877,75 +841,12 @@ export class DispatchService
 				await this.reportStatus(id, dto.status);
 				return true;
 			},
-			createTimelineEntry: async (dto: CreateTimelineEntryDto) => {
-				// An incident deleted under the run (P2003) has no timeline left to write to.
-				await this.timelineService.create(dto).catch((e: unknown) => {
-					if (!isForeignKeyViolation(e)) throw e;
-				});
-			},
 			resolveHarness: (requested) => this.resolveHarness(requested),
 			startedOn: (id, harness) =>
 				this.bus.publish<string>(runAgentTopic(id), harness),
 			agentRuntime: (...args) => this.harnessService.runtimeFor(...args),
 			nameThread: (id, harness, first) => {
 				void this.threadNamer?.nameOnce(id, harness, first);
-			},
-			incidentRepos: async (incidentId) => {
-				const service = {
-					select: {
-						id: true,
-						name: true,
-						repositories: {
-							orderBy: [
-								{ isPrimary: "desc" as const },
-								{ createdAt: "asc" as const },
-							],
-							select: {
-								subPath: true,
-								repository: {
-									select: {
-										sourceKind: true,
-										url: true,
-										defaultBranch: true,
-										connectionId: true,
-									},
-								},
-							},
-						},
-					},
-				};
-				// The same set incidents.list shows: own service, then every alert's (#743).
-				const [incident, alerts] = await Promise.all([
-					this.prisma.incident.findUnique({
-						where: { id: incidentId },
-						select: { service },
-					}),
-					this.prisma.alert.findMany({
-						where: { incidentId, serviceId: { not: null } },
-						distinct: ["serviceId"],
-						orderBy: { createdAt: "asc" },
-						select: { service },
-					}),
-				]);
-				const services = new Map<
-					string,
-					NonNullable<NonNullable<typeof incident>["service"]>
-				>();
-				for (const s of [incident?.service, ...alerts.map((a) => a.service)])
-					if (s && !services.has(s.id)) services.set(s.id, s);
-				return [...services.values()].flatMap((s) =>
-					s.repositories.map((r) => ({
-						sourceKind:
-							r.repository.sourceKind === "folder"
-								? ("folder" as const)
-								: ("url" as const),
-						url: r.repository.url,
-						defaultBranch: r.repository.defaultBranch,
-						subPath: r.subPath,
-						connectionId: r.repository.connectionId,
-						serviceName: s.name,
-					})),
-				);
 			},
 			snapshotWith: async (ref, dest, signal, at, runId, onOutput) => {
 				signal?.throwIfAborted();
@@ -970,6 +871,7 @@ export class DispatchService
 									kind: ref.sourceKind,
 									source: ref.url,
 									defaultBranch: ref.defaultBranch,
+									...(ref.branch ? { branch: ref.branch } : {}),
 									credential: cred,
 								},
 								dest,
@@ -983,21 +885,8 @@ export class DispatchService
 				const { problem: _problem, ...run } = credential;
 				return { snap, credential: run };
 			},
-			getIncident: async (id) => {
-				const incident = await this.prisma.incident.findUnique({
-					where: { id },
-					include: {
-						alerts: { orderBy: { triggeredAt: "desc" } },
-						service: true,
-					},
-				});
-				return incident as unknown as Record<string, unknown> | null;
-			},
-			contextPack: (subject) =>
-				typeof subject === "string"
-					? this.contextPackService.assemble(subject)
-					: this.contextPackService.assembleForService(subject.serviceId),
 			...(this.gateway ? { gateway: this.gateway } : {}),
+			...worktreePorts(this.prisma),
 		};
 
 		this.dispatcher = new Dispatcher(
@@ -1364,7 +1253,7 @@ export class DispatchService
 			// be opened here: the buffer must exist before the run's first event.
 			this.streamRelay.attach(data.threadId);
 			this.logger.log(
-				`Enqueued investigation job ${jobId} for incident ${data.incidentId}`,
+				`Enqueued investigation job ${jobId} for thread ${data.threadId}`,
 			);
 			// Don't wait for the next tick to notice work that just arrived.
 			void this.dispatcher.tick();
@@ -1392,7 +1281,6 @@ export class DispatchService
 			where: { status: { in: [...LIVE_WORKFLOW_STATUSES] } },
 			select: {
 				id: true,
-				incidentId: true,
 				scheduleId: true,
 				kind: true,
 				stopRequestedAt: true,
@@ -1445,7 +1333,7 @@ export class DispatchService
 				),
 			);
 		}
-		// Old data can hold two live rows on one incident (or schedule): the newest keeps its claim.
+		// Old data can hold two live rows on one schedule: the newest keeps its claim.
 		const byScope = new Map<string, typeof rows>();
 		for (const row of waiting) {
 			const key = runScopeKey(row);
@@ -1770,9 +1658,7 @@ export class DispatchService
 		const row = await this.prisma.investigation.findUnique({
 			where: { id },
 			select: {
-				incidentId: true,
 				scheduleId: true,
-				serviceId: true,
 				repositoryId: true,
 				configSnapshot: true,
 				status: true,
@@ -1780,7 +1666,6 @@ export class DispatchService
 				error: true,
 				accessLevel: true,
 				kind: true,
-				report: true,
 				triggerType: true,
 				harness: true,
 				agentInstance: true,
@@ -1829,49 +1714,31 @@ export class DispatchService
 			throw new FollowUpRefused(
 				`${plan.preflight.problem} ${plan.preflight.fix}`,
 			);
-		if (kind === "continue") {
-			if (row.kind === "chat")
-				throw new FollowUpRefused(
-					"A chat has no report to continue to. Ask, or start a report in a new thread.",
-				);
-			if (row.report !== null)
-				throw new FollowUpRefused(
-					row.incidentId
-						? "This run has its report. Investigate again starts a new run."
-						: "This run has its report. Start another report in a new thread.",
-				);
-			if (row.status !== "cancelled" && row.status !== "failed")
-				throw new FollowUpRefused(
-					"Only a stopped or failed run can be continued.",
-				);
-		}
-		const checkout = await this.borrowedCheckout(id, row.repositoryId);
-		if (checkout) await this.freeCheckout(checkout);
+		const checkouts = await this.borrowedCheckouts(id, row.repositoryId);
+		if (!session.recreate) await this.requireWorktrees(id);
+		for (const path of checkouts) await this.freeCheckout(path);
 		const accessLevel =
-			!person && startedByAlert(row.triggerType)
+			!person && startedByPrismaLens(row.triggerType)
 				? (AccessLevelSchema.safeParse(row.accessLevel).data ?? "auto")
 				: (to.accessLevel ?? (await this.followUpLevel(row)));
-		const sawEvidence = kind === "continue" && (await this.hasToolResult(id));
 		const restore = {
-			status: row.status as WorkflowStatus,
+			// A thread whose folder was made again is not failed any more.
+			...(session.recreate
+				? { status: "completed" as const }
+				: { status: row.status as WorkflowStatus }),
 			completedAt: row.completedAt?.toISOString() ?? null,
 			// The admission clears the cut, so the cut's own "Not resumed" line goes with it.
-			error: row.error?.startsWith(NOT_RESUMED) ? null : row.error,
+			error:
+				session.recreate || row.error?.startsWith(NOT_RESUMED)
+					? null
+					: row.error,
 		};
 		const data: InvestigationJobData = {
-			incidentId: row.incidentId,
 			threadId: id,
-			// A person's message on an alert's or a schedule's thread: still no GitHub token (#1020 R41).
-			startedBy:
-				row.triggerType === "scheduled"
-					? "schedule"
-					: startedByAlert(row.triggerType)
-						? "alert"
-						: "person",
-			...(row.incidentId ? {} : serviceCheckOf(row.configSnapshot)),
-			...(row.incidentId || row.scheduleId
-				? {}
-				: { thread: await this.threadRunOf(row) }),
+			// A person's message on a schedule's thread: still no GitHub token (#1020 R41).
+			startedBy: startedByPrismaLens(row.triggerType) ? "schedule" : "person",
+			...serviceCheckOf(row.configSnapshot),
+			...(row.scheduleId ? {} : { thread: await this.threadRunOf(row) }),
 			...(accessLevel ? { accessLevel } : {}),
 			// A skip names the cut turn, so a second tab's skip reads as already resuming.
 			...(session.setAsideTurn
@@ -1884,9 +1751,6 @@ export class DispatchService
 				...senderOf(said),
 				mode,
 				restore,
-				// Explicit on every follow-up so its intent never depends on a default.
-				kind,
-				...(kind === "continue" ? { sawEvidence } : {}),
 				...(attachments.length ? { attachments } : {}),
 				...(context ? { context } : {}),
 				to: {
@@ -1903,6 +1767,7 @@ export class DispatchService
 				...(session.rewind ? { rewind: session.rewind } : {}),
 				...(session.setAside ? { setAside: session.setAside } : {}),
 				...(session.fresh ? { fresh: true } : {}),
+				...(session.recreate ? { recreate: session.recreate } : {}),
 				...(session.compact && !session.fresh
 					? { compact: session.compact }
 					: {}),
@@ -1919,6 +1784,8 @@ export class DispatchService
 		await this.store.waitForFinish(id);
 		const admitted = await this.prisma
 			.$transaction(async (tx) => {
+				const gone = await missingInstance(tx, plan.agentInstance);
+				if (gone) throw new FollowUpRefused(gone);
 				const other = sharesAdmission(row)
 					? await tx.investigation.findFirst({
 							where: {
@@ -1932,7 +1799,7 @@ export class DispatchService
 					: null;
 				if (row.repositoryId && (await folderBusy(tx, row.repositoryId, id)))
 					throw new FollowUpRefused(FOLDER_BUSY);
-				if (checkout) await this.leaseIn(tx, checkout, id);
+				await this.leaseIn(tx, checkouts, id);
 				if (other) {
 					const n = await tx.investigation.count({
 						where: {
@@ -1945,13 +1812,19 @@ export class DispatchService
 					);
 				}
 				const { count } = await tx.investigation.updateMany({
-					where: { id, status: row.status },
+					where: {
+						id,
+						status: row.status,
+						// A Stop that landed since has settled the missing folder.
+						...(session.recreate ? { endReason: "folder_gone" } : {}),
+					},
 					data: {
 						status: "pending",
 						completedAt: null,
 						error: null,
+						...(session.recreate ? { endReason: null } : {}),
 						stopRequestedAt: null,
-						liveTurn: kind === "continue" ? "report" : "answer",
+						liveTurn: "answer",
 						...(noted ? { endedNote: null } : {}),
 						// A new message supersedes a cut turn: a later Resume of it is stale (#1334 L3).
 						cutTurnId: null,
@@ -2019,7 +1892,6 @@ export class DispatchService
 				}
 				await new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue({
 					investigationId: id,
-					incidentId: row.incidentId,
 					payload: JSON.stringify(data),
 					priority: PRIORITY_ORDER.normal ?? 3,
 				});
@@ -2036,15 +1908,26 @@ export class DispatchService
 	}
 
 	/**
-	 * The user's checkout this thread works in (#1024), or null for any other thread. Throws
-	 * CheckoutGone when it no longer resolves to the path the thread borrowed.
+	 * The user's checkouts this thread works in (#1024), none for any other thread. Throws
+	 * CheckoutGone when one no longer resolves to the path the thread borrowed.
 	 */
-	async borrowedCheckout(
+	async borrowedCheckouts(
 		id: string,
 		repositoryId: string | null,
-	): Promise<string | null> {
-		const recorded = await this.recordedCheckout(id);
-		if (!recorded) return null;
+	): Promise<string[]> {
+		const paths = await this.recordedCheckouts(id);
+		const [recorded] = paths;
+		if (!recorded) return [];
+		// A thread that opened a project's repositories borrowed theirs, never the project's own folder.
+		if (await this.prisma.threadRoot.count({ where: { threadId: id } })) {
+			const moved = await movedCheckout(paths).catch((e: unknown) => {
+				if (e instanceof CheckoutUnreadable)
+					throw new FollowUpRefused(e.message);
+				throw e;
+			});
+			if (moved) throw new CheckoutGone(checkoutGoneReason(moved));
+			return paths;
+		}
 		const repo = repositoryId
 			? await this.prisma.repository.findUnique({
 					where: { id: repositoryId },
@@ -2061,26 +1944,33 @@ export class DispatchService
 			: null;
 		if (!now || !sameCheckout(now, recorded))
 			throw new CheckoutGone(checkoutGoneReason(recorded));
-		return recorded;
+		return paths;
 	}
 
-	/** The checkout path the thread borrowed (#1024): from its workspace, else its first turn's lease. */
-	async recordedCheckout(id: string): Promise<string | null> {
-		const inv = await this.prisma.investigation.findUnique({
-			where: { id },
-			select: { workspace: true },
-		});
-		let ws: RunWorkspace | undefined;
+	/** Refuses a turn whose worktree was deleted, or is on a drive that does not answer. */
+	private async requireWorktrees(id: string): Promise<void> {
+		const refusal = await worktreeRefusal(this.prisma, id);
+		if (refusal?.gone) throw new CheckoutGone(refusal.message);
+		if (refusal) throw new FollowUpRefused(refusal.message);
+	}
+
+	/** A turn put back as completed is Blocked again if a folder it was to make is still missing. */
+	private async noteMissingWorktrees(
+		id: string,
+		recovering = false,
+	): Promise<void> {
 		try {
-			ws = inv?.workspace
-				? RunWorkspaceSchema.safeParse(JSON.parse(inv.workspace)).data
-				: undefined;
-		} catch {
-			ws = undefined;
+			const refusal = await worktreeRefusal(this.prisma, id);
+			if (recovering && refusal && !refusal.gone)
+				await worktreePorts(this.prisma).worktreeGone(id, refusal.message);
+		} catch (e) {
+			this.logger.warn(`Could not look for the thread's worktrees: ${e}`);
 		}
-		if (ws)
-			return ws.layout === "in_place" ? (ws.borrowed?.path ?? null) : null;
-		return leasedBy(this.prisma, id);
+	}
+
+	/** The checkouts the thread borrowed (#1024): from its workspace, else its first turn's leases. */
+	recordedCheckouts(id: string): Promise<string[]> {
+		return recordedCheckouts(this.prisma, id);
 	}
 
 	/**
@@ -2143,22 +2033,20 @@ export class DispatchService
 		);
 	}
 
-	/** Takes the checkout's lease again for this thread, or refuses while another run holds it. */
+	/** Takes the checkouts' leases again for this thread, or refuses while another run holds one. */
 	private async leaseIn(
-		tx: Parameters<typeof checkoutBusy>[0],
-		checkout: string,
+		tx: Parameters<typeof takeLeases>[0],
+		checkouts: readonly string[],
 		id: string,
 	): Promise<void> {
-		if (await checkoutBusy(tx, checkout, id))
-			throw new FollowUpRefused(await busyReason(tx, checkout, id));
-		await takeLease(tx, checkout, id);
+		const busy = await takeLeases(tx, checkouts, id);
+		if (busy) throw new FollowUpRefused(await busyReason(tx, busy, id));
 	}
 
-	/** A project, service or no-subject thread's subject and code as they stand now (#1020). */
+	/** A project or no-subject thread's subject and code as they stand now (#1020). */
 	async threadRunOf(
 		row: {
 			repositoryId: string | null;
-			serviceId: string | null;
 			helperPlace?: string | null;
 		},
 		db: PrismaService | Prisma.TransactionClient = this.prisma,
@@ -2181,7 +2069,6 @@ export class DispatchService
 				connectionId: string | null;
 			},
 			subPath: string | null,
-			serviceName: string,
 		) => ({
 			sourceKind:
 				r.sourceKind === "folder" ? ("folder" as const) : ("url" as const),
@@ -2189,7 +2076,6 @@ export class DispatchService
 			defaultBranch: r.defaultBranch,
 			subPath,
 			connectionId: r.connectionId,
-			serviceName,
 		});
 		if (row.repositoryId) {
 			const repo = await db.repository.findUnique({
@@ -2202,44 +2088,20 @@ export class DispatchService
 				return {
 					subject: "project",
 					repositoryId: row.repositoryId,
-					serviceId: null,
 					name,
 					repos: [
 						{
-							...ref(repo, repo.subPath, name),
+							...ref(repo, repo.subPath),
 							...(repo.plain ? { plain: true } : {}),
 						},
 					],
 				};
 			}
 		}
-		if (row.serviceId) {
-			const service = await db.service.findUnique({
-				where: { id: row.serviceId },
-				select: {
-					name: true,
-					repositories: {
-						orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
-						select: { subPath: true, repository: { select: repoFields } },
-					},
-				},
-			});
-			if (service)
-				return {
-					subject: "service",
-					repositoryId: null,
-					serviceId: row.serviceId,
-					name: service.name,
-					repos: service.repositories.map((r) =>
-						ref(r.repository, r.subPath, service.name),
-					),
-				};
-		}
 		const place = HelperPlaceSchema.safeParse(row.helperPlace).data;
 		return {
 			subject: "none",
 			repositoryId: null,
-			serviceId: null,
 			name: null,
 			repos: [],
 			...(place ? { place } : {}),
@@ -2248,7 +2110,7 @@ export class DispatchService
 
 	/**
 	 * The run keeps the level it asked for; a row from before levels keeps the session's mode (#673 w21).
-	 * A person's follow-up on an alert-started run takes the person's level, not its Auto (#818).
+	 * A person's follow-up on a schedule's run takes the person's level, not its Auto (#818).
 	 */
 	async followUpLevel(row: {
 		triggerType: string | null;
@@ -2256,13 +2118,13 @@ export class DispatchService
 		agentInstance?: string | null;
 		accessLevel: string | null;
 	}): Promise<AccessLevel | undefined> {
-		const alertHarness =
-			startedByAlert(row.triggerType) &&
+		const unattendedHarness =
+			startedByPrismaLens(row.triggerType) &&
 			HARNESS_IDS.find((h) => h === row.harness);
-		return alertHarness
+		return unattendedHarness
 			? (
 					await this.harnessService.effectiveChoice(
-						alertHarness,
+						unattendedHarness,
 						false,
 						row.agentInstance,
 					)
@@ -2501,16 +2363,6 @@ export class DispatchService
 			contained.set(id, gone);
 			if (!gone) keep.add(id);
 		}
-		// A run a restart left for the operator keeps its files until its incident ends, whatever its retention (#981 OBJ-019).
-		const interrupted = await this.prisma.investigation.findMany({
-			where: {
-				endReason: "interrupted",
-				status: { notIn: [...LIVE_WORKFLOW_STATUSES] },
-				incident: { status: { notIn: [...ENDED_INCIDENT_STATUSES] } },
-			},
-			select: { id: true },
-		});
-		for (const { id } of interrupted) keep.add(id);
 		const prev = this.lifecycle?.lastRestart()?.previous ?? null;
 		const last = await this.restartSummary().catch(() => null);
 		const bootLoop =
@@ -2593,38 +2445,6 @@ export class DispatchService
 		return prompted > 0;
 	}
 
-	/** A `/report` whose request never reached the agent: no prompt was sent (`turn_input`), whatever the transcript holds. */
-	private async briefPending(
-		id: string,
-		original: InvestigationJobData,
-	): Promise<boolean> {
-		if (
-			original.kind !== "report" ||
-			!original.thread ||
-			(!original.brief?.trim() && !original.attachments?.length)
-		)
-			return false;
-		return (
-			(await this.prisma.investigationEvent.count({
-				where: {
-					investigationId: id,
-					event: { contains: '"kind":"turn_input"' },
-				},
-			})) === 0
-		);
-	}
-
-	private async hasToolResult(id: string): Promise<boolean> {
-		return (
-			(await this.prisma.investigationEvent.count({
-				where: {
-					investigationId: id,
-					event: { contains: '"kind":"tool_result"' },
-				},
-			})) > 0
-		);
-	}
-
 	/**
 	 * When the run's agent last did something: its newest step, tool result, ask or
 	 * report. PrismaLens's own lines (a restart message, a refusal) never count; with
@@ -2702,7 +2522,6 @@ export class DispatchService
 		const data = recoveryPayload(
 			original,
 			plan,
-			turn,
 			{
 				attempt: (prior?.attempt ?? 0) + 1,
 				// A crash's last heartbeat can be a minute early; the run's own last event bounds the stop (#981).
@@ -2712,18 +2531,9 @@ export class DispatchService
 				lastActivityAt: lastActivityAt.toISOString(),
 				by: "auto",
 			},
-			await this.hasToolResult(id),
 			await this.ownSession(id),
-			await this.briefPending(id, original),
 		);
-		const admitted = await this.rearm(
-			id,
-			inv.incidentId,
-			turn,
-			data,
-			boot.now,
-			"live",
-		);
+		const admitted = await this.rearm(id, turn, data, boot.now, "live");
 		if (!admitted) return "it changed while PrismaLens was starting.";
 		boot.keep.add(id);
 		boot.resumed.push(id);
@@ -2736,7 +2546,6 @@ export class DispatchService
 		const inv = await this.prisma.investigation.findUnique({
 			where: { id },
 			select: {
-				incidentId: true,
 				kind: true,
 				harness: true,
 				agentInstance: true,
@@ -2756,13 +2565,7 @@ export class DispatchService
 		const parsed = InvestigationJobDataSchema.safeParse(safeJson(job.payload));
 		if (!parsed.success) return null;
 		const original = parsed.data;
-		const turn: "report" | "answer" = original.resume
-			? original.resume.kind === "continue"
-				? "report"
-				: "answer"
-			: inv.kind === "chat"
-				? "answer"
-				: "report";
+		const turn = "answer" as const;
 		return { inv, job, original, turn };
 	}
 
@@ -2773,10 +2576,7 @@ export class DispatchService
 			where: {
 				investigationId: id,
 				createdAt: { gte: since },
-				OR: [
-					{ event: { contains: '"kind":"report"' } },
-					{ event: { contains: '"kind":"branch_done"' } },
-				],
+				event: { contains: '"kind":"branch_done"' },
 			},
 		});
 		return ends > 0;
@@ -2788,21 +2588,19 @@ export class DispatchService
 	 */
 	private async rearm(
 		id: string,
-		incidentId: EnqueueJobInput["incidentId"],
-		turn: "report" | "answer",
+		turn: "answer",
 		data: InvestigationJobData,
 		runAt: Date,
 		from: "live" | { cut: string },
 	): Promise<boolean> {
 		return this.withAdmission(id, () =>
-			this.rearmHeld(id, incidentId, turn, data, runAt, from),
+			this.rearmHeld(id, turn, data, runAt, from),
 		);
 	}
 
 	private async rearmHeld(
 		id: string,
-		incidentId: EnqueueJobInput["incidentId"],
-		turn: "report" | "answer",
+		turn: "answer",
 		data: InvestigationJobData,
 		runAt: Date,
 		from: "live" | { cut: string },
@@ -2820,8 +2618,9 @@ export class DispatchService
 			select: { repositoryId: true },
 		});
 		if (!current) return false;
-		const checkout = await this.borrowedCheckout(id, current.repositoryId);
-		if (checkout) await this.freeCheckout(checkout);
+		const checkouts = await this.borrowedCheckouts(id, current.repositoryId);
+		await this.requireWorktrees(id);
+		for (const path of checkouts) await this.freeCheckout(path);
 		await this.store.waitForFinish(id);
 		return this.prisma.$transaction(async (tx) => {
 			const own = await tx.investigation.findUnique({
@@ -2829,13 +2628,21 @@ export class DispatchService
 				select: {
 					id: true,
 					repositoryId: true,
-					incidentId: true,
 					scheduleId: true,
+					agentInstance: true,
 				},
 			});
+			const to = data.resume?.to;
+			const gone = await missingInstance(
+				tx,
+				to?.harness || to?.agentInstance
+					? to.agentInstance
+					: own?.agentInstance,
+			);
+			if (gone) throw new FollowUpRefused(gone);
 			if (own?.repositoryId && (await folderBusy(tx, own.repositoryId, id)))
 				throw new FollowUpRefused(FOLDER_BUSY);
-			// A cut on an ended row admits like a new message: one live run per incident or schedule.
+			// A cut on an ended row admits like a new message: one live run per schedule.
 			if (from !== "live" && own && sharesAdmission(own)) {
 				const other = await tx.investigation.findFirst({
 					where: {
@@ -2870,7 +2677,7 @@ export class DispatchService
 			});
 			if (count === 0) return false;
 			// After the compare-and-set, so a refused Resume commits no lease.
-			if (checkout) await this.leaseIn(tx, checkout, id);
+			await this.leaseIn(tx, checkouts, id);
 			// A scheduled job stays one, so it still counts against the scheduled slot.
 			const prev = await tx.job.findUnique({
 				where: { investigationId: id },
@@ -2879,7 +2686,6 @@ export class DispatchService
 			const scheduled = prev?.kind === SCHEDULED_KIND;
 			await new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue({
 				investigationId: id,
-				incidentId,
 				payload: JSON.stringify(data),
 				priority: scheduled
 					? prev.priority
@@ -3050,6 +2856,8 @@ export class DispatchService
 				tx.job as unknown as JobDelegate,
 			).cancelIfPending(id);
 		});
+		// A cut-off recovery may have left its folder still missing.
+		if (!failed) await this.noteMissingWorktrees(id);
 		try {
 			const seq = (await this.investigationsService.lastEventSeq(id)) + 1;
 			await this.investigationsService.appendEvents(
@@ -3072,19 +2880,13 @@ export class DispatchService
 		const ids = [...boot.resumed, ...boot.skipped.map((s) => s.id)];
 		const rows = await this.prisma.investigation.findMany({
 			where: { id: { in: ids } },
-			select: {
-				id: true,
-				incidentId: true,
-				incident: { select: { number: true, title: true } },
-			},
+			select: { id: true, title: true },
 		});
 		const ref = (id: string) => {
 			const r = rows.find((x) => x.id === id);
 			return {
 				investigationId: id,
-				incidentId: r?.incidentId ?? null,
-				incidentNumber: r?.incident?.number ?? null,
-				title: r?.incident?.title ?? "",
+				title: r?.title ?? "",
 			};
 		};
 		const summary: NonNullable<RestartSummary> = {
@@ -3221,7 +3023,6 @@ export class DispatchService
 		const data = recoveryPayload(
 			original,
 			plan,
-			turn,
 			{
 				attempt:
 					how.attempt === "next"
@@ -3232,9 +3033,7 @@ export class DispatchService
 				by: how.by,
 				...(how.cause !== "restart" ? { cause: how.cause } : {}),
 			},
-			await this.hasToolResult(id),
 			await this.ownSession(id),
-			await this.briefPending(id, original),
 		);
 		// A later refused prompt goes again as it was sent; after a tool ran, a note carries on
 		// without it, since the prompt may have taken effect (#1334 OBJ-013).
@@ -3279,9 +3078,7 @@ export class DispatchService
 		}
 		// A fresh id, so a later cut of it never matches a stale tab; `from` tells a duplicate click.
 		data.turn = { id: randomUUID(), retries: 0, from: turnId };
-		if (
-			!(await this.rearm(id, inv.incidentId, turn, data, now, { cut: turnId }))
-		)
+		if (!(await this.rearm(id, turn, data, now, { cut: turnId })))
 			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		this.streamRelay.attach(id);
 		void this.dispatcher.tick();
@@ -3380,14 +3177,7 @@ export class DispatchService
 				turn: { ...original.turn, id: turnId, retries: retries + 1 },
 			};
 			if (
-				await this.rearm(
-					id,
-					found.inv.incidentId,
-					found.turn,
-					data,
-					clock.date(),
-					{ cut: turnId },
-				)
+				await this.rearm(id, found.turn, data, clock.date(), { cut: turnId })
 			) {
 				this.streamRelay.attach(id);
 				void this.dispatcher.tick();
@@ -3416,7 +3206,7 @@ export class DispatchService
 			const found = await this.recoverable(id);
 			if (found?.inv.cutTurnId !== turnId)
 				throw new FollowUpRefused(await this.cutRefusal(id, turnId));
-			const { inv, turn } = found;
+			const { inv } = found;
 			const refused = await this.refusedPrompt(id);
 			const through = refused?.events.at(-1);
 			if (!refused || !through) throw new FollowUpRefused(NO_CUT);
@@ -3430,9 +3220,9 @@ export class DispatchService
 			// The marker commits with the admission (`setAsideTurn`): every later seed leaves the range out.
 			const ok = await this.admitHeld(
 				id,
-				fromSystem(turn === "report" ? SKIP_REPORT_NOTE : SKIP_NOTE),
+				fromSystem(SKIP_NOTE),
 				"queue",
-				turn === "report" ? "continue" : "chat",
+				"chat",
 				[],
 				{},
 				undefined,
@@ -3627,14 +3417,7 @@ export class DispatchService
 			turn: { id: randomUUID(), retries: 0, from: turnId },
 		};
 		if (
-			!(await this.rearm(
-				id,
-				found.inv.incidentId,
-				found.turn,
-				data,
-				clock.date(),
-				{ cut: turnId },
-			))
+			!(await this.rearm(id, found.turn, data, clock.date(), { cut: turnId }))
 		)
 			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		this.streamRelay.attach(id);
@@ -3851,6 +3634,7 @@ export class DispatchService
 			{ stopped: true },
 		);
 		if (!applied) return true;
+		if (resume.recreate) await this.noteMissingWorktrees(investigationId, true);
 		// The conversation line is best-effort; the standing is written first (#804 OBJ-031).
 		try {
 			const seq =

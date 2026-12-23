@@ -1,30 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, InvestigationReport } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/contracts";
 import { Logger } from "@prismalens/logger";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CreateTimelineEntryDto } from "../../modules/timeline/dto/index.js";
 import { createPrismaInvestigationStore } from "./prisma-investigation-store.js";
 import type { RunPorts } from "./run-ports.js";
 import { onFakeTime } from "../../../test/support/fake-time.js";
 
 const INVESTIGATION_ID = "11111111-1111-4111-8111-111111111111";
-const INCIDENT_ID = "22222222-2222-4222-8222-222222222222";
 const RUN_ID = "33333333-3333-4333-8333-333333333333";
 
 /** At least the store's flush window, the next tick since the agent.runaway intake fix (#1101). */
 const FLUSH_INTERVAL_MS = 1_000;
-
-const REPORT: InvestigationReport = {
-	summary: "summary",
-	rootCause: null,
-	rootCauseCategory: null,
-	hypotheses: [],
-	ruledOut: [],
-	coverage: { queried: [], notQueried: [] },
-	nextSteps: [],
-};
 
 /** A minimal canonical event — the store only buffers/forwards it. */
 function evt(seq: number, branchId = "branch-1"): CanonicalEvent {
@@ -60,19 +48,15 @@ function makePorts(
 		markAwaitingApproval: vi.fn(async () => {}),
 		newerRun: vi.fn(async () => null),
 		writeResult: vi.fn(async () => true),
-		createTimelineEntry: vi.fn(async (_dto: CreateTimelineEntryDto) => {}),
 		recordLostEvents: vi.fn(async () => {}),
 		agentRuntime: vi.fn(async () => ({ env: {}, note: null })),
 		resolveHarness: vi.fn(async () => ({
 			selection: { runnable: true as const, harness: "opencode" as const, auto: true },
 		})),
-		getIncident: vi.fn(async () => null),
-		incidentRepos: vi.fn(async () => []),
 		snapshotWith: vi.fn(async () => ({
 			snap: { path: "/app-data/repos/clone", head: "abc123def456", branch: "main" as const },
 			credential: { source: "none" as const, label: "public", via: "none" },
 		})),
-		contextPack: vi.fn(async () => null),
 		...overrides,
 	};
 }
@@ -85,7 +69,6 @@ function makeStore(
 	const ports = makePorts(appendEvents, portOverrides);
 	const store = createPrismaInvestigationStore(ports, {
 		investigationId: INVESTIGATION_ID,
-		incidentId: INCIDENT_ID,
 		runId: RUN_ID,
 		...(retryDelaysMs && { retryDelaysMs }),
 	});
@@ -158,7 +141,7 @@ describe("createPrismaInvestigationStore — batched durable append", () => {
 
 		await store.append(evt(1));
 		await store.append(evt(2));
-		await store.finish(REPORT);
+		await store.finish();
 
 		expect(appendEvents).toHaveBeenCalledTimes(1);
 		expect(appendEvents.mock.calls[0][1]).toHaveLength(2);
@@ -169,27 +152,10 @@ describe("createPrismaInvestigationStore — batched durable append", () => {
 		);
 	});
 
-	it("keeps the command on the report option", async () => {
-		const writeResult = vi.fn(async (_id: string, _dto: unknown) => true);
-		const { store } = makeStore(vi.fn(async () => {}), { writeResult });
-		await store.finish({
-			...REPORT,
-			nextSteps: [
-				{ title: "Roll back", detail: "v1.41", kind: "stop-impact", command: "kubectl rollout undo deploy/api" },
-				{ title: "Check pool", detail: "size" },
-			],
-		});
-		const dto = writeResult.mock.calls[0]?.[1] as {
-			report: { nextSteps: Array<{ command?: string }> };
-		};
-		expect(dto.report.nextSteps[0]?.command).toBe("kubectl rollout undo deploy/api");
-	});
-
 	it("drains buffered events on fail BEFORE writing the failed status", async () => {
 		const appendEvents = vi.fn(async (_id: string, _events: CanonicalEvent[]) => {});
 		const updateStatus = vi.fn(async () => true);
-		const createTimelineEntry = vi.fn(async () => {});
-		const { store } = makeStore(appendEvents, { updateStatus, createTimelineEntry });
+		const { store } = makeStore(appendEvents, { updateStatus });
 
 		await store.append(evt(1));
 		await store.fail("boom");
@@ -199,7 +165,6 @@ describe("createPrismaInvestigationStore — batched durable append", () => {
 			INVESTIGATION_ID,
 			expect.objectContaining({ status: "failed", error: "boom" }),
 		);
-		expect(createTimelineEntry).toHaveBeenCalledTimes(1);
 		expect(appendEvents.mock.invocationCallOrder[0]).toBeLessThan(
 			updateStatus.mock.invocationCallOrder[0],
 		);
@@ -260,7 +225,7 @@ describe("createPrismaInvestigationStore — batched durable append", () => {
 		expect(appendEvents).toHaveBeenCalledTimes(1);
 
 		// The run still completes: finish resolves and still writes the result.
-		await expect(onFakeTime(store.finish(REPORT))).resolves.toBeUndefined();
+		await expect(onFakeTime(store.finish())).resolves.toBeUndefined();
 		expect(writeResult).toHaveBeenCalledTimes(1);
 
 		// The drop was logged with a count (per-flush + the terminal total).
@@ -273,27 +238,15 @@ describe("createPrismaInvestigationStore — batched durable append", () => {
 });
 
 describe("createPrismaInvestigationStore — lifecycle writes", () => {
-	it("create() writes running status and started timeline through RunPorts", async () => {
+	it("create() writes running status through RunPorts", async () => {
 		const updateStatus = vi.fn(async () => true);
-		const createTimelineEntry = vi.fn(async () => {});
-		const { store } = makeStore(vi.fn(async () => {}), {
-			updateStatus,
-			createTimelineEntry,
-		});
+		const { store } = makeStore(vi.fn(async () => {}), { updateStatus });
 
 		await store.create();
 
 		expect(updateStatus).toHaveBeenCalledWith(INVESTIGATION_ID, {
 			status: "running",
 			harnessThreadId: RUN_ID,
-		});
-		expect(createTimelineEntry).toHaveBeenCalledWith({
-			incidentId: INCIDENT_ID,
-			type: "investigation_started",
-			title: "Agent started",
-			description: "The agent is reading the incident.",
-			source: "ai_worker",
-			metadata: { investigationId: INVESTIGATION_ID },
 		});
 	});
 
@@ -302,34 +255,22 @@ describe("createPrismaInvestigationStore — lifecycle writes", () => {
 		["Codex", "You\u2019ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro) or try again at 6:10 AM."],
 	])("a %s usage-limit error ends the run limited, not just failed", async (_agent, error) => {
 		const updateStatus = vi.fn(async () => true);
-		const { store } = makeStore(vi.fn(async () => {}), { updateStatus, createTimelineEntry: vi.fn(async () => {}) });
+		const { store } = makeStore(vi.fn(async () => {}), { updateStatus });
 
 		await store.fail(error);
 
 		expect(updateStatus).toHaveBeenCalledWith(INVESTIGATION_ID, { status: "failed", error, endReason: "limited" });
 	});
 
-	it("fail() writes failed status and failure timeline through RunPorts", async () => {
+	it("fail() writes failed status through RunPorts", async () => {
 		const updateStatus = vi.fn(async () => true);
-		const createTimelineEntry = vi.fn(async () => {});
-		const { store } = makeStore(vi.fn(async () => {}), {
-			updateStatus,
-			createTimelineEntry,
-		});
+		const { store } = makeStore(vi.fn(async () => {}), { updateStatus });
 
 		await store.fail("disk full");
 
 		expect(updateStatus).toHaveBeenCalledWith(INVESTIGATION_ID, {
 			status: "failed",
 			error: "disk full",
-		});
-		expect(createTimelineEntry).toHaveBeenCalledWith({
-			incidentId: INCIDENT_ID,
-			type: "investigation_completed",
-			title: "Investigation failed",
-			description: "disk full",
-			source: "ai_worker",
-			metadata: { investigationId: INVESTIGATION_ID, error: "disk full" },
 		});
 	});
 });
@@ -340,7 +281,6 @@ describe("createPrismaInvestigationStore — a follow-up (#747)", () => {
 		const ports = makePorts(appendEvents);
 		const store = createPrismaInvestigationStore(ports, {
 			investigationId: INVESTIGATION_ID,
-			incidentId: INCIDENT_ID,
 			runId: RUN_ID,
 			resume: { note: "Continuing the same OpenCode session in a fresh workspace pinned to 1a2b3c4." },
 		});
@@ -350,13 +290,6 @@ describe("createPrismaInvestigationStore — a follow-up (#747)", () => {
 		await store.fail("boom");
 
 		expect(ports.followUpStatus).toHaveBeenCalledWith(INVESTIGATION_ID, { status: "running" });
-		expect(ports.createTimelineEntry).toHaveBeenCalledTimes(1);
-		expect(ports.createTimelineEntry).toHaveBeenCalledWith(
-			expect.objectContaining({
-				title: "Investigation resumed",
-				description: "Continuing the same OpenCode session in a fresh workspace pinned to 1a2b3c4.",
-			}),
-		);
 		expect(appendEvents).toHaveBeenCalledTimes(1);
 		expect(ports.updateStatus).not.toHaveBeenCalled();
 		expect(ports.writeResult).not.toHaveBeenCalled();
@@ -368,7 +301,6 @@ describe("createPrismaInvestigationStore — a follow-up's rebuilt workspace (#8
 		const ports = makePorts(vi.fn(async () => {}));
 		const store = createPrismaInvestigationStore(ports, {
 			investigationId: INVESTIGATION_ID,
-			incidentId: INCIDENT_ID,
 			runId: RUN_ID,
 			workspace: '{"cwd":"/w","repos":[]}',
 			resume: { note: "Continuing." },
@@ -409,24 +341,19 @@ describe("createPrismaInvestigationStore — a follow-up's rebuilt workspace (#8
 });
 
 describe("createPrismaInvestigationStore — a chat run (#673)", () => {
-	it("says Chat started, and finish(null) completes the row with no report", async () => {
+	it("finish() completes the row with no report", async () => {
 		const ports = makePorts(vi.fn(async () => {}));
 		const store = createPrismaInvestigationStore(ports, {
 			investigationId: INVESTIGATION_ID,
-			incidentId: INCIDENT_ID,
 			runId: RUN_ID,
 			chat: true,
 		});
 
 		await store.create();
-		await store.finish(null);
+		await store.finish();
 
-		expect(ports.createTimelineEntry).toHaveBeenCalledWith(
-			expect.objectContaining({ title: "Chat started" }),
-		);
 		expect(ports.writeResult).toHaveBeenCalledWith(INVESTIGATION_ID, {
 			status: "completed",
-			incidentId: INCIDENT_ID,
 		});
 		expect(ports.updateStatus).not.toHaveBeenCalledWith(
 			INVESTIGATION_ID,
@@ -437,16 +364,14 @@ describe("createPrismaInvestigationStore — a chat run (#673)", () => {
 
 describe("claim initialises liveTurn from each legacy payload form (#673 w59, T13, OBJ-021)", () => {
 	it.each([
-		["a chat", { chat: true }, "answer", "Chat started"],
-		["an Ask with no kind", { resume: { note: "n" } }, "answer", "Investigation resumed"],
-		["an Ask on a chat", { chat: true, resume: { note: "n" } }, "answer", "Chat resumed"],
-		["a continue", { resume: { note: "n", continuing: true } }, "report", "Investigation resumed"],
-		["a first investigation", {}, "report", "Agent started"],
-	] as const)("%s owes %s", async (_name, params, turn, title) => {
+		["a chat", { chat: true }, "answer"],
+		["an Ask with no kind", { resume: { note: "n" } }, "answer"],
+		["an Ask on a chat", { chat: true, resume: { note: "n" } }, "answer"],
+		["a run with no chat flag", {}, "answer"],
+	] as const)("%s owes %s", async (_name, params, turn) => {
 		const ports = makePorts(vi.fn(async () => {}));
 		const store = createPrismaInvestigationStore(ports, {
 			investigationId: INVESTIGATION_ID,
-			incidentId: INCIDENT_ID,
 			runId: RUN_ID,
 			...params,
 		});
@@ -454,21 +379,18 @@ describe("claim initialises liveTurn from each legacy payload form (#673 w59, T1
 		await store.create();
 
 		expect(ports.initLiveTurn).toHaveBeenCalledWith(INVESTIGATION_ID, turn);
-		expect(ports.createTimelineEntry).toHaveBeenCalledWith(expect.objectContaining({ title }));
 	});
 
-	it("a refused fail leaves the end to the run: no timeline entry, and refused() says so", async () => {
+	it("a refused fail leaves the end to the run, and refused() says so", async () => {
 		const ports = makePorts(vi.fn(async () => {}), { updateStatus: vi.fn(async () => false) });
 		const store = createPrismaInvestigationStore(ports, {
 			investigationId: INVESTIGATION_ID,
-			incidentId: INCIDENT_ID,
 			runId: RUN_ID,
 		});
 
 		await store.fail("boom");
 
 		expect(store.refused()).toBe(true);
-		expect(ports.createTimelineEntry).not.toHaveBeenCalled();
 	});
 
 	it("An appendEvents that fails once and then succeeds resends the failed batch in the next flush, and recordLostEvents is never called", async () => {
@@ -482,7 +404,6 @@ describe("claim initialises liveTurn from each legacy payload form (#673 w59, T1
 		const ports = makePorts(appendEvents);
 		const store = createPrismaInvestigationStore(ports, {
 			investigationId: INVESTIGATION_ID,
-			incidentId: INCIDENT_ID,
 			runId: RUN_ID,
 			retryDelaysMs: [0, 0, 0],
 		});
@@ -499,7 +420,7 @@ describe("claim initialises liveTurn from each legacy payload form (#673 w59, T1
 		expect(appendEvents).toHaveBeenCalledTimes(2);
 		expect(appendEvents.mock.calls[1][1]).toEqual([evt(1), evt(2)]);
 
-		await store.finish(REPORT);
+		await store.finish();
 		expect(ports.recordLostEvents).not.toHaveBeenCalled();
 	});
 
@@ -510,14 +431,13 @@ describe("claim initialises liveTurn from each legacy payload form (#673 w59, T1
 		const ports = makePorts(appendEvents);
 		const store = createPrismaInvestigationStore(ports, {
 			investigationId: INVESTIGATION_ID,
-			incidentId: INCIDENT_ID,
 			runId: RUN_ID,
 			retryDelaysMs: [0, 0, 0],
 		});
 
 		await store.append(evt(1));
 		await store.append(evt(2));
-		await onFakeTime(store.finish(REPORT));
+		await onFakeTime(store.finish());
 
 		expect(ports.recordLostEvents).toHaveBeenCalledTimes(1);
 		expect(ports.recordLostEvents).toHaveBeenCalledWith(INVESTIGATION_ID, 2);

@@ -8,7 +8,6 @@ import {
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	CONVERSATION_BRANCHES,
-	INVESTIGATION_REPORT_BRANCH,
 	InvestigationJobDataSchema,
 	type JobMessageContext,
 	type KeepWhy,
@@ -97,7 +96,6 @@ type Thread = {
 	status: string;
 	harness: string | null;
 	workspace: string | null;
-	incidentId: string | null;
 	acpSessionId: string | null;
 	agentSessions: string | null;
 };
@@ -150,7 +148,6 @@ export class RewindService {
 				status: true,
 				harness: true,
 				workspace: true,
-				incidentId: true,
 				acpSessionId: true,
 				agentSessions: true,
 			},
@@ -235,8 +232,6 @@ export class RewindService {
 			return "not-yours";
 		if (await this.running(t)) return "running";
 		if (queuedOf(rows).length) return "queued";
-		const report = rows.find((r) => r.branchId === INVESTIGATION_REPORT_BRANCH);
-		if (report && report.ordinal > m.ordinal) return "before-report";
 		return null;
 	}
 

@@ -144,20 +144,6 @@ export function createWatchBuilder(t0 = Date.now() - 10 * 60_000) {
 					preview: "running",
 				},
 			},
-			{
-				kind: "finding_recorded",
-				...base(s + 5),
-				finding: {
-					type: "evidence",
-					id: "e1",
-					observation: "Retries have no backoff",
-					source: "src/pay/retry.ts",
-					quote: "retry()",
-					direction: "supports",
-					anchor: null,
-					at: at(s + 5),
-				},
-			},
 		] as CanonicalEvent[];
 	return { at, base, operator, work };
 }
@@ -205,13 +191,11 @@ export async function serveWatchThread(
 		harness: null,
 		model: null,
 		effort: null,
-		hasReport: false,
 		startedAt: at(0),
 		completedAt: state.status === "running" ? null : at(400),
 		summary: null,
 		rootCause: null,
 		rootCauseCategory: null,
-		report: null,
 		error: null,
 		liveTurn: state.status === "running" ? "answer" : null,
 		workspace: {

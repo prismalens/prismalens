@@ -101,7 +101,6 @@ vi.mock("@/components/kit/Picker", () => ({ Picker: () => null }));
 vi.mock("@/components/shell/RestartNotice", () => ({
 	RestartNotice: () => null,
 }));
-vi.mock("./HomeHandover", () => ({ HomeHandover: () => null }));
 
 const codex = (providerSignIn: "signed-in" | "signed-out") =>
 	({

@@ -161,6 +161,19 @@ describe("live refresh and query invalidation (#1181)", () => {
 		offAsks();
 	});
 
+	it("a frame relayed by an older tab with a retired topic still refreshes its known topics", () => {
+		const queryClient = new QueryClient();
+		const keyThreads = orpc.threads.key();
+		queryClient.setQueryData(keyThreads, []);
+
+		invalidateTopics(queryClient, [
+			"incidents",
+			"threads",
+		] as unknown as Parameters<typeof invalidateTopics>[1]);
+
+		expect(queryClient.getQueryState(keyThreads)?.isInvalidated).toBe(true);
+	});
+
 	it("scope: hint threads/investigations scoped to ['a'] skips get({id:'b'}) and getStatus({id:'b'}) but refreshes get({id:'a'}) and non-per-thread queries", () => {
 		const queryClient = new QueryClient();
 		const keyGetA = orpc.investigations.get.key({ input: { id: "a" } });
@@ -213,7 +226,6 @@ describe("live refresh and query invalidation (#1181)", () => {
 					units: [
 						{
 							section: "active",
-							incident: null,
 							threads: [
 								{
 									id: "t1",
@@ -327,7 +339,6 @@ describe("live refresh and query invalidation (#1181)", () => {
 							units: [
 								{
 									section: "active",
-									incident: null,
 									threads: [
 										{
 											id: "t1",
@@ -357,7 +368,6 @@ describe("live refresh and query invalidation (#1181)", () => {
 							units: [
 								{
 									section: "active",
-									incident: null,
 									threads: [
 										{
 											id: "t1",
@@ -383,12 +393,12 @@ describe("live refresh and query invalidation (#1181)", () => {
 		const getAKey = orpc.investigations.get.key({ input: { id: "a" } });
 		const getBKey = orpc.investigations.get.key({ input: { id: "b" } });
 		const listKey = orpc.investigations.list.key();
-		const setupKey = orpc.setup.key();
+		const schedulesKey = orpc.schedules.key();
 
 		queryClient.setQueryData(getAKey, { id: "a" });
 		queryClient.setQueryData(getBKey, { id: "b" });
 		queryClient.setQueryData(listKey, []);
-		queryClient.setQueryData(setupKey, []);
+		queryClient.setQueryData(schedulesKey, []);
 
 		// detail:["a"] refreshes only get({id:"a"}) and investigations.list
 		applyChange(queryClient, {
@@ -401,43 +411,43 @@ describe("live refresh and query invalidation (#1181)", () => {
 		expect(queryClient.getQueryState(getBKey)?.isInvalidated).toBe(false);
 
 		// Frame with seq <= last is dropped
-		queryClient.setQueryData(setupKey, []);
-		expect(queryClient.getQueryState(setupKey)?.isInvalidated).toBe(false);
+		queryClient.setQueryData(schedulesKey, []);
+		expect(queryClient.getQueryState(schedulesKey)?.isInvalidated).toBe(false);
 
 		applyChange(queryClient, {
 			cursor: "ep2.5",
-			topics: ["alerts"],
+			topics: ["schedules"],
 		});
-		expect(queryClient.getQueryState(setupKey)?.isInvalidated).toBe(true);
+		expect(queryClient.getQueryState(schedulesKey)?.isInvalidated).toBe(true);
 
-		queryClient.setQueryData(setupKey, []);
+		queryClient.setQueryData(schedulesKey, []);
 		applyChange(queryClient, {
 			cursor: "ep2.5",
-			topics: ["alerts"],
+			topics: ["schedules"],
 		});
-		expect(queryClient.getQueryState(setupKey)?.isInvalidated).toBe(false);
+		expect(queryClient.getQueryState(schedulesKey)?.isInvalidated).toBe(false);
 
 		applyChange(queryClient, {
 			cursor: "ep2.4",
-			topics: ["alerts"],
+			topics: ["schedules"],
 		});
-		expect(queryClient.getQueryState(setupKey)?.isInvalidated).toBe(false);
+		expect(queryClient.getQueryState(schedulesKey)?.isInvalidated).toBe(false);
 
 		// Frame replayed after a beat with lower cursor is applied (OBJ-012 regression)
 		applyChange(queryClient, {
 			cursor: "ep3.10",
 			reset: true,
 		});
-		queryClient.setQueryData(setupKey, []);
+		queryClient.setQueryData(schedulesKey, []);
 		applyChange(queryClient, {
 			beat: true,
 			cursor: "ep3.10",
 		});
 		applyChange(queryClient, {
 			cursor: "ep3.11",
-			topics: ["alerts"],
+			topics: ["schedules"],
 		});
-		expect(queryClient.getQueryState(setupKey)?.isInvalidated).toBe(true);
+		expect(queryClient.getQueryState(schedulesKey)?.isInvalidated).toBe(true);
 
 		// Reset refreshes all topics and marks pl:live-reset
 		const markCountBefore = performance.getEntriesByName("pl:live-reset").length;
@@ -448,7 +458,7 @@ describe("live refresh and query invalidation (#1181)", () => {
 		expect(performance.getEntriesByName("pl:live-reset").length).toBe(
 			markCountBefore + 1,
 		);
-		expect(queryClient.getQueryState(setupKey)?.isInvalidated).toBe(true);
+		expect(queryClient.getQueryState(schedulesKey)?.isInvalidated).toBe(true);
 		expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
 	});
 });
@@ -624,15 +634,5 @@ describe("change hints and immutable investigation queries (#874)", () => {
 		expect(queryFn).toHaveBeenCalledTimes(1);
 		expect(queryClient.getQueryState(getEventsKey)?.isInvalidated).toBe(false);
 		unsubscribe();
-	});
-
-	it("leaves getEvents and getBlob untouched when invalidating incidents and alerts", () => {
-		const queryClient = new QueryClient();
-		const { getEventsKey, getBlobKey } = seedQueries(queryClient);
-
-		invalidateTopics(queryClient, ["incidents", "alerts"]);
-
-		expect(queryClient.getQueryState(getEventsKey)?.isInvalidated).toBe(false);
-		expect(queryClient.getQueryState(getBlobKey)?.isInvalidated).toBe(false);
 	});
 });

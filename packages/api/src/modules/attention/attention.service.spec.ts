@@ -103,7 +103,6 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 		eventOrdinal,
 		eventGeneration,
 		rootCause: null,
-		report: null,
 		summary: null,
 		error: null,
 		endReason: null,

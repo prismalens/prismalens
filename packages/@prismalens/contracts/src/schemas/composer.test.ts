@@ -24,16 +24,15 @@ import { StartThreadSchema } from "./thread.js";
 const ID = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 
 describe("composer scopes and drafts (#1024)", () => {
-	it("accepts the five scopes and nothing else", () => {
+	it("accepts the four scopes and nothing else", () => {
 		for (const ok of [
 			`thread:${ID}`,
 			"new:home",
 			`new:project:${ID}`,
 			`new:service:${ID}`,
-			`new:incident:${ID}`,
 		])
 			expect(ComposerScopeSchema.safeParse(ok).success).toBe(true);
-		for (const bad of ["thread:x", "new:schedule:" + ID, "home", `thread:${ID}/x`])
+		for (const bad of ["thread:x", "new:schedule:" + ID, `new:incident:${ID}`, "home", `thread:${ID}/x`])
 			expect(ComposerScopeSchema.safeParse(bad).success).toBe(false);
 		expect(scopeThreadId(`thread:${ID}`)).toBe(ID);
 		expect(scopeThreadId("new:home")).toBeNull();
@@ -49,7 +48,7 @@ describe("composer scopes and drafts (#1024)", () => {
 			attachments: [ID],
 			quotes: [{ source: { threadId: ID, seq: 4, kind: "report" }, text: "pool exhausted" }],
 			references: [{ kind: "file", id: "src/db.ts", label: "db.ts" }],
-			choice: { harness: "claude-code", model: null, verb: "ask", incident: false },
+			choice: { harness: "claude-code", model: null, verb: "ask" },
 			updatedAt: "2026-11-07T10:00:00.000Z",
 		};
 		expect(ComposerDraftSchema.parse(draft)).toEqual(draft);
@@ -129,10 +128,16 @@ describe("composer scopes and drafts (#1024)", () => {
 describe("reference search input (#1024)", () => {
 	it("`/` does, `@` mentions every record, `#` finds work items", () => {
 		expect(TRIGGER_KINDS["/"]).toEqual(["command"]);
-		expect(TRIGGER_KINDS["@"]).not.toContain("incident");
-		expect(TRIGGER_KINDS["@"]).toEqual(
-			expect.arrayContaining(["file", "thread", "schedule", "alert"]),
-		);
+		expect(TRIGGER_KINDS["@"]).toEqual([
+			"file",
+			"folder",
+			"thread",
+			"project",
+			"schedule",
+			"attachment",
+			"artifact",
+			"pull_request",
+		]);
 		expect(TRIGGER_KINDS["#"]).toEqual(["thread", "message", "pull_request", "issue"]);
 	});
 

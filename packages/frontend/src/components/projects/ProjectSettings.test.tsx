@@ -437,6 +437,45 @@ describe("which settings a project has", () => {
 		]);
 	});
 
+	it("shows a plain folder with repositories in it its worktree settings", async () => {
+		const app = await renderWithApp(
+			<ProjectSettingsSection id={ID} kind="folder" />,
+			{
+				api: {
+					"projectSettings.get": {
+						...view(fresh()),
+						members: [
+							{
+								id: "00000000-0000-4000-8000-000000000002",
+								path: "/work/shop/api",
+								relative: "api",
+								added: false,
+								ignored: false,
+								missing: false,
+								destination: "api",
+								override: {},
+							},
+						],
+					},
+				},
+			},
+		);
+		await until(() =>
+			expect(
+				app.container.querySelector('[data-testid="project-worktrees"] h3')
+					?.textContent,
+			).toBe("Worktrees"),
+		);
+		expect(
+			KEYS.filter((k) =>
+				app.container.querySelector(`[data-testid="project-setting-${k}"]`),
+			),
+		).toEqual(KEYS);
+		expect(app.container.textContent).not.toContain(
+			"Threads work in this folder itself",
+		);
+	});
+
 	it('shows a plain folder no setting rows, only why, under "New threads"', async () => {
 		const app = await renderWithApp(
 			<ProjectSettingsSection id={ID} kind="folder" />,

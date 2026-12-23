@@ -20,7 +20,6 @@ import type {
 } from "@prismalens/contracts";
 import type {
 	AgentCommand,
-	ContextPack,
 	RunChoice,
 	RunCredential,
 	RunUsage,
@@ -34,7 +33,6 @@ import type {
 	Snapshot,
 } from "../../core/harness/repo-source.service.js";
 import type { InternalInvestigationResultDto } from "../../modules/investigations/dto/index.js";
-import type { TimelineWrite } from "../../modules/timeline/timeline.service.js";
 
 export interface TurnInputWrite {
 	id: string;
@@ -44,22 +42,24 @@ export interface TurnInputWrite {
 	parts: TurnInputPart[];
 }
 
-/** An incident id, or the service a check with no incident is about (#979). */
-export type RunSubject = string | { serviceId: string };
-
-export interface IncidentRepo {
+export interface RunRepo {
 	/** "folder" or "url"; `url` holds the folder path for a folder. */
 	sourceKind: RepoSource["kind"];
 	url: string;
 	defaultBranch: string | null;
 	subPath: string | null;
 	connectionId: string | null;
-	/** The service that links it; one repo may come back once per service (#747). */
-	serviceName: string;
 	/** A folder with no git: only a thread a person starts runs in it, in place (#1020). */
 	plain?: boolean;
 	/** A child thread's commit or ref; absent takes the default branch's tip (#1024). */
 	at?: string;
+	/** Which of its project's repositories it is, in a thread that opens them as a set. */
+	root?: {
+		memberId: string;
+		name: string;
+		destination: string;
+		checkout?: string;
+	};
 }
 
 export interface RequestedSecrets {
@@ -70,6 +70,17 @@ export interface RequestedSecrets {
 export interface RunPorts {
 	/** The run's agent has exited: its checkout lease goes (#1024). */
 	releaseLease?(investigationId: string): Promise<void>;
+	/** Why one repository stopped the thread's start; null clears every earlier one. */
+	rootFailed?(
+		id: string,
+		failed: { memberId: string; reason: string } | null,
+	): Promise<void>;
+	/** The worktrees a turn that ended worked in: one missing later was deleted outside PrismaLens. */
+	worktreesKept?(id: string, dirs: readonly string[]): Promise<void>;
+	/** Those of {@link worktreesKept} that PrismaLens has not removed itself since. */
+	keptWorktrees?(id: string): Promise<string[]>;
+	/** An ended thread's worktree is gone: it reads Blocked until the person continues or stops. */
+	worktreeGone?(id: string, reason: string): Promise<void>;
 	findInvestigation(id: string): Promise<{
 		id: string;
 		status: string;
@@ -86,8 +97,6 @@ export interface RunPorts {
 		kind?: string | null;
 		/** Set once Stop was asked for; the run re-reads it to own its end (#673 w59). */
 		stopRequestedAt?: Date | string | null;
-		/** JSON InvestigationReport; a handoff carries it. */
-		report?: string | null;
 		/** JSON RunUsage; a compact turn records the context it started from (#1024). */
 		usage?: string | null;
 		/** JSON: each agent's own session in the thread (#1168). */
@@ -227,7 +236,7 @@ export interface RunPorts {
 		cwd: string,
 	): Promise<RunInvestigationOptions["shared"] | null>;
 	/**
-	 * The incident's newest run started after this one, with its `Run #N` and
+	 * The scope's newest run started after this one, with its `Run #N` and
 	 * the commits it looked at; null when there is none, or it kept no workspace (#673 w27).
 	 */
 	newerRun(id: string): Promise<{
@@ -247,7 +256,6 @@ export interface RunPorts {
 		id: string,
 		dto: InternalInvestigationResultDto,
 	): Promise<boolean>;
-	createTimelineEntry(dto: TimelineWrite): Promise<void>;
 	/** The agent a run resolved at start, so the dispatcher counts it there (#1334 L10). */
 	startedOn?(investigationId: string, harness: string): void;
 	/** Detect-and-report verdict plus the model and effort: the run's own, else Settings', per field (#673 w52). */
@@ -271,17 +279,6 @@ export interface RunPorts {
 	): Promise<AgentRuntime>;
 	/** Starts a new thread's generated title; never awaited, never throws (#1101). */
 	nameThread?(runId: string, harness: HarnessId, firstText: string): void;
-	getIncident(id: string): Promise<Record<string, unknown> | null>;
-	/**
-	 * The repos of the incident's service, then of each service its alerts name,
-	 * primary first. Not deduped. Empty means the run is unmapped.
-	 */
-	incidentRepos(incidentId: string): Promise<IncidentRepo[]>;
-	/**
-	 * Host-assembled facts. Implemented by ContextPackService; null when the incident
-	 * does not exist.
-	 */
-	contextPack(subject: RunSubject): Promise<ContextPack | null>;
 	/** The run's MCP gateway bearer (#848): leased before the agent starts, revoked however the run ends. */
 	gateway?: {
 		lease(
@@ -290,7 +287,7 @@ export interface RunPorts {
 			harness?: string,
 			/** A follow-up's start, so `pl_run_status` counts its own wall clock. */
 			turnStartedAt?: Date,
-			/** What the run is about and owes; its tools follow (#1020). */
+			/** What the run is about; its tools follow (#1020). */
 			scope?: HarnessScope,
 			/** The turn's limit for `pl_run_status`; null or absent, the turn has none (#1334). */
 			turnLimitMs?: number | null,
@@ -319,4 +316,6 @@ export interface RepoRef {
 	url: string;
 	connectionId: string | null;
 	defaultBranch?: string | null;
+	/** The branch a deleted worktree stood on, to check out again. */
+	branch?: string;
 }

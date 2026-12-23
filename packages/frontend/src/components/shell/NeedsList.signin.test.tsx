@@ -61,7 +61,6 @@ const interruptedThread = (
 
 const unit = (t: ThreadRow): ThreadUnit => ({
 	section: "needs",
-	incident: null,
 	threads: [t],
 });
 
