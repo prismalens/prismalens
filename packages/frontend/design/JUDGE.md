@@ -82,4 +82,4 @@ Where they differ on a test, the one with the shot decides, and the score follow
 
 ## Task walks
 
-When navigation or a whole screen changes, add a stranger walk: a fresh delegate gets five tasks (start a chat; find the thread an alert started; approve what is waiting; find where schedules live; find which project a thread works in) and reports its clicks, wrong turns and **what looked odd, misled or confused it**.
+When navigation or a whole screen changes, add a stranger walk: a fresh delegate gets five tasks (start a chat; find the thread a schedule started; approve what is waiting; find where schedules live; find which project a thread works in) and reports its clicks, wrong turns and **what looked odd, misled or confused it**.
