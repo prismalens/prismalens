@@ -14,6 +14,8 @@ import type {
 } from "@prismalens/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { HarnessService } from "../../core/harness/harness.service.js";
+import { requireReadyHarness } from "../../core/harness/ready-harness.js";
 
 vi.setConfig({ testTimeout: 13_000 });
 
@@ -488,26 +490,40 @@ describe("Counts on a group", () => {
 });
 
 describe("Starting a thread in a group", () => {
+	// The first start in a process waits for the agent check, about 8 s on CI; later starts reuse its answer.
+	beforeAll(async () => {
+		await requireReadyHarness(pl.resolve<HarnessService>(HarnessService)!);
+	}, 60_000);
+
 	const start = (body: Partial<StartThreadInput> & { attemptId: string }) =>
 		pl.api<{ investigationId: string; groupId?: string | null }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: "hello", accessLevel: "supervised", ...body },
 		});
 
-	it("A thread started in a group answers that group and lists in it unplaced; a start in a group that is gone answers null and joins none", async () => {
+	const placeOf = async (id: string) =>
+		(await pl.prisma()).investigation.findUniqueOrThrow({ where: { id }, select: { groupId: true, listPosition: true } });
+
+	it("A thread started in a group answers that group and lists in it unplaced", async () => {
 		const g = await group("Starting");
+
+		const started = await start({ attemptId: randomUUID(), groupId: g });
+
+		expect(started.groupId).toBe(g);
+		expect(await placeOf(started.investigationId)).toEqual({ groupId: g, listPosition: null });
+		expect((await info(g))?.threads).toBe(1);
+	});
+
+	it("A start in a group that is gone answers null and joins none", async () => {
+		const other = await group("Still here");
 		const gone = await group("Gone");
 		await (await pl.prisma()).threadGroup.delete({ where: { id: gone } });
 
-		const inGroup = await start({ attemptId: randomUUID(), groupId: g });
-		const inGone = await start({ attemptId: randomUUID(), groupId: gone });
-		const prisma = await pl.prisma();
-		const rows = await prisma.investigation.findMany({ where: { id: { in: [inGroup.investigationId, inGone.investigationId] } } });
-		const byId = Object.fromEntries(rows.map((r) => [r.id, [r.groupId, r.listPosition]]));
+		const started = await start({ attemptId: randomUUID(), groupId: gone });
 
-		expect([inGroup.groupId, inGone.groupId]).toEqual([g, null]);
-		expect(byId).toEqual({ [inGroup.investigationId]: [g, null], [inGone.investigationId]: [null, null] });
-		expect((await info(g))?.threads).toBe(1);
+		expect(started.groupId).toBeNull();
+		expect(await placeOf(started.investigationId)).toEqual({ groupId: null, listPosition: null });
+		expect((await info(other))?.threads).toBe(0);
 	});
 
 	it("A retry of a start answers the group the thread is in now and never changes its membership, also after the group was gone and after a move", async () => {
