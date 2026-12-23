@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	PrCheckRun,
-	PrHost,
-	PrHostTerms,
-	PrReviewThread,
-} from "@prismalens/contracts";
+import type { PrCheckRun, PrHost, PrHostTerms } from "@prismalens/contracts";
 import type { AuthenticatedRequestFn } from "@prismalens/integrations";
 import type {
 	CheckLogRead,
@@ -18,6 +13,7 @@ import type {
 	LogShape,
 	PrActivityItem,
 	ReplyPosted,
+	ReviewThreadsRead,
 } from "./common.js";
 
 /** A host kind that has an adapter; `other` is a link PrismaLens shows but never reads. */
@@ -89,7 +85,7 @@ export interface CodeHostAdapter {
 		repo: string,
 		number: number,
 		apiBase?: string,
-	): Promise<PrReviewThread[]>;
+	): Promise<ReviewThreadsRead>;
 	/**
 	 * A person's reply to one review thread, as them (#1101 category 15); never an agent's
 	 * (#1131). Throws `HostWriteError` with the cause when the host refuses it.
@@ -136,10 +132,14 @@ export interface CodeHostAdapter {
 		repo: string,
 		number: number,
 	): Promise<FilesRead>;
-	/** The newest change request whose source is `branch`, as its web URL. */
+	/**
+	 * The change request whose source is the repository's own `branch`, as its web URL: an open
+	 * one, else the newest finished after `since`, when the thread began.
+	 */
 	findByBranch(
 		req: AuthenticatedRequestFn,
 		repo: string,
 		branch: string,
+		since: Date,
 	): Promise<string | null>;
 }

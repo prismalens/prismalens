@@ -23,7 +23,7 @@ export const githubContract: ContractFixture = {
 			body: hostFixture("github-pull"),
 			etag: '"p1"',
 		},
-		[`${GH}/pulls/14927/reviews?per_page=100`]: {
+		[`${GH}/pulls/14927/reviews`]: {
 			body: hostFixture("github-reviews"),
 			etag: '"r1"',
 		},
@@ -108,8 +108,16 @@ export const githubContract: ContractFixture = {
 				],
 			},
 		},
-		[`${GH}/pulls?state=all&per_page=5&head=cli%3Afeature-branch`]: {
-			body: [{ html_url: "https://github.com/cli/cli/pull/14927" }],
+		[`${GH}/pulls?state=all&per_page=20&head=cli%3Afeature-branch`]: {
+			body: [
+				{
+					state: "open",
+					closed_at: null,
+					head: { repo: { id: 1 } },
+					base: { repo: { id: 1 } },
+					html_url: "https://github.com/cli/cli/pull/14927",
+				},
+			],
 		},
 	}),
 	read: {

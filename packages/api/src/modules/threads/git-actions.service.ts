@@ -22,6 +22,7 @@ import { originOf, supported } from "../integrations/git-access.js";
 import { GitCredentialService } from "../integrations/git-credential.service.js";
 import { forgetGitState } from "../investigations/git-state.js";
 import {
+	CreateUnconfirmed,
 	fetchBranch,
 	GitActionError,
 	markReady,
@@ -41,7 +42,7 @@ import {
 	localGit,
 	mergeBase,
 } from "./git-local.js";
-import { remoteOf } from "./pr-url.js";
+import { destinationOf, remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import {
 	effectivePrSettings,
@@ -59,6 +60,9 @@ const urlOf = async (repo: RunWorkspaceRepo) =>
 
 @Injectable()
 export class GitActionsService {
+	/** Creates that reached the host but not the thread, with their request's link once known: a retry that finds it still opened it here. */
+	private readonly unlinked = new Map<string, string | null>();
+
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly credentials: GitCredentialService,
@@ -154,7 +158,7 @@ export class GitActionsService {
 					(await this.prs.remotes(repo, repositoryId)).find(
 						(r) => r.repo === remote.repo && r.host === remote.host,
 					);
-				const destination = remote ? remote.host + "/" + remote.repo : "";
+				const destination = remote ? destinationOf(remote) : "";
 				if (
 					command.expectedDestination !== undefined &&
 					command.expectedDestination !== destination
@@ -388,18 +392,31 @@ export class GitActionsService {
 						if (command.action !== "createPr") return { message: progress };
 						if (signal?.aborted) return failure(progress + "This turn ended.");
 						progress += "Request not confirmed. ";
+						const opening = JSON.stringify([
+							id,
+							destination,
+							branch,
+							command.base,
+						]);
 						const pr = await openRequest(
 							url,
 							{ ...command, draft: prDraft },
 							credential,
 							signal,
-						);
+						).catch((e: unknown) => {
+							if (e instanceof CreateUnconfirmed)
+								this.unlinked.set(opening, null);
+							throw e;
+						});
+						if (pr.created || this.unlinked.get(opening) === null)
+							this.unlinked.set(opening, pr.link);
 						progress = "Opened " + pr.link + ". Retry to link it. ";
 						if (signal?.aborted) return failure(progress + "This turn ended.");
 						await this.prs.linkFromUser(id, pr.link, source, {
 							...known,
-							openedHere: pr.created,
+							openedHere: this.unlinked.get(opening) === pr.link,
 						});
+						this.unlinked.delete(opening);
 						progress = "Linked " + pr.link + ". Retry to add labels. ";
 						if (signal?.aborted) return failure(progress + "This turn ended.");
 						await pr.applyLabels();
