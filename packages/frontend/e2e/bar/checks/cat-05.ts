@@ -75,7 +75,7 @@ export default defineChecks([
 			await expect(phone.getByTestId("new-thread-page")).toBeVisible();
 			const fails: string[] = [];
 
-			// The strip's count opens what waits, grouped by urgency, each with its fix (#1247 D25).
+			// The strip's count opens what waits, grouped by what it needs, each with its fix (#1247 D25).
 			const badge = phone.getByTestId("strip-waiting");
 			await expect(badge).toBeVisible({ timeout: 30_000 });
 			const badgeCount = Number.parseInt((await badge.textContent()) ?? "", 10);
@@ -83,12 +83,15 @@ export default defineChecks([
 			const needsSection = phone.getByTestId("needs-popover");
 			await expect(needsSection).toBeVisible();
 			const tiers = await needsSection
-				.getByTestId("needs-tier")
+				.getByTestId("needs-kind")
 				.evaluateAll((els) =>
-					els.map((e) => Number(e.getAttribute("data-urgency"))),
+					els.map(
+						(e) => e.getAttribute("aria-label")?.replace(/:.*/, "") ?? "",
+					),
 				);
-			if (tiers.join() !== [...tiers].sort((a, b) => a - b).join())
-				fails.push(`urgency tiers out of order: ${tiers.join(", ")}`);
+			const order = ["Questions", "Approvals", "To look at"];
+			if (tiers.join() !== order.filter((k) => tiers.includes(k)).join())
+				fails.push(`what waits is out of order: ${tiers.join(", ")}`);
 
 			const rows = needsSection.getByTestId("needs-row");
 			await expect(rows.first()).toBeVisible({ timeout: 30_000 });
@@ -140,7 +143,7 @@ export default defineChecks([
 
 			return verdict(
 				fails,
-				`the strip counts ${badgeCount} and opens ${count} rows in ${tiers.length} urgency tiers; ${count - unlinked} link to their thread; ${answerable} offer Answer and the first opened its ask; Home lists none`,
+				`the strip counts ${badgeCount} and opens ${count} rows in ${tiers.length} groups (${tiers.join(", ")}); ${count - unlinked} link to their thread; ${answerable} offer Answer and the first opened its ask; Home lists none`,
 			);
 		},
 	},
