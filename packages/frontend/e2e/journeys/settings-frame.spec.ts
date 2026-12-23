@@ -149,10 +149,10 @@ test.describe("#523 — the settings frame", () => {
 		await expect(sections).toBeVisible({ timeout: 15_000 });
 
 		await expect(sections.getByRole("heading")).toHaveText([
-			"App",
-			"Work",
-			"Code",
-			"PrismaLens",
+			"This app",
+			"Agents and limits",
+			"Projects and Git",
+			"Usage and about",
 		]);
 		const lit = sections.locator('[aria-current="page"]');
 		await expect(lit).toHaveText(["Runs"]);

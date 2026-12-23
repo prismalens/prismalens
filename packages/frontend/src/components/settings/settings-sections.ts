@@ -26,10 +26,10 @@ export type SettingsTab =
 
 /** The page list's headings, in order. */
 export const SETTINGS_NAV_GROUPS = [
-	"App",
-	"Work",
-	"Code",
-	"PrismaLens",
+	"This app",
+	"Agents and limits",
+	"Projects and Git",
+	"Usage and about",
 ] as const;
 
 export interface SettingsSectionItem {
@@ -45,24 +45,24 @@ export const FIRST_SETTINGS_TAB: SettingsTab = "general";
 
 /** Every settings page, flat and in order: the list beside each page, and the phone's landing page. */
 export const SETTINGS_SECTIONS: readonly SettingsSectionItem[] = [
-	{ tab: "general", label: "General", under: "App" },
-	{ tab: "appearance", label: "Appearance", under: "App" },
-	{ tab: "notifications", label: "Notifications", under: "App" },
-	{ tab: "shortcuts", label: "Keyboard shortcuts", under: "App" },
-	{ tab: "devices", label: "Devices", under: "App" },
-	{ tab: "agent", label: "Agents", under: "Work" },
-	{ tab: "models", label: "Models", under: "Work" },
-	{ tab: "permissions", label: "Permissions", under: "Work" },
-	{ tab: "organizer", label: "Limits", under: "Work" },
-	{ tab: "projects", label: "Projects", under: "Code" },
-	{ tab: "runs", label: "Runs", under: "Code" },
-	{ tab: "pullRequests", label: "Pull requests", under: "Code" },
-	{ tab: "gitHosts", label: "Git hosts", under: "Code" },
-	{ tab: "triggers", label: "Triggers", under: "Code" },
-	{ tab: "browser", label: "Browser", under: "Code" },
-	{ tab: "usage", label: "Usage", under: "PrismaLens" },
-	{ tab: "telemetry", label: "Usage data", under: "PrismaLens" },
-	{ tab: "about", label: "About", under: "PrismaLens" },
+	{ tab: "general", label: "General", under: "This app" },
+	{ tab: "appearance", label: "Appearance", under: "This app" },
+	{ tab: "notifications", label: "Notifications", under: "This app" },
+	{ tab: "shortcuts", label: "Keyboard shortcuts", under: "This app" },
+	{ tab: "devices", label: "Devices", under: "This app" },
+	{ tab: "agent", label: "Agents", under: "Agents and limits" },
+	{ tab: "models", label: "Models", under: "Agents and limits" },
+	{ tab: "permissions", label: "Permissions", under: "Agents and limits" },
+	{ tab: "organizer", label: "Limits", under: "Agents and limits" },
+	{ tab: "projects", label: "Projects", under: "Projects and Git" },
+	{ tab: "runs", label: "Runs", under: "Projects and Git" },
+	{ tab: "pullRequests", label: "Pull requests", under: "Projects and Git" },
+	{ tab: "gitHosts", label: "Git hosts", under: "Projects and Git" },
+	{ tab: "triggers", label: "Triggers", under: "Projects and Git" },
+	{ tab: "browser", label: "Browser", under: "Projects and Git" },
+	{ tab: "usage", label: "Usage", under: "Usage and about" },
+	{ tab: "telemetry", label: "Usage data", under: "Usage and about" },
+	{ tab: "about", label: "About", under: "Usage and about" },
 ];
 
 /** The pages under each heading. */

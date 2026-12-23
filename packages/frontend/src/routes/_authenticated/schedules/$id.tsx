@@ -16,6 +16,7 @@ import {
 import { whenText } from "@/components/schedules/schedule-time";
 import { useOlderTicks } from "@/components/schedules/use-older-ticks";
 import { Confirm } from "@/components/shared/Confirm";
+import { SectionTitle } from "@/components/shared/SettingRow";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { usePageTitle } from "@/hooks/use-page-title";
@@ -150,9 +151,9 @@ function ScheduleHistoryPage() {
 					)}
 					<Facts schedule={s} />
 					<section>
-						<h2 className="mb-1.5 ml-1 text-heading text-text-2">Runs</h2>
+						<SectionTitle>Runs</SectionTitle>
 						{ticks.length === 0 ? (
-							<p className="px-1 text-body text-text-3">
+							<p className="pt-2 text-body text-text-3">
 								No runs yet. The first is{" "}
 								{whenText(s.nextRunAt) || "when you resume it"}.
 							</p>

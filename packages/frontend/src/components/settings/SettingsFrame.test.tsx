@@ -54,7 +54,7 @@ describe("the Settings page list", () => {
 			SETTINGS_NAV.map((g) => [g.group, g.pages.map((p) => p.label)]),
 		).toEqual([
 			[
-				"App",
+				"This app",
 				[
 					"General",
 					"Appearance",
@@ -63,9 +63,9 @@ describe("the Settings page list", () => {
 					"Devices",
 				],
 			],
-			["Work", ["Agents", "Models", "Permissions", "Limits"]],
+			["Agents and limits", ["Agents", "Models", "Permissions", "Limits"]],
 			[
-				"Code",
+				"Projects and Git",
 				[
 					"Projects",
 					"Runs",

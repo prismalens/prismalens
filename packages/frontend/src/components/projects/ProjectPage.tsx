@@ -18,6 +18,7 @@ import { BackMark, PageTop } from "@/components/settings/PageTop";
 import { PrDefaults } from "@/components/settings/SourceDisplaySettings";
 import { PathTail } from "@/components/shared/PathTail";
 import { ProjectMark } from "@/components/shared/ProjectMark";
+import { SectionTitle } from "@/components/shared/SettingRow";
 import { Empty, Loading, NotFound, Problem } from "@/components/shared/State";
 import { NewThread } from "@/components/thread/NewThread";
 import { Button } from "@/components/ui/button";
@@ -111,9 +112,9 @@ function LoadedProject({ project: p }: { project: Repository }) {
 				onRemoved={() => void navigate({ to: "/" })}
 			/>
 			<div ref={frame} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
-				<div className="mx-auto grid max-w-(--reading-w) grid-cols-1 gap-5 [&_section]:mt-0">
+				<div className="mx-auto grid max-w-(--reading-w) grid-cols-1 gap-8 [&_section]:mt-0">
 					<PageTop
-						className="md:mb-0"
+						className="md:-mb-3"
 						title={p.fullName}
 						titleTestId="project-name"
 						mark={<ProjectMark name={p.fullName} iconUrl={p.iconUrl} />}
@@ -128,11 +129,14 @@ function LoadedProject({ project: p }: { project: Repository }) {
 						className="grid gap-1 rounded-pool bg-surface-2 px-3.5 py-3 text-body"
 						data-testid="project-code"
 					>
-						<PathTail
-							path={p.subPath ? `${p.url}/${p.subPath}` : p.url}
-							className="text-text-1"
-							testId="project-path"
-						/>
+						{/* A folder's path is its Folder row below. */}
+						{(p.sourceKind !== "folder" || p.subPath) && (
+							<PathTail
+								path={p.subPath ? `${p.url}/${p.subPath}` : p.url}
+								className="text-text-1"
+								testId="project-path"
+							/>
+						)}
 						<span className="flex flex-wrap items-center gap-2 text-meta text-text-3">
 							<KindMark kind={kind} className="flex items-center gap-1.5" />
 							{p.syncError
@@ -263,7 +267,7 @@ export function ProjectThreads({
 }) {
 	return (
 		<section aria-label="Threads" data-testid="project-threads">
-			<h2 className="mb-1.5 ml-1 text-heading text-text-2">Threads</h2>
+			<SectionTitle>Threads</SectionTitle>
 			{loading ? (
 				<Loading rows={2} />
 			) : error ? (

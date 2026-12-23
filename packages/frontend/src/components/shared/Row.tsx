@@ -5,9 +5,8 @@ import type { HTMLAttributes, ReactNode, Ref } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * A row of a settings pool (#673 w4): `[lead] [label / meta]
- * [trailing]`, at least 64 px, label 13/600, meta 12 px in two lines at most
- * inside 36rem, the control right and centred; a hairline between rows.
+ * A row of a list (design/GUIDELINES.md): `[lead] [label / meta] [trailing]`, 50 px, the
+ * meta in two lines at most, the control right and centred; a hairline between rows.
  */
 export function Row({
 	lead,
@@ -45,9 +44,8 @@ export function Row({
 			{...surface}
 			id={anchor}
 			className={cn(
-				"flex min-h-16 min-w-0 flex-col justify-center border-t border-hairline py-3 first:border-t-0",
-				anchor &&
-					"scroll-mt-24 data-landed:-mx-4 data-landed:rounded-control data-landed:bg-surface-3 data-landed:px-4",
+				"relative flex min-h-[50px] min-w-0 flex-col justify-center py-[7px] after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:h-px after:bg-hairline first:after:hidden",
+				anchor && "scroll-mt-24 data-landed:bg-surface-2",
 				className,
 			)}
 			data-testid={testId}
@@ -64,11 +62,11 @@ export function Row({
 					</span>
 				)}
 				<div className="min-w-0 max-w-[36rem] flex-1">
-					<div className="text-heading text-text-1">{label}</div>
+					<div className="text-body font-medium text-text-1">{label}</div>
 					{meta && (
 						<div
 							className={cn(
-								"mt-0.5 text-meta text-text-2",
+								"text-meta text-text-3",
 								!wholeMeta && "line-clamp-2",
 							)}
 						>
@@ -87,7 +85,7 @@ export function Row({
 	);
 }
 
-/** A settings pool: one step above the canvas, radius 10, rows inside 16 px. */
+/** A list of rows on the page itself; no box. */
 export function Pool({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-	return <div data-pool="" className={cn("pool px-4", className)} {...props} />;
+	return <div className={className} {...props} />;
 }
