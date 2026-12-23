@@ -122,6 +122,23 @@ describe("Codex with a custom model_provider lists that provider's models", () =
 		expect(out).toEqual({ models: [{ id: "gpt-6.2-sol", name: "6.2 Sol" }] });
 	});
 
+	it("resolves each relative redirect against the hop before it", async () => {
+		const hits: string[] = [];
+		server = createServer((req, res) => {
+			hits.push(req.url ?? "");
+			if (req.url === "/v1/models") return res.writeHead(302, { location: "/v2/start" }).end();
+			if (req.url === "/v2/start") return res.writeHead(302, { location: "models" }).end();
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify({ data: [{ id: "gpt-6.2-astra" }] }));
+		});
+		await new Promise<void>((ready) => server?.listen(0, "127.0.0.1", ready));
+		const base = `http://127.0.0.1:${(server?.address() as AddressInfo).port}/v1`;
+		config(`model_provider = "mylab"\n[model_providers.mylab]\nbase_url = "${base}"\n`);
+		const out = await served(OFFERED, { CODEX_HOME: home }, null);
+		expect(hits).toEqual(["/v1/models", "/v2/start", "/v2/models"]);
+		expect(out).toEqual({ models: [{ id: "gpt-6.2-astra", name: "6.2 Astra" }] });
+	});
+
 	it("names the timeout when the endpoint stalls after its headers", async () => {
 		server = createServer((_req, res) => {
 			res.writeHead(200, { "content-type": "application/json" });

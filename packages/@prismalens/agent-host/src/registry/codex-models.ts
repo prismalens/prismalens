@@ -89,11 +89,13 @@ export async function codexServedModels(
 			signal,
 		});
 		// Follow redirects only within base_url's origin, so the provider's headers stay there.
+		let at = url;
 		for (let hop = 0; hop < 5 && res.status >= 300 && res.status < 400; hop++) {
 			const location = res.headers.get("location");
 			const next =
-				location && URL.canParse(location, url) ? new URL(location, url) : null;
+				location && URL.canParse(location, at) ? new URL(location, at) : null;
 			if (next?.origin !== url.origin) break;
+			at = next;
 			res = await fetch(next, {
 				headers: provider.headers,
 				redirect: "manual",
