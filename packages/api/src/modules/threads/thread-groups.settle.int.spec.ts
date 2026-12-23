@@ -292,7 +292,7 @@ describe("Settle finished", () => {
 		const t: Ids = { stays: await threadIn(g, "stays", 10), reopened: await threadIn(g, "reopened", 11) };
 		expect((await settleGroup(g)).ids.slice().sort()).toEqual(Object.values(t).sort());
 		for (const [title, id] of Object.entries(t))
-			await prisma.cronJob.create({ data: { investigationId: id, name: `job of ${title}`, schedule: "0 * * * *", prompt: "done", recurring: false, nextAt: null } });
+			await prisma.cronJob.create({ data: { investigationId: id, name: `job of ${title}`, schedule: "0 * * * *", prompt: "done", recurring: true, nextAt: new Date("2099-01-01T00:00:00.000Z") } });
 		await pl.api<SettleResponse>(`/threads/${t.reopened}/settle`, { method: "POST", body: { settled: false } });
 		await pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!.teardownDue(new Date(Date.now() + 60 * 60_000));
 
