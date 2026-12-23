@@ -7,6 +7,7 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Read as ReadView } from "@/components/kit/Read";
 import { renderHookWithApp, renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { all, type Read, useRead } from "./read";
 
 describe("read adapter", () => {
@@ -49,9 +50,7 @@ describe("read adapter", () => {
 		const app = await renderHookWithApp(() =>
 			useRead("item", useQuery({ queryKey: ["retry"], queryFn, retry: false })),
 		);
-		await act(() =>
-			vi.waitFor(() => expect(app.result.current.status).toBe("failed")),
-		);
+		await waitForUi(() => expect(app.result.current.status).toBe("failed"));
 		const failed = app.result.current;
 		if (failed.status !== "failed") throw new Error("expected failed");
 		expect(failed.failed).toEqual(["item"]);
@@ -63,9 +62,7 @@ describe("read adapter", () => {
 			await held;
 			await new Promise((resolve) => setTimeout(resolve, 0));
 		});
-		await act(() =>
-			vi.waitFor(() => expect(app.result.current.status).toBe("ready")),
-		);
+		await waitForUi(() => expect(app.result.current.status).toBe("ready"));
 	});
 
 	it("gives failures precedence and retries only failures in declaration order @behaviour:read#precedence @behaviour:read#retry", () => {
