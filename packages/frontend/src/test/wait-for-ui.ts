@@ -2,18 +2,24 @@
 // Copyright 2026 Sumit Patel
 
 import { act } from "react";
-import { vi } from "vitest";
+
+const PAUSE_MS = 20;
+const TRIES = 200;
 
 /**
- * Tries `check` until it passes, ending an `act` before each try. React commits nothing until an
- * `act` ends, so a wait inside one never sees data that arrives after it began.
+ * Tries `check` until it passes, for about four seconds. React commits nothing until an `act` ends,
+ * so each pause is an `act` of its own: an update that lands in it is drawn before the next try.
  */
-export function waitForUi(check: () => void): Promise<void> {
-	return vi.waitFor(
-		async () => {
-			await act(async () => {});
-			check();
-		},
-		{ timeout: 4_000 },
-	);
+export async function waitForUi(check: () => void): Promise<void> {
+	// Counted, not timed: a test may hold Date still.
+	for (let left = TRIES; ; left--) {
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+		});
+		try {
+			return check();
+		} catch (error) {
+			if (left <= 1) throw error;
+		}
+	}
 }

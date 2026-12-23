@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { startStubGateway } from "./stub-gateway.js";
 
 it("counts the tools as listed only once a tools/list is answered", { timeout: 60_000 }, async () => {
+	// The MCP SDK warns that json mode drops notifications; the stub sends none.
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	onTestFinished(() => warn.mockRestore());
 	const stub = await startStubGateway({ harness: "opencode" });
 	onTestFinished(() => stub.close());
 	const send = async (method: string, token = stub.entry.token) => {
