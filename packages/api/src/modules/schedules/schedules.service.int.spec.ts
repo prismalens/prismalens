@@ -110,6 +110,52 @@ describe("SchedulesService (#979)", () => {
 		ready.mockResolvedValue({ ready: true });
 	});
 
+	describe("a login removed between a save's check and its write", () => {
+		const gone = (id: string) => `Agent instance ${id} does not exist. Choose another agent in Settings → Agents.`;
+		const newLogin = async () => (await prisma.agentInstance.create({ data: { harness: "claude-code", label: "Work" } })).id;
+		/** A scheduler whose login check passes, then loses the login before the save's write. */
+		const removing = () =>
+			new SchedulesService(
+				prisma,
+				{ startAdmitted: () => {} } as never,
+				{
+					ensureReady: ready,
+					resolveInstance: async (_harness: string, id: string) => {
+						await prisma.agentInstance.delete({ where: { id } });
+						return {};
+					},
+				} as never,
+				lifecycle as never,
+			);
+		const refusal = (outcome: unknown) => ({
+			type: (outcome as object).constructor,
+			code: (outcome as { code?: string }).code,
+			message: (outcome as Error).message,
+		});
+
+		it("refuses a create and writes no schedule", async () => {
+			const { ScheduleError } = await import("./schedules.service.js");
+			const id = await newLogin();
+			const outcome = await removing()
+				.create(input({ agentInstance: id }), "host", new Date("2026-07-10T08:00:00Z"))
+				.catch((e: unknown) => e);
+			expect(refusal(outcome)).toEqual({ type: ScheduleError, code: "BAD_REQUEST", message: gone(id) });
+			expect(await prisma.schedule.findMany()).toEqual([]);
+		});
+
+		it("refuses an update and leaves the schedule as it was", async () => {
+			const { ScheduleError } = await import("./schedules.service.js");
+			const created = await scheduler().create(input(), "host", new Date("2026-07-10T08:00:00Z"));
+			const before = await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } });
+			const id = await newLogin();
+			const outcome = await removing()
+				.update(created.id, created.revision, input({ name: "Renamed", agentInstance: id }), "host", new Date("2026-07-10T08:30:00Z"))
+				.catch((e: unknown) => e);
+			expect(refusal(outcome)).toEqual({ type: ScheduleError, code: "BAD_REQUEST", message: gone(id) });
+			expect(await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } })).toEqual(before);
+		});
+	});
+
 	describe("built-in jobs (#1215)", () => {
 		const builtInIds = async () => (await scheduler().list()).builtIns.map((b) => b.id);
 

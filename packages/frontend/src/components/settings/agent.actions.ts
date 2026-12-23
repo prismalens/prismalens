@@ -6,6 +6,7 @@ import {
 	KeyRound,
 	LogOut,
 	RefreshCw,
+	Trash2,
 	UserRoundCog,
 } from "lucide-react";
 import {
@@ -36,6 +37,7 @@ export interface AgentCtx {
 	target?: string;
 	checkInstance?: () => Promise<unknown>;
 	addInstance?: () => Promise<unknown>;
+	removeInstance?: () => Promise<unknown>;
 	facts: Facts<AgentFacts>;
 }
 
@@ -89,6 +91,16 @@ export const agentAddInstance = defineAction({
 	placement: "form",
 	target: (c) => c.target ?? "",
 	run: (c) => c.addInstance?.(),
+});
+
+/** Deletes an added login's sign-in and history; the server refuses while something uses it. */
+export const agentRemoveInstance = defineAction({
+	id: "agent.removeInstance",
+	label: "Remove",
+	icon: Trash2,
+	placement: "form",
+	target: (c) => c.target ?? "",
+	run: (c) => c.removeInstance?.(),
 });
 
 /** Checks every installed agent that is on whose check runs isolated (#1180 §1.4). */

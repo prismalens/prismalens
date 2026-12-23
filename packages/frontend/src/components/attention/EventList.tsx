@@ -3,12 +3,9 @@
 
 /**
  * The event list (#1101 categories 3 and 4): what happened to threads, Unread or
- * All, with Mark all read. It is a page, not a sheet (pattern sheet §1); a row
- * opens its thread at its first unseen event.
+ * All, with Mark all read; a row opens its thread at its first unseen event.
  */
 import type { AttentionEvent } from "@prismalens/contracts";
-import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
 import { StartedByMark } from "@/components/kit/MarkBadges";
 import { relTime } from "@/components/kit/rel-time";
 import { Status } from "@/components/kit/Status";
@@ -16,16 +13,10 @@ import { Tabs } from "@/components/kit/Tabs";
 import { Empty, Loading } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { eventWords, threadName } from "@/lib/attention/notify-rules";
-import {
-	useAttentionEvents,
-	useMarkEventsRead,
-	useUnreadAttention,
-} from "@/lib/attention/use-attention";
+import { useUnreadAttention } from "@/lib/attention/use-attention";
 import { ageWord } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 import { currentEvent, kindStatus, unreadThreadCount } from "./current-event";
-
-const LIST_LIMIT = 50;
 
 /** The unread threads the sidebar's Events entry carries: one per row of the Unread list. */
 export function useUnreadEvents(enabled = true): number {
@@ -35,33 +26,6 @@ export function useUnreadEvents(enabled = true): number {
 	return data.events.length < data.unread
 		? data.unread
 		: unreadThreadCount(data.events);
-}
-
-export function EventListPanel() {
-	const [filter, setFilter] = useState<"unread" | "all">("unread");
-	// Unread is the shell's shared query; All is asked for only here.
-	const unread = useUnreadAttention();
-	const unreadCount = useUnreadEvents();
-	const all = useAttentionEvents("all", LIST_LIMIT, filter === "all");
-	const events = filter === "unread" ? unread : all;
-	const markRead = useMarkEventsRead();
-	const navigate = useNavigate();
-	const open = (e: AttentionEvent, unreadIds: string[]) => {
-		if (unreadIds.length) markRead.mutate({ ids: unreadIds });
-		void navigate({ to: "/threads/$id", params: { id: e.threadId } });
-	};
-	return (
-		<EventListView
-			filter={filter}
-			onFilter={setFilter}
-			events={events.data?.events.slice(0, LIST_LIMIT)}
-			loading={events.isLoading}
-			unread={unreadCount}
-			onMarkAll={() => markRead.mutate({})}
-			onOpenEvent={open}
-			now={Date.now()}
-		/>
-	);
 }
 
 /** The list from data, for the gallery and tests. */

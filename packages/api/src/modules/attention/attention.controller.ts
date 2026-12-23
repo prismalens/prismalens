@@ -46,9 +46,6 @@ export class AttentionController {
 			threads: implement(attentionContract.threads).handler(({ input }) =>
 				this.attention.threads(input.ids),
 			),
-			away: implement(attentionContract.away).handler(() =>
-				this.attention.away(),
-			),
 			threadRead: implement(attentionContract.threadRead).handler(({ input }) =>
 				this.attention.threadRead(input.id),
 			),

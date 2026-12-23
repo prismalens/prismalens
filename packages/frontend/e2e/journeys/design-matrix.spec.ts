@@ -723,16 +723,6 @@ it("design coverage matrix", async ({ page, agents }) => {
 		(p) => expect(p.getByTestId("transcript")).toBeVisible(),
 		{ widths: [DESK] },
 	);
-	// What changed while the person was away, from the server's unread events (#1101 category 3).
-	await shoot(
-		"away-board",
-		"/events",
-		(p) =>
-			expect(
-				p.getByTestId("event-list").getByTestId("event-row").first(),
-			).toBeVisible(),
-		{ widths: [DESK] },
-	);
 	await shoot("live-run", runningChat, (p) =>
 		expect(p.getByTestId("transcript")).toBeVisible(),
 	);

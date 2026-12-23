@@ -91,7 +91,7 @@ describe("the four fact fields on surface, area and block entries", () => {
 		const c = ctx([
 			surface("a.card", {
 				...FULL,
-				data: ["threads.feed", "attention.away", "drafts.get", "references.search", "references.get", "threads.nope", "threads", "threads.method", "threads.feed.list", "nothing.here", "src/lib/thread-list.ts#threadList", "src/lib/thread-list.ts#nope", "src/lib/attention/notify-rules.ts#decide", "src/lib/attention/notify-rules.ts#decideAttention", "src/gone.ts#x"],
+				data: ["threads.feed", "attention.threadRead", "drafts.get", "references.search", "references.get", "threads.nope", "threads", "threads.method", "threads.feed.list", "nothing.here", "src/lib/thread-list.ts#threadList", "src/lib/thread-list.ts#nope", "src/lib/attention/notify-rules.ts#decide", "src/lib/attention/notify-rules.ts#decideAttention", "src/gone.ts#x"],
 			}),
 		]);
 		expect(factsData.check(c)).toEqual([

@@ -532,11 +532,34 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 		it("a person's message queues the level of the thread's agent instance", async () => {
 			const { service, effectiveChoice } = savedFullAccess();
+			await prisma.agentInstance.upsert({ where: { id: "work" }, update: {}, create: { id: "work", harness: "opencode", label: "Work" } });
 			const ran = await alertThread({ accessLevel: "auto", agentInstance: "work" });
 			expect(await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue")).toBe(true);
 			expect((await queued(ran.id)).accessLevel).toBe("supervised");
 			expect(effectiveChoice).toHaveBeenCalledWith("opencode", false, "work");
 		});
+	});
+
+	// The earlier resolve is stubbed to pass, so only the admission's own transaction can see the login is gone.
+	it.each([
+		{ login: "the login the follow-up names", row: null, to: { harness: "opencode" as const, agentInstance: "cgone00000000000000000001" } },
+		{ login: "the thread's own login, the follow-up naming none", row: "cgone00000000000000000001", to: {} },
+	])("refuses when $login was removed, and leaves the thread and its job as they were", async ({ row, to }) => {
+		const { service } = realDispatch();
+		const done = await thread({ agentInstance: row });
+		await job(done.id, {}, "succeeded");
+		const jobBefore = await prisma.job.findUniqueOrThrow({ where: { investigationId: done.id } });
+
+		const outcome = await service
+			.resumeInvestigation(done.id, fromPerson("why?"), "queue", "chat", [], to)
+			.catch((e: unknown) => e);
+
+		expect({ type: (outcome as Error).constructor, message: (outcome as Error).message }).toEqual({
+			type: FollowUpRefused,
+			message: "Agent instance cgone00000000000000000001 does not exist. Choose another agent in Settings → Agents.",
+		});
+		expect(await read(done.id)).toMatchObject({ status: "completed", liveTurn: null });
+		expect(await prisma.job.findUniqueOrThrow({ where: { investigationId: done.id } })).toEqual(jobBefore);
 	});
 
 	describe("a follow-up in another agent, or after a restart (never a dead end)", () => {
@@ -1409,6 +1432,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 				getSettings: vi.fn(async () => ({})),
 				effectiveChoice: vi.fn(async () => ({ accessLevel: "full" })),
 				resumeAfterRestart: vi.fn(async () => opts.enabled ?? true),
+				resolveInstance: vi.fn(async () => ({})),
 			} as never,
 			{} as never,
 			prisma,
@@ -1828,6 +1852,22 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await expect(service.resumeInterrupted(done.id, "turn-1")).rejects.toThrow(
 			new FollowUpRefused("Only an interrupted turn can be resumed."),
 		);
+	});
+
+	it("Resume refuses a thread whose login was removed, and leaves the thread and its job as they were", async () => {
+		const row = await thread({ status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x", agentInstance: "cgone00000000000000000001" });
+		await job(row.id, {}, "failed");
+		const jobBefore = await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } });
+		const { service } = recovering();
+
+		const outcome = await service.resumeInterrupted(row.id, "turn-1").catch((e: unknown) => e);
+
+		expect({ type: (outcome as Error | undefined)?.constructor, message: (outcome as Error | undefined)?.message }).toEqual({
+			type: FollowUpRefused,
+			message: "Agent instance cgone00000000000000000001 does not exist. Choose another agent in Settings → Agents.",
+		});
+		expect(await read(row.id)).toMatchObject({ status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x" });
+		expect(await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } })).toEqual(jobBefore);
 	});
 
 	it("a follow-up a restart cut keeps its standing and its cut turn, and Resume continues that turn once (#1334 L3-01)", async () => {

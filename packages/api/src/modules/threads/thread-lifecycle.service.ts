@@ -221,18 +221,21 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	 * PR watch, feed and cron job, open proposals, old waits, and its chain's allowance.
 	 * The summary rides the thread's next turn and is written into the thread.
 	 */
-	async endThread(ids: readonly string[]): Promise<Ended> {
-		return (await this.end(ids, false)) ?? NOTHING_ENDED;
+	async endThread(
+		ids: readonly string[],
+		now: Date = clock.date(),
+	): Promise<Ended> {
+		return (await this.end(ids, false, now)) ?? NOTHING_ENDED;
 	}
 
 	/** With `onlyIdle`, nothing ends when any thread gained outstanding work since it was picked. */
 	private async end(
 		ids: readonly string[],
 		onlyIdle: boolean,
+		now: Date = clock.date(),
 	): Promise<Ended | null> {
 		const list = [...ids];
 		if (!list.length) return NOTHING_ENDED;
-		const now = clock.date();
 		const ended = await this.prisma.$transaction(async (tx) => {
 			if (
 				onlyIdle &&
@@ -282,7 +285,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			for (const id of list) {
 				const row = await this.prisma.investigation.findUnique({
 					where: { id },
-					select: { updatedAt: true },
+					select: { updatedAt: true, settledAt: true },
 				});
 				// Keeps `updatedAt`, which the settled test falls back on.
 				await this.prisma.investigation.updateMany({
@@ -292,10 +295,18 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 						...(row ? { updatedAt: row.updatedAt } : {}),
 					},
 				});
-				await recordWatchEvent(this.prisma, this.bus, id, {
-					kind: "jobs_ended",
-					text: line,
-				}).catch(() => undefined);
+				// At settledAt, so the note doesn't read as activity that un-settles it; never past
+				// `now`, as Undo can restore a client-sent settledAt (#1686).
+				await recordWatchEvent(
+					this.prisma,
+					this.bus,
+					id,
+					{
+						kind: "jobs_ended",
+						text: line,
+					},
+					row?.settledAt && row.settledAt < now ? row.settledAt : now,
+				).catch(() => undefined);
 			}
 		const done = await this.prisma.investigation.findMany({
 			where: { id: { in: list }, status: { notIn: LIVE } },
@@ -335,7 +346,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				return isSettled(row) ? row : null;
 			});
 			if (still)
-				await this.endThread([id]).catch(async (e: unknown) => {
+				await this.endThread([id], now).catch(async (e: unknown) => {
 					this.logger.warn(`Teardown of ${id} failed: ${String(e)}`);
 					// Due again, so the next pass retries; unless Undo unsettled it meanwhile.
 					await this.prisma.investigation.updateMany({
