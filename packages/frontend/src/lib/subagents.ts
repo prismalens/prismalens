@@ -19,6 +19,8 @@ export interface SubagentView {
 	/** What it does now, in one line: the tool it last called. */
 	step: string | null;
 	startedAt: string;
+	/** When it finished; null while it runs or when that is not known. */
+	endedAt?: string | null;
 	textCapped: boolean;
 	/** No session of its own: folded from steps stamped with the tool call that started it. */
 	fallback?: true;
@@ -66,7 +68,7 @@ export function deriveSubagents(
 		string,
 		{ name: string; args: Record<string, unknown>; at: string }
 	>();
-	const results = new Map<string, boolean>();
+	const results = new Map<string, { ok: boolean; at: string }>();
 	for (const e of events) {
 		if (e.kind === "subagent") {
 			const known = views.get(e.sessionId);
@@ -79,58 +81,69 @@ export function deriveSubagents(
 				canCancel: false,
 				step: null,
 				startedAt: e.ts,
+				endedAt: null,
 				textCapped: false,
 			};
 			if (known?.fallback) delete view.fallback;
 			if (e.title) view.title = e.title;
 			if (e.task) view.task = e.task;
-			if (e.state) view.state = e.state;
+			if (e.state) {
+				if (e.state === "running") view.endedAt = null;
+				else if (e.state !== known?.state || !view.endedAt) view.endedAt = e.ts;
+				view.state = e.state;
+			}
 			if (e.canCancel !== undefined) view.canCancel = e.canCancel;
 			if (e.step) view.step = e.step;
 			if (e.textCapped) view.textCapped = true;
 			views.set(e.sessionId, view);
-		} else if (e.kind === "agent_step" && laneOf(e).length === 0) {
+		} else if (e.kind === "agent_step") {
 			for (const c of e.toolCalls)
 				if (DELEGATE_TOOL.test(c.name))
 					calls.set(c.toolCallId, { name: c.name, args: c.args, at: e.ts });
-		} else if (e.kind === "tool_result" && laneOf(e).length === 0) {
-			results.set(e.result.toolCallId, e.result.ok);
+		} else if (e.kind === "tool_result") {
+			results.set(e.result.toolCallId, { ok: e.result.ok, at: e.ts });
 		}
 	}
 	for (const e of events) {
 		if (e.kind !== "agent_step" && e.kind !== "tool_result") continue;
-		if (laneOf(e).length === 0) continue;
-		const head = laneOf(e)[0] as string;
-		if (views.has(head) && !views.get(head)?.fallback) continue;
-		const call = calls.get(head);
-		const view: SubagentView = views.get(head) ?? {
-			sessionId: head,
-			parent: [],
-			title:
-				(call &&
-					(stringArg(call.args, "description") ??
-						stringArg(call.args, "name"))) ??
-				e.label ??
-				call?.name ??
-				"Sub-agent",
-			task: call ? stringArg(call.args, "prompt") : null,
-			state: "running",
-			canCancel: false,
-			step: null,
-			startedAt: call?.at ?? e.ts,
-			textCapped: false,
-			fallback: true,
-		};
-		if (e.kind === "agent_step") {
-			const last = e.toolCalls[e.toolCalls.length - 1];
-			if (last) view.step = last.name;
-		}
-		views.set(head, view);
+		const lane = laneOf(e);
+		// Each entry is a sub-agent; the event is the last one's own.
+		lane.forEach((id, i) => {
+			if (views.has(id) && !views.get(id)?.fallback) return;
+			const own = i === lane.length - 1;
+			const call = calls.get(id);
+			const view: SubagentView = views.get(id) ?? {
+				sessionId: id,
+				parent: lane.slice(0, i),
+				title:
+					(call &&
+						(stringArg(call.args, "description") ??
+							stringArg(call.args, "name"))) ??
+					(own ? e.label : null) ??
+					call?.name ??
+					"Sub-agent",
+				task: call ? stringArg(call.args, "prompt") : null,
+				state: "running",
+				canCancel: false,
+				step: null,
+				startedAt: call?.at ?? e.ts,
+				endedAt: null,
+				textCapped: false,
+				fallback: true,
+			};
+			if (own && e.kind === "agent_step") {
+				const last = e.toolCalls[e.toolCalls.length - 1];
+				if (last) view.step = last.name;
+			}
+			views.set(id, view);
+		});
 	}
 	for (const view of Array.from(views.values())) {
-		const ok = results.get(view.sessionId);
-		if (view.fallback && ok !== undefined)
-			view.state = ok ? "completed" : "failed";
+		const result = results.get(view.sessionId);
+		if (view.fallback && result) {
+			view.state = result.ok ? "completed" : "failed";
+			view.endedAt = result.at;
+		}
 		// A turn that ended took its sub-agents with it.
 		if (opts.ended && view.state === "running") view.state = "cancelled";
 	}
