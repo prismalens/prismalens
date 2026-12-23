@@ -1794,9 +1794,17 @@ async function* sessionRun(
 	const modelVia =
 		descriptor.modelVia ?? HARNESS_REGISTRY[opts.harness]?.modelVia;
 
+	// A sub-agent left without the level's rules, or a lost event stream, ends the run.
+	let rulesFailed: Error | null = null;
 	const rules = rulesPlan
-		? new SessionRules(rulesPlan, opts.cwd, (error) =>
-				process.stderr.write(`session rules: ${error.message}\n`),
+		? new SessionRules(
+				rulesPlan,
+				opts.cwd,
+				(error) => {
+					rulesFailed ??= error;
+					session.stop(error);
+				},
+				opts.signal,
 			)
 		: null;
 	try {
@@ -1853,6 +1861,7 @@ async function* sessionRun(
 			try {
 				await rules.follow();
 				await rules.set(session.sessionId);
+				if (rulesFailed) throw rulesFailed;
 			} catch (error) {
 				yield* leftovers();
 				yield adapter.error(`${label}: ${(error as Error).message}`);
@@ -2241,6 +2250,10 @@ async function* sessionRun(
 						if (session.sessionId) await delivered(session.sessionId, sent);
 					}
 				}
+				if (rulesFailed)
+					return yield* ended({
+						error: `${label}: ${(rulesFailed as Error).message}`,
+					});
 				if ("stop" in end) {
 					if (
 						end.stop === "end_turn" &&

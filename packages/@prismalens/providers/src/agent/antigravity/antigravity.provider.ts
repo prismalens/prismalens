@@ -97,7 +97,7 @@ export const antigravity = defineAgent({
 			auto: (c) =>
 				`Antigravity runs in ${modeNamed(c, "auto", "Auto")}, its own reviewer; what it still asks waits for you.`,
 			"full-access": (c) =>
-				`Antigravity runs in ${modeNamed(c, "default", "Default")}; PrismaLens allows everything it asks.`,
+				`Antigravity runs in ${modeNamed(c, "default", "Default")}; PrismaLens allows everything it asks except reading credentials, which it asks you about.`,
 		},
 		loginHint:
 			"Google sign-in, which Antigravity opens in your browser on its first check, or `GEMINI_API_KEY` in env",

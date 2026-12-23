@@ -133,6 +133,31 @@ describe("OpenCode's permission level as session rules", () => {
 		expect(entries.map((e) => [e.at, e.session])).toEqual([["patch", parent], ["prompt", parent], ["patch", `${parent}-child`]]);
 		expect(entries[2]?.permission).toEqual(opencodeSessionRules("supervised", {}));
 	});
+
+	it("ends the run with an error when a sub-agent session refuses the level's rules", async () => {
+		const { events } = await collect("ok", { accessLevel: "supervised", env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_CHILD: "1", FAKE_CHILD_PATCH: "500" } });
+		expect(events.filter((e) => e.kind === "error").map((e) => (e as { message?: string }).message)).toEqual([
+			"OpenCode: the agent did not take the permission level's rules (HTTP 500)",
+		]);
+	});
+
+	it("ends the run with an error when OpenCode's event stream closes during the run", async () => {
+		const { events } = await collect("ok", { accessLevel: "supervised", env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_EVENT_END: "1" } });
+		expect(events.filter((e) => e.kind === "error").map((e) => (e as { message?: string }).message)).toEqual([
+			"OpenCode: the agent's event stream ended, so sub-agent sessions would not get the level's rules",
+		]);
+	});
+
+	it("lets Stop end a run whose event stream never answers", async () => {
+		const stop = new AbortController();
+		setTimeout(() => stop.abort(), 300);
+		const started = Date.now();
+		const { events } = await collect("ok", { accessLevel: "supervised", signal: stop.signal, env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_EVENT_STALL: "1" } });
+		expect(Date.now() - started).toBeLessThan(5000);
+		expect(events.filter((e) => e.kind === "error").map((e) => (e as { message?: string }).message)).toEqual([
+			"OpenCode: the run stopped before the agent's event stream answered",
+		]);
+	}, 30_000);
 });
 
 describe("runInvestigation over a fake ACP harness", () => {

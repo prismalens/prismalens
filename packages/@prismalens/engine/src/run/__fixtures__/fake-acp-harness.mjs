@@ -81,6 +81,8 @@ import { createInterface } from "node:readline";
 // /session/:id and GET /event. FAKE_HTTP_LOG=<path>: each PATCH and each prompt, one JSON line each.
 // FAKE_CHILD=1: the first prompt announces a child session on /event and waits for its PATCH.
 // FAKE_HELD_RULES=<JSON array>: rules a reopened session already holds; a PATCH appends to them, as OpenCode does.
+// FAKE_CHILD_PATCH=<status>: a child session's PATCH answers with that status. FAKE_EVENT_END=1: the first
+// prompt closes /event. FAKE_EVENT_STALL=1: /event never answers.
 const http = { subscribers: new Set(), patched: new Map(), waits: new Map() };
 const httpLog = (entry) => {
 	if (process.env.FAKE_HTTP_LOG)
@@ -95,6 +97,7 @@ if (portAt > 0 && process.env.OPENCODE_SERVER_PASSWORD) {
 			return;
 		}
 		if (req.method === "GET" && req.url?.startsWith("/event")) {
+			if (process.env.FAKE_EVENT_STALL === "1") return;
 			res.writeHead(200, { "content-type": "text/event-stream" });
 			res.write(
 				`data: ${JSON.stringify({ type: "server.connected", properties: {} })}\n\n`,
@@ -113,6 +116,11 @@ if (portAt > 0 && process.env.OPENCODE_SERVER_PASSWORD) {
 		req.on("end", () => {
 			const { permission } = JSON.parse(body);
 			httpLog({ at: "patch", session: id, permission });
+			if (process.env.FAKE_CHILD_PATCH && id.endsWith("-child")) {
+				res.writeHead(Number(process.env.FAKE_CHILD_PATCH)).end();
+				setTimeout(() => http.waits.get(id)?.(), 300);
+				return;
+			}
 			const held =
 				http.patched.get(id) ?? JSON.parse(process.env.FAKE_HELD_RULES ?? "[]");
 			http.patched.set(id, [...held, ...permission]);
@@ -1127,6 +1135,10 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		send({ jsonrpc: "2.0", id: msg.id, result: {} });
 	} else if (msg.method === "session/prompt") {
 		httpLog({ at: "prompt", session: msg.params?.sessionId });
+		if (process.env.FAKE_EVENT_END === "1") {
+			for (const res of http.subscribers) res.end();
+			await new Promise((r) => setTimeout(r, 300));
+		}
 		if (process.env.FAKE_CHILD === "1" && !http.childDone) {
 			http.childDone = true;
 			await announceChild(msg.params?.sessionId);

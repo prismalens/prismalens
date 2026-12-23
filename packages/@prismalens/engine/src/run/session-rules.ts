@@ -26,6 +26,9 @@ export async function permissionServer(): Promise<{
 	return { port, password: randomBytes(24).toString("hex") };
 }
 
+const stopped = () =>
+	new Error("the run stopped before the agent's event stream answered");
+
 /**
  * Sets a level's rules on a session, and on each sub-agent session the agent starts under it.
  * A sub-agent session holds only its parent's denies until its rules land, so it can do less, never more.
@@ -39,7 +42,10 @@ export class SessionRules {
 		private readonly plan: NonNullable<LaunchPlan["sessionRules"]>,
 		private readonly cwd: string,
 		private readonly onError: (error: Error) => void,
-	) {}
+		run?: AbortSignal,
+	) {
+		run?.addEventListener("abort", () => this.close(), { once: true });
+	}
 
 	private get headers(): Record<string, string> {
 		const basic = Buffer.from(
@@ -87,10 +93,23 @@ export class SessionRules {
 	async follow(): Promise<void> {
 		if (this.following) return;
 		this.following = true;
+		if (this.stop.signal.aborted) throw stopped();
+		const connect = new AbortController();
+		const timer = setTimeout(() => connect.abort(), 10_000);
 		const res = await fetch(
 			`${this.plan.url}/event?directory=${encodeURIComponent(this.cwd)}`,
-			{ headers: this.headers, signal: this.stop.signal },
-		);
+			{
+				headers: this.headers,
+				signal: AbortSignal.any([this.stop.signal, connect.signal]),
+			},
+		)
+			.catch((error: Error) => {
+				if (this.stop.signal.aborted) throw stopped();
+				throw connect.signal.aborted
+					? new Error("the agent's event stream did not answer in 10s")
+					: error;
+			})
+			.finally(() => clearTimeout(timer));
 		if (!res.ok || !res.body)
 			throw new Error(`the agent's event stream refused (HTTP ${res.status})`);
 		void this.read(res.body);
@@ -117,11 +136,18 @@ export class SessionRules {
 				)
 					this.set(info.id).catch((e: Error) => this.onError(e));
 			}
+			if (!this.stop.signal.aborted)
+				this.onError(
+					new Error(
+						"the agent's event stream ended, so sub-agent sessions would not get the level's rules",
+					),
+				);
 		} catch (error) {
 			if (!this.stop.signal.aborted) this.onError(error as Error);
 		}
 	}
 
+	/** The first failure ends the run: a sub-agent without its rules is never left running. */
 	close(): void {
 		this.stop.abort();
 	}
