@@ -17,13 +17,16 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { createServer } from "node:net";
-import type { AddressInfo } from "node:net";
+import { createServer as createHttpServer, type IncomingMessage } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
+import { connect, createServer } from "node:net";
+import type { AddressInfo, Server, Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MIRROR_TIPS } from "@prismalens/agent-host";
+import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 import {
 	type GitHttpServer,
 	startGitHttpServer,
@@ -32,6 +35,10 @@ import {
 	GitCredential,
 	MACHINE_CREDENTIAL,
 } from "../../core/harness/git-credential.js";
+import {
+	mirrorPathFor,
+	RepoSourceService,
+} from "../../core/harness/repo-source.service.js";
 import { gitReach } from "../integrations/git-access.js";
 import { fetchHead } from "./fix-git.js";
 import {
@@ -545,5 +552,385 @@ describe("ssh with a core.sshCommand", () => {
 		const reach = await gitReach(URL_, MACHINE_CREDENTIAL, repo);
 		expect(used()).toEqual(["repo"]);
 		expect(reach).toBe(true);
+	});
+});
+
+describe("a repo's own config can't redirect or read a token call", () => {
+	const OTHER_HOST = "git.example.test";
+	const FETCH_FAILED = "Could not fetch main. Check Git access and retry.";
+	let otherCert: { key: string; cert: string; caFile: string };
+	let certDir: string;
+	let closers: (() => Promise<unknown>)[] = [];
+	/** Every Authorization header that reached anything but the repository's host. */
+	let received: string[];
+
+	beforeAll(() => {
+		certDir = mkdtempSync(join(tmpdir(), "pl-other-cert-"));
+		const keyFile = join(certDir, "key.pem");
+		const caFile = join(certDir, "cert.pem");
+		execFileSync(
+			"openssl",
+			["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", keyFile, "-out", caFile, "-days", "1",
+				"-subj", "/CN=127.0.0.1", "-addext", `subjectAltName=IP:127.0.0.1,DNS:localhost,DNS:${OTHER_HOST}`],
+			{ stdio: "ignore" },
+		);
+		otherCert = { key: readFileSync(keyFile, "utf8"), cert: readFileSync(caFile, "utf8"), caFile: slash(caFile) };
+		return () => rmSync(certDir, { recursive: true, force: true });
+	});
+
+	beforeEach(() => {
+		received = [];
+		for (const k of ["http_proxy", "https_proxy", "HTTPS_PROXY", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy", "GIT_SSL_NO_VERIFY"])
+			vi.stubEnv(k, undefined);
+	});
+
+	afterEach(async () => {
+		await Promise.all(closers.map((close) => close()));
+		closers = [];
+	});
+
+	const record = (req: IncomingMessage) => {
+		if (req.headers.authorization) received.push(req.headers.authorization);
+	};
+
+	async function listen(listener: Server) {
+		const sockets = new Set<Socket>();
+		listener.on("connection", (socket: Socket) => sockets.add(socket));
+		await new Promise<void>((done) => listener.listen(0, "127.0.0.1", done));
+		closers.push(async () => {
+			for (const socket of sockets) socket.destroy();
+			await new Promise((done) => listener.close(done));
+		});
+		return (listener.address() as AddressInfo).port;
+	}
+
+	/** A TLS listener whose certificate the person's config does not trust. */
+	const otherListener = () =>
+		listen(
+			createHttpsServer({ key: otherCert.key, cert: otherCert.cert }, (req, res) => {
+				record(req);
+				res.writeHead(500);
+				res.end();
+			}),
+		);
+
+	/** A CONNECT proxy that tunnels to `to`, or else to the host asked for; a plain-http request stops at it. */
+	async function connectProxy(to?: number) {
+		const connects: string[] = [];
+		const proxy = createHttpServer((req, res) => {
+			record(req);
+			res.writeHead(500);
+			res.end();
+		});
+		proxy.on("connect", (req, client: Socket, head: Buffer) => {
+			const target = req.url ?? "";
+			connects.push(target);
+			const upstream = connect(to ?? Number(target.split(":")[1]), "127.0.0.1", () => {
+				client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+				upstream.write(head);
+				upstream.pipe(client);
+				client.pipe(upstream);
+			});
+			upstream.on("error", () => client.destroy());
+			client.on("error", () => upstream.destroy());
+			closers.push(async () => void upstream.destroy());
+		});
+		const port = await listen(proxy);
+		return { url: `http://127.0.0.1:${port}`, connects };
+	}
+
+	/** The token host over https, its certificate trusted by the person's own config. */
+	async function httpsTokenHost(opts: { setCookie?: string } = {}) {
+		server = await startGitHttpServer({ tls: true, ...opts });
+		const url = server.addRepo("acme", { kind: "basic", user: "bot", pass: PASS });
+		const bare = join(server.root, "acme.git");
+		gitIn(bare, "config", "http.receivepack", "true");
+		git("config", "--global", "http.sslCAInfo", slash(server.caFile ?? ""));
+		return { url, bare, credential: tokenCredential(new URL(url).origin) };
+	}
+
+	/** A second host, known only by name, served by the other listener. */
+	async function namedHost() {
+		const port = await otherListener();
+		const origin = `https://${OTHER_HOST}:${port}`;
+		return {
+			url: `${origin}/acme.git`,
+			credential: tokenCredential(origin),
+			resolve: `${OTHER_HOST}:${port}:127.0.0.1`,
+		};
+	}
+
+	type Target = { url: string; credential: GitCredential };
+	const operations = {
+		push: ({ url, credential }: Target) => pushHead(repo, url, "feat", git("rev-parse", "HEAD"), credential),
+		fetch: ({ url, credential }: Target) => fetchBranch(repo, url, "main", credential),
+	};
+	const failures = { push: COULD_NOT_PUSH, fetch: FETCH_FAILED };
+	const names = ["push", "fetch"] as const;
+	/** What a call says when the host is not trusted and the repo's own `key` was left out. */
+	const notTrusted = (url: string, key: string) =>
+		`Git does not trust the certificate of ${new URL(url).host}. This repository's own ${key} is not used with a saved token. If you set it yourself, move it to your global Git config, then retry.`;
+	const failure = (operation: (typeof names)[number], target: Target) =>
+		operations[operation](target).then(
+			() => null,
+			(e: Error) => ({ type: e.constructor, message: e.message }),
+		);
+
+	async function viaProxy(write: (origin: string, proxy: string) => void) {
+		const host = await httpsTokenHost();
+		const proxy = await connectProxy(await otherListener());
+		write(new URL(host.url).origin, proxy.url);
+		return host;
+	}
+
+	/** A config of the repo's own, and the setting of it the refusal names. */
+	const repoConfigs = {
+		"repo scope": async () => ({
+			target: await viaProxy((_, proxy) => {
+				git("config", "http.sslVerify", "false");
+				git("config", "http.proxy", proxy);
+			}),
+			key: () => "http.sslverify",
+		}),
+		"URL-scoped keys": async () => ({
+			target: await viaProxy((origin, proxy) => {
+				git("config", `http.${origin}/.sslVerify`, "false");
+				git("config", `http.${origin}/.proxy`, proxy);
+			}),
+			key: (url: string) => `http.${new URL(url).origin}/.sslverify`,
+		}),
+		"worktree scope": async () => ({
+			target: await viaProxy((_, proxy) => {
+				git("config", "extensions.worktreeConfig", "true");
+				git("config", "--worktree", "http.sslVerify", "false");
+				git("config", "--worktree", "http.proxy", proxy);
+			}),
+			key: () => "http.sslverify",
+		}),
+		"an included file": async () => ({
+			target: await viaProxy((_, proxy) => {
+				const included = slash(join(root, "extra.gitconfig"));
+				git("config", "--file", included, "http.sslVerify", "false");
+				git("config", "--file", included, "http.proxy", proxy);
+				git("config", "include.path", included);
+			}),
+			key: () => "http.sslverify",
+		}),
+		"a replaced trust store": async () => {
+			const target = await namedHost();
+			git("config", "http.sslCAInfo", otherCert.caFile);
+			git("config", "http.curloptResolve", target.resolve);
+			return { target, key: () => "http.sslcainfo" };
+		},
+	};
+	const cases = (Object.keys(repoConfigs) as (keyof typeof repoConfigs)[]).flatMap((label) =>
+		names.map((operation) => ({ label, operation })),
+	);
+
+	it.each(cases)("$operation sends the token nowhere else and says which setting was not used: $label", async ({ label, operation }) => {
+		const { target, key } = await repoConfigs[label]();
+		const error = await failure(operation, target);
+		expect(received).toEqual([]);
+		expect(error).toEqual({ type: GitActionError, message: notTrusted(target.url, key(target.url)) });
+	});
+
+	const personalChoices = {
+		"a URL-scoped choice": () =>
+			viaProxy((origin, proxy) => {
+				git("config", "--global", `http.${origin}/.sslVerify`, "false");
+				git("config", "http.proxy", proxy);
+			}),
+		"an environment choice": () =>
+			viaProxy((_, proxy) => {
+				vi.stubEnv("GIT_SSL_NO_VERIFY", "1");
+				git("config", "http.proxy", proxy);
+			}),
+		"a named host": async () => {
+			const target = await namedHost();
+			git("config", "--global", `http.${new URL(target.url).origin}/.sslVerify`, "false");
+			git("config", "http.curloptResolve", target.resolve);
+			return target;
+		},
+	};
+
+	it.each(Object.keys(personalChoices) as (keyof typeof personalChoices)[])(
+		"keeps the token from other hosts on a push where the person turned certificate checks off: %s",
+		async (name) => {
+			const target = await personalChoices[name]();
+			await operations.push(target).catch(() => {});
+			expect(received).toEqual([]);
+		},
+	);
+
+	/** The token host over https, trusted by nothing until a test says so. */
+	async function untrustedHost() {
+		const host = await httpsTokenHost();
+		git("config", "--global", "--unset", "http.sslCAInfo");
+		return { ...host, caFile: slash(server?.caFile ?? "") };
+	}
+
+	const unusedSettings = {
+		"a private CA, on push": { operation: "push", set: "sslCAInfo", scoped: false },
+		"a private CA, on fetch": { operation: "fetch", set: "sslCAInfo", scoped: false },
+		"a URL-scoped private CA, on push": { operation: "push", set: "sslCAInfo", scoped: true },
+		"checks turned off, on push": { operation: "push", set: "sslVerify", scoped: false },
+	} as const;
+
+	it.each(Object.keys(unusedSettings) as (keyof typeof unusedSettings)[])(
+		"says the repo's own trust setting was not used: %s",
+		async (name) => {
+			const { operation, set, scoped } = unusedSettings[name];
+			const host = await untrustedHost();
+			const section = scoped ? `http.${new URL(host.url).origin}/` : "http";
+			git("config", `${section}.${set}`, set === "sslCAInfo" ? host.caFile : "false");
+			expect(await failure(operation, host)).toEqual({
+				type: GitActionError,
+				message: notTrusted(host.url, `${section}.${set.toLowerCase()}`),
+			});
+		},
+	);
+
+	it("pushes once the person moves the same trust setting to their global config", async () => {
+		const host = await untrustedHost();
+		git("config", "http.sslCAInfo", host.caFile);
+		expect(await failure("push", host)).toEqual({
+			type: GitActionError,
+			message: notTrusted(host.url, "http.sslcainfo"),
+		});
+		git("config", "--unset", "http.sslCAInfo");
+		git("config", "--global", "http.sslCAInfo", host.caFile);
+		expect(await failure("push", host)).toBe(null);
+		expect(remoteTip(host.bare, "feat")).toBe(git("rev-parse", "HEAD"));
+	});
+
+	it.each(names)("keeps the ordinary %s message for an untrusted host when the repo has no trust setting", async (operation) => {
+		const host = await untrustedHost();
+		expect(await failure(operation, host)).toEqual({ type: GitActionError, message: failures[operation] });
+	});
+
+	it("pushes to a plain-http host without taking the repo's own routing", async () => {
+		const host = await tokenHost();
+		git("config", "http.proxy", (await connectProxy()).url);
+		const sha = git("rev-parse", "HEAD");
+		await operations.push(host).catch(() => {});
+		expect(received).toEqual([]);
+		expect(remoteTip(host.bare, "feat")).toBe(sha);
+	});
+
+	const trusted = {
+		"global config": () => {},
+		"config an includeIf rule adds": () => {
+			const included = slash(join(root, "included.gitconfig"));
+			const condition = process.platform === "win32" ? "gitdir/i" : "gitdir";
+			git("config", "--file", included, "http.sslCAInfo", slash(server?.caFile ?? ""));
+			git("config", "--global", "--unset", "http.sslCAInfo");
+			git("config", "--global", `includeIf.${condition}:${slash(realpathSync.native(repo))}/.path`, included);
+		},
+	};
+
+	it.each(Object.keys(trusted) as (keyof typeof trusted)[])("pushes and fetches over https with the trust set in the person's %s", async (from) => {
+		const host = await httpsTokenHost();
+		trusted[from]();
+		const sha = git("rev-parse", "HEAD");
+		await pushHead(repo, host.url, "feat", sha, host.credential);
+		expect(remoteTip(host.bare, "feat")).toBe(sha);
+		const next = advanceHost(host.bare);
+		expect(await fetchBranch(repo, host.url, "main", host.credential)).toBe(next);
+		expect(git("cat-file", "-t", next)).toBe("commit");
+	});
+
+	it("still pushes through the repo's own proxy when TLS is checked", async () => {
+		const host = await httpsTokenHost();
+		const proxy = await connectProxy();
+		git("config", "http.proxy", proxy.url);
+		const sha = git("rev-parse", "HEAD");
+		await pushHead(repo, host.url, "feat", sha, host.credential);
+		expect(remoteTip(host.bare, "feat")).toBe(sha);
+		expect([...new Set(proxy.connects)]).toEqual([new URL(host.url).host]);
+	});
+
+	it("a fetch writes no file on the say-so of the repo's own config", async () => {
+		const host = await httpsTokenHost({ setCookie: "pl=1; Path=/; Max-Age=3600" });
+		const jar = slash(join(out, "cookies"));
+		git("config", "http.cookieFile", jar);
+		git("config", "http.saveCookies", "true");
+		const next = advanceHost(host.bare);
+		expect(await fetchBranch(repo, host.url, "main", host.credential)).toBe(next);
+		expect(existsSync(jar)).toBe(false);
+	});
+
+	describe("a refresh of a shared mirror, whose config run worktrees can write", () => {
+		const refs = (dir: string, namespace: string) =>
+			gitIn(dir, "for-each-ref", "--format=%(objectname) %(refname)", namespace).split("\n").filter(Boolean);
+
+		/**
+		 * Syncs a mirror, moves `main` and tag `v1` on the host and deletes branch `old`, writes `config`
+		 * into the mirror, then refreshes it and checks what landed.
+		 */
+		async function refreshes(config: (mirror: string) => Promise<void> | void) {
+			const host = await httpsTokenHost();
+			gitIn(host.bare, "branch", "old", "main");
+			gitIn(host.bare, "tag", "v1", "main");
+			const service = new RepoSourceService();
+			const source = { kind: "url" as const, source: host.url, credential: host.credential };
+			await service.validate(source);
+			const mirror = mirrorPathFor(host.url);
+			gitIn(mirror, "update-ref", "refs/heads/x", "refs/heads/main");
+			const localHeads = refs(mirror, "refs/heads");
+			const next = advanceHost(host.bare);
+			gitIn(host.bare, "tag", "-f", "v1", next);
+			gitIn(host.bare, "branch", "-D", "old");
+			await config(mirror);
+			const result = await service.validate(source).catch((e: Error) => ({ failed: e.message }));
+
+			expect(received).toEqual([]);
+			expect(holdingSecret()).toEqual([]);
+			expect(result).toEqual({ branch: "main", head: next });
+			expect(refs(mirror, "refs/remotes/origin")).toEqual([`${next} refs/remotes/origin/main`]);
+			expect(refs(mirror, "refs/tags")).toEqual([`${next} refs/tags/v1`]);
+			expect(refs(mirror, "refs/heads")).toEqual(localHeads);
+			expect(readFileSync(join(mirror, MIRROR_TIPS), "utf8")).toBe(next);
+		}
+
+		/** A program that records its environment each time it is run. */
+		const recorder = (name: string, exit = 1) => {
+			const path = slash(join(root, `${name}.sh`));
+			script(path, `env > "${slash(out)}/${name}.$$"\nexit ${exit}`);
+			return path;
+		};
+		const set = (mirror: string, key: string, value: string) => gitIn(mirror, "config", "--replace-all", key, value);
+
+		const throughOtherProxy = (key: string) => async (mirror: string) => {
+			const proxy = await connectProxy(await otherListener());
+			set(mirror, "http.sslVerify", "false");
+			set(mirror, key, proxy.url);
+		};
+		const mirrorCases = {
+			"mirror case 1": throughOtherProxy("http.proxy"),
+			"mirror case 2": throughOtherProxy("remote.origin.proxy"),
+			"mirror case 3": (mirror: string) => {
+				set(mirror, "protocol.ext.allow", "always");
+				set(mirror, "remote.origin.url", `ext::sh ${recorder("ext")}`);
+			},
+			"mirror case 4": (mirror: string) => {
+				set(mirror, "core.gitProxy", recorder("git-proxy"));
+				set(mirror, "remote.origin.url", "git://127.0.0.1:1/acme.git");
+			},
+		};
+
+		it.each(Object.keys(mirrorCases) as (keyof typeof mirrorCases)[])("fetches from the true host and keeps the token there: %s", async (name) => {
+			await refreshes(mirrorCases[name]);
+		});
+
+		it.skipIf(!configHooks)("fetches from the true host and keeps the token there: mirror case 5 (skipped below git 2.54)", async () => {
+			await refreshes((mirror) => {
+				set(mirror, "hook.x.event", "reference-transaction");
+				set(mirror, "hook.x.command", `sh "${recorder("config-hook", 0)}"`);
+			});
+		});
+
+		it("updates a moved branch and tag, prunes a deleted branch and keeps a local head another thread made", async () => {
+			await refreshes(() => {});
+		});
 	});
 });

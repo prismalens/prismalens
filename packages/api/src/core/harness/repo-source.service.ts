@@ -19,6 +19,7 @@ import {
 	UNSHOWN_REPO,
 	urlHost,
 } from "./git-credential.js";
+import { fetchMirror } from "./git-credentialed.js";
 import { gitEnv } from "./git-env.js";
 import { diagnoseGitFailure, GitFailure } from "./git-failure.js";
 import {
@@ -340,9 +341,8 @@ export class RepoSourceService {
 	}
 
 	private async syncMirror(src: RepoSource, path: string): Promise<string> {
-		const env = await remoteGitEnv(
-			(src.credential ?? MACHINE_CREDENTIAL).envInput(src.source),
-		);
+		const input = (src.credential ?? MACHINE_CREDENTIAL).envInput(src.source);
+		const env = await remoteGitEnv(input);
 		try {
 			let tips: string[];
 			const refresh = existsSync(join(path, "HEAD"));
@@ -369,11 +369,14 @@ export class RepoSourceService {
 				path,
 			);
 			if (refresh) {
-				await spawnGit(["fetch", "--prune", "--quiet", "origin"], {
-					cwd: path,
-					env,
-					timeoutMs: GIT_TIMEOUT_MS,
-				});
+				if (input.source === "connection")
+					await fetchMirror(path, src.source, env);
+				else
+					await spawnGit(["fetch", "--prune", "--quiet", "origin"], {
+						cwd: path,
+						env,
+						timeoutMs: GIT_TIMEOUT_MS,
+					});
 				await writeFile(join(path, "prismalens-tracking"), "1");
 				const fetched = await readFile(join(path, "FETCH_HEAD"), "utf8");
 				tips = fetched
@@ -388,7 +391,7 @@ export class RepoSourceService {
 			}
 			// Run worktrees share this repo and its remote: a push from one, which on a mirror pushes
 			// every ref, fails here instead (#676, #925). The mirror itself only ever fetches.
-			await spawnGit(
+			await this.git(
 				[
 					"config",
 					"remote.origin.pushurl",
@@ -396,7 +399,7 @@ export class RepoSourceService {
 						? "never-push-use-pl-pr-create://prismalens/pl_pr_create"
 						: "never-push://prismalens",
 				],
-				{ cwd: path, env, timeoutMs: GIT_TIMEOUT_MS },
+				path,
 			);
 			const target = join(path, MIRROR_TIPS);
 			const temp = `${target}.${randomUUID()}`;

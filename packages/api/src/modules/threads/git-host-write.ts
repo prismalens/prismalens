@@ -13,6 +13,7 @@ import {
 } from "../../core/harness/git-credential.js";
 import {
 	PrePushRefused,
+	RepoTlsUnused,
 	runPrePush,
 	withStandInRepo,
 } from "../../core/harness/git-credentialed.js";
@@ -29,6 +30,12 @@ import { localGit } from "./git-local.js";
 
 export class WriteDenied extends Error {}
 export class GitActionError extends Error {}
+
+// "If you set it": an agent can write the repo's config, and a certificate it chose must not be made global.
+const tlsUnused = (e: RepoTlsUnused, url: string) =>
+	new GitActionError(
+		`Git does not trust the certificate of ${urlHost(url) ?? "the host"}. This repository's own ${e.setting} is not used with a saved token. If you set it yourself, move it to your global Git config, then retry.`,
+	);
 
 /** Runs `use` with the env that signs in to `url`; `tokenInEnv` says a program git starts could read the token. */
 async function transport<T>(
@@ -191,6 +198,7 @@ export async function pushHead(
 			throw new GitActionError(
 				"The repository's pre-push hook stopped the push. Fix what it reports, then retry.",
 			);
+		if (e instanceof RepoTlsUnused) throw tlsUnused(e, url);
 		if (e instanceof GitSpawnError && gitAccessDenied(e.stderr))
 			throw new WriteDenied();
 		throw new GitActionError(
@@ -450,6 +458,7 @@ export async function fetchBranch(
 		});
 	} catch (e) {
 		if (e instanceof GitActionError) throw e;
+		if (e instanceof RepoTlsUnused) throw tlsUnused(e, url);
 		if (e instanceof GitSpawnError && gitAccessDenied(e.stderr))
 			throw new WriteDenied();
 		throw new GitActionError(
