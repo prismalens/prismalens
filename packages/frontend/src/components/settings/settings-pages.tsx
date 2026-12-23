@@ -12,6 +12,8 @@ export interface SettingsPageProps {
 	add?: boolean;
 	/** The Tools page's open server. */
 	server?: string;
+	/** How a sign-in to a tool server came back. */
+	signIn?: "done" | "failed";
 }
 
 const page = (
@@ -75,9 +77,12 @@ export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 		),
 	),
 	tools: page(() =>
-		import("./ToolsSettings").then((m) => ({ server }: SettingsPageProps) => (
-			<m.ToolsSettings server={server} />
-		)),
+		import("./ToolsSettings").then(
+			(m) =>
+				({ server, signIn }: SettingsPageProps) => (
+					<m.ToolsSettings server={server} signIn={signIn} />
+				),
+		),
 	),
 	runs: page(() =>
 		import("./RunWorkspaceSettings").then((m) => () => (

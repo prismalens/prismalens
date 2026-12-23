@@ -70,6 +70,7 @@ const setOf = (
 	instructionsFor: [],
 	revision: "r1",
 	unreadable: false,
+	signIn: false,
 	servers,
 	...over,
 });

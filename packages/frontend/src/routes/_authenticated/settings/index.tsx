@@ -60,6 +60,7 @@ function SettingsPage() {
 		agent,
 		add,
 		server,
+		signIn,
 	} = useSearch({
 		from: "/_authenticated/settings",
 	});
@@ -97,7 +98,7 @@ function SettingsPage() {
 			wide={tab === "usage"}
 		>
 			{/* Only the validated `true` opens Add project; the router's merge can keep a raw `add=0`. */}
-			<Page agent={agent} add={add === true} server={server} />
+			<Page agent={agent} add={add === true} server={server} signIn={signIn} />
 		</SettingsFrame>
 	);
 }

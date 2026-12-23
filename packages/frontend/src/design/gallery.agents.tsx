@@ -6,10 +6,17 @@ import type {
 	AgentLoadout,
 	SharedServerPreview,
 	SharedSet,
+	ToolServerCan,
+	ToolServerExtras,
 } from "@prismalens/contracts";
 import { AgentLoadoutView } from "@/components/settings/AgentLoadout";
 import { SharedInstructionsView } from "@/components/settings/SharedInstructions";
 import { ShareServerForm } from "@/components/settings/ShareServerDialog";
+import {
+	ClientForm,
+	KeyForm,
+	ToolAccess,
+} from "@/components/settings/ToolAccess";
 import {
 	ToolDefinition,
 	ToolDetailView,
@@ -96,6 +103,7 @@ const set: SharedSet = {
 	instructions:
 		"Prefer read-only commands. Name the file and line for every claim.",
 	instructionsFor: [A, B],
+	signIn: false,
 	revision: "r1",
 	servers: [
 		{
@@ -150,6 +158,78 @@ const MANY: SharedSet["servers"] = Array.from({ length: 32 }, (_, i) => ({
 	fromAgent: null,
 	fromSource: null,
 }));
+
+const live = (over: Partial<ToolServerExtras>): ToolServerExtras => ({
+	revision: "r1",
+	state: "ready",
+	since: null,
+	problem: null,
+	ways: ["sign-in", "client-id", "key"],
+	client: null,
+	returnAddress: "http://localhost:3001/api/mcp/sign-in/tickets/return",
+	signsInAt: null,
+	moreAccess: null,
+	network: [],
+	unattended: null,
+	tools: null,
+	...over,
+});
+const can: ToolServerCan = {
+	addAddress: true,
+	addCommand: true,
+	enterKey: true,
+	signIn: true,
+	because: null,
+	computer: "studio-pc",
+};
+const ASKS: ToolServerExtras["network"] = [
+	{
+		id: "q1",
+		host: "auth.example.com",
+		port: 443,
+		address: "192.168.1.20",
+		what: "sign-in",
+	},
+];
+const STATES: [string, Partial<ToolServerExtras>][] = [
+	["tickets", { state: "signed-in" }],
+	[
+		"issues",
+		{
+			state: "signed-in",
+			moreAccess: { tools: ["create_issue"], access: ["write"] },
+		},
+	],
+	["metrics", { state: "key-saved" }],
+	["wiki", { state: "needs-sign-in", signsInAt: "auth.example.com" }],
+	["chat", { state: "signing-in" }],
+	["errors", { state: "sign-in-ended" }],
+	["code", { state: "needs-key", problem: "no-self-registration" }],
+	["pages", { state: "key-refused" }],
+	["docs", { state: "unreachable", problem: "certificate" }],
+	["old", { state: "unusable", problem: "old-transport", ways: [] }],
+	["intranet", { state: "needs-sign-in", network: ASKS }],
+	["new", { state: "not-checked" }],
+];
+const LIVE: SharedSet = {
+	...set,
+	signIn: true,
+	can,
+	servers: STATES.map(([name, over]) => ({
+		name,
+		transport: "http",
+		command: null,
+		argCount: 0,
+		host: `${name}.example.com`,
+		valueNames: [],
+		missingValues: [],
+		recipients: [A, B, C],
+		changedInSource: false,
+		fromAgent: null,
+		fromSource: null,
+		live: live(over),
+	})),
+};
 
 const sources: ToolSource[] = [
 	...set.servers.flatMap((v) =>
@@ -282,6 +362,67 @@ export const agentsGallery: GallerySection[] = [
 					onAdding={noop}
 					onAdd={async () => undefined}
 					onShare={noop}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "settings-tools-states",
+		title: "Tools: every state of a server's sign-in or key",
+		render: () => (
+			<div className="max-w-[42rem]">
+				<ToolsView
+					set={LIVE}
+					sources={[]}
+					agents={AGENTS}
+					labelOf={labelOf}
+					onHost
+					adding={false}
+					onAdding={noop}
+					onAdd={async () => undefined}
+					onShare={noop}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "settings-tools-access",
+		title: "Tools: a server's Access, in each state",
+		render: () => (
+			<div className="max-w-[42rem]">
+				{LIVE.servers.map(
+					(server) =>
+						server.live && (
+							<ToolAccess
+								key={server.name}
+								server={server}
+								live={server.live}
+								can={can}
+							/>
+						),
+				)}
+			</div>
+		),
+	},
+	{
+		id: "settings-tools-ways",
+		title: "Tools: entering a key, and the person's own client",
+		render: () => (
+			<div className="max-w-[42rem]">
+				{LIVE.servers.slice(0, 1).map((server) => (
+					<KeyForm
+						key={server.name}
+						server={server}
+						saving={false}
+						onSave={noop}
+						onClient={noop}
+					/>
+				))}
+				<ClientForm
+					returnAddress="http://localhost:3001/api/mcp/sign-in/tickets/return"
+					saving={false}
+					onSave={noop}
+					onKey={noop}
 				/>
 			</div>
 		),

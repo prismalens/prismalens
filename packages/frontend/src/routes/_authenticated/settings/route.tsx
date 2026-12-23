@@ -40,6 +40,8 @@ export const validateSettingsSearch = (
 	add?: true;
 	/** Tools opens one server's page. */
 	server?: string;
+	/** A sign-in to a server came back from the service. */
+	signIn?: "done" | "failed";
 	legacy?: string;
 	legacyAgent?: string;
 	q?: string;
@@ -65,6 +67,10 @@ export const validateSettingsSearch = (
 		/^[a-z0-9][a-z0-9-]{0,39}$/.test(search.server)
 			? search.server
 			: undefined;
+	const signIn =
+		tab === "tools" && (search.signIn === "done" || search.signIn === "failed")
+			? search.signIn
+			: undefined;
 	const asked = search.add;
 	const add =
 		(tab === "projects" || (tab === "agent" && !agent)) &&
@@ -76,6 +82,7 @@ export const validateSettingsSearch = (
 		// would let `add=0` through.
 		add: add ? (true as const) : undefined,
 		server,
+		signIn,
 		...(q ? { q } : {}),
 		...(legacy ? { legacy: old } : {}),
 		...(legacy && typeof search.agent === "string"

@@ -81,6 +81,7 @@ async function page(name: string, api: ApiMap = {}) {
 				instructionsFor: [],
 				revision: "r1",
 				unreadable: false,
+				signIn: false,
 				servers: [server],
 			}),
 			"settings.agentSetup.sharedSources": [],
@@ -161,6 +162,7 @@ describe("a shared server's page", () => {
 					instructionsFor: [],
 					revision: "r2",
 					unreadable: false,
+					signIn: false,
 					servers: [],
 				};
 			},
@@ -221,6 +223,7 @@ describe("a shared server's page", () => {
 				instructionsFor: [],
 				revision: "r1",
 				unreadable: false,
+				signIn: false,
 				servers: [
 					{
 						...docs,

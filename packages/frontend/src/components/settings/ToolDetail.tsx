@@ -6,6 +6,7 @@ import type {
 	SharedMcpDef,
 	SharedMcpServerView,
 	SharedSource,
+	ToolServerCan,
 } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
@@ -27,6 +28,7 @@ import {
 } from "@/lib/api/hooks/use-agent-setup-orpc";
 import { useRead } from "@/lib/api/read";
 import type { ShareRequest } from "./ShareServerDialog";
+import { ToolAccess } from "./ToolAccess";
 import { ToolMark, ToolState } from "./ToolsSettings";
 import { type AgentChoice, definitionLines, serverLine } from "./tool-text";
 
@@ -63,6 +65,7 @@ export function ToolDetailView({
 	labelOf,
 	onHost,
 	owner,
+	can,
 	saveError,
 	definition,
 	onAgents,
@@ -76,6 +79,8 @@ export function ToolDetailView({
 	onHost: boolean;
 	/** Changes its agents or removes it; another device's owner may too. */
 	owner: boolean;
+	/** What this device may do about signing in; absent while that is off. */
+	can?: ToolServerCan;
 	saveError: Error | null;
 	/** What runs, drawn once asked for: an argument can hold a key. */
 	definition: ReactNode;
@@ -132,6 +137,9 @@ export function ToolDetailView({
 				</span>
 				{onHost && shown && <div className="basis-full">{definition}</div>}
 			</div>
+			{server.live && (
+				<ToolAccess server={server} live={server.live} can={can} />
+			)}
 			<SettingGroup title="Agents that get it" testId="tool-agents">
 				<Pool>
 					{agents.map((a) => (
@@ -171,6 +179,7 @@ export function ToolDetail({
 	labelOf,
 	onHost,
 	owner,
+	can,
 	onShare,
 }: {
 	name: string;
@@ -182,6 +191,7 @@ export function ToolDetail({
 	onHost: boolean;
 	/** Changes its agents or removes it; another device's owner may too. */
 	owner: boolean;
+	can?: ToolServerCan;
 	onShare: (request: ShareRequest) => void;
 }) {
 	const setAgents = useSetToolServerAgents();
@@ -213,6 +223,7 @@ export function ToolDetail({
 					labelOf={labelOf}
 					onHost={onHost}
 					owner={owner}
+					can={can}
 					saveError={setAgents.error}
 					definition={<ReadDefinition name={name} />}
 					onAgents={(ids) => setAgents.mutate({ name, agents: ids })}
@@ -227,8 +238,8 @@ export function ToolDetail({
 				onOpenChange={setRemoving}
 				title={`Remove ${name}?`}
 				description={
-					server?.valueNames.length
-						? "Your agents lose it, and its saved values are deleted."
+					server?.valueNames.length || server?.live?.state === "signed-in"
+						? "Your agents lose it, and its key or sign-in is deleted."
 						: "Your agents lose it. You can add it again."
 				}
 				confirmLabel="Remove"

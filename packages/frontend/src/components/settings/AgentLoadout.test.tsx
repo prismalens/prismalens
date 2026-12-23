@@ -204,6 +204,7 @@ beforeEach(() => {
 		revision: "r0",
 		servers: [],
 		unreadable: false,
+		signIn: false,
 	};
 });
 

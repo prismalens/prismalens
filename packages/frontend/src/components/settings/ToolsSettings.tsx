@@ -7,8 +7,9 @@ import type {
 	SharedMcpServerView,
 	SharedSet,
 	SharedSource,
+	ToolServerCan,
 } from "@prismalens/contracts";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Plug, Plus, SquareTerminal } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Read } from "@/components/kit/Read";
@@ -31,7 +32,9 @@ import { cn } from "@/lib/utils";
 import { PageActions } from "./PageTop";
 import { type ShareRequest, ShareServerDialog } from "./ShareServerDialog";
 import { StatePill } from "./source-words";
+import { AccessAction, AccessBelow, useToolAccess } from "./ToolAccess";
 import { ToolDetail } from "./ToolDetail";
+import { problemLine, stateWord } from "./tool-access-text";
 import {
 	type AgentChoice,
 	agentsLine,
@@ -81,7 +84,8 @@ export function ToolState({
 	onHost: boolean;
 	onShare: (request: ShareRequest) => void;
 }) {
-	const missing = server.missingValues.length > 0;
+	// Its state says what is missing once PrismaLens keeps one.
+	const missing = !server.live && server.missingValues.length > 0;
 	const changed = server.changedInSource && !!source;
 	if (!missing && !changed) return null;
 	return (
@@ -120,11 +124,14 @@ export function ToolState({
 export function AddTool({
 	agents,
 	taken,
+	signIn,
 	onAdd,
 	onClose,
 }: {
 	agents: readonly AgentChoice[];
 	taken: readonly string[];
+	/** PrismaLens can sign in to a server or hold its key. */
+	signIn: boolean;
 	/** Resolves once the server is saved. */
 	onAdd: (input: ApproveSharedServerInput) => Promise<unknown>;
 	onClose: () => void;
@@ -242,13 +249,100 @@ export function AddTool({
 					<p>{RUNS_AS_YOU}</p>
 				) : typed ? (
 					<>
-						<p>{NO_SIGN_IN}</p>
+						{!signIn && <p>{NO_SIGN_IN}</p>}
 						{typed.removed.length > 0 && <p>{removedLine(typed.removed)}</p>}
 					</>
 				) : null}
 			</div>
 			<MutationError error={error} className="mt-1" />
 		</SettingGroup>
+	);
+}
+
+/** One server agents share: what it is, who gets it, its state and the button that moves it on. */
+function SharedTool({
+	server,
+	source,
+	can,
+	agents,
+	labelOf,
+	onHost,
+	onShare,
+}: {
+	server: SharedMcpServerView;
+	source: SharedSource | undefined;
+	can: ToolServerCan | undefined;
+	agents: readonly AgentChoice[];
+	labelOf: (id: string) => string;
+	onHost: boolean;
+	onShare: (request: ShareRequest) => void;
+}) {
+	const { live } = server;
+	const access = useToolAccess(server);
+	const word = live && stateWord(live);
+	const problem = live && problemLine(live);
+	return (
+		<Row
+			testId={`tool-${server.name}`}
+			className={cn(
+				MARKED,
+				"-mx-2 rounded-control px-2 after:inset-x-2 hover:bg-row-hover",
+			)}
+			lead={<ToolMark transport={server.transport} />}
+			label={
+				<Link
+					to="/settings"
+					search={{ tab: "tools", server: server.name }}
+					className="block truncate outline-none after:absolute after:inset-0 after:rounded-control focus-visible:after:outline-2 focus-visible:after:outline-focus"
+				>
+					{server.name}
+				</Link>
+			}
+			meta={
+				<>
+					<span className="block truncate">
+						{`${serverLine(server)} · ${agentsLine(server.recipients, agents, labelOf)}`}
+					</span>
+					{problem && <span className="block">{problem}</span>}
+				</>
+			}
+			stackOnPhone
+			trailing={
+				<>
+					<ToolState
+						server={server}
+						source={source}
+						labelOf={labelOf}
+						onHost={onHost}
+						onShare={onShare}
+					/>
+					{word && <StatePill word={word} testId="tool-live" />}
+					{live?.moreAccess && (
+						<StatePill
+							word={{ text: "Needs more access", tone: "warn" }}
+							testId="tool-needs-access"
+						/>
+					)}
+					{live && live.state !== "not-checked" && (
+						<AccessAction
+							server={server}
+							live={live}
+							can={can}
+							access={access}
+						/>
+					)}
+					<ChevronRight
+						aria-hidden
+						className="size-4 text-text-3 max-sm:hidden"
+					/>
+				</>
+			}
+			below={
+				live && (
+					<AccessBelow server={server} live={live} can={can} access={access} />
+				)
+			}
+		/>
 	);
 }
 
@@ -318,6 +412,7 @@ export function ToolsView({
 				<AddTool
 					agents={agents}
 					taken={set.servers.map((s) => s.name)}
+					signIn={set.signIn}
 					onAdd={onAdd}
 					onClose={() => onAdding(false)}
 				/>
@@ -339,44 +434,15 @@ export function ToolsView({
 				>
 					<Pool>
 						{set.servers.map((server) => (
-							<Row
+							<SharedTool
 								key={server.name}
-								testId={`tool-${server.name}`}
-								className={cn(
-									MARKED,
-									"-mx-2 rounded-control px-2 after:inset-x-2 hover:bg-row-hover",
-								)}
-								lead={<ToolMark transport={server.transport} />}
-								label={
-									<Link
-										to="/settings"
-										search={{ tab: "tools", server: server.name }}
-										className="block truncate outline-none after:absolute after:inset-0 after:rounded-control focus-visible:after:outline-2 focus-visible:after:outline-focus"
-									>
-										{server.name}
-									</Link>
-								}
-								meta={
-									<span className="block truncate">
-										{`${serverLine(server)} · ${agentsLine(server.recipients, agents, labelOf)}`}
-									</span>
-								}
-								stackOnPhone
-								trailing={
-									<>
-										<ToolState
-											server={server}
-											source={origin.get(server.name)}
-											labelOf={labelOf}
-											onHost={onHost}
-											onShare={onShare}
-										/>
-										<ChevronRight
-											aria-hidden
-											className="size-4 text-text-3 max-sm:hidden"
-										/>
-									</>
-								}
+								server={server}
+								source={origin.get(server.name)}
+								can={set.can}
+								agents={agents}
+								labelOf={labelOf}
+								onHost={onHost}
+								onShare={onShare}
 							/>
 						))}
 					</Pool>
@@ -424,7 +490,15 @@ export function ToolsView({
 	);
 }
 
-export function ToolsSettings({ server: open }: { server?: string }) {
+export function ToolsSettings({
+	server: open,
+	signIn,
+}: {
+	server?: string;
+	/** How a sign-in in another tab came back; without a server, its link was not known. */
+	signIn?: "done" | "failed";
+}) {
+	const navigate = useNavigate();
 	const tools = useRead("tools", useSharedSet());
 	const own = useRead("own servers", useSharedSources());
 	const sources = own.status === "ready" ? own.data : [];
@@ -459,10 +533,20 @@ export function ToolsSettings({ server: open }: { server?: string }) {
 								labelOf={labelOf}
 								onHost={onHost}
 								owner={owner}
+								can={set.can}
 								onShare={setSharing}
 							/>
 						) : (
 							<>
+								{signIn === "failed" && (
+									<p
+										role="status"
+										className="mb-4 text-body text-text-2"
+										data-testid="tools-sign-in-lost"
+									>
+										That sign-in link no longer works. Start again here.
+									</p>
+								)}
 								<ToolsView
 									set={set}
 									sources={sources}
@@ -471,7 +555,15 @@ export function ToolsSettings({ server: open }: { server?: string }) {
 									onHost={onHost}
 									adding={adding}
 									onAdding={setAdding}
-									onAdd={approve.mutateAsync}
+									onAdd={async (input) => {
+										await approve.mutateAsync(input);
+										// Its page is where a key or a sign-in goes.
+										if (set.signIn && input.def.type === "http")
+											void navigate({
+												to: "/settings",
+												search: { tab: "tools", server: input.name },
+											});
+									}}
 									onShare={setSharing}
 								/>
 								{own.status === "loading" && <Loading rows={2} />}

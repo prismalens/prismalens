@@ -19,6 +19,7 @@ const base: SharedSet = {
 	instructionsFor: ["claude-code"],
 	revision: "r1",
 	unreadable: false,
+	signIn: false,
 	servers: [],
 };
 const UPDATE = "settings.agentSetup.updateSharedSet";

@@ -15,6 +15,7 @@ const set: SharedSet = {
 	revision: "rev-7",
 	servers: [],
 	unreadable: false,
+	signIn: false,
 };
 
 const events = [
