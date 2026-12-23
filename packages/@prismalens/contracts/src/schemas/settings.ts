@@ -12,6 +12,7 @@ import {
 } from "@prismalens/config/harness";
 import { z } from "zod";
 import { AgentInstanceIdSchema } from "./agent-instance.js";
+import { BLOCKED_MODES } from "./provider-failure-values.js";
 import { MODEL_LABELS, UNATTENDED_TURN_MINUTES } from "./settings-values.js";
 import { SubagentLimitSchema, SubagentsOnStopSchema } from "./subagents.js";
 
@@ -215,6 +216,7 @@ const AgentReadinessSchema = /* @__PURE__ */ lazySchema(() =>
 			"unchecked",
 			"sign-in-needed",
 			"login-unread",
+			"account-stopped",
 			"failed",
 			"incompatible",
 		]),
@@ -222,6 +224,15 @@ const AgentReadinessSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type AgentReadiness = z.infer<typeof AgentReadinessSchema>;
+
+/** A provider account that stopped an agent's last run, until a run on it succeeds or a person checks the agent. */
+export const AccountStopSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** The provider on a multi-provider agent; null is the agent's only account. */
+		provider: z.string().nullable(),
+		mode: z.enum(BLOCKED_MODES),
+	}),
+);
 
 export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -264,6 +275,7 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 		providerSignIn: z
 			.enum(["signed-in", "signed-out", "unchecked", "na"])
 			.optional(),
+		accountStops: z.array(AccountStopSchema).optional(),
 		/** Turned off in Settings: auto and new runs skip it (#1171). */
 		off: z.boolean().optional(),
 		/** Put through Add agent without passing; listed so it can be signed in (#1171). */
@@ -309,6 +321,8 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 			 */
 			state: z.enum(["unknown", "empty", "stale", "confirmed"]).optional(),
 			asOf: z.string(),
+			/** Why the agent's own list may not be what its endpoint serves, e.g. the endpoint did not answer. */
+			note: z.string().optional(),
 			entries: z.array(
 				z.object({
 					id: z.string(),
@@ -705,6 +719,7 @@ export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 		localDefault: HarnessStatusSchema.shape.localDefault,
 		models: HarnessStatusSchema.shape.models.optional(),
 		checking: HarnessStatusSchema.shape.checking,
+		accountStops: HarnessStatusSchema.shape.accountStops,
 		envModel: HarnessStatusSchema.shape.envModel.optional(),
 		/** Its own login and sign-out, staged in the terminal against its home; null when the agent has none. */
 		signIn: z.object({ command: z.string() }).nullable().optional(),

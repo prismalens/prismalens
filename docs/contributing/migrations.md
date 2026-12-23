@@ -30,10 +30,10 @@ It never partially applies; each refusal leaves the database as found.
 | `incomplete-migration` | a started-but-unfinished row, reachable only through the Prisma CLI | restore a validated backup |
 | `locked` | another PrismaLens process held the write lock for the whole retry budget | wait for it and retry |
 
-Before applying anything to a database that holds data, the runner backs it up to `data/backups/prismalens.<from>-<to>.<epoch-ms>.db`, named for the last migration recorded and the last to apply. Restore a validated backup, not simply the newest: it may have been taken just before the run that broke the database, from a state already wrong. Check candidates newest first and take the first whose history is an ordered prefix of the shipped migrations with no row where both `finished_at` and `rolled_back_at` are NULL:
+Before applying anything to a database that holds data, the runner backs it up to `data/backups/prismalens.<from>-<to>.<epoch-ms>.db`, named for the last migration recorded and the last to apply. It first finishes a failed upgrade's restore, staged as `data/prismalens.db.restore`. Restore a validated backup, not simply the newest: it may hold a state already wrong. Check candidates newest first and take the first whose history is an ordered prefix of the shipped migrations with no row where both `finished_at` and `rolled_back_at` are NULL:
 
 ```console
 $ sqlite3 <candidate> "SELECT migration_name, finished_at, rolled_back_at FROM _prisma_migrations ORDER BY migration_name;"
 ```
 
-`prisma migrate resolve --rolled-back` marks a row rolled back without reverting its schema changes, and the runner applies that migration again on the next start. Use it only when the migration is known to have changed nothing; otherwise restore a validated backup.
+`prisma migrate resolve --rolled-back` marks a row rolled back without reverting its schema changes, and the runner applies that migration again on the next start. Use it only when the migration changed nothing; otherwise restore a validated backup.

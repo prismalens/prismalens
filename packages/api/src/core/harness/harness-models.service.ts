@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { Injectable, Logger } from "@nestjs/common";
 import { getAppDataDir } from "@prismalens/config";
 import {
+	type AccountStop,
 	annotateModel,
 	catalogueModels,
 	HARNESS_IDS,
@@ -25,6 +26,7 @@ import {
 	preferredModel,
 } from "@prismalens/config/harness";
 import {
+	AccountStopSchema,
 	type HarnessStatus,
 	HarnessStatusSchema,
 	type ModelOptions,
@@ -43,6 +45,8 @@ type Offered = {
 	at: string;
 	models: OfferedModel[];
 	config?: string;
+	/** Why the list may not be what the agent's endpoint serves. */
+	note?: string;
 	/** A config file changed since: kept, but no longer what the agent offers for sure. */
 	stale?: boolean;
 };
@@ -60,6 +64,16 @@ const KeptModelOptionsSchema = z.object({
 	config: z.string().optional(),
 });
 export type KeptModelOptions = z.infer<typeof KeptModelOptionsSchema>;
+
+const KeptStopSchema = z.object({
+	...AccountStopSchema.shape,
+	at: z.string(),
+	/** The host env key it billed, by name: another agent reading that key meets the same stop. */
+	hostKey: z.string().nullable(),
+	/** The login's account when it stopped (`accountKey`): another account there does not meet it. */
+	account: z.string(),
+});
+export type KeptStop = z.infer<typeof KeptStopSchema>;
 
 /** The Setting row HARNESS_CHECKS (#1171): each agent's last check, the runtime it ran, and its models. */
 export const ChecksSnapshotSchema = z.object({
@@ -80,6 +94,7 @@ export const ChecksSnapshotSchema = z.object({
 						}),
 					),
 					config: z.string().optional(),
+					note: z.string().optional(),
 				})
 				.nullable(),
 		}),
@@ -88,6 +103,8 @@ export const ChecksSnapshotSchema = z.object({
 	modelOptions: z
 		.record(z.string(), z.record(z.string(), KeptModelOptionsSchema))
 		.optional(),
+	/** By instance key: provider accounts that stopped the last run on them. */
+	accountStops: z.record(z.string(), z.array(KeptStopSchema)).optional(),
 });
 export type ChecksSnapshot = z.infer<typeof ChecksSnapshotSchema>;
 
@@ -106,6 +123,8 @@ export class HarnessModelsService {
 	private readonly configs = new Map<string, string>();
 	/** By instance key, the stamp a status read last saw change and how many changes it has seen. */
 	private readonly seen = new Map<string, { gen: number; config: string }>();
+	/** By instance key. */
+	private readonly stops = new Map<string, KeptStop[]>();
 	private lastWarning: string | undefined;
 
 	/** Where the operator's drop-in lives; a field so a test can point it elsewhere. */
@@ -119,11 +138,17 @@ export class HarnessModelsService {
 	private readonly runtimes = new Map<string, string>();
 
 	/** Remember what a readiness check saw the harness offer; an empty list is kept as empty, an unread one changes nothing. */
-	remember(id: string, models: OfferedModel[] | undefined, config?: string) {
+	remember(
+		id: string,
+		models: OfferedModel[] | undefined,
+		config?: string,
+		note?: string,
+	) {
 		if (!models) return;
 		this.offered.set(id, {
 			at: clock.date().toISOString(),
 			models,
+			...(note ? { note } : {}),
 			...(config === undefined ? {} : { config }),
 		});
 	}
@@ -198,6 +223,30 @@ export class HarnessModelsService {
 		if (latest) this.unconfirmOptions(id, latest);
 		const config = this.configs.get(id);
 		if (config !== undefined) this.unconfirmOptions(id, { config });
+	}
+
+	accountStops(): ReadonlyMap<string, readonly KeptStop[]> {
+		return this.stops;
+	}
+
+	rememberStop(id: string, stop: Omit<KeptStop, "at">): void {
+		this.stops.set(id, [
+			...(this.stops.get(id) ?? []).filter((s) => s.provider !== stop.provider),
+			{ ...stop, at: clock.date().toISOString() },
+		]);
+	}
+
+	/** Drops the stops `match` picks; true when any went. */
+	dropStops(match: (id: string, stop: KeptStop) => boolean): boolean {
+		let dropped = false;
+		for (const [id, kept] of this.stops) {
+			const left = kept.filter((s) => !match(id, s));
+			if (left.length === kept.length) continue;
+			dropped = true;
+			if (left.length) this.stops.set(id, left);
+			else this.stops.delete(id);
+		}
+		return dropped;
 	}
 
 	/** Null until a check selected `model` on this login. */
@@ -282,7 +331,7 @@ export class HarnessModelsService {
 
 	/**
 	 * Drops what the last check saw, after a runtime field changed what the next run starts (#907).
-	 * Each model's options stay, unconfirmed.
+	 * Each model's options stay, unconfirmed; account stops stay too, since a new program bills the same account.
 	 */
 	forget(id: string): void {
 		this.unconfirmOptions(id);
@@ -295,6 +344,7 @@ export class HarnessModelsService {
 	/** Drops everything kept for a removed login, its model options included. */
 	drop(id: string): void {
 		this.forget(id);
+		this.stops.delete(id);
 		this.options.delete(id);
 	}
 
@@ -316,6 +366,7 @@ export class HarnessModelsService {
 			modelOptions: Object.fromEntries(
 				[...this.options].map(([id, kept]) => [id, Object.fromEntries(kept)]),
 			),
+			accountStops: Object.fromEntries(this.stops),
 		};
 	}
 
@@ -327,6 +378,8 @@ export class HarnessModelsService {
 		snapshot: ChecksSnapshot,
 		/** Null for a key that is neither a harness nor a live instance: its entry is dropped. */
 		currentRuntime: (key: string) => string | null,
+		/** The key's account now (`accountKey`); a stop met on another one is dropped. */
+		currentAccount: (key: string) => string | null = () => null,
 	): void {
 		for (const [key, entry] of Object.entries(snapshot.agents)) {
 			if (currentRuntime(key) !== entry.runtime) continue;
@@ -340,6 +393,11 @@ export class HarnessModelsService {
 			this.options.set(key, new Map(Object.entries(kept)));
 			if (snapshot.agents[key]?.runtime !== runtime) this.unconfirmOptions(key);
 		}
+		for (const [key, kept] of Object.entries(snapshot.accountStops ?? {})) {
+			const account = currentAccount(key);
+			const held = kept.filter((s) => s.account === account);
+			if (held.length) this.stops.set(key, held);
+		}
 	}
 
 	/** Null until a readiness check has answered for this instance key. */
@@ -349,12 +407,17 @@ export class HarnessModelsService {
 		return this.checks.get(id) ?? null;
 	}
 
-	runModel(id: HarnessId, key: string = id): string | null {
+	runModel(
+		id: HarnessId,
+		key: string = id,
+		stops: readonly AccountStop[] = [],
+	): string | null {
 		const offered = this.offered.get(key);
 		return preferredModel(
 			id,
 			this.checked(key),
 			offered && !offered.stale ? offered.models : [],
+			stops,
 		);
 	}
 
@@ -402,6 +465,7 @@ export class HarnessModelsService {
 					? "confirmed"
 					: "empty",
 			asOf: offered.at,
+			...(offered.note ? { note: offered.note } : {}),
 			entries: offered.models.map((m) => {
 				const note = annotateModel(catalogue, id, m.id);
 				return {
@@ -425,6 +489,11 @@ export class HarnessModelsService {
 				source: "catalogue",
 				state: "unknown",
 				asOf: catalogue.updatedAt,
+				...(this.checks.get(id)?.outcome === "sign-in-needed"
+					? {
+							note: `${HARNESS_REGISTRY[id].label} is signed out, so it listed no models; these are bundled suggestions.`,
+						}
+					: {}),
 				entries: catalogueModels(catalogue, id).map((m) => ({
 					id: m.id,
 					name: m.name,
