@@ -4281,3 +4281,26 @@ describe("Claude Code's tool servers over stdin", () => {
 		expect(got.options).not.toHaveProperty("mcpServersDelivery");
 	});
 });
+
+describe("the sub-agent stop choice", () => {
+	it.each([
+		["finish", true],
+		["stop", false],
+		[undefined, false],
+	] as const)("%s reaches Claude Code's session as perTaskStopAffordance %s", async (onStop, expected) => {
+		const { runDir } = await collect("ok", {
+			harness: "claude-code",
+			descriptor: { ...opts("ok").descriptor, sessionMeta: HARNESS_REGISTRY["claude-code"].sessionMeta },
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODES: "default=Manual" },
+			subagentLimits: { ...(onStop ? { onStop } : {}) },
+		});
+		const opened = readFileSync(join(runDir, "transcript.jsonl"), "utf8")
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l) as { d: string; m: string })
+			.filter((e) => e.d === "out")
+			.map((e) => JSON.parse(e.m) as { method?: string; params?: { _meta?: any } })
+			.find((m) => m.method === "session/new");
+		expect(opened?.params?._meta?.claudeCode?.options?.perTaskStopAffordance).toBe(expected);
+	});
+});

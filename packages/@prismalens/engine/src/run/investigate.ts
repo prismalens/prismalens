@@ -1413,9 +1413,11 @@ async function* sessionRun(
 				Date.now() - spawnedAt,
 			),
 		sessionMeta: serversOverStdin.then((overStdin) => {
-			const rowMeta = descriptor.sessionMeta?.(
-				overStdin ? { serversOverStdin: true } : undefined,
-			);
+			const onStop = opts.subagentLimits?.onStop;
+			const rowMeta = descriptor.sessionMeta?.({
+				...(onStop ? { subagentsOnStop: onStop } : {}),
+				...(overStdin ? { serversOverStdin: true } : {}),
+			});
 			return sessionMetaOf(
 				cleanMeta
 					? mergeConfigPatch(
