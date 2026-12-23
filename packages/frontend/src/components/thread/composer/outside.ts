@@ -72,13 +72,10 @@ export function addOutside(doc: ComposerDoc, add: OutsideAdd): ComposerDoc {
 
 /** The files alone, for a send that could not carry them. */
 export function filesOnly(doc: ComposerDoc): ComposerDoc {
-	const content = doc.content.flatMap((p) =>
-		(p.content ?? []).flatMap((n): ComposerInline[] =>
-			n.type === "chip" && n.attrs.chip === "file"
-				? [n, { type: "text", text: " " }]
-				: [],
-		),
-	);
+	const content = docParts(doc).files.flatMap((attrs): ComposerInline[] => [
+		{ type: "chip", attrs },
+		{ type: "text", text: " " },
+	]);
 	return { type: "doc", content: [{ type: "paragraph", content }] };
 }
 
