@@ -870,26 +870,26 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 	it("subagents: pages of a parent's direct children, newest first, each row once, next null on the last page", async () => {
 		const t = await thread({ status: "running" });
 		await seed(t.id, [
-			{ id: "T1", at: 0 },
-			{ id: "T2", at: 1 },
-			{ id: "T3", at: 1 },
-			{ id: "T4", at: 1 },
-			{ id: "T5", at: 2 },
-			{ id: "K1", parent: "T1", at: 3 },
-			{ id: "K2", parent: "T1", at: 4 },
-			{ id: "K3", parent: "T1", at: 5 },
-			{ id: "K4", parent: "T1", at: 6 },
+			{ id: "R1", at: 0 },
+			{ id: "R2", at: 1 },
+			{ id: "R3", at: 1 },
+			{ id: "R4", at: 1 },
+			{ id: "R5", at: 2 },
+			{ id: "K1", parent: "R1", at: 3 },
+			{ id: "K2", parent: "R1", at: 4 },
+			{ id: "K3", parent: "R1", at: 5 },
+			{ id: "K4", parent: "R1", at: 6 },
 			{ id: "G1", parent: "K1", at: 7 },
-			{ id: "Z1", parent: "T2", at: 8 },
+			{ id: "Z1", parent: "R2", at: 8 },
 		]);
 		const whole = await page(t.id, { limit: 200 });
 		expect(whole?.total).toBe(5);
 		expect(whole?.next).toBeNull();
 		const order = whole?.subagents.map((a) => a.sessionId) ?? [];
-		expect(order[0]).toBe("T5");
-		expect(order.at(-1)).toBe("T1");
-		expect([...order].sort()).toEqual(["T1", "T2", "T3", "T4", "T5"]);
-		expect(whole?.subagents.map((a) => [a.sessionId, a.children])).toEqual(order.map((id) => [id, id === "T1" ? 4 : id === "T2" ? 1 : 0]));
+		expect(order[0]).toBe("R5");
+		expect(order.at(-1)).toBe("R1");
+		expect([...order].sort()).toEqual(["R1", "R2", "R3", "R4", "R5"]);
+		expect(whole?.subagents.map((a) => [a.sessionId, a.children])).toEqual(order.map((id) => [id, id === "R1" ? 4 : id === "R2" ? 1 : 0]));
 
 		const walked: string[] = [];
 		const nexts: (string | null)[] = [];
@@ -909,7 +909,7 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 
 	it("subagents: rows that arrive between pages never repeat or lose a row that existed at the first page", async () => {
 		const t = await thread({ status: "running" });
-		const existing = ["T1", "T2", "T3", "T4", "T5", "T6"];
+		const existing = ["R1", "R2", "R3", "R4", "R5", "R6"];
 		await seed(t.id, existing.map((id, i) => ({ id, at: [0, 1, 1, 1, 1, 2][i] as number })));
 		const first = await page(t.id, { limit: 2 });
 		const lastAt = first?.subagents.at(-1)?.startedAt;
@@ -939,22 +939,22 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 	it("subagents: a nested parent returns only its own direct children, and an exact-multiple last page has no next", async () => {
 		const t = await thread({ status: "running" });
 		await seed(t.id, [
-			{ id: "T1", at: 0 },
-			{ id: "T2", at: 1 },
-			{ id: "K1", parent: "T1", at: 3 },
-			{ id: "K2", parent: "T1", at: 4 },
-			{ id: "K3", parent: "T1", at: 5 },
-			{ id: "K4", parent: "T1", at: 6 },
+			{ id: "R1", at: 0 },
+			{ id: "R2", at: 1 },
+			{ id: "K1", parent: "R1", at: 3 },
+			{ id: "K2", parent: "R1", at: 4 },
+			{ id: "K3", parent: "R1", at: 5 },
+			{ id: "K4", parent: "R1", at: 6 },
 			{ id: "G1", parent: "K1", at: 7 },
-			{ id: "Z1", parent: "T2", at: 8 },
+			{ id: "Z1", parent: "R2", at: 8 },
 		]);
-		const first = await page(t.id, { parent: "T1", limit: 2 });
+		const first = await page(t.id, { parent: "R1", limit: 2 });
 		expect(first?.subagents.map((a) => [a.sessionId, a.parentSessionId, a.children])).toEqual([
-			["K4", "T1", 0],
-			["K3", "T1", 0],
+			["K4", "R1", 0],
+			["K3", "R1", 0],
 		]);
 		expect(first).toMatchObject({ total: 4, next: "K3" });
-		const last = await page(t.id, { parent: "T1", limit: 2, before: "K3" });
+		const last = await page(t.id, { parent: "R1", limit: 2, before: "K3" });
 		expect(last?.subagents.map((a) => [a.sessionId, a.children])).toEqual([
 			["K2", 0],
 			["K1", 1],
@@ -965,7 +965,7 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 
 	it("subagents: an unknown parent is an empty list with total 0, an unknown thread is null", async () => {
 		const t = await thread({ status: "running" });
-		await seed(t.id, [{ id: "T1", at: 0 }]);
+		await seed(t.id, [{ id: "R1", at: 0 }]);
 		expect(await page(t.id, { parent: "nope", limit: 50 })).toEqual({ subagents: [], total: 0, next: null });
 		expect(await page(randomUUID(), { limit: 50 })).toBeNull();
 	});
