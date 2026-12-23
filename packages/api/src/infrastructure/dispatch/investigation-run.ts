@@ -1089,6 +1089,7 @@ async function runFollowUp(
 					)
 				: null;
 		const outgoing = restartText ? inNote(resume, restartText) : resume;
+		const sending = jobMessage(outgoing);
 		// The new session's first usage lands after the old one is cleared (ruling 13).
 		let handedOff: Promise<void> = Promise.resolve();
 		const usage = usageWriter(ports, id, () => handedOff);
@@ -1299,8 +1300,8 @@ async function runFollowUp(
 								}
 							: {}),
 					},
-					text: outgoing.text,
-					...senderOf(jobMessage(outgoing)),
+					text: sending.text,
+					...senderOf(sending),
 					mode: resume.mode,
 					heads: workspace.repos.map((r) => ({ name: r.name, head: r.head })),
 					...(outgoing.attachments?.length
