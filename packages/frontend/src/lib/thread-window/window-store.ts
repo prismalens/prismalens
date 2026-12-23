@@ -93,7 +93,8 @@ export class ThreadWindowStore {
 	context: PageContext = NO_CONTEXT;
 	folded = new Map<string, FoldedTurn>();
 	state: ThreadState | null = null;
-	delta: CanonicalEvent[] = [];
+	private received: CanonicalEvent[] = [];
+	private receivedRead: readonly CanonicalEvent[] | null = null;
 	private deltaKeys = new Set<string>();
 	source: "none" | "cached" | "server" = "none";
 	edges: { before: EdgeState; after: EdgeState } = {
@@ -123,6 +124,12 @@ export class ThreadWindowStore {
 	};
 
 	getVersion = (): number => this.version;
+
+	/** What arrived since open. A new list per change: a paused window tells its readers only here. */
+	get delta(): readonly CanonicalEvent[] {
+		this.receivedRead ??= this.received.slice();
+		return this.receivedRead;
+	}
 
 	private emit(change: WindowChange): void {
 		this.change = change;
@@ -198,7 +205,8 @@ export class ThreadWindowStore {
 		this.lost = open.index.lost;
 		this.droppedLive.clear();
 		this.state = open.state;
-		this.delta = [];
+		this.received = [];
+		this.receivedRead = null;
 		this.deltaKeys = new Set();
 		this.newCount = 0;
 		this.source = "server";
@@ -293,10 +301,13 @@ export class ThreadWindowStore {
 			if (!this.lo) this.lo = key;
 		} else if (where === "after" && entry) this.newCount++;
 		if (!this.deltaKeys.has(key)) {
-			this.delta.push(event);
+			this.received.push(event);
+			this.receivedRead = null;
 			this.deltaKeys.add(key);
-			if (this.delta.length > DELTA_MAX)
-				this.deltaKeys.delete(eventKey(this.delta.shift() as CanonicalEvent));
+			if (this.received.length > DELTA_MAX)
+				this.deltaKeys.delete(
+					eventKey(this.received.shift() as CanonicalEvent),
+				);
 		}
 		return where;
 	}
