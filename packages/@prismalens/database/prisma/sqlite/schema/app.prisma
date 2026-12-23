@@ -223,6 +223,10 @@ model Investigation {
   role     String? // the role its parent gave it
   depth    Int     @default(0)
 
+  toolClientId String? // the connected app that started it
+
+  toolClient      ToolClient?          @relation(fields: [toolClientId], references: [id], onDelete: SetNull)
+  toolClientEvents ToolClientEvent[]
   repository      Repository?          @relation("ProjectThreads", fields: [repositoryId], references: [id], onDelete: SetNull)
   events          InvestigationEvent[]
   turnInputs      TurnInput[]
@@ -254,7 +258,98 @@ model Investigation {
   @@index([scheduleId, createdAt])
   @@index([repositoryId, createdAt])
   @@index([status])
+  @@index([toolClientId])
   @@map("threads")
+}
+
+/// An app outside PrismaLens the person connected, and what it may do. The row stays when the app
+/// is off or removed, so the threads it started keep its name.
+model ToolClient {
+  id          String    @id @default(uuid())
+  name        String    // the person's name for it
+  claimedName String    // what the app calls itself, cleaned; proves nothing
+  kind        String    // claude-code | codex | other
+  address     String    // local | https: the address it signed in through; its tokens work on no other
+  scope       String    // view | work
+  level       String    // the highest access level it may start or steer: supervised | auto-edits | auto | full-access
+  projects    String?   // JSON project ids; null is every project and threads without one
+  signInId    String?   @unique // random, new at each sign-in, never used twice; null when off
+  allowedAt   DateTime  // the latest Allow the app collected
+  lastUsedAt  DateTime?
+  offAt       DateTime?
+  offReason   String?   // disconnected | unused | token_reused | reset
+  removedAt   DateTime? // hidden from the list
+  createdAt   DateTime  @default(now())
+
+  threads  Investigation[]
+  records  ToolClientRecord[]
+  requests ToolClientRequest[]
+  events   ToolClientEvent[]
+
+  @@map("tool_clients")
+}
+
+/// One stored record of the sign-in server: a registration, request, code or token.
+model ToolClientRecord {
+  address      String    // each address has a sign-in server of its own, and never sees the other's records
+  kind         String    // the sign-in library's name for the record
+  hash         String    // SHA-256 of its id; a code or token itself is stored nowhere
+  toolClientId String?   // null until someone allowed it
+  signInId     String?   // ends together with that sign-in
+  payload      String    // JSON, with every raw code and token left out
+  usedAt       DateTime? // set once; a second use ends the sign-in
+  expiresAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  toolClient ToolClient? @relation(fields: [toolClientId], references: [id], onDelete: Cascade)
+
+  @@id([address, kind, hash])
+  @@index([signInId])
+  @@index([toolClientId])
+  @@index([expiresAt])
+  @@map("tool_client_records")
+}
+
+/// One acting call from a connected app, written before it acts, so a retry returns the first result.
+model ToolClientRequest {
+  id           String    @id @default(uuid())
+  toolClientId String
+  signInId     String    // the sign-in it came with, checked again when a waiting message goes out
+  key          String    // the caller's own request id
+  tool         String
+  argsHash     String    // the same key with other arguments is refused
+  targetId     String?   // fixed before acting: a crash finds what was started by it
+  state        String    @default("running") // running | done
+  result       String?   // JSON: how far it got, then the answer
+  createdAt    DateTime  @default(now())
+  finishedAt   DateTime?
+
+  toolClient ToolClient @relation(fields: [toolClientId], references: [id], onDelete: Cascade)
+
+  @@unique([toolClientId, key])
+  @@index([finishedAt])
+  @@map("tool_client_requests")
+}
+
+/// What a connected app did, or was refused, for the person to read. Never holds a message's text.
+model ToolClientEvent {
+  id           String   @id @default(uuid())
+  toolClientId String
+  at           DateTime
+  by           String   // app | person | prismalens
+  what         String   // connected | disconnected | limits_changed | read | started | sent | stopped | organized | denied
+  threadId     String?
+  reason       String?  // a refusal's code, or why it went off
+  count        Int      @default(1)
+  mergeKey     String?  // equal reads and refusals of one hour are one row
+
+  toolClient ToolClient     @relation(fields: [toolClientId], references: [id], onDelete: Cascade)
+  thread     Investigation? @relation(fields: [threadId], references: [id], onDelete: SetNull)
+
+  @@unique([toolClientId, mergeKey])
+  @@index([toolClientId, at])
+  @@index([threadId])
+  @@map("tool_client_events")
 }
 
 /// A time PrismaLens takes a thread up again (#1024): a usage limit's reset, idle
