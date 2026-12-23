@@ -19,7 +19,13 @@ import { HomeComposer } from "./HomeComposer";
 
 const h = vi.hoisted(() => ({ efforts: [] as unknown[] }));
 
-// Home, NewThread, Composer and the effort chip are real; what asks the API is stubbed.
+// Home, NewThread, Composer and the agent control are real; what asks the API is stubbed.
+vi.mock("@/components/agent/model-rail", () => ({
+	useModelRail: () => ({ name: "Model", isLoading: false }),
+}));
+vi.mock("@/components/agent/use-model-facts", () => ({
+	useModelFacts: () => undefined,
+}));
 vi.mock("@/components/agent/AgentPicker", async (importOriginal) => {
 	const codex = () => ({
 		id: "codex",
@@ -32,7 +38,6 @@ vi.mock("@/components/agent/AgentPicker", async (importOriginal) => {
 		...(await importOriginal<
 			typeof import("@/components/agent/AgentPicker")
 		>()),
-		ModelChip: () => null,
 		unreadyReason: () => null,
 		useAgentChoice: () => ({
 			harnesses: [codex()],

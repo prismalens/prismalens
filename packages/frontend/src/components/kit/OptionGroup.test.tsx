@@ -52,7 +52,7 @@ const draw = async (over: Partial<Parameters<typeof OptionGroup>[0]> = {}) => {
 	return onChange;
 };
 const radio = (name: string) =>
-	host.querySelector<HTMLElement>(`[role="radio"][aria-label="${name}"]`)!;
+	host.querySelector<HTMLElement>(`[data-option][aria-label="${name}"]`)!;
 const key = (k: string) =>
 	act(async () => {
 		document.activeElement?.dispatchEvent(
@@ -96,7 +96,7 @@ describe("OptionGroup", () => {
 		await act(async () => radio("Low").click());
 		expect(onChange).not.toHaveBeenCalled();
 		expect(
-			[...host.querySelectorAll('[role="radio"]')].map((r) =>
+			[...host.querySelectorAll("[data-option]")].map((r) =>
 				r.getAttribute("aria-disabled"),
 			),
 		).toEqual(["true", "true", "true"]);
@@ -104,7 +104,7 @@ describe("OptionGroup", () => {
 
 	it("shows the given words in the strip's place", async () => {
 		await draw({ instead: "Set by Nova" });
-		expect(host.querySelector('[role="radiogroup"]')).toBeNull();
+		expect(host.querySelector("fieldset")).toBeNull();
 		expect(host.textContent).toBe("EffortSet by Nova");
 	});
 

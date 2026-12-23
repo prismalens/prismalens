@@ -34,7 +34,7 @@ const TOLD_MS = 3000;
 /**
  * A short choice shown whole: a label and one strip of equal places, the same for every agent, so
  * nothing moves when the agent does. One tab stop. A pick applies at once, so arrows only move
- * focus and Enter or Space picks (APG's radio group in a toolbar); Radix's group picks as it moves.
+ * focus and Enter or Space picks; a native or Radix radio group picks as it moves.
  */
 export function OptionGroup({
 	label,
@@ -80,7 +80,7 @@ export function OptionGroup({
 		if (!by || !plainKey(e)) return;
 		e.preventDefault();
 		const all = [
-			...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'),
+			...e.currentTarget.querySelectorAll<HTMLElement>("[data-option]"),
 		];
 		const at = all.indexOf(document.activeElement as HTMLElement);
 		all[(at + by + all.length) % all.length]?.focus();
@@ -102,7 +102,7 @@ export function OptionGroup({
 								// The button goes with the pick; focus stays in its row.
 								e.currentTarget
 									.closest("[data-option-group]")
-									?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]')
+									?.querySelector<HTMLElement>('[data-option][tabindex="0"]')
 									?.focus();
 							}}
 							className="inline-flex size-6 items-center justify-center rounded-control hover:text-text-1 max-sm:size-11"
@@ -117,8 +117,7 @@ export function OptionGroup({
 					{instead}
 				</p>
 			) : (
-				<div
-					role="radiogroup"
+				<fieldset
 					aria-labelledby={heading}
 					aria-disabled={locked ? true : undefined}
 					onKeyDown={keys}
@@ -126,19 +125,18 @@ export function OptionGroup({
 						if (!e.currentTarget.contains(e.relatedTarget)) setFocused(null);
 					}}
 					data-testid={testId}
-					className="grid h-[30px] auto-cols-fr grid-flow-col rounded-surface bg-surface-3 p-0.5 max-sm:h-11"
+					className="grid h-[30px] min-w-0 auto-cols-fr grid-flow-col rounded-surface bg-surface-3 p-0.5 max-sm:h-11"
 				>
 					{options.map((o) => {
 						const on = o.id === value;
 						const off = !!locked || !!o.unavailable;
 						const hint = locked ?? o.hint;
 						const option = (
-							// biome-ignore lint/a11y/useSemanticElements: a native radio picks as the arrows move
 							<button
 								key={o.id}
 								type="button"
-								role="radio"
-								aria-checked={on}
+								data-option
+								aria-pressed={on}
 								aria-label={o.fullName ?? o.name}
 								aria-disabled={off || undefined}
 								tabIndex={o.id === stop ? 0 : -1}
@@ -171,7 +169,7 @@ export function OptionGroup({
 							option
 						);
 					})}
-				</div>
+				</fieldset>
 			)}
 		</div>
 	);

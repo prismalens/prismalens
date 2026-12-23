@@ -51,26 +51,27 @@ const h = vi.hoisted(() => ({
 	openSubagent: null as null | ((sessionId: string) => void),
 }));
 
-vi.mock("@/components/agent/AgentPicker", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/agent/AgentPicker")>()),
-	// The chip alone: the agent and model the composer runs next, and a pick of Codex.
-	ModelChip: ({
+// The real control over a list of one: the agent and model the composer runs next, and Codex.
+vi.mock("@/components/agent/model-rail", () => ({
+	useModelRail: ({
 		harness,
 		model,
 		onPick,
 	}: Parameters<
-		typeof import("@/components/agent/AgentPicker").ModelChip
-	>[0]) => (
-		<button
-			type="button"
-			data-testid="agent-picker"
-			onClick={() =>
-				onPick({ id: "codex" } as Parameters<typeof onPick>[0], "gpt-x")
-			}
-		>
-			{harness?.label} {model}
-		</button>
-	),
+		typeof import("@/components/agent/model-rail").useModelRail
+	>[0]) => ({
+		name: `${harness?.label} ${model}`,
+		value: "",
+		options: [{ id: "codex", name: "Codex", testId: "model-option" }],
+		pick: () =>
+			onPick({ id: "codex" } as Parameters<typeof onPick>[0], "gpt-x"),
+		reset: () => undefined,
+		emptyText: "",
+		isLoading: false,
+	}),
+}));
+vi.mock("@/components/agent/use-model-facts", () => ({
+	useModelFacts: () => undefined,
 }));
 vi.mock("@/components/usage/UsageLimitsPanel", () => ({
 	ComposerUsageRing: () => null,
@@ -161,7 +162,7 @@ const invState = vi.hoisted(() => ({
 		title: "Thread Investigation",
 		status: "running" as const,
 		kind: "chat",
-		harness: "mock-harness",
+		harness: "claude-code",
 		model: "base-model",
 		effort: null,
 		accessLevel: "auto-edits",
@@ -203,13 +204,17 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 	useAgentChoice: () => ({
 		harnesses: [
 			{
-				id: "mock-harness",
+				id: "claude-code",
 				label: "Agent",
+				installed: true,
+				models: { source: "harness", asOf: "", entries: [] },
 				checked: { outcome: "answers-acp" },
 			},
 			{
 				id: "codex",
 				label: "Codex",
+				installed: true,
+				models: { source: "harness", asOf: "", entries: [] },
 				checked: { outcome: "answers-acp" },
 			},
 		],
@@ -641,7 +646,7 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 	});
 
 	it("on a finished alert thread shows Settings' non-default Auto-accept edits level rather than the alert's Auto level", async () => {
-		h.accessLevels = { "mock-harness": "auto-edits" };
+		h.accessLevels = { "claude-code": "auto-edits" };
 		finished({ triggerType: "auto_critical", accessLevel: "auto" });
 		await render();
 		expect(q("access-chip")?.getAttribute("aria-label")).toBe(
@@ -651,9 +656,15 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 });
 
 describe("a finished thread sent to another agent", () => {
-	const agent = () => q("agent-picker")?.textContent;
+	const agent = () => q("agent-picker")?.getAttribute("aria-label");
 	const sendToCodex = async () => {
 		await act(async () => q("agent-picker")?.click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const codex = q("model-option");
+		if (!codex) throw new Error("the list did not open");
+		await act(async () => codex.click());
 		const field = q("composer-input");
 		if (!field) throw new Error("no composer input");
 		await typeIn(field, "carry on");
@@ -663,16 +674,16 @@ describe("a finished thread sent to another agent", () => {
 	it("shows the new agent before the thread's row names it, and the thread's own again when that run ends without switching", async () => {
 		finished();
 		await render();
-		expect(agent()).toBe("Agent base-model");
+		expect(agent()).toBe("Model: Agent base-model");
 		await sendToCodex();
 		expect(sendMessage.mock.calls[0]?.[2].fields.harness).toBe("codex");
-		expect(agent()).toBe("Codex gpt-x");
+		expect(agent()).toBe("Model: Codex gpt-x");
 		invState.isActive = true;
 		await render();
-		expect(agent()).toBe("Codex gpt-x");
+		expect(agent()).toBe("Model: Codex gpt-x");
 		finished();
 		await render();
-		expect(agent()).toBe("Agent base-model");
+		expect(agent()).toBe("Model: Agent base-model");
 	});
 
 	it("keeps the pick unsent when the API refuses the message, so the next send asks for that agent again", async () => {

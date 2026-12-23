@@ -46,7 +46,7 @@ export function effortLevels(
 }
 
 /** The six places every agent's effort strip has, lowest first; `short` is what fits one. */
-export const EFFORT_SLOTS = [
+const EFFORT_SLOTS = [
 	{ id: "low", short: "Low", name: "Low" },
 	{ id: "medium", short: "Medium", name: "Medium" },
 	{ id: "high", short: "High", name: "High" },

@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { automaticRunNotice, type HarnessId } from "@prismalens/config/harness";
-import {
-	customModelsOf,
-	type FavouriteModel,
-	type HarnessStatus,
-} from "@prismalens/contracts";
+import type { FavouriteModel, HarnessStatus } from "@prismalens/contracts";
 import { RefreshCw, Star } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { PickerOption, PickerRail } from "@/components/kit/Picker";
@@ -21,128 +17,28 @@ import { cn } from "@/lib/utils";
 import { AgentMark } from "./AgentMark";
 import { AgentStateMark } from "./AgentStateMark";
 import {
-	agentCurrentModel,
-	chipModel,
 	defaultModel,
 	knownChip,
 	type LoginHarness,
-	modelName,
 	modelState,
 	rememberChip,
 	useAgentChoice,
-	withoutProvider,
 } from "./agent-choice";
 import { agentNeeds } from "./agent-readiness";
 import {
-	favouritesFirst,
 	filterModels,
 	isFoldedId,
 	needsModelList,
-	pickerModels,
-	providerOf,
 	starredOf,
 } from "./model-list";
+import { agentRows, type ModelRow, shownName, starredName } from "./model-rows";
 
 /** Adding an agent loads its dialog's code on demand (#1101 category 12). */
 const AddAgentDialog = lazyPart(() =>
 	import("@/components/settings/AddAgentDialog").then((m) => m.AddAgentDialog),
 );
 
-interface ModelRow {
-	harness: HarnessStatus;
-	model: string;
-	name: string;
-	warn?: string;
-	legacy?: boolean;
-	provider?: string;
-	favourite?: boolean;
-}
-
 const pickId = (h: HarnessStatus, model: string) => `${h.id}::${model}`;
-
-/** The name the person gave a custom model; undefined when they gave none. */
-function customName(
-	prefs: ReturnType<typeof useAgentChoice>,
-	agentId: string,
-	model: string,
-): string | undefined {
-	return customModelsOf(prefs.customModels[agentId as HarnessId]).find(
-		(m) => m.id === model,
-	)?.name;
-}
-
-/** Match the first listing used by the chip, including its training disclosure. */
-function firstById<T extends { id: string }>(models: readonly T[]) {
-	const first = new Map<string, T>();
-	for (const model of models) {
-		if (!first.has(model.id)) first.set(model.id, model);
-	}
-	return first;
-}
-
-/** One agent's models as its list orders them, with the stored and served ones it may not list. */
-function agentRows(
-	agent: HarnessStatus,
-	prefs: ReturnType<typeof useAgentChoice>,
-	chosen: string,
-	favourites: readonly FavouriteModel[],
-): ModelRow[] {
-	const id = agent.id as HarnessId;
-	const custom = customModelsOf(prefs.customModels[id]);
-	const customById = firstById(custom);
-	const entries = firstById(agent.models.entries);
-	const row = (m: string, extra: Partial<ModelRow> = {}): ModelRow => {
-		const entry = entries.get(m);
-		return {
-			harness: agent,
-			model: m,
-			name:
-				customById.get(m)?.name ??
-				(entry
-					? withoutProvider(entry.name ?? m, m)
-					: (modelName(agent, m) ?? m)),
-			provider: providerOf(agent.id, m),
-			...(entry?.status === "legacy" ? { legacy: true } : {}),
-			// A free tier that trains on what it is sent says so on its row.
-			...(entry?.training ? { warn: "Trains on your prompts" } : {}),
-			...extra,
-		};
-	};
-	const stored = prefs.models[id];
-	// A starred id the agent doesn't list or can't take; unstarring it clears it (#907).
-	const unknown =
-		stored &&
-		!entries.has(stored) &&
-		!customById.has(stored) &&
-		!isFoldedId(agent, stored)
-			? [
-					row(stored, {
-						warn:
-							agent.modelVia === "unsupported"
-								? `${agent.label} picks its own model`
-								: `Not confirmed for ${agent.label}`,
-					}),
-				]
-			: [];
-	if (modelState(agent) !== "list") return unknown;
-	const ids = pickerModels(agent, {
-		custom,
-		order: prefs.modelOrder[id],
-		hidden: prefs.hiddenModels[id],
-		favourites: starredOf(prefs.harnesses, prefs.models),
-		chosen,
-	});
-	const current = agentCurrentModel(agent);
-	const runsNow =
-		current?.id && !stored && !ids.includes(current.id)
-			? [row(current.id)]
-			: [];
-	// The person's favourites lead the agent's rows, in a group of their own (#1180).
-	const rows = favouritesFirst([...new Set(ids)], favourites, agent.id).map(
-		(m) => row(m.id, m.favourite ? { favourite: true } : {}),
-	);
-	return [...unknown, ...runsNow, ...rows];
-}
 
 const STARRED = "starred";
 const NO_FAVOURITES: readonly FavouriteModel[] = [];
@@ -286,10 +182,7 @@ export function useModelRail({
 							{
 								harness: h,
 								model: f.model,
-								name:
-									customName(prefs, h.id, f.model) ??
-									modelName(h, f.model) ??
-									f.model,
+								name: starredName(prefs, h, f.model),
 							},
 							"",
 						),
@@ -369,12 +262,8 @@ export function useModelRail({
 		(model && !isFoldedId(harness, model)
 			? model
 			: (defaultModel(harness, models[harness.id as HarnessId])?.id ?? model));
-	const own =
-		harness && current && harness.modelVia !== "unsupported"
-			? customName(prefs, harness.id, current)
-			: undefined;
 	const shown =
-		!model && emptyName ? emptyName : (own ?? chipModel(harness, model));
+		!model && emptyName ? emptyName : shownName(prefs, harness, model, current);
 	const early =
 		isLoading && !harness?.agentInstance
 			? knownChip(known === "default" ? null : known)

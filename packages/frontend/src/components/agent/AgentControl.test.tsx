@@ -133,7 +133,7 @@ const press = async (id: string) => {
 };
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
 const radios = (menu: string) => [
-	...(q(menu)?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []),
+	...(q(menu)?.querySelectorAll<HTMLElement>("[data-option]") ?? []),
 ];
 const names = (menu: string) =>
 	radios(menu).map((r) => r.getAttribute("aria-label"));
@@ -143,7 +143,7 @@ const off = (menu: string) =>
 		.map((r) => r.getAttribute("aria-label"));
 const checked = (menu: string) =>
 	radios(menu)
-		.filter((r) => r.getAttribute("aria-checked") === "true")
+		.filter((r) => r.getAttribute("aria-pressed") === "true")
 		.map((r) => r.getAttribute("aria-label"));
 const label = (id: string) => q(id)?.getAttribute("aria-label");
 
@@ -151,10 +151,10 @@ describe("the closed control", () => {
 	it("is one group naming the model, the effort as a word and the permission", async () => {
 		await draw();
 		const group = q("agent-control")!;
-		expect([
-			group.getAttribute("role"),
-			group.getAttribute("aria-label"),
-		]).toEqual(["group", "Agent, model, effort, speed and permission"]);
+		expect([group.tagName, group.getAttribute("aria-label")]).toEqual([
+			"FIELDSET",
+			"Agent, model, effort, speed and permission",
+		]);
 		expect(label("agent-picker")).toBe("Model: Nova · via Claude Code");
 		expect(q("effort-chip")?.textContent).toBe("High");
 		expect(label("effort-chip")).toBe("Effort: High");

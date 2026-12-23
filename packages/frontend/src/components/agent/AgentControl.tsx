@@ -99,7 +99,7 @@ export function AgentControl({
 	const { harness } = model;
 	const list = useModelRail(model);
 	const navigate = useNavigate();
-	const group = useRef<HTMLDivElement>(null);
+	const group = useRef<HTMLFieldSetElement>(null);
 	const panel = useRef<HTMLDivElement>(null);
 	const buttons = useRef<Partial<Record<Section, HTMLButtonElement | null>>>(
 		{},
@@ -142,7 +142,7 @@ export function AgentControl({
 					? root
 					: root.querySelector<HTMLElement>("[cmdk-input]")
 				: root.querySelector<HTMLElement>(
-						`[data-option-group="${part}-menu"] [role="radio"][tabindex="0"]:not(:disabled)`,
+						`[data-option-group="${part}-menu"] [data-option][tabindex="0"]`,
 					);
 		(target ?? root).focus({ preventScroll: part === "model" });
 	};
@@ -236,10 +236,8 @@ export function AgentControl({
 				]
 			: [];
 	const control = (
-		// biome-ignore lint/a11y/useSemanticElements: a group of buttons, not a form's fieldset
-		<div
+		<fieldset
 			ref={group}
-			role="group"
 			aria-label={LABEL}
 			data-testid="agent-control"
 			data-open={isOpen || undefined}
@@ -302,7 +300,7 @@ export function AgentControl({
 						/>
 					),
 				})}
-		</div>
+		</fieldset>
 	);
 
 	return (
