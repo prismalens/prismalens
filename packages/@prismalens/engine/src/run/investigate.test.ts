@@ -4271,6 +4271,7 @@ describe("Claude Code's tool servers over stdin", () => {
 		expect(unattended.servers).toEqual(["pl-docs"]);
 		expect(unattended.options?.mcpServersDelivery).toBe("initialize");
 		const clean = await run({ ...managed("2.1.329"), cleanProfile: { mcp: [] } });
+		expect(clean.servers).toEqual(["pl-docs"]);
 		expect(clean.options?.mcpServersDelivery).toBe("initialize");
 		expect(clean.options?.settingSources).toEqual(["project", "local"]);
 	});
