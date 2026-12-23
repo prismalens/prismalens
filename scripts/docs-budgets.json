@@ -32,7 +32,7 @@
 		"docs/internals/05_git-and-code-hosts.md": 570,
 		"docs/internals/06_agent-tools.md": 480,
 		"docs/internals/07_cli-and-desktop.md": 470,
-		"docs/internals/08_trust.md": 545,
+		"docs/internals/08_trust.md": 520,
 		"docs/internals/09_browser.md": 400,
 		"docs/scale.md": 300,
 		"packages/@prismalens/agent-adapters/README.md": 60,

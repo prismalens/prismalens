@@ -22,7 +22,7 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 
 **Permission levels answer the agent's asks.** Each level maps onto the agent's own modes (see [agents](02_agents.md)). At Ask always, every request waits for the person. OpenCode's MCP asks come from the thread's config, and a project's config can only deny. At Auto, the rules reviewer (`packages/@prismalens/engine/src/run/auto-review.ts`) passes edits inside the thread's folders, read-only commands and the project's test, build and lint scripts, and sends anything else to the person. An unwatched run refuses every request.
 
-**Agent writes are narrow.** An agent opens pull requests only through the backend, and only mid-turn. Injected tokens are redacted if an agent echoes them. A path an agent wrote is checked as text before anything looks it up on disk, because a lookup already acts on it.
+**Agent writes are narrow.** An agent opens pull requests only through the backend, and only mid-turn. Injected tokens are redacted if an agent echoes them.
 
 **An agent's page can't act.** An allowlist cleans it before the sandbox, which a middle-clicked link escapes. Saved copies keep both.
 
