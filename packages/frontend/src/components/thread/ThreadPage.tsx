@@ -155,6 +155,7 @@ import { BrowserMark } from "./BrowserMark";
 import type { ComposerState } from "./Composer";
 import { ComposerStandIn } from "./ComposerStandIn";
 import { decidedForYou } from "./composer/decided";
+import type { OutsideAdd, OutsideItem } from "./composer/outside";
 import { openNewThread, quoteOf, setItemJumper } from "./composer/quote";
 import { scopedChangesOptions } from "./diff/use-scoped-changes";
 import type { FindView } from "./find/find-highlight";
@@ -427,10 +428,17 @@ export function ThreadPage({ id }: { id: string }) {
 	const [draft, setDraft] = useState("");
 	// Why a rewind kept its edited text in the box unsent; it goes when the box empties.
 	const [keptWhy, setKeptWhy] = useState<string | null>(null);
-	const [keptText, setKeptText] = useState<{
-		id: number;
-		text: string;
-	} | null>(null);
+	// What the page adds to the box, held until the box has taken it.
+	const [outside, setOutside] = useState<OutsideItem[]>([]);
+	const outsideId = useRef(0);
+	const addToBox = useCallback((add: OutsideAdd) => {
+		const id = ++outsideId.current;
+		setOutside((all) => [...all, { ...add, id }]);
+	}, []);
+	const onOutside = useCallback(
+		(last: number) => setOutside((all) => all.filter((x) => x.id > last)),
+		[],
+	);
 	const onDraft = useCallback((t: string) => {
 		setDraft(t);
 		if (!t.trim()) setKeptWhy(null);
@@ -444,11 +452,11 @@ export function ThreadPage({ id }: { id: string }) {
 	);
 	useEffect(
 		() =>
-			onPrimeAside(id, () => {
-				setDraft((d) => (btwQuestion(`${d} x`) ? d : `/btw ${d}`));
+			onPrimeAside(id, (quote) => {
+				addToBox({ kind: "aside", quote });
 				setFocusSignal((n) => n + 1);
 			}),
-		[id],
+		[id, addToBox],
 	);
 	const inv = run.investigation;
 	// The rail and the panel's contents render after the transcript paints, in slices (#1101 category 12).
@@ -600,13 +608,13 @@ export function ThreadPage({ id }: { id: string }) {
 			setFocusSignal((n) => n + 1);
 		}
 		return onCompose((text) => {
-			if (text) setDraft(text);
+			if (text) addToBox({ kind: "text", text });
 			if (phone && panelOpen) {
 				focusAfterPanel.current = true;
 				closePanel();
 			} else setFocusSignal((n) => n + 1);
 		});
-	}, [phone, panelOpen, closePanel]);
+	}, [phone, panelOpen, closePanel, addToBox]);
 	const fromStep = useLocation({
 		select: ({ state }) => state.stepFileOrigin ?? null,
 	});
@@ -632,10 +640,13 @@ export function ThreadPage({ id }: { id: string }) {
 		},
 		[openPanel, search.panel],
 	);
-	const askMain = useCallback((quote: string) => {
-		setDraft((d) => quote + d);
-		setFocusSignal((n) => n + 1);
-	}, []);
+	const askMain = useCallback(
+		(quote: string) => {
+			addToBox({ kind: "text", text: quote });
+			setFocusSignal((n) => n + 1);
+		},
+		[addToBox],
+	);
 	const toggleStep = useCallback(
 		(n: number) =>
 			setOpenSteps((o) => {
@@ -2238,7 +2249,7 @@ export function ThreadPage({ id }: { id: string }) {
 							target={rewind.target}
 							onClose={rewind.close}
 							onKept={(kept) => {
-								setKeptText((k) => ({ id: (k?.id ?? 0) + 1, text: kept.text }));
+								addToBox({ kind: "text", text: kept.text });
 								setKeptWhy(kept.why);
 								setFocusSignal((n) => n + 1);
 							}}
@@ -2250,17 +2261,14 @@ export function ThreadPage({ id }: { id: string }) {
 							// `/btw` asks aside: never into this transcript or its agent's context (sheet §2).
 							const btw = btwQuestion(env.text);
 							if (btw) {
-								const about = env.quotes[0]?.text.slice(0, 1500);
-								askAside(
-									inv.id,
-									about
-										? `${btw}
-
-About:
-${about}`
-										: btw,
-								);
-								return Promise.resolve("sent" as const);
+								if (!askAside(inv.id, btw, env.quotes))
+									return Promise.reject(
+										new Error("Side questions aren't ready yet. Try again."),
+									);
+								return Promise.resolve({
+									result: "sent" as const,
+									keepsFiles: true,
+								});
 							}
 							// Typing while an ask waits declines it with your words as the reason (#1101 cat 8 item 4).
 							const waiting = asks[0];
@@ -2352,9 +2360,9 @@ ${about}`
 						strip={slots.strip}
 						blockedReason={blocked ?? switchBlocked}
 						blockedQuiet={!!failedDock}
-						text={draft}
 						onText={onDraft}
-						append={keptText}
+						outside={outside}
+						onOutside={onOutside}
 						notice={keptWhy ?? undefined}
 						focusSignal={focusSignal}
 						footer={slots.composerFooter}
@@ -2469,10 +2477,7 @@ ${about}`
 													pr={viewedPr}
 													initialTab="checks"
 													onAppend={(text) => {
-														setKeptText((last) => ({
-															id: (last?.id ?? 0) + 1,
-															text,
-														}));
+														addToBox({ kind: "text", text });
 														if (phone && panelOpen) {
 															focusAfterPanel.current = true;
 															closePanel();

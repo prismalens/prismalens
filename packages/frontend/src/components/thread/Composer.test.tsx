@@ -481,7 +481,10 @@ describe("the one composer (#1020)", () => {
 		});
 		await act(async () =>
 			root.render(
-				<Composer {...props} append={{ id: 1, text: "Use port 8080" }} />,
+				<Composer
+					{...props}
+					outside={[{ id: 1, kind: "text", text: "Use port 8080" }]}
+				/>,
 			),
 		);
 		const parts = docParts(

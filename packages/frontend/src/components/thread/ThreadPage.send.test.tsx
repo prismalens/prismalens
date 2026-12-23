@@ -47,7 +47,7 @@ let capturedProps: {
 	placeholder?: string;
 	sendLabel?: string;
 	nextSession?: string | null;
-	append?: { id: number; text: string } | null;
+	outside?: { id: number; kind: string; text?: string }[];
 	notice?: string | null;
 } = {};
 /** The page's transcript edit and its rewind dialog's handback, as the page wired them. */
@@ -79,11 +79,11 @@ vi.mock("./Composer", () => ({
 		placeholder?: string;
 		sendLabel?: string;
 		nextSession?: string | null;
-		append?: { id: number; text: string } | null;
+		outside?: { id: number; kind: string; text?: string }[];
 		notice?: string;
 	}) => {
 		capturedProps = {
-			append: props.append ?? null,
+			outside: props.outside ?? [],
 			notice: props.notice ?? null,
 			blockedReason: props.blockedReason ?? null,
 			...(props.placeholder ? { placeholder: props.placeholder } : {}),
@@ -876,7 +876,9 @@ describe("ThreadPage keeps an edit a rewind did not send (#1193)", () => {
 			}),
 		);
 
-		expect(capturedProps.append).toEqual({ id: 1, text: "Use port 8080" });
+		expect(capturedProps.outside).toEqual([
+			{ id: 1, kind: "text", text: "Use port 8080" },
+		]);
 		expect(capturedProps.notice).toBe("The agent is out of credit.");
 	});
 });
