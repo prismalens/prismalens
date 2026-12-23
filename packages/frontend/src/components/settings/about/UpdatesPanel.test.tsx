@@ -298,4 +298,21 @@ describe("UpdateAvailable when the server knows more than the loaded About", () 
 		await tick(1600);
 		expect(byId("about-install")?.textContent).toBe("Downloading");
 	});
+	it("updates the turn count in the open choice when another turn starts", async () => {
+		posted.about.mockResolvedValueOnce(
+			aboutWith({ available: true, liveTurns: 1 }),
+		);
+		posted.about.mockResolvedValue(
+			aboutWith({ available: true, liveTurns: 2 }),
+		);
+		await renderFromQuery();
+		await click("about-install");
+		expect(byId("about-install-choice")?.textContent ?? "").toContain(
+			"1 turn is running.",
+		);
+		await tick(3000);
+		expect(byId("about-install-choice")?.textContent ?? "").toContain(
+			"2 turns are running. Installing now stops them; each continues once after the restart.",
+		);
+	});
 });

@@ -329,6 +329,15 @@ export function UpdateAvailable({
 				window.location.reload();
 	}, [tracking, status.data, latest]);
 	const liveTurns = about.update.install?.liveTurns ?? 0;
+	// Turn hints don't refresh About, so the open choice asks for the count itself.
+	useEffect(() => {
+		if (!choosing) return;
+		const timer = setInterval(
+			() => void queryClient.refetchQueries({ queryKey: aboutKey() }),
+			2000,
+		);
+		return () => clearInterval(timer);
+	}, [choosing, queryClient]);
 	const installAs = async (whenBusy: "idle" | "stop") => {
 		if (!latest) return;
 		const next = await install.mutateAsync({ version: latest, whenBusy });
