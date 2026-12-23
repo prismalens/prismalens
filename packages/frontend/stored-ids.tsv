@@ -1,0 +1,12 @@
+# column	value	owner	where. Append-only: run `pnpm registry gen --write-ledger`; removing or reassigning a row needs the registry label.
+panel	browser	browser
+panel	changes	changes
+panel	details	details
+panel	file	file
+panel	files	files
+panel	kind	kind
+panel	pull-request	pull-request
+panel	pull-requests	pull-requests
+panel	sub-agent	sub-agent
+panel	sub-agents	sub-agents
+panel	terminal	terminal

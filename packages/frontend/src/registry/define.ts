@@ -9,6 +9,7 @@ import {
 	defineBlock,
 	defineCondition,
 	defineLens,
+	definePanelTab,
 	defineSetting,
 } from "./defines";
 import type { kinds } from "./kinds";
@@ -28,4 +29,5 @@ export const define: Define<typeof kinds> = {
 	setting: defineSetting,
 	surface: defineSurface,
 	area: defineArea,
+	panelTab: definePanelTab,
 };

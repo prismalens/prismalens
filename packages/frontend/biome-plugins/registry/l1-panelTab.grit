@@ -1,0 +1,7 @@
+// L1: a panelTab is defined only in its kind's *.panelTabs.ts files, so the collector and the
+// generator see every one. biome.json scopes this plugin to everything else.
+language js
+
+`define.panelTab($def)` as $call where {
+	register_diagnostic(span=$call, message="[L1] A panelTab is defined only in a *.panelTabs.ts file. Fix: move this call into the object's *.panelTabs.ts (`pnpm new panelTab <id>` writes one).", severity="warn")
+}
