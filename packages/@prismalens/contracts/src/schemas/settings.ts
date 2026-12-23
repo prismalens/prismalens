@@ -321,6 +321,8 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 			 */
 			state: z.enum(["unknown", "empty", "stale", "confirmed"]).optional(),
 			asOf: z.string(),
+			/** Why the agent's own list may not be what its endpoint serves, e.g. the endpoint did not answer. */
+			note: z.string().optional(),
 			entries: z.array(
 				z.object({
 					id: z.string(),

@@ -623,7 +623,9 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 					)}
 				</span>
 			}
-			description={modelsLine(agent, models[id])}
+			description={[modelsLine(agent, models[id]), agent.models.note]
+				.filter(Boolean)
+				.join(" ")}
 		>
 			{list.length > 0 && (
 				<Input

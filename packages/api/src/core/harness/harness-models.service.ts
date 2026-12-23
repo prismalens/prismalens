@@ -45,6 +45,8 @@ type Offered = {
 	at: string;
 	models: OfferedModel[];
 	config?: string;
+	/** Why the list may not be what the agent's endpoint serves. */
+	note?: string;
 	/** A config file changed since: kept, but no longer what the agent offers for sure. */
 	stale?: boolean;
 };
@@ -92,6 +94,7 @@ export const ChecksSnapshotSchema = z.object({
 						}),
 					),
 					config: z.string().optional(),
+					note: z.string().optional(),
 				})
 				.nullable(),
 		}),
@@ -135,11 +138,17 @@ export class HarnessModelsService {
 	private readonly runtimes = new Map<string, string>();
 
 	/** Remember what a readiness check saw the harness offer; an empty list is kept as empty, an unread one changes nothing. */
-	remember(id: string, models: OfferedModel[] | undefined, config?: string) {
+	remember(
+		id: string,
+		models: OfferedModel[] | undefined,
+		config?: string,
+		note?: string,
+	) {
 		if (!models) return;
 		this.offered.set(id, {
 			at: clock.date().toISOString(),
 			models,
+			...(note ? { note } : {}),
 			...(config === undefined ? {} : { config }),
 		});
 	}
@@ -456,6 +465,7 @@ export class HarnessModelsService {
 					? "confirmed"
 					: "empty",
 			asOf: offered.at,
+			...(offered.note ? { note: offered.note } : {}),
 			entries: offered.models.map((m) => {
 				const note = annotateModel(catalogue, id, m.id);
 				return {
@@ -479,6 +489,11 @@ export class HarnessModelsService {
 				source: "catalogue",
 				state: "unknown",
 				asOf: catalogue.updatedAt,
+				...(this.checks.get(id)?.outcome === "sign-in-needed"
+					? {
+							note: `${HARNESS_REGISTRY[id].label} is signed out, so it listed no models; these are bundled suggestions.`,
+						}
+					: {}),
 				entries: catalogueModels(catalogue, id).map((m) => ({
 					id: m.id,
 					name: m.name,
