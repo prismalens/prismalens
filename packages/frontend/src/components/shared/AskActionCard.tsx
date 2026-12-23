@@ -433,7 +433,7 @@ function RequestRef({ a }: { a: AskRequest }) {
 				</>
 			}
 			className={cn(
-				"text-body",
+				"shrink-0 text-body",
 				state
 					? CHECK_TONE[state]
 					: a.kind === "mark_ready"
@@ -666,7 +666,7 @@ export function AskActionCard({
 	return (
 		<section
 			aria-label={askActionTitle(a)}
-			className="flex min-w-0 flex-col gap-2"
+			className="flex min-w-0 flex-col gap-2 touch:gap-0.5"
 			data-testid="ask-action"
 			data-action={a.kind}
 		>
@@ -693,7 +693,7 @@ export function AskActionCard({
 				{isRequest(a) && <RequestRef a={a} />}
 				{corner && <span className="ml-auto shrink-0">{corner}</span>}
 			</header>
-			<div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+			<div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 touch:gap-y-0">
 				{a.kind === "undo_turn" ? (
 					<UndoFiles a={a} threadId={threadId} />
 				) : (
@@ -702,7 +702,7 @@ export function AskActionCard({
 						<ChangesRef changes={a.changes} threadId={threadId} />
 					</>
 				)}
-				<span className="ml-auto flex gap-1.5 max-sm:w-full max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1">
+				<span className="ml-auto flex gap-1.5 max-sm:w-full max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1 max-sm:[&>button:last-child:not(:first-child)]:flex-[1.4]">
 					<Hint label="Decline" keys={[keys.decline]}>
 						<Button
 							variant="secondary"
