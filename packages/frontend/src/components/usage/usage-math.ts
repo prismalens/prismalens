@@ -9,6 +9,7 @@ import {
 	usageWindowState,
 } from "@prismalens/contracts";
 import { agentFacts } from "@/lib/agent-facts";
+import { formatClock, formatDate } from "@/lib/format-time";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -201,14 +202,18 @@ export function agentGap(id: string): string | null {
 	return `No ${missing.join(" or ")}`;
 }
 
-/** A reset as a day, time and zone: `Thu 17:54 GMT+1`. */
-export function formatResetAt(iso: string): string {
-	return new Intl.DateTimeFormat(undefined, {
-		weekday: "short",
-		hour: "2-digit",
-		minute: "2-digit",
-		timeZoneName: "short",
-	}).format(new Date(iso));
+const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: "short" });
+
+/** A reset in the app's clock, local zone: `17:54` today, `Thu 17:54` this week, else with the date. */
+export function formatResetAt(iso: string, now: number): string {
+	const when = new Date(iso);
+	const clock = formatClock(when);
+	const day = new Date(now);
+	day.setHours(0, 0, 0, 0);
+	const daysAhead = (when.getTime() - day.getTime()) / 86_400_000;
+	if (daysAhead < 1) return clock;
+	if (daysAhead < 7) return `${WEEKDAY.format(when)} ${clock}`;
+	return `${formatDate(when)} ${clock}`;
 }
 
 /** "1 turn", "3 turns". */
@@ -247,7 +252,7 @@ export function warnWindow<W extends Warnable>(
 	return worst;
 }
 
-/** The warning ring's hint: "Weekly: 94% used, resets Thu 17:54 GMT+1 (in 2d 3h)". */
+/** The warning ring's hint: "Weekly: 94% used, resets Thu 17:54 (in 2d 3h)". */
 export function warnHint(w: Warnable, now: number): string {
 	const full = usageWindowState(w) === "full";
 	const used =
@@ -257,7 +262,7 @@ export function warnHint(w: Warnable, now: number): string {
 				: "near the limit"
 			: `${Math.round(w.usedPercent)}% used`;
 	const reset = w.resetsAt
-		? `, resets ${formatResetAt(w.resetsAt)} (in ${formatUntil(w.resetsAt, now)})`
+		? `, resets ${formatResetAt(w.resetsAt, now)} (in ${formatUntil(w.resetsAt, now)})`
 		: "";
 	return `${windowLabel(w)}: ${used}${reset}`;
 }

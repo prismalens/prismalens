@@ -234,7 +234,7 @@ function WindowMeter({
 						{formatUntil(w.resetsAt, now)}
 					</span>
 					<span className="block tabular-nums">
-						{formatResetAt(w.resetsAt)}
+						{formatResetAt(w.resetsAt, now)}
 					</span>
 				</div>
 			)}
@@ -310,7 +310,7 @@ function WaitingThreads({
 							<Hint
 								label={
 									at
-										? `Goes on at ${formatResetAt(at)}`
+										? `Goes on at ${formatResetAt(at, now)}`
 										: "Waits for you: no timer"
 								}
 							>

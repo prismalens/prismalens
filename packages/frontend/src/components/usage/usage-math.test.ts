@@ -19,6 +19,7 @@ import {
 	percentLeft,
 	share,
 	warnHint,
+	formatResetAt,
 	warnWindow,
 	windowLabel,
 } from "./usage-math";
@@ -243,5 +244,18 @@ describe("runOut", () => {
 		expect(runOut(null, "session", at(2), T)).toBeNull();
 		expect(runOut(40, null, at(2), T)).toBeNull();
 		expect(runOut(40, "session", null, T)).toBeNull();
+	});
+});
+
+describe("formatResetAt", () => {
+	// Local times, so the expected text holds in any zone the suite runs in.
+	const now = new Date(2026, 10, 12, 10, 0).getTime();
+	const at = (d: number, h: number, m = 0) =>
+		new Date(2026, 10, d, h, m).toISOString();
+
+	it("uses the app's clock, with the day when it is not today and no zone offset", () => {
+		expect(formatResetAt(at(12, 14, 30), now)).toBe("14:30");
+		expect(formatResetAt(at(14, 9, 5), now)).toBe("Sat 09:05");
+		expect(formatResetAt(at(25, 8), now)).toBe("25 Nov 2026 08:00");
 	});
 });
