@@ -3,8 +3,8 @@
 
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect } from "react";
-import { managing } from "@/components/Sidebar";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
+import { managing } from "@/lib/managing";
 
 const KEY = "pl.lastWorkingPage";
 const HOME = "/new";

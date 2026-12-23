@@ -16,7 +16,7 @@ test.describe("#523 — the settings frame", () => {
 		projectId = null;
 	});
 
-	test("Settings keeps the sidebar and lists sections inside the page, the agent picker sets a model, Projects lists a project", async ({
+	test("Settings takes the whole window with one page list, the agent picker sets a model, Projects lists a project", async ({
 		page,
 	}) => {
 		await page.goto("/settings");
@@ -24,10 +24,9 @@ test.describe("#523 — the settings frame", () => {
 			timeout: 15_000,
 		});
 
-		// 1. Sidebar is retained; sections are inside the page (#1020)
-		const sidebar = page.getByTestId("sidebar");
-		await expect(sidebar).toBeVisible();
-		await expect(sidebar.getByTestId("settings-back")).toHaveCount(0);
+		// 1. The app's sidebar is put away; Settings' pages are the only list
+		await expect(page.getByTestId("sidebar")).toBeHidden();
+		await expect(page.getByTestId("pages-back")).toBeVisible();
 		const sections = page.getByTestId("settings-sections");
 		for (const [tab, label] of [
 			["general", "General"],
@@ -36,7 +35,7 @@ test.describe("#523 — the settings frame", () => {
 			["agent", "Agents"],
 			["models", "Models"],
 			["appearance", "Appearance"],
-			["shortcuts", "Shortcuts"],
+			["shortcuts", "Keyboard shortcuts"],
 			["notifications", "Notifications"],
 			["usage", "Usage"],
 			["gitHosts", "Git hosts"],
@@ -141,46 +140,35 @@ test.describe("#523 — the settings frame", () => {
 		await expect(page.getByTestId("state-not-found")).toHaveCount(0);
 	});
 
-	test("desktop section list always shows nested pages under their group", async ({
+	test("desktop page list is flat under four headings, and only the open page is lit", async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width: 1280, height: 800 });
-		await page.goto("/settings?tab=general");
+		await page.goto("/settings?tab=runs");
 		const sections = page.getByTestId("settings-sections");
 		await expect(sections).toBeVisible({ timeout: 15_000 });
 
-		await expect(
-			sections.getByTestId("settings-sub-permissions"),
-		).toBeVisible();
-		await expect(sections.getByTestId("settings-sub-organizer")).toBeVisible();
-		await expect(sections.getByTestId("settings-sub-runs")).toBeVisible();
-		await expect(sections.getByTestId("settings-sub-devices")).toBeVisible();
-		await expect(sections.getByTestId("settings-sub-telemetry")).toBeVisible();
+		await expect(sections.getByRole("heading")).toHaveText([
+			"App",
+			"Work",
+			"Code",
+			"PrismaLens",
+		]);
+		const lit = sections.locator('[aria-current="page"]');
+		await expect(lit).toHaveText(["Runs"]);
+		// Every page's name starts at the same edge: none is nested under another.
+		const lefts = await sections
+			.getByRole("link")
+			.evaluateAll((links) => [
+				...new Set(links.map((a) => a.getBoundingClientRect().left)),
+			]);
+		expect(lefts).toHaveLength(1);
 
-		await expect(sections.getByTestId("settings-sub-agent")).toHaveCount(0);
-		await expect(
-			sections.getByTestId("settings-sub-notifications"),
-		).toHaveCount(0);
-		await expect(sections.getByTestId("settings-sub-gitHosts")).toHaveCount(0);
-		await expect(sections.getByTestId("settings-sub-about")).toHaveCount(0);
-
-		await page.goto("/settings?tab=runs");
-		await expect(sections.getByTestId("settings-sub-runs")).toHaveAttribute(
-			"aria-current",
-			"page",
-		);
-		await expect(
-			sections.getByTestId("settings-nav-agent"),
-		).not.toHaveAttribute("aria-current", /.*/);
-
-		await page.goto("/settings?tab=agent");
-		await expect(sections.getByTestId("settings-nav-agent")).toHaveAttribute(
-			"aria-current",
-			"page",
-		);
+		await sections.getByTestId("settings-nav-agent").click();
+		await expect(lit).toHaveText(["Agents"]);
 	});
 
-	test("phone section list shows nested pages directly and tapping Devices opens Devices", async ({
+	test("phone section list shows every page directly and tapping Devices opens Devices", async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width: 390, height: 844 });

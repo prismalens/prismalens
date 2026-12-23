@@ -9,7 +9,6 @@ import {
 } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
 import { BrowserGuestLayer } from "@/components/run/BrowserGuestLayer";
-import { managing } from "@/components/Sidebar";
 import { useLastWorkingPage } from "@/components/settings/use-leave";
 import { PanelShell } from "@/components/shell/PanelShell";
 import { TerminalDock } from "@/components/terminal/TerminalDock";
@@ -23,6 +22,7 @@ import {
 	useAfterFirstContent,
 	useOpenedOnce,
 } from "@/lib/lazy";
+import { managing } from "@/lib/managing";
 
 // What the first frame does not show loads after it (#1101 category 12).
 const AttentionRuntime = lazyPart(() =>

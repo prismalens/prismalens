@@ -29,6 +29,7 @@ export function PageTop({
 }) {
 	return (
 		<header
+			data-testid="page-header"
 			{...rest}
 			data-title-row
 			className={cn(
@@ -40,7 +41,8 @@ export function PageTop({
 				variant="ghost"
 				size="icon-lg"
 				aria-label="Back"
-				className="md:hidden"
+				// A link and a button get different sizes on a phone; one size keeps the title in place.
+				className="max-md:size-12 md:hidden"
 				data-testid="settings-back"
 				asChild
 			>

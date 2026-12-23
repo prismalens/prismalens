@@ -51,7 +51,11 @@ export function SettingsFrame({
 					title={query ? "Results" : title}
 					titleTestId="settings-title"
 					back={
-						<Link to="/settings">
+						// Exact, or the router calls Back the current page.
+						<Link
+							to="/settings"
+							activeOptions={{ exact: true, includeSearch: true }}
+						>
 							<BackMark />
 						</Link>
 					}
@@ -138,6 +142,8 @@ export function SectionList({ current }: { current?: SettingsTab }) {
 							key={tab}
 							to="/settings"
 							search={{ tab }}
+							// Exact, so the router leaves a page unlit while a search is on.
+							activeOptions={{ exact: true, includeSearch: true }}
 							aria-current={open === tab ? "page" : undefined}
 							data-testid={`settings-nav-${tab}`}
 							className={cn(

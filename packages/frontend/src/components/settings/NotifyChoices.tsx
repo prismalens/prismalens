@@ -188,7 +188,6 @@ export function NotifyChoicesView({
 							<Help
 								about="A thread finished"
 								text="Only threads you started or chose to watch."
-								more="A child thread's finish counts toward its parent."
 							/>
 						</span>
 					}

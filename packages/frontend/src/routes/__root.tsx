@@ -24,7 +24,7 @@ import {
 	useLayoutEffect,
 } from "react";
 import { UnreadProvider } from "@/components/attention/UnreadProvider";
-import { MANAGING, managing, Sidebar } from "@/components/Sidebar";
+import { Sidebar } from "@/components/Sidebar";
 import { FaultNotice } from "@/components/shell/Fault";
 import { ReconnectLine } from "@/components/shell/ReconnectLine";
 import { SearchAddress } from "@/components/shell/SearchAddress";
@@ -37,6 +37,7 @@ import { desktopBridge } from "@/lib/desktop";
 import { EARLY_KEYS_SCRIPT } from "@/lib/early-keys";
 import { EARLY_FETCH_SCRIPT } from "@/lib/first-paint";
 import { useLateFonts } from "@/lib/late-fonts";
+import { MANAGING, managing } from "@/lib/managing";
 import { ThemeProvider } from "@/lib/providers/theme-provider";
 import { DEFAULT_THEME, SYSTEM_DARK, THEME_COOKIE } from "@/lib/theme";
 import { useTitleRowEdges } from "@/lib/title-row";

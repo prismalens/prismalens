@@ -42,6 +42,7 @@ import { SIDEBAR_FULL } from "@/hooks/use-media-query";
 import { useOperator } from "@/hooks/use-operator";
 import { useAppCommand } from "@/lib/app-commands";
 import { Yielding } from "@/lib/lazy";
+import { managing } from "@/lib/managing";
 import { GO_SHORTCUTS, goCaps } from "@/lib/places";
 import { SIDEBAR_NOTICES_ID } from "@/lib/restart-notice";
 import { cn } from "@/lib/utils";
@@ -60,10 +61,6 @@ const SHELL_PATH = "/";
 /** Pages drawn without the app's frame; they run no change stream either. */
 export const frameless = (pathname: string) =>
 	pathname.startsWith("/pair") || pathname.startsWith("/_design");
-
-/** Pages where a person manages things: they take the whole window, with no thread list or docks. */
-export const MANAGING = /^\/(settings|projects|schedules)(\/|$)/;
-export const managing = (pathname: string) => MANAGING.test(pathname);
 
 export function Sidebar() {
 	// Only the path: a thread page's search (a diff file pick) must not redraw the sidebar.
