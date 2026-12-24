@@ -20,9 +20,9 @@ export * from "./run/limits-read.js";
 export * from "./run/local-default.js";
 export * from "./run/name-thread.js";
 export {
-	appWords,
 	commandOf,
 	type OutgoingMessage,
+	sentWords,
 	withSender,
 } from "./run/origin.js";
 export * from "./run/permission.js";

@@ -57,8 +57,8 @@ function headed(origin: MessageOrigin, text: string): string {
 export const quoted = (text: string) =>
 	`> ${text.replace(/\r\n?|\n/g, "\n> ")}`;
 
-/** An app's message as a note or a transcript holds it: who sent it, then its words, quoted. */
-export const appWords = (origin: MessageOrigin, text: string) =>
+/** Another sender's message as a note holds it: who sent it, as the live prompt says it, then its words, quoted. */
+export const sentWords = (origin: MessageOrigin, text: string) =>
 	headed(origin, quoted(text));
 
 /** A file's mark in a prompt's text: it takes no place in the parts the text was joined from. */

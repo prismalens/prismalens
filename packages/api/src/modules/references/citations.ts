@@ -19,9 +19,9 @@ import {
 	type ThreadCitations,
 } from "@prismalens/contracts";
 import {
-	appWords,
 	fenceUntrusted,
 	sanitizeUntrustedBlock,
+	sentWords,
 } from "@prismalens/engine";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import { threadLink } from "../thread-tree/tree-text.js";
@@ -395,7 +395,7 @@ export class Citations {
 					const words = reply(p.text.trim(), mark);
 					lines.push(
 						author === "app"
-							? `App message${mark}:\n${appWords(p.origin, words)}`
+							? `App message${mark}:\n${sentWords(p.origin, words)}`
 							: `${ASKED[author]}${mark}:\n${words}`,
 					);
 				}

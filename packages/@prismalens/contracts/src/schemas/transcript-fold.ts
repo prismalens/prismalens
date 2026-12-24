@@ -289,11 +289,10 @@ export function outcomeOf(
 /** Whose turn `m` is: yours, another thread's, a connected app's, or PrismaLens's own (a schedule, a wake, a restart note). */
 export function authorOf(m: SaidMessage): "you" | "thread" | "app" | "system" {
 	const { kind } = originOf(m);
-	// Sent again after a restart, an app's words are still the app's.
+	// Sent again after a restart, an app's or a thread's words are still its own.
 	if (kind === "app") return "app";
-	if (m.via?.restart) return "system";
-	if (kind === "person") return "you";
-	return kind === "thread" || kind === "child" ? "thread" : "system";
+	if (kind === "thread" || kind === "child") return "thread";
+	return kind === "person" && !m.via?.restart ? "you" : "system";
 }
 
 /** `m` as one message per part of its batch, each with that part's sender and words. */

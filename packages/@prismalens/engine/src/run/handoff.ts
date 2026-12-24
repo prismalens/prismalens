@@ -13,7 +13,7 @@ import {
 import { RESULT_PREVIEW_CHARS } from "../adapter/acp-adapter.js";
 import type { ReopenPath } from "../runner/acp-client.js";
 import { fenceUntrusted, sanitizeUntrustedBlock } from "./fence.js";
-import { appWords, plain, quoted } from "./origin.js";
+import { plain, quoted, sentWords } from "./origin.js";
 
 /** About 16k tokens: the budgeted part of a handoff, after what is always carried. */
 export const HANDOFF_BUDGET_CHARS = 64_000;
@@ -248,14 +248,12 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		.flatMap(eachPart);
 	// PrismaLens's own notes (a restart, a limit's resume, a wake, a skip) are not the user's words (#981).
 	const messages = said.filter((m) => authorOf(m) === "you");
+	const fromThreads = said.filter((m) => authorOf(m) === "thread");
 	const fromApps = said.filter((m) => authorOf(m) === "app");
 	const restarts = said.filter(
 		(m) => m.via?.restart && authorOf(m) === "system",
 	);
-	const notes = said.filter(
-		(m) =>
-			(authorOf(m) === "system" || authorOf(m) === "thread") && !m.via?.restart,
-	);
+	const notes = said.filter((m) => authorOf(m) === "system" && !m.via?.restart);
 	const asks = new Map<string, string>();
 	const denials: string[] = [];
 	for (const e of input.events) {
@@ -309,7 +307,7 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		);
 	if (notes.length)
 		kept.push(
-			`## PrismaLens's own messages\n${notes.map((m) => `- ${senderLead(m)}${oneItem(m.text)}`).join("\n")}`,
+			`## PrismaLens's own messages\n${notes.map((m) => `- ${oneItem(m.text)}`).join("\n")}`,
 		);
 
 	let room = input.budgetChars ?? HANDOFF_BUDGET_CHARS;
@@ -335,25 +333,23 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 	);
 	const otherOut = take(otherHeading, otherPieces);
 	const sections = [failedOut, turnsOut, otherOut];
-	// Never trimmed, like the user's own, but inside the fence: an app directs, it never approves.
-	const appSection = fromApps.length
-		? [
-				`## Messages from apps the user connected, oldest first\n${fromApps
-					.map(
-						(m) =>
-							`${appWords(originOf(m), m.text)}${m.delivered ? "" : "\n(never reached the agent)"}`,
-					)
-					.join("\n\n")}`,
-			]
-		: [];
+	// Never trimmed, like the user's own, but inside the fence: neither sender is the user.
+	const senders = [
+		...(fromThreads.length ? ["other threads"] : []),
+		...(fromApps.length ? ["connected apps"] : []),
+	];
 	const fenced = [
-		...appSection,
+		...sentSection("other threads", fromThreads),
+		...sentSection("apps the user connected", fromApps),
 		...sections.flatMap((x) => (x.text ? [x.text] : [])),
 	];
 
 	const carried = list([
 		...(since === undefined ? ["the conversation"] : []),
 		...(messages.length ? [plural(messages.length, "message")] : []),
+		...(fromThreads.length
+			? [plural(fromThreads.length, "thread message")]
+			: []),
 		...(fromApps.length ? [plural(fromApps.length, "app message")] : []),
 		...(denials.length ? [plural(denials.length, "denial")] : []),
 		...(turnsOut.carried ? [plural(turnsOut.carried, "agent turn")] : []),
@@ -393,8 +389,8 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 				? [
 						fenceUntrusted(
 							"PREVIOUS SESSION",
-							appSection.length
-								? "What connected apps sent, and what the previous session ran and said."
+							senders.length
+								? `What ${list(senders)} sent, and what the previous session ran and said.`
 								: "What the previous session ran and said.",
 							sanitizeUntrustedBlock(fenced.join("\n\n")),
 						),
@@ -416,9 +412,21 @@ const oneItem = (text: string) => quoted(text).slice(2);
 type Sent = Parameters<typeof originOf>[0];
 const threadOf = (m: Sent) => plain(originOf(m).name ?? "") || "another thread";
 
-/** Another thread's name before its words; nothing before PrismaLens's own. */
-const senderLead = (m: Sent) =>
-	authorOf(m) === "thread" ? `From ${threadOf(m)}: ` : "";
+/** Every message those senders sent, whole, each under who sent it; empty when they sent none. */
+const sentSection = (
+	from: string,
+	messages: readonly (Sent & { delivered: boolean })[],
+): string[] =>
+	messages.length
+		? [
+				`## Messages from ${from}, oldest first\n${messages
+					.map(
+						(m) =>
+							`${sentWords(originOf(m), m.text)}${m.delivered ? "" : "\n(never reached the agent)"}`,
+					)
+					.join("\n\n")}`,
+			]
+		: [];
 
 /** A message under its sender's heading. Another sender's lines are quoted: none can open a heading. */
 function transcriptMessage(m: Sent): string {
@@ -428,7 +436,7 @@ function transcriptMessage(m: Sent): string {
 		case "thread":
 			return `## Message from ${threadOf(m)}\n${quoted(m.text)}`;
 		case "app":
-			return `## Message from ${plain(originOf(m).name ?? "") || "an app"}\n${appWords(originOf(m), m.text)}`;
+			return `## Message from ${plain(originOf(m).name ?? "") || "an app"}\n${sentWords(originOf(m), m.text)}`;
 		case "system":
 			return `## PrismaLens\n${m.text}`;
 	}
@@ -526,7 +534,7 @@ export function buildFreshSummary(input: {
 			...said.slice(-FRESH_MESSAGES).map((m) => `User: ${m.text.trim()}`),
 			...fromApps
 				.slice(-FRESH_MESSAGES)
-				.map((m) => appWords(originOf(m), m.text.trim())),
+				.map((m) => sentWords(originOf(m), m.text.trim())),
 			...answers.slice(-FRESH_MESSAGES).map((a) => `Agent: ${a.text.trim()}`),
 		].join("\n\n")}`,
 	];
