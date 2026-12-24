@@ -12,6 +12,7 @@ import {
 	useHarnessSettings,
 	useUpdateHarnessSettings,
 } from "@/lib/api/hooks";
+import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import { AgentMark } from "./AgentMark";
@@ -22,6 +23,7 @@ import {
 	type LoginHarness,
 	modelState,
 	rememberChip,
+	unreadyReason,
 	useAgentChoice,
 } from "./agent-choice";
 import { agentNeeds } from "./agent-readiness";
@@ -194,6 +196,21 @@ export function useModelRail({
 			tile === STARRED
 				? undefined
 				: (onList.find((h) => h.id === tile) ?? onList[0]);
+		// A check that could not run, or an agent that answered it with no list.
+		const listFailed = (h: LoginHarness): string | null => {
+			const asked = check.variables;
+			if (
+				check.isError &&
+				asked?.id === h.id &&
+				(asked.agentInstance ?? undefined) === h.agentInstance
+			)
+				return getErrorMessage(check.error);
+			return h.checked &&
+				h.checked.outcome !== "answers-acp" &&
+				h.models.entries.length === 0
+				? unreadyReason(h)
+				: null;
+		};
 		const unavailable =
 			scheduled && shown
 				? automaticRunNotice(shown.id as HarnessId)
@@ -204,15 +221,26 @@ export function useModelRail({
 				? starredRows
 				: ((h: LoginHarness): PickerOption[] => {
 						const state = modelState(h);
-						if (state === "pending" || (state === "list" && needsModelList(h)))
+						const why = listFailed(h);
+						if (
+							why ||
+							state === "pending" ||
+							(state === "list" && needsModelList(h))
+						)
 							return [
 								...(state === "list" ? rowsFor(h) : []).map((r) =>
 									option(r, r.provider ?? h.label),
 								),
 								{
 									id: `check::${h.id}`,
-									name: check.isPending ? "Checking" : "List its models",
-									icon: RefreshCw,
+									name: check.isPending
+										? "Checking"
+										: why
+											? "Last try failed. Retry"
+											: "List its models",
+									...(why && !check.isPending
+										? { warn: true, description: why }
+										: { icon: RefreshCw }),
 									run: () =>
 										check.mutate({
 											id: h.id as HarnessId,
@@ -236,6 +264,14 @@ export function useModelRail({
 							option(r, r.favourite ? "Favourites" : (r.provider ?? h.label)),
 						);
 					})(shown);
+		if (prefs.failed)
+			options.unshift({
+				id: "reload",
+				name: `${prefs.failed} did not load. Retry`,
+				icon: RefreshCw,
+				run: () => void prefs.reload(),
+				testId: "agents-reload",
+			});
 		return {
 			onList,
 			options,
@@ -249,6 +285,9 @@ export function useModelRail({
 		harness,
 		model,
 		check.isPending,
+		check.isError,
+		check.error,
+		check.variables,
 		check.mutate,
 		update.mutate,
 		models,
@@ -265,7 +304,7 @@ export function useModelRail({
 	const shown =
 		!model && emptyName ? emptyName : shownName(prefs, harness, model, current);
 	const early =
-		isLoading && !harness?.agentInstance
+		(isLoading || (prefs.failed && !harness)) && !harness?.agentInstance
 			? knownChip(known === "default" ? null : known)
 			: null;
 	const asDefault = known === "default";
@@ -340,7 +379,7 @@ export function useModelRail({
 			const h = onList.find((x) => x.id === hid);
 			if (h) onPick(h, rest.join("::"));
 		},
-		name: isLoading ? (early?.name ?? "…") : shown,
+		name: isLoading ? (early?.name ?? "…") : (early?.name ?? shown),
 		agent: markId,
 		/** The agent the model runs on, where the name alone doesn't say it. */
 		via:

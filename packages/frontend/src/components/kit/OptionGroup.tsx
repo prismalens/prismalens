@@ -32,7 +32,7 @@ const STEP = new Map([
 const TOLD_MS = 3000;
 
 /**
- * A short choice shown whole: a label and one strip of equal places, the same for every agent, so
+ * A short choice shown whole: a label over one strip of equal places, the same for every agent, so
  * nothing moves when the agent does. One tab stop. A pick applies at once, so arrows only move
  * focus and Enter or Space picks; a native or Radix radio group picks as it moves.
  */
@@ -86,11 +86,8 @@ export function OptionGroup({
 		all[(at + by + all.length) % all.length]?.focus();
 	};
 	return (
-		<div
-			className="grid grid-cols-[76px_minmax(0,1fr)] items-center max-sm:grid-cols-1 max-sm:gap-1"
-			data-option-group={testId}
-		>
-			<div className="flex items-center gap-0.5 px-1 text-meta text-text-3 max-sm:h-4">
+		<div className="grid gap-1" data-option-group={testId}>
+			<div className="flex h-4 items-center gap-0.5 px-1 text-meta text-text-3">
 				<span id={heading}>{label}</span>
 				{reset && !locked && (
 					<Hint label={reset.label} side="top">

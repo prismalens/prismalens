@@ -17,15 +17,15 @@ import { Pressed } from "./Menu";
 
 /**
  * One width per family (pattern sheet §0.5): menus 220, pickers and the
- * details card 280, an ask beside a row 320, a picker with a rail 380, a rail
- * with option groups under it 448. A caller picks the family, never a width.
+ * details card 280, an ask beside a row 320, a rail with option groups under it
+ * 340 and so narrower than it is tall, a picker with a rail 380. A caller picks the family, never a width.
  */
 export const POPOVER_WIDTH = {
 	menu: 220,
 	picker: 280,
 	card: 320,
 	rail: 380,
-	panel: 448,
+	panel: 340,
 } as const;
 export type PopoverFamily = keyof typeof POPOVER_WIDTH;
 
@@ -34,7 +34,7 @@ export const FAMILY_CLASS: Record<PopoverFamily, string> = {
 	picker: "w-[280px]",
 	card: "w-[320px]",
 	rail: "w-[380px] max-w-[calc(100vw-16px)]",
-	panel: "w-[448px] max-w-[calc(100vw-16px)]",
+	panel: "w-[340px] max-w-[calc(100vw-16px)] max-sm:w-[448px]",
 };
 
 /** Content sits on the shared floating surface; from the composer it opens up. */

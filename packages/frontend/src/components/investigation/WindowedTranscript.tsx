@@ -44,6 +44,8 @@ export interface TranscriptRowNode {
 }
 
 export interface TranscriptWindow {
+	/** It stands beside the page's own transcript, which answers the view shortcuts. */
+	beside?: boolean;
 	hasBefore: boolean;
 	hasAfter: boolean;
 	/** The live window dropped its head: earlier pages load on the reader's ask, not by themselves. */
@@ -83,6 +85,31 @@ export interface TranscriptWindow {
 	left?: ReadingPlace | null;
 	/** The reader's place each time scrolling rests; null at the end. */
 	onPlace?: (place: ReadingPlace | null) => void;
+}
+
+/** The window of a record that is all here: only its rows are windowed. */
+export function wholeWindow(
+	messages: number,
+	fullFor?: TranscriptWindow["fullFor"],
+): TranscriptWindow {
+	const none = () => {};
+	return {
+		beside: true,
+		hasBefore: false,
+		hasAfter: false,
+		edges: { before: "idle", after: "idle" },
+		onBefore: none,
+		onAfter: none,
+		folded: new Map(),
+		onUnfold: async () => {},
+		target: null,
+		messages,
+		onToTail: none,
+		connection: "live",
+		unsaved: 0,
+		lost: 0,
+		fullFor,
+	};
 }
 
 /** How long after the reader's own input a scroll counts as theirs. */

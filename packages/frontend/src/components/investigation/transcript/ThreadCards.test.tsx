@@ -71,7 +71,7 @@ const ROOT = "00000000-0000-4000-8000-0000000000aa";
 
 // fd1fac924 replaced the live child rows with a "Started thread" row and plain-text message cards.
 describe("ThreadStartedCard (#1101 cat 10)", () => {
-	it("reads Started thread, links the started thread by its title, and shows none of its state", async () => {
+	it("reads Started thread, links the started thread by its title, and shows its status mark", async () => {
 		mockLinks = {
 			startedBy: null,
 			started: [
@@ -114,8 +114,11 @@ describe("ThreadStartedCard (#1101 cat 10)", () => {
 			`/threads/${WORKER}`,
 		);
 		expect(row?.querySelector("a")?.textContent).toBe("Check the pool");
-		expect(container.querySelector('[data-testid="child-state"]')).toBeNull();
-		expect(row?.textContent).toBe("Started threadCheck the pool");
+		expect(
+			container
+				.querySelector('[data-testid="child-state"] [data-status]')
+				?.getAttribute("data-status"),
+		).toBe("working");
 	});
 });
 

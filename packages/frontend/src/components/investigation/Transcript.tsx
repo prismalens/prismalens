@@ -414,6 +414,7 @@ export const Transcript = memo(function Transcript({
 	const segments = useSegments(items, groups, steps?.asks);
 	const live = foldTurns?.live;
 	const windowed = !!window;
+	const answersKeys = !!window && !window.beside;
 	// The saved view level, or Full while Expand all holds for this thread (#1101 cat 12).
 	const view = useTranscriptView();
 	const [expandAll, setExpandAll] = useState(false);
@@ -424,13 +425,13 @@ export const Transcript = memo(function Transcript({
 			setExpandAll(false);
 			nextTranscriptView();
 		},
-		!!window,
+		answersKeys,
 	);
 	// Alt+V has no control on screen (Settings › Appearance holds it), so a notice says where it went.
 	const { toast } = useToast();
 	useEffect(
 		() =>
-			window
+			answersKeys
 				? onTranscriptViewSwitch((v) =>
 						toast({
 							title: `${transcriptViewLabel(v)} view`,
@@ -439,9 +440,9 @@ export const Transcript = memo(function Transcript({
 						}),
 					)
 				: undefined,
-		[toast, window],
+		[toast, answersKeys],
 	);
-	useAppCommand("expandAll", () => setExpandAll((e) => !e), !!window);
+	useAppCommand("expandAll", () => setExpandAll((e) => !e), answersKeys);
 	const level = expandAll ? "full" : view;
 	const fold = useFoldState(level, runId);
 	const { turnStarts, turnKey, openedStep } = useMemo(() => {
