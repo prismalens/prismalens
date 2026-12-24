@@ -6,6 +6,7 @@
  * and the reason line under it. Agent text stays plain strings for text nodes.
  */
 import {
+	FAILURE_NEEDS_MS,
 	HOST_STOPS,
 	interruptedStatus,
 	isNeedsYou,
@@ -229,8 +230,14 @@ export function statusWithAsks(
 	return mine.size && asking ? { status: "working" } : info;
 }
 
-/** A thread that needs you now: asks, stops, and a failure not yet seen. */
-export function needsYouNow(t: ThreadRow, info = statusOf(t)): boolean {
+/** A thread that needs you now: asks, stops, and a failure until it is settled or a day old. */
+export function needsYouNow(
+	t: ThreadRow,
+	info = statusOf(t),
+	now = Date.now(),
+): boolean {
+	if (isAskStatus(info.status)) return true;
+	if (rowSettled(t)) return false;
 	// The server holds the facts that rule a wait (auto-resume, its reset); a row read with them follows it.
 	if (info.status === "limited" && t.section) return t.section === "needs";
 	if (info.status === "limited")
@@ -238,7 +245,12 @@ export function needsYouNow(t: ThreadRow, info = statusOf(t)): boolean {
 			autoResume: !!t.limit?.nextAttemptAt,
 			resetKnown: !!t.limit?.resetsAt,
 		});
-	return isNeedsYou(info.status) && (info.status !== "failed" || t.unseen);
+	return (
+		isNeedsYou(info.status) &&
+		(info.status !== "failed" ||
+			t.unseen ||
+			now - Date.parse(t.lastActivityAt) < FAILURE_NEEDS_MS)
+	);
 }
 
 /** How long a running thread has worked: "<1m", "12m", "1h 11m". */

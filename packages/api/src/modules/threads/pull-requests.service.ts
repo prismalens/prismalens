@@ -438,7 +438,7 @@ export class PullRequestsService implements OnModuleInit {
 		return (await this.rows(investigationId)).map((r) => this.view(r));
 	}
 
-	/** Each thread's newest PR as number and tone, for feed rows. */
+	/** Each thread's PRs for its feed row, those still open first, so a newer merged one hides none. */
 	async rowGlyphs(ids: string[]): Promise<Map<string, ThreadRowPr>> {
 		const out = new Map<string, ThreadRowPr>();
 		if (!ids.length) return out;
@@ -449,8 +449,10 @@ export class PullRequestsService implements OnModuleInit {
 		const counts = new Map<string, number>();
 		for (const r of rows)
 			counts.set(r.investigationId, (counts.get(r.investigationId) ?? 0) + 1);
-		for (const r of rows) {
-			const v = pullRequestView(r);
+		const views = rows.map((r) => ({ r, v: pullRequestView(r) }));
+		const ended = ({ v }: (typeof views)[number]) =>
+			v.tone === "merged" || v.tone === "closed" ? 1 : 0;
+		for (const { r, v } of views.sort((a, b) => ended(a) - ended(b))) {
 			const kept = out.get(r.investigationId);
 			const item = { number: v.number, tone: v.tone, title: v.title };
 			if (kept) {

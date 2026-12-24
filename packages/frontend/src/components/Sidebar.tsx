@@ -19,14 +19,27 @@ import {
 	SlidersHorizontal,
 	SquarePen,
 } from "lucide-react";
-import { type ComponentProps, useEffect, useState } from "react";
+import {
+	type ComponentProps,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { PrismaLensMark } from "@/components/icons/prismalens-mark";
 import { useAbout } from "@/components/settings/use-about";
 import { Hint } from "@/components/shared/Hint";
 import { ConnectionWord } from "@/components/shell/ConnectionWord";
+import { ListSearch } from "@/components/shell/ListSearch";
 import { NeedsBadge } from "@/components/shell/NeedsBadge";
+import { NewThreadIn } from "@/components/shell/NewThreadIn";
 import { SearchHost, useOpenSearch } from "@/components/shell/SearchHost";
-import { ThreadList, useWaitingCount } from "@/components/shell/ThreadList";
+import {
+	ListLoading,
+	ThreadList,
+	useThreadListModel,
+	useWaitingCount,
+} from "@/components/shell/ThreadList";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -36,6 +49,7 @@ import {
 	SheetTrigger,
 } from "@/components/ui/sheet";
 import { useBreathePhase } from "@/hooks/use-breathe-phase";
+import { useFocusKeeper } from "@/hooks/use-focus-keeper";
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
 import { SIDEBAR_FULL } from "@/hooks/use-media-query";
@@ -44,6 +58,8 @@ import { useAppCommand } from "@/lib/app-commands";
 import { Yielding } from "@/lib/lazy";
 import { GO_SHORTCUTS, goCaps } from "@/lib/places";
 import { SIDEBAR_NOTICES_ID } from "@/lib/restart-notice";
+import { capped, needsWords } from "@/lib/thread-list";
+import { isAskStatus } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 
 const ICON = "size-4 shrink-0 stroke-[1.5]";
@@ -87,8 +103,26 @@ function Shell({ pathname }: { pathname: string }) {
 	const { via } = useOperator();
 	// The shell is prerendered with no session, so it hydrates signed out (React error #418).
 	const signedIn = useHydrated() && via !== null;
-	const { sidebarHidden: hidden, toggleSidebar } = useLayoutPrefs();
+	const { sidebarHidden: hidden, toggleSidebar: toggle } = useLayoutPrefs();
+	// The button pressed leaves with its side, so focus goes to the one that undoes it.
+	const pressed = useRef(false);
+	const toggleSidebar = useCallback(() => {
+		pressed.current = !!document.activeElement?.closest(
+			"[data-testid=sidebar-hide],[data-testid=sidebar-show]",
+		);
+		toggle();
+	}, [toggle]);
+	useEffect(() => {
+		if (!pressed.current) return;
+		pressed.current = false;
+		document
+			.querySelector<HTMLElement>(
+				`[data-testid=sidebar-${hidden ? "show" : "hide"}]`,
+			)
+			?.focus({ preventScroll: true });
+	}, [hidden]);
 	useBreathePhase();
+	useFocusKeeper();
 	useFoldKey(toggleSidebar, true);
 	return (
 		<SearchHost enabled={signedIn}>
@@ -171,49 +205,62 @@ function MainBar({
 			</div>
 			{/* Icons only: across at full width, stacked on the rail. */}
 			<div className="flex gap-0.5 px-2 pb-2 max-xl:flex-col max-xl:items-center [[data-sidebar-folded]_&]:flex-col [[data-sidebar-folded]_&]:items-center">
+				{/* At full width the search is the list's own; the rail has no list, so there it opens the dialog. */}
+				{signedIn && (
+					<div className={cn("flex min-w-0 flex-1", FULL_ONLY)}>
+						<ListSearch onMore={openSearch} />
+					</div>
+				)}
 				<Hint label="Search" keys={["Ctrl", "K"]} side="right">
 					<button
 						type="button"
 						onClick={() => openSearch()}
 						aria-label="Search"
-						className={FOOT_ICON}
+						className={cn(
+							FOOT_ICON,
+							signedIn && "xl:hidden [[data-sidebar-folded]_&]:flex",
+						)}
 						data-testid="nav-search"
 					>
 						<Search className={ICON} aria-hidden />
 					</button>
 				</Hint>
-				<Hint label="New thread" keys={["Ctrl", "Shift", "O"]} side="right">
+				{signedIn ? (
+					<NewThreadIn
+						hint="New thread"
+						keys={["Ctrl", "Shift", "O"]}
+						trigger={
+							<button
+								type="button"
+								aria-label="New thread"
+								className={cn(FOOT_ICON, "shrink-0")}
+								data-testid="nav-new"
+							>
+								<SquarePen className={ICON} aria-hidden />
+							</button>
+						}
+					/>
+				) : (
 					<NavLink
 						to="/new"
 						aria-label="New thread"
-						className={FOOT_ICON}
+						className={cn(FOOT_ICON, "shrink-0")}
 						data-testid="nav-new"
 					>
 						<SquarePen className={ICON} aria-hidden />
 					</NavLink>
-				</Hint>
+				)}
 			</div>
 			<nav className="grid gap-0.5 px-2" aria-label="Areas">
 				{/* The rail's door to the list; at full width the list itself shows. */}
 				<div className={RAIL_ONLY}>
-					<ThreadsSheet />
-					{/* What waits, by urgency, where the list is off screen (#1247 D25). */}
-					{signedIn && (
-						<NeedsBadge
-							testId="rail-needs"
-							side="right"
-							className="h-12 flex-col justify-center gap-1 px-0"
-							countClassName="text-[10px] leading-none"
-						/>
-					)}
+					<ThreadsSheet signedIn={signedIn} />
 				</div>
 			</nav>
 			<div className="mt-3.5 min-h-0 flex-1 overflow-y-auto pb-2">
-				{signedIn && (
-					<div className={FULL_BLOCK}>
-						<AreaList />
-					</div>
-				)}
+				<div className={cn(FULL_BLOCK, "h-full")}>
+					{signedIn ? <AreaList /> : <SigningIn />}
+				</div>
 			</div>
 			{/* The restart notice lands here, beside the list, never over the page (#1101 cat 23). */}
 			<div id={SIDEBAR_NOTICES_ID} className={FULL_BLOCK} />
@@ -346,15 +393,19 @@ const RAIL_LABEL =
 	"hidden max-w-full truncate text-[10px] leading-none max-xl:block [[data-sidebar-folded]_&]:block";
 
 /** The rail's Threads: the list in a sheet, since there is no Threads page (sheet §1). */
-function ThreadsSheet() {
+function ThreadsSheet({ signedIn }: { signedIn: boolean }) {
 	const [open, setOpen] = useState(false);
+	const openSearch = useOpenSearch();
+	const { model } = useThreadListModel({}, signedIn);
+	const count = model.needsCount;
+	const says = count ? `Threads: ${needsWords(model)}` : "Threads";
 	return (
 		<Sheet open={open} onOpenChange={setOpen}>
-			<Hint label="Threads" side="right">
+			<Hint label={says} side="right">
 				<SheetTrigger asChild>
 					<button
 						type="button"
-						aria-label="Threads"
+						aria-label={says}
 						data-testid="nav-threads"
 						className={DOOR}
 					>
@@ -362,26 +413,63 @@ function ThreadsSheet() {
 							Threads
 						</span>
 						<MessagesSquare className={ICON} />
+						{/* One number for all that needs you, in the color of the most pressing. */}
+						{count > 0 && (
+							<span
+								aria-hidden
+								className={cn(
+									"absolute top-0 left-1/2 ml-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-semibold text-[10px] text-surface-1 leading-none tabular-nums outline-2 outline-sidebar outline-solid",
+									model.needs.some((n) => isAskStatus(n.info.status))
+										? "bg-warn"
+										: "bg-danger",
+								)}
+								data-testid="rail-count"
+							>
+								{capped(count)}
+							</span>
+						)}
 					</button>
 				</SheetTrigger>
 			</Hint>
 			<SheetContent
 				side="left"
-				className="flex w-[300px] flex-col gap-0 bg-sidebar p-0"
-				onClickCapture={(e) => {
-					if ((e.target as HTMLElement).closest("a")) setOpen(false);
+				className={cn("flex w-[340px] flex-col gap-0 bg-sidebar p-0", SHEET_X)}
+				onClick={(e) => {
+					if (leaves(e.target)) setOpen(false);
 				}}
 				data-testid="threads-sheet"
 			>
 				<SheetTitle className="flex h-(--header-h) shrink-0 items-center px-4 text-body font-semibold">
 					Threads
 				</SheetTitle>
+				<div className="flex shrink-0 px-2 pb-2">
+					<ListSearch
+						onMore={(q) => {
+							setOpen(false);
+							openSearch(q);
+						}}
+					/>
+				</div>
 				<div className="min-h-0 flex-1 overflow-y-auto pb-2">
 					<ThreadList />
 				</div>
 			</SheetContent>
 		</Sheet>
 	);
+}
+
+/** A press that opens a page closes the drawer the list stands in. */
+const leaves = (at: EventTarget) =>
+	at instanceof Element && !!at.closest("a,[data-go]");
+
+/** The drawer's Close stands on its title's line. */
+const SHEET_X =
+	"[&>button]:top-0 [&>button]:right-1 [&>button]:h-(--header-h) [&>button]:w-10 [&>button]:-outline-offset-2 [&>button]:ring-inset";
+
+/** The list's place while this device's sign-in is read; the prerendered shell leaves it empty. */
+function SigningIn() {
+	const reading = useOperator().isPending;
+	return useHydrated() && reading ? <ListLoading /> : null;
 }
 
 /** Under the doors: the threads, on every page. */
@@ -446,7 +534,7 @@ function PhoneStrip({
 					<button
 						type="button"
 						aria-label="Menu"
-						className="flex size-12 items-center justify-center rounded-control text-text-1 hover:bg-row-hover"
+						className="flex size-12 items-center justify-center rounded-control text-text-1 -outline-offset-2 hover:bg-row-hover focus-visible:ring-inset"
 						data-testid="strip-menu"
 					>
 						<Menu className="size-5 shrink-0 stroke-[1.5]" aria-hidden />
@@ -454,9 +542,12 @@ function PhoneStrip({
 				</SheetTrigger>
 				<SheetContent
 					side="left"
-					className="flex w-[280px] flex-col gap-0 bg-sidebar p-0"
-					onClickCapture={(e) => {
-						if ((e.target as HTMLElement).closest("a")) setOpen(false);
+					className={cn(
+						"flex w-[min(100vw-32px,360px)] flex-col gap-0 bg-sidebar p-0",
+						SHEET_X,
+					)}
+					onClick={(e) => {
+						if (leaves(e.target)) setOpen(false);
 					}}
 					data-testid="phone-menu"
 				>
@@ -465,18 +556,16 @@ function PhoneStrip({
 						PrismaLens
 					</SheetTitle>
 					<div className="grid gap-0.5 px-2 pb-2">
-						<button
-							type="button"
-							onClick={() => {
-								setOpen(false);
-								openSearch();
-							}}
-							className={MENU_ROW}
-							data-testid="menu-search"
-						>
-							<Search className={ICON} aria-hidden />
-							Search
-						</button>
+						{signedIn && (
+							<div className="mb-1 flex">
+								<ListSearch
+									onMore={(q) => {
+										setOpen(false);
+										openSearch(q);
+									}}
+								/>
+							</div>
+						)}
 						<NavLink
 							to="/settings"
 							aria-current={pathname === "/settings" ? "page" : undefined}
@@ -488,7 +577,7 @@ function PhoneStrip({
 						</NavLink>
 					</div>
 					<div className="min-h-0 flex-1 overflow-y-auto pb-2">
-						{signedIn && <ThreadList />}
+						{signedIn ? <ThreadList /> : <SigningIn />}
 					</div>
 				</SheetContent>
 			</Sheet>
@@ -499,18 +588,35 @@ function PhoneStrip({
 					className="min-h-11 shrink-0 whitespace-nowrap px-2 text-meta"
 				/>
 			)}
-			<NavLink
-				to="/new"
-				aria-label="New"
-				data-testid="strip-new"
-				className="flex size-12 items-center justify-center rounded-control text-text-2 hover:bg-row-hover hover:text-text-1"
-			>
-				<SquarePen className={ICON} />
-			</NavLink>
+			{signedIn ? (
+				<NewThreadIn
+					trigger={
+						<button
+							type="button"
+							aria-label="New"
+							data-testid="strip-new"
+							className={STRIP_NEW}
+						>
+							<SquarePen className={ICON} />
+						</button>
+					}
+				/>
+			) : (
+				<NavLink
+					to="/new"
+					aria-label="New"
+					data-testid="strip-new"
+					className={STRIP_NEW}
+				>
+					<SquarePen className={ICON} />
+				</NavLink>
+			)}
 		</nav>
 	);
 }
 
+const STRIP_NEW =
+	"flex size-12 items-center justify-center rounded-control text-text-2 hover:bg-row-hover hover:text-text-1";
 const MENU_ROW =
 	"flex h-11 min-w-0 items-center gap-3 rounded-control px-3 text-body text-text-2 hover:bg-row-hover hover:text-text-1";
 const MENU_ON = "bg-row-selected font-medium text-text-1";

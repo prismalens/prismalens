@@ -8,11 +8,12 @@
  * with no group, chevron or count around them. `ui:check:static` runs this file.
  */
 import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NeedsList } from "@/components/shell/NeedsList";
-import { ThreadTreeView } from "@/components/shell/ThreadTree";
+import { ThreadListView } from "@/components/shell/ThreadListView";
 import { threadList } from "@/lib/thread-list";
 
 (
@@ -20,6 +21,7 @@ import { threadList } from "@/lib/thread-list";
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock("@tanstack/react-router", () => ({
+	useLocation: () => undefined,
 	useNavigate: () => vi.fn(),
 	Link: ({ children, ...props }: { children?: ReactNode }) =>
 		createElement("a", props, children),
@@ -85,6 +87,8 @@ const thread = (id: string, status: string, agentStarted: boolean) =>
 const STATUSES = ["approval", "question", "blocked", "limited"] as const;
 const threads = [
 	thread("0", "working", false),
+	// Between two of the agent's by age, so an order that goes by starter shows.
+	{ ...thread("11", "done", false), id: "mine" } as ThreadRow,
 	...Array.from({ length: 8 }, (_, i) =>
 		thread(String(i + 1), STATUSES[i % 4] ?? "approval", true),
 	),
@@ -98,6 +102,9 @@ const model = threadList(units);
 
 let container: HTMLDivElement;
 let root: Root;
+/** A failed thread's Retry sends a message, so its row reads the query client. */
+const inApp = (el: ReactNode) =>
+	createElement(QueryClientProvider, { client: new QueryClient() }, el);
 
 beforeEach(() => {
 	container = document.createElement("div");
@@ -111,7 +118,7 @@ afterEach(async () => {
 });
 
 const draw = (el: ReturnType<typeof createElement>) =>
-	act(async () => root.render(el));
+	act(async () => root.render(inApp(el)));
 
 /** Anything between a row and its section that folds, groups or counts rows. */
 const wrappers = (row: Element, stop: Element): string[] => {
@@ -132,9 +139,9 @@ const wrappers = (row: Element, stop: Element): string[] => {
 };
 
 describe("threads never nest (lens threads.flat, #1101 decision 2026-11-13)", () => {
-	it("draws each of the 15 threads as its own sidebar row, none inside another row or a fold", async () => {
+	it("draws each of the 16 threads as its own sidebar row, none inside another row or a fold", async () => {
 		await draw(
-			createElement(ThreadTreeView, {
+			createElement(ThreadListView, {
 				model,
 				asks: new Map(),
 				now: NOW,
@@ -161,25 +168,33 @@ describe("threads never nest (lens threads.flat, #1101 decision 2026-11-13)", ()
 		expect(container.textContent).not.toMatch(/threads it started/);
 	});
 
-	it("keeps the 8 waiting agent-started rows in Needs you, and sinks the 6 that need nothing below the person's own thread", async () => {
+	it("keeps the 8 waiting agent-started rows on top of Threads, and the rest by activity whoever started them", async () => {
 		await draw(
-			createElement(ThreadTreeView, {
+			createElement(ThreadListView, {
 				model,
 				asks: new Map(),
 				now: NOW,
 				currentId: null,
 			}),
 		);
-		const ids = (section: string) =>
-			Array.from(
-				container.querySelectorAll(
-					`[data-testid="thread-section-${section}"] [data-testid="thread-row"]`,
-				),
-			).map((r) => r.getAttribute("data-id"));
-		expect(ids("needs").sort()).toEqual(
+		const ids = Array.from(
+			container.querySelectorAll(
+				'[data-testid="thread-section-threads"] [data-testid="thread-row"]',
+			),
+		).map((r) => r.getAttribute("data-id"));
+		expect(ids.slice(0, 8).sort()).toEqual(
 			["1", "2", "3", "4", "5", "6", "7", "8"].sort(),
 		);
-		expect(ids("threads")).toEqual(["0", "14", "13", "12", "11", "10", "9"]);
+		expect(ids.slice(8)).toEqual([
+			"14",
+			"13",
+			"12",
+			"mine",
+			"11",
+			"10",
+			"9",
+			"0",
+		]);
 	});
 
 	it("gives the Needs you badge's list one row per waiting thread, with no row standing for a starter's group", async () => {
@@ -191,7 +206,7 @@ describe("threads never nest (lens threads.flat, #1101 decision 2026-11-13)", ()
 			}),
 		);
 		const rows = Array.from(
-			container.querySelectorAll('[data-testid="needs-row"]'),
+			container.querySelectorAll('[data-testid="thread-row"]'),
 		).map((r) => r.getAttribute("data-id"));
 		const ids = model.needs.map((n) => n.id);
 		expect(ids).toHaveLength(8);

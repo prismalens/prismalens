@@ -81,7 +81,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		endProcesses: ReturnType<typeof vi.fn>;
 		liveCount: ReturnType<typeof vi.fn>;
 	};
-	const service = () =>
+	const service = (status?: { statuses: () => Promise<Map<string, { status: string }>> }) =>
 		new ThreadsService(
 			prisma as never,
 			{} as never,
@@ -92,6 +92,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			{ compose: async () => undefined } as never,
 			{ rowGlyphs: async () => new Map() } as never,
 			lifecycle as never,
+			status as never,
 		);
 	const query = (over: Record<string, unknown> = {}) =>
 		ThreadFeedQuerySchema.parse(over);
@@ -175,9 +176,32 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			active: 1,
 			settled: 1,
 			needsThreads: 1,
+			needsAnswers: 1,
 		});
 		expect(feed.units[0]?.threads[0]).not.toHaveProperty("serviceName");
 		expect(feed.units[1]?.threads[0]?.projectName).toBe("acme/shop");
+	});
+
+	it("counts approvals and questions apart from what only needs a look, past the page asked for", async () => {
+		const states = ["approval", "question", "failed", "blocked", "done"];
+		feedRows = states.map(() => run());
+		const byId = new Map(feedRows.map((r, i) => [r.id, { status: states[i] as string }]));
+		const feed = await service({ statuses: async () => byId }).feed(query({ limit: 1 }), NOW);
+		expect(feed.units).toHaveLength(1);
+		expect([feed.counts.needsThreads, feed.counts.needsAnswers]).toEqual([4, 2]);
+	});
+
+	it("says when the next seen failure stops needing you, on a page not asked for too, and leaves out one not seen", async () => {
+		const at = (time: string) => new Date(`2026-11-10T${time}:00Z`);
+		const ask = run();
+		const seen = ["10:00", "09:00"].map((t) => run({ status: "failed", createdAt: at(t), lastVisitedAt: at("11:30") }));
+		const unseen = run({ status: "failed", createdAt: at("08:00"), lastVisitedAt: null });
+		feedRows = [ask, ...seen, unseen];
+		const byId = new Map(feedRows.map((r) => [r.id, { status: r === ask ? "question" : "failed" }]));
+		const feedOf = () => service({ statuses: async () => byId }).feed(query({ limit: 1 }), NOW);
+		expect((await feedOf()).counts.needsUntil).toBe("2026-11-11T09:00:00.000Z");
+		feedRows = [ask, unseen];
+		expect((await feedOf()).counts).not.toHaveProperty("needsUntil");
 	});
 
 	it("a row says what its thread waits on, new and legacy asks alike, and whether it keeps a draft (#1024)", async () => {

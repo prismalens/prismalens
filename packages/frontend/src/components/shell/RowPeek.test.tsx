@@ -13,6 +13,9 @@ import { Peek } from "./RowPeek";
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+vi.mock("@/components/shell/RowFix", () => ({
+	RowFix: ({ id }: { id: string }) => createElement("i", null, id),
+}));
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children?: ReactNode }) => children,
 }));
@@ -64,12 +67,10 @@ const pr = {
 
 let host: HTMLDivElement;
 let root: Root;
-const draw = (n: ListNode, extra: { more?: string; only?: "prs" } = {}) =>
-	act(() =>
-		root.render(
-			createElement(Peek, { node: n, now: NOW, title: "Thread", ...extra }),
-		),
-	);
+const draw = (n: ListNode, titled = false) =>
+	renderIt(createElement(Peek, { node: n, now: NOW, titled }));
+const renderIt = (el: ReturnType<typeof createElement>) =>
+	act(async () => root.render(el));
 const text = (id: string) =>
 	host.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
 
@@ -83,55 +84,105 @@ afterEach(() => {
 	host.remove();
 });
 
-describe("Peek, the row's rest card", () => {
-	it("says in words where the thread runs, its agent, its counts, an ask's wait, and lists its PRs with how many more", async () => {
+describe("Peek, the card a row opens", () => {
+	it("says the status, the last words, each open PR, and the model with how many PRs merged", async () => {
+		await draw(node(thread({ harness: "claude-code", model: "opus", pr })));
+		expect(text("peek-status")).toBe("Done");
+		expect(text("peek-latest")).toBe("Opened the fix");
+		expect(
+			[...host.querySelectorAll('[data-testid="peek-pr"]')].map(
+				(p) => p.textContent,
+			),
+		).toEqual(["#412fix: retry the payment"]);
+		expect(text("peek-agent")).toBe("opus · 1 merged · 1 more PR");
+	});
+
+	it("lists every open PR and the branch, and tells closed ones from merged", async () => {
+		const stack = [
+			{ number: 9, tone: "failing" as const, title: "fix: nine" },
+			{ number: 7, tone: "draft" as const, title: "fix: seven" },
+			{ number: 8, tone: "closed" as const, title: "fix: eight" },
+			{ number: 6, tone: "merged" as const, title: "fix: six" },
+		];
 		await draw(
 			node(
 				thread({
-					projectName: "checkout-api",
-					harness: "claude",
 					model: "opus",
-					commits: 2,
-					pr,
+					branch: "fix/retry",
+					pr: { number: 9, tone: "failing", count: 4, stack },
 				}),
 			),
-			{ more: "Waiting 3m · to run the migration" },
 		);
 		expect(
-			host
-				.querySelector('[data-testid="row-place"]')
-				?.getAttribute("aria-label"),
-		).toBe("Project checkout-api");
-		expect(text("peek-agent")).toBe("Claude · opus");
-		expect(text("peek-counts")).toBe("2 commits");
-		expect(text("peek-ask-more")).toBe("Waiting 3m · to run the migration");
-		expect(
-			[...host.querySelectorAll('[data-testid="peek-prs"] li')].map(
-				(li) => li.textContent,
+			[...host.querySelectorAll('[data-testid="peek-pr"]')].map(
+				(p) => p.textContent,
 			),
-		).toEqual([
-			"#412fix: retry the payment",
-			"#410test: cover rounding",
-			"1 more",
-		]);
+		).toEqual(["#9Failing", "#7Draft"]);
+		expect(text("peek-agent")).toBe("opus · fix/retry · 1 merged · 1 closed");
 	});
 
-	it("shows only the PR list when the PR badge was rested on", async () => {
-		await draw(node(thread({ projectName: "checkout-api", pr })), {
-			only: "prs",
+	it("says why a failed thread stopped, and says it once", async () => {
+		const failed = thread({
+			status: "failed",
+			error: "Exited with code 137",
+			latestText: "Exited with code 137",
+			unseen: true,
 		});
-		expect(
-			host
-				.querySelector('[data-testid="peek-prs"]')
-				?.getAttribute("aria-label"),
-		).toBe("3 PRs, newest #412, open");
-		expect(host.querySelector('[data-testid="peek-latest"]')).toBeNull();
-		expect(host.querySelector('[data-testid="row-place"]')).toBeNull();
+		await draw({ ...node(failed), info: { status: "failed" } });
+		expect(text("peek-status")).toContain("Failed");
+		expect(text("peek-why")).toBe("Exited with code 137");
+		expect(text("peek-latest")).toBeNull();
 	});
 
-	it("leaves out the counts line with no commits", async () => {
-		await draw(node(thread({ commits: 0 })));
-		expect(host.querySelector('[data-testid="peek-counts"]')).toBeNull();
-		expect(text("peek-latest")).toBe("Opened the fix");
+	it("leaves out last words that only name the PR its own line shows", async () => {
+		await draw(node(thread({ latestText: "Opened PR #412.", pr })));
+		expect(text("peek-latest")).toBeNull();
+	});
+
+	it("says the title only when the row cuts it", async () => {
+		const n = node(thread({ title: "Retry the payment" }));
+		await draw(n);
+		expect(host.textContent).not.toContain("Retry the payment");
+		await draw(n, true);
+		expect(host.textContent).toContain("Retry the payment");
+	});
+});
+
+describe("the card's fix", () => {
+	const failing = { number: 7, tone: "failing" as const, count: 1 };
+	const fixOf = async (t: ThreadRow, info: ListNode["info"]) => {
+		await draw({ ...node(t), info });
+		return (
+			host.querySelector('[data-testid="peek-status"] i')?.textContent ?? null
+		);
+	};
+
+	it("asks for the PR's checks when the PR fails and the status has no fix of its own", async () => {
+		expect(await fixOf(thread({ pr: failing }), { status: "blocked" })).toBe(
+			"needs.fixChecks",
+		);
+	});
+
+	it("offers nothing when the status has no fix and the PR is fine", async () => {
+		expect(await fixOf(thread({ pr }), { status: "blocked" })).toBeNull();
+	});
+
+	it("keeps the status's own fix before the PR's, and leaves an ask to its own card", async () => {
+		expect(
+			await fixOf(thread({ pr: failing, unseen: true }), {
+				status: "failed",
+			}),
+		).toBe("needs.retry");
+		expect(
+			await fixOf(thread({ pr: failing }), { status: "approval" }),
+		).toBeNull();
+	});
+});
+
+describe("a thread with no title", () => {
+	it.each(["chat", "run"])("reads New thread (%s)", async (kind) => {
+		const t = thread({ title: null } as Partial<ThreadRow>);
+		await draw(node({ ...t, kind } as ThreadRow), true);
+		expect(host.querySelector("p")?.textContent).toBe("New thread");
 	});
 });

@@ -70,7 +70,12 @@ const OPEN = '[data-state="open"], [data-card-open]';
 export function useListHold(
 	ref: RefObject<HTMLElement | null>,
 	live: ThreadListModel,
-): Held & { update: () => void; expectMore: () => void; still: number | null } {
+): Held & {
+	update: () => void;
+	expectMore: () => void;
+	bring: (id: string) => void;
+	still: number | null;
+} {
 	// The list can mount after a loading render, so the listeners follow the element.
 	const [el, setEl] = useState<HTMLElement | null>(null);
 	const inside = useRef(false);
@@ -228,5 +233,17 @@ export function useListHold(
 		moreUntil.current = Date.now() + OWN_MS;
 		asked.current = true;
 	}, []);
-	return { ...result, update: release, expectMore, still: base ? turn : null };
+	/** The reader goes to a row the held list keeps out: that one joins it now. */
+	const bring = useCallback((id: string) => {
+		if (!held.current || sectionOf(held.current, id)) return;
+		userMovedThreads([id]);
+		redraw();
+	}, []);
+	return {
+		...result,
+		update: release,
+		expectMore,
+		bring,
+		still: base ? turn : null,
+	};
 }

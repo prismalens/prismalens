@@ -1067,11 +1067,15 @@ const checks = defineChecks([
 				await waitForAsk(page, asked);
 				const wrap = getThreadRowWrap(page, asked);
 				await expect(wrap).toBeVisible({ timeout: 45_000 });
-				// Until the row carries its ask (its Answer button), its keys are not bound.
-				await expect(wrap.getByTestId("row-answer")).toBeAttached({
+				// Until the row carries its ask, its answer keys are not bound.
+				const row = wrap.getByTestId("thread-row");
+				await expect(row).toHaveAttribute("aria-keyshortcuts", "Y N Space", {
 					timeout: 30_000,
 				});
-				await wrap.getByTestId("thread-row").focus();
+				await row.focus();
+				// The first N shows what it would answer, the second answers.
+				await page.keyboard.press("n");
+				await expect(page.getByTestId("row-ask-card")).toBeVisible();
 				await page.keyboard.press("n");
 				acted = await expect(wrap.getByTestId("row-ask-answered"))
 					.toBeVisible({ timeout: 15_000 })
