@@ -7,9 +7,9 @@
  * matching it is accident prevention, never authentication.
  */
 
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { oc } from "./access.js";
 
 const InstanceSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
