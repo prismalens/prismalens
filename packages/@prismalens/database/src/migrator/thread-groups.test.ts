@@ -30,7 +30,8 @@ function lineage(upTo: string | null): string {
 	const dir = join(scratch, upTo ? "before" : "all");
 	mkdirSync(dir);
 	for (const name of readdirSync(source)) {
-		if ((upTo && name >= upTo) || name.includes(".")) continue;
+		// A later migration adds columns of its own.
+		if (name.includes(".") || (upTo ? name >= upTo : name > GROUPS)) continue;
 		cpSync(join(source, name), join(dir, name), { recursive: true });
 	}
 	return dir;
