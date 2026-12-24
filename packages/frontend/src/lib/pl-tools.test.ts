@@ -52,6 +52,28 @@ describe("plLabel on the pull request tools that nest their target", () => {
 	});
 });
 
+describe("plLabel on the tools that name threads", () => {
+	const id = "3f2a91c0-5b7e-4a55-9d0e-6c1f2b3a4d5e";
+	it.each([
+		["pl_thread_read", { thread: `/threads/${id}` }, "Read a thread"],
+		["pl_thread_read", { threadId: id }, "Read a thread"],
+		["pl_thread_read", { thread: "3f2a91c0" }, "Read a thread"],
+		["pl_thread_stop", { threads: [id] }, "Stopped a thread"],
+		["pl_thread_stop", { threads: [id, "starter"] }, "Stopped 2 threads"],
+		["pl_thread_stop", { set: "s0123456789" }, "Stopped a set of threads"],
+		["pl_thread_wait", {}, "Waiting for threads"],
+		["pl_thread_wait", { threads: [id, "3f2a91c0"] }, "Waiting for 2 threads"],
+	])("%s with %j reads as what it was about, never an id", (tool, input, label) => {
+		expect(plLabel(tool, input, "done")).toBe(label);
+	});
+
+	it("a stop recorded under the tool's former name still says which thread", () => {
+		expect(plLabel("pl_thread_cancel", { id: "starter" }, "done")).toBe(
+			plLabel("pl_thread_stop", { threads: ["starter"] }, "done"),
+		);
+	});
+});
+
 describe("plArgsLine (#1101)", () => {
 	it("drops requestId and long strings and formats plain arguments", () => {
 		const input = {

@@ -359,7 +359,7 @@ describe("the behaviour matrix is well formed (#914)", () => {
 				"gateway-attachment-read",
 				"gateway-thread-start",
 				"gateway-thread-send",
-				"gateway-thread-cancel",
+				"gateway-thread-stop",
 				"gateway-propose-action",
 				"gateway-ask-user",
 				"gateway-secret-request",

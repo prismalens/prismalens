@@ -29,6 +29,7 @@ import {
 } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { threadIdOf } from "../thread-tree/tree-text.js";
 import { compactCommandOf, registryFacts } from "../wakes/session.js";
 import { Citations, citationBlock } from "./citations.js";
 import { FILE_LIST_TIMED_OUT } from "./file-list.js";
@@ -610,8 +611,11 @@ export class ReferencesService {
 				e.kind === "harness_tool_call" &&
 				plToolName(e.name) === "pl_thread_read"
 			) {
-				const t = (e.input as { threadId?: unknown } | undefined)?.threadId;
-				if (typeof t === "string") keys.add(refKey({ kind: "thread", id: t }));
+				// `threadId`: a call recorded before the tool took a link too.
+				const { thread, threadId } = (e.input ?? {}) as Record<string, unknown>;
+				const named = thread ?? threadId;
+				const id = typeof named === "string" ? threadIdOf(named) : null;
+				if (id) keys.add(refKey({ kind: "thread", id }));
 			}
 		}
 		return keys;

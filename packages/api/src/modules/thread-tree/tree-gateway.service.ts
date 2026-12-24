@@ -43,8 +43,6 @@ export class TreeGateway implements OnModuleInit {
 					describe: (args) => (args as LevelArgs).asked,
 					done: (_args, value) => tool.done?.(value) ?? "done.",
 				});
-		this.tree.canRead = (runId, threadId) =>
-			this.gateway.canRead(runId, threadId);
 		this.gateway.bindTree({
 			actsOff: async () =>
 				(await this.settings.get()).agentsStartThreads === "never",
@@ -67,17 +65,6 @@ export class TreeGateway implements OnModuleInit {
 						tool: "pl_thread_start",
 						args: input,
 						requestId: input.requestId,
-					});
-				},
-				cancel: async (runId, id, reason, requestId) => {
-					const rootId = await this.rootOf(runId);
-					if (!rootId) return GONE();
-					return this.actions.gate({
-						callerId: runId,
-						rootId,
-						tool: "pl_thread_cancel",
-						args: { id, reason, requestId },
-						requestId,
 					});
 				},
 				send: (runId, input) => this.tree.send(runId, input),

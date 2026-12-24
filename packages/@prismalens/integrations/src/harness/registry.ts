@@ -132,12 +132,14 @@ const describeIssues = (error: z.ZodError): string =>
 
 /** A tool's value or failure as the text the agent reads: scrubbed, then capped. */
 export function resultText(
-	outcome: { value: unknown } | Failure,
+	outcome: { value: unknown; text?: string } | Failure,
 	secrets: readonly string[],
 ): { text: string; isError: boolean } {
 	const isError = isFailure(outcome);
-	const body = isError ? outcome.failure : outcome.value;
-	let text = scrubSecrets(JSON.stringify(body, null, 1), secrets);
+	const body = isError
+		? JSON.stringify(outcome.failure, null, 1)
+		: (outcome.text ?? JSON.stringify(outcome.value, null, 1));
+	let text = scrubSecrets(body, secrets);
 	if (text.length > RESULT_CHARS)
 		text = `${text.slice(0, RESULT_CHARS)}\n…[truncated at ${RESULT_CHARS} characters; narrow the query]`;
 	return { text: `${DATA_NOTE}\n${text}`, isError };
