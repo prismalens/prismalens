@@ -1982,13 +1982,12 @@ async function* sessionRun(
 			yield adapter.sessionConfig("model", chosenModel, took === chosenModel);
 			if (took !== chosenModel) {
 				const offered = session.models.map((m) => m.id).join(", ");
-				yield* toolsSummary();
+				yield* leftovers();
 				yield adapter.error(
 					via
 						? `${label} would not switch to ${chosenModel}; it offered ${offered || "no models"}`
 						: `${label} offers no model option, so it cannot take ${chosenModel}`,
 				);
-				yield* leftovers();
 				return;
 			}
 		}
@@ -2004,11 +2003,10 @@ async function* sessionRun(
 			const ok = await sendEffort();
 			yield adapter.sessionConfig("effort", opts.effort, ok);
 			if (!ok) {
-				yield* toolsSummary();
+				yield* leftovers();
 				yield adapter.error(
 					`${label} would not take ${opts.effort} effort; it offered ${session.effort?.values.join(", ") || "none"}`,
 				);
-				yield* leftovers();
 				return;
 			}
 			fidelity = { ...fidelity, effort: opts.effort };
