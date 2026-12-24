@@ -21,6 +21,7 @@ import { homedir } from "node:os";
 import path, { join, parse, resolve } from "node:path";
 import { renameSync, rmSync } from "../held-files.js";
 import { HomeRefusedError } from "./home-errors.js";
+import { sourceCheckout } from "./source-checkout.js";
 import { LEGACY_LOCK_FILE, readLockFileState } from "./workspace-lock.js";
 
 export const HOME_FILE = "home.json";
@@ -51,6 +52,23 @@ let creator = "unknown";
 /** The version a new marker records as `createdBy`; each entry point sets its own. */
 export function setHomeCreator(version: string): void {
 	creator = version;
+}
+
+const SOURCE_MARK = "+source";
+/** What source runs recorded before the mark: the API's workspace version, and no creator at all. */
+const UNMARKED_SOURCE: readonly string[] = ["0.0.1", "unknown"];
+
+/** Whether code running from a source checkout made this home, not an installed app. */
+export function madeFromSource({
+	createdBy,
+}: Pick<HomeMarker, "createdBy">): boolean {
+	return createdBy.endsWith(SOURCE_MARK) || UNMARKED_SOURCE.includes(createdBy);
+}
+
+export const OPEN_INSTALLED_VAR = "PRISMALENS_OPEN_INSTALLED_HOME";
+
+export function installedHomeMessage(home: string, createdBy: string): string {
+	return `${home} was made by an installed PrismaLens (${createdBy}), and this runs from a source checkout, whose migrations and dev data don't belong in it. Nothing was changed. Unset PRISMALENS_HOME to use this checkout's own home, or set it to another folder. To open this one anyway, set ${OPEN_INSTALLED_VAR} to ${home}`;
 }
 
 export function legacyHomeMessage(home: string): string {
@@ -219,7 +237,7 @@ export function openHome(home: string): HomeMarker {
 			format: HOME_FORMAT,
 			instanceId: randomUUID(),
 			port: DEFAULT_PORT,
-			createdBy: creator,
+			createdBy: sourceCheckout() ? `${creator}${SOURCE_MARK}` : creator,
 			createdAt: new Date().toISOString(),
 		};
 		const path = join(home, HOME_FILE);

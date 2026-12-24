@@ -12,9 +12,15 @@ import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir as osHomedir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { HomePathsError } from "./home-errors.js";
-import { inspectHome } from "./home-marker.js";
+import { HomePathsError, HomeRefusedError } from "./home-errors.js";
+import {
+	type HomeMarker,
+	inspectHome,
+	installedHomeMessage,
+	madeFromSource,
+	OPEN_INSTALLED_VAR,
+} from "./home-marker.js";
+import { sourceCheckout } from "./source-checkout.js";
 
 export const RETIRED_WORKSPACE_VAR = "PRISMALENS_WORKSPACE_DIR";
 
@@ -43,6 +49,7 @@ export function testRootMessage(
 }
 
 export { HomePathsError, HomeRefusedError } from "./home-errors.js";
+export { sourceCheckout } from "./source-checkout.js";
 
 export interface HomePathsOptions {
 	/** False for a source checkout, which defaults to a dev home of its own. Detected when omitted. */
@@ -116,7 +123,14 @@ export function homePaths(
 	if (inside(home, installDir, platform) || inside(installDir, home, platform))
 		throw new HomePathsError(overlapMessage(home, installDir));
 	if (options.inspect !== false && platform === process.platform)
-		inspected(home);
+		inspected(home, (marker) => {
+			if (!packed && !ownHome(marker, home, user, env))
+				throw new HomeRefusedError(
+					"installed",
+					home,
+					installedHomeMessage(home, marker.createdBy),
+				);
+		});
 	return {
 		home,
 		installDir,
@@ -133,11 +147,33 @@ export function homePaths(
 
 const opened = new Set<string>();
 /** The read-only inspection (fslayout1 §2.4) before anything uses the home; an opened home is not read again. */
-function inspected(home: string): void {
+function inspected(home: string, allow: (marker: HomeMarker) => void): void {
 	if (opened.has(home)) return;
 	const state = inspectHome(home);
 	if (state.kind === "refused") throw state.error;
-	if (state.kind === "open") opened.add(home);
+	if (state.kind !== "open") return;
+	allow(state.marker);
+	opened.add(home);
+}
+
+/**
+ * Whether a source checkout may open this home: source code made it, a test harness did, it is
+ * a dev home, or the person named it in PRISMALENS_OPEN_INSTALLED_HOME.
+ */
+function ownHome(
+	marker: HomeMarker,
+	home: string,
+	user: string,
+	env: NodeJS.ProcessEnv,
+): boolean {
+	if (madeFromSource(marker)) return true;
+	const named = env[OPEN_INSTALLED_VAR];
+	if (named && inside(home, named) && inside(named, home)) return true;
+	const root = env.PRISMALENS_TEST_ROOT;
+	return (
+		(!!root && inside(home, root)) ||
+		inside(home, path.join(user, ".prismalens-dev"))
+	);
 }
 
 function trimmed(value: string, p: typeof path.posix): string {
@@ -154,30 +190,6 @@ export function devHome(
 ): string {
 	const sha8 = createHash("sha256").update(checkout).digest("hex").slice(0, 8);
 	return p.join(user, ".prismalens-dev", `${p.basename(checkout)}-${sha8}`);
-}
-
-let checkoutMemo: string | null | undefined;
-/** The PrismaLens repository this module runs from, or null when it runs from a packed build. */
-export function sourceCheckout(from?: string): string | null {
-	if (from === undefined && checkoutMemo !== undefined) return checkoutMemo;
-	let dir = from ?? path.dirname(fileURLToPath(import.meta.url));
-	let found: string | null = null;
-	for (;;) {
-		if (
-			existsSync(path.join(dir, "pnpm-workspace.yaml")) &&
-			existsSync(
-				path.join(dir, "packages", "@prismalens", "config", "package.json"),
-			)
-		) {
-			found = dir;
-			break;
-		}
-		const up = path.dirname(dir);
-		if (up === dir) break;
-		dir = up;
-	}
-	if (from === undefined) checkoutMemo = found;
-	return found;
 }
 
 /** Whether `child` is `parent` or below it, comparing real paths (case-insensitively on Windows). */
