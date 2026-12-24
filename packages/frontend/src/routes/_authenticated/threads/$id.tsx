@@ -8,7 +8,6 @@ import { panelSearchOf } from "@/components/thread/panel/panel-model";
 import { ThreadPage } from "@/components/thread/ThreadPage";
 import { threadLanding } from "@/components/thread/thread-landing";
 import { client, orpc } from "@/lib/api/orpc-client";
-import { useTerminalPlace } from "@/lib/terminal/store";
 import { prefetchWindow } from "@/lib/thread-window/prefetch";
 
 /** A project or no-subject thread's own page (#1020). */
@@ -49,7 +48,6 @@ export const Route = createFileRoute("/_authenticated/threads/$id")({
 	},
 	component: function ThreadRoute() {
 		const { id } = Route.useParams();
-		useTerminalPlace({ thread: id });
 		return (
 			<CitationsProvider key={id} threadId={id}>
 				<ThreadPage id={id} />
