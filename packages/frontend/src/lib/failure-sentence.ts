@@ -6,6 +6,7 @@ import { harnessWords } from "./report-view";
 import type { StopSource } from "./stop-causes";
 
 const MAX = 200;
+const NOT_RESUMED = /^Not resumed: /;
 const SAYS = /[\p{L}\p{N}]/u;
 
 /** The first line that says something: not blank, a bare bracket or an `Error:` heading. */
@@ -64,6 +65,8 @@ export function failureSentence(
 			source: failureSource(known),
 		};
 	}
+	// PrismaLens's own notice, never the agent's answer.
+	if (NOT_RESUMED.test(line)) return { said: cut(line), words: null };
 	const words = cut(line);
 	return {
 		said: `${agent} answered "${words}".`,
