@@ -25,6 +25,7 @@ import {
 	isJsonObject,
 	isSafeGatewayUrl,
 	type JsonObject,
+	loginEnvKeys,
 	mergeConfigPatch,
 	type ResolvedLevel,
 	resolveLevel,
@@ -118,9 +119,9 @@ export function shimTarget(
 
 /**
  * Own-secret isolation: the child gets a bare-minimum shell env, never
- * the host's verbatim. Copied from the engine's `SAFE_ENV_ALLOWLIST`.
+ * the host's verbatim. Each agent's home and login variables come from its registry row.
  */
-export const SAFE_ENV_ALLOWLIST = [
+export const SAFE_ENV_ALLOWLIST: readonly string[] = [
 	"PATH",
 	"HOME",
 	"USER",
@@ -144,13 +145,9 @@ export const SAFE_ENV_ALLOWLIST = [
 	"SSL_CERT_DIR",
 	"NODE_EXTRA_CA_CERTS",
 	"REQUESTS_CA_BUNDLE",
-	// A relocated data home is where OpenCode keeps a `/connect` login.
-	"XDG_DATA_HOME",
 	"XDG_CONFIG_HOME",
-	"CLAUDE_CONFIG_DIR",
-	"CODEX_HOME",
-	"GEMINI_CLI_HOME",
-] as const;
+	...loginEnvKeys(),
+];
 
 export const GITHUB_TOKEN_VARS = [
 	"GH_TOKEN",

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { InvestigationJobData } from "@prismalens/contracts";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunPorts } from "./run-ports.js";
-import { fromPerson } from "./message-origin.js";
+import { fromPerson, fromSystem } from "./message-origin.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 1162 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -41,6 +41,8 @@ const {
 	isCustomModel,
 	resolveHarnessRunModel,
 } = await import("./dispatch.service.js");
+const receipts = await import("./harness-receipt.js");
+const { runDirFor } = await import("./investigation-run.js");
 const { PrismaJobStore, SCHEDULED_KIND } = await import("./job-store.js");
 const { createPrismaInvestigationStore } = await import(
 	"./prisma-investigation-store.js"
@@ -1832,8 +1834,6 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	it("previousGone logs a missing receipt apart from an unreadable one (#1334 WINRR1)", async () => {
 		const service = new DispatchService(fakeBus() as never, {} as never, investigations, {} as never, {} as never, prisma, {} as never, {} as never);
 		const warn = vi.spyOn(service["logger"], "warn").mockImplementation(() => {});
-		const { runDirFor } = await import("./investigation-run.js");
-		const { mkdirSync, writeFileSync } = await import("node:fs");
 		mkdirSync(runDirFor("garbled-receipt-run"), { recursive: true });
 		writeFileSync(join(runDirFor("garbled-receipt-run"), "harness.pid"), '{"pid":');
 
@@ -1874,6 +1874,46 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await expect(service.resumeInterrupted(done.id, "turn-1")).rejects.toThrow(
 			new FollowUpRefused("Only an interrupted turn can be resumed."),
 		);
+	});
+
+	it("a message typed on a cut turn waits for the old agent as Resume does, then goes through", async () => {
+		const row = await thread({ status: "completed", cutTurnId: "turn-1", cutCause: "restart", acpSessionId: "ses_1" });
+		await job(row.id, {}, "succeeded");
+		mkdirSync(runDirFor(row.id), { recursive: true });
+		receipts.writeReceipt(runDirFor(row.id), 4120);
+		const { service } = recovering();
+		const gone = vi.mocked(service.previousGone).mockResolvedValue(false);
+		const send = () => service.resumeInvestigation(row.id, fromPerson("go on"), "queue");
+
+		await expect(send()).rejects.toThrow(
+			new FollowUpRefused("OpenCode from before the restart may still be running. Send again once it has stopped."),
+		);
+		expect(await read(row.id)).toMatchObject({ status: "completed", cutTurnId: "turn-1" });
+		expect(gone).toHaveBeenLastCalledWith(row.id, "ses_1");
+
+		gone.mockResolvedValue(true);
+		expect(await send()).toBe(true);
+		expect(await read(row.id)).toMatchObject({ status: "pending", cutTurnId: null });
+	});
+
+	it("a message on a stopped turn waits too while the agent's receipt is still there", async () => {
+		const row = await thread({ status: "cancelled", acpSessionId: "ses_1" });
+		await job(row.id, {}, "cancelled");
+		const { service } = recovering();
+		vi.mocked(service.previousGone).mockResolvedValue(false);
+		mkdirSync(runDirFor(row.id), { recursive: true });
+		writeFileSync(join(runDirFor(row.id), "harness.pid"), JSON.stringify({ pid: 1, startedAt: 1 }));
+		await expect(service.resumeInvestigation(row.id, fromPerson("go on"), "queue")).rejects.toThrow(
+			new FollowUpRefused("OpenCode from before the restart may still be running. Send again once it has stopped."),
+		);
+	});
+
+	it("a message on a turn that ended is never held for an agent", async () => {
+		const row = await thread({ status: "completed", acpSessionId: "ses_1" });
+		await job(row.id, {}, "succeeded");
+		const { service } = recovering();
+		vi.mocked(service.previousGone).mockResolvedValue(false);
+		expect(await service.resumeInvestigation(row.id, fromPerson("go on"), "queue")).toBe(true);
 	});
 
 	it("Resume refuses a thread whose login was removed, and leaves the thread and its job as they were", async () => {
@@ -2122,8 +2162,107 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const { service } = recovering();
 		vi.mocked(service.previousGone).mockRestore();
 
-		await expect(service.resumeInterrupted(row.id, "turn-1")).rejects.toThrow(/may still be running/);
+		await expect(service.resumeInterrupted(row.id, "turn-1")).rejects.toThrow(
+			new FollowUpRefused("PrismaLens can't tell whether OpenCode from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. Resume again to go ahead."),
+		);
 		expect(await read(row.id)).toMatchObject({ status: "failed" });
+	});
+
+	describe("a cut turn whose old agent PrismaLens has a doubt about", () => {
+		const START = Date.parse("2026-03-01T10:00:00.000Z");
+		const at = (ms: number) => vi.setSystemTime(START + ms);
+		beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: START }));
+		afterEach(() => {
+			vi.useRealTimers();
+			receipts.setMachine(null);
+		});
+		const machine = (boot: string | null, host = "pc") => receipts.setMachine(() => ({ host, boot, upSince: Date.now() + 1 }));
+
+		/** A turn of boot `before` cut by a restart, its record then lost or damaged. */
+		async function cut(record: "missing" | "damaged" | "alive", before: string | null) {
+			machine(before);
+			const row = await thread({ status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", acpSessionId: "ses_1" });
+			await job(row.id, {}, "failed");
+			const dir = runDirFor(row.id);
+			mkdirSync(dir, { recursive: true });
+			receipts.markMachine(dir);
+			if (record === "damaged") writeFileSync(join(dir, "harness.pid"), "\0\0\0\0");
+			if (record === "alive") receipts.writeReceipt(dir, 4120, START);
+			const { service } = recovering();
+			if (record === "alive") vi.mocked(service.previousGone).mockResolvedValue(false);
+			else vi.mocked(service.previousGone).mockRestore();
+			return { row, service };
+		}
+		type Cut = Awaited<ReturnType<typeof cut>>;
+		const press = (service: Cut["service"], id: string) =>
+			service.resumeInvestigation(id, fromPerson("go on"), "queue", "chat", [], {}, undefined, { pressed: true });
+		const WAYS = [
+			["Resume", "Resume again to go ahead.", ({ row, service }: Cut) => service.resumeInterrupted(row.id, "turn-1")],
+			["a message", "Send again to go ahead.", ({ row, service }: Cut) => press(service, row.id)],
+		] as const;
+		const doubt = (then: string) =>
+			new FollowUpRefused(`PrismaLens can't tell whether OpenCode from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. ${then}`);
+
+		describe.each(WAYS)("%s", (_way, then, go) => {
+			it.each(["missing", "damaged"] as const)("goes through at once when the PC restarted, with a %s record", async (record) => {
+				const t = await cut(record, "boot-1");
+				machine("boot-2");
+				await go(t);
+				expect((await read(t.row.id)).status).toBe("pending");
+			});
+
+			it.each(["missing", "damaged"] as const)("is refused once, then goes through, on the same boot with a %s record", async (record) => {
+				const t = await cut(record, "boot-1");
+				await expect(go(t)).rejects.toThrow(doubt(then));
+				// A double click is not an answer to a sentence nobody has read yet.
+				at(500);
+				await expect(go(t)).rejects.toThrow(doubt(then));
+				expect((await read(t.row.id)).status).toBe("failed");
+				at(1_500);
+				await go(t);
+				expect((await read(t.row.id)).status).toBe("pending");
+			});
+
+			it.each([
+				["a clock set back a day", "boot-1", () => at(-86_400_000)],
+				["a clock set forward a day", "boot-1", () => at(86_400_000)],
+				["a boot that can't be read now", "boot-1", () => machine(null)],
+				["a boot that couldn't be read then", null, () => machine("boot-2")],
+				["a record from another PC", "boot-1", () => machine("boot-2", "laptop")],
+			])("%s is not taken for a restart", async (_name, before, change) => {
+				const t = await cut("missing", before);
+				change();
+				await expect(go(t)).rejects.toThrow(doubt(then));
+			});
+
+			it("is refused every time while the recorded agent is alive", async () => {
+				const t = await cut("alive", "boot-1");
+				const refused = /^OpenCode from before the restart may still be running\./;
+				await expect(go(t)).rejects.toThrow(refused);
+				at(2_000);
+				await expect(go(t)).rejects.toThrow(refused);
+				at(60_000);
+				await expect(go(t)).rejects.toThrow(refused);
+				expect((await read(t.row.id)).status).toBe("failed");
+			});
+		});
+
+		it.each([
+			["PrismaLens's own message", fromSystem("wake")],
+			["the person's words sent on without a press", fromPerson("the secrets are here")],
+		])("%s never goes ahead, and doesn't answer for the person", async (_what, said) => {
+			const t = await cut("missing", "boot-1");
+			const send = () => t.service.resumeInvestigation(t.row.id, said, "queue");
+			await expect(send()).rejects.toThrow(doubt("Send again to go ahead."));
+			at(2_000);
+			await expect(send()).rejects.toThrow(doubt("Send again to go ahead."));
+			at(4_000);
+			await expect(press(t.service, t.row.id)).rejects.toThrow(doubt("Send again to go ahead."));
+			at(6_000);
+			await expect(send()).rejects.toThrow(doubt("Send again to go ahead."));
+			await press(t.service, t.row.id);
+			expect((await read(t.row.id)).status).toBe("pending");
+		});
 	});
 
 	it("an interrupted scheduled check re-arms", async () => {
