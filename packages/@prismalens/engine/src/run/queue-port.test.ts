@@ -135,6 +135,32 @@ describe("one message a turn", () => {
 		]);
 	}, 30_000);
 
+	it("starts and ends a slash command that opens a run on its own turn, after the quote's lead prompt", async () => {
+		const q = harness([line(A, "/review the diff", { context: { addendum: "> quoted" } })]);
+		const turns: number[] = [];
+
+		const events = await run(q, {
+			opensFromQueue: true,
+			onTurn: async (phase, turnId) => {
+				if (phase === "start") turns.push(turnId);
+			},
+		});
+
+		const prompts = q.prompts().map(textOf);
+		expect(prompts).toEqual([expect.stringContaining("> quoted"), "/review the diff"]);
+		expect(prompts[0]).not.toContain("/review the diff");
+		expect(q.log).toEqual([
+			["claim", A, 0],
+			["started", [A], 1],
+			["ended", [A], 2],
+			["claim", null, 2],
+		]);
+		expect(turns).toHaveLength(2);
+		expect(q.starts).toEqual([turns[1]]);
+		expect(q.ends).toEqual([{ ids: [A], end: { sent: true, outcome: "done" } }]);
+		expect(said(events)).toEqual([[A, "/review the diff", true]]);
+	}, 30_000);
+
 	it("writes a claimed line marked now with mode now", async () => {
 		const q = harness([line(A, "alpha", { now: true })]);
 

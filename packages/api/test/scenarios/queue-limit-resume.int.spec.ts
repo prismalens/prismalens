@@ -135,7 +135,9 @@ describe("a limit's resume", () => {
 		const sent = prompts().slice(before);
 		const after = await prisma.threadWake.findUniqueOrThrow({ where: { id: wake.id } });
 		const thread = await prisma.investigation.findUniqueOrThrow({ where: { id } });
-		expect(sent.map((p) => p.includes("THE-DRAFT"))).toEqual(draft ? [true] : []);
+		expect(sent.map((p) => [p.includes("THE-DRAFT"), p.includes("From the queue")])).toEqual(
+			draft ? [[true, false]] : [],
+		);
 		expect([after.state, thread.endReason, thread.limitResetsAt]).toEqual([draft ? "done" : "cancelled", null, null]);
 	});
 });
