@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { AttentionService } from "../attention/attention.service.js";
+import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 
@@ -203,8 +204,17 @@ describe("A group settle and a later settle or reply", () => {
 
 		const settled = await settleGroup(g);
 		expect(sorted(settled.ids)).toEqual(sorted(Object.values(t)));
+		// The run's last write to its thread comes from this step, after the thread already reads completed.
+		const afterRun = vi.spyOn(pl.resolve<SessionLifecycleService>(SessionLifecycleService)!, "onSettled");
 		const reply = await pl.fetchAs("POST", `${threadPath(t.Replied)}/messages`, { text: "I am back" });
 		expect(reply.status).toBe(202);
+		await eventually(
+			async () => afterRun.mock.settledResults.filter((_, i) => afterRun.mock.calls[i]?.[0] === t.Replied).map((r) => r.type),
+			(ends) => ends.length === 1 && ends[0] === "fulfilled",
+			"the step after the replied thread's new run to finish",
+			25_000,
+		);
+		afterRun.mockRestore();
 		const finished = await eventually(
 			() => row(t.Replied),
 			(r) => r.status === "completed" && r.liveTurn === null && r.teardownAt === null,
