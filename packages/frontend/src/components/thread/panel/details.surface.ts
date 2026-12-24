@@ -63,7 +63,6 @@ export const threadDetails = defineSurface({
 		"threads.pullRequests",
 		"threads.cron",
 		"threadTree.links",
-		"threadTree.revokeAllowance",
 		"usage.limits",
 		"settings.editors.list",
 		"settings.threadContext.get",

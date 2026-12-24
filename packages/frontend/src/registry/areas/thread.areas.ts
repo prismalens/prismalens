@@ -117,7 +117,6 @@ export const box = define.area({
 	data: [
 		"threads.cron",
 		"threadTree.links",
-		"threadTree.revokeAllowance",
 		"usage.limits",
 		"src/components/thread/panel/use-details-card.tsx#useDetailsCard",
 	],

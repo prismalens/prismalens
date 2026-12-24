@@ -30,10 +30,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { Surface } from "@/components/kit/Surface";
 import { Problem } from "@/components/shared/State";
-import {
-	useRevokeTreeAllowance,
-	useThreadLinks,
-} from "@/lib/api/hooks/use-thread-tree-orpc";
+import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { openContextMeter } from "@/lib/context-meter";
 import { cn } from "@/lib/utils";
 import type { BoxItemId } from "@/registry/closed/box-item";
@@ -276,13 +273,6 @@ export function DetailsBox(p: DetailsBoxProps) {
 			<StartedRowGroup key="started" links={l} agent={p.agent ?? null} />
 		),
 		(held.sandbox || held.tools) && <Warnings key="warnings" box={p} />,
-		l?.allowance && (
-			<AllowanceRow
-				key="allowance"
-				threadId={p.threadId}
-				isHost={!!context?.machine.isHost}
-			/>
-		),
 	].filter(Boolean);
 
 	return (
@@ -506,35 +496,5 @@ function Warnings({ box }: { box: DetailsBoxProps }) {
 				/>
 			)}
 		</>
-	);
-}
-
-function AllowanceRow({
-	threadId,
-	isHost,
-}: {
-	threadId: string;
-	isHost: boolean;
-}) {
-	const revoke = useRevokeTreeAllowance();
-	return (
-		<div data-testid="thread-tree-allowance">
-			<BoxRow
-				id="allowance"
-				icon={Split}
-				label="May start threads"
-				hint="You let agents start threads from here without asking"
-				act={
-					isHost && (
-						<BoxAct
-							label="Revoke"
-							hint={revoke.isPending ? "Revoking" : "Revoke: agents ask again"}
-							off={revoke.isPending}
-							onSelect={() => revoke.mutate({ id: threadId })}
-						/>
-					)
-				}
-			/>
-		</div>
 	);
 }

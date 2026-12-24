@@ -25,8 +25,8 @@ interface BoxItem {
 }
 
 /**
- * What the box can show, top to bottom, each a row a person can hide. A warning or a permission
- * in force is not here: it shows whenever it holds.
+ * What the box can show, top to bottom, each a row a person can hide. A warning is not
+ * here: it shows whenever it holds.
  */
 export const boxItems = defineClosed(
 	"boxItem",
