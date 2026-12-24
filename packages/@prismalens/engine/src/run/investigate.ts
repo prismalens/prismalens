@@ -1855,10 +1855,31 @@ async function* sessionRun(
 		}
 	};
 	let firstPending = !opts.resume;
+	// A recovery's text is PrismaLens's or already in the conversation, and a lone compaction has none.
+	let resumePending =
+		!!opts.resume && !opts.resume.via?.restart && !opts.resume.compact?.only;
 	const leftovers = function* (tools = true): Generator<CanonicalEvent> {
 		if (firstPending) {
 			firstPending = false;
 			yield openingMessage(adapter, opts);
+		}
+		if (resumePending && opts.resume) {
+			resumePending = false;
+			const { text, mode, attachments, messageId, context, delivers } =
+				opts.resume;
+			yield adapter.operatorMessage(
+				text,
+				mode,
+				false,
+				undefined,
+				refsOf(attachments),
+				undefined,
+				messageId,
+				undefined,
+				context,
+				delivers,
+				opts.resume,
+			);
 		}
 		yield* settleRows(false);
 		for (const askId of openAsks)
@@ -2711,6 +2732,8 @@ async function* sessionRun(
 			(opts.resume?.compact && !opts.resume.compact.only
 				? randomUUID()
 				: undefined);
+		// From here its own row or its queued one records it.
+		resumePending = false;
 		if (opts.resume?.compact && !opts.resume.compact.only && lineId)
 			yield adapter.messageQueued(
 				lineId,

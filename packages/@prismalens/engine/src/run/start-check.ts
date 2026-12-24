@@ -10,6 +10,7 @@ import {
 	type LaunchPlan,
 	spawnAgent,
 } from "@prismalens/agent-host";
+import { rm } from "@prismalens/config/held-files";
 import * as clock from "../clock.js";
 
 /** Why a level can't be shown to hold: the person's own settings lift it, or nothing confirmed it. */
@@ -188,5 +189,9 @@ export async function checkStart(
 		clock.clearTimeout(timer);
 		run.signal?.removeEventListener("abort", onAbort);
 		if (child) await killProcessTreeAndWait(child, "SIGKILL");
+		// Its database is 1.5 MB, and a thread's run folder is kept.
+		await rm(run.dir, { recursive: true, force: true, maxRetries: 5 }).catch(
+			() => {},
+		);
 	}
 }
