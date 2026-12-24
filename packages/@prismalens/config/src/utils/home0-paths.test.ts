@@ -669,6 +669,7 @@ describe("homePaths on a home an installed app made", () => {
 		home: string,
 		checkout: string | null,
 		env: NodeJS.ProcessEnv = {},
+		runsFrom?: string,
 	) =>
 		config.homePaths(
 			{
@@ -677,7 +678,7 @@ describe("homePaths on a home an installed app made", () => {
 				...env,
 			},
 			process.platform,
-			{ homedir: user, checkout },
+			{ homedir: user, checkout, runsFrom },
 		).home;
 
 	it("refuses it from a source checkout as an installed home", () => {
@@ -699,6 +700,15 @@ describe("homePaths on a home an installed app made", () => {
 	it("opens it from an installed build", () => {
 		const home = madeBy(join(scratch, "released-packed"), "0.6.2");
 		expect(resolveFrom(home, null)).toBe(home);
+	});
+
+	it("opens it from an app packaged inside a source checkout", () => {
+		const home = madeBy(join(scratch, "released-in-release"), "0.6.2");
+		const packaged = join(
+			REPO_ROOT,
+			"packages/desktop/release/win-unpacked/resources/server/node_modules/@prismalens/config/dist/utils",
+		);
+		expect(resolveFrom(home, REPO_ROOT, {}, packaged)).toBe(home);
 	});
 
 	it("opens it from a source checkout when PRISMALENS_OPEN_INSTALLED_HOME is its path", () => {

@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir as osHomedir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { HomePathsError, HomeRefusedError } from "./home-errors.js";
 import {
 	type HomeMarker,
@@ -56,6 +57,8 @@ export interface HomePathsOptions {
 	packed?: boolean;
 	/** The source checkout the dev home is named after. Detected when omitted. */
 	checkout?: string | null;
+	/** The folder this code runs from. Detected when omitted. */
+	runsFrom?: string;
 	homedir?: string;
 	/** False only for `pl reset --set-aside`, which acts on a home the inspection refuses. */
 	inspect?: boolean;
@@ -124,7 +127,12 @@ export function homePaths(
 		throw new HomePathsError(overlapMessage(home, installDir));
 	if (options.inspect !== false && platform === process.platform)
 		inspected(home, (marker) => {
-			if (!packed && !ownHome(marker, home, user, env))
+			if (
+				checkout &&
+				!packed &&
+				!packagedIn(checkout, options.runsFrom) &&
+				!ownHome(marker, home, user, env)
+			)
 				throw new HomeRefusedError(
 					"installed",
 					home,
@@ -154,6 +162,14 @@ function inspected(home: string, allow: (marker: HomeMarker) => void): void {
 	if (state.kind !== "open") return;
 	allow(state.marker);
 	opened.add(home);
+}
+
+/** Whether an app built into this checkout runs, not its source: only a packaged one loads this from node_modules. */
+function packagedIn(
+	checkout: string,
+	from = path.dirname(fileURLToPath(import.meta.url)),
+): boolean {
+	return path.relative(checkout, from).split(path.sep).includes("node_modules");
 }
 
 /**
