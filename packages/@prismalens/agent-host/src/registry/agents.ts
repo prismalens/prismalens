@@ -140,6 +140,8 @@ export interface AgentDescriptor {
 	/** `_meta` on ACP `session/new`; it may follow the user's sub-agent stop choice. */
 	sessionMeta?: (o?: {
 		subagentsOnStop?: SubagentStopChoice;
+		/** The CLI is new enough for its `serversOverStdin` fact. */
+		serversOverStdin?: boolean;
 	}) => Record<string, unknown>;
 	/** What PrismaLens relies on this agent to do, each with the versions it was checked on; absent, nothing. */
 	facts?: AgentFacts;

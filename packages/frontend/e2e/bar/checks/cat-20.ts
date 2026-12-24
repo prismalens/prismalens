@@ -78,7 +78,7 @@ export default defineChecks([
 		async run({ page, open, sim }) {
 			const fails: string[] = [];
 
-			// 1. A disabled item says why: on incident thread, Fork here is disabled and says why
+			// 1. A disabled item says why: on a run thread, Fork here is disabled and says why
 			await open(sim.thread("limit.out-of-credit"));
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 			const incMenuButton = page
@@ -94,7 +94,7 @@ export default defineChecks([
 			const forkDisabled = await forkItem.getAttribute("data-disabled");
 			const forkWhy = await page.getByTestId("menu-fork-why").textContent();
 			if (forkDisabled === null) {
-				fails.push("fork item is not disabled on incident thread");
+				fails.push("fork item is not disabled on a run thread");
 			}
 			if (!forkWhy?.trim()) {
 				fails.push("disabled fork item does not state why");

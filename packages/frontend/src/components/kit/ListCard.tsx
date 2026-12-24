@@ -169,7 +169,7 @@ export function ListCard({
 
 /**
  * Cards in a grid that reflows: as many 240 px columns as fit, one on a phone.
- * `wide` is 360 px, for titles that differ only at their end (alerts, incidents).
+ * `wide` is 360 px, for titles that differ only at their end (thread titles).
  */
 export function ListGrid({
 	label,

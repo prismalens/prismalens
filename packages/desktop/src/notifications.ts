@@ -8,13 +8,8 @@ export interface InvestigationSummary {
 	id: string;
 	summary: string | null;
 	status: InvestigationStatus;
-	incidentId?: string;
-	/** `INC-n` in a notification; absent from an older backend. */
-	incidentNumber?: number;
 	/** Set while the agent waits on an Approve or Deny (#673 w21). */
 	awaitingApprovalAt?: string | null;
-	/** What the thread owes: a chat an answer, an investigation a report (#1020). */
-	kind?: "chat" | "report";
 }
 
 /** How many investigations are queued or running, for the tray. */

@@ -11,9 +11,9 @@
  * request is built, so a future call site cannot widen the payload by accident.
  * `telemetry.service.spec.ts` asserts that over the whole taxonomy.
  *
- * Never sent: alert payloads, repository names or URLs, prompts, model output,
+ * Never sent: payloads, repository names or URLs, prompts, model output,
  * keys, hostnames, workspace paths, emails, names, raw error strings, or a
- * timestamp per alert. Low-entropy values are not hashed — hashing `linux` to
+ * timestamp per payload. Low-entropy values are not hashed — hashing `linux` to
  * look careful would only make the payload harder to read.
  *
  * The install id is a random UUID kept in the workspace database. It is stable
@@ -92,7 +92,6 @@ export function utcMidnightTimestamp(date: Date): string {
 	return `${utcDayString(date)}T00:00:00.000Z`;
 }
 
-export const SERVICE_SOURCES = ["local", "git"] as const;
 export const INTEGRATION_KINDS = ["github", "slack", "other"] as const;
 export const INVESTIGATION_TRIGGERS = ["manual", "chat", "other"] as const;
 export const INVESTIGATION_STATES = [
@@ -145,7 +144,6 @@ export function integrationKindFor(
 	return "other";
 }
 
-export type ServiceSource = (typeof SERVICE_SOURCES)[number];
 export type IntegrationKind = (typeof INTEGRATION_KINDS)[number];
 export type InvestigationTrigger = (typeof INVESTIGATION_TRIGGERS)[number];
 export type InvestigationState = (typeof INVESTIGATION_STATES)[number];
@@ -154,7 +152,6 @@ export type ErrorClass = (typeof ERROR_CLASSES)[number];
 
 export interface TelemetryEventProps {
 	setup_completed: Record<string, never>;
-	service_added: { source: ServiceSource };
 	integration_configured: { kind: IntegrationKind };
 	run_started: {
 		harness: (typeof HARNESS_IDS)[number] | null;
@@ -165,7 +162,6 @@ export interface TelemetryEventProps {
 		duration_bucket: DurationBucket;
 		error_class: ErrorClass;
 	};
-	incident_closed: Record<string, never>;
 	install_active: Record<string, never>;
 }
 export type TelemetryEvent = keyof TelemetryEventProps;
@@ -179,7 +175,6 @@ export const ALLOWED_PROPERTY_VALUES: Record<
 	string,
 	readonly (string | number | boolean | null)[] | "number"
 > = {
-	source: SERVICE_SOURCES,
 	kind: INTEGRATION_KINDS,
 	harness: [...HARNESS_IDS, null],
 	trigger: INVESTIGATION_TRIGGERS,

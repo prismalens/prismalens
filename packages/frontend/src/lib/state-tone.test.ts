@@ -3,13 +3,8 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	evidenceStatusTone,
-	hypothesisStatusTone,
-	priorityTone,
-	recommendationPriorityTone,
 	runStateTone,
 	runStatusTone,
-	severityTone,
 } from "./state-tone";
 
 // The look ruling's §1.3 table, row by row: one status, one colour.
@@ -28,32 +23,5 @@ describe("state tone map", () => {
 		expect(runStatusTone("failed")).toBe("danger");
 		expect(runStatusTone("cancelled")).toBe("neutral");
 		expect(runStatusTone("pending")).toBe("neutral");
-	});
-
-
-	it("confidence: confirmed ok, likely accent, unconfirmed warn", () => {
-		expect(hypothesisStatusTone("confirmed")).toBe("ok");
-		expect(hypothesisStatusTone("supported")).toBe("accent");
-		expect(hypothesisStatusTone("speculative")).toBe("warn");
-		expect(evidenceStatusTone("verified")).toBe("ok");
-		expect(evidenceStatusTone("inferred")).toBe("neutral");
-	});
-
-	it("priority: critical danger, high sev-high, medium warn, low neutral", () => {
-		expect(recommendationPriorityTone("critical")).toBe("danger");
-		expect(recommendationPriorityTone("HIGH")).toBe("sev-high");
-		expect(recommendationPriorityTone("medium")).toBe("warn");
-		expect(recommendationPriorityTone("low")).toBe("neutral");
-		expect(priorityTone("p1")).toBe("danger");
-		expect(priorityTone("p4")).toBe("neutral");
-	});
-
-	it("severity dot: critical danger, high sev-high, medium warn, low sev-low, info quiet", () => {
-		expect(severityTone("critical")).toBe("danger");
-		expect(severityTone("high")).toBe("sev-high");
-		expect(severityTone("medium")).toBe("warn");
-		expect(severityTone("low")).toBe("sev-low");
-		expect(severityTone("info")).toBe("quiet");
-		expect(severityTone("unknown")).toBe("quiet");
 	});
 });

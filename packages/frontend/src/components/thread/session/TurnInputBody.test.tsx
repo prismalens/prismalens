@@ -91,7 +91,7 @@ describe("TurnInputBody (#1166)", () => {
 		queryState.isPending = false;
 		queryState.data = {
 			parts: [
-				{ type: "system", text: "You are investigating an alert." },
+				{ type: "system", text: "You are investigating a failure." },
 				{
 					type: "text",
 					text: "Continue from .prismalens-handoff/transcript.md",

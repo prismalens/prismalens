@@ -82,7 +82,7 @@ export function groupHits(
 		out.sort(
 			(a, b) => Number(b.label === APP_GROUP) - Number(a.label === APP_GROUP),
 		);
-	// `#` is for work items: pull requests and issues lead, threads and incidents follow.
+	// `#` is for work items: pull requests and issues lead, threads follow.
 	if (trigger === "#")
 		out.sort(
 			(a, b) =>

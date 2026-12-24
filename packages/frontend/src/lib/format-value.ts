@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { MetricUnit } from "@prismalens/contracts";
-
 const BYTES = ["B", "kB", "MB", "GB", "TB"];
 
 function bytes(v: number): string {
@@ -13,6 +11,10 @@ function bytes(v: number): string {
 	}
 	return `${trim(v)} ${BYTES[i]}`;
 }
+
+/** The unit of a charted value; `/s` is a rate. */
+export type MetricUnit =
+	"s" | "bytes" | "ratio" | "percent" | "count" | "bytes/s" | "count/s";
 
 /** A value as the chart prints it in the metric's unit: 2.4s, 120ms, 1.5 MB, 5%, 12/s; no unit: 2.4, 12.5k. */
 export function formatValue(v: number, unit?: MetricUnit | null): string {
