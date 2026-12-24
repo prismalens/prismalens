@@ -864,6 +864,8 @@ export class AcpSession {
 	private prompted = false;
 	/** A `session/prompt` is in flight. */
 	private turnOpen = false;
+	/** What the open turn ends as, whatever the agent answers once it is cancelled. */
+	private turnFailure: { message: string; failure: RunFailure } | null = null;
 	private cancelTimer: ReturnType<typeof setTimeout> | null = null;
 	/** The user messages a reload replayed, each joined from its chunks (#1168). */
 	readonly replayedPrompts: string[] = [];
@@ -1472,12 +1474,17 @@ export class AcpSession {
 		let turnDone = false;
 		this.prompted = true;
 		this.turnOpen = true;
+		this.turnFailure = null;
 		this.request(
 			"session/prompt",
 			{ sessionId: this.currentSessionId, prompt },
 			this.config.promptTimeoutMs,
 		)
 			.then((res) => {
+				if (this.turnFailure) {
+					this.push({ kind: "error", ...this.turnFailure });
+					return;
+				}
 				const stopReason = (res as { stopReason?: string } | null)?.stopReason;
 				this.drift("session/prompt", "stopReason", stopReason);
 				if (this.config.sessionFailure && stopReason !== "cancelled") {
@@ -1500,6 +1507,10 @@ export class AcpSession {
 				});
 			})
 			.catch((err: unknown) => {
+				if (this.turnFailure) {
+					this.push({ kind: "error", ...this.turnFailure });
+					return;
+				}
 				const message = err instanceof Error ? err.message : String(err);
 				const said =
 					(err instanceof AcpRpcError
@@ -1578,12 +1589,30 @@ export class AcpSession {
 			for (const p of waiting) p.reject(new OpenStopped(STOPPED_SETUP));
 			return;
 		}
+		// The person's Stop outranks a failure still on its way.
+		this.turnFailure = null;
+		this.closeUnlessAnswered();
+	}
+
+	/** Cancels the open turn and ends it with this provider stop, for an agent that would wait it out unsaid. */
+	failTurn(message: string, failure: RunFailure): void {
+		if (!this.turnOpen || this.stopped || this.turnFailure) return;
+		this.turnFailure = { message, failure };
+		this.cancel();
+		this.closeUnlessAnswered();
+	}
+
+	private closeUnlessAnswered(): void {
 		if (this.cancelTimer) return;
 		this.cancelTimer = clock.setTimeout(() => {
 			this.cancelTimer = null;
 			if (!this.turnOpen || this.closed) return;
 			this.turnOpen = false;
-			this.push({ kind: "done", stopReason: "cancelled", forced: true });
+			this.push(
+				this.turnFailure
+					? { kind: "error", ...this.turnFailure }
+					: { kind: "done", stopReason: "cancelled", forced: true },
+			);
 			void this.close();
 		}, CANCEL_GRACE_MS);
 		this.cancelTimer.unref?.();

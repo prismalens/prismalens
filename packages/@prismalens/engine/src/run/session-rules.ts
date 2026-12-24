@@ -6,6 +6,37 @@ import { createServer } from "node:net";
 import type { LaunchPlan } from "@prismalens/agent-host";
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import * as clock from "../clock.js";
+import { SHORT_RETRY_MS } from "./usage-limit.js";
+
+/** The agent waits this long before it asks its provider again, and says so only on its own server. */
+export interface ProviderWait {
+	message: string;
+	/** Its account's own limit, not a passing refusal. */
+	limit: boolean;
+	seconds: number;
+}
+
+/** OpenCode's names for a used-up free tier and a used-up plan (session/retry.ts, 1.19.6). */
+const LIMIT_REASONS = ["free_tier_limit", "account_rate_limit"];
+
+function waitOf(status: SessionStatus | undefined): ProviderWait | null {
+	if (status?.type !== "retry" || typeof status.next !== "number") return null;
+	const ms = status.next - Date.now();
+	if (ms < SHORT_RETRY_MS) return null;
+	return {
+		message: status.message || "Usage limit reached",
+		limit: LIMIT_REASONS.includes(status.action?.reason ?? ""),
+		seconds: Math.ceil(ms / 1000),
+	};
+}
+
+interface SessionStatus {
+	type?: string;
+	message?: string;
+	action?: { reason?: string };
+	/** When it tries again, in epoch milliseconds. */
+	next?: number;
+}
 
 /** A loopback port free now, and a password for the agent's own server on it. */
 export async function permissionServer(): Promise<{
@@ -38,12 +69,15 @@ export class SessionRules {
 	private readonly sessions = new Set<string>();
 	private readonly stop = new AbortController();
 	private following = false;
+	private main: string | null = null;
 
 	constructor(
 		private readonly plan: NonNullable<LaunchPlan["sessionRules"]>,
 		private readonly cwd: string,
 		private readonly onError: (error: Error) => void,
 		run?: AbortSignal,
+		/** The run's own session sits out a provider wait too long to leave unsaid. */
+		private readonly onWait?: (wait: ProviderWait) => void,
 	) {
 		run?.addEventListener("abort", () => this.close(), { once: true });
 	}
@@ -63,6 +97,7 @@ export class SessionRules {
 	 * session held; it applies the last match, and each level's rules open with a catch-all.
 	 */
 	async set(sessionId: string): Promise<void> {
+		this.main ??= sessionId;
 		this.sessions.add(sessionId);
 		const res = await fetch(
 			`${this.plan.url}/session/${encodeURIComponent(sessionId)}`,
@@ -126,8 +161,19 @@ export class SessionRules {
 			for await (const { data } of events) {
 				const event = JSON.parse(data) as {
 					type?: string;
-					properties?: { info?: { id?: string; parentID?: string } };
+					properties?: {
+						info?: { id?: string; parentID?: string };
+						sessionID?: string;
+						status?: SessionStatus;
+					};
 				};
+				if (
+					event.type === "session.status" &&
+					event.properties?.sessionID === this.main
+				) {
+					const wait = waitOf(event.properties?.status);
+					if (wait) this.onWait?.(wait);
+				}
 				const info = event.properties?.info;
 				if (
 					event.type === "session.created" &&

@@ -1673,3 +1673,91 @@ describe("deriveTranscript: a follow-up a quit cut off and the next start delive
 		]);
 	});
 });
+
+describe("a run PrismaLens did not resume after two stops", () => {
+	const reason =
+		"Not resumed: PrismaLens stopped again within 2 minutes of resuming runs, so it resumed none this time.";
+	const at = (n: number) => new Date(Date.UTC(2026, 7, 22, 0, 0, n)).toISOString();
+	const person = (text: string, delivered: boolean) => ({
+		kind: "operator_message",
+		text,
+		mode: "queue",
+		delivered,
+		origin: { kind: "person" },
+	});
+	const config = { kind: "session_config", option: "model", value: "test/model", accepted: true };
+	const opened = { kind: "session_opened", harness: "opencode", how: "load", carrier: "event", cause: "follow_up", model: "test/model" };
+	const input = { kind: "turn_input", inputId: "22222222-2222-4222-8222-222222222222", attempt: 1, chars: 5, partKinds: [] };
+	const usage = { kind: "turn_usage", usage: { inputTokens: 10, outputTokens: 2, totalTokens: 12 } };
+	const tools = { kind: "harness_tools", server: "prismalens", turn: "first", connected: true, calls: [] };
+	const interrupted = { kind: "run_interrupted", reason: "restart" };
+	const events = [
+		config,
+		opened,
+		person("READY", true),
+		input,
+		usage,
+		tools,
+		interrupted,
+		config,
+		opened,
+		{
+			...person("Continue where you stopped.", true),
+			origin: { kind: "system" },
+			resumed: [],
+			followUp: "chat",
+			via: {
+				harness: "opencode",
+				model: "test/model",
+				accessLevel: "supervised",
+				restart: { stoppedAt: at(6), resumedAt: at(8), by: "auto" },
+			},
+		},
+		input,
+		{ kind: "message_queued", messageId: "33333333-3333-4333-8333-333333333333", text: "and then?", origin: { kind: "person" } },
+		usage,
+		person("and then?", false),
+		tools,
+		interrupted,
+		{ kind: "error", message: `PrismaLens stopped before the follow-up finished. ${reason}` },
+	].map((step, n) =>
+		CanonicalEventSchema.parse({
+			runId: "11111111-1111-4111-8111-111111111111",
+			branchId: "run",
+			path: [],
+			seq: n + 1,
+			ts: at(n),
+			...step,
+		}),
+	);
+	const items = () =>
+		deriveTranscript(events, {
+			run: {
+				kind: "chat",
+				status: "failed",
+				live: false,
+				error: reason,
+				endReason: "interrupted",
+				completedAt: null,
+				lastTurnOutcome: "error",
+				cut: { cause: "restart" },
+			},
+			nodes: (kind) => kind === "run_interrupted",
+		});
+
+	it("shows no failed end and nothing that says it was not resumed", () => {
+		expect(items().filter((i) => i.kind === "end" && i.tone === "failed")).toEqual([]);
+		expect(items().filter((i) => JSON.stringify(i).includes("Not resumed"))).toEqual([]);
+	});
+
+	it("keeps the one divider that says when PrismaLens stopped", () => {
+		expect(items().filter((i) => i.key === "interrupted-at")).toEqual([
+			{
+				kind: "divider",
+				key: "interrupted-at",
+				text: expect.stringMatching(/^PrismaLens stopped at /),
+				separator: true,
+			},
+		]);
+	});
+});
