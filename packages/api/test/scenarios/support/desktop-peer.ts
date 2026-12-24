@@ -88,11 +88,13 @@ export class DesktopPeer {
 		});
 	}
 
-	/** The person's browser's cookies. */
-	async cookies(): Promise<string[]> {
-		return ((await this.engine?.context.cookies()) ?? []).map(
-			(c) => `${c.name}=${c.value}`,
-		);
+	/** Counts the fixture site's sign-in (`seen=1`) and every other cookie, so no failure prints a value. */
+	async cookieCounts(): Promise<{ site: number; others: number }> {
+		const cookies = (await this.engine?.context.cookies()) ?? [];
+		const site = cookies.filter(
+			(c) => c.domain === "127.0.0.1" && c.name === "seen" && c.value === "1",
+		).length;
+		return { site, others: cookies.length - site };
 	}
 
 	// The DesktopChannel seam -------------------------------------------------
