@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { PrismaService } from "../prisma/prisma.service.js";
+import { AgentUpdatesService } from "./agent-updates.service.js";
+
+let root: string;
+let here: string;
+let bin: string;
+const startedIn = process.cwd();
+const saved = { ...process.env };
+
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), "pl-starts-"));
+	here = join(root, "project");
+	bin = join(root, "my tools");
+	for (const d of [here, bin]) mkdirSync(d);
+	// A shell with this set hides the folder lookup; a person's app runs without it.
+	delete process.env.NoDefaultCurrentDirectoryInExePath;
+	process.chdir(here);
+});
+
+afterEach(() => {
+	process.chdir(startedIn);
+	for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+	Object.assign(process.env, saved);
+	rmSync(root, { recursive: true, force: true });
+});
+
+describe("npm's prefix is asked of the npm on PATH", () => {
+	it.runIf(process.platform === "win32")("runs that npm, and what it starts by name, not the current folder's", async () => {
+		for (const [dir, word] of [[here, "project"], [bin, "path"]] as const) {
+			writeFileSync(join(dir, "npm.cmd"), `@echo ${word}:%*\r\n@plhelper\r\n`);
+			writeFileSync(join(dir, "plhelper.cmd"), `@echo ${word} helper\r\n`);
+		}
+		process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
+		const updates = new AgentUpdatesService({} as PrismaService);
+		expect(await updates.run("npm", ["prefix", "-g"])).toBe("path:prefix -g\r\npath helper");
+	});
+
+	it("is null when PATH has no such program", async () => {
+		const updates = new AgentUpdatesService({} as PrismaService);
+		updates.env = { ...process.env, PATH: bin, Path: bin };
+		expect(await updates.run("plghost", ["prefix", "-g"])).toBeNull();
+	});
+});

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseProviderList } from "./harness-doctor.js";
+import { listProviders, parseProviderList } from "./harness-doctor.js";
 
 // What `opencode auth list` 1.19.6 prints: @clack/prompts `intro`, `log.info("<name> <dim><type>")`
 // and `outro` (cli/cmd/providers.ts, ProvidersListCommand), one space before the type.
@@ -49,5 +52,27 @@ describe("parseProviderList", () => {
 	it("says it cannot tell from output it does not recognise, and from none", () => {
 		expect(parseProviderList("")).toBeNull();
 		expect(parseProviderList("error: unknown command\n")).toBeNull();
+	});
+});
+
+describe.skipIf(process.platform !== "win32")("listProviders asks the agent on PATH", () => {
+	it("answers from PATH's agent, and null when only the current folder has one", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-providers-"));
+		const startedIn = process.cwd();
+		// A shell with this set hides the folder lookup; a person's app runs without it.
+		const hiding = process.env.NoDefaultCurrentDirectoryInExePath;
+		delete process.env.NoDefaultCurrentDirectoryInExePath;
+		const args = ["-p", JSON.stringify(OPENCODE_1_19_6)];
+		const env = { SystemRoot: process.env.SystemRoot ?? "" };
+		copyFileSync(process.execPath, join(dir, "plagent.exe"));
+		process.chdir(dir);
+		try {
+			expect(await listProviders("plagent", args, { ...env, PATH: dir })).toEqual(["Google", "Ollama Cloud", "OpenAI"]);
+			expect(await listProviders("plagent", args, { ...env, PATH: tmpdir() })).toBeNull();
+		} finally {
+			process.chdir(startedIn);
+			if (hiding !== undefined) process.env.NoDefaultCurrentDirectoryInExePath = hiding;
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });

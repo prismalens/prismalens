@@ -20,6 +20,7 @@ import {
 	serviceManagerKind,
 	windowsInstallOnPath,
 } from "@prismalens/config";
+import { windowsProgram } from "@prismalens/config/harness-selection";
 import { rmSync } from "@prismalens/config/held-files";
 
 const DEFAULT_LOG_DIR = "logs";
@@ -281,7 +282,10 @@ export function browserCommand(
 	if (env.CI) return null;
 	if (platform === "darwin") return { file: "open", args: [url] };
 	if (platform === "win32") {
-		return { file: "cmd", args: ["/c", "start", '""', url] };
+		return {
+			file: windowsProgram("System32", "cmd.exe"),
+			args: ["/c", "start", '""', url],
+		};
 	}
 	const isWsl = Boolean(env.WSL_DISTRO_NAME || env.WSL_INTEROP);
 	if (isWsl) {

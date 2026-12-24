@@ -1,9 +1,10 @@
 // Product code starts a program by its full path: programOnPath or windowsProgram
 // (@prismalens/agent-host/path-lookup), or spawnProgram, which resolves on PATH only. The registry
 // package is a repo tool run from this checkout, not product code.
+// It reads the first argument of the call, as a literal or as either side of a `?:`.
 language js
 
 JsCallExpression() as $call where {
-	$call <: r"(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|promisify\(execFile\))\(\s*[\x22\x27][A-Za-z][A-Za-z0-9._-]*[\x22\x27][\s\S]*",
+	$call <: r"(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|execFileAsync|run|promisify\(execFile\))\(\s*(?:[^,()]*\?\s*)?[\x22\x27][A-Za-z][A-Za-z0-9._-]*[\x22\x27][\s\S]*",
 	register_diagnostic(span=$call, message="Start a program by its full path (programOnPath, windowsProgram) or through spawnProgram, so it is looked up on PATH only.", severity="error")
 }

@@ -29,7 +29,9 @@ import {
 	type ProbeAccount,
 	type ProbeInput,
 	type ProbeResult,
+	pathOf,
 	probeAgent,
+	programOnPath,
 	versionOf,
 } from "@prismalens/agent-host";
 import { homeTree } from "@prismalens/config";
@@ -163,17 +165,19 @@ export function parseProviderList(out: string): string[] | null {
 const PROVIDER_LIST_BUDGET_MS = 8_000;
 
 /** Asks the agent's CLI which providers it holds a login for; null when it cannot say. */
-async function listProviders(
+export async function listProviders(
 	command: string,
 	args: readonly string[],
 	env: Record<string, string>,
 ): Promise<string[] | null> {
+	const file = programOnPath(command, pathOf(env));
+	if (!file) return null;
 	try {
-		const { stdout } = await execFileAsync(command, [...args], {
+		const { stdout } = await execFileAsync(file, [...args], {
 			env,
 			timeout: PROVIDER_LIST_BUDGET_MS,
 			windowsHide: true,
-			shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(command),
+			shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(file),
 		});
 		return parseProviderList(stdout);
 	} catch {

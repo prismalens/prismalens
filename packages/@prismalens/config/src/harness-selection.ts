@@ -7,11 +7,12 @@ import {
 	readdirSync,
 	statSync,
 } from "node:fs";
-import { delimiter, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { shippedAdapter, shippedVersion } from "@prismalens/agent-adapters";
 import { searchDirs } from "@prismalens/agent-host/path-lookup";
 
 export {
+	notOnPath,
 	pathOf,
 	programOnPath,
 	windowsProgram,

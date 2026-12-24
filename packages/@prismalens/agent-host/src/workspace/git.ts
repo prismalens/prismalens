@@ -183,9 +183,11 @@ export async function hasCommit(
 	commit: string,
 	opts: Omit<GitOptions, "cwd">,
 ): Promise<boolean> {
+	const git = programOnPath("git", pathOf(opts.env));
+	if (!git) throw new AgentHostError("git-failed", notOnPath("git").message);
 	try {
 		await run(
-			"git",
+			git,
 			[
 				...NO_FSMONITOR,
 				"rev-parse",
