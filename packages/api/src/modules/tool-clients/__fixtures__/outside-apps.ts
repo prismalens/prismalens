@@ -36,7 +36,7 @@ export const HTTPS_ORIGIN = "https://box.example.test";
 export const HOSTS = ["127.0.0.1", "::1"] as const;
 export const prisma = new PrismaService();
 
-export const endedFile = () => homeTree.endedSignIns();
+export const endedFile = () => homeTree.endedAppSignIns();
 
 export interface Reply {
 	status: number;
