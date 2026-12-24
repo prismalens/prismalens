@@ -64,8 +64,9 @@ function useNeedsUntil(
 	refetch: ReturnType<typeof useThreadFeed>["refetch"],
 ) {
 	useEffect(() => {
-		const left = until ? Date.parse(until) - Date.now() : 0;
-		if (left <= 0) return;
+		if (!until) return;
+		// Already past: the answer was late, so it is read again, once for each time sent.
+		const left = Math.max(0, Date.parse(until) - Date.now());
 		const timer = setTimeout(
 			() => void refetch({ cancelRefetch: false }),
 			left + 100,
