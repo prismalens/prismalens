@@ -20,7 +20,7 @@ Adds to [GUIDELINES.md](GUIDELINES.md).
 - Closed until opened, and never a home for facts: there is no Details or Project tab. `+` offers every tab type. Each sub-agent, pull request, file and page opens as its own tab.
 
 ## Requests
-- A row says that it waits, never what it asks. Rest on it for 350 ms, or press Space, to open its request beside it; it stays 300 ms after you leave. Its first 400 ms ignore presses.
+- A row says that it waits, never what it asks. Rest on it for 350 ms, or press Space, to open its request beside it; it stays 300 ms after you leave. Its first 400 ms ignore presses and keys.
 - Choices are radio marks or checkboxes, with a text field when any answer will do. One pick sends; several wait for Send. On a phone the row opens the thread, and its mark, or Next, opens the request in a sheet at the foot of the list.
 - In the thread a question sits on the message box, and the box is its free answer: it says so, and what is typed is sent with any choice ticked. On an approval, typing declines with that reason.
 
