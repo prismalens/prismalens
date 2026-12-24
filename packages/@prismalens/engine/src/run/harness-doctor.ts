@@ -26,7 +26,6 @@ import {
 	isolateLaunch,
 	type LaunchPolicy,
 	type ModelProbe,
-	majorOf,
 	type ProbeAccount,
 	type ProbeInput,
 	type ProbeResult,
@@ -163,12 +162,24 @@ export function parseProviderList(out: string): string[] | null {
 
 const PROVIDER_LIST_BUDGET_MS = 8_000;
 
+/** The list's arguments for the version that answered; null when only its version could say which are safe. */
+function providerListArgs(
+	gate: NonNullable<HarnessDescriptor["providerAuth"]>,
+	version: string | null | undefined,
+): readonly string[] | null {
+	if (!gate.from) return gate.args;
+	const major = /^v?(\d+)\.\d+\.\d+/.exec(version ?? "")?.[1];
+	if (!major) return null;
+	return Number(major) >= gate.from.major ? gate.from.args : gate.args;
+}
+
 /** Asks the agent's CLI which providers it holds a login for; null when it cannot say. */
 async function listProviders(
 	command: string,
-	args: readonly string[],
+	args: readonly string[] | null,
 	env: Record<string, string>,
 ): Promise<string[] | null> {
+	if (!args) return null;
 	try {
 		const { stdout } = await execFileAsync(command, [...args], {
 			env,
@@ -614,9 +625,7 @@ export async function probeHarness(
 		if (gate)
 			answered.providers = await listProviders(
 				runEnv.companionPath ?? launch.command,
-				gate.from && majorOf(agent.version) >= gate.from.major
-					? gate.from.args
-					: gate.args,
+				providerListArgs(gate, agent.version),
 				env,
 			);
 		if (opts.nonInteractive) return answered;

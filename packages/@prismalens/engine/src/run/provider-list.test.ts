@@ -46,6 +46,18 @@ describe("parseProviderList", () => {
 		);
 	});
 
+	it("reads names and none from 2.x's own list", () => {
+		const row = (name: string, source: string, type: string) =>
+			`${name.padEnd(14)}${source.padEnd(28)}${type}\n`;
+		expect(
+			parseProviderList(
+				row("Ollama Cloud", "Ollama Cloud", "stored") +
+					row("OpenAI", "OPENAI_API_KEY", "environment"),
+			),
+		).toEqual(["Ollama Cloud", "OpenAI"]);
+		expect(parseProviderList("No authenticated integrations\n")).toEqual([]);
+	});
+
 	it("says it cannot tell from output it does not recognise, and from none", () => {
 		expect(parseProviderList("")).toBeNull();
 		expect(parseProviderList("error: unknown command\n")).toBeNull();
