@@ -129,7 +129,7 @@ describe("ThreadMenu helpers (#1101 category 20)", () => {
 				path: [],
 				ts: "2026-11-12T12:00:00.000Z",
 				kind: "operator_message",
-				text: "Tests pass.\n\nRead the whole thread with pl_thread_read: /threads/t-1",
+				text: "Tests pass.\n\nRead the whole thread with pl_thread_read: /threads/5d3191fd-dbcc-4adc-9503-2166d9a11f69",
 				origin: { kind: "child", name: "Check the pool" },
 				mode: "queue",
 				delivered: true,
