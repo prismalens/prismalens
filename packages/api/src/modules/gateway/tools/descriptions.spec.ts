@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { inputSchemaOf, runView } from "@prismalens/integrations/harness";
+import { annotationsFor, inputSchemaOf, runView } from "@prismalens/integrations/harness";
 import { describe, expect, it } from "vitest";
 import type { ThreadCaller } from "../../thread-tools/caller.js";
 import { type GatewayToolData, gatewayTools, threadToolset } from "./index.js";
@@ -24,6 +24,22 @@ const ASYNC = new Set([
 
 /** The same tools as a connected app reads them. */
 const outside = threadToolset(() => undefined, {} as ThreadCaller).map((t) => ({ ...t, name: `${t.name} outside` }));
+
+it("a connected app is told which tools only look: starting, messaging and stopping a thread are not among them", () => {
+	const looks = { readOnlyHint: true, openWorldHint: false };
+	const acts = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+	expect(Object.fromEntries(outside.map((t) => [t.name.replace(" outside", ""), annotationsFor(t.effect, t.world, t.runsCode)]))).toEqual({
+		pl_catalog: looks,
+		pl_thread_list: looks,
+		pl_thread_read: looks,
+		pl_thread_wait: looks,
+		pl_thread_start: acts,
+		pl_thread_send: acts,
+		pl_thread_stop: acts,
+	});
+	const inside = tools.find((t) => t.name === "pl_thread_send");
+	expect(annotationsFor(inside?.effect ?? "act")).toEqual(looks);
+});
 
 describe("every tool description follows the checklist (#1024 spec F, decision 6)", () => {
 	for (const tool of [...tools, ...every, ...outside])
