@@ -18,6 +18,7 @@ import { type RowAskEntry, useRowAsk } from "@/components/shell/RowAsk";
 import { RowAsk } from "@/components/shell/RowAskCard";
 import { useThreadListModel } from "@/components/shell/ThreadList";
 import { detailLine, StatusMark } from "@/components/shell/ThreadStatus";
+import { useAskKeys } from "@/components/shell/use-row-pop";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
 import type { ListNode } from "@/lib/thread-list";
@@ -102,6 +103,7 @@ function NeedsRow({
 	const entry = asks[0];
 	const state = useRowAsk(entry);
 	const [asking, setAsking] = useState(false);
+	useAskKeys(asking && state.can, state);
 	const ctx = useNeedsCtx(node, () => setAsking(true));
 	const t = node.thread;
 	const title = t.title?.trim() || (t.kind === "chat" ? "Thread" : "Run");

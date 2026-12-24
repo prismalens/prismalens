@@ -21,6 +21,13 @@ import {
  */
 export type ToolAccess = "read" | "record" | "ask" | "act";
 
+/**
+ * Who allows an `act` call. `level`: PrismaLens asks first, unless the thread is at Full access.
+ * `setting`: a switch in Settings, as for agent-started threads and the browser.
+ * `agent`: only the agent's own prompt, in agents that have one.
+ */
+export type ActRule = "level" | "setting" | "agent";
+
 /** What a tool is about, for its icon. A closed set: a new kind is a new icon in the UI. */
 
 export { humanizeTool, type PlToolName, TOOL_KINDS, type ToolKind };
@@ -42,10 +49,14 @@ export const ATTACHMENT_READ_CHARS = 32_000;
 /** Raw bytes one `pl_attachment_read` returns as base64 (24k characters once encoded). */
 export const ATTACHMENT_READ_BYTES = 18_000;
 
-export interface ToolDef<N extends string = string> {
+/** An `act` tool can't be declared without saying who allows it. */
+type ToolGrant =
+	| { access: Exclude<ToolAccess, "act">; rule?: undefined }
+	| { access: "act"; rule: ActRule };
+
+interface ToolFacts<N extends string> {
 	name: N;
 	kind: ToolKind;
-	access: ToolAccess;
 	/** The MCP title, read by the agent. */
 	title: string;
 	/** The MCP description, read by the agent. */
@@ -58,10 +69,11 @@ export interface ToolDef<N extends string = string> {
 	/** How it counts in a turn's summary: one, many, verb. A tool without one counts as a lookup. */
 	tally?: readonly [one: string, many: string, verb: string];
 }
+export type ToolDef<N extends string = string> = ToolFacts<N> & ToolGrant;
 
 /** Keeps each entry's name a literal, so `PlToolName` is the closed set of names. */
 export const defineTool = <const N extends PlToolName>(
-	def: Omit<ToolDef<N>, "kind" | "label" | "tally">,
+	def: Omit<ToolFacts<N>, "kind" | "label" | "tally"> & ToolGrant,
 ): ToolDef<N> => ({ ...def, ...PL_TOOL_FACES[def.name] }) as ToolDef<N>;
 
 /** Every entry in order; `PL_TOOLS` keys them by name, so a test checks no two share one. */
@@ -168,6 +180,7 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_thread_start",
 		access: "act",
+		rule: "setting",
 		title: "Start a thread",
 		describe: withRules(
 			"Start a full thread for one line of work, such as one suspect service, with its own workspace and session; it runs beside this one, not under it. Use it when parallel work saves time. The brief is its only context: give the goal, the files, the command that must pass, and whether it should report back to you with pl_thread_send; a finish sends nothing by itself. If it stops without finishing (stopped, interrupted, failed, refused by its provider or usage-limited), PrismaLens tells you in one line, never its results. Every pl_thread_* result ends with a line on what changed in the threads you started. Name agent, model and effort if they should differ from yours; access is never broader than yours. Asynchronous: it may answer `pending_approval` until the user approves on PrismaLens's card; do not poll. Returns the new thread's link. `requestId` is your key: a retry with it never starts a second thread.",
@@ -186,6 +199,7 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_thread_cancel",
 		access: "act",
+		rule: "setting",
 		title: "Stop a thread",
 		describe: withRules(
 			"Stop a running thread you can read, as the user's Stop button does, by link or id or `starter`, with the reason it gets. Use it to cancel work you replace. Asynchronous: it may answer `pending_approval` until the user approves; do not poll. `requestId` is your key: a retry with it is not sent twice.",
@@ -195,6 +209,7 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_thread_rewind",
 		access: "act",
+		rule: "setting",
 		title: "Edit a thread's message",
 		describe: withRules(
 			"Edit one of a stopped thread's sent messages and run it again: the turns after it fold away, the files its agent changed since go back, and the user's own edits stay. Use it to redo a thread's step differently. `back` counts sent messages from the newest (1 is the last). Asynchronous: it may answer `pending_approval`; do not poll. `requestId` is your key.",
@@ -249,24 +264,27 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_turn_revert",
 		access: "act",
+		rule: "level",
 		title: "Undo a completed turn",
 		describe: withRules(
-			"Use it to undo a completed turn's file changes across all repositories. Omit turn for the last completed turn or pass its snapshot sequence. Asynchronous: runs when this turn ends. Do not poll. The thread shows the outcome and Redo.",
+			"Use it to undo a completed turn's file changes across all repositories. Omit turn for the last completed turn or pass its snapshot sequence. Asynchronous: runs when this turn ends, or once the user approves (`pending_approval`). Do not poll. The thread shows the outcome and Redo.",
 			"individual files or commits: use the shell.",
 		),
 	}),
 	defineTool({
 		name: "pl_pr_create",
 		access: "act",
+		rule: "level",
 		title: "Create a pull request",
 		describe: withRules(
-			"Use it to push the current branch and open a pull request (PR) or merge request (MR). Create a branch if detached, then commit locally. Call this directly with title, head (branch name) and base. It handles the push even when origin says never-push. Retry resumes.",
+			"Use it to push the current branch and open a pull request (PR) or merge request (MR). Create a branch if detached, then commit locally. Call this directly with title, head (branch name) and base. It handles the push even when origin says never-push. Retry resumes. It may answer `pending_approval`: commit nothing more until the user answers, and do not poll.",
 			"uncommitted changes: commit them first.",
 		),
 	}),
 	defineTool({
 		name: "pl_pr_update",
 		access: "act",
+		rule: "agent",
 		title: "Update a pull request",
 		describe: withRules(
 			"Use it to re-run one failed check, reply to a conversation, resolve it or reopen it. Get the item ids and account from pl_pr_link. Reuse the same key on retry. Confirm the exact reply or action first.",
@@ -276,9 +294,10 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_pr_finish",
 		access: "act",
+		rule: "level",
 		title: "Finish a pull request",
 		describe: withRules(
-			"Use it to merge, enable or disable auto-merge, or mark a draft ready. Use pl_pr_link for the PR id, account, head SHA, target and allowed methods. Confirm the target and method with the user first. Use a new UUID confirmKey per confirmation and reuse it on retry.",
+			"Use it to merge, enable or disable auto-merge, or mark a draft ready. Use pl_pr_link for the PR id, account, head SHA, target and allowed methods. Confirm the target and method with the user first. Use a new UUID confirmKey per confirmation and reuse it on retry. It may answer `pending_approval`; do not poll.",
 			"a changed revision or missing permission: refresh and ask again.",
 		),
 	}),
@@ -321,6 +340,7 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_browser_navigate",
 		access: "act",
+		rule: "setting",
 		title: "Go to a page",
 		describe: withRules(
 			`Load an http(s) URL in your current tab, or go \`back\`, \`forward\` or \`reload\`; opens a tab when you have none. A tab works the same whether or not the user sees it; pass \`show\` only when the user should look at it, and the thread's browser panel opens on it. Use it when the task needs a real browser, such as a dashboard the user is signed in to; the browser keeps its own PrismaLens profile. Returns the tab id, URL and title once the page has loaded. ${BROWSER_TAKEN}`,
@@ -348,6 +368,7 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_browser_act",
 		access: "act",
+		rule: "setting",
 		title: "Click, type or press on a page",
 		describe: withRules(
 			`Act on an element by its \`ref\` from your latest snapshot: \`click\`, \`double_click\`, \`type\` (with \`text\`; \`submit\` presses Enter), \`select\` (with \`values\`), \`press\` a \`key\` (the focused element without a ref), \`hover\`, or \`scroll\` (\`direction\`; the page without a ref). Use it to work the page as a person would. Returns what you did and where the tab is now; take a new snapshot to see the result. Sign-in, one-time code and card fields are refused: the user fills those. ${BROWSER_TAKEN}`,
@@ -357,6 +378,7 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_browser_tabs",
 		access: "act",
+		rule: "setting",
 		title: "List, open, show or close tabs",
 		describe: withRules(
 			"`list` this thread's tabs, `open` a new one at `url`, `switch` your current tab to `tab`, `show` `tab` to the user in the thread's browser panel, or `close` `tab`. `open` takes `show` too; without it the tab opens unseen and works the same. Use it to keep two pages side by side, and close the tabs you opened when done. Returns the tabs with id, URL, title, who has control, which is current and which the user sees; `open` and `show` say if the tab is `shown`.",
@@ -384,6 +406,7 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_browser_run_script",
 		access: "act",
+		rule: "agent",
 		title: "Run a script in a page",
 		describe: withRules(
 			"Run JavaScript in a tab, as in the developer tools console: `script` is a function such as `() => document.title`, or `(el) => el.value` with an element `ref`. Use it only when the other browser tools cannot do the job. It is running code: the thread's permission level asks for it as it does for a shell command. Returns the function's result as JSON, capped near 20 KB.",

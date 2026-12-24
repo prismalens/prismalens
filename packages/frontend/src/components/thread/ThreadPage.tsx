@@ -1977,7 +1977,11 @@ export function ThreadPage({ id }: { id: string }) {
 			)
 			.map((a) => a.askId),
 	);
-	const declinable = asks.find((a) => answerable.has(a.askId));
+	// An ask one of PrismaLens's tools opened is only in the ask record.
+	const declinable =
+		asks.find((a) => answerable.has(a.askId))?.askId ??
+		openAsks.find((a) => a.kind === "permission" && answerable.has(a.askId))
+			?.askId;
 	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet §2).
 	const forkable = !inv.scheduleId;
 	const forkFrom = (key: string) => {
@@ -2333,7 +2337,7 @@ ${about}`
 								return declineAsk
 									.mutateAsync({
 										id: inv.id,
-										askId: declinable.askId,
+										askId: declinable,
 										answer: {
 											kind: "permission",
 											decision: "deny",
@@ -2344,7 +2348,7 @@ ${about}`
 										() => "sent" as const,
 										(e) => {
 											if (!isConflict(e)) throw e;
-											setSettledAsks((s) => new Set(s).add(declinable.askId));
+											setSettledAsks((s) => new Set(s).add(declinable));
 											return onSend(env, now);
 										},
 									);

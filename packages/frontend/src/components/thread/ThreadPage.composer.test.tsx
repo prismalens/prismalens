@@ -719,6 +719,94 @@ describe("typing while an ask is on the page", () => {
 	});
 });
 
+describe("typing while a PrismaLens action waits", () => {
+	const askId = "00000000-0000-4000-8000-000000000007";
+	const opened = (kind: "permission" | "question") =>
+		({
+			kind: "ask_opened",
+			runId: "inv-1",
+			branchId: "asks",
+			path: [],
+			seq: 1,
+			label: null,
+			ts: "2026-10-11T16:01:00.000Z",
+			ask: {
+				askId,
+				threadId: "inv-1",
+				kind,
+				title: "Merge #128",
+				openedAt: "2026-10-11T16:01:00.000Z",
+				requiresHost: false,
+				source: { kind: "tool", tool: "pl_pr_finish", requestId: "merge-1" },
+				...(kind === "permission"
+					? {
+							permission: {
+								options: [
+									{ optionId: "yes", name: "Approve", kind: "allow_once" },
+									{ optionId: "no", name: "Deny", kind: "reject_once" },
+								],
+							},
+						}
+					: {
+							questions: [
+								{
+									id: "q1",
+									prompt: "Which one?",
+									multiSelect: false,
+									allowOther: false,
+									options: [
+										{ id: "a", label: "One" },
+										{ id: "b", label: "Two" },
+									],
+								},
+							],
+						}),
+			},
+		}) as unknown as CanonicalEvent;
+	const type = async (text: string) => {
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, text);
+		await act(async () => q("composer-send")?.click());
+	};
+	const says = () => q("composer-input")?.getAttribute("aria-label");
+
+	it.each(["still runs", "has ended"])(
+		"declines it with those words and sends no message, when its run %s",
+		async (when) => {
+			if (when === "has ended") finished();
+			invState.events = [opened("permission")];
+			await render();
+			expect(says()).toBe("Type to decline with feedback");
+			await type("Wait for the review");
+			expect(h.answer.mock.calls).toEqual([
+				[
+					{
+						id: "inv-1",
+						askId,
+						answer: {
+							kind: "permission",
+							decision: "deny",
+							reason: "Wait for the review",
+						},
+					},
+				],
+			]);
+			expect(sendMessage).not.toHaveBeenCalled();
+		},
+	);
+
+	it("sends the words as a message while only a question waits, which has its own field", async () => {
+		finished();
+		invState.events = [opened("question")];
+		await render();
+		expect(says()).toBe("Reply");
+		await type("Something else");
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["Something else"]);
+		expect(h.answer).not.toHaveBeenCalled();
+	});
+});
+
 describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 	it("on a finished thread is unlocked, and a Full access pick goes with the next send as accessLevel full-access", async () => {
 		finished();

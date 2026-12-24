@@ -1,47 +1,40 @@
 - heading "Asks at the box" [level=2]
 - region "Codex asks":
   - paragraph: Which environment should I check?
-  - button "Reply instead"
+  - button "Fold for now"
   - group:
     - button "Production"
     - button "Staging"
   - button "Skip"
 - region "Codex asks":
   - paragraph: Run kubectl rollout restart deploy/api
-  - button "Reply instead"
+  - button "Fold for now"
   - 'img "Reach: Runs a command"'
   - code: kubectl rollout restart deploy/api
   - paragraph: Asked because the agent's own mode asks first.
-  - button "Allow once"
-  - button "Deny"
-  - button "Deny with a reason"
-  - button "Skip"
+  - button "Approve"
+  - button "Decline"
 - region "Codex asks":
   - paragraph: Create issue · github
-  - button "Reply instead"
+  - button "Fold for now"
   - paragraph: Asked because the agent's own mode asks first.
-  - button "Allow once"
-  - button "Deny"
-  - button "Deny with a reason"
-  - button "Skip"
+  - button "Approve"
+  - button "Decline"
 - region "Codex asks":
   - paragraph: Create a schedule
-  - button "Reply instead"
+  - button "Fold for now"
   - paragraph: Asked because the agent's own mode asks first.
-  - button "Allow once"
-  - button "Deny"
-  - button "Deny with a reason"
-  - button "Skip"
+  - button "Approve"
+  - button "Decline"
 - region "Codex asks":
   - paragraph: Plan ready
-  - button "Reply instead"
+  - button "Fold for now"
   - paragraph: The agent finished planning and waits for your go.
   - button "Approve"
   - button "Keep planning"
-  - button "Skip"
 - region "Codex asks":
   - paragraph: Where should the report go?
-  - button "Reply instead"
+  - button "Fold for now"
   - text: Channel
   - textbox "Channel"
   - text: Urgent
@@ -50,25 +43,23 @@
   - button "Skip"
 - region "Codex asks":
   - paragraph: "GRAFANA_TOKEN: to read the dashboards"
-  - button "Reply instead"
+  - button "Fold for now"
   - textbox "Secret"
   - button "Give" [disabled]
 - region "Codex asks":
   - paragraph: Run kubectl rollout restart deploy/api
-  - button "Reply instead"
+  - button "Fold for now"
   - 'img "Reach: Runs a command"'
   - code: kubectl rollout restart deploy/api
   - paragraph: Asked because the agent's own mode asks first.
-  - button "Allow once"
-  - button "Deny"
-  - button "Deny with a reason"
-  - button "Skip"
+  - button "Approve"
+  - button "Decline"
 - region "Codex asks":
   - paragraph: Which environment should I check?
   - button "Previous ask" [disabled]
   - text: 1/3
   - button "Next ask"
-  - button "Reply instead"
+  - button "Fold for now"
   - group:
     - button "Production"
     - button "Staging"

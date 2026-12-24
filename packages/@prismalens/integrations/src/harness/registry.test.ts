@@ -540,3 +540,54 @@ describe("servedTo (#1020): a run sees the tools its subject can use", () => {
 		expect(names()).toEqual(["anywhere", "schedule_only"]);
 	});
 });
+
+describe("a tool that follows the thread's permission level", () => {
+	const ran: unknown[] = [];
+	const tool = defineHarnessTool({
+		name: "pl_merge",
+		title: "Merge",
+		description: "Merges.",
+		group: "core",
+		serves: { subjects: EVERY_SUBJECT },
+		effect: "act",
+		rule: "level",
+		input: z.object({ pr: z.number() }),
+		run: async ({ pr }) => {
+			ran.push(pr);
+			return { value: { merged: pr } };
+		},
+	});
+
+	it("never runs where nothing can read the level", async () => {
+		const call = await executeTool(tool, { pr: 7 }, makeCtx());
+		expect(call.isError).toBe(true);
+		expect(resultValue(call.output)).toEqual({
+			error: "disabled",
+			message: "pl_merge needs the thread's permission level, which cannot be read here.",
+			next: "Continue without it.",
+		});
+		expect(ran).toEqual([]);
+	});
+
+	it("hands the gate the parsed call, and answers what the gate does", async () => {
+		const asked: unknown[] = [];
+		const call = await executeTool(tool, { pr: 7, extra: true }, makeCtx({
+			byLevel: async (t, input, ctx) => {
+				asked.push([t.name, input, ctx.runId]);
+				return { value: { status: "pending_approval" } };
+			},
+		}));
+		expect(asked).toEqual([["pl_merge", { pr: 7 }, "run-1"]]);
+		expect(resultValue(call.output)).toEqual({ status: "pending_approval" });
+		expect(ran).toEqual([]);
+	});
+
+	it("a call that doesn't fit its input reaches no gate", async () => {
+		const call = await executeTool(tool, { pr: "seven" }, makeCtx({
+			byLevel: async () => {
+				throw new Error("asked");
+			},
+		}));
+		expect(resultValue(call.output)).toMatchObject({ error: "invalid_input" });
+	});
+});

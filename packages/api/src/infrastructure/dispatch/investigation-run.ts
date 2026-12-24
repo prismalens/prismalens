@@ -207,6 +207,7 @@ function toolScope(data: InvestigationJobData, agent?: string): HarnessScope {
 		subject,
 		// A schedule's run nobody waits on has no one to ask (#1024 spec B).
 		attended: !(data.unattended || data.scheduled) || !!data.waitForAsks,
+		waitForAsks: !!data.waitForAsks,
 		dock: ASK_DOCK.shipped,
 		...(agent ? { agent } : {}),
 	};

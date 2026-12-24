@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
+import type {
+	AskAction,
+	CanonicalEvent,
+	PendingAsk,
+} from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -59,6 +63,29 @@ const baseAsk = (over: Partial<PendingAsk>): PendingAsk => ({
 	openedAt: "2026-11-11T10:00:00.000Z",
 	...over,
 });
+
+const command = (askId: string, openedAt: string) =>
+	baseAsk({
+		askId,
+		openedAt,
+		kind: "permission",
+		permission: {
+			toolKind: "execute",
+			command: "make release",
+			options: [{ optionId: "a", name: "Allow", kind: "allow_once" }],
+		},
+	});
+
+const MERGE: AskAction = {
+	kind: "merge",
+	host: "github",
+	repository: "acme/shop",
+	number: 7,
+	url: "https://github.com/acme/shop/pull/7",
+	title: "Round cart totals per line",
+	base: "main",
+	method: "squash",
+};
 
 describe("AskDock (#1024)", () => {
 	it("marks what a command ask can reach beside the command: run, tinted warn", async () => {
@@ -140,19 +167,16 @@ describe("AskDock (#1024)", () => {
 			opt.click();
 		});
 
-		expect(mockAnswerMutate).toHaveBeenCalledWith(
-			{
-				id: THREAD,
-				askId: "ask-env",
-				answer: {
-					kind: "question",
-					answers: {
-						env: { options: ["prod"] },
-					},
+		expect(mockAnswerMutate).toHaveBeenCalledWith({
+			id: THREAD,
+			askId: "ask-env",
+			answer: {
+				kind: "question",
+				answers: {
+					env: { options: ["prod"] },
 				},
 			},
-			expect.anything(),
-		);
+		});
 	});
 
 	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
@@ -187,23 +211,20 @@ describe("AskDock (#1024)", () => {
 			);
 		});
 
-		expect(mockAnswerMutate).toHaveBeenCalledWith(
-			{
-				id: THREAD,
-				askId: "ask-key",
-				answer: {
-					kind: "question",
-					answers: {
-						env: { options: ["staging"] },
-					},
+		expect(mockAnswerMutate).toHaveBeenCalledWith({
+			id: THREAD,
+			askId: "ask-key",
+			answer: {
+				kind: "question",
+				answers: {
+					env: { options: ["staging"] },
 				},
 			},
-			expect.anything(),
-		);
+		});
 	});
 
 	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
-	it("approval Allow once sends approve decision with scope once", async () => {
+	it("approval Approve sends approve decision with scope once", async () => {
 		const ask = baseAsk({
 			askId: "ask-approval",
 			kind: "permission",
@@ -222,77 +243,20 @@ describe("AskDock (#1024)", () => {
 		});
 
 		const allowBtn = q("ask-dock-allow");
-		expect(allowBtn.textContent).toBe("Allow once Alt Y");
+		expect(allowBtn.textContent).toBe("Approve Alt Y");
 		await act(async () => {
 			allowBtn.click();
 		});
 
-		expect(mockAnswerMutate).toHaveBeenCalledWith(
-			{
-				id: THREAD,
-				askId: "ask-approval",
-				answer: {
-					kind: "permission",
-					decision: "approve",
-					scope: "once",
-				},
-			},
-			expect.anything(),
-		);
-	});
-
-	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
-	it("approval Deny with a reason too risky sends deny decision with reason", async () => {
-		const ask = baseAsk({
-			askId: "ask-deny-reason",
-			kind: "permission",
-			permission: {
-				toolKind: "execute",
-				options: [{ optionId: "d", name: "Deny", kind: "reject_once" }],
+		expect(mockAnswerMutate).toHaveBeenCalledWith({
+			id: THREAD,
+			askId: "ask-approval",
+			answer: {
+				kind: "permission",
+				decision: "approve",
+				scope: "once",
 			},
 		});
-
-		await act(async () => {
-			root.render(
-				<TooltipProvider>
-					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
-				</TooltipProvider>,
-			);
-		});
-
-		await act(async () => {
-			q("ask-dock-deny-reason").click();
-		});
-
-		const reasonInput = q<HTMLInputElement>("ask-dock-reason");
-		await act(async () => {
-			const set = Object.getOwnPropertyDescriptor(
-				HTMLInputElement.prototype,
-				"value",
-			)?.set;
-			set?.call(reasonInput, "too risky");
-			reasonInput.dispatchEvent(new Event("change", { bubbles: true }));
-		});
-
-		const form = reasonInput.closest("form");
-		await act(async () => {
-			form?.dispatchEvent(
-				new Event("submit", { bubbles: true, cancelable: true }),
-			);
-		});
-
-		expect(mockAnswerMutate).toHaveBeenCalledWith(
-			{
-				id: THREAD,
-				askId: "ask-deny-reason",
-				answer: {
-					kind: "permission",
-					decision: "deny",
-					reason: "too risky",
-				},
-			},
-			expect.anything(),
-		);
 	});
 
 	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
@@ -322,17 +286,14 @@ describe("AskDock (#1024)", () => {
 			denyBtn.click();
 		});
 
-		expect(mockAnswerMutate).toHaveBeenCalledWith(
-			{
-				id: THREAD,
-				askId: "ask-plan",
-				answer: {
-					kind: "permission",
-					decision: "deny",
-				},
+		expect(mockAnswerMutate).toHaveBeenCalledWith({
+			id: THREAD,
+			askId: "ask-plan",
+			answer: {
+				kind: "permission",
+				decision: "deny",
 			},
-			expect.anything(),
-		);
+		});
 	});
 
 	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
@@ -376,17 +337,14 @@ describe("AskDock (#1024)", () => {
 			);
 		});
 
-		expect(mockAnswerMutate).toHaveBeenCalledWith(
-			{
-				id: THREAD,
-				askId: "ask-input",
-				answer: {
-					kind: "input",
-					values: { channel: "#ops" },
-				},
+		expect(mockAnswerMutate).toHaveBeenCalledWith({
+			id: THREAD,
+			askId: "ask-input",
+			answer: {
+				kind: "input",
+				values: { channel: "#ops" },
 			},
-			expect.anything(),
-		);
+		});
 	});
 
 	const onlyAlways = (source: PendingAsk["source"]) =>
@@ -402,11 +360,11 @@ describe("AskDock (#1024)", () => {
 				],
 			},
 		});
-	const dock = async (ask: PendingAsk) => {
+	const dock = async (...asks: PendingAsk[]) => {
 		await act(async () => {
 			root.render(
 				<TooltipProvider>
-					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
+					<AskDock asks={asks} threadId={THREAD} agent="Claude Code" />
 				</TooltipProvider>,
 			);
 		});
@@ -418,6 +376,106 @@ describe("AskDock (#1024)", () => {
 			);
 		});
 	};
+
+	it("a permission offers no Skip and no reason field: the message box declines with words", async () => {
+		await dock(command("ask-1", "2026-11-11T10:00:00.000Z"));
+		expect(
+			[...q("ask-dock").querySelectorAll("button")].map((b) => b.textContent),
+		).toEqual(["", "Approve Alt Y", "Decline Alt N"]);
+	});
+
+	it("moves focus to the next card itself, never its button, as an answered one leaves", async () => {
+		const first = command("ask-1", "2026-11-11T10:00:00.000Z");
+		const second = command("ask-2", "2026-11-11T10:01:00.000Z");
+		await dock(first, second);
+		await act(async () => {
+			q("ask-dock-allow").focus();
+			q("ask-dock-allow").click();
+		});
+		await dock(second);
+		await act(async () => {
+			await new Promise((r) => setTimeout(r, 0));
+		});
+		expect(q("ask-dock").dataset.askId).toBe("ask-2");
+		expect(document.activeElement).toBe(q("ask-dock"));
+	});
+
+	it("folds to what waits: approvals, questions or requests", async () => {
+		const a = command("ask-1", "2026-11-11T10:00:00.000Z");
+		await dock(a);
+		await act(async () => q("ask-dock-reply").click());
+		expect(q("ask-dock-hidden").textContent).toBe("1 approval waitsShow");
+		await dock(a, { ...a, askId: "ask-2" });
+		expect(q("ask-dock-hidden").textContent).toBe("2 approvals waitShow");
+		await dock(a, baseAsk({ askId: "ask-2" }));
+		expect(q("ask-dock-hidden").textContent).toBe("2 requests waitShow");
+	});
+
+	it("shows a command once when the title only repeats it, beside the control that hides the card", async () => {
+		const asking = (title: string) => ({
+			...baseAsk({ askId: "ask-run", title }),
+			permission: {
+				toolKind: "execute" as const,
+				options: [],
+				command: "pnpm db:migrate --env staging",
+			},
+		});
+		await dock(asking("`pnpm db:migrate --env staging`"));
+		const card = q("ask-dock");
+		expect(q("ask-dock-title")).toBeNull();
+		expect(q("ask-dock-subject").textContent).toBe(
+			"pnpm db:migrate --env staging",
+		);
+		expect(card.textContent?.split("pnpm db:migrate")).toHaveLength(2);
+		expect(
+			q("ask-dock-subject")
+				.closest("header")
+				?.querySelector('[data-testid="ask-dock-reply"]'),
+		).not.toBeNull();
+		await dock(asking("Update the staging database"));
+		expect(q("ask-dock-title").textContent).toBe("Update the staging database");
+		expect(q("ask-dock-subject").textContent).toBe(
+			"pnpm db:migrate --env staging",
+		);
+	});
+
+	it("draws an ask that names its action as that action's card, and its buttons answer it", async () => {
+		await dock({
+			...command("ask-merge", "2026-11-11T10:00:00.000Z"),
+			source: { kind: "tool", tool: "pl_pr_merge", requestId: "ask-merge" },
+			permission: {
+				toolKind: "other",
+				options: [],
+				identity: "merge-7",
+				action: MERGE,
+			},
+		});
+		expect(q("ask-action-title").textContent).toBe(
+			"Round cart totals per line",
+		);
+		expect(q("ask-dock-title")).toBeNull();
+		expect(q("ask-dock-subject")).toBeNull();
+		expect(q("ask-dock-why")).toBeNull();
+		expect(q("ask-dock-allow").textContent).toBe("Squash and merge");
+		await act(async () => q("ask-dock-allow").click());
+		await act(async () => q("ask-dock-deny").click());
+		await press("KeyY");
+		await press("KeyN");
+		const answer = (decision: "approve" | "deny") => ({
+			id: THREAD,
+			askId: "ask-merge",
+			answer:
+				decision === "approve"
+					? { kind: "permission", decision, scope: "once" }
+					: { kind: "permission", decision },
+		});
+		expect(mockAnswerMutate.mock.calls.map((c) => c[0])).toEqual([
+			answer("approve"),
+			answer("deny"),
+			answer("approve"),
+			answer("deny"),
+		]);
+	});
 
 	it("an agent ask with only a standing allow offers no Allow once, and Alt+Y sends nothing (#1180)", async () => {
 		await dock(onlyAlways({ kind: "agent" }));
@@ -434,11 +492,11 @@ describe("AskDock (#1024)", () => {
 		]);
 	});
 
-	it("a PrismaLens tool ask keeps Allow once whatever options it lists (#1180)", async () => {
+	it("a PrismaLens tool ask keeps Approve whatever options it lists (#1180)", async () => {
 		await dock(
 			onlyAlways({ kind: "tool", tool: "pl_run", requestId: "ask-always" }),
 		);
-		expect(q("ask-dock-allow").textContent).toContain("Allow once");
+		expect(q("ask-dock-allow").textContent).toBe("Approve Alt Y");
 		await press("KeyY");
 		expect(mockAnswerMutate.mock.calls.map((c) => c[0])).toEqual([
 			{
@@ -539,7 +597,7 @@ describe("AskDock (#1024)", () => {
 	});
 
 	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
-	it("requiresHost: true on the host's own session shows the Allow once and Deny buttons, no host notice", async () => {
+	it("requiresHost: true on the host's own session shows the Approve and Decline buttons, no host notice", async () => {
 		mockOnHost = true;
 		const ask = baseAsk({
 			askId: "ask-host-owner",
@@ -563,8 +621,8 @@ describe("AskDock (#1024)", () => {
 		});
 
 		expect(container.querySelector('[data-testid="ask-dock-host"]')).toBeNull();
-		expect(q("ask-dock-allow").textContent).toContain("Allow");
-		expect(q("ask-dock-deny").textContent).toContain("Deny");
+		expect(q("ask-dock-allow").textContent).toBe("Approve Alt Y");
+		expect(q("ask-dock-deny").textContent).toBe("Decline Alt N");
 	});
 
 	// 90f8ff442 tightens ask dock pager to compact "1/3" format and adds hint tooltips.

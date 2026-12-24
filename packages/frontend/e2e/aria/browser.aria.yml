@@ -27,11 +27,9 @@
 - paragraph: Loading the page
 - region "Claude Code asks":
   - paragraph: Run a script on the page
-  - button "Reply instead"
+  - button "Fold for now"
   - 'img "Reach: Other action"'
   - code: "{ \"script\": \"() => [...document.querySelectorAll('.panel-title')].map((e) => e.textContent)\" }"
   - paragraph: Asked because the agent's own mode asks first.
-  - button "Allow once"
-  - button "Deny"
-  - button "Deny with a reason"
-  - button "Skip"
+  - button "Approve"
+  - button "Decline"

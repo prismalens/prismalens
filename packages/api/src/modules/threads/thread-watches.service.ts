@@ -4,23 +4,45 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import type { CreatePr } from "@prismalens/contracts";
-import { CRON_USER_QUIET_DAYS, type PullRequest } from "@prismalens/contracts";
+import {
+	CRON_USER_QUIET_DAYS,
+	isWorkflowLive,
+	type PrFinishInput,
+	type PullRequest,
+	RunWorkspaceSchema,
+} from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
 	EVENT_BUS,
 	type EventBus,
 } from "../../infrastructure/dispatch/event-bus.js";
-import type { PrUpdate, WatchesData } from "../gateway/tools/watches.js";
+import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { within } from "../../shared/utils/within.js";
+import type {
+	OpenPins,
+	PrUpdate,
+	WatchesData,
+} from "../gateway/tools/watches.js";
+import {
+	activeTurns,
+	completedTurn,
+	queueRevert,
+	revertCompleted,
+	undoFacts,
+} from "../investigations/turn-revert.js";
 import { WakesService } from "../wakes/wakes.service.js";
 import { GitActionsService } from "./git-actions.service.js";
 import { lastPersonMessageAt, personSilent } from "./person-clock.js";
+import { FACTS_MS, finishAction } from "./pr-ask.js";
 import {
 	PrSubscriptionsService,
 	type SubscribeInput,
 	type ToolAnswer,
 } from "./pr-subscriptions/pr-subscriptions.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
+import { readThreadContextSettings } from "./thread-context-settings.js";
+import { tryExclusive } from "./thread-gate.js";
 import { recordWatchEvent } from "./watch-events.js";
 
 export {
@@ -52,16 +74,123 @@ export class ThreadWatchesService implements WatchesData {
 	) {
 		return (await this.gitActions?.supported(id, repos)) ?? false;
 	}
-	async createPr(id: string, input: CreatePr, signal: AbortSignal) {
+	async toOpen(id: string, input: CreatePr) {
+		const open = (await this.gitActions?.toOpen(id, input)) ?? {
+			message: "Git actions unavailable.",
+		};
+		return "pins" in open
+			? open
+			: ({
+					error: "invalid_input",
+					message: open.message,
+					next: "Correct the problem and retry.",
+				} as const);
+	}
+	async createPr(
+		id: string,
+		input: CreatePr,
+		signal: AbortSignal,
+		approved?: OpenPins,
+	) {
 		if (!this.gitActions)
 			return { error: true, message: "Git actions unavailable." };
 		return this.gitActions.execute(
 			id,
-			{ ...input, action: "createPr" },
+			{
+				...input,
+				action: "createPr",
+				...(approved
+					? {
+							expectedHead: approved.commit,
+							expectedDestination: approved.destination,
+						}
+					: {}),
+			},
 			input.repository,
-			"agent",
+			approved ? "approved" : "agent",
 			signal,
 		);
+	}
+
+	async toUndo(id: string, turn?: number) {
+		const found = await completedTurn(id, turn);
+		if ("error" in found) return found;
+		const facts = await within(
+			FACTS_MS,
+			undoFacts(id, found.active.ws, found.turn),
+		);
+		return {
+			turn: found.turn,
+			action: { kind: "undo_turn" as const, ...facts },
+		};
+	}
+
+	async undoTurn(id: string, turn: number): Promise<ToolAnswer> {
+		if (activeTurns.has(id)) return queueRevert(id, turn);
+		const release = tryExclusive(id);
+		if (!release)
+			return {
+				error: "disabled",
+				message: "Another action is running on this thread.",
+				next: "Ask again once it ends.",
+			};
+		try {
+			const row = await this.prisma.investigation.findUnique({
+				where: { id },
+				select: { status: true, workspace: true },
+			});
+			const ws = RunWorkspaceSchema.safeParse(
+				safeParseJsonObject(row?.workspace ?? null),
+			).data;
+			const undone =
+				row &&
+				ws &&
+				(await revertCompleted(id, ws, turn, isWorkflowLive(row.status)));
+			if (!undone)
+				return {
+					error: "not_found",
+					message: "Unknown or incomplete turn.",
+					next: "Choose a completed turn in this thread.",
+				};
+			await this.record(id, { kind: "turn_reverted", ...undone });
+			const { result } = undone;
+			return result.state === "refused"
+				? {
+						error: "disabled",
+						message: `Turn ${turn} was not undone (${result.block ?? result.reason}).`,
+						next: "Open Changes in the thread.",
+					}
+				: {
+						value: {
+							turn,
+							message: `turn ${turn} is undone in ${result.paths.length} file${result.paths.length === 1 ? "" : "s"}.`,
+						},
+					};
+		} finally {
+			release();
+		}
+	}
+
+	async toFinish(id: string, input: Omit<PrFinishInput, "id">) {
+		const { prId } = input;
+		const follows = (await readThreadContextSettings(this.prisma)).prStatus;
+		const now = follows
+			? await within(FACTS_MS, this.prs.refreshOne(id, prId))
+			: null;
+		const pr = now ?? (await this.prs.one(id, prId));
+		if (!pr)
+			return {
+				error: "not_found",
+				message: "Pull request not found.",
+				next: "Link it with pl_pr_link.",
+			} as const;
+		// After the refresh: files are kept by the commit it stored.
+		const files = follows
+			? await within(FACTS_MS, this.prs.files(id, prId))
+			: null;
+		return {
+			action: finishAction(pr, input, { live: !!now && !now.stale, files }),
+		};
 	}
 
 	async wakeup(

@@ -32,7 +32,7 @@ describe("gateway tool registry coverage (#1125)", () => {
 		expect(sortedServed).toEqual(sortedRegistry);
 	});
 
-	it("every registered tool matches PL_TOOLS title, describe, and access", () => {
+	it("every registered tool matches PL_TOOLS title, describe, access and rule", () => {
 		const registeredTools = [
 			...gatewayTools(NO_DATA),
 			...browserTools(STUB_BROWSER_DATA),
@@ -45,6 +45,21 @@ describe("gateway tool registry coverage (#1125)", () => {
 				expected.describe,
 			);
 			expect(tool.effect, `${tool.name} effect`).toBe(expected.access);
+			expect(tool.rule, `${tool.name} rule`).toBe(expected.rule);
 		}
+	});
+
+	it("a tool that follows the thread's level says what it asks and how it ended, and no other tool claims to ask", () => {
+		const tools = [...gatewayTools(NO_DATA), ...browserTools(STUB_BROWSER_DATA)];
+		const level = tools.filter((t) => t.rule === "level");
+		expect(level.map((t) => t.name).sort()).toEqual(["pl_pr_create", "pl_pr_finish", "pl_turn_revert"]);
+		for (const t of level) expect([typeof t.askFirst, typeof t.done, t.runsCode], t.name).toEqual(["function", "function", undefined]);
+		expect(tools.filter((t) => t.askFirst && t.rule !== "level")).toEqual([]);
+	});
+
+	it("only a tool left to the agent's own prompt is kept out of the calls PrismaLens allows for it", () => {
+		const tools = [...gatewayTools(NO_DATA), ...browserTools(STUB_BROWSER_DATA)];
+		const left = (names: { name: string }[]) => names.map((t) => t.name).sort();
+		expect(left(tools.filter((t) => t.runsCode))).toEqual(left(tools.filter((t) => t.rule === "agent")));
 	});
 });

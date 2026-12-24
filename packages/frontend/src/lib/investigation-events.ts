@@ -1356,7 +1356,9 @@ export function deriveTranscript(
 					break;
 				}
 				const env =
-					authorOf(event) === "system" ? deliveryEnvelope(event.text) : null;
+					authorOf(event) === "system"
+						? deliveryEnvelope(event.text, event.origin?.about)
+						: null;
 				if (env?.from === "outcome") {
 					closeGroup();
 					items.push({

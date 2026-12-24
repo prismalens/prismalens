@@ -6,7 +6,12 @@ import {
 	ProtocolErrorCode,
 	Server,
 } from "@modelcontextprotocol/server";
-import { executeTool, type HarnessCall, type RunView } from "./registry.js";
+import {
+	executeTool,
+	type HarnessCall,
+	type LevelGate,
+	type RunView,
+} from "./registry.js";
 import { resolveCall } from "./search.js";
 import { annotationsFor, inputSchemaOf } from "./tool.js";
 
@@ -18,6 +23,8 @@ export interface RunServerOptions {
 	secrets?: readonly string[];
 	/** Every call the run executed, as it will be recorded. */
 	onCall?: (call: HarnessCall) => void;
+	/** Decides a call to a tool that follows the thread's permission level. */
+	byLevel?: LevelGate;
 	/** A line appended to a tool's result for the agent only, such as its started threads' status. */
 	note?: (tool: string) => Promise<string | null>;
 }
@@ -49,6 +56,7 @@ export function harnessMcpServer(o: RunServerOptions): Server {
 			runId: o.runId,
 			signal: ctx.mcpReq.signal,
 			...(o.secrets ? { secrets: o.secrets } : {}),
+			...(o.byLevel ? { byLevel: o.byLevel } : {}),
 		});
 		const { images, ...record } = call;
 		const recorded =

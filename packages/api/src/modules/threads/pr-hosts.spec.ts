@@ -106,6 +106,18 @@ describe("readGithub against a recorded pull (cli/cli#14927)", () => {
 		},
 	);
 
+	it.each([
+		[4, 4],
+		[undefined, undefined],
+		["4", undefined],
+	])("a pull whose commits field is %j counts %j", async (commits, counted) => {
+		const host = fakeHost({
+			...githubRoutes(),
+			[`${GH}/pulls/14927`]: { body: { ...(hostFixture("github-pull") as object), commits } },
+		});
+		expect((await readGithub(req(host.impl), "cli/cli", 14927, {})).detail.commits).toBe(counted);
+	});
+
 	it("reuses each answer on a 304 when it sends the ETag it got", async () => {
 		const host = fakeHost(githubRoutes());
 		const cache: EtagCache = {};

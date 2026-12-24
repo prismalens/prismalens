@@ -9,7 +9,9 @@ import { Injectable, Optional } from "@nestjs/common";
 import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
+	AccessLevelSchema,
 	type Artifact,
+	type AskWhy,
 	isWorkflowLive,
 	RunUsageSchema,
 	type RunWorkspace,
@@ -21,17 +23,22 @@ import {
 	type GatewayCall,
 	type GatewayCallCount,
 	type GatewayEntry,
+	levelVerdict,
 } from "@prismalens/engine";
 import {
+	type AskedCall,
 	autoAllowed,
 	fail,
 	type HarnessScope,
 	type HarnessTool,
 	harnessMcpServer,
 	harnessPromptLine,
+	isFailure,
+	type LevelGate,
 	type RunView,
 	runView,
 	servedTo,
+	type ToolOutcome,
 } from "@prismalens/integrations/harness";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
@@ -198,6 +205,10 @@ export function quietly<T>(make: () => T): T {
 
 interface RunState {
 	turnSignal?: AbortSignal;
+	/** False for a run nobody can answer. */
+	attended?: boolean;
+	/** Every ask waits for a person, at Full access too. */
+	waitForAsks?: boolean;
 	connected: boolean;
 	waiters: Set<(ok: boolean) => void>;
 	calls: Map<string, GatewayCallCount>;
@@ -219,10 +230,24 @@ interface RunState {
 
 const NO_TOOLS: RunView = { direct: [], deferred: [] };
 
+/** A call the thread's level asks about, held to what the card says. */
+export interface AskUserCall {
+	runId: string;
+	tool: string;
+	args: LevelArgs;
+	why: AskWhy;
+}
+export interface LevelArgs {
+	input: Record<string, unknown>;
+	asked: AskedCall;
+}
+
 /** The thread tree as the gateway reaches it; bound by the tree module, which depends on this one. */
 export interface TreePort {
 	tree: ThreadTreeData;
 	proposals: ProposalsData;
+	/** Opens the approval card for a call the thread's level asks about, and answers at once. */
+	askUser(call: AskUserCall): Promise<ToolOutcome>;
 	/** "Agents may start threads" is Never: the act tools leave the run's view. */
 	actsOff(): Promise<boolean>;
 	/** One line on the threads this run started whose state it has not read, or null. */
@@ -260,6 +285,11 @@ const NO_SUBSCRIPTIONS = {
 	message: "PrismaLens cannot follow a pull request here.",
 	next: "Carry on without a subscription.",
 } as const;
+const NO_ACTIONS = {
+	error: "disabled",
+	message: "Git actions unavailable.",
+	next: "Continue without it.",
+} as const;
 
 @Injectable()
 export class GatewayService {
@@ -283,6 +313,7 @@ export class GatewayService {
 					view: this.runs.get(runId)?.view ?? NO_TOOLS,
 					version: this.version,
 					onCall: (call) => this.called(runId, call),
+					byLevel: this.byLevel,
 					// Every thread tool's result carries what changed in the threads this run started.
 					note: async (tool) =>
 						tool.startsWith("pl_thread_") && this.treePort
@@ -326,6 +357,82 @@ export class GatewayService {
 		this.treePort = port;
 	}
 
+	/**
+	 * Runs a call to a `rule: "level"` tool, asks the user first, or refuses it, by the level the thread
+	 * holds now, the same for every agent. No stored level asks.
+	 */
+	private readonly byLevel: LevelGate = async (tool, input, ctx) => {
+		const row = await this.prisma.investigation.findUnique({
+			where: { id: ctx.runId },
+			select: { accessLevel: true },
+		});
+		if (!row)
+			return fail(
+				"run_ended",
+				"This thread is gone.",
+				"Stop; nothing more can be done here.",
+			);
+		const level =
+			AccessLevelSchema.safeParse(row.accessLevel).data ?? "supervised";
+		const state = this.runs.get(ctx.runId);
+		// Before "nobody is there": Full access has nothing to wait for, unless the run waits for a person.
+		if (level === "full-access" && !state?.waitForAsks)
+			return tool.run(input, ctx);
+		const answer = levelVerdict(
+			{
+				level,
+				reviewer: null,
+				unattended: state?.attended === false,
+				waitForAsks: state?.waitForAsks,
+			},
+			{},
+		);
+		if (answer.verdict === "allow") return tool.run(input, ctx);
+		if (answer.verdict === "refuse")
+			return fail(
+				"disabled",
+				`${tool.title} needs the user's approval at this thread's permission level, and nobody is watching this run.`,
+				"Leave it undone and say so in your answer.",
+			);
+		if (!this.treePort)
+			return fail(
+				"disabled",
+				"Approvals cannot open in this PrismaLens, so nothing that needs one can run.",
+				"Continue without it.",
+			);
+		const asked = (await tool.askFirst?.(input, ctx)) ?? {
+			title: tool.title,
+			detail: JSON.stringify(input),
+		};
+		if (isFailure(asked)) return asked;
+		return this.treePort.askUser({
+			runId: ctx.runId,
+			tool: tool.name,
+			args: { input, asked },
+			why: answer.why,
+		});
+	};
+
+	/** Runs a call the user allowed, held to what they were asked; its turn may have ended since. */
+	async runAllowed(
+		tool: HarnessTool,
+		runId: string,
+		{ input, asked }: LevelArgs,
+	): Promise<ToolOutcome> {
+		const parsed = tool.input.safeParse(input);
+		if (!parsed.success)
+			return fail(
+				"invalid_input",
+				`${tool.name} changed since the user was asked.`,
+				"Call it again.",
+			);
+		return tool.run(parsed.data, {
+			runId,
+			signal: new AbortController().signal,
+			approved: asked.pins ?? {},
+		});
+	}
+
 	/** The run's gateway entry, or null when the api is not listening on a reachable address. */
 	async lease(
 		runId: string,
@@ -347,6 +454,8 @@ export class GatewayService {
 		const token = this.tokens.mint(runId);
 		const state: RunState = {
 			turnSignal,
+			attended: scope.attended,
+			waitForAsks: scope.waitForAsks,
 			connected: false,
 			waiters: new Set(),
 			calls: new Map(),
@@ -622,11 +731,20 @@ export class GatewayService {
 					id,
 					turn,
 				),
-			createPr: async (id, input, signal) =>
+			toOpen: async (id, input) =>
+				(await this.watches()?.toOpen?.(id, input)) ?? NO_ACTIONS,
+			toFinish: async (id, prId) =>
+				(await this.watches()?.toFinish?.(id, prId)) ?? NO_ACTIONS,
+			toUndo: async (id, turn) =>
+				(await this.watches()?.toUndo?.(id, turn)) ?? NO_ACTIONS,
+			undoTurn: async (id, turn) =>
+				(await this.watches()?.undoTurn?.(id, turn)) ?? NO_ACTIONS,
+			createPr: async (id, input, signal, approved) =>
 				(await this.watches()?.createPr?.(
 					id,
 					input,
 					AbortSignal.any([signal, this.runs.get(id)?.turnSignal ?? signal]),
+					...(approved ? [approved] : []),
 				)) ?? {
 					error: true,
 					message: "Git actions unavailable.",
