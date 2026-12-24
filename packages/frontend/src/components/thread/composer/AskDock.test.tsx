@@ -739,9 +739,7 @@ describe("Decided for you (#1101)", () => {
 			container
 				.querySelector('[data-testid="decided-row"] [data-mark="decided"]')
 				?.getAttribute("aria-label"),
-		).toBe(
-			"Decided for you: Blocked: an alert started this run and nobody was there",
-		);
+		).toBe("Decided for you: Blocked: nobody was watching this run");
 	});
 
 	it("draws nothing when no call was decided for you", async () => {

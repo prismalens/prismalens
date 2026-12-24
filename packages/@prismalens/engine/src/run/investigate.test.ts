@@ -4,10 +4,12 @@
 import { runFileAgent } from "../../../agent-host/src/__fixtures__/run-file-agent.js";
 import {
 	chmodSync,
+	mkdirSync,
 	existsSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -458,7 +460,8 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(kinds.at(-1)).toBe("branch_done");
 		expect(events.find((e) => e.kind === "session_opened")).toMatchObject({ harness: "opencode" });
 		const read = events.flatMap((e) => (e.kind === "tool_result" ? [e.result] : [])).find((r) => r.toolCallId === "t1");
-		expect(read).toMatchObject({ ok: true, preview: cwd });
+		// The agent prints its own cwd, which macOS resolves from /var to /private/var.
+		expect(read).toMatchObject({ ok: true, preview: realpathSync(cwd) });
 		const results = events.filter((e) => e.kind === "tool_result");
 		expect(results.map((r) => (r.kind === "tool_result" ? r.result.ok : null))).toEqual([true, true]);
 		const decisions = readFileSync(join(runDir, "transcript.jsonl"), "utf8")
@@ -4212,5 +4215,202 @@ describe("a managed Codex copy with helper directories", () => {
 			},
 		});
 		expect(asked).toEqual([entry]);
+	});
+});
+
+describe("Claude Code's tool servers over stdin", () => {
+	/** A `claude` whose `--version` runs `line`. */
+	const claude = (line: string) => {
+		const file = join(tmp("claude"), process.platform === "win32" ? "claude.cmd" : "claude");
+		writeFileSync(file, process.platform === "win32" ? `@${line}\r\n` : `#!/bin/sh\n${line}\n`);
+		chmodSync(file, 0o755);
+		return file;
+	};
+	const claudeRow = () => {
+		const { facts, sessionMeta } = HARNESS_REGISTRY["claude-code"];
+		return { ...opts("ok").descriptor, companionBinary: "claude", facts, sessionMeta };
+	};
+	const shared = {
+		servers: [{ name: "pl-docs", command: "/bin/docs", args: [], env: [{ name: "TOKEN", value: "tok-0123456789abcdef" }] }],
+		hidden: ["tok-0123456789abcdef"],
+		revision: "r1",
+		instructions: null,
+		fingerprint: "f1",
+		profile: "own" as const,
+	};
+	const run = async (extra: Parameters<typeof collect>[1], mode = "ok", method = "session/new") => {
+		const { runDir, events } = await collect(mode, {
+			harness: "claude-code",
+			descriptor: claudeRow(),
+			shared,
+			env: { ...process.env, FAKE_ACP_MODE: mode, FAKE_LOAD_SESSION: "1", FAKE_MODES: "default=Manual" },
+			...extra,
+		});
+		const opened = readFileSync(join(runDir, "transcript.jsonl"), "utf8")
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l) as { d: string; m: string })
+			.filter((e) => e.d === "out")
+			.map((e) => JSON.parse(e.m) as { method?: string; params?: { mcpServers?: { name: string }[]; _meta?: any } })
+			.find((m) => m.method === method);
+		return {
+			last: events.at(-1)?.kind,
+			servers: opened?.params?.mcpServers?.map((s) => s.name),
+			options: opened?.params?._meta?.claudeCode?.options as Record<string, unknown> | undefined,
+		};
+	};
+	const managed = (version: string) => ({
+		launch: {
+			command: process.execPath,
+			args: [FAKE],
+			env: {},
+			shipped: true,
+			source: "managed" as const,
+			version,
+			adapter: { source: "bundled" as const, version: null },
+			// Exits 1, so only the managed copy's recorded version can answer.
+			companionPath: claude("exit 1"),
+		},
+	});
+
+	it.each(["2.1.326", "2.1.327", "2.2.0", "3.0.0"])("a person's own Claude Code %s gets them over stdin", async (version) => {
+		const got = await run({ binaryPath: claude(`echo ${version} (Claude Code)`.replace(/[()]/g, process.platform === "win32" ? "$&" : "\\$&")) });
+		expect(got.last).toBe("branch_done");
+		expect(got.servers).toEqual(["pl-docs"]);
+		expect(got.options?.mcpServersDelivery).toBe("initialize");
+		expect(got.options?.settingSources).toEqual(["user", "project", "local"]);
+	});
+
+	it.each([
+		["2.1.325", "echo 2.1.325"],
+		["2.0.999", "echo 2.0.999"],
+		["a beta of the first version", "echo 2.1.326-beta.1"],
+		["a version nobody can read", "echo hello"],
+		["a version check that fails", "exit 1"],
+	])("%s opens its session without the option", async (_name, line) => {
+		const got = await run({ binaryPath: claude(line) });
+		expect(got.last).toBe("branch_done");
+		expect(got.servers).toEqual(["pl-docs"]);
+		expect(got.options?.settingSources).toEqual(["user", "project", "local"]);
+		expect(got.options).not.toHaveProperty("mcpServersDelivery");
+	});
+
+	it("the managed copy goes by its recorded version", async () => {
+		expect((await run(managed("2.1.329"))).options?.mcpServersDelivery).toBe("initialize");
+		const old = await run(managed("2.1.325"));
+		expect(old.servers).toEqual(["pl-docs"]);
+		expect(old.options).not.toHaveProperty("mcpServersDelivery");
+	});
+
+	it("a reopened session, an unattended run and a clean profile get them over stdin too", async () => {
+		const reopened = await run(
+			{ ...managed("2.1.329"), resume: { sessionId: "ses_old", text: "go on", mode: "queue", heads: [] } },
+			"continue",
+			"session/load",
+		);
+		expect(reopened.servers).toEqual(["pl-docs"]);
+		expect(reopened.options?.mcpServersDelivery).toBe("initialize");
+		const unattended = await run({ ...managed("2.1.329"), unattended: true });
+		expect(unattended.servers).toEqual(["pl-docs"]);
+		expect(unattended.options?.mcpServersDelivery).toBe("initialize");
+		const clean = await run({ ...managed("2.1.329"), cleanProfile: { mcp: [] } });
+		expect(clean.servers).toEqual(["pl-docs"]);
+		expect(clean.options?.mcpServersDelivery).toBe("initialize");
+		expect(clean.options?.settingSources).toEqual(["project", "local"]);
+	});
+
+	it("an agent whose row has no such fact gets no option, whatever its version", async () => {
+		const got = await run({ ...managed("2.1.329"), descriptor: { ...claudeRow(), facts: HARNESS_REGISTRY.codex.facts } });
+		expect(got.servers).toEqual(["pl-docs"]);
+		expect(got.options).not.toHaveProperty("mcpServersDelivery");
+	});
+});
+
+describe("the sub-agent stop choice", () => {
+	it.each([
+		["finish", true],
+		["stop", false],
+		[undefined, false],
+	] as const)("%s reaches Claude Code's session as perTaskStopAffordance %s", async (onStop, expected) => {
+		const { runDir } = await collect("ok", {
+			harness: "claude-code",
+			descriptor: { ...opts("ok").descriptor, sessionMeta: HARNESS_REGISTRY["claude-code"].sessionMeta },
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODES: "default=Manual" },
+			subagentLimits: { ...(onStop ? { onStop } : {}) },
+		});
+		const opened = readFileSync(join(runDir, "transcript.jsonl"), "utf8")
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l) as { d: string; m: string })
+			.filter((e) => e.d === "out")
+			.map((e) => JSON.parse(e.m) as { method?: string; params?: { _meta?: any } })
+			.find((m) => m.method === "session/new");
+		expect(opened?.params?._meta?.claudeCode?.options?.perTaskStopAffordance).toBe(expected);
+	});
+});
+
+describe("the person's own entries for PrismaLens's outside address", () => {
+	const ADDRESS = "http://localhost:6474/mcp";
+	const URL = "http://127.0.0.1:6474/mcp";
+
+	/** A home whose Claude Code and Codex configs each name the outside address once. */
+	function configured() {
+		const home = tmp("outside-home");
+		const claude = join(home, "claude");
+		const codex = join(home, "codex");
+		mkdirSync(claude);
+		mkdirSync(codex);
+		writeFileSync(join(claude, ".claude.json"), JSON.stringify({ mcpServers: { mine: { type: "http", url: URL } } }));
+		writeFileSync(join(codex, "config.toml"), `[mcp_servers.mine]\nurl = "${URL}"\n`);
+		return { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, PATH: process.env.PATH };
+	}
+
+	it.each(["claude-code", "codex"] as const)("with no outside address, %s's launch is the one without the option", (harness) => {
+		const base = { harness, cwd: tmp("clone"), runDir: tmp("run"), hostEnv: configured() };
+		const without = prepareRunEnv(base);
+		expect(prepareRunEnv({ ...base, outsideAddresses: [] })).toStrictEqual(without);
+		expect(prepareRunEnv({ ...base, outsideAddresses: undefined })).toStrictEqual(without);
+	});
+
+	it("denies the entry's address in Claude Code's session meta", () => {
+		const got = prepareRunEnv({ harness: "claude-code", cwd: tmp("clone"), runDir: tmp("run"), hostEnv: configured(), outsideAddresses: [ADDRESS] });
+		expect((got.sessionMeta as any)?.claudeCode?.options?.settings?.deniedMcpServers).toEqual([{ serverUrl: URL }]);
+	});
+
+	it("turns the entry off in Codex's env", () => {
+		const got = prepareRunEnv({ harness: "codex", cwd: tmp("clone"), runDir: tmp("run"), hostEnv: configured(), outsideAddresses: [ADDRESS] });
+		expect(JSON.parse(got.env.CODEX_CONFIG ?? "null")?.mcp_servers).toEqual({ mine: { url: URL, enabled: false } });
+	});
+
+	/** The `_meta` a Claude Code run sends in `session/new`. */
+	async function sent(extra: Parameters<typeof collect>[1], env: Record<string, string>) {
+		const { runDir } = await collect("ok", {
+			harness: "claude-code",
+			descriptor: { ...opts("ok").descriptor, facts: HARNESS_REGISTRY["claude-code"].facts, sessionMeta: HARNESS_REGISTRY["claude-code"].sessionMeta },
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODES: "default=Manual", ...env },
+			outsideAddresses: [ADDRESS],
+			...extra,
+		});
+		return readFileSync(join(runDir, "transcript.jsonl"), "utf8")
+			.split("\n")
+			.filter(Boolean)
+			.map((l) => JSON.parse(l) as { d: string; m: string })
+			.filter((e) => e.d === "out")
+			.map((e) => JSON.parse(e.m) as { method?: string; params?: any })
+			.find((m) => m.method === "session/new")?.params?._meta?.claudeCode?.options;
+	}
+
+	it("a run sends the denied entry beside the row's own session options", async () => {
+		const options = await sent({}, { CLAUDE_CONFIG_DIR: configured().CLAUDE_CONFIG_DIR });
+		expect(options?.settings?.deniedMcpServers).toEqual([{ serverUrl: URL }]);
+		expect(options?.settingSources).toEqual(["user", "project", "local"]);
+		expect(options?.disallowedTools).toEqual(["EnterPlanMode", "ExitPlanMode"]);
+	});
+
+	it("a run with roots reads the project config of the roots' folder", async () => {
+		const project = tmp("project");
+		writeFileSync(join(project, ".mcp.json"), JSON.stringify({ mcpServers: { theirs: { type: "http", url: URL } } }));
+		const options = await sent({ roots: { cwd: project, additional: [] } }, { CLAUDE_CONFIG_DIR: tmp("claude-empty") });
+		expect(options?.settings?.deniedMcpServers).toEqual([{ serverUrl: URL }]);
 	});
 });

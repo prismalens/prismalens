@@ -121,6 +121,7 @@ import {
 	snapshotTurn,
 	warmSnapshots,
 } from "../../modules/investigations/worktree-scopes.js";
+import { outsideAddresses } from "../../modules/tool-clients/outside-ports.js";
 import { RUN_WARNING, recordRunWarning } from "../../run-warning.js";
 import {
 	CheckoutUnreadable,
@@ -133,6 +134,8 @@ import { checkoutStatus, readGit } from "./checkout-status.js";
 import { isCanonical } from "./folder-lock.js";
 import {
 	clearReceipt,
+	type Receipt,
+	readReceipt,
 	recordLeftovers,
 	stampOf,
 	watchReceipt,
@@ -840,7 +843,7 @@ async function reopenWorkspace(
 	// Nothing is made again in silence: the person, or the unattended run's reader, is told first.
 	const { gone, unreachable } = await missingWorktrees(
 		recorded,
-		(await ports.keptWorktrees?.(id)) ?? [],
+		async () => (await ports.keptWorktrees?.(id)) ?? [],
 	);
 	if (unreachable.length) {
 		const reason = unreachableReason(unreachable);
@@ -1715,8 +1718,10 @@ function runOptionsOf(runtime: AgentRuntime, data: InvestigationJobData) {
 	const policy = runtime.policy ?? prismalensLaunchPolicy();
 	const startedBy = startedByOf(data);
 	const github = githubFor(startedBy, runtime.unattendedGithub === true);
+	const outside = outsideAddresses();
 	return {
 		env: runtime.env,
+		...(outside.length > 0 ? { outsideAddresses: outside } : {}),
 		// R41: a schedule's run gets no GitHub token unless the host allows it (#1020).
 		policy: {
 			...policy,
@@ -3188,6 +3193,11 @@ function failureResult(
 /** Each run dir's tree watch, stopped when its receipt is dropped. */
 const receiptWatches = new Map<string, () => void>();
 
+/** What was recorded of every agent this app has running, for telling their processes from others. */
+export function liveReceipts(): Receipt[] {
+	return [...receiptWatches.keys()].flatMap((dir) => readReceipt(dir) ?? []);
+}
+
 function keepReceipt(runDir: string, pid: number | undefined): void {
 	if (!pid) return;
 	try {
@@ -3240,7 +3250,7 @@ async function deletedWorktrees(
 	try {
 		const ws = ports.keptWorktrees && (await recordedWorkspace(ports, runId));
 		if (!ws) return [];
-		const kept = (await ports.keptWorktrees?.(runId)) ?? [];
+		const kept = async () => (await ports.keptWorktrees?.(runId)) ?? [];
 		return (await missingWorktrees(ws, kept)).gone;
 	} catch (e) {
 		logger.warn("Could not look for the thread's worktrees", e);

@@ -79,6 +79,11 @@ export const homeTree = {
 	/** `H/state/runs[/<id>]`: the run's agent config, home, gh and harness receipts. */
 	stateRuns: (id?: string, home = ensureAppDataDir()): string =>
 		join(home, "state", "runs", id ?? ""),
+	/** `H/state/ended-sign-ins.json`: connected apps' sign-ins that ended, apart from `H/data` so putting that back keeps it. */
+	endedSignIns: (): string => {
+		mkdirSync(at("state"), { recursive: true });
+		return at("state", "ended-sign-ins.json");
+	},
 	/** `H/data/snapshots`: git snapshot stores, one folder per run. */
 	snapshots: (): string => at("data", "snapshots"),
 	/** `H/data/browser/web/<instanceId>`: the built-in browser's Playwright profile. */

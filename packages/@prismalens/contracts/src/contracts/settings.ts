@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Settings route contracts
- * LLM configuration, investigation policies, and danger zone operations
- */
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
 	AgentLoadoutInputSchema,
@@ -50,6 +45,11 @@ import {
 	SetToolServerAgentsInputSchema,
 	ToolServerDefinitionInputSchema,
 } from "../schemas/tool-server.js";
+/**
+ * Settings route contracts
+ * LLM configuration, investigation policies, and danger zone operations
+ */
+import { HOST_BROWSER_ONLY, oc } from "./access.js";
 
 export const settingsContract = {
 	/**
@@ -76,6 +76,7 @@ export const settingsContract = {
 				summary: "Run the doctor checks on this machine",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner", refusal: "Only the owner can run diagnostics." })
 			.output(DiagnosticsSchema),
 		/**
 		 * Write `mark` to the log file and answer once the file holds it: whatever was
@@ -89,6 +90,7 @@ export const settingsContract = {
 				summary: "Write a mark to the log and wait until it is on disk",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner", refusal: "Only the owner can mark the log." })
 			.input(z.object({ mark: z.string().regex(/^[\w-]{1,64}$/) }))
 			.output(z.object({ written: z.literal(true) })),
 		/**
@@ -102,6 +104,7 @@ export const settingsContract = {
 				summary: "Open the workspace folder in the file manager",
 				tags: ["settings"],
 			})
+			.meta(HOST_BROWSER_ONLY)
 			.output(z.object({ opened: z.boolean() })),
 	},
 
@@ -118,6 +121,10 @@ export const settingsContract = {
 				summary: "Check for a newer release now",
 				tags: ["settings"],
 			})
+			.meta({
+				access: "owner",
+				refusal: "Only the owner can check for updates.",
+			})
 			.output(AboutSchema),
 		/**
 		 * Install the offered release into the installer's runtime folder and restart. Host only, idle only.
@@ -131,6 +138,10 @@ export const settingsContract = {
 				summary: "Install the newer release and restart",
 				tags: ["settings"],
 			})
+			.meta({
+				access: "owner",
+				refusal: "Only the owner can install an update.",
+			})
 			.input(InstallUpdateInputSchema)
 			.output(UpdateInstallStatusSchema),
 		/**
@@ -143,6 +154,10 @@ export const settingsContract = {
 				path: "/settings/update/install/cancel",
 				summary: "Take back an install waiting for the running turns",
 				tags: ["settings"],
+			})
+			.meta({
+				access: "owner",
+				refusal: "Only the owner can install an update.",
 			})
 			.output(UpdateInstallStatusSchema),
 		/**
@@ -168,6 +183,10 @@ export const settingsContract = {
 				summary: "Stop new work and say whether a run is live",
 				tags: ["settings"],
 			})
+			.meta({
+				access: "owner",
+				refusal: "Only the owner's app can ask before quitting.",
+			})
 			.output(QuitCheckSchema),
 		/**
 		 * Check for updates, and what to do when one is ready. Host only.
@@ -180,6 +199,7 @@ export const settingsContract = {
 				summary: "Set the update preferences",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner", refusal: "Only the owner can change updates." })
 			.input(UpdatePrefsSchema)
 			.output(AboutSchema),
 	},
@@ -209,13 +229,17 @@ export const settingsContract = {
 				summary: "Turn usage telemetry on or off",
 				tags: ["settings"],
 			})
+			.meta({
+				access: "owner",
+				refusal: "Only the owner can change usage data.",
+			})
 			.input(UpdateTelemetrySettingsSchema)
 			.output(TelemetrySettingsSchema),
 	},
 
 	danger: {
 		/**
-		 * Reset all data (alerts, incidents, investigations)
+		 * Reset all data (threads and their runs)
 		 * POST /settings/danger/reset-data
 		 */
 		resetData: oc
@@ -225,6 +249,7 @@ export const settingsContract = {
 				summary: "Reset all data (keeps services and settings)",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner", refusal: "Only the owner can reset data." })
 			.input(ResetDataInputSchema)
 			.output(DangerOperationResultSchema),
 
@@ -238,6 +263,10 @@ export const settingsContract = {
 				path: "/settings/danger/factory-reset",
 				summary: "Factory reset - delete all data and return to setup",
 				tags: ["settings"],
+			})
+			.meta({
+				access: "owner",
+				refusal: "Only the owner can reset PrismaLens.",
 			})
 			.input(FactoryResetInputSchema)
 			.output(DangerOperationResultSchema),
@@ -255,6 +284,8 @@ export const settingsContract = {
 				summary: "Get detected harnesses and the selection verdict",
 				tags: ["settings"],
 			})
+			// Keeps the check it ran.
+			.meta({ access: "view" })
 			.input(z.object({}))
 			.output(HarnessesResponseSchema),
 		/**
@@ -281,6 +312,7 @@ export const settingsContract = {
 				summary: "Persist the harness choice and model",
 				tags: ["settings"],
 			})
+			.meta({ access: "operate" })
 			.input(UpdateHarnessSettingsSchema)
 			.output(HarnessSettingsSchema),
 		/**
@@ -296,6 +328,7 @@ export const settingsContract = {
 					"Probe one harness with an ACP handshake (initialize + session/new, no prompt turn)",
 				tags: ["settings"],
 			})
+			.meta({ access: "operate" })
 			.input(CheckHarnessInputSchema)
 			.output(HarnessProbeResultSchema),
 
@@ -310,6 +343,7 @@ export const settingsContract = {
 				summary: "Check every installed agent whose check runs isolated",
 				tags: ["settings"],
 			})
+			.meta({ access: "operate" })
 			.output(z.array(HarnessProbeResultSchema)),
 
 		/**
@@ -323,6 +357,7 @@ export const settingsContract = {
 				summary: "Create an isolated agent instance with its own config home",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner" })
 			.input(CreateAgentInstanceInputSchema)
 			.output(AgentInstanceSchema),
 	},
@@ -356,6 +391,10 @@ export const settingsContract = {
 				summary: "Change the pull request status and editor settings",
 				tags: ["settings"],
 			})
+			.meta({
+				access: "owner",
+				refusal: "Only the owner can change these settings.",
+			})
 			.input(ThreadContextSettingsSchema)
 			.output(ThreadContextSettingsSchema),
 	},
@@ -377,6 +416,7 @@ export const settingsContract = {
 				summary: "Replace the keyboard remaps",
 				tags: ["settings"],
 			})
+			.meta({ access: "operate" })
 			.input(ShortcutRemapsSchema)
 			.output(ShortcutRemapsSchema),
 	},
@@ -399,6 +439,7 @@ export const settingsContract = {
 					"Replace the person's settings that follow them across devices",
 				tags: ["settings"],
 			})
+			.meta({ access: "view" })
 			.input(PersonSettingsSchema)
 			.output(PersonSettingsSchema),
 	},
@@ -411,6 +452,7 @@ export const settingsContract = {
 				summary: "Pick the agents one shared MCP server goes to",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner" })
 			.input(SetToolServerAgentsInputSchema)
 			.output(SharedMcpServerViewSchema),
 		/** POST, so an argument that holds a key stays out of caches and logs of addresses. */
@@ -422,6 +464,7 @@ export const settingsContract = {
 					"The command or address one shared MCP server runs (this computer only)",
 				tags: ["settings"],
 			})
+			.meta(HOST_BROWSER_ONLY)
 			.input(ToolServerDefinitionInputSchema)
 			.output(SharedMcpDefSchema),
 	},
@@ -454,6 +497,7 @@ export const settingsContract = {
 					"Change the set's instructions, who gets them, or the first-run choice",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner" })
 			.input(UpdateSharedSetInputSchema)
 			.output(SharedSetSchema),
 		approveSharedServer: oc
@@ -464,6 +508,7 @@ export const settingsContract = {
 					"Approve one shared MCP server whole: definition, values and recipients",
 				tags: ["settings"],
 			})
+			.meta(HOST_BROWSER_ONLY)
 			.input(ApproveSharedServerInputSchema)
 			.output(SharedSetSchema),
 		removeSharedServer: oc
@@ -473,6 +518,7 @@ export const settingsContract = {
 				summary: "Remove one shared MCP server and its values",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner" })
 			.input(z.object({ name: z.string().min(1).max(40) }))
 			.output(SharedSetSchema),
 		setSharedMembership: oc
@@ -483,6 +529,7 @@ export const settingsContract = {
 					"Add an agent to, or take it out of, every shared server and the instructions",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner" })
 			.input(SetSharedMembershipInputSchema)
 			.output(SharedSetSchema),
 		sharedSources: oc
@@ -508,6 +555,7 @@ export const settingsContract = {
 					"A source server with every argument and the URL path masked (this computer only)",
 				tags: ["settings"],
 			})
+			.meta(HOST_BROWSER_ONLY)
 			.input(SharedSourceSchema)
 			.output(SharedServerPreviewSchema),
 		revealSharedServerRow: oc
@@ -518,6 +566,7 @@ export const settingsContract = {
 					"One argument or the URL path of a source server (this computer only)",
 				tags: ["settings"],
 			})
+			.meta(HOST_BROWSER_ONLY)
 			.input(RevealSharedRowInputSchema)
 			.output(z.object({ value: z.string() })),
 	},

@@ -6,9 +6,10 @@
  * delta. The client re-reads what it shows; a resumed stream replays what it missed.
  */
 
-import { eventIterator, oc } from "@orpc/contract";
+import { eventIterator } from "@orpc/contract";
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { oc } from "./access.js";
 
 /** On every API answer: the change stream's cursor when the read began, so a first connect replays what came after. */
 export const LIVE_CURSOR_HEADER = "x-pl-live-cursor";
@@ -26,6 +27,8 @@ export const LIVE_TOPICS = [
 	"projects",
 	/** A thread's browser tabs opened, closed, changed hands, or were asked to show (#1411). */
 	"browser",
+	/** A connected app, a waiting sign-in or an app's record changed. */
+	"apps",
 ] as const;
 export const LiveTopicSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(LIVE_TOPICS),

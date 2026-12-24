@@ -46,6 +46,15 @@ export interface Isolation {
 	files?: (ctx: IsolationContext) => Record<string, string>;
 }
 
+/** An MCP server in the agent's own config that points at PrismaLens's address for outside apps. */
+export interface OutsideEntry {
+	name: string;
+	/** As the config writes it. */
+	url: string;
+	/** Another of the agent's config files gives this name to a different server. */
+	shared: boolean;
+}
+
 /** What one isolation adds to a launch, or why it cannot. */
 export type IsolationLayer =
 	| {
@@ -232,6 +241,23 @@ export const claudeCleanIsolation: Isolation = {
 	env: () => ({ ...CLAUDE_CHECK_ENV }),
 };
 
+/** Adds to the person's own denied servers, and matches by whole address, so no other server is touched. */
+export const claudeLeaveOut = (
+	entries: readonly OutsideEntry[],
+): Isolation => ({
+	meta: () => ({
+		claudeCode: {
+			options: {
+				settings: {
+					deniedMcpServers: [...new Set(entries.map((e) => e.url))].map(
+						(serverUrl) => ({ serverUrl }),
+					),
+				},
+			},
+		},
+	}),
+});
+
 // ---------------------------------------------------------------- Codex
 
 /** Hooks, plugins (and the MCP servers their manifests declare) and each named server off. */
@@ -280,6 +306,32 @@ export const codexProbeIsolation: Isolation = {
 	config: { key: CODEX_CONFIG_ENV, patch: (ctx) => codexCheckConfig(ctx.mcp) },
 	holdsThroughTurn: false,
 };
+
+/**
+ * Off by name, the only way Codex has, so a name another server shares stays on. The address goes
+ * along: Codex 0.171.0 fails the thread on an entry with none, as from a project it doesn't trust.
+ */
+export const codexLeaveOut = (entries: readonly OutsideEntry[]): Isolation => ({
+	// codex-acp 2.8.0 drops a session's server when the config has its name; with this, the session's wins.
+	env: (ctx): Record<string, string> =>
+		entries.some((e) => !e.shared && ctx.ours.includes(e.name))
+			? { DISABLE_MCP_CONFIG_FILTERING: "true" }
+			: {},
+	config: {
+		key: CODEX_CONFIG_ENV,
+		patch: (ctx) => {
+			const off = entries.filter(
+				(e) => !e.shared && !ctx.ours.includes(e.name),
+			);
+			if (!off.length) return {};
+			return {
+				mcp_servers: Object.fromEntries(
+					off.map(({ name, url }) => [name, { url, enabled: false }]),
+				),
+			};
+		},
+	},
+});
 
 // ---------------------------------------------------------------- OpenCode
 

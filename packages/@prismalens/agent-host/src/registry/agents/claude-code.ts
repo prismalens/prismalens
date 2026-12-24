@@ -2,7 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import type { AgentDescriptor } from "../agents.js";
-import { claudeCleanIsolation, claudeProbeIsolation } from "../isolation.js";
+import {
+	claudeCleanIsolation,
+	claudeLeaveOut,
+	claudeProbeIsolation,
+} from "../isolation.js";
 import { customBaseUrl, probed, SUBAGENTS_ON_STOP_DEFAULT } from "../row.js";
 
 export const claudeCode = {
@@ -29,6 +33,8 @@ export const claudeCode = {
 				// Off, a cancel's interrupt stops background sub-agents too (fact `subagentsOnStop`).
 				perTaskStopAffordance:
 					(o?.subagentsOnStop ?? SUBAGENTS_ON_STOP_DEFAULT) === "finish",
+				// Its MCP servers go over stdin instead of its command line.
+				...(o?.serversOverStdin ? { mcpServersDelivery: "initialize" } : {}),
 			},
 		},
 	}),
@@ -39,6 +45,13 @@ export const claudeCode = {
 			embeddedContext: true,
 			directories: true,
 		}),
+		// 2.1.325 refuses to start a session that asks for it.
+		serversOverStdin: {
+			value: { since: "2.1.326" },
+			via: "source",
+			verifiedAt: { cli: "2.1.329", adapter: "0.109.0" },
+			where: "claude-agent-sdk sdk.d.ts mcpServersDelivery",
+		},
 		systemPromptVia: {
 			value: "claude-meta",
 			via: "source",
@@ -176,6 +189,7 @@ export const claudeCode = {
 	},
 	probeIsolation: claudeProbeIsolation,
 	cleanProfile: claudeCleanIsolation,
+	leaveOut: claudeLeaveOut,
 	history: {
 		env: ["CLAUDE_CONFIG_DIR"],
 	},

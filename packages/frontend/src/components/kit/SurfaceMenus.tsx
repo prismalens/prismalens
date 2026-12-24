@@ -60,7 +60,7 @@ export function SurfaceMoreMenu<S extends SurfaceId>({
 }: {
 	id: S;
 	ctx: SurfaceCtx<S>;
-	/** Sections of other objects before this surface's rows: a thread before its incident. */
+	/** Sections of other objects before this surface's rows: a thread before its run. */
 	lead?: readonly SurfaceSection[];
 	trigger: (label: string) => ReactNode;
 	side?: "top" | "bottom";

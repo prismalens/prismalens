@@ -4,7 +4,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { describe, expect, it } from "vitest";
-import { killProcessTree } from "./process.js";
+import { AGENT_MARK, killProcessTree, spawnAgent } from "./process.js";
 
 function alive(pid: number): boolean {
 	try {
@@ -43,4 +43,53 @@ describe.skipIf(process.platform !== "win32")("killProcessTree on Windows", () =
 		expect(killProcessTree(child, "SIGKILL", "win32", true)).toBe(true);
 		expect(alive(pid)).toBe(false);
 	});
+});
+
+describe("spawnAgent", () => {
+	it("marks the child's environment over the plan's own value, and passes the plan's variables on", async () => {
+		const child = spawnAgent({
+			command: process.execPath,
+			args: ["-e", `process.stdout.write(JSON.stringify([process.env.${AGENT_MARK}, process.env.PL_TEST_PLAN]))`],
+			cwd: process.cwd(),
+			env: { ...process.env, [AGENT_MARK]: "0", PL_TEST_PLAN: "kept" },
+		});
+		let out = "";
+		child.stdout.on("data", (data) => {
+			out += String(data);
+		});
+		await once(child, "close");
+		expect(JSON.parse(out)).toEqual(["1", "kept"]);
+	}, 30_000);
+
+	/** Every variable of the child's env whose name is the mark's in any letter case, as [name, value]. */
+	async function marks(env: Record<string, string>): Promise<[string, string][]> {
+		const child = spawnAgent({
+			command: process.execPath,
+			args: ["-e", `process.stdout.write(JSON.stringify(Object.entries(process.env).filter(([k]) => k.toUpperCase() === "${AGENT_MARK}")))`],
+			cwd: process.cwd(),
+			env,
+		});
+		let out = "";
+		child.stdout.on("data", (data) => {
+			out += String(data);
+		});
+		await once(child, "close");
+		return JSON.parse(out);
+	}
+	const unmarked = () =>
+		Object.fromEntries(
+			Object.entries(process.env).filter(([key]) => key.toUpperCase() !== AGENT_MARK),
+		) as Record<string, string>;
+
+	it("puts exactly one PL_AGENT=1 in a child whose plan has none", async () => {
+		expect(await marks(unmarked())).toEqual([["PL_AGENT", "1"]]);
+	}, 30_000);
+
+	it("puts exactly one PL_AGENT=1 in a child whose plan has another value", async () => {
+		expect(await marks({ ...unmarked(), PL_AGENT: "0" })).toEqual([["PL_AGENT", "1"]]);
+	}, 30_000);
+
+	it.runIf(process.platform === "win32")("puts exactly one PL_AGENT=1 in a child whose plan spells it pl_agent (Windows)", async () => {
+		expect(await marks({ ...unmarked(), pl_agent: "0" })).toEqual([["PL_AGENT", "1"]]);
+	}, 30_000);
 });

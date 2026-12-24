@@ -126,7 +126,7 @@ describe("precedence", () => {
 });
 
 describe("retention at run end", () => {
-	it("by default keeps even a clean workspace until its incident is resolved", async () => {
+	it("by default keeps even a clean workspace until it is resolved", async () => {
 		global = { ...DEFAULT_RUN_WORKSPACE_SETTINGS };
 		const { dest } = await run("r1", initRepo());
 		await end("r1");
@@ -174,7 +174,7 @@ describe("retention at run end", () => {
 		expect(recorded.at(-1)).toMatchObject({ removed: true, reason: "expired" });
 	});
 
-	it("keep-until-resolved keeps it until its incident is resolved", async () => {
+	it("keep-until-resolved keeps it until it is resolved", async () => {
 		global = { ...global, retention: { kind: "keep-until-resolved" } };
 		const { dest } = await run("r1", initRepo());
 		await end("r1");
@@ -388,7 +388,7 @@ function initPushedRepo() {
 /** Each automatic rule that falls due after a run: ends the run, then makes the rule due and sweeps. */
 const DUE = [
 	{
-		rule: "its incident is resolved",
+		rule: "it is resolved",
 		retention: { kind: "keep-until-resolved" },
 		reason: "resolved",
 		endAndSweep: async (_dest: string) => {
@@ -505,7 +505,7 @@ describe("review round 1 (#925)", () => {
 		unbindRun("r1");
 	});
 
-	it("names a run with no incident (a scheduled check) after the run alone", async () => {
+	it("names a scheduled check after the run alone", async () => {
 		const bound = await bindRun("r12", {});
 		expect(bound.branch).toBe("pl/r12");
 		unbindRun("r12");

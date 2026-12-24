@@ -10,10 +10,11 @@ import {
 	RouterProvider,
 } from "@tanstack/react-router";
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { operatorQueryOptions } from "@/hooks/use-operator";
 import { orpc } from "@/lib/api/orpc-client";
 import { renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { AboutSettings } from "./AboutSettings";
 import { SettingsFrame } from "./SettingsFrame";
 
@@ -59,7 +60,7 @@ async function renderAbout(orphans: () => unknown) {
 
 type App = Awaited<ReturnType<typeof renderAbout>>;
 
-const until = (check: () => void) => act(() => vi.waitFor(check));
+const until = (check: () => void) => waitForUi(check);
 const storageRow = (app: App) =>
 	app.container.querySelector("#setting-storage");
 const preview = (app: App) =>

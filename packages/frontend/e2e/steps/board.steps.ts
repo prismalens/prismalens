@@ -9,7 +9,7 @@ import {
 import { Given, Then } from "./fixtures";
 import { visit } from "./product";
 
-Given("a paired browser on a workspace with no incidents", async ({ page }) => {
+Given("a paired browser on a workspace with no threads", async ({ page }) => {
 	// Settings, Danger zone, Reset data: the product's own way to an empty workspace.
 	// It refuses while runs are live, so the scenarios before this one's are stopped first.
 	await expect

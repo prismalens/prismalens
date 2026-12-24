@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+export type { RouteAccess, RouteMeta } from "./access.js";
 export * from "./agents.js";
 // Import individual contracts
 export { attentionContract } from "./attention.js";
@@ -62,6 +63,7 @@ export { sourcesContract } from "./sources.js";
 export { terminalContract } from "./terminal.js";
 export { threadTreeContract } from "./thread-tree.js";
 export { threadsContract } from "./threads.js";
+export * from "./tool-clients.js";
 export { usageContract } from "./usage.js";
 
 import { agentsContract } from "./agents.js";
@@ -88,6 +90,7 @@ import { sourcesContract } from "./sources.js";
 import { terminalContract } from "./terminal.js";
 import { threadTreeContract } from "./thread-tree.js";
 import { threadsContract } from "./threads.js";
+import { toolClientsContract } from "./tool-clients.js";
 import { usageContract } from "./usage.js";
 
 /**
@@ -120,6 +123,7 @@ export type Contract = {
 	threads: typeof threadsContract;
 	prSubscriptions: typeof prSubscriptionsContract;
 	threadTree: typeof threadTreeContract;
+	toolClients: typeof toolClientsContract;
 	usage: typeof usageContract;
 };
 
@@ -148,5 +152,6 @@ export const contract: Contract = {
 	threads: threadsContract,
 	prSubscriptions: prSubscriptionsContract,
 	threadTree: threadTreeContract,
+	toolClients: toolClientsContract,
 	usage: usageContract,
 };

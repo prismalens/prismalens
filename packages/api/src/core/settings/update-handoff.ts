@@ -28,6 +28,7 @@ import {
 	backupsNewestFirst,
 	DATABASE_FILE,
 	installedService,
+	loadLaunchdAgent,
 	readHomeMarker,
 	readWindowsUnit,
 	SERVICE_LOG_CAP,
@@ -174,31 +175,64 @@ export function readHandoffResult(workspaceDir: string): HandoffResult | null {
 	}
 }
 
-function serviceArgv(cfg: HandoffConfig, action: "stop" | "start"): string[][] {
+export const systemdHandoffUnit = () =>
+	`prismalens-update-${process.pid}.service`;
+
+/**
+ * argv that runs the handoff in a systemd unit of its own. A child of the service, detached or
+ * not, stays in its cgroup, and systemd kills that whole group when the service stops or exits.
+ */
+export function systemdHandoffArgv(
+	handoff: string[],
+	env: NodeJS.ProcessEnv,
+): string[] {
+	const [node, ...args] = handoff;
+	return [
+		"systemd-run",
+		"--user",
+		"--collect",
+		`--unit=${systemdHandoffUnit()}`,
+		// Returns once the handoff is running, not merely queued.
+		"--property=Type=exec",
+		// Where the handoff looks for the service's unit file.
+		...(env.XDG_CONFIG_HOME
+			? [`--setenv=XDG_CONFIG_HOME=${env.XDG_CONFIG_HOME}`]
+			: []),
+		"--",
+		node,
+		// systemd expands $NAME in arguments, though not in the program's own path.
+		...args.map((arg) => arg.replaceAll("$", () => "$$")),
+	];
+}
+
+function stopService(cfg: HandoffConfig, deps: HandoffDeps): void {
 	if (cfg.mode === "systemd")
-		return action === "stop"
-			? [["systemctl", "--user", "stop", "prismalens.service"]]
-			: [
-					["systemctl", "--user", "reset-failed", "prismalens.service"],
-					["systemctl", "--user", "start", "prismalens.service"],
-				];
+		deps.run(["systemctl", "--user", "stop", "prismalens.service"]);
+	// Unloaded, not signalled: KeepAlive starts a job again after a signal.
+	if (cfg.mode === "launchd")
+		deps.run(["launchctl", "bootout", launchdTarget(cfg)]);
+}
+
+const launchdTarget = (cfg: HandoffConfig) =>
+	`gui/${cfg.uid}/io.prismalens.server`;
+
+/** Starts the service again; null, or the command that kept failing. */
+async function startService(
+	cfg: HandoffConfig,
+	deps: HandoffDeps,
+): Promise<string | null> {
+	const failed = (argv: string[]) =>
+		`could not start the service again: ${argv.join(" ")} failed`;
 	if (cfg.mode === "launchd") {
-		const domain = `gui/${cfg.uid}`;
-		const target = `${domain}/io.prismalens.server`;
-		// Unloaded, not signalled: KeepAlive starts a job again after a signal.
-		return action === "stop"
-			? [["launchctl", "bootout", target]]
-			: [
-					[
-						"launchctl",
-						"bootstrap",
-						domain,
-						serviceUnitPath(cfg.platform) ?? "",
-					],
-					["launchctl", "kickstart", target],
-				];
+		const plist = serviceUnitPath(cfg.platform) ?? "";
+		if (!(await loadLaunchdAgent(cfg.uid, plist, deps)))
+			return failed(["launchctl", "bootstrap", `gui/${cfg.uid}`, plist]);
+		deps.run(["launchctl", "kickstart", launchdTarget(cfg)]);
+		return null;
 	}
-	return [];
+	const start = ["systemctl", "--user", "start", "prismalens.service"];
+	deps.run(["systemctl", "--user", "reset-failed", "prismalens.service"]);
+	return deps.run(start) ? null : failed(start);
 }
 
 /**
@@ -236,7 +270,7 @@ async function claimWorkspace(
 	}
 }
 
-/** Tells the service's manager to stop or start it; null, or why it wasn't told. */
+/** Has the service's manager stop or start it; null, or why it didn't. */
 async function manage(
 	cfg: HandoffConfig,
 	deps: HandoffDeps,
@@ -247,7 +281,8 @@ async function manage(
 	const service = installedService(cfg.platform);
 	if (service && !serviceOwnsWorkspace(cfg.workspaceDir, service))
 		return `${service.unitPath} now runs another home, so it was left alone`;
-	for (const argv of serviceArgv(cfg, action)) deps.run(argv);
+	if (action === "start") return startService(cfg, deps);
+	stopService(cfg, deps);
 	return null;
 }
 
@@ -261,6 +296,18 @@ export async function runHandoff(
 ): Promise<HandoffResult> {
 	const waitUntil = deps.now() + 60_000;
 	while (deps.alive(cfg.pid) && deps.now() < waitUntil) await deps.sleep(250);
+	// It was called off, or never stopped: starting or stopping anything now would hit that version.
+	if (deps.alive(cfg.pid)) {
+		const kept: HandoffResult = {
+			from: cfg.from,
+			to: cfg.to,
+			result: "failed",
+			reason: `${cfg.from} kept running, so ${cfg.to} wasn't started`,
+			at: new Date(deps.now()).toISOString(),
+		};
+		writeResult(cfg.workspaceDir, kept);
+		return kept;
+	}
 	try {
 		const log = lstatSync(cfg.logPath, { throwIfNoEntry: false });
 		if (log?.isFile() && log.size > SERVICE_LOG_CAP)
@@ -336,6 +383,15 @@ export async function runHandoff(
 			`could not restart ${rollback.start}: ${errorText(err)}`,
 		);
 	}
+}
+
+/** The script's entry point. A handoff that was called off has no config left, so it fails here. */
+export async function startHandoff(
+	cfgPath: string,
+	deps: HandoffDeps,
+): Promise<HandoffResult> {
+	const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as HandoffConfig;
+	return runHandoff(cfg, deps);
 }
 
 /**
@@ -458,9 +514,6 @@ if (
 	process.argv[1] &&
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-	const cfg = JSON.parse(
-		readFileSync(process.argv[2], "utf8"),
-	) as HandoffConfig;
-	void runHandoff(cfg, realDeps).then(() => process.exit(0));
+	void startHandoff(process.argv[2], realDeps).then(() => process.exit(0));
 }
 /* v8 ignore stop */

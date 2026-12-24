@@ -11,7 +11,7 @@ import { local } from "./agents/local.js";
 import { opencode } from "./agents/opencode.js";
 import type { AgentFacts } from "./facts.js";
 import type { HistorySpec } from "./history.js";
-import type { Isolation } from "./isolation.js";
+import type { Isolation, OutsideEntry } from "./isolation.js";
 import type { AccessLevel, LevelFacts, ModeMechanism } from "./levels.js";
 
 export const AGENT_IDS = [
@@ -140,6 +140,8 @@ export interface AgentDescriptor {
 	/** `_meta` on ACP `session/new`; it may follow the user's sub-agent stop choice. */
 	sessionMeta?: (o?: {
 		subagentsOnStop?: SubagentStopChoice;
+		/** The CLI is new enough for its `serversOverStdin` fact. */
+		serversOverStdin?: boolean;
 	}) => Record<string, unknown>;
 	/** What PrismaLens relies on this agent to do, each with the versions it was checked on; absent, nothing. */
 	facts?: AgentFacts;
@@ -209,6 +211,8 @@ export interface AgentDescriptor {
 	probeIsolation?: Isolation;
 	/** The `Clean profile` switches: skip the user's hooks and plugins, keep the sign-in (#1180 §3.4). */
 	cleanProfile?: Isolation;
+	/** Leaves the person's own entries for PrismaLens's outside address out of a thread; absent, they load. */
+	leaveOut?: (entries: readonly OutsideEntry[]) => Isolation;
 	/** Reads the folders the user worked in from the agent's local history, with `history/<id>.ts` (#1239); absent, it is not scanned. */
 	history?: HistorySpec;
 }

@@ -187,7 +187,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[Rewind\\] ((Rewind|Undo) of \\S+ failed: disk full|Setting back \\S+ after a failed Undo failed: disk full|Sending the edit of \\S+ failed: )",
+			"match": "^pino: \\[Rewind\\] ((Rewind|Undo) of \\S+ failed: disk full|Setting back \\S+ failed: disk full|Sending the edit of \\S+ failed: )",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},

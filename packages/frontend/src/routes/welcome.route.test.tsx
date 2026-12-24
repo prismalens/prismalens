@@ -15,6 +15,7 @@ import { operatorQueryOptions } from "@/hooks/use-operator";
 import { orpc } from "@/lib/api/orpc-client";
 import { queryClient } from "@/router";
 import { routeTree } from "@/routeTree.gen";
+import { waitForUi } from "@/test/wait-for-ui";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -116,16 +117,13 @@ describe("desktop route events on /welcome (#1520)", () => {
 			routeListener?.("/settings?tab=appearance");
 		});
 		// resolvedLocation moves only once the layout gate has let the page load.
-		// Inside act: the query and router state updates it waits for land here.
-		await act(async () => {
-			await vi.waitFor(() =>
-				expect([
-					routeListener !== undefined,
-					router.state.resolvedLocation?.pathname,
-					router.state.resolvedLocation?.search,
-				]).toEqual([true, "/settings", { tab: "appearance" }]),
-			);
-		});
+		await waitForUi(() =>
+			expect([
+				routeListener !== undefined,
+				router.state.resolvedLocation?.pathname,
+				router.state.resolvedLocation?.search,
+			]).toEqual([true, "/settings", { tab: "appearance" }]),
+		);
 		expect(unsubscribed).toBe(0);
 	});
 });

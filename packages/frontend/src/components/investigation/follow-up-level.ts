@@ -7,7 +7,7 @@ import { startedByUser } from "@/components/run/trigger-types";
 
 /**
  * The level a run's follow-up goes at: the run's own, or the
- * person's Settings for an ended alert-started run (#673 w6-13).
+ * person's Settings for an ended unattended run (#673 w6-13).
  */
 export function runFollowUpLevel(
 	inv: InvestigationWithRelations | null | undefined,

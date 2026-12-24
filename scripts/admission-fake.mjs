@@ -11,7 +11,6 @@ import {
 	cpSync,
 	mkdirSync,
 	mkdtempSync,
-	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -25,6 +24,7 @@ import {
 	SCRIPTED_KEY,
 	startScriptedModel,
 } from "./fakes/scripted-model.mjs";
+import { removeAgentDir } from "./lib/agent-dir.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const AGENTS = ["opencode", "claude-code", "codex"];
@@ -430,6 +430,7 @@ async function main() {
 					],
 					{
 						...agentEnv(args.harness, model, runHome, SCRIPTED_KEY, pluginTree),
+						PL_MATRIX_MODEL: model.url,
 						PL_MATRIX_SIGNED_OUT: JSON.stringify(overrides),
 						PL_MATRIX_WORKDIR: mkdtempSync(join(workdir, `run-${i + 1}-`)),
 					},
@@ -497,8 +498,8 @@ async function main() {
 		const served = models.reduce((n, m) => n + m.journal().length, 0);
 		console.log(`scripted model served ${served} requests`);
 		await Promise.all(models.map((m) => m.close()));
-		rmSync(home, { recursive: true, force: true });
-		rmSync(workdir, { recursive: true, force: true, maxRetries: 5 });
+		await removeAgentDir(home);
+		await removeAgentDir(workdir);
 	}
 	if (new Set(lines).size > 1) {
 		console.error("verdicts differ across runs");
