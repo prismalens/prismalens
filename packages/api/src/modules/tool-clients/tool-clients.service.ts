@@ -87,8 +87,14 @@ export function cleanName(raw: string): string {
 @Injectable()
 export class ToolClientsService {
 	private readonly ended = new EndedSignIns();
+	private readonly whenEnded = new Set<(signInId: string) => void>();
 
 	constructor(private readonly prisma: PrismaService) {}
+
+	/** Told right after a sign-in's end is stored. */
+	onEnded(listener: (signInId: string) => void): void {
+		this.whenEnded.add(listener);
+	}
 
 	/**
 	 * An app collected a sign-in the person allowed. With `id` it takes that app's row over: the
@@ -127,6 +133,11 @@ export class ToolClientsService {
 			where: { id },
 			data: { name: cleanName(name) },
 		});
+	}
+
+	/** Throws when these limits can't be kept, as `setLimits` would. */
+	async checkLimits(limits: ToolClientLimits): Promise<void> {
+		await this.prisma.$transaction((tx) => stored(tx, limits));
 	}
 
 	async setLimits(id: string, limits: ToolClientLimits): Promise<ToolClient> {
@@ -181,7 +192,7 @@ export class ToolClientsService {
 		by: "app" | "person" | "prismalens",
 	): Promise<boolean> {
 		const now = date();
-		return this.prisma.$transaction(async (tx) => {
+		const off = await this.prisma.$transaction(async (tx) => {
 			await tx.toolClientRecord.deleteMany({ where: { signInId } });
 			const client = await tx.toolClient.findFirst({
 				where: { signInId, offAt: null },
@@ -196,6 +207,8 @@ export class ToolClientsService {
 			await record(tx, client.id, { what: "disconnected", reason, by }, now);
 			return true;
 		});
+		for (const tell of this.whenEnded) tell(signInId);
+		return off;
 	}
 
 	/**

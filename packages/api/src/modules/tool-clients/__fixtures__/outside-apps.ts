@@ -488,7 +488,7 @@ export async function decide(
 	if (!uid) throw new Error("the browser was never sent to a request");
 	const signIn = side.app.service.signIn(side.address);
 	if (!signIn) throw new Error(`no sign-in server for ${side.address}`);
-	return signIn.decide(uid, limits);
+	return (await signIn.decide(uid, limits))?.continueTo ?? null;
 }
 
 export const tokenRequest = (side: Side, form: Record<string, string>) =>

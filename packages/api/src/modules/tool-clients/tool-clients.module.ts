@@ -1,15 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Module } from "@nestjs/common";
+import { Module, type NestModule } from "@nestjs/common";
+import { HarnessModule } from "../../core/harness/harness.module.js";
 import { PrismaModule } from "../../core/prisma/prisma.module.js";
+import { ConnectedAppsService } from "./connected-apps.service.js";
 import { OutsideAppsService } from "./outside-apps.service.js";
+import {
+	ToolClientsController,
+	ToolClientsSignInController,
+} from "./tool-clients.controller.js";
 import { ToolClientsService } from "./tool-clients.service.js";
 
 /** Apps outside PrismaLens that a person connects to it. */
 @Module({
-	imports: [PrismaModule],
-	providers: [ToolClientsService, OutsideAppsService],
+	imports: [PrismaModule, HarnessModule],
+	controllers: [ToolClientsController, ToolClientsSignInController],
+	providers: [ToolClientsService, OutsideAppsService, ConnectedAppsService],
 	exports: [ToolClientsService, OutsideAppsService],
 })
-export class ToolClientsModule {}
+export class ToolClientsModule implements NestModule {
+	constructor(private readonly apps: OutsideAppsService) {}
+
+	/** Before the app's routes and its own pages. */
+	configure(): void {
+		this.apps.servePage();
+	}
+}

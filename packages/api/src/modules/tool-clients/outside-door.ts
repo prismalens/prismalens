@@ -7,7 +7,6 @@ import {
 	type ServerResponse,
 } from "node:http";
 import type { Socket } from "node:net";
-import { Readable } from "node:stream";
 import { Logger } from "@prismalens/logger";
 import { bearerOf } from "../gateway/run-tokens.js";
 import { MinuteLimit } from "./minute-limit.js";
@@ -41,8 +40,14 @@ export interface DoorOptions {
 	}): Promise<boolean>;
 	/** The connected app of a sign-in, if it may still call. */
 	app(signInId: string): Promise<AppCall | null>;
-	/** Answers a call that passed every check. */
+	/** Answers a call that passed every check. The signal ends with the app's sign-in or its call. */
 	call(app: AppCall, request: Request): Promise<Response>;
+}
+
+interface Answer {
+	status: number;
+	headers: Headers;
+	body: Buffer;
 }
 
 /** What outside apps can ask of one address, and the checks before each answer. */
@@ -51,6 +56,8 @@ export class OutsideDoor {
 	private readonly calls = new Map<string, MinuteLimit>();
 	/** A connection keeps the program that opened it, so one look is enough. */
 	private readonly insides = new WeakMap<Socket, Promise<boolean>>();
+	/** Calls being answered, to end them with their sign-in. */
+	private readonly open = new Set<{ signInId: string; cut: AbortController }>();
 	private readonly host: string;
 
 	constructor(private readonly o: DoorOptions) {
@@ -139,7 +146,45 @@ export class OutsideDoor {
 				"inside_agent",
 				"This runs inside a PrismaLens thread. Use the prismalens tools you already have.",
 			);
-		await send(res, await this.o.call(app, webRequest(req, res, raw)));
+		const cut = new AbortController();
+		const one = { signInId: holder.signInId, cut };
+		this.open.add(one);
+		try {
+			const answer = await this.answer(app, webRequest(req, raw, res, cut));
+			// Asked again with nothing after it that waits, so no answer leaves for an app that is off.
+			const still = answer && (await this.o.app(holder.signInId));
+			if (!still || cut.signal.aborted) return this.askToSignIn(res, true);
+			send(res, answer);
+		} finally {
+			this.open.delete(one);
+		}
+	}
+
+	/** Ends the calls a sign-in still has open. */
+	cut(signInId: string): void {
+		for (const one of this.open) if (one.signInId === signInId) one.cut.abort();
+	}
+
+	/** The whole answer. Null: the call was ended, whether or not what it runs has noticed. */
+	private async answer(app: AppCall, request: Request): Promise<Answer | null> {
+		const ended = new Promise<null>((resolve) => {
+			request.signal.addEventListener("abort", () => resolve(null), {
+				once: true,
+			});
+			if (request.signal.aborted) resolve(null);
+		});
+		const given = this.o.call(app, request).then(async (response) => ({
+			status: response.status,
+			headers: response.headers,
+			body: Buffer.from(await response.arrayBuffer()),
+		}));
+		return Promise.race([
+			given.catch((error) => {
+				if (request.signal.aborted) return null;
+				throw error;
+			}),
+			ended,
+		]);
 	}
 
 	private askToSignIn(res: ServerResponse, hadToken: boolean): void {
@@ -253,11 +298,11 @@ function deny(
 
 function webRequest(
 	req: IncomingMessage,
-	res: ServerResponse,
 	body: Buffer,
+	res: ServerResponse,
+	cut: AbortController,
 ): Request {
-	const gone = new AbortController();
-	res.once("close", () => gone.abort());
+	res.once("close", () => cut.abort());
 	const headers = new Headers();
 	for (const [name, value] of Object.entries(req.headers))
 		if (typeof value === "string" && name !== "authorization")
@@ -265,21 +310,15 @@ function webRequest(
 	return new Request(`http://localhost${PATHS.mcp}`, {
 		method: req.method,
 		headers,
-		signal: gone.signal,
+		signal: cut.signal,
 		...(body.length > 0 ? { body: new Uint8Array(body) } : {}),
 	});
 }
 
-async function send(res: ServerResponse, response: Response): Promise<void> {
-	res.statusCode = response.status;
-	response.headers.forEach((value, name) => {
+function send(res: ServerResponse, { status, headers, body }: Answer): void {
+	res.statusCode = status;
+	headers.forEach((value, name) => {
 		res.setHeader(name, value);
 	});
-	if (!response.body) {
-		res.end();
-		return;
-	}
-	Readable.fromWeb(response.body as never)
-		.on("error", () => res.destroy())
-		.pipe(res);
+	res.end(body);
 }
