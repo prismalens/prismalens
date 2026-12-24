@@ -664,12 +664,17 @@ export function Composer({
 	useEffect(() => {
 		if (threadId) dropHeld(threadId);
 	}, [threadId]);
-	const [doc, setDoc] = useState<ComposerDoc>(() =>
+	const [doc, showDoc] = useState<ComposerDoc>(() =>
 		startDoc(opened, keptText || takeStandInText() || undefined),
 	);
 	const seeded = useRef(opened);
+	// What the box holds this instant. The render's `doc` can trail it by a keystroke, and a restore
+	// that read that one would wipe the letters, so every change to the box goes through `setDoc`.
 	const docNow = useRef(doc);
-	docNow.current = doc;
+	const setDoc = useCallback((next: ComposerDoc) => {
+		docNow.current = next;
+		showDoc(next);
+	}, []);
 	const [refusal, setRefusal] = useState<string | null>(null);
 	const [hint, setHint] = useState<string | null>(null);
 	const [sending, setSending] = useState(false);
@@ -873,7 +878,8 @@ export function Composer({
 				ed.chain().focus("end").insertContent(text).run();
 				return;
 			}
-			setDoc((d) => (docHasChips(d) ? d : textDoc(docText(d) + text)));
+			const d = docNow.current;
+			if (!docHasChips(d)) setDoc(textDoc(docText(d) + text));
 			handOff.current = true;
 			root.current
 				?.querySelector<HTMLElement>('[data-testid="composer-stand-in"]')
