@@ -61,7 +61,7 @@ describe("the managing pages' column", () => {
 		const c = await column("/settings");
 		expect(c.needs()?.getAttribute("href")).toBe("/threads/t-first");
 		expect(c.needs()?.getAttribute("aria-label")).toBe(
-			"2 waiting for you, open the first",
+			"2 to answer, open the first",
 		);
 	});
 

@@ -111,12 +111,12 @@ When("I expand {string}", async ({ page }, _label: string) => {
 });
 
 Then(
-	"each row shows the command or path that ran, such as {string} or {string}",
-	async ({ page }, command: string, path: string) => {
+	"each row shows the command or path that ran, such as {string} or {string} in {string}",
+	async ({ page }, command: string, file: string, folder: string) => {
 		const rows = page.getByTestId("step");
 		await expect(rows.filter({ hasText: command })).toHaveCount(1);
 		await expect(
-			rows.filter({ hasText: path.replace("read ", "read repo/") }),
+			rows.getByRole("button", { name: `Read ${file} ${folder}`, exact: true }),
 		).toHaveCount(1);
 	},
 );
@@ -145,12 +145,11 @@ Then(
 		const failed = page.locator('[data-testid="step"]').filter({
 			has: page.locator('[data-testid="step-verb"]:text("Failed")'),
 		});
-		if (!(await failed.getByTestId("step-body").isVisible())) {
-			await failed.getByTestId("step-toggle").click();
-		}
-		await expect(failed.getByTestId("step-output")).toHaveText(
-			`${prefix} it reaches a host outside the brief.`,
-		);
+		await expect(
+			failed.getByText(`${prefix} it reaches a host outside the brief.`, {
+				exact: true,
+			}),
+		).toBeVisible();
 	},
 );
 
@@ -325,12 +324,15 @@ Given("a thread waits for approval", async ({ page, unique }) => {
 	await runOn(page, unique("AskProbe"), "ask");
 	await openConversation(page);
 });
-Then('the card shows "Waiting for your approval"', async ({ page }) => {
-	await expect(page.getByTestId("ask-dock")).toBeVisible();
-	await expect(page.getByTestId("step-ask")).toContainText(
-		"Waiting for your approval",
-	);
-});
+Then(
+	'the transcript says "Asked for approval" where it was asked, and the card holds the answer',
+	async ({ page }) => {
+		await expect(page.getByTestId("ask-dock")).toBeVisible();
+		await expect(page.getByTestId("transcript-ask-ref")).toContainText(
+			"Asked for approval",
+		);
+	},
+);
 
 Then(
 	/^(?:the )?(?:ask )?card names "(.+)"$/,
@@ -356,11 +358,13 @@ Then(
 		// The run may end while this reads, folding its turn and then its tool group: open
 		// whatever is folded and read the line again, until it reads the answer.
 		const folded = page.locator(
-			'[data-testid="turn-fold"][aria-expanded="false"], [data-testid="turn-fold-remote"]:not([disabled]), [data-testid="transcript-tools"][data-folded] [data-testid="tools-expand"]',
+			'[data-testid="turn-fold"][aria-expanded="false"], [data-testid="turn-fold-remote"]:not([disabled]), [data-testid="transcript-tools"][data-folded] [data-testid="tools-expand"]:not([disabled])',
 		);
 		const expectedState = text === "You approved it" ? "approved" : "denied";
 		await expect(async () => {
-			for (const b of await folded.all()) await b.click();
+			// Each click changes what is still folded, so take the first one anew.
+			while (await folded.count())
+				await folded.first().click({ timeout: 1000 });
 			await expect(line).toHaveAttribute("data-state", expectedState, {
 				timeout: 1000,
 			});

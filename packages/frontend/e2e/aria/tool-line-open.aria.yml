@@ -1,5 +1,4 @@
 - text: A line, opened
 - button /Ran kubectl logs checkout-\d+-0 --tail=\d+/ [expanded]
 - text: /\d+-\d+-12T08:\d+:00Z level=error svc=checkout msg="pool exhausted" \d+-\d+-12T08:\d+:00Z level=info svc=checkout msg="retry 1"/
-- button "Wrap lines"
 - button "Copy output"

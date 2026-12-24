@@ -12,21 +12,17 @@ import { AgentBadge, StartedByMark } from "@/components/kit/MarkBadges";
 import { ContextMenu } from "@/components/kit/Menu";
 import { FAMILY_CLASS, SURFACE } from "@/components/kit/Popover";
 import { entryOf, surfaceEntries } from "@/components/kit/registry";
-import {
-	fixActionId,
-	Status,
-	statusUrgency,
-	statusWord,
-} from "@/components/kit/Status";
+import { fixActionId, Status } from "@/components/kit/Status";
 import { Time } from "@/components/kit/Time";
 import { type RowAskEntry, useRowAsk } from "@/components/shell/RowAsk";
 import { RowAsk } from "@/components/shell/RowAskCard";
 import { useThreadListModel } from "@/components/shell/ThreadList";
-import { detailLine, StatusMark } from "@/components/shell/ThreadTree";
+import { detailLine, StatusMark } from "@/components/shell/ThreadStatus";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
 import type { ListNode } from "@/lib/thread-list";
 import { threadLink } from "@/lib/thread-rows";
+import { isAskStatus } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 
 /** The badge's list with its fixes: loads with the popover, so the shell carries no registry. */
@@ -36,66 +32,60 @@ export function NeedsPopoverList() {
 	return <NeedsList needs={model.needs} asks={asks} now={now} />;
 }
 
-/** The waiting threads in urgency tiers, as the status registry ranks them; each tier's icons head it. */
+const KINDS: readonly {
+	mark: ThreadStatus;
+	word: string;
+	is: (s: ThreadStatus) => boolean;
+}[] = [
+	{ mark: "question", word: "Questions", is: (s) => s === "question" },
+	{ mark: "approval", word: "Approvals", is: (s) => s === "approval" },
+	{ mark: "failed", word: "To look at", is: (s) => !isAskStatus(s) },
+];
+
+/** The threads the badge counts, by what they need: an answer, an approval or a look. */
 export function NeedsList({
 	needs,
 	asks,
 	now,
 }: {
-	needs: ListNode[];
+	needs: readonly ListNode[];
 	asks: ReadonlyMap<string, RowAskEntry[]>;
 	now: number;
 }) {
-	const tiers = new Map<number, ListNode[]>();
-	for (const n of needs) {
-		const u = statusUrgency(n.info.status);
-		tiers.set(u, [...(tiers.get(u) ?? []), n]);
-	}
 	return (
 		<div className="flex flex-col gap-2" data-testid="needs-list">
-			{[...tiers.entries()]
-				.sort(([a], [b]) => a - b)
-				.map(([u, rows]) => {
-					const kinds = [...new Set(rows.map((n) => n.info.status))];
-					const words = kinds.map(statusWord).join(", ");
-					return (
-						<section
-							key={u}
-							aria-label={`${words}: ${rows.length}`}
-							className="flex flex-col"
-							data-testid="needs-tier"
-							data-urgency={u}
-						>
-							<h3 className="flex h-6 items-center gap-1.5 px-1.5 text-meta text-text-3">
-								{kinds.map((k) => (
-									<TierMark key={k} status={k} />
-								))}
-								<span className="font-medium text-text-1 tabular-nums">
-									{rows.length}
-								</span>
-							</h3>
-							<ul className="flex flex-col">
-								{rows.map((n) => (
-									<NeedsRow
-										key={n.id}
-										node={n}
-										asks={asks.get(n.id) ?? []}
-										now={now}
-									/>
-								))}
-							</ul>
-						</section>
-					);
-				})}
+			{KINDS.map(({ mark, word, is }) => {
+				const rows = needs.filter((n) => is(n.info.status));
+				if (rows.length === 0) return null;
+				return (
+					<section
+						key={word}
+						aria-label={`${word}: ${rows.length}`}
+						className="flex flex-col"
+						data-testid="needs-kind"
+					>
+						<h3 className="flex h-6 items-center gap-2 px-1.5 font-medium text-meta text-text-3">
+							<StatusMark status={mark} />
+							<span className="flex-1">{word}</span>
+							<span className="tabular-nums">{rows.length}</span>
+						</h3>
+						<ul className="flex flex-col">
+							{rows.map((n) => (
+								<NeedsRow
+									key={n.id}
+									node={n}
+									asks={asks.get(n.id) ?? []}
+									now={now}
+								/>
+							))}
+						</ul>
+					</section>
+				);
+			})}
+			{needs.length === 0 && (
+				<p className="px-1.5 py-1 text-body text-text-3">Nothing needs you</p>
+			)}
 		</div>
-	);
-}
-
-function TierMark({ status }: { status: ThreadStatus }) {
-	return (
-		<span role="img" aria-label={statusWord(status)} className="flex">
-			<StatusMark status={status} />
-		</span>
 	);
 }
 

@@ -9,7 +9,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deriveSteps, type RunStep } from "@/components/run/run-steps";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { formatElapsed } from "@/lib/format-time";
 import {
 	deriveTranscript,
 	shareItems,
@@ -201,8 +200,8 @@ describe("Transcript render probe (#874)", () => {
 		});
 
 		const counts = window.__renderProbe?.counts() ?? {};
-		// Its own group, and the Thinking line the finished call brings.
-		expect(counts.TranscriptRow).toBe(2);
+		// Only its own work row: the Thinking line is part of it, and no message re-renders.
+		expect(counts.TranscriptRow).toBeUndefined();
 		expect(counts.StepGroup).toBe(1);
 	});
 
@@ -226,8 +225,10 @@ describe("Transcript render probe (#874)", () => {
 		const thinkingEl = container.querySelector(
 			'[data-testid="transcript-thinking"]',
 		);
-		expect(thinkingEl?.textContent).toContain("Thinking");
-		expect(thinkingEl?.textContent).toContain("for 5s");
+		const row = () =>
+			container.querySelector('[data-testid="transcript-tools"]');
+		expect(thinkingEl?.textContent).toBe("Thinking");
+		expect(row()?.textContent).toBe("Thinking5s");
 		expect(thinkingEl?.classList.contains("text-warn")).toBe(false);
 
 		window.__renderProbe?.reset();
@@ -236,29 +237,27 @@ describe("Transcript render probe (#874)", () => {
 			vi.advanceTimersByTime(3000);
 		});
 
-		expect(thinkingEl?.textContent).toContain("for 8s");
+		expect(row()?.textContent).toBe("Thinking8s");
 		const counts = window.__renderProbe?.counts() ?? {};
 		expect(counts.TranscriptRow ?? 0).toBe(0);
-		expect(counts.ThinkingLine ?? 0).toBeGreaterThanOrEqual(1);
+		// The elapsed time ticks in its own leaf, so the word is not drawn again.
+		expect(counts.ThinkingLine).toBeUndefined();
+	});
 
-		// With since 120s back it reads Quiet for 2m and has class text-warn
-		const staleSince = new Date(Date.now() - 120000).toISOString();
-		const staleItems: TranscriptItem[] = [
-			{ kind: "thinking", key: "thinking", since: staleSince },
-		];
-
+	it("reads Working, quiet after two silent minutes where no thread status says so", async () => {
+		const since = new Date(Date.now() - 120000).toISOString();
 		await act(async () => {
 			root.render(
-				<Transcript items={staleItems} agent="Claude Code" steps={steps} />,
+				<Transcript
+					items={[{ kind: "thinking", key: "thinking", since }]}
+					agent="Claude Code"
+					steps={makeSteps([])}
+				/>,
 			);
 		});
-
-		const staleEl = container.querySelector(
-			'[data-testid="transcript-thinking"]',
-		);
-		expect(staleEl?.textContent).toContain("Quiet");
-		expect(staleEl?.textContent).toContain(`for ${formatElapsed(120)}`);
-		expect(staleEl?.classList.contains("text-warn")).toBe(true);
+		const el = container.querySelector('[data-testid="transcript-thinking"]');
+		expect(el?.textContent).toContain("Working, quiet");
+		expect(el?.classList.contains("text-warn")).toBe(true);
 	});
 
 	it("re-renders only the StepGroup holding the toggled step", async () => {

@@ -13,9 +13,11 @@
   - region "Claude Code":
     - heading "Claude Code" [level=3]
     - text: /\d+:\d+/
+    - button "Refresh"
     - 'button /Session, 5 hours: \d+% left\. Resets Thu, \d+:\d+ PM UTC · \d+% of the window passed · Ahead of pace/': /\d+ Session, 5 hours \d+% left \d+[hmsp]+ [\d,.]+[bkmBKM]+/
     - 'button /Weekly: \d+% left\. Resets Sun, \d+:\d+ PM UTC · \d+% of the window passed · On pace/': /\d+ Weekly \d+% left 3d \d+[hmsp]+/
     - 'button /Weekly, Opus: Not reported\. Not reported · Resets Sun, \d+:\d+ PM UTC · \d+% of the window passed/': /\? Weekly, Opus 3d \d+[hmsp]+/
   - region "Codex":
     - heading "Codex" [level=3]
     - text: Not reported
+    - button "Refresh"

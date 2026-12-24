@@ -14,10 +14,12 @@ vi.mock("@tanstack/react-router", () => ({
 		search,
 		to,
 		children,
+		activeOptions: _,
 		...rest
 	}: {
 		search?: { tab?: string };
 		to: string;
+		activeOptions?: unknown;
 		children?: React.ReactNode;
 	}) => (
 		<a href={`${to}?tab=${search?.tab ?? ""}`} {...rest}>

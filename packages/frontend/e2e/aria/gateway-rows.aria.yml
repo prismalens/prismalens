@@ -1,7 +1,8 @@
 - text: "PrismaLens tool rows: done and failed"
 - log:
   - list:
-    - listitem: Checked the run Running, 3 steps
     - listitem:
-      - img "Failed"
-      - text: Checked the run No run with that id
+      - list:
+        - listitem:
+          - 'button "PrismaLens: 2 lookups"'
+          - 'button "1 failed: No run with that id. Show it"'

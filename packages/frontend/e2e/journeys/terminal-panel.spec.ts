@@ -53,7 +53,7 @@ async function newLoaded(page: Page) {
 	await expect(page.getByTestId("new-thread-page")).toBeVisible({
 		timeout: 15_000,
 	});
-	await expect(page.getByTestId("nav-search")).toBeVisible();
+	await expect(page.getByTestId("list-search")).toBeVisible();
 }
 
 async function openRegistryChip(page: Page) {
@@ -80,7 +80,7 @@ test.describe("Terminal panel (#931)", () => {
 		await page.keyboard.press("Control+Backquote");
 		await expect(panel).toHaveCount(0);
 
-		await page.getByTestId("nav-search").click();
+		await page.keyboard.press("Control+k");
 		await page.getByTestId("thread-search-action-terminal").click();
 		await expect(panel.getByTestId("terminal-panel")).toBeVisible();
 

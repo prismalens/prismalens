@@ -24,8 +24,9 @@
 // FAKE_LEGACY_MODELS is the JSON `models` field session/new sends; session/set_model takes
 // any of its availableModels and refuses anything else (FAKE_LEGACY_TAKES_ANY=1 takes any id);
 // FAKE_MODEL_EFFORTS=<JSON {model: [effort]}> gives each listed model its own thought_level list;
-// FAKE_BOOLEAN_OPTION=<id> offers an on/off option, only to a client that declares
-// clientCapabilities.session.configOptions.boolean; FAKE_EXTRA_OPTIONS=<JSON array> is appended as is;
+// FAKE_BOOLEAN_OPTION=<id[=true],...> offers on/off options (off unless `=true`), only to a client that
+// declares clientCapabilities.session.configOptions.boolean; FAKE_SWITCH_OPTION=<id=on|off,...> offers
+// on/off selects; FAKE_EXTRA_OPTIONS=<JSON array> is appended as is;
 // FAKE_MODEL_LANDS=<JSON {asked: landed}> makes a switch to one model end on another;
 // FAKE_REJECT_MODEL=<id> answers a switch to that model with an RPC error;
 // FAKE_MODEL_LISTS=<JSON {model: [id]}> is the model list offered once that model is selected;
@@ -74,8 +75,81 @@ import {
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+
+// `--port <n>` with OPENCODE_SERVER_PASSWORD serves OpenCode's session API on 127.0.0.1: PATCH
+// /session/:id and GET /event. FAKE_HTTP_LOG=<path>: each PATCH and each prompt, one JSON line each.
+// FAKE_CHILD=1: the first prompt announces a child session on /event and waits for its PATCH.
+// FAKE_HELD_RULES=<JSON array>: rules a reopened session already holds; a PATCH appends to them, as OpenCode does.
+// FAKE_CHILD_PATCH=<status>: a child session's PATCH answers with that status. FAKE_EVENT_END=1: the first
+// prompt closes /event. FAKE_EVENT_STALL=1: /event never answers; the request is logged.
+const http = { subscribers: new Set(), patched: new Map(), waits: new Map() };
+const httpLog = (entry) => {
+	if (process.env.FAKE_HTTP_LOG)
+		appendFileSync(process.env.FAKE_HTTP_LOG, `${JSON.stringify(entry)}\n`);
+};
+const portAt = process.argv.indexOf("--port");
+if (portAt > 0 && process.env.OPENCODE_SERVER_PASSWORD) {
+	const expected = `Basic ${Buffer.from(`opencode:${process.env.OPENCODE_SERVER_PASSWORD}`).toString("base64")}`;
+	createServer((req, res) => {
+		if (req.headers.authorization !== expected) {
+			res.writeHead(401).end();
+			return;
+		}
+		if (req.method === "GET" && req.url?.startsWith("/event")) {
+			if (process.env.FAKE_EVENT_STALL === "1") {
+				httpLog({ at: "event" });
+				return;
+			}
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			res.write(
+				`data: ${JSON.stringify({ type: "server.connected", properties: {} })}\n\n`,
+			);
+			http.subscribers.add(res);
+			req.on("close", () => http.subscribers.delete(res));
+			return;
+		}
+		const id = /^\/session\/([^/?]+)/.exec(req.url ?? "")?.[1];
+		if (req.method !== "PATCH" || !id) {
+			res.writeHead(404).end();
+			return;
+		}
+		let body = "";
+		req.on("data", (c) => (body += c));
+		req.on("end", () => {
+			const { permission } = JSON.parse(body);
+			httpLog({ at: "patch", session: id, permission });
+			if (process.env.FAKE_CHILD_PATCH && id.endsWith("-child")) {
+				res.writeHead(Number(process.env.FAKE_CHILD_PATCH)).end();
+				setTimeout(() => http.waits.get(id)?.(), 300);
+				return;
+			}
+			const held =
+				http.patched.get(id) ?? JSON.parse(process.env.FAKE_HELD_RULES ?? "[]");
+			http.patched.set(id, [...held, ...permission]);
+			http.waits.get(id)?.();
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify({ id, permission: http.patched.get(id) }));
+		});
+	}).listen(Number(process.argv[portAt + 1]), "127.0.0.1");
+}
+const announceChild = (parentID) =>
+	new Promise((resolve) => {
+		const id = `${parentID}-child`;
+		const timer = setTimeout(resolve, 3000);
+		http.waits.set(id, () => {
+			clearTimeout(timer);
+			resolve();
+		});
+		const event = {
+			type: "session.created",
+			properties: { info: { id, parentID } },
+		};
+		for (const res of http.subscribers)
+			res.write(`data: ${JSON.stringify(event)}\n\n`);
+	});
 
 const modeFile = process.env.FAKE_MODE_FILE;
 const mode =
@@ -205,9 +279,20 @@ const current = {
 const modelEfforts = JSON.parse(process.env.FAKE_MODEL_EFFORTS ?? "{}");
 const modelLands = JSON.parse(process.env.FAKE_MODEL_LANDS ?? "{}");
 const modelLists = JSON.parse(process.env.FAKE_MODEL_LISTS ?? "{}");
-const booleanId = process.env.FAKE_BOOLEAN_OPTION;
+const pairs = (name) =>
+	(process.env[name] ?? "")
+		.split(",")
+		.filter(Boolean)
+		.map((entry) => entry.split("="));
+const booleans = new Map(
+	pairs("FAKE_BOOLEAN_OPTION").map(([id, value]) => [id, value === "true"]),
+);
 let clientBooleans = false;
-let booleanValue = false;
+const switches = pairs("FAKE_SWITCH_OPTION").map(([id, value]) => {
+	offered[id] = ["off", "on"];
+	current[id] = value;
+	return id;
+});
 /** The current model's own effort list takes over, holding a value from that list. */
 const useModelEfforts = () => {
 	const own = modelEfforts[current.model];
@@ -290,16 +375,19 @@ const configOptions = () => [
 				},
 			]
 		: []),
-	...(booleanId && clientBooleans
-		? [
-				{
-					id: booleanId,
-					name: booleanId,
-					type: "boolean",
-					currentValue: booleanValue,
-				},
-			]
-		: []),
+	...[...(clientBooleans ? booleans : [])].map(([id, currentValue]) => ({
+		id,
+		name: id,
+		type: "boolean",
+		currentValue,
+	})),
+	...switches.map((id) => ({
+		id,
+		name: id,
+		type: "select",
+		currentValue: current[id],
+		options: offered[id].map((v) => ({ value: v, name: v })),
+	})),
 	...JSON.parse(process.env.FAKE_EXTRA_OPTIONS ?? "[]"),
 ];
 let onCancel = null;
@@ -370,6 +458,22 @@ async function turn(sessionId, promptText) {
 	if (process.env.FAKE_UPDATES_SENT)
 		writeFileSync(process.env.FAKE_UPDATES_SENT, "sent");
 	if (mode === "resume" || mode === "continue") {
+		// FAKE_ASK_EDIT: the turn asks to change a file of its folder first.
+		if (process.env.FAKE_ASK_EDIT)
+			await ask({
+				sessionId,
+				toolCall: {
+					toolCallId: "t_edit",
+					title: "Edit app.ts",
+					kind: "edit",
+					rawInput: { path: join(cwd, "app.ts") },
+					locations: [{ path: join(cwd, "app.ts") }],
+				},
+				options: [
+					{ optionId: "once", kind: "allow_once" },
+					{ optionId: "reject", kind: "reject_once" },
+				],
+			});
 		// FAKE_RESUME_CURL: the reopened session queries a host address first (#673 w26).
 		if (process.env.FAKE_RESUME_CURL) {
 			const command = "curl -s http://localhost:9090/api/v1/query?query=up";
@@ -1046,7 +1150,8 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 				offered.model = modelLists[current.model] ?? offered.model;
 				useModelEfforts();
 			}
-		} else if (configId === booleanId && clientBooleans) booleanValue = value;
+		} else if (booleans.has(configId) && clientBooleans)
+			booleans.set(configId, value);
 		send({
 			jsonrpc: "2.0",
 			id: msg.id,
@@ -1065,6 +1170,15 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		process.stderr.write(`fake: mode ${currentMode}\n`);
 		send({ jsonrpc: "2.0", id: msg.id, result: {} });
 	} else if (msg.method === "session/prompt") {
+		httpLog({ at: "prompt", session: msg.params?.sessionId });
+		if (process.env.FAKE_EVENT_END === "1") {
+			for (const res of http.subscribers) res.end();
+			await new Promise((r) => setTimeout(r, 300));
+		}
+		if (process.env.FAKE_CHILD === "1" && !http.childDone) {
+			http.childDone = true;
+			await announceChild(msg.params?.sessionId);
+		}
 		const blocks = msg.params?.prompt ?? [];
 		for (const b of blocks)
 			if (b.type === "image")

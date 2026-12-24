@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { GATEWAY_RUN_FILE } from "@prismalens/agent-host";
+import { GATEWAY_RUN_FILE, opencodeSessionRules } from "@prismalens/agent-host";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import { harnessLaunch } from "@prismalens/config/harness-selection";
 import type {
@@ -98,6 +98,76 @@ async function collect(mode: string, extra?: Partial<Parameters<typeof runInvest
 	for await (const ev of runInvestigation(o)) events.push(ev);
 	return { events, ...o };
 }
+
+describe("OpenCode's permission level as session rules", () => {
+	const httpLog = (path: string) =>
+		readFileSync(path, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { at: string; session: string; permission?: unknown });
+
+	it("sets the level's rules on the session over OpenCode's own server before the first prompt", async () => {
+		const log = join(tmp("http"), "http.jsonl");
+		await collect("ok", { accessLevel: "auto-edits", env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_HTTP_LOG: log } });
+		const entries = httpLog(log);
+		expect(entries.map((e) => e.at)).toEqual(["patch", "prompt"]);
+		expect(entries[0]?.session).toBe(entries[1]?.session);
+		expect(entries[0]?.permission).toEqual(opencodeSessionRules("auto-edits", {}));
+	});
+
+	it("runs a reopened session whose rules OpenCode appends after the ones it already held", async () => {
+		const log = join(tmp("http"), "http.jsonl");
+		const held = JSON.stringify(opencodeSessionRules("full-access", {}));
+		const { events } = await collect("resume", {
+			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1", FAKE_HTTP_LOG: log, FAKE_HELD_RULES: held },
+			resume: { sessionId: "ses_old", text: "Carry on.", mode: "queue" },
+			accessLevel: "supervised",
+			permission: autoApprovePolicy,
+		});
+		expect(events.filter((e) => e.kind === "error")).toEqual([]);
+		expect(httpLog(log).map((e) => e.at)).toEqual(["patch", "prompt"]);
+	});
+
+	it("gives a sub-agent session the run's rules as soon as OpenCode announces it", async () => {
+		const log = join(tmp("http"), "http.jsonl");
+		await collect("ok", { accessLevel: "supervised", env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_HTTP_LOG: log, FAKE_CHILD: "1" } });
+		const entries = httpLog(log);
+		const parent = entries[0]?.session;
+		expect(entries.map((e) => [e.at, e.session])).toEqual([["patch", parent], ["prompt", parent], ["patch", `${parent}-child`]]);
+		expect(entries[2]?.permission).toEqual(opencodeSessionRules("supervised", {}));
+	});
+
+	it("ends the run with an error when a sub-agent session refuses the level's rules", async () => {
+		const { events } = await collect("ok", { accessLevel: "supervised", env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_CHILD: "1", FAKE_CHILD_PATCH: "500" } });
+		expect(events.filter((e) => e.kind === "error").map((e) => (e as { message?: string }).message)).toEqual([
+			"OpenCode: the agent did not take the permission level's rules (HTTP 500)",
+		]);
+	});
+
+	it("ends the run with an error when OpenCode's event stream closes during the run", async () => {
+		const { events } = await collect("ok", { accessLevel: "supervised", env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_EVENT_END: "1" } });
+		expect(events.filter((e) => e.kind === "error").map((e) => (e as { message?: string }).message)).toEqual([
+			"OpenCode: the agent's event stream ended, so sub-agent sessions would not get the level's rules",
+		]);
+	});
+
+	it("lets Stop end a run whose event stream never answers", async () => {
+		const stop = new AbortController();
+		const log = join(tmp("http"), "http.jsonl");
+		let stoppedAt = 0;
+		const waiting = setInterval(() => {
+			if (existsSync(log) && readFileSync(log, "utf8").includes('"event"')) {
+				clearInterval(waiting);
+				stoppedAt = Date.now();
+				stop.abort();
+			}
+		}, 20);
+		const { events } = await collect("ok", { accessLevel: "supervised", signal: stop.signal, env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_EVENT_STALL: "1", FAKE_HTTP_LOG: log } });
+		clearInterval(waiting);
+		expect(stoppedAt).toBeGreaterThan(0);
+		expect(Date.now() - stoppedAt).toBeLessThan(5000);
+		expect(events.filter((e) => e.kind === "error").map((e) => (e as { message?: string }).message)).toEqual([
+			"investigation cancelled",
+		]);
+	}, 30_000);
+});
 
 describe("runInvestigation over a fake ACP harness", () => {
 	it("keeps terminal output, exit status and non-streamed output in an ordinary Codex transcript", async () => {
@@ -1737,57 +1807,27 @@ describe("the agent's own mode (#673 w21)", () => {
 			expect(permissionLine(runDir)).toBe(`Permission: ${ACCESS_LEVEL_LABEL[level]} (${wantName}, the agent's own mode)`);
 	});
 
-	it.each([
-		{ level: "supervised" as const, edit: "ask", bash: "ask" },
-		{ level: "auto-edits" as const, edit: "allow", bash: "ask" },
-		{ level: "auto" as const, edit: "ask", bash: "ask" },
-		{ level: "full-access" as const, edit: "allow", bash: "allow" },
-	])("$level on OpenCode applies the right overlay and mode build (#673 w21)", async ({ level, edit, bash }) => {
-		const wrapper = join(tmp("opencode-probe"), "capture.mjs");
-		writeFileSync(
-			wrapper,
-			'import fs from "node:fs"; import { pathToFileURL } from "node:url"; if (process.env.OPENCODE_CONFIG_CONTENT) fs.writeFileSync("opencode-config.json", process.env.OPENCODE_CONFIG_CONTENT); await import(pathToFileURL(process.argv[2]).href);\n',
-		);
-			const { cwd, runDir } = await collect("ok", {
-				harness: "opencode",
-				accessLevel: level,
-				permission: autoApprovePolicy,
-				descriptor: {
-					...HARNESS_REGISTRY.opencode,
-					binary: process.execPath,
-					acpArgs: () => [wrapper, FAKE],
-				},
-			});
-			const config = JSON.parse(
-				readFileSync(join(cwd, "opencode-config.json"), "utf8"),
-			);
-			expect(config.permission.edit["*"]).toBe(edit);
-			expect(config.permission.bash["*"]).toBe(bash);
-			expect(config.agent.build.permission.edit["*"]).toBe(edit);
-			expect(config.agent.build.permission.bash["*"]).toBe(bash);
-			expect(permissionLine(runDir)).toBe(`Permission: ${ACCESS_LEVEL_LABEL[level]} (Build, the agent's own mode)`);
+	it.each(["supervised", "auto-edits", "auto", "full-access"] as const)("%s on OpenCode sets the level's session rules and runs mode build (#673 w21)", async (level) => {
+		const log = join(tmp("http"), "http.jsonl");
+		const { runDir } = await collect("ok", {
+			accessLevel: level,
+			permission: autoApprovePolicy,
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_HTTP_LOG: log },
+		});
+		const patch = JSON.parse(readFileSync(log, "utf8").split("\n")[0] ?? "{}");
+		expect(patch.permission).toEqual(opencodeSessionRules(level, {}));
+		expect(permissionLine(runDir)).toBe(`Permission: ${ACCESS_LEVEL_LABEL[level]} (Build, the agent's own mode)`);
 	});
 
-	it("an OpenCode follow-up with no level still launches with Ask always: its rules live in the launch, not the session (#1334)", async () => {
-		const wrapper = join(tmp("opencode-follow-up"), "capture.mjs");
-		writeFileSync(
-			wrapper,
-			'import fs from "node:fs"; import { pathToFileURL } from "node:url"; fs.writeFileSync("opencode-config.json", process.env.OPENCODE_CONFIG_CONTENT ?? "{}"); await import(pathToFileURL(process.argv[2]).href);\n',
-		);
-		const { cwd } = await collect("resume", {
-			harness: "opencode",
-			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1" },
+	it("an OpenCode follow-up with no level still runs at Ask always: its rules go on the reopened session (#1334)", async () => {
+		const log = join(tmp("http"), "http.jsonl");
+		await collect("resume", {
+			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1", FAKE_HTTP_LOG: log },
 			resume: { sessionId: "ses_old", text: "Carry on.", mode: "queue" },
 			permission: autoApprovePolicy,
-			descriptor: {
-				...HARNESS_REGISTRY.opencode,
-				binary: process.execPath,
-				acpArgs: () => [wrapper, FAKE],
-			},
 		});
-		const config = JSON.parse(readFileSync(join(cwd, "opencode-config.json"), "utf8"));
-		expect(config.agent?.build?.permission?.bash?.["*"]).toBe("ask");
-		expect(config.agent?.build?.permission?.edit?.["*"]).toBe("ask");
+		const patch = JSON.parse(readFileSync(log, "utf8").split("\n")[0] ?? "{}");
+		expect(patch).toEqual({ at: "patch", session: "ses_old", permission: opencodeSessionRules("supervised", {}) });
 	});
 
 	it("When setMode receives a JSON-RPC error, Then it returns false and the fallback runs (#673 w21)", async () => {

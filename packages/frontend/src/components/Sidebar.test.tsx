@@ -283,7 +283,7 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		expect(foot.textContent).toBe("");
 	});
 
-	it("names the Threads door by its word alone and puts the 3 waiting on the rail's badge", async () => {
+	it("names the Threads door with what waits, and puts the 3 on the rail's badge", async () => {
 		waiting.n = 3;
 		needs.list = ["a", "b", "c"].map((id) => ({
 			id,
@@ -292,12 +292,11 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		media.full = false;
 		await act(async () => root.render(createElement(Sidebar)));
 		const door = container.querySelector('[data-testid="nav-threads"]');
-		expect(door?.getAttribute("aria-label")).toBe("Threads");
-		expect(door?.textContent).toBe("Threads");
-		const badge = container.querySelector('[data-testid="rail-needs"]');
-		expect(badge?.getAttribute("aria-label")).toBe("3 waiting for you");
-		expect(badge?.getAttribute("data-urgent")).toBe("approval");
+		expect(door?.getAttribute("aria-label")).toBe("Threads: 3 to answer");
+		const badge = container.querySelector('[data-testid="rail-count"]');
 		expect(badge?.textContent).toBe("3");
+		// An ask is the warning colour; a failure alone is the danger one.
+		expect(badge?.classList.contains("bg-warn")).toBe(true);
 	});
 });
 
@@ -390,7 +389,7 @@ describe("Sidebar on a nightly build", () => {
 });
 
 describe("Sidebar on the phone", () => {
-	it("opens a menu with Search and the doors, and no Home row", async () => {
+	it("opens a menu with the list's search and Settings, and no New or Home row", async () => {
 		await act(async () => root.render(createElement(Sidebar)));
 		await act(async () =>
 			(
@@ -399,10 +398,12 @@ describe("Sidebar on the phone", () => {
 		);
 		const menu = document.querySelector('[data-testid="phone-menu"]');
 		expect(
-			Array.from(menu?.querySelectorAll("[data-testid^='menu-']") ?? [], (e) =>
-				e.getAttribute("data-testid"),
+			Array.from(
+				menu?.querySelectorAll(
+					"[data-testid='list-search'], [data-testid^='menu-']",
+				) ?? [],
+				(e) => e.getAttribute("data-testid"),
 			),
-		).toEqual(["menu-search", "menu-settings"]);
-		expect(document.querySelector('[data-testid="menu-new"]')).toBeNull();
+		).toEqual(["list-search", "menu-settings"]);
 	});
 });

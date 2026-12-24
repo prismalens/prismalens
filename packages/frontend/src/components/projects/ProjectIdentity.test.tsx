@@ -176,10 +176,14 @@ describe("Open terminal", () => {
 	beforeEach(() => {
 		release = terminalStore.registerHost();
 	});
-	afterEach(() => {
-		release();
-		for (const tab of terminalStore.get().tabs) terminalStore.closeTab(tab.id);
-	});
+	// The page is still drawn here, and it reads the store.
+	afterEach(() =>
+		act(async () => {
+			release();
+			for (const tab of terminalStore.get().tabs)
+				terminalStore.closeTab(tab.id);
+		}),
+	);
 
 	it("is offered for a folder on this machine when the panel is there", async () => {
 		const p = await identity();

@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import {
+	type KeyboardEvent,
+	type ReactNode,
+	type RefObject,
+	useEffect,
+} from "react";
 import { Hint } from "@/components/shared/Hint";
 import { plainKey } from "./edges";
 
@@ -38,6 +43,13 @@ export function TileRail({
 }) {
 	const shows = tiles.filter((t) => !t.run);
 	const actions = tiles.filter((t) => t.run);
+	// The order never changes, so the tile in force can start below the rail's edge.
+	useEffect(() => {
+		if (value)
+			railRef.current
+				?.querySelector("[data-on]")
+				?.scrollIntoView?.({ block: "nearest" });
+	}, [value, railRef]);
 	const keys = (e: KeyboardEvent<HTMLButtonElement>) => {
 		if (!plainKey(e)) return;
 		if (e.key === "ArrowRight") {

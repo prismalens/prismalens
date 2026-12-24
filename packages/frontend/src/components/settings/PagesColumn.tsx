@@ -3,14 +3,12 @@
 
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import {
-	BADGE_CLASS,
-	BadgeFace,
-	badgeLabel,
-} from "@/components/shell/NeedsBadge";
+import { BADGE_CLASS, BadgeFace } from "@/components/shell/NeedsBadge";
 import { useThreadListModel } from "@/components/shell/ThreadList";
 import { Button } from "@/components/ui/button";
+import { needsWords } from "@/lib/thread-list";
 import { threadLink } from "@/lib/thread-rows";
+import { isAskStatus } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 import { SectionList } from "./SettingsFrame";
 import { FIRST_SETTINGS_TAB, type SettingsTab } from "./settings-sections";
@@ -62,11 +60,14 @@ function Waiting() {
 	return (
 		<Link
 			{...threadLink(first.thread)}
-			aria-label={`${badgeLabel(model.needsCount)}, open the first`}
+			aria-label={`${needsWords(model)}, open the first`}
 			className={cn(BADGE_CLASS, "h-8 px-2 text-meta")}
 			data-testid="pages-needs"
 		>
-			<BadgeFace count={model.needsCount} top={first.info.status} />
+			<BadgeFace
+				count={model.needsCount}
+				asks={model.needs.some((n) => isAskStatus(n.info.status))}
+			/>
 		</Link>
 	);
 }

@@ -3,7 +3,6 @@
 
 import type { HarnessStatus } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { agentReadiness } from "@/components/home/HomeComposer";
 import { agentState } from "@/components/settings/AgentDetail";
 import {
 	composerGate,
@@ -12,6 +11,7 @@ import {
 	unreadyLine,
 	unreadyReason,
 } from "./agent-choice";
+import { agentReadiness } from "./agent-readiness";
 
 const base = {
 	id: "opencode",

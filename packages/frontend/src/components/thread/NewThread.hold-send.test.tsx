@@ -46,10 +46,10 @@ let forking = false;
 let agentsHere = false;
 vi.mock("./CarryLine", () => ({ CarryLine: () => null }));
 
+vi.mock("@/components/agent/AgentControl", () => ({
+	AgentControl: () => null,
+}));
 vi.mock("@/components/agent/AgentPicker", () => ({
-	ModelChip: () => <span data-testid="model-chip" />,
-	EffortChip: () => <span data-testid="effort-chip" />,
-	ModeChip: () => <span data-testid="access-chip" />,
 	effortLevels: () => [],
 	useAgentChoice: () => ({
 		harnesses: forking || agentsHere ? [claude, opencode] : [],

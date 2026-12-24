@@ -33,7 +33,7 @@ Plugin headers cite these numbers.
 9. Empty-state text is five words or fewer: `scripts/ui-gates.sh`.
 10. No em dashes, sparkles, trailing arrows or uppercase mini-headings: `scripts/ui-gates.sh`.
 11. Only alerts fire (a webhook event arrives, a schedule runs): `lib/trigger.ts` `isEvent`, tested in `run/run-labels.test.ts`.
-12. One status per row, from `thread-status.ts` in `@prismalens/contracts`: `ThreadRowView.test.tsx`, `lib/thread-list.test.ts`.
+12. One status per row, from `thread-status.ts` in `@prismalens/contracts`: `lib/thread-list.test.ts`.
 13. Tokens only, from `styles/tokens.css`: Biome plugin `token-colours.grit` and `nursery/noTailwindRawColors`.
 14. Edges are hairlines, not borders: `hairline-edges.grit`, `scripts/lint-look.sh`.
 15. One spinner, `shared/Ring` (`shared/RingTick` when the work ends in a tick or a cross): `one-spinner.grit`.
@@ -75,7 +75,7 @@ Use these, never a variant.
 | :- | :- |
 | Empty, loading or failed state | `shared/State` (`Empty`, `Loading`, `Problem`, `Blank`) |
 | Page top bar | `shell/PageHeader`, `run/IncidentHeader` |
-| Thread row and its mark | `shell/ThreadTree` (`ThreadTreeView`, `StatusMark`) |
+| Thread row and its mark | `shell/ListRow`, `shell/ThreadStatus` (`StatusMark`) |
 | Working indicator | `shared/Ring` |
 | Composer | `thread/Composer` (Home wraps it in `home/HomeComposer`) |
 | Search palette | `shell/SearchHost` |

@@ -57,7 +57,6 @@ test.describe("First use on a fresh workspace (#1239)", {
 			);
 		expect(doors.filter((id) => !/-(count|dot)$/.test(id))).toEqual([
 			"nav-home",
-			"nav-search",
 			"nav-new",
 			"nav-settings",
 			"nav-usage",

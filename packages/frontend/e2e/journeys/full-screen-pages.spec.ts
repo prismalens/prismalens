@@ -45,11 +45,11 @@ const threadRow = (i: number, section: "active" | "settled") => {
 	};
 };
 
-/** 20 threads, five past the list's first 15, and two settled. */
+/** 30 threads, five past the list's first 25, and two settled. */
 async function serveFeed(page: Page) {
 	const rows = [
-		...Array.from({ length: 20 }, (_, i) => threadRow(i, "active")),
-		...Array.from({ length: 2 }, (_, i) => threadRow(20 + i, "settled")),
+		...Array.from({ length: 30 }, (_, i) => threadRow(i, "active")),
+		...Array.from({ length: 2 }, (_, i) => threadRow(30 + i, "settled")),
 	];
 	await page.route(
 		(url) => url.pathname === "/api/threads/feed",
@@ -60,7 +60,7 @@ async function serveFeed(page: Page) {
 				body: JSON.stringify({
 					units: rows.map((r) => ({ section: r.section, threads: [r] })),
 					nextCursor: null,
-					counts: { needs: 0, active: 20, settled: 2 },
+					counts: { needs: 0, active: 30, settled: 2 },
 				}),
 			}),
 	);
@@ -94,9 +94,9 @@ test.describe("full-screen managing pages", () => {
 		const threads = page
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row");
-		await expect(threads).toHaveCount(15, { timeout: 15_000 });
+		await expect(threads).toHaveCount(25, { timeout: 15_000 });
 		await page.getByTestId("threads-show-more").click();
-		await expect(threads).toHaveCount(20);
+		await expect(threads).toHaveCount(30);
 		const settled = page.getByTestId("settled-toggle");
 		await settled.click();
 		await expect(settled).toHaveAttribute("aria-expanded", "true");
@@ -110,7 +110,7 @@ test.describe("full-screen managing pages", () => {
 
 		await expect(page).toHaveURL(/\/new$/);
 		await expect(settled).toHaveAttribute("aria-expanded", "true");
-		await expect(threads).toHaveCount(20);
+		await expect(threads).toHaveCount(30);
 		// The New thread page takes the focus itself, so the door does not.
 		await expect(page.getByTestId("composer-input")).toBeFocused();
 	});

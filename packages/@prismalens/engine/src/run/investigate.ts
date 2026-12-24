@@ -10,6 +10,7 @@ import {
 	AgentHostError,
 	authenticateMethod,
 	directToThisComputer,
+	type LaunchPlan,
 	type LaunchPolicy,
 	type PlanLaunchInput,
 	planLaunch,
@@ -85,6 +86,7 @@ import {
 	isKnownUpdate,
 	type PromptPart,
 	type ReopenPath,
+	ULTRA,
 } from "../runner/acp-client.js";
 import { OpenStopped, ReopenRefused } from "../runner/reopen-refusal.js";
 import type { ThreadFolder } from "./auto-review.js";
@@ -98,7 +100,6 @@ import {
 	type SessionSeed,
 	sessionOpening,
 } from "./handoff.js";
-import { opencodeConfigLayers } from "./local-default.js";
 import {
 	commandOf,
 	type OutgoingMessage,
@@ -147,6 +148,7 @@ import {
 	initItems,
 	initOf,
 } from "./sdk-init.js";
+import { permissionServer, SessionRules } from "./session-rules.js";
 import type { RunShared } from "./shared-set.js";
 import { sessionFolder, threadFolder } from "./thread-folder.js";
 
@@ -188,7 +190,12 @@ export interface RunInvestigationOptions {
 		Partial<
 			Pick<
 				HarnessDescriptor,
-				"modelVia" | "adapterPackage" | "gatewayDelivery" | "facts"
+				| "modelVia"
+				| "adapterPackage"
+				| "gatewayDelivery"
+				| "facts"
+				| "fastModeOption"
+				| "ultraOption"
 			>
 		>;
 	cwd: string;
@@ -206,6 +213,8 @@ export interface RunInvestigationOptions {
 	customModel?: boolean;
 	/** A value of the harness's `thought_level` option; set before every prompt (R4.2). */
 	effort?: string;
+	/** The agent's Fast mode on or off; absent leaves it as the agent has it. */
+	fast?: boolean;
 	/** Files that go with the brief (R4.3). */
 	attachments?: JobAttachment[];
 	/**
@@ -798,7 +807,10 @@ export type PrepareRunEnvOptions = Pick<
 	| "subagentLimits"
 	| "cleanProfile"
 	| "instanceHome"
->;
+> & {
+	/** Where the agent's own server takes the level's session rules; chosen per run. */
+	permissionServer?: { port: number; password: string };
+};
 
 /** The clean profile's isolation input to `planLaunch`; none unless asked for. */
 function cleanProfileInput(
@@ -828,6 +840,7 @@ export function prepareRunEnv(
 	adapterPath?: string;
 	/** The clean profile's session `_meta`, merged over the row's; absent without one. */
 	sessionMeta?: Record<string, unknown>;
+	sessionRules?: LaunchPlan["sessionRules"];
 } {
 	const descriptor = opts.descriptor ?? HARNESS_REGISTRY[opts.harness];
 	// A swapped-in binary (tests, admission) runs as given; a row nobody installed fails to start.
@@ -889,10 +902,8 @@ export function prepareRunEnv(
 		...(opts.customModel && opts.model && customKey
 			? { overrides: { [customKey]: opts.model } }
 			: {}),
-		...(opts.harness === "opencode"
-			? {
-					configLayers: opencodeConfigLayers({ ...host, ...stored }, opts.cwd),
-				}
+		...(opts.permissionServer
+			? { permissionServer: opts.permissionServer }
 			: {}),
 		...(opts.unattended ? { unattended: true } : {}),
 		...(opts.gateway
@@ -932,6 +943,7 @@ export function prepareRunEnv(
 		...(opts.cleanProfile && plan.sessionMeta
 			? { sessionMeta: plan.sessionMeta }
 			: {}),
+		...(plan.sessionRules ? { sessionRules: plan.sessionRules } : {}),
 	};
 }
 
@@ -1185,7 +1197,7 @@ async function* sessionRun(
 		!opts.accessLevel &&
 		!opts.agentMode &&
 		!opts.toolFree &&
-		!access.configPatch;
+		!access.sessionRules;
 	// The level asks are answered at: a run lowered to a narrower level answers at that one.
 	let answerLevel: AccessLevel = keepMode ? "supervised" : level;
 	let ranAt = level;
@@ -1221,6 +1233,9 @@ async function* sessionRun(
 	try {
 		prepared = prepareRunEnv({
 			...opts,
+			...(access.sessionRules && !keepMode
+				? { permissionServer: await permissionServer() }
+				: {}),
 			requireAdapter: true,
 			...(keepMode ? { accessLevel: undefined } : { accessLevel: level }),
 		});
@@ -1243,6 +1258,7 @@ async function* sessionRun(
 		runEnv,
 		adapterPath,
 		sessionMeta: cleanMeta,
+		sessionRules: rulesPlan,
 	} = prepared;
 	const keyed = apiKeyIn(env, HARNESS_REGISTRY[opts.harness]?.providerKeys);
 	const reservedBy = opts.gateway
@@ -1836,6 +1852,19 @@ async function* sessionRun(
 	const modelVia =
 		descriptor.modelVia ?? HARNESS_REGISTRY[opts.harness]?.modelVia;
 
+	// A sub-agent left without the level's rules, or a lost event stream, ends the run.
+	let rulesFailed: Error | null = null;
+	const rules = rulesPlan
+		? new SessionRules(
+				rulesPlan,
+				opts.cwd,
+				(error) => {
+					rulesFailed ??= error;
+					session.stop(error);
+				},
+				opts.signal,
+			)
+		: null;
 	try {
 		spawnedAt = Date.now();
 		await session.open();
@@ -1883,6 +1912,22 @@ async function* sessionRun(
 			if (held?.lowered) {
 				answerLevel = held.level;
 				ranAt = held.level;
+			}
+		}
+		// The level lives in the session's own rules; none is prompted before they hold.
+		if (rules && session.sessionId) {
+			try {
+				await rules.follow();
+				await rules.set(session.sessionId);
+				if (rulesFailed) throw rulesFailed;
+			} catch (error) {
+				yield* leftovers();
+				yield adapter.error(
+					opts.signal?.aborted
+						? CANCELLED_MESSAGE
+						: `${label}: ${(error as Error).message}`,
+				);
+				return;
 			}
 		}
 		if (!keepMode) heldMode = session.currentMode;
@@ -1943,10 +1988,32 @@ async function* sessionRun(
 			fidelity = { ...fidelity, servedModel: session.servedModel };
 		}
 		const effortId = opts.effort ? (session.effort?.id ?? null) : null;
-		const sendEffort = async (): Promise<boolean> =>
-			!opts.effort ||
-			(!!effortId &&
-				(await session.setConfigOption(effortId, opts.effort)) === opts.effort);
+		const ultra = descriptor.ultraOption;
+		// Ultra is the agent's own level where it lists one, else its option beside the row's level.
+		const viaUltra =
+			opts.effort === ULTRA && !session.effort?.values.includes(ULTRA)
+				? ultra
+				: undefined;
+		const ownEffort = viaUltra?.effort ?? opts.effort;
+		const sendEffort = async (): Promise<boolean> => {
+			if (!ownEffort) return true;
+			if (!effortId || (viaUltra && session.switchedOn(viaUltra.id) === null))
+				return false;
+			if ((await session.setConfigOption(effortId, ownEffort)) !== ownEffort)
+				return false;
+			// Any other level turns a standing Ultra off, or the level shown is not what runs.
+			if (ultra && (viaUltra || session.switchedOn(ultra.id)))
+				return session.switchOption(ultra.id, !!viaUltra);
+			return true;
+		};
+		const fastId = descriptor.fastModeOption;
+		/** Null when there is nothing to say: none asked, or standard speed on a model with no Fast. */
+		const sendFast = async (): Promise<boolean | null> => {
+			if (opts.fast === undefined) return null;
+			const now = fastId ? session.switchedOn(fastId) : null;
+			if (!fastId || now === null) return opts.fast ? false : null;
+			return now === opts.fast || session.switchOption(fastId, opts.fast);
+		};
 		if (opts.effort) {
 			const ok = await sendEffort();
 			yield adapter.sessionConfig("effort", opts.effort, ok);
@@ -1960,6 +2027,14 @@ async function* sessionRun(
 			}
 			fidelity = { ...fidelity, effort: opts.effort };
 		}
+		// A model with no Fast still answers, so the refusal is a line and never ends the run.
+		const fastTook = await sendFast();
+		if (fastTook !== null)
+			yield adapter.sessionConfig(
+				"speed",
+				opts.fast ? "fast" : "standard",
+				fastTook,
+			);
 		const seed = opts.resume?.seed;
 		const back = opts.resume?.back;
 		const got =
@@ -2208,6 +2283,8 @@ async function* sessionRun(
 			yield* recordQueued();
 			if (turns++ > 0 && opts.effort && !(await sendEffort()))
 				opts.onPolicyWarning?.(`${label} did not keep ${opts.effort} effort`);
+			if (turns > 1 && fastTook && !(await sendFast()))
+				opts.onPolicyWarning?.(`${label} did not keep its speed`);
 			// The set's instructions open the first prompt after the session opens (§3.3, `first-message`);
 			// a command keeps its turn to itself.
 			// Owed until a turn is received: a `cancelled` stop may mean the prompt never went in.
@@ -2280,6 +2357,11 @@ async function* sessionRun(
 						if (session.sessionId) await delivered(session.sessionId, sent);
 					}
 				}
+				// A turn that already failed keeps its own cause; the agent exiting also ends the stream.
+				if (rulesFailed && "stop" in end)
+					return yield* ended({
+						error: `${label}: ${(rulesFailed as Error).message}`,
+					});
 				if ("stop" in end) {
 					if (
 						end.stop === "end_turn" &&
@@ -2669,6 +2751,7 @@ async function* sessionRun(
 		unQueued?.();
 		unCancel?.();
 		opts.signal?.removeEventListener("abort", onAbort);
+		rules?.close();
 		await session.close();
 	}
 }
