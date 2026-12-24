@@ -226,7 +226,7 @@ export class ConnectedAppsService {
 			through: this.through(row.address as SignInAddress),
 			allowedAt: row.allowedAt.toISOString(),
 			lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
-			running: (await this.admission.running(row.id)).length,
+			running: (await this.admission.taken(row.id)).length,
 		};
 	}
 

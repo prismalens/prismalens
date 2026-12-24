@@ -200,8 +200,13 @@ export class OutsideAdmission {
 		});
 	}
 
-	/** Threads whose turn this app set off and an agent has taken: what a Disconnect leaves running. */
+	/** Threads whose turn this app set off, queued ones too: what its limit counts. */
 	async running(clientId: string): Promise<string[]> {
+		return this.prisma.$transaction((tx) => runningOf(tx, clientId, null));
+	}
+
+	/** Those an agent has taken: what a Disconnect leaves running. */
+	async taken(clientId: string): Promise<string[]> {
 		return this.prisma.$transaction((tx) =>
 			runningOf(tx, clientId, null, true),
 		);
@@ -209,7 +214,7 @@ export class OutsideAdmission {
 
 	/** Stops the turns this app set off that run now, as the person's Stop does; waits 10 s for them to end. */
 	async stopRunning(clientId: string): Promise<StopResult[]> {
-		const ids = await this.running(clientId);
+		const ids = await this.taken(clientId);
 		await Promise.all(
 			ids.map(async (id) => {
 				const row = await this.prisma.investigation.findUnique({
@@ -220,10 +225,10 @@ export class OutsideAdmission {
 			}),
 		);
 		const until = now() + STOP_MS;
-		let left = await this.running(clientId);
+		let left = await this.taken(clientId);
 		while (left.some((id) => ids.includes(id)) && now() < until) {
 			await sleep(STOP_LOOK_MS);
-			left = await this.running(clientId);
+			left = await this.taken(clientId);
 		}
 		const rows = await this.prisma.investigation.findMany({
 			where: { id: { in: ids } },

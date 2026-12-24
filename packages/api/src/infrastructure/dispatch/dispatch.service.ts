@@ -2657,6 +2657,11 @@ export class DispatchService
 		return true;
 	}
 
+	/** Refuses, before anything is said of it, to continue the turn of an app that is gone. */
+	async requireAppStillIn(id: string): Promise<void> {
+		await this.prisma.$transaction((tx) => this.continuedApp(tx, id));
+	}
+
 	/** The app whose turn the thread's last job was; throws when PrismaLens may not continue it by itself. */
 	private async continuedApp(
 		tx: Prisma.TransactionClient,
