@@ -7,8 +7,8 @@ import { type ReactNode, useState } from "react";
 import { type PickerOption, pickerList } from "@/components/kit/Picker";
 import { KitPopover } from "@/components/kit/Popover";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
-import { ProjectMarkView } from "@/components/shared/ProjectMarkView";
 import { Loading } from "@/components/shared/State";
+import { ProjectMarkPart } from "@/components/shell/RowLines";
 import { useThreadListModel } from "@/components/shell/ThreadList";
 import { useCurrentThread } from "@/hooks/use-current-thread";
 import {
@@ -115,7 +115,7 @@ function Projects({
 							id: p.id,
 							name: p.name,
 							mark: (
-								<ProjectMarkView
+								<ProjectMarkPart
 									name={p.name}
 									iconUrl={null}
 									images={false}
