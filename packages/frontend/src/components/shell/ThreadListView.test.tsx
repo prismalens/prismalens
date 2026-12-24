@@ -16,6 +16,7 @@ import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { setListSearch } from "@/lib/list-search";
 import { threadList } from "@/lib/thread-list";
 import { renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { ThreadListView, type ThreadListViewProps } from "./ThreadListView";
 
 const answer = vi.hoisted(() => vi.fn());
@@ -485,10 +486,7 @@ describe("a row's ask card", () => {
 	it("opened by the pointer, ignores a Y typed as it appears, and answers one typed after", async () => {
 		await draw({ model: listOf(a), asks: asksFor("a") });
 		await point(document.querySelector('a[data-id="a"]'));
-		await vi.waitFor(() => expect(q("row-ask-card")).not.toBeNull(), {
-			timeout: 3000,
-			interval: 10,
-		});
+		await waitForUi(() => expect(q("row-ask-card")).not.toBeNull());
 		await key("y", document.body);
 		expect(answer).not.toHaveBeenCalled();
 		await armed();
