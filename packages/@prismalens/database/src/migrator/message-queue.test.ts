@@ -245,15 +245,87 @@ describe("the message queue migration", () => {
 		]);
 	});
 
-	it("sends an unread line that names a queued message as one item, without that message beside it", async () => {
+	it("sends each undelivered message an unread line names, not the line, and none already delivered", async () => {
 		const db = await upgraded(async (db) => {
 			await threads(db, [{ id: "limited", status: "failed", endReason: "limited" }]);
 			await wake(db, 9, "limited", "limit", 1, "rate limit", { mode: "usage_limit" });
-			await message(db, 1, "limited", 1, "the named message");
-			await lines(db, "limited", [said(id(2), "the line holding it", false, { delivers: [id(1)] })]);
+			await message(db, 1, "limited", 1, "named, still queued");
+			await message(db, 2, "limited", 2, "named, claimed but never read");
+			await message(db, 3, "limited", 3, "named, already read");
+			await db.threadMessage.updateMany({ where: { id: { in: [id(2), id(3)] } }, data: { state: "delivered", deliveredAt: at(4) } });
+			await lines(db, "limited", [
+				said(id(3), "named, already read", true),
+				queued(id(4), "named, only in the transcript"),
+				said(id(5), "the line naming them", false, { delivers: [id(1), id(2), id(3), id(4)] }),
+			]);
 		});
 
-		expect(await itemTexts(db)).toEqual(["the line holding it"]);
+		expect((await itemTexts(db)).sort()).toEqual([
+			"named, claimed but never read",
+			"named, only in the transcript",
+			"named, still queued",
+		]);
+	});
+
+	it("does not revive a line from before the agent's last delivered message, or a cancelled wake's line", async () => {
+		const db = await upgraded(async (db) => {
+			await threads(db, [{ id: "limited", status: "failed", endReason: "limited" }]);
+			await wake(db, 9, "limited", "limit", 1, "rate limit", { mode: "usage_limit" });
+			await wake(db, 8, "limited", "agent", 2, "cancelled wake");
+			await db.threadWake.updateMany({ where: { id: id(8) }, data: { state: "cancelled", doneAt: at(3) } });
+			await lines(db, "limited", [
+				said(id(1), "from before", false),
+				said(id(2), "the last delivered", true),
+				said(id(8), "the cancelled wake's line", false),
+				said(id(3), "still waiting", false),
+			]);
+		});
+
+		expect(await itemTexts(db)).toEqual(["still waiting"]);
+	});
+
+	it("makes an item of a cron fire no pending or done wake carries, by time, and refuses a second for it", async () => {
+		const fires = [
+			{ id: "cron-orphan", since: at(5), prompt: "carried by no wake" },
+			{ id: "cron-pending", since: at(15), prompt: "carried by a pending wake" },
+			{ id: "cron-done", since: at(18), prompt: "carried by a done wake" },
+			{ id: "cron-cancelled", since: at(25), prompt: "carried by a cancelled wake" },
+		];
+		const carrying = async (db: PrismaClient, n: number, second: number, jobId: string) => {
+			const f = fires.find((x) => x.id === jobId) as (typeof fires)[number];
+			await wake(db, n, "t1", "cron", second, f.prompt, {
+				from: "cron",
+				jobs: [{ id: f.id, since: f.since.toISOString() }],
+				units: 1,
+				parts: [{ origin: { kind: "schedule", id: f.id, name: f.id }, text: f.prompt }],
+			});
+		};
+		const db = await upgraded(async (db) => {
+			await threads(db, [{ id: "t1" }]);
+			await db.cronJob.createMany({
+				data: fires.map((f) => ({ id: f.id, investigationId: "t1", name: f.id, schedule: "0 0 * * *", prompt: f.prompt, pendingSince: f.since })),
+			});
+			await message(db, 1, "t1", 1, "first message");
+			await message(db, 2, "t1", 10, "second message");
+			await carrying(db, 3, 16, "cron-pending");
+			await carrying(db, 4, 19, "cron-done");
+			await carrying(db, 5, 26, "cron-cancelled");
+			await db.threadWake.updateMany({ where: { id: id(4) }, data: { state: "done", doneAt: at(20) } });
+			await db.threadWake.updateMany({ where: { id: id(5) }, data: { state: "cancelled", doneAt: at(27) } });
+		});
+
+		const got = await items(db);
+		expect(got.map((i) => [i.text, i.cronJobId, i.occurrence])).toEqual([
+			["first message", null, null],
+			["carried by no wake", "cron-orphan", at(5)],
+			["second message", null, null],
+			["carried by a pending wake", "cron-pending", at(15)],
+			["carried by a cancelled wake", "cron-cancelled", at(25)],
+		]);
+
+		const second = { id: id(70), investigationId: "t1", text: "again", senderKind: "schedule", cronJobId: "cron-orphan", occurrence: at(5) };
+		await expect(db.queueItem.create({ data: second })).rejects.toMatchObject({ code: "P2002" });
+		expect(await db.queueItem.count()).toBe(5);
 	});
 
 	it("finishes over broken JSON in a wake's or a job's payload", async () => {
