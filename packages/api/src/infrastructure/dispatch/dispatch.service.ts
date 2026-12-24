@@ -155,6 +155,7 @@ import {
 	jobMessage,
 	type OpeningJob,
 	openingOrigin,
+	pressedByPerson,
 	senderOf,
 } from "./message-origin.js";
 
@@ -1182,8 +1183,7 @@ export class DispatchService
 	/** A turn left queued because taking it back failed never reaches an agent; it is taken back again. */
 	private async appMayStart(job: ClaimedJob): Promise<boolean> {
 		const app = jobApp(job.payload);
-		// The person's own Resume of an app's turn is theirs.
-		if (!app || jobResume(job.payload)?.restart?.by === "operator") return true;
+		if (!app || pressedByPerson(jobResume(job.payload))) return true;
 		const id = job.investigationId;
 		const refused = await this.prisma
 			.$transaction((tx) => this.appRefusal(tx, app, id))

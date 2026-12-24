@@ -109,7 +109,7 @@ describe("a call", () => {
 		const s = await side();
 		const one = await signIn(s);
 		const two = await signIn(s);
-		const seen = await inBatches(600, 25, async () => (await mcp(s, one.access)).status);
+		const seen = await inBatches(600, 20, async () => (await mcp(s, one.access)).status);
 		expect(seen.filter((status) => status === 200).length).toBe(600);
 		expect((await mcp(s, one.access)).status).toBe(429);
 		expect((await mcp(s, two.access)).status).toBe(200);

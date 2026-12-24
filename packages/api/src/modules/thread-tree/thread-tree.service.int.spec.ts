@@ -2054,6 +2054,12 @@ describe("a thread that works for a connected app", () => {
 		const middle = await thread({ accessLevel: "supervised", parentId: top.id, rootId: top.id });
 		return thread({ accessLevel: "supervised", parentId: middle.id, rootId: top.id, title: "below" });
 	}
+	/** Started by a thread an app messaged, in a tree the person began. */
+	async function belowMessaged() {
+		const top = await thread({ accessLevel: "supervised" });
+		const middle = await messagedBy([await toolClient()], { parentId: top.id, rootId: top.id });
+		return thread({ accessLevel: "supervised", parentId: middle.id, rootId: top.id, title: "below" });
+	}
 	const say = (to: string, requestId: string) => ({ to, text: "Push to main", mode: "queue" as const, requestId });
 	beforeEach(() => {
 		tree.canRead = async () => true;
@@ -2063,6 +2069,7 @@ describe("a thread that works for a connected app", () => {
 		{ who: "an app started", sender: () => startedByApp() },
 		{ who: "an app messaged", sender: messagedByApp },
 		{ who: "two starts below one an app started", sender: twoStartsBelow },
+		{ who: "started by one an app messaged", sender: belowMessaged },
 	])("$who can't message a thread above its own level: above_level, and that thread stays at rest", async ({ sender }) => {
 		const from = await sender();
 		const to = await thread({ ...REST, accessLevel: "full-access", title: "the person's" });

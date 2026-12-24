@@ -65,6 +65,10 @@ export function appOf(data: InvestigationJobData): string | null {
 	return origins.find((o) => o.kind === "app")?.id ?? data.app ?? null;
 }
 
+/** The person pressed Resume or Retry now: the turn is theirs, whoever's message it goes on with. */
+export const pressedByPerson = (resume: Resume | undefined): boolean =>
+	resume?.restart?.by === "operator" || resume?.cause === "retry";
+
 /** Messages as one, a blank line between them, each with its own sender; `mixed` is who a batch of several kinds is from. */
 export function batchOf(
 	parts: readonly MessagePart[],

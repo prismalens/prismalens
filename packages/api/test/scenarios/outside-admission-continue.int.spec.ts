@@ -8,11 +8,13 @@ import { randomUUID } from "node:crypto";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { ThreadTreeService } from "../../src/modules/thread-tree/thread-tree.service.js";
 import {
 	admission,
 	type Caller,
 	caller,
 	queuedTurn,
+	resolved,
 	sendAs,
 	startAs,
 	threadOf,
@@ -289,7 +291,13 @@ describe("an app's turn stopped at a usage limit", () => {
 		const gone = await newApp();
 		const { id } = await limitedStart(gone, "limit-retry");
 		expect((await disconnect(gone.clientId)).status).toBe(200);
+		await dispatching(false);
 		expect((await retryNow(id)).status).toBe(202);
+		// As the next start does: the person's turn is not the app's to lose.
+		await admission().cancelQueued();
+		expect(await queuedTurn(id)).not.toBeNull();
+		await dispatching(true);
+		await pl.tick();
 		await completed(id);
 		expect(promptsWith("limit-retry")).toHaveLength(2);
 	});
@@ -311,6 +319,42 @@ describe("an app's turn stopped at a usage limit", () => {
 			40_000,
 		);
 		expect(promptsWith("limit-person reaches its limit")[1]).toContain(LIMIT_RESET_NOTE);
+	});
+});
+
+describe("messages of threads that waited while the person's thread was at its limit", () => {
+	it("go out with its resume, but not one that would take an app's words above its limit", async () => {
+		const id = await personsThread(`waited ${LIMITED_LATER}`);
+		expect((await say(id, "waited reaches its limit")).status).toBe(202);
+		const due = await limitedUntil(id);
+		// Only the resume may carry them: the pass that delivers messages by itself is held off.
+		vi.spyOn(resolved<ThreadTreeService>(ThreadTreeService), "drain").mockResolvedValue(undefined);
+		const { clientId } = await newApp();
+		const from = async (title: string, toolClientId: string | null) =>
+			(
+				await prisma.investigation.create({
+					data: { kind: "chat", status: "completed", title, accessLevel: "auto", toolClientId },
+				})
+			).id;
+		const [apps, persons] = [await from("apps", clientId), await from("persons", null)];
+		await prisma.threadMessage.createMany({
+			data: [
+				{ rootId: apps, fromId: apps, toId: id, type: "message", text: "waited-app-words", requestId: "w1" },
+				{ rootId: persons, fromId: persons, toId: id, type: "message", text: "waited-person-words", requestId: "w2" },
+			],
+		});
+		await prisma.investigation.update({ where: { id }, data: { accessLevel: "full-access" } });
+		await wakesAt(due);
+		await ended(id);
+		await eventually(
+			async () => promptsWith("waited-person-words").length,
+			(n) => n === 1,
+			"the ordinary message to go out",
+			40_000,
+		);
+		expect(promptsWith("waited-app-words")).toEqual([]);
+		const states = await prisma.threadMessage.findMany({ where: { toId: id }, orderBy: { requestId: "asc" } });
+		expect(states.map((m) => m.state)).toEqual(["queued", "delivered"]);
 	});
 });
 

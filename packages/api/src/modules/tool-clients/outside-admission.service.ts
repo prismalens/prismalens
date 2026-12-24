@@ -25,7 +25,10 @@ import {
 	type FollowUpBefore,
 	FollowUpRefused,
 } from "../../infrastructure/dispatch/dispatch.service.js";
-import { appOf } from "../../infrastructure/dispatch/message-origin.js";
+import {
+	appOf,
+	pressedByPerson,
+} from "../../infrastructure/dispatch/message-origin.js";
 import {
 	followUpBlockedReason,
 	InvestigationsService,
@@ -273,7 +276,7 @@ export class OutsideAdmission {
 	/**
 	 * Cancels what an app queued, no agent has taken, and its sign-in or limits no longer allow.
 	 * Read from the stored state, so it is also right at a start after a stop between the two. A
-	 * person's own Resume stands.
+	 * person's own Resume or Retry now stands.
 	 */
 	async cancelQueued(): Promise<void> {
 		const jobs = await this.prisma.job.findMany({
@@ -283,7 +286,7 @@ export class OutsideAdmission {
 		for (const { investigationId: id, payload } of jobs) {
 			const data = jobOf(payload);
 			const clientId = data && appOf(data);
-			if (!clientId || data.resume?.restart?.by === "operator") continue;
+			if (!clientId || pressedByPerson(data.resume)) continue;
 			// One that fails stays queued, and the dispatcher asks again before it runs; the others still end.
 			try {
 				const refused = await this.prisma.$transaction((tx) =>
