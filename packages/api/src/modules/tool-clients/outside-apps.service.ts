@@ -369,10 +369,12 @@ export class OutsideAppsService
 			signInId,
 			signal: request.signal,
 			check: async (target, threadId) => {
+				// No level is known yet, and `may` reads an unknown one as full access.
+				const asked = target || action === "read" ? action : "organize";
 				const v = await this.clients.check(
 					clientId,
 					signInId,
-					action,
+					asked,
 					target,
 					threadId,
 				);

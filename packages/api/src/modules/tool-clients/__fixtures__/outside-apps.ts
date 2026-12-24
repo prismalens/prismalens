@@ -347,7 +347,11 @@ export class Browser {
 	/** Every cookie value it was ever given. */
 	readonly seen: string[] = [];
 
-	async get(side: Side, urlOrPath: string): Promise<Reply> {
+	async get(
+		side: Side,
+		urlOrPath: string,
+		also: Record<string, string> = {},
+	): Promise<Reply> {
 		const url = new URL(urlOrPath, side.app.pageOrigin);
 		const cookie = this.jar
 			.filter(
@@ -357,6 +361,7 @@ export class Browser {
 			)
 			.map((c) => `${c.name}=${c.value}`)
 			.join("; ");
+		const sent = [cookie, also.cookie].filter(Boolean).join("; ");
 		const reply = await send(
 			side.app.pagePort,
 			`${url.pathname}${url.search}`,
@@ -364,7 +369,8 @@ export class Browser {
 				headers: {
 					host: `localhost:${side.app.pagePort}`,
 					...hostHeaders(side),
-					...(cookie ? { cookie } : {}),
+					...also,
+					...(sent ? { cookie: sent } : {}),
 				},
 			},
 		);
