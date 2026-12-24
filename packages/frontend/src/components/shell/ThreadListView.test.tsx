@@ -339,6 +339,32 @@ describe("Next, once the reader has gone elsewhere", () => {
 		// It waits out both the card's arming and the pause before the next ask.
 		10_000,
 	);
+
+	it("takes no focus from a field entered as the next card was about to open", async () => {
+		const { again } = await draw({
+			model: listOf(row("a", "approval", 2), b),
+			asks: asksFor("a", "b"),
+		});
+		await press(q("needs-bar-next"));
+		await until(() => expect(q("row-ask-card")).not.toBeNull());
+		await armed();
+		await key("y");
+		await again({
+			model: listOf(row("a", "done", 0), b),
+			asks: asksFor("b"),
+		});
+		document.body.append(field);
+		// The next ask is picked after a pause and opens 80 ms later; the field is entered in between.
+		const timers = vi.spyOn(globalThis, "setTimeout");
+		await act(async () => {
+			while (!timers.mock.calls.some((c) => c[1] === 80))
+				await new Promise((r) => setTimeout(r, 5));
+			field.focus();
+			await new Promise((r) => setTimeout(r, 200));
+		});
+		expect(document.activeElement).toBe(field);
+		expect(q("row-ask-card")).toBeNull();
+	}, 10_000);
 });
 
 describe("a row", () => {
@@ -692,16 +718,28 @@ describe("a row's ask card", () => {
 		});
 	});
 
-	it("leaves Enter to the option it stands on, and sends nothing", async () => {
-		await draw({ model: asking, asks: question(true) });
+	it("leaves Enter to the option it stands on, which it ticks, and sends nothing", async () => {
+		const [entry] = [...question(true).values()][0] ?? [];
+		const own = {
+			...entry,
+			ask: { ...entry?.ask, askId: "ask-enter" },
+		} as RowAskEntry;
+		await draw({ model: asking, asks: new Map([["a", [own]]]) });
 		await key(" ", document.querySelector('a[data-id="a"]'));
 		await until(() => expect(q("row-ask-option")).not.toBeNull());
 		await armed();
-		const second = document.querySelectorAll<HTMLElement>(
-			'[data-testid="row-ask-option"]',
-		)[1];
-		await key("1", second);
-		expect((await enter(second)).defaultPrevented).toBe(false);
+		const options = () => [
+			...document.querySelectorAll<HTMLElement>(
+				'[data-testid="row-ask-option"]',
+			),
+		];
+		const ticked = () => options().map((o) => o.getAttribute("aria-pressed"));
+		await key("1", options()[1]);
+		expect(ticked()).toEqual(["true", "false"]);
+		// A browser clicks the button Enter lands on, unless a listener cancelled the key.
+		const e = await enter(options()[1]);
+		if (!e.defaultPrevented) await press(options()[1] ?? null);
+		expect(ticked()).toEqual(["true", "true"]);
 		expect(answer).not.toHaveBeenCalled();
 	});
 

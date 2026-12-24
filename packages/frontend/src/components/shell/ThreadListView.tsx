@@ -388,7 +388,8 @@ function useAskRun({
 		turn.current++;
 		setSent(null);
 	}, []);
-	const step = (n: ListNode) => {
+	/** `auto`: brought by an answer, not a press, so a field entered since keeps the focus. */
+	const step = (n: ListNode, auto = false) => {
 		const mine = ++turn.current;
 		setAt(n.id);
 		if (!asks.get(n.id)?.length || n.id === currentId) return open(n);
@@ -406,7 +407,7 @@ function useAskRun({
 						focusRow(row);
 						setOpen(n.id);
 					},
-					() => turn.current === mine,
+					() => turn.current === mine && !(auto && typing()),
 				),
 			80,
 		);
@@ -418,7 +419,7 @@ function useAskRun({
 			(n) => n.id !== sent && n.id !== currentId && asks.get(n.id)?.length,
 		);
 		setSent(null);
-		if (running.current && to && !typing()) step(to);
+		if (running.current && to && !typing()) step(to, true);
 		else setOpen(null);
 	};
 	useEffect(() => {
@@ -444,7 +445,13 @@ function useAskRun({
 		[end],
 	);
 	const answered = useCallback((id: string) => setSent(id), []);
-	return { at, answering, setAnswering, answered, step };
+	return {
+		at,
+		answering,
+		setAnswering,
+		answered,
+		step: (n: ListNode) => step(n),
+	};
 }
 
 const SHUT_KEY = "pl.threads.shut";

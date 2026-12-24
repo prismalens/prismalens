@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	FAILURE_NEEDS_MS,
-	type ThreadRow,
-	type ThreadUnit,
-} from "@prismalens/contracts";
+import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
 import { useMutationState } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { ArrowDownUp, X } from "lucide-react";
@@ -49,7 +45,6 @@ import {
 	threadList,
 } from "@/lib/thread-list";
 import { announcements, sectionsOf } from "@/lib/thread-rows";
-import { statusOf } from "@/lib/thread-status";
 
 /** Every thread, whoever started it, as the feed pages it. */
 export function useThreadUnits(input: ThreadFeedInput = {}, enabled = true) {
@@ -67,27 +62,19 @@ export function useWaitingCount(enabled = true): number {
 }
 
 /** A failure already seen stops needing you at a day old, which no event says: the feed is read again then. */
-function useFailureDeadline(
-	units: readonly ThreadUnit[],
+function useNeedsUntil(
+	until: string | undefined,
 	refetch: ReturnType<typeof useThreadFeed>["refetch"],
 ) {
 	useEffect(() => {
-		const now = Date.now();
-		const next = Math.min(
-			...units
-				.flatMap((u) => u.threads)
-				.filter((t) => t.section === "needs" && !t.unseen)
-				.filter((t) => statusOf(t).status === "failed")
-				.map((t) => Date.parse(t.lastActivityAt) + FAILURE_NEEDS_MS)
-				.filter((at) => at > now),
-		);
-		if (!Number.isFinite(next)) return;
+		const left = until ? Date.parse(until) - Date.now() : 0;
+		if (left <= 0) return;
 		const timer = setTimeout(
 			() => void refetch({ cancelRefetch: false }),
-			next - now + 100,
+			left + 100,
 		);
 		return () => clearTimeout(timer);
-	}, [units, refetch]);
+	}, [until, refetch]);
 }
 
 /** The list's model from the feed: what the sidebar and the badge draw. */
@@ -115,7 +102,7 @@ export function useThreadListModel(
 			statusFor,
 		],
 	);
-	useFailureDeadline(units, feed.refetch);
+	useNeedsUntil(counts?.needsUntil, feed.refetch);
 	return { model, units, feed, isLoading, asks };
 }
 

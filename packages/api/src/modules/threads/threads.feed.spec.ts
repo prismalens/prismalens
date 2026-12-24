@@ -191,6 +191,19 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		expect([feed.counts.needsThreads, feed.counts.needsAnswers]).toEqual([4, 2]);
 	});
 
+	it("says when the next seen failure stops needing you, on a page not asked for too, and leaves out one not seen", async () => {
+		const at = (time: string) => new Date(`2026-11-10T${time}:00Z`);
+		const ask = run();
+		const seen = ["10:00", "09:00"].map((t) => run({ status: "failed", createdAt: at(t), lastVisitedAt: at("11:30") }));
+		const unseen = run({ status: "failed", createdAt: at("08:00"), lastVisitedAt: null });
+		feedRows = [ask, ...seen, unseen];
+		const byId = new Map(feedRows.map((r) => [r.id, { status: r === ask ? "question" : "failed" }]));
+		const feedOf = () => service({ statuses: async () => byId }).feed(query({ limit: 1 }), NOW);
+		expect((await feedOf()).counts.needsUntil).toBe("2026-11-11T09:00:00.000Z");
+		feedRows = [ask, unseen];
+		expect((await feedOf()).counts).not.toHaveProperty("needsUntil");
+	});
+
 	it("a row says what its thread waits on, new and legacy asks alike, and whether it keeps a draft (#1024)", async () => {
 		const waiting = run({
 			status: "running",
