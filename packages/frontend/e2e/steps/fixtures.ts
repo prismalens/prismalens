@@ -3,6 +3,7 @@
 
 import { renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import type { Page } from "@playwright/test";
 import {
 	THREAD_RECORDS_PATH,
 	threadPath,
@@ -38,12 +39,19 @@ const binDir = () => join(workspace(), "harness-bin");
 // This stack's fakes keep their state here, apart from other workers' (playwright.config.ts).
 const fakeAgentStateDir = () => join(workspace(), "fake-agent-state");
 
+/** The settings the server keeps for the person, as JSON; null where this browser may not read them. */
+async function personSettings(page: Page): Promise<string | null> {
+	const res = await page.request.get("/api/settings/person").catch(() => null);
+	return res?.ok() ? res.text() : null;
+}
+
 export const test = base.extend<Fixtures & { isolated: undefined }>({
 	// Auto, so a test that never asks for `page` still gets its teardown.
 	isolated: [async ({ page: _ }, use) => use(undefined), { auto: true }],
 	page: async ({ page }, use, testInfo) => {
 		await hideQueryDevtools(page);
 		const before = markRows();
+		const person = await personSettings(page);
 		await use(page);
 		// A route handler still fetching when the scenario ends would fail it outside any test.
 		await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -75,6 +83,11 @@ export const test = base.extend<Fixtures & { isolated: undefined }>({
 				},
 			})
 			.catch(() => null);
+		// A panel one test widened would open at that width in every test after it.
+		if (person && (await personSettings(page)) !== person)
+			await page.request.put("/api/settings/person", {
+				data: JSON.parse(person),
+			});
 		removeRowsSince(before, testInfo.titlePath.join(" › "));
 	},
 	agents: async ({ page }, use) => {
