@@ -675,7 +675,7 @@ export class InvestigationsController {
 						input.id,
 						context?.request as Request | undefined,
 					);
-					const state = this.dispatchService.changeQueued(
+					const state = await this.dispatchService.changeQueued(
 						input.id,
 						input.messageId,
 						input.text,
@@ -694,7 +694,7 @@ export class InvestigationsController {
 					input.id,
 					context?.request as Request | undefined,
 				);
-				const state = this.dispatchService.changeQueued(
+				const state = await this.dispatchService.changeQueued(
 					input.id,
 					input.messageId,
 					null,
@@ -702,6 +702,36 @@ export class InvestigationsController {
 				if (!state) throw errors.ALREADY_DELIVERED();
 				return { state };
 			}),
+
+			// GET /threads/:id/line - What waits for the agent (#1334).
+			line: implement(investigationsContract.line).handler(
+				async ({ input }) => {
+					const thread = await this.investigationsService.findById(input.id);
+					if (!thread)
+						throw new ORPCError("NOT_FOUND", {
+							message: `Thread ${input.id} not found`,
+						});
+					return this.dispatchService.line(thread);
+				},
+			),
+
+			// POST /threads/:id/messages/:messageId/now - Send a waiting message next (#1334).
+			sendMessageNow: implement(investigationsContract.sendMessageNow).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
+					const sent = await this.dispatchService.sendNow(
+						input.id,
+						input.messageId,
+						{ kind: "person" },
+					);
+					if (!sent) throw errors.ALREADY_DELIVERED();
+					return { state: "next" as const };
+				},
+			),
 
 			message: implement(investigationsContract.message).handler(
 				async ({ input, context }) => {
@@ -820,26 +850,26 @@ export class InvestigationsController {
 					const withContext = messageContext ? [messageContext] : [];
 					// The kind rides with every send, retries included: the turn that receives it checks it.
 					const messageId = randomUUID();
-					let state = this.dispatchService.sendMessage(
-						input.id,
-						fromPerson(input.text),
-						input.mode,
-						attachments,
-						input.kind,
-						messageId,
-						...withContext,
-					);
+					const send = () =>
+						this.dispatchService
+							.sendMessage(
+								input.id,
+								fromPerson(input.text),
+								input.mode,
+								attachments,
+								input.kind,
+								messageId,
+								...withContext,
+							)
+							.catch((e: unknown) => {
+								if (e instanceof FollowUpRefused)
+									throw new ORPCError("CONFLICT", { message: e.message });
+								throw e;
+							});
+					let state = await send();
 					for (let attempt = 0; state === null && attempt < 2; attempt++) {
 						await clock.sleep(CANCEL_PUBLISH_RETRY_MS);
-						state = this.dispatchService.sendMessage(
-							input.id,
-							fromPerson(input.text),
-							input.mode,
-							attachments,
-							input.kind,
-							messageId,
-							...withContext,
-						);
+						state = await send();
 					}
 					if (state === "conflict") {
 						const now = await this.investigationsService.findById(input.id);

@@ -48,6 +48,11 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 		},
 		cutByLimit: vi.fn(async () => null),
 		cameFromQueue: vi.fn(async () => false),
+		wakeLine: vi.fn(async () => false),
+		wakeLines: vi.fn(async () => {}),
+		inLine: vi.fn(async () => false),
+		waitInLine: vi.fn(async () => false),
+		providerStopped: async () => false,
 		resumeInvestigation: vi.fn(
 			async (id: string, { text }: OutgoingMessage, _mode: string, kind: string, _a: unknown, _to: unknown, _context: unknown, session: unknown) => {
 				if (refuse) throw refuse;

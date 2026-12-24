@@ -49,6 +49,7 @@ import {
 	SubagentEventsInputSchema,
 	ThreadIndexInputSchema,
 	ThreadIndexSchema,
+	ThreadLineSchema,
 	ThreadPageInputSchema,
 	ThreadPageSchema,
 	TurnInputQuerySchema,
@@ -256,6 +257,41 @@ export const investigationsContract = {
 		.meta({ access: "operate" })
 		.input(IdParamSchema.merge(WithdrawQueuedMessageSchema))
 		.output(QueuedMessageChangeResultSchema)
+		.errors({
+			ALREADY_DELIVERED: {
+				status: 409,
+				message: "The agent already read the message, or it was never queued",
+			},
+		}),
+
+	/**
+	 * The messages that wait for the thread's agent, in the order they go (#1334)
+	 * GET /threads/:id/line
+	 */
+	line: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/line",
+			summary: "List the messages waiting in a thread, and what holds them",
+			tags: ["investigations"],
+		})
+		.input(IdParamSchema)
+		.output(ThreadLineSchema),
+
+	/**
+	 * Send a waiting message before the others; the turn that runs is stopped (#1334)
+	 * POST /threads/:id/messages/:messageId/now
+	 */
+	sendMessageNow: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/messages/{messageId}/now",
+			summary: "Stop the running turn and send this waiting message next",
+			tags: ["investigations"],
+		})
+		.meta({ access: "operate" })
+		.input(IdParamSchema.merge(WithdrawQueuedMessageSchema))
+		.output(z.object({ state: z.literal("next") }))
 		.errors({
 			ALREADY_DELIVERED: {
 				status: 409,

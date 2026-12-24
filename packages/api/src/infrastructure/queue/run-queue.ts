@@ -9,6 +9,8 @@ import {
 	type JobMessageContext,
 	type MessageOrigin,
 	type MessageOriginKind,
+	type MessagePart,
+	type RunChoice,
 	type RunFailure,
 } from "@prismalens/contracts";
 import type { QueueItem } from "@prismalens/database";
@@ -24,7 +26,20 @@ export interface ItemExtras {
 	references?: JobMessageContext["references"] | null;
 	/** The text the quotes and references added when it was sent. */
 	addendum?: string;
+	/** Several senders' texts, joined into `text`. */
+	parts?: MessagePart[];
+	/** The agent reads the text as it is, with no line on who sent it. */
+	asSent?: true;
 	waitForRun?: true;
+	/** What the person chose for the run this message opens. */
+	opens?: ItemOpening;
+}
+
+/** A choice of agent, model or context, used when the message finds the thread idle. */
+export interface ItemOpening {
+	to?: RunChoice;
+	fresh?: boolean;
+	compact?: { command: string; instructions?: string };
 }
 
 export type ComposeContext = (
@@ -48,7 +63,8 @@ export async function lineOf(
 	item: QueueItem,
 	compose?: ComposeContext,
 ): Promise<SteerLine> {
-	const { attachments, quotes, references, addendum } = extrasOf(item);
+	const { attachments, quotes, references, addendum, parts, asSent } =
+		extrasOf(item);
 	const asked = {
 		...(quotes?.length ? { quotes } : {}),
 		...(references?.length ? { references } : {}),
@@ -63,6 +79,8 @@ export async function lineOf(
 		id: item.id,
 		text: item.text,
 		origin: originOf(item),
+		...(parts?.length ? { parts } : {}),
+		...(asSent ? { asSent } : {}),
 		...(attachments?.length
 			? {
 					attachments: attachments.map((a) => ({
@@ -93,6 +111,8 @@ export function runQueue(
 		/** A cut message this run sends again; `opens` when the run asks the queue for it. */
 		again?: { id: string; opens: boolean };
 		compose?: ComposeContext;
+		/** The turn that starts, whoever's message it carries. */
+		onTurn?: (turnId: number) => void;
 		onInterrupt: QueuePort["onInterrupt"];
 	},
 ): QueuePort {
@@ -121,6 +141,7 @@ export function runQueue(
 		},
 		async started(ids, turnId) {
 			turnSeq = turnId;
+			run.onTurn?.(turnId);
 			if (again && ids.includes(again.id))
 				await queue.handAgain(again.id, { jobId, turnSeq: turnId });
 			await queue.atTurn(ids, { jobId, turnSeq: turnId });

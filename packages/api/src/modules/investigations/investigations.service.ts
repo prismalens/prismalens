@@ -17,6 +17,7 @@ import type {
 	HelperPlace,
 	InvestigationKind,
 	LiveTurn,
+	MessageOrigin,
 	RunEndReason,
 	TurnOutcome,
 	WorkflowStatus,
@@ -53,6 +54,9 @@ import { runScope, sharesAdmission } from "./run-scope.js";
 import { recordLane, recordSubagent } from "./subagent-sessions.js";
 
 export type { Investigation };
+
+/** A thread whose run ended with a message still in line: live, with no job until the line goes on. */
+const BETWEEN_RUNS = { status: "pending", completedAt: null } as const;
 
 /**
  * Prisma P2003: a write referenced a row that does not exist. On this path it
@@ -450,18 +454,26 @@ export class InvestigationsService {
 		},
 		opts: { stopped: boolean },
 	): Promise<boolean> {
-		const { count } = await this.prisma.investigation.updateMany({
-			where: {
-				id,
-				status: { in: [...LIVE_WORKFLOW_STATUSES] },
-				...(opts.stopped ? {} : { stopRequestedAt: null }),
-			},
-			data: {
-				...end,
-				liveTurn: null,
-				stopRequestedAt: null,
-				updatedAt: clock.date(),
-			},
+		const count = await this.prisma.$transaction(async (tx) => {
+			const goesOn =
+				end.status === "completed" &&
+				end.lastTurnOutcome === "answered" &&
+				(await this.lineGoesOn(tx, id));
+			const { count } = await tx.investigation.updateMany({
+				where: {
+					id,
+					status: { in: [...LIVE_WORKFLOW_STATUSES] },
+					...(opts.stopped ? {} : { stopRequestedAt: null }),
+				},
+				data: {
+					...end,
+					...(goesOn ? BETWEEN_RUNS : {}),
+					liveTurn: null,
+					stopRequestedAt: null,
+					updatedAt: clock.date(),
+				},
+			});
+			return count;
 		});
 		if (count === 0)
 			this.logger.warn(
@@ -469,6 +481,13 @@ export class InvestigationsService {
 			);
 		return count === 1;
 	}
+
+	/**
+	 * Whether the thread's line has a message that may go now. Asked in the write that ends a run: the
+	 * thread then stays live, so nobody is told it finished before its next message ran.
+	 */
+	lineGoesOn: (tx: Prisma.TransactionClient, id: string) => Promise<boolean> =
+		async () => false;
 
 	async cancelPending(id: string): Promise<Investigation | null> {
 		return this.updateStatus(id, "cancelled");
@@ -490,6 +509,8 @@ export class InvestigationsService {
 			// One statement checks and writes (#673 w59): only a live row takes it,
 			// and a stop asked for wins.
 			const applied = await this.prisma.$transaction(async (tx) => {
+				const goesOn =
+					dto.status === "completed" && (await this.lineGoesOn(tx, id));
 				// 1. Update investigation with results
 				const { count } = await tx.investigation.updateMany({
 					where: {
@@ -504,6 +525,7 @@ export class InvestigationsService {
 						error: dto.error,
 						status: dto.status,
 						completedAt: clock.date(),
+						...(goesOn ? BETWEEN_RUNS : {}),
 						updatedAt: clock.date(),
 						liveTurn: null,
 						stopRequestedAt: null,
@@ -513,7 +535,7 @@ export class InvestigationsService {
 					},
 				});
 				if (count === 0) return false;
-				if (dto.status === "failed" || !chat)
+				if (!goesOn && (dto.status === "failed" || !chat))
 					await owePush(tx, {
 						kind: dto.status === "failed" ? "run_failed" : "finding_ready",
 						investigationId: id,
@@ -662,8 +684,8 @@ export class InvestigationsService {
 	}
 
 	/** A Stop: the thread's jobs, wakes and PR subscriptions wait for Resume, and its commands end. */
-	async pauseForStop(id: string): Promise<void> {
-		await pauseForStop(this.prisma, id);
+	async pauseForStop(id: string, by?: MessageOrigin): Promise<void> {
+		await pauseForStop(this.prisma, id, by);
 		// Ending a tree of processes can take seconds; the stop does not wait on it.
 		void this.commands
 			?.stop([id])

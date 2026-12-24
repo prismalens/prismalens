@@ -110,14 +110,21 @@ export class TreeIo {
 	): Promise<Delivery> {
 		// A tree message keeps its own id, so the run's record of it names the message (#1101).
 		const messageId = opts.messageId ?? randomUUID();
-		const state = this.dispatch.sendMessage(
-			threadId,
-			said,
-			opts.steer ? "now" : "queue",
-			[],
-			undefined,
-			messageId,
-		);
+		let state: Awaited<ReturnType<DispatchService["sendMessage"]>>;
+		try {
+			state = await this.dispatch.sendMessage(
+				threadId,
+				said,
+				opts.steer ? "now" : "queue",
+				[],
+				undefined,
+				messageId,
+			);
+		} catch (e) {
+			// Its line is full: tried again once some of it has gone.
+			if (e instanceof FollowUpRefused) return { state: "later" };
+			throw e;
+		}
 		if (state === "queued" || state === "sent")
 			return { state: "delivered", messageId };
 		if (state === "conflict") return { state: "later" };

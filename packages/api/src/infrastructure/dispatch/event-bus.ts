@@ -114,6 +114,23 @@ export interface RunSubagentRequest {
 	reply(result: boolean | null): void;
 }
 
+export function runInterruptTopic(investigationId: string): string {
+	return `investigation:interrupt:${investigationId}`;
+}
+
+/** A Send now ends the turn that runs (#1334). */
+export interface RunInterruptRequest {
+	/** The turn it was asked for; absent, it only asks which turn runs. */
+	turnId?: number;
+	/** Only a person's ends an open question with the turn. */
+	byPerson: boolean;
+	reply(state: {
+		turnId: number | null;
+		stopped: boolean;
+		asking: boolean;
+	}): void;
+}
+
 export function runQueueTopic(investigationId: string): string {
 	return `investigation:queue:${investigationId}`;
 }

@@ -4,6 +4,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import {
+	isWorkflowLive,
 	LIVE_WORKFLOW_STATUSES,
 	type MessageHow,
 	type MessageMove,
@@ -20,6 +21,9 @@ import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 
 export type QueueTx = Prisma.TransactionClient | PrismaService;
+
+/** The switch on Settings, Previews that sends new messages through the line. */
+export const QUEUE_PREVIEW = "message-queue";
 
 /** How long a taken-back message can still be put back. */
 export const UNDO_TAKE_BACK_MS = 8_000;
@@ -67,13 +71,24 @@ export type HandOverCheck = (
 	item: QueueItem,
 ) => Promise<WaitingReason | null>;
 
-/** One line for every sender, in the order stored; those sent now go before it, in the order asked. */
-export const queueOrder = (
-	a: Pick<QueueItem, "nowOrder" | "ordinal">,
-	b: Pick<QueueItem, "nowOrder" | "ordinal">,
-): number =>
-	(a.nowOrder ?? Number.POSITIVE_INFINITY) -
-		(b.nowOrder ?? Number.POSITIVE_INFINITY) || a.ordinal - b.ordinal;
+type Place = Pick<QueueItem, "nowOrder" | "nowBy" | "ordinal">;
+
+/** Sent now by an agent, a connected app or PrismaLens, not by a person. */
+export const cutInByAgent = (
+	item: Pick<QueueItem, "nowOrder" | "nowBy">,
+): boolean =>
+	item.nowOrder !== null &&
+	!!item.nowBy &&
+	(JSON.parse(item.nowBy) as MessageOrigin).kind !== "person";
+
+const rank = (i: Place): number =>
+	i.nowOrder === null ? 2 : cutInByAgent(i) ? 1 : 0;
+
+/** One line for every sender, in the order stored. Sent now goes before it, a person's first, each in the order asked. */
+export const queueOrder = (a: Place, b: Place): number =>
+	rank(a) - rank(b) ||
+	(a.nowOrder ?? 0) - (b.nowOrder ?? 0) ||
+	a.ordinal - b.ordinal;
 
 /** Whether `who` sent this item; a person may act on every one. */
 const mayActOn = (
@@ -157,6 +172,45 @@ export class ThreadQueue {
 		return { item: row, replayed: false };
 	}
 
+	/**
+	 * Whether a message sent to this thread now waits in its line: `on` is the preview's switch. Off, only a
+	 * line that still holds something takes more, so what is in it goes first.
+	 */
+	async takes(tx: QueueTx, threadId: string, on: boolean): Promise<boolean> {
+		if (await this.waits(threadId, tx)) return true;
+		if (!on) return false;
+		const row = await tx.investigation.findUnique({
+			where: { id: threadId },
+			select: { status: true, pausedAt: true },
+		});
+		return !!row && (!!row.pausedAt || isWorkflowLive(row.status));
+	}
+
+	/** Whether anything waits in this thread's line. */
+	async waits(threadId: string, tx: QueueTx = this.prisma): Promise<boolean> {
+		return (
+			(await tx.queueItem.count({
+				where: { investigationId: threadId, state: "waiting" },
+			})) > 0
+		);
+	}
+
+	/** Threads whose line could go on: no run holds them, something waits, and nobody paused or put them away. */
+	async idleWithItems(): Promise<string[]> {
+		const rows = await this.prisma.investigation.findMany({
+			where: {
+				// A pending one may be between two runs; whoever starts it looks at its job.
+				status: { not: "running" },
+				pausedAt: null,
+				archivedAt: null,
+				deleteAt: null,
+				queueItems: { some: { state: "waiting" } },
+			},
+			select: { id: true },
+		});
+		return rows.map((r) => r.id);
+	}
+
 	/** What waits on this thread, in the order it goes. */
 	async waiting(
 		threadId: string,
@@ -178,11 +232,28 @@ export class ThreadQueue {
 		opts: { running: boolean },
 	): Promise<QueueItem | null> {
 		const open = await tx.investigation.count({
-			where: { id: threadId, pausedAt: null, archivedAt: null },
+			where: {
+				id: threadId,
+				pausedAt: null,
+				archivedAt: null,
+				deleteAt: null,
+			},
 		});
 		if (!open) return null;
 		const now = clock.date();
-		for (const item of await this.waiting(threadId, tx)) {
+		let line = await this.waiting(threadId, tx);
+		// After an agent's cut-in the oldest ordinary message goes before the next one, so no stream of them holds it back.
+		if (
+			line[0] &&
+			cutInByAgent(line[0]) &&
+			(await this.lastWasCutIn(tx, threadId))
+		)
+			line = [
+				...line.filter((i) => i.nowOrder === null).slice(0, 1),
+				...line.filter((i) => i.nowOrder !== null),
+				...line.filter((i) => i.nowOrder === null).slice(1),
+			];
+		for (const item of line) {
 			if (item.dueAt && item.dueAt > now) continue;
 			if (!opts.running && waitsForRun(item)) continue;
 			const held = await this.checks.get(
@@ -199,6 +270,27 @@ export class ThreadQueue {
 			return item;
 		}
 		return null;
+	}
+
+	private async lastWasCutIn(tx: QueueTx, threadId: string): Promise<boolean> {
+		const last = await tx.queueAttempt.findFirst({
+			where: {
+				item: { investigationId: threadId },
+				OR: [{ endCause: null }, { endCause: { not: "not_sent" } }],
+			},
+			orderBy: { handedOverAt: "desc" },
+			select: { item: { select: { nowOrder: true, nowBy: true } } },
+		});
+		return !!last && cutInByAgent(last.item);
+	}
+
+	/** Whether the turn that runs now was started by an agent's Send now: no other agent's stops it. */
+	async inAgentCutIn(threadId: string, tx: QueueTx): Promise<boolean> {
+		const open = await tx.queueAttempt.findMany({
+			where: { item: { investigationId: threadId }, turnEndedAt: null },
+			select: { item: { select: { nowOrder: true, nowBy: true } } },
+		});
+		return open.some((a) => cutInByAgent(a.item));
 	}
 
 	/** The message a usage limit cut: the limit's resume sends it again, before what waits. */
@@ -493,7 +585,8 @@ export class ThreadQueue {
 		};
 	}
 
-	private async unpause(tx: QueueTx, threadId: string): Promise<boolean> {
+	/** {@link resume}, as part of what a person did instead of pressing Resume. */
+	async unpause(tx: QueueTx, threadId: string): Promise<boolean> {
 		const { count } = await tx.investigation.updateMany({
 			where: { id: threadId, pausedAt: { not: null } },
 			data: { pausedAt: null, pausedBy: null, pausedCause: null },

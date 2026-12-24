@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import {
+	isWorkflowLive,
+	type LineMessage,
+	type MessageAction,
+	type MessageOrigin,
+	type ThreadLine,
+	WAITING_REASONS,
+	type WaitingReason,
+} from "@prismalens/contracts";
+import type { QueueItem } from "@prismalens/database";
+import { extrasOf, originOf } from "./run-queue.js";
+import type { ThreadQueue } from "./thread-queue.js";
+
+/** A person edits only their own words; any waiting message is theirs to take back or send now. */
+const canOf = (item: QueueItem): MessageAction[] => [
+	...(item.senderKind === "person" ? (["edit"] as const) : []),
+	"take_back",
+	...(item.nowOrder === null ? (["send_now"] as const) : []),
+];
+
+/** A thread's line as its screen shows it. */
+export async function lineView(
+	queue: ThreadQueue,
+	thread: { id: string; status: string; agent: string },
+	providerStopped: boolean,
+): Promise<ThreadLine> {
+	const [pause, items] = await Promise.all([
+		queue.pauseOf(thread.id),
+		queue.waiting(thread.id),
+	]);
+	const live = isWorkflowLive(thread.status);
+	const why = (item: QueueItem, ahead: number): WaitingReason => {
+		if (pause) return "paused";
+		if (item.reason && item.reason in WAITING_REASONS)
+			return item.reason as WaitingReason;
+		if (providerStopped) return "usage_limit";
+		if (ahead) return "behind";
+		return live ? "no_steer" : "preparing";
+	};
+	return {
+		paused: pause
+			? {
+					by: pause.by,
+					cause: pause.cause,
+					since: pause.since.toISOString(),
+				}
+			: null,
+		messages: items.map((item, ahead): LineMessage => {
+			const extras = extrasOf(item);
+			const code = why(item, ahead);
+			return {
+				messageId: item.id,
+				text: item.text,
+				label: item.label,
+				origin: originOf(item),
+				at: item.createdAt.toISOString(),
+				how: item.how as LineMessage["how"],
+				nowBy: item.nowBy ? (JSON.parse(item.nowBy) as MessageOrigin) : null,
+				attachments: extras.attachments ?? [],
+				quotes: extras.quotes ?? [],
+				references: extras.references ?? [],
+				why: {
+					code,
+					text: WAITING_REASONS[code].words({
+						agent: thread.agent,
+						reader: "person",
+						ahead,
+						...(item.senderName ? { sender: item.senderName } : {}),
+					}),
+				},
+				can: canOf(item),
+			};
+		}),
+	};
+}

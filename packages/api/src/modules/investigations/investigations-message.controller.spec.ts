@@ -113,7 +113,7 @@ describe("InvestigationsController.message (#743)", () => {
 
 	it("queues a message on a running run", async () => {
 		mockInvestigationsService.findById.mockResolvedValue(investigation("inv-1", "running"));
-		mockDispatchService.sendMessage.mockReturnValue("queued");
+		mockDispatchService.sendMessage.mockResolvedValue("queued");
 
 		const result = await messageHandler()({ input: { id: "inv-1", text: "check the TTL", mode: "queue" } });
 
@@ -125,7 +125,7 @@ describe("InvestigationsController.message (#743)", () => {
 
 	it("a draft tombstone that fails after the message reached the run does not fail the send (#1024)", async () => {
 		mockInvestigationsService.findById.mockResolvedValue(investigation("inv-1", "running"));
-		mockDispatchService.sendMessage.mockReturnValue("queued");
+		mockDispatchService.sendMessage.mockResolvedValue("queued");
 		(controller as unknown as { drafts: { consume: unknown } }).drafts.consume = vi.fn(
 			async () => {
 				throw new Error("db locked");
@@ -149,7 +149,7 @@ describe("InvestigationsController.message (#743)", () => {
 
 	it("retries while nothing holds the run yet, then refuses", async () => {
 		mockInvestigationsService.findById.mockResolvedValue(investigation("inv-1", "pending"));
-		mockDispatchService.sendMessage.mockReturnValue(null);
+		mockDispatchService.sendMessage.mockResolvedValue(null);
 
 		await expect(
 			messageHandler()({ input: { id: "inv-1", text: "hi", mode: "queue" } }),
@@ -159,7 +159,7 @@ describe("InvestigationsController.message (#743)", () => {
 
 	it("answers sent once a retry finds the run holder", async () => {
 		mockInvestigationsService.findById.mockResolvedValue(investigation("inv-1", "running"));
-		mockDispatchService.sendMessage.mockReturnValueOnce(null).mockReturnValueOnce("sent");
+		mockDispatchService.sendMessage.mockResolvedValueOnce(null).mockResolvedValueOnce("sent");
 
 		const result = await messageHandler()({ input: { id: "inv-1", text: "stop and look", mode: "now" } });
 
@@ -367,7 +367,7 @@ describe("messages on a live row (#673 w59, T15, OBJ-004)", () => {
 	});
 
 	it("a matching kind, or no kind at all, steers the live turn", async () => {
-		mockDispatchService.sendMessage.mockReturnValue("queued");
+		mockDispatchService.sendMessage.mockResolvedValue("queued");
 		mockInvestigationsService.findById.mockResolvedValue(live("answer"));
 		await expect(send({ id: "inv-1", text: "also the TTL", mode: "queue", kind: "chat" })).resolves.toEqual({ state: "queued", messageId: expect.any(String) });
 

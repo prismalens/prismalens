@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+/** The messages that wait for a thread's agent, in the order they go, and what holds them (#1334). */
+import { z } from "zod";
+import { lazySchema } from "../lazy-schema.js";
+import { QuoteSchema, ReferenceRefSchema } from "./composer.js";
+import { AttachmentRefSchema, MessageOriginSchema } from "./investigation.js";
+import { MessageHowSchema } from "./message-state.js";
+import { MESSAGE_ACTIONS } from "./message-state-values.js";
+
+export const LineMessageSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		messageId: z.string(),
+		text: z.string(),
+		/** Says what it is in a few words, for a message no person typed. */
+		label: z.string().nullable(),
+		origin: MessageOriginSchema,
+		/** When it was saved. */
+		at: z.string(),
+		how: MessageHowSchema,
+		/** Whose Send now put it before the line; null for one that waits its turn. */
+		nowBy: MessageOriginSchema.nullable(),
+		attachments: z.array(AttachmentRefSchema),
+		quotes: z.array(QuoteSchema),
+		references: z.array(ReferenceRefSchema),
+		/** Why it hasn't gone yet: a code, and the words for the person. */
+		why: z.object({ code: z.string(), text: z.string() }),
+		/** What a person may do with it now. */
+		can: z.array(z.enum(MESSAGE_ACTIONS)),
+	}),
+);
+export type LineMessage = z.infer<typeof LineMessageSchema>;
+
+export const ThreadLineSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** Set while nothing in line may go; Resume, or the person's next message, lifts it. */
+		paused: z
+			.object({
+				by: MessageOriginSchema,
+				cause: z.enum(["stop", "failed_run"]),
+				since: z.string(),
+			})
+			.nullable(),
+		messages: z.array(LineMessageSchema),
+	}),
+);
+export type ThreadLine = z.infer<typeof ThreadLineSchema>;

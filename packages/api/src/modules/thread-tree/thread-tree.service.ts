@@ -45,8 +45,12 @@ import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { storedUseDefault } from "../../core/harness/harness.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+import {
+	DispatchService,
+	type LineWait,
+} from "../../infrastructure/dispatch/dispatch.service.js";
 import { fromSystem } from "../../infrastructure/dispatch/message-origin.js";
+import { ThreadQueue } from "../../infrastructure/queue/thread-queue.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { commandExecutor } from "../commands/command-actions.js";
 import { ThreadCommandsService } from "../commands/thread-commands.service.js";
@@ -54,6 +58,8 @@ import {
 	InvestigationsService,
 	isForeignKeyViolation,
 } from "../investigations/investigations.service.js";
+import { AGENT_STARTED_ROLE } from "../thread-tools/inside-callers.service.js";
+import { levelOf } from "../thread-tools/level.js";
 import { committedHeads } from "../threads/committed-heads.js";
 import { RewindService } from "../threads/rewind.service.js";
 import { isSettled } from "../threads/settled.js";
@@ -308,6 +314,16 @@ export type CanRead = (runId: string, threadId: string) => Promise<boolean>;
  * Threads that start threads (#1101 cat 10): flat siblings. An agent starts a thread and
  * messages any thread it can read, as a person would, inside the user's caps.
  */
+/** What the sender is told about a message that waits in the receiver's line. */
+const LINE_WAITS: Record<LineWait, string> = {
+	paused: "is paused: your message waits in line until the user resumes it.",
+	question:
+		"waits for an answer from the user: your message goes once that is given.",
+	cut_in:
+		"runs a turn another agent's `steer` started: your message goes after it.",
+	turn: "gets this when the turn it runs and the messages before yours are done.",
+};
+
 @Injectable()
 export class ThreadTreeService
 	implements OnApplicationBootstrap, OnModuleDestroy
@@ -334,7 +350,7 @@ export class ThreadTreeService
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly threads: ThreadsService,
-		dispatch: DispatchService,
+		private readonly dispatch: DispatchService,
 		investigations: InvestigationsService,
 		private readonly settings: TreeSettings,
 		private readonly actions: PendingActionsService,
@@ -344,7 +360,18 @@ export class ThreadTreeService
 		@Optional() private readonly rewinds?: RewindService,
 		@Optional() private readonly batches?: ThreadBatchService,
 		@Optional() private readonly commands?: ThreadCommandsService,
+		@Optional() queue?: ThreadQueue,
 	) {
+		// The receiver may have been raised while the message waited in its line.
+		queue?.checkBefore("thread", async (tx, item) => {
+			const m = await tx.threadMessage.findUnique({
+				where: { id: item.id },
+				select: { fromId: true, rootId: true },
+			});
+			return m && (await raisesApp(tx, m, item.investigationId))
+				? "above_limit"
+				: null;
+		});
 		// The starter's next prompt carries what changed in the threads it started.
 		dispatch.addPromptNote?.((id) => this.statusLine(id));
 		investigations.onEventsAppended((id, events) => this.takeBack(id, events));
@@ -1205,10 +1232,14 @@ export class ThreadTreeService
 		});
 		if (now.state === "held") return ABOVE_APP(to);
 		// Recorded once delivery ran, so the sender's card says what happened, not a guess.
+		const waits = await this.lineWait(now);
 		await this.io.record(callerId, {
 			...sentEvent,
-			outcome:
-				now.state === "queued"
+			outcome: waits
+				? waits.cause === "paused"
+					? "waiting"
+					: "next_pause"
+				: now.state === "queued"
 					? isWorkflowTerminal(to.status)
 						? "waiting"
 						: "next_pause"
@@ -1224,8 +1255,9 @@ export class ThreadTreeService
 	/** What the sender hears: delivered, reopened, or kept unread, and why. */
 	private async sent(m: ThreadMessageRow, to: Row): Promise<ToolOutcome> {
 		const link = threadLink((await this.row(m.toId)) ?? to);
+		const waits = await this.lineWait(m);
 		const status =
-			m.state === "delivered" && isWorkflowTerminal(to.status)
+			m.state === "delivered" && isWorkflowTerminal(to.status) && !waits
 				? "reopened"
 				: m.state;
 		return {
@@ -1241,9 +1273,43 @@ export class ThreadTreeService
 									? `${link} can't reopen now (a usage limit or a stop); it gets this when it next runs.`
 									: `${link} gets this at its next pause.`,
 						}
-					: {}),
+					: waits
+						? { note: `${link} ${waits.why}` }
+						: {}),
 			},
 		};
+	}
+
+	/** Whether this sender may stop the receiver's turn, as `pl_thread_stop` decides it without asking the user. */
+	private async mayCutIn(m: ThreadMessageRow): Promise<boolean> {
+		if (!(await this.dispatch.usesLine?.())) return true;
+		const started = await this.prisma.investigation.count({
+			where: { id: m.toId, parentId: m.fromId, ...AGENT_STARTED_ROLE },
+		});
+		if (started) return true;
+		const from = await this.prisma.investigation.findUnique({
+			where: { id: m.fromId },
+			select: { accessLevel: true },
+		});
+		return levelOf(from?.accessLevel ?? null) === "full-access";
+	}
+
+	/** Why a message still waits in the receiver's line; null when it went, or when the thread has no line. */
+	private async lineWait(
+		m: ThreadMessageRow,
+	): Promise<{ cause: LineWait | "not_allowed"; why: string } | null> {
+		if (m.state !== "delivered") return null;
+		const cause = await this.dispatch.waitsFor?.(m.id);
+		if (!cause) return null;
+		if (m.mode !== "steer" || cause === "paused")
+			return { cause, why: LINE_WAITS[cause] };
+		if (!(await this.mayCutIn(m)))
+			return {
+				cause: "not_allowed",
+				why: "wasn't started by you, so its turn isn't stopped: your message waits in line.",
+			};
+		// Its turn was stopped for this message, which goes as soon as that turn has ended.
+		return cause === "turn" ? null : { cause, why: LINE_WAITS[cause] };
 	}
 
 	/** Tick and send both drain; passes run one after another, so no message is sent twice. */
@@ -1398,7 +1464,7 @@ export class ThreadTreeService
 			return;
 		}
 		const got = await this.io.deliver(m.toId, said, {
-			steer: m.mode === "steer",
+			steer: m.mode === "steer" && (await this.mayCutIn(m)),
 			reopen: true,
 			messageId: m.id,
 		});
