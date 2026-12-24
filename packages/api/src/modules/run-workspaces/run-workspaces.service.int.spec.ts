@@ -4,7 +4,7 @@
 /** The service's sweep over the real workspace sweep, on real git. */
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Logger } from "@nestjs/common";
@@ -167,7 +167,8 @@ describe("RunWorkspacesService: a folder kept only for loose files", () => {
 			threadRoot: { findMany: async () => [] },
 			investigation: {
 				updateMany: async () => ({ count: 0 }),
-				findMany: async () => [{ id: "loose", title: "Notes" }],
+				findMany: async ({ where }: { where: { status?: unknown } }) =>
+					where.status ? [] : [{ id: "loose", title: "Notes" }],
 				findUnique: async () => ({ id: "loose", status: "completed", endReason: null }),
 			},
 		};
@@ -189,6 +190,48 @@ describe("RunWorkspacesService: a folder kept only for loose files", () => {
 			expect(await service.remove("loose", dir)).toEqual({ removed: true, reason: "removed-by-user" });
 			expect(existsSync(dir)).toBe(false);
 			expect(await service.listForRun("loose")).toEqual([]);
+		} finally {
+			await service.onModuleDestroy();
+		}
+	});
+});
+
+describe("RunWorkspacesService: the scratch folder of a thread with no repository", () => {
+	it("can't be removed while its thread works in it, and can once the turn ends", async () => {
+		let status = "running";
+		const prisma = {
+			withRemoved: { repository: { findMany: async () => [] } },
+			setting: {
+				findMany: async () => [],
+				findUnique: async () => null,
+				upsert: async () => ({}),
+				deleteMany: async () => ({ count: 0 }),
+			},
+			repository: { findMany: async () => [] },
+			threadRoot: { findMany: async () => [] },
+			investigation: {
+				updateMany: async () => ({ count: 0 }),
+				findMany: async ({ where }: { where: { status?: { in: string[] } } }) =>
+					!where.status || where.status.in.includes(status) ? [{ id: "scratch", title: "Notes" }] : [],
+				findUnique: async () => ({ id: "scratch", status, endReason: null }),
+			},
+		};
+		const service = new RunWorkspacesService(prisma as unknown as PrismaService);
+		await service.onModuleInit();
+		try {
+			const dir = join(tmp, "app", "state", "runs", "scratch", "unmapped");
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, "plan.md"), "mine");
+			const live = async () => (await service.disk()).workspaces.map((w) => [w.dir, w.live]);
+
+			expect(await live()).toEqual([[dir, true]]);
+			expect(await service.remove("scratch", dir)).toEqual({ removed: false, reason: "live" });
+			expect(readFileSync(join(dir, "plan.md"), "utf8")).toBe("mine");
+
+			status = "completed";
+			expect(await live()).toEqual([[dir, false]]);
+			expect(await service.remove("scratch", dir)).toEqual({ removed: true, reason: "removed-by-user" });
+			expect(existsSync(dir)).toBe(false);
 		} finally {
 			await service.onModuleDestroy();
 		}

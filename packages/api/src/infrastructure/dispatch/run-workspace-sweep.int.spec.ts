@@ -14,6 +14,7 @@ import {
 	keptWorkspaces,
 	releaseWorktreesIn,
 	removeKeptWorkspace,
+	runIdOf,
 	runWorktreeDir,
 	setRunWorkspaceSource,
 	unbindRun,
@@ -459,8 +460,57 @@ describe("sweepRunWorkspaces (#743)", () => {
 
 		it("stays while a worktree is still in it", async () => {
 			const t = await nested("run-row-holds");
-			expect(await removeKeptWorkspace(t.top)).toEqual({ removed: false, reason: "shared" });
+			expect(await removeKeptWorkspace(t.top)).toEqual({ removed: false, reason: "nested-checkout" });
 			expect(existsSync(join(t.dirty, "change.txt"))).toBe(true);
+		});
+
+		it("is listed when it holds a worktree the agent made itself, which Remove leaves alone", async () => {
+			const t = await nested("run-row-agent");
+			const top = emptied("run-row-agents-own");
+			const made = join(top, "side");
+			execFileSync("git", ["worktree", "add", "-q", "--detach", made], { cwd: t.dirty });
+			expect(keptWorkspaces("run-row-agents-own", true).map((w) => w.dir)).toEqual([top]);
+			expect(await removeKeptWorkspace(top)).toEqual({ removed: false, reason: "nested-checkout" });
+			expect(existsSync(join(made, "a.txt"))).toBe(true);
+		});
+	});
+
+	describe("the scratch folder of a thread with no repository", () => {
+		const scratch = (id: string) => {
+			const top = join(dir, "state", "runs", id, "unmapped");
+			mkdirSync(top, { recursive: true });
+			return top;
+		};
+
+		it("is listed for its own thread while it holds a file, and never when empty", () => {
+			const top = scratch("run-scratch");
+			writeFileSync(join(top, "plan.md"), "mine");
+			scratch("run-scratch-empty");
+			expect(keptWorkspaces(undefined, true).map((w) => w.dir)).toEqual([top]);
+			expect(keptWorkspaces("run-scratch", true).map((w) => w.dir)).toEqual([top]);
+			expect(keptWorkspaces("run-scratch-empty", true)).toEqual([]);
+			expect(runIdOf(top)).toBe("run-scratch");
+		});
+
+		it("goes when the person removes it, and the thread's other files stay", async () => {
+			const top = scratch("run-scratch-gone");
+			writeFileSync(join(top, "plan.md"), "mine");
+			const receipt = join(top, "..", "harness.left");
+			writeFileSync(receipt, "leftovers");
+			expect(await removeKeptWorkspace(top)).toEqual({ removed: true, reason: "removed-by-user" });
+			expect([existsSync(top), readFileSync(receipt, "utf8")]).toEqual([false, "leftovers"]);
+		});
+
+		it("stays while its thread is working in it", async () => {
+			const top = scratch("run-scratch-live");
+			writeFileSync(join(top, "plan.md"), "mine");
+			await bindRun("run-scratch-live", {});
+			try {
+				expect(await removeKeptWorkspace(top)).toEqual({ removed: false, reason: "live" });
+			} finally {
+				unbindRun("run-scratch-live");
+			}
+			expect(readFileSync(join(top, "plan.md"), "utf8")).toBe("mine");
 		});
 	});
 
