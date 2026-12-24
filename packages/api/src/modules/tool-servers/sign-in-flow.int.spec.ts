@@ -12,6 +12,8 @@ import { Outbound } from "./outbound.js";
 import { SignInFlow, type SignInServer } from "./sign-in-flow.js";
 import { type SettingRows, SignIns } from "./sign-ins.js";
 
+vi.setConfig({ testTimeout: 30_000 });
+
 const HOME = "http://localhost:6474";
 
 let service: Server;

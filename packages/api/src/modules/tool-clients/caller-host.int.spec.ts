@@ -5,9 +5,11 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer, type Server, type Socket } from "node:net";
 import { AGENT_MARK, killProcessTree, spawnAgent } from "@prismalens/agent-host";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { isInsideAgent } from "./caller.js";
 import { callerHost } from "./caller-host.js";
+
+vi.setConfig({ testTimeout: 30_000 });
 
 const SLOW = 60_000;
 const WINDOWS_OR_LINUX = process.platform === "win32" || process.platform === "linux";

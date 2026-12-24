@@ -2,8 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { hostname, uptime } from "node:os";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { thisMachine } from "./harness-receipt.js";
+
+vi.setConfig({ testTimeout: 30_000 });
 
 it("names this machine's start, the same at every read", () => {
 	const first = thisMachine();

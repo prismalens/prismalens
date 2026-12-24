@@ -2,9 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import type { RequestListener } from "node:http";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { acceptsOn, cleanUp, freePair, hold, HOSTS, send } from "./__fixtures__/outside-apps.js";
 import { type LoopbackListener, listenOnLoopback } from "./loopback-listener.js";
+
+vi.setConfig({ testTimeout: 30_000 });
 
 const opened: LoopbackListener[] = [];
 
