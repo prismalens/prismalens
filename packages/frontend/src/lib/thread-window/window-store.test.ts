@@ -867,7 +867,7 @@ describe("ThreadWindowStore", () => {
 			[{ key: "main:1", ordinal: 1, event: operatorMessage(1, "one") }],
 			{ lo: "main:1", hi: "main:1", hasBefore: false, hasAfter: false },
 		);
-		store.applyOpen(makeOpen(1, page));
+		store.applyOpen(makeOpen(1, page, 1));
 
 		const step2 = agentStep(2);
 		store.applyLive(1, step2);
@@ -949,5 +949,147 @@ describe("an answered ask stays answered", () => {
 		store.applyOpen(readBefore);
 
 		expect(openAsks(store)).toEqual([]);
+	});
+});
+
+describe("an event that arrives while the server's answer is on its way", () => {
+	const row = (seq: number) => ({
+		key: `main:${seq}`,
+		ordinal: seq,
+		event: operatorMessage(seq, `message ${seq}`),
+	});
+	const pageOf = (seqs: number[], hasAfter = false, hasBefore = false) =>
+		makePage(1, seqs.map(row), {
+			lo: `main:${seqs[0]}`,
+			hi: `main:${seqs[seqs.length - 1]}`,
+			hasBefore,
+			hasAfter,
+			revision: 3,
+		});
+	const openOf = (seqs: number[], hasAfter = false) =>
+		makeOpen(1, pageOf(seqs, hasAfter), 3);
+	/** A window at the end of a record of three; 4 then arrives stored and 5 only live. */
+	const opened = (seqs = [1, 2, 3], hasAfter = false) => {
+		const store = new ThreadWindowStore();
+		store.applyOpen(openOf(seqs, hasAfter));
+		return store;
+	};
+	const arrive = (store: ThreadWindowStore) => {
+		store.applyCommit({
+			gen: 1,
+			through: 4,
+			events: [{ ordinal: 4, event: row(4).event }],
+			acks: [["main:4", 4]],
+		});
+		store.applyLive(1, row(5).event);
+	};
+	const shown = (store: ThreadWindowStore) =>
+		store.sorted().map((i) => [i.key, i.ordinal]);
+	const all = [
+		["main:1", 1],
+		["main:2", 2],
+		["main:3", 3],
+		["main:4", 4],
+		["main:5", null],
+	];
+
+	it("stays when the window is opened again at the end", () => {
+		const store = opened();
+		arrive(store);
+		store.applyOpen(openOf([1, 2, 3]));
+		expect(shown(store)).toEqual(all);
+		expect(store.delta.map((e) => e.seq)).toEqual([4, 5]);
+	});
+
+	it("stays when two opens answer one after the other", () => {
+		const store = opened();
+		arrive(store);
+		store.applyOpen(openOf([1, 2, 3]));
+		store.applyOpen(openOf([1, 2, 3]));
+		expect(shown(store)).toEqual(all);
+	});
+
+	it("stays when a jump reads a page that reaches the end", () => {
+		const store = opened();
+		arrive(store);
+		store.applyPage(pageOf([2, 3], false, true), "replace");
+		expect(shown(store)).toEqual(all.slice(1));
+	});
+
+	it("is there when reading on reaches the end", () => {
+		const store = opened([1, 2], true);
+		arrive(store);
+		expect(shown(store)).toEqual(all.slice(0, 2));
+		store.applyPage(pageOf([3]), "after");
+		expect(shown(store)).toEqual(all);
+	});
+
+	it("waits past a page that stops short of the end, and counts as new", () => {
+		const store = opened();
+		store.applyLive(1, row(4).event);
+		store.applyOpen(openOf([1, 2], true));
+		expect(shown(store)).toEqual(all.slice(0, 2));
+		expect(store.newCount).toBe(1);
+	});
+
+	it("counts as new once when a later stream sends it again", () => {
+		const store = opened([1, 2], true);
+		arrive(store);
+		arrive(store);
+		expect(store.newCount).toBe(2);
+	});
+
+	it("keeps its entry when the index is read again", () => {
+		const store = opened();
+		arrive(store);
+		store.applyIndex({
+			gen: 1,
+			revision: 3,
+			total: 0,
+			lost: 0,
+			turns: [],
+			entries: [],
+		});
+		expect(store.index?.entries.map((e) => e[0])).toEqual(["main:4", "main:5"]);
+		expect(store.index?.total).toBe(2);
+	});
+
+	it("goes when the answer's revision covers it", () => {
+		const store = opened();
+		arrive(store);
+		const open = openOf([1, 2, 3]);
+		open.revision = 4;
+		open.page = pageOf([3]);
+		store.applyOpen(open);
+		expect(shown(store)).toEqual([
+			["main:3", 3],
+			["main:5", null],
+		]);
+		expect(store.delta.map((e) => e.seq)).toEqual([5]);
+	});
+
+	it("goes when an ack says the open window already covered it", () => {
+		const store = opened([3]);
+		store.applyLive(1, row(2).event);
+		expect(store.delta.map((e) => e.seq)).toEqual([2]);
+		store.applyCommit({ gen: 1, through: 3, events: [], acks: [["main:2", 2]] });
+		expect(store.delta).toEqual([]);
+	});
+
+	it("goes when the record was replaced meanwhile", () => {
+		const store = opened();
+		arrive(store);
+		const page = pageOf([1]);
+		page.gen = 2;
+		store.applyOpen(makeOpen(2, page, 1));
+		expect(shown(store)).toEqual([["main:1", 1]]);
+	});
+
+	it("does not come back after a reconnect dropped it unsaved", () => {
+		const store = opened();
+		store.applyLive(1, row(4).event);
+		store.dropLive();
+		store.applyOpen(openOf([1, 2, 3]));
+		expect(shown(store)).toEqual(all.slice(0, 3));
 	});
 });
