@@ -14,6 +14,7 @@ import * as clock from "../../core/clock.js";
 import { mirrorPathFor } from "../../core/harness/repo-source.service.js";
 import {
 	defaultWorktreeRoot,
+	removalsReported,
 	worktreeRoots,
 } from "../../core/harness/run-worktree.js";
 import { sameCheckout } from "./checkout-lease.js";
@@ -85,22 +86,30 @@ export interface WorktreesState {
 }
 
 /**
- * The thread's worktrees that are not there, of those in `kept`: one PrismaLens removed by its own
- * rule is made again in silence. A folder or checkout it only borrowed has its own check.
+ * The thread's worktrees that are not there, of those `kept` answers: one PrismaLens removed by its
+ * own rule is made again in silence. A missing folder still in `kept` may be one PrismaLens is just
+ * removing, so `kept` is read again after any removal under way. A borrowed folder has its own check.
  */
 export async function missingWorktrees(
 	ws: RunWorkspace,
-	kept: readonly string[],
+	kept: () => Promise<readonly string[]>,
 ): Promise<WorktreesState> {
 	const out: WorktreesState = { gone: [], unreachable: [] };
 	if (ws.layout !== "single" && ws.layout !== "multi") return out;
-	const repos = ws.repos.filter((r) =>
-		kept.some((k) => sameCheckout(k, r.dir)),
-	);
-	const states = await Promise.all(repos.map((r) => worktreeState(r.dir)));
-	for (const [i, repo] of repos.entries())
-		if (states[i] === "gone") out.gone.push(repo);
-		else if (states[i] === "unreachable") out.unreachable.push(repo);
+	const states = await Promise.all(ws.repos.map((r) => worktreeState(r.dir)));
+	const missing = async () => {
+		const dirs = await kept();
+		return ws.repos.flatMap((repo, i) =>
+			states[i] !== "here" && dirs.some((k) => sameCheckout(k, repo.dir))
+				? [{ repo, state: states[i] }]
+				: [],
+		);
+	};
+	if (states.every((s) => s === "here") || !(await missing()).length)
+		return out;
+	await removalsReported();
+	for (const { repo, state } of await missing())
+		(state === "gone" ? out.gone : out.unreachable).push(repo);
 	return out;
 }
 
