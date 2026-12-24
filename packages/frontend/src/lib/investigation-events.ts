@@ -1085,8 +1085,8 @@ export function deriveTranscript(
 	const operators: {
 		item: Extract<TranscriptItem, { kind: "operator" }>;
 		brief: boolean;
-		/** Its run ended in an error. */
-		failed?: boolean;
+		/** Its run ended in an error, or PrismaLens stopped during it. */
+		cutOff?: boolean;
 	}[] = [];
 	const asks = new Map<string, boolean>();
 	/** Which group lists each call: a late result or a re-announced call joins it (#673 w5-1). */
@@ -1231,6 +1231,10 @@ export function deriveTranscript(
 			limited = true;
 		else if (event.kind === "resumed") limited = false;
 
+		if (event.kind === "error" || event.kind === "run_interrupted") {
+			const ended = operators.at(-1);
+			if (ended) ended.cutOff = true;
+		}
 		switch (event.kind) {
 			case "pr_watch":
 				if (event.phase === "met" || event.phase === "expired")
@@ -1458,11 +1462,11 @@ export function deriveTranscript(
 						text: resumedLine(event.resumed),
 					});
 				openedByEvent = false;
-				// A start that failed before its agent ran sends the same message again: one row, its last try's.
+				// A try that ended before its agent ran sends the same message again: one row, its last try's.
 				const tried = operators.at(-1);
 				const unsent = tried?.item;
 				if (
-					(tried?.failed || (!sawAgent && event.delivered)) &&
+					(tried?.cutOff || (!sawAgent && event.delivered)) &&
 					unsent?.state === "not_delivered" &&
 					unsent.text === event.text
 				) {
@@ -1682,8 +1686,6 @@ export function deriveTranscript(
 				const first = !sawEnd;
 				sawEnd = true;
 				sawError = true;
-				const ended = operators.at(-1);
-				if (ended) ended.failed = true;
 				// A wake that never reached the agent says why on its own row, with its next step.
 				const wake = items.at(-1);
 				if (
