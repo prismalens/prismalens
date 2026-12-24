@@ -61,6 +61,11 @@ import {
 	RowProjectMark,
 	useRest,
 } from "@/components/shell/RowLines";
+import {
+	detailLine,
+	RowUnread,
+	StatusMark,
+} from "@/components/shell/ThreadStatus";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { askSubject, whyAsked } from "@/lib/ask-lines";
@@ -154,96 +159,16 @@ const preloadCard = () => {
 	void RowAsk.preload(true);
 };
 
-/**
- * Whether a row reads as unread (bold title). The list's default is the feed's
- * `unseen`; the read-state lane feeds its server-synced answer through this seam.
- */
-export const RowUnread = createContext<(t: ThreadRow) => boolean>(
-	(t) => t.unseen,
-);
-
 /** Rows and settled rows shown before "Show N more". */
 const ROWS_SHOWN = 15;
 const SETTLED_SHOWN = 10;
 /** Rows the first frame draws, about a screenful; the rest mount after the page's first content (#1130). */
 const FIRST_FRAME_ROWS = 16;
 
-/** One status as a shape in its colour, the word for screen readers (#1101 category 2 item 1). */
-export function StatusMark({
-	status,
-	className,
-}: {
-	status: ThreadStatus;
-	className?: string;
-}) {
-	const Icon = statusIcon(status);
-	if (!Icon)
-		return (
-			<span className={cn(GLYPH_COL, className)}>
-				<Ring />
-			</span>
-		);
-	return (
-		<span className={cn(GLYPH_COL, className)}>
-			<Icon aria-hidden className={cn(GLYPH, statusTint(status))} />
-		</span>
-	);
-}
-
-/**
- * A thread's status as its shape and word, with the reason on hover, for every
- * surface outside the list (the header, the panel roster, schedule runs).
- */
-export function StatusLabel({
-	info,
-	now,
-	className,
-	kind = info.status,
-}: {
-	info: ThreadStatusInfo;
-	now: number;
-	className?: string;
-	/** The kit kind drawn, when it is not the server's status: a settled thread. */
-	kind?: StatusKind;
-}) {
-	const reason = infoReason(info, now);
-	return (
-		<Hint label={reason ?? statusWord(kind)} when={!!reason}>
-			{/* The kit's Status: one icon, colour and word for a state everywhere (sheet §0.6). */}
-			<span
-				className={cn("inline-flex min-w-0 items-center", className)}
-				data-testid="status-label"
-				data-state={kind}
-			>
-				<Status kind={kind} word={statusWord(kind)} />
-				{reason && <span className="sr-only">, {reason}</span>}
-			</span>
-		</Hint>
-	);
-}
-
-/** Only the icon carries colour (sheet §9.1); a word that needs you reads at full strength. */
-export const wordTone = (s: ThreadStatus) => statusText(s);
-
 /** The title a row shows: its own, else its kind's word. */
 function rowTitle(n: ListNode): string {
 	return (
 		n.thread.title?.trim() || (n.thread.kind === "chat" ? "Thread" : "Run")
-	);
-}
-
-/** The detail line: the status reason, else the live step, the answer or the cause. */
-export function detailLine(
-	n: ListNode,
-	now: number,
-	ask?: RowAskEntry,
-): string | null {
-	// An ask row says what is asked; its age is the row's own time mark (#1101 cat 8 item 1).
-	if (ask) return askSubject(ask.ask) ?? toolTitle(ask.ask.title);
-	// Times read relative, as everywhere: "Resumes in 2h" (#1101 cat 3).
-	return (
-		statusReason(n.thread, n.info, now, (iso) => relTime(iso, now)) ??
-		rowLine(n.thread)
 	);
 }
 

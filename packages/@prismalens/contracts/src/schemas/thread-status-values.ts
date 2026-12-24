@@ -29,6 +29,9 @@ export function limitedResumesItself(f: {
 	return f.autoResume && f.resetKnown;
 }
 
+/** Reading a failure does not fix it: it needs you until it is settled or this old. */
+export const FAILURE_NEEDS_MS = 86_400_000;
+
 /** In rank order: the first that holds is the thread's status. */
 export const THREAD_STATUSES = [
 	"approval",

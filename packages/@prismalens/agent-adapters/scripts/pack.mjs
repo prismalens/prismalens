@@ -158,7 +158,7 @@ export function packAdapters({
 		.pop();
 	const tarball = join(outDir, name);
 	// Relative, from its folder: GNU tar (Git Bash) reads `C:\...` as a remote host.
-	const entries = run("tar", ["-tzf", name], outDir).split("\n");
+	const entries = run("tar", ["-tzf", name], outDir).split(/\r?\n/);
 	const native = entries.find((e) => NATIVE_COPIES.test(e));
 	if (native) fail(`the tarball carries a native copy: ${native}`);
 	const bundled = JSON.parse(

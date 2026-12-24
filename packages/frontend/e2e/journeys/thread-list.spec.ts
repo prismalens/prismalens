@@ -467,7 +467,7 @@ test.describe("#1020 — thread list and Home", () => {
 			await expect(menu).toBeEnabled();
 			await row.hover();
 			await menu.click();
-			await page.getByRole("menuitem", { name: "Rename" }).click();
+			await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
 		};
 		await rename();
 		const input = page.getByTestId("thread-rename-input");

@@ -4,7 +4,7 @@
 import type { ThreadStatus } from "@prismalens/contracts";
 import { fact } from "@/components/kit/fact";
 import { useThreadListModel } from "@/components/shell/ThreadList";
-import { StatusMark } from "@/components/shell/ThreadTree";
+import { StatusMark } from "@/components/shell/ThreadStatus";
 import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 
