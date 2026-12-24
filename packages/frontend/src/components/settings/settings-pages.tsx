@@ -12,6 +12,8 @@ export interface SettingsPageProps {
 	add?: boolean;
 	/** The Tools page's open server. */
 	server?: string;
+	/** Connected apps' open app. */
+	app?: string;
 }
 
 const page = (
@@ -78,6 +80,12 @@ export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 		import("./ToolsSettings").then((m) => ({ server }: SettingsPageProps) => (
 			<m.ToolsSettings server={server} />
 		)),
+	),
+	apps: page(() =>
+		import("@/components/apps/ConnectedApps").then(
+			(m) =>
+				({ app }: SettingsPageProps) => <m.ConnectedApps app={app} />,
+		),
 	),
 	runs: page(() =>
 		import("./RunWorkspaceSettings").then((m) => () => (

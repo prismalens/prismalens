@@ -23,6 +23,7 @@ import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authen
 import { Route as AuthenticatedThreadsIndexRouteImport } from './routes/_authenticated/threads/index'
 import { Route as AuthenticatedThreadsIdRouteImport } from './routes/_authenticated/threads/$id'
 import { Route as AuthenticatedThreadsNewRouteImport } from './routes/_authenticated/threads/new'
+import { Route as ConnectAddressRequestsIdRouteImport } from './routes/connect.$address.requests.$id'
 import { Route as AuthenticatedSchedulesIdRunsRunIdRouteImport } from './routes/_authenticated/schedules/$id_.runs.$runId'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
@@ -99,6 +100,12 @@ const AuthenticatedThreadsNewRoute = AuthenticatedThreadsNewRouteImport.update({
   path: '/threads/new',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const ConnectAddressRequestsIdRoute =
+  ConnectAddressRequestsIdRouteImport.update({
+    id: '/connect/$address/requests/$id',
+    path: '/connect/$address/requests/$id',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AuthenticatedSchedulesIdRunsRunIdRoute =
   AuthenticatedSchedulesIdRunsRunIdRouteImport.update({
     id: '/schedules/$id_/runs/$runId',
@@ -120,6 +127,7 @@ export interface FileRoutesByFullPath {
   '/schedules/': typeof AuthenticatedSchedulesIndexRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
   '/threads/': typeof AuthenticatedThreadsIndexRoute
+  '/connect/$address/requests/$id': typeof ConnectAddressRequestsIdRoute
   '/schedules/$id/runs/$runId': typeof AuthenticatedSchedulesIdRunsRunIdRoute
 }
 export interface FileRoutesByTo {
@@ -135,6 +143,7 @@ export interface FileRoutesByTo {
   '/schedules': typeof AuthenticatedSchedulesIndexRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
   '/threads': typeof AuthenticatedThreadsIndexRoute
+  '/connect/$address/requests/$id': typeof ConnectAddressRequestsIdRoute
   '/schedules/$id/runs/$runId': typeof AuthenticatedSchedulesIdRunsRunIdRoute
 }
 export interface FileRoutesById {
@@ -153,6 +162,7 @@ export interface FileRoutesById {
   '/_authenticated/schedules/': typeof AuthenticatedSchedulesIndexRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
   '/_authenticated/threads/': typeof AuthenticatedThreadsIndexRoute
+  '/connect/$address/requests/$id': typeof ConnectAddressRequestsIdRoute
   '/_authenticated/schedules/$id_/runs/$runId': typeof AuthenticatedSchedulesIdRunsRunIdRoute
 }
 export interface FileRouteTypes {
@@ -171,6 +181,7 @@ export interface FileRouteTypes {
     | '/schedules/'
     | '/settings/'
     | '/threads/'
+    | '/connect/$address/requests/$id'
     | '/schedules/$id/runs/$runId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -186,6 +197,7 @@ export interface FileRouteTypes {
     | '/schedules'
     | '/settings'
     | '/threads'
+    | '/connect/$address/requests/$id'
     | '/schedules/$id/runs/$runId'
   id:
     | '__root__'
@@ -203,6 +215,7 @@ export interface FileRouteTypes {
     | '/_authenticated/schedules/'
     | '/_authenticated/settings/'
     | '/_authenticated/threads/'
+    | '/connect/$address/requests/$id'
     | '/_authenticated/schedules/$id_/runs/$runId'
   fileRoutesById: FileRoutesById
 }
@@ -211,6 +224,7 @@ export interface RootRouteChildren {
   DesignRoute: typeof DesignRoute
   PairRoute: typeof PairRoute
   WelcomeRoute: typeof WelcomeRoute
+  ConnectAddressRequestsIdRoute: typeof ConnectAddressRequestsIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -313,6 +327,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedThreadsNewRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/connect/$address/requests/$id': {
+      id: '/connect/$address/requests/$id'
+      path: '/connect/$address/requests/$id'
+      fullPath: '/connect/$address/requests/$id'
+      preLoaderRoute: typeof ConnectAddressRequestsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/schedules/$id_/runs/$runId': {
       id: '/_authenticated/schedules/$id_/runs/$runId'
       path: '/schedules/$id/runs/$runId'
@@ -373,6 +394,7 @@ const rootRouteChildren: RootRouteChildren = {
   DesignRoute: DesignRoute,
   PairRoute: PairRoute,
   WelcomeRoute: WelcomeRoute,
+  ConnectAddressRequestsIdRoute: ConnectAddressRequestsIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

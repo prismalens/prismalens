@@ -9,6 +9,8 @@ export const settings = define.area({
 	roots: [
 		"packages/frontend/src/routes/_authenticated/settings",
 		"packages/frontend/src/components/settings",
+		"packages/frontend/src/components/apps",
+		"packages/frontend/src/routes/connect.$address.requests.$id.tsx",
 		"packages/frontend/src/components/usage",
 		"packages/api/src/modules/usage",
 		"packages/api/src/modules/integrations",

@@ -13,11 +13,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { PrismaLensMark } from "@/components/icons/prismalens-mark";
 import { MutationError } from "@/components/shared/MutationError";
 import { RingTick } from "@/components/shared/RingTick";
 import { Row } from "@/components/shared/Row";
-import { TitleBarStrip } from "@/components/TitleBarStrip";
+import { OuterPage } from "@/components/shell/OuterPage";
 import { operatorQueryOptions, useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { client, orpc } from "@/lib/api/orpc-client";
@@ -127,29 +126,29 @@ export function PairView({
 	if (!token) {
 		if (operatorReason === "revoked") {
 			return (
-				<Shell title="Device revoked">
+				<OuterPage title="Device revoked">
 					<p className="mt-2 text-body text-text-2">
 						This device was revoked on the machine running PrismaLens. Ask for a
 						new pairing link.
 					</p>
 					<GetANewOne />
-				</Shell>
+				</OuterPage>
 			);
 		}
 		return (
-			<Shell title="Nothing to pair">
+			<OuterPage title="Nothing to pair">
 				<p className="mt-2 text-body text-text-2">
 					This page opens a pairing link, and none came with it.
 				</p>
 				<GetANewOne />
-			</Shell>
+			</OuterPage>
 		);
 	}
 
 	if (redeem.isError) {
 		const problem = linkProblem(redeem.error);
 		return (
-			<Shell title={problem ? PROBLEM_TITLE[problem] : "Could not pair"}>
+			<OuterPage title={problem ? PROBLEM_TITLE[problem] : "Could not pair"}>
 				{problem ? (
 					<p className="mt-2 text-body text-text-2" data-testid="pair-problem">
 						A pairing link works once, for 15 minutes.
@@ -158,17 +157,17 @@ export function PairView({
 					<MutationError error={redeem.error} className="mt-3" />
 				)}
 				<GetANewOne />
-			</Shell>
+			</OuterPage>
 		);
 	}
 
 	return (
-		<Shell title="Pairing this device">
+		<OuterPage title="Pairing this device">
 			<p className="mt-2 flex items-center gap-2 text-body text-text-2">
 				<RingTick state="busy" />
 				Pairing
 			</p>
-		</Shell>
+		</OuterPage>
 	);
 }
 
@@ -189,27 +188,5 @@ function GetANewOne() {
 				/>
 			</div>
 		</section>
-	);
-}
-
-function Shell({
-	title,
-	children,
-}: {
-	title: string;
-	children: React.ReactNode;
-}) {
-	return (
-		<div className="fixed inset-0 overflow-y-auto bg-canvas px-6 desktop:pt-(--header-h)">
-			<TitleBarStrip />
-			<div className="mx-auto flex min-h-full w-full max-w-sm flex-col justify-center py-8">
-				<div className="mb-6 flex items-center gap-2.5 text-body font-semibold">
-					<PrismaLensMark className="size-[18px]" />
-					PrismaLens
-				</div>
-				<h1 className="text-display">{title}</h1>
-				{children}
-			</div>
-		</div>
 	);
 }
