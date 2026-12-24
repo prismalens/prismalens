@@ -46,7 +46,7 @@ export type ToolClientEventInput = {
 				| "organized";
 	  }
 	| { what: "disconnected"; reason: OffReason }
-	| { what: "denied"; reason: Refusal }
+	| { what: "denied"; reason: Refusal | "limit_reached" }
 );
 
 export type Tx = Prisma.TransactionClient;
@@ -87,12 +87,14 @@ export function cleanName(raw: string): string {
 @Injectable()
 export class ToolClientsService {
 	private readonly ended = new EndedSignIns();
-	private readonly whenEnded = new Set<(signInId: string) => void>();
+	private readonly whenEnded = new Set<
+		(signInId: string) => void | Promise<void>
+	>();
 
 	constructor(private readonly prisma: PrismaService) {}
 
-	/** Told right after a sign-in's end is stored. */
-	onEnded(listener: (signInId: string) => void): void {
+	/** Told right after a sign-in's end is stored; the end waits for it. */
+	onEnded(listener: (signInId: string) => void | Promise<void>): void {
 		this.whenEnded.add(listener);
 	}
 
@@ -207,7 +209,12 @@ export class ToolClientsService {
 			await record(tx, client.id, { what: "disconnected", reason, by }, now);
 			return true;
 		});
-		for (const tell of this.whenEnded) tell(signInId);
+		for (const tell of this.whenEnded)
+			try {
+				await tell(signInId);
+			} catch (error) {
+				logger.error("Could not end what a sign-in left behind", error);
+			}
 		return off;
 	}
 

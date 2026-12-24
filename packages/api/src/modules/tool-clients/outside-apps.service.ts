@@ -7,7 +7,6 @@ import {
 	Injectable,
 	type OnApplicationBootstrap,
 	type OnApplicationShutdown,
-	type OnModuleInit,
 } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
 import { Logger } from "@prismalens/logger";
@@ -15,6 +14,7 @@ import { z } from "zod";
 import * as clock from "../../core/clock.js";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { liveReceipts } from "../../infrastructure/dispatch/investigation-run.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { type CallerHost, isInsideAgent } from "./caller.js";
@@ -24,6 +24,7 @@ import {
 	type LoopbackListener,
 	listenOnLoopback,
 } from "./loopback-listener.js";
+import { OutsideAdmission } from "./outside-admission.service.js";
 import { type AppCall, OutsideDoor } from "./outside-door.js";
 import {
 	localOrigin,
@@ -69,7 +70,7 @@ export type OutsideState = "off" | "open" | "port_taken";
  */
 @Injectable()
 export class OutsideAppsService
-	implements OnModuleInit, OnApplicationBootstrap, OnApplicationShutdown
+	implements OnApplicationBootstrap, OnApplicationShutdown
 {
 	readonly requests = new SignInRequests(() => liveChanges.noteTopic("apps"));
 	private readonly servers = new Map<SignInAddress, SignInServer>();
@@ -95,10 +96,14 @@ export class OutsideAppsService
 		private readonly prisma: PrismaService,
 		private readonly clients: ToolClientsService,
 		private readonly http: HttpAdapterHost,
+		private readonly admission: OutsideAdmission,
+		dispatch: DispatchService,
 	) {
-		this.clients.onEnded((signInId) => {
+		this.clients.onEnded(async (signInId) => {
 			for (const door of this.doors) door.cut(signInId);
+			await this.admission.cancelQueued();
 		});
+		dispatch.onBoot(() => this.beforeWork());
 	}
 
 	get state(): OutsideState {
@@ -106,11 +111,12 @@ export class OutsideAppsService
 	}
 
 	/** Before any work kept from the last run goes on, so none goes on for an app that is off. */
-	async onModuleInit(): Promise<void> {
+	private async beforeWork(): Promise<void> {
 		if (outsideApps.on)
 			await this.applyEnded().catch((e) =>
 				logger.error("Could not read which sign-ins ended", e),
 			);
+		await this.admission.cancelQueued();
 	}
 
 	/** PrismaLens itself starts whether or not outside apps can reach it. */
@@ -398,6 +404,7 @@ export class OutsideAppsService
 			await this.clients.turnOffUnused();
 			await dropExpired(this.prisma);
 			await this.clients.pruneEvents();
+			await this.admission.prune();
 		} catch (e) {
 			logger.warn("Could not tidy connected apps", e);
 		}

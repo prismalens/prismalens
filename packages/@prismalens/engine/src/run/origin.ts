@@ -36,6 +36,8 @@ function senderOf(origin: MessageOrigin): string {
 				: "a pull request update";
 		case "wake":
 			return "a wake you scheduled";
+		case "app":
+			return `${name || "an app"}, an app the user connected to direct their threads`;
 		case "system":
 			return "PrismaLens";
 	}
@@ -45,7 +47,9 @@ function headed(origin: MessageOrigin, text: string): string {
 	const header =
 		origin.kind === "person"
 			? `[From ${senderOf(origin)}]`
-			: `[From ${senderOf(origin)}, not the user]`;
+			: origin.kind === "app"
+				? `[From ${senderOf(origin)}. It can't approve anything for them]`
+				: `[From ${senderOf(origin)}, not the user]`;
 	return `${header}\n${text}`;
 }
 
@@ -86,12 +90,15 @@ export type Said = Pick<OutgoingMessage, "text" | "parts" | "asSent"> & {
 };
 
 /**
- * The slash command a message is, or null. Another thread's message never is one: it would
- * run in this session without the line that says who sent it.
+ * The slash command a message is, or null. Another thread's or an app's message never is one:
+ * it would run in this session without the line that says who sent it.
  */
 export function commandOf(said: Said): string | null {
 	const kind = said.origin?.kind;
-	return kind === "thread" || kind === "child" || (said.parts?.length ?? 0) > 1
+	return kind === "thread" ||
+		kind === "child" ||
+		kind === "app" ||
+		(said.parts?.length ?? 0) > 1
 		? null
 		: commandLine(said.text);
 }

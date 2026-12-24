@@ -240,9 +240,15 @@ export async function start(): Promise<Running> {
 	await once(page, "listening");
 	const { port } = page.address() as { port: number };
 	const clients = new ToolClientsService(prisma);
-	service = new OutsideAppsService(prisma, clients, {
-		httpAdapter: { getHttpServer: () => page },
-	} as never);
+	const atBoot: (() => Promise<void>)[] = [];
+	service = new OutsideAppsService(
+		prisma,
+		clients,
+		{ httpAdapter: { getHttpServer: () => page } } as never,
+		// No thread can start here: that needs the whole app.
+		{ cancelQueued: async () => {}, prune: async () => {} } as never,
+		{ onBoot: (hook: () => Promise<void>) => atBoot.push(hook) } as never,
+	);
 	let stopped = false;
 	const made: Running = {
 		service,
@@ -261,7 +267,7 @@ export async function start(): Promise<Running> {
 		},
 	};
 	running.push(made);
-	await service.onModuleInit();
+	for (const hook of atBoot) await hook();
 	await service.onApplicationBootstrap();
 	return made;
 }
