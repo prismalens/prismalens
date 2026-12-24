@@ -186,7 +186,7 @@ export function useInvestigationReadiness(): InvestigationReadiness {
 // =============================================================================
 
 /**
- * Reset all data (alerts, incidents, investigations)
+ * Reset all data (threads and their runs)
  */
 export function useResetData() {
 	const queryClient = useQueryClient();

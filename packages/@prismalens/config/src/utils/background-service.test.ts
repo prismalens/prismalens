@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	installedService,
+	loadLaunchdAgent,
 	parseServiceUnit,
 	serviceManagerKind,
 	serviceOwnsWorkspace,
@@ -64,5 +65,45 @@ describe("installedService", () => {
 		const zoned = unit.replace("192.168.1.10", "fe80::1%%en0");
 		expect(parseServiceUnit(zoned, "/u")).toMatchObject({ host: "fe80::1%en0" });
 		expect(parseServiceUnit(unit.replace(/.*HOST.*\n/, ""), "/u")?.host).toBeUndefined();
+	});
+});
+
+describe("loadLaunchdAgent", () => {
+	const print = "launchctl print gui/501/io.prismalens.server";
+	const load = "launchctl bootstrap gui/501 /p.plist";
+	/** launchd that keeps the old job for `closing` looks, then refuses to load `refusals` times. */
+	async function loadFrom({ closing, refusals }: { closing: number; refusals: number }) {
+		let clock = 0;
+		const ran: string[] = [];
+		const loaded = await loadLaunchdAgent(501, "/p.plist", {
+			run: (argv) => {
+				ran.push(argv.join(" "));
+				return argv[1] === "print" ? closing-- > 0 : refusals-- <= 0;
+			},
+			sleep: async (ms) => {
+				clock += ms;
+			},
+			now: () => clock,
+		});
+		return { loaded, ran, clock };
+	}
+
+	it("loads the agent at once when launchd holds no job of that name", async () => {
+		expect(await loadFrom({ closing: 0, refusals: 0 })).toEqual({ loaded: true, ran: [print, load], clock: 0 });
+	});
+
+	it("waits until launchd has let the old job go, then loads the agent", async () => {
+		const { loaded, ran } = await loadFrom({ closing: 2, refusals: 0 });
+		expect({ loaded, ran }).toEqual({ loaded: true, ran: [print, print, print, load] });
+	});
+
+	it("tries again when launchd refuses to load it", async () => {
+		const { loaded, ran } = await loadFrom({ closing: 0, refusals: 2 });
+		expect({ loaded, ran }).toEqual({ loaded: true, ran: [print, load, load, load] });
+	});
+
+	it("gives up after 30 s", async () => {
+		const { loaded, clock } = await loadFrom({ closing: 0, refusals: Infinity });
+		expect({ loaded, clock }).toEqual({ loaded: false, clock: 30_000 });
 	});
 });

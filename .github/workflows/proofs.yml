@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: Unit tests to run on the selected branch
+        description: What to run on the selected branch
         type: choice
-        options: [windows-tests, api-repeat]
+        options: [windows-tests, api-repeat, launchd-update]
         default: windows-tests
         required: true
   workflow_call:
@@ -77,7 +77,7 @@ jobs:
   # A caller that packed this commit in the same run passes its artifact, and no second pack runs.
   pack:
     name: Pack the tarball for the proofs
-    if: (inputs.full || inputs.sim || (inputs.code && !inputs.ci)) && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')
+    if: (inputs.full || inputs.sim || (inputs.code && !inputs.ci) || inputs.suite == 'launchd-update') && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -309,7 +309,8 @@ jobs:
   packed-service:
     # `pl service` on a real systemd user manager (#732), installed through the npm launcher with
     # this runner's archives in a local mirror (#717): ExecStart, systemd-analyze, a channel switch
-    # across restarts, and one SIGTERM per stop (scripts/lib/service-proof.mjs).
+    # across restarts, and one SIGTERM per stop (scripts/lib/service-proof.mjs). Then Install and
+    # restart, once working and once rolled back (update-rollback-proof.mjs).
     # Blocking on a release PR: `ci.yml`'s `CI gate` waits on the `proofs` job that calls this (#920).
     name: "Tarball: pl service under systemd"
     needs: pack
@@ -349,8 +350,36 @@ jobs:
           export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
           export LOCALAPPDATA="$HOME/local" APPDATA="$HOME/app" PRISMALENS_HOME="$HOME/app-home" CODEX_HOME="$HOME/codex" TURBO_CONFIG_DIR_PATH="$HOME/turbo"
           for _ in $(seq 1 20); do systemctl --user show-environment >/dev/null 2>&1 && break; sleep 1; done
+          # The image's /etc/environment points every user's services at the runner's own XDG folders.
+          systemctl --user import-environment XDG_RUNTIME_DIR XDG_CONFIG_HOME
           node scripts/lib/service-proof.mjs tarballs
+          node scripts/lib/update-rollback-proof.mjs tarballs
           PROOF
+
+  launchd-update:
+    # Install and restart under a real launchd agent, once working and once rolled back. Nightly, or by hand.
+    name: "Tarball: update under launchd"
+    needs: pack
+    if: ${{ !cancelled() && needs.pack.result == 'success' && (inputs.suite == 'launchd-update' || (inputs.full && !inputs.ci)) }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: proofs-tarballs
+          path: tarballs
+
+      - run: node scripts/lib/update-rollback-proof.mjs tarballs
 
   gate-side-checks:
     # The release gate's side checks (#673), scripted: telemetry, update notice, lock,

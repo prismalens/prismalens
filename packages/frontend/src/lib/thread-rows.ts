@@ -52,28 +52,6 @@ export function threadLink(t: Pick<ThreadRow, "id">): ThreadLink {
 	return { to: "/threads/$id", params: { id: t.id } };
 }
 
-const SEVERITY_VAR: Record<string, string> = {
-	critical: "var(--danger)",
-	high: "var(--sev-high)",
-	medium: "var(--warn)",
-	low: "var(--sev-low)",
-	info: "var(--text-3)",
-};
-
-/** The stripe and chip colour: the incident's severity tone. */
-export function severityColor(severity: string): string {
-	return SEVERITY_VAR[severity] ?? "var(--text-3)";
-}
-
-const SEVERITY_WORD: Record<string, string> = {
-	critical: "Critical",
-	high: "High",
-	medium: "Medium",
-	low: "Low",
-	info: "Info",
-};
-export const severityWord = (s: string) => SEVERITY_WORD[s] ?? s;
-
 /**
  * What the announcer reads when a thread changes section between two reads of
  * the list. A thread seen for the first time is not news.
