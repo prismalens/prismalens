@@ -12,7 +12,8 @@ const INC = "8c8b1c0e-0d55-4f27-9f0a-3e7d1d1b6b11";
 const REPO = "2e3f4051-6b7c-4d8e-9fa0-1b2c3d4e5f60";
 const SCH = "3f405162-7c8d-4e9f-a0b1-2c3d4e5f6071";
 const ATT = "40516273-8d9e-4fa0-b1c2-3d4e5f607182";
-const base = { runId: RUN, branchId: "run", path: [], label: null, ts: "2026-11-07T10:00:00.000Z" };
+const BRANCH = "run";
+const base = { runId: RUN, branchId: BRANCH, path: [], label: null, ts: "2026-11-07T10:00:00.000Z" };
 
 function prisma() {
 	const ev = (e: Record<string, unknown>) => ({ event: JSON.stringify({ ...base, ...e }) });
@@ -58,6 +59,12 @@ function prisma() {
 					artifact: { id: "a1", title: "Latency chart", html: "<p/>", at: base.ts },
 				}),
 				ev({ kind: "agent_step", seq: 4, text: "The pool ran out.", toolCalls: [] }),
+				// A second run's gateway numbers its pages from a1 again.
+				ev({
+					kind: "artifact_published",
+					seq: 9,
+					artifact: { id: "a1", title: "Error budget", html: "<p/>", at: base.ts },
+				}),
 			]),
 		},
 	};
@@ -87,7 +94,10 @@ describe("RecordsProvider (#1024)", () => {
 			ref: { id: "local:pull_request:331", label: "#331 Roll back the pool change" },
 			group: "Pull requests",
 		});
-		expect(hits.find((h) => h.ref.kind === "artifact")?.ref.id).toBe(`${RUN}/a1`);
+		expect(hits.filter((h) => h.ref.kind === "artifact").map((h) => h.ref.id)).toEqual([
+			`${RUN}/${BRANCH}:3`,
+			`${RUN}/${BRANCH}:9`,
+		]);
 	});
 
 	it("finds a thread older than the newest 50 by its acronym", async () => {
@@ -133,7 +143,13 @@ describe("RecordsProvider (#1024)", () => {
 		expect(await snap("project", REPO)).toMatchObject({ outOfScope: false });
 		expect((await snap("schedule", SCH))?.text).toContain("Check the pool");
 		expect(await snap("attachment", ATT)).toMatchObject({ readTool: "pl_attachment_read" });
-		expect((await snap("artifact", `${RUN}/a1`))?.text).toContain("Latency chart");
+		expect((await snap("artifact", `${RUN}/${BRANCH}:9`))?.text).toBe(
+			`Artifact "Error budget" published in thread ${RUN}.`,
+		);
+		expect((await snap("artifact", `${RUN}/a1`))?.text).toBe(
+			`Artifact "Latency chart" published in thread ${RUN}.`,
+		);
+		expect(await snap("artifact", `${RUN}/${BRANCH}:4`)).toBeNull();
 		expect(await snap("command", "review")).toBeNull();
 	});
 

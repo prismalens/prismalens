@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	type Artifact,
 	type ChipAttrs,
 	compareKeys,
 	isNeedsYou,
@@ -70,6 +71,7 @@ import {
 } from "@/components/thread/composer/citations";
 import { chipView } from "@/components/thread/composer/editor/chip-kinds";
 import { messageQuote } from "@/components/thread/composer/quote-target";
+import { rememberPageOpener } from "@/components/thread/panel/PagePane";
 import {
 	EditableMessage,
 	EditProvider,
@@ -1105,6 +1107,29 @@ const TranscriptLinksContext = createContext<
 
 const NO_TARGETS: ReadonlyMap<string, LinkTarget> = new Map();
 
+/** A published page; on a thread page it also opens beside the chat. */
+function TranscriptPage({ artifact, at }: { artifact: Artifact; at: string }) {
+	const links = useContext(TranscriptLinksContext);
+	return (
+		<ArtifactCard
+			artifact={artifact}
+			onOpenBeside={
+				links
+					? (el) => {
+							rememberPageOpener(el);
+							links.open({
+								type: "artifact",
+								id: artifact.id,
+								title: artifact.title,
+								key: at,
+							});
+						}
+					: undefined
+			}
+		/>
+	);
+}
+
 /** One agent message; with a page's links, they resolve once it has settled. */
 function ProseText({ id, text }: { id: string; text: string }) {
 	const links = useContext(TranscriptLinksContext);
@@ -1602,7 +1627,7 @@ const TranscriptRow = memo(function TranscriptRow({
 			);
 		}
 		case "artifact":
-			return <ArtifactCard artifact={item.artifact} />;
+			return <TranscriptPage artifact={item.artifact} at={item.at} />;
 		case "subagent":
 			return null;
 		case "operator": {

@@ -17,6 +17,7 @@ import type {
 import {
 	CanonicalEventSchema,
 	RunWorkspaceSchema,
+	rowKey,
 } from "@prismalens/contracts";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
@@ -145,7 +146,11 @@ export class LinksService {
 					const a = artifacts.find(
 						(x) => x.title.toLowerCase() === c.text.trim().toLowerCase(),
 					);
-					out.push(a ? { type: "artifact", id: a.id, title: a.title } : null);
+					out.push(
+						a
+							? { type: "artifact", id: a.id, title: a.title, key: a.key }
+							: null,
+					);
 					break;
 				}
 				default:
@@ -270,7 +275,7 @@ export class LinksService {
 	/** Pages this run published, newest title winning. */
 	private async artifacts(
 		id: string,
-	): Promise<{ id: string; title: string }[]> {
+	): Promise<{ id: string; title: string; key: string }[]> {
 		const rows = await this.prisma.investigationEvent.findMany({
 			where: {
 				foldedBy: null,
@@ -280,7 +285,7 @@ export class LinksService {
 			orderBy: { seq: "desc" },
 			select: { event: true },
 		});
-		const out: { id: string; title: string }[] = [];
+		const out: { id: string; title: string; key: string }[] = [];
 		for (const r of rows) {
 			let raw: unknown;
 			try {
@@ -290,7 +295,11 @@ export class LinksService {
 			}
 			const e = CanonicalEventSchema.safeParse(raw).data;
 			if (e?.kind === "artifact_published")
-				out.push({ id: e.artifact.id, title: e.artifact.title });
+				out.push({
+					id: e.artifact.id,
+					title: e.artifact.title,
+					key: rowKey(e.branchId, e.seq),
+				});
 		}
 		return out;
 	}

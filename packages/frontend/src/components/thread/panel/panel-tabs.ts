@@ -9,6 +9,7 @@ import {
 	filesTab,
 	fileTab,
 	kindTab,
+	pageTab,
 	pullRequestsTab,
 	pullRequestTab,
 	subagentsTab,
@@ -33,6 +34,7 @@ const TABS: { readonly [Id in PanelTabId]: PanelTabSpec } = {
 	file: fileTab,
 	"pull-request": pullRequestTab,
 	"sub-agent": subagentTab,
+	page: pageTab,
 };
 
 export const PANEL_TABS: readonly PanelTabEntry[] = (

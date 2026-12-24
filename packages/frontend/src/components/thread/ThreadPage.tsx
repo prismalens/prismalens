@@ -172,6 +172,7 @@ import { useOpenBox } from "./open-box";
 import { notOpenedLine, openingLine } from "./opening";
 import { ParentLink } from "./ParentLink";
 import { type TabRef, useTabHost } from "./panel/open-tab";
+import { PagePane, pageAt } from "./panel/PagePane";
 import { PanelStack } from "./panel/PanelStack";
 import type { PullRequestView } from "./panel/PullRequests";
 import type { DockTab } from "./panel/panel-layout";
@@ -1294,6 +1295,17 @@ export function ThreadPage({ id }: { id: string }) {
 				);
 			case "browser":
 				return <ThreadBrowser threadId={id} />;
+			case "page":
+				return tab.key ? (
+					<PagePane
+						key={tab.key}
+						threadId={id}
+						pageKey={tab.key}
+						events={run.events}
+						gen={win && win.store.gen >= 0 ? win.store.gen : undefined}
+						onClose={() => panel.dock.close([tab.id])}
+					/>
+				) : null;
 			case "pull-requests":
 				return (
 					<PullRequestsTab
@@ -2367,7 +2379,12 @@ ${about}`
 							<FaultBoundary place="panel">
 								<ThreadPanel
 									panel={panel}
-									facts={{ prs: threadPrs, subagents: knownSubagents, subject }}
+									facts={{
+										prs: threadPrs,
+										subagents: knownSubagents,
+										subject,
+										pageTitle: (key) => pageAt(run.events, key)?.title,
+									}}
 									tools={panes.tools}
 									totals={phoneTotals}
 									onOpenTool={panes.open}

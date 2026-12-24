@@ -21,6 +21,18 @@ describe("panelSearchOf (#1024)", () => {
 		});
 	});
 
+	it("keeps a page named by branch and seq, and drops one without a seq or too long", () => {
+		expect(panelSearchOf({ panel: "page", page: "run:12" })).toEqual({
+			panel: "page",
+			page: "run:12",
+		});
+		expect(panelSearchOf({ panel: "page", page: "a1" })).toEqual({
+			panel: "page",
+		});
+		expect(panelSearchOf({ page: "run:" })).toEqual({});
+		expect(panelSearchOf({ page: `${"b".repeat(300)}:1` })).toEqual({});
+	});
+
 	it("drops panel bogus, line 0, and line x", () => {
 		expect(
 			panelSearchOf({

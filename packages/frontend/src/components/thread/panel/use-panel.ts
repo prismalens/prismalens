@@ -27,6 +27,7 @@ const CLOSED = {
 	turn: undefined,
 	view: undefined,
 	split: undefined,
+	page: undefined,
 } as const satisfies Partial<Record<keyof PanelSearch, undefined>>;
 const FIELDS = Object.keys(CLOSED) as (keyof typeof CLOSED)[];
 

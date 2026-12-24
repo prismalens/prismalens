@@ -67,10 +67,11 @@ export function panelLink(
 
 /** The tabs a panel state shows, the top one first. */
 export function tabsOf(search: PanelSearch): TabRef[] {
-	const { panel, split, section, path } = search;
+	const { panel, split, section, path, page } = search;
 	const top = ((): TabRef | null => {
 		if (!panel || panel === "new") return null;
 		if (panel === "files" && path) return { type: "file", key: path };
+		if (panel === "page") return page ? { type: "page", key: page } : null;
 		if (panel !== "thread") return { type: panel };
 		const agent = subagentOf(search);
 		if (agent) return { type: "sub-agent", key: agent };
@@ -80,7 +81,7 @@ export function tabsOf(search: PanelSearch): TabRef[] {
 		return section === SUBAGENTS ? { type: SUBAGENTS } : null;
 	})();
 	const under: TabRef | null =
-		!top || !split || split === "new" || split === "thread"
+		!top || !split || split === "new" || split === "thread" || split === "page"
 			? null
 			: { type: split };
 	return [top, under].filter((t): t is TabRef => !!t);

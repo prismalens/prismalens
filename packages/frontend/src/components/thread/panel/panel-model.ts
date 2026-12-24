@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadContextKind } from "@prismalens/contracts";
+import { parseEventKey, type ThreadContextKind } from "@prismalens/contracts";
 import { panelLink } from "./open-tab";
 
 /** The panes as the URL names them (#1024); `new` is the empty panel. */
@@ -11,12 +11,14 @@ export const PANEL_IDS = [
 	"changes",
 	"files",
 	"browser",
+	"page",
 	"new",
 ] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 /** The diff widens the panel when it shows (#1101 category 16); the rest keep the person's width. */
-export const paneWide = (id: PanelId): boolean => id === "changes";
+export const paneWide = (id: PanelId): boolean =>
+	id === "changes" || id === "page";
 
 /** Which diff the Changes tab shows (#1101 category 16); `all` when the URL names none. */
 export const DIFF_SCOPES = ["all", "turn", "uncommitted", "outside"] as const;
@@ -41,6 +43,8 @@ export interface PanelSearch {
 	turn?: number;
 	view?: "diff" | "file";
 	split?: PanelId;
+	/** The Page tab's page: its publishing event's `branch:seq`, never the gateway's reusable id. */
+	page?: string;
 	/** Open find with this query: a palette hit lands with find at it (#1101 cat 13). */
 	find?: string;
 	/** The details box, which the page opens and then drops from the address. */
@@ -101,6 +105,11 @@ export function panelSearchOf(raw: Record<string, unknown>): PanelSearch {
 			? { view: search.view }
 			: {}),
 		...(split && split !== panel ? { split } : {}),
+		...(typeof search.page === "string" &&
+		search.page.length <= 300 &&
+		parseEventKey(search.page)
+			? { page: search.page }
+			: {}),
 		...(typeof search.find === "string" && search.find
 			? { find: search.find.slice(0, 200) }
 			: {}),

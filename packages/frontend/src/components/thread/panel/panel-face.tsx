@@ -24,6 +24,8 @@ export interface FaceFacts {
 		title: string;
 		state: SubagentState;
 	}[];
+	/** The page an event published, by its key; undefined when the window does not hold it. */
+	pageTitle?: (key: string) => string | undefined;
 	/** The thread's kind in a word. */
 	subject: string | null;
 }
@@ -56,6 +58,11 @@ export function faceOf(
 			return { ...plain, name: SCOPE_NAME[at.scope ?? "all"] };
 		case "kind":
 			return { ...plain, name: facts.subject ?? label };
+		case "page":
+			return {
+				...plain,
+				name: (tab.key && facts.pageTitle?.(tab.key)) || label,
+			};
 		case "pull-request": {
 			const pr = facts.prs.find((p) => p.id === tab.key);
 			if (!pr) return plain;
