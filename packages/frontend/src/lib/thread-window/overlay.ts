@@ -13,20 +13,29 @@ import {
 	type ThreadState,
 } from "@prismalens/contracts";
 
-/** Open asks: the server's, less those the delta closed, plus those it opened. */
+/** Whether an event ends its ask, for good: an ask id never opens twice. */
+export function closesAsk(
+	e: CanonicalEvent,
+): e is Extract<CanonicalEvent, { kind: "ask_closed" | "permission_answer" }> {
+	return e.kind === "ask_closed" || e.kind === "permission_answer";
+}
+
+/**
+ * Open asks: the server's and those the delta opened, less any it closed, in whatever
+ * order they came: a new stream replays an ask after its answer is already here.
+ */
 export function overlayAsks(
 	threadId: string,
 	base: readonly PendingAsk[],
 	delta: readonly CanonicalEvent[],
 ): PendingAsk[] {
 	const closed = new Set<string>();
-	for (const e of delta)
-		if (e.kind === "ask_closed" || e.kind === "permission_answer")
-			closed.add(e.askId);
+	for (const e of delta) if (closesAsk(e)) closed.add(e.askId);
 	const opened = pendingAsks(threadId, delta);
 	const out = base.filter((a) => !closed.has(a.askId));
 	for (const a of opened)
-		if (!out.some((b) => b.askId === a.askId)) out.push(a);
+		if (!closed.has(a.askId) && !out.some((b) => b.askId === a.askId))
+			out.push(a);
 	return out;
 }
 

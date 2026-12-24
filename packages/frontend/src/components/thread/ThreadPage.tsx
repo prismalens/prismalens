@@ -54,7 +54,10 @@ import {
 } from "@/components/investigation/transcript/nodes.rewind";
 import { hasTranscriptNode } from "@/components/investigation/transcript/registry";
 import { unseenLabel } from "@/components/investigation/unseen.surface";
-import { useInvestigationRun } from "@/components/investigation/useInvestigationRun";
+import {
+	isConflict,
+	useInvestigationRun,
+} from "@/components/investigation/useInvestigationRun";
 import {
 	itemEventKey,
 	type TranscriptWindow,
@@ -95,6 +98,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
+import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
 import { knownAccessLevel } from "@/lib/access-levels";
@@ -121,6 +125,7 @@ import {
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { useAppCommand } from "@/lib/app-commands";
+import { askRefusal, startedByPrismaLens } from "@/lib/ask-refusal";
 import { uploadThreadAttachment } from "@/lib/attachments";
 import { useOpeningRead, useReadAdvance } from "@/lib/attention/use-attention";
 import { onCompose } from "@/lib/compose";
@@ -730,6 +735,11 @@ export function ThreadPage({ id }: { id: string }) {
 	}, [idle, queryClient, id]);
 	const statuses = useThreadStatuses([id]);
 	const declineAsk = useAnswerAsk();
+	const { managesPairing: onHost } = useOperator();
+	/** Asks the API said wait no longer (409): the message box never offers them words again. */
+	const [settledAsks, setSettledAsks] = useState<ReadonlySet<string>>(
+		new Set(),
+	);
 	const { goTo } = jumps;
 	const focusStep = useRef<number | null>(null);
 	const wasSheet = useRef(false);
@@ -1916,6 +1926,18 @@ export function ThreadPage({ id }: { id: string }) {
 			: "ready";
 	// Open asks come from the ask record: one outlives the run that opened it (#1024).
 	const asks = openAsksOf(run.asks, openAsks);
+	// Typed words decline an ask only while this device can answer it; otherwise they are a message.
+	const answerable = new Set(
+		openAsks
+			.filter(
+				(a) =>
+					(run.isActive || a.source.kind === "tool") &&
+					!settledAsks.has(a.askId) &&
+					!askRefusal(a, onHost, startedByPrismaLens(inv)),
+			)
+			.map((a) => a.askId),
+	);
+	const declinable = asks.find((a) => answerable.has(a.askId));
 	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet §2).
 	const forkable = !inv.scheduleId;
 	const forkFrom = (key: string) => {
@@ -2263,19 +2285,25 @@ ${about}`
 								return Promise.resolve("sent" as const);
 							}
 							// Typing while an ask waits declines it with your words as the reason (#1101 cat 8 item 4).
-							const waiting = asks[0];
-							if (waiting && env.text.trim() && !env.attachments.length)
+							if (declinable && env.text.trim() && !env.attachments.length)
 								return declineAsk
 									.mutateAsync({
 										id: inv.id,
-										askId: waiting.askId,
+										askId: declinable.askId,
 										answer: {
 											kind: "permission",
 											decision: "deny",
 											reason: env.text.trim(),
 										},
 									})
-									.then(() => "sent" as const);
+									.then(
+										() => "sent" as const,
+										(e) => {
+											if (!isConflict(e)) throw e;
+											setSettledAsks((s) => new Set(s).add(declinable.askId));
+											return onSend(env, now);
+										},
+									);
 							return onSend(env, now);
 						}}
 						scope={`thread:${inv.id}`}
@@ -2292,7 +2320,7 @@ ${about}`
 						}}
 						resuming={resume.isPending}
 						placeholder={
-							asks.length
+							declinable
 								? "Type to decline with feedback"
 								: run.isActive
 									? "Message the agent"
