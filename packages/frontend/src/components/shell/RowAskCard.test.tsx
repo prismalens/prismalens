@@ -126,6 +126,34 @@ describe("RowAsk, the ask card", () => {
 		expect(decline.mock.calls).toEqual([[]]);
 	});
 
+	it("holds an action's exact input behind its mark, not the detail that sums it up", async () => {
+		await card({
+			state: {
+				ask: {
+					...ask,
+					detail: "Undo turn 3",
+					permission: {
+						toolKind: "act",
+						options: [],
+						input: '{"turn":3}',
+						action: { kind: "undo_turn", turn: 3 },
+					},
+				} as PendingAsk,
+				busy: false,
+				onHost: true,
+			} as unknown as RowAskState,
+		});
+		await act(async () => {
+			host
+				.querySelector<HTMLElement>('[data-testid="ask-action-why"]')
+				?.click();
+			await vi.dynamicImportSettled();
+		});
+		expect(
+			document.querySelector('[data-testid="ask-action-input"]')?.textContent,
+		).toBe('{"turn":3}');
+	});
+
 	it("shows a command once when the title only repeats it, and keeps a title that says more", async () => {
 		const asking = (title: string) =>
 			card({

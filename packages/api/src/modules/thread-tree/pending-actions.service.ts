@@ -197,9 +197,7 @@ export class PendingActionsService {
 				this.asks,
 				{
 					why: call.why,
-					...(call.args.asked.action
-						? {}
-						: { input: JSON.stringify(call.args.input).slice(0, 4000) }),
+					input: JSON.stringify(call.args.input).slice(0, 4000),
 					options: [ALLOW_ONCE, DENY],
 				},
 			);

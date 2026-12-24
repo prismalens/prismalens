@@ -15,6 +15,12 @@ export function askSubject(ask: PendingAsk): string | null {
 	return p?.command?.trim() || ask.detail?.trim() || p?.input?.trim() || null;
 }
 
+/** What the agent sent, word for word: behind a card that draws the action as facts. */
+export function exactInput(ask: PendingAsk): string | null {
+	const p = ask.permission;
+	return p?.command?.trim() || p?.input?.trim() || null;
+}
+
 /** An agent often titles an ask with its command in backticks: the command then stands alone. */
 export function titleIsCommand(ask: PendingAsk): boolean {
 	const command = ask.permission?.command?.trim();

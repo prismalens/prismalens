@@ -167,19 +167,16 @@ describe("AskDock (#1024)", () => {
 			opt.click();
 		});
 
-		expect(mockAnswerMutate).toHaveBeenCalledWith(
-			{
-				id: THREAD,
-				askId: "ask-env",
-				answer: {
-					kind: "question",
-					answers: {
-						env: { options: ["prod"] },
-					},
+		expect(mockAnswerMutate).toHaveBeenCalledWith({
+			id: THREAD,
+			askId: "ask-env",
+			answer: {
+				kind: "question",
+				answers: {
+					env: { options: ["prod"] },
 				},
 			},
-			expect.anything(),
-		);
+		});
 	});
 
 	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
@@ -214,19 +211,16 @@ describe("AskDock (#1024)", () => {
 			);
 		});
 
-		expect(mockAnswerMutate).toHaveBeenCalledWith(
-			{
-				id: THREAD,
-				askId: "ask-key",
-				answer: {
-					kind: "question",
-					answers: {
-						env: { options: ["staging"] },
-					},
+		expect(mockAnswerMutate).toHaveBeenCalledWith({
+			id: THREAD,
+			askId: "ask-key",
+			answer: {
+				kind: "question",
+				answers: {
+					env: { options: ["staging"] },
 				},
 			},
-			expect.anything(),
-		);
+		});
 	});
 
 	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
@@ -254,18 +248,15 @@ describe("AskDock (#1024)", () => {
 			allowBtn.click();
 		});
 
-		expect(mockAnswerMutate).toHaveBeenCalledWith(
-			{
-				id: THREAD,
-				askId: "ask-approval",
-				answer: {
-					kind: "permission",
-					decision: "approve",
-					scope: "once",
-				},
+		expect(mockAnswerMutate).toHaveBeenCalledWith({
+			id: THREAD,
+			askId: "ask-approval",
+			answer: {
+				kind: "permission",
+				decision: "approve",
+				scope: "once",
 			},
-			expect.anything(),
-		);
+		});
 	});
 
 	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
@@ -295,17 +286,14 @@ describe("AskDock (#1024)", () => {
 			denyBtn.click();
 		});
 
-		expect(mockAnswerMutate).toHaveBeenCalledWith(
-			{
-				id: THREAD,
-				askId: "ask-plan",
-				answer: {
-					kind: "permission",
-					decision: "deny",
-				},
+		expect(mockAnswerMutate).toHaveBeenCalledWith({
+			id: THREAD,
+			askId: "ask-plan",
+			answer: {
+				kind: "permission",
+				decision: "deny",
 			},
-			expect.anything(),
-		);
+		});
 	});
 
 	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
@@ -349,17 +337,14 @@ describe("AskDock (#1024)", () => {
 			);
 		});
 
-		expect(mockAnswerMutate).toHaveBeenCalledWith(
-			{
-				id: THREAD,
-				askId: "ask-input",
-				answer: {
-					kind: "input",
-					values: { channel: "#ops" },
-				},
+		expect(mockAnswerMutate).toHaveBeenCalledWith({
+			id: THREAD,
+			askId: "ask-input",
+			answer: {
+				kind: "input",
+				values: { channel: "#ops" },
 			},
-			expect.anything(),
-		);
+		});
 	});
 
 	const onlyAlways = (source: PendingAsk["source"]) =>

@@ -257,9 +257,12 @@ function ViewChanges({ threadId }: { threadId: string }) {
 function ChangesRef({
 	changes: c,
 	threadId,
+	from = [],
 }: {
 	changes: AskActionChanges | undefined;
 	threadId: string;
+	/** What the changes come from, under the files. */
+	from?: DetailsRow[];
 }) {
 	const lines = c && (c.additions !== undefined || c.deletions !== undefined);
 	if (!c || (!lines && !c.total)) return null;
@@ -271,7 +274,7 @@ function ChangesRef({
 	return (
 		<Ref
 			label={`Changes: ${words.join(", ")}`}
-			rows={fileRows(c)}
+			rows={[...fileRows(c), ...from]}
 			actions={<ViewChanges threadId={threadId} />}
 			className="text-body"
 			testId="ask-action-changes"
@@ -612,8 +615,19 @@ function UndoFiles({
 	const c = a.changes;
 	if (!c) return null;
 	const total = c.total ?? c.files.length;
+	const from: DetailsRow[] = a.turn
+		? [
+				{
+					id: "turn",
+					group: "facts",
+					priority: 1,
+					icon: Clock3,
+					label: `Changed in turn ${a.turn}`,
+				},
+			]
+		: [];
 	if (total > FILES_INLINE || c.files.length < total || !c.files.length)
-		return <ChangesRef changes={c} threadId={threadId} />;
+		return <ChangesRef changes={c} threadId={threadId} from={from} />;
 	return c.files.map((f) => (
 		<Ref
 			key={f.path}
@@ -628,6 +642,7 @@ function UndoFiles({
 					lines: 2,
 					label: <span className="[overflow-wrap:anywhere]">{f.path}</span>,
 				},
+				...from,
 			]}
 			actions={<ViewChanges threadId={threadId} />}
 			className="font-mono text-mono text-text-2 hover:text-text-1"
@@ -653,6 +668,7 @@ export function AskActionCard({
 	action: a,
 	threadId,
 	why,
+	input,
 	busy,
 	variant = "primary",
 	keys,
@@ -665,6 +681,8 @@ export function AskActionCard({
 	threadId: string;
 	/** Why it asked, on the action's mark. */
 	why?: string;
+	/** What the agent sent, word for word, under the reason. */
+	input?: string | null;
 	busy: boolean;
 	variant?: "primary" | "secondary";
 	/** The keys its host answers by; the buttons only name them. */
@@ -689,11 +707,35 @@ export function AskActionCard({
 		>
 			<header className="flex min-w-0 items-center gap-2">
 				{why ? (
-					<Hint label={why}>
-						<span role="img" aria-label={why} className="shrink-0">
-							{mark}
-						</span>
-					</Hint>
+					<Ref
+						label={why}
+						rows={[
+							{ id: "why", group: "facts", priority: 1, lines: 2, label: why },
+							...(input
+								? [
+										{
+											id: "input",
+											group: "facts",
+											priority: 1,
+											label: "",
+											control: (
+												<code
+													className="block max-h-36 overflow-y-auto whitespace-pre-wrap font-mono text-meta [overflow-wrap:anywhere]"
+													data-testid="ask-action-input"
+												>
+													{input}
+												</code>
+											),
+										} satisfies DetailsRow,
+									]
+								: []),
+						]}
+						// The mark stays where it was: the press area reaches into the card's own margin.
+						className="-mx-1 w-6 shrink-0 justify-center px-0 touch:-mx-3.5 touch:w-11 [&_svg]:size-4"
+						testId="ask-action-why"
+					>
+						{mark}
+					</Ref>
 				) : (
 					<span aria-hidden className="shrink-0">
 						{mark}

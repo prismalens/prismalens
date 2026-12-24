@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import {
 	alwaysLine,
 	askSubject,
+	exactInput,
 	titleIsCommand,
 	waitedFor,
 	whyAsked,
@@ -125,6 +126,7 @@ export function RowAsk({
 					action={action}
 					threadId={ask.threadId}
 					why={whyAsked(ask, accessLevel)}
+					input={exactInput(ask)}
 					busy={state.busy}
 					keys={{ approve: "Y", decline: "N" }}
 					onApprove={state.approve}
