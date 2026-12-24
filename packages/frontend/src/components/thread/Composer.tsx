@@ -919,6 +919,19 @@ export function Composer({
 		});
 	}, []);
 	const placeholderOf = useCallback(() => placeholderNow.current, []);
+	// Where a chip from the page lands: the cursor once the user has placed one, else the end.
+	// Listens before the effects below that focus a new editor at once.
+	const placed = useRef(false);
+	useEffect(() => {
+		if (!editor) return;
+		const mark = () => {
+			placed.current = true;
+		};
+		editor.on("focus", mark);
+		return () => {
+			editor.off("focus", mark);
+		};
+	}, [editor]);
 	useEffect(() => {
 		if (!editor) return;
 		// A restore that landed while the editor was being created set only the state (#1101 category 7).
@@ -1115,18 +1128,6 @@ export function Composer({
 	useEffect(() => {
 		editor?.setEditable(!blocked);
 	}, [editor, blocked]);
-	// Where a chip from the page lands: the cursor once the user has placed one, else the end.
-	const placed = useRef(false);
-	useEffect(() => {
-		if (!editor) return;
-		const mark = () => {
-			placed.current = true;
-		};
-		editor.on("focus", mark);
-		return () => {
-			editor.off("focus", mark);
-		};
-	}, [editor]);
 	// Chips the page sends while the box is still the stand-in start the editor and land once it exists.
 	const early = useRef<((ed: Editor) => void)[]>([]);
 	const toEditor = useCallback(
