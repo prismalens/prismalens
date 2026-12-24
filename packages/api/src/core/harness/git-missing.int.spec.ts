@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RepositoriesService } from "../../modules/repositories/repositories.service.js";
 import { GitMissingError, spawnGit } from "./git-spawn.js";
 import { RepoSourceService, remoteFailure } from "./repo-source.service.js";
 
@@ -44,6 +45,28 @@ describe("no git on the PATH (#1024)", () => {
 		await expect(new RepoSourceService().checkFolder(dir)).rejects.toThrow(
 			/Git isn't installed.*pl doctor/,
 		);
+	});
+});
+
+describe.runIf(process.platform === "win32")("only a git.cmd on the PATH", () => {
+	it("adds a repository as a git project that says git isn't installed, not as a plain folder", async () => {
+		const repo = join(dir, "repo");
+		mkdirSync(repo);
+		await spawnGit(["init", "-q"], { cwd: repo, env: process.env as Record<string, string>, timeoutMs: 5_000 });
+		writeFileSync(join(dir, "git.cmd"), "@exit /b 3\r\n");
+		process.env.PATH = dir;
+		const create = vi.fn(async ({ data }: { data: Record<string, unknown> }) => data);
+		const prisma = {
+			withRemoved: {
+				$transaction: (fn: (tx: unknown) => unknown) => fn({ repository: { findFirst: async () => null, create } }),
+			},
+		};
+		const service = new RepositoriesService(prisma as never, new RepoSourceService(), {} as never, {} as never);
+		expect(await service.addSource({ source: repo })).toMatchObject({
+			sourceKind: "folder",
+			plain: false,
+			syncError: "Git isn't installed, or isn't on the PATH PrismaLens runs with. Install git, then run `pl doctor` to check.",
+		});
 	});
 });
 
