@@ -146,3 +146,45 @@ describe("terminal store", () => {
 		expect(store.placeFor(early)).toEqual({ project: "proj-1" });
 	});
 });
+
+describe("opening a project's terminal", () => {
+	const places = () => store.get().tabs.map((t) => t.place);
+
+	it("opens a tab in the project's folder, not the page's place, and asks to show it", () => {
+		const open = vi.fn();
+		store.onOpenRequest(open);
+		store.setPlace({ thread: "th-1" });
+		store.openProject("proj-1");
+		expect(places()).toEqual([{ project: "proj-1" }]);
+		expect(store.get().active).toBe(store.get().tabs[0].id);
+		expect(open).toHaveBeenCalledTimes(1);
+	});
+
+	it("shows the running tab already in that folder instead of opening another", () => {
+		store.openProject("proj-1");
+		const mine = store.get().active;
+		store.newTab();
+		const open = vi.fn();
+		store.onOpenRequest(open);
+		store.openProject("proj-1");
+		expect(store.get().tabs).toHaveLength(2);
+		expect(store.get().active).toBe(mine);
+		expect(open).toHaveBeenCalledTimes(1);
+	});
+
+	it("opens a new tab when that folder's shell has exited", () => {
+		store.openProject("proj-1");
+		const first = store.get().active as number;
+		store.markExited(first, 0);
+		store.openProject("proj-1");
+		expect(places()).toEqual([{ project: "proj-1" }, { project: "proj-1" }]);
+		expect(store.get().active).toBe(store.get().tabs[1].id);
+	});
+
+	it("opens its own tab beside another project's", () => {
+		store.openProject("proj-1");
+		store.openProject("proj-2");
+		expect(places()).toEqual([{ project: "proj-1" }, { project: "proj-2" }]);
+		expect(store.get().active).toBe(store.get().tabs[1].id);
+	});
+});

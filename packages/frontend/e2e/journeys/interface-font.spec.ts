@@ -97,18 +97,18 @@ test("a Settings page paints its headings and labels in IBM Plex Sans", async ({
 }) => {
 	await page.goto("/settings?tab=general");
 	const frame = '[data-testid="settings-frame"]';
-	await expect(page.locator(`${frame} h2`).first()).toBeVisible();
+	await expect(page.locator(`${frame} h1`)).toBeVisible();
 	await expect(page.locator(`${frame} h3`).first()).toBeVisible();
 	const cdp = await fontSession(page);
 	// The page can redraw a heading while its settings load, between finding it and reading it.
 	await expect(async () => {
 		expect({
-			h2: await paintedFonts(cdp, `${frame} h2`),
+			h1: await paintedFonts(cdp, `${frame} h1`),
 			h3: await paintedFonts(cdp, `${frame} h3`),
 			current: await paintedFonts(cdp, '[data-testid="settings-nav-general"]'),
 			body: await paintedFonts(cdp, '[data-testid="settings-nav-models"]'),
 		}).toEqual({
-			h2: PLEX,
+			h1: PLEX,
 			h3: PLEX,
 			current: PLEX,
 			body: PLEX,

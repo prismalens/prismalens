@@ -175,16 +175,41 @@ describe("Sidebar (case 2)", () => {
 		expect(state.toggleSidebar).toHaveBeenCalledTimes(2);
 	});
 
-	it("keeps the app's own bar in Settings; the sections live in the page", async () => {
-		state.pathname = "/settings";
-		await act(async () => root.render(createElement(Sidebar)));
+	it.each(["/settings", "/projects/p1", "/schedules/s1"])(
+		"draws no bar on %s and [ folds nothing, and the same bar is back on /new",
+		async (managing) => {
+			const draw = () =>
+				act(async () =>
+					root.render(
+						createElement(
+							Fragment,
+							null,
+							createElement(AppKeys),
+							createElement(Sidebar),
+						),
+					),
+				);
+			const bar = () =>
+				container.querySelector<HTMLElement>('[data-testid="sidebar"]');
+			state.pathname = "/new";
+			await draw();
+			const before = bar();
+			expect(before?.style.display).toBe("");
 
-		expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
-		expect(container.querySelector('[data-testid="nav-new"]')).not.toBeNull();
-		expect(
-			container.querySelector('[data-testid="settings-sections"]'),
-		).toBeNull();
-	});
+			state.pathname = managing;
+			await draw();
+			expect(bar()?.style.display).toBe("none");
+			await act(async () => {
+				window.dispatchEvent(new KeyboardEvent("keydown", { key: "[" }));
+			});
+			expect(state.toggleSidebar).not.toHaveBeenCalled();
+
+			state.pathname = "/new";
+			await draw();
+			expect(bar()).toBe(before);
+			expect(bar()?.style.display).toBe("");
+		},
+	);
 });
 
 describe("hiding the sidebar by its own button", () => {

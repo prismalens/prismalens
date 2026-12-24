@@ -3,7 +3,14 @@
 // Copyright 2026 Sumit Patel
 
 import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
-import { act, createElement, Suspense, startTransition, useRef } from "react";
+import {
+	Activity,
+	act,
+	createElement,
+	Suspense,
+	startTransition,
+	useRef,
+} from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ThreadListModel, threadList } from "@/lib/thread-list";
@@ -256,6 +263,26 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 			active: ["b", "a", "c", "d"],
 			pending: 0,
 		});
+	});
+
+	it("applies the held moves 600 ms after the list is shown again, when it was hidden under the pointer", async () => {
+		const tree = (mode: "visible" | "hidden", model: ThreadListModel) =>
+			act(async () =>
+				root.render(
+					<Activity mode={mode}>
+						<Probe model={model} />
+					</Activity>,
+				),
+			);
+		await tree("visible", first);
+		await pointer("pointerenter");
+		await tree("visible", next);
+		expect(seen).toMatchObject({ active: ["a", "b"], pending: 2 });
+		await tree("hidden", next);
+		await act(async () => vi.advanceTimersByTime(RELEASE_MS * 3));
+		await tree("visible", next);
+		await act(async () => vi.advanceTimersByTime(RELEASE_MS));
+		expect(seen).toMatchObject({ active: ["b", "a"], pending: 0 });
 	});
 
 	it("holds from what was on screen, not from a render React set aside", async () => {
