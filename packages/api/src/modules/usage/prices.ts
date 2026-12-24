@@ -2,6 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	BUNDLED_MODEL_CATALOGUE,
+	type ModelCatalogue,
+} from "@prismalens/config/harness";
+import {
 	type ModelIdentity,
 	type ModelPrice,
 	type ModelPrices,
@@ -48,10 +52,12 @@ type Turn = Pick<ModelIdentity, "agent" | "provider" | "model">;
  * The one price-match rule (#1180), for estimates and the per-model rows alike: agent and
  * model equal the price's, the model `reported` or `selected`. A provider-specific price
  * needs that provider `reported` or `inferred` and beats an `Any route` (provider null) one.
+ * With none of yours, the model catalogue's price (models.dev, on the catalogue's date).
  */
 export function matchPrice(
 	prices: readonly ModelPrice[],
 	turn: Turn,
+	catalogue: ModelCatalogue = BUNDLED_MODEL_CATALOGUE,
 ): ModelPrice | null {
 	const agent = turn.agent.value;
 	const model = turn.model.value;
@@ -66,18 +72,42 @@ export function matchPrice(
 	return (
 		(provider && same.find((p) => p.provider === provider)) ||
 		same.find((p) => p.provider === null) ||
-		null
+		builtInPrice(catalogue, agent, model)
 	);
 }
 
-/** Tokens x price / 1e6; cache tokens without their own price go at the input price, thoughts at output. */
+function builtInPrice(
+	catalogue: ModelCatalogue,
+	agent: string,
+	model: string,
+): ModelPrice | null {
+	const entry = catalogue.harnesses[agent]?.models.find((m) => m.id === model);
+	return entry?.price
+		? { agent, provider: null, model, perMillion: { ...entry.price } }
+		: null;
+}
+
+/**
+ * Tokens x price / 1e6; cache tokens without their own price go at the input price, thoughts
+ * at output. The total tells the adapter's shape: equal to the parts without thoughts, output
+ * holds them; equal to input + output with cache, input holds the cache. Else each part once.
+ */
 export function estimateCost(usage: TurnUsage, price: ModelPrice): number {
 	const m = price.perMillion;
+	const input = usage.inputTokens ?? 0;
+	const output = usage.outputTokens ?? 0;
+	const cacheRead = usage.cacheReadTokens ?? 0;
+	const cacheWrite = usage.cacheWriteTokens ?? 0;
+	const thought = usage.thoughtTokens ?? 0;
+	const total = usage.totalTokens;
+	const cache = cacheRead + cacheWrite;
+	const thoughtsInOutput = thought > 0 && total === input + output + cache;
+	const cacheInInput = cache > 0 && cache <= input && total === input + output;
 	return (
-		((usage.inputTokens ?? 0) * m.input +
-			((usage.outputTokens ?? 0) + (usage.thoughtTokens ?? 0)) * m.output +
-			(usage.cacheReadTokens ?? 0) * (m.cacheRead ?? m.input) +
-			(usage.cacheWriteTokens ?? 0) * (m.cacheWrite ?? m.input)) /
+		((cacheInInput ? input - cache : input) * m.input +
+			(output + (thoughtsInOutput ? 0 : thought)) * m.output +
+			cacheRead * (m.cacheRead ?? m.input) +
+			cacheWrite * (m.cacheWrite ?? m.input)) /
 		1e6
 	);
 }

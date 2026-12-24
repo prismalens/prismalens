@@ -403,6 +403,22 @@ describe("sub-agents", () => {
 		expect(opened.subagent.mock.calls).toEqual([["s3"]]);
 	});
 
+	it("are only a link, marked when one failed, while the panel lists them", async () => {
+		const app = await show(contextOf([repo()]), {
+			links: linksOf({
+				subagents: [agent(2, "running"), agent(3, "failed")],
+			}),
+			props: { subagentsListed: true },
+		});
+		expect(app.container.querySelectorAll("[data-subagent]")).toHaveLength(0);
+		expect(
+			row(app, "subagents")?.querySelectorAll("[data-count]"),
+		).toHaveLength(0);
+		expect(
+			row(app, "subagents")?.querySelector('[data-status="failed"]'),
+		).not.toBeNull();
+	});
+
 	it("take seven rows at most, the rest behind a count that opens them all", async () => {
 		const app = await show(contextOf([repo()]), {
 			links: linksOf({
@@ -524,6 +540,36 @@ it("gives a linked schedule one row that opens the schedule, and lists no runs",
 	).toHaveLength(1);
 	expect(text(app, "schedule")).toBe("Morning check· Every dayno next run");
 	expect(row(app, "schedule")?.getAttribute("href")).toBe("/schedules/sch-1");
+});
+
+it("says a timer the person or a Stop paused is paused, not when it would run", async () => {
+	const timer = {
+		schedule: "*/30 * * * *",
+		prompt: "Read the error rate",
+		recurring: true,
+		createdBy: "agent",
+		skipIfBusy: false,
+		next: null,
+		expires: null,
+		pending: false,
+		lastFiredAt: null,
+		skipped: 0,
+		createdAt: "2026-11-04T09:00:00Z",
+	};
+	const app = await show(contextOf([repo()]), {
+		cron: {
+			jobs: [
+				{ ...timer, id: "j1", name: "Error rate", paused: "stopped" },
+				{ ...timer, id: "j2", name: "Queue depth", paused: null },
+			],
+		},
+	});
+	const lines = [
+		...app.container.querySelectorAll('[data-testid="details-schedule"]'),
+	].map((l) => l.textContent);
+	expect(lines).toHaveLength(2);
+	expect(lines[0]).toMatch(/^Error rate· .*Paused$/);
+	expect(lines[1]).toMatch(/^Queue depth· .*no next run$/);
 });
 
 describe("a warning", () => {

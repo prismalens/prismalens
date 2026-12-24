@@ -5,6 +5,7 @@ import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
 import type {
 	ComposerScope,
 	HelperPlace,
+	ProjectSettings,
 	RunBase,
 	ThreadStartSubject,
 } from "@prismalens/contracts";
@@ -14,6 +15,7 @@ import {
 	type ReactNode,
 	useEffect,
 	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -29,6 +31,11 @@ import {
 } from "@/components/agent/agent-choice";
 import { InstancePicker } from "@/components/agent/InstancePicker";
 import { sentChoices } from "@/components/agent/run-choices";
+import {
+	MissingRepos,
+	RepoPicker,
+} from "@/components/run-workspace/RepoPicker";
+import { firstRoots, repoRows } from "@/components/run-workspace/repo-choice";
 import {
 	defaultWorkspace,
 	type WorkspacePick,
@@ -116,6 +123,7 @@ export function NewThread({
 	draft,
 	branch,
 	runBase,
+	repos,
 	runBaseLoading,
 	onRetryRunBase,
 	onFocusBox,
@@ -140,6 +148,8 @@ export function NewThread({
 	branch: string | null;
 	/** A project's run base: on a local git project the box offers where the thread works. */
 	runBase?: RunBase;
+	/** The project's settings: on a project of several repositories the box picks which open. */
+	repos?: ProjectSettings;
 	/** A local git project's run base is loading: the chip's row is held so the box doesn't shift. */
 	runBaseLoading?: boolean;
 	/** The run base failed to load: the box says so and offers this retry in the chip's place. */
@@ -240,6 +250,53 @@ export function NewThread({
 	// Taken by the next send that goes out: a warned agent holds Open all until Run anyway.
 	const openAll = useRef(false);
 	const many = choose?.projectId === projectId ? choose : null;
+	// Which repositories open, kept per project like the workspace pick; untouched, the default shows.
+	const repoList = useMemo(
+		() => (repos?.grouped ? repoRows(repos) : null),
+		[repos],
+	);
+	const [ownRoots, setOwnRoots] = useState<{
+		projectId?: string;
+		ids: string[];
+	} | null>(null);
+	const offersRepos =
+		!!repoList &&
+		offersWorkspace &&
+		!("worktree" in workspaceNow) &&
+		repos?.id === projectId;
+	const rootIds =
+		ownRoots?.projectId === projectId
+			? (ownRoots?.ids ?? [])
+			: repos
+				? firstRoots(repos)
+				: [];
+	const setRootIds = (ids: string[]) => setOwnRoots({ projectId, ids });
+	// A starting branch matters only to a new worktree; My checkout starts from the files as they are.
+	const [ownBases, setOwnBases] = useState<{
+		projectId?: string;
+		refs: Record<string, string>;
+	}>({ refs: {} });
+	const newWorktree =
+		"workIn" in workspaceNow && workspaceNow.workIn === "worktree";
+	const bases =
+		newWorktree && ownBases.projectId === projectId ? ownBases.refs : {};
+	const setBase = (id: string, ref: string | null) => {
+		const { [id]: _, ...rest } = bases;
+		setOwnBases({ projectId, refs: ref ? { ...rest, [id]: ref } : rest });
+	};
+	const missingNames = (repoList ?? [])
+		.filter((r) => r.missing && rootIds.includes(r.id))
+		.map((r) => r.name);
+	const repoBlock = !offersRepos
+		? undefined
+		: missingNames.length
+			? `${missingNames.join(", ")} ${missingNames.length > 1 ? "are" : "is"} not on this computer. Locate it or remove it from here.`
+			: rootIds.length
+				? undefined
+				: "Pick at least one repository.";
+	const locateRepos = () =>
+		projectId &&
+		void navigate({ to: "/projects/$id", params: { id: projectId } });
 	const fork = useForkThread();
 	// Each `void navigate` is not awaited: the box clears its kept draft when onSend settles,
 	// and a page that unloads mid-navigation must not keep the sent text in it (#1100).
@@ -361,14 +418,22 @@ export function NewThread({
 						...(workspace ? {} : { rememberWorkIn: false }),
 					}
 				: {}),
-			...(all
+			...(offersRepos && repos
 				? {
-						roots: all.roots,
-						...(all.revision === undefined
-							? {}
-							: { projectRevision: all.revision }),
+						roots: rootIds.map((memberId) => ({
+							memberId,
+							...(bases[memberId] ? { baseRef: bases[memberId] } : {}),
+						})),
+						projectRevision: repos.revision,
 					}
-				: {}),
+				: all
+					? {
+							roots: all.roots,
+							...(all.revision === undefined
+								? {}
+								: { projectRevision: all.revision }),
+						}
+					: {}),
 			...run,
 		};
 		// A draft can autosave between Cancel and retry even though the message didn't change.
@@ -479,8 +544,12 @@ export function NewThread({
 	const box = (
 		<Composer
 			state="ready"
-			// Until the workspace shows, a send could land somewhere the person never saw.
-			holdSend={reserveWorkspace || !!harness?.replacementNotice}
+			holdSend={!!harness?.replacementNotice}
+			// Until the agent, its model and the workspace show, a send could use one the person never saw.
+			sendNeeds={{
+				loading: reserveWorkspace || choice.isLoading,
+				failed: runBaseFailed || choice.unread,
+			}}
 			usageRing
 			lean={lean}
 			sendRef={sendNow}
@@ -567,8 +636,8 @@ export function NewThread({
 					? null
 					: branch
 			}
-			blockedReason={gate.blockedReason}
-			blockedByAgent
+			blockedReason={gate.blockedReason ?? repoBlock}
+			blockedByAgent={!!gate.blockedReason}
 			notice={harness?.replacementNotice || (quiet ? undefined : gate.warning)}
 			autoFocus={autoFocus}
 			top={
@@ -606,6 +675,29 @@ export function NewThread({
 								value={workspaceNow}
 								onChange={setWorkspace}
 							/>
+						)}
+						{offersRepos && repoList && (
+							<>
+								<RepoPicker
+									rows={repoList}
+									value={rootIds}
+									onChange={setRootIds}
+									bases={
+										newWorktree && projectId
+											? { projectId, value: bases, onChange: setBase }
+											: undefined
+									}
+									checkout={
+										!newWorktree && projectId ? { projectId } : undefined
+									}
+								/>
+								<MissingRepos
+									rows={repoList}
+									value={rootIds}
+									onChange={setRootIds}
+									onLocate={locateRepos}
+								/>
+							</>
 						)}
 						{gone && (
 							<Problem
@@ -654,11 +746,10 @@ export function NewThread({
 			]}
 		/>
 	);
-	return onFocusBox ? (
+	// Always wrapped: a wrapper that came with the project list would remount the box and lose its waiting Enter.
+	return (
 		<div className="contents" onFocusCapture={onFocusBox}>
 			{box}
 		</div>
-	) : (
-		box
 	);
 }

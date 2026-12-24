@@ -103,50 +103,53 @@ export function UsagePanel({
 	const scope = summary.status === "ready" ? summary.data : undefined;
 	return (
 		<div className="grid min-w-0 gap-3" data-testid="usage-view">
-			<div className="flex flex-wrap items-center gap-1 max-sm:[&_button]:min-h-11">
-				<Hint label={`Last ${RANGE_WORD[range]}`}>
-					<span className="mr-1 inline-flex">
-						<Segmented
-							label="Range"
-							value={range}
-							onChange={onRangeChange}
-							options={USAGE_RANGES.map((r) => ({ value: r, label: r }))}
-							className="max-sm:[&_button]:h-10"
-							testId="usage-range"
-						/>
-					</span>
-				</Hint>
-				<Picker
-					label="Project"
-					side="bottom"
-					value={project ?? ALL}
-					onChange={(v) => onProjectChange(v === ALL ? undefined : v)}
-					options={[
-						{ id: ALL, name: "All projects", icon: Layers },
-						...(scope?.projects ?? []).map((p) => ({
-							id: p.id,
-							name: p.name,
-							icon: FolderGit2,
-						})),
-					]}
-					testId="usage-project"
-				/>
-				<Picker
-					label="Agent"
-					side="bottom"
-					value={agent ?? ALL}
-					onChange={(v) => onAgentChange(v === ALL ? undefined : v)}
-					options={[
-						{ id: ALL, name: "All agents", icon: MARKS.agent.icon },
-						...(scope?.agents ?? []).map((id) => ({
-							id,
-							name: agentName(id),
-							mark: <AgentMark id={id} className="size-3.5" />,
-						})),
-					]}
-					testId="usage-agent"
-				/>
-			</div>
+			{/* Limits are about now, for every agent: a range or a scope would change nothing there. */}
+			{tab !== "limits" && (
+				<div className="flex flex-wrap items-center gap-1 max-sm:[&_button]:min-h-11">
+					<Hint label={`Last ${RANGE_WORD[range]}`}>
+						<span className="mr-1 inline-flex">
+							<Segmented
+								label="Range"
+								value={range}
+								onChange={onRangeChange}
+								options={USAGE_RANGES.map((r) => ({ value: r, label: r }))}
+								className="max-sm:[&_button]:h-10"
+								testId="usage-range"
+							/>
+						</span>
+					</Hint>
+					<Picker
+						label="Project"
+						side="bottom"
+						value={project ?? ALL}
+						onChange={(v) => onProjectChange(v === ALL ? undefined : v)}
+						options={[
+							{ id: ALL, name: "All projects", icon: Layers },
+							...(scope?.projects ?? []).map((p) => ({
+								id: p.id,
+								name: p.name,
+								icon: FolderGit2,
+							})),
+						]}
+						testId="usage-project"
+					/>
+					<Picker
+						label="Agent"
+						side="bottom"
+						value={agent ?? ALL}
+						onChange={(v) => onAgentChange(v === ALL ? undefined : v)}
+						options={[
+							{ id: ALL, name: "All agents", icon: MARKS.agent.icon },
+							...(scope?.agents ?? []).map((id) => ({
+								id,
+								name: agentName(id),
+								mark: <AgentMark id={id} className="size-3.5" />,
+							})),
+						]}
+						testId="usage-agent"
+					/>
+				</div>
+			)}
 			<div className="max-sm:[&_[role=tab]]:min-h-11">
 				<Tabs
 					label="Usage"
@@ -231,8 +234,8 @@ export function UsageView() {
 	const [tab, setTab] = useState<UsageTab>("tokens");
 	const summary = useUsageSummary({ range, project, agent });
 	const limits = useUsageLimits(tab === "limits");
-	// The sidebar's own feed, already loaded: the threads a limit holds now.
-	const feed = useThreadFeed({}, tab === "limits");
+	// Its own read: the sidebar's feed holds only the pages scrolled to.
+	const feed = useThreadFeed({ limited: true, limit: 100 }, tab === "limits");
 	const waiting = useMemo(
 		() =>
 			(feed.data?.pages ?? []).flatMap((p) =>

@@ -1,12 +1,20 @@
-- text: Two panes tiled, the lower one flagged
-- tablist "Panes":
-  - tab "Changes" [selected]
-  - tab "Files 2"
-- button "Close panel"
-- tabpanel "Changes":
-  - paragraph: The diff
-  - separator "Resize panes"
-  - region "Terminal":
-    - heading "Terminal" [level=3]
-    - button "Close Terminal"
-    - paragraph: $ pnpm test
+- text: Two groups, side by side
+- region "Changes":
+  - tablist:
+    - tab "Changes" [selected]:
+      - text: ""
+      - button "Close Changes"
+  - button "Open a tab"
+  - tabpanel "Changes"
+- region "Files":
+  - tablist:
+    - tab "Files" [selected]:
+      - text: ""
+      - button "Close Files"
+  - button "Open a tab"
+  - button "Close panel"
+  - tabpanel "Files"
+- status: Changes maximized
+- alert
+- region "Changes":
+  - paragraph: changes

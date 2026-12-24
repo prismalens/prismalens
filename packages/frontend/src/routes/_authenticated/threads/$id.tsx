@@ -8,7 +8,7 @@ import { panelSearchOf } from "@/components/thread/panel/panel-model";
 import { ThreadPage } from "@/components/thread/ThreadPage";
 import { threadLanding } from "@/components/thread/thread-landing";
 import { client, orpc } from "@/lib/api/orpc-client";
-import { useTerminalPlace } from "@/lib/terminal/store";
+import { ownError } from "@/lib/save-errors";
 import { prefetchWindow } from "@/lib/thread-window/prefetch";
 
 /** A project or no-subject thread's own page (#1020). */
@@ -31,7 +31,10 @@ export const Route = createFileRoute("/_authenticated/threads/$id")({
 	loader: ({ params, context, deps, preload }) => {
 		// Opening marks it seen as the route matches, not after the page's code lands on a slow link (#1101 cat 2.2).
 		if (!preload)
-			void client.threads.visit({ id: params.id }).then(
+			void ownError(
+				"Quiet: the open thread marks itself seen",
+				client.threads.visit({ id: params.id }),
+			).then(
 				() =>
 					context.queryClient.invalidateQueries({
 						queryKey: orpc.threads.feed.key(),
@@ -49,7 +52,6 @@ export const Route = createFileRoute("/_authenticated/threads/$id")({
 	},
 	component: function ThreadRoute() {
 		const { id } = Route.useParams();
-		useTerminalPlace({ thread: id });
 		return (
 			<CitationsProvider key={id} threadId={id}>
 				<ThreadPage id={id} />

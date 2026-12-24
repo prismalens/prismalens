@@ -27,6 +27,7 @@ import type {
 } from "@prismalens/contracts/schemas";
 import type { GatewayEntry, RunInvestigationOptions } from "@prismalens/engine";
 import type { HarnessScope } from "@prismalens/integrations/harness";
+import type { SetRun } from "../../core/harness/agent-setup.service.js";
 import type { AgentRuntime } from "../../core/harness/harness.service.js";
 import type {
 	RepoSource,
@@ -77,6 +78,8 @@ export interface RunPorts {
 	): Promise<void>;
 	/** The worktrees a turn that ended worked in: one missing later was deleted outside PrismaLens. */
 	worktreesKept?(id: string, dirs: readonly string[]): Promise<void>;
+	/** The turn ended and its folders are still there: keeps the branch each is on. */
+	branchesKept?(id: string): Promise<void>;
 	/** Those of {@link worktreesKept} that PrismaLens has not removed itself since. */
 	keptWorktrees?(id: string): Promise<string[]>;
 	/** An ended thread's worktree is gone: it reads Blocked until the person continues or stops. */
@@ -240,6 +243,7 @@ export interface RunPorts {
 	sharedSet?(
 		harness: HarnessId,
 		cwd: string,
+		run: SetRun,
 	): Promise<RunInvestigationOptions["shared"] | null>;
 	/**
 	 * The scope's newest run started after this one, with its `Run #N` and

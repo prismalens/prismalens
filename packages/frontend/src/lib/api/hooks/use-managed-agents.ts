@@ -83,13 +83,17 @@ export function useManagedInstall(
 	const refresh = () =>
 		client.invalidateQueries({ queryKey: jobsKey, exact: true });
 	const install = useMutation({
-		...api.install.mutationOptions(),
+		...api.install.mutationOptions({
+			meta: { ownError: "The line under the install" },
+		}),
 		onSuccess: seed,
 		onError: () => void offer.refetch(),
 		onSettled: refresh,
 	});
 	const cancel = useMutation({
-		...api.cancel.mutationOptions(),
+		...api.cancel.mutationOptions({
+			meta: { ownError: "The line under the install" },
+		}),
 		onSettled: refresh,
 	});
 	const version = offer.data?.offer?.version;
@@ -164,7 +168,9 @@ export function useAgentProgram(agent: HarnessId) {
 		]);
 	const updates = useAgentUpdates();
 	const apply = useMutation({
-		...orpc.agents.updates.apply.mutationOptions(),
+		...orpc.agents.updates.apply.mutationOptions({
+			meta: { ownError: "The line under the installed copies" },
+		}),
 		onSuccess: seed,
 		onSettled: () =>
 			Promise.all([
@@ -173,15 +179,21 @@ export function useAgentProgram(agent: HarnessId) {
 			]),
 	});
 	const rollback = useMutation({
-		...api.rollback.mutationOptions(),
+		...api.rollback.mutationOptions({
+			meta: { ownError: "The line under the installed copies" },
+		}),
 		onSettled: refresh,
 	});
 	const repair = useMutation({
-		...api.repair.mutationOptions(),
+		...api.repair.mutationOptions({
+			meta: { ownError: "The line under the installed copies" },
+		}),
 		onSettled: refresh,
 	});
 	const remove = useMutation({
-		...api.remove.mutationOptions(),
+		...api.remove.mutationOptions({
+			meta: { ownError: "The Remove dialog shows it" },
+		}),
 		onSuccess: () => client.invalidateQueries({ queryKey: api.status.key() }),
 		onSettled: refresh,
 	});

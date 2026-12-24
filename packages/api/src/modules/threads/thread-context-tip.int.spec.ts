@@ -103,19 +103,15 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 		}
 	});
 
-	it("reports the live branch of an own worktree that left detached HEAD, and none while detached", async () => {
+	it("reports an own worktree as detached until it switches to a branch", async () => {
 		const made = join(tempBase, "made-branch-worktree");
 		execFileSync("git", ["worktree", "add", "--detach", made, "HEAD"], {
 			cwd: mainRepo,
 		});
-		expect((await worktreeTip(made, true)).branch).toBeUndefined();
+		expect((await worktreeTip(made, true)).detached).toBe(true);
 
 		git(made, ["switch", "-c", "prismalens/made-here"]);
-		const probe = await worktreeTip(made, true);
-		expect(probe.branch).toBe("prismalens/made-here");
-		expect(probe.detached).toBe(false);
-		// Not an own layout: the recorded branch is the only one.
-		expect("branch" in (await worktreeTip(made, false))).toBe(false);
+		expect((await worktreeTip(made, true)).detached).toBe(false);
 	});
 
 	it("generates newBranchName from title slug and run id prefix", async () => {

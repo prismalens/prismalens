@@ -2,10 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	type Artifact,
 	type ChipAttrs,
 	compareKeys,
 	isNeedsYou,
 	type LinkTarget,
+	type MessageCause,
 	parseMessageRefId,
 	type Quote,
 	type ReferenceRef,
@@ -70,6 +72,7 @@ import {
 } from "@/components/thread/composer/citations";
 import { chipView } from "@/components/thread/composer/editor/chip-kinds";
 import { messageQuote } from "@/components/thread/composer/quote-target";
+import { rememberPageOpener } from "@/components/thread/panel/PagePane";
 import {
 	EditableMessage,
 	EditProvider,
@@ -119,6 +122,7 @@ import {
 	askWho,
 	refusedVerb,
 } from "@/lib/run-asks";
+import type { MessageSender } from "@/lib/sender";
 import { type RunFold, runFolds, type TurnFold, turnFolds } from "@/lib/spine";
 import { STOP_SOURCE_WORDS } from "@/lib/stop-causes";
 import {
@@ -1105,6 +1109,29 @@ const TranscriptLinksContext = createContext<
 
 const NO_TARGETS: ReadonlyMap<string, LinkTarget> = new Map();
 
+/** A published page; on a thread page it also opens beside the chat. */
+function TranscriptPage({ artifact, at }: { artifact: Artifact; at: string }) {
+	const links = useContext(TranscriptLinksContext);
+	return (
+		<ArtifactCard
+			artifact={artifact}
+			onOpenBeside={
+				links
+					? (el) => {
+							rememberPageOpener(el);
+							links.open({
+								type: "artifact",
+								id: artifact.id,
+								title: artifact.title,
+								key: at,
+							});
+						}
+					: undefined
+			}
+		/>
+	);
+}
+
 /** One agent message; with a page's links, they resolve once it has settled. */
 function ProseText({ id, text }: { id: string; text: string }) {
 	const links = useContext(TranscriptLinksContext);
@@ -1243,7 +1270,7 @@ function TurnToggle({
  * (`FOLD.operator`), built only when opened (#1101 cat 12 item 6, cat 23).
  */
 /** A resume message's line: PrismaLens sent it, so it never reads as the user's (#1193). */
-const RESUME_WORDS: Readonly<Record<ResumeCause, string>> = {
+const RESUME_WORDS: Readonly<Record<MessageCause, string>> = {
 	limit: "PrismaLens resumed after limit",
 	retry: "PrismaLens tried again",
 	wake: "PrismaLens woke the thread",
@@ -1251,6 +1278,8 @@ const RESUME_WORDS: Readonly<Record<ResumeCause, string>> = {
 	idle_compact: "PrismaLens resumed after idle compaction",
 	rewind: "PrismaLens sent the edited message",
 	skip: "PrismaLens carried on without the refused message",
+	action_refused: "PrismaLens told the agent its action was refused",
+	subagents_done: "PrismaLens told the agent its sub-agents finished",
 };
 
 function RestartNote({
@@ -1258,6 +1287,7 @@ function RestartNote({
 	restart,
 	stopSaid,
 	text,
+	senders,
 	session,
 	inputs,
 	agent,
@@ -1267,11 +1297,13 @@ function RestartNote({
 	restart?: RestartVia;
 	stopSaid?: boolean;
 	text: string;
+	/** Set when it carries an app's words again: each sender is named where its words start. */
+	senders?: MessageSender[];
 	session?: string;
 	inputs?: TurnInputRef[];
 	agent: string;
-	/** A resume PrismaLens wrote without a restart: its line names why. */
-	cause?: ResumeCause;
+	/** A message PrismaLens wrote without a restart: its line names why. */
+	cause?: MessageCause;
 }) {
 	const [open, toggle] = useFold(turnInputFold(itemKey), false);
 	return (
@@ -1284,7 +1316,9 @@ function RestartNote({
 				title={
 					restart
 						? `PrismaLens${restartSent(restart, Date.now())}`
-						: "PrismaLens wrote this message"
+						: senders
+							? "PrismaLens sent this again"
+							: "PrismaLens wrote this message"
 				}
 				data-testid="transcript-restart-label"
 			>
@@ -1298,8 +1332,17 @@ function RestartNote({
 			{open && inputs?.length ? (
 				<TurnInputs inputs={inputs} agent={agent} onToggle={toggle} />
 			) : open ? (
-				<p className="mt-1 whitespace-pre-wrap border-border border-l-2 pl-3 text-meta text-text-2">
-					{text}
+				<p className="mt-1 whitespace-pre-wrap border-border border-l-2 pl-3 text-meta text-text-2 [overflow-wrap:anywhere]">
+					{senders
+						? senders.map((s, i) => (
+								<Fragment key={s.at}>
+									<span className="block text-text-3">
+										<SenderName sender={s} />
+									</span>
+									{text.slice(s.at, senders[i + 1]?.at)}
+								</Fragment>
+							))
+						: text}
 				</p>
 			) : null}
 		</li>
@@ -1602,7 +1645,7 @@ const TranscriptRow = memo(function TranscriptRow({
 			);
 		}
 		case "artifact":
-			return <ArtifactCard artifact={item.artifact} />;
+			return <TranscriptPage artifact={item.artifact} at={item.at} />;
 		case "subagent":
 			return null;
 		case "operator": {
@@ -1614,6 +1657,7 @@ const TranscriptRow = memo(function TranscriptRow({
 						stopSaid={item.stopSaid}
 						text={item.text}
 						session={item.session}
+						senders={item.senders}
 						inputs={item.inputs}
 						agent={agent}
 					/>
@@ -1624,6 +1668,7 @@ const TranscriptRow = memo(function TranscriptRow({
 						itemKey={item.key}
 						cause={item.system}
 						text={item.text}
+						senders={item.senders}
 						inputs={item.inputs}
 						agent={agent}
 					/>
@@ -1641,8 +1686,9 @@ const TranscriptRow = memo(function TranscriptRow({
 						/>
 					</TurnInputAside>
 				);
-			// Only the user's own sent words can be edited (#1193): never a queued one, never a starter's brief.
+			// Only the user's own sent words can be edited (#1193): never a queued one, a starter's brief or an app's.
 			const own =
+				!item.senders &&
 				!item.key.startsWith("queued-") &&
 				(item.state !== "started" || !briefFrom);
 			return (
@@ -1869,7 +1915,9 @@ function OperatorMessage({
 } & ComponentPropsWithRef<"li">) {
 	const meta = useMessageMeta();
 	const brief = item.state === "started" && !chat;
-	const who = item.state === "started" ? briefBy : "You";
+	const from = item.senders?.[0];
+	const starter = item.state === "started" && !from ? briefFrom : undefined;
+	const who = from?.name ?? (item.state === "started" ? briefBy : "You");
 	const word = brief
 		? runName === "Ask"
 			? "asked"
@@ -1878,12 +1926,9 @@ function OperatorMessage({
 			? "sent"
 			: deliveryWord(item.state, item.mode, item.waitingOn);
 	const steered = !brief && word === STEERED_WORD;
-	const text =
-		item.state === "started" && briefFrom
-			? withoutStartedByLine(item.text)
-			: item.text;
+	const text = starter ? withoutStartedByLine(item.text) : item.text;
 	const sender = META_SENDER.get(
-		item.state === "started" && briefFrom ? "thread" : "you",
+		from ? "app" : starter ? "thread" : "you",
 	).place;
 	const verb = META_STATE.get(item.state);
 	const lead = [sender === "hover" ? who : null, formatClock(item.at)]
@@ -1936,11 +1981,12 @@ function OperatorMessage({
 			</MessageMeta>
 			{(sender === "shown" || verb === "shown") && (
 				<span className="text-meta text-text-3">
-					{sender === "shown" && briefFrom && (
+					{from && <SenderName sender={from} />}
+					{starter && (
 						<Link
 							to="/threads/$id"
-							params={{ id: briefFrom }}
-							className="text-text-2 underline decoration-hairline underline-offset-[3px] hover:text-text-1 hover:decoration-current focus-visible:outline-1 focus-visible:outline-accent"
+							params={{ id: starter }}
+							className={SENDER_LINK}
 							data-testid="transcript-starter"
 						>
 							{who}
@@ -1963,12 +2009,38 @@ function OperatorMessage({
 					files={item.attachments}
 					quotes={item.quotes}
 					references={item.references}
+					senders={item.senders?.slice(1)}
 					here={runId}
 					base={runId ? `/api/threads/${runId}/attachments` : null}
 				/>
 			</OwnClamp>
 			<CitedIn eventKey={itemEventKey(item.key)} />
 		</li>
+	);
+}
+
+const SENDER_LINK =
+	"text-text-2 underline decoration-hairline underline-offset-[3px] hover:text-text-1 hover:decoration-current focus-visible:outline-1 focus-visible:outline-accent";
+
+/** Who wrote the words below it: a connected app links to its page; your own part of a batch says "You". */
+function SenderName({ sender }: { sender: MessageSender }) {
+	if (sender.name === "You") return <>You</>;
+	return (
+		<>
+			From{" "}
+			{sender.app ? (
+				<Link
+					to="/settings"
+					search={{ tab: "apps", app: sender.app }}
+					className={cn(SENDER_LINK, "[overflow-wrap:anywhere]")}
+					data-testid="transcript-app"
+				>
+					{sender.name}
+				</Link>
+			) : (
+				sender.name
+			)}
+		</>
 	);
 }
 
@@ -2002,6 +2074,7 @@ function OperatorBody({
 	files,
 	quotes = [],
 	references = [],
+	senders = [],
 	here,
 	base,
 }: {
@@ -2009,6 +2082,8 @@ function OperatorBody({
 	files: AttachmentView[];
 	quotes?: Quote[];
 	references?: ReferenceRef[];
+	/** Later senders in a batch, each named where its words start. */
+	senders?: MessageSender[];
 	/** This transcript's thread: a quote or message from any other one links to its source (#1195). */
 	here?: string;
 	base: string | null;
@@ -2030,6 +2105,15 @@ function OperatorBody({
 		/>
 	);
 	const marks = [
+		...senders.map((s) => ({
+			at: s.at,
+			end: s.at,
+			node: (
+				<span key={`from-${s.at}`} className="block text-meta text-text-3">
+					<SenderName sender={s} />
+				</span>
+			),
+		})),
 		...placed.map((f) => ({
 			at: f.at ?? 0,
 			end: f.at ?? 0,

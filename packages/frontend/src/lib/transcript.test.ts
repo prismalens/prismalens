@@ -128,13 +128,18 @@ describe("the line an allowed call leaves", () => {
 		["the plain form", "pl_thread_title (prismalens)"],
 		["an older run", "mcp__prismalens-abcdefghij__thread_title"],
 		["a lookup", "mcp__prismalens__pl_run_status"],
-	])("is none for PrismaLens's housekeeping, as named by %s", (_by, title) => {
+		["the list of agents and limits", "mcp__prismalens__pl_catalog"],
+		["a list of threads", "mcp__prismalens__pl_thread_list"],
+		["a thread it read", "mcp__prismalens__pl_thread_read"],
+		["a wait for threads", "mcp__prismalens__pl_thread_wait"],
+	])("is none for PrismaLens's housekeeping (%s)", (_by, title) => {
 		expect(lines(title)).toEqual([]);
 	});
 
 	it.each([
 		["a pull request it opened", "mcp__prismalens__pl_pr_create"],
 		["a thread it started", "mcp.prismalens.pl_thread_start"],
+		["threads it stopped", "mcp__prismalens__pl_thread_stop"],
 		["another server's tool of the same name", "mcp__other__pl_thread_title"],
 		["a PrismaLens tool the registry does not know", "mcp__prismalens__pl_unknown"],
 		["a command", "pnpm test"],
@@ -898,4 +903,25 @@ describe("the spine's PrismaLens calls (#1020)", () => {
 		expect(rows).toHaveLength(3);
 		expect(rows.every((r) => r.node === "failed" && r.failed)).toBe(true);
 	});
+});
+
+describe("the live status after a message PrismaLens wrote", () => {
+	it.each(["action_refused", "subagents_done"])(
+		"reads thinking, not reading your message, with a %s note newest",
+		(cause) => {
+			const note = {
+				kind: "operator_message",
+				...base(2),
+				text: "[PrismaLens] Go on.",
+				mode: "queue",
+				delivered: true,
+				origin: { kind: "system" },
+				via: { harness: "opencode", model: null, accessLevel: "supervised", cause },
+			} as CanonicalEvent;
+			expect(runStepText([step(1, "Looking."), note], T0 + 3000)).toEqual({
+				text: "thinking",
+				stale: false,
+			});
+		},
+	);
 });

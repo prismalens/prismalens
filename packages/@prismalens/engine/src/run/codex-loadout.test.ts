@@ -7,7 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseToml } from "smol-toml";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readCodexLoadout } from "./codex-loadout.js";
+import { codexLoadedMcp, readCodexLoadout } from "./codex-loadout.js";
 
 const FAKE = join(dirname(fileURLToPath(import.meta.url)), "__fixtures__", "fake-codex-app-server.mjs");
 const AT = new Date("2026-11-26T10:00:00.000Z");
@@ -31,6 +31,10 @@ function world(trusted: boolean) {
 	writeFileSync(join(repo, ".codex", "config.toml"), `[mcp_servers.db]\ncommand = "db"\n`);
 	return { home, repo };
 }
+
+it("codexLoadedMcp gives no list, rather than failing, when Codex is not on PATH", async () => {
+	expect(await codexLoadedMcp({ command: "codex", cwd: dir, env: { PATH: dir } }, 5_000)).toBeNull();
+});
 
 /** Answers shaped as Codex 0.171.0 gave them on a scratch home (config layers, skills, hooks, plugins). */
 const answers = (home: string, repo: string) => ({

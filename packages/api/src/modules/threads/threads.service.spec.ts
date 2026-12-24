@@ -113,6 +113,7 @@ describe("ThreadsService (#1020)", () => {
 				wakes: 0,
 				watches: 0,
 				crons: 0,
+				commands: 0,
 				children: 0,
 				running: 0,
 				worktrees: [],
@@ -507,7 +508,7 @@ describe("ThreadsService (#1020)", () => {
 		const rows = await service().list({ repositoryId: REPO, limit: 10 });
 		expect(prisma.investigation.findMany).toHaveBeenCalledWith(
 			expect.objectContaining({
-				where: { scheduleId: null, repositoryId: REPO },
+				where: { deleteAt: null, scheduleId: null, repositoryId: REPO },
 				take: 10,
 			}),
 		);
@@ -573,6 +574,7 @@ describe("ThreadsService (#1020)", () => {
 				wakes: 0,
 				watches: 0,
 				crons: 0,
+				commands: 0,
 				children: 0,
 				running: 0,
 				worktrees: [],
@@ -715,6 +717,7 @@ describe("ThreadsService.settle (#1020)", () => {
 				wakes: 0,
 				watches: 0,
 				crons: 0,
+				commands: 0,
 				children: 0,
 				running: 0,
 				worktrees: [],
@@ -847,6 +850,7 @@ describe("ThreadsService.settle (#1020)", () => {
 			wakes: 0,
 			watches: 0,
 			crons: 0,
+			commands: 0,
 			children: 0,
 			running: 2,
 			worktrees: [],
@@ -863,6 +867,7 @@ describe("ThreadsService.settle (#1020)", () => {
 			wakes: 1,
 			watches: 0,
 			crons: 0,
+			commands: 0,
 			children: 0,
 			running: 0,
 			worktrees: [],

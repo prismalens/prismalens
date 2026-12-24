@@ -3,9 +3,11 @@
 
 import { execFile } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { AgentHostError } from "../errors.js";
+import { notOnPath, pathOf, programOnPath } from "../path-lookup.js";
 import { killProcessTreeAndWait } from "../process.js";
 
 const run = promisify(execFile);
@@ -117,6 +119,11 @@ export const NO_FSMONITOR = ["-c", "core.fsmonitor="] as const;
  */
 function runGit(args: string[], opts: GitOptions): Promise<{ stdout: string }> {
 	return new Promise((resolve, reject) => {
+		const git = programOnPath("git", pathOf(opts.env));
+		if (!git) {
+			reject(notOnPath("git"));
+			return;
+		}
 		let settled = false;
 		let cancelled = false;
 		const finish = (done: () => void) => {
@@ -140,7 +147,7 @@ function runGit(args: string[], opts: GitOptions): Promise<{ stdout: string }> {
 			);
 		};
 		const child = execFile(
-			"git",
+			git,
 			args,
 			{
 				cwd: opts.cwd,
@@ -184,9 +191,11 @@ export async function hasCommit(
 	commit: string,
 	opts: Omit<GitOptions, "cwd">,
 ): Promise<boolean> {
+	const git = programOnPath("git", pathOf(opts.env));
+	if (!git) throw new AgentHostError("git-failed", notOnPath("git").message);
 	try {
 		await run(
-			"git",
+			git,
 			[
 				...NO_FSMONITOR,
 				"rev-parse",
@@ -248,6 +257,51 @@ export function linkedGitDir(dir: string): string | null {
 	} catch {
 		return null;
 	}
+}
+
+const BRANCH_REF = /^(?:ref:\s*)?refs\/heads\/(.+?)\s*$/;
+
+/** A read on a drive that stopped answering can stay open for good, and a turn's end waits on it. */
+export const BRANCH_READ_MS = 3_000;
+
+/**
+ * The branch a checkout's top folder is on, read from git's files: null on none, undefined when no
+ * checkout answers in time. A stopped rebase detaches HEAD and keeps the branch's name apart.
+ */
+export async function branchAt(
+	dir: string,
+): Promise<string | null | undefined> {
+	let timer: NodeJS.Timeout | undefined;
+	try {
+		return await Promise.race([
+			readBranch(dir),
+			new Promise<undefined>((done) => {
+				timer = setTimeout(() => done(undefined), BRANCH_READ_MS);
+			}),
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+async function readBranch(dir: string): Promise<string | null | undefined> {
+	const dot = join(dir, ".git");
+	const read = (path: string) => readFile(path, "utf8").catch(() => null);
+	const link = await read(dot);
+	const admin = link && /^gitdir:\s*(.+)$/m.exec(link)?.[1]?.trim();
+	if (link && !admin) return undefined;
+	const gitDir = admin ? resolve(dir, admin) : dot;
+	const head = await read(join(gitDir, "HEAD"));
+	if (head === null) return undefined;
+	for (const text of [
+		head,
+		await read(join(gitDir, "rebase-merge", "head-name")),
+		await read(join(gitDir, "rebase-apply", "head-name")),
+	]) {
+		const branch = text && BRANCH_REF.exec(text)?.[1];
+		if (branch) return branch;
+	}
+	return null;
 }
 
 export function commonDirOf(admin: string): string | null {

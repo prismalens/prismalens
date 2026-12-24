@@ -35,6 +35,9 @@ export function useAgentChoice() {
 	const sData = settingsQuery.data;
 	const isLoading = harnessesQuery.isLoading || settingsQuery.isLoading;
 	const isError = harnessesQuery.isError;
+	const unread =
+		(!hData && !harnessesQuery.isLoading) ||
+		(!sData && !settingsQuery.isLoading);
 	// What never loaded; a failed refresh keeps the answer it had.
 	const failed =
 		harnessesQuery.isError && !hData
@@ -69,10 +72,12 @@ export function useAgentChoice() {
 			modelOrder: sData?.modelOrder ?? {},
 			isLoading: isLoading,
 			isError: isError,
+			/** The agents or their settings could not be read, also while the other still loads: the box can't show the person's choice. */
+			unread,
 			failed,
 			reload,
 		};
-	}, [hData, sData, isLoading, isError, failed, reload]);
+	}, [hData, sData, isLoading, isError, unread, failed, reload]);
 }
 
 type Axes = ReturnType<typeof useAgentChoice>["axes"];

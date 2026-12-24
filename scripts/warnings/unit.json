@@ -132,7 +132,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[RunWorktree\\] (Kept |Could not sweep the run folder |Error: EBUSY: resource busy or locked, rmdir)",
+			"match": "^nest: \\[RunWorktree\\] (Kept |Could not (sweep|remove) the run folder |Could not list the threads' scratch folders |Error: (EBUSY: resource busy or locked, rmdir|ENOTDIR: not a directory, scandir))",
 			"why": "the cleanup specs leave changed, shared and foreign worktrees to be kept",
 			"ref": "#1392"
 		},
@@ -172,7 +172,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[InvestigationProcessor\\] (Follow-up failed: |Skipped (folder|URL) \\S+: no snapshot in this test|Could not release the checkout lease of run|No handoff transcript in the folder: |No comparison recorded for \\S+: )",
+			"match": "^pino: \\[InvestigationProcessor\\] (Follow-up failed: |Skipped (folder|URL) \\S+: no snapshot in this test|Could not release the checkout lease of run|Could not record the thread's branches$|No handoff transcript in the folder: |No comparison recorded for \\S+: )",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},

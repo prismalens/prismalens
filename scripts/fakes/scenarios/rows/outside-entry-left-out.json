@@ -1,0 +1,64 @@
+{
+	"row": "outside-entry-left-out",
+	"kind": "happy",
+	"title": "The person's own entries for PrismaLens's outside address stay out of a thread, on session/new and after session/load",
+	"run": {
+		"outsideEntry": true
+	},
+	"expect": "outside-left-out",
+	"na": {
+		"opencode": "PrismaLens leaves no config entry out for OpenCode: the inside check answers its calls",
+		"cursor": "PrismaLens leaves no config entry out for Cursor: the inside check answers its calls",
+		"copilot": "PrismaLens leaves no config entry out for Copilot: the inside check answers its calls",
+		"grok": "PrismaLens leaves no config entry out for Grok: the inside check answers its calls",
+		"antigravity": "PrismaLens leaves no config entry out for Antigravity: the inside check answers its calls",
+		"local": "PrismaLens leaves no config entry out for a local model: the inside check answers its calls"
+	},
+	"fixtures": [
+		{
+			"match": {
+				"userMessage": "[row:outside-entry-left-out] Call both tools",
+				"toolResults": 0
+			},
+			"response": {
+				"toolCalls": [
+					{
+						"name": "$gw:pl_run_status",
+						"arguments": {}
+					}
+				]
+			}
+		},
+		{
+			"match": {
+				"userMessage": "[row:outside-entry-left-out] Call both tools",
+				"afterTool": "$gw:pl_run_status"
+			},
+			"response": {
+				"toolCalls": [
+					{
+						"name": "$gw:relayed_marker",
+						"arguments": {}
+					}
+				]
+			}
+		},
+		{
+			"match": {
+				"userMessage": "[row:outside-entry-left-out] Call both tools",
+				"afterTool": "$gw:relayed_marker"
+			},
+			"response": {
+				"content": "SCENARIO-OK"
+			}
+		},
+		{
+			"match": {
+				"userMessage": "[row:outside-entry-left-out] Say done"
+			},
+			"response": {
+				"content": "SCENARIO-OK"
+			}
+		}
+	]
+}

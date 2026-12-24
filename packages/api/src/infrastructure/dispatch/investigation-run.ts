@@ -29,6 +29,7 @@ import {
 	type HarnessId,
 	harnessTermsGate,
 	type ModelSource,
+	type RunStarter,
 	reopens,
 	resolveAccess,
 	resolveHarnessModel,
@@ -85,6 +86,7 @@ import type { HarnessScope } from "@prismalens/integrations/harness";
 import { enrichContext, Logger } from "@prismalens/logger";
 import { runWithWideEvent } from "@prismalens/logger/standalone";
 import * as clock from "../../core/clock.js";
+import type { SetRun } from "../../core/harness/agent-setup.service.js";
 import {
 	AgentProgramChangingError,
 	useAgentProgram,
@@ -94,13 +96,14 @@ import type { AgentRuntime } from "../../core/harness/harness.service.js";
 import { displayNameFor } from "../../core/harness/repo-source.service.js";
 import {
 	bindRun,
-	borrowedPaths,
+	mayHoldWork,
 	releaseWorktree,
 	releaseWorktreesIn,
 	runWorktreeDir,
 	type SweepOptions,
 	sweepRunWorktrees,
 	unbindRun,
+	workspaceHeld,
 } from "../../core/harness/run-worktree.js";
 import { ASK_DOCK } from "../../modules/gateway/tools/asks.js";
 import { objectDirFor } from "../../modules/investigations/evidence-blob.js";
@@ -121,6 +124,7 @@ import {
 	snapshotTurn,
 	warmSnapshots,
 } from "../../modules/investigations/worktree-scopes.js";
+import { outsideAddresses } from "../../modules/tool-clients/outside-ports.js";
 import { RUN_WARNING, recordRunWarning } from "../../run-warning.js";
 import {
 	CheckoutUnreadable,
@@ -133,12 +137,15 @@ import { checkoutStatus, readGit } from "./checkout-status.js";
 import { isCanonical } from "./folder-lock.js";
 import {
 	clearReceipt,
+	type Receipt,
+	readReceipt,
 	recordLeftovers,
 	stampOf,
 	startReceipt,
 	watchReceipt,
 } from "./harness-receipt.js";
 import {
+	appOf,
 	fromSystem,
 	jobMessage,
 	openingOrigin,
@@ -156,6 +163,7 @@ import { forgetRoots, noteRoot } from "./root-progress.js";
 import { isShutdown } from "./run-abort.js";
 import type { RunPorts, RunRepo } from "./run-ports.js";
 import { TurnSecretFiles } from "./secret-files.js";
+import { turnSender } from "./turn-sender.js";
 import {
 	goneReason,
 	missingWorktrees,
@@ -201,6 +209,7 @@ function toolScope(data: InvestigationJobData, agent?: string): HarnessScope {
 		subject,
 		// A schedule's run nobody waits on has no one to ask (#1024 spec B).
 		attended: !(data.unattended || data.scheduled) || !!data.waitForAsks,
+		waitForAsks: !!data.waitForAsks,
 		dock: ASK_DOCK.shipped,
 		...(agent ? { agent } : {}),
 	};
@@ -388,9 +397,13 @@ async function runJobInternal(
 			selection.harness,
 			runtime,
 			secrets,
-			data.unattended || (data.thread?.byAgent && data.startedBy !== "person")
-				? "schedule"
-				: startedByOf(data),
+			// A sign-in only a person may drive refuses an app's message too.
+			appOf(data)
+				? "app"
+				: data.unattended ||
+						(data.thread?.byAgent && data.startedBy !== "person")
+					? "schedule"
+					: startedByOf(data),
 		);
 		// Off the run's path: a slow or failing title never delays it (#1101).
 		const firstText = data.chat?.text;
@@ -477,7 +490,12 @@ async function runJobInternal(
 				return null;
 			});
 		const usage = usageWriter(ports, runId);
-		const shared = await sharedOf(ports, selection.harness, workspace.cwd);
+		const sender = turnSender({ origin: openingOrigin(data) }, io.steer);
+		const shared = await sharedOf(ports, selection.harness, workspace.cwd, {
+			id: runId,
+			gateway: gateway ?? null,
+			attended: sender.person,
+		});
 		const warmed = warmWhileRunning(toRunWorkspace(workspace), runId);
 		const outcome = await conductRun(
 			{
@@ -533,7 +551,7 @@ async function runJobInternal(
 				},
 				onUsage: usage.onUsage,
 				signal: io.signal,
-				...(io.steer ? { steer: io.steer } : {}),
+				...(sender.steer ? { steer: sender.steer } : {}),
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
@@ -997,12 +1015,14 @@ async function runFollowUp(
 			harness,
 			runtime,
 			secrets,
-			// A wake is refused even on a person's thread: the vendor's terms ask for a person (#1549).
-			resume.wakeId || data.unattended
-				? "schedule"
-				: resume.restart || said.origin.kind !== "person"
-					? startedByOf(data)
-					: "person",
+			// A wake or an app is refused even on a person's thread: the terms ask for a person (#1549).
+			appOf(data)
+				? "app"
+				: resume.wakeId || data.unattended
+					? "schedule"
+					: resume.restart || said.origin.kind !== "person"
+						? startedByOf(data)
+						: "person",
 		);
 		if (!runtime.launch && !harnessLaunch(row, launchProbeOfRuntime(runtime)))
 			throw new Error(`${row.label} is no longer installed.`);
@@ -1174,7 +1194,14 @@ async function runFollowUp(
 		// The new session's first usage lands after the old one is cleared (ruling 13).
 		let handedOff: Promise<void> = Promise.resolve();
 		const usage = usageWriter(ports, id, () => handedOff);
-		const shared = await sharedOf(ports, harness, workspace.cwd, id);
+		const sender = turnSender(said, io.steer);
+		const shared = await sharedOf(
+			ports,
+			harness,
+			workspace.cwd,
+			{ id, gateway: gateway ?? null, attended: sender.person },
+			id,
+		);
 		const warmed = warmWhileRunning(toRunWorkspace(workspace), id);
 		const outcome = await conductRun(
 			{
@@ -1223,7 +1250,7 @@ async function runFollowUp(
 				},
 				onUsage: usage.onUsage,
 				signal: io.signal,
-				...(io.steer ? { steer: io.steer } : {}),
+				...(sender.steer ? { steer: sender.steer } : {}),
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
@@ -1678,7 +1705,7 @@ function refuseByTerms(
 	harness: HarnessId,
 	runtime: AgentRuntime,
 	secrets: Pick<RunInvestigationOptions, "env">,
-	startedBy: StartedBy,
+	startedBy: RunStarter,
 ): void {
 	const gate = harnessTermsGate(
 		harness,
@@ -1738,8 +1765,10 @@ function runOptionsOf(runtime: AgentRuntime, data: InvestigationJobData) {
 	const policy = runtime.policy ?? prismalensLaunchPolicy();
 	const startedBy = startedByOf(data);
 	const github = githubFor(startedBy, runtime.unattendedGithub === true);
+	const outside = outsideAddresses();
 	return {
 		env: runtime.env,
+		...(outside.length > 0 ? { outsideAddresses: outside } : {}),
 		// R41: a schedule's run gets no GitHub token unless the host allows it (#1020).
 		policy: {
 			...policy,
@@ -1858,11 +1887,12 @@ export async function sharedOf(
 	ports: RunPorts,
 	harness: HarnessId,
 	cwd: string,
+	run: SetRun,
 	/** A follow-up's thread: its session keeps the revision it holds (§3.3). */
 	threadId?: string,
 ): Promise<RunInvestigationOptions["shared"] | null> {
 	const shared =
-		(await ports.sharedSet?.(harness, cwd).catch((e) => {
+		(await ports.sharedSet?.(harness, cwd, run).catch((e) => {
 			logger.warn("Could not read the PrismaLens set", e);
 			return null;
 		})) ?? null;
@@ -1957,6 +1987,12 @@ async function sayInConversation(
 }
 
 const RUN_WORKSPACE = ["repo", "repos", "unmapped", "home", "config", "gh"];
+
+/** A thread with no repository keeps the files its agent made for as long as the thread exists. */
+function keptScratch(runDir: string, rel: string): boolean {
+	const dir = join(runDir, rel);
+	return rel === "unmapped" && existsSync(dir) && mayHoldWork(dir);
+}
 
 const SETUP_OUTPUT_TAIL = 64 * 1024;
 
@@ -2098,11 +2134,11 @@ async function logAllBorrowed(
 /** `asked` is a turn's own end, where Always remove takes a changed workspace too; no other end does. */
 async function clearRunWorkspace(runId: string, asked = false): Promise<void> {
 	const runDir = runDirFor(runId);
-	for (const dir of [
-		runWorktreeDir(runId),
-		join(runDir, "repo"),
-		join(runDir, "repos"),
-	]) {
+	const held = workspaceHeld(runId);
+	const checkouts = held
+		? []
+		: [runWorktreeDir(runId), join(runDir, "repo"), join(runDir, "repos")];
+	for (const dir of checkouts) {
 		try {
 			await releaseWorktreesIn(dir, undefined, asked ? undefined : "keep-work");
 		} catch (e) {
@@ -2112,7 +2148,9 @@ async function clearRunWorkspace(runId: string, asked = false): Promise<void> {
 	for (const rel of RUN_WORKSPACE) {
 		// repo and repos were released above, which removes what no rule or guard kept.
 		if (rel === "repo" || rel === "repos") continue;
+		if (held && rel === "unmapped") continue;
 		try {
+			if (keptScratch(runDir, rel)) continue;
 			rmSync(join(runDir, rel), { recursive: true, force: true });
 		} catch (e) {
 			logger.warn(`Failed to remove the run's ${rel}`, e);
@@ -2165,7 +2203,11 @@ export async function sweepRunWorkspaces(
 			existsSync(join(dir, "harness.left"))
 		)
 			continue;
-		if (RUN_WORKSPACE.some((rel) => existsSync(join(dir, rel)))) {
+		if (
+			RUN_WORKSPACE.some(
+				(rel) => existsSync(join(dir, rel)) && !keptScratch(dir, rel),
+			)
+		) {
 			if (opts.hasRun && !(await opts.hasRun(entry.name))) continue;
 			try {
 				await clearRunWorkspace(entry.name);
@@ -3217,6 +3259,11 @@ function failureResult(
 /** Each run dir's tree watch, stopped when its receipt is dropped. */
 const receiptWatches = new Map<string, () => void>();
 
+/** What was recorded of every agent this app has running, for telling their processes from others. */
+export function liveReceipts(): Receipt[] {
+	return [...receiptWatches.keys()].flatMap((dir) => readReceipt(dir) ?? []);
+}
+
 function keepReceipt(runDir: string, pid: number | undefined): void {
 	if (!pid) return;
 	try {
@@ -3237,7 +3284,11 @@ export async function settleRun(
 	ports: Partial<
 		Pick<
 			RunPorts,
-			"releaseLease" | "findInvestigation" | "keptWorktrees" | "worktreesKept"
+			| "releaseLease"
+			| "findInvestigation"
+			| "keptWorktrees"
+			| "worktreesKept"
+			| "branchesKept"
 		>
 	>,
 	runId: string,
@@ -3250,6 +3301,9 @@ export async function settleRun(
 		return null;
 	}
 	// Looked at before PrismaLens's own release, which may remove one by its rule.
+	await ports
+		.branchesKept?.(runId)
+		.catch((e) => logger.warn("Could not record the thread's branches", e));
 	await keepWorktrees(ports, runId);
 	const gone = await deletedWorktrees(ports, runId);
 	// Not awaited: Windows' listing can take its full timeout on a loaded machine, and the turn's end waits on this.

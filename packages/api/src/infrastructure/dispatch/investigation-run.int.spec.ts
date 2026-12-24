@@ -11,6 +11,7 @@ import { type CanonicalEvent, CanonicalEventSchema, type InvestigationJobData, t
 import { type conductRun, prismalensLaunchPolicy } from "@prismalens/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readReceipt, writeReceipt } from "./harness-receipt.js";
+import { setOutsidePorts } from "../../modules/tool-clients/outside-ports.js";
 import { changeAgentProgram } from "../../core/harness/agent-use.js";
 import { RepoSourceService, type Snapshot } from "../../core/harness/repo-source.service.js";
 import type { RunRepo, RepoRef, RunPorts } from "./run-ports.js";
@@ -1335,6 +1336,27 @@ describe("harness child env (trust floor, #628)", () => {
 		];
 		expect(opts).toMatchObject({ env: { MY_KEY: "v" }, binaryPath: "/usr/bin/node", launchArgs: ["agent.mjs"], runtimeNote: note });
 	});
+
+	it("tells a thread's first run the outside address while outside apps are on, and nothing while off", async () => {
+		const optionsOfRun = async () => {
+			mocks.conductRun.mockReset();
+			mocks.conductRun.mockResolvedValue({ report: { summary: "done", rootCause: null, nextSteps: [] } });
+			await runInvestigationJob(
+				{ id: "job-outside", investigationId: "inv-outside", attempts: 1 },
+				{ threadId: "inv-outside" },
+				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
+				fakePorts(),
+			);
+			return mocks.conductRun.mock.calls[0]?.[0] as { outsideAddresses?: string[] };
+		};
+		try {
+			setOutsidePorts({ local: 41_111, https: 41_112 });
+			expect((await optionsOfRun()).outsideAddresses).toEqual(["http://localhost:41111/mcp"]);
+		} finally {
+			setOutsidePorts(null);
+		}
+		expect(await optionsOfRun()).not.toHaveProperty("outsideAddresses");
+	});
 });
 
 describe("run snapshot reaping (#637 N3)", () => {
@@ -1490,6 +1512,29 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(opts.env).toEqual({ OPENROUTER_API_KEY: "or-1" });
 		expect(opts.binaryPath).toBe(binaryPath);
 		expect(opts.runtimeNote).toEqual(note);
+	});
+
+	it("tells a resumed run the outside address while outside apps are on, and nothing while off", async () => {
+		const ports = followUpPorts();
+		const optionsOfRun = async () => {
+			mocks.conductRun.mockReset();
+			mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
+				await run.store.create();
+				return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+			});
+			await runInvestigationJob({ id: "job-outside", investigationId: "inv-1", attempts: 1 }, data, io(), ports);
+			return mocks.conductRun.mock.calls[0]?.[0] as { sessionCause?: string; outsideAddresses?: string[] };
+		};
+		try {
+			setOutsidePorts({ local: 41_111, https: 41_112 });
+			const on = await optionsOfRun();
+			expect([on.sessionCause, on.outsideAddresses]).toEqual(["follow_up", ["http://localhost:41111/mcp"]]);
+		} finally {
+			setOutsidePorts(null);
+		}
+		const off = await optionsOfRun();
+		expect(off.sessionCause).toBe("follow_up");
+		expect(off).not.toHaveProperty("outsideAddresses");
 	});
 
 	it.each<[string, Partial<InvestigationJobData>]>([
@@ -2582,6 +2627,21 @@ describe("toolsServer per run and follow-up (#848)", () => {
 		const updateCall = findWorkspaceCall(updateStatus);
 		const parsed = JSON.parse(updateCall[1].workspace ?? "{}");
 		expect(parsed.toolsServer).toBe(leasedName);
+	});
+
+	it.each([
+		["set to wait for the person", { unattended: false, waitForAsks: true }, { attended: true, waitForAsks: true }],
+		["with nobody watching", { unattended: true }, { attended: false, waitForAsks: false }],
+	])("the tools of a scheduled run %s know it", async (_when, how, scope) => {
+		const lease = vi.fn(async (_id: string, serverName: string) => ({ serverName }) as never);
+		mocks.conductRun.mockResolvedValue({ report: { summary: "done", rootCause: null, nextSteps: [] } });
+		await runInvestigationJob(
+			{ id: "job-ts-w", investigationId: "inv-ts-w", attempts: 1 },
+			{ threadId: "inv-ts-w", startedBy: "schedule", ...how },
+			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
+			fakePorts({ gateway: { lease, revoke: vi.fn() } }),
+		);
+		expect(lease.mock.calls.map((c) => (c as unknown[])[4])).toEqual([expect.objectContaining(scope)]);
 	});
 
 	it("toolsServer: a follow-up of a run named prismalens-reused1234 serves as prismalens and writes that in its rebuilt workspace (#1101)", async () => {

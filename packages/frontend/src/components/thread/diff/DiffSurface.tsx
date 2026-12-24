@@ -30,9 +30,9 @@ import type {
 } from "@/components/kit/Picker";
 import { Hint } from "@/components/shared/Hint";
 import { Empty, Loading, Problem } from "@/components/shared/State";
-import { useToast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
 import { copyText } from "@/lib/clipboard";
+import { notice } from "@/lib/feedback";
 import {
 	FILE_GROUP_IDS,
 	type FileGroup,
@@ -42,6 +42,7 @@ import {
 import { markFirstContent } from "@/lib/first-paint";
 import { lazyPart, useAfterFirstPaint } from "@/lib/lazy";
 import { splitPatch } from "@/lib/run-panel";
+import { ownError } from "@/lib/save-errors";
 import { noiseLine, reviewTurn } from "@/lib/turn-review";
 import { cn } from "@/lib/utils";
 import { sendReference } from "../composer/quote";
@@ -146,6 +147,10 @@ type TurnRef = { seq: number; ended?: boolean };
  * The scope is one picker in the summary line (#1101 category 16): the latest turn reads
  * "This turn", earlier ones sit under Earlier turns as `turn:<seq>`.
  */
+
+/** The repository each thread's Changes tab showed last, by thread id. */
+const pickedRepo = new Map<string, string>();
+
 export function scopeOptions(turns: readonly TurnRef[]): PickerOption[] {
 	const earlier = turns.slice(0, -1);
 	return [
@@ -266,7 +271,12 @@ export function DiffSurface({
 		)
 			markFirstContent();
 	}, [settled, query.data]);
-	const [repoAt, setRepoAt] = useState(0);
+	// Kept per thread for this tab's life: switching panels drops the address's own fields.
+	const [repoName, setRepoNameState] = useState(() => pickedRepo.get(threadId));
+	const setRepoName = (name: string) => {
+		pickedRepo.set(threadId, name);
+		setRepoNameState(name);
+	};
 	const [prefs, setPrefsState] = useState(readPrefs);
 	const setPrefs = (next: Partial<typeof prefs>) =>
 		setPrefsState((p) => {
@@ -281,7 +291,6 @@ export function DiffSurface({
 		(r) => r.state === "ok" && (r.scoped?.interrupted.length || r.scoped?.redo),
 	);
 	const revert = useRevert(runId);
-	const { toast } = useToast();
 	const recoveryScope = recovery?.state === "ok" ? recovery.scoped : undefined;
 	const interrupted = recoveryScope?.interrupted[0];
 	const revertId = interrupted ?? recoveryScope?.redo;
@@ -289,7 +298,7 @@ export function DiffSurface({
 		if (!recoveryScope || !recovery || !revertId) return;
 		const result = await revertOrSay(
 			revert,
-			toast,
+			notice,
 			"Not restored",
 		)({
 			repo: recovery.repo,
@@ -299,11 +308,12 @@ export function DiffSurface({
 			target: { kind: "undo", revertId },
 			expect: {},
 		});
-		if (result) toast(revertToast(result, "Files restored", "Not restored"));
+		if (result) notice(revertToast(result, "Files restored", "Not restored"));
 	};
 	const fromPath = search.path?.split(":")[0];
 	const wanted = repos.findIndex((r) => r.repo === fromPath);
-	const repo = repos[wanted >= 0 ? wanted : repoAt] ?? repos[0];
+	const repo =
+		repos[wanted] ?? repos.find((r) => r.repo === repoName) ?? repos[0];
 	// The whole file this diff opened by itself (a revert took the asked file out of the diff)
 	// goes back to the diff once the file is in it again, as after an Undo (#1130).
 	const autoFile = useRef<AutoFile | null>(null);
@@ -385,105 +395,115 @@ export function DiffSurface({
 				setScopeOpen(true);
 			}}
 		>
-			<div className="flex shrink-0 flex-wrap items-center gap-1.5 px-2 pt-1.5 pb-1">
-				{repos.length > 1 && (
-					<Picker
-						label="Repository"
-						side="bottom"
-						value={repo?.repo ?? ""}
-						onChange={(r) => setRepoAt(repos.findIndex((x) => x.repo === r))}
-						options={repos.map((r) => ({ id: r.repo, name: r.repo }))}
-					/>
-				)}
-				<span className="relative inline-flex shrink-0">
-					<Picker
-						label="Compare"
-						side="bottom"
-						testId="diff-scope"
-						open={scopeOpen}
-						onOpenChange={setScopeOpen}
-						value={scopeValue(scope, turnShown, turns)}
-						onChange={(id) => onSearch(scopeSearch(id))}
-						options={scopeOptions(turns)}
-					/>
-					{scoping && (
-						<span
-							aria-hidden
-							className="pointer-events-none absolute top-1 right-0.5 size-1.5 rounded-full bg-accent"
-							data-testid="diff-scope-dot"
+			<div className="@container shrink-0">
+				<div className="flex flex-wrap items-center gap-1.5 px-2 pt-1.5 pb-1">
+					{repos.length > 1 && (
+						<Picker
+							label="Repository"
+							side="bottom"
+							value={repo?.repo ?? ""}
+							onChange={setRepoName}
+							options={repos.map((r) => ({
+								id: r.repo,
+								name: r.repo,
+								testId: "diff-repo-option",
+							}))}
 						/>
 					)}
-				</span>
-				<p
-					className="m-0 min-w-0 flex-1 truncate text-meta text-text-2 tabular-nums"
-					data-testid="diff-scope-named"
-				>
-					{ok && review && (
-						<>
-							{"· "}
-							{ok.files.length} {ok.files.length === 1 ? "file" : "files"}{" "}
-							<span className="text-ok" data-testid="diff-total-add">
-								+{ok.additions}
-							</span>{" "}
-							<span className="text-danger" data-testid="diff-total-del">
-								−{ok.deletions}
-							</span>
-							{noise && (
-								<Hint
-									label={`Bulk, not read line by line: +${bulkOf(review.noise).add} −${bulkOf(review.noise).del}`}
-								>
-									<span className="text-text-3"> · {noise}</span>
-								</Hint>
-							)}
-							{scoped?.live ? " · working" : ""}
-						</>
-					)}
-				</p>
-				{scoping && (
-					<button
-						type="button"
-						onClick={() => onSearch({ scope: "all" })}
-						className="h-7 shrink-0 rounded-control px-1.5 text-meta text-text-2 hover:text-text-1"
-						data-testid="diff-scope-clear"
+					<span className="relative inline-flex shrink-0">
+						<Picker
+							label="Compare"
+							side="bottom"
+							testId="diff-scope"
+							open={scopeOpen}
+							onOpenChange={setScopeOpen}
+							value={scopeValue(scope, turnShown, turns)}
+							onChange={(id) => onSearch(scopeSearch(id))}
+							options={scopeOptions(turns)}
+						/>
+						{scoping && (
+							<span
+								aria-hidden
+								className="pointer-events-none absolute top-1 right-0.5 size-1.5 rounded-full bg-accent"
+								data-testid="diff-scope-dot"
+							/>
+						)}
+					</span>
+					<p
+						className="m-0 min-w-0 flex-1 truncate text-meta text-text-2 tabular-nums @max-sm:order-last @max-sm:basis-full @max-sm:px-2"
+						data-testid="diff-scope-named"
 					>
-						Clear
-					</button>
-				)}
-				{scope === "turn" &&
-					scoped?.turn !== null &&
-					scoped?.turn !== undefined && (
-						<LazyTurnUndo runId={runId} turnId={scoped.turn} repo={ok?.repo} />
+						{ok && review && (
+							<>
+								<span className="@max-sm:hidden">{"· "}</span>
+								{ok.files.length} {ok.files.length === 1 ? "file" : "files"}{" "}
+								<span className="text-ok" data-testid="diff-total-add">
+									+{ok.additions}
+								</span>{" "}
+								<span className="text-danger" data-testid="diff-total-del">
+									−{ok.deletions}
+								</span>
+								{noise && (
+									<Hint
+										label={`Bulk, not read line by line: +${bulkOf(review.noise).add} −${bulkOf(review.noise).del}`}
+									>
+										<span className="text-text-3"> · {noise}</span>
+									</Hint>
+								)}
+								{scoped?.live ? " · working" : ""}
+							</>
+						)}
+					</p>
+					{scoping && (
+						<button
+							type="button"
+							onClick={() => onSearch({ scope: "all" })}
+							className="h-7 shrink-0 rounded-control px-1.5 text-meta text-text-2 hover:text-text-1"
+							data-testid="diff-scope-clear"
+						>
+							Clear
+						</button>
 					)}
-				<fieldset
-					className="m-0 ml-auto flex shrink-0 items-center border-0 p-0"
-					aria-label="Diff view"
-					data-testid="diff-view"
-				>
-					{VIEW_TOGGLES.map((v) => {
-						const on = v.id === "wrap" ? prefs.wrap : prefs.style === v.id;
-						return (
-							<Hint key={v.id} label={v.label}>
-								<button
-									type="button"
-									aria-label={v.label}
-									aria-pressed={on}
-									onClick={() =>
-										v.id === "wrap"
-											? setPrefs({ wrap: !prefs.wrap })
-											: setPrefs({ style: on ? "auto" : v.id })
-									}
-									className={cn(
-										"grid size-7 shrink-0 place-items-center rounded-control outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:outline focus-visible:outline-accent",
-										on ? "bg-surface-3 text-text-1" : "text-text-3",
-									)}
-									data-testid={`diff-style-${v.id}`}
-								>
-									<v.icon aria-hidden className="size-3.5" />
-								</button>
-							</Hint>
-						);
-					})}
-				</fieldset>
+					{scope === "turn" &&
+						scoped?.turn !== null &&
+						scoped?.turn !== undefined && (
+							<LazyTurnUndo
+								runId={runId}
+								turnId={scoped.turn}
+								repo={ok?.repo}
+							/>
+						)}
+					<fieldset
+						className="m-0 ml-auto flex shrink-0 items-center border-0 p-0"
+						aria-label="Diff view"
+						data-testid="diff-view"
+					>
+						{VIEW_TOGGLES.map((v) => {
+							const on = v.id === "wrap" ? prefs.wrap : prefs.style === v.id;
+							return (
+								<Hint key={v.id} label={v.label}>
+									<button
+										type="button"
+										aria-label={v.label}
+										aria-pressed={on}
+										onClick={() =>
+											v.id === "wrap"
+												? setPrefs({ wrap: !prefs.wrap })
+												: setPrefs({ style: on ? "auto" : v.id })
+										}
+										className={cn(
+											"grid size-7 shrink-0 place-items-center rounded-control outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:outline focus-visible:outline-accent",
+											on ? "bg-surface-3 text-text-1" : "text-text-3",
+										)}
+										data-testid={`diff-style-${v.id}`}
+									>
+										<v.icon aria-hidden className="size-3.5" />
+									</button>
+								</Hint>
+							);
+						})}
+					</fieldset>
+				</div>
 			</div>
 			{revertId && (
 				<div className="flex items-center gap-2 px-3 py-1 text-meta">
@@ -578,27 +598,33 @@ export function PrFiles(props: {
 
 export type OkRepo = Extract<WorktreeRepoChanges, { state: "ok" }>;
 
-type Toast = ReturnType<typeof useToast>["toast"];
+type Toast = typeof notice;
 
 /** Opens a workspace path in the host's editor; off the host it says to copy the path. */
 export function openInEditor(
-	toast: Toast,
+	notice: Toast,
 	runId: string,
 	path: string,
 	at?: number,
 ) {
-	void orpc.runWorkspaces.openInEditor
-		.call({ id: runId, path, ...(at ? { line: at } : {}) })
+	void ownError(
+		"Its own toast names what failed",
+		orpc.runWorkspaces.openInEditor.call({
+			id: runId,
+			path,
+			...(at ? { line: at } : {}),
+		}),
+	)
 		.then((r) =>
 			r.opened
 				? null
-				: toast({
+				: notice({
 						title: "No editor opened",
 						description: "Set one under Settings, General.",
 					}),
 		)
 		.catch(() =>
-			toast({
+			notice({
 				title: "Opens only on the host",
 				description: "Copy the path to open it where you work.",
 			}),
@@ -652,7 +678,6 @@ function RepoDiff({
 	autoFile?: { current: AutoFile | null };
 }) {
 	const scoped = repo.scoped;
-	const { toast } = useToast();
 	const client = useQueryClient();
 	const patches = useMemo(
 		() => (repo.patch ? splitPatch(repo.patch) : []),
@@ -745,17 +770,17 @@ function RepoDiff({
 			openDiff: () => pick(p),
 			viewFile: () =>
 				onSearch({ ...search, path: `${prefix}${p}`, view: "file" }),
-			openEditor: () => openInEditor(toast, runId, at),
+			openEditor: () => openInEditor(notice, runId, at),
 			copyPath: () =>
-				void copyText(at).then((ok) => ok && toast({ title: "Path copied" })),
+				void copyText(at).then((ok) => ok && notice({ title: "Path copied" })),
 			attach: () =>
 				sendReference(threadId, {
 					kind: "file",
 					id: at,
 					label: p.split("/").pop() ?? p,
 				})
-					? toast({ title: "Attached to your message" })
-					: toast({ title: "Open the composer to attach" }),
+					? notice({ title: "Attached to your message" })
+					: notice({ title: "Open the composer to attach" }),
 			revert: () => undefined,
 			facts: { is: { tree: true } },
 		};

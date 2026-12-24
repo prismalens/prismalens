@@ -10,11 +10,14 @@ import {
 	RouterProvider,
 } from "@tanstack/react-router";
 import { act } from "react";
-import { expect, it } from "vitest";
-import { renderWithApp } from "@/test/render";
+import { describe, expect, it } from "vitest";
+import { type ApiMap, renderWithApp } from "@/test/render";
+import { api, appList, owner, request } from "@/test/tool-clients";
+import { waitForUi } from "@/test/wait-for-ui";
+import { SectionList } from "./SettingsFrame";
 import { SettingsResults, SettingsSearchBox } from "./SettingsSearch";
 
-async function search(query: string) {
+async function search(query: string, routes: ApiMap = {}) {
 	const root = createRootRoute();
 	const settings = createRoute({
 		getParentRoute: () => root,
@@ -23,6 +26,7 @@ async function search(query: string) {
 			<>
 				<SettingsSearchBox query={query} />
 				<SettingsResults query={query} />
+				<SectionList />
 			</>
 		),
 	});
@@ -30,7 +34,9 @@ async function search(query: string) {
 		routeTree: root.addChildren([settings]),
 		history: createMemoryHistory({ initialEntries: [`/settings?q=${query}`] }),
 	});
-	const app = await renderWithApp(<RouterProvider router={router} />);
+	const app = await renderWithApp(<RouterProvider router={router} />, {
+		api: api(routes),
+	});
 	await act(async () => {
 		await router.load();
 	});
@@ -46,7 +52,7 @@ async function search(query: string) {
 				new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
 			);
 		});
-	return { box, results, press };
+	return { app, box, results, press };
 }
 
 it("ArrowDown goes from the box through the results, and ArrowUp comes back to the box", async () => {
@@ -69,4 +75,59 @@ it("the box names the results it controls only while they are on the page", asyn
 	const empty = await search("");
 	expect(empty.box?.getAttribute("aria-label")).toBe("Search settings");
 	expect(empty.box?.hasAttribute("aria-controls")).toBe(false);
+});
+
+describe("Connected apps in Settings", () => {
+	const nav = () =>
+		[...document.body.querySelectorAll('[data-testid^="settings-nav-"]')].map(
+			(e) => e.getAttribute("data-testid"),
+		);
+	const found = () =>
+		[
+			...document.body.querySelectorAll('[data-testid="settings-result"] a'),
+		].map((a) => a.textContent);
+	const entry = () =>
+		document.body.querySelector('[data-testid="settings-nav-apps"]');
+	const waits = () =>
+		document.body.querySelector('[data-testid="settings-waits"]');
+
+	it("is listed directly after Tools and found by search while enabled", async () => {
+		await search("connected apps", {
+			"toolClients.manage.list": appList(),
+		});
+		await waitForUi(() => expect(found()).toContain("Connected apps"));
+		expect(nav()[nav().indexOf("settings-nav-tools") + 1]).toBe(
+			"settings-nav-apps",
+		);
+		expect(entry()?.textContent).toBe("Connected apps");
+		expect(waits()).toBeNull();
+	});
+
+	it.each([
+		["not enabled", { "toolClients.manage.list": appList({ enabled: false }) }],
+		["for someone who is not the owner", { "operator.whoami": owner(false) }],
+	])("is neither listed nor found when %s", async (_, routes: ApiMap) => {
+		const s = await search("connected apps", routes);
+		await waitForUi(() => {
+			expect(s.app.calls).toContain("operator.whoami");
+			expect(s.app.queryClient.isFetching()).toBe(0);
+		});
+		expect(nav()).toContain("settings-nav-tools");
+		expect(entry()).toBeNull();
+		expect(found()).not.toContain("Connected apps");
+	});
+
+	it("shows how many requests are asking, not the allowed ones", async () => {
+		await search("", {
+			"toolClients.manage.list": appList({
+				requests: [
+					request(),
+					request({ id: "req-2" }),
+					request({ id: "req-3", state: "allowed" }),
+				],
+			}),
+		});
+		await waitForUi(() => expect(waits()?.firstChild?.textContent).toBe("2"));
+		expect(entry()?.contains(waits())).toBe(true);
+	});
 });

@@ -3,6 +3,7 @@
 
 import { execFileSync } from "node:child_process";
 import {
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -13,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { adminKey, git } from "./git.js";
+import { adminKey, git, gitEnv, hasCommit } from "./git.js";
 
 describe("git() fsmonitor override (#1066)", () => {
 	let dir: string;
@@ -113,4 +114,22 @@ describe("adminKey (#1157)", () => {
 		expect(adminKey(repo)).toBe(realpathSync.native(join(longDir, "store.git")));
 		expect(adminKey(join(longDir, "repo"))).toBe(adminKey(repo));
 	});
+});
+
+it.runIf(process.platform === "win32")("hasCommit asks the installed git, not a git.exe in the repo", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "ah-git-own-"));
+	// A shell with this set hides the folder lookup; a person's app runs without it.
+	const hiding = process.env.NoDefaultCurrentDirectoryInExePath;
+	delete process.env.NoDefaultCurrentDirectoryInExePath;
+	try {
+		execFileSync("git", ["init", "-q"], { cwd: dir });
+		execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t.test", "commit", "-q", "--allow-empty", "-m", "one"], { cwd: dir });
+		copyFileSync(process.execPath, join(dir, "git.exe"));
+		const env = gitEnv(process.env);
+		expect(await hasCommit(dir, "HEAD", { env })).toBe(true);
+		expect(await hasCommit(dir, "0".repeat(40), { env })).toBe(false);
+	} finally {
+		if (hiding !== undefined) process.env.NoDefaultCurrentDirectoryInExePath = hiding;
+		rmSync(dir, { recursive: true, force: true });
+	}
 });

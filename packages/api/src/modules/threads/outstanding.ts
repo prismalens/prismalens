@@ -7,19 +7,30 @@ import { LIVE_SUB_STATES } from "./pr-subscriptions/ends.js";
 
 /**
  * Work a thread still owes: a live run, a pending wake whatever its due time, a cron
- * with a fire to come or waiting, a live PR watch, or an open ask (#1334 L2).
+ * with a fire to come or waiting, a live PR watch, a wait for another thread, or an open ask (#1334 L2). What a Stop or
+ * the person paused owes nothing until it is resumed.
  */
 export const OUTSTANDING: Prisma.InvestigationWhereInput[] = [
 	{ status: { in: [...LIVE_WORKFLOW_STATUSES] as string[] } },
-	{ wakes: { some: { state: "pending" } } },
+	{ wakes: { some: { state: "pending", stoppedAt: null } } },
+	{ commands: { some: { state: "running" } } },
 	{
 		cronJobs: {
 			some: {
-				OR: [{ nextAt: { not: null } }, { pendingSince: { not: null } }],
+				stoppedAt: null,
+				OR: [
+					{ nextAt: { not: null }, pausedAt: null },
+					{ pendingSince: { not: null } },
+				],
 			},
 		},
 	},
-	{ prSubscriptions: { some: { state: { in: [...LIVE_SUB_STATES] } } } },
+	{ treeWaits: { some: {} } },
+	{
+		prSubscriptions: {
+			some: { state: { in: [...LIVE_SUB_STATES] }, stoppedAt: null },
+		},
+	},
 	{
 		pendingActions: {
 			some: { state: { in: ["pending", "approved", "executing"] } },

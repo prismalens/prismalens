@@ -43,7 +43,7 @@ describe("SettingsService (#1066)", () => {
 		const tx = {
 			job: { count: vi.fn(async () => 0) },
 			investigation: { ...del(), count: vi.fn(async () => 0) },
-			prDelivery: del(), prOwnWrite: del(),
+			prDelivery: del(), prOwnWrite: del(), threadBatch: del(),
 			attachment: del(), connection: del(),
 			integration: del(), setting: del(),
 			agentInstance: { deleteMany: vi.fn(async () => { const count = rows.length; rows = []; return { count }; }) },
@@ -68,6 +68,7 @@ describe("SettingsService (#1066)", () => {
 			},
 			prDelivery: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			prOwnWrite: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+			threadBatch: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			attachment: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			connection: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			integration: { deleteMany: vi.fn(async () => ({ count: 0 })) },
@@ -105,6 +106,7 @@ describe("SettingsService (#1066)", () => {
 			job: { count: vi.fn(async () => 0) },
 			prDelivery: del(),
 			prOwnWrite: del(),
+			threadBatch: del(),
 			attachment: del(),
 		};
 		const prisma = {

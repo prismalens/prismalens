@@ -146,8 +146,11 @@ export const AgentLimitsSchema = /* @__PURE__ */ lazySchema(() =>
 		agent: z.string(),
 		/** Empty: the agent reports no windows over ACP. */
 		windows: z.array(UsageWindowSchema),
-		/** Why `windows` is empty: it reports them on a run, or not at all (#1171); null when not empty. */
-		empty: z.enum(["not-reported", "no-run-yet"]).nullable().optional(),
+		/** Why `windows` is empty: it reports them on a run, not at all (#1171), or not for an API key; null when not empty. */
+		empty: z
+			.enum(["not-reported", "no-run-yet", "api-key"])
+			.nullable()
+			.optional(),
 		/** When the shown limit read ran; null when none is shown (#1180). */
 		checkedAt: z.string().datetime().nullable().optional(),
 		/** A read that failed after the shown one, or with none shown. */

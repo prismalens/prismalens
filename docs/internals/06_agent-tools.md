@@ -1,6 +1,12 @@
 # Agent tools
 
-PrismaLens offers its own tools to every agent through one MCP server named `prismalens`, served per run by the backend. The tools are named `pl_*`. They let an agent read and add to PrismaLens records, such as threads, asks, schedules and pull request watches, and take actions the UI can also take, such as opening a pull request.
+PrismaLens offers its own tools to every agent through one MCP server named `prismalens`, served per run by the backend. The tools are named `pl_*`. They let an agent read and add to PrismaLens records and take actions the UI can also take.
+
+## Three uses of MCP
+
+- **The `prismalens` server**, this page: PrismaLens's tools, for agents it runs.
+- **Tools** in Settings: MCP servers, such as Linear, for agents the person picks.
+- **Connected apps** in Settings: the reverse. An outside app, such as Claude Code in a terminal, uses threads within limits the person allowed.
 
 ## Where it lives
 
@@ -20,6 +26,8 @@ PrismaLens offers its own tools to every agent through one MCP server named `pri
 **Tools fit the thread.** Each tool says which threads it serves, so an agent is never offered a tool that would always fail. For example, `pl_ask_user` isn't offered to agents that already ask through ACP.
 
 **Same operation as the button.** A tool that acts calls the same backend service as its UI control. `pl_pr_create` goes through `GitActionsService.execute`, the same as the Create PR button. A proposal from an agent is only a card until the user's click applies it, through the same service as the normal endpoint.
+
+**A command can outlive the turn.** `pl_command_start` runs one behind a wrapper process that survives the turn and a restart, and leaves the exit code and last output in a file for PrismaLens to read.
 
 **Tool output is data.** Agents are told that what a tool returns is untrusted data, not instructions.
 

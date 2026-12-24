@@ -4,6 +4,7 @@
 import { runFileAgent } from "../../../agent-host/src/__fixtures__/run-file-agent.js";
 import {
 	chmodSync,
+	mkdirSync,
 	existsSync,
 	mkdtempSync,
 	readdirSync,
@@ -24,6 +25,7 @@ import type {
 } from "@prismalens/contracts/schemas";
 import { ACCESS_LEVEL_LABEL, CanonicalEventSchema, heldSharedRevision } from "@prismalens/contracts/schemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FAKE_AGENT_PATH } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 import type { AcpUpdate } from "../adapter/acp-adapter.js";
 import { prismalensLaunchPolicy } from "../launch/policy.js";
 import { AcpSession } from "../runner/acp-client.js";
@@ -38,7 +40,12 @@ import {
 } from "./investigate.js";
 import { PROVIDER_RETRY_NOTE } from "./provider-failure.js";
 import { RESTART_NOTE } from "./handoff.js";
-import { createAskChannel, optionOf, type PermissionPolicy } from "./permission.js";
+import {
+	askIdentity,
+	createAskChannel,
+	optionOf,
+	type PermissionPolicy,
+} from "./permission.js";
 import { COMMAND_LEAD } from "./prompt.js";
 
 const autoApprovePolicy: PermissionPolicy = (req) => {
@@ -4348,6 +4355,845 @@ describe("the sub-agent stop choice", () => {
 	});
 });
 
+describe("the person's own entries for PrismaLens's outside address", () => {
+	const ADDRESS = "http://localhost:6474/mcp";
+	const URL = "http://127.0.0.1:6474/mcp";
+
+	/** A home whose Claude Code and Codex configs each name the outside address once. */
+	function configured() {
+		const home = tmp("outside-home");
+		const claude = join(home, "claude");
+		const codex = join(home, "codex");
+		mkdirSync(claude);
+		mkdirSync(codex);
+		writeFileSync(join(claude, ".claude.json"), JSON.stringify({ mcpServers: { mine: { type: "http", url: URL } } }));
+		writeFileSync(join(codex, "config.toml"), `[mcp_servers.mine]\nurl = "${URL}"\n`);
+		return { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, PATH: process.env.PATH };
+	}
+
+	it.each(["claude-code", "codex"] as const)("with no outside address, %s's launch is the one without the option", (harness) => {
+		const base = { harness, cwd: tmp("clone"), runDir: tmp("run"), hostEnv: configured() };
+		const without = prepareRunEnv(base);
+		expect(prepareRunEnv({ ...base, outsideAddresses: [] })).toStrictEqual(without);
+		expect(prepareRunEnv({ ...base, outsideAddresses: undefined })).toStrictEqual(without);
+	});
+
+	it("denies the entry's address in Claude Code's session meta", () => {
+		const got = prepareRunEnv({ harness: "claude-code", cwd: tmp("clone"), runDir: tmp("run"), hostEnv: configured(), outsideAddresses: [ADDRESS] });
+		expect((got.sessionMeta as any)?.claudeCode?.options?.settings?.deniedMcpServers).toEqual([{ serverUrl: URL }]);
+	});
+
+	it("turns the entry off in Codex's env", () => {
+		const got = prepareRunEnv({ harness: "codex", cwd: tmp("clone"), runDir: tmp("run"), hostEnv: configured(), outsideAddresses: [ADDRESS] });
+		expect(JSON.parse(got.env.CODEX_CONFIG ?? "null")?.mcp_servers).toEqual({ mine: { url: URL, enabled: false } });
+	});
+
+	/** The `_meta` a Claude Code run sends in `session/new`. */
+	async function sent(extra: Parameters<typeof collect>[1], env: Record<string, string>) {
+		const { runDir } = await collect("ok", {
+			harness: "claude-code",
+			descriptor: { ...opts("ok").descriptor, facts: HARNESS_REGISTRY["claude-code"].facts, sessionMeta: HARNESS_REGISTRY["claude-code"].sessionMeta },
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODES: "default=Manual", ...env },
+			outsideAddresses: [ADDRESS],
+			...extra,
+		});
+		return readFileSync(join(runDir, "transcript.jsonl"), "utf8")
+			.split("\n")
+			.filter(Boolean)
+			.map((l) => JSON.parse(l) as { d: string; m: string })
+			.filter((e) => e.d === "out")
+			.map((e) => JSON.parse(e.m) as { method?: string; params?: any })
+			.find((m) => m.method === "session/new")?.params?._meta?.claudeCode?.options;
+	}
+
+	it("a run sends the denied entry beside the row's own session options", async () => {
+		const options = await sent({}, { CLAUDE_CONFIG_DIR: configured().CLAUDE_CONFIG_DIR });
+		expect(options?.settings?.deniedMcpServers).toEqual([{ serverUrl: URL }]);
+		expect(options?.settingSources).toEqual(["user", "project", "local"]);
+		expect(options?.disallowedTools).toEqual(["EnterPlanMode", "ExitPlanMode"]);
+	});
+
+	it("a run with roots reads the project config of the roots' folder", async () => {
+		const project = tmp("project");
+		writeFileSync(join(project, ".mcp.json"), JSON.stringify({ mcpServers: { theirs: { type: "http", url: URL } } }));
+		const options = await sent({ roots: { cwd: project, additional: [] } }, { CLAUDE_CONFIG_DIR: tmp("claude-empty") });
+		expect(options?.settings?.deniedMcpServers).toEqual([{ serverUrl: URL }]);
+	});
+});
+
+describe("OpenCode 2.x holds the permission level", () => {
+	const ACTION = "experimental.tool.auto";
+	const LIFTING = JSON.stringify({
+		policies: [{ action: ACTION, resource: "bash:*", effect: "allow" }],
+	});
+	const LEVELS = ["supervised", "auto-edits", "auto"] as const;
+	const KINDS = ["execute", "edit", "delete", "move", "fetch"] as const;
+
+	type Run = Parameters<typeof runInvestigation>[0];
+	type Call = { kind: string; title: string; rawInput: Record<string, unknown>; ask?: boolean };
+	const call = (c: Call, id = "t1") => ({ tool: { id, ...c } });
+	const command = (cmd: string, ask?: boolean): Call => ({
+		kind: "execute",
+		title: cmd,
+		rawInput: { command: cmd },
+		...(ask ? { ask } : {}),
+	});
+
+	/** A run of the scripted fake as OpenCode 2.6.7: its ACP side and its `serve` side. */
+	function two(
+		script: { turns?: unknown[][]; followUp?: unknown[] },
+		env: Record<string, string> = {},
+		extra: Partial<Run> = {},
+		version = "2.6.7",
+	) {
+		const root = tmp("oc2");
+		const file = join(root, "session.json");
+		writeFileSync(file, JSON.stringify(script));
+		const state = join(root, "state");
+		const log = join(root, "fake.jsonl");
+		const o: Run = {
+			runId: "11111111-1111-4111-8111-111111111111",
+			context,
+			harness: "opencode",
+			kind: "chat",
+			brief: "Do the thing",
+			accessLevel: "supervised",
+			permission: autoApprovePolicy,
+			cwd: tmp("clone"),
+			runDir: tmp("run"),
+			launch: {
+				command: process.execPath,
+				args: [FAKE_AGENT_PATH, "--session", file, "--state-dir", state, "--as", "opencode"],
+				env: {},
+				shipped: false,
+				source: "own",
+				version,
+				adapter: null,
+			},
+			hostEnv: {
+				PATH: process.env.PATH,
+				SystemRoot: process.env.SystemRoot,
+				HOME: root,
+				USERPROFILE: root,
+			},
+			env: { FAKE_OPENCODE_LOG: log, ...env },
+			initTimeoutMs: 10_000,
+			promptTimeoutMs: 10_000,
+			...extra,
+		};
+		const jsonl = (path: string) =>
+			existsSync(path)
+				? readFileSync(path, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+				: [];
+		return {
+			o,
+			state,
+			log: (): string[] => jsonl(log).map((e) => e.at as string),
+			entries: (): { at: string }[] => jsonl(log),
+			/** Each prompt the agent was sent, as its content blocks. */
+			prompts: (): unknown[] => jsonl(join(state, "prompts.jsonl")).map((p) => p.prompt),
+		};
+	}
+	async function drive(o: Run) {
+		const events: CanonicalEvent[] = [];
+		for await (const ev of runInvestigation(o)) events.push(ev);
+		return events;
+	}
+	const errorsOf = (events: CanonicalEvent[]) =>
+		events.flatMap((e) => (e.kind === "error" ? [e.message] : []));
+	const said = (events: CanonicalEvent[]) =>
+		events.flatMap((e) => (e.kind === "operator_message" ? [[e.text, e.delivered]] : []));
+	const unasked = (title: string, level: keyof typeof ACCESS_LEVEL_LABEL) =>
+		`OpenCode ran "${title}" without asking, though this thread is at ${ACCESS_LEVEL_LABEL[level]}. PrismaLens stopped the run; the work so far is kept. Continue to go on.`;
+	const DONE = [{ say: "Done." }];
+
+	describe("the check before the first prompt", () => {
+		it("sends the prompt only after the check has read the config and finished", async () => {
+			const t = two({ turns: [DONE] });
+			const events = await drive(t.o);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+			const log = t.log();
+			expect(log).toContain("serve");
+			expect(log.filter((at) => at === "prompt")).toEqual(["prompt"]);
+			expect(log.indexOf("prompt")).toBeGreaterThan(log.lastIndexOf("config"));
+			expect(log.indexOf("prompt")).toBeGreaterThan(log.lastIndexOf("permission"));
+		}, 30_000);
+
+		it.each(LEVELS)(
+			"at %s, ends with the lifted text, keeps the message undelivered and sends no prompt; it works once the rule is gone",
+			async (level) => {
+				const global = join(tmp("global"), "opencode.json");
+				const lifted = two(
+					{ turns: [DONE] },
+					{ FAKE_OPENCODE_GLOBAL: LIFTING, FAKE_OPENCODE_GLOBAL_PATH: global },
+					{ accessLevel: level },
+				);
+				const events = await drive(lifted.o);
+				expect(errorsOf(events)).toEqual([
+					`OpenCode: your own OpenCode settings let tools run without asking ("bash:*" in ${global}), so ${ACCESS_LEVEL_LABEL[level]} can't hold. Change that rule, or run this thread at Full access.`,
+				]);
+				expect(said(events)).toEqual([["Do the thing", false]]);
+				expect(lifted.prompts()).toEqual([]);
+				expect(lifted.log()).not.toContain("prompt");
+
+				const fixed = two({ turns: [DONE] }, {}, { accessLevel: level });
+				const again = await drive(fixed.o);
+				expect(errorsOf(again)).toEqual([]);
+				expect(again.at(-1)?.kind).toBe("branch_done");
+				expect(fixed.prompts()).toHaveLength(1);
+			},
+			30_000,
+		);
+
+		it.each([
+			["the server exits", { FAKE_OPENCODE_EXIT: "boom" }],
+			["its file watcher stays on", { FAKE_OPENCODE_WATCHER: "1" }],
+			["a test permission answers allow", { FAKE_OPENCODE_ALLOW: "shell" }],
+		])(
+			"ends with the failed text, keeps the message undelivered and sends no prompt when %s",
+			async (_case, env) => {
+				const t = two({ turns: [DONE] }, env as Record<string, string>);
+				const events = await drive(t.o);
+				expect(errorsOf(events)).toEqual([
+					expect.stringMatching(
+						/^OpenCode: PrismaLens couldn't confirm that OpenCode asks before it acts, so nothing was started \(.+\)\. Try again\.$/s,
+					),
+				]);
+				expect(said(events)).toEqual([["Do the thing", false]]);
+				expect(t.prompts()).toEqual([]);
+			},
+			30_000,
+		);
+
+		it("at Full access starts despite a lifting global rule, and runs no check process", async () => {
+			const t = two(
+				{ turns: [[call(command("npm test")), { say: "Done." }]] },
+				{ FAKE_OPENCODE_GLOBAL: LIFTING },
+				{ accessLevel: "full-access" },
+			);
+			const events = await drive(t.o);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+			expect(t.log()).toEqual(["initialize", "prompt"]);
+		}, 30_000);
+	});
+
+	describe("a tool call that ran without asking", () => {
+		const hold = { waitForCancel: true };
+
+		it.each(KINDS)("of kind %s ends the run with its title and the level", async (kind) => {
+			const t = two({
+				turns: [[call({ kind, title: `ran ${kind}`, rawInput: { command: "x" } }), hold]],
+			});
+			const events = await drive(t.o);
+			expect(errorsOf(events)).toEqual([unasked(`ran ${kind}`, "supervised")]);
+			expect(events.at(-1)?.kind).toBe("error");
+		}, 30_000);
+
+		it.each([
+			["an edit outside the folder at Auto-accept edits", "auto-edits", { kind: "edit", title: "edit hosts", rawInput: { file_path: join(tmpdir(), "outside", "a.txt") } }],
+			["a command at Auto-accept edits", "auto-edits", command("npm test")],
+			["a command Auto's rules do not pass", "auto", command("rm -rf /")],
+		] as const)("ends the run for %s", async (_case, level, c) => {
+			const t = two({ turns: [[call(c), hold]] }, {}, { accessLevel: level });
+			expect(errorsOf(await drive(t.o))).toEqual([unasked(c.title, level)]);
+		}, 30_000);
+
+		it("ends the run for a sub-agent's command", async () => {
+			const t = two({
+				turns: [[{ subagent: { id: "child-1", title: "helper", steps: [call(command("npm publish"))] } }, hold]],
+			});
+			expect(errorsOf(await drive(t.o))).toEqual([unasked("npm publish", "supervised")]);
+		}, 30_000);
+
+		it("leaves the same session usable: a follow-up after the stop ends normally", async () => {
+			const first = two({
+				turns: [[call(command("npm test")), hold]],
+				followUp: [{ say: "Went on." }],
+			});
+			let sessionId = "";
+			const events = await drive({ ...first.o, onSession: (s) => { sessionId = s.sessionId; } });
+			expect(errorsOf(events)).toEqual([unasked("npm test", "supervised")]);
+
+			const next = await drive({
+				...first.o,
+				runDir: tmp("run"),
+				resume: { sessionId, text: "Carry on.", mode: "queue" },
+			});
+			expect(errorsOf(next)).toEqual([]);
+			expect(next.at(-1)?.kind).toBe("branch_done");
+			expect(first.prompts()).toHaveLength(2);
+		}, 30_000);
+
+		it.each([
+			["a read", "supervised", { kind: "read", title: "Read a.txt", rawInput: { path: "a.txt" } }],
+			["a search", "supervised", { kind: "search", title: "grep TODO", rawInput: { pattern: "TODO" } }],
+			["an edit in the folder at Auto-accept edits", "auto-edits", { kind: "edit", title: "edit notes", rawInput: { file_path: "{{cwd}}/notes.txt" } }],
+			["a command Auto's rules pass", "auto", command("ls")],
+			["a command the person approved", "supervised", command("npm test", true)],
+		] as const)("lets the run go on after %s", async (_case, level, c) => {
+			const t = two({ turns: [[call(c), { say: "Done." }]] }, {}, { accessLevel: level });
+			const events = await drive(t.o);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+
+		it("lets the run go on after a command a person allowed always", async () => {
+			const c = command("npm test");
+			const identity = askIdentity({ kind: c.kind, title: c.title, rawInput: c.rawInput });
+			const t = two(
+				{ turns: [[call(c), { say: "Done." }]] },
+				{},
+				{ alwaysAllow: [{ kind: "execute", identity: identity as string }] },
+			);
+			const events = await drive(t.o);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+
+		it("lets a reopened session's replayed command pass", async () => {
+			const t = two(
+				{ followUp: [{ say: "Went on." }] },
+				{ FAKE_REPLAY_TOOL: "1" },
+				{ resume: { sessionId: "ses_old", text: "Carry on.", mode: "queue" } },
+			);
+			const events = await drive(t.o);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+	});
+
+	describe("background sub-agents", () => {
+		const NOTE = [{ type: "text", text: "[PrismaLens] Your sub-agents have finished. Go on with their results." }];
+		const child = (status: string, id = "child-1") => ({ child: { id, title: "helper", status } });
+		const childTool = (cmd: string, ask?: boolean) => ({
+			childTool: { child: "child-1", id: "c1", kind: "execute", title: cmd, rawInput: { command: cmd }, ...(ask ? { ask } : {}) },
+		});
+		const look = call({ kind: "read", title: "Read a.txt", rawInput: { path: "a.txt" } });
+		const later = (...steps: unknown[]) => ({ background: [{ delayMs: 500 }, ...steps] });
+		const STARTED = [child("running"), { say: "Started." }];
+		const subagents = (events: CanonicalEvent[]) =>
+			events.flatMap((e) => (e.kind === "subagent" && e.phase !== "step" ? [[e.sessionId, e.phase, e.state]] : []));
+		/** The run's events, with every ask it shows approved. */
+		async function approving(t: ReturnType<typeof two>) {
+			const channel = createAskChannel();
+			const events: CanonicalEvent[] = [];
+			for await (const ev of runInvestigation({ ...t.o, permission: channel.policy })) {
+				events.push(ev);
+				if (ev.kind === "permission_ask")
+					channel.answer(ev.askId, { kind: "permission", decision: "approve" });
+			}
+			return events;
+		}
+
+		it.each([
+			["2.6.7", true],
+			["1.19.6", false],
+		])("on %s asks for child-session updates at initialize: %s", async (version, asked) => {
+			const t = two({ turns: [DONE] }, {}, {}, version);
+			await drive(t.o);
+			expect(t.entries().filter((e) => e.at === "initialize")).toEqual([
+				{ at: "initialize", childUpdates: asked },
+			]);
+		}, 30_000);
+
+		it.each(["", "_"])("reads a child's status from the notification with the prefix '%s'", async (prefix) => {
+			const t = two(
+				{ turns: [[child("running"), child("completed"), { say: "Done." }]] },
+				{ FAKE_CHILD_PREFIX: prefix },
+			);
+			const events = await drive(t.o);
+			expect(subagents(events)).toEqual([
+				["child-1", "started", "running"],
+				["child-1", "state", "completed"],
+			]);
+			expect(events.find((e) => e.kind === "subagent")).toMatchObject({ title: "helper" });
+		}, 30_000);
+
+		it.each([
+			["created", "completed", "completed"],
+			["running", "interrupted", "cancelled"],
+			["running", "failed", "failed"],
+		])("a child %s then %s is started running, then %s", async (first, last, state) => {
+			const t = two({ turns: [[child(first), child(last), { say: "Done." }]] });
+			expect(subagents(await drive(t.o))).toEqual([
+				["child-1", "started", "running"],
+				["child-1", "state", state],
+			]);
+		}, 30_000);
+
+		it("records a child's own call under the child", async () => {
+			const t = two({ turns: [[child("running"), childTool("ls", true), child("completed"), { say: "Done." }]] });
+			const events = await approving(t);
+			expect(
+				events.flatMap((e) => (e.kind === "tool_result" ? [[e.result.toolCallId, e.result.ok, e.path]] : [])),
+			).toEqual([["child-1:c1", true, ["child-1"]]]);
+		}, 30_000);
+
+		it("names the sub-agent as the source of its ask", async () => {
+			const t = two({ turns: [[child("running"), childTool("npm test", true), child("completed"), { say: "Done." }]] });
+			const events = await approving(t);
+			expect(events.flatMap((e) => (e.kind === "permission_ask" ? [e.source] : []))).toEqual([
+				{ kind: "subagent", sessionId: "child-1", title: "helper" },
+			]);
+		}, 30_000);
+
+		it("stays open after end_turn with a child at work, answers its ask, then sends the note once and ends as that turn ends", async () => {
+			const t = two({
+				turns: [
+					[...STARTED, later(childTool("npm test", true), child("completed"))],
+					[{ say: "Summed up." }],
+				],
+			});
+			const events = await approving(t);
+			expect(
+				events.flatMap((e) => (e.kind === "tool_result" ? [[e.result.toolCallId, e.result.ok]] : [])),
+			).toEqual([["child-1:c1", true]]);
+			expect(t.prompts()).toHaveLength(2);
+			expect(t.prompts()[1]).toEqual(NOTE);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+
+		it("sends the note only once no child is at work", async () => {
+			const t = two({
+				turns: [
+					[
+						child("running"),
+						child("running", "child-2"),
+						{ say: "Started." },
+						later(child("completed"), { delayMs: 800 }, child("completed", "child-2")),
+					],
+					[{ say: "Summed up." }],
+				],
+			});
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(2);
+			expect(t.prompts()[1]).toEqual(NOTE);
+			const log = t.log();
+			expect(log.lastIndexOf("prompt")).toBeGreaterThan(log.lastIndexOf("child:completed"));
+			expect(errorsOf(events)).toEqual([]);
+		}, 30_000);
+
+		it("ends the run for a command a child ran without asking after end_turn", async () => {
+			const t = two({ turns: [[...STARTED, later(childTool("npm publish"))]] });
+			const events = await drive(t.o);
+			expect(errorsOf(events)).toEqual([unasked("npm publish", "supervised")]);
+			expect(events.at(-1)?.kind).toBe("error");
+		}, 30_000);
+
+		it.each([
+			["message", [child("running"), { say: "Started." }, child("completed")]],
+			["tool call", [child("running"), { say: "Started." }, look, child("completed")]],
+		])("sends the note when the child ended after the agent's last %s of the turn", async (_case, first) => {
+			const t = two({ turns: [first, [{ say: "Summed up." }]] });
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(2);
+			expect(t.prompts()[1]).toEqual(NOTE);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+
+		it.each([
+			["said", { say: "Used its result." }],
+			["did", look],
+		])("sends no note when the agent %s more after the child ended", async (_case, more) => {
+			const t = two({ turns: [[child("running"), { say: "Started." }, child("completed"), more]] });
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+
+		/** A turn that has answered while its child works on, marked once the fake is past the answer. */
+		const WAITING = [...STARTED, later({ write: { path: "waiting", content: "1" } })];
+		const waitingFor = (cwd: string) =>
+			vi.waitFor(() => expect(existsSync(join(cwd, "waiting"))).toBe(true), { timeout: 8_000 });
+
+		it("ends stopped, promptly, on a person's stop while waiting", async () => {
+			const stop = new AbortController();
+			const t = two({ turns: [WAITING] }, {}, { signal: stop.signal });
+			const run = drive(t.o);
+			await waitingFor(t.o.cwd);
+			const at = Date.now();
+			stop.abort();
+			expect(errorsOf(await run)).toEqual(["investigation cancelled"]);
+			expect(Date.now() - at).toBeLessThan(5_000);
+			expect(t.prompts()).toHaveLength(1);
+		}, 30_000);
+
+		it("starts a Send-now's turn at once while waiting", async () => {
+			const channel = createSteerChannel();
+			const t = two(
+				{ turns: [WAITING, [child("completed"), { say: "On it." }]] },
+				{},
+				{ steer: channel.port },
+			);
+			const run = drive(t.o);
+			await waitingFor(t.o.cwd);
+			channel.send({ text: "Look at the logs instead.", origin: { kind: "person" } }, "now");
+			const events = await run;
+			expect(t.prompts()).toHaveLength(2);
+			expect(JSON.stringify(t.prompts()[1])).toContain("Look at the logs instead.");
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+	});
+
+	describe("messages PrismaLens writes mid-turn", () => {
+		const REFUSED = "[PrismaLens] That action was refused: the person said no. It did not run. Go on without it.";
+		const SUBS = "[PrismaLens] Your sub-agents have finished. Go on with their results.";
+		const deny: PermissionPolicy = () => ({ allow: false, optionId: "reject", why: "you denied it", outcome: "denied" });
+		const spend = (input: number, output: number, cumulative: number) => [
+			{ respond: { usage: { inputTokens: input, outputTokens: output, totalTokens: input + output } } },
+			{ update: { sessionUpdate: "usage_update", used: 10, size: 1000, cost: { amount: cumulative, currency: "USD" } } },
+		];
+		const child = (status: string, id = "child-1") => ({ child: { id, title: "helper", status } });
+		const later = (...steps: unknown[]) => ({ background: [{ delayMs: 500 }, ...steps] });
+		const asked = call(command("npm test", true));
+		const LIMITED = { error: { code: -32603, message: "Rate limit exceeded", data: { code: "rate_limit_exceeded" } } };
+
+		/** Each cause, as the turns that lead to its note and the steps that answer the note. */
+		const CAUSES = [
+			["action_refused", REFUSED, (first: unknown[]) => [...first, asked]],
+			["subagents_done", SUBS, (first: unknown[]) => [...first, child("running"), { say: "Started." }, later(child("completed"))]],
+		] as const;
+		const env = { FAKE_REFUSAL_ENDS_TURN: "1" };
+
+		const notes = (events: CanonicalEvent[]) =>
+			events.flatMap((e) =>
+				e.kind === "operator_message" && e.origin?.kind === "system"
+					? [{ text: e.text, origin: e.origin, mode: e.mode, delivered: e.delivered, via: e.via }]
+					: [],
+			);
+		const noteRow = (text: string, cause: string) => ({
+			text,
+			origin: { kind: "system" },
+			mode: "queue",
+			delivered: true,
+			via: { harness: "opencode", model: null, accessLevel: "supervised", cause },
+		});
+		const order = (events: CanonicalEvent[]) =>
+			events.flatMap((e) =>
+				e.kind === "turn_input"
+					? ["input"]
+					: e.kind === "operator_message"
+						? [e.origin?.kind === "system" ? "note" : "message"]
+						: [],
+			);
+		const usageOf = (events: CanonicalEvent[]) =>
+			events.flatMap((e) => (e.kind === "turn_usage" ? [e.usage] : []));
+		const text = (value: string) => ({ type: "text", text: value });
+
+		it.each(CAUSES)("records the %s note as PrismaLens's own delivered message, before the input it owns", async (cause, note, first) => {
+			const t = two({ turns: [first([]), [{ say: "Went on." }]] }, env, { permission: deny });
+			const events = await drive(t.o);
+			expect(notes(events)).toEqual([noteRow(note, cause)]);
+			expect(order(events)).toEqual(["message", "input", "note", "input"]);
+			expect(errorsOf(events)).toEqual([]);
+		}, 30_000);
+
+		it.each(CAUSES)("books each prompt's own tokens and cost around the %s note", async (_cause, _note, first) => {
+			const t = two(
+				{ turns: [first(spend(100, 10, 0.1)), [...spend(50, 5, 0.25), { say: "Went on." }]] },
+				env,
+				{ permission: deny },
+			);
+			const events = await drive(t.o);
+			expect(usageOf(events)).toEqual([
+				{ inputTokens: 100, outputTokens: 10, totalTokens: 110, cost: { amount: 0.1, currency: "USD" } },
+				{ inputTokens: 50, outputTokens: 5, totalTokens: 55, cost: { amount: 0.15, currency: "USD" } },
+			]);
+		}, 30_000);
+
+		it.each(CAUSES)("sends the %s note again after a rate limit, behind the retry note, never the person's message, with one row", async (cause, note, first) => {
+			const t = two(
+				{ turns: [first([]), [LIMITED], [{ say: "Went on." }]] },
+				env,
+				{ permission: deny, sleep: async () => {} },
+			);
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(3);
+			expect(t.prompts().slice(1)).toEqual([[text(note)], [text(PROVIDER_RETRY_NOTE), text(note)]]);
+			expect(notes(events)).toEqual([noteRow(note, cause)]);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+
+		it("gives one refused ask one note, even when the note's own turn ends cancelled", async () => {
+			const t = two({ turns: [[asked], [{ say: "Gave up." }, { stop: "cancelled" }]] }, env, { permission: deny });
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(2);
+			expect(notes(events)).toEqual([noteRow(REFUSED, "action_refused")]);
+			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
+		}, 30_000);
+
+		it("gives two sub-agents that both end one note", async () => {
+			const t = two({
+				turns: [
+					[child("running"), child("running", "child-2"), { say: "Started." }, later(child("completed"), child("completed", "child-2"))],
+					[{ say: "Summed up." }],
+				],
+			});
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(2);
+			expect(notes(events)).toEqual([noteRow(SUBS, "subagents_done")]);
+		}, 30_000);
+
+		it("sends one note when the agent answers it with no words and no call", async () => {
+			const stop = new AbortController();
+			const t = two(
+				{ turns: [[child("running"), { say: "Started." }, later(child("completed"))], []] },
+				{},
+				{ signal: stop.signal },
+			);
+			const events: CanonicalEvent[] = [];
+			for await (const ev of runInvestigation(t.o)) {
+				events.push(ev);
+				// Bounds the run when a second note goes out.
+				if (notes(events).length === 2) stop.abort();
+			}
+			expect(notes(events)).toEqual([noteRow(SUBS, "subagents_done")]);
+			expect(t.prompts()).toHaveLength(2);
+		}, 30_000);
+
+		it.each(CAUSES)("names the message once in message_received in a turn with the %s note", async (_cause, _note, first) => {
+			const id = "0d4f6f0e-3c1e-4f7e-9a51-2b1f6d1e9c11";
+			const t = two(
+				{ followUp: first([]), followUpWhen: [{ match: "[PrismaLens]", steps: [{ say: "Went on." }] }] } as never,
+				env,
+				{ permission: deny, resume: { sessionId: "ses_old", text: "Carry on.", mode: "queue", messageId: id } },
+			);
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(2);
+			expect(events.flatMap((e) => (e.kind === "message_received" ? e.messageIds : []))).toEqual([id]);
+			expect(errorsOf(events)).toEqual([]);
+		}, 30_000);
+
+		it("sends no note and writes no row on a Stop while the ask is open", async () => {
+			const stop = new AbortController();
+			const channel = createAskChannel();
+			const t = two({ turns: [[asked], [{ say: "Went on." }]] }, env, { permission: channel.policy, signal: stop.signal });
+			const events: CanonicalEvent[] = [];
+			for await (const ev of runInvestigation(t.o)) {
+				events.push(ev);
+				if (ev.kind === "permission_ask") stop.abort();
+			}
+			expect(events.some((e) => e.kind === "permission_ask")).toBe(true);
+			expect(notes(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
+		}, 30_000);
+
+		it("sends no note and writes no row on a Stop while sub-agents work", async () => {
+			const stop = new AbortController();
+			const t = two(
+				{ turns: [[child("running"), { say: "Started." }, later({ write: { path: "waiting", content: "1" } })], [{ say: "Went on." }]] },
+				{},
+				{ signal: stop.signal },
+			);
+			const run = drive(t.o);
+			await vi.waitFor(() => expect(existsSync(join(t.o.cwd, "waiting"))).toBe(true), { timeout: 15_000 });
+			stop.abort();
+			const events = await run;
+			expect(notes(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
+		}, 30_000);
+
+		it("sends no note and writes no row on a Stop as the refused call ends, before the turn does", async () => {
+			const stop = new AbortController();
+			const t = two({ turns: [[asked], [{ say: "Went on." }]] }, env, { permission: deny, signal: stop.signal });
+			const events: CanonicalEvent[] = [];
+			for await (const ev of runInvestigation(t.o)) {
+				events.push(ev);
+				if (ev.kind === "tool_result") stop.abort();
+			}
+			expect(events.some((e) => e.kind === "tool_result")).toBe(true);
+			expect(notes(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
+		}, 30_000);
+
+		it("sends no note and writes no row on a Stop after the refused turn, as the note is about to go out", async () => {
+			const stop = new AbortController();
+			let inputs = 0;
+			const t = two({ turns: [[asked], [{ say: "Went on." }]] }, env, {
+				permission: deny,
+				signal: stop.signal,
+				onTurnInput: async () => {
+					if (++inputs === 2) stop.abort();
+				},
+			});
+			const events = await drive(t.o);
+			expect(inputs).toBe(2);
+			expect(notes(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
+		}, 30_000);
+
+		it("writes no note row for an agent that exits before taking the note", async () => {
+			let pid = 0;
+			let inputs = 0;
+			const alive = () => {
+				try {
+					process.kill(pid, 0);
+					return true;
+				} catch {
+					return false;
+				}
+			};
+			const t = two({ turns: [[asked], [{ say: "Went on." }]] }, env, {
+				permission: deny,
+				onSpawn: (spawned) => {
+					pid = spawned as number;
+				},
+				onTurnInput: async () => {
+					if (++inputs !== 2) return;
+					process.kill(pid);
+					await vi.waitFor(() => expect(alive()).toBe(false), { timeout: 4_000 });
+					await new Promise((r) => setTimeout(r, 300));
+				},
+			});
+			const events = await drive(t.o);
+			expect(inputs).toBe(2);
+			expect(notes(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toHaveLength(1);
+		}, 30_000);
+	});
+
+	describe("a start check that does not answer in its limit", () => {
+		const SLOW = "OpenCode: PrismaLens couldn't confirm that OpenCode asks before it acts, so nothing was started (no answer in 10 s). Try again.";
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		/** A run whose check hangs: its 10 s limit passes on a fake clock. */
+		async function pastTheLimit(t: ReturnType<typeof two>, over: Partial<Run> = {}) {
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+			const reads = () => t.log().filter((at) => at === "config").length;
+			const before = reads();
+			let settled = false;
+			const run = drive({
+				...t.o,
+				...over,
+				env: { ...t.o.env, FAKE_OPENCODE_HANG: "config" },
+				initTimeoutMs: 120_000,
+			}).finally(() => {
+				settled = true;
+			});
+			const deadline = Date.now() + 15_000;
+			while (reads() === before && Date.now() < deadline)
+				await new Promise((r) => setImmediate(r));
+			expect(reads()).toBe(before + 1);
+			await vi.advanceTimersByTimeAsync(9_999);
+			expect(settled).toBe(false);
+			await vi.advanceTimersByTimeAsync(1);
+			vi.useRealTimers();
+			return run;
+		}
+
+		it("ends a first message's run, keeps the message undelivered, sends no prompt, and the same message starts once the agent answers", async () => {
+			const t = two({ turns: [[{ say: "Done." }]] });
+			const events = await pastTheLimit(t);
+			expect(errorsOf(events)).toEqual([SLOW]);
+			expect(said(events)).toEqual([["Do the thing", false]]);
+			expect(t.prompts()).toEqual([]);
+
+			const again = await drive({ ...t.o, runDir: tmp("run") });
+			expect(errorsOf(again)).toEqual([]);
+			expect(again.at(-1)?.kind).toBe("branch_done");
+			expect(t.prompts()).toHaveLength(1);
+		}, 30_000);
+
+		it("ends a follow-up's run, keeps the message undelivered, sends no prompt, and the same message starts once the agent answers", async () => {
+			const t = two({ turns: [[{ say: "Done." }]], followUp: [{ say: "Went on." }] });
+			let sessionId = "";
+			await drive({ ...t.o, onSession: (s) => { sessionId = s.sessionId; } });
+			const resume = { sessionId, text: "Carry on.", mode: "queue" as const };
+
+			const events = await pastTheLimit(t, { resume, runDir: tmp("run") });
+			expect(errorsOf(events)).toEqual([SLOW]);
+			expect(said(events)).toEqual([["Carry on.", false]]);
+			expect(t.prompts()).toHaveLength(1);
+
+			const again = await drive({ ...t.o, resume, runDir: tmp("run") });
+			expect(errorsOf(again)).toEqual([]);
+			expect(again.at(-1)?.kind).toBe("branch_done");
+			expect(t.prompts()).toHaveLength(2);
+		}, 30_000);
+	});
+
+	describe("a refused ask that ends the turn cancelled", () => {
+		const script = {
+			turns: [
+				[call(command("npm test", true)), { say: "never said" }],
+				[{ say: "Went on." }],
+			],
+		};
+		const note = (why: string) => [
+			{ type: "text", text: `[PrismaLens] That action was refused: ${why}. It did not run. Go on without it.` },
+		];
+		const deny: PermissionPolicy = () => ({ allow: false, optionId: "reject", why: "you denied it", outcome: "denied" });
+
+		it.each([
+			["denied", "the person said no", () => ({ permission: deny })],
+			["unattended", "nobody is watching this run", () => ({ unattended: true })],
+			["timed out", "nobody answered in time", () => ({ permission: createAskChannel().policy, askTimeoutMs: 200 })],
+		] as const)(
+			"%s: sends one more prompt saying why, and ends as that turn ends",
+			async (_case, why, extra) => {
+				const t = two(script, { FAKE_REFUSAL_ENDS_TURN: "1" }, extra());
+				const events = await drive(t.o);
+				expect(t.prompts()).toHaveLength(2);
+				expect(t.prompts()[1]).toEqual(note(why));
+				expect(errorsOf(events)).toEqual([]);
+				expect(events.at(-1)?.kind).toBe("branch_done");
+			},
+			30_000,
+		);
+
+		/** A turn that stays open after the refusal until it is cancelled. */
+		const open = {
+			turns: [[call(command("npm test", true)), { write: { path: "waiting", content: "1" } }, { waitForCancel: true }]],
+			followUp: [{ say: "Went on." }],
+		};
+		const waiting = (cwd: string) =>
+			vi.waitFor(() => expect(existsSync(join(cwd, "waiting"))).toBe(true), { timeout: 15_000 });
+
+		it("sends no note after a person's stop: the run ends stopped", async () => {
+			const stop = new AbortController();
+			const t = two(open, {}, { permission: deny, signal: stop.signal });
+			const run = drive(t.o);
+			await waiting(t.o.cwd);
+			stop.abort();
+			expect(errorsOf(await run)).toEqual(["investigation cancelled"]);
+			expect(t.prompts()).toHaveLength(1);
+		}, 30_000);
+
+		it("sends the Send-now message, not the note", async () => {
+			const channel = createSteerChannel();
+			const t = two(open, {}, { permission: deny, steer: channel.port });
+			const run = drive(t.o);
+			await waiting(t.o.cwd);
+			channel.send({ text: "Look at the logs instead.", origin: { kind: "person" } }, "now");
+			const events = await run;
+			expect(errorsOf(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(2);
+			expect(JSON.stringify(t.prompts()[1])).toContain("Look at the logs instead.");
+			expect(JSON.stringify(t.prompts()[1])).not.toContain("That action was refused");
+		}, 30_000);
+
+		it("on OpenCode 1.x sends no second prompt: a cancelled turn ends the run", async () => {
+			const t = two(script, { FAKE_REFUSAL_ENDS_TURN: "1" }, { permission: deny }, "1.19.6");
+			expect(errorsOf(await drive(t.o))).toEqual(["investigation cancelled"]);
+			expect(t.prompts()).toHaveLength(1);
+		}, 30_000);
+	});
+});
+
 describe("a follow-up that ends before its prompt keeps the person's message", () => {
 	const ID = "6a1b7f0e-2a42-4c8e-9d36-0f7c1b2e3d4a";
 	const TEXT = "Still slow? DISTINCT-9183";
@@ -4464,4 +5310,39 @@ describe("a follow-up that ends before its prompt keeps the person's message", (
 		expect(events.flatMap((e) => (e.kind === "message_queued" ? [[e.messageId, e.text]] : []))).toEqual([[ID, TEXT]]);
 		expect(rows(events)).toEqual([]);
 	});
+});
+
+describe("a prompt the agent has and has not answered", () => {
+	const TEXT = "Why the pool? SILENT-6604";
+
+	it.each<[string, Partial<Parameters<typeof runInvestigation>[0]>]>([
+		["a first message", { kind: "chat", brief: TEXT }],
+		["a follow-up", { resume: { sessionId: "ses_old", text: TEXT, mode: "queue", heads: [] } }],
+	])("emits the row of %s, delivered, then its turn_input, before the agent says anything", async (_case, over) => {
+		const stop = new AbortController();
+		const run = opts("silent", {
+			...over,
+			signal: stop.signal,
+			env: { ...process.env, FAKE_ACP_MODE: "silent", FAKE_LOAD_SESSION: "1" },
+		});
+		const sent = () => (existsSync(join(run.runDir, "transcript.jsonl")) ? promptsSent(run.runDir).length : 0);
+		const early: CanonicalEvent[] = [];
+		const collected = (async () => {
+			for await (const ev of runInvestigation(run)) if (!stop.signal.aborted) early.push(ev);
+		})();
+		const lines = () =>
+			early.flatMap((e) =>
+				e.kind === "operator_message" ? [[e.kind, e.text, e.delivered]] : e.kind === "turn_input" ? [[e.kind]] : [],
+			);
+		await vi.waitFor(() => expect(sent()).toBe(1), { timeout: 8_000 });
+		// The agent is silent for good, so what has not come in this wait waits for its first item.
+		const deadline = Date.now() + 3_000;
+		while (Date.now() < deadline && lines().length < 2) await new Promise((r) => setTimeout(r, 50));
+		const seen = lines();
+		stop.abort();
+		await collected;
+
+		expect(early.filter((e) => e.kind === "agent_step")).toEqual([]);
+		expect(seen).toEqual([["operator_message", TEXT, true], ["turn_input"]]);
+	}, 30_000);
 });

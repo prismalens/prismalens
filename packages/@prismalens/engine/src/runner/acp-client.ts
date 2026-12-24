@@ -103,6 +103,8 @@ export type AcpStreamItem =
 			message: string;
 			failure?: RunFailure;
 			refused?: true;
+			/** The agent never answered the cancel, so it may still be writing. */
+			forced?: true;
 			/** The prompt was never sent: the agent had exited or the session was closed. */
 			unsent?: true;
 	  }
@@ -235,6 +237,8 @@ export interface AcpSessionConfig {
 		| Promise<Record<string, unknown> | undefined>;
 	sessionFailure?: boolean;
 	terminalOutputDelta?: boolean;
+	/** Sub-agents outlive the turn that started them, reported as OpenCode 2.x does. */
+	backgroundSubagents?: boolean;
 	/** An ACP `authenticate` method sent after `initialize` when the agent listed it, or it is `unlisted` (#1235). */
 	authenticate?: { methodId: string; unlisted?: boolean };
 	initTimeoutMs?: number;
@@ -382,6 +386,18 @@ function endsReplay(u: Record<string, unknown>): boolean {
 }
 
 /** claude-agent-acp's push-only sign-in extension (0.81.1 `dist/auth-status.js`). */
+/** OpenCode 2.x's key for a sub-agent session (opencode.ai/docs/cli/acp, "Child sessions"). */
+const OPENCODE_CHILD = "opencode/child-session";
+const OPENCODE_CHILD_UPDATE = "opencode/session/child_update";
+const OPENCODE_CHILD_STATES: Readonly<
+	Record<string, { state: "running" | "idle"; stopReason?: string }>
+> = {
+	created: { state: "running" },
+	running: { state: "running" },
+	completed: { state: "idle" },
+	interrupted: { state: "idle", stopReason: "cancelled" },
+	failed: { state: "idle", stopReason: "error" },
+};
 const AUTH_STATUS_UPDATE = "_auth/status_update";
 
 const DEFAULT_INIT_TIMEOUT_MS = 120_000;
@@ -822,6 +838,12 @@ export class AcpSession {
 	private readonly askSessions = new Map<AbortController, string>();
 	/** Sub-agent sessions the agent announced, and whether it lets the client cancel each (#1025). */
 	private readonly subagents = new Map<string, { cancel: boolean }>();
+	/** OpenCode 2.x sub-agents still at work: they outlive the turn that started them. */
+	private readonly backgroundAgents = new Set<string>();
+	/** The main session's message when a background sub-agent ended; null once it has said or done more. */
+	private resultAfter: string | null = null;
+	private mainMessage = "";
+	private following = false;
 	/** This turn's `tool_call` announcements by id, for an ask that carries only the id (#848, OBJ-011). */
 	private readonly toolCalls = new Map<string, Record<string, unknown>>();
 	agent: AcpAgentInfo = {};
@@ -864,6 +886,8 @@ export class AcpSession {
 	private prompted = false;
 	/** A `session/prompt` is in flight. */
 	private turnOpen = false;
+	/** What the open turn ends as, whatever the agent answers once it is cancelled. */
+	private turnFailure: { message: string; failure: RunFailure } | null = null;
 	private cancelTimer: ReturnType<typeof setTimeout> | null = null;
 	/** The user messages a reload replayed, each joined from its chunks (#1168). */
 	readonly replayedPrompts: string[] = [];
@@ -984,6 +1008,9 @@ export class AcpSession {
 					subagents: {},
 					_meta: {
 						"subagent-transcript": true,
+						...(config.backgroundSubagents
+							? { [`${OPENCODE_CHILD}-updates`]: true }
+							: {}),
 						...(config.terminalOutputDelta
 							? { terminal_output_delta: true }
 							: {}),
@@ -1442,8 +1469,14 @@ export class AcpSession {
 		return this.currentSessionId;
 	}
 
-	/** One prompt turn. Yields updates and permission decisions, then exactly one done or error. */
-	async *prompt(input: string | PromptPart[]): AsyncGenerator<AcpStreamItem> {
+	/**
+	 * One prompt turn. Yields updates and permission decisions, then exactly one done or error.
+	 * The first `next()` calls `onSent` before it returns, unless the prompt is not sent.
+	 */
+	async *prompt(
+		input: string | PromptPart[],
+		onSent?: () => void,
+	): AsyncGenerator<AcpStreamItem> {
 		if (!this.currentSessionId)
 			throw new Error("AcpSession.prompt before open()");
 		const prompt =
@@ -1466,12 +1499,19 @@ export class AcpSession {
 		let turnDone = false;
 		this.prompted = true;
 		this.turnOpen = true;
+		this.turnFailure = null;
+		// Whatever ended before this prompt is answered by it: one note per result, even to a silent turn.
+		this.resultAfter = null;
 		this.request(
 			"session/prompt",
 			{ sessionId: this.currentSessionId, prompt },
 			this.config.promptTimeoutMs,
 		)
 			.then((res) => {
+				if (this.turnFailure) {
+					this.push({ kind: "error", ...this.turnFailure });
+					return;
+				}
 				const stopReason = (res as { stopReason?: string } | null)?.stopReason;
 				this.drift("session/prompt", "stopReason", stopReason);
 				if (this.config.sessionFailure && stopReason !== "cancelled") {
@@ -1494,6 +1534,10 @@ export class AcpSession {
 				});
 			})
 			.catch((err: unknown) => {
+				if (this.turnFailure) {
+					this.push({ kind: "error", ...this.turnFailure });
+					return;
+				}
 				const message = err instanceof Error ? err.message : String(err);
 				const said =
 					(err instanceof AcpRpcError
@@ -1532,6 +1576,7 @@ export class AcpSession {
 				this.clearCancelTimer();
 				this.toolCalls.clear();
 			});
+		onSent?.();
 		while (!turnDone) {
 			while (this.queue.length > 0) {
 				const item = this.queue.shift() as AcpStreamItem;
@@ -1545,9 +1590,45 @@ export class AcpSession {
 		}
 	}
 
+	/** Background sub-agents are at work, or one ended after the agent's last word, so its result is unread. */
+	get awaitsSubagents(): boolean {
+		return this.backgroundAgents.size > 0 || this.resultAfter !== null;
+	}
+
+	/** Between turns: what background sub-agents do, until none is left or a cancel. */
+	async *followSubagents(): AsyncGenerator<AcpStreamItem> {
+		this.following = true;
+		try {
+			for (;;) {
+				while (this.queue.length > 0) {
+					const item = this.queue.shift() as AcpStreamItem;
+					yield item;
+					if (item.kind === "done" || item.kind === "error") return;
+				}
+				if (this.exitMessage || this.closed) {
+					yield {
+						kind: "error",
+						message: this.exitMessage ?? "ACP session closed",
+					};
+					return;
+				}
+				if (this.backgroundAgents.size === 0) {
+					yield { kind: "done", stopReason: "end_turn" };
+					return;
+				}
+				await new Promise<void>((r) => {
+					this.wake = r;
+				});
+			}
+		} finally {
+			this.following = false;
+		}
+	}
+
 	/** Cancel the in-flight turn; the harness answers with a done carrying stopReason "cancelled". */
 	cancel(reason?: unknown): void {
 		if (!this.currentSessionId) return;
+		if (this.following) this.push({ kind: "done", stopReason: "cancelled" });
 		// ACP: a cancelled turn's waiting asks are answered `cancelled`; the reason says why (#981).
 		for (const ask of this.asks) ask.abort(reason);
 		this.send({
@@ -1571,12 +1652,35 @@ export class AcpSession {
 			for (const p of waiting) p.reject(new OpenStopped(STOPPED_SETUP));
 			return;
 		}
+		// The person's Stop outranks a failure still on its way.
+		this.turnFailure = null;
+		this.closeUnlessAnswered();
+	}
+
+	/** Cancels the open turn and ends it with this provider stop, for an agent that would wait it out unsaid. */
+	failTurn(message: string, failure: RunFailure): void {
+		if (!this.turnOpen || this.stopped || this.turnFailure) return;
+		this.turnFailure = { message, failure };
+		this.cancel();
+		this.closeUnlessAnswered();
+	}
+
+	/** The open turn is already ending as a provider stop. */
+	get failing(): boolean {
+		return this.turnOpen && !!this.turnFailure;
+	}
+
+	private closeUnlessAnswered(): void {
 		if (this.cancelTimer) return;
 		this.cancelTimer = clock.setTimeout(() => {
 			this.cancelTimer = null;
 			if (!this.turnOpen || this.closed) return;
 			this.turnOpen = false;
-			this.push({ kind: "done", stopReason: "cancelled", forced: true });
+			this.push(
+				this.turnFailure
+					? { kind: "error", ...this.turnFailure, forced: true }
+					: { kind: "done", stopReason: "cancelled", forced: true },
+			);
 			void this.close();
 		}, CANCEL_GRACE_MS);
 		this.cancelTimer.unref?.();
@@ -1615,10 +1719,73 @@ export class AcpSession {
 		this.subagents.set(id, known);
 	}
 
+	/**
+	 * OpenCode 2.x reports a sub-agent on its own notification; it is read as ACP's `subagent_update`
+	 * and the child session's own updates.
+	 */
+	private onOpencodeChild(params: Record<string, unknown> | undefined): void {
+		const id = params?.childSessionId;
+		if (typeof id !== "string" || !id) return;
+		const parent = params?.parentSessionId;
+		const title = typeof params?.title === "string" ? params.title : "";
+		const on =
+			typeof parent === "string" && parent !== this.currentSessionId
+				? { sessionId: parent }
+				: {};
+		if (params?.type === "status") {
+			const state = OPENCODE_CHILD_STATES[String(params.status)];
+			if (!state) return;
+			const known = this.backgroundAgents.has(id);
+			if (state.state === "running") {
+				if (known) return;
+				this.backgroundAgents.add(id);
+			} else if (this.backgroundAgents.delete(id))
+				this.resultAfter = this.mainMessage;
+			this.push({
+				kind: "update",
+				update: {
+					sessionUpdate: "subagent_update",
+					sessionId: id,
+					...(title ? { title } : {}),
+					state,
+				} as unknown as AcpUpdate,
+				...on,
+			});
+			return;
+		}
+		const update = params?.update as Record<string, unknown> | undefined;
+		if (params?.type !== "update" || typeof update?.sessionUpdate !== "string")
+			return;
+		const said =
+			typeof update.title === "string" && title
+				? { title: update.title.replace(`${title}: `, "") }
+				: {};
+		const u: Record<string, unknown> = { ...update, ...said };
+		if (update.sessionUpdate.startsWith("tool_call")) this.noteToolCall(u);
+		this.push({
+			kind: "update",
+			update: u as unknown as AcpUpdate,
+			sessionId: id,
+		});
+	}
+
+	/** Whether the main agent went on after a background sub-agent's result came in. */
+	private noteMain(u: Record<string, unknown>): void {
+		if (u.sessionUpdate === "agent_message_chunk") {
+			const id = typeof u.messageId === "string" ? u.messageId : "";
+			// Without an id every chunk counts as new, or the result would stay unread for good.
+			if (!id || id !== this.resultAfter) this.resultAfter = null;
+			this.mainMessage = id;
+		} else if (u.sessionUpdate === "tool_call") this.resultAfter = null;
+	}
+
 	/** The child session a message names, or undefined for the main one. */
 	private childOf(
 		params: Record<string, unknown> | undefined,
 	): string | undefined {
+		const asked = params?.toolCall as { _meta?: Record<string, unknown> };
+		const own = asked?._meta?.[OPENCODE_CHILD] as { id?: unknown } | undefined;
+		if (typeof own?.id === "string") return own.id;
 		const id = params?.sessionId;
 		return typeof id === "string" &&
 			id &&
@@ -1700,7 +1867,12 @@ export class AcpSession {
 		this.exitMessage = message;
 		for (const p of this.pending.values()) p.reject(new Error(message));
 		this.pending.clear();
-		this.push({ kind: "error", message });
+		// An agent that exits on the cancel still ends the turn as the stop that cancelled it.
+		this.push({
+			kind: "error",
+			message,
+			...(this.failing ? this.turnFailure : null),
+		});
 	}
 
 	private send(obj: unknown): void {
@@ -1840,7 +2012,10 @@ export class AcpSession {
 				}
 				const child = this.childOf(msg.params);
 				// A child's mode is its own; only the main session's is the run's (#1025).
-				if (!child) this.trackMode(u);
+				if (!child) {
+					this.trackMode(u);
+					this.noteMain(u);
+				}
 				if (u.sessionUpdate === "subagent_update") this.noteSubagent(u);
 				this.push({
 					kind: "update",
@@ -1867,6 +2042,8 @@ export class AcpSession {
 				this.authAccount = status.kind === "none" ? null : named;
 				this.authStatusSeen?.();
 			}
+		} else if (msg.method?.replace(/^_/, "") === OPENCODE_CHILD_UPDATE) {
+			this.onOpencodeChild(msg.params);
 		} else if (msg.method?.startsWith("_")) {
 			this.config.onExtNotification?.(msg.method, msg.params);
 		}

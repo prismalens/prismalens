@@ -33,6 +33,8 @@ export interface RowRun {
 	isolation?: "probe" | "clean";
 	/** Gives the run a shared stdio marker server, then takes the session up again with `session/load` (#1180 §3.3). */
 	sharedSet?: boolean;
+	/** Puts PrismaLens's outside address in the person's config and reads the tools a thread is offered. */
+	outsideEntry?: boolean;
 }
 
 export type Expectation =
@@ -57,7 +59,9 @@ export type Expectation =
 	/** No seeded marker fired under isolation, after the same markers fired without it (#1180). */
 	| "no-user-code"
 	/** The shared server's tool was called beside PrismaLens's, on the first session and after a load (#1180). */
-	| "shared-set";
+	| "shared-set"
+	/** A thread is offered none of the outside address's tools, and keeps its own and the person's others. */
+	| "outside-left-out";
 
 /** What a `gateway` row expects PrismaLens's tools to have recorded, in order. */
 export interface GatewayExpectation {

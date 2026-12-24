@@ -25,8 +25,10 @@ import {
 	ConnectionDock,
 	DiskDock,
 	FailedDock,
+	failedCause,
 	GoneDock,
 	InterruptedDock,
+	PausedJobsDock,
 	RepoFailedDock,
 	ScheduledFailedDock,
 } from "@/components/thread/session/StopDocks";
@@ -35,6 +37,9 @@ import { ChunkUnavailable } from "@/lib/chunk-load";
 import type { InboundRow } from "@/lib/inbound-rows";
 import { bindingOf } from "@/lib/shortcuts";
 import type { GallerySection } from "./gallery";
+
+const LEVEL_LIFTED =
+	'OpenCode: your own OpenCode settings let tools run without asking ("*" in /home/dev/.config/opencode/opencode.json), so Ask always can\'t hold. Change that rule, or run this thread at Full access.';
 
 const noop = () => undefined;
 
@@ -357,6 +362,17 @@ const MORE_STOPS: { id: string; title: string; dock: ReactNode }[] = [
 		),
 	},
 	{
+		id: "stop-failed-level",
+		title: "Failed turn: the person's own settings lift the permission level",
+		dock: (
+			<FailedDock
+				error={LEVEL_LIFTED}
+				cause={failedCause("OpenCode", LEVEL_LIFTED, undefined) ?? undefined}
+				onRetry={noop}
+			/>
+		),
+	},
+	{
 		id: "stop-scheduled-failed",
 		title: "A scheduled run failed and kept no workspace: Retry runs it again",
 		dock: (
@@ -515,6 +531,10 @@ export const appGallery: GallerySection[] = [
 						No disk space for its worktrees
 					</span>
 					<DiskDock onFreeSpace={noop} onTryAgain={noop} />
+				</div>
+				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">Jobs paused by a stop</span>
+					<PausedJobsDock count={3} onResume={noop} />
 				</div>
 				<div className="flex flex-col gap-1">
 					<span className="text-meta text-text-3">Interrupted by restart</span>

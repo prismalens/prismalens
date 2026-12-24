@@ -26,6 +26,7 @@ import { failureWords, protocolRefusal } from "@/lib/failure-words";
 import { formatClock } from "@/lib/format-time";
 import { stopCause } from "@/lib/stop-causes";
 import type { ThreadLogin } from "@/lib/thread-login";
+import { cn } from "@/lib/utils";
 import { SignInButton } from "./SignInButton";
 
 /**
@@ -132,6 +133,47 @@ export function InterruptedDock({
 							</StripAction>
 						)}
 					</>
+				}
+			/>
+		</div>
+	);
+}
+
+/** What a Stop paused on this thread: its cron jobs, wakes and pull request updates, until Resume (#1334 L13). */
+export function PausedJobsDock({
+	count,
+	onResume,
+	pending = false,
+	error,
+}: {
+	count: number;
+	onResume: () => void;
+	pending?: boolean;
+	error?: string | null;
+}) {
+	const head = `${count} ${count === 1 ? "job" : "jobs"} paused`;
+	return (
+		<div className="contents" data-testid="paused-jobs-dock">
+			<Strip
+				status="stopped"
+				head={head}
+				label={head}
+				title="Stopping this thread paused its scheduled prompts, wakes and pull request updates. A message doesn't bring them back; Resume does."
+				detail={
+					error ? (
+						<span className="text-danger" role="alert">
+							{error}
+						</span>
+					) : null
+				}
+				actions={
+					<StripAction
+						disabled={pending}
+						onClick={onResume}
+						testId="paused-jobs-dock-resume"
+					>
+						{pending ? "Resuming…" : "Resume"}
+					</StripAction>
 				}
 			/>
 		</div>
@@ -280,7 +322,12 @@ export function FailedDock({
 							{recovered ? refusal.what : refusal.text}
 						</span>
 					) : cause ? (
-						<span className="line-clamp-1 [overflow-wrap:anywhere]">
+						<span
+							className={cn(
+								"[overflow-wrap:anywhere]",
+								!(error && failureWords(error).whole) && "line-clamp-1",
+							)}
+						>
 							{cause}
 						</span>
 					) : null

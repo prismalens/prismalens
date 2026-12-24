@@ -4,6 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { orpc } from "@/lib/api/orpc-client";
+import { ownError } from "@/lib/save-errors";
 
 /**
  * The panel width's key, read by the shell at first paint. `appearancePanelWidth` holds the
@@ -73,8 +74,10 @@ function save(): Promise<void> {
 		return saving;
 	}
 	const sent = server;
-	saving = orpc.settings.person.update
-		.call({ values: sent })
+	saving = ownError(
+		"Quiet: this browser keeps it, and the next change saves the whole set",
+		orpc.settings.person.update.call({ values: sent }),
+	)
 		.then(
 			() => {
 				for (const [k, v] of Array.from(pending))

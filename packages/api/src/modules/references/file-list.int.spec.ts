@@ -3,6 +3,7 @@
 
 import { execFileSync } from "node:child_process";
 import {
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -28,6 +29,22 @@ describe("the workspace file list (#1024)", () => {
 		dir = mkdtempSync(join(tmpdir(), "pl-files-"));
 	});
 	afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+	it.runIf(process.platform === "win32")("lists a repo with the installed git, not a git.exe in the repo", async () => {
+		execFileSync("git", ["init", "-q"], { cwd: dir });
+		writeFileSync(join(dir, ".git", "info", "exclude"), "hidden.txt\ngit.exe\n");
+		writeFileSync(join(dir, "hidden.txt"), "");
+		writeFileSync(join(dir, "seen.txt"), "");
+		copyFileSync(process.execPath, join(dir, "git.exe"));
+		// A shell with this set hides the folder lookup; a person's app runs without it.
+		const hiding = process.env.NoDefaultCurrentDirectoryInExePath;
+		delete process.env.NoDefaultCurrentDirectoryInExePath;
+		try {
+			expect((await new FileLister().list(dir)).paths).toEqual(["seen.txt"]);
+		} finally {
+			if (hiding !== undefined) process.env.NoDefaultCurrentDirectoryInExePath = hiding;
+		}
+	});
 
 	it("a plain folder is walked, honouring its .gitignore, with folders listed", async () => {
 		mkdirSync(join(dir, "src", "db"), { recursive: true });

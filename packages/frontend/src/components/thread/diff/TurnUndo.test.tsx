@@ -8,6 +8,7 @@ import type {
 } from "@prismalens/contracts";
 import { act, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sendFeedbackTo } from "@/lib/feedback";
 import { renderWithApp } from "@/test/render";
 import { TurnUndo } from "./TurnUndo";
 
@@ -18,9 +19,6 @@ type Shown = {
 	action?: ReactElement<{ altText: string }>;
 };
 const shown = vi.hoisted(() => [] as Shown[]);
-vi.mock("@/hooks/use-toast", () => ({
-	useToast: () => ({ toast: (t: Shown) => shown.push(t) }),
-}));
 
 const SHA = "a".repeat(40);
 const changes: WorktreeChanges = {
@@ -81,6 +79,13 @@ beforeEach(() => {
 	shown.length = 0;
 });
 
+beforeEach(() =>
+	sendFeedbackTo(({ onOpenChange: _, ...t }) => {
+		shown.push(t as Shown);
+		return { id: "t", dismiss: () => {}, update: () => {} };
+	}),
+);
+
 describe("TurnUndo's answer (#1193)", () => {
 	it("an undo that wrote nothing says the turn was not undone, names each kept path with its reason, and offers no Redo", async () => {
 		const t = await undoTurn({
@@ -95,6 +100,7 @@ describe("TurnUndo's answer (#1193)", () => {
 			description:
 				"Left as you saved them: f.txt (its git attributes run a filter).",
 			variant: "destructive",
+			duration: Number.POSITIVE_INFINITY,
 		});
 	});
 

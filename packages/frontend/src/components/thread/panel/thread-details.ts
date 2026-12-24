@@ -31,21 +31,6 @@ const LAYOUT_PLACE: Record<
 	in_place: (w) => folderName(w.cwd),
 };
 
-/** Threads and sub-agents it started, and how many run now, from stored links (#1176 D16). */
-export function startedCount(links: ThreadLinks | undefined): {
-	count: number;
-	running: number;
-} {
-	const started = links?.started ?? [];
-	const subagents = links?.subagents ?? [];
-	return {
-		count: started.length + subagents.length,
-		running:
-			started.filter((l) => l.state === "running").length +
-			subagents.filter((s) => s.state === "running").length,
-	};
-}
-
 type Repo = Workspace["repos"][number];
 
 /** What the box says of a thread's place and code, from the context its page already reads. */

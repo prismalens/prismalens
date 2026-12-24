@@ -15,6 +15,9 @@ const TREE_STYLE = {
 	"--trees-border-color-override": "transparent",
 	"--trees-bg-override": "transparent",
 	"--trees-font-family-override": "var(--font-sans)",
+	"--trees-input-bg-override": "var(--surface-2)",
+	"--trees-search-bg-override": "var(--surface-2)",
+	"--trees-search-fg-override": "var(--text-1)",
 } as CSSProperties;
 
 /**
@@ -94,7 +97,7 @@ export function RunFileTree({
 		paths,
 		initialExpansion: mode === "touched" ? "open" : "closed",
 		flattenEmptyDirectories: true,
-		search: mode === "all",
+		search: true,
 		density: "compact",
 		renderRowDecoration: ({ item }) => {
 			const mark = marks.current.get(item.path)?.mark;
@@ -112,7 +115,11 @@ export function RunFileTree({
 	// A live run touches more files, or reads then edits one; the tree follows and repaints its marks (#975 OBJ-011).
 	const key = paths.join("\0");
 	const markKey = touched.map((t) => t.mark).join(",");
+	const listed = useRef<string | null>(null);
 	useEffect(() => {
+		// Shown again unchanged, the tree keeps its open folders.
+		if (listed.current === `${key}\n${markKey}`) return;
+		listed.current = `${key}\n${markKey}`;
 		model.resetPaths(key ? key.split("\0") : []);
 	}, [model, key, markKey]);
 	const failed = all.some(
@@ -140,11 +147,11 @@ export function RunFileTree({
 		return () => window.clearInterval(t);
 	}, [label]);
 
-	// Returning from a file remounts the virtual tree. Reveal its folders before focusing the row.
-	const restored = useRef(false);
+	// Back from a file, its row takes focus once per return, its folders opened first.
+	const restored = useRef<FileAt | null>(null);
 	const loading = mode === "all" && all.some((q) => q.isLoading);
 	useEffect(() => {
-		if (!restore || restored.current || loading) return;
+		if (!restore || restored.current === restore || loading) return;
 		const path = many ? `${restore.repo}/${restore.path}` : restore.path;
 		if (model.getItem(path)) {
 			for (const match of path.matchAll(/\//g)) {
@@ -165,7 +172,7 @@ export function RunFileTree({
 				);
 				if (!row) tree.tabIndex = -1;
 				(row ?? tree).focus();
-				restored.current = true;
+				restored.current = restore;
 			});
 		});
 		return () => cancelAnimationFrame(frame);

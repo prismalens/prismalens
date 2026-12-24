@@ -171,8 +171,28 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 		return db.prOwnWrite;
 	}
 
+	get toolClient() {
+		return db.toolClient;
+	}
+
+	get toolClientEvent() {
+		return db.toolClientEvent;
+	}
+
+	get toolClientRequest() {
+		return db.toolClientRequest;
+	}
+
+	get toolClientRecord() {
+		return db.toolClientRecord;
+	}
+
 	get cronJob() {
 		return db.cronJob;
+	}
+
+	get cronFire() {
+		return db.cronFire;
 	}
 
 	get secretRequested() {
@@ -214,6 +234,14 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 
 	get scheduleEvent() {
 		return db.scheduleEvent;
+	}
+
+	get threadBatch() {
+		return db.threadBatch;
+	}
+
+	get threadCommand() {
+		return db.threadCommand;
 	}
 
 	get threadWake() {

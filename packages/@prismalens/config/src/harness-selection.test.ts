@@ -265,6 +265,24 @@ describe.skipIf(process.platform === "win32")("resolveOnPath", () => {
 	});
 });
 
+describe("resolveOnPath looks up agents on PATH only", () => {
+	it("ignores a relative PATH entry, so a program reached only through it is not found", () => {
+		const startedIn = process.cwd();
+		const dir = mkdtempSync(join(tmpdir(), "pl-relpath-"));
+		const name = process.platform === "win32" ? "rel-agent.cmd" : "rel-agent";
+		writeFileSync(join(dir, name), process.platform === "win32" ? "@echo x\r\n" : "#!/bin/sh\n");
+		chmodSync(join(dir, name), 0o755);
+		try {
+			process.chdir(dir);
+			expect(resolveOnPath("rel-agent", `.${delimiter}sub`)).toBeNull();
+			expect(resolveOnPath("rel-agent", dir)?.toLowerCase()).toBe(join(dir, name).toLowerCase());
+		} finally {
+			process.chdir(startedIn);
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
 describe("resolveOnPath directory listing cache", () => {
 	const exeName = (bin: string) =>
 		process.platform === "win32" ? `${bin}.CMD` : bin;

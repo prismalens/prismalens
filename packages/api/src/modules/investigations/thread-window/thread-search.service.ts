@@ -177,7 +177,9 @@ export class ThreadSearchService {
 		const started = clock.now();
 		const caseSensitive = !!input.caseSensitive;
 		const filter = prefilter(input.q, caseSensitive);
-		const total = await this.prisma.investigation.count();
+		const total = await this.prisma.investigation.count({
+			where: { deleteAt: null },
+		});
 		let offset = Number(input.cursor ?? 0) || 0;
 		const hits: SearchMessages["hits"] = [];
 		let searched = offset;
@@ -187,7 +189,7 @@ export class ThreadSearchService {
 			>`
 				SELECT t.id, t.title FROM threads t
 				LEFT JOIN repositories r ON r.id = t."repositoryId"
-				WHERE r."removedAt" IS NULL
+				WHERE r."removedAt" IS NULL AND t."deleteAt" IS NULL
 				ORDER BY COALESCE(t."lastActivityAt", t."createdAt") DESC, t.id
 				LIMIT ${THREAD_BATCH} OFFSET ${offset}`;
 			if (threads.length === 0) {
@@ -210,6 +212,14 @@ export class ThreadSearchService {
 			total,
 			next: offset < 0 || offset >= total ? null : String(offset),
 		};
+	}
+
+	/** Where `q` first shows in one thread's messages, any case; null when it doesn't. */
+	async inThread(
+		threadId: string,
+		q: string,
+	): Promise<{ snippet: string } | null> {
+		return this.firstHit(threadId, q, false, prefilter(q, false));
 	}
 
 	private async firstHit(

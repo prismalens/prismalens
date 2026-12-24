@@ -50,8 +50,14 @@ export function parseCursor(
 
 // ---- the light index (the rail) ----
 
-/** Who wrote a message: you, the agent, another thread, or PrismaLens itself. */
-export const INDEX_AUTHORS = ["you", "agent", "thread", "system"] as const;
+/** Who wrote a message: you, the agent, another thread, a connected app, or PrismaLens itself. */
+export const INDEX_AUTHORS = [
+	"you",
+	"agent",
+	"thread",
+	"app",
+	"system",
+] as const;
 export type IndexAuthor = (typeof INDEX_AUTHORS)[number];
 
 /** Thread-breaking and thread-producing events the rail marks by shape and tone. */

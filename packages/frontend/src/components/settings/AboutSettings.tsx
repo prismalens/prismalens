@@ -24,12 +24,13 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { useOperator } from "@/hooks/use-operator";
-import { useToast } from "@/hooks/use-toast";
 import { useAgentUpdates } from "@/lib/api/hooks/use-managed-agents";
 import { orpc } from "@/lib/api/orpc-client";
+import { notice } from "@/lib/feedback";
 import { formatDateTime } from "@/lib/format-time";
 import { formatValue } from "@/lib/format-value";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { ownError } from "@/lib/save-errors";
 import {
 	CheckNowButton,
 	CopyDiagnosticsRow,
@@ -55,7 +56,9 @@ export { useAbout };
 function ReleaseChannelRow({ about }: { about: About }) {
 	const queryClient = useQueryClient();
 	const save = useMutation({
-		...orpc.settings.update.prefs.mutationOptions(),
+		...orpc.settings.update.prefs.mutationOptions({
+			meta: { ownError: "The Release channel row's description" },
+		}),
 		onSuccess: (data) =>
 			queryClient.setQueryData(orpc.settings.about.get.queryKey(), data),
 	});
@@ -190,7 +193,7 @@ function StorageRow() {
 		refetchOnWindowFocus: false,
 	});
 	const clean = useMutation({
-		meta: { notASave: true },
+		meta: { notASave: true, ownError: "The Storage row's status line" },
 		mutationFn: () => orpc.runWorkspaces.clean.call(),
 		onSuccess: async () => {
 			const preview = { queryKey: options.queryKey };
@@ -272,15 +275,16 @@ function StorageRow() {
 /** Where everything is kept, Open folder on the host, and the command that starts over. */
 function WorkspaceRow({ about }: { about: About }) {
 	const { managesPairing: owner } = useOperator();
-	const { toast } = useToast();
 	const open = () =>
-		void orpc.settings.about.openFolder
-			.call()
+		void ownError(
+			"Its own toast names what failed",
+			orpc.settings.about.openFolder.call(),
+		)
 			.then((r) =>
-				r.opened ? null : toast({ title: "The folder did not open" }),
+				r.opened ? null : notice({ title: "The folder did not open" }),
 			)
 			.catch((e: unknown) =>
-				toast({
+				notice({
 					title: "The folder did not open",
 					description: getErrorMessage(e),
 				}),

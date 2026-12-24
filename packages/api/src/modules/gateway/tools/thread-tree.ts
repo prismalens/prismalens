@@ -4,7 +4,9 @@
 import {
 	AccessLevelSchema,
 	THREAD_MESSAGE_CHARS,
+	ThreadBatchActionSchema,
 	ThreadMessageModeSchema,
+	ThreadSectionSchema,
 } from "@prismalens/contracts/schemas";
 import {
 	defineHarnessTool,
@@ -40,6 +42,8 @@ export const ThreadStartInput = z.object({
 			path: ["ref"],
 		})
 		.default({ kind: "new_from_parent" }),
+	/** What reaches the starter when the thread finishes a turn. */
+	report: z.enum(["on_end", "none"]).default("on_end"),
 	requestId: REQUEST_ID,
 });
 
@@ -58,6 +62,35 @@ export const ThreadRewindInput = z.object({
 	requestId: REQUEST_ID,
 });
 
+export const ThreadBatchInput = z
+	.object({
+		action: ThreadBatchActionSchema,
+		threads: z.array(THREAD).min(1).max(200).optional(),
+		filter: z
+			.object({
+				startedByMe: z.boolean().optional(),
+				section: ThreadSectionSchema.optional(),
+				repositoryId: z.string().uuid().optional(),
+				archived: z.boolean().optional(),
+				search: z.string().trim().min(1).max(200).optional(),
+				/** No activity for this many days. */
+				quietDays: z.number().int().min(1).max(3_650).optional(),
+			})
+			.strict()
+			.refine(
+				(f) => Object.values(f).some((v) => v !== undefined && v !== false),
+				{
+					message: "Give at least one condition",
+				},
+			)
+			.optional(),
+		reason: z.string().trim().min(1).max(500),
+		requestId: REQUEST_ID,
+	})
+	.refine((v) => !!v.threads !== !!v.filter, {
+		message: "Pass `threads` or `filter`, not both",
+	});
+
 /** What the thread tools do; the api answers, gated by the host's approval. */
 export interface ThreadTreeData {
 	start(
@@ -68,20 +101,19 @@ export interface ThreadTreeData {
 		runId: string,
 		input: z.output<typeof ThreadSendInput>,
 	): Promise<ToolOutcome>;
-	cancel(
-		runId: string,
-		id: string,
-		reason: string,
-		requestId: string,
-	): Promise<ToolOutcome>;
 	/** Bound to the message and its preview before the gate (#1193). */
 	rewind(
 		runId: string,
 		input: z.output<typeof ThreadRewindInput>,
 	): Promise<ToolOutcome>;
+	/** Counted and fixed before the gate (#1334 L16). */
+	batch(
+		runId: string,
+		input: z.output<typeof ThreadBatchInput>,
+	): Promise<ToolOutcome>;
 }
 
-/** Threads that start threads (#1101 cat 10): start, message and stop sibling threads. */
+/** Threads that start threads (#1101 cat 10): start, message and edit sibling threads. */
 export function threadTreeTools(data: ThreadTreeData): HarnessTool[] {
 	return [
 		defineHarnessTool({
@@ -99,23 +131,18 @@ export function threadTreeTools(data: ThreadTreeData): HarnessTool[] {
 			run: (input, ctx) => data.send(ctx.runId, input),
 		}),
 		defineHarnessTool({
-			...registered("pl_thread_cancel"),
-			group: "core",
-			serves: ANYWHERE,
-			input: z.object({
-				id: THREAD,
-				reason: z.string().trim().min(1).max(500),
-				requestId: REQUEST_ID,
-			}),
-			run: ({ id, reason, requestId }, ctx) =>
-				data.cancel(ctx.runId, id, reason, requestId),
-		}),
-		defineHarnessTool({
 			...registered("pl_thread_rewind"),
 			group: "core",
 			serves: ANYWHERE,
 			input: ThreadRewindInput,
 			run: (input, ctx) => data.rewind(ctx.runId, input),
+		}),
+		defineHarnessTool({
+			...registered("pl_thread_batch"),
+			group: "core",
+			serves: ANYWHERE,
+			input: ThreadBatchInput,
+			run: (input, ctx) => data.batch(ctx.runId, input),
 		}),
 	];
 }

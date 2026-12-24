@@ -18,6 +18,8 @@ import { executeTool, resultValue } from "@prismalens/integrations/harness";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { worktreeRoots } from "../../core/harness/run-worktree.js";
 import { watchTools, type WatchesData } from "../gateway/tools/watches.js";
+import { ThreadWatchesService } from "../threads/thread-watches.service.js";
+import { tryExclusive } from "../threads/thread-gate.js";
 import { activeTurns, finishRevert, queueRevert } from "./turn-revert.js";
 import { readScopedChanges, revertChanges, snapshotTurn } from "./worktree-scopes.js";
 
@@ -57,7 +59,7 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 		const data = { queueRevert } as unknown as WatchesData;
 		const tool = watchTools(data).find((t) => t.name === "pl_turn_revert");
 		if (!tool) throw new Error("pl_turn_revert missing");
-		const c = await executeTool(tool, args, { runId, signal: sig });
+		const c = await executeTool(tool, args, { runId, signal: sig, byLevel: (t, input, ctx) => t.run(input, ctx) });
 		return { isError: c.isError, body: resultValue(c.output) as Record<string, unknown> };
 	};
 	/** Turns 1 and 2 are complete and turn 3 is running. */
@@ -353,5 +355,128 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 		if (repo?.state !== "ok") throw new Error("turn 2 did not read");
 		expect(repo.scoped?.turn).toBe(2);
 		expect(repo.scoped?.undone).toBeUndefined();
+	});
+
+	describe("an undo the user allowed", () => {
+		const recorded: Record<string, unknown>[] = [];
+		const service = (status: string, workspace: unknown = ws) => {
+			recorded.length = 0;
+			const investigationEvent = {
+				aggregate: async () => ({ _max: { seq: 9 } }),
+				create: async ({ data }: { data: { event: string } }) => recorded.push(JSON.parse(data.event)),
+			};
+			const prisma = {
+				investigation: { findUnique: async () => ({ status, workspace: JSON.stringify(workspace) }) },
+				$transaction: async (work: (tx: unknown) => Promise<unknown>) => work({ investigationEvent }),
+			};
+			return new ThreadWatchesService(prisma as never, {} as never, {} as never, {} as never, { publish: async () => {} } as never);
+		};
+		const twoTurns = async () => {
+			await turn(1, () => write("a.txt", A1));
+			await turn(2, () => write("a.txt", A2));
+		};
+
+		it("names the last completed turn before anyone is asked, and refuses one that is not there", async () => {
+			await runningThird();
+			const watches = service("running");
+			const files = [{ path: "a.txt", additions: 1, deletions: 1 }];
+			const changes = { total: 1, additions: 1, deletions: 1, files };
+			expect(await watches.toUndo(runId)).toEqual({ turn: 2, action: { kind: "undo_turn", turn: 2, changes } });
+			expect(await watches.toUndo(runId, 1)).toEqual({ turn: 1, action: { kind: "undo_turn", turn: 1, changes } });
+			expect(await watches.toUndo(runId, 99)).toMatchObject({ error: "not_found" });
+			expect(read("a.txt")).toBe(A2);
+			expect(await finishRevert(runId, RUNNING)).toBeUndefined();
+		});
+
+		it("names a turn by its place in the Changes panel, which is not its place in the event log", async () => {
+			await turn(5, () => write("a.txt", A1));
+			await turn(41, () => {
+				write("a.txt", A2);
+				writeFileSync(join(root, "logo.bin"), Buffer.from([0, 1, 2, 0]));
+			});
+			await snapshotTurn(ws, runId, "start", 60, sig);
+			activeTurns.set(runId, { ws, turnId: 60 });
+			write("later.txt", USER);
+			expect(await service("running").toUndo(runId)).toEqual({
+				turn: 41,
+				action: {
+					kind: "undo_turn",
+					turn: 2,
+					changes: { total: 2, additions: 1, deletions: 1, files: [{ path: "a.txt", additions: 1, deletions: 1 }, { path: "logo.bin" }] },
+				},
+			});
+		});
+
+		it("names each file's repository when the thread has two, and leaves the totals out when one can't be read", async () => {
+			const second = join(loc, `pl-${runId}-two`);
+			mkdirSync(second, { recursive: true });
+			const inSecond = (...args: string[]) => execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], { cwd: second, encoding: "utf8" }).trim();
+			inSecond("init", "-q", "-b", "main");
+			writeFileSync(join(second, "b.txt"), A0);
+			inSecond("add", "-A");
+			inSecond("commit", "-q", "-m", "init");
+			const [first] = ws.repos;
+			ws.repos.push({ ...(first as (typeof ws.repos)[number]), name: "two", dir: second, url: second, head: inSecond("rev-parse", "HEAD") });
+			await turn(1, () => {
+				write("a.txt", A1);
+				writeFileSync(join(second, "b.txt"), A1);
+			});
+			await snapshotTurn(ws, runId, "start", 2, sig);
+			activeTurns.set(runId, { ws, turnId: 2 });
+			const watches = service("running");
+			const a = { path: "repo/a.txt", additions: 1, deletions: 1 };
+			expect(await watches.toUndo(runId)).toEqual({
+				turn: 1,
+				action: { kind: "undo_turn", turn: 1, changes: { total: 2, additions: 2, deletions: 2, files: [a, { ...a, path: "two/b.txt" }] } },
+			});
+			rmSync(second, { recursive: true, force: true, maxRetries: 5 });
+			expect(await watches.toUndo(runId)).toEqual({ turn: 1, action: { kind: "undo_turn", turn: 1, changes: { files: [a] } } });
+		});
+
+		it("runs at once when the turn has ended: the file is back and the thread shows the undo", async () => {
+			await twoTurns();
+			expect(await service("completed").undoTurn(runId, 2)).toEqual({ value: { turn: 2, message: "turn 2 is undone in 1 file." } });
+			expect(read("a.txt")).toBe(A1);
+			expect(recorded).toEqual([
+				expect.objectContaining({
+					kind: "turn_reverted",
+					turn: 2,
+					repo: "repo",
+					from: expect.stringMatching(/^[0-9a-f]{40}$/),
+					result: expect.objectContaining({ state: "done", paths: ["a.txt"] }),
+				}),
+			]);
+		});
+
+		it("waits for the running turn's end", async () => {
+			await runningThird();
+			expect(await service("running").undoTurn(runId, 2)).toEqual({ value: { turn: 2, message: "queued, runs when this turn ends" } });
+			expect(read("a.txt")).toBe(A2);
+			expect((await finishRevert(runId, RUNNING))?.result).toMatchObject({ state: "done" });
+			expect(read("a.txt")).toBe(A1);
+		});
+
+		it("keeps what the user saved since, and says so to the agent and in the thread", async () => {
+			await twoTurns();
+			write("a.txt", USER);
+			expect(await service("completed").undoTurn(runId, 2)).toEqual({
+				error: "disabled",
+				message: "Turn 2 was not undone (conflict).",
+				next: "Open Changes in the thread.",
+			});
+			expect(read("a.txt")).toBe(USER);
+			expect(recorded).toMatchObject([{ kind: "turn_reverted", turn: 2, result: { state: "refused", reason: "conflict" } }]);
+		});
+
+		it("writes nothing while the next turn is starting, while another action holds the thread, or for a turn it no longer has", async () => {
+			await twoTurns();
+			expect(await service("pending").undoTurn(runId, 2)).toMatchObject({ error: "disabled", message: "Turn 2 was not undone (running)." });
+			const release = tryExclusive(runId);
+			expect(await service("completed").undoTurn(runId, 2)).toMatchObject({ error: "disabled", message: "Another action is running on this thread." });
+			release?.();
+			expect(await service("completed").undoTurn(runId, 99)).toMatchObject({ error: "not_found" });
+			expect(await service("completed", null).undoTurn(runId, 2)).toMatchObject({ error: "not_found" });
+			expect(read("a.txt")).toBe(A2);
+		});
 	});
 });

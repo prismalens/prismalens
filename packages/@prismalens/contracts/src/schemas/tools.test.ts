@@ -39,6 +39,25 @@ describe("tool registry guard tests (#1125)", () => {
 		}
 	});
 
+	it("says who allows every tool that acts, and only those: merging, opening a pull request, stopping threads and undoing a turn follow the thread's level", () => {
+		const rules = Object.fromEntries(PL_TOOL_DEFS.flatMap((d) => (d.rule ? [[d.name, d.rule]] : [])));
+		expect(Object.keys(rules).sort()).toEqual(PL_TOOL_DEFS.filter((d) => d.access === "act").map((d) => d.name).sort());
+		expect(Object.keys(rules).filter((n) => rules[n] === "level").sort()).toEqual(["pl_pr_create", "pl_pr_finish", "pl_thread_stop", "pl_turn_revert"]);
+		expect(Object.keys(rules).filter((n) => rules[n] === "agent").sort()).toEqual(["pl_browser_run_script", "pl_pr_update"]);
+	});
+
+	it("names what a connected app must be let do for every tool served outside, and serves no other", () => {
+		expect(Object.fromEntries(PL_TOOL_DEFS.flatMap((d) => (d.outside ? [[d.name, d.outside.action]] : [])))).toEqual({
+			pl_catalog: "read",
+			pl_thread_list: "read",
+			pl_thread_read: "read",
+			pl_thread_wait: "read",
+			pl_thread_start: "start",
+			pl_thread_send: "send",
+			pl_thread_stop: "stop",
+		});
+	});
+
 	it("only reads and PrismaLens's own records are quiet: a tool that acts for the person or asks them never is", () => {
 		const quiet = (access: string) =>
 			PL_TOOL_DEFS.filter((d) => d.access === access && d.quiet).map((d) => d.name);

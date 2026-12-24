@@ -73,12 +73,19 @@ export const homeTree = {
 	backups: (): string => at(BACKUPS_DIR),
 	/** `H/data/attachments`: uploaded files, by attachment id. */
 	attachments: (): string => at("data", "attachments"),
+	/** `H/data/ended-sign-ins.json`: tool-server sign-ins that ended, so a restored database brings none back. */
+	endedSignIns: (): string => at("data", "ended-sign-ins.json"),
 	/** `H/data/runs[/<id>]`: what a run leaves for the user: transcript, attachment copies. */
 	dataRuns: (id?: string): string =>
 		id === undefined ? at("data", "runs") : at("data", "runs", id),
 	/** `H/state/runs[/<id>]`: the run's agent config, home, gh and harness receipts. */
 	stateRuns: (id?: string, home = ensureAppDataDir()): string =>
 		join(home, "state", "runs", id ?? ""),
+	/** `H/state/ended-sign-ins.json`: connected apps' sign-ins that ended, apart from `H/data` so putting that back keeps it. */
+	endedAppSignIns: (): string => {
+		mkdirSync(at("state"), { recursive: true });
+		return at("state", "ended-sign-ins.json");
+	},
 	/** `H/data/snapshots`: git snapshot stores, one folder per run. */
 	snapshots: (): string => at("data", "snapshots"),
 	/** `H/data/browser/web/<instanceId>`: the built-in browser's Playwright profile. */

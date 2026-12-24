@@ -43,6 +43,9 @@ import type {
 } from "./thread.actions";
 
 // The schedule dialog loads only when the item is picked (#1101 cat 12).
+const DeleteThreadDialog = lazyPart(() =>
+	import("./DeleteThreadDialog").then((m) => m.DeleteThreadDialog),
+);
 const AddSchedule = lazyPart(
 	() =>
 		import("@/components/schedules/schedule-templates").then(
@@ -183,6 +186,7 @@ export function useThreadCtx(
 	const [naming, setNaming] = useState(false);
 	const archive = (on: boolean) =>
 		threadMenuMutations.archive(queryClient).mutate({ id: thread.id, on });
+	const [deleting, setDeleting] = useState<MenuThread | null>(null);
 	const done = (fn: () => void) => () => {
 		onDone?.();
 		fn();
@@ -267,6 +271,7 @@ export function useThreadCtx(
 				.catch(() => {});
 		}),
 		toggleArchive: done(doArchive),
+		remove: done(() => setDeleting(thread)),
 		settle: done(() => onSettle?.()),
 		unsettle: done(() => {
 			// The reader moved this row back to Threads: the list applies it now (#1247 D25).
@@ -290,7 +295,7 @@ export function useThreadCtx(
 				void navigate({
 					to: "/threads/$id",
 					params: { id: thread.id },
-					search: { panel: "thread" },
+					search: { panel: "new" },
 				}),
 		),
 		copyTranscript: done(() => {
@@ -351,6 +356,13 @@ export function useThreadCtx(
 		<>
 			{renaming && (
 				<RenameDialog thread={renaming} onClose={() => setRenaming(null)} />
+			)}
+			{deleting && (
+				<DeleteThreadDialog
+					thread={{ id: deleting.id, title: deleting.title ?? null }}
+					onClose={() => setDeleting(null)}
+					onDeleted={() => void navigate({ to: "/" })}
+				/>
 			)}
 			{scheduling && (
 				<AddSchedule
@@ -487,7 +499,7 @@ function RenameDialog({
 	thread: MenuThread;
 	onClose: () => void;
 }) {
-	const rename = useRenameThread();
+	const rename = useRenameThread("The Rename dialog shows it");
 	const [value, setValue] = useState(thread.title ?? "");
 	return (
 		<FormDialog

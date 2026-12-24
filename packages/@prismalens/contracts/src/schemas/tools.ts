@@ -21,6 +21,16 @@ import {
  */
 export type ToolAccess = "read" | "record" | "ask" | "act";
 
+/**
+ * Who allows an `act` call. `level`: PrismaLens asks first, unless the thread is at Full access.
+ * `setting`: a switch in Settings, as for agent-started threads and the browser.
+ * `agent`: only the agent's own prompt, in agents that have one.
+ */
+export type ActRule = "level" | "setting" | "agent";
+
+/** What a connected app must be let do for a tool to run; merging, deleting and settings have none. */
+export type OutsideAction = "read" | "start" | "send" | "stop" | "organize";
+
 /** What a tool is about, for its icon. A closed set: a new kind is a new icon in the UI. */
 
 export { humanizeTool, type PlToolName, TOOL_KINDS, type ToolKind };
@@ -42,14 +52,20 @@ export const ATTACHMENT_READ_CHARS = 32_000;
 /** Raw bytes one `pl_attachment_read` returns as base64 (24k characters once encoded). */
 export const ATTACHMENT_READ_BYTES = 18_000;
 
-export interface ToolDef<N extends string = string> {
+/** An `act` tool can't be declared without saying who allows it. */
+type ToolGrant =
+	| { access: Exclude<ToolAccess, "act">; rule?: undefined }
+	| { access: "act"; rule: ActRule };
+
+interface ToolFacts<N extends string> {
 	name: N;
 	kind: ToolKind;
-	access: ToolAccess;
 	/** The MCP title, read by the agent. */
 	title: string;
 	/** The MCP description, read by the agent. */
 	describe: string;
+	/** Also served to the apps the user connects, which read this `describe` instead; absent: never. */
+	outside?: { action: OutsideAction; describe: string };
 	/**
 	 * What the user reads. `step`: the step line once done, and the plain label anywhere else.
 	 * `ask`: the ask dock's title. `running` and `done`: a row's verb before its subject.
@@ -58,11 +74,23 @@ export interface ToolDef<N extends string = string> {
 	/** How it counts in a turn's summary: one, many, verb. A tool without one counts as a lookup. */
 	tally?: readonly [one: string, many: string, verb: string];
 }
+export type ToolDef<N extends string = string> = ToolFacts<N> & ToolGrant;
 
 /** Keeps each entry's name a literal, so `PlToolName` is the closed set of names. */
 export const defineTool = <const N extends PlToolName>(
-	def: Omit<ToolDef<N>, "kind" | "label" | "tally">,
+	def: Omit<ToolFacts<N>, "kind" | "label" | "tally"> & ToolGrant,
 ): ToolDef<N> => ({ ...def, ...PL_TOOL_FACES[def.name] }) as ToolDef<N>;
+
+const CATALOG =
+	"Projects, agents with their models, efforts and permission levels, how many more threads may run now, and each agent's usage limit and when it resets. `agent` gives that agent's full model list and token use.";
+const LIST =
+	"One line per thread: id, title, status, since when and why, branch, pull request and link, newest activity first. A thread that waits for an approval or an answer has that status, not `working`, and is running too. `query` looks in titles, then in messages. The result's `set` names every match, also those not shown: pass it to pl_thread_stop to stop those you started in one call.";
+const READ =
+	'Read one thread by question. `result` (default): status, since when, why, and its last answer. Use it for "is it done" and "is it stuck". `pending`: what waits for the user, and messages the agent hasn\'t taken. `messages`: the conversation. `activity`: steps and commands. `changes`: branch, files and pull requests. `after` from your last read gives only what is new; `before` goes back.';
+const STOP =
+	"Stop the running turn of one or more threads, as the user's Stop does. Files and conversation stay. Use it when the work is no longer wanted. For everything you started, list with startedBy `me` and pass the `set`: a set stops only threads you started, so name any other in `threads`. The answer names threads they started that still run.";
+const STOP_KEY =
+	"`requestId` is your key: a retry with it stops nothing twice.";
 
 /** Every entry in order; `PL_TOOLS` keys them by name, so a test checks no two share one. */
 export const PL_TOOL_DEFS = [
@@ -116,7 +144,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Repeat a prompt on this thread",
 		describe: withRules(
-			`Have PrismaLens send this thread \`prompt\` on a 5-field cron \`schedule\` in the host's time zone, within the thread's limits on jobs, gap between fires and how long a recurring job lasts; a refusal names them. \`recurring: false\` fires once. Each fire reaches you as a message headed "Scheduled: <name>", at your next pause or by reopening the thread. Returns its id and next fire. Use it for a check that repeats, such as a nightly look at a flaky test.`,
+			`Have PrismaLens send this thread \`prompt\` on a 5-field cron \`schedule\` in the host's time zone, within the thread's limits on jobs, gap between fires and how long a recurring job lasts; a refusal names them. \`recurring: false\` fires once. \`skipIfBusy: true\` drops a fire that comes due while the thread is running; by default it waits. Each fire reaches you as a message headed "Scheduled: <name>", at your next pause or by reopening the thread. Returns its id and next fire. Use it for a check that repeats, such as a nightly look at a flaky test.`,
 			"one later check: use pl_wakeup_schedule. Not for starting new runs: that is a Schedule the user sets in Settings.",
 		),
 	}),
@@ -125,7 +153,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "List this thread's repeated prompts",
 		describe: withRules(
-			"List the cron jobs on this thread: id, name, schedule, prompt, next fire and expiry. Use it before pl_cron_create or pl_cron_delete.",
+			"List the cron jobs on this thread: id, name, schedule, prompt, next fire, expiry, skipIfBusy and what paused it ('stopped': the user stopped the thread, and it waits for their Resume). Use it before pl_cron_create or pl_cron_delete.",
 			"wakes or Schedules: they are not cron jobs.",
 		),
 	}),
@@ -168,11 +196,19 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_thread_start",
 		access: "act",
+		rule: "setting",
 		title: "Start a thread",
 		describe: withRules(
-			"Start a full thread for one line of work, such as one suspect service, with its own workspace and session; it runs beside this one, not under it. Use it when parallel work saves time. The brief is its only context: give the goal, the files, the command that must pass, and whether it should report back to you with pl_thread_send; a finish sends nothing by itself. If it stops without finishing (stopped, interrupted, failed, refused by its provider or usage-limited), PrismaLens tells you in one line, never its results. Every pl_thread_* result ends with a line on what changed in the threads you started. Name agent, model and effort if they should differ from yours; access is never broader than yours. Asynchronous: it may answer `pending_approval` until the user approves on PrismaLens's card; do not poll. Returns the new thread's link. `requestId` is your key: a retry with it never starts a second thread.",
+			"Start a full thread for one line of work, such as one suspect service, with its own workspace and session; it runs beside this one, not under it. Use it when parallel work saves time. The brief is its only context: give the goal, the files, and the command that must pass. When it finishes, its closing message comes to you by itself after your turn ends, so end your turn instead of polling; `report: none` sends nothing. A thread that already messaged you in that turn sends no second report. If it stops without finishing (stopped, interrupted, failed, refused by its provider or usage-limited), PrismaLens tells you in one line, never its results. Every pl_thread_* result ends with a line on what changed in the threads you started. Name agent, model and effort if they should differ from yours; access is never broader than yours. Asynchronous: it may answer `pending_approval` until the user approves on PrismaLens's card; do not poll. Returns the new thread's link. `requestId` is your key: a retry with it never starts a second thread.",
 			"small steps you can do here, or sub-tasks your own sub-agents handle.",
 		),
+		outside: {
+			action: "start",
+			describe: withRules(
+				"Start a thread: a coding agent on the user's computer with its own conversation, which the user can open and which outlives your turn. Use it for one task; for several, call it once per task. Its first message is all it knows: give the goal, the files and the check that must pass. What you leave out uses the user's defaults. A new worktree starts at a commit: uncommitted changes aren't in it. Asynchronous: it answers with the thread's link; do not poll, use pl_thread_wait. `requestId` is your key: a retry with the same one starts nothing new.",
+				"more work in a thread that exists: use pl_thread_send.",
+			),
+		},
 	}),
 	defineTool({
 		name: "pl_thread_send",
@@ -182,19 +218,18 @@ export const PL_TOOL_DEFS = [
 			"Send plain text to a thread you can read: `to` is its link or id, or `starter` for the thread that started yours. Use it to report back when a brief asks, or for what changes the receiver's work; never acknowledge. Asynchronous: it reaches a running thread at its next pause and reopens an idle one; a settled thread keeps it unread, and the result says which. Do not poll for a reply. `steer` delivers now and cancels the receiver's current step. Past the daily cap between two threads (200 by default; the user can change it), messages stay unread. `requestId` is your key: a retry with it is not sent twice.",
 			"status updates, or threads you cannot read.",
 		),
-	}),
-	defineTool({
-		name: "pl_thread_cancel",
-		access: "act",
-		title: "Stop a thread",
-		describe: withRules(
-			"Stop a running thread you can read, as the user's Stop button does, by link or id or `starter`, with the reason it gets. Use it to cancel work you replace. Asynchronous: it may answer `pending_approval` until the user approves; do not poll. `requestId` is your key: a retry with it is not sent twice.",
-			"pausing a thread, or stopping your own turn.",
-		),
+		outside: {
+			action: "send",
+			describe: withRules(
+				"Give a thread its next message, which starts a turn with all the thread already knows. Use it to go on with a thread whose turn has ended or was cut off. A running thread is refused as `busy`: wait with pl_thread_wait, or stop it first. Asynchronous: the answer means the turn was started, not that it is done; do not poll, use pl_thread_wait. `requestId` is your key: a retry with the same one is not sent twice.",
+				"status updates or thanks: each message costs the other agent a turn.",
+			),
+		},
 	}),
 	defineTool({
 		name: "pl_thread_rewind",
 		access: "act",
+		rule: "setting",
 		title: "Edit a thread's message",
 		describe: withRules(
 			"Edit one of a stopped thread's sent messages and run it again: the turns after it fold away, the files its agent changed since go back, and the user's own edits stay. Use it to redo a thread's step differently. `back` counts sent messages from the newest (1 is the last). Asynchronous: it may answer `pending_approval`; do not poll. `requestId` is your key.",
@@ -202,22 +237,92 @@ export const PL_TOOL_DEFS = [
 		),
 	}),
 	defineTool({
+		name: "pl_thread_batch",
+		access: "act",
+		rule: "setting",
+		title: "Stop, settle, archive or delete threads",
+		describe: withRules(
+			"Stop, settle, archive or delete several threads you can read in one call: name them in `threads` (links, ids or `starter`), or pass a `filter` whose conditions must all hold; `startedByMe` is the threads you started, and with stop also your running sub-agents. The set is fixed when you call. Delete takes a thread's sub-agents and side questions with it, never the threads it started; the user can undo all but stop for 8 seconds. Archive refuses a running thread. Each thread gets its own outcome. Use it only for what the user asked for. Asynchronous: it may answer `pending_approval`; do not poll. `requestId` is your key.",
+			"this thread itself, or stopping only: use pl_thread_stop.",
+		),
+	}),
+	defineTool({
+		name: "pl_catalog",
+		access: "read",
+		title: "What you can start",
+		describe: withRules(
+			`${CATALOG} It shows this thread's project. Use it before a start that names an agent or model you haven't seen.`,
+			"threads that exist: use pl_thread_list.",
+		),
+		outside: {
+			action: "read",
+			describe: withRules(
+				`${CATALOG} Use it before a start that names a project, agent or model you haven't seen.`,
+				"threads that exist: use pl_thread_list.",
+			),
+		},
+	}),
+	defineTool({
 		name: "pl_thread_list",
 		access: "read",
-		title: "Threads on this project",
+		title: "Find threads",
 		describe: withRules(
-			"Earlier investigations and chats (threads) on this run's project, newest first: id, link, title, kind, status, start and finish time, agent and model, and a one-line summary when finished. Excludes this run. Pass `query` to search titles within that scope. Narrow the query if `incomplete` is true (over 500 candidates for a literal % or _). `startedBy: me` lists the threads this one started, `starter` the thread that started it. Use it to see what was already tried, or to find a thread to message; read one with pl_thread_read.",
-			"this run itself.",
+			`${LIST} It covers this thread's project and the threads linked to this one, never this one. Use it to find a thread or to see what was already tried.`,
+			"waiting: use pl_thread_wait.",
 		),
+		outside: {
+			action: "read",
+			describe: withRules(
+				`${LIST} Use it to find a thread or to see what is going on.`,
+				"waiting: use pl_thread_wait.",
+			),
+		},
 	}),
 	defineTool({
 		name: "pl_thread_read",
 		access: "read",
-		title: "Read one thread",
+		title: "Read a thread",
 		describe: withRules(
-			"One thread pl_thread_list returned, by id. A completed chat gives its last assistant answer with agent, model, branch, sequence and truncation flag, or null when the turn ended without text or `eventsLost` reports gaps in the transcript. A failed or stopped one gives its status, error and last 20 agent-step texts; a running one gives only its status. Readable: threads on this run's project, its starter, the threads it started, and any thread it has messaged or heard from. Use it to see what a thread found; `afterSeq` and `limit` page a completed chat's or linked thread's steps, and `page.nextSeq` is the next `afterSeq`.",
-			"this run itself.",
+			`${READ} \`thread\` can also be \`starter\`, the thread that started yours.`,
+			"this thread itself: use pl_run_status.",
 		),
+		outside: {
+			action: "read",
+			describe: withRules(READ, "waiting: use pl_thread_wait."),
+		},
+	}),
+	defineTool({
+		name: "pl_thread_wait",
+		access: "read",
+		title: "Wait for threads",
+		describe: withRules(
+			"Learn when a thread ends its turn, needs the user, hits a limit, fails or goes quiet. Use it for threads you started too: a thread that finishes sends you nothing by itself. It answers at once with how each thread stands, and PrismaLens sends you a message at each of these until the thread has ended, also if your turn has ended by then. So end your turn or carry on; do not poll and do not call it again for the same threads. Stopping this thread ends its waits, and so do 7 days.",
+			"a fixed time or a deploy: use pl_wakeup_schedule.",
+		),
+		outside: {
+			action: "read",
+			describe: withRules(
+				"Wait until a thread ends its turn, needs the user, hits a limit, fails or goes quiet, and learn which and why. Use it after starting or messaging a thread. What already happened and you haven't been told answers at once. Otherwise it holds until something happens or time runs out; then call again with the new `cursor`. Name the threads you started. Ending the wait never stops a thread.",
+				"reading what a thread said: use pl_thread_read.",
+			),
+		},
+	}),
+	defineTool({
+		name: "pl_thread_stop",
+		access: "act",
+		rule: "level",
+		title: "Stop threads",
+		describe: withRules(
+			`${STOP} Threads you started stop at once. If you name any other, the user may be asked first and the whole call waits: it then answers \`pending_approval\`. Asynchronous: do not poll. ${STOP_KEY}`,
+			"this thread: end your turn instead.",
+		),
+		outside: {
+			action: "stop",
+			describe: withRules(
+				`${STOP} You stop threads you started; one you didn't start may need the user, and the answer then gives its link. Asynchronous: a thread may still be \`stopping\` when this answers; do not poll, use pl_thread_wait. ${STOP_KEY}`,
+				"settling or deleting a thread.",
+			),
+		},
 	}),
 	defineTool({
 		name: "pl_citation_read",
@@ -238,6 +343,34 @@ export const PL_TOOL_DEFS = [
 		),
 	}),
 	defineTool({
+		name: "pl_command_start",
+		access: "act",
+		rule: "setting",
+		title: "Run a command that outlives this turn",
+		describe: withRules(
+			"Have PrismaLens run a shell command in this thread's folder, outside your turn: it keeps running after the turn ends and through a PrismaLens restart. Use it for a long build, test run or wait that your own background command would not survive. It runs in the system shell (cmd on Windows, sh elsewhere) with your thread's environment rules, and takes no input. Read its exit code and the end of its output with pl_command_read. Stopping or settling the thread ends it. Asynchronous: it may answer `pending_approval`; do not poll. `requestId` is your key: a retry with it never starts a second command.",
+			"commands that finish within your turn: run those yourself.",
+		),
+	}),
+	defineTool({
+		name: "pl_command_read",
+		access: "read",
+		title: "Commands this thread started",
+		describe: withRules(
+			"Use it to see how a command you started ended. How this thread's pl_command_start commands stand, newest first, or one by `id`: `running`, `exited` with its exit code, `stopped`, `failed` when it could not start, or `unknown` when it ended while PrismaLens was off and left no exit code. One read by `id` also gives the last 8 KB of its output, once it has ended.",
+			"waiting in a loop: end your turn instead.",
+		),
+	}),
+	defineTool({
+		name: "pl_command_stop",
+		access: "record",
+		title: "Stop a command this thread started",
+		describe: withRules(
+			"End a command this thread started with pl_command_start, and everything it started, by its `id`. Use it when its result no longer matters. Returns `stopped: false` when it had already ended.",
+			"commands you ran yourself, or other threads' commands.",
+		),
+	}),
+	defineTool({
 		name: "pl_wakeup_schedule",
 		access: "record",
 		title: "Wake this thread later",
@@ -249,24 +382,27 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_turn_revert",
 		access: "act",
+		rule: "level",
 		title: "Undo a completed turn",
 		describe: withRules(
-			"Use it to undo a completed turn's file changes across all repositories. Omit turn for the last completed turn or pass its snapshot sequence. Asynchronous: runs when this turn ends. Do not poll. The thread shows the outcome and Redo.",
+			"Use it to undo a completed turn's file changes across all repositories. Omit turn for the last completed turn or pass its snapshot sequence. Asynchronous: runs when this turn ends, or once the user approves (`pending_approval`). Do not poll. The thread shows the outcome and Redo.",
 			"individual files or commits: use the shell.",
 		),
 	}),
 	defineTool({
 		name: "pl_pr_create",
 		access: "act",
+		rule: "level",
 		title: "Create a pull request",
 		describe: withRules(
-			"Use it to push the current branch and open a pull request (PR) or merge request (MR). Create a branch if detached, then commit locally. Call this directly with title, head (branch name) and base. It handles the push even when origin says never-push. Retry resumes.",
+			"Use it to push the current branch and open a pull request (PR) or merge request (MR). Create a branch if detached, then commit locally. Call this directly with title, head (branch name) and base. It handles the push even when origin says never-push. Retry resumes. It may answer `pending_approval`: commit nothing more until the user answers, and do not poll.",
 			"uncommitted changes: commit them first.",
 		),
 	}),
 	defineTool({
 		name: "pl_pr_update",
 		access: "act",
+		rule: "agent",
 		title: "Update a pull request",
 		describe: withRules(
 			"Use it to re-run one failed check, reply to a conversation, resolve it or reopen it. Get the item ids and account from pl_pr_link. Reuse the same key on retry. Confirm the exact reply or action first.",
@@ -276,9 +412,10 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_pr_finish",
 		access: "act",
+		rule: "level",
 		title: "Finish a pull request",
 		describe: withRules(
-			"Use it to merge, enable or disable auto-merge, or mark a draft ready. Use pl_pr_link for the PR id, account, head SHA, target and allowed methods. Confirm the target and method with the user first. Use a new UUID confirmKey per confirmation and reuse it on retry.",
+			"Use it to merge, enable or disable auto-merge, or mark a draft ready. Use pl_pr_link for the PR id, account, head SHA, target and allowed methods. Confirm the target and method with the user first. Use a new UUID confirmKey per confirmation and reuse it on retry. It may answer `pending_approval`; do not poll.",
 			"a changed revision or missing permission: refresh and ask again.",
 		),
 	}),
@@ -321,6 +458,7 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_browser_navigate",
 		access: "act",
+		rule: "setting",
 		title: "Go to a page",
 		describe: withRules(
 			`Load an http(s) URL in your current tab, or go \`back\`, \`forward\` or \`reload\`; opens a tab when you have none. A tab works the same whether or not the user sees it; pass \`show\` only when the user should look at it, and the thread's browser panel opens on it. Use it when the task needs a real browser, such as a dashboard the user is signed in to; the browser keeps its own PrismaLens profile. Returns the tab id, URL and title once the page has loaded. ${BROWSER_TAKEN}`,
@@ -348,6 +486,7 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_browser_act",
 		access: "act",
+		rule: "setting",
 		title: "Click, type or press on a page",
 		describe: withRules(
 			`Act on an element by its \`ref\` from your latest snapshot: \`click\`, \`double_click\`, \`type\` (with \`text\`; \`submit\` presses Enter), \`select\` (with \`values\`), \`press\` a \`key\` (the focused element without a ref), \`hover\`, or \`scroll\` (\`direction\`; the page without a ref). Use it to work the page as a person would. Returns what you did and where the tab is now; take a new snapshot to see the result. Sign-in, one-time code and card fields are refused: the user fills those. ${BROWSER_TAKEN}`,
@@ -357,6 +496,7 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_browser_tabs",
 		access: "act",
+		rule: "setting",
 		title: "List, open, show or close tabs",
 		describe: withRules(
 			"`list` this thread's tabs, `open` a new one at `url`, `switch` your current tab to `tab`, `show` `tab` to the user in the thread's browser panel, or `close` `tab`. `open` takes `show` too; without it the tab opens unseen and works the same. Use it to keep two pages side by side, and close the tabs you opened when done. Returns the tabs with id, URL, title, who has control, which is current and which the user sees; `open` and `show` say if the tab is `shown`.",
@@ -384,6 +524,7 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_browser_run_script",
 		access: "act",
+		rule: "agent",
 		title: "Run a script in a page",
 		describe: withRules(
 			"Run JavaScript in a tab, as in the developer tools console: `script` is a function such as `() => document.title`, or `(el) => el.value` with an element `ref`. Use it only when the other browser tools cannot do the job. It is running code: the thread's permission level asks for it as it does for a shell command. Returns the function's result as JSON, capped near 20 KB.",

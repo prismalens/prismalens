@@ -1,0 +1,6 @@
+- 'heading "Pull requests and Sub-agents: loading, none, not read" [level=2]'
+- status "Loading"
+- text: No pull requests No sub-agents
+- alert:
+  - text: Sub-agents didn't load
+  - button "Retry"

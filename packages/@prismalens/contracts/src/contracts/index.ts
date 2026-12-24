@@ -64,6 +64,7 @@ export { terminalContract } from "./terminal.js";
 export { ARRANGE_THREADS, threadGroupsContract } from "./thread-groups.js";
 export { threadTreeContract } from "./thread-tree.js";
 export { threadsContract } from "./threads.js";
+export * from "./tool-clients.js";
 export { usageContract } from "./usage.js";
 
 import { agentsContract } from "./agents.js";
@@ -91,6 +92,7 @@ import { terminalContract } from "./terminal.js";
 import { threadGroupsContract } from "./thread-groups.js";
 import { threadTreeContract } from "./thread-tree.js";
 import { threadsContract } from "./threads.js";
+import { toolClientsContract } from "./tool-clients.js";
 import { usageContract } from "./usage.js";
 
 /**
@@ -124,6 +126,7 @@ export type Contract = {
 	prSubscriptions: typeof prSubscriptionsContract;
 	threadGroups: typeof threadGroupsContract;
 	threadTree: typeof threadTreeContract;
+	toolClients: typeof toolClientsContract;
 	usage: typeof usageContract;
 };
 
@@ -153,5 +156,6 @@ export const contract: Contract = {
 	prSubscriptions: prSubscriptionsContract,
 	threadGroups: threadGroupsContract,
 	threadTree: threadTreeContract,
+	toolClients: toolClientsContract,
 	usage: usageContract,
 };

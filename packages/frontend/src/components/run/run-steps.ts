@@ -446,12 +446,3 @@ export function evidenceStep(
 	}
 	return best?.n;
 }
-
-/** The Steps tab's filters (#811). */
-export type StepFilter = "all" | "command" | "file" | "failed";
-
-export function filterSteps(steps: RunStep[], filter: StepFilter): RunStep[] {
-	if (filter === "all") return steps;
-	if (filter === "failed") return steps.filter((s) => s.ok === false);
-	return steps.filter((s) => s.kind === filter);
-}

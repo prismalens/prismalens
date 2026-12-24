@@ -74,6 +74,7 @@ import {
 	branchOfDir,
 	gitDirOf,
 	setRemoteHead,
+	workspaceBranches,
 } from "../investigations/remote-heads.js";
 import { twgReads } from "./code-hosts/bitbucket.js";
 import { hostPlain } from "./code-hosts/common.js";
@@ -178,6 +179,8 @@ interface Remote extends KnownRemote {
 	ref: GitRepoRef;
 	/** The repository inside the project, when the project's own folder is not it. */
 	member?: { id: string; path: string };
+	/** The project's own default branch, which no thread's PR comes from. */
+	defaultBranch?: string;
 }
 
 /** A stored host image URL to what a read serves; undefined drops it. */
@@ -487,6 +490,9 @@ export class PullRequestsService implements OnModuleInit {
 				workspace: true,
 				repositoryId: true,
 				createdAt: true,
+				settledAt: true,
+				lastActivityAt: true,
+				updatedAt: true,
 			},
 		});
 		if (!run) throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
@@ -792,8 +798,9 @@ export class PullRequestsService implements OnModuleInit {
 	}
 
 	/**
-	 * The branches the thread works on, per configured repository, for automatic PR watches;
-	 * `live` reads each worktree's checked-out branch instead of the recorded one.
+	 * The thread's own branches per configured repository, for finding and following its PRs; a
+	 * base branch is never one. A person's checkout counts by the branch it started on alone, since
+	 * they move it to other work; `live` reads what is checked out in every folder, base or not.
 	 */
 	async threadBranches(
 		threadId: string,
@@ -807,12 +814,35 @@ export class PullRequestsService implements OnModuleInit {
 			RunWorkspaceSchema.safeParse(safeParseJsonObject(run?.workspace ?? null))
 				.data ?? null;
 		const remotes = await this.remotes();
+		if (!opts.live)
+			return (await this.ownBranches(ws, remotes)).map(
+				({ remote, branch }) => ({ repo: remote.repo, branch }),
+			);
 		const out: Array<{ repo: string; branch: string }> = [];
 		for (const repo of ws?.repos ?? []) {
-			const branch = opts.live ? await liveBranch(repo.dir) : repo.branch;
+			const branch = await liveBranch(repo.dir);
 			if (!branch) continue;
 			const remote = await this.remoteForRepo(repo, remotes);
 			if (remote) out.push({ repo: remote.repo, branch });
+		}
+		return out;
+	}
+
+	private async ownBranches(
+		ws: RunWorkspace | null,
+		remotes: Remote[],
+	): Promise<Array<{ remote: Remote; branch: string }>> {
+		const made = ws?.layout === "single" || ws?.layout === "multi";
+		const branches = made
+			? await workspaceBranches(ws)
+			: (ws?.repos ?? []).map((r) => r.branch);
+		const out: Array<{ remote: Remote; branch: string }> = [];
+		for (const [i, repo] of (ws?.repos ?? []).entries()) {
+			const branch = branches[i];
+			if (!branch || branch === repo.from) continue;
+			const remote = await this.remoteForRepo(repo, remotes);
+			if (remote && branch !== remote.defaultBranch)
+				out.push({ remote, branch });
 		}
 		return out;
 	}
@@ -1769,9 +1799,10 @@ export class PullRequestsService implements OnModuleInit {
 
 	/** A named branch on a remote a code-host adapter reads: its open or latest PR, once a minute at most. */
 	private async lookUpBranch(
-		run: { id: string; workspace: string | null; createdAt: Date },
+		run: Awaited<ReturnType<PullRequestsService["requireThread"]>>,
 		force: boolean,
 	): Promise<void> {
+		if (isSettled(run)) return;
 		const last = this.branchLookedUp.get(run.id);
 		if (!force && last && clock.now() - last < PR_CACHE_MS) return;
 		this.branchLookedUp.set(run.id, clock.now());
@@ -1779,10 +1810,7 @@ export class PullRequestsService implements OnModuleInit {
 			RunWorkspaceSchema.safeParse(safeParseJsonObject(run.workspace)).data ??
 			null;
 		const remotes = await this.remotes();
-		for (const repo of ws?.repos ?? []) {
-			if (!repo.branch) continue;
-			const remote = await this.remoteForRepo(repo, remotes);
-			if (!remote) continue;
+		for (const { remote, branch } of await this.ownBranches(ws, remotes)) {
 			const host = codeHost(workHostOf(remote.host));
 			if (!host) continue;
 			try {
@@ -1790,7 +1818,7 @@ export class PullRequestsService implements OnModuleInit {
 				const found = await host.findByBranch(
 					req,
 					remote.repo,
-					repo.branch,
+					branch,
 					run.createdAt,
 				);
 				if (found) {
@@ -1800,7 +1828,7 @@ export class PullRequestsService implements OnModuleInit {
 				}
 			} catch (e) {
 				this.logger.warn(
-					`Could not look up ${repo.branch} on ${remote.host}: ${e instanceof Error ? e.message : String(e)}`,
+					`Could not look up ${branch} on ${remote.host}: ${e instanceof Error ? e.message : String(e)}`,
 				);
 			}
 		}
@@ -1891,6 +1919,7 @@ export class PullRequestsService implements OnModuleInit {
 				url: true,
 				connectionId: true,
 				metadata: true,
+				defaultBranch: true,
 				members: {
 					where: { ignored: false },
 					orderBy: { position: "asc" },
@@ -1928,6 +1957,7 @@ export class PullRequestsService implements OnModuleInit {
 			const pinned = meta?.credentialConnectionId;
 			out.push({
 				...known,
+				defaultBranch: r.defaultBranch,
 				ref:
 					r.sourceKind === "folder"
 						? { sourceKind: "url", url, connectionId: null, pick: null }

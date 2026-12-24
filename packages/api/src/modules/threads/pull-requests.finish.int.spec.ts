@@ -142,6 +142,7 @@ async function setup(
 		thread?: Record<string, unknown>;
 		wakes?: Record<string, unknown>[];
 		cronJobs?: Record<string, unknown>[];
+		treeWaits?: Record<string, unknown>[];
 	} = {},
 ) {
 	const db = fakeDb({
@@ -169,6 +170,7 @@ async function setup(
 		],
 		wakes: opts.wakes,
 		cronJobs: opts.cronJobs,
+		treeWaits: opts.treeWaits,
 		settings: [],
 	});
 	const credentials = {
@@ -501,6 +503,10 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 			wakes: [{ id: "w1", investigationId: RUN, state: "pending" }],
 		},
 		{
+			why: "a wait for another thread",
+			treeWaits: [{ investigationId: RUN, targetId: "other" }],
+		},
+		{
 			why: "a cron with a fire to come",
 			cronJobs: [
 				{
@@ -524,12 +530,13 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 		},
 	])(
 		"a confirmed merge of the only open PR leaves the thread unsettled while it has $why",
-		async ({ wakes, cronJobs }) => {
+		async ({ wakes, cronJobs, treeWaits }) => {
 			const host = scriptedHost({ pull: pullAt() });
 			const { finish, settledAt } = await setup(host, {
 				openedHere: true,
 				wakes,
 				cronJobs,
+				treeWaits,
 			});
 			await expect(finish()).resolves.toEqual({ state: "confirmed" });
 			expect(await settledAt()).toBeNull();

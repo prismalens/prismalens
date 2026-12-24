@@ -9,12 +9,12 @@ import type {
 } from "@prismalens/contracts";
 import { useState } from "react";
 import { Loading } from "@/components/shared/State";
-import { toast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
+import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
+import { ownError } from "@/lib/save-errors";
 import { agentRequest } from "../send-turn";
-
 import type { DetailsCtx, DialogAction, EditorChoice } from "./details.actions";
 import { branchPr, type GitAction, gitAction, hostOfUrl } from "./git-action";
 
@@ -26,6 +26,10 @@ const GitDialog = lazyPart(
 const DetailsFolder = lazyPart(() =>
 	import("./DetailsActions").then((m) => m.DetailsFolder),
 );
+
+/** A stopped rebase keeps the branch's name while HEAD is off it: nothing there can be pushed yet. */
+const onBranch = (r: { branch: string | null; detached?: boolean }) =>
+	!!r.branch && !r.detached;
 
 /**
  * The box's live parts: the repository its Git rows act on and what can be done there, the
@@ -58,10 +62,10 @@ export function useDetailsCard(o: {
 		(r) => r.name === (selection ?? context?.git?.repository),
 	);
 	const repo = current
-		? current.branch
+		? onBranch(current)
 			? current
 			: undefined
-		: repos.find((r) => r.branch);
+		: repos.find(onBranch);
 	// A detached worktree has no branch row to act on; its own repo carries the action (#1176 F2).
 	// With several, the one that has work, not just the first (#1176 F2).
 	const detached = repo
@@ -121,16 +125,21 @@ export function useDetailsCard(o: {
 	const folder = !!context?.workspace && !!context.machine.isHost && !missing;
 	// Without an editor the host opens its saved default; the split names and changes it.
 	const open = (editor?: EditorChoice) =>
-		void orpc.runWorkspaces.openInEditor
-			.call({ id: o.threadId, ...(editor ? { editor } : {}) })
+		void ownError(
+			"Its own toast names what failed",
+			orpc.runWorkspaces.openInEditor.call({
+				id: o.threadId,
+				...(editor ? { editor } : {}),
+			}),
+		)
 			.then((r) =>
-				r.opened ? null : toast({ title: "The folder did not open" }),
+				r.opened ? null : notice({ title: "The folder did not open" }),
 			)
 			.catch((e: unknown) =>
 				// Only the owner-only rejection says host-only; any other failure carries its own text.
 				(e as { code?: string } | null)?.code === "FORBIDDEN"
-					? toast({ title: "Opens only on the host" })
-					: toast({
+					? notice({ title: "Opens only on the host" })
+					: notice({
 							title: "The folder did not open",
 							description: getErrorMessage(e),
 						}),
@@ -180,7 +189,7 @@ export function useDetailsCard(o: {
 				return;
 			}
 			if (!branch || (git && "branch" in git && branch !== git.branch)) {
-				toast({ title: "Refresh the branch first." });
+				notice({ title: "Refresh the branch first." });
 				return;
 			}
 			const expectedHead = work.tip;

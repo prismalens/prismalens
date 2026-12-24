@@ -72,6 +72,7 @@ export function ScheduleRows({
 					name={j.name}
 					repeats={j.recurring ? cronWords(j.schedule) : "Once"}
 					next={j.next}
+					paused={!!j.paused}
 					now={now}
 				/>
 			))}
@@ -103,17 +104,20 @@ function Line({
 	name,
 	repeats,
 	next,
+	paused = false,
 	now,
 	scheduleId,
 }: {
 	name: string;
 	repeats: string;
 	next: string | null;
+	/** Stopped with the thread or switched off: it runs again only once a person resumes it. */
+	paused?: boolean;
 	now: number;
 	/** Its page lists every run; a timer an agent set has none. */
 	scheduleId?: string | null;
 }) {
-	const when = nextWord(next, now);
+	const when = paused ? "Paused" : nextWord(next, now);
 	return (
 		<BoxRow
 			id="schedule"
@@ -130,7 +134,9 @@ function Line({
 			meta={
 				next
 					? `Next run ${DAY.format(new Date(next))}, ${TIME.format(new Date(next))}`
-					: "No next run"
+					: paused
+						? "Paused, so no next run"
+						: "No next run"
 			}
 			link={
 				scheduleId

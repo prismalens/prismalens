@@ -91,6 +91,7 @@
 		"cronstrue": "3.69.0",
 		"date-fns": "^4.4.0",
 		"diff": "9.0.0",
+		"dockview-react": "8.11.1",
 		"dompurify": "3.5.1",
 		"hast-util-from-dom": "5.0.1",
 		"hast-util-sanitize": "5.0.2",

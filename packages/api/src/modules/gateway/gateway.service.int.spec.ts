@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -224,7 +225,11 @@ const ALL_TOOLS = [
 	"pl_artifact_publish",
 	"pl_attachment_read",
 	"pl_attachments_list",
+	"pl_catalog",
 	"pl_citation_read",
+	"pl_command_read",
+	"pl_command_start",
+	"pl_command_stop",
 	"pl_cron_create",
 	"pl_cron_delete",
 	"pl_cron_list",
@@ -236,9 +241,12 @@ const ALL_TOOLS = [
 	"pl_pr_update",
 	"pl_propose_action",
 	"pl_run_status",
+	"pl_thread_batch",
 	"pl_thread_list",
 	"pl_thread_read",
+	"pl_thread_stop",
 	"pl_thread_title",
+	"pl_thread_wait",
 	"pl_usage_read",
 	"pl_wakeup_schedule",
 ];
@@ -254,7 +262,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		expect(res.status).toBe(200);
 		return body(res);
 	}
-	it("lists only harness tools and marks the two linked PR writes as destructive", async () => {
+	it("lists only harness tools, marks the two linked PR writes as destructive and the thread batch, the stop and the command as writes", async () => {
 		const out = await call("tools/list");
 		const tools = (
 			out.result as {
@@ -262,12 +270,15 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			}
 		).tools;
 		expect(tools.map((t) => t.name).sort()).toEqual(ALL_TOOLS);
-		const writes = ["pl_pr_finish", "pl_pr_update"];
+		const writes = ["pl_command_start", "pl_pr_finish", "pl_pr_update", "pl_thread_batch", "pl_thread_stop"];
 		expect(tools.filter((t) => !writes.includes(t.name)).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
-		expect(tools.filter((t) => writes.includes(t.name)).map((t) => t.annotations)).toEqual([
-			{ readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-			{ readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-		]);
+		expect(Object.fromEntries(tools.filter((t) => writes.includes(t.name)).map((t) => [t.name, t.annotations]))).toEqual({
+			pl_command_start: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+			pl_pr_finish: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+			pl_pr_update: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+			pl_thread_batch: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+			pl_thread_stop: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+		});
 	});
 
 	it("the lease names the same tools, and the prompt line sends data access to the agent's own tools", async () => {
@@ -284,7 +295,11 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			"pl_artifact_publish",
 			"pl_attachment_read",
 			"pl_attachments_list",
+			"pl_catalog",
 			"pl_citation_read",
+			"pl_command_read",
+			"pl_command_start",
+			"pl_command_stop",
 			"pl_cron_create",
 			"pl_cron_delete",
 			"pl_cron_list",
@@ -295,7 +310,12 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			"pl_pr_unsubscribe",
 			"pl_pr_update",
 			"pl_propose_action",
+			"pl_thread_batch",
+			"pl_thread_list",
+			"pl_thread_read",
+			"pl_thread_stop",
 			"pl_thread_title",
+			"pl_thread_wait",
 			"pl_usage_read",
 			"pl_wakeup_schedule",
 		]);
@@ -336,9 +356,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 
 	it("every PrismaLens tool, search and call included, has a plain step name in PL_TOOLS (#1020; moved to the registry by #1125)", () => {
 		const names = [...gateway().tools.map((t) => t.name), TOOLS_SEARCH, TOOLS_CALL];
-		expect(names).toEqual(expect.arrayContaining(["pl_thread_start", "pl_thread_send", "pl_thread_cancel", "pl_propose_action"]));
-		// Threads are siblings that report back by message: nothing waits on a tree (2cc93e1ad).
-		expect(names).not.toEqual(expect.arrayContaining(["pl_thread_wait"]));
+		expect(names).toEqual(expect.arrayContaining(["pl_thread_start", "pl_thread_send", "pl_thread_stop", "pl_propose_action"]));
 		expect(names).not.toEqual(expect.arrayContaining(["pl_thread_roster"]));
 		for (const n of names) expect(PL_TOOLS[n as keyof typeof PL_TOOLS].label.step, n).toMatch(/^[A-Z][a-z]+( [A-Za-z]+){1,4}$/);
 		expect(Object.keys(PL_TOOLS).sort()).toEqual([...names].sort());
@@ -444,7 +462,7 @@ describe("gateway views, search and the call record (#848)", () => {
 	it("a failure reaches the agent as {error, message, next}", async () => {
 		const g = gateway(EMPTY);
 		const a = await leased(g, RUN_A);
-		const out = await send(g, RUN_A, a.token, "pl_thread_read", { threadId: "absent" });
+		const out = await send(g, RUN_A, a.token, "pl_attachment_read", { id: "absent" });
 		expect((out.result as { isError?: boolean }).isError).toBe(true);
 		expect(textOf(out)).toEqual({
 			error: "not_found",
@@ -465,7 +483,8 @@ describe("gateway views, search and the call record (#848)", () => {
 		const findMany = vi.fn(async () => []);
 		const g = gateway({
 			...EMPTY,
-			investigation: { findUnique: async () => ({ repositoryId: "r1" }), findMany },
+			investigation: { findUnique: async () => ({ id: RUN_A }) },
+			attachment: { findMany },
 		});
 		g.toolSearch = () => true;
 		const a = await leased(g, RUN_A, "any");
@@ -475,6 +494,9 @@ describe("gateway views, search and the call record (#848)", () => {
 		).tools.map((t) => t.name);
 		expect(listed.sort()).toEqual([
 			"pl_artifact_publish",
+			"pl_command_read",
+			"pl_command_start",
+			"pl_command_stop",
 			"pl_cron_create",
 			"pl_cron_delete",
 			"pl_cron_list",
@@ -484,32 +506,33 @@ describe("gateway views, search and the call record (#848)", () => {
 			"pl_pr_unsubscribe",
 			"pl_pr_update",
 			"pl_propose_action",
+			"pl_thread_batch",
+			"pl_thread_stop",
 			"pl_thread_title",
+			"pl_thread_wait",
 			"pl_tools_call",
 			"pl_tools_search",
 			"pl_wakeup_schedule",
 		]);
 		expect(a.promptLine).toContain("pl_tools_search");
-		const direct = await send(g, RUN_A, a.token, "pl_thread_list", {
-			query: "checkout",
-		});
+		const direct = await send(g, RUN_A, a.token, "pl_attachments_list", {});
 		expect(direct.error).toBeDefined();
 		expect(findMany).not.toHaveBeenCalled();
 		const found = textOf(
 			await send(g, RUN_A, a.token, "pl_tools_search", {
-				query: "pl_thread_list",
+				query: "pl_attachments_list",
 			}),
 		);
-		expect(found.tools[0].name).toBe("pl_thread_list");
+		expect(found.tools[0].name).toBe("pl_attachments_list");
 		const seen: string[] = [];
 		a.onCall((c) => seen.push(c.name));
 		const out = await send(g, RUN_A, a.token, "pl_tools_call", {
-			name: "pl_thread_list",
-			arguments: { query: "checkout" },
+			name: "pl_attachments_list",
+			arguments: {},
 		});
-		expect(textOf(out)).toEqual({ threads: [] });
+		expect(textOf(out)).toEqual({ attachments: [] });
 		expect(findMany).toHaveBeenCalledTimes(1);
-		expect(seen).toEqual(["pl_thread_list"]);
+		expect(seen).toEqual(["pl_attachments_list"]);
 	});
 });
 
@@ -758,115 +781,6 @@ describe("read tools for the coding agent (#848)", () => {
 		vi.useRealTimers();
 	});
 
-	describe("pl_thread_list", () => {
-		it("lists the project's other threads, newest first, with what a thread needs to be picked and the link to message it by (2cc93e1ad)", async () => {
-			const m = mocks();
-			const out = await use(m, "pl_thread_list");
-			expect(out.isError).toBe(false);
-			expect(out.value.threads).toEqual([
-				{
-					id: FINISHED,
-					link: `/threads/${FINISHED}`,
-					kind: "chat",
-					status: "completed",
-					startedAt: "2026-10-20T10:00:00.000Z",
-					finishedAt: "2026-10-20T10:09:00.000Z",
-					agent: "claude-code",
-					model: "opus",
-					summary: SUMMARY,
-				},
-				{
-					id: LIVE,
-					link: `/threads/${LIVE}`,
-					kind: "chat",
-					status: "running",
-					startedAt: "2026-10-20T10:00:00.000Z",
-					finishedAt: null,
-					agent: "claude-code",
-					model: "opus",
-				},
-			]);
-			expect(m.investigation.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({
-					where: { id: { not: RUN_A }, repositoryId: "repo-1" },
-					orderBy: { createdAt: "desc" },
-					take: 10,
-				}),
-			);
-		});
-
-		it("with no project is not_found", async () => {
-			const out = await use(mocks({ run: { repositoryId: null } }), "pl_thread_list");
-			expect(out.value).toEqual(failure("not_found"));
-		});
-
-		it("refuses a limit over 50", async () => {
-			const out = await use(mocks(), "pl_thread_list", { limit: 51 });
-			expect(out.value).toEqual(failure("invalid_input"));
-		});
-	});
-
-	describe("pl_thread_read", () => {
-		it("gives a finished saved-report thread as a chat, with no answer when its last step has no reply", async () => {
-			const m = mocks();
-			const out = await use(m, "pl_thread_read", { threadId: FINISHED });
-			expect(out.isError).toBe(false);
-			expect(out.value).toEqual({
-				id: FINISHED,
-				kind: "chat",
-				status: "completed",
-				steps: [],
-				answer: null,
-			});
-			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
-		});
-
-		it("gives a running thread's status only: another run's unfinished reasoning is never read", async () => {
-			const m = mocks();
-			const out = await use(m, "pl_thread_read", { threadId: LIVE });
-			expect(out.value).toMatchObject({ id: LIVE, status: "running", steps: [] });
-			expect(out.value).not.toHaveProperty("hypotheses");
-			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
-		});
-
-		it("refuses a thread on another project", async () => {
-			const out = await use(mocks(), "pl_thread_read", { threadId: ON_SERVICE });
-			expect(out.isError).toBe(true);
-			expect(out.value).toEqual(failure("not_found"));
-		});
-
-		it("refuses a thread on an unrelated project, and reads nothing of it", async () => {
-			const m = mocks();
-			const out = await use(m, "pl_thread_read", { threadId: UNRELATED });
-			expect(out.isError).toBe(true);
-			expect(out.value).toEqual(failure("not_found"));
-			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
-		});
-
-		it("a thread with no project, a scheduled check's (#984), is not_found", async () => {
-			const m = mocks();
-			m.investigation.findUnique.mockImplementation(
-				async ({ where }: { where: { id: string } }) =>
-					where.id === RUN_A
-						? runRow()
-						: thread("scheduled", { repositoryId: null }),
-			);
-			const out = await use(m, "pl_thread_read", { threadId: "scheduled" });
-			expect(out.value).toEqual(failure("not_found"));
-			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
-		});
-
-		it("an id nobody has is not_found", async () => {
-			const out = await use(mocks(), "pl_thread_read", { threadId: "missing" });
-			expect(out.value).toEqual(failure("not_found"));
-		});
-
-		it("an empty id is invalid_input", async () => {
-			const out = await use(mocks(), "pl_thread_read", { threadId: "" });
-			expect(out.value).toEqual(failure("invalid_input"));
-		});
-	});
-
 	describe("pl_thread_title (#1020)", () => {
 		it("names this run's thread as one plain line, unless the user named it, and tells the agent only that it is done", async () => {
 			const m = mocks();
@@ -937,6 +851,52 @@ describe("read tools for the coding agent (#848)", () => {
 					},
 				],
 			});
+		});
+
+		/** A repo folder, stored as on `main`, after `change` has acted on it. */
+		async function storedOnMain(change: (dir: string) => void) {
+			const dir = mkdtempSync(join(tmpdir(), "pl-run-status-"));
+			const git = (...args: string[]) =>
+				execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...args], { cwd: dir });
+			try {
+				git("init", "-q", "-b", "main");
+				git("commit", "-q", "--allow-empty", "-m", "a");
+				change(dir);
+				const run = runRow({
+					workspace: JSON.stringify({
+						layout: "single",
+						cwd: dir,
+						repos: [{ name: "repo", dir, sourceKind: "folder", url: dir, subPath: null, connectionId: null, head: "abc1234def5678", branch: "main" }],
+					}),
+				});
+				return (await use(mocks({ run }), "pl_run_status")).value.repos;
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		}
+		const facts = (branch: string | null) => [
+			{ name: "repo", subPath: null, branch, commit: "abc1234def5678" },
+		];
+
+		it("reports the branch the folder switched to, not the stored one", async () => {
+			const repos = await storedOnMain((dir) => {
+				execFileSync("git", ["switch", "-q", "-c", "pl/walk5-notes"], { cwd: dir });
+			});
+			expect(repos).toEqual(facts("pl/walk5-notes"));
+		});
+
+		it("reports the stored branch when the folder is gone", async () => {
+			const repos = await storedOnMain((dir) => {
+				rmSync(dir, { recursive: true, force: true });
+			});
+			expect(repos).toEqual(facts("main"));
+		});
+
+		it("reports a null branch for a detached checkout, though a branch is stored", async () => {
+			const repos = await storedOnMain((dir) => {
+				execFileSync("git", ["switch", "-q", "--detach"], { cwd: dir });
+			});
+			expect(repos).toEqual(facts(null));
 		});
 
 		it("counts a follow-up's wall clock from its own start, not the run's", async () => {
@@ -1197,6 +1157,7 @@ describe("read tools for the coding agent (#848)", () => {
 		const LANE_TOOLS = [
 			"pl_attachment_read",
 			"pl_attachments_list",
+			"pl_catalog",
 			"pl_run_status",
 			"pl_thread_list",
 			"pl_thread_read",

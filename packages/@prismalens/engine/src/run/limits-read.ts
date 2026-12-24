@@ -46,6 +46,8 @@ export interface LimitRead {
 	account: string | null;
 	at: string;
 	windows: LimitReadWindow[];
+	/** Signed in with an API key, which has no plan limits: `windows` is empty for good. */
+	apiKey?: true;
 }
 
 export interface LimitReadPlan {
@@ -153,17 +155,30 @@ function readCodex(
 		budget,
 		async (call) => {
 			const account = await call("account/read", {});
+			const at = () => (deps.now?.() ?? new Date()).toISOString();
+			// The CLI refuses the limits read for a key, which would look like a failed try.
+			if (codexKeyed(account))
+				return {
+					account: codexAccount(account),
+					at: at(),
+					windows: [],
+					apiKey: true,
+				};
 			const limits = await call("account/rateLimits/read", null);
 			const windows = codexWindows(limits);
 			if (!windows.length) return null;
 			return {
 				account: codexAccount(account),
-				at: (deps.now?.() ?? new Date()).toISOString(),
+				at: at(),
 				windows,
 			};
 		},
 	);
 }
+
+const codexKeyed = (res: unknown): boolean =>
+	(res as { account?: { type?: unknown } | null } | null)?.account?.type ===
+	"apiKey";
 
 function codexAccount(res: unknown): string | null {
 	const a = (res as { account?: Record<string, unknown> | null } | null)

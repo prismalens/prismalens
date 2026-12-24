@@ -612,7 +612,7 @@ export const listGallery: GallerySection[] = [
 	},
 	{
 		id: "thread-header-menu",
-		title: "Header menu: Rename, Settle, Archive",
+		title: "Header menu: Rename, Settle, Archive, Delete",
 		render: () => (
 			<div className="flex h-[200px] justify-end">
 				<ThreadMenu thread={row(FX[2] as Fx)} onSettle={() => {}} defaultOpen />

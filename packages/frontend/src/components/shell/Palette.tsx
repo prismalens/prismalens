@@ -53,7 +53,6 @@ import {
 } from "@/components/ui/command";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { useNow } from "@/hooks/use-now";
-import { toast } from "@/hooks/use-toast";
 import { useRepositories } from "@/lib/api/hooks";
 import {
 	useSettleThread,
@@ -62,6 +61,7 @@ import {
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { appFacts } from "@/lib/app-commands";
+import { notice } from "@/lib/feedback";
 import { goCaps, PLACES } from "@/lib/places";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { rowContext, rowLine, threadLink } from "@/lib/thread-rows";
@@ -452,7 +452,7 @@ export function Palette({
 									{ id: actionsFor.id, settled: true },
 									{
 										onSuccess: () =>
-											toast({
+											notice({
 												title: `Settled ${actionsFor.title?.trim() || "thread"}`,
 											}),
 									},

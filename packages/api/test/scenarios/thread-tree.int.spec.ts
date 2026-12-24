@@ -127,10 +127,22 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		await (await pl.prisma()).toolAsk.delete({ where: { askId } });
 	});
 
-	it("Then the starter's transcript shows each start, and no finish is sent back by itself", async () => {
+	it("Then the starter's transcript shows each start, and a started thread that reported by message sends no result", async () => {
 		const kinds = (await eventsOf(root)).map((e) => e.kind);
 		expect(kinds.filter((k) => k === "thread_started")).toHaveLength(2);
-		expect(await (await pl.prisma()).threadMessage.count({ where: { type: "result" } })).toBe(0);
+		const db = await pl.prisma();
+		const started = await eventually(
+			() => db.investigation.findMany({ where: { parentId: root }, select: { status: true, report: true } }),
+			(rows) => rows.every((r) => r.status === "completed"),
+			"both started threads to finish",
+			30_000,
+		);
+		expect(started.map((r) => r.report)).toEqual(["on_end", "on_end"]);
+		const { ThreadTreeService } = await import("../../src/modules/thread-tree/thread-tree.service.js");
+		const tree = pl.resolve<InstanceType<typeof ThreadTreeService>>(ThreadTreeService);
+		await tree?.tick();
+		await tree?.tick();
+		expect(await db.threadMessage.count({ where: { toId: root, type: "result" } })).toBe(0);
 	});
 
 	it("Then the starter is reopened for each report, which names its sender and link", async () => {
@@ -161,28 +173,27 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		expect(row).toMatchObject({ parentId: root, rootId: root, depth: 1, role: null, repositoryId: null });
 		const g = await pl.gateway();
 		const view = runView(servedTo(g.tools, { subject: "none", tree: true }), { search: true });
-		expect(view.direct.map((t) => t.name)).toEqual(expect.arrayContaining(["pl_thread_start", "pl_thread_send", "pl_thread_cancel"]));
-		expect([...view.direct, ...view.deferred].map((t) => t.name)).not.toEqual(expect.arrayContaining(["pl_thread_wait"]));
+		expect(view.direct.map((t) => t.name)).toEqual(expect.arrayContaining(["pl_thread_start", "pl_thread_send", "pl_thread_stop", "pl_thread_wait"]));
 		// pl_thread_list is found and run through search: `startedBy: me` lists the starter's two threads.
 		const call = resolveCall(view, "pl_tools_call", { name: "pl_thread_list", arguments: { startedBy: "me" } });
 		expect(call?.tool.name).toBe("pl_thread_list");
-		const listed = resultValue((await executeTool(call?.tool as never, call?.args, { runId: root, signal: new AbortController().signal })).output);
-		expect(listed.threads.map((t: { link: string }) => t.link).sort()).toEqual(links.started.map((l) => l.link).sort());
-		const starter = resultValue((await executeTool(call?.tool as never, { startedBy: "starter", limit: 10 }, { runId: child, signal: new AbortController().signal })).output);
-		expect(starter.threads.map((t: { id: string }) => t.id)).toEqual([root]);
+		const said = async (tool: string, args: object, runId: string) => {
+			const found = resolveCall(view, "pl_tools_call", { name: tool, arguments: args });
+			return (await executeTool(found?.tool as never, found?.args, { runId, signal: new AbortController().signal })).output;
+		};
+		const linksIn = (text: string) => [...text.matchAll(/ · (\/threads\/[0-9a-f-]{36})/g)].map((m) => m[1]);
+		expect(linksIn(await said("pl_thread_list", { startedBy: "me", settled: true }, root)).sort()).toEqual(links.started.map((l) => l.link).sort());
+		expect(linksIn(await said("pl_thread_read", { thread: "starter" }, child))).toEqual([`/threads/${root}`]);
 		// An act tool is never reached through search.
 		expect(resolveCall(view, "pl_tools_call", { name: "pl_thread_start", arguments: {} })?.tool.name).toBe("pl_tools_call");
 	});
 
-	it("Then the starter reads a started thread's steps page by page, though it has no subject", async () => {
+	it("Then the starter reads what a started thread said, though it has no subject", async () => {
 		const links = await pl.api<ThreadLinks>(`/threads/${root}/links`);
 		const g = await pl.gateway();
 		const read = g.tools.find((t) => t.name === "pl_thread_read");
-		const r = (await read?.run(read.input.parse({ threadId: links.started[0]?.id, afterSeq: -1, limit: 5 }), {
-			runId: root,
-			signal: new AbortController().signal,
-		})) as { value: { page: { steps: { text: string }[] } } };
-		expect(r.value.page.steps.map((s) => s.text).join("")).toContain("The pool is exhausted");
+		const out = await executeTool(read as never, { thread: links.started[0]?.id, view: "messages" }, { runId: root, signal: new AbortController().signal });
+		expect(out.output).toContain("The pool is exhausted");
 	});
 
 	it("Given two threads messaging in a loop, Then the pair cap holds the rest unread, wakes nothing, and both show it", async () => {
@@ -223,14 +234,13 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		await setTree("allow");
 	}, 150_000);
 
-	it("Given Never, Then a new run's view offers no start, message or stop tools", async () => {
+	it("Given Never, Then a new run's view offers no start or message tools, and still stop, wait and read", async () => {
 		await setTree("never");
 		const g = await pl.gateway();
 		const lease = await g.lease(root, "prismalens-tree", undefined, undefined, { subject: "none" });
 		expect(lease?.tools).not.toContain("pl_thread_start");
 		expect(lease?.tools).not.toContain("pl_thread_send");
-		expect(lease?.tools).not.toContain("pl_thread_cancel");
-		expect(lease?.tools).toContain("pl_thread_read");
+		expect(lease?.tools).toEqual(expect.arrayContaining(["pl_thread_read", "pl_thread_stop", "pl_thread_wait"]));
 		g.revoke(root);
 		await setTree("allow");
 	});
@@ -369,14 +379,14 @@ describe("Two calls that arrive together at one below a cap", () => {
 	const send = (to: string, requestId: string) => ({ to, text: `note ${requestId}`, mode: "queue", requestId });
 	const startArgs = (requestId: string) => ({ title: requestId, brief: "Check the cache settings for this service.", workspace: { kind: "same_project_fresh" }, requestId });
 
-	/** What the daily cap counts: agent starts, and messages neither held nor a stop notice, in 24 hours. */
+	/** What the daily cap counts: agent starts, and messages and results neither held nor a stop notice, in 24 hours. */
 	async function usedToday() {
 		const db = await pl.prisma();
 		const since = new Date(Date.now() - 24 * 60 * 60_000);
 		const starts = await db.investigation.count({
 			where: { parentId: { not: null }, createdAt: { gte: since }, OR: [{ role: null }, { role: { notIn: ["fork", "side_question"] } }] },
 		});
-		const messages = await db.threadMessage.count({ where: { createdAt: { gte: since }, state: { not: "held" }, type: "message" } });
+		const messages = await db.threadMessage.count({ where: { createdAt: { gte: since }, state: { not: "held" }, type: { not: "notice" } } });
 		return starts + messages;
 	}
 

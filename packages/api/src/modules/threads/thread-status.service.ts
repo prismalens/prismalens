@@ -15,7 +15,6 @@ import {
 	isWorkflowLive,
 	isWorkflowTerminal,
 	type PendingAsk,
-	PendingAskSchema,
 	PICKUP_MS,
 	PrChecksSchema,
 	pendingAsks,
@@ -30,13 +29,17 @@ import {
 	type WaitingOn,
 } from "@prismalens/contracts";
 import type { Investigation, Prisma } from "@prismalens/database";
+import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { AsksService } from "../asks/asks.service.js";
+import { shownAsk } from "../asks/shown-ask.js";
 import { OUTSTANDING } from "./outstanding.js";
 import { isSettled } from "./settled.js";
 import { isQuiet, isUnseen, threadSection } from "./thread-sections.js";
+
+const logger = new Logger({ context: "ThreadStatus" });
 
 /** What the status reads from each thread's own row. */
 export interface StatusRow {
@@ -131,13 +134,11 @@ export class ThreadStatusService {
 		const tool = await this.prisma.toolAsk.findMany({
 			where: { threadId: { in: rows.map((r) => r.id) }, status: "open" },
 			orderBy: { openedAt: "asc" },
-			select: { threadId: true, ask: true },
+			select: { askId: true, threadId: true, ask: true },
 		});
-		for (const t of tool) {
-			const ask = PendingAskSchema.safeParse(JSON.parse(t.ask));
-			if (ask.success && !out.has(t.threadId))
-				out.set(t.threadId, ask.data.kind);
-		}
+		for (const t of tool)
+			if (!out.has(t.threadId))
+				out.set(t.threadId, shownAsk(t.threadId, t.askId, t.ask).kind);
 		return out;
 	}
 
@@ -324,6 +325,7 @@ export class ThreadStatusService {
 				where: {
 					investigationId: { in: ids },
 					state: "active",
+					stoppedAt: null,
 					createdBy: { not: "auto" },
 					OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
 				},
@@ -335,12 +337,15 @@ export class ThreadStatusService {
 					investigationId: { in: ids },
 					kind: "agent",
 					state: "pending",
+					stoppedAt: null,
 				},
 				orderBy: { at: "asc" },
 			}),
 			this.prisma.cronJob.findMany({
 				where: {
 					investigationId: { in: ids },
+					stoppedAt: null,
+					pausedAt: null,
 					OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
 				},
 				orderBy: { nextAt: "asc" },
@@ -437,11 +442,16 @@ export class ThreadStatusService {
 		for (const t of threads) {
 			const asks: PendingAsk[] = await this.asks
 				.pending(t.id)
-				.catch((): PendingAsk[] => []);
+				.catch((e): PendingAsk[] => {
+					logger.warn(
+						`Could not read the asks of thread ${t.id}: ${e instanceof Error ? e.name : "unknown error"}`,
+					);
+					return [];
+				});
 			const ended = !isWorkflowLive(t.status);
 			for (const ask of asks) {
 				out.push({
-					ask,
+					ask: shownAsk(t.id, ask.askId, ask),
 					// Only a durable tool ask stays answerable once its run ends (#1101 cat 8 item 5).
 					ended: ended && ask.source.kind !== "tool",
 					accessLevel: AccessLevelSchema.safeParse(t.accessLevel).data ?? null,
@@ -481,7 +491,7 @@ export class ThreadStatusService {
 							Date.parse(a.ask.openedAt) >= r.startedAt.getTime()),
 				))
 					out.push({
-						ask,
+						ask: shownAsk(r.id, ask.askId, ask),
 						ended: true,
 						accessLevel:
 							AccessLevelSchema.safeParse(r.accessLevel).data ?? null,
@@ -576,7 +586,7 @@ export async function sectionThreads<T extends SectionRow>(
 }
 
 /** Of these quiet threads, the ones that still owe work, in one query (#1334 L2). */
-async function holdingWork(
+export async function holdingWork(
 	prisma: Pick<PrismaService, "investigation">,
 	rows: { id: string }[],
 ): Promise<Set<string>> {

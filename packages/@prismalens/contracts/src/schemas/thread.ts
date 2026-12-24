@@ -213,6 +213,8 @@ export const ThreadFeedQuerySchema = /* @__PURE__ */ lazySchema(() =>
 		withPr: QueryFlagSchema,
 		/** One group's own threads, or `none` for those in no group; every one, in the list's own order. */
 		groupId: z.union([z.string().uuid(), z.literal("none")]).optional(),
+		/** Only threads held by their agent's usage limit (#1101 cat 17). */
+		limited: QueryFlagSchema,
 	}),
 );
 export type ThreadFeedQuery = z.infer<typeof ThreadFeedQuerySchema>;
@@ -392,6 +394,8 @@ export const SettlePreviewSchema = /* @__PURE__ */ lazySchema(() =>
 		wakes: z.number().int().nonnegative(),
 		watches: z.number().int().nonnegative(),
 		crons: z.number().int().nonnegative(),
+		/** Commands running outside a turn. */
+		commands: z.number().int().nonnegative(),
 		/** Running runs in the block; non-zero needs `stopRunning`. Threads it started run on. */
 		running: z.number().int().nonnegative(),
 		worktrees: z.array(WorktreeVerdictSchema),

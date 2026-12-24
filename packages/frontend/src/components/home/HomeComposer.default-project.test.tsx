@@ -47,6 +47,9 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
 	>()),
 	useRunBase: () => ({ data: undefined }),
 }));
+vi.mock("@/lib/api/hooks/use-project-settings-orpc", () => ({
+	useProjectSettings: () => ({ data: undefined }),
+}));
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => ({ data: undefined }),
 }));
@@ -104,6 +107,21 @@ describe("Home's only-project default (#1216)", () => {
 		await act(async () => h.box?.onText("checkout is down"));
 		await loadOneProject();
 		expect(h.box?.scopeSubject).toEqual({ kind: "none" });
+	});
+
+	it("keeps the only project when text is typed before the address names it", async () => {
+		h.repos = [{ id: "r1", fullName: "acme/api" }];
+		const onSearch = vi.fn();
+		const draw = (search: { project?: string }) =>
+			act(async () =>
+				root.render(<HomeComposer search={search} onSearch={onSearch} />),
+			);
+		const api = { kind: "project", repositoryId: "r1" };
+		await draw({});
+		await act(async () => h.box?.onText("checkout is down"));
+		expect(h.box?.scopeSubject).toEqual(api);
+		await draw({ project: "r1" });
+		expect(h.box?.scopeSubject).toEqual(api);
 	});
 });
 

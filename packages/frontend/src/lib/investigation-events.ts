@@ -6,13 +6,14 @@ import type {
 	Artifact,
 	AskTime,
 	CanonicalEvent,
+	MessageCause,
 	MessageOrigin,
 	OutcomeVerdict,
 	PendingAsk,
 	Quote,
 	ReferenceRef,
-	ResumeCause,
 	RunCredential,
+	SaidMessage,
 	SessionOpening,
 	StreamToolResult,
 } from "@prismalens/contracts";
@@ -20,13 +21,14 @@ import {
 	ACCESS_LEVEL_LABEL,
 	askTime,
 	authorOf,
-	deliveryEnvelope,
 	type FileVerb,
 	fileVerb,
 	HARNESS_DATA_NOTE,
 	INTERRUPT_CAUSES,
 	interruptedAt,
+	outcomeOf,
 	plToolName,
+	rowKey,
 	splitReportDraft,
 	stopReasonOf,
 	systemWritten,
@@ -51,7 +53,7 @@ import { isQuietCall, plToolOf } from "./pl-tools";
 import type { RestartVia } from "./restart";
 import { endHint, isStopMessage, messageEndLine } from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
-import { senderName } from "./sender";
+import { appSenders, type MessageSender, senderName } from "./sender";
 import { sessionNotice, startsOver } from "./session-boundary";
 import { gatewayNode, matchGateway, type NodeKind, outcomeLine } from "./spine";
 import {
@@ -555,7 +557,13 @@ export type TranscriptItem =
 	/** One node where a sub-agent started; its own steps live in its view (#1025). */
 	| { kind: "subagent"; key: string; at: string; agent: SubagentView }
 	/** A page the agent published, drawn where it was published (#871). */
-	| { kind: "artifact"; key: string; artifact: Artifact }
+	| {
+			kind: "artifact";
+			key: string;
+			/** The publishing event's `branch:seq`, the page's stable address. */
+			at: string;
+			artifact: Artifact;
+	  }
 	| {
 			kind: "divider";
 			key: string;
@@ -597,7 +605,7 @@ export type TranscriptItem =
 			/** With `restart`: the end line above says the stop, so this row says only when it resumed. */
 			stopSaid?: boolean;
 			/** PrismaLens wrote it to resume (a limit's reset, a wake); never labelled "You" (#1193). */
-			system?: ResumeCause;
+			system?: MessageCause;
 			/** With `restart`: what was unusual about the session it resumed in, in words (#1166). */
 			session?: string;
 			/** The code a reopened session continued at. */
@@ -606,6 +614,8 @@ export type TranscriptItem =
 			inputs?: TurnInputRef[];
 			/** A wake, schedule, PR or thread delivered it: drawn as that source, never "You". */
 			inbound?: InboundRow;
+			/** Set when a connected app wrote any of it: never labelled "You" or edited as yours. */
+			senders?: MessageSender[];
 			/** Its event's seq: where its turn starts, for the turn's snapshot (#1110). */
 			seq?: number;
 			/** When its turn's last event came, once the turn is over: the server times a folded turn so too. */
@@ -1030,6 +1040,8 @@ export function deriveTranscript(
 		items.splice(i, 1);
 		for (const [id, at] of Array.from(inboundAt))
 			if (at > i) inboundAt.set(id, at - 1);
+		if (standingAt > i) standingAt--;
+		if (lastFollowUpAt > i) lastFollowUpAt--;
 	};
 	// The PR a watch last met or let go, for the incoming row its wake brings.
 	let watchedPr: string | undefined;
@@ -1085,8 +1097,8 @@ export function deriveTranscript(
 	const operators: {
 		item: Extract<TranscriptItem, { kind: "operator" }>;
 		brief: boolean;
-		/** Its run ended in an error. */
-		failed?: boolean;
+		/** Its run ended in an error, or PrismaLens stopped during it. */
+		cutOff?: boolean;
 	}[] = [];
 	const asks = new Map<string, boolean>();
 	/** Which group lists each call: a late result or a re-announced call joins it (#673 w5-1). */
@@ -1231,6 +1243,10 @@ export function deriveTranscript(
 			limited = true;
 		else if (event.kind === "resumed") limited = false;
 
+		if (event.kind === "error" || event.kind === "run_interrupted") {
+			const ended = operators.at(-1);
+			if (ended) ended.cutOff = true;
+		}
 		switch (event.kind) {
 			case "pr_watch":
 				if (event.phase === "met" || event.phase === "expired")
@@ -1357,9 +1373,8 @@ export function deriveTranscript(
 						awaiting = { messageId: event.messageId, text: fromThread?.text };
 					break;
 				}
-				const env =
-					authorOf(event) === "system" ? deliveryEnvelope(event.text) : null;
-				if (env?.from === "outcome") {
+				const env = outcomeOf(event);
+				if (env) {
 					closeGroup();
 					items.push({
 						kind: "outcome",
@@ -1456,11 +1471,11 @@ export function deriveTranscript(
 						text: resumedLine(event.resumed),
 					});
 				openedByEvent = false;
-				// A start that failed before its agent ran sends the same message again: one row, its last try's.
+				// A try that ended before its agent ran sends the same message again: one row, its last try's.
 				const tried = operators.at(-1);
 				const unsent = tried?.item;
 				if (
-					(tried?.failed || (!sawAgent && event.delivered)) &&
+					(tried?.cutOff || (!sawAgent && event.delivered)) &&
 					unsent?.state === "not_delivered" &&
 					unsent.text === event.text
 				) {
@@ -1485,6 +1500,7 @@ export function deriveTranscript(
 					attachments: event.attachments ?? [],
 					...(event.quotes?.length ? { quotes: event.quotes } : {}),
 					...(event.references?.length ? { references: event.references } : {}),
+					...withSenders(event),
 					restart: via?.restart,
 					...(!via?.restart && systemWritten(event) && via?.cause
 						? { system: via.cause }
@@ -1588,7 +1604,12 @@ export function deriveTranscript(
 				break;
 			case "artifact_published":
 				closeGroup();
-				items.push({ kind: "artifact", key, artifact: event.artifact });
+				items.push({
+					kind: "artifact",
+					key,
+					at: rowKey(event.branchId, event.seq),
+					artifact: event.artifact,
+				});
 				break;
 			case "harness_tools":
 				// A server of the user's own by our reserved name is said once per run (#1101).
@@ -1680,8 +1701,6 @@ export function deriveTranscript(
 				const first = !sawEnd;
 				sawEnd = true;
 				sawError = true;
-				const ended = operators.at(-1);
-				if (ended) ended.failed = true;
 				// A wake that never reached the agent says why on its own row, with its next step.
 				const wake = items.at(-1);
 				if (
@@ -1869,7 +1888,7 @@ export function deriveTranscript(
 			(byOperator.has(it.row.messageId) ||
 				(it.row.state === "delivered" && carried.has(it.row.messageId)))
 		)
-			items.splice(i, 1);
+			cutItem(i);
 	}
 
 	if (!atTail) {
@@ -1893,6 +1912,7 @@ export function deriveTranscript(
 			at: q.ts,
 			mode: "queue",
 			attachments: q.attachments ?? [],
+			...withSenders(q),
 			// The run ended without reading it, and no record says so: it never arrived.
 			state: run && !run.live && !limited ? "not_delivered" : "queued",
 			...(limited && { waitingOn: "limit" as const }),
@@ -2121,7 +2141,10 @@ export function runStepText(
 		return { text: `no step for ${formatElapsed(age)}`, stale: true };
 	}
 	if (last.kind === "operator_message" && last.delivered) {
-		return { text: "reading your message", stale: false };
+		return {
+			text: systemWritten(last) ? "thinking" : "reading your message",
+			stale: false,
+		};
 	}
 	if (last.kind === "agent_step" && last.toolCalls.length > 0) {
 		const name = last.toolCalls[last.toolCalls.length - 1]?.name ?? "";
@@ -2172,6 +2195,11 @@ export function unmatchedPending(
 	});
 }
 
+const withSenders = (m: SaidMessage) => {
+	const senders = appSenders(m);
+	return senders ? { senders } : {};
+};
+
 /** Messages waiting for the agent's next pause, recorded by the run or just sent (#820). */
 export function queuedMessages(
 	events: ReadonlyArray<CanonicalEvent>,
@@ -2182,6 +2210,8 @@ export function queuedMessages(
 	messageId?: string;
 	/** Who sent it, when that isn't you. */
 	from?: string;
+	/** Another program's words: withdrawn whole, never reworded under its name. */
+	app?: boolean;
 	text: string;
 	attachments: AttachmentView[];
 }[] {
@@ -2205,6 +2235,7 @@ export function queuedMessages(
 			key: q.messageId,
 			messageId: q.messageId,
 			...(authorOf(q) === "you" ? {} : { from: senderName(q) }),
+			...(authorOf(q) === "app" ? { app: true } : {}),
 			text: q.text,
 			attachments: q.attachments ?? [],
 		})),

@@ -10,8 +10,8 @@ import {
 	useAnswerAsk,
 	useAnsweredHere,
 } from "@/lib/api/hooks/use-investigations-orpc";
+import { useAskError } from "@/lib/ask-errors";
 import { setAskPicks, useAskPicks } from "@/lib/ask-picks";
-import { getErrorMessage } from "@/lib/get-error-message";
 import { cn } from "@/lib/utils";
 
 export interface RowAskEntry {
@@ -24,8 +24,8 @@ export interface RowAskEntry {
 export function useRowAsk(entry: RowAskEntry | undefined) {
 	const answer = useAnswerAsk();
 	const { managesPairing: onHost } = useOperator();
-	const [error, setError] = useState<string | null>(null);
 	const ask = entry?.ask;
+	const error = useAskError(ask?.askId);
 	const can =
 		!!ask &&
 		!entry?.ended &&
@@ -33,13 +33,7 @@ export function useRowAsk(entry: RowAskEntry | undefined) {
 		(ask.kind === "permission" || ask.kind === "question");
 	const send = (a: AskAnswer) => {
 		if (!ask || !can || answer.isPending) return;
-		setError(null);
-		answer.mutate(
-			{ id: ask.threadId, askId: ask.askId, answer: a },
-			{
-				onError: (e) => setError(getErrorMessage(e)),
-			},
-		);
+		answer.mutate({ id: ask.threadId, askId: ask.askId, answer: a });
 	};
 	/** The one question the card itself can take; more than one opens the thread. */
 	const question =

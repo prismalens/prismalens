@@ -2,7 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common";
+import {
+	forwardRef,
+	Inject,
+	Injectable,
+	Logger,
+	Optional,
+} from "@nestjs/common";
 import { deleteRunData, getAppDataDir } from "@prismalens/config";
 import type { AccessLevel } from "@prismalens/config/harness";
 import type {
@@ -36,11 +42,13 @@ import {
 	SettingsService,
 } from "../../core/settings/settings.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { ThreadCommandsService } from "../commands/thread-commands.service.js";
 import { owePush, pushOwedBy } from "../push/push-outbox.js";
 import { withAsk } from "../schedules/allowed-asks.js";
 import { instantTitle } from "../threads/thread-titles.js";
-import { endAgentWakes } from "../wakes/agent-wakes.js";
-import { type InternalInvestigationResultDto } from "./dto/index.js";
+import { pauseForStop } from "../wakes/stop-pause.js";
+import { removeAttachmentFiles } from "./attachments.service.js";
+import type { InternalInvestigationResultDto } from "./dto/index.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
 import { recordLane, recordSubagent } from "./subagent-sessions.js";
 
@@ -90,6 +98,7 @@ export class InvestigationsService {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly settingsService: SettingsService,
+		@Optional() private readonly commands?: ThreadCommandsService,
 	) {}
 
 	/**
@@ -652,9 +661,13 @@ export class InvestigationsService {
 		}
 	}
 
-	/** The user stopped this thread: its agent's own wakes and PR watches end. */
-	endAgentWakes(id: string): Promise<void> {
-		return endAgentWakes(this.prisma, [id]);
+	/** A Stop: the thread's jobs, wakes and PR subscriptions wait for Resume, and its commands end. */
+	async pauseForStop(id: string): Promise<void> {
+		await pauseForStop(this.prisma, id);
+		// Ending a tree of processes can take seconds; the stop does not wait on it.
+		void this.commands
+			?.stop([id])
+			.catch((e) => this.logger.warn(`Could not end the commands of ${id}`, e));
 	}
 
 	/** Every parked PR delivery of the thread goes out again, with its same id (#1179 D21). */
@@ -970,12 +983,26 @@ export class InvestigationsService {
 	 */
 	async delete(id: string): Promise<boolean> {
 		try {
-			// pr_deliveries has no FK to the thread, so its payloads (host text) go explicitly (#1185).
-			await this.prisma.$transaction([
-				this.prisma.prDelivery.deleteMany({ where: { investigationId: id } }),
-				this.prisma.investigation.delete({ where: { id } }),
-			]);
-		} catch {
+			const files = await this.prisma.attachment.findMany({
+				where: { investigationId: id },
+				select: { id: true },
+			});
+			// These have no FK to the thread and hold its words, files or host text (#1185).
+			await this.prisma.$transaction(async (tx) => {
+				await tx.prDelivery.deleteMany({ where: { investigationId: id } });
+				await tx.job.deleteMany({ where: { investigationId: id } });
+				await tx.toolAsk.deleteMany({ where: { threadId: id } });
+				await tx.composerDraft.deleteMany({
+					where: { scope: `thread:${id}` },
+				});
+				await tx.attachment.deleteMany({ where: { investigationId: id } });
+				await tx.pushOutbox.deleteMany({ where: { investigationId: id } });
+				await leaveChain(tx, id);
+				await tx.investigation.delete({ where: { id } });
+			});
+			removeAttachmentFiles(files.map((f) => f.id));
+		} catch (error) {
+			this.logger.warn(`Could not delete thread ${id}: ${error}`);
 			return false;
 		}
 		await deleteRunData(getAppDataDir(), id).catch((error) =>
@@ -985,4 +1012,31 @@ export class InvestigationsService {
 		);
 		return true;
 	}
+}
+
+/**
+ * The threads a deleted one started stay, so each starts its own chain. Raw SQL, since
+ * Prisma would move `updatedAt`, which orders the list (#1020).
+ */
+async function leaveChain(
+	tx: Prisma.TransactionClient,
+	id: string,
+): Promise<void> {
+	await tx.$executeRaw`
+		WITH RECURSIVE chain(id, top) AS (
+			SELECT "id", "id" FROM "threads"
+			WHERE "rootId" = ${id} AND "id" <> ${id}
+				AND ("parentId" IS NULL OR "parentId" = ${id})
+			UNION ALL
+			SELECT t."id", c.top FROM "threads" t JOIN chain c ON t."parentId" = c.id
+			WHERE t."rootId" = ${id}
+		)
+		UPDATE "threads"
+		SET "rootId" = (SELECT top FROM chain WHERE chain.id = "threads"."id")
+		WHERE "id" IN (SELECT id FROM chain)`;
+	// An approval still waiting grants its allowance to the chain it names.
+	await tx.$executeRaw`
+		UPDATE "pending_actions"
+		SET "rootId" = (SELECT t."rootId" FROM "threads" t WHERE t."id" = "callerId")
+		WHERE "rootId" = ${id} AND "callerId" <> ${id}`;
 }

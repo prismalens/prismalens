@@ -134,11 +134,11 @@ export const PL_TOOL_FACES = {
 		},
 		tally: ["message", "messages", "sent"],
 	},
-	pl_thread_cancel: {
+	pl_thread_stop: {
 		kind: "thread",
 		label: {
-			step: "Stopped a thread",
-			ask: "Stop a thread",
+			step: "Stopped threads",
+			ask: "Stop threads",
 			running: "Stopping",
 			done: "Stopped",
 		},
@@ -152,6 +152,15 @@ export const PL_TOOL_FACES = {
 			done: "Rewound",
 		},
 	},
+	pl_thread_batch: {
+		kind: "thread",
+		label: {
+			step: "Changed several threads",
+			ask: "Stop, settle, archive or delete several threads",
+			running: "Changing threads",
+			done: "Changed threads",
+		},
+	},
 	pl_citation_read: {
 		kind: "thread",
 		quiet: true,
@@ -162,10 +171,24 @@ export const PL_TOOL_FACES = {
 			done: "Read cited message",
 		},
 	},
+	pl_catalog: {
+		kind: "lookup",
+		quiet: true,
+		label: { step: "Looked up agents and limits" },
+	},
 	pl_thread_list: {
 		kind: "thread",
 		quiet: true,
 		label: { step: "Listed threads" },
+	},
+	pl_thread_wait: {
+		kind: "thread",
+		quiet: true,
+		label: {
+			step: "Waiting for threads",
+			running: "Waiting for",
+			done: "Waiting for",
+		},
 	},
 	pl_thread_read: {
 		kind: "thread",
@@ -173,8 +196,8 @@ export const PL_TOOL_FACES = {
 		label: {
 			step: "Read a thread",
 			ask: "Read a thread",
-			running: "Reading thread",
-			done: "Read thread",
+			running: "Reading",
+			done: "Read",
 		},
 	},
 	pl_thread_title: {
@@ -185,6 +208,29 @@ export const PL_TOOL_FACES = {
 			ask: "Name this thread",
 			running: "Naming this thread",
 			done: "Named this thread",
+		},
+	},
+	pl_command_start: {
+		kind: "run",
+		label: {
+			step: "Started a background command",
+			ask: "Run a background command",
+			running: "Starting",
+			done: "Started",
+		},
+		tally: ["command", "commands", "started"],
+	},
+	pl_command_read: {
+		kind: "run",
+		label: { step: "Checked a command" },
+	},
+	pl_command_stop: {
+		kind: "run",
+		label: {
+			step: "Stopped a command",
+			ask: "Stop a command",
+			running: "Stopping a command",
+			done: "Stopped a command",
 		},
 	},
 	pl_wakeup_schedule: {

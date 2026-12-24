@@ -13,12 +13,17 @@ export type AppCommand =
 	| "help"
 	| "find"
 	| "findMessages"
-	| "paneDetails"
 	| "paneChanges"
 	| "paneFiles"
 	| "paneBrowser"
 	| "paneKind"
+	| "panePulls"
+	| "paneSubagents"
 	| "paneAll"
+	| "closeTab"
+	| "reopenTab"
+	| "nextTab"
+	| "previousTab"
 	| "panelExpand"
 	| "transcriptView"
 	| "expandAll";
@@ -27,11 +32,12 @@ const handlers = new Map<AppCommand, () => void>();
 
 /** Commands a key may ask for before the page can run them: a pane key pressed while the thread loads. */
 const HELD: ReadonlySet<AppCommand> = new Set<AppCommand>([
-	"paneDetails",
 	"paneChanges",
 	"paneFiles",
 	"paneBrowser",
 	"paneKind",
+	"panePulls",
+	"paneSubagents",
 ]);
 const HOLD_MS = 10_000;
 let held: { id: AppCommand; at: number; path: string } | null = null;

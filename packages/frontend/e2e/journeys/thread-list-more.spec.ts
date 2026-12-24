@@ -410,12 +410,13 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			"aria-current",
 			"page",
 		);
-		for (const [door, url] of doors.slice(0, 2)) {
+		// A door past Home takes the whole window, so New is clicked from Home.
+		await openNewThread(page);
+		await expect(page).toHaveURL(/\/new(\?|$)/);
+		for (const [door, url] of doors.filter(([d]) => d !== "nav-new")) {
 			await sidebar.getByTestId(door).click();
 			await expect(page).toHaveURL(url);
 		}
-		await page.goto("/settings");
-		await openNewThread(page);
 
 		await page.goto("/settings");
 		await expect(page.getByTestId("settings-sections")).toBeVisible();

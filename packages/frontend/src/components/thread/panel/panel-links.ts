@@ -52,7 +52,10 @@ export function placeOf(
 		case "subagent":
 			return { to: "subagent", sessionId: target.sessionId };
 		case "artifact":
-			return { to: "artifact", id: target.id };
+			// A page known by its event opens beside the chat; an older link without one scrolls to its card.
+			return target.key
+				? { to: "panel", search: { panel: "page", page: target.key } }
+				: { to: "artifact", id: target.id };
 		case "url":
 			return desktop === "all" || (desktop && isLocalUrl(target.href))
 				? { to: "browser", href: target.href }

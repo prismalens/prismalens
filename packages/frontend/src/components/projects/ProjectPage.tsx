@@ -175,6 +175,7 @@ function LoadedProject({ project: p }: { project: Repository }) {
 							autoFocus={false}
 							branch={runBaseLabel(runBase.data)}
 							runBase={runBase.data ?? undefined}
+							repos={settings.data}
 							runBaseLoading={kind === "repo" && runBase.isPending}
 							onRetryRunBase={
 								runBase.isError ? () => void runBase.refetch() : undefined
@@ -292,7 +293,9 @@ function StartGit({ id }: { id: string }) {
 	const { managesPairing: host } = useOperator();
 	const queryClient = useQueryClient();
 	const start = useMutation({
-		...orpc.repositories.startGit.mutationOptions(),
+		...orpc.repositories.startGit.mutationOptions({
+			meta: { ownError: "The line beside its button" },
+		}),
 		onSuccess: () => {
 			void queryClient.invalidateQueries({
 				queryKey: repositoryKeys.detail(id),

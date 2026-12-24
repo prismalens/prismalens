@@ -86,6 +86,104 @@ describe("RowAsk, the ask card", () => {
 	const text = (id: string) =>
 		host.querySelector(`[data-testid="${id}"]`)?.textContent;
 
+	it("draws an ask that names its action as the thread's own card does, and answers it from there", async () => {
+		const approve = vi.fn();
+		const decline = vi.fn();
+		await act(async () =>
+			root.render(
+				createElement(RowAsk, {
+					state: {
+						ask: {
+							...ask,
+							permission: {
+								toolKind: "other",
+								options: [],
+								action: { kind: "undo_turn", turn: 3 },
+							},
+						} as PendingAsk,
+						busy: false,
+						onHost: true,
+						approve,
+						decline,
+					} as unknown as RowAskState,
+					ended: false,
+					accessLevel: "supervised",
+					now: Date.parse("2026-11-12T12:00:00.000Z"),
+					count: 1,
+					openHref: () => {},
+				}),
+			),
+		);
+		const q = (id: string) =>
+			host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+		expect(q("ask-action-title")?.textContent).toBe("Turn 3");
+		expect(q("row-ask-why")).toBeNull();
+		expect(host.textContent).not.toContain("Run the migration");
+		expect(q("row-ask-approve")?.textContent).toBe("Undo turn");
+		await act(async () => q("row-ask-approve")?.click());
+		expect(approve).toHaveBeenCalledTimes(1);
+		await act(async () => q("row-ask-decline")?.click());
+		expect(decline.mock.calls).toEqual([[]]);
+	});
+
+	it("holds an action's exact input behind its mark, not the detail that sums it up", async () => {
+		await card({
+			state: {
+				ask: {
+					...ask,
+					detail: "Undo turn 3",
+					permission: {
+						toolKind: "act",
+						options: [],
+						input: '{"turn":3}',
+						action: { kind: "undo_turn", turn: 3 },
+					},
+				} as PendingAsk,
+				busy: false,
+				onHost: true,
+			} as unknown as RowAskState,
+		});
+		await act(async () => {
+			host
+				.querySelector<HTMLElement>('[data-testid="ask-action-why"]')
+				?.click();
+			await vi.dynamicImportSettled();
+		});
+		expect(
+			document.querySelector('[data-testid="ask-action-input"]')?.textContent,
+		).toBe('{"turn":3}');
+	});
+
+	it("shows a command once when the title only repeats it, and keeps a title that says more", async () => {
+		const asking = (title: string) =>
+			card({
+				state: {
+					ask: {
+						...ask,
+						title,
+						permission: {
+							toolKind: "execute",
+							options: [],
+							command: "pnpm db:migrate --env staging",
+						},
+					} as PendingAsk,
+					busy: false,
+					onHost: true,
+				} as unknown as RowAskState,
+			});
+		const titles = () =>
+			[...host.querySelectorAll('[data-testid="row-ask-title"]')].map(
+				(e) => e.textContent,
+			);
+		await asking("`pnpm db:migrate --env staging`");
+		expect(titles()).toEqual([]);
+		expect(text("row-ask-subject")).toBe("pnpm db:migrate --env staging");
+		expect(host.textContent?.split("pnpm db:migrate")).toHaveLength(2);
+		await asking("Update the staging database");
+		expect(titles()).toEqual(["Update the staging database"]);
+		expect(text("row-ask-subject")).toBe("pnpm db:migrate --env staging");
+	});
+
 	it("says our rule and the thread's mode beside the agent's message, which carries the agent's name", async () => {
 		const passedOn = {
 			...ask,
@@ -117,4 +215,52 @@ describe("RowAsk, the ask card", () => {
 		expect(text("row-ask-mode")).toBe("Ask always");
 		expect(host.querySelector('[data-testid="row-ask-said"]')).toBeNull();
 	});
+});
+
+describe("Always allow in the sidebar card", () => {
+	const once = [
+		{ optionId: "a", name: "Allow", kind: "allow_once" },
+		{ optionId: "r", name: "Reject", kind: "reject_once" },
+	];
+	const standing = { optionId: "s", name: "Always", kind: "allow_always" };
+
+	it.each([
+		["no allow_always", false, once],
+		["an allow_always", true, [...once, standing]],
+	])(
+		"with %s among the options, shows the button: %s",
+		async (_case, shown, options) => {
+			await act(async () =>
+				root.render(
+					createElement(RowAsk, {
+						state: {
+							ask: {
+								...ask,
+								permission: {
+									toolKind: "execute",
+									command: "npm test",
+									options,
+								},
+							},
+							busy: false,
+							onHost: true,
+							decline: vi.fn(),
+						} as unknown as RowAskState,
+						ended: false,
+						accessLevel: null,
+						now: Date.parse("2026-11-12T12:00:00.000Z"),
+						count: 1,
+						openHref: () => {},
+					}),
+				),
+			);
+			expect(
+				host.querySelector('[data-testid="row-ask-deny-reason"]'),
+			).not.toBeNull();
+			expect(
+				host.querySelector('[data-testid="row-ask-always"]') !== null,
+			).toBe(shown);
+			expect(host.textContent?.includes("Always")).toBe(shown);
+		},
+	);
 });

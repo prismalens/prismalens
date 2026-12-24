@@ -19,7 +19,7 @@ import { threadSubject } from "../../src/modules/investigations/run-scope.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
-vi.setConfig({ testTimeout: 6_000 }); // slowest test 1974 ms; 3x, rounded up to the second, at least 5 s (#1154)
+vi.setConfig({ testTimeout: 12_000 }); // slowest test 3800 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
 /** The latest run of each subject, and an earlier thread it may read. */
@@ -28,6 +28,7 @@ type Seeded = {
 	other?: string;
 	file?: string;
 	cite?: { threadId: string; key: string };
+	commandId?: string;
 	/** The linked pull request the thread carries, for pl_pr_finish. */
 	prId?: string;
 };
@@ -149,7 +150,7 @@ afterAll(async () => {
 function inputFor(tool: string, run: Seeded) {
 	switch (tool) {
 		case "pl_thread_read":
-			return { threadId: run.other };
+			return { thread: run.other ?? "starter" };
 		case "pl_attachment_read":
 			return { id: run.file };
 		case "pl_thread_title":
@@ -161,8 +162,8 @@ function inputFor(tool: string, run: Seeded) {
 			return { title: "Check the cart", brief: "Find why the cart fails and return the cause.", requestId: "cov-start" };
 		case "pl_thread_send":
 			return { to: "starter", text: "x", requestId: "cov-send" };
-		case "pl_thread_cancel":
-			return { id: "starter", reason: "coverage", requestId: "cov-cancel" };
+		case "pl_thread_stop":
+			return { threads: ["starter"], reason: "coverage", requestId: "cov-stop" };
 		case "pl_propose_action":
 			return { change: { kind: "setting", key: "children", value: 3 }, why: "coverage" };
 		case "pl_ask_user":
@@ -210,6 +211,12 @@ function inputFor(tool: string, run: Seeded) {
 		// An earlier thread this one can read; a no-subject thread reads none, so it asks for its `starter`.
 		case "pl_thread_rewind":
 			return { id: run.other ?? "starter", text: "Check the cart pods instead.", requestId: "cov-rewind" };
+		case "pl_thread_batch":
+			return { action: "archive", threads: [run.other ?? "starter"], reason: "Tidy up", requestId: "cov-batch" };
+		case "pl_command_start":
+			return { command: "node --version", reason: "Check the runtime", requestId: "cov-command" };
+		case "pl_command_stop":
+			return { id: run.commandId ?? "" };
 		case "pl_secret_request":
 			return { name: "CART_TOKEN", reason: "Read the cart admin API" };
 		default:
@@ -247,7 +254,7 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 			signal: new AbortController().signal,
 		});
 		expect(isFailure(r)).toBe(false);
-		expect(JSON.stringify(r)).toContain(project?.other);
+		expect(JSON.stringify(r)).toContain(`/threads/${project?.other}`);
 	});
 
 	it.each(["project", "schedule", "none"] as const)(
@@ -275,6 +282,18 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 				},
 			});
 			run.prId = pr.id;
+			const command = await prisma.threadCommand.create({
+				data: {
+					investigationId: run.id,
+					actionId: `cov-${run.id}`,
+					command: "node --version",
+					reason: "Check the runtime",
+					cwd: "/work",
+					state: "exited",
+					exitCode: 0,
+				},
+			});
+			run.commandId = command.id;
 			await prisma.prSubscription.create({
 				data: {
 					investigationId: run.id,
@@ -301,9 +320,13 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 			expect(Object.entries(answers).filter(([, a]) => a === "not_found")).toEqual([]);
 			expect(answers).toMatchObject({
 				...(subject !== "none" && {
-					pl_thread_list: "ok",
 					pl_thread_read: "ok",
 				}),
+				pl_catalog: "ok",
+				pl_thread_list: "ok",
+				// No thread started this one, and it started none.
+				pl_thread_stop: "invalid_input",
+				pl_thread_wait: "invalid_input",
 				...(subject !== "schedule" && { pl_attachment_read: "ok" }),
 			});
 			expect(answers.pl_thread_rewind).toBe(REWIND[subject].answer);

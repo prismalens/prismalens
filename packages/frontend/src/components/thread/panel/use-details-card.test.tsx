@@ -10,6 +10,7 @@ import type {
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sendFeedbackTo } from "@/lib/feedback";
 import { useDetailsCard } from "./use-details-card";
 
 const h = vi.hoisted(() => ({ open: vi.fn(), toast: vi.fn() }));
@@ -17,7 +18,6 @@ const h = vi.hoisted(() => ({ open: vi.fn(), toast: vi.fn() }));
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: { runWorkspaces: { openInEditor: { call: h.open } } },
 }));
-vi.mock("@/hooks/use-toast", () => ({ toast: h.toast }));
 vi.mock("./DetailsActions", () => ({ DetailsFolder: () => null }));
 vi.mock("./GitDialog", () => ({
 	GitDialog: (p: { repository: string; action: string }) => (
@@ -101,6 +101,13 @@ beforeEach(() => {
 	h.toast.mockReset();
 });
 
+beforeEach(() =>
+	sendFeedbackTo(({ onOpenChange: _, ...t }) => {
+		h.toast(t);
+		return { id: "t", dismiss: () => {}, update: () => {} };
+	}),
+);
+
 describe("useDetailsCard open failures (#1176)", () => {
 	it("names a missing editor, not the host, when the server answers not found", async () => {
 		h.open.mockRejectedValue({
@@ -162,6 +169,42 @@ describe("useDetailsCard detached repositories (#1176 F2)", () => {
 			contextOf([repo({ name: "web" }), repo({ name: "api" })]),
 		);
 		expect(out.current.ctx.newBranch).toMatchObject({ repo: "web" });
+	});
+});
+
+describe("useDetailsCard stopped rebase", () => {
+	const mid = (detached: boolean) =>
+		mount(
+			contextOf([
+				repo({
+					name: "api",
+					branch: "fix/a",
+					ahead: 2,
+					detached,
+					gitHost: "github",
+				}),
+			]),
+		);
+
+	it("offers no push, update or pull request while a rebase holds the branch", async () => {
+		const offered = async (detached: boolean) => {
+			const is = (await mid(detached)).current.ctx.facts.is;
+			return {
+				push: is?.push,
+				update: is?.update,
+				createPr: is?.createPr,
+			};
+		};
+		expect(await offered(false)).toEqual({
+			push: true,
+			update: true,
+			createPr: true,
+		});
+		expect(await offered(true)).toEqual({
+			push: false,
+			update: false,
+			createPr: false,
+		});
 	});
 });
 

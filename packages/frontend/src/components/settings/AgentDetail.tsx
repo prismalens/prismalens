@@ -585,7 +585,8 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 		</button>
 	);
 	// Its own mutation: a removal waits for `update`, whose reply holds the list it filters.
-	const removal = useUpdateHarnessSettings();
+	const removal = useUpdateHarnessSettings("The Remove dialog shows it");
+	const edit = useUpdateHarnessSettings("The model's dialog shows it");
 	const setHidden = (next: string[]) =>
 		update.mutate({ hiddenModels: { [id]: next.length ? next : null } });
 	const add = (e: FormEvent) => {
@@ -821,7 +822,7 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 				model={editing}
 				onOpenChange={(open) => !open && setEditing(null)}
 				onSave={(next) =>
-					update.mutateAsync({
+					edit.mutateAsync({
 						customModels: {
 							[id]: stored.map((m) =>
 								idOf(m) !== next.id
@@ -932,7 +933,13 @@ function PathField({
 /** Arguments as one line, parsed with shell-quote; an operator or glob is refused. */
 export function parseArgs(text: string): string[] | string {
 	// `$NAME` stays as written: nothing here expands it, and no shell runs later.
-	const tokens = parse(text, (key) => `$${key}`);
+	// In a Windows path a backslash is a separator, never an escape.
+	const windows = /(?:^|[\s"'=])(?:[a-z]:\\|\\\\)/i.test(text);
+	const tokens = parse(
+		text,
+		(key) => `$${key}`,
+		windows ? { escape: "^" } : undefined,
+	);
 	if (tokens.some((t) => typeof t !== "string"))
 		return "Arguments can't hold shell operators.";
 	return tokens as string[];
@@ -942,7 +949,9 @@ export function parseArgs(text: string): string[] | string {
 export function RuntimeFields({ id }: { id: HarnessId }) {
 	const { data } = useHarnesses();
 	const settings = useHarnessSettings().data;
-	const update = useUpdateHarnessSettings();
+	const update = useUpdateHarnessSettings(
+		"The field or the Remove dialog shows it",
+	);
 	const canEdit = useCanEditRuntime();
 	const [removing, setRemoving] = useState(false);
 	const agent = data?.harnesses.find((h) => h.id === id);
@@ -1041,7 +1050,9 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 /** Variables the agent reads, each Not set, Key set or From environment; values never read back (#907 decision 9). */
 export function EnvironmentRows({ id }: { id: HarnessId }) {
 	const { data } = useHarnesses();
-	const update = useUpdateHarnessSettings();
+	const update = useUpdateHarnessSettings(
+		"The line under the field, or the Remove dialog",
+	);
 	const canEdit = useCanEditRuntime();
 	const [name, setName] = useState("");
 	const [value, setValue] = useState("");

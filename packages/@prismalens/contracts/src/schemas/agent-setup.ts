@@ -4,6 +4,10 @@
 /** What loads into each agent, and the one PrismaLens set beside its own (#1180 §3.1, §3.3). */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import {
+	ToolServerCanSchema,
+	ToolServerExtrasSchema,
+} from "./tool-server-live.js";
 
 export const LOADED_KINDS = [
 	"instructions",
@@ -122,6 +126,10 @@ export type SharedMcpDef = z.infer<typeof SharedMcpDefSchema>;
 /** Encrypted at rest (#1180). Add only optional or defaulted fields so installed sets still parse. */
 export const SharedMcpServerStoredSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
+		/** Made when the server is added; what a sign-in or key belongs to. */
+		id: z.string().max(64).optional(),
+		/** Whether turns nobody sent a message to may use it; absent on servers from before it could be set. */
+		unattended: z.boolean().optional(),
 		name: SharedServerNameSchema,
 		def: SharedMcpDefSchema,
 		/** The resolved command and every absolute file argument, hashed at approval. */
@@ -164,6 +172,8 @@ export const SharedMcpServerViewSchema = /* @__PURE__ */ lazySchema(() =>
 		fromAgent: z.string().nullable(),
 		/** The agent config entry it was copied from, so Copy again opens on that entry. */
 		fromSource: SharedSourceSchema.nullable(),
+		/** Absent while signing in to servers is off. */
+		live: ToolServerExtrasSchema.optional(),
 	}),
 );
 export type SharedMcpServerView = z.infer<typeof SharedMcpServerViewSchema>;
@@ -179,6 +189,9 @@ export const SharedSetSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Changes on every instructions edit; recorded per session. */
 		revision: z.string(),
 		servers: z.array(SharedMcpServerViewSchema).max(32),
+		/** Whether servers can be signed in to here. */
+		signIn: z.boolean().optional(),
+		can: ToolServerCanSchema.optional(),
 	}),
 );
 export type SharedSet = z.infer<typeof SharedSetSchema>;

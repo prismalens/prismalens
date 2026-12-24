@@ -21,7 +21,7 @@ import { DevicesTab } from "@/components/settings/DevicesTab";
 import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
 import { UnattendedGithubRow } from "@/components/settings/HarnessSettings";
 import { PermissionsSettings } from "@/components/settings/PermissionsSettings";
-import { SharedSetSettings } from "@/components/settings/SharedSetSettings";
+import { ToolsSettings } from "@/components/settings/ToolsSettings";
 import { SettleDialog } from "@/components/shell/SettleDialog";
 import { GitOutcome } from "@/components/thread/git/GitOutcome";
 import { KindTab } from "@/components/thread/panel/KindTab";
@@ -178,7 +178,7 @@ const sub = {
 		once: false,
 	}),
 };
-const projectContext: ThreadContext = j(
+const projectContext: Extract<ThreadContext, { kind: "project" }> = j(
 	'{"threadId":"th-1","title":"Thread","machine":{"hostName":"h","os":"linux","isHost":true,"isOwner":true},"agent":{"harness":"agent","model":"m","effort":null},"workspace":null,"lineage":[],"plan":null,"pullRequests":[],"kind":"project","project":{"id":"proj-1","name":"Webapp"},"scripts":[{"id":"s-1","runner":"custom","name":"unit tests","command":"pnpm test:unit"}]}',
 );
 const rewindRepo = j(
@@ -407,11 +407,12 @@ const USES: Use[] = [
 		opener: () => tid("harness-unattended-github"),
 	},
 	{
-		name: "settings/SharedSetSettings",
-		file: "components/settings/SharedSetSettings.tsx",
-		mount: () => <SharedSetSettings />,
+		name: "settings/ToolDetail",
+		file: "components/settings/ToolDetail.tsx",
+		mount: () => <ToolsSettings server="docs" />,
 		api: {
 			...settingsApi,
+			"operator.whoami": { via: "token", scopes: ["admin:access"] },
 			"settings.agentSetup.sharedSources": [],
 			"settings.agentSetup.sharedSet": j(
 				'{"unreadable":false,"decided":"shared","instructions":"","instructionsFor":[],"revision":"r1","servers":[{"name":"docs","transport":"stdio","command":"node","argCount":0,"host":null,"valueNames":[],"missingValues":[],"recipients":[],"changedInSource":false,"fromAgent":null,"fromSource":null}]}',

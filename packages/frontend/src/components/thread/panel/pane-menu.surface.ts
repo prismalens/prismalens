@@ -3,35 +3,31 @@
 
 import { defineSurface } from "@/components/kit/actions";
 
-/** The pane menu (`PaneMenu`), the tab row's `+`: each tool by its app key, then the New tab page. Tiling is on a tab's menu and that page. */
+const ROWS = [
+	"app.paneBrowser",
+	"app.terminal",
+	"app.paneChanges",
+	"app.paneFiles",
+	"app.panePulls",
+	"app.paneSubagents",
+] as const;
+
+/** The panel's `+`: a click opens the types with their state, a right-click these rows. */
 export const paneOpen = defineSurface({
 	id: "pane.open",
 	object: "app",
-	label: "Add a tab",
-	menus: {
-		more: [
-			"app.paneDetails",
-			"app.paneChanges",
-			"app.paneFiles",
-			"app.paneBrowser",
-			"app.paneKind",
-			"-",
-			"app.paneAll",
-		],
-	},
-	states: { default: "pane-menu", phone: "pane-menu" },
+	label: "Open a tab",
+	menus: { context: [...ROWS, "-", "app.reopenTab"], more: ROWS },
+	states: { default: "pane-menu", phone: "pane-menu", empty: "pane-new-tab" },
 	marks: [],
 	data: [
 		"src/components/thread/panel/use-thread-panes.ts#useThreadPanes",
-		"src/components/thread/panel/panel-model.ts#PANEL_IDS",
+		"src/components/thread/panel/panel-tabs.ts#PANEL_TABS",
 	],
 	words: {},
 	why: {
-		line: "The plus on the tab row lists each tool the thread can open here, by its key, and the New tab page says why one cannot.",
+		line: "The plus on the tab row opens a tab, and says why a type cannot open here.",
 		issue: 1127,
 	},
-	tests: [
-		"src/components/thread/panel/panel-model.test.ts",
-		"e2e/journeys/diff-panes.spec.ts",
-	],
+	tests: ["src/components/thread/panel/ThreadPanel.test.tsx"],
 });

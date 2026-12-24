@@ -75,6 +75,7 @@ import { ThreadNamerService } from "./thread-namer.service.js";
 		AgentInstanceService,
 		AgentSetupService,
 		AgentUpdatesService,
+		CredentialsService,
 		HarnessService,
 		RepoSourceService,
 		HarnessProbeService,

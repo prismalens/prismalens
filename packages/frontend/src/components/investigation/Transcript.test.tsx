@@ -312,6 +312,37 @@ describe("Transcript spine (#1020)", () => {
 		attachments: [],
 	});
 
+	it("prints a declined merge as one quiet line with the reason, never as your message", async () => {
+		const items = deriveTranscript([
+			{
+				kind: "operator_message",
+				runId: "run-1",
+				branchId: "run",
+				path: [],
+				seq: 1,
+				label: null,
+				ts: "2026-11-03T10:00:00.000Z",
+				text: "[PrismaLens] Your mcp__prismalens__pl_merge_pr call was denied by the user: Not today Do not ask again for the same thing.",
+				mode: "queue",
+				delivered: true,
+				origin: {
+					kind: "system",
+					id: "r-1",
+					name: "mcp__prismalens__pl_merge_pr",
+					about: "merging PR #7",
+				},
+			} as CanonicalEvent,
+		]);
+		await show(<Transcript items={items} agent="Agent" />);
+		const line = container.querySelector('[data-testid="transcript-outcome"]');
+		expect(line?.getAttribute("data-verdict")).toBe("denied");
+		expect(line?.textContent).toContain("You declined merging PR #7Not today");
+		expect(container.textContent).not.toContain("Do not ask again");
+		expect(
+			container.querySelector('[data-testid="transcript-operator"]'),
+		).toBeNull();
+	});
+
 	// 395146a00 introduces TurnEnd review query, requiring QueryClientProvider.
 	it("prints Answered and a PrismaLens call's outcome", async () => {
 		const items: TranscriptItem[] = [
@@ -416,6 +447,49 @@ describe("Transcript spine (#1020)", () => {
 			"PrismaLens resumed after idle compaction",
 		]);
 	});
+
+	it.each([
+		["action_refused", "PrismaLens told the agent its action was refused"],
+		["subagents_done", "PrismaLens told the agent its sub-agents finished"],
+	] as const)(
+		"shows a %s note as PrismaLens's line, never as You",
+		async (cause, line) => {
+			const note = {
+				kind: "operator_message",
+				runId: "00000000-0000-4000-8000-000000000001",
+				branchId: "run",
+				path: [],
+				seq: 1,
+				ts: "2026-11-03T10:00:00.000Z",
+				text: "[PrismaLens] Go on.",
+				mode: "queue",
+				delivered: true,
+				origin: { kind: "system" },
+				via: {
+					harness: "opencode",
+					model: null,
+					accessLevel: "supervised",
+					cause,
+				},
+			} as CanonicalEvent;
+			await show(
+				<Transcript
+					items={deriveTranscript([note], {
+						run: { status: "completed", live: false, error: null },
+					})}
+					agent="Agent"
+				/>,
+			);
+			expect(
+				[
+					...container.querySelectorAll(
+						'[data-testid="transcript-restart-label"]',
+					),
+				].map((n) => n.textContent),
+			).toEqual([line]);
+			expect(container.textContent).not.toMatch(/\bYou\b/);
+		},
+	);
 
 	it("folds a finished turn behind Worked for, and the chevron opens it", async () => {
 		const items: TranscriptItem[] = [

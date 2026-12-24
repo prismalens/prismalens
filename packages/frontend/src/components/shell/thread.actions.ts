@@ -27,6 +27,7 @@ import {
 	Search,
 	Settings2,
 	SquareArrowOutUpRight,
+	Trash2,
 } from "lucide-react";
 import {
 	defineAction,
@@ -40,6 +41,7 @@ export interface ThreadCtx {
 	nameAgain: () => void;
 	togglePin: () => void;
 	toggleArchive: () => void;
+	remove?: () => void;
 	settle: () => void;
 	/** Takes a settled thread back to the open list, any time after the toast's Undo is gone. */
 	unsettle?: () => void;
@@ -63,7 +65,6 @@ export interface ThreadCtx {
 export interface ThreadPageControls {
 	prLabel: string;
 	openPr: () => void;
-	details: () => void;
 	openPane: (id: "changes" | "files" | "browser" | "kind") => void;
 	kindLabel: string;
 	kindIcon: LucideIcon;
@@ -170,6 +171,14 @@ export const threadArchive = defineAction({
 	run: (c) => c.toggleArchive(),
 });
 
+export const threadDelete = defineAction({
+	id: "thread.delete",
+	label: "Delete",
+	icon: Trash2,
+	destructive: true,
+	run: (c) => c.remove?.(),
+});
+
 export const threadTranscript = defineAction({
 	id: "thread.transcript",
 	keys: {
@@ -238,15 +247,6 @@ export const threadPr = defineAction({
 	icon: GitPullRequest,
 	when: (f) => phone(f) && !!f.is?.hasPr,
 	run: (c) => c.page?.openPr(),
-});
-
-export const threadDetails = defineAction({
-	id: "thread.details",
-	label: "Details",
-	icon: PanelRight,
-	when: phone,
-	disabled: notReady,
-	run: (c) => c.page?.details(),
 });
 
 export const threadChanges = defineAction({

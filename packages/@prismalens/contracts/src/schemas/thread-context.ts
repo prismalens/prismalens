@@ -202,6 +202,8 @@ export const LinkTargetSchema = /* @__PURE__ */ lazySchema(() =>
 			type: z.literal("artifact"),
 			id: z.string(),
 			title: z.string(),
+			/** The publishing event's `branch:seq`: gateway ids like `a1` repeat across runs. */
+			key: z.string().max(300).optional(),
 		}),
 		/** Reserved for in-session sub-agents (surface B). */
 		z.object({

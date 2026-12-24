@@ -12,6 +12,7 @@ import {
 	HarnessToolRefused,
 	isFailure,
 	schemaHashOf,
+	type ToolContext,
 	type ToolImage,
 	type ToolOutcome,
 } from "./tool.js";
@@ -82,7 +83,16 @@ export interface CallContext {
 	/** Exact values never returned to the agent. */
 	secrets?: readonly string[];
 	timeoutMs?: number;
+	/** Runs a `rule: "level"` tool or asks first; without one such a tool is refused. */
+	byLevel?: LevelGate;
 }
+
+/** Decides a `rule: "level"` call by the thread's permission level. */
+export type LevelGate = (
+	tool: HarnessTool,
+	input: Record<string, unknown>,
+	ctx: ToolContext,
+) => Promise<ToolOutcome>;
 
 /** Replaces each secret (and its JSON-escaped form) with `[redacted]`. */
 export function scrubSecrets(text: string, secrets: readonly string[]): string {
@@ -122,12 +132,14 @@ const describeIssues = (error: z.ZodError): string =>
 
 /** A tool's value or failure as the text the agent reads: scrubbed, then capped. */
 export function resultText(
-	outcome: { value: unknown } | Failure,
+	outcome: { value: unknown; text?: string } | Failure,
 	secrets: readonly string[],
 ): { text: string; isError: boolean } {
 	const isError = isFailure(outcome);
-	const body = isError ? outcome.failure : outcome.value;
-	let text = scrubSecrets(JSON.stringify(body, null, 1), secrets);
+	const body = isError
+		? JSON.stringify(outcome.failure, null, 1)
+		: (outcome.text ?? JSON.stringify(outcome.value, null, 1));
+	let text = scrubSecrets(body, secrets);
 	if (text.length > RESULT_CHARS)
 		text = `${text.slice(0, RESULT_CHARS)}\n…[truncated at ${RESULT_CHARS} characters; narrow the query]`;
 	return { text: `${DATA_NOTE}\n${text}`, isError };
@@ -170,9 +182,17 @@ export async function executeTool(
 				stop.abort();
 			}, timeoutMs);
 		});
-		const running = Promise.resolve().then(() =>
-			tool.run(parsed.data, { runId: ctx.runId, signal }),
-		);
+		const run = { runId: ctx.runId, signal };
+		const running = Promise.resolve().then(() => {
+			if (tool.rule !== "level") return tool.run(parsed.data, run);
+			return ctx.byLevel
+				? ctx.byLevel(tool, parsed.data, run)
+				: fail(
+						"disabled",
+						`${tool.name} needs the thread's permission level, which cannot be read here.`,
+						"Continue without it.",
+					);
+		});
 		try {
 			// A tool that writes or asks is never cut short: a late write after a timeout answer would invite a duplicate.
 			outcome = await (tool.effect !== "read"

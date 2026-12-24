@@ -9,6 +9,7 @@ import {
 	attachmentKind,
 	MAX_ATTACHMENTS_PER_MESSAGE,
 } from "@prismalens/contracts";
+import { ownError } from "@/lib/save-errors";
 import { uploadProblem } from "./send-problems";
 
 const MB = 1024 * 1024;
@@ -117,12 +118,15 @@ async function uploadTo(
 ): Promise<Attachment> {
 	const body = new FormData();
 	body.append("file", file, file.name);
-	const res = await fetch(url, {
-		method: "POST",
-		body,
-		credentials: "include",
-		signal,
-	});
+	const res = await ownError(
+		"The file's chip says why",
+		fetch(url, {
+			method: "POST",
+			body,
+			credentials: "include",
+			signal,
+		}),
+	);
 	const data = (await res.json().catch(() => ({}))) as
 		| Attachment
 		| { message?: string };

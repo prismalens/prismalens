@@ -339,6 +339,64 @@ describe("repositories in a project's folder", () => {
 		expect(await prisma.composerDraft.findUnique({ where: { scope } })).toEqual(draft);
 	});
 
+	it("reads grouped once a repository besides the folder is found, and the last selection in its saved order", async () => {
+		const parent = folder("parent");
+		const id = await project(parent, true);
+		const empty = await service.scan(id);
+		expect([empty.grouped, empty.lastRoots]).toEqual([false, null]);
+		repo("parent", "web");
+		repo("parent", "api");
+		const found = await service.scan(id);
+		expect(found.grouped).toBe(true);
+		const [api, web] = found.members.map((m) => m.id);
+		await prisma.repository.update({
+			where: { id },
+			data: { lastRoots: JSON.stringify([web, api]) },
+		});
+		expect((await service.get(id)).lastRoots).toEqual([web, api]);
+	});
+
+	it("lists a repository's local branches newest first with the one checked out, and none for a folder git can't read", async () => {
+		const parent = folder("parent");
+		const web = repo("parent", "web");
+		// Newer than main and later in the alphabet, so only the date order puts it first.
+		git(web, "checkout", "-q", "-b", "zeta");
+		writeFileSync(join(web, "b.txt"), "v2");
+		git(web, "add", "b.txt");
+		execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", "commit", "-q", "-m", "fix"], {
+			cwd: web,
+			env: { ...process.env, GIT_COMMITTER_DATE: "2030-01-01T00:00:00Z" },
+		});
+		git(web, "checkout", "-q", "main");
+		const id = await project(parent, true);
+		const [member] = (await service.scan(id)).members;
+		expect(await service.branches(id, member?.id as string)).toEqual({
+			current: "main",
+			branches: ["zeta", "main"],
+			changes: { staged: 0, unstaged: 0, untracked: 0 },
+		});
+		// a.txt staged then edited again (in both counts), c.txt edited only, new.txt untracked.
+		writeFileSync(join(web, "c.txt"), "c");
+		git(web, "add", "c.txt");
+		git(web, "commit", "-q", "-m", "c");
+		writeFileSync(join(web, "a.txt"), "v2");
+		git(web, "add", "a.txt");
+		writeFileSync(join(web, "a.txt"), "v3");
+		writeFileSync(join(web, "c.txt"), "c2");
+		writeFileSync(join(web, "new.txt"), "n");
+		expect((await service.branches(id, member?.id as string)).changes).toEqual({
+			staged: 1,
+			unstaged: 2,
+			untracked: 1,
+		});
+		rmSync(join(web, ".git"), { recursive: true, force: true });
+		expect(await service.branches(id, member?.id as string)).toEqual({
+			current: null,
+			branches: [],
+			changes: { staged: 0, unstaged: 0, untracked: 0 },
+		});
+	});
+
 	it("keeps two clones named api, each with its own destination, and .claude gets no dot", async () => {
 		const parent = folder("parent");
 		const a = repo("parent", "a", "api");

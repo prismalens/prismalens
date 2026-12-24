@@ -32,6 +32,7 @@ import * as clock from "../../core/clock.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
+	AppGone,
 	CheckoutGone,
 	DispatchService,
 	FollowUpRefused,
@@ -45,6 +46,7 @@ import {
 	followUpBlockedReason,
 	InvestigationsService,
 } from "../investigations/investigations.service.js";
+import { raisesApp } from "../thread-tree/app-reach.js";
 import { InboxService, wakeMessage, wakeSource } from "./inbox.service.js";
 import {
 	type AgentSessionFacts,
@@ -62,6 +64,7 @@ import {
 	threadSession,
 	usedOf,
 } from "./session.js";
+import { dropWake, isBuilt, turnEnded } from "./stop-pause.js";
 import { type Wake, WakesService } from "./wakes.service.js";
 
 /** A wake whose resume keeps being refused (a busy folder, a held checkout) gives up after this long. */
@@ -147,6 +150,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		id: string,
 		outcome: { outcome: string; error?: string },
 	): Promise<void> {
+		await turnEnded(this.prisma, id, outcome.outcome === "cancelled");
 		const row = await this.thread(id);
 		if (!row) return;
 		// Only this turn's own error decides: the row may still hold an older limit's text.
@@ -431,6 +435,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		const now = this.now();
 		const resetsAt =
 			parseReset(text, now, row.harness) ??
+			retryAt(failure, now) ??
 			(await this.reportedReset(row.id, now));
 		const prev = await this.wakes.latest(row.id, "limit");
 		const linked =
@@ -560,11 +565,12 @@ export class SessionLifecycleService implements OnModuleInit {
 			if (wake.kind === "limit") return this.fireLimit(wake, row, now);
 			return this.fireIdleCompact(wake, row, now);
 		}
-		// The user stopped the thread, or settled it with nothing since: its agent's wakes end.
-		if (settled || row.status === "cancelled") {
+		if (wake.stoppedAt && !settled) return this.holdStopped(wake, now);
+		// Settled with nothing since: its agent's wakes end. A stopped thread's wakes are held above.
+		if (settled) {
 			await this.wakes.finish(wake.id, "cancelled", undefined, this.now());
 			await this.inbox?.failed(row.id, wake.id, {
-				cause: settled ? "settled" : "stopped",
+				cause: "settled",
 			});
 			return;
 		}
@@ -604,6 +610,33 @@ export class SessionLifecycleService implements OnModuleInit {
 		await this.resume(wake, row, now, wakeMessage(wake), "chat", {}, "wake");
 	}
 
+	/** Held by a Stop: it ends only if the agent already read it; one built from jobs or deliveries goes back to them. */
+	private async holdStopped(wake: Wake, now: Date): Promise<void> {
+		const seen = await this.wakeSeen(wake.investigationId, wake.id);
+		if (seen === "delivered")
+			await this.wakes.finish(wake.id, "done", undefined, now);
+		else if (seen !== "queued" && isBuilt(wake.kind))
+			await this.prisma.$transaction((tx) => dropWake(tx, wake.id, now));
+	}
+
+	/** Sends the thread's cron wake now instead of on the next beat. */
+	async fireCron(threadId: string): Promise<void> {
+		const wake = await this.wakes.latest(threadId, "cron");
+		if (wake?.state === "pending") await this.fire(wake, this.now());
+	}
+
+	/** A cron wake waits for its thread's provider stop: its fires say so. */
+	private async heldByProvider(wake: Wake): Promise<void> {
+		if (wake.kind !== "cron" || !Array.isArray(wake.payload.jobs)) return;
+		await this.prisma.cronFire.updateMany({
+			where: {
+				jobId: { in: (wake.payload.jobs as { id: string }[]).map((j) => j.id) },
+				outcome: "waiting",
+			},
+			data: { outcome: "held", heldBy: "provider" },
+		});
+	}
+
 	/**
 	 * A PR status batch or a cron fire (#1024 surface F): held while the thread is
 	 * limited, then admitted with no daily ceiling (#1334 L10).
@@ -619,10 +652,13 @@ export class SessionLifecycleService implements OnModuleInit {
 		if (!running && wake.payload.resume === false) return;
 		// Already admitted into a running thread: it waits for delivery or the resume below.
 		const admitted = typeof wake.payload.admittedAt === "string";
-		if (!admitted && !running && (await this.limited(row.id))) return;
+		if (!admitted && !running && (await this.limited(row.id)))
+			return this.heldByProvider(wake);
 		await this.withThreadLock(row.id, async () => {
 			const fresh = await this.wakes.latest(row.id, wake.kind);
-			if (fresh?.id !== wake.id || fresh.state !== "pending") return;
+			// A Stop may have landed since the wake was read.
+			if (fresh?.id !== wake.id || fresh.state !== "pending" || fresh.stoppedAt)
+				return;
 			// A rebuild under the lock may have left only next-pause members.
 			if (!running && fresh.payload.resume === false) return;
 			const at = now;
@@ -721,7 +757,10 @@ export class SessionLifecycleService implements OnModuleInit {
 		const events = await this.investigations.allEvents(row.id);
 		const turn = interruptedTurn(events);
 		// What reached the thread while it was stopped follows, oldest first; admitting it takes each (#1101).
-		const inbox = (await this.inbox?.queuedTree(row.id)) ?? [];
+		const inbox =
+			(await this.inbox?.queuedTree(row.id, (m) =>
+				raisesApp(this.prisma, m, row.id),
+			)) ?? [];
 		// One the cut turn left unread is queued again too; `turn` already carries its text.
 		const waiting = inbox.filter((m) => !turn?.delivers.includes(m.id));
 		const mode = wake.payload.mode;
@@ -818,10 +857,16 @@ export class SessionLifecycleService implements OnModuleInit {
 		)
 			return false;
 		const off = `${this.facts(row.harness)?.label ?? row.harness} is off. Turn it on in Settings → Agents.`;
+		await this.giveUp(wake, row, off);
+		return true;
+	}
+
+	/** Ends a wake for good; Retry now still takes the turn up. */
+	private async giveUp(wake: Wake, row: ThreadRow, why: string): Promise<void> {
 		await this.wakes.finish(
 			wake.id,
 			"skipped",
-			{ ...wake.payload, skipped: off, gaveUp: true },
+			{ ...wake.payload, skipped: why, gaveUp: true },
 			this.now(),
 		);
 		await this.inbox?.failed(row.id, wake.id, { cause: "refused" });
@@ -833,7 +878,6 @@ export class SessionLifecycleService implements OnModuleInit {
 				gaveUp: true,
 			},
 		]);
-		return true;
 	}
 
 	/** Reopens the thread through the follow-up admission; a refusal leaves the wake for the next pass. */
@@ -847,15 +891,17 @@ export class SessionLifecycleService implements OnModuleInit {
 		reason: "limit_reset" | "retry" | "idle_compact" | "wake",
 	): Promise<void> {
 		if (await this.endIfOff(wake, row)) return;
-		// Recorded before the run is admitted, so its own events number after it.
-		if (wake.payload.announced !== true) {
-			await this.say(row.id, [{ kind: "resumed", reason }]);
-			await this.wakes.setPayload(wake.id, {
-				...wake.payload,
-				announced: true,
-			});
-		}
 		try {
+			if (reason === "limit_reset")
+				await this.dispatch.requireAppStillIn(row.id);
+			// Recorded before the run is admitted, so its own events number after it.
+			if (wake.payload.announced !== true) {
+				await this.say(row.id, [{ kind: "resumed", reason }]);
+				await this.wakes.setPayload(wake.id, {
+					...wake.payload,
+					announced: true,
+				});
+			}
 			// The admission ends the wake in its own transaction: nothing after it can admit twice.
 			await this.dispatch.resumeInvestigation(
 				row.id,
@@ -874,6 +920,10 @@ export class SessionLifecycleService implements OnModuleInit {
 			);
 		} catch (e) {
 			if (!(e instanceof FollowUpRefused)) throw e;
+			if (e instanceof AppGone) {
+				await this.giveUp(wake, row, e.message);
+				return;
+			}
 			// A held lease or a busy folder clears; a checkout that is gone never does.
 			if (
 				e instanceof CheckoutGone ||
@@ -1090,6 +1140,18 @@ export class SessionLifecycleService implements OnModuleInit {
 			),
 		);
 	}
+}
+
+/** A wait past this is no reset a provider gives, and may be no date at all. */
+const LONGEST_WAIT_MS = 366 * 24 * 60 * 60_000;
+
+/** When the stop said the provider can be asked again; null when it gave no usable time. */
+function retryAt(failure: RunFailure | undefined, now: Date): Date | null {
+	const at = failure?.retryAt
+		? Date.parse(failure.retryAt)
+		: now.getTime() + (failure?.retryAfterSeconds ?? 0) * 1000;
+	const wait = at - now.getTime();
+	return wait > 0 && wait <= LONGEST_WAIT_MS ? new Date(at) : null;
 }
 
 /** How the session was last compacted, from its newest completed compaction event. */

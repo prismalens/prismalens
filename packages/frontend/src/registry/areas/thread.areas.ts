@@ -152,7 +152,7 @@ export const panel = define.area({
 		issue: 1176,
 	},
 	tests: [
-		"src/components/thread/panel/ThreadSidePanel.test.tsx",
+		"src/components/thread/panel/ThreadPanel.test.tsx",
 		"src/components/thread/panel/use-thread-panes.test.tsx",
 		"src/components/thread/panel/panel-model.test.ts",
 		"src/components/thread/panel/use-details-card.test.tsx",

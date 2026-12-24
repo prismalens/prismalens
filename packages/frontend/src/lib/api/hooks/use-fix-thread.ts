@@ -27,7 +27,9 @@ export function useFixPreview(
 export function useStartFixThread() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.threads.fixStart.mutationOptions(),
+		...orpc.threads.fixStart.mutationOptions({
+			meta: { ownError: "The Fix dialog shows it" },
+		}),
 		onSettled: () =>
 			queryClient.invalidateQueries({ queryKey: orpc.threads.key() }),
 	});
@@ -37,7 +39,9 @@ export function useStartFixThread() {
 export function useRerunCheck() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.threads.prCheckRerun.mutationOptions(),
+		...orpc.threads.prCheckRerun.mutationOptions({
+			meta: { ownError: "The check's row says it failed" },
+		}),
 		onSettled: () =>
 			queryClient.invalidateQueries({
 				queryKey: orpc.threads.pullRequests.key(),

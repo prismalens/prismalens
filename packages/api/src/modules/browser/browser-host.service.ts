@@ -101,6 +101,10 @@ interface Tab {
 	busy: boolean;
 	abort: AbortController;
 	queue: Promise<unknown>;
+	/** The page's captures and size changes, one at a time (`painting`). */
+	paint: Promise<unknown>;
+	/** Navigations under way: until one lands the page shown is the old one, or a blank one. */
+	loads: number;
 	listeners: Set<(e: BrowserStreamEvent) => void>;
 	/** Watchers that want frames: the screencast runs for these alone. */
 	framed: number;
@@ -358,7 +362,7 @@ export class BrowserHostService
 			threadId: tab.threadId,
 			url: tab.page.isClosed() ? "" : tab.page.url(),
 			title: tab.title,
-			loading: tab.guest?.loading ?? false,
+			loading: tab.guest?.loading ?? tab.loads > 0,
 			owner: tab.owner,
 			generation: tab.generation,
 			lastAction: tab.lastAction,
@@ -503,15 +507,25 @@ export class BrowserHostService
 			tab.guest.tab.send({ type: "navigate", to });
 			return landed;
 		}
-		const go =
+		return this.loading(
+			tab,
 			to === "back"
 				? tab.page.goBack(opts)
 				: to === "forward"
 					? tab.page.goForward(opts)
 					: to === "reload"
 						? tab.page.reload(opts)
-						: tab.page.goto(to, opts);
-		return go.catch(() => {});
+						: tab.page.goto(to, opts),
+		);
+	}
+
+	/** Shows the tab as loading until `going` lands, fails or is replaced; a newer one keeps it so. */
+	private async loading(tab: Tab, going: Promise<unknown>): Promise<void> {
+		tab.loads++;
+		this.emit(tab, { kind: "tab", tab: this.view(tab) });
+		await going.catch(() => {});
+		tab.loads--;
+		this.emit(tab, { kind: "tab", tab: this.view(tab) });
 	}
 
 	/** A turn may come back to a tab an earlier one left open, so it counts from its start. */
@@ -561,6 +575,8 @@ export class BrowserHostService
 			busy: false,
 			abort: new AbortController(),
 			queue: Promise.resolve(),
+			paint: Promise.resolve(),
+			loads: 0,
 			listeners: new Set(),
 			framed: 0,
 			onWatched: null,
@@ -578,7 +594,8 @@ export class BrowserHostService
 		};
 		this.tabs.set(tab.id, tab);
 		const size = this.sizes.get(threadId);
-		if (size && !guest) void page.setViewportSize(size).catch(() => {});
+		if (size && !guest)
+			void this.painting(tab, () => page.setViewportSize(size)).catch(() => {});
 		page.on("framenavigated", (frame) => {
 			if (frame !== page.mainFrame()) return;
 			void page.title().then(
@@ -972,9 +989,13 @@ export class BrowserHostService
 	): Promise<void> {
 		const stop = this.stops(tab, signal);
 		await Promise.race([
-			tab.page
-				.goto(href, { timeout: LOAD_MS, waitUntil: "domcontentloaded" })
-				.catch(() => {}),
+			this.loading(
+				tab,
+				tab.page.goto(href, {
+					timeout: LOAD_MS,
+					waitUntil: "domcontentloaded",
+				}),
+			),
 			new Promise((r) => stop.addEventListener("abort", r, { once: true })),
 		]);
 	}
@@ -1009,12 +1030,14 @@ export class BrowserHostService
 						? "Went forward"
 						: "Reloaded";
 			return this.doing(tab, words, async () => {
-				await (to === "back"
-					? tab.page.goBack(opts)
-					: to === "forward"
-						? tab.page.goForward(opts)
-						: tab.page.reload(opts)
-				).catch(() => {});
+				await this.loading(
+					tab,
+					to === "back"
+						? tab.page.goBack(opts)
+						: to === "forward"
+							? tab.page.goForward(opts)
+							: tab.page.reload(opts),
+				);
 				return this.landed(tab);
 			});
 		}
@@ -1077,16 +1100,18 @@ export class BrowserHostService
 	}
 
 	private async screenshot(tab: Tab, ref?: string): Promise<ToolOutcome> {
-		const shot = ref
-			? await tab.page
-					.getByRef(ref)
-					.screenshot({ type: "jpeg", quality: 70, timeout: ACTION_MS })
-					.catch(() => null)
-			: await tab.page.screenshot({
-					type: "jpeg",
-					quality: 70,
-					timeout: ACTION_MS,
-				});
+		const shot = await this.painting(tab, () =>
+			ref
+				? tab.page
+						.getByRef(ref)
+						.screenshot({ type: "jpeg", quality: 70, timeout: ACTION_MS })
+						.catch(() => null)
+				: tab.page.screenshot({
+						type: "jpeg",
+						quality: 70,
+						timeout: ACTION_MS,
+					}),
+		);
 		if (!shot)
 			return fail(
 				"not_found",
@@ -1345,12 +1370,15 @@ export class BrowserHostService
 		// The desktop's own pane sizes its page; a second viewer only watches it.
 		if (tab.guest) return;
 		this.sizes.set(threadId, size);
-		const now = tab.page.viewportSize();
-		if (now?.width === size.width && now.height === size.height) return;
-		await tab.page.setViewportSize(size);
-		if (tab.cast) await this.screencast(tab.cast, size);
-		if (tab.listeners.size) {
-			const frame = await this.captureFrame(tab.page);
+		const changed = await this.painting(tab, async () => {
+			const now = tab.page.viewportSize();
+			if (now?.width === size.width && now.height === size.height) return false;
+			await tab.page.setViewportSize(size);
+			if (tab.cast) await this.screencast(tab.cast, size);
+			return true;
+		});
+		if (changed && tab.listeners.size) {
+			const frame = await this.captureFrame(tab);
 			if (frame) this.emit(tab, frame);
 		}
 	}
@@ -1418,7 +1446,7 @@ export class BrowserHostService
 		const wanted = () => !framed && !left && this.tabs.has(tab.id);
 		const firstFrame = async () => {
 			while (wanted()) {
-				const first = await this.captureFrame(tab.page).catch(() => null);
+				const first = await this.captureFrame(tab).catch(() => null);
 				if (first && wanted()) listener(first);
 				else if (wanted()) await new Promise((r) => clock.setTimeout(r, 500));
 			}
@@ -1466,15 +1494,28 @@ export class BrowserHostService
 		);
 	}
 
-	private async captureFrame(page: Page): Promise<BrowserStreamEvent | null> {
-		const { width, height } = await this.sizeOf(page);
-		const jpeg = await page
-			.screenshot({ type: "jpeg", quality: 60, scale: "css", timeout: 5_000 })
-			.catch(() => null);
-		const current = await this.sizeOf(page);
-		if (!jpeg || current.width !== width || current.height !== height)
-			return null;
-		return { kind: "frame", data: jpeg.toString("base64"), width, height };
+	/**
+	 * Runs one capture or size change of a tab's page after the last one ends. Chromium can lose a
+	 * size set during a capture: the page keeps its old layout, and the pane shows a corner of it.
+	 */
+	private painting<T>(tab: Tab, run: () => Promise<T>): Promise<T> {
+		const turn = tab.paint.then(run);
+		tab.paint = turn.catch(() => {});
+		return turn;
+	}
+
+	private captureFrame(tab: Tab): Promise<BrowserStreamEvent | null> {
+		const { page } = tab;
+		return this.painting(tab, async () => {
+			const { width, height } = await this.sizeOf(page);
+			const jpeg = await page
+				.screenshot({ type: "jpeg", quality: 60, scale: "css", timeout: 5_000 })
+				.catch(() => null);
+			const current = await this.sizeOf(page);
+			if (!jpeg || current.width !== width || current.height !== height)
+				return null;
+			return { kind: "frame", data: jpeg.toString("base64"), width, height };
+		});
 	}
 
 	private async cast(tab: Tab): Promise<void> {
@@ -1498,7 +1539,9 @@ export class BrowserHostService
 				height,
 			});
 		});
-		await this.screencast(cdp, await this.sizeOf(tab.page));
+		await this.painting(tab, async () =>
+			this.screencast(cdp, await this.sizeOf(tab.page)),
+		);
 	}
 
 	/** (Re)starts the screencast at the page's size: frames past `max` are scaled down. */

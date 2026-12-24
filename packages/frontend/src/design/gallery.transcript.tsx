@@ -737,6 +737,16 @@ const RESUME_CAUSES = [
 		title: "PrismaLens resumed: skip",
 		cause: "skip",
 	},
+	{
+		id: "note-action-refused",
+		title: "PrismaLens wrote: action_refused",
+		cause: "action_refused",
+	},
+	{
+		id: "note-subagents-done",
+		title: "PrismaLens wrote: subagents_done",
+		cause: "subagents_done",
+	},
 ] as const;
 
 /** Every provider stop, retry, resume and drift node, keyed for its stage. */
@@ -1542,6 +1552,33 @@ export const transcriptGallery: GallerySection[] = [
 						briefFrom: "22222222-2222-4222-8222-222222222222",
 						runName: "Run 2",
 					},
+				)}
+				{shot(
+					{
+						id: "message-from-app",
+						title:
+							"A connected app's messages, and a batch it shares with yours",
+					},
+					[
+						op("app-1", {
+							state: "started",
+							text: "List the open pull requests that touch checkout.",
+							senders: [{ at: 0, name: "Claude Code", app: "app-claude" }],
+						}),
+						op("app-2", {
+							state: "not_delivered",
+							text: "Then rank them by risk.",
+							senders: [{ at: 0, name: "Claude Code", app: "app-claude" }],
+						}),
+						op("app-3", {
+							text: "Skip the drafts.\n\nAdd who owns each one.",
+							senders: [
+								{ at: 0, name: "You" },
+								{ at: 18, name: "Claude Code", app: "app-claude" },
+							],
+						}),
+					],
+					{ chat: true, h: "h-[260px]" },
 				)}
 				{shot(
 					{ id: "message-long", title: "Twelve lines: clamped with Show more" },

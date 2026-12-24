@@ -18,7 +18,12 @@ export function useImportAvailability(enabled = true) {
 export function useDismissImport() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.projectImport.dismissImport.mutationOptions(),
+		...orpc.projectImport.dismissImport.mutationOptions({
+			meta: {
+				ownError:
+					"Quiet: this device leaves first run anyway, and the next start saves it",
+			},
+		}),
 		onSuccess: (data) =>
 			queryClient.setQueryData(
 				orpc.projectImport.importAvailable.queryKey({ input: {} }),
@@ -29,13 +34,19 @@ export function useDismissImport() {
 
 /** One scan; nothing is read until it runs. */
 export function useScanImport() {
-	return useMutation(orpc.projectImport.scanImport.mutationOptions());
+	return useMutation(
+		orpc.projectImport.scanImport.mutationOptions({
+			meta: { ownError: "The list says why" },
+		}),
+	);
 }
 
 export function useCommitImport() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.projectImport.commitImport.mutationOptions(),
+		...orpc.projectImport.commitImport.mutationOptions({
+			meta: { ownError: "The line under the list" },
+		}),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: repositoryKeys.lists() });
 		},

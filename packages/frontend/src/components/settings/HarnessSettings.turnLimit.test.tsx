@@ -9,8 +9,7 @@ import { renderWithApp } from "@/test/render";
 import { HarnessSettings } from "./HarnessSettings";
 
 // Each section has its own tests; this file reads the Unattended turn limit row and the requests it sends.
-vi.mock("./SharedSetOffer", () => ({ SharedSetOffer: () => null }));
-vi.mock("./SharedSetSettings", () => ({ SharedSetSettings: () => null }));
+vi.mock("./SharedInstructions", () => ({ SharedInstructions: () => null }));
 vi.mock("./AgentThreadsSettings", () => ({
 	AgentThreadsGroup: () => null,
 	ThreadCapRows: () => null,

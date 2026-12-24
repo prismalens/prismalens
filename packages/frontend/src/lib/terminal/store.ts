@@ -21,22 +21,40 @@ export interface TerminalTab {
 	exitCode?: number | null;
 	/** The thread or project whose folder the shell starts in; none starts in the home folder. */
 	place?: TerminalPlace;
+	/** Something was typed, pasted or run in it, so it stays when the page moves to another folder. */
+	used?: boolean;
 }
 
-export type TerminalPlace = { thread: string } | { project: string };
+export type TerminalPlace =
+	/** `folder` tells a thread's worktree from the one it had before; `soon` while it is being made. */
+	{ thread: string; folder?: string; soon?: boolean } | { project: string };
+
+function samePlace(a: TerminalPlace | undefined, b: TerminalPlace): boolean {
+	if (!a) return false;
+	if ("project" in a || "project" in b)
+		return "project" in a && "project" in b && a.project === b.project;
+	if (a.folder && a.folder === b.folder) return true;
+	return a.thread === b.thread && a.folder === b.folder;
+}
+
+const isSoon = (place: TerminalPlace | undefined): boolean =>
+	!!place && "soon" in place && place.soon === true;
 
 interface State {
 	hosts: number;
 	tabs: TerminalTab[];
 	active: number | null;
+	/** The folder of the page shown; undefined on a page that has none. */
+	place?: TerminalPlace;
+	/** A tab the page brought up, not the person: it takes no focus. */
+	quiet: number | null;
 }
 
 /** False when the frame could not be sent (the socket is not open yet). */
 type Sender = (frame: TerminalClientFrame) => boolean;
 
 export function createTerminalStore() {
-	let state: State = { hosts: 0, tabs: [], active: null };
-	let place: TerminalPlace | undefined;
+	let state: State = { hosts: 0, tabs: [], active: null, quiet: null };
 	let nextId = 1;
 	const listeners = new Set<() => void>();
 	const openListeners = new Set<() => void>();
@@ -83,13 +101,14 @@ export function createTerminalStore() {
 		},
 		/** The page's thread or project, for tabs opened while it shows; returns the leave. */
 		setPlace(next: TerminalPlace): () => void {
-			place = next;
+			set({ place: next });
 			return () => {
-				if (place === next) place = undefined;
+				if (state.place === next) set({ place: undefined });
 			};
 		},
 		/** Where a tab's shell starts, read as it connects: a tab opened before its page set a place takes it then. */
 		placeFor(id: number): TerminalPlace | undefined {
+			const { place } = state;
 			const tab = state.tabs.find((t) => t.id === id);
 			if (!tab || tab.place || !place) return tab?.place;
 			patch(id, { place });
@@ -105,12 +124,53 @@ export function createTerminalStore() {
 						id,
 						title: n === 1 ? "Terminal" : `Terminal ${n}`,
 						draft: "",
-						...(place ? { place } : {}),
+						...(state.place ? { place: state.place } : {}),
 					},
 				],
 				active: id,
+				quiet: null,
 			});
 			return id;
+		},
+		/**
+		 * Brings up a shell in `place`, the page's folder, so what is typed there never lands in another
+		 * page's checkout. A shell nobody used is replaced; any other keeps running as its own tab.
+		 */
+		follow(place = state.place, opts: { quiet?: boolean } = {}) {
+			const { tabs } = state;
+			if (isSoon(place)) return;
+			if (!tabs.length) {
+				store.newTab();
+				return;
+			}
+			const current = tabs.find((t) => t.id === state.active);
+			if (!place || samePlace(current?.place, place)) return;
+			const there = tabs.find(
+				(t) => t.exitCode === undefined && samePlace(t.place, place),
+			);
+			if (there) store.activate(there.id);
+			else if (
+				current &&
+				current.exitCode === undefined &&
+				!current.used &&
+				!current.draft &&
+				!ends.has(current.id)
+			) {
+				const id = nextId++;
+				senders.delete(current.id);
+				set({
+					tabs: tabs.map((t) =>
+						t === current ? { id, title: t.title, draft: "", place } : t,
+					),
+					active: id,
+					quiet: null,
+				});
+			} else store.newTab();
+			if (opts.quiet) set({ quiet: state.active });
+		},
+		markUsed(id: number) {
+			if (state.tabs.some((t) => t.id === id && !t.used))
+				patch(id, { used: true });
 		},
 		/** Shows a running tab that started in this project's folder, or opens one there. */
 		openProject(project: string) {
@@ -123,7 +183,7 @@ export function createTerminalStore() {
 			);
 			const id = tab?.id ?? store.newTab();
 			if (!tab) patch(id, { place: { project } });
-			set({ active: id });
+			set({ active: id, quiet: null });
 			store.requestOpen();
 		},
 		closeTab(id: number) {
@@ -136,7 +196,7 @@ export function createTerminalStore() {
 			});
 		},
 		activate(id: number) {
-			set({ active: id });
+			set({ active: id, quiet: null });
 		},
 		markExited(id: number, code: number | null) {
 			patch(id, { exitCode: code });
@@ -151,6 +211,7 @@ export function createTerminalStore() {
 		 */
 		stage(command: string, opts: { fresh?: boolean; onEnd?: () => void } = {}) {
 			if (!runnableCommand(command)) return;
+			if (!opts.fresh && state.tabs.length) store.follow();
 			const current = state.tabs.find((t) => t.id === state.active);
 			// A line already waiting in this shell is yours; a new command gets its own tab.
 			const free =
@@ -160,7 +221,7 @@ export function createTerminalStore() {
 				(!current.draft || current.draft === command);
 			const id = free ? current.id : store.newTab();
 			if (opts.onEnd) ends.set(id, opts.onEnd);
-			set({ active: id });
+			set({ active: id, quiet: null });
 			patch(id, { draft: command });
 			openListeners.forEach((l) => {
 				l();
@@ -182,7 +243,8 @@ export function createTerminalStore() {
 			const send = senders.get(id);
 			if (!send) return;
 			// A draft stays until the shell has it: Run before the socket opens keeps it.
-			if (send({ t: "run", d: tab.draft })) patch(id, { draft: "" });
+			if (send({ t: "run", d: tab.draft }))
+				patch(id, { draft: "", used: true });
 		},
 	};
 	return store;
@@ -200,11 +262,21 @@ export function useTerminalState<T>(select: (state: State) => T): T {
 	);
 }
 
-/** New terminal tabs start in this thread's folder, or this project's, while the page shows. */
-export function useTerminalPlace(at: { thread?: string; project?: string }) {
-	const { thread, project } = at;
+/** The terminal shows a shell in this thread's folder, or this project's, while the page shows. */
+export function useTerminalPlace(at: {
+	thread?: string;
+	folder?: string;
+	soon?: boolean;
+	project?: string;
+}) {
+	const { thread, folder, soon, project } = at;
 	useEffect(() => {
-		if (thread) return terminalStore.setPlace({ thread });
 		if (project) return terminalStore.setPlace({ project });
-	}, [thread, project]);
+		if (thread)
+			return terminalStore.setPlace({
+				thread,
+				...(folder ? { folder } : {}),
+				...(soon ? { soon } : {}),
+			});
+	}, [thread, folder, soon, project]);
 }

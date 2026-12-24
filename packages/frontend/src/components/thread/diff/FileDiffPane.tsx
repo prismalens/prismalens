@@ -38,9 +38,9 @@ import { diffHunkBlock } from "@/components/thread/diff/file.blocks";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ToastAction } from "@/components/ui/toast";
-import { useToast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
 import { copyText } from "@/lib/clipboard";
+import { notice } from "@/lib/feedback";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { quoteOf, sendQuote, sendReference } from "../composer/quote";
 import {
@@ -105,7 +105,6 @@ export function FileDiffPane({
 	wrap: boolean;
 }) {
 	const { theme } = useTheme();
-	const { toast } = useToast();
 	const client = useQueryClient();
 	const scoped = repo.scoped;
 	const [loadAsked, setLoadAsked] = useState(false);
@@ -150,7 +149,7 @@ export function FileDiffPane({
 	} | null>(null);
 	const [added, setAdded] = useState<DiffLineAnnotation<Note>[]>([]);
 	const revert = useRevert(runId);
-	const send = revertOrSay(revert, toast, "Not reverted");
+	const send = revertOrSay(revert, notice, "Not reverted");
 	// A second press would be refused as stale, and its notice would replace the first one's Undo.
 	const reverting = useRef(false);
 	const canRevert = !!scoped && scoped.revert === null && status !== "link";
@@ -297,12 +296,12 @@ export function FileDiffPane({
 					side: side === "deletions" ? "old" : "new",
 				});
 				if (chip && sendQuote(threadId, chip))
-					toast({ title: "Added to your message" });
-				else toast({ title: "Open the composer to add" });
+					notice({ title: "Added to your message" });
+				else notice({ title: "Open the composer to add" });
 			},
 			copy: () =>
 				void copyText(textAt(side, n)).then(
-					(ok) => ok && toast({ title: "Line copied" }),
+					(ok) => ok && notice({ title: "Line copied" }),
 				),
 			openEditor: () => openEditor(n),
 			viewFile: () => onViewFile(side === "additions" ? n : undefined),
@@ -339,10 +338,10 @@ export function FileDiffPane({
 		const said = revertToast(r, `Reverted ${label}`, "Not reverted");
 		// Undo is offered only for a revert that wrote something.
 		if (r.state === "refused" || !r.paths.length) {
-			toast(said);
+			notice(said);
 			return;
 		}
-		toast({
+		notice({
 			...said,
 			action: (
 				<ToastAction
@@ -358,7 +357,7 @@ export function FileDiffPane({
 							},
 							"Not undone",
 						).then(
-							(u) => u && toast(revertToast(u, "Revert undone", "Not undone")),
+							(u) => u && notice(revertToast(u, "Revert undone", "Not undone")),
 						)
 					}
 					data-testid="diff-undo-revert"
@@ -373,7 +372,7 @@ export function FileDiffPane({
 
 	const editorPath = cwdPath(workspace, repo.repo, path);
 	const openEditor = (at?: number) =>
-		openInEditor(toast, runId, editorPath, at);
+		openInEditor(notice, runId, editorPath, at);
 
 	const file = repo.files.find((f) => f.path === path);
 	const fileCtx: DiffFileCtx = {
@@ -381,7 +380,7 @@ export function FileDiffPane({
 		openEditor: () => openEditor(line ?? undefined),
 		copyPath: () =>
 			void copyText(editorPath).then(
-				(ok) => ok && toast({ title: "Path copied" }),
+				(ok) => ok && notice({ title: "Path copied" }),
 			),
 		attach: () =>
 			sendReference(threadId, {
@@ -389,8 +388,8 @@ export function FileDiffPane({
 				id: editorPath,
 				label: path.split("/").pop() ?? path,
 			})
-				? toast({ title: "Attached to your message" })
-				: toast({ title: "Open the composer to attach" }),
+				? notice({ title: "Attached to your message" })
+				: notice({ title: "Open the composer to attach" }),
 		revert: () => revertFile(),
 		facts: {
 			is: { revertable: !!scoped && canRevert, busy: revert.isPending },
@@ -618,7 +617,7 @@ export function FileDiffPane({
 													if (!chip) return;
 													chip.quote = { ...chip.quote, comment: text };
 													if (!sendQuote(threadId, chip)) {
-														toast({ title: "Open the composer to comment" });
+														notice({ title: "Open the composer to comment" });
 														return;
 													}
 													setAdded((x) => [

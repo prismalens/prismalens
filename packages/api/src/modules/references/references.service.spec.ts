@@ -216,6 +216,48 @@ describe("ReferencesService (#1024)", () => {
 		}
 	});
 
+	it.each([
+		["its link", { thread: `/threads/${OTHER}` }],
+		["its id", { thread: OTHER }],
+		["the id a call recorded before links were taken", { threadId: OTHER }],
+	])("ranks a thread the agent read by %s as the agent's", async (_name, input) => {
+		const rows = ["Newer pool", "Older pool"].map((title, i) => ({
+			id: i ? OTHER : INC,
+			title,
+			status: "completed",
+			updatedAt: new Date(2026, 10, 9 - i),
+			lastActivityAt: new Date(2026, 10, 9 - i),
+			createdAt: new Date(2026, 10, 1),
+		}));
+		const db = prisma();
+		db.investigation.findMany.mockResolvedValue(rows as never);
+		db.investigationEvent.findMany.mockResolvedValue([
+			{
+				event: JSON.stringify({
+					kind: "harness_tool_call",
+					runId: RUN,
+					branchId: "gateway",
+					path: [],
+					seq: 1,
+					ts: "2026-11-07T10:00:00.000Z",
+					server: "prismalens-abcdefgh23",
+					turn: "first",
+					callId: "c1",
+					name: "pl_thread_read",
+					at: "2026-11-07T10:00:00.000Z",
+					input,
+					output: "",
+					isError: false,
+					ms: 1,
+				}),
+			},
+		] as never);
+		const svc = new ReferencesService(db as never);
+		const { hits } = await svc.search({ q: "pool", trigger: "@", threadId: RUN, limit: 5 });
+		expect(hits.find((h) => h.ref.id === OTHER)).toMatchObject({ ref: { kind: "thread" }, why: "agent" });
+		expect(hits.find((h) => h.ref.id === INC)?.why).not.toBe("agent");
+	});
+
 	it("reports unavailable with FILE_LIST_TIMED_OUT when file lister times out (#1066)", async () => {
 		const db = prisma({
 			investigation: {

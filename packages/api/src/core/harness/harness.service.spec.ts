@@ -2196,7 +2196,7 @@ describe("HarnessService managed agent launch", () => {
 		it("refuses OpenCode 2.6.6 on an empty manifest, even on a person's override", async () => {
 			copies = { opencode: copy("2.6.6", "managed-opencode") };
 			const svc = managedService();
-			const fixed = "OpenCode 2.6.6 doesn't work with PrismaLens: it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode.";
+			const fixed = "OpenCode 2.6.6 doesn't work with PrismaLens: it can't hold your permission level yet. Update it to 2.6.7 or newer with `opencode upgrade`, or use PrismaLens's copy in Settings → Agents → OpenCode.";
 			expect(await refusalOf(svc.runtimeFor("opencode"))).toBe(fixed);
 			expect(await refusalOf(svc.runtimeFor("opencode", undefined, { acceptRating: true }))).toBe(fixed);
 		});

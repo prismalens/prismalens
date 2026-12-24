@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { ASK_REFUSAL } from "@prismalens/contracts";
 import { Logger } from "@prismalens/logger";
@@ -221,6 +222,29 @@ describe("AsksService (#1024)", () => {
 		expect(log.flatMap((e) => (e.kind === "ask_closed" ? [[e.askId, e.outcome]] : []))).toEqual([[closes, "restarted"]]);
 	});
 
+	it("at boot closes an open ask whose stored shape is refused, and names its field in the log", async () => {
+		const { make, rows, log, boot } = store();
+		make();
+		rows.set("refused", {
+			askId: "refused",
+			threadId: THREAD,
+			ask: JSON.stringify({ ...toolAsk, askId: randomUUID(), threadId: THREAD, requiresHost: true, openedAt: "rm -rf /secret" }),
+			status: "open",
+			outcome: null,
+			answer: null,
+			openedAt: new Date(),
+			closedAt: null,
+		});
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+
+		await boot();
+		expect(warn.mock.calls).toEqual([[`Ask refused of thread ${THREAD} cannot be shown: openedAt (invalid_format)`]]);
+		warn.mockRestore();
+
+		expect([rows.get("refused")?.status, rows.get("refused")?.outcome]).toEqual(["closed", "restarted"]);
+		expect(log.flatMap((e) => (e.kind === "ask_closed" ? [[e.askId, e.outcome]] : []))).toEqual([["refused", "restarted"]]);
+	});
+
 	it("refuses a paired device and a push link with the tool-ask sentence, and a run's bearer with the run sentence", async () => {
 		const { make } = store();
 		const svc = make();
@@ -235,6 +259,20 @@ describe("AsksService (#1024)", () => {
 			svc.answer(THREAD, askId, approve, { host: true, via: "run" }),
 		).rejects.toThrow(new AskForbidden(ASK_REFUSAL.run));
 		expect((await svc.get(askId))?.closed).toBeNull();
+	});
+
+	it("a paired device answers a call that follows the thread's level, as it answers the agent's own approvals; a push link and a run's bearer don't", async () => {
+		const { make } = store();
+		const svc = make();
+		const level = { ...toolAsk, source: { kind: "tool" as const, tool: "pl_pr_finish", requestId: "r1" } };
+		const askId = await svc.open(THREAD, level);
+		expect((await svc.get(askId))?.ask.requiresHost).toBe(false);
+		await expect(svc.answer(THREAD, askId, approve, { host: false, via: "push" })).rejects.toThrow(new AskForbidden(ASK_REFUSAL.toolAsk));
+		await expect(svc.answer(THREAD, askId, approve, { host: true, via: "run" })).rejects.toThrow(new AskForbidden(ASK_REFUSAL.run));
+		expect((await svc.answer(THREAD, askId, approve, DEVICE)).outcome).toBe("approved");
+		// Starting a thread is still the host's to allow.
+		const start = await svc.open(THREAD, { ...toolAsk, source: { kind: "tool" as const, tool: "pl_thread_start", requestId: "r2" } });
+		await expect(svc.answer(THREAD, start, approve, DEVICE)).rejects.toThrow(new AskForbidden(ASK_REFUSAL.toolAsk));
 	});
 
 	it("a tree answer is only for a tool's ask; an answer of the wrong kind is refused", async () => {

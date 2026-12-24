@@ -64,7 +64,9 @@ export function DevicesTab() {
 		});
 	const [revoking, setRevoking] = useState<PairedDevice | null>(null);
 	const revoke = useMutation({
-		...orpc.pairing.manage.revokeDevice.mutationOptions(),
+		...orpc.pairing.manage.revokeDevice.mutationOptions({
+			meta: { ownError: "The Revoke dialog shows it" },
+		}),
 		onSuccess: async () => {
 			const self = revoking?.current;
 			await refresh();
@@ -160,14 +162,18 @@ function DeviceRow({
 	const [editing, setEditing] = useState(false);
 	const [name, setName] = useState(device.name);
 	const rename = useMutation({
-		...orpc.pairing.manage.renameDevice.mutationOptions(),
+		...orpc.pairing.manage.renameDevice.mutationOptions({
+			meta: { ownError: "The line under the device" },
+		}),
 		onSuccess: async () => {
 			await onRenamed();
 			setEditing(false);
 		},
 	});
 	const test = useMutation({
-		...orpc.push.sendTest.mutationOptions(),
+		...orpc.push.sendTest.mutationOptions({
+			meta: { ownError: "The line under the device" },
+		}),
 		onSettled: () => void onRenamed(),
 	});
 	const pushWord = !device.push
@@ -313,6 +319,7 @@ function PushOptIn({
 }) {
 	const support = pushSupport();
 	const toggle = useMutation({
+		meta: { ownError: "The line under the switch" },
 		mutationFn: (next: boolean) => (next ? turnPushOn() : turnPushOff()),
 		onSettled: () => void onDone(),
 	});
@@ -361,7 +368,9 @@ function PairAnother() {
 	const [origin, setOrigin] = useState(here);
 	const [canStartRuns, setCanStartRuns] = useState(false);
 	const create = useMutation({
-		...orpc.pairing.manage.createLink.mutationOptions(),
+		...orpc.pairing.manage.createLink.mutationOptions({
+			meta: { ownError: "The line under the form" },
+		}),
 	});
 	const loopback = LOOPBACK.test(here);
 

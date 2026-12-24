@@ -26,6 +26,7 @@ import {
 import { UnreadProvider } from "@/components/attention/UnreadProvider";
 import { Sidebar } from "@/components/Sidebar";
 import { useLastWorkingPage } from "@/components/settings/use-leave";
+import { AgentBatchToasts } from "@/components/shell/batch-toast";
 import { FaultNotice } from "@/components/shell/Fault";
 import { ReconnectLine } from "@/components/shell/ReconnectLine";
 import { SearchAddress } from "@/components/shell/SearchAddress";
@@ -165,6 +166,7 @@ function RootLayout() {
 						<Toaster>
 							<UnreadProvider>
 								<AppFrame>
+									<AgentBatchToasts />
 									<Sidebar />
 									<main className="min-w-0 md:pl-(--sidebar-w)">
 										<ReconnectLine />

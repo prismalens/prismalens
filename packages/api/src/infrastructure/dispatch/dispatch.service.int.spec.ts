@@ -647,7 +647,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		expect(await prisma.job.count({ where: { investigationId: failed.id } })).toBe(1);
 	});
 
-	it("with session.claims naming two queued thread messages to the thread, admission returns true, both rows read delivered, and a threadWait from the thread to the sender of a result claim is deleted", async () => {
+	it("with session.claims naming two queued thread messages to the thread, admission returns true and both rows read delivered", async () => {
 		const { service } = realDispatch();
 		const done = await thread({ completedAt: new Date(restoreDone.completedAt) });
 		const sender = await thread({ completedAt: new Date(restoreDone.completedAt) });
@@ -676,13 +676,6 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 				state: "queued",
 			},
 		});
-		await prisma.threadWait.create({
-			data: {
-				waiterId: done.id,
-				targetId: sender.id,
-				mode: "any",
-			},
-		});
 
 		const admitted = await service.resumeInvestigation(
 			done.id,
@@ -702,11 +695,6 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		expect(m1.deliveredAt).not.toBeNull();
 		expect(m2.state).toBe("delivered");
 		expect(m2.deliveredAt).not.toBeNull();
-
-		const waitCount = await prisma.threadWait.count({
-			where: { waiterId: done.id, targetId: sender.id },
-		});
-		expect(waitCount).toBe(0);
 	});
 
 	it("when one claimed row is already delivered, admission returns false, the thread's status is unchanged, no job is enqueued, and the other row is still queued", async () => {

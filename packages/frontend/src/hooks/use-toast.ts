@@ -159,6 +159,7 @@ function toast({ ...props }: Toast) {
 			id,
 			open: true,
 			onOpenChange: (open) => {
+				props.onOpenChange?.(open);
 				if (!open) dismiss();
 			},
 		},
@@ -169,6 +170,11 @@ function toast({ ...props }: Toast) {
 		dismiss,
 		update,
 	};
+}
+
+/** Whether a toast with this title is on screen now. */
+function showing(title: string): boolean {
+	return memoryState.toasts.some((t) => t.open !== false && t.title === title);
 }
 
 function useToast() {
@@ -193,4 +199,4 @@ function useToast() {
 	};
 }
 
-export { toast, useToast };
+export { showing, toast, useToast };

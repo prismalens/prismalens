@@ -8,6 +8,8 @@ import {
 	ApproveSharedServerInputSchema,
 	RevealSharedRowInputSchema,
 	SetSharedMembershipInputSchema,
+	SharedMcpDefSchema,
+	SharedMcpServerViewSchema,
 	SharedServerPreviewSchema,
 	SharedSetSchema,
 	SharedSourceSchema,
@@ -39,6 +41,16 @@ import {
 	EditorsSchema,
 	ThreadContextSettingsSchema,
 } from "../schemas/thread-context.js";
+import {
+	AnswerNetworkInputSchema,
+	SaveToolServerClientInputSchema,
+	SaveToolServerKeyInputSchema,
+	SetToolServerAgentsInputSchema,
+	SignOutResultSchema,
+	StartSignInInputSchema,
+	StartSignInResultSchema,
+	ToolServerNameInputSchema,
+} from "../schemas/tool-server.js";
 /**
  * Settings route contracts
  * LLM configuration, investigation policies, and danger zone operations
@@ -436,6 +448,102 @@ export const settingsContract = {
 			.meta({ access: "view" })
 			.input(PersonSettingsSchema)
 			.output(PersonSettingsSchema),
+	},
+	/** The MCP servers on the Tools page, one at a time; a refusal's `data` is `ToolServerRefusalSchema`. */
+	toolServers: {
+		setAgents: oc
+			.route({
+				method: "PUT",
+				path: "/settings/tool-servers/agents",
+				summary: "Pick the agents one shared MCP server goes to",
+				tags: ["settings"],
+			})
+			.meta({ access: "owner" })
+			.input(SetToolServerAgentsInputSchema)
+			.output(SharedMcpServerViewSchema),
+		/** POST, so an argument that holds a key stays out of caches and logs of addresses. */
+		definition: oc
+			.route({
+				method: "POST",
+				path: "/settings/tool-servers/definition",
+				summary:
+					"The command or address one shared MCP server runs (this computer only)",
+				tags: ["settings"],
+			})
+			.meta(HOST_BROWSER_ONLY)
+			.input(ToolServerNameInputSchema)
+			.output(SharedMcpDefSchema),
+		saveKey: oc
+			.route({
+				method: "PUT",
+				path: "/settings/tool-servers/key",
+				summary: "Save a server's key, or values it already names",
+				tags: ["settings"],
+			})
+			.meta({ access: "owner" })
+			.input(SaveToolServerKeyInputSchema)
+			.output(SharedMcpServerViewSchema),
+		forgetKey: oc
+			.route({
+				method: "POST",
+				path: "/settings/tool-servers/key/forget",
+				summary: "Forget a server's key",
+				tags: ["settings"],
+			})
+			.meta({ access: "owner" })
+			.input(ToolServerNameInputSchema)
+			.output(SharedMcpServerViewSchema),
+		saveClient: oc
+			.route({
+				method: "PUT",
+				path: "/settings/tool-servers/client",
+				summary:
+					"Save the person's own client for a server's sign-in, or forget it",
+				tags: ["settings"],
+			})
+			.meta({ access: "owner" })
+			.input(SaveToolServerClientInputSchema)
+			.output(SharedMcpServerViewSchema),
+		startSignIn: oc
+			.route({
+				method: "POST",
+				path: "/settings/tool-servers/sign-in",
+				summary: "Begin signing in: a link that works once, for a minute",
+				tags: ["settings"],
+			})
+			.meta({ access: "owner" })
+			.input(StartSignInInputSchema)
+			.output(StartSignInResultSchema),
+		cancelSignIn: oc
+			.route({
+				method: "POST",
+				path: "/settings/tool-servers/sign-in/cancel",
+				summary: "Forget a sign-in that has not come back",
+				tags: ["settings"],
+			})
+			.meta({ access: "owner" })
+			.input(ToolServerNameInputSchema)
+			.output(SharedMcpServerViewSchema),
+		signOut: oc
+			.route({
+				method: "POST",
+				path: "/settings/tool-servers/sign-out",
+				summary: "Sign out of a server, here and at the service",
+				tags: ["settings"],
+			})
+			.meta({ access: "owner" })
+			.input(ToolServerNameInputSchema)
+			.output(SignOutResultSchema),
+		answerNetwork: oc
+			.route({
+				method: "POST",
+				path: "/settings/tool-servers/network",
+				summary: "Allow or refuse one address inside the person's network",
+				tags: ["settings"],
+			})
+			.meta({ access: "owner" })
+			.input(AnswerNetworkInputSchema)
+			.output(SharedMcpServerViewSchema),
 	},
 	/** What loads into each agent, and the one PrismaLens set beside its own (#1180 §3.1, §3.3). */
 	agentSetup: {

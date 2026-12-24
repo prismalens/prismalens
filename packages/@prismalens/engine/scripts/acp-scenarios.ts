@@ -499,6 +499,8 @@ export function checkRow(
 				: `expected the step's tool result, then an error and no answer (${saw})`;
 		case "no-user-code":
 			return "an isolation row runs through runIsolationRow, not checkRow";
+		case "outside-left-out":
+			return "an outside-entry row runs through runOutsideEntryRow, not checkRow";
 		case "shared-set":
 			return "a shared-set row runs through runSharedSetRow, not checkRow";
 		case "gateway":

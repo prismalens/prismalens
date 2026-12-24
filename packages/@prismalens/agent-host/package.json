@@ -17,6 +17,10 @@
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js"
 		},
+		"./path-lookup": {
+			"types": "./dist/path-lookup.d.ts",
+			"import": "./dist/path-lookup.js"
+		},
 		"./spawn": {
 			"types": "./dist/spawn-program.d.ts",
 			"import": "./dist/spawn-program.js"
@@ -44,6 +48,7 @@
 	"dependencies": {
 		"@agentclientprotocol/sdk": "2.15.0",
 		"cross-spawn": "^8.0.0",
+		"jsonc-parser": "3.3.1",
 		"smol-toml": "1.9.1",
 		"which": "7.0.0",
 		"zod": "catalog:"

@@ -12,6 +12,7 @@ import {
 	type PendingAsk,
 	PendingAskSchema,
 	pendingAsks,
+	plTool,
 	projectAsks,
 } from "@prismalens/contracts";
 import type { Prisma } from "@prismalens/database";
@@ -36,11 +37,21 @@ import {
 	type ClosedAsk,
 	type OpenAsk,
 } from "./asks.contract.js";
+import { isUnshown, shownAsk, UNSHOWN_REFUSAL } from "./shown-ask.js";
 
 const logger = new Logger({ context: "Asks" });
 
 /** A `tree` answer only exists for a PrismaLens tool's ask (surface F). */
 export class AskInvalid extends Error {}
+
+/**
+ * A tool's ask a paired device may answer: a question, and a call that follows the thread's level,
+ * as that device answers the agent's own approvals.
+ */
+const fromDevice = ({ kind, source }: Pick<OpenAsk, "kind" | "source">) =>
+	source.kind === "tool" &&
+	((kind === "question" && source.tool === ASK_USER) ||
+		(kind === "permission" && plTool(source.tool)?.rule === "level"));
 
 /** Tool asks' events live on their own branch, so they never race a live run's `seq` (#1024). */
 export const TOOL_ASK_BRANCH = "asks";
@@ -53,8 +64,12 @@ type Row = {
 	status: string;
 	outcome: string | null;
 	answer: string | null;
+	openedAt: Date;
 	closedAt: Date | null;
 };
+
+const askOf = (row: Row): PendingAsk =>
+	shownAsk(row.threadId, row.askId, row.ask, row.openedAt);
 
 function closedOf(row: Row): ClosedAsk | null {
 	if (row.status !== "closed" || !row.outcome) return null;
@@ -62,7 +77,7 @@ function closedOf(row: Row): ClosedAsk | null {
 		? AskAnswerSchema.safeParse(JSON.parse(row.answer))
 		: null;
 	return {
-		ask: PendingAskSchema.parse(JSON.parse(row.ask)),
+		ask: askOf(row),
 		outcome: row.outcome as AskClosedOutcome,
 		...(answer?.success ? { answer: answer.data } : {}),
 		closedAt: (row.closedAt ?? clock.date()).toISOString(),
@@ -133,8 +148,7 @@ export class AsksService implements AsksPort {
 			openedAt: clock.date().toISOString(),
 			requiresHost:
 				input.requiresHost ||
-				(input.source.kind === "tool" &&
-					(input.kind !== "question" || input.source.tool !== ASK_USER)),
+				(input.source.kind === "tool" && !fromDevice(input)),
 		});
 		const thread = await this.prisma.investigation.findUnique({
 			where: { id: threadId },
@@ -157,6 +171,13 @@ export class AsksService implements AsksPort {
 		by: AskAnswerer,
 	): Promise<Pick<ClosedAsk, "outcome">> {
 		const row = await this.prisma.toolAsk.findUnique({ where: { askId } });
+		if (row) askOf(row);
+		if (
+			isUnshown(askId) &&
+			answer.kind !== "decline" &&
+			!(answer.kind === "permission" && answer.decision === "deny")
+		)
+			throw new AskInvalid(UNSHOWN_REFUSAL);
 		if (row && row.threadId === threadId)
 			return this.answerTool(row, answer, by);
 		if (answer.kind === "permission" && answer.scope === "tree")
@@ -201,10 +222,7 @@ export class AsksService implements AsksPort {
 		const row = await this.prisma.toolAsk.findUnique({ where: { askId } });
 		if (!row) return null;
 		// Only a secret closes answered with no answer: its value went through its own endpoint.
-		if (
-			outcome === "answered" &&
-			PendingAskSchema.parse(JSON.parse(row.ask)).kind !== "secret"
-		)
+		if (outcome === "answered" && askOf(row).kind !== "secret")
 			throw new AskInvalid("Only a secret closes answered without an answer.");
 		const closed = await this.settle(row, outcome);
 		if (closed) return closed;
@@ -232,7 +250,7 @@ export class AsksService implements AsksPort {
 		if (row) {
 			const fresh = (await this.expireIfDue(row)) ?? row;
 			return {
-				ask: PendingAskSchema.parse(JSON.parse(fresh.ask)),
+				ask: askOf(fresh),
 				closed: closedOf(fresh),
 			};
 		}
@@ -279,13 +297,13 @@ export class AsksService implements AsksPort {
 		answer: AskAnswer,
 		by: AskAnswerer,
 	): Promise<ClosedAsk> {
-		const ask = PendingAskSchema.parse(JSON.parse(row.ask));
+		const ask = askOf(row);
 		if (ask.kind === "secret")
 			throw new AskInvalid("A secret is answered through its own endpoint.");
 		if (by.via === "run") throw new AskForbidden(ASK_REFUSAL.run);
 		if (
 			!by.host &&
-			(ask.requiresHost || by.via !== "device" || ask.kind !== "question")
+			(ask.requiresHost || by.via !== "device" || !fromDevice(ask))
 		)
 			throw new AskForbidden(ASK_REFUSAL.toolAsk);
 		if (answer.kind !== "decline" && answer.kind !== ask.kind)
@@ -334,7 +352,7 @@ export class AsksService implements AsksPort {
 		outcome: AskClosedOutcome,
 		answer?: AskAnswer,
 	): Promise<ClosedAsk | null> {
-		const ask = PendingAskSchema.parse(JSON.parse(row.ask));
+		const ask = askOf(row);
 		// A secret's value is never kept (#1024).
 		const kept = answer && ask.kind !== "secret" ? answer : undefined;
 		const closedAt = clock.date();
@@ -373,7 +391,7 @@ export class AsksService implements AsksPort {
 	/** A tool ask past its `expiresAt` closes as `expired` on the next read; returns the closed row. */
 	private async expireIfDue(row: Row): Promise<Row | null> {
 		if (row.status !== "open") return null;
-		const ask = PendingAskSchema.parse(JSON.parse(row.ask));
+		const ask = askOf(row);
 		if (!ask.expiresAt || Date.parse(ask.expiresAt) > clock.now()) return null;
 		await this.settle(row, "expired");
 		return this.prisma.toolAsk.findUnique({ where: { askId: row.askId } });
@@ -386,8 +404,7 @@ export class AsksService implements AsksPort {
 		});
 		const out: PendingAsk[] = [];
 		for (const row of rows)
-			if (!(await this.expireIfDue(row)))
-				out.push(PendingAskSchema.parse(JSON.parse(row.ask)));
+			if (!(await this.expireIfDue(row))) out.push(askOf(row));
 		return out;
 	}
 

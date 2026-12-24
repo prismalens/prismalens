@@ -6,8 +6,9 @@ import type { ThreadContext } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { recurrenceLine } from "@/lib/recurrence";
 import { KindTab } from "./KindTab";
+
+type ProjectContext = Extract<ThreadContext, { kind: "project" }>;
 
 const { removeSpy } = vi.hoisted(() => ({ removeSpy: vi.fn() }));
 
@@ -86,71 +87,9 @@ const baseContext = {
 	pullRequests: [],
 };
 
-describe("recurrenceLine (#1024)", () => {
-	it.each([
-		[
-			{ type: "cron" as const, expr: "0 9 * * 1-5", timezone: "UTC" },
-			"0 9 * * 1-5 (UTC)",
-		],
-		[
-			{
-				type: "interval" as const,
-				everyMinutes: 60,
-				anchorAt: "2026-11-10T00:00:00.000Z",
-			},
-			"Every hour",
-		],
-		[
-			{
-				type: "interval" as const,
-				everyMinutes: 1440,
-				anchorAt: "2026-11-10T00:00:00.000Z",
-			},
-			"Every day",
-		],
-		[
-			{
-				type: "interval" as const,
-				everyMinutes: 90,
-				anchorAt: "2026-11-10T00:00:00.000Z",
-			},
-			"Every 90 minutes",
-		],
-		[null, "Runs only when started"],
-	])("recurrenceLine for %j returns %s", (recurrence, expected) => {
-		expect(recurrenceLine(recurrence)).toBe(expected);
-	});
-});
-
 describe("KindTab (#1024)", () => {
-	it("renders kind-tab-schedule with recurrence line and last runs", async () => {
-		const context: ThreadContext = {
-			...baseContext,
-			kind: "schedule",
-			schedule: {
-				id: "sch-1",
-				name: "Morning check",
-				recurrence: {
-					type: "cron",
-					expr: "0 9 * * 1-5",
-					timezone: "UTC",
-				},
-				nextRunAt: null,
-				lastRuns: [],
-			},
-		};
-
-		await act(async () => {
-			root.render(<KindTab context={context} />);
-		});
-
-		const el = container.querySelector('[data-testid="kind-tab-schedule"]');
-		expect(el).not.toBeNull();
-		expect(container.textContent).toContain("0 9 * * 1-5 (UTC)");
-	});
-
 	it("renders kind-tab-project with a script command", async () => {
-		const context: ThreadContext = {
+		const context: ProjectContext = {
 			...baseContext,
 			kind: "project",
 			project: {
@@ -170,7 +109,7 @@ describe("KindTab (#1024)", () => {
 	});
 
 	it("renders stored scripts with edit and remove buttons for machine owner", async () => {
-		const context: ThreadContext = {
+		const context: ProjectContext = {
 			...baseContext,
 			machine: { ...baseContext.machine, isOwner: true },
 			kind: "project",
@@ -217,7 +156,7 @@ describe("KindTab (#1024)", () => {
 	});
 
 	it("renders empty state 'No scripts yet' when scripts list is empty", async () => {
-		const context: ThreadContext = {
+		const context: ProjectContext = {
 			...baseContext,
 			kind: "project",
 			project: {
@@ -235,7 +174,7 @@ describe("KindTab (#1024)", () => {
 	});
 
 	it("renders Add script button only for machine owner and opens ScriptDialog", async () => {
-		const nonOwnerContext: ThreadContext = {
+		const nonOwnerContext: ProjectContext = {
 			...baseContext,
 			machine: { ...baseContext.machine, isOwner: false },
 			kind: "project",
@@ -252,7 +191,7 @@ describe("KindTab (#1024)", () => {
 
 		expect(container.querySelector('[data-testid="script-add"]')).toBeNull();
 
-		const ownerContext: ThreadContext = {
+		const ownerContext: ProjectContext = {
 			...baseContext,
 			machine: { ...baseContext.machine, isOwner: true },
 			kind: "project",
@@ -295,7 +234,7 @@ describe("KindTab (#1024)", () => {
 	});
 
 	it("opens ScriptDialog with script when edit button is clicked", async () => {
-		const context: ThreadContext = {
+		const context: ProjectContext = {
 			...baseContext,
 			machine: { ...baseContext.machine, isOwner: true },
 			kind: "project",
@@ -335,7 +274,7 @@ describe("KindTab (#1024)", () => {
 	});
 
 	it("opens remove confirmation and calls remove mutation on confirm", async () => {
-		const context: ThreadContext = {
+		const context: ProjectContext = {
 			...baseContext,
 			machine: { ...baseContext.machine, isOwner: true },
 			kind: "project",
@@ -373,19 +312,5 @@ describe("KindTab (#1024)", () => {
 		});
 
 		expect(removeSpy).toHaveBeenCalledWith({ op: "remove", scriptId: "s-1" });
-	});
-
-	it("renders nothing when context kind is none", async () => {
-		const context: ThreadContext = {
-			...baseContext,
-			kind: "none",
-			helperPlace: null,
-		};
-
-		await act(async () => {
-			root.render(<KindTab context={context} />);
-		});
-
-		expect(container.innerHTML).toBe("");
 	});
 });

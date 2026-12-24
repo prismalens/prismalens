@@ -4,7 +4,7 @@
 
 import type { RunWorkspace } from "@prismalens/contracts";
 import { act } from "react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
 import { DiffSurface } from "./DiffSurface";
 
@@ -94,4 +94,53 @@ it("Changes names both repositories and offers Restore files for a group interru
 		"An interrupted change may have left files partly restored in alpha, beta.",
 	);
 	expect(restore()?.disabled).toBe(false);
+});
+
+it("keeps the repository picked in Changes when the tab is left and opened again", async () => {
+	const repos = ["alpha", "beta"].map((name) => ({ name }));
+	const api = {
+		"investigations.getChanges": () => ({
+			repos: repos.map(({ name }) => ({
+				state: "ok",
+				repo: name,
+				files: [],
+				scoped: { scope: "all", from: "abc", turns: [], interrupted: [] },
+			})),
+		}),
+	};
+	const surface = (
+		<DiffSurface
+			runId="run-keep"
+			threadId="thread-keep"
+			live={false}
+			workspace={{ layout: "multi", cwd: "/w", repos } as RunWorkspace}
+			search={{ scope: "all" }}
+			onSearch={() => {}}
+		/>
+	);
+	const first = await renderWithApp(surface, { api });
+	const trigger = () =>
+		first.container.querySelector<HTMLElement>('[aria-label^="Repository: "]');
+	for (let i = 0; i < 100 && !trigger(); i++)
+		await act(() => new Promise((done) => setTimeout(done, 0)));
+	expect(trigger()?.getAttribute("aria-label")).toBe("Repository: alpha");
+	await act(async () => trigger()?.click());
+	await act(async () => {
+		await vi.dynamicImportSettled();
+	});
+	const beta = [
+		...document.querySelectorAll<HTMLElement>(
+			'[data-testid="diff-repo-option"]',
+		),
+	].find((o) => o.textContent?.includes("beta"));
+	await act(async () => beta?.click());
+	expect(trigger()?.getAttribute("aria-label")).toBe("Repository: beta");
+	await first.unmount();
+
+	const again = await renderWithApp(surface, { api });
+	const back = () =>
+		again.container.querySelector<HTMLElement>('[aria-label^="Repository: "]');
+	for (let i = 0; i < 100 && !back(); i++)
+		await act(() => new Promise((done) => setTimeout(done, 0)));
+	expect(back()?.getAttribute("aria-label")).toBe("Repository: beta");
 });

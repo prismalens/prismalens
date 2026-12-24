@@ -58,6 +58,7 @@ describe("the resetting flag", () => {
 				return fn({
 					prDelivery: { deleteMany: vi.fn() },
 					prOwnWrite: { deleteMany: vi.fn() },
+					threadBatch: { deleteMany: vi.fn() },
 					investigation: { deleteMany: vi.fn(), count: async () => 0 },
 					job: { count: async () => 0 },
 					attachment: { deleteMany: vi.fn() },
@@ -79,6 +80,7 @@ describe("the resetting flag", () => {
 				return fn({
 					prDelivery: { deleteMany: vi.fn() },
 					prOwnWrite: { deleteMany: vi.fn() },
+					threadBatch: { deleteMany: vi.fn() },
 					investigation: { deleteMany: vi.fn(), count: async () => 0 },
 					job: { count: async () => 0 },
 					attachment: { deleteMany: vi.fn() },

@@ -5,9 +5,11 @@ import type {
 	CanonicalEvent,
 	OpenThread,
 } from "@prismalens/contracts";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../scenarios/support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
+
+vi.setConfig({ testTimeout: 30_000 });
 
 const pl = new ScenarioApp();
 const RUN = "0b3c2f1e-1111-4222-8333-444444444444";

@@ -44,8 +44,7 @@ import {
 	ResumeAfterLimitRow,
 } from "./ConversationSettings";
 import { installText } from "./install-text";
-import { SharedSetOffer } from "./SharedSetOffer";
-import { SharedSetSettings } from "./SharedSetSettings";
+import { SharedInstructions } from "./SharedInstructions";
 import { SignInButton } from "./SignInButton";
 import { accountLine, useForNewRuns } from "./use-for-new-runs";
 
@@ -155,7 +154,6 @@ export function HarnessSettings({ add }: { add?: boolean } = {}) {
 				</p>
 			)}
 
-			<SharedSetOffer />
 			<PageActions>
 				<AgentListActions agents={listed}>
 					<CheckAllButton agents={listed} />
@@ -218,7 +216,7 @@ export function HarnessSettings({ add }: { add?: boolean } = {}) {
 				</Pool>
 			</section>
 
-			<SharedSetSettings />
+			<SharedInstructions />
 
 			<SubagentsGroup />
 
@@ -441,6 +439,7 @@ function UnattendedTurnLimitRow() {
 export function UnattendedGithubRow() {
 	const { data: settings } = useHarnessSettings();
 	const update = useUpdateHarnessSettings();
+	const keep = useUpdateHarnessSettings("The confirm dialog shows it");
 	const on = settings?.unattendedGithub === true;
 	const [confirming, setConfirming] = useState(false);
 	const s = settingOf("permissions.keepTheGithubToken");
@@ -480,7 +479,7 @@ export function UnattendedGithubRow() {
 				title="Let unattended runs keep the GitHub token?"
 				description="Scheduled runs could push branches, open pull requests and comment as you, with nobody watching."
 				confirmLabel="Keep the token"
-				onConfirm={() => update.mutateAsync({ unattendedGithub: true })}
+				onConfirm={() => keep.mutateAsync({ unattendedGithub: true })}
 				testId="harness-unattended-github-confirm"
 			/>
 		</SettingRow>
@@ -531,7 +530,7 @@ function AgentRow({
 	inUse: boolean;
 }) {
 	const harnessId = harness.id as HarnessId;
-	const checkHarness = useCheckHarness();
+	const checkHarness = useCheckHarness(undefined, "The agent's row shows it");
 	const checking = checkHarness.isPending;
 	const outcome = harness.checked?.outcome ?? null;
 	const account = accountLine(harness);

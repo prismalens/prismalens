@@ -10,6 +10,7 @@ import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { DateStringSchema } from "./common.js";
 import {
+	CRON_FIRES_KEPT,
 	CRON_LIMIT_RANGES,
 	CRON_NAME_MAX,
 	CRON_PROMPT_MAX,
@@ -22,9 +23,15 @@ export const CronCreateInputSchema = /* @__PURE__ */ lazySchema(() =>
 		prompt: z.string().trim().min(1).max(CRON_PROMPT_MAX),
 		name: z.string().trim().min(1).max(CRON_NAME_MAX).optional(),
 		recurring: z.boolean().default(true),
+		/** Drops a fire that comes due while the thread is running, instead of queueing it. */
+		skipIfBusy: z.boolean().optional(),
 	}),
 );
 export type CronCreateInput = z.infer<typeof CronCreateInputSchema>;
+
+/** What a stopped or person-paused job waits for: Resume, or its own switch. */
+export const CronPauseSchema = z.enum(["stopped", "paused"]);
+export type CronPause = z.infer<typeof CronPauseSchema>;
 
 export const CronJobSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -33,14 +40,18 @@ export const CronJobSchema = /* @__PURE__ */ lazySchema(() =>
 		schedule: z.string(),
 		prompt: z.string(),
 		recurring: z.boolean(),
-		/** The next fire; null once a one-shot job has fired. */
+		createdBy: z.enum(["agent", "user"]),
+		skipIfBusy: z.boolean(),
+		/** `stopped`: a Stop paused it until Resume. `paused`: the person switched it off. */
+		paused: CronPauseSchema.nullable(),
+		/** The next fire; null once a one-shot job has fired, or while paused. */
 		next: DateStringSchema.nullable(),
 		/** null for a one-shot job. */
 		expires: DateStringSchema.nullable(),
 		/** A fire is waiting for the thread's next pause or resume. */
 		pending: z.boolean(),
 		lastFiredAt: DateStringSchema.nullable(),
-		/** Fires skipped because this job's previous fire was still pending. */
+		/** Fires skipped because the previous one still waited, or the thread was busy. */
 		skipped: z.number().int().nonnegative(),
 		createdAt: DateStringSchema,
 	}),
@@ -61,3 +72,113 @@ export const DeleteCronJobSchema = /* @__PURE__ */ lazySchema(() =>
 		jobId: z.string().min(1).max(100),
 	}),
 );
+
+/** `POST /threads/{id}/cron`. */
+export const CreateCronJobSchema = /* @__PURE__ */ lazySchema(() =>
+	CronCreateInputSchema.extend({ id: z.string().uuid() }),
+);
+
+/** `PATCH /threads/{id}/cron/{jobId}`: an absent field keeps its value. */
+export const UpdateCronJobSchema = /* @__PURE__ */ lazySchema(() =>
+	DeleteCronJobSchema.extend({
+		schedule: z.string().trim().min(9).max(100).optional(),
+		prompt: z.string().trim().min(1).max(CRON_PROMPT_MAX).optional(),
+		name: z.string().trim().min(1).max(CRON_NAME_MAX).optional(),
+		skipIfBusy: z.boolean().optional(),
+		/** The person's own pause; a Stop's pause is lifted only by Resume. */
+		paused: z.boolean().optional(),
+	}),
+);
+export type UpdateCronJob = z.infer<typeof UpdateCronJobSchema>;
+
+/**
+ * What became of one fire. `waiting` and `held` can still change; the rest are final.
+ * - `merged`: delivered in one message with other jobs; `batchId` names it.
+ * - `skipped_waiting`: the job's previous fire had not gone out yet.
+ * - `skipped_busy`: the thread was running and the job skips when busy.
+ * - `missed`: came due while PrismaLens was off or the job was paused; one record per range.
+ * - `held`: waits on `heldBy`.
+ * - `cancelled`: the job was deleted, paused or settled before the fire went out.
+ */
+export const CronFireOutcomeSchema = z.enum([
+	"waiting",
+	"delivered",
+	"merged",
+	"skipped_waiting",
+	"skipped_busy",
+	"missed",
+	"held",
+	"cancelled",
+]);
+export type CronFireOutcome = z.infer<typeof CronFireOutcomeSchema>;
+
+export const CronFireSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string(),
+		jobId: z.string(),
+		jobName: z.string(),
+		/** When it came due; the first time of a missed range. */
+		dueAt: DateStringSchema,
+		/** The last time of a missed range, else `dueAt`. */
+		lastDueAt: DateStringSchema,
+		/** Times the record covers: 1, or a missed range's count. */
+		count: z.number().int().positive(),
+		outcome: CronFireOutcomeSchema,
+		heldBy: z.enum(["provider", "stop"]).nullable(),
+		/** The message that carried it; records of one batch share it. */
+		batchId: z.string().nullable(),
+		/** The person asked for it with Run now. */
+		runNow: z.boolean(),
+	}),
+);
+export type CronFire = z.infer<typeof CronFireSchema>;
+
+/** `GET /threads/{id}/cron/{jobId}/fires`: newest first, readable after the job is gone. */
+export const ListCronFiresSchema = /* @__PURE__ */ lazySchema(() =>
+	DeleteCronJobSchema.extend({
+		cursor: z.string().max(100).optional(),
+		limit: z.coerce.number().int().min(1).max(CRON_FIRES_KEPT).default(20),
+	}),
+);
+export const CronFirePageSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		fires: z.array(CronFireSchema),
+		nextCursor: z.string().nullable(),
+	}),
+);
+export type CronFirePage = z.infer<typeof CronFirePageSchema>;
+
+/** One thing that will start a turn on the thread by itself. */
+export const ScheduledItemSchema = /* @__PURE__ */ lazySchema(() =>
+	z.discriminatedUnion("type", [
+		z.object({ type: z.literal("cron"), job: CronJobSchema }),
+		z.object({
+			type: z.literal("wake"),
+			id: z.string(),
+			at: DateStringSchema,
+			/** What the agent will be told. */
+			reason: z.string(),
+			paused: z.boolean(),
+		}),
+		z.object({
+			type: z.literal("pr"),
+			subscriptionId: z.string(),
+			prId: z.string(),
+			url: z.string(),
+			createdBy: z.enum(["agent", "user", "auto"]),
+			lastDeliveredAt: DateStringSchema.nullable(),
+			paused: z.boolean(),
+		}),
+	]),
+);
+export type ScheduledItem = z.infer<typeof ScheduledItemSchema>;
+
+/** `GET /threads/{id}/scheduled`: soonest first; then what waits on a pull request, then paused. */
+export const ThreadScheduledSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		items: z.array(ScheduledItemSchema),
+		/** Items a Stop paused, which Resume brings back. */
+		stopped: z.number().int().nonnegative(),
+	}),
+);
+export type ThreadScheduled = z.infer<typeof ThreadScheduledSchema>;

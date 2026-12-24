@@ -33,14 +33,16 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Hide or show the sidebar | Sidebar head button; page header Show | 1 |
 | Open a thread | Select its row to open `/threads/$id` | 1 |
 | A thread's status | Thread page header Status | 1 |
-| What a thread is about: a schedule's runs, a project and its scripts | Thread page header Panel, the kind tab (Runs or Project); `?panel=kind` | 1 to 2 |
-| A thread's pull requests and checks, the threads its agent started, its plan, steps, machine and agent | Panel, Thread tab; `?panel=thread` | 1 to 2 |
+| What a thread is about: a schedule's runs, a project and its scripts | The box's schedule row; the command palette, or ⋯ on a phone; `?panel=kind` | 1 to 2 |
+| A thread's pull requests and checks, and its sub-agents | Panel, Pull requests or Sub-agents tab; `?panel=pull-requests`, `?panel=sub-agents` | 1 to 2 |
+| A thread's branch, folder and machine | The details box beside the thread, or its button in the header; `?panel=thread` opens it | 0 to 1 |
+| A file by name | Panel, Files tab, its search | 2 |
 | A thread's changed files and diff | Panel, Changes tab, or the status box's changes; `?panel=changes` | 1 to 2 |
 | A page the agent opened | Show browser in the thread's header, or the panel's Browser tab; `?panel=browser` | 1 |
 | Open a path, PR, thread or page the agent named | The link in the agent's message | 1 |
 | Save a page an agent made as an HTML file | Save on the page's card, or in its larger view | 1 to 2 |
-| Message a thread an agent started | Panel, Thread tab, Threads, then that thread's own box | 2 |
-| Apply or dismiss an agent's proposal; revoke "Agents may start threads here" | The proposal card in the transcript; Panel, Thread tab, Threads (host only) | 1 to 2 |
+| Message a thread an agent started | Its row in the thread list, then its own box | 1 |
+| Apply or dismiss an agent's proposal | The proposal card in the transcript | 1 |
 | Start git in a plain folder | Project page, Start git here (host only) | 1 |
 | Stop a running thread or resume an interrupted turn | Stop in the message box or Resume above it | 1 |
 | A step's command, output and file | The folded tool line, then the step | 2 |

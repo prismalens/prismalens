@@ -197,6 +197,8 @@ export const RunWorkspaceRepoSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Full commit sha the run saw. */
 		head: z.string(),
 		branch: z.string().nullable(),
+		/** The branch its folder was on at the last turn's end or removal; null is none. */
+		lastBranch: z.string().nullable().optional(),
 		/** Where a deleted worktree was made again; `head` stays the commit its changes are read from. */
 		recovered: z
 			.object({ head: z.string(), branch: z.string().nullable() })
@@ -352,6 +354,13 @@ export const RESUME_CAUSES = [
 	"skip",
 ] as const;
 export type ResumeCause = (typeof RESUME_CAUSES)[number];
+/** Why PrismaLens wrote a message: a resume, or the agent going on after a refused action or its background sub-agents. */
+export const MESSAGE_CAUSES = [
+	...RESUME_CAUSES,
+	"action_refused",
+	"subagents_done",
+] as const;
+export type MessageCause = (typeof MESSAGE_CAUSES)[number];
 export const SessionOpeningSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		how: z.enum(SESSION_OPENINGS),
@@ -444,10 +453,11 @@ export const INBOUND_SOURCES = [
 	"wake",
 ] as const;
 export type InboundSource = (typeof INBOUND_SOURCES)[number];
-/** Who can send a thread a message: a person, an inbound source, or PrismaLens itself (#1334 L12). */
+/** Who can send a thread a message: a person, an inbound source, an app a person connected, or PrismaLens itself (#1334 L12). */
 export const MESSAGE_ORIGINS = [
 	"person",
 	...INBOUND_SOURCES,
+	"app",
 	"system",
 ] as const;
 export type MessageOriginKind = (typeof MESSAGE_ORIGINS)[number];
@@ -455,11 +465,13 @@ export type MessageOriginKind = (typeof MESSAGE_ORIGINS)[number];
 export const MessageOriginSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		kind: z.enum(MESSAGE_ORIGINS),
-		/** The sending thread, cron job, schedule, wake or approval. */
+		/** The sending thread, cron job, schedule, wake, approval or connected app. */
 		id: z.string().min(1).max(200).optional(),
 		name: z.string().max(200).optional(),
 		/** The sender's path in the app. */
 		link: z.string().max(500).optional(),
+		/** An approval's action, as it reads after "You approved": `merging #128`. */
+		about: z.string().max(300).optional(),
 	}),
 );
 export type MessageOrigin = z.infer<typeof MessageOriginSchema>;
@@ -471,13 +483,14 @@ export type MessagePart = z.infer<typeof MessagePartSchema>;
 /** waiting: kept for the agent's next turn; delivered: the agent took it; failed: it never will be. */
 export const INBOUND_STATES = ["waiting", "delivered", "failed"] as const;
 export type InboundState = (typeof INBOUND_STATES)[number];
-/** Why a message waits or failed when no provider stop says it: the thread runs, ended, was stopped or settled, or would not reopen. */
+/** Why a message waits or failed when no provider stop says it: the thread runs, ended, was stopped or settled, would not reopen, or runs above the sender's level. */
 export const INBOUND_CAUSES = [
 	"busy",
 	"ended",
 	"stopped",
 	"settled",
 	"refused",
+	"above_limit",
 ] as const;
 export type InboundCause = (typeof INBOUND_CAUSES)[number];
 
@@ -1089,8 +1102,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 						.optional(),
 					/** The session this message opened (#1166); its divider is drawn from here. */
 					session: SessionOpeningSchema.optional(),
-					/** PrismaLens wrote this message to resume the thread (a limit's reset, a wake): never the user's (#1193). */
-					cause: z.enum(RESUME_CAUSES).optional(),
+					/** PrismaLens wrote this message (a limit's reset, a wake, a refused action): never the user's (#1193). */
+					cause: z.enum(MESSAGE_CAUSES).optional(),
 					/** PrismaLens wrote this message, not the operator: a restart cut the run off (#981). */
 					restart: z
 						.object({
@@ -1959,6 +1972,8 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			attachments: z.array(JobAttachmentSchema).optional(),
 			/** Who sent the opening message (`chat.text` or `brief`); a follow-up's is on `resume`. */
 			origin: MessageOriginSchema.optional(),
+			/** The connected app whose turn this one continues by itself, when its words are not the app's. */
+			app: z.string().optional(),
 			/** Every run is a conversation `chat.text` started (#673). */
 			kind: InvestigationKindSchema.optional(),
 			chat: z

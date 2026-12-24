@@ -277,12 +277,51 @@
 					}
 				}
 			}
+		},
+		{
+			"includes": [
+				"packages/frontend/src/**",
+				"!packages/frontend/src/**/*.test.*",
+				"!packages/frontend/src/hooks/use-toast.ts",
+				"!packages/frontend/src/lib/feedback.tsx",
+				"!packages/frontend/src/components/ui/toast-layer.tsx",
+				"!packages/frontend/src/components/thread/ThreadPage.tsx",
+				"!packages/frontend/src/components/investigation/Transcript.tsx",
+				"!packages/frontend/src/components/projects/ProjectList.tsx",
+				"!packages/frontend/src/components/shell/ThreadMenu.tsx",
+				"!packages/frontend/src/components/thread/slots/slots.app.tsx"
+			],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"@/hooks/use-toast": "report through @/lib/feedback (failed, confirmed, notice): it keeps one slot, keeps failures until dismissed and lets the same action's success clear its own failure."
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	],
 	"tailwind": {
 		"stylesheet": "packages/frontend/src/app.css"
 	},
 	"plugins": [
+		{
+			"path": "./tools/lint/no-bare-program.grit",
+			"includes": [
+				"packages/{api,cli,desktop}/src/**/*.ts",
+				"packages/@prismalens/*/src/**/*.ts",
+				"!packages/@prismalens/registry/**",
+				"!**/*.spec.ts",
+				"!**/*.test.ts",
+				"!**/__fixtures__/**"
+			]
+		},
 		{
 			"path": "./tools/lint/no-bare-file-move.grit",
 			"includes": [
@@ -300,7 +339,8 @@
 				"packages/api/src/**/*.ts",
 				"!packages/api/src/**/*.spec.ts",
 				"!packages/api/src/core/clock.ts",
-				"!packages/api/src/infrastructure/dispatch/process-signals.ts"
+				"!packages/api/src/infrastructure/dispatch/process-signals.ts",
+				"!packages/api/src/modules/commands/command-wrapper.ts"
 			]
 		},
 		{
@@ -311,7 +351,8 @@
 				"!packages/@prismalens/engine/src/clock.ts",
 				"packages/api/src/**/*.ts",
 				"!packages/api/src/**/*.spec.ts",
-				"!packages/api/src/infrastructure/dispatch/process-signals.ts"
+				"!packages/api/src/infrastructure/dispatch/process-signals.ts",
+				"!packages/api/src/modules/commands/command-wrapper.ts"
 			]
 		},
 		{
@@ -681,6 +722,15 @@
 			"includes": [
 				"packages/frontend/src/**",
 				"!packages/frontend/src/**/*.areas.ts",
+				"!packages/frontend/src/**/*.test.ts",
+				"!packages/frontend/src/**/*.test.tsx"
+			]
+		},
+		{
+			"path": "./packages/frontend/biome-plugins/registry/l1-panelTab.grit",
+			"includes": [
+				"packages/frontend/src/**",
+				"!packages/frontend/src/**/*.panelTabs.ts",
 				"!packages/frontend/src/**/*.test.ts",
 				"!packages/frontend/src/**/*.test.tsx"
 			]

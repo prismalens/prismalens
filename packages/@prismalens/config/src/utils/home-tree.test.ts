@@ -67,7 +67,10 @@ it("opens a fresh home and returns the data, state, cache and workspace paths", 
 		expect(homeTree.stateRuns("r1")).toBe(join(home, "state", "runs", "r1"));
 		const marker = JSON.parse(readFileSync(join(home, "home.json"), "utf8")) as { instanceId: string };
 		expect(homeTree.browserWeb()).toBe(join(home, "data", "browser", "web", marker.instanceId));
+		expect(homeTree.endedAppSignIns()).toBe(join(home, "state", "ended-sign-ins.json"));
+		expect(statSync(join(home, "state")).isDirectory()).toBe(true);
 		expect(homeTree.attachments()).toBe(join(home, "data", "attachments"));
+		expect(homeTree.endedSignIns()).toBe(join(home, "data", "ended-sign-ins.json"));
 		expect(homeTree.snapshots()).toBe(join(home, "data", "snapshots"));
 		expect(homeTree.imageCache()).toBe(join(home, "cache", "images"));
 		expect(homeTree.repos()).toBe(join(home, "repos"));

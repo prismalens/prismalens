@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadSession } from "@prismalens/contracts";
+import type { ThreadContext, ThreadSession } from "@prismalens/contracts";
 import { Coins, Gauge } from "lucide-react";
 import { useState } from "react";
 import {
@@ -12,10 +12,11 @@ import {
 } from "@/components/usage/usage-math";
 import { useNow } from "@/hooks/use-now";
 import { useUsageLimits } from "@/lib/api/hooks/use-usage-orpc";
-import type { ThreadUsage } from "../panel/thread-usage";
 import { cacheWord, tokenCount } from "../session/session-words";
 import { BoxRow, BoxUnread, BoxWait } from "./BoxRow";
 import { limitTone, liveWindows } from "./box-readings";
+
+type ThreadUsage = NonNullable<ThreadContext["usage"]>;
 
 /** What the thread has used: tokens and cost on the row, where they went behind it. */
 export function UsageRow({

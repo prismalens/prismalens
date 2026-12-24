@@ -7,6 +7,7 @@ import { HarnessModule } from "../../core/harness/harness.module.js";
 import { SettingsModule } from "../../core/settings/settings.module.js";
 import { ASKS_PORT } from "../asks/asks.contract.js";
 import { AsksService } from "../asks/asks.service.js";
+import { CommandsModule } from "../commands/commands.module.js";
 import { ComposerModule } from "../composer/composer.module.js";
 import { TOOL_ASKS } from "../gateway/tools/asks.js";
 import { IntegrationsModule } from "../integrations/integrations.module.js";
@@ -26,6 +27,7 @@ import { ToolAsksService } from "./tool-asks.service.js";
 		SettingsModule,
 		IntegrationsModule,
 		ComposerModule,
+		CommandsModule,
 	],
 	controllers: [InvestigationsController, InvestigationStreamController],
 	providers: [

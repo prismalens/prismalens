@@ -32,9 +32,6 @@ function server() {
 /** Waits for every fetch to end and the hook to render what it returned. */
 async function settle(app: Pick<RenderedApp, "queryClient">) {
 	await waitForUi(() => expect(app.queryClient.isFetching()).toBe(0));
-	await act(async () => {
-		await new Promise((done) => setTimeout(done, 0));
-	});
 }
 
 describe("useOpeningRead", () => {

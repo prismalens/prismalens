@@ -8,8 +8,9 @@ import type { MenuEntry } from "@/components/kit/Menu";
 import { entryOf, surfaceEntries } from "@/components/kit/registry";
 import { SurfaceMore } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
-import { toast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
+import { notice } from "@/lib/feedback";
+import { ownError } from "@/lib/save-errors";
 import { cn } from "@/lib/utils";
 import type { DetailsCtx, EditorChoice } from "./details.actions";
 
@@ -63,10 +64,13 @@ export function useOpenWith(
 			saves.current = saves.current
 				.then(() =>
 					// The cache as it is when the save goes out, so a setting changed meanwhile is kept.
-					orpc.settings.threadContext.update.call({
-						...(queryClient.getQueryData(key) ?? settings),
-						editor: e,
-					}),
+					ownError(
+						"Its own toast names what failed",
+						orpc.settings.threadContext.update.call({
+							...(queryClient.getQueryData(key) ?? settings),
+							editor: e,
+						}),
+					),
 				)
 				.then((next) => {
 					queryClient.setQueryData(key, next);
@@ -76,7 +80,7 @@ export function useOpenWith(
 				.catch(() => {
 					// A failed save only drops its own pick; a later one still queued stays the latest.
 					if (seq.current === mine) sent.current = null;
-					toast({ title: "The default did not change" });
+					notice({ title: "The default did not change" });
 				});
 		}
 	};

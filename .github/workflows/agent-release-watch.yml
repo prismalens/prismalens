@@ -44,6 +44,9 @@ on:
       - "packages/@prismalens/agent-host/src/registry/facts.ts"
       - "packages/@prismalens/agent-host/src/probe.ts"
       - "packages/@prismalens/agent-host/src/launch.ts"
+      - "packages/@prismalens/agent-host/src/registry/opencode.ts"
+      - "packages/@prismalens/engine/src/run/start-check.ts"
+      - "packages/@prismalens/engine/scripts/opencode-levels.ts"
       - "packages/@prismalens/agent-host/src/process.ts"
       - "packages/@prismalens/config/src/providers/harness.ts"
       - "packages/@prismalens/providers/src/agent/**"
@@ -129,6 +132,45 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # OpenCode 2.x has no channel pin: its oldest supported release and its newest each run every permission
+  # level against a scripted model, the bytes checked against the release's own digest.
+  opencode-levels:
+    name: OpenCode 2.x permission levels (${{ matrix.release }})
+    if: github.repository == 'prismalens/prismalens'
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [tags/v2.6.7, latest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec turbo run build --filter="@prismalens/engine..."
+      - name: Download the release and check its digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ matrix.release }}
+        run: |
+          gh api "repos/anomalyco/opencode/releases/$RELEASE" > "$RUNNER_TEMP/release.json"
+          asset() { jq -er ".assets[] | select(.name == \"opencode-linux-x64.tar.gz\") | .$1" "$RUNNER_TEMP/release.json"; }
+          mkdir "$RUNNER_TEMP/opencode"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/opencode.tar.gz" "$(asset browser_download_url)"
+          digest=$(asset digest)
+          echo "${digest#sha256:}  $RUNNER_TEMP/opencode.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/opencode.tar.gz" -C "$RUNNER_TEMP/opencode"
+      - name: Run every permission level
+        run: pnpm --filter @prismalens/engine exec tsx scripts/opencode-levels.ts "$RUNNER_TEMP/opencode/opencode"
+
   # The harness registry's models, makers and ACP agents with their marks (#1101, #848): one rolling PR when they change.
   # Started by hand, before a release: nearly every night changes something, and each PR costs a full CI run.
   models:
@@ -179,7 +221,7 @@ jobs:
 
   report:
     name: Report failing agents
-    needs: [probe, bump]
+    needs: [probe, bump, opencode-levels]
     if: >-
       always() && github.repository == 'prismalens/prismalens' &&
       (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch')
@@ -248,6 +290,17 @@ jobs:
         with:
           ok: "false"
           batch: ${{ runner.temp }}/batch.json
+
+      - uses: ./.github/actions/report-failure
+        if: ${{ !inputs.dry-run && (github.event_name == 'workflow_run' || inputs.file-issues) }}
+        with:
+          title: "OpenCode 2.x permission levels failing"
+          labels: bug
+          ok: ${{ needs.opencode-levels.result == 'success' }}
+          body: |
+            A supported OpenCode 2.x release no longer holds a permission level: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            The job log names the release and the level. This issue closes itself on the next green run.
 
   # One bump per agent (#1082 P1): each runs its own candidate, conformance legs and publish gate,
   # so one agent's break holds only that agent.

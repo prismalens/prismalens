@@ -35,13 +35,14 @@ import { Hint } from "@/components/shared/Hint";
 import { RestartNotice } from "@/components/shell/RestartNotice";
 import { peekNewThreadSeed } from "@/components/thread/composer/quote";
 import { NewThread } from "@/components/thread/NewThread";
-import { useToast } from "@/hooks/use-toast";
 import { useAllRepositories, useCheckHarness } from "@/lib/api/hooks";
+import { useProjectSettings } from "@/lib/api/hooks/use-project-settings-orpc";
 import {
 	runBaseLabel,
 	useRunBase,
 } from "@/lib/api/hooks/use-repositories-orpc";
 import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
+import { notice } from "@/lib/feedback";
 import type { ImportedAgent } from "@/lib/import-agent";
 import {
 	lastSubject,
@@ -121,7 +122,6 @@ export function HomeComposer({
 		() => peekNewThreadSeed(search.draft)?.harness,
 		[search.draft],
 	);
-	const { toast } = useToast();
 	// What the box will send to: the recovery and the chip follow a switch (#1239).
 	const [live, setLive] = useState<{
 		id: string | undefined;
@@ -139,7 +139,7 @@ export function HomeComposer({
 	// The hand-off's setup, for whichever agent the box will send to now.
 	const showSetup = !!search.setup && (search.setup !== "ready" || !liveReady);
 	const confirmAdded = (n: number) => {
-		if (n > 1) toast({ title: `Added ${n} projects` });
+		if (n > 1) notice({ title: `Added ${n} projects` });
 	};
 	const handOff = useImportHandOff();
 	/** Opens the project's composer on the agent the import picks, with its recovery when none runs. */
@@ -162,6 +162,7 @@ export function HomeComposer({
 	}, [onlyId]);
 	const repo = repos.find((r) => r.id === picked.project);
 	const runBase = useRunBase(repo?.id);
+	const repoSettings = useProjectSettings(repo?.id ?? "", !!repo);
 	const subject = subjectOf(picked);
 	const pick = (v: string) => {
 		const [kind, id] = v.split(":");
@@ -232,6 +233,7 @@ export function HomeComposer({
 				draft={search.draft}
 				branch={runBaseLabel(runBase.data)}
 				runBase={runBase.data ?? undefined}
+				repos={repo ? repoSettings.data : undefined}
 				// A project named before the list arrives may be a git one: hold its row until either answers.
 				runBaseLoading={
 					repo
@@ -244,7 +246,8 @@ export function HomeComposer({
 				onFocusBox={repo ? () => void runBase.refetch() : undefined}
 				top={top}
 				onText={(text) => {
-					if (text) setTyped(true);
+					// A default already shown stays while the address takes it.
+					if (text && !onlyId) setTyped(true);
 				}}
 				placeholder="Ask anything"
 				{...(canSchedule ? { onRepeat: setRepeat } : {})}
@@ -351,7 +354,10 @@ const askedChecks = new Set<HarnessId>();
 
 /** The box's agent, never checked: ask once, so it can read ready with no click. */
 function useFirstCheck(agent: HarnessStatus | undefined) {
-	const { mutate: check } = useCheckHarness();
+	const { mutate: check } = useCheckHarness(
+		undefined,
+		"Quiet: Home's own first check, which nobody asked for",
+	);
 	const unchecked =
 		agent?.installed && !agent.checked && !agent.checking
 			? (agent.id as HarnessId)

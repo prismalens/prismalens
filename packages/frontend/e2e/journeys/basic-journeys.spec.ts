@@ -9,7 +9,7 @@ import {
 	realpathSync,
 	writeFileSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import {
 	errors,
 	expect,
@@ -42,6 +42,7 @@ import { BASIC_JOURNEY, prepareBasicAgent } from "./basic-journey-agent";
 import { advanceBasicJourneyClock } from "./basic-journey-clock";
 import { escapeRegExp } from "./default-agent";
 import { git } from "./fresh-workspace";
+import { openFromList } from "./panel-tabs";
 
 const {
 	ready: START_REPLY,
@@ -191,7 +192,7 @@ async function permissionDock(page: Page, id: string, testInfo: TestInfo) {
 		}
 		await expect(dock).toHaveAttribute("data-ask-id", pending[0].ask.askId);
 	}
-	await expect(dock.getByTestId("ask-dock-title")).toHaveText(COMMAND);
+	await expect(dock.getByTestId("ask-dock-subject")).toHaveText(COMMAND);
 	return dock;
 }
 
@@ -337,14 +338,15 @@ async function assertFolderOpen(page: Page, id: string, dir: string) {
 	const event = JSON.parse(
 		readFileSync(log, "utf8").trim().split("\n").at(-1) ?? "null",
 	) as { command: string; args: string[] };
-	expect(event.command).toBe(OPENER);
+	expect(isAbsolute(event.command), event.command).toBe(true);
+	expect(basename(event.command).toLowerCase()).toBe(OPENER);
 	expect(event.args.map((arg) => realpathSync.native(arg))).toEqual([
 		realpathSync.native(dir),
 	]);
 }
 
 async function openFile(page: Page) {
-	await page.getByTestId("panel-tab-files").click();
+	await openFromList(page, "files");
 	await page.getByTestId("files-mode-all").click();
 	await page
 		.getByRole("tree", { name: /All files at/ })
@@ -437,7 +439,7 @@ for (const agentId of HARNESS_IDS) {
 						await expect(page).toHaveURL(new RegExp(`/threads/${id}$`));
 						const dock = page.getByTestId("ask-dock");
 						await expect(dock).toBeVisible();
-						await expect(dock.getByTestId("ask-dock-title")).toHaveText(
+						await expect(dock.getByTestId("ask-dock-subject")).toHaveText(
 							COMMAND,
 						);
 						await expect(card).toHaveCount(0);
@@ -532,9 +534,10 @@ for (const agentId of HARNESS_IDS) {
 				} else {
 					await test.step("A folder without a code host has no change request", async () => {
 						await page.getByTestId("panel-toggle").click();
+						await openFromList(page, "pull-requests");
 						await expect(
-							page.getByTestId("panel-section-machine"),
-						).toBeVisible();
+							page.locator('[data-tab="pull-requests"]'),
+						).toContainText("No pull requests");
 						await expect(page.getByTestId("pr-row")).toHaveCount(0);
 					});
 				}

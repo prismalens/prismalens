@@ -333,11 +333,11 @@ describe("agent-compat Cursor zero-padded dates", () => {
 	});
 });
 
-describe("agent-compat OpenCode 2.x, which cannot hold the permission level", () => {
+describe("agent-compat OpenCode 2.x before 2.6.7, which cannot hold the permission level", () => {
 	const fixed = {
 		rating: "broken" as const,
 		fixed: true,
-		note: "it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode",
+		note: "it can't hold your permission level yet. Update it to 2.6.7 or newer with `opencode upgrade`, or use PrismaLens's copy in Settings → Agents → OpenCode",
 	};
 	const says = (rating: "supported" | "graceful" | "broken") => ({
 		schema: 1 as const,
@@ -349,7 +349,7 @@ describe("agent-compat OpenCode 2.x, which cannot hold the permission level", ()
 		},
 	});
 
-	it.each(["2.0.0-0", "2.0.0-beta.1", "2.0.0", "2.6.6", "3.0.0"])(
+	it.each(["2.0.0-0", "2.0.0-beta.1", "2.0.0", "2.6.6"])(
 		"rates %s broken and fixed with an empty manifest",
 		(version) => {
 			expect(rate(EMPTY_COMPAT, "opencode", version, "linux")).toStrictEqual(fixed);
@@ -374,6 +374,10 @@ describe("agent-compat OpenCode 2.x, which cannot hold the permission level", ()
 			},
 		};
 		expect(rate(compat, "opencode", "2.6.6", "linux")).toStrictEqual(fixed);
+	});
+
+	it.each(["2.6.7", "2.7.0", "3.0.0"])("leaves %s supported", (version) => {
+		expect(rate(EMPTY_COMPAT, "opencode", version, "linux")).toStrictEqual({ rating: "supported" });
 	});
 
 	it("leaves 1.x to the manifest, with no fixed key", () => {
