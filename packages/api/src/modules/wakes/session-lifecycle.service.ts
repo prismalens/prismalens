@@ -431,6 +431,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		const now = this.now();
 		const resetsAt =
 			parseReset(text, now, row.harness) ??
+			retryAt(failure, now) ??
 			(await this.reportedReset(row.id, now));
 		const prev = await this.wakes.latest(row.id, "limit");
 		const linked =
@@ -1093,6 +1094,12 @@ export class SessionLifecycleService implements OnModuleInit {
 }
 
 /** How the session was last compacted, from its newest completed compaction event. */
+/** The provider's own wait as a time, when the stop carried one. */
+function retryAt(failure: RunFailure | undefined, now: Date): Date | null {
+	const seconds = failure?.retryAfterSeconds;
+	return seconds ? new Date(now.getTime() + seconds * 1000) : null;
+}
+
 function compactionOf(raw: string | undefined): ThreadSession["compaction"] {
 	if (!raw) return "none";
 	try {

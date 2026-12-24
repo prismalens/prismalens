@@ -123,6 +123,7 @@ import {
 	newerRunNote,
 } from "./prompt.js";
 import {
+	classifyFailure,
 	PROVIDER_RETRY_NOTE,
 	retriesInTurn,
 	retryDelayMs,
@@ -1871,6 +1872,13 @@ async function* sessionRun(
 					session.stop(error);
 				},
 				opts.signal,
+				({ message, limit, seconds }) =>
+					session.failTurn(message, {
+						mode: limit
+							? "usage_limit"
+							: (classifyFailure(message)?.mode ?? "rate_limited"),
+						retryAfterSeconds: seconds,
+					}),
 			)
 		: null;
 	try {
