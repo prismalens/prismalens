@@ -1,5 +1,4 @@
 - 'heading "Settings search: results for model" [level=2]'
-- heading "Results" [level=2]
 - link "Added to the picker":
   - /url: /settings?tab=models
 - text: Model ids you added beside the agent's own list. Models

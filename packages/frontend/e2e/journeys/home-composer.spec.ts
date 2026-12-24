@@ -103,7 +103,11 @@ test.describe("Home on a new workspace", () => {
 	test("New in the sidebar opens the same box on a busy workspace", async ({
 		page,
 	}) => {
-		await visit(page, "/settings");
+		await page.goto("/threads/f9999999-9999-4999-8999-999999999999");
+		await expect(page.getByTestId("state-not-found")).toContainText(
+			"No thread here.",
+			{ timeout: 15_000 },
+		);
 		await openNewThread(page);
 		await expect(page).toHaveURL(/\/new(\?none=true)?$/);
 		await expect(

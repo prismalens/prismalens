@@ -4,7 +4,7 @@
 import type { Repository } from "@prismalens/contracts";
 import { useState } from "react";
 import { MutationError } from "@/components/shared/MutationError";
-import { PathTail } from "@/components/shared/PathTail";
+import { PathWhole } from "@/components/shared/PathTail";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,8 @@ import {
 	useRenameProject,
 } from "@/lib/api/hooks/use-project-settings-orpc";
 import { PROJECT_SETTINGS_ANCHOR } from "@/lib/project-source";
+import { terminalStore, useTerminalState } from "@/lib/terminal/store";
+import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
 
 /** The project's name and folder; a "Project settings" link lands here. */
 export function ProjectIdentity({
@@ -27,6 +29,7 @@ export function ProjectIdentity({
 	const { managesPairing: host } = useOperator();
 	const rename = useRenameProject();
 	const open = useOpenProjectFolder();
+	const hasPanel = useTerminalState((s) => s.hosts > 0);
 	const [draft, setDraft] = useState<string | null>(null);
 	const name = draft ?? project.fullName;
 	const next = name.trim();
@@ -78,10 +81,16 @@ export function ProjectIdentity({
 				{project.sourceKind === "folder" && (
 					<SettingRow
 						label="Folder"
-						description={<PathTail path={project.url} className="font-mono" />}
+						description={
+							<span className="font-mono">
+								<PathWhole path={project.url} />
+							</span>
+						}
+						wholeDescription
 						testId="project-setting-folder"
 						below={<MutationError error={open.error} className="mt-2" />}
 					>
+						{hasPanel && !gone && <OpenTerminal project={project.id} />}
 						{host && !gone && (
 							<Button
 								size="sm"
@@ -97,6 +106,22 @@ export function ProjectIdentity({
 				)}
 			</Pool>
 		</SettingGroup>
+	);
+}
+
+/** Only a folder on this machine draws it, so no other project asks whether a terminal can open. */
+function OpenTerminal({ project }: { project: string }) {
+	const terminal = useTerminalAvailability();
+	if (!terminal?.available) return null;
+	return (
+		<Button
+			size="sm"
+			variant="secondary"
+			onClick={() => terminalStore.openProject(project)}
+			data-testid="project-open-terminal"
+		>
+			Open terminal
+		</Button>
 	);
 }
 

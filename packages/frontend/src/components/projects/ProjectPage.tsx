@@ -10,15 +10,16 @@ import {
 } from "@prismalens/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronLeft, GitBranchPlus, MessageSquare } from "lucide-react";
+import { GitBranchPlus, MessageSquare } from "lucide-react";
 import { useState } from "react";
 import { Status } from "@/components/kit/Status";
 import { TickDot } from "@/components/schedules/TickDot";
+import { BackMark, PageTop } from "@/components/settings/PageTop";
 import { PrDefaults } from "@/components/settings/SourceDisplaySettings";
-import { PathTail } from "@/components/shared/PathTail";
+import { PathWhole } from "@/components/shared/PathTail";
 import { ProjectMark } from "@/components/shared/ProjectMark";
+import { SectionTitle } from "@/components/shared/SettingRow";
 import { Empty, Loading, NotFound, Problem } from "@/components/shared/State";
-import { LayoutToggles } from "@/components/shell/LayoutToggles";
 import { NewThread } from "@/components/thread/NewThread";
 import { Button } from "@/components/ui/button";
 import { useLandOnHash } from "@/hooks/use-land-on-hash";
@@ -103,29 +104,6 @@ function LoadedProject({ project: p }: { project: Repository }) {
 	const gone = settings.data ? settings.data.missing : !!p.missing;
 	return (
 		<div className="flex h-full flex-col bg-canvas" data-testid="project-page">
-			<header
-				data-title-row
-				className="flex min-h-(--header-h) shrink-0 items-center gap-2 bg-surface-1 py-1.5 pr-3 pl-2"
-			>
-				<Button
-					variant="ghost"
-					size="icon-lg"
-					aria-label="Back to projects"
-					asChild
-				>
-					<Link to="/settings" search={{ tab: "projects" }}>
-						<ChevronLeft />
-					</Link>
-				</Button>
-				<ProjectMark name={p.fullName} iconUrl={p.iconUrl} />
-				<h1
-					className="min-w-0 flex-1 truncate text-title"
-					data-testid="project-name"
-				>
-					{p.fullName}
-				</h1>
-				<LayoutToggles />
-			</header>
 			<RemoveProject
 				id={p.id}
 				name={p.fullName}
@@ -134,17 +112,32 @@ function LoadedProject({ project: p }: { project: Repository }) {
 				onRemoved={() => void navigate({ to: "/" })}
 			/>
 			<div ref={frame} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
-				<div className="mx-auto grid max-w-(--reading-w) grid-cols-1 gap-5 pt-4 [&_section]:mt-0">
+				<div className="mx-auto grid max-w-(--reading-w) grid-cols-1 gap-8 [&_section]:mt-0">
+					<PageTop
+						className="md:-mb-6"
+						title={p.fullName}
+						titleTestId="project-name"
+						mark={<ProjectMark name={p.fullName} iconUrl={p.iconUrl} />}
+						back={
+							<Link to="/settings" search={{ tab: "projects" }}>
+								<BackMark />
+							</Link>
+						}
+					/>
 					<section
 						aria-label="Code"
-						className="grid gap-1 rounded-pool bg-surface-2 px-3.5 py-3 text-body"
+						className="grid gap-1 text-body"
 						data-testid="project-code"
 					>
-						<PathTail
-							path={p.subPath ? `${p.url}/${p.subPath}` : p.url}
-							className="text-text-1"
-							testId="project-path"
-						/>
+						{/* A folder's path is its Folder row below. */}
+						{(p.sourceKind !== "folder" || p.subPath) && (
+							<span
+								className="text-text-1 wrap-anywhere"
+								data-testid="project-path"
+							>
+								<PathWhole path={p.subPath ? `${p.url}/${p.subPath}` : p.url} />
+							</span>
+						)}
 						<span className="flex flex-wrap items-center gap-2 text-meta text-text-3">
 							<KindMark kind={kind} className="flex items-center gap-1.5" />
 							{p.syncError
@@ -179,6 +172,7 @@ function LoadedProject({ project: p }: { project: Repository }) {
 					) : (
 						<NewThread
 							subject={{ kind: "project", repositoryId: id }}
+							autoFocus={false}
 							branch={runBaseLabel(runBase.data)}
 							runBase={runBase.data ?? undefined}
 							runBaseLoading={kind === "repo" && runBase.isPending}
@@ -275,7 +269,7 @@ export function ProjectThreads({
 }) {
 	return (
 		<section aria-label="Threads" data-testid="project-threads">
-			<h2 className="mb-1.5 ml-1 text-heading text-text-2">Threads</h2>
+			<SectionTitle>Threads</SectionTitle>
 			{loading ? (
 				<Loading rows={2} />
 			) : error ? (

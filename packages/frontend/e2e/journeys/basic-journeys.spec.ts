@@ -475,6 +475,8 @@ for (const agentId of HARNESS_IDS) {
 							.getByTestId("permissions-settings")
 							.getByText(COMMAND, { exact: true }),
 					).toHaveCount(0);
+					// Settings takes the whole window; the list is back on Home.
+					await page.getByRole("button", { name: "Back" }).click();
 					await rowOf(page, id).click();
 					await expect(page).toHaveURL(new RegExp(`/threads/${id}$`));
 					await expect(page.getByTestId("thread-page")).toBeVisible();
