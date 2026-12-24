@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * A thread's PR subscriptions (#1179): list, start or resume, cancel, release parked
- * deliveries, and read now.
- */
-import { oc } from "@orpc/contract";
 import {
 	PrSubscriptionCancelSchema,
 	PrSubscriptionCreateSchema,
@@ -16,6 +11,11 @@ import {
 	PrSubscriptionThreadSchema,
 	PrSubscriptionViewSchema,
 } from "../schemas/index.js";
+/**
+ * A thread's PR subscriptions (#1179): list, start or resume, cancel, release parked
+ * deliveries, and read now.
+ */
+import { oc } from "./access.js";
 
 export const prSubscriptionsContract = {
 	/** GET /threads/:id/pr-subscriptions - active, and ended in the last 7 days, newest first */
@@ -37,6 +37,7 @@ export const prSubscriptionsContract = {
 			summary: "Subscribe a thread to a PR's events",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(PrSubscriptionCreateSchema)
 		.output(PrSubscriptionViewSchema),
 
@@ -48,6 +49,7 @@ export const prSubscriptionsContract = {
 			summary: "Cancel a PR subscription",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(PrSubscriptionCancelSchema)
 		.output(PrSubscriptionViewSchema),
 
@@ -59,6 +61,7 @@ export const prSubscriptionsContract = {
 			summary: "Send a thread's held PR events again",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(PrSubscriptionThreadSchema)
 		.output(PrSubscriptionReleasedSchema),
 
@@ -70,6 +73,7 @@ export const prSubscriptionsContract = {
 			summary: "Read a thread's subscribed PRs now",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(PrSubscriptionThreadSchema)
 		.output(PrSubscriptionPolledSchema),
 };
