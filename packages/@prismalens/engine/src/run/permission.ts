@@ -145,12 +145,12 @@ export const denyAllPolicy: PermissionPolicy = (req) =>
 export const toolFreePolicy: PermissionPolicy = (req) =>
 	deny(req, "denied", "a side question answers without tools");
 
-/** An alert-started run: nobody is there, so an ask is refused at once, never approved (#818 w5-29). */
+/** An unattended run: nobody is there, so an ask is refused at once, never approved (#818 w5-29). */
 export const unattendedPolicy: PermissionPolicy = (req) =>
 	deny(
 		req,
 		"unattended",
-		"an alert started this run and nobody was there to answer",
+		"nobody is watching this run, so no one could answer",
 	);
 
 const READS = new Set(["read", "search"]);

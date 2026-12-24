@@ -672,7 +672,7 @@ describe("levelPolicy", () => {
 					allow: false,
 					optionId: "reject_1",
 					outcome: "unattended",
-					why: "an alert started this run and nobody was there to answer",
+					why: "nobody is watching this run, so no one could answer",
 				});
 				expect(channelPolicy).not.toHaveBeenCalled();
 			}
@@ -1334,7 +1334,7 @@ describe("levelPolicy bounds: edits stay in the folder, credential reads are ask
 				allow: false,
 				optionId: "reject_1",
 				outcome: "unattended",
-				why: "an alert started this run and nobody was there to answer",
+				why: "nobody is watching this run, so no one could answer",
 			},
 			carded: 0,
 			why: "unattended",
