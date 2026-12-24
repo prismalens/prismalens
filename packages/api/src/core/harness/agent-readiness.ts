@@ -321,7 +321,8 @@ export function agentReadiness(input: {
 	}
 	if (input.off) return verdict("off");
 	if (missing !== null) return verdict("missing");
-	if (input.versionRefusal) return verdict("incompatible");
+	if (input.versionRefusal || details.rating?.fixed)
+		return verdict("incompatible");
 	if (!checked) return verdict("unchecked");
 	if (checked.outcome === "failed-to-start" && ACP_REFUSAL.test(checked.detail))
 		return verdict("incompatible");
