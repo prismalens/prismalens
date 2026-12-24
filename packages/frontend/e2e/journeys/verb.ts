@@ -23,7 +23,7 @@ export async function pickAction(
 }
 
 /**
- * A draft's Investigate button. A draft on an incident with no alerts, or
+ * A draft's Investigate button. A draft with nothing to read, or
  * with a report already, opens on Ask (#673 w59), so the action is picked first.
  */
 export async function investigateButton(page: Page): Promise<Locator> {

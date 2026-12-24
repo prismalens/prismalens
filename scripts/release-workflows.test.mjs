@@ -576,7 +576,7 @@ test("draft code changes run install ownership on Linux, leave macOS and Windows
 	const proofs = workflow("proofs.yml").jobs;
 	assert.equal(
 		proofs.pack.if,
-		"(inputs.full || inputs.sim || (inputs.code && !inputs.ci)) && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')",
+		"(inputs.full || inputs.sim || (inputs.code && !inputs.ci) || inputs.suite == 'launchd-update') && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')",
 	);
 	assert.equal(proofs["update-ownership"].if, "inputs.ownership");
 	assert.equal(

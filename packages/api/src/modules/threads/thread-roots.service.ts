@@ -71,7 +71,7 @@ export class ThreadRootsService {
 		const ws =
 			row.endReason === "folder_gone" ? parseWorkspace(row.workspace) : null;
 		const { gone, unreachable } = ws
-			? await missingWorktrees(ws, await keptWorktrees(this.prisma, id))
+			? await missingWorktrees(ws, () => keptWorktrees(this.prisma, id))
 			: { gone: [], unreachable: [] };
 		return {
 			roots: row.roots.map((r) => ({
@@ -193,9 +193,8 @@ export class ThreadRootsService {
 		const ws = parseWorkspace(row.workspace);
 		if (row.endReason !== "folder_gone" || !ws)
 			throw conflict("This thread's folder is not missing.");
-		const { gone, unreachable } = await missingWorktrees(
-			ws,
-			await keptWorktrees(this.prisma, id),
+		const { gone, unreachable } = await missingWorktrees(ws, () =>
+			keptWorktrees(this.prisma, id),
 		);
 		if (unreachable.length) throw conflict(unreachableReason(unreachable));
 		if (!gone.length) {
