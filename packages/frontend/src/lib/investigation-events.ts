@@ -48,7 +48,7 @@ import { handoffRecord } from "./handoff-line";
  */
 import { addRetry, foldInbound, type InboundRow } from "./inbound-rows";
 import { isQuietCall, plToolOf } from "./pl-tools";
-import type { RestartVia } from "./restart";
+import { NOT_RESUMED, type RestartVia } from "./restart";
 import { endHint, isStopMessage, messageEndLine } from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
 import { senderName } from "./sender";
@@ -1728,7 +1728,10 @@ export function deriveTranscript(
 						key,
 						tone: "stale",
 						text: messageEndLine(event.message, event.ts, event.failure),
-						...(isStopMessage(event.message) ? {} : { error: event.message }),
+						// Without PrismaLens's own notice, which the bar above the box says.
+						...(isStopMessage(event.message)
+							? {}
+							: { error: event.message.split(` ${NOT_RESUMED}`)[0] }),
 					});
 					break;
 				}
