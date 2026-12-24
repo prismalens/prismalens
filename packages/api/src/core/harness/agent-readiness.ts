@@ -101,7 +101,7 @@ function programFileIdentity(path: string | null): string[] | null {
 	if (!path) return null;
 	try {
 		const own = resolve(path);
-		const file = statSync(own, { bigint: true });
+		const file = statSync(path, { bigint: true });
 		if (!file.isFile()) return null;
 		const archive = archiveOf(own);
 		return archive
@@ -112,17 +112,18 @@ function programFileIdentity(path: string | null): string[] | null {
 	}
 }
 
-/** The archive file `path` lies in; null for a path in ordinary folders, one named `.asar` included. */
+/** The archive file `path` lies in; null for a path in ordinary folders, any named `.asar` included. */
 function archiveOf(path: string): BigIntStats | null {
-	const outer = /^.*?\.asar(?=[\\/])/i.exec(path)?.[0];
-	if (!outer) return null;
 	const electron = process as NodeJS.Process & { noAsar?: boolean };
 	const before = electron.noAsar;
 	// With archive support on, Electron shows the archive itself as a folder.
 	electron.noAsar = true;
 	try {
-		const file = statSync(outer, { bigint: true });
-		return file.isFile() ? file : null;
+		for (const { index } of path.matchAll(/(?<=\.asar)[\\/]/gi)) {
+			const file = statSync(path.slice(0, index), { bigint: true });
+			if (file.isFile()) return file;
+		}
+		return null;
 	} finally {
 		electron.noAsar = before;
 	}
