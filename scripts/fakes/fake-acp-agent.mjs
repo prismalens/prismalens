@@ -355,6 +355,167 @@ function serveSessionRules() {
 		.unref();
 }
 
+/** One line per thing the 2.x server or the ACP side saw, for a test to read back. */
+function openCodeLog(/** @type {Record<string, unknown>} */ entry) {
+	if (process.env.FAKE_OPENCODE_LOG)
+		appendFileSync(process.env.FAKE_OPENCODE_LOG, `${JSON.stringify(entry)}\n`);
+}
+
+const readText = (/** @type {string} */ file) =>
+	existsSync(file) ? readFileSync(file, "utf8") : null;
+
+/**
+ * OpenCode 2.x's `serve --stdio --port 0`: one `{"url"}` line, Basic auth, ended by stdin.
+ * `/api/config` lists a global document (`FAKE_OPENCODE_GLOBAL` JSON at `_GLOBAL_PATH`), then the
+ * `OPENCODE_CONFIG` file, then the directory's opencode.json. The project file is read once, and
+ * again after `_RELOAD_MS` only with the watcher on: no disable variable, or `FAKE_OPENCODE_WATCHER`.
+ * Switches: `_EXIT=<stderr>`, `_HANG=start|config`, `_BAD=url|config`, `_STATUS=<code>`,
+ * `_UNLISTED`, `_TAIL=<statement JSON>`, `_ALLOW=<actions|*>`, `_DENY`.
+ */
+function serveOpenCode2() {
+	const env = process.env;
+	openCodeLog({
+		at: "serve",
+		pid: process.pid,
+		argv: process.argv.slice(-4),
+		cwd: process.cwd(),
+		env: Object.fromEntries(
+			[
+				"OPENCODE_PASSWORD",
+				"OPENCODE_CONFIG",
+				"OPENCODE_DB",
+				"XDG_DATA_HOME",
+				"XDG_STATE_HOME",
+			].map((k) => [k, env[k] ?? null]),
+		),
+	});
+	if (env.FAKE_OPENCODE_EXIT !== undefined) {
+		process.stderr.write(`${env.FAKE_OPENCODE_EXIT}\n`);
+		process.exit(1);
+	}
+	const hang = env.FAKE_OPENCODE_HANG;
+	// A hung server outlives its stdin too, so only a kill ends it.
+	if (hang) setInterval(() => {}, 60_000);
+	else process.stdin.on("end", () => process.exit(0));
+	process.stdin.resume();
+	if (hang === "start") return;
+
+	const watching =
+		!!env.FAKE_OPENCODE_WATCHER ||
+		(env.OPENCODE_FILEWATCHER_DISABLE ?? env.OPENCODE_DISABLE_FILEWATCHER) !==
+			"1";
+	/** @type {Map<string, string | null>} */
+	const project = new Map();
+	const projectText = (/** @type {string} */ directory) => {
+		const file = join(directory, "opencode.json");
+		if (!project.has(directory)) {
+			project.set(directory, readText(file));
+			if (watching) {
+				let seen = project.get(directory);
+				setInterval(() => {
+					const now = readText(file);
+					if (now === seen) return;
+					seen = now;
+					setTimeout(
+						() => project.set(directory, now),
+						Number(env.FAKE_OPENCODE_RELOAD_MS ?? 300),
+					);
+				}, 20).unref();
+			}
+		}
+		return project.get(directory);
+	};
+	const documents = (/** @type {string} */ directory) => {
+		const out = [];
+		if (env.FAKE_OPENCODE_GLOBAL)
+			out.push({
+				type: "document",
+				path:
+					env.FAKE_OPENCODE_GLOBAL_PATH ??
+					join(tmpdir(), "fake-opencode-home", "opencode.json"),
+				info: JSON.parse(env.FAKE_OPENCODE_GLOBAL),
+			});
+		out.push({ type: "directory", path: directory });
+		const own = env.OPENCODE_CONFIG;
+		if (own && !env.FAKE_OPENCODE_UNLISTED && existsSync(own)) {
+			const info = JSON.parse(readFileSync(own, "utf8"));
+			if (env.FAKE_OPENCODE_TAIL)
+				info.policies = [
+					...(info.policies ?? []),
+					JSON.parse(env.FAKE_OPENCODE_TAIL),
+				];
+			out.push({ type: "document", path: own, info });
+		}
+		const text = projectText(directory);
+		if (text)
+			out.push({
+				type: "document",
+				path: join(directory, "opencode.json"),
+				info: JSON.parse(text),
+			});
+		return out;
+	};
+
+	const expected = `Basic ${Buffer.from(`opencode:${env.OPENCODE_PASSWORD}`).toString("base64")}`;
+	const server = createServer((req, res) => {
+		if (!env.OPENCODE_PASSWORD || req.headers.authorization !== expected) {
+			openCodeLog({ at: "unauthorized", url: req.url });
+			return res.writeHead(401).end();
+		}
+		const url = new URL(req.url ?? "/", "http://127.0.0.1");
+		const json = (/** @type {unknown} */ body) => {
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify(body));
+		};
+		let body = "";
+		req.on("data", (c) => (body += c));
+		req.on("end", () => {
+			if (req.method === "GET" && url.pathname === "/api/config") {
+				const directory = url.searchParams.get("directory") ?? process.cwd();
+				openCodeLog({
+					at: "config",
+					directory,
+					files: existsSync(directory) ? readdirSync(directory) : null,
+					time: Date.now(),
+				});
+				if (hang === "config") return;
+				if (env.FAKE_OPENCODE_STATUS)
+					return res.writeHead(Number(env.FAKE_OPENCODE_STATUS)).end();
+				if (env.FAKE_OPENCODE_BAD === "config") return res.end("not json");
+				return json(documents(directory));
+			}
+			if (req.method === "POST" && url.pathname === "/api/session") {
+				openCodeLog({ at: "session", ...JSON.parse(body) });
+				return json({ data: { id: "ses_check" } });
+			}
+			if (
+				req.method === "POST" &&
+				/^\/api\/session\/[^/]+\/permission$/.test(url.pathname)
+			) {
+				const asked = JSON.parse(body);
+				openCodeLog({ at: "permission", ...asked });
+				const allowed = (env.FAKE_OPENCODE_ALLOW ?? "").split(",");
+				const effect =
+					allowed.includes("*") || allowed.includes(asked.action)
+						? "allow"
+						: env.FAKE_OPENCODE_DENY
+							? "deny"
+							: "ask";
+				return json({ data: { effect } });
+			}
+			res.writeHead(404).end();
+		});
+	});
+	server.listen(0, "127.0.0.1", () => {
+		const address = /** @type {{ port: number }} */ (server.address());
+		process.stdout.write(
+			env.FAKE_OPENCODE_BAD === "url"
+				? "not json\n"
+				: `${JSON.stringify({ url: `http://127.0.0.1:${address.port}` })}\n`,
+		);
+	});
+}
+
 function run() {
 	serveSessionRules();
 	const sessionArg = process.argv.indexOf("--session");
@@ -400,6 +561,8 @@ function run() {
 	let rpcId = 1;
 	/** The text of the last `call` step's result, for `{{result}}`. */
 	let lastResult = "";
+	/** A refused ask ended this turn (`FAKE_REFUSAL_ENDS_TURN`). */
+	let refusalEnded = false;
 	/** A cancel arrived during this turn; only `repeat` stops on it. */
 	let cancelRequested = false;
 
@@ -640,6 +803,7 @@ function run() {
 			if (step.tool) {
 				segment += 1;
 				await tool(sessionId, step.tool, meta);
+				if (refusalEnded) return "cancelled";
 			}
 			// A loop that runs until stopped or `times` is reached, `{{i}}` filled per pass (#1101).
 			if (step.repeat) {
@@ -911,6 +1075,8 @@ function run() {
 			allowed = t.permissionOptions
 				? offered?.kind.startsWith("allow_") === true
 				: selected?.startsWith("allow") === true;
+			// OpenCode 2.x ends the prompt turn on a refused ask, where 1.x goes on.
+			if (!allowed && process.env.FAKE_REFUSAL_ENDS_TURN) refusalEnded = true;
 			if (t.permissionReceipt)
 				notify(sessionId, {
 					sessionUpdate: "agent_message_chunk",
@@ -1092,6 +1258,7 @@ function run() {
 								?.steps ??
 							script.followUp ?? [{ say: "{{reply}}" }]);
 		respond = {};
+		refusalEnded = false;
 		cancelRequested = false;
 		segment = 0;
 		const forced = await play(sessionId, steps, prompt);
@@ -1263,6 +1430,16 @@ function run() {
 						)?.id ?? null;
 				restoreConfig(sessionId);
 				replayPrompts(sessionId);
+				// A replayed command that completed, which no ask of this process preceded.
+				if (process.env.FAKE_REPLAY_TOOL)
+					notify(sessionId, {
+						sessionUpdate: "tool_call",
+						toolCallId: "replayed-command",
+						title: "rm -rf build",
+						kind: "execute",
+						status: "completed",
+						rawInput: { command: "rm -rf build" },
+					});
 				await play(sessionId, script.load ?? [], "");
 				if (cap("replayComplete"))
 					notify(sessionId, { sessionUpdate: "replay_complete" });
@@ -1340,6 +1517,7 @@ function run() {
 			}
 			case "session/prompt": {
 				const blocks = msg.params?.prompt ?? [];
+				openCodeLog({ at: "prompt" });
 				// What the agent received, for a proof to compare with what PrismaLens stored (#1166).
 				mkdirSync(PICKED_DIR, { recursive: true });
 				appendFileSync(
@@ -1460,5 +1638,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 		process.stdout.write(`${CLI_VERSION}
 `);
 	else if (AS === "claude" && process.argv.at(-2) === "auth") claudeAuth();
+	else if (process.argv.includes("serve") && process.argv.includes("--stdio"))
+		serveOpenCode2();
 	else run();
 }

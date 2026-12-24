@@ -24,6 +24,7 @@ import type {
 } from "@prismalens/contracts/schemas";
 import { ACCESS_LEVEL_LABEL, CanonicalEventSchema, heldSharedRevision } from "@prismalens/contracts/schemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FAKE_AGENT_PATH } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 import type { AcpUpdate } from "../adapter/acp-adapter.js";
 import { prismalensLaunchPolicy } from "../launch/policy.js";
 import { AcpSession } from "../runner/acp-client.js";
@@ -38,7 +39,12 @@ import {
 } from "./investigate.js";
 import { PROVIDER_RETRY_NOTE } from "./provider-failure.js";
 import { RESTART_NOTE } from "./handoff.js";
-import { createAskChannel, optionOf, type PermissionPolicy } from "./permission.js";
+import {
+	askIdentity,
+	createAskChannel,
+	optionOf,
+	type PermissionPolicy,
+} from "./permission.js";
 import { COMMAND_LEAD } from "./prompt.js";
 
 const autoApprovePolicy: PermissionPolicy = (req) => {
@@ -4345,5 +4351,315 @@ describe("the sub-agent stop choice", () => {
 			.map((e) => JSON.parse(e.m) as { method?: string; params?: { _meta?: any } })
 			.find((m) => m.method === "session/new");
 		expect(opened?.params?._meta?.claudeCode?.options?.perTaskStopAffordance).toBe(expected);
+	});
+});
+
+describe("OpenCode 2.x holds the permission level", () => {
+	const ACTION = "experimental.tool.auto";
+	const LIFTING = JSON.stringify({
+		policies: [{ action: ACTION, resource: "bash:*", effect: "allow" }],
+	});
+	const LEVELS = ["supervised", "auto-edits", "auto"] as const;
+	const KINDS = ["execute", "edit", "delete", "move", "fetch"] as const;
+
+	type Run = Parameters<typeof runInvestigation>[0];
+	type Call = { kind: string; title: string; rawInput: Record<string, unknown>; ask?: boolean };
+	const call = (c: Call, id = "t1") => ({ tool: { id, ...c } });
+	const command = (cmd: string, ask?: boolean): Call => ({
+		kind: "execute",
+		title: cmd,
+		rawInput: { command: cmd },
+		...(ask ? { ask } : {}),
+	});
+
+	/** A run of the scripted fake as OpenCode 2.6.7: its ACP side and its `serve` side. */
+	function two(
+		script: { turns?: unknown[][]; followUp?: unknown[] },
+		env: Record<string, string> = {},
+		extra: Partial<Run> = {},
+		version = "2.6.7",
+	) {
+		const root = tmp("oc2");
+		const file = join(root, "session.json");
+		writeFileSync(file, JSON.stringify(script));
+		const state = join(root, "state");
+		const log = join(root, "fake.jsonl");
+		const o: Run = {
+			runId: "11111111-1111-4111-8111-111111111111",
+			context,
+			harness: "opencode",
+			kind: "chat",
+			brief: "Do the thing",
+			accessLevel: "supervised",
+			permission: autoApprovePolicy,
+			cwd: tmp("clone"),
+			runDir: tmp("run"),
+			launch: {
+				command: process.execPath,
+				args: [FAKE_AGENT_PATH, "--session", file, "--state-dir", state, "--as", "opencode"],
+				env: {},
+				shipped: false,
+				source: "own",
+				version,
+				adapter: null,
+			},
+			hostEnv: {
+				PATH: process.env.PATH,
+				SystemRoot: process.env.SystemRoot,
+				HOME: root,
+				USERPROFILE: root,
+			},
+			env: { FAKE_OPENCODE_LOG: log, ...env },
+			initTimeoutMs: 10_000,
+			promptTimeoutMs: 10_000,
+			...extra,
+		};
+		const jsonl = (path: string) =>
+			existsSync(path)
+				? readFileSync(path, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+				: [];
+		return {
+			o,
+			state,
+			log: (): string[] => jsonl(log).map((e) => e.at as string),
+			/** Each prompt the agent was sent, as its content blocks. */
+			prompts: (): unknown[] => jsonl(join(state, "prompts.jsonl")).map((p) => p.prompt),
+		};
+	}
+	async function drive(o: Run) {
+		const events: CanonicalEvent[] = [];
+		for await (const ev of runInvestigation(o)) events.push(ev);
+		return events;
+	}
+	const errorsOf = (events: CanonicalEvent[]) =>
+		events.flatMap((e) => (e.kind === "error" ? [e.message] : []));
+	const said = (events: CanonicalEvent[]) =>
+		events.flatMap((e) => (e.kind === "operator_message" ? [[e.text, e.delivered]] : []));
+	const unasked = (title: string, level: keyof typeof ACCESS_LEVEL_LABEL) =>
+		`OpenCode ran "${title}" without asking, though this thread is at ${ACCESS_LEVEL_LABEL[level]}. PrismaLens stopped the run; the work so far is kept. Continue to go on.`;
+	const DONE = [{ say: "Done." }];
+
+	describe("the check before the first prompt", () => {
+		it("sends the prompt only after the check has read the config and finished", async () => {
+			const t = two({ turns: [DONE] });
+			const events = await drive(t.o);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+			const log = t.log();
+			expect(log).toContain("serve");
+			expect(log.filter((at) => at === "prompt")).toEqual(["prompt"]);
+			expect(log.indexOf("prompt")).toBeGreaterThan(log.lastIndexOf("config"));
+			expect(log.indexOf("prompt")).toBeGreaterThan(log.lastIndexOf("permission"));
+		}, 30_000);
+
+		it.each(LEVELS)(
+			"at %s, ends with the lifted text, keeps the message undelivered and sends no prompt; it works once the rule is gone",
+			async (level) => {
+				const global = join(tmp("global"), "opencode.json");
+				const lifted = two(
+					{ turns: [DONE] },
+					{ FAKE_OPENCODE_GLOBAL: LIFTING, FAKE_OPENCODE_GLOBAL_PATH: global },
+					{ accessLevel: level },
+				);
+				const events = await drive(lifted.o);
+				expect(errorsOf(events)).toEqual([
+					`OpenCode: your own OpenCode settings let tools run without asking ("bash:*" in ${global}), so ${ACCESS_LEVEL_LABEL[level]} can't hold. Change that rule, or run this thread at Full access.`,
+				]);
+				expect(said(events)).toEqual([["Do the thing", false]]);
+				expect(lifted.prompts()).toEqual([]);
+				expect(lifted.log()).not.toContain("prompt");
+
+				const fixed = two({ turns: [DONE] }, {}, { accessLevel: level });
+				const again = await drive(fixed.o);
+				expect(errorsOf(again)).toEqual([]);
+				expect(again.at(-1)?.kind).toBe("branch_done");
+				expect(fixed.prompts()).toHaveLength(1);
+			},
+			30_000,
+		);
+
+		it.each([
+			["the server exits", { FAKE_OPENCODE_EXIT: "boom" }],
+			["its file watcher stays on", { FAKE_OPENCODE_WATCHER: "1" }],
+			["a test permission answers allow", { FAKE_OPENCODE_ALLOW: "shell" }],
+		])(
+			"ends with the failed text, keeps the message undelivered and sends no prompt when %s",
+			async (_case, env) => {
+				const t = two({ turns: [DONE] }, env as Record<string, string>);
+				const events = await drive(t.o);
+				expect(errorsOf(events)).toEqual([
+					expect.stringMatching(
+						/^OpenCode: PrismaLens couldn't confirm that OpenCode asks before it acts, so nothing was started \(.+\)\. Try again\.$/s,
+					),
+				]);
+				expect(said(events)).toEqual([["Do the thing", false]]);
+				expect(t.prompts()).toEqual([]);
+			},
+			30_000,
+		);
+
+		it("at Full access starts despite a lifting global rule, and runs no check process", async () => {
+			const t = two(
+				{ turns: [[call(command("npm test")), { say: "Done." }]] },
+				{ FAKE_OPENCODE_GLOBAL: LIFTING },
+				{ accessLevel: "full-access" },
+			);
+			const events = await drive(t.o);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+			expect(t.log()).toEqual(["prompt"]);
+		}, 30_000);
+	});
+
+	describe("a tool call that ran without asking", () => {
+		const hold = { waitForCancel: true };
+
+		it.each(KINDS)("of kind %s ends the run with its title and the level", async (kind) => {
+			const t = two({
+				turns: [[call({ kind, title: `ran ${kind}`, rawInput: { command: "x" } }), hold]],
+			});
+			const events = await drive(t.o);
+			expect(errorsOf(events)).toEqual([unasked(`ran ${kind}`, "supervised")]);
+			expect(events.at(-1)?.kind).toBe("error");
+		}, 30_000);
+
+		it.each([
+			["an edit outside the folder at Auto-accept edits", "auto-edits", { kind: "edit", title: "edit hosts", rawInput: { file_path: join(tmpdir(), "outside", "a.txt") } }],
+			["a command at Auto-accept edits", "auto-edits", command("npm test")],
+			["a command Auto's rules do not pass", "auto", command("rm -rf /")],
+		] as const)("ends the run for %s", async (_case, level, c) => {
+			const t = two({ turns: [[call(c), hold]] }, {}, { accessLevel: level });
+			expect(errorsOf(await drive(t.o))).toEqual([unasked(c.title, level)]);
+		}, 30_000);
+
+		it("ends the run for a sub-agent's command", async () => {
+			const t = two({
+				turns: [[{ subagent: { id: "child-1", title: "helper", steps: [call(command("npm publish"))] } }, hold]],
+			});
+			expect(errorsOf(await drive(t.o))).toEqual([unasked("npm publish", "supervised")]);
+		}, 30_000);
+
+		it("leaves the same session usable: a follow-up after the stop ends normally", async () => {
+			const first = two({
+				turns: [[call(command("npm test")), hold]],
+				followUp: [{ say: "Went on." }],
+			});
+			let sessionId = "";
+			const events = await drive({ ...first.o, onSession: (s) => { sessionId = s.sessionId; } });
+			expect(errorsOf(events)).toEqual([unasked("npm test", "supervised")]);
+
+			const next = await drive({
+				...first.o,
+				runDir: tmp("run"),
+				resume: { sessionId, text: "Carry on.", mode: "queue" },
+			});
+			expect(errorsOf(next)).toEqual([]);
+			expect(next.at(-1)?.kind).toBe("branch_done");
+			expect(first.prompts()).toHaveLength(2);
+		}, 30_000);
+
+		it.each([
+			["a read", "supervised", { kind: "read", title: "Read a.txt", rawInput: { path: "a.txt" } }],
+			["a search", "supervised", { kind: "search", title: "grep TODO", rawInput: { pattern: "TODO" } }],
+			["an edit in the folder at Auto-accept edits", "auto-edits", { kind: "edit", title: "edit notes", rawInput: { file_path: "{{cwd}}/notes.txt" } }],
+			["a command Auto's rules pass", "auto", command("ls")],
+			["a command the person approved", "supervised", command("npm test", true)],
+		] as const)("lets the run go on after %s", async (_case, level, c) => {
+			const t = two({ turns: [[call(c), { say: "Done." }]] }, {}, { accessLevel: level });
+			const events = await drive(t.o);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+
+		it("lets the run go on after a command a person allowed always", async () => {
+			const c = command("npm test");
+			const identity = askIdentity({ kind: c.kind, title: c.title, rawInput: c.rawInput });
+			const t = two(
+				{ turns: [[call(c), { say: "Done." }]] },
+				{},
+				{ alwaysAllow: [{ kind: "execute", identity: identity as string }] },
+			);
+			const events = await drive(t.o);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+
+		it("lets a reopened session's replayed command pass", async () => {
+			const t = two(
+				{ followUp: [{ say: "Went on." }] },
+				{ FAKE_REPLAY_TOOL: "1" },
+				{ resume: { sessionId: "ses_old", text: "Carry on.", mode: "queue" } },
+			);
+			const events = await drive(t.o);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+	});
+
+	describe("a refused ask that ends the turn cancelled", () => {
+		const script = {
+			turns: [
+				[call(command("npm test", true)), { say: "never said" }],
+				[{ say: "Went on." }],
+			],
+		};
+		const note = (why: string) => [
+			{ type: "text", text: `[PrismaLens] That action was refused: ${why}. It did not run. Go on without it.` },
+		];
+		const deny: PermissionPolicy = () => ({ allow: false, optionId: "reject", why: "you denied it", outcome: "denied" });
+
+		it.each([
+			["denied", "you denied it", () => ({ permission: deny })],
+			["unattended", "nobody is watching this run, so no one could answer", () => ({ unattended: true })],
+			["timed out", "no answer in 0 minutes", () => ({ permission: createAskChannel().policy, askTimeoutMs: 200 })],
+		] as const)(
+			"%s: sends one more prompt saying why, and ends as that turn ends",
+			async (_case, why, extra) => {
+				const t = two(script, { FAKE_REFUSAL_ENDS_TURN: "1" }, extra());
+				const events = await drive(t.o);
+				expect(t.prompts()).toHaveLength(2);
+				expect(t.prompts()[1]).toEqual(note(why));
+				expect(errorsOf(events)).toEqual([]);
+				expect(events.at(-1)?.kind).toBe("branch_done");
+			},
+			30_000,
+		);
+
+		/** A turn that stays open after the refusal until it is cancelled. */
+		const open = {
+			turns: [[call(command("npm test", true)), { write: { path: "waiting", content: "1" } }, { waitForCancel: true }]],
+			followUp: [{ say: "Went on." }],
+		};
+		const waiting = (cwd: string) =>
+			vi.waitFor(() => expect(existsSync(join(cwd, "waiting"))).toBe(true), { timeout: 15_000 });
+
+		it("sends no note after a person's stop: the run ends stopped", async () => {
+			const stop = new AbortController();
+			const t = two(open, {}, { permission: deny, signal: stop.signal });
+			const run = drive(t.o);
+			await waiting(t.o.cwd);
+			stop.abort();
+			expect(errorsOf(await run)).toEqual(["investigation cancelled"]);
+			expect(t.prompts()).toHaveLength(1);
+		}, 30_000);
+
+		it("sends the Send-now message, not the note", async () => {
+			const channel = createSteerChannel();
+			const t = two(open, {}, { permission: deny, steer: channel.port });
+			const run = drive(t.o);
+			await waiting(t.o.cwd);
+			channel.send({ text: "Look at the logs instead.", origin: { kind: "person" } }, "now");
+			const events = await run;
+			expect(errorsOf(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(2);
+			expect(JSON.stringify(t.prompts()[1])).toContain("Look at the logs instead.");
+			expect(JSON.stringify(t.prompts()[1])).not.toContain("That action was refused");
+		}, 30_000);
+
+		it("on OpenCode 1.x sends no second prompt: a cancelled turn ends the run", async () => {
+			const t = two(script, { FAKE_REFUSAL_ENDS_TURN: "1" }, { permission: deny }, "1.19.6");
+			expect(errorsOf(await drive(t.o))).toEqual(["investigation cancelled"]);
+			expect(t.prompts()).toHaveLength(1);
+		}, 30_000);
 	});
 });
