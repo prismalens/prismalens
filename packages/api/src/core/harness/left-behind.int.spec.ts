@@ -299,44 +299,58 @@ describe("commits a worktree leaves behind, in the person's own repository", () 
 		expect(existsSync(ws)).toBe(true);
 	});
 
-	/** Worktrees that made a commit and left it, whose own entry in git's record has expired since. */
+	/** A worktree that made a commit and left it, and whose own entry for it in git's record has expired since. */
 	async function expired(leave: (ws: string, start: string) => void) {
 		const { ws, start } = await detached();
 		const sha = commit(ws, "mine");
 		leave(ws, start);
-		const log = headLog(ws);
-		const lines = readFileSync(log, "utf8").split("\n");
-		const own = lines.findIndex((line) => line.split(" ")[1] === sha);
-		expect(own).toBeGreaterThan(0);
-		writeFileSync(log, lines.toSpliced(own, 1).join("\n"));
+		git(["reflog", "delete", "HEAD@{1}"], ws);
 		expect(git(["log", "-g", "--format=%H", "HEAD", "--"], ws)).not.toContain(sha);
 		return { ws, sha };
 	}
 
-	it("keeps the folder when only the entry that left a commit still names it", async () => {
-		const { ws, sha } = await expired((dir, start) => git(["checkout", "-q", start], dir));
+	describe.each(["files", "reftable"])("in a repository that keeps its refs as %s", (format) => {
+		beforeEach(() => {
+			rmSync(work, { recursive: true, force: true });
+			git(["init", "-q", "-b", "main", `--ref-format=${format}`, work], tmp);
+			commit(work, "init");
+		});
 
-		await releaseWorktreesIn(ws, undefined, "keep-work");
+		it("keeps the folder when only the entry that left a commit still names it", async () => {
+			const { ws, sha } = await expired((dir, start) => git(["checkout", "-q", start], dir));
 
-		expect(existsSync(ws)).toBe(true);
-		expect(git(["cat-file", "-t", sha], ws)).toBe("commit");
+			await releaseWorktreesIn(ws, undefined, "keep-work");
+
+			expect(existsSync(ws)).toBe(true);
+			expect(git(["cat-file", "-t", sha], ws)).toBe("commit");
+		});
+
+		it("removes the folder when the commit whose entry expired is on a branch", async () => {
+			const { ws, sha } = await expired((dir, start) => {
+				git(["branch", "saved"], dir);
+				git(["checkout", "-q", start], dir);
+			});
+
+			await releaseWorktreesIn(ws, undefined, "keep-work");
+
+			expect(existsSync(ws)).toBe(false);
+			expect(reachable(work, sha)).toBe(true);
+		});
+
+		it("removes an unchanged folder", async () => {
+			const { ws } = await detached();
+
+			await releaseWorktreesIn(ws, undefined, "keep-work");
+
+			expect(existsSync(ws)).toBe(false);
+		});
 	});
 
-	it("removes the folder when the commit whose entry expired was amended and saved", async () => {
+	it("removes the folder when the commit whose entry expired was amended", async () => {
 		const { ws } = await expired((dir) => {
 			git(["commit", "-q", "--amend", "-m", "better"], dir);
 			git(["branch", "saved"], dir);
 		});
-
-		await releaseWorktreesIn(ws, undefined, "keep-work");
-
-		expect(existsSync(ws)).toBe(false);
-	});
-
-	it("removes an unchanged worktree of a repository that keeps no log file", async () => {
-		git(["refs", "migrate", "--ref-format=reftable"], work);
-		const { ws } = await detached();
-		expect(existsSync(headLog(ws))).toBe(false);
 
 		await releaseWorktreesIn(ws, undefined, "keep-work");
 

@@ -42,6 +42,31 @@ async function standsOf(opts: GitOptions): Promise<Stand[]> {
 }
 
 /**
+ * The same for a reftable repository, which has no log file: `--reflog` names both sides of an entry
+ * but not where it sits, so a commit found this way counts even if it was amended.
+ */
+async function withNamed(stands: Stand[], opts: GitOptions): Promise<Stand[]> {
+	const named = await git(
+		["rev-list", "--no-walk", "--single-worktree", "--reflog"],
+		opts,
+	);
+	const walked = await git(
+		["log", "--walk-reflogs", "--all", "--no-show-signature", "--format=%H"],
+		opts,
+	);
+	const seen = new Set(walked.split(/\r?\n/));
+	const expired = named.split(/\r?\n/).filter((sha) => sha && !seen.has(sha));
+	return [
+		...[...expired, (stands[0] as Stand).sha].map((sha) => ({
+			sha,
+			parents: [],
+			how: "",
+		})),
+		...stands,
+	];
+}
+
+/**
  * `stands`, plus the commits that only an entry's old side still names: an entry expires on its
  * own, and git keeps a commit for either side. Null when the log can't be matched to `stands`.
  */
@@ -57,9 +82,8 @@ async function withExpired(
 		},
 	);
 	if (log === null) {
-		// A reftable repository has no log file, and git prints only an entry's new side.
 		const format = await git(["rev-parse", "--show-ref-format"], opts);
-		return format.trim() === "reftable" ? stands : null;
+		return format.trim() === "reftable" ? withNamed(stands, opts) : null;
 	}
 	const entries = log
 		.split("\n")
