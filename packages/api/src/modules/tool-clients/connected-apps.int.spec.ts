@@ -22,9 +22,10 @@ import {
 	list,
 	owner,
 	pl,
+	there,
 	view,
 } from "./__fixtures__/owner.js";
-import { HTTPS_ORIGIN, LIMITS, prisma } from "./__fixtures__/outside-apps.js";
+import { advance, HTTPS_ORIGIN, LIMITS, prisma } from "./__fixtures__/outside-apps.js";
 import { outsideApps } from "./outside-switch.js";
 
 vi.setConfig({ testTimeout: 40_000 });
@@ -106,6 +107,20 @@ describe("list", () => {
 	});
 });
 
+describe("the address", () => {
+	it("is the one each app signed in through", async () => {
+		const near = await connected(here);
+		const far = await connected(there);
+		const got = (await list()).clients.map((c) => [c.id, c.address, c.through]);
+		expect(new Map(got.map(([id, ...rest]) => [id, rest]))).toEqual(
+			new Map([
+				[near.rowId, ["local", `localhost:${here.port}`]],
+				[far.rowId, ["https", new URL(HTTPS_ORIGIN).host]],
+			]),
+		);
+	});
+});
+
 describe("activity", () => {
 	type Page = { events: { id: string; at: string }[]; next: string | null };
 	const page = (id: string, query: string) => api<Page>("GET", `/tool-clients/apps/${id}/activity?${query}`);
@@ -133,8 +148,10 @@ describe("activity", () => {
 	});
 
 	it("gives an empty page for another app's cursor", async () => {
-		const a = await connected(here);
 		const b = await connected(here);
+		advance(1000);
+		// Newer than all of b's, so read as a place in time it would give b's own rows.
+		const a = await connected(here);
 		await disconnect(a.rowId);
 		const first = (await page(a.rowId, "limit=1")).body;
 		expect(first.next).toEqual(expect.any(String));

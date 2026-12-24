@@ -55,7 +55,9 @@ export const ToolClientSchema = /* @__PURE__ */ lazySchema(() =>
 		offReason: ToolClientOffReasonSchema.nullable(),
 		offAt: z.string().nullable(),
 		limits: ToolClientLimitsSchema,
-		/** The address it signed in through, such as `localhost:6474`. Never a claim about a place. */
+		/** Which of ours it signed in through: what `setup` is asked for to connect it again. */
+		address: ToolClientAddressSchema,
+		/** That address, such as `localhost:6474`. Never a claim about a place. */
 		through: z.string(),
 		allowedAt: z.string(),
 		/** Null: connected, but it has made no call yet. */

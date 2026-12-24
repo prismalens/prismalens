@@ -216,6 +216,7 @@ export class ConnectedAppsService {
 			offReason: row.offReason as ToolClientOut["offReason"],
 			offAt: row.offAt?.toISOString() ?? null,
 			limits: limitsOf(row, there),
+			address: row.address as SignInAddress,
 			through: this.through(row.address as SignInAddress),
 			allowedAt: row.allowedAt.toISOString(),
 			lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
