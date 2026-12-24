@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { type ApiRequest, renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { UsageView } from "./UsageView";
 
 vi.mock("@tanstack/react-router", async (original) => ({
@@ -105,11 +106,9 @@ it("Range, Project and Agent stand on Tokens and Cost, and not on Limits", async
 it("a thread its agent's limit holds is listed when the thread list's first page does not reach it", async () => {
 	const { q, tab } = await open();
 	await tab("usage-tab-limits");
-	await act(() =>
-		vi.waitFor(() =>
-			expect(q("usage-waiting")?.textContent).toBe(
-				"Held far down the listBlocked",
-			),
+	await waitForUi(() =>
+		expect(q("usage-waiting")?.textContent).toBe(
+			"Held far down the listBlocked",
 		),
 	);
 });
