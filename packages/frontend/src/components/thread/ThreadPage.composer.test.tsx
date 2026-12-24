@@ -18,6 +18,7 @@ import {
 	describe,
 	expect,
 	it,
+	onTestFinished,
 	vi,
 } from "vitest";
 import { runAppCommand } from "@/lib/app-commands";
@@ -25,6 +26,7 @@ import { compose } from "@/lib/compose";
 import type { SendInterceptor } from "@/lib/composer-send";
 import { formatClock } from "@/lib/format-time";
 import { setTranscriptView } from "@/lib/transcript-view";
+import { waitForUi } from "@/test/wait-for-ui";
 import { primeAside } from "./aside-bus";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import {
@@ -61,6 +63,8 @@ const h = vi.hoisted(() => ({
 	asidePanel: false,
 	/** The side question's request. */
 	sideFork: vi.fn(),
+	/** The draft's save, held open while a test needs one on its way. */
+	saveDraft: vi.fn(async () => ({ rev: 1, generation: 0 })),
 	answer: vi.fn(),
 	onHost: true,
 }));
@@ -109,9 +113,7 @@ vi.mock("@/lib/api/hooks/use-drafts-orpc", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/api/hooks/use-drafts-orpc")>()),
 	fetchServerDraft: async () => null,
 	useServerDraft: () => ({ data: null, isPending: false }),
-	useSaveDraft: () => ({
-		mutateAsync: vi.fn(async () => ({ rev: 1, generation: 0 })),
-	}),
+	useSaveDraft: () => ({ mutateAsync: h.saveDraft }),
 }));
 // The person's settings are saved to the API; here they stay in the browser's cache.
 vi.mock("@/lib/person-settings", async (importOriginal) => ({
@@ -1491,5 +1493,74 @@ describe("outside text never replaces the message box", () => {
 		expect(chips("composer-quote")).toEqual([FIRST]);
 		expect(chips("composer-file")).toEqual(["latency.txt"]);
 		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("Sending /btw with a quote but no question asks for one, and sends nothing to either agent", async () => {
+		h.asidePanel = true;
+		await open();
+		await askAsideOn(FIRST);
+		await send();
+		expect(q("composer-refusal")?.textContent).toBe(
+			"Type your question after /btw.",
+		);
+		expect(h.sideFork).not.toHaveBeenCalled();
+		expect(sendMessage).not.toHaveBeenCalled();
+		expect(words()).toBe("/btw");
+		expect(chips("composer-quote")).toEqual([FIRST]);
+	});
+
+	describe("while the draft's save holds the side question back", () => {
+		/** Sends `/btw` with a file while a save is on its way; returns what lets that save finish. */
+		const sendDuringSave = async () => {
+			let finish = () => {};
+			h.saveDraft.mockClear();
+			h.saveDraft.mockImplementationOnce(
+				() =>
+					new Promise((done) => {
+						finish = () => done({ rev: 1, generation: 0 });
+					}),
+			);
+			h.asidePanel = true;
+			await open();
+			await type("/btw why is it slow");
+			await addFile();
+			await waitForUi(() => expect(h.saveDraft).toHaveBeenCalled());
+			await send();
+			expect(h.sideFork).not.toHaveBeenCalled();
+			return async () => {
+				await act(async () => finish());
+				await waitForUi(() => expect(h.sideFork).toHaveBeenCalledOnce());
+				expect(h.sideFork.mock.calls[0]?.[0].text).toBe("why is it slow");
+				expect(q("composer-hint")?.textContent).toBe(
+					"Your files are still here. A side question can't take files.",
+				);
+			};
+		};
+
+		it("keeps what you typed and quoted after Send", async () => {
+			const land = await sendDuringSave();
+			await type(" on Mondays");
+			await addQuote(SECOND);
+			await land();
+			expect(words()).toBe("/btw why is it slow on Mondays");
+			expect(chips("composer-quote")).toEqual([SECOND]);
+			expect(chips("composer-file")).toEqual(["latency.txt"]);
+		});
+
+		it("leaves the focus where you moved it, and only the file in the box", async () => {
+			const land = await sendDuringSave();
+			const elsewhere = document.body.appendChild(
+				document.createElement("input"),
+			);
+			onTestFinished(() => elsewhere.remove());
+			await act(async () => elsewhere.focus());
+			await land();
+			await act(async () => {
+				await new Promise((done) => requestAnimationFrame(done));
+			});
+			expect(document.activeElement).toBe(elsewhere);
+			expect(words()).toBe("");
+			expect(chips("composer-file")).toEqual(["latency.txt"]);
+		});
 	});
 });

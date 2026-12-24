@@ -57,8 +57,8 @@ export function onPrimeAside(threadId: string, l: Primer): () => void {
 	};
 }
 
-/** `/btw <question>` from the composer, else null. */
+/** `/btw <question>` from the composer: "" with no question typed yet, null for any other text. */
 export function btwQuestion(text: string): string | null {
-	const m = /^\/btw\s+([\s\S]+)$/i.exec(text.trim());
-	return m?.[1]?.trim() || null;
+	const m = /^\/btw(?:\s+([\s\S]+))?$/i.exec(text.trim());
+	return m && (m[1] ?? "");
 }

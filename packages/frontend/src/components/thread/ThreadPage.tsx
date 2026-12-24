@@ -2282,6 +2282,10 @@ export function ThreadPage({ id }: { id: string }) {
 						onSend={(env, now) => {
 							// `/btw` asks aside: never into this transcript or its agent's context (sheet §2).
 							const btw = btwQuestion(env.text);
+							if (btw === "")
+								return Promise.reject(
+									new Error("Type your question after /btw."),
+								);
 							if (btw) {
 								if (!askAside(inv.id, btw, env.quotes))
 									return Promise.reject(

@@ -1366,8 +1366,8 @@ export function Composer({
 		setRefusal(why);
 	};
 
-	const clear = (sent: ComposerDoc, sentKeys: Set<string>) => {
-		// A deferred send that lands after more editing clears only the files it carried.
+	/** Whether the box still holds what was sent: a send that lands after more editing takes none of it. */
+	const stillHolds = (sent: ComposerDoc) => {
 		// A phone keyboard commits its word or a space as Send is tapped: that is still the sent text (#1193).
 		// Quotes and references compare whole: their chip text is only a first line.
 		const chipsOf = (d: ComposerDoc) => {
@@ -1379,12 +1379,16 @@ export function Composer({
 				parts.files.map((f) => f.key),
 			]);
 		};
-		if (
+		return (
 			sameDoc(docNow.current, sent) ||
 			(docText(docNow.current).trim() === docText(sent).trim() &&
 				chipsOf(docNow.current) === chipsOf(sent))
-		)
-			setContent(emptyDoc());
+		);
+	};
+
+	const clear = (sent: ComposerDoc, sentKeys: Set<string>) => {
+		// After more editing, only the files it carried go.
+		if (stillHolds(sent)) setContent(emptyDoc());
 		else
 			for (const key of Array.from(sentKeys)) {
 				const v = view();
@@ -1654,7 +1658,9 @@ export function Composer({
 				receipt.keepsFiles &&
 				parts.files.length
 			) {
-				setContent(filesOnly(docNow.current), true);
+				// The cursor returns to the box only if you never left it.
+				if (stillHolds(sentDocNow))
+					setContent(filesOnly(docNow.current), !!editorNow.current?.isFocused);
 				setRefusal(null);
 				setHint("Your files are still here. A side question can't take files.");
 			} else if (receipt.result === "sent") {
