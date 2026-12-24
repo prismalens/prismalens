@@ -90,14 +90,22 @@ export function runQueue(
 		threadId: string;
 		jobId: string;
 		signal: AbortSignal;
+		/** A cut message this run sends again; `opens` when the run asks the queue for it. */
+		again?: { id: string; opens: boolean };
 		compose?: ComposeContext;
 		onInterrupt: QueuePort["onInterrupt"];
 	},
 ): QueuePort {
-	const { threadId, jobId } = run;
+	const { threadId, jobId, again } = run;
 	let turnSeq: number | null = null;
+	let opens = !!again?.opens;
 	return {
 		async claim() {
+			if (opens && again) {
+				opens = false;
+				const cut = await queue.item(again.id);
+				if (cut?.state === "handed_over") return lineOf(cut, run.compose);
+			}
 			const item = await queue.claim(threadId, {
 				jobId,
 				// Before the first turn nothing runs, so a "next pause" item never opens the run.
@@ -113,13 +121,16 @@ export function runQueue(
 		},
 		async started(ids, turnId) {
 			turnSeq = turnId;
+			if (again && ids.includes(again.id))
+				await queue.handAgain(again.id, { jobId, turnSeq: turnId });
 			await queue.atTurn(ids, { jobId, turnSeq: turnId });
 		},
 		async ended(ids, end) {
 			// PrismaLens is closing: the next start finds the attempt open and decides.
 			if (isShutdown(run.signal)) return;
 			if (!end.sent) {
-				for (const id of ids) await queue.back(id);
+				// The agent may have read it in the turn that was cut, so it stays cut.
+				for (const id of ids) if (id !== again?.id) await queue.back(id);
 				return;
 			}
 			if (turnSeq === null) return;

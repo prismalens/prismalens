@@ -4,6 +4,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import {
+	LIVE_WORKFLOW_STATUSES,
 	type MessageHow,
 	type MessageMove,
 	type MessageOrigin,
@@ -282,34 +283,94 @@ export class ThreadQueue {
 	}
 
 	/**
-	 * The limit's resume hands the cut message over again: its open attempt ends and a new one starts,
-	 * together, so a second resume finds nothing. Null when nothing was cut.
+	 * A cut message goes to the agent again: what was open of it ends and a new attempt starts, together.
+	 * False when the queue doesn't hold it as handed over.
 	 */
-	async takeCut(
-		tx: Prisma.TransactionClient,
-		threadId: string,
-		jobId: string,
-	): Promise<QueueItem | null> {
-		const item = await this.cutByLimit(threadId, tx);
-		if (!item) return null;
-		await this.dropCut(tx, threadId);
-		await tx.queueAttempt.create({
-			data: { itemId: item.id, jobId, handedOverAt: clock.date() },
+	async handAgain(
+		itemId: string,
+		turn: { jobId: string; turnSeq: number },
+	): Promise<boolean> {
+		return this.prisma.$transaction(async (tx) => {
+			const item = await tx.queueItem.count({
+				where: { id: itemId, state: "handed_over" },
+			});
+			if (!item) return false;
+			await this.closeOpen(tx, { itemId });
+			await tx.queueAttempt.create({
+				data: { itemId, ...turn, handedOverAt: clock.date() },
+			});
+			return true;
 		});
-		return item;
 	}
 
 	/** A person's new message, a rewind or a limit nobody will resume: the cut message isn't sent again. */
 	async dropCut(tx: QueueTx, threadId: string): Promise<void> {
-		const now = clock.date();
-		await tx.queueAttempt.updateMany({
-			where: {
-				item: { investigationId: threadId },
-				endCause: LIMIT_CUT,
-				turnEndedAt: null,
-			},
-			data: { turnEndedAt: now, settledAt: now },
+		await this.closeOpen(tx, {
+			item: { investigationId: threadId },
+			endCause: LIMIT_CUT,
 		});
+	}
+
+	/** The thread, which runs nothing, starts something new: no cut of an earlier turn is open any more. */
+	async dropOpen(tx: QueueTx, threadId: string): Promise<void> {
+		await this.closeOpen(tx, { item: { investigationId: threadId } });
+	}
+
+	/** Start-up: a cut on an idle thread that no limit is left to resume is dropped. */
+	async dropStrayCuts(): Promise<void> {
+		const cut = await this.prisma.queueItem.findMany({
+			where: {
+				attempts: { some: { endCause: LIMIT_CUT, turnEndedAt: null } },
+				investigation: { status: { notIn: [...LIVE_WORKFLOW_STATUSES] } },
+			},
+			select: { investigationId: true },
+			distinct: ["investigationId"],
+		});
+		for (const { investigationId } of cut) {
+			const wake = await this.prisma.threadWake.findFirst({
+				where: { investigationId, kind: "limit" },
+				orderBy: { createdAt: "desc" },
+				select: { state: true },
+			});
+			// Skipped is Blocked or given up: Retry now still resumes it.
+			if (wake?.state !== "pending" && wake?.state !== "skipped")
+				await this.dropCut(this.prisma, investigationId);
+		}
+	}
+
+	/**
+	 * The last message a job handed over since `since`, and whether its turn is over; null when none
+	 * was. One given back doesn't count: it waits again.
+	 */
+	async lastHandOver(
+		jobId: string,
+		since: Date,
+	): Promise<{ item: QueueItem; overAt: Date | null } | null> {
+		const last = await this.prisma.queueAttempt.findFirst({
+			where: {
+				jobId,
+				handedOverAt: { gte: since },
+				item: { state: "handed_over" },
+			},
+			orderBy: [{ handedOverAt: "desc" }, { turnSeq: "desc" }],
+			include: { item: true },
+		});
+		if (!last) return null;
+		const cut = last.endCause === "failed" || last.endCause === LIMIT_CUT;
+		return { item: last.item, overAt: cut ? null : last.turnEndedAt };
+	}
+
+	/** Of these ids, the messages the queue still has to get to the agent, or has with it now. */
+	async holds(ids: string[]): Promise<Set<string>> {
+		const rows = await this.prisma.queueItem.findMany({
+			where: { id: { in: ids }, state: { in: ["waiting", "handed_over"] } },
+			select: { id: true },
+		});
+		return new Set(rows.map((r) => r.id));
+	}
+
+	async item(id: string): Promise<QueueItem | null> {
+		return this.prisma.queueItem.findUnique({ where: { id } });
 	}
 
 	/** Stores the end of one turn on the hand-overs it carried; a limit's cut leaves them open. */
@@ -465,6 +526,18 @@ export class ThreadQueue {
 			},
 		});
 		return count > 0;
+	}
+
+	/** Ends open attempts and keeps why they were cut. */
+	private async closeOpen(
+		tx: QueueTx,
+		which: Prisma.QueueAttemptWhereInput,
+	): Promise<void> {
+		const now = clock.date();
+		await tx.queueAttempt.updateMany({
+			where: { ...which, turnEndedAt: null },
+			data: { turnEndedAt: now, settledAt: now },
+		});
 	}
 
 	private async settleAttempts(

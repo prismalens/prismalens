@@ -64,13 +64,14 @@ import {
 	ScheduledRunSchema,
 	systemWritten,
 } from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
+import type { Prisma, QueueItem } from "@prismalens/database";
 import {
 	type AskResult,
 	classifyFailure,
 	commandOf,
 	type OutgoingMessage,
 	reapLiveHarnesses,
+	type SteerLine,
 } from "@prismalens/engine";
 import { missingInstance } from "../../core/harness/agent-instance.service.js";
 import { AgentSetupService } from "../../core/harness/agent-setup.service.js";
@@ -161,7 +162,7 @@ import {
 export const QUESTION_TIMEOUT_SETTING = "agents.questionTimeoutMinutes";
 
 import * as clock from "../../core/clock.js";
-import { runQueue } from "../queue/run-queue.js";
+import { lineOf, originOf, runQueue } from "../queue/run-queue.js";
 import { ThreadQueue } from "../queue/thread-queue.js";
 import {
 	type Containment,
@@ -260,6 +261,8 @@ export interface FollowUpSession {
 	>;
 	/** With `setAside`: the cut turn whose `turn_set_aside` marker commits with the admission. */
 	setAsideTurn?: string;
+	/** The queued message the text sends again. */
+	again?: string;
 	/** Deleted worktrees the person chose to make again. */
 	recreate?: NonNullable<InvestigationJobData["resume"]>["recreate"];
 }
@@ -483,6 +486,58 @@ export function recoveryPayload(
 					}
 				: {}),
 			restart,
+		},
+	};
+}
+
+/**
+ * A job that went on to messages of the queue, as a job for `next`: the one whose turn was cut, or
+ * the queue's next one once that turn had ended. Its pins stay, and its continuations count anew.
+ */
+export function jobFrom(
+	job: InvestigationJobData,
+	next: { cut: SteerLine } | { overAt: Date; origin: MessageOrigin },
+): InvestigationJobData {
+	const { fromQueue: _q, again: _a, resume: prev, ...rest } = job;
+	const kept = {
+		mode: "queue" as const,
+		...(prev?.to ? { to: prev.to } : {}),
+		...(prev?.handoff ? { handoff: true } : {}),
+		...(prev?.rewind ? { rewind: prev.rewind } : {}),
+		...(prev?.setAside ? { setAside: prev.setAside } : {}),
+		...(prev?.afterRestart ? { afterRestart: true } : {}),
+	};
+	if ("overAt" in next)
+		return {
+			...rest,
+			fromQueue: true,
+			resume: {
+				...kept,
+				text: "",
+				origin: next.origin,
+				// The turn before the cut stands as it ended.
+				restore: {
+					status: "completed",
+					completedAt: next.overAt.toISOString(),
+					error: null,
+				},
+			},
+		};
+	const { cut } = next;
+	return {
+		...rest,
+		resume: {
+			...kept,
+			text: cut.text,
+			...senderOf(cut),
+			...(cut.id ? { messageId: cut.id } : {}),
+			...(cut.attachments?.length ? { attachments: cut.attachments } : {}),
+			...(cut.context ? { context: cut.context } : {}),
+			restore: prev?.restore ?? {
+				status: "failed",
+				completedAt: null,
+				error: RESTART_REASON,
+			},
 		},
 	};
 }
@@ -1164,6 +1219,13 @@ export class DispatchService
 				`Could not settle asks left waiting at boot: ${(e as Error).message}`,
 			),
 		);
+		await this.queue
+			?.dropStrayCuts()
+			.catch((e) =>
+				this.logger.warn(
+					`Could not drop messages no limit resumes: ${(e as Error).message}`,
+				),
+			);
 		await this.markQueuedLeftWaiting().catch((e) =>
 			this.logger.warn(
 				`Could not settle messages left queued at boot: ${(e as Error).message}`,
@@ -1494,7 +1556,10 @@ export class DispatchService
 				orderBy: { seq: "asc" },
 				select: { event: true },
 			});
-			const open = queuedLeftWaiting(parseEventRows(events));
+			const left = queuedLeftWaiting(parseEventRows(events));
+			// The stored queue still sends what it holds.
+			const held = await this.queue?.holds(left.map((q) => q.messageId));
+			const open = left.filter((q) => !held?.has(q.messageId));
 			if (open.length === 0) continue;
 			let seq = (await this.investigationsService.lastEventSeq(id)) + 1;
 			const ts = clock.date().toISOString();
@@ -1832,6 +1897,7 @@ export class DispatchService
 				...(session.wakeId
 					? { wakeId: session.wakeId, messageId: session.wakeId }
 					: {}),
+				...(session.again ? { messageId: session.again } : {}),
 				...(session.delivers?.length ? { delivers: session.delivers } : {}),
 				...(session.cause ? { cause: session.cause } : {}),
 				...((await this.afterRestart(id, row.endReason))
@@ -1896,6 +1962,7 @@ export class DispatchService
 					},
 				});
 				if (count === 0) return false;
+				if (!session.again) await this.queue?.dropOpen(tx, id);
 				if (session.wakeId) {
 					const taken = await tx.threadWake.updateMany({
 						where: { id: session.wakeId, state: "pending" },
@@ -2617,14 +2684,50 @@ export class DispatchService
 		});
 		const job = await this.prisma.job.findUnique({
 			where: { investigationId: id },
-			select: { payload: true, claimedAt: true, priority: true },
+			select: { id: true, payload: true, claimedAt: true, priority: true },
 		});
 		if (!inv || !job) return null;
 		const parsed = InvestigationJobDataSchema.safeParse(safeJson(job.payload));
 		if (!parsed.success) return null;
-		const original = parsed.data;
+		const stored = parsed.data;
 		const turn = "answer" as const;
-		return { inv, job, original, turn };
+		const last = job.claimedAt
+			? await this.queue?.lastHandOver(job.id, job.claimedAt)
+			: null;
+		if (!last) return { inv, job, stored, original: stored, cut: null, turn };
+		if (last.overAt) {
+			const [next] = (await this.queue?.waiting(id)) ?? [];
+			const original = jobFrom(stored, {
+				overAt: last.overAt,
+				origin: next ? originOf(next) : { kind: "system" },
+			});
+			return { inv, job, stored, original, cut: null, turn };
+		}
+		const cut = last.item.id;
+		// The job already sends this one, with whatever went with it: a note, a draft.
+		const original =
+			stored.resume?.messageId === cut
+				? stored
+				: jobFrom(stored, { cut: await this.lineOfItem(last.item) });
+		return { inv, job, stored, original, cut, turn };
+	}
+
+	private lineOfItem(item: QueueItem): Promise<SteerLine> {
+		return lineOf(item, async (input, id) => this.composeContext?.(input, id));
+	}
+
+	/** The queued message a usage limit cut on this thread, as it goes again; null when none is. */
+	async cutByLimit(id: string): Promise<SteerLine | null> {
+		const item = await this.queue?.cutByLimit(id);
+		return item ? this.lineOfItem(item) : null;
+	}
+
+	/** Whether the thread's queue once held one of these messages. */
+	async cameFromQueue(ids: string[]): Promise<boolean> {
+		if (!ids.length) return false;
+		return (
+			(await this.prisma.queueItem.count({ where: { id: { in: ids } } })) > 0
+		);
 	}
 
 	/** A turn whose end the run had already recorded before the stop is not re-run (#981 OBJ-004). */
@@ -3061,7 +3164,7 @@ export class DispatchService
 		const found = await this.recoverable(id);
 		if (!found || found.inv.cutTurnId !== turnId)
 			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
-		const { inv, original, turn } = found;
+		const { inv, original, cut, turn } = found;
 		const plan = await this.planFollowUp(inv, original.resume?.to ?? {});
 		if (!plan) throw new FollowUpRefused("Pick an agent to continue in.");
 		// An agent that exited on its own ended its run, and the run's teardown ended its tree.
@@ -3113,9 +3216,11 @@ export class DispatchService
 					...kept,
 					text: CONTINUE_TEXT,
 					origin: { kind: "system" },
+					// Still that message's turn, so a limit met now finds it.
+					...(cut ? { messageId: cut } : {}),
 					...(restart ? { restart: { ...restart, toolRan: true } } : {}),
 				};
-			} else if (refused)
+			} else if (refused && !cut)
 				data.resume = await this.resendRefused(
 					id,
 					data.resume,
@@ -3124,7 +3229,7 @@ export class DispatchService
 				);
 		}
 		// The note quotes the message whose prompt the lapse ended, not the job's first one.
-		if (how.cause === "sign_in" && data.resume) {
+		if (how.cause === "sign_in" && data.resume && !cut) {
 			const refused = await this.refusedPrompt(id);
 			if (refused?.later)
 				data.resume = await this.resendRefused(
@@ -3470,8 +3575,15 @@ export class DispatchService
 		const found = await this.recoverable(id);
 		if (!found || found.inv.cutTurnId !== turnId)
 			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
+		const { stored, cut, original } = found;
+		// The job as it was: one that opened from the queue opens with the same message again.
+		const again = !cut
+			? original
+			: stored.fromQueue
+				? { ...stored, again: cut }
+				: stored;
 		const data = {
-			...found.original,
+			...again,
 			turn: { id: randomUUID(), retries: 0, from: turnId },
 		};
 		if (

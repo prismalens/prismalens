@@ -376,7 +376,7 @@ describe("a turn's end", () => {
 	}
 	const turns = async (itemId: string) =>
 		(await attempts(itemId)).map((a) => ({ jobId: a.jobId, endedAt: a.turnEndedAt }));
-	const takeCut = (t: string) => prisma.$transaction((tx) => queue.takeCut(tx, t, "job-cut"));
+	const handAgain = (itemId: string) => queue.handAgain(itemId, { jobId: "job-cut", turnSeq: 9 });
 	const open = { jobId: "job-cut", endedAt: null };
 	const closed = { jobId: "job-cut", endedAt: NOW };
 
@@ -390,15 +390,14 @@ describe("a turn's end", () => {
 		expect((await next(t))?.text).toBe("behind");
 	});
 
-	it("takes the cut item once, ending its attempt and starting another", async () => {
+	it("hands the cut item over again, ending its attempt and starting another", async () => {
 		const { t, cut } = await cutThread();
 
-		expect((await takeCut(t))?.id).toBe(cut.id);
+		expect(await handAgain(cut.id)).toBe(true);
 
 		expect(await turns(cut.id)).toEqual(expect.arrayContaining([closed, open]));
 		expect(await attempts(cut.id)).toHaveLength(2);
-		expect(await takeCut(t)).toBeNull();
-		expect(await attempts(cut.id)).toHaveLength(2);
+		expect(await queue.cutByLimit(t)).toBeNull();
 	});
 
 	it("drops the cut without a new attempt", async () => {
@@ -408,7 +407,6 @@ describe("a turn's end", () => {
 
 		expect(await turns(cut.id)).toEqual([closed]);
 		expect(await queue.cutByLimit(t)).toBeNull();
-		expect(await takeCut(t)).toBeNull();
 	});
 
 	it.each([

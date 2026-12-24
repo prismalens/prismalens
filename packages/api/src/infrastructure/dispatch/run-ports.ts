@@ -77,6 +77,7 @@ export interface RunPorts {
 		threadId: string;
 		jobId: string;
 		signal: AbortSignal;
+		again?: { id: string; opens: boolean };
 		onInterrupt: QueuePort["onInterrupt"];
 	}): QueuePort;
 	/** The run's agent has exited: its checkout lease goes (#1024). */

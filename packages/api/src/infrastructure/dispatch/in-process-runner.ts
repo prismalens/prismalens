@@ -84,10 +84,12 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 		const steer = createSteerChannel();
 		/** Stops the run's turn for a Send now, once the run listens (#1334). */
 		let interrupt: ((turnId: number) => boolean) | null = null;
+		const again = payload.again ?? payload.resume?.messageId;
 		const queue = ports.queue?.({
 			threadId: job.investigationId,
 			jobId: job.id,
 			signal: controller.signal,
+			...(again ? { again: { id: again, opens: !!payload.again } } : {}),
 			onInterrupt: (stop) => {
 				interrupt = stop;
 				return () => {

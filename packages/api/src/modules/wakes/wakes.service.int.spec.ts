@@ -45,6 +45,8 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 		onRunSettled: (fn: typeof listener) => {
 			listener = fn;
 		},
+		cutByLimit: vi.fn(async () => null),
+		cameFromQueue: vi.fn(async () => false),
 		resumeInvestigation: vi.fn(
 			async (id: string, { text }: OutgoingMessage, _mode: string, kind: string, _a: unknown, _to: unknown, _context: unknown, session: unknown) => {
 				if (refuse) throw refuse;
