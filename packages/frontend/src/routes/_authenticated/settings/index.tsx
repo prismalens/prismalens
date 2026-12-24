@@ -7,9 +7,9 @@ import { ChevronRight } from "lucide-react";
 import { useEffect } from "react";
 import {
 	FIRST_SETTINGS_TAB,
-	SETTINGS_NAV,
 	SettingsFrame,
 	settingsPageWord,
+	shownNav,
 } from "@/components/settings/SettingsFrame";
 import {
 	SettingsResults,
@@ -18,7 +18,12 @@ import {
 } from "@/components/settings/SettingsSearch";
 import { SETTINGS_PAGES } from "@/components/settings/settings-pages";
 import type { SettingsTab } from "@/components/settings/settings-sections";
+import {
+	useHiddenPages,
+	useOpenPage,
+} from "@/components/settings/use-hidden-pages";
 import { Pool, Row } from "@/components/shared/Row";
+import { Loading } from "@/components/shared/State";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { orpc } from "@/lib/api/orpc-client";
@@ -89,17 +94,20 @@ const SECTIONS: Record<SettingsTab, { title: string; intro?: string }> = {
 		intro:
 			"Counts that show which features get used. On unless you turn it off.",
 	},
+	previews: { title: "Previews" },
 	about: { title: "About" },
 };
 
 function SettingsPage() {
 	const {
-		tab: picked,
+		tab: asked,
 		agent,
 		add,
 	} = useSearch({
 		from: "/_authenticated/settings",
 	});
+	const open = useOpenPage(asked);
+	const picked = open === "waiting" ? asked : open;
 	const tab = picked ?? FIRST_SETTINGS_TAB;
 	const query = useSettingsQuery();
 	const phone = useMediaQuery(PHONE);
@@ -124,7 +132,11 @@ function SettingsPage() {
 			wide={tab === "usage"}
 		>
 			{/* Only the validated `true` opens Add project; the router's merge can keep a raw `add=0`. */}
-			<Page agent={agent} add={add === true} />
+			{open === "waiting" ? (
+				<Loading rows={3} />
+			) : (
+				<Page agent={agent} add={add === true} />
+			)}
 		</SettingsFrame>
 	);
 }
@@ -134,6 +146,7 @@ function SettingsPage() {
  * Settings door (Sidebar.tsx) returns a page here.
  */
 function SectionList({ query }: { query: string }) {
+	const hidden = useHiddenPages();
 	return (
 		<div
 			className="flex h-full flex-col bg-canvas"
@@ -151,35 +164,37 @@ function SectionList({ query }: { query: string }) {
 				) : (
 					<Pool>
 						{/* A group's other pages are rows of their own, as in the desktop list. */}
-						{SETTINGS_NAV.flatMap((s) => [
-							{ tab: s.tab, label: s.label, sub: false },
-							...(s.pages ?? [])
-								.filter((tab) => tab !== s.tab)
-								.map((tab) => ({
-									tab,
-									label: settingsPageWord(tab),
-									sub: true,
-								})),
-						]).map((e) => (
-							<Row
-								key={e.tab}
-								className="relative min-h-14"
-								label={
-									<Link
-										to="/settings"
-										search={{ tab: e.tab }}
-										className={cn(
-											"after:absolute after:inset-0",
-											e.sub && "pl-4",
-										)}
-										data-testid={`settings-section-${e.tab}`}
-									>
-										{e.label}
-									</Link>
-								}
-								trailing={<ChevronRight className="size-4 text-text-3" />}
-							/>
-						))}
+						{shownNav(hidden)
+							.flatMap((s) => [
+								{ tab: s.tab, label: s.label, sub: false },
+								...(s.pages ?? [])
+									.filter((tab) => tab !== s.tab)
+									.map((tab) => ({
+										tab,
+										label: settingsPageWord(tab),
+										sub: true,
+									})),
+							])
+							.map((e) => (
+								<Row
+									key={e.tab}
+									className="relative min-h-14"
+									label={
+										<Link
+											to="/settings"
+											search={{ tab: e.tab }}
+											className={cn(
+												"after:absolute after:inset-0",
+												e.sub && "pl-4",
+											)}
+											data-testid={`settings-section-${e.tab}`}
+										>
+											{e.label}
+										</Link>
+									}
+									trailing={<ChevronRight className="size-4 text-text-3" />}
+								/>
+							))}
 					</Pool>
 				)}
 			</nav>

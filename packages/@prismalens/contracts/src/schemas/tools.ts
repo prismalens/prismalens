@@ -5,6 +5,7 @@
  * The one registry of PrismaLens's own `pl_*` tools (#1125): the MCP server reads the name,
  * title and description, the gateway the access level, and the UI every label and kind.
  */
+import type { PreviewId } from "@prismalens/config/previews";
 import { ARTIFACT_HTML_CHARS, plToolName } from "./investigation-values.js";
 import {
 	humanizeTool,
@@ -57,6 +58,8 @@ export interface ToolDef<N extends string = string> {
 	label: { step: string; ask?: string; running?: string; done?: string };
 	/** How it counts in a turn's summary: one, many, verb. A tool without one counts as a lookup. */
 	tally?: readonly [one: string, many: string, verb: string];
+	/** The preview it belongs to: while that is off no agent is offered it, and a call is refused. */
+	preview?: PreviewId;
 }
 
 /** Keeps each entry's name a literal, so `PlToolName` is the closed set of names. */
