@@ -76,6 +76,13 @@ const rowsInDom = (page: Page) =>
  * as a chip when it mounts, the way a quote sent from another thread arrives (#1195).
  */
 async function holdKeylessQuote(page: Page, id: string, text: string) {
+	// The box takes a held quote as it opens: this page's must be open first, or it takes the reload's.
+	await expect(
+		page
+			.getByTestId("composer-input")
+			.or(page.getByTestId("composer-stand-in"))
+			.first(),
+	).toBeAttached({ timeout: 30_000 });
 	await page.evaluate(
 		([threadId, quoted]) => {
 			const chip = {

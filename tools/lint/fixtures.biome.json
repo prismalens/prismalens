@@ -5,6 +5,10 @@
 	"linter": { "rules": { "preset": "none" } },
 	"plugins": [
 		{
+			"path": "./no-bare-program.grit",
+			"includes": ["**/fixtures/bare-program.ts"]
+		},
+		{
 			"path": "./no-bare-file-move.grit",
 			"includes": ["**/fixtures/bare-file-move.ts"]
 		},

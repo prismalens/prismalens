@@ -11,6 +11,11 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import {
+	notOnPath,
+	pathOf,
+	programOnPath,
+} from "@prismalens/agent-host/path-lookup";
 import { homeTree } from "@prismalens/config";
 import { rmSync } from "@prismalens/config/held-files";
 import { copyIndexSync } from "../../core/harness/copy-index.js";
@@ -25,8 +30,13 @@ export function readGit(
 	opts: { cwd: string; env: NodeJS.ProcessEnv; input?: string },
 ): Promise<string> {
 	return new Promise((resolve, reject) => {
+		const git = programOnPath("git", pathOf(opts.env));
+		if (!git) {
+			reject(notOnPath("git"));
+			return;
+		}
 		const child = execFile(
-			"git",
+			git,
 			args,
 			{
 				cwd: opts.cwd,

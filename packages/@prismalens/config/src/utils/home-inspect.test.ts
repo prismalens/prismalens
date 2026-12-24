@@ -73,3 +73,12 @@ it("cleanHome inspect returns the bytes of the caches, old tmp files, excess bac
 	// cache 11+13, tmp 17, OS temp 19, backups 21+22, run config 29
 	expect(bytes).toBe(132);
 });
+
+it("cleanHome inspect counts the files a thread's agent made without a repository only once the thread is deleted", async () => {
+	put(join(home, "state", "runs", "one", "unmapped", "plan.md"), 31, 30);
+	const before = files();
+
+	expect(await cleanHome(home, "inspect", async () => "settled")).toBe(0);
+	expect(await cleanHome(home, "inspect", async () => "missing")).toBe(31);
+	expect(files()).toEqual(before);
+});

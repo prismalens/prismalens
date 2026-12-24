@@ -41,6 +41,7 @@ import {
 } from "@prismalens/contracts";
 import { HANDOFF_TRANSCRIPT_PATH } from "@prismalens/engine";
 import { folderBytes } from "../../modules/run-workspaces/disk-usage.js";
+import * as clock from "../clock.js";
 
 const logger = new Logger("RunWorktree");
 
@@ -272,8 +273,21 @@ function mustStay(dir: string): boolean {
 	}
 }
 
+const SCRATCH = "unmapped";
+
+/** The folder a thread with no repository works in, `state/runs/<run>/unmapped`, names its run by its parent. */
+function scratchRunOf(dir: string): string | null {
+	const run = dirname(resolve(dir));
+	return basename(dir) === SCRATCH &&
+		dirname(run) === resolve(homeTree.stateRuns())
+		? basename(run)
+		: null;
+}
+
 /** `pl-<run>` directly in a location, else the `pl-<run>` a multi-repo folder sits in: a location or a repo may be named `pl-*` too. */
 export function runIdOf(dir: string): string | null {
+	const scratch = scratchRunOf(dir);
+	if (scratch) return scratch;
 	const roots = worktreeRoots();
 	if (roots.includes(resolve(dir))) return null;
 	// A repository keeps its place in the project, so it may sit several folders down.
@@ -317,6 +331,7 @@ function toRemoval(r: RemovalRecord, reason?: string): WorkspaceRemoval {
 		reason: reason ?? r.reason,
 		at: r.at,
 		teardown: r.teardown ?? null,
+		...(r.branch !== undefined ? { branch: r.branch } : {}),
 	};
 }
 
@@ -463,7 +478,7 @@ export async function releaseWorktreesIn(
 	if (isWorkspace(dir)) kept = !(await releaseWorktree(dir, onlyLock, unasked));
 	// Never followed: deleting through a link would take the target's checkouts.
 	else if (lstatSync(dir).isSymbolicLink()) kept = true;
-	else if (isPlainClone(dir)) kept = await keptClone(dir);
+	else if (isPlainClone(dir)) kept = mustStay(dir) || (await keptClone(dir));
 	else {
 		const all = checkoutsIn(dir);
 		const own = all.filter(isWorkspace);
@@ -494,18 +509,48 @@ function checkoutsIn(dir: string, depth = 0): string[] {
 	});
 }
 
-/** Something in a thread's folder that deleting the folder must not take: any file but PrismaLens's own. */
-function holdsWork(dir: string, depth = 0): boolean {
+/**
+ * Something in a thread's folder that deleting the folder must not take: any file but PrismaLens's
+ * own. It writes no sidecar in a scratch folder, so none there is its own.
+ */
+function holdsWork(
+	dir: string,
+	depth = 0,
+	scratch = scratchRunOf(dir) !== null,
+): boolean {
 	if (depth > NESTED_MAX) return true;
 	return readdirSync(dir, { withFileTypes: true }).some((entry) => {
 		const child = join(dir, entry.name);
 		if (mustStay(child)) return true;
-		if (!entry.isDirectory())
-			return !/\.workspace\.json(\.tmp)?$/.test(entry.name);
+		if (!entry.isDirectory()) return scratch || !isOwnSidecar(child);
 		if (depth === 0 && entry.name === dirname(HANDOFF_TRANSCRIPT_PATH))
 			return !isOwnHandoff(child);
-		return holdsWork(child, depth + 1);
+		return holdsWork(child, depth + 1, scratch);
 	});
+}
+
+/** `holdsWork`, where a folder that cannot be read may hold some. */
+export function mayHoldWork(dir: string): boolean {
+	try {
+		return holdsWork(dir);
+	} catch {
+		return true;
+	}
+}
+
+/** Judged by its content: an agent may name a file of its own `*.workspace.json`. */
+function isOwnSidecar(path: string): boolean {
+	if (!/\.workspace\.json(\.tmp)?$/.test(path)) return false;
+	try {
+		const side = JSON.parse(readFileSync(path, "utf8"));
+		return (
+			typeof side?.id === "string" &&
+			typeof side.createdAt === "string" &&
+			["worktree", "clone"].includes(side.method)
+		);
+	} catch {
+		return false;
+	}
 }
 
 function isOwnHandoff(dir: string): boolean {
@@ -657,12 +702,45 @@ async function sweepAll(opts: SweepOptions): Promise<string[]> {
 	return gone;
 }
 
+/** `loose`: no workspace is left in it, so no retention rule is the reason it stays. */
+export type KeptFolder = WorkspaceInfo & { loose?: true };
+
+/** A thread's own folder with no workspace of PrismaLens's left in it, kept for what else it holds. */
+function looseFolder(dir: string): KeptFolder[] {
+	try {
+		const since = lstatSync(dir).mtime.toISOString();
+		if (isWorkspace(dir) || !mayHoldWork(dir)) return [];
+		return [
+			{
+				id: basename(dir),
+				dir,
+				method: "worktree",
+				createdAt: since,
+				keptAt: since,
+				loose: true,
+			},
+		];
+	} catch {
+		return [];
+	}
+}
+
+function stateRunIds(): string[] {
+	const state = homeTree.stateRuns();
+	try {
+		return existsSync(state) ? readdirSync(state) : [];
+	} catch (e) {
+		logger.warn(`Could not list the threads' scratch folders in ${state}`, e);
+		return [];
+	}
+}
+
 /**
  * Every kept workspace under every location, single or inside a multi-repo run's folder;
- * with `any`, also those a guard kept without starting their kept clock.
+ * with `any`, also those a guard kept without starting their kept clock, and loose files' folders.
  */
-export function keptWorkspaces(runId?: string, any = false): WorkspaceInfo[] {
-	const out: WorkspaceInfo[] = [];
+export function keptWorkspaces(runId?: string, any = false): KeptFolder[] {
+	const out: KeptFolder[] = [];
 	const take = (dir: string) => {
 		const info = workspaceInfo(dir);
 		if (info && (any || info.keptAt)) out.push(info);
@@ -683,12 +761,17 @@ export function keptWorkspaces(runId?: string, any = false): WorkspaceInfo[] {
 					if (inner.isDirectory() || inner.isSymbolicLink())
 						take(join(dir, inner.name));
 			} else {
+				const before = out.length;
 				for (const inner of readdirSync(dir, { withFileTypes: true }))
 					if (inner.isSymbolicLink()) take(join(dir, inner.name));
 				for (const path of checkoutsIn(dir)) take(path);
+				if (any && out.length === before) out.push(...looseFolder(dir));
 			}
 		}
 	}
+	if (any)
+		for (const id of runId ? [runId] : stateRunIds())
+			out.push(...looseFolder(join(homeTree.stateRuns(id), SCRATCH)));
 	return out;
 }
 
@@ -794,12 +877,63 @@ export async function cleanOrphanWorktrees(
 	return { bytes, skipped };
 }
 
+/**
+ * A checkout the person's own Remove must not take along, at any depth. A link goes, never its
+ * target; a clone directly in the folder goes too, unless a worktree hangs off it or sits in it.
+ */
+function holdsCheckout(dir: string, depth = 0): boolean {
+	return readdirSync(dir, { withFileTypes: true }).some((entry) => {
+		const child = join(dir, entry.name);
+		if (entry.isSymbolicLink()) return isWorkspace(child);
+		if (!entry.isDirectory()) return false;
+		if (isWorkspace(child)) return true;
+		if (depth > 0 && existsSync(join(child, ".git"))) return true;
+		return isPlainClone(child)
+			? mustStay(child)
+			: holdsCheckout(child, depth + 1);
+	});
+}
+
+/** Why the person's own Remove leaves a folder of loose files alone, or null. */
+function looseGuard(dir: string): RemovalRecord["reason"] | null {
+	const guard = protectedBy(dir, LOCK_PREFIX);
+	if (guard && guard !== "nested-checkout") return guard;
+	return holdsCheckout(dir) ? "nested-checkout" : null;
+}
+
+function removeLooseFolder(
+	runId: string,
+	dir: string,
+): { removed: boolean; reason: string } {
+	if (!existsSync(dir)) return { removed: false, reason: "gone" };
+	let removed = true;
+	try {
+		const guard = looseGuard(dir);
+		if (guard) return { removed: false, reason: guard };
+		rmSync(dir, { recursive: true, force: true });
+	} catch (e) {
+		removed = false;
+		logger.warn(`Could not remove the run folder ${dir}`, e);
+	}
+	const reason = removed ? "removed-by-user" : "remove-failed";
+	const at = clock.date().toISOString();
+	source.record([
+		toRemoval({ id: runId, dir, removed, reason: "remove-failed", at }, reason),
+	]);
+	return { removed, reason };
+}
+
 /** The user's own Remove on the run page: changes and all; the other guards still hold. */
 export async function removeKeptWorkspace(
 	dir: string,
 ): Promise<{ removed: boolean; reason: string }> {
 	const run = runIdOf(dir);
 	if (run && runs.has(run)) return { removed: false, reason: "live" };
+	if (
+		run &&
+		(scratchRunOf(dir) || (runDirOf(dir) === resolve(dir) && !isWorkspace(dir)))
+	)
+		return removeLooseFolder(run, dir);
 	// Marked before the first await: a turn that starts meanwhile waits for the removal.
 	const r = await whileRemoving(
 		dir,

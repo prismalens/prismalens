@@ -2,10 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { createRequire } from "node:module";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ resolveOnPath: vi.fn(() => null as string | null) }));
-vi.mock("@prismalens/config/harness-selection", () => ({
+vi.mock("@prismalens/config/harness-selection", async (original) => ({
+	...(await original<typeof import("@prismalens/config/harness-selection")>()),
 	resolveOnPath: mocks.resolveOnPath,
 }));
 
@@ -13,7 +15,7 @@ const { escapeBatchArgument, escapeBatchCommand, windowsSpawnPlan } = await impo
 	"./windows-spawn.js"
 );
 
-const COMSPEC = process.env.ComSpec ?? "cmd.exe";
+const CMD = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
 const CMD_FLAGS = ["/d", "/e:on", "/v:off", "/s", "/c"];
 const LINE_BREAK_MESSAGE =
 	"The command and its arguments cannot contain line breaks when executed through cmd.exe";
@@ -27,16 +29,25 @@ describe("windowsSpawnPlan (#634 — npm .cmd/.bat shims can't execve on Windows
 	it("re-plans a .cmd command through cmd.exe with verbatim args", () => {
 		const plan = windowsSpawnPlan("opencode.cmd", ["acp", "--pure"], "win32");
 		expect(plan).toEqual({
-			command: COMSPEC,
+			command: CMD,
 			args: [...CMD_FLAGS, '""opencode.cmd" "acp" "--pure""'],
 			options: { windowsVerbatimArguments: true },
 		});
 	});
 
+	it("runs a shim with Windows' own cmd.exe, whatever ComSpec names", () => {
+		vi.stubEnv("ComSpec", "C:\\tools\\othershell.exe");
+		try {
+			expect(windowsSpawnPlan("npm.cmd", [], "win32").command).toBe(CMD);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
 	it("re-plans a .bat command the same way, case-insensitively", () => {
 		const plan = windowsSpawnPlan("Foo.BAT", [], "win32");
 		expect(plan).toEqual({
-			command: COMSPEC,
+			command: CMD,
 			args: [...CMD_FLAGS, '""Foo.BAT""'],
 			options: { windowsVerbatimArguments: true },
 		});
@@ -46,7 +57,7 @@ describe("windowsSpawnPlan (#634 — npm .cmd/.bat shims can't execve on Windows
 		mocks.resolveOnPath.mockReturnValue("C:\\npm\\opencode.cmd");
 		const plan = windowsSpawnPlan("opencode", ["acp"], "win32");
 		expect(plan).toEqual({
-			command: COMSPEC,
+			command: CMD,
 			args: [...CMD_FLAGS, '""C:\\npm\\opencode.cmd" "acp""'],
 			options: { windowsVerbatimArguments: true },
 		});
