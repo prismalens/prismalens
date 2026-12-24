@@ -28,6 +28,15 @@ const ModelEntrySchema = /* @__PURE__ */ lazySchema(() =>
 		training: z.boolean().optional(),
 		/** Its maker's models.dev id (`modelMaker`). */
 		maker: z.string().min(1).optional(),
+		/** USD per million tokens on the catalogue's source and date; the Usage estimate's fallback. */
+		price: z
+			.object({
+				input: z.number().nonnegative(),
+				output: z.number().nonnegative(),
+				cacheRead: z.number().nonnegative().optional(),
+				cacheWrite: z.number().nonnegative().optional(),
+			})
+			.optional(),
 	}),
 );
 export type ModelEntry = z.infer<typeof ModelEntrySchema>;
