@@ -2618,13 +2618,18 @@ export class DispatchService
 					),
 				)
 			: (boot.activity.get(id) ?? boot.now);
+		// No prompt went out: nothing took effect and the message is on no event yet, so the turn runs
+		// again as it was. A note would hold the person's words only as a quote.
+		const unsent = !prior && !(await this.promptSent(id));
+		const retries = original.turn?.retries ?? 0;
+		const attempt = (unsent ? retries : (prior?.attempt ?? 0)) + 1;
 		// An interrupted switch still goes to the agent its job chose (#1168).
 		const plan = await this.planFollowUp(inv, original.resume?.to ?? {});
 		const reason = notResumedReason({
 			enabled: boot.enabled,
 			now: boot.now,
 			lastActivityAt,
-			attempt: (prior?.attempt ?? 0) + 1,
+			attempt,
 			bootLoop: boot.bootLoop,
 			contained: boot.contained.get(id) ?? true,
 			agent: agentLabel(plan?.harness ?? inv.harness),
@@ -2635,20 +2640,29 @@ export class DispatchService
 					: null,
 		});
 		if (reason || !plan) return reason ?? "it names no agent to resume in.";
-		const data = recoveryPayload(
-			original,
-			plan,
-			{
-				attempt: (prior?.attempt ?? 0) + 1,
-				// A crash's last heartbeat can be a minute early; the run's own last event bounds the stop (#981).
-				stoppedAt: new Date(
-					Math.max(boot.stoppedAt.getTime(), lastActivityAt.getTime()),
-				).toISOString(),
-				lastActivityAt: lastActivityAt.toISOString(),
-				by: "auto",
-			},
-			await this.ownSession(id),
-		);
+		const data: InvestigationJobData = unsent
+			? {
+					...original,
+					turn: {
+						...original.turn,
+						id: turnIdOf(job.payload, id),
+						retries: attempt,
+					},
+				}
+			: recoveryPayload(
+					original,
+					plan,
+					{
+						attempt,
+						// A crash's last heartbeat can be a minute early; the run's own last event bounds the stop (#981).
+						stoppedAt: new Date(
+							Math.max(boot.stoppedAt.getTime(), lastActivityAt.getTime()),
+						).toISOString(),
+						lastActivityAt: lastActivityAt.toISOString(),
+						by: "auto",
+					},
+					await this.ownSession(id),
+				);
 		const admitted = await this.rearm(id, turn, data, boot.now, "live");
 		if (!admitted) return "it changed while PrismaLens was starting.";
 		boot.keep.add(id);
@@ -3077,6 +3091,20 @@ export class DispatchService
 			(stored === "sign_in" && !(await this.promptSent(id)))
 		)
 			return this.rerunCut(id, turnId);
+		if ((stored ?? "restart") === "restart" && !(await this.promptSent(id))) {
+			const found = await this.recoverable(id);
+			// A cut recovery keeps its note: its message is on the turn it continues.
+			if (found && !found.original.resume?.restart) {
+				await this.requireGone(
+					id,
+					found.inv,
+					agentLabel(found.inv.harness),
+					"Resume",
+					true,
+				);
+				return this.rerunCut(id, turnId);
+			}
+		}
 		// A refused job's own first message, with no tool run, runs again as it was (#1334 L3-03).
 		// A thread's first message so reruns in a new session, never the saved one: that holds
 		// only the refusal, and a refusal is answered with a context reset.
@@ -3112,7 +3140,12 @@ export class DispatchService
 		]);
 		// Lost events may include its turn_input: a warned continuation is safe, a bare resend may repeat it.
 		if (!job?.claimedAt || inv?.eventsLost) return true;
+		// The body is stored before the prompt goes out; a kill may lose the event that follows it.
+		const bodies = await this.prisma.turnInput.count({
+			where: { investigationId: id, createdAt: { gte: job.claimedAt } },
+		});
 		return (
+			bodies > 0 ||
 			(await this.prisma.investigationEvent.count({
 				where: {
 					investigationId: id,
