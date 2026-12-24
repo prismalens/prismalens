@@ -6,14 +6,11 @@
       - text: /You, \d+:\d+, delivered at the next pause/
       - paragraph: Restore the index and run the tests.
     - listitem:
-      - button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+ · Ran 2 commands · Edited 1 file \+\d+ −3/
+      - button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+ · edited list\.ts, ran 2 commands/
     - listitem:
       - paragraph: /The index is back and all \d+ tests pass\./
     - listitem:
       - button "Copy"
-    - listitem:
-      - button "Changed 1 file"
-      - text: /\+\d+ −3 Tests passed/
 - text: Finished turn, opened by hand
 - log:
   - list:
@@ -21,12 +18,13 @@
       - text: /You, \d+:\d+, delivered at the next pause/
       - paragraph: Restore the index and run the tests.
     - listitem:
-      - button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+ · Ran 2 commands · Edited 1 file \+\d+ −3/ [expanded]
+      - button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+ · edited list\.ts, ran 2 commands/ [expanded]
     - listitem:
       - list:
-        - listitem: /Thought for \d+[hmsp]+/
         - listitem:
-          - button "Edited 1 file, ran 2 commands"
+          - list:
+            - listitem:
+              - button "Edited list.ts, ran 2 commands"
     - listitem:
       - paragraph: /The index is back and all \d+ tests pass\./
     - listitem:
@@ -37,27 +35,27 @@
 - text: "/\\d+ work rows: the middle folds/"
 - log:
   - list:
-    - listitem: Ran 2 commands (pass 1)
-    - listitem: /Thought for \d+[hmsp]+/
-    - listitem: Ran 2 commands (pass 2)
     - listitem:
-      - button /Folded \d+ rows, \d+ steps/
-    - listitem: /Thought for \d+[hmsp]+/
-    - listitem: /Ran 2 commands \(pass \d+\)/
-    - listitem: /Thought for \d+[hmsp]+/
+      - list:
+        - listitem:
+          - button /Ran 2 commands \(pass 1\), Ran 2 commands \(pass 2\), Ran 2 commands \(pass 3\), Ran 2 commands \(pass 4\), Ran 2 commands \(pass 5\), Ran 2 commands \(pass 6\), Ran 2 commands \(pass 7\), Ran 2 commands \(pass 8\), Ran 2 commands \(pass 9\), Ran 2 commands \(pass \d+\)/
+    - listitem:
+      - button /\d+ rows/
 - text: A turn the page sent folded
 - list:
   - listitem:
-    - 'button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+, \d+ steps PrismaLens: watched 1 PR/'
+    - 'button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+ · edited list\.ts PrismaLens: watched 1 PR/'
 - text: With failed steps
 - list:
   - listitem:
-    - 'button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+, \d+ steps PrismaLens: watched 1 PR 2 failed/'
+    - 'button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+ · edited list\.ts PrismaLens: watched 1 PR 2 failed/':
+      - text: ""
+      - img "2 failed"
 - text: "Opening: reading the turn"
 - list:
   - listitem:
-    - 'button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+, \d+ steps PrismaLens: watched 1 PR/ [disabled]'
+    - 'button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+ · edited list\.ts PrismaLens: watched 1 PR/'
 - text: "The read failed: Retry"
 - list:
   - listitem:
-    - 'button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+, \d+ steps PrismaLens: watched 1 PR Couldn''t load\. Retry/'
+    - 'button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+ · edited list\.ts PrismaLens: watched 1 PR Couldn''t load\. Retry/'

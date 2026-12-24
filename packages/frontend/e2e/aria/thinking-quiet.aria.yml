@@ -1,4 +1,8 @@
 - text: /Quiet for [\d,.]+[bkmBKM]+/
 - log:
   - list:
-    - listitem: /Quiet for [\d,.]+[bkmBKM]+ \d+[hmsp]+/
+    - listitem:
+      - list:
+        - listitem:
+          - button "Working, quiet" [disabled]
+          - text: /[\d,.]+[bkmBKM]+ \d+[hmsp]+/
