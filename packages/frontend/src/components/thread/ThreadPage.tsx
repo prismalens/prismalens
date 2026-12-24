@@ -2511,6 +2511,10 @@ ${about}`
 												events={run.events}
 												live={run.isActive}
 												onAskMain={askMain}
+												cwd={workspace?.cwd}
+												links={links}
+												onOpenSubagent={openSubagent}
+												fullFor={jumps.fullFor}
 											/>
 										) : (
 											viewedPr && (

@@ -152,14 +152,19 @@ export function deriveSubagents(
 	);
 }
 
-/** One sub-agent's own words and tool steps, and those of the helpers it started. */
+/** One sub-agent's record as a thread's own: its steps in no lane, each helper it started in that helper's. */
 export function subagentEvents(
 	events: readonly CanonicalEvent[],
 	sessionId: string,
 ): CanonicalEvent[] {
-	return events.filter(
-		(e) =>
-			(e.kind === "agent_step" || e.kind === "tool_result") &&
-			laneOf(e).includes(sessionId),
-	);
+	return events.flatMap((e) => {
+		if (
+			e.kind !== "agent_step" &&
+			e.kind !== "tool_result" &&
+			e.kind !== "subagent"
+		)
+			return [];
+		const at = e.path.indexOf(sessionId);
+		return at < 0 ? [] : [{ ...e, path: e.path.slice(at + 1) }];
+	});
 }

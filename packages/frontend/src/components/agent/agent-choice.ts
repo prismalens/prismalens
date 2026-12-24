@@ -35,6 +35,15 @@ export function useAgentChoice() {
 	const sData = settingsQuery.data;
 	const isLoading = harnessesQuery.isLoading || settingsQuery.isLoading;
 	const isError = harnessesQuery.isError;
+	// What never loaded; a failed refresh keeps the answer it had.
+	const failed =
+		harnessesQuery.isError && !hData
+			? "Agents"
+			: settingsQuery.isError && !sData
+				? "Agent settings"
+				: null;
+	const reload =
+		failed === "Agents" ? harnessesQuery.refetch : settingsQuery.refetch;
 	// One object per data change, so the pickers that read it can memoise (#1101 cat 1.8).
 	return useMemo(() => {
 		const harnesses = hData?.harnesses ?? [];
@@ -60,8 +69,10 @@ export function useAgentChoice() {
 			modelOrder: sData?.modelOrder ?? {},
 			isLoading: isLoading,
 			isError: isError,
+			failed,
+			reload,
 		};
-	}, [hData, sData, isLoading, isError]);
+	}, [hData, sData, isLoading, isError, failed, reload]);
 }
 
 type Axes = ReturnType<typeof useAgentChoice>["axes"];

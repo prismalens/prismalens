@@ -18,14 +18,23 @@ import { pickerList } from "@/components/kit/Picker";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AgentControl } from "./AgentControl";
 
-const h = vi.hoisted(() => ({ harnesses: [] as unknown[] }));
+const h = vi.hoisted(() => ({
+	harnesses: [] as unknown[],
+	failed: false,
+	reload: vi.fn(),
+	check: {} as object,
+	list: vi.fn(),
+}));
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/lib/api/hooks", () => ({
-	useHarnesses: () => ({ data: { harnesses: h.harnesses }, isLoading: false }),
+	useHarnesses: () =>
+		h.failed
+			? { data: undefined, isLoading: false, isError: true, refetch: h.reload }
+			: { data: { harnesses: h.harnesses }, isLoading: false },
 	useHarnessSettings: () => ({ data: {}, isLoading: false }),
 	useUpdateHarnessSettings: () => ({ mutate: vi.fn(), isPending: false }),
-	useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
+	useCheckHarness: () => ({ mutate: h.list, isPending: false, ...h.check }),
 }));
 
 (
@@ -87,6 +96,10 @@ beforeAll(async () =>
 );
 beforeEach(() => {
 	h.harnesses = [claude, codex];
+	h.failed = false;
+	h.check = {};
+	h.reload.mockClear();
+	h.list.mockClear();
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
@@ -437,5 +450,80 @@ describe("the dialog", () => {
 		await draw({ harness: codex });
 		await press("agent-picker");
 		expect(rail()).toEqual(order);
+	});
+});
+
+describe("a list that did not load", () => {
+	const row = (id: string) =>
+		q(id)?.closest<HTMLElement>("[cmdk-item]") ?? q(id);
+
+	it("says the agents did not load, keeps the last model's name, and asks again on a press", async () => {
+		localStorage.setItem(
+			"pl.modelChip",
+			JSON.stringify({ last: { agent: "claude-code", name: "Nova" } }),
+		);
+		h.failed = true;
+		await draw({ harness: undefined, model: "", known: "default" });
+		expect(q("agent-picker")?.getAttribute("aria-label")).toBe("Model: Nova");
+		await press("agent-picker");
+		expect(row("agents-reload")?.textContent).toBe(
+			"Agents did not load. Retry",
+		);
+		await act(async () => row("agents-reload")?.click());
+		expect(h.reload).toHaveBeenCalledTimes(1);
+		localStorage.clear();
+	});
+
+	const bare = {
+		...codex,
+		checked: null,
+		models: { source: "harness", asOf: "", entries: [] },
+	} as unknown as HarnessStatus;
+
+	it.each([
+		[
+			"the check itself failed",
+			bare,
+			{
+				isError: true,
+				error: new Error("Codex did not start"),
+				variables: { id: "codex" },
+			},
+			"Codex did not start",
+		],
+		[
+			"the agent answered with no list",
+			{ ...bare, checked: { outcome: "failed", detail: "exited at once" } },
+			{},
+			"Codex: exited at once",
+		],
+	])(
+		"List its models says it failed and why, and can be tried again, when %s",
+		async (_n, agent, check, why) => {
+			h.harnesses = [claude, agent];
+			h.check = check;
+			await draw({ harness: agent as HarnessStatus, model: "" });
+			await press("agent-picker");
+			expect(row("model-pending")?.textContent).toContain(
+				"Last try failed. Retry",
+			);
+			expect(
+				row("model-pending")?.querySelector(`[aria-label="${why}"]`)?.tagName,
+			).toBe("svg");
+			await act(async () => row("model-pending")?.click());
+			expect(h.list.mock.calls).toEqual([[{ id: "codex" }]]);
+		},
+	);
+
+	it("still reads List its models for an agent whose check another one failed", async () => {
+		h.harnesses = [claude, bare];
+		h.check = {
+			isError: true,
+			error: new Error("Claude Code did not start"),
+			variables: { id: "claude-code" },
+		};
+		await draw({ harness: bare, model: "" });
+		await press("agent-picker");
+		expect(row("model-pending")?.textContent).toBe("List its models");
 	});
 });
