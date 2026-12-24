@@ -1127,6 +1127,9 @@ export class HarnessService implements OnApplicationBootstrap {
 					probeEnv(),
 				);
 		}
+		// The version decides how a level is held, so a kept check's reading goes with the launch.
+		if (launch?.source === "own")
+			launch.version ??= (!launch.adapter && checked?.version) || null;
 		const { rating } = launchVerdict(
 			id,
 			runtime.launch,
