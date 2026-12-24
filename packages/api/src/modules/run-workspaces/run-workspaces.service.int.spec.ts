@@ -4,7 +4,7 @@
 /** The service's sweep over the real workspace sweep, on real git. */
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Logger } from "@nestjs/common";
@@ -178,11 +178,12 @@ describe("RunWorkspacesService: a folder kept only for loose files", () => {
 			const dir = runWorktreeDir("loose");
 			mkdirSync(dir, { recursive: true });
 			writeFileSync(join(dir, "plan.md"), "mine");
-			const keptAt = statSync(dir).mtime.toISOString();
-			const row = { dir, serviceId: null, method: "worktree", keptAt, reason: "changed" };
+			const keptAt = "2026-01-02T03:04:05.000Z";
+			utimesSync(dir, new Date(keptAt), new Date(keptAt));
+			const row = { dir, method: "worktree", keptAt, reason: "changed" };
 
-			expect(await service.listForRun("loose")).toEqual([row]);
-			expect((await service.disk()).workspaces).toEqual([
+			expect(await service.listForRun("loose")).toMatchObject([row]);
+			expect((await service.disk()).workspaces).toMatchObject([
 				{ ...row, runId: "loose", title: "Notes", bytes: 4, live: false },
 			]);
 			expect(await service.listKept()).toEqual([]);

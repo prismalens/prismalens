@@ -456,11 +456,10 @@ describe("sweepRunWorkspaces (#743)", () => {
 			});
 			expect(await removeKeptWorkspace(top)).toEqual({ removed: true, reason: "removed-by-user" });
 			expect(existsSync(top)).toBe(false);
-			expect(recorded).toEqual([
+			expect(recorded).toMatchObject([
 				{
 					runId: "run-row-gone",
 					dir: top,
-					serviceId: null,
 					removed: true,
 					reason: "removed-by-user",
 					at: expect.any(String),

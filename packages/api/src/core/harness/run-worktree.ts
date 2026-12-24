@@ -894,7 +894,7 @@ function holdsCheckout(dir: string, depth = 0): boolean {
 }
 
 /** Why the person's own Remove leaves a folder of loose files alone, or null. */
-function looseGuard(dir: string): string | null {
+function looseGuard(dir: string): RemovalRecord["reason"] | null {
 	const guard = protectedBy(dir, LOCK_PREFIX);
 	if (guard && guard !== "nested-checkout") return guard;
 	return holdsCheckout(dir) ? "nested-checkout" : null;
@@ -917,7 +917,7 @@ function removeLooseFolder(
 	const reason = removed ? "removed-by-user" : "remove-failed";
 	const at = clock.date().toISOString();
 	source.record([
-		{ runId, dir, serviceId: null, removed, reason, at, teardown: null },
+		toRemoval({ id: runId, dir, removed, reason: "remove-failed", at }, reason),
 	]);
 	return { removed, reason };
 }
