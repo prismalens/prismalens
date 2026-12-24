@@ -103,8 +103,6 @@ const DoorSchema = /* @__PURE__ */ lazySchema(() =>
 
 export const ToolClientListSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		/** False: outside apps can't reach this PrismaLens, and the rest is empty. */
-		enabled: z.boolean(),
 		clients: z.array(ToolClientSchema),
 		requests: z.array(ToolClientRequestSchema),
 		/** What a new app starts with. */
@@ -174,6 +172,7 @@ const PageInputSchema = /* @__PURE__ */ lazySchema(() =>
 const NO_CLIENT = { message: "This app is no longer in the list" };
 const NO_REQUEST = { message: "This request ended. Start again from the app" };
 const OWNER = {
+	preview: "connected-apps",
 	access: "owner",
 	refusal: "Only the owner manages connected apps.",
 } as const;
@@ -405,6 +404,7 @@ export const toolClientsContract = {
 			summary: "What the sign-in page shows in this browser",
 			tags: ["tool-clients"],
 		})
+		.meta({ preview: "connected-apps" })
 		.input(z.object({ address: ToolClientAddressSchema, id: z.string() }))
 		.output(SignInViewSchema),
 };

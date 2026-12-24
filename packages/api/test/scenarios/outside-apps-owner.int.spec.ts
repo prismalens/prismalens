@@ -26,8 +26,8 @@ import {
 	send,
 	type Side,
 	storePorts,
+	storeSwitch,
 } from "../../src/modules/tool-clients/__fixtures__/outside-apps.js";
-import { outsideApps } from "../../src/modules/tool-clients/outside-switch.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -64,7 +64,7 @@ beforeAll(async () => {
 	await connectDatabase();
 	const ports = await freePair();
 	await storePorts(ports);
-	outsideApps.on = true;
+	await storeSwitch(true);
 	do port = await anyPort();
 	while (port >= 3000 && port < 3100);
 	process.env.PRISMALENS_PORT = String(port);
@@ -86,7 +86,6 @@ beforeAll(async () => {
 }, 90_000);
 
 afterAll(async () => {
-	outsideApps.on = false;
 	await app?.close();
 	await prisma.$disconnect();
 });

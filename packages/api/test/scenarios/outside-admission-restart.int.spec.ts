@@ -7,6 +7,8 @@ import "./support/scenario-app.js";
 import { randomUUID } from "node:crypto";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { clearReceipt } from "../../src/infrastructure/dispatch/harness-receipt.js";
+import { runDirFor } from "../../src/infrastructure/dispatch/investigation-run.js";
 import {
 	caller,
 	everything,
@@ -29,6 +31,7 @@ import {
 	promptsWith,
 	restart,
 	row,
+	say,
 	threadView,
 } from "./support/outside-turns.js";
 
@@ -129,5 +132,35 @@ describe("a turn the agent had taken when PrismaLens went down", () => {
 		await dispatching(true);
 		await pl.tick();
 		await completed(second);
+	});
+
+	it("is refused an app's message every time while nothing shows its agent stopped, and the person can still go ahead", async () => {
+		const app = await newApp();
+		const id = threadOf(await startAs(app, { text: "cut-lost fake-session:live-resume" }));
+		await heldAtTool(id, "cut-lost");
+		await restart();
+		clearReceipt(runDirFor(id));
+		await dispatching(true);
+		const refused = {
+			code: "refused",
+			message:
+				"PrismaLens can't tell whether Claude Code from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. Only the user can go ahead: ask them to send a message in this thread in PrismaLens.",
+		};
+		expect(await sendAs(app, id, { text: "lost-app" })).toEqual(refused);
+		// Past the time in which a person's second press would count as an answer.
+		await new Promise((r) => setTimeout(r, 1_200));
+		expect(await sendAs(app, id, { text: "lost-app" })).toEqual(refused);
+		expect(await queuedTurn(id)).toBeNull();
+		expect(promptsWith("lost-app")).toEqual([]);
+
+		const told = await say(id, "lost-person");
+		expect([told.status, ((await told.json()) as { message: string }).message]).toEqual([
+			409,
+			expect.stringMatching(/ Send again to go ahead\.$/),
+		]);
+		await new Promise((r) => setTimeout(r, 1_200));
+		expect((await say(id, "lost-person")).status).toBe(202);
+		await completed(id);
+		expect(promptsWith("lost-person")).toHaveLength(1);
 	});
 });

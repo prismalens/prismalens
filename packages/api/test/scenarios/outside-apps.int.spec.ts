@@ -4,16 +4,13 @@
 /** The whole app with outside apps off, as every build has it, and then on. */
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { outsidePorts } from "../../src/modules/tool-clients/outside-ports.js";
-import { outsideApps } from "../../src/modules/tool-clients/outside-switch.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 180_000 }); // boots the whole app and starts it again (#1154)
 
-const DEFAULT = outsideApps.on;
 const pl = new ScenarioApp();
 
 afterAll(async () => {
-	outsideApps.on = false;
 	await pl.dispose();
 });
 
@@ -36,9 +33,8 @@ async function answered(method: "GET" | "POST", path: string) {
 }
 
 describe("outside apps in the whole app", () => {
-	it("is off by default, with no ports, setting, listener or sign-in routes; on, the same port answers", async () => {
-		expect(DEFAULT).toBe(false);
-		const { accepts, acceptsOn, freePair, send } = await import(
+	it("is off by default, with no ports, setting, listener or sign-in routes; switched on, the same port answers at once, and after a restart", async () => {
+		const { accepts, acceptsOn, freePair, hold, release, send } = await import(
 			"../../src/modules/tool-clients/__fixtures__/outside-apps.js"
 		);
 
@@ -69,8 +65,20 @@ describe("outside apps in the whole app", () => {
 		}
 		expect(real).toEqual(unknown);
 
+		const turnOn = () => pl.fetchAs("PUT", "/previews/connected-apps", { on: true });
+		const taken = await hold(ports.local);
+		const refused = await turnOn();
+		expect([refused.status, ((await refused.json()) as { message: string }).message]).toEqual([
+			500,
+			"Connected apps couldn't start, so it is off.",
+		]);
+		expect((await setting.findUnique({ where: { key: "preview.connected-apps" } }))?.value).toBe("false");
+		await release(taken as NonNullable<typeof taken>);
+
+		expect((await turnOn()).status).toBe(200);
+		expect(await accepts(ports.local)).toBe(true);
 		await pl.stop();
-		outsideApps.on = true;
+		expect(await accepts(ports.local)).toBe(false);
 		await pl.boot({ pauseDispatch: true });
 		expect((await service()).state).toBe("open");
 		expect(outsidePorts()).toEqual([ports.local, ports.https]);

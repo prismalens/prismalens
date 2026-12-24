@@ -25,6 +25,7 @@ import {
 	type Side,
 	signIn,
 	start,
+	storeSwitch,
 	tokenRequest,
 } from "./__fixtures__/outside-apps.js";
 
@@ -73,6 +74,19 @@ describe("a call", () => {
 		advance(31_000);
 		expect((await mcp(s, access)).status).toBe(200);
 		expect((await onlyClient()).lastUsedAt).toEqual(new Date(Date.now()));
+	});
+
+	it.each([
+		["off", false],
+		["unreadable", "maybe"],
+	])("is answered 503 while the port is open and the switch is %s, and 200 with the same token once it is on", async (_, stored) => {
+		const s = await side();
+		const { access } = await signIn(s);
+		await storeSwitch(stored);
+		const refused = await mcp(s, access);
+		expect([refused.status, refused.json?.error, refused.headers["www-authenticate"]]).toEqual([503, "off", undefined]);
+		await storeSwitch(true);
+		expect((await mcp(s, access)).status).toBe(200);
 	});
 
 	it("without a token is answered 401 pointing at the resource's description and scope", async () => {

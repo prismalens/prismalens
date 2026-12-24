@@ -35,6 +35,8 @@ export interface AppCall {
 
 export interface DoorOptions {
 	signIn: SignInServer;
+	/** Whether the person's switch is on, asked on each request: the port may still be closing. */
+	isOn(): Promise<boolean>;
 	/** Whether a program an agent of ours started holds this connection. */
 	inside(connection: {
 		clientPort: number;
@@ -84,6 +86,8 @@ export class OutsideDoor {
 			return deny(res, 403, "wrong_address");
 		if (req.headers.origin !== undefined)
 			return deny(res, 403, "browser_refused");
+		// Never 401, which would have the app drop a sign-in that is still good.
+		if (!(await this.o.isOn())) return deny(res, 503, "off");
 		const path = (req.url ?? "").split("?")[0];
 		const { method } = req;
 		if (path === PATHS.mcp) return this.mcp(req, res);
@@ -254,19 +258,27 @@ function parsed(raw: Buffer): unknown {
 }
 
 /** Null: longer than `max`. */
+/** How many times over its limit a body may be and still be read to its end. */
+const DROPPED_MAX = 8;
+
+/**
+ * Null: too large. Its rest is read and dropped first, since closing on unread bytes resets the
+ * connection and the app never sees why.
+ */
 async function bodyOf(
 	req: IncomingMessage,
 	max: number,
 ): Promise<Buffer | null> {
-	if (Number(req.headers["content-length"] ?? 0) > max) return null;
+	const most = max * DROPPED_MAX;
+	if (Number(req.headers["content-length"] ?? 0) > most) return null;
 	const chunks: Buffer[] = [];
 	let size = 0;
 	for await (const chunk of req.iterator({ destroyOnReturn: false })) {
 		size += (chunk as Buffer).length;
-		if (size > max) return null;
-		chunks.push(chunk as Buffer);
+		if (size > most) return null;
+		if (size <= max) chunks.push(chunk as Buffer);
 	}
-	return Buffer.concat(chunks);
+	return size > max ? null : Buffer.concat(chunks);
 }
 
 /** The same request again with `body`, for a library that reads the stream itself. */
