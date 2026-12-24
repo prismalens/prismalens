@@ -5,6 +5,7 @@
  * The one registry of PrismaLens's own `pl_*` tools (#1125): the MCP server reads the name,
  * title and description, the gateway the access level, and the UI every label and kind.
  */
+import type { PreviewId } from "@prismalens/config/previews";
 import { ARTIFACT_HTML_CHARS, plToolName } from "./investigation-values.js";
 import {
 	humanizeTool,
@@ -73,6 +74,8 @@ interface ToolFacts<N extends string> {
 	label: { step: string; ask?: string; running?: string; done?: string };
 	/** How it counts in a turn's summary: one, many, verb. A tool without one counts as a lookup. */
 	tally?: readonly [one: string, many: string, verb: string];
+	/** The preview it belongs to: while that is off no agent is offered it, and a call is refused. */
+	preview?: PreviewId;
 }
 export type ToolDef<N extends string = string> = ToolFacts<N> & ToolGrant;
 
@@ -328,7 +331,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Name this thread",
 		describe: withRules(
-			"Give this thread a short title, 3 to 7 words; past 50 characters it is cut at a word. Name it once you know what it is about; call it again if the subject changes. Plain words only. Once the user renames the thread, their name stays and this returns it with `kept: true`. Use it once you know the subject.",
+			"Give this thread a short title, 3 to 7 words; past 50 characters it is cut at a word. Use it once you know what the thread is about; call it again if the subject changes. Plain words only. A name the user gave stays. The user sees the title on the thread, and it is not one of the changes you report: call this silently, and write nothing about it before the call, after it or in your answer.",
 			"status updates: the title is a name.",
 		),
 	}),

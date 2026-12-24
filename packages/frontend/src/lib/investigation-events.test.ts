@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent } from "@prismalens/contracts";
+import { type CanonicalEvent, CanonicalEventSchema } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
 import {
 	queuedMessages,
@@ -1392,5 +1392,210 @@ describe("deriveTranscript: a quiet session and what the agent got (#1166)", () 
 		]);
 		expect(switched.find((i) => i.kind === "operator" && "code" in i)).toBeUndefined();
 		expect(switched.find((i) => i.kind === "divider")?.text).toBe("Switched from sonnet to opus");
+	});
+});
+
+describe("deriveTranscript: a follow-up PrismaLens tries again", () => {
+	const at = (seq: number) => ({
+		runId: RUN_ID,
+		branchId: "run",
+		path: [],
+		seq,
+		label: null,
+		ts: `2026-08-22T00:00:${String(seq).padStart(2, "0")}Z`,
+	});
+	const said = (seq: number, text: string, delivered: boolean) =>
+		({
+			kind: "operator_message",
+			...at(seq),
+			text,
+			mode: "queue",
+			delivered,
+			origin: { kind: "person" },
+		}) as CanonicalEvent;
+	const failed = (seq: number, message: string) =>
+		({ kind: "error", ...at(seq), message }) as CanonicalEvent;
+	const answered = (seq: number) => [
+		agentStep("run", seq, "Done."),
+		{ kind: "branch_done", ...at(seq + 1), reason: "submitted", summary: null } as CanonicalEvent,
+	];
+	/** A turn that was answered, before the follow-up under test. */
+	const earlier = [said(1, "hello", true), ...answered(2)];
+
+	/** The message rows and error lines after the earlier turn, in order. */
+	const shown = (events: CanonicalEvent[]) =>
+		deriveTranscript([...earlier, ...events], {
+			run: { status: "failed", live: false, error: null },
+		})
+			.flatMap((i) =>
+				i.kind === "operator"
+					? [[i.text, i.state]]
+					: i.kind === "end" && /exit \d/.test(i.text)
+						? [["error", /exit \d/.exec(i.text)?.[0]]]
+						: [],
+			)
+			.slice(1);
+
+	it("shows one not-delivered row at the last of four attempts, and every error line", () => {
+		const attempts = [1, 2, 3, 4].flatMap((n) => [
+			said(n * 2 + 2, "go", false),
+			failed(n * 2 + 3, `exit ${n}`),
+		]);
+		expect(shown(attempts)).toEqual([
+			["error", "exit 1"],
+			["error", "exit 2"],
+			["error", "exit 3"],
+			["go", "not_delivered"],
+			["error", "exit 4"],
+		]);
+	});
+
+	it("shows one answered row once a later attempt is delivered and answered", () => {
+		expect(
+			shown([
+				said(4, "go", false),
+				failed(5, "exit 1"),
+				said(6, "go", false),
+				failed(7, "exit 2"),
+				said(8, "go", true),
+				...answered(9),
+			]),
+		).toEqual([
+			["error", "exit 1"],
+			["error", "exit 2"],
+			["go", "answered"],
+		]);
+	});
+
+	it("keeps two undelivered messages that say different things", () => {
+		expect(
+			shown([
+				said(4, "go", false),
+				failed(5, "exit 1"),
+				said(6, "stop", false),
+				failed(7, "exit 2"),
+			]),
+		).toEqual([
+			["go", "not_delivered"],
+			["error", "exit 1"],
+			["stop", "not_delivered"],
+			["error", "exit 2"],
+		]);
+	});
+
+	it.each([
+		["delivered", true],
+		["not delivered", false],
+	])("keeps both rows when the first was delivered and the same text is then %s", (_case, second) => {
+		expect(
+			shown([said(4, "go", true), ...answered(5), said(7, "go", second)]),
+		).toEqual([
+			["go", "answered"],
+			["go", second ? "delivered" : "not_delivered"],
+		]);
+	});
+
+	it("still shows a first message that failed to start and was sent again once, as started", () => {
+		const events = [said(1, "go", false), failed(2, "exit 1"), said(3, "go", true)];
+		expect(
+			deriveTranscript(events).flatMap((i) =>
+				i.kind === "operator" ? [[i.text, i.state]] : [],
+			),
+		).toEqual([["go", "started"]]);
+	});
+});
+
+describe("deriveTranscript: a follow-up a quit cut off and the next start delivered", () => {
+	const T = "reply with the single word READY again";
+
+	/** The kinds a quit and the next start were seen to store, each a valid event. */
+	function stored(steps: Array<Record<string, unknown>>): CanonicalEvent[] {
+		return steps.map((step, n) =>
+			CanonicalEventSchema.parse({
+				runId: "11111111-1111-4111-8111-111111111111",
+				branchId: "run",
+				path: [],
+				seq: n + 1,
+				ts: new Date(Date.UTC(2026, 7, 22, 0, 0, n)).toISOString(),
+				...step,
+			}),
+		);
+	}
+	const said = (text: string, delivered: boolean, more: Record<string, unknown> = {}) => ({
+		kind: "operator_message",
+		text,
+		mode: "queue",
+		delivered,
+		origin: { kind: "person" },
+		...more,
+	});
+	const resumed = (text: string) => said(text, true, { resumed: [], followUp: "chat" });
+	const input = { kind: "turn_input", inputId: "22222222-2222-4222-8222-222222222222", attempt: 1, chars: 13, partKinds: [] };
+	const thought = { kind: "thought", text: "Short answer." };
+	const step = { kind: "agent_step", text: "READY", toolCalls: [] };
+	const usage = { kind: "turn_usage", usage: { inputTokens: 10, outputTokens: 2, totalTokens: 12 } };
+	const tools = { kind: "harness_tools", server: "prismalens", turn: "follow-up", connected: true, calls: [] };
+	const done = { kind: "branch_done", reason: "submitted" };
+	const interrupted = { kind: "run_interrupted", reason: "restart" };
+	const config = { kind: "session_config", option: "model", value: "test/model", accepted: true };
+	const opened = { kind: "session_opened", harness: "claude-code", how: "load", carrier: "event", cause: "follow_up", model: "test/model" };
+	const error = (message: string) => ({ kind: "error", message });
+
+	const answered = [input, thought, step, usage, tools, done];
+	/** The turn before the quit, answered. */
+	const first = [said("reply with the single word READY", true), ...answered];
+	/** The follow-up the quit caught before its prompt. */
+	const cut = [said(T, false), tools];
+	const secondTry = [config, opened, resumed(T)];
+
+	/** Each message row after the first turn's, with its state. */
+	const rows = (steps: Array<Record<string, unknown>>) =>
+		deriveTranscript(stored([...first, ...steps]), {
+			run: { status: "completed", live: false, error: null },
+		})
+			.flatMap((i) => (i.kind === "operator" ? [[i.text, i.state]] : []))
+			.slice(1);
+
+	it.each([
+		["quit2", [...cut, interrupted, ...secondTry, ...answered], "asked"],
+		[
+			"quit6",
+			[
+				...cut,
+				interrupted,
+				...cut,
+				error("harness exited early (code=1 signal=null)"),
+				...secondTry,
+				input,
+				step,
+				done,
+			],
+			"asked",
+		],
+		[
+			"quit2b",
+			[...cut, interrupted, ...secondTry, input, tools, error("Internal error: EPROTO"), interrupted],
+			"asked",
+		],
+	])("shows the message once, with the last try's state: %s", (_case, steps, state) => {
+		expect(rows(steps)).toEqual([[T, state]]);
+	});
+
+	it("shows a message cut off and not resumed once, as not delivered", () => {
+		expect(rows([...cut, interrupted])).toEqual([[T, "not_delivered"]]);
+	});
+
+	it("keeps both rows when another message is sent after the quit", () => {
+		expect(rows([...cut, interrupted, config, opened, resumed("something else"), ...answered])).toEqual([
+			[T, "not_delivered"],
+			["something else", "asked"],
+		]);
+	});
+
+	it("keeps both rows when a delivered message is cut off and the same words are sent again", () => {
+		expect(rows([resumed(T), input, tools, interrupted, ...secondTry, ...answered])).toEqual([
+			[T, "asked"],
+			[T, "asked"],
+		]);
 	});
 });

@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
+import { ThreadAsksSchema } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { ThreadStatusService } from "./thread-status.service.js";
@@ -493,5 +494,47 @@ describe("ThreadStatusService (#1101)", () => {
 		const item = threadAsks.asks.find((a: any) => a.ask.askId === askId);
 
 		expect(item?.ended).toBe(false);
+	});
+
+	it("GET /threads/asks lists a thread waiting on a 528-character title, whole, beside one waiting on a short title", async () => {
+		const prisma = await pl.prisma();
+		const waiting = async (title: string) => {
+			const threadId = await createThread("waiting on a permission", "running", {
+				awaitingApprovalAt: new Date(),
+			});
+			const askId = randomUUID();
+			await prisma.investigationEvent.create({
+				data: {
+					investigationId: threadId,
+					seq: 1,
+					branchId: "run",
+					event: JSON.stringify({
+						runId: threadId,
+						branchId: "run",
+						path: [],
+						label: null,
+						ts: new Date().toISOString(),
+						seq: 1,
+						kind: "permission_ask",
+						askId,
+						title,
+						detail: null,
+						toolKind: "execute",
+					}),
+				},
+			});
+			return { askId, title };
+		};
+		const long = await waiting(`kubectl -n prod get pods -o json | ${"x".repeat(493)}`);
+		const short = await waiting("ls");
+		expect(long.title).toHaveLength(528);
+
+		const res = await pl.fetchRaw("/threads/asks");
+		const body = await res.text();
+
+		expect([res.status, res.status === 200 ? "" : body]).toEqual([200, ""]);
+		const listed = ThreadAsksSchema.parse(JSON.parse(body)).asks.map((a) => a.ask);
+		for (const { askId, title } of [long, short])
+			expect(listed.filter((a) => a.askId === askId).map((a) => a.title)).toEqual([title]);
 	});
 });

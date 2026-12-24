@@ -415,7 +415,6 @@ async function bootstrap() {
 
 	// The terminal's socket is an HTTP upgrade, which Express never sees (#931).
 	app.get(TerminalService).attach(app.getHttpServer());
-	await app.get(RunWorkspacesService).retainFiles();
 
 	const protocolDisplay = httpsOptions ? "https" : "http";
 	const urlHost = host.includes(":") ? `[${host}]` : host;
@@ -429,6 +428,8 @@ async function bootstrap() {
 	) {
 		process.stderr.write(`INFO: ${readyMessage}\n`);
 	}
+	// Not awaited: it asks git about each unused copy, and `pl up` waits for this function. It never rejects.
+	void app.get(RunWorkspacesService).retainFiles();
 
 	if (process.env.NODE_ENV !== "production") {
 		const frontendPort = process.env.PRISMALENS_FRONTEND_PORT ?? "3000";

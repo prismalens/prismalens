@@ -143,6 +143,7 @@ export const claudeCode = {
 	modelVia: "acp",
 	signInAtFirstTurn: true,
 	configDir: { envKey: "CLAUDE_CONFIG_DIR", shownDefault: "~/.claude" },
+	loginEnvKeys: ["CLAUDE_CONFIG_DIR"],
 	modelConfigFiles: ["{configDir}/settings.json"],
 	instanceHome: "configDir",
 	// code.claude.com/docs/en/authentication: every credential that outranks the instance's own login.

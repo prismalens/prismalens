@@ -33,9 +33,9 @@ const Palette = lazyPart(
 	</div>,
 );
 
-const OpenSearch = createContext<() => void>(() => {});
+const OpenSearch = createContext<(words?: string) => void>(() => {});
 
-/** Opens the Search palette from anywhere inside `SearchHost`. */
+/** Opens the Search palette from anywhere inside `SearchHost`, on `words` when given. */
 export const useOpenSearch = () => useContext(OpenSearch);
 
 /**
@@ -54,11 +54,18 @@ export function SearchHost({
 	const navigate = useNavigate();
 	const held = useRef<Held>({ take: () => "" });
 	const stopHolding = useRef<() => void>(() => {});
-	const openSearch = (at: "all" | "messages" = "all") => {
+	const openSearch = (at: "all" | "messages" = "all", words = "") => {
 		setTab(at);
 		stopHolding.current();
 		const hold = holdKeys();
-		held.current = hold;
+		let first = words;
+		held.current = {
+			take: () => {
+				const q = first + hold.take();
+				first = "";
+				return q;
+			},
+		};
 		stopHolding.current = hold.stop;
 		setOpen(true);
 	};
@@ -75,7 +82,7 @@ export function SearchHost({
 	}, [enabled]);
 	useAppCommand("newThread", () => void navigate({ to: "/new" }), enabled);
 	return (
-		<OpenSearch.Provider value={() => openSearch()}>
+		<OpenSearch.Provider value={(words) => openSearch("all", words)}>
 			{children}
 			{enabled && (
 				<ThreadSearch

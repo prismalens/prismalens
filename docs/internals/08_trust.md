@@ -31,5 +31,4 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 ## Constraints
 
 - A new secret-bearing environment variable must be added to `PRISMALENS_OWN_SECRETS`, or person-started threads inherit it.
-- Two environment allowlists must agree: the engine's and `SAFE_ENV_ALLOWLIST` in `agent-host`.
 - Device scopes live in `@prismalens/auth`, shared by the CLI and the API; keep one implementation.

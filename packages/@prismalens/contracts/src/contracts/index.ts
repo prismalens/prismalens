@@ -34,6 +34,7 @@ export {
 } from "./operator.js";
 export { type PairedDevice, pairingContract } from "./pairing.js";
 export { prSubscriptionsContract } from "./pr-subscriptions.js";
+export { type Preview, PreviewSchema, previewsContract } from "./previews.js";
 export { projectImportContract } from "./project-import.js";
 export { projectSettingsContract } from "./project-settings.js";
 export {
@@ -79,6 +80,7 @@ import { liveContract } from "./live.js";
 import { operatorContract } from "./operator.js";
 import { pairingContract } from "./pairing.js";
 import { prSubscriptionsContract } from "./pr-subscriptions.js";
+import { previewsContract } from "./previews.js";
 import { projectImportContract } from "./project-import.js";
 import { projectSettingsContract } from "./project-settings.js";
 import { pushContract } from "./push.js";
@@ -107,6 +109,7 @@ export type Contract = {
 	references: typeof referencesContract;
 	investigations: typeof investigationsContract;
 	live: typeof liveContract;
+	previews: typeof previewsContract;
 	projectImport: typeof projectImportContract;
 	projectSettings: typeof projectSettingsContract;
 	repositories: typeof repositoriesContract;
@@ -137,6 +140,7 @@ export const contract: Contract = {
 	references: referencesContract,
 	investigations: investigationsContract,
 	live: liveContract,
+	previews: previewsContract,
 	projectImport: projectImportContract,
 	projectSettings: projectSettingsContract,
 	repositories: repositoriesContract,

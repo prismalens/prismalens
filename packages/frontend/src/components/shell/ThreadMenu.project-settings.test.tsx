@@ -62,7 +62,7 @@ async function openMenu(t: MenuThread, where: "row" | "header") {
 			await new Promise((r) => setTimeout(r, 0));
 		});
 		expect(app.queryClient.isFetching()).toBe(0);
-		expect(labels().filter((l) => l.startsWith("Rename"))).toHaveLength(1);
+		expect(labels().filter((l) => l === "RenameF2")).toHaveLength(1);
 	});
 	const find = (label: string) =>
 		items().find((i) => i.textContent === label) ?? null;

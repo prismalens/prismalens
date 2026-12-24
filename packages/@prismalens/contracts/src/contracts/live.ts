@@ -27,6 +27,8 @@ export const LIVE_TOPICS = [
 	"projects",
 	/** A thread's browser tabs opened, closed, changed hands, or were asked to show (#1411). */
 	"browser",
+	/** A preview was turned on or off. */
+	"previews",
 	/** A connected app, a waiting sign-in or an app's record changed. */
 	"apps",
 ] as const;

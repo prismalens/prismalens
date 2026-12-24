@@ -54,6 +54,7 @@ export const codex = {
 	modelVia: "acp",
 	servedModels: codexServedModels,
 	configDir: { envKey: "CODEX_HOME", shownDefault: "~/.codex" },
+	loginEnvKeys: ["CODEX_HOME"],
 	modelConfigFiles: ["{configDir}/config.toml"],
 	instanceHome: "configDir",
 	// codex-rs/login auth manager and workload identity; without DEFAULT_AUTH_REQUEST the adapter uses the home's own login.

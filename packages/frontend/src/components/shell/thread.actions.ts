@@ -79,6 +79,8 @@ export type ThreadState =
 	| "archived"
 	| "live"
 	| "settleable"
+	/** It would settle, but it runs or waits on an answer. */
+	| "settleLater"
 	| "settled"
 	| "standalone"
 	/** A title is being made now. */
@@ -137,7 +139,7 @@ export const threadRename = defineAction({
 
 export const threadNameAgain = defineAction({
 	id: "thread.nameAgain",
-	label: "Name it again",
+	label: "Rename automatically",
 	icon: RefreshCw,
 	disabled: (f) => !!f.is?.naming,
 	run: (c) => c.nameAgain(),
@@ -197,7 +199,13 @@ export const threadSettle = defineAction({
 	keys: { combo: "S", label: "Settle the focused thread", group: "Thread" },
 	label: "Settle",
 	icon: Check,
-	when: (f) => !!f.is?.settleable,
+	when: (f) => !!f.is?.settleable || !!f.is?.settleLater,
+	disabled: (f) =>
+		f.is?.settleLater
+			? f.is.live
+				? "Stop the run first"
+				: "Answer it first"
+			: false,
 	run: (c) => c.settle(),
 });
 
