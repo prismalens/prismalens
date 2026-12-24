@@ -466,13 +466,14 @@ export async function releaseWorktreesIn(
 	else if (isPlainClone(dir)) kept = await keptClone(dir);
 	else {
 		const all = checkoutsIn(dir);
-		for (const child of all.filter(isWorkspace)) {
+		const own = all.filter(isWorkspace);
+		for (const child of own) {
 			// Not ours: it keeps its place and so keeps the run folder.
 			if (madeHere(child, LOCK_PREFIX))
 				kept = !(await releaseWorktree(child, onlyLock, unasked)) || kept;
 			else logger.warn(`Kept ${child}: a worktree PrismaLens did not create`);
 		}
-		kept = (await clearClones(all)) || kept;
+		kept = (await clearClones(all.filter((d) => !own.includes(d)))) || kept;
 		kept ||= holdsWork(dir);
 	}
 	if (!kept) rmSync(dir, { recursive: true, force: true });
@@ -515,10 +516,9 @@ function isOwnHandoff(dir: string): boolean {
 }
 
 /** Deletes the clones without a sidecar that hold no work, and answers whether one stayed. */
-async function clearClones(checkouts: string[]): Promise<boolean> {
+async function clearClones(clones: string[]): Promise<boolean> {
 	let kept = false;
-	for (const dir of checkouts) {
-		if (isWorkspace(dir)) continue;
+	for (const dir of clones) {
 		if (mustStay(dir) || (await keptClone(dir))) kept = true;
 		else rmSync(dir, { recursive: true, force: true });
 	}
