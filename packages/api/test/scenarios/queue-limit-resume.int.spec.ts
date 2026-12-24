@@ -105,19 +105,33 @@ describe("a limit's resume", () => {
 		{ name: "with nothing cut sends nothing, ends the wake and the thread is no longer limited", draft: null },
 		{ name: "with nothing cut but a draft sends the draft", draft: "THE-DRAFT fake-session:success" },
 	])("$name", async ({ draft }) => {
-		const id = await startThread("success");
+		const id = await startThread("limit-second-turn");
 		await eventually(() => pl.investigation(id), (i) => i.status === "completed", "the first run", 20_000);
-		const { messageId } = await pl.api<{ messageId: string }>(`${threadPath(id)}/messages`, {
+		await pl.api(`${threadPath(id)}/messages`, {
 			method: "POST",
-			body: { text: "From the queue fake-session:limit-mid-turn", mode: "queue" },
+			body: { text: "From the queue", mode: "queue" },
 		});
+		// The first run's "completed" is still there until this turn starts.
+		await eventually(
+			() => pl.investigation(id),
+			(i) => (i as { endReason?: string }).endReason === "limited",
+			"the second turn to meet the limit",
+			20_000,
+		);
 		await pl.stopRecorded(id, 30_000);
 		const queue = await queueOf();
 		const prisma = await pl.prisma();
-		// The queue holds that message, and its turn is recorded as ended.
-		await prisma.$transaction((tx) =>
-			queue.add(tx, { id: messageId, threadId: id, text: "From the queue", sender: { kind: "schedule" } }),
+		// The queue holds that message, its line in the thread names it, and its turn is recorded as ended.
+		const { item } = await prisma.$transaction((tx) =>
+			queue.add(tx, { threadId: id, text: "From the queue", sender: { kind: "schedule" } }),
 		);
+		const line = await prisma.investigationEvent.findFirstOrThrow({
+			where: { investigationId: id, event: { contains: '"text":"From the queue"' } },
+		});
+		await prisma.investigationEvent.update({
+			where: { id: line.id },
+			data: { event: JSON.stringify({ ...JSON.parse(line.event), messageId: item.id }) },
+		});
 		await queue.claim(id, { jobId: "job-done", turnSeq: 2, running: false });
 		await queue.ended({ jobId: "job-done", turnSeq: 2 }, "done");
 		const wake = await prisma.threadWake.findFirstOrThrow({ where: { investigationId: id, kind: "limit", state: "pending" } });
