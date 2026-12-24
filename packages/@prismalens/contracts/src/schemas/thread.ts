@@ -202,6 +202,8 @@ export const ThreadFeedQuerySchema = /* @__PURE__ */ lazySchema(() =>
 		archived: QueryFlagSchema,
 		/** Only threads with a pull request: the palette's Pull requests tab (#1101 19). */
 		withPr: QueryFlagSchema,
+		/** Only threads held by their agent's usage limit (#1101 cat 17). */
+		limited: QueryFlagSchema,
 	}),
 );
 export type ThreadFeedQuery = z.infer<typeof ThreadFeedQuerySchema>;

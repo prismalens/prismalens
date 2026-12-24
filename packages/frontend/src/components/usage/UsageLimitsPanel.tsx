@@ -155,6 +155,17 @@ function WindowMeter({
 		elapsed === null
 			? null
 			: `${Math.round(elapsed * 100)}% of the window has passed`;
+	const [told, setTold] = useState(false);
+	const bar =
+		"relative block h-5 w-full rounded-control bg-[repeating-linear-gradient(135deg,var(--hairline)_0_2px,transparent_2px_7px)]";
+	const reads = `${name}: ${used === null ? "not reported" : `${used}% used`}${tick ? `, ${tick}` : ""}`;
+	const fill = used !== null && used > 0 && (
+		<span
+			className="absolute inset-y-0 left-0 rounded-control"
+			style={{ width: `${Math.min(used, 100)}%`, background: tint }}
+			data-testid="usage-meter-fill"
+		/>
+	);
 	return (
 		<div
 			className="grid min-w-0 grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-control px-1.5 py-2 max-sm:grid-cols-[minmax(0,1fr)_auto]"
@@ -193,28 +204,41 @@ function WindowMeter({
 				)}
 			</div>
 			<div className="min-w-0 max-sm:col-span-2 max-sm:row-start-2">
-				<div
-					role="img"
-					title={tick ?? undefined}
-					aria-label={`${name}: ${used === null ? "not reported" : `${used}% used`}${tick ? `, ${tick}` : ""}`}
-					className="relative h-5 rounded-control bg-[repeating-linear-gradient(135deg,var(--hairline)_0_2px,transparent_2px_7px)]"
-				>
-					{used !== null && used > 0 && (
-						<div
-							className="absolute inset-y-0 left-0 rounded-control"
-							style={{ width: `${Math.min(used, 100)}%`, background: tint }}
-							data-testid="usage-meter-fill"
-						/>
-					)}
-					{elapsed !== null && (
-						<div
-							className="absolute -inset-y-1 w-0.5 rounded-full bg-text-1 shadow-[0_0_0_2px_var(--surface-1)]"
-							style={{ left: `${elapsed * 100}%` }}
-							data-testid="usage-pace-tick"
-						/>
-					)}
-				</div>
-
+				{tick === null || elapsed === null ? (
+					<div role="img" aria-label={reads} className={bar}>
+						{fill}
+					</div>
+				) : (
+					// A press writes the words under the bar: a touch screen shows no hint.
+					<Hint label={tick} side="top" when={!told}>
+						<button
+							type="button"
+							aria-label={reads}
+							aria-expanded={told}
+							onClick={() => setTold((was) => !was)}
+							className={cn(
+								bar,
+								"outline-none after:absolute after:inset-x-0 after:-inset-y-3 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-1",
+							)}
+							data-testid="usage-meter"
+						>
+							{fill}
+							<span
+								className="absolute -inset-y-1 w-0.5 rounded-full bg-text-1 shadow-[0_0_0_2px_var(--surface-1)]"
+								style={{ left: `${elapsed * 100}%` }}
+								data-testid="usage-pace-tick"
+							/>
+						</button>
+					</Hint>
+				)}
+				{told && tick && (
+					<p
+						className="m-0 mt-1 text-meta text-text-2"
+						data-testid="usage-window-pace"
+					>
+						{tick}
+					</p>
+				)}
 				{forecast && (
 					<p
 						className="m-0 mt-1 text-meta text-text-2"
@@ -328,6 +352,13 @@ function WaitingThreads({
 	);
 }
 
+/** Why an agent's row has no window. */
+function emptyText(a: AgentLimits): string {
+	if (a.empty === "api-key")
+		return "Doesn't report limits: signed in with an API key";
+	return a.empty === "no-run-yet" ? "Shows after a run" : "Not reported";
+}
+
 /** When the shown limit read ran, and a failed try after it (#1180). */
 function CheckedTime({ a, now }: { a: AgentLimits; now: number }) {
 	return (
@@ -420,7 +451,7 @@ function RefreshLimits({
 			size="sm"
 			disabled={reading}
 			onClick={() => onRefresh(agent)}
-			className={className}
+			className={cn("max-sm:min-h-11 max-sm:min-w-11", className)}
 			aria-live="polite"
 			data-testid={`limits-refresh-${agent}`}
 		>
@@ -480,14 +511,7 @@ function ShownPanel({
 							<CheckedTime a={a} now={now} />
 							{a.windows.length === 0 && (
 								<span data-testid={`limits-empty-${a.agent}`}>
-									<AgentGap
-										agent={a.agent}
-										text={
-											a.empty === "no-run-yet"
-												? "Shows after a run"
-												: "Not reported"
-										}
-									/>
+									<AgentGap agent={a.agent} text={emptyText(a)} />
 								</span>
 							)}
 							{onRefresh && agentFacts(a.agent)?.limitsBeforeRun && (
@@ -527,12 +551,7 @@ export function AgentLimitsRow({ agent }: { agent: string }) {
 			<div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
 				<CheckedTime a={a} now={now} />
 				{a.windows.length === 0 && (
-					<AgentGap
-						agent={a.agent}
-						text={
-							a.empty === "no-run-yet" ? "Shows after a run" : "Not reported"
-						}
-					/>
+					<AgentGap agent={a.agent} text={emptyText(a)} />
 				)}
 			</div>
 			{a.windows.length > 0 && <AgentWindows a={a} now={now} />}

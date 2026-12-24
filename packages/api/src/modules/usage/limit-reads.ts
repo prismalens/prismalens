@@ -25,6 +25,7 @@ const LimitReadSchema = z.object({
 			status: z.string().nullable(),
 		}),
 	),
+	apiKey: z.literal(true).optional(),
 });
 
 /** The Setting row: per agent, the last read that answered and the last try, either way. */

@@ -724,6 +724,7 @@ export class ThreadsService {
 						archivedAt: q.archived ? { not: null } : null,
 						...(q.repositoryId ? { repositoryId: q.repositoryId } : {}),
 						...(q.withPr ? { pullRequests: { some: {} } } : {}),
+						...(q.limited ? { wakes: { some: { kind: "limit" } } } : {}),
 						...(search
 							? {
 									OR: [
@@ -768,7 +769,9 @@ export class ThreadsService {
 					),
 			),
 		);
+		const held = q.limited ? await this.limits(rows.map((r) => r.id)) : null;
 		const sectioned = rows
+			.filter((row) => !held || held.has(row.id))
 			.map((row) => {
 				const lastActivityAt = activityOf(row, lastEventAt.get(row.id));
 				const facts = {
