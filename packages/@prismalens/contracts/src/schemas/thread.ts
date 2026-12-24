@@ -184,8 +184,13 @@ export const ThreadListSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-/** The thread list's sections, in rank order: Needs you outranks the rest. */
-export const THREAD_SECTIONS = ["needs", "active", "settled"] as const;
+/** The thread list's sections, in rank order: Needs you outranks the rest; Working is a live run that needs nothing. */
+export const THREAD_SECTIONS = [
+	"needs",
+	"working",
+	"active",
+	"settled",
+] as const;
 export const ThreadSectionSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(THREAD_SECTIONS),
 );
@@ -332,6 +337,7 @@ export const ThreadFeedSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Units per section over the whole filtered list, never one page. */
 		counts: z.object({
 			needs: z.number().int(),
+			working: z.number().int(),
 			active: z.number().int(),
 			settled: z.number().int(),
 			/** Threads, not units, that need you: the list header's count (#1101 cat 1 item 2). */
@@ -448,6 +454,7 @@ export const ForkThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			harness: RunChoiceSchema.shape.harness,
 			model: RunChoiceSchema.shape.model,
 			effort: RunChoiceSchema.shape.effort,
+			fast: RunChoiceSchema.shape.fast,
 			accessLevel: RunChoiceSchema.shape.accessLevel,
 		})
 		.refine(
@@ -457,6 +464,19 @@ export const ForkThreadSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export const ForkThreadResponseSchema = /* @__PURE__ */ lazySchema(
 	() => StartThreadResponseSchema,
+);
+
+/** "Continue as thread": a new idle thread holding a sub-agent's work; the thread it ran in is untouched. */
+export const ContinueSubagentSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string().uuid(),
+		sessionId: z.string().min(1),
+	}),
+);
+export type ContinueSubagentInput = z.infer<typeof ContinueSubagentSchema>;
+/** A thread opened from another's work: nothing runs until its first message. */
+export const OpenedThreadSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ investigationId: z.string().uuid() }),
 );
 
 /** `POST /threads/statuses`: the closed-set status of each named thread, for every surface (#1101 category 2). */

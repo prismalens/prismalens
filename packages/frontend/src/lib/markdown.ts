@@ -15,6 +15,7 @@ import type { Root as MdastRoot } from "mdast";
 import { gfmToMarkdown } from "mdast-util-gfm";
 import { toHast } from "mdast-util-to-hast";
 import { toMarkdown } from "mdast-util-to-markdown";
+import { keepChips } from "./copy-chip";
 import { parseMarkdown } from "./markdown-parse";
 
 export { parseMarkdown };
@@ -112,7 +113,12 @@ export function copySelectionAsMarkdown(e: ClipboardEvent): void {
 		el.closest("pre, code, [contenteditable]")
 	)
 		return;
-	const fragment = range.cloneContents();
+	// A chip selected by its words alone is still that chip.
+	const chip = el.closest("[data-chip]");
+	const whole = chip?.textContent?.trim() === sel.toString().trim();
+	const fragment = document.createDocumentFragment();
+	fragment.append(chip && whole ? chip.cloneNode(true) : range.cloneContents());
+	keepChips(fragment);
 	const md = fragmentToMarkdown(fragment);
 	if (!md) return;
 	const holder = document.createElement("div");

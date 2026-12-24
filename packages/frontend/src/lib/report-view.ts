@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { fileVerb } from "./investigation-events";
+import { fileVerb } from "@prismalens/contracts";
 import { sourceLabel } from "./source-label";
 
 /** How a run's commands and paths read in the transcript and run details. */
@@ -16,6 +16,22 @@ export function shortPath(text: string, cwd: string | null | undefined) {
 	if (!cwd) return text;
 	const base = cwd.replace(/[/\\]+$/, "");
 	return text.split(`${base}/`).join("repo/").split(base).join("repo");
+}
+
+/** One step a script only sets up with: `cd x`, `A=1`, `. env.sh`, `export A=1`, `set -e`. */
+const SETUP =
+	/^\s*(?:cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)|(?:export\s+)?\w+=(?:"[^"]*"|'[^']*'|[^\s;&()`$]*)|(?:\.|source)\s+[^\s;&]+|set\s+-\w+(?:\s+pipefail)?)\s*(?:&&|;|\n)\s*/;
+
+/** The part of a command that says what it does, past the setup it opens with. */
+export function commandGist(command: string): string {
+	let rest = command;
+	for (let next = rest.replace(SETUP, ""); next !== rest; ) {
+		rest = next;
+		next = rest.replace(SETUP, "");
+	}
+	// A script fed on the line names its runner, not its body.
+	const line = (rest.trim() || command).split("\n")[0] ?? "";
+	return line.replace(/\s+-?\s*<<-?\s*['"]?\w+['"]?.*$/, " script");
 }
 
 /** `ctx_batch_execute` and `context-mode` from `mcp__plugin_context-mode_context-mode__ctx_batch_execute`. */

@@ -32,7 +32,7 @@ async function renderAbout(orphans: () => unknown) {
 	const router = createRouter({
 		routeTree: createRootRoute({
 			component: () => (
-				<SettingsFrame section="about" title="About">
+				<SettingsFrame title="About">
 					<AboutSettings />
 				</SettingsFrame>
 			),

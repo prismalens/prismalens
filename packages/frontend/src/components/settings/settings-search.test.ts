@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { allSettings } from "@/components/kit/registry";
-import { SETTINGS_SECTIONS } from "./SettingsFrame";
+import { SETTINGS_SECTIONS } from "./settings-sections";
 import { searchSettings, settingRows } from "./settings-search";
 
 let mockDesktopBridge: {

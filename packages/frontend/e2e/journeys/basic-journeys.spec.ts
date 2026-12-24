@@ -114,7 +114,7 @@ async function readPermissionReply(page: Page, option: string) {
 	await expect(receipt.or(newest).first()).toBeVisible();
 	if (await newest.isVisible()) {
 		await test.step("Jump to the one new reply", async () => {
-			await expect(newest).toHaveText("1 new");
+			await expect(newest).toHaveText("New messages");
 			await newest.click();
 		});
 	}
@@ -410,7 +410,7 @@ for (const agentId of HARNESS_IDS) {
 				await test.step("Allow once, then reject the same tool on its next request", async () => {
 					await send(page, BASIC_JOURNEY.prompts.once);
 					await permissionDock(page, id, testInfo);
-					await test.step("Open the same ask from the sidebar with Answer or Space and from the row in chat", async () => {
+					await test.step("Open the same ask from the sidebar by pointing at its row or with Space, and from the row in chat", async () => {
 						await page.getByTestId("nav-new").click();
 						await expect(page).toHaveURL(/\/new(?:\?|$)/);
 						const row = rowOf(page, id);
@@ -419,7 +419,6 @@ for (const agentId of HARNESS_IDS) {
 						const subject = card.getByTestId("row-ask-subject");
 						await expect(row).toHaveAttribute("data-state", "approval");
 						await wrap.hover();
-						await wrap.getByTestId("row-answer").click();
 						await expect(card).toBeVisible();
 						await expect(subject).toHaveText(COMMAND);
 						await expect(page).toHaveURL(/\/new(?:\?|$)/);
@@ -474,6 +473,8 @@ for (const agentId of HARNESS_IDS) {
 							.getByTestId("permissions-settings")
 							.getByText(COMMAND, { exact: true }),
 					).toHaveCount(0);
+					// Settings takes the whole window; the list is back on Home.
+					await page.getByRole("button", { name: "Back" }).click();
 					await rowOf(page, id).click();
 					await expect(page).toHaveURL(new RegExp(`/threads/${id}$`));
 					await expect(page.getByTestId("thread-page")).toBeVisible();
@@ -568,9 +569,7 @@ for (const agentId of HARNESS_IDS) {
 					const updateList = sidebar.getByTestId("list-update");
 					if (await updateList.isVisible())
 						await test.step("Known failure: the list-update button can cover the Settled disclosure", async () => {
-							await expect(updateList).toHaveAccessibleName(
-								/^[1-9]\d* rows? moved\. Update the list$/,
-							);
+							await expect(updateList).toHaveAccessibleName("Update the list");
 							await updateList.click();
 							await expect(updateList).toHaveCount(0);
 						});

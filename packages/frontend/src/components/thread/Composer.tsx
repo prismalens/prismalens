@@ -54,18 +54,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import {
-	EffortChip,
-	effortLevels,
-	ModeChip,
-	ModelChip,
-} from "@/components/agent/AgentPicker";
-import {
-	agentModes,
-	chosenMode,
-	levelOfMode,
-	modeName,
-} from "@/components/agent/agent-modes";
+import { AgentControl } from "@/components/agent/AgentControl";
 import {
 	PromptInput,
 	PromptInputBody,
@@ -92,7 +81,7 @@ import {
 	usePersistedState,
 	writeStored,
 } from "@/hooks/use-persisted-state";
-import { levelsOffered } from "@/lib/access-levels";
+import { levelHeld, levelsOffered } from "@/lib/access-levels";
 import { agentFacts as factsOf } from "@/lib/agent-facts";
 import { ratingNotice } from "@/lib/agent-rating";
 import { useCompactThread } from "@/lib/api/hooks/use-investigations-orpc";
@@ -200,8 +189,8 @@ export interface ComposerChoice {
 	model: string;
 	effort: string | null;
 	accessLevel: AccessLevel;
-	/** The agent's own mode when no level maps to it; null clears it (sheet §5). */
-	agentMode?: string | null;
+	/** Fast as picked; null or absent leaves it to the agent. */
+	fast?: boolean | null;
 	/** The agent and model a thread recorded, named before the agent list loads. */
 	recorded?: { agent: string; model?: string | null };
 }
@@ -306,6 +295,8 @@ export interface ComposerProps {
 	sharedEvents?: readonly SharedRevisionEvent[] | null;
 	/** Why nothing can be sent now. */
 	blockedReason?: string | null;
+	/** The picked agent is that reason, so the agent control stays open to pick another. */
+	blockedByAgent?: boolean;
 	/** A dock above already says why and offers the fix: the box only greys out. */
 	blockedQuiet?: boolean;
 	autoFocus?: boolean;
@@ -331,8 +322,6 @@ export interface ComposerProps {
 	sendRef?: MutableRefObject<(() => Promise<void>) | null>;
 	/** Access is shown read-only with this reason; the agent chips stay live. */
 	accessHint?: string;
-	/** Offer only modes a level maps to: the host stores a level alone (a schedule). */
-	levelModesOnly?: boolean;
 	scheduled?: boolean;
 	/** The message goes to no agent (a note): no agent chips. */
 	agentless?: boolean;
@@ -509,29 +498,6 @@ export const FOCUS_BACK = "Esc, then Shift+Tab to move focus back.";
 /** Why a live run's agent, model, effort and permission cannot change until its turn ends. */
 const KEPT = "The agent is working. Change it when the turn ends.";
 
-/** The agent offers an effort level or a context window; with neither the box shows no Effort chip. */
-function offersEffort(h: HarnessStatus | undefined): boolean {
-	return !!h && (effortLevels(h).length > 0 || !!factsOf(h.id)?.modelWindow);
-}
-
-/** A locked footer choice says why on hover and focus (#1101 category 6 item 4). */
-function LockedWhy({
-	why,
-	children,
-}: {
-	why: string | null;
-	children: ReactNode;
-}) {
-	if (!why) return <>{children}</>;
-	return (
-		<Hint label={why} side="top">
-			<span className="inline-flex" data-testid="composer-locked">
-				{children}
-			</span>
-		</Hint>
-	);
-}
-
 const URL_ONLY = /^https?:\/\/\S+$/;
 /** Sent messages Up recalls in an empty box (#1024). */
 const HISTORY_SIZE = 10;
@@ -610,6 +576,7 @@ export function Composer({
 	nextSessionDetail: otherDetail,
 	sharedEvents,
 	blockedReason,
+	blockedByAgent,
 	blockedQuiet,
 	autoFocus,
 	top,
@@ -623,7 +590,6 @@ export function Composer({
 	boxRef,
 	sendRef,
 	accessHint,
-	levelModesOnly,
 	scheduled,
 	agentless,
 	noRun,
@@ -796,7 +762,12 @@ export function Composer({
 	const { harness } = choice;
 	const rating = live || agentless || noRun ? null : ratingNotice(harness);
 	// A footer choice that can't change now says why, an open ask included (#1101 6 item 4).
-	const lockedWhy = locked ? KEPT : blocked ? (blockedReason ?? null) : null;
+	// The agent picked is why nothing sends: another one can still be picked.
+	const lockedWhy = locked
+		? KEPT
+		: blocked && !blockedByAgent
+			? (blockedReason ?? null)
+			: null;
 	const facts = harness ? HARNESS_REGISTRY[harness.id as HarnessId] : undefined;
 	const agentLabel = harness?.label ?? "The agent";
 	const agentFacts = {
@@ -1432,7 +1403,7 @@ export function Composer({
 		}
 		if (name === "model" || name === "effort") {
 			setContent(textDoc(args ?? ""), true);
-			openModelList();
+			openControl(name === "effort" ? "effort-chip" : "agent-picker");
 			return true;
 		}
 		if (name === "context") {
@@ -1443,50 +1414,30 @@ export function Composer({
 		return false;
 	};
 
-	const openModelList = () => {
+	/** Opens the agent control on one part; on its models where the agent has no such part. */
+	const openControl = (part: "agent-picker" | "effort-chip") => {
+		const button = (id: string) =>
+			root.current?.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 		if (locked) setHint(KEPT);
-		else
-			root.current
-				?.querySelector<HTMLElement>('[data-testid="agent-picker"]')
-				?.click();
+		else (button(part) ?? button("agent-picker"))?.click();
 	};
 
 	/** Shift+Tab: the next permission level, said in one line (#1101 category 6 item 5). */
 	const cyclePermission = () => {
-		// The agent's own modes when it lists them, else the four levels (sheet §5); the menu's filter too.
-		const listed = agentModes(harness);
-		const modes = levelModesOnly
-			? listed?.filter((m) => levelOfMode(harness, m.id))
-			: listed;
-		const now = chosenMode(harness, choice.accessLevel, choice.agentMode);
-		const why = accessHint ?? (locked ? KEPT : null);
+		const now = levelHeld(harness, choice.accessLevel)?.level;
+		const why = accessHint ?? lockedWhy;
 		if (why) {
 			// Names the level it stays on, so the key visibly answered (#1101 category 6).
-			const mode = modes?.find((m) => m.id === now);
-			const name = mode
-				? modeName(harness, mode, choice.accessLevel)
-				: ACCESS_LEVEL_LABEL[choice.accessLevel];
-			setHint(`${name}: ${why.charAt(0).toLowerCase()}${why.slice(1)}`);
-			return;
-		}
-		if (modes) {
-			const at = modes.findIndex((m) => m.id === now);
-			const next = modes[(at + 1) % modes.length];
-			if (!next) return;
-			const mapped = levelOfMode(harness, next.id, choice.accessLevel);
-			onChoice(
-				mapped
-					? { accessLevel: mapped, agentMode: null }
-					: { agentMode: next.id },
+			setHint(
+				`${ACCESS_LEVEL_LABEL[now ?? choice.accessLevel]}: ${why.charAt(0).toLowerCase()}${why.slice(1)}`,
 			);
-			setHint(`Permission: ${modeName(harness, next, mapped ?? undefined)}`);
 			return;
 		}
-		const offered = levelsOffered(harness);
+		const levels = levelsOffered(harness);
 		const next =
-			offered[(offered.indexOf(choice.accessLevel) + 1) % offered.length] ??
-			"supervised";
-		onChoice({ accessLevel: next, agentMode: null });
+			levels[(levels.findIndex((l) => l === now) + 1) % levels.length];
+		if (!next) return;
+		onChoice({ accessLevel: next });
 		setHint(`Permission: ${ACCESS_LEVEL_LABEL[next]}`);
 	};
 
@@ -1731,7 +1682,7 @@ export function Composer({
 			return false;
 		}
 		if (e.altKey && !mod && e.code === "KeyP" && !agentless) {
-			openModelList();
+			openControl("agent-picker");
 			return true;
 		}
 		if (e.key === "Tab" && e.shiftKey && !mod && !e.altKey && !agentless) {
@@ -2195,45 +2146,23 @@ export function Composer({
 									/>
 									{tools}
 									{!agentless && (
-										<LockedWhy why={lockedWhy}>
-											<ModelChip
-												scheduled={scheduled}
-												harness={harness}
-												model={choice.model}
-												known={choice.recorded ?? "default"}
-												disabled={locked || blocked}
-												onPick={(h, m) =>
-													onChoice({ harnessId: h.id as HarnessId, model: m })
-												}
-											/>
-										</LockedWhy>
-									)}
-									{!agentless && !lean && offersEffort(harness) && (
-										<LockedWhy why={lockedWhy}>
-											<EffortChip
-												harness={harness}
-												model={choice.model}
-												effort={choice.effort}
-												disabled={locked || blocked}
-												onEffort={(effort) => onChoice({ effort })}
-												onModel={(model) => onChoice({ model })}
-												compact
-											/>
-										</LockedWhy>
-									)}
-									{!agentless && !lean && (
-										<ModeChip
+										<AgentControl
+											scheduled={scheduled}
 											harness={harness}
-											level={choice.accessLevel}
-											agentMode={choice.agentMode ?? null}
-											onPick={(next) => onChoice(next)}
-											lockedHint={
-												accessHint ??
-												(locked ? KEPT : (blockedReason ?? undefined))
+											model={choice.model}
+											known={choice.recorded ?? "default"}
+											onPick={(h, m) =>
+												onChoice({ harnessId: h.id as HarnessId, model: m })
 											}
-											disabled={blocked}
-											levelsOnly={levelModesOnly}
-											compact
+											effort={choice.effort}
+											onEffort={(effort) => onChoice({ effort })}
+											level={choice.accessLevel}
+											onLevel={(accessLevel) => onChoice({ accessLevel })}
+											fast={choice.fast ?? null}
+											onFast={(fast) => onChoice({ fast })}
+											lean={lean}
+											locked={lockedWhy}
+											permissionLocked={accessHint}
 										/>
 									)}
 									{context && (

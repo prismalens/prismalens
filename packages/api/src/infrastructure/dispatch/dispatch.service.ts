@@ -580,6 +580,7 @@ export class DispatchService
 							agentInstance: investigation.agentInstance ?? null,
 							model: investigation.model ?? null,
 							effort: investigation.effort ?? null,
+							fast: investigation.fast ?? null,
 							acpSessionId: investigation.acpSessionId ?? null,
 							workspace: investigation.workspace ?? null,
 							kind: investigation.kind,
@@ -608,12 +609,14 @@ export class DispatchService
 						checkpoint: null,
 						model: to.model,
 						effort: to.effort,
+						fast: to.fast ?? null,
 					};
 					return {
 						harness: to.harness,
 						agentInstance: to.agentInstance ?? null,
 						model: to.model,
 						effort: to.effort,
+						fast: to.fast ?? null,
 						acpSessionId: to.acpSessionId,
 						usage: null,
 					};
@@ -627,6 +630,7 @@ export class DispatchService
 								agentInstance: instance ?? null,
 								model: own.model,
 								effort: own.effort,
+								fast: own.fast ?? null,
 								acpSessionId: own.acpSessionId,
 								usage: null,
 							}
@@ -657,6 +661,7 @@ export class DispatchService
 									checkpoint: null,
 									model: row.model,
 									effort: row.effort,
+									fast: row.fast,
 								}
 							: null);
 					// A session the agent has since left keeps no cursor of the new one.
@@ -666,7 +671,9 @@ export class DispatchService
 						seenSeq: Math.max(own.seenSeq ?? seen.seq, seen.seq),
 						receipts: own.receipts + 1,
 						checkpoint: seen.checkpoint,
-						...(current ? { model: row.model, effort: row.effort } : {}),
+						...(current
+							? { model: row.model, effort: row.effort, fast: row.fast }
+							: {}),
 					};
 					return {};
 				}),
@@ -690,6 +697,7 @@ export class DispatchService
 						agentInstance: dto.agentInstance,
 						model: dto.model,
 						effort: dto.effort,
+						fast: dto.fast,
 						acpSessionId: dto.acpSessionId,
 						workspace: dto.workspace,
 						agentMode: dto.agentMode,
@@ -1254,6 +1262,41 @@ export class DispatchService
 		);
 	}
 
+	/** The run an idle thread's first message starts, kept as a finished job: nothing claims it. */
+	async holdThreadJob(
+		data: InvestigationJobData,
+		tx: Prisma.TransactionClient,
+	): Promise<void> {
+		const { investigationId, payload, priority } = jobInput(data);
+		await tx.job.create({
+			data: {
+				kind: "thread-run",
+				investigationId,
+				payload,
+				priority,
+				status: "succeeded",
+				finishedAt: clock.date(),
+			},
+		});
+	}
+
+	/** Whether this thread opened from another's work and waits for its first message. */
+	async holdsThreadJob(id: string): Promise<boolean> {
+		return !!(await this.heldThread(id));
+	}
+
+	/** What {@link holdThreadJob} kept for a thread that has not started; its repositories stay as they were pinned. */
+	private async heldThread(id: string): Promise<ThreadRun | null> {
+		const job = await this.prisma.job.findUnique({
+			where: { investigationId: id },
+			select: { payload: true },
+		});
+		const data = InvestigationJobDataSchema.safeParse(
+			safeParseJsonObject(job?.payload ?? null),
+		).data;
+		return data?.thread?.carry === undefined ? null : data.thread;
+	}
+
 	async addInvestigationJob(data: OpeningJob): Promise<string | null> {
 		try {
 			const jobId = await this.store.enqueue(jobInput(data));
@@ -1684,9 +1727,11 @@ export class DispatchService
 				endedNote: true,
 				cutCause: true,
 				cutTurnId: true,
+				workspace: true,
 			},
 		});
 		if (!row || !isWorkflowTerminal(row.status)) return false;
+		const held = row.workspace ? null : await this.heldThread(id);
 		// What a settle ended rides this turn once, fenced, so the agent can re-arm it (#1024 surface F).
 		// A slash command only runs as its exact text, so the note waits for the next message.
 		const noted = !!row.endedNote && !commandOf(said);
@@ -1712,6 +1757,11 @@ export class DispatchService
 					addendum: context?.addendum ? `${context.addendum}\n\n${line}` : line,
 				};
 		}
+		if (held?.carry)
+			context = {
+				...context,
+				addendum: [context?.addendum, held.carry].filter(Boolean).join("\n\n"),
+			};
 		const plan = await this.planFollowUp(row, to);
 		if (!plan) throw new FollowUpRefused("Pick an agent to continue in.");
 		// A named instance that is gone is refused before anything is queued (#1398).
@@ -1754,7 +1804,9 @@ export class DispatchService
 			// A person's message on a schedule's thread: still no GitHub token (#1020 R41).
 			startedBy: startedByPrismaLens(row.triggerType) ? "schedule" : "person",
 			...serviceCheckOf(row.configSnapshot),
-			...(row.scheduleId ? {} : { thread: await this.threadRunOf(row) }),
+			...(row.scheduleId
+				? {}
+				: { thread: held ?? (await this.threadRunOf(row)) }),
 			...(accessLevel ? { accessLevel } : {}),
 			// A skip names the cut turn, so a second tab's skip reads as already resuming.
 			...(session.setAsideTurn
@@ -1848,6 +1900,13 @@ export class DispatchService
 						// A picked level is the thread's from this turn on; the run sets the mode it maps to.
 						...(to.accessLevel
 							? { accessLevel: to.accessLevel, agentMode: null }
+							: {}),
+						// So are a picked effort and speed; a move to another session records its own.
+						...(plan.route === "load" && to.effort !== undefined
+							? { effort: to.effort }
+							: {}),
+						...(plan.route === "load" && to.fast !== undefined
+							? { fast: to.fast }
 							: {}),
 						// A person's message inside a settle's Undo window keeps the thread's jobs.
 						...(person ? { teardownAt: null } : {}),
@@ -2171,12 +2230,14 @@ export class DispatchService
 				acpSessionId: string | null;
 				model: string | null;
 				effort: string | null;
+				fast: boolean | null;
 			},
 		) => {
 			harness?: string;
 			agentInstance?: string | null;
 			model?: string | null;
 			effort?: string | null;
+			fast?: boolean | null;
 			acpSessionId?: string | null;
 			usage?: null;
 		} | null,
@@ -2190,6 +2251,7 @@ export class DispatchService
 					acpSessionId: true,
 					model: true,
 					effort: true,
+					fast: true,
 					agentSessions: true,
 				},
 			});

@@ -36,6 +36,15 @@ export function useAgentChoice() {
 	const isLoading = harnessesQuery.isLoading || settingsQuery.isLoading;
 	const isError = harnessesQuery.isError;
 	const unread = !isLoading && (!hData || !sData);
+	// What never loaded; a failed refresh keeps the answer it had.
+	const failed =
+		harnessesQuery.isError && !hData
+			? "Agents"
+			: settingsQuery.isError && !sData
+				? "Agent settings"
+				: null;
+	const reload =
+		failed === "Agents" ? harnessesQuery.refetch : settingsQuery.refetch;
 	// One object per data change, so the pickers that read it can memoise (#1101 cat 1.8).
 	return useMemo(() => {
 		const harnesses = hData?.harnesses ?? [];
@@ -63,8 +72,10 @@ export function useAgentChoice() {
 			isError: isError,
 			/** The agents or their settings could not be read: what the box shows is not the person's choice. */
 			unread,
+			failed,
+			reload,
 		};
-	}, [hData, sData, isLoading, isError, unread]);
+	}, [hData, sData, isLoading, isError, unread, failed, reload]);
 }
 
 type Axes = ReturnType<typeof useAgentChoice>["axes"];
@@ -86,6 +97,7 @@ export function forLogin(
 		readiness: login?.readiness,
 		localDefault: login?.localDefault ?? { permission: null },
 		checked: login?.checked ?? null,
+		modelFacts: login?.modelFacts,
 		checking: login?.checking,
 		accountStops: login?.accountStops,
 		providerSignIn: undefined,

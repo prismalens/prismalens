@@ -246,6 +246,7 @@ export class ThreadsController {
 						...(input.harness ? { harness: input.harness } : {}),
 						...(input.model !== undefined ? { model: input.model } : {}),
 						...(input.effort !== undefined ? { effort: input.effort } : {}),
+						...(input.fast !== undefined ? { fast: input.fast } : {}),
 						...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
 					},
 					...(input.mode === "retry" ? [true] : []),
@@ -275,6 +276,17 @@ export class ThreadsController {
 					...(input.stopRunning ? { stopRunning: true } : {}),
 					operate: canOperate(context.request),
 				}),
+			),
+
+			// POST /threads/:id/subagents/:sessionId/continue (#1334 L8)
+			continueSubagent: implement(threadsContract.continueSubagent).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.need(this.menu).continueSubagent(
+						input.id,
+						input.sessionId,
+					);
+				},
 			),
 
 			// PUT /threads/:id/auto-settle

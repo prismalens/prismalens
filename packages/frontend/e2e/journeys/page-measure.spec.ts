@@ -49,20 +49,20 @@ test("a control under a sticky header or a fixed composer is no tap overlap, and
 type Break = "tall" | "shove" | "cover" | "bare" | "pink" | "plain";
 const listPage = (broken?: Break) => `<!doctype html><style>
 	body { margin: 0; font: 14px sans-serif; }
-	a, li { display: flex; width: 300px; height: 50px; }
+	a, li, .row { display: flex; width: 300px; height: 50px; }
 	ul { margin: 0; padding: 0; }
-	[data-testid=row-title] { flex: 1; }
+	[data-testid=thread-row] { flex: 1; }
 	i { display: none; width: 40px; }
 	svg { width: 14px; height: 14px; }
-	${broken === "shove" ? "a:hover i { display: block; }" : ""}
-	${broken === "cover" ? "a { position: relative; } a:hover i { display: block; position: absolute; inset: 0 0 0 auto; width: 60px; background: #ddd; }" : ""}
+	${broken === "shove" ? ".row:hover i { display: block; }" : ""}
+	${broken === "cover" ? ".row { position: relative; } .row:hover i { display: block; position: absolute; inset: 0 0 0 auto; width: 60px; background: #ddd; }" : ""}
 	${broken === "plain" ? "li + li { height: 64px; } li:hover { padding-left: 6px; }" : ""}
 </style>
 ${["Rotate the secrets in every region today", "Draft the rollback"]
 	.map(
-		(title, n) => `<div data-testid="thread-row-wrap"><a href="#" data-list-row>
+		(title, n) => `<div data-testid="thread-row-wrap"><div class="row">
 	<span data-status="question" style="color: ${broken === "pink" && n ? "rgb(255, 0, 128)" : "rgb(200, 120, 0)"}"><svg></svg></span>
-	<span data-testid="row-title">${title}</span><i>Settle</i></a>${broken === "tall" && n ? "<p style='margin: 0; height: 20px'></p>" : ""}</div>`,
+	<a href="#" data-testid="thread-row" data-list-row>${title}</a><i>Settle</i></div>${broken === "tall" && n ? "<p style='margin: 0; height: 20px'></p>" : ""}</div>`,
 	)
 	.join("")
 	.replaceAll(broken === "bare" ? /data-testid="[^"]*"/g : /$^/g, "")}
@@ -131,7 +131,7 @@ test.describe("constant shape on every list", () => {
 	}) => {
 		expect((await read(page, "bare")).rowHeights).toEqual([
 			"threads: no thread-row-wrap: Rotate the secrets in every region today",
-			"threads: no thread-row-wrap: Draft the rollbackSettle",
+			"threads: no thread-row-wrap: Draft the rollback",
 		]);
 	});
 

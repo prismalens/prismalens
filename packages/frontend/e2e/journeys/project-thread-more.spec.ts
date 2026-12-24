@@ -124,7 +124,7 @@ test.describe("#1020 — project thread journeys", () => {
 		expect(projectName).not.toBe("");
 
 		// It appears in the list
-		await page.getByRole("link", { name: "Back to projects" }).click();
+		await page.getByTestId("settings-nav-projects").click();
 		await expect(page.getByTestId("projects-page")).toBeVisible();
 		const row = page
 			.getByTestId("project-row")

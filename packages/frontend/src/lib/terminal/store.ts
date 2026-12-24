@@ -172,6 +172,20 @@ export function createTerminalStore() {
 			if (state.tabs.some((t) => t.id === id && !t.used))
 				patch(id, { used: true });
 		},
+		/** Shows a running tab that started in this project's folder, or opens one there. */
+		openProject(project: string) {
+			const tab = state.tabs.find(
+				(t) =>
+					t.exitCode === undefined &&
+					t.place &&
+					"project" in t.place &&
+					t.place.project === project,
+			);
+			const id = tab?.id ?? store.newTab();
+			if (!tab) patch(id, { place: { project } });
+			set({ active: id, quiet: null });
+			store.requestOpen();
+		},
 		closeTab(id: number) {
 			senders.delete(id);
 			end(id);

@@ -2272,6 +2272,7 @@ export class HarnessService implements OnApplicationBootstrap {
 					localDefault: this.localDefaultOf(h.id, runtimes.get(h.id)?.env),
 					envVars: envVarStates(h.id, settings.envNames?.[h.id] ?? []),
 					models: this.models.modelsFor(h.id, catalogue),
+					modelFacts: this.models.factsOf(h.id, h.id),
 					checked,
 					...cleanProfileStatus(
 						h.id,
@@ -2398,6 +2399,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				i.harness,
 				row.configDir ? { [row.configDir.envKey]: i.home } : {},
 			),
+			modelFacts: this.models.factsOf(i.id, i.harness),
 			checked,
 			readiness,
 			...(stops.length ? { accountStops: stops } : {}),

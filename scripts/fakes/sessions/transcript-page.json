@@ -1,0 +1,37 @@
+{
+	"description": "A scripted turn for the transcript journeys (e2e/journeys/transcript.spec.ts).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Writing the report.\n\n"
+			},
+			{
+				"tool": {
+					"id": "p1",
+					"title": "Write report.html",
+					"kind": "edit",
+					"rawInput": {
+						"file_path": "report.html",
+						"content": "<h1>Latency</h1><script>document.querySelector('h1').textContent='changed'</script><img src=\"gone.png\" alt=\"probe\" onerror=\"document.querySelector('h1').textContent='changed'\">"
+					},
+					"output": "Written."
+				}
+			},
+			{
+				"delayMs": 700
+			},
+			{
+				"say": "The report is written."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Noted: {{prompt}}."
+		}
+	]
+}

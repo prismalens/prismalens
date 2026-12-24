@@ -24,11 +24,12 @@ import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { Ring } from "@/components/shared/Ring";
 import { HOLD_PLACE } from "@/components/thread/session/TurnInput";
 import type { TranscriptItem } from "@/lib/investigation-events";
-import { plSummary } from "@/lib/pl-tools";
-import { workedLabel } from "@/lib/spine";
+import type { ReadingPlace } from "@/lib/reading-place";
 import type { Connection } from "@/lib/thread-window/use-thread-window";
-import type { EdgeState, WindowChange } from "@/lib/thread-window/window-store";
+import type { EdgeState } from "@/lib/thread-window/window-store";
+import { turnWords } from "@/lib/transcript-work";
 import { cn } from "@/lib/utils";
+import { FailMark } from "./FailMark";
 import { FoldLine } from "./FoldLine";
 
 /** One rendered row; `at` is the event key it shows, for jumps, find and the rail. */
@@ -38,22 +39,31 @@ export interface TranscriptRowNode {
 	node: ReactNode;
 	/** Stays mounted off screen, so data it is loading survives windowing (a lead's parent bar). */
 	keep?: boolean;
+	/** A row of work: the next one sits right under it. */
+	work?: boolean;
 }
 
 export interface TranscriptWindow {
+	/** It stands beside the page's own transcript, which answers the view shortcuts. */
+	beside?: boolean;
 	hasBefore: boolean;
 	hasAfter: boolean;
 	/** The live window dropped its head: earlier pages load on the reader's ask, not by themselves. */
 	trimmed?: boolean;
 	edges: { before: EdgeState; after: EdgeState };
-	change: WindowChange;
 	onBefore: () => void;
 	onAfter: () => void;
 	/** Finished turns sent without their work, by boundary key. */
 	folded: ReadonlyMap<string, FoldedTurn>;
 	onUnfold: (turnKey: string) => Promise<void>;
 	/** Scroll here once its row renders; a new nonce repeats the jump. */
-	target: { key: string; nonce: number; hold?: boolean } | null;
+	target: {
+		key: string;
+		nonce: number;
+		hold?: boolean;
+		/** Only scrolls there: the thread opened at news, nobody asked for this step. */
+		quiet?: boolean;
+	} | null;
 	/** The first and last event keys on screen, for the rail. */
 	onRange?: (first: string | null, last: string | null) => void;
 	/** Index entries before the loaded window, for the phone's "N earlier". */
@@ -71,12 +81,48 @@ export interface TranscriptWindow {
 	fullFor?: (item: TranscriptItem) => (() => Promise<void>) | null;
 	/** "N new since 14:02" above the first unseen event (#1101 category 3). */
 	divider?: { key: string; label: string };
+	/** Where the reader left this thread: it opens there. */
+	left?: ReadingPlace | null;
+	/** The reader's place each time scrolling rests; null at the end. */
+	onPlace?: (place: ReadingPlace | null) => void;
 }
 
-/** The event key an item was derived from; null for rows no event made (queued, thinking, end). */
+/** The window of a record that is all here: only its rows are windowed. */
+export function wholeWindow(
+	messages: number,
+	fullFor?: TranscriptWindow["fullFor"],
+): TranscriptWindow {
+	const none = () => {};
+	return {
+		beside: true,
+		hasBefore: false,
+		hasAfter: false,
+		edges: { before: "idle", after: "idle" },
+		onBefore: none,
+		onAfter: none,
+		folded: new Map(),
+		onUnfold: async () => {},
+		target: null,
+		messages,
+		onToTail: none,
+		connection: "live",
+		unsaved: 0,
+		lost: 0,
+		fullFor,
+	};
+}
+
 /** How long after the reader's own input a scroll counts as theirs. */
 const READER_MS = 1000;
+/** How long a jump holds its row in place while the rows around it are measured. */
+const LANDING_MS = 1500;
+/** A row too tall to centre lands this far below the top, so what leads to it shows. */
+const LAND_TOP = 96;
 
+/** How far up the reader's own scroll goes before the tail lets go of them. */
+const LEAVE_PX = 4;
+
+/** The event key an item was derived from; null for rows no event made (queued, thinking, end). */
 export function itemEventKey(itemKey: string): string | null {
 	if (/^(queued|pending)-/.test(itemKey)) return null;
 	const k = itemKey.replace(
@@ -101,6 +147,21 @@ export function rowIndexOf(
 		else break;
 	}
 	return found;
+}
+
+/** Whether rows joined or left at the list's head, which moves every row the reader sees. */
+export function headMoved(
+	before: readonly string[],
+	after: readonly string[],
+): boolean {
+	if (before.length === after.length) return false;
+	const at = new Map(after.map((k, i) => [k, i]));
+	for (let i = 0; i < before.length; i++) {
+		const key = before[i] as string;
+		const now = key === "edge-before" ? undefined : at.get(key);
+		if (now !== undefined) return now !== i;
+	}
+	return false;
 }
 
 const TAIL_FOLLOW_RATIO = 0.25;
@@ -175,6 +236,15 @@ export function WindowedTranscript({
 	const tailRequested = useRef(false);
 	// Rows can still resize after an explicit item jump has stopped scrolling.
 	const holdingItem = useRef(false);
+	const returning = useRef(!!win.left);
+	// The toggle the reader pressed: it stays where it was until their next input.
+	const pressed = useRef<{
+		row: string;
+		toggle: Element;
+		top: number;
+		rowTop: number;
+		focused: boolean;
+	} | null>(null);
 	const followState = useRef({
 		onFollow: win.onFollow,
 		messages: win.messages,
@@ -185,13 +255,14 @@ export function WindowedTranscript({
 		const nextAway = !following;
 		if (nextAway === wasAway.current) return;
 		wasAway.current = nextAway;
-		if (following) asked.current = false;
+		if (following) {
+			asked.current = false;
+			pressed.current = null;
+		}
 		followState.current.onFollow?.(following);
 		setSeenMessages(followState.current.messages);
 		setAway(nextAway);
 	}, []);
-	const shift = win.change === "prepend";
-
 	const all: TranscriptRowNode[] = [
 		...(win.hasBefore
 			? [
@@ -243,11 +314,38 @@ export function WindowedTranscript({
 			: []),
 	];
 
+	const keys = all.map((r) => r.key);
+	const drawn = useRef<readonly string[]>(keys);
+	const shift = headMoved(drawn.current, keys);
+	useLayoutEffect(() => {
+		drawn.current = keys;
+	});
+
 	// Read through refs, so reporting the range is one stable function, not one per render.
 	const allRef = useRef(all);
 	allRef.current = all;
 	const onRangeRef = useRef(win.onRange);
 	onRangeRef.current = win.onRange;
+	const onPlaceRef = useRef(win.onPlace);
+	onPlaceRef.current = win.onPlace;
+	const keepPlace = useCallback(() => {
+		const h = v.current;
+		const onPlace = onPlaceRef.current;
+		// Not while it is still opening at the last one.
+		if (!h || !onPlace || returning.current) return;
+		if (atBottom.current) return onPlace(null);
+		const all = allRef.current;
+		for (let i = h.findItemIndex(h.scrollOffset); i < all.length; i++) {
+			const key = all[i]?.at;
+			if (!key) continue;
+			onPlace({
+				key,
+				row: all[i]?.key ?? "",
+				top: h.getItemOffset(i) - h.scrollOffset,
+			});
+			return;
+		}
+	}, []);
 	const reportRange = useCallback(() => {
 		const h = v.current;
 		const all = allRef.current;
@@ -299,15 +397,64 @@ export function WindowedTranscript({
 	// scrollToIndex: virtua keeps chasing an index until rows are measured, which on a
 	// slow link drags back a reader who has already scrolled away (#1101 cat 12).
 	const content = useRef<HTMLDivElement>(null);
+	const landedNonce = useRef<number | undefined>(undefined);
+	const landing = useRef<
+		({ key: string; until: number } & Partial<ReadingPlace>) | null
+	>(null);
+	const land = useCallback((key: string, top?: number, row?: string) => {
+		const same = allRef.current.findIndex((r) => r.key === row);
+		const i = same >= 0 ? same : rowIndexOf(allRef.current, key);
+		if (i < 0) return;
+		const h = v.current;
+		if (!h) return;
+		// Centred, a row taller than the view would hide its own start.
+		if (top === undefined && h.getItemSize(i) < h.viewportSize / 2)
+			h.scrollToIndex(i, { align: "center" });
+		else h.scrollToIndex(i, { align: "start", offset: -(top ?? LAND_TOP) });
+	}, []);
+	const holdPressed = useCallback((): boolean => {
+		const p = pressed.current;
+		const el = scroller.current;
+		if (!p || !el) return false;
+		const row = el.querySelector(`[data-row="${CSS.escape(p.row)}"]`);
+		if (!row) {
+			const i = allRef.current.findIndex((r) => r.key === p.row);
+			if (i < 0) pressed.current = null;
+			else v.current?.scrollToIndex(i, { align: "start", offset: -p.rowTop });
+			return i >= 0;
+		}
+		// The same line, drawn anew once its steps are in.
+		if (!p.toggle.isConnected) {
+			p.toggle = row.querySelector("[aria-expanded]") ?? row;
+			if (p.focused && p.toggle instanceof HTMLElement)
+				p.toggle.focus({ preventScroll: true });
+		}
+		const moved =
+			p.toggle.getBoundingClientRect().top -
+			el.getBoundingClientRect().top -
+			p.top;
+		if (Math.abs(moved) >= 1) el.scrollTop += moved;
+		return true;
+	}, []);
 	const pin = useCallback(() => {
 		const el = scroller.current;
+		const to = landing.current;
+		if (to) {
+			// Rows measured after a jump push its row away; it lands again until the reader moves.
+			if (Date.now() > to.until) landing.current = null;
+			else {
+				land(to.key, to.top, to.row);
+				return;
+			}
+		}
+		if (holdPressed()) return;
 		if (!el || win.hasAfter) return;
 		if (followAfterPage.current) {
 			followAfterPage.current = false;
 			if (nearTail(el)) setFollowing(true);
 		}
 		if (atBottom.current) el.scrollTop = el.scrollHeight;
-	}, [win.hasAfter, setFollowing]);
+	}, [win.hasAfter, setFollowing, land, holdPressed]);
 	const lastKey = all[all.length - 1]?.key;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new last row or count is what moves the tail.
 	useLayoutEffect(() => {
@@ -322,6 +469,9 @@ export function WindowedTranscript({
 		const mark = () => {
 			tailRequested.current = false;
 			holdingItem.current = false;
+			returning.current = false;
+			pressed.current = null;
+			landing.current = null;
 			readerAt.current = Date.now();
 		};
 		const kinds = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
@@ -332,7 +482,36 @@ export function WindowedTranscript({
 			setFollowing(false);
 		};
 		el.addEventListener(HOLD_PLACE, hold);
+		// Opening or closing a fold keeps its line under the pointer, also at the tail.
+		let frame = 0;
+		const onFold = (e: MouseEvent) => {
+			if (!(e.target instanceof Element)) return;
+			const toggle = e.target.closest("[aria-expanded]");
+			const row = toggle?.closest<HTMLElement>("[data-row]");
+			if (!toggle || !row) return;
+			const box = el.getBoundingClientRect().top;
+			pressed.current = {
+				row: row.dataset.row ?? "",
+				toggle,
+				top: toggle.getBoundingClientRect().top - box,
+				rowTop: row.getBoundingClientRect().top - box,
+				focused: document.activeElement === toggle,
+			};
+			if (!atBottom.current) return;
+			hold();
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(() => {
+				frame = requestAnimationFrame(() => {
+					if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) return;
+					holdingItem.current = false;
+					setFollowing(true);
+				});
+			});
+		};
+		el.addEventListener("click", onFold, { capture: true });
 		return () => {
+			cancelAnimationFrame(frame);
+			el.removeEventListener("click", onFold, { capture: true });
 			el.removeEventListener(HOLD_PLACE, hold);
 			for (const k of kinds) el.removeEventListener(k, mark);
 		};
@@ -346,25 +525,41 @@ export function WindowedTranscript({
 		return () => ro.disconnect();
 	}, [pin]);
 
+	// A thread left mid-way opens where the reader was, once its row is in the window.
+	const { left } = win;
+	useLayoutEffect(() => {
+		if (!left || !returning.current || rowCount === 0) return;
+		const reached = (r: TranscriptRowNode) =>
+			!!r.at && compareKeys(r.at, left.key) >= 0;
+		if (rowIndexOf(allRef.current, left.key) < 0) return;
+		if (!allRef.current.some(reached)) return;
+		returning.current = false;
+		setFollowing(false);
+		land(left.key, left.top, left.row);
+		// Turns left open read their steps again, which can take a while: held until the reader moves.
+		landing.current = { ...left, until: Number.POSITIVE_INFINITY };
+	}, [left, rowCount, setFollowing, land]);
+
 	// A jump lands its row; instant, since smooth scrollToIndex is unreliable in virtua.
 	const targetKey = win.target?.key;
 	const targetNonce = win.target?.nonce;
 	const holdTarget = win.target?.hold;
 	// A jump whose row is not drawn yet waits for the row set to change, not for the next jump.
-	const landedNonce = useRef<number | undefined>(undefined);
 	useLayoutEffect(() => {
 		if (!targetKey || targetNonce === undefined || rowCount === 0) return;
 		if (landedNonce.current === targetNonce) return;
 		const i = rowIndexOf(allRef.current, targetKey);
 		if (i < 0) return;
 		landedNonce.current = targetNonce;
+		pressed.current = null;
 		tailRequested.current = false;
 		holdingItem.current = holdTarget === true;
 		followAfterPage.current = false;
 		if (holdTarget) setFollowing(false);
 		else atBottom.current = false;
-		v.current?.scrollToIndex(i, { align: "center" });
-	}, [targetKey, targetNonce, holdTarget, setFollowing, rowCount]);
+		land(targetKey);
+		landing.current = { key: targetKey, until: Date.now() + LANDING_MS };
+	}, [targetKey, targetNonce, holdTarget, setFollowing, rowCount, land]);
 
 	// The rows on screen change with the row set; scrolling reports through onScrollEnd.
 	useEffect(() => {
@@ -380,6 +575,8 @@ export function WindowedTranscript({
 		const onNative = () => {
 			const near = nearTail(el);
 			const towardTail = !holdingItem.current && el.scrollTop > lastTop.current;
+			const byHand = Date.now() - readerAt.current < READER_MS;
+			const up = el.scrollTop < lastTop.current - 2;
 			const left = leftTail(el);
 			// Layout can scroll during a tail jump and after its new rows start measuring.
 			if (tailRequested.current) {
@@ -390,7 +587,19 @@ export function WindowedTranscript({
 			if (hasAfter) {
 				if (towardTail || left) followAfterPage.current = towardTail && near;
 				setFollowing(false);
-			} else if (near && towardTail) setFollowing(true);
+			} else if (
+				byHand &&
+				up &&
+				el.scrollHeight - el.scrollTop - el.clientHeight > LEAVE_PX
+			)
+				setFollowing(false);
+			else if (
+				near &&
+				towardTail &&
+				// Rows resizing under a reader near the end scroll too; only their own hand takes them back.
+				(byHand || el.scrollHeight - el.scrollTop - el.clientHeight <= 1)
+			)
+				setFollowing(true);
 			else if (!near && left) setFollowing(false);
 		};
 		el.addEventListener("scroll", onNative, { passive: true });
@@ -400,15 +609,14 @@ export function WindowedTranscript({
 	const fresh = Math.max(0, win.messages - seenMessages);
 	const dividerKey = win.divider?.key;
 	// Before the first row of the first unseen event, so a reply keeps its own buttons
-	// (#1101 cat 3); with nothing unseen drawn here (an ask in the dock), after the last.
-	const { dividerAt, dividerAfter } = useMemo(() => {
-		if (!dividerKey) return { dividerAt: -1, dividerAfter: false };
-		const at = all.findIndex(
-			(r) => !!r.at && compareKeys(r.at, dividerKey) >= 0,
-		);
-		if (at >= 0) return { dividerAt: at, dividerAfter: false };
-		return { dividerAt: all.length - 1, dividerAfter: true };
-	}, [all, dividerKey]);
+	// (#1101 cat 3). News that draws no row here gets no line: it would point at nothing.
+	const dividerAt = useMemo(
+		() =>
+			dividerKey
+				? all.findIndex((r) => !!r.at && compareKeys(r.at, dividerKey) >= 0)
+				: -1,
+		[all, dividerKey],
+	);
 	// A row unmounted off screen cancels its own requests; kept rows load once and stay.
 	const keepMounted = useMemo(
 		() => all.flatMap((r, i) => (r.keep ? [i] : [])),
@@ -432,7 +640,7 @@ export function WindowedTranscript({
 					data-testid="transcript"
 					data-level={level}
 					data-copy-markdown
-					className="[&>ol]:m-0 [&>ol]:list-none [&>ol]:p-0"
+					className="pb-3 [&>ol]:m-0 [&>ol]:list-none [&>ol]:p-0"
 				>
 					<Virtualizer
 						ref={v}
@@ -442,25 +650,28 @@ export function WindowedTranscript({
 						keepMounted={keepMounted}
 						shift={shift}
 						onScroll={onScroll}
-						onScrollEnd={reportRange}
+						onScrollEnd={() => {
+							reportRange();
+							keepPlace();
+						}}
 					>
 						{all.map((r, i) => (
 							<ul
 								key={r.key}
+								data-row={r.key}
 								data-at={r.at ?? undefined}
-								className="m-0 flex list-none flex-col p-0"
+								className={cn(
+									"m-0 flex list-none flex-col p-0",
+									// A line of work belongs to the words under it, not to the message above.
+									all[i - 1]?.work && !r.work && "-mt-2",
+								)}
 							>
-								{i === dividerAt && !dividerAfter && win.divider && (
+								{i === dividerAt && win.divider && (
 									<li>
 										<UnseenDivider label={win.divider.label} />
 									</li>
 								)}
 								{r.node}
-								{i === dividerAt && dividerAfter && win.divider && (
-									<li className="pt-3">
-										<UnseenDivider label={win.divider.label} />
-									</li>
-								)}
 							</ul>
 						))}
 					</Virtualizer>
@@ -495,6 +706,7 @@ export function WindowedTranscript({
 							if (event.detail === 0)
 								scroller.current?.focus({ preventScroll: true });
 							holdingItem.current = false;
+							landing.current = null;
 							followAfterPage.current = false;
 							tailRequested.current = true;
 							readerAt.current = 0;
@@ -508,7 +720,7 @@ export function WindowedTranscript({
 						data-testid={fresh > 0 ? "transcript-new" : "transcript-to-end"}
 					>
 						<ArrowDown className="size-3.5" aria-hidden />
-						{fresh > 0 ? `${fresh} new` : "Scroll to end"}
+						{fresh > 0 ? "New messages" : "Scroll to end"}
 					</button>
 				</div>
 			)}
@@ -580,43 +792,35 @@ function EdgeRow({
 	);
 }
 
-/** The turn's own tool calls, PrismaLens's counted apart; none to say when only ours ran. */
-const ownSteps = (fold: FoldedTurn): number | undefined => {
-	const own = Math.max(fold.steps - (fold.pl?.length ?? 0), 0);
-	return own === 0 && fold.pl?.length ? undefined : own;
-};
-
 /** A finished turn the page sent without its work; opening it reads the turn. */
 export function RemoteFoldToggle({
 	fold,
+	state,
 	onOpen,
 }: {
 	fold: FoldedTurn;
-	onOpen?: (turnKey: string) => Promise<void>;
+	state: "idle" | "loading" | "error";
+	onOpen: () => void;
 }) {
-	const [state, setState] = useState<"idle" | "loading" | "error">("idle");
 	return (
 		<li>
 			<button
 				type="button"
 				aria-expanded={false}
-				disabled={state === "loading"}
-				onClick={() => {
-					setState("loading");
-					onOpen?.(fold.turnKey).then(
-						() => setState("idle"),
-						() => setState("error"),
-					);
-				}}
+				aria-busy={state === "loading"}
+				onClick={state === "loading" ? undefined : onOpen}
 				className={TOOL_LINE}
 				data-testid="turn-fold-remote"
 			>
 				<FoldLine
-					work={workedLabel(fold.seconds, ownSteps(fold)) ?? "Worked"}
-					pl={fold.pl?.length ? plSummary(fold.pl) : null}
+					{...turnWords({
+						seconds: fold.seconds,
+						did: fold.did,
+						pl: fold.pl,
+					})}
 				/>
 				{fold.failed > 0 && (
-					<span className="shrink-0 text-danger">{fold.failed} failed</span>
+					<FailMark n={fold.failed} fixed={fold.did?.fixed} />
 				)}
 				{state === "loading" && <Ring className="size-3.5" />}
 				{state === "error" && (

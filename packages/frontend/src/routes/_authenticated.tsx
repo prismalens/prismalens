@@ -11,6 +11,7 @@ import { useCallback, useState } from "react";
 import { BrowserGuestLayer } from "@/components/run/BrowserGuestLayer";
 import { PanelShell } from "@/components/shell/PanelShell";
 import { TerminalDock } from "@/components/terminal/TerminalDock";
+import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { readOperator } from "@/hooks/use-operator";
 import { useLiveChanges } from "@/lib/api/live-refresh";
 import { orpc } from "@/lib/api/orpc-client";
@@ -20,12 +21,19 @@ import {
 	useAfterFirstContent,
 	useOpenedOnce,
 } from "@/lib/lazy";
+import { managing } from "@/lib/managing";
 
 // What the first frame does not show loads after it (#1101 category 12).
 const AttentionRuntime = lazyPart(() =>
 	import("@/components/attention/AttentionRuntime").then(
 		(m) => m.AttentionRuntime,
 	),
+);
+const PagesColumn = lazyPart(
+	() => import("@/components/settings/PagesColumn").then((m) => m.PagesColumn),
+	// Its own width while it loads, so the page beside it never shifts.
+	<div className="w-60 shrink-0 bg-sidebar xl:w-72 min-[1440px]:w-80" />,
+	{ now: true },
 );
 const RestartNotice = lazyPart(() =>
 	import("@/components/shell/RestartNotice").then((m) => m.RestartNotice),
@@ -74,6 +82,11 @@ function AuthenticatedLayout() {
 	useLiveChanges();
 	const later = useAfterFirstContent();
 	const pathname = useLocation({ select: (l) => l.pathname });
+	const away = managing(pathname);
+	const page = useLocation({
+		select: (l) => `${l.pathname}#${(l.search as { tab?: string }).tab ?? ""}`,
+	});
+	const phone = useMediaQuery(PHONE);
 	const helpMounted = useOpenedOnce(helpOpen);
 	return (
 		<>
@@ -82,10 +95,15 @@ function AuthenticatedLayout() {
 			{later && <AttentionRuntime />}
 			{later && <GlobalShortcuts onHelp={openHelp} />}
 			<PanelShell>
-				<ChunkFaults>
-					<Outlet />
-				</ChunkFaults>
-				<TerminalDock />
+				<div className="flex h-full">
+					{away && !phone && <PagesColumn />}
+					<div className="h-full min-w-0 flex-1">
+						<ChunkFaults>
+							<Outlet />
+						</ChunkFaults>
+					</div>
+				</div>
+				<TerminalDock managing={away ? page : undefined} />
 			</PanelShell>
 			<BrowserGuestLayer />
 			{helpMounted && (

@@ -171,6 +171,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		]);
 		expect(feed.counts).toEqual({
 			needs: 1,
+			working: 0,
 			active: 1,
 			settled: 1,
 			needsThreads: 1,

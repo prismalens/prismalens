@@ -19,7 +19,6 @@ const win: TranscriptWindow = {
 	hasBefore: false,
 	hasAfter: false,
 	edges: { before: "idle", after: "idle" },
-	change: "replace",
 	onBefore: () => {},
 	onAfter: () => {},
 	folded: new Map(),

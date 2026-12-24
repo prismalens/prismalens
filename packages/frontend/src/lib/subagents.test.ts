@@ -231,13 +231,21 @@ describe("deriveSubagents endedAt", () => {
 });
 
 describe("subagentEvents", () => {
-	it("returns the sub-agent's own words and steps, and its helpers'", () => {
+	it("reads as a record of its own: its steps in no lane, each helper it started in that helper's", () => {
 		const own = subagentEvents(sessionRun(), "s1");
-		expect(own.map((e) => e.kind)).toEqual([
-			"agent_step",
-			"tool_result",
-			"agent_step",
+		expect(own.map((e) => [e.kind, "path" in e && e.path])).toEqual([
+			["agent_step", []],
+			["tool_result", []],
+			["subagent", []],
+			["agent_step", ["s2"]],
 		]);
+		const items = deriveTranscript(own);
+		expect(
+			items.flatMap((i) => (i.kind === "prose" ? [i.text] : [])),
+		).toEqual(["I will list the deploys."]);
+		expect(
+			items.flatMap((i) => (i.kind === "subagent" ? [i.agent.title] : [])),
+		).toEqual(["Nested"]);
 	});
 });
 

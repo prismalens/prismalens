@@ -164,6 +164,8 @@ export interface AgentFacts {
 	limitsBeforeRun?: "codex-app-server" | "claude-sdk";
 	/** The ACP config option it lists only while the current model has a Fast mode (#1180). */
 	fastModeOption?: string;
+	/** Its on/off option above every effort level, shown as the level Ultra, and the level it runs with. */
+	ultraOption?: { id: string; effort: string };
 	/** The model PrismaLens asks for when the operator set none: the id the compatibility run passed on (#337 run e). */
 	defaultModel?: string;
 	/** With nothing picked, the first listed model whose id ends so, over the agent's own default. */

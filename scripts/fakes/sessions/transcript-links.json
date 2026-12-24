@@ -1,0 +1,19 @@
+{
+	"description": "A scripted turn for the transcript journeys (e2e/journeys/transcript.spec.ts).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Opened https://code.example/acme/shop/pull/12 for it. The runbook is https://docs.example/runbook?step=2#restart today.\n\n![queue depth graph](https://img.example/queue.png)\n"
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Noted: {{prompt}}."
+		}
+	]
+}

@@ -86,7 +86,7 @@ function Items({
 					keys && (
 						<kbd
 							aria-hidden
-							className="shrink-0 font-sans text-meta text-text-3"
+							className="shrink-0 font-sans text-meta text-text-3 touch-only:hidden"
 							data-testid={`menu-${e.id}-keys`}
 						>
 							{keyText(keys)}

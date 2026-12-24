@@ -24,8 +24,9 @@
 // FAKE_LEGACY_MODELS is the JSON `models` field session/new sends; session/set_model takes
 // any of its availableModels and refuses anything else (FAKE_LEGACY_TAKES_ANY=1 takes any id);
 // FAKE_MODEL_EFFORTS=<JSON {model: [effort]}> gives each listed model its own thought_level list;
-// FAKE_BOOLEAN_OPTION=<id> offers an on/off option, only to a client that declares
-// clientCapabilities.session.configOptions.boolean; FAKE_EXTRA_OPTIONS=<JSON array> is appended as is;
+// FAKE_BOOLEAN_OPTION=<id[=true],...> offers on/off options (off unless `=true`), only to a client that
+// declares clientCapabilities.session.configOptions.boolean; FAKE_SWITCH_OPTION=<id=on|off,...> offers
+// on/off selects; FAKE_EXTRA_OPTIONS=<JSON array> is appended as is;
 // FAKE_MODEL_LANDS=<JSON {asked: landed}> makes a switch to one model end on another;
 // FAKE_REJECT_MODEL=<id> answers a switch to that model with an RPC error;
 // FAKE_MODEL_LISTS=<JSON {model: [id]}> is the model list offered once that model is selected;
@@ -278,9 +279,20 @@ const current = {
 const modelEfforts = JSON.parse(process.env.FAKE_MODEL_EFFORTS ?? "{}");
 const modelLands = JSON.parse(process.env.FAKE_MODEL_LANDS ?? "{}");
 const modelLists = JSON.parse(process.env.FAKE_MODEL_LISTS ?? "{}");
-const booleanId = process.env.FAKE_BOOLEAN_OPTION;
+const pairs = (name) =>
+	(process.env[name] ?? "")
+		.split(",")
+		.filter(Boolean)
+		.map((entry) => entry.split("="));
+const booleans = new Map(
+	pairs("FAKE_BOOLEAN_OPTION").map(([id, value]) => [id, value === "true"]),
+);
 let clientBooleans = false;
-let booleanValue = false;
+const switches = pairs("FAKE_SWITCH_OPTION").map(([id, value]) => {
+	offered[id] = ["off", "on"];
+	current[id] = value;
+	return id;
+});
 /** The current model's own effort list takes over, holding a value from that list. */
 const useModelEfforts = () => {
 	const own = modelEfforts[current.model];
@@ -363,16 +375,19 @@ const configOptions = () => [
 				},
 			]
 		: []),
-	...(booleanId && clientBooleans
-		? [
-				{
-					id: booleanId,
-					name: booleanId,
-					type: "boolean",
-					currentValue: booleanValue,
-				},
-			]
-		: []),
+	...[...(clientBooleans ? booleans : [])].map(([id, currentValue]) => ({
+		id,
+		name: id,
+		type: "boolean",
+		currentValue,
+	})),
+	...switches.map((id) => ({
+		id,
+		name: id,
+		type: "select",
+		currentValue: current[id],
+		options: offered[id].map((v) => ({ value: v, name: v })),
+	})),
 	...JSON.parse(process.env.FAKE_EXTRA_OPTIONS ?? "[]"),
 ];
 let onCancel = null;
@@ -443,6 +458,22 @@ async function turn(sessionId, promptText) {
 	if (process.env.FAKE_UPDATES_SENT)
 		writeFileSync(process.env.FAKE_UPDATES_SENT, "sent");
 	if (mode === "resume" || mode === "continue") {
+		// FAKE_ASK_EDIT: the turn asks to change a file of its folder first.
+		if (process.env.FAKE_ASK_EDIT)
+			await ask({
+				sessionId,
+				toolCall: {
+					toolCallId: "t_edit",
+					title: "Edit app.ts",
+					kind: "edit",
+					rawInput: { path: join(cwd, "app.ts") },
+					locations: [{ path: join(cwd, "app.ts") }],
+				},
+				options: [
+					{ optionId: "once", kind: "allow_once" },
+					{ optionId: "reject", kind: "reject_once" },
+				],
+			});
 		// FAKE_RESUME_CURL: the reopened session queries a host address first (#673 w26).
 		if (process.env.FAKE_RESUME_CURL) {
 			const command = "curl -s http://localhost:9090/api/v1/query?query=up";
@@ -1119,7 +1150,8 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 				offered.model = modelLists[current.model] ?? offered.model;
 				useModelEfforts();
 			}
-		} else if (configId === booleanId && clientBooleans) booleanValue = value;
+		} else if (booleans.has(configId) && clientBooleans)
+			booleans.set(configId, value);
 		send({
 			jsonrpc: "2.0",
 			id: msg.id,
