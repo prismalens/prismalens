@@ -14,7 +14,7 @@ import {
 } from "@prismalens/contracts";
 
 /** Whether an event ends its ask, for good: an ask id never opens twice. */
-export function closesAsk(
+function closesAsk(
 	e: CanonicalEvent,
 ): e is Extract<CanonicalEvent, { kind: "ask_closed" | "permission_answer" }> {
 	return e.kind === "ask_closed" || e.kind === "permission_answer";
