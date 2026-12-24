@@ -5,14 +5,17 @@ import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/config/harness";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import { levelOf } from "../thread-tools/level.js";
 
-type Db = Pick<PrismaService, "investigation" | "toolClientRequest">;
+type Db = Pick<
+	PrismaService,
+	"investigation" | "toolClient" | "toolClientRequest"
+>;
 
 const rank = (level: AccessLevel) => ACCESS_LEVELS.indexOf(level);
 
 /**
- * Whether words of `from` would run in `toId` above `from`'s own level while an app may be behind
- * them: an app's level limit would mean nothing if its thread could pass its words on. A level
- * that isn't known counts against the message at both ends.
+ * Whether words of `from` would run in `toId` above `from`'s own level and above the limit of an
+ * app behind them: that app's limit would mean nothing if its thread could pass its words on.
+ * A level that isn't known counts against the message.
  */
 export async function raisesApp(
 	db: Db,
@@ -33,14 +36,18 @@ export async function raisesApp(
 	// What a message that isn't the person's runs at, in a schedule's thread too.
 	const reached = levelOf(receiver?.accessLevel ?? null) ?? "full-access";
 	if (rank(reached) <= rank(own)) return false;
-	return isApps(db, from);
+	const limits = await limitsBehind(db, from);
+	return limits.some((limit) => rank(limit) < rank(reached));
 }
 
-/** An app started or messaged the thread, or one it descends from. A deleted one is still known by its request. */
-async function isApps(
+/**
+ * The level limit, as it is now, of each app that started or messaged the thread or one it
+ * descends from. A deleted thread is still known by its request.
+ */
+async function limitsBehind(
 	db: Db,
 	{ fromId, rootId }: { fromId: string; rootId: string },
-): Promise<boolean> {
+): Promise<AccessLevel[]> {
 	const ids = new Set<string>();
 	let at: string | null = fromId;
 	while (at && !ids.has(at)) {
@@ -55,12 +62,23 @@ async function isApps(
 	ids.add(rootId);
 	const chain = { in: [...ids] };
 	const [started, asked] = await Promise.all([
-		db.investigation.count({
+		db.investigation.findMany({
 			where: { id: chain, toolClientId: { not: null } },
+			select: { toolClientId: true },
 		}),
-		db.toolClientRequest.count({
+		db.toolClientRequest.findMany({
 			where: { targetId: chain, tool: { in: ["start", "send"] } },
+			select: { toolClientId: true },
+			distinct: ["toolClientId"],
 		}),
 	]);
-	return started + asked > 0;
+	const behind = new Set(
+		[...started, ...asked].flatMap((r) => r.toolClientId ?? []),
+	);
+	const apps = await db.toolClient.findMany({
+		where: { id: { in: [...behind] } },
+		select: { id: true, level: true },
+	});
+	const limitOf = new Map(apps.map((a) => [a.id, levelOf(a.level)]));
+	return [...behind].map((id) => limitOf.get(id) ?? "supervised");
 }

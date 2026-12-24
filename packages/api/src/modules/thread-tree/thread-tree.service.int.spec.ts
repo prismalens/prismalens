@@ -2034,21 +2034,21 @@ describe("stop notices and the live status line (#1101 cat 10, amendment 2026-11
 
 describe("a thread that works for a connected app", () => {
 	const REST = { status: "completed", completedAt: new Date(0) };
-	const toolClient = () =>
+	const toolClient = (level = "supervised", over: Record<string, unknown> = {}) =>
 		prisma.toolClient.create({
-			data: { name: "Helper", claimedName: "Helper", kind: "other", address: "local", scope: "work", level: "supervised", allowedAt: new Date() },
+			data: { name: "Helper", claimedName: "Helper", kind: "other", address: "local", scope: "work", level, allowedAt: new Date(), ...over },
 		});
 	const startedByApp = async (over: Record<string, unknown> = {}) =>
 		thread({ accessLevel: "supervised", title: "app's", toolClientId: (await toolClient()).id, ...over });
-	/** The person's own thread, which an app sent a message to. */
-	async function messagedByApp() {
-		const t = await thread({ accessLevel: "supervised", title: "messaged" });
-		const app = await toolClient();
-		await prisma.toolClientRequest.create({
-			data: { toolClientId: app.id, signInId: "s", key: "k", tool: "send", argsHash: "h", targetId: t.id, state: "done", createdAt: new Date() },
+	/** The person's own thread, which each of these apps sent a message to. */
+	async function messagedBy(apps: { id: string }[], over: Record<string, unknown> = {}) {
+		const t = await thread({ accessLevel: "supervised", title: "messaged", ...over });
+		await prisma.toolClientRequest.createMany({
+			data: apps.map((app) => ({ toolClientId: app.id, signInId: "s", key: "k", tool: "send", argsHash: "h", targetId: t.id, state: "done", createdAt: new Date() })),
 		});
 		return t;
 	}
+	const messagedByApp = async () => messagedBy([await toolClient()]);
 	async function twoStartsBelow() {
 		const top = await startedByApp();
 		const middle = await thread({ accessLevel: "supervised", parentId: top.id, rootId: top.id });
@@ -2069,7 +2069,7 @@ describe("a thread that works for a connected app", () => {
 		const r = await tree.send(from.id, say(to.id, "a1"));
 		expect(isFailure(r) && r.failure).toMatchObject({
 			error: "above_level",
-			message: `/threads/${to.id} has a higher permission level than this thread, and a connected app gave this thread its work.`,
+			message: `/threads/${to.id} has a higher permission level than this thread and than a connected app it works for.`,
 		});
 		expect([sent, resumed]).toEqual([[], []]);
 		expect(await prisma.threadMessage.count()).toBe(0);
@@ -2090,6 +2090,32 @@ describe("a thread that works for a connected app", () => {
 		const to = await thread({ ...REST, accessLevel: "supervised" });
 		expect(value(await tree.send((await startedByApp()).id, say(to.id, "a3"))).status).toBe("reopened");
 		expect(resumed.map((r) => r.id)).toEqual([to.id]);
+	});
+
+	it.each([
+		{ apps: "one app limited to Full access", levels: ["full-access"], delivered: true },
+		{ apps: "one app limited to supervised", levels: ["supervised"], delivered: false },
+		{ apps: "one app at Full access and one at supervised", levels: ["full-access", "supervised"], delivered: false },
+		{ apps: "one app whose limit PrismaLens doesn't know", levels: ["root"], delivered: false },
+	])("messaged by $apps reports to its Full access starter: delivered $delivered", async ({ levels, delivered }) => {
+		const starter = await thread({ ...REST, accessLevel: "full-access" });
+		const apps = await Promise.all(levels.map((level) => toolClient(level)));
+		const from = await messagedBy(apps, { parentId: starter.id, rootId: starter.id });
+		const r = await tree.send(from.id, say("starter", "l1"));
+		expect(isFailure(r) ? r.failure.error : (r.value as { status: string }).status).toBe(delivered ? "reopened" : "above_level");
+		expect(resumed.map((m) => m.id)).toEqual(delivered ? [starter.id] : []);
+	});
+
+	it("is held to its app's limit as it is now, and to the last one of an app that is off", async () => {
+		const to = await thread({ ...REST, accessLevel: "full-access" });
+		const app = await toolClient("full-access", { offAt: new Date(), offReason: "disconnected" });
+		const from = await messagedBy([app]);
+		expect(value(await tree.send(from.id, say(to.id, "n1"))).status).toBe("reopened");
+		await prisma.toolClient.update({ where: { id: app.id }, data: { level: "auto" } });
+		await prisma.investigation.update({ where: { id: to.id }, data: REST });
+		const r = await tree.send(from.id, say(to.id, "n2"));
+		expect(isFailure(r) && r.failure.error).toBe("above_level");
+		expect(resumed.map((m) => m.id)).toEqual([to.id]);
 	});
 
 	it.each([

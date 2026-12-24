@@ -222,7 +222,7 @@ const nameOf = (row: { title: string | null }) =>
 const ABOVE_APP = (to: Row) =>
 	fail(
 		"above_level",
-		`${threadLink(to)} has a higher permission level than this thread, and a connected app gave this thread its work.`,
+		`${threadLink(to)} has a higher permission level than this thread and than a connected app it works for.`,
 		"Tell the user; they can message it themselves.",
 	);
 
