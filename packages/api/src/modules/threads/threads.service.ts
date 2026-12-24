@@ -36,6 +36,7 @@ import {
 	placeAttachments,
 	RunWorkspaceSchema,
 	SETTLE_UNDO_MS,
+	type ThreadBatchFilter,
 	ThreadSettingsSchema,
 	WorkInSchema,
 } from "@prismalens/contracts";
@@ -241,6 +242,8 @@ export function threadView(row: Investigation): InvestigationView {
  */
 /** A side question stays out of every list until Keep as thread makes it a fork. */
 export const LISTED = {
+	// A deleted thread leaves every list at once, before Undo's window closes (#1334 L16).
+	deleteAt: null,
 	OR: [{ role: null }, { role: { not: SIDE_QUESTION } }],
 };
 
@@ -780,6 +783,7 @@ export class ThreadsService {
 		if (!query.repositoryId) return [];
 		const rows = await this.prisma.investigation.findMany({
 			where: {
+				deleteAt: null,
 				scheduleId: null,
 				repositoryId: query.repositoryId,
 			},
@@ -793,47 +797,11 @@ export class ThreadsService {
 	 * Every thread in its section (#1020), paged by unit.
 	 */
 	async feed(q: ThreadFeedQuery, now = clock.date()): Promise<ThreadFeed> {
-		const { settleAfterDays } = await this.getSettings();
-		const search = q.search?.trim();
-		const literal =
-			search && hasWildcard(search)
-				? await this.literalThreadIds(search, q)
-				: null;
-		const rows = await this.prisma.investigation.findMany({
-			where: literal
-				? {
-						id: { in: literal },
-						archivedAt: q.archived ? { not: null } : null,
-						AND: [LISTED],
-					}
-				: {
-						AND: [LISTED],
-						archivedAt: q.archived ? { not: null } : null,
-						...(q.groupId ? { groupId: groupOf(q.groupId) } : {}),
-						...(q.repositoryId ? { repositoryId: q.repositoryId } : {}),
-						...(q.withPr ? { pullRequests: { some: {} } } : {}),
-						...(q.limited ? { wakes: { some: { kind: "limit" } } } : {}),
-						...(search
-							? {
-									OR: [
-										{ title: { contains: search } },
-										{
-											repository: { is: { fullName: { contains: search } } },
-										},
-										...prSearch(search),
-									],
-								}
-							: {}),
-					},
-			include: FEED_INCLUDE,
-			orderBy: { updatedAt: "desc" },
-			...(q.groupId ? {} : { take: FEED_CAP }),
-		});
-		const held = q.limited ? await this.limits(rows.map((r) => r.id)) : null;
-		const kept = held ? rows.filter((r) => held.has(r.id)) : rows;
-		const sectioned = (
-			await sectionThreads(this.prisma, this.status, kept, now, settleAfterDays)
-		).filter((r) => !q.since || r.lastActivityAt >= q.since);
+		const sectioned = await this.sectioned(
+			q,
+			now,
+			q.groupId ? undefined : FEED_CAP,
+		);
 		const units = q.groupId ? listedUnits(sectioned) : unitsOf(sectioned);
 		const counts = {
 			needs: 0,
@@ -927,6 +895,87 @@ export class ThreadsService {
 				q.cursor + q.limit < listed.length ? q.cursor + q.limit : null,
 			counts,
 		};
+	}
+
+	/** Every listed thread the filter names, however many (#1334 L16). */
+	async matching(
+		f: Omit<ThreadBatchFilter, "startedBy">,
+		now = clock.date(),
+	): Promise<string[]> {
+		const rows = await this.sectioned(
+			{
+				search: f.search,
+				repositoryId: f.repositoryId,
+				archived: f.archived,
+			},
+			now,
+		);
+		const quiet = f.quietSince ? new Date(f.quietSince) : null;
+		return rows
+			.filter(
+				(r) =>
+					(!f.section || r.section === f.section) &&
+					(!quiet || r.lastActivityAt < quiet),
+			)
+			.map((r) => r.id);
+	}
+
+	/** The listed threads a query finds, each in its section; at most `cap`, newest first. */
+	private async sectioned(
+		q: Pick<
+			ThreadFeedQuery,
+			| "search"
+			| "repositoryId"
+			| "archived"
+			| "withPr"
+			| "since"
+			| "groupId"
+			| "limited"
+		>,
+		now: Date,
+		cap?: number,
+	) {
+		const { settleAfterDays } = await this.getSettings();
+		const search = q.search?.trim();
+		const literal =
+			search && hasWildcard(search)
+				? await this.literalThreadIds(search, q, cap)
+				: null;
+		const rows = await this.prisma.investigation.findMany({
+			where: literal
+				? {
+						id: { in: literal },
+						archivedAt: q.archived ? { not: null } : null,
+						AND: [LISTED],
+					}
+				: {
+						AND: [LISTED],
+						archivedAt: q.archived ? { not: null } : null,
+						...(q.groupId ? { groupId: groupOf(q.groupId) } : {}),
+						...(q.repositoryId ? { repositoryId: q.repositoryId } : {}),
+						...(q.withPr ? { pullRequests: { some: {} } } : {}),
+						...(q.limited ? { wakes: { some: { kind: "limit" } } } : {}),
+						...(search
+							? {
+									OR: [
+										{ title: { contains: search } },
+										{
+											repository: { is: { fullName: { contains: search } } },
+										},
+										...prSearch(search),
+									],
+								}
+							: {}),
+					},
+			include: FEED_INCLUDE,
+			orderBy: { updatedAt: "desc" },
+			...(cap ? { take: cap } : {}),
+		});
+		const held = q.limited ? await this.limits(rows.map((r) => r.id)) : null;
+		const kept = held ? rows.filter((r) => held.has(r.id)) : rows;
+		return (
+			await sectionThreads(this.prisma, this.status, kept, now, settleAfterDays)
+		).filter((r) => !q.since || r.lastActivityAt >= q.since);
 	}
 
 	/**
@@ -1067,7 +1116,8 @@ export class ThreadsService {
 	/** The newest threads holding `search` as typed, `%` and `_` included, before the cap (#1020). */
 	private async literalThreadIds(
 		search: string,
-		q: ThreadFeedQuery,
+		q: Pick<ThreadFeedQuery, "repositoryId" | "groupId">,
+		cap = -1,
 	): Promise<string[]> {
 		const like = likePattern(search);
 		const repositoryId = q.repositoryId ?? null;
@@ -1081,7 +1131,7 @@ export class ThreadsService {
 				AND (i.title LIKE ${like} ESCAPE '\\'
 					OR r.fullName LIKE ${like} ESCAPE '\\')
 			ORDER BY i.updatedAt DESC
-			LIMIT ${q.groupId ? -1 : FEED_CAP}`;
+			LIMIT ${cap}`;
 		return rows.map((r) => r.id);
 	}
 

@@ -97,6 +97,22 @@ export class TreeGateway implements OnModuleInit {
 						requestId: input.requestId,
 					});
 				},
+				batch: async (runId, input) => {
+					const rootId = await this.rootOf(runId);
+					if (!rootId) return GONE();
+					// A retry answers as recorded: the threads it named have changed since.
+					const seen = await this.actions.recorded(runId, input.requestId);
+					if (seen) return seen;
+					const bound = await this.tree.bindBatch(runId, input);
+					if (isFailure(bound)) return bound;
+					return this.actions.gate({
+						callerId: runId,
+						rootId,
+						tool: "pl_thread_batch",
+						args: bound,
+						requestId: input.requestId,
+					});
+				},
 			},
 		});
 	}

@@ -237,6 +237,7 @@ const ALL_TOOLS = [
 	"pl_pr_update",
 	"pl_propose_action",
 	"pl_run_status",
+	"pl_thread_batch",
 	"pl_thread_list",
 	"pl_thread_read",
 	"pl_thread_title",
@@ -255,7 +256,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		expect(res.status).toBe(200);
 		return body(res);
 	}
-	it("lists only harness tools and marks the two linked PR writes as destructive", async () => {
+	it("lists only harness tools, marks the two linked PR writes as destructive and the thread batch as a write", async () => {
 		const out = await call("tools/list");
 		const tools = (
 			out.result as {
@@ -263,12 +264,13 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			}
 		).tools;
 		expect(tools.map((t) => t.name).sort()).toEqual(ALL_TOOLS);
-		const writes = ["pl_pr_finish", "pl_pr_update"];
+		const writes = ["pl_pr_finish", "pl_pr_update", "pl_thread_batch"];
 		expect(tools.filter((t) => !writes.includes(t.name)).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
-		expect(tools.filter((t) => writes.includes(t.name)).map((t) => t.annotations)).toEqual([
-			{ readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-			{ readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-		]);
+		expect(Object.fromEntries(tools.filter((t) => writes.includes(t.name)).map((t) => [t.name, t.annotations]))).toEqual({
+			pl_pr_finish: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+			pl_pr_update: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+			pl_thread_batch: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+		});
 	});
 
 	it("the lease names the same tools, and the prompt line sends data access to the agent's own tools", async () => {
@@ -296,6 +298,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			"pl_pr_unsubscribe",
 			"pl_pr_update",
 			"pl_propose_action",
+			"pl_thread_batch",
 			"pl_thread_title",
 			"pl_usage_read",
 			"pl_wakeup_schedule",
@@ -485,6 +488,7 @@ describe("gateway views, search and the call record (#848)", () => {
 			"pl_pr_unsubscribe",
 			"pl_pr_update",
 			"pl_propose_action",
+			"pl_thread_batch",
 			"pl_thread_title",
 			"pl_tools_call",
 			"pl_tools_search",
@@ -789,7 +793,7 @@ describe("read tools for the coding agent (#848)", () => {
 			]);
 			expect(m.investigation.findMany).toHaveBeenCalledWith(
 				expect.objectContaining({
-					where: { id: { not: RUN_A }, repositoryId: "repo-1" },
+					where: { id: { not: RUN_A }, repositoryId: "repo-1", deleteAt: null },
 					orderBy: { createdAt: "desc" },
 					take: 10,
 				}),

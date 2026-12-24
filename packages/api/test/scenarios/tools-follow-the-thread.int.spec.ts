@@ -210,6 +210,8 @@ function inputFor(tool: string, run: Seeded) {
 		// An earlier thread this one can read; a no-subject thread reads none, so it asks for its `starter`.
 		case "pl_thread_rewind":
 			return { id: run.other ?? "starter", text: "Check the cart pods instead.", requestId: "cov-rewind" };
+		case "pl_thread_batch":
+			return { action: "archive", threads: [run.other ?? "starter"], reason: "Tidy up", requestId: "cov-batch" };
 		case "pl_secret_request":
 			return { name: "CART_TOKEN", reason: "Read the cart admin API" };
 		default:

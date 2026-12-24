@@ -77,6 +77,8 @@ export const threadHeader = defineSurface({
 			"thread.notify",
 			"thread.mute",
 			"-",
+			"thread.delete",
+			"-",
 			"thread.rename",
 			"thread.nameAgain",
 			"thread.pin",

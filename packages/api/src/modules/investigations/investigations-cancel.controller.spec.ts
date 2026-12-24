@@ -116,7 +116,9 @@ describe("InvestigationsController.cancel (CANCEL slice)", () => {
 
 	it("running run nobody hears: retries the publish, then writes the terminal record itself", async () => {
 		const run = investigation("inv-5", "running");
-		mockInvestigationsService.findById.mockResolvedValue(run);
+		mockInvestigationsService.findById
+			.mockResolvedValueOnce(run)
+			.mockResolvedValue(investigation("inv-5", "cancelled"));
 		// Zero receivers on every attempt: child crashed, or the record is stuck.
 		mockDispatchService.requestCancel.mockResolvedValue(0);
 		mockInvestigationsService.cancelPending.mockResolvedValue(
@@ -160,9 +162,9 @@ describe("InvestigationsController.cancel (CANCEL slice)", () => {
 	});
 
 	it("pending run: cancels the unclaimed job and writes the terminal 'cancelled' record (no publish)", async () => {
-		mockInvestigationsService.findById.mockResolvedValue(
-			investigation("inv-2", "pending"),
-		);
+		mockInvestigationsService.findById
+			.mockResolvedValueOnce(investigation("inv-2", "pending"))
+			.mockResolvedValue(investigation("inv-2", "cancelled"));
 		mockDispatchService.cancelPendingJob.mockResolvedValue(true);
 		mockInvestigationsService.cancelPending.mockResolvedValue(
 			investigation("inv-2", "cancelled"),

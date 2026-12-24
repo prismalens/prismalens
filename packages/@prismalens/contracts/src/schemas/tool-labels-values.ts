@@ -152,6 +152,15 @@ export const PL_TOOL_FACES = {
 			done: "Rewound",
 		},
 	},
+	pl_thread_batch: {
+		kind: "thread",
+		label: {
+			step: "Changed several threads",
+			ask: "Stop, settle, archive or delete several threads",
+			running: "Changing threads",
+			done: "Changed threads",
+		},
+	},
 	pl_citation_read: {
 		kind: "thread",
 		quiet: true,

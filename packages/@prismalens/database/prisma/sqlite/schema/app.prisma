@@ -200,6 +200,7 @@ model Investigation {
   lastVisitedAt DateTime?
   settledAt     DateTime?
   teardownAt    DateTime? // when a settle's Undo window closes and its jobs end (#1024 surface F)
+  deleteAt      DateTime? // deleted by a person or agent: hidden now, removed once this Undo deadline passes (#1334 L16)
   autoPause     String? // JSON {reason: ceiling | loop_guard, prId?, since}: automatic updates held until a person acts
   unitsReleasedAt DateTime? // a person released the ceiling: units admitted before it stop counting (#1179)
   endedNote     String? // what a settle's teardown ended; the thread's next turn carries it once
@@ -264,6 +265,7 @@ model Investigation {
 
   @@index([rootId])
   @@index([parentId])
+  @@index([deleteAt])
   @@index([scheduleId, createdAt])
   @@index([repositoryId, createdAt])
   @@index([status])
@@ -1065,4 +1067,19 @@ model SecretRequested {
 
   @@index([investigationId])
   @@map("secrets_requested")
+}
+
+/// One action on many threads (#1334 L16): the set counted, then what applying it did to each.
+model ThreadBatch {
+  id        String    @id @default(uuid())
+  action    String // stop | settle | archive | delete
+  state     String    @default("counted") // counted | applied | undone
+  byThread  String? // the thread whose agent asked; null is a person
+  items     String // JSON ThreadBatchItem[]: the fixed set, with each thread's state before
+  at        DateTime? // when it was applied
+  undoUntil DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+  @@map("thread_batches")
 }

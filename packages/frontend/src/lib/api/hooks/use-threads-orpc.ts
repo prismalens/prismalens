@@ -159,6 +159,23 @@ export function useSettleThread(ownError?: OwnError) {
 	});
 }
 
+/** One action on many threads (#1334 L16): count, apply the counted set, undo it. */
+export function useThreadBatch() {
+	const queryClient = useQueryClient();
+	const onSettled = () => refreshThreads(queryClient);
+	return {
+		count: useMutation(orpc.threads.countBatch.mutationOptions()),
+		apply: useMutation({
+			...orpc.threads.applyBatch.mutationOptions(),
+			onSettled,
+		}),
+		undo: useMutation({
+			...orpc.threads.undoBatch.mutationOptions(),
+			onSettled,
+		}),
+	};
+}
+
 /**
  * Marks the thread seen when it opens and again when its run ends, so an
  * outcome watched as it landed never waits in Needs you. A background tab

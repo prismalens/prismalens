@@ -27,6 +27,7 @@ import {
 	Search,
 	Settings2,
 	SquareArrowOutUpRight,
+	Trash2,
 } from "lucide-react";
 import {
 	defineAction,
@@ -40,6 +41,7 @@ export interface ThreadCtx {
 	nameAgain: () => void;
 	togglePin: () => void;
 	toggleArchive: () => void;
+	remove?: () => void;
 	settle: () => void;
 	/** Takes a settled thread back to the open list, any time after the toast's Undo is gone. */
 	unsettle?: () => void;
@@ -167,6 +169,14 @@ export const threadArchive = defineAction({
 	icon: (c: ThreadCtx) => (archived(c) ? ArchiveRestore : Archive),
 	disabled: (f) => (f.is?.live && !f.is?.archived ? STOP_FIRST : false),
 	run: (c) => c.toggleArchive(),
+});
+
+export const threadDelete = defineAction({
+	id: "thread.delete",
+	label: "Delete",
+	icon: Trash2,
+	destructive: true,
+	run: (c) => c.remove?.(),
 });
 
 export const threadTranscript = defineAction({
