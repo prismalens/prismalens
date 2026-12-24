@@ -3,7 +3,7 @@
 
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GATEWAY_RUN_FILE } from "@prismalens/config/harness";
@@ -462,6 +462,41 @@ describe("sweepRunWorkspaces (#743)", () => {
 			const t = await nested("run-row-holds");
 			expect(await removeKeptWorkspace(t.top)).toEqual({ removed: false, reason: "nested-checkout" });
 			expect(existsSync(join(t.dirty, "change.txt"))).toBe(true);
+		});
+
+		const deep = (top: string) => {
+			const at = join(top, ...Array.from({ length: 14 }, (_, i) => `d${i}`));
+			mkdirSync(at, { recursive: true });
+			writeFileSync(join(at, "index.js"), "installed");
+			return at;
+		};
+
+		it("goes when the person removes it, however deep its files sit", async () => {
+			const top = emptied("run-row-deep");
+			deep(top);
+			expect(await removeKeptWorkspace(top)).toEqual({ removed: true, reason: "removed-by-user" });
+			expect(existsSync(top)).toBe(false);
+		});
+
+		it("goes with the links in it when the person removes it, and what they point at stays", async () => {
+			const top = emptied("run-row-links");
+			const target = join(dir, "package");
+			mkdirSync(target);
+			writeFileSync(join(target, "index.js"), "shared");
+			mkdirSync(join(top, "node_modules"));
+			symlinkSync(target, join(top, "node_modules", "package"), "junction");
+			expect(await removeKeptWorkspace(top)).toEqual({ removed: true, reason: "removed-by-user" });
+			expect([existsSync(top), readFileSync(join(target, "index.js"), "utf8")]).toEqual([false, "shared"]);
+		});
+
+		it.each(["worktree", "clone"])("stays while a %s sits 14 folders down in it", async (kind) => {
+			const t = await nested(`run-row-from-${kind}`);
+			const top = emptied(`run-row-deep-${kind}`);
+			const made = join(deep(top), "side");
+			const args = kind === "clone" ? ["clone", "-q", t.clean, made] : ["worktree", "add", "-q", "--detach", made];
+			execFileSync("git", args, { cwd: t.clean, stdio: "ignore" });
+			expect(await removeKeptWorkspace(top)).toEqual({ removed: false, reason: "nested-checkout" });
+			expect(existsSync(join(made, "a.txt"))).toBe(true);
 		});
 
 		it("is listed when it holds a worktree the agent made itself, which Remove leaves alone", async () => {

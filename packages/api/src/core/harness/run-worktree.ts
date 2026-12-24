@@ -508,17 +508,17 @@ function checkoutsIn(dir: string, depth = 0): string[] {
 	});
 }
 
-/** Something in a thread's folder that deleting the folder must not take; with `files`, any file but PrismaLens's own. */
-export function holdsWork(dir: string, files = true, depth = 0): boolean {
+/** Something in a thread's folder that deleting the folder must not take: any file but PrismaLens's own. */
+export function holdsWork(dir: string, depth = 0): boolean {
 	if (depth > NESTED_MAX) return true;
 	return readdirSync(dir, { withFileTypes: true }).some((entry) => {
 		const child = join(dir, entry.name);
 		if (mustStay(child)) return true;
 		if (!entry.isDirectory())
-			return files && !/\.workspace\.json(\.tmp)?$/.test(entry.name);
+			return !/\.workspace\.json(\.tmp)?$/.test(entry.name);
 		if (depth === 0 && entry.name === dirname(HANDOFF_TRANSCRIPT_PATH))
-			return files && !isOwnHandoff(child);
-		return holdsWork(child, files, depth + 1);
+			return !isOwnHandoff(child);
+		return holdsWork(child, depth + 1);
 	});
 }
 
@@ -837,13 +837,29 @@ export async function cleanOrphanWorktrees(
 	return { bytes, skipped };
 }
 
+/**
+ * A checkout the person's own Remove must not take along, at any depth. A link goes, never its
+ * target; a clone directly in the folder goes too, unless a worktree hangs off it or sits in it.
+ */
+function holdsCheckout(dir: string, depth = 0): boolean {
+	return readdirSync(dir, { withFileTypes: true }).some((entry) => {
+		const child = join(dir, entry.name);
+		if (entry.isSymbolicLink()) return isWorkspace(child);
+		if (!entry.isDirectory()) return false;
+		if (isWorkspace(child)) return true;
+		if (depth > 0 && existsSync(join(child, ".git"))) return true;
+		return isPlainClone(child)
+			? mustStay(child)
+			: holdsCheckout(child, depth + 1);
+	});
+}
+
 function removeLooseFolder(
 	runId: string,
 	dir: string,
 ): { removed: boolean; reason: string } {
 	if (!existsSync(dir)) return { removed: false, reason: "gone" };
-	if (holdsWork(dir, false))
-		return { removed: false, reason: "nested-checkout" };
+	if (holdsCheckout(dir)) return { removed: false, reason: "nested-checkout" };
 	let removed = true;
 	try {
 		rmSync(dir, { recursive: true, force: true });
