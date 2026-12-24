@@ -28,6 +28,7 @@
 		"osascript": { "platforms": ["darwin"], "args": ["-e", "return 1"] },
 		"taskkill": { "platforms": ["win32"], "args": ["/?"] },
 		"cmd.exe": { "platforms": ["win32"], "args": ["/d", "/s", "/c", "exit 0"] },
+		"reg.exe": { "platforms": ["win32"], "args": ["/?"] },
 		"powershell.exe": {
 			"platforms": ["win32"],
 			"resolver": "resolveWindowsPowerShell",

@@ -40,6 +40,7 @@ export const local = defineAgent({
 		compactCommand: null,
 		compactTakesFocus: false,
 		commandSetByUser: true,
+		loginEnvKeysAddedLater: true,
 		install: "Add it under Settings → Agents → Add agent → Local ACP command.",
 		lines: noModeLines("Local agent"),
 		loginHint: "It signs in on its own.",

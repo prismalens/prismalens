@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	ACCESS_LEVELS,
+	type AgentDescriptor,
 	AGENT_IDS,
 	AGENT_REGISTRY,
 	AGENT_ROWS,
@@ -366,5 +367,16 @@ describe("isolated instance credentials (#1398)", () => {
 		expect.soft(credentials?.unset).not.toContain("OPENAI_BASE_URL");
 		expect(credentials?.unset).toContain("DEFAULT_AUTH_REQUEST");
 		expect(credentials?.dirs).toBeUndefined();
+	});
+});
+
+describe("loginEnvKeys", () => {
+	it("lists every row's config folder and history env vars among that row's own", () => {
+		const missing = AGENT_ROWS.flatMap((row) => {
+			const d: AgentDescriptor & { loginEnvKeys?: readonly string[] } = row;
+			const moves = new Set([...(d.configDir ? [d.configDir.envKey] : []), ...(d.history?.env ?? [])]);
+			return [...moves].filter((name) => !d.loginEnvKeys?.includes(name)).map((name) => `${d.id} ${name}`);
+		});
+		expect(missing).toEqual([]);
 	});
 });

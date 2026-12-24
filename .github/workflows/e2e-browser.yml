@@ -360,7 +360,7 @@ jobs:
           pnpm --filter @prismalens/agent-host exec vitest run --reporter=verbose src/path-lookup.test.ts src/process.test.ts src/workspace/git.test.ts
           pnpm --filter @prismalens/engine exec vitest run --reporter=verbose src/run/provider-list.test.ts
           pnpm --filter prismalens exec vitest run --reporter=verbose src/cli/program-starts.test.ts
-          pnpm --filter @prismalens/api exec vitest run --reporter=verbose src/core/harness/agent-updates.starts.int.spec.ts src/core/harness/git-missing.int.spec.ts src/modules/references/file-list.int.spec.ts
+          pnpm --filter @prismalens/api exec vitest run --reporter=verbose src/core/harness/agent-updates.starts.int.spec.ts src/core/harness/git-missing.int.spec.ts src/infrastructure/dispatch/this-machine.int.spec.ts src/modules/references/file-list.int.spec.ts
 
       - name: Install Playwright Chromium Browser
         if: steps.browsers.outputs.cache-hit != 'true'

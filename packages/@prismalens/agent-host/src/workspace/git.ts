@@ -104,6 +104,8 @@ export interface GitOptions {
 	env: Record<string, string>;
 	signal?: AbortSignal;
 	timeoutMs?: number;
+	/** Sent on stdin, for a list too long for Windows' command line. */
+	input?: string;
 }
 
 /** An agent can write `core.fsmonitor` into a worktree's config; git would run it on our next status. */
@@ -161,6 +163,11 @@ function runGit(args: string[], opts: GitOptions): Promise<{ stdout: string }> {
 						: resolve({ stdout }),
 				),
 		);
+		if (opts.input !== undefined) {
+			// Git may exit before it has read it all; its exit code tells what went wrong.
+			child.stdin?.on("error", () => {});
+			child.stdin?.end(opts.input);
+		}
 		if (opts.signal?.aborted) stop();
 		else opts.signal?.addEventListener("abort", stop, { once: true });
 	});
