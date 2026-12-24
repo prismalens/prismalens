@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Integration route contracts
- */
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
 	AuthTemplateResponseSchema,
@@ -20,6 +16,15 @@ import {
 	UpdateConnectionSchema,
 	UpdateIntegrationSchema,
 } from "../schemas/index.js";
+/**
+ * Integration route contracts
+ */
+import { oc } from "./access.js";
+
+const OWNER = {
+	access: "owner",
+	refusal: "Only the owner can change git host credentials.",
+} as const;
 
 export const integrationsContract = {
 	// =========================================================================
@@ -57,6 +62,7 @@ export const integrationsContract = {
 			summary: "Create a new integration",
 			tags: ["integrations"],
 		})
+		.meta(OWNER)
 		.input(CreateIntegrationSchema)
 		.output(IntegrationSchema),
 
@@ -82,6 +88,7 @@ export const integrationsContract = {
 			summary: "Create a new connection",
 			tags: ["integrations"],
 		})
+		.meta(OWNER)
 		.input(CreateConnectionSchema)
 		.output(ConnectionSchema),
 
@@ -112,6 +119,7 @@ export const integrationsContract = {
 			summary: "Update connection",
 			tags: ["integrations"],
 		})
+		.meta(OWNER)
 		.input(IdParamSchema.merge(UpdateConnectionSchema))
 		.output(ConnectionSchema),
 
@@ -122,6 +130,7 @@ export const integrationsContract = {
 			summary: "Delete connection",
 			tags: ["integrations"],
 		})
+		.meta(OWNER)
 		.input(IdParamSchema)
 		.output(z.void()),
 
@@ -132,6 +141,7 @@ export const integrationsContract = {
 			summary: "Test connection health",
 			tags: ["integrations"],
 		})
+		.meta({ access: "operate" })
 		.input(IdParamSchema)
 		.output(TestConnectionResponseSchema),
 
@@ -142,6 +152,7 @@ export const integrationsContract = {
 			summary: "Update connection configuration",
 			tags: ["integrations"],
 		})
+		.meta(OWNER)
 		.input(
 			IdParamSchema.extend({
 				config: z.record(z.string(), z.unknown()),
@@ -170,6 +181,7 @@ export const integrationsContract = {
 			summary: "Update integration",
 			tags: ["integrations"],
 		})
+		.meta(OWNER)
 		.input(IdParamSchema.merge(UpdateIntegrationSchema))
 		.output(IntegrationSchema),
 
@@ -180,6 +192,7 @@ export const integrationsContract = {
 			summary: "Delete integration",
 			tags: ["integrations"],
 		})
+		.meta(OWNER)
 		.input(IdParamSchema)
 		.output(z.void()),
 

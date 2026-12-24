@@ -140,6 +140,41 @@ test("a quiet thread says one thing at the agent switch, keeps its marks in the 
 		}
 	}
 
+	await test.step("the marks stay left of the text at 1024 wide after a reload with the panel as wide as it goes", async () => {
+		await page.setViewportSize({ width: 1024, height: 900 });
+		await open("?panel=thread");
+		await expect(messageOf(page, SWITCH)).toBeVisible({ timeout: 30_000 });
+		const widthOf = (id: string) =>
+			page.getByTestId(id).evaluate((el) => el.getBoundingClientRect().width);
+		const before = await widthOf("panel-right");
+		await page.getByTestId("panel-right-separator").focus();
+		// Home gives the page its least width, so the panel gets all it can.
+		await page.keyboard.press("Home");
+		await expect
+			.poll(() => widthOf("panel-right"))
+			.toBeGreaterThan(before + 40);
+		// The width is the person's, kept on the server: reload once it is there.
+		await expect
+			.poll(async () => {
+				const r = await page.request.get("/api/settings/person");
+				const { values } = (await r.json()) as {
+					values: Record<string, string>;
+				};
+				return Number(values["pl.panelWidth"] ?? 0);
+			})
+			.toBeGreaterThan(before + 40);
+		await page.reload();
+		await expect(messageOf(page, SWITCH)).toBeVisible({ timeout: 30_000 });
+		await expect
+			.poll(() => widthOf("panel-right"))
+			.toBeGreaterThan(before + 40);
+		await expect(page.locator("[data-rail-item]").first()).toBeVisible();
+		const g = await gutter(page);
+		expect(g.marks).toBeGreaterThan(0);
+		expect(g.texts).toBeGreaterThan(0);
+		expect(g.markRight).toBeLessThan(g.textLeft);
+	});
+
 	await test.step("the marks are hidden at 390 wide", async () => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await open();
