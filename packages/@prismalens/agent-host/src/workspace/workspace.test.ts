@@ -290,7 +290,7 @@ describe("releaseWorkspace retention", () => {
 		]);
 	}, 60_000);
 
-	it("keep-until-resolved keeps until the incident is resolved", async () => {
+	it("keep-until-resolved keeps until it is resolved", async () => {
 		const policy: WorkspacePolicy = { ...POLICY, retention: { kind: "keep-until-resolved" } };
 		await create("c6", policy);
 		await releaseWorkspace({ ...owner, id: "c6", policy });

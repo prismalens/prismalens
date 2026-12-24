@@ -114,7 +114,7 @@ describe("Startup logging at the default info level", () => {
 		await boot?.app.close();
 	});
 
-	it("writes no info record while AppModule starts with no alert sources", () => {
+	it("writes no info record while AppModule starts with no sources", () => {
 		const infoByContext: Record<string, number> = {};
 		for (const r of boot.records.filter((r) => r.level === INFO)) {
 			const context = r.context ?? "(none)";

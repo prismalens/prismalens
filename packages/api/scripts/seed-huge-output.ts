@@ -72,7 +72,7 @@ function build(kind: Kind, start: number): Built {
 			...base,
 			seq: seq++,
 			ts: ts(),
-			text: "Show me the whole checkout log from the incident window.",
+			text: "Show me the whole checkout log from the outage window.",
 			mode: "queue",
 			delivered: true,
 		});
