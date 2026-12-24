@@ -316,6 +316,15 @@ describe("releaseWorkspace retention", () => {
 		expect(existsSync(join(owner.parentDir, "pl-k3"))).toBe(true);
 	}, 90_000);
 
+	it("never removes a workspace that holds changes for being over the cap", async () => {
+		const policy: WorkspacePolicy = { ...POLICY, retention: { kind: "keep-until-resolved" }, keptPerProject: 0 };
+		const { dir } = await create("k1", policy);
+		writeFileSync(join(dir, "new.txt"), "x");
+		const recs = await releaseWorkspace({ ...owner, id: "k1", policy });
+		expect(recs.map((r) => [r.removed, r.reason])).toEqual([[false, "keep-until-resolved"], [false, "changed"]]);
+		expect(readFileSync(join(dir, "new.txt"), "utf8")).toBe("x");
+	});
+
 	it("a sweep evicts over the cap with the teardown of the workspace it removes", async () => {
 		const policy: WorkspacePolicy = { ...POLICY, method: "clone", retention: { kind: "keep-until-resolved" }, keptPerProject: 9 };
 		for (const id of ["v1", "v2"]) {

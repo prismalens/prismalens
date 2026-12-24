@@ -144,6 +144,8 @@ interface Sidecar {
 	keptAt?: string;
 	/** Its setup ended, passed or failed; false until then. Absent from an earlier version's. */
 	ready?: boolean;
+	/** A clone's first commit, which its source holds: commits after it may exist only here. */
+	start?: string;
 }
 
 export const REMOVED_REASONS = [
@@ -280,42 +282,68 @@ async function changedBeforeIndex(
 	}
 }
 
-async function hasLocalWork(
+const lines = async (args: string[], opts: Parameters<typeof git>[1]) =>
+	(await git(args, opts)).split(/\r?\n/).filter(Boolean);
+
+/** Changes, or a commit that removing `dir` would lose; throws when git cannot say. */
+export async function hasLocalWork(
 	dir: string,
 	env: Record<string, string>,
-	reason: RemovalReason,
+	reason: RemovalReason = "unchanged",
 ): Promise<boolean> {
 	if (await isChanged(dir, env)) return true;
-	if (reason !== "resolved" && reason !== "expired") return false;
+	if (!existsSync(join(dir, ".git"))) return false;
 	const opts = { cwd: dir, env };
 	const admin = linkedGitDir(dir);
 	const common = admin && commonDirOf(admin);
 	if (admin && !common) return true;
-	if (common && isManagedMirror(common)) return !(await pushed(common, opts));
-
-	// Only a linked checkout leaves local branches behind. Run branches aren't independent copies,
-	// nor is the branch checked out here, whatever prefix named it.
-	const own = common
-		? (
-				await git(["symbolic-ref", "--quiet", "--short", "HEAD"], opts).catch(
-					() => "",
-				)
-			).trim()
-		: "";
-	const branches = common
-		? [
-				...(own ? [`--exclude=${own}`] : []),
-				"--exclude=pl/*",
-				"--exclude=pl-*",
-				"--exclude=prismalens/*",
-				"--branches",
-			]
-		: [];
-	const unique = await git(
-		["rev-list", "--max-count=1", "HEAD", "--not", ...branches, "--remotes"],
-		opts,
+	const lost = async (...revs: string[]) =>
+		(await git(["rev-list", "--max-count=1", ...revs], opts)).trim() !== "";
+	if (!common) {
+		if (await gitOk(["rev-parse", "--verify", "--quiet", "refs/stash"], opts))
+			return true;
+		const start = readSidecar(dir)?.start;
+		return lost(
+			"HEAD",
+			"--branches",
+			"--not",
+			"--remotes",
+			...(start ? [start] : []),
+		);
+	}
+	// Never the person's own repository, so a branch there saves nothing: the sweep deletes an unused copy whole.
+	if (isManagedMirror(common)) {
+		const stood = await lines(["reflog", "--format=%H", "HEAD"], opts);
+		const tips = await lines(
+			["for-each-ref", "--format=%(objectname)", "refs/heads"],
+			opts,
+		);
+		for (const rev of new Set([
+			"HEAD",
+			...tips.filter((t) => stood.includes(t)),
+		]))
+			if (!(await pushed(common, opts, rev))) return true;
+		return false;
+	}
+	// At a turn's end the branch it stands on is enough: it stays in the person's repository.
+	if (reason === "unchanged")
+		return lost("HEAD", "--not", "--branches", "--tags", "--remotes");
+	// Run branches aren't independent copies, nor is the branch checked out here, whatever prefix named it.
+	const own = (
+		await git(["symbolic-ref", "--quiet", "--short", "HEAD"], opts).catch(
+			() => "",
+		)
+	).trim();
+	return lost(
+		"HEAD",
+		"--not",
+		...(own ? [`--exclude=${own}`] : []),
+		"--exclude=pl/*",
+		"--exclude=pl-*",
+		"--exclude=prismalens/*",
+		"--branches",
+		"--remotes",
 	);
-	return unique.trim().length > 0;
 }
 
 function isInside(child: string, parent: string): boolean {
@@ -625,6 +653,7 @@ export async function createWorkspace(
 				await git(["fetch", "--quiet", "origin", source.commit], opts);
 			await pointHead(dir, source.commit, policy.branch, env, signal);
 			side.lock = lock;
+			side.start = source.commit;
 		} else {
 			await git(["init", "--quiet"], { cwd: dir, env, ...sig });
 			await git(["remote", "add", "origin", source.url], {
@@ -650,6 +679,7 @@ export async function createWorkspace(
 				});
 			await pointHead(dir, source.head, policy.branch, env, signal);
 			side.lock = lock;
+			side.start = source.head;
 		}
 		writeSidecar(dir, side);
 
@@ -860,7 +890,7 @@ async function evictOverCap(
 				e.dir,
 				e.id,
 				"over-cap",
-				false,
+				true,
 				policyFor(e.id),
 				judge,
 				teardownCapMs,
@@ -985,8 +1015,12 @@ export function isManagedMirror(dir: string): boolean {
 	}
 }
 
-async function pushed(common: string, opts: Parameters<typeof git>[1]) {
-	const args = ["rev-list", "--max-count=1", "HEAD", "--not"];
+async function pushed(
+	common: string,
+	opts: Parameters<typeof git>[1],
+	rev = "HEAD",
+) {
+	const args = ["rev-list", "--max-count=1", rev, "--not"];
 	if (!isManagedMirror(common))
 		return !(await git([...args, "--remotes"], opts)).trim();
 	const file = join(common, MIRROR_TIPS);
@@ -1071,6 +1105,7 @@ export interface SweepInput extends WorkspaceOwner {
 /**
  * At startup and hourly: every owned entry under `parentDir`, never another
  * product's. A dead run's workspace gets its run-end rule; a kept one its expiry.
+ * One that holds work stays under every rule: no one asked for its removal just now.
  */
 export async function sweepWorkspaces(
 	input: SweepInput,
@@ -1125,15 +1160,7 @@ export async function sweepWorkspaces(
 				return keep(dir, id, rule.kept);
 			}
 			return keptIfNotRemoved(
-				await removeGuarded(
-					dir,
-					id,
-					rule.remove,
-					rule.keepIfChanged,
-					policy,
-					judge,
-					cap,
-				),
+				await removeGuarded(dir, id, rule.remove, true, policy, judge, cap),
 			);
 		}
 		const age = now - Date.parse(side.keptAt);
@@ -1149,15 +1176,7 @@ export async function sweepWorkspaces(
 					: r.kind === "always-remove"
 						? "always-remove"
 						: "unchanged";
-		return removeGuarded(
-			dir,
-			id,
-			reason,
-			r.kind !== "always-remove",
-			policy,
-			judge,
-			cap,
-		);
+		return removeGuarded(dir, id, reason, true, policy, judge, cap);
 	}
 }
 

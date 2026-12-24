@@ -1854,6 +1854,46 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		);
 	});
 
+	it("a message typed on a cut turn waits for the old agent as Resume does, then goes through", async () => {
+		const row = await thread({ status: "completed", cutTurnId: "turn-1", cutCause: "restart", acpSessionId: "ses_1" });
+		await job(row.id, {}, "succeeded");
+		const { service } = recovering();
+		const gone = vi.mocked(service.previousGone).mockResolvedValue(false);
+		const send = () => service.resumeInvestigation(row.id, fromPerson("go on"), "queue");
+
+		await expect(send()).rejects.toThrow(
+			new FollowUpRefused("OpenCode from before the restart may still be running. Send again once it has stopped."),
+		);
+		expect(await read(row.id)).toMatchObject({ status: "completed", cutTurnId: "turn-1" });
+		expect(gone).toHaveBeenLastCalledWith(row.id, "ses_1");
+
+		gone.mockResolvedValue(true);
+		expect(await send()).toBe(true);
+		expect(await read(row.id)).toMatchObject({ status: "pending", cutTurnId: null });
+	});
+
+	it("a message on a stopped turn waits too while the agent's receipt is still there", async () => {
+		const row = await thread({ status: "cancelled", acpSessionId: "ses_1" });
+		await job(row.id, {}, "cancelled");
+		const { service } = recovering();
+		vi.mocked(service.previousGone).mockResolvedValue(false);
+		const { runDirFor } = await import("./investigation-run.js");
+		const { mkdirSync, writeFileSync } = await import("node:fs");
+		mkdirSync(runDirFor(row.id), { recursive: true });
+		writeFileSync(join(runDirFor(row.id), "harness.pid"), JSON.stringify({ pid: 1, startedAt: 1 }));
+		await expect(service.resumeInvestigation(row.id, fromPerson("go on"), "queue")).rejects.toThrow(
+			new FollowUpRefused("OpenCode from before the restart may still be running. Send again once it has stopped."),
+		);
+	});
+
+	it("a message on a turn that ended is never held for an agent", async () => {
+		const row = await thread({ status: "completed", acpSessionId: "ses_1" });
+		await job(row.id, {}, "succeeded");
+		const { service } = recovering();
+		vi.mocked(service.previousGone).mockResolvedValue(false);
+		expect(await service.resumeInvestigation(row.id, fromPerson("go on"), "queue")).toBe(true);
+	});
+
 	it("Resume refuses a thread whose login was removed, and leaves the thread and its job as they were", async () => {
 		const row = await thread({ status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x", agentInstance: "cgone00000000000000000001" });
 		await job(row.id, {}, "failed");

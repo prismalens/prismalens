@@ -301,6 +301,10 @@ export default async function runInvestigationJob(
 const RETIRED_ALERT_RUN =
 	"Alert-started runs were retired in 0.6.0; this run, queued before the upgrade, was not started.";
 
+/** The agent's turn ended by itself or by Stop: never a crash, a failed start or an error. */
+const endedByItself = (o: { error?: string | null; failureKind: string }) =>
+	o.failureKind === "cancelled" || !o.error;
+
 async function runJobInternal(
 	job: JobContext,
 	rawPayload: InvestigationJobData,
@@ -322,6 +326,7 @@ async function runJobInternal(
 	if (unvalidated?.resume) return runFollowUp(rawPayload, io, ports);
 	const files = new TurnSecretFiles();
 	let releaseProgram: (() => void) | undefined;
+	let ended = false;
 	try {
 		const data = InvestigationJobDataSchema.parse(rawPayload);
 		logger.info(`Processing job ${job.id} for investigation ${data.threadId}`);
@@ -540,6 +545,7 @@ async function runJobInternal(
 			},
 			{ sink, store },
 		).finally(warmed);
+		ended = endedByItself(outcome);
 		await usage.flush();
 		await io.streamDone();
 
@@ -653,6 +659,7 @@ async function runJobInternal(
 				ports,
 				unvalidated.threadId,
 				isShutdown(io.signal),
+				ended,
 			);
 			forgetRoots(unvalidated.threadId);
 			if (gone)
@@ -821,6 +828,7 @@ async function runFollowUp(
 	let delivered: () => boolean = () => false;
 	let end: { outcome: TurnOutcome; sentence: string | null };
 	let preserveRecovery = false;
+	let ended = false;
 	let goneNow: string | null = null;
 	let seqStart = 0;
 	try {
@@ -1386,6 +1394,7 @@ async function runFollowUp(
 				store,
 			},
 		).finally(warmed);
+		ended = endedByItself(outcome);
 		await usage.flush();
 		await io.streamDone();
 		end =
@@ -1416,8 +1425,12 @@ async function runFollowUp(
 		activeTurns.delete(id);
 		ports.gateway?.revoke(id);
 		goneNow =
-			(await settleRun(ports, id, isShutdown(io.signal) || preserveRecovery)) ??
-			goneNow;
+			(await settleRun(
+				ports,
+				id,
+				isShutdown(io.signal) || preserveRecovery,
+				ended,
+			)) ?? goneNow;
 	}
 	// PrismaLens is closing: no end is written, so boot reads this turn as interrupted (#981).
 	if (isShutdown(io.signal)) return interruptedResult(data);
@@ -2003,7 +2016,8 @@ async function logAllBorrowed(
 	return seq;
 }
 
-async function clearRunWorkspace(runId: string): Promise<void> {
+/** `asked` is a turn's own end, where Always remove takes the folder with its work; no other end does. */
+async function clearRunWorkspace(runId: string, asked = false): Promise<void> {
 	const runDir = runDirFor(runId);
 	for (const dir of [
 		runWorktreeDir(runId),
@@ -2011,7 +2025,7 @@ async function clearRunWorkspace(runId: string): Promise<void> {
 		join(runDir, "repos"),
 	]) {
 		try {
-			await releaseWorktreesIn(dir);
+			await releaseWorktreesIn(dir, undefined, asked ? undefined : "keep-work");
 		} catch (e) {
 			logger.warn(`Failed to release the worktrees in ${dir}`, e);
 		}
@@ -2030,8 +2044,8 @@ async function clearRunWorkspace(runId: string): Promise<void> {
 }
 
 /**
- * A settled thread's workspace, once its teardown runs (#1024 surface F): the same
- * release a finished run gets, so its retention rule and guards decide what stays.
+ * A settled thread's workspace, once its teardown runs (#1024 surface F): its retention rule and
+ * guards decide what stays, and one that holds work stays, as the settle summary says.
  */
 export async function releaseSettledWorkspace(runId: string): Promise<void> {
 	await clearRunWorkspace(runId);
@@ -2941,7 +2955,7 @@ function releaseLate({
 	snap: { path: string; lock?: string };
 }): void {
 	if (!snap.lock) return;
-	releaseWorktreesIn(snap.path, snap.lock).catch((e) =>
+	releaseWorktreesIn(snap.path, snap.lock, "keep-work").catch((e) =>
 		logger.warn(`Could not release the late checkout ${snap.path}`, e),
 	);
 }
@@ -3149,6 +3163,7 @@ export async function settleRun(
 	>,
 	runId: string,
 	keepWorkspace: boolean,
+	asked = false,
 ): Promise<string | null> {
 	if (keepWorkspace) {
 		openedWorktrees.delete(runId);
@@ -3163,7 +3178,7 @@ export async function settleRun(
 		recordRunWarning();
 		logger.warn(RUN_WARNING);
 	});
-	await clearRunWorkspace(runId);
+	await clearRunWorkspace(runId, asked);
 	dropReceipt(runId, !(await freeLease(ports, runId)));
 	return gone.length ? goneReason(gone) : null;
 }

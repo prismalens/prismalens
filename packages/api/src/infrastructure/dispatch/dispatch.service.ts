@@ -1674,6 +1674,7 @@ export class DispatchService
 				agentSessions: true,
 				endReason: true,
 				endedNote: true,
+				cutCause: true,
 			},
 		});
 		if (!row || !isWorkflowTerminal(row.status)) return false;
@@ -1713,6 +1714,15 @@ export class DispatchService
 		if (plan.preflight)
 			throw new FollowUpRefused(
 				`${plan.preflight.problem} ${plan.preflight.fix}`,
+			);
+		// A turn's teardown clears its receipt, so one still here was cut off. A turn this process is ending ends its own agent.
+		if (
+			(row.cutCause === "restart" ||
+				(!this.turn(id) && receiptAt(runDirFor(id)) !== "missing")) &&
+			!(await this.previousGone(id, row.acpSessionId))
+		)
+			throw new FollowUpRefused(
+				`${agentLabel(plan.harness)} from before the restart may still be running. Send again once it has stopped.`,
 			);
 		const checkouts = await this.borrowedCheckouts(id, row.repositoryId);
 		if (!session.recreate) await this.requireWorktrees(id);

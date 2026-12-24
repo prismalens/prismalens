@@ -15,7 +15,7 @@ import {
 	createWorkspace,
 	gitEnv,
 	type HookResult,
-	isChanged,
+	hasLocalWork,
 	madeHere,
 	protectedBy,
 	type RemovalRecord,
@@ -39,6 +39,7 @@ import {
 	resolveRunWorkspaceSettings,
 	type WorkspaceRemoval,
 } from "@prismalens/contracts";
+import { HANDOFF_TRANSCRIPT_PATH } from "@prismalens/engine";
 import { folderBytes } from "../../modules/run-workspaces/disk-usage.js";
 
 const logger = new Logger("RunWorktree");
@@ -414,60 +415,71 @@ const KEPT_WORDS: Partial<Record<RemovalRecord["reason"], string>> = {
 /**
  * Applies the workspace's retention rule at `dir`: removed unless a guard or the rule keeps it,
  * or, with `onlyLock`, a later attempt re-added it. `"if-clean"` removes an unfinished attempt's
- * leftover whatever the rule, but only while it holds no change. True when it is gone.
+ * leftover whatever the rule, but only while it holds no change; `"keep-work"` is for an end the
+ * person did not ask for, where Always remove leaves work alone. True when it is gone.
  */
 export function releaseWorktree(
 	dir: string,
 	onlyLock?: string,
-	discard?: "if-clean",
+	unasked?: "if-clean" | "keep-work",
 ): Promise<boolean> {
 	return whileRemoving(
 		dir,
-		release(dir, onlyLock, discard).then((r) => r?.removed === true),
+		release(dir, onlyLock, unasked).then((r) => r?.removed === true),
 	);
 }
 
 async function release(
 	dir: string,
 	onlyLock?: string,
-	discard?: "if-clean",
+	unasked?: "if-clean" | "keep-work",
 ): Promise<RemovalRecord | undefined> {
 	const policy = await policyForDir(dir);
 	const records = await releaseWorkspace({
 		...asWorkspace(dir),
-		policy: discard
-			? { ...policy, retention: { kind: "remove-unless-changed" } }
-			: policy,
+		policy:
+			unasked === "if-clean" ||
+			(unasked && policy.retention.kind === "always-remove")
+				? { ...policy, retention: { kind: "remove-unless-changed" } }
+				: policy,
 		...(onlyLock !== undefined ? { onlyLock } : {}),
 	});
-	report(records, !!discard);
+	report(records, unasked === "if-clean");
 	return records[0];
 }
 
 /**
  * Releases `dir` if it is a workspace, else every workspace inside it at any depth,
- * then deletes what is left. A kept or someone else's workspace keeps `dir`.
+ * then deletes what is left. A kept or someone else's workspace keeps `dir`, and so does any other
+ * file in it, unless this is a turn's own end and every workspace here is set to Always remove.
  */
 export async function releaseWorktreesIn(
 	dir: string,
 	onlyLock?: string,
+	unasked?: "keep-work",
 ): Promise<void> {
 	if (!existsSync(dir)) return;
 	let kept = false;
-	if (isWorkspace(dir)) kept = !(await releaseWorktree(dir, onlyLock));
+	if (isWorkspace(dir)) kept = !(await releaseWorktree(dir, onlyLock, unasked));
 	// Never followed: deleting through a link would take the target's checkouts.
 	else if (lstatSync(dir).isSymbolicLink()) kept = true;
 	else if (isPlainClone(dir)) kept = await keptClone(dir);
 	else {
-		for (const child of checkoutsIn(dir)) {
-			if (isWorkspace(child)) {
-				// Not ours: it keeps its place and so keeps the run folder.
-				if (madeHere(child, LOCK_PREFIX))
-					kept = !(await releaseWorktree(child, onlyLock)) || kept;
-				else logger.warn(`Kept ${child}: a worktree PrismaLens did not create`);
-			} else kept = (await keptClone(child)) || kept;
+		const all = checkoutsIn(dir);
+		const own = all.filter(isWorkspace);
+		const rules = await Promise.all(own.map(policyForDir));
+		const discard =
+			!unasked &&
+			rules.length > 0 &&
+			rules.every((r) => r.retention.kind === "always-remove");
+		for (const child of own) {
+			// Not ours: it keeps its place and so keeps the run folder.
+			if (madeHere(child, LOCK_PREFIX))
+				kept = !(await releaseWorktree(child, onlyLock, unasked)) || kept;
+			else logger.warn(`Kept ${child}: a worktree PrismaLens did not create`);
 		}
-		kept ||= holdsWork(dir);
+		await clearClones(all);
+		kept ||= holdsWork(dir, !discard);
 	}
 	if (!kept) rmSync(dir, { recursive: true, force: true });
 }
@@ -487,14 +499,32 @@ function checkoutsIn(dir: string, depth = 0): string[] {
 	});
 }
 
-/** Something in a thread's folder that deleting the folder must not take. */
-function holdsWork(dir: string, depth = 0): boolean {
+/** Something in a thread's folder that deleting the folder must not take; with `files`, any file but PrismaLens's own. */
+function holdsWork(dir: string, files = true, depth = 0): boolean {
 	if (depth > NESTED_MAX) return true;
 	return readdirSync(dir, { withFileTypes: true }).some((entry) => {
 		const child = join(dir, entry.name);
 		if (mustStay(child)) return true;
-		return entry.isDirectory() && holdsWork(child, depth + 1);
+		if (!entry.isDirectory())
+			return files && !/\.workspace\.json(\.tmp)?$/.test(entry.name);
+		if (depth === 0 && entry.name === dirname(HANDOFF_TRANSCRIPT_PATH))
+			return files && !isOwnHandoff(child);
+		return holdsWork(child, files, depth + 1);
 	});
+}
+
+function isOwnHandoff(dir: string): boolean {
+	const own = basename(HANDOFF_TRANSCRIPT_PATH);
+	return readdirSync(dir).every((name) =>
+		[".gitignore", own, `.${own}.new`].includes(name),
+	);
+}
+
+/** Deletes the clones without a sidecar that hold no work; `holdsWork` then finds the others. */
+async function clearClones(checkouts: string[]): Promise<void> {
+	for (const dir of checkouts)
+		if (!isWorkspace(dir) && !mustStay(dir) && !(await keptClone(dir)))
+			rmSync(dir, { recursive: true, force: true });
 }
 
 /** A clone an earlier version made without a sidecar (`runs/<id>/repo`). */
@@ -506,9 +536,9 @@ function isPlainClone(dir: string): boolean {
 	}
 }
 
-/** Such a clone holding changes stays, as the default rule would keep it; a clean one goes. */
+/** Such a clone holding changes or commits of its own stays, as the default rule would keep it; any other goes. */
 async function keptClone(dir: string): Promise<boolean> {
-	if (!(await isChanged(dir, gitEnv(process.env)).catch(() => true)))
+	if (!(await hasLocalWork(dir, gitEnv(process.env)).catch(() => true)))
 		return false;
 	logger.warn(`Kept the earlier run's clone ${dir}: it holds changes`);
 	return true;
@@ -607,10 +637,12 @@ async function sweepAll(opts: SweepOptions): Promise<string[]> {
 				untouchable(scoped, runId)
 			)
 				continue;
-			for (const parent of new Set([dir, ...checkoutsIn(dir).map(dirname)]))
+			const checkouts = checkoutsIn(dir);
+			for (const parent of new Set([dir, ...checkouts.map(dirname)]))
 				report(await sweepIn(parent, "", scoped), true);
-			if (holdsWork(dir)) continue;
 			try {
+				await clearClones(checkouts.filter((c) => existsSync(c)));
+				if (holdsWork(dir)) continue;
 				rmSync(dir, { recursive: true, force: true });
 				gone.push(runId);
 			} catch (e) {
