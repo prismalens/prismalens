@@ -155,6 +155,7 @@ import {
 	jobMessage,
 	type OpeningJob,
 	openingOrigin,
+	pressedByPerson,
 	senderOf,
 } from "./message-origin.js";
 
@@ -238,12 +239,10 @@ export { FollowUpRefused };
 /** The thread's checkout is gone or moved (#1024): retrying never admits it, unlike a held lease. */
 export class CheckoutGone extends FollowUpRefused {}
 
-/** The app that asked for the turn was disconnected: PrismaLens never continues it by itself. */
-export class AppGone extends FollowUpRefused {
-	constructor() {
-		super("The app that asked for this was disconnected.");
-	}
-}
+export const APP_GONE = "The app that asked for this was disconnected.";
+
+/** The app that asked for the turn may not have it run any more: PrismaLens never continues it by itself. */
+export class AppGone extends FollowUpRefused {}
 
 export type FollowUpBefore = Pick<
 	Investigation,
@@ -964,6 +963,7 @@ export class DispatchService
 					getConfig().PRISMALENS_DISPATCH_CONCURRENCY ??
 					DISPATCH_CONCURRENCY_DEFAULT,
 				limits: () => this.dispatchLimits(),
+				mayStart: (job) => this.appMayStart(job),
 				// A claim still races the stream controller's own subscribe, so
 				// attaching the relay here (before the run's first event) stays
 				// correct even though there is no reclaim any more to re-attach for.
@@ -1178,12 +1178,35 @@ export class DispatchService
 	/** Per-thread admission (#1193 R8): a rewind, an admission and a re-arm never interleave. */
 	private readonly admissions = new Map<string, Promise<unknown>>();
 
-	/** Whether the sign-in an app set off this thread's turn with still holds. */
-	appStillIn: (
+	/** Why the app that set off this thread's turn may not have it run now, by its sign-in and limits; null when it may. */
+	appRefusal: (
 		tx: Prisma.TransactionClient,
 		clientId: string,
 		threadId: string,
-	) => Promise<boolean> = async () => false;
+	) => Promise<string | null> = async () => APP_GONE;
+
+	/** Takes back the queued turns of apps that may not have them run any more. */
+	takeBackQueued: () => Promise<void> = async () => {};
+
+	/** A turn left queued because taking it back failed never reaches an agent; it is taken back again. */
+	private async appMayStart(job: ClaimedJob): Promise<boolean> {
+		const app = jobApp(job.payload);
+		if (!app || pressedByPerson(jobResume(job.payload))) return true;
+		const id = job.investigationId;
+		const refused = await this.prisma
+			.$transaction((tx) => this.appRefusal(tx, app, id))
+			.catch((e: Error) => {
+				this.logger.warn(
+					`Could not check the app that queued ${id}; it waits: ${e.message}`,
+				);
+				return undefined;
+			});
+		if (refused)
+			void this.takeBackQueued().catch((e: Error) =>
+				this.logger.warn(`Could not take back ${id}: ${e.message}`),
+			);
+		return refused === null;
+	}
 
 	/** Runs before anything else at boot, before any run can start: a rewind marks what a stop cut off (#1193). */
 	onBoot(hook: () => Promise<void>): void {
@@ -2675,7 +2698,7 @@ export class DispatchService
 		return true;
 	}
 
-	/** Refuses, before anything is said of it, to continue the turn of an app that is gone. */
+	/** Refuses, before anything is said of it, to continue the turn of an app that may not have it run any more. */
 	async requireAppStillIn(id: string): Promise<void> {
 		await this.prisma.$transaction((tx) => this.continuedApp(tx, id));
 	}
@@ -2690,7 +2713,8 @@ export class DispatchService
 			select: { payload: true },
 		});
 		const app = job && jobApp(job.payload);
-		if (app && !(await this.appStillIn(tx, app, id))) throw new AppGone();
+		const refused = app && (await this.appRefusal(tx, app, id));
+		if (refused) throw new AppGone(refused);
 		return app;
 	}
 

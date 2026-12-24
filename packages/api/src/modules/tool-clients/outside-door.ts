@@ -17,6 +17,8 @@ const logger = new Logger({ context: "ToolClientDoor" });
 
 const REGISTRATIONS_PER_MINUTE = 20;
 const CALLS_PER_MINUTE = 600;
+/** Calls one sign-in may have open at once: a wait holds one for up to 50 seconds. */
+export const OPEN_CALLS_MAX = 20;
 const FORM_BYTES = 16 * 1024;
 const CALL_BYTES = 1024 * 1024;
 
@@ -146,6 +148,14 @@ export class OutsideDoor {
 				"inside_agent",
 				"This runs inside a PrismaLens thread. Use the prismalens tools you already have.",
 			);
+		// Nothing between this count and the call joining it waits, so calls that arrive together can't all pass.
+		if (this.openOf(holder.signInId) >= OPEN_CALLS_MAX)
+			return deny(
+				res,
+				429,
+				"slow_down",
+				`At most ${OPEN_CALLS_MAX} calls may be open at once.`,
+			);
 		const cut = new AbortController();
 		const one = { signInId: holder.signInId, cut };
 		this.open.add(one);
@@ -158,6 +168,12 @@ export class OutsideDoor {
 		} finally {
 			this.open.delete(one);
 		}
+	}
+
+	private openOf(signInId: string): number {
+		let n = 0;
+		for (const one of this.open) if (one.signInId === signInId) n++;
+		return n;
 	}
 
 	/** Ends the calls a sign-in still has open. */

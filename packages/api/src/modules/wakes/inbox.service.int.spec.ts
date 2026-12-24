@@ -344,4 +344,19 @@ describe("InboxService (#1101)", () => {
 			line: "Not delivered: The thread was stopped",
 		});
 	});
+
+	it("queuedTree leaves a refused message queued and hands on the others with a stop notice, oldest first", async () => {
+		const [from, to] = [await thread(), await thread()];
+		const queue = (id: string, type: string, fromId: string, ms: number) =>
+			prisma.threadMessage.create({
+				data: { id, rootId: from.id, fromId, toId: to.id, type, text: id, requestId: id, createdAt: new Date(ms) },
+			});
+		const other = await thread();
+		await queue("refused", "message", from.id, 1);
+		await queue("notice", "notice", from.id, 2);
+		await queue("other", "message", other.id, 3);
+		const got = await inbox.queuedTree(to.id, async (m) => m.fromId === from.id);
+		expect(got.map((m) => m.id)).toEqual(["notice", "other"]);
+		expect((await prisma.threadMessage.findUniqueOrThrow({ where: { id: "refused" } })).state).toBe("queued");
+	});
 });

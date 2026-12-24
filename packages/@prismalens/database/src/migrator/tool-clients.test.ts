@@ -36,12 +36,14 @@ afterEach(() => {
 	rmSync(scratch, { recursive: true, force: true });
 });
 
-function lineage(upTo: string | null): string {
+/** The migrations before this one, or up to and with it; later ones would change what it left. */
+function lineage(which: "before" | "through"): string {
 	const source = resolveMigrationsDir();
-	const dir = join(scratch, upTo ? "before" : "all");
+	const dir = join(scratch, which);
 	mkdirSync(dir);
 	for (const name of readdirSync(source)) {
-		if ((upTo && name >= upTo) || name.includes(".")) continue;
+		if (name.includes(".") || name > ADDED) continue;
+		if (which === "before" && name === ADDED) continue;
 		cpSync(join(source, name), join(dir, name), { recursive: true });
 	}
 	return dir;
@@ -50,7 +52,7 @@ function lineage(upTo: string | null): string {
 /** A database with threads from before the migration, then migrated. */
 async function migrateSeeded(): Promise<string> {
 	const file = join(scratch, "prismalens.db");
-	await runMigrations({ databaseFile: file, migrationsDir: lineage(ADDED) });
+	await runMigrations({ databaseFile: file, migrationsDir: lineage("before") });
 	const db = new Database(file);
 	db.pragma("foreign_keys = ON");
 	db.exec(`
@@ -66,7 +68,7 @@ async function migrateSeeded(): Promise<string> {
 		INSERT INTO thread_wakes (id, threadId, kind, at, reason) VALUES ('thread_wakes1', 't2', 'timer', 1, 'r');
 	`);
 	db.close();
-	await runMigrations({ databaseFile: file, migrationsDir: lineage(null) });
+	await runMigrations({ databaseFile: file, migrationsDir: lineage("through") });
 	return file;
 }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { Injectable, Logger, Optional } from "@nestjs/common";
@@ -39,7 +40,7 @@ import {
 	ThreadSettingsSchema,
 	WorkInSchema,
 } from "@prismalens/contracts";
-import type { Investigation, Prisma } from "@prismalens/database";
+import { type Investigation, Prisma } from "@prismalens/database";
 import { VIEW_ONLY } from "../../core/auth/owner.js";
 import * as clock from "../../core/clock.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
@@ -74,12 +75,12 @@ import { ProjectSettingsService } from "../repositories/project-settings.service
 import { shownFullName } from "../repositories/serialize-repository.js";
 import { threadLink } from "../thread-tree/tree-text.js";
 import { nextTryOf } from "../wakes/session.js";
-import { OUTSTANDING } from "./outstanding.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import { isSettled } from "./settled.js";
 import { SIDE_QUESTION } from "./side-question.js";
 import { startedVia } from "./started-via.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
+import { listedUnits } from "./thread-order.js";
 import {
 	inherited,
 	isGrouped,
@@ -95,12 +96,15 @@ import {
 } from "./thread-roots.js";
 import {
 	isQuiet,
-	isUnseen,
 	type SectionFacts,
 	threadSection,
 	unitsOf,
 } from "./thread-sections.js";
-import { ThreadStatusService } from "./thread-status.service.js";
+import {
+	holdingWork,
+	sectionThreads,
+	ThreadStatusService,
+} from "./thread-status.service.js";
 import { renameThread } from "./thread-titles.js";
 
 const SETTINGS_KEY = "threads.list";
@@ -111,13 +115,12 @@ const NOT_A_CHECKOUT =
 /** The newest threads the list ranks; older ones stay reachable by search. */
 const FEED_CAP = 500;
 
+/** The stored group a `groupId` filter names. */
+const groupOf = (id: string) => (id === "none" ? null : id);
+
 const FEED_INCLUDE = {
 	repository: { select: { sourceKind: true, url: true, fullName: true } },
 } satisfies Prisma.InvestigationInclude;
-
-type FeedRow = Prisma.InvestigationGetPayload<{
-	include: typeof FEED_INCLUDE;
-}>;
 
 /** Who started a thread (#1101 cat 10): its starter, its chain, and a label (`fork`) or none. */
 export interface TreePlacement {
@@ -148,6 +151,14 @@ export interface AppPlacement {
 	origin: MessageOrigin;
 	/** Runs in the start's transaction before the thread is queued; a throw leaves no thread. */
 	admit: (tx: Prisma.TransactionClient, id: string) => Promise<void>;
+}
+
+/** `settledAt` never changes without its `settleActionId`, which Undo compares. */
+interface SettledWrite {
+	settledAt: Date | null;
+	settleActionId: string | null;
+	/** Absent leaves the deadline as it is. */
+	teardownAt?: Date | null;
 }
 
 interface OpenedRoots {
@@ -254,7 +265,9 @@ export function threadView(row: Investigation): InvestigationView {
  * two never collide; the agent checks are the incident chat's.
  */
 /** A side question stays out of every list until Keep as thread makes it a fork. */
-const LISTED = { OR: [{ role: null }, { role: { not: SIDE_QUESTION } }] };
+export const LISTED = {
+	OR: [{ role: null }, { role: { not: SIDE_QUESTION } }],
+};
 
 @Injectable()
 export class ThreadsService {
@@ -276,6 +289,15 @@ export class ThreadsService {
 
 	workingCount(): number {
 		return this.dispatch.workingCount();
+	}
+
+	/** The group a thread is in now; null for none. */
+	async groupIdOf(id: string): Promise<string | null> {
+		const row = await this.prisma.investigation.findUnique({
+			where: { id },
+			select: { groupId: true },
+		});
+		return row?.groupId ?? null;
 	}
 
 	async admitted(investigationId: string) {
@@ -428,6 +450,18 @@ export class ThreadsService {
 						});
 				}
 				let attachments: JobAttachment[] = [];
+				if (input.groupId && !tree)
+					await tx.investigation.updateMany({
+						where: { id },
+						data: {
+							groupId: (
+								await tx.threadGroup.findUnique({
+									where: { id: input.groupId },
+									select: { id: true },
+								})
+							)?.id,
+						},
+					});
 				if (tree)
 					await tx.investigation.update({
 						where: { id },
@@ -802,6 +836,7 @@ export class ThreadsService {
 				: {
 						AND: [LISTED],
 						archivedAt: q.archived ? { not: null } : null,
+						...(q.groupId ? { groupId: groupOf(q.groupId) } : {}),
 						...(q.repositoryId ? { repositoryId: q.repositoryId } : {}),
 						...(q.withPr ? { pullRequests: { some: {} } } : {}),
 						...(search
@@ -818,56 +853,12 @@ export class ThreadsService {
 					},
 			include: FEED_INCLUDE,
 			orderBy: { updatedAt: "desc" },
-			take: FEED_CAP,
+			...(q.groupId ? {} : { take: FEED_CAP }),
 		});
-		const lastEvents = rows.length
-			? await this.prisma.investigationEvent.groupBy({
-					by: ["investigationId"],
-					where: { investigationId: { in: rows.map((r) => r.id) } },
-					_max: { createdAt: true },
-				})
-			: [];
-		const lastEventAt = new Map(
-			lastEvents.map((e) => [e.investigationId, e._max.createdAt]),
-		);
-		const statuses = await (this.status?.statuses(
-			rows.map((row) => ({
-				...row,
-				lastActivityAt: activityOf(row, lastEventAt.get(row.id)),
-			})),
-			now,
-		) ?? new Map<string, ThreadStatusInfo>());
-		const holding = await this.holdingWork(
-			rows.filter(
-				(row) =>
-					row.autoSettle !== "never" &&
-					isQuiet(
-						{ lastActivityAt: activityOf(row, lastEventAt.get(row.id)) },
-						now,
-						settleAfterDays,
-					),
-			),
-		);
-		const sectioned = rows
-			.map((row) => {
-				const lastActivityAt = activityOf(row, lastEventAt.get(row.id));
-				const facts = {
-					...row,
-					lastActivityAt,
-					holdsWork: holding.has(row.id),
-				};
-				const state = statuses.get(row.id);
-				return {
-					row,
-					id: row.id,
-					lastActivityAt,
-					unseen: isUnseen(facts),
-					state,
-					section: threadSection(facts, now, settleAfterDays, state?.status),
-				};
-			})
-			.filter((r) => !q.since || r.lastActivityAt >= q.since);
-		const units = unitsOf(sectioned);
+		const sectioned = (
+			await sectionThreads(this.prisma, this.status, rows, now, settleAfterDays)
+		).filter((r) => !q.since || r.lastActivityAt >= q.since);
+		const units = q.groupId ? listedUnits(sectioned) : unitsOf(sectioned);
 		const counts = {
 			needs: 0,
 			working: 0,
@@ -948,6 +939,9 @@ export class ThreadsService {
 							...(t.state ? { state: t.state } : {}),
 							pinnedAt: t.row.pinnedAt?.toISOString() ?? null,
 							archivedAt: t.row.archivedAt?.toISOString() ?? null,
+							groupId: t.row.groupId,
+							listPosition: t.row.listPosition,
+							pinPosition: t.row.pinPosition,
 						}),
 					),
 				};
@@ -1100,14 +1094,17 @@ export class ThreadsService {
 	): Promise<string[]> {
 		const like = likePattern(search);
 		const repositoryId = q.repositoryId ?? null;
+		const inGroup = q.groupId
+			? Prisma.sql`AND i.groupId IS ${groupOf(q.groupId)}`
+			: Prisma.empty;
 		const rows = await this.prisma.$queryRaw<{ id: string }[]>`
 			SELECT i.id FROM threads i
 			LEFT JOIN repositories r ON r.id = i.repositoryId
-			WHERE (${repositoryId} IS NULL OR i.repositoryId = ${repositoryId})
+			WHERE (${repositoryId} IS NULL OR i.repositoryId = ${repositoryId}) ${inGroup}
 				AND (i.title LIKE ${like} ESCAPE '\\'
 					OR r.fullName LIKE ${like} ESCAPE '\\')
 			ORDER BY i.updatedAt DESC
-			LIMIT ${FEED_CAP}`;
+			LIMIT ${q.groupId ? -1 : FEED_CAP}`;
 		return rows.map((r) => r.id);
 	}
 
@@ -1123,7 +1120,7 @@ export class ThreadsService {
 				r.autoSettle !== "never" &&
 				isQuiet({ lastActivityAt: r.lastActivityAt }, now, settleAfterDays),
 		);
-		const holding = await this.holdingWork(quiet);
+		const holding = await holdingWork(this.prisma, quiet);
 		return new Set(
 			rows
 				.filter(
@@ -1140,16 +1137,6 @@ export class ThreadsService {
 	}
 
 	/** The agent's latest sentence per thread, plain text, capped. */
-	/** Of these quiet threads, the ones that still owe work, in one query (#1334 L2). */
-	private async holdingWork(rows: { id: string }[]): Promise<Set<string>> {
-		if (!rows.length) return new Set();
-		const held = await this.prisma.investigation.findMany({
-			where: { id: { in: rows.map((r) => r.id) }, OR: OUTSTANDING },
-			select: { id: true },
-		});
-		return new Set(held.map((r) => r.id));
-	}
-
 	private async latestTexts(ids: string[]): Promise<Map<string, string>> {
 		const found = await Promise.all(
 			ids.map((id) =>
@@ -1189,24 +1176,32 @@ export class ThreadsService {
 	 */
 	private async readState(
 		id: string,
-		data: { lastVisitedAt?: Date; settledAt?: Date | null },
-		/** A put-back writes only while the row still holds what this request wrote there. */
-		onlyIfSettledAt?: { value: Date | null },
+		data: { lastVisitedAt: Date } | SettledWrite,
+		/** A put-back or an Undo writes only while the row still holds what that settle wrote. */
+		onlyIf: { value?: Date | null; by?: string } = {},
 	): Promise<boolean> {
 		for (let attempt = 0; attempt < 3; attempt++) {
 			const row = await this.prisma.investigation.findUnique({
 				where: { id },
-				select: { updatedAt: true, settledAt: true },
+				select: { updatedAt: true, settledAt: true, settleActionId: true },
 			});
 			if (!row) return false;
 			if (
-				onlyIfSettledAt &&
-				(row.settledAt?.getTime() ?? null) !==
-					(onlyIfSettledAt.value?.getTime() ?? null)
+				onlyIf.value !== undefined &&
+				(row.settledAt?.getTime() ?? null) !== (onlyIf.value?.getTime() ?? null)
 			)
 				return true;
+			if (onlyIf.by && row.settleActionId !== onlyIf.by)
+				throw new ORPCError("CONFLICT", {
+					message: "This thread was settled or reopened since",
+					data: { reason: "changed" },
+				});
 			const { count } = await this.prisma.investigation.updateMany({
-				where: { id, updatedAt: row.updatedAt },
+				where: {
+					id,
+					updatedAt: row.updatedAt,
+					...(onlyIf.by ? { settleActionId: onlyIf.by } : {}),
+				},
 				data: { ...data, updatedAt: row.updatedAt },
 			});
 			if (count) return true;
@@ -1219,22 +1214,23 @@ export class ThreadsService {
 	 * a rollback would also undo other requests' writes made on the shared connection meanwhile.
 	 */
 	private async writeSettled(
-		writes: Array<{ id: string; settledAt: Date | null }>,
-		prior: Map<string, Date | null>,
+		writes: Array<{ id: string; onlyIfBy?: string } & SettledWrite>,
+		prior: Map<string, SettledWrite>,
 	): Promise<void> {
 		const done: string[] = [];
 		const wrote = new Map(writes.map((w) => [w.id, w.settledAt]));
 		try {
-			for (const w of writes) {
-				await this.readState(w.id, { settledAt: w.settledAt });
-				done.push(w.id);
+			for (const { id, onlyIfBy, ...data } of writes) {
+				await this.readState(id, data, onlyIfBy ? { by: onlyIfBy } : {});
+				done.push(id);
 			}
 		} catch (e) {
 			let unrestored = 0;
 			for (const id of done.reverse())
 				await this.readState(
 					id,
-					{ settledAt: prior.get(id) ?? null },
+					// The earlier action's id too, so the Undo it gave still works.
+					{ settledAt: null, settleActionId: null, ...prior.get(id) },
 					{ value: wrote.get(id) ?? null },
 				).catch(() => {
 					unrestored++;
@@ -1271,9 +1267,15 @@ export class ThreadsService {
 				lastActivityAt: true,
 				updatedAt: true,
 				teardownAt: true,
+				settleActionId: true,
 			},
 		});
-		const prior = new Map(rows.map((r) => [r.id, r.settledAt]));
+		const prior = new Map(
+			rows.map(({ id, settledAt, teardownAt, settleActionId }) => [
+				id,
+				{ settledAt, teardownAt, settleActionId },
+			]),
+		);
 		const now = clock.date();
 		if (!settled) return this.unsettle(id, block, rows, prior, now, restore);
 		const ended = await this.lifecycle.preview(id);
@@ -1308,18 +1310,23 @@ export class ThreadsService {
 		// it: a later lastActivityAt reads unsettled (isSettled).
 		const settledAt = clock.date();
 		const undoUntil = new Date(settledAt.getTime() + SETTLE_UNDO_MS);
+		const settleActionId = randomUUID();
 		await this.writeSettled(
-			ids.map((target) => ({ id: target, settledAt })),
+			rows.map((r) => ({
+				id: r.id,
+				settledAt,
+				settleActionId,
+				// A thread settled before keeps its own teardown, as Undo keeps its own state.
+				...(isSettled(r) ? {} : { teardownAt: undoUntil }),
+			})),
 			prior,
 		);
-		// A thread settled before keeps its own teardown, as Undo keeps its own state.
-		for (const r of rows.filter((x) => !isSettled(x)))
-			await this.setTeardown(r.id, undoUntil, r.updatedAt);
 		return {
 			ids,
 			previous: rows.map((r) => ({
 				id: r.id,
 				settledAt: r.settledAt?.toISOString() ?? null,
+				settleActionId,
 			})),
 			undoUntil: undoUntil.toISOString(),
 			ended,
@@ -1337,7 +1344,7 @@ export class ThreadsService {
 			updatedAt: Date;
 			teardownAt: Date | null;
 		}>,
-		prior: Map<string, Date | null>,
+		prior: Map<string, SettledWrite>,
 		now: Date,
 		restore?: SettledState[],
 	): Promise<SettleResponse> {
@@ -1355,43 +1362,39 @@ export class ThreadsService {
 			// Undo writes back each thread's own state, an earlier Settle included (#1020).
 			const inScope = new Set(block);
 			const back = restore.filter((r) => inScope.has(r.id));
+			if (new Set(back.map((r) => r.id)).size < back.length)
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Undo names the same thread twice",
+				});
 			const states = await this.prisma.investigation.findMany({
 				where: { id: { in: back.map((r) => r.id) } },
-				select: { id: true, settledAt: true, updatedAt: true },
+				select: {
+					id: true,
+					settledAt: true,
+					teardownAt: true,
+					settleActionId: true,
+				},
 			});
-			for (const s of states) prior.set(s.id, s.settledAt);
+			for (const { id, ...state } of states) prior.set(id, state);
 			await this.writeSettled(
 				back.map((r) => ({
 					id: r.id,
 					settledAt: r.settledAt ? new Date(r.settledAt) : null,
+					settleActionId: randomUUID(),
+					...(r.settleActionId ? { onlyIfBy: r.settleActionId } : {}),
+					// A thread settled before the one being undone keeps the teardown it already had.
+					...(r.settledAt ? {} : { teardownAt: null }),
 				})),
 				prior,
 			);
-			// A thread settled before the one being undone keeps the teardown it already had.
-			const wasOpen = new Set(
-				back.filter((r) => r.settledAt === null).map((r) => r.id),
-			);
-			for (const s of states)
-				if (wasOpen.has(s.id)) await this.setTeardown(s.id, null, s.updatedAt);
 			return { ids: block, previous: [], undoUntil: null, ended: null };
 		}
 		// Unsettle with no states to restore clears only the thread named, never its block.
-		await this.writeSettled([{ id, settledAt: null }], prior);
-		const named = rows.find((r) => r.id === id);
-		if (named) await this.setTeardown(id, null, named.updatedAt);
+		await this.writeSettled(
+			[{ id, settledAt: null, teardownAt: null, settleActionId: randomUUID() }],
+			prior,
+		);
 		return { ids: block, previous: [], undoUntil: null, ended: null };
-	}
-
-	/** Settling never moves `updatedAt`: the feed's order and the settled test both read it. */
-	private async setTeardown(
-		id: string,
-		at: Date | null,
-		updatedAt: Date,
-	): Promise<void> {
-		await this.prisma.investigation.updateMany({
-			where: { id },
-			data: { teardownAt: at, updatedAt },
-		});
 	}
 
 	rename(id: string, title: string): Promise<{ id: string; title: string }> {
@@ -1439,17 +1442,4 @@ export class ThreadsService {
 /** The row's automatic-updates pause, for Waiting for you; null when none. */
 function pausedOf(raw: string | null): AutoPause | null {
 	return AutoPauseSchema.safeParse(safeParseJsonObject(raw)).data ?? null;
-}
-
-/** The latest of anything that happened on the thread. */
-function activityOf(row: FeedRow, lastEventAt: Date | null | undefined): Date {
-	let at = row.createdAt;
-	for (const d of [
-		row.startedAt,
-		row.completedAt,
-		row.awaitingApprovalAt,
-		lastEventAt,
-	])
-		if (d && d > at) at = d;
-	return at;
 }

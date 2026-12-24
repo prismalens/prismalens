@@ -15,7 +15,7 @@ import {
 import { TreeSettings } from "../thread-tree/tree-settings.service.js";
 import { NOT_AGENT_STARTED } from "../thread-tree/tree-text.js";
 import type { OnceCall, Room, ThreadCaller } from "./caller.js";
-import { levelOf } from "./thread-facts.service.js";
+import { levelOf } from "./level.js";
 
 /** Threads an agent started, not a person's fork or side question. */
 export const AGENT_STARTED_ROLE: Prisma.InvestigationWhereInput = {

@@ -620,6 +620,7 @@ describe("ThreadsController (#1020)", () => {
 		const threads = {
 			start: vi.fn(async () => ({ investigationId: RUN })),
 			list: vi.fn(async () => []),
+			groupIdOf: vi.fn(async () => null),
 		};
 		const attachments = {
 			uploadDraft: vi.fn(async () => ({ id: "a" })),
@@ -665,6 +666,35 @@ describe("ThreadsController (#1020)", () => {
 	});
 });
 
+describe("ThreadsController.start", () => {
+	const answer = async (groupIdOf: () => Promise<string | null>) => {
+		const routes = new ThreadsController(
+			{ start: vi.fn(async () => ({ investigationId: RUN })), groupIdOf } as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+		).routes();
+		const { handler } = (routes.start as unknown as { "~orpc": { handler: (o: unknown) => Promise<unknown> } })["~orpc"];
+		return handler({
+			input: { subject: { kind: "none" }, text: "x" },
+			context: { request: { operator: { device: { scopes: ["investigate:operate"] } } } },
+		});
+	};
+
+	it("answers the started thread with its group, and without a group when reading it fails", async () => {
+		expect(await answer(async () => "g1")).toStrictEqual({ investigationId: RUN, groupId: "g1" });
+		expect(
+			await answer(async () => {
+				throw new Error("database is locked");
+			}),
+		).toStrictEqual({ investigationId: RUN });
+	});
+});
+
 describe("ThreadsService.settle (#1020)", () => {
 	const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 	const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -676,6 +706,7 @@ describe("ThreadsService.settle (#1020)", () => {
 			[A, null],
 			[B, null],
 		]);
+		const actionId = new Map<string, string | null>();
 		const other = new Map<string, string>();
 		const lifecycle = {
 			block: vi.fn(async (_id: string) => [A, B]),
@@ -701,6 +732,7 @@ describe("ThreadsService.settle (#1020)", () => {
 								incidentId: "inc",
 								updatedAt: stamp,
 								settledAt: settledAt.get(where.id),
+								settleActionId: actionId.get(where.id) ?? null,
 							}
 						: null,
 				),
@@ -710,7 +742,9 @@ describe("ThreadsService.settle (#1020)", () => {
 						settledAt: at,
 						lastActivityAt: null,
 						updatedAt: stamp,
-						teardownAt: at ? new Date(stamp.getTime() + 10_000) : null,
+						// Still open, so an undo gets as far as its writes.
+						teardownAt: at ? new Date("2100-01-01T00:00:00Z") : null,
+						settleActionId: actionId.get(id) ?? null,
 					})),
 				),
 				updateMany: vi.fn(
@@ -719,12 +753,13 @@ describe("ThreadsService.settle (#1020)", () => {
 						data,
 					}: {
 						where: { id: string | { in: string[] } };
-						data: { settledAt?: Date | null; teardownAt?: Date | null };
+						data: { settledAt?: Date | null; teardownAt?: Date | null; settleActionId?: string | null };
 					}) => {
 						if (typeof where.id === "string") {
 							if (where.id === B) return { count: 0 };
 							other.set("write", "kept");
 							if ("settledAt" in data) settledAt.set(where.id, data.settledAt ?? null);
+							if ("settleActionId" in data) actionId.set(where.id, data.settleActionId ?? null);
 							return { count: 1 };
 						}
 						return { count: where.id?.in?.length ?? 0 };
@@ -737,6 +772,7 @@ describe("ThreadsService.settle (#1020)", () => {
 		};
 		return {
 			settledAt,
+			actionId,
 			other,
 			db,
 			lifecycle,
@@ -791,6 +827,20 @@ describe("ThreadsService.settle (#1020)", () => {
 		expect(settledAt.get(A)).toEqual(stamp);
 	});
 
+	it("a failed undo puts back the settle's own action id, so the same undo can be sent again", async () => {
+		const { svc, settledAt, actionId, db } = build();
+		settledAt.set(A, stamp);
+		actionId.set(A, "the-settle");
+		await expect(
+			svc.settle(A, false, [
+				{ id: A, settledAt: null, settleActionId: "the-settle" },
+				{ id: B, settledAt: null },
+			]),
+		).rejects.toMatchObject({ code: "CONFLICT" });
+		expect(db.investigation.updateMany.mock.calls.filter(([args]) => args.where.id === A)).toHaveLength(2);
+		expect([settledAt.get(A), actionId.get(A)]).toEqual([stamp, "the-settle"]);
+	});
+
 	it("a settle whose preview has running > 0 without stopRunning throws CONFLICT with running count", async () => {
 		const { svc, lifecycle } = build();
 		lifecycle.preview.mockResolvedValueOnce({
@@ -832,6 +882,7 @@ describe("ThreadsService.settle (#1020)", () => {
 				lastActivityAt: null,
 				updatedAt: stamp,
 				teardownAt: past,
+				settleActionId: null,
 			},
 			{
 				id: B,
@@ -839,6 +890,7 @@ describe("ThreadsService.settle (#1020)", () => {
 				lastActivityAt: null,
 				updatedAt: stamp,
 				teardownAt: null,
+				settleActionId: null,
 			},
 		]);
 		await expect(

@@ -102,6 +102,8 @@ export interface DispatcherOptions {
 	limits?: () => Promise<DispatchLimits>;
 	/** Owner token for this loop's claims. Defaults to a per-process uuid. */
 	owner?: string;
+	/** False leaves the job queued. Asked for each one a pass would claim. */
+	mayStart?: (job: ClaimedJob) => Promise<boolean>;
 	/** Called when a job is claimed, before it starts. */
 	onClaim?: (job: ClaimedJob) => void;
 	/** Awaited between a job's claim and its start: a thread's rewind finishes first (#1193). */
@@ -252,6 +254,7 @@ export class Dispatcher {
 					if (a) used.set(a, (used.get(a) ?? 0) + 1);
 				// Counted as each job is admitted, so one claim never takes more than an agent's room.
 				const admit = async (job: ClaimedJob): Promise<boolean> => {
+					if ((await this.options.mayStart?.(job)) === false) return false;
 					const agent = await limits.agentOf(job);
 					const cap = agent ? limits.perAgent[agent] : undefined;
 					if (!agent || cap === undefined) return true;

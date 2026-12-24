@@ -32,6 +32,7 @@ import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { batchOf } from "../../infrastructure/dispatch/message-origin.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
 import { StreamRelayService } from "../investigations/stream-relay.service.js";
+import { NOTICE } from "../thread-tree/stop-notices.js";
 import { TREE_BRANCH, treeMessageText } from "../thread-tree/tree-text.js";
 import { registryFacts } from "./session.js";
 import type { Wake } from "./wakes.service.js";
@@ -174,9 +175,10 @@ export class InboxService implements OnModuleInit {
 		return { cause: "busy" };
 	}
 
-	/** Tree messages queued for `threadId`, oldest first, as its agent reads them. */
+	/** Tree messages queued for `threadId`, oldest first, as its agent reads them; one `refused` stays queued. */
 	async queuedTree(
 		threadId: string,
+		refused: (m: { fromId: string; rootId: string }) => Promise<boolean>,
 	): Promise<Array<{ id: string } & OutgoingMessage>> {
 		const rows = await this.prisma.threadMessage.findMany({
 			where: { toId: threadId, state: "queued" },
@@ -184,7 +186,8 @@ export class InboxService implements OnModuleInit {
 		});
 		const out: Array<{ id: string } & OutgoingMessage> = [];
 		for (const m of rows)
-			out.push({ id: m.id, ...(await treeMessageText(this.prisma, m)) });
+			if (m.type === NOTICE || !(await refused(m)))
+				out.push({ id: m.id, ...(await treeMessageText(this.prisma, m)) });
 		return out;
 	}
 
