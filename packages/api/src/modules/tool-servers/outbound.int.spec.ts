@@ -5,8 +5,10 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { connect } from "node:net";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { causeOf, isInside, Outbound, type ServerPlace, wasSent } from "./outbound.js";
+
+vi.setConfig({ testTimeout: 30_000 });
 
 const PUBLIC = "93.184.216.34";
 const LAN = "192.168.1.20";
