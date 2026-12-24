@@ -198,7 +198,7 @@ import {
 } from "./session/StopDocks";
 import { usePageSlots } from "./slots";
 import { headerPr, PrSurface, ThreadPrChip } from "./ThreadPrChip";
-import { itemFromHash, threadLanding } from "./thread-landing";
+import { itemFromHash, threadLanding, wasOpenedBySend } from "./thread-landing";
 import { useRewind } from "./use-rewind";
 import { useSentSwitch } from "./use-sent-switch";
 import { useTranscriptJumps } from "./use-transcript-jumps";
@@ -450,6 +450,7 @@ export function ThreadPage({ id }: { id: string }) {
 		if (!t.trim()) setKeptWhy(null);
 	}, []);
 	const [focusSignal, setFocusSignal] = useState(0);
+	const [fromSend] = useState(() => wasOpenedBySend(id));
 	// A write from the panel (a review reply) lands while no run streams: read it once.
 	const pullWindow = win?.pull;
 	useEffect(
@@ -2402,8 +2403,10 @@ ${about}`
 						onText={onDraft}
 						append={keptText}
 						notice={keptWhy ?? undefined}
-						// A thread that has not started waits for its first message.
-						autoFocus={run.resumable && !inv.startedAt && !inv.workspace}
+						// A thread that has not started waits for its first message; one a send just opened, for the next.
+						autoFocus={
+							run.resumable && (fromSend || (!inv.startedAt && !inv.workspace))
+						}
 						focusSignal={focusSignal}
 						footer={slots.composerFooter}
 						usageRing

@@ -55,6 +55,7 @@ import { useTerminalPlace } from "@/lib/terminal/store";
 import { CarryLine } from "./CarryLine";
 import { Composer, type ComposerProps, type SlashCommand } from "./Composer";
 import { takeNewThreadSeed } from "./composer/quote";
+import { openedBySend } from "./thread-landing";
 
 /** The draft scope a new thread's box keeps its text under (#1024). */
 export function newThreadScope(
@@ -342,6 +343,7 @@ export function NewThread({
 				...(quotes ? { quotes } : {}),
 			});
 			if (visit.current !== from) return;
+			openedBySend(forked.investigationId);
 			void navigate({
 				to: "/threads/$id",
 				params: { id: forked.investigationId },
@@ -416,11 +418,13 @@ export function NewThread({
 			});
 			if (visit.current === from) retry.current = null;
 			if (controller.signal.aborted) return;
-			if (visit.current === from)
+			if (visit.current === from) {
+				openedBySend(started.investigationId);
 				void navigate({
 					to: "/threads/$id",
 					params: { id: started.investigationId },
 				});
+			}
 		} catch (e) {
 			if (visit.current === from) onFocusBox?.();
 			if (controller.signal.aborted) return "cancelled" as const;
