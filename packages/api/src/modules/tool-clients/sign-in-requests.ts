@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { date } from "../../core/clock.js";
+import { clearTimeout, date, setTimeout } from "../../core/clock.js";
 import type { SignInAddress } from "./sign-in-records.js";
 
 export const CODE_TRIES = 5;
@@ -53,6 +53,7 @@ export class SignInRequests {
 		string,
 		SignInRequest & { secret: string }
 	>();
+	private readonly ends = new Map<string, ReturnType<typeof setTimeout>>();
 
 	constructor(private readonly changed: () => void) {}
 
@@ -75,6 +76,15 @@ export class SignInRequests {
 			ended: false,
 			secret,
 		});
+		// The screens list it until they are told, so its end is told too.
+		clearTimeout(this.ends.get(opened.uid));
+		const end = setTimeout(() => {
+			this.ends.delete(opened.uid);
+			this.byUid.delete(opened.uid);
+			this.changed();
+		}, seconds * 1000);
+		end.unref?.();
+		this.ends.set(opened.uid, end);
 		this.changed();
 		return secret;
 	}
@@ -126,6 +136,8 @@ export class SignInRequests {
 	}
 
 	clear(): void {
+		for (const end of this.ends.values()) clearTimeout(end);
+		this.ends.clear();
 		this.byUid.clear();
 		this.changed();
 	}
