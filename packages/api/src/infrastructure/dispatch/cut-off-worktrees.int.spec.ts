@@ -491,6 +491,46 @@ describe("the app closed during a turn", () => {
 	});
 	afterEach(() => vi.unstubAllEnvs());
 
+	describe("a thread with no repository", () => {
+		const scratch = () => join(runDirFor(ID), "unmapped");
+		const runTurn = (cwd = scratch()) =>
+			turn({ layout: "unmapped", cwd, repos: [] }, {}, new AbortController().signal);
+		const lifeOf = { hasRun: async () => true };
+
+		it("keeps the files its agent made for the next turn, a settle and the boot sweep", async () => {
+			agent.turn.mockImplementationOnce(async ({ cwd }: { cwd: string }) => {
+				writeFileSync(join(cwd, "plan.md"), "mine");
+				return { runId: ID, report: null, error: null, failureKind: "none" };
+			});
+			await runTurn();
+			const plan = () => readFileSync(join(scratch(), "plan.md"), "utf8");
+			expect(plan()).toBe("mine");
+
+			let next: string | undefined;
+			agent.turn.mockImplementationOnce(async ({ cwd }: { cwd: string }) => {
+				next = readFileSync(join(cwd, "plan.md"), "utf8");
+				return { runId: ID, report: null, error: null, failureKind: "none" };
+			});
+			await runTurn();
+			expect(next).toBe("mine");
+
+			await releaseSettledWorkspace(ID);
+			expect(plan()).toBe("mine");
+			mkdirSync(join(runDirFor(ID), "home"), { recursive: true });
+			expect(await sweepRunWorkspaces(lifeOf)).toBe(1);
+			expect(existsSync(join(runDirFor(ID), "home"))).toBe(false);
+			expect(plan()).toBe("mine");
+			// Nothing left to clear: a kept file is not counted as swept at every boot.
+			expect(await sweepRunWorkspaces(lifeOf)).toBe(0);
+		});
+
+		it("leaves no folder behind when its agent made no file", async () => {
+			agent.turn.mockResolvedValueOnce({ runId: ID, report: null, error: null, failureKind: "none" });
+			await runTurn();
+			expect(existsSync(scratch())).toBe(false);
+		});
+	});
+
 	it.each([
 		["the agent's turn ending", { error: null, failureKind: "none" }, false],
 		["the person's Stop", { error: "cancelled", failureKind: "cancelled" }, false],

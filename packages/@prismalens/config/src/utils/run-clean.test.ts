@@ -23,7 +23,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const NOW = Date.now();
 const MODES = ["manual", "automatic"] as const;
-const DISPOSABLE = ["config", "gh", "home", "unmapped"] as const;
+const DISPOSABLE = ["config", "gh", "home"] as const;
 const RECEIPTS = ["harness.pid", "harness.left"] as const;
 
 type State = "active" | "recoverable" | "settled" | "missing";
@@ -85,17 +85,17 @@ const classifier =
 		return state;
 	};
 
-/** The four disposable folders of a run, `size + 0..3` logical bytes, one nested level deep. */
+/** The three disposable folders of a run, `size + 0..2` logical bytes, one nested level deep. */
 function disposable(id: string, size: number) {
 	const paths = DISPOSABLE.map((name, i) => {
 		file(stateRun(id, name, "nested", "f"), size + i);
 		return stateRun(id, name);
 	});
-	return { paths, bytes: 4 * size + 6 };
+	return { paths, bytes: 3 * size + 3 };
 }
 
 describe.each(MODES)("%s run clean: state/runs", (mode) => {
-	it("removes config, gh, home and unmapped of settled and missing runs and returns their logical bytes", async () => {
+	it("removes config, gh and home of settled and missing runs and returns their logical bytes", async () => {
 		const settled = disposable("settled-run", 100);
 		const missing = disposable("missing-run", 1000);
 		age(30 * DAY, join(home, "state"));
@@ -107,9 +107,25 @@ describe.each(MODES)("%s run clean: state/runs", (mode) => {
 				NOW,
 				classifier({ "settled-run": "settled", "missing-run": "missing" }),
 			),
-		).resolves.toBe(406 + 4006);
+		).resolves.toBe(303 + 3003);
 		const gone = [...settled.paths, ...missing.paths];
 		expect(present(gone)).toEqual(all(gone, false));
+	});
+
+	it("removes the files a deleted thread's agent made without a repository, never a kept thread's", async () => {
+		const kept = file(stateRun("settled-run", "unmapped", "plan.md"), 73);
+		const gone = file(stateRun("missing-run", "unmapped", "plan.md"), 79);
+		age(30 * DAY, join(home, "state"));
+
+		await expect(
+			cleanRunFiles(
+				home,
+				mode,
+				NOW,
+				classifier({ "settled-run": "settled", "missing-run": "missing" }),
+			),
+		).resolves.toBe(79);
+		expect(present([kept, gone])).toEqual({ [kept]: true, [gone]: false });
 	});
 
 	it("keeps every file of active and recoverable runs beside a removed settled run", async () => {
@@ -129,7 +145,7 @@ describe.each(MODES)("%s run clean: state/runs", (mode) => {
 					"settled-run": "settled",
 				}),
 			),
-		).resolves.toBe(126);
+		).resolves.toBe(93);
 		const kept = [...active.paths, ...recoverable.paths].map((p) =>
 			join(p, "nested", "f"),
 		);
@@ -148,7 +164,7 @@ describe.each(MODES)("%s run clean: state/runs", (mode) => {
 
 		await expect(
 			cleanRunFiles(home, mode, NOW, classifier({ "settled-run": "settled" })),
-		).resolves.toBe(166);
+		).resolves.toBe(123);
 		expect(present(unknown)).toEqual(all(unknown, true));
 		expect(present(run.paths)).toEqual(all(run.paths, false));
 	});
@@ -173,7 +189,7 @@ describe.each(MODES)("%s run clean: state/runs", (mode) => {
 						NOW,
 						classifier({ "held-run": state, "free-run": "settled" }),
 					),
-				).resolves.toBe(246);
+				).resolves.toBe(183);
 				const kept = held.paths.map((p) => join(p, "nested", "f"));
 				expect(present(kept)).toEqual(all(kept, true));
 				expect(readFileSync(stateRun("held-run", receipt), "utf8")).toBe(body);
@@ -350,10 +366,10 @@ describe("automatic run clean: data", () => {
 
 describe("run clean: the same id across roots", () => {
 	it.each([
-		["manual", "missing", 246],
-		["automatic", "missing", 246 + 59 + 61],
-		["manual", "settled", 246],
-		["automatic", "settled", 246],
+		["manual", "missing", 183],
+		["automatic", "missing", 183 + 59 + 61],
+		["manual", "settled", 183],
+		["automatic", "settled", 183],
 	] as const)(
 		"%s with a %s run removes exactly %i bytes",
 		async (mode, state, bytes) => {
