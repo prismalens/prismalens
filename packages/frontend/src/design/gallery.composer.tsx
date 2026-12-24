@@ -14,8 +14,8 @@ import {
 } from "@prismalens/contracts";
 import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
-import type { ReactNode } from "react";
-import { RunDock } from "@/components/investigation/RunDock";
+import type { ComponentProps, ReactNode } from "react";
+import { type HeldLine, RunDock } from "@/components/investigation/RunDock";
 import { Mark } from "@/components/kit/Mark";
 import { SurfaceMore } from "@/components/kit/Surface";
 import { AskActionCard } from "@/components/shared/AskActionCard";
@@ -918,6 +918,72 @@ const composerStates: GallerySection[] = [
 	},
 ];
 
+const PAUSED_LINE: ComponentProps<typeof RunDock>["queued"] = [
+	{
+		key: "p1",
+		messageId: "p1",
+		text: "Also check the pool size on checkout-api",
+		attachments: [
+			{ id: "f1", name: "pool.log", mimeType: "text/plain", size: 1200 },
+		],
+		why: "Paused",
+		canSendNow: true,
+	},
+	{
+		key: "p2",
+		messageId: "p2",
+		from: "Schedule",
+		app: true,
+		text: "Nightly check",
+		attachments: [],
+		why: "Paused",
+		canSendNow: true,
+	},
+];
+const stoppedBy = (
+	by: HeldLine["paused"]["by"],
+	cause: HeldLine["paused"]["cause"] = "stop",
+): HeldLine["paused"] => ({ by, cause, since: "2026-12-20T09:14:00.000Z" });
+const PAUSED: { id: string; held: HeldLine }[] = [
+	{
+		id: "paused-by-you",
+		held: { paused: stoppedBy({ kind: "person" }), onResume: noop },
+	},
+	{
+		id: "paused-with-jobs",
+		held: { paused: stoppedBy({ kind: "person" }), jobs: 2, onResume: noop },
+	},
+	{
+		id: "paused-by-thread",
+		held: {
+			paused: stoppedBy({
+				kind: "thread",
+				name: "Move the checkout service to the shared connection pool and retire the old one",
+			}),
+			onResume: noop,
+		},
+	},
+	{
+		id: "paused-failed-run",
+		held: {
+			paused: stoppedBy({ kind: "system" }, "failed_run"),
+			onResume: noop,
+		},
+	},
+	{
+		id: "paused-view-only",
+		held: { paused: stoppedBy({ kind: "person" }) },
+	},
+	{
+		id: "paused-not-resumed",
+		held: {
+			paused: stoppedBy({ kind: "person" }),
+			onResume: noop,
+			error: "PrismaLens can't be reached. Try again.",
+		},
+	},
+];
+
 export const composerGallery: GallerySection[] = [
 	{
 		id: "composer-markdown",
@@ -982,6 +1048,27 @@ export const composerGallery: GallerySection[] = [
 						/>
 					</span>
 				</div>
+			</div>
+		),
+	},
+	{
+		id: "composer-paused",
+		title: "Waiting messages while the thread is paused",
+		render: () => (
+			<div className="grid max-w-[760px] gap-3">
+				{PAUSED.map(({ id, held }) => (
+					<Stage key={id} id={id} caption={id.replaceAll("-", " ")}>
+						<Box>
+							<RunDock
+								asks={[]}
+								runId={THREAD}
+								agent="Codex"
+								held={held}
+								queued={PAUSED_LINE}
+							/>
+						</Box>
+					</Stage>
+				))}
 			</div>
 		),
 	},

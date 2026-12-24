@@ -338,7 +338,7 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 						strip: true as const,
 					}
 				: null,
-			!live && scheduled.stopped > 0
+			!live && scheduled.stopped > 0 && !ctx.lineHeld
 				? {
 						id: "paused-jobs",
 						order: DOCK_ORDER.pausedJobs,

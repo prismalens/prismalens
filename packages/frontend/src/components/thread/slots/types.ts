@@ -19,6 +19,8 @@ export interface SlotContext {
 	decided?: AutoDecision[];
 	/** The agent's last words in the transcript, so a dock never repeats them (#1101). */
 	agentSaid?: string;
+	/** The waiting messages' heading says what the Stop paused and offers Resume. */
+	lineHeld?: boolean;
 	/** The composer's draft, for a dock that sends it later (#1101). */
 	draft?: string;
 	/** Sends a message to this thread with another model or agent (#1101). */

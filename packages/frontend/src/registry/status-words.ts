@@ -22,6 +22,7 @@ export const STATUS_WORDS: Readonly<Record<string, string>> = {
 	Waiting:
 		"The run is parked on a PR watch, a schedule or a wake time, and will go on by itself.",
 	Stopped: "You stopped the run.",
+	Paused: "Messages wait for the agent until you press Resume or send one.",
 	Done: "The run finished its turn.",
 	Settled: "Put away: by you, or after quiet days with nothing left to do.",
 	Idle: "Nothing has run yet.",

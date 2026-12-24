@@ -43,6 +43,8 @@ interface Fx {
 	pinned?: boolean;
 	limit?: ThreadRow["limit"];
 	error?: string;
+	/** Messages held behind a pause. */
+	held?: number;
 }
 
 const st = (status: ThreadStatus, extra: Partial<ThreadStatusInfo> = {}) => ({
@@ -252,6 +254,14 @@ const FX: Fx[] = [
 		say: "",
 		error: "No disk space left to check out folder ~/src/shop.",
 	},
+	{
+		n: 42,
+		title: "Split the orders migration",
+		state: st("stopped"),
+		ago: 12,
+		say: "Two of five steps are in.",
+		held: 2,
+	},
 	...Array.from({ length: 8 }, (_, i) => ({
 		n: 26 + i,
 		title: `Plan step ${i + 1}`,
@@ -350,6 +360,7 @@ function row(f: Fx): ThreadRow {
 				}
 			: null,
 		state: f.state,
+		line: { waiting: f.held ?? 0, paused: !!f.held },
 		pinnedAt: f.pinned ? ago(1) : null,
 		archivedAt: null,
 		...(f.pr

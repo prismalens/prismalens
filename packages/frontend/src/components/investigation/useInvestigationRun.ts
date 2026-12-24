@@ -27,6 +27,7 @@ import {
 } from "@/lib/api/hooks/use-investigations-orpc";
 import { useThreadLine } from "@/lib/api/hooks/use-thread-line";
 import { orpc } from "@/lib/api/orpc-client";
+import { useRead } from "@/lib/api/read";
 import type { MessageFields } from "@/lib/composer-send";
 import {
 	type AttachmentView,
@@ -383,7 +384,8 @@ export function useInvestigationRun(
 		[messageSend, id, queryClient, lastSeq, catchUp],
 	);
 
-	const line = useThreadLine(investigationId).data ?? null;
+	const lineRead = useRead("messages", useThreadLine(investigationId));
+	const line = lineRead.status === "ready" ? lineRead.data : null;
 	// Once the stored line has a just-sent message, the line alone says where it is.
 	useEffect(() => {
 		const held = new Set(line?.messages.map((m) => m.messageId));

@@ -42,6 +42,7 @@ import {
 import { sentChoices } from "@/components/agent/run-choices";
 import { useThreadFollow } from "@/components/attention/thread-follow";
 import { runFollowUpLevel } from "@/components/investigation/follow-up-level";
+import type { HeldLine } from "@/components/investigation/RunDock";
 import { Transcript } from "@/components/investigation/Transcript";
 import {
 	RewindRowsProvider,
@@ -110,6 +111,7 @@ import {
 } from "@/lib/api/hooks/use-investigations-orpc";
 import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
 import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
+import { useScheduledItems } from "@/lib/api/hooks/use-scheduled-orpc";
 import { useThreadContext } from "@/lib/api/hooks/use-thread-context-orpc";
 import { usePanelPullRequests } from "@/lib/api/hooks/use-thread-pull-requests";
 import {
@@ -160,7 +162,12 @@ import { deriveSubagents } from "@/lib/subagents";
 import { useThreadTerminalPlace } from "@/lib/terminal/thread-place";
 import { threadLogin } from "@/lib/thread-login";
 import { onPullThread } from "@/lib/thread-pull";
-import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
+import {
+	runStatusInfo,
+	shownStatus,
+	statusOf,
+	statusWithAsks,
+} from "@/lib/thread-status";
 import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
 import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
 import { BrowserMark } from "./BrowserMark";
@@ -681,7 +688,7 @@ export function ThreadPage({ id }: { id: string }) {
 	}, [idle, queryClient, id]);
 	const statuses = useThreadStatuses([id]);
 	const declineAsk = useAnswerAsk();
-	const { managesPairing: onHost } = useOperator();
+	const { managesPairing: onHost, operates } = useOperator();
 	const { goTo } = jumps;
 	const wasSheet = useRef(false);
 	useEffect(() => {
@@ -832,7 +839,10 @@ export function ThreadPage({ id }: { id: string }) {
 		}
 		return undefined;
 	}, [run.events]);
+	const lineHeld = !!run.linePaused && run.queued.length > 0;
+	const scheduled = useScheduledItems(run.isActive ? null : id);
 	const slots = usePageSlots({
+		lineHeld,
 		page: "thread",
 		threadId: inv?.id ?? null,
 		live: run.isActive,
@@ -1550,12 +1560,10 @@ export function ThreadPage({ id }: { id: string }) {
 				: feedRow?.section === "settled"
 					? feedRow.settledAt
 					: null;
+	const line = { waiting: run.queued.length, paused: !!run.linePaused };
 	// Settled is the list's section, never the server's status: a settled thread at rest reads Settled.
 	const statusKind: StatusKind | null = statusInfo
-		? settledAt &&
-			(statusInfo.status === "done" || statusInfo.status === "stopped")
-			? "settled"
-			: statusInfo.status
+		? shownStatus({ settledAt, line }, statusInfo.status)
 		: null;
 	const hasPane = (id: string) => panes.tools.some((t) => t.id === id);
 	const phoneControls = {
@@ -1812,6 +1820,7 @@ export function ThreadPage({ id }: { id: string }) {
 							}}
 							thread={{
 								...inv,
+								line,
 								settledAt,
 								pinnedAt: feedRow?.pinnedAt ?? null,
 								archivedAt: feedRow?.archivedAt ?? null,
@@ -1893,11 +1902,43 @@ export function ThreadPage({ id }: { id: string }) {
 	// The composer's ask dock answers the asks that carry the agent's options; this one the rest.
 	const inComposer = new Set(openAsks.filter(docksHere).map((a) => a.askId));
 	const runAsks = asks.filter((a) => !inComposer.has(a.askId));
+	// A failed turn says so once, in its dock: the transcript drops its own end line.
+	// A cut turn has the interrupted dock and Resume instead (#1334 L3).
+	const failedTurn =
+		!run.isActive &&
+		inv.status === "failed" &&
+		!!inv.error &&
+		!inv.endReason &&
+		!inv.cut;
+	// Retry, or a cut turn's own Resume, sends the messages on too; only the jobs need this one.
+	const resumesElsewhere =
+		scheduled.stopped === 0 &&
+		((!run.isActive && !!inv.cut) ||
+			(failedTurn &&
+				run.resumable &&
+				!inv.error?.startsWith(FIRST_MESSAGE_LOST)));
+	const held: HeldLine | null =
+		lineHeld && run.linePaused
+			? {
+					paused: run.linePaused,
+					jobs: scheduled.stopped,
+					failureShown: failedTurn,
+					pending: scheduled.resume.isPending,
+					error: scheduled.resume.error
+						? getErrorMessage(scheduled.resume.error)
+						: null,
+					onFocusLost: () => setFocusSignal((n) => n + 1),
+					...(operates && !resumesElsewhere
+						? { onResume: () => scheduled.resume.mutate() }
+						: {}),
+				}
+			: null;
 	const askDock =
 		runAsks.length > 0 || run.queued.length > 0 ? (
 			<RunDock
 				asks={runAsks}
 				queued={run.queued}
+				held={held}
 				runId={inv.id}
 				agent={agentLabel}
 				cwd={workspace?.cwd}
@@ -1908,14 +1949,6 @@ export function ThreadPage({ id }: { id: string }) {
 		!startsFresh && run.ended && !run.resumable && state !== "interrupted"
 			? (run.resumeBlockedReason ?? "Can't continue")
 			: null;
-	// A failed turn says so once, in its dock: the transcript drops its own end line.
-	// A cut turn has the interrupted dock and Resume instead (#1334 L3).
-	const failedTurn =
-		!run.isActive &&
-		inv.status === "failed" &&
-		!!inv.error &&
-		!inv.endReason &&
-		!inv.cut;
 	// The turn's failed end line, even with events (a PR's status) after it; a chat's
 	// error end reads "stale", as a message's own end does (investigation-events).
 	// The disk dock names its cause, so the transcript keeps only when it stopped (#1101 cat 23).

@@ -35,6 +35,7 @@ describe("a fix that messages the thread's agent", () => {
 		const sent: unknown[] = [];
 		await renderWithApp(<RowFix node={node({}, "failed")} id="needs.retry" />, {
 			api: {
+				"operator.whoami": { via: "local", scopes: [], reason: null },
 				"investigations.message": (r) => {
 					sent.push(r.body);
 					return { state: "queued" };
@@ -63,6 +64,7 @@ describe("a fix that messages the thread's agent", () => {
 			/>,
 			{
 				api: {
+					"operator.whoami": { via: "local", scopes: [], reason: null },
 					"investigations.message": (r) => {
 						sent.push(r.body as { text?: string });
 						return { state: "queued" };
@@ -82,6 +84,7 @@ describe("a fix that messages the thread's agent", () => {
 	it("reads Retry again when the message was not sent", async () => {
 		await renderWithApp(<RowFix node={node({}, "failed")} id="needs.retry" />, {
 			api: {
+				"operator.whoami": { via: "local", scopes: [], reason: null },
 				"investigations.message": () => {
 					throw new Error("offline");
 				},

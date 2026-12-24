@@ -929,7 +929,11 @@ export class ThreadsService {
 	private async waitingCounts(ids: string[]): Promise<Map<string, number>> {
 		const rows = await this.prisma.queueItem.groupBy({
 			by: ["investigationId"],
-			where: { investigationId: { in: ids }, state: "waiting" },
+			where: {
+				investigationId: { in: ids },
+				state: "waiting",
+				kind: "message",
+			},
 			_count: { _all: true },
 		});
 		return new Map(rows.map((r) => [r.investigationId, r._count._all]));

@@ -23,6 +23,7 @@ export const threadRow = defineSurface({
 			"-",
 			"thread.projectSettings",
 			"-",
+			"thread.resumeLine",
 			"thread.settle",
 			"thread.unsettle",
 			"thread.archive",
@@ -42,6 +43,7 @@ export const threadRow = defineSurface({
 			"-",
 			"thread.projectSettings",
 			"-",
+			"thread.resumeLine",
 			"thread.settle",
 			"thread.unsettle",
 			"thread.archive",
@@ -58,6 +60,16 @@ export const threadRow = defineSurface({
 		"gitState",
 		"changeRequest",
 		"commits",
+	],
+	data: ["threads.feed", "src/components/shell/ThreadMenu.tsx#useThreadCtx"],
+	words: {},
+	why: {
+		line: "A sidebar row's ⋯ and right-click hold the same thread actions, Resume among them while its messages are held.",
+		issue: 1334,
+	},
+	tests: [
+		"src/components/shell/ThreadMenu.row.test.tsx",
+		"src/registry/bar-static.test.ts",
 	],
 });
 
@@ -93,6 +105,7 @@ export const threadHeader = defineSurface({
 			"-",
 			"thread.projectSettings",
 			"-",
+			"thread.resumeLine",
 			"thread.settle",
 			"thread.unsettle",
 			"thread.archive",

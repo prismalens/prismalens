@@ -3,8 +3,8 @@
 
 import type { AccessLevel } from "@prismalens/config/harness";
 import { ACCESS_LEVEL_LABEL } from "@prismalens/contracts";
-import { FileText } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { FileText, Pause } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Mark } from "@/components/kit/Mark";
 import { surfaceEntries } from "@/components/kit/registry";
 import { Surface } from "@/components/kit/Surface";
@@ -21,6 +21,7 @@ import {
 import { formatClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import type { WaitingMessage } from "@/lib/investigation-events";
+import { type LinePause, pausedWords } from "@/lib/paused-line";
 import { mcpTool, shortPath } from "@/lib/report-view";
 import { type AskRecord, askTitle, askWho } from "@/lib/run-asks";
 import { cn } from "@/lib/utils";
@@ -33,6 +34,21 @@ const QUEUED_BTN =
 /** After the next ask takes the slot, a click or key this soon was meant for the last one (#820). */
 const SWAP_GUARD_MS = 600;
 
+/** The pause that holds the waiting messages, and what lifts it. */
+export interface HeldLine {
+	paused: LinePause;
+	/** Scheduled jobs, wakes and pull request updates the same Stop paused. */
+	jobs?: number;
+	/** The run's failure has its own box on screen. */
+	failureShown?: boolean;
+	/** Absent when this device may not resume, or another button on screen already does. */
+	onResume?: () => void;
+	pending?: boolean;
+	error?: string | null;
+	/** The heading went while Resume had focus. */
+	onFocusLost?: () => void;
+}
+
 /**
  * What waits on you, docked on the box (#820, #673 w5-43): the agent's ask
  * with Approve and Deny, then your messages waiting for its next pause. The
@@ -41,6 +57,7 @@ const SWAP_GUARD_MS = 600;
 export function RunDock({
 	asks,
 	queued,
+	held = null,
 	runId,
 	agent,
 	cwd,
@@ -48,6 +65,8 @@ export function RunDock({
 	always = false,
 	accessLevel,
 }: {
+	/** Set while nothing in `queued` may go. */
+	held?: HeldLine | null;
 	/** A schedule's run: its asks offer Always allow (#1020). */
 	always?: boolean;
 	/** The thread's mode, shown on the card with why it asked (#1101 category 8 items 6, 7). */
@@ -81,16 +100,72 @@ export function RunDock({
 					accessLevel={accessLevel ?? null}
 				/>
 			)}
-			{queued.length > 0 && <QueuedList queued={queued} runId={runId} />}
+			{queued.length > 0 && (
+				<QueuedList queued={queued} held={held} runId={runId} />
+			)}
 		</>
+	);
+}
+
+/** Heads the waiting messages while they are held: why, and Resume. */
+function PausedHeading({ held }: { held: HeldLine }) {
+	const { paused, onResume, pending = false } = held;
+	const button = useRef<HTMLButtonElement>(null);
+	const lost = useRef(held.onFocusLost);
+	lost.current = held.onFocusLost;
+	const offered = !!onResume;
+	// Cleanup of a layout effect runs while the button is still in the page, so its focus can be read.
+	useLayoutEffect(() => {
+		if (!offered) return;
+		const el = button.current;
+		return () => {
+			if (el && document.activeElement === el) lost.current?.();
+		};
+	}, [offered]);
+	return (
+		<div
+			className="flex min-h-7 min-w-0 items-center gap-2 text-meta"
+			data-testid="dock-paused"
+		>
+			<Pause
+				aria-hidden
+				className="size-3.5 shrink-0 stroke-[1.75] text-text-3"
+			/>
+			<Hint label={`Since ${formatClock(paused.since)}`}>
+				<span
+					role="status"
+					dir="auto"
+					className="min-w-0 truncate text-text-2"
+					data-testid="dock-paused-why"
+				>
+					{pausedWords(paused, held)}
+				</span>
+			</Hint>
+			{onResume && (
+				<Button
+					ref={button}
+					variant="secondary"
+					size="sm"
+					className="ml-auto"
+					// Never `disabled`: that would drop the focus of whoever just pressed it.
+					aria-disabled={pending || undefined}
+					onClick={() => !pending && onResume()}
+					data-testid="dock-paused-resume"
+				>
+					<span className={cn(pending && "text-text-3")}>Resume</span>
+				</Button>
+			)}
+		</div>
 	);
 }
 
 /** Messages waiting for the agent, muted, each with Send now, Edit and Withdraw (#1024). */
 function QueuedList({
 	queued,
+	held,
 	runId,
 }: {
+	held: HeldLine | null;
 	queued: readonly WaitingMessage[];
 	runId?: string;
 }) {
@@ -106,143 +181,153 @@ function QueuedList({
 	const shown = queued.filter((m) => !gone.has(m.key));
 	if (!shown.length) return null;
 	const fail = (e: unknown) => setError(getErrorMessage(e));
+	const wrong = held?.error ?? error;
 	return (
-		<ul className="flex flex-col gap-0.5" data-testid="dock-queued">
-			{shown.map((m, n) => {
-				const text = edited[m.key] ?? m.text;
-				const messageId = m.messageId;
-				if (editing?.key === m.key && runId && messageId)
-					return (
-						<li key={m.key}>
-							<form
-								className="flex items-center gap-2"
-								onSubmit={(e) => {
-									e.preventDefault();
-									const next = editing.text.trim();
-									if (!next) return;
-									edit.mutate(
-										{ id: runId, messageId, text: next },
-										{
-											onSuccess: () => {
-												setEdited((all) => ({ ...all, [m.key]: next }));
-												setEditing(null);
+		<div className="flex min-w-0 flex-col gap-0.5">
+			{held && <PausedHeading held={held} />}
+			<ul className="flex flex-col gap-0.5" data-testid="dock-queued">
+				{shown.map((m, n) => {
+					const text = edited[m.key] ?? m.text;
+					const messageId = m.messageId;
+					if (editing?.key === m.key && runId && messageId)
+						return (
+							<li key={m.key}>
+								<form
+									className="flex items-center gap-2"
+									onSubmit={(e) => {
+										e.preventDefault();
+										const next = editing.text.trim();
+										if (!next) return;
+										edit.mutate(
+											{ id: runId, messageId, text: next },
+											{
+												onSuccess: () => {
+													setEdited((all) => ({ ...all, [m.key]: next }));
+													setEditing(null);
+												},
+												onError: fail,
 											},
-											onError: fail,
-										},
-									);
-								}}
-							>
-								<input
-									// biome-ignore lint/a11y/noAutofocus: Edit opens the field to type in.
-									autoFocus
-									aria-label="Queued message"
-									className="h-8 min-w-0 flex-1 rounded-control bg-surface-4 px-2.5 text-body text-text-1 outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-									value={editing.text}
-									onChange={(e) =>
-										setEditing({ key: m.key, text: e.target.value })
-									}
-									onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
-								/>
-								<Button
-									type="submit"
-									variant="secondary"
-									size="sm"
-									disabled={edit.isPending}
+										);
+									}}
 								>
-									Save
-								</Button>
-							</form>
-						</li>
+									<input
+										// biome-ignore lint/a11y/noAutofocus: Edit opens the field to type in.
+										autoFocus
+										aria-label="Queued message"
+										className="h-8 min-w-0 flex-1 rounded-control bg-surface-4 px-2.5 text-body text-text-1 outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+										value={editing.text}
+										onChange={(e) =>
+											setEditing({ key: m.key, text: e.target.value })
+										}
+										onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
+									/>
+									<Button
+										type="submit"
+										variant="secondary"
+										size="sm"
+										disabled={edit.isPending}
+									>
+										Save
+									</Button>
+								</form>
+							</li>
+						);
+					const ctx = queuedCtx(
+						{
+							claimable: !!runId && !!messageId,
+							pending:
+								withdraw.isPending || edit.isPending || sendNow.isPending,
+							notYours: !!m.app,
+							waitsTurn: !!m.canSendNow,
+						},
+						{
+							edit: () => setEditing({ key: m.key, text }),
+							withdraw: () =>
+								runId &&
+								messageId &&
+								withdraw.mutate(
+									{ id: runId, messageId },
+									{
+										onSuccess: () => setGone((g) => new Set(g).add(m.key)),
+										onError: fail,
+									},
+								),
+							sendNow: () =>
+								runId &&
+								messageId &&
+								sendNow.mutate({ id: runId, messageId }, { onError: fail }),
+						},
 					);
-				const ctx = queuedCtx(
-					{
-						claimable: !!runId && !!messageId,
-						pending: withdraw.isPending || edit.isPending || sendNow.isPending,
-						notYours: !!m.app,
-						waitsTurn: !!m.canSendNow,
-					},
-					{
-						edit: () => setEditing({ key: m.key, text }),
-						withdraw: () =>
-							runId &&
-							messageId &&
-							withdraw.mutate(
-								{ id: runId, messageId },
-								{
-									onSuccess: () => setGone((g) => new Set(g).add(m.key)),
-									onError: fail,
-								},
-							),
-						sendNow: () =>
-							runId &&
-							messageId &&
-							sendNow.mutate({ id: runId, messageId }, { onError: fail }),
-					},
-				);
-				return (
-					<Surface key={m.key} id="message.queued" ctx={ctx}>
-						<li
-							className="flex min-h-7 min-w-0 items-center gap-2 text-meta"
-							data-testid="composer-queued"
-						>
-							<Mark
-								id="delivery"
-								state={m.nowBy ? "steered" : "queued"}
-								word={[
-									`Queued ${n + 1} of ${shown.length}`,
-									...(m.nowBy ? [`sent now by ${m.nowBy}`] : []),
-									m.why ?? "waits for the agent's next pause",
-								].join(": ")}
-							/>
-							<span dir="auto" className="min-w-0 flex-1 truncate text-text-2">
-								{m.from && <span className="text-text-3">{m.from}: </span>}
-								{text}
-							</span>
-							{m.attachments.length > 0 && (
-								<Hint
-									label={
-										m.attachments.length === 1
-											? "1 file"
-											: `${m.attachments.length} files`
-									}
+					return (
+						<Surface key={m.key} id="message.queued" ctx={ctx}>
+							<li
+								className="flex min-h-7 min-w-0 items-center gap-2 text-meta"
+								data-testid="composer-queued"
+							>
+								<Mark
+									id="delivery"
+									state={m.nowBy ? "steered" : "queued"}
+									word={[
+										`Queued ${n + 1} of ${shown.length}`,
+										...(m.nowBy ? [`sent now by ${m.nowBy}`] : []),
+										m.why ?? "waits for the agent's next pause",
+									].join(": ")}
+								/>
+								<span
+									dir="auto"
+									className="min-w-0 flex-1 truncate text-text-2"
 								>
-									<span className="inline-flex shrink-0 items-center gap-1 text-text-3 tabular-nums">
-										<FileText className="size-3" aria-hidden />
-										{m.attachments.length}
-									</span>
-								</Hint>
-							)}
-							{runId &&
-								surfaceEntries("message.queued", "more", ctx).map((e) =>
-									"separator" in e ? null : (
-										// Still hoverable and focusable when off, so it can say why.
-										<Hint
-											key={e.id}
-											label={e.why ? `${e.label}: ${e.why}` : e.label}
-										>
-											<button
-												type="button"
-												aria-label={e.label}
-												aria-disabled={!!e.disabled || undefined}
-												className={QUEUED_BTN}
-												data-testid={`queued-${e.id}`}
-												onClick={e.onSelect}
-											>
-												{e.icon && <e.icon className="size-3.5" aria-hidden />}
-											</button>
-										</Hint>
-									),
+									{m.from && <span className="text-text-3">{m.from}: </span>}
+									{text}
+								</span>
+								{m.attachments.length > 0 && (
+									<Hint
+										label={
+											m.attachments.length === 1
+												? "1 file"
+												: `${m.attachments.length} files`
+										}
+									>
+										<span className="inline-flex shrink-0 items-center gap-1 text-text-3 tabular-nums">
+											<FileText className="size-3" aria-hidden />
+											{m.attachments.length}
+										</span>
+									</Hint>
 								)}
-						</li>
-					</Surface>
-				);
-			})}
-			{error && (
-				<li className="text-meta text-danger" role="alert">
-					{error}
-				</li>
-			)}
-		</ul>
+								{runId &&
+									surfaceEntries("message.queued", "more", ctx).map((e) =>
+										"separator" in e ? null : (
+											// Still hoverable and focusable when off, so it can say why.
+											<Hint
+												key={e.id}
+												label={e.why ? `${e.label}: ${e.why}` : e.label}
+											>
+												<button
+													type="button"
+													aria-label={e.label}
+													aria-disabled={!!e.disabled || undefined}
+													className={QUEUED_BTN}
+													data-testid={`queued-${e.id}`}
+													onClick={e.onSelect}
+												>
+													{e.icon && (
+														<e.icon className="size-3.5" aria-hidden />
+													)}
+												</button>
+											</Hint>
+										),
+									)}
+							</li>
+						</Surface>
+					);
+				})}
+				{wrong && (
+					<li className="text-meta text-danger" role="alert">
+						{wrong}
+					</li>
+				)}
+			</ul>
+		</div>
 	);
 }
 
