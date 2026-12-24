@@ -294,7 +294,8 @@ export function turnFolds(
 			continue;
 		const from = ms(items[start]?.at);
 		let to = ms(items[start]?.ended);
-		for (let i = start + 1; i < end; i++) {
+		// A recorded end stands: a line the next message's opening drew is not this turn's work.
+		for (let i = Number.isNaN(to) ? start + 1 : end; i < end; i++) {
 			for (const t of [ms(items[i]?.until), ms(items[i]?.at)])
 				if (!Number.isNaN(t) && (Number.isNaN(to) || t > to)) to = t;
 		}

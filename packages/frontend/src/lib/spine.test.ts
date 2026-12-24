@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type CanonicalEvent, HARNESS_DATA_NOTE } from "@prismalens/contracts";
+import { type CanonicalEvent, CanonicalEventSchema, HARNESS_DATA_NOTE } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
+import { deriveTranscript } from "./investigation-events";
 import {
 	gatewayNode,
 	matchGateway,
@@ -206,6 +207,42 @@ describe("turnFolds (#1020)", () => {
 		expect(fold?.seconds).toBeNull();
 		expect(workedLabel(null)).toBeNull();
 		expect(workedLabel(252)).toBe("Worked for 4m 12s");
+	});
+
+	it("keeps an earlier turn's time when a later message reopens the session and is stopped", () => {
+		const at = (s: number) => new Date(Date.UTC(2026, 10, 3, 10, 0, s)).toISOString();
+		const said = (text: string, s: number) => ({ kind: "operator_message", text, mode: "queue", delivered: true, ts: at(s) });
+		const opening = (s: number) => [
+			{ kind: "session_config", option: "model", value: "test/model", accepted: true, ts: at(s) },
+			{ kind: "session_opened", harness: "opencode", how: "load", carrier: "event", cause: "follow_up", model: "test/model", ts: at(s) },
+		];
+		const work = (id: string, s: number) => [
+			{ kind: "agent_step", text: "", toolCalls: [{ toolCallId: id, name: "bash", args: {} }], ts: at(s) },
+			{ kind: "tool_result", result: { name: "bash", toolCallId: id, ok: true, source: "bash", preview: "ok" }, ts: at(s + 2) },
+		];
+		const events = [
+			...opening(0),
+			said("first", 0),
+			...work("a", 10),
+			{ kind: "agent_step", text: "Done.", toolCalls: [], ts: at(42) },
+			{ kind: "branch_done", reason: "submitted", ts: at(42) },
+			...opening(77),
+			said("second", 77),
+			...work("b", 80),
+			{ kind: "error", message: "investigation cancelled", ts: at(85) },
+		].map((step, n) =>
+			CanonicalEventSchema.parse({
+				runId: "11111111-1111-4111-8111-111111111111",
+				branchId: "main",
+				path: [],
+				seq: n,
+				...step,
+			}),
+		);
+		const items = deriveTranscript(events, {
+			run: { kind: "chat", status: "cancelled", live: false, error: null, endReason: null, completedAt: at(85), lastTurnOutcome: "stopped" },
+		});
+		expect(turnFolds(items, false).map((f) => f.seconds)).toEqual([42, 8]);
 	});
 
 	it("drops a duration under a second", () => {

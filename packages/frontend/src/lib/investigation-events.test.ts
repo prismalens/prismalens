@@ -1751,6 +1751,10 @@ describe("a run PrismaLens did not resume after two stops", () => {
 		expect(items().filter((i) => JSON.stringify(i).includes("Not resumed"))).toEqual([]);
 	});
 
+	it("never says that the agent stopped: PrismaLens did", () => {
+		expect(items().filter((i) => i.kind === "end")).toEqual([]);
+	});
+
 	it("keeps the one divider, which says when PrismaLens stopped the second time", () => {
 		const [first, second] = [6, 15].map((n) => formatDayClock(at(n), Date.now()));
 		expect(second).not.toBe(first);
