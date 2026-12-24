@@ -8,7 +8,7 @@ export const connectedApps = definePreview({
 	label: "Connected apps",
 	sentence: "Let another app on this computer start threads and read them.",
 	turnedOff: {
-		says: "Apps are cut off at once. Threads they started stay, and so do their connections.",
+		says: "Apps are cut off at once, and work again when you turn this back on. Threads they started stay.",
 	},
 	leaves: { when: "a person connects two different apps without help" },
 });
