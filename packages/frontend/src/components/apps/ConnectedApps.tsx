@@ -23,7 +23,7 @@ import { Answer } from "./Answer";
 import { AppDetail } from "./AppDetail";
 import { AppMark, AppUse } from "./AppParts";
 import { limitsLine, offLine, type ProjectNames } from "./app-text";
-import { Connect } from "./Connect";
+import { Connect, PortHeld } from "./Connect";
 import { type ProjectList, useProjectList, useProjectNames } from "./Limits";
 
 export const OWNER_ONLY = "Only the owner manages connected apps.";
@@ -266,27 +266,32 @@ function AppsList({ list }: { list: ProjectList }) {
 		>
 			{(data) =>
 				data.enabled ? (
-					<ConnectedAppsView
-						requests={data.requests}
-						clients={data.clients}
-						names={names}
-						now={now}
-						connecting={connecting}
-						again={again}
-						onConnecting={(open) => {
-							setConnecting(open);
-							setAgain(null);
-						}}
-						onAgain={(id) => {
-							setAgain(id);
-							setConnecting(false);
-						}}
-						renderAnswer={(r) => <Answer key={r.id} request={r} list={list} />}
-						connect={<Connect addresses={data.addresses} />}
-						renderAgain={(app) => (
-							<Connect addresses={data.addresses} again={app} />
-						)}
-					/>
+					<>
+						<PortHeld addresses={data.addresses} />
+						<ConnectedAppsView
+							requests={data.requests}
+							clients={data.clients}
+							names={names}
+							now={now}
+							connecting={connecting}
+							again={again}
+							onConnecting={(open) => {
+								setConnecting(open);
+								setAgain(null);
+							}}
+							onAgain={(id) => {
+								setAgain(id);
+								setConnecting(false);
+							}}
+							renderAnswer={(r) => (
+								<Answer key={r.id} request={r} list={list} />
+							)}
+							connect={<Connect addresses={data.addresses} />}
+							renderAgain={(app) => (
+								<Connect addresses={data.addresses} again={app} />
+							)}
+						/>
+					</>
 				) : (
 					<Empty text="Connected apps are off" testId="apps-disabled" />
 				)

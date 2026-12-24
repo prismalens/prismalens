@@ -34,7 +34,7 @@ import { useRead } from "@/lib/api/read";
 import { formatDate } from "@/lib/format-time";
 import { AppMark, AppUse } from "./AppParts";
 import { BY_LABEL, eventLine, offLine } from "./app-text";
-import { Connect } from "./Connect";
+import { Connect, PortHeld } from "./Connect";
 import { LimitRows, type ProjectList } from "./Limits";
 
 type StopResult = NonNullable<
@@ -386,6 +386,7 @@ export function AppDetail({ id, list }: { id: string; list: ProjectList }) {
 						);
 					return (
 						<>
+							{app.address === "local" && <PortHeld addresses={addresses} />}
 							<AppDetailView
 								app={app}
 								limits={

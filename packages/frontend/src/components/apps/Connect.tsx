@@ -29,6 +29,8 @@ import { kindLabel } from "./app-text";
 
 /** With no request by then, the person is told what to try. */
 const LATE_AFTER_MS = 60_000;
+const PORT_HELD =
+	"Another program is using the address apps connect to. Close it, then restart PrismaLens.";
 const WHERE = [
 	{ value: "local", label: "This computer" },
 	{ value: "https", label: "Another" },
@@ -140,22 +142,37 @@ function ReadSetup({
 }
 
 function WhenOpen({
-	state,
+	addresses,
+	where,
 	children,
 }: {
-	state: ToolClientList["addresses"][Where]["state"];
+	addresses: ToolClientList["addresses"];
+	where: Where;
 	children: ReactNode;
 }) {
+	const { state } = addresses[where];
 	if (state === "open") return children;
+	// `PortHeld` says it at the top of the page.
+	if (state === "port_taken" && where === "local") return null;
 	return (
 		<Problem
 			text={
 				state === "port_taken"
-					? "Another program is using the address apps connect to. Close it, then restart PrismaLens."
+					? PORT_HELD
 					: "Apps can't connect to this PrismaLens at this address."
 			}
 		/>
 	);
+}
+
+/** Apps still count as connected while their port is held, though none can reach PrismaLens. */
+export function PortHeld({
+	addresses,
+}: {
+	addresses: ToolClientList["addresses"];
+}) {
+	if (addresses.local.state !== "port_taken") return null;
+	return <Problem text={PORT_HELD} className="mb-6" />;
 }
 
 export function ConnectView({
@@ -202,7 +219,9 @@ export function ConnectView({
 					/>
 				)}
 			</div>
-			<WhenOpen state={addresses[where].state}>{children}</WhenOpen>
+			<WhenOpen addresses={addresses} where={where}>
+				{children}
+			</WhenOpen>
 		</>
 	);
 }
@@ -225,7 +244,7 @@ export function Connect({
 				className="flex flex-col gap-2 pb-2 sm:pl-11"
 				data-testid="app-again"
 			>
-				<WhenOpen state={addresses[again.address].state}>
+				<WhenOpen addresses={addresses} where={again.address}>
 					<ReadSetup kind={again.kind} where={again.address} again />
 				</WhenOpen>
 			</div>
