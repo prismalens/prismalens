@@ -21,6 +21,7 @@ import { DetailsButton } from "@/components/thread/box/DetailsButton";
 import { DetailsStarted } from "@/components/thread/panel/DetailsStarted";
 import { useDetailsCard } from "@/components/thread/panel/use-details-card";
 import { orpc } from "@/lib/api/orpc-client";
+import { saveErrors } from "@/lib/save-errors";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
 
@@ -389,6 +390,7 @@ function BoxStage({
 	const threadId = `box-${state.id}`;
 	const [client] = useState(() => {
 		const q = new QueryClient({
+			mutationCache: saveErrors(),
 			defaultOptions: {
 				queries: {
 					staleTime: Number.POSITIVE_INFINITY,
