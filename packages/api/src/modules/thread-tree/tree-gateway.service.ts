@@ -3,7 +3,7 @@
 
 import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { fail, isFailure } from "@prismalens/integrations/harness";
-import { GatewayService } from "../gateway/gateway.service.js";
+import { GatewayService, type LevelArgs } from "../gateway/gateway.service.js";
 import { PendingActionsService } from "./pending-actions.service.js";
 import { ProposalsService } from "./proposals.service.js";
 import { ThreadTreeService } from "./thread-tree.service.js";
@@ -34,12 +34,23 @@ export class TreeGateway implements OnModuleInit {
 	}
 
 	onModuleInit(): void {
-		this.tree.canRead = (runId, threadId) =>
-			this.gateway.canRead(runId, threadId);
+		for (const tool of this.gateway.tools)
+			if (tool.rule === "level")
+				this.actions.register(tool.name, {
+					check: async () => null,
+					run: (caller, args) =>
+						this.gateway.runAllowed(tool, caller, args as LevelArgs),
+					describe: (args) => (args as LevelArgs).asked,
+					done: (_args, value) => tool.done?.(value) ?? "done.",
+				});
 		this.gateway.bindTree({
 			actsOff: async () =>
 				(await this.settings.get()).agentsStartThreads === "never",
 			statusLine: (runId) => this.tree.statusLine(runId),
+			askUser: async (call) => {
+				const rootId = await this.rootOf(call.runId);
+				return rootId ? this.actions.ask({ ...call, rootId }) : GONE();
+			},
 			proposals: {
 				propose: (runId, change, why) =>
 					this.proposals.propose(runId, change, why),
@@ -54,17 +65,6 @@ export class TreeGateway implements OnModuleInit {
 						tool: "pl_thread_start",
 						args: input,
 						requestId: input.requestId,
-					});
-				},
-				cancel: async (runId, id, reason, requestId) => {
-					const rootId = await this.rootOf(runId);
-					if (!rootId) return GONE();
-					return this.actions.gate({
-						callerId: runId,
-						rootId,
-						tool: "pl_thread_cancel",
-						args: { id, reason, requestId },
-						requestId,
 					});
 				},
 				send: (runId, input) => this.tree.send(runId, input),

@@ -81,6 +81,7 @@ import { PushModule } from "./modules/push/push.module.js";
 import { RepositoriesModule } from "./modules/repositories/repositories.module.js";
 import { SchedulesModule } from "./modules/schedules/schedules.module.js";
 import { TerminalModule } from "./modules/terminal/terminal.module.js";
+import { ThreadToolsModule } from "./modules/thread-tools/thread-tools.module.js";
 import { ThreadTreeModule } from "./modules/thread-tree/thread-tree.module.js";
 import { ThreadsModule } from "./modules/threads/threads.module.js";
 import { ToolClientsModule } from "./modules/tool-clients/tool-clients.module.js";
@@ -181,6 +182,7 @@ const orpcLogger = new Logger({ context: "oRPC" });
 		InvestigationsModule, // AI investigation (replaces AnalysisModule)
 		TerminalModule, // host-only shells (#931)
 		ThreadsModule, // project, service and no-subject threads (#1020)
+		ThreadToolsModule, // finding, reading, awaiting and stopping threads
 		ThreadTreeModule, // threads that start threads (#1024)
 		ToolClientsModule, // apps outside PrismaLens a person connects; off
 		BrowserModule, // the host browser an agent drives beside a thread (#1061)

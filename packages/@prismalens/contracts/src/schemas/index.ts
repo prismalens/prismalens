@@ -10,6 +10,7 @@ export * from "./agent-compat.js";
 export * from "./agent-instance.js";
 export * from "./agent-setup.js";
 export * from "./agent-setup-values.js";
+export * from "./ask-action.js";
 export * from "./ask-projection.js";
 export * from "./asks.js";
 export * from "./asks-values.js";

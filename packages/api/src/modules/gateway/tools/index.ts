@@ -37,10 +37,10 @@ export { CRON_JOBS, type CronData } from "./cron.js";
 export type { ProposalsData } from "./propose.js";
 export type { RunStatusLookup, RunStatusView } from "./run.js";
 export type { ThreadTreeData } from "./thread-tree.js";
-export type {
-	ThreadSummary,
-	ThreadsData,
-	ThreadView,
+export {
+	type ThreadAnswers,
+	type ThreadsData,
+	threadToolset,
 } from "./threads.js";
 export { USAGE_READ, type UsageData } from "./usage.js";
 export { THREAD_WATCHES, type WatchesData } from "./watches.js";

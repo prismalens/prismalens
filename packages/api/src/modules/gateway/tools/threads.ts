@@ -2,73 +2,232 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	AccessLevelSchema,
+	MESSAGE_TEXT_MAX,
+	PL_TOOLS,
+	THREAD_STATUSES,
+} from "@prismalens/contracts/schemas";
+import {
+	type AskedCall,
 	defineHarnessTool,
+	type Failure,
 	fail,
 	type HarnessTool,
 	registered,
+	type ToolContext,
+	type ToolOutcome,
 } from "@prismalens/integrations/harness";
 import { z } from "zod";
+import type { ThreadCaller } from "../../thread-tools/caller.js";
 import { agentTitle } from "../../threads/thread-titles.js";
-import { ANYWHERE, SCOPED } from "./serves.js";
+import { ANYWHERE } from "./serves.js";
 
-/** A thread as a list shows it: enough to pick one to read. */
-export interface ThreadSummary {
-	id: string;
-	title: string | null;
-	/** What a message's `to` takes, and what the user is shown. */
-	link: string;
-	kind: string;
-	status: string;
-	startedAt: string | null;
-	finishedAt: string | null;
-	agent: string | null;
-	model: string | null;
-	/** Only a finished thread has one. */
-	summary?: string;
-}
+const THREAD = z.string().trim().min(1).max(300);
+const THREADS = z
+	.array(THREAD)
+	.min(1)
+	.max(50)
+	.describe("Thread links or ids, or an id's first 8 characters.");
+const CURSOR = z.string().trim().min(1).max(100);
 
-export interface ThreadAnswer {
-	branchId: string;
-	seq: number;
-	text: string;
-	truncated: boolean;
-	agent: string | null;
-	model: string | null;
-}
+const CatalogInput = z.object({
+	agent: z
+		.string()
+		.trim()
+		.min(1)
+		.max(64)
+		.optional()
+		.describe("Agent id: only this one, in full."),
+	query: z
+		.string()
+		.trim()
+		.min(1)
+		.max(200)
+		.optional()
+		.describe("Part of a project's name."),
+});
 
-export interface ThreadView {
-	answer?: ThreadAnswer | null;
-	eventsLost?: number;
-	id: string;
-	kind: string;
-	status: string;
-	/** The last agent-step texts of an unfinished thread, oldest first. */
-	steps: string[];
-	error: string | null;
-	/** With `afterSeq` or `limit`: the next steps of any thread, and the seq to pass next. */
-	page?: { steps: { seq: number; text: string }[]; nextSeq: number | null };
-}
+const ListInput = z.object({
+	query: z
+		.string()
+		.trim()
+		.min(1)
+		.max(200)
+		.optional()
+		.describe("Words in the title or messages."),
+	status: z.array(z.enum(THREAD_STATUSES)).min(1).optional(),
+	startedBy: z.enum(["me", "user", "anyone"]).default("anyone"),
+	project: z
+		.string()
+		.trim()
+		.min(1)
+		.max(100)
+		.optional()
+		.describe("Project id from pl_catalog."),
+	settled: z.boolean().default(false).describe("Also settled ones."),
+	archived: z.boolean().default(false).describe("Also archived ones."),
+	idleDays: z
+		.number()
+		.int()
+		.min(1)
+		.max(365)
+		.optional()
+		.describe("Only threads idle this long."),
+	cursor: CURSOR.optional().describe("From the last answer, for more."),
+	limit: z.number().int().min(1).max(50).default(20),
+});
 
-/** Threads are investigations and chats; a run reads only its project's. */
-export interface ThreadsData {
-	list(q: {
-		runId: string;
-		query?: string;
-		/** `me`: the threads this run started; `starter`: the thread that started it. */
-		startedBy?: "me" | "starter";
-		limit: number;
-	}): Promise<
-		{ threads: ThreadSummary[]; incomplete?: boolean } | { error: string }
-	>;
-	/**
-	 * Null when there is no such thread, or it is outside this run's project
-	 * and not linked to it. `page` reads a linked thread's or completed chat's steps after `afterSeq`, oldest first.
-	 */
+const ReadInput = z.object({
+	thread: THREAD.describe("Its link or id, or the id's first 8 characters."),
+	view: z
+		.enum(["result", "pending", "messages", "activity", "changes"])
+		.default("result"),
+	after: CURSOR.optional().describe("For messages and activity."),
+	before: CURSOR.optional().describe("For messages and activity."),
+	maxChars: z.number().int().min(500).max(30_000).default(8_000),
+});
+
+const WaitInput = z.object({
+	threads: THREADS.optional().describe(
+		"Thread links or ids. Default: all you started that aren't settled.",
+	),
+});
+/** Only an app holds a cursor: a run is told by message. */
+const OutsideWaitInput = WaitInput.extend({
+	cursor: CURSOR.optional().describe(
+		"From your last wait. Leave it out the first time.",
+	),
+});
+
+const REQUEST_ID = z
+	.string()
+	.trim()
+	.min(8)
+	.max(100)
+	.describe("Your own key for this call.");
+/** Passed on as written; only an empty one is refused. */
+const TEXT = z
+	.string()
+	.max(MESSAGE_TEXT_MAX, {
+		// The caller can't count its own words, so it is told by how much to shorten them.
+		error: ({ input }) => {
+			const sent = String(input).length;
+			return `${sent} characters were sent and at most ${MESSAGE_TEXT_MAX} fit, so shorten it by ${sent - MESSAGE_TEXT_MAX}`;
+		},
+	})
+	.refine((t) => !!t.trim(), "Write something.");
+
+/** From outside only: a run starts and messages threads with `ThreadStartInput` and `ThreadSendInput`. */
+const StartInput = z.object({
+	text: TEXT.describe("The task."),
+	title: z.string().trim().min(1).max(80).describe("3 to 7 words."),
+	project: z
+		.string()
+		.trim()
+		.min(1)
+		.max(100)
+		.optional()
+		.describe(
+			"Project id from pl_catalog. Without one it works in no project.",
+		),
+	workIn: z
+		.enum(["worktree", "checkout"])
+		.optional()
+		.describe(
+			"worktree: its own copy and branch. checkout: the user's own folder. Default: the project's.",
+		),
+	agent: z
+		.string()
+		.trim()
+		.min(1)
+		.max(64)
+		.optional()
+		.describe(
+			"Agent id. Set it when the user names an agent, also when that is you: the default may be another.",
+		),
+	model: z.string().trim().min(1).max(200).optional(),
+	effort: z.string().trim().min(1).max(64).optional(),
+	permission: AccessLevelSchema.optional().describe(
+		"Never above yours, which pl_catalog names.",
+	),
+	requestId: REQUEST_ID,
+});
+
+const SendInput = z.object({
+	thread: THREAD.describe("Its link or id, or the id's first 8 characters."),
+	text: TEXT,
+	reopen: z
+		.boolean()
+		.default(false)
+		.describe("Needed for a settled thread, when the user wants more from it."),
+	requestId: REQUEST_ID,
+});
+
+const StopInput = z.object({
+	threads: THREADS.optional(),
+	set: CURSOR.optional().describe("From pl_thread_list, instead of `threads`."),
+	reason: z
+		.string()
+		.trim()
+		.min(1)
+		.max(500)
+		.optional()
+		.describe("Shown to the user if they are asked."),
+	requestId: REQUEST_ID,
+});
+
+type StopContext = Pick<ToolContext, "approved" | "unasked" | "signal">;
+
+/** What the thread tools answer, for a run and for a connected app alike. */
+export interface ThreadAnswers {
+	/** The caller a run is. */
+	run(runId: string): ThreadCaller;
+	catalog(
+		caller: ThreadCaller,
+		input: z.output<typeof CatalogInput>,
+	): Promise<ToolOutcome>;
+	list(
+		caller: ThreadCaller,
+		input: z.output<typeof ListInput>,
+		signal: AbortSignal,
+	): Promise<ToolOutcome>;
 	read(
-		runId: string,
-		threadId: string,
-		page?: { afterSeq?: number; limit: number },
-	): Promise<ThreadView | null>;
+		caller: ThreadCaller,
+		input: z.output<typeof ReadInput>,
+	): Promise<ToolOutcome>;
+	wait(
+		caller: ThreadCaller,
+		input: z.output<typeof OutsideWaitInput>,
+		signal: AbortSignal,
+	): Promise<ToolOutcome>;
+	/** For a connected app; a run's own start and message are in `thread-tree.ts`. */
+	start(
+		caller: ThreadCaller,
+		input: z.output<typeof StartInput>,
+	): Promise<ToolOutcome>;
+	send(
+		caller: ThreadCaller,
+		input: z.output<typeof SendInput>,
+	): Promise<ToolOutcome>;
+	stop(
+		caller: ThreadCaller,
+		input: z.output<typeof StopInput>,
+		ctx: StopContext,
+	): Promise<ToolOutcome>;
+	/** Whether a stop needs nobody's word: it names only threads the caller started. */
+	stopUnasked(
+		caller: ThreadCaller,
+		input: z.output<typeof StopInput>,
+	): Promise<boolean>;
+	stopCard(
+		caller: ThreadCaller,
+		input: z.output<typeof StopInput>,
+	): Promise<AskedCall | Failure>;
+}
+
+export interface ThreadsData {
+	/** Undefined until the thread tools are bound, and in an app without them. */
+	answers(): ThreadAnswers | undefined;
 	/** Names this run's thread unless the user already did; `kept` is the user's name standing. */
 	title(
 		runId: string,
@@ -76,68 +235,121 @@ export interface ThreadsData {
 	): Promise<{ title: string; kept: boolean }>;
 }
 
-const limit = z.number().int().min(1).max(50).default(10);
+/** Longer than a wait from outside is held. */
+const WAIT_TIMEOUT_MS = 60_000;
+
+const NOT_HERE = () =>
+	fail(
+		"disabled",
+		"Other threads can't be reached in this PrismaLens.",
+		"Continue without them.",
+	);
+
+/**
+ * The tools that find, read, await and stop threads, and for an app also start and message them.
+ * One declaration serves runs and the apps the user connects: `app` is the connected app, whose own limits the answers ask at each step.
+ */
+export function threadToolset(
+	answers: () => ThreadAnswers | undefined,
+	app?: ThreadCaller,
+): HarnessTool[] {
+	const answer = async <T>(
+		ctx: { runId: string },
+		act: (a: ThreadAnswers, caller: ThreadCaller) => Promise<T>,
+	): Promise<T | Failure> => {
+		const a = answers();
+		return a ? act(a, app ?? a.run(ctx.runId)) : NOT_HERE();
+	};
+	const named = (
+		name:
+			| "pl_catalog"
+			| "pl_thread_list"
+			| "pl_thread_read"
+			| "pl_thread_wait"
+			| "pl_thread_start"
+			| "pl_thread_send"
+			| "pl_thread_stop",
+	) => {
+		const { rule, ...facts } = registered(name);
+		const outside = PL_TOOLS[name].outside;
+		if (!app) return { ...facts, ...(rule ? { rule } : {}) };
+		if (!outside) throw new Error(`${name} is not served outside`);
+		// The app's own check answers for the level, in place of a run's gate.
+		return { ...facts, description: outside.describe };
+	};
+	return [
+		defineHarnessTool({
+			...named("pl_catalog"),
+			group: "knowledge",
+			serves: ANYWHERE,
+			input: CatalogInput,
+			run: (input, ctx) => answer(ctx, (a, caller) => a.catalog(caller, input)),
+		}),
+		defineHarnessTool({
+			...named("pl_thread_list"),
+			group: "knowledge",
+			serves: ANYWHERE,
+			input: ListInput,
+			run: (input, ctx) =>
+				answer(ctx, (a, caller) => a.list(caller, input, ctx.signal)),
+		}),
+		defineHarnessTool({
+			...named("pl_thread_read"),
+			group: "knowledge",
+			serves: ANYWHERE,
+			input: ReadInput,
+			run: (input, ctx) => answer(ctx, (a, caller) => a.read(caller, input)),
+		}),
+		defineHarnessTool({
+			...named("pl_thread_wait"),
+			group: "core",
+			serves: ANYWHERE,
+			input: app ? OutsideWaitInput : WaitInput,
+			timeoutMs: WAIT_TIMEOUT_MS,
+			run: (input, ctx) =>
+				answer(ctx, (a, caller) => a.wait(caller, input, ctx.signal)),
+		}),
+		...(app
+			? [
+					defineHarnessTool({
+						...named("pl_thread_start"),
+						group: "core",
+						serves: ANYWHERE,
+						input: StartInput,
+						run: (input, ctx) =>
+							answer(ctx, (a, caller) => a.start(caller, input)),
+					}),
+					defineHarnessTool({
+						...named("pl_thread_send"),
+						group: "core",
+						serves: ANYWHERE,
+						input: SendInput,
+						run: (input, ctx) =>
+							answer(ctx, (a, caller) => a.send(caller, input)),
+					}),
+				]
+			: []),
+		defineHarnessTool({
+			...named("pl_thread_stop"),
+			group: "core",
+			serves: ANYWHERE,
+			input: StopInput,
+			unasked: async (input, ctx) => {
+				const a = answers();
+				return !a || a.stopUnasked(app ?? a.run(ctx.runId), input);
+			},
+			askFirst: (input, ctx) =>
+				answer(ctx, (a, caller) => a.stopCard(caller, input)),
+			done: String,
+			run: (input, ctx) =>
+				answer(ctx, (a, caller) => a.stop(caller, input, ctx)),
+		}),
+	];
+}
 
 export function threadTools(data: ThreadsData): HarnessTool[] {
 	return [
-		defineHarnessTool({
-			...registered("pl_thread_list"),
-			group: "knowledge",
-			serves: { ...SCOPED, tree: true },
-			input: z.object({
-				query: z.string().trim().min(1).max(200).optional(),
-				startedBy: z.enum(["me", "starter"]).optional(),
-				limit,
-			}),
-			run: async ({ query, startedBy, limit }, ctx) => {
-				const r = await data.list({
-					runId: ctx.runId,
-					...(query ? { query } : {}),
-					...(startedBy ? { startedBy } : {}),
-					limit,
-				});
-				if (!("error" in r)) return { value: r };
-				return fail("not_found", r.error, "Answer without earlier threads.");
-			},
-		}),
-		defineHarnessTool({
-			...registered("pl_thread_read"),
-			group: "knowledge",
-			serves: { ...SCOPED, tree: true },
-			input: z.object({
-				threadId: z.string().trim().min(1).max(100),
-				afterSeq: z.number().int().min(-1).optional(),
-				limit: z.number().int().min(1).max(50).optional(),
-			}),
-			run: async ({ threadId, afterSeq, limit }, ctx) => {
-				const paged = afterSeq !== undefined || limit !== undefined;
-				const t = await data.read(
-					ctx.runId,
-					threadId,
-					paged
-						? {
-								...(afterSeq !== undefined ? { afterSeq } : {}),
-								limit: limit ?? 20,
-							}
-						: undefined,
-				);
-				if (!t)
-					return fail(
-						"not_found",
-						`No thread "${threadId}" on this thread's project.`,
-						"Call pl_thread_list and pass an id exactly as it returned it.",
-					);
-				const { steps, error, page, ...head } = t;
-				return {
-					value: {
-						...head,
-						...(error ? { error } : {}),
-						steps,
-						...(page ? { page } : {}),
-					},
-				};
-			},
-		}),
+		...threadToolset(data.answers),
 		defineHarnessTool({
 			...registered("pl_thread_title"),
 			group: "record",

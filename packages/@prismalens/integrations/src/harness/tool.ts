@@ -3,6 +3,8 @@
 
 import { createHash } from "node:crypto";
 import {
+	type ActRule,
+	type AskAction,
 	PL_TOOLS,
 	type PlToolName,
 	THREAD_SUBJECTS,
@@ -45,6 +47,8 @@ export interface HarnessScope {
 	tree?: boolean;
 	/** False for a run nobody can answer; unknown keeps every tool. */
 	attended?: boolean;
+	/** A scheduled run whose every ask waits for a person, whatever its level (#1020). */
+	waitForAsks?: boolean;
 	/** The agent the run is in. */
 	agent?: string;
 	/** The UI can answer a tool's question or secret ask. */
@@ -77,6 +81,19 @@ export const FAILURE_CODES = [
 	"internal",
 	// A configured cap refused it; `next` names the cap and its Settings row (#1024).
 	"limit_reached",
+	// The name fits more than one thing the caller may see.
+	"ambiguous",
+	// The same request id came with other arguments.
+	"request_id_conflict",
+	// A connected app's own limits refused it: signed out, look only, or a level above its own.
+	"off",
+	"view_only",
+	"above_level",
+	// The thread can't take a message now: its turn runs, or the user is done with it.
+	"busy",
+	"settled",
+	// What the user's own start or message would have been told.
+	"refused",
 ] as const;
 export type FailureCode = (typeof FAILURE_CODES)[number];
 
@@ -101,6 +118,8 @@ export interface ToolImage {
 
 export interface ToolSuccess {
 	value: unknown;
+	/** What the agent reads in place of `value` as JSON. */
+	text?: string;
 	/** Exact values scrubbed from the serialised result. */
 	secrets?: readonly string[];
 	/** Sent to the agent beside the text, never recorded with the call. */
@@ -114,6 +133,21 @@ export interface ToolContext {
 	/** The bearer's run; a tool's input never names one. */
 	runId: string;
 	signal: AbortSignal;
+	/** Set once the person allowed this call: what `askFirst` pinned when they were asked. */
+	approved?: Readonly<Record<string, string>>;
+	/** Set when `unasked` let the call through: it may do only what needs nobody's word. */
+	unasked?: true;
+}
+
+/** What the approval card says and what it holds the call to. */
+export interface AskedCall {
+	title: string;
+	/** What the card draws. */
+	action?: AskAction;
+	/** Shown under the title when there is no `action`. */
+	detail?: string;
+	/** Facts the call must still find when it runs, such as the commit. */
+	pins?: Record<string, string>;
 }
 
 export interface HarnessTool<
@@ -137,6 +171,14 @@ export interface HarnessTool<
 	 * permission level answers it as it answers a shell command (#1061).
 	 */
 	runsCode?: true;
+	/** Who allows an `act` call; with `level`, `executeTool` runs it only through the run's gate. */
+	rule?: ActRule;
+	/** `rule: "level"`: true when this call needs nobody's word at any level, such as stopping a thread the run started. */
+	unasked?(input: z.output<S>, ctx: ToolContext): Promise<boolean>;
+	/** `rule: "level"`: checks the call before anyone is asked, and says what they are asked. */
+	askFirst?(input: z.output<S>, ctx: ToolContext): Promise<AskedCall | Failure>;
+	/** `rule: "level"`: one line for the agent once an allowed call ran. */
+	done?(value: unknown): string;
 	run(input: z.output<S>, ctx: ToolContext): Promise<ToolOutcome>;
 }
 
@@ -156,6 +198,7 @@ export function registered<N extends PlToolName>(name: N) {
 		title: d.title,
 		description: d.describe,
 		effect: d.access,
+		...(d.rule ? { rule: d.rule } : {}),
 	};
 }
 

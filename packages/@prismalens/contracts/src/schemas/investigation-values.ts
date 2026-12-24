@@ -97,7 +97,9 @@ const LEGACY = new Set(PL_LEGACY_TOOL_NAMES);
 
 /** A PrismaLens tool's current name, for a call or record made under its old bare name. */
 export function plToolName(name: string): string {
-	return LEGACY.has(name) ? `pl_${name}` : name;
+	const now = LEGACY.has(name) ? `pl_${name}` : name;
+	// Records of runs before the rename keep its row and label.
+	return now === "pl_thread_cancel" ? "pl_thread_stop" : now;
 }
 
 /** Our gateway's server, as named now or by an older run (`prismalens-<random>`, #848). */

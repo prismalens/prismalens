@@ -40,7 +40,7 @@ export function runView(
 /**
  * Tools the agent may run without its own card: `read` and `record` touch only PrismaLens's
  * records, and an `act` tool is gated by PrismaLens's card, which a bypassed prompt cannot skip.
- * A tool that runs code is left to the run's level, as a shell command is (#1061).
+ * A tool that runs code is left to the agent's own prompt, as a shell command is (#1061).
  */
 export const autoAllowed = (view: RunView): string[] =>
 	[...view.direct, ...view.deferred]

@@ -3,7 +3,8 @@
 
 import { inputSchemaOf, runView } from "@prismalens/integrations/harness";
 import { describe, expect, it } from "vitest";
-import { type GatewayToolData, gatewayTools } from "./index.js";
+import type { ThreadCaller } from "../../thread-tools/caller.js";
+import { type GatewayToolData, gatewayTools, threadToolset } from "./index.js";
 import { HOUSE_RULES } from "@prismalens/contracts/schemas";
 
 /** Tool data is only read when a tool runs; describing them needs none. */
@@ -17,12 +18,15 @@ const every = runView(tools, { search: true }).direct.filter(
 const ASYNC = new Set([
 	"pl_thread_start",
 	"pl_thread_send",
-	"pl_thread_cancel",
+	"pl_thread_stop",
 	"pl_propose_action",
 ]);
 
+/** The same tools as a connected app reads them. */
+const outside = threadToolset(() => undefined, {} as ThreadCaller).map((t) => ({ ...t, name: `${t.name} outside` }));
+
 describe("every tool description follows the checklist (#1024 spec F, decision 6)", () => {
-	for (const tool of [...tools, ...every])
+	for (const tool of [...tools, ...every, ...outside])
 		it(`${tool.name}`, () => {
 			const d = tool.description;
 			expect(d, "when to use it").toMatch(/\bUse it\b/);
