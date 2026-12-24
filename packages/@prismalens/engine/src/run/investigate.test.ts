@@ -4728,14 +4728,6 @@ describe("OpenCode 2.x holds the permission level", () => {
 			expect(events.at(-1)?.kind).toBe("branch_done");
 		}, 30_000);
 
-		it("sends the note once when the agent answers it with nothing", async () => {
-			const t = two({
-				turns: [[child("running"), { say: "Started." }, child("completed")], [{ delayMs: 1 }], [{ delayMs: 1 }]],
-			});
-			await drive(t.o);
-			expect(t.prompts().slice(1)).toEqual([NOTE]);
-		}, 30_000);
-
 		it.each([
 			["said", { say: "Used its result." }],
 			["did", look],
@@ -4779,6 +4771,291 @@ describe("OpenCode 2.x holds the permission level", () => {
 			expect(JSON.stringify(t.prompts()[1])).toContain("Look at the logs instead.");
 			expect(errorsOf(events)).toEqual([]);
 			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+	});
+
+	describe("messages PrismaLens writes mid-turn", () => {
+		const REFUSED = "[PrismaLens] That action was refused: the person said no. It did not run. Go on without it.";
+		const SUBS = "[PrismaLens] Your sub-agents have finished. Go on with their results.";
+		const deny: PermissionPolicy = () => ({ allow: false, optionId: "reject", why: "you denied it", outcome: "denied" });
+		const spend = (input: number, output: number, cumulative: number) => [
+			{ respond: { usage: { inputTokens: input, outputTokens: output, totalTokens: input + output } } },
+			{ update: { sessionUpdate: "usage_update", used: 10, size: 1000, cost: { amount: cumulative, currency: "USD" } } },
+		];
+		const child = (status: string, id = "child-1") => ({ child: { id, title: "helper", status } });
+		const later = (...steps: unknown[]) => ({ background: [{ delayMs: 500 }, ...steps] });
+		const asked = call(command("npm test", true));
+		const LIMITED = { error: { code: -32603, message: "Rate limit exceeded", data: { code: "rate_limit_exceeded" } } };
+
+		/** Each cause, as the turns that lead to its note and the steps that answer the note. */
+		const CAUSES = [
+			["action_refused", REFUSED, (first: unknown[]) => [...first, asked]],
+			["subagents_done", SUBS, (first: unknown[]) => [...first, child("running"), { say: "Started." }, later(child("completed"))]],
+		] as const;
+		const env = { FAKE_REFUSAL_ENDS_TURN: "1" };
+
+		const notes = (events: CanonicalEvent[]) =>
+			events.flatMap((e) =>
+				e.kind === "operator_message" && e.origin?.kind === "system"
+					? [{ text: e.text, origin: e.origin, mode: e.mode, delivered: e.delivered, via: e.via }]
+					: [],
+			);
+		const noteRow = (text: string, cause: string) => ({
+			text,
+			origin: { kind: "system" },
+			mode: "queue",
+			delivered: true,
+			via: { harness: "opencode", model: null, accessLevel: "supervised", cause },
+		});
+		const order = (events: CanonicalEvent[]) =>
+			events.flatMap((e) =>
+				e.kind === "turn_input"
+					? ["input"]
+					: e.kind === "operator_message"
+						? [e.origin?.kind === "system" ? "note" : "message"]
+						: [],
+			);
+		const usageOf = (events: CanonicalEvent[]) =>
+			events.flatMap((e) => (e.kind === "turn_usage" ? [e.usage] : []));
+		const text = (value: string) => ({ type: "text", text: value });
+
+		it.each(CAUSES)("records the %s note as PrismaLens's own delivered message, before the input it owns", async (cause, note, first) => {
+			const t = two({ turns: [first([]), [{ say: "Went on." }]] }, env, { permission: deny });
+			const events = await drive(t.o);
+			expect(notes(events)).toEqual([noteRow(note, cause)]);
+			expect(order(events)).toEqual(["message", "input", "note", "input"]);
+			expect(errorsOf(events)).toEqual([]);
+		}, 30_000);
+
+		it.each(CAUSES)("books each prompt's own tokens and cost around the %s note", async (_cause, _note, first) => {
+			const t = two(
+				{ turns: [first(spend(100, 10, 0.1)), [...spend(50, 5, 0.25), { say: "Went on." }]] },
+				env,
+				{ permission: deny },
+			);
+			const events = await drive(t.o);
+			expect(usageOf(events)).toEqual([
+				{ inputTokens: 100, outputTokens: 10, totalTokens: 110, cost: { amount: 0.1, currency: "USD" } },
+				{ inputTokens: 50, outputTokens: 5, totalTokens: 55, cost: { amount: 0.15, currency: "USD" } },
+			]);
+		}, 30_000);
+
+		it.each(CAUSES)("sends the %s note again after a rate limit, behind the retry note, never the person's message, with one row", async (cause, note, first) => {
+			const t = two(
+				{ turns: [first([]), [LIMITED], [{ say: "Went on." }]] },
+				env,
+				{ permission: deny, sleep: async () => {} },
+			);
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(3);
+			expect(t.prompts().slice(1)).toEqual([[text(note)], [text(PROVIDER_RETRY_NOTE), text(note)]]);
+			expect(notes(events)).toEqual([noteRow(note, cause)]);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+
+		it("gives one refused ask one note, even when the note's own turn ends cancelled", async () => {
+			const t = two({ turns: [[asked], [{ say: "Gave up." }, { stop: "cancelled" }]] }, env, { permission: deny });
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(2);
+			expect(notes(events)).toEqual([noteRow(REFUSED, "action_refused")]);
+			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
+		}, 30_000);
+
+		it("gives two sub-agents that both end one note", async () => {
+			const t = two({
+				turns: [
+					[child("running"), child("running", "child-2"), { say: "Started." }, later(child("completed"), child("completed", "child-2"))],
+					[{ say: "Summed up." }],
+				],
+			});
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(2);
+			expect(notes(events)).toEqual([noteRow(SUBS, "subagents_done")]);
+		}, 30_000);
+
+		it("sends one note when the agent answers it with no words and no call", async () => {
+			const stop = new AbortController();
+			const t = two(
+				{ turns: [[child("running"), { say: "Started." }, later(child("completed"))], []] },
+				{},
+				{ signal: stop.signal },
+			);
+			const events: CanonicalEvent[] = [];
+			for await (const ev of runInvestigation(t.o)) {
+				events.push(ev);
+				// Bounds the run when a second note goes out.
+				if (notes(events).length === 2) stop.abort();
+			}
+			expect(notes(events)).toEqual([noteRow(SUBS, "subagents_done")]);
+			expect(t.prompts()).toHaveLength(2);
+		}, 30_000);
+
+		it.each(CAUSES)("names the message once in message_received in a turn with the %s note", async (_cause, _note, first) => {
+			const id = "0d4f6f0e-3c1e-4f7e-9a51-2b1f6d1e9c11";
+			const t = two(
+				{ followUp: first([]), followUpWhen: [{ match: "[PrismaLens]", steps: [{ say: "Went on." }] }] } as never,
+				env,
+				{ permission: deny, resume: { sessionId: "ses_old", text: "Carry on.", mode: "queue", messageId: id } },
+			);
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(2);
+			expect(events.flatMap((e) => (e.kind === "message_received" ? e.messageIds : []))).toEqual([id]);
+			expect(errorsOf(events)).toEqual([]);
+		}, 30_000);
+
+		it("sends no note and writes no row on a Stop while the ask is open", async () => {
+			const stop = new AbortController();
+			const channel = createAskChannel();
+			const t = two({ turns: [[asked], [{ say: "Went on." }]] }, env, { permission: channel.policy, signal: stop.signal });
+			const events: CanonicalEvent[] = [];
+			for await (const ev of runInvestigation(t.o)) {
+				events.push(ev);
+				if (ev.kind === "permission_ask") stop.abort();
+			}
+			expect(events.some((e) => e.kind === "permission_ask")).toBe(true);
+			expect(notes(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
+		}, 30_000);
+
+		it("sends no note and writes no row on a Stop while sub-agents work", async () => {
+			const stop = new AbortController();
+			const t = two(
+				{ turns: [[child("running"), { say: "Started." }, later({ write: { path: "waiting", content: "1" } })], [{ say: "Went on." }]] },
+				{},
+				{ signal: stop.signal },
+			);
+			const run = drive(t.o);
+			await vi.waitFor(() => expect(existsSync(join(t.o.cwd, "waiting"))).toBe(true), { timeout: 15_000 });
+			stop.abort();
+			const events = await run;
+			expect(notes(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
+		}, 30_000);
+
+		it("sends no note and writes no row on a Stop as the refused call ends, before the turn does", async () => {
+			const stop = new AbortController();
+			const t = two({ turns: [[asked], [{ say: "Went on." }]] }, env, { permission: deny, signal: stop.signal });
+			const events: CanonicalEvent[] = [];
+			for await (const ev of runInvestigation(t.o)) {
+				events.push(ev);
+				if (ev.kind === "tool_result") stop.abort();
+			}
+			expect(events.some((e) => e.kind === "tool_result")).toBe(true);
+			expect(notes(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
+		}, 30_000);
+
+		it("sends no note and writes no row on a Stop after the refused turn, as the note is about to go out", async () => {
+			const stop = new AbortController();
+			let inputs = 0;
+			const t = two({ turns: [[asked], [{ say: "Went on." }]] }, env, {
+				permission: deny,
+				signal: stop.signal,
+				onTurnInput: async () => {
+					if (++inputs === 2) stop.abort();
+				},
+			});
+			const events = await drive(t.o);
+			expect(inputs).toBe(2);
+			expect(notes(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
+		}, 30_000);
+
+		it("writes no note row for an agent that exits before taking the note", async () => {
+			let pid = 0;
+			let inputs = 0;
+			const alive = () => {
+				try {
+					process.kill(pid, 0);
+					return true;
+				} catch {
+					return false;
+				}
+			};
+			const t = two({ turns: [[asked], [{ say: "Went on." }]] }, env, {
+				permission: deny,
+				onSpawn: (spawned) => {
+					pid = spawned as number;
+				},
+				onTurnInput: async () => {
+					if (++inputs !== 2) return;
+					process.kill(pid);
+					await vi.waitFor(() => expect(alive()).toBe(false), { timeout: 4_000 });
+					await new Promise((r) => setTimeout(r, 300));
+				},
+			});
+			const events = await drive(t.o);
+			expect(inputs).toBe(2);
+			expect(notes(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toHaveLength(1);
+		}, 30_000);
+	});
+
+	describe("a start check that does not answer in its limit", () => {
+		const SLOW = "OpenCode: PrismaLens couldn't confirm that OpenCode asks before it acts, so nothing was started (no answer in 10 s). Try again.";
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		/** A run whose check hangs: its 10 s limit passes on a fake clock. */
+		async function pastTheLimit(t: ReturnType<typeof two>, over: Partial<Run> = {}) {
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+			const reads = () => t.log().filter((at) => at === "config").length;
+			const before = reads();
+			let settled = false;
+			const run = drive({
+				...t.o,
+				...over,
+				env: { ...t.o.env, FAKE_OPENCODE_HANG: "config" },
+				initTimeoutMs: 120_000,
+			}).finally(() => {
+				settled = true;
+			});
+			const deadline = Date.now() + 15_000;
+			while (reads() === before && Date.now() < deadline)
+				await new Promise((r) => setImmediate(r));
+			expect(reads()).toBe(before + 1);
+			await vi.advanceTimersByTimeAsync(9_999);
+			expect(settled).toBe(false);
+			await vi.advanceTimersByTimeAsync(1);
+			vi.useRealTimers();
+			return run;
+		}
+
+		it("ends a first message's run, keeps the message undelivered, sends no prompt, and the same message starts once the agent answers", async () => {
+			const t = two({ turns: [[{ say: "Done." }]] });
+			const events = await pastTheLimit(t);
+			expect(errorsOf(events)).toEqual([SLOW]);
+			expect(said(events)).toEqual([["Do the thing", false]]);
+			expect(t.prompts()).toEqual([]);
+
+			const again = await drive({ ...t.o, runDir: tmp("run") });
+			expect(errorsOf(again)).toEqual([]);
+			expect(again.at(-1)?.kind).toBe("branch_done");
+			expect(t.prompts()).toHaveLength(1);
+		}, 30_000);
+
+		it("ends a follow-up's run, keeps the message undelivered, sends no prompt, and the same message starts once the agent answers", async () => {
+			const t = two({ turns: [[{ say: "Done." }]], followUp: [{ say: "Went on." }] });
+			let sessionId = "";
+			await drive({ ...t.o, onSession: (s) => { sessionId = s.sessionId; } });
+			const resume = { sessionId, text: "Carry on.", mode: "queue" as const };
+
+			const events = await pastTheLimit(t, { resume, runDir: tmp("run") });
+			expect(errorsOf(events)).toEqual([SLOW]);
+			expect(said(events)).toEqual([["Carry on.", false]]);
+			expect(t.prompts()).toHaveLength(1);
+
+			const again = await drive({ ...t.o, resume, runDir: tmp("run") });
+			expect(errorsOf(again)).toEqual([]);
+			expect(again.at(-1)?.kind).toBe("branch_done");
+			expect(t.prompts()).toHaveLength(2);
 		}, 30_000);
 	});
 
@@ -4847,5 +5124,123 @@ describe("OpenCode 2.x holds the permission level", () => {
 			expect(errorsOf(await drive(t.o))).toEqual(["investigation cancelled"]);
 			expect(t.prompts()).toHaveLength(1);
 		}, 30_000);
+	});
+});
+
+describe("a follow-up that ends before its prompt keeps the person's message", () => {
+	const ID = "6a1b7f0e-2a42-4c8e-9d36-0f7c1b2e3d4a";
+	const TEXT = "Still slow? DISTINCT-9183";
+	const ORIGIN = { kind: "thread" as const, name: "DB pool", id: "22222222-2222-4222-8222-222222222222" };
+	const FILE = { id: "33333333-3333-4333-8333-333333333333", name: "app.log", mimeType: "text/plain", size: 7 };
+
+	type Over = Partial<Parameters<typeof runInvestigation>[0]>;
+	type Resume = NonNullable<Over["resume"]>;
+
+	const follow = (more: Partial<Resume> = {}): Resume => {
+		const path = join(tmp("attached"), FILE.name);
+		writeFileSync(path, "pool 7\n");
+		return {
+			sessionId: "ses_old",
+			text: TEXT,
+			mode: "queue",
+			heads: [],
+			messageId: ID,
+			origin: ORIGIN,
+			attachments: [{ ...FILE, path }],
+			...more,
+		};
+	};
+	const env = (more: Record<string, string> = {}) => ({
+		...process.env,
+		FAKE_ACP_MODE: "resume",
+		FAKE_LOAD_SESSION: "1",
+		...more,
+	});
+	const AUTH = JSON.stringify({ code: -32603, message: "the session store is locked" });
+
+	/** Each way a follow-up ends before its prompt: what it adds to the run, and the error it ends with. */
+	const ENDS: [string, () => Over, RegExp][] = [
+		["the agent fails to open the session", () => ({ env: env({ FAKE_OPEN_ERROR: AUTH }) }), /the session store is locked/],
+		[
+			"the agent refuses the chosen model",
+			() => ({ env: env({ FAKE_MODELS: "test/served" }), model: "test/absent" }),
+			/^OpenCode would not switch to test\/absent; it offered test\/served$/,
+		],
+		[
+			"the person stops the run as the prompt is about to go out",
+			() => {
+				const stop = new AbortController();
+				return { env: env(), signal: stop.signal, onTurnInput: async () => stop.abort() };
+			},
+			/^investigation cancelled$/,
+		],
+		[
+			"the person stops the run while the session opens",
+			() => {
+				const stop = new AbortController();
+				return {
+					env: env({ FAKE_OPEN_HANG: "1" }),
+					signal: stop.signal,
+					onSpawn: () => void setTimeout(() => stop.abort(), 500),
+				};
+			},
+			/^investigation cancelled$/,
+		],
+	];
+
+	const rows = (events: CanonicalEvent[]) =>
+		events.flatMap((e) => (e.kind === "operator_message" ? [e] : []));
+
+	it.each(ENDS)("records it once, undelivered, before the error, when %s", async (_case, over, message) => {
+		const { events, runDir } = await collect("resume", { resume: follow(), ...over() });
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: expect.stringMatching(message) });
+		expect(promptsSent(runDir)).toEqual([]);
+		expect(
+			rows(events).map((e) => ({
+				text: e.text,
+				delivered: e.delivered,
+				messageId: e.messageId,
+				attachments: e.attachments,
+				origin: e.origin,
+			})),
+		).toEqual([{ text: TEXT, delivered: false, messageId: ID, attachments: [FILE], origin: ORIGIN }]);
+		expect(events.findIndex((e) => e.kind === "operator_message")).toBeLessThan(
+			events.findIndex((e) => e.kind === "error"),
+		);
+	});
+
+	it("records it only once when the prompt went out and then failed", async () => {
+		const { events, runDir } = await collect("resume", {
+			resume: follow(),
+			env: env({ FAKE_PROMPT_ERROR: AUTH }),
+		});
+		expect(events.at(-1)?.kind).toBe("error");
+		expect(promptsSent(runDir)).toHaveLength(1);
+		expect(rows(events).map((e) => [e.text, e.delivered, e.messageId])).toEqual([[TEXT, true, ID]]);
+	});
+
+	it.each(ENDS)("writes no person's row for a restart's recovery when %s", async (_case, over, message) => {
+		const via = {
+			harness: "opencode" as const,
+			model: null,
+			accessLevel: "supervised" as const,
+			restart: { stoppedAt: "2026-10-28T08:52:00.000Z", resumedAt: "2026-10-28T08:53:00.000Z", by: "auto" as const },
+		};
+		const { events } = await collect("resume", {
+			resume: follow({ text: "PrismaLens restarted.", origin: { kind: "system" }, via, afterRestart: true }),
+			...over(),
+		});
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: expect.stringMatching(message) });
+		expect(rows(events).filter((e) => !e.via?.restart && e.origin?.kind !== "system")).toEqual([]);
+	});
+
+	it("leaves a compaction's queued line queued, with no undelivered row beside it", async () => {
+		const { events } = await collect("limited", {
+			env: env({ FAKE_ACP_MODE: "limited" }),
+			resume: follow({ compact: { command: "compact" } }),
+		});
+		expect(events.at(-1)?.kind).toBe("error");
+		expect(events.flatMap((e) => (e.kind === "message_queued" ? [[e.messageId, e.text]] : []))).toEqual([[ID, TEXT]]);
+		expect(rows(events)).toEqual([]);
 	});
 });

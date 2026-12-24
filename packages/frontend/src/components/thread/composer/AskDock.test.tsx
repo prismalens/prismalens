@@ -786,3 +786,34 @@ describe("echoes, the dock's repeat check (#1101 density)", () => {
 		expect(echoes("Which region first?", "  ")).toBe(false);
 	});
 });
+
+describe("Always allow in the dock card", () => {
+	const once = [
+		{ optionId: "a", name: "Allow", kind: "allow_once" },
+		{ optionId: "r", name: "Reject", kind: "reject_once" },
+	];
+	const standing = { optionId: "s", name: "Always", kind: "allow_always" };
+
+	it.each([
+		["no allow_always", false, once],
+		["an allow_always", true, [...once, standing]],
+	])(
+		"with %s among the options, shows the button: %s",
+		async (_case, shown, options) => {
+			const ask = baseAsk({
+				kind: "permission",
+				permission: { toolKind: "execute", command: "npm test", options },
+			} as Partial<PendingAsk>);
+			await act(async () => {
+				root.render(
+					<TooltipProvider>
+						<AskDock asks={[ask]} threadId={THREAD} agent="OpenCode" />
+					</TooltipProvider>,
+				);
+			});
+			expect(container.textContent).toContain("npm test");
+			expect(q("ask-dock-always") !== null).toBe(shown);
+			expect(container.textContent?.includes("Always allow")).toBe(shown);
+		},
+	);
+});
