@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 /** Groups of threads, and the order a person gives a list by hand. */
-import { oc } from "@orpc/contract";
 import {
 	AssignThreadsSchema,
 	CreateThreadGroupResponseSchema,
@@ -25,6 +24,13 @@ import {
 	UnsettleGroupSchema,
 	UpdateThreadGroupSchema,
 } from "../schemas/index.js";
+import { oc, type RouteMeta } from "./access.js";
+
+/** One list for everyone who uses the app, so a device that may only view and answer can't rearrange it. */
+export const ARRANGE_THREADS = {
+	access: "operate",
+	refusal: "This device can view and answer, not arrange threads.",
+} as const satisfies RouteMeta;
 
 const tags = ["threads"];
 const REFUSALS = {
@@ -53,6 +59,7 @@ export const threadGroupsContract = {
 			summary: "Create a thread group",
 			tags,
 		})
+		.meta(ARRANGE_THREADS)
 		.input(CreateThreadGroupSchema)
 		.output(CreateThreadGroupResponseSchema),
 
@@ -64,6 +71,7 @@ export const threadGroupsContract = {
 			summary: "Rename or restyle a thread group",
 			tags,
 		})
+		.meta(ARRANGE_THREADS)
 		.input(UpdateThreadGroupSchema)
 		.output(ThreadGroupInfoSchema),
 
@@ -75,6 +83,7 @@ export const threadGroupsContract = {
 			summary: "Move a thread group",
 			tags,
 		})
+		.meta(ARRANGE_THREADS)
 		.input(MoveThreadGroupSchema)
 		.output(ThreadGroupInfoSchema)
 		.errors(REFUSALS),
@@ -87,6 +96,7 @@ export const threadGroupsContract = {
 			summary: "Move threads into, out of or within a group",
 			tags,
 		})
+		.meta(ARRANGE_THREADS)
 		.input(AssignThreadsSchema)
 		.output(ThreadOrderResponseSchema)
 		.errors(REFUSALS),
@@ -99,6 +109,7 @@ export const threadGroupsContract = {
 			summary: "Move a thread within Pinned",
 			tags,
 		})
+		.meta(ARRANGE_THREADS)
 		.input(PinOrderSchema)
 		.output(ThreadOrderResponseSchema)
 		.errors(REFUSALS),
@@ -111,6 +122,7 @@ export const threadGroupsContract = {
 			summary: "Sort a list by activity again",
 			tags,
 		})
+		.meta(ARRANGE_THREADS)
 		.input(UnorderThreadsSchema)
 		.output(ThreadOrderResponseSchema),
 
@@ -122,6 +134,7 @@ export const threadGroupsContract = {
 			summary: "Undo a change to a list of threads",
 			tags,
 		})
+		.meta(ARRANGE_THREADS)
 		.input(UndoThreadOrderSchema)
 		.output(UndoResponseSchema),
 
@@ -137,6 +150,7 @@ export const threadGroupsContract = {
 			summary: "Ungroup a thread group",
 			tags,
 		})
+		.meta(ARRANGE_THREADS)
 		.input(DeleteThreadGroupSchema)
 		.output(DeleteThreadGroupResponseSchema)
 		.errors(REFUSALS),
@@ -149,6 +163,7 @@ export const threadGroupsContract = {
 			summary: "Undo ungrouping a thread group",
 			tags,
 		})
+		.meta(ARRANGE_THREADS)
 		.input(RestoreThreadGroupSchema)
 		.output(UndoResponseSchema)
 		.errors(REFUSALS),
@@ -161,6 +176,7 @@ export const threadGroupsContract = {
 			summary: "Settle a group's finished threads",
 			tags,
 		})
+		.meta(ARRANGE_THREADS)
 		.input(ThreadIdSchema)
 		.output(SettleGroupResponseSchema),
 
@@ -172,6 +188,7 @@ export const threadGroupsContract = {
 			summary: "Undo settling a group's finished threads",
 			tags,
 		})
+		.meta(ARRANGE_THREADS)
 		.input(UnsettleGroupSchema)
 		.output(UnsettleGroupResponseSchema),
 };

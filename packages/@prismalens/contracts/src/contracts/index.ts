@@ -61,7 +61,7 @@ export {
 } from "./setup.js";
 export { sourcesContract } from "./sources.js";
 export { terminalContract } from "./terminal.js";
-export { threadGroupsContract } from "./thread-groups.js";
+export { ARRANGE_THREADS, threadGroupsContract } from "./thread-groups.js";
 export { threadTreeContract } from "./thread-tree.js";
 export { threadsContract } from "./threads.js";
 export { usageContract } from "./usage.js";

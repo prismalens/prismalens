@@ -3,17 +3,13 @@
 
 import { Controller } from "@nestjs/common";
 import { Implement, implement } from "@orpc/nest";
-import { threadGroupsContract } from "@prismalens/contracts";
+import { ARRANGE_THREADS, threadGroupsContract } from "@prismalens/contracts";
 import { requireOperate } from "../../core/auth/owner.js";
 import { sharedRead } from "../../core/live/shared-read.js";
 import { ThreadGroupsService } from "./thread-groups.service.js";
 
-/** One list for everyone who uses the app, so a device that may only view and answer can't rearrange it. */
 const arranging = (request: unknown) =>
-	requireOperate(
-		request,
-		"This device can view and answer, not arrange threads.",
-	);
+	requireOperate(request, ARRANGE_THREADS.refusal);
 
 /** Groups of threads and hand order. */
 @Controller()
