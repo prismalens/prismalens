@@ -145,9 +145,12 @@ export function gitRepositoryMissing(stderr: string): boolean {
 	return MISSING.some((re) => re.test(stderr));
 }
 
-/** Any complaint about the host's certificate; one about the user's own certificate or CA file is not one. */
+/**
+ * Any complaint about the host's certificate: not one about the user's own certificate or CA file,
+ * nor a failed connection to a host whose name holds the word.
+ */
 const CERTIFICATE_REFUSED =
-	/^fatal: unable to access '[^'\n]*': (?!.*(?:client certificate|local SSL certificate|alert |verify locations)).*(?:certificate|CERT_|SEC_E_UNTRUSTED_ROOT|SEC_E_WRONG_PRINCIPAL|CRYPT_E_)/im;
+	/^fatal: unable to access '[^'\n]*': (?!.*(?:client certificate|local SSL certificate|alert |verify locations|Could not resolve |Failed to connect |in connection to )).*(?:(?<![\w.-])certificate(?![\w-]|\.\w)|CERT_|SEC_E_UNTRUSTED_ROOT|SEC_E_WRONG_PRINCIPAL|CRYPT_E_)/im;
 
 /** Git did not trust the host's certificate, so nothing was sent to it. */
 export function gitCertificateRefused(stderr: string): boolean {

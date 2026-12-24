@@ -174,6 +174,7 @@ export async function pushHead(
 			// git would hand the hook its own env, so with a token in it the hook runs first, apart.
 			if (tokenInEnv)
 				await runPrePush(cwd, url, { sha, ref, remoteSha }, signal);
+			signal?.throwIfAborted();
 			await spawnGit(
 				[
 					"push",

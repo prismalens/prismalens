@@ -453,7 +453,7 @@ export class GitCredentialService {
 			(target && purpose === "repository" && (ssh || !ref.pick)
 				? ssh
 					? sshRead
-					: await gitReach(url, anonymous, folder ? ref.url : undefined)
+					: await gitReach(url, anonymous)
 				: false);
 		if (unknown || canRead === undefined)
 			return {

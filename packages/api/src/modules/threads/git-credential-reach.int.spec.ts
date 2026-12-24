@@ -8,6 +8,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import {
 	chmodSync,
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -54,6 +55,8 @@ vi.setConfig({ testTimeout: 100_000, hookTimeout: 30_000 });
 
 /** While `on`, git answers as 2.34.1, which has no `git hook run --to-stdin`; everything else is real git. */
 const oldGit = vi.hoisted(() => ({ on: false, versionAsked: false }));
+/** Called once git has finished running a hook, while `pushHead` still tidies up after it. */
+const afterHook = vi.hoisted(() => ({ call: () => {} }));
 vi.mock("../../core/harness/git-spawn.js", async (importOriginal) => {
 	const real = await importOriginal<typeof import("../../core/harness/git-spawn.js")>();
 	return {
@@ -65,7 +68,9 @@ vi.mock("../../core/harness/git-spawn.js", async (importOriginal) => {
 			}
 			if (oldGit.on && args.includes("hook"))
 				throw new real.GitSpawnError("git hook failed (exit 1)", 1, "error: unknown option `to-stdin'", false);
-			return real.spawnGit(args, options);
+			const result = await real.spawnGit(args, options);
+			if (args[0] === "hook") afterHook.call();
+			return result;
 		},
 	};
 });
@@ -155,6 +160,7 @@ beforeEach(() => {
 
 afterEach(async () => {
 	oldGit.on = false;
+	afterHook.call = () => {};
 	oldGit.versionAsked = false;
 	await server?.close();
 	server = undefined;
@@ -244,6 +250,23 @@ describe("pushHead with a saved token and an agent's pre-push hook", () => {
 			message: STOPPED,
 		});
 		expect(remoteTip(host.bare, "feat")).toBe("");
+	});
+
+	it("leaves the host without the branch when the push is cancelled just after the hook passed", async () => {
+		const host = await tokenHost();
+		agentHook("pre-push", recordingHook());
+		const stop = new AbortController();
+		afterHook.call = () => stop.abort();
+		const error = await pushHead(repo, host.url, "feat", git("rev-parse", "HEAD"), host.credential, stop.signal).then(
+			() => null,
+			(e: unknown) => e as Error,
+		);
+		expect(read("runs")).toBe("run\n");
+		expect(remoteTip(host.bare, "feat")).toBe("");
+		expect({ type: error?.constructor, message: error?.message }).toEqual({
+			type: GitActionError,
+			message: COULD_NOT_PUSH,
+		});
 	});
 
 	describe("with a git older than 2.41", () => {
@@ -551,6 +574,15 @@ describe("ssh with a core.sshCommand", () => {
 
 	it("gitReach of a folder reaches the host with the script the folder's own config names", async () => {
 		selected["the repo's own config"]();
+		const reach = await gitReach(URL_, MACHINE_CREDENTIAL, repo);
+		expect(used()).toEqual(["repo"]);
+		expect(reach).toBe(true);
+	});
+
+	it("gitReach of a folder finds a script the folder's config names by a relative path", async () => {
+		sshScript("repo", true);
+		copyFileSync(join(root, "ssh-repo.sh"), join(repo, "ssh-wrapper"));
+		git("config", "core.sshCommand", "sh ./ssh-wrapper");
 		const reach = await gitReach(URL_, MACHINE_CREDENTIAL, repo);
 		expect(used()).toEqual(["repo"]);
 		expect(reach).toBe(true);
@@ -920,6 +952,10 @@ describe("a repo's own config can't redirect or read a token call", () => {
 
 		it("updates a moved branch and tag, prunes a deleted branch and keeps a local head another thread made", async () => {
 			await refreshes(() => {});
+		});
+
+		it("updates the mirror where the person's git allows no file transport", async () => {
+			await refreshes(() => void git("config", "--global", "protocol.file.allow", "never"));
 		});
 	});
 

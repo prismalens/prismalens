@@ -299,14 +299,15 @@ export async function verify(
 export async function gitReach(
 	url: string,
 	credential: GitCredential,
-	/** The user's checkout, whose own SSH settings then apply. */
+	/** The user's checkout: without a saved token, its own SSH command then runs from it, as in a push. */
 	folder?: string,
 ): Promise<boolean | undefined> {
 	try {
+		const input = credential.envInput(url);
 		await spawnGit(["ls-remote", "--", url, "HEAD"], {
-			...outsideRepository(
-				await remoteGitEnv(credential.envInput(url), folder),
-			),
+			...(folder && input.source !== "connection"
+				? { cwd: folder, env: await remoteGitEnv(input, folder) }
+				: outsideRepository(await remoteGitEnv(input))),
 			timeoutMs: GIT_PROBE_TIMEOUT_MS,
 		});
 		return true;

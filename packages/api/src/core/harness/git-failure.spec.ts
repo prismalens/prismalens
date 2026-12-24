@@ -540,6 +540,10 @@ describe("gitCertificateRefused", () => {
 
 	it.each([
 		"Could not resolve host: git.example.com",
+		"Could not resolve host: certificate.example",
+		"Could not resolve host: certificate",
+		"Failed to connect to my-certificate.example port 443 after 21 ms: Could not connect to server",
+		"OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to certificate:443",
 		"The requested URL returned error: 403",
 		"could not load PEM client certificate from client.pem, no password set?",
 		"OpenSSL SSL_read: tlsv13 alert certificate required, errno 0",

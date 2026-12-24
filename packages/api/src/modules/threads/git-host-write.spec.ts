@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GitCredential } from "../../core/harness/git-credential.js";
 import { GitSpawnError } from "../../core/harness/git-spawn.js";
 import {
+	fetchBranch,
 	GitActionError,
 	markReady,
 	openRequest,
@@ -609,6 +610,19 @@ describe("pushHead", () => {
 			.mockRejectedValueOnce(new GitSpawnError("git push failed (exit 1)", 1, stderr, false));
 		const error = await pushHead("C:/work", URL_, "feat", sha, machine()).catch((e) => e);
 		expect(error.constructor).toBe(GitActionError);
+		expect(error.message).toBe("Git could not push. Check the remote branch and your Git access, then retry.");
+	});
+
+	it("reads an unknown host named after certificates as a failed push or fetch, not an untrusted certificate", async () => {
+		const stderr =
+			"fatal: unable to access 'https://certificate.example/acme/app.git/': Could not resolve host: certificate.example";
+		spawn.mockRejectedValue(new GitSpawnError("git ls-remote failed (exit 128)", 128, stderr, false));
+		const pushed = await pushHead("C:/work", URL_, "feat", SHA, machine()).catch((e) => e);
+		expect(pushed.constructor).toBe(GitActionError);
+		expect(pushed.message).toBe("Git could not push. Check the remote branch and your Git access, then retry.");
+		const fetched = await fetchBranch("C:/work", URL_, "feat", machine()).catch((e) => e);
+		expect(fetched.constructor).toBe(GitActionError);
+		expect(fetched.message).toBe("Could not fetch feat. Check Git access and retry.");
 	});
 
 	it("maps any other failure, including a failed ls-remote, to a fixed GitActionError", async () => {

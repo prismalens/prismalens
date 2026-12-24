@@ -214,7 +214,8 @@ export async function fetchMirror(
 		await fetch(
 			standIn.GIT_DIR ?? "",
 			`+${TRACKING}:${TRACKING}`,
-			gitEnv({ source: "machine" }),
+			// Both folders are PrismaLens's own, so a machine that forbids file transport still takes this.
+			{ ...gitEnv({ source: "machine" }), GIT_ALLOW_PROTOCOL: "file" },
 		);
 	};
 	await withStandInRepo(mirror, url, env, refresh, false);
