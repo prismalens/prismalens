@@ -55,7 +55,10 @@ import {
 } from "@/components/investigation/transcript/nodes.rewind";
 import { hasTranscriptNode } from "@/components/investigation/transcript/registry";
 import { unseenLabel } from "@/components/investigation/unseen.surface";
-import { useInvestigationRun } from "@/components/investigation/useInvestigationRun";
+import {
+	isConflict,
+	useInvestigationRun,
+} from "@/components/investigation/useInvestigationRun";
 import {
 	itemEventKey,
 	type TranscriptWindow,
@@ -96,6 +99,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
+import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
 import { knownAccessLevel } from "@/lib/access-levels";
@@ -122,6 +126,7 @@ import {
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { useAppCommand } from "@/lib/app-commands";
+import { askRefusal, startedByPrismaLens } from "@/lib/ask-refusal";
 import { uploadThreadAttachment } from "@/lib/attachments";
 import { useOpeningRead, useReadAdvance } from "@/lib/attention/use-attention";
 import { onCompose } from "@/lib/compose";
@@ -198,7 +203,7 @@ import {
 } from "./session/StopDocks";
 import { usePageSlots } from "./slots";
 import { headerPr, PrSurface, ThreadPrChip } from "./ThreadPrChip";
-import { itemFromHash, threadLanding } from "./thread-landing";
+import { itemFromHash, threadLanding, wasOpenedBySend } from "./thread-landing";
 import { useRewind } from "./use-rewind";
 import { useSentSwitch } from "./use-sent-switch";
 import { useTranscriptJumps } from "./use-transcript-jumps";
@@ -450,6 +455,7 @@ export function ThreadPage({ id }: { id: string }) {
 		if (!t.trim()) setKeptWhy(null);
 	}, []);
 	const [focusSignal, setFocusSignal] = useState(0);
+	const [fromSend] = useState(() => wasOpenedBySend(id));
 	// A write from the panel (a review reply) lands while no run streams: read it once.
 	const pullWindow = win?.pull;
 	useEffect(
@@ -648,10 +654,6 @@ export function ThreadPage({ id }: { id: string }) {
 		},
 		[openPanel, search.panel],
 	);
-	const askMain = useCallback((quote: string) => {
-		setDraft((d) => quote + d);
-		setFocusSignal((n) => n + 1);
-	}, []);
 	const toggleStep = useCallback(
 		(n: number) =>
 			setOpenSteps((o) => {
@@ -724,11 +726,19 @@ export function ThreadPage({ id }: { id: string }) {
 		},
 		[sendMessage, setSentSwitch],
 	);
-	const { openAsks, answeredHere } = useOpenThreadAsks(
+	/** Asks the API said wait no longer (409): neither their card nor the message box offers them again. */
+	const [settledAsks, setSettledAsks] = useState<ReadonlySet<string>>(
+		new Set(),
+	);
+	const { openAsks: listedAsks, answeredHere } = useOpenThreadAsks(
 		id,
 		run.events,
 		run.openAsks,
 		run.window?.delta,
+	);
+	const openAsks = useMemo(
+		() => listedAsks.filter((a) => !settledAsks.has(a.askId)),
+		[listedAsks, settledAsks],
 	);
 	const feedRow = useFeedRow(id);
 	// Opening the thread marks it seen, and again when its run ends (#1101 cat 2.2, 22.2).
@@ -746,6 +756,7 @@ export function ThreadPage({ id }: { id: string }) {
 	}, [idle, queryClient, id]);
 	const statuses = useThreadStatuses([id]);
 	const declineAsk = useAnswerAsk();
+	const { managesPairing: onHost } = useOperator();
 	const { goTo } = jumps;
 	const focusStep = useRef<number | null>(null);
 	const wasSheet = useRef(false);
@@ -1537,7 +1548,8 @@ export function ThreadPage({ id }: { id: string }) {
 			/>
 		);
 
-	const ready = !run.isLoading && !run.error && !!inv;
+	const gone = (run.error as { status?: number } | null)?.status === 404;
+	const ready = !run.isLoading && !gone && !!inv;
 	useRightPanelControl({
 		open: panelOpen,
 		toggle: toggleDetails,
@@ -1931,15 +1943,14 @@ export function ThreadPage({ id }: { id: string }) {
 				</div>
 			</div>
 		);
-	if (run.error || !inv) {
+	// A re-read that can't reach the server leaves the conversation as it was; the connection line says why.
+	if (gone || !inv) {
 		const home = (
 			<Button variant="text" size="sm" asChild>
 				<Link to="/">Back home</Link>
 			</Button>
 		);
-		const gone =
-			!run.error || (run.error as { status?: number }).status === 404;
-		return gone ? (
+		return gone || !run.error ? (
 			<NotFound text="No thread here." back={home} />
 		) : (
 			<Problem
@@ -1957,6 +1968,14 @@ export function ThreadPage({ id }: { id: string }) {
 			: "ready";
 	// Open asks come from the ask record: one outlives the run that opened it (#1024).
 	const asks = openAsksOf(run.asks, openAsks);
+	// Typed words decline an ask only while this device can answer it; otherwise they are a message.
+	// From the open asks, not the window's records, which stop where a scrolled-up reader left them.
+	const declinable = openAsks.find(
+		(a) =>
+			a.kind === "permission" &&
+			(run.isActive || a.source.kind === "tool") &&
+			!askRefusal(a, onHost, startedByPrismaLens(inv)),
+	);
 	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet §2).
 	const forkable = !inv.scheduleId;
 	const forkFrom = (key: string) => {
@@ -2308,19 +2327,25 @@ ${about}`
 								return Promise.resolve("sent" as const);
 							}
 							// Typing while an ask waits declines it with your words as the reason (#1101 cat 8 item 4).
-							const waiting = asks[0];
-							if (waiting && env.text.trim() && !env.attachments.length)
+							if (declinable && env.text.trim() && !env.attachments.length)
 								return declineAsk
 									.mutateAsync({
 										id: inv.id,
-										askId: waiting.askId,
+										askId: declinable.askId,
 										answer: {
 											kind: "permission",
 											decision: "deny",
 											reason: env.text.trim(),
 										},
 									})
-									.then(() => "sent" as const);
+									.then(
+										() => "sent" as const,
+										(e) => {
+											if (!isConflict(e)) throw e;
+											setSettledAsks((s) => new Set(s).add(declinable.askId));
+											return onSend(env, now);
+										},
+									);
 							return onSend(env, now);
 						}}
 						scope={`thread:${inv.id}`}
@@ -2337,7 +2362,7 @@ ${about}`
 						}}
 						resuming={resume.isPending}
 						placeholder={
-							asks.length
+							declinable
 								? "Type to decline with feedback"
 								: run.isActive
 									? "Message the agent"
@@ -2404,8 +2429,10 @@ ${about}`
 						onText={onDraft}
 						append={keptText}
 						notice={keptWhy ?? undefined}
-						// A thread that has not started waits for its first message.
-						autoFocus={run.resumable && !inv.startedAt && !inv.workspace}
+						// A thread that has not started waits for its first message; one a send just opened, for the next.
+						autoFocus={
+							run.resumable && (fromSend || (!inv.startedAt && !inv.workspace))
+						}
 						focusSignal={focusSignal}
 						footer={slots.composerFooter}
 						usageRing
@@ -2510,7 +2537,6 @@ ${about}`
 												agent={viewedSubagent}
 												events={run.events}
 												live={run.isActive}
-												onAskMain={askMain}
 												cwd={workspace?.cwd}
 												links={links}
 												onOpenSubagent={openSubagent}

@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { THREAD_RECORDS_PATH } from "@prismalens/contracts/thread-paths";
 import { readSim } from "../bar/bar";
+import { openNewThread } from "../new-thread";
 
 /**
  * #1176 PR B's proof (spec §8.3) on a packed sim with the PR checks fixture: the open-with
@@ -380,7 +381,7 @@ test("B9: a send from Home and from a project never loops a render", async ({
 	await openThread(page);
 	await page.goto(`${sim.url}/new`);
 	for (let i = 0; i < 3; i++) {
-		if (i > 0) await page.getByTestId("nav-new").click();
+		if (i > 0) await openNewThread(page);
 		await send("home", `Home send ${i + 1}: why is checkout slow`);
 	}
 	await page.goto(`${sim.url}/projects/${fixture.project}`);

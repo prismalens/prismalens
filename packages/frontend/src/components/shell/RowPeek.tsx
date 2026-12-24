@@ -11,7 +11,12 @@ import { RowFix } from "@/components/shell/RowFix";
 import { rowTitle, StatusMark } from "@/components/shell/ThreadStatus";
 import { PR_TONE_WORD } from "@/components/thread/panel/PullRequests";
 import type { ListNode } from "@/lib/thread-list";
-import { needsYouNow, shownStatus, statusReason } from "@/lib/thread-status";
+import {
+	isAskStatus,
+	needsYouNow,
+	shownStatus,
+	statusReason,
+} from "@/lib/thread-status";
 
 type Pr = NonNullable<ThreadRow["pr"]>;
 
@@ -53,16 +58,25 @@ export function Peek({
 	const shows = shownStatus(t, node.info.status);
 	const listed = t.pr?.stack ?? (t.pr ? [t.pr] : []);
 	const open = listed.filter(isOpen);
-	const merged = listed.length - open.length;
+	const ended = (tone: Pr["tone"]) =>
+		listed.filter((p) => p.tone === tone).length;
+	const merged = ended("merged");
+	const closed = ended("closed");
+	const more = (t.pr?.count ?? 0) - listed.length;
 	const why = statusReason(t, node.info, now);
 	const last = t.latestText?.trim();
-	const fix = needsYouNow(t, node.info)
-		? fixActionId(node.info.status, causeOf(node))
-		: null;
+	// An ask is answered in its own card. A stop with no fix of its own offers its failing PR's.
+	const fix =
+		needsYouNow(t, node.info) && !isAskStatus(node.info.status)
+			? (fixActionId(node.info.status, causeOf(node)) ??
+				(t.pr?.tone === "failing" ? "needs.fixChecks" : null))
+			: null;
 	const facts = [
 		t.model ?? (t.harness && agentName(t.harness)),
 		t.branch,
 		merged > 0 && `${merged} merged`,
+		closed > 0 && `${closed} closed`,
+		more > 0 && `${more} more ${more === 1 ? "PR" : "PRs"}`,
 	].filter(Boolean);
 	return (
 		<div className="flex flex-col gap-2 text-body">
@@ -78,9 +92,7 @@ export function Peek({
 			>
 				<StatusMark status={shows} />
 				<span className="flex-1">{statusWord(shows)}</span>
-				{fix && fix !== "needs.open" && fix !== "needs.answer" && (
-					<RowFix node={node} id={fix} />
-				)}
+				{fix && <RowFix node={node} id={fix} />}
 			</p>
 			{why && (
 				<p

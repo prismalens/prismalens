@@ -77,6 +77,7 @@ export function PickerList({
 	rail,
 	autoFocus = true,
 	paneClass,
+	search: always,
 }: {
 	label: string;
 	options: PickerOption[];
@@ -91,6 +92,8 @@ export function PickerList({
 	autoFocus?: boolean;
 	/** The rail and list's height, where they share a surface. */
 	paneClass?: string;
+	/** A search field however few the rows. */
+	search?: boolean;
 }) {
 	const root = useRef<HTMLDivElement>(null);
 	const railRef = useRef<HTMLDivElement>(null);
@@ -112,7 +115,7 @@ export function PickerList({
 		[query, search, tileOptions],
 	);
 	const groups = Array.from(new Set(options.map((o) => o.group ?? "")));
-	const searchable = !!rail || options.length >= SEARCH_FROM;
+	const searchable = always || !!rail || options.length >= SEARCH_FROM;
 	const toList = () => focusHome(root.current);
 	const activeRow = options.find((o) => rowValue(o) === highlighted);
 	const control = liftable(activeRow?.trailing) ? activeRow.trailing : null;

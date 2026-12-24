@@ -35,8 +35,8 @@ export function connectionWord(
 	if (!online)
 		return {
 			state: "unreachable",
-			word: "Host unreachable",
-			reason: "This phone is offline; reconnects when it's back.",
+			word: "This phone is offline",
+			reason: "Reconnects when it's back online.",
 			asOf,
 		};
 	// A stream that was up is a drop at once; only a first connect reads as Connecting.

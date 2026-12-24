@@ -10,8 +10,9 @@ import {
 	RouterProvider,
 } from "@tanstack/react-router";
 import { act } from "react";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { type ApiRequest, renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { ThreadList } from "./ThreadList";
 
 const at = "2026-11-12T15:15:00.000Z";
@@ -65,11 +66,8 @@ it("the folded Threads heading counts what needs you, what runs and the rest, pa
 	);
 	const q = (id: string) =>
 		container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-	await act(() =>
-		vi.waitFor(
-			() => expect(q("thread-row")?.textContent).toBe(running.title),
-			4_000,
-		),
+	await waitForUi(() =>
+		expect(q("thread-row")?.textContent).toBe(running.title),
 	);
 	await act(async () => q("threads-toggle")?.click());
 	expect(q("thread-section-threads-count")?.textContent).toBe("20");

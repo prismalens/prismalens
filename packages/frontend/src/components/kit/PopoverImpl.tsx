@@ -23,6 +23,7 @@ export function KitPopover({
 	onOpenChange,
 	label,
 	hint,
+	hintProps,
 	children,
 	contentProps,
 	dismiss,
@@ -83,7 +84,9 @@ export function KitPopover({
 					virtualRef={anchorRef as RefObject<HTMLElement>}
 				/>
 			) : hint ? (
-				<Hint label={hint}>{t}</Hint>
+				<Hint label={hint} {...hintProps}>
+					{t}
+				</Hint>
 			) : (
 				t
 			)}

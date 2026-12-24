@@ -1,19 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { type Query, useIsFetching } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
+import { Loader } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { frameless } from "@/components/Sidebar";
 import { useNow } from "@/hooks/use-now";
 import { lineAsOf, useStreamStatus } from "@/lib/api/live-refresh";
-import { connectionWord } from "@/lib/connection-word";
 import { formatClock } from "@/lib/format-time";
+import { cn } from "@/lib/utils";
+
+const SLOW_MS = 3_000;
+/** Over the page: nothing under it moves when it comes or goes, or loses a press. */
+const OVER =
+	"pointer-events-none fixed top-[calc(var(--header-h)+0.5rem)] left-[calc(50%+var(--sidebar-w)/2)] z-30 flex h-7 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-control bg-surface-3 px-3 text-meta text-text-1 shadow-(--shadow-raised)";
+
+/** A read of the threads, or of the open one, that has not answered yet. */
+const threadsAwaited = (q: Query) =>
+	q.state.status === "pending" &&
+	/^\[\["(threads","feed|investigations","get)"\]/.test(
+		JSON.stringify(q.queryKey),
+	);
 
 /**
- * One line at the top of the main area while the change stream is down
- * (study-v2 §6): amber, static, gone on reconnect. Every page shows it, a
- * thread's too, once a drop is seen (#1101 category 12). While it shows, every
- * breathing loop holds still (motion.css, `data-reconnecting`).
+ * One pill over every page while the change stream is down (#1101 category 12), or while the
+ * threads take over 3 s to arrive. While it shows, every breathing loop holds still
+ * (motion.css, `data-reconnecting`).
  */
 export function ReconnectLine() {
 	const status = useStreamStatus();
@@ -26,32 +39,42 @@ export function ReconnectLine() {
 	const asOf =
 		now === null ? null : (lineAsOf(status, now) ?? offlineSince.current);
 	const bare = frameless(useLocation({ select: (l) => l.pathname }));
-	const shown = asOf !== null && !bare;
+	const waits = useIsFetching({ predicate: threadsAwaited }) > 0;
+	const waitsSince = useRef<number | null>(null);
+	if (!waits || now === null) waitsSince.current = null;
+	else waitsSince.current ??= now;
+	const slow =
+		now !== null &&
+		waitsSince.current !== null &&
+		now - waitsSince.current >= SLOW_MS;
+	const shown = (asOf !== null || slow) && !bare;
 	useEffect(() => {
 		const root = document.documentElement;
-		root.style.setProperty("--reconnect-h", shown ? "28px" : "0px");
 		root.toggleAttribute("data-reconnecting", shown);
-		return () => {
-			root.style.setProperty("--reconnect-h", "0px");
-			root.removeAttribute("data-reconnecting");
-		};
+		return () => root.removeAttribute("data-reconnecting");
 	}, [shown]);
 	if (!shown) return null;
+	if (asOf === null)
+		return (
+			<div
+				role="status"
+				// Under a phone's thread title, not over it.
+				className={cn(OVER, "max-md:top-[calc(var(--header-h)+4rem)]")}
+				data-testid="slow-line"
+			>
+				<Loader aria-hidden className="size-3.5 text-text-3" />
+				Slow connection, still loading
+			</div>
+		);
 	return (
+		// A phone's header already shows the word, and this would cover the title: there it is only read out.
 		<div
 			role="status"
-			className="fixed inset-x-0 top-(--header-h) z-30 flex h-7 items-center gap-2 bg-surface-1 px-4 text-meta text-text-2 md:top-0 md:left-(--sidebar-w) md:px-6"
-			data-title-row
+			className={cn(OVER, "max-md:sr-only")}
 			data-testid="reconnect-line"
 		>
 			<span aria-hidden className="h-3 w-[3px] shrink-0 rounded-full bg-warn" />
-			<span className="max-md:hidden">
-				Connection lost, retrying. What you see is as of {formatClock(asOf)}.
-			</span>
-			{/* The phone header says the word; this line says why (#1101 category 5). */}
-			<span className="truncate md:hidden" data-testid="reconnect-line-why">
-				{now !== null && connectionWord(status, now, navigator.onLine).reason}
-			</span>
+			Connection lost, retrying. What you see is as of {formatClock(asOf)}.
 		</div>
 	);
 }

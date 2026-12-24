@@ -173,7 +173,7 @@ export default defineChecks([
 			// Home never lists Needs you: the sidebar does, or its badge where the list is off screen (#1247 D25).
 			const homeBeside = await page
 				.getByTestId("home")
-				.getByTestId("needs-row")
+				.getByTestId("thread-row")
 				.count();
 			if (homeBeside)
 				fails.push("Home lists what needs you beside the sidebar");
@@ -197,14 +197,14 @@ export default defineChecks([
 			await badge.click();
 			const home = page.getByTestId("needs-popover");
 			await expect(home).toBeVisible();
-			const homeIds = await ids(home.getByTestId("needs-row"));
+			const homeIds = await ids(home.getByTestId("thread-row"));
 			if (homeIds.join() !== sidebarIds.join())
 				fails.push(
 					`the badge lists ${homeIds.length} threads, not the sidebar's ${sidebarIds.length}: ${homeIds.filter((id) => !sidebarIds.includes(id)).join(", ") || "none extra"}`,
 				);
 			if (
 				(await home
-					.locator(`[data-testid="needs-row"][data-id="${limitId}"]`)
+					.locator(`[data-testid="thread-row"][data-id="${limitId}"]`)
 					.count()) > 0
 			)
 				fails.push(

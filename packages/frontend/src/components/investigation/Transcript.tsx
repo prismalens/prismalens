@@ -1646,7 +1646,7 @@ const TranscriptRow = memo(function TranscriptRow({
 			const own =
 				!item.senders &&
 				!item.key.startsWith("queued-") &&
-				(item.state !== "started" || briefBy === "You");
+				(item.state !== "started" || !briefFrom);
 			return (
 				<EditableMessage
 					itemKey={item.key}
