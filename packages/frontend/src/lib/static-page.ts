@@ -42,6 +42,12 @@ const INLINE_URL = /^\s*(?:#|data:image\/)/i;
 /** Only words the notice: the policy, not this pattern, stops the fetch. */
 const REMOTE_CSS = /@import|url\(\s*["']?\s*(?!["'#\s]|data:)/i;
 
+/** What a `color-scheme` meta tag may say; nothing else reaches the rule made from it. */
+const SCHEME_WORDS =
+	/^\s*(?:light|dark|only|normal)(?:\s+(?:light|dark|only|normal))*\s*$/i;
+/** `color-scheme: … dark` as a rule, or inside `prefers-color-scheme: dark`. */
+const DARK_SIDE = /color-scheme\s*:[^;{}<>]{0,80}\bdark\b/i;
+
 const TAG_PART: Record<string, Part> = {
 	form: "forms",
 	script: "scripts",
@@ -79,6 +85,7 @@ function srcsetCandidates(value: string): string[] {
 
 let purify: DOMPurify | undefined;
 let found = new Set<Part>();
+let metaScheme: string | undefined;
 
 /** Its own instance: hooks are per instance, and these must not reach another caller's. */
 function sanitizer(): DOMPurify {
@@ -88,6 +95,14 @@ function sanitizer(): DOMPurify {
 	p.addHook("uponSanitizeElement", (node, { tagName }) => {
 		if (tagName === "style" && REMOTE_CSS.test(node.textContent ?? ""))
 			found.add("remote files");
+		if (tagName !== "meta" || metaScheme) return;
+		const meta = node as Element;
+		const says = meta.getAttribute("content") ?? "";
+		if (
+			meta.getAttribute("name")?.toLowerCase() === "color-scheme" &&
+			SCHEME_WORDS.test(says)
+		)
+			metaScheme = says.trim();
 	});
 	p.addHook("uponSanitizeAttribute", (node, data) => {
 		const name = data.attrName;
@@ -131,6 +146,7 @@ function sanitizer(): DOMPurify {
 export function staticPage(source: string): StaticPage {
 	const p = sanitizer();
 	found = new Set();
+	metaScheme = undefined;
 	const root = p.sanitize(source, {
 		WHOLE_DOCUMENT: true,
 		RETURN_DOM: true,
@@ -147,6 +163,12 @@ export function staticPage(source: string): StaticPage {
 	}
 	const head = root?.querySelector("head");
 	const body = root?.querySelector("body");
+	if (head && metaScheme) {
+		// Every meta tag goes, so its scheme stays as a rule any of the page's own beats.
+		const rule = head.ownerDocument.createElement("style");
+		rule.textContent = `:where(:root){color-scheme:${metaScheme}}`;
+		head.prepend(rule);
+	}
 	const styled = !!root?.attributes.length || !!body?.attributes.length;
 	return {
 		html: styled
@@ -164,8 +186,14 @@ export function leftOutText({ leftOut }: StaticPage): string | null {
 }
 
 /** The document inside the sandboxed frame, in the app and in a saved file. */
-export const frameDoc = (page: StaticPage, theme: string) =>
-	NO_FETCH + theme + page.html;
+export const frameDoc = (page: StaticPage) => NO_FETCH + page.html;
+
+/**
+ * The scheme its frame stands in, over a `Canvas` background: a browser's plain white, as the
+ * agent wrote it for, unless the app is dark and the page has a dark side of its own.
+ */
+export const pageScheme = (page: StaticPage, dark: boolean) =>
+	dark && DARK_SIDE.test(page.html) ? "dark" : "light";
 
 const escapeHtml = (text: string) =>
 	text
@@ -181,7 +209,8 @@ const escapeHtml = (text: string) =>
 export function savedPage(
 	title: string,
 	page: StaticPage,
-	theme: string,
+	/** The app's theme, for the file around the page. */
+	theme: { dark: boolean; style: string },
 ): string {
 	const name = escapeHtml(title);
 	const note = leftOutText(page);
@@ -192,11 +221,11 @@ export function savedPage(
 ${NO_FETCH}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${name}</title>
-${theme}
-<style>html,body{height:100%;margin:0}body{display:flex;flex-direction:column}p{margin:0;padding:8px;font:13px system-ui,sans-serif}iframe{flex:1;min-height:0;width:100%;border:0}</style>
+${theme.style}
+<style>html,body{height:100%;margin:0}body{display:flex;flex-direction:column}p{margin:0;padding:8px;font:13px system-ui,sans-serif}iframe{flex:1;min-height:0;width:100%;border:0;color-scheme:${pageScheme(page, theme.dark)};background:Canvas}</style>
 </head>
 <body>
-${note ? `<p>${escapeHtml(note)}</p>\n` : ""}<iframe sandbox="" title="${name}" srcdoc="${escapeHtml(frameDoc(page, theme))}"></iframe>
+${note ? `<p>${escapeHtml(note)}</p>\n` : ""}<iframe sandbox="" title="${name}" srcdoc="${escapeHtml(frameDoc(page))}"></iframe>
 </body>
 </html>
 `;

@@ -62,6 +62,7 @@ afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
 	document.body.innerHTML = "";
+	document.documentElement.classList.remove("dark");
 });
 
 const mount = async (o: {
@@ -108,6 +109,19 @@ describe("PagePane", () => {
 		expect(frame?.getAttribute("sandbox")).toBe("");
 		expect(frame?.getAttribute("srcdoc")).toContain("<h1>Pool timeline</h1>");
 		expect(eventFull).not.toHaveBeenCalled();
+	});
+
+	it("gives a page with no dark side the light scheme in the dark theme", async () => {
+		document.documentElement.classList.add("dark");
+		await mount({
+			pageKey: "run:3",
+			events: [published(3, page("a1", "Pool timeline"))],
+			gen: 1,
+		});
+		const frame = container.querySelector<HTMLIFrameElement>(
+			'[data-testid="page-pane-frame"]',
+		);
+		expect(frame?.style.colorScheme).toBe("light");
 	});
 
 	it("reads a page outside the loaded window from history", async () => {

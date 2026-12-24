@@ -3,7 +3,12 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { frameDoc, pageFileName, savedPage } from "./static-page";
+import {
+	frameDoc,
+	pageFileName,
+	pageScheme,
+	savedPage,
+} from "./static-page";
 
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 const BIDI = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
@@ -51,6 +56,28 @@ describe("pageFileName", () => {
 	);
 });
 
+describe("pageScheme", () => {
+	it.each([
+		["no colours", "<h1>Pool</h1>", "light"],
+		["dark text only", "<style>body{color:#111}</style><p>x</p>", "light"],
+		["a light scheme", "<style>:root{color-scheme:light}</style>", "light"],
+		["a word about dark", "<p>dark color-scheme</p>", "light"],
+		["a dark scheme", "<style>:root{color-scheme: light dark}</style>", "dark"],
+		["a scheme on html", `<html style="color-scheme:dark"><p>x</p>`, "dark"],
+		[
+			"a dark media query",
+			"<style>@media (prefers-color-scheme: dark){body{color:#eee}}</style>",
+			"dark",
+		],
+	])("reads %s", (_, html, inDark) => {
+		const page = { html, leftOut: [] };
+		expect([pageScheme(page, false), pageScheme(page, true)]).toEqual([
+			"light",
+			inDark,
+		]);
+	});
+});
+
 describe("savedPage", () => {
 	const title = 'Pool "><script>alert(1)</script> & co';
 	const html = `</iframe><script>alert(2)</script><p title="q">"&amp;'</p>`;
@@ -60,10 +87,10 @@ describe("savedPage", () => {
 		["dark", ["links", "forms"], "Left out of this page: links, forms."],
 	] as const)(
 		"keeps the page and the title inside one locked frame (%s)",
-		(theme, leftOut, sentence) => {
+		(scheme, leftOut, sentence) => {
 			const page = { html, leftOut: [...leftOut] };
 			const doc = new DOMParser().parseFromString(
-				savedPage(title, page, theme),
+				savedPage(title, page, { dark: scheme === "dark", style: "" }),
 				"text/html",
 			);
 			const frames = doc.querySelectorAll("iframe");
@@ -71,7 +98,7 @@ describe("savedPage", () => {
 			expect(doc.querySelectorAll("script")).toHaveLength(0);
 			expect(frames[0]?.getAttribute("sandbox")).toBe("");
 			expect(frames[0]?.getAttribute("title")).toBe(title);
-			expect(frames[0]?.getAttribute("srcdoc")).toBe(frameDoc(page, theme));
+			expect(frames[0]?.getAttribute("srcdoc")).toBe(frameDoc(page));
 			expect(doc.querySelector("title")?.textContent).toBe(title);
 			const above = [...doc.body.querySelectorAll("*")]
 				.filter((el) => el.textContent?.trim().startsWith("Left out"))
@@ -85,4 +112,18 @@ describe("savedPage", () => {
 			expect(above.at(-1) ?? null).toEqual(sentence && [sentence, true]);
 		},
 	);
+
+	it.each([
+		["no colours", "<p>x</p>", "light"],
+		["its own dark side", "<style>:root{color-scheme:dark}</style>", "dark"],
+	])("saves a page with %s on the ground the dark app gave it", (_, html, scheme) => {
+		const saved = savedPage("Pool", { html, leftOut: [] }, {
+			dark: true,
+			style: "<style>body{background:#111}</style>",
+		});
+		expect(saved).toContain(
+			`iframe{flex:1;min-height:0;width:100%;border:0;color-scheme:${scheme};background:Canvas}`,
+		);
+		expect(saved.match(/background:#111/g)).toHaveLength(1);
+	});
 });
