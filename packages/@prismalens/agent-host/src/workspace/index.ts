@@ -32,6 +32,7 @@ import { AgentHostError } from "../errors.js";
 import { renameSync, rm, rmSync } from "../held-files.js";
 import {
 	adminKey,
+	branchAt,
 	commonDirOf,
 	type FetchCredential,
 	git,
@@ -52,6 +53,7 @@ import {
 import { leftBehind } from "./left-behind.js";
 
 export {
+	branchAt,
 	type FetchCredential,
 	gitChildEnv,
 	gitEnv,
@@ -181,6 +183,8 @@ export interface RemovalRecord {
 	reason: RemovalReason;
 	at: string;
 	teardown?: HookResult;
+	/** The branch a removed folder was on; null is none, absent when it was not read. */
+	branch?: string | null;
 }
 
 const sidecarPath = (dir: string) => `${dir}.workspace.json`;
@@ -506,13 +510,17 @@ async function removeGuarded(
 		(await hasLocalWork(dir, judge.env, reason).catch(() => true))
 	)
 		return record(dir, id, side, false, "changed", teardown);
+	const branch = await branchAt(dir);
 	// The awaits above leave a window for a follow-up to resume it; look once more right before removing.
 	const last = guard(dir, id, side, judge);
 	if (last) return record(dir, id, side, false, last, teardown);
 	await removeDir(dir, judge.env);
 	return existsSync(dir)
 		? record(dir, id, side, false, "remove-failed", teardown)
-		: record(dir, id, side, true, reason, teardown);
+		: {
+				...record(dir, id, side, true, reason, teardown),
+				...(branch !== undefined ? { branch } : {}),
+			};
 }
 
 function unsafeCopy(rel: string): AgentHostError {

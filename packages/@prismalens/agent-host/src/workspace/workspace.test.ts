@@ -378,6 +378,49 @@ describe("releaseWorkspace retention", () => {
 	}, 60_000);
 });
 
+describe("removal record branch", () => {
+	const ALWAYS: WorkspacePolicy = { ...POLICY, retention: { kind: "always-remove" } };
+
+	it("names the branch a removed worktree was on", async () => {
+		const ws = await create("b1", ALWAYS);
+		sh(ws.dir, "switch", "-q", "-c", "pl/walk5-notes");
+		const [rec] = await releaseWorkspace({ ...owner, id: "b1", policy: ALWAYS });
+		expect(rec).toMatchObject({ removed: true, branch: "pl/walk5-notes" });
+		expect(existsSync(ws.dir)).toBe(false);
+	}, 60_000);
+
+	it("names the branch of a worktree the sweep removed", async () => {
+		const ws = await create("b2", ALWAYS);
+		sh(ws.dir, "switch", "-q", "-c", "pl/walk5-notes");
+		const [rec] = await sweepWorkspaces({ ...owner, policy: ALWAYS, isLive: () => false });
+		expect(rec).toMatchObject({ removed: true, branch: "pl/walk5-notes" });
+	}, 60_000);
+
+	it("says null for a removed worktree that was detached", async () => {
+		const ws = await create("b3", ALWAYS);
+		sh(ws.dir, "switch", "-q", "--detach");
+		const [rec] = await releaseWorkspace({ ...owner, id: "b3", policy: ALWAYS });
+		expect(rec).toMatchObject({ removed: true, branch: null });
+	}, 60_000);
+
+	it("names no branch when the workspace was kept", async () => {
+		const ws = await create("b4");
+		sh(ws.dir, "switch", "-q", "-c", "pl/walk5-notes");
+		writeFileSync(join(ws.dir, "new.txt"), "x");
+		const [rec] = await releaseWorkspace({ ...owner, id: "b4", policy: POLICY });
+		expect(rec).toMatchObject({ removed: false, reason: "changed" });
+		expect(rec).not.toHaveProperty("branch");
+	}, 60_000);
+
+	it("names no branch when the folder was already gone", async () => {
+		const ws = await create("b5", ALWAYS);
+		rmSync(ws.dir, { recursive: true, force: true });
+		const [rec] = await releaseWorkspace({ ...owner, id: "b5", policy: ALWAYS });
+		expect(rec).toMatchObject({ removed: true, reason: "gone" });
+		expect(rec).not.toHaveProperty("branch");
+	}, 60_000);
+});
+
 describe("guards", () => {
 	const always: WorkspacePolicy = { ...POLICY, retention: { kind: "always-remove" } };
 

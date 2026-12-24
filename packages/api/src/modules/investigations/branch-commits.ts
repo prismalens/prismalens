@@ -3,7 +3,7 @@
 
 /**
  * The commits a thread's branch holds over its base, for the row's commit badge (#1020).
- * `<base>..HEAD` excludes all the base reaches, so a moved or merged-in base never changes it.
+ * Excluding all the base reaches, a moved or merged-in base never changes it.
  */
 import type { RunWorkspace } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
@@ -11,6 +11,7 @@ import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
+import { branchOfDir, gitDirOf } from "./remote-heads.js";
 import { baseEnv } from "./worktree-changes.js";
 
 const git = async (cwd: string, args: string[]): Promise<string> =>
@@ -22,15 +23,22 @@ const git = async (cwd: string, args: string[]): Promise<string> =>
 		})
 	).stdout.trim();
 
-/** The base's upstream when it has one, since a local copy of it goes stale without a pull. */
-async function baseOf(dir: string, from: string): Promise<string | null> {
-	for (const ref of [`${from}@{upstream}`, from]) {
-		const sha = await git(dir, ["rev-parse", "--verify", "-q", ref]).catch(
-			() => "",
-		);
-		if (sha) return sha;
-	}
-	return null;
+/**
+ * The base's tips, remote and local: either may be behind the other. A thread working on the
+ * base branch itself is measured against the remote alone, or it would hold nothing of its own.
+ */
+async function basesOf(dir: string, from: string): Promise<string[]> {
+	const tip = (ref: string) =>
+		git(dir, ["rev-parse", "--verify", "-q", ref]).catch(() => "");
+	const [upstream, origin, local, gitDir] = await Promise.all([
+		tip(`${from}@{upstream}`),
+		tip(`refs/remotes/origin/${from}`),
+		tip(from),
+		gitDirOf(dir),
+	]);
+	const remote = [upstream, origin].filter(Boolean);
+	const onBase = !!gitDir && (await branchOfDir(gitDir)) === from;
+	return onBase && remote.length ? remote : [...remote, local].filter(Boolean);
 }
 
 async function repoCommits(
@@ -38,14 +46,16 @@ async function repoCommits(
 ): Promise<number | null> {
 	if (!repo.from) return null;
 	try {
-		const base = await baseOf(repo.dir, repo.from);
-		if (!base) return null;
+		const bases = await basesOf(repo.dir, repo.from);
+		if (!bases.length) return null;
 		const n = Number(
 			await git(repo.dir, [
 				"rev-list",
 				"--count",
 				"--no-merges",
-				`${base}..HEAD`,
+				"HEAD",
+				"--not",
+				...bases,
 			]),
 		);
 		return Number.isFinite(n) ? n : null;

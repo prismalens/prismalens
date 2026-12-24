@@ -3175,7 +3175,11 @@ export async function settleRun(
 	ports: Partial<
 		Pick<
 			RunPorts,
-			"releaseLease" | "findInvestigation" | "keptWorktrees" | "worktreesKept"
+			| "releaseLease"
+			| "findInvestigation"
+			| "keptWorktrees"
+			| "worktreesKept"
+			| "branchesKept"
 		>
 	>,
 	runId: string,
@@ -3188,6 +3192,9 @@ export async function settleRun(
 		return null;
 	}
 	// Looked at before PrismaLens's own release, which may remove one by its rule.
+	await ports
+		.branchesKept?.(runId)
+		.catch((e) => logger.warn("Could not record the thread's branches", e));
 	await keepWorktrees(ports, runId);
 	const gone = await deletedWorktrees(ports, runId);
 	// Not awaited: Windows' listing can take its full timeout on a loaded machine, and the turn's end waits on this.
