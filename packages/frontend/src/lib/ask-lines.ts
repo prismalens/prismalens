@@ -15,6 +15,18 @@ export function askSubject(ask: PendingAsk): string | null {
 	return p?.command?.trim() || ask.detail?.trim() || p?.input?.trim() || null;
 }
 
+/** An agent often titles an ask with its command in backticks: the command then stands alone. */
+export function titleIsCommand(ask: PendingAsk): boolean {
+	const command = ask.permission?.command?.trim();
+	return (
+		!!command &&
+		ask.title
+			.trim()
+			.replace(/^`([\s\S]*)`$/, "$1")
+			.trim() === command
+	);
+}
+
 /** One line: why this asked, from the thread's mode. */
 export function whyAsked(
 	ask: PendingAsk,

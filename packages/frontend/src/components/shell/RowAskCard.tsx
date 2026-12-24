@@ -16,7 +16,13 @@ import { Status } from "@/components/kit/Status";
 import { AskActionCard } from "@/components/shared/AskActionCard";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
-import { alwaysLine, askSubject, waitedFor, whyAsked } from "@/lib/ask-lines";
+import {
+	alwaysLine,
+	askSubject,
+	titleIsCommand,
+	waitedFor,
+	whyAsked,
+} from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
 import { cn } from "@/lib/utils";
 import { Kbd, type RowAskState } from "./RowAsk";
@@ -125,8 +131,9 @@ export function RowAsk({
 					onDecline={() => state.decline()}
 					testIds={{ approve: "row-ask-approve", decline: "row-ask-decline" }}
 				/>
-			) : (
+			) : titleIsCommand(ask) ? null : (
 				<p
+					data-testid="row-ask-title"
 					className={cn(
 						"text-body font-medium text-text-1 text-pretty",
 						// The question starts where its answers start.

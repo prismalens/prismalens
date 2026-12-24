@@ -42,7 +42,13 @@ import {
 	useAnswerAsk,
 	useAnswerSecret,
 } from "@/lib/api/hooks/use-investigations-orpc";
-import { alwaysLine, askSubject, onceOffered, whyAsked } from "@/lib/ask-lines";
+import {
+	alwaysLine,
+	askSubject,
+	onceOffered,
+	titleIsCommand,
+	whyAsked,
+} from "@/lib/ask-lines";
 import { setAskPicks, useAskPicks } from "@/lib/ask-picks";
 import { askRefusal } from "@/lib/ask-refusal";
 import { formatClock, formatDateTimeUtc } from "@/lib/format-time";
@@ -307,6 +313,28 @@ export function AskDock({
 			</Hint>
 		</span>
 	);
+	// The exact command or path, whole: never an Approve without it (#1101 cat 8 item 2).
+	const what = subject && (
+		<div className="flex w-full min-w-0 items-start gap-2">
+			{reach && (
+				<Mark
+					id="reach"
+					state={reach.state}
+					word={reach.word}
+					className="mt-1.5 h-4 items-center"
+					testId="ask-dock-reach"
+				/>
+			)}
+			<code
+				className="block max-h-36 min-w-0 flex-1 overflow-y-auto rounded-control bg-surface-3 px-2.5 py-1.5 font-mono text-meta whitespace-pre-wrap [overflow-wrap:anywhere] text-text-1"
+				data-testid="ask-dock-subject"
+				{...fact("cause")}
+			>
+				<CommandText text={subject} />
+			</code>
+		</div>
+	);
+	const bare = titleIsCommand(ask);
 	if (hidden)
 		return (
 			<div
@@ -352,48 +380,37 @@ export function AskDock({
 			) : (
 				<>
 					{/* The ask is the box's top line (#1105): its words, then ?, the pager and hide. */}
-					<header className="flex items-start gap-2">
-						<p
-							className="min-w-0 flex-1 pt-0.5 text-body text-text-1"
-							data-testid="ask-dock-title"
-						>
-							{ask.source.kind === "subagent" && (
-								<span className="text-text-3" data-testid="ask-dock-who">
-									{who(ask, agent)} ·{" "}
-								</span>
-							)}
-							{echoes(said, toolTitle(ask.title)) ? (
-								<>
-									<Status kind="question" />
-									<span className="sr-only">: {toolTitle(ask.title)}</span>
-								</>
-							) : (
-								toolTitle(ask.title)
-							)}
+					{bare && ask.source.kind === "subagent" && (
+						<p className="text-meta text-text-3" data-testid="ask-dock-who">
+							{who(ask, agent)}
 						</p>
+					)}
+					<header className="flex items-start gap-2">
+						{bare ? (
+							what
+						) : (
+							<p
+								className="min-w-0 flex-1 pt-0.5 text-body text-text-1"
+								data-testid="ask-dock-title"
+							>
+								{ask.source.kind === "subagent" && (
+									<span className="text-text-3" data-testid="ask-dock-who">
+										{who(ask, agent)} ·{" "}
+									</span>
+								)}
+								{echoes(said, toolTitle(ask.title)) ? (
+									<>
+										<Status kind="question" />
+										<span className="sr-only">: {toolTitle(ask.title)}</span>
+									</>
+								) : (
+									toolTitle(ask.title)
+								)}
+							</p>
+						)}
 						{corner}
 					</header>
-					{subject && (
-						// The exact command or path, whole: never an Approve without it (#1101 cat 8 item 2).
-						<div className="flex items-start gap-2">
-							{reach && (
-								<Mark
-									id="reach"
-									state={reach.state}
-									word={reach.word}
-									className="mt-1.5 h-4 items-center"
-									testId="ask-dock-reach"
-								/>
-							)}
-							<code
-								className="block max-h-36 min-w-0 flex-1 overflow-y-auto rounded-control bg-surface-3 px-2.5 py-1.5 font-mono text-meta whitespace-pre-wrap [overflow-wrap:anywhere] text-text-1"
-								data-testid="ask-dock-subject"
-								{...fact("cause")}
-							>
-								<CommandText text={subject} />
-							</code>
-						</div>
-					)}
+					{!bare && what}
 					{!inert && ask.kind === "permission" && (
 						// Why it asked and what Always keeps, in view, not behind a hover (#1101 cat 8 item 6).
 						<p className="text-meta text-text-3" data-testid="ask-dock-why">
