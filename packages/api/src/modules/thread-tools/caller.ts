@@ -114,12 +114,18 @@ export interface ThreadCaller {
 	send?(args: SendArgs, requestId: string): Promise<Admitted | NotAdmitted>;
 	/** One answer holds this thread's words. Called once per answer, however often `check` ran. */
 	noteRead(threadId: string): Promise<void>;
+	/** Refused without `check`: a thread it may not know of (null), or one it may not stop. */
+	noteDenied?(
+		reason: "not_found" | "above_level",
+		threadId: string | null,
+	): Promise<void>;
 	/** A turn of this thread was stopped at this caller's word. */
 	noteStopped?(threadId: string): Promise<void>;
 	/**
 	 * Runs `act` once for a request id and gives a repeat the first answer; the same id with other
 	 * arguments is refused. `act` binds what it is about to change before it changes it: run again
-	 * after a crash, it gets that back as `bound` and must do only what is left.
+	 * after a crash, it gets that back as `bound` and must do only what is left. From outside,
+	 * an answer given without binding isn't kept: nothing changed, so the request may be made again.
 	 */
 	once(
 		call: OnceCall,

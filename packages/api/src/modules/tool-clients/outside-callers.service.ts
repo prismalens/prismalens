@@ -6,7 +6,6 @@ import { AccessLevelSchema } from "@prismalens/contracts";
 import {
 	type Failure,
 	fail,
-	isFailure,
 	type ToolOutcome,
 } from "@prismalens/integrations/harness";
 import { date } from "../../core/clock.js";
@@ -115,6 +114,15 @@ export class OutsideCallers {
 			start: (args, requestId) => this.admission.start(app, args, requestId),
 			send: (args, requestId) => this.admission.send(app, args, requestId),
 			noteRead: (threadId) => this.note(clientId, "read", threadId),
+			noteDenied: (reason, threadId) =>
+				this.prisma.$transaction((tx) =>
+					record(
+						tx,
+						clientId,
+						{ what: "denied", reason, by: "app", threadId },
+						date(),
+					),
+				),
 			noteStopped: (threadId) => this.note(clientId, "stopped", threadId),
 			once: (call, act) => this.once(app, call, act),
 		};
@@ -203,7 +211,7 @@ export class OutsideCallers {
 			await keep({});
 		}, kept.bound ?? null);
 		// Nothing was about to change, so the same request may be made again.
-		if (isFailure(outcome) && kept.bound === undefined) {
+		if (kept.bound === undefined) {
 			await this.prisma.toolClientRequest.deleteMany({
 				where: { id: row.id },
 			});

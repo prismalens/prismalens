@@ -956,6 +956,7 @@ export class DispatchService
 					getConfig().PRISMALENS_DISPATCH_CONCURRENCY ??
 					DISPATCH_CONCURRENCY_DEFAULT,
 				limits: () => this.dispatchLimits(),
+				mayStart: (job) => this.appMayStart(job),
 				// A claim still races the stream controller's own subscribe, so
 				// attaching the relay here (before the run's first event) stays
 				// correct even though there is no reclaim any more to re-attach for.
@@ -1176,6 +1177,30 @@ export class DispatchService
 		clientId: string,
 		threadId: string,
 	) => Promise<boolean> = async () => false;
+
+	/** Takes back the turns an app that is gone left queued. */
+	takeBackQueued: () => Promise<void> = async () => {};
+
+	/** A turn left queued because taking it back failed never reaches an agent; it is taken back again. */
+	private async appMayStart(job: ClaimedJob): Promise<boolean> {
+		const app = jobApp(job.payload);
+		// The person's own Resume of an app's turn is theirs.
+		if (!app || jobResume(job.payload)?.restart?.by === "operator") return true;
+		const id = job.investigationId;
+		const still = await this.prisma
+			.$transaction((tx) => this.appStillIn(tx, app, id))
+			.catch((e: Error) => {
+				this.logger.warn(
+					`Could not check the app that queued ${id}; it waits: ${e.message}`,
+				);
+				return null;
+			});
+		if (still === false)
+			void this.takeBackQueued().catch((e: Error) =>
+				this.logger.warn(`Could not take back ${id}: ${e.message}`),
+			);
+		return still === true;
+	}
 
 	/** Runs before anything else at boot, before any run can start: a rewind marks what a stop cut off (#1193). */
 	onBoot(hook: () => Promise<void>): void {

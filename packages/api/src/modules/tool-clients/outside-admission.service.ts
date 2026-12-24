@@ -87,6 +87,7 @@ export class OutsideAdmission {
 		private readonly investigations: InvestigationsService,
 	) {
 		this.dispatch.appStillIn = stillIn;
+		this.dispatch.takeBackQueued = () => this.cancelQueued();
 	}
 
 	async start(

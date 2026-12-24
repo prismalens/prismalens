@@ -187,7 +187,11 @@ export class ThreadReading {
 
 	async read(caller: ThreadCaller, input: ReadInput): Promise<ToolOutcome> {
 		const row = await this.facts.find(caller, input.thread);
-		if (isFailure(row)) return row;
+		if (isFailure(row)) {
+			if (row.failure.error === "not_found")
+				await caller.noteDenied?.("not_found", null);
+			return row;
+		}
 		const refused = await caller.check("read", targetOf(row), row.id);
 		if (refused) return refused;
 		const [fact] = await this.facts.of([row]);

@@ -184,6 +184,8 @@ export class ThreadStopping {
 			}
 		} else {
 			const found = await this.facts.findAll(caller, input.threads ?? []);
+			if (found.failures.some((f) => f.failure.error === "not_found"))
+				await caller.noteDenied?.("not_found", null);
 			if (!found.rows.length) return found.failures[0] as Failure;
 			rows = found.rows;
 			for (const f of found.failures)
@@ -242,14 +244,33 @@ export class ThreadStopping {
 		const turns = bound
 			? (JSON.parse(bound) as Record<string, string>)
 			: await this.turns(named.running);
-		if (!bound) await bind?.(JSON.stringify(turns));
 		const asked: ThreadRow[] = [];
 		const done: string[] = [];
+		const refused = new Map<string, string | Failure>();
+		for (const row of named.running) {
+			const why = await this.refusal(caller, row, mine.has(row.id), ctx);
+			if (why) refused.set(row.id, why);
+		}
+		const [only] = refused.values();
+		const all =
+			refused.size > 0 &&
+			refused.size === named.running.length &&
+			lines.every((l) => l.outcome === "refused");
+		// One refusal for everything it named is the answer itself, with its code.
+		if (all && !lines.length && isFailureOfAll(refused, only)) return only;
+		if (!bound && !all) await bind?.(JSON.stringify(turns));
 		for (const row of named.running) {
 			const thread = this.name(caller, row);
-			const why = await this.refusal(caller, row, mine.has(row.id), ctx);
+			const why =
+				refused.get(row.id) ??
+				// Asked again: stopping the threads before it took time.
+				(await this.refusal(caller, row, mine.has(row.id), ctx));
 			if (why) {
-				lines.push({ outcome: "refused", thread, why });
+				lines.push({
+					outcome: "refused",
+					thread,
+					why: typeof why === "string" ? why : why.failure.message,
+				});
 				continue;
 			}
 			// A turn that began after the call was allowed is not the one that was meant.
@@ -296,16 +317,17 @@ export class ThreadStopping {
 		row: ThreadRow,
 		mine: boolean,
 		ctx: Pick<ToolContext, "approved" | "unasked">,
-	): Promise<string | null> {
+	): Promise<string | Failure | null> {
 		if (!mine && ctx.unasked) return "you did not start it";
 		if (
 			!mine &&
 			caller.audience === "outside" &&
 			(await caller.level()) !== "full-access"
-		)
+		) {
+			await caller.noteDenied?.("above_level", row.id);
 			return "you did not start it, so only the user can stop it, at its link";
-		const refused = await caller.check("stop", targetOf(row), row.id);
-		return refused ? refused.failure.message : null;
+		}
+		return caller.check("stop", targetOf(row), row.id);
 	}
 
 	/** The threads still running after a short wait for their turns to end. */
@@ -351,6 +373,19 @@ export class ThreadStopping {
 				]
 			: [];
 	}
+}
+
+/** Whether every thread was refused by the caller's limits, for the one reason. */
+function isFailureOfAll(
+	refused: ReadonlyMap<string, string | Failure>,
+	first: string | Failure | undefined,
+): first is Failure {
+	return (
+		typeof first === "object" &&
+		[...refused.values()].every(
+			(r) => typeof r === "object" && r.failure.error === first.failure.error,
+		)
+	);
 }
 
 function reported(lines: Line[]): string[] {
