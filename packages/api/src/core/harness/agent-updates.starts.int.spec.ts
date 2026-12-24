@@ -4,9 +4,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import { AgentUpdatesService } from "./agent-updates.service.js";
+
+vi.setConfig({ testTimeout: 5_000 }); // slowest test 125 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 let root: string;
 let here: string;
