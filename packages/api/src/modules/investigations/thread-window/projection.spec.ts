@@ -398,4 +398,23 @@ describe("thread-window projection", () => {
 		expect(proj.turns[0].summary.at).toBe("");
 		expect(proj.turns[0].summary.seconds).toBeNull();
 	});
+
+	it("times a turn to its last work, not to the session the next message reopens", () => {
+		const base = { runId: RUN_ID, branchId: "main", path: [] };
+		const said = { kind: "operator_message", ...base, text: "go", mode: "queue", delivered: true } as const;
+		const step = { kind: "agent_step" as const, ...base, text: "Done.", toolCalls: [] };
+		const model = { kind: "session_config", ...base, option: "model", value: "test/model", accepted: true } as const;
+		const events: CanonicalEvent[] = [
+			{ ...said, seq: 0, ts: "2026-07-05T00:00:00Z" },
+			{ ...step, seq: 1, ts: "2026-07-05T00:00:42Z" },
+			{ ...model, seq: 2, ts: "2026-07-05T00:01:17Z" },
+			{ ...said, seq: 3, ts: "2026-07-05T00:01:17Z" },
+			{ ...step, seq: 4, ts: "2026-07-05T00:01:25Z" },
+		];
+		const entries = events.map((e) => lightEntry(makeRow(e.seq), e));
+
+		const proj = buildProjection(0, entries.length, 0, entries, new Map());
+
+		expect(proj.turns.map((t) => t.summary.seconds)).toEqual([42, 8]);
+	});
 });
