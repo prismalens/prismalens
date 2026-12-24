@@ -336,6 +336,8 @@ describe("Next, once the reader has gone elsewhere", () => {
 			expect(q("row-ask-card")).toBeNull();
 			expect(document.activeElement).toBe(field);
 		},
+		// It waits out both the card's arming and the pause before the next ask.
+		10_000,
 	);
 });
 

@@ -3,9 +3,9 @@
 
 import { type Query, useIsFetching } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
-import { Loader } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { frameless } from "@/components/Sidebar";
+import { Ring } from "@/components/shared/Ring";
 import { useNow } from "@/hooks/use-now";
 import { lineAsOf, useStreamStatus } from "@/lib/api/live-refresh";
 import { formatClock } from "@/lib/format-time";
@@ -62,7 +62,7 @@ export function ReconnectLine() {
 				className={cn(OVER, "max-md:top-[calc(var(--header-h)+4rem)]")}
 				data-testid="slow-line"
 			>
-				<Loader aria-hidden className="size-3.5 text-text-3" />
+				<Ring />
 				Slow connection, still loading
 			</div>
 		);

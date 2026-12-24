@@ -327,7 +327,8 @@ function SectionHead({
 				type="button"
 				aria-expanded={open}
 				onClick={onFlip}
-				className="flex min-w-0 flex-1 items-center gap-1 rounded-control pr-2 pl-1.5 text-left font-medium outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
+				// Drawn 20 px high, pressed at 24: the room above it is the section's own gap.
+				className="relative flex min-w-0 flex-1 items-center gap-1 rounded-control pr-2 pl-1.5 text-left after:absolute after:inset-x-0 after:-top-1 after:bottom-0 font-medium outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
 				data-testid={k === "settled" ? "settled-toggle" : `${k}-toggle`}
 			>
 				<ChevronRight
