@@ -8,11 +8,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { Logger } from "@nestjs/common";
+import { armForcedExitOnSecondSignal, restartExitCode } from "@prismalens/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { AgentInstallService } from "../harness/agent-install.service.js";
 import { AdmissionService } from "../lifecycle/admission.service.js";
-import { restartExitCode } from "../lifecycle/restart-exit.js";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import { AboutService } from "./about.service.js";
 import { UpdateRefused, UpdateService } from "./update.service.js";
@@ -885,6 +885,24 @@ describe("UpdateService edges", () => {
 		const cfg = JSON.parse(readFileSync(join(workspace, "state/update/handoff.json"), "utf8"));
 		expect(cfg.mode).toBe(mode);
 		expect(restartExitCode()).toBe(75);
+	});
+
+	it("a shutdown that never ends still exits with the code the service restarts on", async () => {
+		const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+		const disarm = armForcedExitOnSecondSignal(["SIGUSR2"]);
+		try {
+			const { s } = service({ env: { PRISMALENS_SERVICE: "1" } });
+			s.platform = "linux";
+			s.shutdown = () => process.emit("SIGUSR2", "SIGUSR2");
+			await s.install(NEXT, true);
+			expect((await settled(s)).phase).toBe("restarting");
+			expect(exit).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(exit.mock.calls).toEqual([[75]]);
+		} finally {
+			disarm();
+			exit.mockRestore();
+		}
 	});
 
 	it("under systemd, starts the handoff in a unit of its own, which stopping the service doesn't reach", async () => {

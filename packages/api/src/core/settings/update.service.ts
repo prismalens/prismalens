@@ -34,6 +34,7 @@ import {
 	RESTART_EXIT_CODE,
 	readWindowsUnit,
 	releaseNotesFor,
+	requestRestartExit,
 	resolvePort,
 	serviceManagerKind,
 	serviceUnitPath,
@@ -57,7 +58,6 @@ import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import * as clock from "../clock.js";
 import { AgentInstallService } from "../harness/agent-install.service.js";
 import { AdmissionService } from "../lifecycle/admission.service.js";
-import { requestRestartExit } from "../lifecycle/restart-exit.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { AboutService, resolveLogDir } from "./about.service.js";
 import {
