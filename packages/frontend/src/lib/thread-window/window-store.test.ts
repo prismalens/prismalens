@@ -1111,6 +1111,21 @@ describe("an event that arrives while the server's answer is on its way", () => 
 		expect(store.index?.total).toBe(2);
 	});
 
+	it("takes its place in the index by position, and once when it is sent again", () => {
+		const store = opened();
+		for (const seq of [7, 4, 6, 10, 5, 4, 10, 7])
+			store.applyLive(1, row(seq).event);
+		expect(store.index?.entries.map((e) => e[0])).toEqual([
+			"main:4",
+			"main:5",
+			"main:6",
+			"main:7",
+			"main:10",
+		]);
+		// The three it opened with, and five new.
+		expect(store.index?.total).toBe(3 + 5);
+	});
+
 	it("goes when the answer's revision covers it", () => {
 		const store = opened();
 		arrive(store);

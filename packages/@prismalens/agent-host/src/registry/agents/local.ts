@@ -12,6 +12,8 @@ export const local = {
 	acpArgs: () => [],
 	acpEnv: () => ({}),
 	providerKeys: [],
+	// Gemini CLI runs here as a user-set command.
+	loginEnvKeys: ["GEMINI_CLI_HOME"],
 	levels: noMode(),
 	autoReviewer: null,
 	modeNames: {},
