@@ -1238,6 +1238,11 @@ export class DispatchService
 		void this.dispatcher.tick();
 	}
 
+	/** Waits, up to a limit, for the job of a run that already shows as ended; queueing refuses it until then. */
+	waitForFinish(id: string): Promise<void> {
+		return this.store.waitForFinish(id);
+	}
+
 	enqueueThreadJob(
 		data: OpeningJob,
 		tx: Prisma.TransactionClient,
