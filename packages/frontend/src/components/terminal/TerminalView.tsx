@@ -11,7 +11,7 @@ import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
-import { useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { client } from "@/lib/api/orpc-client";
 import { chunkTerminalInput } from "@/lib/terminal/input";
 import { terminalKey } from "@/lib/terminal/key";
@@ -19,6 +19,25 @@ import { terminalStore } from "@/lib/terminal/store";
 
 const FONT_SIZE = 13;
 const FONT_WAIT_MS = 3_000;
+
+const MODIFIERS = new Set([
+	"Alt",
+	"AltGraph",
+	"CapsLock",
+	"Control",
+	"Meta",
+	"Shift",
+]);
+
+/** A key meant for the shell: not a modifier alone, nor an app shortcut. AltGr reads as Ctrl+Alt. */
+const typed = (e: KeyboardEvent): boolean =>
+	!MODIFIERS.has(e.key) && (e.altKey || !(e.ctrlKey || e.metaKey));
+
+/** A staged command's line keeps focus, and a shell the page brought up takes none. */
+function takesFocus(tabId: number): boolean {
+	const { tabs, quiet } = terminalStore.get();
+	return quiet !== tabId && !tabs.find((t) => t.id === tabId)?.draft;
+}
 
 /** Reads the app's tokens so the terminal follows light and dark like every other surface. */
 function themeFromTokens(): {
@@ -84,11 +103,7 @@ export function TerminalView({
 			fitter.fit();
 			term.current = xterm;
 			fit.current = fitter;
-			if (
-				activeNow.current &&
-				!terminalStore.get().tabs.find((t) => t.id === tabId)?.draft
-			)
-				xterm.focus();
+			if (activeNow.current && takesFocus(tabId)) xterm.focus();
 
 			let socket: WebSocket | null = null;
 			let disposed = false;
@@ -119,7 +134,7 @@ export function TerminalView({
 						ticket,
 						cols: String(xterm.cols),
 						rows: String(xterm.rows),
-						...place,
+						...(place && "thread" in place ? { thread: place.thread } : place),
 					});
 					socket = new WebSocket(
 						`${scheme}://${location.host}${TERMINAL_SOCKET_PATH}?${query}`,
@@ -200,9 +215,7 @@ export function TerminalView({
 	useEffect(() => {
 		if (!active) return;
 		fit.current?.fit();
-		// A staged command's line keeps focus; Enter there is what runs it.
-		if (!terminalStore.get().tabs.find((t) => t.id === tabId)?.draft)
-			term.current?.focus();
+		if (takesFocus(tabId)) term.current?.focus();
 	}, [active, tabId]);
 
 	return (
@@ -210,7 +223,13 @@ export function TerminalView({
 			{problem ? (
 				<p className="p-3 text-text-2 text-body">{problem}</p>
 			) : (
-				<div ref={host} className="min-h-0 flex-1 px-2 py-1" />
+				// Read here, not from xterm's onData: that also carries its own replies to the shell.
+				<div
+					ref={host}
+					className="min-h-0 flex-1 px-2 py-1"
+					onKeyDownCapture={(e) => typed(e) && terminalStore.markUsed(tabId)}
+					onPasteCapture={() => terminalStore.markUsed(tabId)}
+				/>
 			)}
 		</div>
 	);
