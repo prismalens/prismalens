@@ -4422,6 +4422,7 @@ describe("OpenCode 2.x holds the permission level", () => {
 			o,
 			state,
 			log: (): string[] => jsonl(log).map((e) => e.at as string),
+			entries: (): { at: string }[] => jsonl(log),
 			/** Each prompt the agent was sent, as its content blocks. */
 			prompts: (): unknown[] => jsonl(join(state, "prompts.jsonl")).map((p) => p.prompt),
 		};
@@ -4507,7 +4508,7 @@ describe("OpenCode 2.x holds the permission level", () => {
 			const events = await drive(t.o);
 			expect(errorsOf(events)).toEqual([]);
 			expect(events.at(-1)?.kind).toBe("branch_done");
-			expect(t.log()).toEqual(["prompt"]);
+			expect(t.log()).toEqual(["initialize", "prompt"]);
 		}, 30_000);
 	});
 
@@ -4591,6 +4592,183 @@ describe("OpenCode 2.x holds the permission level", () => {
 				{ resume: { sessionId: "ses_old", text: "Carry on.", mode: "queue" } },
 			);
 			const events = await drive(t.o);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+	});
+
+	describe("background sub-agents", () => {
+		const NOTE = [{ type: "text", text: "[PrismaLens] Your sub-agents have finished. Go on with their results." }];
+		const child = (status: string, id = "child-1") => ({ child: { id, title: "helper", status } });
+		const childTool = (cmd: string, ask?: boolean) => ({
+			childTool: { child: "child-1", id: "c1", kind: "execute", title: cmd, rawInput: { command: cmd }, ...(ask ? { ask } : {}) },
+		});
+		const look = call({ kind: "read", title: "Read a.txt", rawInput: { path: "a.txt" } });
+		const later = (...steps: unknown[]) => ({ background: [{ delayMs: 500 }, ...steps] });
+		const STARTED = [child("running"), { say: "Started." }];
+		const subagents = (events: CanonicalEvent[]) =>
+			events.flatMap((e) => (e.kind === "subagent" && e.phase !== "step" ? [[e.sessionId, e.phase, e.state]] : []));
+		/** The run's events, with every ask it shows approved. */
+		async function approving(t: ReturnType<typeof two>) {
+			const channel = createAskChannel();
+			const events: CanonicalEvent[] = [];
+			for await (const ev of runInvestigation({ ...t.o, permission: channel.policy })) {
+				events.push(ev);
+				if (ev.kind === "permission_ask")
+					channel.answer(ev.askId, { kind: "permission", decision: "approve" });
+			}
+			return events;
+		}
+
+		it.each([
+			["2.6.7", true],
+			["1.19.6", false],
+		])("on %s asks for child-session updates at initialize: %s", async (version, asked) => {
+			const t = two({ turns: [DONE] }, {}, {}, version);
+			await drive(t.o);
+			expect(t.entries().filter((e) => e.at === "initialize")).toEqual([
+				{ at: "initialize", childUpdates: asked },
+			]);
+		}, 30_000);
+
+		it.each(["", "_"])("reads a child's status from the notification with the prefix '%s'", async (prefix) => {
+			const t = two(
+				{ turns: [[child("running"), child("completed"), { say: "Done." }]] },
+				{ FAKE_CHILD_PREFIX: prefix },
+			);
+			const events = await drive(t.o);
+			expect(subagents(events)).toEqual([
+				["child-1", "started", "running"],
+				["child-1", "state", "completed"],
+			]);
+			expect(events.find((e) => e.kind === "subagent")).toMatchObject({ title: "helper" });
+		}, 30_000);
+
+		it.each([
+			["created", "completed", "completed"],
+			["running", "interrupted", "cancelled"],
+			["running", "failed", "failed"],
+		])("a child %s then %s is started running, then %s", async (first, last, state) => {
+			const t = two({ turns: [[child(first), child(last), { say: "Done." }]] });
+			expect(subagents(await drive(t.o))).toEqual([
+				["child-1", "started", "running"],
+				["child-1", "state", state],
+			]);
+		}, 30_000);
+
+		it("records a child's own call under the child", async () => {
+			const t = two({ turns: [[child("running"), childTool("ls", true), child("completed"), { say: "Done." }]] });
+			const events = await approving(t);
+			expect(
+				events.flatMap((e) => (e.kind === "tool_result" ? [[e.result.toolCallId, e.result.ok, e.path]] : [])),
+			).toEqual([["child-1:c1", true, ["child-1"]]]);
+		}, 30_000);
+
+		it("names the sub-agent as the source of its ask", async () => {
+			const t = two({ turns: [[child("running"), childTool("npm test", true), child("completed"), { say: "Done." }]] });
+			const events = await approving(t);
+			expect(events.flatMap((e) => (e.kind === "permission_ask" ? [e.source] : []))).toEqual([
+				{ kind: "subagent", sessionId: "child-1", title: "helper" },
+			]);
+		}, 30_000);
+
+		it("stays open after end_turn with a child at work, answers its ask, then sends the note once and ends as that turn ends", async () => {
+			const t = two({
+				turns: [
+					[...STARTED, later(childTool("npm test", true), child("completed"))],
+					[{ say: "Summed up." }],
+				],
+			});
+			const events = await approving(t);
+			expect(
+				events.flatMap((e) => (e.kind === "tool_result" ? [[e.result.toolCallId, e.result.ok]] : [])),
+			).toEqual([["child-1:c1", true]]);
+			expect(t.prompts()).toHaveLength(2);
+			expect(t.prompts()[1]).toEqual(NOTE);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+
+		it("sends the note only once no child is at work", async () => {
+			const t = two({
+				turns: [
+					[
+						child("running"),
+						child("running", "child-2"),
+						{ say: "Started." },
+						later(child("completed"), { delayMs: 800 }, child("completed", "child-2")),
+					],
+					[{ say: "Summed up." }],
+				],
+			});
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(2);
+			expect(t.prompts()[1]).toEqual(NOTE);
+			const log = t.log();
+			expect(log.lastIndexOf("prompt")).toBeGreaterThan(log.lastIndexOf("child:completed"));
+			expect(errorsOf(events)).toEqual([]);
+		}, 30_000);
+
+		it("ends the run for a command a child ran without asking after end_turn", async () => {
+			const t = two({ turns: [[...STARTED, later(childTool("npm publish"))]] });
+			const events = await drive(t.o);
+			expect(errorsOf(events)).toEqual([unasked("helper: npm publish", "supervised")]);
+			expect(events.at(-1)?.kind).toBe("error");
+		}, 30_000);
+
+		it.each([
+			["message", [child("running"), { say: "Started." }, child("completed")]],
+			["tool call", [child("running"), { say: "Started." }, look, child("completed")]],
+		])("sends the note when the child ended after the agent's last %s of the turn", async (_case, first) => {
+			const t = two({ turns: [first, [{ say: "Summed up." }]] });
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(2);
+			expect(t.prompts()[1]).toEqual(NOTE);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+
+		it.each([
+			["said", { say: "Used its result." }],
+			["did", look],
+		])("sends no note when the agent %s more after the child ended", async (_case, more) => {
+			const t = two({ turns: [[child("running"), { say: "Started." }, child("completed"), more]] });
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+
+		/** A turn that has answered while its child works on, marked once the fake is past the answer. */
+		const WAITING = [...STARTED, later({ write: { path: "waiting", content: "1" } })];
+		const waitingFor = (cwd: string) =>
+			vi.waitFor(() => expect(existsSync(join(cwd, "waiting"))).toBe(true), { timeout: 8_000 });
+
+		it("ends stopped, promptly, on a person's stop while waiting", async () => {
+			const stop = new AbortController();
+			const t = two({ turns: [WAITING] }, {}, { signal: stop.signal });
+			const run = drive(t.o);
+			await waitingFor(t.o.cwd);
+			const at = Date.now();
+			stop.abort();
+			expect(errorsOf(await run)).toEqual(["investigation cancelled"]);
+			expect(Date.now() - at).toBeLessThan(5_000);
+			expect(t.prompts()).toHaveLength(1);
+		}, 30_000);
+
+		it("starts a Send-now's turn at once while waiting", async () => {
+			const channel = createSteerChannel();
+			const t = two(
+				{ turns: [WAITING, [child("completed"), { say: "On it." }]] },
+				{},
+				{ steer: channel.port },
+			);
+			const run = drive(t.o);
+			await waitingFor(t.o.cwd);
+			channel.send({ text: "Look at the logs instead.", origin: { kind: "person" } }, "now");
+			const events = await run;
+			expect(t.prompts()).toHaveLength(2);
+			expect(JSON.stringify(t.prompts()[1])).toContain("Look at the logs instead.");
 			expect(errorsOf(events)).toEqual([]);
 			expect(events.at(-1)?.kind).toBe("branch_done");
 		}, 30_000);

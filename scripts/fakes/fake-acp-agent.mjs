@@ -561,6 +561,10 @@ function run() {
 	let rpcId = 1;
 	/** The text of the last `call` step's result, for `{{result}}`. */
 	let lastResult = "";
+	/** The client asked for OpenCode 2.x's child-session notifications at initialize. */
+	let childUpdates = false;
+	/** `background` step lists, played once the prompt that held them has been answered. */
+	const afterReply = [];
 	/** A refused ask ended this turn (`FAKE_REFUSAL_ENDS_TURN`). */
 	let refusalEnded = false;
 	/** A cancel arrived during this turn; only `repeat` stops on it. */
@@ -845,6 +849,16 @@ function run() {
 				});
 			}
 			if (step.subagent) await subagent(sessionId, step.subagent, prompt);
+			// A 2.x sub-agent works in the background: these steps run after the turn has answered.
+			if (step.background) afterReply.push(step.background);
+			if (step.child) {
+				openCodeLog({ at: `child:${step.child.status}` });
+				childUpdate(sessionId, step.child, {
+					type: "status",
+					status: step.child.status,
+				});
+			}
+			if (step.childTool) await childTool(sessionId, step.childTool);
 			if (step.elicit) {
 				const answer = clientElicits
 					? await elicit({ mode: "form", sessionId, ...step.elicit })
@@ -971,6 +985,68 @@ function run() {
 			sessionUpdate: "subagent_update",
 			sessionId: sub.id,
 			state: { state: "idle", stopReason: end },
+		});
+	}
+
+	/**
+	 * OpenCode 2.x's `opencode/session/child_update`, sent only to a client that asked for it.
+	 * `FAKE_CHILD_PREFIX` puts the `_` an ACP SDK may add before the method.
+	 * @param {string} rootId
+	 * @param {{ id: string, title?: string }} child
+	 * @param {Record<string, unknown>} body
+	 */
+	function childUpdate(rootId, child, body) {
+		if (!childUpdates) return;
+		send({
+			jsonrpc: "2.0",
+			method: `${process.env.FAKE_CHILD_PREFIX ?? ""}opencode/session/child_update`,
+			params: {
+				rootSessionId: rootId,
+				childSessionId: child.id,
+				parentSessionId: rootId,
+				depth: 1,
+				title: child.title ?? "helper",
+				...body,
+			},
+		});
+	}
+
+	/**
+	 * A sub-agent's call as 2.x reports it: child updates under `<child>:<id>`, and an ask, when
+	 * `ask` is set, on the root session naming the child.
+	 * @param {string} rootId
+	 * @param {{ child: string, id: string, kind?: string, title: string, rawInput?: unknown, ask?: boolean }} t
+	 */
+	async function childTool(rootId, t) {
+		const child = { id: t.child, title: "helper" };
+		const call = {
+			toolCallId: `${t.child}:${t.id}`,
+			title: `helper: ${t.title}`,
+			kind: t.kind ?? "execute",
+			rawInput: t.rawInput ?? {},
+		};
+		const update = (/** @type {Record<string, unknown>} */ u) =>
+			childUpdate(rootId, child, { type: "update", update: u });
+		update({ sessionUpdate: "tool_call", ...call, status: "pending" });
+		let allowed = true;
+		if (t.ask) {
+			const answer = await askPermission({
+				sessionId: rootId,
+				toolCall: {
+					...call,
+					_meta: { "opencode/child-session": { id: t.child } },
+				},
+				options: [
+					{ optionId: "allow", name: "Allow", kind: "allow_once" },
+					{ optionId: "reject", name: "Reject", kind: "reject_once" },
+				],
+			});
+			allowed = answer.outcome?.optionId === "allow";
+		}
+		update({
+			sessionUpdate: "tool_call_update",
+			toolCallId: call.toolCallId,
+			status: allowed ? "completed" : "failed",
 		});
 	}
 
@@ -1283,6 +1359,12 @@ function run() {
 			send({ jsonrpc: "2.0", id: msg.id, result });
 		switch (msg.method) {
 			case "initialize":
+				childUpdates = !!(
+					/** @type {{ clientCapabilities?: { _meta?: Record<string, unknown> } }} */ (
+						msg.params ?? {}
+					).clientCapabilities?._meta?.["opencode/child-session-updates"]
+				);
+				openCodeLog({ at: "initialize", childUpdates });
 				clientSubagents =
 					/** @type {{ clientCapabilities?: { subagents?: unknown } }} */ (
 						msg.params ?? {}
@@ -1611,7 +1693,10 @@ function run() {
 					send({ jsonrpc: "2.0", id: msg.id, error: answer.error });
 					return;
 				}
-				return reply(answer);
+				reply(answer);
+				for (const steps of afterReply.splice(0))
+					void play(sessionId, steps, prompt);
+				return;
 			}
 			case "session/cancel": {
 				const target = String(msg.params?.sessionId ?? "");
