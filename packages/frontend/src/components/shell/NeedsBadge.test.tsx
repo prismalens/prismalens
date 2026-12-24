@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import type { ThreadListModel } from "@/lib/thread-list";
 import { threadList } from "@/lib/thread-list";
+import { waitForUi } from "@/test/wait-for-ui";
 import { NeedsBadge, NeedsBadgePart } from "./NeedsBadge";
 import { NeedsList } from "./NeedsList";
 
@@ -184,13 +185,7 @@ describe("the Needs you list groups threads by what they need", () => {
 			document.querySelector<HTMLButtonElement>(
 				'[data-testid="row-ask-card"] [data-testid="row-ask-approve"]',
 			);
-		await vi.waitUntil(
-			async () => {
-				await act(async () => {});
-				return approve() !== null;
-			},
-			{ timeout: 4_000 },
-		);
+		await waitForUi(() => expect(approve()).not.toBeNull());
 		// A press that lands as the card appears is dropped (RowAskPop's ARM_MS).
 		await act(async () => {
 			await new Promise((r) => setTimeout(r, 450));
@@ -383,7 +378,7 @@ describe("the Needs you badge (#1247 D25)", () => {
 		await act(async () => {
 			await fresh.NeedsBadgePart.preload(true);
 		});
-		await vi.waitFor(() =>
+		await waitForUi(() =>
 			expect(
 				document.querySelector(
 					'[data-testid="needs-popover"][data-state="open"]',

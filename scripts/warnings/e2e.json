@@ -37,7 +37,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[(oRPC\\] oRPC Error: |ExceptionsHandler\\] )Invalid `prisma\\.composerDraft\\.create\\(\\)` invocation: Operation has timed out$",
+			"match": "^pino: \\[(oRPC\\] oRPC Error: [A-Z]+ (/\\S*|\\(no path\\)): |ExceptionsHandler\\] )Invalid `prisma\\.composerDraft\\.create\\(\\)` invocation: Operation has timed out$",
 			"why": "SQLite write contention under a parallel run: a composer draft save timed out, and the user's request failed (composer-keys, shard 1/8)",
 			"ref": "#1392"
 		},
@@ -47,7 +47,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[(oRPC\\] oRPC Error: |ExceptionsHandler\\] )Invalid `prisma\\.threadRead\\.upsert\\(\\)` invocation: Foreign key constraint violated on the foreign key$",
+			"match": "^pino: \\[(oRPC\\] oRPC Error: [A-Z]+ (/\\S*|\\(no path\\)): |ExceptionsHandler\\] )Invalid `prisma\\.threadRead\\.upsert\\(\\)` invocation: Foreign key constraint violated on the foreign key$",
 			"why": "a page still open across a workspace reset marks a removed thread read, and the request fails instead of being ignored (first-use, reset 1/2)",
 			"ref": "#1392"
 		},

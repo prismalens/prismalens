@@ -283,7 +283,7 @@ describe("the one composer (#1020)", () => {
 
 	it("a refused message keeps its words and files under the reason, and Send again sends them", async () => {
 		const why =
-			"PrismaLens can't tell whether Claude from before the restart has stopped. Send again to go ahead.";
+			"PrismaLens can't tell whether Claude from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. Send again to go ahead.";
 		const onSend = vi
 			.fn(async (_env: SendEnvelope, _now: boolean): Promise<"sent"> => "sent")
 			.mockRejectedValueOnce(new Error(why));
@@ -304,6 +304,9 @@ describe("the one composer (#1020)", () => {
 
 		await act(async () => (q("composer-send") as HTMLButtonElement).click());
 		expect(onSend).toHaveBeenCalledTimes(2);
+		const first = onSend.mock.calls[0]?.[0];
+		expect(first?.text.trim()).toBe("carry on");
+		expect(first?.attachments.map((a) => a.name)).toEqual(["sent.log"]);
 		expect(onSend.mock.calls[1]).toEqual(onSend.mock.calls[0]);
 		expect(q("composer-refusal")).toBeNull();
 		expect(getText(box).trim()).toBe("");

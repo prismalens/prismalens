@@ -478,7 +478,8 @@ describe("Counts on a group", () => {
 				createdAt: at(10 + i),
 				lastActivityAt: at(10 + i),
 				lastVisitedAt: SEEN,
-				updatedAt: STAMP,
+				// Newer than the question's, so a feed that reads the 500 newest rows misses it.
+				updatedAt: at(10 + i),
 				groupId: g,
 			})),
 		});
@@ -543,5 +544,48 @@ describe("Starting a thread in a group", () => {
 		const again = await start({ attemptId, groupId: target });
 		expect([again.investigationId, again.groupId]).toEqual([first.investigationId, moved]);
 		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: first.investigationId } })).groupId).toBe(moved);
+	});
+});
+
+describe("A thread continued from a sub-agent", () => {
+	/** A grouped thread's record of one finished sub-agent. */
+	async function subagentIn(id: string, sessionId: string) {
+		const prisma = await pl.prisma();
+		const events = [
+			{ kind: "subagent", sessionId, phase: "started", title: "Helper", task: "Find the cause", state: "running" },
+			{ kind: "subagent", sessionId, phase: "state", state: "completed" },
+		];
+		await prisma.investigationEvent.createMany({
+			data: events.map((e, seq) => ({
+				investigationId: id,
+				seq,
+				branchId: "run",
+				createdAt: at(1),
+				event: JSON.stringify({ runId: id, branchId: "run", label: null, seq, ts: at(1).toISOString(), path: [], ...e }),
+			})),
+		});
+		await prisma.subagentSession.create({
+			data: { investigationId: id, sessionId, title: "Helper", task: "Find the cause", state: "completed", endedAt: at(1) },
+		});
+	}
+
+	it("Joins no group and stands above the hand-placed ungrouped threads, leaves the source's group as it was, and can be dragged into it", async () => {
+		const g = await group("Has the source");
+		const t = await seed(g, [["A", 10, 1, { harness: "claude-code" }], ["B", 9, 2], ["C", 8, 3]]);
+		await seed(null, [["Placed by hand", 20, 1]]);
+		await subagentIn(t.A!, "helper-1");
+		const before = await rowsOf(t);
+
+		const { investigationId: id } = await pl.api<{ investigationId: string }>(`/threads/${t.A}/subagents/helper-1/continue`, { method: "POST" });
+
+		const opened = { Helper: id };
+		expect((await rowsOf(opened)).map((r) => [r.parentId, r.groupId, r.listPosition, r.pinPosition])).toEqual([[t.A, null, null, null]]);
+		const ungrouped = await order("none");
+		expect(ungrouped.filter((title) => title === "Helper" || title === "Placed by hand")).toEqual(["Helper", "Placed by hand"]);
+		expect(await order(g)).toEqual(["A", "B", "C"]);
+		expect(await rowsOf(t)).toEqual(before);
+
+		await pl.api<ThreadOrderResponse>("/thread-groups/assign", { method: "POST", body: { threadIds: [id], groupId: g, beforeId: t.B } });
+		expect(await order(g)).toEqual(["A", "Helper", "B", "C"]);
 	});
 });

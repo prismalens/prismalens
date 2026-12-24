@@ -501,6 +501,29 @@ describe("PullRequestsService (#1024 decision 2)", () => {
 		);
 	});
 
+	it("leads the row with the newest PR still open, and lists every open one before the finished", async () => {
+		const { svc, db } = setup();
+		const states = ["open", "closed", "draft", "merged", "merged", "merged", "merged", "merged"];
+		for (const [i, state] of states.entries())
+			await db.pullRequest.create({
+				data: {
+					investigationId: RUN,
+					repositoryId: "repo-cli",
+					host: "github",
+					repo: "cli/cli",
+					url: `https://github.com/cli/cli/pull/${201 + i}`,
+					number: 201 + i,
+					state,
+					source: "agent",
+					headSha: SHA,
+					createdAt: new Date(Date.UTC(2026, 10, 1, 0, i)),
+				},
+			});
+		const glyph = (await svc.rowGlyphs([RUN])).get(RUN);
+		expect([glyph?.number, glyph?.tone, glyph?.count]).toEqual([203, "draft", 8]);
+		expect(glyph?.stack?.map((p) => p.number)).toEqual([203, 201, 208, 207, 206, 205]);
+	});
+
 	it("returns a kept checkLog without calling the host, refuses unknown runId, maps commit status, and stores read logs in detail.checkLogs", async () => {
 		const { svc, db, host } = setup({
 			routes: {

@@ -2163,7 +2163,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		vi.mocked(service.previousGone).mockRestore();
 
 		await expect(service.resumeInterrupted(row.id, "turn-1")).rejects.toThrow(
-			new FollowUpRefused("PrismaLens can't tell whether OpenCode from before the restart has stopped. Resume again to go ahead."),
+			new FollowUpRefused("PrismaLens can't tell whether OpenCode from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. Resume again to go ahead."),
 		);
 		expect(await read(row.id)).toMatchObject({ status: "failed" });
 	});
@@ -2194,12 +2194,14 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			return { row, service };
 		}
 		type Cut = Awaited<ReturnType<typeof cut>>;
+		const press = (service: Cut["service"], id: string) =>
+			service.resumeInvestigation(id, fromPerson("go on"), "queue", "chat", [], {}, undefined, { pressed: true });
 		const WAYS = [
 			["Resume", "Resume again to go ahead.", ({ row, service }: Cut) => service.resumeInterrupted(row.id, "turn-1")],
-			["a message", "Send again to go ahead.", ({ row, service }: Cut) => service.resumeInvestigation(row.id, fromPerson("go on"), "queue")],
+			["a message", "Send again to go ahead.", ({ row, service }: Cut) => press(service, row.id)],
 		] as const;
 		const doubt = (then: string) =>
-			new FollowUpRefused(`PrismaLens can't tell whether OpenCode from before the restart has stopped. ${then}`);
+			new FollowUpRefused(`PrismaLens can't tell whether OpenCode from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. ${then}`);
 
 		describe.each(WAYS)("%s", (_way, then, go) => {
 			it.each(["missing", "damaged"] as const)("goes through at once when the PC restarted, with a %s record", async (record) => {
@@ -2235,22 +2237,31 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 
 			it("is refused every time while the recorded agent is alive", async () => {
 				const t = await cut("alive", "boot-1");
-				for (const ms of [0, 2_000, 60_000]) {
-					at(ms);
-					await expect(go(t)).rejects.toThrow(/^OpenCode from before the restart may still be running\./);
-				}
+				const refused = /^OpenCode from before the restart may still be running\./;
+				await expect(go(t)).rejects.toThrow(refused);
+				at(2_000);
+				await expect(go(t)).rejects.toThrow(refused);
+				at(60_000);
+				await expect(go(t)).rejects.toThrow(refused);
 				expect((await read(t.row.id)).status).toBe("failed");
 			});
 		});
 
-		it("PrismaLens's own message never goes ahead, and doesn't answer for the person", async () => {
+		it.each([
+			["PrismaLens's own message", fromSystem("wake")],
+			["the person's words sent on without a press", fromPerson("the secrets are here")],
+		])("%s never goes ahead, and doesn't answer for the person", async (_what, said) => {
 			const t = await cut("missing", "boot-1");
-			for (const ms of [0, 2_000]) {
-				at(ms);
-				await expect(t.service.resumeInvestigation(t.row.id, fromSystem("wake"), "queue")).rejects.toThrow(doubt("Send again to go ahead."));
-			}
+			const send = () => t.service.resumeInvestigation(t.row.id, said, "queue");
+			await expect(send()).rejects.toThrow(doubt("Send again to go ahead."));
+			at(2_000);
+			await expect(send()).rejects.toThrow(doubt("Send again to go ahead."));
 			at(4_000);
-			await expect(t.service.resumeInvestigation(t.row.id, fromPerson("go on"), "queue")).rejects.toThrow(doubt("Send again to go ahead."));
+			await expect(press(t.service, t.row.id)).rejects.toThrow(doubt("Send again to go ahead."));
+			at(6_000);
+			await expect(send()).rejects.toThrow(doubt("Send again to go ahead."));
+			await press(t.service, t.row.id);
+			expect((await read(t.row.id)).status).toBe("pending");
 		});
 	});
 

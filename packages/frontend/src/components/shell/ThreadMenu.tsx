@@ -32,7 +32,6 @@ import { copyPending, copyText } from "@/lib/clipboard";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
 import { PROJECT_SETTINGS_ANCHOR } from "@/lib/project-source";
-import { tellSaveError } from "@/lib/save-errors";
 import { senderName } from "@/lib/sender";
 import { settleEndsLine } from "@/lib/settle-holds";
 import { threadLink } from "@/lib/thread-rows";
@@ -118,6 +117,19 @@ export async function allEvents(id: string): Promise<CanonicalEvent[]> {
 	return out;
 }
 
+/** A notice's one button. */
+const noticeButton = (label: string, testId: string, onClick: () => void) =>
+	(
+		<Button
+			size="sm"
+			variant="secondary"
+			onClick={onClick}
+			data-testid={testId}
+		>
+			{label}
+		</Button>
+	) as never;
+
 /** Why "Rename automatically" kept the title, by the server's outcome. */
 const NAME_AGAIN_WHY: Record<string, string> = {
 	off: "Thread titles are off in Settings, Models.",
@@ -175,6 +187,19 @@ export function useThreadCtx(
 		onDone?.();
 		fn();
 	};
+	const unarchive = (): Promise<unknown> =>
+		archive(false).catch((e: unknown) => {
+			const failed = toast({
+				title: "Still archived",
+				description: getErrorMessage(e),
+				variant: "destructive",
+				action: noticeButton("Try again", "archive-undo-again", () => {
+					failed.dismiss();
+					userMovedThreads([thread.id]);
+					void unarchive();
+				}),
+			});
+		});
 	const doArchive = () => {
 		const on = !thread.archivedAt;
 		userMovedThreads([thread.id]);
@@ -184,25 +209,14 @@ export function useThreadCtx(
 		const said = on
 			? toast({
 					title: "Thread archived",
-					action: (
-						<Button
-							size="sm"
-							variant="secondary"
-							onClick={() => {
-								archivedNow.set(thread.id, false);
-								// Its return is the reader's move too, so a list held still takes it back at once.
-								userMovedThreads([thread.id]);
-								said?.dismiss();
-								void sent.then(
-									() => archive(false).catch(tellSaveError),
-									() => {},
-								);
-							}}
-							data-testid="archive-undo"
-						>
-							Undo
-						</Button>
-					) as never,
+					action: noticeButton("Undo", "archive-undo", () => {
+						archivedNow.set(thread.id, false);
+						// Its return is the reader's move too, so a list held still takes it back at once.
+						userMovedThreads([thread.id]);
+						said?.dismiss();
+						// The archive itself failing is said below; there is then nothing to undo.
+						void sent.then(unarchive, () => {});
+					}),
 				})
 			: null;
 		sent

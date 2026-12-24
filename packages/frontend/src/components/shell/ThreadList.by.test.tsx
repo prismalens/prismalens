@@ -10,7 +10,7 @@ import {
 	RouterProvider,
 } from "@tanstack/react-router";
 import { act } from "react";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { ThreadList } from "./ThreadList";

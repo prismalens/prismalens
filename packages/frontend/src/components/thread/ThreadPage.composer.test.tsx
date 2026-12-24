@@ -1122,10 +1122,10 @@ describe("the thread page's opening message", () => {
 	}
 
 	/** The thread "Continue as thread" makes: a person's fork, opening on the source thread's words. */
-	function openContinued() {
+	function openContinued(name = "Fix the retries") {
 		panelState.startedBy = {
 			id: source,
-			title: "Fix the retries",
+			title: name,
 			link: `/threads/${source}`,
 			state: "idle",
 			unread: 0,
@@ -1136,7 +1136,7 @@ describe("the thread page's opening message", () => {
 			origin: {
 				kind: "thread",
 				id: source,
-				name: "Fix the retries",
+				name,
 				link: `/threads/${source}`,
 			},
 		} as CanonicalEvent);
@@ -1170,6 +1170,14 @@ describe("the thread page's opening message", () => {
 
 	it("does not offer Edit on a thread continued from a sub-agent", async () => {
 		const row = await openContinued();
+		expect(await menuEdit(row)).toBeNull();
+	});
+
+	it('links a source thread titled "You" by that name and does not offer Edit', async () => {
+		const row = await openContinued("You");
+		const starter = row.querySelector('[data-testid="transcript-starter"]');
+		expect(starter?.textContent).toBe("You");
+		expect(starter?.getAttribute("href")).toBe(`/threads/${source}`);
 		expect(await menuEdit(row)).toBeNull();
 	});
 
@@ -1213,15 +1221,34 @@ describe("the thread page when reading its thread fails", () => {
 	afterEach(() => Object.assign(invState, { error: null }));
 
 	it("keeps the conversation when a later read can't reach the server", async () => {
+		h.realTranscript = true;
+		invState.events = [said(1, "Why is checkout slow?")];
+		await render();
+		expect(q("transcript")?.textContent).toContain("Why is checkout slow?");
 		Object.assign(invState, {
 			error: new Error("Unable to connect to API server"),
 		});
 		await render();
-		expect(q("transcript")).not.toBeNull();
+		expect(q("transcript")?.textContent).toContain("Why is checkout slow?");
 		expect(container.textContent).not.toContain(
 			"Unable to connect to API server",
 		);
 	});
+
+	it.each([401, 403])(
+		"takes the conversation away when the server refuses this device (%s)",
+		async (status) => {
+			await render();
+			expect(q("transcript")).not.toBeNull();
+			Object.assign(invState, {
+				error: Object.assign(new Error("Pair this device again"), { status }),
+			});
+			await render();
+			expect(q("transcript")).toBeNull();
+			expect(q("composer-input")).toBeNull();
+			expect(container.textContent).toContain("Pair this device again");
+		},
+	);
 
 	it("says the thread is gone once the server answers that it is", async () => {
 		Object.assign(invState, {

@@ -328,6 +328,8 @@ test.describe("#1020 — thread list and Home", () => {
 			}),
 		]);
 		await page.goto("/new");
+		// The message box takes focus as it loads, which closes any tip already open.
+		await expect(page.getByTestId("composer-input")).toBeFocused();
 		const wrap = page
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row-wrap");
@@ -747,6 +749,25 @@ test.describe("#1020 — thread list and Home", () => {
 			expect(
 				await card.evaluate((el) => el.scrollHeight - el.clientHeight),
 			).toBe(0);
+		});
+
+		test("g6. offline is said once, in the header, and nothing covers the page", async ({
+			page,
+			context,
+		}) => {
+			await page.goto("/new");
+			await expect(page.getByTestId("composer-input")).toBeVisible();
+			await context.setOffline(true);
+			const word = page.getByTestId("phone-connection");
+			await expect(word).toHaveText("This device is offline");
+			const line = page.getByTestId("reconnect-line");
+			await expect(line).toHaveText(/^Connection lost, retrying\./);
+			expect((await line.boundingBox())?.width).toBe(1);
+			await word.tap();
+			await expect(page.getByTestId("phone-connection-why")).toHaveText(
+				"Reconnects when it's back online.",
+			);
+			await context.setOffline(false);
 		});
 
 		test("g4. the menu's count of what needs a look opens that thread and closes the menu", async ({

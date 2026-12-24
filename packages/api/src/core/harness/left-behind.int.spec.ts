@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { Logger } from "@nestjs/common";
 import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -102,6 +103,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.restoreAllMocks();
 	setRunWorkspaceSource(null);
 	setMirrorLocations(null);
 	restoreHome();
@@ -267,25 +269,92 @@ describe("commits a worktree leaves behind, in the person's own repository", () 
 		expect(reachable(work, sha)).toBe(true);
 	});
 
-	it.each([
-		{ record: "is missing", restart: false },
-		{ record: "was deleted and started again", restart: true },
-	])("keeps the folder when git's record of where it stood $record", async ({ restart }) => {
+	/** A worktree that left the commit `sha`, with git's record of where it stood deleted. */
+	async function withoutRecord() {
 		const { ws, start } = await detached();
 		const sha = commit(ws, "mine");
 		git(["checkout", "-q", start], ws);
 		const log = headLog(ws);
 		expect(readFileSync(log, "utf8")).toContain(sha);
 		rmSync(log);
-		if (restart) {
-			git(["checkout", "-q", "--detach", "next"], ws);
-			git(["checkout", "-q", "--detach", start], ws);
-			expect(readFileSync(log, "utf8")).not.toContain(sha);
-		}
+		return { ws, start, sha, log };
+	}
+
+	it("keeps the folder when git's record of where it stood is missing", async () => {
+		const { ws } = await withoutRecord();
 
 		await releaseWorktreesIn(ws, undefined, "keep-work");
 
 		expect(existsSync(ws)).toBe(true);
+	});
+
+	it("keeps the folder when git's record of where it stood was deleted and started again", async () => {
+		const { ws, start, sha, log } = await withoutRecord();
+		git(["checkout", "-q", "--detach", "next"], ws);
+		git(["checkout", "-q", "--detach", start], ws);
+		expect(readFileSync(log, "utf8")).not.toContain(sha);
+
+		await releaseWorktreesIn(ws, undefined, "keep-work");
+
+		expect(existsSync(ws)).toBe(true);
+	});
+
+	/** A worktree that made a commit and left it, and whose own entry for it in git's record has expired since. */
+	async function expired(leave: (ws: string, start: string) => void) {
+		const { ws, start } = await detached();
+		const sha = commit(ws, "mine");
+		leave(ws, start);
+		git(["reflog", "delete", "HEAD@{1}"], ws);
+		expect(git(["log", "-g", "--format=%H", "HEAD", "--"], ws)).not.toContain(sha);
+		return { ws, sha };
+	}
+
+	describe.each(["files", "reftable"])("in a repository that keeps its refs as %s", (format) => {
+		beforeEach(() => {
+			rmSync(work, { recursive: true, force: true });
+			git(["init", "-q", "-b", "main", `--ref-format=${format}`, work], tmp);
+			commit(work, "init");
+		});
+
+		it("keeps the folder when only the entry that left a commit still names it", async () => {
+			const { ws, sha } = await expired((dir, start) => git(["checkout", "-q", start], dir));
+
+			await releaseWorktreesIn(ws, undefined, "keep-work");
+
+			expect(existsSync(ws)).toBe(true);
+			expect(git(["cat-file", "-t", sha], ws)).toBe("commit");
+		});
+
+		it("removes the folder when the commit whose entry expired is on a branch", async () => {
+			const { ws, sha } = await expired((dir, start) => {
+				git(["branch", "saved"], dir);
+				git(["checkout", "-q", start], dir);
+			});
+
+			await releaseWorktreesIn(ws, undefined, "keep-work");
+
+			expect(existsSync(ws)).toBe(false);
+			expect(reachable(work, sha)).toBe(true);
+		});
+
+		it("removes an unchanged folder", async () => {
+			const { ws } = await detached();
+
+			await releaseWorktreesIn(ws, undefined, "keep-work");
+
+			expect(existsSync(ws)).toBe(false);
+		});
+	});
+
+	it("removes the folder when the commit whose entry expired was amended", async () => {
+		const { ws } = await expired((dir) => {
+			git(["commit", "-q", "--amend", "-m", "better"], dir);
+			git(["branch", "saved"], dir);
+		});
+
+		await releaseWorktreesIn(ws, undefined, "keep-work");
+
+		expect(existsSync(ws)).toBe(false);
 	});
 
 	it("keeps a deleted thread's worktree that left a commit nowhere else", async () => {
@@ -346,13 +415,14 @@ describe("work held only by a copy PrismaLens cloned", () => {
 		},
 	];
 	const sweeps = [
-		{ when: "no project uses it", sweep: unused, still: undefined },
-		{ when: "the folder setting moved", sweep: moved, still: true },
+		{ when: "no project uses it", sweep: unused, still: undefined, copy: "unused copy" },
+		{ when: "the folder setting moved", sweep: moved, still: true, copy: "old copy" },
 	];
 
 	it.each(works.flatMap((w) => sweeps.map((s) => ({ ...w, ...s }))))(
 		"keeps the copy with $work when $when",
-		async ({ make, sweep, still }) => {
+		async ({ make, sweep, still, copy }) => {
+			const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 			const ws = await cloned();
 			const sha = make(ws);
 			await releaseWorktreesIn(ws, undefined, "keep-work");
@@ -361,10 +431,14 @@ describe("work held only by a copy PrismaLens cloned", () => {
 			expect(await sweep()).toEqual(still && [join(tmp, "app", "repos")]);
 
 			expect(git(["cat-file", "-t", sha], mirror())).toBe("commit");
+			expect(warn.mock.calls).toEqual([
+				[`Kept the ${copy} ${mirror()}: it holds a stash or commits its remote does not have`],
+			]);
 		},
 	);
 
-	it.each(sweeps)("keeps a copy git cannot read when $when", async ({ sweep }) => {
+	it.each(sweeps)("keeps a copy git cannot read when $when", async ({ sweep, copy }) => {
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 		const ws = await cloned();
 		await releaseWorktreesIn(ws, undefined, "keep-work");
 		writeFileSync(join(mirror(), "packed-refs"), "not a ref list\n");
@@ -373,6 +447,8 @@ describe("work held only by a copy PrismaLens cloned", () => {
 		await sweep();
 
 		expect(existsSync(join(mirror(), "HEAD"))).toBe(true);
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(warn.mock.calls[0]?.[0]).toContain(`Could not clear the ${copy} ${mirror()}: `);
 	});
 
 	it.each(sweeps)(

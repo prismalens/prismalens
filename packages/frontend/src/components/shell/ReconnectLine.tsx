@@ -8,8 +8,8 @@ import { useEffect, useRef } from "react";
 import { frameless } from "@/components/Sidebar";
 import { useNow } from "@/hooks/use-now";
 import { lineAsOf, useStreamStatus } from "@/lib/api/live-refresh";
-import { connectionWord } from "@/lib/connection-word";
 import { formatClock } from "@/lib/format-time";
+import { cn } from "@/lib/utils";
 
 const SLOW_MS = 3_000;
 /** Over the page: nothing under it moves when it comes or goes, or loses a press. */
@@ -56,21 +56,25 @@ export function ReconnectLine() {
 	if (!shown) return null;
 	if (asOf === null)
 		return (
-			<div role="status" className={OVER} data-testid="slow-line">
+			<div
+				role="status"
+				// Under a phone's thread title, not over it.
+				className={cn(OVER, "max-md:top-[calc(var(--header-h)+4rem)]")}
+				data-testid="slow-line"
+			>
 				<Loader aria-hidden className="size-3.5 text-text-3" />
 				Slow connection, still loading
 			</div>
 		);
 	return (
-		<div role="status" className={OVER} data-testid="reconnect-line">
+		// A phone's header already shows the word, and this would cover the title: there it is only read out.
+		<div
+			role="status"
+			className={cn(OVER, "max-md:sr-only")}
+			data-testid="reconnect-line"
+		>
 			<span aria-hidden className="h-3 w-[3px] shrink-0 rounded-full bg-warn" />
-			<span className="max-md:hidden">
-				Connection lost, retrying. What you see is as of {formatClock(asOf)}.
-			</span>
-			{/* The phone header says the word; this line says why (#1101 category 5). */}
-			<span className="truncate md:hidden" data-testid="reconnect-line-why">
-				{now !== null && connectionWord(status, now, navigator.onLine).reason}
-			</span>
+			Connection lost, retrying. What you see is as of {formatClock(asOf)}.
 		</div>
 	);
 }

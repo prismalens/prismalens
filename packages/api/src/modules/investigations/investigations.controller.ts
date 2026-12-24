@@ -801,8 +801,6 @@ export class InvestigationsController {
 					const messageContext = await this.references.compose(input, {
 						threadId: investigation.id,
 					});
-					// Only a message with quotes or references passes one on.
-					const withContext = messageContext ? [messageContext] : [];
 					// A thread never moves between the user's checkout and a worktree (#1024).
 					if (input.workIn) {
 						const borrowed = (
@@ -843,10 +841,8 @@ export class InvestigationsController {
 										? { accessLevel: input.accessLevel }
 										: {}),
 								},
-								// The message context keeps its place; the cold-session choice follows it.
-								...((chosen.length
-									? [messageContext, ...chosen]
-									: withContext) as [typeof messageContext?, FollowUpSession?]),
+								messageContext ?? undefined,
+								{ ...chosen, pressed: true },
 							)
 							.catch((e: unknown) => {
 								if (e instanceof FollowUpRefused)
@@ -878,6 +874,8 @@ export class InvestigationsController {
 						);
 						if (refusal) throw new ORPCError("CONFLICT", { message: refusal });
 					}
+					// Only a message with quotes or references passes one on.
+					const withContext = messageContext ? [messageContext] : [];
 					// The kind rides with every send, retries included: the turn that receives it checks it.
 					const messageId = randomUUID();
 					let state = this.dispatchService.sendMessage(
@@ -1143,16 +1141,16 @@ export class InvestigationsController {
 	private async followUpSession(
 		investigation: Investigation,
 		input: { compact?: boolean; fresh?: boolean },
-	): Promise<[] | [FollowUpSession]> {
-		if (input.fresh) return [{ fresh: true }];
-		if (!input.compact) return [];
+	): Promise<FollowUpSession> {
+		if (input.fresh) return { fresh: true };
+		if (!input.compact) return {};
 		const command = compactCommandOf(registryFacts(investigation.harness));
 		if (!command)
 			throw new ORPCError("CONFLICT", {
 				message:
 					"This agent has no compact command; send as is or start fresh.",
 			});
-		return [{ compact: { command } }];
+		return { compact: { command } };
 	}
 
 	private async withSession(id: string) {

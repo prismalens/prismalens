@@ -1041,7 +1041,7 @@ async function runFollowUp(
 			investigationId: id,
 			runId: id,
 			workspace: JSON.stringify(toRunWorkspace(workspace)),
-			resume: { note: workspace.note },
+			resume: { note: workspace.note, first: !inv.workspace },
 			chat: true,
 		});
 		delivered = base.delivered;
@@ -2128,7 +2128,7 @@ async function logAllBorrowed(
 	return seq;
 }
 
-/** `asked` is a turn's own end, where Always remove takes the folder with its work; no other end does. */
+/** `asked` is a turn's own end, where Always remove takes a changed workspace too; no other end does. */
 async function clearRunWorkspace(runId: string, asked = false): Promise<void> {
 	const runDir = runDirFor(runId);
 	for (const dir of [

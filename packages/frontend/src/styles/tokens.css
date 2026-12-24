@@ -244,6 +244,7 @@
 	--live: oklch(0.46 0.11 195);
 	--ok: oklch(0.44 0.14 160);
 	--warn: oklch(0.47 0.15 75);
+	--warn-icon: oklch(0.62 0.16 62);
 	--info: oklch(0.47 0.14 250);
 	--done: oklch(0.47 0.17 305);
 	--neutral: oklch(0.47 0.004 235);
@@ -310,6 +311,7 @@
 	--live: oklch(0.78 0.12 195);
 	--ok: oklch(0.76 0.14 160);
 	--warn: oklch(0.8 0.14 80);
+	--warn-icon: var(--warn);
 	--info: oklch(0.76 0.12 250);
 	--done: oklch(0.76 0.14 305);
 	--neutral: oklch(0.74 0.004 235);

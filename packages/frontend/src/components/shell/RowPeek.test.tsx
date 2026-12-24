@@ -94,7 +94,31 @@ describe("Peek, the card a row opens", () => {
 				(p) => p.textContent,
 			),
 		).toEqual(["#412fix: retry the payment"]);
-		expect(text("peek-agent")).toBe("opus · 1 merged");
+		expect(text("peek-agent")).toBe("opus · 1 merged · 1 more PR");
+	});
+
+	it("lists every open PR and the branch, and tells closed ones from merged", async () => {
+		const stack = [
+			{ number: 9, tone: "failing" as const, title: "fix: nine" },
+			{ number: 7, tone: "draft" as const, title: "fix: seven" },
+			{ number: 8, tone: "closed" as const, title: "fix: eight" },
+			{ number: 6, tone: "merged" as const, title: "fix: six" },
+		];
+		await draw(
+			node(
+				thread({
+					model: "opus",
+					branch: "fix/retry",
+					pr: { number: 9, tone: "failing", count: 4, stack },
+				}),
+			),
+		);
+		expect(
+			[...host.querySelectorAll('[data-testid="peek-pr"]')].map(
+				(p) => p.textContent,
+			),
+		).toEqual(["#9Failing", "#7Draft"]);
+		expect(text("peek-agent")).toBe("opus · fix/retry · 1 merged · 1 closed");
 	});
 
 	it("says why a failed thread stopped, and says it once", async () => {

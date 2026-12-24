@@ -80,6 +80,7 @@ function mirrorsUnder(root: string): string[] {
 
 export async function sweepUnusedMirrors(
 	referenced: () => Promise<ReadonlySet<string>>,
+	signal?: AbortSignal,
 ): Promise<void> {
 	const root = defaultMirrorRoot();
 	if (registering || mirrorRoot() !== root) return;
@@ -89,20 +90,22 @@ export async function sweepUnusedMirrors(
 	const keep = await referenced();
 	if (epoch !== registrationEpoch || mirrorRoot() !== root) return;
 	for (const mirror of mirrors) {
+		if (signal?.aborted) return;
 		if (keep.has(mirror)) continue;
 		try {
 			const admin = join(mirror, "worktrees");
 			const inUse = () => existsSync(admin) && readdirSync(admin).length > 0;
 			if (inUse()) continue;
-			if (await mirrorHoldsWork(mirror)) {
+			if (await mirrorHoldsWork(mirror, signal)) {
 				logger.warn(`Kept the unused copy ${mirror}: ${HOLDS_WORK}`);
 				continue;
 			}
 			// A project or a worktree may have taken it up while git was asked.
-			if (epoch !== registrationEpoch) return;
+			if (signal?.aborted || epoch !== registrationEpoch) return;
 			if (inUse()) continue;
 			rmSync(mirror, { recursive: true, force: true, maxRetries: 3 });
 		} catch (error) {
+			if (signal?.aborted) return;
 			logger.warn(`Could not clear the unused copy ${mirror}: ${error}`);
 		}
 	}
@@ -110,9 +113,10 @@ export async function sweepUnusedMirrors(
 
 /**
  * Deletes each copy in a folder no longer the setting once no worktree hangs off it.
- * Answers the past folders still holding a copy; the caller keeps remembering those.
+ * Answers the past folders still holding a copy; the caller keeps remembering those, and all of
+ * them when `signal` stopped it part way.
  */
-export async function sweepOldMirrors(): Promise<string[]> {
+export async function sweepOldMirrors(signal?: AbortSignal): Promise<string[]> {
 	const now = mirrorRoot();
 	const still: string[] = [];
 	for (const root of past) {
@@ -121,6 +125,7 @@ export async function sweepOldMirrors(): Promise<string[]> {
 		// The current folder may sit inside an old one; its copies are live, never swept.
 		const live = (m: string) => m === now || m.startsWith(now + sep);
 		for (const mirror of mirrorsUnder(root).filter((m) => !live(m))) {
+			if (signal?.aborted) return [...past];
 			try {
 				// Drops entries whose worktree folder is gone; a live run's is locked and stays.
 				await spawnGit(["worktree", "prune"], {
@@ -134,13 +139,16 @@ export async function sweepOldMirrors(): Promise<string[]> {
 					left = true;
 					continue;
 				}
-				if ((await mirrorHoldsWork(mirror)) || inUse()) {
+				const holds = await mirrorHoldsWork(mirror, signal);
+				if (signal?.aborted) return [...past];
+				if (holds || inUse()) {
 					left = true;
 					logger.warn(`Kept the old copy ${mirror}: ${HOLDS_WORK}`);
 					continue;
 				}
 				rmSync(mirror, { recursive: true, force: true, maxRetries: 3 });
 			} catch (e) {
+				if (signal?.aborted) return [...past];
 				left = true;
 				logger.warn(
 					`Could not clear the old copy ${mirror}: ${(e as Error).message}`,

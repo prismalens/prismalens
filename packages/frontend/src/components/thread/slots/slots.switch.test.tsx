@@ -199,7 +199,7 @@ describe("Switch model on a usage limit", () => {
 		try {
 			await act(async () => root.render(<Page />));
 			const why =
-				"PrismaLens can't tell whether Claude Code from before the restart has stopped. Send again to go ahead.";
+				"PrismaLens can't tell whether Claude Code from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. Send again to go ahead.";
 			send.mockRejectedValueOnce(new Error(why));
 			const trigger = container.querySelector<HTMLElement>(
 				'[data-testid="limit-dock-switch"]',

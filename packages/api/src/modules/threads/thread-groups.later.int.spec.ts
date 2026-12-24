@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, rmdirSync } from "node:fs";
+import { join } from "node:path";
 import type {
 	LiveChange,
 	SettleGroupResponse,
@@ -12,9 +15,11 @@ import type {
 	UnsettleGroupResponse,
 } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { clearReceipt, recordLeftovers, stampOf, writeReceipt } from "../../infrastructure/dispatch/harness-receipt.js";
+import { runDirFor } from "../../infrastructure/dispatch/investigation-run.js";
 import { AttentionService } from "../attention/attention.service.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
@@ -235,41 +240,142 @@ describe("A group settle and a later settle or reply", () => {
 });
 
 describe("Processes a finished run left behind", () => {
-	/** The one place a teardown ends what a run left running, replaced so no real process is touched. */
-	async function watchEndings() {
-		const lifecycle = pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!;
-		const ended = vi.spyOn(lifecycle, "endProcesses").mockResolvedValue(0);
-		return { lifecycle, ended };
-	}
 	const later = () => new Date(Date.now() + 60 * 60_000);
+	const teardown = () => pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!.teardownDue(later());
+	const children: ChildProcess[] = [];
+	const alive = (child: ChildProcess) => child.exitCode === null && child.signalCode === null;
+	const died = (child: ChildProcess) => eventually(async () => alive(child), (a) => !a, "the process to end", 10_000);
+
+	afterEach(() => {
+		for (const child of children.splice(0)) child.kill("SIGKILL");
+	});
+
+	/** The thread's run folder, with a home that only a released workspace loses. */
+	function runFolder(id: string) {
+		const home = join(runDirFor(id), "home");
+		mkdirSync(home, { recursive: true });
+		return { dir: runDirFor(id), home };
+	}
+
+	/** A real process, recorded the way a run records what outlives its agent. */
+	async function leaveRunning(id: string): Promise<ChildProcess> {
+		const { dir } = runFolder(id);
+		const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+			stdio: "ignore",
+			windowsHide: true,
+			// Its own group on POSIX, as an agent has; the record is read from that group.
+			detached: process.platform !== "win32",
+		});
+		children.push(child);
+		const pid = child.pid as number;
+		writeReceipt(dir, pid, undefined, stampOf(pid));
+		await recordLeftovers(dir);
+		clearReceipt(dir);
+		if (!existsSync(join(dir, "harness.left"))) throw new Error("the running process was not recorded");
+		return child;
+	}
 
 	it("A single settle's due teardown ends the thread's processes, and a thread reopened inside the window has none ended", async () => {
 		const t = await seed(null, [["Stays settled", 40], ["Reopened", 30]]);
 		await settleOne(t["Stays settled"]!, true);
 		await settleOne(t.Reopened!, true);
+		const ends = await leaveRunning(t["Stays settled"]!);
+		const stays = await leaveRunning(t.Reopened!);
 		await settleOne(t.Reopened!, false);
-		const { lifecycle, ended } = await watchEndings();
-		try {
-			await lifecycle.teardownDue(later());
-			expect(ended.mock.calls.filter(([ids]) => ids.some((i) => Object.values(t).includes(i)))).toEqual([[[t["Stays settled"]]]]);
-		} finally {
-			ended.mockRestore();
-		}
+
+		await teardown();
+
+		await died(ends);
+		expect(alive(stays)).toBe(true);
 	});
 
 	it("A group settle's due teardown ends the processes of each thread it settled, and not those of one reopened inside the window", async () => {
 		const g = await group("Leftovers");
 		const t = await seed(g, [["A", 40], ["B", 30], ["Reopened", 20]]);
+		const [a, b, stays] = [await leaveRunning(t.A!), await leaveRunning(t.B!), await leaveRunning(t.Reopened!)];
 		await settleGroup(g);
 		await settleOne(t.Reopened!, false);
-		const { lifecycle, ended } = await watchEndings();
+
+		await teardown();
+
+		await Promise.all([died(a), died(b)]);
+		expect(alive(stays)).toBe(true);
+	});
+
+	it("A teardown that cannot end the processes keeps its deadline and the workspace, and the next pass finishes it", async () => {
+		const g = await group("Cannot end");
+		const t = await seed(g, [["A", 40]]);
+		const { dir, home } = runFolder(t.A!);
+		// A folder where the record belongs can be neither read nor removed as a file.
+		mkdirSync(join(dir, "harness.left"));
+		const { undoUntil } = await settleGroup(g);
+
+		const { logger } = pl.resolve<ThreadLifecycleService>(ThreadLifecycleService) as unknown as { logger: { warn(line: string): void } };
+		const warned = vi.spyOn(logger, "warn").mockImplementation(() => {});
 		try {
-			await lifecycle.teardownDue(later());
-			const calls = ended.mock.calls.flatMap(([ids]) => ids).filter((i) => Object.values(t).includes(i));
-			expect(sorted(calls)).toEqual(sorted([t.A!, t.B!]));
+			await teardown();
+			expect(warned.mock.calls.map(([line]) => line.split(" failed: ")[0])).toEqual([`Teardown of ${t.A}`]);
 		} finally {
-			ended.mockRestore();
+			warned.mockRestore();
 		}
+		expect([(await row(t.A!)).teardownAt?.toISOString(), existsSync(home)]).toEqual([undoUntil, true]);
+
+		rmdirSync(join(dir, "harness.left"));
+		await teardown();
+		expect([(await row(t.A!)).teardownAt, existsSync(home)]).toEqual([null, false]);
+	});
+
+	it("A thread reopened while the teardown is ending its processes keeps its workspace", async () => {
+		const prisma = await pl.prisma();
+		const g = await group("Reopened late");
+		const t = await seed(g, [["A", 40]]);
+		const { dir, home } = runFolder(t.A!);
+		await settleGroup(g);
+		await prisma.cronJob.create({
+			data: { investigationId: t.A!, name: "nightly", schedule: "0 0 1 1 *", prompt: "p", recurring: true, nextAt: new Date("2099-01-01T00:00:00.000Z") },
+		});
+		// The teardown waits for a record still being written, here until `release`.
+		let release = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		writeReceipt(dir, process.pid);
+		const recorded = recordLeftovers(dir, {
+			platform: "win32",
+			list: () => held.then(() => []),
+			groupAlive: () => false,
+			kill: () => {},
+			sleep: async () => {},
+			identity: () => ({ host: "test", boot: null }),
+			startOf: () => null,
+		});
+		clearReceipt(dir);
+
+		const pass = teardown();
+		// Its jobs end just before its processes, so the pass is at or before the wait here.
+		await eventually(() => prisma.cronJob.count({ where: { investigationId: t.A! } }), (n) => n === 0, "the teardown to end the thread's job", 10_000);
+		await settleOne(t.A!, false);
+		release();
+		await Promise.all([pass, recorded]);
+
+		expect([(await row(t.A!)).settledAt, existsSync(home)]).toEqual([null, true]);
+	});
+});
+
+describe("An Undo of a single settle that names its thread twice", () => {
+	it("Is refused and changes nothing, and the same Undo naming it once then works", async () => {
+		const t = await seed(null, [["Twice", 40]]);
+		const { previous } = await settleOne(t.Twice!, true);
+		const before = await row(t.Twice!);
+		const undo = (restore: SettleResponse["previous"]) =>
+			pl.fetchAs("POST", `/threads/${t.Twice}/settle`, { settled: false, restore });
+
+		const refused = await undo([...previous, ...previous]);
+		expect([refused.status, ((await refused.json()) as { message: string }).message]).toEqual([400, "Undo names the same thread twice"]);
+		expect(await row(t.Twice!)).toEqual(before);
+
+		expect((await undo(previous)).status).toBe(200);
+		expect((await row(t.Twice!)).settledAt).toBeNull();
 	});
 });
 

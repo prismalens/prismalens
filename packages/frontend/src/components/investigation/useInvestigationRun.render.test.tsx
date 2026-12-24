@@ -202,7 +202,7 @@ describe("useInvestigationRun: sending a message", () => {
 		h.status = "running";
 		await act(async () => root.render(<Capture />));
 		const why =
-			"PrismaLens can't tell whether Claude from before the restart has stopped. Send again to go ahead.";
+			"PrismaLens can't tell whether Claude from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. Send again to go ahead.";
 		let refused: unknown;
 		h.send.mockRejectedValueOnce(
 			new ORPCError("CONFLICT", { status: 409, message: why }),

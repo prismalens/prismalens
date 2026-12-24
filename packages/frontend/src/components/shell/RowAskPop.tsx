@@ -2,7 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { X } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useRef } from "react";
+import {
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { fact } from "@/components/kit/fact";
 import { StatusMark } from "@/components/shell/ThreadStatus";
@@ -11,28 +17,39 @@ import type { RowAskEntry, RowAskState } from "./RowAsk";
 import { RowAsk } from "./RowAskCard";
 import { RowCard } from "./RowCard";
 import { rowTitle } from "./ThreadStatus";
+import { useAskKeys } from "./use-row-pop";
 
-/** A press that lands as the card appears was meant for what was there before. */
+/** A press or a key that lands as an ask appears was meant for what was there before. */
 const ARM_MS = 400;
-function Armed({ children }: { children: ReactNode }) {
+function Armed({
+	ask,
+	sheet = false,
+	children,
+}: {
+	ask: RowAskState;
+	/** A phone's sheet opens by a tap of its own, so its taps count at once. */
+	sheet?: boolean;
+	children: ReactNode;
+}) {
 	const box = useRef<HTMLDivElement>(null);
+	const [armed, setArmed] = useState<string>();
+	const id = ask.ask?.askId;
+	const ready = armed !== undefined && armed === id;
+	useAskKeys(ready, ask);
+	useEffect(() => {
+		const timer = setTimeout(() => setArmed(id), ARM_MS);
+		return () => clearTimeout(timer);
+	}, [id]);
 	useEffect(() => {
 		const el = box.current;
-		if (!el) return;
+		if (!el || ready || sheet) return;
 		const drop = (e: Event) => {
 			e.stopPropagation();
 			e.preventDefault();
 		};
 		el.addEventListener("click", drop, true);
-		const armed = setTimeout(
-			() => el.removeEventListener("click", drop, true),
-			ARM_MS,
-		);
-		return () => {
-			clearTimeout(armed);
-			el.removeEventListener("click", drop, true);
-		};
-	}, []);
+		return () => el.removeEventListener("click", drop, true);
+	}, [ready, sheet]);
 	return <div ref={box}>{children}</div>;
 }
 
@@ -96,7 +113,7 @@ export function RowAskPop({
 				role="dialog"
 				aria-label="Waiting ask"
 				data-testid="row-ask-card"
-				className="floating pointer-events-auto fixed inset-x-2 bottom-2 z-50 max-h-[70dvh] overflow-y-auto rounded-pool p-3"
+				className="floating pointer-events-auto fixed inset-x-2 bottom-2 z-50 max-h-[70dvh] overflow-y-auto rounded-pool p-3 [--glass:var(--surface-2)]"
 			>
 				<button
 					type="button"
@@ -106,7 +123,9 @@ export function RowAskPop({
 				>
 					<X aria-hidden className="size-4" />
 				</button>
-				{body}
+				<Armed ask={ask} sheet>
+					{body}
+				</Armed>
 			</div>,
 			// A popover is a dialog too, but its place on screen would hold the sheet inside it.
 			anchor.current?.closest("[role=dialog]:not([data-float])") ??
@@ -121,7 +140,7 @@ export function RowAskPop({
 			onClose={onClose}
 			hold={hold}
 		>
-			<Armed>{body}</Armed>
+			<Armed ask={ask}>{body}</Armed>
 		</RowCard>
 	);
 }

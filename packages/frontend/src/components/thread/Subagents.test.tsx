@@ -3,11 +3,6 @@
 // Copyright 2026 Sumit Patel
 
 import type { CanonicalEvent } from "@prismalens/contracts";
-import {
-	createRootRoute,
-	createRouter,
-	RouterContextProvider,
-} from "@tanstack/react-router";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RunSubagentPanel } from "@/components/run/RunSubagentPanel";
@@ -41,6 +36,10 @@ const api: ApiMap = {
 	"runWorkspaces.listForRun": { workspaces: [], canEdit: false },
 	"runWorkspaces.open": {},
 };
+vi.mock("@tanstack/react-router", async (original) => ({
+	...(await original<typeof import("@tanstack/react-router")>()),
+	useNavigate: () => vi.fn(),
+}));
 // The pane's steps render through the thread's own transcript; here, its prose is enough.
 vi.mock("@/components/investigation/Transcript", () => ({
 	Transcript: ({ items }: { items: TranscriptItem[] }) => (
@@ -103,13 +102,9 @@ const q = (id: string) => container.querySelector(`[data-testid="${id}"]`);
 const all = (id: string) =>
 	Array.from(container.querySelectorAll(`[data-testid="${id}"]`));
 
-const router = createRouter({ routeTree: createRootRoute() });
 async function render(node: ReactNode) {
-	const routed = (
-		<RouterContextProvider router={router}>{node}</RouterContextProvider>
-	);
-	if (app) await app.rerender(routed);
-	else app = await renderWithApp(routed, { api });
+	if (app) await app.rerender(node);
+	else app = await renderWithApp(node, { api });
 	container = app.container;
 	await act(async () => new Promise((r) => setTimeout(r, 10)));
 }

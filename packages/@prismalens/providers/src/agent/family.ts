@@ -191,12 +191,21 @@ export interface AgentFacts {
 	compactTakesFocus: boolean;
 	/** A larger context window taken as a suffix on the model id; absent, the agent offers one window. */
 	modelWindow?: { alias: string; base: string; large: string };
-	/** A multi-provider agent whose CLI lists the providers it holds a login for; `keyless` providers run with none. */
-	providerAuth?: { args: readonly string[]; keyless: readonly string[] };
+	/**
+	 * A multi-provider agent whose CLI lists the providers it holds a login for; `keyless` providers run
+	 * with none. `from`: the arguments a later major takes to answer without the person's running service.
+	 */
+	providerAuth?: {
+		args: readonly string[];
+		from?: { major: number; args: readonly string[] };
+		keyless: readonly string[];
+	};
 	/** With no model over ACP, the agent runs a model it chooses itself, so there is no list to wait for. */
 	picksOwnModel?: true;
 	/** The user sets its command and arguments in Settings; no binary is looked up. */
 	commandSetByUser?: true;
+	/** Its row gained `loginEnvKeys` after release, so a stop saved before holds no login folder. */
+	loginEnvKeysAddedLater?: true;
 	legacy?: { successor: string; scheduleNotice: string };
 	/** The file its own default permission is read from, as a Settings line names it. */
 	settingsFile?: string;

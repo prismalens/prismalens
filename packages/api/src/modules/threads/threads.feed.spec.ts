@@ -396,6 +396,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 				lastActivityAt: true,
 				updatedAt: true,
 				teardownAt: true,
+				settleActionId: true,
 			},
 		});
 		for (const id of ids)
@@ -420,7 +421,8 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 				updatedAt: stamp,
 			},
 		});
-		expect(prisma.investigation.updateMany).toHaveBeenCalledTimes(1);
+		const written = prisma.investigation.updateMany.mock.calls.map(([args]) => args.where.id);
+		expect(written.filter((id) => id !== ids[0])).toEqual([]);
 		lifecycle.block.mockResolvedValue([]);
 		await expect(service().settle(uuid(), true)).rejects.toMatchObject({
 			code: "NOT_FOUND",

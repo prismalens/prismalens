@@ -141,7 +141,7 @@ async function failNextTransaction() {
 }
 
 describe("Settle finished", () => {
-	it("Settles the done and stopped threads of a group and its nested group in one write with one deadline, and leaves every other thread with its one reason and no change", async () => {
+	it("Settles the done and stopped threads of a group and its nested group with one deadline, and leaves every other thread with its one reason and no change", async () => {
 		const g = await group("Settling");
 		const n = await group("Nested", g);
 		const prisma = await pl.prisma();
