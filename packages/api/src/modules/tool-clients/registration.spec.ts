@@ -54,6 +54,14 @@ describe("registrationOf", () => {
 	});
 
 	it.each([
+		["Claude Code (prismalens-threads)", "Claude Code"],
+		["Claude Code (work)", "Claude Code (work)"],
+		["(prismalens-threads) Claude Code", "(prismalens-threads) Claude Code"],
+	])("names an app that calls itself %j %j", (client_name, name) => {
+		expect(registrationOf({ client_name, redirect_uris: [GOOD] })?.client_name).toBe(name);
+	});
+
+	it.each([
 		["no loopback address", { client_name: "x", redirect_uris: ["https://example.com/cb"] }],
 		["no address", { client_name: "x", redirect_uris: [] }],
 		["no list", { client_name: "x" }],
