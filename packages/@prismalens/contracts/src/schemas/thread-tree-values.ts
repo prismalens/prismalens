@@ -29,6 +29,19 @@ export function withoutStartedByLine(text: string): string {
 	return line ? rest.slice(line.length).replace(/^\n+/, "") : text;
 }
 
+/** A finished thread's report ends with this agent-only line; a reader has the thread's link in the row. */
+export function readWholeLine(link: string): string {
+	return `Read the whole thread with pl_thread_read: ${link}`;
+}
+
+/** A thread's words without that line, once for each report they hold. */
+export function withoutReadWholeLine(text: string): string {
+	return text.replace(
+		/\n\nRead the whole thread with pl_thread_read: \/threads\/\S+(?=\n|$)/g,
+		"",
+	);
+}
+
 /** A sent message reached a running thread now (steer) or at its next pause, reopened an idle one, or waits for it to run. */
 export const THREAD_MESSAGE_OUTCOMES = [
 	"next_pause",

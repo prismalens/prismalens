@@ -189,6 +189,34 @@ describe("ThreadMessageCard (#1101 cat 10)", () => {
 		expect(container.querySelector('[data-testid="message-held"]')).toBeNull();
 	});
 
+	it("shows a report's own words, without the line that points its agent at the whole thread", async () => {
+		await act(async () => {
+			root.render(
+				<ThreadMessageCard
+					event={
+						{
+							kind: "thread_message",
+							runId: WORKER,
+							direction: "received",
+							peerId: ROOT,
+							peerLink: `/threads/${ROOT}`,
+							peerTitle: "Checkout 502s",
+							mode: "queue",
+							text: `Tests pass.\n\nRead the whole thread with pl_thread_read: /threads/${ROOT}`,
+							ts: "2026-11-12T04:05:00Z",
+						} as never
+					}
+				/>,
+			);
+		});
+		const card = container.querySelector('[data-testid="tree-message"]');
+		expect(card?.querySelector("p.text-body")?.textContent).toBe("Tests pass.");
+		// One line needs no Show all.
+		expect(
+			container.querySelector('[data-testid="tree-message-expand"]'),
+		).toBeNull();
+	});
+
 	// The held mark became the pair cap's notice under the message (fix: transcript text, #1101 cat 10).
 	it("shows the pair cap's notice under a held message, and names an old event's peer by its role", async () => {
 		await act(async () => {

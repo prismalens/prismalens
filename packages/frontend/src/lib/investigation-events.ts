@@ -27,6 +27,7 @@ import {
 	HARNESS_DATA_NOTE,
 	INTERRUPT_CAUSES,
 	interruptedAt,
+	isOwnStop,
 	outcomeOf,
 	plToolName,
 	rowKey,
@@ -35,6 +36,7 @@ import {
 	systemWritten,
 	timesTurn,
 	withEditedText,
+	withoutReadWholeLine,
 } from "@prismalens/contracts";
 import { defineClosed } from "@prismalens/registry";
 import { replaceEqualDeep } from "@tanstack/react-query";
@@ -1746,7 +1748,11 @@ export function deriveTranscript(
 					break;
 				}
 				// PrismaLens's own stop: its marker says when and the dock says why, so the agent has no end here.
-				if (cutThisTurn && event.message.includes(NOT_RESUMED)) break;
+				if (
+					cutThisTurn &&
+					(isOwnStop(event.message) || event.message.includes(NOT_RESUMED))
+				)
+					break;
 				// A message's own end on a thread whose standing it does not change (#673 w59, #804 OBJ-028).
 				if (!first || run?.kind === "chat" || isStopMessage(event.message)) {
 					items.push({
@@ -2244,7 +2250,7 @@ export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
 		messageId: m.messageId,
 		...(m.origin.kind === "person" ? {} : { from: nameOf(m.origin) }),
 		...(m.can.includes("edit") ? {} : { app: true }),
-		text: m.label ?? m.text,
+		text: m.label ?? withoutReadWholeLine(m.text),
 		attachments: m.attachments,
 		why: m.why.text,
 		canSendNow: m.can.includes("send_now"),
@@ -2278,7 +2284,7 @@ export function queuedMessages(
 			messageId: q.messageId,
 			...(authorOf(q) === "you" ? {} : { from: senderName(q) }),
 			...(authorOf(q) === "app" ? { app: true } : {}),
-			text: q.text,
+			text: withoutReadWholeLine(q.text),
 			attachments: q.attachments ?? [],
 		})),
 		...unmatchedPending(events, pending)

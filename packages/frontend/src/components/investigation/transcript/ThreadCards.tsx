@@ -5,10 +5,11 @@
  * Threads that start and message threads, as a transcript shows them (#1101 cat 9, 10):
  * a "Started thread X" row, and one card per message that names its peer as a link.
  */
-import type {
-	CanonicalEvent,
-	ThreadLink as Linked,
-	ThreadMessageOutcome,
+import {
+	type CanonicalEvent,
+	type ThreadLink as Linked,
+	type ThreadMessageOutcome,
+	withoutReadWholeLine,
 } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
@@ -141,7 +142,7 @@ export function ThreadMessageCard({ event }: { event: Ev<"thread_message"> }) {
 	const Icon = sent ? ArrowUpRight : ArrowDownLeft;
 	const peerId = idOf(event.peerLink, event.peerId);
 	const peerName = event.peerTitle ?? event.peerRole ?? "a thread";
-	const body = event.text;
+	const body = withoutReadWholeLine(event.text);
 	const long = body.length > CLAMP_CHARS || body.includes("\n");
 	const held = event.held === true;
 	return (

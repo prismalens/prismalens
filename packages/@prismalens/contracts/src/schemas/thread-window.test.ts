@@ -392,6 +392,22 @@ describe("indexEntryOf for provider stops (#1101 categories 14 and 17)", () => {
 		expect(indexEntryOf(continued)?.[3]).toBe("Interrupted by agent exit");
 	});
 
+	it("gives the end PrismaLens writes for its own stop no rail entry, whether or not it says why", () => {
+		const end = (message: string) => indexEntryOf({ kind: "error", ...base, message } as CanonicalEvent);
+		expect(end("PrismaLens stopped before the follow-up finished.")).toBeNull();
+		expect(end("PrismaLens stopped before the follow-up finished. Not resumed: it ended long ago.")).toBeNull();
+	});
+
+	it("quotes another thread's report without the line that points its agent at the whole thread", () => {
+		const report = {
+			kind: "thread_message",
+			...base,
+			direction: "received",
+			text: "Tests pass.\n\nRead the whole thread with pl_thread_read: /threads/t-1",
+		} as unknown as CanonicalEvent;
+		expect(indexEntryOf(report)?.[3]).toBe("Tests pass.");
+	});
+
 	it("marks an interrupted run as a restart, and a classified error by its stop", () => {
 		expect(
 			mark({ kind: "run_interrupted", ...base, reason: "restart" } as CanonicalEvent),
