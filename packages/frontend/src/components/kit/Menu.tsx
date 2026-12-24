@@ -10,6 +10,7 @@ import {
 	type ReactNode,
 	type RefObject,
 	Suspense,
+	type TouchEvent,
 	useEffect,
 	useLayoutEffect,
 	useRef,
@@ -220,6 +221,7 @@ export function useContextTrigger(nativeOnLinks = false) {
 	const native = useRef(false);
 	const fromKeys = useRef(0);
 	const press = useRef<number | null>(null);
+	const held = useRef(false);
 	const unpress = () => {
 		if (press.current === null) return;
 		window.clearTimeout(press.current);
@@ -228,6 +230,7 @@ export function useContextTrigger(nativeOnLinks = false) {
 	const handlers = {
 		[MENU_ATTR]: "",
 		onPointerDown: (e: PointerEvent<HTMLElement>) => {
+			held.current = false;
 			if (e.button === 2) {
 				const link =
 					nativeOnLinks && (e.target as Element).closest?.("a[href]") !== null;
@@ -237,6 +240,7 @@ export function useContextTrigger(nativeOnLinks = false) {
 				const point = { x: e.clientX, y: e.clientY };
 				press.current = window.setTimeout(() => {
 					press.current = null;
+					held.current = true;
 					setAt(point);
 				}, 700);
 			}
@@ -244,6 +248,10 @@ export function useContextTrigger(nativeOnLinks = false) {
 		onPointerMove: unpress,
 		onPointerUp: unpress,
 		onPointerCancel: unpress,
+		// Lifting the finger that opened the menu is no press on what lies under it.
+		onTouchEnd: (e: TouchEvent<HTMLElement>) => {
+			if (held.current) e.preventDefault();
+		},
 		onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
 			if (e.defaultPrevented || !isMenuKey(e)) return;
 			e.preventDefault();

@@ -38,7 +38,10 @@ describe("owner and operate checks", () => {
 	});
 
 	it("threads.start refuses a view-only device FORBIDDEN before the service is called", async () => {
-		const threads = { start: vi.fn(async () => ({ id: "t1" })) };
+		const threads = {
+			start: vi.fn(async () => ({ id: "t1" })),
+			groupIdOf: vi.fn(async () => null),
+		};
 		const controller = new ThreadsController(
 			threads as never,
 			{} as never,
@@ -71,6 +74,44 @@ describe("owner and operate checks", () => {
 			context: { request: req([READ_SCOPE, OPERATE_SCOPE]) },
 		});
 		expect(threads.start).toHaveBeenCalledTimes(1);
+	});
+
+	it("threads.continueSubagent refuses a view-only device FORBIDDEN before the service is called, and passes an operate device's ids to it", async () => {
+		const menu = {
+			continueSubagent: vi.fn(async () => ({ investigationId: "t2" })),
+		};
+		const controller = new ThreadsController(
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			undefined,
+			menu as never,
+		);
+		const route = controller.routes().continueSubagent;
+		// biome-ignore lint/suspicious/noExplicitAny: invoke procedure handler directly
+		const handler = (route as any)["~orpc"].handler;
+		const input = { id: "inv-1", sessionId: "s1" };
+
+		expect(() =>
+			handler({ input, context: { request: req([READ_SCOPE]) } }),
+		).toThrowError(
+			expect.objectContaining({
+				code: "FORBIDDEN",
+				message: VIEW_ONLY,
+			}),
+		);
+		expect(menu.continueSubagent).not.toHaveBeenCalled();
+
+		await handler({
+			input,
+			context: { request: req([READ_SCOPE, OPERATE_SCOPE]) },
+		});
+		expect(menu.continueSubagent.mock.calls).toEqual([["inv-1", "s1"]]);
 	});
 
 	it("isOwner and requireOwner check ACCESS_SCOPE", () => {

@@ -44,6 +44,8 @@ it.each([
 	["both have data", agents, settings, false],
 	["the agent list failed", failed, settings, true],
 	["the settings failed", agents, failed, true],
+	["the agent list failed while the settings load", failed, loading, true],
+	["the settings failed while the agents load", loading, failed, true],
 	[
 		"a refetch failed with data held",
 		query({ harnesses: [] }, false, true),

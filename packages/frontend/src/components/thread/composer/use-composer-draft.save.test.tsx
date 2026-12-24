@@ -5,13 +5,14 @@
 import {
 	type ComposerDoc,
 	type ComposerDraft,
+	docText,
 	textDoc,
 } from "@prismalens/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type RenderedApp, renderWithApp } from "@/test/render";
-import type { DraftContent } from "./draft-store";
+import { type DraftContent, readJournal } from "./draft-store";
 import { DRAFT_DEBOUNCE_MS, useComposerDraft } from "./use-composer-draft";
 
 type Saved = { rev: number; generation: number };
@@ -108,6 +109,31 @@ afterEach(async () => {
 });
 
 describe("saving a draft (#1024)", () => {
+	it("a save the server refuses this device shows nothing, and the browser keeps each edit", async () => {
+		const refused = { code: "FORBIDDEN", status: 403 };
+		await show("");
+		await show("a");
+		await wait(DRAFT_DEBOUNCE_MS);
+		await act(async () => saves[0]?.fail(refused));
+		expect([
+			api.conflict,
+			api.unsaved,
+			docText(readJournal("new:home")?.doc ?? textDoc("")),
+		]).toEqual([null, false, "a"]);
+
+		await show("ab");
+		await wait(DRAFT_DEBOUNCE_MS);
+		await act(async () => saves[1]?.fail(refused));
+
+		expect(saves.map((s) => s.text)).toEqual(["a", "ab"]);
+		expect([
+			api.conflict,
+			api.unsaved,
+			docText(readJournal("new:home")?.doc ?? textDoc("")),
+		]).toEqual([null, false, "ab"]);
+		expect(await api.sendFields()).toEqual({ draftScope: "new:home" });
+	});
+
 	it("starts the second save only after the first returned, from the revision it returned", async () => {
 		await show("");
 		await show("a");

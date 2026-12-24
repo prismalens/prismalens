@@ -11,11 +11,14 @@ import {
 	existsSync,
 	lstatSync,
 	mkdirSync,
+	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	realpathSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import {
 	basename,
 	dirname,
@@ -26,7 +29,7 @@ import {
 	sep,
 } from "node:path";
 import { AgentHostError } from "../errors.js";
-import { rm, rmSync } from "../held-files.js";
+import { renameSync, rm, rmSync } from "../held-files.js";
 import {
 	adminKey,
 	commonDirOf,
@@ -46,6 +49,7 @@ import {
 	SETUP_SILENCE_MS,
 	TEARDOWN_CAP_MS,
 } from "./hooks.js";
+import { leftBehind } from "./left-behind.js";
 
 export {
 	type FetchCredential,
@@ -137,7 +141,12 @@ interface Sidecar {
 	method: "worktree" | "clone";
 	createdAt: string;
 	lock?: string;
+	/** When a turn's end kept it: the retention rule's clock, cleared while a turn runs. */
 	keptAt?: string;
+	/** Its setup ended, passed or failed; false until then. Absent from an earlier version's. */
+	ready?: boolean;
+	/** The first commit, which its source holds: commits after it may exist only here. */
+	start?: string;
 }
 
 export const REMOVED_REASONS = [
@@ -185,7 +194,10 @@ function readSidecar(dir: string): Sidecar | null {
 }
 
 function writeSidecar(dir: string, data: Sidecar): void {
-	writeFileSync(sidecarPath(dir), JSON.stringify(data, null, 2));
+	// Renamed into place: a kill part way through never leaves half a file.
+	const temp = `${sidecarPath(dir)}.tmp`;
+	writeFileSync(temp, JSON.stringify(data, null, 2));
+	renameSync(temp, sidecarPath(dir));
 }
 
 export function workspaceDir(owner: WorkspaceOwner, id: string): string {
@@ -200,7 +212,6 @@ function lockOf(dir: string, side: Sidecar | null): string | null {
 	return side?.lock ?? null;
 }
 
-/** Uncommitted tracked changes or untracked non-ignored files; ignored files never count (#925). */
 /** `git worktree` calls still running, by repository admin dir; each waits for the one before. */
 const adminCalls = new Map<string, Promise<unknown>>();
 
@@ -222,10 +233,17 @@ async function oneAdminCallAtATime<T>(
 	}
 }
 
+/** Uncommitted tracked changes or untracked non-ignored files; ignored files never count (#925). */
 export async function isChanged(
 	dir: string,
 	env: Record<string, string>,
 ): Promise<boolean> {
+	// Without its own `.git`, git would answer for a repository around it.
+	if (!existsSync(join(dir, ".git"))) return readdirSync(dir).length > 0;
+	const admin = linkedGitDir(dir);
+	if (!existsSync(join(admin ?? join(dir, ".git"), "index")))
+		// Taken up since the kill, a missing or empty file may be the turn's own edit.
+		return readSidecar(dir)?.ready || changedBeforeIndex(dir, env);
 	const out = await git(["status", "--porcelain", "--untracked-files=all"], {
 		cwd: dir,
 		env,
@@ -233,42 +251,103 @@ export async function isChanged(
 	return out.trim().length > 0;
 }
 
-async function hasLocalWork(
+/**
+ * A checkout killed part way has no index yet, so git would call every file changed. Against the
+ * commit's own, a file not yet written or still empty is the checkout's; any other difference counts.
+ */
+async function changedBeforeIndex(
 	dir: string,
 	env: Record<string, string>,
-	reason: RemovalReason,
+): Promise<boolean> {
+	if (readdirSync(dir).every((name) => name === ".git")) return false;
+	const scratch = mkdtempSync(join(tmpdir(), "prismalens-index-"));
+	try {
+		const opts = {
+			cwd: dir,
+			env: { ...env, GIT_INDEX_FILE: join(scratch, "index") },
+		};
+		await git(["read-tree", "HEAD"], opts);
+		const out = await git(
+			["status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"],
+			opts,
+		);
+		return out
+			.split("\0")
+			.filter(Boolean)
+			.some((line) => {
+				const [code, path] = [line.slice(0, 2), line.slice(3)];
+				if (code === " D") return false;
+				return code !== " M" || statSync(join(dir, path)).size > 0;
+			});
+	} finally {
+		rmSync(scratch, { recursive: true, force: true });
+	}
+}
+
+const lines = async (args: string[], opts: Parameters<typeof git>[1]) =>
+	(await git(args, opts)).split(/\r?\n/).filter(Boolean);
+
+/** Changes, or a commit that removing `dir` would lose; throws when git cannot say. */
+export async function hasLocalWork(
+	dir: string,
+	env: Record<string, string>,
+	reason: RemovalReason = "unchanged",
 ): Promise<boolean> {
 	if (await isChanged(dir, env)) return true;
-	if (reason !== "resolved" && reason !== "expired") return false;
+	if (!existsSync(join(dir, ".git"))) return false;
 	const opts = { cwd: dir, env };
 	const admin = linkedGitDir(dir);
 	const common = admin && commonDirOf(admin);
 	if (admin && !common) return true;
-	if (common && isManagedMirror(common)) return !(await pushed(common, opts));
-
-	// Only a linked checkout leaves local branches behind. Run branches aren't independent copies,
-	// nor is the branch checked out here, whatever prefix named it.
-	const own = common
-		? (
-				await git(["symbolic-ref", "--quiet", "--short", "HEAD"], opts).catch(
-					() => "",
-				)
-			).trim()
-		: "";
-	const branches = common
-		? [
-				...(own ? [`--exclude=${own}`] : []),
-				"--exclude=pl/*",
-				"--exclude=pl-*",
-				"--exclude=prismalens/*",
-				"--branches",
-			]
-		: [];
-	const unique = await git(
-		["rev-list", "--max-count=1", "HEAD", "--not", ...branches, "--remotes"],
-		opts,
+	const lost = async (...revs: string[]) =>
+		(await git(["rev-list", "--max-count=1", ...revs], opts)).trim() !== "";
+	const side = readSidecar(dir);
+	// Nothing worked in a checkout whose setup never ended, so it left nothing behind.
+	const left = async (
+		saved: (rev: string) => Promise<boolean>,
+		start: string | null | undefined = side?.start,
+	) => side?.ready !== false && (await leftBehind(opts, start, saved));
+	if (!common) {
+		if (await gitOk(["rev-parse", "--verify", "--quiet", "refs/stash"], opts))
+			return true;
+		const source = ["--not", "--remotes", ...(side?.start ? [side.start] : [])];
+		return (
+			(await lost("HEAD", "--branches", ...source)) ||
+			(await left(async (rev) => !(await lost(rev, ...source))))
+		);
+	}
+	// Never the person's own repository, so a branch there saves nothing: the sweep deletes an unused copy whole.
+	if (isManagedMirror(common)) {
+		const stood = await lines(["reflog", "--format=%H", "HEAD"], opts);
+		const tips = await lines(
+			["for-each-ref", "--format=%(objectname)", "refs/heads"],
+			opts,
+		);
+		const own = tips.filter((t) => stood.includes(t));
+		if (!(await pushed(common, opts, ["HEAD", ...own]))) return true;
+		// Git logs no start in a bare repository; an earlier version neither asked it to nor recorded one.
+		return left((rev) => pushed(common, opts, [rev]), side?.start ?? null);
+	}
+	const anywhere = ["--not", "--branches", "--tags", "--remotes"];
+	if (await left(async (rev) => !(await lost(rev, ...anywhere)))) return true;
+	// At a turn's end the branch it stands on is enough: it stays in the person's repository.
+	if (reason === "unchanged") return lost("HEAD", ...anywhere);
+	// Run branches aren't independent copies, nor is the branch checked out here, whatever prefix named it.
+	const own = (
+		await git(["symbolic-ref", "--quiet", "--short", "HEAD"], opts).catch(
+			() => "",
+		)
+	).trim();
+	return lost(
+		"HEAD",
+		"--not",
+		...(own ? [`--exclude=${own}`] : []),
+		"--exclude=pl/*",
+		"--exclude=pl-*",
+		"--exclude=prismalens/*",
+		"--branches",
+		"--remotes",
 	);
-	return unique.trim().length > 0;
 }
 
 function isInside(child: string, parent: string): boolean {
@@ -484,12 +563,19 @@ export async function createWorkspace(
 	input: CreateWorkspaceInput,
 ): Promise<Workspace> {
 	const dir = workspaceDir(input, input.id);
-	if (existsSync(dir) || existsSync(sidecarPath(dir)))
-		throw new AgentHostError(
+	const taken = () =>
+		new AgentHostError(
 			"workspace-exists",
 			`${dir} already exists; sweep it first`,
 		);
+	if (existsSync(sidecarPath(dir))) throw taken();
 	mkdirSync(dirname(dir), { recursive: true });
+	// Made here or refused, so a failure below only ever removes this attempt's own folder.
+	try {
+		mkdirSync(dir);
+	} catch (e) {
+		throw (e as NodeJS.ErrnoException).code === "EEXIST" ? taken() : e;
+	}
 	const env = gitEnv(input.env ?? process.env);
 	const signal = input.signal;
 	const sig = signal ? { signal } : {};
@@ -503,6 +589,7 @@ export async function createWorkspace(
 		...(input.project ? { project: input.project } : {}),
 		method,
 		createdAt: new Date().toISOString(),
+		ready: false,
 	};
 	let fetchEnv = env;
 	try {
@@ -534,6 +621,9 @@ export async function createWorkspace(
 			await oneAdminCallAtATime(source.repo, () =>
 				git(
 					[
+						// The log tells what a worktree left behind; a bare repository keeps none unasked.
+						"-c",
+						"core.logAllRefUpdates=true",
 						"worktree",
 						"add",
 						...branchArgs,
@@ -552,6 +642,7 @@ export async function createWorkspace(
 				opts,
 			);
 			if (existing) head = (await git(["rev-parse", "HEAD"], opts)).trim();
+			side.start = head;
 			await oneAdminCallAtATime(source.repo, () =>
 				git(["worktree", "lock", "--reason", lock, dir], {
 					cwd: source.repo,
@@ -570,8 +661,8 @@ export async function createWorkspace(
 				await git(["fetch", "--quiet", "origin", source.commit], opts);
 			await pointHead(dir, source.commit, policy.branch, env, signal);
 			side.lock = lock;
+			side.start = source.commit;
 		} else {
-			mkdirSync(dir, { recursive: true });
 			await git(["init", "--quiet"], { cwd: dir, env, ...sig });
 			await git(["remote", "add", "origin", source.url], {
 				cwd: dir,
@@ -596,6 +687,7 @@ export async function createWorkspace(
 				});
 			await pointHead(dir, source.head, policy.branch, env, signal);
 			side.lock = lock;
+			side.start = source.head;
 		}
 		writeSidecar(dir, side);
 
@@ -649,6 +741,7 @@ export async function createWorkspace(
 				...sig,
 			});
 		signal?.throwIfAborted();
+		writeSidecar(dir, { ...side, ready: true });
 		return workspace;
 	} catch (err) {
 		await removeDir(dir, env).catch(() => {});
@@ -805,7 +898,7 @@ async function evictOverCap(
 				e.dir,
 				e.id,
 				"over-cap",
-				false,
+				true,
 				policyFor(e.id),
 				judge,
 				teardownCapMs,
@@ -930,20 +1023,61 @@ export function isManagedMirror(dir: string): boolean {
 	}
 }
 
-async function pushed(common: string, opts: Parameters<typeof git>[1]) {
-	const args = ["rev-list", "--max-count=1", "HEAD", "--not"];
+/** Whether the remote has every commit of `revs`; one git call however many there are. */
+async function pushed(
+	common: string,
+	opts: Parameters<typeof git>[1],
+	revs = ["HEAD"],
+) {
+	const args = ["rev-list", "--max-count=1"];
 	if (!isManagedMirror(common))
-		return !(await git([...args, "--remotes"], opts)).trim();
+		return !(await git([...args, ...revs, "--not", "--remotes"], opts)).trim();
 	const file = join(common, MIRROR_TIPS);
 	if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) return false;
 	const tips = readFileSync(file, "utf8").split(/\r?\n/).filter(Boolean);
-	if (tips.some((tip) => !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(tip)))
+	if (
+		!tips.length ||
+		tips.some((tip) => !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(tip))
+	)
 		return false;
-	for (let start = 0; start < tips.length; start += 256) {
-		const batch = tips.slice(start, start + 256);
-		if (!(await git([...args, ...batch], opts)).trim()) return true;
-	}
-	return false;
+	const input = [...revs, ...tips.map((tip) => `^${tip}`), ""].join("\n");
+	return !(await git([...args, "--stdin"], { ...opts, input })).trim();
+}
+
+/** A copy's branches as its clone brought them, one `<sha> <ref>` a line. */
+export const MIRROR_CLONED = "prismalens-cloned-heads";
+
+/**
+ * A stash, or a branch commit its remote does not have, in a copy about to be deleted. A branch
+ * still as the clone brought it is the remote's, even after the remote deleted it. Throws when git cannot say.
+ */
+export async function mirrorHoldsWork(
+	mirror: string,
+	signal?: AbortSignal,
+): Promise<boolean> {
+	const opts = {
+		cwd: mirror,
+		env: gitEnv(process.env),
+		...(signal ? { signal } : {}),
+	};
+	const refs = await lines(
+		[
+			"for-each-ref",
+			"--format=%(objectname) %(refname)",
+			"refs/stash",
+			"refs/heads",
+		],
+		opts,
+	);
+	const file = join(mirror, MIRROR_CLONED);
+	const cloned = new Set(
+		existsSync(file) ? readFileSync(file, "utf8").split(/\r?\n/) : [],
+	);
+	if (refs.some((ref) => ref.endsWith(" refs/stash"))) return true;
+	const own = refs
+		.filter((ref) => !cloned.has(ref))
+		.map((ref) => ref.slice(0, ref.indexOf(" ")));
+	return own.length > 0 && !(await pushed(mirror, opts, own));
 }
 
 export async function removeOrphanWorktree(
@@ -959,8 +1093,10 @@ export async function removeOrphanWorktree(
 	const env = { ...gitEnv(process.env), GIT_OPTIONAL_LOCKS: "0" };
 	const opts = { cwd: dir, env };
 	if (await isChanged(dir, env)) return { removed: false, common };
+	const clearable = async () =>
+		(await pushed(common, opts)) && !(await hasLocalWork(dir, env));
 	if (inspectOnly)
-		return { removed: false, clearable: await pushed(common, opts), common };
+		return { removed: false, clearable: await clearable(), common };
 	return oneAdminCallAtATime(common, async () => {
 		if (
 			!stillOwned() ||
@@ -968,7 +1104,7 @@ export async function removeOrphanWorktree(
 			!madeHere(dir, lockPrefix)
 		)
 			return null;
-		if (!(await pushed(common, opts))) return { removed: false, common };
+		if (!(await clearable())) return { removed: false, common };
 		if (!stillOwned()) return null;
 		const source = { cwd: common, env };
 		if (existsSync(join(admin, "locked")))
@@ -1016,6 +1152,7 @@ export interface SweepInput extends WorkspaceOwner {
 /**
  * At startup and hourly: every owned entry under `parentDir`, never another
  * product's. A dead run's workspace gets its run-end rule; a kept one its expiry.
+ * One that holds work stays under every rule: no one asked for its removal just now.
  */
 export async function sweepWorkspaces(
 	input: SweepInput,
@@ -1070,15 +1207,7 @@ export async function sweepWorkspaces(
 				return keep(dir, id, rule.kept);
 			}
 			return keptIfNotRemoved(
-				await removeGuarded(
-					dir,
-					id,
-					rule.remove,
-					rule.keepIfChanged,
-					policy,
-					judge,
-					cap,
-				),
+				await removeGuarded(dir, id, rule.remove, true, policy, judge, cap),
 			);
 		}
 		const age = now - Date.parse(side.keptAt);
@@ -1094,15 +1223,7 @@ export async function sweepWorkspaces(
 					: r.kind === "always-remove"
 						? "always-remove"
 						: "unchanged";
-		return removeGuarded(
-			dir,
-			id,
-			reason,
-			r.kind !== "always-remove",
-			policy,
-			judge,
-			cap,
-		);
+		return removeGuarded(dir, id, reason, true, policy, judge, cap);
 	}
 }
 
@@ -1162,8 +1283,9 @@ export async function repairWorktrees(
 }
 
 /**
- * A kept workspace taken up again by a later attempt of its run (a follow-up): locked
- * again under a new reason, its kept clock cleared. Null when `dir` is not kept.
+ * A workspace taken up again as it is by a later attempt of its run: locked again under a new
+ * reason, its kept clock cleared. One whose setup never ended is taken up only while it holds work,
+ * or git cannot say, and `setup` tells it was cut off. Null when there is nothing to take up.
  */
 export async function resumeWorkspace(
 	input: WorkspaceOwner & {
@@ -1173,15 +1295,30 @@ export async function resumeWorkspace(
 		/** The project whose policy now governs it; null clears an older one. Left as is when absent. */
 		project?: string | null;
 	},
-): Promise<{ lock: string } | null> {
+): Promise<{ lock: string; setup?: HookResult } | null> {
 	const dir = workspaceDir(input, input.id);
-	const side = readSidecar(dir);
-	if (!side?.keptAt || !existsSync(dir) || lstatSync(dir).isSymbolicLink())
+	if (!existsSync(join(dir, ".git")) || lstatSync(dir).isSymbolicLink())
 		return null;
+	const env = gitEnv(input.env ?? process.env);
+	const found = readSidecar(dir);
+	if (
+		!found?.ready &&
+		!found?.keptAt &&
+		!(await hasLocalWork(dir, env, "resolved").catch(() => true))
+	)
+		return null;
+	// An earlier version never said whether a setup ended, so only a `false` of ours does.
+	const cutOff = found?.ready === false && !found.keptAt;
+	const side: Sidecar = found ?? {
+		id: input.id,
+		method: linkedGitDir(dir) ? "worktree" : "clone",
+		createdAt: new Date().toISOString(),
+	};
 	const current = lockOf(dir, side);
 	if (current !== null && !current.startsWith(input.lockPrefix)) return null;
 	const lock = `${input.lockPrefix}${input.lockLabel ?? input.id} ${randomUUID().slice(0, 8)}`;
-	const { keptAt: _kept, lock: _old, ...kept } = side;
+	const { keptAt: _kept, lock: _old, ...was } = side;
+	const kept: Sidecar = { ...was, ready: true };
 	const { project: _project, ...bare } = kept;
 	const rest: Sidecar =
 		input.project === undefined
@@ -1192,7 +1329,6 @@ export async function resumeWorkspace(
 	const admin = linkedGitDir(dir);
 	const common = admin ? commonDirOf(admin) : null;
 	if (admin && common) {
-		const env = gitEnv(input.env ?? process.env);
 		await oneAdminCallAtATime(common, async () => {
 			rmSync(join(admin, "locked"), { force: true });
 			await git(["worktree", "lock", "--reason", lock, dir], {
@@ -1202,7 +1338,9 @@ export async function resumeWorkspace(
 		});
 		writeSidecar(dir, rest);
 	} else writeSidecar(dir, { ...rest, lock });
-	return { lock };
+	return cutOff
+		? { lock, setup: { status: "aborted", exitCode: null, output: "" } }
+		: { lock };
 }
 
 /** The guard that would keep `dir` from removal, for a folder this module did not make (a run's own clone); null when none would. */

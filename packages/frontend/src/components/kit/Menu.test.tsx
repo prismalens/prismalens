@@ -204,6 +204,66 @@ describe("Menu and ContextMenu", () => {
 		expect(renderedIds).toEqual(["menu-first", "menu-second", "menu-remove"]);
 	});
 
+	it("ContextMenu: a touch held 700 ms opens the menu and lifting it clicks nothing under it; a shorter touch stays a tap", async () => {
+		const clicked = vi.fn();
+		const chosen = vi.fn();
+		await act(async () => {
+			root.render(
+				<ContextMenu
+					entries={[{ id: "open", label: "Open", onSelect: chosen }]}
+					label="Held actions"
+				>
+					<div>
+						<button type="button" onClick={clicked}>
+							Row
+						</button>
+					</div>
+				</ContextMenu>,
+			);
+		});
+		const row = container.querySelector("button") as HTMLButtonElement;
+		const point = (type: string) =>
+			row.dispatchEvent(
+				new PointerEvent(type, { bubbles: true, pointerType: "touch" }),
+			);
+		const down = () => act(async () => void point("pointerdown"));
+		const hold = (ms: number) =>
+			act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+		/** As a browser does it: a touch whose end nobody cancels becomes a click. */
+		const lift = () =>
+			act(async () => {
+				point("pointerup");
+				const end = new Event("touchend", { bubbles: true, cancelable: true });
+				if (row.dispatchEvent(end)) row.click();
+			});
+		const menu = () =>
+			document.querySelector("[role=menu]")?.getAttribute("aria-label") ?? null;
+		vi.useFakeTimers();
+		try {
+			await down();
+			await hold(699);
+			expect(menu()).toBeNull();
+			await lift();
+			await hold(1_000);
+			expect(menu()).toBeNull();
+			expect(clicked).toHaveBeenCalledTimes(1);
+
+			await down();
+			await hold(700);
+			expect(menu()).toBe("Held actions");
+			await lift();
+			expect(clicked).toHaveBeenCalledTimes(1);
+			expect(chosen).not.toHaveBeenCalled();
+			expect(menu()).toBe("Held actions");
+
+			await down();
+			await lift();
+			expect(clicked).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("Menu and ContextMenu given the same entries render the same menu-<id> test ids in the same order", async () => {
 		const entries: MenuEntry[] = [
 			{ id: "cut", label: "Cut", onSelect: () => {} },

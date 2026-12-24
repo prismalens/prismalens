@@ -92,6 +92,5 @@ export const grok = defineAgent({
 		lines: noModeLines("Grok Build"),
 		loginHint: "`grok login`, or `XAI_API_KEY` in env",
 		signInArgs: ["login"],
-		loginEnvKeys: ["GROK_HOME"],
 	},
 });

@@ -17,7 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createWorkspace,
 	unblockedBranch,
@@ -26,6 +26,7 @@ import {
 	releaseWorkspace,
 	removeOrphanWorktree,
 	resolveWorkspacePolicy,
+	resumeWorkspace,
 	runHook,
 	sweepWorkspaces,
 	type WorkspaceOwner,
@@ -229,6 +230,84 @@ describe("hooks", () => {
 		expect(r.status).toBe("capped");
 		expect(Date.now() - started).toBeLessThan(10_000);
 	}, 30_000);
+
+	describe("with a process that still holds the hook's stdout", () => {
+		let pending: Promise<unknown> | undefined;
+		const pidFile = () => join(root, "bg.pid");
+		const beats = () => (existsSync(join(root, "bg.beats")) ? readFileSync(join(root, "bg.beats"), "utf8").length : 0);
+		const alive = (pid: number) => {
+			try {
+				return process.kill(pid, 0);
+			} catch {
+				return false;
+			}
+		};
+		const readPid = () => vi.waitFor(() => {
+			const pid = Number(readFileSync(pidFile(), "utf8"));
+			if (!pid) throw new Error("no pid yet");
+			return pid;
+		}, 5_000);
+		const gone = (pid: number) => vi.waitFor(() => {
+			if (alive(pid)) throw new Error(`process ${pid} is still alive`);
+		}, 5_000);
+		const within = <T>(run: Promise<T>, ms: number) => {
+			pending = run;
+			return Promise.race([run, new Promise<"still pending">((r) => setTimeout(r, ms, "still pending"))]);
+		};
+		/** Records its pid, counts the writes to stdout that succeed (a broken pipe ends it), exits after 60 s. */
+		const script = () => {
+			const file = join(root, "bg.mjs");
+			writeFileSync(file, [
+				'import { appendFileSync, writeFileSync } from "node:fs";',
+				'const at = (name) => new URL(name, import.meta.url);',
+				'writeFileSync(at("bg.pid"), String(process.pid));',
+				'setInterval(() => process.stdout.write("tick\\n", (e) => e || appendFileSync(at("bg.beats"), ".")), 100);',
+				"setTimeout(() => process.exit(0), 60_000);",
+			].join("\n"));
+			return `"${process.execPath}" "${file}"`;
+		};
+		const leftBehind = () =>
+			process.platform === "win32" ? `start /b "" ${script()} & echo started` : `${script()} & echo started`;
+		const env = process.env as Record<string, string>;
+
+		afterEach(async () => {
+			const pid = await readPid().catch(() => 0);
+			if (pid && alive(pid)) process.kill(pid, "SIGKILL");
+			if (pid) await gone(pid);
+			await within(Promise.resolve(pending).catch(() => {}), 10_000);
+			pending = undefined;
+		}, 30_000);
+
+		it("settles ok once the shell exits, and leaves the background process running and able to write", async () => {
+			const result = await within(runHook(leftBehind(), { cwd: root, env }), 5_000);
+			expect(result).toMatchObject({ status: "ok", exitCode: 0, output: expect.stringContaining("started") });
+			const pid = await readPid();
+			const before = beats();
+			await new Promise((r) => setTimeout(r, 1_000));
+			expect(beats()).toBeGreaterThan(before);
+			expect(alive(pid)).toBe(true);
+		}, 30_000);
+
+		it("an abort while the shell is still running settles aborted and kills the child", async () => {
+			const ctl = new AbortController();
+			const command = `${script()} ${process.platform === "win32" ? "&" : ";"} echo done`;
+			const run = within(runHook(command, { cwd: root, env, signal: ctl.signal, onOutput: () => ctl.abort() }), 10_000);
+			expect(await run).toMatchObject({ status: "aborted" });
+			await expect(gone(await readPid())).resolves.toBeUndefined();
+		}, 30_000);
+
+		it("createWorkspace reports a setup ok when it leaves a background process running", async () => {
+			const made = await within(
+				createWorkspace({ ...owner, id: "bg", project: "p1", policy: { ...POLICY, setup: both(leftBehind()) }, source: { kind: "local", repo, commit } }),
+				15_000,
+			);
+			expect(made).toMatchObject({ setup: { status: "ok" } });
+			const pid = await readPid();
+			const before = beats();
+			await vi.waitFor(() => expect(beats()).toBeGreaterThan(before), 5_000);
+			expect(alive(pid)).toBe(true);
+		}, 30_000);
+	});
 });
 
 describe("releaseWorkspace retention", () => {
@@ -314,6 +393,15 @@ describe("releaseWorkspace retention", () => {
 		expect(existsSync(join(owner.parentDir, "pl-k2"))).toBe(true);
 		expect(existsSync(join(owner.parentDir, "pl-k3"))).toBe(true);
 	}, 90_000);
+
+	it("never removes a workspace that holds changes for being over the cap", async () => {
+		const policy: WorkspacePolicy = { ...POLICY, retention: { kind: "keep-until-resolved" }, keptPerProject: 0 };
+		const { dir } = await create("k1", policy);
+		writeFileSync(join(dir, "new.txt"), "x");
+		const recs = await releaseWorkspace({ ...owner, id: "k1", policy });
+		expect(recs.map((r) => [r.removed, r.reason])).toEqual([[false, "keep-until-resolved"], [false, "changed"]]);
+		expect(readFileSync(join(dir, "new.txt"), "utf8")).toBe("x");
+	});
 
 	it("a sweep evicts over the cap with the teardown of the workspace it removes", async () => {
 		const policy: WorkspacePolicy = { ...POLICY, method: "clone", retention: { kind: "keep-until-resolved" }, keptPerProject: 9 };
@@ -535,6 +623,79 @@ describe("attempts and late releases (#918)", () => {
 		expect(byId.s1).toMatchObject({ removed: false, reason: "remove-failed" });
 		expect(byId.s2).toMatchObject({ removed: true });
 	}, 60_000);
+});
+
+describe("a checkout killed part way, before git wrote its index", () => {
+	/** The folder as such a kill leaves it: no facts beside it, a.txt not written yet. */
+	async function halfMade() {
+		const { dir } = await create("half");
+		rmSync(`${dir}.workspace.json`);
+		rmSync(sh(dir, "rev-parse", "--path-format=absolute", "--git-path", "index"));
+		rmSync(join(dir, "a.txt"));
+		return dir;
+	}
+	const resume = () => resumeWorkspace({ ...owner, id: "half" });
+	const discard = () => releaseWorkspace({ ...owner, id: "half", policy: POLICY });
+
+	it("holds nothing of the person's: it is not taken up, and may be removed", async () => {
+		const dir = await halfMade();
+		writeFileSync(join(dir, ".gitignore"), "");
+		expect(await resume()).toBeNull();
+		expect(await discard()).toMatchObject([{ removed: true, reason: "unchanged" }]);
+		expect(existsSync(dir)).toBe(false);
+	});
+
+	it.each([
+		["a file the commit does not have", "notes.txt"],
+		["a file that differs from the commit's", ".gitignore"],
+	])("is kept for %s", async (_what, file) => {
+		const dir = await halfMade();
+		writeFileSync(join(dir, file), "mine\n");
+		expect(await discard()).toMatchObject([{ removed: false, reason: "changed" }]);
+		expect(readFileSync(join(dir, file), "utf8")).toBe("mine\n");
+	});
+
+	it("once taken up, is kept for a file its turn emptied", async () => {
+		const dir = await halfMade();
+		writeFileSync(join(dir, "notes.txt"), "mine\n");
+		expect(await resume()).toMatchObject({ lock: expect.stringMatching(/^prismalens run half /) });
+		rmSync(join(dir, "notes.txt"));
+		writeFileSync(join(dir, ".gitignore"), "");
+		expect(await discard()).toMatchObject([{ removed: false, reason: "changed" }]);
+		expect(readFileSync(join(dir, ".gitignore"), "utf8")).toBe("");
+	});
+});
+
+it("a clone cut off after a commit, taken up by a start that then fails, is kept with the commit", async () => {
+	const { dir } = await create("cut", { ...POLICY, method: "clone" });
+	writeFileSync(join(dir, "a.txt"), "mine\n");
+	sh(dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam", "mine");
+	const made = await resumeWorkspace({ ...owner, id: "cut" });
+	expect(await releaseWorkspace({ ...owner, id: "cut", policy: POLICY, onlyLock: made?.lock })).toMatchObject([
+		{ removed: false, reason: "changed" },
+	]);
+	expect(sh(dir, "log", "-1", "--format=%s").trim()).toBe("mine");
+});
+
+it("a folder with files and no repository of its own is kept, even inside another repository", async () => {
+	owner = { ...owner, parentDir: join(repo, "build") };
+	const dir = join(owner.parentDir, "pl-bare");
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, "notes.txt"), "mine\n");
+	expect(await resumeWorkspace({ ...owner, id: "bare" })).toBeNull();
+	expect(await releaseWorkspace({ ...owner, id: "bare", policy: POLICY })).toMatchObject([
+		{ removed: false, reason: "changed" },
+	]);
+	expect(readFileSync(join(dir, "notes.txt"), "utf8")).toBe("mine\n");
+});
+
+it.each(["worktree", "clone"] as const)("a %s never starts in a folder already there, and a failed start leaves its files", async (method) => {
+	const dir = join(owner.parentDir, "pl-taken");
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, "notes.txt"), "mine\n");
+	await expect(create("taken", { ...POLICY, method })).rejects.toMatchObject({ code: "workspace-exists" });
+	expect(readdirSync(dir)).toEqual(["notes.txt"]);
+	expect(readFileSync(join(dir, "notes.txt"), "utf8")).toBe("mine\n");
 });
 
 describe("removeOrphanWorktree", () => {

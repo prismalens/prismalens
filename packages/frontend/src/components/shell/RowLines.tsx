@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
  * The badge's code loads after first content; its stand-in is the xs mark's own box,
  * so the row does not move when the letter or logo arrives.
  */
-const ProjectMarkPart = lazyPart(
+export const ProjectMarkPart = lazyPart(
 	() =>
 		import("@/components/shared/ProjectMarkView").then(
 			(m) => m.ProjectMarkView,

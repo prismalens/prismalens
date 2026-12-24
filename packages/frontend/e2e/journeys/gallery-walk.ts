@@ -18,6 +18,23 @@ async function hoverForHint(page: Page, target: Locator, name: string) {
 	}).toPass({ timeout: 15_000 });
 }
 
+/** The `data-kit-state` boxes the walk opens something in. */
+export const WALK_STAGES = [
+	"menu-open",
+	"menu-context",
+	"popover-card",
+	"picker-model",
+	"picker-effort",
+	"picker-mode",
+	"picker-row",
+	"details-docked",
+	"details-narrow",
+	"tool-line-open",
+	"tabs",
+	"rail",
+	"text-fit",
+];
+
 /**
  * The kit gallery's open states, by the interaction a user makes: `at` runs while each is
  * open, with its key and the `data-kit-state` box it shows in (none when a popover leaves

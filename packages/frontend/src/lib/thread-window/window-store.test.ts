@@ -9,6 +9,7 @@ import type {
 	ThreadPage,
 } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
+import { overlayAsks } from "./overlay";
 import {
 	LIVE_KEEP,
 	SNAPSHOT_ITEMS,
@@ -702,6 +703,29 @@ describe("ThreadWindowStore", () => {
 		expect(store.hasAfter).toBe(true);
 	});
 
+	it("gives a new delta for an event that arrives while the reader is away, so what is worked out from it is worked out again", () => {
+		const store = new ThreadWindowStore();
+		store.applyOpen(
+			makeOpen(
+				1,
+				makePage(
+					1,
+					[{ key: "main:1", ordinal: 1, event: operatorMessage(1, "one") }],
+					{ lo: "main:1", hi: "main:1", hasBefore: false, hasAfter: false },
+				),
+			),
+		);
+		store.follow(false, true);
+		const before = store.delta;
+		expect(store.delta).toBe(before);
+
+		const arrived = operatorMessage(2, "two");
+		store.applyLive(1, arrived);
+		expect(store.delta).not.toBe(before);
+		expect(store.delta).toEqual([arrived]);
+		expect(before).toEqual([]);
+	});
+
 	it("a before or replace page clears trimmed; an after page does not", () => {
 		const store = new ThreadWindowStore();
 		const page = makePage(
@@ -843,7 +867,7 @@ describe("ThreadWindowStore", () => {
 			[{ key: "main:1", ordinal: 1, event: operatorMessage(1, "one") }],
 			{ lo: "main:1", hi: "main:1", hasBefore: false, hasAfter: false },
 		);
-		store.applyOpen(makeOpen(1, page));
+		store.applyOpen(makeOpen(1, page, 1));
 
 		const step2 = agentStep(2);
 		store.applyLive(1, step2);
@@ -855,5 +879,289 @@ describe("ThreadWindowStore", () => {
 		});
 
 		expect(store.delta.filter((e) => e.seq === 2).length).toBe(1);
+	});
+});
+
+describe("an answered ask stays answered", () => {
+	const ASK = "00000000-0000-4000-8000-0000000000a1";
+	const at = { runId: RUN_ID, branchId: "main", path: [] };
+	const asked: CanonicalEvent = {
+		...at,
+		kind: "permission_ask",
+		seq: 2,
+		askId: ASK,
+		title: "npm test",
+		detail: "npm test",
+		toolKind: null,
+		ts: "2026-11-12T00:00:02Z",
+	};
+	const allowed: CanonicalEvent = {
+		...at,
+		kind: "permission_answer",
+		seq: 3,
+		askId: ASK,
+		outcome: "approved",
+		ts: "2026-11-12T00:00:03Z",
+	};
+	const one = { key: "main:1", ordinal: 1, event: operatorMessage(1, "one") };
+	/** The window the server answers with while the ask still waits. */
+	const waiting = (): OpenThread => {
+		const open = makeOpen(
+			1,
+			makePage(1, [one, { key: "main:2", ordinal: 2, event: asked }], {
+				lo: "main:1",
+				hi: "main:2",
+				hasBefore: false,
+				hasAfter: false,
+			}),
+		);
+		open.revision = 2;
+		open.state = {
+			...open.state,
+			openAsks: overlayAsks(RUN_ID, [], [asked]),
+		};
+		return open;
+	};
+	const openAsks = (store: ThreadWindowStore) =>
+		overlayAsks(RUN_ID, store.state?.openAsks ?? [], [
+			...store.sorted().map((i) => i.event),
+			...store.delta,
+		]).map((a) => a.askId);
+
+	it("when a new stream replays the ask after the window was opened again and the answer arrived", () => {
+		const store = new ThreadWindowStore();
+		store.applyOpen(waiting());
+		expect(openAsks(store)).toEqual([ASK]);
+		store.applyLive(1, allowed);
+		expect(openAsks(store)).toEqual([]);
+
+		for (const event of [one.event, asked, allowed]) store.applyLive(1, event);
+
+		expect(openAsks(store)).toEqual([]);
+	});
+
+	it("when the window that replaces this one was read before the answer arrived", () => {
+		const store = new ThreadWindowStore();
+		store.applyOpen(waiting());
+		const readBefore = waiting();
+		store.applyLive(1, allowed);
+
+		store.applyOpen(readBefore);
+
+		expect(openAsks(store)).toEqual([]);
+	});
+
+	/** More arrivals than the store keeps, all past a window whose reader is scrolled up. */
+	const flood = (store: ThreadWindowStore) => {
+		store.follow(false, true);
+		for (let seq = 10; seq < 2_110; seq++)
+			store.applyLive(1, operatorMessage(seq, "more"));
+		expect(store.delta.some((e) => e.seq === 10)).toBe(false);
+		expect(store.delta.at(-1)?.seq).toBe(2_109);
+	};
+
+	/** The same window with the ask's own row above what it holds. */
+	const rowOut = (): OpenThread => ({
+		...waiting(),
+		page: makePage(1, [one], {
+			lo: "main:1",
+			hi: "main:1",
+			hasBefore: true,
+			hasAfter: false,
+		}),
+	});
+
+	it("when so much arrives after the answer that the store lets old arrivals go", () => {
+		const store = new ThreadWindowStore();
+		store.applyOpen(rowOut());
+		store.follow(false, true);
+		store.applyLive(1, allowed);
+
+		flood(store);
+
+		expect(openAsks(store)).toEqual([]);
+	});
+
+	it("when a window read before the answer replaces this one, and as much arrives again", () => {
+		const store = new ThreadWindowStore();
+		store.applyOpen(waiting());
+		const readBefore = waiting();
+		store.follow(false, true);
+		store.applyLive(1, allowed);
+		flood(store);
+
+		store.applyOpen(readBefore);
+		flood(store);
+
+		expect(openAsks(store)).toEqual([]);
+	});
+
+	it("and one still waiting stays open through as many arrivals", () => {
+		const store = new ThreadWindowStore();
+		const open = rowOut();
+		store.applyOpen({ ...open, state: { ...open.state, openAsks: [] } });
+		store.follow(false, true);
+		store.applyLive(1, asked);
+
+		flood(store);
+
+		expect(openAsks(store)).toEqual([ASK]);
+	});
+});
+
+describe("an event that arrives while the server's answer is on its way", () => {
+	const row = (seq: number) => ({
+		key: `main:${seq}`,
+		ordinal: seq,
+		event: operatorMessage(seq, `message ${seq}`),
+	});
+	const pageOf = (seqs: number[], hasAfter = false, hasBefore = false) =>
+		makePage(1, seqs.map(row), {
+			lo: `main:${seqs[0]}`,
+			hi: `main:${seqs[seqs.length - 1]}`,
+			hasBefore,
+			hasAfter,
+			revision: 3,
+		});
+	const openOf = (seqs: number[], hasAfter = false) =>
+		makeOpen(1, pageOf(seqs, hasAfter), 3);
+	/** A window at the end of a record of three; 4 then arrives stored and 5 only live. */
+	const opened = (seqs = [1, 2, 3], hasAfter = false) => {
+		const store = new ThreadWindowStore();
+		store.applyOpen(openOf(seqs, hasAfter));
+		return store;
+	};
+	const arrive = (store: ThreadWindowStore) => {
+		store.applyCommit({
+			gen: 1,
+			through: 4,
+			events: [{ ordinal: 4, event: row(4).event }],
+			acks: [["main:4", 4]],
+		});
+		store.applyLive(1, row(5).event);
+	};
+	const shown = (store: ThreadWindowStore) =>
+		store.sorted().map((i) => [i.key, i.ordinal]);
+	const all = [
+		["main:1", 1],
+		["main:2", 2],
+		["main:3", 3],
+		["main:4", 4],
+		["main:5", null],
+	];
+
+	it("stays when the window is opened again at the end", () => {
+		const store = opened();
+		arrive(store);
+		store.applyOpen(openOf([1, 2, 3]));
+		expect(shown(store)).toEqual(all);
+		expect(store.delta.map((e) => e.seq)).toEqual([4, 5]);
+	});
+
+	it("stays when two opens answer one after the other", () => {
+		const store = opened();
+		arrive(store);
+		store.applyOpen(openOf([1, 2, 3]));
+		store.applyOpen(openOf([1, 2, 3]));
+		expect(shown(store)).toEqual(all);
+	});
+
+	it("stays when a jump reads a page that reaches the end", () => {
+		const store = opened();
+		arrive(store);
+		store.applyPage(pageOf([2, 3], false, true), "replace");
+		expect(shown(store)).toEqual(all.slice(1));
+	});
+
+	it("is there when reading on reaches the end", () => {
+		const store = opened([1, 2], true);
+		arrive(store);
+		expect(shown(store)).toEqual(all.slice(0, 2));
+		store.applyPage(pageOf([3]), "after");
+		expect(shown(store)).toEqual(all);
+	});
+
+	it("waits past a page that stops short of the end, and counts as new", () => {
+		const store = opened();
+		store.applyLive(1, row(4).event);
+		store.applyOpen(openOf([1, 2], true));
+		expect(shown(store)).toEqual(all.slice(0, 2));
+		expect(store.newCount).toBe(1);
+	});
+
+	it("counts as new once when a later stream sends it again", () => {
+		const store = opened([1, 2], true);
+		arrive(store);
+		arrive(store);
+		expect(store.newCount).toBe(2);
+	});
+
+	it("keeps its entry when the index is read again", () => {
+		const store = opened();
+		arrive(store);
+		store.applyIndex({
+			gen: 1,
+			revision: 3,
+			total: 0,
+			lost: 0,
+			turns: [],
+			entries: [],
+		});
+		expect(store.index?.entries.map((e) => e[0])).toEqual(["main:4", "main:5"]);
+		expect(store.index?.total).toBe(2);
+	});
+
+	it("takes its place in the index by position, and once when it is sent again", () => {
+		const store = opened();
+		for (const seq of [7, 4, 6, 10, 5, 4, 10, 7])
+			store.applyLive(1, row(seq).event);
+		expect(store.index?.entries.map((e) => e[0])).toEqual([
+			"main:4",
+			"main:5",
+			"main:6",
+			"main:7",
+			"main:10",
+		]);
+		// The three it opened with, and five new.
+		expect(store.index?.total).toBe(3 + 5);
+	});
+
+	it("goes when the answer's revision covers it", () => {
+		const store = opened();
+		arrive(store);
+		const open = openOf([1, 2, 3]);
+		open.revision = 4;
+		open.page = pageOf([3]);
+		store.applyOpen(open);
+		expect(shown(store)).toEqual([
+			["main:3", 3],
+			["main:5", null],
+		]);
+		expect(store.delta.map((e) => e.seq)).toEqual([5]);
+	});
+
+	it("goes when an ack says the open window already covered it", () => {
+		const store = opened([3]);
+		store.applyLive(1, row(2).event);
+		expect(store.delta.map((e) => e.seq)).toEqual([2]);
+		store.applyCommit({ gen: 1, through: 3, events: [], acks: [["main:2", 2]] });
+		expect(store.delta).toEqual([]);
+	});
+
+	it("goes when the record was replaced meanwhile", () => {
+		const store = opened();
+		arrive(store);
+		const page = pageOf([1]);
+		page.gen = 2;
+		store.applyOpen(makeOpen(2, page, 1));
+		expect(shown(store)).toEqual([["main:1", 1]]);
+	});
+
+	it("does not come back after a reconnect dropped it unsaved", () => {
+		const store = opened();
+		store.applyLive(1, row(4).event);
+		store.dropLive();
+		store.applyOpen(openOf([1, 2, 3]));
+		expect(shown(store)).toEqual(all.slice(0, 3));
 	});
 });

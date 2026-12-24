@@ -17,7 +17,7 @@ import { markLook } from "@/components/kit/marks";
 import { statusWord } from "@/components/kit/Status";
 import { prLabel } from "@/components/shell/RowBadges";
 import { RowPlace } from "@/components/shell/RowLines";
-import { StatusMark, wordTone } from "@/components/shell/ThreadTree";
+import { StatusMark, wordTone } from "@/components/shell/ThreadStatus";
 import { GitStateMark } from "@/components/thread/git/GitStateMark";
 import type { ListNode } from "@/lib/thread-list";
 import { statusReason } from "@/lib/thread-status";

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** A project's settings, the repositories in its folder, and where that folder is. */
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { IdParamSchema } from "../schemas/common.js";
 import {
@@ -14,8 +12,15 @@ import {
 	UpdateProjectMemberSchema,
 	UpdateProjectSettingsSchema,
 } from "../schemas/project-settings.js";
+/** A project's settings, the repositories in its folder, and where that folder is. */
+import { HOST_BROWSER_ONLY, oc } from "./access.js";
 
 const tags = ["repositories"];
+
+const OWNER = {
+	access: "owner",
+	refusal: "Only the owner can change a project's settings.",
+} as const;
 
 export const projectSettingsContract = {
 	get: oc
@@ -35,6 +40,7 @@ export const projectSettingsContract = {
 			summary: "Set or reset a project's settings. Owner only",
 			tags,
 		})
+		.meta(OWNER)
 		.input(UpdateProjectSettingsSchema)
 		.output(ProjectSettingsSchema),
 
@@ -45,6 +51,7 @@ export const projectSettingsContract = {
 			summary: "Look for repositories in a project's folder. Owner only",
 			tags,
 		})
+		.meta(OWNER)
 		.input(IdParamSchema)
 		.output(ProjectSettingsSchema),
 
@@ -55,6 +62,7 @@ export const projectSettingsContract = {
 			summary: "Add a repository from outside a project's folder. Owner only",
 			tags,
 		})
+		.meta(OWNER)
 		.input(AddProjectMemberSchema)
 		.output(ProjectSettingsSchema),
 
@@ -66,6 +74,7 @@ export const projectSettingsContract = {
 				"Ignore or restore a repository, or set its own commands. Owner only",
 			tags,
 		})
+		.meta(OWNER)
 		.input(UpdateProjectMemberSchema)
 		.output(ProjectSettingsSchema),
 
@@ -77,6 +86,7 @@ export const projectSettingsContract = {
 				"Take an added repository out of a project; its files stay. Owner only",
 			tags,
 		})
+		.meta(OWNER)
 		.input(RemoveProjectMemberSchema)
 		.output(ProjectSettingsSchema),
 
@@ -87,6 +97,7 @@ export const projectSettingsContract = {
 			summary: "Point a project at where its missing folder is now. Owner only",
 			tags,
 		})
+		.meta(OWNER)
 		.input(LocateProjectSchema)
 		.output(ProjectSettingsSchema),
 
@@ -96,6 +107,10 @@ export const projectSettingsContract = {
 			path: "/repositories/{id}",
 			summary: "Rename a project",
 			tags,
+		})
+		.meta({
+			access: "operate",
+			refusal: "This device can view and answer, not change projects.",
 		})
 		.input(RenameProjectSchema)
 		.output(z.object({ name: z.string() })),
@@ -108,6 +123,7 @@ export const projectSettingsContract = {
 				"Open a project's folder in this computer's file manager. Host only",
 			tags,
 		})
+		.meta(HOST_BROWSER_ONLY)
 		.input(IdParamSchema)
 		.output(z.object({ opened: z.boolean() })),
 };

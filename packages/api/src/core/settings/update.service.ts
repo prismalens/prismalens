@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import {
+	Inject,
 	Injectable,
 	Logger,
 	type OnModuleDestroy,
@@ -34,6 +35,7 @@ import {
 	RESTART_EXIT_CODE,
 	readWindowsUnit,
 	releaseNotesFor,
+	requestRestartExit,
 	resolvePort,
 	serviceManagerKind,
 	serviceUnitPath,
@@ -56,8 +58,9 @@ import type {
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import * as clock from "../clock.js";
 import { AgentInstallService } from "../harness/agent-install.service.js";
+import type { ManagedAgentsService } from "../harness/managed-agents.service.js";
+import { MANAGED_AGENTS } from "../harness/managed-agents.token.js";
 import { AdmissionService } from "../lifecycle/admission.service.js";
-import { requestRestartExit } from "../lifecycle/restart-exit.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { AboutService, resolveLogDir } from "./about.service.js";
 import {
@@ -168,6 +171,9 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		private readonly about: AboutService,
 		@Optional() private readonly admission?: AdmissionService,
 		@Optional() private readonly agents?: AgentInstallService,
+		@Optional()
+		@Inject(MANAGED_AGENTS)
+		private readonly managed?: ManagedAgentsService,
 	) {}
 
 	onModuleInit(): void {
@@ -735,6 +741,18 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				?.refresh()
 				.catch((error) =>
 					this.logger.warn(`Could not refresh agent updates: ${String(error)}`),
+				);
+		if (prefs?.autoInstall === "idle" && checksOnFor(prefs, this.env))
+			void this.managed
+				?.applyWhenIdle(async () => {
+					// Asked before each start: "Notify me" saved meanwhile stops the rest.
+					const latest = await this.tickPrefs();
+					return (
+						latest?.autoInstall === "idle" && checksOnFor(latest, this.env)
+					);
+				})
+				.catch((error) =>
+					this.logger.warn(`Could not apply agent updates: ${String(error)}`),
 				);
 		if (await this.live().catch(() => true)) {
 			this.quietSince = now;
