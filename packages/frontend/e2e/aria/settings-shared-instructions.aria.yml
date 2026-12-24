@@ -1,0 +1,11 @@
+- 'heading "Agents: shared instructions and who gets them" [level=2]'
+- heading "Shared instructions" [level=3]
+- paragraph: Sent to the agents you pick and kept with each thread.
+- textbox "Shared instructions": Prefer read-only commands. Name the file and line for every claim.
+- button "Save" [disabled]
+- text: OpenCode
+- switch "Shared instructions for OpenCode" [checked]
+- text: Claude Code
+- switch "Shared instructions for Claude Code" [checked]
+- text: Codex
+- switch "Shared instructions for Codex"

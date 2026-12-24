@@ -297,6 +297,21 @@ describe("deliverShared (#1180 §3.3)", () => {
 	});
 });
 
+describe("a command that is both a script and a Windows shim on PATH", () => {
+	const bin = mkdtempSync(join(dir, "win-"));
+	writeFileSync(join(bin, "npx"), "#!/bin/sh");
+	writeFileSync(join(bin, "npx.cmd"), "@echo off");
+	const env = { PATH: bin, PATHEXT: ".exe;.cmd" };
+
+	it("picks the one Windows can start", () => {
+		expect(resolveCommand("npx", env, "win32")).toBe(join(bin, "npx.cmd"));
+	});
+
+	it("picks the bare name on other platforms", () => {
+		expect(resolveCommand("npx", env, "linux")).toBe(join(bin, "npx"));
+	});
+});
+
 describe("a node script relative to the session's folder (#1180 §3.3)", () => {
 	const NOTE = "Needs an absolute script path";
 	const ws = mkdtempSync(join(dir, "ws-"));

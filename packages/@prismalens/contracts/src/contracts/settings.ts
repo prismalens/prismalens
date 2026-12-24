@@ -8,6 +8,7 @@ import {
 	ApproveSharedServerInputSchema,
 	RevealSharedRowInputSchema,
 	SetSharedMembershipInputSchema,
+	SharedMcpDefSchema,
 	SharedMcpServerViewSchema,
 	SharedServerPreviewSchema,
 	SharedSetSchema,
@@ -44,6 +45,7 @@ import {
 	AnswerNetworkInputSchema,
 	SaveToolServerClientInputSchema,
 	SaveToolServerKeyInputSchema,
+	SetToolServerAgentsInputSchema,
 	SignOutResultSchema,
 	StartSignInInputSchema,
 	StartSignInResultSchema,
@@ -449,6 +451,26 @@ export const settingsContract = {
 	},
 	/** The MCP servers on the Tools page, one at a time; a refusal's `data` is `ToolServerRefusalSchema`. */
 	toolServers: {
+		setAgents: oc
+			.route({
+				method: "PUT",
+				path: "/settings/tool-servers/agents",
+				summary: "Pick the agents one shared MCP server goes to",
+				tags: ["settings"],
+			})
+			.input(SetToolServerAgentsInputSchema)
+			.output(SharedMcpServerViewSchema),
+		/** POST, so an argument that holds a key stays out of caches and logs of addresses. */
+		definition: oc
+			.route({
+				method: "POST",
+				path: "/settings/tool-servers/definition",
+				summary:
+					"The command or address one shared MCP server runs (this computer only)",
+				tags: ["settings"],
+			})
+			.input(ToolServerNameInputSchema)
+			.output(SharedMcpDefSchema),
 		saveKey: oc
 			.route({
 				method: "PUT",

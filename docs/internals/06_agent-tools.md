@@ -1,6 +1,12 @@
 # Agent tools
 
-PrismaLens offers its own tools to every agent through one MCP server named `prismalens`, served per run by the backend. The tools are named `pl_*`. They let an agent read and add to PrismaLens records, such as threads, asks, schedules and pull request watches, and take actions the UI can also take, such as opening a pull request.
+PrismaLens offers its own tools to every agent through one MCP server named `prismalens`, served per run by the backend. The tools are named `pl_*`. They let an agent read and add to PrismaLens records and take actions the UI can also take.
+
+## Three uses of MCP
+
+- **The `prismalens` server**, this page: PrismaLens's tools, for agents it runs.
+- **Tools** in Settings: MCP servers, such as Linear, for agents the person picks.
+- **Connected apps** in Settings: the reverse. An outside app, such as Claude Code in a terminal, uses threads within limits the person allowed.
 
 ## Where it lives
 

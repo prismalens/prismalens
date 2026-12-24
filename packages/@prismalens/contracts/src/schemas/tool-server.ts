@@ -83,3 +83,14 @@ export type AnswerNetworkInput = z.infer<typeof AnswerNetworkInputSchema>;
 export const ToolServerRefusalSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ reason: z.enum(TOOL_SERVER_REFUSALS) }),
 );
+
+/** Which agents get the server; its approved definition and saved values stay. */
+export const SetToolServerAgentsInputSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		name: SharedServerNameSchema,
+		agents: z.array(z.string().min(1).max(64)).max(32),
+	}),
+);
+export type SetToolServerAgentsInput = z.infer<
+	typeof SetToolServerAgentsInputSchema
+>;

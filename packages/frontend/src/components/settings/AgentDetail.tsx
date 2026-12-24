@@ -933,7 +933,13 @@ function PathField({
 /** Arguments as one line, parsed with shell-quote; an operator or glob is refused. */
 export function parseArgs(text: string): string[] | string {
 	// `$NAME` stays as written: nothing here expands it, and no shell runs later.
-	const tokens = parse(text, (key) => `$${key}`);
+	// In a Windows path a backslash is a separator, never an escape.
+	const windows = /(?:^|[\s"'=])(?:[a-z]:\\|\\\\)/i.test(text);
+	const tokens = parse(
+		text,
+		(key) => `$${key}`,
+		windows ? { escape: "^" } : undefined,
+	);
 	if (tokens.some((t) => typeof t !== "string"))
 		return "Arguments can't hold shell operators.";
 	return tokens as string[];

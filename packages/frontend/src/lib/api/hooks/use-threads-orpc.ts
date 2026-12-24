@@ -270,7 +270,9 @@ export function useForkThread() {
 export function useContinueSubagent() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.threads.continueSubagent.mutationOptions(),
+		...orpc.threads.continueSubagent.mutationOptions({
+			meta: { ownError: "The sub-agent's pane says why" },
+		}),
 		onSettled: () => refreshThreads(queryClient),
 	});
 }

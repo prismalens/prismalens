@@ -181,6 +181,17 @@ export function AgentLoadoutView({
 						count={loadout.readable ? items.length : undefined}
 						className="mt-5"
 						testId={`loadout-group-${kind}`}
+						actions={
+							kind === "mcp" && (
+								<Link
+									to="/settings"
+									search={{ tab: "tools" }}
+									className="inline-flex min-h-6 items-center text-body text-accent hover:underline"
+								>
+									Tools
+								</Link>
+							)
+						}
 					>
 						{!loadout.readable && (
 							<p className="text-meta text-text-3">{NOT_READABLE}</p>
