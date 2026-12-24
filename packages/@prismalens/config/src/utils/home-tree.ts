@@ -80,7 +80,7 @@ export const homeTree = {
 	stateRuns: (id?: string, home = ensureAppDataDir()): string =>
 		join(home, "state", "runs", id ?? ""),
 	/** `H/state/ended-sign-ins.json`: connected apps' sign-ins that ended, apart from `H/data` so putting that back keeps it. */
-	endedSignIns: (): string => {
+	endedAppSignIns: (): string => {
 		mkdirSync(at("state"), { recursive: true });
 		return at("state", "ended-sign-ins.json");
 	},

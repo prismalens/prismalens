@@ -70,6 +70,8 @@ export class SignInRecords {
 		private readonly address: SignInAddress,
 		private readonly prisma: PrismaService,
 		private readonly clients: ToolClientsService,
+		/** Told once the app has its sign-in. */
+		private readonly collected: (signInId: string) => void = () => {},
 	) {}
 
 	readonly adapter = (kind: string): Adapter => ({
@@ -203,7 +205,9 @@ export class SignInRecords {
 			});
 			if (count === 0) return { ok: false, signInId };
 			if (kind === "AuthorizationCode")
-				return { ok: await this.collect(tx, signInId), signInId: null };
+				return (await this.collect(tx, signInId))
+					? { ok: true, signInId }
+					: { ok: false, signInId: null };
 			const client = await live(tx, signInId);
 			if (!client) return { ok: false, signInId: null };
 			await tx.toolClient.update({
@@ -212,7 +216,11 @@ export class SignInRecords {
 			});
 			return { ok: true, signInId };
 		});
-		if (got.ok) return;
+		if (got.ok) {
+			if (kind === "AuthorizationCode" && got.signInId)
+				this.collected(got.signInId);
+			return;
+		}
 		if (got.signInId) await this.reused(got.signInId);
 		throw ended();
 	}
@@ -267,6 +275,15 @@ export class SignInRecords {
 			where: { address_kind_hash: this.key(ALLOWED, signInId) },
 		});
 		return true;
+	}
+
+	/** The connected app a registration belongs to, if it ever was one. */
+	async clientOf(registration: string): Promise<string | null> {
+		const row = await this.prisma.toolClientRecord.findUnique({
+			where: { address_kind_hash: this.key("Client", registration) },
+			select: { toolClientId: true },
+		});
+		return row?.toolClientId ?? null;
 	}
 
 	/** The oldest registration nobody allowed goes, so a flood can't shut out the next real app. */

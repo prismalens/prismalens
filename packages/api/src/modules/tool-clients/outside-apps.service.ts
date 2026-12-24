@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { createMcpHandler, Server } from "@modelcontextprotocol/server";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { createMcpHandler } from "@modelcontextprotocol/server";
 import {
 	Injectable,
 	type OnApplicationBootstrap,
@@ -12,11 +13,13 @@ import { HttpAdapterHost } from "@nestjs/core";
 import { Logger } from "@prismalens/logger";
 import { z } from "zod";
 import * as clock from "../../core/clock.js";
+import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { liveReceipts } from "../../infrastructure/dispatch/investigation-run.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { type CallerHost, isInsideAgent } from "./caller.js";
 import { callerHost } from "./caller-host.js";
+import type { ToolClientAction } from "./grant.js";
 import {
 	type LoopbackListener,
 	listenOnLoopback,
@@ -29,12 +32,21 @@ import {
 } from "./outside-ports.js";
 import { outsideApps } from "./outside-switch.js";
 import {
+	CallRefused,
+	type OutsideCall,
+	outsideServer,
+} from "./outside-tools.js";
+import {
 	dropExpired,
 	type SignInAddress,
 	SignInRecords,
 } from "./sign-in-records.js";
+import { SignInRequests } from "./sign-in-requests.js";
 import { SignInServer } from "./sign-in-server.js";
-import { ToolClientsService } from "./tool-clients.service.js";
+import {
+	type ToolClientLimits,
+	ToolClientsService,
+} from "./tool-clients.service.js";
 
 const logger = new Logger({ context: "OutsideApps" });
 
@@ -46,6 +58,7 @@ const PortsSchema = z.object({
 const FIRST_PORT = 6474;
 /** Pairs tried at the first start of a home. */
 const PAIRS = 50;
+const PAGE = /^\/connect\/(local|https)\/auth(?:\/[^/]+)?$/;
 const TIDY_MS = 60 * 60 * 1000;
 
 export type OutsideState = "off" | "open" | "port_taken";
@@ -58,21 +71,20 @@ export type OutsideState = "off" | "open" | "port_taken";
 export class OutsideAppsService
 	implements OnModuleInit, OnApplicationBootstrap, OnApplicationShutdown
 {
+	readonly requests = new SignInRequests(() => liveChanges.noteTopic("apps"));
 	private readonly servers = new Map<SignInAddress, SignInServer>();
+	private doors: OutsideDoor[] = [];
 	private listeners: LoopbackListener[] = [];
 	private timer: ReturnType<typeof clock.setInterval> | null = null;
 	private now: OutsideState = "off";
 	private endedApplied = false;
 	private readonly caller: CallerHost = callerHost();
 	private readonly handler = createMcpHandler(
-		() => {
-			const server = new Server(
-				{ name: "prismalens", version: resolveServiceVersion() },
-				{ capabilities: { tools: {} } },
-			);
-			server.setRequestHandler("tools/list", () => ({ tools: [] }));
-			return server;
-		},
+		({ authInfo }) =>
+			outsideServer(
+				resolveServiceVersion(),
+				authInfo?.extra?.call as (action: ToolClientAction) => OutsideCall,
+			),
 		{
 			responseMode: "json",
 			onerror: (e) => logger.warn(`outside app: ${e.message}`),
@@ -83,7 +95,11 @@ export class OutsideAppsService
 		private readonly prisma: PrismaService,
 		private readonly clients: ToolClientsService,
 		private readonly http: HttpAdapterHost,
-	) {}
+	) {
+		this.clients.onEnded((signInId) => {
+			for (const door of this.doors) door.cut(signInId);
+		});
+	}
 
 	get state(): OutsideState {
 		return this.now;
@@ -116,6 +132,10 @@ export class OutsideAppsService
 		if (!outsideApps.on) return "off";
 		await this.shut();
 		await this.applyEnded();
+		// None can finish: their cookies were signed by the sign-in servers of before.
+		await this.prisma.toolClientRecord.deleteMany({
+			where: { kind: "Interaction" },
+		});
 		const kept = await this.storedPorts();
 		const got = kept
 			? await this.listen(kept, httpsOrigin)
@@ -143,6 +163,8 @@ export class OutsideAppsService
 		const open = this.listeners;
 		this.listeners = [];
 		this.servers.clear();
+		this.doors = [];
+		this.requests.clear();
 		this.now = "off";
 		await Promise.all(open.map((l) => l.close()));
 	}
@@ -151,6 +173,25 @@ export class OutsideAppsService
 	signIn(address: SignInAddress): SignInServer | null {
 		return this.servers.get(address) ?? null;
 	}
+
+	/** Not a route: a route's own 404 would tell a build with outside apps off from an unknown path. */
+	servePage(): void {
+		this.http.httpAdapter.use(this.page);
+	}
+
+	/** Where an outside app sends the person's browser, and where it comes back with the answer. */
+	private readonly page = (
+		req: IncomingMessage,
+		res: ServerResponse,
+		next: () => void,
+	): void => {
+		const [path] = (req.url ?? "").split("?", 1);
+		const [, address] = PAGE.exec(path ?? "") ?? [];
+		const server =
+			req.method === "GET" && this.servers.get(address as SignInAddress);
+		if (server) server.page(req, res);
+		else next();
+	};
 
 	/** A pair is part of every app's settings, so a home keeps the one it got first. */
 	private async storedPorts(): Promise<OutsidePorts | null> {
@@ -196,7 +237,10 @@ export class OutsideAppsService
 				address,
 				origin,
 				() => (address === "https" ? httpsOrigin : this.appOrigin()),
-				new SignInRecords(address, this.prisma, this.clients),
+				new SignInRecords(address, this.prisma, this.clients, (signInId) =>
+					this.requests.collected(signInId),
+				),
+				this.requests,
 			);
 			const door = new OutsideDoor({
 				signIn,
@@ -206,17 +250,19 @@ export class OutsideAppsService
 						agents: liveReceipts(),
 					}),
 				app: (signInId) => this.app(signInId),
-				call: (_app, request) => this.handler.fetch(request),
+				call: (app, request) => this.call(app, request),
 			});
 			const listener = await listenOnLoopback(port, door.handle);
 			if (!listener) {
 				await Promise.all(this.listeners.map((l) => l.close()));
 				this.listeners = [];
 				this.servers.clear();
+				this.doors = [];
 				return false;
 			}
 			this.listeners.push(listener);
 			this.servers.set(address, signIn);
+			this.doors.push(door);
 		}
 		return true;
 	}
@@ -240,6 +286,104 @@ export class OutsideAppsService
 		if (!ok) return null;
 		await this.clients.used(signInId);
 		return { clientId: client.id, signInId };
+	}
+
+	/**
+	 * The person allows a request. Of two answers to one request, the first counts; the other finds
+	 * it ended, as does one whose app is disconnected meanwhile.
+	 */
+	async allow(
+		uid: string,
+		limits: ToolClientLimits,
+		code: string | undefined,
+	): Promise<
+		"allowed" | "ended" | { code: "needed" | "wrong"; triesLeft: number }
+	> {
+		const request = this.requests.asking(uid);
+		if (!request) return "ended";
+		if (!request.ownersBrowser && code !== request.code) {
+			if (code === undefined)
+				return { code: "needed", triesLeft: request.triesLeft };
+			this.requests.set(request, { triesLeft: request.triesLeft - 1 });
+			if (request.triesLeft > 0)
+				return { code: "wrong", triesLeft: request.triesLeft };
+			await this.refuse(uid);
+			return "ended";
+		}
+		this.requests.set(request, { answering: true });
+		try {
+			// Refused here, not when the app collects, where the person no longer sees it.
+			await this.clients.checkLimits(limits);
+			const answer = await this.servers
+				.get(request.address)
+				?.decide(uid, limits);
+			if (answer && request.ended && answer.signInId) {
+				await this.clients.endSignIn(answer.signInId, "disconnected", "person");
+				return "ended";
+			}
+			if (!answer || request.ended) return "ended";
+			this.requests.set(request, { answer: { allowed: true, ...answer } });
+			return "allowed";
+		} finally {
+			this.requests.set(request, { answering: false });
+		}
+	}
+
+	/** The app is told as soon as its browser goes on. False: the request ended, or has its answer. */
+	async refuse(uid: string): Promise<boolean> {
+		const request = this.requests.asking(uid);
+		if (!request) return false;
+		this.requests.set(request, { answering: true });
+		try {
+			const answer = await this.servers.get(request.address)?.decide(uid, null);
+			if (!answer) return false;
+			this.requests.set(request, { answer: { allowed: false, ...answer } });
+			return true;
+		} finally {
+			this.requests.set(request, { answering: false });
+		}
+	}
+
+	/** Off first, then every request of the same app that is open or allowed but not collected. */
+	async disconnect(id: string): Promise<void> {
+		await this.clients.turnOff(id, "disconnected", "person");
+		for (const request of this.requests.open()) {
+			const client = await this.servers
+				.get(request.address)
+				?.clientOf(request.registration);
+			if (client !== id) continue;
+			const signInId = request.answer?.signInId;
+			if (signInId)
+				await this.clients.endSignIn(signInId, "disconnected", "person");
+			else await this.refuse(request.uid);
+			this.requests.set(request, { ended: true });
+		}
+	}
+
+	private call(
+		{ clientId, signInId }: AppCall,
+		request: Request,
+	): Promise<Response> {
+		const call = (action: ToolClientAction): OutsideCall => ({
+			clientId,
+			signInId,
+			signal: request.signal,
+			check: async (target, threadId) => {
+				// No level is known yet, and `may` reads an unknown one as full access.
+				const asked = target || action === "read" ? action : "organize";
+				const v = await this.clients.check(
+					clientId,
+					signInId,
+					asked,
+					target,
+					threadId,
+				);
+				if (!v.ok) throw new CallRefused(v.code);
+			},
+		});
+		return this.handler.fetch(request, {
+			authInfo: { token: "", clientId, scopes: [], extra: { call } },
+		});
 	}
 
 	/** Once a start; no port opens until it has worked. */
