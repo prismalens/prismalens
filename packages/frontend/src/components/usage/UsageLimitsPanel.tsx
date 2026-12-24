@@ -29,95 +29,13 @@ import {
 	agentGap,
 	agentName,
 	formatResetAt,
-	formatShare,
 	formatUntil,
 	paceElapsed,
-	paceWord,
-	percentLeft,
+	runOut,
 	warnHint,
 	warnWindow,
 	windowLabel,
 } from "./usage-math";
-
-const R = 13;
-const C = 2 * Math.PI * R;
-
-/**
- * A window's ring: the used share in its state's tone, a tick where the clock
- * is, and % left inside; near and full swap the number for the mark's icon.
- */
-export function UsageRing({
-	w,
-	now,
-	className,
-}: {
-	w: Pick<UsageWindow, "usedPercent" | "status" | "window" | "resetsAt">;
-	now: number;
-	className?: string;
-}) {
-	const state = usageWindowState(w);
-	const look = markLook("usage", state);
-	const Icon = look.icon;
-	const used = w.usedPercent ?? 0;
-	const left = percentLeft(w.usedPercent);
-	const elapsed = paceElapsed(w.window, w.resetsAt, now);
-	const tick = elapsed === null ? null : elapsed * 2 * Math.PI - Math.PI / 2;
-	return (
-		<span
-			className={cn(
-				"relative inline-flex size-9 shrink-0 items-center justify-center",
-				look.className,
-				className,
-			)}
-			data-testid="usage-ring"
-			data-state={state}
-		>
-			<svg viewBox="0 0 32 32" aria-hidden className="absolute inset-0 size-9">
-				<circle
-					cx="16"
-					cy="16"
-					r={R}
-					fill="none"
-					stroke="currentColor"
-					strokeOpacity="0.18"
-					strokeWidth="3"
-				/>
-				{w.usedPercent !== null && used > 0 && (
-					<circle
-						cx="16"
-						cy="16"
-						r={R}
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="3"
-						strokeLinecap="round"
-						strokeDasharray={`${(Math.min(used, 100) / 100) * C} ${C}`}
-						transform="rotate(-90 16 16)"
-					/>
-				)}
-				{tick !== null && (
-					<line
-						data-testid="usage-pace-tick"
-						x1={16 + (R - 3) * Math.cos(tick)}
-						y1={16 + (R - 3) * Math.sin(tick)}
-						x2={16 + (R + 3) * Math.cos(tick)}
-						y2={16 + (R + 3) * Math.sin(tick)}
-						className="stroke-text-1"
-						strokeWidth="1.5"
-						strokeLinecap="round"
-					/>
-				)}
-			</svg>
-			{state === "near" || state === "full" ? (
-				<Icon aria-hidden className="size-3.5" />
-			) : (
-				<span className="text-[10px] font-medium text-text-1 tabular-nums">
-					{left === null ? "?" : Math.round(left)}
-				</span>
-			)}
-		</span>
-	);
-}
 
 /**
  * The composer footer's warning before a turn (#1101): a small ring, amber at
@@ -204,64 +122,123 @@ const STATE_WORD = {
 	unknown: "Not reported",
 } as const;
 
-/** One window: its ring, its name, % left and the countdown to its reset; the rest is in the hint. */
-function WindowTile({ w, now }: { w: UsageWindow; now: number }) {
+/** A window's forecast in words, from its average rate so far (`runOut`). */
+function forecastText(w: UsageWindow, now: number): string | null {
+	const r = runOut(w.usedPercent, w.window, w.resetsAt, now);
+	if (!r) return null;
+	if (r.kind === "lasts") return "At its average so far, lasts to the reset";
+	return `At its average so far, runs out in ${formatUntil(new Date(now + r.inMs).toISOString(), now)}`;
+}
+
+/**
+ * One window as a meter: share used in the agent's colour over a hatched
+ * track, a tick at the share of the window elapsed, the reset beside it.
+ */
+function WindowMeter({
+	w,
+	now,
+	tint,
+}: {
+	w: UsageWindow;
+	now: number;
+	tint: string;
+}) {
 	const state = usageWindowState(w);
-	const left = percentLeft(w.usedPercent);
+	const look = markLook("usage", state);
+	const Icon = look.icon;
+	const used = w.usedPercent === null ? null : Math.round(w.usedPercent);
 	const elapsed = paceElapsed(w.window, w.resetsAt, now);
-	const pace = paceWord(w.usedPercent, elapsed);
+	const forecast = forecastText(w, now);
 	const name = windowLabel(w);
-	const amount =
-		state === "full"
-			? STATE_WORD.full
-			: left === null
-				? STATE_WORD.unknown
-				: `${Math.round(left)}% left`;
-	const meta = [
-		STATE_WORD[state],
-		w.resetsAt && `Resets ${formatResetAt(w.resetsAt)}`,
-		elapsed !== null && `${formatShare(elapsed)} of the window passed`,
-		pace,
-	]
-		.filter(Boolean)
-		.join(" · ");
+	const word = STATE_WORD[state];
+	const tick =
+		elapsed === null
+			? null
+			: `${Math.round(elapsed * 100)}% of the window has passed`;
 	return (
-		<Hint label={`${name}: ${amount}`} meta={meta || undefined}>
-			<button
-				type="button"
-				aria-label={`${name}: ${amount}${meta ? `. ${meta}` : ""}`}
-				className="flex min-h-11 w-full min-w-0 cursor-default items-center gap-2.5 rounded-control px-1.5 py-1 text-left outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent"
-				data-testid="usage-window"
-				data-state={state}
-			>
-				<UsageRing w={w} now={now} />
-				<span className="flex min-w-0 flex-1 flex-col">
-					<span className="flex items-baseline justify-between gap-2">
-						<span className="truncate text-body text-text-1">{name}</span>
+		<div
+			className="grid min-w-0 grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-control px-1.5 py-2 max-sm:grid-cols-[minmax(0,1fr)_auto]"
+			data-testid="usage-window"
+			data-state={state}
+		>
+			<div className="flex min-w-0 flex-col">
+				<span
+					className="truncate text-body text-text-1"
+					data-testid="usage-window-name"
+				>
+					{name}
+				</span>
+				<span className="flex items-baseline gap-1">
+					{used !== null && (
 						<span
-							className={cn(
-								"shrink-0 text-body tabular-nums",
-								state === "full" || state === "near"
-									? "font-medium text-text-1"
-									: "text-text-2",
-							)}
-							data-testid="usage-window-left"
+							className="text-[22px] leading-tight font-semibold text-text-1 tabular-nums"
+							data-testid="usage-window-used"
 						>
-							{left !== null && state !== "full" && amount}
-						</span>
-					</span>
-					{w.resetsAt && (
-						<span
-							className="inline-flex items-center gap-1 text-meta text-text-3 tabular-nums"
-							data-testid="usage-reset"
-						>
-							<RotateCw aria-hidden className="size-3" />
-							{formatUntil(w.resetsAt, now)}
+							{used}%
 						</span>
 					)}
+					{used !== null && <span className="text-meta text-text-2">used</span>}
 				</span>
-			</button>
-		</Hint>
+				{word && (
+					<span
+						className={cn(
+							"inline-flex items-center gap-1 text-meta font-medium",
+							look.className,
+						)}
+						data-testid="usage-window-state"
+					>
+						<Icon aria-hidden className="size-3.5" />
+						{word}
+					</span>
+				)}
+			</div>
+			<div className="min-w-0 max-sm:col-span-2 max-sm:row-start-2">
+				<div
+					role="img"
+					title={tick ?? undefined}
+					aria-label={`${name}: ${used === null ? "not reported" : `${used}% used`}${tick ? `, ${tick}` : ""}`}
+					className="relative h-5 rounded-control bg-[repeating-linear-gradient(135deg,var(--hairline)_0_2px,transparent_2px_7px)]"
+				>
+					{used !== null && used > 0 && (
+						<div
+							className="absolute inset-y-0 left-0 rounded-control"
+							style={{ width: `${Math.min(used, 100)}%`, background: tint }}
+							data-testid="usage-meter-fill"
+						/>
+					)}
+					{elapsed !== null && (
+						<div
+							className="absolute -inset-y-1 w-0.5 rounded-full bg-text-1 shadow-[0_0_0_2px_var(--surface-1)]"
+							style={{ left: `${elapsed * 100}%` }}
+							data-testid="usage-pace-tick"
+						/>
+					)}
+				</div>
+
+				{forecast && (
+					<p
+						className="m-0 mt-1 text-meta text-text-2"
+						data-testid="usage-window-forecast"
+					>
+						{forecast}
+					</p>
+				)}
+			</div>
+			{w.resetsAt && (
+				<div className="text-right text-meta text-text-2 max-sm:col-start-2 max-sm:row-start-1">
+					<span className="block">Resets in</span>
+					<span
+						className="block text-body font-semibold text-text-1 tabular-nums"
+						data-testid="usage-reset"
+					>
+						{formatUntil(w.resetsAt, now)}
+					</span>
+					<span className="block tabular-nums">
+						{formatResetAt(w.resetsAt, now)}
+					</span>
+				</div>
+			)}
+		</div>
 	);
 }
 
@@ -333,7 +310,7 @@ function WaitingThreads({
 							<Hint
 								label={
 									at
-										? `Goes on at ${formatResetAt(at)}`
+										? `Goes on at ${formatResetAt(at, now)}`
 										: "Waits for you: no timer"
 								}
 							>
@@ -379,14 +356,22 @@ function CheckedTime({ a, now }: { a: AgentLimits; now: number }) {
 	);
 }
 
+/** The agent's identity colour from its registry brand; grey for one without. */
+function agentTint(agent: string): string {
+	const brand = agentFacts(agent)?.brand;
+	return brand ? `var(--brand-${brand}, var(--text-2))` : "var(--text-2)";
+}
+
 function AgentWindows({ a, now }: { a: AgentLimits; now: number }) {
+	const tint = agentTint(a.agent);
 	return (
-		<div className="grid grid-cols-[repeat(auto-fill,minmax(220px,280px))] gap-x-3 max-sm:grid-cols-1 gap-y-1">
+		<div className="grid max-w-3xl gap-1">
 			{a.windows.map((w) => (
-				<WindowTile
+				<WindowMeter
 					key={w.key ?? `${w.type ?? ""}:${w.window ?? ""}`}
 					w={w}
 					now={now}
+					tint={tint}
 				/>
 			))}
 		</div>
@@ -480,6 +465,9 @@ function ShownPanel({
 							>
 								{name}
 							</h3>
+							{a.windows.length > 0 && (
+								<span className="text-meta text-text-3">{name}'s figures</span>
+							)}
 							{a.checkedAt
 								? null
 								: latest && (

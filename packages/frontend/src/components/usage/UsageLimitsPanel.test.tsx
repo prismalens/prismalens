@@ -274,3 +274,90 @@ describe("AgentLimitsRow (#1180)", () => {
 		]);
 	});
 });
+
+describe("UsageLimitsPanel meters", () => {
+	const at = (min: number) => new Date(NOW + min * 60_000).toISOString();
+	const cell = (row: Element, id: string) =>
+		row.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
+	const rows = () =>
+		[...container.querySelectorAll('[data-testid="usage-window"]')].map((r) => [
+			r.getAttribute("data-state"),
+			cell(r, "usage-window-name"),
+			cell(r, "usage-window-used"),
+			cell(r, "usage-window-state"),
+			cell(r, "usage-window-forecast"),
+			cell(r, "usage-reset"),
+		]);
+
+	it("draws one meter per window in the agent's colour: share used, state, forecast and reset; no rings", async () => {
+		await render({
+			agents: [
+				{
+					agent: "claude-code",
+					windows: [
+						{
+							window: "session",
+							type: "five_hour",
+							usedPercent: 40,
+							resetsAt: at(150),
+							status: "allowed",
+							at: ago(1),
+						},
+						{
+							window: "weekly",
+							type: "seven_day",
+							usedPercent: 93,
+							resetsAt: at(130 * 60),
+							status: "allowed_warning",
+							at: ago(1),
+						},
+						{
+							window: "session",
+							type: "five_hour",
+							usedPercent: 100,
+							resetsAt: at(60),
+							status: "rejected",
+							at: ago(1),
+						},
+						{
+							window: "model",
+							type: "seven_day_opus",
+							usedPercent: null,
+							resetsAt: at(130 * 60),
+							status: null,
+							at: ago(1),
+						},
+					],
+				},
+			],
+		});
+		expect(container.querySelector('[data-testid="usage-ring"]')).toBeNull();
+		expect(rows()).toEqual([
+			[
+				"room",
+				"Session, 5 hours",
+				"40%",
+				null,
+				"At its average so far, lasts to the reset",
+				"2h 30m",
+			],
+			[
+				"near",
+				"Weekly",
+				"93%",
+				"Near the limit",
+				"At its average so far, runs out in 2h 52m",
+				"5d 10h",
+			],
+			["full", "Session, 5 hours", "100%", "Limit reached", null, "1h"],
+			["unknown", "Weekly, Opus", null, "Not reported", null, "5d 10h"],
+		]);
+		const fill = container.querySelector(
+			'[data-testid="usage-meter-fill"]',
+		) as HTMLElement;
+		expect(fill.style.width).toBe("40%");
+		expect(fill.style.background).toBe(
+			"var(--brand-claude-code, var(--text-2))",
+		);
+	});
+});
