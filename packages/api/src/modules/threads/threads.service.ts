@@ -29,6 +29,7 @@ import {
 	CanonicalEventSchema,
 	DEFAULT_SETTLE_AFTER_DAYS,
 	FailureModeSchema,
+	type InvestigationJobData,
 	isWorkflowTerminal,
 	MESSAGE_ADDENDUM_MAX_CHARS,
 	pendingAsks,
@@ -134,6 +135,8 @@ export interface TreePlacement {
 	only?: string;
 	/** Text the agent receives after the message: a fork's summary, a fix thread's evidence (#1176). */
 	carry?: string;
+	/** Another thread's work this one opens holding: it stays idle, and its first message starts the run. */
+	holding?: CanonicalEvent[];
 }
 
 /** `settledAt` never changes without its `settleActionId`, which Undo compares. */
@@ -296,8 +299,8 @@ export class ThreadsService {
 		signal?: AbortSignal,
 	): Promise<{
 		investigationId: string;
-		jobId: string;
-		queued: true;
+		jobId: string | null;
+		queued: boolean;
 	}> {
 		signal?.throwIfAborted();
 		if (input.attemptId) {
@@ -352,7 +355,10 @@ export class ThreadsService {
 				? input.text
 				: ((await this.attachments.draftNames(input.draftKey, files))[0] ??
 					""));
-		const choice = await requireReadyHarness(this.harness, runChoice(input));
+		// A thread that starts nothing yet opens whatever its agent's state; its first message checks it.
+		const choice = tree?.holding
+			? runChoice(input)
+			: await requireReadyHarness(this.harness, runChoice(input));
 		// A cancelled send must leave the shared readiness probe running for other callers.
 		signal?.throwIfAborted();
 		const composed = await this.references.compose(input, {
@@ -485,6 +491,16 @@ export class ThreadsService {
 						},
 					});
 
+				if (tree?.holding) {
+					await this.holdIn(tx, id, tree.holding, {
+						threadId: id,
+						thread: { ...thread, carry: tree.carry ?? "" },
+						startedBy: "person",
+						kind,
+						...choice,
+					});
+					return;
+				}
 				try {
 					jobId = await this.dispatch.enqueueThreadJob(
 						{
@@ -523,6 +539,8 @@ export class ThreadsService {
 				message: "This thread already exists.",
 			});
 		}
+		if (tree?.holding)
+			return { investigationId: investigation.id, jobId: null, queued: false };
 		try {
 			await this.dispatch.startAdmitted(investigation.id);
 		} catch {
@@ -539,6 +557,55 @@ export class ThreadsService {
 		}
 		await consumeAfterSend(this.drafts, input.draftScope, input.draftRev);
 		return { investigationId: investigation.id, jobId, queued: true };
+	}
+
+	/** Leaves the new thread idle: it holds `events` as its own, and the run its first message starts. */
+	private async holdIn(
+		tx: Prisma.TransactionClient,
+		id: string,
+		events: CanonicalEvent[],
+		run: InvestigationJobData,
+	): Promise<void> {
+		const now = clock.date();
+		await tx.investigation.update({
+			where: { id },
+			data: {
+				status: "completed",
+				completedAt: now,
+				// Whoever opened it is looking at it: nothing in it is new to them.
+				lastVisitedAt: now,
+				liveTurn: null,
+				harness: run.harness ?? null,
+				agentInstance: run.agentInstance ?? null,
+				model: run.model ?? null,
+				effort: run.effort ?? null,
+			},
+		});
+		await tx.investigationEvent.createMany({
+			data: events.map((e, seq) => ({
+				investigationId: id,
+				seq,
+				branchId: "run",
+				event: JSON.stringify({ ...e, runId: id, branchId: "run", seq }),
+				// Not later than the visit above, or the thread opens unread.
+				createdAt: now,
+			})),
+		});
+		// Read to its end, so it opens on the result with no "new since" line.
+		const { eventGeneration, eventOrdinal } =
+			await tx.investigation.findUniqueOrThrow({
+				where: { id },
+				select: { eventGeneration: true, eventOrdinal: true },
+			});
+		await tx.threadRead.create({
+			data: {
+				investigationId: id,
+				generation: eventGeneration,
+				ordinal: eventOrdinal,
+				readAt: now,
+			},
+		});
+		await this.dispatch.holdThreadJob(run, tx);
 	}
 
 	/** The repositories a thread on this project opens as a set; null when it is the project's one. */
@@ -773,7 +840,13 @@ export class ThreadsService {
 			await sectionThreads(this.prisma, this.status, rows, now, settleAfterDays)
 		).filter((r) => !q.since || r.lastActivityAt >= q.since);
 		const units = q.groupId ? listedUnits(sectioned) : unitsOf(sectioned);
-		const counts = { needs: 0, active: 0, settled: 0, needsThreads: 0 };
+		const counts = {
+			needs: 0,
+			working: 0,
+			active: 0,
+			settled: 0,
+			needsThreads: 0,
+		};
 		for (const u of units) counts[u.section]++;
 		for (const t of sectioned) if (t.section === "needs") counts.needsThreads++;
 		const listed = q.section
