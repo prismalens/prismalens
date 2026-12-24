@@ -4609,9 +4609,9 @@ describe("OpenCode 2.x holds the permission level", () => {
 		const deny: PermissionPolicy = () => ({ allow: false, optionId: "reject", why: "you denied it", outcome: "denied" });
 
 		it.each([
-			["denied", "you denied it", () => ({ permission: deny })],
+			["denied", "the person said no", () => ({ permission: deny })],
 			["unattended", "nobody is watching this run, so no one could answer", () => ({ unattended: true })],
-			["timed out", "no answer in 0 minutes", () => ({ permission: createAskChannel().policy, askTimeoutMs: 200 })],
+			["timed out", "nobody answered in time", () => ({ permission: createAskChannel().policy, askTimeoutMs: 200 })],
 		] as const)(
 			"%s: sends one more prompt saying why, and ends as that turn ends",
 			async (_case, why, extra) => {
