@@ -1456,7 +1456,17 @@ async function runFollowUp(
 				? error.message
 				: String(error);
 		logger.error(`Follow-up failed: ${message}`, error);
-		await sayInConversation(id, seqStart, resume, message, io, ports);
+		// PrismaLens closing says nothing here: boot resumes the message or says it wasn't sent.
+		if (!isShutdown(io.signal))
+			await sayInConversation(
+				id,
+				seqStart,
+				resume,
+				message,
+				io,
+				ports,
+				delivered(),
+			);
 		end = {
 			outcome: io.signal.aborted ? "stopped" : "error",
 			sentence: message,
@@ -1864,12 +1874,16 @@ function launchProbeOfRuntime(runtime: AgentRuntime): LaunchProbe {
 	};
 }
 
-/** The follow-up's message, not delivered, and why: what the conversation shows when it never ran. */
+/**
+ * How a follow-up that never finished ends in the conversation: its message, not delivered, and
+ * why. One the agent `took` is already there as delivered, so only the reason is added.
+ */
 export function followUpNotDelivered(
 	runId: string,
 	seq: number,
 	resume: NonNullable<InvestigationJobData["resume"]>,
 	message: string,
+	took = false,
 ): CanonicalEvent[] {
 	const base = {
 		runId,
@@ -1878,7 +1892,7 @@ export function followUpNotDelivered(
 		ts: clock.date().toISOString(),
 	};
 	// A recovery's text is PrismaLens's, or a question already in the conversation: never a new user line (#981 OBJ-009).
-	if (resume.restart) return [{ kind: "error", ...base, seq, message }];
+	if (resume.restart || took) return [{ kind: "error", ...base, seq, message }];
 	return [
 		{
 			kind: "operator_message",
@@ -1905,8 +1919,9 @@ async function sayInConversation(
 	message: string,
 	io: JobIo,
 	ports: RunPorts,
+	took: boolean,
 ): Promise<void> {
-	const events = followUpNotDelivered(runId, seq, resume, message);
+	const events = followUpNotDelivered(runId, seq, resume, message, took);
 	try {
 		for (const event of events) await io.emit(event);
 		await ports.appendEvents(runId, events);

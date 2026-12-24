@@ -1595,6 +1595,28 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect((await service.restartSummary())?.skipped.map((s) => s.investigationId)).toContain(row.id);
 	});
 
+	it.each([
+		["the agent took", true, ["message:true", "error"]],
+		["the agent never got", false, ["message:false", "error"]],
+	] as const)("a crash during a follow-up whose message %s: it shows once, and reads delivered only if taken", async (_name, taken, shown) => {
+		const row = await thread({ status: "running", liveTurn: "answer" });
+		await job(row.id, { resume: { text: "why the pool?", mode: "queue", restore: restoreDone } }, "running");
+		const claimedAt = new Date(Date.now() - 60_000);
+		await prisma.job.update({ where: { investigationId: row.id }, data: { claimedAt } });
+		// An earlier turn's message is not this one's.
+		await event(row.id, 1, { kind: "operator_message", text: "first", mode: "queue", delivered: true }, new Date(claimedAt.getTime() - 60_000));
+		if (taken) await event(row.id, 2, { kind: "operator_message", text: "why the pool?", mode: "queue", delivered: true });
+
+		await boot({ enabled: false });
+
+		const events = (await prisma.investigationEvent.findMany({ where: { investigationId: row.id, seq: { gt: 1 } }, orderBy: { seq: "asc" } })).map(
+			(e) => JSON.parse(e.event) as { kind: string; delivered?: boolean },
+		);
+		expect(
+			events.flatMap((e) => (e.kind === "operator_message" ? [`message:${e.delivered}`] : e.kind === "error" ? ["error"] : [])),
+		).toEqual(shown);
+	});
+
 	it("not resumed when it stopped working more than a day ago", async () => {
 		const row = await thread({ status: "running", liveTurn: "report" });
 		await job(row.id, {}, "running");
