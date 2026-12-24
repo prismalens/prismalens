@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
 import {
 	Inject,
 	Injectable,
@@ -1493,7 +1494,7 @@ export class PullRequestsService implements OnModuleInit {
 				NOT: { OR: OUTSTANDING },
 				pullRequests: { none: { state: { notIn: ["merged", "closed"] } } },
 			},
-			data: { settledAt: clock.date() },
+			data: { settledAt: clock.date(), settleActionId: randomUUID() },
 		});
 		if (changed.count) liveChanges.noteTopic("threads");
 		if (changed.count)
