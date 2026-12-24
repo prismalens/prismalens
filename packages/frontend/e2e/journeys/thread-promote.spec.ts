@@ -164,6 +164,11 @@ test.describe("promote: Continue as thread from a sub-agent (#1334)", () => {
 			await expect(shown).not.toContainText(/\d+ new since/);
 			await unfold(page);
 			await expect(shown).toContainText(STEP);
+			// The capped record's long words push its result past the rows the list draws.
+			if (shape.capped)
+				await page
+					.getByTestId("transcript-scroller")
+					.evaluate((el) => el.scrollTo(0, el.scrollHeight));
 			if (shape.carries.includes(RESULT))
 				await expect(shown).toContainText(RESULT);
 			else await expect(shown).not.toContainText(RESULT);
