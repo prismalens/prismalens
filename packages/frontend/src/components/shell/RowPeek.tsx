@@ -58,7 +58,11 @@ export function Peek({
 	const shows = shownStatus(t, node.info.status);
 	const listed = t.pr?.stack ?? (t.pr ? [t.pr] : []);
 	const open = listed.filter(isOpen);
-	const merged = listed.length - open.length;
+	const ended = (tone: Pr["tone"]) =>
+		listed.filter((p) => p.tone === tone).length;
+	const merged = ended("merged");
+	const closed = ended("closed");
+	const more = (t.pr?.count ?? 0) - listed.length;
 	const why = statusReason(t, node.info, now);
 	const last = t.latestText?.trim();
 	// An ask is answered in its own card. A stop with no fix of its own offers its failing PR's.
@@ -71,6 +75,8 @@ export function Peek({
 		t.model ?? (t.harness && agentName(t.harness)),
 		t.branch,
 		merged > 0 && `${merged} merged`,
+		closed > 0 && `${closed} closed`,
+		more > 0 && `${more} more ${more === 1 ? "PR" : "PRs"}`,
 	].filter(Boolean);
 	return (
 		<div className="flex flex-col gap-2 text-body">

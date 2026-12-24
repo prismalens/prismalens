@@ -953,7 +953,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 					]),
 				),
 			).toEqual([
-				["row-badge-pr", "2 PRs, newest #42, open"],
+				["row-badge-pr", "Pull request #42, open, and 1 more"],
 				["row-badge-agent", AGENT_LABEL],
 			]);
 			await row.scrollIntoViewIfNeeded();

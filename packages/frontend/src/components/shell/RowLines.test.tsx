@@ -47,7 +47,7 @@ describe("RowBadges", () => {
 			/>,
 		);
 		expect(names()).toEqual([
-			["row-badge-pr", "3 PRs, newest #412, checks failing"],
+			["row-badge-pr", "Pull request #412, checks failing, and 2 more"],
 			["row-badge-agent", "Claude Code"],
 		]);
 		expect(
