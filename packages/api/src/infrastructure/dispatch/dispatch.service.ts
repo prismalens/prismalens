@@ -3008,7 +3008,7 @@ export class DispatchService
 			const found = await this.recoverable(id);
 			// A cut recovery keeps its note: its message is on the turn it continues.
 			if (found && !found.original.resume?.restart) {
-				await this.requirePreviousGone(id, found.inv);
+				await this.requireGone(id, found.inv, agentLabel(found.inv.harness));
 				return this.rerunCut(id, turnId);
 			}
 		}
@@ -3067,14 +3067,15 @@ export class DispatchService
 		);
 	}
 
-	private async requirePreviousGone(
+	/** Refuses Resume while the agent from before a restart may still work in the thread's folder. */
+	private async requireGone(
 		id: string,
-		inv: { acpSessionId: string | null; harness: string | null },
-		harness = inv.harness,
+		row: { acpSessionId: string | null },
+		agent: string,
 	): Promise<void> {
-		if (!(await this.previousGone(id, inv.acpSessionId)))
+		if (!(await this.previousGone(id, row.acpSessionId)))
 			throw new FollowUpRefused(
-				`${agentLabel(harness)} from before the restart may still be running. Resume once it has stopped.`,
+				`${agent} from before the restart may still be running. Resume once it has stopped.`,
 			);
 	}
 
@@ -3095,7 +3096,7 @@ export class DispatchService
 		if (!plan) throw new FollowUpRefused("Pick an agent to continue in.");
 		// An agent that exited on its own ended its run, and the run's teardown ended its tree.
 		if (how.cause === "restart")
-			await this.requirePreviousGone(id, inv, plan.harness);
+			await this.requireGone(id, inv, agentLabel(plan.harness));
 		if (plan.preflight)
 			throw new FollowUpRefused(
 				`${plan.preflight.problem} ${plan.preflight.fix}`,
