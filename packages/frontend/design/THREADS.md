@@ -48,4 +48,4 @@ Three criteria beside the eight in [JUDGE.md](JUDGE.md), scored its way. Each ju
    - e. It opens with its path, and Back returns to the same query, scroll and row.
 
 ## Not built yet
-Today the sidebar has no groups, and the panel holds Details and Project. The change that builds a part drops it here and replaces bar item 1.1, the `threads.flat` lens and its guard.
+Today the sidebar has no groups, and the panel holds Project. The change that builds a part drops it here and replaces bar item 1.1, the `threads.flat` lens and its guard.

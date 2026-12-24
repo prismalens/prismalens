@@ -9,7 +9,7 @@ import { expect } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";
 
-test("the right panel's Details tab opens the thread's local folder in the system file manager", async ({
+test("the details box opens the thread's local folder in the system file manager", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
