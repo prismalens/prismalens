@@ -9,6 +9,12 @@ import type { Investigation } from "@prismalens/database";
  */
 export class InvestigationFactory {
 	static create(overrides?: Partial<Investigation>): Investigation {
+		const status = faker.helpers.arrayElement([
+			"pending",
+			"running",
+			"completed",
+			"failed",
+		]);
 		return {
 			id: faker.string.uuid(),
 			tenantId: null,
@@ -16,12 +22,7 @@ export class InvestigationFactory {
 			scheduleId: null,
 			scheduleRevision: null,
 			configSnapshot: null,
-			status: faker.helpers.arrayElement([
-				"pending",
-				"running",
-				"completed",
-				"failed",
-			]),
+			status,
 			summary: faker.lorem.paragraph(),
 			rootCause: faker.lorem.sentence(),
 			rootCauseCategory: faker.helpers.arrayElement([
@@ -67,7 +68,7 @@ export class InvestigationFactory {
 			agentSessions: null,
 			workspace: null,
 			keptWorktrees: null,
-			startedAt: null,
+			startedAt: status === "pending" ? null : faker.date.recent(),
 			completedAt: null,
 			error: null,
 			triggerType: null,
