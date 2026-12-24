@@ -4,6 +4,7 @@
 import {
 	NO_CHECKS,
 	type PullRequest,
+	type RunningCommand,
 	type SubagentSummary,
 	type ThreadContext,
 	type ThreadCron,
@@ -200,6 +201,7 @@ interface BoxState {
 	links?: ThreadLinks;
 	limits?: UsageLimits;
 	cron?: ThreadCron;
+	commands?: RunningCommand[];
 	failed?: boolean;
 	running?: boolean;
 }
@@ -232,6 +234,14 @@ const FULL: BoxState = {
 	links: links({ subagents: SUBAGENTS, started: STARTED }),
 	limits: limits(62, 31),
 	cron: { jobs: [JOB] },
+	commands: [
+		{
+			id: "c1",
+			command: "pnpm --filter checkout test --watch --reporter=dot",
+			reason: "Keep the checkout suite running while the fix lands",
+			startedAt: `${HOUR}20:00Z`,
+		},
+	],
 };
 const QUIET: BoxState = {
 	id: "details-quiet",
@@ -411,6 +421,10 @@ function BoxStage({
 		q.setQueryData(
 			orpc.threads.cron.queryKey({ input: { id: threadId } }),
 			state.cron ?? { jobs: [] },
+		);
+		q.setQueryData(
+			orpc.threads.commands.queryKey({ input: { id: threadId } }),
+			{ commands: state.commands ?? [] },
 		);
 		q.setQueryData(orpc.settings.editors.list.queryKey({ input: {} }), {
 			editors: [{ id: "vscode", label: "VS Code", command: "code" }],

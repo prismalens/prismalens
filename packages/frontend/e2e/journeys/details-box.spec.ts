@@ -172,4 +172,65 @@ test.describe("the details box", () => {
 			(url) => url.pathname.endsWith(WATCH_THREAD_ID) && !url.search,
 		);
 	});
+
+	test("at 1280 by 840, a missing sandbox leaves Commit whole and in view", async ({
+		page,
+	}) => {
+		await serveWatchThread(page, {
+			...waitingAskThreadState(),
+			harness: "claude-code",
+		});
+		await page.route("**/api/settings/harnesses", async (route) => {
+			const response = await route.fetch();
+			const data = await response.json();
+			const agent = data.harnesses.find(
+				(h: { id: string }) => h.id === "claude-code",
+			);
+			for (const mode of Object.values<{ state: string }>(
+				agent.checked.sandbox,
+			))
+				mode.state = "none";
+			await route.fulfill({ response, json: data });
+		});
+		await page.route(
+			(url) => url.pathname === `/api/threads/${WATCH_THREAD_ID}/context`,
+			async (route) => {
+				await route.fulfill({
+					json: {
+						kind: "none",
+						threadId: WATCH_THREAD_ID,
+						title: "Add backoff to retries",
+						helperPlace: null,
+						machine: { hostName: "devbox", os: "linux", isHost: true },
+						agent: { harness: "claude-code", model: null, effort: null },
+						workspace: {
+							layout: "single",
+							cwd: "/work/shop",
+							kept: [],
+							repos: [
+								{
+									name: "repo",
+									branch: "fix/retries",
+									head: "9f3c2ab1",
+									additions: 12,
+									deletions: 3,
+									dirty: true,
+								},
+							],
+						},
+						lineage: [],
+						plan: null,
+						pullRequests: [],
+					},
+				});
+			},
+		);
+		await page.setViewportSize({ width: 1280, height: 840 });
+		await openThread(page);
+		const box = page.getByTestId("details-card");
+		await expect(box.getByTestId("details-sandbox")).toHaveText("No sandbox");
+		const commit = box.getByTestId("details-git-action");
+		await expect(commit).toHaveText("Commit");
+		await expect(commit).toBeInViewport({ ratio: 1 });
+	});
 });

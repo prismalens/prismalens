@@ -19,6 +19,9 @@ const TOPIC_BY_MODEL: Readonly<Record<string, LiveTopic>> = {
 	InvestigationEvent: "threads",
 	PullRequest: "threads",
 	ThreadGroup: "threads",
+	// What a thread holds between turns: its details list both.
+	CronJob: "threads",
+	ThreadCommand: "threads",
 	// The project list, and a thread's panel (threads.context).
 	Repository: "projects",
 	ProjectMember: "projects",

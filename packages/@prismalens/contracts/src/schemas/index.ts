@@ -66,6 +66,7 @@ export * from "./terminal.js";
 export * from "./terminal-values.js";
 export * from "./thread.js";
 export * from "./thread-batch.js";
+export * from "./thread-command.js";
 export * from "./thread-context.js";
 export * from "./thread-context-values.js";
 export * from "./thread-group.js";

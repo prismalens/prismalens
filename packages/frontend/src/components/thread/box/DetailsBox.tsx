@@ -32,6 +32,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { Surface } from "@/components/kit/Surface";
 import { Problem } from "@/components/shared/State";
+import { useThreadCommands } from "@/lib/api/hooks/use-scheduled-orpc";
 import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { openContextMeter } from "@/lib/context-meter";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,7 @@ import { PlanSection } from "../panel/ThreadSections";
 import { boxFacts } from "../panel/thread-details";
 import type { useDetailsCard } from "../panel/use-details-card";
 import { tokenCount } from "../session/session-words";
+import { CommandRows } from "./BoxCommands";
 import { BoxFrame } from "./BoxFrame";
 import { GitStep, MoreGit, RepoPick } from "./BoxGit";
 import { PullRows } from "./BoxPulls";
@@ -92,6 +94,7 @@ export function DetailsBox(p: DetailsBoxProps) {
 	const { context, card } = p;
 	const { shows } = useBoxPrefs();
 	const links = useThreadLinks(p.threadId, p.live);
+	const commands = useThreadCommands(p.threadId);
 	const { onDrawn } = p;
 	const drawn = !!context;
 	useEffect(() => {
@@ -268,6 +271,11 @@ export function DetailsBox(p: DetailsBoxProps) {
 	].filter(Boolean);
 	// Rows that hold only sometimes come last, so the ones above keep their places.
 	const sometimes = [
+		shows("commands") &&
+			(!!commands.list.data?.commands.length ||
+				(commands.list.isError && !commands.list.data)) && (
+				<CommandRows key="commands" commands={commands} />
+			),
 		shows("plan") && !!context?.plan?.length && (
 			<PlanRow key="plan" plan={context.plan} />
 		),

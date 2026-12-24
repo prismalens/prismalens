@@ -172,12 +172,21 @@ const settle = () =>
 		await vi.dynamicImportSettled();
 		await new Promise((r) => setTimeout(r, 0));
 	});
+/** What the box wrote, in order. */
+const written: [route: string, input: unknown][] = [];
+const writes =
+	(route: string, answer: unknown) =>
+	(req: { params: Record<string, string>; body: unknown }) => {
+		written.push([route, { ...req.params, ...(req.body as object) }]);
+		return answer;
+	};
 async function show(
 	context: ThreadContext | undefined,
 	o: {
 		links?: ThreadLinks;
 		limits?: unknown;
 		cron?: unknown;
+		commands?: unknown;
 		props?: Partial<DetailsBoxProps>;
 	} = {},
 ): Promise<RenderedApp> {
@@ -187,6 +196,14 @@ async function show(
 			"threadTree.links": o.links ?? linksOf(),
 			"usage.limits": o.limits ?? { agents: [] },
 			"threads.cron": o.cron ?? { jobs: [] },
+			"threads.commands": o.commands ?? { commands: [] },
+			"threads.updateCron": writes("threads.updateCron", {}),
+			"threads.runCron": writes("threads.runCron", {}),
+			"threads.deleteCron": writes("threads.deleteCron", { removed: true }),
+			"threads.resumeScheduled": writes("threads.resumeScheduled", {
+				resumed: 1,
+			}),
+			"threads.stopCommand": writes("threads.stopCommand", { stopped: true }),
 			"settings.editors.list": { editors: [] },
 			"settings.threadContext.get": { prStatus: true, editor: "system" },
 		},
@@ -206,6 +223,7 @@ const press = (el: Element | null | undefined) =>
 
 beforeEach(() => {
 	applyPersonSettings({ "pl.detailsBox": "" });
+	written.length = 0;
 	for (const f of Object.values(opened)) f.mockReset();
 });
 
@@ -572,6 +590,122 @@ it("says a timer the person or a Stop paused is paused, not when it would run", 
 	expect(lines).toHaveLength(2);
 	expect(lines[0]).toMatch(/^Error rate· .*Paused$/);
 	expect(lines[1]).toMatch(/^Queue depth· .*no next run$/);
+});
+
+describe("a timed job on the thread", () => {
+	const job = (p: Record<string, unknown> = {}) => ({
+		id: "j1",
+		name: "Error rate",
+		schedule: "*/30 * * * *",
+		prompt: "Read the error rate and say if it rose",
+		recurring: true,
+		createdBy: "agent",
+		skipIfBusy: false,
+		paused: null,
+		next: "2099-11-05T09:00:00Z",
+		expires: null,
+		pending: false,
+		lastFiredAt: null,
+		skipped: 0,
+		createdAt: "2026-11-04T09:00:00Z",
+		...p,
+	});
+	it("is paused from its row", async () => {
+		const app = await show(contextOf([repo()]), { cron: { jobs: [job()] } });
+		expect(text(app, "job-pause")).toBe("Pause");
+		await press(row(app, "job-pause"));
+		await settle();
+		expect(written).toEqual([
+			["threads.updateCron", { id: "t1", jobId: "j1", paused: true }],
+		]);
+	});
+
+	it("the person paused comes back alone, and one a Stop paused with the rest", async () => {
+		const own = await show(contextOf([repo()]), {
+			cron: { jobs: [job({ paused: "paused", next: null })] },
+		});
+		expect(text(own, "job-pause")).toBe("Resume");
+		await press(row(own, "job-pause"));
+		await settle();
+		expect(written.splice(0)).toEqual([
+			["threads.updateCron", { id: "t1", jobId: "j1", paused: false }],
+		]);
+
+		const stopped = await show(contextOf([repo()]), {
+			cron: { jobs: [job({ paused: "stopped", next: null })] },
+		});
+		await press(row(stopped, "job-pause"));
+		await settle();
+		expect(written).toEqual([["threads.resumeScheduled", { id: "t1" }]]);
+	});
+
+	it("opened, says what it tells the agent, runs now, and is deleted only once confirmed", async () => {
+		const app = await show(contextOf([repo()]), { cron: { jobs: [job()] } });
+		expect(row(app, "job-more")).toBeNull();
+		await press(row(app, "schedule"));
+		expect(row(app, "job-more")?.querySelector("p")?.textContent).toBe(
+			"Read the error rate and say if it rose",
+		);
+		await press(row(app, "job-run"));
+		await settle();
+		expect(written.splice(0)).toEqual([
+			["threads.runCron", { id: "t1", jobId: "j1" }],
+		]);
+
+		await press(row(app, "job-delete"));
+		await settle();
+		const dialog = document.querySelector('[role="alertdialog"]');
+		expect(dialog?.querySelector("h2")?.textContent).toBe(
+			'Delete "Error rate"?',
+		);
+		expect(written).toEqual([]);
+		await press(
+			[...(dialog?.querySelectorAll("button") ?? [])].find(
+				(b) => b.textContent === "Delete job",
+			),
+		);
+		await settle();
+		expect(written).toEqual([
+			["threads.deleteCron", { id: "t1", jobId: "j1" }],
+		]);
+	});
+});
+
+describe("a command the agent left running", () => {
+	const command = {
+		id: "c1",
+		command: "pnpm test --watch",
+		reason: "Watch the suite",
+		startedAt: "2026-11-05T11:00:00Z",
+	};
+
+	it("has its own row, and Stop ends it once confirmed", async () => {
+		const app = await show(contextOf([repo()]), {
+			commands: { commands: [command] },
+		});
+		expect(row(app, "command")?.querySelector(".font-mono")?.textContent).toBe(
+			"pnpm test --watch",
+		);
+		await press(row(app, "command-stop"));
+		await settle();
+		expect(written).toEqual([]);
+		await press(
+			[
+				...document.querySelectorAll<HTMLElement>(
+					'[role="alertdialog"] button',
+				),
+			].find((b) => b.textContent === "Stop command"),
+		);
+		await settle();
+		expect(written).toEqual([
+			["threads.stopCommand", { id: "t1", commandId: "c1" }],
+		]);
+	});
+
+	it("leaves no row when none runs", async () => {
+		const app = await show(contextOf([repo()]));
+		expect(row(app, "command")).toBeNull();
+	});
 });
 
 it("folds the threads started here into one row, which can narrow the list to them", async () => {

@@ -74,6 +74,17 @@ export const useDock = (dock: DockStore) =>
 const NAMES_FROM = 560;
 /** Below this, as in a split at 1280, the shown tab and the corner give each other room. */
 const TIGHT = 300;
+/** Widths in a tab row, in px: its padding and `+`, a tab's icon, the corner, a name worth reading. */
+const ROW_FIXED = 44;
+const ICON_TAB = 36;
+const CORNER = 64;
+const NAME = 112;
+/** The shown tab keeps a readable name; past that the others fold behind a count. */
+export const foldsTabs = (width: number, tabs: number, corner: boolean) =>
+	width > 0 &&
+	width < TIGHT &&
+	tabs > 1 &&
+	ROW_FIXED + NAME + ICON_TAB * (tabs - 1) + (corner ? CORNER : 0) > width;
 
 function Tab({ api }: IDockviewPanelHeaderProps) {
 	const { dock, face, menu } = useParts();
@@ -113,6 +124,7 @@ function Tab({ api }: IDockviewPanelHeaderProps) {
 		<div
 			role="presentation"
 			data-dock-tab={tab.id}
+			data-on={on || undefined}
 			// The library's element is the one stop; this only holds the menu.
 			tabIndex={-1}
 			data-testid={`panel-tab-${tab.type}`}
@@ -125,7 +137,7 @@ function Tab({ api }: IDockviewPanelHeaderProps) {
 				if (e.button === 1) dock.close([tab.id]);
 			}}
 			className={cn(
-				"group/tab relative flex h-[30px] items-center gap-[7px] rounded-control text-body",
+				"group/tab relative flex h-[30px] min-w-0 items-center gap-[7px] rounded-control text-body",
 				on
 					? "bg-surface-2 pr-1 pl-2 text-text-1 shadow-[0_0_0_1px_var(--hairline),0_1px_2px_rgb(0_0_0/0.12)]"
 					: "text-text-3 hover:text-text-1",
@@ -219,14 +231,8 @@ function Body({ api }: IDockviewPanelProps) {
 	);
 }
 
-// A phone's row above the dock has its own `+` and corner.
-function Plus() {
-	const { plus, phone } = useParts();
-	return phone ? null : <div className="flex h-full items-center">{plus}</div>;
-}
-
-function Corner({ containerApi, group }: IDockviewHeaderActionsProps) {
-	const { corner, phone } = useParts();
+/** Whether this group holds the window's corner, and how wide it is, as the library lays it out. */
+function useRow({ containerApi, group }: IDockviewHeaderActionsProps) {
 	// The window's corner belongs to one group: the one furthest right in the top row.
 	const own = () => {
 		const at = group.element.getBoundingClientRect();
@@ -240,13 +246,13 @@ function Corner({ containerApi, group }: IDockviewHeaderActionsProps) {
 		});
 	};
 	const [mine, setMine] = useState(own);
-	const [tight, setTight] = useState(group.api.width < TIGHT);
+	const [width, setWidth] = useState(group.api.width);
 	const read = useRef(own);
 	read.current = own;
 	useEffect(() => {
 		const look = () => {
 			setMine(read.current());
-			setTight(group.api.width < TIGHT);
+			setWidth(group.api.width);
 		};
 		look();
 		const off = [
@@ -257,21 +263,106 @@ function Corner({ containerApi, group }: IDockviewHeaderActionsProps) {
 			for (const d of off) d.dispose();
 		};
 	}, [containerApi, group]);
+	return { mine, width };
+}
+
+// A phone's row above the dock has its own `+` and corner.
+function Plus(props: IDockviewHeaderActionsProps) {
+	const { plus, phone, dock } = useParts();
+	const { mine, width } = useRow(props);
+	const view = useDock(dock);
+	if (phone) return null;
+	const tabs = props.panels.flatMap((p) => tabIn(view, p.id) ?? []);
+	const folds = foldsTabs(width, tabs.length, mine);
+	return (
+		<div
+			className="flex h-full shrink-0 items-center"
+			data-folds={folds || undefined}
+		>
+			{folds && <Folded tabs={tabs} shown={props.activePanel?.id} />}
+			{plus}
+		</div>
+	);
+}
+
+/** A narrow group's tabs in a list, behind how many there are. */
+function Folded({
+	tabs,
+	shown,
+}: {
+	tabs: DockTab[];
+	shown: string | undefined;
+}) {
+	return (
+		<TabList
+			tabs={tabs}
+			shown={shown}
+			trigger={
+				<button
+					type="button"
+					aria-label={`${tabs.length} tabs here`}
+					className="flex h-7 shrink-0 items-center gap-0.5 rounded-control px-1.5 text-meta text-text-3 tabular-nums hover:text-text-1 data-[state=open]:bg-surface-3"
+					data-testid="panel-tabs-folded"
+				>
+					{tabs.length}
+					<ChevronDown aria-hidden className="size-3.5" />
+				</button>
+			}
+		/>
+	);
+}
+
+function Corner(props: IDockviewHeaderActionsProps) {
+	const { corner, phone } = useParts();
+	const { mine, width } = useRow(props);
 	return mine && !phone ? (
 		<div
-			className="group/corner flex h-full items-center gap-0.5"
-			data-tight={tight || undefined}
+			className="group/corner flex h-full shrink-0 items-center gap-0.5"
+			data-tight={width < TIGHT || undefined}
 		>
 			{corner}
 		</div>
 	) : null;
 }
 
+/** Tabs by name in a list: press one to show it, or close it there. */
+function TabList({
+	tabs,
+	shown,
+	trigger,
+}: {
+	tabs: readonly DockTab[];
+	shown: string | null | undefined;
+	trigger: ReactElement;
+}) {
+	const [open, setOpen] = useState(false);
+	return (
+		<KitPopover
+			family="menu"
+			align="start"
+			label="Open tabs"
+			open={open}
+			onOpenChange={setOpen}
+			trigger={trigger}
+		>
+			<ul className="m-0 list-none p-0">
+				{tabs.map((t) => (
+					<ListedTab
+						key={t.id}
+						tab={t}
+						on={t.id === shown}
+						done={() => setOpen(false)}
+					/>
+				))}
+			</ul>
+		</KitPopover>
+	);
+}
+
 /** A phone's row: the shown tab by name with the count, which opens the list of all. */
 function PhoneHead() {
 	const { dock, face, plus, corner } = useParts();
 	const view = useDock(dock);
-	const [open, setOpen] = useState(false);
 	const shown = view.tabs.find((t) => t.id === view.active);
 	const f = shown && face(shown);
 	return (
@@ -280,12 +371,9 @@ function PhoneHead() {
 			data-testid="panel-phone-head"
 		>
 			{f ? (
-				<KitPopover
-					family="menu"
-					align="start"
-					label="Open tabs"
-					open={open}
-					onOpenChange={setOpen}
+				<TabList
+					tabs={view.tabs}
+					shown={view.active}
 					trigger={
 						<button
 							type="button"
@@ -310,13 +398,7 @@ function PhoneHead() {
 							/>
 						</button>
 					}
-				>
-					<ul className="m-0 list-none p-0">
-						{view.tabs.map((t) => (
-							<PhoneRow key={t.id} tab={t} done={() => setOpen(false)} />
-						))}
-					</ul>
-				</KitPopover>
+				/>
 			) : null}
 			{plus}
 			<span className="flex-1" />
@@ -325,9 +407,16 @@ function PhoneHead() {
 	);
 }
 
-function PhoneRow({ tab, done }: { tab: DockTab; done: () => void }) {
+function ListedTab({
+	tab,
+	on,
+	done,
+}: {
+	tab: DockTab;
+	on: boolean;
+	done: () => void;
+}) {
 	const { dock, face, menu } = useParts();
-	const on = useDock(dock).active === tab.id;
 	const f = face(tab);
 	const row = (
 		// The highlight covers the whole row, its close button included.
