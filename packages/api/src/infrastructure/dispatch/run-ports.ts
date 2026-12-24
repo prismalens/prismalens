@@ -77,6 +77,8 @@ export interface RunPorts {
 	): Promise<void>;
 	/** The worktrees a turn that ended worked in: one missing later was deleted outside PrismaLens. */
 	worktreesKept?(id: string, dirs: readonly string[]): Promise<void>;
+	/** The turn ended and its folders are still there: keeps the branch each is on. */
+	branchesKept?(id: string): Promise<void>;
 	/** Those of {@link worktreesKept} that PrismaLens has not removed itself since. */
 	keptWorktrees?(id: string): Promise<string[]>;
 	/** An ended thread's worktree is gone: it reads Blocked until the person continues or stops. */

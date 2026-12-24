@@ -796,42 +796,25 @@ export class ThreadsService {
 		);
 		const prs = await this.pullRequests.rowGlyphs(pageIds);
 		const limits = await this.limits(pageIds);
-		const workspaces = new Map(
-			page
-				.flatMap((u) => u.threads)
-				.map((t) => [
-					t.id,
-					RunWorkspaceSchema.safeParse(safeParseJsonObject(t.row.workspace))
-						.data ?? null,
-				]),
-		);
-		const branches = new Map(
-			await Promise.all(
-				[...workspaces].map(
-					async ([id, ws]) =>
-						[
-							id,
-							(await workspaceBranches(ws)).find((b) => b !== null) ?? null,
-						] as const,
-				),
-			),
-		);
-		// Only live rows pay for a git process; a settled one shows its branch alone.
+		// Settled rows are read as they were; only live ones pay for a git look.
 		const looked = await Promise.all(
 			page
 				.flatMap((u) => u.threads)
-				.filter((t) => t.section !== "settled" && !t.row.archivedAt)
 				.map(async (t) => {
-					const ws = workspaces.get(t.id) ?? null;
-					const [git, commits] = await Promise.all([
-						workspaceGitState(ws),
-						workspaceCommits(ws),
+					const ws =
+						RunWorkspaceSchema.safeParse(safeParseJsonObject(t.row.workspace))
+							.data ?? null;
+					const live = t.section !== "settled" && !t.row.archivedAt;
+					const [branches, git, commits] = await Promise.all([
+						workspaceBranches(ws, { folder: live }),
+						live ? workspaceGitState(ws) : null,
+						live ? workspaceCommits(ws) : null,
 					]);
-					return { id: t.id, git, commits };
+					const branch = branches.find((b) => b !== null) ?? null;
+					return [t.id, { branch, git, commits }] as const;
 				}),
 		);
-		const gits = new Map(looked.map((l) => [l.id, l.git]));
-		const commitCounts = new Map(looked.map((l) => [l.id, l.commits]));
+		const looks = new Map(looked);
 		const starters = await this.starters(
 			page.flatMap((u) => u.threads.map((t) => t.row)),
 		);
@@ -861,9 +844,9 @@ export class ThreadsService {
 							waitingAsk: asks.get(t.id) ?? null,
 							hasDraft: drafts.has(`thread:${t.id}`),
 							...(prs.has(t.id) ? { pr: prs.get(t.id) } : {}),
-							branch: branches.get(t.id) ?? null,
-							git: gits.get(t.id) ?? null,
-							commits: commitCounts.get(t.id) ?? null,
+							branch: looks.get(t.id)?.branch ?? null,
+							git: looks.get(t.id)?.git ?? null,
+							commits: looks.get(t.id)?.commits ?? null,
 							limit: limits.get(t.id) ?? null,
 							paused: pausedOf(t.row.autoPause),
 							...(t.state ? { state: t.state } : {}),

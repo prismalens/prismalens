@@ -50,10 +50,8 @@ async function branches(layout: "in_place" | "single", dir: string) {
 				? { borrowed: { path: dir, head, branch: "main", dirty: { staged: 0, unstaged: 0, untracked: 0 } } }
 				: {}),
 		}),
-		incidentId: null,
 		scheduleId: null,
 		repositoryId: null,
-		serviceId: null,
 		helperPlace: null,
 		repository: null,
 		service: null,

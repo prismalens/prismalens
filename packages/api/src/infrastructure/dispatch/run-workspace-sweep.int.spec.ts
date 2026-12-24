@@ -73,6 +73,63 @@ describe("sweepRunWorkspaces (#743)", () => {
 		expect(readFileSync(join(state, "harness.left"), "utf8")).toBe("leftovers");
 	});
 
+	/** A run's real worktree, removed by the rule as soon as it is released. */
+	async function withWorktree(id: string, run: (dest: string) => Promise<void>) {
+		const settings = { ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "always-remove" } as const };
+		setRunWorkspaceSource({ global: () => settings, override: () => undefined, locations: () => [], record: () => {} });
+		try {
+			const repo = join(dir, "repo");
+			const git = (args: string[], cwd: string) =>
+				execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], { cwd }).toString().trim();
+			git(["init", "-q", "-b", "main", repo], dir);
+			git(["commit", "-q", "--allow-empty", "-m", "init"], repo);
+			await bindRun(id, {});
+			const dest = runWorktreeDir(id);
+			await addRunWorktree(repo, dest, git(["rev-parse", "HEAD"], repo), id);
+			await run(dest);
+		} finally {
+			unbindRun(id);
+			setRunWorkspaceSource(null);
+		}
+	}
+
+	it("calls branchesKept once while the folder still exists, then releases it", async () => {
+		await withWorktree("run-kept", async (dest) => {
+			const seen: [string, boolean][] = [];
+			const ports = {
+				releaseLease: async () => {},
+				branchesKept: async (id: string) => {
+					seen.push([id, existsSync(dest)]);
+				},
+			};
+			await settleRun(ports, "run-kept", false);
+			expect(seen).toEqual([["run-kept", true]]);
+			expect(existsSync(dest)).toBe(false);
+		});
+	});
+
+	it("does not call branchesKept when the workspace is kept", async () => {
+		await withWorktree("run-held", async (dest) => {
+			const branchesKept = vi.fn(async () => {});
+			await settleRun({ releaseLease: async () => {}, branchesKept }, "run-held", true);
+			expect(branchesKept).toHaveBeenCalledTimes(0);
+			expect(existsSync(dest)).toBe(true);
+		});
+	});
+
+	it("still releases the folder and the lease when branchesKept rejects", async () => {
+		await withWorktree("run-failed", async (dest) => {
+			const branchesKept = vi.fn(async () => {
+				throw new Error("database is locked");
+			});
+			const releaseLease = vi.fn(async () => {});
+			await expect(settleRun({ releaseLease, branchesKept }, "run-failed", false)).resolves.toBeNull();
+			expect(branchesKept).toHaveBeenCalledTimes(1);
+			expect(releaseLease).toHaveBeenCalledTimes(1);
+			expect(existsSync(dest)).toBe(false);
+		});
+	});
+
 	it("removes the clone and harness home a crashed run left, and keeps its transcript", async () => {
 		const crashed = join(dir, "state", "runs", "run-a");
 		mkdirSync(join(crashed, "repo", "src"), { recursive: true });

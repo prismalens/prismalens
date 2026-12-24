@@ -37,7 +37,6 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const row = (dir: string, over: Record<string, unknown> = {}) => ({
 	id: RUN,
-	serviceId: null,
 	scheduleId: null,
 	repositoryId: null,
 	status: "completed",
@@ -81,7 +80,7 @@ const row = (dir: string, over: Record<string, unknown> = {}) => ({
 });
 
 /** The one listed thread's section and branch. */
-async function listed(thread: ReturnType<typeof row>) {
+async function listed(thread: ReturnType<typeof row>, query: { archived?: boolean } = {}) {
 	const prisma = {
 		threadWake: {
 			updateMany: async () => ({ count: 0 }),
@@ -110,7 +109,7 @@ async function listed(thread: ReturnType<typeof row>) {
 		{ rowGlyphs: async () => new Map() } as never,
 		{} as never,
 	);
-	const feed = await service.feed(ThreadFeedQuerySchema.parse({}), NOW);
+	const feed = await service.feed(ThreadFeedQuerySchema.parse(query), NOW);
 	const t = feed.units[0]?.threads[0];
 	return { section: t?.section, branch: t?.branch };
 }
@@ -185,12 +184,87 @@ describe("ThreadsService feed branch", () => {
 		expect((await listed(row(repo, { workspace }))).branch).toBe("pl/walk5-notes");
 	});
 
-	it("shows a settled thread the branch its folder is on now", async () => {
-		git(repo, "switch", "-q", "-c", "pl/walk5-notes");
-		const old = new Date("2026-11-01T00:00:00Z");
-		expect(await listed(row(repo, { createdAt: old, updatedAt: old }))).toEqual({
+	/** A row stored as on `main`, with `over` on its one repo. */
+	const kept = (
+		dir: string,
+		over: Record<string, unknown>,
+		rowOver: Record<string, unknown> = {},
+		layout = "single",
+	) =>
+		row(dir, {
+			workspace: JSON.stringify({
+				layout,
+				cwd: dir,
+				repos: [{ name: "repo", dir, sourceKind: "folder", url: repo, subPath: null, connectionId: null, head: "abc", branch: "main", ...over }],
+			}),
+			...rowOver,
+		});
+	const old = new Date("2026-11-01T00:00:00Z");
+	const settled = { createdAt: old, updatedAt: old };
+	const switchAway = () => git(repo, "switch", "-q", "-c", "pl/moved-on");
+
+	it("shows an active thread its folder's branch over lastBranch", async () => {
+		switchAway();
+		expect((await listed(kept(repo, { lastBranch: "pl/walk5-notes" }))).branch).toBe("pl/moved-on");
+	});
+
+	it("shows an active thread lastBranch when the folder is gone", async () => {
+		const gone = join(root, "gone");
+		expect((await listed(kept(gone, { lastBranch: "pl/walk5-notes" }))).branch).toBe("pl/walk5-notes");
+	});
+
+	it("shows an active thread lastBranch when the folder is not a git checkout", async () => {
+		const plain = join(root, "plain");
+		mkdirSync(plain);
+		expect((await listed(kept(plain, { lastBranch: "pl/walk5-notes" }))).branch).toBe("pl/walk5-notes");
+	});
+
+	it("shows an active thread no branch when the folder is gone and lastBranch is null", async () => {
+		expect((await listed(kept(join(root, "gone"), { lastBranch: null }))).branch).toBeNull();
+	});
+
+	it("shows a settled in_place thread lastBranch after its checkout moved to another branch", async () => {
+		switchAway();
+		expect(await listed(kept(repo, { lastBranch: "pl/walk5-notes" }, settled, "in_place"))).toEqual({
 			section: "settled",
 			branch: "pl/walk5-notes",
 		});
+	});
+
+	it("shows an archived in_place thread lastBranch after its checkout moved to another branch", async () => {
+		switchAway();
+		const thread = kept(repo, { lastBranch: "pl/walk5-notes" }, { archivedAt: old }, "in_place");
+		expect((await listed(thread, { archived: true })).branch).toBe("pl/walk5-notes");
+	});
+
+	it("shows a settled thread lastBranch though its own folder is on another branch", async () => {
+		const tree = join(root, "tree");
+		git(repo, "worktree", "add", "-q", "-b", "pl/moved-on", tree);
+		expect(await listed(kept(tree, { lastBranch: "pl/walk5-notes" }, settled))).toEqual({
+			section: "settled",
+			branch: "pl/walk5-notes",
+		});
+	});
+
+	it("shows a settled thread no branch when lastBranch is null, though one is recorded", async () => {
+		switchAway();
+		expect(await listed(kept(repo, { lastBranch: null }, settled))).toEqual({
+			section: "settled",
+			branch: null,
+		});
+	});
+
+	it("shows a settled thread without lastBranch its recorded branch, not the folder's", async () => {
+		switchAway();
+		expect(await listed(kept(repo, {}, settled))).toEqual({
+			section: "settled",
+			branch: "main",
+		});
+	});
+
+	it("shows an archived thread without lastBranch its recorded branch, not the folder's", async () => {
+		switchAway();
+		const thread = kept(repo, {}, { archivedAt: old });
+		expect((await listed(thread, { archived: true })).branch).toBe("main");
 	});
 });
