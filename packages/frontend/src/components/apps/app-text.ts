@@ -100,12 +100,17 @@ export const BY_LABEL: Record<ToolClientEvent["by"], string | null> = {
 };
 
 /** What went wrong with an answer; the code's own refusals say what to do next. */
-export function answerError(error: Error | null): Error | null {
+export function answerError(error: Error | null, page = false): Error | null {
 	const data = (
 		error as { data?: { reason?: string; triesLeft?: number } } | null
 	)?.data;
 	if (data?.reason === "code_needed")
-		return new Error("Enter the code shown in the other browser.");
+		// The page has no code field: its browser is known as the owner's once it is read again.
+		return new Error(
+			page
+				? "Not allowed yet. Press Allow again."
+				: "Enter the code shown on the sign-in page.",
+		);
 	if (data?.reason === "code_wrong")
 		return new Error(
 			`Wrong code. ${data.triesLeft} ${data.triesLeft === 1 ? "try" : "tries"} left.`,

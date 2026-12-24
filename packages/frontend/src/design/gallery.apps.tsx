@@ -44,6 +44,7 @@ const claude: ToolClient = {
 	offReason: null,
 	offAt: null,
 	limits: START,
+	address: "local",
 	through: "localhost:6474",
 	allowedAt: CONNECTED_AT,
 	lastUsedAt: minutesAgo(2),

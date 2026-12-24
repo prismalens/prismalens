@@ -3,6 +3,7 @@
 
 /** What to add in an app PrismaLens can't set up itself, then the wait for its request. */
 import {
+	type ToolClient,
 	type ToolClientKind,
 	ToolClientKindSchema,
 	type ToolClientList,
@@ -138,6 +139,25 @@ function ReadSetup({
 	);
 }
 
+function WhenOpen({
+	state,
+	children,
+}: {
+	state: ToolClientList["addresses"][Where]["state"];
+	children: ReactNode;
+}) {
+	if (state === "open") return children;
+	return (
+		<Problem
+			text={
+				state === "port_taken"
+					? "Another program is using the address apps connect to. Close it, then restart PrismaLens."
+					: "Apps can't connect to this PrismaLens at this address."
+			}
+		/>
+	);
+}
+
 export function ConnectView({
 	kind,
 	onKind,
@@ -182,17 +202,7 @@ export function ConnectView({
 					/>
 				)}
 			</div>
-			{addresses[where].state === "open" ? (
-				children
-			) : (
-				<Problem
-					text={
-						addresses[where].state === "port_taken"
-							? "Another program is using the address apps connect to."
-							: "Apps can't connect to this PrismaLens yet."
-					}
-				/>
-			)}
+			<WhenOpen state={addresses[where].state}>{children}</WhenOpen>
 		</>
 	);
 }
@@ -203,7 +213,7 @@ export function Connect({
 	again,
 }: {
 	addresses: ToolClientList["addresses"];
-	again?: { kind: ToolClientKind };
+	again?: Pick<ToolClient, "kind" | "address">;
 }) {
 	const [kind, setKind] = useState<ToolClientKind>(
 		ToolClientKindSchema.options[0],
@@ -215,7 +225,9 @@ export function Connect({
 				className="flex flex-col gap-2 pb-2 sm:pl-11"
 				data-testid="app-again"
 			>
-				<ReadSetup kind={again.kind} where="local" again />
+				<WhenOpen state={addresses[again.address].state}>
+					<ReadSetup kind={again.kind} where={again.address} again />
+				</WhenOpen>
 			</div>
 		);
 	return (

@@ -73,12 +73,12 @@ export function AnswerForm({
 					You already have a {request.name} connected.
 				</p>
 			)}
-			<MutationError error={answerError(error)} />
+			<MutationError error={answerError(error, page)} />
 			<div className="flex flex-wrap items-center justify-end gap-2">
 				{needsCode && (
 					<div className="mr-auto flex items-center gap-2">
 						<label htmlFor={`${id}-code`} className="text-meta text-text-2">
-							Code in the other browser
+							Code on the sign-in page
 						</label>
 						<Input
 							id={`${id}-code`}
@@ -94,25 +94,27 @@ export function AnswerForm({
 						/>
 					</div>
 				)}
-				<Button
-					variant="secondary"
-					aria-disabled={!!busy || undefined}
-					aria-label={`Refuse ${request.name}`}
-					onClick={armed(onRefuse)}
-					data-testid="app-refuse"
-				>
-					{busy === "refuse" ? "Refusing" : "Refuse"}
-				</Button>
-				<Button
-					variant="primary"
-					aria-disabled={!!busy || undefined}
-					aria-label={`Allow ${request.name}`}
-					disabled={needsCode && code.length < 6}
-					onClick={armed(() => onAllow(limits, needsCode ? code : undefined))}
-					data-testid="app-allow"
-				>
-					{busy === "allow" ? "Allowing" : "Allow"}
-				</Button>
+				<div className="flex shrink-0 items-center gap-2">
+					<Button
+						variant="secondary"
+						aria-disabled={!!busy || undefined}
+						aria-label={`Refuse ${request.name}`}
+						onClick={armed(onRefuse)}
+						data-testid="app-refuse"
+					>
+						{busy === "refuse" ? "Refusing" : "Refuse"}
+					</Button>
+					<Button
+						variant="primary"
+						aria-disabled={!!busy || undefined}
+						aria-label={`Allow ${request.name}`}
+						disabled={needsCode && code.length < 6}
+						onClick={armed(() => onAllow(limits, needsCode ? code : undefined))}
+						data-testid="app-allow"
+					>
+						{busy === "allow" ? "Allowing" : "Allow"}
+					</Button>
+				</div>
 			</div>
 		</div>
 	);
