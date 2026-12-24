@@ -3,7 +3,7 @@
 
 import { execFile, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { hostname } from "node:os";
+import { hostname, uptime } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { renameSync, rmSync } from "@prismalens/config/held-files";
@@ -80,10 +80,11 @@ export function clearReceipt(runDir: string): void {
 
 const MACHINE = "harness.boot";
 
-/** This machine and which start of it is running; `boot` is null when it can't be read. */
+/** This machine and which start of it is running; `boot` is null when it can't be read, `upSince` is by its clock. */
 export interface Machine {
 	host: string;
 	boot: string | null;
+	upSince: number;
 }
 
 let machine: (() => Machine) | null = null;
@@ -93,8 +94,8 @@ export function setMachine(next: (() => Machine) | null): void {
 }
 
 /**
- * Each system names or counts its own starts, so no clock change reads as a restart. A hibernated
- * or fast-started Windows may keep its count, which only leaves a doubt.
+ * Each system names or counts its own starts. Nothing documents that Windows keeps its count through
+ * hibernation, which an agent survives, but its uptime does count hibernated time (Win32 "Windows Time").
  */
 export function thisMachine(): Machine {
 	if (machine) return machine();
@@ -115,7 +116,11 @@ export function thisMachine(): Machine {
 			/BootId\s+REG_DWORD\s+0x([0-9a-f]+)/i.exec(
 				read("reg", ["query", BOOT_COUNT_KEY, "/v", "BootId"]),
 			)?.[1] ?? "";
-	return { host: hostname(), boot: boot || null };
+	return {
+		host: hostname(),
+		boot: boot || null,
+		upSince: clock.now() - uptime() * 1_000,
+	};
 }
 
 const BOOT_COUNT_KEY =
@@ -124,7 +129,11 @@ const BOOT_COUNT_KEY =
 /** Written once as the agent starts, beside the receipt, which is rewritten all through the turn and so is what a power cut damages. */
 export function markMachine(runDir: string): void {
 	const path = join(runDir, MACHINE);
-	writeFileSync(`${path}.tmp`, JSON.stringify(thisMachine()), { flush: true });
+	writeFileSync(
+		`${path}.tmp`,
+		JSON.stringify({ ...thisMachine(), at: clock.now() }),
+		{ flush: true },
+	);
 	renameSync(`${path}.tmp`, path);
 }
 
@@ -139,18 +148,23 @@ export function startReceipt(runDir: string, pid: number, seen?: Stamp): void {
 	}
 }
 
-/** Whether this machine has started again since the run's agent did: no process outlives that. False on any doubt. */
+/**
+ * Whether this machine has started again since the run's agent did: no process outlives that. It takes
+ * a new start and an uptime that began after the mark, so a changed clock or a wake leaves a doubt: false.
+ */
 export function machineRestarted(runDir: string): boolean {
 	try {
 		const then = JSON.parse(
 			readFileSync(join(runDir, MACHINE), "utf8"),
-		) as Partial<Machine>;
+		) as Partial<Machine & { at: number }>;
 		const now = thisMachine();
 		return (
 			then.host === now.host &&
 			typeof then.boot === "string" &&
 			now.boot !== null &&
-			then.boot !== now.boot
+			then.boot !== now.boot &&
+			typeof then.at === "number" &&
+			now.upSince > then.at
 		);
 	} catch {
 		return false;

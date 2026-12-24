@@ -2154,7 +2154,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			vi.useRealTimers();
 			receipts.setMachine(null);
 		});
-		const machine = (boot: string | null, host = "pc") => receipts.setMachine(() => ({ host, boot }));
+		const machine = (boot: string | null, host = "pc") => receipts.setMachine(() => ({ host, boot, upSince: Date.now() + 1 }));
 
 		/** A turn of boot `before` cut by a restart, its record then lost or damaged. */
 		async function cut(record: "missing" | "damaged" | "alive", before: string | null) {
