@@ -2,9 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
-import type { AccessLevel } from "@prismalens/config/harness";
 import {
-	AccessLevelSchema,
 	type CanonicalEvent,
 	failureLine,
 	HOST_STOP_WORDS,
@@ -30,6 +28,7 @@ import { SIDE_QUESTION } from "../threads/side-question.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { ThreadsService } from "../threads/threads.service.js";
 import type { ThreadCaller, ThreadTarget } from "./caller.js";
+import { levelOf } from "./level.js";
 
 export const THREAD_ROW = {
 	id: true,
@@ -82,7 +81,7 @@ interface OpenStep {
 }
 
 /** Hidden from every list: side questions, and the threads of a project the user removed. */
-const LISTED: Prisma.InvestigationWhereInput = {
+export const LISTED: Prisma.InvestigationWhereInput = {
 	AND: [
 		{ OR: [{ role: null }, { role: { not: SIDE_QUESTION } }] },
 		{ OR: [{ repositoryId: null }, { repository: { removedAt: null } }] },
@@ -143,9 +142,6 @@ export const activityOf = (r: {
 	lastActivityAt: Date | null;
 	updatedAt: Date;
 }) => r.lastActivityAt ?? r.updatedAt;
-
-export const levelOf = (stored: string | null): AccessLevel | null =>
-	AccessLevelSchema.safeParse(stored).data ?? null;
 
 export const targetOf = (row: {
 	repositoryId: string | null;

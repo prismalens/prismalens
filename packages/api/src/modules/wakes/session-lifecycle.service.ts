@@ -46,6 +46,7 @@ import {
 	followUpBlockedReason,
 	InvestigationsService,
 } from "../investigations/investigations.service.js";
+import { raisesApp } from "../thread-tree/app-reach.js";
 import { InboxService, wakeMessage, wakeSource } from "./inbox.service.js";
 import {
 	type AgentSessionFacts,
@@ -722,7 +723,10 @@ export class SessionLifecycleService implements OnModuleInit {
 		const events = await this.investigations.allEvents(row.id);
 		const turn = interruptedTurn(events);
 		// What reached the thread while it was stopped follows, oldest first; admitting it takes each (#1101).
-		const inbox = (await this.inbox?.queuedTree(row.id)) ?? [];
+		const inbox =
+			(await this.inbox?.queuedTree(row.id, (m) =>
+				raisesApp(this.prisma, m, row.id),
+			)) ?? [];
 		// One the cut turn left unread is queued again too; `turn` already carries its text.
 		const waiting = inbox.filter((m) => !turn?.delivers.includes(m.id));
 		const mode = wake.payload.mode;

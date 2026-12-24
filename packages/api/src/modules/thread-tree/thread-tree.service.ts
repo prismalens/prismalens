@@ -59,6 +59,7 @@ import { isGrouped, ROOTS_PROJECT } from "../threads/thread-roots.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { actionReason, ThreadsService } from "../threads/threads.service.js";
 import { InboxService } from "../wakes/inbox.service.js";
+import { raisesApp } from "./app-reach.js";
 import { PendingActionsService } from "./pending-actions.service.js";
 import { PutOff } from "./put-off.js";
 import {
@@ -217,6 +218,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const nameOf = (row: { title: string | null }) =>
 	row.title?.trim() || "a thread";
+
+const ABOVE_APP = (to: Row) =>
+	fail(
+		"above_level",
+		`${threadLink(to)} has a higher permission level than this thread, and a connected app gave this thread its work.`,
+		"Tell the user; they can message it themselves.",
+	);
 
 const isStarter = (to: string) => to.trim().toLowerCase() === "starter";
 const NO_STARTER = () =>
@@ -427,7 +435,14 @@ export class ThreadTreeService
 				"A thread can't edit its own messages.",
 				"Say the corrected thing in your next message instead.",
 			);
-		return null;
+		const caller = await this.row(callerId);
+		const from = {
+			fromId: callerId,
+			rootId: caller ? this.chainOf(caller) : callerId,
+		};
+		return (await raisesApp(this.prisma, from, target.id))
+			? ABOVE_APP(target)
+			: null;
 	}
 
 	private async rewindRefusal(
@@ -1014,7 +1029,14 @@ export class ThreadTreeService
 				`No thread "${args.to}" that this thread can read.`,
 				"Pass a link from pl_thread_list, or `starter`.",
 			);
-		const s = await this.settings.get();
+		const [s, above] = await Promise.all([
+			this.settings.get(),
+			raisesApp(
+				this.prisma,
+				{ fromId: callerId, rootId: this.chainOf(self) },
+				to.id,
+			),
+		]);
 		// Counted and written in one transaction, so two sends at a cap admit only one.
 		const wrote = await this.prisma.$transaction(async (tx) => {
 			const seen = await tx.threadMessage.findUnique({
@@ -1023,6 +1045,7 @@ export class ThreadTreeService
 				},
 			});
 			if (seen) return { seen };
+			if (above) return { refused: ABOVE_APP(to) };
 			if (isSettled(to))
 				return {
 					refused: fail(
@@ -1107,6 +1130,7 @@ export class ThreadTreeService
 		const now = await this.prisma.threadMessage.findUniqueOrThrow({
 			where: { id: message.id },
 		});
+		if (now.state === "held") return ABOVE_APP(to);
 		// Recorded once delivery ran, so the sender's card says what happened, not a guess.
 		await this.io.record(callerId, {
 			...sentEvent,
@@ -1280,6 +1304,15 @@ export class ThreadTreeService
 			select: { state: true },
 		});
 		if (fresh?.state !== "queued") return;
+		// The receiver may have been raised since it was sent. Held for good: a try each pass would wait forever.
+		if (await raisesApp(this.prisma, m, m.toId)) {
+			await this.prisma.threadMessage.updateMany({
+				where: { id: m.id, state: "queued" },
+				data: { state: "held" },
+			});
+			await this.inbox?.failed(m.toId, m.id, { cause: "refused" });
+			return;
+		}
 		const got = await this.io.deliver(m.toId, said, {
 			steer: m.mode === "steer",
 			reopen: true,
