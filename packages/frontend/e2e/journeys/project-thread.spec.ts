@@ -276,7 +276,7 @@ test.describe("#1020 — a project thread", () => {
 		await expect(branch).toHaveText("prismalens/shop-f1111111");
 	});
 
-	test("the terminal open on a project moves to the new thread's worktree, and leaves focus in the message box", async ({
+	test("the terminal open on a project moves to the new thread's worktree, and takes no focus", async ({
 		page,
 	}) => {
 		const state: ThreadState = {
@@ -345,6 +345,8 @@ test.describe("#1020 — a project thread", () => {
 		await expect(
 			page.getByRole("tablist", { name: "Terminals" }).getByRole("tab"),
 		).toHaveText(["Terminal"]);
-		await expect(page.getByTestId("composer-input")).toBeFocused();
+		const panel = page.getByTestId("terminal-panel");
+		await expect(panel.locator(".xterm-screen")).toBeVisible();
+		await expect(panel.locator(":focus")).toHaveCount(0);
 	});
 });
