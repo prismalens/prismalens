@@ -161,6 +161,8 @@ import {
 export const QUESTION_TIMEOUT_SETTING = "agents.questionTimeoutMinutes";
 
 import * as clock from "../../core/clock.js";
+import { runQueue } from "../queue/run-queue.js";
+import { ThreadQueue } from "../queue/thread-queue.js";
 import {
 	type Containment,
 	containPrevious,
@@ -554,6 +556,7 @@ export class DispatchService
 		@Optional() private readonly credentials?: CredentialsService,
 		@Optional() private readonly threadNamer?: ThreadNamerService,
 		@Optional() private readonly agentSetup?: AgentSetupService,
+		@Optional() private readonly queue?: ThreadQueue,
 	) {
 		// The store takes the delegate structurally (narrowed to the calls it
 		// makes), so it stays testable without a database. `PrismaService` forwards
@@ -562,6 +565,16 @@ export class DispatchService
 		this.store = new PrismaJobStore(this.prisma.job as unknown as JobDelegate);
 
 		const ports: RunPorts = {
+			...(this.queue
+				? {
+						queue: (run) =>
+							runQueue(this.queue as ThreadQueue, {
+								...run,
+								compose: async (input, threadId) =>
+									this.composeContext?.(input, threadId),
+							}),
+					}
+				: {}),
 			releaseLease: (id) => releaseLease(this.prisma, id),
 			findInvestigation: async (id) => {
 				const investigation = await this.investigationsService.findById(id);

@@ -82,6 +82,19 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 
 		const controller = new AbortController();
 		const steer = createSteerChannel();
+		/** Stops the run's turn for a Send now, once the run listens (#1334). */
+		let interrupt: ((turnId: number) => boolean) | null = null;
+		const queue = ports.queue?.({
+			threadId: job.investigationId,
+			jobId: job.id,
+			signal: controller.signal,
+			onInterrupt: (stop) => {
+				interrupt = stop;
+				return () => {
+					interrupt = null;
+				};
+			},
+		});
 		/** The live session's per-sub-agent cancel, once the run registers it (#1025). */
 		let stopSubagent: ((sessionId: string) => boolean) | null = null;
 		// Every ask waits on the operator; the row shows it so the board, the band and a notification can (#673 w21).
@@ -117,6 +130,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 				streamDone: () => closeStream(),
 				signal: controller.signal,
 				steer: steer.port,
+				...(queue ? { queue } : {}),
 				permission: asks.policy,
 				asks: {
 					elicit: (askId, ask, ctx) =>
@@ -198,6 +212,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 					);
 				return result;
 			},
+			interrupt: (turnId) => interrupt?.(turnId) ?? false,
 			change: (messageId, text) => steer.change(messageId, text),
 			cancelSubagent: (sessionId) => stopSubagent?.(sessionId) ?? null,
 		};

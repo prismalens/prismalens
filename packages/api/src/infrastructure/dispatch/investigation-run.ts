@@ -76,6 +76,7 @@ import {
 	newGatewayServerName,
 	type PermissionPolicy,
 	prismalensLaunchPolicy,
+	type QueuePort,
 	type RunInvestigationOptions,
 	type StartedBy,
 	type SteerPort,
@@ -219,6 +220,8 @@ export interface JobIo {
 	streamDone(): void | Promise<void>;
 	signal: AbortSignal;
 	steer?: SteerPort;
+	/** The thread's stored queue; this run takes its next messages from it. */
+	queue?: QueuePort;
 	/** Answers the agent's asks; the operator's Approve or Deny (#673 w21). */
 	permission?: PermissionPolicy;
 	/** Questions, inputs and PrismaLens tools' asks, and the agent's commands (#1024). */
@@ -527,6 +530,8 @@ async function runJobInternal(
 				onUsage: usage.onUsage,
 				signal: io.signal,
 				...(io.steer ? { steer: io.steer } : {}),
+				...(io.queue ? { queue: io.queue } : {}),
+				...(data.fromQueue ? { opensFromQueue: true } : {}),
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
@@ -1208,6 +1213,8 @@ async function runFollowUp(
 				onUsage: usage.onUsage,
 				signal: io.signal,
 				...(io.steer ? { steer: io.steer } : {}),
+				...(io.queue ? { queue: io.queue } : {}),
+				...(data.fromQueue ? { opensFromQueue: true } : {}),
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
