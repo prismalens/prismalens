@@ -102,13 +102,50 @@ export function killProcessTreeAndWait(
 	]).finally(() => clearTimeout(timer));
 }
 
-/** Starts the plan's agent with exactly the plan's env; `spawnProgram` runs a Windows `.cmd` shim without `shell: true`. */
+const THIS_COMPUTER = ["127.0.0.1", "localhost", "::1"];
+
+/**
+ * `env` with this computer's own addresses added to the proxy exceptions when a proxy is set:
+ * the tool servers PrismaLens gives an agent are here. Programs differ in which case they read.
+ */
+export function directToThisComputer(
+	env: Readonly<Record<string, string>>,
+): Record<string, string> {
+	const out = { ...env };
+	const named = (name: RegExp) =>
+		Object.keys(env).filter((key) => name.test(key) && env[key]);
+	if (!named(/^(?:https?|all)_proxy$/i).length) return out;
+	const theirs = [
+		...new Set(
+			named(/^no_proxy$/i)
+				.sort()
+				.map((key) => env[key] as string),
+		),
+	];
+	const listed = theirs
+		.join(",")
+		.toLowerCase()
+		.split(/[\s,]+/);
+	const value = theirs.some((v) => v.trim() === "*")
+		? "*"
+		: [...theirs, ...THIS_COMPUTER.filter((a) => !listed.includes(a))].join(
+				",",
+			);
+	// Windows env names are case-insensitive, so a second spelling would be the same variable.
+	for (const key of Object.keys(out))
+		if (/^no_proxy$/i.test(key)) delete out[key];
+	out.NO_PROXY = value;
+	if (process.platform !== "win32") out.no_proxy = value;
+	return out;
+}
+
+/** Starts the plan's agent with the plan's env, this computer reached directly; `spawnProgram` runs a Windows `.cmd` shim without `shell: true`. */
 export function spawnAgent(
 	plan: Pick<LaunchPlan, "command" | "args" | "cwd" | "env">,
 ): AgentChild {
 	const options: SpawnOptions = {
 		cwd: plan.cwd,
-		env: plan.env,
+		env: directToThisComputer(plan.env),
 		stdio: ["pipe", "pipe", "pipe"],
 		detached: process.platform !== "win32",
 	};

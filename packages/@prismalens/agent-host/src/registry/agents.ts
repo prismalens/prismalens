@@ -128,11 +128,20 @@ export interface AgentDescriptor {
 	configFiles?: (env: AgentRunEnv) => Record<string, string>;
 	/** This config file goes inline in the env key instead, merged over a value the user set there. */
 	configEnv?: { file: string; key: string };
+	/** The agent's own HTTP server, started beside ACP on loopback, that takes a level's session rules. */
+	permissionServer?: {
+		args: (port: number) => string[];
+		/** The env var holding the server's password; the user name is `username`. */
+		passwordEnv: string;
+		username: string;
+	};
 	/** The agent ignores ACP `mcpServers`; the gateway goes in a run file instead (#848). */
 	gatewayDelivery?: "mcp-config-file";
 	/** `_meta` on ACP `session/new`; it may follow the user's sub-agent stop choice. */
 	sessionMeta?: (o?: {
 		subagentsOnStop?: SubagentStopChoice;
+		/** The CLI is new enough for its `serversOverStdin` fact. */
+		serversOverStdin?: boolean;
 	}) => Record<string, unknown>;
 	/** What PrismaLens relies on this agent to do, each with the versions it was checked on; absent, nothing. */
 	facts?: AgentFacts;

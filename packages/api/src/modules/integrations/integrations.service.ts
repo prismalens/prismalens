@@ -37,6 +37,7 @@ import {
 	effectiveGitUrl,
 	GIT_LS_REMOTE_TIMEOUT_MS,
 	GitSpawnError,
+	outsideRepository,
 	remoteGitEnv,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
@@ -692,7 +693,7 @@ export class IntegrationsService implements OnModuleInit {
 							await spawnGit(
 								["ls-remote", "--exit-code", "--heads", "--", url],
 								{
-									env: await remoteGitEnv(cred.envInput(url)),
+									...outsideRepository(await remoteGitEnv(cred.envInput(url))),
 									timeoutMs: GIT_LS_REMOTE_TIMEOUT_MS,
 								},
 							);

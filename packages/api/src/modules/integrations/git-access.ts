@@ -15,6 +15,10 @@ import {
 } from "../../core/harness/git-credential.js";
 import { gitEnv } from "../../core/harness/git-env.js";
 import {
+	gitAccessDenied,
+	gitRepositoryMissing,
+} from "../../core/harness/git-failure.js";
+import {
 	GIT_PROBE_TIMEOUT_MS,
 	GitSpawnError,
 	outsideRepository,
@@ -295,10 +299,15 @@ export async function verify(
 export async function gitReach(
 	url: string,
 	credential: GitCredential,
+	/** The user's checkout: without a saved token, its own SSH command then runs from it, as in a push. */
+	folder?: string,
 ): Promise<boolean | undefined> {
 	try {
+		const input = credential.envInput(url);
 		await spawnGit(["ls-remote", "--", url, "HEAD"], {
-			...outsideRepository(await remoteGitEnv(credential.envInput(url))),
+			...(folder && input.source !== "connection"
+				? { cwd: folder, env: await remoteGitEnv(input, folder) }
+				: outsideRepository(await remoteGitEnv(input))),
 			timeoutMs: GIT_PROBE_TIMEOUT_MS,
 		});
 		return true;
@@ -306,9 +315,7 @@ export async function gitReach(
 		if (
 			error instanceof GitSpawnError &&
 			!error.timedOut &&
-			/authentication failed|could not read username|not found|permission denied|access denied|403|401|404/i.test(
-				error.stderr,
-			)
+			(gitAccessDenied(error.stderr) || gitRepositoryMissing(error.stderr))
 		)
 			return false;
 		return undefined;

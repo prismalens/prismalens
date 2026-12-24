@@ -171,10 +171,21 @@ export function completePendingRestore(workspace: string): boolean {
 	return true;
 }
 
-/** Records the outcome, then drops the snapshot and any marker. */
+/**
+ * Records the outcome, then drops the snapshot. Its two entry points go first: a restore from a
+ * half-deleted snapshot would delete the database files it no longer finds.
+ */
 export function finish(workspace: string, outcome: Outcome): void {
 	writeOutcome(workspace, outcome);
-	rmSync(join(workspace, SNAPSHOT_DIR), { recursive: true, force: true });
+	const dir = join(workspace, SNAPSHOT_DIR);
+	// In this order: a marker left alone only repeats the restore, before anything opens the database.
+	rmSync(join(dir, TRIAL_FILE), { force: true });
+	rmSync(join(dir, RESTORE_MARKER), { force: true });
+	try {
+		rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+	} catch {
+		// Nothing reads what is left, and the next snapshot clears it.
+	}
 }
 
 function writeOutcome(workspace: string, outcome: Outcome): void {
@@ -358,17 +369,24 @@ export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 	}
 	restoreSnapshot(workspace);
 	const blocked = deps.switchBack();
-	const restarted = blocked === null && (await deps.start());
-	const outcome: Outcome = {
+	const stopped: Outcome = {
 		...pick(trial),
-		result: restarted ? "rolled-back" : "restored-only",
+		result: "restored-only",
 		restored: true,
-		reason: restarted
-			? verdict.reason
-			: `${verdict.reason}; ${blocked ?? `${trial.from} didn't start again`}, so the service is stopped`,
+		reason: `${verdict.reason}; ${blocked ?? `${trial.from} didn't start again`}, so the service is stopped`,
 		at: at(),
 	};
-	finish(workspace, outcome);
+	// Before the start: the previous version's `pl up` repeats any restore it still finds marked.
+	finish(workspace, stopped);
+	if (blocked !== null || !(await deps.start())) return stopped;
+	const outcome: Outcome = {
+		...pick(trial),
+		result: "rolled-back",
+		restored: true,
+		reason: verdict.reason,
+		at: at(),
+	};
+	writeOutcome(workspace, outcome);
 	return outcome;
 }
 

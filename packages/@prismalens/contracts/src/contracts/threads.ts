@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Thread route contracts (#1020): project, service and no-subject threads.
- */
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
 	AttachmentSchema,
@@ -78,6 +74,10 @@ import {
 	UploadThreadAttachmentSchema,
 	WatchPullRequestSchema,
 } from "../schemas/index.js";
+/**
+ * Thread route contracts (#1020): project, service and no-subject threads.
+ */
+import { oc } from "./access.js";
 
 export const threadsContract = {
 	workingCount: oc
@@ -100,6 +100,7 @@ export const threadsContract = {
 			summary: "Start a project, service or no-subject thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(StartThreadSchema)
 		.output(StartThreadResponseSchema)
 		.errors({
@@ -128,6 +129,7 @@ export const threadsContract = {
 			summary: "Start a thread again after its repositories did not open",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(StartAgainSchema)
 		.output(z.object({ ok: z.literal(true) })),
 
@@ -139,6 +141,7 @@ export const threadsContract = {
 			summary: "Continue a thread whose worktree was deleted in a new one",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ThreadIdSchema)
 		.output(z.object({ ok: z.literal(true) })),
 
@@ -150,6 +153,7 @@ export const threadsContract = {
 			summary: "Stop a thread whose worktree was deleted",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ThreadIdSchema)
 		.output(z.object({ ok: z.literal(true) })),
 
@@ -216,6 +220,7 @@ export const threadsContract = {
 			summary: "Read the status of each named thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "view" })
 		.input(ThreadStatusesInputSchema)
 		.output(ThreadStatusesSchema),
 
@@ -230,6 +235,7 @@ export const threadsContract = {
 			summary: "Pin or unpin a thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ThreadFlagSchema)
 		.output(ThreadFlagResponseSchema),
 
@@ -244,6 +250,7 @@ export const threadsContract = {
 			summary: "Archive or unarchive a thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ThreadFlagSchema)
 		.output(ThreadFlagResponseSchema)
 		.errors({
@@ -261,6 +268,7 @@ export const threadsContract = {
 			summary: "Start a child thread from this one",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ForkThreadSchema)
 		.output(ForkThreadResponseSchema)
 		.errors({
@@ -295,6 +303,7 @@ export const threadsContract = {
 			summary: "Keep a side question as a forked thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ThreadIdSchema)
 		.output(z.object({ id: z.string() }))
 		.errors({
@@ -312,6 +321,7 @@ export const threadsContract = {
 			summary: "Mark a thread seen",
 			tags: ["threads"],
 		})
+		.meta({ access: "view" })
 		.input(ThreadIdSchema)
 		.output(z.object({ lastVisitedAt: z.string() })),
 
@@ -326,6 +336,7 @@ export const threadsContract = {
 			summary: "Settle or unsettle a thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(SettleThreadSchema)
 		.output(SettleResponseSchema)
 		.errors({
@@ -346,6 +357,7 @@ export const threadsContract = {
 			summary: "Keep a quiet thread out of Settled, or follow the default",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(SetAutoSettleSchema)
 		.output(AutoSettleResponseSchema)
 		.errors({ NOT_FOUND: { message: "No such thread" } }),
@@ -375,6 +387,7 @@ export const threadsContract = {
 			summary: "Rename a thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(RenameThreadSchema)
 		.output(z.object({ id: z.string(), title: z.string() })),
 
@@ -389,6 +402,7 @@ export const threadsContract = {
 			summary: "Name a thread again",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ThreadIdSchema)
 		.output(
 			z.object({
@@ -426,6 +440,10 @@ export const threadsContract = {
 			summary: "Change the thread list settings",
 			tags: ["threads"],
 		})
+		.meta({
+			access: "owner",
+			refusal: "Only the owner can change thread settings.",
+		})
 		.input(ThreadSettingsSchema)
 		.output(ThreadSettingsSchema),
 
@@ -440,6 +458,7 @@ export const threadsContract = {
 			summary: "Attach a file before the thread starts",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(UploadDraftAttachmentSchema)
 		.output(AttachmentSchema),
 
@@ -454,6 +473,7 @@ export const threadsContract = {
 			summary: "Attach a file to a thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(UploadThreadAttachmentSchema)
 		.output(AttachmentSchema),
 
@@ -480,8 +500,7 @@ export const threadsContract = {
 		.route({
 			method: "GET",
 			path: "/threads/{id}/context",
-			summary:
-				"Read what a thread is about: machine, code, PRs, incident or schedule",
+			summary: "Read what a thread is about: machine, code, PRs or schedule",
 			tags: ["threads"],
 		})
 		.input(ThreadIdSchema)
@@ -494,6 +513,7 @@ export const threadsContract = {
 			summary: "Read an incoming message for resend",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(z.object({ id: z.string().min(1), messageId: z.string().min(1) }))
 		.output(z.object({ text: z.string().nullable() })),
 	gitAction: oc
@@ -503,6 +523,7 @@ export const threadsContract = {
 			summary: "Review or submit Git changes",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(
 			z.object({
 				id: z.string().min(1),
@@ -523,6 +544,8 @@ export const threadsContract = {
 			summary: "List a thread's pull requests with their state and checks",
 			tags: ["threads"],
 		})
+		// Keeps what the host answered; a merge it learns of settles the thread, as the background read does.
+		.meta({ access: "view" })
 		.input(ThreadIdSchema)
 		.output(ThreadPullRequestsSchema),
 
@@ -537,6 +560,7 @@ export const threadsContract = {
 			summary: "Link a pull request to a thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(LinkPullRequestSchema)
 		.output(PullRequestSchema),
 
@@ -550,6 +574,7 @@ export const threadsContract = {
 			summary: "Unlink a pull request from a thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(UnlinkPullRequestSchema)
 		.output(z.object({ removed: z.boolean() })),
 
@@ -564,6 +589,7 @@ export const threadsContract = {
 			summary: "Watch a pull request for status changes",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(WatchPullRequestSchema)
 		.output(PullRequestSchema),
 
@@ -577,6 +603,7 @@ export const threadsContract = {
 			summary: "Stop watching a pull request",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(WatchPullRequestSchema)
 		.output(PullRequestSchema),
 
@@ -591,6 +618,8 @@ export const threadsContract = {
 			summary: "Read a pull request check's log tail",
 			tags: ["threads"],
 		})
+		// Keeps the log it read.
+		.meta({ access: "view" })
 		.input(PrCheckLogInputSchema)
 		.output(PrCheckLogSchema),
 
@@ -615,6 +644,7 @@ export const threadsContract = {
 			summary: "Confirm a pull request action on its current revision",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(PrFinishInputSchema)
 		.output(PrFinishResultSchema),
 	/**
@@ -628,6 +658,7 @@ export const threadsContract = {
 			summary: "Re-run a pull request check on the host",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(PrRerunInputSchema)
 		.output(PrRerunResultSchema),
 
@@ -656,6 +687,7 @@ export const threadsContract = {
 			summary: "Preview a thread that fixes checks or review comments",
 			tags: ["threads"],
 		})
+		.meta({ access: "view" })
 		.input(FixThreadInputSchema)
 		.output(FixPreviewSchema),
 
@@ -670,6 +702,7 @@ export const threadsContract = {
 			summary: "Start a thread that fixes checks or review comments",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(StartFixThreadSchema)
 		.output(StartFixThreadResponseSchema)
 		.errors({
@@ -687,6 +720,7 @@ export const threadsContract = {
 			summary: "Resolve or reopen a review conversation",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(
 			PrReviewReplyInputSchema.pick({
 				id: true,
@@ -708,6 +742,7 @@ export const threadsContract = {
 			summary: "Reply to a pull request review thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(PrReviewReplyInputSchema)
 		.output(PrReviewReplySchema),
 
@@ -735,6 +770,7 @@ export const threadsContract = {
 			summary: "Delete one of a thread's cron jobs",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(DeleteCronJobSchema)
 		.output(z.object({ removed: z.boolean() })),
 
@@ -749,6 +785,7 @@ export const threadsContract = {
 			summary: "Refresh a thread's pull requests from the git host",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ThreadIdSchema)
 		.output(ThreadPullRequestsSchema),
 
@@ -763,6 +800,7 @@ export const threadsContract = {
 			summary: "Resolve paths, URLs, threads and artifacts named in agent text",
 			tags: ["threads"],
 		})
+		.meta({ access: "view" })
 		.input(ResolveLinksSchema)
 		.output(ResolvedLinksSchema),
 
@@ -791,6 +829,7 @@ export const threadsContract = {
 			summary: "Edit a sent message and run it again",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(RewindInputSchema)
 		.output(RewindResultSchema),
 
@@ -805,6 +844,7 @@ export const threadsContract = {
 			summary: "Undo a rewind",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(RewindUndoInputSchema)
 		.output(RewindUndoResultSchema),
 
@@ -847,6 +887,7 @@ export const threadsContract = {
 			summary: "Restore an interrupted rewind's backup",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(RewindRestoreInputSchema)
 		.output(RewindRestoreResultSchema),
 };

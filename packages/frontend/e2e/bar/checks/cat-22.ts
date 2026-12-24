@@ -89,7 +89,7 @@ export default defineChecks([
 				const fails: string[] = [];
 				const unseen = await tick.getAttribute("data-unseen");
 				const href = await tick.locator("a").first().getAttribute("href");
-				if (!href || !/^\/(threads|investigations|incidents)\//.test(href)) {
+				if (!href || !/^\/(threads)\//.test(href)) {
 					fails.push(`the run row links to ${href}, not a thread`);
 				}
 				if (unseen !== "true") {

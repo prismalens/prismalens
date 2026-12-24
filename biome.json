@@ -424,6 +424,10 @@
 			]
 		},
 		{
+			"path": "./packages/frontend/biome-plugins/no-wait-inside-act.grit",
+			"includes": ["packages/frontend/src/**/*.test.tsx"]
+		},
+		{
 			"path": "./packages/frontend/biome-plugins/one-spinner.grit",
 			"includes": [
 				"packages/frontend/src/**/*.tsx",

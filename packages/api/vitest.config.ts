@@ -3,6 +3,7 @@
 
 import swc from "unplugin-swc";
 import { defineConfig } from "vitest/config";
+import { stalledFiles } from "../../scripts/lib/stalled-files-reporter.mjs";
 
 /**
  * Coverage floors (docs/contributing/testing.md, #1206): a ratchet, never a target.
@@ -51,6 +52,8 @@ export default defineConfig({
 		swc.vite({
 			module: { type: "es6" },
 		}),
+		// A run that goes quiet names the files still running, before a job's time limit ends it (#1372).
+		stalledFiles(),
 	],
 	test: {
 		// CI fails a test that spends over VITEST_TIMEOUT_BUDGET of its timeout here (#1085).

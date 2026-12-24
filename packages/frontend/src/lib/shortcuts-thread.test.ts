@@ -83,7 +83,7 @@ describe("thread action keys in the one registry (#1101 bar 20.1)", () => {
 		expect(c.toggleArchive).toHaveBeenCalledTimes(1);
 	});
 
-	it("does not fork an incident thread: Fork here is disabled there", () => {
+	it("does not fork a run thread: Fork here is disabled there", () => {
 		const c = ctx({ standalone: false });
 		onPage(c);
 		expect(runActionKey(key("f"))).toBe(false);

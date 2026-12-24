@@ -54,6 +54,8 @@ const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
 const plural = (n: number, one: string, many = `${one}s`) =>
 	`${n} ${n === 1 ? one : many}`;
 const NOTHING_ENDED: Ended = { wakes: 0, watches: 0, crons: 0, cronNames: [] };
+const isDue = (r: { teardownAt: Date | null }, now: Date) =>
+	r.teardownAt !== null && r.teardownAt <= now;
 
 /**
  * The thread lifecycle (#1024 surface F): what settling a block would end, the
@@ -76,10 +78,13 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 
 	onModuleInit(): void {
 		// The boot pass ends what a restart inside an Undo window left waiting.
-		const run = () =>
+		const run = () => {
+			// The loop skips its turn while a pass runs, so a slow one never collects waiters.
+			if (this.ticking) return;
 			void this.tick().catch((e) =>
 				this.logger.warn(`A settle teardown pass failed: ${String(e)}`),
 			);
+		};
 		this.boot = clock.setTimeout(run, 1_000);
 		this.boot.unref?.();
 		this.timer = clock.setInterval(run, TEARDOWN_EVERY_MS);
@@ -94,7 +99,8 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	async tick(now: Date = clock.date()): Promise<void> {
-		if (this.ticking) return;
+		// One pass at a time; a caller that waits gets the end of the one in flight.
+		if (this.ticking) return this.ticking;
 		this.ticking = (async () => {
 			await this.teardownDue(now);
 			await this.autoSettle(now);
@@ -220,25 +226,29 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	 * Ends everything these threads started (#1024 surface F): every pending wake,
 	 * PR watch, feed and cron job, open proposals, old waits, and its chain's allowance.
 	 * The summary rides the thread's next turn and is written into the thread.
+	 * Only a thread whose settle still stands and is due; one reopened since keeps everything.
 	 */
 	async endThread(
 		ids: readonly string[],
 		now: Date = clock.date(),
 	): Promise<Ended> {
-		return (await this.end(ids, false, now)) ?? NOTHING_ENDED;
+		return (await this.end(ids, "due", now)) ?? NOTHING_ENDED;
 	}
 
-	/** With `onlyIdle`, nothing ends when any thread gained outstanding work since it was picked. */
+	/**
+	 * Checks in the transaction that ends the jobs, so nothing lands between: `idle` ends nothing when any
+	 * thread gained outstanding work since it was picked, `due` leaves out a thread reopened since.
+	 */
 	private async end(
 		ids: readonly string[],
-		onlyIdle: boolean,
+		only: "idle" | "due",
 		now: Date = clock.date(),
 	): Promise<Ended | null> {
-		const list = [...ids];
+		let list = [...ids];
 		if (!list.length) return NOTHING_ENDED;
 		const ended = await this.prisma.$transaction(async (tx) => {
 			if (
-				onlyIdle &&
+				only === "idle" &&
 				(await tx.investigation.count({
 					where: {
 						id: { in: list },
@@ -247,6 +257,22 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				}))
 			)
 				return null;
+			const rows = await tx.investigation.findMany({
+				where: { id: { in: list } },
+				select: {
+					id: true,
+					settledAt: true,
+					lastActivityAt: true,
+					updatedAt: true,
+					teardownAt: true,
+				},
+			});
+			if (only === "due") {
+				list = rows
+					.filter((r) => isDue(r, now) && isSettled(r))
+					.map((r) => r.id);
+				if (!list.length) return NOTHING_ENDED;
+			}
 			const crons = await tx.cronJob.findMany({
 				where: { investigationId: { in: list } },
 				select: { name: true },
@@ -272,12 +298,21 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			});
 			await tx.threadWait.deleteMany({ where: { waiterId: { in: list } } });
 			await tx.treeAllowance.deleteMany({ where: { rootId: { in: list } } });
-			return {
+			const all: Ended = {
 				wakes: wakes.count,
 				watches: subs.length,
 				crons: crons.length,
 				cronNames: crons.map((c) => c.name).slice(0, 3),
 			};
+			const line = endedLine(all);
+			if (line)
+				for (const r of rows.filter((r) => list.includes(r.id)))
+					await tx.investigation.update({
+						where: { id: r.id },
+						// Keeps `updatedAt`, which the settled test falls back on.
+						data: { endedNote: line, updatedAt: r.updatedAt },
+					});
+			return all;
 		});
 		if (!ended) return null;
 		const line = endedLine(ended);
@@ -285,15 +320,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			for (const id of list) {
 				const row = await this.prisma.investigation.findUnique({
 					where: { id },
-					select: { updatedAt: true, settledAt: true },
-				});
-				// Keeps `updatedAt`, which the settled test falls back on.
-				await this.prisma.investigation.updateMany({
-					where: { id },
-					data: {
-						endedNote: line,
-						...(row ? { updatedAt: row.updatedAt } : {}),
-					},
+					select: { settledAt: true },
 				});
 				// At settledAt, so the note doesn't read as activity that un-settles it; never past
 				// `now`, as Undo can restore a client-sent settledAt (#1686).
@@ -320,41 +347,45 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		return ended;
 	}
 
-	/** Teardowns whose Undo window closed; each re-checks that its thread is still settled. */
+	/**
+	 * Teardowns whose Undo window closed. The deadline stays on the row until the work is done,
+	 * so a pass cut short by an error or a restart is due again.
+	 */
 	async teardownDue(now: Date = clock.date()): Promise<void> {
 		const due = await this.prisma.investigation.findMany({
 			where: { teardownAt: { lte: now } },
-			select: { id: true },
+			select: {
+				id: true,
+				settledAt: true,
+				lastActivityAt: true,
+				updatedAt: true,
+				teardownAt: true,
+			},
 		});
-		for (const { id } of due) {
-			const still = await this.prisma.$transaction(async (tx) => {
-				const row = await tx.investigation.findUnique({
-					where: { id },
-					select: {
-						settledAt: true,
-						lastActivityAt: true,
-						updatedAt: true,
-						teardownAt: true,
-					},
-				});
-				if (!row?.teardownAt || row.teardownAt > now) return false;
-				await tx.investigation.update({
-					where: { id },
-					data: { teardownAt: null, updatedAt: row.updatedAt },
-				});
+		for (const row of due)
+			try {
 				// Undo or new activity unsettled it: nothing ends.
-				return isSettled(row) ? row : null;
+				if (isSettled(row)) await this.endThread([row.id], now);
+				await this.clearTeardown(row.id, row.teardownAt);
+			} catch (e) {
+				this.logger.warn(`Teardown of ${row.id} failed: ${String(e)}`);
+			}
+	}
+
+	/** Clears only the deadline the pass served; a later settle keeps its own. */
+	private async clearTeardown(id: string, served: Date | null): Promise<void> {
+		await this.prisma.$transaction(async (tx) => {
+			const row = await tx.investigation.findUnique({
+				where: { id },
+				select: { teardownAt: true, updatedAt: true },
 			});
-			if (still)
-				await this.endThread([id], now).catch(async (e: unknown) => {
-					this.logger.warn(`Teardown of ${id} failed: ${String(e)}`);
-					// Due again, so the next pass retries; unless Undo unsettled it meanwhile.
-					await this.prisma.investigation.updateMany({
-						where: { id, teardownAt: null, settledAt: { not: null } },
-						data: { teardownAt: still.teardownAt, updatedAt: still.updatedAt },
-					});
-				});
-		}
+			if (!row?.teardownAt || row.teardownAt.getTime() !== served?.getTime())
+				return;
+			await tx.investigation.update({
+				where: { id },
+				data: { teardownAt: null, updatedAt: row.updatedAt },
+			});
+		});
 	}
 
 	/**
@@ -378,7 +409,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			select: { id: true },
 			take: 50,
 		});
-		for (const { id } of candidates) await this.end([id], true);
+		for (const { id } of candidates) await this.end([id], "idle");
 	}
 
 	private async settleAfterDays(): Promise<number> {
