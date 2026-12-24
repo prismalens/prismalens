@@ -22,6 +22,7 @@ import {
 } from "vitest";
 import type { SendEnvelope, SendInterceptor } from "@/lib/composer-send";
 import type { AttachmentView } from "@/lib/investigation-events";
+import { terminalStore } from "@/lib/terminal/store";
 import type { ComposerReply } from "./Composer";
 import { SendTurn } from "./send-turn";
 import { ThreadPage } from "./ThreadPage";
@@ -435,6 +436,19 @@ beforeEach(() => {
 afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
+});
+
+it("gives the terminal the thread's folder once its workspace exists, and none before", async () => {
+	const { workspace } = invState.investigation;
+	invState.investigation.workspace = null;
+	await act(async () => root.render(<ThreadPage id="inv-1" />));
+	expect(terminalStore.get().place).toEqual({ thread: "inv-1", soon: true });
+	invState.investigation.workspace = workspace;
+	await act(async () => root.render(<ThreadPage key="again" id="inv-1" />));
+	expect(terminalStore.get().place).toEqual({
+		thread: "inv-1",
+		folder: "/app",
+	});
 });
 
 it("shows the workspace name in Details for a non-host viewer without a folder opener", async () => {

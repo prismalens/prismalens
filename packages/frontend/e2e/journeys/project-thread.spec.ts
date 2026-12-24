@@ -275,4 +275,76 @@ test.describe("#1020 — a project thread", () => {
 		await expect(page.getByTestId("thread-state")).toHaveText("Working");
 		await expect(branch).toHaveText("prismalens/shop-f1111111");
 	});
+
+	test("the terminal open on a project moves to the new thread's worktree, and leaves focus in the message box", async ({
+		page,
+	}) => {
+		const state: ThreadState = {
+			status: "running",
+			repositoryId: null,
+			events: [],
+		};
+		await installStreamDouble(page);
+		await serveThread(page, state);
+		await page.route(
+			(url) => url.pathname === "/api/threads",
+			(route) =>
+				route.request().method() === "POST"
+					? route.fulfill({
+							status: 200,
+							contentType: "application/json",
+							body: JSON.stringify({
+								investigationId: THREAD_ID,
+								jobId: "job-1",
+								queued: true,
+							}),
+						})
+					: route.fallback(),
+		);
+		await page.route("**/api/terminal/availability", (route) =>
+			route.fulfill({ json: { available: true } }),
+		);
+		await page.route("**/api/terminal/ticket", (route) =>
+			route.fulfill({ json: { ticket: "t" } }),
+		);
+		// Each shell the page opened: the thread or project it starts in, and whether it still runs.
+		const shells: { at: string; open: boolean }[] = [];
+		await page.routeWebSocket(/\/api\/terminal\/socket/, (ws) => {
+			const q = new URL(ws.url()).searchParams;
+			const shell = {
+				at: q.get("thread")
+					? `thread ${q.get("thread")}`
+					: `project ${q.get("project")}`,
+				open: true,
+			};
+			shells.push(shell);
+			ws.onClose(() => {
+				shell.open = false;
+			});
+		});
+
+		await page.goto("/settings?tab=projects&add=1");
+		await page.getByTestId("add-project-source").fill(process.cwd());
+		await page.getByTestId("add-project-submit").click();
+		await expect(page.getByTestId("project-page")).toBeVisible();
+		state.repositoryId = page.url().split("/projects/")[1] ?? null;
+		await page.keyboard.press("Control+Backquote");
+		await expect
+			.poll(() => shells)
+			.toEqual([{ at: `project ${state.repositoryId}`, open: true }]);
+
+		await page.getByTestId("composer-input").fill("Rename retryOnce to retry");
+		await page.getByTestId("composer-input").press("Enter");
+		await expect(page).toHaveURL(new RegExp(`/threads/${THREAD_ID}`));
+		await expect
+			.poll(() => shells)
+			.toEqual([
+				{ at: `project ${state.repositoryId}`, open: false },
+				{ at: `thread ${THREAD_ID}`, open: true },
+			]);
+		await expect(
+			page.getByRole("tablist", { name: "Terminals" }).getByRole("tab"),
+		).toHaveText(["Terminal"]);
+		await expect(page.getByTestId("composer-input")).toBeFocused();
+	});
 });
