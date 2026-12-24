@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import { readShortcuts, writeShortcuts } from "./shortcuts.js";
+import { readPersonSettings, readShortcuts, writeShortcuts } from "./shortcuts.js";
 
 const mockFindUnique = vi.fn();
 const mockUpsert = vi.fn();
@@ -13,6 +13,16 @@ const mockPrisma = {
 		upsert: mockUpsert,
 	},
 } as unknown as Pick<PrismaService, "setting">;
+
+describe("readPersonSettings", () => {
+	it("keeps the stored values it knows when the row also holds a key it doesn't", async () => {
+		mockFindUnique.mockResolvedValueOnce({
+			key: "ui.person",
+			value: JSON.stringify({ values: { "pl.panelWidth": "480", "pl.gone": "1" } }),
+		});
+		expect(await readPersonSettings(mockPrisma)).toEqual({ values: { "pl.panelWidth": "480" } });
+	});
+});
 
 describe("shortcuts", () => {
 	beforeEach(() => {

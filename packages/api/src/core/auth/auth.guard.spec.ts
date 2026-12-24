@@ -4,6 +4,7 @@
 import {
 	type ExecutionContext,
 	ForbiddenException,
+	RequestMethod,
 	ServiceUnavailableException,
 	UnauthorizedException,
 } from "@nestjs/common";
@@ -14,6 +15,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthGuard } from "./auth.guard.js";
 import type { OperatorResolver } from "./operator.resolver.js";
 import { IS_PUBLIC_KEY } from "./public.decorator.js";
+
+class FeedController {
+	read() {}
+}
+Reflect.defineMetadata("path", "feed", FeedController.prototype.read);
+Reflect.defineMetadata("method", RequestMethod.GET, FeedController.prototype.read);
 
 describe("AuthGuard", () => {
 	let guard: AuthGuard;
@@ -36,8 +43,8 @@ describe("AuthGuard", () => {
 
 		request = {} as Request;
 		mockContext = {
-			getHandler: vi.fn(),
-			getClass: vi.fn(),
+			getHandler: vi.fn().mockReturnValue(FeedController.prototype.read),
+			getClass: vi.fn().mockReturnValue(FeedController),
 			switchToHttp: vi.fn().mockReturnValue({
 				getRequest: vi.fn().mockReturnValue(request),
 			}),
