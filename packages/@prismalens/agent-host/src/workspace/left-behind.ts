@@ -5,7 +5,7 @@
  * Commits a worktree stood on and left, read from its HEAD's reflog: deleting the worktree
  * deletes that log, the last thing that names them.
  */
-import { lstat } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { type GitOptions, git, gitOk } from "./git.js";
 
@@ -39,6 +39,42 @@ async function standsOf(opts: GitOptions): Promise<Stand[]> {
 			return { sha, parents: parents.split(" "), how: how.join("\t") };
 		})
 		.reverse();
+}
+
+/**
+ * `stands`, plus the commits that only an entry's old side still names: an entry expires on its
+ * own, and git keeps a commit for either side. Null when the log can't be matched to `stands`.
+ */
+async function withExpired(
+	stands: Stand[],
+	opts: GitOptions,
+): Promise<Stand[] | null> {
+	const path = await git(["rev-parse", "--git-path", "logs/HEAD"], opts);
+	const log = await readFile(resolve(opts.cwd, path.trim()), "utf8").catch(
+		(error: NodeJS.ErrnoException) => {
+			if (error.code === "ENOENT") return null;
+			throw error;
+		},
+	);
+	if (log === null) {
+		// A reftable repository has no log file, and git prints only an entry's new side.
+		const format = await git(["rev-parse", "--show-ref-format"], opts);
+		return format.trim() === "reftable" ? stands : null;
+	}
+	const entries = log
+		.split("\n")
+		.filter(Boolean)
+		.map((line) => line.split(" ", 2));
+	if (entries.length !== stands.length) return null;
+	const all: Stand[] = [];
+	for (const [i, stand] of stands.entries()) {
+		const [old = "", sha] = entries[i] as string[];
+		if (sha !== stand.sha) return null;
+		if (!/^0+$/.test(old) && old !== all.at(-1)?.sha)
+			all.push({ sha: old, parents: [], how: "" });
+		all.push(stand);
+	}
+	return all;
 }
 
 async function rebasing(opts: GitOptions): Promise<boolean> {
@@ -81,8 +117,8 @@ export async function leftBehind(
 	saved: (rev: string) => Promise<boolean>,
 ): Promise<boolean> {
 	if (await rebasing(opts)) return true;
-	const stands = await standsOf(opts);
-	const first = stands[0];
+	const logged = await standsOf(opts);
+	const first = logged[0];
 	if (!first) return start !== null;
 	// An earlier version recorded no start; git's own first line for a new checkout names no action.
 	if (
@@ -91,6 +127,8 @@ export async function leftBehind(
 		!/^(?:clone: .*)?$/.test(first.how)
 	)
 		return true;
+	const stands = await withExpired(logged, opts);
+	if (!stands) return true;
 	/** By commit, where in the log it was last left without being replaced or built on. */
 	const left = new Map<string, number>();
 	for (let i = 1; i < stands.length; i++) {

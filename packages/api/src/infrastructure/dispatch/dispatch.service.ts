@@ -242,6 +242,8 @@ export class CheckoutGone extends FollowUpRefused {}
 
 /** How a follow-up treats the session (#1024): compact it first, or start fresh from a summary. */
 export interface FollowUpSession {
+	/** The person pressed Send for this very message: only that press may answer a refusal they just read. */
+	pressed?: boolean;
 	compact?: { command: string; instructions?: string; only?: boolean };
 	fresh?: boolean;
 	/** A wake's follow-up: admitting it consumes the pending wake in the same transaction, or nothing is admitted. */
@@ -1768,7 +1770,13 @@ export class DispatchService
 			row.cutCause === "restart" ||
 			(!this.turn(id) && receiptAt(runDirFor(id)) !== "missing")
 		)
-			await this.requireGone(id, row, agentLabel(plan.harness), "Send", person);
+			await this.requireGone(
+				id,
+				row,
+				agentLabel(plan.harness),
+				"Send",
+				!!session.pressed,
+			);
 		const checkouts = await this.borrowedCheckouts(id, row.repositoryId);
 		if (!session.recreate) await this.requireWorktrees(id);
 		for (const path of checkouts) await this.freeCheckout(path);
@@ -2494,7 +2502,7 @@ export class DispatchService
 		if (person && !known)
 			this.toldOfDoubt.set(id, { turn: row.cutTurnId, at: clock.now() });
 		throw new FollowUpRefused(
-			`PrismaLens can't tell whether ${agent} from before the restart has stopped. ${then} again to go ahead.`,
+			`PrismaLens can't tell whether ${agent} from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. ${then} again to go ahead.`,
 		);
 	}
 

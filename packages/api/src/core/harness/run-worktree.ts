@@ -451,7 +451,7 @@ async function release(
 /**
  * Releases `dir` if it is a workspace, else every workspace inside it at any depth,
  * then deletes what is left. A kept or someone else's workspace keeps `dir`, and so does any other
- * file in it, unless this is a turn's own end and every workspace here is set to Always remove.
+ * file in it, whatever the workspaces' own rules say.
  */
 export async function releaseWorktreesIn(
 	dir: string,
@@ -466,20 +466,14 @@ export async function releaseWorktreesIn(
 	else if (isPlainClone(dir)) kept = await keptClone(dir);
 	else {
 		const all = checkoutsIn(dir);
-		const own = all.filter(isWorkspace);
-		const rules = await Promise.all(own.map(policyForDir));
-		const discard =
-			!unasked &&
-			rules.length > 0 &&
-			rules.every((r) => r.retention.kind === "always-remove");
-		for (const child of own) {
+		for (const child of all.filter(isWorkspace)) {
 			// Not ours: it keeps its place and so keeps the run folder.
 			if (madeHere(child, LOCK_PREFIX))
 				kept = !(await releaseWorktree(child, onlyLock, unasked)) || kept;
 			else logger.warn(`Kept ${child}: a worktree PrismaLens did not create`);
 		}
-		await clearClones(all);
-		kept ||= holdsWork(dir, !discard);
+		kept = (await clearClones(all)) || kept;
+		kept ||= holdsWork(dir);
 	}
 	if (!kept) rmSync(dir, { recursive: true, force: true });
 }
@@ -499,17 +493,17 @@ function checkoutsIn(dir: string, depth = 0): string[] {
 	});
 }
 
-/** Something in a thread's folder that deleting the folder must not take; with `files`, any file but PrismaLens's own. */
-function holdsWork(dir: string, files = true, depth = 0): boolean {
+/** Something in a thread's folder that deleting the folder must not take: any file but PrismaLens's own. */
+function holdsWork(dir: string, depth = 0): boolean {
 	if (depth > NESTED_MAX) return true;
 	return readdirSync(dir, { withFileTypes: true }).some((entry) => {
 		const child = join(dir, entry.name);
 		if (mustStay(child)) return true;
 		if (!entry.isDirectory())
-			return files && !/\.workspace\.json(\.tmp)?$/.test(entry.name);
+			return !/\.workspace\.json(\.tmp)?$/.test(entry.name);
 		if (depth === 0 && entry.name === dirname(HANDOFF_TRANSCRIPT_PATH))
-			return files && !isOwnHandoff(child);
-		return holdsWork(child, files, depth + 1);
+			return !isOwnHandoff(child);
+		return holdsWork(child, depth + 1);
 	});
 }
 
@@ -520,11 +514,15 @@ function isOwnHandoff(dir: string): boolean {
 	);
 }
 
-/** Deletes the clones without a sidecar that hold no work; `holdsWork` then finds the others. */
-async function clearClones(checkouts: string[]): Promise<void> {
-	for (const dir of checkouts)
-		if (!isWorkspace(dir) && !mustStay(dir) && !(await keptClone(dir)))
-			rmSync(dir, { recursive: true, force: true });
+/** Deletes the clones without a sidecar that hold no work, and answers whether one stayed. */
+async function clearClones(checkouts: string[]): Promise<boolean> {
+	let kept = false;
+	for (const dir of checkouts) {
+		if (isWorkspace(dir)) continue;
+		if (mustStay(dir) || (await keptClone(dir))) kept = true;
+		else rmSync(dir, { recursive: true, force: true });
+	}
+	return kept;
 }
 
 /** A clone an earlier version made without a sidecar (`runs/<id>/repo`). */

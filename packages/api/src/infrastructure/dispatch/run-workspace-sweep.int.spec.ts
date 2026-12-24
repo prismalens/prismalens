@@ -339,7 +339,7 @@ describe("sweepRunWorkspaces (#743)", () => {
 	])("%s", (_what, clean) => {
 		afterEach(() => setRunWorkspaceSource(null));
 
-		it("keeps a file the agent made beside the repositories, and still removes those", async () => {
+		it("keeps a file the agent made beside the repositories, and still removes the clean one of those", async () => {
 			const t = await nested("run-loose");
 			mkdirSync(join(t.top, "notes"));
 			writeFileSync(join(t.top, "notes", "plan.md"), "mine");
@@ -384,7 +384,7 @@ describe("sweepRunWorkspaces (#743)", () => {
 		});
 	});
 
-	it("Always remove takes the loose files too at a turn's own end, never at another", async () => {
+	it("Always remove takes the projects at a turn's own end, and nothing the agent made beside them", async () => {
 		try {
 			const t = await nested("run-always");
 			setRunWorkspaceSource({
@@ -394,10 +394,18 @@ describe("sweepRunWorkspaces (#743)", () => {
 				record: () => {},
 			});
 			writeFileSync(join(t.top, "plan.md"), "mine");
+			mkdirSync(join(t.top, "notes"));
+			writeFileSync(join(t.top, "notes", "idea.md"), "mine");
+			for (const name of ["changed", "same"])
+				execFileSync("git", ["clone", "-q", t.clean, join(t.top, name)], { stdio: "ignore" });
+			writeFileSync(join(t.top, "changed", "new.txt"), "mine");
+			const there = () => ["plan.md", "notes/idea.md", "changed/new.txt", "same"].map((f) => existsSync(join(t.top, f)));
+
 			await releaseWorktreesIn(t.top, undefined, "keep-work");
-			expect([existsSync(join(t.top, "plan.md")), existsSync(join(t.dirty, "change.txt"))]).toEqual([true, true]);
+			expect([existsSync(join(t.dirty, "change.txt")), ...there()]).toEqual([true, true, true, true, false]);
+
 			await releaseWorktreesIn(t.top);
-			expect(existsSync(t.top)).toBe(false);
+			expect([existsSync(t.dirty), ...there()]).toEqual([false, true, true, true, false]);
 		} finally {
 			setRunWorkspaceSource(null);
 		}

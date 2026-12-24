@@ -359,7 +359,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	/** Old copy folders are dropped once no workspace uses a copy in them. */
 	private async sweepCopies(): Promise<void> {
 		if (!this.copies.previous.length) return;
-		const still = await sweepOldMirrors();
+		const still = await sweepOldMirrors(this.quitting.signal);
 		if (still.length !== this.copies.previous.length)
 			await this.saveCopies({ ...this.copies, previous: still });
 	}
