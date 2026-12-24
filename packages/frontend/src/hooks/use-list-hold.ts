@@ -147,6 +147,11 @@ export function useListHold(
 		}
 		if (held.current && tail) held.current = layoutOf(result.model);
 		if (!held.current) {
+			// A move that landed with nobody in the list is done: the next one there waits like any other.
+			const was = shown.current;
+			if (was)
+				for (const id of ownMoves())
+					if (sectionOf(was, id) !== sectionOf(live, id)) moved.delete(id);
 			shown.current = layoutOf(live);
 			asked.current = false;
 		}

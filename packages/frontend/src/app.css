@@ -267,6 +267,6 @@
 }
 
 /* The text amber reads brown in a thin icon on a light surface. */
-:root:not(.dark) svg.text-warn {
-  color: oklch(0.62 0.16 62);
+svg.text-warn {
+  color: var(--warn-icon);
 }

@@ -35,7 +35,7 @@ export function connectionWord(
 	if (!online)
 		return {
 			state: "unreachable",
-			word: "This phone is offline",
+			word: "This device is offline",
 			reason: "Reconnects when it's back online.",
 			asOf,
 		};

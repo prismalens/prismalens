@@ -1031,15 +1031,34 @@ describe("the thread page when reading its thread fails", () => {
 	afterEach(() => Object.assign(invState, { error: null }));
 
 	it("keeps the conversation when a later read can't reach the server", async () => {
+		h.realTranscript = true;
+		invState.events = [said(1, "Why is checkout slow?")];
+		await render();
+		expect(q("transcript")?.textContent).toContain("Why is checkout slow?");
 		Object.assign(invState, {
 			error: new Error("Unable to connect to API server"),
 		});
 		await render();
-		expect(q("transcript")).not.toBeNull();
+		expect(q("transcript")?.textContent).toContain("Why is checkout slow?");
 		expect(container.textContent).not.toContain(
 			"Unable to connect to API server",
 		);
 	});
+
+	it.each([401, 403])(
+		"takes the conversation away when the server refuses this device (%s)",
+		async (status) => {
+			await render();
+			expect(q("transcript")).not.toBeNull();
+			Object.assign(invState, {
+				error: Object.assign(new Error("Pair this device again"), { status }),
+			});
+			await render();
+			expect(q("transcript")).toBeNull();
+			expect(q("composer-input")).toBeNull();
+			expect(container.textContent).toContain("Pair this device again");
+		},
+	);
 
 	it("says the thread is gone once the server answers that it is", async () => {
 		Object.assign(invState, {
