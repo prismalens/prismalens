@@ -12,7 +12,13 @@ vi.mock("node:os", async (orig) => {
 	const os = await orig<typeof import("node:os")>();
 	return { ...os, homedir: () => home.dir || os.homedir() };
 });
-const { worktreeState } = await import("./worktree-gone.js");
+const reported = vi.hoisted(() => vi.fn<() => Promise<void>>());
+vi.mock("../../core/harness/run-worktree.js", async (orig) => ({
+	...(await orig<typeof import("../../core/harness/run-worktree.js")>()),
+	removalsReported: reported,
+}));
+const { missingWorktrees, worktreeState } = await import("./worktree-gone.js");
+const { defaultWorktreeRoot } = await import("../../core/harness/run-worktree.js");
 
 const top = realpathSync.native(mkdtempSync(join(tmpdir(), "pl-gone-")));
 home.dir = top;
@@ -38,5 +44,31 @@ describe("worktreeState", () => {
 	it("a custom location on a drive that is not there is unreachable", async () => {
 		const trees = unplugged();
 		expect(await worktreeState(join(trees, "pl-1"), [trees])).toBe("unreachable");
+	});
+});
+
+describe("missingWorktrees, while PrismaLens is removing worktrees", () => {
+	const dir = join(defaultWorktreeRoot(), "pl-no-such-run");
+	const repo = { root: { memberId: "m", name: "a" }, dir };
+	const ws = { layout: "single", repos: [repo] } as unknown as Parameters<typeof missingWorktrees>[0];
+
+	it("a missing folder already recorded as removed is answered without waiting for the removals", async () => {
+		reported.mockReset().mockReturnValue(new Promise(() => {}));
+		expect(await missingWorktrees(ws, async () => [])).toEqual({ gone: [], unreachable: [] });
+		expect(reported).not.toHaveBeenCalled();
+	});
+
+	it("a missing folder still listed as kept waits, and is not gone once its removal is recorded", async () => {
+		let kept = [dir];
+		reported.mockReset().mockImplementation(async () => {
+			kept = [];
+		});
+		expect(await missingWorktrees(ws, async () => kept)).toEqual({ gone: [], unreachable: [] });
+		expect(reported).toHaveBeenCalledTimes(1);
+	});
+
+	it("a missing folder still listed as kept after the removals was deleted outside PrismaLens", async () => {
+		reported.mockReset().mockResolvedValue(undefined);
+		expect(await missingWorktrees(ws, async () => [dir])).toEqual({ gone: [repo], unreachable: [] });
 	});
 });

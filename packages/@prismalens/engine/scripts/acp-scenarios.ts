@@ -14,7 +14,6 @@ import {
 	readFileSync,
 	readlinkSync,
 	realpathSync,
-	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,6 +30,7 @@ import type {
 	GatewayExpectation,
 	Row,
 } from "../../../../scripts/fakes/scripted-model.mjs";
+import { removeAgentDir } from "../../../../scripts/lib/agent-dir.mjs";
 import {
 	isCancelledError,
 	prepareRunEnv,
@@ -350,8 +350,7 @@ export async function runRow(row: Row, base: RowEnv): Promise<RowObservation> {
 			...(hung ? { hung } : {}),
 		};
 	} finally {
-		for (const dir of [workspace, runDir])
-			rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+		for (const dir of [workspace, runDir]) await removeAgentDir(dir);
 	}
 }
 
