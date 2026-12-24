@@ -60,6 +60,31 @@ function blockEnd(/** @type {string[]} */ lines, /** @type {number} */ from) {
 	return lines.length;
 }
 
+/** Vitest's result line for a file, after the start of a message it landed in: ` ✓ src/a.test.ts (8 tests) 229ms`. */
+const CUT =
+	/^(.*?) [✓×❯↓] +(?:\|?[\w-]+\|? +)?\S+\.(?:test|spec)\.\w+ \(\d+ tests?\b[^)]*\)(?: \d+ms)?$/;
+
+/**
+ * Rejoins each message of the console block at `from` that a result line cut in two. Vitest's stderr
+ * reaches Turbo through a pipe that takes 64 KiB at a time, so its stdout can land inside a message.
+ */
+function rejoin(
+	/** @type {string[]} */ lines,
+	/** @type {number[]} */ numbers,
+	/** @type {number} */ from,
+) {
+	let end = blockEnd(lines, from + 1);
+	for (let i = from; i < end; i++) {
+		const start = lines[i]?.match(CUT)?.[1];
+		if (!start?.trim()) continue;
+		let rest = i + 1;
+		while (/^\s+[✓×❯↓→] /.test(lines[rest] ?? "")) rest++;
+		lines.splice(i, rest - i + 1, start + (lines[rest] ?? ""));
+		numbers.splice(i + 1, rest - i);
+		end = blockEnd(lines, from + 1);
+	}
+}
+
 /**
  * The warning lines of `text`, in order.
  * Each message of a Vitest console block (`stderr | file > test`) counts, under its file.
@@ -71,10 +96,13 @@ export function findWarnings(text) {
 	const lines = text
 		.split(/\r?\n/)
 		.map((l) => l.replace(STAMP, "").replace(ANSI, ""));
+	const numbers = lines.map((_, i) => i + 1);
 	/** @type {Warning[]} */
 	const found = [];
 	for (let i = 0; i < lines.length; i++) {
+		if (/^stderr \| /.test(lines[i] ?? "")) rejoin(lines, numbers, i);
 		const l = lines[i] ?? "";
+		const line = numbers[i] ?? 0;
 		const block = l.match(/^stderr \| (\S+)(?: > .*)?$/);
 		if (block) {
 			const end = blockEnd(lines, i + 1);
@@ -84,7 +112,7 @@ export function findWarnings(text) {
 				found.push({
 					kind: "console",
 					message: `${block[1]}: ${m.trim()}`,
-					line: j + 1,
+					line: numbers[j] ?? 0,
 				});
 			}
 			i = end - 1;
@@ -95,7 +123,7 @@ export function findWarnings(text) {
 				.slice(i + 1)
 				.map((x) => x.replace(/^│|│$/g, "").trim())
 				.find((x) => x !== "");
-			found.push({ kind: "box", message: first ?? "", line: i + 1 });
+			found.push({ kind: "box", message: first ?? "", line });
 			continue;
 		}
 		// The app's log file: pino JSON, 40 is warn, 50 error, 60 fatal.
@@ -110,7 +138,7 @@ export function findWarnings(text) {
 				found.push({
 					kind: "pino",
 					message: `${rec.context ? `[${rec.context}] ` : ""}${msg}`,
-					line: i + 1,
+					line,
 				});
 			}
 			continue;
@@ -123,7 +151,7 @@ export function findWarnings(text) {
 				found.push({
 					kind,
 					message: context ? `[${context[1]}] ${message}` : message,
-					line: i + 1,
+					line,
 				});
 				break;
 			}

@@ -142,6 +142,8 @@ export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 				.optional(),
 			/** The project settings revision `roots` was picked under; an older one is refused. */
 			projectRevision: z.number().int().optional(),
+			/** The group it starts in; a group that is gone by then leaves it in none. */
+			groupId: z.string().uuid().optional(),
 		})
 		.refine((v) => !v.roots || v.subject.kind === "project", {
 			message: "Only a project's thread opens repositories.",
@@ -164,6 +166,8 @@ export const StartThreadResponseSchema = /* @__PURE__ */ lazySchema(() =>
 		investigationId: z.string().uuid(),
 		jobId: z.string().nullable(),
 		queued: z.boolean(),
+		/** The group the thread is in now; only starting a thread answers it. */
+		groupId: z.string().nullable().optional(),
 	}),
 );
 
@@ -207,6 +211,8 @@ export const ThreadFeedQuerySchema = /* @__PURE__ */ lazySchema(() =>
 		archived: QueryFlagSchema,
 		/** Only threads with a pull request: the palette's Pull requests tab (#1101 19). */
 		withPr: QueryFlagSchema,
+		/** One group's own threads, or `none` for those in no group; every one, in the list's own order. */
+		groupId: z.union([z.string().uuid(), z.literal("none")]).optional(),
 	}),
 );
 export type ThreadFeedQuery = z.infer<typeof ThreadFeedQuerySchema>;
@@ -303,6 +309,14 @@ export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
 		pinnedAt: DateStringSchema.nullable().optional(),
 		/** Archived threads leave the list until the archived filter shows them. */
 		archivedAt: DateStringSchema.nullable().optional(),
+		groupId: z.string().nullable().optional(),
+		/**
+		 * Its place in its group, or among the ungrouped, lowest first. Null sorts by
+		 * activity, above every thread with a place.
+		 */
+		listPosition: z.number().nullable().optional(),
+		/** The same in Pinned. */
+		pinPosition: z.number().nullable().optional(),
 	}),
 );
 export type ThreadRow = z.infer<typeof ThreadRowSchema>;
@@ -342,6 +356,8 @@ export const SettledStateSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
 		settledAt: DateStringSchema.nullable(),
+		/** The settle this came from: Undo that carries it leaves a newer settle alone. */
+		settleActionId: z.string().max(80).optional(),
 	}),
 );
 
@@ -398,10 +414,10 @@ export type SettleResponse = z.infer<typeof SettleResponseSchema>;
 /** How long Undo can take a settle back before its teardown ends its jobs. */
 export const SETTLE_UNDO_MS = 8_000;
 
-/** A settle refused: a running run without `stopRunning`, or Undo after `undoUntil`. */
+/** A settle refused: a running run without `stopRunning`, Undo after `undoUntil`, or of a settle since replaced. */
 export const SettleRefusalSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		reason: z.enum(["running", "ended"]),
+		reason: z.enum(["running", "ended", "changed"]),
 		running: z.number().int().nonnegative().optional(),
 	}),
 );
