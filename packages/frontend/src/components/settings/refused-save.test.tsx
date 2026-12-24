@@ -34,7 +34,8 @@ const row = () => {
 	return found;
 };
 
-afterEach(() => setRemaps({}));
+// Runs while the page is still mounted, so it re-renders the rows.
+afterEach(() => act(() => setRemaps({})));
 
 describe("a shortcut whose save is refused", () => {
 	it("says why on its row after Remap, and keeps its keys", async () => {
