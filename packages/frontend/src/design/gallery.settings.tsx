@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessStatus } from "@prismalens/contracts";
+import type { HarnessStatus, Preview } from "@prismalens/contracts";
 import {
 	AccountButtons,
 	UpdateAllButton,
@@ -9,6 +9,7 @@ import {
 } from "@/components/settings/AgentLines";
 import { CheckAllButton, CheckTimes } from "@/components/settings/agent-checks";
 import { ThreadTitleOptions } from "@/components/settings/ModelsSettings";
+import { PreviewsView } from "@/components/settings/PreviewsView";
 import { SettingsResults } from "@/components/settings/SettingsSearch";
 import { Keys } from "@/components/settings/ShortcutsSettings";
 import { Pool } from "@/components/shared/Row";
@@ -53,8 +54,57 @@ const checkedAgent = {
 	},
 } as unknown as HarnessStatus;
 
+const unfinished = (
+	id: string,
+	label: string,
+	sentence: string,
+	over: Partial<Preview> = {},
+): Preview => ({
+	id,
+	label,
+	sentence,
+	on: false,
+	problem: null,
+	turnedOff: { says: "Nothing is lost.", stopsWork: false },
+	issue: null,
+	...over,
+});
+
+/** On, off, one that asks before it stops work, and a switch that couldn't be read. */
+const PREVIEWS: Preview[] = [
+	unfinished(
+		"example-groups",
+		"Groups",
+		"Put threads in named groups in the sidebar.",
+		{ on: true, issue: "https://github.com/prismalens/prismalens/issues" },
+	),
+	unfinished(
+		"example-commands",
+		"Commands that keep running after the agent's turn ends",
+		"Let an agent leave a command running, such as a dev server, after its turn ends.",
+		{
+			on: true,
+			turnedOff: {
+				says: "Commands still running are stopped. Their output is kept.",
+				stopsWork: true,
+			},
+		},
+	),
+	unfinished("example-off", "Queue", "Line up messages while an agent works."),
+	unfinished("example-unread", "Jobs", "See and pause scheduled jobs.", {
+		problem: "unreadable",
+	}),
+];
+
 /** Settings states (#1101 cat 18): search, Reset, host-only, a dangerous row and a remap. */
 export const settingsGallery: GallerySection[] = [
+	{
+		id: "settings-previews",
+		title: "Previews: on, off, one that asks first, one that can't be read",
+		render: () => (
+			<PreviewsView previews={PREVIEWS} onChange={async () => {}} />
+		),
+	},
 	{
 		id: "settings-agent-checks",
 		title: "Agents: Check all, the kept check's time and a newer failed try",

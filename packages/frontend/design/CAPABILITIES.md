@@ -27,6 +27,7 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Whether agents start threads | Settings, Agent-started threads | 2 |
 | Pull request status and images from the git host | Settings, Git hosts and Pull requests | 2 |
 | Settings | Sidebar foot Settings; phone menu | 1 |
+| Try an unfinished feature | Settings, Previews, when a build lists one | 2 |
 | See and install an update | Sidebar foot Update ready, then About | 1 to 2 |
 | Update or roll back an agent PrismaLens installed | Settings, Agents, then the agent's Program section | 2 |
 | Terminal, theme | Sidebar foot buttons | 1 |

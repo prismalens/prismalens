@@ -18,6 +18,10 @@
 			"types": "./dist/code-hosts.d.ts",
 			"import": "./dist/code-hosts.js"
 		},
+		"./previews": {
+			"types": "./dist/previews.d.ts",
+			"import": "./dist/previews.js"
+		},
 		"./kinds": "./src/kinds/index.ts",
 		"./conformance": "./src/conformance/index.ts"
 	},

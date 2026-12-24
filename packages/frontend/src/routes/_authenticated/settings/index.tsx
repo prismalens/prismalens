@@ -18,6 +18,7 @@ import {
 	SETTINGS_SECTIONS,
 	type SettingsTab,
 } from "@/components/settings/settings-sections";
+import { useOpenPage } from "@/components/settings/use-hidden-pages";
 import { useLeave } from "@/components/settings/use-leave";
 import {
 	useSettingsNav,
@@ -25,6 +26,7 @@ import {
 } from "@/components/settings/use-settings-nav";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup } from "@/components/shared/SettingRow";
+import { Loading } from "@/components/shared/State";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { orpc } from "@/lib/api/orpc-client";
 
@@ -60,7 +62,7 @@ const LABEL = new Map(SETTINGS_SECTIONS.map((s) => [s.tab, s.label]));
 
 function SettingsPage() {
 	const {
-		tab: picked,
+		tab: asked,
 		agent,
 		add,
 		server,
@@ -69,6 +71,8 @@ function SettingsPage() {
 	} = useSearch({
 		from: "/_authenticated/settings",
 	});
+	const open = useOpenPage(asked);
+	const picked = open === "waiting" ? asked : open;
 	const tab = picked ?? FIRST_SETTINGS_TAB;
 	const query = useSettingsQuery();
 	const phone = useMediaQuery(PHONE);
@@ -103,13 +107,17 @@ function SettingsPage() {
 			wide={tab === "usage"}
 		>
 			{/* Only the validated `true` opens Add project; the router's merge can keep a raw `add=0`. */}
-			<Page
-				agent={agent}
-				add={add === true}
-				server={server}
-				signIn={signIn}
-				app={app}
-			/>
+			{open === "waiting" ? (
+				<Loading rows={3} />
+			) : (
+				<Page
+					agent={agent}
+					add={add === true}
+					server={server}
+					signIn={signIn}
+					app={app}
+				/>
+			)}
 		</SettingsFrame>
 	);
 }
