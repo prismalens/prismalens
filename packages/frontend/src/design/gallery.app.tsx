@@ -26,6 +26,7 @@ import {
 	ConnectionDock,
 	DiskDock,
 	FailedDock,
+	failedCause,
 	GoneDock,
 	InterruptedDock,
 	RepoFailedDock,
@@ -36,6 +37,9 @@ import { ChunkUnavailable } from "@/lib/chunk-load";
 import type { InboundRow } from "@/lib/inbound-rows";
 import { bindingOf } from "@/lib/shortcuts";
 import type { GallerySection } from "./gallery";
+
+const LEVEL_LIFTED =
+	'OpenCode: your own OpenCode settings let tools run without asking ("*" in /home/dev/.config/opencode/opencode.json), so Ask always can\'t hold. Change that rule, or run this thread at Full access.';
 
 const noop = () => undefined;
 
@@ -353,6 +357,17 @@ const MORE_STOPS: { id: string; title: string; dock: ReactNode }[] = [
 				cause="Unsupported ACP protocol version 2; expected 1"
 				runVersion="0.9.1"
 				adapterPath="/usr/local/bin/claude-code-acp"
+				onRetry={noop}
+			/>
+		),
+	},
+	{
+		id: "stop-failed-level",
+		title: "Failed turn: the person's own settings lift the permission level",
+		dock: (
+			<FailedDock
+				error={LEVEL_LIFTED}
+				cause={failedCause("OpenCode", LEVEL_LIFTED, undefined) ?? undefined}
 				onRetry={noop}
 			/>
 		),

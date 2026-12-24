@@ -19,6 +19,8 @@ export interface FailureWords {
 	ours?: boolean;
 	/** Said plainly, the agent's raw words only as detail (#673 w5-39). */
 	plain?: boolean;
+	/** It names the file to change, so a strip shows all of it, never one cut line. */
+	whole?: boolean;
 	/** The agent's own sign-in fixes it; a card offers its command. */
 	signIn?: boolean;
 	/** The stop it is, when it is one: its registry entry names who raised it. */
@@ -107,6 +109,7 @@ const KNOWN: {
 				what: `Your own ${name} settings let tools run without asking, so ${level} can't hold.`,
 				next: `Change ${rule}, ${or}`,
 				ours: true,
+				whole: true,
 			};
 		},
 	},

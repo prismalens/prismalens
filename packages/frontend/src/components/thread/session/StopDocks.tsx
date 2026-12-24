@@ -26,6 +26,7 @@ import { failureWords, protocolRefusal } from "@/lib/failure-words";
 import { formatClock } from "@/lib/format-time";
 import { stopCause } from "@/lib/stop-causes";
 import type { ThreadLogin } from "@/lib/thread-login";
+import { cn } from "@/lib/utils";
 import { SignInButton } from "./SignInButton";
 
 /**
@@ -280,7 +281,12 @@ export function FailedDock({
 							{recovered ? refusal.what : refusal.text}
 						</span>
 					) : cause ? (
-						<span className="line-clamp-1 [overflow-wrap:anywhere]">
+						<span
+							className={cn(
+								"[overflow-wrap:anywhere]",
+								!(error && failureWords(error).whole) && "line-clamp-1",
+							)}
+						>
 							{cause}
 						</span>
 					) : null
