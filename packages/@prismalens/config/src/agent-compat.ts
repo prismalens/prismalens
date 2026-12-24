@@ -125,6 +125,8 @@ export const bundledAgentCompat = AgentCompatSchema.parse(bundled);
 export type AgentRating = Pick<z.infer<typeof rule>, "rating" | "requires"> & {
 	note?: string;
 	use?: string;
+	/** The row's own refusal: "Run anyway" is not offered for it. */
+	fixed?: true;
 };
 
 export function ratePair(
@@ -162,6 +164,9 @@ export function rate(
 	version: string,
 	os: NodeJS.Platform,
 ): AgentRating {
+	const unsupported = managedComponents[id]?.unsupported;
+	if (unsupported && matches(id, version, unsupported.range))
+		return { rating: "broken", note: unsupported.note, fixed: true };
 	const entry = compat.components[id];
 	const withdrawn = entry?.withdrawn.find(
 		(item) => item.version === version || item.version === release(id, version),

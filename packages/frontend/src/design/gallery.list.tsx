@@ -17,11 +17,8 @@ import { SurfaceMore } from "@/components/kit/Surface";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { RowProjectIcons } from "@/components/shell/RowLines";
 import { ThreadMenu } from "@/components/shell/ThreadMenu";
-import {
-	StatusLabel,
-	StatusMark,
-	ThreadTreeView,
-} from "@/components/shell/ThreadTree";
+import { StatusLabel, StatusMark } from "@/components/shell/ThreadStatus";
+import { ThreadTreeView } from "@/components/shell/ThreadTree";
 import type { ThreadCtx } from "@/components/shell/thread.actions";
 import { threadList } from "@/lib/thread-list";
 import { infoReason } from "@/lib/thread-status";

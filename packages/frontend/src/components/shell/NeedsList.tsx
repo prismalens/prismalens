@@ -22,7 +22,7 @@ import { Time } from "@/components/kit/Time";
 import { type RowAskEntry, useRowAsk } from "@/components/shell/RowAsk";
 import { RowAsk } from "@/components/shell/RowAskCard";
 import { useThreadListModel } from "@/components/shell/ThreadList";
-import { detailLine, StatusMark } from "@/components/shell/ThreadTree";
+import { detailLine, StatusMark } from "@/components/shell/ThreadStatus";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
 import type { ListNode } from "@/lib/thread-list";

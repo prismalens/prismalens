@@ -10,7 +10,7 @@ import {
 	schemeOf,
 } from "@prismalens/config/code-hosts";
 import type { GitCredentialDisplay } from "@prismalens/contracts/schemas";
-import type { GitEnvInput } from "./git-env.js";
+import type { GitSignIn } from "./git-env.js";
 
 export type { GitCredentialDisplay };
 export type GitCredentialSource = GitCredentialDisplay["source"];
@@ -350,7 +350,7 @@ export class GitCredential {
 	}
 
 	/** What `gitEnv` needs for a call to `url`. */
-	envInput(url: string): Pick<GitEnvInput, "source" | "authHeader" | "scope"> {
+	envInput(url: string): GitSignIn {
 		const target = this.effectiveUrl ?? url;
 		const authHeader = this.authHeader(target);
 		if (authHeader) {

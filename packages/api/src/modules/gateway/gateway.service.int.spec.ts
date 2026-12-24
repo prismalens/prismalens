@@ -869,23 +869,43 @@ describe("read tools for the coding agent (#848)", () => {
 	});
 
 	describe("pl_thread_title (#1020)", () => {
-		it("names this run's thread as one plain line, unless the user named it", async () => {
+		it("names this run's thread as one plain line, unless the user named it, and tells the agent only that it is done", async () => {
 			const m = mocks();
 			const out = await use(m, "pl_thread_title", {
 				title: "Checkout\n pool   too small",
 			});
-			expect(out.value).toEqual({ title: "Checkout pool too small", kept: false });
+			expect(out.value).toEqual({ done: true });
 			expect(m.investigation.updateMany).toHaveBeenCalledWith({
 				where: { id: RUN_A, OR: [{ titleSetBy: null }, { titleSetBy: { not: "user" } }] },
 				data: { title: "Checkout pool too small", titleSetBy: "agent" },
 			});
 		});
 
-		it("returns the user's name when they renamed it, and changes nothing", async () => {
+		it("leaves the user's name when they renamed it, with the same answer to the agent", async () => {
 			const m = mocks({ run: { title: "My name for it" } });
 			m.investigation.updateMany.mockResolvedValue({ count: 0 });
 			const out = await use(m, "pl_thread_title", { title: "Checkout pool too small" });
-			expect(out.value).toEqual({ title: "My name for it", kept: true });
+			expect(out.value).toEqual({ done: true });
+			expect(m.investigation.updateMany.mock.calls).toEqual([
+				[
+					{
+						where: { id: RUN_A, OR: [{ titleSetBy: null }, { titleSetBy: { not: "user" } }] },
+						data: { title: "Checkout pool too small", titleSetBy: "agent" },
+					},
+				],
+			]);
+		});
+
+		it.each(["claude-code", "codex"])("asks %s, in its prompt and in the tool, to write nothing about the title", async (agent) => {
+			const silent = "write nothing about it before the call, after it or in your answer.";
+			const g = gateway();
+			const entry = await g.lease(RUN_A, NAME, agent);
+			const line = entry?.promptLine.split("\n").find((l) => l.includes("`pl_thread_title` in 3 to 7 words"));
+			expect(line).toContain(silent);
+			const { result } = (await body(
+				await g.serve(RUN_A, rpc(RUN_A, "tools/list", {}, entry?.token)),
+			)) as { result: { tools: { name: string; description: string }[] } };
+			expect(result.tools.find((t) => t.name === "pl_thread_title")?.description).toContain(silent);
 		});
 
 		it("refuses too few or too many words", async () => {

@@ -113,6 +113,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	private timer: NodeJS.Timeout | null = null;
 	private sweeping: Promise<void> | null = null;
 	private retaining: Promise<number> | null = null;
+	private readonly quitting = new AbortController();
 	private pending: WorkspaceRemoval[] = [];
 	private writing: Promise<void> = Promise.resolve();
 	private writeError: string | null = null;
@@ -153,6 +154,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 
 	async onModuleDestroy(): Promise<void> {
 		if (this.timer) clock.clearInterval(this.timer);
+		this.quitting.abort();
 		await this.retaining;
 		await this.writing;
 	}
@@ -186,7 +188,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 							mirrorPathFor(url, defaultMirrorRoot()),
 						),
 					);
-				});
+				}, this.quitting.signal);
 				return result.bytes;
 			})
 			.catch((error) => {
@@ -285,17 +287,21 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		});
 	}
 
+	private async liveIds(): Promise<Set<string>> {
+		const live = await this.prisma.investigation.findMany({
+			where: { status: { in: ["pending", "running"] } },
+			select: { id: true },
+		});
+		return new Set(live.map((r) => r.id));
+	}
+
 	/** The hourly sweep; a live run's workspace is never touched, and two sweeps never overlap. */
 	sweep(): Promise<void> {
 		this.sweeping ??= (async () => {
 			try {
 				await this.retainFiles();
 				await this.ready();
-				const live = await this.prisma.investigation.findMany({
-					where: { status: { in: ["pending", "running"] } },
-					select: { id: true },
-				});
-				const liveIds = new Set(live.map((r) => r.id));
+				const liveIds = await this.liveIds();
 				const interrupted = await interruptedRunIds(this.prisma);
 				await sweepRunWorktrees({
 					hasRun: async (id) =>
@@ -358,7 +364,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	/** Old copy folders are dropped once no workspace uses a copy in them. */
 	private async sweepCopies(): Promise<void> {
 		if (!this.copies.previous.length) return;
-		const still = await sweepOldMirrors();
+		const still = await sweepOldMirrors(this.quitting.signal);
 		if (still.length !== this.copies.previous.length)
 			await this.saveCopies({ ...this.copies, previous: still });
 	}
@@ -532,13 +538,14 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		});
 		const titles = new Map(runs.map((r) => [r.id, r.title]));
 		const plain = new Set(runs.map((r) => r.id));
+		const live = await this.liveIds();
 		const workspaces = await Promise.all(
 			found.map(async ({ w, runId }) => ({
 				...this.toKept(w, history, plain.has(runId)),
 				runId,
 				title: titles.get(runId) ?? null,
 				bytes: await folderBytes(w.dir),
-				live: isRunBound(runId),
+				live: isRunBound(runId) || live.has(runId),
 			})),
 		);
 		workspaces.sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0));
@@ -573,12 +580,14 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	): KeptWorkspace {
 		const reason =
 			history.find((r) => r.dir === w.dir && !r.removed)?.reason ??
-			keptReason(
-				resolveRunWorkspaceSettings(
-					this.global,
-					w.project ? this.overrideOf(w.project) : undefined,
-				).effective,
-			);
+			(w.loose
+				? "changed"
+				: keptReason(
+						resolveRunWorkspaceSettings(
+							this.global,
+							w.project ? this.overrideOf(w.project) : undefined,
+						).effective,
+					));
 		return {
 			dir: w.dir,
 			serviceId: w.project ?? null,
@@ -600,7 +609,12 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	remove(runId: string, dir: string) {
-		return removeKeptWorkspace(this.kept(runId, dir));
+		const found = this.kept(runId, dir);
+		return this.liveIds().then((live) =>
+			live.has(runId)
+				? { removed: false, reason: "live" }
+				: removeKeptWorkspace(found),
+		);
 	}
 
 	/**

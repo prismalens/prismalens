@@ -65,7 +65,7 @@ describe("What a refused or failed route logs", () => {
 		const logged = errors();
 		const res = await pl.fetchRaw(`/sources/git-access/${missing}`);
 		expect(res.status).toBe(500);
-		expect(logged).toEqual(["oRPC Error: disk full"]);
+		expect(logged).toEqual(["oRPC Error: GET /sources/git-access/{id}: disk full"]);
 		expect(nest).toHaveBeenCalledTimes(1);
 	});
 });

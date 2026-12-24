@@ -19,6 +19,7 @@ import type {
 } from "@prismalens/contracts";
 import { Subject } from "rxjs";
 import * as clock from "../clock.js";
+import { PrismaService } from "../prisma/prisma.service.js";
 import { SettingsService } from "../settings/settings.service.js";
 import { AgentInstallError } from "./agent-artifact.js";
 import { AgentChannels } from "./agent-channels.js";
@@ -43,7 +44,17 @@ type Attempt = Omit<Change, "kind" | "destination"> & {
 	controller: AbortController;
 	waiting?: boolean;
 	outcome?: AgentInstallOutcome;
+	/** Install when idle's key for an update it started itself. */
+	auto?: string;
+	/** The `agent:target@version` of a copy that was checked and refused: skipped for good. */
+	refused?: string;
+	/** Its outcome is recorded; until then the agent counts as busy, so no start can miss it. */
+	saved?: boolean;
 };
+
+const TRIED_KEY = "agents.autoApplied";
+const RETRY_KEY = "agents.autoRetryAt";
+const HOUR = 3_600_000;
 
 @Injectable()
 export class ManagedAgentsService {
@@ -53,6 +64,10 @@ export class ManagedAgentsService {
 	private readonly attempts = new Map<HarnessId, Attempt>();
 	/** Releases whose check found a protocol this PrismaLens doesn't speak. */
 	private readonly needsApp = new Set<string>();
+	/** Skip records not yet saved; read with the stored ones and saved again on the next write. */
+	private readonly unsaved = new Set<string>();
+	/** One write at a time to the shared skip and retry settings, whichever agent writes. */
+	private ledger: Promise<unknown> = Promise.resolve();
 	constructor(
 		private readonly channels: AgentChannels,
 		private readonly installs: AgentInstallService,
@@ -92,13 +107,14 @@ export class ManagedAgentsService {
 				message: "This agent has no managed adapter.",
 			});
 		const attempt = this.attempts.get(agent);
-		if (attempt && !attempt.outcome)
+		if (attempt && !attempt.saved)
 			throw new ORPCError("CONFLICT", {
 				message: "This agent is already downloading.",
 			});
 		return changeAgentProgram(agent, async () => {
 			try {
 				if (action === "rollback") {
+					const before = await this.installs.halves(agent);
 					const swap = await this.agreedSwap(agent, target, expected);
 					await this.installs.rollback(
 						component,
@@ -107,6 +123,8 @@ export class ManagedAgentsService {
 							? { component: other, expected: swap.pair }
 							: undefined,
 					);
+					// The rollback is done either way; an unsaved record is kept and saved later.
+					await this.rememberRolledBack(agent, before);
 				} else await this.installs[action](component);
 				if (
 					(action === "rollback" ||
@@ -259,6 +277,26 @@ export class ManagedAgentsService {
 		version,
 		pair,
 	}: Pick<Change, "agent" | "target" | "version" | "pair">) {
+		const started = await this.startUpdate({ agent, target, version, pair });
+		if (!started)
+			throw new Error("An update without a final check always starts.");
+		return started;
+	}
+
+	/**
+	 * Starts an offered update. `allowed` is Install when idle's final check: it runs after the
+	 * offers are read, under the ledger and with no other wait before the start, so a cancel or a
+	 * preference saved meanwhile is seen. Returns null when it says no.
+	 */
+	private async startUpdate(
+		{
+			agent,
+			target = "cli",
+			version,
+			pair,
+		}: Pick<Change, "agent" | "target" | "version" | "pair">,
+		auto?: { key: string; allowed: () => Promise<boolean> },
+	) {
 		const { rows } = await this.updates();
 		const offered = rows.find(
 			(row) => row.agent === agent && row.target === target,
@@ -267,7 +305,6 @@ export class ManagedAgentsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Check the available version and try again.",
 			});
-		this.refuseBusy(agent);
 		const halves = this.components(agent);
 		const [component, other] =
 			target === "cli"
@@ -277,25 +314,166 @@ export class ManagedAgentsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "This agent has no managed adapter.",
 			});
-		return this.begin(
-			{ agent, target, version, ...(pair ? { pair } : {}) },
-			component,
-			{
-				...(pair && other ? { pair: { component: other, version: pair } } : {}),
-				// The person may have switched to their own copy while this one waited.
-				verify: async () => {
-					const { cli, adapter } = await this.installs.halves(agent);
-					return keepsWorking(
-						await this.installs.compatibility(),
-						[cli, adapter],
-						{
-							[component]: version,
-							...(pair && other ? { [other]: pair } : {}),
-						},
-					);
+		const begin = () => {
+			this.refuseBusy(agent);
+			return this.begin(
+				{ agent, target, version, ...(pair ? { pair } : {}) },
+				component,
+				{
+					...(pair && other
+						? { pair: { component: other, version: pair } }
+						: {}),
+					...(auto ? { auto: auto.key } : {}),
+					// The person may have switched to their own copy while this one waited.
+					verify: async () => {
+						const { cli, adapter } = await this.installs.halves(agent);
+						return keepsWorking(
+							await this.installs.compatibility(),
+							[cli, adapter],
+							{
+								[component]: version,
+								...(pair && other ? { [other]: pair } : {}),
+							},
+						);
+					},
 				},
-			},
-		);
+			);
+		};
+		if (!auto) return begin();
+		return this.locked(async () => ((await auto.allowed()) ? begin() : null));
+	}
+
+	/**
+	 * Install when idle: starts each offered update until it installs, its copy is refused or the
+	 * person cancels it; a failed download is tried again an hour later. The new copy becomes
+	 * active only when no run uses that agent (`changeAgentProgramWhenIdle`).
+	 */
+	async applyWhenIdle(
+		stillWanted: () => Promise<boolean> = async () => true,
+	): Promise<string[]> {
+		await this.remember([]).catch(() => {});
+		const { rows } = await this.updates();
+		const started: string[] = [];
+		for (const row of rows) {
+			if (!row.update) continue;
+			const { version, pair } = row.update;
+			const key = `${row.agent}:${row.target}@${version}`;
+			const other = row.target === "cli" ? "adapter" : "cli";
+			const keys = pair ? [key, `${row.agent}:${other}@${pair}`] : [key];
+			// The preference is read last: nothing else is awaited between it and the start.
+			const allowed = async () => {
+				const [done, retry] = [
+					await this.triedVersions(),
+					await this.retries(),
+				];
+				if (keys.some((k) => done.has(k)) || (retry[key] ?? 0) > clock.now())
+					return false;
+				return stillWanted();
+			};
+			if (!(await allowed())) continue;
+			const begun = await this.startUpdate(
+				{
+					agent: row.agent,
+					target: row.target,
+					version,
+					...(pair ? { pair } : {}),
+				},
+				{ key, allowed },
+			).catch(() => null); // Busy with another change of this agent: the next tick tries again.
+			if (begun) started.push(key);
+		}
+		return started;
+	}
+	/**
+	 * Records an update's end for Install when idle, whoever started it: a refused copy or a
+	 * cancel is skipped for good, a failed download waits an hour, an installed copy clears it.
+	 */
+	private async settle(
+		attempt: Attempt,
+		result: AgentInstallOutcome["result"],
+	) {
+		const { agent, target, version, pair } = attempt;
+		if (!target) return;
+		const key = `${agent}:${target}@${version}`;
+		if (attempt.refused) return this.remember([attempt.refused]);
+		if (result === "cancelled") {
+			const other = target === "cli" ? "adapter" : "cli";
+			return this.remember(pair ? [key, `${agent}:${other}@${pair}`] : [key]);
+		}
+		return this.locked(async () => {
+			const retry = await this.retries();
+			if (result === "failed") retry[key] = clock.now() + HOUR;
+			else delete retry[key];
+			await this.saveJson(RETRY_KEY, retry);
+		});
+	}
+	/** A rolled-back version stays rolled back: Install when idle won't offer it again. */
+	private async rememberRolledBack(
+		agent: HarnessId,
+		before: Awaited<ReturnType<AgentInstallService["halves"]>>,
+	) {
+		const after = await this.installs.halves(agent);
+		const keys: string[] = [];
+		for (const target of ["cli", "adapter"] as const) {
+			const was = before[target]?.active;
+			if (was && was !== after[target]?.active)
+				keys.push(`${agent}:${target}@${was}`);
+		}
+		await this.remember(keys).catch(() => {});
+	}
+	/** Adds skip records; one that fails to save stays in memory and is saved with the next write. */
+	private remember(keys: string[]) {
+		for (const key of keys) this.unsaved.add(key);
+		if (!this.unsaved.size) return Promise.resolve();
+		return this.locked(async () => {
+			const pending = [...this.unsaved];
+			const done = await this.triedVersions();
+			await this.saveJson(TRIED_KEY, [...done]);
+			for (const key of pending) this.unsaved.delete(key);
+		});
+	}
+	private locked<T>(work: () => Promise<T>): Promise<T> {
+		const next = this.ledger.then(work, work);
+		this.ledger = next.catch(() => {});
+		return next;
+	}
+	/** Kept in settings, so a version the person rolled back stays skipped after a restart. */
+	private async triedVersions(): Promise<Set<string>> {
+		const keys = await this.readJson(TRIED_KEY);
+		return new Set([
+			...(Array.isArray(keys) ? keys.map(String) : []),
+			...this.unsaved,
+		]);
+	}
+	/** When each failed download may be tried again; kept so a restart doesn't retry early. */
+	private async retries(): Promise<Record<string, number>> {
+		const value = await this.readJson(RETRY_KEY);
+		return value && typeof value === "object" && !Array.isArray(value)
+			? Object.fromEntries(
+					Object.entries(value).filter(
+						(entry): entry is [string, number] => typeof entry[1] === "number",
+					),
+				)
+			: {};
+	}
+	private async readJson(key: string): Promise<unknown> {
+		const row = await this.db().setting.findUnique({ where: { key } });
+		try {
+			return row ? JSON.parse(row.value) : null;
+		} catch {
+			return null;
+		}
+	}
+	private async saveJson(key: string, data: unknown) {
+		const value = JSON.stringify(data);
+		await this.db().setting.upsert({
+			where: { key },
+			update: { value, type: "json" },
+			create: { key, value, type: "json", category: "general" },
+		});
+	}
+	private db() {
+		return this.modules.get(PrismaService, { strict: false });
 	}
 
 	private refuseBusy(agent: HarnessId) {
@@ -305,7 +483,7 @@ export class ManagedAgentsService {
 					"This agent's program is changing. Try again when it finishes.",
 			});
 		const current = this.attempts.get(agent);
-		if (current && !current.outcome)
+		if (current && !current.saved)
 			throw new ORPCError("CONFLICT", {
 				message: "This agent is already downloading.",
 			});
@@ -335,6 +513,7 @@ export class ManagedAgentsService {
 			pair?: { component: ComponentId; version: string };
 			/** Asked just before the new copy is used; false leaves everything as it was. */
 			verify?: () => Promise<boolean>;
+			auto?: string;
 		},
 	) {
 		const operation = { ...change, id: randomUUID() };
@@ -342,6 +521,7 @@ export class ManagedAgentsService {
 			...operation,
 			component,
 			controller: new AbortController(),
+			...(options.auto ? { auto: options.auto } : {}),
 		};
 		this.attempts.set(change.agent, attempt);
 		void this.run(attempt, options);
@@ -396,6 +576,29 @@ export class ManagedAgentsService {
 					const release = error.release ?? { component, version };
 					this.needsApp.add(`${release.component}@${release.version}`);
 				}
+				const code = error instanceof AgentInstallError ? error.code : null;
+				if (
+					!installed &&
+					(tooNew ||
+						[
+							"stale",
+							"qualification",
+							"integrity",
+							"version",
+							"archive",
+						].includes(code ?? ""))
+				) {
+					// Keyed on the release that failed, so a pair's other half stays eligible.
+					const release = (error instanceof AgentInstallError &&
+						error.release) || {
+						component,
+						version,
+					};
+					const halves = this.components(agent);
+					const target =
+						release.component === halves.adapter ? "adapter" : "cli";
+					attempt.refused = `${agent}:${target}@${release.version}`;
+				}
 				reason = installed
 					? "Installed, but couldn't select this copy. Check the agent in Settings."
 					: tooNew
@@ -418,6 +621,8 @@ export class ManagedAgentsService {
 			result,
 			reason,
 		};
+		await this.settle(attempt, result).catch(() => {});
+		attempt.saved = true;
 		this.settled.next(attempt.outcome);
 	}
 }

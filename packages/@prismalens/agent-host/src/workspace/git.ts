@@ -104,6 +104,8 @@ export interface GitOptions {
 	env: Record<string, string>;
 	signal?: AbortSignal;
 	timeoutMs?: number;
+	/** Sent on stdin, for a list too long for Windows' command line. */
+	input?: string;
 }
 
 /** An agent can write `core.fsmonitor` into a worktree's config; git would run it on our next status. */
@@ -156,6 +158,11 @@ function runGit(args: string[], opts: GitOptions): Promise<{ stdout: string }> {
 						: resolve({ stdout }),
 				),
 		);
+		if (opts.input !== undefined) {
+			// Git may exit before it has read it all; its exit code tells what went wrong.
+			child.stdin?.on("error", () => {});
+			child.stdin?.end(opts.input);
+		}
 		if (opts.signal?.aborted) stop();
 		else opts.signal?.addEventListener("abort", stop, { once: true });
 	});
@@ -246,13 +253,30 @@ export function linkedGitDir(dir: string): string | null {
 
 const BRANCH_REF = /^(?:ref:\s*)?refs\/heads\/(.+?)\s*$/;
 
+/** A read on a drive that stopped answering can stay open for good, and a turn's end waits on it. */
+export const BRANCH_READ_MS = 3_000;
+
 /**
- * The branch a checkout's top folder is on, read from git's files: null on none, undefined when
- * there is no checkout to read. A stopped rebase detaches HEAD and keeps the branch's name apart.
+ * The branch a checkout's top folder is on, read from git's files: null on none, undefined when no
+ * checkout answers in time. A stopped rebase detaches HEAD and keeps the branch's name apart.
  */
 export async function branchAt(
 	dir: string,
 ): Promise<string | null | undefined> {
+	let timer: NodeJS.Timeout | undefined;
+	try {
+		return await Promise.race([
+			readBranch(dir),
+			new Promise<undefined>((done) => {
+				timer = setTimeout(() => done(undefined), BRANCH_READ_MS);
+			}),
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+async function readBranch(dir: string): Promise<string | null | undefined> {
 	const dot = join(dir, ".git");
 	const read = (path: string) => readFile(path, "utf8").catch(() => null);
 	const link = await read(dot);

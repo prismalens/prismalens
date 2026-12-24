@@ -7,7 +7,11 @@ import { readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { Injectable, Logger } from "@nestjs/common";
-import { type HookResult, MIRROR_TIPS } from "@prismalens/agent-host";
+import {
+	type HookResult,
+	MIRROR_CLONED,
+	MIRROR_TIPS,
+} from "@prismalens/agent-host";
 import { getAppDataDir } from "@prismalens/config";
 import { rename, rmSync } from "@prismalens/config/held-files";
 import {
@@ -19,12 +23,14 @@ import {
 	UNSHOWN_REPO,
 	urlHost,
 } from "./git-credential.js";
+import { fetchMirror } from "./git-credentialed.js";
 import { gitEnv } from "./git-env.js";
 import { diagnoseGitFailure, GitFailure } from "./git-failure.js";
 import {
 	GIT_TIMEOUT_MS,
 	GitMissingError,
 	GitSpawnError,
+	outsideRepository,
 	remoteGitEnv,
 	spawnGit,
 } from "./git-spawn.js";
@@ -343,9 +349,7 @@ export class RepoSourceService {
 	}
 
 	private async syncMirror(src: RepoSource, path: string): Promise<string> {
-		const env = await remoteGitEnv(
-			(src.credential ?? MACHINE_CREDENTIAL).envInput(src.source),
-		);
+		const input = (src.credential ?? MACHINE_CREDENTIAL).envInput(src.source);
 		try {
 			let tips: string[];
 			const refresh = existsSync(join(path, "HEAD"));
@@ -353,7 +357,10 @@ export class RepoSourceService {
 				mkdirSync(join(path, ".."), { recursive: true });
 				await spawnGit(
 					["clone", "--mirror", "--quiet", "--", src.source, path],
-					{ env, timeoutMs: GIT_TIMEOUT_MS },
+					{
+						...outsideRepository(await remoteGitEnv(input)),
+						timeoutMs: GIT_TIMEOUT_MS,
+					},
 				);
 			}
 			// A mirror's default fetch updates and prunes refs/heads, including branches
@@ -372,11 +379,14 @@ export class RepoSourceService {
 				path,
 			);
 			if (refresh) {
-				await spawnGit(["fetch", "--prune", "--quiet", "origin"], {
-					cwd: path,
-					env,
-					timeoutMs: GIT_TIMEOUT_MS,
-				});
+				if (input.source === "connection")
+					await fetchMirror(path, src.source, await remoteGitEnv(input));
+				else
+					await spawnGit(["fetch", "--prune", "--quiet", "origin"], {
+						cwd: path,
+						env: await remoteGitEnv(input),
+						timeoutMs: GIT_TIMEOUT_MS,
+					});
 				await writeFile(join(path, "prismalens-tracking"), "1");
 				const fetched = await readFile(join(path, "FETCH_HEAD"), "utf8");
 				tips = fetched
@@ -384,14 +394,17 @@ export class RepoSourceService {
 					.map((line) => line.split("\t", 1)[0] ?? "");
 			} else {
 				const refs = await this.git(
-					["for-each-ref", "--format=%(objectname)", "refs/heads"],
+					["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads"],
 					path,
 				);
-				tips = refs.stdout.split(/\r?\n/);
+				await writeFile(join(path, MIRROR_CLONED), refs.stdout);
+				tips = refs.stdout
+					.split(/\r?\n/)
+					.map((line) => line.split(" ", 1)[0] ?? "");
 			}
 			// Run worktrees share this repo and its remote: a push from one, which on a mirror pushes
 			// every ref, fails here instead (#676, #925). The mirror itself only ever fetches.
-			await spawnGit(
+			await this.git(
 				[
 					"config",
 					"remote.origin.pushurl",
@@ -399,7 +412,7 @@ export class RepoSourceService {
 						? "never-push-use-pl-pr-create://prismalens/pl_pr_create"
 						: "never-push://prismalens",
 				],
-				{ cwd: path, env, timeoutMs: GIT_TIMEOUT_MS },
+				path,
 			);
 			const target = join(path, MIRROR_TIPS);
 			const temp = `${target}.${randomUUID()}`;

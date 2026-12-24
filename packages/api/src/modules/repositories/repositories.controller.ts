@@ -9,6 +9,7 @@ import type { Repository as PrismaRepository } from "@prismalens/database";
 import type { Request, Response } from "express";
 import { isHostOwner, requireHostOwner } from "../../core/auth/host.js";
 import { requireOperate, requireOwner } from "../../core/auth/owner.js";
+import { Access } from "../../core/auth/route-access.js";
 import { sendImage } from "../images/images.controller.js";
 import { browseFolders } from "./folder-browser.js";
 import {
@@ -46,6 +47,7 @@ export class RepositoriesController {
 	}
 
 	/** `GET /repositories/{id}/icon`: the repo's own icon file, never any other path (#1024 E). */
+	@Access("view") // Keeps the icon it found.
 	@Get("repositories/:id/icon")
 	async icon(
 		@Param("id", ParseUUIDPipe) id: string,

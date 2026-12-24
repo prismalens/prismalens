@@ -133,6 +133,13 @@ export class ThreadsController {
 					requireOperate(context.request);
 					return this.threads
 						.start(input, undefined, signal)
+						.then((started) =>
+							// The thread has started: a failed group read leaves the group out, it doesn't fail the send.
+							this.threads.groupIdOf(started.investigationId).then(
+								(groupId) => ({ ...started, groupId }),
+								() => started,
+							),
+						)
 						.catch((error: unknown) => {
 							if (signal?.aborted && error === signal.reason)
 								throw new ORPCError("CLIENT_CLOSED_REQUEST");
@@ -271,6 +278,17 @@ export class ThreadsController {
 					...(input.stopRunning ? { stopRunning: true } : {}),
 					operate: canOperate(context.request),
 				}),
+			),
+
+			// POST /threads/:id/subagents/:sessionId/continue (#1334 L8)
+			continueSubagent: implement(threadsContract.continueSubagent).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.need(this.menu).continueSubagent(
+						input.id,
+						input.sessionId,
+					);
+				},
 			),
 
 			// PUT /threads/:id/auto-settle

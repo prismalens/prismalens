@@ -91,7 +91,7 @@ test.describe("Usage data consent", () => {
 		await serveTelemetry(page);
 		const consent = await openHome(page);
 		await expect(consent.locator("p")).toHaveText(
-			"Usage counts are off until you choose. Feature use under a random install id; never an alert, a repo or a report.",
+			"Usage counts are off until you choose. Feature use under a random install id; never a repo or a prompt.",
 		);
 
 		const buttons = consent.getByRole("button");

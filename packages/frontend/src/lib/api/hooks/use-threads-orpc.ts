@@ -210,7 +210,7 @@ const refreshThreads = (queryClient: ReturnType<typeof useQueryClient>) =>
 	queryClient.invalidateQueries({ queryKey: threadKeys.all() });
 
 /**
- * Pin, Archive and "Name it again" for a thread menu, built when picked: every list row holds a
+ * Pin, Archive and "Rename automatically" for a thread menu, built when picked: every list row holds a
  * menu, and a mutation hook per row was a share of the first frame (#1130).
  */
 export const threadMenuMutations = {
@@ -243,6 +243,15 @@ export function useForkThread() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.fork.mutationOptions(),
+		onSettled: () => refreshThreads(queryClient),
+	});
+}
+
+/** Continue as thread: a new idle thread holding a sub-agent's work. */
+export function useContinueSubagent() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		...orpc.threads.continueSubagent.mutationOptions(),
 		onSettled: () => refreshThreads(queryClient),
 	});
 }

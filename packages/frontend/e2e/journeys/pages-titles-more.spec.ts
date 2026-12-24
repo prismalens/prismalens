@@ -216,7 +216,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 			.first();
 		const menu = row.getByTestId("thread-menu");
 		await expect(menu).toBeEnabled();
-		const rename = page.getByRole("menuitem", { name: "Rename" });
+		const rename = page.getByRole("menuitem", { name: "Rename", exact: true });
 		// A remount after this check can still close the menu, so open it until Rename stays.
 		await expect(async () => {
 			await row.hover();

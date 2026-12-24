@@ -231,6 +231,8 @@ export const ScopedDiffSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Reverts cut off mid-write; Undo of each restores the files before it. */
 		interrupted: z.array(z.string()),
 		redo: z.string().optional(),
+		/** `turn`: the revert that undid this turn, until its own undo brings the changes back; on the run's first repository. */
+		undone: z.string().optional(),
 	}),
 );
 export type ScopedDiff = z.infer<typeof ScopedDiffSchema>;

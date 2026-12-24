@@ -4,6 +4,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Logger, type LoggerService } from "@nestjs/common";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import { HarnessModelsService } from "./harness-models.service.js";
@@ -26,6 +27,27 @@ const answered = {
 	effort: null,
 	images: true,
 };
+
+/** Every line any Nest logger writes while `run` is at work, as "level: message". */
+async function logged(run: () => Promise<unknown>): Promise<string[]> {
+	const lines: string[] = [];
+	const at = (level: string) => (message: unknown) => void lines.push(`${level}: ${message}`);
+	const capture: LoggerService = {
+		log: at("log"),
+		warn: at("warn"),
+		error: at("error"),
+		debug: at("debug"),
+		verbose: at("verbose"),
+		fatal: at("fatal"),
+	};
+	Logger.overrideLogger(capture);
+	try {
+		await run();
+	} finally {
+		Logger.overrideLogger(new Logger());
+	}
+	return lines;
+}
 
 describe("HarnessProbeService.check signed out (w8-9)", () => {
 	let models: HarnessModelsService;
@@ -75,8 +97,20 @@ describe("HarnessProbeService.check signed out (w8-9)", () => {
 	it("publishes nothing when guard key differs from current key (#1171)", async () => {
 		mocks.probeHarness.mockResolvedValue({ ...answered, detail: "guard check" });
 		const guard = { key: "old-key", current: () => "new-key" };
-		await svc.check("claude-code", undefined, guard);
+		const lines = await logged(() => svc.check("claude-code", undefined, guard));
 		expect(models.checked("claude-code")).toBeNull();
+		expect(lines).toEqual([
+			"log: Claude Code: a readiness check's result was not kept, because the agent's program or settings read differently after it",
+		]);
+	});
+
+	it("says nothing of a result dropped because its instance was removed", async () => {
+		mocks.probeHarness.mockResolvedValue(answered);
+		const lines = await logged(() =>
+			svc.check("claude-code", undefined, { key: "key", current: () => null }),
+		);
+		expect(models.checked("claude-code")).toBeNull();
+		expect(lines).toEqual([]);
 	});
 
 	it("a late check of one instance leaves the other's verdict", async () => {

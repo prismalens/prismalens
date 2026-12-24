@@ -90,7 +90,7 @@ describe.each(["in_place", "single"] as const)("ThreadContextService branch, %s 
 		expect(await branches(layout, repo)).toEqual([null]);
 	});
 
-	it("shows null while a rebase is stopped on a conflict", async () => {
+	it("shows the branch being rebased while a rebase is stopped on a conflict", async () => {
 		const change = (text: string) => {
 			writeFileSync(join(repo, "c"), text);
 			git(repo, "add", "c");
@@ -104,6 +104,6 @@ describe.each(["in_place", "single"] as const)("ThreadContextService branch, %s 
 		expect(() => git(repo, "rebase", "main")).toThrow();
 		expect(git(repo, "rev-parse", "--abbrev-ref", "HEAD")).toBe("HEAD");
 		expect(git(repo, "status", "--porcelain")).toBe("AA c");
-		expect(await branches(layout, repo)).toEqual([null]);
+		expect(await branches(layout, repo)).toEqual(["pl/walk5-notes"]);
 	});
 });

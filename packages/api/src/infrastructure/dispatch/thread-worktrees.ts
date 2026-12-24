@@ -78,6 +78,9 @@ export function worktreePorts(
 	};
 }
 
+/** Each miss is another write to the same row in between, so a few tries outlast any of them. */
+const RECORD_TRIES = 5;
+
 /**
  * Keeps the branch each of the thread's folders is on, or was on as it was removed (`seen`), for
  * its row once the folder is gone. The recorded `branch` stays: a rebuild starts from it.
@@ -87,27 +90,38 @@ export async function recordBranches(
 	id: string,
 	seen?: readonly { dir: string; branch: string | null }[],
 ): Promise<void> {
-	const row = await db.investigation.findUnique({
-		where: { id },
-		select: { workspace: true, updatedAt: true },
-	});
-	const ws = parseWorkspace(row?.workspace);
-	if (!row || !ws || ws.layout === "folder" || ws.layout === "unmapped") return;
-	const repos = await Promise.all(
-		ws.repos.map(async (repo) => {
-			const lastBranch = seen
-				? seen.find((s) => sameCheckout(s.dir, repo.dir))?.branch
-				: await branchAt(repo.dir);
-			return lastBranch === undefined ? repo : { ...repo, lastBranch };
-		}),
-	);
-	const workspace = JSON.stringify({ ...ws, repos });
-	if (workspace === JSON.stringify(ws)) return;
-	// Only over the workspace just read, and never as activity: that would unsettle the thread.
-	await db.investigation.updateMany({
-		where: { id, workspace: row.workspace },
-		data: { workspace, updatedAt: row.updatedAt },
-	});
+	const reads = new Map<string, ReturnType<typeof branchAt>>();
+	const branchNow = (dir: string) => {
+		const read = reads.get(dir) ?? branchAt(dir);
+		reads.set(dir, read);
+		return read;
+	};
+	for (let tried = 0; tried < RECORD_TRIES; tried++) {
+		const row = await db.investigation.findUnique({
+			where: { id },
+			select: { workspace: true, updatedAt: true },
+		});
+		const ws = parseWorkspace(row?.workspace);
+		if (!row || !ws || ws.layout === "folder" || ws.layout === "unmapped")
+			return;
+		const repos = await Promise.all(
+			ws.repos.map(async (repo) => {
+				const lastBranch = seen
+					? seen.find((s) => sameCheckout(s.dir, repo.dir))?.branch
+					: await branchNow(repo.dir);
+				return lastBranch === undefined ? repo : { ...repo, lastBranch };
+			}),
+		);
+		const workspace = JSON.stringify({ ...ws, repos });
+		if (workspace === JSON.stringify(ws)) return;
+		// Only over the row just read, and never as activity: that would unsettle the thread.
+		const { count } = await db.investigation.updateMany({
+			where: { id, workspace: row.workspace, updatedAt: row.updatedAt },
+			data: { workspace, updatedAt: row.updatedAt },
+		});
+		if (count) return;
+	}
+	throw new Error("the thread's row kept changing");
 }
 
 export async function keptWorktrees(db: Db, id: string): Promise<string[]> {

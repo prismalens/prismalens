@@ -94,7 +94,7 @@ import type { AgentRuntime } from "../../core/harness/harness.service.js";
 import { displayNameFor } from "../../core/harness/repo-source.service.js";
 import {
 	bindRun,
-	borrowedPaths,
+	mayHoldWork,
 	releaseWorktree,
 	releaseWorktreesIn,
 	runWorktreeDir,
@@ -135,8 +135,8 @@ import {
 	clearReceipt,
 	recordLeftovers,
 	stampOf,
+	startReceipt,
 	watchReceipt,
-	writeReceipt,
 } from "./harness-receipt.js";
 import {
 	fromSystem,
@@ -301,6 +301,10 @@ export default async function runInvestigationJob(
 const RETIRED_ALERT_RUN =
 	"Alert-started runs were retired in 0.6.0; this run, queued before the upgrade, was not started.";
 
+/** The agent's turn ended by itself or by Stop: never a crash, a failed start or an error. */
+const endedByItself = (o: { error?: string | null; failureKind: string }) =>
+	o.failureKind === "cancelled" || !o.error;
+
 async function runJobInternal(
 	job: JobContext,
 	rawPayload: InvestigationJobData,
@@ -322,6 +326,7 @@ async function runJobInternal(
 	if (unvalidated?.resume) return runFollowUp(rawPayload, io, ports);
 	const files = new TurnSecretFiles();
 	let releaseProgram: (() => void) | undefined;
+	let ended = false;
 	try {
 		const data = InvestigationJobDataSchema.parse(rawPayload);
 		logger.info(`Processing job ${job.id} for investigation ${data.threadId}`);
@@ -540,6 +545,7 @@ async function runJobInternal(
 			},
 			{ sink, store },
 		).finally(warmed);
+		ended = endedByItself(outcome);
 		await usage.flush();
 		await io.streamDone();
 
@@ -653,6 +659,7 @@ async function runJobInternal(
 				ports,
 				unvalidated.threadId,
 				isShutdown(io.signal),
+				ended,
 			);
 			forgetRoots(unvalidated.threadId);
 			if (gone)
@@ -798,6 +805,99 @@ function keepSession(
 		.catch((e) => logger.warn("Failed to keep the harness session id", e));
 }
 
+/** The workspace a finished run recorded, taken up again, and what changed about it since. */
+async function reopenWorkspace(
+	stored: string,
+	{
+		data,
+		resume,
+		agent,
+		handoff,
+		ports,
+		signal,
+	}: {
+		data: InvestigationJobData;
+		resume: NonNullable<InvestigationJobData["resume"]>;
+		agent: string;
+		handoff: boolean;
+		ports: RunPorts;
+		signal: AbortSignal;
+	},
+) {
+	const id = data.threadId;
+	const recorded = RunWorkspaceSchema.parse(JSON.parse(stored));
+	// Before the rebuild: a workspace still on disk is taken up as is, a missing one is rebuilt (#981).
+	const existed = new Map(
+		recorded.repos.map((r) => [r.dir, existsSync(r.dir)]),
+	);
+	await bindRun(id, {
+		recorded: recorded.cwd,
+		project: data.thread?.name ?? null,
+		projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
+	});
+	// The run keeps the pinned commit; the agent is told when a newer run saw others (#673 w27).
+	const newer = await ports.newerRun(id).catch(() => null);
+	const moved = newer?.heads.some(
+		(h) => recorded.repos.find((r) => r.name === h.name)?.head !== h.head,
+	)
+		? newer
+		: null;
+	// Nothing is made again in silence: the person, or the unattended run's reader, is told first.
+	const { gone, unreachable } = await missingWorktrees(
+		recorded,
+		async () => (await ports.keptWorktrees?.(id)) ?? [],
+	);
+	if (unreachable.length) {
+		const reason = unreachableReason(unreachable);
+		// A recovery that cannot reach its folder is still waiting for it.
+		throw resume.recreate
+			? new HostStopError("folder_gone", reason)
+			: new Error(reason);
+	}
+	// Only the ones the person was shown are theirs to make again.
+	const unasked = gone.filter(
+		(g) => !resume.recreate?.some((r) => r.dir === g.dir),
+	);
+	if (unasked.length)
+		throw new HostStopError("folder_gone", goneReason(unasked));
+	const workspace = {
+		...(await rebuildWorkspace(
+			recorded,
+			id,
+			agent,
+			ports,
+			signal,
+			handoff,
+			recorded.layout === "in_place"
+				? (data.thread?.repos.find((r) => !r.plain)?.url ?? null)
+				: (data.thread?.repos.find((r) => r.plain)?.url ?? null),
+			resume.recreate,
+		)),
+		// Every run, an older one's follow-up too, serves as `prismalens` now (#1101).
+		toolsServer: newGatewayServerName(),
+		...(recorded.compare ? { compare: recorded.compare } : {}),
+	};
+	return { workspace, existed, moved };
+}
+
+/** The workspace of a thread opened from another's work: its first message makes it. */
+async function firstWorkspace(
+	data: InvestigationJobData,
+	ports: RunPorts,
+	signal: AbortSignal,
+) {
+	const made = await resolveWorkspace(data, ports, signal);
+	return {
+		workspace: {
+			...made,
+			toolsServer: newGatewayServerName(),
+			compare: await comparisonsFor(made.repos, signal),
+		},
+		existed: new Map<string, boolean>(),
+		moved: null,
+	};
+}
+
 /**
  * A message on a finished run: the same harness session loaded again in the
  * first run's workspace, rebuilt at the same path and commits (#747). An Ask
@@ -821,6 +921,7 @@ async function runFollowUp(
 	let delivered: () => boolean = () => false;
 	let end: { outcome: TurnOutcome; sentence: string | null };
 	let preserveRecovery = false;
+	let ended = false;
 	let goneNow: string | null = null;
 	let seqStart = 0;
 	try {
@@ -871,10 +972,10 @@ async function runFollowUp(
 				? "it names no agent"
 				: !handoff && !sessionId && !fork
 					? "its agent kept no session to reopen"
-					: !inv.workspace
+					: !inv.workspace && data.thread?.carry === undefined
 						? "its working copy was not kept"
 						: null;
-		if (blocked || !inv?.workspace || !harness)
+		if (blocked || !inv || !harness)
 			throw new Error(`This run cannot be continued: ${blocked}.`);
 		const row = HARNESS_REGISTRY[harness];
 		if (!handoff && !reopens(row))
@@ -903,58 +1004,16 @@ async function runFollowUp(
 		);
 		if (!runtime.launch && !harnessLaunch(row, launchProbeOfRuntime(runtime)))
 			throw new Error(`${row.label} is no longer installed.`);
-		const recorded = RunWorkspaceSchema.parse(JSON.parse(inv.workspace));
-		// Before the rebuild: a workspace still on disk is taken up as is, a missing one is rebuilt (#981).
-		const existed = new Map(
-			recorded.repos.map((r) => [r.dir, existsSync(r.dir)]),
-		);
-		await bindRun(id, {
-			recorded: recorded.cwd,
-			project: data.thread?.name ?? null,
-			projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
-		});
-		// The run keeps the pinned commit; the agent is told when a newer run saw others (#673 w27).
-		const newer = await ports.newerRun(id).catch(() => null);
-		const moved = newer?.heads.some(
-			(h) => recorded.repos.find((r) => r.name === h.name)?.head !== h.head,
-		)
-			? newer
-			: null;
-		// Nothing is made again in silence: the person, or the unattended run's reader, is told first.
-		const { gone, unreachable } = await missingWorktrees(
-			recorded,
-			async () => (await ports.keptWorktrees?.(id)) ?? [],
-		);
-		if (unreachable.length) {
-			const reason = unreachableReason(unreachable);
-			// A recovery that cannot reach its folder is still waiting for it.
-			throw resume.recreate
-				? new HostStopError("folder_gone", reason)
-				: new Error(reason);
-		}
-		// Only the ones the person was shown are theirs to make again.
-		const unasked = gone.filter(
-			(g) => !resume.recreate?.some((r) => r.dir === g.dir),
-		);
-		if (unasked.length)
-			throw new HostStopError("folder_gone", goneReason(unasked));
-		const workspace = {
-			...(await rebuildWorkspace(
-				recorded,
-				id,
-				row.label,
-				ports,
-				io.signal,
-				handoff,
-				recorded.layout === "in_place"
-					? (data.thread?.repos.find((r) => !r.plain)?.url ?? null)
-					: (data.thread?.repos.find((r) => r.plain)?.url ?? null),
-				resume.recreate,
-			)),
-			// Every run, an older one's follow-up too, serves as `prismalens` now (#1101).
-			toolsServer: newGatewayServerName(),
-			...(recorded.compare ? { compare: recorded.compare } : {}),
-		};
+		const { workspace, existed, moved } = inv.workspace
+			? await reopenWorkspace(inv.workspace, {
+					data,
+					resume,
+					agent: row.label,
+					handoff,
+					ports,
+					signal: io.signal,
+				})
+			: await firstWorkspace(data, ports, io.signal);
 		openWorktrees(id, workspace);
 		seqStart = (await logWorkspaceSetup(id, io, ports)) ?? seqStart;
 
@@ -968,7 +1027,7 @@ async function runFollowUp(
 			investigationId: id,
 			runId: id,
 			workspace: JSON.stringify(toRunWorkspace(workspace)),
-			resume: { note: workspace.note },
+			resume: { note: workspace.note, first: !inv.workspace },
 			chat: true,
 		});
 		delivered = base.delivered;
@@ -1386,6 +1445,7 @@ async function runFollowUp(
 				store,
 			},
 		).finally(warmed);
+		ended = endedByItself(outcome);
 		await usage.flush();
 		await io.streamDone();
 		end =
@@ -1405,7 +1465,17 @@ async function runFollowUp(
 				? error.message
 				: String(error);
 		logger.error(`Follow-up failed: ${message}`, error);
-		await sayInConversation(id, seqStart, resume, message, io, ports);
+		// PrismaLens closing says nothing here: boot resumes the message or says it wasn't sent.
+		if (!isShutdown(io.signal))
+			await sayInConversation(
+				id,
+				seqStart,
+				resume,
+				message,
+				io,
+				ports,
+				delivered(),
+			);
 		end = {
 			outcome: io.signal.aborted ? "stopped" : "error",
 			sentence: message,
@@ -1416,8 +1486,12 @@ async function runFollowUp(
 		activeTurns.delete(id);
 		ports.gateway?.revoke(id);
 		goneNow =
-			(await settleRun(ports, id, isShutdown(io.signal) || preserveRecovery)) ??
-			goneNow;
+			(await settleRun(
+				ports,
+				id,
+				isShutdown(io.signal) || preserveRecovery,
+				ended,
+			)) ?? goneNow;
 	}
 	// PrismaLens is closing: no end is written, so boot reads this turn as interrupted (#981).
 	if (isShutdown(io.signal)) return interruptedResult(data);
@@ -1813,12 +1887,16 @@ function launchProbeOfRuntime(runtime: AgentRuntime): LaunchProbe {
 	};
 }
 
-/** The follow-up's message, not delivered, and why: what the conversation shows when it never ran. */
+/**
+ * How a follow-up that never finished ends in the conversation: its message, not delivered, and
+ * why. One the agent `took` is already there as delivered, so only the reason is added.
+ */
 export function followUpNotDelivered(
 	runId: string,
 	seq: number,
 	resume: NonNullable<InvestigationJobData["resume"]>,
 	message: string,
+	took = false,
 ): CanonicalEvent[] {
 	const base = {
 		runId,
@@ -1827,7 +1905,7 @@ export function followUpNotDelivered(
 		ts: clock.date().toISOString(),
 	};
 	// A recovery's text is PrismaLens's, or a question already in the conversation: never a new user line (#981 OBJ-009).
-	if (resume.restart) return [{ kind: "error", ...base, seq, message }];
+	if (resume.restart || took) return [{ kind: "error", ...base, seq, message }];
 	return [
 		{
 			kind: "operator_message",
@@ -1854,8 +1932,9 @@ async function sayInConversation(
 	message: string,
 	io: JobIo,
 	ports: RunPorts,
+	took: boolean,
 ): Promise<void> {
-	const events = followUpNotDelivered(runId, seq, resume, message);
+	const events = followUpNotDelivered(runId, seq, resume, message, took);
 	try {
 		for (const event of events) await io.emit(event);
 		await ports.appendEvents(runId, events);
@@ -1865,6 +1944,12 @@ async function sayInConversation(
 }
 
 const RUN_WORKSPACE = ["repo", "repos", "unmapped", "home", "config", "gh"];
+
+/** A thread with no repository keeps the files its agent made for as long as the thread exists. */
+function keptScratch(runDir: string, rel: string): boolean {
+	const dir = join(runDir, rel);
+	return rel === "unmapped" && existsSync(dir) && mayHoldWork(dir);
+}
 
 const SETUP_OUTPUT_TAIL = 64 * 1024;
 
@@ -2003,7 +2088,8 @@ async function logAllBorrowed(
 	return seq;
 }
 
-async function clearRunWorkspace(runId: string): Promise<void> {
+/** `asked` is a turn's own end, where Always remove takes a changed workspace too; no other end does. */
+async function clearRunWorkspace(runId: string, asked = false): Promise<void> {
 	const runDir = runDirFor(runId);
 	for (const dir of [
 		runWorktreeDir(runId),
@@ -2011,7 +2097,7 @@ async function clearRunWorkspace(runId: string): Promise<void> {
 		join(runDir, "repos"),
 	]) {
 		try {
-			await releaseWorktreesIn(dir);
+			await releaseWorktreesIn(dir, undefined, asked ? undefined : "keep-work");
 		} catch (e) {
 			logger.warn(`Failed to release the worktrees in ${dir}`, e);
 		}
@@ -2020,6 +2106,7 @@ async function clearRunWorkspace(runId: string): Promise<void> {
 		// repo and repos were released above, which removes what no rule or guard kept.
 		if (rel === "repo" || rel === "repos") continue;
 		try {
+			if (keptScratch(runDir, rel)) continue;
 			rmSync(join(runDir, rel), { recursive: true, force: true });
 		} catch (e) {
 			logger.warn(`Failed to remove the run's ${rel}`, e);
@@ -2030,8 +2117,8 @@ async function clearRunWorkspace(runId: string): Promise<void> {
 }
 
 /**
- * A settled thread's workspace, once its teardown runs (#1024 surface F): the same
- * release a finished run gets, so its retention rule and guards decide what stays.
+ * A settled thread's workspace, once its teardown runs (#1024 surface F): its retention rule and
+ * guards decide what stays, and one that holds work stays, as the settle summary says.
  */
 export async function releaseSettledWorkspace(runId: string): Promise<void> {
 	await clearRunWorkspace(runId);
@@ -2072,7 +2159,11 @@ export async function sweepRunWorkspaces(
 			existsSync(join(dir, "harness.left"))
 		)
 			continue;
-		if (RUN_WORKSPACE.some((rel) => existsSync(join(dir, rel)))) {
+		if (
+			RUN_WORKSPACE.some(
+				(rel) => existsSync(join(dir, rel)) && !keptScratch(dir, rel),
+			)
+		) {
 			if (opts.hasRun && !(await opts.hasRun(entry.name))) continue;
 			try {
 				await clearRunWorkspace(entry.name);
@@ -2941,7 +3032,7 @@ function releaseLate({
 	snap: { path: string; lock?: string };
 }): void {
 	if (!snap.lock) return;
-	releaseWorktreesIn(snap.path, snap.lock).catch((e) =>
+	releaseWorktreesIn(snap.path, snap.lock, "keep-work").catch((e) =>
 		logger.warn(`Could not release the late checkout ${snap.path}`, e),
 	);
 }
@@ -3128,7 +3219,7 @@ function keepReceipt(runDir: string, pid: number | undefined): void {
 	if (!pid) return;
 	try {
 		mkdirSync(runDir, { recursive: true });
-		writeReceipt(runDir, pid, clock.now(), stampOf(pid));
+		startReceipt(runDir, pid, stampOf(pid));
 		receiptWatches.get(runDir)?.();
 		receiptWatches.set(runDir, watchReceipt(runDir));
 	} catch (e) {
@@ -3153,6 +3244,7 @@ export async function settleRun(
 	>,
 	runId: string,
 	keepWorkspace: boolean,
+	asked = false,
 ): Promise<string | null> {
 	if (keepWorkspace) {
 		openedWorktrees.delete(runId);
@@ -3170,7 +3262,7 @@ export async function settleRun(
 		recordRunWarning();
 		logger.warn(RUN_WARNING);
 	});
-	await clearRunWorkspace(runId);
+	await clearRunWorkspace(runId, asked);
 	dropReceipt(runId, !(await freeLease(ports, runId)));
 	return gone.length ? goneReason(gone) : null;
 }

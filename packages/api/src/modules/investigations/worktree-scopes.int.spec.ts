@@ -1840,10 +1840,12 @@ describe("worktree-scopes (#1101 category 16)", () => {
 			if (rev.state !== "done") throw new Error(`turn refused: ${rev.reason}`);
 			expect(typeof rev.revertId).toBe("string");
 			expect((await firstScope()).redo).toBe(rev.revertId);
+			expect((await firstScope()).undone).toBe(rev.revertId);
 			expect((await restore(rev.revertId)).state).toBe("done");
 			expect(readFileSync(join(alpha, "a.txt"), "utf8")).toBe(EDITED);
 			expect(readFileSync(join(beta, "b.txt"), "utf8")).toBe(EDITED);
 			expect((await firstScope()).redo).toBeUndefined();
+			expect((await firstScope()).undone).toBeUndefined();
 		});
 
 		it("an interrupted group blocks another turn undo until the original id restores alpha", async () => {
