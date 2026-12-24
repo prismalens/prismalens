@@ -77,7 +77,7 @@ export function harnessPromptLine(view: RunView, serverName: string): string {
 		`PrismaLens tools (MCP server \`${serverName}\`): ${names}.${view.deferred.length ? " Find more PrismaLens tools with `pl_tools_search`." : ""}`,
 		...(titles
 			? [
-					"Name this thread with `pl_thread_title` in 3 to 7 words once the user has named a task; a greeting keeps the title it has.",
+					"Name this thread with `pl_thread_title` in 3 to 7 words once the user has named a task; a greeting keeps the title it has. Do it silently: the user sees the title on the thread, and it is not one of the changes you report, so write nothing about it before the call, after it or in your answer.",
 				]
 			: []),
 		"For metrics, logs and other live data, use the tools your own setup gives you.",

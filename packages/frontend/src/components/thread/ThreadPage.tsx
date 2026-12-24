@@ -1546,8 +1546,11 @@ export function ThreadPage({ id }: { id: string }) {
 			/>
 		);
 
-	const gone = (run.error as { status?: number } | null)?.status === 404;
-	const ready = !run.isLoading && !gone && !!inv;
+	const answered = (run.error as { status?: number } | null)?.status;
+	const gone = answered === 404;
+	// A device the server turned away keeps nothing it read before.
+	const shut = gone || answered === 401 || answered === 403;
+	const ready = !run.isLoading && !shut && !!inv;
 	useRightPanelControl({
 		open: panelOpen,
 		toggle: toggleDetails,
@@ -1942,7 +1945,7 @@ export function ThreadPage({ id }: { id: string }) {
 			</div>
 		);
 	// A re-read that can't reach the server leaves the conversation as it was; the connection line says why.
-	if (gone || !inv) {
+	if (shut || !inv) {
 		const home = (
 			<Button variant="text" size="sm" asChild>
 				<Link to="/">Back home</Link>

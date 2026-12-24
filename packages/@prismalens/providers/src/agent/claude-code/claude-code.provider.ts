@@ -193,7 +193,6 @@ export const claudeCode = defineAgent({
 		signOutArgs: ["auth", "logout"],
 		switchAccountArgs: ["auth", "login"],
 		updateArgs: ["update"],
-		loginEnvKeys: ["CLAUDE_CONFIG_DIR"],
 		reportsLimits: true,
 		limitsBeforeRun: "claude-sdk",
 		// claude-agent-acp 0.109.0 `session-fast-mode.js`.

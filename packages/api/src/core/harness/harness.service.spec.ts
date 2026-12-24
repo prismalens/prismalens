@@ -2148,11 +2148,11 @@ describe("HarnessService managed agent launch", () => {
 
 	describe("rating gate", () => {
 		const note = "cancel never returns";
-		const refusal = `OpenCode 2.5.1 doesn't work with PrismaLens: ${note}.`;
+		const refusal = `OpenCode 1.20.1 doesn't work with PrismaLens: ${note}.`;
 		type Component = AgentCompat["components"];
 		const compatOf = (components: Component): AgentCompat => ({ schema: 1, components });
 		const openCode = (rating: "broken" | "graceful") =>
-			compatOf({ opencode: { ranges: [{ range: ">=2.5.0 <2.6.0", rating, note, by: "nightly" }], withdrawn: [] } });
+			compatOf({ opencode: { ranges: [{ range: ">=1.20.0 <1.21.0", rating, note, by: "nightly" }], withdrawn: [] } });
 		const copy = (version: string, name: string) => ({ version, entry: join(pathWith(name), name), pathDirs: [], args: [] });
 		const refusalOf = (run: Promise<unknown>) =>
 			run.then(
@@ -2181,20 +2181,28 @@ describe("HarnessService managed agent launch", () => {
 		}
 
 		it("refuses a broken managed version, starts it once on a person's override, and never unattended", async () => {
-			copies = { opencode: copy("2.5.1", "managed-opencode") };
+			copies = { opencode: copy("1.20.1", "managed-opencode") };
 			const svc = managedService(vi.fn(), openCode("broken"));
 			expect(await refusalOf(svc.runtimeFor("opencode"))).toBe(refusal);
 			expect((await svc.runtimeFor("opencode", undefined, { acceptRating: true })).launch).toMatchObject({
 				source: "managed",
-				version: "2.5.1",
+				version: "1.20.1",
 			});
 			expect(await refusalOf(svc.runtimeFor("opencode"))).toBe(refusal);
 			expect(await refusalOf(svc.runtimeFor("opencode", undefined, { unattended: true }))).toBe(refusal);
 			expect(await refusalOf(svc.runtimeFor("opencode", undefined, { acceptRating: true, unattended: true }))).toBe(refusal);
 		});
 
+		it("refuses OpenCode 2.6.6 on an empty manifest, even on a person's override", async () => {
+			copies = { opencode: copy("2.6.6", "managed-opencode") };
+			const svc = managedService();
+			const fixed = "OpenCode 2.6.6 doesn't work with PrismaLens: it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode.";
+			expect(await refusalOf(svc.runtimeFor("opencode"))).toBe(fixed);
+			expect(await refusalOf(svc.runtimeFor("opencode", undefined, { acceptRating: true }))).toBe(fixed);
+		});
+
 		it("rates the user's own version from its check, refusing it and honouring only a person's override", async () => {
-			const { svc, own } = await ownOpenCode("2.5.1");
+			const { svc, own } = await ownOpenCode("1.20.1");
 			expect(await refusalOf(svc.runtimeFor("opencode"))).toBe(refusal);
 			expect((await svc.runtimeFor("opencode", undefined, { acceptRating: true })).launch).toMatchObject({
 				source: "own",
@@ -2204,7 +2212,7 @@ describe("HarnessService managed agent launch", () => {
 		});
 
 		it("does not rate the user's own unbroken version by a broken managed copy that is present", async () => {
-			copies = { opencode: copy("2.5.1", "managed-opencode") };
+			copies = { opencode: copy("1.20.1", "managed-opencode") };
 			const { svc, own } = await ownOpenCode("1.19.4");
 			expect((await svc.runtimeFor("opencode", undefined, { unattended: true })).launch).toMatchObject({
 				source: "own",
@@ -2213,26 +2221,26 @@ describe("HarnessService managed agent launch", () => {
 		});
 
 		it("starts a graceful version, unattended too, and reports its note in readiness", async () => {
-			copies = { opencode: copy("2.5.1", "managed-opencode") };
+			copies = { opencode: copy("1.20.1", "managed-opencode") };
 			const svc = managedService(vi.fn(), openCode("graceful"));
-			expect((await svc.runtimeFor("opencode", undefined, { unattended: true })).launch).toMatchObject({ version: "2.5.1" });
+			expect((await svc.runtimeFor("opencode", undefined, { unattended: true })).launch).toMatchObject({ version: "1.20.1" });
 			expect((await readinessOf(svc, "opencode"))?.rating).toMatchObject({ rating: "graceful", note });
 		});
 
 		it("reports the managed binary, a null adapter and a broken rating in readiness", async () => {
-			const managed = copy("2.5.1", "managed-opencode");
+			const managed = copy("1.20.1", "managed-opencode");
 			copies = { opencode: managed };
 			const readiness = await readinessOf(managedService(vi.fn(), openCode("broken")), "opencode");
-			expect(readiness?.binary).toStrictEqual({ source: "managed", path: managed.entry, version: "2.5.1" });
+			expect(readiness?.binary).toStrictEqual({ source: "managed", path: managed.entry, version: "1.20.1" });
 			expect(readiness?.adapter).toBeNull();
 			expect(readiness?.fellBack).toBeUndefined();
 			expect(readiness?.rating).toMatchObject({ rating: "broken", note });
 		});
 
 		it("reports the user's own binary and checked version in readiness, not the managed copy's", async () => {
-			const { svc, own } = await ownOpenCode("2.5.1");
+			const { svc, own } = await ownOpenCode("1.20.1");
 			const readiness = await readinessOf(svc, "opencode");
-			expect(readiness?.binary).toStrictEqual({ source: "own", path: own, version: "2.5.1" });
+			expect(readiness?.binary).toStrictEqual({ source: "own", path: own, version: "1.20.1" });
 			expect(readiness?.rating).toMatchObject({ rating: "broken", note });
 		});
 

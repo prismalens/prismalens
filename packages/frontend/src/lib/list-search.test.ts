@@ -26,6 +26,7 @@ const nodes = [
 	node({ title: "Juliet", startedBy: { id: "a", title: "Alpha", via: "fork" } }),
 	node({ title: "Open the draft for a merged agent" }),
 	node({ title: "Kilo", harness: "cursor-agent" }),
+	node({ title: "Lima, a closed case" }),
 ];
 const found = (q: string) =>
 	nodes.filter((n) => matchesSearch(n, searchWords(q))).map((n) => n.id);
@@ -35,7 +36,7 @@ it.each([
 	["open", ["Alpha", "Bravo", "Charlie", "Delta", titled]],
 	["draft", ["Echo", titled]],
 	["merged", ["Foxtrot", titled]],
-	["closed", ["Golf"]],
+	["closed", ["Golf", "Lima, a closed case"]],
 ])("finds threads whose PR is %s, and titles that say it", (q, ids) => {
 	expect(found(q)).toEqual(ids);
 });

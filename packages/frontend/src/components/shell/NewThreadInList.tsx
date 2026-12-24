@@ -29,9 +29,12 @@ export function NewThreadInList({
 	const List = pickerList.useLoaded(true)?.PickerList;
 	const { model } = useThreadListModel();
 	const current = useCurrentThread();
-	const here = [...model.pinned, ...model.active, ...model.settled].find(
-		(n) => n.id === current,
-	)?.thread.repositoryId;
+	const here = [
+		...model.needs,
+		...model.pinned,
+		...model.active,
+		...model.settled,
+	].find((n) => n.id === current)?.thread.repositoryId;
 	if (!List) return <Loading rows={3} />;
 	const named = (projects ?? []).map((p) => ({ id: p.id, name: p.fullName }));
 	const menu = subjectMenu(named, here ? `project:${here}` : lastSubject());
@@ -79,3 +82,7 @@ export function NewThreadInList({
 		</>
 	);
 }
+
+/** The list with the picker's code it draws with, so either failing to load can be said and tried again. */
+export const loadNewThreadInList = () =>
+	pickerList.load().then(() => NewThreadInList);
