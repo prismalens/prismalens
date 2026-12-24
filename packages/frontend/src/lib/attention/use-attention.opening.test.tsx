@@ -6,6 +6,7 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { orpc } from "@/lib/api/orpc-client";
 import { type RenderedApp, renderHookWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { useOpeningRead } from "./use-attention";
 
 const ID = "6f1c2b9a-3d4e-4f5a-8b6c-7d8e9f0a1b2c";
@@ -30,8 +31,8 @@ function server() {
 
 /** Waits for every fetch to end and the hook to render what it returned. */
 async function settle(app: Pick<RenderedApp, "queryClient">) {
+	await waitForUi(() => expect(app.queryClient.isFetching()).toBe(0));
 	await act(async () => {
-		await vi.waitFor(() => expect(app.queryClient.isFetching()).toBe(0));
 		await new Promise((done) => setTimeout(done, 0));
 	});
 }
