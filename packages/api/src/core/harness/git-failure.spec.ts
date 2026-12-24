@@ -6,6 +6,7 @@ import {
 	GitFailure,
 	diagnoseGitFailure,
 	formatDay,
+	gitCertificateRefused,
 	scrubGitStderr,
 } from "./git-failure.js";
 
@@ -518,5 +519,44 @@ describe("git-failure", () => {
 			expect(res.code).toBe("other");
 			expect(res.message).toBe("git could not read acme/repo on example.com.");
 		});
+	});
+});
+
+describe("gitCertificateRefused", () => {
+	const access = (reason: string) =>
+		`fatal: unable to access 'https://git.example.com/acme/app.git/': ${reason}\n`;
+
+	it.each([
+		"SSL certificate problem: self-signed certificate",
+		"SSL: no alternative certificate subject name matches target hostname 'git.example.com'",
+		"server certificate verification failed. CAfile: none CRLfile: none",
+		"schannel: SEC_E_UNTRUSTED_ROOT (0x80090325) - The certificate chain was issued by an authority that is not trusted.",
+		"schannel: CertGetCertificateChain trust error CERT_TRUST_IS_UNTRUSTED_ROOT",
+		"schannel: the certificate or certificate chain is based on an untrusted root",
+		"SSL certificate OpenSSL verify result: self-signed certificate (18)",
+	])("is true when git says: %s", (reason) => {
+		expect(gitCertificateRefused(access(reason))).toBe(true);
+	});
+
+	it.each([
+		"Could not resolve host: git.example.com",
+		"Could not resolve host: certificate.example",
+		"Could not resolve host: certificate",
+		"Failed to connect to my-certificate.example port 443 after 21 ms: Could not connect to server",
+		"OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to certificate:443",
+		"The requested URL returned error: 403",
+		"could not load PEM client certificate from client.pem, no password set?",
+		"OpenSSL SSL_read: tlsv13 alert certificate required, errno 0",
+		"error setting certificate verify locations:  CAfile: missing.pem CApath: none",
+	])("is false when git says: %s", (reason) => {
+		expect(gitCertificateRefused(access(reason))).toBe(false);
+	});
+
+	it("is false when only a branch name speaks of a certificate", () => {
+		expect(
+			gitCertificateRefused(
+				" ! [rejected]  abc -> fix/SEC_E_UNTRUSTED_ROOT (fetch first)\n",
+			),
+		).toBe(false);
 	});
 });
