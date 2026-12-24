@@ -273,66 +273,34 @@ test.describe
 			await api?.dispose();
 		});
 
-		test("A1 Session rows read stored usage", async ({ page }) => {
-			// The box has no such row yet, and this one must not merge without it.
-			test.skip(true, "the session row comes with the details box");
-			const ctx = await ok<{
-				agent: {
-					harness: string | null;
-					model: string | null;
-					effort?: string | null;
-				};
-				session?: { how: string } | null;
-			}>("GET", `/threads/${thread}/context`);
-			await page.goto(`/threads/${thread}?panel=thread&section=machine`);
-			const section = page.getByTestId("session-section");
-			await expect(section).toBeVisible();
-			await expect(page.getByTestId("session-row-context")).toContainText(
-				"48K of 200K",
+		test("A1 the box's rows read stored usage", async ({ page }) => {
+			await page.goto(`/threads/${thread}?box=machine`);
+			const box = page.getByTestId("details-card");
+			await expect(box.getByTestId("details-context")).toHaveText(
+				"Context48k/200k",
 			);
-			await expect(page.getByTestId("session-row-tokens")).toContainText(
-				"2.2K, 3 turns",
+			const usage = box.getByTestId("details-usage");
+			await expect(usage).toHaveText("Usage2k · ≈ $0.15 + €1.00");
+			await expect(box.getByTestId("details-usage-parts")).toHaveCount(0);
+			await usage.click();
+			await expect(box.getByTestId("details-usage-parts")).toContainText(
+				"Turns3",
 			);
-			await expect(page.getByTestId("session-row-cost")).toContainText(
-				"0.15 USD + 1.00 EUR",
-			);
-			const how = ctx.session?.how;
-			await expect(page.getByTestId("session-row-session")).toContainText(
-				how === undefined || how === null
-					? "Not recorded"
-					: how === "resume" || how === "load"
-						? "Same session"
-						: "New session",
-			);
-			await expect(page.getByTestId("session-row-agent")).toBeVisible();
-			// The Model row always shows: the thread's own model, or the agent's default.
-			const modelRow = page.getByTestId("session-row-model");
-			await expect(modelRow).toBeVisible();
-			// The row names the model exactly as the composer's chip resolves it.
-			const chip = (
-				await page.getByTestId("agent-picker").first().innerText()
-			).trim();
-			await expect(modelRow).toHaveText(
-				ctx.agent.effort ? `${chip}, ${ctx.agent.effort}` : chip,
-			);
-			await section.scrollIntoViewIfNeeded();
-			await shot(page, "a1-session");
+			await shot(page, "a1-usage");
 		});
 
 		test("A2 a failed context read says so and retries", async ({ page }) => {
-			// The box has no such row yet, and this one must not merge without it.
-			test.skip(true, "a failed context read comes with the details box");
 			await failUntilRetry(
 				page,
 				`**/api/threads/${thread}/context`,
 				"details-failed",
 			);
-			await page.goto(`/threads/${thread}?panel=thread`);
+			await page.goto(`/threads/${thread}`);
 			const failed = page.getByTestId("details-failed");
 			await expect(failed).toContainText("Details didn't load");
 			await shot(page, "a2-context-failed");
 			await failed.getByRole("button", { name: /Retry/ }).click();
-			await expect(page.getByTestId("session-section")).toBeVisible();
+			await expect(page.getByTestId("details-branch")).toBeVisible();
 		});
 
 		test("A3 a failed links read says so and retries", async ({ page }) => {

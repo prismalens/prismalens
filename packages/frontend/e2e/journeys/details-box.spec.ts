@@ -4,7 +4,11 @@
 
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
+import {
+	hideQueryDevtools,
+	installStreamDouble,
+	serveThreadContext,
+} from "./live-stream-fixtures";
 import {
 	serveWatchThread,
 	WATCH_THREAD_ID,
@@ -131,6 +135,39 @@ test.describe("the details box", () => {
 
 		await openThread(page, "?box=scheduled");
 		await expect(box.getByTestId("details-schedule")).toBeFocused();
+		await expect(page).toHaveURL(
+			(url) => url.pathname.endsWith(WATCH_THREAD_ID) && !url.search,
+		);
+	});
+
+	test("an old address for a schedule's runs opens no panel and lands on its row, which opens the schedule", async ({
+		page,
+	}) => {
+		await serveThreadContext(page, WATCH_THREAD_ID, () => ({
+			title: "Morning check",
+			cwd: "/work",
+			repos: [],
+			schedule: {
+				id: "sch-1",
+				name: "Morning check",
+				recurrence: {
+					type: "interval",
+					everyMinutes: 1440,
+					anchorAt: "2026-11-05T09:00:00.000Z",
+				},
+				nextRunAt: null,
+				lastRuns: [],
+			},
+		}));
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await openThread(page, "?panel=kind");
+		const row = page
+			.getByTestId("details-card")
+			.getByTestId("details-schedule");
+		await expect(row).toHaveText("Morning check· Every dayno next run");
+		await expect(row).toBeFocused();
+		await expect(row).toHaveAttribute("href", "/schedules/sch-1");
+		await expect(page.getByTestId("thread-panel")).toHaveCount(0);
 		await expect(page).toHaveURL(
 			(url) => url.pathname.endsWith(WATCH_THREAD_ID) && !url.search,
 		);
