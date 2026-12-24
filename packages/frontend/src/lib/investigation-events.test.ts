@@ -12,7 +12,7 @@ import {
 	splitAgentText,
 	type TranscriptItem,
 } from "./investigation-events";
-import { formatClock } from "./format-time";
+import { formatClock, formatDayClock } from "./format-time";
 import walk8 from "./__fixtures__/walk8-report-drafts.json";
 
 const RUN_ID = "00000000-0000-0000-0000-000000000001";
@@ -1603,7 +1603,7 @@ describe("deriveTranscript: a follow-up a quit cut off and the next start delive
 describe("a run PrismaLens did not resume after two stops", () => {
 	const reason =
 		"Not resumed: PrismaLens stopped again within 2 minutes of resuming runs, so it resumed none this time.";
-	const at = (n: number) => new Date(Date.UTC(2026, 7, 22, 0, 0, n)).toISOString();
+	const at = (n: number) => new Date(Date.UTC(2026, 7, 22, 0, n)).toISOString();
 	const person = (text: string, delivered: boolean) => ({
 		kind: "operator_message",
 		text,
@@ -1645,7 +1645,8 @@ describe("a run PrismaLens did not resume after two stops", () => {
 		person("and then?", false),
 		tools,
 		interrupted,
-		{ kind: "error", message: `PrismaLens stopped before the follow-up finished. ${reason}` },
+		// The server writes the marker and this error in one pass.
+		{ kind: "error", message: `PrismaLens stopped before the follow-up finished. ${reason}`, ts: at(15) },
 	].map((step, n) =>
 		CanonicalEventSchema.parse({
 			runId: "11111111-1111-4111-8111-111111111111",
@@ -1676,12 +1677,14 @@ describe("a run PrismaLens did not resume after two stops", () => {
 		expect(items().filter((i) => JSON.stringify(i).includes("Not resumed"))).toEqual([]);
 	});
 
-	it("keeps the one divider that says when PrismaLens stopped", () => {
+	it("keeps the one divider, which says when PrismaLens stopped the second time", () => {
+		const [first, second] = [6, 15].map((n) => formatDayClock(at(n), Date.now()));
+		expect(second).not.toBe(first);
 		expect(items().filter((i) => i.key === "interrupted-at")).toEqual([
 			{
 				kind: "divider",
 				key: "interrupted-at",
-				text: expect.stringMatching(/^PrismaLens stopped at /),
+				text: `PrismaLens stopped at ${second}`,
 				separator: true,
 			},
 		]);

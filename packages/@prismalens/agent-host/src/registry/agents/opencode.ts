@@ -47,6 +47,8 @@ export const opencode = {
 		args: (port) => ["--hostname", "127.0.0.1", "--port", String(port)],
 		passwordEnv: "OPENCODE_SERVER_PASSWORD",
 		username: "opencode",
+		// A used-up free tier and a used-up plan (session/retry.ts, 1.19.6).
+		limitReasons: ["free_tier_limit", "account_rate_limit"],
 	},
 	levels: {
 		supervised: {

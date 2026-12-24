@@ -14,19 +14,23 @@ export interface ProviderWait {
 	/** Its account's own limit, not a passing refusal. */
 	limit: boolean;
 	seconds: number;
+	/** When it asks again; null when that is no date. */
+	at: Date | null;
 }
 
-/** OpenCode's names for a used-up free tier and a used-up plan (session/retry.ts, 1.19.6). */
-const LIMIT_REASONS = ["free_tier_limit", "account_rate_limit"];
-
-function waitOf(status: SessionStatus | undefined): ProviderWait | null {
+function waitOf(
+	status: SessionStatus | undefined,
+	limitReasons: readonly string[],
+): ProviderWait | null {
 	if (status?.type !== "retry" || typeof status.next !== "number") return null;
 	const ms = status.next - Date.now();
 	if (ms < SHORT_RETRY_MS) return null;
+	const at = new Date(status.next);
 	return {
 		message: status.message || "Usage limit reached",
-		limit: LIMIT_REASONS.includes(status.action?.reason ?? ""),
+		limit: limitReasons.includes(status.action?.reason ?? ""),
 		seconds: Math.ceil(ms / 1000),
+		at: Number.isNaN(at.getTime()) ? null : at,
 	};
 }
 
@@ -171,7 +175,7 @@ export class SessionRules {
 					event.type === "session.status" &&
 					event.properties?.sessionID === this.main
 				) {
-					const wait = waitOf(event.properties?.status);
+					const wait = waitOf(event.properties?.status, this.plan.limitReasons);
 					if (wait) this.onWait?.(wait);
 				}
 				const info = event.properties?.info;

@@ -1093,13 +1093,19 @@ export class SessionLifecycleService implements OnModuleInit {
 	}
 }
 
-/** How the session was last compacted, from its newest completed compaction event. */
-/** The provider's own wait as a time, when the stop carried one. */
+/** A wait past this is no reset a provider gives, and may be no date at all. */
+const LONGEST_WAIT_MS = 366 * 24 * 60 * 60_000;
+
+/** When the stop said the provider can be asked again; null when it gave no usable time. */
 function retryAt(failure: RunFailure | undefined, now: Date): Date | null {
-	const seconds = failure?.retryAfterSeconds;
-	return seconds ? new Date(now.getTime() + seconds * 1000) : null;
+	const at = failure?.retryAt
+		? Date.parse(failure.retryAt)
+		: now.getTime() + (failure?.retryAfterSeconds ?? 0) * 1000;
+	const wait = at - now.getTime();
+	return wait > 0 && wait <= LONGEST_WAIT_MS ? new Date(at) : null;
 }
 
+/** How the session was last compacted, from its newest completed compaction event. */
 function compactionOf(raw: string | undefined): ThreadSession["compaction"] {
 	if (!raw) return "none";
 	try {

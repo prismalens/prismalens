@@ -103,6 +103,8 @@ export type AcpStreamItem =
 			message: string;
 			failure?: RunFailure;
 			refused?: true;
+			/** The agent never answered the cancel, so it may still be writing. */
+			forced?: true;
 			/** The prompt was never sent: the agent had exited or the session was closed. */
 			unsent?: true;
 	  }
@@ -1573,6 +1575,11 @@ export class AcpSession {
 		this.closeUnlessAnswered();
 	}
 
+	/** The open turn is already ending as a provider stop. */
+	get failing(): boolean {
+		return this.turnOpen && !!this.turnFailure;
+	}
+
 	private closeUnlessAnswered(): void {
 		if (this.cancelTimer) return;
 		this.cancelTimer = clock.setTimeout(() => {
@@ -1581,7 +1588,7 @@ export class AcpSession {
 			this.turnOpen = false;
 			this.push(
 				this.turnFailure
-					? { kind: "error", ...this.turnFailure }
+					? { kind: "error", ...this.turnFailure, forced: true }
 					: { kind: "done", stopReason: "cancelled", forced: true },
 			);
 			void this.close();
@@ -1707,7 +1714,12 @@ export class AcpSession {
 		this.exitMessage = message;
 		for (const p of this.pending.values()) p.reject(new Error(message));
 		this.pending.clear();
-		this.push({ kind: "error", message });
+		// An agent that exits on the cancel still ends the turn as the stop that cancelled it.
+		this.push({
+			kind: "error",
+			message,
+			...(this.failing ? this.turnFailure : null),
+		});
 	}
 
 	private send(obj: unknown): void {
