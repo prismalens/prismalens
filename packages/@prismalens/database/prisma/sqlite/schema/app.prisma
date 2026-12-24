@@ -223,8 +223,16 @@ model Investigation {
   role     String? // the role its parent gave it
   depth    Int     @default(0)
 
+  // The person's own arrangement of the list; `parentId` above never means a group
+  groupId        String?
+  listPosition   Float? // place in its group, or in the ungrouped list; null sorts by activity, above the placed
+  pinPosition    Float? // place in Pinned
+  placeActionId  String? // the action that last moved, placed or cleared it; its Undo compares this
+  settleActionId String? // the settle that last wrote settledAt; its Undo compares this
+
   toolClientId String? // the connected app that started it
 
+  group           ThreadGroup?         @relation(fields: [groupId], references: [id], onDelete: SetNull)
   toolClient      ToolClient?          @relation(fields: [toolClientId], references: [id], onDelete: SetNull)
   toolClientEvents ToolClientEvent[]
   repository      Repository?          @relation("ProjectThreads", fields: [repositoryId], references: [id], onDelete: SetNull)
@@ -258,8 +266,30 @@ model Investigation {
   @@index([scheduleId, createdAt])
   @@index([repositoryId, createdAt])
   @@index([status])
+  @@index([groupId, listPosition])
+  @@index([pinPosition])
   @@index([toolClientId])
   @@map("threads")
+}
+
+/// A named set of threads a person keeps together. It has no owner, agent or status, and nests to any depth.
+model ThreadGroup {
+  id            String   @id @default(uuid())
+  name          String
+  color         String?
+  icon          String?
+  position      Float // place among the groups on its level
+  parentGroupId String?
+  placeActionId      String? // the action that last moved it
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  parent  ThreadGroup?    @relation("GroupTree", fields: [parentGroupId], references: [id], onDelete: SetNull)
+  groups  ThreadGroup[]   @relation("GroupTree")
+  threads Investigation[]
+
+  @@index([parentGroupId, position])
+  @@map("thread_groups")
 }
 
 /// An app outside PrismaLens the person connected, and what it may do. The row stays when the app

@@ -18,6 +18,7 @@ const TOPIC_BY_MODEL: Readonly<Record<string, LiveTopic>> = {
 	Investigation: "investigations",
 	InvestigationEvent: "threads",
 	PullRequest: "threads",
+	ThreadGroup: "threads",
 	// The project list, and a thread's panel (threads.context).
 	Repository: "projects",
 	ProjectMember: "projects",

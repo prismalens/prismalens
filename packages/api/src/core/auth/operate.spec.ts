@@ -38,7 +38,10 @@ describe("owner and operate checks", () => {
 	});
 
 	it("threads.start refuses a view-only device FORBIDDEN before the service is called", async () => {
-		const threads = { start: vi.fn(async () => ({ id: "t1" })) };
+		const threads = {
+			start: vi.fn(async () => ({ id: "t1" })),
+			groupIdOf: vi.fn(async () => null),
+		};
 		const controller = new ThreadsController(
 			threads as never,
 			{} as never,
