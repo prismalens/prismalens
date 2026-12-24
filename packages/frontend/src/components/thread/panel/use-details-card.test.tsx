@@ -202,9 +202,12 @@ describe("useDetailsCard stopped rebase", () => {
 
 	it("offers no push, update or pull request while a rebase holds the branch", async () => {
 		const offered = async (detached: boolean) => {
-			const { push, update, createPr } = (await mid(detached)).current.ctx.facts
-				.is;
-			return { push, update, createPr };
+			const is = (await mid(detached)).current.ctx.facts.is;
+			return {
+				push: is?.push,
+				update: is?.update,
+				createPr: is?.createPr,
+			};
 		};
 		expect(await offered(false)).toEqual({
 			push: true,
