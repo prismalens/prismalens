@@ -12,7 +12,7 @@
 
 ## How it works
 
-**A home and an install root.** The home (`PRISMALENS_HOME`, by default `~/.prismalens`) holds data, secrets, logs and worktrees. The install root (`PRISMALENS_INSTALL_DIR`) holds runtimes. They must not nest. A source checkout has its own and refuses an installed app's unless `PRISMALENS_OPEN_INSTALLED_HOME` names it. The launcher, install scripts and config package share one precedence, pinned in `scripts/install/home-roots.json`.
+**A home and an install root.** The home (`PRISMALENS_HOME`, by default `~/.prismalens`) holds data, secrets, logs and worktrees; the install root (`PRISMALENS_INSTALL_DIR`), runtimes. They must not nest. A source checkout has its own; it opens an installed app's only when `PRISMALENS_OPEN_INSTALLED_HOME` names it. Launcher, installers and config share one precedence, pinned in `scripts/install/home-roots.json`.
 
 **A home is marked.** `home.json` is the first file written in a home. An unmarked folder that isn't empty is inspected read-only and refused before any command runs.
 

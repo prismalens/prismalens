@@ -10,6 +10,7 @@
 import { randomUUID } from "node:crypto";
 import {
 	chmodSync,
+	existsSync,
 	linkSync,
 	mkdirSync,
 	readdirSync,
@@ -19,9 +20,9 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import path, { join, parse, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { renameSync, rmSync } from "../held-files.js";
 import { HomeRefusedError } from "./home-errors.js";
-import { sourceCheckout } from "./source-checkout.js";
 import { LEGACY_LOCK_FILE, readLockFileState } from "./workspace-lock.js";
 
 export const HOME_FILE = "home.json";
@@ -52,6 +53,30 @@ let creator = "unknown";
 /** The version a new marker records as `createdBy`; each entry point sets its own. */
 export function setHomeCreator(version: string): void {
 	creator = version;
+}
+
+let checkoutMemo: string | null | undefined;
+/** The PrismaLens repository this module runs from, or null when it runs from a packed build. */
+export function sourceCheckout(from?: string): string | null {
+	if (from === undefined && checkoutMemo !== undefined) return checkoutMemo;
+	let dir = from ?? path.dirname(fileURLToPath(import.meta.url));
+	let found: string | null = null;
+	for (;;) {
+		if (
+			existsSync(path.join(dir, "pnpm-workspace.yaml")) &&
+			existsSync(
+				path.join(dir, "packages", "@prismalens", "config", "package.json"),
+			)
+		) {
+			found = dir;
+			break;
+		}
+		const up = path.dirname(dir);
+		if (up === dir) break;
+		dir = up;
+	}
+	if (from === undefined) checkoutMemo = found;
+	return found;
 }
 
 const SOURCE_MARK = "+source";

@@ -19,8 +19,8 @@ import {
 	installedHomeMessage,
 	madeFromSource,
 	OPEN_INSTALLED_VAR,
+	sourceCheckout,
 } from "./home-marker.js";
-import { sourceCheckout } from "./source-checkout.js";
 
 export const RETIRED_WORKSPACE_VAR = "PRISMALENS_WORKSPACE_DIR";
 
@@ -49,7 +49,7 @@ export function testRootMessage(
 }
 
 export { HomePathsError, HomeRefusedError } from "./home-errors.js";
-export { sourceCheckout } from "./source-checkout.js";
+export { sourceCheckout } from "./home-marker.js";
 
 export interface HomePathsOptions {
 	/** False for a source checkout, which defaults to a dev home of its own. Detected when omitted. */

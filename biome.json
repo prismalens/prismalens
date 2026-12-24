@@ -345,7 +345,6 @@
 				"!packages/@prismalens/config/src/utils/encryption-key.ts",
 				"!packages/@prismalens/config/src/utils/home-marker.ts",
 				"!packages/@prismalens/config/src/utils/home-paths.ts",
-				"!packages/@prismalens/config/src/utils/source-checkout.ts",
 				"!packages/@prismalens/config/src/utils/home-tree.ts",
 				"!packages/@prismalens/config/src/utils/process-start.ts",
 				"!packages/@prismalens/config/src/utils/update-channel.ts",
