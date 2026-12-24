@@ -4712,7 +4712,7 @@ describe("OpenCode 2.x holds the permission level", () => {
 		it("ends the run for a command a child ran without asking after end_turn", async () => {
 			const t = two({ turns: [[...STARTED, later(childTool("npm publish"))]] });
 			const events = await drive(t.o);
-			expect(errorsOf(events)).toEqual([unasked("helper: npm publish", "supervised")]);
+			expect(errorsOf(events)).toEqual([unasked("npm publish", "supervised")]);
 			expect(events.at(-1)?.kind).toBe("error");
 		}, 30_000);
 
@@ -4726,6 +4726,14 @@ describe("OpenCode 2.x holds the permission level", () => {
 			expect(t.prompts()[1]).toEqual(NOTE);
 			expect(errorsOf(events)).toEqual([]);
 			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+
+		it("sends the note once when the agent answers it with nothing", async () => {
+			const t = two({
+				turns: [[child("running"), { say: "Started." }, child("completed")], [{ delayMs: 1 }], [{ delayMs: 1 }]],
+			});
+			await drive(t.o);
+			expect(t.prompts().slice(1)).toEqual([NOTE]);
 		}, 30_000);
 
 		it.each([

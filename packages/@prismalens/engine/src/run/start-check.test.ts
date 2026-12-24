@@ -95,7 +95,11 @@ const pidOf = (entries: Entry[]) =>
 const gone = (pid: number) =>
 	vi.waitFor(() => expect(alive(pid)).toBe(false), { timeout: 1_000 });
 const within = (parent: string, child: string) => {
-	const rel = relative(parent, realpathSync.native(child));
+	// The server makes its own data folders, so one may not exist yet.
+	const rel = relative(
+		parent,
+		existsSync(child) ? realpathSync.native(child) : child,
+	);
 	return !rel.startsWith("..") && !isAbsolute(rel);
 };
 

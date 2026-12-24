@@ -1460,6 +1460,8 @@ export class AcpSession {
 		let turnDone = false;
 		this.prompted = true;
 		this.turnOpen = true;
+		// Whatever ended before this prompt is answered by it: one note per result, even to a silent turn.
+		this.resultAfter = null;
 		this.request(
 			"session/prompt",
 			{ sessionId: this.currentSessionId, prompt },
@@ -1699,7 +1701,8 @@ export class AcpSession {
 	private noteMain(u: Record<string, unknown>): void {
 		if (u.sessionUpdate === "agent_message_chunk") {
 			const id = typeof u.messageId === "string" ? u.messageId : "";
-			if (id !== this.resultAfter) this.resultAfter = null;
+			// Without an id every chunk counts as new, or the result would stay unread for good.
+			if (!id || id !== this.resultAfter) this.resultAfter = null;
 			this.mainMessage = id;
 		} else if (u.sessionUpdate === "tool_call") this.resultAfter = null;
 	}
