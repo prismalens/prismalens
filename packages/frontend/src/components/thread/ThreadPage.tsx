@@ -1496,7 +1496,8 @@ export function ThreadPage({ id }: { id: string }) {
 			/>
 		);
 
-	const ready = !run.isLoading && !run.error && !!inv;
+	const gone = (run.error as { status?: number } | null)?.status === 404;
+	const ready = !run.isLoading && !gone && !!inv;
 	useRightPanelControl({
 		open: panelOpen,
 		toggle: toggleDetails,
@@ -1890,15 +1891,14 @@ export function ThreadPage({ id }: { id: string }) {
 				</div>
 			</div>
 		);
-	if (run.error || !inv) {
+	// A re-read that can't reach the server leaves the conversation as it was; the connection line says why.
+	if (gone || !inv) {
 		const home = (
 			<Button variant="text" size="sm" asChild>
 				<Link to="/">Back home</Link>
 			</Button>
 		);
-		const gone =
-			!run.error || (run.error as { status?: number }).status === 404;
-		return gone ? (
+		return gone || !run.error ? (
 			<NotFound text="No thread here." back={home} />
 		) : (
 			<Problem
