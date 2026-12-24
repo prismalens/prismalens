@@ -32,7 +32,7 @@ const GROUPS = {
 	label: "Groups",
 	sentence: "Put threads in named groups.",
 	turnedOff: { says: "The list shows without groups." },
-	leaves: { tracks: "PL-54", when: "a person can group on a phone" },
+	leaves: { when: "a person can group on a phone" },
 };
 const write = (entry: object) =>
 	writeFileSync(
@@ -60,20 +60,23 @@ describe("the check every build runs on its previews", () => {
 		expect(gen()).toEqual({ code: 0, err: "" });
 	});
 
-	it("passes one that says what tracks it and what must be true to leave, and lists it", async () => {
-		write(GROUPS);
+	it.each([
+		["no issue", GROUPS.leaves],
+		["a public issue", { ...GROUPS.leaves, tracks: "#1234" }],
+	])("passes and lists one that says what must be true to leave, with %s", async (_, leaves) => {
+		write({ ...GROUPS, leaves });
 		expect(gen()).toEqual({ code: 0, err: "" });
 		const { builtIn } = await import(pathToFileURL(join(ROOT, "src/registry.gen.ts")).href);
 		expect(new PreviewRegistry(builtIn).list().map((p) => p.id)).toEqual(["groups"]);
 	});
 
 	it.each([
-		["neither", undefined, ['preview "groups" names no card or issue', 'preview "groups" does not say what must be true to leave']],
-		["no card or issue", { when: "done" }, ['preview "groups" names no card or issue']],
-		["a card that isn't one", { tracks: "soon", when: "done" }, ['preview "groups" names no card or issue']],
-		["the template's issue #0", { tracks: "#0", when: "done" }, ['preview "groups" names no card or issue']],
-		["nothing that must be true", { tracks: "#12", when: " " }, ['preview "groups" does not say what must be true to leave']],
-	])("fails one that names %s", (_, leaves, problems) => {
+		["says nothing about leaving", undefined, ['preview "groups" does not say what must be true to leave']],
+		["leaves what must be true blank", { tracks: "#12", when: " " }, ['preview "groups" does not say what must be true to leave']],
+		["tracks a private number", { tracks: "AB-54", when: "done" }, ['preview "groups" tracks something that is not a public issue']],
+		["tracks issue #0", { tracks: "#0", when: "done" }, ['preview "groups" tracks something that is not a public issue']],
+		["tracks nothing", { tracks: "", when: "done" }, ['preview "groups" tracks something that is not a public issue']],
+	])("fails one that %s", (_, leaves, problems) => {
 		write({ ...GROUPS, leaves });
 		const out = gen();
 		expect(out.code).toBe(1);

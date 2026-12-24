@@ -12,7 +12,7 @@ const entry = (id: string, label: string) => ({
 	label,
 	sentence: "Try it.",
 	turnedOff: { says: "Nothing is lost." },
-	leaves: { tracks: "PL-1" as const, when: "it is finished" },
+	leaves: { when: "it is finished" },
 });
 previews.contribute("a test", [entry("alpha", "Alpha"), entry("beta", "Beta")]);
 const ALPHA = "alpha" as never;
@@ -89,6 +89,10 @@ describe("a preview's switch", () => {
 		fresh({ "preview.gone": "true" });
 		expect(await readPreview(db, "gone")).toBe("unset");
 	});
+});
+
+it("links no issue for a preview that names none", async () => {
+	expect((await alpha())?.issue).toBeNull();
 });
 
 describe("what a preview keeps running", () => {

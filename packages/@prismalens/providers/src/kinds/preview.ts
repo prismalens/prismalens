@@ -6,18 +6,18 @@ import { z } from "zod";
 import { definePreview, type PreviewDef } from "../preview.ts";
 
 const text = z.string().trim().min(1);
-const TRACKS = /^(?:PL-|#)[1-9]\d*$/;
+const TRACKS = /^#[1-9]\d*$/;
 
-/** A preview with no way out stays for ever: each names what tracks it and what must be true to leave. */
+/** A preview with no way out stays for ever: each says what must be true to leave. */
 const leaves = guard(
 	"leaves",
-	'Set leaves: { tracks: "PL-54" or "#1234", when: "what must be true for it to leave the Previews page" }.',
+	'Set leaves: { when: "what must be true for it to leave the Previews page" }, and tracks: "#1234" only for a public issue.',
 	(c) =>
 		(Array.from(c.live("preview").values()) as Partial<PreviewDef>[]).flatMap(
 			(p) => [
-				...(TRACKS.test(p.leaves?.tracks ?? "")
+				...(p.leaves?.tracks === undefined || TRACKS.test(p.leaves.tracks)
 					? []
-					: [`preview "${p.id}" names no card or issue`]),
+					: [`preview "${p.id}" tracks something that is not a public issue`]),
 				...(p.leaves?.when?.trim()
 					? []
 					: [`preview "${p.id}" does not say what must be true to leave`]),
@@ -69,7 +69,7 @@ export const preview = defineKind({
 	label: "{{label}}",
 	sentence: "TODO: what a person gets, in one sentence.",
 	turnedOff: { says: "TODO: what happens to its data and to running work." },
-	leaves: { tracks: "#0", when: "" },
+	leaves: { when: "" },
 });`,
 		test: false,
 	},
