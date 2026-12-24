@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { Logger } from "@nestjs/common";
 import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -102,6 +103,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.restoreAllMocks();
 	setRunWorkspaceSource(null);
 	setMirrorLocations(null);
 	restoreHome();
@@ -346,13 +348,14 @@ describe("work held only by a copy PrismaLens cloned", () => {
 		},
 	];
 	const sweeps = [
-		{ when: "no project uses it", sweep: unused, still: undefined },
-		{ when: "the folder setting moved", sweep: moved, still: true },
+		{ when: "no project uses it", sweep: unused, still: undefined, copy: "unused copy" },
+		{ when: "the folder setting moved", sweep: moved, still: true, copy: "old copy" },
 	];
 
 	it.each(works.flatMap((w) => sweeps.map((s) => ({ ...w, ...s }))))(
 		"keeps the copy with $work when $when",
-		async ({ make, sweep, still }) => {
+		async ({ make, sweep, still, copy }) => {
+			const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 			const ws = await cloned();
 			const sha = make(ws);
 			await releaseWorktreesIn(ws, undefined, "keep-work");
@@ -361,10 +364,14 @@ describe("work held only by a copy PrismaLens cloned", () => {
 			expect(await sweep()).toEqual(still && [join(tmp, "app", "repos")]);
 
 			expect(git(["cat-file", "-t", sha], mirror())).toBe("commit");
+			expect(warn.mock.calls).toEqual([
+				[`Kept the ${copy} ${mirror()}: it holds a stash or commits its remote does not have`],
+			]);
 		},
 	);
 
-	it.each(sweeps)("keeps a copy git cannot read when $when", async ({ sweep }) => {
+	it.each(sweeps)("keeps a copy git cannot read when $when", async ({ sweep, copy }) => {
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 		const ws = await cloned();
 		await releaseWorktreesIn(ws, undefined, "keep-work");
 		writeFileSync(join(mirror(), "packed-refs"), "not a ref list\n");
@@ -373,6 +380,8 @@ describe("work held only by a copy PrismaLens cloned", () => {
 		await sweep();
 
 		expect(existsSync(join(mirror(), "HEAD"))).toBe(true);
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(warn.mock.calls[0]?.[0]).toContain(`Could not clear the ${copy} ${mirror()}: `);
 	});
 
 	it.each(sweeps)(
