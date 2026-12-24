@@ -2266,7 +2266,7 @@ async function* sessionRun(
 			if (carriesShared && sharedText)
 				parts = [{ type: "text", text: sharedText }, ...parts];
 			// One turn for the hooks however many tries it takes: a retry takes no second snapshot.
-			// Reserve the opening row before its input, but wait for the adapter's send result.
+			// Reserve the opening row before its input; it is stored once the prompt went out or can't.
 			const openingRow = firstPending
 				? openingMessage(adapter, opts, opened(undefined))
 				: null;
@@ -2302,18 +2302,26 @@ async function* sessionRun(
 				const last = await tripped();
 				if (last) return yield* ended({ error: last }, false);
 				watching = false;
-				const turn = session.prompt(sent);
+				let went = false;
+				const turn = session.prompt(sent, () => {
+					went = true;
+				});
+				// Runs up to the send. The rows are stored before the agent's first answer, so a
+				// kill while it thinks keeps the person's message.
+				const answer = turn.next();
 				// A prompt refused or never sent (an unread image, an exited agent) writes no line.
-				const first = await turn.next();
-				const unsent =
-					!first.done && first.value.kind === "error" && first.value.unsent;
+				if (!went) {
+					const first = await answer;
+					went =
+						first.done || first.value.kind !== "error" || !first.value.unsent;
+				}
 				if (firstPending && openingRow?.kind === "operator_message") {
 					firstPending = false;
-					yield { ...openingRow, delivered: !unsent };
+					yield { ...openingRow, delivered: went };
 				}
-				yield* settleRows(!unsent);
-				if (!unsent) for (const e of input) yield e;
-				const end = yield* consume(resumed(turn, first));
+				yield* settleRows(went);
+				if (went) for (const e of input) yield e;
+				const end = yield* consume(resumed(turn, await answer));
 				// A stop other than cancelled is the receipt; claude-agent-acp's `cancelled` may mean the
 				// prompt never went in. A compact carries no missed context (#1168, #1179).
 				if ("stop" in end && end.stop !== "cancelled") {
