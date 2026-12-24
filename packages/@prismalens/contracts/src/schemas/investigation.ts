@@ -197,6 +197,8 @@ export const RunWorkspaceRepoSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Full commit sha the run saw. */
 		head: z.string(),
 		branch: z.string().nullable(),
+		/** The branch its folder was on at the last turn's end or removal; null is none. */
+		lastBranch: z.string().nullable().optional(),
 		/** Where a deleted worktree was made again; `head` stays the commit its changes are read from. */
 		recovered: z
 			.object({ head: z.string(), branch: z.string().nullable() })

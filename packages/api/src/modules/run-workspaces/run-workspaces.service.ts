@@ -50,6 +50,7 @@ import {
 } from "../../core/harness/run-worktree.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { sameCheckout } from "../../infrastructure/dispatch/checkout-lease.js";
+import { recordBranches } from "../../infrastructure/dispatch/thread-worktrees.js";
 import { readThreadContextSettings } from "../threads/thread-context-settings.js";
 import { cleanStorage, LOCATIONS_KEY } from "./clean-storage.js";
 import { folderBytes, freeBytesAt } from "./disk-usage.js";
@@ -434,6 +435,10 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 				// A folder PrismaLens removed itself is made again in silence, never reported as gone.
 				for (const r of batch) {
 					if (!r.removed || !r.runId || r.reason === "gone") continue;
+					if (r.branch !== undefined)
+						await recordBranches(this.prisma, r.runId, [
+							{ dir: r.dir, branch: r.branch },
+						]);
 					const row = await this.prisma.investigation.findUnique({
 						where: { id: r.runId },
 						select: { keptWorktrees: true },
