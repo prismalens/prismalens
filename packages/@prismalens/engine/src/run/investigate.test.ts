@@ -4414,3 +4414,121 @@ describe("the person's own entries for PrismaLens's outside address", () => {
 		expect(options?.settings?.deniedMcpServers).toEqual([{ serverUrl: URL }]);
 	});
 });
+
+describe("a follow-up that ends before its prompt keeps the person's message", () => {
+	const ID = "6a1b7f0e-2a42-4c8e-9d36-0f7c1b2e3d4a";
+	const TEXT = "Still slow? DISTINCT-9183";
+	const ORIGIN = { kind: "thread" as const, name: "DB pool", id: "22222222-2222-4222-8222-222222222222" };
+	const FILE = { id: "33333333-3333-4333-8333-333333333333", name: "app.log", mimeType: "text/plain", size: 7 };
+
+	type Over = Partial<Parameters<typeof runInvestigation>[0]>;
+	type Resume = NonNullable<Over["resume"]>;
+
+	const follow = (more: Partial<Resume> = {}): Resume => {
+		const path = join(tmp("attached"), FILE.name);
+		writeFileSync(path, "pool 7\n");
+		return {
+			sessionId: "ses_old",
+			text: TEXT,
+			mode: "queue",
+			heads: [],
+			messageId: ID,
+			origin: ORIGIN,
+			attachments: [{ ...FILE, path }],
+			...more,
+		};
+	};
+	const env = (more: Record<string, string> = {}) => ({
+		...process.env,
+		FAKE_ACP_MODE: "resume",
+		FAKE_LOAD_SESSION: "1",
+		...more,
+	});
+	const AUTH = JSON.stringify({ code: -32603, message: "the session store is locked" });
+
+	/** Each way a follow-up ends before its prompt: what it adds to the run, and the error it ends with. */
+	const ENDS: [string, () => Over, RegExp][] = [
+		["the agent fails to open the session", () => ({ env: env({ FAKE_OPEN_ERROR: AUTH }) }), /the session store is locked/],
+		[
+			"the agent refuses the chosen model",
+			() => ({ env: env({ FAKE_MODELS: "test/served" }), model: "test/absent" }),
+			/^OpenCode would not switch to test\/absent; it offered test\/served$/,
+		],
+		[
+			"the person stops the run as the prompt is about to go out",
+			() => {
+				const stop = new AbortController();
+				return { env: env(), signal: stop.signal, onTurnInput: async () => stop.abort() };
+			},
+			/^investigation cancelled$/,
+		],
+		[
+			"the person stops the run while the session opens",
+			() => {
+				const stop = new AbortController();
+				return {
+					env: env({ FAKE_OPEN_HANG: "1" }),
+					signal: stop.signal,
+					onSpawn: () => void setTimeout(() => stop.abort(), 500),
+				};
+			},
+			/^investigation cancelled$/,
+		],
+	];
+
+	const rows = (events: CanonicalEvent[]) =>
+		events.flatMap((e) => (e.kind === "operator_message" ? [e] : []));
+
+	it.each(ENDS)("records it once, undelivered, before the error, when %s", async (_case, over, message) => {
+		const { events, runDir } = await collect("resume", { resume: follow(), ...over() });
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: expect.stringMatching(message) });
+		expect(promptsSent(runDir)).toEqual([]);
+		expect(
+			rows(events).map((e) => ({
+				text: e.text,
+				delivered: e.delivered,
+				messageId: e.messageId,
+				attachments: e.attachments,
+				origin: e.origin,
+			})),
+		).toEqual([{ text: TEXT, delivered: false, messageId: ID, attachments: [FILE], origin: ORIGIN }]);
+		expect(events.findIndex((e) => e.kind === "operator_message")).toBeLessThan(
+			events.findIndex((e) => e.kind === "error"),
+		);
+	});
+
+	it("records it only once when the prompt went out and then failed", async () => {
+		const { events, runDir } = await collect("resume", {
+			resume: follow(),
+			env: env({ FAKE_PROMPT_ERROR: AUTH }),
+		});
+		expect(events.at(-1)?.kind).toBe("error");
+		expect(promptsSent(runDir)).toHaveLength(1);
+		expect(rows(events).map((e) => [e.text, e.delivered, e.messageId])).toEqual([[TEXT, true, ID]]);
+	});
+
+	it.each(ENDS)("writes no person's row for a restart's recovery when %s", async (_case, over, message) => {
+		const via = {
+			harness: "opencode" as const,
+			model: null,
+			accessLevel: "supervised" as const,
+			restart: { stoppedAt: "2026-10-28T08:52:00.000Z", resumedAt: "2026-10-28T08:53:00.000Z", by: "auto" as const },
+		};
+		const { events } = await collect("resume", {
+			resume: follow({ text: "PrismaLens restarted.", origin: { kind: "system" }, via, afterRestart: true }),
+			...over(),
+		});
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: expect.stringMatching(message) });
+		expect(rows(events).filter((e) => !e.via?.restart && e.origin?.kind !== "system")).toEqual([]);
+	});
+
+	it("leaves a compaction's queued line queued, with no undelivered row beside it", async () => {
+		const { events } = await collect("limited", {
+			env: env({ FAKE_ACP_MODE: "limited" }),
+			resume: follow({ compact: { command: "compact" } }),
+		});
+		expect(events.at(-1)?.kind).toBe("error");
+		expect(events.flatMap((e) => (e.kind === "message_queued" ? [[e.messageId, e.text]] : []))).toEqual([[ID, TEXT]]);
+		expect(rows(events)).toEqual([]);
+	});
+});
