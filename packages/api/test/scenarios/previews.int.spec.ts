@@ -18,8 +18,11 @@ const TOOL = PL_TOOLS.pl_attachments_list as { preview?: never };
 const pl = new ScenarioApp();
 const work: string[] = [];
 
-const listed = () => pl.api<Preview[]>("/previews");
-const turn = (on: boolean) => pl.api<Preview[]>(`/previews/${ID}`, { method: "PUT", body: { on } });
+// A build may list previews of its own beside this one.
+const own = (all: Preview[]) => all.filter((p) => p.id === ID);
+const listed = async () => own(await pl.api<Preview[]>("/previews"));
+const turn = async (on: boolean) =>
+	own(await pl.api<Preview[]>(`/previews/${ID}`, { method: "PUT", body: { on } }));
 const store = async (value: string) =>
 	(await pl.prisma()).setting.update({ where: { key: `preview.${ID}` }, data: { value } });
 
