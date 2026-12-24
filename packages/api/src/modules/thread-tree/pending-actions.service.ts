@@ -7,6 +7,7 @@ import {
 	type AskAction,
 	type AskAnswer,
 	type AskPermission,
+	askActionDoing,
 	LIVE_WORKFLOW_STATUSES,
 	plTool,
 	plToolName,
@@ -632,7 +633,12 @@ export class PendingActionsService {
 			row.callerId,
 			{
 				text: this.outcomeText(row),
-				origin: { kind: "system", id: row.requestId, name: row.tool },
+				origin: {
+					kind: "system",
+					id: row.requestId,
+					name: row.tool,
+					...this.about(row),
+				},
 			},
 			{ reopen },
 		);
@@ -661,6 +667,18 @@ export class PendingActionsService {
 		if (tries < REOPEN_TRIES) return;
 		this.reopenTries.delete(id);
 		this.gaveUp.add(id);
+	}
+
+	/** What the person decided, for the thread's one line about it. Words never hold a delivery back. */
+	private about(row: PendingAction): { about?: string } {
+		try {
+			const executor = this.executors.get(plToolName(row.tool));
+			const action = executor?.describe(JSON.parse(row.args)).action;
+			return action ? { about: askActionDoing(action).slice(0, 300) } : {};
+		} catch (e) {
+			logger.warn(`Could not describe ${row.tool}: ${(e as Error).message}`);
+			return {};
+		}
 	}
 
 	private outcomeText(row: PendingAction): string {

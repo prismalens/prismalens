@@ -176,7 +176,8 @@ export type DeliveryEnvelope =
 	| {
 			from: "outcome";
 			tool: string;
-			requestId: string;
+			/** Absent on a call the thread's permission level decides: the agent gave it no key. */
+			requestId?: string;
 			verdict: OutcomeVerdict;
 			/** The plain words: "Started a thread", "You denied: Start a thread". */
 			title: string;
@@ -186,13 +187,29 @@ export type DeliveryEnvelope =
 
 const THREAD_ENVELOPE = /^\[Message from (.+?)(?: \((\/[^)\s]+)\))?\]\s*/;
 const OUTCOME_ENVELOPE =
-	/^\[PrismaLens\] Your (\S+) call \(requestId "([^"]*)"\) was (approved but did not run|approved|denied by the user|\w+ before the user answered)[:.]?\s*/;
+	/^\[PrismaLens\] Your (\S+) call(?: \(requestId "([^"]*)"\))? was (approved but did not run|approved|denied by the user|\w+ before the user answered)[:.]?\s*/;
+
+/** Sentences an outcome ends with that instruct the agent and tell a reader nothing. */
+const TO_THE_AGENT =
+	/\s*(?:Do not ask again for the same thing\.|Ask again only if you still need it\.)$/;
+
+/** What you decided about `doing`, in one line. */
+const DECIDED: Record<OutcomeVerdict, (doing: string) => string> = {
+	approved: (doing) => `You approved ${doing}`,
+	denied: (doing) => `You declined ${doing}`,
+	failed: (doing) => `You approved ${doing}, but it did not run`,
+	expired: (doing) => `Closed before you answered: ${doing}`,
+};
 
 /**
  * The envelope a delivery came in, or null for a message you wrote. Parsed whole,
  * before any preview cuts it, so no reader ever sees `[Message from …` (#1101 cat 14).
+ * `about` is the approval's action, when its origin recorded one.
  */
-export function deliveryEnvelope(text: string): DeliveryEnvelope | null {
+export function deliveryEnvelope(
+	text: string,
+	about?: string,
+): DeliveryEnvelope | null {
 	const t = THREAD_ENVELOPE.exec(text);
 	if (t)
 		return {
@@ -214,8 +231,9 @@ export function deliveryEnvelope(text: string): DeliveryEnvelope | null {
 				: "expired";
 	const label = plToolFace(tool)?.label;
 	const ask = label?.ask ?? tool;
-	const title =
-		verdict === "approved"
+	const title = about
+		? DECIDED[verdict](about)
+		: verdict === "approved"
 			? (label?.step ?? `${ask}: approved`)
 			: verdict === "denied"
 				? `You denied: ${ask}`
@@ -225,10 +243,10 @@ export function deliveryEnvelope(text: string): DeliveryEnvelope | null {
 	return {
 		from: "outcome",
 		tool,
-		requestId: o[2] as string,
+		...(o[2] === undefined ? {} : { requestId: o[2] }),
 		verdict,
 		title,
-		text: text.slice(o[0].length).trim(),
+		text: text.slice(o[0].length).replace(TO_THE_AGENT, "").trim(),
 	};
 }
 

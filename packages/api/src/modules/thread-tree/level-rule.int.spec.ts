@@ -105,6 +105,7 @@ const ACTIONS = [
 		args: MERGE,
 		ran: ["finish", MERGE],
 		title: "Merge PR #7",
+		doing: "merging PR #7",
 		action: FACTS.merge,
 	},
 	{
@@ -113,6 +114,7 @@ const ACTIONS = [
 		args: { ...MERGE, action: "enable" },
 		ran: ["finish", { ...MERGE, action: "enable" }],
 		title: "Turn on auto-merge for PR #7",
+		doing: "turning on auto-merge for PR #7",
 		action: FACTS.enable,
 	},
 	{
@@ -121,6 +123,7 @@ const ACTIONS = [
 		args: { title: "Fix the pool", base: "main", head: "feat" },
 		ran: ["open", OPEN],
 		title: "Open PR: Fix the pool",
+		doing: "opening PR: Fix the pool",
 		action: FACTS.open,
 	},
 	{
@@ -129,6 +132,7 @@ const ACTIONS = [
 		args: { turn: 3 },
 		ran: ["undo", 3],
 		title: "Undo turn 2",
+		doing: "undoing turn 2",
 		action: FACTS.undo,
 	},
 ] as const;
@@ -156,6 +160,8 @@ let settings: InstanceType<typeof TreeSettings>;
 let boot: () => Promise<void>;
 /** Outcomes that reached the agent as messages. */
 const heard: string[] = [];
+/** What each outcome says was decided, for the thread's own line about it. */
+const about: (string | undefined)[] = [];
 
 /** Everything PrismaLens keeps in memory, made again over the same database: a restart. */
 function start() {
@@ -164,8 +170,9 @@ function start() {
 			boot = hook;
 		},
 		addPromptNote: () => {},
-		sendMessage: (_id: string, { text }: { text: string }) => {
+		sendMessage: (_id: string, { text, origin }: { text: string; origin: { about?: string } }) => {
 			heard.push(text);
+			about.push(origin.about);
 			return "queued";
 		},
 	};
@@ -283,6 +290,7 @@ beforeEach(async () => {
 	await prisma.investigation.deleteMany();
 	ran.length = 0;
 	heard.length = 0;
+	about.length = 0;
 	tip = HEAD;
 	vi.clearAllMocks();
 	start();
@@ -318,6 +326,7 @@ describe.each(AGENTS)("$agent, through its own prompt: $prompted", ({ agent, pro
 			expect(ran).toEqual([action.ran]);
 			expect(heard).toHaveLength(1);
 			expect(heard[0]).toContain(`Your ${action.tool} call was approved:`);
+			expect(about).toEqual([action.doing]);
 			expect(await cards(id)).toEqual([]);
 		});
 
@@ -341,6 +350,7 @@ describe.each(AGENTS)("$agent, through its own prompt: $prompted", ({ agent, pro
 
 			expect(ran).toEqual([]);
 			expect(heard).toEqual([`[PrismaLens] Your ${action.tool} call was denied by the user: Not today Do not ask again for the same thing.`]);
+			expect(about).toEqual([action.doing]);
 		});
 	});
 

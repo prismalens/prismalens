@@ -8,7 +8,12 @@ import { failureLine } from "./provider-failure-values.js";
 import { isOwnStop } from "./thread-stops-values.js";
 import { withoutStartedByLine } from "./thread-tree-values.js";
 import type { IndexAuthor, IndexEntry, RailMark } from "./thread-window.js";
-import { authorOf, deliveryEnvelope, partsOf } from "./transcript-fold.js";
+import {
+	authorOf,
+	deliveryEnvelope,
+	originOf,
+	partsOf,
+} from "./transcript-fold.js";
 
 /** Each turn's summary supersedes its previous status. A call proves a connection before the summary arrives. */
 export function toolConnectionOf(event: CanonicalEvent) {
@@ -197,7 +202,7 @@ export function indexEntryOf(e: CanonicalEvent): IndexEntry | null {
 						null,
 					];
 				if (author === "system") {
-					const env = deliveryEnvelope(text);
+					const env = deliveryEnvelope(text, originOf(e).about);
 					const said = env?.from === "outcome" ? env.title : text;
 					return [key, "system", null, preview(said), e.ts, null];
 				}
