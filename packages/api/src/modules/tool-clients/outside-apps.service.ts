@@ -7,23 +7,32 @@ import {
 	Injectable,
 	type OnApplicationBootstrap,
 	type OnApplicationShutdown,
-	type OnModuleInit,
 } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
+import {
+	type HarnessTool,
+	harnessMcpServer,
+	runView,
+	type ToolContext,
+} from "@prismalens/integrations/harness";
 import { Logger } from "@prismalens/logger";
 import { z } from "zod";
 import * as clock from "../../core/clock.js";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { liveReceipts } from "../../infrastructure/dispatch/investigation-run.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
+import type { ThreadCaller } from "../thread-tools/caller.js";
+import { ThreadTools } from "../thread-tools/thread-tools.service.js";
 import { type CallerHost, isInsideAgent } from "./caller.js";
 import { callerHost } from "./caller-host.js";
-import type { ToolClientAction } from "./grant.js";
 import {
 	type LoopbackListener,
 	listenOnLoopback,
 } from "./loopback-listener.js";
+import { OutsideAdmission } from "./outside-admission.service.js";
+import { OutsideCallers } from "./outside-callers.service.js";
 import { type AppCall, OutsideDoor } from "./outside-door.js";
 import {
 	localOrigin,
@@ -31,11 +40,6 @@ import {
 	setOutsidePorts,
 } from "./outside-ports.js";
 import { outsideApps } from "./outside-switch.js";
-import {
-	CallRefused,
-	type OutsideCall,
-	outsideServer,
-} from "./outside-tools.js";
 import {
 	dropExpired,
 	type SignInAddress,
@@ -69,7 +73,7 @@ export type OutsideState = "off" | "open" | "port_taken";
  */
 @Injectable()
 export class OutsideAppsService
-	implements OnModuleInit, OnApplicationBootstrap, OnApplicationShutdown
+	implements OnApplicationBootstrap, OnApplicationShutdown
 {
 	readonly requests = new SignInRequests(() => liveChanges.noteTopic("apps"));
 	private readonly servers = new Map<SignInAddress, SignInServer>();
@@ -81,10 +85,13 @@ export class OutsideAppsService
 	private readonly caller: CallerHost = callerHost();
 	private readonly handler = createMcpHandler(
 		({ authInfo }) =>
-			outsideServer(
-				resolveServiceVersion(),
-				authInfo?.extra?.call as (action: ToolClientAction) => OutsideCall,
-			),
+			harnessMcpServer({
+				runId: "",
+				view: runView(authInfo?.extra?.tools as HarnessTool[], {
+					search: false,
+				}),
+				version: resolveServiceVersion(),
+			}),
 		{
 			responseMode: "json",
 			onerror: (e) => logger.warn(`outside app: ${e.message}`),
@@ -95,22 +102,33 @@ export class OutsideAppsService
 		private readonly prisma: PrismaService,
 		private readonly clients: ToolClientsService,
 		private readonly http: HttpAdapterHost,
+		private readonly admission: OutsideAdmission,
+		private readonly callers: OutsideCallers,
+		private readonly threads: ThreadTools,
+		dispatch: DispatchService,
 	) {
-		this.clients.onEnded((signInId) => {
+		this.clients.onEnded(async (signInId) => {
 			for (const door of this.doors) door.cut(signInId);
+			await this.admission.cancelQueued();
 		});
+		dispatch.onBoot(() => this.beforeWork());
 	}
+
+	/** What an app is served, whatever its limits: each tool says what it may not do. */
+	tools: (caller: ThreadCaller) => HarnessTool[] = (caller) =>
+		this.threads.outside(caller);
 
 	get state(): OutsideState {
 		return this.now;
 	}
 
 	/** Before any work kept from the last run goes on, so none goes on for an app that is off. */
-	async onModuleInit(): Promise<void> {
+	private async beforeWork(): Promise<void> {
 		if (outsideApps.on)
 			await this.applyEnded().catch((e) =>
 				logger.error("Could not read which sign-ins ended", e),
 			);
+		await this.admission.cancelQueued();
 	}
 
 	/** PrismaLens itself starts whether or not outside apps can reach it. */
@@ -233,10 +251,12 @@ export class OutsideAppsService
 		];
 		if (httpsOrigin) doors.push(["https", httpsOrigin, ports.https]);
 		for (const [address, origin, port] of doors) {
+			const pageOrigin = () =>
+				address === "https" ? httpsOrigin : this.appOrigin();
 			const signIn = new SignInServer(
 				address,
 				origin,
-				() => (address === "https" ? httpsOrigin : this.appOrigin()),
+				pageOrigin,
 				new SignInRecords(address, this.prisma, this.clients, (signInId) =>
 					this.requests.collected(signInId),
 				),
@@ -250,7 +270,7 @@ export class OutsideAppsService
 						agents: liveReceipts(),
 					}),
 				app: (signInId) => this.app(signInId),
-				call: (app, request) => this.call(app, request),
+				call: (app, request) => this.call(app, request, pageOrigin() ?? origin),
 			});
 			const listener = await listenOnLoopback(port, door.handle);
 			if (!listener) {
@@ -361,28 +381,26 @@ export class OutsideAppsService
 	}
 
 	private call(
-		{ clientId, signInId }: AppCall,
+		app: AppCall,
 		request: Request,
+		origin: string,
 	): Promise<Response> {
-		const call = (action: ToolClientAction): OutsideCall => ({
-			clientId,
-			signInId,
-			signal: request.signal,
-			check: async (target, threadId) => {
-				// No level is known yet, and `may` reads an unknown one as full access.
-				const asked = target || action === "read" ? action : "organize";
-				const v = await this.clients.check(
-					clientId,
-					signInId,
-					asked,
-					target,
-					threadId,
-				);
-				if (!v.ok) throw new CallRefused(v.code);
-			},
-		});
+		const tools = this.tools(this.callers.of(app, origin)).map((tool) => ({
+			...tool,
+			// Also ends what a tool waits on when the app's sign-in ends.
+			run: (input: never, ctx: ToolContext) =>
+				tool.run(input, {
+					...ctx,
+					signal: AbortSignal.any([ctx.signal, request.signal]),
+				}),
+		}));
 		return this.handler.fetch(request, {
-			authInfo: { token: "", clientId, scopes: [], extra: { call } },
+			authInfo: {
+				token: "",
+				clientId: app.clientId,
+				scopes: [],
+				extra: { tools },
+			},
 		});
 	}
 
@@ -398,6 +416,7 @@ export class OutsideAppsService
 			await this.clients.turnOffUnused();
 			await dropExpired(this.prisma);
 			await this.clients.pruneEvents();
+			await this.admission.prune();
 		} catch (e) {
 			logger.warn("Could not tidy connected apps", e);
 		}

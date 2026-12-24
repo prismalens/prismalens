@@ -15,7 +15,8 @@ import {
 	SettingsSearchBox,
 	useSettingsQuery,
 } from "./SettingsSearch";
-import { SETTINGS_NAV, type SettingsTab } from "./settings-sections";
+import type { SettingsTab } from "./settings-sections";
+import { useSettingsNav, WaitsMark } from "./use-settings-nav";
 
 /** One Settings page: its heading, then its rows, or what the search found. */
 export function SettingsFrame({
@@ -125,6 +126,7 @@ function SavedMark() {
 /** Every Settings page, flat under plain headings, beside whichever managing page is open. */
 export function SectionList({ current }: { current?: SettingsTab }) {
 	const query = useSettingsQuery();
+	const { groups, waits } = useSettingsNav();
 	// Results stand where the page was, so no page is the open one.
 	const open = query ? undefined : current;
 	return (
@@ -134,7 +136,7 @@ export function SectionList({ current }: { current?: SettingsTab }) {
 			data-testid="settings-sections"
 		>
 			<SettingsSearchBox query={query} />
-			{SETTINGS_NAV.map(({ group, pages }) => (
+			{groups.map(({ group, pages }) => (
 				<section
 					key={group}
 					aria-label={group}
@@ -157,6 +159,7 @@ export function SectionList({ current }: { current?: SettingsTab }) {
 							)}
 						>
 							<span className="truncate">{label}</span>
+							<WaitsMark count={waits(tab)} />
 						</Link>
 					))}
 				</section>

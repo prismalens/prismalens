@@ -1662,3 +1662,34 @@ describe("outside text never replaces the message box", () => {
 		expect(sendMessage).not.toHaveBeenCalled();
 	});
 });
+
+describe("the thread page's Up-arrow recall", () => {
+	it("offers the person's own message and never a newer one an app sent", async () => {
+		finished();
+		invState.events = [
+			said(1, "mine"),
+			{
+				...said(2, "app words"),
+				origin: { kind: "app", id: "app-1", name: "Claude Code" },
+			} as CanonicalEvent,
+		];
+		await render();
+		const up = async () => {
+			await act(async () => {
+				q("composer-input")?.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						key: "ArrowUp",
+						bubbles: true,
+						cancelable: true,
+					}),
+				);
+			});
+			await settleEditor();
+		};
+		q("composer-input")?.focus();
+		await up();
+		expect(q("composer-input")?.textContent).toBe("mine");
+		await up();
+		expect(q("composer-input")?.textContent).toBe("mine");
+	});
+});

@@ -179,6 +179,10 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 		return db.toolClientEvent;
 	}
 
+	get toolClientRequest() {
+		return db.toolClientRequest;
+	}
+
 	get toolClientRecord() {
 		return db.toolClientRecord;
 	}

@@ -35,7 +35,7 @@ export async function turnEnded(
 
 /**
  * A Stop pauses what would start the thread again by itself, until Resume (#1334 L13): cron
- * jobs, PR subscriptions and wakes. Only rows there now are marked, so what a later turn
+ * jobs, PR subscriptions and wakes. Its waits for other threads end. Only rows there now are marked, so what a later turn
  * schedules still runs.
  */
 export async function pauseForStop(
@@ -47,6 +47,7 @@ export async function pauseForStop(
 	await prisma.$transaction(async (tx) => {
 		const live = { investigationId: threadId, stoppedAt: null };
 		await tx.cronJob.updateMany({ where: live, data: { stoppedAt: now } });
+		await tx.threadWait.deleteMany({ where: { waiterId: threadId } });
 		await tx.prSubscription.updateMany({
 			where: { ...live, state: { in: [...LIVE_SUB_STATES] } },
 			data: { stoppedAt: now },

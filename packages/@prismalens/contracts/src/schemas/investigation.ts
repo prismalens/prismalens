@@ -453,10 +453,11 @@ export const INBOUND_SOURCES = [
 	"wake",
 ] as const;
 export type InboundSource = (typeof INBOUND_SOURCES)[number];
-/** Who can send a thread a message: a person, an inbound source, or PrismaLens itself (#1334 L12). */
+/** Who can send a thread a message: a person, an inbound source, an app a person connected, or PrismaLens itself (#1334 L12). */
 export const MESSAGE_ORIGINS = [
 	"person",
 	...INBOUND_SOURCES,
+	"app",
 	"system",
 ] as const;
 export type MessageOriginKind = (typeof MESSAGE_ORIGINS)[number];
@@ -464,7 +465,7 @@ export type MessageOriginKind = (typeof MESSAGE_ORIGINS)[number];
 export const MessageOriginSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		kind: z.enum(MESSAGE_ORIGINS),
-		/** The sending thread, cron job, schedule, wake or approval. */
+		/** The sending thread, cron job, schedule, wake, approval or connected app. */
 		id: z.string().min(1).max(200).optional(),
 		name: z.string().max(200).optional(),
 		/** The sender's path in the app. */
@@ -482,13 +483,14 @@ export type MessagePart = z.infer<typeof MessagePartSchema>;
 /** waiting: kept for the agent's next turn; delivered: the agent took it; failed: it never will be. */
 export const INBOUND_STATES = ["waiting", "delivered", "failed"] as const;
 export type InboundState = (typeof INBOUND_STATES)[number];
-/** Why a message waits or failed when no provider stop says it: the thread runs, ended, was stopped or settled, or would not reopen. */
+/** Why a message waits or failed when no provider stop says it: the thread runs, ended, was stopped or settled, would not reopen, or runs above the sender's level. */
 export const INBOUND_CAUSES = [
 	"busy",
 	"ended",
 	"stopped",
 	"settled",
 	"refused",
+	"above_limit",
 ] as const;
 export type InboundCause = (typeof INBOUND_CAUSES)[number];
 
@@ -1970,6 +1972,8 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			attachments: z.array(JobAttachmentSchema).optional(),
 			/** Who sent the opening message (`chat.text` or `brief`); a follow-up's is on `resume`. */
 			origin: MessageOriginSchema.optional(),
+			/** The connected app whose turn this one continues by itself, when its words are not the app's. */
+			app: z.string().optional(),
 			/** Every run is a conversation `chat.text` started (#673). */
 			kind: InvestigationKindSchema.optional(),
 			chat: z

@@ -214,6 +214,14 @@ export class ThreadSearchService {
 		};
 	}
 
+	/** Where `q` first shows in one thread's messages, any case; null when it doesn't. */
+	async inThread(
+		threadId: string,
+		q: string,
+	): Promise<{ snippet: string } | null> {
+		return this.firstHit(threadId, q, false, prefilter(q, false));
+	}
+
 	private async firstHit(
 		threadId: string,
 		q: string,

@@ -25,6 +25,16 @@ export function threadLink(row: {
 	return `/threads/${row.id}`;
 }
 
+/** The thread a link or id names: the last id in it, as a schedule's run carries the schedule's first. */
+export function threadIdOf(text: string): string | null {
+	return (
+		text
+			.match(/[0-9a-f]{8}-[0-9a-f-]{27}/gi)
+			?.at(-1)
+			?.toLowerCase() ?? null
+	);
+}
+
 /** A thread's message as its receiver's agent gets it: from the thread that sent it, a child when the receiver started it. */
 export async function treeMessageText(
 	prisma: Pick<PrismaService, "investigation">,

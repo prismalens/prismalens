@@ -19,6 +19,7 @@ import type {
 	ThreadFeedQuery,
 	ThreadRow,
 	ThreadSettings,
+	ThreadStatusInfo,
 	WorkIn,
 } from "@prismalens/contracts";
 import {
@@ -95,8 +96,14 @@ import {
 	type RootsProject,
 	saveThreadRoots,
 } from "./thread-roots.js";
-import { unitsOf } from "./thread-sections.js";
 import {
+	isQuiet,
+	type SectionFacts,
+	threadSection,
+	unitsOf,
+} from "./thread-sections.js";
+import {
+	holdingWork,
 	sectionThreads,
 	ThreadStatusService,
 } from "./thread-status.service.js";
@@ -141,6 +148,13 @@ export interface TreePlacement {
 	carry?: string;
 	/** Another thread's work this one opens holding: it stays idle, and its first message starts the run. */
 	holding?: CanonicalEvent[];
+}
+
+/** A thread an app a person connected starts. */
+export interface AppPlacement {
+	origin: MessageOrigin;
+	/** Runs in the start's transaction before the thread is queued; a throw leaves no thread. */
+	admit: (tx: Prisma.TransactionClient, id: string) => Promise<void>;
 }
 
 /** `settledAt` never changes without its `settleActionId`, which Undo compares. */
@@ -294,6 +308,7 @@ export class ThreadsService {
 		input: StartThreadInput,
 		tree?: TreePlacement,
 		signal?: AbortSignal,
+		app?: AppPlacement,
 	): Promise<{
 		investigationId: string;
 		jobId: string | null;
@@ -420,6 +435,7 @@ export class ThreadsService {
 			onCreate: async (tx, id) => {
 				signal?.throwIfAborted();
 				await tree?.admit?.(tx);
+				await app?.admit(tx, id);
 				if (repositoryId) {
 					const current = await this.dispatch.threadRunOf(source, tx, project);
 					if (current.subject === "none" || !isDeepStrictEqual(current, plain))
@@ -503,7 +519,7 @@ export class ThreadsService {
 					jobId = await this.dispatch.enqueueThreadJob(
 						{
 							threadId: id,
-							origin: tree?.origin ?? { kind: "person" },
+							origin: tree?.origin ?? app?.origin ?? { kind: "person" },
 							thread,
 							...(tree?.rootId === null
 								? { startedBy: "person" as const }
@@ -1136,6 +1152,34 @@ export class ThreadsService {
 			ORDER BY i.updatedAt DESC
 			LIMIT ${cap}`;
 		return rows.map((r) => r.id);
+	}
+
+	/** Which of these the list shows as settled: by the user, or after its quiet days. */
+	async settledOf(
+		rows: ({ id: string } & SectionFacts)[],
+		statuses: Map<string, ThreadStatusInfo>,
+		now = clock.date(),
+	): Promise<Set<string>> {
+		const { settleAfterDays } = await this.getSettings();
+		const quiet = rows.filter(
+			(r) =>
+				r.autoSettle !== "never" &&
+				isQuiet({ lastActivityAt: r.lastActivityAt }, now, settleAfterDays),
+		);
+		const holding = await holdingWork(this.prisma, quiet);
+		return new Set(
+			rows
+				.filter(
+					(r) =>
+						threadSection(
+							{ ...r, holdsWork: holding.has(r.id) },
+							now,
+							settleAfterDays,
+							statuses.get(r.id)?.status,
+						) === "settled",
+				)
+				.map((r) => r.id),
+		);
 	}
 
 	/** The agent's latest sentence per thread, plain text, capped. */

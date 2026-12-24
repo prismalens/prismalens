@@ -164,7 +164,7 @@ describe("Stop holds what the thread scheduled", () => {
 		await assertStopped(s, from);
 	});
 
-	it("another thread's pl_thread_cancel does the same", async () => {
+	it("another thread's pl_thread_stop does the same", async () => {
 		const { id } = await kit.held();
 		const caller = await kit.finished();
 		const value = JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10, pairPerDay: 20 });
@@ -174,7 +174,7 @@ describe("Stop holds what the thread scheduled", () => {
 		const s = await seeded(id);
 		const from = Date.now();
 
-		const answer = await (await toolClient(pl, caller))("pl_thread_cancel", { id: `/threads/${id}`, reason: "enough", requestId: randomUUID() });
+		const answer = await (await toolClient(pl, caller))("pl_thread_stop", { threads: [`/threads/${id}`], reason: "enough", requestId: randomUUID() });
 		expect(answer.value).toEqual({ status: "stopping", link: `/threads/${id}` });
 		expect(answer).toEqual({ isError: false, value: { status: "stopping", link: `/threads/${id}` } });
 		await kit.ended(id);

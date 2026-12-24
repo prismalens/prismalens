@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import type { GallerySection } from "./gallery";
 import { agentsGallery } from "./gallery.agents";
+import { appsGallery } from "./gallery.apps";
 import { projectsGallery } from "./gallery.projects";
 
 /** An installed agent a release behind, with its own sign-out and account lines (#1180). */
@@ -208,4 +209,5 @@ export const settingsGallery: GallerySection[] = [
 	},
 	...projectsGallery,
 	...agentsGallery,
+	...appsGallery,
 ];

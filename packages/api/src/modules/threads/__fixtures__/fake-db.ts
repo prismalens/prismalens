@@ -53,6 +53,7 @@ export function fakeDb(seed: {
 	wakes?: Row[];
 	commands?: Row[];
 	cronJobs?: Row[];
+	treeWaits?: Row[];
 	prSubscriptions?: Row[];
 	pendingActions?: Row[];
 }) {
@@ -66,6 +67,7 @@ export function fakeDb(seed: {
 		wakes: seed.wakes ?? [],
 		commands: seed.commands ?? [],
 		cronJobs: seed.cronJobs ?? [],
+		treeWaits: seed.treeWaits ?? [],
 		prSubscriptions: seed.prSubscriptions ?? [],
 		pendingActions: seed.pendingActions ?? [],
 	};

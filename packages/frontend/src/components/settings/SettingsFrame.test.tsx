@@ -30,6 +30,8 @@ vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => vi.fn(),
 }));
 vi.mock("@tanstack/react-query", () => ({
+	// Nothing has answered: the list draws without what a server says.
+	useQuery: () => ({ data: undefined }),
 	useQueryClient: () => ({
 		getMutationCache: () => ({ subscribe: () => () => undefined }),
 	}),
@@ -67,7 +69,14 @@ describe("the Settings page list", () => {
 			],
 			[
 				"Agents and limits",
-				["Agents", "Models", "Permissions", "Limits", "Tools"],
+				[
+					"Agents",
+					"Models",
+					"Permissions",
+					"Limits",
+					"Tools",
+					"Connected apps",
+				],
 			],
 			[
 				"Projects and Git",

@@ -539,7 +539,9 @@ export function ThreadPage({ id }: { id: string }) {
 	// Up in an empty box recalls the thread's own messages too, on a restored thread (#1101 row 13).
 	const recallable = useMemo(
 		() =>
-			items.flatMap((i) => (i.kind === "operator" ? [i.text] : [])).reverse(),
+			items
+				.flatMap((i) => (i.kind === "operator" && !i.senders ? [i.text] : []))
+				.reverse(),
 		[items],
 	);
 	const subagents = useMemo(

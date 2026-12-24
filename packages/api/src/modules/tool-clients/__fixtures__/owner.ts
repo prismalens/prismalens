@@ -11,12 +11,16 @@ import type {
 	ToolClientRequest,
 } from "@prismalens/contracts";
 import { prisma as database } from "@prismalens/database";
+import {
+	defineHarnessTool,
+	type HarnessTool,
+} from "@prismalens/integrations/harness";
 import { z } from "zod";
 import { ScenarioApp } from "../../../../test/scenarios/support/scenario-app.js";
-import type { ToolClientAction } from "../grant.js";
+import type { ThreadCaller } from "../../thread-tools/caller.js";
+import type { ToolClientAction, ToolClientTarget } from "../grant.js";
 import { OutsideAppsService } from "../outside-apps.service.js";
 import { outsideApps } from "../outside-switch.js";
-import { type OutsideCall, outsideTools } from "../outside-tools.js";
 import {
 	type ToolClientLimits,
 	ToolClientsService,
@@ -105,7 +109,7 @@ export async function bootOwnerApp(): Promise<void> {
 
 export async function closeOwnerApp(): Promise<void> {
 	outsideApps.on = false;
-	outsideTools.splice(0);
+	added.splice(0);
 	await prisma.$disconnect();
 	await pl.dispose();
 }
@@ -115,7 +119,7 @@ export async function clean(): Promise<void> {
 	await database.toolClientRecord.deleteMany({});
 	await prisma.toolClientEvent.deleteMany({});
 	await prisma.toolClient.deleteMany({});
-	outsideTools.splice(0);
+	added.splice(0);
 	advance(10 * 60_000);
 }
 
@@ -294,17 +298,43 @@ export function deferred<T>() {
 	return { promise, give };
 }
 
-/** A tool of the test's own; `run` answers what it is given. */
+/** What a tool of a test knows of the call it answers. */
+export interface AddedCall {
+	signal: AbortSignal;
+	/** Throws the refusal's code unless the app may do the tool's action there now. */
+	check(target: ToolClientTarget | null, threadId?: string): Promise<void>;
+}
+
+const added: ((caller: ThreadCaller) => HarnessTool)[] = [];
+
+/** A tool of the test's own, served in place of the thread tools; `run` answers what it is given. */
 export function addTool(
 	name: string,
 	action: ToolClientAction,
-	run: (call: OutsideCall) => Promise<object>,
+	run: (call: AddedCall) => Promise<object>,
 ): void {
-	outsideTools.push({
-		name,
-		description: name,
-		input: z.object({}),
-		action,
-		run: (_input, call) => run(call),
-	});
+	added.push((caller) =>
+		defineHarnessTool({
+			name,
+			title: name,
+			description: name,
+			group: "record",
+			effect: "record",
+			serves: { subjects: [] },
+			input: z.object({}),
+			run: async (_input, { signal }) => ({
+				value: await run({
+					signal,
+					check: async (target, threadId) => {
+						const refused = await caller.check(action, target, threadId);
+						if (refused)
+							throw Object.assign(new Error("refused"), {
+								code: refused.failure.error,
+							});
+					},
+				}),
+			}),
+		}),
+	);
+	app.service.tools = (caller) => added.map((make) => make(caller));
 }

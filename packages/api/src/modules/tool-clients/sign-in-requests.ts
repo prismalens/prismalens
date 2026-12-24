@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { date } from "../../core/clock.js";
+import * as clock from "../../core/clock.js";
 import type { SignInAddress } from "./sign-in-records.js";
 
 export const CODE_TRIES = 5;
@@ -53,13 +53,17 @@ export class SignInRequests {
 		string,
 		SignInRequest & { secret: string }
 	>();
+	private readonly ends = new Map<
+		string,
+		ReturnType<typeof clock.setTimeout>
+	>();
 
 	constructor(private readonly changed: () => void) {}
 
 	/** Returns the secret only the browser that opened it is given. */
 	add({ seconds, ...opened }: OpenedRequest): string {
 		this.drop();
-		const askedAt = date();
+		const askedAt = clock.date();
 		const secret = randomBytes(32).toString("base64url");
 		this.byUid.set(opened.uid, {
 			...opened,
@@ -75,6 +79,15 @@ export class SignInRequests {
 			ended: false,
 			secret,
 		});
+		// The screens list it until they are told, so its end is told too.
+		clock.clearTimeout(this.ends.get(opened.uid));
+		const end = clock.setTimeout(() => {
+			this.ends.delete(opened.uid);
+			this.byUid.delete(opened.uid);
+			this.changed();
+		}, seconds * 1000);
+		end.unref?.();
+		this.ends.set(opened.uid, end);
 		this.changed();
 		return secret;
 	}
@@ -126,17 +139,19 @@ export class SignInRequests {
 	}
 
 	clear(): void {
+		for (const end of this.ends.values()) clock.clearTimeout(end);
+		this.ends.clear();
 		this.byUid.clear();
 		this.changed();
 	}
 
 	private live(uid: string) {
 		const found = this.byUid.get(uid);
-		return found && found.expiresAt > date() ? found : null;
+		return found && found.expiresAt > clock.date() ? found : null;
 	}
 
 	private drop(): void {
-		const now = date();
+		const now = clock.date();
 		for (const [uid, r] of this.byUid)
 			if (r.expiresAt <= now) this.byUid.delete(uid);
 	}

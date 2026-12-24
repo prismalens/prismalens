@@ -458,10 +458,11 @@ describe("InvestigationContextSchema service-check mode (#979)", () => {
 });
 
 describe("plToolName, isPlServerName, and PL_TOOLS (#1101; labels moved to PL_TOOLS by #1125)", () => {
-	it("plToolName maps every PL_LEGACY_TOOL_NAMES entry to pl_+name and leaves pl_cron_list and Bash as they are", () => {
+	it("plToolName maps every PL_LEGACY_TOOL_NAMES entry to pl_+name, and the removed cancel to stop, and leaves pl_cron_list and Bash as they are", () => {
 		for (const name of PL_LEGACY_TOOL_NAMES) {
-			expect(plToolName(name)).toBe(`pl_${name}`);
+			expect(plToolName(name)).toBe(name === "thread_cancel" ? "pl_thread_stop" : `pl_${name}`);
 		}
+		expect(plToolName("pl_thread_cancel")).toBe("pl_thread_stop");
 		expect(plToolName("pl_cron_list")).toBe("pl_cron_list");
 		expect(plToolName("Bash")).toBe("Bash");
 	});

@@ -24,10 +24,15 @@ await vi.hoisted(async () => {
 	process.env.PRISMALENS_HOME = path.join(root, "d");
 });
 
-import { resultValue } from "@prismalens/integrations/harness";
+import { isFailure } from "@prismalens/integrations/harness";
 
 const { PrismaService } = await import("../../core/prisma/prisma.service.js");
-const { GatewayService } = await import("./gateway.service.js");
+const { ThreadStatusService } = await import(
+	"../threads/thread-status.service.js"
+);
+const { InsideCallers } = await import("./inside-callers.service.js");
+const { ThreadFacts } = await import("./thread-facts.service.js");
+const { ThreadReading } = await import("./thread-reading.service.js");
 
 const ANSWER = "The pool config caps at ten";
 
@@ -120,58 +125,37 @@ function reopening<T extends object>(client: T, seen: string[]): T {
 	});
 }
 
-function gateway(db: unknown): InstanceType<typeof GatewayService> {
-	const http = {
-		httpAdapter: {
-			getHttpServer: () => ({
-				address: () => ({ address: "::", family: "IPv6", port: 3001 }),
-			}),
-		},
-	};
-	return new GatewayService(db as never, http as never);
+const callers = (db: unknown) =>
+	new InsideCallers(db as never, {} as never, {} as never);
+
+/** What the caller's `pl_thread_read` of the target answers. */
+async function read(db: unknown): Promise<string> {
+	const facts = new ThreadFacts(
+		db as never,
+		new ThreadStatusService(db as never, {} as never),
+		{ settledOf: async () => new Set() } as never,
+	);
+	const out = await new ThreadReading(
+		db as never,
+		facts,
+		{} as never,
+		{} as never,
+	).read(callers(db).of(caller), {
+		thread: target,
+		view: "result",
+		maxChars: 8_000,
+	});
+	if (isFailure(out)) throw new Error(out.failure.message);
+	return String(out.value);
 }
 
-/** The caller's `pl_thread_read` of the target, over the gateway's own endpoint. */
-async function read(
-	g: InstanceType<typeof GatewayService>,
-	leased?: Awaited<ReturnType<typeof g.lease>>,
-) {
-	const entry = leased ?? (await g.lease(caller, "prismalens-abcdefgh23"));
-	const res = await g.serve(
-		caller,
-		new Request(`http://gateway/api/mcp/runs/${caller}`, {
-			method: "POST",
-			headers: {
-				"content-type": "application/json",
-				accept: "application/json, text/event-stream",
-				"mcp-protocol-version": "2025-06-18",
-				authorization: `Bearer ${entry?.token}`,
-			},
-			body: JSON.stringify({
-				jsonrpc: "2.0",
-				id: 1,
-				method: "tools/call",
-				params: { name: "pl_thread_read", arguments: { threadId: target } },
-			}),
-		}),
-	);
-	const text = await res.text();
-	const data = text.startsWith("{")
-		? text
-		: (text.split("\n").find((l) => l.startsWith("data: "))?.slice(6) ?? "{}");
-	const { result } = JSON.parse(data) as {
-		result: { isError?: boolean; content: { text: string }[] };
-	};
-	return {
-		isError: !!result.isError,
-		value: resultValue(result.content[0]?.text ?? "null") as {
-			id?: string;
-			status?: string;
-			answer?: { text: string } | null;
-			message?: string;
-		},
-	};
-}
+const NO_ANSWER =
+	"No answer yet. `messages` and `activity` show what it did so far.";
+/** The status a read says, with what follows its head. */
+const told = (text: string) => ({
+	status: text.split("\n")[0]?.match(/ · (\w+) since /)?.[1],
+	answer: text.slice(text.indexOf("\n\n") + 2),
+});
 
 const statusNow = async () =>
 	(await prisma.investigation.findUniqueOrThrow({ where: { id: target } }))
@@ -179,43 +163,20 @@ const statusNow = async () =>
 
 describe("reading a linked thread that is reopened during the read", () => {
 	it("reads the finished thread with its answer when nothing reopens it", async () => {
-		const out = await read(gateway(prisma));
-		expect(out.isError).toBe(false);
-		expect(out.value).toMatchObject({
-			id: target,
-			status: "completed",
-			answer: { text: ANSWER },
+		expect(told(await read(prisma))).toEqual({
+			status: "done",
+			answer: ANSWER,
 		});
 	});
 
-	it("canRead stays true", async () => {
+	it("reads it as working with no answer, never an answer under a running status", async () => {
 		const seen: string[] = [];
 
-		const allowed = await gateway(reopening(prisma, seen)).canRead(
-			caller,
-			target,
-		);
+		const out = await read(reopening(prisma, seen));
 
 		expect(seen).toEqual(["completed"]);
 		expect(await statusNow()).toBe("running");
-		expect(allowed).toBe(true);
-	});
-
-	it("pl_thread_read returns the thread, completed with its answer or running with none", async () => {
-		const seen: string[] = [];
-
-		const out = await read(gateway(reopening(prisma, seen)));
-
-		expect(seen).toEqual(["completed"]);
-		expect(await statusNow()).toBe("running");
-		expect(out).toMatchObject({ isError: false, value: { id: target } });
-		expect([
-			{ status: "completed", answer: ANSWER },
-			{ status: "running", answer: undefined },
-		]).toContainEqual({
-			status: out.value.status,
-			answer: out.value.answer?.text,
-		});
+		expect(told(out)).toEqual({ status: "working", answer: NO_ANSWER });
 	});
 });
 
@@ -279,25 +240,19 @@ describe(
 				await setStatus(status);
 
 				const allowed = await whileLocked(() =>
-					gateway(prisma).canRead(caller, target),
+					callers(prisma).canRead(caller, target),
 				);
 
 				expect(allowed).toBe(true);
 			},
 		);
 
-		it("pl_thread_read returns a running thread with its status and no answer", async () => {
+		it("a running thread is read, with its status and no answer", async () => {
 			await setStatus("running");
-			const g = gateway(prisma);
-			const entry = await g.lease(caller, "prismalens-abcdefgh23");
 
-			const out = await whileLocked(() => read(g, entry));
+			const out = await whileLocked(() => read(prisma));
 
-			expect(out).toMatchObject({
-				isError: false,
-				value: { id: target, status: "running" },
-			});
-			expect(out.value.answer).toBeUndefined();
+			expect(told(out)).toEqual({ status: "working", answer: NO_ANSWER });
 		});
 	},
 );

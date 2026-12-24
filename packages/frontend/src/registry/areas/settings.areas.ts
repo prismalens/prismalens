@@ -29,3 +29,30 @@ export const about = define.area({
 	label: "About: the version, the release channel and updates",
 	roots: ["packages/frontend/src/components/settings/about"],
 });
+
+export const apps = define.area({
+	id: "settings/apps",
+	label: "Connected apps: the apps that use PrismaLens, and their sign-in page",
+	roots: [
+		"packages/frontend/src/components/apps",
+		"packages/frontend/src/routes/connect.$address.requests.$id.tsx",
+	],
+	data: [
+		"toolClients.manage.list",
+		"toolClients.manage.activity",
+		"toolClients.manage.setup",
+		"toolClients.signIn",
+	],
+	words: {},
+	why: {
+		line: "Someone who drives PrismaLens from another app decides here which app may, what it can do and in which projects.",
+		issue: 1241,
+	},
+	tests: [
+		"src/components/apps/ConnectedApps.test.tsx",
+		"src/components/apps/AppDetail.test.tsx",
+		"src/components/apps/ConnectAgain.test.tsx",
+		"src/components/apps/SignInPage.test.tsx",
+		"src/components/apps/app-text.test.ts",
+	],
+});

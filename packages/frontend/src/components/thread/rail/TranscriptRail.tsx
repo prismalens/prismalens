@@ -95,7 +95,7 @@ const PLAIN_MAX = 2_000;
 
 /**
  * The rail's dashes from the light index: one per turn (your message, or one
- * from another thread, which the index already names, with the agent's last words as its excerpt) and one per
+ * from another thread or an app, which the index already names, with the agent's last words as its excerpt) and one per
  * break between them; a run of the same break, like retries, is one dash.
  */
 export function railItems(
@@ -112,7 +112,10 @@ export function railItems(
 	let turn: RailItem | null = null;
 	for (const [key, author, mark, text, at, detail] of entries) {
 		const brk = mark ? BREAK_OF[mark] : undefined;
-		if (!mark && (author === "you" || author === "thread")) {
+		if (
+			!mark &&
+			(author === "you" || author === "thread" || author === "app")
+		) {
 			turn = { id: key, kind: "turn", title: plainText(text) };
 			items.push(turn);
 		} else if (!mark && author === "agent") {

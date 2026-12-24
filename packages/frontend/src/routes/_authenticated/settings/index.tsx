@@ -15,11 +15,14 @@ import {
 import { SETTINGS_PAGES } from "@/components/settings/settings-pages";
 import {
 	FIRST_SETTINGS_TAB,
-	SETTINGS_NAV,
 	SETTINGS_SECTIONS,
 	type SettingsTab,
 } from "@/components/settings/settings-sections";
 import { useLeave } from "@/components/settings/use-leave";
+import {
+	useSettingsNav,
+	WaitsMark,
+} from "@/components/settings/use-settings-nav";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup } from "@/components/shared/SettingRow";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
@@ -43,6 +46,7 @@ const INTRO: Partial<Record<SettingsTab, string>> = {
 		"The coding agent a run uses to read the code and the telemetry. It signs in on its own. Variables you add under an agent are stored encrypted and passed only to that agent.",
 	tools:
 		"Services your agents can use, such as an issue tracker. Each one is an MCP server.",
+	apps: "Apps that read and start your threads, such as Claude Code in a terminal. They connect over MCP.",
 	runs: "Where a run checks out the code, and what is left of it afterwards.",
 	pullRequests: "How threads follow pull requests and open new ones.",
 	gitHosts: "Which account PrismaLens uses to read code and pull requests.",
@@ -61,6 +65,7 @@ function SettingsPage() {
 		add,
 		server,
 		signIn,
+		app,
 	} = useSearch({
 		from: "/_authenticated/settings",
 	});
@@ -98,7 +103,13 @@ function SettingsPage() {
 			wide={tab === "usage"}
 		>
 			{/* Only the validated `true` opens Add project; the router's merge can keep a raw `add=0`. */}
-			<Page agent={agent} add={add === true} server={server} signIn={signIn} />
+			<Page
+				agent={agent}
+				add={add === true}
+				server={server}
+				signIn={signIn}
+				app={app}
+			/>
 		</SettingsFrame>
 	);
 }
@@ -106,6 +117,7 @@ function SettingsPage() {
 /** The phone's landing: every page under its heading, with the search above. */
 function SectionList({ query }: { query: string }) {
 	const leave = useLeave();
+	const { groups, waits } = useSettingsNav();
 	return (
 		<div
 			className="h-full overflow-y-auto bg-canvas px-4 pb-12"
@@ -124,7 +136,7 @@ function SectionList({ query }: { query: string }) {
 				{query ? (
 					<SettingsResults query={query} />
 				) : (
-					SETTINGS_NAV.map(({ group, pages }) => (
+					groups.map(({ group, pages }) => (
 						<SettingGroup key={group} title={group}>
 							<Pool>
 								{pages.map(({ tab, label }) => (
@@ -141,7 +153,12 @@ function SectionList({ query }: { query: string }) {
 												{label}
 											</Link>
 										}
-										trailing={<ChevronRight className="size-4 text-text-3" />}
+										trailing={
+											<>
+												<WaitsMark count={waits(tab)} />
+												<ChevronRight className="size-4 text-text-3" />
+											</>
+										}
 									/>
 								))}
 							</Pool>

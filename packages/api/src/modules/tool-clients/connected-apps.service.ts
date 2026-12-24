@@ -16,6 +16,7 @@ import { Logger } from "@prismalens/logger";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { projectsOf } from "./grant.js";
+import { OutsideAdmission } from "./outside-admission.service.js";
 import { OutsideAppsService } from "./outside-apps.service.js";
 import { outsideApps } from "./outside-switch.js";
 import { ENTRY } from "./registration.js";
@@ -31,6 +32,7 @@ export class ConnectedAppsService {
 		private readonly prisma: PrismaService,
 		private readonly apps: OutsideAppsService,
 		private readonly harness: HarnessService,
+		private readonly admission: OutsideAdmission,
 	) {}
 
 	async list(): Promise<ToolClientList> {
@@ -51,7 +53,7 @@ export class ConnectedAppsService {
 		const there = await this.projectsThere();
 		return {
 			enabled: true,
-			clients: rows.map((row) => this.shown(row, there)),
+			clients: await Promise.all(rows.map((row) => this.shown(row, there))),
 			requests: await Promise.all(
 				this.apps.requests.open().map((r) => this.request(r, startLimits)),
 			),
@@ -158,19 +160,22 @@ export class ConnectedAppsService {
 		};
 	}
 
-	/** What the person adds in an app, and how it then signs in. Null: that address isn't open. */
+	/** What the person runs to add an app, and to sign one in again. Null: that address isn't open. */
 	setup(
 		kind: ToolClientOut["kind"],
 		address: SignInAddress,
 	): { url: string; add: string | null; signIn: string | null } | null {
 		const url = this.apps.signIn(address)?.resource;
 		if (!url) return null;
-		if (kind === "claude-code")
+		if (kind === "claude-code") {
+			const signIn = `claude mcp login ${ENTRY}`;
 			return {
 				url,
-				add: `claude mcp add --scope user --transport http ${ENTRY} ${url}`,
-				signIn: `claude mcp login ${ENTRY}`,
+				add: `claude mcp add --scope user --transport http ${ENTRY} ${url}\n${signIn}`,
+				signIn,
 			};
+		}
+		// Its add signs in by itself; a login after it would ask the person twice.
 		if (kind === "codex")
 			return {
 				url,
@@ -205,7 +210,10 @@ export class ConnectedAppsService {
 		return new Set(rows.map((r) => r.id));
 	}
 
-	private shown(row: ToolClient, there: ReadonlySet<string>): ToolClientOut {
+	private async shown(
+		row: ToolClient,
+		there: ReadonlySet<string>,
+	): Promise<ToolClientOut> {
 		return {
 			id: row.id,
 			name: row.name,
@@ -218,7 +226,7 @@ export class ConnectedAppsService {
 			through: this.through(row.address as SignInAddress),
 			allowedAt: row.allowedAt.toISOString(),
 			lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
-			running: 0,
+			running: (await this.admission.taken(row.id)).length,
 		};
 	}
 

@@ -32,6 +32,7 @@ import * as clock from "../../core/clock.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
+	AppGone,
 	CheckoutGone,
 	DispatchService,
 	FollowUpRefused,
@@ -45,6 +46,7 @@ import {
 	followUpBlockedReason,
 	InvestigationsService,
 } from "../investigations/investigations.service.js";
+import { raisesApp } from "../thread-tree/app-reach.js";
 import { InboxService, wakeMessage, wakeSource } from "./inbox.service.js";
 import {
 	type AgentSessionFacts,
@@ -755,7 +757,10 @@ export class SessionLifecycleService implements OnModuleInit {
 		const events = await this.investigations.allEvents(row.id);
 		const turn = interruptedTurn(events);
 		// What reached the thread while it was stopped follows, oldest first; admitting it takes each (#1101).
-		const inbox = (await this.inbox?.queuedTree(row.id)) ?? [];
+		const inbox =
+			(await this.inbox?.queuedTree(row.id, (m) =>
+				raisesApp(this.prisma, m, row.id),
+			)) ?? [];
 		// One the cut turn left unread is queued again too; `turn` already carries its text.
 		const waiting = inbox.filter((m) => !turn?.delivers.includes(m.id));
 		const mode = wake.payload.mode;
@@ -852,10 +857,16 @@ export class SessionLifecycleService implements OnModuleInit {
 		)
 			return false;
 		const off = `${this.facts(row.harness)?.label ?? row.harness} is off. Turn it on in Settings → Agents.`;
+		await this.giveUp(wake, row, off);
+		return true;
+	}
+
+	/** Ends a wake for good; Retry now still takes the turn up. */
+	private async giveUp(wake: Wake, row: ThreadRow, why: string): Promise<void> {
 		await this.wakes.finish(
 			wake.id,
 			"skipped",
-			{ ...wake.payload, skipped: off, gaveUp: true },
+			{ ...wake.payload, skipped: why, gaveUp: true },
 			this.now(),
 		);
 		await this.inbox?.failed(row.id, wake.id, { cause: "refused" });
@@ -867,7 +878,6 @@ export class SessionLifecycleService implements OnModuleInit {
 				gaveUp: true,
 			},
 		]);
-		return true;
 	}
 
 	/** Reopens the thread through the follow-up admission; a refusal leaves the wake for the next pass. */
@@ -881,15 +891,17 @@ export class SessionLifecycleService implements OnModuleInit {
 		reason: "limit_reset" | "retry" | "idle_compact" | "wake",
 	): Promise<void> {
 		if (await this.endIfOff(wake, row)) return;
-		// Recorded before the run is admitted, so its own events number after it.
-		if (wake.payload.announced !== true) {
-			await this.say(row.id, [{ kind: "resumed", reason }]);
-			await this.wakes.setPayload(wake.id, {
-				...wake.payload,
-				announced: true,
-			});
-		}
 		try {
+			if (reason === "limit_reset")
+				await this.dispatch.requireAppStillIn(row.id);
+			// Recorded before the run is admitted, so its own events number after it.
+			if (wake.payload.announced !== true) {
+				await this.say(row.id, [{ kind: "resumed", reason }]);
+				await this.wakes.setPayload(wake.id, {
+					...wake.payload,
+					announced: true,
+				});
+			}
 			// The admission ends the wake in its own transaction: nothing after it can admit twice.
 			await this.dispatch.resumeInvestigation(
 				row.id,
@@ -908,6 +920,10 @@ export class SessionLifecycleService implements OnModuleInit {
 			);
 		} catch (e) {
 			if (!(e instanceof FollowUpRefused)) throw e;
+			if (e instanceof AppGone) {
+				await this.giveUp(wake, row, e.message);
+				return;
+			}
 			// A held lease or a busy folder clears; a checkout that is gone never does.
 			if (
 				e instanceof CheckoutGone ||
