@@ -295,6 +295,35 @@ describe("the one composer (#1020)", () => {
 		expect(getText(again)).toBe("again");
 	});
 
+	it("a refused message keeps its words and files under the reason, and Send again sends them", async () => {
+		const why =
+			"PrismaLens can't tell whether Claude from before the restart has stopped. Send again to go ahead.";
+		const onSend = vi
+			.fn(async (_env: SendEnvelope, _now: boolean): Promise<"sent"> => "sent")
+			.mockRejectedValueOnce(new Error(why));
+		await render({
+			onSend,
+			initialFiles: [new File(["a"], "sent.log", { type: "text/plain" })],
+		});
+		const box = await type("carry on");
+		const files = () =>
+			Array.from(
+				container.querySelectorAll('[data-testid="composer-file"]'),
+			).map((f) => f.textContent);
+		const kept = getText(box);
+		await act(async () => (q("composer-send") as HTMLButtonElement).click());
+		expect(q("composer-refusal")?.textContent).toBe(why);
+		expect(getText(box)).toBe(kept);
+		expect(files()).toEqual([expect.stringContaining("sent.log")]);
+
+		await act(async () => (q("composer-send") as HTMLButtonElement).click());
+		expect(onSend).toHaveBeenCalledTimes(2);
+		expect(onSend.mock.calls[1]).toEqual(onSend.mock.calls[0]);
+		expect(q("composer-refusal")).toBeNull();
+		expect(getText(box).trim()).toBe("");
+		expect(files()).toEqual([]);
+	});
+
 	it("withholds the box with the reason when nothing can be sent", async () => {
 		await render({ blockedReason: "Sign in to Claude Code" });
 		expect(q("composer-input")?.getAttribute("aria-disabled")).toBe("true");

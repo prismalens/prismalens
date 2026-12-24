@@ -320,6 +320,89 @@ describe("sweepRunWorkspaces (#743)", () => {
 		}
 	});
 
+	/** A thread's folder whose repositories are gone, so only what the test puts there is left. */
+	function emptied(id: string) {
+		setRunWorkspaceSource({
+			global: () => ({ ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "remove-unless-changed" } }),
+			override: () => undefined,
+			locations: () => [],
+			record: () => {},
+		});
+		const top = runWorktreeDir(id);
+		mkdirSync(top, { recursive: true });
+		return top;
+	}
+
+	describe.each([
+		["a turn's end", (top: string) => releaseWorktreesIn(top)],
+		["the sweep", () => sweepRunWorkspaces()],
+	])("%s", (_what, clean) => {
+		afterEach(() => setRunWorkspaceSource(null));
+
+		it("keeps a file the agent made beside the repositories, and still removes those", async () => {
+			const t = await nested("run-loose");
+			mkdirSync(join(t.top, "notes"));
+			writeFileSync(join(t.top, "notes", "plan.md"), "mine");
+			await clean(t.top);
+			expect([existsSync(t.dirty), existsSync(t.clean)]).toEqual([true, false]);
+			expect(readFileSync(join(t.top, "notes", "plan.md"), "utf8")).toBe("mine");
+		});
+
+		it("keeps a folder that holds only the agent's file", async () => {
+			const top = emptied("run-only-loose");
+			writeFileSync(join(top, "plan.md"), "mine");
+			await clean(top);
+			expect(readFileSync(join(top, "plan.md"), "utf8")).toBe("mine");
+		});
+
+		it("removes a folder that holds only PrismaLens's own files", async () => {
+			const top = emptied("run-own-files");
+			mkdirSync(join(top, ".prismalens-handoff"));
+			writeFileSync(join(top, ".prismalens-handoff", ".gitignore"), "*\n");
+			writeFileSync(join(top, ".prismalens-handoff", "transcript.md"), "ours");
+			await clean(top);
+			expect(existsSync(top)).toBe(false);
+		});
+
+		it.each([
+			["keeps a clone the agent changed", true],
+			["removes a clone the agent left as it was", false],
+		])("%s", async (_name, changed) => {
+			const origin = join(dir, "cloned-from");
+			mkdirSync(origin);
+			writeFileSync(join(origin, "a.txt"), "v1");
+			const git = (...args: string[]) =>
+				execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], { cwd: origin });
+			git("init", "-q", "-b", "main");
+			git("add", "a.txt");
+			git("commit", "-q", "-m", "init");
+			const top = emptied("run-cloned");
+			git("clone", "-q", origin, join(top, "lib"));
+			if (changed) writeFileSync(join(top, "lib", "new.txt"), "mine");
+			await clean(top);
+			expect([existsSync(top), existsSync(join(top, "lib", "new.txt"))]).toEqual([changed, changed]);
+		});
+	});
+
+	it("Always remove takes the loose files too at a turn's own end, never at another", async () => {
+		try {
+			const t = await nested("run-always");
+			setRunWorkspaceSource({
+				global: () => ({ ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "always-remove" } }),
+				override: () => undefined,
+				locations: () => [],
+				record: () => {},
+			});
+			writeFileSync(join(t.top, "plan.md"), "mine");
+			await releaseWorktreesIn(t.top, undefined, "keep-work");
+			expect([existsSync(join(t.top, "plan.md")), existsSync(join(t.dirty, "change.txt"))]).toEqual([true, true]);
+			await releaseWorktreesIn(t.top);
+			expect(existsSync(t.top)).toBe(false);
+		} finally {
+			setRunWorkspaceSource(null);
+		}
+	});
+
 	it("does nothing before any run exists", async () => {
 		expect(await sweepRunWorkspaces()).toBe(0);
 	});

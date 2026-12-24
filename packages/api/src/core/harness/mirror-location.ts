@@ -10,7 +10,7 @@ import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { Logger } from "@nestjs/common";
-import { isManagedMirror } from "@prismalens/agent-host";
+import { isManagedMirror, mirrorHoldsWork } from "@prismalens/agent-host";
 import { homeTree } from "@prismalens/config";
 import { rmSync } from "@prismalens/config/held-files";
 import { gitEnv } from "./git-env.js";
@@ -48,6 +48,8 @@ export function mirrorRoot(): string {
 export function mirrorRoots(): string[] {
 	return [...new Set([mirrorRoot(), ...past])];
 }
+
+const HOLDS_WORK = "it holds a stash or commits its remote does not have";
 
 let registering = 0;
 let registrationEpoch = 0;
@@ -90,7 +92,15 @@ export async function sweepUnusedMirrors(
 		if (keep.has(mirror)) continue;
 		try {
 			const admin = join(mirror, "worktrees");
-			if (existsSync(admin) && readdirSync(admin).length) continue;
+			const inUse = () => existsSync(admin) && readdirSync(admin).length > 0;
+			if (inUse()) continue;
+			if (await mirrorHoldsWork(mirror)) {
+				logger.warn(`Kept the unused copy ${mirror}: ${HOLDS_WORK}`);
+				continue;
+			}
+			// A project or a worktree may have taken it up while git was asked.
+			if (epoch !== registrationEpoch) return;
+			if (inUse()) continue;
 			rmSync(mirror, { recursive: true, force: true, maxRetries: 3 });
 		} catch (error) {
 			logger.warn(`Could not clear the unused copy ${mirror}: ${error}`);
@@ -119,8 +129,14 @@ export async function sweepOldMirrors(): Promise<string[]> {
 					timeoutMs: GIT_TIMEOUT_MS,
 				});
 				const admin = join(mirror, "worktrees");
-				if (existsSync(admin) && readdirSync(admin).length > 0) {
+				const inUse = () => existsSync(admin) && readdirSync(admin).length > 0;
+				if (inUse()) {
 					left = true;
+					continue;
+				}
+				if ((await mirrorHoldsWork(mirror)) || inUse()) {
+					left = true;
+					logger.warn(`Kept the old copy ${mirror}: ${HOLDS_WORK}`);
 					continue;
 				}
 				rmSync(mirror, { recursive: true, force: true, maxRetries: 3 });

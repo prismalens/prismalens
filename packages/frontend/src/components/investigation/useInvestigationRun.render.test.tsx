@@ -6,6 +6,7 @@ import { ORPCError } from "@orpc/client";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
+import { getErrorMessage } from "@/lib/get-error-message";
 import { useInvestigationRun } from "./useInvestigationRun";
 
 const h = vi.hoisted(() => ({
@@ -196,7 +197,35 @@ describe("useInvestigationRun: an ended thread's own rows (#1193)", () => {
 });
 
 describe("useInvestigationRun: sending a message", () => {
-	it("answers true when the API took it, and false when a 409 refused it", async () => {
+	it("hands back the API's own sentence when a 409 carries one, keeps no second copy of the words, and the next send goes through", async () => {
+		const root = createRoot(document.createElement("div"));
+		h.status = "running";
+		await act(async () => root.render(<Capture />));
+		const why =
+			"PrismaLens can't tell whether Claude from before the restart has stopped. Send again to go ahead.";
+		let refused: unknown;
+		h.send.mockRejectedValueOnce(
+			new ORPCError("CONFLICT", { status: 409, message: why }),
+		);
+		await act(async () => {
+			refused = await captured
+				?.sendMessage("carry on", "queue")
+				.catch((e: unknown) => e);
+		});
+		expect(getErrorMessage(refused)).toBe(why);
+		expect(captured?.queued).toEqual([]);
+
+		h.send.mockResolvedValueOnce({ state: "queued", messageId: "m1" });
+		let taken: boolean | undefined;
+		await act(async () => {
+			taken = await captured?.sendMessage("carry on", "queue");
+		});
+		expect(taken).toBe(true);
+		expect(captured?.queued.map((m) => m.text)).toEqual(["carry on"]);
+		await act(async () => root.unmount());
+	});
+
+	it("answers true when the API took it, and false when a 409 without a reason refused it", async () => {
 		const root = createRoot(document.createElement("div"));
 		await act(async () => root.render(<Capture />));
 		const sent = async () => {
