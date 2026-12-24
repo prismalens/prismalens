@@ -95,11 +95,11 @@ export const say = (id: string, text: string) =>
 export const threadView = (id: string) =>
 	pl.api<Investigation & { cut?: { turnId: string } | null }>(threadPath(id));
 
-/** Stops PrismaLens with whatever runs cut off, and starts it again with dispatch paused. */
-export async function restart(): Promise<void> {
+/** Stops PrismaLens with whatever runs cut off, and starts it again: with dispatch paused, or handing out work as a normal start does. */
+export async function restart({ pauseDispatch = true } = {}): Promise<void> {
 	// It ran long enough not to read as a boot loop.
 	await pl.ranSince(new Date(Date.now() - 10 * 60_000));
 	await pl.stop();
-	await pl.boot({ pauseDispatch: true });
+	await pl.boot({ pauseDispatch });
 	await attach();
 }

@@ -29,6 +29,7 @@ import {
 	bootWithAgent,
 	completed,
 	dispatching,
+	ended,
 	heldAtTool,
 	personsThread,
 	promptsWith,
@@ -103,7 +104,7 @@ describe("Disconnect with turns no agent has taken", () => {
 		await onlyOthersRan("off", queued);
 	});
 
-	it("cancels them at the next start when PrismaLens was killed before it could", async () => {
+	it("cancels them at the next start, before any work is handed out, when PrismaLens was killed before it could", async () => {
 		const gone = await newApp();
 		const queued = await queueAll(gone, "killed");
 		const cancel = vi
@@ -117,7 +118,11 @@ describe("Disconnect with turns no agent has taken", () => {
 		expect(offAt).toEqual(expect.any(Date));
 		expect((await queuedTurn(queued.started))?.chat?.text).toBe("killed-start");
 		expect((await queuedTurn(queued.resting))?.resume?.text).toBe("killed-send");
-		await restart();
+		await restart({ pauseDispatch: false });
+		// A turn handed out before the cancel would run to its end here, its prompt logged.
+		await Promise.all([ended(queued.started), ended(queued.resting)]);
+		expect(promptsWith("killed-start")).toEqual([]);
+		expect(promptsWith("killed-send")).toEqual([]);
 		await onlyOthersRan("killed", queued);
 	});
 

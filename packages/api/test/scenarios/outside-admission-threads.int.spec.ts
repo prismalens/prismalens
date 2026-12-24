@@ -119,6 +119,8 @@ describe("a thread in a worktree", () => {
 			expect(
 				await sendAs(app, kept.id, { text: "Once more", reopen: true }),
 			).toEqual({ state: "started", threadId: kept.id, replayed: false });
+			expect((await row(kept.id)).teardownAt).toBeNull();
+			expect((await row(control.id)).teardownAt).toEqual(expect.any(Date));
 			await teardown();
 			expect([existsSync(kept.dir), existsSync(control.dir)]).toEqual([
 				true,

@@ -292,6 +292,22 @@ describe("limits the person changes after the call began", () => {
 	});
 });
 
+describe("the level a message would run at", () => {
+	it("counts beside the thread's stored one: above the app's limit it is refused, leaving nothing but one refusal in its activity", async () => {
+		const threadId = await restingThread("auto");
+		const before = await everything();
+		const spy = vi
+			.spyOn(resolved<DispatchService>(DispatchService), "followUpLevel")
+			.mockResolvedValueOnce("full-access");
+		expect(await sendAs(app, threadId)).toEqual({ code: "above_level" });
+		expect(spy).toHaveBeenCalledTimes(1);
+		expect(await everything()).toEqual(before);
+		expect(
+			(await activityOf(app)).map((l) => [l.what, l.reason, l.count]),
+		).toEqual([["denied", "above_level", 1]]);
+	});
+});
+
 describe("a settled thread nothing was ever recorded in", () => {
 	it("answers settled to a send without reopen, queues nothing, and takes one with it", async () => {
 		const threadId = await restingThread();
@@ -303,6 +319,8 @@ describe("a settled thread nothing was ever recorded in", () => {
 		const { settledAt, lastActivityAt } =
 			await prisma.investigation.findUniqueOrThrow({ where: { id: threadId } });
 		expect([settledAt, lastActivityAt]).toEqual([expect.any(Date), null]);
+		// The send comes later than the settling, so its own time can't pass for the thread's last change.
+		advance(1_000);
 		const before = await everything();
 		expect(await sendAs(app, threadId)).toEqual({ code: "settled" });
 		expect(await everything()).toEqual(before);
