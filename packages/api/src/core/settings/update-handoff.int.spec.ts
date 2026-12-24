@@ -113,6 +113,35 @@ describe("runHandoff", () => {
 		expect(readHandoffResult(cfg.workspaceDir)).toEqual(result);
 	});
 
+	it("a machine that sleeps while the old version stops doesn't use up its minute", async () => {
+		const { d, launched } = deps(() => "0.6.0");
+		let slept = 0;
+		let checks = 0;
+		const result = await runHandoff(cfg, {
+			...d,
+			alive: () => checks++ < 4,
+			now: () => d.now() + slept,
+			sleep: async (ms) => {
+				await d.sleep(ms);
+				slept = 8 * 60 * 60_000;
+			},
+		});
+		expect(result.result).toBe("done");
+		expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0")]);
+		expect(result.at).toBe(new Date(d.now() + slept).toISOString());
+	});
+
+	it("a machine that sleeps while the new version starts doesn't roll it back", async () => {
+		let slept = 0;
+		const { d, launched } = deps((n) => {
+			slept = 8 * 60 * 60_000;
+			return n < 2 ? null : "0.6.0";
+		});
+		const result = await runHandoff({ ...cfg, deadlineMs: 120_000 }, { ...d, now: () => d.now() + slept });
+		expect(result.result).toBe("done");
+		expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0")]);
+	});
+
 	it("another home's server on the port, on the new version, doesn't count as the new version", async () => {
 		const { d } = deps(() => null);
 		const result = await runHandoff(cfg, { ...d, health: async () => ({ version: "0.6.0", instanceId: "another home" }) });

@@ -223,14 +223,18 @@ function writeMeasures(/** @type {string} */ out, stats) {
 			"Add the fact to the place in registry/closed/fact.ts, or stop showing it there.",
 			...undeclared.map((u) => `- ${u}`),
 		);
-	const kit = join(shots, "kit", "kit-axe.json");
-	if (existsSync(kit)) {
-		lines.push("", "## Design kit states (axe, per width)");
-		for (const [k, v] of Object.entries(JSON.parse(readFileSync(kit, "utf8"))))
+	const kit = join(shots, "kit");
+	const axeFiles = existsSync(kit)
+		? readdirSync(kit).filter((f) => /^kit-axe-.*\.json$/.test(f))
+		: [];
+	if (axeFiles.length) lines.push("", "## Design kit states (axe, per width)");
+	for (const f of axeFiles.sort())
+		for (const [k, v] of Object.entries(
+			JSON.parse(readFileSync(join(kit, f), "utf8")),
+		))
 			lines.push(
 				`- ${k}: ${/** @type {string[]} */ (v).join("; ") || "clean"}`,
 			);
-	}
 	const notes = join(shots, "notifications.json");
 	lines.push("", "## Notifications, the badge and the toast (category 4)");
 	if (existsSync(notes)) {
