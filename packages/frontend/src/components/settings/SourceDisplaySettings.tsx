@@ -37,6 +37,13 @@ export function SourceDisplayGroup() {
 					label={<label htmlFor="sources-host-images">{s.label}</label>}
 					description={s.sentence}
 					testId={s.anchor}
+					below={
+						setImages.error && (
+							<p className="text-meta text-danger" role="alert">
+								{setImages.error.message}
+							</p>
+						)
+					}
 				>
 					<Switch
 						id="sources-host-images"

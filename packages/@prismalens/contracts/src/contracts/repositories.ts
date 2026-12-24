@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Repository route contracts
- */
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
 	AddProjectScriptSchema,
@@ -24,6 +20,19 @@ import {
 	UpdateProjectScriptSchema,
 } from "../schemas/index.js";
 import { ProjectScriptsSchema } from "../schemas/thread-context.js";
+/**
+ * Repository route contracts
+ */
+import { HOST_BROWSER_ONLY, oc } from "./access.js";
+
+const OPERATE = {
+	access: "operate",
+	refusal: "This device can view and answer, not change projects.",
+} as const;
+const SCRIPTS_OWNER = {
+	access: "owner",
+	refusal: "Only the owner adds project scripts.",
+} as const;
 
 export const repositoriesContract = {
 	addSource: oc
@@ -34,6 +43,7 @@ export const repositoriesContract = {
 				"Add a repository by folder path or git URL and link it to a service",
 			tags: ["repositories"],
 		})
+		.meta(OPERATE)
 		.input(AddRepositorySourceSchema)
 		.output(RepositorySchema),
 
@@ -48,6 +58,7 @@ export const repositoriesContract = {
 			summary: "List the folders inside a folder on this computer",
 			tags: ["repositories"],
 		})
+		.meta({ access: "owner" })
 		.input(BrowseFoldersSchema)
 		.output(BrowseFoldersResultSchema),
 
@@ -62,6 +73,7 @@ export const repositoriesContract = {
 			summary: "Whether this computer can open a native folder dialog for you",
 			tags: ["repositories"],
 		})
+		.meta({ access: "view" })
 		.input(z.object({}))
 		.output(PickFolderAvailabilitySchema),
 
@@ -76,6 +88,7 @@ export const repositoriesContract = {
 			summary: "Open a native folder dialog on this computer",
 			tags: ["repositories"],
 		})
+		.meta(HOST_BROWSER_ONLY)
 		.input(z.object({}))
 		.output(PickFolderResultSchema),
 
@@ -90,6 +103,7 @@ export const repositoriesContract = {
 			summary: "Start git in a plain folder project",
 			tags: ["repositories"],
 		})
+		.meta({ access: "owner" })
 		.input(IdParamSchema)
 		.output(RepositorySchema),
 
@@ -104,6 +118,7 @@ export const repositoriesContract = {
 			summary: "Choose the saved token a repository clones with, or Auto",
 			tags: ["repositories"],
 		})
+		.meta(OPERATE)
 		.input(SetRepositoryCredentialSchema)
 		.output(RepositorySchema),
 
@@ -185,6 +200,7 @@ export const repositoriesContract = {
 				"Remove a project (hidden, never deleted from disk or its git host)",
 			tags: ["repositories"],
 		})
+		.meta(OPERATE)
 		.input(RemoveProjectSchema)
 		.output(z.object({ stopped: z.number().int().nonnegative() }))
 		.errors({
@@ -223,6 +239,7 @@ export const repositoriesContract = {
 			summary: "Add a script to a project",
 			tags: ["repositories"],
 		})
+		.meta(SCRIPTS_OWNER)
 		.input(AddProjectScriptSchema)
 		.output(ProjectScriptsSchema),
 
@@ -237,6 +254,7 @@ export const repositoriesContract = {
 			summary: "Change a project's stored script",
 			tags: ["repositories"],
 		})
+		.meta(SCRIPTS_OWNER)
 		.input(UpdateProjectScriptSchema)
 		.output(ProjectScriptsSchema),
 
@@ -251,6 +269,7 @@ export const repositoriesContract = {
 			summary: "Remove a project's stored script",
 			tags: ["repositories"],
 		})
+		.meta(SCRIPTS_OWNER)
 		.input(RemoveProjectScriptSchema)
 		.output(ProjectScriptsSchema),
 };

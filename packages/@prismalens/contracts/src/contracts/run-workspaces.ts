@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** Run workspaces (#925): settings, kept workspaces, removals. */
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
 	RemoveWorkspaceResultSchema,
@@ -19,12 +17,19 @@ import {
 	OpenInEditorResultSchema,
 	OpenInEditorSchema,
 } from "../schemas/thread-context.js";
+/** Run workspaces (#925): settings, kept workspaces, removals. */
+import { oc } from "./access.js";
 
 const tags = ["run-workspaces"];
 const storageResult = z.object({
 	bytes: z.number().nonnegative(),
 	skipped: z.array(z.object({ path: z.string(), command: z.string() })),
 });
+
+const OWNER = {
+	access: "owner",
+	refusal: "Only the owner can change run workspaces.",
+} as const;
 
 export const runWorkspacesContract = {
 	clean: oc
@@ -34,6 +39,7 @@ export const runWorkspacesContract = {
 			summary: "Clear caches and disposable run files. Host only",
 			tags,
 		})
+		.meta(OWNER)
 		.output(storageResult),
 	orphans: oc
 		.route({
@@ -42,6 +48,7 @@ export const runWorkspacesContract = {
 			summary: "List orphan worktrees with local changes. Host only",
 			tags,
 		})
+		.meta(OWNER)
 		.output(storageResult),
 
 	get: oc
@@ -60,6 +67,7 @@ export const runWorkspacesContract = {
 			summary: "Set the global run workspace settings. Host only",
 			tags,
 		})
+		.meta(OWNER)
 		.input(RunWorkspaceSettingsSchema)
 		.output(RunWorkspaceGlobalSchema),
 
@@ -71,6 +79,7 @@ export const runWorkspacesContract = {
 				"Set where a git URL is cloned once; new copies go there. Host only",
 			tags,
 		})
+		.meta(OWNER)
 		.input(UpdateRunWorkspaceCopiesSchema)
 		.output(RunWorkspaceGlobalSchema),
 
@@ -120,6 +129,7 @@ export const runWorkspacesContract = {
 			summary: "Remove a kept workspace, changes and all. Host only",
 			tags,
 		})
+		.meta(OWNER)
 		.input(RunWorkspaceTargetSchema)
 		.output(RemoveWorkspaceResultSchema),
 
@@ -131,6 +141,7 @@ export const runWorkspacesContract = {
 				"Open a kept workspace in this computer's file manager. Host only",
 			tags,
 		})
+		.meta(OWNER)
 		.input(RunWorkspaceTargetSchema)
 		.output(z.object({ opened: z.boolean() })),
 
@@ -143,6 +154,7 @@ export const runWorkspacesContract = {
 				"Open a run's workspace, or a file in it, in an editor. Host only",
 			tags,
 		})
+		.meta(OWNER)
 		.input(OpenInEditorSchema)
 		.output(OpenInEditorResultSchema),
 };

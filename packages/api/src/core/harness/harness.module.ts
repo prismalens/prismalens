@@ -19,6 +19,7 @@ import { HarnessModelsService } from "./harness-models.service.js";
 import { HarnessProbeService } from "./harness-probe.service.js";
 import { ManagedAgentsController } from "./managed-agents.controller.js";
 import { ManagedAgentsService } from "./managed-agents.service.js";
+import { MANAGED_AGENTS } from "./managed-agents.token.js";
 import { RepoSourceService } from "./repo-source.service.js";
 import { ThreadNamerService } from "./thread-namer.service.js";
 
@@ -27,6 +28,7 @@ import { ThreadNamerService } from "./thread-namer.service.js";
 	controllers: [ManagedAgentsController],
 	providers: [
 		ManagedAgentsService,
+		{ provide: MANAGED_AGENTS, useExisting: ManagedAgentsService },
 		{
 			provide: AgentChannels,
 			inject: [PrismaService],
@@ -67,6 +69,7 @@ import { ThreadNamerService } from "./thread-namer.service.js";
 	],
 	exports: [
 		ManagedAgentsService,
+		MANAGED_AGENTS,
 		AgentChannels,
 		AgentInstallService,
 		AgentInstanceService,
