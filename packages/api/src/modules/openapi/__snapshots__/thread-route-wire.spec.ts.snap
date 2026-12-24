@@ -30,12 +30,12 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{id}/window",
-    "48ba125c04fca863626df772ae1a24f0868b157ddc10a8715fb928b7f3c188c5",
+    "ee3d517d1e9f36a08b5ff2041b37922a3871ee682090df29c95fc29de264c912",
   ],
   [
     "get",
     "/threads/{id}/window/page",
-    "b837af28302695dbeb1c55763797da93712eae286c16be4977d920fa4d560f56",
+    "e995c335ba1ce8810dda9e802bf6dcbfd1be3f7b041ead0e52efb129b0c66d48",
   ],
   [
     "get",
