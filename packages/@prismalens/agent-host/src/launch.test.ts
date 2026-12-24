@@ -471,6 +471,7 @@ describe("launch files", () => {
 			username: "opencode",
 			password: "pw-1",
 			rules: opencodeSessionRules("auto-edits", {}),
+			limitReasons: ["free_tier_limit", "account_rate_limit"],
 		});
 		expect(p.cwd).toBe("/w");
 		expect(p.level?.mode).toEqual({ id: "build", name: "Build" });
