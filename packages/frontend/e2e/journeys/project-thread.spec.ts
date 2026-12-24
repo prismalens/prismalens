@@ -328,6 +328,9 @@ test.describe("#1020 — a project thread", () => {
 		await page.getByTestId("add-project-submit").click();
 		await expect(page.getByTestId("project-page")).toBeVisible();
 		state.repositoryId = page.url().split("/projects/")[1] ?? null;
+		// A project's own page has no panels, so its terminal opens beside the new thread's box.
+		await page.goto(`/new?project=${state.repositoryId}`);
+		await expect(page.getByTestId("thread-list")).toBeVisible();
 		await page.keyboard.press("Control+Backquote");
 		await expect
 			.poll(() => shells)

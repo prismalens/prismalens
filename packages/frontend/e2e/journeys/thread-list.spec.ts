@@ -161,6 +161,7 @@ test.describe("#1020 — thread list and Home", () => {
 		const projectId = await addProject(page);
 		// The project's page takes the whole window, so New is back on the sidebar's pages.
 		await page.goto("/new");
+		await hydrated(page);
 		// New thread asks where first (#1101): the projects, then No project and Add project.
 		await page.getByTestId("nav-new").click();
 		const picker = page.getByRole("dialog", { name: "New thread in" });
