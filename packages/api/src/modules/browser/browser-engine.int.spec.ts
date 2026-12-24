@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { BrowserContext } from "playwright-core";
 import { describe, expect, it, vi } from "vitest";
 import { type LaunchFailure, launchEngine, launchFailure } from "./browser-engine.js";
 
@@ -53,14 +54,9 @@ describe("launchEngine failures (#1238)", () => {
 	});
 });
 
-/** A closed profile's JSON file; the error names no content. */
+/** A closed profile's JSON file, which must be there; the error names no content. */
 function profileJson(dir: string, name: string) {
-	let text: string;
-	try {
-		text = readFileSync(join(dir, name), "utf8");
-	} catch {
-		return {};
-	}
+	const text = readFileSync(join(dir, name), "utf8");
 	try {
 		return JSON.parse(text);
 	} catch {
@@ -75,6 +71,13 @@ function accounts(dir: string): number {
 		profileJson(dir, "Local State").profile?.info_cache ?? {},
 	);
 	return signedIn + profiles.filter((p) => p.user_name).length;
+}
+
+/** The fixture site's sign-in and every other cookie, counted so no failure prints a value. */
+async function cookieCounts(context: BrowserContext) {
+	const cookies = await context.cookies();
+	const site = cookies.filter((c) => c.domain === "127.0.0.1" && c.name === "seen" && c.value === "1").length;
+	return { site, others: cookies.length - site };
 }
 
 async function start(dir: string) {
@@ -113,13 +116,13 @@ describe("launchEngine's profile", () => {
 			const first = await start(dir);
 			try {
 				await (await first.newPage()).goto(url);
-				expect((await first.cookies(url)).length).toBe(1);
+				expect(await cookieCounts(first)).toStrictEqual({ site: 1, others: 0 });
 			} finally {
 				await first.close();
 			}
 			const second = await start(dir);
 			try {
-				expect((await second.cookies(url)).length).toBe(1);
+				expect(await cookieCounts(second)).toStrictEqual({ site: 1, others: 0 });
 			} finally {
 				await second.close();
 			}

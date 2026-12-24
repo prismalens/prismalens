@@ -15,14 +15,19 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { launchEngine } from "./browser-engine.js";
 
+interface LaunchOptions {
+	args?: string[];
+	channel?: string;
+	executablePath?: string;
+}
 const browser = vi.hoisted(() => ({
-	launch: (_dir: string, _options: { args?: string[] }): void => {},
+	launch: (_dir: string, _options: LaunchOptions): void => {},
 }));
 vi.mock("playwright-core", () => ({
 	chromium: {
 		// Any file that exists makes the engine try its own Chromium first.
 		executablePath: () => process.execPath,
-		launchPersistentContext: async (dir: string, options: { args?: string[] }) => {
+		launchPersistentContext: async (dir: string, options: LaunchOptions) => {
 			browser.launch(dir, options);
 			return {};
 		},
@@ -77,9 +82,9 @@ const localState = (...names: string[]) =>
 
 describe("launch switches", () => {
 	it.each(["win32", "darwin", "linux"] as const)("Given Chromium, Chrome and Edge all fail on %s, When each is tried, Then each gets one disable-features switch naming the sign-in features", async (platform) => {
-		const tried: string[][] = [];
+		const tried: LaunchOptions[] = [];
 		browser.launch = (_dir, options) => {
-			tried.push(options.args ?? []);
+			tried.push(options);
 			throw new Error("not started");
 		};
 		await launchEngine(profile, [], undefined, platform);
@@ -89,15 +94,19 @@ describe("launch switches", () => {
 			"PasswordManagerOnboarding",
 			"AutofillServerCommunication",
 		];
-		const seen = tried.map((args) => {
+		const seen = tried.map(({ args = [], channel, executablePath }) => {
 			const switches = args.filter((a) => a.startsWith("--disable-features="));
 			const listed = switches.at(-1)?.split("=")[1]?.split(",") ?? [];
-			return { switches: switches.length, missing: wanted.filter((f) => !listed.includes(f)) };
+			return {
+				browser: channel ?? executablePath,
+				switches: switches.length,
+				missing: wanted.filter((f) => !listed.includes(f)),
+			};
 		});
 		expect(seen).toStrictEqual([
-			{ switches: 1, missing: [] },
-			{ switches: 1, missing: [] },
-			{ switches: 1, missing: [] },
+			{ browser: process.execPath, switches: 1, missing: [] },
+			{ browser: "chrome", switches: 1, missing: [] },
+			{ browser: "msedge", switches: 1, missing: [] },
 		]);
 	});
 });
