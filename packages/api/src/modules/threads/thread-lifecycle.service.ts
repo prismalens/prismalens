@@ -339,12 +339,41 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			where: { id: { in: list }, status: { notIn: LIVE } },
 			select: { id: true, status: true },
 		});
-		for (const r of done)
-			if (isWorkflowTerminal(r.status))
-				await releaseSettledWorkspace(r.id).catch((e: unknown) =>
-					this.logger.warn(`Kept ${r.id}'s workspace: ${String(e)}`),
-				);
+		for (const r of done) {
+			if (!isWorkflowTerminal(r.status)) continue;
+			if (only === "due") {
+				if (!(await this.stillDue(r.id, now))) continue;
+				// First, as what a finished run left running may hold the workspace's files. A failure
+				// is thrown, so the deadline stays and the next pass tries again.
+				await endLeftovers(runDirFor(r.id));
+				// That can take seconds: a thread reopened meanwhile keeps its workspace.
+				if (!(await this.stillDue(r.id, now))) continue;
+			}
+			await releaseSettledWorkspace(r.id).catch((e: unknown) =>
+				this.logger.warn(`Kept ${r.id}'s workspace: ${String(e)}`),
+			);
+		}
 		return ended;
+	}
+
+	/** Whether the settle whose deadline passed still stands, with no run started since. */
+	private async stillDue(id: string, now: Date): Promise<boolean> {
+		const row = await this.prisma.investigation.findUnique({
+			where: { id },
+			select: {
+				status: true,
+				settledAt: true,
+				lastActivityAt: true,
+				updatedAt: true,
+				teardownAt: true,
+			},
+		});
+		return (
+			!!row &&
+			isWorkflowTerminal(row.status) &&
+			isDue(row, now) &&
+			isSettled(row)
+		);
 	}
 
 	/**

@@ -7,7 +7,7 @@ import {
 	OnApplicationShutdown,
 	OnModuleInit,
 } from "@nestjs/common";
-import { prisma } from "@prismalens/database";
+import { Prisma, prisma } from "@prismalens/database";
 import { liveChanges } from "../live/live-changes.js";
 
 /** Every write is noted for the live change stream after it succeeds, a transaction's after it commits (walk f27). */
@@ -71,6 +71,20 @@ const afterCommit = <T extends (...args: never[]) => unknown>(bound: T): T => {
 	return ((...args: unknown[]) =>
 		liveChanges.afterCommit(() => run(...args))) as unknown as T;
 };
+
+/**
+ * One statement that writes many rows of `model`, `updatedAt` left alone. Raw SQL skips the hook that notes
+ * a write, so it is noted here: inside a transaction it is sent on commit, and never on a rollback.
+ */
+export async function writeMany(
+	tx: Prisma.TransactionClient,
+	model: "Investigation" | "ThreadGroup",
+	statement: Prisma.Sql,
+): Promise<number> {
+	const written = await tx.$executeRaw(statement);
+	if (written) liveChanges.noteWrite(model, "updateMany");
+	return written;
+}
 
 @Injectable()
 export class PrismaService implements OnModuleInit, OnApplicationShutdown {
@@ -167,6 +181,10 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 
 	get investigation() {
 		return db.investigation;
+	}
+
+	get threadGroup() {
+		return db.threadGroup;
 	}
 
 	get investigationEvent() {
