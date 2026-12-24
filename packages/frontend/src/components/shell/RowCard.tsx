@@ -60,6 +60,8 @@ export function RowCard({
 					className={cn(
 						SURFACE,
 						FAMILY_CLASS.card,
+						// It opens over the page's own text, which reads through the shared glass.
+						"[--glass:var(--surface-2)]",
 						// Not the room left on its side: capped by that, a card that grows never turns to the roomier one.
 						"max-h-[70dvh] p-3",
 						passive && "pointer-events-none",
