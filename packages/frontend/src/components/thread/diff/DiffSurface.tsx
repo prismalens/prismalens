@@ -385,7 +385,7 @@ export function DiffSurface({
 				setScopeOpen(true);
 			}}
 		>
-			<div className="flex shrink-0 items-center gap-1.5 px-2 pt-1.5 pb-1">
+			<div className="flex shrink-0 flex-wrap items-center gap-1.5 px-2 pt-1.5 pb-1">
 				{repos.length > 1 && (
 					<Picker
 						label="Repository"
@@ -455,7 +455,7 @@ export function DiffSurface({
 						<LazyTurnUndo runId={runId} turnId={scoped.turn} repo={ok?.repo} />
 					)}
 				<fieldset
-					className="m-0 flex shrink-0 items-center border-0 p-0"
+					className="m-0 ml-auto flex shrink-0 items-center border-0 p-0"
 					aria-label="Diff view"
 					data-testid="diff-view"
 				>

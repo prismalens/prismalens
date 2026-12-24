@@ -1870,6 +1870,23 @@ describe("AgentDetail runtime line and rating", () => {
 		);
 	});
 
+	it("says why OpenCode 2.x cannot run and what works", async () => {
+		await show({
+			binary: { ...binary("own"), version: "2.6.6" },
+			adapter: null,
+			rating: {
+				rating: "broken",
+				fixed: true,
+				component: "opencode",
+				version: "2.6.6",
+				note: "it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode",
+			},
+		});
+		expect(container.textContent).toContain(
+			"OpenCode 2.6.6 doesn't work with PrismaLens: it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode.",
+		);
+	});
+
 	it("shows a graceful rating as limited support", async () => {
 		await show({
 			binary: binary("managed"),
