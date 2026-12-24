@@ -380,13 +380,14 @@ export class ThreadWindowStore {
 		}
 		const index = this.idx;
 		const entries = index.entries;
-		// New entries land at the tail: search from there.
-		let i = entries.length;
-		while (
-			i > 0 &&
-			compareKeys((entries[i - 1] as IndexEntry)[0], entry[0]) > 0
-		)
-			i--;
+		// Halved, not walked: a reconnect replays rows from far back, and each step parses two keys.
+		let i = 0;
+		let end = entries.length;
+		while (i < end) {
+			const mid = (i + end) >> 1;
+			if (compareKeys((entries[mid] as IndexEntry)[0], entry[0]) > 0) end = mid;
+			else i = mid + 1;
+		}
 		if (i > 0 && (entries[i - 1] as IndexEntry)[0] === entry[0])
 			entries[i - 1] = entry;
 		else {
