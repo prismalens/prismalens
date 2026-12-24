@@ -713,11 +713,19 @@ export function ThreadPage({ id }: { id: string }) {
 		},
 		[sendMessage, setSentSwitch],
 	);
-	const { openAsks, answeredHere } = useOpenThreadAsks(
+	/** Asks the API said wait no longer (409): neither their card nor the message box offers them again. */
+	const [settledAsks, setSettledAsks] = useState<ReadonlySet<string>>(
+		new Set(),
+	);
+	const { openAsks: listedAsks, answeredHere } = useOpenThreadAsks(
 		id,
 		run.events,
 		run.openAsks,
 		run.window?.delta,
+	);
+	const openAsks = useMemo(
+		() => listedAsks.filter((a) => !settledAsks.has(a.askId)),
+		[listedAsks, settledAsks],
 	);
 	const feedRow = useFeedRow(id);
 	// Opening the thread marks it seen, and again when its run ends (#1101 cat 2.2, 22.2).
@@ -736,10 +744,6 @@ export function ThreadPage({ id }: { id: string }) {
 	const statuses = useThreadStatuses([id]);
 	const declineAsk = useAnswerAsk();
 	const { managesPairing: onHost } = useOperator();
-	/** Asks the API said wait no longer (409): the message box never offers them words again. */
-	const [settledAsks, setSettledAsks] = useState<ReadonlySet<string>>(
-		new Set(),
-	);
 	const { goTo } = jumps;
 	const focusStep = useRef<number | null>(null);
 	const wasSheet = useRef(false);
@@ -1927,17 +1931,13 @@ export function ThreadPage({ id }: { id: string }) {
 	// Open asks come from the ask record: one outlives the run that opened it (#1024).
 	const asks = openAsksOf(run.asks, openAsks);
 	// Typed words decline an ask only while this device can answer it; otherwise they are a message.
-	const answerable = new Set(
-		openAsks
-			.filter(
-				(a) =>
-					(run.isActive || a.source.kind === "tool") &&
-					!settledAsks.has(a.askId) &&
-					!askRefusal(a, onHost, startedByPrismaLens(inv)),
-			)
-			.map((a) => a.askId),
+	// From the open asks, not the window's records, which stop where a scrolled-up reader left them.
+	const declinable = openAsks.find(
+		(a) =>
+			a.kind === "permission" &&
+			(run.isActive || a.source.kind === "tool") &&
+			!askRefusal(a, onHost, startedByPrismaLens(inv)),
 	);
-	const declinable = asks.find((a) => answerable.has(a.askId));
 	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet §2).
 	const forkable = !inv.scheduleId;
 	const forkFrom = (key: string) => {

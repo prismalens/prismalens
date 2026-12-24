@@ -10,11 +10,13 @@ import {
 	UnauthorizedException,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import { READ_SCOPE } from "@prismalens/auth";
+import { ORPCError } from "@orpc/nest";
 import type { Request } from "express";
 import { OperatorResolver } from "./operator.resolver.js";
 import { IS_PUBLIC_KEY } from "./public.decorator.js";
+import { refusalOf, routeOf } from "./route-access.js";
 
+/** Signs the caller in, then holds each route to the level it declares (route-access.ts). */
 @Injectable()
 export class AuthGuard implements CanActivate {
 	constructor(
@@ -42,8 +44,15 @@ export class AuthGuard implements CanActivate {
 				}
 				throw new UnauthorizedException("Authentication required");
 			}
-			if (!resolution.operator.device.scopes.includes(READ_SCOPE))
-				throw new ForbiddenException("This device can't view runs.");
+			const refusal = refusalOf(
+				routeOf(context.getClass(), context.getHandler()),
+				resolution.operator.device.scopes,
+			);
+			// The body an oRPC refusal has, so a client reads the same code from either.
+			if (refusal !== null)
+				throw new ForbiddenException(
+					new ORPCError("FORBIDDEN", { message: refusal }).toJSON(),
+				);
 			request.operator = resolution.operator;
 			return true;
 		} catch (error) {

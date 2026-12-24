@@ -218,7 +218,7 @@ export function UpdatesRow({ about }: { about: About }) {
 					: about.update.disabledBy
 						? `${about.update.disabledBy} turns the check off`
 						: value === "idle" && !idleBlocked
-							? "PrismaLens installs when no run is live. Update agents yourself in Agents."
+							? "PrismaLens installs when no turn is running; each agent it installed, when no turn uses it."
 							: about.channel === "electron"
 								? "Notify me checks for releases without downloading them."
 								: idleBlocked

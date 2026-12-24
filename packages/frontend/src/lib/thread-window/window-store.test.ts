@@ -950,6 +950,63 @@ describe("an answered ask stays answered", () => {
 
 		expect(openAsks(store)).toEqual([]);
 	});
+
+	/** More arrivals than the store keeps, all past a window whose reader is scrolled up. */
+	const flood = (store: ThreadWindowStore) => {
+		store.follow(false, true);
+		for (let seq = 10; seq < 2_110; seq++)
+			store.applyLive(1, operatorMessage(seq, "more"));
+		expect(store.delta.some((e) => e.seq === 10)).toBe(false);
+		expect(store.delta.at(-1)?.seq).toBe(2_109);
+	};
+
+	/** The same window with the ask's own row above what it holds. */
+	const rowOut = (): OpenThread => ({
+		...waiting(),
+		page: makePage(1, [one], {
+			lo: "main:1",
+			hi: "main:1",
+			hasBefore: true,
+			hasAfter: false,
+		}),
+	});
+
+	it("when so much arrives after the answer that the store lets old arrivals go", () => {
+		const store = new ThreadWindowStore();
+		store.applyOpen(rowOut());
+		store.follow(false, true);
+		store.applyLive(1, allowed);
+
+		flood(store);
+
+		expect(openAsks(store)).toEqual([]);
+	});
+
+	it("when a window read before the answer replaces this one, and as much arrives again", () => {
+		const store = new ThreadWindowStore();
+		store.applyOpen(waiting());
+		const readBefore = waiting();
+		store.follow(false, true);
+		store.applyLive(1, allowed);
+		flood(store);
+
+		store.applyOpen(readBefore);
+		flood(store);
+
+		expect(openAsks(store)).toEqual([]);
+	});
+
+	it("and one still waiting stays open through as many arrivals", () => {
+		const store = new ThreadWindowStore();
+		const open = rowOut();
+		store.applyOpen({ ...open, state: { ...open.state, openAsks: [] } });
+		store.follow(false, true);
+		store.applyLive(1, asked);
+
+		flood(store);
+
+		expect(openAsks(store)).toEqual([ASK]);
+	});
 });
 
 describe("an event that arrives while the server's answer is on its way", () => {
