@@ -104,14 +104,9 @@ Then(
 		const [lead] = text.split("<time>");
 		const line = page.getByTestId("reconnect-line");
 		await expect(line).toBeVisible({ timeout: 15_000 });
-		// The line also holds the phone's shorter reason, hidden at this width.
-		await expect(
-			line.getByText(
-				new RegExp(
-					`^${(lead ?? "").replace(/[.?]/g, "\\$&")}\\d\\d:\\d\\d\\.?$`,
-				),
-			),
-		).toBeVisible();
+		await expect(line).toHaveText(
+			new RegExp(`^${(lead ?? "").replace(/[.?]/g, "\\$&")}\\d\\d:\\d\\d\\.?$`),
+		);
 		// Over the page, just under its header: nothing below it is pushed down.
 		expect(Math.round((await box(line)).y)).toBe(52);
 		expect((await box(page.getByTestId("thread-page"))).y).toBe(
