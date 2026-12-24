@@ -10,8 +10,9 @@ import {
 	RouterProvider,
 } from "@tanstack/react-router";
 import { act } from "react";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { ThreadList } from "./ThreadList";
 
 const at = "2026-11-12T15:15:00.000Z";
@@ -81,12 +82,10 @@ it("a list kept to one thread's children names that thread, and its clear brings
 		[...container.querySelectorAll('[data-testid="thread-row"]')].map((r) =>
 			r.getAttribute("data-id"),
 		);
-	await act(() => vi.waitFor(() => expect(ids()).toEqual(["child"]), 4_000));
+	await waitForUi(() => expect(ids()).toEqual(["child"]));
 	expect(q("started-by-filter")?.textContent).toBe("Plan the week");
 	await act(async () => q("started-by-filter-clear")?.click());
-	await act(() =>
-		vi.waitFor(() => expect(ids().sort()).toEqual(["child", "other"]), 4_000),
-	);
+	await waitForUi(() => expect(ids().sort()).toEqual(["child", "other"]));
 	expect(router.state.location.search).toEqual({});
 	expect(q("started-by-filter")).toBeNull();
 	acknowledgeUnmocked();
