@@ -301,6 +301,10 @@ describe("hooks", () => {
 				15_000,
 			);
 			expect(made).toMatchObject({ setup: { status: "ok" } });
+			const pid = await readPid();
+			const before = beats();
+			await vi.waitFor(() => expect(beats()).toBeGreaterThan(before), 5_000);
+			expect(alive(pid)).toBe(true);
 		}, 30_000);
 	});
 });
