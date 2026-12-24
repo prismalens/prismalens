@@ -351,9 +351,8 @@ it("closes the setup text when a new request comes in", async () => {
 	await shows("app-connect-open");
 	await click(get("app-connect-open"));
 	await shows("app-setup");
-	expect(text("app-setup")).toContain(
-		"tool add prismalens\ntool sign-in prismalens",
-	);
+	expect(text("app-setup")).toContain("tool add prismalens");
+	expect(text("app-setup")).not.toContain("tool sign-in prismalens");
 	server.state.list = appList({ requests: [request()] });
 	await act(async () => {
 		await app.queryClient.invalidateQueries({
@@ -364,4 +363,66 @@ it("closes the setup text when a new request comes in", async () => {
 	expect(all("app-setup")).toEqual([]);
 	expect(find("apps-connecting")).toBeNull();
 	expect(() => button("Cancel")).toThrow('no button "Cancel"');
+});
+
+const copied = () =>
+	[...get("app-setup").querySelectorAll("span.font-mono")].map(
+		(s) => s.textContent,
+	);
+
+it.each([
+	[
+		"an add command of two lines",
+		"tool mcp add prismalens\ntool mcp login prismalens",
+		null,
+	],
+	[
+		"an add command that signs in itself, without the sign-in command again",
+		"tool add prismalens",
+		"tool sign-in prismalens",
+	],
+	["the address when the server has neither command", null, null],
+])("Connect an app shows %s", async (_, add, signIn) => {
+	const url = "http://localhost:6474/mcp";
+	await mount(
+		<ConnectedApps />,
+		api({ "toolClients.manage.setup": { url, add, signIn } }),
+	);
+	await shows("app-connect-open");
+	await click(get("app-connect-open"));
+	await shows("app-setup");
+	expect(copied()).toEqual([add ?? url]);
+});
+
+it.each([
+	[
+		"the sign-in command alone",
+		"tool add prismalens",
+		"tool sign-in prismalens",
+		"tool sign-in prismalens",
+	],
+	[
+		"the address when the server has neither command",
+		null,
+		null,
+		"http://localhost:6474/mcp",
+	],
+])("Connect again shows %s", async (_, add, signIn, shown) => {
+	await mount(
+		<ConnectedApps />,
+		api({
+			"toolClients.manage.list": appList({
+				clients: [client({ state: "off", offReason: "disconnected" })],
+			}),
+			"toolClients.manage.setup": {
+				url: "http://localhost:6474/mcp",
+				add,
+				signIn,
+			},
+		}),
+	);
+	await shows("app-connect-again");
+	await click(get("app-connect-again"));
+	await shows("app-setup");
+	expect(copied()).toEqual([shown]);
 });

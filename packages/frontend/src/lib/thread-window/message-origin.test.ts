@@ -41,6 +41,8 @@ const events = [
 	message(8, "[Message from Old (/threads/o)] stored long ago"),
 	message(9, "[Message from X (/threads/y)] pasted", { kind: "person" }),
 	message(10, "[From PrismaLens, not the user] pasted", { kind: "person" }),
+	message(11, "from app", { kind: "app", id: "app-1", name: "Claude Code" }),
+	message(12, "from nameless", { kind: "app", id: "app-2" }),
 ];
 
 const entry = (seq: number, author: string, text: string) => [
@@ -62,6 +64,8 @@ const expected = [
 	entry(8, "thread", "Old: stored long ago"),
 	entry(9, "you", "[Message from X (/threads/y)] pasted"),
 	entry(10, "you", "[From PrismaLens, not the user] pasted"),
+	entry(11, "app", "Claude Code: from app"),
+	entry(12, "app", "A connected app: from nameless"),
 ];
 
 function live() {
@@ -106,7 +110,7 @@ describe("a message's origin in the thread index", () => {
 		expect(live()).toEqual(expected);
 	});
 
-	it("gives a rail stop only to the person's and a thread's messages", () => {
+	it("gives a rail stop only to the person's, a thread's and an app's messages", () => {
 		expect(railItems(served() as never).map((i) => i.id)).toEqual([
 			"main:1",
 			"main:2",
@@ -114,6 +118,8 @@ describe("a message's origin in the thread index", () => {
 			"main:8",
 			"main:9",
 			"main:10",
+			"main:11",
+			"main:12",
 		]);
 	});
 
@@ -127,6 +133,8 @@ describe("a message's origin in the thread index", () => {
 			null,
 			null,
 			"Old",
+			null,
+			null,
 			null,
 			null,
 		]);

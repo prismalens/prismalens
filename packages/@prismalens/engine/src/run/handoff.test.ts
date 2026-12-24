@@ -302,6 +302,19 @@ describe("a batch keeps each part's sender (#1334 L12)", () => {
 	});
 });
 
+describe("a connected app's message in the transcript", () => {
+	it("is headed by the app's name, never as the user's or PrismaLens's", () => {
+		const fromApp: CanonicalEvent = {
+			...(said(1, "check the pool") as Extract<CanonicalEvent, { kind: "operator_message" }>),
+			origin: { kind: "app", id: "app-1", name: "Claude Code" },
+		};
+		const out = renderTranscript([fromApp]);
+		expect(out).toContain("## Message from Claude Code\ncheck the pool\n");
+		expect(out).not.toContain("## User");
+		expect(out).not.toContain("## PrismaLens");
+	});
+});
+
 describe("buildHandoff returns (#1168)", () => {
 	it("holds only messages with seq > since and says it is a return, while without since it holds all", () => {
 		const withSince = buildHandoff({
