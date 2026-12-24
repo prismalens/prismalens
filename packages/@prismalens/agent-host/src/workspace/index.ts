@@ -242,7 +242,8 @@ export async function isChanged(
 	if (!existsSync(join(dir, ".git"))) return readdirSync(dir).length > 0;
 	const admin = linkedGitDir(dir);
 	if (!existsSync(join(admin ?? join(dir, ".git"), "index")))
-		return changedBeforeIndex(dir, env);
+		// Taken up since the kill, a missing or empty file may be the turn's own edit.
+		return readSidecar(dir)?.ready || changedBeforeIndex(dir, env);
 	const out = await git(["status", "--porcelain", "--untracked-files=all"], {
 		cwd: dir,
 		env,

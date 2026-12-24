@@ -303,14 +303,14 @@ it("a git command killed with it leaves index.lock: the folder is taken up, the 
 	await startTurn(ws);
 	work(ws.cwd, "one");
 	const lock = git(ws.cwd, "rev-parse", "--path-format=absolute", "--git-path", "index.lock");
-	writeFileSync(lock, "");
+	writeFileSync(lock, "half an index");
 	setReady(ws.cwd, undefined);
 	kill();
 
 	await startTurn(ws);
 
 	expect(seen(ws.cwd)).toEqual(AFTER_ONE);
-	expect(existsSync(lock)).toBe(true);
+	expect(readFileSync(lock, "utf8")).toBe("half an index");
 	expect(facts(ws.cwd).ready).toBe(true);
 });
 
