@@ -6,12 +6,12 @@ import type {
 	Artifact,
 	AskTime,
 	CanonicalEvent,
+	MessageCause,
 	MessageOrigin,
 	OutcomeVerdict,
 	PendingAsk,
 	Quote,
 	ReferenceRef,
-	ResumeCause,
 	RunCredential,
 	SessionOpening,
 	StreamToolResult,
@@ -604,7 +604,7 @@ export type TranscriptItem =
 			/** With `restart`: the end line above says the stop, so this row says only when it resumed. */
 			stopSaid?: boolean;
 			/** PrismaLens wrote it to resume (a limit's reset, a wake); never labelled "You" (#1193). */
-			system?: ResumeCause;
+			system?: MessageCause;
 			/** With `restart`: what was unusual about the session it resumed in, in words (#1166). */
 			session?: string;
 			/** The code a reopened session continued at. */
@@ -2139,7 +2139,10 @@ export function runStepText(
 		return { text: `no step for ${formatElapsed(age)}`, stale: true };
 	}
 	if (last.kind === "operator_message" && last.delivered) {
-		return { text: "reading your message", stale: false };
+		return {
+			text: systemWritten(last) ? "thinking" : "reading your message",
+			stale: false,
+		};
 	}
 	if (last.kind === "agent_step" && last.toolCalls.length > 0) {
 		const name = last.toolCalls[last.toolCalls.length - 1]?.name ?? "";

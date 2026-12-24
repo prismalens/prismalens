@@ -221,13 +221,15 @@ export function deliveryEnvelope(
 	};
 }
 
-/** Resume causes whose message PrismaLens wrote; a `compact` resume carries the user's own words. */
+/** Causes whose message PrismaLens wrote; a `compact` resume carries the user's own words. */
 const SYSTEM_CAUSES = new Set([
 	"limit",
 	"retry",
 	"idle_compact",
 	"wake",
 	"skip",
+	"action_refused",
+	"subagents_done",
 ]);
 
 /** PrismaLens wrote this message (a restart, a limit's resume, a wake), so it is never the user's (#1193). */

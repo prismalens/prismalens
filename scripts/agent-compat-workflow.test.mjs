@@ -48,9 +48,13 @@ test("the probe job probes pins and product installs of every agent, read-only",
 	assert.deepEqual(probe.permissions, { contents: "read" });
 });
 
-test("the report job waits on probe and bump, and applies both kinds of evidence", () => {
+test("the report job waits on every job it reports, and applies both kinds of evidence", () => {
 	const { report } = watch.jobs;
-	assert.deepEqual([report.needs].flat().sort(), ["bump", "probe"]);
+	assert.deepEqual([report.needs].flat().sort(), [
+		"bump",
+		"opencode-levels",
+		"probe",
+	]);
 	const applying = steps(report).find((step) =>
 		/node \S*scripts\/agent-compat\.mjs apply/.test(step.run ?? ""),
 	);
@@ -89,7 +93,26 @@ test("a dry run neither pushes the manifest nor files issues", () => {
 		filing.map((step) => step.if),
 		[
 			`\${{ !inputs.dry-run && (github.event_name == 'workflow_run' || inputs.file-issues) }}`,
+			`\${{ !inputs.dry-run && (github.event_name == 'workflow_run' || inputs.file-issues) }}`,
 		],
+	);
+});
+
+test("OpenCode 2.x runs every level on its oldest supported and its newest release, and a failure is filed", () => {
+	const levels = watch.jobs["opencode-levels"];
+	assert.deepEqual(levels.strategy.matrix.release, ["tags/v2.6.7", "latest"]);
+	assert.match(
+		runs(levels),
+		/scripts\/opencode-levels\.ts "\$RUNNER_TEMP\/opencode\/opencode"$/m,
+	);
+	assert.match(runs(levels), /sha256sum -c -/);
+	assert.deepEqual(levels.permissions, { contents: "read" });
+	const filed = steps(watch.jobs.report).find(
+		(step) => step.with?.title === "OpenCode 2.x permission levels failing",
+	);
+	assert.equal(
+		filed?.with.ok,
+		`\${{ needs.opencode-levels.result == 'success' }}`,
 	);
 });
 

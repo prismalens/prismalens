@@ -899,3 +899,24 @@ describe("the spine's PrismaLens calls (#1020)", () => {
 		expect(rows.every((r) => r.node === "failed" && r.failed)).toBe(true);
 	});
 });
+
+describe("the live status after a message PrismaLens wrote", () => {
+	it.each(["action_refused", "subagents_done"])(
+		"reads thinking, not reading your message, with a %s note newest",
+		(cause) => {
+			const note = {
+				kind: "operator_message",
+				...base(2),
+				text: "[PrismaLens] Go on.",
+				mode: "queue",
+				delivered: true,
+				origin: { kind: "system" },
+				via: { harness: "opencode", model: null, accessLevel: "supervised", cause },
+			} as CanonicalEvent;
+			expect(runStepText([step(1, "Looking."), note], T0 + 3000)).toEqual({
+				text: "thinking",
+				stale: false,
+			});
+		},
+	);
+});

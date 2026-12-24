@@ -15,7 +15,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AgentHostError } from "./errors.js";
 import {
@@ -862,4 +862,175 @@ describe("planLaunch isolation (#1180 R1, §3.4)", () => {
 			).toEqual(homes);
 		},
 	);
+});
+
+describe("planLaunch for OpenCode 2.x, which holds the level through its config", () => {
+	const ACTION = "experimental.tool.auto";
+	const statement = (action: string, resource: string, effect: string) => ({
+		action,
+		resource,
+		effect,
+	});
+	const ours = (gateway?: string) => [
+		statement(ACTION, "*", "deny"),
+		statement(ACTION, "question:*", "allow"),
+		statement(ACTION, "todowrite:*", "allow"),
+		statement(ACTION, "subagent:*", "allow"),
+		statement(ACTION, "skill:*", "allow"),
+		...(gateway ? [statement(ACTION, `${gateway}_*`, "allow")] : []),
+		statement("experimental.permission.save", "*", "deny"),
+	];
+	const LEVELS = ["supervised", "auto-edits", "auto"] as const;
+	const WATCHER = ["OPENCODE_DISABLE_FILEWATCHER", "OPENCODE_FILEWATCHER_DISABLE"] as const;
+
+	const temp = () => {
+		const dir = mkdtempSync(join(tmpdir(), "ah-oc2-"));
+		dirs.push(dir);
+		return dir;
+	};
+	const oc = (version: string | null, over: Partial<PlanLaunchInput> = {}) => {
+		const runDir = temp();
+		const planned = plan({
+			agent: "opencode",
+			level: "supervised",
+			launch: { command: "opencode" },
+			runDir,
+			agentVersion: version,
+			permissionServer: { port: 41234, password: "pw-1" },
+			...over,
+		});
+		return { planned, level: join(runDir, "config", "opencode-level.json") };
+	};
+	const written = (p: { planned: { files: Record<string, string> }; level: string }) =>
+		JSON.parse(p.planned.files[p.level] ?? "null") as Record<string, unknown>;
+
+	it.each(["1.19.6", null, "not-a-version"])(
+		"keeps the 1.x route for version %s: its server, session rules and password, and no level file or start check",
+		(version) => {
+			const { planned, level } = oc(version);
+			expect(planned.args).toEqual(["acp", "--hostname", "127.0.0.1", "--port", "41234"]);
+			expect(planned.sessionRules?.rules).toEqual(opencodeSessionRules("supervised", {}));
+			expect(planned.env.OPENCODE_SERVER_PASSWORD).toBe("pw-1");
+			expect(planned.refusalEndsTurn).toBeUndefined();
+			expect(planned.startCheck).toBeUndefined();
+			expect(planned.files[level]).toBeUndefined();
+			expect(planned.env.OPENCODE_CONFIG).toBeUndefined();
+		},
+	);
+
+	it.each(["2.0.0-beta.1", "2.6.7"])(
+		"on %s passes no server args, sets no session rules or server password, and marks that a refusal ends the turn",
+		(version) => {
+			const { planned } = oc(version);
+			expect(planned.args).toEqual(["acp"]);
+			expect(planned.sessionRules).toBeUndefined();
+			expect(planned.env.OPENCODE_SERVER_PASSWORD).toBeUndefined();
+			expect(planned.refusalEndsTurn).toBe(true);
+		},
+	);
+
+	it.each(LEVELS)(
+		"at %s writes the level file, points OPENCODE_CONFIG at it and asks for the start check",
+		(access) => {
+			const p = oc("2.6.7", { level: access });
+			expect(p.planned.env.OPENCODE_CONFIG).toBe(p.level);
+			expect(written(p).policies).toEqual(ours());
+			expect(p.planned.startCheck).toStrictEqual({
+				args: ["serve", "--stdio", "--port", "0"],
+				file: p.level,
+				policies: ours(),
+				action: ACTION,
+			});
+		},
+	);
+
+	it("allows the gateway's tools by its name with other characters as _", () => {
+		const p = oc("2.6.7", {
+			gateway: { url: "http://127.0.0.1:1/mcp", token: "t", name: "prisma.lens a-b_9" },
+		});
+		expect(written(p).policies).toEqual(ours("prisma_lens_a-b_9"));
+		expect(p.planned.startCheck?.policies).toEqual(ours("prisma_lens_a-b_9"));
+	});
+
+	it.each(LEVELS)("at %s turns the file watcher off over the person's own values", (access) => {
+		const { planned } = oc("2.6.7", {
+			level: access,
+			stored: { OPENCODE_DISABLE_FILEWATCHER: "0", OPENCODE_FILEWATCHER_DISABLE: "false" },
+		});
+		expect(WATCHER.map((k) => planned.env[k])).toEqual(["1", "1"]);
+	});
+
+	const PERSON = `// my OpenCode settings
+{
+	/* a model */
+	"model": "a/b",
+	"provider": { "x": { "options": { "baseURL": "https://example.com/v1", "apiKey": "{file:keys/x}" } } },
+	"instructions": ["before {file:./a.md} after", "{file:~/notes.md}", "{file:ABSOLUTE}"],
+	"plugin": ["./p.js", "../q.js", "some-package"],
+	"plugins": ["./r.js"],
+	"policies": [{ "action": "experimental.tool.auto", "resource": "read:*", "effect": "deny" },],
+}
+`;
+	const personFile = () => {
+		const dir = join(temp(), "own");
+		mkdirSync(dir);
+		const file = join(dir, "mine.jsonc");
+		const absolute = join(dir, "abs.txt").replaceAll("\\", "/");
+		writeFileSync(file, PERSON.replace("ABSOLUTE", absolute));
+		return { dir, file, absolute };
+	};
+
+	it("copies the person's OPENCODE_CONFIG, comments and trailing commas and all, its policies first, its relative references absolute", () => {
+		const { dir, file, absolute } = personFile();
+		const at = (path: string) => resolve(dir, path).replaceAll("\\", "/");
+		const p = oc("2.6.7", { stored: { OPENCODE_CONFIG: file } });
+		expect(p.planned.env.OPENCODE_CONFIG).toBe(p.level);
+		expect(written(p)).toEqual({
+			model: "a/b",
+			provider: {
+				x: { options: { baseURL: "https://example.com/v1", apiKey: `{file:${at("keys/x")}}` } },
+			},
+			instructions: [
+				`before {file:${at("a.md")}} after`,
+				"{file:~/notes.md}",
+				`{file:${absolute}}`,
+			],
+			plugin: [at("p.js"), at("../q.js"), "some-package"],
+			plugins: [at("r.js")],
+			policies: [statement(ACTION, "read:*", "deny"), ...ours()],
+		});
+		expect(p.planned.startCheck?.policies).toEqual(ours());
+	});
+
+	it.each([
+		["does not exist", (file: string) => rmSync(file, { force: true })],
+		["cannot be read", (file: string) => { rmSync(file); mkdirSync(file); }],
+		["holds an array", (file: string) => writeFileSync(file, "[]")],
+		["holds a string", (file: string) => writeFileSync(file, '"x"')],
+		["is not JSON", (file: string) => writeFileSync(file, "{ model: x")],
+	])("refuses with bad-config-env, naming the file, when the person's OPENCODE_CONFIG %s", (_case, spoil) => {
+		const { file } = personFile();
+		spoil(file);
+		expect(() => oc("2.6.7", { stored: { OPENCODE_CONFIG: file } })).toThrow(
+			expect.objectContaining({ code: "bad-config-env", message: expect.stringContaining(file) }),
+		);
+	});
+
+	it("at Full access writes no level file, leaves the person's OPENCODE_CONFIG and watcher values alone, and allows everything inline", () => {
+		const { file } = personFile();
+		const p = oc("2.6.7", {
+			level: "full-access",
+			stored: { OPENCODE_CONFIG: file, OPENCODE_DISABLE_FILEWATCHER: "0" },
+		});
+		expect(p.planned.files[p.level]).toBeUndefined();
+		expect(p.planned.env.OPENCODE_CONFIG).toBe(file);
+		expect(p.planned.env.OPENCODE_DISABLE_FILEWATCHER).toBe("0");
+		expect(p.planned.env.OPENCODE_FILEWATCHER_DISABLE).toBeUndefined();
+		expect(p.planned.startCheck).toBeUndefined();
+		expect(p.planned.args).toEqual(["acp"]);
+		expect(p.planned.sessionRules).toBeUndefined();
+		expect(JSON.parse(p.planned.env.OPENCODE_CONFIG_CONTENT as string).permissions).toEqual([
+			{ action: "*", resource: "*", effect: "allow" },
+		]);
+	});
 });

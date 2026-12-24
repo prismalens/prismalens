@@ -388,6 +388,25 @@ export function levelVerdict(
 	}
 }
 
+/** The kinds of call an agent never makes below Full access without an ask or the level's leave. */
+const ACTS = new Set(["execute", "edit", "delete", "move", "fetch"]);
+
+/**
+ * True when a call that ran with no ask is one the level would have asked about: not a read, not
+ * what the level lets through, and not an operation a person allowed always.
+ */
+export function neededAsk(
+	state: LevelState,
+	call: NonNullable<PermissionRequest["toolCall"]>,
+	remembered?: readonly RememberedAsk[],
+): boolean {
+	return (
+		ACTS.has(call.kind ?? "") &&
+		!isRemembered({ options: [], toolCall: call }, remembered) &&
+		levelVerdict(state, call).verdict !== "allow"
+	);
+}
+
 /**
  * How the run answers an ask, in this order (#673 w21 ruling 2026-10-10): a request to
  * switch mode is refused at every level; PrismaLens's own read-only tools on the confirmed
