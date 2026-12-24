@@ -648,3 +648,82 @@ describe("homePaths().agentBin is <home>/agents/bin/<component>[/<version>]", ()
 		expect(dev.agentBin("codex")).toBe(`${dev.home}/agents/bin/codex`);
 	});
 });
+
+describe("homePaths on a home an installed app made", () => {
+	const user = join(scratch, "installed-user");
+	const madeBy = (home: string, createdBy: string) => {
+		mkdirSync(home, { recursive: true });
+		writeFileSync(
+			join(home, "home.json"),
+			JSON.stringify({
+				format: 1,
+				instanceId: "01234567-89ab-4cde-8fab-0123456789ab",
+				port: 6473,
+				createdBy,
+				createdAt: "2026-01-01T00:00:00.000Z",
+			}),
+		);
+		return home;
+	};
+	const resolveFrom = (
+		home: string,
+		checkout: string | null,
+		env: NodeJS.ProcessEnv = {},
+	) =>
+		config.homePaths(
+			{
+				PRISMALENS_HOME: home,
+				PRISMALENS_INSTALL_DIR: join(scratch, "installed-root"),
+				...env,
+			},
+			process.platform,
+			{ homedir: user, checkout },
+		).home;
+
+	it("refuses it from a source checkout as an installed home", () => {
+		const home = madeBy(join(scratch, "released"), "0.6.2");
+		let caught: unknown;
+		try {
+			resolveFrom(home, REPO_ROOT);
+		} catch (error) {
+			caught = error;
+		}
+		expect(caught).toMatchObject({
+			name: "HomeRefusedError",
+			kind: "installed",
+			home,
+			message: config.installedHomeMessage(home, "0.6.2"),
+		});
+	});
+
+	it("opens it from an installed build", () => {
+		const home = madeBy(join(scratch, "released-packed"), "0.6.2");
+		expect(resolveFrom(home, null)).toBe(home);
+	});
+
+	it("opens it from a source checkout when PRISMALENS_OPEN_INSTALLED_HOME is its path", () => {
+		const home = madeBy(join(scratch, "released-on-purpose"), "0.6.2");
+		const env = { PRISMALENS_OPEN_INSTALLED_HOME: home };
+		expect(resolveFrom(home, REPO_ROOT, env)).toBe(home);
+	});
+
+	it("opens it from a source checkout inside the harness run root", () => {
+		const home = madeBy(join(scratch, "released-in-tests"), "0.6.2");
+		const env = { PRISMALENS_TEST_ROOT: scratch };
+		expect(resolveFrom(home, REPO_ROOT, env)).toBe(home);
+	});
+
+	it.each([
+		["a marked source run", "0.6.2+source"],
+		["the API before source runs were marked", "0.0.1"],
+		["db:init before source runs were marked", "unknown"],
+	])("opens a home made by %s", (_maker, createdBy) => {
+		const home = madeBy(join(scratch, `source-${createdBy}`), createdBy);
+		expect(resolveFrom(home, REPO_ROOT)).toBe(home);
+	});
+
+	it("opens a dev home whose marker carries a release version", () => {
+		const home = madeBy(config.devHome(user, REPO_ROOT), "0.6.2");
+		expect(resolveFrom(home, REPO_ROOT)).toBe(home);
+	});
+});

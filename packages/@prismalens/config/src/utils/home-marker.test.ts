@@ -40,7 +40,7 @@ it("creates and reads a marker as the only entry in a fresh home", () => {
 			/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
 		),
 		port: 6473,
-		createdBy: "unknown",
+		createdBy: "unknown+source",
 		createdAt: expect.any(String),
 	});
 	expect(new Date(marker.createdAt).toISOString()).toBe(marker.createdAt);
