@@ -111,6 +111,8 @@ export const opencode = {
 	},
 	// Only its saved logins move: XDG_CONFIG_HOME and OPENCODE_CONFIG* stay the user's (#791, #817).
 	instanceHome: "dataDir",
+	// A relocated data home is where OpenCode keeps a `/connect` login.
+	loginEnvKeys: ["XDG_DATA_HOME", "OPENCODE_DB"],
 	instanceCredentials: {
 		unset: ["OPENCODE_AUTH_CONTENT", "OPENCODE_DB", ...PROVIDER_KEYS],
 		dirs: { XDG_DATA_HOME: "data" },

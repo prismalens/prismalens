@@ -1394,3 +1394,113 @@ describe("deriveTranscript: a quiet session and what the agent got (#1166)", () 
 		expect(switched.find((i) => i.kind === "divider")?.text).toBe("Switched from sonnet to opus");
 	});
 });
+
+describe("deriveTranscript: a follow-up PrismaLens tries again", () => {
+	const at = (seq: number) => ({
+		runId: RUN_ID,
+		branchId: "run",
+		path: [],
+		seq,
+		label: null,
+		ts: `2026-08-22T00:00:${String(seq).padStart(2, "0")}Z`,
+	});
+	const said = (seq: number, text: string, delivered: boolean) =>
+		({
+			kind: "operator_message",
+			...at(seq),
+			text,
+			mode: "queue",
+			delivered,
+			origin: { kind: "person" },
+		}) as CanonicalEvent;
+	const failed = (seq: number, message: string) =>
+		({ kind: "error", ...at(seq), message }) as CanonicalEvent;
+	const answered = (seq: number) => [
+		agentStep("run", seq, "Done."),
+		{ kind: "branch_done", ...at(seq + 1), reason: "submitted", summary: null } as CanonicalEvent,
+	];
+	/** A turn that was answered, before the follow-up under test. */
+	const earlier = [said(1, "hello", true), ...answered(2)];
+
+	/** The message rows and error lines after the earlier turn, in order. */
+	const shown = (events: CanonicalEvent[]) =>
+		deriveTranscript([...earlier, ...events], {
+			run: { status: "failed", live: false, error: null },
+		})
+			.flatMap((i) =>
+				i.kind === "operator"
+					? [[i.text, i.state]]
+					: i.kind === "end" && /exit \d/.test(i.text)
+						? [["error", /exit \d/.exec(i.text)?.[0]]]
+						: [],
+			)
+			.slice(1);
+
+	it("shows one not-delivered row at the last of four attempts, and every error line", () => {
+		const attempts = [1, 2, 3, 4].flatMap((n) => [
+			said(n * 2 + 2, "go", false),
+			failed(n * 2 + 3, `exit ${n}`),
+		]);
+		expect(shown(attempts)).toEqual([
+			["error", "exit 1"],
+			["error", "exit 2"],
+			["error", "exit 3"],
+			["go", "not_delivered"],
+			["error", "exit 4"],
+		]);
+	});
+
+	it("shows one answered row once a later attempt is delivered and answered", () => {
+		expect(
+			shown([
+				said(4, "go", false),
+				failed(5, "exit 1"),
+				said(6, "go", false),
+				failed(7, "exit 2"),
+				said(8, "go", true),
+				...answered(9),
+			]),
+		).toEqual([
+			["error", "exit 1"],
+			["error", "exit 2"],
+			["go", "answered"],
+		]);
+	});
+
+	it("keeps two undelivered messages that say different things", () => {
+		expect(
+			shown([
+				said(4, "go", false),
+				failed(5, "exit 1"),
+				said(6, "stop", false),
+				failed(7, "exit 2"),
+			]),
+		).toEqual([
+			["go", "not_delivered"],
+			["error", "exit 1"],
+			["stop", "not_delivered"],
+			["error", "exit 2"],
+		]);
+	});
+
+	it.each([
+		["delivered", true],
+		["not delivered", false],
+	])("keeps both rows when the first was delivered and the same text is then %s", (_case, second) => {
+		expect(
+			shown([said(4, "go", true), ...answered(5), said(7, "go", second)]),
+		).toEqual([
+			["go", "answered"],
+			["go", second ? "delivered" : "not_delivered"],
+		]);
+	});
+
+	it("still shows a first message that failed to start and was sent again once, as started", () => {
+		const events = [said(1, "go", false), failed(2, "exit 1"), said(3, "go", true)];
+		expect(
+			deriveTranscript(events).flatMap((i) =>
+				i.kind === "operator" ? [[i.text, i.state]] : [],
+			),
+		).toEqual([["go", "started"]]);
+	});
+});
