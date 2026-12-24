@@ -228,6 +228,7 @@ describe("the bar", () => {
 		});
 		await press(q("needs-bar-next"));
 		await until(() => expect(q("row-ask-card")).not.toBeNull());
+		await armed();
 		await act(async () => {
 			document.activeElement?.dispatchEvent(
 				new KeyboardEvent("keydown", { key: "y", bubbles: true }),
@@ -302,6 +303,9 @@ const key = (k: string, el: Element | null = document.activeElement) =>
 	act(async () => {
 		el?.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
 	});
+
+/** Past the moment in which a card that just appeared takes no press or key. */
+const armed = () => act(async () => new Promise((r) => setTimeout(r, 450)));
 
 describe("how a row reads", () => {
 	it("is bold when it needs you, strong when unread, quieter while working and dim, mark too, once read; its time is the wait, the run or the reset", async () => {
@@ -445,6 +449,7 @@ describe("a row's ask card", () => {
 		expect(q("row-ask-count")?.textContent).toBe("1 of 2");
 		expect(says).toContain("4m");
 		expect(says).toContain("Restart the pods");
+		await armed();
 		await key("y", link);
 		expect(answer.mock.calls[0]?.[0]).toMatchObject({
 			id: "a",
@@ -464,6 +469,49 @@ describe("a row's ask card", () => {
 		q("row-ask-approve")?.click();
 		expect(answer).toHaveBeenCalledTimes(1);
 		env.IS_REACT_ACT_ENVIRONMENT = true;
+	});
+
+	const point = (el: Element | null) =>
+		act(async () => {
+			el?.dispatchEvent(
+				new PointerEvent("pointerover", {
+					bubbles: true,
+					pointerType: "mouse",
+					relatedTarget: document.body,
+				}),
+			);
+		});
+
+	it("opened by the pointer, ignores a Y typed as it appears, and answers one typed after", async () => {
+		await draw({ model: listOf(a), asks: asksFor("a") });
+		await point(document.querySelector('a[data-id="a"]'));
+		await vi.waitFor(() => expect(q("row-ask-card")).not.toBeNull(), {
+			timeout: 3000,
+			interval: 10,
+		});
+		await key("y", document.body);
+		expect(answer).not.toHaveBeenCalled();
+		await armed();
+		await key("y", document.body);
+		expect(answer).toHaveBeenCalledTimes(1);
+		expect(answer.mock.calls[0]?.[0]).toMatchObject({
+			id: "a",
+			answer: { decision: "approve" },
+		});
+	});
+
+	it("never answers from a key held down since before the card opened", async () => {
+		await draw({ model: listOf(a), asks: asksFor("a") });
+		const link = document.querySelector('a[data-id="a"]');
+		await key("y", link);
+		await until(() => expect(q("row-ask-card")).not.toBeNull());
+		await armed();
+		await act(async () => {
+			link?.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "y", bubbles: true, repeat: true }),
+			);
+		});
+		expect(answer).not.toHaveBeenCalled();
 	});
 
 	const question = (multiSelect: boolean) =>
@@ -492,6 +540,7 @@ describe("a row's ask card", () => {
 		const link = () => document.querySelector('a[data-id="a"]');
 		await key(" ", link());
 		await until(() => expect(q("row-ask-option")).not.toBeNull());
+		await armed();
 		await key("2", link());
 		expect(answer.mock.calls[0]?.[0].answer).toEqual({
 			kind: "question",
@@ -504,6 +553,7 @@ describe("a row's ask card", () => {
 		const link = () => document.querySelector('a[data-id="a"]');
 		await key(" ", link());
 		await until(() => expect(q("row-ask-option")).not.toBeNull());
+		await armed();
 		await key("1", link());
 		await key("2", link());
 		expect(answer).not.toHaveBeenCalled();
