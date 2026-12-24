@@ -139,6 +139,8 @@ export interface AgentDescriptor {
 		/** The env var holding the server's password; the user name is `username`. */
 		passwordEnv: string;
 		username: string;
+		/** Its names, in a retry it waits out, for an account's own limit rather than a passing refusal. */
+		limitReasons: readonly string[];
 	};
 	/**
 	 * From `fromMajor` a level is held by asks instead: below Full access every tool asks, by a config

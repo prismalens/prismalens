@@ -360,6 +360,8 @@ export interface LaunchPlan {
 		username: string;
 		password: string;
 		rules: SessionRule[];
+		/** The row's names for an account's own limit. */
+		limitReasons: readonly string[];
 	};
 	/** A refused ask ends the agent's turn as `cancelled`. */
 	refusalEndsTurn?: true;
@@ -763,6 +765,7 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 						rules: level.sessionRules(
 							input.gateway ? { gateway: input.gateway.name } : {},
 						),
+						limitReasons: server.row.limitReasons,
 					},
 				}
 			: {}),

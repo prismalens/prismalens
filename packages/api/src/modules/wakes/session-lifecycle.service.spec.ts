@@ -223,6 +223,9 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 		setting: {
 			findUnique: vi.fn(async () => null),
 		},
+		investigationEvent: {
+			findFirst: vi.fn(async () => null),
+		},
 		job: {
 			findUnique: vi.fn(async () => null),
 		},
@@ -740,4 +743,35 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 		expect(gaveUpEvents).toHaveLength(0);
 	});
 
+
+	describe("recordLimit's reset from the agent's own wait", () => {
+		const limited = async (failure: Record<string, unknown>) => {
+			const h = harness();
+			h.seedThread("t1", { status: "failed", harness: "opencode" });
+			const row = await h.svc.thread("t1");
+			if (!row) throw new Error("no thread");
+			await h.svc.recordLimit(row, "Free usage exceeded", { mode: "usage_limit", ...failure });
+			const [wake] = [...h.wakes.values()];
+			return { h, resetsAt: h.investigations.get("t1")?.limitResetsAt ?? null, wake };
+		};
+
+		it("takes the time the agent gave, not its wait counted again from when the turn settled", async () => {
+			const { h, resetsAt, wake } = await limited({ retryAfterSeconds: 4363, retryAt: "2026-11-11T13:12:33.000Z" });
+			expect(h.now.toISOString()).toBe("2026-11-11T12:00:00.000Z");
+			expect(resetsAt?.toISOString()).toBe("2026-11-11T13:12:33.000Z");
+			expect(wake?.at.toISOString()).toBe("2026-11-11T13:14:33.000Z");
+		});
+
+		it("counts a wait that came without a time from now", async () => {
+			const { h, resetsAt } = await limited({ retryAfterSeconds: 4363 });
+			expect(resetsAt?.getTime()).toBe(h.now.getTime() + 4_363_000);
+		});
+
+		it.each([1e18, 400 * 24 * 60 * 60])("tries again in 30 minutes, with no reset, on a wait of %s seconds", async (retryAfterSeconds) => {
+			const { h, resetsAt, wake } = await limited({ retryAfterSeconds });
+			expect(resetsAt).toBeNull();
+			expect(wake).toMatchObject({ kind: "limit", attempts: 1, at: new Date(h.now.getTime() + 30 * 60_000) });
+			expect(JSON.parse(wake?.payload ?? "{}")).toMatchObject({ noTime: true });
+		});
+	});
 });
