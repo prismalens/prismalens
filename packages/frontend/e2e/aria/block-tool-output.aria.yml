@@ -1,5 +1,4 @@
 - text: Tool input and output
 - button "Ran kubectl get pods" [expanded]
 - text: NAME READY STATUS checkout-api-7d9f 1/1 Running
-- button "Wrap lines"
 - button "Copy output"

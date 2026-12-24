@@ -1,4 +1,4 @@
 - text: "The read failed: Retry"
 - list:
   - listitem:
-    - 'button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+, \d+ steps PrismaLens: watched 1 PR Couldn''t load\. Retry/'
+    - 'button /Worked for [\d,.]+[bkmBKM]+ \d+[hmsp]+ · edited list\.ts PrismaLens: watched 1 PR Couldn''t load\. Retry/'

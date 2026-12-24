@@ -21,7 +21,9 @@
     - listitem:
       - paragraph: Looking for the index in the schema.
     - listitem:
-      - button "Ran 1 command"
+      - list:
+        - listitem:
+          - button "Ran rg -n orders_idx db/"
     - listitem:
       - paragraph: It is defined in db/schema.sql but missing on the primary.
     - listitem:
@@ -36,7 +38,9 @@
     - listitem:
       - paragraph: Looking for the index in the schema.
     - listitem:
-      - button "Ran 1 command"
+      - list:
+        - listitem:
+          - button "Ran rg -n orders_idx db/"
     - listitem:
       - paragraph: It is defined in db/schema.sql but missing on the primary.
     - listitem:

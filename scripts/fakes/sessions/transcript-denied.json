@@ -1,0 +1,55 @@
+{
+	"description": "A scripted turn for the transcript journeys (e2e/journeys/transcript.spec.ts).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Two edits.\n\n"
+			},
+			{
+				"tool": {
+					"id": "d1",
+					"title": "Edit src/kept.py",
+					"kind": "edit",
+					"rawInput": {
+						"file_path": "src/kept.py",
+						"old_string": "a = 1",
+						"new_string": "a = 2"
+					},
+					"output": "Updated."
+				}
+			},
+			{
+				"say": "And one that needs you.\n\n"
+			},
+			{
+				"tool": {
+					"id": "d2",
+					"title": "Edit src/refused.py",
+					"kind": "edit",
+					"rawInput": {
+						"file_path": "src/refused.py",
+						"old_string": "b = 1",
+						"new_string": "b = 2"
+					},
+					"ask": true,
+					"output": "Updated."
+				}
+			},
+			{
+				"delayMs": 700
+			},
+			{
+				"say": "That is all."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Noted: {{prompt}}."
+		}
+	]
+}

@@ -21,6 +21,7 @@ import {
 	parseEventKey,
 	preview,
 } from "./thread-window-values.js";
+import { DID_NAME_CHARS, DID_NAMES } from "./turn-work-values.js";
 
 /** The key a stored row carries, from its columns. */
 export function rowKey(branchId: string, seq: number): string {
@@ -209,6 +210,22 @@ export const FoldedTurnSchema = /* @__PURE__ */ lazySchema(() =>
 		hidden: z.number().int().nonnegative(),
 		/** PrismaLens tools the turn called, counted apart from its own work (#1101 cat 9.1). */
 		pl: z.array(z.string()).optional(),
+		/** What its other calls did (`turnDid`); absent when they did nothing countable. */
+		did: z
+			.object({
+				names: z
+					.array(z.string().max(DID_NAME_CHARS))
+					.max(DID_NAMES)
+					.optional(),
+				agents: z.number().int().nonnegative(),
+				edited: z.number().int().nonnegative(),
+				ran: z.number().int().nonnegative(),
+				read: z.number().int().nonnegative(),
+				searched: z.number().int().nonnegative(),
+				used: z.number().int().nonnegative(),
+				fixed: z.number().int().positive().optional(),
+			})
+			.optional(),
 	}),
 );
 export type FoldedTurn = z.infer<typeof FoldedTurnSchema>;

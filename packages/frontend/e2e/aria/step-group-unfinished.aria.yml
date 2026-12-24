@@ -2,4 +2,6 @@
 - log:
   - list:
     - listitem:
-      - button "Ran 2 commands, 1 not finished"
+      - list:
+        - listitem:
+          - button "Ran 2 commands, 1 not finished"

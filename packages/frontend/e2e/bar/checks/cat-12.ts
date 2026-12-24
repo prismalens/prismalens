@@ -174,8 +174,10 @@ export default defineChecks([
 			const newPill = page.getByTestId("transcript-new");
 			await expect(newPill).toBeVisible({ timeout: 30_000 });
 			const pillText = (await newPill.textContent()) ?? "";
-			if (!pillText.includes("1 new")) {
-				fails.push(`new messages pill reads "${pillText}", expected "1 new"`);
+			if (!pillText.includes("New messages")) {
+				fails.push(
+					`new messages pill reads "${pillText}", expected "New messages"`,
+				);
 			}
 
 			return verdict(
