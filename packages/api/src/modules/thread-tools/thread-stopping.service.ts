@@ -319,6 +319,9 @@ export class ThreadStopping {
 		ctx: Pick<ToolContext, "approved" | "unasked">,
 	): Promise<string | Failure | null> {
 		if (!mine && ctx.unasked) return "you did not start it";
+		// First, so an app that may only look is told that, whoever started the thread.
+		const refused = await caller.check("stop", targetOf(row), row.id);
+		if (refused) return refused;
 		if (
 			!mine &&
 			caller.audience === "outside" &&
@@ -327,7 +330,7 @@ export class ThreadStopping {
 			await caller.noteDenied?.("above_level", row.id);
 			return "you did not start it, so only the user can stop it, at its link";
 		}
-		return caller.check("stop", targetOf(row), row.id);
+		return null;
 	}
 
 	/** The threads still running after a short wait for their turns to end. */
