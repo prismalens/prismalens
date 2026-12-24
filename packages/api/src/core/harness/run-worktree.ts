@@ -477,7 +477,7 @@ export async function releaseWorktreesIn(
 	if (isWorkspace(dir)) kept = !(await releaseWorktree(dir, onlyLock, unasked));
 	// Never followed: deleting through a link would take the target's checkouts.
 	else if (lstatSync(dir).isSymbolicLink()) kept = true;
-	else if (isPlainClone(dir)) kept = await keptClone(dir);
+	else if (isPlainClone(dir)) kept = mustStay(dir) || (await keptClone(dir));
 	else {
 		const all = checkoutsIn(dir);
 		const own = all.filter(isWorkspace);
@@ -509,17 +509,40 @@ function checkoutsIn(dir: string, depth = 0): string[] {
 }
 
 /** Something in a thread's folder that deleting the folder must not take: any file but PrismaLens's own. */
-export function holdsWork(dir: string, depth = 0): boolean {
+function holdsWork(dir: string, depth = 0): boolean {
 	if (depth > NESTED_MAX) return true;
 	return readdirSync(dir, { withFileTypes: true }).some((entry) => {
 		const child = join(dir, entry.name);
 		if (mustStay(child)) return true;
-		if (!entry.isDirectory())
-			return !/\.workspace\.json(\.tmp)?$/.test(entry.name);
+		if (!entry.isDirectory()) return !isOwnSidecar(child);
 		if (depth === 0 && entry.name === dirname(HANDOFF_TRANSCRIPT_PATH))
 			return !isOwnHandoff(child);
 		return holdsWork(child, depth + 1);
 	});
+}
+
+/** `holdsWork`, where a folder that cannot be read may hold some. */
+export function mayHoldWork(dir: string): boolean {
+	try {
+		return holdsWork(dir);
+	} catch {
+		return true;
+	}
+}
+
+/** Judged by its content: an agent may name a file of its own `*.workspace.json`. */
+function isOwnSidecar(path: string): boolean {
+	if (!/\.workspace\.json(\.tmp)?$/.test(path)) return false;
+	try {
+		const side = JSON.parse(readFileSync(path, "utf8"));
+		return (
+			typeof side?.id === "string" &&
+			typeof side.createdAt === "string" &&
+			["worktree", "clone"].includes(side.method)
+		);
+	} catch {
+		return false;
+	}
 }
 
 function isOwnHandoff(dir: string): boolean {
@@ -677,8 +700,8 @@ export type KeptFolder = WorkspaceInfo & { loose?: true };
 /** A thread's own folder with no workspace of PrismaLens's left in it, kept for what else it holds. */
 function looseFolder(dir: string): KeptFolder[] {
 	try {
-		if (isWorkspace(dir) || !holdsWork(dir)) return [];
 		const since = lstatSync(dir).mtime.toISOString();
+		if (isWorkspace(dir) || !mayHoldWork(dir)) return [];
 		return [
 			{
 				id: basename(dir),
@@ -690,6 +713,16 @@ function looseFolder(dir: string): KeptFolder[] {
 			},
 		];
 	} catch {
+		return [];
+	}
+}
+
+function stateRunIds(): string[] {
+	const state = homeTree.stateRuns();
+	try {
+		return existsSync(state) ? readdirSync(state) : [];
+	} catch (e) {
+		logger.warn(`Could not list the threads' scratch folders in ${state}`, e);
 		return [];
 	}
 }
@@ -728,10 +761,9 @@ export function keptWorkspaces(runId?: string, any = false): KeptFolder[] {
 			}
 		}
 	}
-	const state = homeTree.stateRuns();
-	if (any && existsSync(state))
-		for (const id of runId ? [runId] : readdirSync(state))
-			out.push(...looseFolder(join(state, id, SCRATCH)));
+	if (any)
+		for (const id of runId ? [runId] : stateRunIds())
+			out.push(...looseFolder(join(homeTree.stateRuns(id), SCRATCH)));
 	return out;
 }
 
@@ -854,14 +886,22 @@ function holdsCheckout(dir: string, depth = 0): boolean {
 	});
 }
 
+/** Why the person's own Remove leaves a folder of loose files alone, or null. */
+function looseGuard(dir: string): string | null {
+	const guard = protectedBy(dir, LOCK_PREFIX);
+	if (guard && guard !== "nested-checkout") return guard;
+	return holdsCheckout(dir) ? "nested-checkout" : null;
+}
+
 function removeLooseFolder(
 	runId: string,
 	dir: string,
 ): { removed: boolean; reason: string } {
 	if (!existsSync(dir)) return { removed: false, reason: "gone" };
-	if (holdsCheckout(dir)) return { removed: false, reason: "nested-checkout" };
 	let removed = true;
 	try {
+		const guard = looseGuard(dir);
+		if (guard) return { removed: false, reason: guard };
 		rmSync(dir, { recursive: true, force: true });
 	} catch (e) {
 		removed = false;
