@@ -83,10 +83,23 @@ describe("Connected apps in Settings", () => {
 		[...document.body.querySelectorAll('[data-testid^="settings-nav-"]')].map(
 			(e) => e.getAttribute("data-testid"),
 		);
+	/** The Connected apps results, and any other that opens its page: each as the page it opens and its name. */
 	const found = () =>
 		[
-			...document.body.querySelectorAll('[data-testid="settings-result"] a'),
-		].map((a) => a.textContent);
+			...document.body.querySelectorAll<HTMLAnchorElement>(
+				'[data-testid="settings-result"] a',
+			),
+		]
+			.map((a) => [
+				new URL(a.getAttribute("href") ?? "", "http://x").searchParams.get(
+					"tab",
+				),
+				a.textContent,
+			])
+			.filter(([tab, name]) => tab === "apps" || name === "Connected apps");
+	const PAGE = ["apps", "Connected apps"];
+	/** The preview's own switch, listed whether it is on or off. */
+	const SWITCH = ["previews", "Connected apps"];
 	const entry = () =>
 		document.body.querySelector('[data-testid="settings-nav-apps"]');
 	const waits = () =>
@@ -114,7 +127,7 @@ describe("Connected apps in Settings", () => {
 
 	it("is listed directly after Tools and found by search while the preview is on", async () => {
 		await search("connected apps");
-		await waitForUi(() => expect(found()).toContain("Connected apps"));
+		await waitForUi(() => expect(found()).toEqual([PAGE, SWITCH]));
 		expect(nav()[nav().indexOf("settings-nav-tools") + 1]).toBe(
 			"settings-nav-apps",
 		);
@@ -129,7 +142,7 @@ describe("Connected apps in Settings", () => {
 	});
 
 	it.each([
-		["the preview is off", { "previews.list": previews(false) }],
+		["the preview is off", { "previews.list": previews(false) }, [SWITCH]],
 		[
 			"the previews can't be read",
 			{
@@ -137,10 +150,11 @@ describe("Connected apps in Settings", () => {
 					throw new Error("no previews");
 				},
 			},
+			[],
 		],
 	])(
 		"is not listed or found, shows no count and never asks for the list when %s",
-		async (_, routes: ApiMap) => {
+		async (_, routes: ApiMap, results: string[][]) => {
 			const s = await search("connected apps", {
 				"toolClients.manage.list": asking(),
 				...routes,
@@ -148,7 +162,7 @@ describe("Connected apps in Settings", () => {
 			await answered(s);
 			expect(nav()).toContain("settings-nav-tools");
 			expect(entry()).toBeNull();
-			expect(found()).not.toContain("Connected apps");
+			expect(found()).toEqual(results);
 			expect(waits()).toBeNull();
 			expect(s.app.calls).not.toContain("toolClients.manage.list");
 		},
@@ -170,18 +184,19 @@ describe("Connected apps in Settings", () => {
 		};
 		await answered(s);
 		expect([entry(), count()]).toEqual([null, null]);
+		expect(found()).toEqual([SWITCH]);
 		expect(listReads(s.app.calls)).toBe(0);
 
 		await turn(true);
 		await waitForUi(() => expect(count()).toBe("2"));
 		expect(entry()?.contains(waits())).toBe(true);
-		expect(found()).toContain("Connected apps");
+		expect(found()).toEqual([PAGE, SWITCH]);
 		expect(listReads(s.app.calls)).toBe(1);
 
 		await turn(false);
 		await waitForUi(() => expect(entry()).toBeNull());
 		expect(waits()).toBeNull();
-		expect(found()).not.toContain("Connected apps");
+		expect(found()).toEqual([SWITCH]);
 		await act(async () => {
 			await s.app.queryClient.invalidateQueries({
 				queryKey: orpc.toolClients.key(),
@@ -196,7 +211,7 @@ describe("Connected apps in Settings", () => {
 			"toolClients.manage.list": asking(),
 		});
 		await answered(s);
-		await waitForUi(() => expect(found()).toContain("Connected apps"));
+		await waitForUi(() => expect(found()).toEqual([PAGE, SWITCH]));
 		expect(entry()?.textContent).toBe("Connected apps");
 		expect(waits()).toBeNull();
 		expect(s.app.calls).not.toContain("toolClients.manage.list");

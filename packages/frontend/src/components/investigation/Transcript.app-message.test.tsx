@@ -84,7 +84,7 @@ async function show(events: CanonicalEvent[], on = true) {
 		/>,
 		{ api: { "previews.list": previews(on) } },
 	);
-	calls = app.calls;
+	drawn = app;
 	await waitForUi(() => expect(app.queryClient.isFetching()).toBe(0));
 	const { container } = app;
 	return [
@@ -94,8 +94,17 @@ async function show(events: CanonicalEvent[], on = true) {
 	];
 }
 
-/** What the last thread drawn asked the API. */
-let calls: string[] = [];
+/** The last thread drawn. */
+let drawn: Awaited<ReturnType<typeof renderWithApp>>;
+
+/** Opens a batch's row. Only an app's name reads the previews, so inside a batch nothing has until now. */
+async function openBatch(row: Element | null) {
+	await act(async () => row?.querySelector("button")?.click());
+	await waitForUi(() => {
+		expect(drawn.calls).toContain("previews.list");
+		expect(drawn.queryClient.isFetching()).toBe(0);
+	});
+}
 
 function expectFromApp(row: HTMLElement | undefined, words: string) {
 	expect(row?.textContent).toContain(`From Claude Code${words}`);
@@ -174,7 +183,7 @@ describe("a connected app's message in the transcript", () => {
 
 	it("is named but not linked while the preview is off", async () => {
 		const [row] = await show([said(1, "check the pool", app)], false);
-		expect(calls).toContain("previews.list");
+		expect(drawn.calls).toContain("previews.list");
 		expect(row?.textContent).toContain("From Claude Codecheck the pool");
 		expect(row?.querySelector('[data-testid="transcript-app"]')).toBeNull();
 		expect(row?.querySelector("a")).toBeNull();
@@ -213,7 +222,7 @@ describe("an app's words are only ever drawn as the app's", () => {
 			}),
 		]);
 		const row = document.querySelector('[data-testid="transcript-system"]');
-		await act(async () => row?.querySelector("button")?.click());
+		await openBatch(row);
 		expect(row?.textContent).toMatch(
 			/From PrismaLens\s*The limit reset\.\s*From Claude Code\s*check the pool/,
 		);
@@ -238,8 +247,7 @@ describe("an app's words are only ever drawn as the app's", () => {
 			false,
 		);
 		const row = document.querySelector('[data-testid="transcript-system"]');
-		await act(async () => row?.querySelector("button")?.click());
-		expect(calls).toContain("previews.list");
+		await openBatch(row);
 		expect(row?.textContent).toMatch(
 			/From PrismaLens\s*The limit reset\.\s*From Claude Code\s*check the pool/,
 		);
