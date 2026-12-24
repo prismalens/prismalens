@@ -125,6 +125,8 @@ export interface AgentFacts {
 		windowsNodeScript?: string;
 		pathDirs?: string[];
 		decompress?: "br";
+		/** Versions PrismaLens can't run at all: no compatibility manifest and no person's choice lifts it. */
+		unsupported?: { range: string; note: string };
 		env?: Record<string, string>;
 	};
 	/** One line the readiness check shows when the binary is missing; it names `channel`'s command. */
@@ -158,8 +160,6 @@ export interface AgentFacts {
 	brew?: { cask?: string; formula?: string };
 	/** The agent's documented update route, shown as text when no channel is known (#1180). */
 	updateLine?: string;
-	/** Env vars that move where its login lives; a stored one leaves Sign in to the copied hint (#1171). */
-	loginEnvKeys?: readonly string[];
 	/** Its adapter reports usage-limit windows on a run (#1171). */
 	reportsLimits?: true;
 	/** How PrismaLens reads its plan limits before any run, through its own CLI (#1180); absent, only runs report them. */
@@ -189,12 +189,21 @@ export interface AgentFacts {
 	compactTakesFocus: boolean;
 	/** A larger context window taken as a suffix on the model id; absent, the agent offers one window. */
 	modelWindow?: { alias: string; base: string; large: string };
-	/** A multi-provider agent whose CLI lists the providers it holds a login for; `keyless` providers run with none. */
-	providerAuth?: { args: readonly string[]; keyless: readonly string[] };
+	/**
+	 * A multi-provider agent whose CLI lists the providers it holds a login for; `keyless` providers run
+	 * with none. `from`: the arguments a later major takes to answer without the person's running service.
+	 */
+	providerAuth?: {
+		args: readonly string[];
+		from?: { major: number; args: readonly string[] };
+		keyless: readonly string[];
+	};
 	/** With no model over ACP, the agent runs a model it chooses itself, so there is no list to wait for. */
 	picksOwnModel?: true;
 	/** The user sets its command and arguments in Settings; no binary is looked up. */
 	commandSetByUser?: true;
+	/** Its row gained `loginEnvKeys` after release, so a stop saved before holds no login folder. */
+	loginEnvKeysAddedLater?: true;
 	legacy?: { successor: string; scheduleNotice: string };
 	/** The file its own default permission is read from, as a Settings line names it. */
 	settingsFile?: string;

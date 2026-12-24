@@ -341,6 +341,134 @@ describe("useThreadWindow", () => {
 		unmount();
 	});
 
+	describe("a message stored while the window is being read again is on the page after it", () => {
+		const runId = "6ef16e05-6fe1-4e41-b7ad-054860c22368";
+		const page = (seqs: number[], hasAfter: boolean) => ({
+			gen: 0,
+			revision: 2,
+			lo: `main:${seqs[0]}`,
+			hi: `main:${seqs[seqs.length - 1]}`,
+			hasBefore: seqs[0] !== 0,
+			hasAfter,
+			items: seqs.map((n) => ({
+				key: `main:${n}`,
+				ordinal: n,
+				event: makeStepEvent(n),
+			})),
+			context: {
+				stepsBefore: 0,
+				endsBefore: 0,
+				operatorsBefore: 0,
+				agentBefore: false,
+			},
+			folded: [],
+			target: null,
+		});
+		const openAt = (seqs: number[], hasAfter: boolean): OpenThread => ({
+			gen: 0,
+			revision: 2,
+			index: { gen: 0, revision: 2, total: 0, lost: 0, turns: [], entries: [] },
+			page: page(seqs, hasAfter),
+			state: { openAsks: [], queue: [] },
+			landing: null,
+		});
+		const stored = (es: MockEventSource, seq: number) =>
+			es.emit("commit", {
+				gen: 0,
+				through: seq,
+				events: [{ ordinal: seq, event: { ...makeStepEvent(seq), runId } }],
+				acks: [[`main:${seq}`, seq]],
+			});
+		/** A live thread open on its first events, with more after them. */
+		const start = async () => {
+			mockedOpenWindow.mockResolvedValueOnce(openAt([0, 1], true));
+			await act(async () => {
+				loadThreadSchemas();
+				await schemasLoad.release?.();
+			});
+			const hook = renderHook(() =>
+				useThreadWindow("t1", { enabled: true, live: true }),
+			);
+			await vi.waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
+			act(() => MockEventSource.instances[0]!.onopen?.());
+			return hook;
+		};
+		const held = <T,>() => {
+			let answer!: (v: T) => void;
+			const wait = new Promise<T>((r) => {
+				answer = r;
+			});
+			return { wait, answer };
+		};
+		const keys = (r: { current: { items: { key: string }[] } }) =>
+			r.current.items.map((i) => i.key);
+
+		it("going to the end", async () => {
+			const { result, unmount } = await start();
+			const read = held<OpenThread>();
+			mockedOpenWindow.mockReturnValueOnce(read.wait);
+			let gone!: Promise<void>;
+			act(() => {
+				gone = result.current.toTail();
+			});
+			act(() => stored(MockEventSource.instances[0]!, 3));
+			await act(async () => {
+				read.answer(openAt([1, 2], false));
+				await gone;
+			});
+			await vi.waitFor(() =>
+				expect(keys(result)).toEqual(["main:1", "main:2", "main:3"]),
+			);
+			unmount();
+		});
+
+		it("jumping to a message", async () => {
+			const { result, unmount } = await start();
+			const read = held<OpenThread["page"]>();
+			mockedWindowPage.mockReturnValueOnce(read.wait);
+			let found!: Promise<boolean>;
+			act(() => {
+				found = result.current.jumpTo("main:2");
+			});
+			act(() => stored(MockEventSource.instances[0]!, 3));
+			await act(async () => {
+				read.answer(page([1, 2], false));
+				expect(await found).toBe(true);
+			});
+			await vi.waitFor(() =>
+				expect(keys(result)).toEqual(["main:1", "main:2", "main:3"]),
+			);
+			unmount();
+		});
+
+		it("when the stream dropped and came back meanwhile", async () => {
+			const { result, unmount } = await start();
+			const read = held<OpenThread>();
+			mockedOpenWindow.mockReturnValueOnce(read.wait);
+			let gone!: Promise<void>;
+			act(() => {
+				gone = result.current.toTail();
+			});
+			act(() => MockEventSource.instances[0]!.onerror?.());
+			await vi.waitFor(
+				() => expect(MockEventSource.instances).toHaveLength(2),
+				{ timeout: 3_000 },
+			);
+			act(() => {
+				MockEventSource.instances[1]!.onopen?.();
+				stored(MockEventSource.instances[1]!, 3);
+			});
+			await act(async () => {
+				read.answer(openAt([1, 2], false));
+				await gone;
+			});
+			await vi.waitFor(() =>
+				expect(keys(result)).toEqual(["main:1", "main:2", "main:3"]),
+			);
+			unmount();
+		});
+	});
+
 	it("with a live stream, setting document.visibilityState to hidden and dispatching visibilitychange closes EventSource after 5 s (not before); visible again reopens with same after= cursor", async () => {
 		const e0 = makeStepEvent(0);
 		const minimalOpen: OpenThread = {

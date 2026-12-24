@@ -242,6 +242,8 @@ export class CheckoutGone extends FollowUpRefused {}
 
 /** How a follow-up treats the session (#1024): compact it first, or start fresh from a summary. */
 export interface FollowUpSession {
+	/** The person pressed Send for this very message: only that press may answer a refusal they just read. */
+	pressed?: boolean;
 	compact?: { command: string; instructions?: string; only?: boolean };
 	fresh?: boolean;
 	/** A wake's follow-up: admitting it consumes the pending wake in the same transaction, or nothing is admitted. */
@@ -1242,6 +1244,11 @@ export class DispatchService
 		void this.dispatcher.tick();
 	}
 
+	/** Waits, up to a limit, for the job of a run that already shows as ended; queueing refuses it until then. */
+	waitForFinish(id: string): Promise<void> {
+		return this.store.waitForFinish(id);
+	}
+
 	enqueueThreadJob(
 		data: OpeningJob,
 		tx: Prisma.TransactionClient,
@@ -1768,7 +1775,13 @@ export class DispatchService
 			row.cutCause === "restart" ||
 			(!this.turn(id) && receiptAt(runDirFor(id)) !== "missing")
 		)
-			await this.requireGone(id, row, agentLabel(plan.harness), "Send", person);
+			await this.requireGone(
+				id,
+				row,
+				agentLabel(plan.harness),
+				"Send",
+				!!session.pressed,
+			);
 		const checkouts = await this.borrowedCheckouts(id, row.repositoryId);
 		if (!session.recreate) await this.requireWorktrees(id);
 		for (const path of checkouts) await this.freeCheckout(path);
@@ -2494,7 +2507,7 @@ export class DispatchService
 		if (person && !known)
 			this.toldOfDoubt.set(id, { turn: row.cutTurnId, at: clock.now() });
 		throw new FollowUpRefused(
-			`PrismaLens can't tell whether ${agent} from before the restart has stopped. ${then} again to go ahead.`,
+			`PrismaLens can't tell whether ${agent} from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. ${then} again to go ahead.`,
 		);
 	}
 
@@ -2675,6 +2688,22 @@ export class DispatchService
 			},
 		});
 		return ends > 0;
+	}
+
+	/** Whether the agent took this turn's message: the run records it delivered as it sends it. */
+	private async messageTaken(id: string, since: Date | null): Promise<boolean> {
+		if (!since) return false;
+		const taken = await this.prisma.investigationEvent.count({
+			where: {
+				investigationId: id,
+				createdAt: { gte: since },
+				AND: [
+					{ event: { contains: '"kind":"operator_message"' } },
+					{ event: { contains: '"delivered":true' } },
+				],
+			},
+		});
+		return taken > 0;
 	}
 
 	/**
@@ -3712,7 +3741,7 @@ export class DispatchService
 	): Promise<boolean> {
 		const job = await this.prisma.job.findUnique({
 			where: { investigationId },
-			select: { payload: true },
+			select: { payload: true, claimedAt: true },
 		});
 		const resume = job ? jobResume(job.payload) : undefined;
 		if (!resume) return false;
@@ -3737,7 +3766,13 @@ export class DispatchService
 				(await this.investigationsService.lastEventSeq(investigationId)) + 1;
 			await this.investigationsService.appendEvents(
 				investigationId,
-				followUpNotDelivered(investigationId, seq, resume, reason),
+				followUpNotDelivered(
+					investigationId,
+					seq,
+					resume,
+					reason,
+					await this.messageTaken(investigationId, job?.claimedAt ?? null),
+				),
 			);
 		} catch (e) {
 			this.logger.warn(

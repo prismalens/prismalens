@@ -127,26 +127,42 @@ describe(`an unused copy with ${BRANCHES} branches`, () => {
 });
 
 describe("while git is still looking at an unused copy", () => {
-	it("a quit stops that git and leaves the copy", async () => {
+	it.each([
+		{ clean: "the clean-up of unused copies", moved: false },
+		{ clean: "the hourly clean-up of a former copies folder", moved: true },
+	])("a quit stops $clean and leaves the copy", async ({ moved }) => {
 		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 		makeCopy(false);
 		const none = { findMany: async () => [], findUnique: async () => null };
 		const service = new RunWorkspacesService({
-			setting: none,
+			setting: {
+				...none,
+				findMany: async () =>
+					moved
+						? [
+								{
+									key: "runWorkspace.copies",
+									value: JSON.stringify({ location: join(tmp, "copies"), previous: [join(home, "repos")] }),
+								},
+							]
+						: [],
+			},
 			investigation: none,
 			repository: none,
 			withRemoved: { repository: none },
 		} as unknown as PrismaService);
-		const { release } = await import(pathToFileURL(HOLD).href);
+		// Its own copy of the module: `release` undoes the hold, and a cached import would not hold again.
+		const { release } = await import(`${pathToFileURL(HOLD).href}?moved=${moved}`);
 		try {
-			const cleaning = service.retainFiles();
+			await service.ready();
+			const cleaning = moved ? service.sweep() : service.retainFiles();
 			await vi.waitFor(() => expect(held()).toBeGreaterThan(0), { timeout: 15_000 });
 			expect(alive(held())).toBe(true);
 
 			await service.onModuleDestroy();
+			await cleaning;
 
 			expect(alive(held())).toBe(false);
-			await cleaning;
 		} finally {
 			release();
 			if (existsSync(process.env.PL_HELD_CHECK as string) && alive(held())) process.kill(held());

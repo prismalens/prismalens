@@ -27,7 +27,7 @@ import {
 	toolConnectionOf,
 	turnAuthorOf,
 } from "@prismalens/contracts";
-import { closesAsk, isAskEvent } from "./overlay";
+import { isAskEvent } from "./overlay";
 
 export interface WindowItem {
 	key: string;
@@ -57,7 +57,7 @@ export interface WindowSnapshot {
 
 /** Events past the window's start the snapshot keeps: enough to read on, small enough for IndexedDB. */
 export const SNAPSHOT_ITEMS = 300;
-/** Events received after open, kept so thread-wide state can be overlaid. */
+/** Events received past the last open, kept to overlay its state and to outlive the next read. */
 const DELTA_MAX = 2_000;
 /** While the reader follows a live tail, the window keeps this many events; older ones page back in (#1181). */
 export const LIVE_KEEP = 400;
@@ -69,6 +69,14 @@ const NO_CONTEXT: PageContext = {
 	operatorsBefore: 0,
 	agentBefore: false,
 };
+
+interface Received {
+	event: CanonicalEvent;
+	/** Null until its commit or ack. */
+	ordinal: number | null;
+	/** A reconnect dropped it before it was stored; a replay or a commit brings it back. */
+	dropped?: boolean;
+}
 
 export class ThreadWindowStore {
 	gen = -1;
@@ -94,11 +102,10 @@ export class ThreadWindowStore {
 	context: PageContext = NO_CONTEXT;
 	folded = new Map<string, FoldedTurn>();
 	state: ThreadState | null = null;
-	private received: CanonicalEvent[] = [];
-	/** Ask events `received` let go: without them an answered ask would wait again. */
-	private keptAsks: CanonicalEvent[] = [];
+	private received = new Map<string, Received>();
 	private receivedRead: readonly CanonicalEvent[] | null = null;
-	private deltaKeys = new Set<string>();
+	/** The revision the last open covers: nothing at or below it stays in `received`. */
+	private openedAt = 0;
 	source: "none" | "cached" | "server" = "none";
 	edges: { before: EdgeState; after: EdgeState } = {
 		before: "idle",
@@ -130,7 +137,7 @@ export class ThreadWindowStore {
 
 	/** What arrived since open. A new list per change: a paused window tells its readers only here. */
 	get delta(): readonly CanonicalEvent[] {
-		this.receivedRead ??= [...this.keptAsks, ...this.received];
+		this.receivedRead ??= Array.from(this.received.values(), (r) => r.event);
 		return this.receivedRead;
 	}
 
@@ -200,29 +207,53 @@ export class ThreadWindowStore {
 		for (const f of page.folded) this.folded.set(f.turnKey, f);
 	}
 
+	/** What arrived that an answer read at `revision` does not hold. */
+	private arrivedPast(revision: number): Received[] {
+		return Array.from(this.received.values()).filter(
+			(r) => !r.dropped && (r.ordinal === null || r.ordinal > revision),
+		);
+	}
+
+	/** Puts an event in the window when it belongs there. */
+	private place(
+		key: string,
+		event: CanonicalEvent,
+		ordinal: number | null,
+	): "in" | "after" | "out" {
+		const where = this.belongs(key, event);
+		if (where !== "in") return where;
+		const had = this.items.get(key);
+		this.remember({ key, ordinal: ordinal ?? had?.ordinal ?? null, event });
+		if (!this.hi || compareKeys(key, this.hi) > 0) this.hi = key;
+		if (!this.lo) this.lo = key;
+		return where;
+	}
+
 	/** The first answer: index, a page at a position, thread-wide state and the cursor. */
 	applyOpen(open: OpenThread): void {
-		// An answer can land while this page is on its way; the page's state still has the ask open.
-		const closed = open.gen === this.gen ? this.delta.filter(closesAsk) : [];
+		const later = open.gen === this.gen ? this.arrivedPast(open.revision) : [];
 		this.gen = open.gen;
 		this.through = open.revision;
 		this.index = open.index;
 		this.lost = open.index.lost;
 		this.droppedLive.clear();
 		this.state = open.state;
-		this.received = closed;
-		this.keptAsks = [];
+		this.received = new Map();
 		this.receivedRead = null;
-		this.deltaKeys = new Set(closed.map(eventKey));
+		this.openedAt = open.revision;
 		this.newCount = 0;
 		this.source = "server";
 		this.edges = { before: "idle", after: "idle" };
 		this.takePage(open.page, "replace");
+		for (const r of later) this.take(r.event, r.ordinal);
 		this.emit("replace");
 	}
 
 	applyPage(page: ThreadPage, mode: "replace" | "before" | "after"): void {
 		this.takePage(page, mode);
+		if (page.gen === this.gen && mode !== "before")
+			for (const r of this.arrivedPast(page.revision))
+				this.place(eventKey(r.event), r.event, r.ordinal);
 		if (mode !== "replace") this.edges = { ...this.edges, [mode]: "idle" };
 		this.emit(
 			mode === "before" ? "prepend" : mode === "after" ? "append" : "replace",
@@ -237,6 +268,10 @@ export class ThreadWindowStore {
 	applyIndex(index: ThreadIndex): void {
 		if (index.gen !== this.gen) return;
 		this.index = index;
+		for (const { event } of this.arrivedPast(index.revision)) {
+			const entry = indexEntryOf(event);
+			if (entry) this.upsertEntry(entry);
+		}
 		this.lost = index.lost;
 		this.indexStale = false;
 		this.emit("update");
@@ -295,28 +330,45 @@ export class ThreadWindowStore {
 				},
 			};
 		}
-		const where = this.belongs(key, event);
-		if (where === "in") {
-			const had = this.items.get(key);
-			this.remember({
-				key,
-				ordinal: ordinal ?? had?.ordinal ?? null,
-				event,
-			});
-			if (!this.hi || compareKeys(key, this.hi) > 0) this.hi = key;
-			if (!this.lo) this.lo = key;
-		} else if (where === "after" && entry) this.newCount++;
-		if (!this.deltaKeys.has(key)) {
-			this.received.push(event);
-			this.receivedRead = null;
-			this.deltaKeys.add(key);
-			if (this.received.length > DELTA_MAX) {
-				const old = this.received.shift() as CanonicalEvent;
-				if (isAskEvent(old)) this.keptAsks.push(old);
-				else this.deltaKeys.delete(eventKey(old));
-			}
-		}
+		const where = this.place(key, event, ordinal);
+		// A stream resends what it cannot know arrived: counted once.
+		if (where === "after" && entry && !this.received.has(key)) this.newCount++;
+		this.receive(key, event, ordinal);
 		return where;
+	}
+
+	private receive(
+		key: string,
+		event: CanonicalEvent,
+		ordinal: number | null,
+	): void {
+		const had = this.received.get(key);
+		if (had) {
+			had.dropped = false;
+			this.stored(key, ordinal);
+			return;
+		}
+		if (ordinal !== null && ordinal <= this.openedAt) return;
+		this.received.set(key, { event, ordinal });
+		this.receivedRead = null;
+		if (this.received.size <= DELTA_MAX) return;
+		// The oldest goes, but never an ask event: without them an answered ask would wait again.
+		for (const [old, r] of this.received)
+			if (!isAskEvent(r.event)) {
+				this.received.delete(old);
+				break;
+			}
+	}
+
+	/** A received event's place in the record is known; one the last open covers is let go. */
+	private stored(key: string, ordinal: number | null): void {
+		const r = this.received.get(key);
+		if (!r || ordinal === null) return;
+		r.ordinal = ordinal;
+		r.dropped = false;
+		if (ordinal > this.openedAt) return;
+		this.received.delete(key);
+		this.receivedRead = null;
 	}
 
 	/** One copy per read, not per event: a live run upserts many times between renders (#1181). */
@@ -356,6 +408,8 @@ export class ThreadWindowStore {
 	 * rows its process still holds; a crashed process held them only in memory (#1334 L3).
 	 */
 	dropLive(): void {
+		for (const r of this.received.values())
+			if (r.ordinal === null) r.dropped = true;
 		let dropped = false;
 		for (const [key, it] of this.items)
 			if (it.ordinal === null) {
@@ -374,6 +428,7 @@ export class ThreadWindowStore {
 		for (const { ordinal, event } of frame.events) this.take(event, ordinal);
 		for (const [key, ordinal] of frame.acks) {
 			this.droppedLive.delete(key);
+			this.stored(key, ordinal);
 			const it = this.items.get(key);
 			if (it && it.ordinal === null) {
 				this.order = null;
@@ -451,6 +506,8 @@ export class ThreadWindowStore {
 		if (frame.gen !== this.gen) return;
 		this.through = Math.max(this.through, frame.through);
 		this.lost = frame.lost;
+		for (const r of this.received.values())
+			if (r.ordinal === null) r.dropped = true;
 		let dropped = 0;
 		for (const [key, it] of Array.from(this.items))
 			if (it.ordinal === null) {
@@ -500,6 +557,7 @@ export class ThreadWindowStore {
 		if (this.source !== "none" || s.v !== 1) return;
 		this.gen = s.gen;
 		this.through = s.through;
+		this.openedAt = s.through;
 		this.index = s.index;
 		this.state = s.state;
 		this.clearWindow();

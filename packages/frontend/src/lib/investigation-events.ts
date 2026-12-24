@@ -24,7 +24,6 @@ import {
 	HARNESS_DATA_NOTE,
 	INTERRUPT_CAUSES,
 	interruptedAt,
-	isPlServerName,
 	plToolName,
 	splitReportDraft,
 	stopReasonOf,
@@ -46,6 +45,7 @@ import { handoffRecord } from "./handoff-line";
  * adopts it, so all three runtimes render the canonical stream identically.
  */
 import { addRetry, foldInbound, type InboundRow } from "./inbound-rows";
+import { isQuietCall, plToolOf } from "./pl-tools";
 import type { RestartVia } from "./restart";
 import { endHint, isStopMessage, messageEndLine } from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
@@ -936,7 +936,7 @@ const REFUSED = new Set([
 ]);
 const READS = new Set(["read", "search"]);
 
-/** The one line an ask the level answered leaves; reads and searches leave none (#673 w21). */
+/** The one line an ask the level answered leaves; reads, searches and housekeeping leave none (#673 w21). */
 function levelLine(
 	event: Extract<CanonicalEvent, { kind: "permission_answer" }>,
 	level: AccessLevel | null | undefined,
@@ -946,6 +946,7 @@ function levelLine(
 	const title = event.title ?? "A tool call";
 	if (outcome === "allowed") {
 		if (event.toolKind && READS.has(event.toolKind)) return null;
+		if (isQuietCall(title)) return null;
 		return {
 			kind: "level",
 			outcome,
@@ -1053,6 +1054,8 @@ export function deriveTranscript(
 	const operators: {
 		item: Extract<TranscriptItem, { kind: "operator" }>;
 		brief: boolean;
+		/** Its run ended in an error. */
+		failed?: boolean;
 	}[] = [];
 	const asks = new Map<string, boolean>();
 	/** Which group lists each call: a late result or a re-announced call joins it (#673 w5-1). */
@@ -1222,8 +1225,12 @@ export function deriveTranscript(
 					// Naming the thread is housekeeping: one quiet line, never a step or a command (#1104).
 					if (isRenameCall(call.name)) {
 						named.add(call.toolCallId);
-						const title =
-							typeof call.args.title === "string" ? call.args.title.trim() : "";
+						// Codex nests a tool's own arguments under `arguments`.
+						const { title: given } = {
+							...(call.args.arguments as object | undefined),
+							...call.args,
+						} as { title?: unknown };
+						const title = typeof given === "string" ? given.trim() : "";
 						if (title) {
 							closeGroup();
 							items.push({
@@ -1401,11 +1408,11 @@ export function deriveTranscript(
 						text: resumedLine(event.resumed),
 					});
 				openedByEvent = false;
-				// A start that failed before its agent ran sends the same first message again: one row.
-				const unsent = operators.at(-1)?.item;
+				// A start that failed before its agent ran sends the same message again: one row, its last try's.
+				const tried = operators.at(-1);
+				const unsent = tried?.item;
 				if (
-					!sawAgent &&
-					event.delivered &&
+					(tried?.failed || (!sawAgent && event.delivered)) &&
 					unsent?.state === "not_delivered" &&
 					unsent.text === event.text
 				) {
@@ -1624,6 +1631,8 @@ export function deriveTranscript(
 				const first = !sawEnd;
 				sawEnd = true;
 				sawError = true;
+				const ended = operators.at(-1);
+				if (ended) ended.failed = true;
 				// A wake that never reached the agent says why on its own row, with its next step.
 				const wake = items.at(-1);
 				if (
@@ -2123,20 +2132,9 @@ export function queuedMessages(
 	];
 }
 
-/** The agent naming its thread through PrismaLens: `mcp__prismalens__pl_thread_title` or `pl_thread_title (prismalens)`. */
+/** The agent naming its thread through PrismaLens. */
 export function isRenameCall(name: string): boolean {
-	const n = name.replace(/^`([\s\S]*)`$/, "$1").trim();
-	const mcp = /^mcp__(.+?)__(.+)$/.exec(n);
-	if (mcp)
-		return (
-			isPlServerName(mcp[1]) && plToolName(mcp[2] ?? "") === "pl_thread_title"
-		);
-	const shown = /^(\w+) \((.+)\)$/.exec(n);
-	return (
-		!!shown &&
-		isPlServerName(shown[2]) &&
-		plToolName(shown[1] ?? "") === "pl_thread_title"
-	);
+	return plToolOf(name) === "pl_thread_title";
 }
 
 /** The event views as a closed kind: one per event kind, `threads_stopped` included (#1125). */
