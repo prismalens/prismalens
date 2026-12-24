@@ -12,6 +12,7 @@ import { shippedAdapter, shippedVersion } from "@prismalens/agent-adapters";
 import { searchDirs } from "@prismalens/agent-host/path-lookup";
 
 export {
+	findOnPath,
 	notOnPath,
 	pathOf,
 	programOnPath,

@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { programOnPath } from "./path-lookup.js";
+import { findOnPath, programOnPath } from "./path-lookup.js";
 import { detectAgent } from "./process.js";
 import { AGENT_REGISTRY, type AgentId } from "./registry/index.js";
 import { spawnProgram } from "./spawn-program.js";
@@ -87,13 +87,25 @@ describe("agents are looked up on PATH only", () => {
 		expect(await run(join(here, WIN ? `${NAME}.cmd` : NAME), here, process.env.PATH ?? "")).toBe("DECOY");
 	});
 
+	it.runIf(WIN)("gives a program Node can start itself, past a .cmd of the same name earlier on PATH", () => {
+		const other = join(root, "bin2");
+		mkdirSync(other);
+		writeFileSync(join(other, `${NAME}.exe`), "");
+		const PATH = `${onPath}${delimiter}${other}`;
+		expect(programOnPath(NAME, PATH)?.toLowerCase()).toBe(join(other, `${NAME}.exe`).toLowerCase());
+		expect(programOnPath(NAME, onPath)).toBeNull();
+		expect(findOnPath(NAME, PATH)?.toLowerCase()).toBe(real.toLowerCase());
+	});
+
 	it("finds a program again after it moves to another PATH folder, with no call failing", () => {
 		const other = join(root, "bin2");
 		mkdirSync(other);
 		const PATH = `${onPath}${delimiter}${other}`;
-		expect(programOnPath(NAME, PATH)?.toLowerCase()).toBe(real.toLowerCase());
-		rmSync(real);
-		const moved = program(other, "MOVED");
+		const [first, moved] = [onPath, other].map((d) => join(d, WIN ? `${NAME}.exe` : NAME)) as [string, string];
+		writeFileSync(first, "", { mode: 0o755 });
+		expect(programOnPath(NAME, PATH)?.toLowerCase()).toBe(first.toLowerCase());
+		rmSync(first);
+		writeFileSync(moved, "", { mode: 0o755 });
 		expect(programOnPath(NAME, PATH)?.toLowerCase()).toBe(moved.toLowerCase());
 	});
 });

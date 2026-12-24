@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GitMissingError, spawnGit } from "./git-spawn.js";
 import { RepoSourceService, remoteFailure } from "./repo-source.service.js";
@@ -48,6 +48,13 @@ describe("no git on the PATH (#1024)", () => {
 });
 
 describe("git runs from PATH, never from the folder it works in", () => {
+	it.runIf(process.platform === "win32")("runs git.exe when PATH holds a git.cmd before it", async () => {
+		writeFileSync(join(dir, "git.cmd"), "@exit /b 3\r\n");
+		const { PATH, Path, ...rest } = process.env as Record<string, string>;
+		const out = await spawnGit(["--version"], { cwd: dir, env: { ...rest, PATH: `${dir}${delimiter}${PATH ?? Path}` }, timeoutMs: 5_000 });
+		expect(out.stdout).toMatch(/^git version \d/);
+	});
+
 	it.runIf(process.platform === "win32")("runs the installed git, not a git.exe in the working folder or the current folder", async () => {
 		copyFileSync(process.execPath, join(dir, "git.exe"));
 		const startedIn = process.cwd();

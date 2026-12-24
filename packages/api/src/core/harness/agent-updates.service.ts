@@ -10,8 +10,8 @@ import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { Injectable, Logger } from "@nestjs/common";
 import {
+	findOnPath,
 	pathOf,
-	programOnPath,
 	windowsProgram,
 } from "@prismalens/agent-host/path-lookup";
 import {
@@ -76,7 +76,7 @@ export class AgentUpdatesService {
 	/** One command's trimmed stdout, or null when it fails. */
 	run: (cmd: string, args: string[]) => Promise<string | null> = (cmd, args) =>
 		new Promise((resolve) => {
-			const file = programOnPath(cmd, pathOf(this.env));
+			const file = findOnPath(cmd, pathOf(this.env));
 			if (!file) return resolve(null);
 			// npm on Windows is a .cmd, which only cmd.exe runs; it finds what npm starts on PATH only.
 			const batch = this.platform === "win32" && /\.(cmd|bat)$/i.test(file);

@@ -24,7 +24,7 @@ import {
 	type UpdateChannel,
 	type UpdateOwner,
 } from "@prismalens/config";
-import { notOnPath, programOnPath } from "@prismalens/config/harness-selection";
+import { findOnPath, notOnPath } from "@prismalens/config/harness-selection";
 import { defineCommand } from "citty";
 import consola from "consola";
 import { cliVersion } from "../version.js";
@@ -175,7 +175,7 @@ type Spawn = (argv: string[]) => {
 };
 
 const spawnStep: Spawn = ([command = "", ...args]) => {
-	const program = programOnPath(command);
+	const program = findOnPath(command);
 	if (!program) return { status: null, error: notOnPath(command) };
 	const plan = windowsSpawnPlan(program, args);
 	return spawnSync(plan.command, plan.args, {
