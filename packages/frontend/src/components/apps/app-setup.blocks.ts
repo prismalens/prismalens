@@ -16,7 +16,7 @@ export const appSetupBlock = define.block<{ text: string }>({
 	words: {},
 	why: {
 		line: "An app PrismaLens can't set up itself needs its address, or the command that adds it.",
-		issue: 1180,
+		issue: 1241,
 	},
 	tests: ["src/components/apps/ConnectedApps.test.tsx"],
 });
