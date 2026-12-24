@@ -104,6 +104,7 @@ const ACTIONS = [
 		tool: "pl_pr_finish",
 		args: MERGE,
 		ran: ["finish", MERGE],
+		input: MERGE,
 		title: "Merge PR #7",
 		doing: "merging PR #7",
 		action: FACTS.merge,
@@ -113,6 +114,7 @@ const ACTIONS = [
 		tool: "pl_pr_finish",
 		args: { ...MERGE, action: "enable" },
 		ran: ["finish", { ...MERGE, action: "enable" }],
+		input: { ...MERGE, action: "enable" },
 		title: "Turn on auto-merge for PR #7",
 		doing: "turning on auto-merge for PR #7",
 		action: FACTS.enable,
@@ -122,6 +124,7 @@ const ACTIONS = [
 		tool: "pl_pr_create",
 		args: { title: "Fix the pool", base: "main", head: "feat" },
 		ran: ["open", OPEN],
+		input: OPEN,
 		title: "Open PR: Fix the pool",
 		doing: "opening PR: Fix the pool",
 		action: FACTS.open,
@@ -131,6 +134,7 @@ const ACTIONS = [
 		tool: "pl_turn_revert",
 		args: { turn: 3 },
 		ran: ["undo", 3],
+		input: { turn: 3 },
 		title: "Undo turn 2",
 		doing: "undoing turn 2",
 		action: FACTS.undo,
@@ -309,9 +313,11 @@ describe.each(AGENTS)("$agent, through its own prompt: $prompted", ({ agent, pro
 			const open = await cards(id);
 			expect([...own, ...open.map((c) => c.title)]).toEqual([action.title]);
 			expect(open[0]).toMatchObject({ kind: "permission", source: { kind: "tool", tool: action.tool } });
-			// The whole of it: no commit, account or raw input reaches the card.
+			// The whole of it: the call as the agent made it, and no commit or account of ours.
 			expect(open[0]).not.toHaveProperty("detail");
-			expect(open[0]?.permission).toEqual({
+			const { input, ...permission } = open[0]?.permission ?? {};
+			expect(JSON.parse(input ?? "null")).toEqual(action.input);
+			expect(permission).toEqual({
 					toolKind: "act",
 					action: action.action,
 					why: { supervised: "level", "auto-edits": "not_an_edit", auto: "auto_passed_on" }[level as "auto"],

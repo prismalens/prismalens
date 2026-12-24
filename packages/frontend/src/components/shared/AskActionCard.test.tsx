@@ -290,6 +290,30 @@ describe("AskActionCard", () => {
 		expect(q("yes")?.textContent).toBe("Push");
 	});
 
+	it("keeps why it asked and the agent's exact input behind the action's mark", async () => {
+		const input = '{"number":7,"method":"squash"}';
+		await draw(
+			{ kind: "merge", ...PR, method: "squash" },
+			{ why: "Asked because this thread runs in Ask always.", input },
+		);
+		expect(q("ask-action")?.textContent).not.toContain(input);
+		expect(q("ask-action-why")?.getAttribute("aria-label")).toBe(
+			"Asked because this thread runs in Ask always.",
+		);
+		await opened("ask-action-why");
+		expect(q("details-why")?.textContent).toBe(
+			"Asked because this thread runs in Ask always.",
+		);
+		expect(q("ask-action-input")?.textContent).toBe(input);
+	});
+
+	it("says only why when the ask kept no input", async () => {
+		await draw({ kind: "push", ...WORK }, { why: "Asked by rule." });
+		await opened("ask-action-why");
+		expect(q("details-why")?.textContent).toBe("Asked by rule.");
+		expect(q("ask-action-input")).toBeNull();
+	});
+
 	it("marks a draft as one when it would be made ready", async () => {
 		await draw({ kind: "mark_ready", ...PR });
 		expect(q("yes")?.textContent).toBe("Mark ready");
@@ -312,7 +336,10 @@ describe("AskActionCard", () => {
 			"totals.ts+8−2",
 		]);
 		expect(q("yes")?.textContent).toBe("Undo 2 files");
-		expect((await opened("ask-action-file")).rows).toEqual(["src/cart.ts"]);
+		expect((await opened("ask-action-file")).rows).toEqual([
+			"src/cart.ts",
+			"Changed in turn 3",
+		]);
 		await draw({
 			kind: "undo_turn",
 			turn: 3,
@@ -326,9 +353,10 @@ describe("AskActionCard", () => {
 		expect(all("ask-action-file")).toEqual([]);
 		expect(q("ask-action-changes")?.textContent).toBe("+90−5");
 		expect(q("yes")?.textContent).toBe("Undo 60 files");
-		expect((await opened("ask-action-changes")).rows.at(-1)).toBe(
+		expect((await opened("ask-action-changes")).rows.slice(-2)).toEqual([
 			"57 more files",
-		);
+			"Changed in turn 3",
+		]);
 	});
 
 	it("answers through its buttons, and takes no press while busy", async () => {

@@ -197,6 +197,38 @@ describe("the Needs you list groups threads by what they need", () => {
 			answer: { kind: "permission", decision: "approve", scope: "once" },
 		});
 	});
+
+	it("answers by the keys the open card names, Y and N, and by none while it is closed", async () => {
+		const model = threadList([unit(thread("p", "approval"))]);
+		await list(model.needs, new Map([["p", [permission("p")]]]));
+		const press = (key: string) =>
+			act(async () => {
+				document.body.dispatchEvent(
+					new KeyboardEvent("keydown", { key, bubbles: true }),
+				);
+			});
+		await press("y");
+		expect(answer.mock.calls).toEqual([]);
+		await act(async () =>
+			container
+				.querySelector<HTMLButtonElement>('[data-testid="needs-fix"]')
+				?.click(),
+		);
+		await press("y");
+		await press("n");
+		expect(answer.mock.calls.map(([sent]) => sent)).toEqual([
+			{
+				id: "p",
+				askId: "ask-p",
+				answer: { kind: "permission", decision: "approve", scope: "once" },
+			},
+			{
+				id: "p",
+				askId: "ask-p",
+				answer: { kind: "permission", decision: "deny" },
+			},
+		]);
+	});
 });
 
 describe("the Needs you badge (#1247 D25)", () => {

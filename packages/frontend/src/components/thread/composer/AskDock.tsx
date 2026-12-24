@@ -42,9 +42,11 @@ import {
 	useAnswerAsk,
 	useAnswerSecret,
 } from "@/lib/api/hooks/use-investigations-orpc";
+import { useAskError } from "@/lib/ask-errors";
 import {
 	alwaysLine,
 	askSubject,
+	exactInput,
 	onceOffered,
 	titleIsCommand,
 	whyAsked,
@@ -471,19 +473,15 @@ function AskBody({
 }) {
 	const answer = useAnswerAsk();
 	const secret = useAnswerSecret();
-	const [error, setError] = useState<string | null>(null);
+	const [secretError, setSecretError] = useState<string | null>(null);
+	const error = useAskError(ask.askId) ?? secretError;
 	const busy = locked || answer.isPending || secret.isPending;
 	// A lone single-select question answers on a tap: it has no one action to lead with.
 	useAskWaiting(
 		!locked && !(ask.kind === "question" && singlePick(ask.questions ?? [])),
 	);
-	const send = (a: AskAnswer) => {
-		setError(null);
-		answer.mutate(
-			{ id: threadId, askId: ask.askId, answer: a },
-			{ onError: (e) => setError(getErrorMessage(e)) },
-		);
-	};
+	const send = (a: AskAnswer) =>
+		answer.mutate({ id: threadId, askId: ask.askId, answer: a });
 	let body: ReactNode = null;
 	if (ask.kind === "permission")
 		body = (
@@ -518,10 +516,10 @@ function AskBody({
 			<SecretForm
 				busy={busy}
 				onSecret={(value) => {
-					setError(null);
+					setSecretError(null);
 					secret.mutate(
 						{ id: threadId, requestId: ask.askId, value },
-						{ onError: (e) => setError(getErrorMessage(e)) },
+						{ onError: (e) => setSecretError(getErrorMessage(e)) },
 					);
 				}}
 			/>
@@ -582,6 +580,7 @@ function Approval({
 				action={action}
 				threadId={ask.threadId}
 				why={why}
+				input={exactInput(ask)}
 				busy={busy}
 				variant={variant}
 				keys={{ approve: "Alt+Y", decline: "Alt+N" }}
