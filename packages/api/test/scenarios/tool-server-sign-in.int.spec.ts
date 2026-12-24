@@ -152,7 +152,8 @@ const said = async (res: Response) => ((await res.json()) as { result: { content
 let holds = 0;
 /** A run that has its servers and stays live until `end`. */
 async function run(start: (text: string) => Promise<string>, session = "live") {
-	const hold = `hold-tools-${++holds}`;
+	// Ends in a dash: a release frees every prompt that contains it, and 10 contains 1.
+	const hold = `hold-tools-${++holds}-`;
 	const id = await start(`Look fake-session:${session} ${hold}`);
 	await eventually(async () => forRun.mock.results.length, (n) => n > 0, "the run to read its servers", 40_000);
 	await forRun.mock.results.at(-1)?.value;
