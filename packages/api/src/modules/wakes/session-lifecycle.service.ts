@@ -722,19 +722,20 @@ export class SessionLifecycleService implements OnModuleInit {
 		const events = await this.investigations.allEvents(row.id);
 		// The queue knows what the limit cut; a thread from before it has only its transcript.
 		const cut = await this.dispatch.cutByLimit(row.id);
+		const recorded = cut ? null : interruptedTurn(events);
+		// Its last message's turn had ended, so the limit cut nothing and that one never goes again.
+		const over =
+			!!recorded && (await this.dispatch.cameFromQueue(recorded.delivers));
 		const turn: InterruptedTurn | null = cut
 			? {
 					text: cut.text,
 					parts: [{ text: cut.text, origin: cut.origin }],
 					delivers: cut.id ? [cut.id] : [],
 				}
-			: interruptedTurn(events);
-		// Its last message's turn had ended, so the limit cut nothing: what waits goes on by itself.
-		if (
-			!cut &&
-			!draft &&
-			(await this.dispatch.cameFromQueue(turn?.delivers ?? []))
-		) {
+			: over
+				? null
+				: recorded;
+		if (over && !draft) {
 			await this.wakes.finish(
 				wake.id,
 				"cancelled",
