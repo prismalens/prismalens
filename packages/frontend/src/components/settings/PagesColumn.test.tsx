@@ -12,6 +12,7 @@ import {
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
+import { api } from "@/test/tool-clients";
 import { PagesColumn } from "./PagesColumn";
 
 const list = vi.hoisted(() => ({ waiting: [] as string[] }));
@@ -19,6 +20,7 @@ vi.mock("@/components/shell/ThreadList", () => ({
 	useThreadListModel: () => ({
 		model: {
 			needsCount: list.waiting.length,
+			asksCount: list.waiting.length,
 			needs: list.waiting.map((id) => ({
 				thread: { id },
 				info: { status: "approval" },
@@ -41,7 +43,9 @@ async function column(url: string) {
 		),
 		history: createMemoryHistory({ initialEntries: [url] }),
 	});
-	const app = await renderWithApp(<RouterProvider router={router} />);
+	const app = await renderWithApp(<RouterProvider router={router} />, {
+		api: api(),
+	});
 	await act(async () => {
 		await router.load();
 	});

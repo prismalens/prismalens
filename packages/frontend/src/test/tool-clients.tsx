@@ -92,6 +92,7 @@ export const api = (over: ApiMap = {}): ApiMap => ({
 		total: 1,
 	},
 	"toolClients.manage.activity": { events: [], next: null },
+	"previews.list": [],
 	...over,
 });
 
