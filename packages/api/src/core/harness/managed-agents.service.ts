@@ -48,6 +48,8 @@ type Attempt = Omit<Change, "kind" | "destination"> & {
 	auto?: string;
 	/** The `agent:target@version` of a copy that was checked and refused: skipped for good. */
 	refused?: string;
+	/** Its outcome is recorded; until then the agent counts as busy, so no start can miss it. */
+	saved?: boolean;
 };
 
 const TRIED_KEY = "agents.autoApplied";
@@ -105,7 +107,7 @@ export class ManagedAgentsService {
 				message: "This agent has no managed adapter.",
 			});
 		const attempt = this.attempts.get(agent);
-		if (attempt && !attempt.outcome)
+		if (attempt && !attempt.saved)
 			throw new ORPCError("CONFLICT", {
 				message: "This agent is already downloading.",
 			});
@@ -269,14 +271,31 @@ export class ManagedAgentsService {
 		return { rows: rows.flat() };
 	}
 
-	async update(
+	async update({
+		agent,
+		target = "cli",
+		version,
+		pair,
+	}: Pick<Change, "agent" | "target" | "version" | "pair">) {
+		const started = await this.startUpdate({ agent, target, version, pair });
+		if (!started)
+			throw new Error("An update without a final check always starts.");
+		return started;
+	}
+
+	/**
+	 * Starts an offered update. `allowed` is Install when idle's final check: it runs after the
+	 * offers are read, under the ledger and with no other wait before the start, so a cancel or a
+	 * preference saved meanwhile is seen. Returns null when it says no.
+	 */
+	private async startUpdate(
 		{
 			agent,
 			target = "cli",
 			version,
 			pair,
 		}: Pick<Change, "agent" | "target" | "version" | "pair">,
-		auto?: string,
+		auto?: { key: string; allowed: () => Promise<boolean> },
 	) {
 		const { rows } = await this.updates();
 		const offered = rows.find(
@@ -286,7 +305,6 @@ export class ManagedAgentsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Check the available version and try again.",
 			});
-		this.refuseBusy(agent);
 		const halves = this.components(agent);
 		const [component, other] =
 			target === "cli"
@@ -296,26 +314,33 @@ export class ManagedAgentsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "This agent has no managed adapter.",
 			});
-		return this.begin(
-			{ agent, target, version, ...(pair ? { pair } : {}) },
-			component,
-			{
-				...(pair && other ? { pair: { component: other, version: pair } } : {}),
-				...(auto ? { auto } : {}),
-				// The person may have switched to their own copy while this one waited.
-				verify: async () => {
-					const { cli, adapter } = await this.installs.halves(agent);
-					return keepsWorking(
-						await this.installs.compatibility(),
-						[cli, adapter],
-						{
-							[component]: version,
-							...(pair && other ? { [other]: pair } : {}),
-						},
-					);
+		const begin = () => {
+			this.refuseBusy(agent);
+			return this.begin(
+				{ agent, target, version, ...(pair ? { pair } : {}) },
+				component,
+				{
+					...(pair && other
+						? { pair: { component: other, version: pair } }
+						: {}),
+					...(auto ? { auto: auto.key } : {}),
+					// The person may have switched to their own copy while this one waited.
+					verify: async () => {
+						const { cli, adapter } = await this.installs.halves(agent);
+						return keepsWorking(
+							await this.installs.compatibility(),
+							[cli, adapter],
+							{
+								[component]: version,
+								...(pair && other ? { [other]: pair } : {}),
+							},
+						);
+					},
 				},
-			},
-		);
+			);
+		};
+		if (!auto) return begin();
+		return this.locked(async () => ((await auto.allowed()) ? begin() : null));
 	}
 
 	/**
@@ -335,26 +360,26 @@ export class ManagedAgentsService {
 			const key = `${row.agent}:${row.target}@${version}`;
 			const other = row.target === "cli" ? "adapter" : "cli";
 			const keys = pair ? [key, `${row.agent}:${other}@${pair}`] : [key];
-			// Checked and started under the ledger, so an outcome saved meanwhile is seen.
-			const begun = await this.locked(async () => {
+			const allowed = async () => {
 				if (!(await stillWanted())) return false;
 				const [done, retry] = [
 					await this.triedVersions(),
 					await this.retries(),
 				];
-				if (keys.some((k) => done.has(k)) || (retry[key] ?? 0) > clock.now())
-					return false;
-				await this.update(
-					{
-						agent: row.agent,
-						target: row.target,
-						version,
-						...(pair ? { pair } : {}),
-					},
-					key,
+				return (
+					!keys.some((k) => done.has(k)) && (retry[key] ?? 0) <= clock.now()
 				);
-				return true;
-			}).catch(() => false); // Busy with another change of this agent: the next tick tries again.
+			};
+			if (!(await allowed())) continue;
+			const begun = await this.startUpdate(
+				{
+					agent: row.agent,
+					target: row.target,
+					version,
+					...(pair ? { pair } : {}),
+				},
+				{ key, allowed },
+			).catch(() => null); // Busy with another change of this agent: the next tick tries again.
 			if (begun) started.push(key);
 		}
 		return started;
@@ -458,7 +483,7 @@ export class ManagedAgentsService {
 					"This agent's program is changing. Try again when it finishes.",
 			});
 		const current = this.attempts.get(agent);
-		if (current && !current.outcome)
+		if (current && !current.saved)
 			throw new ORPCError("CONFLICT", {
 				message: "This agent is already downloading.",
 			});
@@ -597,6 +622,7 @@ export class ManagedAgentsService {
 			reason,
 		};
 		await this.settle(attempt, result).catch(() => {});
+		attempt.saved = true;
 		this.settled.next(attempt.outcome);
 	}
 }

@@ -1047,18 +1047,121 @@ describe("applyWhenIdle (Install when idle)", () => {
 		expect(await stored()).toEqual([]);
 	});
 
+	/** The test database with some of its `setting` calls replaced. */
+	type SettingCalls = InstanceType<typeof PrismaService>["setting"];
+	const dbWith = (calls: (real: SettingCalls) => Partial<Record<keyof SettingCalls, unknown>>) =>
+		new Proxy(db, {
+			get: (target, prop) => {
+				if (prop !== "setting") return Reflect.get(target, prop);
+				const swapped = calls(target.setting);
+				return new Proxy(target.setting, {
+					get: (setting, name) =>
+						name in swapped ? swapped[name as keyof SettingCalls] : Reflect.get(setting, name),
+				});
+			},
+		});
+	/** A promise the test resolves itself. */
+	const gate = () => {
+		let open = () => {};
+		const opened = new Promise<void>((resolve) => {
+			open = resolve;
+		});
+		return { opened, open };
+	};
+	/** Holds the read of offers inside update(), after applyWhenIdle's own read. */
+	function holdSecondOffersRead(service: ManagedAgentsService) {
+		const read = gate();
+		const reached = gate();
+		const real = service.updates.bind(service);
+		let calls = 0;
+		vi.spyOn(service, "updates").mockImplementation(async () => {
+			calls += 1;
+			if (calls === 2) {
+				reached.open();
+				await read.opened;
+			}
+			return real();
+		});
+		return { reached: reached.opened, release: read.open };
+	}
+
 	it("keeps both records when two agents' outcomes are saved at the same time", async () => {
 		await opencode("1.0.0", "1.2.0");
 		await copilot();
+		// After the first refusal, its read of the records waits until the second one reads too.
+		let armed = false;
+		let first: ReturnType<typeof gate> | null = null;
+		const racing = dbWith((real) => ({
+			findUnique: async (args: { where: { key: string } }) => {
+				if (armed && args.where.key === TRIED) {
+					if (!first) {
+						first = gate();
+						await Promise.race([first.opened, new Promise((r) => setTimeout(r, 1_000))]);
+					} else first.open();
+				}
+				return real.findUnique(args);
+			},
+		}));
 		const { service } = setup(async () => {
+			armed = true;
 			throw new AgentInstallError("qualification", "no answer");
-		}, undefined, db);
+		}, undefined, racing);
 		const outcomes = settled(service, 2);
 
 		expect((await service.applyWhenIdle()).sort()).toEqual([COPILOT, KEY]);
 
 		expect((await outcomes).map((o) => o.result)).toEqual(["failed", "failed"]);
-		await vi.waitFor(async () => expect((await stored()).sort()).toEqual([COPILOT, KEY]), { timeout: 10_000 });
+		expect((await stored()).sort()).toEqual([COPILOT, KEY]);
+	});
+
+	it("does not start a version again when the person cancels it while the offers are read", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const write = gate();
+		const writing = gate();
+		const slow = dbWith((real) => ({
+			upsert: async (args: Parameters<SettingCalls["upsert"]>[0]) => {
+				if (args.where.key === TRIED) {
+					writing.open();
+					await write.opened;
+				}
+				return real.upsert(args);
+			},
+		}));
+		const { service } = setup(undefined, undefined, slow);
+		const release = hold("opencode");
+		expect(await service.applyWhenIdle()).toEqual([KEY]);
+		await vi.waitFor(() => expect(service.status().map((job) => job.phase)).toEqual(["waiting"]), { timeout: 10_000 });
+		const [job] = service.status();
+		const offers = holdSecondOffersRead(service);
+		const second = service.applyWhenIdle();
+		await offers.reached;
+
+		service.cancel("opencode", job?.id ?? "");
+		await writing.opened;
+		offers.release();
+		write.open();
+
+		expect(await second).toEqual([]);
+		release();
+		expect(await stored()).toEqual([KEY]);
+		expect(service.status().map((item) => [item.id, item.phase])).toEqual([[job?.id, "finished"]]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+	});
+
+	it("starts nothing when the person turns Install when idle off while the offers are read", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = withDb();
+		let wanted = true;
+		const offers = holdSecondOffersRead(service);
+		const run = service.applyWhenIdle(async () => wanted);
+		await offers.reached;
+
+		wanted = false;
+		offers.release();
+
+		expect(await run).toEqual([]);
+		expect(service.status()).toEqual([]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
 	});
 
 	it("keeps a rollback's record when saving it fails, and saves it with the next write", async () => {
