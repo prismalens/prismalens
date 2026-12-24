@@ -253,6 +253,13 @@ vi.mock("@/components/attention/FollowButton", () => ({
 vi.mock("@/components/attention/thread-follow", () => ({
 	useThreadFollow: () => ({ follow: null, choose: vi.fn() }),
 }));
+vi.mock("@/lib/api/hooks/use-scheduled-orpc", () => ({
+	useScheduledItems: () => ({
+		items: [],
+		stopped: 0,
+		resume: { mutate: vi.fn(), isPending: false, error: null },
+	}),
+}));
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => ({ data: { canEdit: false } }),
 }));
