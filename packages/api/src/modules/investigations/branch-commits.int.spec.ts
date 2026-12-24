@@ -143,6 +143,21 @@ describe("workspaceCommits", () => {
 		expect(await read(ws("main"))).toBe(2);
 	});
 
+	it("counts the 1 commit a stopped rebase of main itself is at, against origin/main alone", async () => {
+		aheadOnMain();
+		expect(() =>
+			execFileSync("git", ["rebase", "-q", "--exec", "exit 1", "origin/main"], { cwd: clone, stdio: "ignore" }),
+		).toThrow();
+		expect(git(clone, "rev-parse", "--abbrev-ref", "HEAD")).toBe("HEAD");
+		expect(git(clone, "rev-parse", "HEAD")).toBe(git(clone, "rev-parse", "main~1"));
+		expect(await read(ws("main"))).toBe(1);
+	});
+
+	it("counts over the base branch, not over a tag with its name", async () => {
+		git(clone, "tag", "main", "fix");
+		expect(await read(ws("main"))).toBe(2);
+	});
+
 	it("leaves every ref where it was after reading the count", async () => {
 		moveOrigin();
 		const before = git(clone, "for-each-ref");

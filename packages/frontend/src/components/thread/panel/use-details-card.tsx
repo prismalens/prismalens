@@ -32,6 +32,10 @@ const DetailsFolder = lazyPart(() =>
 	import("./DetailsActions").then((m) => m.DetailsFolder),
 );
 
+/** A stopped rebase keeps the branch's name while HEAD is off it: nothing there can be pushed yet. */
+const onBranch = (r: { branch: string | null; detached?: boolean }) =>
+	!!r.branch && !r.detached;
+
 /**
  * The box's live parts: its one git action, the folder opener with the terminal
  * behind it, and the surface that gives them to right-click and the palette.
@@ -63,10 +67,10 @@ export function useDetailsCard(o: {
 		(r) => r.name === (selection ?? context?.git?.repository),
 	);
 	const repo = current
-		? current.branch
+		? onBranch(current)
 			? current
 			: undefined
-		: repos.find((r) => r.branch);
+		: repos.find(onBranch);
 	// A detached worktree has no branch row to act on; its own repo carries the action (#1176 F2).
 	// With several, the one that has work, not just the first (#1176 F2).
 	const detached = repo

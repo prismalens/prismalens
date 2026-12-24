@@ -193,6 +193,42 @@ describe("useDetailsCard detached repositories (#1176 F2)", () => {
 	});
 });
 
+describe("useDetailsCard stopped rebase", () => {
+	const mid = (detached: boolean) =>
+		mount(
+			contextOf([
+				repo({
+					name: "api",
+					branch: "fix/a",
+					ahead: 2,
+					detached,
+					gitHost: "github",
+				}),
+			]),
+		);
+
+	it("offers no push, update or pull request while a rebase holds the branch", async () => {
+		const offered = async (detached: boolean) => {
+			const is = (await mid(detached)).current.ctx.facts.is;
+			return {
+				push: is?.push,
+				update: is?.update,
+				createPr: is?.createPr,
+			};
+		};
+		expect(await offered(false)).toEqual({
+			push: true,
+			update: true,
+			createPr: true,
+		});
+		expect(await offered(true)).toEqual({
+			push: false,
+			update: false,
+			createPr: false,
+		});
+	});
+});
+
 describe("useDetailsCard repository choice", () => {
 	// A is published with commits to push; B has no remote, so it offers Publish.
 	const A = repo({

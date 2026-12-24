@@ -5,13 +5,13 @@
  * The commits a thread's branch holds over its base, for the row's commit badge (#1020).
  * Excluding all the base reaches, a moved or merged-in base never changes it.
  */
+import { branchAt } from "@prismalens/agent-host";
 import type { RunWorkspace } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
-import { branchOfDir, gitDirOf } from "./remote-heads.js";
 import { baseEnv } from "./worktree-changes.js";
 
 const git = async (cwd: string, args: string[]): Promise<string> =>
@@ -30,15 +30,16 @@ const git = async (cwd: string, args: string[]): Promise<string> =>
 async function basesOf(dir: string, from: string): Promise<string[]> {
 	const tip = (ref: string) =>
 		git(dir, ["rev-parse", "--verify", "-q", ref]).catch(() => "");
-	const [upstream, origin, local, gitDir] = await Promise.all([
+	const [upstream, origin, local, now] = await Promise.all([
 		tip(`${from}@{upstream}`),
 		tip(`refs/remotes/origin/${from}`),
-		tip(from),
-		gitDirOf(dir),
+		tip(`refs/heads/${from}`),
+		branchAt(dir),
 	]);
 	const remote = [upstream, origin].filter(Boolean);
-	const onBase = !!gitDir && (await branchOfDir(gitDir)) === from;
-	return onBase && remote.length ? remote : [...remote, local].filter(Boolean);
+	return now === from && remote.length
+		? remote
+		: [...remote, local].filter(Boolean);
 }
 
 async function repoCommits(
