@@ -20,6 +20,16 @@ test("every command product code spawns by name is in scripts/system-tools.json,
 	assert.deepEqual(missing, []);
 });
 
+test("a command looked up on PATH or in the Windows folder before it is spawned counts as spawned by name", () => {
+	const found = spawnedCommands();
+	assert.deepEqual(
+		["cmd.exe", "explorer.exe", "git", "ps", "taskkill"].filter(
+			(c) => !found.includes(c),
+		),
+		[],
+	);
+});
+
 test("every system-tools.json entry names known platforms, and one run on none says why", () => {
 	for (const [name, tool] of Object.entries(manifest.tools)) {
 		assert.deepEqual(

@@ -12,7 +12,10 @@
 			"args": ["-o", "pid=", "-p", "1"]
 		},
 		"sh": { "platforms": ["linux", "darwin"], "args": ["-c", "exit 0"] },
-		"sysctl": { "platforms": ["darwin"], "args": ["-n", "kern.boottime"] },
+		"/usr/sbin/sysctl": {
+			"platforms": ["darwin"],
+			"args": ["-n", "kern.boottime"]
+		},
 		"systemctl": { "platforms": ["linux"], "args": ["--version"] },
 		"xdg-open": { "platforms": ["linux"], "args": ["--version"] },
 		"launchctl": { "platforms": ["darwin"], "args": ["version"] },
