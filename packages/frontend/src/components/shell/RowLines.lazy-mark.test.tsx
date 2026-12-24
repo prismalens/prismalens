@@ -5,6 +5,7 @@
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { waitForUi } from "@/test/wait-for-ui";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -54,8 +55,8 @@ describe("RowProjectMark lazy badge", () => {
 		expect(srName?.className).toContain("sr-only");
 		expect(srName?.textContent).toBe("Project acme/cart, ");
 
-		markFirstContent();
-		await vi.waitFor(() => {
+		await act(async () => markFirstContent());
+		await waitForUi(() => {
 			expect(
 				host
 					.querySelector('[data-testid="project-mark"]')
@@ -93,7 +94,7 @@ describe("RowProjectMark lazy badge", () => {
 		);
 		expect(host.querySelector('[data-testid="row-project-name"]')).toBeNull();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(
 				host
 					.querySelector('[data-testid="project-mark"]')
