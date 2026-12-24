@@ -287,13 +287,17 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/**
-	 * PRs that may start an automatic subscription, by today's rule: linked, never had an
-	 * automatic one, on an open thread, from its branch or a repository its workspace is on.
+	 * PRs that may start an automatic subscription: linked, never had an automatic one, never
+	 * unfollowed by the person, on an open thread, from its branch or a repository it has one in.
 	 */
 	private async candidates(): Promise<Array<{ id: string; url: string }>> {
 		const rows = await this.prisma.pullRequest.findMany({
 			where: {
-				subscriptions: { none: { createdBy: "auto" } },
+				subscriptions: {
+					none: {
+						OR: [{ createdBy: "auto" }, { endReason: "cancelled_by_user" }],
+					},
+				},
 				state: { notIn: ["merged", "closed"] },
 				investigation: { teardownAt: null },
 			},
@@ -393,16 +397,18 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 					.noteHead(id, read.headRef, pr.repo, head)
 					.catch(() => undefined);
 		}
-		const autos = await this.autoSubscribe(fresh, read, now);
-		const subs = autos.length ? await this.liveSubs(url) : before;
+		const own = await this.ownPrs(fresh, read);
 		const cursorRow = parsePollCursor(poll?.cursor);
 		const cursor = cursorRow ?? (await this.translated(url));
 		const groups = new Set<PrEventGroup>(
 			opts.baseline || !cursor
 				? PR_EVENT_GROUPS
-				: subs
-						.filter((s) => !s.legacyUntil && this.takes(s))
-						.flatMap((s) => specOf(s).events),
+				: [
+						...before
+							.filter((s) => !s.legacyUntil && this.takes(s))
+							.map((s) => specOf(s)),
+						...(own.length ? [defaultSpec("auto")] : []),
+					].flatMap((s) => s.events),
 		);
 		let read2: Awaited<ReturnType<typeof readTick>>;
 		try {
@@ -422,6 +428,9 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		} catch (e) {
 			return this.readFailed(url, poll?.failures ?? 0, e, now);
 		}
+		// Only once the read is in: one that failed would leave a follow older than the state it starts from.
+		const autos = await this.autoSubscribe(own, now);
+		const subs = autos.length ? await this.liveSubs(url) : before;
 		const { snap, touched } = read2;
 		const ledger = await this.prisma.prOwnWrite.findMany({ where: { url } });
 		const facts = { viewer: shared.viewer, detailOwn: shared.own, ledger };
@@ -714,13 +723,12 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		return out;
 	}
 
-	/** Today's automatic rule (#1024 surface F): a PR on the thread's own branch. */
-	private async autoSubscribe(
+	/** The automatic rule (#1024 surface F): an open PR from the thread's own branch, in that repository. */
+	private async ownPrs(
 		fresh: string[],
 		read: { state: string; headRef: string | null; headRepo: string | null },
-		now: Date,
-	): Promise<PrSubscription[]> {
-		const out: PrSubscription[] = [];
+	): Promise<{ id: string; url: string; investigationId: string }[]> {
+		const out: { id: string; url: string; investigationId: string }[] = [];
 		if (read.state === "merged" || read.state === "closed") return out;
 		for (const prId of fresh) {
 			const row = await this.prisma.pullRequest.findUnique({
@@ -737,11 +745,23 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			const own =
 				row.source === "branch" ||
 				(read.headRef !== null &&
-					(read.headRepo === null || read.headRepo === row.repo) &&
+					read.headRepo?.toLowerCase() === row.repo.toLowerCase() &&
 					(await this.prs.threadBranches(row.investigationId)).some(
-						(b) => b.repo === row.repo && b.branch === read.headRef,
+						(b) =>
+							b.repo.toLowerCase() === row.repo.toLowerCase() &&
+							b.branch === read.headRef,
 					));
-			if (!own) continue;
+			if (own) out.push(row);
+		}
+		return out;
+	}
+
+	private async autoSubscribe(
+		own: { id: string; url: string; investigationId: string }[],
+		now: Date,
+	): Promise<PrSubscription[]> {
+		const out: PrSubscription[] = [];
+		for (const row of own)
 			out.push(
 				await this.prisma.prSubscription.create({
 					data: {
@@ -754,7 +774,6 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 					},
 				}),
 			);
-		}
 		return out;
 	}
 
