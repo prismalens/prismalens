@@ -88,6 +88,11 @@ describe("plSummary (#1101)", () => {
 		);
 	});
 
+	it("never counts naming the thread, which the transcript leaves out of a turn's work", () => {
+		expect(plSummary(["pl_thread_title", "pl_run_status"])).toBe("1 lookup");
+		expect(plSummary(["pl_thread_title"])).toBe("");
+	});
+
 	it("handles singular counts correctly", () => {
 		expect(plSummary(["pl_thread_start", "pl_attachment_read"])).toBe(
 			"started 1 thread, 1 lookup",
