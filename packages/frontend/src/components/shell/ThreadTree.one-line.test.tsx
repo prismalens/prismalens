@@ -7,6 +7,7 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { threadList } from "@/lib/thread-list";
+import { waitForUi } from "@/test/wait-for-ui";
 import { RowProjectIcons } from "./RowLines";
 import { ThreadTreeView } from "./ThreadTree";
 
@@ -84,8 +85,8 @@ afterEach(async () => {
 	container.remove();
 });
 
-const draw = () =>
-	act(async () =>
+const draw = async () => {
+	await act(async () =>
 		root.render(
 			createElement(ThreadTreeView, {
 				model: threadList(
@@ -104,6 +105,13 @@ const draw = () =>
 			}),
 		),
 	);
+	// The project mark's code loads after the first draw.
+	await waitForUi(() =>
+		expect(
+			container.querySelector('[data-testid="project-mark-pending"]'),
+		).toBeNull(),
+	);
+};
 const rowIn = (section: string) =>
 	container.querySelector(
 		`[data-testid="${section}"] [data-testid="thread-row"]`,
@@ -166,7 +174,7 @@ describe("a settled row in the sidebar is one line", () => {
 				),
 			),
 		);
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(
 				container.querySelector(
 					'[data-testid="thread-row"][data-id="img"] [data-testid="project-mark"]',
@@ -243,7 +251,7 @@ describe("a settled row in the sidebar is one line", () => {
 				),
 			),
 		);
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(
 				container.querySelector(
 					'[data-testid="thread-row"][data-id="named"] [data-testid="project-mark"]',
