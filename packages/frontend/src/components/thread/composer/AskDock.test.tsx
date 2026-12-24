@@ -426,6 +426,34 @@ describe("AskDock (#1024)", () => {
 		expect(q("ask-dock-hidden").textContent).toBe("2 requests waitShow");
 	});
 
+	it("shows a command once when the title only repeats it, beside the control that hides the card", async () => {
+		const asking = (title: string) => ({
+			...baseAsk({ askId: "ask-run", title }),
+			permission: {
+				toolKind: "execute" as const,
+				options: [],
+				command: "pnpm db:migrate --env staging",
+			},
+		});
+		await dock(asking("`pnpm db:migrate --env staging`"));
+		const card = q("ask-dock");
+		expect(q("ask-dock-title")).toBeNull();
+		expect(q("ask-dock-subject").textContent).toBe(
+			"pnpm db:migrate --env staging",
+		);
+		expect(card.textContent?.split("pnpm db:migrate")).toHaveLength(2);
+		expect(
+			q("ask-dock-subject")
+				.closest("header")
+				?.querySelector('[data-testid="ask-dock-reply"]'),
+		).not.toBeNull();
+		await dock(asking("Update the staging database"));
+		expect(q("ask-dock-title").textContent).toBe("Update the staging database");
+		expect(q("ask-dock-subject").textContent).toBe(
+			"pnpm db:migrate --env staging",
+		);
+	});
+
 	it("draws an ask that names its action as that action's card, and its buttons answer it", async () => {
 		await dock({
 			...command("ask-merge", "2026-11-11T10:00:00.000Z"),

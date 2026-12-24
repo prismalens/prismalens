@@ -126,6 +126,36 @@ describe("RowAsk, the ask card", () => {
 		expect(decline.mock.calls).toEqual([[]]);
 	});
 
+	it("shows a command once when the title only repeats it, and keeps a title that says more", async () => {
+		const asking = (title: string) =>
+			card({
+				state: {
+					ask: {
+						...ask,
+						title,
+						permission: {
+							toolKind: "execute",
+							options: [],
+							command: "pnpm db:migrate --env staging",
+						},
+					} as PendingAsk,
+					busy: false,
+					onHost: true,
+				} as unknown as RowAskState,
+			});
+		const titles = () =>
+			[...host.querySelectorAll('[data-testid="row-ask-title"]')].map(
+				(e) => e.textContent,
+			);
+		await asking("`pnpm db:migrate --env staging`");
+		expect(titles()).toEqual([]);
+		expect(text("row-ask-subject")).toBe("pnpm db:migrate --env staging");
+		expect(host.textContent?.split("pnpm db:migrate")).toHaveLength(2);
+		await asking("Update the staging database");
+		expect(titles()).toEqual(["Update the staging database"]);
+		expect(text("row-ask-subject")).toBe("pnpm db:migrate --env staging");
+	});
+
 	it("says our rule and the thread's mode beside the agent's message, which carries the agent's name", async () => {
 		const passedOn = {
 			...ask,
