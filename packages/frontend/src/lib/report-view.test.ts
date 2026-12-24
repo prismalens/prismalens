@@ -6,7 +6,7 @@ import { refusalReason, refusalSentence } from "./refusal-sentence";
 import { commandText, harnessWords, shortPath } from "./report-view";
 
 describe("citation words", () => {
-	it("reads an alert's field path as plain words", () => {
+	it("reads a field path as plain words", () => {
 		expect(commandText("annotations.summary")).toBe("Alert summary");
 	});
 });

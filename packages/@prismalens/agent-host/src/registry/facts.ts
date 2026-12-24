@@ -45,6 +45,8 @@ export interface AgentFacts {
 	/** AIR v1 supplies a typed terminal failure on the prompt result. */
 	sessionFailure?: AgentFact<true, "source">;
 	terminalOutputDelta?: AgentFact<true, "source">;
+	/** The first CLI version that reads its MCP servers over stdin; absent, never asked to. */
+	serversOverStdin?: AgentFact<{ since: string }, "source">;
 	/** The brief goes in as `_meta.systemPrompt.append`; absent, in the first prompt. */
 	systemPromptVia?: AgentFact<"claude-meta", "source">;
 	/** The adapter joins every text block once a file goes as a link; absent, it keeps their order. */

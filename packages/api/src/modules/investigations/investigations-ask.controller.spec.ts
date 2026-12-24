@@ -107,7 +107,7 @@ describe("InvestigationsController.answerAsk (#673 w21)", () => {
 			});
 		const ask = { id: "inv-1", askId: "ask-1", decision: "approve" as const };
 
-		it("only the host answers a schedule's or an alert's run, refused with the ask's own sentence; a paired device may answer its own thread's", async () => {
+		it("only the host answers a schedule's run, refused with the ask's own sentence; a paired device may answer its own thread's", async () => {
 			mockDispatchService.answerAsk.mockReturnValue({ outcome: "approved" });
 			mockInvestigationsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: "sch-1", scheduleRevision: 1, triggerType: "scheduled" });
 			await expect(call(ask, false)).rejects.toMatchObject({ code: "FORBIDDEN", message: ASK_REFUSAL.startedByPrismaLens });
