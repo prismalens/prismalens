@@ -109,7 +109,13 @@ import {
 	uploadThreadAttachment,
 } from "@/lib/attachments";
 import { takeComposeText } from "@/lib/compose-pending";
-import { composerKeyAction } from "@/lib/composer-keys";
+import {
+	composerKeyAction,
+	composerKeyOf,
+	type ComposerMode as KeyMode,
+	plainBoxSend,
+	talksToSession,
+} from "@/lib/composer-keys";
 import {
 	envelopeOf,
 	type SendEnvelope,
@@ -670,7 +676,8 @@ export function Composer({
 		const typed = keptText ? "" : standInText();
 		const doc = startDoc(opened, keptText || typed || undefined);
 		// Enter in the page's stand-in sends only what was on screen there: not a quote or kept text.
-		const entered = !!typed && standInEntered() && sameDoc(doc, textDoc(typed));
+		const entered =
+			typed && sameDoc(doc, textDoc(typed)) ? standInEntered() : null;
 		return { doc, typed, entered };
 	});
 	useLayoutEffect(() => {
@@ -739,6 +746,11 @@ export function Composer({
 	const resolve = useResolveLinks(client);
 	const use = useReferenceUse(client);
 	const live = state === "live";
+	const keyMode: KeyMode = live
+		? "live"
+		: state === "interrupted"
+			? "resume"
+			: "draft";
 	const blocked = !!blockedReason;
 	const parts = useMemo(() => docParts(doc), [doc]);
 	const command = parts.command;
@@ -772,7 +784,12 @@ export function Composer({
 		beforeDraft?: boolean;
 	} | null>(() =>
 		start.entered && scope
-			? { scope, draftId, now: false, beforeDraft: true }
+			? {
+					scope,
+					draftId,
+					now: start.entered.now && talksToSession(keyMode),
+					beforeDraft: true,
+				}
 			: null,
 	);
 	const queuedHolds = queued?.scope === scope && queued.draftId === draftId;
@@ -1684,7 +1701,7 @@ export function Composer({
 	};
 
 	keys.current = (v, e) => {
-		const composing = v.composing || e.isComposing || e.keyCode === 229;
+		const composing = composerKeyOf(e, v.composing).isComposing;
 		if (composing) return false;
 		if (menuOpen && trigger) {
 			if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -1765,15 +1782,8 @@ export function Composer({
 		// Enter inside a fenced block is a new line; Mod+Enter still sends (#1101).
 		if (editorKit().fenceEnter(v, e)) return true;
 		const key = composerKeyAction(
-			{
-				key: e.key,
-				shiftKey: e.shiftKey,
-				ctrlKey: e.ctrlKey,
-				metaKey: e.metaKey,
-				altKey: e.altKey,
-				isComposing: composing,
-			},
-			live ? "live" : state === "interrupted" ? "resume" : "draft",
+			composerKeyOf(e, v.composing),
+			keyMode,
 			live && !stopping,
 		);
 		if (!key) return false;
@@ -2142,7 +2152,8 @@ export function Composer({
 											placeholder={placeholder}
 											autoFocus={autoFocus}
 											onDoc={setDoc}
-											onEnter={() => void submit(false)}
+											keyMode={keyMode}
+											onSendKey={(now) => void submit(now)}
 											onFocusChange={(on) => {
 												standInFocused.current = on;
 											}}
@@ -2354,7 +2365,8 @@ function EditorStandIn({
 	placeholder,
 	autoFocus,
 	onDoc,
-	onEnter,
+	keyMode,
+	onSendKey,
 	onFocusChange,
 	onEngage,
 }: {
@@ -2362,7 +2374,8 @@ function EditorStandIn({
 	placeholder: string;
 	autoFocus?: boolean;
 	onDoc: (doc: ComposerDoc) => void;
-	onEnter: () => void;
+	keyMode: KeyMode;
+	onSendKey: (now: boolean) => void;
 	onFocusChange: (focused: boolean) => void;
 	/** A key, a press or text in the box: the editor starts. */
 	onEngage: () => void;
@@ -2395,10 +2408,10 @@ function EditorStandIn({
 				onPointerDown={onEngage}
 				onKeyDown={(e) => {
 					onEngage();
-					if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing)
-						return;
+					const send = plainBoxSend(e.nativeEvent, e.currentTarget, keyMode);
+					if (!send) return;
 					e.preventDefault();
-					onEnter();
+					onSendKey(send.now);
 				}}
 				className={STAND_IN_FIELD}
 				data-testid="composer-stand-in"

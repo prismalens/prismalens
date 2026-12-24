@@ -10,6 +10,7 @@ import {
 	PromptInputTools,
 } from "@/components/ai/prompt-input";
 import { takeComposeText } from "@/lib/compose-pending";
+import { plainBoxSend } from "@/lib/composer-keys";
 
 /** The editor's own field classes: the stand-ins and the editor line up to the pixel. */
 export const STAND_IN_FIELD =
@@ -17,8 +18,8 @@ export const STAND_IN_FIELD =
 
 let typed = "";
 let focused = false;
-/** The address Enter was pressed on: the message goes only from the page it was typed on. */
-let entered: string | null = null;
+/** The send pressed, and its address: the message goes only from the page it was typed on. */
+let entered: { href: string; now: boolean } | null = null;
 
 /**
  * What was typed into the stand-in: the composer that replaces it starts from it, and drops it
@@ -29,8 +30,9 @@ export const dropStandInText = () => {
 	typed = "";
 };
 
-/** Enter was pressed in the stand-in on this page, and its text has not changed since. */
-export const standInEntered = () => entered === window.location.href;
+/** The send pressed in the stand-in on this page, while its text has not changed since. */
+export const standInEntered = () =>
+	entered?.href === window.location.href ? entered : null;
 
 /** The stand-in had focus when the composer replaced it, so the composer takes it. */
 export const standInHadFocus = () => focused;
@@ -49,9 +51,9 @@ export function ComposerStandIn({
 }) {
 	const [text, setText] = useState(typed);
 	const [sending, setSending] = useState(false);
-	const enter = (on: boolean) => {
-		entered = on ? window.location.href : null;
-		setSending(on);
+	const enter = (send: { now: boolean } | null) => {
+		entered = send && { href: window.location.href, now: send.now };
+		setSending(!!send);
 	};
 	// The composer reads the Enter as it renders, before this runs; no later page may.
 	useLayoutEffect(
@@ -67,7 +69,7 @@ export function ComposerStandIn({
 			takeComposeText((more) => {
 				typed += more;
 				setText(typed);
-				enter(false);
+				enter(null);
 				field.current?.focus();
 			}),
 		[],
@@ -91,18 +93,18 @@ export function ComposerStandIn({
 								onChange={(e) => {
 									typed = e.target.value;
 									setText(typed);
-									enter(false);
+									enter(null);
 								}}
 								onKeyDown={(e) => {
-									if (
-										e.key !== "Enter" ||
-										e.shiftKey ||
-										e.nativeEvent.isComposing
-									)
-										return;
+									// The run's state is not known yet, so the composer decides whether "now" applies.
+									const send = plainBoxSend(
+										e.nativeEvent,
+										e.currentTarget,
+										"live",
+									);
+									if (!send) return;
 									e.preventDefault();
-									if (!text.trim()) return;
-									enter(true);
+									if (text.trim()) enter(send);
 								}}
 								onFocus={() => {
 									focused = true;
