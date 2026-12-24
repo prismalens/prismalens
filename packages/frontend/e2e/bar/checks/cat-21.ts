@@ -110,7 +110,7 @@ export default defineChecks([
 			try {
 				const phone = await paired.newPage();
 				await phone.goto(`/pair#${mintPairToken()}`);
-				await phone.waitForURL(/\/(new|incidents|threads)/);
+				await phone.waitForURL(/\/(new|threads)/);
 				await phone.goto(`${sim.thread("huge.diff", 0)}?panel=new`);
 				await phone.getByTestId("new-tab-browser").click();
 				const unavailable = phone.getByTestId("browser-host-only");

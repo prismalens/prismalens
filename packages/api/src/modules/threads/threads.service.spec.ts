@@ -544,7 +544,7 @@ describe("ThreadsService (#1020)", () => {
 		expect(lifecycle.stopRunning).toHaveBeenCalledWith(["a"]);
 	});
 
-	it("settles every thread of an incident without moving their updatedAt", async () => {
+	it("settles every thread it stops without moving their updatedAt", async () => {
 		const updatedAt = new Date("2026-11-03T00:00:00Z");
 		lifecycle.block.mockResolvedValue(["a", "b"]);
 		const findUnique = vi.fn(async ({ where }: { where: { id: string } }) => ({
@@ -670,7 +670,7 @@ describe("ThreadsService.settle (#1020)", () => {
 	const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 	const stamp = new Date("2026-11-03T00:00:00Z");
 
-	/** Two threads of one incident; B's guarded write always loses, like a row that keeps changing. */
+	/** Two threads settled together; B's guarded write always loses, like a row that keeps changing. */
 	function build() {
 		const settledAt = new Map<string, Date | null>([
 			[A, null],

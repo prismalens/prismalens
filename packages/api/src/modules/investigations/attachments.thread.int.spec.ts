@@ -27,7 +27,7 @@ const DRAFT = "d1111111-1111-4111-8111-111111111111";
 const OTHER_DRAFT = "d2222222-2222-4222-8222-222222222222";
 const RUN = "c1111111-1111-4111-8111-111111111111";
 const OTHER_RUN = "r2222222-2222-4222-8222-222222222222";
-const INCIDENT_RUN = "c3333333-3333-4333-8333-333333333333";
+const UPLOAD_RUN = "c3333333-3333-4333-8333-333333333333";
 const SCHEDULED_RUN = "r4444444-4444-4444-8444-444444444444";
 
 type Row = Record<string, unknown>;
@@ -49,7 +49,7 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
 				where.id === OTHER_RUN
 					? {}
-					: where.id === INCIDENT_RUN || where.id === RUN
+					: where.id === UPLOAD_RUN || where.id === RUN
 						? {}
 						: where.id === SCHEDULED_RUN
 							? { scheduleId: "s1" }
@@ -166,7 +166,7 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 			RUN,
 			new File([PNG], "shot.png", { type: "image/png" }),
 		);
-		const existing = await service().uploadForRun(INCIDENT_RUN, text("before"));
+		const existing = await service().uploadForRun(UPLOAD_RUN, text("before"));
 		const handler = new OpenAPIHandler(
 			implement(threadsContract).router({
 				attachment: implement(threadsContract.attachment).handler(({ input }) =>
@@ -183,7 +183,7 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 		const base = `${threads}/${RUN}/attachments`;
 		try {
 			const linked = await fetch(
-				`${threads}/${INCIDENT_RUN}/attachments/${existing.id}`,
+				`${threads}/${UPLOAD_RUN}/attachments/${existing.id}`,
 			);
 			expect(linked.status).toBe(200);
 			expect(await linked.text()).toBe("before");
@@ -206,9 +206,9 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 		await expect(service().uploadForRun("nope", text("x"))).rejects.toThrow(
 			/not found/,
 		);
-		const added = await service().uploadForRun(INCIDENT_RUN, text("after"));
-		expect(rows[0]).toMatchObject({ investigationId: INCIDENT_RUN });
-		const sent = await service().forRun(INCIDENT_RUN, [added.id]);
+		const added = await service().uploadForRun(UPLOAD_RUN, text("after"));
+		expect(rows[0]).toMatchObject({ investigationId: UPLOAD_RUN });
+		const sent = await service().forRun(UPLOAD_RUN, [added.id]);
 		expect(sent.map((item) => item.id)).toEqual([added.id]);
 	});
 

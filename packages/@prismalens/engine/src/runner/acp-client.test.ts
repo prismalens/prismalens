@@ -832,6 +832,36 @@ describe("AcpSession reopen refusals: one chooser (#1334 L3-04)", () => {
 		expect(countMethod(wire, "session/new")).toBe(0);
 	}, CANCEL_GRACE_MS + 20_000);
 
+	it.each([
+		["Stop", "OpenStopped", "cancelled while the session was being set up", (session: AcpSession) => session.stop()],
+		["the agent's exit", "Error", /exited/, (_session: AcpSession, pid: number) => process.kill(pid, "SIGKILL")],
+	] as const)("%s ends the wait for what the session opens with, and no session is asked for", async (_what, kind, message, end) => {
+		const wire: string[] = [];
+		const incoming: string[] = [];
+		let pid = 0;
+		const session = new AcpSession({
+			command: process.execPath,
+			args: [FAKE],
+			cwd: tmpdir(),
+			env: { ...process.env, FAKE_ACP_MODE: "ok" },
+			permission: () => ({ allow: true, optionId: "once" }),
+			onSpawn: (p) => {
+				pid = p ?? 0;
+			},
+			onWire: (d, line) => (d === "out" ? wire : incoming).push(line),
+			// A version check that never answers.
+			sessionMeta: new Promise(() => {}),
+		});
+		const opening = session.open().then(() => null, (error: unknown) => error);
+		await vi.waitFor(() => expect(incoming.some((line) => line.includes("protocolVersion"))).toBe(true), { timeout: 10_000 });
+		end(session, pid);
+		const caught = (await opening) as Error | null;
+		await session.close();
+		expect(caught?.constructor.name).toBe(kind);
+		expect(caught?.message).toMatch(message);
+		expect(countMethod(wire, "session/new")).toBe(0);
+	}, 20_000);
+
 	it("stop after replay_complete cancels a pending load within the grace period", async () => {
 		const { session, wire, incoming } = openWith({ FAKE_LOAD_SESSION: "1", FAKE_REPLAY_COMPLETE: "1", FAKE_HANG_AFTER_REPLAY: "1" }, { sessionId: "ses_old", fresh: true }, CANCEL_GRACE_MS + 5_000);
 		const opening = session.open().then(() => null, (error: unknown) => error);
