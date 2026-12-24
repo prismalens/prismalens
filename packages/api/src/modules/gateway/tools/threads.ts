@@ -275,7 +275,12 @@ export function threadToolset(
 		if (!app) return { ...facts, ...(rule ? { rule } : {}) };
 		if (!outside) throw new Error(`${name} is not served outside`);
 		// The app's own check answers for the level, in place of a run's gate.
-		return { ...facts, description: outside.describe };
+		return {
+			...facts,
+			description: outside.describe,
+			// An app's client may run a tool that only looks without asking its user.
+			effect: outside.action === "read" ? ("read" as const) : ("act" as const),
+		};
 	};
 	return [
 		defineHarnessTool({
