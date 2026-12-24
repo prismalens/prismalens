@@ -346,8 +346,8 @@ export interface ComposerProps {
 	notice?: string;
 	/** Send waits, e.g. on a handoff preview. */
 	holdSend?: boolean;
-	/** What a send needs from the page: Enter while it loads goes once it is here, never after it failed. */
-	sendNeeds?: "loading" | "failed";
+	/** The reads a send needs: Enter while any loads goes once all are here; any that failed drops it for good. */
+	sendNeeds?: { loading: boolean; failed: boolean };
 	pending?: boolean;
 	/** A message the run ended before taking; its words stay in the transcript. */
 	undeliverable?: string | null;
@@ -1066,10 +1066,12 @@ export function Composer({
 			// Letters typed while the draft loaded land after it, in order (#1101 bar 7.16).
 			const early = draft.loaded ? "" : typedText(docNow.current);
 			const typed = early.trim() !== "";
-			setContent(
-				withSeed(typed ? appendText(c.doc, early) : c.doc, opened),
-				typed,
-			);
+			// An empty draft adds nothing: the box stays as it is, and so does an Enter that waits on it.
+			if (!(typed && !opened && isEmptyDoc(c.doc)))
+				setContent(
+					withSeed(typed ? appendText(c.doc, early) : c.doc, opened),
+					typed,
+				);
 			setDraftKey(c.draftKey ?? null);
 			const inDoc = docParts(c.doc).files.map((f) => ({
 				key: f.key,
@@ -1086,7 +1088,7 @@ export function Composer({
 	});
 
 	const waits =
-		sendNeeds === "loading" ||
+		!!sendNeeds?.loading ||
 		(queuedHolds && !!queued?.beforeDraft && !draft.loaded);
 	const canSend = sendable && !waits;
 
@@ -1525,13 +1527,15 @@ export function Composer({
 	const accepted = useRef<string | null>(null);
 	const submit = async (now: boolean, acceptRating = false) => {
 		if (rating?.broken && !acceptRating) return;
-		if (sendable && waits)
+		if (sendable && waits) {
+			if (sendNeeds?.failed) return;
 			return setQueued({
 				...(queuedHolds ? queued : null),
 				scope,
 				draftId,
 				now,
 			});
+		}
 		if (!canSend) return;
 		accepted.current = rating?.broken ? rating.text : null;
 		const sentDocNow = docNow.current;
@@ -1647,9 +1651,12 @@ export function Composer({
 	};
 
 	useEffect(() => {
-		if (!queued || (queuedHolds && waits)) return;
+		if (!queued) return;
+		// A failed read drops it at once, whatever still loads: a Retry must not send it later.
+		const kept = queuedHolds && !sendNeeds?.failed;
+		if (kept && waits) return;
 		setQueued(null);
-		if (queuedHolds && !sendNeeds) void submit(queued.now);
+		if (kept) void submit(queued.now);
 	});
 
 	useEffect(() => {
