@@ -637,10 +637,6 @@ export function ThreadPage({ id }: { id: string }) {
 		},
 		[openPanel, search.panel],
 	);
-	const askMain = useCallback((quote: string) => {
-		setDraft((d) => quote + d);
-		setFocusSignal((n) => n + 1);
-	}, []);
 	const toggleStep = useCallback(
 		(n: number) =>
 			setOpenSteps((o) => {
@@ -2059,6 +2055,19 @@ export function ThreadPage({ id }: { id: string }) {
 					: i,
 			),
 	];
+	// Another thread's words open one an agent started or one holding copied work: never "You" (#1101 cat 10).
+	const starter = startLinks.data?.startedBy;
+	const openedOn = run.events.find((e) => e.kind === "operator_message");
+	const source =
+		openedOn?.kind === "operator_message" && openedOn.origin?.kind === "thread"
+			? openedOn.origin
+			: undefined;
+	const [briefBy, briefFrom] =
+		starter?.via === "agent"
+			? [starter.title ?? "Its starter", starter.id]
+			: source
+				? [source.name ?? "Its source thread", source.id]
+				: [];
 	// A settled thread ends on the line that says so (#1101 category 20).
 	const shownItems: typeof items =
 		settledAt && !run.isActive
@@ -2215,17 +2224,8 @@ export function ThreadPage({ id }: { id: string }) {
 								agent={[agentLabel, inv.model].filter(Boolean).join(", ")}
 								runName={title}
 								chat={inv.kind === "chat"}
-								// A thread an agent started opens on its starter's words, never "You" (#1101 cat 10).
-								briefBy={
-									startLinks.data?.startedBy?.via === "agent"
-										? (startLinks.data.startedBy.title ?? "Its starter")
-										: undefined
-								}
-								briefFrom={
-									startLinks.data?.startedBy?.via === "agent"
-										? startLinks.data.startedBy.id
-										: undefined
-								}
+								briefBy={briefBy}
+								briefFrom={briefFrom}
 								steps={steps}
 								runId={inv.id}
 								foldTurns={{ live: run.isActive }}
@@ -2384,6 +2384,8 @@ ${about}`
 						onText={onDraft}
 						append={keptText}
 						notice={keptWhy ?? undefined}
+						// A thread that has not started waits for its first message.
+						autoFocus={run.resumable && !inv.startedAt && !inv.workspace}
 						focusSignal={focusSignal}
 						footer={slots.composerFooter}
 						usageRing
@@ -2488,7 +2490,6 @@ ${about}`
 												agent={viewedSubagent}
 												events={run.events}
 												live={run.isActive}
-												onAskMain={askMain}
 											/>
 										) : (
 											viewedPr && (

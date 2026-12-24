@@ -71,7 +71,11 @@ export interface PrismaInvestigationStoreParams {
 	 * A follow-up (#747): the row only goes live, the timeline says resumed with
 	 * this note, and nothing is written at the end; the run settles the row.
 	 */
-	resume?: { note: string };
+	resume?: {
+		note: string;
+		/** The thread never ran: its start is recorded once its message lands. */
+		first?: boolean;
+	};
 	/** A chat (#673): its timeline says Chat, and its first turn finishes with no report. */
 	chat?: boolean;
 	/** Waits before each resend of a failed flush at the run's end. */
@@ -105,6 +109,7 @@ export function createPrismaInvestigationStore(
 ): PrismaInvestigationStore {
 	let refused = false;
 	let delivered = false;
+	let startedAt: Date | undefined;
 	let buffer: CanonicalEvent[] = [];
 	let flushTimer: ReturnType<typeof setTimeout> | null = null;
 	// Flushes are chained so a terminal flush awaits any in-flight one — the report
@@ -186,6 +191,7 @@ export function createPrismaInvestigationStore(
 		async create() {
 			const turn = "answer" as const;
 			if (resume) {
+				if (resume.first) startedAt = clock.date();
 				await ports.followUpStatus(investigationId, { status: "running" });
 				await ports.initLiveTurn(investigationId, turn);
 				return;
@@ -209,7 +215,10 @@ export function createPrismaInvestigationStore(
 				// The rebuild's credentials replace the first run's only once the message lands: X1 puts back an undelivered follow-up (#810).
 				if (resume && workspace)
 					await ports
-						.followUpStatus(investigationId, { workspace })
+						.followUpStatus(investigationId, {
+							workspace,
+							...(startedAt ? { startedAt } : {}),
+						})
 						.catch((e) =>
 							logger.warn(
 								`Could not record the rebuilt workspace: ${String(e)}`,
