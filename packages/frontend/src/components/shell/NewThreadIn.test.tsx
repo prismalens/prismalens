@@ -6,10 +6,14 @@ import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { pickerList } from "@/components/kit/Picker";
 import { renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { NewThreadIn } from "./NewThreadIn";
 
 const go = vi.fn();
-const page = { thread: null as string | null };
+const page = {
+	thread: null as string | null,
+	needs: [] as unknown[],
+};
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => go }));
 vi.mock("@/hooks/use-current-thread", () => ({
 	useCurrentThread: () => page.thread,
@@ -17,6 +21,7 @@ vi.mock("@/hooks/use-current-thread", () => ({
 vi.mock("@/components/shell/ThreadList", () => ({
 	useThreadListModel: () => ({
 		model: {
+			needs: page.needs,
 			pinned: [],
 			settled: [],
 			active: [{ id: "t1", thread: { id: "t1", repositoryId: "r3" } }],
@@ -61,14 +66,14 @@ const open = async () => {
 };
 const listed = async () => {
 	await open();
-	await vi.waitUntil(
-		async () => {
-			await act(async () => {});
-			return options().length > 0;
-		},
-		{ timeout: 5_000 },
-	);
+	await waitForUi(() => expect(options()).not.toEqual([]));
 };
+const choose = (name: string) =>
+	act(async () =>
+		Array.from(document.querySelectorAll<HTMLElement>("[role=option]"))
+			.find((o) => o.querySelector("span.truncate")?.textContent === name)
+			?.click(),
+	);
 const key = (k: string) =>
 	act(async () => {
 		document.activeElement?.dispatchEvent(
@@ -79,6 +84,7 @@ const key = (k: string) =>
 beforeEach(async () => {
 	go.mockReset();
 	page.thread = null;
+	page.needs = [];
 	localStorage.clear();
 	pickerList.prime(await import("@/components/kit/PickerList"));
 });
@@ -115,6 +121,15 @@ describe("New thread asks which project first", () => {
 		]);
 	});
 
+	it("puts it first when that thread waits on an answer", async () => {
+		localStorage.setItem("pl.lastSubject", "project:r2");
+		page.thread = "t2";
+		page.needs = [{ id: "t2", thread: { id: "t2", repositoryId: "r3" } }];
+		await serve(REPOS);
+		await listed();
+		expect(options()[0]).toBe("acme/web");
+	});
+
 	it.each([
 		["No project", { to: "/new", search: { none: true } }],
 		[
@@ -124,10 +139,7 @@ describe("New thread asks which project first", () => {
 	])("%s goes where it says", async (name, to) => {
 		await serve(REPOS);
 		await listed();
-		const row = Array.from(
-			document.querySelectorAll<HTMLElement>("[role=option]"),
-		).find((o) => o.querySelector("span.truncate")?.textContent === name);
-		await act(async () => row?.click());
+		await choose(name);
 		expect(go.mock.calls).toEqual([[to]]);
 	});
 
@@ -154,5 +166,7 @@ describe("New thread asks which project first", () => {
 			"Projects did not load.",
 		);
 		expect(options()).toEqual(["No project", "Add project"]);
+		await choose("No project");
+		expect(go.mock.calls).toEqual([[{ to: "/new", search: { none: true } }]]);
 	});
 });

@@ -205,49 +205,63 @@ describe("Menu and ContextMenu", () => {
 	});
 
 	it("ContextMenu: a touch held 700 ms opens the menu and lifting it clicks nothing under it; a shorter touch stays a tap", async () => {
+		const clicked = vi.fn();
+		const chosen = vi.fn();
 		await act(async () => {
 			root.render(
 				<ContextMenu
-					entries={[{ id: "open", label: "Open", onSelect: () => {} }]}
+					entries={[{ id: "open", label: "Open", onSelect: chosen }]}
 					label="Held actions"
 				>
 					<div>
-						<button type="button">Row</button>
+						<button type="button" onClick={clicked}>
+							Row
+						</button>
 					</div>
 				</ContextMenu>,
 			);
 		});
 		const row = container.querySelector("button") as HTMLButtonElement;
-		/** Whether the browser may still make a click of the touch. */
-		const touch = async (ms: number) => {
-			const lift = new Event("touchend", { bubbles: true, cancelable: true });
-			await act(async () => {
-				row.dispatchEvent(
-					new PointerEvent("pointerdown", {
-						bubbles: true,
-						pointerType: "touch",
-					}),
-				);
-				await new Promise((r) => setTimeout(r, ms));
-				row.dispatchEvent(
-					new PointerEvent("pointerup", {
-						bubbles: true,
-						pointerType: "touch",
-					}),
-				);
-				row.dispatchEvent(lift);
+		const point = (type: string) =>
+			row.dispatchEvent(
+				new PointerEvent(type, { bubbles: true, pointerType: "touch" }),
+			);
+		const down = () => act(async () => void point("pointerdown"));
+		const hold = (ms: number) =>
+			act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+		/** As a browser does it: a touch whose end nobody cancels becomes a click. */
+		const lift = () =>
+			act(async () => {
+				point("pointerup");
+				const end = new Event("touchend", { bubbles: true, cancelable: true });
+				if (row.dispatchEvent(end)) row.click();
 			});
-			return !lift.defaultPrevented;
-		};
-		expect(await touch(100)).toBe(true);
-		expect(document.querySelector("[role=menu]")).toBeNull();
-		expect(await touch(750)).toBe(false);
-		await vi.waitFor(() =>
-			expect(
-				document.querySelector("[role=menu]")?.getAttribute("aria-label"),
-			).toBe("Held actions"),
-		);
-		expect(await touch(100)).toBe(true);
+		const menu = () =>
+			document.querySelector("[role=menu]")?.getAttribute("aria-label") ?? null;
+		vi.useFakeTimers();
+		try {
+			await down();
+			await hold(699);
+			expect(menu()).toBeNull();
+			await lift();
+			await hold(1_000);
+			expect(menu()).toBeNull();
+			expect(clicked).toHaveBeenCalledTimes(1);
+
+			await down();
+			await hold(700);
+			expect(menu()).toBe("Held actions");
+			await lift();
+			expect(clicked).toHaveBeenCalledTimes(1);
+			expect(chosen).not.toHaveBeenCalled();
+			expect(menu()).toBe("Held actions");
+
+			await down();
+			await lift();
+			expect(clicked).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("Menu and ContextMenu given the same entries render the same menu-<id> test ids in the same order", async () => {

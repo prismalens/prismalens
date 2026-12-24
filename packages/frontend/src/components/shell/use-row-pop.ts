@@ -61,7 +61,8 @@ export function useAskKeys(open: boolean, ask: RowAskState) {
 	useEffect(() => {
 		if (!open) return;
 		const on = (e: KeyboardEvent) => {
-			if (e.metaKey || e.ctrlKey || e.altKey) return;
+			// A key held down is still the press that opened the card.
+			if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
 			if (
 				e.target instanceof Element &&
 				e.target.closest("input,textarea,[contenteditable=true]")

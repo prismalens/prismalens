@@ -481,7 +481,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 				});
 			},
 		);
-		await page.goto("/settings");
+		await page.goto("/new");
 		await hydrated(page);
 		const titles = page.getByTestId("thread-list").getByTestId("thread-row");
 		await expect(titles).toHaveText(["Row 1", "Row 2", "Row 3"]);
@@ -535,12 +535,12 @@ test.describe("#1020 — thread list journeys (more)", () => {
 				});
 			},
 		);
-		await page.goto("/settings", { waitUntil: "commit" });
+		await page.goto("/new", { waitUntil: "commit" });
 		await expect(page.getByTestId("state-loading").first()).toBeVisible({
 			timeout: 30_000,
 		});
 		let_in();
-		const heading = page.getByTestId("settings-sections");
+		const heading = page.getByTestId("new-thread-page");
 		await expect(heading).toBeVisible({ timeout: 30_000 });
 		const before = await heading.boundingBox();
 		const slow = page.getByTestId("slow-line");

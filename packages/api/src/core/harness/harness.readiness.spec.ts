@@ -6,7 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { homePaths } from "@prismalens/config";
 import { HARNESS_IDS, type HarnessId } from "@prismalens/config/harness";
+import { HarnessStatusSchema } from "@prismalens/contracts/schemas";
 import type { PrismaService } from "../prisma/prisma.service.js";
+import { agentReadiness } from "./agent-readiness.js";
 import { HarnessModelsService } from "./harness-models.service.js";
 import { HarnessProbeService } from "./harness-probe.service.js";
 import { HarnessService } from "./harness.service.js";
@@ -275,5 +277,51 @@ describe("HarnessService.getStatus readiness (#1486)", () => {
 		const { svc } = world();
 		await svc.check("codex");
 		expect((await harnessRow(svc, "codex"))?.readiness).toMatchObject({ ready: false });
+	});
+});
+
+describe("agentReadiness for a version no override can start", () => {
+	it.each([
+		{ outcome: "answers-acp" as const, detail: "answers ACP" },
+		{ outcome: "failed-to-start" as const, detail: "Unrecognized flag: --hostname" },
+		{ outcome: "sign-in-needed" as const, detail: "sign in" },
+	])("is incompatible and not ready for OpenCode 2.6.6 when the last check was $outcome", ({ outcome, detail }) => {
+		const readiness = agentReadiness({
+			id: "opencode",
+			launch: {
+				command: join(tmpdir(), "opencode"),
+				env: {},
+				args: [],
+				shipped: false,
+				source: "managed",
+				version: "2.6.6",
+				adapter: null,
+			},
+			compat: { schema: 1, components: {} },
+			isolated: false,
+			env: {},
+			missing: null,
+			off: false,
+			checked: {
+				at: "2026-01-01T00:00:00.000Z",
+				outcome,
+				detail,
+				version: "2.6.6",
+			} as Parameters<typeof agentReadiness>[0]["checked"],
+			model: null,
+		});
+		const rating = {
+			rating: "broken",
+			fixed: true,
+			note: "it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode",
+			component: "opencode",
+			version: "2.6.6",
+		};
+		expect({ state: readiness.state, ready: readiness.ready, rating: readiness.rating }).toStrictEqual({
+			state: "incompatible",
+			ready: false,
+			rating,
+		});
+		expect(HarnessStatusSchema.shape.readiness.parse(readiness)?.rating).toStrictEqual(rating);
 	});
 });

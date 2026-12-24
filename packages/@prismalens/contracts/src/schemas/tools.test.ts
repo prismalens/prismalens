@@ -58,6 +58,17 @@ describe("tool registry guard tests (#1125)", () => {
 		});
 	});
 
+	it("only reads and PrismaLens's own records are quiet: a tool that acts for the person or asks them never is", () => {
+		const quiet = (access: string) =>
+			PL_TOOL_DEFS.filter((d) => d.access === access && d.quiet).map((d) => d.name);
+		expect(quiet("read")).toEqual(
+			PL_TOOL_DEFS.filter((d) => d.access === "read").map((d) => d.name),
+		);
+		expect(quiet("record")).toEqual(["pl_cron_list", "pl_thread_title"]);
+		expect(quiet("ask")).toEqual([]);
+		expect(quiet("act")).toEqual([]);
+	});
+
 	it("plTool resolves legacy names like tools_call to pl_tools_call and returns undefined for foreign tools like Bash", () => {
 		expect(plTool("tools_call")?.name).toBe("pl_tools_call");
 		expect(plTool("Bash")).toBeUndefined();

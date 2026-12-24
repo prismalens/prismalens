@@ -161,6 +161,7 @@ test.describe("#1020 — thread list and Home", () => {
 		const projectId = await addProject(page);
 		// The project's page takes the whole window, so New is back on the sidebar's pages.
 		await page.goto("/new");
+		await hydrated(page);
 		// New thread asks where first (#1101): the projects, then No project and Add project.
 		await page.getByTestId("nav-new").click();
 		const picker = page.getByRole("dialog", { name: "New thread in" });
@@ -327,6 +328,8 @@ test.describe("#1020 — thread list and Home", () => {
 			}),
 		]);
 		await page.goto("/new");
+		// The message box takes focus as it loads, which closes any tip already open.
+		await expect(page.getByTestId("composer-input")).toBeFocused();
 		const wrap = page
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row-wrap");
@@ -756,7 +759,7 @@ test.describe("#1020 — thread list and Home", () => {
 			await expect(page.getByTestId("composer-input")).toBeVisible();
 			await context.setOffline(true);
 			const word = page.getByTestId("phone-connection");
-			await expect(word).toHaveText("This phone is offline");
+			await expect(word).toHaveText("This device is offline");
 			const line = page.getByTestId("reconnect-line");
 			await expect(line).toHaveText(/^Connection lost, retrying\./);
 			expect((await line.boundingBox())?.width).toBe(1);
