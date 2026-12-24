@@ -121,14 +121,18 @@ export async function cleanRunFiles(
 		if (entries.includes("harness.pid") || entries.includes("harness.left"))
 			continue;
 		const disposable = entries.filter((name) =>
-			["config", "gh", "home", "unmapped"].includes(name),
+			["config", "gh", "home"].includes(name),
 		);
-		if (!disposable.length && !stale.length) continue;
+		// What the agent of a thread with no repository made: it goes only with its thread.
+		const scratch = entries.filter((name) => name === "unmapped");
+		if (!disposable.length && !stale.length && !scratch.length) continue;
 		const status = await classify(id);
 		if (status !== "settled" && status !== "missing") continue;
 		for (const name of disposable)
 			freed += await cleanTree(join(dir, name), mode);
 		if (status === "missing") {
+			for (const name of scratch)
+				freed += await cleanTree(join(dir, name), mode);
 			for (const path of stale) freed += await cleanTree(path, mode);
 		}
 	}
