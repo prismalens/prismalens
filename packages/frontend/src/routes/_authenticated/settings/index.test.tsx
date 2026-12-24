@@ -36,7 +36,10 @@ vi.mock("@/lib/api/orpc-client", () => ({
 }));
 const previews = vi.hoisted(() => ({
 	data: [] as { id: string; on: boolean }[] | undefined,
-	isPending: false,
+	status: "success",
+	fetchStatus: "idle",
+	errorUpdateCount: 0,
+	refetch: () => {},
 }));
 vi.mock("@/lib/api/hooks/use-previews-orpc", async (real) => ({
 	...(await real<object>()),
@@ -151,31 +154,35 @@ describe("the address of Settings, Previews", () => {
 		[
 			"opens it when there is one",
 			[{ id: "groups", on: false }],
-			false,
+			"success",
 			["previews", ["previews-page"]],
 		],
 		[
 			"opens General when there are none",
 			[],
-			false,
+			"success",
 			["general", ["general-page"]],
 		],
 		[
 			"waits, without its page, until the server has said",
 			undefined,
-			true,
+			"pending",
 			["previews", []],
 		],
 		[
 			"opens it when the list didn't load, to say so",
 			undefined,
-			false,
+			"error",
 			["previews", ["previews-page"]],
 		],
-	])("%s", async (_, data, isPending, want) => {
-		Object.assign(previews, { data, isPending });
+	])("%s", async (_, data, status, want) => {
+		Object.assign(previews, {
+			data,
+			status,
+			fetchStatus: status === "pending" ? "fetching" : "idle",
+		});
 		await page({ tab: "previews" });
 		expect(shown()).toEqual(want);
-		Object.assign(previews, { data: [], isPending: false });
+		Object.assign(previews, { data: [], status: "success" });
 	});
 });

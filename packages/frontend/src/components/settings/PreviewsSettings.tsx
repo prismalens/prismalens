@@ -11,7 +11,7 @@ const OWNER_ONLY = "Only the owner can turn a preview on or off.";
 
 /** Settings, Previews: features that aren't finished, each off until a person turns it on. */
 export function PreviewsSettings() {
-	const { data, managesPairing: owner } = useOperator();
+	const device = useOperator();
 	const previews = useRead("previews", usePreviews());
 	const update = useSetPreview();
 	return (
@@ -20,7 +20,9 @@ export function PreviewsSettings() {
 				<PreviewsView
 					previews={list}
 					busy={update.isPending}
-					locked={data && !owner ? OWNER_ONLY : undefined}
+					locked={
+						device.data && !device.managesPairing ? OWNER_ONLY : undefined
+					}
 					onChange={(id, on) => update.mutateAsync({ id, on })}
 				/>
 			)}

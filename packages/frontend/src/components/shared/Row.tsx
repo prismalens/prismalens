@@ -81,7 +81,13 @@ export function Row({
 					)}
 				</div>
 				{trailing && (
-					<div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:shrink-0 sm:flex-nowrap sm:justify-end">
+					<div
+						className={cn(
+							"flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:shrink-0 sm:flex-nowrap sm:justify-end",
+							// Half of what a 44 px target stands taller than the label's line.
+							topOnPhone && "max-sm:-mt-3.5",
+						)}
+					>
 						{trailing}
 					</div>
 				)}
