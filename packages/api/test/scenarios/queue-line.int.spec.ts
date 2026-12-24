@@ -204,7 +204,8 @@ describe("two messages at once to an idle thread", () => {
 	});
 });
 
-describe("a message that arrives as the run ends", () => {
+// A send inside the closing window may itself wait up to 30 s for the job to close.
+describe("a message that arrives as the run ends", { timeout: 90_000 }, () => {
 	it.each(["before", "during", "after"] as const)("%s the write that ends it is sent once, by one turn", async (when) => {
 		const { InvestigationsService } = await import("../../src/modules/investigations/investigations.service.js");
 		const investigations = pl.resolve<InstanceType<typeof InvestigationsService>>(InvestigationsService) as InstanceType<
@@ -248,7 +249,7 @@ describe("a message that arrives as the run ends", () => {
 		try {
 			release(a);
 
-			await eventually(async () => arrival, (p) => p !== undefined, "the arrival", 20_000);
+			await eventually(async () => arrival, (p) => p !== undefined, "the arrival", 40_000);
 			expect(await arrival).toBe("taken");
 			// There before the write, so the write sees it and never says the thread finished.
 			expect(leftAt === "completed").toBe(when === "after");
@@ -374,20 +375,23 @@ describe("what a sending agent is told when its Send now stops nothing", () => {
 		expect(sent(a, b)).toEqual([]);
 	});
 
-	it.each([
-		{ asked: "by the agent's own permission prompt", session: "ask", harness: "claude-code", event: "permission_ask" },
-		{ asked: "with pl_ask_user", session: "ask-user-held", harness: "opencode", event: "ask_opened" },
-	])("says a question asked $asked is open, and leaves the turn running", async ({ session, harness, event }) => {
+	async function asked(session: string, harness: string, event: string) {
+		const hold = word();
 		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
 			method: "POST",
-			body: { subject: { kind: "none" }, text: `Ask me fake-session:${session} ${word()}`, harness },
+			body: { subject: { kind: "none" }, text: `Ask me fake-session:${session} ${hold}`, harness },
 		});
-		await eventually(
-			async () => (await pl.api<{ events: { kind: string }[] }>(`${threadPath(id)}/events?limit=200`)).events,
+		const found = await eventually(
+			async () => (await pl.api<{ events: { kind: string; ask?: { askId: string } }[] }>(`${threadPath(id)}/events?limit=200`)).events,
 			(events) => events.some((e) => e.kind === event),
 			"the question",
 			20_000,
 		);
+		return { id, askId: found.find((e) => e.kind === event)?.ask?.askId };
+	}
+
+	it("says a question asked by the agent's own permission prompt is open, and leaves the turn running", async () => {
+		const { id } = await asked("ask", "claude-code", "permission_ask");
 		const b = word();
 
 		const answer = await (await agent(id))(`now ${b}`, "steer");
@@ -399,6 +403,34 @@ describe("what a sending agent is told when its Send now stops nothing", () => {
 			[],
 		]);
 		await stop(id);
+	});
+
+	// pl_ask_user returns at once and the agent works on, so no turn waits for its question.
+	it("stops a turn with a pl_ask_user question open, which stays open and whose answer still reaches the agent", async () => {
+		const { id, askId } = await asked("ask-user-held", "opencode", "ask_opened");
+		const b = word();
+		const open = async () =>
+			(await pl.api<{ asks: { ask: { askId: string }; ended?: boolean }[] }>("/threads/asks")).asks
+				.filter((a) => a.ask.askId === askId && !a.ended)
+				.length;
+		const said = async () =>
+			(await pl.api<{ events: { kind: string; text?: string }[] }>(`${threadPath(id)}/events?limit=200`)).events
+				.flatMap((e) => (e.kind === "agent_step" ? [e.text] : []))
+				.join("");
+
+		const answer = await (await agent(id))(`now ${b}`, "steer");
+
+		expect(answer.note).toBeUndefined();
+		await gets([b], [[b]]);
+		await completes(id);
+		expect(await open()).toBe(1);
+
+		await pl.api(`${threadPath(id)}/asks/${askId}`, {
+			method: "POST",
+			body: { answer: { kind: "question", answers: { q1: { options: ["o1"] } } } },
+		});
+
+		await eventually(said, (text) => text.includes("→ Roll back"), "the agent to hear the answer", 20_000);
 	});
 
 	it("says the thread isn't its to stop, and leaves the turn running", async () => {
