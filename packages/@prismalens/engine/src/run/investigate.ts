@@ -2367,7 +2367,11 @@ async function* sessionRun(
 				// kill while it thinks keeps the person's message.
 				const answer = turn.next();
 				// A prompt refused or never sent (an unread image, an exited agent) writes no line.
-				if (!went) await answer;
+				if (!went) {
+					const first = await answer;
+					went =
+						first.done || first.value.kind !== "error" || !first.value.unsent;
+				}
 				if (firstPending && openingRow?.kind === "operator_message") {
 					firstPending = false;
 					yield { ...openingRow, delivered: went };
