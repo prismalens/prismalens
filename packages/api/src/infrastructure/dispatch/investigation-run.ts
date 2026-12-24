@@ -95,6 +95,7 @@ import { displayNameFor } from "../../core/harness/repo-source.service.js";
 import {
 	bindRun,
 	borrowedPaths,
+	holdsWork,
 	releaseWorktree,
 	releaseWorktreesIn,
 	runWorktreeDir,
@@ -1879,6 +1880,17 @@ async function sayInConversation(
 
 const RUN_WORKSPACE = ["repo", "repos", "unmapped", "home", "config", "gh"];
 
+/** A thread with no repository keeps the files its agent made for as long as the thread exists. */
+function keptScratch(runDir: string, rel: string): boolean {
+	const dir = join(runDir, rel);
+	if (rel !== "unmapped" || !existsSync(dir)) return false;
+	try {
+		return holdsWork(dir);
+	} catch {
+		return true;
+	}
+}
+
 const SETUP_OUTPUT_TAIL = 64 * 1024;
 
 const setups = new Map<string, { name: string; result: HookResult }[]>();
@@ -2034,6 +2046,7 @@ async function clearRunWorkspace(runId: string, asked = false): Promise<void> {
 		// repo and repos were released above, which removes what no rule or guard kept.
 		if (rel === "repo" || rel === "repos") continue;
 		try {
+			if (keptScratch(runDir, rel)) continue;
 			rmSync(join(runDir, rel), { recursive: true, force: true });
 		} catch (e) {
 			logger.warn(`Failed to remove the run's ${rel}`, e);
@@ -2086,7 +2099,11 @@ export async function sweepRunWorkspaces(
 			existsSync(join(dir, "harness.left"))
 		)
 			continue;
-		if (RUN_WORKSPACE.some((rel) => existsSync(join(dir, rel)))) {
+		if (
+			RUN_WORKSPACE.some(
+				(rel) => existsSync(join(dir, rel)) && !keptScratch(dir, rel),
+			)
+		) {
 			if (opts.hasRun && !(await opts.hasRun(entry.name))) continue;
 			try {
 				await clearRunWorkspace(entry.name);

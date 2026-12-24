@@ -500,7 +500,7 @@ function checkoutsIn(dir: string, depth = 0): string[] {
 }
 
 /** Something in a thread's folder that deleting the folder must not take; with `files`, any file but PrismaLens's own. */
-function holdsWork(dir: string, files = true, depth = 0): boolean {
+export function holdsWork(dir: string, files = true, depth = 0): boolean {
 	if (depth > NESTED_MAX) return true;
 	return readdirSync(dir, { withFileTypes: true }).some((entry) => {
 		const child = join(dir, entry.name);
