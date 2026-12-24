@@ -360,15 +360,15 @@ export class ManagedAgentsService {
 			const key = `${row.agent}:${row.target}@${version}`;
 			const other = row.target === "cli" ? "adapter" : "cli";
 			const keys = pair ? [key, `${row.agent}:${other}@${pair}`] : [key];
+			// The preference is read last: nothing else is awaited between it and the start.
 			const allowed = async () => {
-				if (!(await stillWanted())) return false;
 				const [done, retry] = [
 					await this.triedVersions(),
 					await this.retries(),
 				];
-				return (
-					!keys.some((k) => done.has(k)) && (retry[key] ?? 0) <= clock.now()
-				);
+				if (keys.some((k) => done.has(k)) || (retry[key] ?? 0) > clock.now())
+					return false;
+				return stillWanted();
 			};
 			if (!(await allowed())) continue;
 			const begun = await this.startUpdate(

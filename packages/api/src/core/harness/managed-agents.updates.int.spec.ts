@@ -1148,6 +1148,34 @@ describe("applyWhenIdle (Install when idle)", () => {
 		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
 	});
 
+	it("starts nothing when the person turns Install when idle off while the records are read before the start", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const read = gate();
+		const reached = gate();
+		let reads = 0;
+		const slow = dbWith((real) => ({
+			findUnique: async (args: { where: { key: string } }) => {
+				// The first read of the retry times is the early filter; the second is the final check.
+				if (args.where.key === RETRY && ++reads === 2) {
+					reached.open();
+					await read.opened;
+				}
+				return real.findUnique(args);
+			},
+		}));
+		const { service } = setup(undefined, undefined, slow);
+		let wanted = true;
+		const run = service.applyWhenIdle(async () => wanted);
+		await reached.opened;
+
+		wanted = false;
+		read.open();
+
+		expect(await run).toEqual([]);
+		expect(service.status()).toEqual([]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+	});
+
 	it("starts nothing when the person turns Install when idle off while the offers are read", async () => {
 		await opencode("1.0.0", "1.2.0");
 		const { service } = withDb();
