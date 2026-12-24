@@ -375,9 +375,10 @@ export function ThreadList() {
 		if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
 	};
 	// Pinned threads list apart from Threads; hidden agent rows have no server count.
+	const counts = feed.data?.pages[0]?.counts;
 	const activeTotal = hideAgents
 		? undefined
-		: (feed.data?.pages[0]?.counts?.active ?? 0) - model.pinned.length;
+		: (counts?.active ?? 0) + (counts?.working ?? 0) - model.pinned.length;
 	// Agent-started rows that need nothing can be hidden; Needs you always shows them.
 	const keep = (n: ListNode) =>
 		n.id !== hidden && (!hideAgents || STARTED_BY_FILTERS.people.keep(n));
@@ -406,11 +407,12 @@ export function ThreadList() {
 					className="sticky top-0 z-10 flex h-7 items-center gap-2 rounded-control bg-surface-2 px-2.5 text-meta text-text-2"
 					data-testid="settle-undo-line"
 				>
-					<span className="min-w-0 truncate">Settled {undo.title}</span>
+					<span className="min-w-0 truncate">
+						{undo.failed ? "Not undone:" : "Settled"} {undo.title}
+					</span>
 					<button
 						type="button"
-						// Until Settle answers there is nothing exact to restore (#1020).
-						disabled={!undo.previous || undo.restoring}
+						disabled={undo.restoring || undo.wanted}
 						onClick={restore}
 						className="ml-auto shrink-0 rounded-control px-1.5 font-medium text-text-1 hover:bg-surface-3 disabled:text-text-3"
 						data-testid="settle-undo"

@@ -13,6 +13,19 @@ import { isWsl } from "@prismalens/config";
 /** Who authenticates a git call: a saved token, the machine's own git, or nobody. */
 export type GitEnvSource = "connection" | "machine" | "none";
 
+/**
+ * A git env that may hold a saved token. git can't be spawned with it as it is: `outsideRepository`
+ * or `withStandInRepo` makes it an env no repository's config or hooks can meet.
+ */
+export interface TokenEnv {
+	readonly mayHoldToken: true;
+}
+
+/** Who signs in to one URL; only `connection` holds a token. */
+export type GitSignIn =
+	| { source: "connection"; authHeader: string; scope: string }
+	| { source: "machine" | "none" };
+
 export interface GitEnvInput {
 	source: GitEnvSource;
 	/** `Authorization: Basic …`, for `connection` only. */
@@ -75,11 +88,17 @@ export function gitConfigPairs(
 				`http.${input.scope.replace(/\/+$/, "")}/.extraheader`,
 				input.authHeader,
 			],
+			// A hook inherits this env, header included, and an agent can write one into a shared mirror.
+			["core.hooksPath", "/dev/null"],
 		);
 	return pairs;
 }
 
-export function gitEnv(input: GitEnvInput): Record<string, string> {
+export function gitEnv(
+	input: GitEnvInput & { source: "machine" | "none" },
+): Record<string, string>;
+export function gitEnv(input: GitEnvInput): TokenEnv;
+export function gitEnv(input: GitEnvInput): Record<string, string> | TokenEnv {
 	const parent = input.parent ?? process.env;
 	const env = stripped(parent);
 	Object.assign(env, {

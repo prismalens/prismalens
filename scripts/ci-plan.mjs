@@ -151,6 +151,7 @@ export const WORKFLOW_JOBS = {
 			"macos-tests": [],
 			"windows-tests": [],
 			"api-repeat": [],
+			"launchd-update": [],
 			"update-ownership": ["ownership"],
 			"packed-service": ["full"],
 			"gate-side-checks": ["full"],
@@ -256,11 +257,11 @@ const OUTSIDE = [
 	[/^scripts\/(packed-upgrade-chain|lib\/upgrade-chain)(\.test)?\.mjs$/, []],
 	[/^scripts\/gate-side-checks(\.test)?\.mjs$/, ["full"]],
 	[
-		/^scripts\/lib\/(service-proof(-launchd|-schtasks|-log)?|service-stops|gate-portable|gate-service-sandbox)(\.test)?\.mjs$/,
+		/^scripts\/lib\/(service-proof(-launchd|-schtasks|-log)?|service-stops|update-rollback-proof|gate-portable|gate-service-sandbox)(\.test)?\.mjs$/,
 		["full"],
 	],
 	[
-		/^scripts\/(lib\/timeout-budget-reporter|lib\/budget-verdict|changed-line-coverage)(\.test)?\.mjs$/,
+		/^scripts\/(lib\/timeout-budget-reporter|lib\/stalled-files-reporter|lib\/budget-verdict|changed-line-coverage)(\.test)?\.mjs$/,
 		["code"],
 	],
 	// The warning gates (#1372): install, build and unit output in `build` and `test`, the app's log in e2e.

@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import {
+	Inject,
 	Injectable,
 	Logger,
 	type OnModuleDestroy,
@@ -44,6 +45,7 @@ import {
 	upgradeCommand,
 	writeUpdateChannel,
 } from "@prismalens/config";
+import { rm } from "@prismalens/config/held-files";
 import type {
 	About,
 	QuitCheck,
@@ -55,6 +57,8 @@ import type {
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import * as clock from "../clock.js";
 import { AgentInstallService } from "../harness/agent-install.service.js";
+import type { ManagedAgentsService } from "../harness/managed-agents.service.js";
+import { MANAGED_AGENTS } from "../harness/managed-agents.token.js";
 import { AdmissionService } from "../lifecycle/admission.service.js";
 import { requestRestartExit } from "../lifecycle/restart-exit.js";
 import { PrismaService } from "../prisma/prisma.service.js";
@@ -64,11 +68,14 @@ import {
 	RESULT_FILE,
 	readHandoffResult,
 	switchWrappers,
+	systemdHandoffArgv,
+	systemdHandoffUnit,
 } from "./update-handoff.js";
 
 const PREFS_KEY = "update.prefs";
 const INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
 const HEALTH_DEADLINE_MS = 120_000;
+const SYSTEMD_RUN_TIMEOUT_MS = 30_000;
 const AUTO_CHECK_MS = 60_000;
 
 /** A refusal the controller maps to an HTTP status. */
@@ -139,6 +146,9 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	};
 	private quietSince = clock.now();
 	private nextAgentSweep = clock.now() + 3_600_000;
+	/** Install when idle, chosen on About; held in memory, so a restart drops it. */
+	private idleFor: string | null = null;
+	private cutting = false;
 	private timer: NodeJS.Timeout | undefined;
 
 	// Fields rather than constructor parameters: Nest would try to inject them. Tests set them.
@@ -161,6 +171,9 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		private readonly about: AboutService,
 		@Optional() private readonly admission?: AdmissionService,
 		@Optional() private readonly agents?: AgentInstallService,
+		@Optional()
+		@Inject(MANAGED_AGENTS)
+		private readonly managed?: ManagedAgentsService,
 	) {}
 
 	onModuleInit(): void {
@@ -217,11 +230,15 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 
 	/** A run is live: one this loop holds, or a row still marked running. */
 	private async live(): Promise<boolean> {
-		if ((this.admission?.running() ?? 0) > 0) return true;
+		return (await this.liveTurns()) > 0;
+	}
+
+	private async liveTurns(): Promise<number> {
+		const held = this.admission?.running() ?? 0;
 		const running = await this.prisma.investigation.count({
 			where: { status: "running" },
 		});
-		return running > 0;
+		return Math.max(held, running);
 	}
 
 	private inProgress(): boolean {
@@ -234,14 +251,30 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		host: boolean,
 		prefs: StoredPrefs,
 	): Promise<UpdateInstallAvailability> {
-		if (installChannel(this.env) !== "installer")
+		if (installChannel(this.env) !== "installer" || this.inOwnUnit())
 			return { available: false, blockedBy: "not_installer" };
 		if (!host) return { available: false, blockedBy: "not_host" };
 		if (!checksOnFor(prefs, this.env))
 			return { available: false, blockedBy: "disabled" };
-		if (this.inProgress() || (await this.live()))
-			return { available: false, blockedBy: "busy" };
-		return { available: true };
+		if (this.inProgress()) return { available: false, blockedBy: "busy" };
+		const liveTurns = await this.liveTurns();
+		return {
+			available: true,
+			...(liveTurns > 0 ? { liveTurns } : {}),
+			...(this.idleFor ? { idleFor: this.idleFor } : {}),
+		};
+	}
+
+	/**
+	 * True as the main process of a systemd unit `pl service` didn't write: systemd kills the
+	 * handoff with the unit, and nothing here knows how to start that unit again.
+	 */
+	private inOwnUnit(): boolean {
+		return (
+			this.platform === "linux" &&
+			!underServiceManager(this.env) &&
+			this.env.SYSTEMD_EXEC_PID === String(process.pid)
+		);
 	}
 
 	/** About, with the release notes, the install verdict for this caller and the preferences. */
@@ -251,6 +284,13 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			checkEnabled: prefs.checkForUpdates,
 			force,
 		});
+		// Any other offer drops the hold, so it never installs a version the person didn't pick.
+		if (
+			this.idleFor &&
+			about.update.check === "checked" &&
+			about.update.latest !== this.idleFor
+		)
+			this.idleFor = null;
 		const notes =
 			about.update.available && about.update.latest
 				? await releaseNotesFor(
@@ -308,14 +348,19 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/** The button's path (#724): the caller's checks, then the same install the timer uses. */
-	async install(version: string, host: boolean): Promise<UpdateInstallStatus> {
+	async install(
+		version: string,
+		host: boolean,
+		whenBusy?: "idle" | "stop",
+	): Promise<UpdateInstallStatus> {
 		const prefs = await this.prefs();
 		const assertAvailable = async (settings: StoredPrefs) => {
 			const verdict = await this.availability(host, settings);
 			if (verdict.available) return;
 			const message = {
-				not_installer:
-					"Only an installer copy installs from here; run the upgrade command instead.",
+				not_installer: this.inOwnUnit()
+					? `PrismaLens runs in your own systemd unit, which would stop the update partway. Stop the unit, run \`${this.getStatus().upgradeCommand}\`, then start it again.`
+					: "Only an installer copy installs from here; run the upgrade command instead.",
 				not_host: "Only the owner can install an update.",
 				disabled: "Update checks are off.",
 				busy: "A run is live or an install is under way; try again once it ends.",
@@ -339,6 +384,8 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				`${version} isn't the newer release this copy last saw.`,
 			);
 		await assertAvailable(await this.prefs());
+		const turns = await this.liveTurns();
+		// Checked after the last await, so a switch during the count can't install the old channel.
 		if (updateChannel?.current !== this.selectedChannel())
 			throw new UpdateRefused(
 				"CONFLICT",
@@ -350,14 +397,44 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				"CONFLICT",
 				`The installer last installed ${ahead}, but this copy runs ${this.version}. Restart PrismaLens, or run the upgrade command from a terminal.`,
 			);
-		if (!this.start(version))
+		if (turns > 0 && !whenBusy)
+			throw new UpdateRefused(
+				"CONFLICT",
+				`${turns === 1 ? "1 turn is" : `${turns} turns are`} running. Installing now stops them; each can continue once after the restart.`,
+			);
+		if (turns > 0 && whenBusy === "idle") {
+			if (this.inProgress())
+				throw new UpdateRefused("CONFLICT", "An install is already under way.");
+			this.idleFor = version;
+			return this.getStatus();
+		}
+		// Stop them and install: the exit cuts each turn, and boot recovery continues it once (#981).
+		if (!this.start(version, turns > 0))
 			throw new UpdateRefused("CONFLICT", "An install is already under way.");
+		this.idleFor = null;
+		return this.getStatus();
+	}
+
+	/** Takes back Install when idle; once the held install has begun it can't be. */
+	cancelHeld(host: boolean): UpdateInstallStatus {
+		if (!host)
+			throw new UpdateRefused(
+				"FORBIDDEN",
+				"Only the owner can install an update.",
+			);
+		if (this.inProgress())
+			throw new UpdateRefused(
+				"CONFLICT",
+				"The turns ended and the install has begun, so it can't be cancelled now.",
+			);
+		this.idleFor = null;
 		return this.getStatus();
 	}
 
 	/** Checks and claims in one synchronous step: the awaits before it let a second caller in. */
-	private start(version: string): boolean {
+	private start(version: string, cutting = false): boolean {
 		if (this.inProgress()) return false;
+		this.cutting = cutting;
 		this.admission?.drain();
 		this.status = { phase: "downloading", version };
 		void this.runInstall(version);
@@ -386,6 +463,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			if (back) error = `${error} (${back})`;
 		}
 		this.admission?.restore();
+		this.cutting = false;
 		this.status = { phase: "failed", version, error };
 		this.logger.warn(`Update to ${version} failed: ${error}`);
 	}
@@ -411,7 +489,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			return this.fail(version, `The installer finished but ${pl} is missing.`);
 
 		// Admission was drained, so only work that bypassed dispatch can be live now.
-		if (await this.live())
+		if (!this.cutting && (await this.live()))
 			return this.fail(
 				version,
 				`A run started during the install, so PrismaLens kept running ${this.version}.`,
@@ -442,21 +520,22 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			uid: process.getuid?.() ?? 0,
 			serviceToken: readWindowsUnit(serviceUnitPath() ?? "")?.token,
 		};
+		const cfgPath = join(workspaceDir, UPDATE_PATHS.handoff);
 		try {
-			const cfgPath = homeFile(workspaceDir, UPDATE_PATHS.handoff);
 			writeFileSync(homeFile(workspaceDir, RESULT_FILE), "{}\n");
 			writeFileSync(cfgPath, JSON.stringify(cfg));
-			const child = this.spawnImpl(
-				process.execPath,
-				[this.handoffScript, cfgPath],
-				{
+			const handoff = [process.execPath, this.handoffScript, cfgPath];
+			if (cfg.mode === "systemd") {
+				await this.runToEnd(systemdHandoffArgv(handoff, this.env));
+			} else {
+				this.spawnImpl(handoff[0], handoff.slice(1), {
 					detached: true,
 					stdio: "ignore",
 					windowsHide: true,
-				},
-			);
-			child.unref();
+				}).unref();
+			}
 		} catch (e) {
+			if (cfg.mode === "systemd") await this.callOffHandoff(cfgPath);
 			return this.fail(
 				version,
 				`Couldn't start the restart: ${(e as Error).message}`,
@@ -465,6 +544,47 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		this.logger.log(`Installed ${version}; restarting into it`);
 		requestRestartExit(managed ? RESTART_EXIT_CODE : 0);
 		this.shutdown();
+	}
+
+	/**
+	 * systemd may still start a unit whose `systemd-run` gave up, and that handoff would stop this
+	 * version. Without its config it exits at once; one that already read it is stopped.
+	 */
+	private async callOffHandoff(cfgPath: string): Promise<void> {
+		await rm(cfgPath, { force: true }).catch(() => {});
+		const stop = ["systemctl", "--user", "stop", systemdHandoffUnit()];
+		// It fails when there is no such unit, the usual case.
+		await this.runToEnd(stop).catch(() => {});
+	}
+
+	/** Rejects, with what `argv` said, unless it exits 0. */
+	private runToEnd(argv: string[]): Promise<void> {
+		return new Promise((resolve, reject) => {
+			const child = this.spawnImpl(argv[0], argv.slice(1), {
+				stdio: ["ignore", "ignore", "pipe"],
+				windowsHide: true,
+			});
+			let said = "";
+			child.stderr?.on("data", (chunk: Buffer) => {
+				said = `${said}${chunk}`.slice(-1_000);
+			});
+			const settle = (failure?: string) => {
+				clock.clearTimeout(timer);
+				if (failure === undefined) return resolve();
+				const last = said.trim().split("\n").at(-1);
+				reject(
+					new Error(`${argv[0]} ${failure}${last ? `: ${last.trim()}` : ""}`),
+				);
+			};
+			const timer = clock.setTimeout(() => {
+				child.kill();
+				settle("didn't finish");
+			}, SYSTEMD_RUN_TIMEOUT_MS);
+			child.on("error", (error) => settle(`couldn't run (${error.message})`));
+			child.on("close", (code) =>
+				settle(code === 0 ? undefined : `exited with code ${code}`),
+			);
+		});
 	}
 
 	/** The installer for `version`, with its progress lines mapped to phases; null on success. */
@@ -577,6 +697,33 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		});
 	}
 
+	/** The person's Install when idle: their version, on the first tick with no turn running. */
+	private async installHeld(version: string): Promise<boolean> {
+		const prefs = await this.tickPrefs();
+		if (!prefs) return false;
+		const { update, updateChannel } = await this.about.get({
+			checkEnabled: prefs.checkForUpdates,
+		});
+		if (update.latest !== version || !update.available) {
+			if (this.idleFor === version) this.idleFor = null;
+			return false;
+		}
+		const now = await this.tickPrefs();
+		if (!now || !checksOnFor(now, this.env)) return false;
+		if (await this.live().catch(() => true)) return false;
+		// The hold may have been taken back or replaced while this tick awaited.
+		if (
+			this.idleFor !== version ||
+			updateChannel?.current !== this.selectedChannel() ||
+			this.receiptAhead() ||
+			!this.start(version)
+		)
+			return false;
+		this.idleFor = null;
+		this.logger.log(`Installing ${version}: the turns it waited for ended`);
+		return true;
+	}
+
 	/** About's "Install automatically when idle": the same install, once quiet for 15 minutes. */
 	async autoInstallTick(): Promise<boolean> {
 		const now = this.now();
@@ -595,10 +742,23 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				.catch((error) =>
 					this.logger.warn(`Could not refresh agent updates: ${String(error)}`),
 				);
+		if (prefs?.autoInstall === "idle" && checksOnFor(prefs, this.env))
+			void this.managed
+				?.applyWhenIdle(async () => {
+					// Asked before each start: "Notify me" saved meanwhile stops the rest.
+					const latest = await this.tickPrefs();
+					return (
+						latest?.autoInstall === "idle" && checksOnFor(latest, this.env)
+					);
+				})
+				.catch((error) =>
+					this.logger.warn(`Could not apply agent updates: ${String(error)}`),
+				);
 		if (await this.live().catch(() => true)) {
 			this.quietSince = now;
 			return false;
 		}
+		if (this.idleFor) return this.installHeld(this.idleFor);
 		const blocked = (settings: StoredPrefs) =>
 			autoInstallBlockedBy({
 				preference: settings.autoInstall,
@@ -610,7 +770,13 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				installing: this.inProgress() || this.status.phase === "failed",
 				now,
 			});
-		if (!prefs || blocked(prefs) !== null || this.receiptAhead()) return false;
+		if (
+			!prefs ||
+			blocked(prefs) !== null ||
+			this.inOwnUnit() ||
+			this.receiptAhead()
+		)
+			return false;
 		const { update, updateChannel } = await this.about.get({
 			checkEnabled: prefs.checkForUpdates,
 		});

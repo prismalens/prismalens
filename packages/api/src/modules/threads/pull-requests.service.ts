@@ -34,7 +34,6 @@ import {
 	AgentPlanSchema,
 	NO_CHECKS,
 	PR_CHECK_LOGS_MAX,
-	PR_REVIEW_THREADS_MAX,
 	PR_STACK_MAX,
 	PrChecksSchema,
 	PrDetailSchema,
@@ -305,6 +304,11 @@ export class PullRequestsService implements OnModuleInit {
 	private readonly branchLookedUp = new Map<string, number>();
 	/** Every write of a row's `detail` re-reads it inside this, so none drops another's field (#1176 D9). */
 	private readonly rowQueue = keyedQueue();
+	/**
+	 * When a row's host last failed. A failed read rests as long as a good one: open pages list
+	 * again on every row write, so asking and writing each time would loop.
+	 */
+	private readonly failedAt = new Map<string, number>();
 	/** Files per `prId:headSha`, never stored (#1176 D14). */
 	private readonly filesCache = new Map<
 		string,
@@ -405,6 +409,7 @@ export class PullRequestsService implements OnModuleInit {
 		const { count } = await this.prisma.pullRequest.deleteMany({
 			where: { id: prId, investigationId },
 		});
+		if (count > 0) this.failedAt.delete(prId);
 		return count > 0;
 	}
 
@@ -474,14 +479,31 @@ export class PullRequestsService implements OnModuleInit {
 	private async requireThread(id: string) {
 		const run = await this.prisma.investigation.findUnique({
 			where: { id },
-			select: { id: true, workspace: true, repositoryId: true },
+			select: {
+				id: true,
+				workspace: true,
+				repositoryId: true,
+				createdAt: true,
+			},
 		});
 		if (!run) throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
 		return run;
 	}
 
+	/** Queued per thread and URL: a branch lookup can find a PR while the action that opened it links it. */
+	private store(
+		investigationId: string,
+		pr: PrUrl,
+		remote: Remote,
+		source: PrSource,
+	): Promise<PullRequestRow> {
+		return this.rowQueue(`link:${investigationId}:${pr.url}`, () =>
+			this.storeOnce(investigationId, pr, remote, source),
+		);
+	}
+
 	/** Stores the PR once per thread; a first link also lands in the conversation. */
-	private async store(
+	private async storeOnce(
 		investigationId: string,
 		pr: PrUrl,
 		remote: Remote,
@@ -571,17 +593,30 @@ export class PullRequestsService implements OnModuleInit {
 				!force &&
 				row.fetchedAt &&
 				clock.now() - row.fetchedAt.getTime() < PR_CACHE_MS;
+			const failedAt = this.failedAt.get(row.id);
+			const resting =
+				!force &&
+				failedAt !== undefined &&
+				clock.now() - failedAt < PR_CACHE_MS;
 			const pr = parsePrUrl(row.url);
 			const remote = pr ? linkedRemote(pr, remotes, row) : null;
-			if (!pr || !remote || !apiBase(pr) || (fresh && row.host === pr.shape)) {
+			if (
+				!pr ||
+				!remote ||
+				!apiBase(pr) ||
+				resting ||
+				(fresh && row.host === pr.shape)
+			) {
 				out.push(row);
 				continue;
 			}
 			const before = parseDetail(row.detail);
 			const cache = (safeParseJsonObject(row.etag) ?? {}) as EtagCache;
+			const started = clock.now();
 			try {
 				const { read, req } = await this.read(pr, remote, cache);
 				const detail = await this.withExtras(pr, req, row, read);
+				this.failedAt.delete(row.id);
 				out.push(
 					await this.withPrRow(row.id, (now) =>
 						this.prisma.pullRequest.update({
@@ -616,9 +651,16 @@ export class PullRequestsService implements OnModuleInit {
 					`Could not read ${pr.host} ${pr.repo}#${pr.number}: ${e instanceof Error ? e.message : String(e)}`,
 				);
 				if (hostDown(e)) failures?.push(row.id);
+				this.failedAt.set(row.id, started);
 				out.push(
-					await this.withPrRow(row.id, (now) =>
-						this.prisma.pullRequest.update({
+					await this.withPrRow(row.id, async (now) => {
+						if (now.stale && now.complete === false)
+							return (
+								(await this.prisma.pullRequest.findUnique({
+									where: { id: row.id },
+								})) ?? row
+							);
+						return this.prisma.pullRequest.update({
 							where: { id: row.id },
 							data: {
 								detail: JSON.stringify({
@@ -627,8 +669,8 @@ export class PullRequestsService implements OnModuleInit {
 									complete: false,
 								}),
 							},
-						}),
-					),
+						});
+					}),
 				);
 			}
 		}
@@ -919,17 +961,22 @@ export class PullRequestsService implements OnModuleInit {
 			(account ?? undefined) === prev?.account
 				? prev?.reviewThreads
 				: undefined;
+		let truncated = prev?.reviewsTruncated;
 		let note: string | undefined;
 		try {
-			threads = await codeHost(pr.shape)?.readReviewThreads(
+			const got = await codeHost(pr.shape)?.readReviewThreads(
 				req,
 				pr.repo,
 				pr.number,
 				base,
 			);
+			threads = got?.threads;
+			truncated = got?.truncated;
 		} catch (e) {
 			note =
-				e instanceof HostReadError && (e.status === 401 || e.status === 403)
+				e instanceof HostReadError &&
+				!e.retryAt &&
+				(e.status === 401 || e.status === 403)
 					? "Review threads need a token for this repository: the host shows them only to a signed-in reader."
 					: "The host did not answer for review threads; they show as last read.";
 		}
@@ -946,8 +993,8 @@ export class PullRequestsService implements OnModuleInit {
 			...(prev?.own ? { own: prev.own } : {}),
 			...(threads
 				? {
-						reviewThreads: threads.slice(0, PR_REVIEW_THREADS_MAX),
-						reviewsTruncated: threads.length >= PR_REVIEW_THREADS_MAX,
+						reviewThreads: threads,
+						reviewsTruncated: truncated === true,
 					}
 				: {}),
 			...(note ? { reviewThreadsNote: note } : {}),
@@ -1005,8 +1052,13 @@ export class PullRequestsService implements OnModuleInit {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Reconnect your Git host account.",
 			});
-		const live = await host.readReviewThreads(req, pr.repo, pr.number, base);
-		const thread = live.find((t) => t.id === input.threadId);
+		const { threads } = await host.readReviewThreads(
+			req,
+			pr.repo,
+			pr.number,
+			base,
+		);
+		const thread = threads.find((t) => t.id === input.threadId);
 		if (!thread)
 			throw new ORPCError("NOT_FOUND", { message: "Conversation not found." });
 		if (thread.resolved !== input.resolved) {
@@ -1080,8 +1132,8 @@ export class PullRequestsService implements OnModuleInit {
 				// The last try's answer was lost: the host may hold the reply already.
 				const live = await host
 					.readReviewThreads(req, pr.repo, pr.number, base)
-					.catch((): PrReviewThread[] => []);
-				const last = live.find((t) => t.id === input.threadId)?.last;
+					.catch(() => null);
+				const last = live?.threads.find((t) => t.id === input.threadId)?.last;
 				if (last && last.excerpt === excerptOf(input.body))
 					posted = {
 						author: last.author,
@@ -1714,7 +1766,7 @@ export class PullRequestsService implements OnModuleInit {
 
 	/** A named branch on a remote a code-host adapter reads: its open or latest PR, once a minute at most. */
 	private async lookUpBranch(
-		run: { id: string; workspace: string | null },
+		run: { id: string; workspace: string | null; createdAt: Date },
 		force: boolean,
 	): Promise<void> {
 		const last = this.branchLookedUp.get(run.id);
@@ -1732,7 +1784,12 @@ export class PullRequestsService implements OnModuleInit {
 			if (!host) continue;
 			try {
 				const req = await this.requestFn(host.apiBase(remote.host), remote);
-				const found = await host.findByBranch(req, remote.repo, repo.branch);
+				const found = await host.findByBranch(
+					req,
+					remote.repo,
+					repo.branch,
+					run.createdAt,
+				);
 				if (found) {
 					const pr = parsePrUrl(found);
 					if (pr && trustedRemote(pr, remotes))

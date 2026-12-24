@@ -69,6 +69,7 @@ function ShortcutRow({
 }) {
 	const remap = useRemapShortcut();
 	const { mutate } = remap;
+	const refused = remap.error?.message;
 	const [recording, setRecording] = useState(false);
 	const [problem, setProblem] = useState<string | null>(null);
 
@@ -113,9 +114,9 @@ function ShortcutRow({
 			changed={row.changed}
 			onReset={() => remap.mutate({ id: row.id, keys: null })}
 			below={
-				problem && (
+				(problem ?? refused) && (
 					<p className="text-meta text-danger" role="alert">
-						{problem}
+						{problem ?? refused}
 					</p>
 				)
 			}
@@ -128,6 +129,7 @@ function ShortcutRow({
 					aria-pressed={recording}
 					onClick={() => {
 						setProblem(null);
+						remap.reset();
 						setRecording((r) => !r);
 					}}
 					data-testid={`shortcut-${row.id}-remap`}

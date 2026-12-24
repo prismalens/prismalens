@@ -134,6 +134,8 @@ interface ToolMeta {
 	rawInput?: unknown;
 	/** Latest output an earlier update carried, cut to what a preview can show. */
 	output?: string;
+	/** The lane the call was made in, which a nested call sits under. */
+	path: string[];
 }
 
 export type HarnessToolsTurn = "first" | "follow-up";
@@ -401,7 +403,7 @@ export class AcpAdapter {
 		if (!parent || !call) return this.top;
 		let lane = this.nested.get(parent);
 		if (!lane) {
-			lane = newLane([parent], call.name);
+			lane = newLane([...call.path, parent], call.name);
 			this.nested.set(parent, lane);
 		}
 		return lane;
@@ -870,7 +872,12 @@ export class AcpAdapter {
 	private toolCall(u: AcpUpdate): CanonicalEvent {
 		const toolCallId = u.toolCallId ?? "";
 		const name = pickName(u);
-		this.toolMeta.set(toolCallId, { name, kind: u.kind, rawInput: u.rawInput });
+		this.toolMeta.set(toolCallId, {
+			name,
+			kind: u.kind,
+			rawInput: u.rawInput,
+			path: this.lane.path,
+		});
 		this.retainOutput(toolCallId, u);
 		// The text the model produced before deciding on this call becomes the step's text.
 		const text = this.lane.text;

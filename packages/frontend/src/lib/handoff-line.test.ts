@@ -49,7 +49,7 @@ describe("handoff-line helpers", () => {
 		const preview: HandoffPreview = {
 			route: "handoff",
 			harness: "codex",
-			carried: "the alert, 2 messages and the report",
+			carried: "the brief, 2 messages and the report",
 			omitted: "the other 23 tool calls",
 			accessLevel: "auto",
 			preflight: null,
@@ -66,7 +66,7 @@ describe("handoff-line helpers", () => {
 			`Continues in a fresh Codex session, at ${ACCESS_LEVEL_LABEL.auto}.`,
 		);
 		expect(res.what).toBe(
-			"Codex gets the alert, 2 messages and the report. The other 23 tool calls stay in the transcript file, which Codex can read.",
+			"Codex gets the brief, 2 messages and the report. The other 23 tool calls stay in the transcript file, which Codex can read.",
 		);
 		expect(res.problem).toBeNull();
 	});
@@ -75,7 +75,7 @@ describe("handoff-line helpers", () => {
 		const preview: HandoffPreview = {
 			route: "handoff",
 			harness: "codex",
-			carried: "the alert and 2 messages",
+			carried: "the brief and 2 messages",
 			omitted: "4 tool calls",
 			accessLevel: "auto",
 			preflight: null,
@@ -89,7 +89,7 @@ describe("handoff-line helpers", () => {
 			name: "Run 1",
 		});
 		expect(res.what).toBe(
-			"Codex gets the alert and 2 messages. Run 1 has no report; 4 tool calls stay in the transcript file, which Codex can read.",
+			"Codex gets the brief and 2 messages. Run 1 has no report; 4 tool calls stay in the transcript file, which Codex can read.",
 		);
 	});
 
@@ -97,7 +97,7 @@ describe("handoff-line helpers", () => {
 		const preview: HandoffPreview = {
 			route: "handoff",
 			harness: "codex",
-			carried: "the alert",
+			carried: "the brief",
 			omitted: null,
 			accessLevel: "auto",
 			preflight: {
@@ -129,11 +129,11 @@ describe("handoff-line helpers", () => {
 			accessLevel: "auto" as const,
 			handoff: {
 				from: "claude",
-				carried: "the alert and report",
+				carried: "the brief and report",
 				omitted: null,
 			},
 		};
-		const expectedFull = `Codex, GPT-4, took over from Claude at ${formatClock(at)}, in a fresh session. It got the alert and report.`;
+		const expectedFull = `Codex, GPT-4, took over from Claude at ${formatClock(at)}, in a fresh session. It got the brief and report.`;
 		expect(handoffRecord(viaFull, at, names)).toBe(expectedFull);
 
 		const viaMinimal = {
@@ -141,11 +141,11 @@ describe("handoff-line helpers", () => {
 			model: null,
 			accessLevel: null,
 			handoff: {
-				carried: "the alert and report",
+				carried: "the brief and report",
 				omitted: null,
 			},
 		};
-		const expectedMinimal = `Codex, took over at ${formatClock(at)}, in a fresh session. It got the alert and report.`;
+		const expectedMinimal = `Codex, took over at ${formatClock(at)}, in a fresh session. It got the brief and report.`;
 		expect(handoffRecord(viaMinimal, at, names)).toBe(expectedMinimal);
 	});
 

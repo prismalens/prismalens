@@ -60,7 +60,8 @@ function stringArg(args: Record<string, unknown>, key: string): string | null {
 
 /**
  * Keeps `subagent_sessions` for sub-agents that send no session of their own: their steps
- * carry the delegate call's id as the lane head, and the call's root result ends the row.
+ * carry the ids of the delegate calls above them, outermost first, and a call's own result,
+ * in whichever lane it sits, ends that call's row.
  */
 export async function recordLane(
 	prisma: Pick<PrismaService, "subagentSession" | "investigationEvent">,
@@ -68,11 +69,20 @@ export async function recordLane(
 	e: CanonicalEvent,
 ): Promise<void> {
 	if (e.kind !== "agent_step" && e.kind !== "tool_result") return;
-	if (e.path.length === 0) {
-		if (e.kind === "tool_result") await settleLane(prisma, investigationId, e);
-		return;
-	}
-	const head = e.path[0] as string;
+	for (let i = 0; i < e.path.length; i++)
+		await openLane(prisma, investigationId, e, i);
+	if (e.kind === "tool_result") await settleLane(prisma, investigationId, e);
+}
+
+/** Gives the sub-agent at `e.path[at]` its row, under the one before it. */
+async function openLane(
+	prisma: Pick<PrismaService, "subagentSession" | "investigationEvent">,
+	investigationId: string,
+	e: LaneEvent,
+	at: number,
+): Promise<void> {
+	const head = e.path[at] as string;
+	const parent = e.path[at - 1];
 	let seen = seenHeads.get(investigationId);
 	if (seen?.has(head)) return;
 	if (!seen) {
@@ -94,11 +104,12 @@ export async function recordLane(
 		create: {
 			investigationId,
 			sessionId: head,
+			...(parent ? { parentSessionId: parent } : {}),
 			title: (
 				(call &&
 					(stringArg(call.args, "description") ??
 						stringArg(call.args, "name"))) ??
-				e.label ??
+				(at === e.path.length - 1 ? e.label : null) ??
 				call?.name ??
 				"Sub-agent"
 			).slice(0, 200),
@@ -112,7 +123,7 @@ export async function recordLane(
 	seen.add(head);
 }
 
-/** The root step that made the delegate call `head` names, if it is stored. */
+/** The step that made the delegate call `head` names, if it is stored. */
 async function delegateCall(
 	prisma: Pick<PrismaService, "investigationEvent">,
 	investigationId: string,
@@ -131,7 +142,7 @@ async function delegateCall(
 	if (!row) return null;
 	try {
 		const step = JSON.parse(row.event) as LaneEvent;
-		if (step.kind !== "agent_step" || step.path.length) return null;
+		if (step.kind !== "agent_step") return null;
 		const c = step.toolCalls.find((t) => t.toolCallId === head);
 		return c ? { name: c.name, args: c.args, at: step.ts } : null;
 	} catch {

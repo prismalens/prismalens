@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GitCredential } from "../../core/harness/git-credential.js";
 import { GitSpawnError } from "../../core/harness/git-spawn.js";
 import {
+	fetchBranch,
 	GitActionError,
 	markReady,
 	openRequest,
@@ -174,6 +175,20 @@ describe("openRequest on GitHub", () => {
 		[403, { "x-ratelimit-remaining": "0" }, GitActionError, "Host rate limit reached. Retry in 60 seconds."],
 	])("maps status %s %j to the right error", async (status, headers, cls, message) => {
 		fetchMock.mockResolvedValueOnce(new Response("nope", { status, headers }));
+		const err = await openRequest(URL_, input(), credential()).catch((e) => e);
+		expect(err.constructor).toBe(cls);
+		expect(err.message).toBe(message);
+	});
+
+	const SECONDARY =
+		"You have exceeded a secondary rate limit. Please wait a few minutes before you try again.";
+
+	it.each([
+		["a secondary rate limit", SECONDARY, undefined, GitActionError, "Host rate limit reached. Retry in 60 seconds."],
+		["a secondary rate limit with retry-after", SECONDARY, { "retry-after": "30" }, GitActionError, "Host rate limit reached. Retry in 30 seconds."],
+		["a permission refusal", "Resource not accessible by personal access token", undefined, WriteDenied, ""],
+	])("reads a 403 for %s by its message", async (_name, said, headers, cls, message) => {
+		fetchMock.mockResolvedValueOnce(json({ message: said }, 403, headers));
 		const err = await openRequest(URL_, input(), credential()).catch((e) => e);
 		expect(err.constructor).toBe(cls);
 		expect(err.message).toBe(message);
@@ -544,15 +559,17 @@ describe("publishRepository", () => {
 describe("pushHead", () => {
 	const URL_ = "https://github.com/acme/shop.git";
 	const REF = "refs/heads/feat";
+	// A saved token's push needs a real repo: git-credential-reach.int.spec.ts.
+	const machine = () => ({ envInput: () => ({ source: "machine" }) }) as unknown as GitCredential;
 
 	it("refuses a push URL rewrite before contacting either remote",async()=>{
  probe.mockResolvedValueOnce("https://github.com/elsewhere/shop.git");
- await expect(pushHead("C:/work",URL_,"feat",SHA,credential())).rejects.toThrow("Git rewrites the destination. Check the repository URL before pushing.");
+ await expect(pushHead("C:/work",URL_,"feat",SHA,machine())).rejects.toThrow("Git rewrites the destination. Check the repository URL before pushing.");
  expect(spawn).not.toHaveBeenCalled();
  });
  it("pushes sha:ref when the remote has another sha", async () => {
 		spawn.mockResolvedValueOnce({ stdout: `${"b".repeat(40)}\t${REF}\n` }).mockResolvedValueOnce({ stdout: "" });
-		await pushHead("C:/work", URL_, "feat", SHA, credential());
+		await pushHead("C:/work", URL_, "feat", SHA, machine());
 		expect(spawn.mock.calls[0]?.[0]).toEqual(["ls-remote", "--refs", "--", URL_, REF]);
 		expect(spawn.mock.calls[1]?.[0]).toEqual([
 			"push", "--no-follow-tags", "--recurse-submodules=no", "--", URL_, `${SHA}:${REF}`,
@@ -562,13 +579,13 @@ describe("pushHead", () => {
 
 	it.each(["", SHA+"\trefs/heads/archive/refs/heads/feat\n"])("pushes when the exact remote branch is absent (%s)", async (stdout) => {
 		spawn.mockResolvedValueOnce({ stdout }).mockResolvedValueOnce({ stdout: "" });
-		await pushHead("C:/work", URL_, "feat", SHA, credential());
+		await pushHead("C:/work", URL_, "feat", SHA, machine());
 		expect(spawn.mock.calls[1]?.[0].at(-1)).toBe(SHA+":"+REF);
 	});
 
 	it("skips the push when the remote already has the same sha", async () => {
 		spawn.mockResolvedValueOnce({ stdout: `${SHA}\t${REF}\n` });
-		await pushHead("C:/work", URL_, "feat", SHA, credential());
+		await pushHead("C:/work", URL_, "feat", SHA, machine());
 		expect(spawn).toHaveBeenCalledTimes(1);
 	});
 
@@ -581,8 +598,31 @@ describe("pushHead", () => {
 		spawn
 			.mockResolvedValueOnce({ stdout: "" })
 			.mockRejectedValueOnce(new GitSpawnError("git failed", 128, stderr, false));
-		await expect(pushHead("C:/work", URL_, "feat", SHA, credential())).rejects.toBeInstanceOf(WriteDenied);
+		await expect(pushHead("C:/work", URL_, "feat", SHA, machine())).rejects.toBeInstanceOf(WriteDenied);
 		expect(spawn.mock.calls.map(([args]) => args[0])).toEqual(["ls-remote", "push"]);
+	});
+
+	it("reads a rejected push of a sha holding 401 and 403 as a push failure, not a refused sign-in", async () => {
+		const sha = "4014030".padEnd(40, "a");
+		const stderr = `To ${URL_}\n ! [rejected] ${sha} -> feat (fetch first)\nerror: failed to push some refs to '${URL_}'`;
+		spawn
+			.mockResolvedValueOnce({ stdout: "" })
+			.mockRejectedValueOnce(new GitSpawnError("git push failed (exit 1)", 1, stderr, false));
+		const error = await pushHead("C:/work", URL_, "feat", sha, machine()).catch((e) => e);
+		expect(error.constructor).toBe(GitActionError);
+		expect(error.message).toBe("Git could not push. Check the remote branch and your Git access, then retry.");
+	});
+
+	it("reads an unknown host named after certificates as a failed push or fetch, not an untrusted certificate", async () => {
+		const stderr =
+			"fatal: unable to access 'https://certificate.example/acme/app.git/': Could not resolve host: certificate.example";
+		spawn.mockRejectedValue(new GitSpawnError("git ls-remote failed (exit 128)", 128, stderr, false));
+		const pushed = await pushHead("C:/work", URL_, "feat", SHA, machine()).catch((e) => e);
+		expect(pushed.constructor).toBe(GitActionError);
+		expect(pushed.message).toBe("Git could not push. Check the remote branch and your Git access, then retry.");
+		const fetched = await fetchBranch("C:/work", URL_, "feat", machine()).catch((e) => e);
+		expect(fetched.constructor).toBe(GitActionError);
+		expect(fetched.message).toBe("Could not fetch feat. Check Git access and retry.");
 	});
 
 	it("maps any other failure, including a failed ls-remote, to a fixed GitActionError", async () => {
@@ -590,13 +630,13 @@ describe("pushHead", () => {
 		spawn
 			.mockResolvedValueOnce({ stdout: "" })
 			.mockRejectedValueOnce(new GitSpawnError("x", 1, "non-fast-forward", false));
-		const a = await pushHead("C:/work", URL_, "feat", SHA, credential()).catch((e) => e);
+		const a = await pushHead("C:/work", URL_, "feat", SHA, machine()).catch((e) => e);
 		expect(a.constructor).toBe(GitActionError);
 		expect(a.message).toBe(msg);
 
 		spawn.mockReset();
 		spawn.mockRejectedValueOnce(new Error("boom"));
-		const b = await pushHead("C:/work", URL_, "feat", SHA, credential()).catch((e) => e);
+		const b = await pushHead("C:/work", URL_, "feat", SHA, machine()).catch((e) => e);
 		expect(b.constructor).toBe(GitActionError);
 		expect(b.message).toBe(msg);
 		expect(spawn).toHaveBeenCalledTimes(1);

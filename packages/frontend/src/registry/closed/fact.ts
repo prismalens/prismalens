@@ -36,9 +36,6 @@ export type FactId =
 	| "pr"
 	| "cause"
 	| "next"
-	| "firing"
-	| "severity"
-	| "alert"
 	| "context"
 	| "cost"
 	| "usage"
@@ -81,14 +78,13 @@ export const factPlaces = defineClosed(
 				"project",
 				"branch",
 				"pr",
-				"alert",
 			],
 		},
 		"sidebar.card": {
 			title:
 				"The card beside a sidebar row the pointer rests on, and its PR list",
 			match: '[data-testid="row-rest-card"], [data-testid="row-pr-list"]',
-			facts: ["status", "agent", "project", "branch", "pr", "alert"],
+			facts: ["status", "agent", "project", "branch", "pr"],
 		},
 		"home.card": {
 			title: "A card or row on Home, and the Needs you badge with its list",
@@ -103,8 +99,8 @@ export const factPlaces = defineClosed(
 		},
 		"thread.header": {
 			title: "The thread page's top bar",
-			match: 'header[data-title-row], [data-surface="incident.header"]',
-			facts: ["title", "status", "severity", "firing", "pr", "project"],
+			match: "header[data-title-row]",
+			facts: ["title", "status", "pr", "project"],
 		},
 		"thread.box": {
 			title: "The thread page's top-right box",
@@ -119,8 +115,6 @@ export const factPlaces = defineClosed(
 				"pr",
 				"cause",
 				"next",
-				"severity",
-				"alert",
 				"startedBy",
 				"schedule",
 				"context",
@@ -191,9 +185,6 @@ export const facts = defineClosed(
 		"pr",
 		"cause",
 		"next",
-		"firing",
-		"severity",
-		"alert",
 		"context",
 		"cost",
 		"usage",
@@ -279,15 +270,6 @@ export const facts = defineClosed(
 			repeats: [{ places: ["sidebar.row", "strip"], why: ROW_MIRRORS_PAGE }],
 		},
 		next: { label: "Next step", home: "transcript" },
-		firing: { label: "Alert firing time", home: "thread.header" },
-		severity: { label: "Severity", home: "thread.header" },
-		alert: {
-			label: "Alert",
-			home: "sidebar.row",
-			repeats: [
-				{ places: ["sidebar.row", "sidebar.card"], why: CARD_SPELLS_ROW },
-			],
-		},
 		context: { label: "Context window", home: "composer" },
 		cost: { label: "Cost", home: "page" },
 		usage: { label: "Usage limit", home: "strip" },

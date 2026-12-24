@@ -12,19 +12,42 @@ import {
 	urlHost,
 } from "../../core/harness/git-credential.js";
 import {
+	PrePushRefused,
+	runPrePush,
+	withStandInRepo,
+} from "../../core/harness/git-credentialed.js";
+import {
+	gitAccessDenied,
+	gitCertificateRefused,
+} from "../../core/harness/git-failure.js";
+import {
 	GIT_TIMEOUT_MS,
 	GitSpawnError,
 	remoteGitEnv,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
 import { setRemoteHead } from "../investigations/remote-heads.js";
-import { HostWriteError, obj, writeRefusal } from "./code-hosts/common.js";
+import {
+	HostWriteError,
+	obj,
+	rateLimited,
+	rateLimitRetryAt,
+	writeRefusal,
+} from "./code-hosts/common.js";
 import { localGit } from "./git-local.js";
 
 export class WriteDenied extends Error {}
 export class GitActionError extends Error {}
+/** The host took a create whose outcome it never confirmed, so a request found later is ours. */
+export class CreateUnconfirmed extends GitActionError {}
 
-async function transport(cwd: string, url: string, credential: GitCredential) {
+/** Runs `use` with the env that signs in to `url`; `tokenInEnv` says a program git starts could read the token. */
+async function transport<T>(
+	cwd: string,
+	url: string,
+	credential: GitCredential,
+	use: (env: Record<string, string>, tokenInEnv: boolean) => Promise<T>,
+): Promise<T> {
 	const destinations = (
 		await localGit(cwd, ["-c", "remote.pl-review.url=" + url, "remote", "-v"])
 	)
@@ -41,8 +64,12 @@ async function transport(cwd: string, url: string, credential: GitCredential) {
 		throw new GitActionError(
 			"Git rewrites the destination. Check the repository URL before pushing.",
 		);
-	const env = await remoteGitEnv(credential.envInput(url));
-	return env;
+	const input = credential.envInput(url);
+	if (input.source !== "connection")
+		return use(await remoteGitEnv(input, cwd), false);
+	return withStandInRepo(cwd, url, await remoteGitEnv(input), (standIn) =>
+		use(standIn, true),
+	);
 }
 // Pushing to a checked URL bypasses Git's usual update of origin's tracking ref.
 async function rememberTip(
@@ -126,24 +153,32 @@ export async function pushHead(
 		target = expected.slice("refs/remotes/origin/".length);
 		await localGit(cwd, ["check-ref-format", "refs/heads/" + target]);
 	}
-	const env = await transport(cwd, url, credential);
 	const ref = "refs/heads/" + target;
 	try {
-		const remote = await spawnGit(["ls-remote", "--refs", "--", url, ref], {
-			cwd,
-			env,
-			timeoutMs: 30000,
-		});
-		signal?.throwIfAborted();
-		const matches = remote.stdout.split(/\r?\n/).includes(sha + "\t" + ref);
-		if (restore && remote.stdout.trim() && !matches)
-			throw new GitActionError(
-				"The branch already exists. Compare it before pushing.",
-			);
-		if (!matches)
+		await transport(cwd, url, credential, async (env, tokenInEnv) => {
+			const remote = await spawnGit(["ls-remote", "--refs", "--", url, ref], {
+				cwd,
+				env,
+				timeoutMs: 30000,
+			});
+			signal?.throwIfAborted();
+			const remoteSha = remote.stdout
+				.split(/\r?\n/)
+				.find((line) => line.endsWith("\t" + ref))
+				?.split("\t")[0];
+			if (remoteSha === sha) return;
+			if (restore && remote.stdout.trim())
+				throw new GitActionError(
+					"The branch already exists. Compare it before pushing.",
+				);
+			// git would hand the hook its own env, so with a token in it the hook runs first, apart.
+			if (tokenInEnv)
+				await runPrePush(cwd, url, { sha, ref, remoteSha }, signal);
+			signal?.throwIfAborted();
 			await spawnGit(
 				[
 					"push",
+					...(tokenInEnv ? ["--no-verify"] : []),
 					"--no-follow-tags",
 					...(restore ? ["--force-with-lease=" + ref + ":"] : []),
 					"--recurse-submodules=no",
@@ -153,6 +188,7 @@ export async function pushHead(
 				],
 				{ cwd, env, timeoutMs: GIT_TIMEOUT_MS },
 			);
+		});
 		try {
 			await rememberTip(cwd, url, branch, sha, target, restore);
 		} catch {
@@ -164,13 +200,13 @@ export async function pushHead(
 		return target;
 	} catch (e) {
 		if (e instanceof GitActionError) throw e;
-		if (
-			e instanceof GitSpawnError &&
-			/403|401|permission .*denied|not allowed to push|write access|authentication failed/i.test(
-				e.stderr,
-			)
-		)
-			throw new WriteDenied();
+		if (e instanceof PrePushRefused)
+			throw new GitActionError("The pre-push hook stopped the push.");
+		if (e instanceof GitSpawnError) {
+			if (gitCertificateRefused(e.stderr))
+				throw new GitActionError("Git doesn't trust this host's certificate.");
+			if (gitAccessDenied(e.stderr)) throw new WriteDenied();
+		}
 		throw new GitActionError(
 			"Git could not push. Check the remote branch and your Git access, then retry.",
 		);
@@ -196,6 +232,16 @@ const requestShape = z.object({
 	source_project_id: z.number().optional(),
 	target_project_id: z.number().optional(),
 });
+
+/** Set when the answer is a rate limit, so its 403 is not read as missing access. */
+function limitError(r: Response, said: string): GitActionError | undefined {
+	if (!rateLimited(r, said)) return undefined;
+	const at = rateLimitRetryAt(r);
+	const wait = at ? Math.max(1, Math.ceil((at - clock.now()) / 1000)) : 60;
+	return new GitActionError(
+		"Host rate limit reached. Retry in " + wait + " seconds.",
+	);
+}
 
 function hostApi(url: string, credential: GitCredential, signal?: AbortSignal) {
 	const host = urlHost(url);
@@ -250,12 +296,8 @@ function hostApi(url: string, credential: GitCredential, signal?: AbortSignal) {
 			errors?: unknown;
 			error?: unknown;
 		} | null;
-		if (r.status === 429 || r.headers.get("x-ratelimit-remaining") === "0")
-			throw new GitActionError(
-				"Host rate limit reached. Retry in " +
-					(r.headers.get("retry-after") ?? "60") +
-					" seconds.",
-			);
+		const limited = limitError(r, JSON.stringify(reason) ?? "");
+		if (limited) throw limited;
 		if ([401, 403].includes(r.status)) throw new WriteDenied();
 		if (r.status === 404)
 			throw new GitActionError(
@@ -401,37 +443,38 @@ export async function fetchBranch(
 	credential: GitCredential,
 ) {
 	await localGit(cwd, ["check-ref-format", "refs/heads/" + branch]);
-	const env = await transport(cwd, url, credential);
 	const ref = "refs/heads/" + branch;
-	const run = (args: string[]) =>
-		spawnGit(args, { cwd, env, timeoutMs: GIT_TIMEOUT_MS });
 	try {
-		const { stdout } = await run(["ls-remote", "--refs", "--", url, ref]);
-		const sha = stdout
-			.split(/\r?\n/)
-			.find((line) => line.endsWith("\t" + ref))
-			?.split("\t")[0];
-		if (!sha || !/^([a-f0-9]{40}|[a-f0-9]{64})$/.test(sha))
-			throw new GitActionError(
-				"No remote branch named " + branch + ". Refresh the branch list.",
-			);
-		await run([
-			"fetch",
-			"--no-write-fetch-head",
-			"--no-tags",
-			"--no-recurse-submodules",
-			"--",
-			url,
-			sha,
-		]);
-		return sha;
+		return await transport(cwd, url, credential, async (env) => {
+			const run = (args: string[]) =>
+				spawnGit(args, { cwd, env, timeoutMs: GIT_TIMEOUT_MS });
+			const { stdout } = await run(["ls-remote", "--refs", "--", url, ref]);
+			const sha = stdout
+				.split(/\r?\n/)
+				.find((line) => line.endsWith("\t" + ref))
+				?.split("\t")[0];
+			if (!sha || !/^([a-f0-9]{40}|[a-f0-9]{64})$/.test(sha))
+				throw new GitActionError(
+					"No remote branch named " + branch + ". Refresh the branch list.",
+				);
+			await run([
+				"fetch",
+				"--no-write-fetch-head",
+				"--no-tags",
+				"--no-recurse-submodules",
+				"--",
+				url,
+				sha,
+			]);
+			return sha;
+		});
 	} catch (e) {
 		if (e instanceof GitActionError) throw e;
-		if (
-			e instanceof GitSpawnError &&
-			/403|401|permission .*denied|authentication failed/i.test(e.stderr)
-		)
-			throw new WriteDenied();
+		if (e instanceof GitSpawnError) {
+			if (gitCertificateRefused(e.stderr))
+				throw new GitActionError("Git doesn't trust this host's certificate.");
+			if (gitAccessDenied(e.stderr)) throw new WriteDenied();
+		}
 		throw new GitActionError(
 			"Could not fetch " + branch + ". Check Git access and retry.",
 		);
@@ -589,7 +632,7 @@ export async function openRequest(
 			if (found) return found;
 		}
 		const kind = github || bitbucket ? "pull request" : "merge request";
-		throw new GitActionError(
+		throw new CreateUnconfirmed(
 			hostName +
 				" failed to confirm the " +
 				kind +
@@ -598,13 +641,8 @@ export async function openRequest(
 				". Retrying is safe: it looks for an existing request first.",
 		);
 	};
-	let created = !existing;
-	const pr =
-		existing ??
-		(await create().catch((error) => {
-			created = false;
-			return recover(error);
-		}));
+	// Nothing matched before the create, so one found after a lost answer is that create's.
+	const pr = existing ?? (await create().catch(recover));
 	const link = github || bitbucket ? pr.html_url : pr.web_url;
 	if (!link)
 		throw new GitActionError(
@@ -612,7 +650,7 @@ export async function openRequest(
 		);
 	return {
 		link,
-		created,
+		created: !existing,
 		notice: existing
 			? " Existing request linked. Its title, body and " +
 				(existing.draft ? "draft" : "review") +
@@ -655,7 +693,8 @@ export async function publishRepository(
 		signal: AbortSignal.timeout(20000),
 	});
 	if (!response.ok) {
-		await response.body?.cancel();
+		const limited = limitError(response, await response.text().catch(() => ""));
+		if (limited) throw limited;
 		if (github && response.status === 403)
 			throw new GitActionError(
 				"GitHub requires Administration (write) to create repositories. Update the token in Git hosts.",

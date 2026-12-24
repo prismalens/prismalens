@@ -6,7 +6,7 @@
  * agent's own home and the session's folder, fire them once with no isolation (the positive
  * control), then assert none fires under a check path (`probe`) or a clean-profile turn (`clean`).
  */
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { AGENT_REGISTRY, versionOf } from "@prismalens/agent-host";
@@ -20,6 +20,7 @@ import {
 	seedUser,
 } from "../../../../scripts/fakes/markers/seed.mjs";
 import type { Row } from "../../../../scripts/fakes/scripted-model.mjs";
+import { removeAgentDir } from "../../../../scripts/lib/agent-dir.mjs";
 import {
 	CheckNotIsolatedError,
 	type HarnessProbeResult,
@@ -121,12 +122,7 @@ export async function isolatedSession(
 			? `no ${profile} isolation: ${message}`
 			: `the ${profile} session failed: ${message}`;
 	} finally {
-		rmSync(runDir, {
-			recursive: true,
-			force: true,
-			maxRetries: 5,
-			retryDelay: 200,
-		});
+		await removeAgentDir(runDir);
 	}
 }
 
@@ -280,9 +276,8 @@ export async function runIsolationRow(
 				if (v === undefined) delete process.env[k];
 				else process.env[k] = v;
 			const home = env[key];
-			if (home && home !== given[key])
-				rmSync(dirname(home), { recursive: true, force: true, maxRetries: 5 });
+			if (home && home !== given[key]) await removeAgentDir(dirname(home));
 		}
-		if (existsSync(markers)) rmSync(markers, { recursive: true, force: true });
+		await removeAgentDir(markers);
 	}
 }

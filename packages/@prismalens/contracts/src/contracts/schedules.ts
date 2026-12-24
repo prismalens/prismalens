@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Scheduled task route contracts (#979). Reads are open to every paired device; writes answer
- * FORBIDDEN unless the caller is the host.
- */
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
+	SCHEDULE_HOST_ONLY,
 	ScheduleDetailQuerySchema,
 	ScheduleDetailSchema,
 	ScheduleEnabledSchema,
@@ -21,6 +17,13 @@ import {
 	ScheduleUpdatedSchema,
 	ScheduleUpdateSchema,
 } from "../schemas/index.js";
+/**
+ * Scheduled task route contracts (#979). Reads are open to every paired device; writes answer
+ * FORBIDDEN unless the caller is the host.
+ */
+import { oc } from "./access.js";
+
+const OWNER = { access: "owner", refusal: SCHEDULE_HOST_ONLY } as const;
 
 export const schedulesContract = {
 	list: oc
@@ -50,6 +53,7 @@ export const schedulesContract = {
 			summary: "Describe a recurrence and its next runs",
 			tags: ["schedules"],
 		})
+		.meta({ access: "view" })
 		.input(SchedulePreviewInputSchema)
 		.output(SchedulePreviewSchema),
 
@@ -60,6 +64,7 @@ export const schedulesContract = {
 			summary: "Create a schedule (host only)",
 			tags: ["schedules"],
 		})
+		.meta(OWNER)
 		.input(ScheduleInputSchema)
 		.output(ScheduleSchema),
 
@@ -70,6 +75,7 @@ export const schedulesContract = {
 			summary: "Change a schedule (host only)",
 			tags: ["schedules"],
 		})
+		.meta(OWNER)
 		.input(ScheduleUpdateSchema)
 		.output(ScheduleUpdatedSchema),
 
@@ -80,6 +86,7 @@ export const schedulesContract = {
 			summary: "Pause or resume a schedule (host only)",
 			tags: ["schedules"],
 		})
+		.meta(OWNER)
 		.input(ScheduleEnabledSchema)
 		.output(ScheduleSchema),
 
@@ -90,6 +97,7 @@ export const schedulesContract = {
 			summary: "Run a schedule now (host only)",
 			tags: ["schedules"],
 		})
+		.meta(OWNER)
 		.input(ScheduleIdSchema)
 		.output(ScheduleTickSchema),
 
@@ -100,6 +108,7 @@ export const schedulesContract = {
 			summary: "Delete a schedule (host only)",
 			tags: ["schedules"],
 		})
+		.meta(OWNER)
 		.input(ScheduleIdSchema)
 		.output(z.object({ ok: z.literal(true) })),
 };

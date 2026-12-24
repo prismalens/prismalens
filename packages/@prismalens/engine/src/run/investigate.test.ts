@@ -8,13 +8,14 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { GATEWAY_RUN_FILE } from "@prismalens/agent-host";
+import { GATEWAY_RUN_FILE, opencodeSessionRules } from "@prismalens/agent-host";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import { harnessLaunch } from "@prismalens/config/harness-selection";
 import type {
@@ -98,6 +99,76 @@ async function collect(mode: string, extra?: Partial<Parameters<typeof runInvest
 	for await (const ev of runInvestigation(o)) events.push(ev);
 	return { events, ...o };
 }
+
+describe("OpenCode's permission level as session rules", () => {
+	const httpLog = (path: string) =>
+		readFileSync(path, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { at: string; session: string; permission?: unknown });
+
+	it("sets the level's rules on the session over OpenCode's own server before the first prompt", async () => {
+		const log = join(tmp("http"), "http.jsonl");
+		await collect("ok", { accessLevel: "auto-edits", env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_HTTP_LOG: log } });
+		const entries = httpLog(log);
+		expect(entries.map((e) => e.at)).toEqual(["patch", "prompt"]);
+		expect(entries[0]?.session).toBe(entries[1]?.session);
+		expect(entries[0]?.permission).toEqual(opencodeSessionRules("auto-edits", {}));
+	});
+
+	it("runs a reopened session whose rules OpenCode appends after the ones it already held", async () => {
+		const log = join(tmp("http"), "http.jsonl");
+		const held = JSON.stringify(opencodeSessionRules("full-access", {}));
+		const { events } = await collect("resume", {
+			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1", FAKE_HTTP_LOG: log, FAKE_HELD_RULES: held },
+			resume: { sessionId: "ses_old", text: "Carry on.", mode: "queue" },
+			accessLevel: "supervised",
+			permission: autoApprovePolicy,
+		});
+		expect(events.filter((e) => e.kind === "error")).toEqual([]);
+		expect(httpLog(log).map((e) => e.at)).toEqual(["patch", "prompt"]);
+	});
+
+	it("gives a sub-agent session the run's rules as soon as OpenCode announces it", async () => {
+		const log = join(tmp("http"), "http.jsonl");
+		await collect("ok", { accessLevel: "supervised", env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_HTTP_LOG: log, FAKE_CHILD: "1" } });
+		const entries = httpLog(log);
+		const parent = entries[0]?.session;
+		expect(entries.map((e) => [e.at, e.session])).toEqual([["patch", parent], ["prompt", parent], ["patch", `${parent}-child`]]);
+		expect(entries[2]?.permission).toEqual(opencodeSessionRules("supervised", {}));
+	});
+
+	it("ends the run with an error when a sub-agent session refuses the level's rules", async () => {
+		const { events } = await collect("ok", { accessLevel: "supervised", env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_CHILD: "1", FAKE_CHILD_PATCH: "500" } });
+		expect(events.filter((e) => e.kind === "error").map((e) => (e as { message?: string }).message)).toEqual([
+			"OpenCode: the agent did not take the permission level's rules (HTTP 500)",
+		]);
+	});
+
+	it("ends the run with an error when OpenCode's event stream closes during the run", async () => {
+		const { events } = await collect("ok", { accessLevel: "supervised", env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_EVENT_END: "1" } });
+		expect(events.filter((e) => e.kind === "error").map((e) => (e as { message?: string }).message)).toEqual([
+			"OpenCode: the agent's event stream ended, so sub-agent sessions would not get the level's rules",
+		]);
+	});
+
+	it("lets Stop end a run whose event stream never answers", async () => {
+		const stop = new AbortController();
+		const log = join(tmp("http"), "http.jsonl");
+		let stoppedAt = 0;
+		const waiting = setInterval(() => {
+			if (existsSync(log) && readFileSync(log, "utf8").includes('"event"')) {
+				clearInterval(waiting);
+				stoppedAt = Date.now();
+				stop.abort();
+			}
+		}, 20);
+		const { events } = await collect("ok", { accessLevel: "supervised", signal: stop.signal, env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_EVENT_STALL: "1", FAKE_HTTP_LOG: log } });
+		clearInterval(waiting);
+		expect(stoppedAt).toBeGreaterThan(0);
+		expect(Date.now() - stoppedAt).toBeLessThan(5000);
+		expect(events.filter((e) => e.kind === "error").map((e) => (e as { message?: string }).message)).toEqual([
+			"investigation cancelled",
+		]);
+	}, 30_000);
+});
 
 describe("runInvestigation over a fake ACP harness", () => {
 	it("keeps terminal output, exit status and non-streamed output in an ordinary Codex transcript", async () => {
@@ -388,7 +459,8 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(kinds.at(-1)).toBe("branch_done");
 		expect(events.find((e) => e.kind === "session_opened")).toMatchObject({ harness: "opencode" });
 		const read = events.flatMap((e) => (e.kind === "tool_result" ? [e.result] : [])).find((r) => r.toolCallId === "t1");
-		expect(read).toMatchObject({ ok: true, preview: cwd });
+		// The agent prints its own cwd, which macOS resolves from /var to /private/var.
+		expect(read).toMatchObject({ ok: true, preview: realpathSync(cwd) });
 		const results = events.filter((e) => e.kind === "tool_result");
 		expect(results.map((r) => (r.kind === "tool_result" ? r.result.ok : null))).toEqual([true, true]);
 		const decisions = readFileSync(join(runDir, "transcript.jsonl"), "utf8")
@@ -1737,57 +1809,27 @@ describe("the agent's own mode (#673 w21)", () => {
 			expect(permissionLine(runDir)).toBe(`Permission: ${ACCESS_LEVEL_LABEL[level]} (${wantName}, the agent's own mode)`);
 	});
 
-	it.each([
-		{ level: "supervised" as const, edit: "ask", bash: "ask" },
-		{ level: "auto-edits" as const, edit: "allow", bash: "ask" },
-		{ level: "auto" as const, edit: "ask", bash: "ask" },
-		{ level: "full-access" as const, edit: "allow", bash: "allow" },
-	])("$level on OpenCode applies the right overlay and mode build (#673 w21)", async ({ level, edit, bash }) => {
-		const wrapper = join(tmp("opencode-probe"), "capture.mjs");
-		writeFileSync(
-			wrapper,
-			'import fs from "node:fs"; import { pathToFileURL } from "node:url"; if (process.env.OPENCODE_CONFIG_CONTENT) fs.writeFileSync("opencode-config.json", process.env.OPENCODE_CONFIG_CONTENT); await import(pathToFileURL(process.argv[2]).href);\n',
-		);
-			const { cwd, runDir } = await collect("ok", {
-				harness: "opencode",
-				accessLevel: level,
-				permission: autoApprovePolicy,
-				descriptor: {
-					...HARNESS_REGISTRY.opencode,
-					binary: process.execPath,
-					acpArgs: () => [wrapper, FAKE],
-				},
-			});
-			const config = JSON.parse(
-				readFileSync(join(cwd, "opencode-config.json"), "utf8"),
-			);
-			expect(config.permission.edit["*"]).toBe(edit);
-			expect(config.permission.bash["*"]).toBe(bash);
-			expect(config.agent.build.permission.edit["*"]).toBe(edit);
-			expect(config.agent.build.permission.bash["*"]).toBe(bash);
-			expect(permissionLine(runDir)).toBe(`Permission: ${ACCESS_LEVEL_LABEL[level]} (Build, the agent's own mode)`);
+	it.each(["supervised", "auto-edits", "auto", "full-access"] as const)("%s on OpenCode sets the level's session rules and runs mode build (#673 w21)", async (level) => {
+		const log = join(tmp("http"), "http.jsonl");
+		const { runDir } = await collect("ok", {
+			accessLevel: level,
+			permission: autoApprovePolicy,
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_HTTP_LOG: log },
+		});
+		const patch = JSON.parse(readFileSync(log, "utf8").split("\n")[0] ?? "{}");
+		expect(patch.permission).toEqual(opencodeSessionRules(level, {}));
+		expect(permissionLine(runDir)).toBe(`Permission: ${ACCESS_LEVEL_LABEL[level]} (Build, the agent's own mode)`);
 	});
 
-	it("an OpenCode follow-up with no level still launches with Ask always: its rules live in the launch, not the session (#1334)", async () => {
-		const wrapper = join(tmp("opencode-follow-up"), "capture.mjs");
-		writeFileSync(
-			wrapper,
-			'import fs from "node:fs"; import { pathToFileURL } from "node:url"; fs.writeFileSync("opencode-config.json", process.env.OPENCODE_CONFIG_CONTENT ?? "{}"); await import(pathToFileURL(process.argv[2]).href);\n',
-		);
-		const { cwd } = await collect("resume", {
-			harness: "opencode",
-			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1" },
+	it("an OpenCode follow-up with no level still runs at Ask always: its rules go on the reopened session (#1334)", async () => {
+		const log = join(tmp("http"), "http.jsonl");
+		await collect("resume", {
+			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1", FAKE_HTTP_LOG: log },
 			resume: { sessionId: "ses_old", text: "Carry on.", mode: "queue" },
 			permission: autoApprovePolicy,
-			descriptor: {
-				...HARNESS_REGISTRY.opencode,
-				binary: process.execPath,
-				acpArgs: () => [wrapper, FAKE],
-			},
 		});
-		const config = JSON.parse(readFileSync(join(cwd, "opencode-config.json"), "utf8"));
-		expect(config.agent?.build?.permission?.bash?.["*"]).toBe("ask");
-		expect(config.agent?.build?.permission?.edit?.["*"]).toBe("ask");
+		const patch = JSON.parse(readFileSync(log, "utf8").split("\n")[0] ?? "{}");
+		expect(patch).toEqual({ at: "patch", session: "ses_old", permission: opencodeSessionRules("supervised", {}) });
 	});
 
 	it("When setMode receives a JSON-RPC error, Then it returns false and the fallback runs (#673 w21)", async () => {
@@ -4172,5 +4214,136 @@ describe("a managed Codex copy with helper directories", () => {
 			},
 		});
 		expect(asked).toEqual([entry]);
+	});
+});
+
+describe("Claude Code's tool servers over stdin", () => {
+	/** A `claude` whose `--version` runs `line`. */
+	const claude = (line: string) => {
+		const file = join(tmp("claude"), process.platform === "win32" ? "claude.cmd" : "claude");
+		writeFileSync(file, process.platform === "win32" ? `@${line}\r\n` : `#!/bin/sh\n${line}\n`);
+		chmodSync(file, 0o755);
+		return file;
+	};
+	const claudeRow = () => {
+		const { facts, sessionMeta } = HARNESS_REGISTRY["claude-code"];
+		return { ...opts("ok").descriptor, companionBinary: "claude", facts, sessionMeta };
+	};
+	const shared = {
+		servers: [{ name: "pl-docs", command: "/bin/docs", args: [], env: [{ name: "TOKEN", value: "tok-0123456789abcdef" }] }],
+		hidden: ["tok-0123456789abcdef"],
+		revision: "r1",
+		instructions: null,
+		fingerprint: "f1",
+		profile: "own" as const,
+	};
+	const run = async (extra: Parameters<typeof collect>[1], mode = "ok", method = "session/new") => {
+		const { runDir, events } = await collect(mode, {
+			harness: "claude-code",
+			descriptor: claudeRow(),
+			shared,
+			env: { ...process.env, FAKE_ACP_MODE: mode, FAKE_LOAD_SESSION: "1", FAKE_MODES: "default=Manual" },
+			...extra,
+		});
+		const opened = readFileSync(join(runDir, "transcript.jsonl"), "utf8")
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l) as { d: string; m: string })
+			.filter((e) => e.d === "out")
+			.map((e) => JSON.parse(e.m) as { method?: string; params?: { mcpServers?: { name: string }[]; _meta?: any } })
+			.find((m) => m.method === method);
+		return {
+			last: events.at(-1)?.kind,
+			servers: opened?.params?.mcpServers?.map((s) => s.name),
+			options: opened?.params?._meta?.claudeCode?.options as Record<string, unknown> | undefined,
+		};
+	};
+	const managed = (version: string) => ({
+		launch: {
+			command: process.execPath,
+			args: [FAKE],
+			env: {},
+			shipped: true,
+			source: "managed" as const,
+			version,
+			adapter: { source: "bundled" as const, version: null },
+			// Exits 1, so only the managed copy's recorded version can answer.
+			companionPath: claude("exit 1"),
+		},
+	});
+
+	it.each(["2.1.326", "2.1.327", "2.2.0", "3.0.0"])("a person's own Claude Code %s gets them over stdin", async (version) => {
+		const got = await run({ binaryPath: claude(`echo ${version} (Claude Code)`.replace(/[()]/g, process.platform === "win32" ? "$&" : "\\$&")) });
+		expect(got.last).toBe("branch_done");
+		expect(got.servers).toEqual(["pl-docs"]);
+		expect(got.options?.mcpServersDelivery).toBe("initialize");
+		expect(got.options?.settingSources).toEqual(["user", "project", "local"]);
+	});
+
+	it.each([
+		["2.1.325", "echo 2.1.325"],
+		["2.0.999", "echo 2.0.999"],
+		["a beta of the first version", "echo 2.1.326-beta.1"],
+		["a version nobody can read", "echo hello"],
+		["a version check that fails", "exit 1"],
+	])("%s opens its session without the option", async (_name, line) => {
+		const got = await run({ binaryPath: claude(line) });
+		expect(got.last).toBe("branch_done");
+		expect(got.servers).toEqual(["pl-docs"]);
+		expect(got.options?.settingSources).toEqual(["user", "project", "local"]);
+		expect(got.options).not.toHaveProperty("mcpServersDelivery");
+	});
+
+	it("the managed copy goes by its recorded version", async () => {
+		expect((await run(managed("2.1.329"))).options?.mcpServersDelivery).toBe("initialize");
+		const old = await run(managed("2.1.325"));
+		expect(old.servers).toEqual(["pl-docs"]);
+		expect(old.options).not.toHaveProperty("mcpServersDelivery");
+	});
+
+	it("a reopened session, an unattended run and a clean profile get them over stdin too", async () => {
+		const reopened = await run(
+			{ ...managed("2.1.329"), resume: { sessionId: "ses_old", text: "go on", mode: "queue", heads: [] } },
+			"continue",
+			"session/load",
+		);
+		expect(reopened.servers).toEqual(["pl-docs"]);
+		expect(reopened.options?.mcpServersDelivery).toBe("initialize");
+		const unattended = await run({ ...managed("2.1.329"), unattended: true });
+		expect(unattended.servers).toEqual(["pl-docs"]);
+		expect(unattended.options?.mcpServersDelivery).toBe("initialize");
+		const clean = await run({ ...managed("2.1.329"), cleanProfile: { mcp: [] } });
+		expect(clean.servers).toEqual(["pl-docs"]);
+		expect(clean.options?.mcpServersDelivery).toBe("initialize");
+		expect(clean.options?.settingSources).toEqual(["project", "local"]);
+	});
+
+	it("an agent whose row has no such fact gets no option, whatever its version", async () => {
+		const got = await run({ ...managed("2.1.329"), descriptor: { ...claudeRow(), facts: HARNESS_REGISTRY.codex.facts } });
+		expect(got.servers).toEqual(["pl-docs"]);
+		expect(got.options).not.toHaveProperty("mcpServersDelivery");
+	});
+});
+
+describe("the sub-agent stop choice", () => {
+	it.each([
+		["finish", true],
+		["stop", false],
+		[undefined, false],
+	] as const)("%s reaches Claude Code's session as perTaskStopAffordance %s", async (onStop, expected) => {
+		const { runDir } = await collect("ok", {
+			harness: "claude-code",
+			descriptor: { ...opts("ok").descriptor, sessionMeta: HARNESS_REGISTRY["claude-code"].sessionMeta },
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODES: "default=Manual" },
+			subagentLimits: { ...(onStop ? { onStop } : {}) },
+		});
+		const opened = readFileSync(join(runDir, "transcript.jsonl"), "utf8")
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l) as { d: string; m: string })
+			.filter((e) => e.d === "out")
+			.map((e) => JSON.parse(e.m) as { method?: string; params?: { _meta?: any } })
+			.find((m) => m.method === "session/new");
+		expect(opened?.params?._meta?.claudeCode?.options?.perTaskStopAffordance).toBe(expected);
 	});
 });

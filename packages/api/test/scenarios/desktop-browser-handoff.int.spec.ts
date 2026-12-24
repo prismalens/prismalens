@@ -346,7 +346,7 @@ describe("Clear signs out of both browsers (#1411)", () => {
 		peer.setWindow(true);
 		await heard();
 		expect(await read(id, "document.cookie")).toBe('"seen=1"');
-		expect(await peer.cookies()).toStrictEqual(["seen=1"]);
+		expect(await peer.cookieCounts()).toStrictEqual({ site: 1, others: 0 });
 	}
 
 	it("When the desktop clears its own too, Then both are signed out, every tab closes and the result names both", async () => {
@@ -357,7 +357,7 @@ describe("Clear signs out of both browsers (#1411)", () => {
 		await heard();
 		expect(host.threadTabs(id)).toStrictEqual([]);
 		expect(slots.filter((s) => peer.tabs.has(s))).toStrictEqual([]);
-		expect(await peer.cookies()).toStrictEqual([]);
+		expect(await peer.cookieCounts()).toStrictEqual({ site: 0, others: 0 });
 		peer.setWindow(false);
 		await heard();
 		await tool(id, { tool: "pl_browser_tabs", action: "open", url: `${base}/blank` });

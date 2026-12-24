@@ -27,6 +27,7 @@ import {
 	toolConnectionOf,
 	turnAuthorOf,
 } from "@prismalens/contracts";
+import { closesAsk, isAskEvent } from "./overlay";
 
 export interface WindowItem {
 	key: string;
@@ -93,7 +94,10 @@ export class ThreadWindowStore {
 	context: PageContext = NO_CONTEXT;
 	folded = new Map<string, FoldedTurn>();
 	state: ThreadState | null = null;
-	delta: CanonicalEvent[] = [];
+	private received: CanonicalEvent[] = [];
+	/** Ask events `received` let go: without them an answered ask would wait again. */
+	private keptAsks: CanonicalEvent[] = [];
+	private receivedRead: readonly CanonicalEvent[] | null = null;
 	private deltaKeys = new Set<string>();
 	source: "none" | "cached" | "server" = "none";
 	edges: { before: EdgeState; after: EdgeState } = {
@@ -123,6 +127,12 @@ export class ThreadWindowStore {
 	};
 
 	getVersion = (): number => this.version;
+
+	/** What arrived since open. A new list per change: a paused window tells its readers only here. */
+	get delta(): readonly CanonicalEvent[] {
+		this.receivedRead ??= [...this.keptAsks, ...this.received];
+		return this.receivedRead;
+	}
 
 	private emit(change: WindowChange): void {
 		this.change = change;
@@ -192,14 +202,18 @@ export class ThreadWindowStore {
 
 	/** The first answer: index, a page at a position, thread-wide state and the cursor. */
 	applyOpen(open: OpenThread): void {
+		// An answer can land while this page is on its way; the page's state still has the ask open.
+		const closed = open.gen === this.gen ? this.delta.filter(closesAsk) : [];
 		this.gen = open.gen;
 		this.through = open.revision;
 		this.index = open.index;
 		this.lost = open.index.lost;
 		this.droppedLive.clear();
 		this.state = open.state;
-		this.delta = [];
-		this.deltaKeys = new Set();
+		this.received = closed;
+		this.keptAsks = [];
+		this.receivedRead = null;
+		this.deltaKeys = new Set(closed.map(eventKey));
 		this.newCount = 0;
 		this.source = "server";
 		this.edges = { before: "idle", after: "idle" };
@@ -293,10 +307,14 @@ export class ThreadWindowStore {
 			if (!this.lo) this.lo = key;
 		} else if (where === "after" && entry) this.newCount++;
 		if (!this.deltaKeys.has(key)) {
-			this.delta.push(event);
+			this.received.push(event);
+			this.receivedRead = null;
 			this.deltaKeys.add(key);
-			if (this.delta.length > DELTA_MAX)
-				this.deltaKeys.delete(eventKey(this.delta.shift() as CanonicalEvent));
+			if (this.received.length > DELTA_MAX) {
+				const old = this.received.shift() as CanonicalEvent;
+				if (isAskEvent(old)) this.keptAsks.push(old);
+				else this.deltaKeys.delete(eventKey(old));
+			}
 		}
 		return where;
 	}

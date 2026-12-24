@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import type { CanonicalEvent } from "@prismalens/contracts/schemas";
 import type { Row } from "../../../../scripts/fakes/scripted-model.mjs";
+import { removeAgentDir } from "../../../../scripts/lib/agent-dir.mjs";
 import { runInvestigation } from "../src/run/investigate.js";
 import { deliverShared, type RunShared } from "../src/run/shared-set.js";
 import { answerPolicy, CONTEXT, ROW_RUN_ID } from "./acp-scenarios.js";
@@ -110,8 +111,7 @@ export async function runSharedSetRow(
 	try {
 		return await sharedSetRow(row, harness, env, dir);
 	} finally {
-		for (const d of made)
-			rmSync(d, { recursive: true, force: true, maxRetries: 3 });
+		for (const d of made) await removeAgentDir(d);
 	}
 }
 

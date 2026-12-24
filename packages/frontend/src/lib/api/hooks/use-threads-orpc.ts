@@ -145,7 +145,8 @@ export function useSettleThread() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.settle.mutationOptions(),
-		onSettled: () => refreshThreads(queryClient),
+		// Not awaited: a caller's Undo would wait for the whole list to load.
+		onSettled: () => void refreshThreads(queryClient),
 	});
 }
 
@@ -221,12 +222,14 @@ export const threadMenuMutations = {
 	archive: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
 			...orpc.threads.archive.mutationOptions(),
-			onSettled: () => refreshThreads(queryClient),
+			// Not awaited: a caller's Undo would wait for the whole list to load.
+			onSettled: () => void refreshThreads(queryClient),
 		}),
 	settle: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
 			...orpc.threads.settle.mutationOptions(),
-			onSettled: () => refreshThreads(queryClient),
+			// Not awaited: a caller's Undo would wait for the whole list to load.
+			onSettled: () => void refreshThreads(queryClient),
 		}),
 	nameAgain: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
@@ -240,6 +243,15 @@ export function useForkThread() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.fork.mutationOptions(),
+		onSettled: () => refreshThreads(queryClient),
+	});
+}
+
+/** Continue as thread: a new idle thread holding a sub-agent's work. */
+export function useContinueSubagent() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		...orpc.threads.continueSubagent.mutationOptions(),
 		onSettled: () => refreshThreads(queryClient),
 	});
 }

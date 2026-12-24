@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
 	AgentLimitsSchema,
@@ -10,6 +9,7 @@ import {
 	UsageQuerySchema,
 	UsageSummarySchema,
 } from "../schemas/usage.js";
+import { oc } from "./access.js";
 
 /** The Usage view (#1101 cat 17). */
 export const usageContract = {
@@ -39,6 +39,7 @@ export const usageContract = {
 				"Read one agent's plan limits now, through its own CLI, with no run",
 			tags: ["usage"],
 		})
+		.meta({ access: "view" })
 		.input(z.object({ agent: z.string().min(1).max(100) }))
 		.output(AgentLimitsSchema),
 	prices: oc
@@ -58,6 +59,7 @@ export const usageContract = {
 			summary: "Replace the person's API prices",
 			tags: ["usage"],
 		})
+		.meta({ access: "operate" })
 		.input(ModelPricesSchema)
 		.output(ModelPricesSchema),
 };

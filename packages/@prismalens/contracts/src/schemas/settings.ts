@@ -820,21 +820,6 @@ export const HarnessProbeResultSchema = /* @__PURE__ */ lazySchema(() =>
 export type HarnessProbeResult = z.infer<typeof HarnessProbeResultSchema>;
 
 // =============================================================================
-// INVESTIGATION POLICIES
-// =============================================================================
-
-/**
- * Per-service auto-investigation policy, stored under the service's
- * `metadata.investigation.trigger` and read by the API's trigger service when an
- * alert lands on an incident. A service without one uses the default.
- */
-export const TriggerPolicySchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["always", "critical_and_high", "critical_only", "never"]),
-);
-export type TriggerPolicy = z.infer<typeof TriggerPolicySchema>;
-export const DEFAULT_TRIGGER_POLICY: TriggerPolicy = "critical_and_high";
-
-// =============================================================================
 // INVESTIGATION TRIGGERS
 // =============================================================================
 
@@ -852,22 +837,6 @@ export const InvestigationTriggerTypeSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type InvestigationTriggerType = z.infer<
 	typeof InvestigationTriggerTypeSchema
->;
-
-/**
- * Update strategy for alerts arriving during investigation
- */
-export const InvestigationUpdateStrategySchema = /* @__PURE__ */ lazySchema(
-	() =>
-		z.enum([
-			"ignore", // Don't notify - investigation proceeds
-			"notify", // Add to pendingAlerts for Commander awareness
-			"queue_partial", // Queue partial re-analysis after completion
-			"restart", // Cancel and restart investigation
-		]),
-);
-export type InvestigationUpdateStrategy = z.infer<
-	typeof InvestigationUpdateStrategySchema
 >;
 
 // =============================================================================
@@ -1033,6 +1002,10 @@ export const UpdateInstallAvailabilitySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		available: z.boolean(),
 		blockedBy: z.enum(UPDATE_INSTALL_BLOCKERS).optional(),
+		/** Turns running now: Install then asks to wait for them or stop them (now-rulings RUNSURVIVE1). */
+		liveTurns: z.number().int().positive().optional(),
+		/** The version Install when idle holds for the turns to end. */
+		idleFor: z.string().optional(),
 	}),
 );
 export type UpdateInstallAvailability = z.infer<
@@ -1191,6 +1164,8 @@ export const InstallUpdateInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** The version the card offered; refused when the check now says otherwise. */
 		version: z.string().regex(/^\d+\.\d+\.\d+$/),
+		/** With turns running: install once they end, or stop them (each can continue once after the restart). */
+		whenBusy: z.enum(["idle", "stop"]).optional(),
 	}),
 );
 
@@ -1216,10 +1191,19 @@ export const ShortcutRemapsSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ShortcutRemaps = z.infer<typeof ShortcutRemapsSchema>;
 
+/**
+ * The settings registered with `scope: "person"`: how this person reads, so any paired
+ * device may write them.
+ */
+export const PERSON_SETTING_KEYS = [
+	"pl.panelWidth",
+	"pl.transcriptView",
+] as const;
+
 /** A person's settings that follow them across devices, by stored key (#1101 cat 12). */
 export const PersonSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		values: z.record(z.string().min(1).max(80), z.string().max(200)),
+		values: z.partialRecord(z.enum(PERSON_SETTING_KEYS), z.string().max(200)),
 	}),
 );
 export type PersonSettings = z.infer<typeof PersonSettingsSchema>;

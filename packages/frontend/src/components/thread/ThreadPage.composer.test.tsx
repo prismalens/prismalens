@@ -61,6 +61,8 @@ const h = vi.hoisted(() => ({
 	asidePanel: false,
 	/** The side question's request. */
 	sideFork: vi.fn(),
+	answer: vi.fn(),
+	onHost: true,
 }));
 
 vi.mock("@/components/agent/AgentPicker", async (importOriginal) => ({
@@ -165,6 +167,7 @@ const panelState = vi.hoisted(() => ({
 	/** What the page handed the browser mark, and the sub-agents the thread stored. */
 	showBrowser: null as null | (() => void),
 	subagents: undefined as undefined | Array<Record<string, unknown>>,
+	startedBy: undefined as Record<string, unknown> | undefined,
 }));
 const invState = vi.hoisted(() => ({
 	investigation: {
@@ -201,7 +204,10 @@ const invState = vi.hoisted(() => ({
 	stop: vi.fn(),
 }));
 
-vi.mock("@/components/investigation/useInvestigationRun", () => ({
+vi.mock("@/components/investigation/useInvestigationRun", async (original) => ({
+	...(await original<
+		typeof import("@/components/investigation/useInvestigationRun")
+	>()),
 	useInvestigationRun: () => ({
 		...invState,
 		sendMessage,
@@ -239,7 +245,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useAnsweredHere: () => [],
 	useAnswerAsk: () => ({
 		mutate: vi.fn(),
-		mutateAsync: vi.fn(),
+		mutateAsync: h.answer,
 		isPending: false,
 	}),
 	useCompactThread: () => ({ mutate: vi.fn(), isPending: false }),
@@ -252,6 +258,11 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 			? { route: "handoff", carried: "2 messages", preflight: null }
 			: undefined,
 	}),
+}));
+
+vi.mock("@/hooks/use-operator", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/hooks/use-operator")>()),
+	useOperator: () => ({ managesPairing: h.onHost }),
 }));
 
 vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
@@ -322,9 +333,13 @@ vi.mock("./CarryLine", () => ({ CarryLine: () => null }));
 
 vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
 	useThreadLinks: () => ({
-		data: panelState.subagents
-			? { subagents: panelState.subagents }
-			: undefined,
+		data:
+			panelState.subagents || panelState.startedBy
+				? {
+						subagents: panelState.subagents,
+						startedBy: panelState.startedBy,
+					}
+				: undefined,
 	}),
 	useLinksFollowSubagents: () => undefined,
 }));
@@ -360,7 +375,23 @@ vi.mock("@/hooks/use-page-title", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-	Link: ({ children }: { children: ReactNode }) => children,
+	// Only the opening message's starter link is drawn as an anchor, so its target can be read.
+	Link: (props: {
+		children: ReactNode;
+		to?: string;
+		params?: { id?: string };
+		"data-testid"?: string;
+	}) =>
+		props["data-testid"] === "transcript-starter" ? (
+			<a
+				data-testid="transcript-starter"
+				href={props.to?.replace("$id", props.params?.id ?? "")}
+			>
+				{props.children}
+			</a>
+		) : (
+			props.children
+		),
 	useSearch: () => panelState.search,
 	useLocation: () => null,
 	useNavigate: () => navigate,
@@ -524,7 +555,12 @@ beforeEach(() => {
 	h.status = undefined;
 	h.asidePanel = false;
 	h.sideFork.mockClear();
+	h.answer.mockReset().mockResolvedValue({});
+	h.onHost = true;
+	invState.asks = [];
+	delete (invState as { openAsks?: unknown }).openAsks;
 	panelState.subagents = undefined;
+	panelState.startedBy = undefined;
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
@@ -598,6 +634,139 @@ it("shows a listed permission before its transcript event and drops it on a tran
 	];
 	await render();
 	expect(status()).toBe("working");
+});
+
+describe("typing while an ask is on the page", () => {
+	const ASK = "00000000-0000-4000-8000-0000000000b1";
+	const waits = (over: { requiresHost?: boolean; kind?: "question" } = {}) => {
+		Object.assign(invState, {
+			asks: [
+				{
+					askId: ASK,
+					title: "npm test",
+					detail: "npm test",
+					input: null,
+					server: null,
+					at: "2026-10-11T16:01:00.000Z",
+					clamped: false,
+					state: "waiting",
+				},
+			],
+			openAsks: [
+				{
+					askId: ASK,
+					threadId: "inv-1",
+					kind: "permission",
+					title: "npm test",
+					openedAt: "2026-10-11T16:01:00.000Z",
+					requiresHost: false,
+					source: { kind: "agent" },
+					...over,
+				},
+			],
+		});
+	};
+	const type = async (text: string) => {
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, text);
+		await act(async () => q("composer-send")?.click());
+	};
+	const box = () => q("composer-input")?.textContent;
+
+	it("declines a waiting ask with the words, and sends no message", async () => {
+		waits();
+		await render();
+		await type("use pnpm");
+
+		expect(h.answer.mock.calls).toEqual([
+			[
+				{
+					id: "inv-1",
+					askId: ASK,
+					answer: { kind: "permission", decision: "deny", reason: "use pnpm" },
+				},
+			],
+		]);
+		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("declines an ask that arrived past the window while the reader is scrolled up", async () => {
+		waits();
+		// The window's rows, and so its ask records, stop above the ask.
+		Object.assign(invState, { asks: [] });
+		await render();
+		await type("use pnpm");
+
+		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+			{
+				id: "inv-1",
+				askId: ASK,
+				answer: { kind: "permission", decision: "deny", reason: "use pnpm" },
+			},
+		]);
+		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("sends a message while a question waits, which takes no decline", async () => {
+		waits({ kind: "question" });
+		await render();
+		await type("carry on");
+
+		expect(h.answer).not.toHaveBeenCalled();
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["carry on"]);
+	});
+
+	it("sends a message when the ask's run has ended", async () => {
+		finished();
+		waits();
+		await render();
+		await type("carry on");
+
+		expect(h.answer).not.toHaveBeenCalled();
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["carry on"]);
+		expect(box()).toBe("");
+	});
+
+	it("sends a message when only the host may answer the ask", async () => {
+		h.onHost = false;
+		waits({ requiresHost: true });
+		await render();
+		await type("carry on");
+
+		expect(h.answer).not.toHaveBeenCalled();
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["carry on"]);
+	});
+
+	it("sends the words as a message when the ask was already settled, takes its card away, and never asks it again", async () => {
+		h.answer.mockRejectedValue({ code: "CONFLICT" });
+		waits();
+		await render();
+		expect(q("run-dock")).not.toBeNull();
+		await type("use pnpm");
+
+		expect(h.answer).toHaveBeenCalledTimes(1);
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["use pnpm"]);
+		expect(box()).toBe("");
+		expect(q("run-dock")).toBeNull();
+
+		await type("and lint");
+		expect(h.answer).toHaveBeenCalledTimes(1);
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual([
+			"use pnpm",
+			"and lint",
+		]);
+	});
+
+	it("keeps the words in the box when the decline failed for another reason", async () => {
+		h.answer.mockRejectedValue(new Error("offline"));
+		waits();
+		await render();
+		await type("use pnpm");
+
+		expect(sendMessage).not.toHaveBeenCalled();
+		expect(box()).toBe("use pnpm");
+	});
 });
 
 describe("the thread page's permission chip on a follow-up (COMP1)", () => {
@@ -776,6 +945,89 @@ describe("the thread page's view level (COMP1)", () => {
 			title: "Focus view",
 		});
 		expect(q("transcript")?.getAttribute("data-level")).toBe("focus");
+	});
+});
+
+describe("the thread page's opening message", () => {
+	const source = "00000000-0000-4000-8000-0000000000aa";
+
+	async function open(opening: CanonicalEvent) {
+		finished();
+		h.realTranscript = true;
+		invState.events = [opening];
+		await render();
+		const row = q("transcript-operator");
+		if (!row) throw new Error("no opening message");
+		return row;
+	}
+
+	/** The thread "Continue as thread" makes: a person's fork, opening on the source thread's words. */
+	function openContinued(name = "Fix the retries") {
+		panelState.startedBy = {
+			id: source,
+			title: name,
+			link: `/threads/${source}`,
+			state: "idle",
+			unread: 0,
+			via: "fork",
+		};
+		return open({
+			...said(1, "Read the retry code"),
+			origin: {
+				kind: "thread",
+				id: source,
+				name,
+				link: `/threads/${source}`,
+			},
+		} as CanonicalEvent);
+	}
+
+	/** The message menu's Edit entry, read once the menu has drawn its Copy entry. */
+	async function menuEdit(row: HTMLElement) {
+		await act(async () => {
+			row.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+		});
+		await vi.waitFor(() =>
+			expect(q("menu-copy")?.textContent).toContain("Copy"),
+		);
+		return q("menu-edit");
+	}
+
+	it("names the source thread and links to it, not You, on a thread continued from a sub-agent", async () => {
+		const row = await openContinued();
+		const starter = row.querySelector('[data-testid="transcript-starter"]');
+		expect(starter?.textContent).toBe("Fix the retries");
+		expect(starter?.getAttribute("href")).toBe(`/threads/${source}`);
+		expect(row.textContent).not.toContain("You");
+	});
+
+	it("does not offer Edit on a thread continued from a sub-agent", async () => {
+		const row = await openContinued();
+		expect(await menuEdit(row)).toBeNull();
+	});
+
+	it('links a source thread titled "You" by that name and does not offer Edit', async () => {
+		const row = await openContinued("You");
+		const starter = row.querySelector('[data-testid="transcript-starter"]');
+		expect(starter?.textContent).toBe("You");
+		expect(starter?.getAttribute("href")).toBe(`/threads/${source}`);
+		expect(await menuEdit(row)).toBeNull();
+	});
+
+	it("has no starter link and offers Edit when the person wrote it", async () => {
+		const row = await open(said(1, "Read the retry code"));
+		expect(row.querySelector('[data-testid="transcript-starter"]')).toBeNull();
+		expect(row.querySelector('[data-testid="message-meta"]')?.textContent).toBe(
+			`You, ${formatClock("2026-11-26T05:00:00.000Z")}, sent`,
+		);
+		expect((await menuEdit(row))?.textContent).toBe("Edit");
 	});
 });
 
