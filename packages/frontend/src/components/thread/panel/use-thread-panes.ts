@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { LucideIcon } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import type { ActionId } from "@/components/kit/actions";
 import { useAppCommand } from "@/lib/app-commands";
-import { bindingOf } from "@/lib/shortcuts";
 import { terminalStore } from "@/lib/terminal/store";
 import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
 import type { OpenAsk } from "./dock-tabs";
@@ -17,10 +15,7 @@ import { PANEL_TABS, type PanelTabId, type PanelTabNeed } from "./panel-tabs";
 export interface PaneTool {
 	id: PanelTabId;
 	label: string;
-	icon: LucideIcon;
 	action: ActionId;
-	/** The binding that opens it. */
-	keys: string;
 	/** Set when it cannot open here: why, what to do, and the why in three words for a menu row. */
 	unavailable?: { why: string; next: string; short: string };
 }
@@ -71,15 +66,13 @@ export function useThreadPanes(o: {
 			if (needs === "terminal" && terminal && !terminal.available)
 				return TERMINAL_WHY[terminal.reason];
 		};
-		return PANEL_TABS.flatMap(({ id, label, icon, offer }) => {
+		return PANEL_TABS.flatMap(({ id, label, offer }) => {
 			if (!offer) return [];
 			const why = unavailable(offer.needs);
 			return {
 				id,
 				label,
-				icon,
 				action: offer.action,
-				keys: bindingOf(offer.action),
 				...(why ? { unavailable: why } : {}),
 			};
 		});

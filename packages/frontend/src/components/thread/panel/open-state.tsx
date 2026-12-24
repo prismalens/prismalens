@@ -13,8 +13,6 @@ export interface OpenState {
 	/** Drawn at 14 px, in the state's colour. */
 	mark?: ReactNode;
 	count: ReactNode;
-	/** Beside the count where there is room. */
-	word?: string;
 	/** The whole of it, for a screen reader. */
 	said: string;
 	tone?: string;
@@ -47,7 +45,6 @@ export function openStates(o: {
 	if (shells)
 		out.terminal = {
 			count: shells,
-			word: "open",
 			said: `${plural(shells, "shell")} open`,
 		};
 	for (const tone of PR_FIRST) {
@@ -58,7 +55,6 @@ export function openStates(o: {
 		out["pull-requests"] = {
 			mark: <PrIcon pr={own[0]} />,
 			count: own.length,
-			word,
 			said: `${own.length} ${word}`,
 			...(loud ? { tone: prMarkClass(tone) } : {}),
 		};
@@ -71,7 +67,6 @@ export function openStates(o: {
 		out["sub-agents"] = {
 			mark: <SubagentMark state={state} />,
 			count: n,
-			word,
 			said: `${n} ${word}`,
 			...(state === "failed" ? { tone: "text-danger" } : {}),
 		};

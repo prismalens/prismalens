@@ -1,4 +1,4 @@
-- text: Two groups, one above the other
+- text: Two groups, side by side
 - region "Changes":
   - tablist:
     - tab "Changes" [selected]:
@@ -12,8 +12,6 @@
       - text: ""
       - button "Close Files"
   - button "Open a tab"
-  - img
-  - text: "1"
   - button "Close panel"
   - tabpanel "Files"
 - status: Changes maximized

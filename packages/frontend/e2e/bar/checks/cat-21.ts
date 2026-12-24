@@ -52,7 +52,7 @@ export default defineChecks([
 				const testId = (await row.getAttribute("data-testid")) ?? "";
 				const id = testId.replace("panel-open-", "");
 				const label =
-					(await row.getAttribute("aria-label"))?.split(",")[0]?.trim() ?? "";
+					(await row.locator("span").first().textContent())?.trim() ?? "";
 				const keys = (await row.locator("kbd").allTextContents())
 					.join(" ")
 					.trim();
@@ -106,7 +106,7 @@ export default defineChecks([
 				await phone.goto(`/pair#${mintPairToken()}`);
 				await phone.waitForURL(/\/(new|incidents|threads)/);
 				await phone.goto(`${sim.thread("huge.diff", 0)}?panel=new`);
-				await phone.getByTestId("panel-open-browser").click();
+				await phone.getByTestId("panel-open-paneBrowser").click();
 				const unavailable = phone.getByTestId("browser-host-only");
 				await expect(unavailable).toBeVisible({ timeout: 30_000 });
 				const title = ((await unavailable.textContent()) ?? "").trim();
@@ -135,7 +135,7 @@ export default defineChecks([
 			const threadPath = sim.thread("huge.diff", 0);
 			const id = threadPath.split("/").pop() ?? "";
 			await open(`${threadPath}?panel=new`);
-			await page.getByTestId("panel-open-browser").click();
+			await page.getByTestId("panel-open-paneBrowser").click();
 			await expect(page).toHaveURL(/panel=browser/);
 
 			await expect(page.getByTestId("host-browser")).toBeVisible();
@@ -406,7 +406,7 @@ export default defineChecks([
 		async run({ page, open, sim }) {
 			const fails: string[] = [];
 			await open(`${sim.thread("huge.diff", 0)}?panel=new`);
-			await page.getByTestId("panel-open-browser").click();
+			await page.getByTestId("panel-open-paneBrowser").click();
 			await expect(page.getByTestId("host-browser")).toBeVisible();
 			const address = page.getByTestId("browser-address");
 			await address.fill(`${sim.url}/new`);

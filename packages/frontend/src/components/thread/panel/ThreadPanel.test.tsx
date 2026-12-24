@@ -197,31 +197,31 @@ async function mount({ url, ...options }: PageOptions & { url?: string } = {}) {
 }
 
 type Mounted = Awaited<ReturnType<typeof mount>>;
-/** The ids of the cards the empty panel draws. */
+/** The ids of the rows the empty panel lists. */
 const listed = (page: Mounted) =>
 	page
 		.all('[data-testid="panel-empty"] button')
 		.map((el) => el.dataset.testid?.replace("panel-open-", ""));
 
 const OFFERED = [
-	"browser",
+	"paneBrowser",
 	"terminal",
-	"changes",
-	"files",
-	"pull-requests",
-	"sub-agents",
+	"paneChanges",
+	"paneFiles",
+	"panePulls",
+	"paneSubagents",
 ];
 
 describe("ThreadPanel: the empty panel", () => {
 	it.each([null, "Project"])(
-		"draws the six offered types and no kind card on a thread about %s",
+		"lists the six offered types and no kind row on a thread about %s",
 		async (subject) => {
 			const page = await mount({ subject });
 			expect(listed(page)).toEqual(OFFERED);
 		},
 	);
 
-	it("names each card with what its type holds in the thread", async () => {
+	it("reads out on each row what its type holds in the thread", async () => {
 		const page = await mount({
 			facts: FACTS,
 			totals: { added: 7, removed: 2 },
@@ -229,32 +229,35 @@ describe("ThreadPanel: the empty panel", () => {
 		expect(
 			page
 				.all('[data-testid="panel-empty"] button')
-				.map((el) => el.getAttribute("aria-label")),
+				.map((el) => [
+					el.querySelector("span")?.textContent,
+					el.querySelector(".sr-only")?.textContent ?? "",
+				]),
 		).toEqual([
-			"Browser",
-			"Terminal",
-			"Changes, 7 lines added, 2 removed",
-			"Files",
-			"Pull requests, 1 failing",
-			"Sub-agents, 1 working",
+			["Browser", ""],
+			["Terminal", ""],
+			["Changes", "7 lines added, 2 removed"],
+			["Files", ""],
+			["Pull requests", "1 failing"],
+			["Sub-agents", "1 working"],
 		]);
 	});
 
-	it("opens the type of a pressed card", async () => {
+	it("opens the type of a pressed row", async () => {
 		const page = await mount();
-		await page.click('[data-testid="panel-open-files"]');
+		await page.click('[data-testid="panel-open-paneFiles"]');
 		expect(page.view().tabs.map((t) => t.type)).toEqual(["files"]);
 		expect(page.search()).toEqual({ panel: "files" });
 	});
 
-	it("keeps an unavailable card shut and says why in a toast", async () => {
+	it("keeps an unavailable row shut and says why in a toast", async () => {
 		const page = await mount({ worktree: false });
-		const card = '[data-testid="panel-open-changes"]';
-		expect(page.one(card).getAttribute("aria-disabled")).toBe("true");
-		expect(page.one(card).getAttribute("aria-label")).toBe(
-			"Changes, This thread has no code worktree. Start a thread from a project to get one.",
-		);
-		await page.click(card);
+		const row = '[data-testid="panel-open-paneChanges"]';
+		expect(page.one(row).getAttribute("aria-disabled")).toBe("true");
+		expect(
+			page.one('[data-testid="panel-open-paneChanges-why"]').textContent,
+		).toBe("No code here");
+		await page.click(row);
 		expect(page.view().tabs).toEqual([]);
 		expect(page.search()).toEqual({ panel: "new" });
 		expect(page.one("#toast-slot").textContent).toContain(
@@ -495,7 +498,7 @@ describe("ThreadPanel: tab names", () => {
 
 describe("ThreadPanel: a thread about a schedule or a project", () => {
 	it.each(["Project", "Runs"])(
-		"opens the %s tab at ?panel=kind, and draws no card for it",
+		"opens the %s tab at ?panel=kind, and draws no row for it",
 		async (subject) => {
 			const page = await mount({ subject, url: "/t?panel=kind" });
 			expect(page.view().tabs.map((t) => t.type)).toEqual(["kind"]);

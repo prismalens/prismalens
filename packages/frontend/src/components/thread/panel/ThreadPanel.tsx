@@ -116,18 +116,14 @@ export function ThreadPanel(props: ThreadPanelProps) {
 	useAppCommand("paneAll", () => setPlus(true));
 
 	const states = openStates({ totals, facts, shells: shells.length });
-	const rows: OpenRow[] = tools.map(
-		({ id, label, icon, action, keys, unavailable }) => ({
-			id,
-			name: label,
-			icon,
-			action,
-			keys,
-			...(states[id] ? { state: states[id] } : {}),
-			...(unavailable ? { unavailable } : {}),
-			run: () => props.onOpenTool(id),
-		}),
-	);
+	const rows: OpenRow[] = tools.map(({ id, label, action, unavailable }) => ({
+		id,
+		name: label,
+		action,
+		...(states[id] ? { state: states[id] } : {}),
+		...(unavailable ? { unavailable } : {}),
+		run: () => props.onOpenTool(id),
+	}));
 	const can = (id: PaneTool["id"]) =>
 		tools.some((t) => t.id === id && !t.unavailable);
 	const plusCtx: AppCtx = {
@@ -262,7 +258,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
 					/>
 				}
 				corner={corner}
-				empty={<PanelEmpty rows={rows} />}
+				empty={<PanelEmpty ctx={plusCtx} rows={rows} />}
 				phone={phone}
 				focus={panel.focus}
 			/>

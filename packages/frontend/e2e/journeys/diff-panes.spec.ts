@@ -393,7 +393,7 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		await shot(page, "diff-comment-chips-1600");
 	});
 
-	test("the empty panel shows every type as a card with its key, says why one cannot open, and a tab splits to the right of another", async ({
+	test("the empty panel shows every type as a row with its key, says why one cannot open, and a tab splits to the right of another", async ({
 		page,
 	}) => {
 		await serve(page);
@@ -413,19 +413,17 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		await expect(list).toBeVisible();
 		const keysOf = (id: string) =>
 			page.getByTestId(`panel-open-${id}`).locator("kbd");
-		await expect(keysOf("changes")).toHaveText("Alt+2");
-		await expect(keysOf("files")).toHaveText("Alt+3");
-		await expect(keysOf("pull-requests")).toHaveText("Alt+1");
-		await expect(keysOf("sub-agents")).toHaveText("Alt+5");
+		await expect(keysOf("paneChanges")).toHaveText("Alt+2");
+		await expect(keysOf("paneFiles")).toHaveText("Alt+3");
+		await expect(keysOf("panePulls")).toHaveText("Alt+1");
+		await expect(keysOf("paneSubagents")).toHaveText("Alt+5");
 		const terminal = page.getByTestId("panel-open-terminal");
-		await expect(terminal).toHaveAccessibleName(
-			"Terminal, The terminal opens only on the host. Open PrismaLens on that machine, or use Copy on any command.",
-		);
+		await expect(terminal).toHaveAccessibleName("Terminal Only on the host");
 		await expect(terminal).toHaveAttribute("aria-disabled", "true");
 		await expect(list.getByRole("button")).toHaveCount(6);
-		await expect(page.getByTestId("panel-open-changes")).toHaveAccessibleName(
-			/^Changes/,
-		);
+		await expect(
+			page.getByTestId("panel-open-paneChanges"),
+		).toHaveAccessibleName(/^Changes/);
 		await shot(page, "panes-new-tab-1600");
 		await openFromList(page, "files");
 		await openFromList(page, "changes");

@@ -22,7 +22,7 @@ const ROW: Record<string, string> = {
 
 /** Opens a type from the empty panel's cards, or from `+` when tabs are open. */
 export async function openFromList(page: Page, type: string): Promise<void> {
-	const card = page.getByTestId(`panel-open-${type}`);
+	const card = page.getByTestId(`panel-open-${ROW[type]}`);
 	const plus = page.getByTestId("panel-plus");
 	await plus.waitFor();
 	if (await card.isVisible()) return card.click();

@@ -54,7 +54,7 @@ describe("openStates", () => {
 		[2, "2 shells open"],
 	])("counts %i running shells for Terminal", (shells, said) => {
 		expect(openStates({ ...none, shells })).toStrictEqual({
-			terminal: { count: shells, word: "open", said },
+			terminal: { count: shells, said },
 		});
 	});
 
@@ -70,30 +70,21 @@ describe("openStates", () => {
 		pr("f2", "failing"),
 	];
 	it.each([
-		["failing", 0, 2, "failing", "2 failing", "text-danger", "f"],
-		[
-			"attention",
-			2,
-			1,
-			"needs attention",
-			"1 needs attention",
-			"text-warn",
-			"a",
-		],
-		["ready", 3, 1, "ready", "1 ready", undefined, "r"],
-		["open", 4, 1, "open", "1 open", undefined, "o"],
-		["draft", 5, 1, "draft", "1 draft", undefined, "d"],
+		["failing", 0, 2, "2 failing", "text-danger", "f"],
+		["attention", 2, 1, "1 needs attention", "text-warn", "a"],
+		["ready", 3, 1, "1 ready", undefined, "r"],
+		["open", 4, 1, "1 open", undefined, "o"],
+		["draft", 5, 1, "1 draft", undefined, "d"],
 	])(
 		"shows the %s pull requests ahead of the quieter ones",
-		(_, dropped, count, word, said, tone, first) => {
+		(_, dropped, count, said, tone, first) => {
 			const prs = ALL.slice(0, ALL.length - dropped);
 			const state = openStates({
 				...none,
 				facts: { prs, subagents: [] },
 			})["pull-requests"];
-			expect([state?.count, state?.word, state?.said, state?.tone]).toEqual([
+			expect([state?.count, state?.said, state?.tone]).toEqual([
 				count,
-				word,
 				said,
 				tone,
 			]);
@@ -120,19 +111,18 @@ describe("openStates", () => {
 		agent("r2", "running"),
 	];
 	it.each([
-		["running", 5, 2, "working", "2 working", undefined],
-		["failed", 3, 1, "failed", "1 failed", "text-danger"],
-		["completed", 2, 1, "done", "1 done", undefined],
+		["running", 5, 2, "2 working", undefined],
+		["failed", 3, 1, "1 failed", "text-danger"],
+		["completed", 2, 1, "1 done", undefined],
 	] as const)(
 		"shows the %s sub-agents ahead of the quieter ones",
-		(shown, length, count, word, said, tone) => {
+		(shown, length, count, said, tone) => {
 			const state = openStates({
 				...none,
 				facts: { prs: [], subagents: AGENTS.slice(0, length) },
 			})["sub-agents"];
-			expect([state?.count, state?.word, state?.said, state?.tone]).toEqual([
+			expect([state?.count, state?.said, state?.tone]).toEqual([
 				count,
-				word,
 				said,
 				tone,
 			]);

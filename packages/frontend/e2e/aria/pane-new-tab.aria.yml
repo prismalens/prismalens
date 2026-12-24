@@ -1,14 +1,12 @@
-- 'heading "The empty panel: each type as a card" [level=2]'
+- 'heading "The empty panel: the rows of + as a list" [level=2]'
 - button "Open a tab"
 - button "Close panel"
-- group "Open a tab":
-  - button "Browser": Browser Alt+4
-  - button "Terminal, The terminal opens only on the host. Open PrismaLens on that machine, or use Copy on any command." [disabled]
-  - button /Changes, \d+ lines added, \d+ removed/: /\+\d+ −\d+ Changes Alt\+2/
-  - button "Files": Files Alt+3
-  - button "Pull requests, 1 failing": 1 failing Pull requests Alt+1
-  - button "Sub-agents, 1 working":
-    - 'img "Run: Working"'
-    - text: 1 working Sub-agents Alt+5
+- toolbar "Open a tab":
+  - button "Browser"
+  - button "Terminal Only on the host" [disabled]
+  - button /Changes \d+ lines added, \d+ removed/
+  - button "Files"
+  - button "Pull requests 1 failing"
+  - button "Sub-agents 1 working"
 - status
 - alert

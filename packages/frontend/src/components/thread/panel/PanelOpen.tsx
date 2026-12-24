@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type LucideIcon, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { ActionId } from "@/components/kit/actions";
-import { isMac, keyText, type RowDress } from "@/components/kit/menu-entries";
-import { Surface, SurfaceMore } from "@/components/kit/Surface";
-import { Hint } from "@/components/shared/Hint";
+import type { RowDress } from "@/components/kit/menu-entries";
+import { Surface, SurfaceList, SurfaceMore } from "@/components/kit/Surface";
 import type { AppCtx } from "@/components/shell/app.actions";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -17,107 +16,34 @@ export interface OpenRow {
 	/** The registered action that opens it, which is its row in the + menu. */
 	action: ActionId;
 	name: string;
-	icon: LucideIcon;
-	/** The binding that opens it; empty when none does. */
-	keys: string;
 	state?: OpenState;
 	/** Why it cannot open here, what to do, and the why in three words. */
 	unavailable?: { why: string; next: string; short: string };
 	run: () => void;
 }
 
-/** The empty panel: every type it can open as a card, in the middle. */
-export function PanelEmpty({ rows }: { rows: readonly OpenRow[] }) {
+/** The empty panel: the rows of the + menu, in the middle at the menu's own size. */
+export function PanelEmpty({
+	ctx,
+	rows,
+}: {
+	ctx: AppCtx;
+	rows: readonly OpenRow[];
+}) {
 	return (
 		<div
-			className="@container flex min-h-0 flex-1 overflow-y-auto p-4"
+			className="flex min-h-0 flex-1 overflow-y-auto p-4"
 			data-testid="panel-empty"
 		>
-			<fieldset
-				aria-label="Open a tab"
-				className="m-auto grid w-full min-w-0 max-w-[25rem] grid-cols-2 gap-2.5 border-0 p-0 @xl:max-w-[36rem] @xl:grid-cols-3"
-			>
-				{rows.map((r) => (
-					<OpenCard key={r.id} row={r} />
-				))}
-			</fieldset>
+			<div className="m-auto w-60 max-w-full">
+				<SurfaceList
+					id="pane.open"
+					ctx={ctx}
+					dress={dressAll(rows)}
+					testId="panel-open"
+				/>
+			</div>
 		</div>
-	);
-}
-
-function OpenCard({ row }: { row: OpenRow }) {
-	const { unavailable: off, state } = row;
-	return (
-		<Hint label={off?.why ?? ""} meta={off?.next} when={!!off}>
-			<button
-				type="button"
-				// Not `disabled`: it stays a stop, so its reason is reached by key and by touch.
-				aria-disabled={off ? true : undefined}
-				aria-label={[row.name, off ? `${off.why} ${off.next}` : state?.said]
-					.filter(Boolean)
-					.join(", ")}
-				aria-keyshortcuts={
-					!off && row.keys
-						? row.keys.replaceAll("Mod", isMac() ? "Meta" : "Control")
-						: undefined
-				}
-				onClick={() =>
-					off ? toast({ title: off.why, description: off.next }) : row.run()
-				}
-				className={cn(
-					"flex h-24 min-w-0 flex-col justify-between rounded-pool p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent",
-					off
-						? "cursor-default shadow-[0_0_0_1px_var(--hairline)]"
-						: "bg-surface-3 shadow-[0_0_0_1px_var(--hairline),0_1px_2px_rgb(0_0_0/0.08)] transition-colors duration-(--dur-instant) hover:bg-surface-4",
-				)}
-				data-testid={`panel-open-${row.id}`}
-			>
-				<span className="flex w-full min-w-0 items-center justify-between gap-2">
-					<span
-						className={cn(
-							"grid size-8 shrink-0 place-items-center rounded-control",
-							off ? "text-text-3" : "bg-surface-2 text-text-1",
-						)}
-					>
-						<row.icon aria-hidden className="size-4 stroke-[1.75]" />
-					</span>
-					{!off && state && (
-						<span
-							className={cn(
-								"flex min-w-0 items-center gap-1.5 text-meta tabular-nums",
-								state.tone ?? "text-text-2",
-							)}
-							data-testid={`panel-open-${row.id}-state`}
-						>
-							{state.mark && (
-								<span className="flex size-3.5 shrink-0 items-center justify-center">
-									{state.mark}
-								</span>
-							)}
-							<span className="truncate">
-								{state.count}
-								{state.word && ` ${state.word}`}
-							</span>
-						</span>
-					)}
-				</span>
-				<span className="flex w-full min-w-0 items-center justify-between gap-2">
-					<span
-						className={cn(
-							"truncate text-body font-medium",
-							off ? "text-text-3" : "text-text-1",
-						)}
-					>
-						{row.name}
-					</span>
-					{!off && row.keys && (
-						<kbd className="shrink-0 font-sans text-meta text-text-3 touch-only:hidden">
-							{keyText(row.keys)}
-						</kbd>
-					)}
-				</span>
-			</button>
-		</Hint>
 	);
 }
 
@@ -125,16 +51,25 @@ const dressOf = ({ name, state, unavailable, run }: OpenRow): RowDress => ({
 	label: name,
 	run,
 	why: unavailable?.short,
+	blocked:
+		unavailable &&
+		(() => toast({ title: unavailable.why, description: unavailable.next })),
 	note: state && (
-		<span
-			className={cn("flex items-center gap-1.5", state.tone ?? "text-text-2")}
-		>
-			{state.mark}
-			<span aria-hidden>{state.count}</span>
+		<>
+			<span
+				aria-hidden
+				className={cn("flex items-center gap-1.5", state.tone ?? "text-text-2")}
+			>
+				{state.mark}
+				<span>{state.count}</span>
+			</span>
 			<span className="sr-only">{state.said}</span>
-		</span>
+		</>
 	),
 });
+
+const dressAll = (rows: readonly OpenRow[]) =>
+	Object.fromEntries(rows.map((r) => [r.action, dressOf(r)]));
 
 /** The `+` after the tabs: the same types as a menu. */
 export function PanelPlus({
@@ -157,7 +92,7 @@ export function PanelPlus({
 					align="start"
 					open={open}
 					onOpenChange={onOpenChange}
-					dress={Object.fromEntries(rows.map((r) => [r.action, dressOf(r)]))}
+					dress={dressAll(rows)}
 					trigger={
 						<button
 							type="button"

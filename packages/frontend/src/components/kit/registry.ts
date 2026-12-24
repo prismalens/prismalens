@@ -98,6 +98,7 @@ export function entryOf<Id extends ActionId>(
 		idle: { disabled: !!off, why: offWhy },
 		checked: a.checked?.(ctx),
 		note: dress.note,
+		blocked: dress.blocked,
 		keys: keysOf(id),
 		pending: pending || undefined,
 		onSelect: dress.run ?? (() => void runAction(id, ctx)),

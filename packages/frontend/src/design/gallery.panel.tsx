@@ -417,26 +417,23 @@ const paneCtx: PaneCtx = {
 };
 
 /** The types a thread offers, one unavailable, for `+` and the empty panel. */
-const PANE_TOOLS: PaneTool[] = PANEL_TABS.flatMap(
-	({ id, label, icon, offer }) =>
-		offer
-			? {
-					id,
-					label,
-					icon,
-					action: offer.action,
-					keys: bindingOf(offer.action),
-					...(id === "terminal"
-						? {
-								unavailable: {
-									why: "The terminal opens only on the host.",
-									next: "Open PrismaLens on that machine, or use Copy on any command.",
-									short: "Only on the host",
-								},
-							}
-						: {}),
-				}
-			: [],
+const PANE_TOOLS: PaneTool[] = PANEL_TABS.flatMap(({ id, label, offer }) =>
+	offer
+		? {
+				id,
+				label,
+				action: offer.action,
+				...(id === "terminal"
+					? {
+							unavailable: {
+								why: "The terminal opens only on the host.",
+								next: "Open PrismaLens on that machine, or use Copy on any command.",
+								short: "Only on the host",
+							},
+						}
+					: {}),
+			}
+		: [],
 );
 
 const PANEL_FACTS = {
@@ -591,7 +588,7 @@ const panelStates: GallerySection[] = [
 					data-kit-state="pane-split"
 				>
 					<span className="text-meta text-text-3">
-						Two groups, one above the other
+						Two groups, side by side
 					</span>
 					<PanelOf id="split" tabs={TAB_ROW.slice(0, 2)} split />
 				</div>
@@ -718,7 +715,7 @@ export const panelGallery: GallerySection[] = [
 	},
 	{
 		id: "pane-new-tab",
-		title: "The empty panel: each type as a card",
+		title: "The empty panel: the rows of + as a list",
 		render: () => (
 			<div className="flex h-[560px] w-full max-w-[420px] flex-col">
 				<PanelOf id="empty" />
