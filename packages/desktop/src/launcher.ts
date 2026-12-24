@@ -10,6 +10,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, posix, win32 } from "node:path";
 import { installedManagerPackage } from "@prismalens/config";
+import type { OwnHome } from "./own-home.js";
 
 export const APP_USER_MODEL_ID = "io.prismalens.desktop";
 /** The installers' marker too: an entry carrying it is ours to rewrite or remove. */
@@ -53,6 +54,8 @@ export type LauncherEnv = {
 	readText: (path: string) => string | null;
 	isLink: (path: string) => boolean;
 	stamp: AppStamp | null;
+	/** Set on a local build with a home of its own: its launcher has its own name too. */
+	own?: OwnHome | null;
 };
 
 export type LauncherPlan =
@@ -72,14 +75,14 @@ export type LauncherPlan =
 	| { kind: "desktop-entry"; path: string; contents: string }
 	| { kind: "offer-move" };
 
-export function shortcutPath(appData: string): string {
+export function shortcutPath(appData: string, name = "PrismaLens"): string {
 	return win32.join(
 		appData,
 		"Microsoft",
 		"Windows",
 		"Start Menu",
 		"Programs",
-		"PrismaLens.lnk",
+		`${name}.lnk`,
 	);
 }
 
@@ -170,7 +173,9 @@ export function planLauncher(
 			reason: `the ${env.stamp} package owns this copy's launcher`,
 		};
 	if (env.platform === "win32") {
-		const path = shortcutPath(env.appData);
+		const name = env.own?.name ?? "PrismaLens";
+		const appId = env.own?.appUserModelId ?? APP_USER_MODEL_ID;
+		const path = shortcutPath(env.appData, name);
 		// Scoop keeps an app in <root>\apps\<name>\, and its root can be any folder.
 		if (installedManagerPackage("scoop", env.execPath, "desktop"))
 			return { kind: "none", reason: "Scoop's shortcut opens this copy" };
@@ -178,8 +183,8 @@ export function planLauncher(
 			target: env.execPath,
 			icon: env.execPath,
 			iconIndex: 0,
-			appUserModelId: APP_USER_MODEL_ID,
-			description: "PrismaLens desktop app",
+			appUserModelId: appId,
+			description: `${name} desktop app`,
 		};
 		if (!env.exists(path))
 			return { kind: "shortcut", path, operation: "create", options };
@@ -190,7 +195,7 @@ export function planLauncher(
 		if (!samePath(current.target, env.execPath, env.platform))
 			return { kind: "none", reason: `${path} opens ${current.target}` };
 		// Match the script's shortcut to the running window for taskbar grouping.
-		if (current.appUserModelId === APP_USER_MODEL_ID)
+		if (current.appUserModelId === appId)
 			return { kind: "none", reason: "up to date" };
 		return { kind: "shortcut", path, operation: "update", options };
 	}

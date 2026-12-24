@@ -138,6 +138,7 @@ import {
 	runningCount,
 } from "./notifications.js";
 import { createUpdateSession, openUpdateOffer } from "./offer.js";
+import { readOwnHome } from "./own-home.js";
 import { CASKROOMS, resolveAppOwner } from "./owner.js";
 import { pruneInstalledUpdate, updaterCache } from "./pending-update.js";
 import {
@@ -204,7 +205,9 @@ const POLL_MS = 15_000;
 /** How long an attached or connected server may stay silent before the window says it's gone. */
 const GONE_GRACE_MS = 30_000;
 /** Every dialog's title; the default is the package name, `@prismalens/desktop` (#673 w50). */
-const TITLE = "PrismaLens";
+const ownHome = app.isPackaged ? readOwnHome(process.resourcesPath) : null;
+if (ownHome) process.env.PRISMALENS_HOME ||= ownHome.home;
+const TITLE = ownHome?.name ?? "PrismaLens";
 
 // Before `ready` and the single-instance lock, both of which live in `userData` (fslayout1 §2.3).
 setHomeCreator(app.getVersion());
@@ -456,6 +459,7 @@ async function registerLauncher(): Promise<void> {
 			appData: app.getPath("appData"),
 			xdgDataHome: process.env.XDG_DATA_HOME,
 			stamp,
+			own: ownHome,
 			exists: existsSync,
 			readText,
 			isLink: (p) => {
@@ -2011,6 +2015,14 @@ const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;
 
 /** "Check for Updates…" (tray, macOS menu): always answers, unlike the daily check. */
 async function checkForUpdatesNow(): Promise<void> {
+	if (ownHome) {
+		await showBox({
+			title: TITLE,
+			message: "This is a local build",
+			detail: `You have ${app.getVersion()}. The script that installed it updates it.`,
+		});
+		return;
+	}
 	const result = await updateSession.run(
 		(message, detail) => void showBox({ title: TITLE, message, detail }),
 	);
@@ -2044,7 +2056,8 @@ async function showNoUpdate(result: UpdateCheck): Promise<void> {
 
 /** Daily: a notification once per new version, and a tray item to download it. */
 function startUpdateChecks(): void {
-	if (!app.isPackaged || updateCheckDisabledBy(process.env)) return;
+	// A build with its own home is updated by the script that installed it.
+	if (!app.isPackaged || ownHome || updateCheckDisabledBy(process.env)) return;
 	const current = app.getVersion();
 	const check = async () => {
 		const known = update;
@@ -2258,7 +2271,7 @@ if ("refused" in desktopHome) {
 			if (control) smokeControl = startSmokeControl(control, runSmokeCommand);
 			// Taskbar grouping uses the build's appId.
 			if (process.platform === "win32")
-				app.setAppUserModelId(APP_USER_MODEL_ID);
+				app.setAppUserModelId(ownHome?.appUserModelId ?? APP_USER_MODEL_ID);
 			// Before the backend starts: a move to Applications relaunches the app.
 			await registerLauncher().catch((error) =>
 				console.warn("couldn't register the app's launcher", error),
