@@ -160,8 +160,6 @@ export interface AgentFacts {
 	brew?: { cask?: string; formula?: string };
 	/** The agent's documented update route, shown as text when no channel is known (#1180). */
 	updateLine?: string;
-	/** Env vars that move where its login lives; a stored one leaves Sign in to the copied hint (#1171). */
-	loginEnvKeys?: readonly string[];
 	/** Its adapter reports usage-limit windows on a run (#1171). */
 	reportsLimits?: true;
 	/** How PrismaLens reads its plan limits before any run, through its own CLI (#1180); absent, only runs report them. */
@@ -204,6 +202,8 @@ export interface AgentFacts {
 	picksOwnModel?: true;
 	/** The user sets its command and arguments in Settings; no binary is looked up. */
 	commandSetByUser?: true;
+	/** Its row gained `loginEnvKeys` after release, so a stop saved before holds no login folder. */
+	loginEnvKeysAddedLater?: true;
 	legacy?: { successor: string; scheduleNotice: string };
 	/** The file its own default permission is read from, as a Settings line names it. */
 	settingsFile?: string;

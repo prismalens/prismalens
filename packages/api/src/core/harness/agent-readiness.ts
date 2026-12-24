@@ -214,19 +214,24 @@ function loginInputs(
 	const env = Object.entries(inst.id ? {} : (stored[id] ?? {})).sort(
 		([left], [right]) => left.localeCompare(right),
 	);
+	const loginDirs = inst.id
+		? null
+		: row.loginEnvKeys?.map((name) => {
+				if (env.some(([key]) => key.toUpperCase() === name)) return null;
+				const override =
+					row.configDir?.envKey === name
+						? settings.configDirs?.[id]
+						: undefined;
+				return [name, override ?? process.env[name] ?? null];
+			});
 	return {
 		hostRoute: inst.id ? null : harnessAuthPath(id, process.env)?.method.id,
 		configDir: inst.home ?? settings.configDirs?.[id] ?? null,
-		loginDirs: inst.id
-			? null
-			: row.loginEnvKeys?.map((name) => {
-					if (env.some(([key]) => key.toUpperCase() === name)) return null;
-					const override =
-						row.configDir?.envKey === name
-							? settings.configDirs?.[id]
-							: undefined;
-					return [name, override ?? process.env[name] ?? null];
-				}),
+		// A stop saved before the row named a login folder holds none, so none set hashes as none.
+		loginDirs:
+			row.loginEnvKeysAddedLater && !loginDirs?.some((dir) => dir?.[1])
+				? undefined
+				: loginDirs,
 		strict: settings.strictEnv === true,
 		env,
 	};

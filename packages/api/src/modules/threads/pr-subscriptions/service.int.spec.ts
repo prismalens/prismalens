@@ -1703,6 +1703,9 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		});
 	});
 
+	// Not at a test's end, which a timeout skips.
+	afterEach(async () => writeThreadContextSettings(await pl.prisma(), DEFAULT_THREAD_CONTEXT_SETTINGS));
+
 	it("setting off skips PR status reads during tick", async () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread(prisma, "setting off");
@@ -1719,12 +1722,6 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		await service.tick();
 		expect(spy).not.toHaveBeenCalled();
-
-		// Re-enable
-		await writeThreadContextSettings(prisma, {
-			...DEFAULT_THREAD_CONTEXT_SETTINGS,
-			prStatus: true,
-		});
 	});
 
 	it("origin cooldown prevents polling when cooling", async () => {
