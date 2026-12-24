@@ -14,6 +14,7 @@ export function ratingNotice(agent?: HarnessStatus) {
 	const note = rating.note?.trim().replace(/\.$/, "");
 	return {
 		broken,
+		fixed: rating.fixed === true,
 		text: `${name} ${rating.version} ${state} PrismaLens${note ? `: ${note}` : ""}.`,
 	};
 }
