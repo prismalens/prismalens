@@ -96,7 +96,7 @@
 		"hast-util-to-jsx-runtime": "2.3.7",
 		"hast-util-to-mdast": "10.1.4",
 		"hast-util-to-text": "4.0.5",
-		"html-to-image": "^1.11.13",
+		"html-to-image": "^2.0.5",
 		"idb-keyval": "^6.3.0",
 		"lucide-react": "^1.91.0",
 		"mdast-util-from-markdown": "2.1.0",
