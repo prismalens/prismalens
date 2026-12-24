@@ -336,17 +336,17 @@ describe("agentDoctor (#1486)", () => {
 			JSON.stringify({
 				schema: 1,
 				components: {
-					opencode: { ranges: [{ range: ">=2.5.0 <2.6.0", rating, note: "cancel never returns", by: "nightly" }], withdrawn: [] },
+					opencode: { ranges: [{ range: ">=1.20.0 <1.21.0", rating, note: "cancel never returns", by: "nightly" }], withdrawn: [] },
 				},
 			}),
 		);
 		const w = world();
 		await w.svc.updateSettings({ added: { opencode: true }, agentSource: { opencode: "own" }, binaryPaths: { opencode: own } });
-		probeHarness.mockImplementation(async (id: HarnessId) => ({ id, outcome: "answers-acp", detail: "probe answer", version: "2.5.1", hard: false }));
+		probeHarness.mockImplementation(async (id: HarnessId) => ({ id, outcome: "answers-acp", detail: "probe answer", version: "1.20.1", hard: false }));
 		await w.svc.check("opencode");
-		await vi.waitFor(() => expect(w.store.HARNESS_CHECKS?.value).toContain('"2.5.1"'));
+		await vi.waitFor(() => expect(w.store.HARNESS_CHECKS?.value).toContain('"1.20.1"'));
 		probeHarness.mockClear();
-		const prefix = `OpenCode 2.5.1 (your install, ${own})${suffix}`;
+		const prefix = `OpenCode 1.20.1 (your install, ${own})${suffix}`;
 
 		const lines = (await doctor()).filter((line) => line.startsWith("OpenCode"));
 

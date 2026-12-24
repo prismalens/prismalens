@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { createHash } from "node:crypto";
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -230,6 +231,26 @@ describe("the default agent after its provider account stopped it", () => {
 		await svc.updateSettings({ env: { "claude-code": { ANTHROPIC_API_KEY: "sk-test-another" } } });
 		expect((await rowOf(svc, "claude-code"))?.accountStops).toBeUndefined();
 		expect((await rowOf(await restarted(store), "claude-code"))?.accountStops).toBeUndefined();
+	});
+
+	it.each([
+		["keeps", "is unset", undefined, [{ provider: null, mode: "out_of_credit" }]],
+		["drops", "names a login folder", "/home/me/other-gemini", undefined],
+	])("%s a local agent's stop saved before its login folder counted when GEMINI_CLI_HOME %s", async (_verb, _when, home, stops) => {
+		vi.stubEnv("GEMINI_CLI_HOME", undefined);
+		const { svc, store } = world();
+		const localAgent = { command: process.execPath, args: ["--acp"] };
+		await svc.updateSettings({ localAgent });
+		await svc.check("local");
+		await svc.noteAccount({ harness: "local", model: null }, "out_of_credit");
+		const saved = JSON.parse(store.HARNESS_CHECKS?.value ?? "{}");
+		// The account's inputs as an earlier release hashed them, with no login folders.
+		saved.accountStops.local[0].account = createHash("sha256")
+			.update(JSON.stringify({ configDir: null, strict: false, env: [], local: localAgent }))
+			.digest("hex");
+		store.HARNESS_CHECKS = { value: JSON.stringify(saved) };
+		vi.stubEnv("GEMINI_CLI_HOME", home);
+		expect((await rowOf(await restarted(store), "local"))?.accountStops).toEqual(stops);
 	});
 
 	it("ignores how a run ended when its session opened before the account was changed", async () => {

@@ -24,7 +24,7 @@ describe("connection-word", () => {
 		});
 	});
 
-	it("connectionWord returns Host unreachable when device is offline", () => {
+	it("connectionWord says the device is offline when it is", () => {
 		const lostAt = 10000;
 		const now = 12000;
 		const clock = (at: number) => `${at}ms`;
@@ -36,8 +36,8 @@ describe("connection-word", () => {
 		);
 		expect(res).toEqual({
 			state: "unreachable",
-			word: "Host unreachable",
-			reason: "This phone is offline; reconnects when it's back.",
+			word: "This device is offline",
+			reason: "Reconnects when it's back online.",
 			asOf: "What you see is as of 10000ms.",
 		});
 	});

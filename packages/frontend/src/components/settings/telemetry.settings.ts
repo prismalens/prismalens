@@ -8,11 +8,10 @@ export const telemetryUsageData = define.setting({
 	page: "telemetry",
 	anchor: "telemetry-row",
 	label: "Share usage counts",
-	sentence:
-		"Feature use under a random install id; never an alert, a repo or a report.",
+	sentence: "Feature use under a random install id; never a repo or a prompt.",
 	also: "telemetry analytics usage data",
 	description:
-		"Share anonymous feature-use counts under a random install id. Unanswered counts as off. Never sends a repository, a prompt or a report.",
+		"Share anonymous feature-use counts under a random install id. Unanswered counts as off. Never sends a repository or a prompt.",
 	default: { value: null },
 	scope: "server",
 	store: { kind: "settings", key: "TELEMETRY", path: "choice" },

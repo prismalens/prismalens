@@ -852,7 +852,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 				protocolVersion: 1,
 				agentInfo: {
 					name: process.env.FAKE_AGENT_NAME ?? "fake",
-					version: "0",
+					version: process.env.FAKE_VERSION ?? "0",
 				},
 				agentCapabilities: {
 					...(process.env.FAKE_LOAD_SESSION ? { loadSession: true } : {}),

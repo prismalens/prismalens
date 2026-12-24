@@ -164,6 +164,7 @@ import * as clock from "../../core/clock.js";
 import {
 	type Containment,
 	containPrevious,
+	machineRestarted,
 	receiptAt,
 } from "./harness-receipt.js";
 import { createInProcessRunner } from "./in-process-runner.js";
@@ -233,11 +234,16 @@ const AGENT_KINDS = [
 /** A follow-up the run's state rules out; the controller answers CONFLICT with it. */
 export { FollowUpRefused };
 
+/** A second try sooner than this is a double click, not an answer to the refusal. */
+const READ_MS = 1_000;
+
 /** The thread's checkout is gone or moved (#1024): retrying never admits it, unlike a held lease. */
 export class CheckoutGone extends FollowUpRefused {}
 
 /** How a follow-up treats the session (#1024): compact it first, or start fresh from a summary. */
 export interface FollowUpSession {
+	/** The person pressed Send for this very message: only that press may answer a refusal they just read. */
+	pressed?: boolean;
 	compact?: { command: string; instructions?: string; only?: boolean };
 	fresh?: boolean;
 	/** A wake's follow-up: admitting it consumes the pending wake in the same transaction, or nothing is admitted. */
@@ -1238,6 +1244,11 @@ export class DispatchService
 		void this.dispatcher.tick();
 	}
 
+	/** Waits, up to a limit, for the job of a run that already shows as ended; queueing refuses it until then. */
+	waitForFinish(id: string): Promise<void> {
+		return this.store.waitForFinish(id);
+	}
+
 	enqueueThreadJob(
 		data: OpeningJob,
 		tx: Prisma.TransactionClient,
@@ -1710,6 +1721,8 @@ export class DispatchService
 				agentSessions: true,
 				endReason: true,
 				endedNote: true,
+				cutCause: true,
+				cutTurnId: true,
 				workspace: true,
 			},
 		});
@@ -1756,6 +1769,18 @@ export class DispatchService
 		if (plan.preflight)
 			throw new FollowUpRefused(
 				`${plan.preflight.problem} ${plan.preflight.fix}`,
+			);
+		// A turn's teardown clears its receipt, so one still here was cut off. A turn this process is ending ends its own agent.
+		if (
+			row.cutCause === "restart" ||
+			(!this.turn(id) && receiptAt(runDirFor(id)) !== "missing")
+		)
+			await this.requireGone(
+				id,
+				row,
+				agentLabel(plan.harness),
+				"Send",
+				!!session.pressed,
 			);
 		const checkouts = await this.borrowedCheckouts(id, row.repositoryId);
 		if (!session.recreate) await this.requireWorktrees(id);
@@ -2434,6 +2459,12 @@ export class DispatchService
 		};
 	}
 
+	/** The threads whose person was told PrismaLens can't tell if the old agent stopped, for which turn and when. */
+	private readonly toldOfDoubt = new Map<
+		string,
+		{ turn: string | null; at: number }
+	>();
+
 	/** Whether the agent a stop left behind is provably gone, killing what is left of it first. */
 	async previousGone(
 		id: string,
@@ -2448,6 +2479,38 @@ export class DispatchService
 		return verdict.gone;
 	}
 
+	/**
+	 * Refuses while the agent from before a restart may still work in the thread's folder. With its
+	 * record lost, nothing here can ever tell, so the person's next try goes ahead once they were told.
+	 */
+	private async requireGone(
+		id: string,
+		row: {
+			acpSessionId: string | null;
+			cutTurnId: string | null;
+		},
+		agent: string,
+		then: "Send" | "Resume",
+		person: boolean,
+	): Promise<void> {
+		if (await this.previousGone(id, row.acpSessionId)) return;
+		if (typeof receiptAt(runDirFor(id)) !== "string")
+			throw new FollowUpRefused(
+				`${agent} from before the restart may still be running. ${then} ${then === "Send" ? "again " : ""}once it has stopped.`,
+			);
+		const told = this.toldOfDoubt.get(id);
+		const known = told?.turn === row.cutTurnId;
+		if (person && known && clock.now() - told.at >= READ_MS) {
+			this.toldOfDoubt.delete(id);
+			return;
+		}
+		if (person && !known)
+			this.toldOfDoubt.set(id, { turn: row.cutTurnId, at: clock.now() });
+		throw new FollowUpRefused(
+			`PrismaLens can't tell whether ${agent} from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. ${then} again to go ahead.`,
+		);
+	}
+
 	private async containment(
 		id: string,
 		acpSessionId: string | null,
@@ -2456,7 +2519,7 @@ export class DispatchService
 		const receipt = receiptAt(runDirFor(id));
 		// A session means an agent was spawned; with no receipt for it nothing proves it gone (#981 OBJ-010).
 		if (typeof receipt === "string")
-			return acpSessionId
+			return acpSessionId && !machineRestarted(runDirFor(id))
 				? {
 						gone: false,
 						why: receipt === "missing" ? "no-receipt" : "unreadable-receipt",
@@ -2547,13 +2610,18 @@ export class DispatchService
 					),
 				)
 			: (boot.activity.get(id) ?? boot.now);
+		// No prompt went out: nothing took effect and the message is on no event yet, so the turn runs
+		// again as it was. A note would hold the person's words only as a quote.
+		const unsent = !prior && !(await this.promptSent(id));
+		const retries = original.turn?.retries ?? 0;
+		const attempt = (unsent ? retries : (prior?.attempt ?? 0)) + 1;
 		// An interrupted switch still goes to the agent its job chose (#1168).
 		const plan = await this.planFollowUp(inv, original.resume?.to ?? {});
 		const reason = notResumedReason({
 			enabled: boot.enabled,
 			now: boot.now,
 			lastActivityAt,
-			attempt: (prior?.attempt ?? 0) + 1,
+			attempt,
 			bootLoop: boot.bootLoop,
 			contained: boot.contained.get(id) ?? true,
 			agent: agentLabel(plan?.harness ?? inv.harness),
@@ -2564,20 +2632,29 @@ export class DispatchService
 					: null,
 		});
 		if (reason || !plan) return reason ?? "it names no agent to resume in.";
-		const data = recoveryPayload(
-			original,
-			plan,
-			{
-				attempt: (prior?.attempt ?? 0) + 1,
-				// A crash's last heartbeat can be a minute early; the run's own last event bounds the stop (#981).
-				stoppedAt: new Date(
-					Math.max(boot.stoppedAt.getTime(), lastActivityAt.getTime()),
-				).toISOString(),
-				lastActivityAt: lastActivityAt.toISOString(),
-				by: "auto",
-			},
-			await this.ownSession(id),
-		);
+		const data: InvestigationJobData = unsent
+			? {
+					...original,
+					turn: {
+						...original.turn,
+						id: turnIdOf(job.payload, id),
+						retries: attempt,
+					},
+				}
+			: recoveryPayload(
+					original,
+					plan,
+					{
+						attempt,
+						// A crash's last heartbeat can be a minute early; the run's own last event bounds the stop (#981).
+						stoppedAt: new Date(
+							Math.max(boot.stoppedAt.getTime(), lastActivityAt.getTime()),
+						).toISOString(),
+						lastActivityAt: lastActivityAt.toISOString(),
+						by: "auto",
+					},
+					await this.ownSession(id),
+				);
 		const admitted = await this.rearm(id, turn, data, boot.now, "live");
 		if (!admitted) return "it changed while PrismaLens was starting.";
 		boot.keep.add(id);
@@ -2625,6 +2702,22 @@ export class DispatchService
 			},
 		});
 		return ends > 0;
+	}
+
+	/** Whether the agent took this turn's message: the run records it delivered as it sends it. */
+	private async messageTaken(id: string, since: Date | null): Promise<boolean> {
+		if (!since) return false;
+		const taken = await this.prisma.investigationEvent.count({
+			where: {
+				investigationId: id,
+				createdAt: { gte: since },
+				AND: [
+					{ event: { contains: '"kind":"operator_message"' } },
+					{ event: { contains: '"delivered":true' } },
+				],
+			},
+		});
+		return taken > 0;
 	}
 
 	/**
@@ -2990,6 +3083,20 @@ export class DispatchService
 			(stored === "sign_in" && !(await this.promptSent(id)))
 		)
 			return this.rerunCut(id, turnId);
+		if ((stored ?? "restart") === "restart" && !(await this.promptSent(id))) {
+			const found = await this.recoverable(id);
+			// A cut recovery keeps its note: its message is on the turn it continues.
+			if (found && !found.original.resume?.restart) {
+				await this.requireGone(
+					id,
+					found.inv,
+					agentLabel(found.inv.harness),
+					"Resume",
+					true,
+				);
+				return this.rerunCut(id, turnId);
+			}
+		}
 		// A refused job's own first message, with no tool run, runs again as it was (#1334 L3-03).
 		// A thread's first message so reruns in a new session, never the saved one: that holds
 		// only the refusal, and a refusal is answered with a context reset.
@@ -3025,13 +3132,22 @@ export class DispatchService
 		]);
 		// Lost events may include its turn_input: a warned continuation is safe, a bare resend may repeat it.
 		if (!job?.claimedAt || inv?.eventsLost) return true;
-		return (
-			(await this.prisma.investigationEvent.count({
+		const stored = (...kinds: string[]) =>
+			this.prisma.investigationEvent.count({
 				where: {
 					investigationId: id,
-					createdAt: { gte: job.claimedAt },
-					event: { contains: '"kind":"turn_input"' },
+					createdAt: { gte: job.claimedAt as Date },
+					AND: kinds.map((k) => ({ event: { contains: k } })),
 				},
+			});
+		if ((await stored('"kind":"turn_input"')) > 0) return true;
+		// A run that ended in order says so itself: its message is stored as not delivered.
+		if ((await stored('"kind":"operator_message"', '"delivered":false')) > 0)
+			return false;
+		// The body is stored before the prompt goes out; a kill may lose the event that follows it.
+		return (
+			(await this.prisma.turnInput.count({
+				where: { investigationId: id, createdAt: { gte: job.claimedAt } },
 			})) > 0
 		);
 	}
@@ -3052,12 +3168,13 @@ export class DispatchService
 		const plan = await this.planFollowUp(inv, original.resume?.to ?? {});
 		if (!plan) throw new FollowUpRefused("Pick an agent to continue in.");
 		// An agent that exited on its own ended its run, and the run's teardown ended its tree.
-		if (
-			how.cause === "restart" &&
-			!(await this.previousGone(id, inv.acpSessionId))
-		)
-			throw new FollowUpRefused(
-				`${agentLabel(plan.harness)} from before the restart may still be running. Resume once it has stopped.`,
+		if (how.cause === "restart")
+			await this.requireGone(
+				id,
+				inv,
+				agentLabel(plan.harness),
+				"Resume",
+				how.by === "operator",
 			);
 		if (plan.preflight)
 			throw new FollowUpRefused(
@@ -3661,7 +3778,7 @@ export class DispatchService
 	): Promise<boolean> {
 		const job = await this.prisma.job.findUnique({
 			where: { investigationId },
-			select: { payload: true },
+			select: { payload: true, claimedAt: true },
 		});
 		const resume = job ? jobResume(job.payload) : undefined;
 		if (!resume) return false;
@@ -3686,7 +3803,13 @@ export class DispatchService
 				(await this.investigationsService.lastEventSeq(investigationId)) + 1;
 			await this.investigationsService.appendEvents(
 				investigationId,
-				followUpNotDelivered(investigationId, seq, resume, reason),
+				followUpNotDelivered(
+					investigationId,
+					seq,
+					resume,
+					reason,
+					await this.messageTaken(investigationId, job?.claimedAt ?? null),
+				),
 			);
 		} catch (e) {
 			this.logger.warn(

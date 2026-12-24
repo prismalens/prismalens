@@ -7,7 +7,11 @@ import { readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { Injectable, Logger } from "@nestjs/common";
-import { type HookResult, MIRROR_TIPS } from "@prismalens/agent-host";
+import {
+	type HookResult,
+	MIRROR_CLONED,
+	MIRROR_TIPS,
+} from "@prismalens/agent-host";
 import { getAppDataDir } from "@prismalens/config";
 import { rename, rmSync } from "@prismalens/config/held-files";
 import {
@@ -390,10 +394,13 @@ export class RepoSourceService {
 					.map((line) => line.split("\t", 1)[0] ?? "");
 			} else {
 				const refs = await this.git(
-					["for-each-ref", "--format=%(objectname)", "refs/heads"],
+					["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads"],
 					path,
 				);
-				tips = refs.stdout.split(/\r?\n/);
+				await writeFile(join(path, MIRROR_CLONED), refs.stdout);
+				tips = refs.stdout
+					.split(/\r?\n/)
+					.map((line) => line.split(" ", 1)[0] ?? "");
 			}
 			// Run worktrees share this repo and its remote: a push from one, which on a mirror pushes
 			// every ref, fails here instead (#676, #925). The mirror itself only ever fetches.
