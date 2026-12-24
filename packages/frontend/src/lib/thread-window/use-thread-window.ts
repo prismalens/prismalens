@@ -160,6 +160,8 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 	const [landing, setLanding] = useState<string | null>(null);
 	const [connection, setConnection] = useState<Connection>("idle");
 	const [catchUp, setCatchUp] = useState(0);
+	/** The last catch-up the server answered with `done`: showing the tab again never repeats it. */
+	const caughtUp = useRef(0);
 	const onDone = useRef(opts.onDone);
 	onDone.current = opts.onDone;
 	const liveNow = useRef(opts.live);
@@ -347,7 +349,13 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 		wasLive.current = live;
 	}, [live]);
 	useEffect(() => {
-		if (!enabled || !opened || !shown || (!live && catchUp === 0)) return;
+		if (
+			!enabled ||
+			!opened ||
+			!shown ||
+			(!live && catchUp === caughtUp.current)
+		)
+			return;
 		let source: EventSource | null = null;
 		let watch: SilenceWatch | null = null;
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -431,6 +439,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 					if (disposed || source !== es) return;
 					const f = parse(s.DoneFrameSchema, raw);
 					if (f) store.applyDone(f);
+					caughtUp.current = catchUp;
 					onDone.current?.();
 				});
 			});
