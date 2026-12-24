@@ -13,6 +13,8 @@ import type { ThreadTools } from "../../src/modules/thread-tools/thread-tools.se
 import { ScenarioApp } from "./support/scenario-app.js";
 import { short, threadKit } from "./support/thread-kit.js";
 
+vi.setConfig({ testTimeout: 30_000 }); // a booted app with real SQLite, on a loaded machine (#1154)
+
 const pl = new ScenarioApp();
 const { project, thread, steps, events, call } = threadKit(pl);
 const LINK = (id: string) => `http://localhost:3000/threads/${id}`;

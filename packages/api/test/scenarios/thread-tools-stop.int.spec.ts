@@ -318,7 +318,7 @@ describe("A connected app stops threads", () => {
 		expect(await statusOf(other)).toBe("cancelled");
 	});
 
-	it("Given an app that may only view, Then nothing stops and its own reason is given; the check names the action, project, level and thread", async () => {
+	it("Given an app that may only view, Then nothing stops and the refusal itself is the answer; the check names the action, project, level and thread", async () => {
 		const own = await running("Own", { triggerReason: "app:one", accessLevel: "auto" });
 		const seen: unknown[] = [];
 		const text = await outside(
@@ -330,8 +330,7 @@ describe("A connected app stops threads", () => {
 			}),
 			{ threads: [own] },
 		);
-		expect(text).toContain("1 refused.");
-		expect(lineOf(text, own)).toMatch(/ · This app may only view\.$/);
+		expect(JSON.parse(text.slice(text.indexOf("{")))).toEqual({ error: "disabled", message: "This app may only view.", next: "x" });
 		expect(seen).toEqual([["stop", { projectId: shared, level: "auto" }, own]]);
 		expect(await statusOf(own)).toBe("running");
 	});

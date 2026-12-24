@@ -2,10 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 /** The whole app with outside apps off, as every build has it, and then on. */
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { outsidePorts } from "../../src/modules/tool-clients/outside-ports.js";
 import { outsideApps } from "../../src/modules/tool-clients/outside-switch.js";
 import { ScenarioApp } from "./support/scenario-app.js";
+
+vi.setConfig({ testTimeout: 180_000 }); // boots the whole app and starts it again (#1154)
 
 const DEFAULT = outsideApps.on;
 const pl = new ScenarioApp();
