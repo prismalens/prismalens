@@ -21,6 +21,7 @@ import {
 	frameDoc,
 	leftOutText,
 	pageFileName,
+	pageScheme,
 	type StaticPage,
 	savedPage,
 	staticPage,
@@ -35,13 +36,16 @@ function watchTheme(notify: () => void) {
 	return () => mo.disconnect();
 }
 
-/** The app's theme as the page's colours; the frame cannot see the app's variables. */
-function themeStyle(): string {
+const isDark = () => root().classList.contains("dark");
+
+/** The app's theme for a saved file, which cannot see the app's variables. */
+function savedTheme() {
 	const css = getComputedStyle(root());
 	const pick = (name: string, fallback: string) =>
 		css.getPropertyValue(name).trim() || fallback;
-	const dark = root().classList.contains("dark");
-	return `<style>:root{color-scheme:${dark ? "dark" : "light"}}body{background:${pick("--surface-2", dark ? "#1e1e22" : "#fff")};color:${pick("--text-1", dark ? "#f2f2f4" : "#1a1a1d")}}</style>`;
+	const dark = isDark();
+	const style = `<style>:root{color-scheme:${dark ? "dark" : "light"}}body{background:${pick("--surface-2", dark ? "#1e1e22" : "#fff")};color:${pick("--text-1", dark ? "#f2f2f4" : "#1a1a1d")}}</style>`;
+	return { dark, style };
 }
 
 /** Null while the page cannot be drawn. */
@@ -68,19 +72,20 @@ export function Frame({
 	className: string;
 	testId: string;
 }) {
-	const theme = useSyncExternalStore(watchTheme, themeStyle, () => "");
+	const dark = useSyncExternalStore(watchTheme, isDark, () => false);
 	if (page === null) return <Problem text={TOO_BIG} />;
 	const leftOut = leftOutText(page);
 	return (
 		<>
 			<iframe
 				sandbox=""
-				srcDoc={frameDoc(page, theme)}
+				srcDoc={frameDoc(page)}
 				title={title}
-				className={cn(
-					"w-full rounded-control border-0 bg-surface-2",
-					className,
-				)}
+				className={cn("w-full rounded-control border-0", className)}
+				style={{
+					colorScheme: pageScheme(page, dark),
+					backgroundColor: "Canvas",
+				}}
 				data-testid={testId}
 			/>
 			{leftOut && (
@@ -127,7 +132,7 @@ export function usePageSave(artifact: Artifact) {
 		try {
 			await saveHtml(
 				pageFileName(artifact.title),
-				savedPage(artifact.title, page, themeStyle()),
+				savedPage(artifact.title, page, savedTheme()),
 			);
 		} catch {
 			setFailed(true);
