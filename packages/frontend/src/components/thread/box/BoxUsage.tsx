@@ -29,32 +29,43 @@ export function UsageRow({
 	if (!usage || usage.turns === 0)
 		return <BoxRow id="usage" icon={Coins} label="No usage yet" quiet />;
 	const { tokens, costs, turns, unpricedTurns } = usage;
-	const priced = costs.length > 0 && unpricedTurns < turns;
-	const cost = priced
-		? costs.map((c) => formatCost(c.amount, c.currency)).join(" + ")
-		: "Not priced";
+	// Every cost is an estimate from what the agent reported, never a bill.
+	const cost =
+		costs.length > 0 && unpricedTurns < turns
+			? `≈ ${costs.map((c) => formatCost(c.amount, c.currency)).join(" + ")}`
+			: null;
+	const total = tokens.total > 0 ? tokenCount(tokens.total) : null;
+	if (!total && !cost)
+		return <BoxRow id="usage" icon={Coins} label="No usage reported" quiet />;
 	const cache = session ? cacheWord(session.cache) : null;
-	const lines: [string, string][] = [
-		["Input", tokenCount(tokens.input)],
-		["Output", tokenCount(tokens.output)],
-		["Cache read", tokenCount(tokens.cacheRead)],
-		["Cache write", tokenCount(tokens.cacheWrite)],
-		["Turns", String(turns)],
-		...(priced && unpricedTurns > 0
-			? [["Turns with no cost", String(unpricedTurns)] as [string, string]]
-			: []),
-		...(cache
-			? [["Prompt cache", cache.replace("Cache ", "")] as [string, string]]
-			: []),
-	];
+	// A count the agent never sent is stored as 0, so a 0 is left out rather than claimed.
+	const lines = (
+		[
+			["Input", tokens.input],
+			["Output", tokens.output],
+			["Cache read", tokens.cacheRead],
+			["Cache write", tokens.cacheWrite],
+		] as const
+	).flatMap(([term, n]): [string, string][] =>
+		n > 0 ? [[term, tokenCount(n)]] : [],
+	);
+	lines.push(["Turns", String(turns)]);
+	if (cost && unpricedTurns > 0)
+		lines.push(["Turns with no cost", String(unpricedTurns)]);
+	if (cache) lines.push(["Prompt cache", cache.replace("Cache ", "")]);
 	return (
 		<BoxRow
 			id="usage"
 			factId="cost"
 			icon={Coins}
 			label="Usage"
-			value={`${tokenCount(tokens.total)} · ${cost}`}
-			hint={`${tokenCount(tokens.total)} tokens · ${cost}`}
+			value={[total, cost].filter(Boolean).join(" · ")}
+			hint={total ? `${total} tokens in this thread` : "This thread's usage"}
+			meta={
+				cost
+					? `${cost.slice(2)} is an estimate, from what the agent reported`
+					: undefined
+			}
 			open={open}
 			onOpen={() => setOpen((o) => !o)}
 		>

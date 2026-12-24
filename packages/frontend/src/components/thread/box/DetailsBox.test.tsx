@@ -433,9 +433,9 @@ describe("usage", () => {
 		unpricedTurns: 1,
 	};
 
-	it("says tokens and cost on its row, and input, output and cache once opened", async () => {
+	it("says tokens and an estimated cost on its row, and input, output and cache once opened", async () => {
 		const app = await show(contextOf([repo()], { usage }));
-		expect(text(app, "usage")).toBe("Usage100k · $3.42");
+		expect(text(app, "usage")).toBe("Usage100k · ≈ $3.42");
 		expect(row(app, "usage-parts")).toBeNull();
 		await press(row(app, "usage"));
 		const parts = [
@@ -451,13 +451,34 @@ describe("usage", () => {
 		]);
 	});
 
-	it("says a cost no agent reported is not priced, never zero", async () => {
+	it("leaves out a cost and a count the agent never reported", async () => {
 		const app = await show(
 			contextOf([repo()], {
-				usage: { ...usage, costs: [], unpricedTurns: 4 },
+				usage: {
+					...usage,
+					tokens: { ...usage.tokens, cacheRead: 0, cacheWrite: 0 },
+					costs: [],
+					unpricedTurns: 4,
+				},
 			}),
 		);
-		expect(text(app, "usage")).toBe("Usage100k · Not priced");
+		expect(text(app, "usage")).toBe("Usage100k");
+		await press(row(app, "usage"));
+		expect(
+			[...(row(app, "usage-parts")?.querySelectorAll("dt") ?? [])].map(
+				(dt) => dt.textContent,
+			),
+		).toEqual(["Input", "Output", "Turns"]);
+	});
+
+	it("says none was reported when turns ran and the agent sent nothing", async () => {
+		const none = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
+		const app = await show(
+			contextOf([repo()], {
+				usage: { ...usage, tokens: none, costs: [], unpricedTurns: 4 },
+			}),
+		);
+		expect(text(app, "usage")).toBe("No usage reported");
 	});
 });
 
