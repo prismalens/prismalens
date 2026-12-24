@@ -1955,6 +1955,9 @@ export function ThreadPage({ id }: { id: string }) {
 			: "ready";
 	// Open asks come from the ask record: one outlives the run that opened it (#1024).
 	const asks = openAsksOf(run.asks, openAsks);
+	// What typing declines. An ask one of PrismaLens's tools opened is only in the ask record.
+	const declinable =
+		asks[0]?.askId ?? openAsks.find((a) => a.kind === "permission")?.askId;
 	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet §2).
 	const forkable = !inv.scheduleId;
 	const forkFrom = (key: string) => {
@@ -2306,12 +2309,11 @@ ${about}`
 								return Promise.resolve("sent" as const);
 							}
 							// Typing while an ask waits declines it with your words as the reason (#1101 cat 8 item 4).
-							const waiting = asks[0];
-							if (waiting && env.text.trim() && !env.attachments.length)
+							if (declinable && env.text.trim() && !env.attachments.length)
 								return declineAsk
 									.mutateAsync({
 										id: inv.id,
-										askId: waiting.askId,
+										askId: declinable,
 										answer: {
 											kind: "permission",
 											decision: "deny",
@@ -2335,7 +2337,7 @@ ${about}`
 						}}
 						resuming={resume.isPending}
 						placeholder={
-							asks.length
+							declinable
 								? "Type to decline with feedback"
 								: run.isActive
 									? "Message the agent"
