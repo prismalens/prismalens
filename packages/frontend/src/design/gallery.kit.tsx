@@ -19,12 +19,6 @@ import { AgentMark } from "@/components/agent/AgentMark";
 import { PrismaLensMark } from "@/components/icons/prismalens-mark";
 import { messageCtx } from "@/components/investigation/message.actions";
 import { Aside, type AsideEntry } from "@/components/kit/Aside";
-import { DetailsCard, DetailsDock } from "@/components/kit/DetailsCard";
-import {
-	BOX_H,
-	DETAILS_LAYOUT,
-	detailsRows,
-} from "@/components/kit/details-registry";
 import { Help } from "@/components/kit/Help";
 import { ListCard, ListGrid } from "@/components/kit/ListCard";
 import { ContextMenu, Menu, type MenuEntry } from "@/components/kit/Menu";
@@ -39,16 +33,11 @@ import { TabPanel, Tabs } from "@/components/kit/Tabs";
 import { Text } from "@/components/kit/Text";
 import { type ToolCall, ToolGroup, ToolLine } from "@/components/kit/ToolLine";
 import { selectionCtx } from "@/components/thread/composer/quote-target";
-import { DetailsActions } from "@/components/thread/panel/DetailsActions";
-import { DetailsStarted } from "@/components/thread/panel/DetailsStarted";
-import type { DetailsCtx } from "@/components/thread/panel/details.actions";
-import type { GitAction } from "@/components/thread/panel/git-action";
 import { Button } from "@/components/ui/button";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
 
 const noop = () => undefined;
-const THREAD_BOX = DETAILS_LAYOUT.thread;
 
 /** One shot target: the design matrix screenshots each `data-kit-state` box. */
 function Stage({
@@ -512,288 +501,6 @@ function Pickers() {
 	);
 }
 
-const detailsCtx = (
-	primary: GitAction | null,
-	host: DetailsCtx["host"] = "github",
-	also: { running?: boolean; notOwner?: boolean; commit?: boolean } = {},
-): DetailsCtx => ({
-	branch: "fix/orders-index",
-	host,
-	pr: { number: 412, repo: "shop/orders" },
-	ask: noop,
-	openPr: noop,
-	openFolder: noop,
-	openTerminal: noop,
-	facts: {
-		is: {
-			...(primary ? { [primary]: true } : {}),
-			folder: true,
-			terminal: true,
-			...also,
-		},
-	},
-});
-
-const MIN = 60_000;
-const STARTED = (
-	[
-		["Check the orders index", "failed", "codex", 0],
-		["Bisect the deploy", "running", "claude-code", 2],
-		["Read the pool settings", "queued", "claude-code", 0],
-		["Draft the rollback", "running", "claude-code", 0],
-		["Read the migration", "answered", "opencode", 0],
-		["Scan recent alerts", "stopped", "claude-code", 0],
-	] as const
-).map(([title, state, harness, unread], i) => ({
-	id: `c${i + 1}`,
-	title,
-	link: `/threads/c${i + 1}`,
-	state,
-	harness,
-	unread,
-}));
-const SUBAGENTS = [
-	{
-		sessionId: "s1",
-		parentSessionId: null,
-		title: "Read the pool settings",
-		state: "failed" as const,
-		startedAt: "2026-11-05T11:00:00Z",
-		endedAt: "2026-11-05T11:02:10Z",
-	},
-	{
-		sessionId: "s2",
-		parentSessionId: null,
-		title: "Scan the slow log",
-		state: "completed" as const,
-		startedAt: "2026-11-05T11:01:00Z",
-		endedAt: "2026-11-05T11:05:42Z",
-	},
-];
-const THREAD_ROWS = detailsRows({
-	kind: "thread",
-	machine: "DESKTOP-B5 · Windows",
-	place: { name: "acme/orders", path: "C:workorders.plwt-412" },
-	branch: "fix/orders-index",
-	sync: { ahead: 2, behind: 1 },
-	changes: { added: 49, removed: 4 },
-	pr: {
-		number: 412,
-		word: "Failing",
-		tone: "failing",
-		checks: "7/9",
-		title: "Fix the slow orders query",
-		branches: { head: "pl/orders-index", base: "main" },
-		review: { state: "changes_requested", word: "Changes requested" },
-		merge: { state: "conflicts", word: "Merge conflict" },
-	},
-	actions: <DetailsActions ctx={detailsCtx("fixChecks")} primary="fixChecks" />,
-	startedBy: { title: "Checkout 502s after deploy", via: "agent" },
-	started: STARTED.length,
-	running: 2,
-	watching: "Watching checks",
-	schedule: "Every weekday 09:00",
-	open: { diff: noop, pr: noop, startedBy: noop },
-});
-/** A fresh thread: every slot quiet, the box the same size. */
-const QUIET_ROWS = detailsRows({
-	kind: "thread",
-	machine: "DESKTOP-B5 · Windows",
-	place: { name: "scratch" },
-});
-const FAKE_TRANSCRIPT = (
-	<div className="flex flex-col gap-3 px-2 pt-2 text-body text-text-1">
-		<p>The orders list query lost its index in the last migration.</p>
-		<p className="text-text-2">
-			I restored it and opened #412; unit tests fail on one timing assertion.
-		</p>
-	</div>
-);
-
-function Details() {
-	return (
-		<div className="flex flex-col gap-6">
-			<div className="grid gap-6 md:grid-cols-3">
-				<Stage
-					id="details-full"
-					caption="Chat thread, full"
-					className="w-full min-w-0 max-w-[280px]"
-				>
-					<Surface id="thread.details" ctx={detailsCtx("fixChecks")}>
-						<div>
-							<DetailsCard
-								rows={THREAD_ROWS}
-								layout={THREAD_BOX}
-								height={BOX_H}
-							/>
-						</div>
-					</Surface>
-				</Stage>
-				<Stage
-					id="details-quiet"
-					caption="Fresh thread: quiet slots, same size"
-					className="w-full min-w-0 max-w-[280px]"
-				>
-					<DetailsCard rows={QUIET_ROWS} layout={THREAD_BOX} height={BOX_H} />
-				</Stage>
-				<Stage
-					id="details-compact"
-					caption="Compact, outside the box"
-					className="w-full min-w-0 max-w-[280px]"
-				>
-					<DetailsCard rows={THREAD_ROWS} density="compact" />
-				</Stage>
-			</div>
-			<div
-				className="grid gap-6 md:grid-cols-3"
-				data-kit-state="details-actions"
-			>
-				{(
-					[
-						{
-							id: "details-actions-push",
-							title: "Primary: push",
-							a: "push",
-							host: "github",
-						},
-						{
-							id: "details-actions-createPr",
-							title: "Primary: createPr",
-							a: "createPr",
-							host: "gitlab",
-						},
-						{
-							id: "details-actions-fixChecks",
-							title: "Primary: fixChecks",
-							a: "fixChecks",
-							host: "github",
-						},
-						{
-							id: "details-actions-resolveConflicts",
-							title: "Primary: resolveConflicts",
-							a: "resolveConflicts",
-							host: "github",
-						},
-						{
-							id: "details-actions-markReady",
-							title: "Primary: markReady",
-							a: "markReady",
-							host: "github",
-						},
-						{
-							id: "details-actions-viewPr",
-							title: "Primary: viewPr",
-							a: "viewPr",
-							host: "gitlab",
-						},
-						{
-							id: "details-actions-update",
-							title: "Primary: update",
-							a: "update",
-							host: "github",
-						},
-						{
-							id: "details-actions-compare",
-							title: "Primary: compare",
-							a: "compare",
-							host: "github",
-						},
-						{
-							id: "details-actions-publish",
-							title: "Primary: publish",
-							a: "publish",
-							host: "github",
-						},
-						{
-							id: "details-actions-commit",
-							title: "Primary: commit",
-							a: "commit",
-							host: "github",
-						},
-						{
-							id: "details-actions-createBranch",
-							title: "Primary: createBranch",
-							a: "createBranch",
-							host: "github",
-						},
-						{
-							id: "details-actions-restoreBranch",
-							title: "Primary: restoreBranch",
-							a: "restoreBranch",
-							host: "github",
-						},
-						{
-							id: "details-actions-reread",
-							title: "Primary: reread",
-							a: "reread",
-							host: "github",
-						},
-					] as const
-				).map(({ id, title, a, host }) => (
-					<Stage
-						key={id}
-						id={id}
-						caption={title}
-						className="w-full min-w-0 max-w-[280px]"
-					>
-						<DetailsActions ctx={detailsCtx(a, host)} primary={a} />
-					</Stage>
-				))}
-				<Stage
-					id="details-actions-running"
-					caption="Push while a turn runs: inert, its hint says why"
-					className="w-full min-w-0 max-w-[280px]"
-				>
-					<DetailsActions
-						ctx={detailsCtx("push", "github", { running: true, commit: true })}
-						primary="push"
-					/>
-				</Stage>
-				<Stage
-					id="details-actions-not-owner"
-					caption="Another device: the owner's default, locked, under the chevron"
-					className="w-full min-w-0 max-w-[280px]"
-				>
-					<DetailsActions
-						ctx={detailsCtx("push", "github", { notOwner: true, commit: true })}
-						primary="push"
-					/>
-				</Stage>
-			</div>
-			<Stage
-				id="details-started"
-				caption="Started: failed first, then running, finished folded"
-				className="w-full min-w-0 max-w-[280px]"
-			>
-				<DetailsStarted
-					started={STARTED}
-					subagents={SUBAGENTS}
-					harness="claude-code"
-					onOpenSubagent={noop}
-				/>
-			</Stage>
-			<Stage
-				id="details-docked"
-				caption="Docked beside a 900 px area"
-				className="h-[300px] w-[900px] max-w-full overflow-hidden rounded-pool bg-canvas"
-			>
-				<DetailsDock rows={THREAD_ROWS} layout={THREAD_BOX} height={BOX_H}>
-					{FAKE_TRANSCRIPT}
-				</DetailsDock>
-			</Stage>
-			<Stage
-				id="details-narrow"
-				caption="A narrow area: the card is a button"
-				className="h-[160px] w-[520px] max-w-full overflow-hidden rounded-pool bg-canvas"
-			>
-				<DetailsDock rows={THREAD_ROWS} layout={THREAD_BOX} height={BOX_H}>
-					{FAKE_TRANSCRIPT}
-				</DetailsDock>
-			</Stage>
-		</div>
-	);
-}
-
 const CALLS: ToolCall[] = [
 	{
 		id: "r1",
@@ -1169,7 +876,6 @@ export const kitGallery: GallerySection[] = [
 		title: "Kit: composer pickers",
 		render: () => <Pickers />,
 	},
-	{ id: "kit-details", title: "Kit: details card", render: () => <Details /> },
 	{ id: "kit-tools", title: "Kit: tool lines", render: () => <Tools /> },
 	{ id: "kit-rail", title: "Kit: rail", render: () => <RailDemo /> },
 	{ id: "kit-tabs", title: "Kit: tabs", render: () => <TabsDemo /> },

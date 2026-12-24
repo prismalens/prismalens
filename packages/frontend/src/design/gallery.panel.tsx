@@ -9,12 +9,6 @@ import {
 	type ThreadContext,
 	type ThreadLinks,
 } from "@prismalens/contracts";
-import { DetailsCard } from "@/components/kit/DetailsCard";
-import {
-	BOX_H,
-	DETAILS_LAYOUT,
-	detailsRows,
-} from "@/components/kit/details-registry";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import type { RunStep } from "@/components/run/run-steps";
 import { Loading, Problem } from "@/components/shared/State";
@@ -22,10 +16,7 @@ import type {
 	DiffFileCtx,
 	DiffLineCtx,
 } from "@/components/thread/diff/diff.actions";
-import {
-	DetailsActions,
-	DetailsFolder,
-} from "@/components/thread/panel/DetailsActions";
+import { DetailsFolder } from "@/components/thread/panel/DetailsActions";
 import type {
 	DetailsCtx,
 	EditorChoice,
@@ -344,22 +335,6 @@ const openWithCtx = (
 		},
 	},
 });
-const detachedRows = (pushable: boolean) => {
-	const ctx = openWithCtx(true, {
-		name: "prismalens/acme-shop-1f2e",
-		pushable,
-	});
-	return detailsRows({
-		kind: "thread",
-		machine: "build-box · Linux",
-		place: { name: "acme/shop", path: "/work/pl-1f2e/repo" },
-		detached: "9f3c2ab",
-		changes: { added: 12, removed: 3 },
-		folder: <DetailsFolder ctx={ctx} />,
-		actions: <DetailsActions ctx={ctx} primary="branchAndPush" />,
-	});
-};
-
 /** UI 2's states in the gallery (#1024). Only UI 2 edits this file. */
 const noopFile = () => {};
 /** A file that can revert, for the diff-file menu state. */
@@ -867,25 +842,6 @@ export const panelGallery: GallerySection[] = [
 							<SurfaceMore id="thread.details" ctx={openWithCtx(owner)} />
 						</div>
 					</Surface>
-				))}
-			</div>
-		),
-	},
-	{
-		id: "details-detached",
-		title:
-			"A detached worktree: its tip, and a branch to make (pushable, then not)",
-		render: () => (
-			<div className="grid gap-4 md:grid-cols-2">
-				{[true, false].map((pushable) => (
-					// Wide enough that "Open with" never folds: at 280 px Linux fonts fold it and Windows' don't.
-					<div key={String(pushable)} className="w-full max-w-[360px]">
-						<DetailsCard
-							rows={detachedRows(pushable)}
-							layout={DETAILS_LAYOUT.thread}
-							height={BOX_H}
-						/>
-					</div>
 				))}
 			</div>
 		),

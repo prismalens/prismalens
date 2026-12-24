@@ -62,6 +62,10 @@ export const THREAD_SECTIONS = [
 ] as const;
 export type ThreadSection = (typeof THREAD_SECTIONS)[number];
 
+/** Where in the details box an address lands: `?box=scheduled`. */
+export const BOX_SECTIONS = ["workspace", "scheduled", "machine"] as const;
+export type BoxSection = (typeof BOX_SECTIONS)[number];
+
 /**
  * `?panel=<tab>&section=<id>&path=&line=&scope=&turn=&view=&split=`: the panel's state on
  * every thread route. `path=<repo>:<path>&line=N` is the stable "file at line" address; `split`
@@ -79,6 +83,8 @@ export interface PanelSearch {
 	split?: PanelId;
 	/** Open find with this query: a palette hit lands with find at it (#1101 cat 13). */
 	find?: string;
+	/** The details box, which the page opens and then drops from the address. */
+	box?: BoxSection;
 }
 
 export function panelSearchOf(search: Record<string, unknown>): PanelSearch {
@@ -87,6 +93,7 @@ export function panelSearchOf(search: Record<string, unknown>): PanelSearch {
 	const turn = search.turn === undefined ? Number.NaN : Number(search.turn);
 	const scope = DIFF_SCOPES.find((s) => s === search.scope);
 	const split = PANEL_IDS.find((p) => p === search.split);
+	const box = BOX_SECTIONS.find((b) => b === search.box);
 	return {
 		...(panel ? { panel } : {}),
 		...(typeof search.section === "string" && search.section
@@ -104,6 +111,7 @@ export function panelSearchOf(search: Record<string, unknown>): PanelSearch {
 			? { view: search.view }
 			: {}),
 		...(split && split !== panel ? { split } : {}),
+		...(box ? { box } : {}),
 		...(typeof search.find === "string" && search.find
 			? { find: search.find.slice(0, 200) }
 			: {}),

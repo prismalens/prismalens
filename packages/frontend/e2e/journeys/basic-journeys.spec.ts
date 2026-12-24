@@ -511,20 +511,10 @@ for (const agentId of HARNESS_IDS) {
 					});
 				}
 
-				await test.step("The open right panel shows the local folder action in Workspace", async () => {
-					await page.getByTestId("panel-toggle").click();
-					const panel = page.getByTestId("thread-panel");
+				await test.step("The details box offers the local folder action", async () => {
 					await expect(
-						panel.getByTestId("panel-section-machine"),
+						page.getByTestId("details-dock").getByTestId("details-open-with"),
 					).toBeVisible();
-					await expect(
-						panel
-							.getByTestId("panel-section-workspace")
-							.getByTestId("details-open-with"),
-					).toBeVisible();
-					await panel
-						.getByRole("button", { name: "Close the panel", exact: true })
-						.click();
 				});
 
 				await test.step("Open the folder through the docked details action", async () => {

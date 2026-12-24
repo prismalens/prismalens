@@ -14,6 +14,7 @@ import { RunInTerminal } from "@/components/terminal/RunInTerminal";
 import { Button } from "@/components/ui/button";
 import { useEditProjectScript } from "@/lib/api/hooks/use-project-scripts";
 import { lazyPart } from "@/lib/lazy";
+import { recurrenceLine } from "@/lib/recurrence";
 import { PanelSection } from "./ThreadSections";
 
 type Of<K extends ThreadContext["kind"]> = Extract<ThreadContext, { kind: K }>;
@@ -24,19 +25,6 @@ const when = new Intl.DateTimeFormat(undefined, {
 	hour: "numeric",
 	minute: "2-digit",
 });
-
-/** A schedule's recurrence in one line. */
-export function recurrenceLine(
-	r: Of<"schedule">["schedule"]["recurrence"],
-): string {
-	if (!r) return "Runs only when started";
-	if (r.type === "cron") return `${r.expr} (${r.timezone})`;
-	const m = r.everyMinutes;
-	if (m % 1440 === 0)
-		return m === 1440 ? "Every day" : `Every ${m / 1440} days`;
-	if (m % 60 === 0) return m === 60 ? "Every hour" : `Every ${m / 60} hours`;
-	return `Every ${m} minutes`;
-}
 
 const RUN_WORD: Record<string, string> = {
 	running: "Running",

@@ -6,7 +6,8 @@ import type { ThreadContext } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { KindTab, recurrenceLine } from "./KindTab";
+import { recurrenceLine } from "@/lib/recurrence";
+import { KindTab } from "./KindTab";
 
 const { removeSpy } = vi.hoisted(() => ({ removeSpy: vi.fn() }));
 

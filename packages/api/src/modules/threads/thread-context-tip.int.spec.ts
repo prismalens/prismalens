@@ -152,8 +152,8 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 		expect(branchNoGit).toBeNull();
 	});
 
-	it("integrates tip, detached, pushable, and suggestedBranch into ThreadContext workspace", async () => {
-		const headCommit = git(mainRepo, ["rev-parse", "HEAD"]);
+	/** The context of a thread working in `dir`, stored as cut from `head` on `branch`. */
+	const contextIn = async (dir: string, head: string, branch: string) => {
 		const prisma = {
 			investigation: {
 				findUnique: vi.fn(async () => ({
@@ -167,17 +167,17 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 					agentPlan: null,
 					workspace: JSON.stringify({
 						layout: "single",
-						cwd: linkedWorktree,
+						cwd: dir,
 						repos: [
 							{
 								name: "repo",
-								dir: linkedWorktree,
+								dir,
 								sourceKind: "url",
 								url: "https://github.com/prismalens/prismalens.git",
 								subPath: null,
 								connectionId: null,
-								head: headCommit,
-								branch: "HEAD",
+								head,
+								branch,
 								services: [],
 							},
 						],
@@ -201,12 +201,16 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 			ownPrIds: vi.fn(async () => []),
 		};
 		const workspaces = {
-			listForRun: vi.fn(async () => [{ dir: linkedWorktree }]),
+			listForRun: vi.fn(async () => [{ dir }]),
 		};
 
 		const svc = new ThreadContextService(prisma as never, pullRequests as never, workspaces as never);
-		const rawCtx = await svc.context(RUN_A, true);
-		const ctx = ThreadContextSchema.parse(rawCtx);
+		return ThreadContextSchema.parse(await svc.context(RUN_A, true));
+	};
+
+	it("integrates tip, detached, pushable, and suggestedBranch into ThreadContext workspace", async () => {
+		const headCommit = git(mainRepo, ["rev-parse", "HEAD"]);
+		const ctx = await contextIn(linkedWorktree, headCommit, "HEAD");
 
 		expect(ctx.machine.isOwner).toBe(true);
 		expect(ctx.machine.isHost).toBe(true);
@@ -214,5 +218,18 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 		expect(ctx.workspace?.repos[0].tip).toBe(headCommit);
 		expect(ctx.workspace?.repos[0].detached).toBe(true);
 		expect(ctx.workspace?.repos[0].pushable).toBe(true);
+		expect(ctx.workspace?.repos[0].missing).toBeUndefined();
+	});
+
+	it("says a worktree whose folder was removed is missing, and keeps its branch name", async () => {
+		const gone = join(tempBase, "removed-worktree");
+		const ctx = await contextIn(gone, "0123456", "fix/orders");
+		expect(ctx.workspace?.repos[0]).toMatchObject({
+			name: "repo",
+			branch: "fix/orders",
+			missing: true,
+			additions: null,
+			deletions: null,
+		});
 	});
 });

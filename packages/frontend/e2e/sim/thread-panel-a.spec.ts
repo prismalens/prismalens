@@ -1001,20 +1001,22 @@ test.describe
 			await shot(page, "a24-subagent-pane");
 		});
 
-		test("A25 the box has one Started row that opens the section", async ({
+		test("A25 the box folds the threads started here behind one row, and lists its sub-agents apart", async ({
 			page,
 		}) => {
 			const l = await links();
-			const n = l.started.length + (l.subagents?.length ?? 0);
-			const r =
-				(l.subagents?.filter((s) => s.state === "running").length ?? 0) +
-				l.started.filter((s) => s.state === "running").length;
+			const n = l.started.length;
+			const failed = l.started.filter((s) => s.state === "failed").length;
+			const r = l.started.filter((s) => s.state === "running").length;
 			await page.goto(`/threads/${thread}`);
-			const row = page.getByTestId("details-row-started");
-			await expect(row).toContainText(r ? `${n} · ${r} running` : `${n}`);
-			await expect(page.getByTestId("details-row-subagents")).toHaveCount(0);
+			const box = page.getByTestId("details-card");
+			const row = box.getByTestId("details-started");
+			await expect(row).toContainText(
+				failed ? `${n} · ${failed} failed` : r ? `${n} · ${r} running` : `${n}`,
+			);
+			await expect(box.getByTestId("details-subagents")).toHaveCount(1);
 			await shot(page, "a25-box-started");
 			await row.click();
-			await expect(page.getByTestId("started-section")).toBeVisible();
+			await expect(box.getByTestId("started-row").first()).toBeVisible();
 		});
 	});

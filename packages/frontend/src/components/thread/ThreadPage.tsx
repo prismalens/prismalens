@@ -21,15 +21,8 @@ import {
 	useNavigate,
 	useSearch,
 } from "@tanstack/react-router";
+import { ChevronLeft, PanelRight, Plus, TriangleAlert } from "lucide-react";
 import {
-	ChevronLeft,
-	FileDiff,
-	PanelRight,
-	Plus,
-	TriangleAlert,
-} from "lucide-react";
-import {
-	type ReactElement,
 	type ReactNode,
 	startTransition,
 	useCallback,
@@ -64,15 +57,9 @@ import {
 	type TranscriptWindow,
 } from "@/components/investigation/WindowedTranscript";
 import { BlockThread } from "@/components/kit/blocks";
-import { DetailsCard, DetailsDock } from "@/components/kit/DetailsCard";
+import { DetailsDock } from "@/components/kit/DetailsDock";
 import { dockFor } from "@/components/kit/details";
-import {
-	BOX_H,
-	DETAILS_LAYOUT,
-	detailsRows,
-} from "@/components/kit/details-registry";
 import { fact } from "@/components/kit/fact";
-import { KitPopover } from "@/components/kit/Popover";
 import {
 	Status,
 	type StatusKind,
@@ -163,6 +150,9 @@ import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
 import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
 import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
 import { BrowserMark } from "./BrowserMark";
+import { BoxStandIn } from "./box/BoxStandIn";
+import type { DetailsBoxProps } from "./box/DetailsBox";
+import { DetailsButton } from "./box/DetailsButton";
 import type { ComposerState } from "./Composer";
 import { ComposerStandIn } from "./ComposerStandIn";
 import { decidedForYou } from "./composer/decided";
@@ -172,6 +162,7 @@ import type { FindView } from "./find/find-highlight";
 import { GitStateChip, GitStateStrip } from "./git/GitStateChip";
 import type { GitStateCtx } from "./git/git-state.actions";
 import { useGitAction } from "./git/use-git-action";
+import { useOpenBox } from "./open-box";
 import { notOpenedLine, openingLine } from "./opening";
 import { ParentLink } from "./ParentLink";
 import { PanelStack } from "./panel/PanelStack";
@@ -191,7 +182,6 @@ import {
 	shownTab,
 } from "./panel/panel-model";
 import { openBeside } from "./panel/thread-browser";
-import { detailsOf } from "./panel/thread-details";
 import { useDetailsCard } from "./panel/use-details-card";
 import { useThreadPanes } from "./panel/use-thread-panes";
 import { SendTurn } from "./send-turn";
@@ -202,7 +192,7 @@ import {
 	signInOf,
 } from "./session/StopDocks";
 import { usePageSlots } from "./slots";
-import { headerPr, PrSurface, ThreadPrChip } from "./ThreadPrChip";
+import { headerPr, ThreadPrChip } from "./ThreadPrChip";
 import { itemFromHash, threadLanding, wasOpenedBySend } from "./thread-landing";
 import { useRewind } from "./use-rewind";
 import { useSentSwitch } from "./use-sent-switch";
@@ -250,6 +240,10 @@ const Composer = lazyPart(
 			chipRow={!!(p.top || p.branch)}
 		/>
 	),
+);
+const DetailsBox = lazyPart(
+	() => import("./box/DetailsBox").then((m) => m.DetailsBox),
+	(p) => <BoxStandIn className={p.className} />,
 );
 const FollowButton = lazyPart(
 	() =>
@@ -1318,61 +1312,52 @@ export function ThreadPage({ id }: { id: string }) {
 			}),
 		openTerminal: () => panes.open("terminal"),
 	});
-	const detailRows = context.data
-		? detailsRows(
-				detailsOf({
-					context: context.data,
-					links: startLinks.data,
-					// Git trouble's step is the composer's strip; the box never says it twice.
-					actions: context.data.git ? undefined : card.actions,
-					folder: card.folder,
-					project: repo.data?.fullName ?? null,
-					source: workspace?.repos[0]?.url ?? null,
-					open: {
-						diff: workspace ? () => openPanel({ panel: "changes" }) : undefined,
-						// The PR row lands on that PR's checks, as the header chip does (#1101 category 15).
-						pr: () => {
-							const own = headerPr(context.data?.pullRequests ?? []);
-							openPanel({
-								panel: "thread",
-								section: own ? `pull-requests:${own.id}` : "pull-requests",
-							});
-						},
-						startedBy: startLinks.data?.startedBy
-							? () => {
-									const by = startLinks.data?.startedBy;
-									if (by)
-										void navigate({
-											to: "/threads/$id",
-											params: { id: by.id },
-										});
-								}
-							: undefined,
-						kind: () => openPanel({ panel: "kind" }),
-						started: () => openPanel({ panel: "thread", section: "threads" }),
-					},
-				}),
-			)
-		: null;
-	const boxLayout = DETAILS_LAYOUT.thread;
-	// The pane hides the docked box, so the Details tab carries its folder row and opener.
-	const placeRows = detailRows?.filter(
-		(r) => (r.id === "place" || r.id === "actions") && !r.quiet,
-	);
-	const panelPlace = placeRows?.length
-		? card.wrap(<DetailsCard rows={placeRows} />)
-		: undefined;
-	const counted = (context.data?.workspace?.repos ?? []).filter(
-		(r) => r.additions !== null && r.deletions !== null,
-	);
-	const phoneTotals = counted.length
-		? {
-				added: counted.reduce((n, r) => n + (r.additions ?? 0), 0),
-				removed: counted.reduce((n, r) => n + (r.deletions ?? 0), 0),
-			}
-		: null;
 	// The box holds the PR on wide screens; the header carries it when the box gives way.
-	const boxShown = !phone && !panelOpen && wide;
+	const boxShown = !phone && wide;
+	const box = useOpenBox({
+		asked: search.box,
+		docked: boxShown,
+		onLanded: () =>
+			void navigate({
+				to: ".",
+				search: (s: Record<string, unknown>) => ({ ...s, box: undefined }),
+				replace: true,
+			}),
+	});
+	const autoAt = inv?.harness
+		? HARNESS_REGISTRY[inv.harness as HarnessId]?.autoCompactPercent
+		: null;
+	// One short exchange has nothing to summarize; the meter waits for a second message.
+	// A long first turn near the window counts too: the next send may need room.
+	const meterShown =
+		!!inv?.usage &&
+		(recallable.length > 1 ||
+			!!win?.hasBefore ||
+			(!!inv.usage.size && inv.usage.used * 2 >= inv.usage.size));
+	const boxProps: DetailsBoxProps = {
+		threadId: id,
+		live: run.isActive,
+		context: context.data,
+		failed: context.isError,
+		onRetry: () => void context.refetch(),
+		card,
+		project: repo.data?.fullName ?? null,
+		source: workspace?.repos[0]?.url ?? null,
+		agent: inv?.harness,
+		harness: inv?.harness ? boxHarness : undefined,
+		usage: inv?.usage,
+		autoAt,
+		meter: meterShown,
+		session: inv?.session,
+		access: knownAccessLevel(inv?.accessLevel),
+		toolConnections: win?.state?.toolConnections,
+		...(workspace ? { onOpenDiff: () => openPanel({ panel: "changes" }) } : {}),
+		onOpenPr: (prId) =>
+			openPanel({ panel: "thread", section: `pull-requests:${prId}` }),
+		onOpenSubagent: openSubagent,
+		onOpenSubagents: () => openPanel({ panel: "thread", section: "threads" }),
+		onDrawn: box.onDrawn,
+	};
 	// The tab row's `+`: add a tab of the chosen type; All panes says why the rest can't open here.
 	useAppCommand("paneAll", () =>
 		openPanel({
@@ -1529,7 +1514,6 @@ export function ThreadPage({ id }: { id: string }) {
 				access={knownAccessLevel(inv?.accessLevel)}
 				toolConnections={win?.state?.toolConnections}
 				section={search.section}
-				place={panelPlace}
 				onOpenPr={(prId) =>
 					openPanel({ panel: "thread", section: `pull-requests:${prId}` })
 				}
@@ -1578,23 +1562,6 @@ export function ThreadPage({ id }: { id: string }) {
 	}, [gitWorkspace, queryClient, id]);
 	const openPrPanel = (prId: string) =>
 		openPanel({ panel: "thread", section: `pull-requests:${prId}` });
-	const cardRows = detailRows?.map((r) =>
-		r.id === "pr" && chipPr
-			? {
-					...r,
-					wrap: (row: ReactElement) => (
-						<PrSurface
-							pr={chipPr}
-							onOpen={openPrPanel}
-							onRefresh={() => void context.refetch()}
-							own={context.data?.ownPrIds?.includes(chipPr.id)}
-						>
-							{row}
-						</PrSurface>
-					),
-				}
-			: r,
-	);
 	const prFocus = search.section?.startsWith("pull-requests:")
 		? search.section.slice("pull-requests:".length)
 		: undefined;
@@ -1862,37 +1829,15 @@ export function ThreadPage({ id }: { id: string }) {
 			{!phone && inv && (
 				<FollowButton threadId={inv.id} running={run.isActive} />
 			)}
-			{phone && detailRows && (
-				// The box's facts ride the phone header: the change totals, the whole box on a tap (#1101 cat 21).
-				<KitPopover
-					family="picker"
-					align="end"
-					label="Details"
-					hint="Details"
-					trigger={
-						<button
-							type="button"
-							aria-label="Details"
-							className="flex min-h-11 shrink-0 items-center gap-1 rounded-control px-1.5 font-mono text-mono text-text-2 tabular-nums data-[state=open]:bg-surface-3"
-							data-testid="phone-facts"
-						>
-							<FileDiff className="size-4 text-text-3" aria-hidden />
-							{phoneTotals ? (
-								<span>
-									<span className="text-ok">+{phoneTotals.added}</span>{" "}
-									<span className="text-danger">−{phoneTotals.removed}</span>
-								</span>
-							) : null}
-						</button>
-					}
+			{!boxShown && inv && (
+				<DetailsButton
+					box={boxProps}
+					phone={phone}
+					open={box.open}
+					onOpenChange={box.setOpen}
 				>
-					<DetailsCard
-						rows={cardRows ?? []}
-						layout={boxLayout}
-						fit
-						className="bg-transparent p-0"
-					/>
-				</KitPopover>
+					<DetailsBox {...boxProps} />
+				</DetailsButton>
 			)}
 			{/* One ⋯ at every width; a phone also folds the header's own controls into it. */}
 			{inv && (
@@ -2438,19 +2383,11 @@ ${about}`
 						footer={slots.composerFooter}
 						usageRing
 						context={
-							// One short exchange has nothing to summarize; the control waits for a second message.
-							// A long first turn near the window counts too: the next send may need room.
-							inv.usage &&
-							(recallable.length > 1 ||
-								win?.hasBefore ||
-								(!!inv.usage.size && inv.usage.used * 2 >= inv.usage.size))
+							meterShown && inv.usage
 								? {
 										used: inv.usage.used,
 										size: inv.usage.size,
-										autoAt: inv.harness
-											? HARNESS_REGISTRY[inv.harness as HarnessId]
-													?.autoCompactPercent
-											: null,
+										autoAt,
 										canCompact: !!inv.session?.compactCommand,
 										canFresh: !run.isActive,
 									}
@@ -2501,12 +2438,13 @@ ${about}`
 						<div ref={areaRef} className="flex min-h-0 flex-1 flex-col">
 							{/* Always the dock, so opening a pane never remounts the transcript and composer (#1130). */}
 							<DetailsDock
-								off={phone || panelOpen}
-								button={false}
-								rows={cardRows ?? null}
-								layout={boxLayout}
-								height={BOX_H}
-								wrapCard={card.wrap}
+								docked={boxShown}
+								card={
+									<DetailsBox
+										{...boxProps}
+										className="max-h-full rounded-pool bg-surface-1"
+									/>
+								}
 								className="pr-3"
 							>
 								{/* Under 54rem the centred lane leaves the turn marks no room, so it keeps them a gutter. */}

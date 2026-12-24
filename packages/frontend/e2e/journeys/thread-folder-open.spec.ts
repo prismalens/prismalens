@@ -62,12 +62,11 @@ test("the right panel's Details tab opens the thread's local folder in the syste
 		(route) => route.fulfill({ json: { opened: true, editor: "system" } }),
 	);
 	await visit(page, `/threads/${investigationId}`);
-	await page.getByTestId("panel-toggle").click();
-	const place = page.getByTestId("panel-right").getByTestId("details-place");
-	await expect(place.getByTestId("details-place-name")).toHaveText(
+	const box = page.getByTestId("details-dock");
+	await expect(box.getByTestId("details-place-name")).toHaveText(
 		project.fullName,
 	);
-	await place.getByTestId("details-open-with").click();
+	await box.getByTestId("details-open-with").click();
 	const sent = page.waitForRequest(
 		(r) => new URL(r.url()).pathname === endpoint,
 	);

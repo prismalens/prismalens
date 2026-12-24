@@ -62,7 +62,8 @@ export const loadCronWords = () =>
 	import("cronstrue").then((m) => {
 		cronstrue = m.default;
 	});
-function cronWords(schedule: string): string {
+/** A cron expression in words, once `loadCronWords` has landed. */
+export function cronWords(schedule: string): string {
 	if (!cronstrue) void loadCronWords();
 	try {
 		if (cronstrue)

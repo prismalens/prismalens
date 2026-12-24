@@ -17,6 +17,7 @@ import { StateWord } from "@/components/shared/StateWord";
 import { appGallery } from "@/design/gallery.app";
 import { attentionGallery } from "@/design/gallery.attention";
 import { blocksGallery } from "@/design/gallery.blocks";
+import { boxGallery } from "@/design/gallery.box";
 import { composerGallery } from "@/design/gallery.composer";
 import { importGallery } from "@/design/gallery.import";
 import { kitGallery } from "@/design/gallery.kit";
@@ -45,6 +46,7 @@ export const Route = createFileRoute("/_design")({
 /** Each lane adds its states to its own file, so lanes never edit this one (#1024). */
 const LANES = {
 	kit: kitGallery,
+	box: boxGallery,
 	blocks: blocksGallery,
 	composer: composerGallery,
 	panel: panelGallery,

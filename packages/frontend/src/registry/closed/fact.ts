@@ -107,18 +107,15 @@ export const factPlaces = defineClosed(
 			title: "The thread page's top-right box",
 			match: '[data-testid="details-card"]',
 			facts: [
-				"agent",
-				"model",
 				"host",
 				"folder",
 				"branch",
 				"changes",
 				"pr",
-				"cause",
-				"next",
-				"startedBy",
 				"schedule",
 				"context",
+				"cost",
+				"usage",
 			],
 		},
 		"thread.panel": {
@@ -273,9 +270,27 @@ export const facts = defineClosed(
 			repeats: [{ places: ["sidebar.row", "strip"], why: ROW_MIRRORS_PAGE }],
 		},
 		next: { label: "Next step", home: "transcript" },
-		context: { label: "Context window", home: "composer" },
-		cost: { label: "Cost", home: "page" },
-		usage: { label: "Usage limit", home: "strip" },
+		context: {
+			label: "Context window",
+			home: "composer",
+			repeats: [
+				{
+					places: ["thread.box", "composer"],
+					why: "The meter warns where a message is written; the box holds the numbers and opens it.",
+				},
+			],
+		},
+		cost: { label: "Cost", home: "thread.box" },
+		usage: {
+			label: "Usage limit",
+			home: "strip",
+			repeats: [
+				{
+					places: ["thread.box", "strip"],
+					why: "The strip is the limit's action once it is reached; the box shows how much is left before.",
+				},
+			],
+		},
 		startedBy: { label: "Started by", home: "sidebar.row" },
 		schedule: { label: "Schedule", home: "thread.box" },
 		activity: { label: "Last activity", home: "sidebar.row" },

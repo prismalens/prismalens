@@ -3,7 +3,7 @@
 
 import { defineSurface } from "@/components/kit/actions";
 
-/** The details card: right-click and the palette list its one git action and its openers. */
+/** The details box's place, branch and changes: right-click and the palette list its Git steps and openers. */
 export const threadDetails = defineSurface({
 	id: "thread.details",
 	object: "details",
@@ -47,7 +47,7 @@ export const threadDetails = defineSurface({
 	states: {
 		default: "details-full",
 		phone: "details-full",
-		actions: "details-actions",
+		actions: "details-steps",
 		started: "details-started",
 	},
 	marks: [
@@ -61,7 +61,10 @@ export const threadDetails = defineSurface({
 	data: [
 		"threads.gitAction",
 		"threads.pullRequests",
+		"threads.cron",
 		"threadTree.links",
+		"threadTree.revokeAllowance",
+		"usage.limits",
 		"settings.editors.list",
 		"settings.threadContext.get",
 		"settings.threadContext.update",
@@ -74,12 +77,13 @@ export const threadDetails = defineSurface({
 		conditions: ["git.conflict", "git.force-push", "git.branch-deleted"],
 	},
 	why: {
-		line: "The details card shows what the thread is about, its branch and pull request, and offers the one next git step and the folder openers.",
+		line: "The details box shows where a thread works, its code and its agent, and each row offers the step that fits its state.",
 		issue: 1176,
 	},
 	tests: [
 		"src/components/thread/panel/DetailsActions.test.tsx",
-		"src/components/thread/panel/DetailsActions.git.test.tsx",
+		"src/components/thread/box/DetailsBox.test.tsx",
+		"src/components/thread/box/BoxGit.test.tsx",
 		"src/components/thread/panel/DetailsActions.openWith.test.tsx",
 		"src/components/thread/panel/DetailsStarted.test.tsx",
 		"src/components/thread/panel/use-details-card.test.tsx",

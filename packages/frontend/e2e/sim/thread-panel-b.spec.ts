@@ -332,7 +332,7 @@ test("B6: a commit on the detached worktree shows its tip and offers a branch th
 	);
 	const action = page.getByTestId("details-git-action").first();
 	await expect(action).toHaveAttribute("data-action", "branchAndPush");
-	await expect(action).toHaveText("Create branch and push");
+	await expect(action).toHaveText("Create branch");
 	await action.click();
 	const dialog = page.getByRole("dialog");
 	await expect(dialog.getByLabel("Branch name")).toHaveValue(branch);
@@ -340,20 +340,12 @@ test("B6: a commit on the detached worktree shows its tip and offers a branch th
 	// The action runs the shared operation; it no longer writes a prompt into the composer.
 	await expect(page.getByTestId("composer-input").first()).toHaveText("");
 	await shot(page, "06", "detached");
-	// The docked box gives the place name its whole width; the split folds to an icon first.
-	const place = page.getByTestId("details-place-name").first();
-	const fit = await place.evaluate((el) => {
-		const box = el.parentElement as HTMLElement;
-		return { scroll: box.scrollWidth, client: box.clientWidth };
-	});
-	expect(fit.scroll).toBeLessThanOrEqual(fit.client);
-	// This name needs the room, so the openers fold into one button naming the default.
-	await expect(page.getByTestId("details-open-with").first()).toHaveAttribute(
+	await expect(page.getByTestId("details-open-folder").first()).toHaveAttribute(
 		"aria-label",
-		/^Open with \(.+ by default\)$/,
+		/^Open in .+$/,
 	);
 	await page
-		.getByTestId("details-place")
+		.getByTestId("details-card")
 		.first()
 		.screenshot({ path: `${SHOTS}/b-06-docked-place.png` });
 });

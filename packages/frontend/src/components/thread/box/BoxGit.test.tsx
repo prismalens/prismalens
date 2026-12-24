@@ -7,12 +7,14 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import "./details.actions";
-import "./details.surface";
-import { useDetailsCard } from "./use-details-card";
+import type { DetailsCtx } from "../panel/details.actions";
+import "../panel/details.actions";
+import "../panel/details.surface";
+import { useDetailsCard } from "../panel/use-details-card";
+import { GitStep, MoreGit } from "./BoxGit";
 
 vi.mock("@/lib/api/orpc-client", () => ({ orpc: {} }));
-vi.mock("./GitDialog", () => ({
+vi.mock("../panel/GitDialog", () => ({
 	GitDialog: (p: { action: string }) => (
 		<div data-testid="dialog">{p.action}</div>
 	),
@@ -59,19 +61,21 @@ const contextOf = (w: Work) =>
 	}) as unknown as ThreadContext;
 
 function Card({ w, looked }: { w: Work; looked: boolean }) {
+	const { ctx, primary } = useDetailsCard({
+		threadId: "t1",
+		context: contextOf(w),
+		workspace: null,
+		pulls: { pullRequests: [], statusEnabled: looked },
+		terminal: false,
+		openPr: vi.fn(),
+		openTerminal: vi.fn(),
+	});
 	return (
 		<TooltipProvider>
-			{
-				useDetailsCard({
-					threadId: "t1",
-					context: contextOf(w),
-					workspace: null,
-					pulls: { pullRequests: [], statusEnabled: looked },
-					terminal: false,
-					openPr: vi.fn(),
-					openTerminal: vi.fn(),
-				}).actions
-			}
+			<GitStep row="branch" ctx={ctx} primary={primary} />
+			<GitStep row="changes" ctx={ctx} primary={primary} />
+			<GitStep row="pr" ctx={ctx} primary={primary} />
+			<MoreGit ctx={ctx} />
 		</TooltipProvider>
 	);
 }
@@ -88,6 +92,7 @@ async function show(w: Work, looked = true) {
 	return host;
 }
 
+/** The steps on offer, row by row; a dimmed word is not one. */
 const visible = (host: HTMLElement) =>
 	[
 		...host.querySelectorAll<HTMLElement>('[data-testid="details-git-action"]'),
@@ -95,15 +100,15 @@ const visible = (host: HTMLElement) =>
 const more = (host: HTMLElement) =>
 	host.querySelector<HTMLElement>('[aria-label="More Git actions"]');
 
-describe("details git actions", () => {
-	it("shows one primary Commit when the work is dirty", async () => {
+describe("the box's Git steps", () => {
+	it("offers Commit when the work is dirty, beside the pull request a pushed branch can open", async () => {
 		const host = await show({ dirty: true, ahead: 0, gitHost: "github" });
-		expect(visible(host)).toEqual(["commit:Commit"]);
+		expect(visible(host)).toEqual(["commit:Commit", "createPr:Create PR"]);
 	});
 
 	it("shows Push when the clean branch is ahead", async () => {
 		const host = await show({ dirty: false, ahead: 2, gitHost: "github" });
-		expect(visible(host)).toEqual(["push:Push"]);
+		expect(visible(host)).toEqual(["push:Push", "createPr:Create PR"]);
 	});
 
 	it.each(["github", "bitbucket"] as const)(
@@ -122,9 +127,17 @@ describe("details git actions", () => {
 		expect(visible(host)).toEqual(["publish:Publish"]);
 	});
 
-	it("keeps the other git actions in the More Git actions menu", async () => {
+	it("offers each row its own step at once: Push on the branch, Commit on the changes", async () => {
 		const host = await show({ dirty: true, ahead: 2, gitHost: "github" });
-		expect(visible(host)).toEqual(["commit:Commit"]);
+		expect(visible(host)).toEqual([
+			"push:Push",
+			"commit:Commit",
+			"createPr:Create PR",
+		]);
+	});
+
+	it("keeps every git action in the More Git actions menu", async () => {
+		const host = await show({ dirty: true, ahead: 2, gitHost: "github" });
 		expect(more(host)).not.toBeNull();
 		await act(async () => {
 			more(host)?.dispatchEvent(
@@ -136,9 +149,8 @@ describe("details git actions", () => {
 			(i) => i.textContent,
 		);
 		expect(items).toEqual(
-			expect.arrayContaining(["Push", "Create PR", "Create branch"]),
+			expect.arrayContaining(["Commit", "Push", "Create PR", "Create branch"]),
 		);
-		expect(items).not.toContain("Commit");
 	});
 });
 
@@ -167,4 +179,81 @@ describe("details git actions without a supported host", () => {
 			expect(await menuItems(host)).not.toContain("Create PR");
 		});
 	}
+});
+
+describe("a Git step pressed", () => {
+	const ctxOf = (over: Partial<DetailsCtx>): DetailsCtx => ({
+		branch: "fix/a",
+		host: "github",
+		pr: { number: 42, repo: "acme/repo" },
+		ask: vi.fn(),
+		openPr: vi.fn(),
+		openFolder: vi.fn(),
+		openTerminal: vi.fn(),
+		facts: {},
+		...over,
+	});
+	const draw = async (
+		row: "branch" | "changes" | "pr",
+		step: "push" | "createPr" | "commit" | "createBranch" | "fixChecks",
+		over: Partial<DetailsCtx> = {},
+	) => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		await act(async () => {
+			createRoot(host).render(
+				<TooltipProvider>
+					<GitStep
+						row={row}
+						ctx={ctxOf({
+							...over,
+							facts: { is: { [step]: true, ...over.facts?.is } },
+						})}
+						primary={step}
+					/>
+				</TooltipProvider>,
+			);
+		});
+		return host.querySelector("button") as HTMLButtonElement;
+	};
+
+	it.each([
+		["branch", "push", "Push"],
+		["pr", "createPr", "Create PR"],
+		["changes", "commit", "Commit"],
+	] as const)(
+		"on the %s row, %s opens its form and asks the agent nothing",
+		async (row, step, label) => {
+			const ask = vi.fn();
+			const gitDialog = vi.fn();
+			const button = await draw(row, step, { ask, gitDialog });
+			expect(button.textContent).toBe(label);
+			await act(async () => button.click());
+			expect(gitDialog.mock.calls).toEqual([[step]]);
+			expect(ask).not.toHaveBeenCalled();
+		},
+	);
+
+	it("Fix asks the agent to fix the pull request's checks", async () => {
+		const ask = vi.fn();
+		const button = await draw("pr", "fixChecks", { ask });
+		expect(button.textContent).toBe("Fix");
+		await act(async () => button.click());
+		expect(ask.mock.calls).toEqual([
+			[
+				"Checks fail on PR #42 (acme/repo). Find the cause, fix it on this branch and push.",
+			],
+		]);
+	});
+
+	it("does nothing while a turn runs, and stays readable to a screen reader", async () => {
+		const gitDialog = vi.fn();
+		const button = await draw("branch", "push", {
+			gitDialog,
+			facts: { is: { running: true } },
+		});
+		expect(button.getAttribute("aria-disabled")).toBe("true");
+		await act(async () => button.click());
+		expect(gitDialog).not.toHaveBeenCalled();
+	});
 });

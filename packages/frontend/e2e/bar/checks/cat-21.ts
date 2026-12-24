@@ -325,21 +325,30 @@ export default defineChecks([
 				}
 			}
 
-			// 2. Gives way to the open panel
+			const blocks = await dock2
+				.locator("[data-block]")
+				.evaluateAll((all) => all.map((b) => b.getAttribute("data-block")));
+			if (blocks.join() !== "workspace,code,agents")
+				fails.push(`the box's sections are ${blocks.join(", ") || "missing"}`);
+
+			// 2. Beside an open panel only while the conversation keeps its room
 			await open(`${sim.thread("huge.diff", 0)}?panel=thread`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 			await expect(page.getByTestId("thread-panel")).toBeVisible();
 
 			const dockOpen = page.getByTestId("details-dock");
 			if (await dockOpen.isVisible()) {
-				fails.push(
-					"details-dock is still visible when right panel is open (should give way)",
-				);
-			}
+				const room = await dockOpen.locator("> div").first().boundingBox();
+				if (!room || room.width < 560)
+					fails.push(
+						`the box leaves the conversation ${Math.round(room?.width ?? 0)} px beside an open panel`,
+					);
+			} else if (!(await page.getByTestId("details-button").isVisible()))
+				fails.push("with a panel open, neither the box nor its button shows");
 
 			return verdict(
 				fails,
-				`top-right details box docked at the same place and size (${Math.round(box1?.width ?? 0)}x${Math.round(box1?.height ?? 0)} at ${Math.round(box1?.x ?? 0)},${Math.round(box1?.y ?? 0)}) across two threads, giving way when right panel opens`,
+				`top-right details box docked at the same place and size (${Math.round(box1?.width ?? 0)}x${Math.round(box1?.height ?? 0)} at ${Math.round(box1?.x ?? 0)},${Math.round(box1?.y ?? 0)}) across two threads, and in reach with a panel open`,
 			);
 		},
 	},

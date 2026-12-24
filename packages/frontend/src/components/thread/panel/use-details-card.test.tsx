@@ -10,7 +10,6 @@ import type {
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DetailsCtx } from "./details.actions";
 import { useDetailsCard } from "./use-details-card";
 
 const h = vi.hoisted(() => ({ open: vi.fn(), toast: vi.fn() }));
@@ -19,27 +18,7 @@ vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: { runWorkspaces: { openInEditor: { call: h.open } } },
 }));
 vi.mock("@/hooks/use-toast", () => ({ toast: h.toast }));
-vi.mock("./DetailsActions", () => ({
-	DetailsActions: ({ ctx }: { ctx: DetailsCtx }) => (
-		<div>
-			<span data-testid="facts">
-				{Object.entries(ctx.facts.is ?? {})
-					.filter(([, on]) => on)
-					.map(([k]) => k)
-					.sort()
-					.join(",")}
-			</span>
-			<button
-				type="button"
-				data-testid="commit"
-				onClick={() => ctx.gitDialog?.("commit")}
-			>
-				Commit
-			</button>
-		</div>
-	),
-	DetailsFolder: () => null,
-}));
+vi.mock("./DetailsActions", () => ({ DetailsFolder: () => null }));
 vi.mock("./GitDialog", () => ({
 	GitDialog: (p: { repository: string; action: string }) => (
 		<div data-testid="dialog">
@@ -205,8 +184,11 @@ describe("useDetailsCard repository choice", () => {
 		gitHost: null,
 	});
 
+	const out = {
+		current: undefined as unknown as ReturnType<typeof useDetailsCard>,
+	};
 	function Card({ repos }: { repos: Repo[] }) {
-		const card = useDetailsCard({
+		out.current = useDetailsCard({
 			threadId: "t1",
 			context: contextOf(repos),
 			workspace: null,
@@ -215,12 +197,7 @@ describe("useDetailsCard repository choice", () => {
 			openPr: vi.fn(),
 			openTerminal: vi.fn(),
 		});
-		return (
-			<>
-				{card.actions}
-				{card.gitForm}
-			</>
-		);
+		return <>{out.current.gitForm}</>;
 	}
 
 	it("commits in the chosen repository B, and keeps B when the repos are reordered", async () => {
@@ -236,36 +213,29 @@ describe("useDetailsCard repository choice", () => {
 				await vi.dynamicImportSettled();
 			});
 		const q = (sel: string) => host.querySelector<HTMLElement>(sel);
-		const pick = (name: string) =>
-			[
-				...(q('fieldset[aria-label="Git repository"]')?.querySelectorAll(
-					"button",
-				) ?? []),
-			].find((b) => b.textContent === name);
+		const facts = () =>
+			Object.entries(out.current.ctx.facts.is ?? {})
+				.filter(([, on]) => on)
+				.map(([k]) => k)
+				.sort()
+				.join(",");
 
 		await draw([A, B]);
-		await settle();
-		expect(pick("A")?.getAttribute("aria-pressed")).toBe("true");
-		expect(q('[data-testid="facts"]')?.textContent).toBe(
-			"commit,createBranch,createPr,folder,push,update",
-		);
+		expect(out.current.repo?.name).toBe("A");
+		expect(facts()).toBe("commit,createBranch,createPr,folder,push,update");
 
-		await act(async () => pick("B")?.click());
-		await settle();
-		expect(pick("B")?.getAttribute("aria-pressed")).toBe("true");
-		expect(pick("A")?.getAttribute("aria-pressed")).toBe("false");
-		expect(q('[data-testid="facts"]')?.textContent).toBe(
-			"commit,createBranch,folder,publish",
-		);
+		await act(async () => out.current.selectRepo("B"));
+		expect(out.current.repo?.name).toBe("B");
+		expect(facts()).toBe("commit,createBranch,folder,publish");
 
-		await act(async () => q('[data-testid="commit"]')?.click());
+		await act(async () => out.current.ctx.gitDialog?.("commit"));
 		await settle();
 		expect(q('[data-testid="dialog"]')?.textContent).toBe("commit:B");
 
 		await draw([B, A]);
 		await settle();
 		expect(q('[data-testid="dialog"]')?.textContent).toBe("commit:B");
-		expect(pick("B")?.getAttribute("aria-pressed")).toBe("true");
+		expect(out.current.repo?.name).toBe("B");
 		await act(async () => root.unmount());
 		host.remove();
 	});
@@ -332,7 +302,7 @@ describe("useDetailsCard two repositories on one head branch", () => {
 				openPr: vi.fn(),
 				openTerminal: vi.fn(),
 			});
-			return out.current.actions;
+			return null;
 		}
 		const host = document.createElement("div");
 		document.body.appendChild(host);
@@ -341,10 +311,7 @@ describe("useDetailsCard two repositories on one head branch", () => {
 		await act(async () => {
 			await vi.dynamicImportSettled();
 		});
-		const pick = (name: string) =>
-			[...host.querySelectorAll("fieldset button")].find(
-				(b) => b.textContent === name,
-			) as HTMLButtonElement;
+		const pick = (name: string) => out.current.selectRepo(name);
 		return { out, execute, pick, host, root };
 	}
 
@@ -357,7 +324,7 @@ describe("useDetailsCard two repositories on one head branch", () => {
 			pr: { number: 7, repo: "o/a" },
 		});
 
-		await act(async () => pick("B").click());
+		await act(async () => pick("B"));
 
 		expect(out.current.ctx.host).toBe("gitlab");
 		expect(out.current.ctx.base).toBe("main");
@@ -369,7 +336,7 @@ describe("useDetailsCard two repositories on one head branch", () => {
 	it("scopes B's own actions to B: update targets B's base, create-PR is offered, mark-ready is not", async () => {
 		const { out, execute, pick, host, root } = await setup();
 
-		await act(async () => pick("B").click());
+		await act(async () => pick("B"));
 		await act(async () => out.current.ctx.perform?.("update"));
 
 		expect(execute).toHaveBeenCalledWith(
@@ -387,6 +354,33 @@ describe("useDetailsCard two repositories on one head branch", () => {
 		});
 		await act(async () => root.unmount());
 		host.remove();
+	});
+});
+
+describe("useDetailsCard with the folder removed", () => {
+	it("offers no Git step and no opener, and still names the branch", async () => {
+		const out = await mount(
+			contextOf([
+				repo({
+					name: "api",
+					branch: "feat/a",
+					detached: false,
+					ahead: 2,
+					dirty: true,
+					gitHost: "github",
+					missing: true,
+				}),
+			]),
+		);
+		expect(out.current.canGit).toBe(false);
+		expect(out.current.primary).toBeNull();
+		expect(out.current.folder).toBeUndefined();
+		expect(out.current.repo?.branch).toBe("feat/a");
+		expect(
+			Object.entries(out.current.ctx.facts.is ?? {})
+				.filter(([, on]) => on)
+				.map(([k]) => k),
+		).toEqual([]);
 	});
 });
 
