@@ -2,7 +2,14 @@
 // Copyright 2026 Sumit Patel
 // Areas (#1419): @area:thread
 
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
@@ -350,5 +357,100 @@ test("an ask a crash cut is closed once as restarted; after Resume the agent ask
 			(e) => e.toolCallId === "toolu_write" && e.sessionId === acpSessionId,
 		);
 		expect(effects).toHaveLength(1);
+	});
+});
+
+test("a project thread's uncommitted files and its commit are still in its folder after a crash and Resume", async ({
+	page,
+	unique,
+}) => {
+	test.setTimeout(240_000);
+	const git = (cwd: string, ...args: string[]) =>
+		execFileSync(
+			"git",
+			["-c", "user.name=e2e", "-c", "user.email=e2e@example.com", ...args],
+			{ cwd, encoding: "utf8" },
+		).trimEnd();
+	const source = join(
+		process.env.PRISMALENS_E2E_WORKSPACE_DIR ?? "",
+		`crash-work-${Date.now()}`,
+		"shop",
+	);
+	mkdirSync(source, { recursive: true });
+	for (const file of ["edited.txt", "staged.txt", "committed.txt"])
+		writeFileSync(join(source, file), "v1\n");
+	git(source, "init", "-q", "-b", "main");
+	git(source, "add", ".");
+	git(source, "commit", "-q", "-m", "init");
+	await withResumeOff(page, async () => {
+		const project = await page.request.post("/api/repositories/source", {
+			data: { source },
+		});
+		expect(project.ok(), await project.text()).toBe(true);
+		const started = await page.request.post("/api/threads", {
+			data: {
+				subject: { kind: "project", repositoryId: (await project.json()).id },
+				text: `${unique("Drain the stuck queue")} fake-session:live-resume`,
+				workIn: "worktree",
+			},
+		});
+		expect(started.status(), await started.text()).toBe(200);
+		const { investigationId: id } = (await started.json()) as {
+			investigationId: string;
+		};
+		await expect
+			.poll(
+				async () =>
+					(await eventsOf(page, id)).some(
+						(e) =>
+							e.kind === "tool_result" && e.result?.toolCallId === "toolu_live",
+					),
+				{ timeout: 60_000 },
+			)
+			.toBe(true);
+		const thread = async () =>
+			(await (await page.request.get(`/api${threadPath(id)}`)).json()) as {
+				status: string;
+				workspace: { cwd: string };
+			};
+		const { cwd } = (await thread()).workspace;
+		writeFileSync(join(cwd, "committed.txt"), "committed\n");
+		git(cwd, "commit", "-q", "-am", "agent's commit");
+		writeFileSync(join(cwd, "staged.txt"), "staged\n");
+		git(cwd, "add", "staged.txt");
+		writeFileSync(join(cwd, "edited.txt"), "edited\n");
+		writeFileSync(join(cwd, "new.txt"), "new\n");
+		const left = () => ({
+			head: git(cwd, "rev-parse", "HEAD"),
+			status: git(cwd, "status", "--porcelain").split("\n"),
+			files: ["committed.txt", "staged.txt", "edited.txt", "new.txt"].map(
+				(file) => readFileSync(join(cwd, file), "utf8"),
+			),
+		});
+		const before = left();
+		expect(before.status).toEqual([
+			" M edited.txt",
+			"M  staged.txt",
+			"?? new.txt",
+		]);
+
+		await crashApi(page);
+		await expect
+			.poll(async () => (await statusOf(page, id))?.status, { timeout: 60_000 })
+			.toBe("interrupted");
+		const { turnId } = (await statusOf(page, id)) ?? {};
+		const resumed = await page.request.post(`/api${threadPath(id)}/resume`, {
+			data: { turnId },
+		});
+		expect(resumed.status(), await resumed.text()).toBe(200);
+		await expect
+			.poll(async () => (await thread()).status, {
+				timeout: 120_000,
+				intervals: [1_000],
+			})
+			.toBe("completed");
+
+		expect((await thread()).workspace.cwd).toBe(cwd);
+		expect(left()).toEqual(before);
 	});
 });
