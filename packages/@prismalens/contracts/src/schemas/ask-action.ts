@@ -123,3 +123,23 @@ export function askActionTitle(a: AskAction): string {
 			return a.turn ? `Undo turn ${a.turn}` : "Undo a turn";
 	}
 }
+
+/** The action as it reads after "You approved" or "You declined". */
+export function askActionDoing(a: AskAction): string {
+	switch (a.kind) {
+		case "merge":
+			return `merging ${prLabel(a.host, a.number)}`;
+		case "auto_merge_on":
+			return `turning on auto-merge for ${prLabel(a.host, a.number)}`;
+		case "auto_merge_off":
+			return `turning off auto-merge for ${prLabel(a.host, a.number)}`;
+		case "mark_ready":
+			return `marking ${prLabel(a.host, a.number)} ready for review`;
+		case "open_pr":
+			return `opening ${prHostTerms(a.host).short}: ${a.title}`;
+		case "push":
+			return a.head ? `pushing ${a.head}` : "pushing commits";
+		case "undo_turn":
+			return a.turn ? `undoing turn ${a.turn}` : "undoing a turn";
+	}
+}

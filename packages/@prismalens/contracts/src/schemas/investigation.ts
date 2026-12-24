@@ -460,6 +460,8 @@ export const MessageOriginSchema = /* @__PURE__ */ lazySchema(() =>
 		name: z.string().max(200).optional(),
 		/** The sender's path in the app. */
 		link: z.string().max(500).optional(),
+		/** An approval's action, as it reads after "You approved": `merging #128`. */
+		about: z.string().max(300).optional(),
 	}),
 );
 export type MessageOrigin = z.infer<typeof MessageOriginSchema>;

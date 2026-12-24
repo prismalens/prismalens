@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { type AskAction, AskActionSchema, askActionTitle } from "./ask-action.js";
+import { type AskAction, AskActionSchema, askActionDoing, askActionTitle } from "./ask-action.js";
 import { PendingAskSchema } from "./asks.js";
 
 const PR = {
@@ -16,20 +16,21 @@ const MR = { ...PR, host: "gitlab", url: "https://gitlab.com/acme/shop/-/merge_r
 
 describe("AskAction", () => {
 	it.each([
-		[{ kind: "merge", ...PR, method: "squash" }, "Merge PR #7"],
-		[{ kind: "merge", ...MR, method: "merge" }, "Merge MR !7"],
-		[{ kind: "auto_merge_on", ...PR, method: "rebase" }, "Turn on auto-merge for PR #7"],
-		[{ kind: "auto_merge_off", ...PR }, "Turn off auto-merge for PR #7"],
-		[{ kind: "mark_ready", ...PR }, "Mark PR #7 ready for review"],
-		[{ kind: "open_pr", host: "github", repository: "acme/shop", base: "main", title: "Fix the pool" }, "Open PR: Fix the pool"],
-		[{ kind: "open_pr", host: "gitlab", repository: "acme/shop", base: "main", title: "Fix the pool" }, "Open MR: Fix the pool"],
-		[{ kind: "push", host: "github", repository: "acme/shop", head: "feat" }, "Push feat"],
-		[{ kind: "push", host: "github", repository: "acme/shop" }, "Push commits"],
-		[{ kind: "undo_turn", turn: 3 }, "Undo turn 3"],
-		[{ kind: "undo_turn" }, "Undo a turn"],
-	] as [AskAction, string][])("%j is whole with nothing else known, and reads as %s", (action, title) => {
+		[{ kind: "merge", ...PR, method: "squash" }, "Merge PR #7", "merging PR #7"],
+		[{ kind: "merge", ...MR, method: "merge" }, "Merge MR !7", "merging MR !7"],
+		[{ kind: "auto_merge_on", ...PR, method: "rebase" }, "Turn on auto-merge for PR #7", "turning on auto-merge for PR #7"],
+		[{ kind: "auto_merge_off", ...PR }, "Turn off auto-merge for PR #7", "turning off auto-merge for PR #7"],
+		[{ kind: "mark_ready", ...PR }, "Mark PR #7 ready for review", "marking PR #7 ready for review"],
+		[{ kind: "open_pr", host: "github", repository: "acme/shop", base: "main", title: "Fix the pool" }, "Open PR: Fix the pool", "opening PR: Fix the pool"],
+		[{ kind: "open_pr", host: "gitlab", repository: "acme/shop", base: "main", title: "Fix the pool" }, "Open MR: Fix the pool", "opening MR: Fix the pool"],
+		[{ kind: "push", host: "github", repository: "acme/shop", head: "feat" }, "Push feat", "pushing feat"],
+		[{ kind: "push", host: "github", repository: "acme/shop" }, "Push commits", "pushing commits"],
+		[{ kind: "undo_turn", turn: 3 }, "Undo turn 3", "undoing turn 3"],
+		[{ kind: "undo_turn" }, "Undo a turn", "undoing a turn"],
+	] as [AskAction, string, string][])("%j is whole with nothing else known, and reads as %s, then %s", (action, title, doing) => {
 		expect(AskActionSchema.parse(action)).toEqual(action);
 		expect(askActionTitle(action)).toBe(title);
+		expect(askActionDoing(action)).toBe(doing);
 	});
 
 	it("travels on the ask with every fact it has", () => {
