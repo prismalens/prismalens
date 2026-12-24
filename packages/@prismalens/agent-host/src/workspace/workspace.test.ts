@@ -576,6 +576,27 @@ describe("a checkout killed part way, before git wrote its index", () => {
 		expect(await discard()).toMatchObject([{ removed: false, reason: "changed" }]);
 		expect(readFileSync(join(dir, file), "utf8")).toBe("mine\n");
 	});
+
+	it("once taken up, is kept for a file its turn emptied", async () => {
+		const dir = await halfMade();
+		writeFileSync(join(dir, "notes.txt"), "mine\n");
+		expect(await resume()).toMatchObject({ lock: expect.stringMatching(/^prismalens run half /) });
+		rmSync(join(dir, "notes.txt"));
+		writeFileSync(join(dir, ".gitignore"), "");
+		expect(await discard()).toMatchObject([{ removed: false, reason: "changed" }]);
+		expect(readFileSync(join(dir, ".gitignore"), "utf8")).toBe("");
+	});
+});
+
+it("a clone cut off after a commit, taken up by a start that then fails, is kept with the commit", async () => {
+	const { dir } = await create("cut", { ...POLICY, method: "clone" });
+	writeFileSync(join(dir, "a.txt"), "mine\n");
+	sh(dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam", "mine");
+	const made = await resumeWorkspace({ ...owner, id: "cut" });
+	expect(await releaseWorkspace({ ...owner, id: "cut", policy: POLICY, onlyLock: made?.lock })).toMatchObject([
+		{ removed: false, reason: "changed" },
+	]);
+	expect(sh(dir, "log", "-1", "--format=%s").trim()).toBe("mine");
 });
 
 it("a folder with files and no repository of its own is kept, even inside another repository", async () => {

@@ -716,6 +716,7 @@ export class DispatchService
 						...(state.workspace !== undefined
 							? { workspace: state.workspace }
 							: {}),
+						...(state.startedAt ? { startedAt: state.startedAt } : {}),
 					},
 				});
 			},
@@ -1250,6 +1251,41 @@ export class DispatchService
 		);
 	}
 
+	/** The run an idle thread's first message starts, kept as a finished job: nothing claims it. */
+	async holdThreadJob(
+		data: InvestigationJobData,
+		tx: Prisma.TransactionClient,
+	): Promise<void> {
+		const { investigationId, payload, priority } = jobInput(data);
+		await tx.job.create({
+			data: {
+				kind: "thread-run",
+				investigationId,
+				payload,
+				priority,
+				status: "succeeded",
+				finishedAt: clock.date(),
+			},
+		});
+	}
+
+	/** Whether this thread opened from another's work and waits for its first message. */
+	async holdsThreadJob(id: string): Promise<boolean> {
+		return !!(await this.heldThread(id));
+	}
+
+	/** What {@link holdThreadJob} kept for a thread that has not started; its repositories stay as they were pinned. */
+	private async heldThread(id: string): Promise<ThreadRun | null> {
+		const job = await this.prisma.job.findUnique({
+			where: { investigationId: id },
+			select: { payload: true },
+		});
+		const data = InvestigationJobDataSchema.safeParse(
+			safeParseJsonObject(job?.payload ?? null),
+		).data;
+		return data?.thread?.carry === undefined ? null : data.thread;
+	}
+
 	async addInvestigationJob(data: OpeningJob): Promise<string | null> {
 		try {
 			const jobId = await this.store.enqueue(jobInput(data));
@@ -1680,9 +1716,11 @@ export class DispatchService
 				endedNote: true,
 				cutCause: true,
 				cutTurnId: true,
+				workspace: true,
 			},
 		});
 		if (!row || !isWorkflowTerminal(row.status)) return false;
+		const held = row.workspace ? null : await this.heldThread(id);
 		// What a settle ended rides this turn once, fenced, so the agent can re-arm it (#1024 surface F).
 		// A slash command only runs as its exact text, so the note waits for the next message.
 		const noted = !!row.endedNote && !commandOf(said);
@@ -1708,6 +1746,11 @@ export class DispatchService
 					addendum: context?.addendum ? `${context.addendum}\n\n${line}` : line,
 				};
 		}
+		if (held?.carry)
+			context = {
+				...context,
+				addendum: [context?.addendum, held.carry].filter(Boolean).join("\n\n"),
+			};
 		const plan = await this.planFollowUp(row, to);
 		if (!plan) throw new FollowUpRefused("Pick an agent to continue in.");
 		// A named instance that is gone is refused before anything is queued (#1398).
@@ -1750,7 +1793,9 @@ export class DispatchService
 			// A person's message on a schedule's thread: still no GitHub token (#1020 R41).
 			startedBy: startedByPrismaLens(row.triggerType) ? "schedule" : "person",
 			...serviceCheckOf(row.configSnapshot),
-			...(row.scheduleId ? {} : { thread: await this.threadRunOf(row) }),
+			...(row.scheduleId
+				? {}
+				: { thread: held ?? (await this.threadRunOf(row)) }),
 			...(accessLevel ? { accessLevel } : {}),
 			// A skip names the cut turn, so a second tab's skip reads as already resuming.
 			...(session.setAsideTurn

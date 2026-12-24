@@ -41,7 +41,7 @@ vi.mock("@/components/agent/agent-choice", () => ({
 				id: "claude-code",
 				label: "Claude Code",
 				runnable: true,
-				models: { entries: [] },
+				models: { entries: [{ id: "sonnet", name: "Sonnet" }] },
 			},
 			{
 				id: "opencode",
@@ -184,5 +184,53 @@ describe("Switch agent on an account stop", () => {
 		expect(
 			container.querySelector('[data-testid="limit-dock-switch"]')?.textContent,
 		).toBe("Switch agent");
+	});
+});
+
+describe("Switch model on a usage limit", () => {
+	it("says the switch did not happen, with the server's reason, when the send is refused", async () => {
+		const before = investigation.data;
+		investigation.data = {
+			...before,
+			session: {
+				limit: { ...before.session.limit, mode: "usage_limit" },
+			},
+		};
+		try {
+			await act(async () => root.render(<Page />));
+			const why =
+				"PrismaLens can't tell whether Claude Code from before the restart has stopped. Send again to go ahead.";
+			send.mockRejectedValueOnce(new Error(why));
+			const trigger = container.querySelector<HTMLElement>(
+				'[data-testid="limit-dock-switch"]',
+			);
+			if (!trigger) throw new Error("no Switch button");
+			await act(async () => {
+				trigger.dispatchEvent(
+					new MouseEvent("pointerdown", { bubbles: true, cancelable: true }),
+				);
+				trigger.click();
+				await new Promise((r) => setTimeout(r, 0));
+			});
+			const item = document.querySelector<HTMLElement>(
+				'[data-testid="limit-dock-switch-model"]',
+			);
+			if (!item) throw new Error("no Sonnet item");
+			expect(item.textContent).toBe("Sonnet");
+			await act(async () => {
+				item.click();
+				await new Promise((r) => setTimeout(r, 0));
+			});
+			expect(send).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+				model: "sonnet",
+			});
+			expect(toast).toHaveBeenCalledExactlyOnceWith({
+				title: "Not switched to Sonnet",
+				description: why,
+				variant: "destructive",
+			});
+		} finally {
+			investigation.data = before;
+		}
 	});
 });
