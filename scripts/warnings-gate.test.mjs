@@ -8,9 +8,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findWarnings, unexpected } from "./lib/warning-lines.mjs";
+import {
+	findWarnings,
+	readAllowlist,
+	unexpected,
+} from "./lib/warning-lines.mjs";
 
 const GATE = join(dirname(fileURLToPath(import.meta.url)), "warnings-gate.mjs");
+const E2E_LIST = join(dirname(GATE), "warnings", "e2e.json");
 
 /** Runs the gate for `check` over a node child that prints `lines` and exits `code`. */
 function gate(check, lines, code = 0) {
@@ -133,6 +138,32 @@ test("unexpected keeps only the warnings no entry's match names", () => {
 		[ws[1]],
 	);
 });
+
+// The API names the route in its error line (`orpcErrorLine`), so an entry has to allow for one.
+const READ_GONE =
+	"\nInvalid `prisma.threadRead.upsert()` invocation:\n\n\nForeign key constraint violated on the foreign key";
+const DRAFT_SLOW =
+	"\nInvalid `prisma.composerDraft.create()` invocation:\n\n\nOperation has timed out";
+for (const [says, msg, named] of [
+	["a route", `POST /threads/{id}/read: ${READ_GONE}`, true],
+	["no path", `POST (no path): ${DRAFT_SLOW}`, true],
+	["no route", READ_GONE, false],
+	["other words after the route", `POST /x: again: ${READ_GONE}`, false],
+])
+	test(`e2e.json ${named ? "names" : "does not name"} a known oRPC failure logged with ${says}`, () => {
+		const found = findWarnings(
+			JSON.stringify({
+				level: 50,
+				context: "oRPC",
+				msg: `oRPC Error: ${msg}`,
+			}),
+		);
+		assert.equal(found.length, 1);
+		assert.deepEqual(
+			unexpected(found, readAllowlist(E2E_LIST)),
+			named ? [] : found,
+		);
+	});
 
 test("a multi-line pino message is one line of text, so an entry names its whole text", () => {
 	const rec = JSON.stringify({
