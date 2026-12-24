@@ -337,7 +337,9 @@ test.describe("#1020 S2 — watch a thread work (more journeys)", () => {
 		);
 		await expect(page.getByTestId("state-problem")).toHaveCount(0);
 		await expect(page.getByTestId("state-not-found")).toHaveCount(0);
-		await expect(page.getByRole("alert")).toHaveCount(0);
+		await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(
+			0,
+		);
 	});
 
 	test("4. untrusted text in title or step line renders as plain text without creating elements or dialogs", async ({

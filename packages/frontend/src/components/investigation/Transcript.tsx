@@ -1774,7 +1774,7 @@ const TranscriptRow = memo(function TranscriptRow({
 					</p>
 					{failure?.detail && (
 						// The agent's raw words stay one click away, under the sentence that explains them.
-						<details className="text-meta text-text-2">
+						<details className="text-meta text-text-3">
 							<summary className="inline-flex min-h-6 cursor-pointer items-center hover:text-text-1">
 								{STOP_SOURCE_WORDS[failure.source ?? "agent"]}
 							</summary>
