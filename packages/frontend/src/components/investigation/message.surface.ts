@@ -41,22 +41,25 @@ export const messageSurface = defineSurface({
 	],
 });
 
-/** A message waiting for the agent's next pause, in the dock: Edit and Withdraw as icons (`more`). */
+/** A message waiting for the agent's next pause, in the dock: Send now, Edit and Withdraw as icons (`more`). */
 export const queuedSurface = defineSurface({
 	id: "message.queued",
 	object: "queued",
 	label: "Queued message actions",
 	menus: {
-		context: ["queued.edit", "queued.withdraw"],
-		more: ["queued.edit", "queued.withdraw"],
+		context: ["queued.sendNow", "queued.edit", "queued.withdraw"],
+		more: ["queued.sendNow", "queued.edit", "queued.withdraw"],
 	},
 	states: { default: "composer-queued", phone: "composer-queued" },
 	marks: ["delivery"],
 	data: [
 		"investigations.editMessage",
 		"investigations.withdrawMessage",
+		"investigations.line",
+		"investigations.sendMessageNow",
 		"src/lib/api/hooks/use-investigations-orpc.ts#useEditQueuedMessage",
 		"src/lib/api/hooks/use-investigations-orpc.ts#useWithdrawQueuedMessage",
+		"src/lib/api/hooks/use-investigations-orpc.ts#useSendQueuedNow",
 	],
 	words: { marks: ["delivery"] },
 	why: {

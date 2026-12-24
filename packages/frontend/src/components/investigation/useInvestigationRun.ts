@@ -25,11 +25,13 @@ import {
 	useCancelInvestigation,
 	useSendInvestigationMessage,
 } from "@/lib/api/hooks/use-investigations-orpc";
+import { useThreadLine } from "@/lib/api/hooks/use-thread-line";
 import { orpc } from "@/lib/api/orpc-client";
 import type { MessageFields } from "@/lib/composer-send";
 import {
 	type AttachmentView,
 	latestAgentText,
+	lineMessages,
 	type PendingMessage,
 	queuedMessages,
 } from "@/lib/investigation-events";
@@ -381,16 +383,41 @@ export function useInvestigationRun(
 		[messageSend, id, queryClient, lastSeq, catchUp],
 	);
 
+	const line = useThreadLine(investigationId).data ?? null;
+	// Once the stored line has a just-sent message, the line alone says where it is.
+	useEffect(() => {
+		const held = new Set(line?.messages.map((m) => m.messageId));
+		if (!held.size) return;
+		setPending((p) =>
+			p.items.some((m) => m.messageId && held.has(m.messageId))
+				? {
+						runId: p.runId,
+						items: p.items.filter(
+							(m) => !m.messageId || !held.has(m.messageId),
+						),
+					}
+				: p,
+		);
+	}, [line]);
 	const pendingItems = pending.runId === id ? pending.items : [];
 	const winState = win.state;
 	const winDelta = win.delta;
 	const queued = useMemo(() => {
-		if (!isActive) return [];
-		if (!windowed) return queuedMessages(events, pendingItems);
+		// The stored line outlives the run; what only the run held ends with it.
+		const stored = lineMessages(line);
+		if (!isActive) return stored;
+		const held = new Set(stored.map((m) => m.messageId));
 		// The server's open queue, then what this page saw since it opened.
-		const base = queueEvents(id, winState?.queue ?? []);
-		return queuedMessages([...base, ...events, ...winDelta], pendingItems);
-	}, [isActive, windowed, id, winState, winDelta, events, pendingItems]);
+		const seen = windowed
+			? [...queueEvents(id, winState?.queue ?? []), ...events, ...winDelta]
+			: events;
+		return [
+			...stored,
+			...queuedMessages(seen, pendingItems).filter(
+				(m) => !m.messageId || !held.has(m.messageId),
+			),
+		];
+	}, [line, isActive, windowed, id, winState, winDelta, events, pendingItems]);
 	// A close the window read on a catch-up counts as much as one the stream delivered.
 	const winEvents = win.events;
 	const openAsks = useMemo(
@@ -454,6 +481,8 @@ export function useInvestigationRun(
 		pending: pendingItems,
 		/** Messages waiting for the agent's next pause, across reloads (#820). */
 		queued,
+		/** Set while the stored line is held until a person resumes it. */
+		linePaused: line?.paused ?? null,
 		waiting: queued.length,
 		steps,
 		asks,

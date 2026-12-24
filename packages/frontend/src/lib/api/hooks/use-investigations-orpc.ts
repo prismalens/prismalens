@@ -241,6 +241,15 @@ export function useWithdrawQueuedMessage() {
 	);
 }
 
+/** Send a waiting message before the others; the turn that runs is stopped for it. */
+export function useSendQueuedNow() {
+	return useMutation(
+		orpc.investigations.sendMessageNow.mutationOptions({
+			meta: { ownError: "The line under the queued message" },
+		}),
+	);
+}
+
 /** `/compact`: the agent's own compaction on a paused thread (#1024). */
 export function useCompactThread(client: QueryClient) {
 	return useMutation(

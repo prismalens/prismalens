@@ -4,6 +4,7 @@
 import { REWIND_BLOCK_WORDS, type RewindBlock } from "@prismalens/contracts";
 import {
 	Copy,
+	CornerDownRight,
 	GitFork,
 	Info,
 	MessageSquarePlus,
@@ -178,18 +179,18 @@ export function messageCtx(
 	};
 }
 
+type QueuedState = "claimable" | "pending" | "notYours" | "waitsTurn";
+
 /** A queued message: editable and withdrawable once the API has given it an id. */
 export interface QueuedCtx {
 	edit: () => void;
 	withdraw: () => void;
-	facts: Facts<"claimable" | "pending" | "byApp">;
+	sendNow: () => void;
+	facts: Facts<QueuedState>;
 }
 
 /** The queued object: the context its actions run with and the states they test. */
-export const queuedObject = defineObject<
-	QueuedCtx,
-	"claimable" | "pending" | "byApp"
->("queued");
+export const queuedObject = defineObject<QueuedCtx, QueuedState>("queued");
 
 const queuedWait = (f: Facts<"claimable" | "pending">) =>
 	!f.is?.claimable ? "Not saved yet" : f.is?.pending ? "Working on it" : false;
@@ -198,8 +199,8 @@ export const queuedEdit = defineAction({
 	id: "queued.edit",
 	label: "Edit",
 	icon: Pencil,
-	// An edit would keep the app's name over the person's words.
-	disabled: (f) => (f.is?.byApp ? "An app wrote this" : queuedWait(f)),
+	// An edit would keep the sender's name over the person's words.
+	disabled: (f) => (f.is?.notYours ? "You didn't write this" : queuedWait(f)),
 	run: (c) => c.edit(),
 });
 
@@ -212,13 +213,20 @@ export const queuedWithdraw = defineAction({
 	run: (c) => c.withdraw(),
 });
 
+/** Goes before the others, and stops the turn that runs. */
+export const queuedSendNow = defineAction({
+	id: "queued.sendNow",
+	label: "Send now",
+	icon: CornerDownRight,
+	when: (f) => !!f.is?.waitsTurn,
+	disabled: queuedWait,
+	run: (c) => c.sendNow(),
+});
+
 /** A queued message's context: `claimable` once it has a server id, `pending` while a change is in flight. */
 export function queuedCtx(
-	claimable: boolean,
-	pending: boolean,
-	edit: () => void,
-	withdraw: () => void,
-	byApp = false,
+	is: Record<QueuedState, boolean>,
+	does: Omit<QueuedCtx, "facts">,
 ): QueuedCtx {
-	return { edit, withdraw, facts: { is: { claimable, pending, byApp } } };
+	return { ...does, facts: { is } };
 }

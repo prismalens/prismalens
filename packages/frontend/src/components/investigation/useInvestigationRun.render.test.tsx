@@ -20,6 +20,10 @@ const h = vi.hoisted(() => ({
 	succeeded: {} as Record<string, number[]>,
 }));
 
+vi.mock("@/lib/api/hooks/use-thread-line", () => ({
+	useThreadLine: () => ({ data: undefined }),
+}));
+
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@tanstack/react-query")>()),
 	useQueryClient: () => ({ invalidateQueries: vi.fn() }),

@@ -15,11 +15,12 @@ import { useAskKeys } from "@/hooks/use-ask-keys";
 import {
 	useAnswerAsk,
 	useEditQueuedMessage,
+	useSendQueuedNow,
 	useWithdrawQueuedMessage,
 } from "@/lib/api/hooks/use-investigations-orpc";
 import { formatClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
-import type { AttachmentView } from "@/lib/investigation-events";
+import type { WaitingMessage } from "@/lib/investigation-events";
 import { mcpTool, shortPath } from "@/lib/report-view";
 import { type AskRecord, askTitle, askWho } from "@/lib/run-asks";
 import { cn } from "@/lib/utils";
@@ -53,14 +54,7 @@ export function RunDock({
 	accessLevel?: AccessLevel | null;
 	/** Asks still waiting, oldest first. */
 	asks: readonly AskRecord[];
-	queued: readonly {
-		key: string;
-		messageId?: string;
-		from?: string;
-		app?: boolean;
-		text: string;
-		attachments: AttachmentView[];
-	}[];
+	queued: readonly WaitingMessage[];
 	runId?: string;
 	agent: string;
 	cwd?: string | null;
@@ -92,25 +86,17 @@ export function RunDock({
 	);
 }
 
-type Queued = {
-	key: string;
-	messageId?: string;
-	from?: string;
-	app?: boolean;
-	text: string;
-	attachments: AttachmentView[];
-};
-
-/** Messages waiting for the agent's next pause, muted, each with Edit and Withdraw (#1024). */
+/** Messages waiting for the agent, muted, each with Send now, Edit and Withdraw (#1024). */
 function QueuedList({
 	queued,
 	runId,
 }: {
-	queued: readonly Queued[];
+	queued: readonly WaitingMessage[];
 	runId?: string;
 }) {
 	const edit = useEditQueuedMessage();
 	const withdraw = useWithdrawQueuedMessage();
+	const sendNow = useSendQueuedNow();
 	const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
 	const [edited, setEdited] = useState<Record<string, string>>({});
 	const [editing, setEditing] = useState<{ key: string; text: string } | null>(
@@ -169,20 +155,29 @@ function QueuedList({
 						</li>
 					);
 				const ctx = queuedCtx(
-					!!runId && !!messageId,
-					withdraw.isPending || edit.isPending,
-					() => setEditing({ key: m.key, text }),
-					() =>
-						runId &&
-						messageId &&
-						withdraw.mutate(
-							{ id: runId, messageId },
-							{
-								onSuccess: () => setGone((g) => new Set(g).add(m.key)),
-								onError: fail,
-							},
-						),
-					m.app,
+					{
+						claimable: !!runId && !!messageId,
+						pending: withdraw.isPending || edit.isPending || sendNow.isPending,
+						notYours: !!m.app,
+						waitsTurn: !!m.canSendNow,
+					},
+					{
+						edit: () => setEditing({ key: m.key, text }),
+						withdraw: () =>
+							runId &&
+							messageId &&
+							withdraw.mutate(
+								{ id: runId, messageId },
+								{
+									onSuccess: () => setGone((g) => new Set(g).add(m.key)),
+									onError: fail,
+								},
+							),
+						sendNow: () =>
+							runId &&
+							messageId &&
+							sendNow.mutate({ id: runId, messageId }, { onError: fail }),
+					},
 				);
 				return (
 					<Surface key={m.key} id="message.queued" ctx={ctx}>
@@ -192,8 +187,12 @@ function QueuedList({
 						>
 							<Mark
 								id="delivery"
-								state="queued"
-								word={`Queued ${n + 1} of ${shown.length}: waits for the agent's next pause`}
+								state={m.nowBy ? "steered" : "queued"}
+								word={[
+									`Queued ${n + 1} of ${shown.length}`,
+									...(m.nowBy ? [`sent now by ${m.nowBy}`] : []),
+									m.why ?? "waits for the agent's next pause",
+								].join(": ")}
 							/>
 							<span dir="auto" className="min-w-0 flex-1 truncate text-text-2">
 								{m.from && <span className="text-text-3">{m.from}: </span>}

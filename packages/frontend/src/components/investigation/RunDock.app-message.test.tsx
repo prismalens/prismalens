@@ -14,6 +14,7 @@ const withdrawSpy = vi.fn();
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useWithdrawQueuedMessage: () => ({ mutate: withdrawSpy, isPending: false }),
 	useEditQueuedMessage: () => ({ mutate: vi.fn(), isPending: false }),
+	useSendQueuedNow: () => ({ mutate: vi.fn(), isPending: false }),
 	useAnswerAsk: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
@@ -78,12 +79,12 @@ describe("a queued message", () => {
 		expect(d.row().textContent).toBe("Claude Code: check the pool");
 	});
 
-	it("from an app cannot be edited, because an app wrote it", async () => {
+	it("from an app cannot be edited, because the person didn't write it", async () => {
 		const d = await dock(app);
 		expect(d.edit().getAttribute("aria-disabled")).toBe("true");
 		d.edit().focus();
 		expect(document.activeElement).toBe(d.edit());
-		expect(await hintOf(d.edit())).toBe("Edit: An app wrote this");
+		expect(await hintOf(d.edit())).toBe("Edit: You didn't write this");
 		await click(d.edit());
 		expect(d.field()).toBeNull();
 	});

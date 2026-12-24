@@ -16,6 +16,7 @@ import type {
 	SaidMessage,
 	SessionOpening,
 	StreamToolResult,
+	ThreadLine,
 } from "@prismalens/contracts";
 import {
 	ACCESS_LEVEL_LABEL,
@@ -2200,21 +2201,47 @@ const withSenders = (m: SaidMessage) => {
 	return senders ? { senders } : {};
 };
 
-/** Messages waiting for the agent's next pause, recorded by the run or just sent (#820). */
-export function queuedMessages(
-	events: ReadonlyArray<CanonicalEvent>,
-	pending: ReadonlyArray<PendingMessage>,
-): {
+/** A message that waits for the agent, as the box lists it. */
+export interface WaitingMessage {
 	key: string;
 	/** The server's id; absent until the API answers a just-sent message. */
 	messageId?: string;
 	/** Who sent it, when that isn't you. */
 	from?: string;
-	/** Another program's words: withdrawn whole, never reworded under its name. */
+	/** Another sender's words: withdrawn whole, never reworded under its name. */
 	app?: boolean;
 	text: string;
 	attachments: AttachmentView[];
-}[] {
+	/** The stored line's own word for why it hasn't gone yet; absent for one only the run holds. */
+	why?: string;
+	/** It can be sent before the others. */
+	canSendNow?: boolean;
+	/** Who put it before the others: "you", or a name. */
+	nowBy?: string;
+}
+
+/** The stored line as the box lists it, in the order it goes (#1334). */
+export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
+	const nameOf = (o: MessageOrigin) =>
+		o.kind === "person" ? "you" : senderName({ text: "", origin: o });
+	return (line?.messages ?? []).map((m) => ({
+		key: m.messageId,
+		messageId: m.messageId,
+		...(m.origin.kind === "person" ? {} : { from: nameOf(m.origin) }),
+		...(m.can.includes("edit") ? {} : { app: true }),
+		text: m.label ?? m.text,
+		attachments: m.attachments,
+		why: m.why.text,
+		canSendNow: m.can.includes("send_now"),
+		...(m.nowBy ? { nowBy: nameOf(m.nowBy) } : {}),
+	}));
+}
+
+/** Messages waiting for the agent's next pause, recorded by the run or just sent (#820). */
+export function queuedMessages(
+	events: ReadonlyArray<CanonicalEvent>,
+	pending: ReadonlyArray<PendingMessage>,
+): WaitingMessage[] {
 	const open = new Map<
 		string,
 		Extract<CanonicalEvent, { kind: "message_queued" }>
