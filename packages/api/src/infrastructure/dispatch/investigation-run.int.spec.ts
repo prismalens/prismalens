@@ -1347,8 +1347,15 @@ describe("run snapshot reaping (#637 N3)", () => {
 		openTestHome(tmp);
 		try {
 			const runDir = join(tmp, "state", "runs", "inv-reap");
-			mkdirSync(join(runDir, "repo"), { recursive: true });
-			writeFileSync(join(runDir, "repo", "file.txt"), "x");
+			const origin = join(tmp, "origin");
+			mkdirSync(origin);
+			writeFileSync(join(origin, "file.txt"), "x");
+			const git = (...args: string[]) =>
+				execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], { cwd: origin });
+			git("init", "-q", "-b", "main");
+			git("add", "file.txt");
+			git("commit", "-q", "-m", "init");
+			git("clone", "-q", origin, join(runDir, "repo"));
 			mocks.conductRun.mockReset();
 			mocks.conductRun.mockImplementation(async ({ transcriptFile }: { transcriptFile: string }) => {
 				mkdirSync(dirname(transcriptFile), { recursive: true });

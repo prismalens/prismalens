@@ -10,6 +10,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "packages/desktop/**"
+      # The desktop smoke reads how this names an adapter inside the packed archive.
+      - "packages/api/src/core/harness/agent-readiness.ts"
       - "scripts/pack-cli.mjs"
       - "scripts/lib/**"
       - "packages/cli/npm-shrinkwrap.json"
@@ -29,6 +31,8 @@ on:
     branches: [main]
     paths:
       - "packages/desktop/**"
+      # The desktop smoke reads how this names an adapter inside the packed archive.
+      - "packages/api/src/core/harness/agent-readiness.ts"
       - "scripts/pack-cli.mjs"
       - "scripts/lib/**"
       - "packages/cli/npm-shrinkwrap.json"

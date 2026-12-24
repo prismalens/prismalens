@@ -334,7 +334,7 @@ export const HELP: Record<WorkspaceField, string> = {
 		"A worktree, or a clone, of your folder. A git URL is cloned once, and each run then gets a worktree or a clone of that copy.",
 	location: "The folder run workspaces are made in.",
 	retention:
-		"Changed means uncommitted edits or new files that are not ignored. Ignored files never count.",
+		"Changed means uncommitted edits, new files that are not ignored, or commits that exist nowhere else. Always remove deletes changed work too when a turn ends.",
 	setup:
 		"Runs in the new workspace before the agent starts. Cancelled after 5 minutes with no output.",
 	teardown:

@@ -112,6 +112,7 @@ export class ThreadRootsService {
 				throw conflict(
 					`${fixed.name} is not what stopped the last start. Look at this thread again.`,
 				);
+			await this.dispatch.waitForFinish(id);
 			const job = await this.prisma.job.findUnique({
 				where: { investigationId: id },
 				select: { payload: true },

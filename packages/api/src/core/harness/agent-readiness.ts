@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { createHash } from "node:crypto";
-import { statSync } from "node:fs";
+import { type BigIntStats, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { probeVersion } from "@prismalens/agent-host";
 import {
@@ -89,21 +89,43 @@ export function checkInputs(
 	};
 }
 
-function identity(path: string | null) {
+const stamp = (file: BigIntStats) =>
+	[file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].map(String);
+
+/**
+ * Tells one program file from another: the same until the file is replaced or rewritten; null when it is no file.
+ * Electron makes up the inode and times of a file inside an archive on each read, so there
+ * the archive on disk stands in for them.
+ */
+function programFileIdentity(path: string | null): string[] | null {
 	if (!path) return null;
 	try {
+		const own = resolve(path);
 		const file = statSync(path, { bigint: true });
 		if (!file.isFile()) return null;
-		return [
-			resolve(path),
-			String(file.dev),
-			String(file.ino),
-			String(file.size),
-			String(file.mtimeNs),
-			String(file.ctimeNs),
-		];
+		const archive = archiveOf(own);
+		return archive
+			? [own, String(file.size), ...stamp(archive)]
+			: [own, ...stamp(file)];
 	} catch {
 		return null;
+	}
+}
+
+/** The archive file `path` lies in; null for a path in ordinary folders, any named `.asar` included. */
+function archiveOf(path: string): BigIntStats | null {
+	const electron = process as NodeJS.Process & { noAsar?: boolean };
+	const before = electron.noAsar;
+	// With archive support on, Electron shows the archive itself as a folder.
+	electron.noAsar = true;
+	try {
+		for (const { index } of path.matchAll(/(?<=\.asar)[\\/]/gi)) {
+			const file = statSync(path.slice(0, index), { bigint: true });
+			if (file.isFile()) return file;
+		}
+		return null;
+	} finally {
+		electron.noAsar = before;
 	}
 }
 
@@ -151,7 +173,7 @@ export function agentPair(id: HarnessId, settings: HarnessSettings) {
 	const name = row.companionBinary ?? row.binary;
 	const copy = selectedCopy(row, probe);
 	const path = copy?.entry ?? probe.binaryPath;
-	const binary = identity(
+	const binary = programFileIdentity(
 		path
 			? isExecutableFile(path)
 				? path
@@ -162,7 +184,9 @@ export function agentPair(id: HarnessId, settings: HarnessSettings) {
 	);
 	const adapter =
 		row.adapterPackage && launch
-			? identity(launch.shipped ? (launch.args[0] ?? null) : launch.command)
+			? programFileIdentity(
+					launch.shipped ? (launch.args[0] ?? null) : launch.command,
+				)
 			: null;
 	const missing = !binary
 		? (path ?? name)
@@ -190,19 +214,24 @@ function loginInputs(
 	const env = Object.entries(inst.id ? {} : (stored[id] ?? {})).sort(
 		([left], [right]) => left.localeCompare(right),
 	);
+	const loginDirs = inst.id
+		? null
+		: row.loginEnvKeys?.map((name) => {
+				if (env.some(([key]) => key.toUpperCase() === name)) return null;
+				const override =
+					row.configDir?.envKey === name
+						? settings.configDirs?.[id]
+						: undefined;
+				return [name, override ?? process.env[name] ?? null];
+			});
 	return {
 		hostRoute: inst.id ? null : harnessAuthPath(id, process.env)?.method.id,
 		configDir: inst.home ?? settings.configDirs?.[id] ?? null,
-		loginDirs: inst.id
-			? null
-			: row.loginEnvKeys?.map((name) => {
-					if (env.some(([key]) => key.toUpperCase() === name)) return null;
-					const override =
-						row.configDir?.envKey === name
-							? settings.configDirs?.[id]
-							: undefined;
-					return [name, override ?? process.env[name] ?? null];
-				}),
+		// A stop saved before the row named a login folder holds none, so none set hashes as none.
+		loginDirs:
+			row.loginEnvKeysAddedLater && !loginDirs?.some((dir) => dir?.[1])
+				? undefined
+				: loginDirs,
 		strict: settings.strictEnv === true,
 		env,
 	};
