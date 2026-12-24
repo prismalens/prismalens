@@ -359,4 +359,23 @@ describe("thread list rows", () => {
 		expect(calls).toEqual([1, 0]);
 		await stop(running.id);
 	});
+
+	it("count messages only, never a question kept in the line", async () => {
+		const asking = await lined();
+		const only = await held();
+		const { ThreadQueue } = await import("../../src/infrastructure/queue/thread-queue.js");
+		const { PrismaService } = await import("../../src/core/prisma/prisma.service.js");
+		const queue = pl.resolve<InstanceType<typeof ThreadQueue>>(ThreadQueue) as InstanceType<typeof ThreadQueue>;
+		const prisma = pl.resolve<InstanceType<typeof PrismaService>>(PrismaService) as InstanceType<typeof PrismaService>;
+		for (const threadId of [asking.id, only.id])
+			await prisma.$transaction((tx) =>
+				queue.add(tx, { threadId, text: "which pool?", sender: { kind: "thread", id: "helper", name: "Helper" }, kind: "question" }),
+			);
+
+		const listed = await lines();
+
+		expect([listed.get(asking.id), listed.get(only.id)]).toEqual([{ waiting: 2, paused: false }, "absent"]);
+		await stop(asking.id);
+		await stop(only.id);
+	});
 });

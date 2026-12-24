@@ -2,11 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	ThreadRow,
-	ThreadStatus,
-	ThreadUnit,
-} from "@prismalens/contracts";
+import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
 import {
 	createMemoryHistory,
 	createRootRoute,
@@ -24,6 +20,7 @@ import { Peek } from "./RowPeek";
 import { ThreadList } from "./ThreadList";
 import { ThreadMenu } from "./ThreadMenu";
 
+type Status = Parameters<typeof shownStatus>[1];
 const at = "2026-11-12T10:00:00.000Z";
 const NOW = Date.parse("2026-11-12T12:00:00.000Z");
 type Line = { waiting: number; paused: boolean };
@@ -53,7 +50,7 @@ const unit = (t: ThreadRow): ThreadUnit => ({
 	section: "active",
 	threads: [t],
 });
-const node = (t: ThreadRow, status: ThreadStatus): ListNode => ({
+const node = (t: ThreadRow, status: Status): ListNode => ({
 	id: t.id,
 	thread: t,
 	info: { status },
@@ -80,7 +77,7 @@ const press = (el: HTMLElement | null | undefined) =>
 	act(async () => el?.click());
 
 describe("the state a thread with held messages shows", () => {
-	it.each<ThreadStatus>(["done", "stopped", "waiting"])(
+	it.each<Status>(["done", "stopped", "waiting"])(
 		"is paused for a %s one",
 		(status) => {
 			expect(shownStatus({ settledAt: null, line: held(1) }, status)).toBe(
@@ -89,7 +86,7 @@ describe("the state a thread with held messages shows", () => {
 		},
 	);
 
-	it.each<ThreadStatus>([
+	it.each<Status>([
 		"question",
 		"approval",
 		"failed",
