@@ -13,6 +13,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { runAppCommand } from "@/lib/app-commands";
 import type { SubagentView } from "@/lib/subagents";
 import { renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { SubagentPane } from "./SubagentPane";
 
 // A probe list that draws every row: there is no viewport to window here.
@@ -147,9 +148,7 @@ it("opens its links through the page, as the main conversation does", async () =
 		[...container.querySelectorAll("a")].find((a) =>
 			a.textContent?.includes("example.com/pool"),
 		);
-	await act(() =>
-		vi.waitFor(() => expect(link()?.getAttribute("href")).toBe("/there")),
-	);
+	await waitForUi(() => expect(link()?.getAttribute("href")).toBe("/there"));
 	await act(async () => link()?.click());
 	expect(opened.link.mock.calls).toEqual([
 		[{ type: "url", href: "https://example.com/pool" }],
