@@ -92,7 +92,7 @@ async function restart(beforeDispatch?: () => Promise<void>): Promise<void> {
 	}
 }
 
-/** The 30 s wait for the alert catch-up is not what a scenario is about (#981). */
+/** The 30 s wait for the schedule catch-up is not what a scenario is about (#981). */
 async function pullIn(id: string): Promise<void> {
 	const db = await pl.prisma();
 	await db.job.updateMany({

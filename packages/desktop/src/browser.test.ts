@@ -133,7 +133,7 @@ describe("trustedSender", () => {
 	const frame = (url: string, parent: unknown = null) => ({ url, parent });
 	it("takes a message from the app's own top frame in the app window", () => {
 		expect(
-			trustedSender({ sender: main, senderFrame: frame(`${app}/incidents`) }, main, app),
+			trustedSender({ sender: main, senderFrame: frame(`${app}/threads`) }, main, app),
 		).toBe(true);
 	});
 	it.each([

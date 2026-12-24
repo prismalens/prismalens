@@ -72,6 +72,7 @@ export {
 	type InstalledService,
 	installedService,
 	LAUNCHD_LABEL,
+	loadLaunchdAgent,
 	parseServiceUnit,
 	readWindowsUnit,
 	type ServiceManagerKind,
