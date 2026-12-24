@@ -310,6 +310,24 @@ describe("the code rows", () => {
 	});
 });
 
+it("names the folder on a device that isn't the host, with no opener and no Git step", async () => {
+	const app = await show({
+		...contextOf([repo()]),
+		workspace: {
+			layout: "folder",
+			cwd: "/home/user/release-notes",
+			kept: [],
+			repos: [repo()],
+		},
+		machine: { hostName: "box", os: "linux", isHost: false, isOwner: false },
+	} as ThreadContext);
+	expect(text(app, "place-name")).toBe("release-notes");
+	expect(row(app, "open-folder")).toBeNull();
+	expect(row(app, "open-with")).toBeNull();
+	expect(row(app, "git-action")).toBeNull();
+	expect(row(app, "more-git")).toBeNull();
+});
+
 describe("pull requests", () => {
 	const failing = pr(8, {
 		tone: "failing",

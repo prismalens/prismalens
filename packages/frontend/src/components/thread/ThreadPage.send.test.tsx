@@ -7,7 +7,6 @@ import type {
 	ComposerScope,
 	Quote,
 	ReferenceRef,
-	ThreadContext,
 } from "@prismalens/contracts";
 import { act, type ReactNode, useContext } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -113,6 +112,9 @@ const slotState = vi.hoisted(() => ({
 	},
 }));
 
+// The box reads the thread's own routes; DetailsBox.test.tsx covers it.
+vi.mock("./box/DetailsBox", () => ({ DetailsBox: () => null }));
+vi.mock("./box/DetailsButton", () => ({ DetailsButton: () => null }));
 // The header's parent crumb reads the thread tree, outside what these tests cover.
 vi.mock("./ParentLink", () => ({ ParentLink: () => null }));
 vi.mock("./use-shared-set-line", () => ({ useSharedSetLine: () => null }));
@@ -129,7 +131,6 @@ const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 /** The URL's search, the side panel's tab actions, and the layout updates the page made. */
 const panelState = vi.hoisted(() => ({
 	search: {} as Record<string, unknown>,
-	context: undefined as ThreadContext | undefined,
 	paneCtx: null as null | ((p: string) => { closeTab: () => void }),
 	tabs: [] as Array<{ id: string; label: string }>,
 	tab: null as string | null,
@@ -279,7 +280,7 @@ vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
 	useRevokeTreeAllowance: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/lib/api/hooks/use-thread-context-orpc", () => ({
-	useThreadContext: () => ({ data: panelState.context, isLoading: false }),
+	useThreadContext: () => ({ data: undefined, isLoading: false }),
 }));
 
 vi.mock("@/lib/api/hooks/use-thread-pull-requests", () => ({
@@ -425,7 +426,6 @@ beforeEach(() => {
 	forkThread.mockClear();
 	navigate.mockClear();
 	panelState.search = {};
-	panelState.context = undefined;
 	panelState.paneCtx = null;
 	panelState.tabs = [];
 	panelState.tab = null;
@@ -439,39 +439,6 @@ beforeEach(() => {
 afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
-});
-
-it("shows the workspace name in Details for a non-host viewer without a folder opener", async () => {
-	panelState.search = { panel: "thread" };
-	panelState.context = {
-		kind: "none",
-		threadId: "inv-1",
-		title: "Thread Investigation",
-		helperPlace: null,
-		machine: { hostName: "workstation", os: "linux", isHost: false },
-		agent: { harness: null, model: null, effort: null },
-		workspace: {
-			layout: "folder",
-			cwd: "/home/user/release-notes",
-			repos: [],
-			kept: [],
-		},
-		lineage: [],
-		plan: null,
-		pullRequests: [],
-	};
-	await act(async () => root.render(<ThreadPage id="inv-1" />));
-	const workspace = () =>
-		container.querySelector(
-			'[data-testid="thread-panel"] [data-testid="panel-section-workspace"]',
-		);
-	await vi.waitFor(() =>
-		expect(
-			workspace()?.querySelector('[data-testid="details-place-name"]')
-				?.textContent,
-		).toBe("release-notes"),
-	);
-	expect(workspace()?.querySelectorAll("button")).toHaveLength(0);
 });
 
 describe("ThreadPage send handling (#1024)", () => {
