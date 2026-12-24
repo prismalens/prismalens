@@ -39,7 +39,7 @@ A project is a folder the user added: usually a git repository, sometimes a plai
 
 **Removing a project hides it.** Its threads and schedules hide too, nothing on disk is deleted, and adding it again restores all. Running threads must stop first.
 
-**Cleanup.** An hourly sweep removes finished runs' workspaces by the user's rule. A live run's workspace is never touched, and a run cut off by a restart is kept so it can resume. A resumed turn takes its folder up as it is. Only a setup that never ended, in a folder with no changes and no commit of its own, is made again; when Git cannot tell, the folder is kept.
+**Cleanup.** An hourly sweep removes finished runs' workspaces by the user's rule. A live or cut-off run's is never touched. Resuming never discards work; only an unfinished setup holding none is made again.
 
 ## Names
 
