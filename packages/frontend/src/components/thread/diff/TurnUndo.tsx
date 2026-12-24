@@ -103,7 +103,7 @@ export function TurnUndo({
 		return (
 			<span className="flex min-w-0 items-center gap-1">
 				<span
-					className="truncate text-meta text-text-3"
+					className="min-w-24 text-right text-meta leading-tight text-text-3"
 					data-testid="turn-undone"
 				>
 					{undid(turn.counts.files)}
