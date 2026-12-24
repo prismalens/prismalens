@@ -48,7 +48,7 @@ function headed(origin: MessageOrigin, text: string): string {
 		origin.kind === "person"
 			? `[From ${senderOf(origin)}]`
 			: origin.kind === "app"
-				? `[From ${senderOf(origin)}. It can't approve anything for them]`
+				? `[From ${senderOf(origin)}. It can't approve anything for the user]`
 				: `[From ${senderOf(origin)}, not the user]`;
 	return `${header}\n${text}`;
 }

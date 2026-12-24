@@ -238,6 +238,13 @@ export { FollowUpRefused };
 /** The thread's checkout is gone or moved (#1024): retrying never admits it, unlike a held lease. */
 export class CheckoutGone extends FollowUpRefused {}
 
+/** The app that asked for the turn was disconnected: PrismaLens never continues it by itself. */
+export class AppGone extends FollowUpRefused {
+	constructor() {
+		super("The app that asked for this was disconnected.");
+	}
+}
+
 export type FollowUpBefore = Pick<
 	Investigation,
 	"cutTurnId" | "cutCause" | "error" | "endedNote" | "updatedAt"
@@ -412,6 +419,40 @@ function startedByPrismaLens(triggerType: string | null): boolean {
 function agentLabel(harness: string | null): string {
 	const id = HARNESS_IDS.find((h) => h === harness);
 	return id ? HARNESS_REGISTRY[id].label : "The agent";
+}
+
+type Resumed = NonNullable<InvestigationJobData["resume"]>;
+
+/** A thread's standing from before the turn that is taken back. */
+const restedAs = ({ restore }: Resumed) => ({
+	status: restore.status,
+	completedAt: restore.completedAt ? new Date(restore.completedAt) : null,
+	liveTurn: null,
+	stopRequestedAt: null,
+});
+
+/** A continuation that never ran: the turn stays cut, so Resume is still offered for it (#1334 L3-01). */
+const refusedRecovery = (
+	id: string,
+	resume: Resumed,
+	reason: string,
+	payload: string,
+) => {
+	const failed = resume.restore.status === "failed";
+	return {
+		...restedAs(resume),
+		error: failed ? `${NOT_RESUMED}${reason}` : resume.restore.error,
+		lastTurnOutcome: "error",
+		...(failed ? { endReason: "interrupted" } : {}),
+		cutTurnId: turnIdOf(payload, id),
+		cutCause: resume.restart?.cause ?? "restart",
+	};
+};
+
+/** The app whose turn a stored job is, or null. */
+function jobApp(payload: string): string | null {
+	const data = InvestigationJobDataSchema.safeParse(safeJson(payload));
+	return data.success ? appOf(data.data) : null;
 }
 
 function safeJson(text: string): unknown {
@@ -1127,6 +1168,13 @@ export class DispatchService
 	private readonly bootHooks: (() => Promise<void>)[] = [];
 	/** Per-thread admission (#1193 R8): a rewind, an admission and a re-arm never interleave. */
 	private readonly admissions = new Map<string, Promise<unknown>>();
+
+	/** Whether the sign-in an app set off this thread's turn with still holds. */
+	appStillIn: (
+		tx: Prisma.TransactionClient,
+		clientId: string,
+		threadId: string,
+	) => Promise<boolean> = async () => false;
 
 	/** Runs before anything else at boot, before any run can start: a rewind marks what a stop cut off (#1193). */
 	onBoot(hook: () => Promise<void>): void {
@@ -1910,9 +1958,11 @@ export class DispatchService
 					});
 				}
 				await session.admit?.(tx, accessLevel, row);
+				const app =
+					session.cause === "limit" ? await this.continuedApp(tx, id) : null;
 				await new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue({
 					investigationId: id,
-					payload: JSON.stringify(data),
+					payload: JSON.stringify(app ? { ...data, app } : data),
 					priority: PRIORITY_ORDER.normal ?? 3,
 				});
 				return true;
@@ -2562,6 +2612,20 @@ export class DispatchService
 		return true;
 	}
 
+	/** The app whose turn the thread's last job was; throws when PrismaLens may not continue it by itself. */
+	private async continuedApp(
+		tx: Prisma.TransactionClient,
+		id: string,
+	): Promise<string | null> {
+		const job = await tx.job.findUnique({
+			where: { investigationId: id },
+			select: { payload: true },
+		});
+		const app = job && jobApp(job.payload);
+		if (app && !(await this.appStillIn(tx, app, id))) throw new AppGone();
+		return app;
+	}
+
 	/** The run, its job and the turn the job was running; null when there is nothing to take up. */
 	private async recoverable(id: string) {
 		const inv = await this.prisma.investigation.findUnique({
@@ -2612,7 +2676,7 @@ export class DispatchService
 		turn: "answer",
 		data: InvestigationJobData,
 		runAt: Date,
-		from: "live" | { cut: string },
+		from: "live" | { cut: string; auto?: boolean },
 	): Promise<boolean> {
 		return this.withAdmission(id, () =>
 			this.rearmHeld(id, turn, data, runAt, from),
@@ -2624,7 +2688,7 @@ export class DispatchService
 		turn: "answer",
 		data: InvestigationJobData,
 		runAt: Date,
-		from: "live" | { cut: string },
+		from: "live" | { cut: string; auto?: boolean },
 	): Promise<boolean> {
 		const eligible =
 			from === "live"
@@ -2663,6 +2727,7 @@ export class DispatchService
 			if (gone) throw new FollowUpRefused(gone);
 			if (own?.repositoryId && (await folderBusy(tx, own.repositoryId, id)))
 				throw new FollowUpRefused(FOLDER_BUSY);
+			if (from !== "live" && from.auto) await this.continuedApp(tx, id);
 			// A cut on an ended row admits like a new message: one live run per schedule.
 			if (from !== "live" && own && sharesAdmission(own)) {
 				const other = await tx.investigation.findFirst({
@@ -2750,9 +2815,13 @@ export class DispatchService
 			if (!resume || !restart || boot.resumed.includes(id)) continue;
 			if (boot.skipped.some((s) => s.id === id)) continue;
 			// Fail closed: a check that cannot run refuses the recovery (#981 OBJ-013).
-			const reason = await this.recheck(id, restart, boot, resume.to).catch(
-				(e: Error) => `the check before resuming could not run: ${e.message}`,
-			);
+			const reason =
+				restart.by === "auto" && jobApp(job.payload)
+					? APP_TURN_CUT
+					: await this.recheck(id, restart, boot, resume.to).catch(
+							(e: Error) =>
+								`the check before resuming could not run: ${e.message}`,
+						);
 			if (reason === null) {
 				await this.prisma.job.updateMany({
 					where: { investigationId: id, status: "pending" },
@@ -2858,20 +2927,7 @@ export class DispatchService
 		await this.prisma.$transaction(async (tx) => {
 			await tx.investigation.updateMany({
 				where: { id, status: { in: [...LIVE_WORKFLOW_STATUSES] } },
-				data: {
-					status: resume.restore.status,
-					completedAt: resume.restore.completedAt
-						? new Date(resume.restore.completedAt)
-						: null,
-					error: failed ? `${NOT_RESUMED}${reason}` : resume.restore.error,
-					lastTurnOutcome: "error",
-					liveTurn: null,
-					stopRequestedAt: null,
-					...(failed ? { endReason: "interrupted" } : {}),
-					// The turn stays cut, so Resume is still offered for it (#1334 L3-01).
-					cutTurnId: turnIdOf(payload, id),
-					cutCause: resume.restart?.cause ?? "restart",
-				},
+				data: refusedRecovery(id, resume, reason, payload),
 			});
 			await new PrismaJobStore(
 				tx.job as unknown as JobDelegate,
@@ -3099,7 +3155,8 @@ export class DispatchService
 		}
 		// A fresh id, so a later cut of it never matches a stale tab; `from` tells a duplicate click.
 		data.turn = { id: randomUUID(), retries: 0, from: turnId };
-		if (!(await this.rearm(id, turn, data, now, { cut: turnId })))
+		const auto = how.by === "auto";
+		if (!(await this.rearm(id, turn, data, now, { cut: turnId, auto })))
 			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		this.streamRelay.attach(id);
 		void this.dispatcher.tick();
@@ -3198,7 +3255,13 @@ export class DispatchService
 				turn: { ...original.turn, id: turnId, retries: retries + 1 },
 			};
 			if (
-				await this.rearm(id, found.turn, data, clock.date(), { cut: turnId })
+				await this.rearm(id, found.turn, data, clock.date(), {
+					cut: turnId,
+					auto: true,
+				}).catch((e: unknown) => {
+					if (e instanceof AppGone) return false;
+					throw e;
+				})
 			) {
 				this.streamRelay.attach(id);
 				void this.dispatcher.tick();
@@ -3628,6 +3691,70 @@ export class DispatchService
 				: STALE_CUT;
 		}
 		return row?.cutTurnId ? STALE_CUT : NO_CUT;
+	}
+
+	/**
+	 * Takes back a queued turn no agent has: its job ends, the conversation says so and its thread
+	 * rests as before, all in one transaction with `put`, for what else goes back. False: an agent has it, or nothing was queued.
+	 */
+	async withdrawQueued(
+		id: string,
+		reason: string,
+		put?: (tx: Prisma.TransactionClient) => Promise<void>,
+	): Promise<boolean> {
+		const taken = await this.prisma.$transaction(async (tx) => {
+			const store = new PrismaJobStore(tx.job as unknown as JobDelegate);
+			if (!(await store.cancelIfPending(id))) return false;
+			const { payload } = await tx.job.findUniqueOrThrow({
+				where: { investigationId: id },
+				select: { payload: true },
+			});
+			const resume = jobResume(payload);
+			const now = clock.date();
+			await tx.investigation.updateMany({
+				where: { id, status: { in: [...LIVE_WORKFLOW_STATUSES] } },
+				data: !resume
+					? {
+							status: "cancelled",
+							completedAt: now,
+							liveTurn: null,
+							stopRequestedAt: null,
+							updatedAt: now,
+						}
+					: resume.restart
+						? refusedRecovery(id, resume, reason, payload)
+						: {
+								...restedAs(resume),
+								error: resume.restore.error,
+								lastTurnOutcome: "stopped",
+								updatedAt: now,
+							},
+			});
+			if (resume) {
+				const last = await tx.investigationEvent.aggregate({
+					where: { investigationId: id },
+					_max: { seq: true },
+				});
+				const seq = (last._max.seq ?? -1) + 1;
+				for (const event of followUpNotDelivered(id, seq, resume, reason))
+					await tx.investigationEvent.create({
+						data: {
+							investigationId: id,
+							seq: event.seq,
+							branchId: event.branchId,
+							event: JSON.stringify(event),
+						},
+					});
+				await tx.investigation.update({
+					where: { id },
+					data: { lastActivityAt: now, updatedAt: now },
+				});
+			}
+			await put?.(tx);
+			return true;
+		}, FOLDER_TX);
+		if (taken) this.investigationsService.notifyCommit(id);
+		return taken;
 	}
 
 	async restoreFollowUp(

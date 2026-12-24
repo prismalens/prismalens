@@ -18,15 +18,13 @@ import { date } from "../../core/clock.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
+	AppGone,
 	DispatchService,
 	type FollowUpBefore,
 	FollowUpRefused,
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import { appOf } from "../../infrastructure/dispatch/message-origin.js";
-import {
-	followUpBlockedReason,
-	InvestigationsService,
-} from "../investigations/investigations.service.js";
+import { followUpBlockedReason } from "../investigations/investigations.service.js";
 import { isSettled } from "../threads/settled.js";
 import { ThreadsService } from "../threads/threads.service.js";
 import {
@@ -43,7 +41,6 @@ const logger = new Logger({ context: "OutsideAdmission" });
 /** Turns one app may have running at once. */
 export const RUNNING_MAX = 4;
 const REQUEST_DAYS = 30;
-const OFF_REASON = "The app that asked for this was disconnected.";
 
 export interface AppStart {
 	/** Null: a thread with no project. */
@@ -111,9 +108,10 @@ export class OutsideAdmission {
 		private readonly prisma: PrismaService,
 		private readonly threads: ThreadsService,
 		private readonly dispatch: DispatchService,
-		private readonly investigations: InvestigationsService,
 		private readonly harness: HarnessService,
-	) {}
+	) {
+		this.dispatch.appStillIn = stillIn;
+	}
 
 	async start(
 		app: AppCall,
@@ -244,45 +242,19 @@ export class OutsideAdmission {
 			const data = jobOf(payload);
 			const clientId = data && appOf(data);
 			if (!clientId || data.resume?.restart?.by === "operator") continue;
-			if (await this.stillIn(clientId, id)) continue;
-			if (!(await this.dispatch.cancelPendingJob(id))) continue;
-			if (await this.dispatch.restoreFollowUp(id, OFF_REASON, "stopped"))
-				await this.putBack(clientId, id);
-			else await this.investigations.cancelPending(id);
+			if (await this.prisma.$transaction((tx) => stillIn(tx, clientId, id)))
+				continue;
+			// A continuation of a turn the agent had taken: what that turn cleared stays cleared.
+			const own = !data.resume?.restart && !data.app;
+			// One that fails stays queued; the others still end.
+			await this.dispatch
+				.withdrawQueued(
+					id,
+					new AppGone().message,
+					own ? (tx) => putBack(tx, clientId, id) : undefined,
+				)
+				.catch((e) => logger.error("Could not cancel a queued turn", e));
 		}
-	}
-
-	/** What the cancelled message had cleared: the person's Resume of a cut turn, and a settling. */
-	private async putBack(clientId: string, threadId: string): Promise<void> {
-		await this.prisma.$transaction(async (tx) => {
-			const request = await tx.toolClientRequest.findFirst({
-				where: { toolClientId: clientId, targetId: threadId, tool: "send" },
-				orderBy: { createdAt: "desc" },
-				select: { result: true },
-			});
-			if (!request?.result) return;
-			const { settled, ...rest } = JSON.parse(request.result) as Rest;
-			const row = await tx.investigation.findUnique({
-				where: { id: threadId },
-				select: { status: true, settledAt: true },
-			});
-			if (!row || isLive(row.status)) return;
-			// The cancelled message's line is newer than the settling, so the settling counts from now.
-			const again = settled && row.settledAt?.toISOString() === settled.at;
-			await tx.investigation.update({
-				where: { id: threadId },
-				data: {
-					...rest,
-					...(again
-						? {
-								settledAt: date(),
-								teardownAt: settled.teardownAt && new Date(settled.teardownAt),
-							}
-						: {}),
-					updatedAt: date(),
-				},
-			});
-		});
 	}
 
 	/** Finished requests of threads that rest, past their age. A key used again after that is new. */
@@ -301,22 +273,6 @@ export class OutsideAdmission {
 				],
 			},
 		});
-	}
-
-	/** Whether the sign-in that set off this thread's turn still holds. */
-	private async stillIn(clientId: string, threadId: string): Promise<boolean> {
-		const [client, request] = await Promise.all([
-			this.prisma.toolClient.findUnique({
-				where: { id: clientId },
-				select: { offAt: true, signInId: true },
-			}),
-			this.prisma.toolClientRequest.findFirst({
-				where: { toolClientId: clientId, targetId: threadId },
-				orderBy: { createdAt: "desc" },
-				select: { signInId: true },
-			}),
-		]);
-		return !!client && !client.offAt && client.signInId === request?.signInId;
 	}
 
 	private async once(
@@ -531,6 +487,62 @@ async function targetOf(tx: Tx, threadId: string): Promise<ToolClientTarget> {
 		projectId: row.repositoryId,
 		level: AccessLevelSchema.safeParse(row.accessLevel).data ?? null,
 	};
+}
+
+/** Whether the sign-in that set off this thread's turn still holds. */
+async function stillIn(
+	tx: Tx,
+	clientId: string,
+	threadId: string,
+): Promise<boolean> {
+	const client = await tx.toolClient.findUnique({
+		where: { id: clientId },
+		select: { offAt: true, signInId: true },
+	});
+	const request = await tx.toolClientRequest.findFirst({
+		where: {
+			toolClientId: clientId,
+			targetId: threadId,
+			tool: { in: ["start", "send"] },
+		},
+		orderBy: { createdAt: "desc" },
+		select: { signInId: true },
+	});
+	return !!client && !client.offAt && client.signInId === request?.signInId;
+}
+
+/** What the cancelled message had cleared: the person's Resume of a cut turn, and a settling. */
+async function putBack(
+	tx: Tx,
+	clientId: string,
+	threadId: string,
+): Promise<void> {
+	const request = await tx.toolClientRequest.findFirst({
+		where: { toolClientId: clientId, targetId: threadId, tool: "send" },
+		orderBy: { createdAt: "desc" },
+		select: { result: true },
+	});
+	if (!request?.result) return;
+	const { settled, ...rest } = JSON.parse(request.result) as Rest;
+	const row = await tx.investigation.findUniqueOrThrow({
+		where: { id: threadId },
+		select: { settledAt: true },
+	});
+	const again = settled && row.settledAt?.toISOString() === settled.at;
+	await tx.investigation.update({
+		where: { id: threadId },
+		data: {
+			...rest,
+			// The cancelled message's own line is newer than the settling, which counts from now.
+			...(again
+				? {
+						settledAt: date(),
+						teardownAt: settled.teardownAt && new Date(settled.teardownAt),
+					}
+				: {}),
+			updatedAt: date(),
+		},
+	});
 }
 
 async function runningOf(
