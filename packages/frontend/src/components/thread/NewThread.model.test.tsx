@@ -7,6 +7,7 @@ import { act, type ReactNode } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import { settleEditor, typeIn } from "./composer/editor/test-helpers";
 import { NewThread } from "./NewThread";
@@ -91,7 +92,7 @@ const sendFirstMessage = async (runBase?: RunBase) => {
 	const find = (testId: string) =>
 		app.container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 	// The chip's full name; the aria-hidden sibling is its phone-width short form.
-	await vi.waitFor(() => {
+	await waitForUi(() => {
 		expect(
 			find("agent-picker")?.querySelector("span.truncate:not([aria-hidden])")
 				?.textContent,
@@ -105,7 +106,7 @@ const sendFirstMessage = async (runBase?: RunBase) => {
 	);
 	if (!send) throw new Error("no send button");
 	await act(async () => send.click());
-	await vi.waitFor(() => {
+	await waitForUi(() => {
 		expect(sent).toHaveLength(1);
 	});
 	return sent[0];
