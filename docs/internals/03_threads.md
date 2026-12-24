@@ -32,11 +32,11 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **Bulk actions** act only on the counted set. A deleted thread goes once Undo expires; threads it started stay.
 
-**Attention.** Status changes become notices. A thread the user is watching stays quiet, and threads an agent started notify only when they need the user.
+**Attention.** Status changes become notices. A thread the user is watching stays quiet, and threads an agent started notify only when they need the user. A finished one sends its closing message to its idle starter.
 
 ## Constraints
 
-- A follow-up needs the thread's workspace to still exist (for any thread backed by a project or scratch workspace).
+- A follow-up needs the thread's workspace, if it had one, to still exist.
 - A thread never moves between the user's checkout and a worktree; that needs a new thread.
 - Threads started by something other than a person get a stricter environment and no GitHub token ([trust](08_trust.md)).
 

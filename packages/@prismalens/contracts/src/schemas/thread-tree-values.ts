@@ -7,17 +7,26 @@
  * A started thread's first prompt opens with this agent-only line; the transcript shows the
  * brief without it, the starter's name already linked above (#1101 - cat 10).
  */
-export function startedByLine(name: string, link: string): string {
-	return `Started by ${name} (${link}). If the brief asks you to report back, message it with pl_thread_send. Nothing is sent on your behalf.`;
+export function startedByLine(
+	name: string,
+	link: string,
+	reports: boolean,
+): string {
+	return `Started by ${name} (${link}). ${reports ? REPORTS : SILENT}`;
 }
+
+const REPORTS =
+	"When you finish, your closing message goes to it by itself. Use pl_thread_send only for what it needs sooner.";
+const SILENT =
+	"If the brief asks you to report back, message it with pl_thread_send. Nothing is sent on your behalf.";
 
 /** The brief without its started-by line, or the text as it was. */
 export function withoutStartedByLine(text: string): string {
-	const m =
-		/^Started by .*? \(\/[^)\s]+\)\. If the brief asks you to report back, message it with pl_thread_send\. Nothing is sent on your behalf\.\n*/.exec(
-			text,
-		);
-	return m ? text.slice(m[0].length) : text;
+	const from = /^Started by .*? \(\/[^)\s]+\)\. /.exec(text);
+	if (!from) return text;
+	const rest = text.slice(from[0].length);
+	const line = [REPORTS, SILENT].find((l) => rest.startsWith(l));
+	return line ? rest.slice(line.length).replace(/^\n+/, "") : text;
 }
 
 /** A sent message reached a running thread now (steer) or at its next pause, reopened an idle one, or waits for it to run. */

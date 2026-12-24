@@ -306,7 +306,6 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				where: { callerId: { in: list }, state: "pending" },
 				data: { state: "cancelled", decidedAt: now },
 			});
-			await tx.threadWait.deleteMany({ where: { waiterId: { in: list } } });
 			await tx.treeAllowance.deleteMany({ where: { rootId: { in: list } } });
 			const all: Ended = {
 				wakes: wakes.count,

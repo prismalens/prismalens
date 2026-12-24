@@ -238,15 +238,6 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 			},
 		});
 
-		// 1 threadWait
-		await prisma.threadWait.create({
-			data: {
-				waiterId: threadId,
-				targetId: threadId,
-				mode: "any",
-			},
-		});
-
 		const lifecycle = pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!;
 		const ended = await lifecycle.endThread([threadId], TEARDOWN_NOW);
 
@@ -270,9 +261,6 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 
 		const proposalsAfter = await prisma.proposal.findMany({ where: { threadId } });
 		expect(proposalsAfter[0]?.state).toBe("dismissed");
-
-		const waitsAfter = await prisma.threadWait.findMany({ where: { waiterId: threadId } });
-		expect(waitsAfter.length).toBe(0);
 
 		const threadAfter = await prisma.investigation.findUniqueOrThrow({ where: { id: threadId } });
 		expect(threadAfter.endedNote).toBe(

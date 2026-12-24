@@ -1,0 +1,27 @@
+{
+	"description": "A started thread held until released, then closing with one sentence.",
+	"agent": {
+		"name": "opencode",
+		"version": "1.18.30-fake"
+	},
+	"turns": [
+		[
+			{
+				"waitForRelease": true
+			},
+			{
+				"say": "The pool is exhausted by retries from the api."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "The pool is still exhausted."
+		}
+	],
+	"steer": [
+		{
+			"say": "The pool is still exhausted."
+		}
+	]
+}

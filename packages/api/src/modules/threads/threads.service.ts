@@ -127,6 +127,8 @@ export interface TreePlacement {
 	title: string;
 	/** The pending action that started it: a retried start finds this thread again. */
 	actionId: string;
+	/** Whether each finished turn's result goes to `parentId`; absent for a person's fork or side question. */
+	report?: "on_end" | "none";
 	/** Runs in the start's transaction before this thread is placed, so a cap never counts it; a throw leaves no thread. */
 	admit?: (tx: Prisma.TransactionClient) => Promise<void>;
 	/** Who wrote the opening message: the thread that started this one, or the person who forked it. */
@@ -446,6 +448,7 @@ export class ThreadsService {
 							rootId: tree.rootId,
 							role: tree.role,
 							depth: tree.depth,
+							report: tree.report ?? null,
 							...(tree.title ? { titleSetBy: "agent" } : {}),
 						},
 					});

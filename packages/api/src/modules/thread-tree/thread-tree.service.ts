@@ -47,6 +47,7 @@ import { storedUseDefault } from "../../core/harness/harness.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { fromSystem } from "../../infrastructure/dispatch/message-origin.js";
+import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import {
 	InvestigationsService,
 	isForeignKeyViolation,
@@ -66,6 +67,13 @@ import {
 	batchExecutor,
 	bindBatch,
 } from "./batch-actions.js";
+import {
+	MAX_DEPTH,
+	RESULT,
+	resultKey,
+	resultsMessage,
+	resultText,
+} from "./child-results.js";
 import { PendingActionsService } from "./pending-actions.service.js";
 import { PutOff } from "./put-off.js";
 import {
@@ -100,6 +108,9 @@ const REOPEN_TRIES = 30;
 /** Turns that may end without reading one message before it waits for the receiver's next run. */
 const UNREAD_TRIES = 3;
 
+/** Newest steps read for a thread's closing message: past its sub-agents' last ones. */
+const CLOSING_ROWS = 200;
+
 interface CapDb {
 	investigation: {
 		count(a: { where: Prisma.InvestigationWhereInput }): Promise<number>;
@@ -127,6 +138,7 @@ export interface StartArgs {
 	effort?: string;
 	access?: AccessLevel;
 	workspace: { kind: WorkspaceKind; ref?: string };
+	report?: "on_end" | "none";
 	requestId: string;
 }
 
@@ -194,6 +206,9 @@ const SUBAGENTS_NEWEST = [
 	{ startedAt: "desc" },
 	{ id: "desc" },
 ] satisfies Prisma.SubagentSessionOrderByWithRelationInput[];
+
+/** How deep a thread this one starts would sit. */
+const depthBelow = (caller: Pick<Row, "depth">) => caller.depth + 1;
 
 export function nodeState(row: { status: string }): ThreadNodeState {
 	switch (row.status) {
@@ -335,8 +350,8 @@ export class ThreadTreeService
 					detail: cap(a.brief, 1_000),
 				};
 			},
-			done: (_args, value) =>
-				`started ${(value as { link: string }).link}. Nothing comes back by itself: it messages you only if its brief asks it to.`,
+			done: (args, value) =>
+				`started ${(value as { link: string }).link}.${(args as StartArgs).report === "none" ? " It sends nothing when it finishes." : " Its closing message comes to you when it finishes."}`,
 		});
 		this.rewindExecutor();
 		if (batches) actions.register("pl_thread_batch", batchExecutor(batches));
@@ -574,6 +589,7 @@ export class ThreadTreeService
 			try {
 				await this.sweepCancelled();
 				await this.sweepStops();
+				await this.sweepResults();
 				await this.drain();
 				await this.actions.deliverOutcomes();
 				await this.settleAllowances();
@@ -859,6 +875,12 @@ export class ThreadTreeService
 				"This project is a plain folder with no git, so a new thread would work in the same folder as this one.",
 				"Do the work in this thread, or tell the user that Start git on the project gives each thread its own worktree.",
 			);
+		if (depthBelow(caller) > MAX_DEPTH)
+			return fail(
+				"limit_reached",
+				`This thread is ${MAX_DEPTH} starts below a person's thread, the deepest a thread may start another.`,
+				"Do the work here, or report it to `starter` with pl_thread_send.",
+			);
 		return this.startCaps(this.prisma, callerId, s);
 	}
 
@@ -985,7 +1007,7 @@ export class ThreadTreeService
 				started = await this.threads.start(
 					{
 						subject,
-						text: firstPrompt(caller, args.brief),
+						text: firstPrompt(caller, args.brief, args.report),
 						accessLevel: access,
 						...(agent ? { harness: agent as never } : {}),
 						...(model ? { model } : {}),
@@ -997,7 +1019,8 @@ export class ThreadTreeService
 						parentId: callerId,
 						rootId: this.chainOf(caller),
 						role: null,
-						depth: caller.depth + 1,
+						depth: depthBelow(caller),
+						report: args.report ?? "on_end",
 						title: args.title,
 						actionId,
 						origin: {
@@ -1094,7 +1117,7 @@ export class ThreadTreeService
 			const pair = await tx.threadMessage.count({
 				where: {
 					createdAt: { gte: new Date(clock.now() - DAY_MS) },
-					type: { not: NOTICE },
+					type: { notIn: [NOTICE, RESULT] },
 					OR: [
 						{ fromId: callerId, toId: to.id },
 						{ fromId: to.id, toId: callerId },
@@ -1240,10 +1263,21 @@ export class ThreadTreeService
 			n >= REOPEN_TRIES ? [id] : [],
 		);
 		await this.deliverNotices(open, running);
+		// A result never joins a running turn, which may be answering a person; a stopped starter keeps it.
+		await this.deliverResults(
+			rows
+				.filter(
+					(r) =>
+						!isSettled(r) &&
+						(r.status === "completed" || r.status === "failed"),
+				)
+				.map((r) => r.id),
+			running,
+		);
 		const queued = await this.prisma.threadMessage.findMany({
 			where: {
 				state: "queued",
-				type: { not: NOTICE },
+				type: { notIn: [NOTICE, RESULT] },
 				OR: [
 					{ id: { notIn: [...this.putOff.skip(), ...given] } },
 					{ id: { in: given }, toId: { in: [...running] } },
@@ -1354,6 +1388,14 @@ export class ThreadTreeService
 			where: { id: m.id, state: "queued" },
 			data: { state: "delivered", deliveredAt: clock.date() },
 		});
+		await this.received(m, got.messageId);
+	}
+
+	/** The receiver's own record of a message from another thread. */
+	private async received(
+		m: ThreadMessageRow,
+		messageId: string,
+	): Promise<void> {
 		// Delivered again after a turn left it unread: the receiver's record of its arrival stands.
 		if (m.deliveredAt) return;
 		const from = await this.row(m.fromId);
@@ -1365,10 +1407,10 @@ export class ThreadTreeService
 			peerRole: "thread",
 			peerTitle: nameOf(from),
 			peerLink: threadLink(from),
-			type: "message",
+			type: m.type === RESULT ? RESULT : "message",
 			text: m.text,
 			mode: m.mode as ThreadMessageMode,
-			messageId: got.messageId,
+			messageId,
 		});
 	}
 
@@ -1407,6 +1449,165 @@ export class ThreadTreeService
 				});
 		}
 		this.stoppedTo = now;
+	}
+
+	/**
+	 * Each started thread that finished a turn queues its closing message for its starter. The
+	 * ended row itself is what is due, so a restart between the end and this pass loses nothing.
+	 */
+	private async sweepResults(): Promise<void> {
+		const ended = await this.prisma.investigation.findMany({
+			where: {
+				...AGENT_STARTED,
+				status: "completed",
+				report: "on_end",
+				reportedAt: null,
+				deleteAt: null,
+				completedAt: { not: null },
+			},
+			orderBy: { completedAt: "asc" },
+			take: MESSAGE_BATCH,
+			select: ROW,
+		});
+		for (const r of ended) {
+			const { parentId, completedAt } = r;
+			if (!parentId || !completedAt) continue;
+			const due = !(await this.toldAlready(r.id, parentId));
+			const text = due
+				? resultText(await this.closingMessage(r.id), threadLink(r))
+				: "";
+			await this.prisma
+				.$transaction(async (tx) => {
+					const { count } = await tx.investigation.updateMany({
+						where: { id: r.id, status: "completed", completedAt },
+						// The row's own updatedAt orders the list (#1020).
+						data: { reportedAt: clock.date(), updatedAt: r.updatedAt },
+					});
+					// Reopened since the read: its next end reports.
+					if (!count || !due) return;
+					if (!(await tx.investigation.count({ where: { id: parentId } })))
+						return;
+					await tx.threadMessage.create({
+						data: {
+							rootId: this.chainOf(r),
+							fromId: r.id,
+							toId: parentId,
+							type: RESULT,
+							text,
+							requestId: resultKey(completedAt),
+						},
+					});
+				})
+				.catch((e) => {
+					if (!isDuplicate(e) && !isForeignKeyViolation(e)) throw e;
+				});
+		}
+	}
+
+	/** Its starter already has this turn's news: the thread messaged it, or a person asked for the turn. */
+	private async toldAlready(id: string, starterId: string): Promise<boolean> {
+		const job = await this.prisma.job.findUnique({
+			where: { investigationId: id },
+			select: { payload: true, claimedAt: true, createdAt: true },
+		});
+		if (!job) return false;
+		const resume = safeParseJsonObject(job.payload)?.resume as
+			| { origin?: { kind?: string } }
+			| undefined;
+		if (resume?.origin?.kind === "person") return true;
+		return !!(await this.prisma.threadMessage.findFirst({
+			where: {
+				fromId: id,
+				toId: starterId,
+				type: "message",
+				createdAt: { gte: job.claimedAt ?? job.createdAt },
+			},
+			select: { id: true },
+		}));
+	}
+
+	/** The agent's last words in the thread, or null when its last turn said nothing. */
+	private async closingMessage(id: string): Promise<string | null> {
+		const rows = await this.prisma.investigationEvent.findMany({
+			where: {
+				investigationId: id,
+				branchId: "run",
+				foldedBy: null,
+				OR: [
+					{ event: { contains: '"kind":"agent_step"' } },
+					{ event: { contains: '"kind":"operator_message"' } },
+				],
+			},
+			orderBy: { seq: "desc" },
+			take: CLOSING_ROWS,
+			select: { event: true },
+		});
+		const said = rows
+			.map((e) => safeParseJsonObject(e.event))
+			// A sub-agent's steps carry a path, and a tool call has no words of its own.
+			.find(
+				(e) =>
+					(!Array.isArray(e?.path) || !e.path.length) &&
+					(e?.kind === "operator_message" ||
+						(typeof e?.text === "string" && !!e.text.trim())),
+			);
+		return said?.kind === "agent_step" && typeof said.text === "string"
+			? said.text
+			: null;
+	}
+
+	/** Every result queued for an idle starter, as one message and one turn. */
+	private async deliverResults(
+		idle: string[],
+		running: ReadonlySet<string>,
+	): Promise<void> {
+		// A starter that runs again may be reopened for what it refused before.
+		if (this.refused.size && running.size)
+			for (const { id } of await this.prisma.threadMessage.findMany({
+				where: { state: "queued", type: RESULT, toId: { in: [...running] } },
+				select: { id: true },
+			}))
+				this.refused.delete(id);
+		const queued = await this.prisma.threadMessage.findMany({
+			where: { state: "queued", type: RESULT, toId: { in: idle } },
+			orderBy: { createdAt: "asc" },
+			take: MESSAGE_BATCH,
+		});
+		if (!queued.length) return;
+		// Past the day's cap on turns nobody sent, results wait for the next turn a person starts.
+		const { turnsPerDay } = await this.settings.get();
+		if (await this.turnsToday(this.prisma, turnsPerDay)) return;
+		const byStarter = new Map<string, ThreadMessageRow[]>();
+		for (const m of queued)
+			if ((this.refused.get(m.id) ?? 0) < REOPEN_TRIES)
+				byStarter.set(m.toId, [...(byStarter.get(m.toId) ?? []), m]);
+		for (const [starter, list] of byStarter) {
+			try {
+				const said = await Promise.all(
+					list.map((m) => treeMessageText(this.prisma, m)),
+				);
+				const got = await this.io.deliver(starter, resultsMessage(said), {
+					reopen: true,
+					messageId: list[0]?.id as string,
+					delivers: list.map((m) => m.id),
+				});
+				if (got.state !== "delivered") {
+					if (got.state === "later" && got.refused)
+						for (const m of list) this.refuse(m.id);
+					continue;
+				}
+				await this.prisma.threadMessage.updateMany({
+					where: { id: { in: list.map((m) => m.id) }, state: "queued" },
+					data: { state: "delivered", deliveredAt: clock.date() },
+				});
+				for (const m of list) await this.received(m, got.messageId);
+			} catch (e) {
+				for (const m of list) this.refuse(m.id);
+				logger.warn(
+					`Could not deliver results to ${starter}: ${(e as Error).message}`,
+				);
+			}
+		}
 	}
 
 	/**
@@ -1625,8 +1826,11 @@ export function firstPrompt(
 		typeof threadLink
 	>[0],
 	brief: string,
+	report: StartArgs["report"] = "on_end",
 ): string {
-	return [startedByLine(nameOf(starter), threadLink(starter)), "", brief].join(
-		"\n",
-	);
+	return [
+		startedByLine(nameOf(starter), threadLink(starter), report === "on_end"),
+		"",
+		brief,
+	].join("\n");
 }

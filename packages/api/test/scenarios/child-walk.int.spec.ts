@@ -72,7 +72,7 @@ describe("Walk 6: watch an agent start a thread that reports back by message (#1
 		expect(heard.filter((e) => e.origin?.kind === "child").map((e) => [e.origin, e.text])).toEqual([
 			[{ kind: "child", id: db, name: "Check the database pool", link: `/threads/${db}` }, REPORT],
 		]);
-		// The started thread's finish sends nothing on its own.
+		// It messaged its starter in that turn, so its finish adds no result.
 		expect(heard.filter((e) => e.text.includes("finished:"))).toEqual([]);
 	});
 });

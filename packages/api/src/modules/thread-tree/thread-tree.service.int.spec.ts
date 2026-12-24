@@ -318,7 +318,7 @@ describe("pl_thread_start behind the host's approval (#1024 spec F)", () => {
 		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: root.id } })).rootId).toBeNull();
 		expect((await events(root.id)).map((e) => e.kind)).toEqual(["thread_started"]);
 		expect(starts[0]?.input.text).toBe(
-			`Started by root (/threads/${root.id}). If the brief asks you to report back, message it with pl_thread_send. Nothing is sent on your behalf.\n\nFind why the db pool is exhausted; return the cause.`,
+			`Started by root (/threads/${root.id}). When you finish, your closing message goes to it by itself. Use pl_thread_send only for what it needs sooner.\n\nFind why the db pool is exhausted; return the cause.`,
 		);
 	});
 	it("Given the same requestId twice, Then one thread starts and the retry gets the same answer", async () => {
@@ -370,14 +370,18 @@ describe("pl_thread_start behind the host's approval (#1024 spec F)", () => {
 		expect(await asks.pending(root.id)).toHaveLength(1);
 	});
 
-	it("Given an approval, Then the thread starts and the caller hears its link at its next pause", async () => {
+	it.each([
+		["on_end", "Its closing message comes to you when it finishes."],
+		["none", "It sends nothing when it finishes."],
+	])("Given an approval of a start with report %s, Then the thread starts and the caller hears its link and what comes back", async (report, comesBack) => {
 		const root = await thread();
 		live.add(root.id);
-		value(await start(root.id, { requestId: "r1" }));
+		value(await start(root.id, { requestId: "r1", report }));
 		const [open] = await asks.pending(root.id);
 		await asks.decide(open?.askId as string, "approve");
 		expect(starts).toHaveLength(1);
-		expect(sent.find((m) => m.id === root.id)?.text).toMatch(/pl_thread_start call \(requestId "r1"\) was approved: started \/threads\/[0-9a-f-]+\. Nothing comes back by itself/);
+		const made = await prisma.investigation.findFirstOrThrow({ where: { parentId: root.id } });
+		expect(sent.find((m) => m.id === root.id)?.text).toContain(`pl_thread_start call (requestId "r1") was approved: started /threads/${made.id}. ${comesBack}`);
 		const row = await prisma.pendingAction.findFirstOrThrow();
 		expect(row).toMatchObject({ state: "done" });
 		expect(row.deliveredAt).not.toBeNull();
@@ -632,25 +636,32 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		expect(isFailure(none) && none.failure).toMatchObject({ error: "invalid_input", message: "No thread started this one." });
 	});
 
-	it("sends nothing back when a started thread finishes, and records nothing on its starter", async () => {
+	it("sends nothing back when a started thread with no report setting finishes, and records nothing on its starter", async () => {
 		const f = await family();
 		live.add(f.root);
-		await prisma.investigation.update({ where: { id: f.api }, data: { status: "completed", completedAt: new Date(), summary: "done" } });
+		await prisma.investigation.update({ where: { id: f.api }, data: { status: "completed", completedAt: new Date(), summary: "done", report: null } });
 		await tree.tick();
 		expect(sent.filter((m) => m.id === f.root)).toEqual([]);
 		expect(await prisma.threadMessage.count()).toBe(0);
 		expect((await events(f.root)).map((e) => e.kind)).toEqual(["thread_started", "thread_started"]);
 	});
 
-	it("delivers an old database's queued result once, as a plain message", async () => {
+	it("holds a queued result while its starter runs, then reopens it once with that result", async () => {
 		const f = await family();
 		live.add(f.root);
 		await prisma.threadMessage.create({
 			data: { rootId: f.root, fromId: f.api, toId: f.root, type: "result", text: "/threads/x finished: answered.", requestId: "result:old" },
 		});
-		await tree.drain();
-		await tree.drain();
-		expect(sent.filter((m) => m.id === f.root).map((m) => m.text)).toEqual([`/threads/x finished: answered.`]);
+		await tree.tick();
+		expect(sent).toEqual([]);
+		expect(resumed).toEqual([]);
+		live.clear();
+		await prisma.investigation.update({ where: { id: f.root }, data: { status: "completed", completedAt: new Date() } });
+		await tree.tick();
+		await tree.tick();
+		expect(resumed.map((r) => r.id)).toEqual([f.root]);
+		expect(resumed[0]?.text).toContain("/threads/x finished: answered.");
+		expect((await prisma.threadMessage.findFirstOrThrow({ where: { requestId: "result:old" } })).state).toBe("delivered");
 	});
 
 	it("serves start links: its starter, the threads it started with state and unread, and a fork's forked-from", async () => {

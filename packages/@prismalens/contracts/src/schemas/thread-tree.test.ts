@@ -9,6 +9,7 @@ import {
 	ThreadLinksSchema,
 	ThreadTreeSettingsSchema,
 } from "./thread-tree.js";
+import { startedByLine, withoutStartedByLine } from "./thread-tree-values.js";
 
 const setting = (key: string, value: string | number) => ({
 	kind: "setting" as const,
@@ -92,5 +93,17 @@ describe("a thread's links", () => {
 		expect(parsed.success).toBe(true);
 		expect(parsed.data?.subagents).toEqual(subagents);
 		expect((parsed.data as { subagentsTotal?: number } | undefined)?.subagentsTotal).toBe(230);
+	});
+});
+
+describe("a started thread's opening line", () => {
+	it.each([true, false])("is left out of the brief a person reads, when reports is %s", (reports) => {
+		const line = startedByLine("Check (the) cart", "/threads/t-1", reports);
+		expect(withoutStartedByLine(`${line}\n\nFind the cause.`)).toBe("Find the cause.");
+	});
+
+	it("keeps a text that only starts like one", () => {
+		const text = "Started by me (/threads/t-1). Find the cause.";
+		expect(withoutStartedByLine(text)).toBe(text);
 	});
 });

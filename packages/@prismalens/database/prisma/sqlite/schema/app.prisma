@@ -224,6 +224,8 @@ model Investigation {
   rootId   String? // the tree's root; set on the root too once it has a child
   role     String? // the role its parent gave it
   depth    Int     @default(0)
+  report     String?   // on_end: PrismaLens sends each finished turn's result to parentId | none; null before reports existed
+  reportedAt DateTime? // the last finished turn was looked at for its result; a new turn clears it
 
   // The person's own arrangement of the list; `parentId` above never means a group
   groupId        String?

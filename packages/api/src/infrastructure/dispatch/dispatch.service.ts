@@ -1907,6 +1907,7 @@ export class DispatchService
 					data: {
 						status: "pending",
 						completedAt: null,
+						reportedAt: null,
 						error: null,
 						...(session.recreate ? { endReason: null } : {}),
 						stopRequestedAt: null,
@@ -1946,16 +1947,6 @@ export class DispatchService
 					});
 					// A drain delivered one meanwhile: the next pass carries what is left.
 					if (taken.count !== session.claims.length) throw new WakeTaken();
-					const from = await tx.threadMessage.findMany({
-						where: { id: { in: session.claims }, type: "result" },
-						select: { fromId: true },
-					});
-					await tx.threadWait.deleteMany({
-						where: {
-							waiterId: id,
-							targetId: { in: from.map((m) => m.fromId) },
-						},
-					});
 				}
 				if (session.setAside && session.setAsideTurn) {
 					const last = await tx.investigationEvent.aggregate({
