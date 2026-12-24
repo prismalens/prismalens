@@ -32,6 +32,7 @@ import { Hint } from "@/components/shared/Hint";
 import { ConnectionWord } from "@/components/shell/ConnectionWord";
 import { ListSearch } from "@/components/shell/ListSearch";
 import { NeedsBadge } from "@/components/shell/NeedsBadge";
+import { NewThreadIn } from "@/components/shell/NewThreadIn";
 import { SearchHost, useOpenSearch } from "@/components/shell/SearchHost";
 import {
 	ListLoading,
@@ -48,6 +49,7 @@ import {
 	SheetTrigger,
 } from "@/components/ui/sheet";
 import { useBreathePhase } from "@/hooks/use-breathe-phase";
+import { useFocusKeeper } from "@/hooks/use-focus-keeper";
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
 import { SIDEBAR_FULL } from "@/hooks/use-media-query";
@@ -120,6 +122,7 @@ function Shell({ pathname }: { pathname: string }) {
 			?.focus({ preventScroll: true });
 	}, [hidden]);
 	useBreathePhase();
+	useFocusKeeper();
 	useFoldKey(toggleSidebar, true);
 	return (
 		<SearchHost enabled={signedIn}>
@@ -222,7 +225,22 @@ function MainBar({
 						<Search className={ICON} aria-hidden />
 					</button>
 				</Hint>
-				<Hint label="New thread" keys={["Ctrl", "Shift", "O"]} side="right">
+				{signedIn ? (
+					<NewThreadIn
+						hint="New thread"
+						keys={["Ctrl", "Shift", "O"]}
+						trigger={
+							<button
+								type="button"
+								aria-label="New thread"
+								className={cn(FOOT_ICON, "shrink-0")}
+								data-testid="nav-new"
+							>
+								<SquarePen className={ICON} aria-hidden />
+							</button>
+						}
+					/>
+				) : (
 					<NavLink
 						to="/new"
 						aria-label="New thread"
@@ -231,7 +249,7 @@ function MainBar({
 					>
 						<SquarePen className={ICON} aria-hidden />
 					</NavLink>
-				</Hint>
+				)}
 			</div>
 			<nav className="grid gap-0.5 px-2" aria-label="Areas">
 				{/* The rail's door to the list; at full width the list itself shows. */}
@@ -570,18 +588,35 @@ function PhoneStrip({
 					className="min-h-11 shrink-0 whitespace-nowrap px-2 text-meta"
 				/>
 			)}
-			<NavLink
-				to="/new"
-				aria-label="New"
-				data-testid="strip-new"
-				className="flex size-12 items-center justify-center rounded-control text-text-2 hover:bg-row-hover hover:text-text-1"
-			>
-				<SquarePen className={ICON} />
-			</NavLink>
+			{signedIn ? (
+				<NewThreadIn
+					trigger={
+						<button
+							type="button"
+							aria-label="New"
+							data-testid="strip-new"
+							className={STRIP_NEW}
+						>
+							<SquarePen className={ICON} />
+						</button>
+					}
+				/>
+			) : (
+				<NavLink
+					to="/new"
+					aria-label="New"
+					data-testid="strip-new"
+					className={STRIP_NEW}
+				>
+					<SquarePen className={ICON} />
+				</NavLink>
+			)}
 		</nav>
 	);
 }
 
+const STRIP_NEW =
+	"flex size-12 items-center justify-center rounded-control text-text-2 hover:bg-row-hover hover:text-text-1";
 const MENU_ROW =
 	"flex h-11 min-w-0 items-center gap-3 rounded-control px-3 text-body text-text-2 hover:bg-row-hover hover:text-text-1";
 const MENU_ON = "bg-row-selected font-medium text-text-1";

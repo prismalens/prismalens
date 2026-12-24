@@ -60,7 +60,8 @@ export function RowCard({
 					className={cn(
 						SURFACE,
 						FAMILY_CLASS.card,
-						"p-3",
+						// Not the room left on its side: capped by that, a card that grows never turns to the roomier one.
+						"max-h-[70dvh] p-3",
 						passive && "pointer-events-none",
 					)}
 					data-testid={testId}

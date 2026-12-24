@@ -168,3 +168,26 @@ describe("a row's menu settles and unsettles as its row does", () => {
 		expect(list).not.toContain("settle");
 	});
 });
+
+describe("a row's whole menu", () => {
+	it("lists every thread action in order, the same on ⋯ as on right-click", async () => {
+		const right = await ids(thread());
+		const more = surfaceEntries("thread.row", "more", ctx).flatMap((e) =>
+			"separator" in e ? [] : [e.id],
+		);
+		expect(right).toEqual([
+			"rename",
+			"nameAgain",
+			"pin",
+			"fork",
+			"aside",
+			"worktree",
+			"schedule",
+			"link",
+			"transcript",
+			"settle",
+			"archive",
+		]);
+		expect(more).toEqual(right);
+	});
+});

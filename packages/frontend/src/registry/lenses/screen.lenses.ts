@@ -24,7 +24,6 @@ export const oneFactOnePlace = define.lens({
 		"thread.row",
 		"thread.header",
 		"thread.details",
-		"needs.card",
 		"pr.chip",
 		"git.state",
 	],

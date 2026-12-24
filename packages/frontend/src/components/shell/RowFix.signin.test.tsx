@@ -5,9 +5,9 @@
 import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
 import { act, createElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { threadList } from "@/lib/thread-list";
+import { type ListNode, threadList } from "@/lib/thread-list";
 import { renderWithApp } from "@/test/render";
-import { NeedsList } from "./NeedsList";
+import { Peek } from "./RowPeek";
 
 vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => vi.fn(),
@@ -64,29 +64,30 @@ const unit = (t: ThreadRow): ThreadUnit => ({
 	threads: [t],
 });
 
-describe("NeedsList sign-in cut row fix (#1334)", () => {
+const Cards = ({ nodes }: { nodes: ListNode[] }) =>
+	nodes.map((n) => (
+		<div key={n.id} data-card={n.id}>
+			<Peek node={n} now={NOW} titled={false} />
+		</div>
+	));
+
+describe("the row card's fix for a sign-in cut (#1334)", () => {
 	it("shows Copy <command> on a sign_in-cut interrupted row and keeps Resume on a restart-cut row", async () => {
 		const model = threadList([
 			unit(interruptedThread("si", "sign_in")),
 			unit(interruptedThread("rs", "restart")),
 		]);
-		const { container } = await renderWithApp(
-			<NeedsList needs={model.needs} asks={new Map()} now={NOW} />,
-		);
+		const { container } = await renderWithApp(<Cards nodes={model.needs} />);
 
-		const signInRow = container.querySelector(
-			'[data-testid="needs-row"][data-id="si"]',
-		);
-		const signInFix = signInRow?.querySelector('[data-testid="needs-fix"]');
-		expect(signInFix?.getAttribute("data-action")).toBe("needs.signIn");
+		const signInRow = container.querySelector('[data-card="si"]');
+		const signInFix = signInRow?.querySelector('[data-testid="row-fix"]');
+		expect(signInFix?.getAttribute("data-fix")).toBe("needs.signIn");
 		expect(signInFix?.textContent).toBe("Copy codex login");
 		expect(signInFix?.textContent).not.toBe("Resume");
 
-		const restartRow = container.querySelector(
-			'[data-testid="needs-row"][data-id="rs"]',
-		);
-		const restartFix = restartRow?.querySelector('[data-testid="needs-fix"]');
-		expect(restartFix?.getAttribute("data-action")).toBe("needs.resume");
+		const restartRow = container.querySelector('[data-card="rs"]');
+		const restartFix = restartRow?.querySelector('[data-testid="row-fix"]');
+		expect(restartFix?.getAttribute("data-fix")).toBe("needs.resume");
 		expect(restartFix?.textContent).toBe("Resume");
 	});
 
@@ -96,28 +97,25 @@ describe("NeedsList sign-in cut row fix (#1334)", () => {
 			agentInstance: "work",
 		};
 		const model = threadList([unit(row)]);
-		const { container } = await renderWithApp(
-			<NeedsList needs={model.needs} asks={new Map()} now={NOW} />,
-			{
-				api: {
-					"settings.harnesses.getHarnesses": {
-						harnesses: [{ id: "codex", signIn: { command: "codex login" } }],
-						instances: [
-							{
-								id: "work",
-								harness: "codex",
-								signIn: { command: "codex login --home work" },
-							},
-						],
-					},
+		const { container } = await renderWithApp(<Cards nodes={model.needs} />, {
+			api: {
+				"settings.harnesses.getHarnesses": {
+					harnesses: [{ id: "codex", signIn: { command: "codex login" } }],
+					instances: [
+						{
+							id: "work",
+							harness: "codex",
+							signIn: { command: "codex login --home work" },
+						},
+					],
 				},
 			},
-		);
+		});
 		const fix = () =>
-			container.querySelector('[data-testid="needs-fix"]')?.textContent;
+			container.querySelector('[data-testid="row-fix"]')?.textContent;
 		// The agents' answer re-renders the row, so the wait for it runs inside act.
 		await act(async () => {
-			await vi.waitUntil(() => fix() !== "Open");
+			await vi.waitUntil(() => fix() !== undefined);
 		});
 		expect(fix()).toBe("Copy codex login --home work");
 		const writeText = vi.fn().mockResolvedValue(undefined);
@@ -127,7 +125,7 @@ describe("NeedsList sign-in cut row fix (#1334)", () => {
 		});
 		await act(async () => {
 			container
-				.querySelector<HTMLButtonElement>('[data-testid="needs-fix"]')
+				.querySelector<HTMLButtonElement>('[data-testid="row-fix"]')
 				?.click();
 		});
 		expect(writeText.mock.calls).toEqual([["codex login --home work"]]);
@@ -145,28 +143,25 @@ describe("NeedsList sign-in cut row fix (#1334)", () => {
 			},
 		} as unknown as ThreadRow;
 		const model = threadList([unit(row)]);
-		const { container } = await renderWithApp(
-			<NeedsList needs={model.needs} asks={new Map()} now={NOW} />,
-			{
-				api: {
-					"settings.harnesses.getHarnesses": {
-						harnesses: [{ id: "codex", signIn: { command: "codex login" } }],
-						instances: [
-							{
-								id: "work",
-								harness: "codex",
-								signIn: { command: "codex login --home work" },
-							},
-						],
-					},
+		const { container } = await renderWithApp(<Cards nodes={model.needs} />, {
+			api: {
+				"settings.harnesses.getHarnesses": {
+					harnesses: [{ id: "codex", signIn: { command: "codex login" } }],
+					instances: [
+						{
+							id: "work",
+							harness: "codex",
+							signIn: { command: "codex login --home work" },
+						},
+					],
 				},
 			},
-		);
+		});
 		const fix = () =>
-			container.querySelector('[data-testid="needs-fix"]')?.textContent;
+			container.querySelector('[data-testid="row-fix"]')?.textContent;
 		await act(async () => {
 			await vi.waitUntil(
-				() => fix() !== "Open" && fix() !== "Copy codex login",
+				() => fix() !== undefined && fix() !== "Copy codex login",
 				{ timeout: 2_000 },
 			);
 		});

@@ -7,10 +7,8 @@ import {
 	HardDrive,
 	KeyRound,
 	LogIn,
-	MessageSquareReply,
 	Play,
 	RotateCw,
-	SquareArrowOutUpRight,
 	Wrench,
 } from "lucide-react";
 import {
@@ -21,12 +19,10 @@ import {
 import { copyText } from "@/lib/clipboard";
 
 /**
- * A thread that needs you, on a Home card or in the list: each status names its
- * one fix by id (`fix` in kit `STATUS_DEFS`), so every surface offers the same one.
+ * A thread that needs you: each status names its one fix by id (`fix` in kit `STATUS_DEFS`),
+ * and the row's card runs it.
  */
 export interface NeedsCtx {
-	/** Opens the ask beside the card, answerable in place. */
-	answer: () => void;
 	/** Settings, Agent, at the thread's agent. */
 	updateKey: () => void;
 	/** The provider's billing or limits page. */
@@ -44,21 +40,20 @@ export interface NeedsCtx {
 	checksOn: number | null;
 	/** Picks up a run PrismaLens's restart cut off. */
 	resume: () => void;
-	open: () => void;
 	facts: Facts<NeedsState>;
 }
 
 /**
- * `ask`: an ask waits here; `key`, `credit`, `cap`: the stop cause's registered fix (`stopCause`),
+ * `key`, `credit`, `cap`: the stop cause's registered fix (`stopCause`),
  * the last two only with a known account page; `disk`: no disk left; `interrupted`: a restart cut it off;
- * `failed`: its run failed; `checks`: its PR's checks did.
+ * `failed`: its run failed; `checks`: its PR's checks did; `sent`: a message to its agent went out.
  */
 export type NeedsState =
-	| "ask"
 	| "key"
 	| "credit"
 	| "cap"
 	| "busy"
+	| "sent"
 	| "disk"
 	| "signIn"
 	| "interrupted"
@@ -68,16 +63,9 @@ export type NeedsState =
 /** The needs object: the context its actions run with and the states they test. */
 export const needsObject = defineObject<NeedsCtx, NeedsState>("needs");
 
-export const needsAnswer = defineAction({
-	id: "needs.answer",
-	label: "Answer",
-	icon: MessageSquareReply,
-	when: (f) => !!f.is?.ask,
-	run: (c) => c.answer(),
-});
-
 export const needsUpdateKey = defineAction({
 	id: "needs.updateKey",
+	placement: "form",
 	label: "Update key",
 	icon: KeyRound,
 	when: (f) => !!f.is?.key,
@@ -86,6 +74,7 @@ export const needsUpdateKey = defineAction({
 
 export const needsAddCredit = defineAction({
 	id: "needs.addCredit",
+	placement: "form",
 	label: (c) => c.accountLabel,
 	icon: CreditCard,
 	when: (f) => !!f.is?.credit,
@@ -94,6 +83,7 @@ export const needsAddCredit = defineAction({
 
 export const needsRaiseCap = defineAction({
 	id: "needs.raiseCap",
+	placement: "form",
 	label: (c) => c.accountLabel,
 	icon: Gauge,
 	when: (f) => !!f.is?.cap,
@@ -102,6 +92,7 @@ export const needsRaiseCap = defineAction({
 
 export const needsFreeSpace = defineAction({
 	id: "needs.freeSpace",
+	placement: "form",
 	label: "Free space",
 	icon: HardDrive,
 	when: (f) => !!f.is?.disk,
@@ -110,6 +101,7 @@ export const needsFreeSpace = defineAction({
 
 export const needsSignIn = defineAction({
 	id: "needs.signIn",
+	placement: "form",
 	// Names the command, so the card says what to run in a terminal before Retry.
 	label: (c) => `Copy ${c.signInCommand ?? "sign-in command"}`,
 	icon: LogIn,
@@ -119,6 +111,7 @@ export const needsSignIn = defineAction({
 
 export const needsRetryNow = defineAction({
 	id: "needs.retryNow",
+	placement: "form",
 	label: "Retry now",
 	icon: RotateCw,
 	disabled: (f) => !!f.is?.busy,
@@ -127,6 +120,7 @@ export const needsRetryNow = defineAction({
 
 export const needsRetry = defineAction({
 	id: "needs.retry",
+	placement: "form",
 	label: "Retry",
 	icon: RotateCw,
 	when: (f) => !!f.is?.failed,
@@ -136,6 +130,7 @@ export const needsRetry = defineAction({
 
 export const needsFixChecks = defineAction({
 	id: "needs.fixChecks",
+	placement: "form",
 	label: "Fix checks",
 	icon: Wrench,
 	when: (f) => !!f.is?.checks,
@@ -148,16 +143,10 @@ export const needsFixChecks = defineAction({
 
 export const needsResume = defineAction({
 	id: "needs.resume",
+	placement: "form",
 	label: "Resume",
 	icon: Play,
 	when: (f) => !!f.is?.interrupted,
 	disabled: (f) => !!f.is?.busy,
 	run: (c) => c.resume(),
-});
-
-export const needsOpen = defineAction({
-	id: "needs.open",
-	label: "Open",
-	icon: SquareArrowOutUpRight,
-	run: (c) => c.open(),
 });

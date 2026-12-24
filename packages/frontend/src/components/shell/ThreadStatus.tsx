@@ -109,11 +109,9 @@ export function StatusLabel({
 /** Only the icon carries colour (sheet §9.1); a word that needs you reads at full strength. */
 export const wordTone = (s: ThreadStatus) => statusText(s);
 
-/** The title a row shows: its own, else its kind's word. */
+/** The title a row shows until its thread has one of its own. */
 export function rowTitle(n: ListNode): string {
-	return (
-		n.thread.title?.trim() || (n.thread.kind === "chat" ? "Thread" : "Run")
-	);
+	return n.thread.title?.trim() || "New thread";
 }
 
 /** The detail line: the status reason, else the live step, the answer or the cause. */

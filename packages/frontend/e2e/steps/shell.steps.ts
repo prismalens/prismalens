@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { type Browser, devices, expect, type Page } from "@playwright/test";
 import { guessDeviceName } from "../../src/lib/device-name";
 import { designChat } from "../journeys/design-chat";
+import { openNewThread } from "../new-thread";
 import { Given, Then, When } from "./fixtures";
 import { FIRST_PAINT, visit } from "./product";
 
@@ -117,9 +118,10 @@ Then(
 Then("no button on the page creates anything", async ({ page }) => {
 	const header = page.getByTestId("page-header");
 	await expect(header.getByRole("heading").first()).toBeVisible();
-	await expect(page.getByRole("button", { name: /^(\+ )?new/i })).toHaveCount(
-		0,
-	);
+	// The sidebar beside it keeps its New thread button on every page.
+	await expect(
+		page.getByRole("main").getByRole("button", { name: /^(\+ )?new/i }),
+	).toHaveCount(0);
 });
 
 Given("I am on my chat", async ({ page, unique }) => {
@@ -150,7 +152,7 @@ Then(
 );
 
 When("I open New from the sidebar", async ({ page }) => {
-	await here(page).getByTestId("sidebar").getByTestId("nav-new").click();
+	await openNewThread(here(page));
 });
 
 const KEYS = new Set(["Escape", "Enter", "Tab", "?"]);

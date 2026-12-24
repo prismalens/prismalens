@@ -21,6 +21,7 @@ import { threadList } from "@/lib/thread-list";
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock("@tanstack/react-router", () => ({
+	useLocation: () => undefined,
 	useNavigate: () => vi.fn(),
 	Link: ({ children, ...props }: { children?: ReactNode }) =>
 		createElement("a", props, children),
@@ -194,7 +195,7 @@ describe("threads never nest (lens threads.flat, #1101 decision 2026-11-13)", ()
 			}),
 		);
 		const rows = Array.from(
-			container.querySelectorAll('[data-testid="needs-row"]'),
+			container.querySelectorAll('[data-testid="thread-row"]'),
 		).map((r) => r.getAttribute("data-id"));
 		const ids = model.needs.map((n) => n.id);
 		expect(ids).toHaveLength(8);

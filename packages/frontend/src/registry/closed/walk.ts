@@ -58,7 +58,7 @@ export const walks = defineClosed(
 		"answer-ask": {
 			title: "Answer an ask from the dock",
 			categories: ["8", "2", "4", "5"],
-			surfaces: ["decision", "thread.row", "needs.card"],
+			surfaces: ["decision", "thread.row"],
 			said: bar(
 				"Answer an ask from the dock | 8 asks, 2 statuses, 4 notifications, 5 phone",
 			),
@@ -66,7 +66,7 @@ export const walks = defineClosed(
 		"resume-limit": {
 			title: "Resume after a limit",
 			categories: ["17", "2", "14", "3", "23"],
-			surfaces: ["message", "thread.row", "needs.card", "transcript.unseen"],
+			surfaces: ["message", "thread.row", "transcript.unseen"],
 			said: bar(
 				"Resume after a limit | 17 limits, 2 statuses, 14 rail mark, 3 away, 23 notices",
 			),
@@ -104,7 +104,7 @@ export const walks = defineClosed(
 			title:
 				"Blocked by a full disk and by a rejected key, each offering its own fix from the thread, the row and Home",
 			categories: ["2", "17", "23", "4"],
-			surfaces: ["thread.row", "thread.header", "needs.card", "message"],
+			surfaces: ["thread.row", "thread.header", "message"],
 			said: NEW_WALKS,
 		},
 		"review-huge-diff": {
