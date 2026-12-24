@@ -264,38 +264,32 @@ function AppsList({ list }: { list: ProjectList }) {
 			empty={null}
 			loading={<Loading rows={3} />}
 		>
-			{(data) =>
-				data.enabled ? (
-					<>
-						<PortHeld addresses={data.addresses} />
-						<ConnectedAppsView
-							requests={data.requests}
-							clients={data.clients}
-							names={names}
-							now={now}
-							connecting={connecting}
-							again={again}
-							onConnecting={(open) => {
-								setConnecting(open);
-								setAgain(null);
-							}}
-							onAgain={(id) => {
-								setAgain(id);
-								setConnecting(false);
-							}}
-							renderAnswer={(r) => (
-								<Answer key={r.id} request={r} list={list} />
-							)}
-							connect={<Connect addresses={data.addresses} />}
-							renderAgain={(app) => (
-								<Connect addresses={data.addresses} again={app} />
-							)}
-						/>
-					</>
-				) : (
-					<Empty text="Connected apps are off" testId="apps-disabled" />
-				)
-			}
+			{(data) => (
+				<>
+					<PortHeld addresses={data.addresses} />
+					<ConnectedAppsView
+						requests={data.requests}
+						clients={data.clients}
+						names={names}
+						now={now}
+						connecting={connecting}
+						again={again}
+						onConnecting={(open) => {
+							setConnecting(open);
+							setAgain(null);
+						}}
+						onAgain={(id) => {
+							setAgain(id);
+							setConnecting(false);
+						}}
+						renderAnswer={(r) => <Answer key={r.id} request={r} list={list} />}
+						connect={<Connect addresses={data.addresses} />}
+						renderAgain={(app) => (
+							<Connect addresses={data.addresses} again={app} />
+						)}
+					/>
+				</>
+			)}
 		</Read>
 	);
 }

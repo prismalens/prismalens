@@ -4,7 +4,11 @@
 "use client";
 
 /** Apps outside PrismaLens that a person connected, and the sign-ins that wait for an answer. */
-import type { ToolClient, ToolClientList } from "@prismalens/contracts";
+import type {
+	SignInView,
+	ToolClient,
+	ToolClientList,
+} from "@prismalens/contracts";
 import {
 	useInfiniteQuery,
 	useMutation,
@@ -12,7 +16,8 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useOperator } from "@/hooks/use-operator";
-import { orpc } from "../orpc-client";
+import { client, orpc } from "../orpc-client";
+import { usePreview } from "./use-previews-orpc";
 
 type Address = "local" | "https";
 const SIGN_IN_POLL_MS = 2000;
@@ -21,22 +26,23 @@ const notASave = { notASave: true };
 
 const listKey = () => orpc.toolClients.manage.list.queryKey({ input: {} });
 
-/** The owner's list; any other device never asks. The live topic `apps` keeps it fresh. */
+/** The owner's list, asked for only while the preview is on. The live topic `apps` keeps it fresh. */
 export function useToolClients() {
 	const { managesPairing } = useOperator();
+	const on = usePreview("connected-apps");
 	return useQuery({
 		...orpc.toolClients.manage.list.queryOptions({ input: {} }),
-		enabled: managesPairing,
+		enabled: managesPairing && on,
 	});
 }
 
-/** Whether Connected apps is drawn at all here, and how many sign-ins wait. */
-export function useAppsDoor(): { shown: boolean; waiting: number } {
+/** How many sign-ins wait for the owner; none while the preview is off, whatever was read before. */
+export function useAppsWaiting(): number {
+	const on = usePreview("connected-apps");
 	const { data } = useToolClients();
-	return {
-		shown: data?.enabled ?? false,
-		waiting: data?.requests.filter((r) => r.state === "asking").length ?? 0,
-	};
+	return on && data
+		? data.requests.filter((r) => r.state === "asking").length
+		: 0;
 }
 
 /** Reads the list again once a change is in; a read already under way never lands over it. */
@@ -137,10 +143,22 @@ export function useToolClientSetup(input: {
 	return useQuery(orpc.toolClients.manage.setup.queryOptions({ input }));
 }
 
+/** With the preview turned off the route is gone, so a request that was open has ended. */
+async function readSignIn(address: Address, id: string): Promise<SignInView> {
+	try {
+		return await client.toolClients.signIn({ address, id });
+	} catch (error) {
+		if ((error as { code?: string }).code === "NOT_FOUND")
+			return { view: "ended" };
+		throw error;
+	}
+}
+
 /** The page an app opened. It polls, since a browser that isn't paired has no live stream. */
 export function useToolClientSignIn(address: Address, id: string) {
 	return useQuery({
-		...orpc.toolClients.signIn.queryOptions({ input: { address, id } }),
+		queryKey: orpc.toolClients.signIn.queryKey({ input: { address, id } }),
+		queryFn: () => readSignIn(address, id),
 		refetchInterval: ({ state }) =>
 			state.data?.view === "connected" || state.data?.view === "ended"
 				? false

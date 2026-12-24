@@ -62,7 +62,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionItem[] = [
 	{ tab: "permissions", label: "Permissions", under: "Agents and limits" },
 	{ tab: "organizer", label: "Limits", under: "Agents and limits" },
 	{ tab: "tools", label: "Tools", under: "Agents and limits" },
-	{ tab: "apps", label: "Connected apps", under: "Agents and limits" },
+	{
+		tab: "apps",
+		label: "Connected apps",
+		under: "Agents and limits",
+		preview: "connected-apps",
+	},
 	{ tab: "projects", label: "Projects", under: "Projects and Git" },
 	{ tab: "runs", label: "Runs", under: "Projects and Git" },
 	{ tab: "pullRequests", label: "Pull requests", under: "Projects and Git" },
