@@ -1019,7 +1019,7 @@ async function runFollowUp(
 			investigationId: id,
 			runId: id,
 			workspace: JSON.stringify(toRunWorkspace(workspace)),
-			resume: { note: workspace.note },
+			resume: { note: workspace.note, first: !inv.workspace },
 			chat: true,
 		});
 		delivered = base.delivered;
