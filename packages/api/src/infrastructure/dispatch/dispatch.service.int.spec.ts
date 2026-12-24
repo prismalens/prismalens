@@ -323,7 +323,7 @@ describe("DispatchService.resolveHarness: the run's chips over Settings (#673 w5
 		).resolves.toMatchObject({ model: "vendor/stored", modelSource: "operator" });
 	});
 
-	it("reads Settings when the run names nothing (an alert's run)", async () => {
+	it("reads Settings when the run names nothing (a scheduled run)", async () => {
 		const { service, harnessService } = withSettings(settings);
 		await expect(service.resolveHarness()).resolves.toMatchObject({
 			selection: { harness: "opencode" },
@@ -430,7 +430,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		expect(JSON.parse(dropped.payload)).not.toHaveProperty("agentMode");
 	});
 
-	it("gives a follow-up on an alert-started run your level, not its Auto (#818)", async () => {
+	it("gives a follow-up on an unattended run your level, not its Auto (#818)", async () => {
 		const { service } = realDispatch();
 		const ran = await thread({ triggerType: "auto_critical", accessLevel: "auto", agentMode: "build" });
 		await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue");
@@ -464,7 +464,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		});
 	});
 
-	it("a level named on an alert-started run's follow-up is stored and sent, over your Settings level (COMP1)", async () => {
+	it("a level named on an unattended run's follow-up is stored and sent, over your Settings level (COMP1)", async () => {
 		const { service } = realDispatch();
 		const ran = await thread({ triggerType: "auto_critical", accessLevel: "auto" });
 		const to = { accessLevel: "full-access" } as never;
@@ -476,7 +476,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		});
 	});
 
-	describe("an alert's thread with Full access saved: who sent the turn picks the level", () => {
+	describe("a scheduled thread with Full access saved: who sent the turn picks the level", () => {
 		function savedFullAccess() {
 			const built = realDispatch();
 			const effectiveChoice = vi.mocked(built.service["harnessService"].effectiveChoice);
@@ -1297,7 +1297,7 @@ describe("pending jobs claimed after a boot (T14, OBJ-021)", () => {
 	});
 });
 
-describe("service checks with no incident never see each other (#979)", () => {
+describe("scheduled checks never see each other (#979)", () => {
 	const SINGLE = JSON.stringify({
 		layout: "single",
 		cwd: "/x/repo",
@@ -1400,7 +1400,7 @@ describe("service checks with no incident never see each other (#979)", () => {
 		expect(payload).not.toHaveProperty("brief");
 	});
 
-	it("boot keeps one live run per schedule, not per null incident", async () => {
+	it("boot keeps one live run per schedule, not one for all of them", async () => {
 		const { service } = realDispatch();
 		const aOld = await check("sch-a", { status: "pending", liveTurn: "report" }, Date.now() - 60_000);
 		const aNew = await check("sch-a", { status: "pending", liveTurn: "report" });
@@ -1566,7 +1566,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect(await read(row.id)).toMatchObject({ status: "pending", awaitingApprovalAt: null });
 	});
 
-	it("an alert-started run keeps its unattended pin, its agent and its own level, never Settings' (#818)", async () => {
+	it("an unattended run keeps its unattended pin, its agent and its own level, never Settings' (#818)", async () => {
 		const row = await thread({ status: "running", liveTurn: "report", triggerType: "auto_critical", accessLevel: "auto" });
 		await job(row.id, { unattended: true, accessLevel: "auto", harness: "opencode", model: "fake/scripted" }, "running");
 
@@ -2104,7 +2104,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect(await read(row.id)).toMatchObject({ status: "failed" });
 	});
 
-	it("an interrupted run with no incident (a scheduled check) re-arms with no incident", async () => {
+	it("an interrupted scheduled check re-arms", async () => {
 		const row = await prisma.investigation.create({
 			data: {
 				status: "failed",

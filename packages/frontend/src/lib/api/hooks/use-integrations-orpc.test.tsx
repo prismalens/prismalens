@@ -3,8 +3,9 @@
 // Copyright 2026 Sumit Patel
 
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { renderHookWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { useGitHosts } from "./use-app-settings-orpc";
 import { useDeleteConnection } from "./use-integrations-orpc";
 
@@ -31,11 +32,11 @@ describe("useDeleteConnection", () => {
 			result.current.hosts.data?.map((h) =>
 				h.stored.map((t) => t.connectionId),
 			);
-		await act(() => vi.waitFor(() => expect(stored()).toEqual([["a", "b"]])));
+		await waitForUi(() => expect(stored()).toEqual([["a", "b"]]));
 		await act(async () => {
 			await result.current.remove.mutateAsync({ id: "a" });
 		});
-		await act(() => vi.waitFor(() => expect(reads).toBe(2)));
+		await waitForUi(() => expect(reads).toBe(2));
 		expect(stored()).toEqual([["b"]]);
 	});
 
@@ -57,7 +58,7 @@ describe("useDeleteConnection", () => {
 			},
 		);
 		const ambiguous = () => result.current.hosts.data?.[0]?.ambiguous;
-		await act(() => vi.waitFor(() => expect(ambiguous()).toBe(true)));
+		await waitForUi(() => expect(ambiguous()).toBe(true));
 		await act(async () => {
 			await result.current.remove.mutateAsync({ id: "a" });
 		});

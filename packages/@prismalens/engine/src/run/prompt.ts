@@ -55,7 +55,7 @@ function renderSurfaces(
 
 /**
  * A chat run's first turn (#673): the surfaces and the untrusted-data guard,
- * then the person's message. No alert block, no method, no report ask.
+ * then the person's message. No method and no report ask.
  */
 export function buildChatPrompt(
 	context: InvestigationContext,
@@ -96,8 +96,8 @@ const ANSWER_FIRST =
 
 /**
  * A project or no-subject thread's first turn (#1020, OBJ-003): a coding
- * assistant that may change files within the level the user picked. No alert block:
- * none fired, and none is made up.
+ * assistant that may change files within the level the user picked. Nothing is
+ * gathered first.
  */
 function buildThreadPrompt(
 	context: InvestigationContext,
@@ -127,7 +127,7 @@ THIS PAGE
 			options.modeName ?? "the agent's default",
 		),
 	];
-	return `You are a coding assistant working${where}. No alert fired and this is not an incident. Do what the user's message below asks: read, run and change files in your working directory as the task needs, within the permission level below. Say what you changed. ${ANSWER_FIRST}
+	return `You are a coding assistant working${where}. Do what the user's message below asks: read, run and change files in your working directory as the task needs, within the permission level below. Say what you changed. ${ANSWER_FIRST}
 
 SURFACES
 ${surfaces.join("\n")}${renderThreadSubject(context)}${toolsBlock(options)}${page}
@@ -201,7 +201,7 @@ export interface InvestigationPromptOptions {
 	tools?: string;
 }
 
-/** A newer run on the same incident, as a follow-up on an older one learns of it (#673 w27). */
+/** A newer run of the same schedule, as a follow-up on an older one learns of it (#673 w27). */
 export interface NewerRun {
 	/** Its `Run #N`. */
 	number: number;

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { z } from "zod";
 /**
  * Investigation route contracts
  */
-import { oc } from "@orpc/contract";
-import { z } from "zod";
+import { ASK_REFUSAL } from "../schemas/asks-values.js";
 import {
 	AnswerAskResultSchema,
 	AnswerAskSchema,
@@ -62,6 +62,7 @@ import {
 	WorktreePatchQuerySchema,
 	WorktreePatchSchema,
 } from "../schemas/index.js";
+import { oc } from "./access.js";
 
 export const investigationsContract = {
 	/**
@@ -194,6 +195,7 @@ export const investigationsContract = {
 			summary: "Cancel a running investigation",
 			tags: ["investigations"],
 		})
+		.meta({ access: "operate" })
 		.input(IdParamSchema)
 		.output(InvestigationSchema),
 
@@ -209,6 +211,7 @@ export const investigationsContract = {
 			tags: ["investigations"],
 			successStatus: 202,
 		})
+		.meta({ access: "operate" })
 		.input(IdParamSchema.merge(SendInvestigationMessageSchema))
 		.output(SendInvestigationMessageResultSchema)
 		.errors({
@@ -229,6 +232,7 @@ export const investigationsContract = {
 			summary: "Edit a queued message before the agent reads it",
 			tags: ["investigations"],
 		})
+		.meta({ access: "operate" })
 		.input(IdParamSchema.merge(EditQueuedMessageSchema))
 		.output(QueuedMessageChangeResultSchema)
 		.errors({
@@ -249,6 +253,7 @@ export const investigationsContract = {
 			summary: "Withdraw a queued message before the agent reads it",
 			tags: ["investigations"],
 		})
+		.meta({ access: "operate" })
 		.input(IdParamSchema.merge(WithdrawQueuedMessageSchema))
 		.output(QueuedMessageChangeResultSchema)
 		.errors({
@@ -289,6 +294,7 @@ export const investigationsContract = {
 			summary: "Answer one of the run's asks: permission, question or input",
 			tags: ["investigations"],
 		})
+		.meta({ access: "answer" })
 		.input(IdParamSchema.merge(AnswerAskSchema))
 		.output(AnswerAskResultSchema)
 		.errors({
@@ -313,6 +319,7 @@ export const investigationsContract = {
 			summary: "Stop one sub-agent, when its agent allows it",
 			tags: ["investigations"],
 		})
+		.meta({ access: "owner", refusal: "Only the owner can stop a sub-agent." })
 		.input(CancelSubagentSchema)
 		.output(CancelSubagentResultSchema)
 		.errors({
@@ -353,6 +360,7 @@ export const investigationsContract = {
 			summary: "Give a run the secret it asked for, write-only",
 			tags: ["investigations"],
 		})
+		.meta({ access: "owner", refusal: ASK_REFUSAL.secret })
 		.input(AnswerSecretSchema)
 		.output(AnswerSecretResultSchema)
 		.errors({
@@ -371,6 +379,7 @@ export const investigationsContract = {
 			summary: "Update investigation status",
 			tags: ["investigations"],
 		})
+		.meta({ access: "owner" })
 		.input(UpdateInvestigationStatusSchema)
 		.output(InvestigationSchema),
 
@@ -469,6 +478,7 @@ export const investigationsContract = {
 			summary: "Revert a file, hunk or turn in the thread's worktree",
 			tags: ["investigations"],
 		})
+		.meta({ access: "operate" })
 		.input(RevertChangesInputSchema)
 		.output(RevertChangesResultSchema),
 
@@ -483,6 +493,7 @@ export const investigationsContract = {
 			summary: "Continue the turn an interruption cut",
 			tags: ["investigations"],
 		})
+		.meta({ access: "operate" })
 		.input(IdParamSchema.merge(ResumeCutSchema))
 		.output(InvestigationSchema)
 		.errors({
@@ -504,6 +515,7 @@ export const investigationsContract = {
 			tags: ["investigations"],
 			successStatus: 202,
 		})
+		.meta({ access: "operate" })
 		.input(IdParamSchema.merge(CompactInvestigationSchema))
 		.output(InvestigationSchema)
 		.errors({
@@ -524,6 +536,7 @@ export const investigationsContract = {
 			summary: "Resume this thread when its usage limit resets",
 			tags: ["investigations"],
 		})
+		.meta({ access: "operate" })
 		.input(IdParamSchema.merge(SetAutoResumeSchema))
 		.output(InvestigationSchema),
 
@@ -540,6 +553,7 @@ export const investigationsContract = {
 			tags: ["investigations"],
 			successStatus: 202,
 		})
+		.meta({ access: "operate" })
 		.input(IdParamSchema)
 		.output(InvestigationSchema)
 		.errors({

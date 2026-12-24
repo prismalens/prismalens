@@ -63,7 +63,7 @@ export class SettingsService {
 	 * SQLite serialises writers and `startOrGet` does its check and its insert
 	 * in one transaction, so a count+delete and a create cannot interleave.
 	 * What is left is ordering: a create that commits *after* the reset commits
-	 * lands on an incident row the reset just deleted, and fails on the foreign
+	 * lands on a row the reset just deleted, and fails on the foreign
 	 * key (Prisma P2003) rather than telling anyone why. This flag closes that
 	 * window at the front — `investigations.service.ts::startOrGet` refuses
 	 * while it is set — and the P2003 mapping there covers the create that was
@@ -77,7 +77,7 @@ export class SettingsService {
 	 * Bumped once per completed reset. A caller that saw one value before its
 	 * work and a different one after knows a reset landed in between, even
 	 * though {@link isResetting} is false again by then. That is what lets
-	 * `startOrGet` tell "the incident was deleted underneath me" from an
+	 * `startOrGet` tell "the row was deleted underneath me" from an
 	 * unrelated foreign-key violation, instead of blaming every P2003 on a
 	 * reset that may never have happened.
 	 */

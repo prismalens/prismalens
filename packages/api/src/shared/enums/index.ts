@@ -10,68 +10,14 @@
  * @module shared/enums
  */
 import {
-	DependencyCriticalitySchema,
-	DependencyTypeSchema,
-	EffortEstimateSchema,
-	PrioritySchema,
-	RecommendationCategorySchema,
-	RecommendationPrioritySchema,
-	RecommendationStatusSchema,
 	RootCauseCategorySchema,
-	ServiceTierSchema,
-	ServiceTypeSchema,
-	SeveritySchema,
-	UrgencySchema,
 	WorkflowStatusSchema,
 } from "@prismalens/contracts/schemas";
 
-// =============================================================================
-// RUNTIME ENUM OBJECTS — compatible with @IsEnum() decorator
-// =============================================================================
-
-// Service Catalog
-export const ServiceType = ServiceTypeSchema.enum;
-export const ServiceTier = ServiceTierSchema.enum;
-export const DependencyType = DependencyTypeSchema.enum;
-export const DependencyCriticality = DependencyCriticalitySchema.enum;
-
-// Severity & priority
-export const Severity = SeveritySchema.enum;
-export const Priority = PrioritySchema.enum;
-
-// Investigation & Workflow
 export const WorkflowStatus = WorkflowStatusSchema.enum;
 export const RootCauseCategory = RootCauseCategorySchema.enum;
 
-// Recommendations
-export const RecommendationPriority = RecommendationPrioritySchema.enum;
-export const RecommendationCategory = RecommendationCategorySchema.enum;
-export const Urgency = UrgencySchema.enum;
-export const EffortEstimate = EffortEstimateSchema.enum;
-export const RecommendationStatus = RecommendationStatusSchema.enum;
-
-// =============================================================================
-// TYPE EXPORTS — derived from the const objects above
-// =============================================================================
-
-export type ServiceType = (typeof ServiceType)[keyof typeof ServiceType];
-export type ServiceTier = (typeof ServiceTier)[keyof typeof ServiceTier];
-export type DependencyType =
-	(typeof DependencyType)[keyof typeof DependencyType];
-export type DependencyCriticality =
-	(typeof DependencyCriticality)[keyof typeof DependencyCriticality];
-export type Severity = (typeof Severity)[keyof typeof Severity];
-export type Priority = (typeof Priority)[keyof typeof Priority];
 export type WorkflowStatus =
 	(typeof WorkflowStatus)[keyof typeof WorkflowStatus];
 export type RootCauseCategory =
 	(typeof RootCauseCategory)[keyof typeof RootCauseCategory];
-export type RecommendationPriority =
-	(typeof RecommendationPriority)[keyof typeof RecommendationPriority];
-export type RecommendationCategory =
-	(typeof RecommendationCategory)[keyof typeof RecommendationCategory];
-export type Urgency = (typeof Urgency)[keyof typeof Urgency];
-export type EffortEstimate =
-	(typeof EffortEstimate)[keyof typeof EffortEstimate];
-export type RecommendationStatus =
-	(typeof RecommendationStatus)[keyof typeof RecommendationStatus];

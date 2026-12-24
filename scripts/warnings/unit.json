@@ -12,7 +12,7 @@
 			"ref": "#1334"
 		},
 		{
-			"match": "^console: src/(components/thread/ThreadPage\\.send\\.test\\.tsx|lib/thread-window/use-thread-window\\.test\\.tsx|components/thread/RewindDialog\\.test\\.tsx|components/settings/HarnessSettings\\.turnLimit\\.test\\.tsx|lib/api/hooks/use-investigation-events\\.window\\.test\\.tsx|components/investigation/transcript/nodes\\.rewind\\.test\\.tsx|components/settings/StagedCommand\\.test\\.tsx|components/shell/RowLines(\\.lazy-mark)?\\.test\\.tsx|components/thread/diff/TurnUndo\\.test\\.tsx|lib/api/hooks/use-settings-orpc\\.test\\.tsx|components/ui/toaster\\.test\\.tsx|lib/api/hooks/use-repositories-orpc\\.test\\.tsx|components/thread/diff/LazyTurnUndo\\.test\\.tsx|components/thread/use-rewind\\.test\\.tsx|lib/api/hooks/use-agent-setup-orpc\\.test\\.tsx|test/render\\.test\\.tsx|components/ui/toaster\\.retry\\.test\\.tsx|components/Sidebar\\.test\\.tsx|components/thread/diff/FileView\\.test\\.tsx|components/agent/AgentPicker\\.chip\\.test\\.tsx|components/thread/composer/use-composer-draft\\.save\\.test\\.tsx|components/settings/AgentDetail\\.test\\.tsx): (An update to .+ inside a test was not wrapped in act|A suspended resource finished loading inside a test|You called act\\(async)",
+			"match": "^console: src/(components/thread/ThreadPage\\.send\\.test\\.tsx|lib/thread-window/use-thread-window\\.test\\.tsx|components/thread/RewindDialog\\.test\\.tsx|components/settings/HarnessSettings\\.turnLimit\\.test\\.tsx|lib/api/hooks/use-investigation-events\\.window\\.test\\.tsx|components/investigation/transcript/nodes\\.rewind\\.test\\.tsx|components/settings/StagedCommand\\.test\\.tsx|components/thread/diff/TurnUndo\\.test\\.tsx|lib/api/hooks/use-settings-orpc\\.test\\.tsx|components/ui/toaster\\.test\\.tsx|lib/api/hooks/use-repositories-orpc\\.test\\.tsx|components/thread/diff/LazyTurnUndo\\.test\\.tsx|components/thread/use-rewind\\.test\\.tsx|lib/api/hooks/use-agent-setup-orpc\\.test\\.tsx|test/render\\.test\\.tsx|components/ui/toaster\\.retry\\.test\\.tsx|components/Sidebar\\.test\\.tsx|components/thread/diff/FileView\\.test\\.tsx|components/agent/AgentPicker\\.chip\\.test\\.tsx|components/thread/composer/use-composer-draft\\.save\\.test\\.tsx|components/settings/AgentDetail\\.test\\.tsx): (An update to .+ inside a test was not wrapped in act|A suspended resource finished loading inside a test|You called act\\(async)",
 			"why": "these frontend tests let a state update land after their last await",
 			"ref": "#1392"
 		},
@@ -187,7 +187,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[Rewind\\] ((Rewind|Undo) of \\S+ failed: disk full|Setting back \\S+ after a failed Undo failed: disk full|Sending the edit of \\S+ failed: )",
+			"match": "^pino: \\[Rewind\\] ((Rewind|Undo) of \\S+ failed: disk full|Setting back \\S+ failed: disk full|Sending the edit of \\S+ failed: )",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},

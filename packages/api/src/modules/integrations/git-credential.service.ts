@@ -366,7 +366,7 @@ export class GitCredentialService {
 		const ssh = isSshUrl(url);
 		const sshRead =
 			ssh && purpose === "repository"
-				? await gitReach(url, anonymous)
+				? await gitReach(url, anonymous, folder ? ref.url : undefined)
 				: undefined;
 		let unknown = false;
 		let rateLimited = false;

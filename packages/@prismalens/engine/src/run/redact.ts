@@ -38,7 +38,7 @@ export function secretForms(secrets: readonly string[]): string[] {
 
 /**
  * Event fields whose contents are data: what the agent wrote, and records keyed by names someone
- * chose (an ask's form values, an alert's labels). A `kind` inside them is not a discriminator.
+ * chose (an ask's form values, a payload's labels). A `kind` inside them is not a discriminator.
  */
 const FREE_FIELDS = new Set([
 	"args",

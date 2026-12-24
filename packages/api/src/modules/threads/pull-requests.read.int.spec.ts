@@ -67,10 +67,19 @@ function setup(initial: Record<string, FakeRoute>) {
 			}
 		return { count };
 	};
+	let writes = 0;
+	const update = db.pullRequest.update;
+	(db.pullRequest as any).update = async (args: any) => {
+		writes++;
+		return update(args);
+	};
 	let current = initial;
 	const calls: string[] = [];
+	/** What happens while a request to the host is out. */
+	const hook: { during?: () => void } = {};
 	const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
 		calls.push(String(input));
+		hook.during?.();
 		return fakeHost(current).impl(input, init);
 	}) as typeof fetch;
 	const appended: CanonicalEvent[] = [];
@@ -94,7 +103,11 @@ function setup(initial: Record<string, FakeRoute>) {
 		} as never,
 		fetchImpl,
 	);
-	return { svc, setRoutes: (r: Record<string, FakeRoute>) => (current = r), calls };
+	/** Another refresh's write: a new row, so one already loaded stays as it was. */
+	const save = (data: object) => {
+		db.prs[0] = Object.assign({}, db.prs[0], data);
+	};
+	return { svc, setRoutes: (r: Record<string, FakeRoute>) => (current = r), calls, hook, save, writes: () => writes };
 }
 
 afterEach(() => vi.useRealTimers());
@@ -147,5 +160,78 @@ describe("PullRequestsService.list: completeness of a read (PRVIEW 1)", () => {
 		await svc.linkFromUser(RUN, PR_URL);
 		const [pr] = (await svc.list(RUN, { force: true })).pullRequests;
 		expect(pr).toMatchObject({ fetchedAt: null, complete: false });
+	});
+});
+
+// Every PullRequest write tells open pages to list again, so a write per failed read is a loop.
+describe("PullRequestsService.list: a host that keeps failing", () => {
+	const later = (seconds: number) =>
+		vi.setSystemTime(new Date(Date.parse("2026-03-01T10:30:00.000Z") + seconds * 1_000));
+
+	async function failing(first: Record<string, FakeRoute>) {
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-03-01T10:00:00.000Z") });
+		const t = setup(first);
+		await t.svc.linkFromUser(RUN, PR_URL);
+		t.setRoutes({});
+		later(0);
+		await t.svc.list(RUN, { force: true });
+		const [reads, writes] = [t.calls.length, t.writes()];
+		return { ...t, since: () => ({ reads: t.calls.length - reads, writes: t.writes() - writes }) };
+	}
+
+	for (const [name, first] of [
+		["read before", routes()],
+		["never read", {}],
+	] as const)
+		it(`a PR ${name}: listing again within 60 s neither asks the host nor writes the row`, async () => {
+			const t = await failing(first);
+			for (const second of [1, 2, 3, 59]) {
+				later(second);
+				const [pr] = (await t.svc.list(RUN)).pullRequests;
+				expect(pr?.complete).toBe(false);
+			}
+			expect(t.since()).toEqual({ reads: 0, writes: 0 });
+		});
+
+	it("after 60 s the host is asked once more, and a PR already marked stale is not written again", async () => {
+		const t = await failing(routes());
+		later(60);
+		await t.svc.list(RUN);
+		await t.svc.list(RUN);
+		expect(t.since()).toEqual({ reads: 1, writes: 0 });
+	});
+
+	it("a refresh the person asks for reads at once, and the next list keeps what it found", async () => {
+		const t = await failing(routes());
+		t.setRoutes(routes());
+		later(1);
+		const [fresh] = (await t.svc.list(RUN, { force: true })).pullRequests;
+		expect(fresh).toMatchObject({ complete: true, fetchedAt: "2026-03-01T10:30:01.000Z" });
+		const read = t.since();
+		later(2);
+		const [kept] = (await t.svc.list(RUN)).pullRequests;
+		expect(kept).toEqual(fresh);
+		expect(t.since()).toEqual(read);
+	});
+
+	it("the 60 s count from when the failed read began, however long the host took", async () => {
+		const t = await failing(routes());
+		t.hook.during = () => later(80);
+		later(60);
+		await t.svc.list(RUN);
+		expect(t.since()).toEqual({ reads: 1, writes: 0 });
+		t.hook.during = undefined;
+		later(120);
+		await t.svc.list(RUN);
+		expect(t.since()).toEqual({ reads: 2, writes: 0 });
+	});
+
+	it("a failed read answers with what another refresh saved while it waited", async () => {
+		const t = await failing(routes());
+		const saved = { headSha: "b".repeat(40), fetchedAt: new Date("2026-03-01T10:31:30.000Z") };
+		t.hook.during = () => t.save(saved);
+		later(100);
+		const [pr] = (await t.svc.list(RUN)).pullRequests;
+		expect(pr).toMatchObject({ headSha: saved.headSha, fetchedAt: "2026-03-01T10:31:30.000Z" });
 	});
 });

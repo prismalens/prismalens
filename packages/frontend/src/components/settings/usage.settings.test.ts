@@ -9,6 +9,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PriceOverrides } from "@/components/usage/PriceOverrides";
 import { usagePrices } from "./usage.settings";
+import { waitForUi } from "@/test/wait-for-ui";
 
 const stored: ModelPrices = {
 	prices: [
@@ -49,7 +50,7 @@ vi.mock("@/lib/api/orpc-client", () => ({
 
 
 // A query or mutation answers between polls; waiting inside act keeps that update in it.
-const settle = (check: () => void) => act(() => vi.waitFor(check));
+const settle = (check: () => void) => waitForUi(check);
 
 let container: HTMLDivElement;
 let root: Root;

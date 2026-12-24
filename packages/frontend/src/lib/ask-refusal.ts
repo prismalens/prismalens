@@ -8,7 +8,7 @@ import {
 } from "@prismalens/contracts";
 import { startedByUser } from "@/components/run/trigger-types";
 
-/** A run PrismaLens started (a schedule, an alert or a webhook): the API takes its answers from the host only. */
+/** A run PrismaLens started (a schedule or a webhook): the API takes its answers from the host only. */
 export function startedByPrismaLens(run: {
 	scheduleId?: string | null;
 	triggerType?: string | null;

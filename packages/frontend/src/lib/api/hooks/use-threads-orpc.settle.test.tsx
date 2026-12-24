@@ -5,6 +5,7 @@
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { renderHookWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { useSettleThread, useThreads } from "./use-threads-orpc";
 
 it("a Settle hands back the states for Undo while the thread list is still reloading", async () => {
@@ -28,16 +29,14 @@ it("a Settle hands back the states for Undo while the thread list is still reloa
 			},
 		},
 	);
-	await act(() =>
-		vi.waitFor(() => expect(result.current.list.isSuccess).toBe(true)),
-	);
+	await waitForUi(() => expect(result.current.list.isSuccess).toBe(true));
 	const onSuccess = vi.fn();
 
 	await act(async () =>
 		result.current.settle.mutate({ id: "t1", settled: true }, { onSuccess }),
 	);
 
-	await act(() => vi.waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1)));
+	await waitForUi(() => expect(onSuccess).toHaveBeenCalledTimes(1));
 	expect(onSuccess.mock.calls[0]?.[0]).toEqual({ ids: ["t1"], previous });
 	expect(lists).toHaveBeenCalledTimes(2);
 });

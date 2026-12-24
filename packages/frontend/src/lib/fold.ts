@@ -110,7 +110,7 @@ export const META_SENDER = defineClosed(
 	{
 		you: { place: "hover", why: "Your own message: the bubble says who." },
 		thread: { place: "shown", why: "Another thread or agent wrote it." },
-		trigger: { place: "shown", why: "An alert, schedule or webhook sent it." },
+		trigger: { place: "shown", why: "A schedule or webhook sent it." },
 	} as Record<MetaSender, { place: MetaPlace; why: string }>,
 );
 

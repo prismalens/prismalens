@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	PERSON_SETTING_KEYS,
 	type PersonSettings,
 	PersonSettingsSchema,
 	type ShortcutRemaps,
@@ -40,13 +41,21 @@ export async function writeShortcuts(
 
 const PERSON_KEY = "ui.person";
 
-/** The settings that follow the person across devices; none when missing or unreadable. */
+/** The settings that follow the person across devices; a stored key this version doesn't know is left out. */
 export async function readPersonSettings(
 	prisma: Pick<PrismaService, "setting">,
 ): Promise<PersonSettings> {
 	const row = await prisma.setting.findUnique({ where: { key: PERSON_KEY } });
 	try {
-		const parsed = PersonSettingsSchema.safeParse(JSON.parse(row?.value ?? ""));
+		const stored = JSON.parse(row?.value ?? "")?.values ?? {};
+		const parsed = PersonSettingsSchema.safeParse({
+			values: Object.fromEntries(
+				PERSON_SETTING_KEYS.filter((k) => k in stored).map((k) => [
+					k,
+					stored[k],
+				]),
+			),
+		});
 		return parsed.success ? parsed.data : { values: {} };
 	} catch {
 		return { values: {} };
