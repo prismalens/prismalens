@@ -31,6 +31,8 @@ export function fetchServerDraft(client: QueryClient, scope: ComposerScope) {
 	return client.fetchQuery({
 		...orpc.drafts.get.queryOptions({ input: { scope } }),
 		staleTime: 0,
+		// Kept, it would answer a box opened later with a draft that has moved on.
+		gcTime: 0,
 	});
 }
 
