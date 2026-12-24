@@ -4,6 +4,7 @@
 
 import {
 	NO_CHECKS,
+	PersonSettingsSchema,
 	type PullRequest,
 	type SubagentSummary,
 	type ThreadContext,
@@ -12,6 +13,7 @@ import {
 import { act, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyPersonSettings } from "@/lib/person-settings";
+import { boxBlocks, boxItems } from "@/registry/closed/box-item";
 import { type RenderedApp, renderWithApp } from "@/test/render";
 import "../panel/details.actions";
 import "../panel/details.surface";
@@ -581,5 +583,16 @@ describe("a person's layout", () => {
 		const app = await show(contextOf([repo()]));
 		expect(blocks(app)).toEqual(["agents", "workspace", "code"]);
 		expect(text(app, "branch")).toContain("fix/orders");
+	});
+
+	it("fits the server's limit with every section moved and every row turned over", () => {
+		const most = JSON.stringify({
+			order: [...boxBlocks.members].reverse(),
+			flipped: boxItems.members,
+		});
+		expect(
+			PersonSettingsSchema.safeParse({ values: { "pl.detailsBox": most } })
+				.success,
+		).toBe(true);
 	});
 });

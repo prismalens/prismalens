@@ -194,7 +194,7 @@ const usage = {
 
 interface BoxState {
 	id: string;
-	caption: string;
+	title: string;
 	context?: Omit<ThreadContext, "threadId">;
 	links?: ThreadLinks;
 	limits?: UsageLimits;
@@ -219,7 +219,7 @@ const JOB: ThreadCron["jobs"][number] = {
 
 const FULL: BoxState = {
 	id: "details-full",
-	caption: "Full: a failing check, sub-agents, a timer",
+	title: "Full: a failing check, sub-agents, a timer",
 	context: inRepo([repo()], {
 		usage,
 		pullRequests: [FAILING, pr(398, { tone: "merged", state: "merged" })],
@@ -231,7 +231,7 @@ const FULL: BoxState = {
 };
 const QUIET: BoxState = {
 	id: "details-quiet",
-	caption: "A new chat: every row in its place, dim",
+	title: "A new chat: every row in its place, dim",
 	context: {
 		...base,
 		kind: "none",
@@ -245,7 +245,7 @@ const STATES: BoxState[] = [
 	QUIET,
 	{
 		id: "details-hot",
-		caption: "Every reading near or past its limit",
+		title: "Every reading near or past its limit",
 		context: inRepo([repo({ dirty: false, additions: 0, deletions: 0 })], {
 			usage: {
 				...usage,
@@ -261,7 +261,7 @@ const STATES: BoxState[] = [
 	},
 	{
 		id: "details-long",
-		caption: "Long names cut, their hints whole",
+		title: "Long names cut, their hints whole",
 		context: inRepo(
 			[
 				repo({
@@ -285,21 +285,21 @@ const STATES: BoxState[] = [
 	},
 	{
 		id: "details-gone",
-		caption: "Its folder was removed: nothing offers to act in it",
+		title: "Its folder was removed: nothing offers to act in it",
 		context: inRepo([
 			repo({ missing: true, additions: null, deletions: null, dirty: false }),
 		]),
 	},
 	{
 		id: "details-detached",
-		caption: "A run copy on no branch",
+		title: "A run copy on no branch",
 		context: inRepo([
 			repo({ branch: null, detached: true, from: "main", pushable: true }),
 		]),
 	},
 	{
 		id: "details-away",
-		caption: "Read on another device: no Git step, no opener",
+		title: "Read on another device: no Git step, no opener",
 		context: {
 			...inRepo([repo()]),
 			machine: { ...base.machine, isHost: false, isOwner: false },
@@ -307,29 +307,29 @@ const STATES: BoxState[] = [
 	},
 	{
 		id: "details-running",
-		caption: "While the agent works, Git steps wait and say why",
+		title: "While the agent works, Git steps wait and say why",
 		context: inRepo([repo({ dirty: false, additions: 0, deletions: 0 })]),
 		running: true,
 	},
-	{ id: "details-loading", caption: "Loading: each row's place held" },
-	{ id: "details-failed", caption: "Its read failed", failed: true },
+	{ id: "details-loading", title: "Loading: each row's place held" },
+	{ id: "details-failed", title: "Its read failed", failed: true },
 ];
 
 /** The Git step each state of a worktree brings up. */
 const STEPS: BoxState[] = [
 	{
 		id: "details-step-commit",
-		caption: "Commit",
+		title: "Commit",
 		context: inRepo([repo({ ahead: 0, behind: 0 })]),
 	},
 	{
 		id: "details-step-push",
-		caption: "Push",
+		title: "Push",
 		context: inRepo([repo({ dirty: false, additions: 0, deletions: 0 })]),
 	},
 	{
 		id: "details-step-publish",
-		caption: "Publish",
+		title: "Publish",
 		context: inRepo([
 			repo({
 				dirty: false,
@@ -343,14 +343,14 @@ const STEPS: BoxState[] = [
 	},
 	{
 		id: "details-step-pr",
-		caption: "Create PR",
+		title: "Create PR",
 		context: inRepo([
 			repo({ dirty: false, additions: 0, deletions: 0, ahead: 0, behind: 0 }),
 		]),
 	},
 	{
 		id: "details-step-draft",
-		caption: "Mark ready",
+		title: "Mark ready",
 		context: inRepo(
 			[repo({ dirty: false, additions: 0, deletions: 0, ahead: 0, behind: 0 })],
 			{
@@ -366,7 +366,7 @@ const STEPS: BoxState[] = [
 	},
 	{
 		id: "details-step-repos",
-		caption: "Several repositories",
+		title: "Several repositories",
 		context: inRepo([
 			repo({ name: "api" }),
 			repo({ name: "web", branch: "fix/orders-list" }),
@@ -493,7 +493,7 @@ function Stage({
 const grid = (states: BoxState[]) => (
 	<div className="flex flex-wrap items-start gap-6">
 		{states.map((s) => (
-			<Stage key={s.id} id={s.id} caption={s.caption}>
+			<Stage key={s.id} id={s.id} caption={s.title}>
 				<BoxStage state={s} />
 			</Stage>
 		))}
