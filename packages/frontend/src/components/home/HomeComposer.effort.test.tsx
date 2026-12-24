@@ -75,6 +75,9 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useForkThread: () => ({ mutateAsync: vi.fn() }),
 	useThreadSettings: () => ({ data: undefined }),
 }));
+vi.mock("@/lib/api/hooks/use-project-settings-orpc", () => ({
+	useProjectSettings: () => ({ data: undefined }),
+}));
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => ({ data: undefined }),
 }));

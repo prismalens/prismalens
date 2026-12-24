@@ -24,10 +24,11 @@ function keep(queryClient: QueryClient, next: ProjectSettings) {
 }
 
 /** A project's settings, read again on open and focus so an app value is never an old one. */
-export function useProjectSettings(id: string) {
+export function useProjectSettings(id: string, enabled = true) {
 	const queryClient = useQueryClient();
 	return useQuery({
 		...orpc.projectSettings.get.queryOptions({ input: { id } }),
+		enabled,
 		// A read sent before a save can answer after it; the revision says which is newer.
 		queryFn: async ({ signal }) => {
 			const read = await orpc.projectSettings.get.call({ id }, { signal });
@@ -36,6 +37,17 @@ export function useProjectSettings(id: string) {
 		},
 		refetchOnMount: "always",
 		refetchOnWindowFocus: "always",
+	});
+}
+
+/** A repository's local branches, read while its row is open in the picker. */
+export function useMemberBranches(id: string, memberId: string) {
+	return useQuery({
+		...orpc.projectSettings.branches.queryOptions({
+			input: { id, memberId },
+		}),
+		// My checkout shows uncommitted work from this, so each opening reads it again.
+		staleTime: 0,
 	});
 }
 

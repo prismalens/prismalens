@@ -147,6 +147,10 @@ type TurnRef = { seq: number; ended?: boolean };
  * The scope is one picker in the summary line (#1101 category 16): the latest turn reads
  * "This turn", earlier ones sit under Earlier turns as `turn:<seq>`.
  */
+
+/** The repository each thread's Changes tab showed last, by thread id. */
+const pickedRepo = new Map<string, string>();
+
 export function scopeOptions(turns: readonly TurnRef[]): PickerOption[] {
 	const earlier = turns.slice(0, -1);
 	return [
@@ -267,7 +271,12 @@ export function DiffSurface({
 		)
 			markFirstContent();
 	}, [settled, query.data]);
-	const [repoAt, setRepoAt] = useState(0);
+	// Kept per thread for this tab's life: switching panels drops the address's own fields.
+	const [repoName, setRepoNameState] = useState(() => pickedRepo.get(threadId));
+	const setRepoName = (name: string) => {
+		pickedRepo.set(threadId, name);
+		setRepoNameState(name);
+	};
 	const [prefs, setPrefsState] = useState(readPrefs);
 	const setPrefs = (next: Partial<typeof prefs>) =>
 		setPrefsState((p) => {
@@ -303,7 +312,8 @@ export function DiffSurface({
 	};
 	const fromPath = search.path?.split(":")[0];
 	const wanted = repos.findIndex((r) => r.repo === fromPath);
-	const repo = repos[wanted >= 0 ? wanted : repoAt] ?? repos[0];
+	const repo =
+		repos[wanted] ?? repos.find((r) => r.repo === repoName) ?? repos[0];
 	// The whole file this diff opened by itself (a revert took the asked file out of the diff)
 	// goes back to the diff once the file is in it again, as after an Undo (#1130).
 	const autoFile = useRef<AutoFile | null>(null);
@@ -392,8 +402,12 @@ export function DiffSurface({
 							label="Repository"
 							side="bottom"
 							value={repo?.repo ?? ""}
-							onChange={(r) => setRepoAt(repos.findIndex((x) => x.repo === r))}
-							options={repos.map((r) => ({ id: r.repo, name: r.repo }))}
+							onChange={setRepoName}
+							options={repos.map((r) => ({
+								id: r.repo,
+								name: r.repo,
+								testId: "diff-repo-option",
+							}))}
 						/>
 					)}
 					<span className="relative inline-flex shrink-0">

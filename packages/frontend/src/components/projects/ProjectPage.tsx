@@ -175,6 +175,7 @@ function LoadedProject({ project: p }: { project: Repository }) {
 							autoFocus={false}
 							branch={runBaseLabel(runBase.data)}
 							runBase={runBase.data ?? undefined}
+							repos={settings.data}
 							runBaseLoading={kind === "repo" && runBase.isPending}
 							onRetryRunBase={
 								runBase.isError ? () => void runBase.refetch() : undefined

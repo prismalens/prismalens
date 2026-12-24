@@ -36,6 +36,7 @@ import { RestartNotice } from "@/components/shell/RestartNotice";
 import { peekNewThreadSeed } from "@/components/thread/composer/quote";
 import { NewThread } from "@/components/thread/NewThread";
 import { useAllRepositories, useCheckHarness } from "@/lib/api/hooks";
+import { useProjectSettings } from "@/lib/api/hooks/use-project-settings-orpc";
 import {
 	runBaseLabel,
 	useRunBase,
@@ -161,6 +162,7 @@ export function HomeComposer({
 	}, [onlyId]);
 	const repo = repos.find((r) => r.id === picked.project);
 	const runBase = useRunBase(repo?.id);
+	const repoSettings = useProjectSettings(repo?.id ?? "", !!repo);
 	const subject = subjectOf(picked);
 	const pick = (v: string) => {
 		const [kind, id] = v.split(":");
@@ -231,6 +233,7 @@ export function HomeComposer({
 				draft={search.draft}
 				branch={runBaseLabel(runBase.data)}
 				runBase={runBase.data ?? undefined}
+				repos={repo ? repoSettings.data : undefined}
 				// A project named before the list arrives may be a git one: hold its row until either answers.
 				runBaseLoading={
 					repo
