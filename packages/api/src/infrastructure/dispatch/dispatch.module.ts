@@ -9,6 +9,7 @@ import { GatewayModule } from "../../modules/gateway/gateway.module.js";
 import { IntegrationsModule } from "../../modules/integrations/integrations.module.js";
 import { InvestigationsModule } from "../../modules/investigations/investigations.module.js";
 import { RunWorkspacesModule } from "../../modules/run-workspaces/run-workspaces.module.js";
+import { ThreadQueue } from "../queue/thread-queue.js";
 import { DispatchService } from "./dispatch.service.js";
 import { EventBusModule } from "./event-bus.module.js";
 
@@ -25,8 +26,9 @@ import { EventBusModule } from "./event-bus.module.js";
 	],
 	providers: [
 		DispatchService,
+		ThreadQueue,
 		{ provide: RUNS_IN_FLIGHT, useExisting: DispatchService },
 	],
-	exports: [DispatchService, RUNS_IN_FLIGHT],
+	exports: [DispatchService, ThreadQueue, RUNS_IN_FLIGHT],
 })
 export class DispatchModule {}

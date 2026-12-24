@@ -236,6 +236,8 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 
 	const dispatch = {
 		sendMessage: vi.fn((_threadId: string, _said: OutgoingMessage, _mode: string, _files: unknown, _u: unknown, _wakeId: string) => "queued"),
+		cutByLimit: vi.fn(async () => null),
+		cameFromQueue: vi.fn(async () => false),
 		resumeInvestigation: vi.fn(async (_threadId: string, _said: OutgoingMessage, _mode: string, _kind: string, _files: unknown, _opts: unknown, _u: unknown, session?: { wakeId?: string; wakeDoneAt?: Date }) => {
 			if (session?.wakeId) {
 				await wakesSvc.finish(session.wakeId, "done", undefined, session.wakeDoneAt ?? now);

@@ -25,7 +25,11 @@ import type {
 	RunUsage,
 	TurnInputPart,
 } from "@prismalens/contracts/schemas";
-import type { GatewayEntry, RunInvestigationOptions } from "@prismalens/engine";
+import type {
+	GatewayEntry,
+	QueuePort,
+	RunInvestigationOptions,
+} from "@prismalens/engine";
 import type { HarnessScope } from "@prismalens/integrations/harness";
 import type { SetRun } from "../../core/harness/agent-setup.service.js";
 import type { AgentRuntime } from "../../core/harness/harness.service.js";
@@ -69,6 +73,14 @@ export interface RequestedSecrets {
 }
 
 export interface RunPorts {
+	/** The thread's stored queue for one job's run (#1334). */
+	queue?(run: {
+		threadId: string;
+		jobId: string;
+		signal: AbortSignal;
+		again?: { id: string; opens: boolean };
+		onInterrupt: QueuePort["onInterrupt"];
+	}): QueuePort;
 	/** The run's agent has exited: its checkout lease goes (#1024). */
 	releaseLease?(investigationId: string): Promise<void>;
 	/** Why one repository stopped the thread's start; null clears every earlier one. */
