@@ -963,20 +963,21 @@ describe("planLaunch for OpenCode 2.x, which holds the level through its config"
 
 	it("copies the person's OPENCODE_CONFIG, comments and trailing commas and all, its policies first, its relative references absolute", () => {
 		const { dir, file, absolute } = personFile();
+		const at = (path: string) => resolve(dir, path).replaceAll("\\", "/");
 		const p = oc("2.6.7", { stored: { OPENCODE_CONFIG: file } });
 		expect(p.planned.env.OPENCODE_CONFIG).toBe(p.level);
 		expect(written(p)).toEqual({
 			model: "a/b",
 			provider: {
-				x: { options: { baseURL: "https://example.com/v1", apiKey: `{file:${resolve(dir, "keys/x")}}` } },
+				x: { options: { baseURL: "https://example.com/v1", apiKey: `{file:${at("keys/x")}}` } },
 			},
 			instructions: [
-				`before {file:${resolve(dir, "a.md")}} after`,
+				`before {file:${at("a.md")}} after`,
 				"{file:~/notes.md}",
 				`{file:${absolute}}`,
 			],
-			plugin: [resolve(dir, "p.js"), resolve(dir, "../q.js"), "some-package"],
-			plugins: [resolve(dir, "r.js")],
+			plugin: [at("p.js"), at("../q.js"), "some-package"],
+			plugins: [at("r.js")],
 			policies: [statement(ACTION, "read:*", "deny"), ...ours()],
 		});
 		expect(p.planned.startCheck?.policies).toEqual(ours());
