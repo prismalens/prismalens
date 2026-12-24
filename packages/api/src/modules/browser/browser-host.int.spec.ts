@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import type { BrowserStreamEvent } from "@prismalens/contracts";
+import { Logger } from "@prismalens/logger";
 import type { CDPSession, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it, type TestContext, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -200,6 +201,10 @@ describe("BrowserHostService.watch", () => {
 			ctx.skip(skipReason);
 			return;
 		}
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		ctx.onTestFinished(() => {
+			warn.mockRestore();
+		});
 		const taken = vi.fn((real: () => Promise<Buffer>) => real());
 		let shown: Page | null = null;
 		const host = stillHost(ctx, (real, page) => {
@@ -229,7 +234,9 @@ describe("BrowserHostService.watch", () => {
 		expect(await within(2_000, waiting)).toMatchObject({ failure: { error: "disabled" } });
 		host.control(thread, "t1", "agent");
 
+		expect(warn).not.toHaveBeenCalled();
 		expect(await within(13_000, shoot(never))).toMatchObject({ failure: { error: "internal" } });
+		expect(warn.mock.calls).toEqual([["browser call failed: The operation was aborted due to timeout"]]);
 
 		settle();
 		await resized;
