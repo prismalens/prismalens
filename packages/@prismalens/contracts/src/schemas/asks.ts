@@ -212,7 +212,8 @@ export const PendingAskSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Only the host's own session (`admin:access`) may answer. */
 		requiresHost: z.boolean(),
 		source: AskSourceSchema,
-		title: z.string().max(500),
+		/** Never capped: a permission's title can be the whole command, and the person approves what they read. */
+		title: z.string(),
 		detail: z.string().nullable().optional(),
 		openedAt: z.string().datetime(),
 		expiresAt: z.string().datetime().optional(),
