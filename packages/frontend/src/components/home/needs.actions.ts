@@ -137,7 +137,7 @@ export const needsFixChecks = defineAction({
 	disabled: (f) => !!f.is?.busy,
 	run: (c) =>
 		c.tell(
-			`Checks fail on ${c.checksOn ? `#${c.checksOn}` : "your pull request"}. Find the cause, fix it on this branch and push.`,
+			`Checks fail on ${c.checksOn ? `#${c.checksOn}` : "your pull request"}. Find the cause, fix it on that pull request's branch and push.`,
 		),
 });
 

@@ -12,6 +12,7 @@ import {
 import { createPortal } from "react-dom";
 import { fact } from "@/components/kit/fact";
 import { StatusMark } from "@/components/shell/ThreadStatus";
+import { listenKeys } from "@/hooks/use-global-shortcuts";
 import type { ListNode } from "@/lib/thread-list";
 import type { RowAskEntry, RowAskState } from "./RowAsk";
 import { RowAsk } from "./RowAskCard";
@@ -27,14 +28,16 @@ function Armed({
 	children,
 }: {
 	ask: RowAskState;
-	/** A phone's sheet opens by a tap of its own, so its taps count at once. */
+	/** A phone's sheet opens by a tap of its own, so taps on that first ask count at once. */
 	sheet?: boolean;
 	children: ReactNode;
 }) {
 	const box = useRef<HTMLDivElement>(null);
 	const [armed, setArmed] = useState<string>();
 	const id = ask.ask?.askId;
+	const first = useRef(id);
 	const ready = armed !== undefined && armed === id;
+	const pressable = ready || (sheet && id === first.current);
 	useAskKeys(ready, ask);
 	useEffect(() => {
 		const timer = setTimeout(() => setArmed(id), ARM_MS);
@@ -42,15 +45,33 @@ function Armed({
 	}, [id]);
 	useEffect(() => {
 		const el = box.current;
-		if (!el || ready || sheet) return;
+		if (!el || pressable) return;
 		const drop = (e: Event) => {
 			e.stopPropagation();
 			e.preventDefault();
 		};
 		el.addEventListener("click", drop, true);
 		return () => el.removeEventListener("click", drop, true);
-	}, [ready, sheet]);
+	}, [pressable]);
 	return <div ref={box}>{children}</div>;
+}
+
+/** Escape closes the sheet alone: the drawer it stands in would take the key on the document. */
+function useSheetEscape(on: boolean, onClose: () => void) {
+	const close = useRef(onClose);
+	close.current = onClose;
+	useEffect(() => {
+		if (!on) return;
+		return listenKeys(
+			(e) => {
+				if (e.key !== "Escape" || e.isComposing) return;
+				e.preventDefault();
+				e.stopImmediatePropagation();
+				close.current();
+			},
+			{ capture: true },
+		);
+	}, [on]);
 }
 
 /** A row's waiting ask, answerable beside the row; on a phone, one sheet at the foot. */
@@ -81,6 +102,7 @@ export function RowAskPop({
 	onOpen: () => void;
 	onClose: () => void;
 }) {
+	useSheetEscape(phone, onClose);
 	const t = node.thread;
 	const text = t.latestText?.trim();
 	const body = (
@@ -97,6 +119,8 @@ export function RowAskPop({
 				</span>
 			</p>
 			<RowAsk
+				// What was typed belongs to one ask, never to the next.
+				key={entry.ask.askId}
 				state={ask}
 				ended={entry.ended}
 				accessLevel={entry.accessLevel}

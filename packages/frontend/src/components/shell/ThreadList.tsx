@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
+import {
+	FAILURE_NEEDS_MS,
+	type ThreadRow,
+	type ThreadUnit,
+} from "@prismalens/contracts";
 import { useMutationState } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { ArrowDownUp, X } from "lucide-react";
@@ -45,6 +49,7 @@ import {
 	threadList,
 } from "@/lib/thread-list";
 import { announcements, sectionsOf } from "@/lib/thread-rows";
+import { statusOf } from "@/lib/thread-status";
 
 /** Every thread, whoever started it, as the feed pages it. */
 export function useThreadUnits(input: ThreadFeedInput = {}, enabled = true) {
@@ -61,6 +66,30 @@ export function useWaitingCount(enabled = true): number {
 	return useThreadListModel({}, enabled).model.needsCount;
 }
 
+/** A failure already seen stops needing you at a day old, which no event says: the feed is read again then. */
+function useFailureDeadline(
+	units: readonly ThreadUnit[],
+	refetch: ReturnType<typeof useThreadFeed>["refetch"],
+) {
+	useEffect(() => {
+		const now = Date.now();
+		const next = Math.min(
+			...units
+				.flatMap((u) => u.threads)
+				.filter((t) => t.section === "needs" && !t.unseen)
+				.filter((t) => statusOf(t).status === "failed")
+				.map((t) => Date.parse(t.lastActivityAt) + FAILURE_NEEDS_MS)
+				.filter((at) => at > now),
+		);
+		if (!Number.isFinite(next)) return;
+		const timer = setTimeout(
+			() => void refetch({ cancelRefetch: false }),
+			next - now + 100,
+		);
+		return () => clearTimeout(timer);
+	}, [units, refetch]);
+}
+
 /** The list's model from the feed: what the sidebar and the badge draw. */
 export function useThreadListModel(
 	input: ThreadFeedInput = {},
@@ -71,11 +100,22 @@ export function useThreadListModel(
 	const { asks, statusFor } = useThreadAskState(enabled);
 	const model = useMemo(
 		() =>
-			threadList(units, counts?.needsThreads, counts?.settled, (t, info) =>
-				statusFor(t.id, info),
+			threadList(
+				units,
+				counts?.needsThreads,
+				counts?.settled,
+				(t, info) => statusFor(t.id, info),
+				counts?.needsAnswers,
 			),
-		[units, counts?.needsThreads, counts?.settled, statusFor],
+		[
+			units,
+			counts?.needsThreads,
+			counts?.settled,
+			counts?.needsAnswers,
+			statusFor,
+		],
 	);
+	useFailureDeadline(units, feed.refetch);
 	return { model, units, feed, isLoading, asks };
 }
 
@@ -219,6 +259,7 @@ export function ThreadList() {
 					pages={feed.data?.pages.length ?? 0}
 					hasMore={feed.hasNextPage}
 					onMore={more}
+					onBring={held.bring}
 				/>
 			</RowProviders>
 			{undo ? (

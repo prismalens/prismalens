@@ -81,7 +81,11 @@ vi.mock("@/components/shell/ThreadList", () => ({
 	ThreadList: () => null,
 	useWaitingCount: () => waiting.n,
 	useThreadListModel: () => ({
-		model: { needs: needs.list, needsCount: needs.list.length },
+		model: {
+			needs: needs.list,
+			needsCount: needs.list.length,
+			asksCount: needs.list.length,
+		},
 		asks: new Map(),
 	}),
 }));
@@ -247,7 +251,7 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		).toEqual([]);
 	});
 
-	it("draws Search and New thread as icon buttons with no visible text, New thread the opener of its project list", async () => {
+	it("draws Search and New thread as icon buttons with no visible text, and hands New thread to its project list as the button that opens it", async () => {
 		await act(async () => root.render(createElement(Sidebar)));
 		const search = container.querySelector(
 			'[data-testid="nav-search"]',

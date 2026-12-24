@@ -846,9 +846,16 @@ export class ThreadsService {
 			active: 0,
 			settled: 0,
 			needsThreads: 0,
+			needsAnswers: 0,
 		};
 		for (const u of units) counts[u.section]++;
-		for (const t of sectioned) if (t.section === "needs") counts.needsThreads++;
+		for (const t of sectioned) {
+			if (t.section !== "needs") continue;
+			counts.needsThreads++;
+			const status =
+				t.state?.status ?? (t.row.awaitingApprovalAt ? "approval" : null);
+			if (status === "approval" || status === "question") counts.needsAnswers++;
+		}
 		const listed = q.section
 			? units.filter((u) => u.section === q.section)
 			: units;

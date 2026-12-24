@@ -54,6 +54,8 @@ export interface ThreadListViewProps {
 	total?: number;
 	hasMore?: boolean;
 	onMore?: () => void;
+	/** Next goes to a thread whose row a held list keeps out. */
+	onBring?: (id: string) => void;
 	/** Feed pages loaded: a page that brings no row for a short section still asks for the next. */
 	pages?: number;
 	/** Rows not matching are left out. */
@@ -67,12 +69,22 @@ const rowOf = (id: string) =>
 		...document.querySelectorAll<HTMLElement>(`[data-row="${CSS.escape(id)}"]`),
 	].find((r) => r.getClientRects().length > 0);
 
-/** Runs once the row is drawn: its section may only now be opening. */
-function onceDrawn(id: string, then: (row: HTMLElement) => void, tries = 40) {
+/** Runs once the row is drawn, while still wanted: its section may only now be opening. */
+function onceDrawn(
+	id: string,
+	then: (row: HTMLElement) => void,
+	wanted: () => boolean = () => true,
+	tries = 40,
+) {
+	if (!wanted()) return;
 	const row = rowOf(id);
 	if (row) then(row);
-	else if (tries > 0) setTimeout(() => onceDrawn(id, then, tries - 1), 50);
+	else if (tries > 0)
+		setTimeout(() => onceDrawn(id, then, wanted, tries - 1), 50);
 }
+/** The reader is typing somewhere, so nothing takes their focus. */
+const typing = () =>
+	!!document.activeElement?.closest("input,textarea,[contenteditable=true]");
 const focusRow = (row: HTMLElement) =>
 	row
 		.querySelector<HTMLElement>("[data-list-row]")
@@ -93,6 +105,7 @@ export function ThreadListView({
 	total,
 	hasMore = false,
 	onMore,
+	onBring,
 	pages,
 	filter,
 	expandAll = false,
@@ -107,6 +120,8 @@ export function ThreadListView({
 		threads: ROWS_SHOWN,
 		settled: ROWS_SHOWN,
 	});
+	// The row Next went to is drawn however far down its section it sits.
+	const [target, setTarget] = useState<string | null>(null);
 	const run = useAskRun({ model, asks, currentId, reveal, open });
 	// Rows are memoised (`sameRow`); Settle reaches them through one stable callback.
 	const settleNow = useRef(onSettle);
@@ -121,6 +136,8 @@ export function ThreadListView({
 	};
 	const narrowed = seeking || !!filter;
 	const isOpen = (k: SectionKey) => expandAll || seeking || !shut.has(k);
+	const limit = (k: SectionKey) =>
+		Math.max(shown[k], rows[k].findIndex((n) => n.id === target) + 1);
 	const totals: Record<SectionKey, number> = {
 		pinned: rows.pinned.length,
 		threads: narrowed
@@ -136,6 +153,9 @@ export function ThreadListView({
 				? "pinned"
 				: "threads";
 		if (shut.has(k)) setShut(k, false);
+		setTarget(n.id);
+		if (![...model.pinned, ...model.active, ...model.settled].includes(n))
+			onBring?.(n.id);
 	}
 	function open(n: ListNode) {
 		reveal(n);
@@ -168,9 +188,9 @@ export function ThreadListView({
 	// inside the task that brought the data (#1101 cat 1.8: no task over 100 ms while scrolling).
 	const drawn = {
 		pinned: rows.pinned.length,
-		threads: useDeferredValue(Math.min(shown.threads, rows.threads.length)),
+		threads: useDeferredValue(Math.min(limit("threads"), rows.threads.length)),
 		settled: useDeferredValue(
-			isOpen("settled") ? Math.min(shown.settled, rows.settled.length) : 0,
+			isOpen("settled") ? Math.min(limit("settled"), rows.settled.length) : 0,
 		),
 	};
 	// Counted in DOM order as the sections below take it: the first rows draw now, the rest later.
@@ -199,17 +219,18 @@ export function ThreadListView({
 					/>
 				) : null,
 			)}
-			{!narrowed && totals[k] > shown[k] && (
+			{!narrowed && totals[k] > limit(k) && (
 				<button
 					type="button"
 					onClick={() => {
-						setShown((s) => ({ ...s, [k]: s[k] + ROWS_SHOWN }));
-						if (rows[k].length < shown[k] + ROWS_SHOWN) onMore?.();
+						const to = limit(k) + ROWS_SHOWN;
+						setShown((s) => ({ ...s, [k]: to }));
+						if (rows[k].length < to) onMore?.();
 					}}
 					className="flex h-8 items-center rounded-control pl-8 text-left text-meta text-text-3 outline-none hover:bg-row-hover hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent touch:h-11"
 					data-testid={`${k}-show-more`}
 				>
-					Show {totals[k] - shown[k]} more
+					Show {totals[k] - limit(k)} more
 				</button>
 			)}
 		</>
@@ -238,6 +259,7 @@ export function ThreadListView({
 			<ListBar
 				needs={model.needs}
 				count={model.needsCount}
+				answers={model.asksCount}
 				at={run.at}
 				now={now}
 				leaves={(n) => !asks.get(n.id)?.length || n.id === currentId}
@@ -338,7 +360,8 @@ function SectionHead({
 
 /**
  * Next goes through what needs you: an ask opens beside its row, anything else opens its
- * thread. While Next runs, each answer brings the next ask; one opened by hand is the only one.
+ * thread. While Next runs, each answer brings the next ask; one opened by hand is the only one,
+ * and closing the card, opening another thread or typing elsewhere ends the run.
  */
 function useAskRun({
 	model,
@@ -357,21 +380,33 @@ function useAskRun({
 	const [answering, setOpen] = useState<string | null>(null);
 	const [sent, setSent] = useState<string | null>(null);
 	const running = useRef(false);
+	// Each step or end outdates the timers of the one before.
+	const turn = useRef(0);
+	const end = useCallback(() => {
+		running.current = false;
+		turn.current++;
+		setSent(null);
+	}, []);
 	const step = (n: ListNode) => {
+		const mine = ++turn.current;
 		setAt(n.id);
 		if (!asks.get(n.id)?.length || n.id === currentId) return open(n);
 		running.current = true;
 		reveal(n);
 		setTimeout(
 			() =>
-				onceDrawn(n.id, (row) => {
-					// On a phone the answer covers the foot of the list, so its row goes above that.
-					row.scrollIntoView({
-						block: window.matchMedia(PHONE).matches ? "start" : "nearest",
-					});
-					focusRow(row);
-					setOpen(n.id);
-				}),
+				onceDrawn(
+					n.id,
+					(row) => {
+						// On a phone the answer covers the foot of the list, so its row goes above that.
+						row.scrollIntoView({
+							block: window.matchMedia(PHONE).matches ? "start" : "nearest",
+						});
+						focusRow(row);
+						setOpen(n.id);
+					},
+					() => turn.current === mine,
+				),
 			80,
 		);
 	};
@@ -382,7 +417,7 @@ function useAskRun({
 			(n) => n.id !== sent && n.id !== currentId && asks.get(n.id)?.length,
 		);
 		setSent(null);
-		if (running.current && to) step(to);
+		if (running.current && to && !typing()) step(to);
 		else setOpen(null);
 	};
 	useEffect(() => {
@@ -393,10 +428,20 @@ function useAskRun({
 		const timer = setTimeout(() => next.current(), NEXT_ASK_MS);
 		return () => clearTimeout(timer);
 	}, [gone, sent]);
-	const setAnswering = useCallback((id: string, on: boolean) => {
-		if (on) running.current = false;
-		setOpen(on ? id : null);
-	}, []);
+	const was = useRef(currentId);
+	useEffect(() => {
+		if (was.current === currentId) return;
+		was.current = currentId;
+		end();
+	}, [currentId, end]);
+	useEffect(() => end, [end]);
+	const setAnswering = useCallback(
+		(id: string, on: boolean) => {
+			end();
+			setOpen(on ? id : null);
+		},
+		[end],
+	);
 	const answered = useCallback((id: string) => setSent(id), []);
 	return { at, answering, setAnswering, answered, step };
 }

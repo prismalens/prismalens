@@ -74,7 +74,7 @@ describe("a fix that messages the thread's agent", () => {
 		await press();
 		await vi.waitFor(() =>
 			expect(sent.map((s) => s.text)).toEqual([
-				"Checks fail on #412. Find the cause, fix it on this branch and push.",
+				"Checks fail on #412. Find the cause, fix it on that pull request's branch and push.",
 			]),
 		);
 	});
