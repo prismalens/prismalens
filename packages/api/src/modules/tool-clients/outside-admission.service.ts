@@ -12,9 +12,11 @@ import {
 	LIVE_WORKFLOW_STATUSES,
 	type MessageOrigin,
 	StartThreadSchema,
+	type StopResultSchema,
 } from "@prismalens/contracts";
 import { Logger } from "@prismalens/logger";
-import { date } from "../../core/clock.js";
+import type { z } from "zod";
+import { date, now, sleep } from "../../core/clock.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
@@ -24,15 +26,21 @@ import {
 	FollowUpRefused,
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import { appOf } from "../../infrastructure/dispatch/message-origin.js";
-import { followUpBlockedReason } from "../investigations/investigations.service.js";
+import {
+	followUpBlockedReason,
+	InvestigationsService,
+} from "../investigations/investigations.service.js";
+import { stopThread } from "../investigations/stop-thread.js";
+import type {
+	Admitted,
+	NotAdmitted,
+	SendArgs,
+	StartArgs,
+} from "../thread-tools/caller.js";
+import { LIVE_SUB_STATES } from "../threads/pr-subscriptions/ends.js";
 import { isSettled } from "../threads/settled.js";
 import { ThreadsService } from "../threads/threads.service.js";
-import {
-	may,
-	type Refusal,
-	type ToolClientAction,
-	type ToolClientTarget,
-} from "./grant.js";
+import { may, type ToolClientAction, type ToolClientTarget } from "./grant.js";
 import type { AppCall } from "./outside-door.js";
 import { record, type Tx } from "./tool-clients.service.js";
 
@@ -41,43 +49,10 @@ const logger = new Logger({ context: "OutsideAdmission" });
 /** Turns one app may have running at once. */
 export const RUNNING_MAX = 4;
 const REQUEST_DAYS = 30;
+const STOP_MS = 10_000;
+const STOP_LOOK_MS = 200;
 
-export interface AppStart {
-	/** Null: a thread with no project. */
-	projectId: string | null;
-	text: string;
-	title?: string;
-	/** Where it works; absent is the project's remembered choice. */
-	workIn?: "worktree" | "checkout";
-	agent?: string;
-	model?: string | null;
-	effort?: string | null;
-	/** Absent: the person's own default, or the app's limit when that is lower. */
-	level?: AccessLevel;
-}
-
-export interface AppSend {
-	threadId: string;
-	text: string;
-	/** Goes on with a settled thread. */
-	reopen?: boolean;
-}
-
-export type Admitted =
-	/** `replayed`: this request was admitted before, and nothing was done now. */
-	{ state: "started"; threadId: string; replayed: boolean };
-
-export type NotAdmitted =
-	| {
-			code:
-				| Refusal
-				| "limit_reached"
-				| "busy"
-				| "settled"
-				| "request_id_conflict";
-	  }
-	/** What the person's own start or message would have been told. */
-	| { code: "refused"; message: string };
+type StopResult = z.infer<typeof StopResultSchema>;
 
 /** Ends the admission's transaction with nothing written. */
 class Stopped extends Error {
@@ -91,9 +66,9 @@ interface Rest extends Omit<FollowUpBefore, "updatedAt"> {
 	settled: { at: string; teardownAt: string | null } | null;
 }
 
-interface Request {
+export interface Request {
 	app: AppCall;
-	tool: "start" | "send";
+	tool: string;
 	key: string;
 	argsHash: string;
 }
@@ -109,13 +84,14 @@ export class OutsideAdmission {
 		private readonly threads: ThreadsService,
 		private readonly dispatch: DispatchService,
 		private readonly harness: HarnessService,
+		private readonly investigations: InvestigationsService,
 	) {
 		this.dispatch.appStillIn = stillIn;
 	}
 
 	async start(
 		app: AppCall,
-		args: AppStart,
+		args: StartArgs,
 		requestId: string,
 	): Promise<Admitted | NotAdmitted> {
 		const request = requestOf(app, "start", requestId, args);
@@ -167,7 +143,7 @@ export class OutsideAdmission {
 
 	async send(
 		app: AppCall,
-		args: AppSend,
+		args: SendArgs,
 		requestId: string,
 	): Promise<Admitted | NotAdmitted> {
 		const request = requestOf(app, "send", requestId, args);
@@ -229,6 +205,61 @@ export class OutsideAdmission {
 		return this.prisma.$transaction((tx) => runningOf(tx, clientId, null));
 	}
 
+	/** Stops the turns this app set off that run now, as the person's Stop does; waits 10 s for them to end. */
+	async stopRunning(clientId: string): Promise<StopResult[]> {
+		const ids = await this.running(clientId);
+		await Promise.all(
+			ids.map(async (id) => {
+				const row = await this.prisma.investigation.findUnique({
+					where: { id },
+					select: { id: true, status: true },
+				});
+				if (row) await stopThread(this.investigations, this.dispatch, row);
+			}),
+		);
+		const until = now() + STOP_MS;
+		let left = await this.running(clientId);
+		while (left.some((id) => ids.includes(id)) && now() < until) {
+			await sleep(STOP_LOOK_MS);
+			left = await this.running(clientId);
+		}
+		const rows = await this.prisma.investigation.findMany({
+			where: { id: { in: ids } },
+			select: {
+				id: true,
+				title: true,
+				wakes: { where: { state: "pending" }, select: { kind: true } },
+				cronJobs: {
+					where: {
+						OR: [{ nextAt: { not: null } }, { pendingSince: { not: null } }],
+					},
+					select: { id: true },
+				},
+				treeWaits: { select: { targetId: true } },
+				prSubscriptions: {
+					where: { state: { in: [...LIVE_SUB_STATES] } },
+					select: { id: true },
+				},
+			},
+		});
+		return rows.map((r) => {
+			const pr = r.wakes.filter((w) => w.kind.startsWith("pr_")).length;
+			return {
+				thread: { id: r.id, title: r.title ?? "" },
+				result: left.includes(r.id) ? "not_stopped" : "stopped",
+				wakes: [
+					...(r.wakes.length > pr || r.cronJobs.length
+						? (["timer"] as const)
+						: []),
+					...(pr || r.prSubscriptions.length
+						? (["pull_request"] as const)
+						: []),
+					...(r.treeWaits.length ? (["thread"] as const) : []),
+				],
+			};
+		});
+	}
+
 	/**
 	 * Cancels what a disconnected app queued and no agent has taken. Read from the stored state, so
 	 * it is also right at a start after a stop between the two. A person's own Resume stands.
@@ -266,10 +297,19 @@ export class OutsideAdmission {
 		});
 		await this.prisma.toolClientRequest.deleteMany({
 			where: {
-				finishedAt: { lt: oldest },
-				OR: [
-					{ targetId: null },
-					{ targetId: { notIn: live.map((r) => r.id) } },
+				AND: [
+					{
+						OR: [
+							{ finishedAt: { lt: oldest } },
+							{ finishedAt: null, createdAt: { lt: oldest } },
+						],
+					},
+					{
+						OR: [
+							{ targetId: null },
+							{ targetId: { notIn: live.map((r) => r.id) } },
+						],
+					},
 				],
 			},
 		});
@@ -395,12 +435,12 @@ function higher(
 	return rank(a) > rank(b) ? a : b;
 }
 
-function requestOf(
+export function requestOf<T extends string>(
 	app: AppCall,
-	tool: Request["tool"],
+	tool: T,
 	key: string,
 	args: object,
-): Request {
+): Request & { tool: T } {
 	const given = Object.entries(args)
 		.filter(([, v]) => v !== undefined)
 		.sort(([a], [b]) => (a < b ? -1 : 1));
@@ -446,7 +486,7 @@ async function decide(
 /** The last word on one request, in the transaction that queues its turn. */
 async function admitIn(
 	tx: Tx,
-	request: Request,
+	request: Request & { tool: "start" | "send" },
 	threadId: string,
 	target: ToolClientTarget,
 	rest?: Rest,

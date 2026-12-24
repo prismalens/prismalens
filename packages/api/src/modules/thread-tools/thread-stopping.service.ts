@@ -262,6 +262,7 @@ export class ThreadStopping {
 				continue;
 			}
 			const heard = await stopThread(this.investigations, this.dispatch, row);
+			await caller.noteStopped?.(row.id);
 			await this.actions.cancelFor(row.id);
 			done.push(row.id);
 			if (heard === "asked") asked.push(row);

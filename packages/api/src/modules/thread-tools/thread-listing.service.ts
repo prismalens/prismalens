@@ -163,6 +163,7 @@ export class ThreadListing {
 		if (input.startedBy === "user")
 			and.push({
 				scheduleId: null,
+				toolClientId: null,
 				OR: [{ parentId: null }, { role: { in: NOT_AGENT_STARTED } }],
 			});
 		if (input.idleDays) {

@@ -8,13 +8,13 @@ import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import type { AccessLevel } from "@prismalens/agent-host";
 import { date } from "../../../core/clock.js";
-import {
-	type Admitted,
-	type AppSend,
-	type AppStart,
-	type NotAdmitted,
-	OutsideAdmission,
-} from "../outside-admission.service.js";
+import type {
+	Admitted,
+	NotAdmitted,
+	SendArgs,
+	StartArgs,
+} from "../../thread-tools/caller.js";
+import { OutsideAdmission } from "../outside-admission.service.js";
 import type { ToolClientLimits } from "../tool-clients.service.js";
 import { LIMITS, prisma } from "./outside-apps.js";
 import { api, connected, here, pl } from "./owner.js";
@@ -52,7 +52,7 @@ export async function caller(
 
 export const startAs = (
 	who: Caller,
-	input: Partial<AppStart> = {},
+	input: Partial<StartArgs> = {},
 	requestId: string = randomUUID(),
 ): Promise<Answered> =>
 	admission().start(
@@ -64,7 +64,7 @@ export const startAs = (
 export const sendAs = (
 	who: Caller,
 	threadId: string,
-	input: Partial<AppSend> = {},
+	input: Partial<SendArgs> = {},
 	requestId: string = randomUUID(),
 ): Promise<Answered> =>
 	admission().send(
