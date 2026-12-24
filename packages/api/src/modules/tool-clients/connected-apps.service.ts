@@ -158,19 +158,22 @@ export class ConnectedAppsService {
 		};
 	}
 
-	/** What the person adds in an app, and how it then signs in. Null: that address isn't open. */
+	/** What the person runs to add an app, and to sign one in again. Null: that address isn't open. */
 	setup(
 		kind: ToolClientOut["kind"],
 		address: SignInAddress,
 	): { url: string; add: string | null; signIn: string | null } | null {
 		const url = this.apps.signIn(address)?.resource;
 		if (!url) return null;
-		if (kind === "claude-code")
+		if (kind === "claude-code") {
+			const signIn = `claude mcp login ${ENTRY}`;
 			return {
 				url,
-				add: `claude mcp add --scope user --transport http ${ENTRY} ${url}`,
-				signIn: `claude mcp login ${ENTRY}`,
+				add: `claude mcp add --scope user --transport http ${ENTRY} ${url}\n${signIn}`,
+				signIn,
 			};
+		}
+		// Its add signs in by itself; a login after it would ask the person twice.
 		if (kind === "codex")
 			return {
 				url,
