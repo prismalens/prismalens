@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { ASK_REFUSAL } from "@prismalens/contracts";
 import { Logger } from "@prismalens/logger";
@@ -219,6 +220,29 @@ describe("AsksService (#1024)", () => {
 			["closed", "restarted"],
 		]);
 		expect(log.flatMap((e) => (e.kind === "ask_closed" ? [[e.askId, e.outcome]] : []))).toEqual([[closes, "restarted"]]);
+	});
+
+	it("at boot closes an open ask whose stored shape is refused, and names its field in the log", async () => {
+		const { make, rows, log, boot } = store();
+		make();
+		rows.set("refused", {
+			askId: "refused",
+			threadId: THREAD,
+			ask: JSON.stringify({ ...toolAsk, askId: randomUUID(), threadId: THREAD, requiresHost: true, openedAt: "rm -rf /secret" }),
+			status: "open",
+			outcome: null,
+			answer: null,
+			openedAt: new Date(),
+			closedAt: null,
+		});
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+
+		await boot();
+		expect(warn.mock.calls).toEqual([[`Ask refused of thread ${THREAD} cannot be shown: openedAt (invalid_format)`]]);
+		warn.mockRestore();
+
+		expect([rows.get("refused")?.status, rows.get("refused")?.outcome]).toEqual(["closed", "restarted"]);
+		expect(log.flatMap((e) => (e.kind === "ask_closed" ? [[e.askId, e.outcome]] : []))).toEqual([["refused", "restarted"]]);
 	});
 
 	it("refuses a paired device and a push link with the tool-ask sentence, and a run's bearer with the run sentence", async () => {
