@@ -234,7 +234,10 @@ function fill(
  * calls by halves.
  */
 export function buildHandoff(handed: HandoffInput): Handoff {
-	const input = { ...handed, events: withoutSetAside(handed.events) };
+	const input = {
+		...handed,
+		events: withInboundSenders(withoutSetAside(handed.events)),
+	};
 	const { since } = input;
 	const events =
 		since === undefined
@@ -250,10 +253,10 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 	const messages = said.filter((m) => authorOf(m) === "you");
 	const fromThreads = said.filter((m) => authorOf(m) === "thread");
 	const fromApps = said.filter((m) => authorOf(m) === "app");
-	const restarts = said.filter(
-		(m) => m.via?.restart && authorOf(m) === "system",
-	);
-	const notes = said.filter((m) => authorOf(m) === "system" && !m.via?.restart);
+	const fromPrs = said.filter(isPrUpdate);
+	const own = said.filter((m) => authorOf(m) === "system" && !isPrUpdate(m));
+	const restarts = own.filter((m) => m.via?.restart);
+	const notes = own.filter((m) => !m.via?.restart);
 	const asks = new Map<string, string>();
 	const denials: string[] = [];
 	for (const e of input.events) {
@@ -333,14 +336,16 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 	);
 	const otherOut = take(otherHeading, otherPieces);
 	const sections = [failedOut, turnsOut, otherOut];
-	// Never trimmed, like the user's own, but inside the fence: neither sender is the user.
+	// Never trimmed, like the user's own, but inside the fence: none of these senders is the user.
 	const senders = [
 		...(fromThreads.length ? ["other threads"] : []),
+		...(fromPrs.length ? ["pull requests"] : []),
 		...(fromApps.length ? ["connected apps"] : []),
 	];
 	const fenced = [
-		...sentSection("other threads", fromThreads),
-		...sentSection("apps the user connected", fromApps),
+		...sentSection("Messages from other threads", fromThreads),
+		...sentSection("Pull request updates", fromPrs),
+		...sentSection("Messages from apps the user connected", fromApps),
 		...sections.flatMap((x) => (x.text ? [x.text] : [])),
 	];
 
@@ -350,6 +355,7 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		...(fromThreads.length
 			? [plural(fromThreads.length, "thread message")]
 			: []),
+		...(fromPrs.length ? [plural(fromPrs.length, "pull request update")] : []),
 		...(fromApps.length ? [plural(fromApps.length, "app message")] : []),
 		...(denials.length ? [plural(denials.length, "denial")] : []),
 		...(turnsOut.carried ? [plural(turnsOut.carried, "agent turn")] : []),
@@ -410,16 +416,47 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 const oneItem = (text: string) => quoted(text).slice(2);
 
 type Sent = Parameters<typeof originOf>[0];
+
+/** A pull request update quotes comments anyone can write. */
+const isPrUpdate = (m: Sent) => originOf(m).kind === "pr";
+
+/** From before messages recorded their origin, only the inbound event says a delivery wasn't the user's. */
+function withInboundSenders(
+	events: readonly CanonicalEvent[],
+): CanonicalEvent[] {
+	const senders = new Map(
+		events.flatMap((e) =>
+			e.kind === "message_inbound"
+				? [
+						[
+							e.messageId,
+							{
+								kind: e.source,
+								...(e.from?.name ? { name: e.from.name.slice(0, 200) } : {}),
+							},
+						] as const,
+					]
+				: [],
+		),
+	);
+	return events.map((e) => {
+		if (e.kind !== "operator_message" || !e.messageId || e.origin) return e;
+		const origin =
+			originOf(e).kind === "person" ? senders.get(e.messageId) : undefined;
+		return origin ? { ...e, origin } : e;
+	});
+}
+
 const threadOf = (m: Sent) => plain(originOf(m).name ?? "") || "another thread";
 
 /** Every message those senders sent, whole, each under who sent it; empty when they sent none. */
 const sentSection = (
-	from: string,
+	heading: string,
 	messages: readonly (Sent & { delivered: boolean })[],
 ): string[] =>
 	messages.length
 		? [
-				`## Messages from ${from}, oldest first\n${messages
+				`## ${heading}, oldest first\n${messages
 					.map(
 						(m) =>
 							`${sentWords(originOf(m), m.text)}${m.delivered ? "" : "\n(never reached the agent)"}`,
@@ -438,7 +475,9 @@ function transcriptMessage(m: Sent): string {
 		case "app":
 			return `## Message from ${plain(originOf(m).name ?? "") || "an app"}\n${sentWords(originOf(m), m.text)}`;
 		case "system":
-			return `## PrismaLens\n${m.text}`;
+			return isPrUpdate(m)
+				? `## Pull request update\n${sentWords(originOf(m), m.text)}`
+				: `## PrismaLens\n${m.text}`;
 	}
 }
 
@@ -447,7 +486,7 @@ export function renderTranscript(events: readonly CanonicalEvent[]): string {
 	const calls = new Map(callsOf(events).map((c) => [c.id, c]));
 	const out: string[] = ["# Previous session transcript"];
 	const shown = new Set<string>();
-	for (const e of events) {
+	for (const e of withInboundSenders(events)) {
 		if (e.kind === "operator_message")
 			for (const m of eachPart(e)) out.push(transcriptMessage(m));
 		else if (e.kind === "agent_step") {
@@ -493,7 +532,7 @@ export function buildFreshSummary(input: {
 	/** What the summary left out, when it was not cut. */
 	omitted?: string;
 }): Handoff {
-	const events = withoutSetAside(input.events);
+	const events = withInboundSenders(withoutSetAside(input.events));
 	const answers = events.filter(
 		(e): e is Extract<CanonicalEvent, { kind: "agent_step" }> =>
 			e.kind === "agent_step" && e.text.trim().length > 0,

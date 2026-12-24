@@ -65,6 +65,7 @@ const OP = '"kind":"operator_message"';
 const ASKED = {
 	you: "User asked",
 	thread: "Another thread said",
+	app: "App message",
 	system: "PrismaLens said",
 } as const;
 
@@ -391,12 +392,11 @@ export class Citations {
 				rowKey(r.branchId, r.seq) === key ? " (the cited message)" : "";
 			if (e.kind === "operator_message" && e.text.trim())
 				for (const p of partsOf(e)) {
+					const pr = p.origin.kind === "pr";
 					const author = authorOf(p);
 					const words = reply(p.text.trim(), mark);
 					lines.push(
-						author === "app"
-							? `App message${mark}:\n${sentWords(p.origin, words)}`
-							: `${ASKED[author]}${mark}:\n${words}`,
+						`${pr ? "Pull request update" : ASKED[author]}${mark}:\n${pr || author === "app" ? sentWords(p.origin, words) : words}`,
 					);
 				}
 			if (e.kind !== "agent_step") continue;
