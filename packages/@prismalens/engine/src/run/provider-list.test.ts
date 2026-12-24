@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -56,6 +56,23 @@ describe("parseProviderList", () => {
 });
 
 describe.skipIf(process.platform !== "win32")("listProviders asks the agent on PATH", () => {
+	it.each(["my tools", "a & b"])("reads the answer of a .cmd in a folder named %j", async (name) => {
+		const root = mkdtempSync(join(tmpdir(), "pl-providers-"));
+		const dir = join(root, name);
+		mkdirSync(dir);
+		writeFileSync(join(dir, "answer.txt"), OPENCODE_1_19_6);
+		writeFileSync(join(dir, "plagent.cmd"), '@if not "%~1 %~2"=="auth list" exit /b 1\r\n@type "%~dp0answer.txt"\r\n');
+		const env = { SystemRoot: process.env.SystemRoot ?? "", PATH: tmpdir() };
+		try {
+			const full = join(dir, "plagent.cmd");
+			expect(await listProviders(full, ["auth", "list"], env)).toEqual(["Google", "Ollama Cloud", "OpenAI"]);
+			expect(await listProviders("plagent", ["auth", "list"], { ...env, PATH: dir })).toEqual(["Google", "Ollama Cloud", "OpenAI"]);
+			expect(await listProviders(full, ["other"], env)).toBeNull();
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	it("answers from PATH's agent, and null when only the current folder has one", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "pl-providers-"));
 		const startedIn = process.cwd();
