@@ -10,7 +10,7 @@ import { Blank, Loading } from "@/components/shared/State";
 import { PageHeader } from "@/components/shell/PageHeader";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { useThreadRows } from "@/components/shell/ThreadList";
-import { StatusMark } from "@/components/shell/ThreadTree";
+import { StatusMark } from "@/components/shell/ThreadStatus";
 import { useNow } from "@/hooks/use-now";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { useThreadAskState } from "@/lib/api/hooks/use-threads-orpc";
