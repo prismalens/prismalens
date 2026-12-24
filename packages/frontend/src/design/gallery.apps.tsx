@@ -146,12 +146,18 @@ const detail = (app: ToolClient, activity: ReactNode, stopped = false) => (
 				stopped
 					? [
 							{
-								thread: { id: "t-1", title: "Update the refund docs" },
+								thread: {
+									id: fixtureId("t-1"),
+									title: "Update the refund docs",
+								},
 								result: "not_stopped",
 								wakes: [],
 							},
 							{
-								thread: { id: "t-2", title: "Watch the release checks" },
+								thread: {
+									id: fixtureId("t-2"),
+									title: "Watch the release checks",
+								},
 								result: "stopped",
 								wakes: ["timer"],
 							},
@@ -185,7 +191,7 @@ const event = (
 	reason: null,
 	...more,
 });
-const checkout = { id: "t-3", title: "Fix the flaky checkout test" };
+const checkout = { id: fixtureId("t-3"), title: "Fix the flaky checkout test" };
 const EVENTS = [
 	event(1, "started", { thread: checkout }),
 	event(2, "read", { thread: checkout, count: 12 }),

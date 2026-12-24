@@ -37,6 +37,7 @@ vi.mock("node:timers/promises", async (importOriginal) => {
 	};
 });
 
+const isTaskkill = (command: string) => /taskkill(\.exe)?$/i.test(command);
 const PID = 424_242;
 const TRIGGER_MS = 1_000;
 const NEVER_MS = 60_000;
@@ -83,7 +84,7 @@ describe("runHook on a process that survives the kill", () => {
 		async ({ cause, status, silenceMs, capMs, taskkillExits }) => {
 			const child = stuckChild();
 			spawnMock.mockImplementation((command: string) => {
-				if (command !== "taskkill") return child;
+				if (!isTaskkill(command)) return child;
 				const killer = Object.assign(new EventEmitter(), {
 					unref: () => {},
 					kill: () => true,
@@ -98,12 +99,12 @@ describe("runHook on a process that survives the kill", () => {
 			});
 			const killAttempts = () =>
 				process.platform === "win32"
-					? spawnMock.mock.calls.filter(([command]) => command === "taskkill")
+					? spawnMock.mock.calls.filter(([command]) => isTaskkill(command))
 					: vi.mocked(process.kill).mock.calls;
 			const expectedAttempt =
 				process.platform === "win32"
 					? [
-							"taskkill",
+							expect.stringMatching(/taskkill(\.exe)?$/i),
 							expect.arrayContaining([String(PID)]),
 							expect.anything(),
 						]

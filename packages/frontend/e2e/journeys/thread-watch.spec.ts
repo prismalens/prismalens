@@ -6,6 +6,7 @@ import { expect } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { test } from "../steps/fixtures";
 import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
+import { openFromList } from "./panel-tabs";
 import {
 	createWatchBuilder,
 	serveWatchThread,
@@ -55,13 +56,10 @@ test.describe("#1020 S2 — watch a thread work", () => {
 		await expect(page.getByTestId("dock-ask")).toBeVisible();
 		await expect(page.getByTestId("transcript-ask-ref")).toBeVisible();
 
-		// The panel is shut until opened; it opens on Details, with no Suspects on a chat.
+		// The panel is shut until opened; it opens on what it can hold, with no Suspects on a chat.
 		await expect(page.getByTestId("thread-panel")).toHaveCount(0);
 		await page.getByTestId("panel-toggle").click();
-		await expect(page.getByRole("tab", { name: "Details" })).toHaveAttribute(
-			"aria-selected",
-			"true",
-		);
+		await expect(page.getByTestId("panel-empty")).toBeVisible();
 		await expect(page.getByRole("tab", { name: "Suspects" })).toHaveCount(0);
 		await page.getByTestId("panel-toggle").click();
 		await expect(page.getByTestId("thread-panel")).toHaveCount(0);
@@ -142,7 +140,7 @@ test.describe("#1020 S2 — watch a thread work", () => {
 		await expect(box.getByTestId("details-branch")).toBeVisible();
 		await expect(box.getByTestId("details-changes")).toHaveCount(0);
 		await page.getByTestId("panel-toggle").click();
-		await page.getByRole("tab", { name: "Changes" }).click();
+		await openFromList(page, "changes");
 		await expect(page.getByTestId("diff-unavailable")).toHaveText(
 			"Workspace removed",
 		);
