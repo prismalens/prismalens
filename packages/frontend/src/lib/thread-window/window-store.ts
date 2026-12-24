@@ -27,6 +27,7 @@ import {
 	toolConnectionOf,
 	turnAuthorOf,
 } from "@prismalens/contracts";
+import { isAskEvent } from "./overlay";
 
 export interface WindowItem {
 	key: string;
@@ -350,8 +351,13 @@ export class ThreadWindowStore {
 		if (ordinal !== null && ordinal <= this.openedAt) return;
 		this.received.set(key, { event, ordinal });
 		this.receivedRead = null;
-		if (this.received.size > DELTA_MAX)
-			this.received.delete(this.received.keys().next().value as string);
+		if (this.received.size <= DELTA_MAX) return;
+		// The oldest goes, but never an ask event: without them an answered ask would wait again.
+		for (const [old, r] of this.received)
+			if (!isAskEvent(r.event)) {
+				this.received.delete(old);
+				break;
+			}
 	}
 
 	/** A received event's place in the record is known; one the last open covers is let go. */
