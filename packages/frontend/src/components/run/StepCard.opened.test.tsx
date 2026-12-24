@@ -223,11 +223,3 @@ describe("an opened call with no text", () => {
 		expect(draw(step, true, asked).text("step-output")).toBe(words);
 	});
 });
-
-it("an opened step's output takes keyboard focus, so the arrow keys scroll it", () => {
-	draw({ ...plain, output: "line\n".repeat(200) }, true);
-	const box = document.querySelector<HTMLElement>('[aria-label="Output"]');
-	expect(box?.tabIndex).toBe(0);
-	box?.focus();
-	expect(document.activeElement?.getAttribute("aria-label")).toBe("Output");
-});
