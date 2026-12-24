@@ -203,9 +203,9 @@ function loginInputs(
 	return {
 		hostRoute: inst.id ? null : harnessAuthPath(id, process.env)?.method.id,
 		configDir: inst.home ?? settings.configDirs?.[id] ?? null,
-		// Local-agent stops saved before its row named a login folder hold none, so none set hashes as none.
+		// A stop saved before the row named a login folder holds none, so none set hashes as none.
 		loginDirs:
-			id === "local" && !loginDirs?.some((dir) => dir?.[1])
+			row.loginEnvKeysAddedLater && !loginDirs?.some((dir) => dir?.[1])
 				? undefined
 				: loginDirs,
 		strict: settings.strictEnv === true,

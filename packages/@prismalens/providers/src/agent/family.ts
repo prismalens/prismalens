@@ -193,6 +193,8 @@ export interface AgentFacts {
 	picksOwnModel?: true;
 	/** The user sets its command and arguments in Settings; no binary is looked up. */
 	commandSetByUser?: true;
+	/** Its row gained `loginEnvKeys` after release, so a stop saved before holds no login folder. */
+	loginEnvKeysAddedLater?: true;
 	legacy?: { successor: string; scheduleNotice: string };
 	/** The file its own default permission is read from, as a Settings line names it. */
 	settingsFile?: string;
