@@ -20,7 +20,6 @@ import { ScenarioApp } from "../../../../test/scenarios/support/scenario-app.js"
 import type { ThreadCaller } from "../../thread-tools/caller.js";
 import type { ToolClientAction, ToolClientTarget } from "../grant.js";
 import { OutsideAppsService } from "../outside-apps.service.js";
-import { outsideApps } from "../outside-switch.js";
 import {
 	type ToolClientLimits,
 	ToolClientsService,
@@ -45,6 +44,7 @@ import {
 	type Side,
 	send,
 	storePorts,
+	storeSwitch,
 } from "./outside-apps.js";
 
 export const pl = new ScenarioApp();
@@ -97,7 +97,7 @@ export async function bootOwnerApp(): Promise<void> {
 	await connectDatabase();
 	ports = await freePair();
 	await storePorts(ports);
-	outsideApps.on = true;
+	await storeSwitch(true);
 	await pl.boot({ pauseDispatch: true });
 	await attach();
 	const { DEVICE_SCOPES, OPERATOR_SCOPES } = await import("@prismalens/auth");
@@ -108,7 +108,6 @@ export async function bootOwnerApp(): Promise<void> {
 }
 
 export async function closeOwnerApp(): Promise<void> {
-	outsideApps.on = false;
 	added.splice(0);
 	await prisma.$disconnect();
 	await pl.dispose();
@@ -169,6 +168,14 @@ export const refuseRoute = (id: string) =>
 
 export const disconnect = (id: string) =>
 	api("POST", `/tool-clients/apps/${id}/disconnect`, { stopRunning: false });
+
+/** The switch in Settings, Previews, as the owner's page moves it. */
+export const turn = (on: boolean) =>
+	api<{ on: boolean; problem: string | null }[]>(
+		"PUT",
+		"/previews/connected-apps",
+		{ on },
+	);
 
 /** What the sign-in page is told; `device` is the paired cookie the browser also holds, if any. */
 export async function view(

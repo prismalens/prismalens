@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { IncomingMessage, ServerResponse } from "node:http";
-import {
-	Injectable,
-	type OnApplicationBootstrap,
-	type OnApplicationShutdown,
-} from "@nestjs/common";
+import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
 import {
 	type HarnessTool,
@@ -18,6 +14,7 @@ import { Logger } from "@prismalens/logger";
 import { z } from "zod";
 import * as clock from "../../core/clock.js";
 import { liveChanges } from "../../core/live/live-changes.js";
+import { PreviewsService } from "../../core/previews/previews.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { liveReceipts } from "../../infrastructure/dispatch/investigation-run.js";
@@ -39,7 +36,6 @@ import {
 	type OutsidePorts,
 	setOutsidePorts,
 } from "./outside-ports.js";
-import { outsideApps } from "./outside-switch.js";
 import {
 	dropExpired,
 	type SignInAddress,
@@ -69,12 +65,10 @@ export type OutsideState = "off" | "open" | "port_taken";
 
 /**
  * Opens PrismaLens to the apps a person connects: a loopback port of its own for each address, with
- * a sign-in server of its own. Nothing opens while `outsideApps` is off.
+ * a sign-in server of its own. Nothing opens while the `connected-apps` preview is off.
  */
 @Injectable()
-export class OutsideAppsService
-	implements OnApplicationBootstrap, OnApplicationShutdown
-{
+export class OutsideAppsService implements OnApplicationShutdown {
 	readonly requests = new SignInRequests(() => liveChanges.noteTopic("apps"));
 	private readonly servers = new Map<SignInAddress, SignInServer>();
 	private doors: OutsideDoor[] = [];
@@ -102,8 +96,21 @@ export class OutsideAppsService
 		private readonly admission: OutsideAdmission,
 		private readonly callers: OutsideCallers,
 		private readonly threads: ThreadTools,
+		private readonly previews: PreviewsService,
 		dispatch: DispatchService,
 	) {
+		previews.follow("connected-apps", {
+			start: async () => {
+				const state = await this.open(null);
+				if (state !== "open")
+					throw new Error(`outside apps can't connect: ${state}`);
+			},
+			stop: async () => {
+				// Nothing opened then, and the list goes on saying another program holds the port.
+				if (this.now !== "port_taken") await this.close();
+				await this.admission.cancelQueued();
+			},
+		});
 		this.clients.onEnded(async (signInId) => {
 			for (const door of this.doors) door.cut(signInId);
 			await this.admission.cancelQueued();
@@ -121,18 +128,15 @@ export class OutsideAppsService
 
 	/** Before any work kept from the last run goes on, so none goes on for an app that is off. */
 	private async beforeWork(): Promise<void> {
-		if (outsideApps.on)
+		if (await this.isOn())
 			await this.applyEnded().catch((e) =>
 				logger.error("Could not read which sign-ins ended", e),
 			);
 		await this.admission.cancelQueued();
 	}
 
-	/** PrismaLens itself starts whether or not outside apps can reach it. */
-	async onApplicationBootstrap(): Promise<void> {
-		await this.open(null).catch((e) =>
-			logger.error("Outside apps can't reach PrismaLens", e),
-		);
+	private isOn(): Promise<boolean> {
+		return this.previews.isOn("connected-apps");
 	}
 
 	async onApplicationShutdown(): Promise<void> {
@@ -144,7 +148,7 @@ export class OutsideAppsService
 	 * use; without one its port stays shut.
 	 */
 	async open(httpsOrigin: string | null): Promise<OutsideState> {
-		if (!outsideApps.on) return "off";
+		if (!(await this.isOn())) return "off";
 		await this.shut();
 		await this.applyEnded();
 		// None can finish: their cookies were signed by the sign-in servers of before.
@@ -261,6 +265,7 @@ export class OutsideAppsService
 			);
 			const door = new OutsideDoor({
 				signIn,
+				isOn: () => this.isOn(),
 				inside: (connection) =>
 					isInsideAgent(this.caller, connection, {
 						self: process.pid,

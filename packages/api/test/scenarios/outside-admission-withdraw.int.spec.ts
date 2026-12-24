@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** Disconnect takes a connected app's queued message back whole, or leaves it queued for the next start. */
+/** Disconnect, or turning Connected apps off, takes a connected app's queued message back whole, or leaves it queued for the next start. */
 // First, and bare so it stays first: it names the workspace before anything reads the config.
 import "./support/scenario-app.js";
 import { randomUUID } from "node:crypto";
@@ -13,13 +13,15 @@ import {
 	queuedTurn,
 	restingThread,
 	sendAs,
+	startAs,
 	threadOf,
 } from "../../src/modules/tool-clients/__fixtures__/admission.js";
-import { prisma } from "../../src/modules/tool-clients/__fixtures__/outside-apps.js";
+import { prisma, storeSwitch } from "../../src/modules/tool-clients/__fixtures__/outside-apps.js";
 import {
 	closeOwnerApp,
 	disconnect,
 	pl,
+	turn,
 } from "../../src/modules/tool-clients/__fixtures__/owner.js";
 import {
 	bootWithAgent,
@@ -170,5 +172,49 @@ describe("Disconnect when the database refuses a write of taking one message bac
 		expect((await threadView(broken)).cut?.turnId).toBe(threads[1]?.cutTurnId);
 		await pl.tick();
 		expect(promptsWith(tag)).toEqual([]);
+	});
+});
+
+describe("Turning Connected apps off", () => {
+	const OFF = "Connected apps is turned off, so this didn't run.";
+
+	it("takes a queued message back whole and admits nothing more; on again, the app sends with the sign-in it had", async () => {
+		const helper = await caller({}, "Helper");
+		const { id } = await cutAndSettled();
+		const before = await standing(id);
+		await dispatching(false);
+		threadOf(await sendAs(helper, id, { text: "switch one", reopen: true }));
+		expect((await stored(id)).job?.status).toBe("pending");
+
+		expect((await turn(false)).status).toBe(200);
+		expect(await queuedTurn(id)).toBeNull();
+		expect(await standing(id)).toEqual(before);
+		expect((await linesOf(id)).map((l) => [l.kind, l.delivered, l.message])).toEqual([
+			["operator_message", false, undefined],
+			["error", undefined, OFF],
+		]);
+		expect(await startAs(helper, { text: "switch two" })).toEqual({ code: "off" });
+
+		expect((await turn(true)).status).toBe(200);
+		await dispatching(true);
+		await ended(threadOf(await startAs(helper, { text: "switch three" })));
+		await pl.tick();
+		expect(promptsWith("switch one")).toEqual([]);
+		expect(promptsWith("switch two")).toEqual([]);
+		expect(promptsWith("switch three")).toHaveLength(1);
+	});
+
+	it("keeps a queued message waiting while the switch can't be read, and delivers it once it is on", async () => {
+		const helper = await caller({}, "Helper");
+		await dispatching(false);
+		const id = threadOf(await startAs(helper, { text: "switch unread" }));
+		await storeSwitch("maybe");
+		await dispatching(true);
+		await pl.tick();
+		expect([(await stored(id)).job?.status, promptsWith("switch unread")]).toEqual(["pending", []]);
+		await storeSwitch(true);
+		await pl.tick();
+		await ended(id);
+		expect(promptsWith("switch unread")).toHaveLength(1);
 	});
 });

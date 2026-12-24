@@ -164,6 +164,7 @@ export const PL_TOOL_FACES = {
 	},
 	pl_catalog: {
 		kind: "lookup",
+		quiet: true,
 		label: { step: "Looked up agents and limits" },
 	},
 	pl_thread_list: {
@@ -173,6 +174,7 @@ export const PL_TOOL_FACES = {
 	},
 	pl_thread_wait: {
 		kind: "thread",
+		quiet: true,
 		label: {
 			step: "Waiting for threads",
 			running: "Waiting for",
