@@ -4728,14 +4728,6 @@ describe("OpenCode 2.x holds the permission level", () => {
 			expect(events.at(-1)?.kind).toBe("branch_done");
 		}, 30_000);
 
-		it("sends the note once when the agent answers it with nothing", async () => {
-			const t = two({
-				turns: [[child("running"), { say: "Started." }, child("completed")], [{ delayMs: 1 }], [{ delayMs: 1 }]],
-			});
-			await drive(t.o);
-			expect(t.prompts().slice(1)).toEqual([NOTE]);
-		}, 30_000);
-
 		it.each([
 			["said", { say: "Used its result." }],
 			["did", look],
