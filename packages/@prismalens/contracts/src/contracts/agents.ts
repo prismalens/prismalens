@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { oc } from "@orpc/contract";
 import { HARNESS_IDS } from "@prismalens/config/harness";
 import { z } from "zod";
 import { AgentInstanceIdSchema } from "../schemas/agent-instance.js";
+import { HOST_BROWSER_ONLY, oc } from "./access.js";
 
 const agent = z.enum(HARNESS_IDS);
 const offer = z.object({
@@ -76,12 +76,14 @@ const updateRow = z.object({
 });
 export type AgentUpdateRow = z.infer<typeof updateRow>;
 const maintenance = (action: "rollback" | "repair" | "remove") =>
-	oc.route({
-		method: "POST",
-		path: `/agents/managed/${action}`,
-		summary: `Managed agent copy: ${action}`,
-		tags: ["agents"],
-	});
+	oc
+		.route({
+			method: "POST",
+			path: `/agents/managed/${action}`,
+			summary: `Managed agent copy: ${action}`,
+			tags: ["agents"],
+		})
+		.meta(HOST_BROWSER_ONLY);
 
 export const agentsContract = {
 	instances: {
@@ -93,6 +95,7 @@ export const agentsContract = {
 				summary: "Remove an added agent login",
 				tags: ["agents"],
 			})
+			.meta(HOST_BROWSER_ONLY)
 			.input(z.object({ id: AgentInstanceIdSchema }))
 			.output(z.object({})),
 	},
@@ -104,6 +107,7 @@ export const agentsContract = {
 				summary: "List updates and rollbacks for installed agent copies",
 				tags: ["agents"],
 			})
+			.meta(HOST_BROWSER_ONLY)
 			.output(z.object({ rows: z.array(updateRow) })),
 		apply: oc
 			.route({
@@ -112,6 +116,7 @@ export const agentsContract = {
 				summary: "Update one installed agent copy",
 				tags: ["agents"],
 			})
+			.meta(HOST_BROWSER_ONLY)
 			.input(change)
 			.output(operation),
 	},
@@ -123,6 +128,7 @@ export const agentsContract = {
 				summary: "Read installed agent copies",
 				tags: ["agents"],
 			})
+			.meta(HOST_BROWSER_ONLY)
 			.input(z.object({ agent }))
 			.output(z.object({ cli: copy, adapter: copy.nullable() })),
 		rollback: maintenance("rollback")
@@ -141,6 +147,7 @@ export const agentsContract = {
 				summary: "Read agent downloads and optionally check one offer",
 				tags: ["agents"],
 			})
+			.meta(HOST_BROWSER_ONLY)
 			.input(z.object({ agent: agent.optional() }))
 			.output(z.object({ jobs: z.array(job), offer: offer.nullable() })),
 		install: oc
@@ -150,6 +157,7 @@ export const agentsContract = {
 				summary: "Install an offered agent version",
 				tags: ["agents"],
 			})
+			.meta(HOST_BROWSER_ONLY)
 			.input(z.object({ agent, version: z.string() }))
 			.output(operation),
 		cancel: oc
@@ -159,6 +167,7 @@ export const agentsContract = {
 				summary: "Cancel this agent download",
 				tags: ["agents"],
 			})
+			.meta(HOST_BROWSER_ONLY)
 			.input(z.object({ agent, id: z.string() }))
 			.output(z.object({})),
 	},

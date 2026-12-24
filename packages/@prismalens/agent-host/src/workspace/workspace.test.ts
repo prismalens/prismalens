@@ -26,6 +26,7 @@ import {
 	releaseWorkspace,
 	removeOrphanWorktree,
 	resolveWorkspacePolicy,
+	resumeWorkspace,
 	runHook,
 	sweepWorkspaces,
 	type WorkspaceOwner,
@@ -578,6 +579,79 @@ describe("attempts and late releases (#918)", () => {
 		expect(byId.s1).toMatchObject({ removed: false, reason: "remove-failed" });
 		expect(byId.s2).toMatchObject({ removed: true });
 	}, 60_000);
+});
+
+describe("a checkout killed part way, before git wrote its index", () => {
+	/** The folder as such a kill leaves it: no facts beside it, a.txt not written yet. */
+	async function halfMade() {
+		const { dir } = await create("half");
+		rmSync(`${dir}.workspace.json`);
+		rmSync(sh(dir, "rev-parse", "--path-format=absolute", "--git-path", "index"));
+		rmSync(join(dir, "a.txt"));
+		return dir;
+	}
+	const resume = () => resumeWorkspace({ ...owner, id: "half" });
+	const discard = () => releaseWorkspace({ ...owner, id: "half", policy: POLICY });
+
+	it("holds nothing of the person's: it is not taken up, and may be removed", async () => {
+		const dir = await halfMade();
+		writeFileSync(join(dir, ".gitignore"), "");
+		expect(await resume()).toBeNull();
+		expect(await discard()).toMatchObject([{ removed: true, reason: "unchanged" }]);
+		expect(existsSync(dir)).toBe(false);
+	});
+
+	it.each([
+		["a file the commit does not have", "notes.txt"],
+		["a file that differs from the commit's", ".gitignore"],
+	])("is kept for %s", async (_what, file) => {
+		const dir = await halfMade();
+		writeFileSync(join(dir, file), "mine\n");
+		expect(await discard()).toMatchObject([{ removed: false, reason: "changed" }]);
+		expect(readFileSync(join(dir, file), "utf8")).toBe("mine\n");
+	});
+
+	it("once taken up, is kept for a file its turn emptied", async () => {
+		const dir = await halfMade();
+		writeFileSync(join(dir, "notes.txt"), "mine\n");
+		expect(await resume()).toMatchObject({ lock: expect.stringMatching(/^prismalens run half /) });
+		rmSync(join(dir, "notes.txt"));
+		writeFileSync(join(dir, ".gitignore"), "");
+		expect(await discard()).toMatchObject([{ removed: false, reason: "changed" }]);
+		expect(readFileSync(join(dir, ".gitignore"), "utf8")).toBe("");
+	});
+});
+
+it("a clone cut off after a commit, taken up by a start that then fails, is kept with the commit", async () => {
+	const { dir } = await create("cut", { ...POLICY, method: "clone" });
+	writeFileSync(join(dir, "a.txt"), "mine\n");
+	sh(dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam", "mine");
+	const made = await resumeWorkspace({ ...owner, id: "cut" });
+	expect(await releaseWorkspace({ ...owner, id: "cut", policy: POLICY, onlyLock: made?.lock })).toMatchObject([
+		{ removed: false, reason: "changed" },
+	]);
+	expect(sh(dir, "log", "-1", "--format=%s").trim()).toBe("mine");
+});
+
+it("a folder with files and no repository of its own is kept, even inside another repository", async () => {
+	owner = { ...owner, parentDir: join(repo, "build") };
+	const dir = join(owner.parentDir, "pl-bare");
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, "notes.txt"), "mine\n");
+	expect(await resumeWorkspace({ ...owner, id: "bare" })).toBeNull();
+	expect(await releaseWorkspace({ ...owner, id: "bare", policy: POLICY })).toMatchObject([
+		{ removed: false, reason: "changed" },
+	]);
+	expect(readFileSync(join(dir, "notes.txt"), "utf8")).toBe("mine\n");
+});
+
+it.each(["worktree", "clone"] as const)("a %s never starts in a folder already there, and a failed start leaves its files", async (method) => {
+	const dir = join(owner.parentDir, "pl-taken");
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, "notes.txt"), "mine\n");
+	await expect(create("taken", { ...POLICY, method })).rejects.toMatchObject({ code: "workspace-exists" });
+	expect(readdirSync(dir)).toEqual(["notes.txt"]);
+	expect(readFileSync(join(dir, "notes.txt"), "utf8")).toBe("mine\n");
 });
 
 describe("removeOrphanWorktree", () => {

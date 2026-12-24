@@ -203,6 +203,7 @@ const AgentReadinessSchema = /* @__PURE__ */ lazySchema(() =>
 				rating: z.enum(["supported", "graceful", "broken"]),
 				note: z.string().optional(),
 				use: z.string().optional(),
+				fixed: z.boolean().optional(),
 				component: z.string().optional(),
 				version: z.string().optional(),
 			})
@@ -1191,10 +1192,19 @@ export const ShortcutRemapsSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ShortcutRemaps = z.infer<typeof ShortcutRemapsSchema>;
 
+/**
+ * The settings registered with `scope: "person"`: how this person reads, so any paired
+ * device may write them.
+ */
+export const PERSON_SETTING_KEYS = [
+	"pl.panelWidth",
+	"pl.transcriptView",
+] as const;
+
 /** A person's settings that follow them across devices, by stored key (#1101 cat 12). */
 export const PersonSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		values: z.record(z.string().min(1).max(80), z.string().max(200)),
+		values: z.partialRecord(z.enum(PERSON_SETTING_KEYS), z.string().max(200)),
 	}),
 );
 export type PersonSettings = z.infer<typeof PersonSettingsSchema>;

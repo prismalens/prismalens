@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Composer drafts and the reference search (#1024).
- */
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
 	ComposerDraftSchema,
@@ -20,6 +16,10 @@ import {
 	ServedAttachmentSchema,
 	ThreadCitationsSchema,
 } from "../schemas/index.js";
+/**
+ * Composer drafts and the reference search (#1024).
+ */
+import { oc } from "./access.js";
 
 export const draftsContract = {
 	/** GET /drafts/{scope}: null when the scope keeps no draft. */
@@ -41,6 +41,7 @@ export const draftsContract = {
 			summary: "Save the composer draft",
 			tags: ["drafts"],
 		})
+		.meta({ access: "operate" })
 		.input(PutDraftSchema)
 		.output(ComposerDraftSchema)
 		.errors({
@@ -58,6 +59,7 @@ export const draftsContract = {
 			summary: "Discard the composer draft",
 			tags: ["drafts"],
 		})
+		.meta({ access: "operate" })
 		.input(DraftScopeParamSchema)
 		.output(z.object({ deleted: z.boolean() })),
 
@@ -105,6 +107,7 @@ export const referencesContract = {
 			summary: "Resolve pasted links into references",
 			tags: ["references"],
 		})
+		.meta({ access: "view" })
 		.input(ReferenceResolveInputSchema)
 		.output(ReferenceResolveResultSchema),
 
@@ -117,6 +120,7 @@ export const referencesContract = {
 			tags: ["references"],
 			successStatus: 204,
 		})
+		.meta({ access: "operate" })
 		.input(ReferenceUseSchema)
 		.output(z.void()),
 

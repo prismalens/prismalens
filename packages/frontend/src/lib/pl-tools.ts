@@ -7,6 +7,7 @@
  */
 import {
 	humanizeTool,
+	isPlServerName,
 	type PlToolName,
 	plToolFace,
 	plToolName,
@@ -38,6 +39,24 @@ function threadSubject(v: unknown): string | null {
 	if (!t) return null;
 	if (t.toLowerCase() === "starter") return "its starter";
 	return /[0-9a-f]{8}-[0-9a-f-]{27}/i.test(t) ? "a thread" : t;
+}
+
+/**
+ * The PrismaLens tool a call names, as each agent writes it: `mcp__prismalens__pl_thread_title`,
+ * `mcp.prismalens.pl_thread_title` or `pl_thread_title (prismalens)`. Null for any other call.
+ */
+export function plToolOf(call: string): string | null {
+	const n = call.replace(/^`([\s\S]*)`$/, "$1").trim();
+	const mcp = /^mcp__(.+?)__(\w+)$/.exec(n) ?? /^mcp\.([^.]+)\.(\w+)$/.exec(n);
+	const shown = /^(\w+) \((.+)\)$/.exec(n);
+	const [server, tool] = mcp ? [mcp[1], mcp[2]] : [shown?.[2], shown?.[1]];
+	return tool && isPlServerName(server) ? plToolName(tool) : null;
+}
+
+/** A PrismaLens call its registry entry marks as housekeeping: allowing it is not worth a line. */
+export function isQuietCall(call: string): boolean {
+	const tool = plToolOf(call);
+	return !!tool && plToolFace(tool)?.quiet === true;
 }
 
 /** The subject each row names after its verb; the verbs are the registry's (#1125). */
@@ -108,6 +127,8 @@ export function plSummary(names: readonly string[]): string {
 	let lookups = 0;
 	for (const n of names) {
 		const name = plToolName(n);
+		// The thread shows its name; an open turn draws no step for it either.
+		if (name === "pl_thread_title") continue;
 		if (plToolFace(name)?.tally) counts.set(name, (counts.get(name) ?? 0) + 1);
 		else lookups++;
 	}

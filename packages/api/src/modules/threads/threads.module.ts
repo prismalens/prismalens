@@ -22,6 +22,8 @@ import { RemoteBranchesService } from "./remote-branches.service.js";
 import { RewindService } from "./rewind.service.js";
 import { ThreadContextService } from "./thread-context.service.js";
 import { ThreadContextSettingsController } from "./thread-context-settings.controller.js";
+import { ThreadGroupsController } from "./thread-groups.controller.js";
+import { ThreadGroupsService } from "./thread-groups.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import { ThreadMenuService } from "./thread-menu.service.js";
 import { ThreadRootsService } from "./thread-roots.service.js";
@@ -45,6 +47,7 @@ import { ThreadsService } from "./threads.service.js";
 		ThreadsController,
 		ThreadContextSettingsController,
 		PrSubscriptionsController,
+		ThreadGroupsController,
 	],
 	providers: [
 		GitActionsService,
@@ -58,6 +61,7 @@ import { ThreadsService } from "./threads.service.js";
 		RemoteBranchesService,
 		ThreadLifecycleService,
 		ThreadStatusService,
+		ThreadGroupsService,
 		ThreadMenuService,
 		ThreadRootsService,
 		FixThreadsService,

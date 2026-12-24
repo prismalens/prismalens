@@ -1108,7 +1108,8 @@ export class HarnessService implements OnApplicationBootstrap {
 		if (
 			launch &&
 			row.managed &&
-			(rules[row.managed.cli] ||
+			(row.managed.unsupported ||
+				rules[row.managed.cli] ||
 				(row.managed.adapter && rules[row.managed.adapter]))
 		) {
 			const cli = launch.adapter ? launch.companionPath : launch.command;
@@ -1134,7 +1135,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		);
 		if (
 			rating?.rating === "broken" &&
-			(!options.acceptRating || options.unattended)
+			(rating.fixed || !options.acceptRating || options.unattended)
 		) {
 			const label =
 				rating.component === row.managed?.adapter
