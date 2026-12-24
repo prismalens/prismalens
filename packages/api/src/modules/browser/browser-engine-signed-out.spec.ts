@@ -60,12 +60,12 @@ function contents(): Record<string, string> {
 }
 
 /** Starts the engine and returns what the profile held when the browser was started. */
-async function atLaunch(): Promise<Record<string, string> | null> {
+async function atLaunch(platform: NodeJS.Platform): Promise<Record<string, string> | null> {
 	let held: Record<string, string> | null = null;
 	browser.launch = () => {
 		held = contents();
 	};
-	await launchEngine(profile);
+	await launchEngine(profile, [], undefined, platform);
 	return held;
 }
 
@@ -76,13 +76,13 @@ const localState = (...names: string[]) =>
 	});
 
 describe("launch switches", () => {
-	it("Given Chromium, Chrome and Edge all fail, When each is tried, Then each gets one disable-features switch naming the sign-in features", async () => {
+	it.each(["win32", "darwin", "linux"] as const)("Given Chromium, Chrome and Edge all fail on %s, When each is tried, Then each gets one disable-features switch naming the sign-in features", async (platform) => {
 		const tried: string[][] = [];
 		browser.launch = (_dir, options) => {
 			tried.push(options.args ?? []);
 			throw new Error("not started");
 		};
-		await launchEngine(profile);
+		await launchEngine(profile, [], undefined, platform);
 		const wanted = [
 			"msImplicitSignin",
 			"msForceBrowserSignIn",
@@ -102,14 +102,25 @@ describe("launch switches", () => {
 	});
 });
 
+const ACCOUNTS = [
+	["account_info in Preferences", { [PREFERENCES]: preferences([{ email: "someone@example.invalid" }]) }],
+	["a user_name in Local State", { [LOCAL_STATE]: localState("", "someone@example.invalid") }],
+] as const;
+
 describe("a profile without the signed-out marker that holds a browser account", () => {
-	it.each([
-		["account_info in Preferences", { [PREFERENCES]: preferences([{ email: "someone@example.invalid" }]) }],
-		["a user_name in Local State", { [LOCAL_STATE]: localState("", "someone@example.invalid") }],
-	])("Given %s, When the engine starts, Then the profile is removed before the browser starts and marked", async (_where, account) => {
+	it.each(ACCOUNTS)("Given %s, When the engine starts on win32, Then the profile is removed before the browser starts and marked", async (_where, account) => {
 		seed({ ...account, [SITE_DATA]: "fixture site data" });
-		expect(await atLaunch()).toStrictEqual({});
+		expect(await atLaunch("win32")).toStrictEqual({});
 		expect(existsSync(join(profile, MARKER))).toBe(true);
+	});
+
+	describe.each(["darwin", "linux"] as const)("on %s", (platform) => {
+		it.each(ACCOUNTS)("Given %s, When the engine starts, Then the profile is kept whole and marked", async (_where, account) => {
+			const files = { ...account, [SITE_DATA]: "fixture site data" };
+			seed(files);
+			expect(await atLaunch(platform)).toStrictEqual(files);
+			expect(existsSync(join(profile, MARKER))).toBe(true);
+		});
 	});
 });
 
@@ -121,7 +132,7 @@ describe("a profile that is kept", () => {
 			[SITE_DATA]: "fixture site data",
 		};
 		seed({ ...files, [MARKER]: "" });
-		expect(await atLaunch()).toStrictEqual(files);
+		expect(await atLaunch("win32")).toStrictEqual(files);
 		expect(existsSync(join(profile, MARKER))).toBe(true);
 	});
 
@@ -131,7 +142,7 @@ describe("a profile that is kept", () => {
 		["unparsable JSON", { [PREFERENCES]: "not json{", [LOCAL_STATE]: "not json{", [SITE_DATA]: "fixture site data" }],
 	])("Given no marker and %s, When the engine starts, Then the profile is kept whole and marked", async (_what, files) => {
 		seed(files);
-		expect(await atLaunch()).toStrictEqual(files);
+		expect(await atLaunch("win32")).toStrictEqual(files);
 		expect(existsSync(join(profile, MARKER))).toBe(true);
 	});
 });

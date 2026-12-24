@@ -57,11 +57,14 @@ function holdsAccount(profileDir: string): boolean {
 	);
 }
 
-/** The switch signs nobody out, so a profile a browser signed in by itself is removed, once. */
-function prepareProfile(profileDir: string): void {
+/**
+ * The switch signs nobody out, so a profile Edge signed in by itself is removed, once. Only on
+ * Windows, where Edge does that: elsewhere an account is the person's own doing.
+ */
+function prepareProfile(profileDir: string, platform: NodeJS.Platform): void {
 	const mark = join(profileDir, STARTS_SIGNED_OUT);
 	if (existsSync(mark)) return;
-	if (holdsAccount(profileDir))
+	if (platform === "win32" && holdsAccount(profileDir))
 		rmSync(profileDir, { recursive: true, force: true });
 	mkdirSync(profileDir, { recursive: true, mode: 0o700 });
 	writeFileSync(mark, "");
@@ -76,6 +79,7 @@ export async function launchEngine(
 	profileDir: string,
 	failures: LaunchFailure[] = [],
 	timeout = LAUNCH_MS,
+	platform: NodeJS.Platform = process.platform,
 ): Promise<Engine | null> {
 	let pw: typeof import("playwright-core");
 	try {
@@ -85,7 +89,7 @@ export async function launchEngine(
 		return null;
 	}
 	try {
-		prepareProfile(profileDir);
+		prepareProfile(profileDir, platform);
 	} catch (e) {
 		failures.push(launchFailure("browser profile", e));
 		return null;
@@ -113,7 +117,7 @@ export async function launchEngine(
 				permissions: [],
 				args: [`--disable-features=${DISABLED_FEATURES}`],
 				timeout,
-				env: engineEnv(process.env, tmpdir(), process.platform),
+				env: engineEnv(process.env, tmpdir(), platform),
 			});
 			return { context, name: t.name };
 		} catch (e) {
