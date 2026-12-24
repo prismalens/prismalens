@@ -648,7 +648,13 @@ it("shows a listed permission before its transcript event and drops it on a tran
 
 describe("typing while an ask is on the page", () => {
 	const ASK = "00000000-0000-4000-8000-0000000000b1";
-	const waits = (over: { requiresHost?: boolean; kind?: "question" } = {}) => {
+	const waits = (
+		over: {
+			requiresHost?: boolean;
+			kind?: "question";
+			source?: { kind: "tool"; tool: string; requestId: string };
+		} = {},
+	) => {
 		Object.assign(invState, {
 			asks: [
 				{
@@ -736,6 +742,28 @@ describe("typing while an ask is on the page", () => {
 		expect(h.answer).not.toHaveBeenCalled();
 		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["carry on"]);
 		expect(box()).toBe("");
+	});
+
+	it("declines a PrismaLens action with the words after its run has ended", async () => {
+		finished();
+		waits({
+			source: { kind: "tool", tool: "pl_pr_finish", requestId: "merge-1" },
+		});
+		await render();
+		await type("wait for the review");
+
+		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+			{
+				id: "inv-1",
+				askId: ASK,
+				answer: {
+					kind: "permission",
+					decision: "deny",
+					reason: "wait for the review",
+				},
+			},
+		]);
+		expect(sendMessage).not.toHaveBeenCalled();
 	});
 
 	it("sends a message when only the host may answer the ask", async () => {
