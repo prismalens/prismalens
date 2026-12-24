@@ -12,6 +12,7 @@ import { armForcedExitOnSecondSignal, restartExitCode } from "@prismalens/config
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { AgentInstallService } from "../harness/agent-install.service.js";
+import type { ManagedAgentsService } from "../harness/managed-agents.service.js";
 import { AdmissionService } from "../lifecycle/admission.service.js";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import { AboutService } from "./about.service.js";
@@ -115,6 +116,7 @@ function service(opts: {
 	build?: string | null;
 	env?: NodeJS.ProcessEnv;
 	agents?: Pick<AgentInstallService, "refresh" | "sweep">;
+	managed?: Pick<ManagedAgentsService, "applyWhenIdle">;
 }) {
 	const { prisma, settings, prefsReads } = fakePrisma(opts.running ?? (() => 0));
 	const admission = new AdmissionService();
@@ -130,7 +132,7 @@ function service(opts: {
 		...opts.env,
 	};
 	about.env = env;
-	const s = new UpdateService(prisma, about, admission, opts.agents as AgentInstallService | undefined);
+	const s = new UpdateService(prisma, about, admission, opts.agents as AgentInstallService | undefined, opts.managed as ManagedAgentsService | undefined);
 	s.env = env;
 	s.shutdown = vi.fn();
 	const handoff = vi.fn(() => ({ unref() {} }));
@@ -759,6 +761,82 @@ describe("autoInstallTick and managed agent releases", () => {
 				["Could not refresh agent updates: Error: agent channels unreachable"],
 				["Could not refresh agent updates: Error: agent channels unreachable"],
 			]);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+});
+
+describe("autoInstallTick applies managed agent updates", () => {
+	const idle = '{"autoInstall":"idle","checkForUpdates":true}';
+	const notify = '{"autoInstall":"notify","checkForUpdates":true}';
+	const checksOff = '{"autoInstall":"idle","checkForUpdates":false}';
+
+	function withManaged(
+		applyWhenIdle: (stillWanted?: () => Promise<boolean>) => Promise<string[]>,
+		running = 0,
+	) {
+		const managed = { applyWhenIdle: vi.fn(applyWhenIdle) };
+		const made = service({ managed, running: () => running });
+		const noNetwork = vi.fn<typeof fetch>(async () => {
+			throw new Error("no network in this test");
+		});
+		made.s.fetchImpl = noNetwork;
+		made.about.fetchImpl = noNetwork;
+		return { ...made, managed };
+	}
+
+	it.each([
+		["no run is live", 0],
+		["a run is live", 1],
+	])("calls applyWhenIdle once per tick with Install when idle and checks on while %s", async (_name, running) => {
+		const { s, settings, managed } = withManaged(async () => [], running);
+		settings.set("update.prefs", idle);
+		await s.autoInstallTick();
+		expect(managed.applyWhenIdle.mock.calls).toEqual([[expect.any(Function)]]);
+		await s.autoInstallTick();
+		expect(managed.applyWhenIdle.mock.calls).toEqual([
+			[expect.any(Function)],
+			[expect.any(Function)],
+		]);
+	});
+
+	it.each([
+		["Notify me", notify],
+		["update checks off", checksOff],
+	])("never calls applyWhenIdle with %s", async (_name, prefs) => {
+		const { s, settings, managed } = withManaged(async () => []);
+		settings.set("update.prefs", prefs);
+		await s.autoInstallTick();
+		await s.autoInstallTick();
+		expect(managed.applyWhenIdle.mock.calls).toEqual([]);
+	});
+
+	it.each([
+		["Notify me", notify, false],
+		["update checks off", checksOff, false],
+		["Install when idle still", idle, true],
+	])("asks before each start whether agent updates are still wanted: %s saved meanwhile gives %s", async (_name, saved, wanted) => {
+		const { s, settings, managed } = withManaged(async () => []);
+		settings.set("update.prefs", idle);
+		await s.autoInstallTick();
+		const stillWanted = managed.applyWhenIdle.mock.calls[0]?.[0];
+		settings.set("update.prefs", saved);
+		expect(await stillWanted?.()).toBe(wanted);
+	});
+
+	it("logs a rejected applyWhenIdle and still resolves false", async () => {
+		const { s, settings, managed } = withManaged(async () => {
+			throw new Error("agent store locked");
+		}, 1);
+		settings.set("update.prefs", idle);
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		try {
+			await expect(s.autoInstallTick()).resolves.toBe(false);
+			await vi.waitFor(() =>
+				expect(warn.mock.calls).toEqual([["Could not apply agent updates: Error: agent store locked"]]),
+			);
+			expect(managed.applyWhenIdle.mock.calls).toEqual([[expect.any(Function)]]);
 		} finally {
 			warn.mockRestore();
 		}
