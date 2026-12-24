@@ -35,3 +35,19 @@ export async function readPreview(
 	}
 	return "unreadable";
 }
+
+/** What `pl doctor` says: the previews that are on, and any whose switch can't be read. Nothing when none is listed. */
+export async function previewLines(db: SettingRead): Promise<string[]> {
+	const listed = previews.list();
+	if (!listed.length) return [];
+	const states = await Promise.all(listed.map((p) => readPreview(db, p.id)));
+	const named = (state: PreviewState) =>
+		listed.filter((_, i) => states[i] === state).map((p) => p.label);
+	const unreadable = named("unreadable");
+	return [
+		`Previews on: ${named("on").join(", ") || "none"}`,
+		...(unreadable.length
+			? [`Previews off, their switch can't be read: ${unreadable.join(", ")}`]
+			: []),
+	];
+}

@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { Preview } from "@prismalens/contracts";
 import { useState } from "react";
 import { Confirm } from "@/components/shared/Confirm";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Switch } from "@/components/ui/switch";
+import { useToast } from "@/hooks/use-toast";
+import { getErrorMessage } from "@/lib/get-error-message";
 
-/** One preview as the server lists it. */
-export interface PreviewItem {
-	id: string;
-	label: string;
-	sentence: string;
-	on: boolean;
-	/** What turning it off does; `stopsWork` asks first. */
-	turnedOff: { says: string; stopsWork?: boolean };
-	/** The public issue that tracks it, when there is one. */
-	issue?: string;
-}
+/** Why a switch and what runs don't agree, and the way out. */
+const PROBLEM: Record<NonNullable<Preview["problem"]>, string> = {
+	unreadable: "This switch couldn't be read, so the feature is off.",
+	not_started: "This didn't start. Turn it off and on again.",
+	not_stopped: "Part of this is still running. Restart PrismaLens to stop it.",
+};
 
 /** Settings, Previews: each unfinished feature with its switch. */
 export function PreviewsView({
@@ -26,13 +24,14 @@ export function PreviewsView({
 	locked,
 	busy,
 }: {
-	previews: readonly PreviewItem[];
+	previews: readonly Preview[];
 	onChange: (id: string, on: boolean) => Promise<unknown>;
 	/** Read-only here: the reason. */
 	locked?: string;
 	busy?: boolean;
 }) {
-	const [asking, setAsking] = useState<PreviewItem | null>(null);
+	const { toast } = useToast();
+	const [asking, setAsking] = useState<Preview | null>(null);
 	return (
 		<SettingGroup
 			title="Try features before they're finished. You can turn each one off again."
@@ -49,6 +48,14 @@ export function PreviewsView({
 								<span className="mt-1 block text-text-3">
 									When you turn it off: {p.turnedOff.says}
 								</span>
+								{p.problem && (
+									<span
+										className="mt-1 block text-warn"
+										data-testid={`preview-problem-${p.id}`}
+									>
+										{PROBLEM[p.problem]}
+									</span>
+								)}
 								{p.issue && (
 									<a
 										href={p.issue}
@@ -62,6 +69,7 @@ export function PreviewsView({
 							</>
 						}
 						wholeDescription
+						besideOnPhone
 						locked={locked}
 						testId={`preview-row-${p.id}`}
 					>
@@ -71,7 +79,13 @@ export function PreviewsView({
 							disabled={!!locked || busy}
 							onCheckedChange={(on) => {
 								if (!on && p.turnedOff.stopsWork) setAsking(p);
-								else void onChange(p.id, on);
+								else
+									onChange(p.id, on).catch((e) =>
+										toast({
+											title: `Could not turn ${p.label} ${on ? "on" : "off"}`,
+											description: getErrorMessage(e),
+										}),
+									);
 							}}
 							data-testid={`preview-switch-${p.id}`}
 						/>
@@ -87,6 +101,7 @@ export function PreviewsView({
 				onConfirm={async () => {
 					if (asking) await onChange(asking.id, false);
 				}}
+				// Nothing is lost for good: it can be turned on again.
 				tone="plain"
 				testId="preview-off-confirm"
 			/>

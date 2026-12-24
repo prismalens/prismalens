@@ -51,6 +51,15 @@ vi.mock("./SettingsSearch", () => ({
 	SettingsResults: () => null,
 }));
 
+const previews = vi.hoisted(() => ({
+	data: [] as { id: string; on: boolean }[] | undefined,
+	isPending: false,
+}));
+vi.mock("@/lib/api/hooks/use-previews-orpc", async (real) => ({
+	...(await real<object>()),
+	usePreviews: () => previews,
+}));
+
 describe("SETTINGS_SECTIONS (case 1)", () => {
 	it("lists the settings pages in navigation order", () => {
 		expect(SETTINGS_SECTIONS.map((s) => s.label)).toEqual([
@@ -71,6 +80,7 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 			"Git hosts",
 			"Devices",
 			"Usage data",
+			"Previews",
 			"About",
 		]);
 		expect(SETTINGS_SECTIONS.map((s) => s.tab)).toEqual([
@@ -91,13 +101,14 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 			"gitHosts",
 			"devices",
 			"telemetry",
+			"previews",
 			"about",
 		]);
 	});
 });
 
 describe("the folded settings list (#1101 cat 18)", () => {
-	it("lists thirteen entries beside each page", () => {
+	it("lists thirteen entries beside each page, and Previews before About", () => {
 		expect(SETTINGS_NAV.map((n) => n.label)).toEqual([
 			"General",
 			"Projects",
@@ -111,6 +122,7 @@ describe("the folded settings list (#1101 cat 18)", () => {
 			"Browser",
 			"Usage",
 			"Git hosts",
+			"Previews",
 			"About",
 		]);
 	});
@@ -143,6 +155,33 @@ describe("the folded settings list (#1101 cat 18)", () => {
 });
 
 describe("the rendered Settings list", () => {
+	it.each([
+		["leaves Previews out while there are none", [], null],
+		["leaves Previews out until the server has said", undefined, null],
+		[
+			"lists Previews once there is one",
+			[{ id: "groups", on: false }],
+			"Previews",
+		],
+	])("%s", async (_, data, words) => {
+		previews.data = data;
+		const container = document.createElement("div");
+		const root = createRoot(container);
+		await act(async () =>
+			root.render(
+				<SettingsFrame section="general" title="General">
+					<p>body</p>
+				</SettingsFrame>,
+			),
+		);
+		expect(
+			container.querySelector('[data-testid="settings-nav-previews"]')
+				?.textContent ?? null,
+		).toBe(words);
+		await act(async () => root.unmount());
+		previews.data = [];
+	});
+
 	it("links the Git hosts entry to the gitHosts page and marks it current there", async () => {
 		(
 			globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }

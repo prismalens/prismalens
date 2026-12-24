@@ -4,6 +4,8 @@
 // The settings pages as data, apart from the frame that draws them: the settings route
 // validates its search with them on every page's first paint (#1101 category 12).
 
+import type { PreviewId } from "@prismalens/config/previews";
+
 export type SettingsTab =
 	| "general"
 	| "projects"
@@ -22,11 +24,14 @@ export type SettingsTab =
 	| "gitHosts"
 	| "devices"
 	| "telemetry"
+	| "previews"
 	| "about";
 
 export interface SettingsSectionItem {
 	tab: SettingsTab;
 	label: string;
+	/** The preview the whole page belongs to; hidden while it is off. */
+	preview?: PreviewId;
 }
 
 /**
@@ -51,5 +56,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionItem[] = [
 	{ tab: "gitHosts", label: "Git hosts" },
 	{ tab: "devices", label: "Devices" },
 	{ tab: "telemetry", label: "Usage data" },
+	{ tab: "previews", label: "Previews" },
 	{ tab: "about", label: "About" },
 ];

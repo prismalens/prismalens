@@ -9,6 +9,7 @@ import { RequestMethod, SetMetadata } from "@nestjs/common";
 import { METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants.js";
 import { toNestPattern } from "@orpc/nest";
 import { ACCESS_SCOPE, OPERATE_SCOPE, READ_SCOPE } from "@prismalens/auth";
+import type { PreviewId } from "@prismalens/config/previews";
 import {
 	contract,
 	type RouteAccess,
@@ -24,6 +25,12 @@ export const Access = (access: RouteAccess, refusal?: string) =>
 		access,
 		...(refusal ? { refusal } : {}),
 	} satisfies RouteMeta);
+
+const ROUTE_PREVIEW_KEY = "routePreview";
+
+/** The preview a plain Nest route, or a whole controller, belongs to; a contract route says it in its `meta`. */
+export const PartOfPreview = (id: PreviewId) =>
+	SetMetadata(ROUTE_PREVIEW_KEY, id);
 
 export const NO_LEVEL = "This route declares no access level.";
 export const CANNOT_VIEW = "This device can't view runs.";
@@ -63,7 +70,8 @@ export interface HandlerRoute {
 	path: string;
 	access: RouteAccess | null;
 	refusal: string;
-	preview?: RouteMeta["preview"];
+	/** The preview it belongs to; the guard refuses it while that is off. */
+	preview?: PreviewId;
 }
 
 const under = (prefix: unknown, path: unknown) =>
@@ -85,13 +93,17 @@ export function routeOf(controller: object, handler: object): HandlerRoute {
 		Reflect.getMetadata(ROUTE_ACCESS_KEY, handler) ??
 		Reflect.getMetadata(ROUTE_ACCESS_KEY, controller) ??
 		declared.get(`${method} ${path}`);
+	const preview: PreviewId | undefined =
+		Reflect.getMetadata(ROUTE_PREVIEW_KEY, handler) ??
+		Reflect.getMetadata(ROUTE_PREVIEW_KEY, controller) ??
+		meta?.preview;
 	const access = meta?.access ?? (method === "GET" ? "view" : null);
 	return {
 		method,
 		path,
 		access,
 		refusal: meta?.refusal ?? (access ? LEVELS[access].refusal : NO_LEVEL),
-		...(meta?.preview ? { preview: meta.preview } : {}),
+		...(preview ? { preview } : {}),
 	};
 }
 
