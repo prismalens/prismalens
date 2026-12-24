@@ -151,6 +151,7 @@ import { lazyPart, useAfterFirstContent, useAfterFirstPaint } from "@/lib/lazy";
 import { openAsksOf } from "@/lib/run-asks";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { deriveSubagents } from "@/lib/subagents";
+import { useThreadTerminalPlace } from "@/lib/terminal/thread-place";
 import { threadLogin } from "@/lib/thread-login";
 import { onPullThread } from "@/lib/thread-pull";
 import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
@@ -481,6 +482,10 @@ export function ThreadPage({ id }: { id: string }) {
 			: effective;
 	const repo = useRepository(inv?.repositoryId ?? "");
 	const workspace = inv?.workspace;
+	useThreadTerminalPlace(id, inv, {
+		loading: run.isLoading,
+		live: run.isActive,
+	});
 	const context = useThreadContext(inv?.id ?? null, run.isActive);
 	const pulls = usePanelPullRequests(
 		inv?.id ?? "",

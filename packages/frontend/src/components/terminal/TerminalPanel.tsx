@@ -34,15 +34,20 @@ export function TerminalPanel({
 	const { availability, failed, retry } = useTerminalCheck();
 	const tabs = useTerminalState((s) => s.tabs);
 	const active = useTerminalState((s) => s.active);
+	const place = useTerminalState((s) => s.place);
 	const ready = availability?.available === true;
 
 	const self = useRef<HTMLElement>(null);
 
 	useEffect(() => terminalStore.registerHost(), []);
+	const wasOpen = useRef(false);
 	useEffect(() => {
-		if (open && ready && terminalStore.get().tabs.length === 0)
-			terminalStore.newTab();
-	}, [open, ready]);
+		// The page moving under an open terminal takes no focus from outside it.
+		const quiet =
+			wasOpen.current && !self.current?.contains(document.activeElement);
+		wasOpen.current = open && ready;
+		if (open && ready) terminalStore.follow(place, { quiet });
+	}, [open, ready, place]);
 	// The layout moves the panel into view after this commit, so focus waits a frame.
 	const focusLine = () =>
 		requestAnimationFrame(() => {
@@ -219,6 +224,21 @@ function TerminalNote({
 function Shells() {
 	const tabs = useTerminalState((s) => s.tabs);
 	const active = useTerminalState((s) => s.active);
+	const soon = useTerminalState(
+		(s) => !!s.place && "soon" in s.place && s.place.soon === true,
+	);
+	if (!tabs.length && soon)
+		return (
+			<TerminalNote
+				title={
+					<span className="inline-flex items-center gap-2">
+						<Ring className="size-3.5" />
+						Waiting for this thread's folder
+					</span>
+				}
+				testId="terminal-folder-soon"
+			/>
+		);
 	return (
 		<div className="mx-1.5 mb-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-control bg-canvas">
 			{tabs.map((tab) => (
@@ -279,8 +299,8 @@ function TabFooter({ tabId }: { tabId: number }) {
 				}}
 			/>
 			<span className="hidden whitespace-nowrap text-meta text-text-3 md:inline">
-				Not run yet. It runs in this shell's folder, not the agent's workspace.
-				Enter runs it, Esc discards it.
+				Not run yet. It runs in this shell's folder. Enter runs it, Esc discards
+				it.
 			</span>
 			<Button
 				type="button"
