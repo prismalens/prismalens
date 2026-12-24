@@ -13,6 +13,7 @@ import {
 	type ReactNode,
 	Suspense,
 	startTransition,
+	useState,
 	useSyncExternalStore,
 } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -160,7 +161,9 @@ async function enter(init: KeyboardEventInit = {}) {
 	return event;
 }
 
-const composer = () => (
+const composer = (
+	page: { text?: string; onText?: (text: string) => void } = {},
+) => (
 	<Composer
 		state="ready"
 		scope="thread:t1"
@@ -177,6 +180,7 @@ const composer = () => (
 			accessLevel: "supervised",
 		}}
 		onChoice={vi.fn()}
+		{...page}
 	/>
 );
 
@@ -204,6 +208,12 @@ const serverDraft = (text: string): ComposerDraft => ({
 	generation: 2,
 	updatedAt: "2026-01-01T00:00:00.000Z",
 });
+
+/** Holds the box's text as a thread's page does: "" at first, then what the box reports. */
+function HoldingPage({ first = "" }: { first?: string }) {
+	const [text, setText] = useState(first);
+	return composer({ text, onText: setText });
+}
 
 const late = { ready: false, held: Promise.resolve() };
 /** Suspends after the composer beside it has rendered, so nothing of that render commits. */
@@ -398,5 +408,47 @@ describe("Enter in the composer's stand-in", () => {
 		expect(h.starts).toBe(1);
 		await answerDraft(null);
 		expect(sent()).toEqual(["hello"]);
+	});
+
+	const swapInPage = async (page: ReactNode) => {
+		await act(async () => root.render(page));
+		await frames();
+	};
+
+	it("keeps the typed text on a page that holds the box's text", async () => {
+		await showStandIn();
+		await typeStandIn("hello");
+		await swapInPage(<HoldingPage />);
+		expect.soft(boxText(), "after the swap").toBe("hello");
+		await answerDraft(null);
+		expect(boxText()).toBe("hello");
+		expect(sent()).toEqual([]);
+	});
+
+	it("sends the typed text once from a page that holds the box's text", async () => {
+		await showStandIn();
+		await typeStandIn("hello");
+		await enter();
+		await swapInPage(<HoldingPage />);
+		await answerDraft(null);
+		expect(sent()).toEqual(["hello"]);
+	});
+
+	it("reports the typed text once to a page that only listens", async () => {
+		const onText = vi.fn();
+		await showStandIn();
+		await typeStandIn("hello");
+		await swapInPage(composer({ onText }));
+		await answerDraft(null);
+		expect(onText.mock.calls).toEqual([["hello"]]);
+		expect(boxText()).toBe("hello");
+	});
+
+	it("shows the page's own text when nothing was typed in the stand-in", async () => {
+		await showStandIn();
+		await swapInPage(<HoldingPage first="kept" />);
+		await answerDraft(null);
+		expect(boxText()).toBe("kept");
+		expect(sent()).toEqual([]);
 	});
 });

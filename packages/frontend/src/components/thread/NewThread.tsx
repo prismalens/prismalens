@@ -669,11 +669,10 @@ export function NewThread({
 			]}
 		/>
 	);
-	return onFocusBox ? (
+	// Always wrapped: a wrapper that came with the project list would remount the box and lose its waiting Enter.
+	return (
 		<div className="contents" onFocusCapture={onFocusBox}>
 			{box}
 		</div>
-	) : (
-		box
 	);
 }

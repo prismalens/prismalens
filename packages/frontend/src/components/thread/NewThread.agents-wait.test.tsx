@@ -101,7 +101,10 @@ afterEach(async () => {
 	container.remove();
 });
 
-const render = async (runBase: RunBase | undefined) => {
+const render = async (
+	runBase: RunBase | undefined,
+	onFocusBox?: () => void,
+) => {
 	await act(async () =>
 		root.render(
 			<NewThread
@@ -109,6 +112,7 @@ const render = async (runBase: RunBase | undefined) => {
 				branch={runBase?.branch ?? null}
 				runBase={runBase}
 				runBaseLoading={!runBase}
+				onFocusBox={onFocusBox}
 			/>,
 		),
 	);
@@ -201,5 +205,32 @@ describe("Enter pressed while the agents load", () => {
 		expect(container.querySelectorAll('[data-ring="busy"]').length).toBe(0);
 		await enter();
 		expect(started()).toEqual([["go", undefined]]);
+	});
+
+	it("keeps the waiting Enter and the box when the caller starts passing onFocusBox", async () => {
+		const onFocusBox = vi.fn();
+		const ring = () => container.querySelectorAll('[data-ring="busy"]').length;
+		agents = "loaded";
+		await render(undefined);
+		await type("go");
+		await enter();
+		const box = inputBox();
+		expect(ring()).toBe(1);
+
+		await render(undefined, onFocusBox);
+		expect(started()).toEqual([]);
+		// Soft, so a lost send below is reported beside a replaced box.
+		expect.soft(inputBox() === box, "the same box element").toBe(true);
+		expect.soft(ring(), "Send's busy rings").toBe(1);
+
+		await render(base, onFocusBox);
+		expect.soft(started()).toEqual([["go", "claude-code"]]);
+
+		onFocusBox.mockClear();
+		await act(async () => {
+			inputBox().blur();
+			inputBox().focus();
+		});
+		expect(onFocusBox).toHaveBeenCalledTimes(1);
 	});
 });

@@ -987,7 +987,8 @@ export function Composer({
 	};
 
 	// The page's own text (a kept draft, a handoff): an outside change replaces the box.
-	const emitted = useRef(parts.text);
+	// The page has not heard text typed in its stand-in yet: it is told, and never empties it.
+	const emitted = useRef(start.typed ? "" : parts.text);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: only an outside change of the text.
 	useEffect(() => {
 		if (keptText === undefined || keptText === emitted.current) return;
