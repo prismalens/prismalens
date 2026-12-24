@@ -1578,3 +1578,45 @@ describe("deriveTranscript: a follow-up PrismaLens tries again", () => {
 		).toEqual([["go", "started"]]);
 	});
 });
+
+describe("deriveTranscript: a follow-up a quit cut off and the next start delivered", () => {
+	it("shows the message once, as delivered", () => {
+		const text = "Why the pool?";
+		const at = (seq: number) => ({
+			runId: RUN_ID,
+			branchId: "run",
+			path: [],
+			seq,
+			label: null,
+			ts: `2026-08-22T00:00:${String(seq).padStart(2, "0")}Z`,
+		});
+		const said = (seq: number, words: string, delivered: boolean) => ({
+			kind: "operator_message",
+			...at(seq),
+			text: words,
+			mode: "queue",
+			delivered,
+			origin: { kind: "person" },
+		});
+		const events = [
+			said(1, "hello", true),
+			{ ...agentStep("run", 2, "Done.") },
+			{ kind: "branch_done", ...at(3) },
+			said(4, text, false),
+			{ kind: "harness_tools", ...at(5), tools: [] },
+			{ kind: "error", ...at(6), message: "investigation cancelled" },
+			{ kind: "run_interrupted", ...at(7), reason: "restart" },
+			{ kind: "session_opened", ...at(8), harness: "claude-code", how: "load" },
+			said(9, text, true),
+			{ kind: "turn_input", ...at(10), id: "input-1", attempt: 1, chars: 13, parts: [] },
+			{ ...agentStep("run", 11, "The pool is full.") },
+			{ kind: "branch_done", ...at(12) },
+		] as unknown as CanonicalEvent[];
+
+		expect(
+			deriveTranscript(events, {
+				run: { status: "completed", live: false, error: null },
+			}).flatMap((i) => (i.kind === "operator" && i.text === text ? [i.state] : [])),
+		).toEqual(["answered"]);
+	});
+});

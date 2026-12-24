@@ -376,3 +376,46 @@ describe("a follow-up PrismaLens was killed during, with the agent still silent"
 		expect(messages(events).filter((m) => m.text === text).map(asRow)).toEqual([DELIVERED]);
 	});
 });
+
+/** How often `text` stands in the prompts the agent took from `from` on. */
+const timesPrompted = (text: string, from: number) =>
+	prompts()
+		.slice(from)
+		.flatMap(blocksOf)
+		.reduce((n, b) => n + (b.text ?? "").split(text).length - 1, 0);
+
+describe("a follow-up PrismaLens was quit during", () => {
+	it("reads delivered once the recovery has given it to the agent, quit while the session opened", async () => {
+		const text = "Why the pool? QUITOPEN-4473";
+		const cut = await cutWhileOpening(text, "quit");
+		setFakeOpenError(null, pl.fakeState);
+		await startAgain(cut.id);
+		await recovered(cut.id);
+
+		const events = (await stored(cut.id)).slice(cut.before);
+		expect(timesPrompted(text, cut.prompted)).toBe(1);
+		expect(personSaid(events, text).map(asRow).at(-1)).toEqual(DELIVERED);
+	});
+
+	it("keeps one row, delivered, before and after the restart, quit after the prompt went out", async () => {
+		const text = "Why the pool? QUITSENT-5584";
+		const { id, before } = await answeredThread();
+		const prompted = prompts().length;
+		await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+		onFollowUp([{ waitForRelease: true }, { say: "Done." }]);
+		await followUp(id, text);
+		await eventually(async () => prompts().length, (n) => n === prompted + 1, "the prompt to reach the agent", STEP_MS);
+		await pl.stop();
+		const atQuit = (await onDisk(id)).slice(before);
+		onFollowUp([{ say: "Done." }]);
+		await startAgain(id);
+		await recovered(id);
+		const after = (await stored(id)).slice(before);
+
+		const rows = (events: CanonicalEvent[]) => personSaid(events, text).map(asRow);
+		expect({ atQuit: rows(atQuit), afterRestart: rows(after) }).toEqual({
+			atQuit: [DELIVERED],
+			afterRestart: [DELIVERED],
+		});
+	});
+});
