@@ -21,7 +21,7 @@ import { watchTools, type WatchesData } from "../gateway/tools/watches.js";
 import { activeTurns, finishRevert, queueRevert } from "./turn-revert.js";
 import { readScopedChanges, revertChanges, snapshotTurn } from "./worktree-scopes.js";
 
-vi.setConfig({ testTimeout: 40_000 }); // many git runs a case: slowest 13597 ms; 3x, rounded down (#1154)
+vi.setConfig({ testTimeout: 40_000 }); // many git runs a case: slowest 16369 ms on a busy PC (#1154)
 
 const A0 = "zero\n";
 const A1 = "one, by turn 1\n";
