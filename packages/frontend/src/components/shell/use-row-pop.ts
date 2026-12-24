@@ -61,6 +61,10 @@ export function useRowPop(live: boolean) {
 	};
 }
 
+/** What Enter presses by itself; a list row's own link is where a card's keys are typed. */
+const PRESSED_BY_ENTER =
+	"button,a:not([data-list-row]),summary,select,[role=button],[role=menuitem]";
+
 /** An open card's keys work wherever focus is: Y and N on an approval, 1 to 9 on a question. */
 export function useAskKeys(open: boolean, ask: RowAskState) {
 	const now = useRef(ask);
@@ -68,13 +72,12 @@ export function useAskKeys(open: boolean, ask: RowAskState) {
 	useEffect(() => {
 		if (!open) return;
 		const on = (e: KeyboardEvent) => {
-			// A key held down is still the press that opened the card.
+			const at = e.target instanceof Element ? e.target : null;
+			// A key held down is still the press that opened the card, and Enter would press the button it stands on.
+			if (e.repeat && e.key === "Enter" && at?.closest(CARDS))
+				return e.preventDefault();
 			if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-			if (
-				e.target instanceof Element &&
-				e.target.closest("input,textarea,[contenteditable=true]")
-			)
-				return;
+			if (at?.closest("input,textarea,[contenteditable=true]")) return;
 			const a = now.current;
 			const k = e.key.toLowerCase();
 			if (a.ask?.kind === "permission") {
@@ -82,7 +85,13 @@ export function useAskKeys(open: boolean, ask: RowAskState) {
 				else if (k === "n") a.decline();
 				else return;
 			} else if (/^[1-9]$/.test(k)) a.pick(Number(k));
-			else if (k === "enter" && !a.single && a.picked.length) a.submit();
+			else if (
+				k === "enter" &&
+				!a.single &&
+				a.picked.length &&
+				!at?.closest(PRESSED_BY_ENTER)
+			)
+				a.submit();
 			else return;
 			e.preventDefault();
 			e.stopPropagation();

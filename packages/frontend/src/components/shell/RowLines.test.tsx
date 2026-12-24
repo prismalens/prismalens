@@ -56,7 +56,7 @@ describe("RowBadges", () => {
 	});
 
 	it.each(["merged", "closed"] as const)(
-		"leaves a %s PR to the row's card",
+		"draws no badge for a %s PR",
 		async (tone) => {
 			await draw(<RowBadges t={{ pr: { number: 9, tone }, harness: null }} />);
 			expect(names()).toEqual([]);

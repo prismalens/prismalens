@@ -62,7 +62,7 @@ vi.mock("@/components/settings/SettingsFrame", async (real) => ({
 	}: {
 		title: string;
 		children?: ReactNode;
-	}) => <div data-title={title}>{children}</div>,
+	}) => <div data-page={title}>{children}</div>,
 }));
 vi.mock("@/components/settings/GeneralSettings", () => ({
 	GeneralSettings: () => <div data-testid="general-page" />,
@@ -145,7 +145,7 @@ describe("Settings › Projects and the add search", () => {
 
 describe("the address of Settings, Previews", () => {
 	const shown = () => [
-		host.querySelector("[data-title]")?.getAttribute("data-title"),
+		host.querySelector("[data-page]")?.getAttribute("data-page"),
 		["general-page", "previews-page"].filter((id) =>
 			host.querySelector(`[data-testid="${id}"]`),
 		),

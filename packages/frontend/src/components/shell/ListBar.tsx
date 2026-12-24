@@ -23,6 +23,7 @@ const says = (n: ListNode | undefined, now: number) =>
 export function ListBar({
 	needs,
 	count,
+	answers,
 	at,
 	now,
 	leaves,
@@ -31,6 +32,8 @@ export function ListBar({
 	needs: readonly ListNode[];
 	/** Every thread that needs you, past what loaded too. */
 	count: number;
+	/** Of those, the ones waiting on an answer. */
+	answers: number;
 	/** The one last gone to. */
 	at: string | null;
 	now: number;
@@ -40,7 +43,7 @@ export function ListBar({
 }) {
 	const asks = needs.filter((n) => isAskStatus(n.info.status));
 	const stops = needs.filter((n) => !isAskStatus(n.info.status));
-	const look = Math.max(count - asks.length, 0);
+	const look = Math.max(count - answers, 0);
 	const nextStop = after(stops, at);
 	const part = (
 		to: ListNode | undefined,
@@ -77,11 +80,11 @@ export function ListBar({
 				{part(
 					asks[0],
 					"needs-bar-answer",
-					`${asks.length} to answer`,
+					`${answers} to answer`,
 					"gap-2",
 					<>
 						<StatusMark status="question" />
-						{asks.length} to answer
+						{answers} to answer
 					</>,
 				)}
 				{part(

@@ -28,6 +28,8 @@ export interface ThreadListModel {
 	needs: ListNode[];
 	/** Every thread needing you, even beyond what loaded. */
 	needsCount: number;
+	/** Of those, the ones waiting on an answer, beyond what loaded too. */
+	asksCount: number;
 	pinned: ListNode[];
 	active: ListNode[];
 	settled: ListNode[];
@@ -65,8 +67,10 @@ const need = (n: ListNode) =>
 export const capped = (n: number) => (n > 9 ? "9+" : String(n));
 
 /** "2 to answer, 1 needs a look": what the one number is made of. */
-export function needsWords(m: Pick<ThreadListModel, "needs" | "needsCount">) {
-	const answer = m.needs.filter((n) => isAskStatus(n.info.status)).length;
+export function needsWords(
+	m: Pick<ThreadListModel, "asksCount" | "needsCount">,
+) {
+	const answer = m.asksCount;
 	const look = Math.max(m.needsCount - answer, 0);
 	return [
 		answer && `${answer} to answer`,
@@ -76,14 +80,16 @@ export function needsWords(m: Pick<ThreadListModel, "needs" | "needsCount">) {
 		.join(", ");
 }
 
-/** The list's sections from feed units; `needsCount` is the server's full count when it sent one. */
+/** The list's sections from feed units; each count is the server's, past what loaded, when it sent one. */
 export function threadList(
 	units: readonly ThreadUnit[],
 	needsCount?: number,
 	settledCount?: number,
 	adjust?: StatusAdjust,
+	asksCount?: number,
 ): ThreadListModel {
 	let needsDelta = 0;
+	let asksDelta = 0;
 	let settledMoves = 0;
 	const pinned: ListNode[] = [];
 	const active: ListNode[] = [];
@@ -94,9 +100,13 @@ export function threadList(
 		if (wasSettled && nodes.every((n) => isAskStatus(n.info.status)))
 			settledMoves++;
 		for (const n of nodes) {
-			if (adjust)
+			if (adjust) {
 				needsDelta +=
 					Number(needsYouNow(n.thread, n.info)) - Number(needsYouNow(n.thread));
+				asksDelta +=
+					Number(isAskStatus(n.info.status)) -
+					Number(isAskStatus(statusOf(n.thread).status));
+			}
 			if (wasSettled && !isAskStatus(n.info.status)) settled.push(n);
 			else if (n.thread.pinnedAt) pinned.push(n);
 			else active.push(n);
@@ -112,6 +122,10 @@ export function threadList(
 	return {
 		needs,
 		needsCount: Math.max((needsCount ?? 0) + needsDelta, needs.length),
+		asksCount: Math.max(
+			(asksCount ?? 0) + asksDelta,
+			needs.filter((n) => need(n) === 2).length,
+		),
 		pinned,
 		active,
 		settled,

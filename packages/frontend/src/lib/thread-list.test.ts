@@ -61,6 +61,7 @@ describe("threadList (#1101 category 1, 561805422)", () => {
 
 		expect(model.pinned.map((n) => n.id)).toEqual(["first", "second"]);
 		expect(model.needs.map((n) => n.id)).toEqual(["second"]);
+		expect(model.needsCount).toBe(1);
 		expect(model.active).toEqual([]);
 	});
 
@@ -111,10 +112,17 @@ describe("the one number for what needs you", () => {
 	});
 
 	it("says what the number is made of", () => {
-		const of = (needsCount: number, ...status: ("question" | "blocked")[]) =>
-			needsWords({ needsCount, needs: threadList(status.map((s, i) => makeUnit([makeThread({ id: `n${i}`, state: { status: s } })]))).needs });
-		expect(of(3, "question", "question", "blocked")).toBe("2 to answer, 1 needs a look");
-		expect(of(2, "blocked", "blocked")).toBe("2 need a look");
-		expect(of(1, "question")).toBe("1 to answer");
+		expect(needsWords({ needsCount: 3, asksCount: 2 })).toBe("2 to answer, 1 needs a look");
+		expect(needsWords({ needsCount: 2, asksCount: 0 })).toBe("2 need a look");
+		expect(needsWords({ needsCount: 1, asksCount: 1 })).toBe("1 to answer");
+	});
+
+	it("takes the asks past what loaded from the server, less one answered here", () => {
+		const asking = ["a", "b"].map((id) => makeUnit([makeThread({ id, state: { status: "question" } })], "needs"));
+		const count = (model: ReturnType<typeof threadList>) => [model.asksCount, model.needsCount];
+		expect(count(threadList(asking, 41, 0, undefined, 41))).toEqual([41, 41]);
+		const answered = threadList(asking, 41, 0, (t, info) => (t.id === "a" ? { status: "working" } : info), 41);
+		expect(count(answered)).toEqual([40, 40]);
+		expect(count(threadList(asking))).toEqual([2, 2]);
 	});
 });

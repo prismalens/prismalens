@@ -55,6 +55,10 @@ export function RowCard({
 					collisionPadding={8}
 					onOpenAutoFocus={(e) => e.preventDefault()}
 					onCloseAutoFocus={(e) => e.preventDefault()}
+					// Its own row taking focus, as when React moves that row, is not leaving the card.
+					onFocusOutside={(e) => {
+						if (anchor.current?.contains(e.target as Node)) e.preventDefault();
+					}}
 					aria-label={label}
 					data-float="pop"
 					className={cn(

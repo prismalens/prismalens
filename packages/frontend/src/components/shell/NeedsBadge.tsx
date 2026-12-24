@@ -6,7 +6,6 @@ import { useThreadListModel } from "@/components/shell/ThreadList";
 import { StatusMark } from "@/components/shell/ThreadStatus";
 import { lazyPart } from "@/lib/lazy";
 import { capped, needsWords } from "@/lib/thread-list";
-import { isAskStatus } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 
 export type BadgeProps = {
@@ -51,7 +50,7 @@ export function NeedsBadge(props: BadgeProps) {
 		<NeedsBadgePart
 			{...props}
 			count={count}
-			asks={model.needs.some((n) => isAskStatus(n.info.status))}
+			asks={model.asksCount > 0}
 			says={needsWords(model)}
 		/>
 	);
