@@ -200,7 +200,7 @@ describe("InvestigationsController.message (#743)", () => {
 			mockInvestigationsService.findById
 				.mockResolvedValueOnce({ ...finished("opencode"), status: "running" })
 				.mockResolvedValue({ ...finished("opencode"), status: "cancelled" });
-			mockDispatchService.sendMessage.mockResolvedValue(null);
+			mockDispatchService.sendMessage.mockReturnValue(null);
 			mockDispatchService.resumeInvestigation.mockResolvedValue(true);
 
 			const result = await messageHandler()({ input: { id: "inv-1", text: "try the other way", mode: "queue" } });
@@ -212,7 +212,7 @@ describe("InvestigationsController.message (#743)", () => {
 
 		it("refuses a message that a run which goes on never took", async () => {
 			mockInvestigationsService.findById.mockResolvedValue({ ...finished("opencode"), status: "running" });
-			mockDispatchService.sendMessage.mockResolvedValue(null);
+			mockDispatchService.sendMessage.mockReturnValue(null);
 
 			await expect(
 				messageHandler()({ input: { id: "inv-1", text: "hi", mode: "queue" } }),
