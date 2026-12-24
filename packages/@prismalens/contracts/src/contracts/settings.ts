@@ -458,6 +458,7 @@ export const settingsContract = {
 				summary: "Pick the agents one shared MCP server goes to",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner" })
 			.input(SetToolServerAgentsInputSchema)
 			.output(SharedMcpServerViewSchema),
 		/** POST, so an argument that holds a key stays out of caches and logs of addresses. */
@@ -469,6 +470,7 @@ export const settingsContract = {
 					"The command or address one shared MCP server runs (this computer only)",
 				tags: ["settings"],
 			})
+			.meta(HOST_BROWSER_ONLY)
 			.input(ToolServerNameInputSchema)
 			.output(SharedMcpDefSchema),
 		saveKey: oc

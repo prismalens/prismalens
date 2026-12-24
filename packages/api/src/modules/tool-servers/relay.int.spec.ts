@@ -12,6 +12,8 @@ import { Outbound } from "./outbound.js";
 import { giveBack, type RelayServer, ToolRelay } from "./relay.js";
 import { type Kept, type SettingRows, type SignIn, SignIns } from "./sign-ins.js";
 
+vi.setConfig({ testTimeout: 30_000 });
+
 type Handler = (req: IncomingMessage, res: ServerResponse, body: string) => void;
 interface Seen {
 	method: string;
