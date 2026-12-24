@@ -75,15 +75,60 @@ const text = (id: string) =>
 	container.querySelector(`[data-testid="${id}"]`)?.textContent;
 
 describe("UsageLimitsPanel empty agents (#1171)", () => {
-	it("says an agent shows after a run, or that it does not report", async () => {
+	it("says an agent shows after a run, does not report, or has no limits with an API key", async () => {
 		await render({
 			agents: [
 				{ agent: "claude-code", windows: [], empty: "no-run-yet" },
+				{ agent: "codex", windows: [], empty: "api-key" },
 				{ agent: "opencode", windows: [], empty: "not-reported" },
 			],
 		});
 		expect(text("limits-empty-claude-code")).toBe("Shows after a run");
+		expect(text("limits-empty-codex")).toBe(
+			"Doesn't report limits: signed in with an API key",
+		);
 		expect(text("limits-empty-opencode")).toBe("Not reported");
+	});
+});
+
+describe("a window's pace (#1101)", () => {
+	const pace = "50% of the window has passed";
+	const half: UsageLimits = {
+		agents: [
+			{
+				agent: "codex",
+				windows: [
+					{
+						window: "session",
+						type: null,
+						usedPercent: 30,
+						resetsAt: new Date(NOW + 150 * 60_000).toISOString(),
+						status: null,
+						at: ago(1),
+					},
+				],
+			},
+		],
+	};
+	const meter = () =>
+		container.querySelector<HTMLButtonElement>('[data-testid="usage-meter"]');
+
+	it("shows on keyboard focus", async () => {
+		await render(half);
+		await act(async () => meter()?.focus());
+		expect(document.querySelector('[data-testid="hint"]')?.textContent).toBe(
+			pace,
+		);
+	});
+
+	it("is written under the bar by a press, and taken away by the next", async () => {
+		await render(half);
+		expect(text("usage-window-pace")).toBeUndefined();
+		await act(async () => meter()?.click());
+		expect(text("usage-window-pace")).toBe(pace);
+		expect(meter()?.getAttribute("aria-expanded")).toBe("true");
+		await act(async () => meter()?.click());
+		expect(text("usage-window-pace")).toBeUndefined();
 	});
 });
 

@@ -812,6 +812,7 @@ export class ThreadsService {
 						...(q.groupId ? { groupId: groupOf(q.groupId) } : {}),
 						...(q.repositoryId ? { repositoryId: q.repositoryId } : {}),
 						...(q.withPr ? { pullRequests: { some: {} } } : {}),
+						...(q.limited ? { wakes: { some: { kind: "limit" } } } : {}),
 						...(search
 							? {
 									OR: [
@@ -828,8 +829,10 @@ export class ThreadsService {
 			orderBy: { updatedAt: "desc" },
 			...(q.groupId ? {} : { take: FEED_CAP }),
 		});
+		const held = q.limited ? await this.limits(rows.map((r) => r.id)) : null;
+		const kept = held ? rows.filter((r) => held.has(r.id)) : rows;
 		const sectioned = (
-			await sectionThreads(this.prisma, this.status, rows, now, settleAfterDays)
+			await sectionThreads(this.prisma, this.status, kept, now, settleAfterDays)
 		).filter((r) => !q.since || r.lastActivityAt >= q.since);
 		const units = q.groupId ? listedUnits(sectioned) : unitsOf(sectioned);
 		const counts = {

@@ -284,15 +284,21 @@ export class UsageService {
 				: null;
 		const before = readsBeforeRun(agent);
 		const reports = HARNESS_REGISTRY[id]?.reportsLimits === true;
+		// A check words a key's account its own way, so this read is not matched to it by account.
+		const keyed =
+			ok?.apiKey === true &&
+			entry?.runtime === (this.limitSource?.currentKey(id) ?? "");
 		return {
 			agent,
 			windows,
 			empty: windows.length
 				? null
-				: before || (reports && !ran.includes(agent))
-					? "no-run-yet"
-					: "not-reported",
-			checkedAt: shown?.at ?? null,
+				: keyed
+					? "api-key"
+					: before || (reports && !ran.includes(agent))
+						? "no-run-yet"
+						: "not-reported",
+			checkedAt: (keyed ? ok?.at : shown?.at) ?? null,
 			triedAt,
 		};
 	}

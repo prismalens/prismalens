@@ -9,7 +9,7 @@ import {
 	usageWindowState,
 } from "@prismalens/contracts";
 import { agentFacts } from "@/lib/agent-facts";
-import { formatClock, formatDate } from "@/lib/format-time";
+import { formatComingClock } from "@/lib/format-time";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -131,15 +131,6 @@ export function runOut(
 		: { kind: "runsOut", inMs, beforeResetMs: toReset - inMs };
 }
 
-/** How usage compares with the clock: more used than elapsed (by 5 points or more) is ahead. */
-export function paceWord(
-	usedPercent: number | null,
-	elapsed: number | null,
-): "Ahead of pace" | "On pace" | null {
-	if (usedPercent === null || elapsed === null) return null;
-	return usedPercent >= elapsed * 100 + 5 ? "Ahead of pace" : "On pace";
-}
-
 /** Time until a moment: `2h 39m`, `3d 4h`, `12m`; `now` once it has passed. */
 export function formatUntil(iso: string, now: number): string {
 	const ms = Date.parse(iso) - now;
@@ -202,19 +193,9 @@ export function agentGap(id: string): string | null {
 	return `No ${missing.join(" or ")}`;
 }
 
-const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: "short" });
-
 /** A reset in the app's clock, local zone: `17:54` today, `Thu 17:54` this week, else with the date. */
-export function formatResetAt(iso: string, now: number): string {
-	const when = new Date(iso);
-	const clock = formatClock(when);
-	const day = new Date(now);
-	day.setHours(0, 0, 0, 0);
-	const daysAhead = (when.getTime() - day.getTime()) / 86_400_000;
-	if (daysAhead < 1) return clock;
-	if (daysAhead < 7) return `${WEEKDAY.format(when)} ${clock}`;
-	return `${formatDate(when)} ${clock}`;
-}
+export const formatResetAt = (iso: string, now: number): string =>
+	formatComingClock(iso, now);
 
 /** "1 turn", "3 turns". */
 export function countOf(n: number, word: string): string {

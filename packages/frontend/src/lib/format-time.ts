@@ -77,6 +77,21 @@ export function formatDayClock(
 	return `${formatDate(when)} ${clockText}`;
 }
 
+/** `formatDayClock` for a time to come: `14:32` today, `Mon 18:41` within a week, else with the date. */
+export function formatComingClock(
+	value: string | number | Date,
+	now: number,
+): string {
+	const when = new Date(value);
+	const start = new Date(now);
+	start.setHours(0, 0, 0, 0);
+	const days = (when.getTime() - start.getTime()) / 86_400_000;
+	const clockText = formatClock(when);
+	if (days < 1) return clockText;
+	if (days < 7) return `${weekday.format(when)} ${clockText}`;
+	return `${formatDate(when)} ${clockText}`;
+}
+
 /** A schedule's timetable with its zone, "Every day at 02:00 UTC", so a reader abroad can place it. */
 export function scheduleWhen(s: {
 	description: string;

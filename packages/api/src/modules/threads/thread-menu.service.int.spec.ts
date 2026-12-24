@@ -97,6 +97,26 @@ describe("ThreadMenuService (#1101 category 20)", () => {
 		expect(foundInArchived).toBe(true);
 	});
 
+	it("feed({limited:true}) lists only the threads a usage limit holds now, however old", async () => {
+		const prisma = await pl.prisma();
+		const wake = (investigationId: string, state: string) =>
+			prisma.threadWake.create({
+				data: { investigationId, kind: "limit", at: new Date(), reason: "limit", state, payload: JSON.stringify({ mode: "rate_limited" }) },
+			});
+		const heldId = await createThread("held by its limit", "failed", { updatedAt: new Date(Date.now() - 5 * 24 * 60 * 60_000) });
+		await wake(heldId, "pending");
+		const wentOnId = await createThread("went on after its limit", "completed");
+		await wake(wentOnId, "done");
+		await createThread("never limited", "completed");
+
+		const body = await pl.api<{ units: { threads: { id: string }[] }[]; nextCursor: number | null }>(
+			"/threads/feed?limited=true&limit=1",
+		);
+
+		expect(body.units.flatMap((u) => u.threads.map((t) => t.id))).toEqual([heldId]);
+		expect(body.nextCursor).toBe(null);
+	});
+
 	it("unarchive clears archivedAt without changing updatedAt", async () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread("unarchive-test-thread", "completed");

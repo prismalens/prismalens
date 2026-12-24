@@ -14,7 +14,6 @@ import {
 	formatUntil,
 	listNames,
 	paceElapsed,
-	paceWord,
 	runOut,
 	percentLeft,
 	share,
@@ -103,15 +102,6 @@ describe("usage-math", () => {
 		// Daily window is 24 hours. Resets in 6 hours means 18 hours elapsed (75%).
 		const resetsIn6Hours = new Date(now + 6 * 3600 * 1000).toISOString();
 		expect(paceElapsed("daily", resetsIn6Hours, now)).toBe(0.75);
-	});
-
-	it("paceWord evaluates pace against elapsed time", () => {
-		expect(paceWord(null, 0.5)).toBe(null);
-		expect(paceWord(50, null)).toBe(null);
-		// 55 used vs 50 elapsed (0.5 * 100): ahead by 5
-		expect(paceWord(55, 0.5)).toBe("Ahead of pace");
-		// 54 used vs 50 elapsed: on pace
-		expect(paceWord(54, 0.5)).toBe("On pace");
 	});
 
 	it("formatUntil produces human readable remaining duration", () => {
