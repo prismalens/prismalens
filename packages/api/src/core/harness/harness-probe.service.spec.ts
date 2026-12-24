@@ -85,10 +85,12 @@ describe("HarnessProbeService.check signed out (w8-9)", () => {
 
 	it("says nothing of a result dropped because its instance was removed", async () => {
 		mocks.probeHarness.mockResolvedValue(answered);
-		const log = vi.spyOn(svc["logger"], "log").mockImplementation(() => {});
+		const said = (["log", "warn", "error", "debug", "verbose", "fatal"] as const).map((level) =>
+			vi.spyOn(svc["logger"], level).mockImplementation(() => {}),
+		);
 		await svc.check("claude-code", undefined, { key: "key", current: () => null });
 		expect(models.checked("claude-code")).toBeNull();
-		expect(log).not.toHaveBeenCalled();
+		expect(said.flatMap((level) => level.mock.calls)).toEqual([]);
 	});
 
 	it("a late check of one instance leaves the other's verdict", async () => {
