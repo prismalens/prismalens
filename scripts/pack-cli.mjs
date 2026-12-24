@@ -611,7 +611,7 @@ function tar(tarball, args) {
 }
 
 function tarList(tarball) {
-	return tar(tarball, ["-tzf"]).split("\n").filter(Boolean);
+	return tar(tarball, ["-tzf"]).split(/\r?\n/).filter(Boolean);
 }
 
 export function assertTarball(tarball, copiedNames, hoistedNames = []) {
