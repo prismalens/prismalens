@@ -1130,8 +1130,8 @@ importers:
         specifier: ^8.0.0
         version: 8.0.0
       playwright-bdd:
-        specifier: ^9.2.1
-        version: 9.2.1(@playwright/test@1.66.0)
+        specifier: ^10.0.0
+        version: 10.0.0(@playwright/test@1.66.0)
       pngjs:
         specifier: ^7.0.0
         version: 7.0.0
@@ -5246,6 +5246,10 @@ packages:
     engines: {node: '>=6.0.0'}
     hasBin: true
 
+  bdd-expressions@0.2.1:
+    resolution: {integrity: sha512-pFnLxnLtCMOPmqvyUcrz1bQMWV+Gn5sDoOOp6G7un844BUesUK1i55muLHh9wiuPkzZz28iK+env8XOEuM3k9g==}
+    engines: {node: '>=20'}
+
   better-result@2.10.0:
     resolution: {integrity: sha512-oQhh0y1qo2/ZKdAAEvHZAqKKiHOFU5k/bW96fE2ScgQOVkJRiHwB+nOS1SgFsYqRlxMDWvefXi9Q3px7QvgNDw==}
 
@@ -6692,6 +6696,10 @@ packages:
     resolution: {integrity: sha512-hsBTNUqQTDwkWtcdYI2i06Y/nUBEsNEDJKjWdigLvegy8kDuJAS8uRlpkkcQpyEXL0Z/pjDy5HBmMjRCJ2gq+g==}
     engines: {node: '>= 4'}
 
+  ignore@7.0.13:
+    resolution: {integrity: sha512-2E8Q6rh+1RRSq/YdaGsNfXsEZy9FVqv6BSSrkmZJP7BnaoPnRfKL+YaofPvP+5rzdk144qSm6i4+hvPgUcbV4Q==}
+    engines: {node: '>= 4'}
+
   ignore@7.0.17:
     resolution: {integrity: sha512-0c3zcBRlWmcKhcIQWckzkYncJRv5HHB8O32wO/FcWL8DDXWDJgiEF6SX9ThbTv5h/eZ+xJK+VvDjjQ+cQJhp3Q==}
     engines: {node: '>= 4'}
@@ -6742,10 +6750,6 @@ packages:
 
   ip-address@10.7.7:
     resolution: {integrity: sha512-He15rAs4jip5AEAz7XM9L+S6Y8LBMIDj6YewbYuJfmDnOCKWb+3TLOGnHFBTAIW7wpm5ohtZ+Xyo5PEaG+O2vQ==}
-    engines: {node: '>= 12'}
-
-  ip-address@10.7.8:
-    resolution: {integrity: sha512-+8FnKCMojco38ZaIPeXH3tuGvPugGeu9qn3047/yst8m7wfd4B9H4rXTi9rD3hRTIQqYEj8EAea0MpBHR0m6Lg==}
     engines: {node: '>= 12'}
 
   ipaddr.js@1.9.1:
@@ -7821,12 +7825,12 @@ packages:
     resolution: {integrity: sha512-V9kOzaItwDgqlryhXysQsAXUEKi5O7kqWUaP3dXI7MLvkPqWWMb4wVb1QAtmEDCKI+XIAINsZoNKMFF7sZb1eg==}
     engines: {node: '>=16.0.0'}
 
-  playwright-bdd@9.2.1:
-    resolution: {integrity: sha512-gi7LTeat3ar1mPO53UBqQIv0HYHaw+GXq7P3stxGLPVlRpbW1ZmWre/yQBV/mtInJgEmKwBrJ/V1zT8NmJOuzg==}
-    engines: {node: '>=20'}
+  playwright-bdd@10.0.0:
+    resolution: {integrity: sha512-gocfiZYzrrsKIDyfLV7vZ0GeemB6nAtk8jVKjuSVHzjsjUyGoUDAxA6v8m2vj3FI7kQBHO0aNb4Ylz60PT35Bg==}
+    engines: {node: '>=20.18'}
     hasBin: true
     peerDependencies:
-      '@playwright/test': '>=1.44'
+      '@playwright/test': '>=1.53'
 
   playwright-core@1.66.0:
     resolution: {integrity: sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==}
@@ -13921,6 +13925,8 @@ snapshots:
   baseline-browser-mapping@2.11.46:
     optional: true
 
+  bdd-expressions@0.2.1: {}
+
   better-result@2.10.0: {}
 
   better-sqlite3@13.2.0:
@@ -14180,7 +14186,6 @@ snapshots:
   chokidar@4.0.3:
     dependencies:
       readdirp: 4.1.2
-    optional: true
 
   chokidar@5.0.0:
     dependencies:
@@ -15012,7 +15017,7 @@ snapshots:
     dependencies:
       debug: 4.4.3
       express: 5.3.0
-      ip-address: 10.7.8
+      ip-address: 10.7.7
     transitivePeerDependencies:
       - supports-color
 
@@ -15640,6 +15645,8 @@ snapshots:
 
   ignore@5.3.2: {}
 
+  ignore@7.0.13: {}
+
   ignore@7.0.17: {}
 
   immer@11.2.14: {}
@@ -15676,8 +15683,6 @@ snapshots:
   interpret@3.1.1: {}
 
   ip-address@10.7.7: {}
-
-  ip-address@10.7.8: {}
 
   ipaddr.js@1.9.1: {}
 
@@ -16919,7 +16924,7 @@ snapshots:
       pvutils: 1.2.0
       tslib: 2.9.1
 
-  playwright-bdd@9.2.1(@playwright/test@1.66.0):
+  playwright-bdd@10.0.0(@playwright/test@1.66.0):
     dependencies:
       '@cucumber/ci-environment': 13.0.0
       '@cucumber/cucumber-expressions': 19.0.0
@@ -16931,9 +16936,13 @@ snapshots:
       '@cucumber/query': 15.0.1(@cucumber/messages@32.3.1)
       '@cucumber/tag-expressions': 9.1.0
       '@playwright/test': 1.66.0
+      bdd-expressions: 0.2.1
+      chokidar: 4.0.3
       cli-table3: 0.6.5
       commander: 13.1.0
+      ignore: 7.0.13
       mime-types: 3.0.2
+      source-map: 0.8.0
       tinyglobby: 0.2.17
 
   playwright-core@1.66.0: {}
@@ -17320,8 +17329,7 @@ snapshots:
       string_decoder: 1.1.1
       util-deprecate: 1.0.2
 
-  readdirp@4.1.2:
-    optional: true
+  readdirp@4.1.2: {}
 
   readdirp@5.1.1: {}
 

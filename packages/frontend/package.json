@@ -140,7 +140,7 @@
 		"eslint": "catalog:",
 		"happy-dom": "^21.0.3",
 		"pixelmatch": "^8.0.0",
-		"playwright-bdd": "^9.2.1",
+		"playwright-bdd": "^10.0.0",
 		"pngjs": "^7.0.0",
 		"postcss": "8.5.35",
 		"subset-font": "^2.10.0",
