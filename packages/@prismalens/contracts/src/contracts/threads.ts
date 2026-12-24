@@ -710,6 +710,7 @@ export const threadsContract = {
 			summary: "Add a cron job to a thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(CreateCronJobSchema)
 		.output(CronJobSchema),
 
@@ -724,6 +725,7 @@ export const threadsContract = {
 			summary: "Change one of a thread's cron jobs",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(UpdateCronJobSchema)
 		.output(CronJobSchema),
 
@@ -738,6 +740,7 @@ export const threadsContract = {
 			summary: "Fire a cron job now",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(DeleteCronJobSchema)
 		.output(CronFireSchema),
 
@@ -780,6 +783,7 @@ export const threadsContract = {
 			summary: "Resume what a stop paused on a thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ThreadIdSchema)
 		.output(z.object({ resumed: z.number().int().nonnegative() })),
 
