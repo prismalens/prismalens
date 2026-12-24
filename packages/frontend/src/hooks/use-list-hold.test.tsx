@@ -319,15 +319,15 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 	});
 	it("holds a later move of a thread whose own move landed while nobody was in the list", async () => {
 		await draw(firstWithC);
-		userMovedThreads(["a"]);
+		userMovedThreads(["b"]);
 		await draw(third);
 		await act(async () => vi.advanceTimersByTime(20_000));
 		await pointer("pointerenter");
 		await draw(firstWithC);
 		expect(seen).toMatchObject({
-			needs: ["c", "a"],
-			active: ["b"],
+			pinned: ["b"],
+			active: ["c", "a"],
+			pending: 3,
 		});
-		expect(seen.pending).toBeGreaterThan(0);
 	});
 });

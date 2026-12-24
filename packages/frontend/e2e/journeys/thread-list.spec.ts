@@ -749,7 +749,7 @@ test.describe("#1020 — thread list and Home", () => {
 			await expect(page.getByTestId("composer-input")).toBeVisible();
 			await context.setOffline(true);
 			const word = page.getByTestId("phone-connection");
-			await expect(word).toHaveText("This phone is offline");
+			await expect(word).toHaveText("This device is offline");
 			const line = page.getByTestId("reconnect-line");
 			await expect(line).toHaveText(/^Connection lost, retrying\./);
 			expect((await line.boundingBox())?.width).toBe(1);
