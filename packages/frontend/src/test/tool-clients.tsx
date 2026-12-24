@@ -3,6 +3,7 @@
 
 /** Fixtures and page driving for the connected apps screens' tests. */
 import type {
+	Preview,
 	ToolClient,
 	ToolClientList,
 	ToolClientRequest,
@@ -67,7 +68,6 @@ export const request = (
 export const appList = (
 	over: Partial<ToolClientList> = {},
 ): ToolClientList => ({
-	enabled: true,
 	clients: [],
 	requests: [],
 	startLimits: limits(),
@@ -83,16 +83,30 @@ export const owner = (is = true) => ({
 	scopes: is ? ["admin:access"] : [],
 });
 
+/** The previews answer with Connected apps on, or off. */
+// biome-ignore lint/plugin: a test fixture, not a registry.
+export const previews = (on = true): Preview[] => [
+	{
+		id: "connected-apps",
+		label: "Connected apps",
+		sentence: "Let another app on this computer start threads and read them.",
+		on,
+		problem: null,
+		turnedOff: { says: "Apps are cut off at once.", stopsWork: false },
+		issue: null,
+	},
+];
+
 /** Every route the screens read; a test overrides what it is about. */
 export const api = (over: ApiMap = {}): ApiMap => ({
 	"operator.whoami": owner(),
+	"previews.list": previews(),
 	"toolClients.manage.list": appList(),
 	"repositories.list": {
 		data: [{ id: ALPHA, fullName: "demo/alpha" }],
 		total: 1,
 	},
 	"toolClients.manage.activity": { events: [], next: null },
-	"previews.list": [],
 	...over,
 });
 

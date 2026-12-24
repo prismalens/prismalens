@@ -8,6 +8,10 @@ import { describe, expect, it, vi } from "vitest";
 import { SectionList } from "./SettingsFrame";
 import { SETTINGS_NAV, SETTINGS_SECTIONS } from "./settings-sections";
 
+(
+	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
 const search = vi.hoisted(() => ({ query: "" }));
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({
@@ -125,9 +129,6 @@ describe("the Settings page list", () => {
 	});
 
 	const draw = async () => {
-		(
-			globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-		).IS_REACT_ACT_ENVIRONMENT = true;
 		const container = document.createElement("div");
 		const root = createRoot(container);
 		await act(async () => root.render(<SectionList current="gitHosts" />));

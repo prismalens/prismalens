@@ -62,7 +62,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionItem[] = [
 	{ tab: "permissions", label: "Permissions", under: "Agents and limits" },
 	{ tab: "organizer", label: "Limits", under: "Agents and limits" },
 	{ tab: "tools", label: "Tools", under: "Agents and limits" },
-	{ tab: "apps", label: "Connected apps", under: "Agents and limits" },
+	{
+		tab: "apps",
+		label: "Connected apps",
+		under: "Agents and limits",
+		preview: "connected-apps",
+	},
 	{ tab: "projects", label: "Projects", under: "Projects and Git" },
 	{ tab: "runs", label: "Runs", under: "Projects and Git" },
 	{ tab: "pullRequests", label: "Pull requests", under: "Projects and Git" },
@@ -80,3 +85,10 @@ export const SETTINGS_NAV = SETTINGS_NAV_GROUPS.map((group) => ({
 	group,
 	pages: SETTINGS_SECTIONS.filter((s) => s.under === group),
 }));
+
+/** The headings and pages to list: a hidden page is left out, and so is a heading with no page left. */
+export const shownNav = (hidden: ReadonlySet<SettingsTab>) =>
+	SETTINGS_NAV.map(({ group, pages }) => ({
+		group,
+		pages: pages.filter((p) => !hidden.has(p.tab)),
+	})).filter((g) => g.pages.length > 0);

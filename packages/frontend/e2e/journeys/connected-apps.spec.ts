@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 // Areas (#1419): @area:settings/apps
 
-/** Outside apps are off in a shipped build: Settings doesn't offer them, and a sign-in page is spent. */
+/** Connected apps is a preview, off on a fresh app: Settings doesn't offer it and a sign-in page is spent. */
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
 
@@ -24,13 +24,18 @@ async function expectSpentSignIn(page: Page) {
 	await expect.soft(page.getByTestId("pair-get-new")).toHaveCount(0);
 }
 
-test.describe("connected apps while outside apps are off", () => {
-	test("Settings does not list or find Connected apps, and its address says they are off", async ({
+test.describe("connected apps while the preview is off", () => {
+	test("Settings does not list or find Connected apps, and its address opens General", async ({
 		page,
 	}) => {
+		const asked: string[] = [];
+		page.on("request", (r) => {
+			const { pathname } = new URL(r.url());
+			if (pathname === "/api/tool-clients") asked.push(pathname);
+		});
 		// Whether the entry shows is this answer; before it, absence proves nothing.
 		const answered = page.waitForResponse(
-			(r) => new URL(r.url()).pathname === "/api/tool-clients",
+			(r) => new URL(r.url()).pathname === "/api/previews",
 		);
 		await page.goto("/settings?tab=general");
 		expect((await answered).status()).toBe(200);
@@ -46,12 +51,44 @@ test.describe("connected apps while outside apps are off", () => {
 		await expect.soft(results.locator('a[href*="tab=apps"]')).toHaveCount(0);
 
 		await page.goto("/settings?tab=apps");
-		await expect
-			.soft(page.getByTestId("apps-disabled"))
-			.toHaveText("Connected apps are off");
-		await expect
-			.soft(page.getByRole("button", { name: /^connect\b/i }))
-			.toHaveCount(0);
+		await expect(page.getByTestId("settings-title")).toHaveText("General");
+		await expect.soft(page.getByTestId("apps-page")).toHaveCount(0);
+		expect(asked).toEqual([]);
+	});
+
+	test("Connected apps comes with its preview switch and goes with it", async ({
+		page,
+	}) => {
+		await page.goto("/settings?tab=previews");
+		const toggle = page
+			.getByTestId("preview-row-connected-apps")
+			.getByRole("switch");
+		const entry = page
+			.getByTestId("settings-sections")
+			.getByTestId("settings-nav-apps");
+		await expect(toggle).toHaveAttribute("aria-checked", "false");
+		await expect(entry).toHaveCount(0);
+		try {
+			await toggle.press("Space");
+			await expect(toggle).toHaveAttribute("aria-checked", "true");
+			await expect(entry).toHaveText("Connected apps");
+
+			await toggle.press("Space");
+			await expect(toggle).toHaveAttribute("aria-checked", "false");
+			await expect(entry).toHaveCount(0);
+
+			await toggle.press("Space");
+			await expect(entry).toHaveText("Connected apps");
+
+			await toggle.press("Space");
+			await expect(toggle).toHaveAttribute("aria-checked", "false");
+			await expect(entry).toHaveCount(0);
+		} finally {
+			// The worker's stack is shared, so a failure must not leave it on.
+			await page.request.put("/api/previews/connected-apps", {
+				data: { on: false },
+			});
+		}
 	});
 
 	test("the sign-in page for a request that does not exist says it ended, paired or not", async ({

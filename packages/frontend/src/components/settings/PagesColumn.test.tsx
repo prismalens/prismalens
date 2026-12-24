@@ -29,8 +29,21 @@ vi.mock("@/components/shell/ThreadList", () => ({
 	}),
 }));
 
+const previews = vi.hoisted(() => ({
+	data: [] as { id: string; on: boolean }[],
+	status: "success",
+	fetchStatus: "idle",
+	errorUpdateCount: 0,
+	refetch: () => {},
+}));
+vi.mock("@/lib/api/hooks/use-previews-orpc", async (real) => ({
+	...(await real<object>()),
+	usePreviews: () => previews,
+}));
+
 beforeEach(() => {
 	list.waiting = [];
+	previews.data = [];
 });
 
 async function column(url: string) {
@@ -82,5 +95,14 @@ describe("the managing pages' column", () => {
 	])("lights only one page on %s", async (_, url, only) => {
 		const c = await column(url);
 		expect(c.lit()).toEqual([only]);
+	});
+
+	it.each([
+		["Previews while there is one", [{ id: "groups", on: false }], "previews"],
+		["General, which opens instead, while there are none", [], "general"],
+	])("lights %s at the address of Previews", async (_, data, page) => {
+		previews.data = data;
+		const c = await column("/settings?tab=previews");
+		expect(c.lit()).toEqual([`settings-nav-${page}`]);
 	});
 });

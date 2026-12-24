@@ -7,6 +7,8 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { deriveTranscript } from "@/lib/investigation-events";
 import { renderWithApp } from "@/test/render";
+import { previews } from "@/test/tool-clients";
+import { waitForUi } from "@/test/wait-for-ui";
 import { Transcript } from "./Transcript";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -62,7 +64,8 @@ const said = (
 		...over,
 	}) as unknown as CanonicalEvent;
 
-async function show(events: CanonicalEvent[]) {
+/** Draws the thread and waits for every read it started. */
+async function show(events: CanonicalEvent[], on = true) {
 	const items = deriveTranscript(events, {
 		run: {
 			id: RUN,
@@ -72,20 +75,27 @@ async function show(events: CanonicalEvent[]) {
 			completedAt: events.at(-1)?.ts ?? null,
 		},
 	});
-	const { container } = await renderWithApp(
+	const app = await renderWithApp(
 		<Transcript
 			items={items}
 			agent="Codex"
 			chat
 			edit={{ block: null, send: () => {} }}
 		/>,
+		{ api: { "previews.list": previews(on) } },
 	);
+	calls = app.calls;
+	await waitForUi(() => expect(app.queryClient.isFetching()).toBe(0));
+	const { container } = app;
 	return [
 		...container.querySelectorAll<HTMLElement>(
 			'[data-testid="transcript-operator"]',
 		),
 	];
 }
+
+/** What the last thread drawn asked the API. */
+let calls: string[] = [];
 
 function expectFromApp(row: HTMLElement | undefined, words: string) {
 	expect(row?.textContent).toContain(`From Claude Code${words}`);
@@ -162,6 +172,14 @@ describe("a connected app's message in the transcript", () => {
 		expect(row?.textContent).toMatch(/Youmy words\s*From Claude Codeapp words/);
 	});
 
+	it("is named but not linked while the preview is off", async () => {
+		const [row] = await show([said(1, "check the pool", app)], false);
+		expect(calls).toContain("previews.list");
+		expect(row?.textContent).toContain("From Claude Codecheck the pool");
+		expect(row?.querySelector('[data-testid="transcript-app"]')).toBeNull();
+		expect(row?.querySelector("a")).toBeNull();
+	});
+
 	it("shows the name of an app with no id as text, with no link", async () => {
 		const [row] = await show([
 			said(1, "check the pool", { kind: "app", name: "Claude Code" }),
@@ -202,6 +220,31 @@ describe("an app's words are only ever drawn as the app's", () => {
 		const link = row?.querySelector('[data-testid="transcript-app"]');
 		expect(link?.textContent).toBe("Claude Code");
 		expect(link?.getAttribute("href")).toBe("/settings?tab=apps&app=app-1");
+	});
+
+	it("names each sender of an opened batch with no link while the preview is off", async () => {
+		const system: MessageOrigin = { kind: "system" };
+		await show(
+			[
+				said(1, "look at checkout", person),
+				said(2, "The limit reset.\n\ncheck the pool", system, {
+					via: { cause: "limit" },
+					parts: [
+						{ origin: system, text: "The limit reset." },
+						{ origin: app, text: "check the pool" },
+					],
+				}),
+			],
+			false,
+		);
+		const row = document.querySelector('[data-testid="transcript-system"]');
+		await act(async () => row?.querySelector("button")?.click());
+		expect(calls).toContain("previews.list");
+		expect(row?.textContent).toMatch(
+			/From PrismaLens\s*The limit reset\.\s*From Claude Code\s*check the pool/,
+		);
+		expect(row?.querySelector('[data-testid="transcript-app"]')).toBeNull();
+		expect(row?.querySelector("a")).toBeNull();
 	});
 
 	it("loads no image from an app's words and shows them as written", async () => {

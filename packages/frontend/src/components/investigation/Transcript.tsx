@@ -87,6 +87,7 @@ import {
 } from "@/components/thread/session/TurnInput";
 import { useSecondClock } from "@/hooks/use-clock";
 import { useToast } from "@/hooks/use-toast";
+import { usePreview } from "@/lib/api/hooks/use-previews-orpc";
 import { useResolvedLinks } from "@/lib/api/hooks/use-thread-context-orpc";
 import { useAppCommand } from "@/lib/app-commands";
 import { chipData, fileChipData, placeReferences } from "@/lib/copy-chip";
@@ -2029,18 +2030,26 @@ function SenderName({ sender }: { sender: MessageSender }) {
 		<>
 			From{" "}
 			{sender.app ? (
-				<Link
-					to="/settings"
-					search={{ tab: "apps", app: sender.app }}
-					className={cn(SENDER_LINK, "[overflow-wrap:anywhere]")}
-					data-testid="transcript-app"
-				>
-					{sender.name}
-				</Link>
+				<AppName id={sender.app} name={sender.name} />
 			) : (
 				sender.name
 			)}
 		</>
+	);
+}
+
+/** The app's page is hidden while its preview is off, so its name is no link then. */
+function AppName({ id, name }: { id: string; name: string }) {
+	if (!usePreview("connected-apps")) return name;
+	return (
+		<Link
+			to="/settings"
+			search={{ tab: "apps", app: id }}
+			className={cn(SENDER_LINK, "[overflow-wrap:anywhere]")}
+			data-testid="transcript-app"
+		>
+			{name}
+		</Link>
 	);
 }
 
