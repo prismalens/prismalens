@@ -19,7 +19,12 @@ export * from "./run/investigate.js";
 export * from "./run/limits-read.js";
 export * from "./run/local-default.js";
 export * from "./run/name-thread.js";
-export { commandOf, type OutgoingMessage, withSender } from "./run/origin.js";
+export {
+	appWords,
+	commandOf,
+	type OutgoingMessage,
+	withSender,
+} from "./run/origin.js";
 export * from "./run/permission.js";
 export * from "./run/prompt.js";
 export * from "./run/provider-failure.js";

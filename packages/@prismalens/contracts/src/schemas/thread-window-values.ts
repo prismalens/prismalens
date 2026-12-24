@@ -7,7 +7,7 @@ import type { FailureMode } from "./provider-failure.js";
 import { failureLine } from "./provider-failure-values.js";
 import { withoutStartedByLine } from "./thread-tree-values.js";
 import type { IndexAuthor, IndexEntry, RailMark } from "./thread-window.js";
-import { authorOf, deliveryEnvelope, partsOf } from "./transcript-fold.js";
+import { authorOf, outcomeOf, partsOf } from "./transcript-fold.js";
 
 /** Each turn's summary supersedes its previous status. A call proves a connection before the summary arrives. */
 export function toolConnectionOf(event: CanonicalEvent) {
@@ -183,7 +183,14 @@ export function indexEntryOf(e: CanonicalEvent): IndexEntry | null {
 				const author = authorOf(e);
 				// A delivery is read before the preview cuts it: no envelope reaches the rail.
 				const parts = partsOf(e);
-				const text = parts.map((p) => p.text).join(" ");
+				const text = parts
+					.filter((p) => author !== "you" || p.origin.kind === "person")
+					.map((p) =>
+						author === "system" && p.origin.kind === "app"
+							? `${p.origin.name ?? "A connected app"}: ${p.text}`
+							: p.text,
+					)
+					.join(" ");
 				if (author === "thread" || author === "app")
 					return [
 						key,
@@ -196,12 +203,11 @@ export function indexEntryOf(e: CanonicalEvent): IndexEntry | null {
 						null,
 					];
 				if (author === "system") {
-					const env = deliveryEnvelope(text);
-					const said = env?.from === "outcome" ? env.title : text;
+					const said = outcomeOf(e)?.title ?? text;
 					return [key, "system", null, preview(said), e.ts, null];
 				}
+				return [key, "you", null, preview(text), e.ts, null];
 			}
-			return [key, "you", null, preview(e.text), e.ts, null];
 		case "agent_step": {
 			if (e.path.length > 0 || !e.text.trim()) return null;
 			return [key, "agent", null, preview(e.text), e.ts, null];

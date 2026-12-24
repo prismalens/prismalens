@@ -18,7 +18,11 @@ import {
 	rowKey,
 	type ThreadCitations,
 } from "@prismalens/contracts";
-import { fenceUntrusted, sanitizeUntrustedBlock } from "@prismalens/engine";
+import {
+	appWords,
+	fenceUntrusted,
+	sanitizeUntrustedBlock,
+} from "@prismalens/engine";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import { threadLink } from "../thread-tree/tree-text.js";
 import type {
@@ -61,7 +65,6 @@ const OP = '"kind":"operator_message"';
 const ASKED = {
 	you: "User asked",
 	thread: "Another thread said",
-	app: "A connected app said",
 	system: "PrismaLens said",
 } as const;
 
@@ -387,10 +390,15 @@ export class Citations {
 			const mark =
 				rowKey(r.branchId, r.seq) === key ? " (the cited message)" : "";
 			if (e.kind === "operator_message" && e.text.trim())
-				for (const p of partsOf(e))
+				for (const p of partsOf(e)) {
+					const author = authorOf(p);
+					const words = reply(p.text.trim(), mark);
 					lines.push(
-						`${ASKED[authorOf(p)]}${mark}:\n${reply(p.text.trim(), mark)}`,
+						author === "app"
+							? `App message${mark}:\n${appWords(p.origin, words)}`
+							: `${ASKED[author]}${mark}:\n${words}`,
 					);
+				}
 			if (e.kind !== "agent_step") continue;
 			if (e.text.trim())
 				lines.push(`Agent said${mark}:\n${reply(e.text.trim(), mark)}`);

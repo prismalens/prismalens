@@ -15,7 +15,7 @@ export interface OutgoingMessage {
 }
 
 /** A name on one line and without brackets, so it can't close the header or add a line to it. */
-const plain = (name: string) =>
+export const plain = (name: string) =>
 	name.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim();
 
 function senderOf(origin: MessageOrigin): string {
@@ -52,6 +52,14 @@ function headed(origin: MessageOrigin, text: string): string {
 				: `[From ${senderOf(origin)}, not the user]`;
 	return `${header}\n${text}`;
 }
+
+/** `text` with every line marked as quoted, so none of them reads as a heading. */
+export const quoted = (text: string) =>
+	`> ${text.replace(/\r\n?|\n/g, "\n> ")}`;
+
+/** An app's message as a note or a transcript holds it: who sent it, then its words, quoted. */
+export const appWords = (origin: MessageOrigin, text: string) =>
+	headed(origin, quoted(text));
 
 /** A file's mark in a prompt's text: it takes no place in the parts the text was joined from. */
 const MARK = /^\ue001[0-9a-f-]{36}\ue002/i;

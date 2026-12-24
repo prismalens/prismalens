@@ -21,13 +21,13 @@ import {
 	ACCESS_LEVEL_LABEL,
 	askTime,
 	authorOf,
-	deliveryEnvelope,
 	type FileVerb,
 	fileVerb,
 	HARNESS_DATA_NOTE,
 	INTERRUPT_CAUSES,
 	interruptedAt,
 	isPlServerName,
+	outcomeOf,
 	plToolName,
 	splitReportDraft,
 	stopReasonOf,
@@ -1353,9 +1353,8 @@ export function deriveTranscript(
 						awaiting = { messageId: event.messageId, text: fromThread?.text };
 					break;
 				}
-				const env =
-					authorOf(event) === "system" ? deliveryEnvelope(event.text) : null;
-				if (env?.from === "outcome") {
+				const env = outcomeOf(event);
+				if (env) {
 					closeGroup();
 					items.push({
 						kind: "outcome",
