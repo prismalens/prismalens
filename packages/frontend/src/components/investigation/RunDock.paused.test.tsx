@@ -27,12 +27,23 @@ const paused = (
 	cause,
 	since: "2026-11-12T10:00:00.000Z",
 });
-const dock = (held: HeldLine | null, rows: WaitingMessage[] = queued) => (
+const dock = (
+	held: HeldLine | null,
+	rows: WaitingMessage[] = queued,
+	viewOnly = false,
+) => (
 	<>
 		<button type="button" data-testid="elsewhere">
 			elsewhere
 		</button>
-		<RunDock asks={[]} queued={rows} held={held} runId="r1" agent="Claude" />
+		<RunDock
+			asks={[]}
+			queued={rows}
+			held={held}
+			runId="r1"
+			agent="Claude"
+			viewOnly={viewOnly}
+		/>
 	</>
 );
 const q = (id: string) =>
@@ -101,6 +112,31 @@ describe("the heading over messages a pause holds", () => {
 		await renderWithApp(dock(held));
 		expect(q("dock-paused-why")?.textContent).toBe(words);
 	});
+
+	it.each<[string, HeldLine | null]>([
+		["paused", { paused: paused() }],
+		["running", null],
+	])(
+		"offers a view-only device no way to send, edit or withdraw while %s",
+		async (_name, held) => {
+			const rows = [{ ...queued[0], canSendNow: true } as WaitingMessage];
+			const actions = () =>
+				Array.from(document.querySelectorAll('[data-testid^="queued-"]')).map(
+					(b) => b.getAttribute("aria-label"),
+				);
+			const app = await renderWithApp(dock(held, rows));
+			expect(actions()).toEqual(["Send now", "Edit", "Withdraw"]);
+			await app.rerender(dock(held, rows, true));
+			expect(actions()).toEqual([]);
+			expect(q("composer-queued")?.textContent).toBe("Check the logs");
+			await act(async () =>
+				q("composer-queued")?.dispatchEvent(
+					new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+				),
+			);
+			expect(document.querySelector('[role="menu"]')).toBeNull();
+		},
+	);
 
 	it("offers Resume only when it can lift the pause", async () => {
 		const onResume = vi.fn();

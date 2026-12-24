@@ -179,7 +179,8 @@ export function messageCtx(
 	};
 }
 
-type QueuedState = "claimable" | "pending" | "notYours" | "waitsTurn";
+type QueuedState =
+	"claimable" | "pending" | "notYours" | "waitsTurn" | "viewOnly";
 
 /** A queued message: editable and withdrawable once the API has given it an id. */
 export interface QueuedCtx {
@@ -199,6 +200,7 @@ export const queuedEdit = defineAction({
 	id: "queued.edit",
 	label: "Edit",
 	icon: Pencil,
+	when: (f) => !f.is?.viewOnly,
 	// An edit would keep the sender's name over the person's words.
 	disabled: (f) => (f.is?.notYours ? "You didn't write this" : queuedWait(f)),
 	run: (c) => c.edit(),
@@ -209,6 +211,7 @@ export const queuedWithdraw = defineAction({
 	label: "Withdraw",
 	icon: Undo2,
 	destructive: true,
+	when: (f) => !f.is?.viewOnly,
 	disabled: queuedWait,
 	run: (c) => c.withdraw(),
 });
@@ -218,7 +221,7 @@ export const queuedSendNow = defineAction({
 	id: "queued.sendNow",
 	label: "Send now",
 	icon: CornerDownRight,
-	when: (f) => !!f.is?.waitsTurn,
+	when: (f) => !!f.is?.waitsTurn && !f.is.viewOnly,
 	disabled: queuedWait,
 	run: (c) => c.sendNow(),
 });

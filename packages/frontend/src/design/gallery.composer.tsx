@@ -1064,6 +1064,7 @@ export const composerGallery: GallerySection[] = [
 								runId={THREAD}
 								agent="Codex"
 								held={held}
+								viewOnly={id === "paused-view-only"}
 								queued={PAUSED_LINE}
 							/>
 						</Box>

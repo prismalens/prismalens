@@ -11,9 +11,7 @@ import { Surface } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
 import { Kbd } from "@/components/shell/RowAsk";
 import { Button } from "@/components/ui/button";
-import { ToastAction } from "@/components/ui/toast";
 import { useAskKeys } from "@/hooks/use-ask-keys";
-import { toast } from "@/hooks/use-toast";
 import {
 	useAnswerAsk,
 	useEditQueuedMessage,
@@ -21,6 +19,7 @@ import {
 	useSendQueuedNow,
 	useWithdrawQueuedMessage,
 } from "@/lib/api/hooks/use-investigations-orpc";
+import { confirmed, failed } from "@/lib/feedback";
 import { formatClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import type { WaitingMessage } from "@/lib/investigation-events";
@@ -67,7 +66,10 @@ export function RunDock({
 	onStep,
 	always = false,
 	accessLevel,
+	viewOnly = false,
 }: {
+	/** This device may watch and answer, not send: the waiting messages carry no buttons. */
+	viewOnly?: boolean;
 	/** Set while nothing in `queued` may go. */
 	held?: HeldLine | null;
 	/** A schedule's run: its asks offer Always allow (#1020). */
@@ -104,7 +106,12 @@ export function RunDock({
 				/>
 			)}
 			{queued.length > 0 && (
-				<QueuedList queued={queued} held={held} runId={runId} />
+				<QueuedList
+					queued={queued}
+					held={held}
+					runId={runId}
+					viewOnly={viewOnly}
+				/>
 			)}
 		</>
 	);
@@ -167,8 +174,10 @@ function QueuedList({
 	queued,
 	held,
 	runId,
+	viewOnly,
 }: {
 	held: HeldLine | null;
+	viewOnly: boolean;
 	queued: readonly WaitingMessage[];
 	runId?: string;
 }) {
@@ -178,27 +187,24 @@ function QueuedList({
 		restore.mutateAsync({ id, messageId }).then(
 			() => setGone((g) => new Set([...g].filter((k) => k !== messageId))),
 			(e: unknown) =>
-				toast({
-					title: "Not undone",
-					description: getErrorMessage(e),
-					variant: "destructive",
+				failed({
+					key: `withdraw:${messageId}`,
+					what: "Not undone",
+					why: getErrorMessage(e),
 				}),
 		);
 	// On the hook, not the click: withdrawing the last message takes this list off the page.
 	const withdraw = useWithdrawQueuedMessage(({ undoMs }, { id, messageId }) => {
 		if (!undoMs) return;
-		toast({
-			title: "Message withdrawn",
+		confirmed({
+			key: `withdraw:${messageId}`,
+			what: "Message withdrawn",
 			duration: undoMs,
-			action: (
-				<ToastAction
-					altText="Undo: put the message back"
-					data-testid="queued-undo"
-					onClick={() => void putBack(id, messageId)}
-				>
-					Undo
-				</ToastAction>
-			),
+			action: {
+				label: "Undo",
+				onClick: () => void putBack(id, messageId),
+				testId: "queued-undo",
+			},
 		});
 	});
 	const sendNow = useSendQueuedNow();
@@ -269,6 +275,7 @@ function QueuedList({
 								withdraw.isPending || edit.isPending || sendNow.isPending,
 							notYours: !!m.app,
 							waitsTurn: !!m.canSendNow,
+							viewOnly,
 						},
 						{
 							edit: () => setEditing({ key: m.key, text }),
@@ -288,66 +295,68 @@ function QueuedList({
 								sendNow.mutate({ id: runId, messageId }, { onError: fail }),
 						},
 					);
-					return (
-						<Surface key={m.key} id="message.queued" ctx={ctx}>
-							<li
-								className="flex min-h-7 min-w-0 items-center gap-2 text-meta"
-								data-testid="composer-queued"
-							>
-								<Mark
-									id="delivery"
-									state={m.nowBy ? "steered" : "queued"}
-									word={[
-										`Queued ${n + 1} of ${shown.length}`,
-										...(m.nowBy ? [`sent now by ${m.nowBy}`] : []),
-										m.why ?? "waits for the agent's next pause",
-									].join(": ")}
-								/>
-								<span
-									dir="auto"
-									className="min-w-0 flex-1 truncate text-text-2"
+					const row = (
+						<li
+							key={m.key}
+							className="flex min-h-7 min-w-0 items-center gap-2 text-meta"
+							data-testid="composer-queued"
+						>
+							<Mark
+								id="delivery"
+								state={m.nowBy ? "steered" : "queued"}
+								word={[
+									`Queued ${n + 1} of ${shown.length}`,
+									...(m.nowBy ? [`sent now by ${m.nowBy}`] : []),
+									m.why ?? "waits for the agent's next pause",
+								].join(": ")}
+							/>
+							<span dir="auto" className="min-w-0 flex-1 truncate text-text-2">
+								{m.from && <span className="text-text-3">{m.from}: </span>}
+								{text}
+							</span>
+							{m.attachments.length > 0 && (
+								<Hint
+									label={
+										m.attachments.length === 1
+											? "1 file"
+											: `${m.attachments.length} files`
+									}
 								>
-									{m.from && <span className="text-text-3">{m.from}: </span>}
-									{text}
-								</span>
-								{m.attachments.length > 0 && (
-									<Hint
-										label={
-											m.attachments.length === 1
-												? "1 file"
-												: `${m.attachments.length} files`
-										}
-									>
-										<span className="inline-flex shrink-0 items-center gap-1 text-text-3 tabular-nums">
-											<FileText className="size-3" aria-hidden />
-											{m.attachments.length}
-										</span>
-									</Hint>
-								)}
-								{runId &&
-									surfaceEntries("message.queued", "more", ctx).map((e) =>
-										"separator" in e ? null : (
-											// Still hoverable and focusable when off, so it can say why.
-											<Hint
-												key={e.id}
-												label={e.why ? `${e.label}: ${e.why}` : e.label}
+									<span className="inline-flex shrink-0 items-center gap-1 text-text-3 tabular-nums">
+										<FileText className="size-3" aria-hidden />
+										{m.attachments.length}
+									</span>
+								</Hint>
+							)}
+							{runId &&
+								surfaceEntries("message.queued", "more", ctx).map((e) =>
+									"separator" in e ? null : (
+										// Still hoverable and focusable when off, so it can say why.
+										<Hint
+											key={e.id}
+											label={e.why ? `${e.label}: ${e.why}` : e.label}
+										>
+											<button
+												type="button"
+												aria-label={e.label}
+												aria-disabled={!!e.disabled || undefined}
+												className={QUEUED_BTN}
+												data-testid={`queued-${e.id}`}
+												onClick={e.onSelect}
 											>
-												<button
-													type="button"
-													aria-label={e.label}
-													aria-disabled={!!e.disabled || undefined}
-													className={QUEUED_BTN}
-													data-testid={`queued-${e.id}`}
-													onClick={e.onSelect}
-												>
-													{e.icon && (
-														<e.icon className="size-3.5" aria-hidden />
-													)}
-												</button>
-											</Hint>
-										),
-									)}
-							</li>
+												{e.icon && <e.icon className="size-3.5" aria-hidden />}
+											</button>
+										</Hint>
+									),
+								)}
+						</li>
+					);
+					// Without a button to offer, its right-click menu would open empty.
+					return viewOnly ? (
+						row
+					) : (
+						<Surface key={m.key} id="message.queued" ctx={ctx}>
+							{row}
 						</Surface>
 					);
 				})}

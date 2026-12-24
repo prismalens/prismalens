@@ -1939,6 +1939,7 @@ export function ThreadPage({ id }: { id: string }) {
 				asks={runAsks}
 				queued={run.queued}
 				held={held}
+				viewOnly={!operates}
 				runId={inv.id}
 				agent={agentLabel}
 				cwd={workspace?.cwd}
