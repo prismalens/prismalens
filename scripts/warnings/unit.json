@@ -167,7 +167,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[InvestigationProcessor\\] (Follow-up failed: |Skipped (folder|URL) \\S+: no snapshot in this test|Could not release the checkout lease of run|No handoff transcript in the folder: |No comparison recorded for \\S+: )",
+			"match": "^pino: \\[InvestigationProcessor\\] (Follow-up failed: |Skipped (folder|URL) \\S+: no snapshot in this test|Could not release the checkout lease of run|Could not record the thread's branches$|No handoff transcript in the folder: |No comparison recorded for \\S+: )",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},

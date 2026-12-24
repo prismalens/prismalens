@@ -115,11 +115,9 @@ describe("recordBranches", () => {
 		expect((await read(id)).updatedAt).toEqual(OLD);
 	});
 
-	it("writes nothing when the workspace was replaced between its read and its write", async () => {
-		const a = repoAt("a", checkout("a", "pl/walk5-notes"));
-		const { id } = await thread(workspaceOf(a));
-		const replacement = workspaceOf(repoAt("next", join(root, "next")));
-		let replaced = 0;
+	/** The real database, with `write` run once between the first read of the row and what follows it. */
+	function writingAfterFirstRead(write: () => Promise<unknown>) {
+		let written = false;
 		const investigation = new Proxy(prisma.investigation, {
 			get(target, key) {
 				const real = Reflect.get(target, key);
@@ -127,26 +125,52 @@ describe("recordBranches", () => {
 				if (!String(key).startsWith("find")) return real.bind(target);
 				return async (args: unknown) => {
 					const row = await real.call(target, args);
-					if (!replaced++)
-						await prisma.investigation.update({
-							where: { id },
-							data: { workspace: JSON.stringify(replacement), updatedAt: OLD },
-						});
+					if (!written) {
+						written = true;
+						await write();
+					}
 					return row;
 				};
 			},
 		});
-		const db = new Proxy(prisma, {
+		return new Proxy(prisma, {
 			get(target, key) {
 				if (key === "investigation") return investigation;
 				const real = Reflect.get(target, key);
 				return typeof real === "function" ? real.bind(target) : real;
 			},
 		});
+	}
+	const NEWER = new Date("2026-10-02T00:00:00Z");
+
+	it("writes nothing when the workspace was replaced between its read and its write", async () => {
+		const { id } = await thread(workspaceOf(repoAt("a", checkout("a", "pl/walk5-notes"))));
+		const replacement = JSON.stringify(workspaceOf(repoAt("next", join(root, "next"))));
+		let installed: unknown;
+		const db = writingAfterFirstRead(async () => {
+			installed = await prisma.investigation.update({
+				where: { id },
+				data: { workspace: replacement, updatedAt: NEWER },
+			});
+		});
 
 		await recordBranches(db, id);
 
-		expect(replaced).toBeGreaterThan(0);
-		expect(await stored(id)).toEqual(replacement);
+		expect(await read(id)).toEqual(installed);
+		expect((await read(id)).workspace).toBe(replacement);
+	});
+
+	it("stores the branch and keeps the newer status and time when the thread moved on between its read and its write", async () => {
+		const a = repoAt("a", checkout("a", "pl/walk5-notes"));
+		const { id } = await thread(workspaceOf(a));
+		const db = writingAfterFirstRead(() =>
+			prisma.investigation.update({ where: { id }, data: { status: "failed", updatedAt: NEWER } }),
+		);
+
+		await recordBranches(db, id);
+
+		const after = await read(id);
+		expect(JSON.parse(after.workspace as string)).toEqual(workspaceOf({ ...a, lastBranch: "pl/walk5-notes" } as never));
+		expect({ status: after.status, updatedAt: after.updatedAt }).toEqual({ status: "failed", updatedAt: NEWER });
 	});
 });

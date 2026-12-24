@@ -345,7 +345,7 @@ export class ThreadContextService {
 				const tip: Awaited<ReturnType<typeof worktreeTip>> = tips[i] ?? {};
 				return {
 					name: r.name,
-					branch: tip.detached ? null : (branches[i] ?? null),
+					branch: branches[i] ?? null,
 					gitHost: hosts[i],
 					gitRepo:
 						hosts[i] === "github" ||
