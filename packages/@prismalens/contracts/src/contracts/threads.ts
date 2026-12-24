@@ -169,6 +169,7 @@ export const threadsContract = {
 				"Count the threads a stop, settle, archive or delete would touch",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(CountThreadBatchSchema)
 		.output(ThreadBatchCountSchema),
 
@@ -180,6 +181,7 @@ export const threadsContract = {
 			summary: "Stop, settle, archive or delete the threads a count fixed",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ThreadBatchIdSchema)
 		.output(ThreadBatchResultSchema),
 
@@ -191,6 +193,7 @@ export const threadsContract = {
 			summary: "Undo a settle, archive or delete within its window",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ThreadBatchIdSchema)
 		.output(UndoThreadBatchResultSchema),
 
