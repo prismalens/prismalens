@@ -395,6 +395,14 @@ describe("a follow-up PrismaLens was quit during", () => {
 		const events = (await stored(cut.id)).slice(cut.before);
 		expect(timesPrompted(text, cut.prompted)).toBe(1);
 		expect(personSaid(events, text).map(asRow).at(-1)).toEqual(DELIVERED);
+		// The transcript's test replays this sequence: a quit leaves no error between the two rows.
+		const rows = personSaid(events, text);
+		const between = events
+			.slice(events.indexOf(rows[0] as Message) + 1, events.indexOf(rows.at(-1) as Message))
+			.map((e) => e.kind);
+		expect(rows.map((m) => m.delivered)).toEqual([false, true]);
+		expect(between).toContain("run_interrupted");
+		expect(between).not.toContain("error");
 	});
 
 	it("keeps one row, delivered, before and after the restart, quit after the prompt went out", async () => {
