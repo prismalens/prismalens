@@ -5,6 +5,7 @@ import { Injectable } from "@nestjs/common";
 import type { AccessLevel } from "@prismalens/config/harness";
 import {
 	AccessLevelSchema,
+	type CanonicalEvent,
 	failureLine,
 	HOST_STOP_WORDS,
 	PrChecksSchema,
@@ -68,6 +69,14 @@ export interface ThreadFact {
 	since: Date | null;
 	why: string | null;
 	settled: boolean;
+	/** Working with no sign of life for longer than what it does explains. */
+	quiet: boolean;
+}
+
+/** A tool call the turn under way still waits on. */
+interface OpenStep {
+	name: string;
+	at: Date;
 }
 
 /** Hidden from every list: side questions, and the threads of a project the user removed. */
@@ -83,12 +92,16 @@ const ENDED: ReadonlySet<ThreadStatus> = new Set(["done", "failed", "stopped"]);
 export const hasEnded = (f: ThreadFact) => ENDED.has(f.info.status);
 /** Working as it should: nothing to tell anyone. */
 export const isPlainWork = (f: ThreadFact) =>
-	f.info.status === "working" && !f.info.quietSince;
+	f.info.status === "working" && !f.quiet;
 
 /** Ids one query names: SQLite takes 999 values in all, and a caller's own scope needs some. */
 const IDS_AT_ONCE = 300;
 const TITLE_CHARS = 80;
 const WHY_CHARS = 160;
+/** A long build or test run records nothing until it ends, so an open step counts as quiet only after this. */
+export const LONG_STEP_MS = 30 * 60_000;
+/** Records of a turn looked through for its open step. */
+const STEP_LOOKBACK = 200;
 /** What a turn that was cut leaves unknown; said wherever its status is. */
 export const CUT_WORDS =
 	"its turn was cut, and what it was last told may already have been acted on";
@@ -139,6 +152,7 @@ function whyOf(
 	row: ThreadRow,
 	info: ThreadStatusInfo,
 	now: Date,
+	step: OpenStep | undefined,
 ): string | null {
 	switch (info.status) {
 		case "approval":
@@ -180,6 +194,8 @@ function whyOf(
 			return null;
 		}
 		case "working": {
+			if (step)
+				return `a step has run for ${ago(now.getTime() - step.at.getTime())}: ${cut(sanitizeUntrustedLine(step.name), WHY_CHARS)}`;
 			if (info.quietSince)
 				return `no sign from its agent for ${ago(now.getTime() - Date.parse(info.quietSince))}`;
 			return row.status === "pending" ? "not started yet" : null;
@@ -303,16 +319,54 @@ export class ThreadFacts {
 		const askedAt = new Map(asked.map((a) => [a.threadId, a.openedAt]));
 		const ran = new Map(jobs.map((j) => [j.investigationId, j]));
 		const settled = await this.threads.settledOf(active, statuses, now);
-		return rows.map((row) => {
-			const info = statuses.get(row.id) ?? { status: "done" as const };
-			return {
-				row,
-				info,
-				since: sinceOf(row, info, askedAt.get(row.id), ran.get(row.id)),
-				why: whyOf(row, info, now),
-				settled: settled.has(row.id),
-			};
-		});
+		return Promise.all(
+			rows.map(async (row) => {
+				const info = statuses.get(row.id) ?? { status: "done" as const };
+				const step = info.quietSince ? await this.openStep(row.id) : undefined;
+				const quietAt = info.quietSince
+					? new Date(
+							Date.parse(info.quietSince) +
+								(step ? LONG_STEP_MS : STALL_AFTER_MS),
+						)
+					: null;
+				const quiet = !!quietAt && quietAt <= now;
+				return {
+					row,
+					info,
+					since: quiet
+						? quietAt
+						: sinceOf(row, info, askedAt.get(row.id), ran.get(row.id)),
+					why: whyOf(row, info, now, step),
+					settled: settled.has(row.id),
+					quiet,
+				};
+			}),
+		);
+	}
+
+	/** The longest-running call of this thread's turn that has no result yet. */
+	private async openStep(threadId: string): Promise<OpenStep | undefined> {
+		const rows = await this.prisma.$queryRaw<{ event: string }[]>`
+			SELECT event FROM thread_events
+			WHERE threadId = ${threadId} AND foldedBy IS NULL
+				AND json_extract(event, '$.kind') IN ('agent_step', 'tool_result', 'turn_input')
+			ORDER BY ordinal DESC LIMIT ${STEP_LOOKBACK}`;
+		const ended = new Set<string>();
+		const open = new Map<string, OpenStep>();
+		for (const { event } of rows) {
+			const e = safeParseJsonObject(event) as CanonicalEvent | null;
+			if (e?.kind === "turn_input") break;
+			if (e?.kind === "tool_result") ended.add(e.result.toolCallId);
+			if (e?.kind !== "agent_step") continue;
+			for (const c of e.toolCalls)
+				if (!ended.has(c.toolCallId))
+					// Read newest first: the newest record names the call, the oldest dates it.
+					open.set(c.toolCallId, {
+						name: open.get(c.toolCallId)?.name ?? c.name,
+						at: new Date(e.ts),
+					});
+		}
+		return [...open.values()].sort((a, b) => +a.at - +b.at)[0];
 	}
 
 	/** Those of `ids` that the caller may still know of and `where` allows. */
@@ -428,8 +482,6 @@ function sinceOf(
 	if (info.status === "approval" || info.status === "question")
 		return askedAt ?? row.awaitingApprovalAt ?? activityOf(row);
 	if (info.status === "working") {
-		if (info.quietSince)
-			return new Date(Date.parse(info.quietSince) + STALL_AFTER_MS);
 		return job?.claimedAt ?? row.startedAt ?? row.createdAt;
 	}
 	// A stopped follow-up puts back the end of the turn before it, so the job says when this one ended.

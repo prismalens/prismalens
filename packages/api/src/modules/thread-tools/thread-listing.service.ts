@@ -7,6 +7,7 @@ import type { Prisma } from "@prismalens/database";
 import { sanitizeUntrustedLine } from "@prismalens/engine";
 import { fail, type ToolOutcome } from "@prismalens/integrations/harness";
 import * as clock from "../../core/clock.js";
+import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { ThreadSearchService } from "../investigations/thread-window/thread-search.service.js";
 import { NOT_AGENT_STARTED } from "../thread-tree/tree-text.js";
 import type { ThreadCaller } from "./caller.js";
@@ -36,6 +37,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 @Injectable()
 export class ThreadListing {
 	constructor(
+		private readonly prisma: PrismaService,
 		private readonly facts: ThreadFacts,
 		private readonly search: ThreadSearchService,
 	) {}
@@ -92,6 +94,10 @@ export class ThreadListing {
 				`${hidden} settled left out${input.query ? " and not searched" : ""}; \`settled: true\` shows them.`,
 			);
 		if (!found.ids.length) {
+			if (await this.noProject(caller))
+				notes.push(
+					"This thread has no project, so it finds only threads it started or exchanged messages with.",
+				);
 			const off = await caller.check("read", null);
 			return off ?? said(["No threads match.", ...notes].join("\n"));
 		}
@@ -137,6 +143,13 @@ export class ThreadListing {
 				...notes,
 			].join("\n"),
 		);
+	}
+
+	/** A run without a project reaches almost nothing, which an empty list alone doesn't say. */
+	private async noProject(caller: ThreadCaller): Promise<boolean> {
+		if (caller.audience !== "inside") return false;
+		const where = await caller.projects();
+		return (await this.prisma.repository.count({ where })) === 0;
 	}
 
 	private async scope(

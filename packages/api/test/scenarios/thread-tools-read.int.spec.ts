@@ -334,6 +334,23 @@ describe("pl_thread_read: messages, activity and pending", () => {
 		]);
 	});
 
+	it("Given a call recorded again as its input arrived, Then activity names it once with all of its input, read back or from a cursor", async () => {
+		const done = await inShared("Streaming chat");
+		const call = (seq: number, name: string, args: Record<string, unknown>) => ({ seq, text: "", toolCalls: [{ toolCallId: "t1", name, args }] });
+		await steps(done, [
+			{ seq: 1, text: "Listing." },
+			call(2, "Terminal", {}),
+			call(3, "ls", { command: "ls" }),
+			call(4, "ls", { command: "ls", timeout: 5 }),
+		]);
+		const at = "2026-12-01T10:00Z";
+		const ran = `${at} ran ls {"command":"ls","timeout":5}`;
+		const back = bodyOf((await read(done, { view: "activity" })).text).split("\n");
+		expect(back.slice(0, 3)).toEqual([`${at} said: Listing.`, ran, ""]);
+		const on = bodyOf((await read(done, { view: "activity", after: "0.1" })).text).split("\n");
+		expect(on.slice(0, 2)).toEqual([ran, ""]);
+	});
+
 	it("Given an open question and messages not taken yet, Then pending gives both and the link the user answers at", async () => {
 		const asking = await inShared("Asking chat");
 		const db = await pl.prisma();
@@ -459,6 +476,16 @@ describe("pl_thread_list", () => {
 		expect(out.isError).toBe(false);
 		expect(out.text.split("\n")[0]).toBe("No threads match.");
 		expect(out.text).not.toContain("set `");
+	});
+
+	it("Given a thread with no project and nothing it may see, Then the empty list says why", async () => {
+		const alone = await thread("No project", { status: "running" });
+		const out = await call(alone, "pl_thread_list", {});
+		expect(out.text.split("\n")).toEqual([
+			"No threads match.",
+			"This thread has no project, so it finds only threads it started or exchanged messages with.",
+		]);
+		expect((await call(reader, "pl_thread_list", { query: "zzz-no-such-words" })).text).not.toContain("no project");
 	});
 
 	it("Given more threads than one listing looks at, Then it says only the newest were looked at", async () => {

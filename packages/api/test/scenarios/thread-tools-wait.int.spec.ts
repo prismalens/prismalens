@@ -20,7 +20,7 @@ import { short, threadKit } from "./support/thread-kit.js";
 vi.setConfig({ testTimeout: 15_000 }); // a booted app with real SQLite; 3x the slowest, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
-const { project, thread, set, call } = threadKit(pl);
+const { events, project, thread, set, call } = threadKit(pl);
 const DAY = 24 * 60 * 60_000;
 
 let shared: string;
@@ -93,7 +93,7 @@ describe("A thread waits", () => {
 		const lines = told?.split("\n");
 		expect(lines?.[0]).toBe("[PrismaLens] A thread you wait for changed:");
 		expect(lines?.[1]).toMatch(new RegExp(`^- ${short(a)} "Alpha" · done since .* · /threads/${a}$`));
-		expect(lines?.[2]).toBe("That ends the wait for it; 1 more is still waited for. Read one with pl_thread_read.");
+		expect(lines?.[2]).toBe("You still wait for 1 thread; the next change comes as a message too. Read one with pl_thread_read.");
 		expect(await waits(me)).toEqual([b]);
 	});
 
@@ -111,6 +111,79 @@ describe("A thread waits", () => {
 		await tick();
 		expect(toWaiter(me)).toHaveLength(1);
 		expect(toWaiter(me)[0]).toContain(`${short(other)} "Other" · ${status} since `);
+	});
+
+	it("Given a thread that asked the user, Then the waiter is told once and still waits, and hears when it ends", async () => {
+		const me = await running("Waiter");
+		const other = await running("Other");
+		await call(me, "pl_thread_wait", { threads: [other] });
+		await set(other, { awaitingApprovalAt: new Date() });
+		await tick();
+		expect(toWaiter(me)).toHaveLength(1);
+		expect(toWaiter(me)[0]).toContain("\nYou still wait for 1 thread; the next change comes as a message too. Read one");
+		await set(other, { title: "Other, renamed" });
+		await tick();
+		expect(toWaiter(me)).toHaveLength(1);
+
+		await end(other);
+		await set(other, { awaitingApprovalAt: null });
+		await tick();
+		expect(toWaiter(me)).toHaveLength(2);
+		expect(toWaiter(me)[1]).toContain(`${short(other)} "Other, renamed" · done since `);
+		expect(toWaiter(me)[1]).toContain("\nYou wait for no thread any more. Read one");
+		expect(await waits(me)).toEqual([]);
+	});
+
+	describe("Given a thread with no record for a while", () => {
+		const MIN = 60_000;
+		const begun = { kind: "turn_input", inputId: "i1", attempt: 1, chars: 4, partKinds: ["text"] };
+		const step = (minutes: number, calls: object[]) => ({
+			kind: "agent_step",
+			text: "",
+			ts: new Date(Date.now() - minutes * MIN).toISOString(),
+			toolCalls: calls,
+		});
+		const suite = { toolCallId: "t1", name: "pnpm test", args: { command: "pnpm test" } };
+		const quick = { toolCallId: "t2", name: "ls", args: {} };
+		const result = (toolCallId: string) => ({ kind: "tool_result", result: { toolCallId, name: "x", ok: true } });
+		/** Waited for since an hour ago, as if the wait began before all of this. */
+		async function waitedFor(minutes: number, record: object[]) {
+			const me = await running("Waiter");
+			const other = await running("Other", { lastActivityAt: new Date(Date.now() - minutes * MIN) });
+			await events(other, record.map((event, seq) => ({ seq, event })));
+			await (await pl.prisma()).threadWait.create({
+				data: { waiterId: me, targetId: other, createdAt: new Date(Date.now() - 60 * MIN) },
+			});
+			await tick();
+			return { me, other, told: toWaiter(me) };
+		}
+
+		it("whose command still runs, Then it counts as working, and reading it names the command", async () => {
+			const { me, other, told } = await waitedFor(6, [begun, step(6, [suite]), step(6, [quick]), result("t2")]);
+			expect(told).toEqual([]);
+			expect((await call(me, "pl_thread_read", { thread: other })).text).toContain(": a step has run for 6 min: pnpm test · ");
+		});
+
+		it("whose command has run for over 30 minutes, Then the waiter is told once, with the command, and still waits", async () => {
+			const { me, other, told } = await waitedFor(31, [begun, step(31, [suite])]);
+			expect(told).toHaveLength(1);
+			expect(told[0]).toContain(`${short(other)} "Other" · working since `);
+			expect(told[0]).toContain(": a step has run for 31 min: pnpm test · ");
+			await set(other, { title: "Renamed" });
+			await tick();
+			expect(toWaiter(me)).toHaveLength(1);
+			expect(await waits(me)).toEqual([other]);
+		});
+
+		it.each([
+			["whose command has ended", [begun, step(6, [suite]), result("t1")]],
+			["whose open command is of an earlier, cut turn", [begun, step(20, [suite]), { ...begun, attempt: 2 }]],
+		])("%s, Then the waiter is told after 5 minutes that its agent gives no sign", async (_name, record) => {
+			const { me, other, told } = await waitedFor(6, record);
+			expect(told).toHaveLength(1);
+			expect(told[0]).toContain(": no sign from its agent for 6 min · ");
+			expect(await waits(me)).toEqual([other]);
+		});
 	});
 
 	it("Given a thread that asked the user before the wait, Then the answer says so and no message repeats it", async () => {

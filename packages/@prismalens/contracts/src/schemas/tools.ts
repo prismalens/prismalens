@@ -272,7 +272,7 @@ export const PL_TOOL_DEFS = [
 		access: "read",
 		title: "Wait for threads",
 		describe: withRules(
-			"Learn when a thread ends its turn, needs the user, hits a limit, fails or goes quiet. Use it for threads you started too: a thread that finishes sends you nothing by itself. It answers at once with how each thread stands, and PrismaLens sends you one message when one of them changes, also if your turn has ended by then. So end your turn or carry on; do not poll and do not call it again for the same threads. Stopping this thread ends its waits, and so do 7 days.",
+			"Learn when a thread ends its turn, needs the user, hits a limit, fails or goes quiet. Use it for threads you started too: a thread that finishes sends you nothing by itself. It answers at once with how each thread stands, and PrismaLens sends you a message at each of these until the thread has ended, also if your turn has ended by then. So end your turn or carry on; do not poll and do not call it again for the same threads. Stopping this thread ends its waits, and so do 7 days.",
 			"a fixed time or a deploy: use pl_wakeup_schedule.",
 		),
 		outside: {

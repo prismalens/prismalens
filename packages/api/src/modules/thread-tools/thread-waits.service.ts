@@ -54,7 +54,7 @@ interface Told {
 
 /** What a caller is told once: a status, and since when it has held. */
 const printOf = (f: ThreadFact) =>
-	`${f.info.status}${f.info.quietSince ? "|quiet" : ""}|${f.since?.getTime() ?? 0}`;
+	`${f.info.status}${f.quiet ? "|quiet" : ""}|${f.since?.getTime() ?? 0}`;
 
 const count = (n: number, one: string, many = `${one}s`) =>
 	`${n} ${n === 1 ? one : many}`;
@@ -227,14 +227,17 @@ export class ThreadWaits {
 				(id) => `${shortId(id)} can no longer be read by this thread`,
 			),
 		];
-		const still = ids.length - news;
+		// A thread that can go on is told of and still waited for: its end is what the wait is for.
+		const over = [...changed.filter(hasEnded).map((f) => f.row.id), ...gone];
+		const goesOn = changed.filter((f) => !hasEnded(f));
+		const still = ids.length - over.length;
 		const got = await this.io.deliver(
 			waiter,
 			fromSystem(
 				[
 					`[PrismaLens] ${news === 1 ? "A thread you wait for changed" : `${news} threads you wait for changed`}:`,
 					...lines.map((l) => `- ${l}`),
-					`That ends the wait for ${news === 1 ? "it" : "them"}${still ? `; ${still} more ${still === 1 ? "is" : "are"} still waited for` : ""}. Read one with pl_thread_read.`,
+					`${still ? `You still wait for ${count(still, "thread")}; the next change comes as a message too.` : "You wait for no thread any more."} Read one with pl_thread_read.`,
 				].join("\n"),
 			),
 			{ reopen: true },
@@ -246,11 +249,20 @@ export class ThreadWaits {
 			if (tries < REOPEN_TRIES) return false;
 		}
 		this.refused.delete(waiter);
-		const told = [...changed.map((f) => f.row.id), ...gone];
-		await this.prisma.threadWait.deleteMany({
-			where: { waiterId: waiter, targetId: { in: told } },
-		});
-		if (got.state === "delivered") await this.tree?.told(waiter, told);
+		await this.prisma.$transaction([
+			this.prisma.threadWait.deleteMany({
+				where: { waiterId: waiter, targetId: { in: over } },
+			}),
+			// What was told is older than the wait from here on, so it isn't told again.
+			...goesOn.map((f) =>
+				this.prisma.threadWait.updateMany({
+					where: { waiterId: waiter, targetId: f.row.id },
+					data: { createdAt: new Date((f.since as Date).getTime() + 1) },
+				}),
+			),
+		]);
+		if (got.state === "delivered")
+			await this.tree?.told(waiter, [...changed.map((f) => f.row.id), ...gone]);
 		return true;
 	}
 

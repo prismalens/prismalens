@@ -124,8 +124,15 @@ function messageLines(e: CanonicalEvent): string[] {
 	}
 }
 
+/** Each call's newest record: a call is recorded again as more of its input arrives. */
+type Calls = Map<string, number>;
+
 /** What one event did, a line each; a sub-agent's are marked. */
-function activityLines(e: CanonicalEvent): string[] {
+function activityLines(
+	e: CanonicalEvent,
+	ordinal: number,
+	calls: Calls,
+): string[] {
 	const when = `${at(new Date(e.ts))}${e.path.length ? " sub-agent" : ""}`;
 	switch (e.kind) {
 		case "agent_step":
@@ -133,10 +140,12 @@ function activityLines(e: CanonicalEvent): string[] {
 				...(e.text.trim()
 					? [`${when} said: ${cut(sanitizeUntrustedLine(e.text), STEP_CHARS)}`]
 					: []),
-				...e.toolCalls.map(
-					(c) =>
-						`${when} ran ${c.name} ${cut(JSON.stringify(c.args), CALL_CHARS)}`,
-				),
+				...e.toolCalls
+					.filter((c) => calls.get(c.toolCallId) === ordinal)
+					.map(
+						(c) =>
+							`${when} ran ${c.name} ${cut(JSON.stringify(c.args), CALL_CHARS)}`,
+					),
 			];
 		case "tool_result":
 			return e.result.ok
@@ -377,12 +386,25 @@ export class ThreadReading {
 		let first: number | null = null;
 		let last: number | null = null;
 		let more = false;
+		const calls: Calls = new Map();
 		for (let seen = 0; seen < EVENTS_READ; seen += EVENTS_AT_ONCE) {
-			const rows = await this.events(id, view, edge, forward);
-			for (const r of rows) {
-				const event = safeParseJsonObject(r.event) as CanonicalEvent | null;
-				const ordinal = Number(r.ordinal);
-				const got = event ? linesOf(view, event) : [];
+			const rows = (await this.events(id, view, edge, forward)).map((r) => ({
+				ordinal: Number(r.ordinal),
+				event: safeParseJsonObject(r.event) as CanonicalEvent | null,
+			}));
+			for (const { ordinal, event } of rows)
+				if (event?.kind === "agent_step")
+					for (const { toolCallId } of event.toolCalls)
+						calls.set(
+							toolCallId,
+							Math.max(ordinal, calls.get(toolCallId) ?? 0),
+						);
+			for (const { ordinal, event } of rows) {
+				const got = !event
+					? []
+					: view === "messages"
+						? messageLines(event)
+						: activityLines(event, ordinal, calls);
 				const size = got.join("\n").length;
 				if (size > left && lines.length) {
 					more = true;
@@ -503,9 +525,6 @@ export class ThreadReading {
 		);
 	}
 }
-
-const linesOf = (view: "messages" | "activity", e: CanonicalEvent) =>
-	view === "messages" ? messageLines(e) : activityLines(e);
 
 function cursorIn(
 	input: ReadInput,
