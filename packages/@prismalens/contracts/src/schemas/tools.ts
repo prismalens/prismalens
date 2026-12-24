@@ -314,7 +314,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Name this thread",
 		describe: withRules(
-			"Give this thread a short title, 3 to 7 words; past 50 characters it is cut at a word. Name it once you know what it is about; call it again if the subject changes. Plain words only. Once the user renames the thread, their name stays and this returns it with `kept: true`. Use it once you know the subject.",
+			"Give this thread a short title, 3 to 7 words; past 50 characters it is cut at a word. Use it once you know what the thread is about; call it again if the subject changes. Plain words only. A name the user gave stays. The user sees the title on the thread, and it is not one of the changes you report: call this silently, and write nothing about it before the call, after it or in your answer.",
 			"status updates: the title is a name.",
 		),
 	}),

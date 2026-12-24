@@ -2,9 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable, Logger, type OnApplicationShutdown } from "@nestjs/common";
-import { disarmForcedExit, releaseWorkspaceLock } from "@prismalens/config";
+import {
+	disarmForcedExit,
+	releaseWorkspaceLock,
+	restartExitCode,
+} from "@prismalens/config";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { restartExitCode } from "./restart-exit.js";
 
 /**
  * Releases the workspace lock as the last step of an ordinary shutdown

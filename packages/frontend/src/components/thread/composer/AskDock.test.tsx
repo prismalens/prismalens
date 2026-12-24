@@ -709,6 +709,17 @@ describe("Decided for you (#1101)", () => {
 		]);
 	});
 
+	it("leaves out PrismaLens's housekeeping, and keeps what it did for the person", () => {
+		const allowed = (id: string, title: string) =>
+			answer(id, "allowed", "other", title, "2026-11-12T10:05:00.000Z");
+		expect(
+			decidedForYou([
+				allowed("b1", "mcp__prismalens__pl_thread_title"),
+				allowed("b2", "mcp__prismalens__pl_pr_create"),
+			]).map((d) => d.title),
+		).toEqual(["mcp__prismalens__pl_pr_create"]);
+	});
+
 	it("folds to approved and blocked counts, and opens to one row per call", async () => {
 		await act(async () => {
 			root.render(

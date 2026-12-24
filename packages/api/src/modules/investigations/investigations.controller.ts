@@ -188,7 +188,9 @@ export class InvestigationsController {
 					const limit = input.limit;
 					const offset = input.offset;
 					return {
-						data: data.map((i) => this.serializeInvestigationWithRelations(i)),
+						data: await Promise.all(
+							data.map((i) => this.serializeInvestigationWithRelations(i)),
+						),
 						pagination: {
 							total,
 							limit,
@@ -224,7 +226,7 @@ export class InvestigationsController {
 					}
 
 					return {
-						investigation: this.serializeInvestigation(investigation),
+						investigation: await this.serializeInvestigation(investigation),
 						job: jobStatus
 							? {
 									id: jobStatus.id,
@@ -513,7 +515,7 @@ export class InvestigationsController {
 						throw new ORPCError("CONFLICT", {
 							message: "The run is live; message it instead.",
 						});
-					const blocked = followUpBlockedReason(inv);
+					const blocked = await this.blockedReason(inv);
 					if (blocked) throw new ORPCError("CONFLICT", { message: blocked });
 					const plan = await this.dispatchService.planFollowUp(inv, {
 						...(input.harness ? { harness: input.harness } : {}),
@@ -814,7 +816,7 @@ export class InvestigationsController {
 							});
 					}
 					if (TERMINAL_STATUSES.has(investigation.status)) {
-						const reason = followUpBlockedReason(investigation);
+						const reason = await this.blockedReason(investigation);
 						if (reason) throw new ORPCError("CONFLICT", { message: reason });
 						const chosen = await this.followUpSession(investigation, input);
 						const model = await this.askedModel(investigation, input);
@@ -1159,20 +1161,28 @@ export class InvestigationsController {
 				message: `Thread ${id} not found`,
 			});
 		return {
-			...this.serializeInvestigation(now),
+			...(await this.serializeInvestigation(now)),
 			session: await this.sessions.sessionOf(now),
 		};
 	}
 
+	/** A thread that has not started yet has no workspace: its first message makes one. */
+	private async blockedReason(inv: Investigation): Promise<string | null> {
+		const reason = followUpBlockedReason(inv);
+		if (!reason || inv.startedAt || inv.status !== "completed") return reason;
+		// A status set over the API can leave any run looking like this; only the stored job tells them apart.
+		return (await this.dispatchService.holdsThreadJob(inv.id)) ? null : reason;
+	}
+
 	/** Only a finished run can take a follow-up; a live one takes messages (#747). */
-	private resumeState(investigation: Investigation) {
+	private async resumeState(investigation: Investigation) {
 		if (!TERMINAL_STATUSES.has(investigation.status))
 			return {
 				resumable: false,
 				resumeBlockedReason: null,
 				continuable: false,
 			};
-		const reason = followUpBlockedReason(investigation);
+		const reason = await this.blockedReason(investigation);
 		return {
 			resumable: reason === null,
 			resumeBlockedReason: reason,
@@ -1180,7 +1190,7 @@ export class InvestigationsController {
 		};
 	}
 
-	private serializeInvestigation(investigation: Investigation) {
+	private async serializeInvestigation(investigation: Investigation) {
 		return {
 			id: investigation.id,
 			scheduleId: investigation.scheduleId ?? null,
@@ -1219,7 +1229,7 @@ export class InvestigationsController {
 			acpSessionId: investigation.acpSessionId ?? null,
 			sessions: sessionsOf(investigation),
 			workspace: shownWorkspace(this.parseWorkspace(investigation.workspace)),
-			...this.resumeState(investigation),
+			...(await this.resumeState(investigation)),
 			createdAt: investigation.createdAt.toISOString(),
 			updatedAt: investigation.updatedAt.toISOString(),
 		};
@@ -1233,7 +1243,7 @@ export class InvestigationsController {
 				message: `Thread ${id} not found`,
 			});
 		}
-		const base = this.serializeInvestigationWithRelations(investigation);
+		const base = await this.serializeInvestigationWithRelations(investigation);
 		const agentMode = base.agentMode ?? null;
 		return {
 			...base,
@@ -1246,7 +1256,7 @@ export class InvestigationsController {
 		};
 	}
 
-	private serializeInvestigationWithRelations(
+	private async serializeInvestigationWithRelations(
 		investigation: InvestigationWithRelations,
 	) {
 		return this.serializeInvestigation(investigation);

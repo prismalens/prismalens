@@ -85,7 +85,7 @@ function splitCgi(buf: Buffer): { head: string; body: Buffer } | null {
 }
 
 export async function startGitHttpServer(
-	opts: { tls?: boolean } = {},
+	opts: { tls?: boolean; setCookie?: string } = {},
 ): Promise<GitHttpServer> {
 	const tls = opts.tls ?? true;
 	const base = mkdtempSync(join(tmpdir(), "pl-git-http-"));
@@ -115,6 +115,7 @@ export async function startGitHttpServer(
 			query: u.search.replace(/^\?/, ""),
 			rawHeaders: [...req.rawHeaders],
 		});
+		if (opts.setCookie) res.setHeader("Set-Cookie", opts.setCookie);
 		const name = u.pathname.replace(/^\/+/, "").split(".git")[0] ?? "";
 		const mode = modes.get(name) ?? { kind: "anonymous" as const };
 		let remoteUser = "";
