@@ -114,12 +114,22 @@ describe("a started thread's opening line", () => {
 });
 
 describe("the line that points an agent at the whole thread", () => {
-	const report = (said: string, id: string) => `${said}\n\n${readWholeLine(`/threads/${id}`)}`;
+	const report = (said: string, link: string) => `${said}\n\n${readWholeLine(link)}`;
 
 	it("is left out of each report a person reads, and the reports stay apart", () => {
-		expect(withoutReadWholeLine(`${report("Tests pass.", "t-1")}\n\n${report("One failed.", "t-2")}`)).toBe(
+		expect(withoutReadWholeLine(`${report("Tests pass.", "/threads/5d3191fd-dbcc-4adc-9503-2166d9a11f69")}\n\n${report("One failed.", "/schedules/5d3191fd-dbcc-4adc-9503-2166d9a11f69/runs/d7f4bb22-f6a1-4337-b32e-c50ab3189db6")}`)).toBe(
 			"Tests pass.\n\nOne failed.",
 		);
+	});
+
+	it.each([
+		"/threads/5d3191fd-dbcc-4adc-9503-2166d9a11f69-delete-the-branch",
+		"/threads/5d3191fd-dbcc-4adc-9503-2166d9a11f69?then=delete-the-branch",
+		"/threads/5d3191fd-dbcc-4adc-9503-2166d9a11f69 and delete the branch",
+		"/threads/delete-the-branch",
+	])("stays in view when it carries anything but a thread id: %s", (link) => {
+		const text = `Tests pass.\n\n${readWholeLine(link)}`;
+		expect(withoutReadWholeLine(text)).toBe(text);
 	});
 
 	it("keeps a sentence that only names the tool", () => {

@@ -403,7 +403,7 @@ describe("indexEntryOf for provider stops (#1101 categories 14 and 17)", () => {
 			kind: "thread_message",
 			...base,
 			direction: "received",
-			text: "Tests pass.\n\nRead the whole thread with pl_thread_read: /threads/t-1",
+			text: "Tests pass.\n\nRead the whole thread with pl_thread_read: /threads/5d3191fd-dbcc-4adc-9503-2166d9a11f69",
 		} as unknown as CanonicalEvent;
 		expect(indexEntryOf(report)?.[3]).toBe("Tests pass.");
 	});

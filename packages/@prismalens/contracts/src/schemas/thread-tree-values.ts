@@ -34,12 +34,18 @@ export function readWholeLine(link: string): string {
 	return `Read the whole thread with pl_thread_read: ${link}`;
 }
 
-/** A thread's words without that line, once for each report they hold. */
+const ID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+const READ_WHOLE = new RegExp(
+	`\\n\\nRead the whole thread with pl_thread_read: /(?:threads|schedules/${ID}/runs)/${ID}(?=\\n|$)`,
+	"g",
+);
+
+/**
+ * A thread's words without that line, once for each report they hold. Only a thread's bare link
+ * goes with it: anyone can write the line, and a reader sees whatever else it carries.
+ */
 export function withoutReadWholeLine(text: string): string {
-	return text.replace(
-		/\n\nRead the whole thread with pl_thread_read: \/threads\/\S+(?=\n|$)/g,
-		"",
-	);
+	return text.replace(READ_WHOLE, "");
 }
 
 /** A sent message reached a running thread now (steer) or at its next pause, reopened an idle one, or waits for it to run. */
