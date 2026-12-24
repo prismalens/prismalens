@@ -222,6 +222,7 @@ export const PL_TOOL_FACES = {
 	},
 	pl_command_read: {
 		kind: "run",
+		quiet: true,
 		label: { step: "Checked a command" },
 	},
 	pl_command_stop: {
