@@ -3,14 +3,18 @@
 
 import type { CanonicalEvent, SubagentSummary } from "@prismalens/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { MessageSquareQuote } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { MessageSquarePlus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Transcript } from "@/components/investigation/Transcript";
+import { ActionButton } from "@/components/kit/ActionButton";
+import { Surface } from "@/components/kit/Surface";
 import { deriveSteps } from "@/components/run/run-steps";
 import { MutationError } from "@/components/shared/MutationError";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { useSubagentEvents } from "@/lib/api/hooks/use-subagent-events";
+import { useContinueSubagent } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { deriveTranscript } from "@/lib/investigation-events";
 import {
@@ -18,36 +22,23 @@ import {
 	type SubagentView,
 	subagentEvents,
 } from "@/lib/subagents";
-import { quoteOf, sendQuote } from "./composer/quote";
 import { SubagentMark } from "./SubagentNode";
-
-const QUOTE_TASK = 240;
-
-export function askMainQuote(agent: Pick<SubagentView, "title" | "task">) {
-	const task = (agent.task ?? "").replace(/\s+/g, " ").trim();
-	const cut =
-		task.length > QUOTE_TASK ? `${task.slice(0, QUOTE_TASK - 1)}…` : task;
-	return `> Sub-agent "${agent.title}"${cut ? `: ${cut}` : ""}\n\n`;
-}
 
 /**
  * One sub-agent, read-only (#1025): its task, state, words and tool steps. It has
- * no composer; Cancel shows only while it runs and its agent granted it.
+ * no composer, so Continue as thread is how a person goes on with it.
  */
 export function SubagentPane({
 	runId,
 	agent: given,
 	events,
 	live,
-	onAskMain,
 }: {
 	runId: string;
 	/** The window's view, or the stored summary when the window never reached it. */
 	agent: SubagentView | SubagentSummary;
 	events: readonly CanonicalEvent[];
 	live: boolean;
-	/** Fills the page's main composer; absent where the page has none. */
-	onAskMain?: (quote: string) => void;
 }) {
 	const agent = "parent" in given ? given : summaryView(given);
 	const cancel = useMutation(
@@ -94,78 +85,84 @@ export function SubagentPane({
 		}),
 		[all, open, onToggle],
 	);
+	const continued = useContinueSubagent();
+	const navigate = useNavigate();
+	const ctx = {
+		title: agent.title,
+		target: `${runId}:${agent.sessionId}`,
+		onContinue: async () => {
+			if (cancel.isError) cancel.reset();
+			const { investigationId } = await continued.mutateAsync({
+				id: runId,
+				sessionId: agent.sessionId,
+			});
+			await navigate({ to: "/threads/$id", params: { id: investigationId } });
+		},
+		facts: {},
+	};
 	const cancellable = live && agent.state === "running" && agent.canCancel;
 	return (
 		<div className="flex min-h-0 flex-1 flex-col" data-testid="subagent-pane">
-			<div className="flex shrink-0 flex-col gap-1.5 px-3 py-2.5 text-body shadow-[0_1px_0_var(--hairline)]">
-				<div className="flex min-w-0 items-center gap-2">
-					<SubagentMark state={agent.state} />
-					<h2
-						className="min-w-0 flex-1 truncate font-medium text-text-1"
-						data-testid="subagent-title"
-					>
-						{agent.title}
-					</h2>
-					<span className="shrink-0 text-meta text-text-3">
-						{SUBAGENT_WORD[agent.state]}
-					</span>
-				</div>
-				{agent.task && (
-					<p
-						dir="auto"
-						className="m-0 max-h-32 overflow-y-auto whitespace-pre-wrap text-text-2 [overflow-wrap:anywhere]"
-						data-testid="subagent-task"
-					>
-						{agent.task}
-					</p>
-				)}
-				{agent.textCapped && (
-					<p
-						className="m-0 text-meta text-text-3"
-						data-testid="subagent-capped"
-					>
-						Text over 200 KB not kept
-					</p>
-				)}
-				<div className="flex flex-wrap items-center gap-2">
-					{onAskMain && (
-						<Button
+			<Surface id="subagent.pane" ctx={ctx}>
+				<div className="flex shrink-0 flex-col gap-1.5 px-3 py-2.5 text-body shadow-[0_1px_0_var(--hairline)]">
+					<div className="flex min-w-0 items-center gap-2">
+						<SubagentMark state={agent.state} />
+						<h2
+							className="min-w-0 flex-1 truncate font-medium text-text-1"
+							data-testid="subagent-title"
+						>
+							{agent.title}
+						</h2>
+						<span className="shrink-0 text-meta text-text-3">
+							{SUBAGENT_WORD[agent.state]}
+						</span>
+					</div>
+					{agent.task && (
+						<p
+							dir="auto"
+							className="m-0 max-h-32 overflow-y-auto whitespace-pre-wrap text-text-2 [overflow-wrap:anywhere]"
+							data-testid="subagent-task"
+						>
+							{agent.task}
+						</p>
+					)}
+					{agent.textCapped && (
+						<p
+							className="m-0 text-meta text-text-3"
+							data-testid="subagent-capped"
+						>
+							Text over 200 KB not kept
+						</p>
+					)}
+					<div className="flex flex-wrap items-center gap-2">
+						<ActionButton
+							action="subagent.continue"
+							ctx={ctx}
 							size="sm"
 							variant="secondary"
-							onClick={() => {
-								// The main box takes it as a quote chip; a page without one gets the text.
-								const chip = quoteOf(
-									askMainQuote(agent).replace(/^> /, "").trim(),
-									{
-										threadId: runId,
-										kind: "transcript",
-									},
-								);
-								if (!chip || !sendQuote(runId, chip))
-									onAskMain(askMainQuote(agent));
-							}}
-							data-testid="subagent-ask-main"
+							data-testid="subagent-continue"
 						>
-							<MessageSquareQuote className="size-3.5" aria-hidden />
-							Ask main agent about this
-						</Button>
-					)}
-					{cancellable && (
-						<Button
-							size="sm"
-							variant="secondary"
-							disabled={cancel.isPending || cancel.isSuccess}
-							onClick={() =>
-								cancel.mutate({ id: runId, sessionId: agent.sessionId })
-							}
-							data-testid="subagent-cancel"
-						>
-							{cancel.isSuccess ? "Cancelling" : "Cancel"}
-						</Button>
-					)}
+							<MessageSquarePlus className="size-3.5" aria-hidden />
+							Continue as thread
+						</ActionButton>
+						{cancellable && (
+							<Button
+								size="sm"
+								variant="secondary"
+								disabled={cancel.isPending || cancel.isSuccess}
+								onClick={() => {
+									if (continued.isError) continued.reset();
+									cancel.mutate({ id: runId, sessionId: agent.sessionId });
+								}}
+								data-testid="subagent-cancel"
+							>
+								{cancel.isSuccess ? "Cancelling" : "Cancel"}
+							</Button>
+						)}
+					</div>
+					<MutationError error={continued.error ?? cancel.error} />
 				</div>
-				<MutationError error={cancel.error} />
-			</div>
+			</Surface>
 			<div className="min-h-0 flex-1">
 				{!windowed.length && stored.isError ? (
 					<div className="px-3" data-testid="subagent-steps-failed">
