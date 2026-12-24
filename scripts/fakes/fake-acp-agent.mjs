@@ -323,6 +323,26 @@ export function installFakeAgent(binDir, opts = {}) {
 /** Each session's rules, as the session API last set them. */
 const sessionRules = new Map();
 
+/** The open `GET /event` streams of that server. */
+const eventStreams = new Set();
+
+/** OpenCode's `session.status` event, on every open stream; a retry is due `retryInMs` from now. */
+function publishStatus(sessionID, { retryInMs, ...status }) {
+	const event = {
+		id: `evt_${Date.now().toString(36)}`,
+		type: "session.status",
+		properties: {
+			sessionID,
+			status:
+				retryInMs === undefined
+					? status
+					: { ...status, next: Date.now() + retryInMs },
+		},
+	};
+	for (const stream of eventStreams)
+		stream.write(`data: ${JSON.stringify(event)}\n\n`);
+}
+
 /** OpenCode's own session API on `--port`: takes each PATCH of a session's rules and echoes them. */
 function serveSessionRules() {
 	const at = process.argv.indexOf("--port");
@@ -338,6 +358,8 @@ function serveSessionRules() {
 			res.write(
 				`data: ${JSON.stringify({ type: "server.connected", properties: {} })}\n\n`,
 			);
+			eventStreams.add(res);
+			res.on("close", () => eventStreams.delete(res));
 			return;
 		}
 		const id = /^\/session\/([^/?]+)/.exec(req.url ?? "")?.[1];
@@ -733,12 +755,16 @@ function run() {
 			}
 			if (step.stderr) process.stderr.write(`${fill(step.stderr, prompt)}\n`);
 			if (step.exit !== undefined) process.exit(step.exit);
+			if (step.sessionStatus) {
+				const { sessionID = sessionId, ...status } = step.sessionStatus;
+				publishStatus(sessionID, status);
+			}
 			if (step.waitForCancel) {
 				await new Promise((r) => {
 					if (sessionId === rootSessionId) onCancel = () => r(undefined);
 					else childCancels.set(sessionId, () => r(undefined));
 				});
-				return "cancelled";
+				if (!step.keepGoing) return "cancelled";
 			}
 			// The consumer acknowledges a secret file by removing it (#1365).
 			if (step.unlinkEnvFile)

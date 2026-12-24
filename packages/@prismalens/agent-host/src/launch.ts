@@ -359,6 +359,8 @@ export interface LaunchPlan {
 		username: string;
 		password: string;
 		rules: SessionRule[];
+		/** The row's names for an account's own limit. */
+		limitReasons: readonly string[];
 	};
 	sessionMeta?: Record<string, unknown>;
 	runEnv: AgentRunEnv;
@@ -667,6 +669,7 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 						rules: level.sessionRules(
 							input.gateway ? { gateway: input.gateway.name } : {},
 						),
+						limitReasons: server.row.limitReasons,
 					},
 				}
 			: {}),

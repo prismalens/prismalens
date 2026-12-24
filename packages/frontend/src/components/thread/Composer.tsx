@@ -891,6 +891,19 @@ export function Composer({
 		});
 	}, []);
 	const placeholderOf = useCallback(() => placeholderNow.current, []);
+	// Where a chip from the page lands: the cursor once the user has placed one, else the end.
+	// Listens before the effects below that focus a new editor at once.
+	const placed = useRef(false);
+	useEffect(() => {
+		if (!editor) return;
+		const mark = () => {
+			placed.current = true;
+		};
+		editor.on("focus", mark);
+		return () => {
+			editor.off("focus", mark);
+		};
+	}, [editor]);
 	useEffect(() => {
 		if (!editor) return;
 		// A restore that landed while the editor was being created set only the state (#1101 category 7).
@@ -906,7 +919,9 @@ export function Composer({
 				.run();
 		// Only the focus the swap dropped to the body, taken now: a press since, such as a chip's
 		// menu, keeps its focus (Tiptap's own focus lands a frame later, over that press; #1178).
-		const dropped = document.activeElement === document.body;
+		const dropped =
+			document.activeElement === document.body &&
+			!selectingOutside(root.current);
 		if (dropped && (standInFocused.current || handOff.current))
 			editorKit().focusEnd(editor.view);
 		handOff.current = false;
@@ -1072,9 +1087,12 @@ export function Composer({
 		// row or field the person has since moved to, which would close a chip's open popup.
 		const at = document.activeElement;
 		const free =
-			at === document.body ||
-			(!!root.current?.contains(at) && !!at?.matches("textarea"));
-		if (autoFocus && editorFirst.current && free) editor?.commands.focus("end");
+			(at === document.body ||
+				(!!root.current?.contains(at) && !!at?.matches("textarea"))) &&
+			!selectingOutside(root.current);
+		// Now, not Tiptap's frame later: text selected in that frame would be let go.
+		if (autoFocus && editorFirst.current && free && editor)
+			editorKit().focusEnd(editor.view);
 	}, [autoFocus, editor]);
 	useEffect(() => {
 		if (focusSignal) editor?.commands.focus("end");
@@ -1082,18 +1100,6 @@ export function Composer({
 	useEffect(() => {
 		editor?.setEditable(!blocked);
 	}, [editor, blocked]);
-	// Where a chip from the page lands: the cursor once the user has placed one, else the end.
-	const placed = useRef(false);
-	useEffect(() => {
-		if (!editor) return;
-		const mark = () => {
-			placed.current = true;
-		};
-		editor.on("focus", mark);
-		return () => {
-			editor.off("focus", mark);
-		};
-	}, [editor]);
 	// Chips the page sends while the box is still the stand-in start the editor and land once it exists.
 	const early = useRef<((ed: Editor) => void)[]>([]);
 	const toEditor = useCallback(
@@ -2303,6 +2309,12 @@ function appendText(doc: ComposerDoc, text: string): ComposerDoc {
 	};
 }
 
+/** Text outside the box is selected: focus taken now would clear it, and the quote bar with it. */
+function selectingOutside(box: Element | null): boolean {
+	const sel = window.getSelection();
+	return !!sel && !sel.isCollapsed && !box?.contains(sel.anchorNode);
+}
+
 /**
  * The box before the editor's code lands (#1101 category 12): the editor's own classes, so
  * nothing moves when it attaches, and what is typed here is the editor's starting text.
@@ -2333,6 +2345,7 @@ function EditorStandIn({
 	useEffect(() => {
 		if (
 			focusAtMount.current &&
+			!selectingOutside(field.current) &&
 			(standInHadFocus() || document.activeElement === document.body)
 		)
 			field.current?.focus();
