@@ -477,13 +477,10 @@ export function NewThread({
 			state="ready"
 			holdSend={!!harness?.replacementNotice}
 			// Until the agent, its model and the workspace show, a send could use one the person never saw.
-			sendNeeds={
-				reserveWorkspace || choice.isLoading
-					? "loading"
-					: runBaseFailed || choice.unread
-						? "failed"
-						: undefined
-			}
+			sendNeeds={{
+				loading: reserveWorkspace || choice.isLoading,
+				failed: runBaseFailed || choice.unread,
+			}}
 			usageRing
 			lean={lean}
 			sendRef={sendNow}

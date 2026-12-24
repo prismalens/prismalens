@@ -149,13 +149,16 @@ async function enter(init: KeyboardEventInit = {}) {
 	return event;
 }
 
-async function swapInComposer() {
+async function swapInComposer(
+	sendNeeds?: import("./Composer").ComposerProps["sendNeeds"],
+) {
 	await act(async () =>
 		root.render(
 			<Composer
 				state="ready"
 				scope="thread:t1"
 				onSend={onSend}
+				sendNeeds={sendNeeds}
 				placeholder="Message the agent"
 				choice={{
 					harness: {
@@ -211,6 +214,16 @@ describe("Enter in the composer's stand-in while the editor's code is held back"
 		expect(q("composer-input")).toBeNull();
 		await landEditor();
 		expect(sent()).toEqual(["hello"]);
+	});
+
+	it("is dropped when something the send needs fails before the draft is read, and a retry never sends it", async () => {
+		await enterAndSwap("hello");
+		await swapInComposer({ loading: false, failed: true });
+		await swapInComposer({ loading: true, failed: false });
+		await swapInComposer();
+		await answerDraft(null);
+		expect(sent()).toEqual([]);
+		expect(editorField()?.value).toBe("hello");
 	});
 
 	it.each([

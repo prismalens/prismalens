@@ -95,8 +95,7 @@ import type { AgentRuntime } from "../../core/harness/harness.service.js";
 import { displayNameFor } from "../../core/harness/repo-source.service.js";
 import {
 	bindRun,
-	borrowedPaths,
-	holdsWork,
+	mayHoldWork,
 	releaseWorktree,
 	releaseWorktreesIn,
 	runWorktreeDir,
@@ -1983,12 +1982,7 @@ const RUN_WORKSPACE = ["repo", "repos", "unmapped", "home", "config", "gh"];
 /** A thread with no repository keeps the files its agent made for as long as the thread exists. */
 function keptScratch(runDir: string, rel: string): boolean {
 	const dir = join(runDir, rel);
-	if (rel !== "unmapped" || !existsSync(dir)) return false;
-	try {
-		return holdsWork(dir);
-	} catch {
-		return true;
-	}
+	return rel === "unmapped" && existsSync(dir) && mayHoldWork(dir);
 }
 
 const SETUP_OUTPUT_TAIL = 64 * 1024;

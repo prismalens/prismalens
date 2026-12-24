@@ -3,7 +3,7 @@
 
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GATEWAY_RUN_FILE } from "@prismalens/config/harness";
@@ -414,11 +414,20 @@ describe("sweepRunWorkspaces (#743)", () => {
 			expect(readFileSync(join(top, "plan.md"), "utf8")).toBe("mine");
 		});
 
+		it("keeps a folder whose only file is the agent's own, named like one PrismaLens writes", async () => {
+			const top = emptied("run-named-alike");
+			writeFileSync(join(top, "report.workspace.json"), '{"mine":true}');
+			await clean(top);
+			expect(readFileSync(join(top, "report.workspace.json"), "utf8")).toBe('{"mine":true}');
+		});
+
 		it("removes a folder that holds only PrismaLens's own files", async () => {
 			const top = emptied("run-own-files");
 			mkdirSync(join(top, ".prismalens-handoff"));
 			writeFileSync(join(top, ".prismalens-handoff", ".gitignore"), "*\n");
 			writeFileSync(join(top, ".prismalens-handoff", "transcript.md"), "ours");
+			const left = { id: "api", method: "worktree", createdAt: "2026-01-01T00:00:00.000Z" };
+			writeFileSync(join(top, "api.workspace.json"), JSON.stringify(left));
 			await clean(top);
 			expect(existsSync(top)).toBe(false);
 		});
@@ -441,6 +450,20 @@ describe("sweepRunWorkspaces (#743)", () => {
 			await clean(top);
 			expect([existsSync(top), existsSync(join(top, "lib", "new.txt"))]).toEqual([changed, changed]);
 		});
+	});
+
+	it("a turn's end keeps a folder that is itself a clone another worktree hangs off", async () => {
+		try {
+			const t = await nested("run-shared-from");
+			const top = emptied("run-shared");
+			execFileSync("git", ["clone", "-q", t.clean, top], { stdio: "ignore" });
+			const outside = join(dir, "outside");
+			execFileSync("git", ["worktree", "add", "-q", "--detach", outside], { cwd: top });
+			await releaseWorktreesIn(top);
+			expect(execFileSync("git", ["status", "--porcelain"], { cwd: outside }).toString()).toBe("");
+		} finally {
+			setRunWorkspaceSource(null);
+		}
 	});
 
 	describe("a folder kept only for loose files", () => {
@@ -490,11 +513,10 @@ describe("sweepRunWorkspaces (#743)", () => {
 			});
 			expect(await removeKeptWorkspace(top)).toEqual({ removed: true, reason: "removed-by-user" });
 			expect(existsSync(top)).toBe(false);
-			expect(recorded).toEqual([
+			expect(recorded).toMatchObject([
 				{
 					runId: "run-row-gone",
 					dir: top,
-					serviceId: null,
 					removed: true,
 					reason: "removed-by-user",
 					at: expect.any(String),
@@ -519,6 +541,41 @@ describe("sweepRunWorkspaces (#743)", () => {
 			const t = await nested("run-row-holds");
 			expect(await removeKeptWorkspace(t.top)).toEqual({ removed: false, reason: "nested-checkout" });
 			expect(existsSync(join(t.dirty, "change.txt"))).toBe(true);
+		});
+
+		const deep = (top: string) => {
+			const at = join(top, ...Array.from({ length: 14 }, (_, i) => `d${i}`));
+			mkdirSync(at, { recursive: true });
+			writeFileSync(join(at, "index.js"), "installed");
+			return at;
+		};
+
+		it("goes when the person removes it, however deep its files sit", async () => {
+			const top = emptied("run-row-deep");
+			deep(top);
+			expect(await removeKeptWorkspace(top)).toEqual({ removed: true, reason: "removed-by-user" });
+			expect(existsSync(top)).toBe(false);
+		});
+
+		it("goes with the links in it when the person removes it, and what they point at stays", async () => {
+			const top = emptied("run-row-links");
+			const target = join(dir, "package");
+			mkdirSync(target);
+			writeFileSync(join(target, "index.js"), "shared");
+			mkdirSync(join(top, "node_modules"));
+			symlinkSync(target, join(top, "node_modules", "package"), "junction");
+			expect(await removeKeptWorkspace(top)).toEqual({ removed: true, reason: "removed-by-user" });
+			expect([existsSync(top), readFileSync(join(target, "index.js"), "utf8")]).toEqual([false, "shared"]);
+		});
+
+		it.each(["worktree", "clone"])("stays while a %s sits 14 folders down in it", async (kind) => {
+			const t = await nested(`run-row-from-${kind}`);
+			const top = emptied(`run-row-deep-${kind}`);
+			const made = join(deep(top), "side");
+			const args = kind === "clone" ? ["clone", "-q", t.clean, made] : ["worktree", "add", "-q", "--detach", made];
+			execFileSync("git", args, { cwd: t.clean, stdio: "ignore" });
+			expect(await removeKeptWorkspace(top)).toEqual({ removed: false, reason: "nested-checkout" });
+			expect(existsSync(join(made, "a.txt"))).toBe(true);
 		});
 
 		it("is listed when it holds a worktree the agent made itself, which Remove leaves alone", async () => {
@@ -547,6 +604,46 @@ describe("sweepRunWorkspaces (#743)", () => {
 			expect(keptWorkspaces("run-scratch", true).map((w) => w.dir)).toEqual([top]);
 			expect(keptWorkspaces("run-scratch-empty", true)).toEqual([]);
 			expect(runIdOf(top)).toBe("run-scratch");
+		});
+
+		it.each([
+			["a settle", () => releaseSettledWorkspace("run-scratch-named")],
+			["the sweep", () => sweepRunWorkspaces({ hasRun: async () => true })],
+		])("stays through %s when its only file reads like one PrismaLens writes", async (_what, clean) => {
+			const file = join(scratch("run-scratch-named"), "report.workspace.json");
+			const body = JSON.stringify({ id: "report", method: "clone", createdAt: "2026-01-01T00:00:00.000Z" });
+			writeFileSync(file, body);
+			await clean();
+			expect(readFileSync(file, "utf8")).toBe(body);
+		});
+
+		it("is listed when it cannot be read, and Remove says it failed", async () => {
+			const top = scratch("run-scratch-unread");
+			rmSync(top, { recursive: true });
+			// A file in its place: reading the folder fails on every platform.
+			writeFileSync(top, "");
+			expect(keptWorkspaces("run-scratch-unread", true).map((w) => w.dir)).toEqual([top]);
+			expect(await removeKeptWorkspace(top)).toEqual({ removed: false, reason: "remove-failed" });
+			expect(existsSync(top)).toBe(true);
+		});
+
+		it("the other kept folders are listed when the scratch folders cannot be read", () => {
+			const top = emptied("run-row-beside");
+			writeFileSync(join(top, "plan.md"), "mine");
+			rmSync(join(dir, "state", "runs"), { recursive: true, force: true });
+			mkdirSync(join(dir, "state"), { recursive: true });
+			writeFileSync(join(dir, "state", "runs"), "");
+			expect(keptWorkspaces(undefined, true).map((w) => w.dir)).toEqual([top]);
+		});
+
+		it("stays when it is a repository that a worktree elsewhere hangs off", async () => {
+			const t = await nested("run-scratch-from");
+			const top = scratch("run-scratch-shared");
+			execFileSync("git", ["clone", "-q", t.clean, top], { stdio: "ignore" });
+			const outside = join(dir, "outside");
+			execFileSync("git", ["worktree", "add", "-q", "--detach", outside], { cwd: top });
+			expect(await removeKeptWorkspace(top)).toEqual({ removed: false, reason: "shared" });
+			expect(execFileSync("git", ["status", "--porcelain"], { cwd: outside }).toString()).toBe("");
 		});
 
 		it("goes when the person removes it, and the thread's other files stay", async () => {

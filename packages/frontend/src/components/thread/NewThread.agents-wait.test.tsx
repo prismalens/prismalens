@@ -104,6 +104,7 @@ afterEach(async () => {
 const render = async (
 	runBase: RunBase | undefined,
 	onFocusBox?: () => void,
+	failed = false,
 ) => {
 	await act(async () =>
 		root.render(
@@ -111,7 +112,8 @@ const render = async (
 				subject={{ kind: "project", repositoryId: "r1" }}
 				branch={runBase?.branch ?? null}
 				runBase={runBase}
-				runBaseLoading={!runBase}
+				runBaseLoading={!runBase && !failed}
+				onRetryRunBase={failed ? () => undefined : undefined}
 				onFocusBox={onFocusBox}
 			/>,
 		),
@@ -205,6 +207,43 @@ describe("Enter pressed while the agents load", () => {
 		expect(container.querySelectorAll('[data-ring="busy"]').length).toBe(0);
 		await enter();
 		expect(started()).toEqual([["go", undefined]]);
+	});
+
+	it.each([
+		["workspaces", "the agents"],
+		["agents", "the workspaces"],
+	])(
+		"is dropped when the %s can't be read while %s still load, so a later read never sends it",
+		async (fails) => {
+			await render(undefined);
+			await type("go");
+			await enter();
+			expect(container.querySelectorAll('[data-ring="busy"]').length).toBe(1);
+			agents = fails === "agents" ? "unread" : "loading";
+			await render(undefined, undefined, fails === "workspaces");
+			expect(container.querySelectorAll('[data-ring="busy"]').length).toBe(0);
+			agents = fails === "agents" ? "loaded" : "loading";
+			await render(fails === "agents" ? undefined : base);
+			agents = "loaded";
+			await render(base);
+			await render(base);
+			expect(started()).toEqual([]);
+			expect(inputBox().textContent).toBe("go");
+			await enter();
+			expect(started()).toEqual([["go", "claude-code"]]);
+		},
+	);
+
+	it("pressed after one read failed and while the other loads sends nothing", async () => {
+		await render(undefined, undefined, true);
+		await type("go");
+		await enter();
+		expect(started()).toEqual([]);
+		agents = "loaded";
+		await render(base);
+		await render(base);
+		expect(started()).toEqual([]);
+		expect(inputBox().textContent).toBe("go");
 	});
 
 	it("keeps the waiting Enter and the box when the caller starts passing onFocusBox", async () => {

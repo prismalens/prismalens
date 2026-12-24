@@ -315,14 +315,20 @@ describe("Enter in the composer's stand-in", () => {
 		expect(sent()).toEqual([]);
 	});
 
-	it("still sends once when the saved draft that arrives is empty", async () => {
-		await showStandIn();
-		await typeStandIn("hello");
-		await enter();
-		await swapInComposer();
-		await answerDraft(serverDraft(""));
-		expect(sent()).toEqual(["hello"]);
-	});
+	it.each([
+		["one line", "hello"],
+		["two lines", "one\ntwo"],
+	])(
+		"still sends once when the saved draft that arrives is empty, %s",
+		async (_, text) => {
+			await showStandIn();
+			await typeStandIn(text);
+			await enter();
+			await swapInComposer();
+			await answerDraft(serverDraft(""));
+			expect(sent()).toEqual([text]);
+		},
+	);
 
 	it("sends nothing when a saved draft arrives, and shows it before the typed text", async () => {
 		await showStandIn();

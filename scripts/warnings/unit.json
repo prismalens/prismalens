@@ -132,7 +132,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[RunWorktree\\] (Kept |Could not sweep the run folder |Error: EBUSY: resource busy or locked, rmdir)",
+			"match": "^nest: \\[RunWorktree\\] (Kept |Could not (sweep|remove) the run folder |Could not list the threads' scratch folders |Error: (EBUSY: resource busy or locked, rmdir|ENOTDIR: not a directory, scandir))",
 			"why": "the cleanup specs leave changed, shared and foreign worktrees to be kept",
 			"ref": "#1392"
 		},

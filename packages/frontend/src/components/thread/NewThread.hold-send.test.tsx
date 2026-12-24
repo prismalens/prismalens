@@ -237,6 +237,7 @@ describe("Enter pressed while the project's workspaces load", () => {
 				}),
 			],
 		]);
+		expect(waits()).toBe(false);
 	});
 
 	it("sends nothing when they load and Enter was never pressed", async () => {
