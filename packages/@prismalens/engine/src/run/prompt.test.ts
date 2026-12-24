@@ -63,7 +63,7 @@ describe("buildChatPrompt on a project, service or no-subject thread (#1020, OBJ
 		expect(prompt).not.toMatch(/CONTINUE the|investigation, and REPORT|flaggedContent/);
 	});
 
-	it("frames a coding assistant that may change files within the level, never an incident", () => {
+	it("frames a coding assistant that may change files within the level", () => {
 		const prompt = buildChatPrompt(project, "Rename retryOnce to retry", {
 			level: "auto-edits",
 			modeName: "acceptEdits",
@@ -93,7 +93,7 @@ describe("buildChatPrompt on a project, service or no-subject thread (#1020, OBJ
 			"hi",
 			{ noNetwork: true },
 		);
-		expect(none).toContain("coding assistant working. No alert fired");
+		expect(none).toContain("coding assistant working. Do what the user's message below asks");
 		expect(none).toContain("No project is linked");
 		expect(none).toContain("Network: none");
 	});

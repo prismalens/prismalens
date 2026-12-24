@@ -8,9 +8,8 @@
 PrismaLens is an open-source app that runs the coding agents you already use,
 such as Claude Code, Codex, OpenCode and Cursor, on your machine. Each task
 is a thread: a new thread on a project works in its own git worktree, or in
-your checkout when you choose, and it can follow its pull request. An alert
-from Prometheus Alertmanager can start an investigation by your agent, whose
-report ranks hypotheses with their evidence.
+your checkout when you choose, and it can follow its pull request. A schedule
+can send a prompt on its own.
 
 PrismaLens never calls a model: your agent does, with its own sign-in. There is
 no account. Before you run it, read

@@ -1894,7 +1894,7 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 		});
 	});
 
-	it("an alert-started run keeps the first runnable agent whose login is known, a person-started one takes the checked Cursor", async () => {
+	it("an unattended run keeps the first runnable agent whose login is known, a person-started one takes the checked Cursor", async () => {
 		const { svc } = world(["opencode", "cursor-agent"], ["cursor"]);
 		expect(await svc.resolveSelection()).toEqual({ runnable: true, harness: "opencode", auto: true });
 		expect(await svc.resolveSelection({}, { personStarted: true })).toEqual({

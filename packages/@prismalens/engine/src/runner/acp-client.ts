@@ -229,8 +229,10 @@ export interface AcpSessionConfig {
 	/** The harness's pid once spawned, so a later boot can prove it is gone (#981). */
 	onSpawn?: (pid: number | undefined) => void;
 	permission: PermissionPolicy;
-	/** Sent as `_meta` on `session/new`. */
-	sessionMeta?: Record<string, unknown>;
+	/** Sent as `_meta` when the session opens, awaited first; it must not reject. */
+	sessionMeta?:
+		| Record<string, unknown>
+		| Promise<Record<string, unknown> | undefined>;
 	sessionFailure?: boolean;
 	terminalOutputDelta?: boolean;
 	/** An ACP `authenticate` method sent after `initialize` when the agent listed it, or it is `unlisted` (#1235). */
@@ -785,6 +787,7 @@ export type PromptPart =
 			size?: number;
 	  };
 
+const NOT_A_REQUEST = -1;
 const STOPPED_SETUP = "cancelled while the session was being set up";
 
 export class AcpSession {
@@ -1035,13 +1038,14 @@ export class AcpSession {
 				);
 			});
 		const roots = this.takesDirectories && config.roots;
+		const meta = await this.duringSetup(config.sessionMeta);
 		const params = {
 			...(roots
 				? { cwd: roots.cwd, additionalDirectories: roots.additional }
 				: { cwd: config.cwd }),
 			mcpServers:
 				config.mcpServers?.(init?.agentCapabilities?.mcpCapabilities) ?? [],
-			...(config.sessionMeta ? { _meta: config.sessionMeta } : {}),
+			...(meta ? { _meta: meta } : {}),
 		};
 		const started = Date.now();
 		if (config.resume?.fork) {
@@ -1712,6 +1716,18 @@ export class AcpSession {
 				},
 			});
 			this.send({ jsonrpc: "2.0", id, method, params });
+		});
+	}
+
+	/** `work`, given up as a setup request is: when Stop, a close or the agent's exit rejects what is pending. */
+	private duringSetup<T>(work: T | Promise<T>): Promise<T> {
+		if (this.stopped) return Promise.reject(new OpenStopped(STOPPED_SETUP));
+		return new Promise<T>((resolve, reject) => {
+			// No request has this id, so the agent answers none under it.
+			this.pending.set(NOT_A_REQUEST, { resolve: () => {}, reject });
+			Promise.resolve(work)
+				.then(resolve, reject)
+				.finally(() => this.pending.delete(NOT_A_REQUEST));
 		});
 	}
 

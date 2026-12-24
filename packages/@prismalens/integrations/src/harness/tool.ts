@@ -29,7 +29,7 @@ export interface HarnessServes {
 	subjects: readonly ThreadSubjectKind[];
 	/** Also served to any member of a thread tree, whatever its subject (#1024). */
 	tree?: true;
-	/** Only a run a person can answer: not one an alert or schedule started unwatched (#1024 spec B). */
+	/** Only a run a person can answer: not one a schedule started unwatched (#1024 spec B). */
 	attended?: true;
 	/** Agents whose own tool already does this through the client (e.g. a question by elicitation). */
 	notFor?: readonly string[];

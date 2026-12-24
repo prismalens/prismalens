@@ -67,9 +67,9 @@ A change to the sidebar, the box, the panel or sub-agents adds the criteria in [
 
 Heuristics (cite the number): 1 Visibility of system status. 2 Match the real world. 3 User control and freedom. 4 Consistency and standards. 5 Error prevention. 6 Recognition rather than recall. 7 Flexibility and efficiency. 8 Aesthetic and minimalist design. 9 Help users recover from errors. 10 Help and documentation.
 
-## Acceptance test for an alert's thread
+## Acceptance test for a scheduled thread
 
-With every panel closed, at 1280, 768 and 390 px, can an operator tell what is affected, whether the alert still fires, what the agent concluded and what to do next?
+With every panel closed, at 1280, 768 and 390 px, can an operator tell what is affected, if the problem persists, what the agent concluded and what to do next?
 
 ## Judges and merging
 

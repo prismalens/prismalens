@@ -7,6 +7,7 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { ModelsSection } from "./AgentDetail";
 
 const STARRED = "opencode/big-pickle-free";
@@ -60,16 +61,17 @@ describe("Models with a starred model the agent has not listed", () => {
 					"[data-testid=agent-model-star]",
 				),
 			);
-		// React Query notifies on a 0ms timer; its requests and that tick end inside act.
-		const settle = () =>
-			act(async () => {
-				await vi.waitFor(() => {
-					expect(
-						app.queryClient.isFetching() + app.queryClient.isMutating(),
-					).toBe(0);
-				});
+		const settle = async () => {
+			await waitForUi(() => {
+				expect(
+					app.queryClient.isFetching() + app.queryClient.isMutating(),
+				).toBe(0);
+			});
+			// React Query notifies on a 0ms timer; that tick ends inside act.
+			await act(async () => {
 				await new Promise((resolve) => setTimeout(resolve, 0));
 			});
+		};
 		await settle();
 		// The description names the star once settings have loaded.
 		expect(app.container.textContent).toContain("uses the starred one");
