@@ -41,6 +41,7 @@ import {
 } from "@prismalens/contracts";
 import { HANDOFF_TRANSCRIPT_PATH } from "@prismalens/engine";
 import { folderBytes } from "../../modules/run-workspaces/disk-usage.js";
+import * as clock from "../clock.js";
 
 const logger = new Logger("RunWorktree");
 
@@ -659,12 +660,34 @@ async function sweepAll(opts: SweepOptions): Promise<string[]> {
 	return gone;
 }
 
+/** `loose`: no workspace is left in it, so no retention rule is the reason it stays. */
+export type KeptFolder = WorkspaceInfo & { loose?: true };
+
+/** A thread's own folder with no workspace left in it, kept because it holds loose files. */
+function looseFolder(dir: string): KeptFolder | null {
+	try {
+		if (isWorkspace(dir) || !holdsWork(dir) || holdsWork(dir, false))
+			return null;
+		const since = lstatSync(dir).mtime.toISOString();
+		return {
+			id: basename(dir),
+			dir,
+			method: "worktree",
+			createdAt: since,
+			keptAt: since,
+			loose: true,
+		};
+	} catch {
+		return null;
+	}
+}
+
 /**
  * Every kept workspace under every location, single or inside a multi-repo run's folder;
- * with `any`, also those a guard kept without starting their kept clock.
+ * with `any`, also those a guard kept without starting their kept clock, and loose files' folders.
  */
-export function keptWorkspaces(runId?: string, any = false): WorkspaceInfo[] {
-	const out: WorkspaceInfo[] = [];
+export function keptWorkspaces(runId?: string, any = false): KeptFolder[] {
+	const out: KeptFolder[] = [];
 	const take = (dir: string) => {
 		const info = workspaceInfo(dir);
 		if (info && (any || info.keptAt)) out.push(info);
@@ -688,6 +711,8 @@ export function keptWorkspaces(runId?: string, any = false): WorkspaceInfo[] {
 				for (const inner of readdirSync(dir, { withFileTypes: true }))
 					if (inner.isSymbolicLink()) take(join(dir, inner.name));
 				for (const path of checkoutsIn(dir)) take(path);
+				const loose = any ? looseFolder(dir) : null;
+				if (loose) out.push(loose);
 			}
 		}
 	}
@@ -796,12 +821,35 @@ export async function cleanOrphanWorktrees(
 	return { bytes, skipped };
 }
 
+function removeLooseFolder(
+	runId: string,
+	dir: string,
+): { removed: boolean; reason: string } {
+	if (!existsSync(dir)) return { removed: false, reason: "gone" };
+	if (holdsWork(dir, false)) return { removed: false, reason: "shared" };
+	let removed = true;
+	try {
+		rmSync(dir, { recursive: true, force: true });
+	} catch (e) {
+		removed = false;
+		logger.warn(`Could not remove the run folder ${dir}`, e);
+	}
+	const reason = removed ? "removed-by-user" : "remove-failed";
+	const at = clock.date().toISOString();
+	source.record([
+		{ runId, dir, serviceId: null, removed, reason, at, teardown: null },
+	]);
+	return { removed, reason };
+}
+
 /** The user's own Remove on the run page: changes and all; the other guards still hold. */
 export async function removeKeptWorkspace(
 	dir: string,
 ): Promise<{ removed: boolean; reason: string }> {
 	const run = runIdOf(dir);
 	if (run && runs.has(run)) return { removed: false, reason: "live" };
+	if (run && runDirOf(dir) === resolve(dir) && !isWorkspace(dir))
+		return removeLooseFolder(run, dir);
 	// Marked before the first await: a turn that starts meanwhile waits for the removal.
 	const r = await whileRemoving(
 		dir,

@@ -4,10 +4,11 @@
 /** The service's sweep over the real workspace sweep, on real git. */
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Logger } from "@nestjs/common";
+import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	addRunWorktree,
@@ -145,6 +146,49 @@ describe("RunWorkspacesService.sweep", () => {
 			await service.sweep();
 
 			expect([dir, existsSync(join(dir, "a.txt"))]).toEqual([join(location, "pl-kept"), true]);
+		} finally {
+			await service.onModuleDestroy();
+		}
+	});
+});
+
+describe("RunWorkspacesService: a folder kept only for loose files", () => {
+	it("is listed as holding changes whatever the rule says, and Remove deletes it", async () => {
+		const global = { ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "keep-days", days: 3 } };
+		const prisma = {
+			withRemoved: { repository: { findMany: async () => [] } },
+			setting: {
+				findMany: async () => [{ key: "runWorkspace.global", value: JSON.stringify(global) }],
+				findUnique: async () => null,
+				upsert: async () => ({}),
+				deleteMany: async () => ({ count: 0 }),
+			},
+			repository: { findMany: async () => [] },
+			threadRoot: { findMany: async () => [] },
+			investigation: {
+				updateMany: async () => ({ count: 0 }),
+				findMany: async () => [{ id: "loose", title: "Notes" }],
+				findUnique: async () => ({ id: "loose", status: "completed", endReason: null }),
+			},
+		};
+		const service = new RunWorkspacesService(prisma as unknown as PrismaService);
+		await service.onModuleInit();
+		try {
+			const dir = runWorktreeDir("loose");
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, "plan.md"), "mine");
+			const keptAt = statSync(dir).mtime.toISOString();
+			const row = { dir, serviceId: null, method: "worktree", keptAt, reason: "changed" };
+
+			expect(await service.listForRun("loose")).toEqual([row]);
+			expect((await service.disk()).workspaces).toEqual([
+				{ ...row, runId: "loose", title: "Notes", bytes: 4, live: false },
+			]);
+			expect(await service.listKept()).toEqual([]);
+
+			expect(await service.remove("loose", dir)).toEqual({ removed: true, reason: "removed-by-user" });
+			expect(existsSync(dir)).toBe(false);
+			expect(await service.listForRun("loose")).toEqual([]);
 		} finally {
 			await service.onModuleDestroy();
 		}

@@ -568,12 +568,14 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	): KeptWorkspace {
 		const reason =
 			history.find((r) => r.dir === w.dir && !r.removed)?.reason ??
-			keptReason(
-				resolveRunWorkspaceSettings(
-					this.global,
-					w.project ? this.overrideOf(w.project) : undefined,
-				).effective,
-			);
+			(w.loose
+				? "changed"
+				: keptReason(
+						resolveRunWorkspaceSettings(
+							this.global,
+							w.project ? this.overrideOf(w.project) : undefined,
+						).effective,
+					));
 		return {
 			dir: w.dir,
 			serviceId: w.project ?? null,
