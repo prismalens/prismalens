@@ -12,6 +12,7 @@ import { isAskStatus } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 import { SectionList } from "./SettingsFrame";
 import { FIRST_SETTINGS_TAB, type SettingsTab } from "./settings-sections";
+import { useOpenPage } from "./use-hidden-pages";
 import { useLeave } from "./use-leave";
 
 /** The one left column of every managing page: Back, what waits for you, then Settings' pages. */
@@ -21,12 +22,15 @@ export function PagesColumn() {
 	const tab = useSearch({ strict: false, select: (s) => s.tab }) as
 		| SettingsTab
 		| undefined;
+	// A hidden page's address opens the first page, so that is the one lit.
+	const open = useOpenPage(tab);
+	const page = open === "waiting" ? tab : open;
 	// A project and a schedule are opened from these pages' lists.
 	const lit: SettingsTab = path.startsWith("/projects")
 		? "projects"
 		: path.startsWith("/schedules")
 			? "triggers"
-			: (tab ?? FIRST_SETTINGS_TAB);
+			: (page ?? FIRST_SETTINGS_TAB);
 	return (
 		<div
 			className="relative flex w-60 shrink-0 xl:w-72 min-[1440px]:w-80 flex-col bg-sidebar after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-hairline"

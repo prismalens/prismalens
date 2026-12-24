@@ -4,7 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Help } from "@/components/kit/Help";
 import { useLandOnHash } from "@/hooks/use-land-on-hash";
 import { usePageTitle } from "@/hooks/use-page-title";
@@ -15,7 +15,8 @@ import {
 	SettingsSearchBox,
 	useSettingsQuery,
 } from "./SettingsSearch";
-import { SETTINGS_NAV, type SettingsTab } from "./settings-sections";
+import { type SettingsTab, shownNav } from "./settings-sections";
+import { useHiddenPages } from "./use-hidden-pages";
 
 /** One Settings page: its heading, then its rows, or what the search found. */
 export function SettingsFrame({
@@ -127,6 +128,7 @@ export function SectionList({ current }: { current?: SettingsTab }) {
 	const query = useSettingsQuery();
 	// Results stand where the page was, so no page is the open one.
 	const open = query ? undefined : current;
+	const hidden = useHiddenPages();
 	return (
 		<nav
 			className="min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-6"
@@ -134,7 +136,7 @@ export function SectionList({ current }: { current?: SettingsTab }) {
 			data-testid="settings-sections"
 		>
 			<SettingsSearchBox query={query} />
-			{SETTINGS_NAV.map(({ group, pages }) => (
+			{shownNav(hidden).map(({ group, pages }) => (
 				<section
 					key={group}
 					aria-label={group}

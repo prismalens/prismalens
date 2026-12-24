@@ -8,6 +8,10 @@ import { describe, expect, it, vi } from "vitest";
 import { SectionList } from "./SettingsFrame";
 import { SETTINGS_NAV, SETTINGS_SECTIONS } from "./settings-sections";
 
+(
+	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
 const search = vi.hoisted(() => ({ query: "" }));
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({
@@ -50,6 +54,15 @@ vi.mock("./SettingsSearch", () => ({
 	SettingsResults: () => null,
 }));
 
+const previews = vi.hoisted(() => ({
+	data: [] as { id: string; on: boolean }[] | undefined,
+	isPending: false,
+}));
+vi.mock("@/lib/api/hooks/use-previews-orpc", async (real) => ({
+	...(await real<object>()),
+	usePreviews: () => previews,
+}));
+
 describe("the Settings page list", () => {
 	it("puts every page under one plain heading, in this order", () => {
 		expect(
@@ -77,15 +90,33 @@ describe("the Settings page list", () => {
 					"Browser",
 				],
 			],
-			["Usage and about", ["Usage", "Usage data", "About"]],
+			["Usage and about", ["Usage", "Usage data", "Previews", "About"]],
 		]);
 		expect(SETTINGS_NAV.flatMap((g) => g.pages)).toEqual(SETTINGS_SECTIONS);
 	});
 
+	it.each([
+		["leaves Previews out while there are none", [], null],
+		["leaves Previews out until the server has said", undefined, null],
+		[
+			"lists Previews once there is one",
+			[{ id: "groups", on: false }],
+			"Previews",
+		],
+	])("%s", async (_, data, words) => {
+		previews.data = data;
+		const container = document.createElement("div");
+		const root = createRoot(container);
+		await act(async () => root.render(<SectionList current="general" />));
+		expect(
+			container.querySelector('[data-testid="settings-nav-previews"]')
+				?.textContent ?? null,
+		).toBe(words);
+		await act(async () => root.unmount());
+		previews.data = [];
+	});
+
 	const draw = async () => {
-		(
-			globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-		).IS_REACT_ACT_ENVIRONMENT = true;
 		const container = document.createElement("div");
 		const root = createRoot(container);
 		await act(async () => root.render(<SectionList current="gitHosts" />));

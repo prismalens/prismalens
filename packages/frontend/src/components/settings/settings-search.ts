@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { PreviewId } from "@prismalens/config/previews";
+import type { Preview } from "@prismalens/contracts";
 import { allSettings, settingOf } from "@/components/kit/registry";
+import { previewIsOn } from "@/lib/api/hooks/use-previews-orpc";
 import { desktopBridge } from "@/lib/desktop";
 import { shortcuts } from "@/lib/shortcuts";
 import { idleCompactionApplies } from "./ConversationSettings";
 import type { SettingsTab } from "./settings-sections";
+import { hiddenPages } from "./use-hidden-pages";
 
 /** One search result: a setting's page, the row's anchor, its name and one plain sentence. */
 export interface SettingResult {
@@ -16,6 +20,8 @@ export interface SettingResult {
 	sentence: string;
 	/** Other words a person might type for it. */
 	also?: string;
+	/** The preview it belongs to; left out while that is off. */
+	preview?: PreviewId;
 }
 
 /** Each page's own name, lowercased, so a query naming a page ranks its rows first; in page order. */
@@ -37,15 +43,18 @@ const PAGE_WORDS: Record<SettingsTab, string> = {
 	gitHosts: "git hosts",
 	devices: "devices",
 	telemetry: "usage data",
+	previews: "previews",
 	about: "about",
 };
 const PAGE_ORDER = Object.keys(PAGE_WORDS) as SettingsTab[];
 
 /**
  * What search lists (#1101 cat 18): every registered setting, in page order,
- * then every key from the keyboard. Nothing here is hand-kept.
+ * then every key from the keyboard, then each preview. Nothing here is hand-kept.
  */
-export function settingRows(): SettingResult[] {
+export function settingRows(
+	previews: readonly Preview[] = [],
+): SettingResult[] {
 	const settings = allSettings()
 		.map((s, i) => ({ s, i }))
 		.sort(
@@ -59,6 +68,7 @@ export function settingRows(): SettingResult[] {
 			name: s.label,
 			sentence: s.sentence,
 			also: s.also,
+			preview: s.preview,
 		}));
 	const keys = shortcuts().map((s) => ({
 		tab: "shortcuts" as const,
@@ -69,7 +79,14 @@ export function settingRows(): SettingResult[] {
 			: "Keyboard shortcut; remap it.",
 		also: `shortcut key keyboard ${s.keys}`,
 	}));
-	return [...settings, ...keys];
+	const switches = previews.map((p) => ({
+		tab: "previews" as const,
+		anchor: `preview-row-${p.id}`,
+		name: p.label,
+		sentence: p.sentence,
+		also: "preview unfinished try",
+	}));
+	return [...settings, ...keys, ...switches];
 }
 
 /**
@@ -78,7 +95,8 @@ export function settingRows(): SettingResult[] {
  */
 export function searchSettings(
 	query: string,
-	index: readonly SettingResult[] = settingRows(),
+	previews: readonly Preview[] = [],
+	index: readonly SettingResult[] = settingRows(previews),
 ): SettingResult[] {
 	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 	if (!words.length) return [];
@@ -95,8 +113,10 @@ export function searchSettings(
 			: [settingOf("general.keepAwake").anchor]),
 		...(idleCompactionApplies() ? [] : [settingOf("agent.compactIdle").anchor]),
 	]);
+	const pages = hiddenPages(previews);
 	return index
-		.filter((s) => !hidden.has(s.anchor))
+		.filter((s) => !hidden.has(s.anchor) && !pages.has(s.tab))
+		.filter((s) => !s.preview || previewIsOn(previews, s.preview))
 		.filter((s) => words.every((w) => hay(s).includes(w)))
 		.map((s, i) => ({ s, i, score: score(s) }))
 		.sort((a, b) => b.score - a.score || a.i - b.i)

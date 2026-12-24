@@ -119,6 +119,8 @@ export interface Kind<
 	readonly index?: string;
 	/** False for a kind only the guards and the CLI read: its files stay out of the startup chunk. */
 	readonly runtime?: boolean;
+	/** Why the kind may have no entries at all, e.g. each one leaves once finished; without it an empty kind fails. */
+	readonly mayBeEmpty?: string;
 	/** Older names for `define.<kind>` that still count as entries, e.g. `defineAction`. */
 	readonly aliases?: readonly string[];
 	/** JSX components whose `id` prop renders an entry, and a raw attribute that does the same. */

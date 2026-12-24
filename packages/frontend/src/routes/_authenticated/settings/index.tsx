@@ -15,13 +15,18 @@ import {
 import { SETTINGS_PAGES } from "@/components/settings/settings-pages";
 import {
 	FIRST_SETTINGS_TAB,
-	SETTINGS_NAV,
 	SETTINGS_SECTIONS,
 	type SettingsTab,
+	shownNav,
 } from "@/components/settings/settings-sections";
+import {
+	useHiddenPages,
+	useOpenPage,
+} from "@/components/settings/use-hidden-pages";
 import { useLeave } from "@/components/settings/use-leave";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup } from "@/components/shared/SettingRow";
+import { Loading } from "@/components/shared/State";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { orpc } from "@/lib/api/orpc-client";
 
@@ -54,12 +59,14 @@ const LABEL = new Map(SETTINGS_SECTIONS.map((s) => [s.tab, s.label]));
 
 function SettingsPage() {
 	const {
-		tab: picked,
+		tab: asked,
 		agent,
 		add,
 	} = useSearch({
 		from: "/_authenticated/settings",
 	});
+	const open = useOpenPage(asked);
+	const picked = open === "waiting" ? asked : open;
 	const tab = picked ?? FIRST_SETTINGS_TAB;
 	const query = useSettingsQuery();
 	const phone = useMediaQuery(PHONE);
@@ -94,7 +101,11 @@ function SettingsPage() {
 			wide={tab === "usage"}
 		>
 			{/* Only the validated `true` opens Add project; the router's merge can keep a raw `add=0`. */}
-			<Page agent={agent} add={add === true} />
+			{open === "waiting" ? (
+				<Loading rows={3} />
+			) : (
+				<Page agent={agent} add={add === true} />
+			)}
 		</SettingsFrame>
 	);
 }
@@ -102,6 +113,7 @@ function SettingsPage() {
 /** The phone's landing: every page under its heading, with the search above. */
 function SectionList({ query }: { query: string }) {
 	const leave = useLeave();
+	const hidden = useHiddenPages();
 	return (
 		<div
 			className="h-full overflow-y-auto bg-canvas px-4 pb-12"
@@ -120,7 +132,7 @@ function SectionList({ query }: { query: string }) {
 				{query ? (
 					<SettingsResults query={query} />
 				) : (
-					SETTINGS_NAV.map(({ group, pages }) => (
+					shownNav(hidden).map(({ group, pages }) => (
 						<SettingGroup key={group} title={group}>
 							<Pool>
 								{pages.map(({ tab, label }) => (
