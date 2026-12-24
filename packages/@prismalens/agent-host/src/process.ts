@@ -104,6 +104,8 @@ const THIS_COMPUTER = ["127.0.0.1", "localhost", "::1"];
  */
 export function directToThisComputer(
 	env: Readonly<Record<string, string>>,
+	/** Another address of this computer that the agent is given. */
+	also: readonly string[] = [],
 ): Record<string, string> {
 	const out = { ...env };
 	const named = (name: RegExp) =>
@@ -122,9 +124,12 @@ export function directToThisComputer(
 		.split(/[\s,]+/);
 	const value = theirs.some((v) => v.trim() === "*")
 		? "*"
-		: [...theirs, ...THIS_COMPUTER.filter((a) => !listed.includes(a))].join(
-				",",
-			);
+		: [
+				...theirs,
+				...new Set(
+					[...THIS_COMPUTER, ...also].filter((a) => !listed.includes(a)),
+				),
+			].join(",");
 	// Windows env names are case-insensitive, so a second spelling would be the same variable.
 	for (const key of Object.keys(out))
 		if (/^no_proxy$/i.test(key)) delete out[key];

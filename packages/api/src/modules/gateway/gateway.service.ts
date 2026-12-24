@@ -305,6 +305,23 @@ export class GatewayService {
 		this.tools = gatewayTools(this.data);
 	}
 
+	/** The port PrismaLens listens on now; null before that. */
+	get port(): number | null {
+		const at = this.http?.httpAdapter?.getHttpServer?.()?.address?.();
+		return at && typeof at === "object" ? at.port : null;
+	}
+
+	/** Whether `token` is the run's own bearer now. */
+	holds(runId: string, token: string | null): boolean {
+		return this.tokens.verify(runId, token);
+	}
+
+	private readonly ended: ((runId: string) => void)[] = [];
+	/** `listener` hears of each run whose bearer is taken back. */
+	onRevoke(listener: (runId: string) => void): void {
+		this.ended.push(listener);
+	}
+
 	bindTree(port: TreePort): void {
 		this.treePort = port;
 	}
@@ -426,6 +443,7 @@ export class GatewayService {
 
 	revoke(runId: string): void {
 		this.tokens.revoke(runId);
+		for (const listener of this.ended) listener(runId);
 		const state = this.runs.get(runId);
 		this.runs.delete(runId);
 		for (const done of state?.waiters ?? []) done(false);
