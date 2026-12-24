@@ -144,6 +144,8 @@ interface Sidecar {
 	keptAt?: string;
 	/** Its setup ended, passed or failed; false until then. Absent from an earlier version's. */
 	ready?: boolean;
+	/** A clone's first commit, which its source holds: commits after it may exist only here. */
+	start?: string;
 }
 
 export const REMOVED_REASONS = [
@@ -239,7 +241,8 @@ export async function isChanged(
 	if (!existsSync(join(dir, ".git"))) return readdirSync(dir).length > 0;
 	const admin = linkedGitDir(dir);
 	if (!existsSync(join(admin ?? join(dir, ".git"), "index")))
-		return changedBeforeIndex(dir, env);
+		// Taken up since the kill, a missing or empty file may be the turn's own edit.
+		return readSidecar(dir)?.ready || changedBeforeIndex(dir, env);
 	const out = await git(["status", "--porcelain", "--untracked-files=all"], {
 		cwd: dir,
 		env,
@@ -286,31 +289,47 @@ async function hasLocalWork(
 	reason: RemovalReason,
 ): Promise<boolean> {
 	if (await isChanged(dir, env)) return true;
-	if (reason !== "resolved" && reason !== "expired") return false;
+	if (!existsSync(join(dir, ".git"))) return false;
 	const opts = { cwd: dir, env };
 	const admin = linkedGitDir(dir);
-	const common = admin && commonDirOf(admin);
-	if (admin && !common) return true;
-	if (common && isManagedMirror(common)) return !(await pushed(common, opts));
+	// Everything a clone committed or stashed goes with it, whatever the reason.
+	if (!admin) {
+		if (await gitOk(["rev-parse", "--verify", "--quiet", "refs/stash"], opts))
+			return true;
+		const start = readSidecar(dir)?.start;
+		const only = await git(
+			[
+				"rev-list",
+				"--max-count=1",
+				"HEAD",
+				"--branches",
+				"--not",
+				"--remotes",
+				...(start ? [start] : []),
+			],
+			opts,
+		);
+		return only.trim() !== "";
+	}
+	if (reason !== "resolved" && reason !== "expired") return false;
+	const common = commonDirOf(admin);
+	if (!common) return true;
+	if (isManagedMirror(common)) return !(await pushed(common, opts));
 
 	// Only a linked checkout leaves local branches behind. Run branches aren't independent copies,
 	// nor is the branch checked out here, whatever prefix named it.
-	const own = common
-		? (
-				await git(["symbolic-ref", "--quiet", "--short", "HEAD"], opts).catch(
-					() => "",
-				)
-			).trim()
-		: "";
-	const branches = common
-		? [
-				...(own ? [`--exclude=${own}`] : []),
-				"--exclude=pl/*",
-				"--exclude=pl-*",
-				"--exclude=prismalens/*",
-				"--branches",
-			]
-		: [];
+	const own = (
+		await git(["symbolic-ref", "--quiet", "--short", "HEAD"], opts).catch(
+			() => "",
+		)
+	).trim();
+	const branches = [
+		...(own ? [`--exclude=${own}`] : []),
+		"--exclude=pl/*",
+		"--exclude=pl-*",
+		"--exclude=prismalens/*",
+		"--branches",
+	];
 	const unique = await git(
 		["rev-list", "--max-count=1", "HEAD", "--not", ...branches, "--remotes"],
 		opts,
@@ -625,6 +644,7 @@ export async function createWorkspace(
 				await git(["fetch", "--quiet", "origin", source.commit], opts);
 			await pointHead(dir, source.commit, policy.branch, env, signal);
 			side.lock = lock;
+			side.start = source.commit;
 		} else {
 			await git(["init", "--quiet"], { cwd: dir, env, ...sig });
 			await git(["remote", "add", "origin", source.url], {
@@ -650,6 +670,7 @@ export async function createWorkspace(
 				});
 			await pointHead(dir, source.head, policy.branch, env, signal);
 			side.lock = lock;
+			side.start = source.head;
 		}
 		writeSidecar(dir, side);
 
