@@ -73,7 +73,7 @@ export async function fetchHead(
 				`refs/heads/${ref}`,
 			],
 			{
-				...outsideRepository(await remoteGitEnv({ source: "machine" })),
+				...outsideRepository(await remoteGitEnv({ source: "machine" }, folder)),
 				timeoutMs: FETCH_TIMEOUT_MS,
 			},
 		);
