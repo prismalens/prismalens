@@ -16,6 +16,7 @@ import {
 } from "vitest";
 import { pickerList } from "@/components/kit/Picker";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { waitForUi } from "@/test/wait-for-ui";
 import { AgentControl } from "./AgentControl";
 
 const h = vi.hoisted(() => ({
@@ -226,8 +227,8 @@ describe("the dialog", () => {
 				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
 			);
 		});
-		await vi.waitFor(() => expect(dialog()).toBeNull());
-		await vi.waitFor(() =>
+		await waitForUi(() => expect(dialog()).toBeNull());
+		await waitForUi(() =>
 			expect(document.activeElement).toBe(q("access-chip")),
 		);
 	});
@@ -242,7 +243,7 @@ describe("the dialog", () => {
 				new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
 			);
 		});
-		await vi.waitFor(() => expect(dialog()).toBeNull());
+		await waitForUi(() => expect(dialog()).toBeNull());
 		expect(opener?.isConnected).toBe(true);
 		expect(document.activeElement).toBe(opener);
 	});
@@ -261,7 +262,7 @@ describe("the dialog", () => {
 		);
 		await draw();
 		await press("agent-picker");
-		await vi.waitFor(() => expect(document.activeElement).toBe(dialog()));
+		await waitForUi(() => expect(document.activeElement).toBe(dialog()));
 		await act(async () => {
 			dialog()?.dispatchEvent(
 				new KeyboardEvent("keydown", {
@@ -271,7 +272,7 @@ describe("the dialog", () => {
 				}),
 			);
 		});
-		await vi.waitFor(() => expect(dialog()).toBeNull());
+		await waitForUi(() => expect(dialog()).toBeNull());
 		expect(document.activeElement).toBe(q("agent-picker"));
 	});
 
