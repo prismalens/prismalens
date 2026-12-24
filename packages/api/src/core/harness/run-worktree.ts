@@ -344,8 +344,8 @@ export interface AddedWorktree {
 }
 
 /**
- * Checks `commit` out at `dest` under the run's settings, after releasing whatever an earlier
- * attempt left there; a workspace kept from an earlier turn of the run is taken up again as is.
+ * Checks `commit` out at `dest` under the run's settings. A workspace already there is taken up
+ * again as it is, however its last turn ended; only a cut-off setup that holds no work is made again.
  */
 export async function addRunWorktree(
 	repo: string,
@@ -372,7 +372,7 @@ export async function addRunWorktree(
 		...(binding ? { project: binding.ownerId } : {}),
 	});
 	if (resumed) return resumed;
-	await releaseWorktree(dest, undefined, true);
+	await releaseWorktree(dest, undefined, "if-clean");
 	const settings = {
 		...(binding?.settings ?? settingsFor(null)),
 		...(binding?.roots.get(destinationOf(runWorktreeDir(runId), dest)) ?? {}),
@@ -400,27 +400,19 @@ export async function addRunWorktree(
 
 /**
  * Applies the workspace's retention rule at `dir`: removed unless a guard or the rule keeps it,
- * or, with `onlyLock`, a later attempt re-added it. `discard` removes an unfinished attempt's
- * leftover whatever the rule; `"if-clean"` removes it only while it holds no change. True when it is gone.
+ * or, with `onlyLock`, a later attempt re-added it. `"if-clean"` removes an unfinished attempt's
+ * leftover whatever the rule, but only while it holds no change. True when it is gone.
  */
 export async function releaseWorktree(
 	dir: string,
 	onlyLock?: string,
-	discard: boolean | "if-clean" = false,
+	discard?: "if-clean",
 ): Promise<boolean> {
 	const policy = await policyForDir(dir);
 	const records = await releaseWorkspace({
 		...asWorkspace(dir),
 		policy: discard
-			? {
-					...policy,
-					retention: {
-						kind:
-							discard === "if-clean"
-								? "remove-unless-changed"
-								: "always-remove",
-					},
-				}
+			? { ...policy, retention: { kind: "remove-unless-changed" } }
 			: policy,
 		...(onlyLock !== undefined ? { onlyLock } : {}),
 	});

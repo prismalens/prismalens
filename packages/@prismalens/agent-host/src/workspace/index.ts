@@ -11,11 +11,14 @@ import {
 	existsSync,
 	lstatSync,
 	mkdirSync,
+	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	realpathSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import {
 	basename,
 	dirname,
@@ -26,7 +29,7 @@ import {
 	sep,
 } from "node:path";
 import { AgentHostError } from "../errors.js";
-import { rm, rmSync } from "../held-files.js";
+import { renameSync, rm, rmSync } from "../held-files.js";
 import {
 	adminKey,
 	commonDirOf,
@@ -137,7 +140,10 @@ interface Sidecar {
 	method: "worktree" | "clone";
 	createdAt: string;
 	lock?: string;
+	/** When a turn's end kept it: the retention rule's clock, cleared while a turn runs. */
 	keptAt?: string;
+	/** Its setup ended, passed or failed; false until then. Absent from an earlier version's. */
+	ready?: boolean;
 }
 
 export const REMOVED_REASONS = [
@@ -185,7 +191,10 @@ function readSidecar(dir: string): Sidecar | null {
 }
 
 function writeSidecar(dir: string, data: Sidecar): void {
-	writeFileSync(sidecarPath(dir), JSON.stringify(data, null, 2));
+	// Renamed into place: a kill part way through never leaves half a file.
+	const temp = `${sidecarPath(dir)}.tmp`;
+	writeFileSync(temp, JSON.stringify(data, null, 2));
+	renameSync(temp, sidecarPath(dir));
 }
 
 export function workspaceDir(owner: WorkspaceOwner, id: string): string {
@@ -200,7 +209,6 @@ function lockOf(dir: string, side: Sidecar | null): string | null {
 	return side?.lock ?? null;
 }
 
-/** Uncommitted tracked changes or untracked non-ignored files; ignored files never count (#925). */
 /** `git worktree` calls still running, by repository admin dir; each waits for the one before. */
 const adminCalls = new Map<string, Promise<unknown>>();
 
@@ -222,15 +230,54 @@ async function oneAdminCallAtATime<T>(
 	}
 }
 
+/** Uncommitted tracked changes or untracked non-ignored files; ignored files never count (#925). */
 export async function isChanged(
 	dir: string,
 	env: Record<string, string>,
 ): Promise<boolean> {
+	// Without its own `.git`, git would answer for a repository around it.
+	if (!existsSync(join(dir, ".git"))) return readdirSync(dir).length > 0;
+	const admin = linkedGitDir(dir);
+	if (!existsSync(join(admin ?? join(dir, ".git"), "index")))
+		return changedBeforeIndex(dir, env);
 	const out = await git(["status", "--porcelain", "--untracked-files=all"], {
 		cwd: dir,
 		env,
 	});
 	return out.trim().length > 0;
+}
+
+/**
+ * A checkout killed part way has no index yet, so git would call every file changed. Against the
+ * commit's own, a file not yet written or still empty is the checkout's; any other difference counts.
+ */
+async function changedBeforeIndex(
+	dir: string,
+	env: Record<string, string>,
+): Promise<boolean> {
+	if (readdirSync(dir).every((name) => name === ".git")) return false;
+	const scratch = mkdtempSync(join(tmpdir(), "prismalens-index-"));
+	try {
+		const opts = {
+			cwd: dir,
+			env: { ...env, GIT_INDEX_FILE: join(scratch, "index") },
+		};
+		await git(["read-tree", "HEAD"], opts);
+		const out = await git(
+			["status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"],
+			opts,
+		);
+		return out
+			.split("\0")
+			.filter(Boolean)
+			.some((line) => {
+				const [code, path] = [line.slice(0, 2), line.slice(3)];
+				if (code === " D") return false;
+				return code !== " M" || statSync(join(dir, path)).size > 0;
+			});
+	} finally {
+		rmSync(scratch, { recursive: true, force: true });
+	}
 }
 
 async function hasLocalWork(
@@ -503,6 +550,7 @@ export async function createWorkspace(
 		...(input.project ? { project: input.project } : {}),
 		method,
 		createdAt: new Date().toISOString(),
+		ready: false,
 	};
 	let fetchEnv = env;
 	try {
@@ -649,6 +697,7 @@ export async function createWorkspace(
 				...sig,
 			});
 		signal?.throwIfAborted();
+		writeSidecar(dir, { ...side, ready: true });
 		return workspace;
 	} catch (err) {
 		await removeDir(dir, env).catch(() => {});
@@ -1162,8 +1211,9 @@ export async function repairWorktrees(
 }
 
 /**
- * A kept workspace taken up again by a later attempt of its run (a follow-up): locked
- * again under a new reason, its kept clock cleared. Null when `dir` is not kept.
+ * A workspace taken up again as it is by a later attempt of its run: locked again under a new
+ * reason, its kept clock cleared. One whose setup never ended is taken up only while it holds work,
+ * or git cannot say, and `setup` tells it was cut off. Null when there is nothing to take up.
  */
 export async function resumeWorkspace(
 	input: WorkspaceOwner & {
@@ -1173,15 +1223,30 @@ export async function resumeWorkspace(
 		/** The project whose policy now governs it; null clears an older one. Left as is when absent. */
 		project?: string | null;
 	},
-): Promise<{ lock: string } | null> {
+): Promise<{ lock: string; setup?: HookResult } | null> {
 	const dir = workspaceDir(input, input.id);
-	const side = readSidecar(dir);
-	if (!side?.keptAt || !existsSync(dir) || lstatSync(dir).isSymbolicLink())
+	if (!existsSync(join(dir, ".git")) || lstatSync(dir).isSymbolicLink())
 		return null;
+	const env = gitEnv(input.env ?? process.env);
+	const found = readSidecar(dir);
+	if (
+		!found?.ready &&
+		!found?.keptAt &&
+		!(await hasLocalWork(dir, env, "resolved").catch(() => true))
+	)
+		return null;
+	// An earlier version never said whether a setup ended, so only a `false` of ours does.
+	const cutOff = found?.ready === false && !found.keptAt;
+	const side: Sidecar = found ?? {
+		id: input.id,
+		method: linkedGitDir(dir) ? "worktree" : "clone",
+		createdAt: new Date().toISOString(),
+	};
 	const current = lockOf(dir, side);
 	if (current !== null && !current.startsWith(input.lockPrefix)) return null;
 	const lock = `${input.lockPrefix}${input.lockLabel ?? input.id} ${randomUUID().slice(0, 8)}`;
-	const { keptAt: _kept, lock: _old, ...kept } = side;
+	const { keptAt: _kept, lock: _old, ...was } = side;
+	const kept: Sidecar = { ...was, ready: true };
 	const { project: _project, ...bare } = kept;
 	const rest: Sidecar =
 		input.project === undefined
@@ -1192,7 +1257,6 @@ export async function resumeWorkspace(
 	const admin = linkedGitDir(dir);
 	const common = admin ? commonDirOf(admin) : null;
 	if (admin && common) {
-		const env = gitEnv(input.env ?? process.env);
 		await oneAdminCallAtATime(common, async () => {
 			rmSync(join(admin, "locked"), { force: true });
 			await git(["worktree", "lock", "--reason", lock, dir], {
@@ -1202,7 +1266,9 @@ export async function resumeWorkspace(
 		});
 		writeSidecar(dir, rest);
 	} else writeSidecar(dir, { ...rest, lock });
-	return { lock };
+	return cutOff
+		? { lock, setup: { status: "aborted", exitCode: null, output: "" } }
+		: { lock };
 }
 
 /** The guard that would keep `dir` from removal, for a folder this module did not make (a run's own clone); null when none would. */

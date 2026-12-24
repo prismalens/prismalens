@@ -26,6 +26,7 @@ import {
 	releaseWorkspace,
 	removeOrphanWorktree,
 	resolveWorkspacePolicy,
+	resumeWorkspace,
 	runHook,
 	sweepWorkspaces,
 	type WorkspaceOwner,
@@ -535,6 +536,49 @@ describe("attempts and late releases (#918)", () => {
 		expect(byId.s1).toMatchObject({ removed: false, reason: "remove-failed" });
 		expect(byId.s2).toMatchObject({ removed: true });
 	}, 60_000);
+});
+
+describe("a checkout killed part way, before git wrote its index", () => {
+	/** The folder as such a kill leaves it: no facts beside it, a.txt not written yet. */
+	async function halfMade() {
+		const { dir } = await create("half");
+		rmSync(`${dir}.workspace.json`);
+		rmSync(sh(dir, "rev-parse", "--path-format=absolute", "--git-path", "index"));
+		rmSync(join(dir, "a.txt"));
+		return dir;
+	}
+	const resume = () => resumeWorkspace({ ...owner, id: "half" });
+	const discard = () => releaseWorkspace({ ...owner, id: "half", policy: POLICY });
+
+	it("holds nothing of the person's: it is not taken up, and may be removed", async () => {
+		const dir = await halfMade();
+		writeFileSync(join(dir, ".gitignore"), "");
+		expect(await resume()).toBeNull();
+		expect(await discard()).toMatchObject([{ removed: true, reason: "unchanged" }]);
+		expect(existsSync(dir)).toBe(false);
+	});
+
+	it.each([
+		["a file the commit does not have", "notes.txt"],
+		["a file that differs from the commit's", ".gitignore"],
+	])("is kept for %s", async (_what, file) => {
+		const dir = await halfMade();
+		writeFileSync(join(dir, file), "mine\n");
+		expect(await discard()).toMatchObject([{ removed: false, reason: "changed" }]);
+		expect(readFileSync(join(dir, file), "utf8")).toBe("mine\n");
+	});
+});
+
+it("a folder with files and no repository of its own is kept, even inside another repository", async () => {
+	owner = { ...owner, parentDir: join(repo, "build") };
+	const dir = join(owner.parentDir, "pl-bare");
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, "notes.txt"), "mine\n");
+	expect(await resumeWorkspace({ ...owner, id: "bare" })).toBeNull();
+	expect(await releaseWorkspace({ ...owner, id: "bare", policy: POLICY })).toMatchObject([
+		{ removed: false, reason: "changed" },
+	]);
+	expect(readFileSync(join(dir, "notes.txt"), "utf8")).toBe("mine\n");
 });
 
 describe("removeOrphanWorktree", () => {
