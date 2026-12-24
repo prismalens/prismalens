@@ -220,6 +220,17 @@ describe("a device paired to view and answer", () => {
 		expect(await stored()).toEqual(before);
 	});
 
+	it("is told the same true sentence for a rename, a draft and a start", async () => {
+		const got = [
+			await send(viewer, ["POST", `${threadPath(thread)}/title`, { title: "Checkout" }]),
+			await send(viewer, ["PUT", "/drafts/new%3Ahome", {}]),
+			await send(viewer, ["POST", "/threads", {}]),
+		].map((r) => [r.status, (JSON.parse(r.text) as { message?: string }).message]);
+
+		const told = [403, "This device can only view and answer."];
+		expect(got).toEqual([told, told, told]);
+	});
+
 	it("is matched to the same level or not found when the URL is spelled another way, and nothing stored changes", async () => {
 		const pin = `${threadPath(thread)}/pin`;
 		const before = await stored();

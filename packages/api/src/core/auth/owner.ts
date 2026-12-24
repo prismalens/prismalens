@@ -19,9 +19,10 @@ export function isOwner(request: unknown): boolean {
 	);
 }
 
-export const VIEW_ONLY = "This device can view and answer, not start runs.";
+/** Told for every refusal at the operate level, so it names no action. */
+export const VIEW_ONLY = "This device can only view and answer.";
 
-/** Refuses a device paired to view and answer from starting, continuing or stopping a run, or what `message` names. */
+/** Refuses a device that is only paired to view and answer; `message` can say what it was refused. */
 export function requireOperate(request: unknown, message = VIEW_ONLY): void {
 	const scopes = (request as Request | undefined)?.operator?.device.scopes;
 	if (!scopes?.includes(OPERATE_SCOPE))
