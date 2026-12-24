@@ -200,7 +200,12 @@ export const opencode = defineAgent({
 		signInArgs: ["auth", "login"],
 		signOutArgs: ["auth", "logout"],
 		updateArgs: ["upgrade"],
-		providerAuth: { args: ["auth", "list"], keyless: ["opencode"] },
+		providerAuth: {
+			args: ["auth", "list"],
+			// 2.x asks the person's background service, and starts one, unless told to stand alone.
+			from: { major: 2, args: ["auth", "list", "--standalone"] },
+			keyless: ["opencode"],
+		},
 		// A fresh home starts free: OpenCode's own default is a paid model (findings-2 #7).
 		preferModelSuffix: "-free",
 		loginEnvKeys: ["XDG_DATA_HOME", "OPENCODE_DB"],

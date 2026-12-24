@@ -26,6 +26,7 @@ import {
 	isolateLaunch,
 	type LaunchPolicy,
 	type ModelProbe,
+	majorOf,
 	type ProbeAccount,
 	type ProbeInput,
 	type ProbeResult,
@@ -128,7 +129,7 @@ export interface HarnessProbeResult {
 }
 
 const LIST_FRAME =
-	/^(credentials\b|\d+ credentials?$|environment\b|\d+ environment variables?$)/i;
+	/^(no authenticated integrations$|credentials\b|\d+ credentials?$|environment\b|\d+ environment variables?$)/i;
 
 /**
  * The provider names in an agent CLI's list, or null when the output is not a list it knows.
@@ -613,7 +614,9 @@ export async function probeHarness(
 		if (gate)
 			answered.providers = await listProviders(
 				runEnv.companionPath ?? launch.command,
-				gate.args,
+				gate.from && majorOf(agent.version) >= gate.from.major
+					? gate.from.args
+					: gate.args,
 				env,
 			);
 		if (opts.nonInteractive) return answered;

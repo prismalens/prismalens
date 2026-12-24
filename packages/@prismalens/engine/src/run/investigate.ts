@@ -53,6 +53,7 @@ import {
 	type InvestigationKind,
 	type JobAttachment,
 	type JobMessageContext,
+	type MessageCause,
 	type MessageOrigin,
 	type MessagePart,
 	type OperatorMessageMode,
@@ -2356,14 +2357,51 @@ async function* sessionRun(
 			// A short provider wait is sat out here and the message sent again, up to five tries (#1101).
 			let attempt = 1;
 			let retried: "rate_limited" | "overloaded" | undefined;
-			let sent = parts;
+			let said = parts;
+			let sent = said;
+			/** Why PrismaLens itself wrote what goes out next, until it went out. */
+			let noted = null as MessageCause | null;
 			// Taken once: a failed attempt's reported cost still belongs to this turn.
 			// A reopened session's first cumulative cost holds earlier turns: unknown, so no cost.
-			const costBefore = lastCost ?? (opts.resume ? null : undefined);
+			let costBefore = lastCost ?? (opts.resume ? null : undefined);
+			/** Goes on in the same turn with a message of PrismaLens's own, after booking what the last one spent. */
+			const goOn = function* (
+				text: string,
+				cause: MessageCause,
+				spent: TurnUsage | undefined,
+			): Generator<CanonicalEvent> {
+				const usage = turnUsage(spent, costBefore, lastCost, lastModel);
+				if (usage) yield adapter.turnUsage(usage);
+				costBefore = lastCost ?? costBefore;
+				said = [{ type: "text", text }];
+				sent = said;
+				noted = cause;
+			};
 			for (;;) {
 				const late = await tripped();
 				if (late) return yield* ended({ error: late }, false);
 				// attempt 1's seq is the turn snapshot id (TurnEnd.tsx:46) (#1166)
+				const note =
+					noted && said[0]?.type === "text"
+						? adapter.operatorMessage(
+								said[0].text,
+								"queue",
+								true,
+								undefined,
+								undefined,
+								undefined,
+								undefined,
+								{
+									harness: opts.harness,
+									model: opening.model,
+									accessLevel: keepMode ? null : level,
+									cause: noted,
+								},
+								undefined,
+								undefined,
+								{ origin: { kind: "system" } },
+							)
+						: null;
 				// The input line is written only after the prompt went out, so a report's recovery
 				// that sees it never drops an undelivered brief; a crash between may repeat it.
 				const input: CanonicalEvent[] = [];
@@ -2383,6 +2421,10 @@ async function* sessionRun(
 					yield { ...openingRow, delivered: !unsent };
 				}
 				yield* settleRows(!unsent);
+				if (note && !unsent) {
+					noted = null;
+					yield note;
+				}
 				if (!unsent) for (const e of input) yield e;
 				const end = yield* consume(resumed(turn, first));
 				// A stop other than cancelled is the receipt; claude-agent-acp's `cancelled` may mean the
@@ -2392,9 +2434,10 @@ async function* sessionRun(
 					// One receipt holds at most 50 ids, so a larger turn sends several; the first
 					// records the instructions the turn carried.
 					const shown = carriesShared ? sentRevision : undefined;
-					for (let i = 0; i < Math.max(receipt.length, shown ? 1 : 0); i += 50)
+					const ids = receipt.splice(0);
+					for (let i = 0; i < Math.max(ids.length, shown ? 1 : 0); i += 50)
 						yield adapter.messagesReceived(
-							receipt.slice(i, i + 50),
+							ids.slice(i, i + 50),
 							i === 0 ? shown : undefined,
 						);
 					if (!compacting && (!owed || carrying)) {
@@ -2414,7 +2457,7 @@ async function* sessionRun(
 					!opts.signal?.aborted &&
 					!sendNow.length
 				) {
-					sent = [{ type: "text", text: refusedNote(lastRefusal) }];
+					yield* goOn(refusedNote(lastRefusal), "action_refused", end.usage);
 					continue;
 				}
 				// Closing the agent now would end its sub-agents and lose what they found.
@@ -2430,7 +2473,7 @@ async function* sessionRun(
 						return yield* ended({ error: (levelFailed as Error).message });
 					if (!("stop" in rest) || rest.stop === "cancelled")
 						return yield* ended(rest);
-					sent = [{ type: "text", text: SUBAGENTS_DONE_NOTE }];
+					yield* goOn(SUBAGENTS_DONE_NOTE, "subagents_done", end.usage);
 					continue;
 				}
 				if ("stop" in end) {
@@ -2476,11 +2519,10 @@ async function* sessionRun(
 				attempt = next;
 				// A command turn is its own only text block; a note before it would break it.
 				const retryCommand =
-					parts[0]?.type === "text" &&
-					parts[0].text.trimStart().startsWith("/");
+					said[0]?.type === "text" && said[0].text.trimStart().startsWith("/");
 				sent = retryCommand
-					? parts
-					: [{ type: "text", text: PROVIDER_RETRY_NOTE }, ...parts];
+					? said
+					: [{ type: "text", text: PROVIDER_RETRY_NOTE }, ...said];
 			}
 		};
 

@@ -407,7 +407,8 @@ function userConfigEnv(key: string, value: string | undefined): JsonObject {
 	);
 }
 
-const majorOf = (version: string | null | undefined): number =>
+/** A version's major number; 0 when it has none. */
+export const majorOf = (version: string | null | undefined): number =>
 	Number(/^v?(\d+)\.\d+\.\d+/.exec(version ?? "")?.[1] ?? 0);
 
 /**

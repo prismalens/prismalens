@@ -6,10 +6,10 @@ import {
 	compareKeys,
 	isNeedsYou,
 	type LinkTarget,
+	type MessageCause,
 	parseMessageRefId,
 	type Quote,
 	type ReferenceRef,
-	type ResumeCause,
 	withoutStartedByLine,
 } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
@@ -936,7 +936,7 @@ function TurnToggle({
  * (`FOLD.operator`), built only when opened (#1101 cat 12 item 6, cat 23).
  */
 /** A resume message's line: PrismaLens sent it, so it never reads as the user's (#1193). */
-const RESUME_WORDS: Readonly<Record<ResumeCause, string>> = {
+const RESUME_WORDS: Readonly<Record<MessageCause, string>> = {
 	limit: "PrismaLens resumed after limit",
 	retry: "PrismaLens tried again",
 	wake: "PrismaLens woke the thread",
@@ -944,6 +944,8 @@ const RESUME_WORDS: Readonly<Record<ResumeCause, string>> = {
 	idle_compact: "PrismaLens resumed after idle compaction",
 	rewind: "PrismaLens sent the edited message",
 	skip: "PrismaLens carried on without the refused message",
+	action_refused: "PrismaLens told the agent its action was refused",
+	subagents_done: "PrismaLens told the agent its sub-agents finished",
 };
 
 function RestartNote({
@@ -961,8 +963,8 @@ function RestartNote({
 	session?: string;
 	inputs?: TurnInputRef[];
 	agent: string;
-	/** A resume PrismaLens wrote without a restart: its line names why. */
-	cause?: ResumeCause;
+	/** A message PrismaLens wrote without a restart: its line names why. */
+	cause?: MessageCause;
 }) {
 	const [open, toggle] = useFold(turnInputFold(itemKey), false);
 	return (
