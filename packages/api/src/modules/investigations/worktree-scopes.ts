@@ -343,6 +343,8 @@ async function repoScoped(
 		const sum = (k: "additions" | "deletions") =>
 			files.reduce((n, f) => n + (f[k] ?? 0), 0);
 		const turns = refs.turns;
+		const undoneBy =
+			ends.turn === null ? undefined : refs.undone.get(ends.turn)?.at(-1);
 		return {
 			state: "ok",
 			repo: repo.name,
@@ -369,6 +371,7 @@ async function repoScoped(
 				revert: blockOf(ws, ctx),
 				interrupted: refs.pending ? [refs.pending] : refs.interrupted,
 				...(refs.redo ? { redo: refs.redo } : {}),
+				...(undoneBy ? { undone: undoneBy } : {}),
 			},
 		};
 	} catch (e) {
@@ -758,6 +761,19 @@ export async function revertChanges(
 				const finish = kept.length ? [] : [...clearOriginal];
 				if (start) finish.push(`delete ${ref}/pending`);
 				if (ctx.agentUndo) finish.push(`update ${ref}/redo ${ref}/before`);
+				// Which turn this undid, so a later read says so; undoing the revert drops it.
+				const undid = (seq: number) =>
+					(refs?.undone.get(seq) ?? []).map(
+						(by) => `delete ${REVERT_REF}/${by}/undid-${seq}`,
+					);
+				if (input.target.kind === "turn")
+					finish.push(
+						...undid(input.target.seq),
+						`update ${ref}/undid-${input.target.seq} ${ref}/before`,
+					);
+				else if (original && !kept.length)
+					for (const [seq, by] of refs?.undone ?? [])
+						if (by.includes(original)) finish.push(...undid(seq));
 				if (finish.length) await mark(finish);
 				complete = true;
 				return { state: "done", revertId: id, paths, kept };
