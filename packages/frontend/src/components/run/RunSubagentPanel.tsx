@@ -14,14 +14,12 @@ export function RunSubagentPanel({
 	events,
 	live,
 	onBack,
-	onAskMain,
 }: {
 	runId: string;
 	agent: SubagentView | SubagentSummary;
 	events: readonly CanonicalEvent[];
 	live: boolean;
 	onBack: () => void;
-	onAskMain?: (quote: string) => void;
 }) {
 	return (
 		<div className="flex min-h-0 flex-1 flex-col" data-testid="run-subagent">
@@ -42,7 +40,6 @@ export function RunSubagentPanel({
 				agent={agent}
 				events={events}
 				live={live}
-				onAskMain={onAskMain}
 			/>
 		</div>
 	);

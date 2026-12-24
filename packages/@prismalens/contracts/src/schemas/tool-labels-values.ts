@@ -27,6 +27,11 @@ export interface ToolFace {
 	kind: ToolKind;
 	label: { step: string; ask?: string; running?: string; done?: string };
 	tally?: readonly [one: string, many: string, verb: string];
+	/**
+	 * Housekeeping: a read, or a record of PrismaLens's own that asks nothing of the person.
+	 * Letting it run leaves no "Allowed at" line; a tool that does something for them has none.
+	 */
+	quiet?: true;
 }
 
 /** Every PrismaLens tool's face by name; `tools.ts` adds each one's description and access. */
@@ -63,10 +68,12 @@ export const PL_TOOL_FACES = {
 	},
 	pl_attachments_list: {
 		kind: "file",
+		quiet: true,
 		label: { step: "Listed attached files" },
 	},
 	pl_attachment_read: {
 		kind: "file",
+		quiet: true,
 		label: {
 			step: "Read an attached file",
 			ask: "Read an attachment",
@@ -86,10 +93,12 @@ export const PL_TOOL_FACES = {
 	},
 	pl_cron_list: {
 		kind: "schedule",
+		quiet: true,
 		label: { step: "Listed scheduled prompts" },
 	},
 	pl_usage_read: {
 		kind: "lookup",
+		quiet: true,
 		label: { step: "Read agent usage and limits" },
 	},
 	pl_cron_delete: {
@@ -102,6 +111,7 @@ export const PL_TOOL_FACES = {
 	},
 	pl_run_status: {
 		kind: "lookup",
+		quiet: true,
 		label: { step: "Checked the run" },
 	},
 	pl_thread_start: {
@@ -144,6 +154,7 @@ export const PL_TOOL_FACES = {
 	},
 	pl_citation_read: {
 		kind: "thread",
+		quiet: true,
 		label: {
 			step: "Read a cited message",
 			ask: "Read a cited message",
@@ -153,10 +164,12 @@ export const PL_TOOL_FACES = {
 	},
 	pl_thread_list: {
 		kind: "thread",
+		quiet: true,
 		label: { step: "Listed threads" },
 	},
 	pl_thread_read: {
 		kind: "thread",
+		quiet: true,
 		label: {
 			step: "Read a thread",
 			ask: "Read a thread",
@@ -166,6 +179,7 @@ export const PL_TOOL_FACES = {
 	},
 	pl_thread_title: {
 		kind: "thread",
+		quiet: true,
 		label: {
 			step: "Set the thread name",
 			ask: "Name this thread",
@@ -272,6 +286,7 @@ export const PL_TOOL_FACES = {
 	},
 	pl_pr_subscriptions: {
 		kind: "watch",
+		quiet: true,
 		label: { step: "Read PR subscriptions" },
 	},
 	pl_browser_navigate: {
@@ -280,10 +295,12 @@ export const PL_TOOL_FACES = {
 	},
 	pl_browser_snapshot: {
 		kind: "browse",
+		quiet: true,
 		label: { step: "Read a page", ask: "Read the page" },
 	},
 	pl_browser_screenshot: {
 		kind: "browse",
+		quiet: true,
 		label: { step: "Looked at a page" },
 	},
 	pl_browser_act: {
@@ -296,10 +313,12 @@ export const PL_TOOL_FACES = {
 	},
 	pl_browser_console: {
 		kind: "browse",
+		quiet: true,
 		label: { step: "Read a page console" },
 	},
 	pl_browser_network: {
 		kind: "browse",
+		quiet: true,
 		label: { step: "Read page requests" },
 	},
 	pl_browser_run_script: {
@@ -308,10 +327,12 @@ export const PL_TOOL_FACES = {
 	},
 	pl_tools_search: {
 		kind: "search",
+		quiet: true,
 		label: { step: "Searched PrismaLens tools" },
 	},
 	pl_tools_call: {
 		kind: "run",
+		quiet: true,
 		label: { step: "Ran a PrismaLens tool" },
 	},
 } as const satisfies Record<string, ToolFace>;

@@ -35,6 +35,7 @@ import {
 	RESTART_EXIT_CODE,
 	readWindowsUnit,
 	releaseNotesFor,
+	requestRestartExit,
 	resolvePort,
 	serviceManagerKind,
 	serviceUnitPath,
@@ -60,7 +61,6 @@ import { AgentInstallService } from "../harness/agent-install.service.js";
 import type { ManagedAgentsService } from "../harness/managed-agents.service.js";
 import { MANAGED_AGENTS } from "../harness/managed-agents.token.js";
 import { AdmissionService } from "../lifecycle/admission.service.js";
-import { requestRestartExit } from "../lifecycle/restart-exit.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { AboutService, resolveLogDir } from "./about.service.js";
 import {

@@ -76,6 +76,7 @@ import {
 	type UpdateOwner,
 } from "./install-channel.js";
 import { ownProcessStart, processStart, sameProcess } from "./process-start.js";
+import { restartExitCode } from "./restart-exit.js";
 
 /** The lock's path under the home: `H/run/prismalens.lock` (fslayout1 §2.5). */
 export const WORKSPACE_LOCK_FILE = join("run", "prismalens.lock");
@@ -528,6 +529,7 @@ export function releaseWorkspaceLock(): boolean {
  *
  * The first signal also starts a deadline: a shutdown still running after
  * `deadlineMs` exits anyway, so a service manager's stop never hangs (walk f20).
+ * An update's shutdown then exits with its restart code; a second signal never does.
  *
  * @returns a disarm function, also reachable as {@link disarmForcedExit}.
  */
@@ -542,7 +544,10 @@ export function armForcedExitOnSecondSignal(
 		const code = 128 + (SIGNAL_NUMBERS[signal] ?? 15);
 		const startDeadline = () => {
 			if (deadline) return;
-			deadline = setTimeout(() => process.exit(code), deadlineMs);
+			deadline = setTimeout(
+				() => process.exit(restartExitCode() ?? code),
+				deadlineMs,
+			);
 			deadline.unref();
 		};
 		const handler = () => {

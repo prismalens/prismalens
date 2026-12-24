@@ -54,7 +54,10 @@ import {
 } from "@/components/investigation/transcript/nodes.rewind";
 import { hasTranscriptNode } from "@/components/investigation/transcript/registry";
 import { unseenLabel } from "@/components/investigation/unseen.surface";
-import { useInvestigationRun } from "@/components/investigation/useInvestigationRun";
+import {
+	isConflict,
+	useInvestigationRun,
+} from "@/components/investigation/useInvestigationRun";
 import {
 	itemEventKey,
 	type TranscriptWindow,
@@ -95,6 +98,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
+import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
 import { knownAccessLevel } from "@/lib/access-levels";
@@ -121,6 +125,7 @@ import {
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { useAppCommand } from "@/lib/app-commands";
+import { askRefusal, startedByPrismaLens } from "@/lib/ask-refusal";
 import { uploadThreadAttachment } from "@/lib/attachments";
 import { useOpeningRead, useReadAdvance } from "@/lib/attention/use-attention";
 import { onCompose } from "@/lib/compose";
@@ -632,10 +637,6 @@ export function ThreadPage({ id }: { id: string }) {
 		},
 		[openPanel, search.panel],
 	);
-	const askMain = useCallback((quote: string) => {
-		setDraft((d) => quote + d);
-		setFocusSignal((n) => n + 1);
-	}, []);
 	const toggleStep = useCallback(
 		(n: number) =>
 			setOpenSteps((o) => {
@@ -708,11 +709,19 @@ export function ThreadPage({ id }: { id: string }) {
 		},
 		[sendMessage, setSentSwitch],
 	);
-	const { openAsks, answeredHere } = useOpenThreadAsks(
+	/** Asks the API said wait no longer (409): neither their card nor the message box offers them again. */
+	const [settledAsks, setSettledAsks] = useState<ReadonlySet<string>>(
+		new Set(),
+	);
+	const { openAsks: listedAsks, answeredHere } = useOpenThreadAsks(
 		id,
 		run.events,
 		run.openAsks,
 		run.window?.delta,
+	);
+	const openAsks = useMemo(
+		() => listedAsks.filter((a) => !settledAsks.has(a.askId)),
+		[listedAsks, settledAsks],
 	);
 	const feedRow = useFeedRow(id);
 	// Opening the thread marks it seen, and again when its run ends (#1101 cat 2.2, 22.2).
@@ -730,6 +739,7 @@ export function ThreadPage({ id }: { id: string }) {
 	}, [idle, queryClient, id]);
 	const statuses = useThreadStatuses([id]);
 	const declineAsk = useAnswerAsk();
+	const { managesPairing: onHost } = useOperator();
 	const { goTo } = jumps;
 	const focusStep = useRef<number | null>(null);
 	const wasSheet = useRef(false);
@@ -1916,6 +1926,14 @@ export function ThreadPage({ id }: { id: string }) {
 			: "ready";
 	// Open asks come from the ask record: one outlives the run that opened it (#1024).
 	const asks = openAsksOf(run.asks, openAsks);
+	// Typed words decline an ask only while this device can answer it; otherwise they are a message.
+	// From the open asks, not the window's records, which stop where a scrolled-up reader left them.
+	const declinable = openAsks.find(
+		(a) =>
+			a.kind === "permission" &&
+			(run.isActive || a.source.kind === "tool") &&
+			!askRefusal(a, onHost, startedByPrismaLens(inv)),
+	);
 	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet §2).
 	const forkable = !inv.scheduleId;
 	const forkFrom = (key: string) => {
@@ -2037,6 +2055,19 @@ export function ThreadPage({ id }: { id: string }) {
 					: i,
 			),
 	];
+	// Another thread's words open one an agent started or one holding copied work: never "You" (#1101 cat 10).
+	const starter = startLinks.data?.startedBy;
+	const openedOn = run.events.find((e) => e.kind === "operator_message");
+	const source =
+		openedOn?.kind === "operator_message" && openedOn.origin?.kind === "thread"
+			? openedOn.origin
+			: undefined;
+	const [briefBy, briefFrom] =
+		starter?.via === "agent"
+			? [starter.title ?? "Its starter", starter.id]
+			: source
+				? [source.name ?? "Its source thread", source.id]
+				: [];
 	// A settled thread ends on the line that says so (#1101 category 20).
 	const shownItems: typeof items =
 		settledAt && !run.isActive
@@ -2193,17 +2224,8 @@ export function ThreadPage({ id }: { id: string }) {
 								agent={[agentLabel, inv.model].filter(Boolean).join(", ")}
 								runName={title}
 								chat={inv.kind === "chat"}
-								// A thread an agent started opens on its starter's words, never "You" (#1101 cat 10).
-								briefBy={
-									startLinks.data?.startedBy?.via === "agent"
-										? (startLinks.data.startedBy.title ?? "Its starter")
-										: undefined
-								}
-								briefFrom={
-									startLinks.data?.startedBy?.via === "agent"
-										? startLinks.data.startedBy.id
-										: undefined
-								}
+								briefBy={briefBy}
+								briefFrom={briefFrom}
 								steps={steps}
 								runId={inv.id}
 								foldTurns={{ live: run.isActive }}
@@ -2263,19 +2285,25 @@ ${about}`
 								return Promise.resolve("sent" as const);
 							}
 							// Typing while an ask waits declines it with your words as the reason (#1101 cat 8 item 4).
-							const waiting = asks[0];
-							if (waiting && env.text.trim() && !env.attachments.length)
+							if (declinable && env.text.trim() && !env.attachments.length)
 								return declineAsk
 									.mutateAsync({
 										id: inv.id,
-										askId: waiting.askId,
+										askId: declinable.askId,
 										answer: {
 											kind: "permission",
 											decision: "deny",
 											reason: env.text.trim(),
 										},
 									})
-									.then(() => "sent" as const);
+									.then(
+										() => "sent" as const,
+										(e) => {
+											if (!isConflict(e)) throw e;
+											setSettledAsks((s) => new Set(s).add(declinable.askId));
+											return onSend(env, now);
+										},
+									);
 							return onSend(env, now);
 						}}
 						scope={`thread:${inv.id}`}
@@ -2292,7 +2320,7 @@ ${about}`
 						}}
 						resuming={resume.isPending}
 						placeholder={
-							asks.length
+							declinable
 								? "Type to decline with feedback"
 								: run.isActive
 									? "Message the agent"
@@ -2356,6 +2384,8 @@ ${about}`
 						onText={onDraft}
 						append={keptText}
 						notice={keptWhy ?? undefined}
+						// A thread that has not started waits for its first message.
+						autoFocus={run.resumable && !inv.startedAt && !inv.workspace}
 						focusSignal={focusSignal}
 						footer={slots.composerFooter}
 						usageRing
@@ -2460,7 +2490,6 @@ ${about}`
 												agent={viewedSubagent}
 												events={run.events}
 												live={run.isActive}
-												onAskMain={askMain}
 											/>
 										) : (
 											viewedPr && (

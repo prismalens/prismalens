@@ -22,7 +22,7 @@ afterAll(async () => {
 });
 
 describe("Stopping PrismaLens closes its database last", () => {
-	it("Given a run held mid-turn, When PrismaLens stops, Then the run's cancellation event is written before the database closes and nothing opens it again", async () => {
+	it("Given a run held mid-turn, When PrismaLens stops, Then the run's last event is written before the database closes and nothing opens it again", async () => {
 		const runId = await pl.startChat("held fake-session:live-resume", "auto");
 		await eventually(
 			() =>
@@ -58,9 +58,10 @@ describe("Stopping PrismaLens closes its database last", () => {
 					"select event from thread_events where threadId = ? order by seq desc limit 1",
 				)
 				.get(runId);
+			// The turn's tools summary, which only its shutdown writes; a quit is never recorded as a stop.
 			expect(JSON.parse(String(last?.event))).toMatchObject({
-				kind: "error",
-				message: "investigation cancelled",
+				kind: "harness_tools",
+				turn: "first",
 			});
 		} finally {
 			file.close();
