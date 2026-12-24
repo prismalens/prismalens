@@ -32,7 +32,7 @@ export class EndedSignIns {
 	/** One write at a time, or two that end together would lose one. */
 	private last: Promise<void> = Promise.resolve();
 
-	constructor(private readonly path: () => string = homeTree.endedSignIns) {}
+	constructor(private readonly path: () => string = homeTree.endedAppSignIns) {}
 
 	/** Null: there is no file. Throws when there is one that can't be read. */
 	async read(): Promise<Ended | null> {
