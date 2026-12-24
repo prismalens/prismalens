@@ -47,6 +47,7 @@ describe("PANEL_TABS", () => {
 			"sub-agents": "thread",
 			"sub-agent": "thread keyed",
 			kind: "kind",
+			page: "page keyed",
 		});
 	});
 

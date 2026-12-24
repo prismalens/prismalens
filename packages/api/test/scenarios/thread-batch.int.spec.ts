@@ -539,7 +539,10 @@ describe("a deleted thread while Undo is open", () => {
 		const tool = (await pl.gateway()).tools.find((t) => t.name === "pl_thread_list");
 		if (!tool) throw new Error("no tool pl_thread_list");
 		const out = await executeTool(tool, args, { runId, signal: new AbortController().signal });
-		return unique((resultValue(out.output) as { threads: { id: string }[] }).threads.map((t) => t.id));
+		// The answer names each thread by the first eight characters of its id.
+		const short = [...out.output.matchAll(/^- ([0-9a-f]{8}) "/gm)].map((m) => m[1] as string);
+		const rows = await (await pl.prisma()).investigation.findMany({ select: { id: true } });
+		return unique(short.map((s) => rows.filter((r) => r.id.startsWith(s))).flatMap((r) => (r.length === 1 && r[0] ? [r[0].id] : [])));
 	};
 
 	const newProject = async () =>

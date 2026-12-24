@@ -181,6 +181,7 @@ export const threadsContract = {
 				"Count the threads a stop, settle, archive or delete would touch",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(CountThreadBatchSchema)
 		.output(ThreadBatchCountSchema),
 
@@ -192,6 +193,7 @@ export const threadsContract = {
 			summary: "Stop, settle, archive or delete the threads a count fixed",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ThreadBatchIdSchema)
 		.output(ThreadBatchResultSchema),
 
@@ -203,6 +205,7 @@ export const threadsContract = {
 			summary: "Undo a settle, archive or delete within its window",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ThreadBatchIdSchema)
 		.output(UndoThreadBatchResultSchema),
 
@@ -862,6 +865,7 @@ export const threadsContract = {
 			summary: "Add a cron job to a thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(CreateCronJobSchema)
 		.output(CronJobSchema),
 
@@ -876,6 +880,7 @@ export const threadsContract = {
 			summary: "Change one of a thread's cron jobs",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(UpdateCronJobSchema)
 		.output(CronJobSchema),
 
@@ -890,6 +895,7 @@ export const threadsContract = {
 			summary: "Fire a cron job now",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(DeleteCronJobSchema)
 		.output(CronFireSchema),
 
@@ -932,6 +938,7 @@ export const threadsContract = {
 			summary: "Resume what a stop paused on a thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ThreadIdSchema)
 		.output(z.object({ resumed: z.number().int().nonnegative() })),
 

@@ -50,7 +50,7 @@ import { handoffRecord } from "./handoff-line";
  */
 import { addRetry, foldInbound, type InboundRow } from "./inbound-rows";
 import { isQuietCall, plToolOf } from "./pl-tools";
-import type { RestartVia } from "./restart";
+import { NOT_RESUMED, type RestartVia } from "./restart";
 import { endHint, isStopMessage, messageEndLine } from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
 import { appSenders, type MessageSender, senderName } from "./sender";
@@ -1743,7 +1743,11 @@ export function deriveTranscript(
 						key,
 						tone: "stale",
 						text: messageEndLine(event.message, event.ts, event.failure),
-						...(isStopMessage(event.message) ? {} : { error: event.message }),
+						// The dock says why a run was not resumed; its line keeps no second copy.
+						...(isStopMessage(event.message) ||
+						event.message.includes(NOT_RESUMED)
+							? {}
+							: { error: event.message }),
 					});
 					break;
 				}

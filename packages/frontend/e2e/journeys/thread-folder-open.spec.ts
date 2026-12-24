@@ -9,7 +9,7 @@ import { expect } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";
 
-test("the right panel's Details tab opens the thread's local folder in the system file manager", async ({
+test("the details card opens the thread's local folder in the system file manager", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
@@ -62,8 +62,7 @@ test("the right panel's Details tab opens the thread's local folder in the syste
 		(route) => route.fulfill({ json: { opened: true, editor: "system" } }),
 	);
 	await visit(page, `/threads/${investigationId}`);
-	await page.getByTestId("panel-toggle").click();
-	const place = page.getByTestId("panel-right").getByTestId("details-place");
+	const place = page.getByTestId("details-dock").getByTestId("details-place");
 	await expect(place.getByTestId("details-place-name")).toHaveText(
 		project.fullName,
 	);
