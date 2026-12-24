@@ -1238,6 +1238,11 @@ export class DispatchService
 		void this.dispatcher.tick();
 	}
 
+	/** Waits, up to a limit, for the job of a run that already shows as ended; queueing refuses it until then. */
+	waitForFinish(id: string): Promise<void> {
+		return this.store.waitForFinish(id);
+	}
+
 	enqueueThreadJob(
 		data: OpeningJob,
 		tx: Prisma.TransactionClient,
@@ -2641,6 +2646,22 @@ export class DispatchService
 		return ends > 0;
 	}
 
+	/** Whether the agent took this turn's message: the run records it delivered as it sends it. */
+	private async messageTaken(id: string, since: Date | null): Promise<boolean> {
+		if (!since) return false;
+		const taken = await this.prisma.investigationEvent.count({
+			where: {
+				investigationId: id,
+				createdAt: { gte: since },
+				AND: [
+					{ event: { contains: '"kind":"operator_message"' } },
+					{ event: { contains: '"delivered":true' } },
+				],
+			},
+		});
+		return taken > 0;
+	}
+
 	/**
 	 * The row goes pending and its job is re-armed in one transaction, so a crash
 	 * between them leaves either the cut-off run or a pending recovery, never neither.
@@ -3699,7 +3720,7 @@ export class DispatchService
 	): Promise<boolean> {
 		const job = await this.prisma.job.findUnique({
 			where: { investigationId },
-			select: { payload: true },
+			select: { payload: true, claimedAt: true },
 		});
 		const resume = job ? jobResume(job.payload) : undefined;
 		if (!resume) return false;
@@ -3724,7 +3745,13 @@ export class DispatchService
 				(await this.investigationsService.lastEventSeq(investigationId)) + 1;
 			await this.investigationsService.appendEvents(
 				investigationId,
-				followUpNotDelivered(investigationId, seq, resume, reason),
+				followUpNotDelivered(
+					investigationId,
+					seq,
+					resume,
+					reason,
+					await this.messageTaken(investigationId, job?.claimedAt ?? null),
+				),
 			);
 		} catch (e) {
 			this.logger.warn(

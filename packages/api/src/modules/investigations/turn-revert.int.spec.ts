@@ -19,9 +19,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { worktreeRoots } from "../../core/harness/run-worktree.js";
 import { watchTools, type WatchesData } from "../gateway/tools/watches.js";
 import { activeTurns, finishRevert, queueRevert } from "./turn-revert.js";
-import { revertChanges, snapshotTurn } from "./worktree-scopes.js";
+import { readScopedChanges, revertChanges, snapshotTurn } from "./worktree-scopes.js";
 
-vi.setConfig({ testTimeout: 15_000 });
+vi.setConfig({ testTimeout: 40_000 }); // many git runs a case: slowest 16369 ms on a busy PC (#1154)
 
 const A0 = "zero\n";
 const A1 = "one, by turn 1\n";
@@ -310,5 +310,48 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 
 		expect(redo).toMatchObject({ state: "done", paths: ["a.txt"] });
 		expect(read("a.txt")).toBe(A2);
+	});
+
+	const idle = { runId, running: false, canWrite: true };
+	const undoneBy = async (turn: number) => {
+		const [repo] = (await readScopedChanges(ws, "turn", turn, idle)).repos;
+		if (repo?.state !== "ok") throw new Error(`turn ${turn} did not read`);
+		return repo.scoped?.undone;
+	};
+	const send = async (target: { kind: "turn"; seq: number } | { kind: "undo"; revertId: string }) => {
+		const r = await revertChanges(ws, { id: runId, repo: "repo", scope: "turn", from: "", target, expect: {} }, idle);
+		if (r.state !== "done") throw new Error(`expected done, got ${JSON.stringify(r)}`);
+		return r.revertId;
+	};
+
+	it("an undone turn reads as undone, and no other turn does, until Redo brings it back", async () => {
+		await turn(1, () => write("a.txt", A1));
+		await turn(2, () => write("a.txt", A2));
+		const id = await send({ kind: "turn", seq: 2 });
+		expect([await undoneBy(1), await undoneBy(2)]).toEqual([undefined, id]);
+
+		await send({ kind: "undo", revertId: id });
+		expect(read("a.txt")).toBe(A2);
+		expect(await undoneBy(2)).toBeUndefined();
+	});
+
+	it("a turn undone twice names the later undo", async () => {
+		await turn(1, () => write("a.txt", A1));
+		const first = await send({ kind: "turn", seq: 1 });
+		write("a.txt", A1); // put back by hand
+		const second = await send({ kind: "turn", seq: 1 });
+		expect(second).not.toBe(first);
+		expect(await undoneBy(1)).toBe(second);
+	});
+
+	it("a turn whose undo was refused does not read as undone", async () => {
+		await runningThird();
+		await call({});
+		write("a.txt", USER);
+		expect((await finishRevert(runId, RUNNING))?.result.state).toBe("refused");
+		const [repo] = (await readScopedChanges(ws, "turn", 2, { runId, running: false, canWrite: true })).repos;
+		if (repo?.state !== "ok") throw new Error("turn 2 did not read");
+		expect(repo.scoped?.turn).toBe(2);
+		expect(repo.scoped?.undone).toBeUndefined();
 	});
 });

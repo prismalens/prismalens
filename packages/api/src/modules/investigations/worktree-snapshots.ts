@@ -604,6 +604,8 @@ export interface StoreRefs {
 	interrupted: string[];
 	redo?: string;
 	pending?: string;
+	/** Each undone turn and the reverts that undid it, oldest first; an undo of the revert drops it. */
+	undone: Map<number, string[]>;
 }
 
 /** The store's turn and revert refs, read with one git process. */
@@ -616,6 +618,7 @@ export async function storeRefs(store: SnapshotStore): Promise<StoreRefs> {
 	const turns = new Map<number, TurnSnapshot>();
 	const seen = new Map<string, Set<string>>();
 	const ops: StoreRefs["ops"] = new Map();
+	const undone: StoreRefs["undone"] = new Map();
 	for (const line of out.split("\n")) {
 		const o = /^refs\/pl\/op\/([0-9a-f-]{36})\/(\w+) ([0-9a-f]{40,64})$/.exec(
 			line.trim(),
@@ -635,6 +638,14 @@ export async function storeRefs(store: SnapshotStore): Promise<StoreRefs> {
 			turns.set(seq, turn);
 			continue;
 		}
+		const u = /^refs\/pl\/revert\/((?:turn-)?\d+)\/undid-(\d+) /.exec(
+			line.trim(),
+		);
+		if (u) {
+			const seq = Number(u[2]);
+			undone.set(seq, [...(undone.get(seq) ?? []), u[1] as string].sort());
+			continue;
+		}
 		const r =
 			/^refs\/pl\/revert\/((?:turn-)?\d+)\/(before|target|after|pending|redo) /.exec(
 				line.trim(),
@@ -647,6 +658,7 @@ export async function storeRefs(store: SnapshotStore): Promise<StoreRefs> {
 	return {
 		turns: [...turns.values()].sort((a, b) => a.seq - b.seq),
 		ops,
+		undone,
 		pending: [...seen].find(([, s]) => s.has("pending"))?.[0],
 		redo: [...seen]
 			.filter(([, s]) => s.has("redo"))
