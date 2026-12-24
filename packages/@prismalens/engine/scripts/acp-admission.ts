@@ -26,6 +26,7 @@ import type {
 	CanonicalEvent,
 	InvestigationContext,
 } from "@prismalens/contracts/schemas";
+import { removeAgentDir } from "../../../../scripts/lib/agent-dir.mjs";
 import { createProcessLauncher } from "../src/launch/process.js";
 import type { HarnessChild, HarnessLauncher } from "../src/launch/types.js";
 import { buildHandoff } from "../src/run/handoff.js";
@@ -558,7 +559,7 @@ const r11 = await (async (): Promise<string> => {
 		r11Reap();
 		for (const d of [work, dir1, dir2])
 			try {
-				rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+				await removeAgentDir(d);
 			} catch {
 				// a Windows handle outlives the agent for a moment; the OS sweeps the temp dir
 			}
@@ -616,8 +617,8 @@ const r6 = await (async (): Promise<string> => {
 			await acp.close();
 		}
 	} finally {
-		rmSync(runDir, { recursive: true, force: true });
-		rmSync(xdg, { recursive: true, force: true });
+		await removeAgentDir(runDir);
+		await removeAgentDir(xdg);
 	}
 })().catch(
 	(e: unknown) => `fail (${e instanceof Error ? e.message : String(e)})`,
@@ -699,7 +700,7 @@ async function reopensAfterFailedTurn(): Promise<string> {
 			: `fail (reply did not recall the code word: ${JSON.stringify(reply.slice(0, 120))})`;
 	} finally {
 		await proxy.close();
-		rmSync(dir, { recursive: true, force: true });
+		await removeAgentDir(dir);
 	}
 }
 const r7 = await reopensAfterFailedTurn().catch(
