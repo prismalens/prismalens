@@ -610,12 +610,13 @@ function tar(tarball, args) {
 	);
 }
 
-function tarList(tarball) {
-	return tar(tarball, ["-tzf"]).split(/\r?\n/).filter(Boolean);
+/** The paths in a `tar -t` listing. Windows' own tar ends its lines with CRLF. */
+export function tarEntries(listing) {
+	return listing.split(/\r?\n/).filter(Boolean);
 }
 
 export function assertTarball(tarball, copiedNames, hoistedNames = []) {
-	const entries = tarList(tarball);
+	const entries = tarEntries(tar(tarball, ["-tzf"]));
 	const has = (predicate) => entries.some(predicate);
 
 	const manifest = JSON.parse(tar(tarball, ["-xzOf", "package/package.json"]));
