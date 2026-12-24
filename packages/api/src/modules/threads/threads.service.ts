@@ -139,6 +139,13 @@ export interface TreePlacement {
 	carry?: string;
 }
 
+/** A thread an app a person connected starts. */
+export interface AppPlacement {
+	origin: MessageOrigin;
+	/** Runs in the start's transaction before the thread is queued; a throw leaves no thread. */
+	admit: (tx: Prisma.TransactionClient, id: string) => Promise<void>;
+}
+
 interface OpenedRoots {
 	project: RootsProject & { settingsRevision: number };
 	roots: PickedRoot[];
@@ -278,6 +285,7 @@ export class ThreadsService {
 		input: StartThreadInput,
 		tree?: TreePlacement,
 		signal?: AbortSignal,
+		app?: AppPlacement,
 	): Promise<{
 		investigationId: string;
 		jobId: string;
@@ -401,6 +409,7 @@ export class ThreadsService {
 			onCreate: async (tx, id) => {
 				signal?.throwIfAborted();
 				await tree?.admit?.(tx);
+				await app?.admit(tx, id);
 				if (repositoryId) {
 					const current = await this.dispatch.threadRunOf(source, tx, project);
 					if (current.subject === "none" || !isDeepStrictEqual(current, plain))
@@ -461,7 +470,7 @@ export class ThreadsService {
 					jobId = await this.dispatch.enqueueThreadJob(
 						{
 							threadId: id,
-							origin: tree?.origin ?? { kind: "person" },
+							origin: tree?.origin ?? app?.origin ?? { kind: "person" },
 							thread,
 							...(tree?.rootId === null
 								? { startedBy: "person" as const }

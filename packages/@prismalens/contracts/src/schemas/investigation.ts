@@ -444,10 +444,11 @@ export const INBOUND_SOURCES = [
 	"wake",
 ] as const;
 export type InboundSource = (typeof INBOUND_SOURCES)[number];
-/** Who can send a thread a message: a person, an inbound source, or PrismaLens itself (#1334 L12). */
+/** Who can send a thread a message: a person, an inbound source, an app a person connected, or PrismaLens itself (#1334 L12). */
 export const MESSAGE_ORIGINS = [
 	"person",
 	...INBOUND_SOURCES,
+	"app",
 	"system",
 ] as const;
 export type MessageOriginKind = (typeof MESSAGE_ORIGINS)[number];
@@ -455,7 +456,7 @@ export type MessageOriginKind = (typeof MESSAGE_ORIGINS)[number];
 export const MessageOriginSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		kind: z.enum(MESSAGE_ORIGINS),
-		/** The sending thread, cron job, schedule, wake or approval. */
+		/** The sending thread, cron job, schedule, wake, approval or connected app. */
 		id: z.string().min(1).max(200).optional(),
 		name: z.string().max(200).optional(),
 		/** The sender's path in the app. */

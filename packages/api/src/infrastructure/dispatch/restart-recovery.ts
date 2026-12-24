@@ -46,6 +46,10 @@ export function notResumedReason(i: RecoveryInput): string | null {
 	return null;
 }
 
+/** An app's turn an agent had taken: its words may have been acted on, so only a person or the app asks again. */
+export const APP_TURN_CUT =
+	"a connected app asked for this, and the agent may already have acted on it.";
+
 /** "22 minutes", "5 hours", "2 days". */
 export function span(ms: number): string {
 	const min = Math.max(1, Math.round(ms / 60_000));

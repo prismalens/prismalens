@@ -142,6 +142,7 @@ import {
 	writeReceipt,
 } from "./harness-receipt.js";
 import {
+	appOf,
 	fromSystem,
 	jobMessage,
 	openingOrigin,
@@ -386,7 +387,10 @@ async function runJobInternal(
 			selection.harness,
 			runtime,
 			secrets,
-			data.unattended || (data.thread?.byAgent && data.startedBy !== "person")
+			// A sign-in only a person may drive refuses an app's message too.
+			data.unattended ||
+				appOf(data) ||
+				(data.thread?.byAgent && data.startedBy !== "person")
 				? "schedule"
 				: startedByOf(data),
 		);

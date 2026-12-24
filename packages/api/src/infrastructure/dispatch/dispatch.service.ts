@@ -149,6 +149,7 @@ import {
 } from "./event-bus.js";
 import { FOLDER_BUSY, FOLDER_TX, folderBusy } from "./folder-lock.js";
 import {
+	appOf,
 	batchOf,
 	fromSystem,
 	jobMessage,
@@ -181,6 +182,7 @@ import {
 	SCHEDULED_KIND,
 } from "./job-store.js";
 import {
+	APP_TURN_CUT,
 	BOOT_LOOP_MS,
 	CONTINUE_TEXT,
 	NOT_RESUMED,
@@ -258,6 +260,11 @@ export interface FollowUpSession {
 	>;
 	/** With `setAside`: the cut turn whose `turn_set_aside` marker commits with the admission. */
 	setAsideTurn?: string;
+	/** Runs as the last step of the admission's transaction, with the level the turn gets; a throw admits nothing. */
+	admit?: (
+		tx: Prisma.TransactionClient,
+		level: AccessLevel | undefined,
+	) => Promise<void>;
 	/** Deleted worktrees the person chose to make again. */
 	recreate?: NonNullable<InvestigationJobData["resume"]>["recreate"];
 }
@@ -1890,6 +1897,7 @@ export class DispatchService
 						},
 					});
 				}
+				await session.admit?.(tx, accessLevel);
 				await new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue({
 					investigationId: id,
 					payload: JSON.stringify(data),
@@ -2492,6 +2500,7 @@ export class DispatchService
 		if (!found) return null;
 		const { inv, job, original, turn } = found;
 		if (await this.finishedTurn(id, job.claimedAt)) return null;
+		if (appOf(original)) return APP_TURN_CUT;
 		const prior = original.resume?.restart;
 		// A recovery's age runs from the agent's last own event; a new claim never resets it (#981 OBJ-006).
 		const lastActivityAt = prior
