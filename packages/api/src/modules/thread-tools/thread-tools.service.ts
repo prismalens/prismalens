@@ -12,6 +12,7 @@ import { Kept, type ThreadSet } from "./kept.js";
 import { ThreadCatalog } from "./thread-catalog.service.js";
 import { ThreadListing } from "./thread-listing.service.js";
 import { ThreadReading } from "./thread-reading.service.js";
+import { ThreadStarting } from "./thread-starting.service.js";
 import { ThreadStopping } from "./thread-stopping.service.js";
 import { ThreadWaits } from "./thread-waits.service.js";
 
@@ -29,6 +30,7 @@ export class ThreadTools implements OnModuleInit {
 		catalog: ThreadCatalog,
 		listing: ThreadListing,
 		reading: ThreadReading,
+		starting: ThreadStarting,
 		stopping: ThreadStopping,
 	) {
 		this.answers = {
@@ -38,6 +40,8 @@ export class ThreadTools implements OnModuleInit {
 				listing.list(caller, this.sets, input, signal),
 			read: (caller, input) => reading.read(caller, input),
 			wait: (caller, input, signal) => waits.wait(caller, input, signal),
+			start: (caller, input) => starting.start(caller, input),
+			send: (caller, input) => starting.send(caller, input),
 			stop: (caller, input, ctx) =>
 				stopping.stop(caller, this.sets, input, ctx),
 			stopUnasked: (caller, input) =>

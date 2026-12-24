@@ -8,6 +8,7 @@ import {
 	type CanonicalEvent,
 	failureLine,
 	HOST_STOP_WORDS,
+	isWorkflowLive,
 	PrChecksSchema,
 	STALL_AFTER_MS,
 	type ThreadStatus,
@@ -57,6 +58,7 @@ export const THREAD_ROW = {
 	model: true,
 	accessLevel: true,
 	error: true,
+	cutTurnId: true,
 } as const;
 export type ThreadRow = Prisma.InvestigationGetPayload<{
 	select: typeof THREAD_ROW;
@@ -86,6 +88,11 @@ const LISTED: Prisma.InvestigationWhereInput = {
 		{ OR: [{ repositoryId: null }, { repository: { removedAt: null } }] },
 	],
 };
+
+/** Its last turn was cut, whatever status outranks that. */
+export const wasCut = ({ row, info }: Pick<ThreadFact, "row" | "info">) =>
+	info.status === "interrupted" ||
+	(!!row.cutTurnId && !isWorkflowLive(row.status));
 
 /** A thread that has nothing more to report by itself. */
 const ENDED: ReadonlySet<ThreadStatus> = new Set(["done", "failed", "stopped"]);
@@ -336,7 +343,15 @@ export class ThreadFacts {
 					since: quiet
 						? quietAt
 						: sinceOf(row, info, askedAt.get(row.id), ran.get(row.id)),
-					why: whyOf(row, info, now, step),
+					why:
+						[
+							whyOf(row, info, now, step),
+							info.status !== "interrupted" && wasCut({ row, info })
+								? CUT_WORDS
+								: null,
+						]
+							.filter(Boolean)
+							.join("; ") || null,
 					settled: settled.has(row.id),
 					quiet,
 				};

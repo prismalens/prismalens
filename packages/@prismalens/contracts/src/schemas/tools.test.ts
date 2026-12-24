@@ -52,6 +52,8 @@ describe("tool registry guard tests (#1125)", () => {
 			pl_thread_list: "read",
 			pl_thread_read: "read",
 			pl_thread_wait: "read",
+			pl_thread_start: "start",
+			pl_thread_send: "send",
 			pl_thread_stop: "stop",
 		});
 	});

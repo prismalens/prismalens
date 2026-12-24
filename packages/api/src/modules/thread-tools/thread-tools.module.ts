@@ -14,6 +14,7 @@ import { ThreadCatalog } from "./thread-catalog.service.js";
 import { ThreadFacts } from "./thread-facts.service.js";
 import { ThreadListing } from "./thread-listing.service.js";
 import { ThreadReading } from "./thread-reading.service.js";
+import { ThreadStarting } from "./thread-starting.service.js";
 import { ThreadStopping } from "./thread-stopping.service.js";
 import { ThreadTools } from "./thread-tools.service.js";
 import { ThreadWaits } from "./thread-waits.service.js";
@@ -36,6 +37,7 @@ import { ThreadWaits } from "./thread-waits.service.js";
 		ThreadListing,
 		ThreadReading,
 		ThreadWaits,
+		ThreadStarting,
 		ThreadStopping,
 		ThreadTools,
 	],

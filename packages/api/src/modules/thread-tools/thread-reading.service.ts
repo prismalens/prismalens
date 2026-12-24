@@ -34,6 +34,7 @@ import {
 	ThreadFacts,
 	type ThreadRow,
 	targetOf,
+	wasCut,
 } from "./thread-facts.service.js";
 
 export const READ_VIEWS = [
@@ -254,9 +255,10 @@ export class ThreadReading {
 
 	/** Null when the thread moved on since `fact` was read. */
 	private async answer(
-		{ row, info }: ThreadFact,
+		fact: ThreadFact,
 		maxChars: number,
 	): Promise<string | null> {
+		const { row, info } = fact;
 		// Another agent's unfinished words are not a result.
 		if (row.status === "running" || row.status === "pending")
 			return "No answer yet. `messages` and `activity` show what it did so far.";
@@ -264,7 +266,7 @@ export class ThreadReading {
 		if (row.status !== "completed" || !ended) {
 			const words = await this.lastWords(this.prisma, row);
 			return [
-				...(info.status === "interrupted"
+				...(wasCut(fact)
 					? [
 							`This turn did not finish: ${CUT_WORDS}. Look at \`changes\` before you ask for the same thing again.`,
 						]
@@ -291,6 +293,7 @@ export class ThreadReading {
 		});
 	}
 
+	/** Of its last turn only: an earlier turn's words are the answer to something else. */
 	private async lastWords(db: Db, row: ThreadRow): Promise<string | null> {
 		const found = await db.$queryRaw<{ event: string }[]>`
 			SELECT event FROM thread_events
@@ -298,6 +301,11 @@ export class ThreadReading {
 				AND json_extract(event, '$.kind') = 'agent_step'
 				AND json_extract(event, '$.path') = '[]'
 				AND trim(json_extract(event, '$.text')) != ''
+				AND ordinal > coalesce((
+					SELECT max(ordinal) FROM thread_events
+					WHERE threadId = ${row.id} AND foldedBy IS NULL
+						AND json_extract(event, '$.kind') = 'turn_input'
+				), -1)
 			ORDER BY ordinal DESC LIMIT 1`;
 		const text = safeParseJsonObject(found[0]?.event)?.text;
 		return typeof text === "string" ? text : null;
@@ -441,9 +449,7 @@ export class ThreadReading {
 				...(head.eventsLost
 					? [`${head.eventsLost} events of its record were lost.`]
 					: []),
-				...(fact.info.status === "interrupted"
-					? [`Its last turn was cut: ${CUT_WORDS}.`]
-					: []),
+				...(wasCut(fact) ? [`Its last turn was cut: ${CUT_WORDS}.`] : []),
 				"",
 				...(shown.length
 					? shown.map((l) => l.join("\n"))

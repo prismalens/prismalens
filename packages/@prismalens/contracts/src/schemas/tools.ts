@@ -202,6 +202,13 @@ export const PL_TOOL_DEFS = [
 			"Start a full thread for one line of work, such as one suspect service, with its own workspace and session; it runs beside this one, not under it. Use it when parallel work saves time. The brief is its only context: give the goal, the files, the command that must pass, and whether it should report back to you with pl_thread_send; a finish sends nothing by itself. If it stops without finishing (stopped, interrupted, failed, refused by its provider or usage-limited), PrismaLens tells you in one line, never its results. Every pl_thread_* result ends with a line on what changed in the threads you started. Name agent, model and effort if they should differ from yours; access is never broader than yours. Asynchronous: it may answer `pending_approval` until the user approves on PrismaLens's card; do not poll. Returns the new thread's link. `requestId` is your key: a retry with it never starts a second thread.",
 			"small steps you can do here, or sub-tasks your own sub-agents handle.",
 		),
+		outside: {
+			action: "start",
+			describe: withRules(
+				"Start a thread: a coding agent on the user's computer with its own conversation, which the user can open and which outlives your turn. Use it for one task; for several, call it once per task. Its first message is all it knows: give the goal, the files and the check that must pass. What you leave out uses the user's defaults. A new worktree starts at a commit: uncommitted changes aren't in it. Asynchronous: it answers with the thread's link; do not poll, use pl_thread_wait. `requestId` is your key: a retry with the same one starts nothing new.",
+				"more work in a thread that exists: use pl_thread_send.",
+			),
+		},
 	}),
 	defineTool({
 		name: "pl_thread_send",
@@ -211,6 +218,13 @@ export const PL_TOOL_DEFS = [
 			"Send plain text to a thread you can read: `to` is its link or id, or `starter` for the thread that started yours. Use it to report back when a brief asks, or for what changes the receiver's work; never acknowledge. Asynchronous: it reaches a running thread at its next pause and reopens an idle one; a settled thread keeps it unread, and the result says which. Do not poll for a reply. `steer` delivers now and cancels the receiver's current step. Past the daily cap between two threads (200 by default; the user can change it), messages stay unread. `requestId` is your key: a retry with it is not sent twice.",
 			"status updates, or threads you cannot read.",
 		),
+		outside: {
+			action: "send",
+			describe: withRules(
+				"Give a thread its next message, which starts a turn with all the thread already knows. Use it to go on with a thread whose turn has ended or was cut off. A running thread is refused as `busy`: wait with pl_thread_wait, or stop it first. Asynchronous: the answer means the turn was started, not that it is done; do not poll, use pl_thread_wait. `requestId` is your key: a retry with the same one is not sent twice.",
+				"status updates or thanks: each message costs the other agent a turn.",
+			),
+		},
 	}),
 	defineTool({
 		name: "pl_thread_rewind",

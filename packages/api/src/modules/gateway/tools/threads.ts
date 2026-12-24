@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { PL_TOOLS, THREAD_STATUSES } from "@prismalens/contracts/schemas";
+import {
+	AccessLevelSchema,
+	MESSAGE_TEXT_MAX,
+	PL_TOOLS,
+	THREAD_STATUSES,
+} from "@prismalens/contracts/schemas";
 import {
 	type AskedCall,
 	defineHarnessTool,
@@ -94,6 +99,64 @@ const OutsideWaitInput = WaitInput.extend({
 	),
 });
 
+const REQUEST_ID = z
+	.string()
+	.trim()
+	.min(8)
+	.max(100)
+	.describe("Your own key for this call.");
+/** Passed on as written; only an empty one is refused. */
+const TEXT = z
+	.string()
+	.max(MESSAGE_TEXT_MAX)
+	.refine((t) => !!t.trim(), "Write something.");
+
+/** From outside only: a run starts and messages threads with `ThreadStartInput` and `ThreadSendInput`. */
+const StartInput = z.object({
+	text: TEXT.describe("The task."),
+	title: z.string().trim().min(1).max(80).describe("3 to 7 words."),
+	project: z
+		.string()
+		.trim()
+		.min(1)
+		.max(100)
+		.optional()
+		.describe(
+			"Project id from pl_catalog. Without one it works in no project.",
+		),
+	workIn: z
+		.enum(["worktree", "checkout"])
+		.optional()
+		.describe(
+			"worktree: its own copy and branch. checkout: the user's own folder. Default: the project's.",
+		),
+	agent: z
+		.string()
+		.trim()
+		.min(1)
+		.max(64)
+		.optional()
+		.describe(
+			"Agent id. Set it when the user names an agent, also when that is you: the default may be another.",
+		),
+	model: z.string().trim().min(1).max(200).optional(),
+	effort: z.string().trim().min(1).max(64).optional(),
+	permission: AccessLevelSchema.optional().describe(
+		"Never above yours, which pl_catalog names.",
+	),
+	requestId: REQUEST_ID,
+});
+
+const SendInput = z.object({
+	thread: THREAD.describe("Its link or id, or the id's first 8 characters."),
+	text: TEXT,
+	reopen: z
+		.boolean()
+		.default(false)
+		.describe("Needed for a settled thread, when the user wants more from it."),
+	requestId: REQUEST_ID,
+});
+
 const StopInput = z.object({
 	threads: THREADS.optional(),
 	set: CURSOR.optional().describe("From pl_thread_list, instead of `threads`."),
@@ -104,12 +167,7 @@ const StopInput = z.object({
 		.max(500)
 		.optional()
 		.describe("Shown to the user if they are asked."),
-	requestId: z
-		.string()
-		.trim()
-		.min(8)
-		.max(100)
-		.describe("Your own key for this call."),
+	requestId: REQUEST_ID,
 });
 
 type StopContext = Pick<ToolContext, "approved" | "unasked" | "signal">;
@@ -135,6 +193,15 @@ export interface ThreadAnswers {
 		caller: ThreadCaller,
 		input: z.output<typeof OutsideWaitInput>,
 		signal: AbortSignal,
+	): Promise<ToolOutcome>;
+	/** For a connected app; a run's own start and message are in `thread-tree.ts`. */
+	start(
+		caller: ThreadCaller,
+		input: z.output<typeof StartInput>,
+	): Promise<ToolOutcome>;
+	send(
+		caller: ThreadCaller,
+		input: z.output<typeof SendInput>,
 	): Promise<ToolOutcome>;
 	stop(
 		caller: ThreadCaller,
@@ -173,8 +240,8 @@ const NOT_HERE = () =>
 	);
 
 /**
- * The tools that find, read, await and stop threads. One declaration serves runs and the apps the
- * user connects: `app` is the connected app, whose own limits the answers ask at each step.
+ * The tools that find, read, await and stop threads, and for an app also start and message them.
+ * One declaration serves runs and the apps the user connects: `app` is the connected app, whose own limits the answers ask at each step.
  */
 export function threadToolset(
 	answers: () => ThreadAnswers | undefined,
@@ -193,6 +260,8 @@ export function threadToolset(
 			| "pl_thread_list"
 			| "pl_thread_read"
 			| "pl_thread_wait"
+			| "pl_thread_start"
+			| "pl_thread_send"
 			| "pl_thread_stop",
 	) => {
 		const { rule, ...facts } = registered(name);
@@ -234,6 +303,26 @@ export function threadToolset(
 			run: (input, ctx) =>
 				answer(ctx, (a, caller) => a.wait(caller, input, ctx.signal)),
 		}),
+		...(app
+			? [
+					defineHarnessTool({
+						...named("pl_thread_start"),
+						group: "core",
+						serves: ANYWHERE,
+						input: StartInput,
+						run: (input, ctx) =>
+							answer(ctx, (a, caller) => a.start(caller, input)),
+					}),
+					defineHarnessTool({
+						...named("pl_thread_send"),
+						group: "core",
+						serves: ANYWHERE,
+						input: SendInput,
+						run: (input, ctx) =>
+							answer(ctx, (a, caller) => a.send(caller, input)),
+					}),
+				]
+			: []),
 		defineHarnessTool({
 			...named("pl_thread_stop"),
 			group: "core",

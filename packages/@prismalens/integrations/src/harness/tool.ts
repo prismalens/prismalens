@@ -89,6 +89,11 @@ export const FAILURE_CODES = [
 	"off",
 	"view_only",
 	"above_level",
+	// The thread can't take a message now: its turn runs, or the user is done with it.
+	"busy",
+	"settled",
+	// What the user's own start or message would have been told.
+	"refused",
 ] as const;
 export type FailureCode = (typeof FAILURE_CODES)[number];
 

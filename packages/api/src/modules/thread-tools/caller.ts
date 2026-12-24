@@ -31,6 +31,49 @@ export interface OnceCall {
 	threadId?: string;
 }
 
+export interface StartArgs {
+	/** Null: a thread with no project. */
+	projectId: string | null;
+	text: string;
+	title?: string;
+	/** Absent: the project's remembered choice. */
+	workIn?: "worktree" | "checkout";
+	agent?: string;
+	model?: string | null;
+	effort?: string | null;
+	/** Absent: the user's default, or the caller's highest when that is lower. */
+	level?: AccessLevel;
+}
+
+export interface SendArgs {
+	threadId: string;
+	text: string;
+	/** Goes on with a settled thread. */
+	reopen?: boolean;
+}
+
+export interface Admitted {
+	state: "started";
+	threadId: string;
+	/** This request was admitted before, and nothing was done now. */
+	replayed: boolean;
+}
+
+export type NotAdmitted =
+	| {
+			code:
+				| "off"
+				| "not_found"
+				| "view_only"
+				| "above_level"
+				| "limit_reached"
+				| "busy"
+				| "settled"
+				| "request_id_conflict";
+	  }
+	/** In the words the user's own start or message would have got. */
+	| { code: "refused"; message: string };
+
 /**
  * Who calls the thread tools: a run, or an app the user connected. The tools ask it for every
  * limit, so one implementation serves both.
@@ -63,6 +106,12 @@ export interface ThreadCaller {
 	starter?(): Promise<string | null>;
 	/** The run itself, which no tool acts on. */
 	self?: string;
+	/**
+	 * Only from outside: starts a turn at most once per request id. Every check is made in the
+	 * transaction that queues it, so neither `check` nor `once` goes around these.
+	 */
+	start?(args: StartArgs, requestId: string): Promise<Admitted | NotAdmitted>;
+	send?(args: SendArgs, requestId: string): Promise<Admitted | NotAdmitted>;
 	/** One answer holds this thread's words. Called once per answer, however often `check` ran. */
 	noteRead(threadId: string): Promise<void>;
 	/**
