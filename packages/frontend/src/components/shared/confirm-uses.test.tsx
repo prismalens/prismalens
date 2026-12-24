@@ -21,6 +21,7 @@ import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
 import { UnattendedGithubRow } from "@/components/settings/HarnessSettings";
 import { PermissionsSettings } from "@/components/settings/PermissionsSettings";
 import { SharedSetSettings } from "@/components/settings/SharedSetSettings";
+import { DeleteThreadDialog } from "@/components/shell/DeleteThreadDialog";
 import { SettleDialog } from "@/components/shell/SettleDialog";
 import { GitOutcome } from "@/components/thread/git/GitOutcome";
 import { KindTab } from "@/components/thread/panel/KindTab";
@@ -29,6 +30,7 @@ import { PrSubscriptions } from "@/components/thread/panel/PrSubscriptions";
 import { RewindDialog } from "@/components/thread/RewindDialog";
 import type { RewindTarget } from "@/components/thread/use-rewind";
 import { Route as ScheduleRoute } from "@/routes/_authenticated/schedules/$id";
+import { applied, BATCH, counted } from "@/test/batch";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -480,6 +482,27 @@ const USES: Use[] = [
 		route: "threads.settle",
 		result: { ids: ["t-1"], previous: [], undoUntil: null, ended: null },
 		sends: { id: "t-1", settled: true },
+		opener: opens,
+	},
+	{
+		name: "shell/DeleteThreadDialog",
+		file: "components/shell/DeleteThreadDialog.tsx",
+		mount: () => (
+			<Opener>
+				{(open, set) =>
+					open && (
+						<DeleteThreadDialog
+							thread={{ id: THREAD, title: "T" }}
+							onClose={() => set(false)}
+						/>
+					)
+				}
+			</Opener>
+		),
+		api: { "threads.countBatch": counted("delete", 1) },
+		route: "threads.applyBatch",
+		result: applied("delete"),
+		sends: { batchId: BATCH },
 		opener: opens,
 	},
 	{
