@@ -67,6 +67,37 @@ async function openRegistryChip(page: Page) {
 	return page.getByTestId("acp-registry-install").first();
 }
 
+/** A thread whose only run has ended after one command. */
+async function endedThread(
+	page: Page,
+	agents: { install: (binaries: string[], session: string) => void },
+	title: string,
+) {
+	agents.install(["claude-agent-acp"], "claude");
+	await page.request.post("/api/settings/harness/check", {
+		data: { id: "claude-code" },
+	});
+	await page.request.patch("/api/settings/harness", {
+		data: { harness: "claude-code" },
+	});
+	const started = await page.request.post("/api/threads", {
+		data: {
+			subject: { kind: "none" },
+			text: `${title} fake-session:success`,
+		},
+	});
+	expect(started.status(), await started.text()).toBe(200);
+	const { investigationId: id } = await started.json();
+	await expect
+		.poll(
+			async () =>
+				(await (await page.request.get(`/api/threads/${id}`)).json()).status,
+			{ timeout: 30_000 },
+		)
+		.toBe("completed");
+	return id as string;
+}
+
 test.describe("Terminal panel (#931)", () => {
 	test("Ctrl+` and the palette show and hide it, and it stays open across a reload", async ({
 		page,
@@ -92,7 +123,20 @@ test.describe("Terminal panel (#931)", () => {
 			.getByRole("button", { name: "Hide the terminal" })
 			.click();
 		await expect(panel).toHaveCount(0);
+	});
 
+	test("a thread's header button shows and hides it", async ({
+		page,
+		agents,
+		unique,
+	}) => {
+		test.setTimeout(90_000);
+		const id = await endedThread(page, agents, unique("TerminalToggle"));
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await hideQueryDevtools(page);
+		await asHost(page);
+		await visit(page, `/threads/${id}`);
+		const panel = page.getByTestId("panel-bottom");
 		const toggle = page.getByTestId("terminal-toggle");
 		await expect(toggle).toHaveAttribute("aria-expanded", "false");
 		await expect(toggle).toHaveAttribute("aria-label", "Show the terminal");
@@ -149,37 +193,13 @@ test.describe("Terminal panel (#931)", () => {
 		unique,
 	}) => {
 		test.setTimeout(90_000);
-		agents.install(["claude-agent-acp"], "claude");
-		await page.request.post("/api/settings/harness/check", {
-			data: { id: "claude-code" },
-		});
-		await page.request.patch("/api/settings/harness", {
-			data: { harness: "claude-code" },
-		});
-		const started = await page.request.post("/api/threads", {
-			data: {
-				subject: { kind: "none" },
-				text: `${unique("TerminalStepCommand")} fake-session:success`,
-			},
-		});
-		expect(started.status(), await started.text()).toBe(200);
-		const { investigationId: id } = await started.json();
-		await expect
-			.poll(
-				async () =>
-					(await (await page.request.get(`/api/threads/${id}`)).json()).status,
-				{ timeout: 30_000 },
-			)
-			.toBe("completed");
+		const id = await endedThread(page, agents, unique("TerminalStepCommand"));
 
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await hideQueryDevtools(page);
 		await asHost(page);
 		await visit(page, `/threads/${id}`);
-		await page
-			.getByRole("button", { name: /^Worked/ })
-			.first()
-			.click();
+		await page.getByTestId("turn-fold").click();
 		const folded = page.getByTestId("tools-expand").first();
 		const step = page.getByTestId("step").first();
 		await expect(folded.or(step).first()).toBeVisible();

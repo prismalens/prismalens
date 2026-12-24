@@ -62,3 +62,11 @@ it("ArrowDown goes from the box through the results, and ArrowUp comes back to t
 	await s.press("ArrowUp");
 	expect(document.activeElement).toBe(s.box);
 });
+
+it("the box names the results it controls only while they are on the page", async () => {
+	const { box } = await search("branch");
+	expect(box?.getAttribute("aria-controls")).toBe("settings-results");
+	const empty = await search("");
+	expect(empty.box?.getAttribute("aria-label")).toBe("Search settings");
+	expect(empty.box?.hasAttribute("aria-controls")).toBe(false);
+});
