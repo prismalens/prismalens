@@ -63,33 +63,77 @@ type Request = [method: string, path: string, body?: unknown];
 
 const drag = (s: Seeded) => post<ThreadOrderResponse>("/thread-groups/assign", { threadIds: [s.a], groupId: s.group, beforeId: s.b });
 
-/** One request each route accepts from a device that may operate. */
-const ROUTES: Array<[string, (s: Seeded) => Request | Promise<Request>]> = [
-	["POST /thread-groups", () => ["POST", "/thread-groups", { name: "Made" }]],
-	["PATCH /thread-groups/:id", (s) => ["PATCH", `/thread-groups/${s.group}`, { name: "Renamed" }]],
+async function groupNow(id: string) {
+	const prisma = await pl.prisma();
+	const found = await prisma.threadGroup.findUnique({ where: { id }, select: { name: true, parentGroupId: true } });
+	return found ? [found.name, found.parentGroupId] : null;
+}
+
+/** One stored field of the group's four threads: the two unpinned, then the two pinned. */
+async function fieldOf(s: Seeded, field: "groupId" | "listPosition" | "pinPosition" | "settledAt") {
+	const prisma = await pl.prisma();
+	const rows = await prisma.investigation.findMany({ where: { id: { in: [s.a, s.b, s.pinned, s.pinnedToo] } } });
+	return [s.a, s.b, s.pinned, s.pinnedToo].map((id) => rows.find((r) => r.id === id)?.[field]);
+}
+
+/** One request each route accepts from a device that may operate, and what that request leaves stored. */
+const ROUTES: Array<[string, (s: Seeded) => Request | Promise<Request>, (s: Seeded, request: Request) => Promise<void>]> = [
+	["POST /thread-groups", () => ["POST", "/thread-groups", { name: "Made" }], async () => {
+		const prisma = await pl.prisma();
+		expect(await prisma.threadGroup.findMany({ where: { name: "Made" }, select: { parentGroupId: true } })).toEqual([{ parentGroupId: null }]);
+	}],
+	["PATCH /thread-groups/:id", (s) => ["PATCH", `/thread-groups/${s.group}`, { name: "Renamed" }], async (s) => {
+		expect(await groupNow(s.group)).toEqual(["Renamed", null]);
+	}],
 	["POST /thread-groups/:id/move", async (s) => {
 		const { group } = await post<{ group: ThreadGroupInfo }>("/thread-groups", { name: "Parent" });
 		return ["POST", `/thread-groups/${s.group}/move`, { parentGroupId: group.id }];
+	}, async (s, [, , body]) => {
+		expect(await groupNow(s.group)).toEqual(["Seeded", (body as { parentGroupId: string }).parentGroupId]);
 	}],
-	["POST /thread-groups/assign", (s) => ["POST", "/thread-groups/assign", { threadIds: [s.a], groupId: null }]],
-	["POST /thread-groups/pin-order", (s) => ["POST", "/thread-groups/pin-order", { threadId: s.pinned, beforeId: s.pinnedToo }]],
+	["POST /thread-groups/assign", (s) => ["POST", "/thread-groups/assign", { threadIds: [s.a], groupId: null }], async (s) => {
+		expect(await fieldOf(s, "groupId")).toEqual([null, s.group, s.group, s.group]);
+		expect(await fieldOf(s, "listPosition")).toEqual([null, null, null, null]);
+	}],
+	["POST /thread-groups/pin-order", (s) => ["POST", "/thread-groups/pin-order", { threadId: s.pinned, beforeId: s.pinnedToo }], async (s) => {
+		const [, , pinned, pinnedToo] = (await fieldOf(s, "pinPosition")) as number[];
+		expect([typeof pinned, typeof pinnedToo]).toEqual(["number", "number"]);
+		expect(pinned).toBeLessThan(pinnedToo as number);
+	}],
 	["POST /thread-groups/unorder", async (s) => {
 		await drag(s);
 		return ["POST", "/thread-groups/unorder", { list: s.group }];
+	}, async (s) => {
+		expect(await fieldOf(s, "listPosition")).toEqual([null, null, null, null]);
 	}],
-	["POST /thread-groups/undo", async (s) => ["POST", "/thread-groups/undo", { undo: (await drag(s)).undo }]],
-	["DELETE /thread-groups/:id", (s) => ["DELETE", `/thread-groups/${s.group}`]],
+	["POST /thread-groups/undo", async (s) => ["POST", "/thread-groups/undo", { undo: (await drag(s)).undo }], async (s) => {
+		expect(await fieldOf(s, "listPosition")).toEqual([null, null, null, null]);
+		expect(await fieldOf(s, "groupId")).toEqual(Array(4).fill(s.group));
+	}],
+	["DELETE /thread-groups/:id", (s) => ["DELETE", `/thread-groups/${s.group}`], async (s) => {
+		expect(await groupNow(s.group)).toBeNull();
+		expect(await fieldOf(s, "groupId")).toEqual([null, null, null, null]);
+	}],
 	["POST /thread-groups/restore", async (s) => [
 		"POST",
 		"/thread-groups/restore",
 		{ restore: (await pl.api<{ restore: string }>(`/thread-groups/${s.group}`, { method: "DELETE" })).restore },
-	]],
-	["POST /thread-groups/:id/settle", (s) => ["POST", `/thread-groups/${s.group}/settle`, {}]],
+	], async (s) => {
+		expect(await groupNow(s.group)).toEqual(["Seeded", null]);
+		expect(await fieldOf(s, "groupId")).toEqual(Array(4).fill(s.group));
+	}],
+	["POST /thread-groups/:id/settle", (s) => ["POST", `/thread-groups/${s.group}/settle`, {}], async (s) => {
+		const [a, b, ...pinned] = await fieldOf(s, "settledAt");
+		expect(a).toEqual(expect.any(Date));
+		expect([b, ...pinned]).toEqual([a, null, null]);
+	}],
 	["POST /thread-groups/unsettle", async (s) => [
 		"POST",
 		"/thread-groups/unsettle",
 		{ settled: (await post<SettleGroupResponse>(`/thread-groups/${s.group}/settle`, {})).settled },
-	]],
+	], async (s) => {
+		expect(await fieldOf(s, "settledAt")).toEqual([null, null, null, null]);
+	}],
 ];
 
 const send = (cookie: string, [method, path, body]: Request) =>
@@ -110,8 +154,9 @@ async function stored() {
 	];
 }
 
-it.each(ROUTES)("%s is refused for a device that may only view and answer, which changes nothing, and done for one that may operate", async (_route, request) => {
-	const ready = await request(await seed());
+it.each(ROUTES)("%s is refused for a device that may only view and answer, which changes nothing, and done for one that may operate", async (_route, request, leaves) => {
+	const s = await seed();
+	const ready = await request(s);
 	const before = await stored();
 
 	const refused = await send(viewer, ready);
@@ -121,6 +166,7 @@ it.each(ROUTES)("%s is refused for a device that may only view and answer, which
 
 	expect((await send(operator, ready)).status).toBe(200);
 	expect(await stored()).not.toEqual(before);
+	await leaves(s, ready);
 });
 
 it("GET /thread-groups answers a device that may only view and answer", async () => {

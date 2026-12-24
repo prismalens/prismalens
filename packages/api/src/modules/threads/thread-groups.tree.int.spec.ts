@@ -478,7 +478,8 @@ describe("Counts on a group", () => {
 				createdAt: at(10 + i),
 				lastActivityAt: at(10 + i),
 				lastVisitedAt: SEEN,
-				updatedAt: STAMP,
+				// Newer than the question's, so a feed that reads the 500 newest rows misses it.
+				updatedAt: at(10 + i),
 				groupId: g,
 			})),
 		});

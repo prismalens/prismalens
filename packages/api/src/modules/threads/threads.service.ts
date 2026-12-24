@@ -139,7 +139,7 @@ export interface TreePlacement {
 /** `settledAt` never changes without its `settleActionId`, which Undo compares. */
 interface SettledWrite {
 	settledAt: Date | null;
-	settleActionId: string;
+	settleActionId: string | null;
 	/** Absent leaves the deadline as it is. */
 	teardownAt?: Date | null;
 }
@@ -1095,7 +1095,7 @@ export class ThreadsService {
 	 */
 	private async writeSettled(
 		writes: Array<{ id: string; onlyIfBy?: string } & SettledWrite>,
-		prior: Map<string, Pick<SettledWrite, "settledAt" | "teardownAt">>,
+		prior: Map<string, SettledWrite>,
 	): Promise<void> {
 		const done: string[] = [];
 		const wrote = new Map(writes.map((w) => [w.id, w.settledAt]));
@@ -1109,7 +1109,8 @@ export class ThreadsService {
 			for (const id of done.reverse())
 				await this.readState(
 					id,
-					{ settledAt: null, ...prior.get(id), settleActionId: randomUUID() },
+					// The earlier action's id too, so the Undo it gave still works.
+					{ settledAt: null, settleActionId: null, ...prior.get(id) },
 					{ value: wrote.get(id) ?? null },
 				).catch(() => {
 					unrestored++;
@@ -1146,12 +1147,13 @@ export class ThreadsService {
 				lastActivityAt: true,
 				updatedAt: true,
 				teardownAt: true,
+				settleActionId: true,
 			},
 		});
 		const prior = new Map(
-			rows.map(({ id, settledAt, teardownAt }) => [
+			rows.map(({ id, settledAt, teardownAt, settleActionId }) => [
 				id,
-				{ settledAt, teardownAt },
+				{ settledAt, teardownAt, settleActionId },
 			]),
 		);
 		const now = clock.date();
@@ -1222,7 +1224,7 @@ export class ThreadsService {
 			updatedAt: Date;
 			teardownAt: Date | null;
 		}>,
-		prior: Map<string, Pick<SettledWrite, "settledAt" | "teardownAt">>,
+		prior: Map<string, SettledWrite>,
 		now: Date,
 		restore?: SettledState[],
 	): Promise<SettleResponse> {
@@ -1240,9 +1242,18 @@ export class ThreadsService {
 			// Undo writes back each thread's own state, an earlier Settle included (#1020).
 			const inScope = new Set(block);
 			const back = restore.filter((r) => inScope.has(r.id));
+			if (new Set(back.map((r) => r.id)).size < back.length)
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Undo names the same thread twice",
+				});
 			const states = await this.prisma.investigation.findMany({
 				where: { id: { in: back.map((r) => r.id) } },
-				select: { id: true, settledAt: true, teardownAt: true },
+				select: {
+					id: true,
+					settledAt: true,
+					teardownAt: true,
+					settleActionId: true,
+				},
 			});
 			for (const { id, ...state } of states) prior.set(id, state);
 			await this.writeSettled(

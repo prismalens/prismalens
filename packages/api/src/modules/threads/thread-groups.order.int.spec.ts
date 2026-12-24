@@ -200,7 +200,7 @@ describe("Where a dropped thread lands among unplaced and placed threads", () =>
 });
 
 describe("Drops into one gap and two moves at once", () => {
-	it("Sixty drops into the gap after A leave the same order before and after the renumber, each time, and end with distinct whole places", async () => {
+	it("Sixty drops into the gap after A leave the same order before and after the renumber, each time, and end with distinct places", async () => {
 		const g = await group("renumber");
 		const movers = Array.from({ length: 60 }, (_, i): Row => [`M${i + 1}`, 10 + i, 10 + i]);
 		const t = await seed(g, [["A", 500, 1], ["B", 400, 2], ...movers]);
