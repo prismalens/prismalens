@@ -21,6 +21,7 @@ import { DevicesTab } from "@/components/settings/DevicesTab";
 import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
 import { UnattendedGithubRow } from "@/components/settings/HarnessSettings";
 import { PermissionsSettings } from "@/components/settings/PermissionsSettings";
+import { PreviewsSettings } from "@/components/settings/PreviewsSettings";
 import { ToolsSettings } from "@/components/settings/ToolsSettings";
 import { SettleDialog } from "@/components/shell/SettleDialog";
 import { GitOutcome } from "@/components/thread/git/GitOutcome";
@@ -245,6 +246,16 @@ const program = {
 	adapter: null,
 };
 
+const running = {
+	id: "commands",
+	label: "Commands",
+	sentence: "Keep a command running.",
+	on: true,
+	problem: null,
+	turnedOff: { says: "Commands are stopped.", stopsWork: true },
+	issue: null,
+};
+
 /** What the app's chrome and its lists read on any page. */
 const chrome: ApiMap = {
 	...settingsApi,
@@ -437,6 +448,22 @@ const USES: Use[] = [
 		opener: () =>
 			document.querySelector<HTMLElement>(
 				'[data-testid="browser-clear"]:not([disabled])',
+			),
+	},
+	{
+		name: "settings/PreviewsView",
+		file: "components/settings/PreviewsView.tsx",
+		mount: () => <PreviewsSettings />,
+		api: {
+			"operator.whoami": { via: "token", scopes: ["admin:access"] },
+			"previews.list": [running],
+		},
+		route: "previews.set",
+		sends: { id: "commands", on: false },
+		result: [{ ...running, on: false }],
+		opener: () =>
+			document.querySelector<HTMLElement>(
+				'[data-testid="preview-switch-commands"]:not([disabled])',
 			),
 	},
 	{

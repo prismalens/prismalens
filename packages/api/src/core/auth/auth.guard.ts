@@ -6,15 +6,21 @@ import {
 	ExecutionContext,
 	ForbiddenException,
 	Injectable,
+	NotFoundException,
+	Optional,
 	ServiceUnavailableException,
 	UnauthorizedException,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { ORPCError } from "@orpc/nest";
 import type { Request } from "express";
+import { PreviewsService } from "../previews/previews.service.js";
 import { OperatorResolver } from "./operator.resolver.js";
 import { IS_PUBLIC_KEY } from "./public.decorator.js";
 import { refusalOf, routeOf } from "./route-access.js";
+
+/** What a route of a preview that is off answers, to anyone. */
+export const PREVIEW_OFF = "This isn't available.";
 
 /** Signs the caller in, then holds each route to the level it declares (route-access.ts). */
 @Injectable()
@@ -22,9 +28,15 @@ export class AuthGuard implements CanActivate {
 	constructor(
 		private readonly operator: OperatorResolver,
 		private readonly reflector: Reflector,
+		@Optional() private readonly previews?: PreviewsService,
 	) {}
 
 	async canActivate(context: ExecutionContext): Promise<boolean> {
+		const route = routeOf(context.getClass(), context.getHandler());
+		if (route.preview && !(await this.previews?.isOn(route.preview)))
+			throw new NotFoundException(
+				new ORPCError("NOT_FOUND", { message: PREVIEW_OFF }).toJSON(),
+			);
 		const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
 			context.getHandler(),
 			context.getClass(),
@@ -44,10 +56,7 @@ export class AuthGuard implements CanActivate {
 				}
 				throw new UnauthorizedException("Authentication required");
 			}
-			const refusal = refusalOf(
-				routeOf(context.getClass(), context.getHandler()),
-				resolution.operator.device.scopes,
-			);
+			const refusal = refusalOf(route, resolution.operator.device.scopes);
 			// The body an oRPC refusal has, so a client reads the same code from either.
 			if (refusal !== null)
 				throw new ForbiddenException(

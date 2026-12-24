@@ -6,6 +6,7 @@
  * that is not a GET and declares nothing.
  */
 import { oc as base } from "@orpc/contract";
+import type { PreviewId } from "@prismalens/config/previews";
 
 /**
  * view: any paired device. answer: any paired device, to answer what an agent asked.
@@ -17,6 +18,8 @@ export interface RouteMeta {
 	access?: RouteAccess;
 	/** What a refused device is told, when the level's own words don't fit. */
 	refusal?: string;
+	/** The preview it belongs to: while that is off the route answers as if it did not exist. */
+	preview?: PreviewId;
 }
 
 export const oc = base.$meta<RouteMeta>({});

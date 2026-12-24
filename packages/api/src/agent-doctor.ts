@@ -44,6 +44,7 @@ import {
 	StoredServersSchema,
 } from "./core/harness/shared-servers.js";
 import { cleanUseDefaults } from "./core/harness/use-defaults.js";
+import { previewLines } from "./core/previews/preview-state.js";
 import { repeatedRunWarning } from "./run-warning.js";
 
 const status = {
@@ -82,6 +83,7 @@ async function snapshot(home: string) {
 			select: { value: true },
 		});
 		return {
+			previews: await previewLines(db),
 			unreadable: servers && setReadFailure(servers.value),
 			settings: StoredHarnessSettingsSchema.parse(
 				(await read("HARNESS")) ?? { harness: "auto" },
@@ -131,6 +133,7 @@ export async function agentDoctor(): Promise<string[]> {
 	const paths = homePaths();
 	const lines = repeatedRunWarning();
 	const data = await snapshot(paths.home);
+	lines.push(...(data?.previews ?? []));
 	if (data?.unreadable)
 		lines.push(
 			"Shared tools: can't be read by this version; nothing is sent until it is.",

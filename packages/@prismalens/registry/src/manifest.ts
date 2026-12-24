@@ -25,6 +25,8 @@ export interface ManifestKind {
 	readonly index?: string;
 	/** False for a kind only the guards and the CLI read: its files stay out of the startup chunk. */
 	readonly runtime?: boolean;
+	/** Why the kind may have no entries. */
+	readonly mayBeEmpty?: string;
 	readonly scaffold?: Scaffold;
 }
 
