@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+export type { RouteAccess, RouteMeta } from "./access.js";
 export * from "./agents.js";
 // Import individual contracts
 export { attentionContract } from "./attention.js";
