@@ -42,6 +42,16 @@ describe("createProcessLauncher", () => {
 		await launcher.destroy();
 	});
 
+	it("reports an agent that is not on PATH by the child's error event, naming it", async () => {
+		const launcher = createProcessLauncher();
+		const child = launcher.spawn("plghost", [], { cwd: process.cwd(), env: { PATH: process.cwd() } });
+		const closed = new Promise((resolve) => child.once("close", resolve));
+		const failed = new Promise((resolve) => child.once("error", resolve));
+		expect(await failed).toMatchObject({ code: "ENOENT", message: "spawn plghost ENOENT", path: "plghost" });
+		await closed;
+		await launcher.destroy();
+	});
+
 	it("destroy() kills children still running inside the boundary", async () => {
 		const launcher = createProcessLauncher();
 		const child = launcher.spawn(

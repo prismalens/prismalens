@@ -312,6 +312,17 @@
 	},
 	"plugins": [
 		{
+			"path": "./tools/lint/no-bare-program.grit",
+			"includes": [
+				"packages/{api,cli,desktop}/src/**/*.ts",
+				"packages/@prismalens/*/src/**/*.ts",
+				"!packages/@prismalens/registry/**",
+				"!**/*.spec.ts",
+				"!**/*.test.ts",
+				"!**/__fixtures__/**"
+			]
+		},
+		{
 			"path": "./tools/lint/no-bare-file-move.grit",
 			"includes": [
 				"packages/{api,cli,desktop}/src/**/*.ts",

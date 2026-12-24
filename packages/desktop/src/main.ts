@@ -300,7 +300,7 @@ function installedByScript(): boolean {
 			installId: (appPath) => {
 				if (process.platform === "darwin") {
 					const r = spawnSync(
-						"xattr",
+						"/usr/bin/xattr",
 						[
 							"-p",
 							"io.prismalens.install-id",
