@@ -1442,8 +1442,14 @@ export class AcpSession {
 		return this.currentSessionId;
 	}
 
-	/** One prompt turn. Yields updates and permission decisions, then exactly one done or error. */
-	async *prompt(input: string | PromptPart[]): AsyncGenerator<AcpStreamItem> {
+	/**
+	 * One prompt turn. Yields updates and permission decisions, then exactly one done or error.
+	 * The first `next()` calls `onSent` before it returns, unless the prompt is not sent.
+	 */
+	async *prompt(
+		input: string | PromptPart[],
+		onSent?: () => void,
+	): AsyncGenerator<AcpStreamItem> {
 		if (!this.currentSessionId)
 			throw new Error("AcpSession.prompt before open()");
 		const prompt =
@@ -1532,6 +1538,7 @@ export class AcpSession {
 				this.clearCancelTimer();
 				this.toolCalls.clear();
 			});
+		onSent?.();
 		while (!turnDone) {
 			while (this.queue.length > 0) {
 				const item = this.queue.shift() as AcpStreamItem;

@@ -44,6 +44,9 @@ export function useAgentChoice() {
 				: null;
 	const reload =
 		failed === "Agents" ? harnessesQuery.refetch : settingsQuery.refetch;
+	const unread =
+		(!hData && !harnessesQuery.isLoading) ||
+		(!sData && !settingsQuery.isLoading);
 	// One object per data change, so the pickers that read it can memoise (#1101 cat 1.8).
 	return useMemo(() => {
 		const harnesses = hData?.harnesses ?? [];
@@ -71,8 +74,10 @@ export function useAgentChoice() {
 			isError: isError,
 			failed,
 			reload,
+			/** The agents or their settings could not be read, also while the other still loads: the box can't show the person's choice. */
+			unread,
 		};
-	}, [hData, sData, isLoading, isError, failed, reload]);
+	}, [hData, sData, isLoading, isError, failed, reload, unread]);
 }
 
 type Axes = ReturnType<typeof useAgentChoice>["axes"];

@@ -244,7 +244,8 @@ export function HomeComposer({
 				onFocusBox={repo ? () => void runBase.refetch() : undefined}
 				top={top}
 				onText={(text) => {
-					if (text) setTyped(true);
+					// A default already shown stays while the address takes it.
+					if (text && !onlyId) setTyped(true);
 				}}
 				placeholder="Ask anything"
 				{...(canSchedule ? { onRepeat: setRepeat } : {})}
