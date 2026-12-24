@@ -13,7 +13,7 @@ import {
 	threadPath,
 } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
-import { galleryComplete } from "../steps/gallery";
+import { drawOnly, galleryComplete, galleryStill } from "../steps/gallery";
 import {
 	apiOriginOf,
 	asHostBrowser,
@@ -23,7 +23,7 @@ import {
 	windowScrollFaults,
 } from "../steps/product";
 import { designChat, fresh as it } from "./design-chat";
-import { walkOpenStates } from "./gallery-walk";
+import { WALK_STAGES, walkOpenStates } from "./gallery-walk";
 import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
 import { liveStreamOnce, seedLongThread } from "./long-thread-fixtures";
 import { hoverShifts, measurePage, measureShape } from "./page-measure";
@@ -1177,14 +1177,18 @@ for (const t of THEMES)
 			await page.setViewportSize({ width: size.w, height: size.h });
 			await visit(page, "/_design", "design-gallery");
 			await galleryComplete(page);
+			await galleryStill(page);
 			const states = page.locator("[data-kit-state]");
 			await expect(states.first()).toBeVisible();
 			for (const id of await states.evaluateAll((els) =>
 				els.map((e) => (e as HTMLElement).dataset.kitState ?? ""),
 			)) {
+				// A screenshot costs more the more the page draws, and the whole gallery is ~67k nodes.
+				await drawOnly(page, [id]);
 				await stage(id).scrollIntoViewIfNeeded();
 				await shot(id, id);
 			}
+			await drawOnly(page, WALK_STAGES);
 			await walkOpenStates(
 				page,
 				async (key, id) => {
@@ -1195,6 +1199,7 @@ for (const t of THEMES)
 				// Hover hints open unreliably under Playwright (Y2 plan, "hover hints"); CI shots skip them.
 				{ wide: size.w === 1440, hints: !process.env.CI },
 			);
+			await drawOnly(page);
 			faults[sfx] = await axeFaults();
 			writeFileSync(
 				join(dir, `kit-axe-${sfx}.json`),
