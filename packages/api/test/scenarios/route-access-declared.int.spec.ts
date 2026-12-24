@@ -5,7 +5,7 @@
  * Every route Nest registered declares the access it needs: a writing route without a level is
  * named here and refused by the guard, and no handler asks for more than its route declares.
  */
-import { createPairingLink, prismaPairingStore, READ_SCOPE } from "@prismalens/auth";
+import { ACCESS_SCOPE, createPairingLink, OPERATE_SCOPE, prismaPairingStore, READ_SCOPE } from "@prismalens/auth";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { HandlerRoute } from "../../src/core/auth/route-access.js";
 import { ScenarioApp } from "./support/scenario-app.js";
@@ -153,8 +153,27 @@ describe("the access each route declares", () => {
 		const later = await routesOf([LaterController as unknown as Controller]);
 
 		expect(undeclared(later)).toEqual(["LaterController.change: POST /later/change"]);
-		const change = later.find((r) => r.handler === "change") as Registered;
-		expect(access.refusalOf(change, access.scopesFor("owner"))).toBe(access.NO_LEVEL);
+		const { AuthGuard } = await import("../../src/core/auth/auth.guard.js");
+		const refused = async (scopes: readonly string[]) => {
+			const guard = new AuthGuard(
+				{ resolveWithReason: async () => ({ operator: { via: "device", device: { id: "device-1", scopes } } }) } as never,
+				{ getAllAndOverride: () => false } as never,
+			);
+			const context = {
+				getClass: () => LaterController,
+				getHandler: () => LaterController.prototype.change,
+				switchToHttp: () => ({ getRequest: () => ({}) }),
+			};
+			return guard.canActivate(context as never).then(
+				() => "allowed",
+				(e: { getStatus(): number; getResponse(): { message: string } }) => `${e.getStatus()} ${e.getResponse().message}`,
+			);
+		};
+		expect([
+			await refused([READ_SCOPE]),
+			await refused([READ_SCOPE, OPERATE_SCOPE]),
+			await refused([READ_SCOPE, OPERATE_SCOPE, ACCESS_SCOPE]),
+		]).toEqual(Array(3).fill(`403 ${access.NO_LEVEL}`));
 		const rename = later.find((r) => r.handler === "rename") as Registered;
 		expect(access.refusalOf(rename, access.scopesFor("operate"))).toBeNull();
 	});

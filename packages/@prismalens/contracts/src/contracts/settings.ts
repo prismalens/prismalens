@@ -433,7 +433,7 @@ export const settingsContract = {
 					"Replace the person's settings that follow them across devices",
 				tags: ["settings"],
 			})
-			.meta({ access: "operate" })
+			.meta({ access: "view" })
 			.input(PersonSettingsSchema)
 			.output(PersonSettingsSchema),
 	},

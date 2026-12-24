@@ -132,7 +132,6 @@ const groups: Record<string, () => Call[]> = {
 	],
 	"app settings": () => [
 		["PUT", "/settings/shortcuts", {}],
-		["PUT", "/settings/person", { values: { "probe.key": "1" } }],
 		["PUT", "/settings/telemetry", { enabled: true }],
 		["PUT", "/usage/prices", { prices: [] }],
 	],
@@ -274,6 +273,19 @@ describe("a device paired to view and answer", () => {
 		expect(status).toBe(403);
 	});
 
+	it("saves the person's two reading choices, and is refused any other key", async () => {
+		const kept = async () => JSON.parse((await send(viewer, ["GET", "/settings/person"])).text);
+		// Pinned by name: a key added here is one that every paired device may change.
+		const values = { "pl.panelWidth": "480", "pl.transcriptView": "focus" };
+		const { PERSON_SETTING_KEYS } = await import("@prismalens/contracts");
+		expect([...PERSON_SETTING_KEYS].sort()).toEqual(Object.keys(values));
+
+		const saved = await send(viewer, ["PUT", "/settings/person", { values }]);
+		expect([saved.status, await kept()]).toEqual([200, { values }]);
+		const other = await send(viewer, ["PUT", "/settings/person", { values: { ...values, "probe.key": "1" } }]);
+		expect([other.status, other.code, await kept()]).toEqual([400, "BAD_REQUEST", { values }]);
+	});
+
 	it("still reads, marks a thread as read and answers the agent's question", async () => {
 		const asks = async () => {
 			const r = await send(viewer, ["GET", "/threads/asks"]);
@@ -282,14 +294,20 @@ describe("a device paired to view and answer", () => {
 				.map((a) => a.ask);
 		};
 		const [ask] = await eventually(asks, (all) => all.length > 0, "the agent's question");
+		const db = await pl.prisma();
+		const seen = async () => (await db.investigation.findUniqueOrThrow({ where: { id: thread } })).lastVisitedAt;
+		await db.investigation.update({ where: { id: thread }, data: { lastVisitedAt: null } });
+		expect(await seen()).toBeNull();
 		const visited = await send(viewer, ["POST", `${threadPath(thread)}/visit`, {}]);
+		const lastVisitedAt = (await seen())?.toISOString();
 		const answered = await send(viewer, [
 			"POST",
 			`${threadPath(thread)}/asks/${ask?.askId}`,
 			{ answer: { kind: "question", answers: { q1: { options: ["o1"] } } } },
 		]);
 
-		expect([visited.status, answered.status, JSON.parse(answered.text)]).toEqual([200, 200, { outcome: "answered" }]);
+		expect([visited.status, JSON.parse(visited.text)]).toEqual([200, { lastVisitedAt }]);
+		expect([answered.status, JSON.parse(answered.text)]).toEqual([200, { outcome: "answered" }]);
 		expect(await asks()).toEqual([]);
 	});
 });
@@ -297,18 +315,21 @@ describe("a device paired to view and answer", () => {
 describe("a device paired to operate", () => {
 	it("still changes a thread, its files, the drafts and the settings that are not the owner's", async () => {
 		const db = await pl.prisma();
+		const read = async (path: string) => JSON.parse((await send(operator, ["GET", path])).text);
+		const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "from the phone" }] }] };
+		const prices = [{ agent: "opencode", provider: null, model: "probe-model", perMillion: { input: 3, output: 7 } }];
 		const calls: Call[] = [
 			["POST", `${threadPath(thread)}/pin`, { on: true }],
 			["POST", `${threadPath(thread)}/title`, { title: "Renamed on the phone" }],
-			["POST", `${threadPath(thread)}/attachments`, file()],
 			["PUT", `${threadPath(thread)}/follow`, { follow: "mute" }],
 			["PUT", "/attention/prefs", PREFS],
-			["PUT", `/drafts/${SCOPE}`, { ...draft, baseRev: 0, generation: 0 }],
+			["PUT", `/drafts/${SCOPE}`, { ...draft, doc, text: "from the phone", baseRev: 0, generation: 0 }],
 			["PUT", "/sources/host-images", { enabled: false }],
-			["PUT", "/usage/prices", { prices: [] }],
+			["PUT", "/usage/prices", { prices }],
 			["PATCH", `/repositories/${project}`, { name: "renamed" }],
 			["DELETE", `${threadPath(thread)}/pull-requests/${prId}`],
 		];
+		const uploaded = await send(operator, ["POST", `${threadPath(thread)}/attachments`, file()]);
 		const got: string[] = [];
 		for (const call of calls) got.push(`${call[0]} ${call[1]} ${(await send(operator, call)).status}`);
 
@@ -316,6 +337,15 @@ describe("a device paired to operate", () => {
 		const row = await db.investigation.findUniqueOrThrow({ where: { id: thread } });
 		expect([row.title, row.pinnedAt !== null]).toEqual(["Renamed on the phone", true]);
 		expect(await db.pullRequest.count({ where: { id: prId } })).toBe(0);
+		expect(uploaded.status).toBe(200);
+		const { id } = JSON.parse(uploaded.text) as { id: string };
+		expect((await send(operator, ["GET", `${threadPath(thread)}/attachments/${id}`])).text).toBe("note");
+		expect((await db.threadAttention.findUniqueOrThrow({ where: { investigationId: thread } })).follow).toBe("mute");
+		expect(await read("/attention/prefs")).toEqual(PREFS);
+		expect(await read(`/drafts/${SCOPE}`)).toMatchObject({ doc, text: "from the phone" });
+		expect(await read("/sources/host-images")).toEqual({ enabled: false });
+		expect(await read("/usage/prices")).toEqual({ prices });
+		expect((await db.repository.findUniqueOrThrow({ where: { id: project } })).fullName).toBe("renamed");
 	});
 
 	it("is refused FORBIDDEN on what is the owner's", async () => {
