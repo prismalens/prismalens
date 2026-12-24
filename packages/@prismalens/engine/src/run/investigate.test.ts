@@ -4610,7 +4610,7 @@ describe("OpenCode 2.x holds the permission level", () => {
 
 		it.each([
 			["denied", "the person said no", () => ({ permission: deny })],
-			["unattended", "nobody is watching this run, so no one could answer", () => ({ unattended: true })],
+			["unattended", "nobody is watching this run", () => ({ unattended: true })],
 			["timed out", "nobody answered in time", () => ({ permission: createAskChannel().policy, askTimeoutMs: 200 })],
 		] as const)(
 			"%s: sends one more prompt saying why, and ends as that turn ends",
