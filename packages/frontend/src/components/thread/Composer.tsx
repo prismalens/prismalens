@@ -78,9 +78,11 @@ import { isMenuKey } from "@/components/kit/Menu";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import {
+	dropStandInText,
 	STAND_IN_FIELD,
+	standInEntered,
 	standInHadFocus,
-	takeStandInText,
+	standInText,
 } from "@/components/thread/ComposerStandIn";
 import { Button } from "@/components/ui/button";
 import { useToastClearance } from "@/components/ui/toast-clearance";
@@ -107,7 +109,13 @@ import {
 	uploadThreadAttachment,
 } from "@/lib/attachments";
 import { takeComposeText } from "@/lib/compose-pending";
-import { composerKeyAction } from "@/lib/composer-keys";
+import {
+	composerKeyAction,
+	composerKeyOf,
+	type ComposerMode as KeyMode,
+	plainBoxSend,
+	talksToSession,
+} from "@/lib/composer-keys";
 import {
 	envelopeOf,
 	type SendEnvelope,
@@ -338,6 +346,8 @@ export interface ComposerProps {
 	notice?: string;
 	/** Send waits, e.g. on a handoff preview. */
 	holdSend?: boolean;
+	/** The reads a send needs: Enter while any loads goes once all are here; any that failed drops it for good. */
+	sendNeeds?: { loading: boolean; failed: boolean };
 	pending?: boolean;
 	/** A message the run ended before taking; its words stay in the transcript. */
 	undeliverable?: string | null;
@@ -622,6 +632,7 @@ export function Composer({
 	ended,
 	notice,
 	holdSend,
+	sendNeeds,
 	pending,
 	undeliverable,
 	above,
@@ -661,12 +672,26 @@ export function Composer({
 	useEffect(() => {
 		if (threadId) dropHeld(threadId);
 	}, [threadId]);
-	const [doc, setDoc] = useState<ComposerDoc>(() =>
-		startDoc(opened, keptText || takeStandInText() || undefined),
-	);
+	const [start] = useState(() => {
+		const typed = keptText ? "" : standInText();
+		const doc = startDoc(opened, keptText || typed || undefined);
+		// Enter in the page's stand-in sends only what was on screen there: not a quote or kept text.
+		const entered =
+			typed && sameDoc(doc, textDoc(typed)) ? standInEntered() : null;
+		return { doc, typed, entered };
+	});
+	useLayoutEffect(() => {
+		if (start.typed) dropStandInText();
+	}, [start]);
+	const [doc, showDoc] = useState<ComposerDoc>(start.doc);
 	const seeded = useRef(opened);
+	// What the box holds this instant. The render's `doc` can trail it by a keystroke, and a restore
+	// that read that one would wipe the letters, so every change to the box goes through `setDoc`.
 	const docNow = useRef(doc);
-	docNow.current = doc;
+	const setDoc = useCallback((next: ComposerDoc) => {
+		docNow.current = next;
+		showDoc(next);
+	}, []);
 	const [refusal, setRefusal] = useState<string | null>(null);
 	const [hint, setHint] = useState<string | null>(null);
 	const [sending, setSending] = useState(false);
@@ -721,6 +746,11 @@ export function Composer({
 	const resolve = useResolveLinks(client);
 	const use = useReferenceUse(client);
 	const live = state === "live";
+	const keyMode: KeyMode = live
+		? "live"
+		: state === "interrupted"
+			? "resume"
+			: "draft";
 	const blocked = !!blockedReason;
 	const parts = useMemo(() => docParts(doc), [doc]);
 	const command = parts.command;
@@ -740,11 +770,29 @@ export function Composer({
 	// A deferred draft stays locked while it is unchanged; editing it makes a new send.
 	const draftId = JSON.stringify(doc);
 	const busy = sending || held.has(draftId) || !!pending;
-	const canSend =
+	const sendable =
 		!busy &&
 		!blocked &&
 		!holdSend &&
 		(hasText || hasChips || !!command || !!emptySend);
+	// The Enter that waits for the page: only for this box as it was, so an edit drops it.
+	const [queued, setQueued] = useState<{
+		scope: ComposerScope | null;
+		draftId: string;
+		now: boolean;
+		/** Pressed before this box existed, so the saved draft was not on screen yet either. */
+		beforeDraft?: boolean;
+	} | null>(() =>
+		start.entered && scope
+			? {
+					scope,
+					draftId,
+					now: start.entered.now && talksToSession(keyMode),
+					beforeDraft: true,
+				}
+			: null,
+	);
+	const queuedHolds = queued?.scope === scope && queued.draftId === draftId;
 	const { harness } = choice;
 	const rating = live || agentless || noRun ? null : ratingNotice(harness);
 	// A footer choice that can't change now says why, an open ask included (#1101 6 item 4).
@@ -862,7 +910,8 @@ export function Composer({
 				ed.chain().focus("end").insertContent(text).run();
 				return;
 			}
-			setDoc((d) => (docHasChips(d) ? d : textDoc(docText(d) + text)));
+			const d = docNow.current;
+			if (!docHasChips(d)) setDoc(textDoc(docText(d) + text));
 			handOff.current = true;
 			root.current
 				?.querySelector<HTMLElement>('[data-testid="composer-stand-in"]')
@@ -938,7 +987,8 @@ export function Composer({
 	};
 
 	// The page's own text (a kept draft, a handoff): an outside change replaces the box.
-	const emitted = useRef(parts.text);
+	// The page has not heard text typed in its stand-in yet: it is told, and never empties it.
+	const emitted = useRef(start.typed ? "" : parts.text);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: only an outside change of the text.
 	useEffect(() => {
 		if (keptText === undefined || keptText === emitted.current) return;
@@ -1016,10 +1066,12 @@ export function Composer({
 			// Letters typed while the draft loaded land after it, in order (#1101 bar 7.16).
 			const early = draft.loaded ? "" : typedText(docNow.current);
 			const typed = early.trim() !== "";
-			setContent(
-				withSeed(typed ? appendText(c.doc, early) : c.doc, opened),
-				typed,
-			);
+			// An empty draft adds nothing: the box stays as it is, and so does an Enter that waits on it.
+			if (!(typed && !opened && isEmptyDoc(c.doc)))
+				setContent(
+					withSeed(typed ? appendText(c.doc, early) : c.doc, opened),
+					typed,
+				);
 			setDraftKey(c.draftKey ?? null);
 			const inDoc = docParts(c.doc).files.map((f) => ({
 				key: f.key,
@@ -1034,6 +1086,11 @@ export function Composer({
 			]);
 		},
 	});
+
+	const waits =
+		!!sendNeeds?.loading ||
+		(queuedHolds && !!queued?.beforeDraft && !draft.loaded);
+	const canSend = sendable && !waits;
 
 	// A box that began as the stand-in took focus there; the late editor takes it only from the
 	// stand-in, never back from wherever the user has since moved (#1101 category 12).
@@ -1469,7 +1526,17 @@ export function Composer({
 	// The warning the person chose to run past: another agent's, or a changed one, asks again.
 	const accepted = useRef<string | null>(null);
 	const submit = async (now: boolean, acceptRating = false) => {
-		if (!canSend || (rating?.broken && (rating.fixed || !acceptRating))) return;
+		if (rating?.broken && (rating.fixed || !acceptRating)) return;
+		if (sendable && waits) {
+			if (sendNeeds?.failed) return;
+			return setQueued({
+				...(queuedHolds ? queued : null),
+				scope,
+				draftId,
+				now,
+			});
+		}
+		if (!canSend) return;
 		accepted.current = rating?.broken ? rating.text : null;
 		const sentDocNow = docNow.current;
 		let sentText = parts.text;
@@ -1584,6 +1651,15 @@ export function Composer({
 	};
 
 	useEffect(() => {
+		if (!queued) return;
+		// A failed read drops it at once, whatever still loads: a Retry must not send it later.
+		const kept = queuedHolds && !sendNeeds?.failed;
+		if (kept && waits) return;
+		setQueued(null);
+		if (kept) void submit(queued.now);
+	});
+
+	useEffect(() => {
 		if (sendRef)
 			sendRef.current = () =>
 				submit(false, !!rating?.broken && accepted.current === rating.text);
@@ -1633,7 +1709,7 @@ export function Composer({
 	};
 
 	keys.current = (v, e) => {
-		const composing = v.composing || e.isComposing || e.keyCode === 229;
+		const composing = composerKeyOf(e, v.composing).isComposing;
 		if (composing) return false;
 		if (menuOpen && trigger) {
 			if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -1714,15 +1790,8 @@ export function Composer({
 		// Enter inside a fenced block is a new line; Mod+Enter still sends (#1101).
 		if (editorKit().fenceEnter(v, e)) return true;
 		const key = composerKeyAction(
-			{
-				key: e.key,
-				shiftKey: e.shiftKey,
-				ctrlKey: e.ctrlKey,
-				metaKey: e.metaKey,
-				altKey: e.altKey,
-				isComposing: composing,
-			},
-			live ? "live" : state === "interrupted" ? "resume" : "draft",
+			composerKeyOf(e, v.composing),
+			keyMode,
 			live && !stopping,
 		);
 		if (!key) return false;
@@ -1891,7 +1960,7 @@ export function Composer({
 					<span className="inline-flex">
 						<PromptInputSubmit
 							variant={leadVariant(lead, "send")}
-							status={busy ? "submitted" : undefined}
+							status={busy || queued ? "submitted" : undefined}
 							disabled={!canSend || rating?.broken}
 							aria-label={sendLabel}
 							data-testid="composer-send"
@@ -2091,7 +2160,8 @@ export function Composer({
 											placeholder={placeholder}
 											autoFocus={autoFocus}
 											onDoc={setDoc}
-											onEnter={() => void submit(false)}
+											keyMode={keyMode}
+											onSendKey={(now) => void submit(now)}
 											onFocusChange={(on) => {
 												standInFocused.current = on;
 											}}
@@ -2303,7 +2373,8 @@ function EditorStandIn({
 	placeholder,
 	autoFocus,
 	onDoc,
-	onEnter,
+	keyMode,
+	onSendKey,
 	onFocusChange,
 	onEngage,
 }: {
@@ -2311,7 +2382,8 @@ function EditorStandIn({
 	placeholder: string;
 	autoFocus?: boolean;
 	onDoc: (doc: ComposerDoc) => void;
-	onEnter: () => void;
+	keyMode: KeyMode;
+	onSendKey: (now: boolean) => void;
 	onFocusChange: (focused: boolean) => void;
 	/** A key, a press or text in the box: the editor starts. */
 	onEngage: () => void;
@@ -2344,10 +2416,10 @@ function EditorStandIn({
 				onPointerDown={onEngage}
 				onKeyDown={(e) => {
 					onEngage();
-					if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing)
-						return;
+					const send = plainBoxSend(e.nativeEvent, e.currentTarget, keyMode);
+					if (!send) return;
 					e.preventDefault();
-					onEnter();
+					onSendKey(send.now);
 				}}
 				className={STAND_IN_FIELD}
 				data-testid="composer-stand-in"

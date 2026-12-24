@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
 	PromptInput,
 	PromptInputBody,
@@ -10,6 +10,7 @@ import {
 	PromptInputTools,
 } from "@/components/ai/prompt-input";
 import { takeComposeText } from "@/lib/compose-pending";
+import { plainBoxSend } from "@/lib/composer-keys";
 
 /** The editor's own field classes: the stand-ins and the editor line up to the pixel. */
 export const STAND_IN_FIELD =
@@ -17,13 +18,21 @@ export const STAND_IN_FIELD =
 
 let typed = "";
 let focused = false;
+/** The send pressed, and its address: the message goes only from the page it was typed on. */
+let entered: { href: string; now: boolean } | null = null;
 
-/** What was typed into the stand-in, once: the composer that replaces it starts from it. */
-export function takeStandInText(): string {
-	const text = typed;
+/**
+ * What was typed into the stand-in: the composer that replaces it starts from it, and drops it
+ * once mounted. A render React throws away only reads it, so the next one still finds it.
+ */
+export const standInText = () => typed;
+export const dropStandInText = () => {
 	typed = "";
-	return text;
-}
+};
+
+/** The send pressed in the stand-in on this page, while its text has not changed since. */
+export const standInEntered = () =>
+	entered?.href === window.location.href ? entered : null;
 
 /** The stand-in had focus when the composer replaced it, so the composer takes it. */
 export const standInHadFocus = () => focused;
@@ -41,6 +50,18 @@ export function ComposerStandIn({
 	chipRow?: boolean;
 }) {
 	const [text, setText] = useState(typed);
+	const [sending, setSending] = useState(false);
+	const enter = (send: { now: boolean } | null) => {
+		entered = send && { href: window.location.href, now: send.now };
+		setSending(!!send);
+	};
+	// The composer reads the Enter as it renders, before this runs; no later page may.
+	useLayoutEffect(
+		() => () => {
+			entered = null;
+		},
+		[],
+	);
 	const field = useRef<HTMLTextAreaElement>(null);
 	// Letters typed before this box existed land here once, and the box takes focus to go on.
 	useEffect(
@@ -48,6 +69,7 @@ export function ComposerStandIn({
 			takeComposeText((more) => {
 				typed += more;
 				setText(typed);
+				enter(null);
 				field.current?.focus();
 			}),
 		[],
@@ -71,6 +93,18 @@ export function ComposerStandIn({
 								onChange={(e) => {
 									typed = e.target.value;
 									setText(typed);
+									enter(null);
+								}}
+								onKeyDown={(e) => {
+									// The run's state is not known yet, so the composer decides whether "now" applies.
+									const send = plainBoxSend(
+										e.nativeEvent,
+										e.currentTarget,
+										"live",
+									);
+									if (!send) return;
+									e.preventDefault();
+									if (text.trim()) enter(send);
 								}}
 								onFocus={() => {
 									focused = true;
@@ -86,7 +120,10 @@ export function ComposerStandIn({
 					<PromptInputFooter className="-ml-1.5">
 						<PromptInputTools className="min-w-0 flex-1" />
 						<div className="ml-auto flex shrink-0 items-center gap-0.5">
-							<PromptInputSubmit disabled />
+							<PromptInputSubmit
+								disabled
+								status={sending ? "submitted" : undefined}
+							/>
 						</div>
 					</PromptInputFooter>
 				</PromptInput>
