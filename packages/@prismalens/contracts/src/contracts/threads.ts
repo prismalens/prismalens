@@ -7,6 +7,10 @@ import {
 	AutoSettleResponseSchema,
 	ContinueSubagentSchema,
 	CountThreadBatchSchema,
+	CreateCronJobSchema,
+	CronFirePageSchema,
+	CronFireSchema,
+	CronJobSchema,
 	DeleteCronJobSchema,
 	FixPreviewSchema,
 	FixThreadInputSchema,
@@ -18,6 +22,7 @@ import {
 	GitResultSchema,
 	InvestigationRefusalSchema,
 	LinkPullRequestSchema,
+	ListCronFiresSchema,
 	OpenedThreadSchema,
 	PrCheckFullLogSchema,
 	PrCheckLogInputSchema,
@@ -72,12 +77,14 @@ import {
 	ThreadListSchema,
 	ThreadPullRequestsSchema,
 	ThreadRootsSchema,
+	ThreadScheduledSchema,
 	ThreadSettingsSchema,
 	ThreadStatusesInputSchema,
 	ThreadStatusesSchema,
 	UndoableBatchesSchema,
 	UndoThreadBatchResultSchema,
 	UnlinkPullRequestSchema,
+	UpdateCronJobSchema,
 	UploadDraftAttachmentSchema,
 	UploadThreadAttachmentSchema,
 	WatchPullRequestSchema,
@@ -843,6 +850,90 @@ export const threadsContract = {
 		.meta({ access: "operate" })
 		.input(DeleteCronJobSchema)
 		.output(z.object({ removed: z.boolean() })),
+
+	/**
+	 * A cron job the person adds
+	 * POST /threads/{id}/cron
+	 */
+	createCron: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/cron",
+			summary: "Add a cron job to a thread",
+			tags: ["threads"],
+		})
+		.input(CreateCronJobSchema)
+		.output(CronJobSchema),
+
+	/**
+	 * Changes only the fields given
+	 * PATCH /threads/{id}/cron/{jobId}
+	 */
+	updateCron: oc
+		.route({
+			method: "PATCH",
+			path: "/threads/{id}/cron/{jobId}",
+			summary: "Change one of a thread's cron jobs",
+			tags: ["threads"],
+		})
+		.input(UpdateCronJobSchema)
+		.output(CronJobSchema),
+
+	/**
+	 * One extra fire now; the job's own times stay
+	 * POST /threads/{id}/cron/{jobId}/run
+	 */
+	runCron: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/cron/{jobId}/run",
+			summary: "Fire a cron job now",
+			tags: ["threads"],
+		})
+		.input(DeleteCronJobSchema)
+		.output(CronFireSchema),
+
+	/**
+	 * A job's last fires, newest first
+	 * GET /threads/{id}/cron/{jobId}/fires
+	 */
+	cronFires: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/cron/{jobId}/fires",
+			summary: "List what became of a cron job's fires",
+			tags: ["threads"],
+		})
+		.input(ListCronFiresSchema)
+		.output(CronFirePageSchema),
+
+	/**
+	 * Cron jobs, wakes and pull request subscriptions, soonest first
+	 * GET /threads/{id}/scheduled
+	 */
+	scheduled: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/scheduled",
+			summary: "List what will start a turn on a thread by itself",
+			tags: ["threads"],
+		})
+		.input(ThreadIdSchema)
+		.output(ThreadScheduledSchema),
+
+	/**
+	 * Brings back what a Stop paused, never a job the person paused
+	 * POST /threads/{id}/scheduled/resume
+	 */
+	resumeScheduled: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/scheduled/resume",
+			summary: "Resume what a stop paused on a thread",
+			tags: ["threads"],
+		})
+		.input(ThreadIdSchema)
+		.output(z.object({ resumed: z.number().int().nonnegative() })),
 
 	/**
 	 * Read every linked PR from its host now, and look the branch up again

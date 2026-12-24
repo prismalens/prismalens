@@ -23,7 +23,7 @@ import { InvestigationsService } from "../../investigations/investigations.servi
 import { interruptedTurn } from "../../wakes/session.js";
 import { isQuiet } from "./filter.js";
 import { endSubscriptions } from "./ends.js";
-import { endAgentWakes } from "../../wakes/agent-wakes.js";
+import { pauseForStop } from "../../wakes/stop-pause.js";
 import { PR_SUB_PROMISE, PrSubscriptionsService } from "./pr-subscriptions.service.js";
 import { writeThreadContextSettings } from "../thread-context-settings.js";
 import type { PollSnapshot } from "./derive.js";
@@ -2139,7 +2139,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		expect(loaded.sort()).toEqual(["message_queued", "operator_message", "operator_message"]);
 	});
 
-	it("P16b: Stop between admission and prompt withdraws memberships and delivers nothing", async () => {
+	it("P16b: a Stop holds a waiting delivery until its subscription resumes, then bundles it once", async () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread(prisma, "stop between admission");
 		const pr = await createPr(prisma, threadId, 120);
@@ -2168,22 +2168,28 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 			},
 		});
 
-		// User stops thread -> run_stopped via endAgentWakes
-		await endAgentWakes(prisma, [threadId]);
+		const service = pl.resolve<PrSubscriptionsService>(PrSubscriptionsService)!;
+		const wakes = () => prisma.threadWake.findMany({ where: { investigationId: threadId, kind: "pr_status" }, select: { state: true } });
+		const delivery = () => prisma.prDelivery.findUniqueOrThrow({ where: { id: del.id }, select: { state: true, resends: true } });
+		const later = new Date(Date.now() + 60 * 60_000);
 
-		const member = await prisma.prDeliveryMember.findUnique({
-			where: {
-				deliveryId_subscriptionId: {
-					deliveryId: del.id,
-					subscriptionId: sub.id,
-				},
-			},
+		await pauseForStop(prisma, threadId);
+		await service.bundle(threadId, later);
+		expect(await wakes()).toEqual([]);
+		expect(await delivery()).toEqual({ state: "queued", resends: 0 });
+		expect(await prisma.prSubscription.findUniqueOrThrow({ where: { id: sub.id }, select: { state: true, endReason: true } })).toEqual({
+			state: "active",
+			endReason: null,
 		});
-		expect(member?.state).toBe("withdrawn");
-		expect(member?.withdrawnBy).toBe("run_stopped");
 
-		const updatedDel = await prisma.prDelivery.findUnique({ where: { id: del.id } });
-		expect(updatedDel?.state).toBe("discarded");
-		expect(updatedDel?.discardReason).toBe("withdrawn");
+		await prisma.prSubscription.update({ where: { id: sub.id }, data: { stoppedAt: null } });
+		await service.bundle(threadId, later);
+		expect(await wakes()).toEqual([{ state: "pending" }]);
+		expect(await delivery()).toEqual({ state: "bundled", resends: 0 });
+
+		// A second Stop takes the unsent wake back; the delivery waits again, with no resend counted.
+		await pauseForStop(prisma, threadId);
+		expect(await wakes()).toEqual([{ state: "cancelled" }]);
+		expect(await delivery()).toEqual({ state: "queued", resends: 0 });
 	});
 });

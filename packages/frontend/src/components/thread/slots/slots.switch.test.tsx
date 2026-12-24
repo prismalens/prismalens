@@ -61,6 +61,9 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useThreadRoots: () => ({ data: undefined, error: null, isFetching: false }),
 	useThreadRootActions: () => ({}),
 }));
+vi.mock("@/lib/api/hooks/use-scheduled-orpc", () => ({
+	useScheduledItems: () => ({ items: [], stopped: 0, resume: idle }),
+}));
 vi.mock("@/lib/api/hooks/use-session-orpc", () => ({
 	useRetryNow: () => idle,
 	useSetAutoResume: () => idle,

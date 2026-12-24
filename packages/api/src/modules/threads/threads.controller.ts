@@ -414,6 +414,37 @@ export class ThreadsController {
 				},
 			),
 
+			createCron: implement(threadsContract.createCron).handler(
+				({ input: { id, ...job }, context }) => {
+					requireOperate(context.request);
+					return this.cronJobs.createForUser(id, job);
+				},
+			),
+			updateCron: implement(threadsContract.updateCron).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.cronJobs.update(input);
+				},
+			),
+			runCron: implement(threadsContract.runCron).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.cronJobs.runNow(input.id, input.jobId);
+				},
+			),
+			cronFires: implement(threadsContract.cronFires).handler(({ input }) =>
+				this.cronJobs.fires(input.id, input.jobId, input.limit, input.cursor),
+			),
+			scheduled: implement(threadsContract.scheduled).handler(({ input }) =>
+				this.cronJobs.scheduled(input.id),
+			),
+			resumeScheduled: implement(threadsContract.resumeScheduled).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.cronJobs.resumeStopped(input.id);
+				},
+			),
+
 			// POST /threads/:id/title - The user names it; the agent never renames it after
 			rename: implement(threadsContract.rename).handler(({ input }) =>
 				this.threads.rename(input.id, input.title),

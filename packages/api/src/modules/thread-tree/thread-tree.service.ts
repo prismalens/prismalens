@@ -1603,6 +1603,7 @@ export class ThreadTreeService
 	private async stop(id: string, why: string): Promise<void> {
 		const row = await this.row(id);
 		if (!row || isWorkflowTerminal(row.status)) return;
+		await this.investigations.pauseForStop(id);
 		if (
 			row.status === "pending" &&
 			(await this.dispatch.cancelPendingJob(id))

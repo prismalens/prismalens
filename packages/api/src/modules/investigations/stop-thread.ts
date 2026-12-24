@@ -24,8 +24,8 @@ export async function stopThread(
 		dispatch
 			.restoreFollowUp(id, reason, "stopped")
 			.catch(() => dispatch.restoreFollowUp(id, reason, "stopped"));
-	// A stop ends what the agent asked for too: its own wakes and PR watches (#1024 spec B).
-	await investigations.endAgentWakes(id);
+	// First, so nothing scheduled takes the thread up again while it stops.
+	await investigations.pauseForStop(id);
 	if (thread.status === "pending" && (await dispatch.cancelPendingJob(id))) {
 		if (!(await restore("Stopped before the follow-up started.")))
 			await investigations.cancelPending(id);

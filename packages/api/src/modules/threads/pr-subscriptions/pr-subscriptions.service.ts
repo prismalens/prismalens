@@ -175,6 +175,8 @@ const originOf = (url: string) => {
 		return url;
 	}
 };
+/** A membership whose delivery may go out: its subscription is not held by a Stop. */
+const SENDABLE = { state: "member", subscription: { stoppedAt: null } };
 const live = (state: string) =>
 	(LIVE_SUB_STATES as readonly string[]).includes(state);
 const parseJson = (raw: string | null): unknown => {
@@ -991,7 +993,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			const queued = await this.deliveryRows({
 				investigationId: threadId,
 				state: "queued",
-				members: { some: { state: "member" } },
+				members: { some: SENDABLE },
 			});
 			const legacyWake =
 				unsent &&
@@ -1017,12 +1019,12 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 						investigationId: threadId,
 						state: { in: ["queued", "bundled"] },
 						OR: [{ wakeId: unsent.id }, { state: "queued" }],
-						members: { some: { state: "member" } },
+						members: { some: SENDABLE },
 					})
 				: await this.deliveryRows({
 						investigationId: threadId,
 						state: "queued",
-						members: { some: { state: "member" } },
+						members: { some: SENDABLE },
 					});
 			const { prs, taken, left, superseded } = await this.render(
 				threadId,
@@ -1639,12 +1641,14 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 				},
 			});
 			if (existing) {
-				sub = specInput
-					? await this.prisma.prSubscription.update({
-							where: { id: existing.id },
-							data: { spec: JSON.stringify(spec) },
-						})
-					: existing;
+				// Asked for anew, so an earlier Stop no longer holds it.
+				sub = await this.prisma.prSubscription.update({
+					where: { id: existing.id },
+					data: {
+						stoppedAt: null,
+						...(specInput ? { spec: JSON.stringify(spec) } : {}),
+					},
+				});
 				if (specInput) await this.recordSub(sub, "changed", "user");
 			} else sub = (await this.create(threadId, pr, "user", spec)).sub;
 		}
@@ -1753,15 +1757,20 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 				? null
 				: !prStatus
 					? { reason: "setting_off", until: null }
-					: thread && isSettled(thread) && thread.teardownAt
-						? { reason: "settling", until: thread.teardownAt.toISOString() }
-						: poll?.lastError === "rate_limited" && poll.nextPollAt > now
-							? { reason: "rate_limited", until: poll.nextPollAt.toISOString() }
-							: stop
-								? { reason: "provider_limit" as PrSubPause, until: null }
-								: pause.reason === "ceiling"
-									? { reason: "ceiling", until: null }
-									: null;
+					: s.stoppedAt
+						? { reason: "stopped", until: null }
+						: thread && isSettled(thread) && thread.teardownAt
+							? { reason: "settling", until: thread.teardownAt.toISOString() }
+							: poll?.lastError === "rate_limited" && poll.nextPollAt > now
+								? {
+										reason: "rate_limited",
+										until: poll.nextPollAt.toISOString(),
+									}
+								: stop
+									? { reason: "provider_limit" as PrSubPause, until: null }
+									: pause.reason === "ceiling"
+										? { reason: "ceiling", until: null }
+										: null;
 			const parkedAt = parked
 				.map((m) => m.delivery.parkedAt?.getTime() ?? 0)
 				.reduce((a, b) => Math.max(a, b), 0);
@@ -2033,6 +2042,8 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 				where: { id: existing.id },
 				data: {
 					spec: JSON.stringify(spec),
+					// Asked for anew, so an earlier Stop no longer holds it.
+					stoppedAt: null,
 					// A migrated watch becomes an ordinary subscription from now on (D12).
 					...(existing.legacyUntil
 						? { legacyUntil: null, expiresAt: null, since: this.now() }

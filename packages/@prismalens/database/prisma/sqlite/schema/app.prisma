@@ -259,6 +259,7 @@ model Investigation {
   prFeeds          PrFeed[]
   prSubscriptions  PrSubscription[]
   cronJobs         CronJob[]
+  cronFires        CronFire[]
   secretsRequested SecretRequested[]
   checkoutLeases  CheckoutLease[]
   roots           ThreadRoot[]
@@ -398,6 +399,7 @@ model ThreadWake {
   attempts        Int       @default(1)
   createdAt       DateTime  @default(now())
   doneAt          DateTime?
+  stoppedAt       DateTime? // held by a Stop until Resume
 
   investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
 
@@ -955,6 +957,7 @@ model PrSubscription {
   lastDeliveredAt DateTime?
   since           DateTime  @default(now())
   endedAt         DateTime?
+  stoppedAt       DateTime? // held by a Stop until Resume
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -1040,6 +1043,10 @@ model CronJob {
   expiresAt       DateTime?
   lastFiredAt     DateTime?
   pendingSince    DateTime? // a fire waits for the thread's next cron wake
+  createdBy       String    @default("agent") // agent | user
+  skipIfBusy      Boolean   @default(false)
+  pausedAt        DateTime? // the person's own pause
+  stoppedAt       DateTime? // a Stop's pause; only Resume clears it
   skipped         Int       @default(0)
   createdAt       DateTime  @default(now())
 
@@ -1048,6 +1055,29 @@ model CronJob {
   @@index([investigationId])
   @@index([nextAt])
   @@map("cron_jobs")
+}
+
+/// What became of each cron fire: one row per due time, or per missed range. No relation to
+/// the job, so it outlives a one-shot; the last 100 per job are kept.
+model CronFire {
+  id              String   @id @default(uuid())
+  investigationId String   @map("threadId")
+  jobId           String
+  jobName         String
+  dueAt           DateTime
+  lastDueAt       DateTime
+  count           Int      @default(1)
+  outcome         String   @default("waiting") // CronFireOutcomeSchema
+  heldBy          String? // provider | stop
+  wakeId          String? // the cron wake that carried it
+  runNow          Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, dueAt])
+  @@index([investigationId, outcome])
+  @@map("cron_fires")
 }
 
 /// A secret a run asked the user for (#1024 spec B): the value is encrypted, never

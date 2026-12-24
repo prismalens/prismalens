@@ -247,6 +247,7 @@ describe("threadSession", () => {
 			createdAt: now,
 			updatedAt: now,
 			doneAt: null,
+			stoppedAt: null,
 		} as Wake;
 
 		const session = threadSession(row, {
@@ -276,6 +277,7 @@ describe("threadSession", () => {
 			createdAt: now,
 			updatedAt: now,
 			doneAt: null,
+			stoppedAt: null,
 		} as Wake;
 		const facts = {
 			label: "Codex",
