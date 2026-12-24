@@ -164,6 +164,7 @@ import * as clock from "../../core/clock.js";
 import {
 	type Containment,
 	containPrevious,
+	machineRestarted,
 	receiptAt,
 } from "./harness-receipt.js";
 import { createInProcessRunner } from "./in-process-runner.js";
@@ -232,6 +233,9 @@ const AGENT_KINDS = [
 
 /** A follow-up the run's state rules out; the controller answers CONFLICT with it. */
 export { FollowUpRefused };
+
+/** A second try sooner than this is a double click, not an answer to the refusal. */
+const READ_MS = 1_000;
 
 /** The thread's checkout is gone or moved (#1024): retrying never admits it, unlike a held lease. */
 export class CheckoutGone extends FollowUpRefused {}
@@ -1675,6 +1679,7 @@ export class DispatchService
 				endReason: true,
 				endedNote: true,
 				cutCause: true,
+				cutTurnId: true,
 			},
 		});
 		if (!row || !isWorkflowTerminal(row.status)) return false;
@@ -1717,13 +1722,10 @@ export class DispatchService
 			);
 		// A turn's teardown clears its receipt, so one still here was cut off. A turn this process is ending ends its own agent.
 		if (
-			(row.cutCause === "restart" ||
-				(!this.turn(id) && receiptAt(runDirFor(id)) !== "missing")) &&
-			!(await this.previousGone(id, row.acpSessionId))
+			row.cutCause === "restart" ||
+			(!this.turn(id) && receiptAt(runDirFor(id)) !== "missing")
 		)
-			throw new FollowUpRefused(
-				`${agentLabel(plan.harness)} from before the restart may still be running. Send again once it has stopped.`,
-			);
+			await this.requireGone(id, row, agentLabel(plan.harness), "Send", person);
 		const checkouts = await this.borrowedCheckouts(id, row.repositoryId);
 		if (!session.recreate) await this.requireWorktrees(id);
 		for (const path of checkouts) await this.freeCheckout(path);
@@ -2399,6 +2401,12 @@ export class DispatchService
 		};
 	}
 
+	/** The threads whose person was told PrismaLens can't tell if the old agent stopped, for which turn and when. */
+	private readonly toldOfDoubt = new Map<
+		string,
+		{ turn: string | null; at: number }
+	>();
+
 	/** Whether the agent a stop left behind is provably gone, killing what is left of it first. */
 	async previousGone(
 		id: string,
@@ -2413,6 +2421,38 @@ export class DispatchService
 		return verdict.gone;
 	}
 
+	/**
+	 * Refuses while the agent from before a restart may still work in the thread's folder. With its
+	 * record lost, nothing here can ever tell, so the person's next try goes ahead once they were told.
+	 */
+	private async requireGone(
+		id: string,
+		row: {
+			acpSessionId: string | null;
+			cutTurnId: string | null;
+		},
+		agent: string,
+		then: "Send" | "Resume",
+		person: boolean,
+	): Promise<void> {
+		if (await this.previousGone(id, row.acpSessionId)) return;
+		if (typeof receiptAt(runDirFor(id)) !== "string")
+			throw new FollowUpRefused(
+				`${agent} from before the restart may still be running. ${then} ${then === "Send" ? "again " : ""}once it has stopped.`,
+			);
+		const told = this.toldOfDoubt.get(id);
+		const known = told?.turn === row.cutTurnId;
+		if (person && known && clock.now() - told.at >= READ_MS) {
+			this.toldOfDoubt.delete(id);
+			return;
+		}
+		if (person && !known)
+			this.toldOfDoubt.set(id, { turn: row.cutTurnId, at: clock.now() });
+		throw new FollowUpRefused(
+			`PrismaLens can't tell whether ${agent} from before the restart has stopped. ${then} again to go ahead.`,
+		);
+	}
+
 	private async containment(
 		id: string,
 		acpSessionId: string | null,
@@ -2421,7 +2461,7 @@ export class DispatchService
 		const receipt = receiptAt(runDirFor(id));
 		// A session means an agent was spawned; with no receipt for it nothing proves it gone (#981 OBJ-010).
 		if (typeof receipt === "string")
-			return acpSessionId
+			return acpSessionId && !machineRestarted(runDirFor(id))
 				? {
 						gone: false,
 						why: receipt === "missing" ? "no-receipt" : "unreadable-receipt",
@@ -3017,12 +3057,13 @@ export class DispatchService
 		const plan = await this.planFollowUp(inv, original.resume?.to ?? {});
 		if (!plan) throw new FollowUpRefused("Pick an agent to continue in.");
 		// An agent that exited on its own ended its run, and the run's teardown ended its tree.
-		if (
-			how.cause === "restart" &&
-			!(await this.previousGone(id, inv.acpSessionId))
-		)
-			throw new FollowUpRefused(
-				`${agentLabel(plan.harness)} from before the restart may still be running. Resume once it has stopped.`,
+		if (how.cause === "restart")
+			await this.requireGone(
+				id,
+				inv,
+				agentLabel(plan.harness),
+				"Resume",
+				how.by === "operator",
 			);
 		if (plan.preflight)
 			throw new FollowUpRefused(

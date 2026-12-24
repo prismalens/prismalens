@@ -10,13 +10,17 @@ import {
 	coalescedList,
 	containPrevious,
 	endLeftovers,
+	machineRestarted,
+	markMachine,
 	type OsProcess,
 	type ProcessHost,
 	procStartTime,
 	readReceipt,
 	recordLeftovers,
+	setMachine,
 	snapshotReceipt,
 	stampOf,
+	startReceipt,
 	treeOf,
 	writeReceipt,
 } from "./harness-receipt.js";
@@ -51,6 +55,41 @@ function winHost(table: OsProcess[], stubborn = new Set<number>()): ProcessHost 
 		startOf: () => null,
 	};
 }
+
+describe("which start of the machine a turn began on", () => {
+	it("goes with the receipt when the agent's end is proven", () => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-receipt-"));
+		try {
+			setMachine(() => ({ host: "pc", boot: "1" }));
+			markMachine(dir);
+			setMachine(() => ({ host: "pc", boot: "2" }));
+			expect(machineRestarted(dir)).toBe(true);
+			clearReceipt(dir);
+			expect(machineRestarted(dir)).toBe(false);
+		} finally {
+			setMachine(null);
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+it("an agent whose start couldn't be marked keeps its receipt, and never an earlier turn's mark", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pl-receipt-"));
+	try {
+		setMachine(() => ({ host: "pc", boot: "1" }));
+		startReceipt(dir, 11);
+		setMachine(() => {
+			throw new Error("no answer");
+		});
+		startReceipt(dir, 22);
+		expect(readReceipt(dir)?.pid).toBe(22);
+		setMachine(() => ({ host: "pc", boot: "2" }));
+		expect(machineRestarted(dir)).toBe(false);
+	} finally {
+		setMachine(null);
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
 
 describe("harness receipt (#981 OBJ-010)", () => {
 	it("round-trips through the run dir and clears", () => {

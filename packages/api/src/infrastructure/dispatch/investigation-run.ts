@@ -135,8 +135,8 @@ import {
 	clearReceipt,
 	recordLeftovers,
 	stampOf,
+	startReceipt,
 	watchReceipt,
-	writeReceipt,
 } from "./harness-receipt.js";
 import {
 	fromSystem,
@@ -3142,7 +3142,7 @@ function keepReceipt(runDir: string, pid: number | undefined): void {
 	if (!pid) return;
 	try {
 		mkdirSync(runDir, { recursive: true });
-		writeReceipt(runDir, pid, clock.now(), stampOf(pid));
+		startReceipt(runDir, pid, stampOf(pid));
 		receiptWatches.get(runDir)?.();
 		receiptWatches.set(runDir, watchReceipt(runDir));
 	} catch (e) {
