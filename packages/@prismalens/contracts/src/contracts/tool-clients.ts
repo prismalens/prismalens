@@ -348,8 +348,9 @@ const manageContract = {
 			z.object({
 				/** The address alone, for any app. */
 				url: z.string(),
-				/** Null for `other`. Connect again needs only `signIn`. */
+				/** All a new app has to run, a line for each command. Null for `other`. */
 				add: z.string().nullable(),
+				/** For an app that was added before: Connect again. Null for `other`. */
 				signIn: z.string().nullable(),
 			}),
 		)
