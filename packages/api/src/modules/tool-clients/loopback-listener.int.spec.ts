@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { acceptsOn, cleanUp, freePair, hold, HOSTS, send } from "./__fixtures__/outside-apps.js";
 import { type LoopbackListener, listenOnLoopback } from "./loopback-listener.js";
 
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: 15_000 }); // real sockets; far over the slowest test alone (#1154)
 
 const opened: LoopbackListener[] = [];
 

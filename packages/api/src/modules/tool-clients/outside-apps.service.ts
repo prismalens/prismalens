@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createMcpHandler } from "@modelcontextprotocol/server";
 import {
 	Injectable,
 	type OnApplicationBootstrap,
@@ -23,6 +22,7 @@ import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { liveReceipts } from "../../infrastructure/dispatch/investigation-run.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
+import { jsonMcpHandler } from "../gateway/json-mcp-handler.js";
 import type { ThreadCaller } from "../thread-tools/caller.js";
 import { ThreadTools } from "../thread-tools/thread-tools.service.js";
 import { type CallerHost, isInsideAgent } from "./caller.js";
@@ -83,7 +83,7 @@ export class OutsideAppsService
 	private now: OutsideState = "off";
 	private endedApplied = false;
 	private readonly caller: CallerHost = callerHost();
-	private readonly handler = createMcpHandler(
+	private readonly handler = jsonMcpHandler(
 		({ authInfo }) =>
 			harnessMcpServer({
 				runId: "",
@@ -92,10 +92,7 @@ export class OutsideAppsService
 				}),
 				version: resolveServiceVersion(),
 			}),
-		{
-			responseMode: "json",
-			onerror: (e) => logger.warn(`outside app: ${e.message}`),
-		},
+		(e) => logger.warn(`outside app: ${e.message}`),
 	);
 
 	constructor(

@@ -175,8 +175,7 @@ describe("Stop holds what the thread scheduled", () => {
 		const from = Date.now();
 
 		const answer = await (await toolClient(pl, caller))("pl_thread_stop", { threads: [`/threads/${id}`], reason: "enough", requestId: randomUUID() });
-		expect(answer.value).toEqual({ status: "stopping", link: `/threads/${id}` });
-		expect(answer).toEqual({ isError: false, value: { status: "stopping", link: `/threads/${id}` } });
+		expect([answer.isError, answer.text.split("\n")[0]]).toEqual([false, "1 stopped."]);
 		await kit.ended(id);
 
 		await assertStopped(s, from);
