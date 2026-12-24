@@ -78,7 +78,7 @@ describe("a limit's resume", () => {
 		await queue.ended({ jobId: "job-cut", turnSeq: 2 }, "usage_limit");
 		const { item: later } = await add("STILL-WAITING");
 		// Paused, so the resumed run takes nothing more and what waits can be seen.
-		await prisma.investigation.update({ where: { id }, data: { pausedAt: new Date(), pauseCause: "stop" } });
+		await prisma.investigation.update({ where: { id }, data: { pausedAt: new Date(), pausedCause: "stop" } });
 		const before = prompts().length;
 
 		const { sessions, at } = await fire(id);

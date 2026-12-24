@@ -2743,6 +2743,12 @@ async function* sessionRun(
 				opts.onReopen?.(reopen);
 			}
 		} else {
+			// A command's row and hand-over belong to its own turn, never to the lead prompt before it.
+			const queuedCommand = !!queued && !!commandOf(queued);
+			const openQueued = () => {
+				firstPending = true;
+				if (queued?.id) carried = [queued.id];
+			};
 			if (queued) {
 				first = {
 					brief: queued.text,
@@ -2751,8 +2757,7 @@ async function* sessionRun(
 					messageContext: queued.context,
 					messageId: queued.id,
 				};
-				firstPending = true;
-				if (queued.id) carried = [queued.id];
+				if (!queuedCommand) openQueued();
 			}
 			const opening = {
 				text: first.brief?.trim() ?? "",
@@ -2766,6 +2771,7 @@ async function* sessionRun(
 						modeName,
 						tools: toolsLine,
 					}),
+				...(queuedCommand ? { beforeCommand: openQueued } : {}),
 			});
 		}
 
@@ -2777,7 +2783,9 @@ async function* sessionRun(
 			const lines = [...held, now ?? null].filter(
 				(l): l is SteerLine => l !== null,
 			);
-			const next = lines.length ? null : await claimNext();
+			// A run whose opening claim found nothing ends; what comes later opens the next one.
+			const dry = !!opts.opensFromQueue && !onlyCompacts && !queued;
+			const next = lines.length || dry ? null : await claimNext();
 			if (next) lines.push(next);
 			if (lines.length === 0) break;
 			outcome = yield* sayLines(lines, now ?? (next?.now ? next : null));
