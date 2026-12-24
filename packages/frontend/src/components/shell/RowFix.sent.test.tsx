@@ -7,6 +7,7 @@ import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ListNode } from "@/lib/thread-list";
 import { renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { RowFix } from "./RowFix";
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
@@ -87,9 +88,7 @@ describe("a fix that messages the thread's agent", () => {
 			},
 		});
 		await press();
-		await act(async () => {
-			await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-		});
+		await waitForUi(() => expect(toast).toHaveBeenCalledTimes(1));
 		expect(toast.mock.calls[0]?.[0].title).toBe("Message not sent");
 		expect(fix()?.textContent).toBe("Retry");
 		expect(fix()?.getAttribute("aria-disabled")).toBeNull();
