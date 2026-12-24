@@ -4,6 +4,8 @@
 /** A connected app's turns with an agent taking them: Disconnect, what runs on, and a new sign-in. */
 // First, and bare so it stays first: it names the workspace before anything reads the config.
 import "../../../test/scenarios/support/scenario-app.js";
+import { prisma as database } from "@prismalens/database";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 import {
@@ -15,8 +17,12 @@ import {
 	personsThread,
 	promptsWith,
 	restart,
+	row,
+	say,
 } from "../../../test/scenarios/support/outside-turns.js";
-import { admission, queuedTurn } from "./__fixtures__/admission.js";
+import { eventually } from "../../../test/scenarios/support/scenario-app.js";
+import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+import { admission, queuedTurn, resolved } from "./__fixtures__/admission.js";
 import { prisma } from "./__fixtures__/outside-apps.js";
 import {
 	allowOwn,
@@ -43,6 +49,7 @@ beforeAll(bootWithAgent, 90_000);
 afterAll(closeOwnerApp);
 afterEach(async () => {
 	vi.restoreAllMocks();
+	await database.$executeRawUnsafe("DROP TRIGGER IF EXISTS refuse_line");
 	await dispatching(true);
 });
 
@@ -209,6 +216,21 @@ describe("a stop by an app's new sign-in", () => {
 		// The person's thread, below full access: refused, so the message is still there to be judged.
 		expect(stop.text.split("\n")[0]).toBe("1 refused.");
 		expect((await queuedTurn(id))?.resume?.text).toBe(`${tag}-old-words`);
+		// What a stop of the new sign-in leaves when its process ends before it acted.
+		const { signInId } = await prisma.toolClient.findUniqueOrThrow({
+			where: { id: again.rowId },
+		});
+		await prisma.toolClientRequest.create({
+			data: {
+				toolClientId: again.rowId,
+				signInId: signInId as string,
+				key: newId(),
+				tool: "pl_thread_stop",
+				argsHash: "cut-off",
+				targetId: id,
+				result: JSON.stringify({ bound: JSON.stringify({ [id]: "its-turn" }) }),
+			},
+		});
 		return id;
 	}
 
@@ -228,4 +250,110 @@ describe("a stop by an app's new sign-in", () => {
 			expect(promptsWith(`${tag}-old-words`)).toEqual([]);
 		},
 	);
+});
+
+describe("a message queued for a thread at rest", () => {
+	/** Queues the app's message there; no agent takes it until dispatch goes on. */
+	async function queue(app: App, id: string, text: string) {
+		const sent = await call(app, "pl_thread_send", {
+			requestId: newId(),
+			thread: id,
+			text,
+		});
+		expect(sent.error).toBeNull();
+		expect((await queuedTurn(id))?.resume?.text).toContain(text);
+	}
+	/** What a send changes in a thread and taking it back restores. */
+	const standing = async (id: string) => {
+		const now = await row(id);
+		const { status, liveTurn, completedAt, endReason, error, endedNote } = now;
+		return { status, liveTurn, completedAt, endReason, error, endedNote };
+	};
+
+	it("never reaches the agent when Disconnect can't take it back, and a later pass does, leaving the thread as it was", async () => {
+		const app = await newApp({}, "Stuck");
+		const id = await personsThread("stuck resting");
+		const other = await personsThread("stuck other");
+		await prisma.investigation.update({
+			where: { id },
+			data: { endedNote: "Settling ended 1 cron job (nightly check)." },
+		});
+		const before = await standing(id);
+		await dispatching(false);
+		await queue(app, id, "stuck-words");
+		// The line that it was not delivered can't be written, as on a full disk.
+		await database.$executeRawUnsafe(
+			`CREATE TRIGGER refuse_line BEFORE INSERT ON thread_events WHEN NEW.threadId = '${id}' BEGIN SELECT RAISE(ABORT, 'write refused'); END`,
+		);
+		expect((await disconnected(app, false)).status).toBe(200);
+		expect((await say(other, "stuck-person")).status).toBe(202);
+		await dispatching(true);
+		await pl.tick();
+		await completed(other);
+		expect(promptsWith("stuck-person")).toHaveLength(1);
+		expect((await queuedTurn(id))?.resume?.text).toContain("stuck-words");
+		expect(promptsWith("stuck-words")).toEqual([]);
+
+		await database.$executeRawUnsafe("DROP TRIGGER refuse_line");
+		await pl.tick();
+		await eventually(
+			() => queuedTurn(id),
+			(turn) => turn === null,
+			"the pass to take the message back",
+		);
+		expect(await standing(id)).toEqual(before);
+		expect(promptsWith("stuck-words")).toEqual([]);
+	});
+
+	it("waits while its app can't be checked, holds up no other thread, and runs once it can", async () => {
+		const app = await newApp({}, "Unread");
+		const [stuck, own, persons] = [
+			await personsThread("unread stuck"),
+			await personsThread("unread own"),
+			await personsThread("unread persons"),
+		];
+		await dispatching(false);
+		await queue(app, stuck, "unread-first");
+		await queue(app, own, "unread-second");
+		expect((await say(persons, "unread-third")).status).toBe(202);
+		const dispatch = resolved<DispatchService>(DispatchService);
+		const real = dispatch.appStillIn;
+		const check = vi
+			.spyOn(dispatch, "appStillIn")
+			.mockImplementation(async (tx, clientId, threadId) => {
+				if (threadId === stuck) throw new Error("the read failed");
+				return real(tx, clientId, threadId);
+			});
+		await dispatching(true);
+		await pl.tick();
+		await completed(own);
+		await completed(persons);
+		expect(check.mock.calls.map((c) => c[2])).toContain(stuck);
+		expect(promptsWith("unread-second")).toHaveLength(1);
+		expect(promptsWith("unread-third")).toHaveLength(1);
+		expect((await queuedTurn(stuck))?.resume?.text).toContain("unread-first");
+		expect(promptsWith("unread-first")).toEqual([]);
+
+		check.mockRestore();
+		await pl.tick();
+		await completed(stuck);
+		expect(promptsWith("unread-first")).toHaveLength(1);
+	});
+
+	it("leaves the person's own Resume of the app's cut turn queued through Disconnect, and it runs", async () => {
+		const app = await newApp({}, "Resumed");
+		const id = await takenTurn(app, "resumed-1");
+		await restart();
+		const { cutTurnId } = await row(id);
+		expect(cutTurnId).toEqual(expect.any(String));
+		const resumed = await pl.fetchAs("POST", `${threadPath(id)}/resume`, { turnId: cutTurnId });
+		expect(resumed.status).toBe(200);
+		expect((await disconnected(app, false)).status).toBe(200);
+		expect(await queuedTurn(id)).not.toBeNull();
+		expect(promptsWith("resumed-1")).toHaveLength(1);
+		await dispatching(true);
+		await pl.tick();
+		await completed(id);
+		expect(promptsWith("resumed-1")).toHaveLength(2);
+	});
 });

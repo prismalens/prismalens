@@ -217,19 +217,50 @@ describe("an app that may only look", () => {
 		expect(read.text).toContain(`${id.slice(0, 8)} "Seen words" · done`);
 	});
 
-	it("is told view_only for a start and a send, leaving nothing, and stops nothing, not even its own thread", async () => {
+	it("is told view_only for a start, a send and a stop of its own threads, leaving nothing", async () => {
 		const app = await newApp({ scope: "view" });
 		const id = await thread("Seen words");
-		const own = await runningThread("Own words", { toolClientId: app.rowId });
+		const mine = { toolClientId: app.rowId };
+		const own = await runningThread("Own words", mine);
+		const second = await runningThread("Own second", mine);
 		const before = await everything();
 		expect((await call(app, "pl_thread_start", startOf())).error).toBe("view_only");
 		expect((await call(app, "pl_thread_send", sendOf(id))).error).toBe("view_only");
+		const stops = [
+			await call(app, "pl_thread_stop", stopOf(own)),
+			await call(app, "pl_thread_stop", stopOf(own, second)),
+		];
+		expect(stops.map((s) => [s.isError, s.error])).toEqual([
+			[true, "view_only"],
+			[true, "view_only"],
+		]);
 		expect(await everything()).toEqual(before);
-		const stop = await call(app, "pl_thread_stop", stopOf(own));
-		expect(stop.text).toBe(
-			`1 refused.\n- refused · ${own.slice(0, 8)} "Own words" ${running.pageOrigin}/threads/${own} · The user lets you look, not change anything.`,
-		);
-		expect(await statusOf(own)).toBe("running");
+	});
+
+	it("is told of each thread when it stops one of its own together with one out of reach", async () => {
+		const app = await newApp({ scope: "view", projects: [inside] });
+		const own = await runningThread("Own words", {
+			toolClientId: app.rowId,
+			repositoryId: inside,
+		});
+		const hidden = await runningThread("Hidden none", { toolClientId: app.rowId });
+		const told = await call(app, "pl_thread_stop", stopOf(own, hidden));
+		expect([told.isError, ...told.text.split("\n")]).toEqual([
+			false,
+			"2 refused.",
+			`- refused · No thread "${hidden}" that you can read.`,
+			`- refused · ${own.slice(0, 8)} "Own words" ${running.pageOrigin}/threads/${own} · The user lets you look, not change anything.`,
+		]);
+		expect([await statusOf(own), await statusOf(hidden)]).toEqual(["running", "running"]);
+	});
+
+	it("is told view_only for a stop of a thread it didn't start, with that one denied line, and the thread runs on", async () => {
+		const app = await newApp({ scope: "view" });
+		const persons = await runningThread("The person's own");
+		const told = await call(app, "pl_thread_stop", stopOf(persons));
+		expect([told.isError, told.error]).toEqual([true, "view_only"]);
+		expect(await linesOf(app)).toEqual([denied("view_only", persons)]);
+		expect(await statusOf(persons)).toBe("running");
 	});
 
 	it("reads in the catalog that it may start none, where a working app reads how many", async () => {
@@ -307,24 +338,27 @@ describe("an app's activity", () => {
 		]);
 	});
 
-	it("never names a thread out of the app's reach, whichever tool asked for it", async () => {
-		const app = await newApp({ projects: [inside] });
-		const other = await runningThread("Hidden other", {
-			repositoryId: outside,
-			toolClientId: app.rowId,
-		});
-		await call(app, "pl_thread_send", sendOf(other));
-		await call(app, "pl_thread_read", { thread: other });
-		await call(app, "pl_thread_stop", stopOf(other));
-		const lines = await linesOf(app);
-		expect(lines.map((l) => [l.what, l.reason, l.threadId])).toEqual([
-			["denied", "not_found", null],
-		]);
-		const shown = await api("GET", `/tool-clients/apps/${app.rowId}/activity`);
-		expect(shown.status).toBe(200);
-		expect(JSON.stringify(shown.body)).not.toContain(other);
-		expect(JSON.stringify(shown.body)).not.toContain("Hidden");
-	});
+	it.each([
+		{ tool: "pl_thread_read", args: (id: string) => ({ thread: id }) },
+		{ tool: "pl_thread_wait", args: (id: string) => ({ threads: [id] }) },
+		{ tool: "pl_thread_send", args: (id: string) => sendOf(id) },
+		{ tool: "pl_thread_stop", args: (id: string) => stopOf(id) },
+	])(
+		"has one denied line for a $tool of a thread out of its reach, which never names it",
+		async ({ tool, args }) => {
+			const app = await newApp({ projects: [inside] });
+			const other = await runningThread("Hidden other", {
+				repositoryId: outside,
+				toolClientId: app.rowId,
+			});
+			expect((await call(app, tool, args(other))).error).toBe("not_found");
+			expect(await linesOf(app)).toEqual([denied("not_found", null)]);
+			const shown = await api("GET", `/tool-clients/apps/${app.rowId}/activity`);
+			expect(shown.status).toBe(200);
+			expect(JSON.stringify(shown.body)).not.toContain(other);
+			expect(JSON.stringify(shown.body)).not.toContain("Hidden");
+		},
+	);
 });
 
 describe("a wait held open", () => {

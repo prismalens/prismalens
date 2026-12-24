@@ -23,6 +23,7 @@ import {
 	newId,
 	runningThread,
 	statusOf,
+	thread,
 	turn,
 } from "./__fixtures__/thread-calls.js";
 
@@ -164,9 +165,68 @@ describe("a stop that failed before it changed anything", () => {
 	});
 });
 
+describe("a stop refused for every thread it named", () => {
+	it.each([
+		{
+			why: "the app may only look",
+			before: { scope: "view" },
+			after: {},
+			whose: ["app"],
+			told: "view_only",
+		},
+		{
+			why: "the person started it",
+			before: {},
+			after: { level: "full-access" },
+			whose: ["person"],
+			told: "1 refused.",
+		},
+		{
+			why: "the app may only look, at its own and at the person's,",
+			before: { scope: "view" },
+			after: { level: "full-access" },
+			whose: ["app", "person"],
+			told: "view_only",
+		},
+	] as const)(
+		"because $why works with the same request id once the app may",
+		async ({ before, after, whose, told }) => {
+			await limit(app, before);
+			const ids: string[] = [];
+			for (const who of whose)
+				ids.push(who === "app" ? await own("Own words") : await runningThread("Theirs"));
+			const key = newId();
+			const first = await stop(key, ...ids);
+			expect(first.error ?? first.text.split("\n")[0]).toBe(told);
+			expect(await stoppedLines()).toEqual([]);
+			expect(await Promise.all(ids.map(statusOf))).toEqual(ids.map(() => "running"));
+
+			await limit(app, after);
+			const again = await stop(key, ...ids);
+			expect(again.text.split("\n")[0]).toBe(`${ids.length} stopped.`);
+			expect(await Promise.all(ids.map(statusOf))).toEqual(ids.map(() => "cancelled"));
+		},
+	);
+});
+
+describe("a stop that found its thread not running", () => {
+	it("keeps that answer: the same request id stops nothing later, also when a new turn runs", async () => {
+		const id = await thread("Own words", { toolClientId: app.rowId });
+		const key = newId();
+		const first = await stop(key, id);
+		expect(first.text).toBe(
+			`1 skipped.\n- skipped · ${named(id, "Own words")} · not running`,
+		);
+		await turn(id, "a-new-turn");
+		expect(await stop(key, id)).toEqual(first);
+		expect(await statusOf(id)).toBe("running");
+		expect(await stoppedLines()).toEqual([]);
+	});
+});
+
 describe("a stop of a thread the person started", () => {
 	it.each(["supervised", "auto-edits", "auto"] as const)(
-		"is refused at %s, naming the link where the person can, and the thread runs on",
+		"is refused for an app that may work at %s, naming the link where the person can, with a denied line that names it, and the thread runs on",
 		async (level) => {
 			await limit(app, { level });
 			const id = await runningThread("The person's own");
@@ -175,7 +235,9 @@ describe("a stop of a thread the person started", () => {
 				`1 refused.\n- refused · ${named(id, "The person's own")} · you did not start it, so only the user can stop it, at its link`,
 			);
 			expect(await statusOf(id)).toBe("running");
-			expect(await stoppedLines()).toEqual([]);
+			expect(await linesOf(app)).toEqual([
+				{ what: "denied", threadId: id, reason: "above_level", count: 1 },
+			]);
 		},
 	);
 
