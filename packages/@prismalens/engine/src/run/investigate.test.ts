@@ -4465,3 +4465,38 @@ describe("a follow-up that ends before its prompt keeps the person's message", (
 		expect(rows(events)).toEqual([]);
 	});
 });
+
+describe("a prompt the agent has and has not answered", () => {
+	const TEXT = "Why the pool? SILENT-6604";
+
+	it.each<[string, Partial<Parameters<typeof runInvestigation>[0]>]>([
+		["a first message", { kind: "chat", brief: TEXT }],
+		["a follow-up", { resume: { sessionId: "ses_old", text: TEXT, mode: "queue", heads: [] } }],
+	])("emits the row of %s, delivered, then its turn_input, before the agent says anything", async (_case, over) => {
+		const stop = new AbortController();
+		const run = opts("silent", {
+			...over,
+			signal: stop.signal,
+			env: { ...process.env, FAKE_ACP_MODE: "silent", FAKE_LOAD_SESSION: "1" },
+		});
+		const sent = () => (existsSync(join(run.runDir, "transcript.jsonl")) ? promptsSent(run.runDir).length : 0);
+		const early: CanonicalEvent[] = [];
+		const collected = (async () => {
+			for await (const ev of runInvestigation(run)) if (!stop.signal.aborted) early.push(ev);
+		})();
+		const lines = () =>
+			early.flatMap((e) =>
+				e.kind === "operator_message" ? [[e.kind, e.text, e.delivered]] : e.kind === "turn_input" ? [[e.kind]] : [],
+			);
+		await vi.waitFor(() => expect(sent()).toBe(1), { timeout: 8_000 });
+		// The agent is silent for good, so what has not come in this wait waits for its first item.
+		const deadline = Date.now() + 3_000;
+		while (Date.now() < deadline && lines().length < 2) await new Promise((r) => setTimeout(r, 50));
+		const seen = lines();
+		stop.abort();
+		await collected;
+
+		expect(early.filter((e) => e.kind === "agent_step")).toEqual([]);
+		expect(seen).toEqual([["operator_message", TEXT, true], ["turn_input"]]);
+	}, 30_000);
+});

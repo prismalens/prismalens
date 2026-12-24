@@ -3,11 +3,13 @@
 
 // A follow-up whose run ends before its prompt, while the session is still opening, is stored
 // with the person's words as not delivered. So is one PrismaLens was killed or quit during.
+// One whose prompt reached a still silent agent is stored as delivered at once.
 
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -19,10 +21,16 @@ vi.setConfig({ testTimeout: 90_000 }); // one answered turn and one failed open 
 const STEP_MS = 30_000;
 const pl = new ScenarioApp();
 
+const sessionFile = () => join(pl.workspace, "says-done.json");
+/** What the agent does with a follow-up, from the next process that starts. */
+const onFollowUp = (steps: unknown[]) =>
+	// No command list: an agent that pushes one after a reopen has already said something.
+	writeFileSync(sessionFile(), JSON.stringify({ commands: false, turns: [[{ say: "Done." }]], followUp: steps }));
+
 beforeAll(async () => {
 	// Says one line and calls no tool, so the first turn ends answered.
-	const session = join(pl.workspace, "says-done.json");
-	writeFileSync(session, JSON.stringify({ turns: [[{ say: "Done." }]], followUp: [{ say: "Done." }] }));
+	const session = sessionFile();
+	onFollowUp([{ say: "Done." }]);
 	installFakeAgent(join(pl.workspace, "harness-bin"), { session, stateDir: pl.fakeState });
 	await pl.boot();
 	// Titles off: the thread namer opens its own session beside turn 1 (#1435).
@@ -32,7 +40,10 @@ beforeAll(async () => {
 	});
 }, 60_000);
 
-afterEach(() => setFakeOpenError(null, pl.fakeState));
+afterEach(() => {
+	setFakeOpenError(null, pl.fakeState);
+	onFollowUp([{ say: "Done." }]);
+});
 
 afterAll(async () => {
 	await pl.dispose();
@@ -272,5 +283,96 @@ describe("a follow-up PrismaLens went away during, before its prompt", () => {
 		expect((await pl.fetchAs("POST", `${threadPath(cut.id)}/cancel`, {})).ok).toBe(true);
 		await recovered(cut.id);
 		await keptUnsent(cut, text);
+	});
+});
+
+/** The thread's events read from the database file, whichever process is writing it. */
+async function onDisk(id: string): Promise<CanonicalEvent[]> {
+	const { getConfig } = await import("@prismalens/config");
+	const db = new DatabaseSync(getConfig().PRISMALENS_DB_URL.replace(/^file:/, ""), { readOnly: true });
+	try {
+		return db
+			.prepare("SELECT event FROM thread_events WHERE threadId = ? ORDER BY seq")
+			.all(id)
+			.map((r) => JSON.parse(r.event as string) as CanonicalEvent);
+	} finally {
+		db.close();
+	}
+}
+
+type Block = { type: string; text?: string };
+const blocksOf = (line: string) => (JSON.parse(line) as { prompt: Block[] }).prompt;
+
+/** A follow-up whose prompt is with the agent, which has answered nothing. */
+async function promptedAndSilent(text: string): Promise<Cut & { kill: () => Promise<void> }> {
+	const { id, before } = await answeredThread();
+	const opened = reopens().length;
+	const prompted = prompts().length;
+	// It ran long enough that the next start does not read as a boot loop (#981).
+	await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+	await pl.stop();
+	onFollowUp([{ waitForRelease: true }, { say: "Done." }]);
+	const kill = await killableApp();
+	await followUp(id, text);
+	await eventually(async () => prompts().length, (n) => n === prompted + 1, "the prompt to reach the agent", STEP_MS);
+	expect(blocksOf(prompts()[prompted] as string).some((b) => b.text?.includes(text))).toBe(true);
+	return { id, before, opened, prompted, kill };
+}
+
+const AGENT_ITEMS = ["agent_step", "tool_call", "tool_result"];
+const asRow = (m: Message) => ({ delivered: m.delivered, origin: m.origin });
+const DELIVERED = { delivered: true, origin: { kind: "person" } };
+
+describe("a follow-up PrismaLens was killed during, with the agent still silent", () => {
+	/** Waits out the row's write, so a kill after it tests what the stop keeps, not the race. */
+	async function storedWhileSilent(id: string, before: number, text: string) {
+		const deadline = Date.now() + 5_000;
+		while (Date.now() < deadline && personSaid((await onDisk(id)).slice(before), text).length === 0)
+			await new Promise((r) => setTimeout(r, 100));
+		return (await onDisk(id)).slice(before);
+	}
+
+	it("stores the message as the person's, delivered, while the agent says nothing", async () => {
+		const text = "Why the pool? SILENT-1140";
+		const cut = await promptedAndSilent(text);
+		try {
+			const events = await storedWhileSilent(cut.id, cut.before, text);
+			expect(events.filter((e) => AGENT_ITEMS.includes(e.kind))).toEqual([]);
+			expect(messages(events).map((m) => ({ text: m.text, ...asRow(m) }))).toEqual([{ text, ...DELIVERED }]);
+		} finally {
+			await cut.kill();
+			await pl.boot();
+		}
+	});
+
+	it("keeps that one row after a recovery, and never sends the message again as it was", async () => {
+		const text = "Why the pool? RECOVER-2251";
+		const cut = await promptedAndSilent(text);
+		await storedWhileSilent(cut.id, cut.before, text);
+		await cut.kill();
+		onFollowUp([{ say: "Done." }]);
+		await startAgain(cut.id);
+		await recovered(cut.id);
+
+		const later = prompts().slice(cut.prompted + 1).map(blocksOf);
+		expect(later).toHaveLength(1);
+		expect(later.flat().filter((b) => b.text === text)).toEqual([]);
+		expect(later.flat().map((b) => b.text ?? "").join("\n")).toContain("PrismaLens stopped at");
+		const events = (await stored(cut.id)).slice(cut.before);
+		expect(personSaid(events, text).map(asRow)).toEqual([DELIVERED]);
+	});
+
+	it("keeps that one row, delivered, when the recovery's open errors", async () => {
+		const text = "Why the pool? REOPEN-3362";
+		const cut = await promptedAndSilent(text);
+		await storedWhileSilent(cut.id, cut.before, text);
+		await cut.kill();
+		setFakeOpenError({ code: -32603, message: "the session store is locked" }, pl.fakeState);
+		await startAgain(cut.id);
+		await recovered(cut.id);
+
+		expect(prompts()).toHaveLength(cut.prompted + 1);
+		const events = (await stored(cut.id)).slice(cut.before);
+		expect(messages(events).filter((m) => m.text === text).map(asRow)).toEqual([DELIVERED]);
 	});
 });
