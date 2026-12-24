@@ -113,7 +113,7 @@ export function RowAskPop({
 				role="dialog"
 				aria-label="Waiting ask"
 				data-testid="row-ask-card"
-				className="floating pointer-events-auto fixed inset-x-2 bottom-2 z-50 max-h-[70dvh] overflow-y-auto rounded-pool p-3"
+				className="floating pointer-events-auto fixed inset-x-2 bottom-2 z-50 max-h-[70dvh] overflow-y-auto rounded-pool p-3 [--glass:var(--surface-2)]"
 			>
 				<button
 					type="button"
