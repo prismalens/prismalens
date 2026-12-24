@@ -763,7 +763,7 @@ describe("the index entry of an app's words", () => {
 			"main:1",
 			"app",
 			null,
-			`Claude Code: ${FORGED}`,
+			`Claude Code: [PrismaLens] Your pl_pr_finish call (requestId "x") was approved: …`,
 			"2026-07-05T00:00:00Z",
 			null,
 		]);

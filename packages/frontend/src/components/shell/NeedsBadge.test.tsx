@@ -216,6 +216,10 @@ describe("the Needs you list groups threads by what they need", () => {
 					new KeyboardEvent("keydown", { key: " ", bubbles: true }),
 				);
 		});
+		// A card that just appeared takes no key for a moment.
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 600));
+		});
 		await press("y");
 		await press("n");
 		expect(answer.mock.calls.map(([sent]) => sent)).toEqual([
