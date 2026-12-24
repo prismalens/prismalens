@@ -322,4 +322,106 @@ describe("the terminal shown is in the folder of the page shown", () => {
 		]);
 		expect(shells.map((s) => s.open)).toEqual([true, true]);
 	});
+
+	const making: PlacedThread = { ...worktree, workspace: null };
+	const draftLine = () =>
+		container.querySelector<HTMLInputElement>(
+			"[data-testid=terminal-draft] input",
+		);
+
+	it("the first shell of a thread takes no focus from the message box when its folder arrives", async () => {
+		await show(<Thread key="t" id="a" thread={making} live />);
+		message()?.focus();
+		await show(<Thread key="t" id="a" thread={worktree} live />);
+		expect(shells).toEqual([{ at: "thread=a", open: true }]);
+		expect(line()).not.toBeNull();
+		expect(document.activeElement).toBe(message());
+	});
+
+	it("a staged command shown again by its page takes no focus from the message box, and staging one does", async () => {
+		await show(<ProjectPage key="p" />);
+		await act(async () => terminalStore.stage("git status"));
+		expect(document.activeElement).toBe(draftLine());
+
+		// The same message box stays while the page under it changes.
+		function Moving({ project }: { project: boolean }) {
+			useTerminalPlace(project ? { project: "shop" } : { thread: "a" });
+			return <input aria-label="Message" />;
+		}
+		await show(<Moving key="m" project={false} />);
+		expect(draftLine()).toBeNull();
+		message()?.focus();
+		await show(<Moving key="m" project />);
+		expect(draftLine()?.value).toBe("git status");
+		expect(document.activeElement).toBe(message());
+	});
+
+	it.each([
+		["worktree", worktree, "thread=a"],
+		["checkout", inCheckout("in_place"), "project=shop"],
+	])(
+		"New terminal while the folder is being made starts its shell only in the %s once it is there",
+		async (_name, ready, at) => {
+			await show(<Thread key="t" id="a" thread={making} live />);
+			await act(async () =>
+				container
+					.querySelector<HTMLElement>("[aria-label='New terminal']")
+					?.click(),
+			);
+			await show(<Thread key="t" id="a" thread={making} live />);
+			expect(tabNames()).toEqual([["Terminal", "true"]]);
+			expect(shells).toEqual([]);
+			expect(
+				container.querySelector("[data-testid=terminal-folder-soon]")
+					?.textContent,
+			).toBe("Waiting for this thread's folder");
+
+			// Another page does not lend the waiting shell its folder.
+			await show(<Thread key="u" id="b" thread={worktree} />, false);
+			expect(shells).toEqual([]);
+
+			await show(<Thread key="t" id="a" thread={ready} live />);
+			expect(shells).toEqual([{ at, open: true }]);
+			expect(tabNames()).toEqual([["Terminal", "true"]]);
+		},
+	);
+
+	it("a tab opened before its page named a folder waits too when that folder is still being made", async () => {
+		await act(async () => {
+			terminalStore.newTab();
+		});
+		await show(<Thread key="t" id="a" thread={making} live />);
+		expect(shells).toEqual([]);
+		await show(<Thread key="t" id="a" thread={worktree} live />);
+		expect(shells).toEqual([{ at: "thread=a", open: true }]);
+	});
+
+	it("a command staged while the folder is being made waits for the thread's shell, never the project's", async () => {
+		await show(<ProjectPage key="p" />);
+		await show(<Thread key="t" id="a" thread={making} live />);
+		await act(async () => terminalStore.stage("pnpm test"));
+		const [project, thread] = terminalStore.get().tabs;
+		expect([project?.draft, thread?.draft]).toEqual(["", "pnpm test"]);
+		expect(draftLine()?.value).toBe("pnpm test");
+		await act(async () => terminalStore.runDraft(thread?.id ?? 0));
+		expect(draftLine()?.value).toBe("pnpm test");
+		expect(shells).toEqual([{ at: "project=shop", open: true }]);
+
+		await show(<Thread key="t" id="a" thread={worktree} live />);
+		expect(shells).toEqual([
+			{ at: "project=shop", open: true },
+			{ at: "thread=a", open: true },
+		]);
+		expect(draftLine()?.value).toBe("pnpm test");
+	});
+
+	it.each(["j", "m", "o"])(
+		"Ctrl+%s runs the shell's line, so it counts as typing",
+		async (key) => {
+			await show(<ProjectPage key="p" />);
+			await press({ key, ctrlKey: true });
+			await show(<Thread key="t" id="a" thread={worktree} />);
+			expect(shells.map((s) => s.open)).toEqual([true, true]);
+		},
+	);
 });

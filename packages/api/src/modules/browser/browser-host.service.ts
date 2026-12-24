@@ -773,7 +773,7 @@ export class BrowserHostService
 							case "pl_browser_snapshot":
 								return this.snapshot(tab, signal);
 							case "pl_browser_screenshot":
-								return this.screenshot(tab, c.ref);
+								return this.screenshot(tab, c.ref, signal);
 							case "pl_browser_act":
 								return this.act(tab, c.ref, c.action, signal);
 							default:
@@ -1099,18 +1099,29 @@ export class BrowserHostService
 		return lines.join("\n");
 	}
 
-	private async screenshot(tab: Tab, ref?: string): Promise<ToolOutcome> {
-		const shot = await this.painting(tab, () =>
-			ref
-				? tab.page
-						.getByRef(ref)
-						.screenshot({ type: "jpeg", quality: 70, timeout: ACTION_MS })
-						.catch(() => null)
-				: tab.page.screenshot({
-						type: "jpeg",
-						quality: 70,
-						timeout: ACTION_MS,
-					}),
+	private async screenshot(
+		tab: Tab,
+		ref: string | undefined,
+		signal: AbortSignal,
+	): Promise<ToolOutcome> {
+		const shot = await this.painting(
+			tab,
+			() =>
+				ref
+					? tab.page
+							.getByRef(ref)
+							.screenshot({ type: "jpeg", quality: 70, timeout: ACTION_MS })
+							.catch(() => null)
+					: tab.page.screenshot({
+							type: "jpeg",
+							quality: 70,
+							timeout: ACTION_MS,
+						}),
+			// One turn ahead of it, then its own.
+			AbortSignal.any([
+				this.stops(tab, signal),
+				AbortSignal.timeout(2 * ACTION_MS),
+			]),
 		);
 		if (!shot)
 			return fail(
@@ -1497,11 +1508,27 @@ export class BrowserHostService
 	/**
 	 * Runs one capture or size change of a tab's page after the last one ends. Chromium can lose a
 	 * size set during a capture: the page keeps its old layout, and the pane shows a corner of it.
+	 * `stop` frees a caller whose turn may never come: a hung page answers nothing.
 	 */
-	private painting<T>(tab: Tab, run: () => Promise<T>): Promise<T> {
-		const turn = tab.paint.then(run);
+	private painting<T>(
+		tab: Tab,
+		run: () => Promise<T>,
+		stop?: AbortSignal,
+	): Promise<T> {
+		const turn = tab.paint.then(() => {
+			stop?.throwIfAborted();
+			return run();
+		});
 		tab.paint = turn.catch(() => {});
-		return turn;
+		if (!stop) return turn;
+		return Promise.race([
+			turn,
+			new Promise<never>((_, no) => {
+				const end = () => no(stop.reason);
+				if (stop.aborted) end();
+				else stop.addEventListener("abort", end, { once: true });
+			}),
+		]);
 	}
 
 	private captureFrame(tab: Tab): Promise<BrowserStreamEvent | null> {
