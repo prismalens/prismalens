@@ -39,7 +39,11 @@ const HOLD_MS = 3_000;
 export function useCardAnswers(): CardAnswers {
 	const client = useQueryClient();
 	const { managesPairing: onHost } = useOperator();
-	const answer = useMutation(orpc.investigations.answerAsk.mutationOptions());
+	const answer = useMutation(
+		orpc.investigations.answerAsk.mutationOptions({
+			meta: { ownError: "The card turns red with a retry" },
+		}),
+	);
 	const [byThread, setByThread] = useState<Record<string, CardAnswer>>({});
 	const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 	const put = useCallback((id: string, next: CardAnswer | null) => {

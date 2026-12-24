@@ -15,12 +15,13 @@ import {
 	sameDoc,
 } from "@prismalens/contracts";
 import type { QueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import {
 	fetchServerDraft,
 	useSaveDraft,
 	useServerDraft,
 } from "@/lib/api/hooks/use-drafts-orpc";
+import { getErrorMessage } from "@/lib/get-error-message";
 import {
 	type DraftContent,
 	isEmptyContent,
@@ -68,6 +69,16 @@ const conflictCurrent = (e: unknown): ComposerDraft | null => {
 	return err?.code === "CONFLICT" ? (err.data?.current ?? null) : null;
 };
 
+/** Why the server refused a draft for good: a 4xx a later save would meet again. */
+const refusalOf = (e: unknown): string | null => {
+	const status = (e as { status?: number } | null)?.status ?? 0;
+	const again = status === 408 || status === 409 || status === 429;
+	return status >= 400 && status < 500 && !again ? getErrorMessage(e) : null;
+};
+
+/** Boxes whose draft was refused, until the page reloads: this browser keeps the text, and no save goes out. */
+const refusedScopes = new Map<ComposerScope, string>();
+
 /**
  * Keeps the box's draft (#1024): a localStorage journal on every change, a debounced
  * server save, a keepalive save on page hide, and the "Changed on another device"
@@ -92,6 +103,8 @@ export function useComposerDraft({
 	const [loadedScope, setLoadedScope] = useState<ComposerScope | null>(null);
 	const [conflict, setConflict] = useState<DraftConflict | null>(null);
 	const [unsaved, setUnsaved] = useState(false);
+	const [, redraw] = useReducer((n: number) => n + 1, 0);
+	const refused = scope ? refusedScopes.get(scope) : undefined;
 	const at = useRef({ rev: 0, generation: 0 });
 	// One save at a time: a later one starts from the revision the earlier one returned.
 	const saving = useRef<Promise<void>>(Promise.resolve());
@@ -150,7 +163,7 @@ export function useComposerDraft({
 	});
 
 	const push = async (retried = false): Promise<void> => {
-		if (!scope || holding.current) return;
+		if (!scope || holding.current || refusedScopes.has(scope)) return;
 		const c = latest.current.content;
 		try {
 			const saved = await save.mutateAsync({
@@ -167,7 +180,14 @@ export function useComposerDraft({
 			writeJournal(scope, journalNow(!still));
 		} catch (e) {
 			const current = conflictCurrent(e);
-			if (!current) return; // Offline: the journal keeps it for the next load.
+			if (!current) {
+				const why = refusalOf(e);
+				if (why) {
+					refusedScopes.set(scope, why);
+					redraw();
+				}
+				return; // The journal keeps it for the next load.
+			}
 			// Another device sent this draft: saving again would bring its sent text back there (#1193).
 			const sentElsewhere =
 				current.generation > at.current.generation &&
@@ -227,7 +247,7 @@ export function useComposerDraft({
 		if (!scope) return;
 		const flush = () => {
 			// Not during a send: a save landing before its consume makes the consume keep the sent text (#1100).
-			if (holding.current) return;
+			if (holding.current || refusedScopes.has(scope)) return;
 			const j = readJournal(scope);
 			if (!j?.dirty) return;
 			keepaliveSave(scope, {
@@ -251,6 +271,8 @@ export function useComposerDraft({
 		conflict,
 		/** "Changed on another device" never shows once storage refuses the journal. */
 		unsaved,
+		/** Why the server refused this draft; it is not sent again until the page reloads. */
+		refused,
 		/** The envelope's draft fields: the server deletes the draft when `draftRev` is current. */
 		sendFields: async () => {
 			holding.current = true;

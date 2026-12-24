@@ -42,6 +42,7 @@ import {
 import { markFirstContent } from "@/lib/first-paint";
 import { lazyPart, useAfterFirstPaint } from "@/lib/lazy";
 import { splitPatch } from "@/lib/run-panel";
+import { ownError } from "@/lib/save-errors";
 import { noiseLine, reviewTurn } from "@/lib/turn-review";
 import { cn } from "@/lib/utils";
 import { sendReference } from "../composer/quote";
@@ -587,8 +588,14 @@ export function openInEditor(
 	path: string,
 	at?: number,
 ) {
-	void orpc.runWorkspaces.openInEditor
-		.call({ id: runId, path, ...(at ? { line: at } : {}) })
+	void ownError(
+		"Its own toast names what failed",
+		orpc.runWorkspaces.openInEditor.call({
+			id: runId,
+			path,
+			...(at ? { line: at } : {}),
+		}),
+	)
 		.then((r) =>
 			r.opened
 				? null

@@ -168,6 +168,7 @@ export function revertToast(
 export function useRevert(runId: string) {
 	const client = useQueryClient();
 	return useMutation({
+		meta: { ownError: "revertOrSay shows its own toast" },
 		mutationFn: (input: Omit<RevertChangesInput, "id">) =>
 			orpc.investigations.revertChanges.call({ id: runId, ...input }),
 		onSettled: () =>

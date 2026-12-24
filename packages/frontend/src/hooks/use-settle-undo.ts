@@ -4,6 +4,7 @@
 import { ORPCError } from "@orpc/client";
 import type { SettledState, ThreadRow } from "@prismalens/contracts";
 import { useEffect, useEffectEvent, useState } from "react";
+import { tellSaveError } from "@/lib/save-errors";
 
 export const UNDO_MS = 8000;
 
@@ -85,7 +86,10 @@ export function useSettleUndo(
 								}
 							: u,
 					),
-				onError: () => setUndo((u) => (u?.id === id && !u.previous ? null : u)),
+				onError: (e) => {
+					setUndo((u) => (u?.id === id && !u.previous ? null : u));
+					void tellSaveError(e);
+				},
 			},
 		);
 	};

@@ -103,7 +103,7 @@ export function ScheduleRow({
 	canEdit: boolean;
 }) {
 	const toggle = useSetScheduleEnabled();
-	const runNow = useRunScheduleNow();
+	const runNow = useRunScheduleNow("Its own toast names what failed");
 	const navigate = useNavigate();
 	const { toast } = useToast();
 	const last = s.lastTick ? tickLine(s.lastTick, clock) : null;

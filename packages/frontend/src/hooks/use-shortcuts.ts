@@ -33,6 +33,7 @@ export function useRemapShortcut() {
 	const queryClient = useQueryClient();
 	const key = orpc.settings.shortcuts.get.queryKey({ input: {} });
 	return useMutation({
+		meta: { ownError: "The line on the shortcut's row" },
 		mutationFn: async ({ id, keys }: { id: string; keys: string | null }) => {
 			const next: Record<string, string> = { ...currentRemaps() };
 			if (keys === null) delete next[id];

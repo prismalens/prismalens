@@ -22,6 +22,7 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useReducer } from "react";
 import { useTabVisible } from "@/lib/attention/use-attention";
+import type { OwnError } from "@/lib/save-errors";
 import { statusWithAsks } from "@/lib/thread-status";
 import { hintComing, refresh, useLiveRefreshInterval } from "../live-refresh";
 import { orpc } from "../orpc-client";
@@ -47,7 +48,9 @@ export function useThreads(params: { repositoryId?: string }) {
 export function useStartThread() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.threads.start.mutationOptions(),
+		...orpc.threads.start.mutationOptions({
+			meta: { ownError: "The box keeps the text and says why" },
+		}),
 		mutationFn: ({
 			signal,
 			...input
@@ -84,15 +87,21 @@ export function useThreadRootActions() {
 		]);
 	return {
 		startAgain: useMutation({
-			...orpc.threads.startAgain.mutationOptions(),
+			...orpc.threads.startAgain.mutationOptions({
+				meta: { ownError: "The line on the thread's dock" },
+			}),
 			onSettled: settled,
 		}),
 		continueInNew: useMutation({
-			...orpc.threads.continueInNewWorktree.mutationOptions(),
+			...orpc.threads.continueInNewWorktree.mutationOptions({
+				meta: { ownError: "The line on the thread's dock" },
+			}),
 			onSettled: settled,
 		}),
 		stopGone: useMutation({
-			...orpc.threads.stopGone.mutationOptions(),
+			...orpc.threads.stopGone.mutationOptions({
+				meta: { ownError: "The line on the thread's dock" },
+			}),
 			onSettled: settled,
 		}),
 	};
@@ -117,10 +126,10 @@ export function useThreadSettings() {
 	return useQuery(orpc.threads.getSettings.queryOptions({ input: {} }));
 }
 
-export function useUpdateThreadSettings() {
+export function useUpdateThreadSettings(ownError?: OwnError) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.threads.updateSettings.mutationOptions(),
+		...orpc.threads.updateSettings.mutationOptions({ meta: { ownError } }),
 		onSuccess: (next) => {
 			queryClient.setQueryData(
 				orpc.threads.getSettings.queryKey({ input: {} }),
@@ -132,19 +141,19 @@ export function useUpdateThreadSettings() {
 }
 
 /** The user's name for a thread; the agent never renames it after this. */
-export function useRenameThread() {
+export function useRenameThread(ownError?: OwnError) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.threads.rename.mutationOptions(),
+		...orpc.threads.rename.mutationOptions({ meta: { ownError } }),
 		onSettled: () =>
 			queryClient.invalidateQueries({ queryKey: threadKeys.all() }),
 	});
 }
 
-export function useSettleThread() {
+export function useSettleThread(ownError?: OwnError) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.threads.settle.mutationOptions(),
+		...orpc.threads.settle.mutationOptions({ meta: { ownError } }),
 		// Not awaited: a caller's Undo would wait for the whole list to load.
 		onSettled: () => void refreshThreads(queryClient),
 	});
@@ -159,7 +168,9 @@ export function useVisitThread(id: string | null, ended: boolean) {
 	const queryClient = useQueryClient();
 	const visible = useTabVisible();
 	const { mutate } = useMutation({
-		...orpc.threads.visit.mutationOptions(),
+		...orpc.threads.visit.mutationOptions({
+			meta: { ownError: "Quiet: the next open marks it seen" },
+		}),
 		// The stream's `visits` hint re-reads the feed, and its first connect replays it: reading here too doubles it (#1181).
 		onSuccess: () => {
 			if (!hintComing())
@@ -221,19 +232,25 @@ export const threadMenuMutations = {
 		}),
 	archive: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
-			...orpc.threads.archive.mutationOptions(),
+			...orpc.threads.archive.mutationOptions({
+				meta: { ownError: "The menu shows its own toast" },
+			}),
 			// Not awaited: a caller's Undo would wait for the whole list to load.
 			onSettled: () => void refreshThreads(queryClient),
 		}),
 	settle: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
-			...orpc.threads.settle.mutationOptions(),
+			...orpc.threads.settle.mutationOptions({
+				meta: { ownError: "The menu shows its own toast" },
+			}),
 			// Not awaited: a caller's Undo would wait for the whole list to load.
 			onSettled: () => void refreshThreads(queryClient),
 		}),
 	nameAgain: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
-			...orpc.threads.regenerateTitle.mutationOptions(),
+			...orpc.threads.regenerateTitle.mutationOptions({
+				meta: { ownError: "The menu shows its own toast" },
+			}),
 			onSettled: () => refreshThreads(queryClient),
 		}),
 };
@@ -242,7 +259,9 @@ export const threadMenuMutations = {
 export function useForkThread() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.threads.fork.mutationOptions(),
+		...orpc.threads.fork.mutationOptions({
+			meta: { ownError: "The box or the side question says why" },
+		}),
 		onSettled: () => refreshThreads(queryClient),
 	});
 }

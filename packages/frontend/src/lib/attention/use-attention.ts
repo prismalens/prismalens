@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { hintComing, useLiveRefreshInterval } from "@/lib/api/live-refresh";
 import { client, orpc } from "@/lib/api/orpc-client";
+import { ownError } from "@/lib/save-errors";
 
 export function useAttentionEvents(
 	filter: "unread" | "all",
@@ -40,7 +41,9 @@ export function useNotifyPrefs(): NotifyPrefs {
 export function useSetNotifyPrefs() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.attention.setPrefs.mutationOptions(),
+		...orpc.attention.setPrefs.mutationOptions({
+			meta: { ownError: "The line under the choices" },
+		}),
 		onSuccess: (data) =>
 			queryClient.setQueryData(
 				orpc.attention.prefs.queryKey({ input: {} }),
@@ -145,8 +148,10 @@ export function useReadAdvance(
 			if (!key || sent.current === key || document.hidden) return;
 			sent.current = key;
 			sentAt.current = Date.now();
-			void client.attention
-				.markThreadRead({ id, key })
+			void ownError(
+				"Quiet: the next scroll sends it again",
+				client.attention.markThreadRead({ id, key }),
+			)
 				.then((r) => {
 					// The change stream's hint re-reads the list, now or in its first connect's replay.
 					if (r.advanced && !hintComing())

@@ -15,8 +15,8 @@ import { toast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
+import { ownError } from "@/lib/save-errors";
 import { agentRequest } from "../send-turn";
-
 import type { DetailsCtx, DialogAction, EditorChoice } from "./details.actions";
 import { branchPr, type GitAction, gitAction, hostOfUrl } from "./git-action";
 
@@ -125,8 +125,13 @@ export function useDetailsCard(o: {
 	const folder = !!context?.workspace && !!context.machine.isHost;
 	// Without an editor the host opens its saved default; the split names and changes it.
 	const open = (editor?: EditorChoice) =>
-		void orpc.runWorkspaces.openInEditor
-			.call({ id: o.threadId, ...(editor ? { editor } : {}) })
+		void ownError(
+			"Its own toast names what failed",
+			orpc.runWorkspaces.openInEditor.call({
+				id: o.threadId,
+				...(editor ? { editor } : {}),
+			}),
+		)
 			.then((r) =>
 				r.opened ? null : toast({ title: "The folder did not open" }),
 			)

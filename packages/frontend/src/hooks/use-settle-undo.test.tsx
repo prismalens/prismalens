@@ -13,6 +13,7 @@ import {
 	UNDO_MS,
 	useSettleUndo,
 } from "./use-settle-undo";
+import { showing } from "./use-toast";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -67,10 +68,13 @@ describe("Settle and Undo on the thread list (#1020)", () => {
 		expect(hook.undo).toBeNull();
 	});
 
-	it("a failed Settle drops its Undo line", async () => {
+	it("a failed Settle drops its Undo line and says why", async () => {
 		await act(async () => hook.settle(row));
-		await act(async () => calls[0]?.opts.onError?.(new Error("x")));
+		await act(async () =>
+			calls[0]?.opts.onError?.(new Error("Its run is still working.")),
+		);
 		expect(hook.undo).toBeNull();
+		expect(showing("Its run is still working.")).toBe(true);
 	});
 
 	it("a failed Undo keeps the previous states for a retry; a good one clears them", async () => {

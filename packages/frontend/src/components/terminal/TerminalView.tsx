@@ -13,6 +13,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
 import { client } from "@/lib/api/orpc-client";
+import { ownError } from "@/lib/save-errors";
 import { chunkTerminalInput } from "@/lib/terminal/input";
 import { terminalKey } from "@/lib/terminal/key";
 import { terminalStore } from "@/lib/terminal/store";
@@ -109,9 +110,12 @@ export function TerminalView({
 
 			void (async () => {
 				try {
-					const { ticket } = await client.terminal.ticket({
-						key: terminalKey(),
-					});
+					const { ticket } = await ownError(
+						"The terminal says it did not connect",
+						client.terminal.ticket({
+							key: terminalKey(),
+						}),
+					);
 					if (disposed) return;
 					const scheme = location.protocol === "https:" ? "wss" : "ws";
 					const place = terminalStore.placeFor(tabId);

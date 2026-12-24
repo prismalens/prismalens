@@ -60,6 +60,7 @@ export function useDesktopUpdate(about?: About) {
 	const channel = about?.updateChannel?.current;
 	const queryKey = ["desktop-update", channel];
 	const action = useMutation({
+		meta: { ownError: "The Updates row says it failed" },
 		mutationFn: async (command: "check" | "restart") =>
 			invoke?.(command) ?? null,
 		onSuccess(next) {
@@ -302,7 +303,9 @@ export function UpdateAvailable({
 	const latest = about.update.latest;
 	const idleFor = about.update.install?.idleFor;
 	const install = useMutation({
-		...orpc.settings.update.install.mutationOptions(),
+		...orpc.settings.update.install.mutationOptions({
+			meta: { ownError: "The line under Install" },
+		}),
 		onSuccess: (next) => {
 			if (next.phase !== "idle") setStarted(true);
 		},
@@ -322,7 +325,9 @@ export function UpdateAvailable({
 		if (held) setWatching(true);
 	}, [held]);
 	const cancelHeld = useMutation({
-		...orpc.settings.update.cancelHeld.mutationOptions(),
+		...orpc.settings.update.cancelHeld.mutationOptions({
+			meta: { ownError: "The line beside Cancel" },
+		}),
 		onSuccess: async () => {
 			setWatching(false);
 			await queryClient.invalidateQueries({ queryKey: aboutKey() });

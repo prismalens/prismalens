@@ -4,6 +4,7 @@
 import { toast } from "@/hooks/use-toast";
 import { client } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { ownError } from "@/lib/save-errors";
 
 /** The tab something outside the pane wants it on, kept until a pane of that thread takes it (#1411). */
 const waiting = new Map<string, string>();
@@ -33,7 +34,10 @@ export function onBrowserPick(
 /** Opens a link as a tab of the thread's browser, in front in its pane. */
 export async function openBeside(threadId: string, url: string): Promise<void> {
 	try {
-		const tab = await client.browser.open({ id: threadId, url });
+		const tab = await ownError(
+			"Its own toast names what failed",
+			client.browser.open({ id: threadId, url }),
+		);
 		pickBrowserTab(threadId, tab.id);
 	} catch (e) {
 		toast({

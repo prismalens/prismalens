@@ -145,7 +145,9 @@ function ProgramActions({
 		facts: {},
 		program: { agent: id, save },
 	});
-	const update = useUpdateHarnessSettings();
+	const update = useUpdateHarnessSettings(
+		"The line under the installed copies",
+	);
 	const [confirm, setConfirm] = useState<{
 		target: Target;
 		title: string;

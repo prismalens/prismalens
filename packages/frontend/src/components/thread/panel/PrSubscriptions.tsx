@@ -208,7 +208,7 @@ export function PrSubscriptions({
 	prId: string;
 }) {
 	const query = usePrSubscriptions(threadId, prId);
-	const actions = usePrSubscriptionActions(threadId);
+	const actions = usePrSubscriptionActions(threadId, "The line under the list");
 	const [allEnded, setAllEnded] = useState(false);
 	if (query.isPending) return <Loading rows={2} />;
 	if (query.isError)

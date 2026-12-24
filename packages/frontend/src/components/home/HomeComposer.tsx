@@ -388,7 +388,10 @@ export function AgentReady({
 		choice.instances,
 		agentInstance,
 	);
-	const { mutate: check, isPending } = useCheckHarness(h?.id);
+	const { mutate: check, isPending } = useCheckHarness(
+		h?.id,
+		"Quiet: Home's own first check, which nobody asked for",
+	);
 	const checking = !!(sending || (isPending && !agentInstance) || h?.checking);
 	// Never checked: the startup sweep's isolated check, so the chip can reach Ready with no click.
 	const unchecked =

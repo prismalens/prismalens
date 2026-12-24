@@ -212,6 +212,7 @@ function PrContent({
 	const ask = useAgentRequest(actions.onDraft);
 	const client = useQueryClient();
 	const refresh = useMutation({
+		meta: { ownError: "The header says it is not current" },
 		mutationFn: (id: string) => orpc.threads.refreshPullRequests.call({ id }),
 		onSuccess: (data, id) =>
 			client.setQueryData(
@@ -1286,6 +1287,7 @@ function ReviewLine({
 		!t.resolved && !!threadId && !pr.stale && pr.can?.reply !== false;
 	const client = useQueryClient();
 	const resolution = useMutation({
+		meta: { ownError: "The line under the thread" },
 		mutationFn: async (id: string) => {
 			await orpc.threads.prReviewResolve.call({
 				id,

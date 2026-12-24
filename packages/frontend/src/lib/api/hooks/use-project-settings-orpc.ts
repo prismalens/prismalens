@@ -62,7 +62,9 @@ export function useProjectScan(id: string, enabled: boolean) {
 export function useUpdateProjectSettings(id: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.projectSettings.update.mutationOptions(),
+		...orpc.projectSettings.update.mutationOptions({
+			meta: { ownError: "The line on the project's page" },
+		}),
 		onSuccess: (next) => {
 			keep(queryClient, next);
 			// The composer starts on the project's own "New threads work in".
@@ -78,7 +80,9 @@ export function useUpdateProjectSettings(id: string) {
 export function useLocateProject() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.projectSettings.locate.mutationOptions(),
+		...orpc.projectSettings.locate.mutationOptions({
+			meta: { ownError: "The line on the project's page" },
+		}),
 		onSuccess: (next) => {
 			keep(queryClient, next);
 			void queryClient.invalidateQueries({ queryKey: repositoryKeys.all() });
@@ -95,17 +99,23 @@ export function useProjectMembers() {
 	const onSuccess = (next: ProjectSettings) => keep(queryClient, next);
 	return {
 		add: useMutation({
-			...orpc.projectSettings.addMember.mutationOptions(),
+			...orpc.projectSettings.addMember.mutationOptions({
+				meta: { ownError: "The line on the project's page" },
+			}),
 			onSuccess,
 		}),
 		update: useMutation({
-			...orpc.projectSettings.updateMember.mutationOptions(),
+			...orpc.projectSettings.updateMember.mutationOptions({
+				meta: { ownError: "The line on the project's page" },
+			}),
 			onSuccess,
 			onError: (_e, { id }) =>
 				void queryClient.invalidateQueries({ queryKey: keyOf(id) }),
 		}),
 		remove: useMutation({
-			...orpc.projectSettings.removeMember.mutationOptions(),
+			...orpc.projectSettings.removeMember.mutationOptions({
+				meta: { ownError: "The line on the project's page" },
+			}),
 			onSuccess,
 			onError: (_e, { id }) =>
 				void queryClient.invalidateQueries({ queryKey: keyOf(id) }),
@@ -116,7 +126,9 @@ export function useProjectMembers() {
 export function useRenameProject() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.projectSettings.rename.mutationOptions(),
+		...orpc.projectSettings.rename.mutationOptions({
+			meta: { ownError: "The line on the project's page" },
+		}),
 		onSuccess: () =>
 			Promise.all([
 				queryClient.invalidateQueries({ queryKey: repositoryKeys.all() }),
@@ -126,5 +138,9 @@ export function useRenameProject() {
 }
 
 export function useOpenProjectFolder() {
-	return useMutation(orpc.projectSettings.openFolder.mutationOptions());
+	return useMutation(
+		orpc.projectSettings.openFolder.mutationOptions({
+			meta: { ownError: "The line on the project's page" },
+		}),
+	);
 }
