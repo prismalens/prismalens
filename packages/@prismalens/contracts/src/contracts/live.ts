@@ -29,6 +29,8 @@ export const LIVE_TOPICS = [
 	"browser",
 	/** The person's tool servers changed, or how one is signed in to. */
 	"tools",
+	/** A connected app, a waiting sign-in or an app's record changed. */
+	"apps",
 ] as const;
 export const LiveTopicSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(LIVE_TOPICS),

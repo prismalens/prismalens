@@ -24,10 +24,12 @@ const TOPIC_BY_MODEL: Readonly<Record<string, LiveTopic>> = {
 	ProjectMember: "projects",
 	Schedule: "schedules",
 	ScheduleTick: "schedules",
+	ToolClient: "apps",
+	ToolClientEvent: "apps",
 };
 
 /** An agent's events come fast; the thread list re-reads for them at most once per slower window. */
-const SLOW_TOPICS: ReadonlySet<LiveTopic> = new Set(["threads"]);
+const SLOW_TOPICS: ReadonlySet<LiveTopic> = new Set(["threads", "apps"]);
 
 /** Topics whose hint can name the threads it is about. */
 const SCOPED_TOPICS: ReadonlySet<LiveTopic> = new Set([

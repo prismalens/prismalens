@@ -17,6 +17,7 @@ import {
 	type SignInAddress,
 	type SignInRecords,
 } from "./sign-in-records.js";
+import type { SignInRequests } from "./sign-in-requests.js";
 import type { ToolClientLimits } from "./tool-clients.service.js";
 
 const logger = new Logger({ context: "ToolClientSignIn" });
@@ -49,6 +50,10 @@ export interface TokenHolder {
 /** Where the app's own pages for one address's sign-ins are. */
 export const pagePath = (address: SignInAddress): string =>
 	`/connect/${address}`;
+
+/** Holds what shows a request's page that this browser opened it. Sent only with that page's question. */
+export const viewCookie = (address: SignInAddress): string =>
+	`pl_connect_${address}_view`;
 
 const { Check, Prompt } = interactionPolicy;
 
@@ -84,6 +89,7 @@ export class SignInServer {
 		/** The app's own origin, where the person's browser goes. Null: not listening yet. */
 		private readonly pageOrigin: () => string | null,
 		private readonly records: SignInRecords,
+		private readonly requests: SignInRequests,
 	) {
 		this.resource = `${origin}${PATHS.mcp}`;
 		this.provider = this.build();
@@ -153,7 +159,26 @@ export class SignInServer {
 			},
 			interactions: {
 				policy: askEveryTime(),
-				url: (_ctx, request) => `${page}/requests/${request.uid}`,
+				url: (ctx, request) => {
+					const name = ctx.oidc.client?.clientName ?? "";
+					const secret = this.requests.add({
+						uid: request.uid,
+						address: this.address,
+						registration: String(request.params.client_id),
+						name,
+						kind: kindOf(name),
+						returnsTo: new URL(String(request.params.redirect_uri)).hostname,
+						seconds: REQUEST_SECONDS,
+					});
+					ctx.cookies.set(viewCookie(this.address), secret, {
+						path: `/api/tool-clients/sign-in/${this.address}/${request.uid}`,
+						httpOnly: true,
+						sameSite: "lax",
+						signed: false,
+						maxAge: REQUEST_SECONDS * 1000,
+					});
+					return `${page}/requests/${request.uid}`;
+				},
 			},
 			issueRefreshToken: () => true,
 			rotateRefreshToken: true,
@@ -184,6 +209,10 @@ export class SignInServer {
 		});
 		// Safe only because `hand` sets the one header it then reads and drops the rest.
 		provider.proxy = true;
+		provider.on("interaction.ended", (ctx) => {
+			const uid = ctx.oidc.entities.Interaction?.uid;
+			if (uid) this.requests.left(uid);
+		});
 		provider.on("server_error", (_ctx, error) =>
 			logger.error("The sign-in server failed", error),
 		);
@@ -271,17 +300,23 @@ export class SignInServer {
 		return { signInId: found.grantId };
 	}
 
+	/** The connected app a registration belongs to, if it ever was one. */
+	clientOf(registration: string): Promise<string | null> {
+		return this.records.clientOf(registration);
+	}
+
 	/**
-	 * The person's answer to one request. The browser that opened it then goes on to the address this
-	 * returns, and only that browser can. Null: the request ended, or has its answer.
+	 * Writes the person's answer to one request. Only the browser that opened it can go on to
+	 * `continueTo`. Null: the request ended, or has its answer. One at a time for a request.
 	 */
 	async decide(
 		uid: string,
 		limits: ToolClientLimits | null,
-	): Promise<string | null> {
+	): Promise<{ continueTo: string; signInId: string | null } | null> {
 		const request = await this.provider.Interaction.find(uid);
 		if (!request || request.result) return null;
 		const clientId = String(request.params.client_id);
+		let signInId: string | null = null;
 		if (limits) {
 			const app = await this.provider.Client.find(clientId);
 			if (!app) return null;
@@ -296,12 +331,13 @@ export class SignInServer {
 				kind: kindOf(claimedName),
 				limits,
 			});
+			signInId = grantId;
 			request.result = {
 				login: { accountId: OWNER, remember: false },
 				consent: { grantId },
 			};
 		} else request.result = { error: "access_denied" };
 		await request.save(request.exp - Math.floor(now() / 1000));
-		return request.returnTo;
+		return { continueTo: request.returnTo, signInId };
 	}
 }
