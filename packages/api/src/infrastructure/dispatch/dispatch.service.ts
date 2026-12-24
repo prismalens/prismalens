@@ -3047,18 +3047,22 @@ export class DispatchService
 		]);
 		// Lost events may include its turn_input: a warned continuation is safe, a bare resend may repeat it.
 		if (!job?.claimedAt || inv?.eventsLost) return true;
-		// The body is stored before the prompt goes out; a kill may lose the event that follows it.
-		const bodies = await this.prisma.turnInput.count({
-			where: { investigationId: id, createdAt: { gte: job.claimedAt } },
-		});
-		return (
-			bodies > 0 ||
-			(await this.prisma.investigationEvent.count({
+		const stored = (...kinds: string[]) =>
+			this.prisma.investigationEvent.count({
 				where: {
 					investigationId: id,
-					createdAt: { gte: job.claimedAt },
-					event: { contains: '"kind":"turn_input"' },
+					createdAt: { gte: job.claimedAt as Date },
+					AND: kinds.map((k) => ({ event: { contains: k } })),
 				},
+			});
+		if ((await stored('"kind":"turn_input"')) > 0) return true;
+		// A run that ended in order says so itself: its message is stored as not delivered.
+		if ((await stored('"kind":"operator_message"', '"delivered":false')) > 0)
+			return false;
+		// The body is stored before the prompt goes out; a kill may lose the event that follows it.
+		return (
+			(await this.prisma.turnInput.count({
+				where: { investigationId: id, createdAt: { gte: job.claimedAt } },
 			})) > 0
 		);
 	}
