@@ -1,7 +1,7 @@
 {
 	"row": "gateway-attachments-list",
 	"kind": "happy",
-	"title": "Lists the files attached to the incident through PrismaLens's attachments tool, listed or found by search",
+	"title": "Lists the files attached to the thread through PrismaLens's attachments tool, listed or found by search",
 	"run": {},
 	"expect": "gateway",
 	"gateway": {

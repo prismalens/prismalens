@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * An alert's source link comes from the webhook that sent it (Alertmanager's
+ * A source link can come from outside, such as a webhook (Alertmanager's
  * `generatorURL`, a generic sender's `sourceUrl`). Only http and https ever
  * become a link; anything else is kept out of the record at intake and never
  * rendered as one.
