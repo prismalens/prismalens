@@ -63,6 +63,7 @@ export interface HandlerRoute {
 	path: string;
 	access: RouteAccess | null;
 	refusal: string;
+	preview?: RouteMeta["preview"];
 }
 
 const under = (prefix: unknown, path: unknown) =>
@@ -90,6 +91,7 @@ export function routeOf(controller: object, handler: object): HandlerRoute {
 		path,
 		access,
 		refusal: meta?.refusal ?? (access ? LEVELS[access].refusal : NO_LEVEL),
+		...(meta?.preview ? { preview: meta.preview } : {}),
 	};
 }
 

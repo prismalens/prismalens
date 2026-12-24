@@ -41,6 +41,10 @@
 			"types": "./dist/code-hosts.d.ts",
 			"import": "./dist/code-hosts.js"
 		},
+		"./previews": {
+			"types": "./dist/previews.d.ts",
+			"import": "./dist/previews.js"
+		},
 		"./harness-selection": {
 			"types": "./dist/harness-selection.d.ts",
 			"import": "./dist/harness-selection.js"

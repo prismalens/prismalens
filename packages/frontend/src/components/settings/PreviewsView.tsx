@@ -87,6 +87,7 @@ export function PreviewsView({
 				onConfirm={async () => {
 					if (asking) await onChange(asking.id, false);
 				}}
+				tone="plain"
 				testId="preview-off-confirm"
 			/>
 		</SettingGroup>
