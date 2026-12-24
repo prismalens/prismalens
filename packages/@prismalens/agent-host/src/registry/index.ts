@@ -15,7 +15,7 @@ export * from "./facts.js";
 export * from "./history.js";
 export * from "./isolation.js";
 export * from "./levels.js";
-export { opencodePermission } from "./opencode.js";
+export { opencodeSessionRules } from "./opencode.js";
 
 /** A mode by id and the agent's own display name for it. */
 export interface NamedMode {
@@ -30,7 +30,7 @@ export interface ResolvedLevel {
 	mode: NamedMode | null;
 	fallback: NamedMode | null;
 	mechanism: string;
-	configPatch?: LevelFacts["configPatch"];
+	sessionRules?: LevelFacts["sessionRules"];
 }
 
 /** Each agent's display name per mode id, so neither product shows a made-up label (#907). */
@@ -75,7 +75,7 @@ export function resolveLevel(
 		mode: named(agent, facts.mode, offered),
 		fallback: named(agent, facts.fallbackMode, offered),
 		mechanism: facts.mechanism,
-		...(facts.configPatch ? { configPatch: facts.configPatch } : {}),
+		...(facts.sessionRules ? { sessionRules: facts.sessionRules } : {}),
 	};
 }
 

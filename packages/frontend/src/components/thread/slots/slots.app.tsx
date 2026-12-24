@@ -176,7 +176,7 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 			}
 		/>
 	);
-	// The incident run page has its own Interrupted line and Resume.
+	// The run page has its own Interrupted line and Resume.
 	const interrupted =
 		ctx.page === "thread" && !live && !!threadId && !!inv?.cut;
 	const interruptedDock = interrupted && inv && (

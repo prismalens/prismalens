@@ -383,7 +383,9 @@ describe("behind a proxy, this computer is reached directly", () => {
 	it.each([[{}], [{ HTTP_PROXY: "" }], [{ NO_PROXY: "corp.example" }], [{ no_proxy: "corp.example" }]])(
 		"without a proxy %j is left alone",
 		(env) => {
-			expect(directToThisComputer(env)).toEqual(env);
+			const before = { ...env };
+			expect(directToThisComputer(env)).toEqual(before);
+			expect(env).toEqual(before);
 		},
 	);
 
@@ -396,7 +398,7 @@ describe("behind a proxy, this computer is reached directly", () => {
 		const before = { ...env };
 		const child = spawnAgent({
 			command: process.execPath,
-			args: ["-e", "console.log(JSON.stringify(Object.entries(process.env).filter(([k]) => /^no_proxy$/i.test(k)).sort()))"],
+			args: ["-e", "console.log(JSON.stringify(Object.entries(process.env).filter(([k]) => /^(no|https)_proxy$/i.test(k)).sort()))"],
 			cwd: process.cwd(),
 			env,
 		});
@@ -405,7 +407,7 @@ describe("behind a proxy, this computer is reached directly", () => {
 			out += d;
 		});
 		await new Promise((done) => child.once("close", done));
-		expect(JSON.parse(out)).toEqual(Object.entries(both(`corp.example,${own}`)).sort());
+		expect(JSON.parse(out)).toEqual(Object.entries({ https_proxy: proxy, ...both(`corp.example,${own}`) }).sort());
 		expect(env).toEqual(before);
 	});
 });

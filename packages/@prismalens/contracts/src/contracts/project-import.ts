@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** Importing projects from the coding agents' local history (#1239): host owner only. */
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
 	ProjectImportAvailabilitySchema,
@@ -11,6 +9,8 @@ import {
 	ProjectImportResultSchema,
 	ProjectImportScanSchema,
 } from "../schemas/index.js";
+/** Importing projects from the coding agents' local history (#1239): host owner only. */
+import { HOST_BROWSER_ONLY, oc } from "./access.js";
 
 export const projectImportContract = {
 	/**
@@ -24,6 +24,7 @@ export const projectImportContract = {
 			summary: "Whether you can import projects from your agents here",
 			tags: ["projects"],
 		})
+		.meta({ access: "view" })
 		.input(z.object({}))
 		.output(ProjectImportAvailabilitySchema),
 
@@ -38,6 +39,7 @@ export const projectImportContract = {
 			summary: "Hide or show the first-run project import card",
 			tags: ["projects"],
 		})
+		.meta(HOST_BROWSER_ONLY)
 		.input(ProjectImportDismissSchema)
 		.output(ProjectImportAvailabilitySchema),
 
@@ -52,6 +54,7 @@ export const projectImportContract = {
 			summary: "Find projects in your coding agents' history on this computer",
 			tags: ["projects"],
 		})
+		.meta(HOST_BROWSER_ONLY)
 		.input(z.object({}))
 		.output(ProjectImportScanSchema),
 
@@ -66,6 +69,7 @@ export const projectImportContract = {
 			summary: "Add the chosen folders as projects",
 			tags: ["projects"],
 		})
+		.meta(HOST_BROWSER_ONLY)
 		.input(ProjectImportCommitSchema)
 		.output(ProjectImportResultSchema),
 };

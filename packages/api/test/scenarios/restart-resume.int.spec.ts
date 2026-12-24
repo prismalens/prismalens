@@ -92,7 +92,7 @@ async function restart(beforeDispatch?: () => Promise<void>): Promise<void> {
 	}
 }
 
-/** The 30 s wait for the alert catch-up is not what a scenario is about (#981). */
+/** The 30 s wait for the schedule catch-up is not what a scenario is about (#981). */
 async function pullIn(id: string): Promise<void> {
 	const db = await pl.prisma();
 	await db.job.updateMany({
@@ -181,8 +181,8 @@ describe("Walk #1365: an ask a restart cut off is closed, and only a fresh one a
 	}, WALK_TEST_MS);
 });
 
-// #1334: OpenCode holds its Ask-always rules in its launch config, not its session, so a resumed
-// process without them runs the cut command unasked. This fake asks only when the config says so.
+// #1334: a resumed OpenCode process runs the cut command unasked unless the reopened session gets
+// its Ask-always rules again. This fake asks only when the session's rules or its config say so.
 describe("Walk #1334: a resumed turn never runs a call its closed ask was gating", () => {
 	it("Given OpenCode in Ask always and a supervised thread, When PrismaLens restarts with its ask pending, Then the resumed agent asks again and runs nothing until that ask is approved", async () => {
 		const probes = () =>

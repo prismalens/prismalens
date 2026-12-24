@@ -138,9 +138,9 @@ describe("ThreadSidePanel (#1024)", () => {
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});
 
-	it("shows a flagged count of 2 after the Incident tab's label", async () => {
+	it("shows a flagged count of 2 after the Report tab's label", async () => {
 		const tabs: PanelTab[] = [
-			{ id: "kind", label: "Incident", flagged: 2 },
+			{ id: "kind", label: "Report", flagged: 2 },
 			{ id: "thread", label: "Details" },
 		];
 		await act(async () => {
@@ -150,12 +150,12 @@ describe("ThreadSidePanel (#1024)", () => {
 					tab="kind"
 					onTab={vi.fn()}
 					onClose={vi.fn()}
-					content={<div>Incident content</div>}
+					content={<div>Report content</div>}
 				/>,
 			);
 		});
 		const kindTab = container.querySelector('[data-testid="panel-tab-kind"]');
-		expect(kindTab?.textContent).toBe("Incident2");
+		expect(kindTab?.textContent).toBe("Report2");
 	});
 
 	it("renders panel-toggle and no close X on desktop, and keeps closeTestId on a phone, with data-title-row on both top rows", async () => {

@@ -44,6 +44,13 @@ const LimitReadsSchema = z.record(
 export type LimitReads = z.infer<typeof LimitReadsSchema>;
 export type LimitReadEntry = LimitReads[string];
 
+/**
+ * Whether a background pass may read `agent`'s limits. Claude Code's read uses an experimental
+ * Agent SDK call, so it runs only when the person opens or refreshes usage.
+ */
+export const readsInBackground = (agent: HarnessId): boolean =>
+	HARNESS_REGISTRY[agent]?.limitsBeforeRun === "codex-app-server";
+
 /** What a read needs from the agent's Settings, and how its account and runtime are known now. */
 export interface LimitSource {
 	/** Its spawn inputs and the runtime key they make; null when it has none. */
@@ -85,6 +92,7 @@ export function harnessLimitSource(
 					env: r.env,
 					...(r.policy ? { policy: r.policy } : {}),
 					...(r.binaryPath ? { binaryPath: r.binaryPath } : {}),
+					...(r.launch ? { launch: r.launch } : {}),
 				},
 				key: currentKey(agent),
 			};

@@ -93,11 +93,11 @@ export const antigravity = defineAgent({
 			supervised: (c) =>
 				`Antigravity runs in ${modeNamed(c, "default", "Default")}.`,
 			"auto-edits": (c) =>
-				`Antigravity runs in ${modeNamed(c, "auto_edit", "Auto Edit")}.`,
+				`Antigravity runs in ${modeNamed(c, "default", "Default")}; PrismaLens allows file changes inside the thread's folders and asks you about the rest.`,
 			auto: (c) =>
-				`Antigravity runs in ${modeNamed(c, "default", "Default")}; PrismaLens's rules review what it asks and leave the rest to you.`,
+				`Antigravity runs in ${modeNamed(c, "auto", "Auto")}, its own reviewer; what it still asks waits for you.`,
 			"full-access": (c) =>
-				`Antigravity runs in ${modeNamed(c, "yolo", "YOLO")}.`,
+				`Antigravity runs in ${modeNamed(c, "default", "Default")}; PrismaLens allows everything it asks except reading credentials, which it asks you about.`,
 		},
 		loginHint:
 			"Google sign-in, which Antigravity opens in your browser on its first check, or `GEMINI_API_KEY` in env",

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveMigrationsDir } from "./migration-source.js";
 import { runMigrations } from "./runner.js";
 
-const ADDED = "20261224000000_tool_clients";
+const ADDED = "20261224020000_tool_clients";
 const SCRATCH_ROOT = join(tmpdir(), "migrator-tests");
 const CHILDREN = [
 	"jobs",

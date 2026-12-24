@@ -2,25 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * The word for each enum value, in one place, so the UI, the Markdown export,
- * the Slack message and the CLI all say the same thing. Exhaustive over each
+ * The word for each enum value, in one place, so the UI and the CLI
+ * say the same thing. Exhaustive over each
  * enum: adding a value fails the build here until it has a label.
  */
 
 import type { AccessLevel } from "@prismalens/config/harness";
 import type { z } from "zod";
-import type {
-	EvidenceDirection,
-	EvidenceStatus,
-	HypothesisStatus,
-	Priority,
-	RecommendationPriority,
-	RecommendationStatus,
-	RootCauseCategory,
-	ServiceType,
-	Severity,
-	WorkflowStatus,
-} from "./common.js";
+import type { WorkflowStatus } from "./common.js";
 import type { RunFidelity } from "./investigation.js";
 import type {
 	InvestigationKind,
@@ -29,82 +18,12 @@ import type {
 	TurnOutcome,
 } from "./state-semantics.js";
 
-export const SEVERITY_LABEL: Record<Severity, string> = {
-	critical: "Critical",
-	high: "High",
-	medium: "Medium",
-	low: "Low",
-	info: "Info",
-};
-
-export const PRIORITY_LABEL: Record<Priority, string> = {
-	p1: "P1 Critical",
-	p2: "P2 High",
-	p3: "P3 Medium",
-	p4: "P4 Low",
-	p5: "P5 Planning",
-};
-
 export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
 	pending: "Pending",
 	running: "Running",
 	completed: "Completed",
 	failed: "Failed",
 	cancelled: "Stopped",
-};
-
-export const RECOMMENDATION_PRIORITY_LABEL: Record<
-	RecommendationPriority,
-	string
-> = {
-	critical: "Critical",
-	high: "High",
-	medium: "Medium",
-	low: "Low",
-};
-
-export const RECOMMENDATION_STATUS_LABEL: Record<RecommendationStatus, string> =
-	{
-		pending: "Pending",
-		in_progress: "In progress",
-		completed: "Completed",
-		rejected: "Rejected",
-		deferred: "Deferred",
-	};
-
-export const ROOT_CAUSE_CATEGORY_LABEL: Record<RootCauseCategory, string> = {
-	code: "Code",
-	config: "Configuration",
-	infrastructure: "Infrastructure",
-	external: "External dependency",
-	unknown: "Unknown",
-};
-
-export const SERVICE_TYPE_LABEL: Record<ServiceType, string> = {
-	service: "Service",
-	database: "Database",
-	queue: "Queue",
-	cache: "Cache",
-	gateway: "Gateway",
-	external: "External",
-	infrastructure: "Infrastructure",
-};
-
-export const HYPOTHESIS_STATUS_LABEL: Record<HypothesisStatus, string> = {
-	confirmed: "Confirmed",
-	supported: "Supported",
-	speculative: "Speculative",
-	refuted: "Refuted",
-};
-
-export const EVIDENCE_STATUS_LABEL: Record<EvidenceStatus, string> = {
-	verified: "Verified",
-	inferred: "Inferred",
-};
-
-export const EVIDENCE_DIRECTION_LABEL: Record<EvidenceDirection, string> = {
-	supports: "For",
-	contradicts: "Against",
 };
 
 /** Where a run's model id came from, read as "model x, <label>". */
