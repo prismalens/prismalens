@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AgentHostError } from "../errors.js";
+import { pathOf, programOnPath } from "../path-lookup.js";
 import { git, gitEnv } from "./git.js";
 
 describe("git() abort rejects at once (#937)", () => {
@@ -63,6 +64,8 @@ describe("git() abort rejects at once (#937)", () => {
 	);
 
 	it("rejects an already-aborted signal at once with git-failed", async () => {
+		// The first PATH lookup of git is not what this times.
+		programOnPath("git", pathOf(gitEnv(process.env)));
 		const started = Date.now();
 		const err = await git(["--version"], {
 			cwd: dir,
