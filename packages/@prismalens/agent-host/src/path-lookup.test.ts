@@ -4,8 +4,8 @@
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { findOnPath, programOnPath } from "./path-lookup.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { findOnPath, pathOf, programOnPath } from "./path-lookup.js";
 import { detectAgent, spawnAgent } from "./process.js";
 import { AGENT_REGISTRY, type AgentId } from "./registry/index.js";
 import { spawnProgram } from "./spawn-program.js";
@@ -122,6 +122,23 @@ describe("agents are looked up on PATH only", () => {
 		expect(findOnPath(NAME, PATH)?.toLowerCase()).toBe(real.toLowerCase());
 	});
 
+	it("takes a copy added to an earlier PATH folder within five seconds, while the old copy stays", () => {
+		vi.useFakeTimers({ toFake: ["performance"] });
+		try {
+			const earlier = join(root, "bin0");
+			mkdirSync(earlier);
+			const PATH = `${earlier}${delimiter}${onPath}`;
+			const [added, old] = [earlier, onPath].map((d) => join(d, WIN ? `${NAME}.exe` : NAME)) as [string, string];
+			writeFileSync(old, "", { mode: 0o755 });
+			expect(programOnPath(NAME, PATH)?.toLowerCase()).toBe(old.toLowerCase());
+			writeFileSync(added, "", { mode: 0o755 });
+			vi.advanceTimersByTime(5_000);
+			expect(programOnPath(NAME, PATH)?.toLowerCase()).toBe(added.toLowerCase());
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("finds a program again after it moves to another PATH folder, with no call failing", () => {
 		const other = join(root, "bin2");
 		mkdirSync(other);
@@ -132,5 +149,23 @@ describe("agents are looked up on PATH only", () => {
 		rmSync(first);
 		writeFileSync(moved, "", { mode: 0o755 });
 		expect(programOnPath(NAME, PATH)?.toLowerCase()).toBe(moved.toLowerCase());
+	});
+});
+
+describe("the PATH a program is started with", () => {
+	it.skipIf(WIN)("is PATH alone where names are case-sensitive, whatever a `Path` beside it holds", () => {
+		expect(pathOf({ Path: "/elsewhere", PATH: "/usr/bin" })).toBe("/usr/bin");
+	});
+
+	it.skipIf(WIN)("is the system's own folders when the env names none, not this process's PATH", () => {
+		expect(pathOf({ HOME: "/home/a" })).toBe("/usr/bin:/bin");
+	});
+
+	it.runIf(WIN)("is the one spelling Windows passes on when the env holds two", () => {
+		expect(pathOf({ Path: "C:\\b", PATH: "C:\\a" })).toBe("C:\\a");
+	});
+
+	it.runIf(WIN)("is this process's PATH when the env names none, as Windows gives the child", () => {
+		expect(pathOf({ HOME: "C:\\a" })).toBe(process.env.PATH);
 	});
 });

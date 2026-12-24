@@ -5,6 +5,6 @@
 language js
 
 JsCallExpression() as $call where {
-	$call <: r"(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|execFileAsync|run|promisify\(execFile\))\(\s*(?:[^,()]*\?\s*)?[\x22\x27][A-Za-z][A-Za-z0-9._-]*[\x22\x27][\s\S]*",
+	$call <: r"(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|execFileAsync|run|promisify\(execFile\))\(\s*(?:(?:[^,(){}]|\((?:[^()]|\([^()]*\))*\))*[?:]\s*)?[\x22\x27][A-Za-z][A-Za-z0-9._-]*[\x22\x27][\s\S]*",
 	register_diagnostic(span=$call, message="Start a program by its full path (programOnPath, windowsProgram) or through spawnProgram, so it is looked up on PATH only.", severity="error")
 }

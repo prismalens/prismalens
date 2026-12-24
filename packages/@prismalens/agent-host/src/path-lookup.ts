@@ -45,15 +45,18 @@ export function findOnPath(
 	return hits.find((f) => hereOnPath || !same(dirname(f), here)) ?? null;
 }
 
-const remembered = new Map<string, string>();
+const remembered = new Map<string, { file: string; until: number }>();
+
+/** A lookup reads every PATH folder, several ms on a long PATH; this shares one across a burst of calls. */
+const REMEMBER_MS = 5_000;
 
 /** What Windows starts without a shell; a `.cmd` or `.bat` needs one. */
 const STARTS_ITSELF = ".COM;.EXE";
 
 /**
  * The program on PATH that Node can start by itself, never a Windows `.cmd` or `.bat`; `findOnPath`
- * and `spawnProgram` take those. Remembered per command and PATH value; the remembered file is
- * checked on each call, one file test, so a moved or reinstalled program is found again.
+ * and `spawnProgram` take those. Remembered for five seconds per command and PATH value, and only
+ * while the file is there, so a moved, reinstalled or newly preferred program is found again.
  */
 export function programOnPath(
 	command: string,
@@ -61,9 +64,18 @@ export function programOnPath(
 ): string | null {
 	const key = `${command}\0${pathEnv ?? ""}`;
 	const known = remembered.get(key);
-	if (known && which.sync(known, { nothrow: true })) return known;
+	if (
+		known &&
+		performance.now() < known.until &&
+		which.sync(known.file, { nothrow: true })
+	)
+		return known.file;
 	const found = findOnPath(command, pathEnv, STARTS_ITSELF);
-	if (found) remembered.set(key, found);
+	if (found)
+		remembered.set(key, {
+			file: found,
+			until: performance.now() + REMEMBER_MS,
+		});
 	else remembered.delete(key);
 	return found;
 }
@@ -85,8 +97,14 @@ export function notOnPath(command: string): NodeJS.ErrnoException {
 	});
 }
 
-/** PATH as `env` holds it, whatever its case on Windows. */
-export function pathOf(env: NodeJS.ProcessEnv): string | undefined {
-	const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH");
-	return key ? env[key] : undefined;
+/**
+ * The PATH a child started with `env` gets. Windows: any case, the first in sort order when two are
+ * there, else this process's own. Elsewhere `PATH` exactly, else the folders the OS falls back to.
+ */
+export function pathOf(env: NodeJS.ProcessEnv): string {
+	if (process.platform !== "win32") return env.PATH ?? "/usr/bin:/bin";
+	const [key] = Object.keys(env)
+		.filter((k) => k.toUpperCase() === "PATH")
+		.sort();
+	return (key ? env[key] : process.env.PATH) ?? "";
 }

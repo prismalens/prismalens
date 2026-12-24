@@ -80,9 +80,20 @@ export class AgentUpdatesService {
 			if (!file) return resolve(null);
 			// npm on Windows is a .cmd, which only cmd.exe runs; it finds what npm starts on PATH only.
 			const batch = this.platform === "win32" && /\.(cmd|bat)$/i.test(file);
+			// cmd.exe expands %NAME% even in quotes; `%%cd:~,%` is empty text that breaks the name up.
+			const literal = file.replace(/%/g, "%%cd:~,%");
 			execFile(
 				batch ? windowsProgram("System32", "cmd.exe") : file,
-				batch ? ["/d", "/s", "/c", `""${file}" ${args.join(" ")}"`] : args,
+				batch
+					? [
+							"/d",
+							"/e:on",
+							"/v:off",
+							"/s",
+							"/c",
+							`""${literal}" ${args.join(" ")}"`,
+						]
+					: args,
 				{
 					timeout: EXEC_TIMEOUT_MS,
 					env: { ...this.env, NoDefaultCurrentDirectoryInExePath: "1" },

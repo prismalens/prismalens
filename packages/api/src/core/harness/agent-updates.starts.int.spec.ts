@@ -44,6 +44,15 @@ describe("npm's prefix is asked of the npm on PATH", () => {
 		expect(await updates.run("npm", ["prefix", "-g"])).toBe("path:prefix -g\r\npath helper");
 	});
 
+	it.runIf(process.platform === "win32")("runs an npm whose folder has a variable's name between percent signs", async () => {
+		const odd = join(root, "a %USERNAME% b");
+		mkdirSync(odd);
+		writeFileSync(join(odd, "npm.cmd"), "@echo ran:%*\r\n");
+		const updates = new AgentUpdatesService({} as PrismaService);
+		updates.env = { ...process.env, USERNAME: "someone", PATH: odd, Path: odd };
+		expect(await updates.run("npm", ["prefix", "-g"])).toBe("ran:prefix -g");
+	});
+
 	it("is null when PATH has no such program", async () => {
 		const updates = new AgentUpdatesService({} as PrismaService);
 		updates.env = { ...process.env, PATH: bin, Path: bin };

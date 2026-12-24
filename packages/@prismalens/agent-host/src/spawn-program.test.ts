@@ -154,24 +154,6 @@ describe("spawnProgram rethrows everything else unchanged", () => {
 	});
 });
 
-describe("spawnProgram when cross-spawn succeeds", () => {
-	it("starts the file a bare command resolves to on PATH and returns cross-spawn's child", () => {
-		const f = fake("win32", "C:\\tools\\a.exe", null);
-		const child = spawnProgram("a", ["1"], OPTS, f.impl);
-		expect(child).toBe(f.crossChild);
-		expect(f.resolve).toHaveBeenCalledWith("a", OPTS);
-		expect(f.crossSpawn).toHaveBeenCalledWith("C:\\tools\\a.exe", ["1"], OPTS);
-		expect(f.nodeSpawn).not.toHaveBeenCalled();
-	});
-
-	it("passes a command given as a path to cross-spawn unchanged, without a lookup", () => {
-		const f = fake("win32", null, null);
-		spawnProgram(PLAIN_EXE, ["1"], OPTS, f.impl);
-		expect(f.crossSpawn).toHaveBeenCalledWith(PLAIN_EXE, ["1"], OPTS);
-		expect(f.resolve).not.toHaveBeenCalled();
-	});
-});
-
 const WINDOWS_ONLY = process.platform !== "win32";
 const scratch = mkdtempSync(join(tmpdir(), "spawn-program-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));

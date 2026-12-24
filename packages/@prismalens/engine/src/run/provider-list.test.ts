@@ -105,3 +105,11 @@ describe.skipIf(process.platform !== "win32")("listProviders asks the agent on P
 		}
 	});
 });
+
+it("listProviders gives null for an agent that prints more than 1 MiB, however the list ends", async () => {
+	const line = OPENCODE_1_19_6;
+	const args = (bytes: number) => ["-e", `process.stdout.write("\\n".repeat(${bytes}) + ${JSON.stringify(line)})`];
+	const env = { SystemRoot: process.env.SystemRoot ?? "", PATH: "" };
+	expect(await listProviders(process.execPath, args(1_000), env)).toEqual(["Google", "Ollama Cloud", "OpenAI"]);
+	expect(await listProviders(process.execPath, args(1024 * 1024), env)).toBeNull();
+});

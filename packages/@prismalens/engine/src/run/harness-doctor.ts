@@ -162,6 +162,8 @@ export function parseProviderList(out: string): string[] | null {
 }
 
 const PROVIDER_LIST_BUDGET_MS = 8_000;
+/** In characters; a real list is a few lines. */
+const PROVIDER_LIST_MAX = 1024 * 1024;
 
 /** The list's arguments for the version that answered; null when only its version could say which are safe. */
 function providerListArgs(
@@ -204,6 +206,10 @@ export async function listProviders(
 		};
 		child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
 			out += chunk;
+			if (out.length <= PROVIDER_LIST_MAX) return;
+			child.stdout?.destroy();
+			killProcessTree(child, "SIGKILL");
+			settle(null);
 		});
 		child.once("error", () => settle(null));
 		child.once("close", (code) => settle(code === 0 ? out : null));
