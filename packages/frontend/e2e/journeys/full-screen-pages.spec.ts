@@ -10,7 +10,6 @@ const threadRow = (i: number, section: "active" | "settled") => {
 	const at = new Date(Date.now() - i * 60_000).toISOString();
 	return {
 		id: `f8888888-8888-4888-8888-${String(i).padStart(12, "0")}`,
-		serviceId: null,
 		scheduleId: null,
 		repositoryId: null,
 		subject: "none",
