@@ -30,6 +30,7 @@ vi.mock("@/components/shared/Hint", () => ({
 }));
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useAnswerAsk: () => ({ mutate: answer, isPending: false }),
+	useAnsweredHere: () => [],
 	// The Interrupted card's Resume (`needs.resume`).
 	useResumeInvestigation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
@@ -40,7 +41,12 @@ vi.mock("@/lib/api/hooks/use-settings-orpc", () => ({
 	useHarnesses: () => ({ data: undefined }),
 }));
 let listed: ThreadListModel;
+vi.mock("@/components/shell/ThreadMenu", () => ({
+	ThreadContextMenu: ({ children }: { children?: ReactNode }) => children,
+	ThreadMenu: () => null,
+}));
 vi.mock("@/components/shell/ThreadList", () => ({
+	RowProviders: ({ children }: { children?: ReactNode }) => children,
 	useThreadListModel: () => ({ model: listed, asks: new Map() }),
 }));
 vi.mock("@/hooks/use-operator", () => ({
@@ -119,9 +125,9 @@ const kinds = () =>
 	Array.from(document.querySelectorAll('[data-testid="needs-kind"]')).map(
 		(t) => ({
 			label: t.getAttribute("aria-label"),
-			rows: Array.from(t.querySelectorAll('[data-testid="needs-row"]')).map(
-				(r) => r.getAttribute("data-id"),
-			),
+			rows: Array.from(
+				t.querySelectorAll('[data-testid="thread-row-wrap"]'),
+			).map((r) => r.getAttribute("data-row")),
 		}),
 	);
 
@@ -146,36 +152,50 @@ describe("the Needs you list groups threads by what they need", () => {
 		expect(container.textContent).toBe("Nothing needs you");
 	});
 
-	it("words a row's status and its ask beside the title", async () => {
+	it("draws the sidebar's own row: its mark, title and project line", async () => {
 		const model = threadList([unit(thread("p", "approval"))]);
 		await list(model.needs, new Map([["p", [permission("p")]]]));
 		const row = container.querySelector(
-			'[data-testid="needs-row"]',
+			'[data-testid="thread-row-wrap"]',
 		) as HTMLElement;
+		expect(
+			row.querySelector("[data-fact=status]")?.getAttribute("aria-label"),
+		).toMatch(/^Approval needed/);
 		expect(row.querySelector("[data-fact=title]")?.textContent).toBe(
 			"Thread p",
 		);
-		expect(row.querySelector("[data-status=approval]")?.textContent).toBe(
-			"Approval needed",
-		);
-		expect(row.querySelector("[data-fact=cause]")?.textContent).toBe(
-			"Run kubectl rollout restart",
+		expect(row.querySelector('[data-testid="row-place"]')?.textContent).toBe(
+			"No project",
 		);
 	});
 
-	// 546388e43: the row's one fix is Answer, which opens the ask beside it.
-	it("answers a waiting permission with Approve from the row's Answer", async () => {
+	it("answers a waiting permission with Approve from the row's own card", async () => {
 		const model = threadList([unit(thread("p", "approval"))]);
 		await list(model.needs, new Map([["p", [permission("p")]]]));
-		const fix = container.querySelector(
-			'[data-testid="needs-fix"]',
-		) as HTMLButtonElement;
-		expect(fix.dataset.fix).toBe("answer");
-		await act(async () => fix.click());
-		const approve = Array.from(
-			document.querySelectorAll('[data-testid="needs-ask-card"] button'),
-		).find((b) => b.textContent?.startsWith("Approve")) as HTMLButtonElement;
-		await act(async () => approve.click());
+		const row = container.querySelector(
+			'[data-testid="thread-row"]',
+		) as HTMLElement;
+		await act(async () => {
+			row.dispatchEvent(
+				new KeyboardEvent("keydown", { key: " ", bubbles: true }),
+			);
+		});
+		const approve = () =>
+			document.querySelector<HTMLButtonElement>(
+				'[data-testid="row-ask-card"] [data-testid="row-ask-approve"]',
+			);
+		await vi.waitUntil(
+			async () => {
+				await act(async () => {});
+				return approve() !== null;
+			},
+			{ timeout: 4_000 },
+		);
+		// A press that lands as the card appears is dropped (RowAskPop's ARM_MS).
+		await act(async () => {
+			await new Promise((r) => setTimeout(r, 450));
+		});
+		await act(async () => approve()?.click());
 		expect(answer.mock.calls[0]?.[0]).toEqual({
 			id: "p",
 			askId: "ask-p",
@@ -194,11 +214,13 @@ describe("the Needs you list groups threads by what they need", () => {
 			});
 		await press("y");
 		expect(answer.mock.calls).toEqual([]);
-		await act(async () =>
+		await act(async () => {
 			container
-				.querySelector<HTMLButtonElement>('[data-testid="needs-fix"]')
-				?.click(),
-		);
+				.querySelector('[data-testid="thread-row"]')
+				?.dispatchEvent(
+					new KeyboardEvent("keydown", { key: " ", bubbles: true }),
+				);
+		});
 		await press("y");
 		await press("n");
 		expect(answer.mock.calls.map(([sent]) => sent)).toEqual([
@@ -267,7 +289,7 @@ describe("the Needs you badge (#1247 D25)", () => {
 			vi.advanceTimersByTime(150);
 		});
 		expect(
-			popover()?.querySelectorAll('[data-testid="needs-row"]').length,
+			popover()?.querySelectorAll('[data-testid="thread-row-wrap"]').length,
 		).toBe(2);
 		await act(async () => {
 			badge().dispatchEvent(

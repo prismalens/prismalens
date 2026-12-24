@@ -26,6 +26,7 @@ export function RenameField({
 	return (
 		<form
 			className="px-1 py-0.5"
+			data-row-of={id}
 			onSubmit={(e) => {
 				e.preventDefault();
 				save();

@@ -20,7 +20,8 @@ import { Hint } from "@/components/shared/Hint";
 import { RowProjectIcons } from "@/components/shell/RowLines";
 import { ThreadListView } from "@/components/shell/ThreadListView";
 import { Button } from "@/components/ui/button";
-import { useKeepRowFocus } from "@/hooks/use-keep-row-focus";
+import { useCurrentThread } from "@/hooks/use-current-thread";
+import { useLandOnRow } from "@/hooks/use-focus-keeper";
 import {
 	archivedNow,
 	useListHold,
@@ -124,11 +125,6 @@ export function ThreadList() {
 	useEffect(() => {
 		if (listed) setNeedsCount(model.needsCount);
 	}, [listed, model.needsCount]);
-	// Selected fields only: a thread page's own search (a diff file pick) must not redraw the list.
-	const pathname = useLocation({ select: (l) => l.pathname });
-	const investigation = useLocation({
-		select: (l) => (l.search as { thread?: string }).thread,
-	});
 	const by = useLocation({
 		select: (l) => (l.search as { by?: string }).by,
 	});
@@ -136,15 +132,10 @@ export function ThreadList() {
 		"useSettleUndo says it, by toast or on its Undo line",
 	);
 	const { undo, settle: onSettle, restore } = useSettleUndo(settle.mutate);
-	// The rows' agent marks read the default once here, not one query watch per row (#1101 cat 1.8).
-	const defaultAgent = useAgentChoice().effective?.id;
-	const agentNow = useMemo(() => ({ id: defaultAgent }), [defaultAgent]);
-	const [projectIcons, setProjectIcons] =
-		useState<ReadonlyMap<string, string>>(NO_ICONS);
 	const said = useAnnouncer(units);
 	const listRef = useRef<HTMLDivElement>(null);
 	useRowKeys(listRef, 'a[data-testid="thread-row"]');
-	const land = useKeepRowFocus(listRef);
+	const land = useLandOnRow(listRef);
 	// Nothing in the list moves while the reader is in it (#1247 D25).
 	const held = useListHold(listRef, model);
 	const archived = useSyncExternalStore(
@@ -153,11 +144,7 @@ export function ThreadList() {
 		archivedNow.read,
 	);
 	const navigate = useNavigate();
-	const currentId =
-		investigation ??
-		/^\/threads\/([0-9a-f-]{36})/.exec(pathname)?.[1] ??
-		/\/runs\/([0-9a-f-]{36})/.exec(pathname)?.[1] ??
-		null;
+	const currentId = useCurrentThread();
 
 	if (isLoading) return <ListLoading />;
 	if (feed.isError && units.length === 0)
@@ -214,33 +201,28 @@ export function ThreadList() {
 					}
 				/>
 			)}
-			<DefaultAgent.Provider value={agentNow}>
-				<ProjectIconsFeedPart onIcons={setProjectIcons} />
-				<RowProjectIcons.Provider value={projectIcons}>
-					<ThreadListView
-						model={without(held.model, archived)}
-						{...(by
-							? { filter: (n: ListNode) => n.thread.startedBy?.id === by }
-							: {})}
-						asks={asks}
-						stops={stops}
-						now={now}
-						currentId={currentId}
-						onSettle={onSettle}
-						leaving={(id) =>
-							id === undo?.id || held.moving.get(id) === "settled"
-						}
-						total={
-							(counts?.needs ?? 0) +
-							(counts?.working ?? 0) +
-							(counts?.active ?? 0)
-						}
-						pages={feed.data?.pages.length ?? 0}
-						hasMore={feed.hasNextPage}
-						onMore={more}
-					/>
-				</RowProjectIcons.Provider>
-			</DefaultAgent.Provider>
+			<RowProviders>
+				<ThreadListView
+					model={without(held.model, archived)}
+					{...(by
+						? { filter: (n: ListNode) => n.thread.startedBy?.id === by }
+						: {})}
+					asks={asks}
+					stops={stops}
+					now={now}
+					currentId={currentId}
+					onSettle={onSettle}
+					leaving={(id) => id === undo?.id || held.moving.get(id) === "settled"}
+					total={
+						(counts?.needs ?? 0) +
+						(counts?.working ?? 0) +
+						(counts?.active ?? 0)
+					}
+					pages={feed.data?.pages.length ?? 0}
+					hasMore={feed.hasNextPage}
+					onMore={more}
+				/>
+			</RowProviders>
 			{undo ? (
 				<ListFoot>
 					<div
@@ -314,6 +296,22 @@ const ProjectIconsFeedPart = lazyPart(
 	null,
 	{ afterFirstContent: true },
 );
+
+/** What every list row reads: the default agent and the project logos, each asked for once. */
+export function RowProviders({ children }: { children: ReactNode }) {
+	// One query watch here, not one per row (#1101 cat 1.8).
+	const defaultAgent = useAgentChoice().effective?.id;
+	const agentNow = useMemo(() => ({ id: defaultAgent }), [defaultAgent]);
+	const [icons, setIcons] = useState<ReadonlyMap<string, string>>(NO_ICONS);
+	return (
+		<DefaultAgent.Provider value={agentNow}>
+			<ProjectIconsFeedPart onIcons={setIcons} />
+			<RowProjectIcons.Provider value={icons}>
+				{children}
+			</RowProjectIcons.Provider>
+		</DefaultAgent.Provider>
+	);
+}
 
 /** The starter's title from any loaded row: its own, or what a row it started says. */
 function starterTitle(model: ThreadListModel, id: string): string | null {

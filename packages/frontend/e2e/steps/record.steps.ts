@@ -5,7 +5,8 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { designChat, waitForChat } from "../journeys/design-chat";
 import { Given, Then, When } from "./fixtures";
 
-const chats = new WeakMap<Page, { path: string; key: string }>();
+/** The live thread, and where its page stood before the drop. */
+const chats = new WeakMap<Page, { path: string; key: string; top: number }>();
 async function box(l: Locator) {
 	// boundingBox() does not wait: a report still rendering read as "not laid out".
 	await expect(l).toBeVisible();
@@ -78,13 +79,19 @@ Given(
 			key + " fake-session:live hold on " + key,
 			"running",
 		);
-		chats.set(page, { path, key });
 		await installApiSwitch(page);
+		// Every first read has answered: one that fails puts its own line on the page.
+		const cited = page.waitForResponse((r) =>
+			r.url().includes("/api/references/citations"),
+		);
 		await page.goto(path);
+		await cited;
 		await expect(page.getByTestId("thread-page")).toBeVisible();
 		await expect(page.getByTestId("transcript")).toContainText(
 			"worker/consumer.py",
 		);
+		const top = (await box(page.getByTestId("thread-page"))).y;
+		chats.set(page, { path, key, top });
 		await page.evaluate(() =>
 			(window as unknown as { __api: { down(): void } }).__api.down(),
 		);
@@ -105,8 +112,11 @@ Then(
 				),
 			),
 		).toBeVisible();
-		const top = await box(line);
-		expect(top.y).toBeLessThan(5);
+		// Over the page, just under its header: nothing below it is pushed down.
+		expect(Math.round((await box(line)).y)).toBe(52);
+		expect((await box(page.getByTestId("thread-page"))).y).toBe(
+			chats.get(page)?.top,
+		);
 	},
 );
 

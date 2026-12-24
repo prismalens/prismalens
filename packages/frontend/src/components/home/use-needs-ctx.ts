@@ -18,10 +18,9 @@ import { accountLink } from "@/lib/provider-stop";
 import { stopCause } from "@/lib/stop-causes";
 import type { ListNode } from "@/lib/thread-list";
 import { threadLogin } from "@/lib/thread-login";
-import { threadLink } from "@/lib/thread-rows";
 
 /** The context a card's registered fix actions run with. */
-export function useNeedsCtx(node: ListNode, answer: () => void): NeedsCtx {
+export function useNeedsCtx(node: ListNode): NeedsCtx {
 	const navigate = useNavigate();
 	const retry = useRetryNow(node.id);
 	const resume = useResumeInvestigation();
@@ -62,8 +61,8 @@ export function useNeedsCtx(node: ListNode, answer: () => void): NeedsCtx {
 				login.agentInstance,
 			)?.command ?? null)
 		: signInCommand(agentFacts(login.harness)?.loginHint);
+	const failingPr = t.pr?.tone === "failing" ? t.pr.number : null;
 	return {
-		answer,
 		updateKey: () =>
 			void navigate({
 				to: "/settings",
@@ -81,15 +80,13 @@ export function useNeedsCtx(node: ListNode, answer: () => void): NeedsCtx {
 			void navigate({ to: "/settings", search: { tab: "runs" } }),
 		retryNow: () => retry.mutate(),
 		tell: (text) => tell.mutate(text),
-		checksOn: node.info.checks?.number ?? null,
+		checksOn: node.info.checks?.number ?? failingPr,
 		resume: () => {
 			const turnId = node.info.turnId;
 			if (turnId) resume.mutate({ id: node.id, turnId });
 		},
-		open: () => void navigate(threadLink(t)),
 		facts: {
 			is: {
-				ask: node.info.status === "approval" || node.info.status === "question",
 				key: view?.fix === "needs.updateKey",
 				credit: !!url && view?.fix === "needs.addCredit",
 				cap: !!url && view?.fix === "needs.raiseCap",
@@ -99,11 +96,12 @@ export function useNeedsCtx(node: ListNode, answer: () => void): NeedsCtx {
 					resume.isPending ||
 					tell.isPending ||
 					tell.isSuccess,
+				sent: tell.isPending || tell.isSuccess,
 				disk: cause === "disk_full",
 				signIn: cause === "sign_in" && !!command,
 				interrupted: node.info.status === "interrupted",
 				failed: node.info.status === "failed" && cause === null,
-				checks: cause === "checks",
+				checks: cause === "checks" || failingPr !== null,
 			},
 		},
 	};

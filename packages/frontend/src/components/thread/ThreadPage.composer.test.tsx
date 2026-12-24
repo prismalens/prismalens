@@ -1209,6 +1209,30 @@ describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
 	});
 });
 
+describe("the thread page when reading its thread fails", () => {
+	afterEach(() => Object.assign(invState, { error: null }));
+
+	it("keeps the conversation when a later read can't reach the server", async () => {
+		Object.assign(invState, {
+			error: new Error("Unable to connect to API server"),
+		});
+		await render();
+		expect(q("transcript")).not.toBeNull();
+		expect(container.textContent).not.toContain(
+			"Unable to connect to API server",
+		);
+	});
+
+	it("says the thread is gone once the server answers that it is", async () => {
+		Object.assign(invState, {
+			error: Object.assign(new Error("Not found"), { status: 404 }),
+		});
+		await render();
+		expect(q("transcript")).toBeNull();
+		expect(container.textContent).toContain("No thread here.");
+	});
+});
+
 describe("the thread page's end line on a stop before the agent started", () => {
 	it.each(["repo_failed", "folder_gone"] as const)(
 		"says when a thread stopped by %s stopped",

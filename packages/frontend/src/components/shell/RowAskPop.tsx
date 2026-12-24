@@ -108,7 +108,9 @@ export function RowAskPop({
 				</button>
 				{body}
 			</div>,
-			anchor.current?.closest("[role=dialog]") ?? document.body,
+			// A popover is a dialog too, but its place on screen would hold the sheet inside it.
+			anchor.current?.closest("[role=dialog]:not([data-float])") ??
+				document.body,
 		);
 	return (
 		<RowCard

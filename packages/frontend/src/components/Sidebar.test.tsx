@@ -86,6 +86,11 @@ vi.mock("@/components/shell/ThreadList", () => ({
 	}),
 }));
 
+vi.mock("@/components/shell/NewThreadIn", () => ({
+	NewThreadIn: ({ trigger }: { trigger: React.ReactNode }) =>
+		createElement("div", { "data-testid": "new-in-root" }, trigger),
+}));
+
 vi.mock("@/components/shell/SearchHost", () => ({
 	SearchHost: ({ children }: { children: React.ReactNode }) => children,
 	useOpenSearch: () => openSearch,
@@ -203,6 +208,28 @@ describe("Sidebar (case 2)", () => {
 	);
 });
 
+describe("hiding the sidebar by its own button", () => {
+	it("hands focus to the button that shows it again, and back", async () => {
+		const draw = () => act(async () => root.render(createElement(Sidebar)));
+		const at = () => document.activeElement?.getAttribute("data-testid");
+		const press = (id: string) =>
+			act(async () => {
+				const b = container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+				b?.focus();
+				b?.click();
+			});
+		await draw();
+		await press("sidebar-hide");
+		state.sidebarHidden = true;
+		await draw();
+		expect(at()).toBe("sidebar-show");
+		await press("sidebar-show");
+		state.sidebarHidden = false;
+		await draw();
+		expect(at()).toBe("sidebar-hide");
+	});
+});
+
 describe("Sidebar doors (#1101 navigation)", () => {
 	it("makes the mark the link Home to /new, and has no Events door", async () => {
 		await act(async () => root.render(createElement(Sidebar)));
@@ -245,7 +272,7 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		).toEqual([]);
 	});
 
-	it("draws Search and New thread as icon buttons with no visible text, New thread a link to /new", async () => {
+	it("draws Search and New thread as icon buttons with no visible text, New thread the opener of its project list", async () => {
 		await act(async () => root.render(createElement(Sidebar)));
 		const search = container.querySelector(
 			'[data-testid="nav-search"]',
@@ -254,9 +281,15 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		expect(search.getAttribute("aria-label")).toBe("Search");
 		expect(search.textContent).toBe("");
 		const fresh = container.querySelector('[data-testid="nav-new"]');
-		expect(fresh?.tagName).toBe("A");
+		expect(fresh?.tagName).toBe("BUTTON");
 		expect(fresh?.getAttribute("aria-label")).toBe("New thread");
-		expect(fresh?.getAttribute("to")).toBe("/new");
+		// The rail draws this same button; the phone's strip has its own.
+		expect(
+			Array.from(
+				container.querySelectorAll('[data-testid="new-in-root"] button'),
+				(b) => b.getAttribute("data-testid"),
+			),
+		).toEqual(["nav-new", "strip-new"]);
 		expect(fresh?.textContent).toBe("");
 		await act(async () => search.click());
 		expect(openSearch).toHaveBeenCalledTimes(1);

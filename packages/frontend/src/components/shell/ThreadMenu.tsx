@@ -190,6 +190,8 @@ export function useThreadCtx(
 							variant="secondary"
 							onClick={() => {
 								archivedNow.set(thread.id, false);
+								// Its return is the reader's move too, so a list held still takes it back at once.
+								userMovedThreads([thread.id]);
 								said?.dismiss();
 								void sent.then(
 									() => archive(false).catch(tellSaveError),

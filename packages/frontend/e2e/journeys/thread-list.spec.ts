@@ -117,6 +117,36 @@ async function serveFeed(
 /** A sidebar row's link says its title and nothing else. */
 const rowTitle = (page: Page) => page.getByTestId("thread-row");
 
+const ASKS = {
+	asks: [
+		{
+			ask: {
+				askId: "f7777777-7777-4777-8777-777777777777",
+				threadId: RUN_ID,
+				kind: "permission",
+				requiresHost: false,
+				source: { kind: "agent" },
+				title: "Restart the cache",
+				openedAt: new Date().toISOString(),
+				permission: { toolKind: "execute", options: [] },
+			},
+			ended: false,
+			accessLevel: null,
+		},
+	],
+};
+/** The one open ask, an approval on the row's thread. */
+const serveAsk = (page: Page) =>
+	page.route(
+		(url) => url.pathname === "/api/threads/asks",
+		(route) =>
+			route.fulfill({
+				status: 200,
+				contentType: "application/json",
+				body: JSON.stringify(ASKS),
+			}),
+	);
+
 /** The list renders only once the app has hydrated and read the feed, so keys and clicks land. */
 const hydrated = (page: Page) =>
 	expect(page.getByTestId("thread-list")).toBeVisible();
@@ -131,17 +161,20 @@ test.describe("#1020 — thread list and Home", () => {
 		const projectId = await addProject(page);
 		// The project's page takes the whole window, so New is back on the sidebar's pages.
 		await page.goto("/new");
+		// New thread asks where first (#1101): the projects, then No project and Add project.
+		await page.getByTestId("nav-new").click();
+		const picker = page.getByRole("dialog", { name: "New thread in" });
+		await expect(picker.getByPlaceholder("New thread in…")).toBeFocused();
+		await expect(picker.getByRole("option").last()).toHaveText("Add project");
+		await expect(
+			picker.getByRole("option", { name: "No project" }),
+		).toBeVisible();
+		await page.keyboard.type("no such project");
+		await expect(picker.getByText("No match", { exact: true })).toBeVisible();
+		await page.keyboard.press("Control+a");
+		await page.keyboard.press("Backspace");
+		await page.getByTestId(`new-in-${projectId}`).click();
 		await expect(page.getByTestId("home")).toBeVisible({ timeout: 15_000 });
-		await page.getByTestId("composer-subject").click();
-		// The question names the project; it is a searchable picker (#1101): No project, the projects, then Add project.
-		const picker = page.getByRole("dialog", { name: "Project" });
-		await expect(
-			picker.getByRole("option", { name: /^No project/ }),
-		).toBeVisible();
-		await expect(
-			picker.getByRole("option", { name: "Add project" }),
-		).toBeVisible();
-		await page.getByTestId(`subject-project-${projectId}`).click();
 		await expect(page).toHaveURL(new RegExp(`project=${projectId}`));
 		await page.getByTestId("composer-input").fill("Tidy the retry helper");
 		// Send waits for the project's branch and worktrees, which a repository with many reads slowly.
@@ -152,6 +185,32 @@ test.describe("#1020 — thread list and Home", () => {
 			subject: { kind: "project", repositoryId: projectId },
 			text: "Tidy the retry helper",
 		});
+	});
+
+	test("a2. The narrow sidebar and the phone's strip ask the same, and the open thread's project comes first", async ({
+		page,
+	}) => {
+		const projectId = await addProject(page);
+		await serveFeed(page, () => [
+			threadRow({ repositoryId: projectId, projectName: "acme/shop" }),
+		]);
+		for (const [width, button] of [
+			[1000, "nav-new"],
+			[390, "strip-new"],
+		] as const) {
+			await page.setViewportSize({ width, height: 844 });
+			await page.goto(`/threads/${RUN_ID}`);
+			await expect(page.getByTestId(button)).toHaveAttribute(
+				"aria-haspopup",
+				"dialog",
+				{ timeout: 15_000 },
+			);
+			await page.getByTestId(button).click();
+			const first = page.getByTestId("new-in").getByRole("option").first();
+			await expect(first).toHaveAttribute("data-testid", `new-in-${projectId}`);
+			await page.keyboard.press("Enter");
+			await expect(page).toHaveURL(new RegExp(`/new\\?project=${projectId}`));
+		}
 	});
 
 	test("b. /threads/new leads to Home's box, keeping its subject", async ({
@@ -624,6 +683,7 @@ test.describe("#1020 — thread list and Home", () => {
 					section: "needs",
 				}),
 			]);
+			await serveAsk(page);
 			await page.goto("/new");
 			const waiting = page.getByTestId("strip-waiting");
 			// The count is the most pressing kind's mark and a number; its words are the label.
@@ -632,10 +692,82 @@ test.describe("#1020 — thread list and Home", () => {
 			await expect(waiting).toHaveAttribute("data-asks", "true");
 			await waiting.tap();
 			const needs = page.getByTestId("needs-popover");
-			await expect(needs.getByTestId("needs-row")).toHaveAttribute(
+			await expect(needs.getByTestId("thread-row")).toHaveAttribute(
 				"data-id",
 				RUN_ID,
 			);
+			// Its mark opens the answer as a sheet at the foot of the screen, not inside the list.
+			await needs.getByTestId("row-why").tap();
+			const sheet = page.getByTestId("row-ask-card");
+			await expect(sheet.getByTestId("row-ask-approve")).toBeVisible();
+			// The row's menu code arriving draws the row, and this sheet with it, once more.
+			await expect
+				.poll(async () => {
+					const box = await sheet.boundingBox();
+					return box && Math.round(box.y + box.height);
+				})
+				.toBe(844 - 8);
+			await sheet.getByRole("button", { name: "Close" }).tap();
+			await expect(sheet).toHaveCount(0);
+			await needs.getByTestId("thread-row").tap();
+			await expect(page).toHaveURL(new RegExp(`/threads/${RUN_ID}$`));
+			await expect(needs).toHaveCount(0);
+		});
+
+		test("g5. the card of a row low on the screen shows whole, above the row", async ({
+			page,
+		}) => {
+			await serveFeed(page, () =>
+				Array.from({ length: 9 }, (_, i) =>
+					threadRow({
+						id: `f7777777-7777-4777-8777-77777777770${i}`,
+						title: `Thread ${i}`,
+						status: "failed",
+						section: "needs",
+						state: { status: "failed" },
+						latestText: "The checks failed again after the last push. ".repeat(
+							6,
+						),
+					}),
+				),
+			);
+			// Short enough that the row has less room under it than the card needs.
+			await page.setViewportSize({ width: 390, height: 640 });
+			await page.goto("/new");
+			await expect(page.getByTestId("composer-input")).toBeVisible();
+			await page.getByTestId("strip-menu").tap();
+			const row = page
+				.getByTestId("phone-menu")
+				.getByTestId("thread-row-wrap")
+				.filter({ hasText: "Thread 5" });
+			await row.getByTestId("row-why").tap();
+			const card = page.getByTestId("row-rest-card");
+			await expect(card).toHaveAttribute("data-side", "top");
+			expect(
+				await card.evaluate((el) => el.scrollHeight - el.clientHeight),
+			).toBe(0);
+		});
+
+		test("g4. the menu's count of what needs a look opens that thread and closes the menu", async ({
+			page,
+		}) => {
+			await serveFeed(page, () => [
+				threadRow({
+					status: "failed",
+					section: "needs",
+					state: { status: "failed" },
+					unseen: true,
+				}),
+			]);
+			await page.goto("/new");
+			await expect(page.getByTestId("composer-input")).toBeVisible();
+			await page.getByTestId("strip-menu").tap();
+			const menu = page.getByTestId("phone-menu");
+			const look = menu.getByTestId("needs-bar-look");
+			await expect(look).toHaveAttribute("aria-label", "1 needs a look");
+			await look.tap();
+			await expect(page).toHaveURL(new RegExp(`/threads/${RUN_ID}$`));
+			await expect(menu).toHaveCount(0);
 		});
 
 		test("g3. holding a row opens its menu, and lifting the finger leaves it open on the same page", async ({

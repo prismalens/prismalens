@@ -285,6 +285,257 @@ describe("a row", () => {
 	});
 });
 
+/** A row's mark, its words' strength and its one time. */
+const look = (id: string) => {
+	const link = document.querySelector<HTMLElement>(`a[data-id="${id}"]`);
+	const wrap = link?.closest<HTMLElement>("[data-row]");
+	const tone = ["text-text-1", "text-text-2", "text-text-3"].find((c) =>
+		link?.classList.contains(c),
+	);
+	return {
+		tone: link?.classList.contains("font-medium") ? `${tone} bold` : tone,
+		dim: !!wrap?.querySelector('[data-fact="status"] .grayscale'),
+		time: wrap?.querySelector('[data-testid="row-age"]')?.textContent,
+	};
+};
+const key = (k: string, el: Element | null = document.activeElement) =>
+	act(async () => {
+		el?.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+	});
+
+describe("how a row reads", () => {
+	it("is bold when it needs you, strong when unread, quieter while working and dim, mark too, once read; its time is the wait, the run or the reset", async () => {
+		await draw({
+			model: listOf(
+				row("ask", "approval", 20),
+				row("unread", "done", 9, { unseen: true }),
+				row("run", "working", 3, {
+					status: "running",
+					startedAt: ago(34),
+					section: "working",
+				} as Partial<ThreadRow>),
+				row("read", "done", 180),
+				row("limit", "limited", 4, {
+					limit: { resetsAt: ago(-120) },
+					section: "active",
+				} as unknown as Partial<ThreadRow>),
+			),
+			currentId: null,
+		});
+		expect(look("ask")).toEqual({
+			tone: "text-text-1 bold",
+			dim: false,
+			time: "20m",
+		});
+		expect(look("unread")).toEqual({
+			tone: "text-text-1",
+			dim: false,
+			time: "9m",
+		});
+		expect(look("run")).toEqual({
+			tone: "text-text-2",
+			dim: false,
+			time: "34m",
+		});
+		expect(look("read")).toEqual({
+			tone: "text-text-3",
+			dim: true,
+			time: "3h",
+		});
+		expect(look("limit").time).toBe("in 2h");
+	});
+
+	it("marks a pin, who started it unless an agent did, and its agent, and prints no question", async () => {
+		const model = listOf(
+			row("a", "question", 1, {
+				harness: "codex",
+				latestText: "Which region?",
+				startedBy: { id: "s1", title: "Nightly check", via: "fork" },
+			} as Partial<ThreadRow>),
+			row("b", "done", 2, {
+				pinnedAt: ago(1),
+				startedBy: { id: "a", title: "Thread a", via: "agent" },
+			} as Partial<ThreadRow>),
+		);
+		await draw({ model, asks: asksFor("a") });
+		const marks = (id: string) =>
+			[
+				...(document
+					.querySelector(`[data-row="${id}"]`)
+					?.querySelectorAll(
+						'[aria-label="Pinned"],[data-testid="mark-started-by"],[data-testid="row-badge-agent"]',
+					) ?? []),
+			].map((m) => m.getAttribute("aria-label") ?? m.textContent);
+		expect(marks("a")).toEqual(["Forked from Nightly check", "Codex"]);
+		expect(marks("b")).toEqual(["Pinned"]);
+		expect(document.querySelector('[data-row="a"]')?.textContent).not.toContain(
+			"Which region?",
+		);
+	});
+
+	it("fills the open thread's row, and rings the row whose ask is being answered", async () => {
+		await draw({
+			model: listOf(row("a", "approval", 1), row("b", "done", 2)),
+			asks: asksFor("a"),
+			currentId: "b",
+		});
+		const wrap = (id: string) =>
+			document.querySelector(`[data-row="${id}"]`)?.classList;
+		expect(wrap("b")?.contains("bg-row-selected")).toBe(true);
+		expect(wrap("a")?.contains("ring-accent")).toBe(false);
+		await key(" ", document.querySelector('a[data-id="a"]'));
+		expect(wrap("a")?.contains("ring-accent")).toBe(true);
+		expect(wrap("a")?.contains("bg-row-selected")).toBe(false);
+	});
+
+	it("walks with the arrows, and says so when there is no thread or none the filter keeps", async () => {
+		const model = listOf(row("a", "done", 1), row("b", "done", 2));
+		const { again } = await draw({ model });
+		const at = () => document.activeElement?.getAttribute("data-id");
+		await act(async () =>
+			document.querySelector<HTMLElement>('a[data-id="a"]')?.focus(),
+		);
+		await key("ArrowDown");
+		expect(at()).toBe("b");
+		await key("ArrowUp");
+		expect(at()).toBe("a");
+		await again({ model, filter: () => false });
+		expect(q("threads-empty")?.textContent).toBe("No threads match");
+		await again({ model: listOf() });
+		expect(q("threads-empty")?.textContent).toBe("No threads yet");
+	});
+});
+
+describe("a row's ask card", () => {
+	const wide = (id: string, over: object) =>
+		new Map([
+			[
+				id,
+				[
+					{
+						...permission(id),
+						ask: { ...permission(id).ask, ...over } as unknown as PendingAsk,
+					},
+				],
+			],
+		]);
+	const a = row("a", "approval", 2, { projectName: "acme/shop" });
+
+	it("names the thread, who asks, how many wait and the exact command; the first Y only shows it and the second answers", async () => {
+		const [one] = [
+			...wide("a", {
+				source: { kind: "subagent", title: "Tester" },
+				title: "Restart the pods",
+				permission: { options: [], command: "kubectl rollout restart" },
+				openedAt: ago(4),
+			}).values(),
+		];
+		await draw({
+			model: listOf(a),
+			asks: new Map([["a", [...(one ?? []), permission("a")]]]),
+		});
+		const link = document.querySelector<HTMLElement>('a[data-id="a"]');
+		await act(async () => link?.focus());
+		await key("y");
+		await until(() => expect(q("row-ask-card")).not.toBeNull());
+		expect(answer).not.toHaveBeenCalled();
+		const says = q("row-ask-card")?.textContent;
+		expect(says).toContain("Thread a · acme/shop");
+		expect(says).toContain("Tester asks");
+		expect(q("row-ask-count")?.textContent).toBe("1 of 2");
+		expect(says).toContain("4m");
+		expect(says).toContain("Restart the pods");
+		await key("y", link);
+		expect(answer.mock.calls[0]?.[0]).toMatchObject({
+			id: "a",
+			answer: { decision: "approve" },
+		});
+	});
+
+	it("drops a press that lands as it opens, and takes one after", async () => {
+		await draw({ model: listOf(a), asks: asksFor("a") });
+		await key(" ", document.querySelector('a[data-id="a"]'));
+		const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+		env.IS_REACT_ACT_ENVIRONMENT = false;
+		await vi.waitFor(() => expect(q("row-ask-approve")).not.toBeNull());
+		q("row-ask-approve")?.click();
+		expect(answer).not.toHaveBeenCalled();
+		await new Promise((r) => setTimeout(r, 450));
+		q("row-ask-approve")?.click();
+		expect(answer).toHaveBeenCalledTimes(1);
+		env.IS_REACT_ACT_ENVIRONMENT = true;
+	});
+
+	const question = (multiSelect: boolean) =>
+		wide("a", {
+			// What is ticked is kept by ask, so each test asks its own.
+			askId: `ask-${multiSelect}`,
+			kind: "question",
+			title: "Which region?",
+			questions: [
+				{
+					id: "q1",
+					question: "Which region?",
+					multiSelect,
+					allowOther: true,
+					options: [
+						{ id: "o1", label: "Mumbai" },
+						{ id: "o2", label: "Oregon" },
+					],
+				},
+			],
+		});
+	const asking = listOf(row("a", "question", 2));
+
+	it("takes a question's number key as the answer, or several and Enter where more than one may be picked", async () => {
+		await draw({ model: asking, asks: question(false) });
+		const link = () => document.querySelector('a[data-id="a"]');
+		await key(" ", link());
+		await until(() => expect(q("row-ask-option")).not.toBeNull());
+		await key("2", link());
+		expect(answer.mock.calls[0]?.[0].answer).toEqual({
+			kind: "question",
+			answers: { q1: { options: ["o2"] } },
+		});
+	});
+
+	it("picks several with number keys and sends them with Enter", async () => {
+		await draw({ model: asking, asks: question(true) });
+		const link = () => document.querySelector('a[data-id="a"]');
+		await key(" ", link());
+		await until(() => expect(q("row-ask-option")).not.toBeNull());
+		await key("1", link());
+		await key("2", link());
+		expect(answer).not.toHaveBeenCalled();
+		await key("Enter", link());
+		expect(answer.mock.calls[0]?.[0].answer).toEqual({
+			kind: "question",
+			answers: { q1: { options: ["o1", "o2"] } },
+		});
+	});
+
+	it("offers a field for your own answer", async () => {
+		await draw({ model: asking, asks: question(false) });
+		await key(" ", document.querySelector('a[data-id="a"]'));
+		await until(() => expect(q("row-ask-other")).not.toBeNull());
+		expect(q<HTMLInputElement>("row-ask-other")?.placeholder).toBe(
+			"Or type your own answer",
+		);
+		expect(q<HTMLButtonElement>("row-ask-submit")?.disabled).toBe(true);
+	});
+
+	it("says Ended with nothing to press once its run has ended", async () => {
+		await draw({
+			model: listOf(a),
+			asks: new Map([["a", [{ ...permission("a"), ended: true }]]]),
+		});
+		await key(" ", document.querySelector('a[data-id="a"]'));
+		await until(() => expect(q("row-ask-ended")).not.toBeNull());
+		expect(q("row-ask-ended")?.textContent).toBe("Ended");
+		expect(q("row-ask-approve")).toBeNull();
+	});
+});
+
 describe("search in the list", () => {
 	const model = listOf(
 		row("a", "done", 1, {

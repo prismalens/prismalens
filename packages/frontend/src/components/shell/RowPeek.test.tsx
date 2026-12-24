@@ -123,3 +123,42 @@ describe("Peek, the card a row opens", () => {
 		expect(host.textContent).toContain("Retry the payment");
 	});
 });
+
+describe("the card's fix", () => {
+	const failing = { number: 7, tone: "failing" as const, count: 1 };
+	const fixOf = async (t: ThreadRow, info: ListNode["info"]) => {
+		await draw({ ...node(t), info });
+		return (
+			host.querySelector('[data-testid="peek-status"] i')?.textContent ?? null
+		);
+	};
+
+	it("asks for the PR's checks when the PR fails and the status has no fix of its own", async () => {
+		expect(await fixOf(thread({ pr: failing }), { status: "blocked" })).toBe(
+			"needs.fixChecks",
+		);
+	});
+
+	it("offers nothing when the status has no fix and the PR is fine", async () => {
+		expect(await fixOf(thread({ pr }), { status: "blocked" })).toBeNull();
+	});
+
+	it("keeps the status's own fix before the PR's, and leaves an ask to its own card", async () => {
+		expect(
+			await fixOf(thread({ pr: failing, unseen: true }), {
+				status: "failed",
+			}),
+		).toBe("needs.retry");
+		expect(
+			await fixOf(thread({ pr: failing }), { status: "approval" }),
+		).toBeNull();
+	});
+});
+
+describe("a thread with no title", () => {
+	it.each(["chat", "run"])("reads New thread (%s)", async (kind) => {
+		const t = thread({ title: null } as Partial<ThreadRow>);
+		await draw(node({ ...t, kind } as ThreadRow), true);
+		expect(host.querySelector("p")?.textContent).toBe("New thread");
+	});
+});
