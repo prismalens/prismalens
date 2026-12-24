@@ -158,6 +158,7 @@ describe("a sign-in its vendor keeps to people", () => {
 			const id = threadOf(await startAs(app, { text: "Start by the app" }));
 			const refused = await ended(id);
 			expect(refused.status).toBe("failed");
+			expect(refused.error).toMatch(/^Connected apps can't use Claude Code on /);
 			expect(refused.error).toContain(BARRED);
 			expect(promptsWith("Start by the app")).toEqual([]);
 		} finally {
@@ -175,7 +176,11 @@ describe("a sign-in its vendor keeps to people", () => {
 			const events = await prisma.investigationEvent.findMany({
 				where: { investigationId: id },
 			});
-			expect(events.filter((e) => e.event.includes(BARRED))).toHaveLength(1);
+			const refusals = events.filter((e) => e.event.includes(BARRED));
+			expect(refusals).toHaveLength(1);
+			expect(JSON.parse(refusals[0]?.event ?? "{}").message).toMatch(
+				/^Connected apps can't use Claude Code on /,
+			);
 			expect((await say(id, "By the person")).status).toBe(202);
 			await completed(id);
 			expect(promptsWith("By the person")).toEqual(["By the person"]);
