@@ -75,8 +75,11 @@ function setup(initial: Record<string, FakeRoute>) {
 	};
 	let current = initial;
 	const calls: string[] = [];
+	/** What happens while a request to the host is out. */
+	const hook: { during?: () => void } = {};
 	const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
 		calls.push(String(input));
+		hook.during?.();
 		return fakeHost(current).impl(input, init);
 	}) as typeof fetch;
 	const appended: CanonicalEvent[] = [];
@@ -100,7 +103,11 @@ function setup(initial: Record<string, FakeRoute>) {
 		} as never,
 		fetchImpl,
 	);
-	return { svc, setRoutes: (r: Record<string, FakeRoute>) => (current = r), calls, writes: () => writes };
+	/** Another refresh's write: a new row, so one already loaded stays as it was. */
+	const save = (data: object) => {
+		db.prs[0] = Object.assign({}, db.prs[0], data);
+	};
+	return { svc, setRoutes: (r: Record<string, FakeRoute>) => (current = r), calls, hook, save, writes: () => writes };
 }
 
 afterEach(() => vi.useRealTimers());
@@ -203,7 +210,28 @@ describe("PullRequestsService.list: a host that keeps failing", () => {
 		const read = t.since();
 		later(2);
 		const [kept] = (await t.svc.list(RUN)).pullRequests;
-		expect(kept?.complete).toBe(true);
+		expect(kept).toEqual(fresh);
 		expect(t.since()).toEqual(read);
+	});
+
+	it("the 60 s count from when the failed read began, however long the host took", async () => {
+		const t = await failing(routes());
+		t.hook.during = () => later(80);
+		later(60);
+		await t.svc.list(RUN);
+		expect(t.since()).toEqual({ reads: 1, writes: 0 });
+		t.hook.during = undefined;
+		later(120);
+		await t.svc.list(RUN);
+		expect(t.since()).toEqual({ reads: 2, writes: 0 });
+	});
+
+	it("a failed read answers with what another refresh saved while it waited", async () => {
+		const t = await failing(routes());
+		const saved = { headSha: "b".repeat(40), fetchedAt: new Date("2026-03-01T10:31:30.000Z") };
+		t.hook.during = () => t.save(saved);
+		later(100);
+		const [pr] = (await t.svc.list(RUN)).pullRequests;
+		expect(pr).toMatchObject({ headSha: saved.headSha, fetchedAt: "2026-03-01T10:31:30.000Z" });
 	});
 });

@@ -409,6 +409,7 @@ export class PullRequestsService implements OnModuleInit {
 		const { count } = await this.prisma.pullRequest.deleteMany({
 			where: { id: prId, investigationId },
 		});
+		if (count > 0) this.failedAt.delete(prId);
 		return count > 0;
 	}
 
@@ -611,6 +612,7 @@ export class PullRequestsService implements OnModuleInit {
 			}
 			const before = parseDetail(row.detail);
 			const cache = (safeParseJsonObject(row.etag) ?? {}) as EtagCache;
+			const started = clock.now();
 			try {
 				const { read, req } = await this.read(pr, remote, cache);
 				const detail = await this.withExtras(pr, req, row, read);
@@ -649,14 +651,16 @@ export class PullRequestsService implements OnModuleInit {
 					`Could not read ${pr.host} ${pr.repo}#${pr.number}: ${e instanceof Error ? e.message : String(e)}`,
 				);
 				if (hostDown(e)) failures?.push(row.id);
-				this.failedAt.set(row.id, clock.now());
-				if (before.stale && before.complete === false) {
-					out.push(row);
-					continue;
-				}
+				this.failedAt.set(row.id, started);
 				out.push(
-					await this.withPrRow(row.id, (now) =>
-						this.prisma.pullRequest.update({
+					await this.withPrRow(row.id, async (now) => {
+						if (now.stale && now.complete === false)
+							return (
+								(await this.prisma.pullRequest.findUnique({
+									where: { id: row.id },
+								})) ?? row
+							);
+						return this.prisma.pullRequest.update({
 							where: { id: row.id },
 							data: {
 								detail: JSON.stringify({
@@ -665,8 +669,8 @@ export class PullRequestsService implements OnModuleInit {
 									complete: false,
 								}),
 							},
-						}),
-					),
+						});
+					}),
 				);
 			}
 		}
