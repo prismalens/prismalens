@@ -93,10 +93,10 @@ describe("the state a thread with held messages shows", () => {
 		"question",
 		"approval",
 		"failed",
-		"limit",
+		"limited",
 		"blocked",
 		"interrupted",
-		"running",
+		"working",
 	])("stays %s", (status) => {
 		expect(shownStatus({ settledAt: null, line: held(1) }, status)).toBe(
 			status,
