@@ -1853,6 +1853,8 @@ export const ThreadRunSchema = /* @__PURE__ */ lazySchema(() =>
 		checkout: z.string().optional(),
 		/** Set on a thread an agent started; it never borrows a checkout, whatever it carries (#1024). */
 		byAgent: z.boolean().optional(),
+		/** Set while a thread opened from another's work has not started: the first message's agent reads it. */
+		carry: z.string().optional(),
 	}),
 );
 export type ThreadRun = z.infer<typeof ThreadRunSchema>;
