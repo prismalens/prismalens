@@ -64,7 +64,7 @@ import {
 	ScheduledRunSchema,
 	systemWritten,
 } from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
+import type { Investigation, Prisma } from "@prismalens/database";
 import {
 	type AskResult,
 	classifyFailure,
@@ -238,6 +238,11 @@ export { FollowUpRefused };
 /** The thread's checkout is gone or moved (#1024): retrying never admits it, unlike a held lease. */
 export class CheckoutGone extends FollowUpRefused {}
 
+export type FollowUpBefore = Pick<
+	Investigation,
+	"cutTurnId" | "cutCause" | "error" | "endedNote" | "updatedAt"
+>;
+
 /** How a follow-up treats the session (#1024): compact it first, or start fresh from a summary. */
 export interface FollowUpSession {
 	compact?: { command: string; instructions?: string; only?: boolean };
@@ -260,10 +265,14 @@ export interface FollowUpSession {
 	>;
 	/** With `setAside`: the cut turn whose `turn_set_aside` marker commits with the admission. */
 	setAsideTurn?: string;
-	/** Runs as the last step of the admission's transaction, with the level the turn gets; a throw admits nothing. */
+	/**
+	 * Runs as the last step of the admission's transaction, with the level the turn gets and what
+	 * the admission clears from the row; a throw admits nothing.
+	 */
 	admit?: (
 		tx: Prisma.TransactionClient,
 		level: AccessLevel | undefined,
+		before: FollowUpBefore,
 	) => Promise<void>;
 	/** Deleted worktrees the person chose to make again. */
 	recreate?: NonNullable<InvestigationJobData["resume"]>["recreate"];
@@ -1681,6 +1690,9 @@ export class DispatchService
 				agentSessions: true,
 				endReason: true,
 				endedNote: true,
+				cutTurnId: true,
+				cutCause: true,
+				updatedAt: true,
 			},
 		});
 		if (!row || !isWorkflowTerminal(row.status)) return false;
@@ -1897,7 +1909,7 @@ export class DispatchService
 						},
 					});
 				}
-				await session.admit?.(tx, accessLevel);
+				await session.admit?.(tx, accessLevel, row);
 				await new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue({
 					investigationId: id,
 					payload: JSON.stringify(data),

@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { HttpException, Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/agent-host";
+import { HARNESS_IDS, type HarnessId } from "@prismalens/config/harness";
 import {
 	AccessLevelSchema,
 	InvestigationJobDataSchema,
@@ -18,10 +19,14 @@ import { HarnessService } from "../../core/harness/harness.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
 	DispatchService,
+	type FollowUpBefore,
 	FollowUpRefused,
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import { appOf } from "../../infrastructure/dispatch/message-origin.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
+import {
+	followUpBlockedReason,
+	InvestigationsService,
+} from "../investigations/investigations.service.js";
 import { isSettled } from "../threads/settled.js";
 import { ThreadsService } from "../threads/threads.service.js";
 import {
@@ -84,6 +89,11 @@ class Stopped extends Error {
 	}
 }
 
+/** What a send clears from its thread, kept to put back when no agent takes it. */
+interface Rest extends Omit<FollowUpBefore, "updatedAt"> {
+	settled: { at: string; teardownAt: string | null } | null;
+}
+
 interface Request {
 	app: AppCall;
 	tool: "start" | "send";
@@ -113,7 +123,13 @@ export class OutsideAdmission {
 		const request = requestOf(app, "start", requestId, args);
 		return this.once(request, null, async () => {
 			const threadId = randomUUID();
-			const level = args.level ?? (await this.levelFor(app, args.agent));
+			const agent = HARNESS_IDS.find((id) => id === args.agent);
+			if (args.agent && !agent)
+				throw new Stopped({
+					code: "refused",
+					message: `No agent "${args.agent}". Use one of: ${HARNESS_IDS.join(", ")}.`,
+				});
+			const level = args.level ?? (await this.levelFor(app, agent));
 			const target = { projectId: args.projectId, level };
 			await this.prisma.$transaction((tx) => decide(tx, app, "start", target));
 			const input = StartThreadSchema.safeParse({
@@ -122,7 +138,7 @@ export class OutsideAdmission {
 					: { kind: "none" },
 				attemptId: threadId,
 				text: args.text,
-				...(args.agent ? { harness: args.agent } : {}),
+				...(agent ? { harness: agent } : {}),
 				...(args.model !== undefined ? { model: args.model } : {}),
 				...(args.effort !== undefined ? { effort: args.effort } : {}),
 				accessLevel: level,
@@ -159,9 +175,15 @@ export class OutsideAdmission {
 		const request = requestOf(app, "send", requestId, args);
 		return this.once(request, args.threadId, async () => {
 			const { threadId } = args;
-			await this.prisma.$transaction(async (tx) =>
-				decide(tx, app, "send", await targetOf(tx, threadId)),
-			);
+			await this.prisma.$transaction(async (tx) => {
+				await decide(tx, app, "send", await targetOf(tx, threadId));
+				const row = await tx.investigation.findUniqueOrThrow({
+					where: { id: threadId },
+				});
+				if (isLive(row.status)) throw new Stopped({ code: "busy" });
+				const blocked = followUpBlockedReason(row);
+				if (blocked) throw new Stopped({ code: "refused", message: blocked });
+			});
 			const resumed = await this.dispatch.resumeInvestigation(
 				threadId,
 				{ text: args.text, origin: await this.originOf(app) },
@@ -171,23 +193,26 @@ export class OutsideAdmission {
 				{},
 				undefined,
 				{
-					admit: async (tx, level) => {
+					admit: async (tx, level, before) => {
 						const target = await targetOf(tx, threadId);
-						// The turn runs at `level`; the thread may have been raised since that was read.
-						await admitIn(tx, request, threadId, {
-							...target,
-							level: higher(target.level, level ?? null),
-						});
 						const row = await tx.investigation.findUniqueOrThrow({
 							where: { id: threadId },
 							select: {
 								settledAt: true,
 								lastActivityAt: true,
-								updatedAt: true,
+								teardownAt: true,
 							},
 						});
-						if (!args.reopen && isSettled(row))
-							throw new Stopped({ code: "settled" });
+						const settled = isSettled({ ...row, updatedAt: before.updatedAt });
+						await admitIn(
+							tx,
+							request,
+							threadId,
+							// The turn runs at `level`; the thread may have been raised since that was read.
+							{ ...target, level: higher(target.level, level ?? null) },
+							restOf(before, settled ? row : null),
+						);
+						if (!args.reopen && settled) throw new Stopped({ code: "settled" });
 						// Its settling can still be undone, and would end what now runs.
 						await tx.investigation.update({
 							where: { id: threadId },
@@ -221,9 +246,43 @@ export class OutsideAdmission {
 			if (!clientId || data.resume?.restart?.by === "operator") continue;
 			if (await this.stillIn(clientId, id)) continue;
 			if (!(await this.dispatch.cancelPendingJob(id))) continue;
-			if (!(await this.dispatch.restoreFollowUp(id, OFF_REASON, "stopped")))
-				await this.investigations.cancelPending(id);
+			if (await this.dispatch.restoreFollowUp(id, OFF_REASON, "stopped"))
+				await this.putBack(clientId, id);
+			else await this.investigations.cancelPending(id);
 		}
+	}
+
+	/** What the cancelled message had cleared: the person's Resume of a cut turn, and a settling. */
+	private async putBack(clientId: string, threadId: string): Promise<void> {
+		await this.prisma.$transaction(async (tx) => {
+			const request = await tx.toolClientRequest.findFirst({
+				where: { toolClientId: clientId, targetId: threadId, tool: "send" },
+				orderBy: { createdAt: "desc" },
+				select: { result: true },
+			});
+			if (!request?.result) return;
+			const { settled, ...rest } = JSON.parse(request.result) as Rest;
+			const row = await tx.investigation.findUnique({
+				where: { id: threadId },
+				select: { status: true, settledAt: true },
+			});
+			if (!row || isLive(row.status)) return;
+			// The cancelled message's line is newer than the settling, so the settling counts from now.
+			const again = settled && row.settledAt?.toISOString() === settled.at;
+			await tx.investigation.update({
+				where: { id: threadId },
+				data: {
+					...rest,
+					...(again
+						? {
+								settledAt: date(),
+								teardownAt: settled.teardownAt && new Date(settled.teardownAt),
+							}
+						: {}),
+					updatedAt: date(),
+				},
+			});
+		});
 	}
 
 	/** Finished requests of threads that rest, past their age. A key used again after that is new. */
@@ -329,10 +388,10 @@ export class OutsideAdmission {
 
 	private async levelFor(
 		{ clientId }: AppCall,
-		agent: string | undefined,
+		harness: HarnessId | undefined,
 	): Promise<AccessLevel> {
 		const chosen = await this.harness.resolveSelection(
-			agent ? { harness: agent as never } : {},
+			harness ? { harness } : {},
 			{ personStarted: true },
 		);
 		if (!chosen.runnable)
@@ -349,6 +408,25 @@ export class OutsideAdmission {
 		return rank(accessLevel) < rank(limit) ? accessLevel : limit;
 	}
 }
+
+const isLive = (status: string): boolean =>
+	LIVE_WORKFLOW_STATUSES.some((s) => s === status);
+
+const restOf = (
+	{ cutTurnId, cutCause, error, endedNote }: FollowUpBefore,
+	settled: { settledAt: Date | null; teardownAt: Date | null } | null,
+): Rest => ({
+	cutTurnId,
+	cutCause,
+	error,
+	endedNote,
+	settled: settled?.settledAt
+		? {
+				at: settled.settledAt.toISOString(),
+				teardownAt: settled.teardownAt?.toISOString() ?? null,
+			}
+		: null,
+});
 
 const rank = (level: AccessLevel): number => ACCESS_LEVELS.indexOf(level);
 
@@ -415,6 +493,7 @@ async function admitIn(
 	request: Request,
 	threadId: string,
 	target: ToolClientTarget,
+	rest?: Rest,
 ): Promise<void> {
 	const { app, tool, key, argsHash } = request;
 	const before = await earlier(tx, request);
@@ -432,6 +511,7 @@ async function admitIn(
 			argsHash,
 			targetId: threadId,
 			state: "done",
+			...(rest ? { result: JSON.stringify(rest) } : {}),
 			createdAt: now,
 			finishedAt: now,
 		},

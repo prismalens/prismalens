@@ -901,8 +901,8 @@ async function runFollowUp(
 			harness,
 			runtime,
 			secrets,
-			// A wake is refused even on a person's thread: the vendor's terms ask for a person (#1549).
-			resume.wakeId || data.unattended
+			// A wake or an app is refused even on a person's thread: the terms ask for a person (#1549).
+			resume.wakeId || data.unattended || appOf(data)
 				? "schedule"
 				: resume.restart || said.origin.kind !== "person"
 					? startedByOf(data)
