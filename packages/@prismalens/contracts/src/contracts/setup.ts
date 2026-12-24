@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { z } from "zod";
+import { lazySchema } from "../lazy-schema.js";
 /**
  * Setup route contracts
  *
@@ -17,9 +19,7 @@
  * There is no account and nothing here gates the app. The steps
  * drive `currentStep` and the on-ramp hints in empty states.
  */
-import { oc } from "@orpc/contract";
-import { z } from "zod";
-import { lazySchema } from "../lazy-schema.js";
+import { oc } from "./access.js";
 
 // =============================================================================
 // SCHEMAS

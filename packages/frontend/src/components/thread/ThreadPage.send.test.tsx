@@ -226,6 +226,10 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	}),
 }));
 
+vi.mock("@/hooks/use-operator", () => ({
+	useOperator: () => ({ managesPairing: true }),
+}));
+
 vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
 	useRepository: () => ({ data: null }),
 }));

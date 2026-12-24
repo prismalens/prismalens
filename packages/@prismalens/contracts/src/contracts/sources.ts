@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** Git hosts: their credentials, tokens, repositories and images. */
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
 	ConnectSourceResponseSchema,
@@ -14,6 +12,8 @@ import {
 	ProbeReportSchema,
 	SourceDraftSchema,
 } from "../schemas/index.js";
+/** Git hosts: their credentials, tokens, repositories and images. */
+import { oc } from "./access.js";
 
 export const sourcesContract = {
 	test: oc
@@ -23,6 +23,7 @@ export const sourcesContract = {
 			summary: "Probe a draft's address and credential without saving it",
 			tags: ["sources"],
 		})
+		.meta({ access: "operate" })
 		.input(SourceDraftSchema)
 		.output(ProbeReportSchema),
 
@@ -33,6 +34,10 @@ export const sourcesContract = {
 			summary:
 				"Save a draft: probed first unless saveUntested, and not saved when a required probe fails",
 			tags: ["sources"],
+		})
+		.meta({
+			access: "owner",
+			refusal: "Only the owner can change git host credentials.",
 		})
 		.input(SourceDraftSchema)
 		.output(ConnectSourceResponseSchema),
@@ -87,6 +92,7 @@ export const sourcesContract = {
 				"Turn images from the git host (logos, avatars, social previews) on or off",
 			tags: ["sources"],
 		})
+		.meta({ access: "operate" })
 		.input(HostImagesToggleSchema)
 		.output(HostImagesToggleSchema),
 };

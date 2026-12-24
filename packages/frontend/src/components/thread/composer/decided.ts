@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
+import { isQuietCall } from "@/lib/pl-tools";
 
 /** A call the run's mode answered without a card: approved, or blocked (a mode switch, or nobody there). */
 export interface AutoDecision {
@@ -16,8 +17,8 @@ export interface AutoDecision {
 const DECIDED_READS = new Set(["read", "search"]);
 
 /**
- * The `permission_answer` events no person answered, newest first. Reads and
- * searches are left out, as the transcript leaves them out (#673 w21).
+ * The `permission_answer` events no person answered, newest first. Reads,
+ * searches and housekeeping are left out, as the transcript leaves them out (#673 w21).
  */
 export function decidedForYou(
 	events: readonly CanonicalEvent[],
@@ -34,6 +35,7 @@ export function decidedForYou(
 		};
 		if (e.outcome === "allowed") {
 			if (toolKind && DECIDED_READS.has(toolKind)) continue;
+			if (isQuietCall(base.title)) continue;
 			out.push({ ...base, outcome: "approved", why: "mode" });
 		} else if (e.outcome === "mode_kept" || e.outcome === "unattended")
 			out.push({

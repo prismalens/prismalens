@@ -199,3 +199,83 @@ test("a React act warning's explanation paragraphs and indented stack lines are 
 		],
 	);
 });
+
+/** A console block as Vitest prints it when another file's result lands inside the message `cut` splits. */
+const cutBlock = (before, after, between = []) => [
+	"stderr | src/components/settings/HarnessSettings.turnLimit.test.tsx > saves > sends that one value",
+	"An update to SelectProvider inside a test was not wrapped in act(...).",
+	"",
+	`${before} ✓ src/components/usage/UsageLimitsPanel.test.tsx (8 tests) 229ms`,
+	...between,
+	after,
+	"",
+	"When testing, code that causes React state updates should be wrapped into act(...):",
+	"",
+	" ✓ src/components/settings/HarnessSettings.turnLimit.test.tsx (4 tests) 1166ms",
+];
+
+test("a named warning cut in two by another file's result still passes", () => {
+	const named =
+		"An update to ForwardRef(SelectItem) inside a test was not wrapped in act(";
+	for (const between of [
+		[],
+		["     ✓ shows both limits 512ms", " ✓ ui-budget.test.ts (13 tests) 553ms"],
+	]) {
+		const r = gate("unit", cutBlock(named, "...).", between));
+		assert.equal(r.status, 0, r.stderr);
+	}
+});
+
+test("an unnamed warning cut in two still fails, named in full", () => {
+	const file = "src/components/settings/HarnessSettings.turnLimit.test.tsx";
+	const r = gate(
+		"unit",
+		cutBlock("Each child in a list should", " have a unique key"),
+	);
+	assert.equal(r.status, 1, r.stdout);
+	assert.deepEqual(
+		r.stderr.split(/\r?\n/).filter((l) => l.startsWith("  ")),
+		[`  console: ${file}: Each child in a list should have a unique key`],
+	);
+});
+
+test("a message cut at its last character hides nothing after it", () => {
+	const block = cutBlock(
+		"An update to A inside a test was not wrapped in act(...).",
+		"",
+	);
+	block.splice(-1, 0, "A brand new warning", "");
+	assert.deepEqual(
+		findWarnings(block.join("\n")).map((w) => [
+			w.message.split(": ")[1],
+			w.line,
+		]),
+		[
+			[
+				"An update to SelectProvider inside a test was not wrapped in act(...).",
+				2,
+			],
+			["An update to A inside a test was not wrapped in act(...).", 4],
+			["A brand new warning", 9],
+		],
+	);
+});
+
+test("a block's own first line cut in two still names its file", () => {
+	const r = findWarnings(
+		[
+			"stderr | src/a.te ✓ src/b.test.ts (1 test) 5ms",
+			"st.tsx > renders",
+			"A brand new warning",
+			"",
+			" ✓ src/a.test.tsx (1 test) 5ms",
+		].join("\n"),
+	);
+	assert.deepEqual(r, [
+		{
+			kind: "console",
+			message: "src/a.test.tsx: A brand new warning",
+			line: 3,
+		},
+	]);
+});

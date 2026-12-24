@@ -1526,7 +1526,7 @@ export function Composer({
 	// The warning the person chose to run past: another agent's, or a changed one, asks again.
 	const accepted = useRef<string | null>(null);
 	const submit = async (now: boolean, acceptRating = false) => {
-		if (rating?.broken && !acceptRating) return;
+		if (rating?.broken && (rating.fixed || !acceptRating)) return;
 		if (sendable && waits) {
 			if (sendNeeds?.failed) return;
 			return setQueued({
@@ -2265,7 +2265,7 @@ export function Composer({
 				{rating && (
 					<div className="flex flex-wrap items-center gap-1.5 px-3 text-meta text-text-2">
 						<span role="status">{rating.text}</span>
-						{rating.broken && (
+						{rating.broken && !rating.fixed && (
 							<Button
 								type="button"
 								variant="text"

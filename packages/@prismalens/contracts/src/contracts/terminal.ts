@@ -7,7 +7,6 @@
  * takes the ticket once.
  */
 
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
 	TerminalAvailabilitySchema,
@@ -15,6 +14,12 @@ import {
 	TerminalKeyInputSchema,
 	TerminalTicketSchema,
 } from "../schemas/terminal.js";
+import { oc } from "./access.js";
+
+const OWNER = {
+	access: "owner",
+	refusal: "The terminal opens only on the host.",
+} as const;
 
 export const terminalContract = {
 	/** POST /terminal/availability: whether this client may open a terminal, and why not. */
@@ -25,6 +30,7 @@ export const terminalContract = {
 			summary: "Whether this client can open a terminal on the host",
 			tags: ["terminal"],
 		})
+		.meta({ access: "view" })
 		.input(TerminalKeyInputSchema)
 		.output(TerminalAvailabilitySchema),
 
@@ -36,6 +42,7 @@ export const terminalContract = {
 			summary: "A single-use ticket to open one terminal",
 			tags: ["terminal"],
 		})
+		.meta(OWNER)
 		.input(TerminalKeyInputSchema)
 		.output(TerminalTicketSchema),
 
@@ -48,6 +55,7 @@ export const terminalContract = {
 				"Exchange an unused operator link for this device's terminal key",
 			tags: ["terminal"],
 		})
+		.meta(OWNER)
 		.input(TerminalClaimKeyInputSchema)
 		.output(z.object({ key: z.string() })),
 };
