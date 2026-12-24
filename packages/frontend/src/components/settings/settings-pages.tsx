@@ -112,6 +112,9 @@ export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 	telemetry: page(() =>
 		import("./TelemetrySettings").then((m) => () => <m.TelemetrySettings />),
 	),
+	previews: page(() =>
+		import("./PreviewsSettings").then((m) => () => <m.PreviewsSettings />),
+	),
 	about: page(() =>
 		import("./AboutSettings").then((m) => () => <m.AboutSettings />),
 	),

@@ -12,6 +12,8 @@ import {
 	AccessLevelSchema,
 	type Artifact,
 	type AskWhy,
+	isWorkflowLive,
+	plTool,
 	RunUsageSchema,
 	type RunWorkspace,
 	RunWorkspaceSchema,
@@ -39,9 +41,11 @@ import {
 } from "@prismalens/integrations/harness";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
+import { PreviewsService } from "../../core/previews/previews.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { attachmentsDir } from "../investigations/attachments.service.js";
+import { workspaceBranches } from "../investigations/remote-heads.js";
 import { Citations } from "../references/citations.js";
 import { setAgentTitle } from "../threads/thread-titles.js";
 import { bearerOf, RunTokens } from "./run-tokens.js";
@@ -130,6 +134,9 @@ interface RunState {
 	recording: boolean;
 	/** What this run lists and may execute (#848). */
 	view: RunView;
+	/** What the lease gave it, a preview turned off since included; `view` is read from this. */
+	leased: readonly HarnessTool[];
+	search: boolean;
 	/** Set for a follow-up turn, whose wall clock starts anew; the first turn's runs from the row's `startedAt`. */
 	turnStartedAt?: Date;
 	/** A schedule's turn limit; a person's thread has none (#1334). */
@@ -240,6 +247,7 @@ export class GatewayService {
 		private readonly prisma: PrismaService,
 		@Optional() private readonly http?: HttpAdapterHost,
 		@Optional() private readonly moduleRef?: ModuleRef,
+		@Optional() private readonly previews?: PreviewsService,
 	) {
 		this.tools = gatewayTools(this.data);
 	}
@@ -348,6 +356,17 @@ export class GatewayService {
 		const browser =
 			scope.attended === true && (await this.data.browser.enabled());
 		const supportsPr = await this.watches()?.supportsPr?.(runId, repos);
+		const leased = await this.withoutOffPreviews(
+			servedTo(this.tools, { ...scope, tree: tree.member }).filter(
+				(t) =>
+					(supportsPr || t.name !== "pl_pr_create") &&
+					(!!repos?.length || t.name !== "pl_turn_revert") &&
+					(browser || !BROWSER_TOOLS.has(t.name)) &&
+					// "Never" also stops messaging between threads, though pl_thread_send is a record tool.
+					!(tree.actsOff && TREE_TOOLS.has(t.name)),
+			),
+		);
+		const search = this.toolSearch(harness);
 		const token = this.tokens.mint(runId);
 		const state: RunState = {
 			turnSignal,
@@ -361,17 +380,9 @@ export class GatewayService {
 			artifacts: [],
 			published: new Set(),
 			recording: true,
-			view: runView(
-				servedTo(this.tools, { ...scope, tree: tree.member }).filter(
-					(t) =>
-						(supportsPr || t.name !== "pl_pr_create") &&
-						(!!repos?.length || t.name !== "pl_turn_revert") &&
-						(browser || !BROWSER_TOOLS.has(t.name)) &&
-						// "Never" also stops messaging between threads, though pl_thread_send is a record tool.
-						!(tree.actsOff && TREE_TOOLS.has(t.name)),
-				),
-				{ search: this.toolSearch(harness) },
-			),
+			view: runView(leased, { search }),
+			leased,
+			search,
 			turnStartedAt,
 			...(turnLimitMs ? { turnLimitMs } : {}),
 		};
@@ -426,6 +437,17 @@ export class GatewayService {
 							state.waiters.add(done);
 						}),
 		};
+	}
+
+	/** `tools` without those of a preview that is off, or whose switch can't be read. */
+	private async withoutOffPreviews(
+		tools: readonly HarnessTool[],
+	): Promise<readonly HarnessTool[]> {
+		const off = new Set<string>();
+		for (const id of new Set(tools.map((t) => plTool(t.name)?.preview)))
+			if (id && !(await this.previews?.isOn(id))) off.add(id);
+		if (!off.size) return tools;
+		return tools.filter((t) => !off.has(plTool(t.name)?.preview ?? ""));
 	}
 
 	/** Whether the run is linked to another thread, and whether its act tools are off (they then cost no tokens). */
@@ -485,6 +507,11 @@ export class GatewayService {
 			state.connected = true;
 			for (const done of state.waiters) done(true);
 		}
+		// A preview turned off mid-turn leaves the next list, search and call.
+		if (state?.leased.some((t) => plTool(t.name)?.preview))
+			state.view = runView(await this.withoutOffPreviews(state.leased), {
+				search: state.search,
+			});
 		return this.handler.fetch(request, {
 			authInfo: { token: token as string, clientId: runId, scopes: [] },
 		});
@@ -787,6 +814,7 @@ export class GatewayService {
 		if (!row) return null;
 		const usage = parseWith(RunUsageSchema, row.usage);
 		const ws = parseWith(RunWorkspaceSchema, row.workspace);
+		const branches = await workspaceBranches(ws);
 		const live = this.runs.get(runId);
 		const clockStart = live?.turnStartedAt ?? row.startedAt;
 		const limitMs = live?.turnLimitMs;
@@ -808,10 +836,10 @@ export class GatewayService {
 						)
 					: null,
 			accessLevel: row.accessLevel,
-			repos: (ws?.repos ?? []).map((r) => ({
+			repos: (ws?.repos ?? []).map((r, i) => ({
 				name: r.name,
 				subPath: r.subPath,
-				branch: r.branch,
+				branch: branches[i] ?? null,
 				commit: r.head,
 			})),
 		};

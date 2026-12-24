@@ -30,11 +30,13 @@ export interface SettingRowProps {
 	onReset?: () => void;
 	/** Read-only here: the reason, shown in place of Reset. */
 	locked?: string;
+	/** On a phone the control stays beside the label: for a small one, such as a switch, over a long description. */
+	besideOnPhone?: boolean;
 }
 
 /**
  * One setting: a Row whose meta says what it does or what it is set to, the
- * control on the right; on a phone a wide control drops under the label.
+ * control on the right; on a phone a wide control drops under the label unless `besideOnPhone`.
  */
 export function SettingRow({
 	label,
@@ -48,6 +50,7 @@ export function SettingRow({
 	changed,
 	onReset,
 	locked,
+	besideOnPhone = false,
 }: SettingRowProps) {
 	const reset = changed && onReset && !locked && (
 		<Button
@@ -122,7 +125,8 @@ export function SettingRow({
 				)
 			}
 			below={below}
-			stackOnPhone
+			stackOnPhone={!besideOnPhone}
+			topOnPhone={besideOnPhone}
 			wholeMeta={wholeDescription}
 			className={className}
 			testId={testId}

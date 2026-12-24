@@ -3,7 +3,8 @@
 
 import { entryPoint } from "./entry-point.ts";
 import { installOwner } from "./install-owner.ts";
+import { preview } from "./preview.ts";
 import { provider } from "./provider.ts";
 
 /** Every kind this host declares; the generator also finds them by scanning this folder. */
-export const kinds = [entryPoint, installOwner, provider] as const;
+export const kinds = [entryPoint, installOwner, preview, provider] as const;
