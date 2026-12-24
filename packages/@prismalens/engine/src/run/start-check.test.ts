@@ -243,3 +243,17 @@ describe("checkStart refuses", () => {
 		await gone(pidOf(t.entries()));
 	}, 20_000);
 });
+
+describe("checkStart's folder", () => {
+	it.each([
+		["a pass", {}, null],
+		["a lifted level", { FAKE_OPENCODE_GLOBAL: JSON.stringify({ policies: [ALLOW_BASH] }) }, "lifted"],
+		["a failure", { FAKE_OPENCODE_STATUS: "500" }, "failed"],
+	])("is removed after %s", async (_case, env, reason) => {
+		const t = setup(env as Record<string, string>);
+		expect((await checkStart(t.check, t.run))?.reason ?? null).toBe(reason);
+		const serve = t.entries().find((e) => e.at === "serve") as Entry;
+		expect(within(t.dir, serve.cwd as string)).toBe(true);
+		expect(existsSync(t.dir)).toBe(false);
+	});
+});
