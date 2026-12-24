@@ -8,7 +8,6 @@ import {
 	rowLine,
 	rowState,
 	sectionsOf,
-	severityColor,
 	threadLink,
 } from "./thread-rows";
 
@@ -82,11 +81,6 @@ describe("thread rows (#1020)", () => {
 			to: "/threads/$id",
 			params: { id: "t1" },
 		});
-	});
-
-	it("tones by severity, quiet when unknown", () => {
-		expect(severityColor("critical")).toBe("var(--danger)");
-		expect(severityColor("nope")).toBe("var(--text-3)");
 	});
 
 	it("announces moves into Needs you or Settled, never a first sighting", () => {

@@ -7,7 +7,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	type CanonicalEvent,
@@ -19,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import { restoreFiles, rewindFiles, storeOps, undoRewindFiles } from "../investigations/worktree-scopes.js";
+import { rewindFiles, snapshotTurn, storeOps, undoRewindFiles } from "../investigations/worktree-scopes.js";
 import { snapshotStores, storeGit } from "../investigations/worktree-snapshots.js";
 import { ToolAsksService } from "../investigations/tool-asks.service.js";
 import { RewindService } from "./rewind.service.js";
@@ -41,7 +41,6 @@ vi.mock("../investigations/worktree-scopes.js", async (importOriginal) => {
 		...m,
 		rewindFiles: vi.fn(m.rewindFiles),
 		undoRewindFiles: vi.fn(m.undoRewindFiles),
-		restoreFiles: vi.fn(m.restoreFiles),
 	};
 });
 const actual = await vi.importActual<typeof import("../investigations/worktree-scopes.js")>(
@@ -571,7 +570,7 @@ describe("RewindService (#1193)", () => {
 		expect(await interruptedOf(id)).toEqual(["undo"]);
 	});
 
-	it("an Undo whose record fails after its files went back sets them back through Restore's writer, keeps the thread rewound, and leaves nothing for Restore", async () => {
+	it("an Undo whose record fails after its files went back sets them back, keeps the thread rewound, and leaves nothing for Restore", async () => {
 		const { id, cwd } = await fixture();
 		const r = doneOf(await rewindAt(id, await seqOf(id, MESSAGE_2)));
 		await idle(id, "the edited message's turn to end");
@@ -592,6 +591,50 @@ describe("RewindService (#1193)", () => {
 		expect(read(cwd, "src/app.txt")).toBe(APP_TURN_1);
 		expect(doneOf(await rewinds().undo(id, r.rewindId, true)).restored).toEqual([{ repo: "repo", path: "src/app.txt" }]);
 		expect(read(cwd, "src/app.txt")).toBe(APP_TURN_2);
+	});
+
+	it("an Undo whose record fails deletes the agent's file it re-created, and a second Undo brings it back", async () => {
+		const { id, cwd } = await fixture();
+		const row = await (await pl.prisma()).investigation.findUniqueOrThrow({
+			where: { id },
+			select: { workspace: true },
+		});
+		const ws = RunWorkspaceSchema.parse(JSON.parse(row.workspace as string)) as RunWorkspace;
+		const seq = await seqOf(id, MESSAGE_2);
+		// One more turn of the edited message's, right after its last, that made a file.
+		const gitDir = (await snapshotStores()).find((s) => s.runId === id)?.gitDir as string;
+		const turns = await storeGit(gitDir, ["for-each-ref", "--format=%(refname)", "refs/pl/turn"]);
+		const next = 1 + Math.max(...turns.trim().split("\n").map((l) => Number(l.split("/")[3])));
+		const signal = new AbortController().signal;
+		await snapshotTurn(ws, id, "start", next, signal);
+		writeFileSync(join(cwd, "made.txt"), "made by the agent\n");
+		await snapshotTurn(ws, id, "end", next, signal);
+		const p = await rewinds().preview(id, seq, true);
+		const r = doneOf(
+			await rewinds().rewind(
+				{ id, seq, text: "Set the retries to 5", expect: expectOf(p), include: [{ repo: "repo", path: "made.txt" }] },
+				{ kind: "you" },
+				true,
+			),
+		);
+		expect(existsSync(join(cwd, "made.txt"))).toBe(false);
+		await idle(id, "the edited message's turn to end");
+		const failTx = failNextFromRewind(await pl.prisma(), "$transaction", new Error("database is locked"));
+		let undone = "";
+		vi.mocked(undoRewindFiles).mockImplementationOnce(async (...a) => {
+			const done = await actual.undoRewindFiles(...a);
+			undone = read(cwd, "made.txt");
+			failTx();
+			return done;
+		});
+
+		await expect(rewinds().undo(id, r.rewindId, true)).rejects.toThrow("database is locked");
+
+		expect(undone).toBe("made by the agent\n");
+		expect([existsSync(join(cwd, "made.txt")), read(cwd, "src/app.txt")]).toEqual([false, APP_TURN_1]);
+		expect(await interruptedOf(id)).toEqual([]);
+		expect(await rewinds().undo(id, r.rewindId, true)).toMatchObject({ state: "done" });
+		expect(read(cwd, "made.txt")).toBe("made by the agent\n");
 	});
 
 	it("an Undo whose read of the edited message fails after its files went back sets them back and leaves nothing for Restore", async () => {
@@ -621,7 +664,7 @@ describe("RewindService (#1193)", () => {
 			failTx();
 			return done;
 		});
-		vi.mocked(restoreFiles).mockRejectedValueOnce(new Error("disk full"));
+		vi.mocked(undoRewindFiles).mockRejectedValueOnce(new Error("disk full"));
 
 		const u = await rewinds().undo(id, r.rewindId, true);
 

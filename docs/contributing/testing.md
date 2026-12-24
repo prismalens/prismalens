@@ -36,7 +36,7 @@ A test that passes only on a retry is quarantined, not retried. Tag it `@quarant
 ```gherkin
   # Quarantined: #891 - the inbox's new-alert-row journey passes on its first attempt
   @quarantine #891
-  Scenario: A new alert's row appears without a reload
+  Scenario: A new thread's row appears without a reload
 ```
 
 It then runs in the non-blocking `chromium-quarantine` and `journeys-quarantine` projects, and the issue closes only when the tag comes off. On the default branch a failing one opens or updates the `Quarantined e2e tests failing` issue.

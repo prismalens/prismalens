@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { runMigrations } from "./runner.js";
 import { completePendingRestore, stagedRestore, stageRestore } from "./restore.js";
 
 const disk = vi.hoisted(() => ({ folderSyncFails: false }));
@@ -98,4 +99,24 @@ it("restores when no database is left to replace", async () => {
 	expect(await completePendingRestore(live)).toBe(true);
 	expect(readdirSync(dir).sort()).toEqual(["backup.db", "prismalens.db"]);
 	expect(writer(live)).toBe("old");
+});
+
+it("applies no migration when the folder holding its backup can't be synced", async () => {
+	const migrationsDir = join(dir, "migrations");
+	const migration = (name: string, sql: string) => {
+		mkdirSync(join(migrationsDir, name), { recursive: true });
+		writeFileSync(join(migrationsDir, name, "migration.sql"), sql);
+	};
+	const migrate = () => runMigrations({ databaseFile: live, migrationsDir, log: () => {} });
+	migration("20260101000000_first", "CREATE TABLE first (id TEXT);");
+	await migrate();
+	migration("20260102000000_second", "CREATE TABLE second (id TEXT);");
+	// Windows has no folder sync to fail.
+	vi.stubGlobal("process", Object.create(process, { platform: { value: "linux" } }));
+	disk.folderSyncFails = true;
+	await expect(migrate()).rejects.toThrow("EIO: folder sync");
+	const db = new Database(live, { readonly: true });
+	const tables = db.prepare("SELECT name FROM sqlite_master WHERE name IN ('first', 'second')").pluck().all();
+	db.close();
+	expect(tables).toEqual(["first"]);
 });

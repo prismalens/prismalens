@@ -42,16 +42,16 @@ Do **not** include real secrets, tokens, or private content in your report.
 in the workspace (`~/.prismalens` by default). Every browser, this machine's included, gets in only
 through a one-time pairing link; there is no account.
 
-For each investigation PrismaLens checks the service's repository out at its
-last commit into a throwaway directory (a git worktree of a local folder, a
-clone of a URL's mirror) and starts the coding agent the user installed, over
-the Agent Client Protocol (ACP), with that snapshot as its working directory.
-A run an alert or a schedule starts gets only an allowlisted environment; a
+A thread on a project works in its own git worktree, or in the user's checkout
+when they choose. PrismaLens starts the coding agent the user installed there,
+over the Agent Client Protocol (ACP).
+A run a schedule starts gets only an allowlisted environment; a
 thread a person starts inherits the user's environment minus PrismaLens's own
 secrets, or the allowlist when the strict environment setting is on. The run's permission level (Ask always,
 Auto-accept edits, Auto or Full access) picks the agent's own mode and
-decides which of its permission requests wait for the user; a run an alert
-starts runs at Auto and refuses anything the agent asks. The agent's own mode is
+decides which of its permission requests wait for the user; a scheduled run
+runs at its schedule's level (Auto unless set) and, unless the schedule says to
+wait, refuses what the agent asks and was not allowed always. The agent's own mode is
 the limit: PrismaLens adds no sandbox, and the agent runs as the user who
 started `pl up`.
 
@@ -74,14 +74,14 @@ Reports in these areas are especially valuable:
   is published on a tailnet with `--tailscale-serve`.
 - **Permission levels and asks** — a run that gets more than its level: a
   permission request answered without the user when the level says it waits,
-  an alert-started run that lets through something it should refuse, or an
+  a scheduled run that lets through something it should refuse, or an
   approval that lands on a different request from the one shown. What the
   agent's own mode allows, and the agent's own sandbox, belong to the agent.
-- **The agent's environment** — an alert's or a schedule's run receiving an
+- **The agent's environment** — a schedule's run receiving an
   environment variable outside its allowlist, any run receiving PrismaLens's
-  own secrets, or reading files outside its snapshot through
+  own secrets, or reading files outside its working folder through
   PrismaLens.
-- **Workspace data at rest** — secrets, integration credentials or report
+- **Workspace data at rest** — secrets, integration credentials or thread
   contents stored in the workspace in a form they should not be, and secrets
-  that reach logs, reports or the UI.
+  that reach logs or the UI.
 - **Path traversal** in any file read or write PrismaLens performs.

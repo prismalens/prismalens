@@ -173,7 +173,7 @@ const orpcLogger = new Logger({ context: "oRPC" });
 		// its own Vite server) is unaffected.
 		...staticModule(),
 
-		// Feature modules (incident-centric architecture)
+		// Feature modules
 		SchedulesModule, // Scheduled tasks (#979)
 		WakesModule, // Wakes and the session lifecycle (#1024)
 		RepositoriesModule, // Repository management

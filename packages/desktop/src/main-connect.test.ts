@@ -452,7 +452,6 @@ async function clickNotification(crashed: boolean, beforeClick: (delivery: { ans
 		id: THREAD_ID,
 		status: "completed",
 		summary: "done",
-		kind: "report",
 	});
 	delivery.answer = {
 		notice: { eventId: EVENT_ID, threadId: THREAD_ID, kind: "finished", channel: "native", interrupt: true, sound: false, count: 1 },
@@ -507,7 +506,7 @@ it("an event during a one-poll /api/thread-records outage shows one notification
 	const emitted = (kind: string) => h.emitted.filter((e) => e.kind === kind);
 	await vi.waitFor(() => expect(resets).toEqual([true]));
 	down = true;
-	records.push({ id: THREAD_ID, status: "completed", summary: "done", kind: "report" });
+	records.push({ id: THREAD_ID, status: "completed", summary: "done" });
 	await vi.advanceTimersByTimeAsync(15_000);
 	expect({ resets, notifications: emitted("notification").length }).toEqual({ resets: [true], notifications: 0 });
 	down = false;

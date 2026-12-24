@@ -45,7 +45,7 @@ export const SCHEDULE_TEMPLATES: ScheduleTemplate[] = [
 			name: "Daily digest",
 			subject,
 			brief:
-				"Summarize what changed since yesterday: incidents, alerts, deploys and open pull requests. Lead with anything that needs me.",
+				"Summarize what changed since yesterday: commits, deploys and open pull requests. Lead with anything that needs me.",
 			when: { preset: "weekdays", time: "09:00", days: [1, 2, 3, 4, 5] },
 		}),
 	},

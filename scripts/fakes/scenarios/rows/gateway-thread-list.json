@@ -1,7 +1,7 @@
 {
 	"row": "gateway-thread-list",
 	"kind": "happy",
-	"title": "Lists the incident's other threads through PrismaLens's thread tool, listed or found by search",
+	"title": "Lists the thread's other threads through PrismaLens's thread tool, listed or found by search",
 	"run": {},
 	"expect": "gateway",
 	"gateway": {

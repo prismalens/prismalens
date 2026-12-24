@@ -423,17 +423,7 @@ export const appGallery: GallerySection[] = [
 		render: () => (
 			<Stage id="app-marks" caption="Every state of the list marks">
 				<div className="flex flex-col gap-2">
-					{(
-						[
-							"agentReady",
-							"severity",
-							"firing",
-							"alert",
-							"code",
-							"reach",
-							"repeats",
-						] as const
-					).map((id) => (
+					{(["agentReady", "code", "reach", "repeats"] as const).map((id) => (
 						<MarkRow key={id} id={id} />
 					))}
 				</div>

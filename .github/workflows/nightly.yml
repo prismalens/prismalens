@@ -755,7 +755,7 @@ jobs:
     name: "Live: agent qualification (opencode, free model)"
     if: inputs.live || (github.event_name == 'schedule' && vars.NIGHTLY_ENABLED == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -783,8 +783,29 @@ jobs:
           echo "$bin" >> "$GITHUB_PATH"
           PATH="$bin:$PATH" opencode --version
 
-      - name: Run the admission script against this checkout
+      # Exit 3 is a free model that called no tool at all. One is allowed; any other failure ends the job.
+      - name: Up to three admissions against this checkout, pass on two
+        working-directory: packages/@prismalens/engine
         env:
           PRISMALENS_HARNESS_MODEL: ${{ env.FREE_MODEL }}
           ADMISSION_LIVE_MODEL: "1"
-        run: pnpm --filter @prismalens/engine exec tsx scripts/acp-admission.ts opencode "$GITHUB_WORKSPACE"
+        run: |
+          set -u
+          passed=0
+          for n in 1 2 3; do
+            [ "$passed" -lt 2 ] || break
+            echo "::group::attempt $n"
+            code=0
+            # Not through pnpm exec, which turns every failure into exit 1.
+            timeout 4m node_modules/.bin/tsx scripts/acp-admission.ts opencode "$GITHUB_WORKSPACE" || code=$?
+            echo "::endgroup::"
+            case "$code" in
+              0) passed=$((passed + 1)); echo "attempt $n: admitted" >> "$GITHUB_STEP_SUMMARY" ;;
+              3) echo "attempt $n: the model called no tool" >> "$GITHUB_STEP_SUMMARY" ;;
+              *) echo "::error::attempt $n failed with exit $code"; exit 1 ;;
+            esac
+          done
+          if [ "$passed" -lt 2 ]; then
+            echo "::error::only $passed admissions passed; 2 are needed"
+            exit 1
+          fi

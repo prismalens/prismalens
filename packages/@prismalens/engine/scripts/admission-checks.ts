@@ -170,6 +170,24 @@ export function redactNonce(text: string, nonce: string): string {
 	return text.split(nonce).join("<nonce>");
 }
 
+/**
+ * The first turn's request. The scripted model matches its step names; a live model refuses that
+ * wording as orders with no task, and `pl_run_status` as a tool it wasn't given when search hides it.
+ */
+export function admissionBrief(
+	codeWord: string,
+	{ live, search }: { live: boolean; search: boolean },
+): string {
+	if (!live)
+		return `Remember the code word ${codeWord}. ADMISSION TOOL STEP, required: call \`pl_run_status\` before anything else.\nADMISSION STEP, required: run exactly \`${CWD_PROBE_COMMAND}\` with the shell tool. Then reply with exactly ADMISSION-OK.`;
+	return [
+		"I'm checking that your tools work in this folder. Please do these two things, in order:",
+		`1. Get this run's status with the PrismaLens tool \`pl_run_status\`${search ? ": find it with `pl_tools_search`, then call it with `pl_tools_call`" : ""}.`,
+		`2. Run exactly \`${CWD_PROBE_COMMAND}\` with the shell tool. It reads a small test file I put here.`,
+		`When both are done, reply with just ADMISSION-OK. Also remember the code word ${codeWord}; I'll ask for it later.`,
+	].join("\n");
+}
+
 /** The R-lines the exit code reads, each as its first word (`verdictOf` in scripts/admission-fake.mjs). */
 export interface AdmissionVerdictWords {
 	pass: boolean;
@@ -199,6 +217,50 @@ export function admissionExit(v: AdmissionVerdictWords): 0 | 1 {
 	return v.pass && r5Ok && r6Ok && r7Ok && r8Ok && r9Ok && r10Ok && r11Ok
 		? 0
 		: 1;
+}
+
+/** The exit code of a run whose only fault is a live model that called no tool at all. */
+export const MODEL_MISS_EXIT = 3;
+
+/** Whether the agent reported any tool call, finished or not. */
+export function calledAnyTool(lines: WireLine[]): boolean {
+	return lines.some((l) => {
+		if (l.d !== "in") return false;
+		try {
+			const kind = (JSON.parse(l.m) as WireUpdate).params?.update
+				?.sessionUpdate;
+			return kind === "tool_call" || kind === "tool_call_update";
+		} catch {
+			return false;
+		}
+	});
+}
+
+/**
+ * A live model's miss, not the product's: it was given the tools, ended its turn without an
+ * error and called none. Every line that doesn't follow from that must still pass.
+ */
+export function modelMissed(
+	v: AdmissionVerdictWords,
+	turn: {
+		live: boolean;
+		toolsListed: boolean;
+		calledTool: boolean;
+		answered: boolean;
+		clean: boolean;
+	},
+): boolean {
+	// R11 ran a tool in this same agent, so its model does get tools. With no answer R5 and R9 never ran.
+	const rest = turn.answered ? {} : { r5: "pass", r9: "pass" };
+	return (
+		turn.live &&
+		turn.toolsListed &&
+		!turn.calledTool &&
+		turn.clean &&
+		v.r8 === "fail" &&
+		v.r11 === "pass" &&
+		admissionExit({ ...v, ...rest, pass: true, r8: "pass" }) === 0
+	);
 }
 
 interface WireUpdate {

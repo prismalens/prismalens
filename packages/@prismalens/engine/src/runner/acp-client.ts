@@ -790,6 +790,7 @@ export type PromptPart =
 			size?: number;
 	  };
 
+const NOT_A_REQUEST = -1;
 const STOPPED_SETUP = "cancelled while the session was being set up";
 
 export class AcpSession {
@@ -1045,7 +1046,7 @@ export class AcpSession {
 				);
 			});
 		const roots = this.takesDirectories && config.roots;
-		const meta = await config.sessionMeta;
+		const meta = await this.duringSetup(config.sessionMeta);
 		const params = {
 			...(roots
 				? { cwd: roots.cwd, additionalDirectories: roots.additional }
@@ -1744,6 +1745,18 @@ export class AcpSession {
 				},
 			});
 			this.send({ jsonrpc: "2.0", id, method, params });
+		});
+	}
+
+	/** `work`, given up as a setup request is: when Stop, a close or the agent's exit rejects what is pending. */
+	private duringSetup<T>(work: T | Promise<T>): Promise<T> {
+		if (this.stopped) return Promise.reject(new OpenStopped(STOPPED_SETUP));
+		return new Promise<T>((resolve, reject) => {
+			// No request has this id, so the agent answers none under it.
+			this.pending.set(NOT_A_REQUEST, { resolve: () => {}, reject });
+			Promise.resolve(work)
+				.then(resolve, reject)
+				.finally(() => this.pending.delete(NOT_A_REQUEST));
 		});
 	}
 

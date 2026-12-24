@@ -16,6 +16,7 @@ import { dirname, join, resolve } from "node:path";
 import {
 	askSupervisor,
 	endTaskByName,
+	loadLaunchdAgent,
 	missingProgram,
 	readWindowsUnit,
 	reinstallCommand,
@@ -161,7 +162,18 @@ export async function runAction(
 		return !failed;
 	}
 	for (const step of steps(kind, action, unitPath, uid)) {
-		const result = exec(step.argv);
+		let result = { ok: false, out: "" };
+		const run = (argv: string[]) => {
+			result = exec(argv);
+			return result.ok;
+		};
+		if (step.argv[1] === "bootstrap")
+			await loadLaunchdAgent(uid, unitPath, {
+				run,
+				sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+				now: Date.now,
+			});
+		else run(step.argv);
 		if (!result.ok && !step.optional) {
 			consola.error(
 				`\`${step.argv.join(" ")}\` failed${result.out ? `: ${result.out}` : ""}`,

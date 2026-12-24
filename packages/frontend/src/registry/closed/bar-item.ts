@@ -45,8 +45,6 @@ export const barItems = defineClosed(
 		"3.2",
 		"3.3",
 		"3.5",
-		"3.6",
-		"3.7",
 		"4.1",
 		"4.2",
 		"4.3",
@@ -290,16 +288,6 @@ export const barItems = defineClosed(
 			mark: "checked",
 			text: "The tab title carries the needs-you count.",
 		},
-		"3.6": {
-			category: "3",
-			mark: "checked",
-			text: "An event list has Unread / All and Mark all read.",
-		},
-		"3.7": {
-			category: "3",
-			mark: "checked",
-			text: "It covers chat threads and incidents alike.",
-		},
 		"4.1": {
 			category: "4",
 			mark: "checked",
@@ -313,7 +301,7 @@ export const barItems = defineClosed(
 		"4.3": {
 			category: "4",
 			mark: "checked",
-			text: "In the app:\n   - a toast for another thread's event (at most two, click opens the event);\n   - an event list;\n   - the tab-title count.",
+			text: "In the app:\n   - a toast for another thread's event (at most two, click opens the event);\n   - the tab-title count.",
 		},
 		"4.4": {
 			category: "4",
@@ -944,7 +932,7 @@ export const barItems = defineClosed(
 		"19.1": {
 			category: "19",
 			mark: "checked",
-			text: "One overlay for threads, incidents, projects, schedules and actions, with type tabs and recents when empty.",
+			text: "One overlay for threads, projects, schedules and actions, with type tabs and recents when empty.",
 		},
 		"19.2": {
 			category: "19",
