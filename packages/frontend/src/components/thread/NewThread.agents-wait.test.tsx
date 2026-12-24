@@ -31,10 +31,10 @@ const claude = {
 let agents: "loading" | "loaded" | "unread" = "loading";
 
 vi.mock("./CarryLine", () => ({ CarryLine: () => null }));
+vi.mock("@/components/agent/AgentControl", () => ({
+	AgentControl: () => null,
+}));
 vi.mock("@/components/agent/AgentPicker", () => ({
-	ModelChip: () => <span data-testid="model-chip" />,
-	EffortChip: () => <span data-testid="effort-chip" />,
-	ModeChip: () => <span data-testid="access-chip" />,
 	effortLevels: () => [],
 	useAgentChoice: () => ({
 		harnesses: agents === "loaded" ? [claude] : [],
