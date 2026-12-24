@@ -3,10 +3,10 @@
 
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { findOnPath, programOnPath } from "./path-lookup.js";
-import { detectAgent } from "./process.js";
+import { detectAgent, spawnAgent } from "./process.js";
 import { AGENT_REGISTRY, type AgentId } from "./registry/index.js";
 import { spawnProgram } from "./spawn-program.js";
 
@@ -85,6 +85,31 @@ describe("agents are looked up on PATH only", () => {
 
 	it("still runs a command given as a full path, a person's own setting", async () => {
 		expect(await run(join(here, WIN ? `${NAME}.cmd` : NAME), here, process.env.PATH ?? "")).toBe("DECOY");
+	});
+
+	it.runIf(WIN)("finds and starts an agent npm installed, which has a .cmd on PATH and no .exe", async () => {
+		const bin = join(root, "npm");
+		const pkg = join(bin, "node_modules", NAME);
+		mkdirSync(pkg, { recursive: true });
+		writeFileSync(join(pkg, "cli.js"), 'console.log(`AGENT ${process.argv.slice(2).join("|")}`);\n');
+		// The files npm writes for a global package's program.
+		writeFileSync(join(bin, NAME), `#!/bin/sh\nexec node "$basedir/node_modules/${NAME}/cli.js" "$@"\n`);
+		writeFileSync(
+			join(bin, `${NAME}.cmd`),
+			`@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\${NAME}\\cli.js" %*\r\n`,
+		);
+		const PATH = `${bin}${delimiter}${dirname(process.execPath)}`;
+		const found = detectAgent(AGENT, { pathEnv: PATH }, ROW);
+		expect(found?.command.toLowerCase()).toBe(join(bin, `${NAME}.cmd`).toLowerCase());
+		const { Path: _, ...env } = process.env;
+		const child = spawnAgent({ command: found?.command ?? "", args: ["--acp", "a b"], cwd: here, env: { ...env, PATH } as Record<string, string> });
+		let out = "";
+		child.stdout.on("data", (c: Buffer) => (out += c.toString()));
+		const code = await new Promise((resolve, reject) => {
+			child.once("error", reject);
+			child.once("close", resolve);
+		});
+		expect({ out: out.trim(), code }).toEqual({ out: "AGENT --acp|a b", code: 0 });
 	});
 
 	it.runIf(WIN)("gives a program Node can start itself, past a .cmd of the same name earlier on PATH", () => {
