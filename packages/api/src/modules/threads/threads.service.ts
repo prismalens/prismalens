@@ -67,6 +67,7 @@ import { AttachmentsService } from "../investigations/attachments.service.js";
 import { workspaceCommits } from "../investigations/branch-commits.js";
 import { workspaceGitState } from "../investigations/git-state.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
+import { workspaceBranches } from "../investigations/remote-heads.js";
 import { threadSubject } from "../investigations/run-scope.js";
 import { ReferencesService } from "../references/references.service.js";
 import { ProjectSettingsService } from "../repositories/project-settings.service.js";
@@ -196,18 +197,6 @@ export function prSearch(search: string): Prisma.InvestigationWhereInput[] {
 }
 
 /** A thread list row; agent text such as the title is shown as plain text only. */
-/** The first repo's branch in a stored workspace; null when it names none or will not parse. */
-export function branchOf(workspace: string | null | undefined): string | null {
-	if (!workspace) return null;
-	try {
-		const ws = JSON.parse(workspace) as { repos?: { branch?: unknown }[] };
-		const b = ws.repos?.find((r) => typeof r.branch === "string")?.branch;
-		return typeof b === "string" && b ? b : null;
-	} catch {
-		return null;
-	}
-}
-
 export function threadView(row: Investigation): InvestigationView {
 	return {
 		id: row.id,
@@ -807,15 +796,33 @@ export class ThreadsService {
 		);
 		const prs = await this.pullRequests.rowGlyphs(pageIds);
 		const limits = await this.limits(pageIds);
-		// Settled rows are read as they were; only live ones pay for a git look.
+		const workspaces = new Map(
+			page
+				.flatMap((u) => u.threads)
+				.map((t) => [
+					t.id,
+					RunWorkspaceSchema.safeParse(safeParseJsonObject(t.row.workspace))
+						.data ?? null,
+				]),
+		);
+		const branches = new Map(
+			await Promise.all(
+				[...workspaces].map(
+					async ([id, ws]) =>
+						[
+							id,
+							(await workspaceBranches(ws)).find((b) => b !== null) ?? null,
+						] as const,
+				),
+			),
+		);
+		// Only live rows pay for a git process; a settled one shows its branch alone.
 		const looked = await Promise.all(
 			page
 				.flatMap((u) => u.threads)
 				.filter((t) => t.section !== "settled" && !t.row.archivedAt)
 				.map(async (t) => {
-					const ws =
-						RunWorkspaceSchema.safeParse(safeParseJsonObject(t.row.workspace))
-							.data ?? null;
+					const ws = workspaces.get(t.id) ?? null;
 					const [git, commits] = await Promise.all([
 						workspaceGitState(ws),
 						workspaceCommits(ws),
@@ -854,7 +861,7 @@ export class ThreadsService {
 							waitingAsk: asks.get(t.id) ?? null,
 							hasDraft: drafts.has(`thread:${t.id}`),
 							...(prs.has(t.id) ? { pr: prs.get(t.id) } : {}),
-							branch: branchOf(t.row.workspace),
+							branch: branches.get(t.id) ?? null,
 							git: gits.get(t.id) ?? null,
 							commits: commitCounts.get(t.id) ?? null,
 							limit: limits.get(t.id) ?? null,

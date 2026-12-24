@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 /**
  * What the remote holds for a thread's branch, without a fetch (#1101 bar 15.1): the PR
  * poll's head read, or `git ls-remote` for a pushed branch with no watch. Kept per worktree.
  */
 import { isAbsolute, join } from "node:path";
-import { PR_WATCH_EVERY_MS } from "@prismalens/contracts";
+import { PR_WATCH_EVERY_MS, type RunWorkspace } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
 import { gitEnv } from "../../core/harness/git-env.js";
 import {
@@ -73,6 +73,41 @@ export async function gitDirOf(dir: string): Promise<string | null> {
 export async function branchOfDir(gitDir: string): Promise<string | null> {
 	const head = await readFile(join(gitDir, "HEAD"), "utf8").catch(() => "");
 	return /^ref:\s*refs\/heads\/(.+?)\s*$/.exec(head)?.[1] ?? null;
+}
+
+/** The branch a stopped rebase is moving: git detaches HEAD and keeps the name here. */
+async function rebasedBranch(gitDir: string): Promise<string | null> {
+	for (const op of ["rebase-merge", "rebase-apply"]) {
+		const name = await readFile(join(gitDir, op, "head-name"), "utf8").catch(
+			() => "",
+		);
+		const branch = /^refs\/heads\/(.+?)\s*$/.exec(name)?.[1];
+		if (branch) return branch;
+	}
+	return null;
+}
+
+/**
+ * The branch each repo's folder is on now, null on none; the one recorded at the start only when
+ * the folder is gone or is no checkout. It reads git's files, so a list may ask for every row.
+ */
+export function workspaceBranches(
+	ws: RunWorkspace | null,
+): Promise<(string | null)[]> {
+	const recorded = ws?.layout === "folder" || ws?.layout === "unmapped";
+	return Promise.all(
+		(ws?.repos ?? []).map(async (repo) => {
+			const gitDir = recorded ? null : await gitDirOf(repo.dir);
+			const readable =
+				!!gitDir &&
+				(await access(join(gitDir, "HEAD")).then(
+					() => true,
+					() => false,
+				));
+			if (!readable) return repo.branch ?? null;
+			return (await branchOfDir(gitDir)) ?? (await rebasedBranch(gitDir));
+		}),
+	);
 }
 
 const probe = async (cwd: string, args: string[]) =>

@@ -87,4 +87,66 @@ describe("workspaceCommits", () => {
 		expect(await read(ws("no-such-branch"))).toBeNull();
 		expect(await read(null)).toBeNull();
 	});
+
+	/** origin/main gains a commit and a merge commit, fetched; local main stays behind. */
+	const moveOrigin = () => {
+		commit(source, "d");
+		git(source, "switch", "-q", "-c", "side");
+		commit(source, "e");
+		git(source, "switch", "-q", "main");
+		git(source, "merge", "-q", "--no-ff", "--no-edit", "side");
+		git(clone, "fetch", "-q");
+	};
+
+	it("counts 1 for a branch cut from origin/main when a stale local main has no upstream", async () => {
+		moveOrigin();
+		git(clone, "branch", "--unset-upstream", "main");
+		git(clone, "switch", "-q", "--no-track", "-c", "own", "origin/main");
+		commit(clone, "f");
+		expect(() => git(clone, "rev-parse", "--verify", "-q", "main@{upstream}")).toThrow();
+		expect(git(clone, "rev-list", "--count", "--no-merges", "main..HEAD")).toBe("3");
+		expect(await read(ws("main"))).toBe(1);
+	});
+
+	/** Local main gets two commits origin/main does not have. */
+	const aheadOnMain = () => {
+		git(clone, "switch", "-q", "main");
+		commit(clone, "u1");
+		commit(clone, "u2");
+		expect(git(clone, "rev-list", "--count", "main@{upstream}..main")).toBe("2");
+	};
+
+	it("counts 1 for a branch cut from a local main that has 2 unpushed commits", async () => {
+		aheadOnMain();
+		git(clone, "switch", "-q", "-c", "own");
+		commit(clone, "f");
+		expect(await read(ws("main"))).toBe(1);
+	});
+
+	it("counts 1 for a detached HEAD cut from a local main that has 2 unpushed commits", async () => {
+		aheadOnMain();
+		git(clone, "switch", "-q", "--detach", "main");
+		commit(clone, "f");
+		expect(git(clone, "rev-parse", "--abbrev-ref", "HEAD")).toBe("HEAD");
+		expect(await read(ws("main"))).toBe(1);
+	});
+
+	it("counts the branch's own 2 commits over the local base when there is no remote", async () => {
+		git(clone, "remote", "remove", "origin");
+		expect(git(clone, "for-each-ref", "refs/remotes")).toBe("");
+		expect(await read(ws("main"))).toBe(2);
+	});
+
+	it("counts 2 for a thread on main itself with 2 commits not yet on origin/main", async () => {
+		aheadOnMain();
+		expect(git(clone, "rev-parse", "--abbrev-ref", "HEAD")).toBe("main");
+		expect(await read(ws("main"))).toBe(2);
+	});
+
+	it("leaves every ref where it was after reading the count", async () => {
+		moveOrigin();
+		const before = git(clone, "for-each-ref");
+		expect(await read(ws("main"))).toBe(2);
+		expect(git(clone, "for-each-ref")).toBe(before);
+	});
 });
