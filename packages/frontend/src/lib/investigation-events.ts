@@ -1745,7 +1745,10 @@ export function deriveTranscript(
 						key,
 						tone: "stale",
 						text: messageEndLine(event.message, event.ts, event.failure),
-						...(isStopMessage(event.message) ? {} : { error: event.message }),
+						// Without PrismaLens's own notice, which the bar above the box says.
+						...(isStopMessage(event.message)
+							? {}
+							: { error: event.message.split(` ${NOT_RESUMED}`)[0] }),
 					});
 					break;
 				}
