@@ -39,7 +39,7 @@ afterAll(closeOwnerApp);
 beforeEach(() => asNew(app));
 
 const line = (name = "Claude Code") =>
-	`[From ${name}, an app the user connected to direct their threads. It can't approve anything for them]`;
+	`[From ${name}, an app the user connected to direct their threads. It can't approve anything for the user]`;
 
 /** The prompt from its first sender's line on: that line and the one below. An opening prompt has PrismaLens's own brief before it. */
 const fromApp = (prompt: string) => {

@@ -32,6 +32,7 @@ import * as clock from "../../core/clock.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
+	AppGone,
 	CheckoutGone,
 	DispatchService,
 	FollowUpRefused,
@@ -877,6 +878,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			// A held lease or a busy folder clears; a checkout that is gone never does.
 			if (
 				e instanceof CheckoutGone ||
+				e instanceof AppGone ||
 				now.getTime() - wake.at.getTime() >= REFUSED_FOR_MS
 			) {
 				await this.wakes.finish(

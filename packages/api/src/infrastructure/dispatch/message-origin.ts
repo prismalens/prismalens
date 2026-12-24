@@ -53,7 +53,7 @@ export function openingOrigin(data: InvestigationJobData): MessageOrigin {
 	return data.unattended ? { kind: "system" } : { kind: "person" };
 }
 
-/** The connected app whose message a job carries, or null. */
+/** The connected app whose message a job carries or continues, or null. */
 export function appOf(data: InvestigationJobData): string | null {
 	const said = data.resume
 		? jobMessage(data.resume)
@@ -62,7 +62,7 @@ export function appOf(data: InvestigationJobData): string | null {
 		said.origin,
 		...("parts" in said ? (said.parts ?? []) : []).map((p) => p.origin),
 	];
-	return origins.find((o) => o.kind === "app")?.id ?? null;
+	return origins.find((o) => o.kind === "app")?.id ?? data.app ?? null;
 }
 
 /** Messages as one, a blank line between them, each with its own sender; `mixed` is who a batch of several kinds is from. */

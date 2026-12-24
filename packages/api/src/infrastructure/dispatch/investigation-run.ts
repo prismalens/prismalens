@@ -29,6 +29,7 @@ import {
 	type HarnessId,
 	harnessTermsGate,
 	type ModelSource,
+	type RunStarter,
 	reopens,
 	resolveAccess,
 	resolveHarnessModel,
@@ -389,11 +390,12 @@ async function runJobInternal(
 			runtime,
 			secrets,
 			// A sign-in only a person may drive refuses an app's message too.
-			data.unattended ||
-				appOf(data) ||
-				(data.thread?.byAgent && data.startedBy !== "person")
-				? "schedule"
-				: startedByOf(data),
+			appOf(data)
+				? "app"
+				: data.unattended ||
+						(data.thread?.byAgent && data.startedBy !== "person")
+					? "schedule"
+					: startedByOf(data),
 		);
 		// Off the run's path: a slow or failing title never delays it (#1101).
 		const firstText = data.chat?.text;
@@ -903,11 +905,13 @@ async function runFollowUp(
 			runtime,
 			secrets,
 			// A wake or an app is refused even on a person's thread: the terms ask for a person (#1549).
-			resume.wakeId || data.unattended || appOf(data)
-				? "schedule"
-				: resume.restart || said.origin.kind !== "person"
-					? startedByOf(data)
-					: "person",
+			appOf(data)
+				? "app"
+				: resume.wakeId || data.unattended
+					? "schedule"
+					: resume.restart || said.origin.kind !== "person"
+						? startedByOf(data)
+						: "person",
 		);
 		if (!runtime.launch && !harnessLaunch(row, launchProbeOfRuntime(runtime)))
 			throw new Error(`${row.label} is no longer installed.`);
@@ -1599,7 +1603,7 @@ function refuseByTerms(
 	harness: HarnessId,
 	runtime: AgentRuntime,
 	secrets: Pick<RunInvestigationOptions, "env">,
-	startedBy: StartedBy,
+	startedBy: RunStarter,
 ): void {
 	const gate = harnessTermsGate(
 		harness,

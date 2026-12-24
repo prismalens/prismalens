@@ -8,8 +8,8 @@ import type {
 	TermsRuns,
 } from "../descriptor.ts";
 
-/** Who started a run: a person, or PrismaLens for a schedule. */
-export type RunStarter = "person" | "schedule";
+/** Who started a run: a person, PrismaLens for a schedule, or an app the person connected. */
+export type RunStarter = "person" | "schedule" | "app";
 
 const STRICTNESS: Record<TermsRuns, number> = {
 	allowed: 0,
@@ -100,7 +100,7 @@ export function termsGate(
 	const lead =
 		runs === "never"
 			? `PrismaLens doesn't run ${agent.name} on ${method.label}`
-			: `Scheduled runs can't use ${agent.name} on ${method.label}`;
+			: `${startedBy === "app" ? "Connected apps" : "Scheduled runs"} can't use ${agent.name} on ${method.label}`;
 	const yourself = runs === "never" ? "" : " Start it yourself, or";
 	return {
 		refuse: `${lead}: ${said}${which}${switchTo(agent, method, startedBy, yourself, env)}`,
