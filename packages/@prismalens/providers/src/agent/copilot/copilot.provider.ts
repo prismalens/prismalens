@@ -93,6 +93,5 @@ export const copilot = defineAgent({
 			"GitHub Copilot's Agent, Plan and Autopilot modes are not permission levels.",
 		loginHint: "`copilot login`, or `COPILOT_GITHUB_TOKEN` in env",
 		signInArgs: ["login"],
-		loginEnvKeys: ["COPILOT_HOME"],
 	},
 });

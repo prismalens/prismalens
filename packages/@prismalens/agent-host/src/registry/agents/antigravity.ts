@@ -43,6 +43,7 @@ export const antigravity = {
 	modeMechanism: "acp",
 	modelVia: "acp",
 	configDir: { envKey: "GEMINI_HOME", shownDefault: "~/.gemini" },
+	loginEnvKeys: ["GEMINI_HOME"],
 	facts: probed({
 		loadSession: true,
 		images: true,

@@ -198,6 +198,5 @@ export const opencode = defineAgent({
 		providerAuth: { args: ["auth", "list"], keyless: ["opencode"] },
 		// A fresh home starts free: OpenCode's own default is a paid model (findings-2 #7).
 		preferModelSuffix: "-free",
-		loginEnvKeys: ["XDG_DATA_HOME", "OPENCODE_DB"],
 	},
 });
