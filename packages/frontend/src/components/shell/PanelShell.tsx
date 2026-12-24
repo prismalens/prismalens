@@ -139,6 +139,9 @@ function useMount(host: HTMLElement | null, el: HTMLElement | null) {
 
 const DEFAULT_RIGHT_PX = LAYOUT.panelDefault;
 const MIN_RIGHT_PX = LAYOUT.panelMin;
+// The 1 px divider is taken out of both panels after their shares are set; without it here the
+// page can open half a pixel under its floor, where the transcript's marks hide.
+const MIN_PAGE_PX = LAYOUT.laneFloor + 1;
 const WIDTH = PANEL_WIDTH_KEY;
 /**
  * The width the person last dragged the panel to, on every device. Without one, the panel
@@ -349,11 +352,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
 					onLayoutChanged={keepWidth}
 					className="h-full"
 				>
-					<Panel
-						id="main"
-						minSize={`${LAYOUT.laneFloor}px`}
-						className="relative"
-					>
+					<Panel id="main" minSize={`${MIN_PAGE_PX}px`} className="relative">
 						<Group
 							orientation="vertical"
 							defaultLayout={v.defaultLayout}
