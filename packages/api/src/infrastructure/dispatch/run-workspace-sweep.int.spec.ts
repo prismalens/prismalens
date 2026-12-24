@@ -550,11 +550,15 @@ describe("sweepRunWorkspaces (#743)", () => {
 			expect(runIdOf(top)).toBe("run-scratch");
 		});
 
-		it("stays through the sweep when its only file is named like one PrismaLens writes", async () => {
-			const top = scratch("run-scratch-named");
-			writeFileSync(join(top, "report.workspace.json"), "[]");
-			expect(await sweepRunWorkspaces({ hasRun: async () => true })).toBe(0);
-			expect(readFileSync(join(top, "report.workspace.json"), "utf8")).toBe("[]");
+		it.each([
+			["a settle", () => releaseSettledWorkspace("run-scratch-named")],
+			["the sweep", () => sweepRunWorkspaces({ hasRun: async () => true })],
+		])("stays through %s when its only file reads like one PrismaLens writes", async (_what, clean) => {
+			const file = join(scratch("run-scratch-named"), "report.workspace.json");
+			const body = JSON.stringify({ id: "report", method: "clone", createdAt: "2026-01-01T00:00:00.000Z" });
+			writeFileSync(file, body);
+			await clean();
+			expect(readFileSync(file, "utf8")).toBe(body);
 		});
 
 		it("is listed when it cannot be read, and Remove says it failed", async () => {

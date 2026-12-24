@@ -508,16 +508,23 @@ function checkoutsIn(dir: string, depth = 0): string[] {
 	});
 }
 
-/** Something in a thread's folder that deleting the folder must not take: any file but PrismaLens's own. */
-function holdsWork(dir: string, depth = 0): boolean {
+/**
+ * Something in a thread's folder that deleting the folder must not take: any file but PrismaLens's
+ * own. It writes no sidecar in a scratch folder, so none there is its own.
+ */
+function holdsWork(
+	dir: string,
+	depth = 0,
+	scratch = scratchRunOf(dir) !== null,
+): boolean {
 	if (depth > NESTED_MAX) return true;
 	return readdirSync(dir, { withFileTypes: true }).some((entry) => {
 		const child = join(dir, entry.name);
 		if (mustStay(child)) return true;
-		if (!entry.isDirectory()) return !isOwnSidecar(child);
+		if (!entry.isDirectory()) return scratch || !isOwnSidecar(child);
 		if (depth === 0 && entry.name === dirname(HANDOFF_TRANSCRIPT_PATH))
 			return !isOwnHandoff(child);
-		return holdsWork(child, depth + 1);
+		return holdsWork(child, depth + 1, scratch);
 	});
 }
 
