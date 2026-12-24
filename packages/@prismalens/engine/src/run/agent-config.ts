@@ -17,7 +17,7 @@ import {
 	resolve,
 	sep,
 } from "node:path";
-import { AGENT_REGISTRY } from "@prismalens/agent-host";
+import { AGENT_REGISTRY, type OutsideEntry } from "@prismalens/agent-host";
 import {
 	type ConfigLayout,
 	HARNESS_REGISTRY,
@@ -330,7 +330,7 @@ export function foundMcpNames(
 				...allOnDisk(agent, env, repoRoot, fs)
 					.filter((i) => i.kind === "mcp" && i.state !== "failed")
 					.map((i) => i.name),
-				...inlineMcpNames(agent, env),
+				...Object.keys(inlineMcp(agent, env)),
 			].filter((n) => !except.includes(n)),
 		),
 	];
@@ -338,19 +338,68 @@ export function foundMcpNames(
 
 /**
  * MCP servers defined only in the launch env's inline config: the JSON env var the agent's check
- * isolation merges into, under the key its config files keep servers in. Unparseable names none.
+ * isolation merges into, under the key its config files keep servers in. Unparseable holds none.
  */
-function inlineMcpNames(agent: string, env: Env): string[] {
+function inlineMcp(agent: string, env: Env): Record<string, unknown> {
 	const name = AGENT_REGISTRY[agent as HarnessId]?.probeIsolation?.config?.key;
 	const key = layoutOf(agent)?.mcp[0]?.key;
 	const raw = name ? env[name] : undefined;
-	if (!raw || !key) return [];
+	if (!raw || !key) return {};
 	try {
 		const servers = (JSON.parse(raw) as Record<string, unknown>)?.[key];
-		return isRecord(servers) ? Object.keys(servers) : [];
+		return isRecord(servers) ? servers : {};
 	} catch {
-		return [];
+		return {};
 	}
+}
+
+const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
+
+/** Host, port and path of a web address, with this computer's own names as one; null when it is none. */
+function placeOf(address: string): string | null {
+	if (!URL.canParse(address)) return null;
+	const { protocol, hostname, port, pathname } = new URL(address);
+	if (protocol !== "http:" && protocol !== "https:") return null;
+	const host = LOOPBACK.includes(hostname) ? "localhost" : hostname;
+	return JSON.stringify([
+		host,
+		port || (protocol === "https:" ? "443" : "80"),
+		pathname.replace(/\/+$/, ""),
+	]);
+}
+
+/**
+ * The servers in the agent's own and the project's config whose address is one of `addresses`, by
+ * host, port and path. The one reader here that returns a URL, and only one that is PrismaLens's own.
+ */
+export function entriesAt(
+	agent: string,
+	env: Env,
+	repoRoot: string | null,
+	addresses: readonly string[],
+	fs: ConfigFs = nodeConfigFs,
+): OutsideEntry[] {
+	const places = new Set(addresses.map(placeOf));
+	places.delete(null);
+	if (!places.size) return [];
+	const groups = [inlineMcp(agent, env)];
+	for (const entry of layoutOf(agent)?.mcp ?? [])
+		for (const { path, ancestor } of pathsOf(entry, env, repoRoot)) {
+			if (skipped(entry, ancestor, env, repoRoot, fs)) continue;
+			const config = parse(fs.text(path) ?? "", entry.format);
+			const servers = config && at(config, entry.key, repoRoot);
+			if (isRecord(servers)) groups.push(servers);
+		}
+	const ours: { name: string; url: string }[] = [];
+	const others = new Set<string>();
+	for (const [name, def] of groups.flatMap((g) => Object.entries(g))) {
+		if (!isRecord(def)) continue;
+		const url = def.url ?? def.httpUrl;
+		if (typeof url === "string" && places.has(placeOf(url)))
+			ours.push({ name, url });
+		else if (url !== undefined || def.command !== undefined) others.add(name);
+	}
+	return ours.map((e) => ({ ...e, shared: others.has(e.name) }));
 }
 
 /** What a session's launch policy adds to its fingerprint. */

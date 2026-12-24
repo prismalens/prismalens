@@ -2,7 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import type { AgentDescriptor } from "../agents.js";
-import { claudeCleanIsolation, claudeProbeIsolation } from "../isolation.js";
+import {
+	claudeCleanIsolation,
+	claudeLeaveOut,
+	claudeProbeIsolation,
+} from "../isolation.js";
 import { customBaseUrl, probed, SUBAGENTS_ON_STOP_DEFAULT } from "../row.js";
 
 export const claudeCode = {
@@ -186,6 +190,7 @@ export const claudeCode = {
 	},
 	probeIsolation: claudeProbeIsolation,
 	cleanProfile: claudeCleanIsolation,
+	leaveOut: claudeLeaveOut,
 	history: {
 		env: ["CLAUDE_CONFIG_DIR"],
 	},
