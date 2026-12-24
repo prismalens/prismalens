@@ -88,6 +88,8 @@ function Region({
 				<section
 					ref={box}
 					aria-label={name}
+					// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must take focus to scroll by keyboard.
+					tabIndex={0}
 					className="max-h-72 overflow-auto rounded-control bg-surface-1 px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-accent"
 					data-testid="step-region"
 				>

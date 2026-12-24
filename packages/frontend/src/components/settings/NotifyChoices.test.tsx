@@ -362,6 +362,28 @@ describe("NotifyChoicesView", () => {
 		expect(testBtn).not.toBeUndefined();
 	});
 
+	it("says a child thread's finish counts toward its parent", async () => {
+		await act(async () =>
+			root.render(
+				createElement(NotifyChoicesView, {
+					prefs: basePrefs(),
+					onChange: vi.fn(),
+					permission: "granted",
+					onAllow: vi.fn(),
+				}),
+			),
+		);
+		const help = container.querySelector<HTMLElement>(
+			'[aria-label="About a thread finished"]',
+		);
+		await act(async () => help?.click());
+		await vi.waitFor(() =>
+			expect(document.querySelector('[role="dialog"]')?.textContent).toBe(
+				"Only threads you started or chose to watch.A child thread's finish counts toward its parent.",
+			),
+		);
+	});
+
 	describe("notify-test with threads off and other groups on", () => {
 		async function renderTest(threads: "off" | "background") {
 			const onChange = vi.fn();

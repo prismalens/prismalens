@@ -14,6 +14,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { markLook } from "@/components/kit/marks";
+import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { TOOL_LINE } from "@/components/kit/ToolLine";
 import { useCancelInvestigation } from "@/lib/api/hooks/use-investigations-orpc";
@@ -21,6 +22,7 @@ import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { formatClock } from "@/lib/format-time";
 import { cn } from "@/lib/utils";
 import { stopReasons } from "@/registry/closed/stop-reason";
+import { linkStates } from "./link-states";
 
 type Ev<K extends CanonicalEvent["kind"]> = Extract<
 	CanonicalEvent,
@@ -41,7 +43,7 @@ function ThreadLink({ id, children }: { id: string; children: string }) {
 	);
 }
 
-/** "Started thread X" (sheet §2): the event and a link. What that thread does now is its own to show. */
+/** "Started thread X" (sheet §2): one flat line with the started thread's status mark. */
 export function ThreadStartedCard({ event }: { event: Ev<"thread_started"> }) {
 	const navigate = useNavigate();
 	const cancel = useCancelInvestigation();
@@ -75,6 +77,15 @@ export function ThreadStartedCard({ event }: { event: Ev<"thread_started"> }) {
 						{started?.title ?? event.title}
 					</ThreadLink>
 				</span>
+				<span className="flex-1" />
+				{started && (
+					<span className="shrink-0 text-meta" data-testid="child-state">
+						<Status
+							kind={started.status ?? linkStates.get(started.state).status}
+							fact={null}
+						/>
+					</span>
+				)}
 			</p>
 		</Surface>
 	);
