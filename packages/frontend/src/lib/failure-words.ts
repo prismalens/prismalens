@@ -80,6 +80,14 @@ export function protocolRefusal(
 
 const REFUSED_MODEL = /would not switch to (\S+?);|cannot take (\S+)$/;
 
+/** PrismaLens held a permission level the agent could not: its start check, or a call that ran unasked. */
+const LIFTED =
+	/^.+?: your own (.+?) settings let tools run without asking \((".*?" in .+)\), so (.+?) can't hold\. Change that rule, (.+)$/;
+const UNCONFIRMED =
+	/^.+?: (PrismaLens couldn't confirm that .+? asks before it acts, so nothing was started) \(.*\)\. (Try again\.)$/s;
+const RAN_UNASKED =
+	/^(.+ ran ".*" without asking, though this thread is at .+?\.) (PrismaLens stopped the run; .+)$/s;
+
 const KNOWN: {
 	test: RegExp;
 	words:
@@ -90,6 +98,32 @@ const KNOWN: {
 				error: string,
 		  ) => FailureWords);
 }[] = [
+	// First: the rule, path or command they quote may hold any word the tests below look for.
+	{
+		test: LIFTED,
+		words: (_agent, _hint, error) => {
+			const [, name, rule, level, or] = LIFTED.exec(error) ?? [];
+			return {
+				what: `Your own ${name} settings let tools run without asking, so ${level} can't hold.`,
+				next: `Change ${rule}, ${or}`,
+				ours: true,
+			};
+		},
+	},
+	{
+		test: UNCONFIRMED,
+		words: (_agent, _hint, error) => {
+			const [, what, next] = UNCONFIRMED.exec(error) ?? [];
+			return { what: `${what}.`, next, ours: true };
+		},
+	},
+	{
+		test: RAN_UNASKED,
+		words: (_agent, _hint, error) => {
+			const [, what = "", next] = RAN_UNASKED.exec(error) ?? [];
+			return { what, next, ours: true };
+		},
+	},
 	// The run's own refusal of a chosen model (#1171): its offered list may name anything.
 	{
 		test: REFUSED_MODEL,
