@@ -18,13 +18,11 @@ import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { projectsOf } from "./grant.js";
 import { OutsideAppsService } from "./outside-apps.service.js";
 import { outsideApps } from "./outside-switch.js";
+import { ENTRY } from "./registration.js";
 import type { SignInAddress } from "./sign-in-records.js";
 import type { SignInRequest } from "./sign-in-requests.js";
 
 const logger = new Logger({ context: "ConnectedApps" });
-
-/** The name PrismaLens has in an app's own settings. */
-export const ENTRY = "prismalens-threads";
 
 /** Connected apps as the person's screens show them. */
 @Injectable()
