@@ -337,13 +337,22 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			}
 		const done = await this.prisma.investigation.findMany({
 			where: { id: { in: list }, status: { notIn: LIVE } },
-			select: { id: true, status: true },
+			select: {
+				id: true,
+				status: true,
+				settledAt: true,
+				lastActivityAt: true,
+				updatedAt: true,
+			},
 		});
-		for (const r of done)
-			if (isWorkflowTerminal(r.status))
-				await releaseSettledWorkspace(r.id).catch((e: unknown) =>
-					this.logger.warn(`Kept ${r.id}'s workspace: ${String(e)}`),
-				);
+		for (const r of done) {
+			if (!isWorkflowTerminal(r.status)) continue;
+			// First, as what a finished run left running may hold the workspace's files; a thread reopened since keeps it.
+			if (only === "due" && isSettled(r)) await this.endProcesses([r.id]);
+			await releaseSettledWorkspace(r.id).catch((e: unknown) =>
+				this.logger.warn(`Kept ${r.id}'s workspace: ${String(e)}`),
+			);
+		}
 		return ended;
 	}
 

@@ -400,19 +400,26 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		for (const id of ids)
 			expect(prisma.investigation.updateMany).toHaveBeenCalledWith({
 				where: { id, updatedAt: stamp },
-				data: { settledAt: expect.any(Date), updatedAt: stamp },
+				data: {
+					settledAt: expect.any(Date),
+					settleActionId: expect.any(String),
+					teardownAt: expect.any(Date),
+					updatedAt: stamp,
+				},
 			});
 		// A bare Undo clears only the thread it names, never its siblings (#1020).
 		prisma.investigation.updateMany.mockClear();
 		await service().settle(ids[0] as string, false);
 		expect(prisma.investigation.updateMany).toHaveBeenCalledWith({
 			where: { id: ids[0], updatedAt: stamp },
-			data: { settledAt: null, updatedAt: stamp },
+			data: {
+				settledAt: null,
+				settleActionId: expect.any(String),
+				teardownAt: null,
+				updatedAt: stamp,
+			},
 		});
-		expect(prisma.investigation.updateMany).toHaveBeenCalledWith({
-			where: { id: ids[0] },
-			data: { teardownAt: null, updatedAt: stamp },
-		});
+		expect(prisma.investigation.updateMany).toHaveBeenCalledTimes(1);
 		lifecycle.block.mockResolvedValue([]);
 		await expect(service().settle(uuid(), true)).rejects.toMatchObject({
 			code: "NOT_FOUND",
@@ -423,15 +430,15 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		const earlier = new Date("2020-01-01T08:00:00Z");
 		const stamp = new Date("2026-01-01T00:00:00Z");
 		const rows = [
-			{ id: uuid(), settledAt: earlier, teardownAt: null as Date | null },
-			{ id: uuid(), settledAt: null as Date | null, teardownAt: null as Date | null },
+			{ id: uuid(), settledAt: earlier, settleActionId: "", teardownAt: null as Date | null },
+			{ id: uuid(), settledAt: null as Date | null, settleActionId: "", teardownAt: null as Date | null },
 		];
 		lifecycle.block.mockResolvedValue(rows.map((r) => r.id));
 		lifecycle.descendants.mockResolvedValue([]);
 		prisma.investigation.findUnique.mockImplementation(
 			async ({ where }: { where: { id: string } }) => {
 				const r = rows.find((x) => x.id === where.id);
-				return r ? { id: r.id, updatedAt: stamp, settledAt: r.settledAt } : null;
+				return r ? { id: r.id, updatedAt: stamp, settledAt: r.settledAt, settleActionId: r.settleActionId } : null;
 			},
 		);
 		prisma.investigation.findMany.mockImplementation(async () =>
@@ -444,9 +451,10 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			})),
 		);
 		prisma.investigation.updateMany.mockImplementation(
-			async ({ where, data }: { where: { id: string | { in: string[] } }; data: { settledAt?: Date | null; teardownAt?: Date | null } }) => {
+			async ({ where, data }: { where: { id: string | { in: string[] } }; data: { settledAt?: Date | null; settleActionId?: string; teardownAt?: Date | null } }) => {
 				if (typeof where.id === "string") {
 					const r = rows.find((x) => x.id === where.id);
+					if (r && data.settleActionId) r.settleActionId = data.settleActionId;
 					if (r && "settledAt" in data) r.settledAt = data.settledAt ?? null;
 					if (r && "teardownAt" in data) r.teardownAt = data.teardownAt ?? null;
 					return { count: 1 };
@@ -465,9 +473,10 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		const done = await service().settle(rows[1]?.id as string, true);
 		expect(rows.every((r) => r.settledAt && r.settledAt > earlier)).toBe(true);
 		expect(done.previous).toEqual([
-			{ id: rows[0]?.id, settledAt: earlier.toISOString() },
-			{ id: rows[1]?.id, settledAt: null },
+			{ id: rows[0]?.id, settledAt: earlier.toISOString(), settleActionId: rows[0]?.settleActionId },
+			{ id: rows[1]?.id, settledAt: null, settleActionId: rows[1]?.settleActionId },
 		]);
+		expect(rows[1]?.settleActionId).toMatch(/^[0-9a-f-]{36}$/);
 
 		await service().settle(rows[1]?.id as string, false, done.previous);
 		expect(rows.map((r) => r.settledAt)).toEqual([earlier, null]);
@@ -581,6 +590,9 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			updatedAt: stamp,
 			teardownAt: null,
 		});
+		prisma.investigation.findUnique.mockImplementation(
+			async ({ where }: { where: { id: string } }) => rowOf(where.id, null),
+		);
 		prisma.investigation.findMany.mockImplementation(async () => [
 			rowOf(open, null),
 			rowOf(earlier, new Date("2026-11-01T00:00:00.000Z")),
