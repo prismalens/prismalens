@@ -158,6 +158,8 @@ const detail = (app: ToolClient, activity: ReactNode, stopped = false) => (
 						]
 					: []
 			}
+			stopping={false}
+			onStop={noop}
 			activity={activity}
 			again={null}
 			onAgain={noop}
@@ -328,7 +330,11 @@ export const appsGallery: GallerySection[] = [
 		id: "settings-apps-off",
 		title: "Connected apps: an app disconnected, two threads left behind",
 		render: () =>
-			detail(off("app-gone", "Laptop helper", "disconnected"), null, true),
+			detail(
+				{ ...off("app-gone", "Laptop helper", "disconnected"), running: 1 },
+				null,
+				true,
+			),
 	},
 	{
 		id: "app-sign-in",

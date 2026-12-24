@@ -13,6 +13,7 @@ import type {
 	ReferenceRef,
 	ResumeCause,
 	RunCredential,
+	SaidMessage,
 	SessionOpening,
 	StreamToolResult,
 } from "@prismalens/contracts";
@@ -51,7 +52,7 @@ import { addRetry, foldInbound, type InboundRow } from "./inbound-rows";
 import type { RestartVia } from "./restart";
 import { endHint, isStopMessage, messageEndLine } from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
-import { senderName } from "./sender";
+import { appSenders, type MessageSender, senderName } from "./sender";
 import { sessionNotice, startsOver } from "./session-boundary";
 import { gatewayNode, matchGateway, type NodeKind, outcomeLine } from "./spine";
 import {
@@ -606,6 +607,8 @@ export type TranscriptItem =
 			inputs?: TurnInputRef[];
 			/** A wake, schedule, PR or thread delivered it: drawn as that source, never "You". */
 			inbound?: InboundRow;
+			/** Set when a connected app wrote any of it: never labelled "You" or edited as yours. */
+			senders?: MessageSender[];
 			/** Its event's seq: where its turn starts, for the turn's snapshot (#1110). */
 			seq?: number;
 			/** When its turn's last event came, once the turn is over: the server times a folded turn so too. */
@@ -1478,6 +1481,7 @@ export function deriveTranscript(
 					attachments: event.attachments ?? [],
 					...(event.quotes?.length ? { quotes: event.quotes } : {}),
 					...(event.references?.length ? { references: event.references } : {}),
+					...withSenders(event),
 					restart: via?.restart,
 					...(!via?.restart && systemWritten(event) && via?.cause
 						? { system: via.cause }
@@ -1884,6 +1888,7 @@ export function deriveTranscript(
 			at: q.ts,
 			mode: "queue",
 			attachments: q.attachments ?? [],
+			...withSenders(q),
 			// The run ended without reading it, and no record says so: it never arrived.
 			state: run && !run.live && !limited ? "not_delivered" : "queued",
 			...(limited && { waitingOn: "limit" as const }),
@@ -2163,6 +2168,11 @@ export function unmatchedPending(
 	});
 }
 
+const withSenders = (m: SaidMessage) => {
+	const senders = appSenders(m);
+	return senders ? { senders } : {};
+};
+
 /** Messages waiting for the agent's next pause, recorded by the run or just sent (#820). */
 export function queuedMessages(
 	events: ReadonlyArray<CanonicalEvent>,
@@ -2173,6 +2183,8 @@ export function queuedMessages(
 	messageId?: string;
 	/** Who sent it, when that isn't you. */
 	from?: string;
+	/** Another program's words: withdrawn whole, never reworded under its name. */
+	app?: boolean;
 	text: string;
 	attachments: AttachmentView[];
 }[] {
@@ -2196,6 +2208,7 @@ export function queuedMessages(
 			key: q.messageId,
 			messageId: q.messageId,
 			...(authorOf(q) === "you" ? {} : { from: senderName(q) }),
+			...(authorOf(q) === "app" ? { app: true } : {}),
 			text: q.text,
 			attachments: q.attachments ?? [],
 		})),

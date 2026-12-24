@@ -184,13 +184,13 @@ export function indexEntryOf(e: CanonicalEvent): IndexEntry | null {
 				// A delivery is read before the preview cuts it: no envelope reaches the rail.
 				const parts = partsOf(e);
 				const text = parts.map((p) => p.text).join(" ");
-				if (author === "thread")
+				if (author === "thread" || author === "app")
 					return [
 						key,
-						"thread",
+						author,
 						null,
 						preview(
-							`${parts[0]?.origin.name ?? "A thread"}: ${withoutStartedByLine(text)}`,
+							`${parts[0]?.origin.name ?? (author === "app" ? "A connected app" : "A thread")}: ${withoutStartedByLine(text)}`,
 						),
 						e.ts,
 						null,

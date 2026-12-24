@@ -61,6 +61,7 @@ const OP = '"kind":"operator_message"';
 const ASKED = {
 	you: "User asked",
 	thread: "Another thread said",
+	app: "A connected app said",
 	system: "PrismaLens said",
 } as const;
 

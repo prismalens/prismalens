@@ -119,6 +119,7 @@ import {
 	askWho,
 	refusedVerb,
 } from "@/lib/run-asks";
+import type { MessageSender } from "@/lib/sender";
 import { type RunFold, runFolds, type TurnFold, turnFolds } from "@/lib/spine";
 import { STOP_SOURCE_WORDS } from "@/lib/stop-causes";
 import {
@@ -1641,8 +1642,9 @@ const TranscriptRow = memo(function TranscriptRow({
 						/>
 					</TurnInputAside>
 				);
-			// Only the user's own sent words can be edited (#1193): never a queued one, never a starter's brief.
+			// Only the user's own sent words can be edited (#1193): never a queued one, a starter's brief or an app's.
 			const own =
+				!item.senders &&
 				!item.key.startsWith("queued-") &&
 				(item.state !== "started" || briefBy === "You");
 			return (
@@ -1869,7 +1871,9 @@ function OperatorMessage({
 } & ComponentPropsWithRef<"li">) {
 	const meta = useMessageMeta();
 	const brief = item.state === "started" && !chat;
-	const who = item.state === "started" ? briefBy : "You";
+	const from = item.senders?.[0];
+	const starter = item.state === "started" && !from ? briefFrom : undefined;
+	const who = from?.name ?? (item.state === "started" ? briefBy : "You");
 	const word = brief
 		? runName === "Ask"
 			? "asked"
@@ -1878,12 +1882,9 @@ function OperatorMessage({
 			? "sent"
 			: deliveryWord(item.state, item.mode, item.waitingOn);
 	const steered = !brief && word === STEERED_WORD;
-	const text =
-		item.state === "started" && briefFrom
-			? withoutStartedByLine(item.text)
-			: item.text;
+	const text = starter ? withoutStartedByLine(item.text) : item.text;
 	const sender = META_SENDER.get(
-		item.state === "started" && briefFrom ? "thread" : "you",
+		from ? "app" : starter ? "thread" : "you",
 	).place;
 	const verb = META_STATE.get(item.state);
 	const lead = [sender === "hover" ? who : null, formatClock(item.at)]
@@ -1936,11 +1937,12 @@ function OperatorMessage({
 			</MessageMeta>
 			{(sender === "shown" || verb === "shown") && (
 				<span className="text-meta text-text-3">
-					{sender === "shown" && briefFrom && (
+					{from && <SenderName sender={from} />}
+					{starter && (
 						<Link
 							to="/threads/$id"
-							params={{ id: briefFrom }}
-							className="text-text-2 underline decoration-hairline underline-offset-[3px] hover:text-text-1 hover:decoration-current focus-visible:outline-1 focus-visible:outline-accent"
+							params={{ id: starter }}
+							className={SENDER_LINK}
 							data-testid="transcript-starter"
 						>
 							{who}
@@ -1963,12 +1965,38 @@ function OperatorMessage({
 					files={item.attachments}
 					quotes={item.quotes}
 					references={item.references}
+					senders={item.senders?.slice(1)}
 					here={runId}
 					base={runId ? `/api/threads/${runId}/attachments` : null}
 				/>
 			</OwnClamp>
 			<CitedIn eventKey={itemEventKey(item.key)} />
 		</li>
+	);
+}
+
+const SENDER_LINK =
+	"text-text-2 underline decoration-hairline underline-offset-[3px] hover:text-text-1 hover:decoration-current focus-visible:outline-1 focus-visible:outline-accent";
+
+/** Who wrote the words below it: a connected app links to its page; your own part of a batch says "You". */
+function SenderName({ sender }: { sender: MessageSender }) {
+	if (sender.name === "You") return <>You</>;
+	return (
+		<>
+			From{" "}
+			{sender.app ? (
+				<Link
+					to="/settings"
+					search={{ tab: "apps", app: sender.app }}
+					className={cn(SENDER_LINK, "[overflow-wrap:anywhere]")}
+					data-testid="transcript-app"
+				>
+					{sender.name}
+				</Link>
+			) : (
+				sender.name
+			)}
+		</>
 	);
 }
 
@@ -2002,6 +2030,7 @@ function OperatorBody({
 	files,
 	quotes = [],
 	references = [],
+	senders = [],
 	here,
 	base,
 }: {
@@ -2009,6 +2038,8 @@ function OperatorBody({
 	files: AttachmentView[];
 	quotes?: Quote[];
 	references?: ReferenceRef[];
+	/** Later senders in a batch, each named where its words start. */
+	senders?: MessageSender[];
 	/** This transcript's thread: a quote or message from any other one links to its source (#1195). */
 	here?: string;
 	base: string | null;
@@ -2030,6 +2061,15 @@ function OperatorBody({
 		/>
 	);
 	const marks = [
+		...senders.map((s) => ({
+			at: s.at,
+			end: s.at,
+			node: (
+				<span key={`from-${s.at}`} className="block text-meta text-text-3">
+					<SenderName sender={s} />
+				</span>
+			),
+		})),
 		...placed.map((f) => ({
 			at: f.at ?? 0,
 			end: f.at ?? 0,

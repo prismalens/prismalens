@@ -56,6 +56,8 @@ export function RunDock({
 	queued: readonly {
 		key: string;
 		messageId?: string;
+		from?: string;
+		app?: boolean;
 		text: string;
 		attachments: AttachmentView[];
 	}[];
@@ -94,6 +96,7 @@ type Queued = {
 	key: string;
 	messageId?: string;
 	from?: string;
+	app?: boolean;
 	text: string;
 	attachments: AttachmentView[];
 };
@@ -179,6 +182,7 @@ function QueuedList({
 								onError: fail,
 							},
 						),
+					m.app,
 				);
 				return (
 					<Surface key={m.key} id="message.queued" ctx={ctx}>

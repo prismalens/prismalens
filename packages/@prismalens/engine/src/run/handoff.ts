@@ -302,7 +302,7 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		);
 	if (notes.length)
 		kept.push(
-			`## PrismaLens's own messages\n${notes.map((m) => `- ${threadName(m)}${m.text}`).join("\n")}`,
+			`## PrismaLens's own messages\n${notes.map((m) => `- ${senderLead(m)}${m.text}`).join("\n")}`,
 		);
 
 	let room = input.budgetChars ?? HANDOFF_BUDGET_CHARS;
@@ -386,11 +386,18 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 	};
 }
 
-/** Another thread's name before its words; nothing before PrismaLens's own. */
-const threadName = (m: Parameters<typeof originOf>[0]) =>
-	authorOf(m) === "thread"
-		? `From ${originOf(m).name ?? "another thread"}: `
-		: "";
+/** Another thread's or a connected app's name; null for the user and PrismaLens. */
+const otherSender = (m: Parameters<typeof originOf>[0]) => {
+	const author = authorOf(m);
+	if (author === "thread") return originOf(m).name ?? "another thread";
+	return author === "app" ? (originOf(m).name ?? "a connected app") : null;
+};
+
+/** Another sender's name before its words; nothing before PrismaLens's own. */
+const senderLead = (m: Parameters<typeof originOf>[0]) => {
+	const name = otherSender(m);
+	return name ? `From ${name}: ` : "";
+};
 
 /** Every user message, agent turn and tool call in order, for the workspace file. */
 export function renderTranscript(events: readonly CanonicalEvent[]): string {
@@ -401,7 +408,7 @@ export function renderTranscript(events: readonly CanonicalEvent[]): string {
 		if (e.kind === "operator_message")
 			for (const m of eachPart(e))
 				out.push(
-					`## ${{ you: "User", thread: `Message from ${originOf(m).name ?? "another thread"}`, system: "PrismaLens" }[authorOf(m)]}\n${m.text}`,
+					`## ${otherSender(m) ? `Message from ${otherSender(m)}` : authorOf(m) === "you" ? "User" : "PrismaLens"}\n${m.text}`,
 				);
 		else if (e.kind === "agent_step") {
 			if (e.text.trim()) out.push(`## Agent\n${e.text}`);

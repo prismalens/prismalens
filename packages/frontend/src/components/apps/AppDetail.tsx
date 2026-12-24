@@ -161,7 +161,56 @@ function Activity({ id, now }: { id: string; now: number | null }) {
 	);
 }
 
-/** Threads that outlived Stop them too, or that something will start again. */
+const WAKE_WORDS: Record<StopResult["wakes"][number], string> = {
+	timer: "a timer",
+	pull_request: "a pull request it watches",
+	command: "a command it runs",
+	thread: "another thread",
+};
+
+const wakeLine = (wakes: StopResult["wakes"]) =>
+	`Stopped, but ${new Intl.ListFormat("en", { type: "disjunction" }).format(
+		wakes.map((w) => WAKE_WORDS[w]),
+	)} can start it again`;
+
+/** An app that is off can still have threads running: its count, and one press to stop them. */
+export function StillRunning({
+	running,
+	stopping,
+	onStop,
+}: {
+	running: number;
+	stopping: boolean;
+	onStop: () => void;
+}) {
+	if (!running) return null;
+	return (
+		<div role="status" className="mb-6" data-testid="app-running-after">
+			<Pool>
+				<Row
+					label={
+						running === 1
+							? "1 thread is still running"
+							: `${running} threads are still running`
+					}
+					trailing={
+						<Button
+							variant="secondary"
+							size="sm"
+							disabled={stopping}
+							onClick={onStop}
+							data-testid="app-stop-running"
+						>
+							{stopping ? "Stopping" : running === 1 ? "Stop it" : "Stop them"}
+						</Button>
+					}
+				/>
+			</Pool>
+		</div>
+	);
+}
+
+/** Threads that outlived Stop them too, or that something can start again. */
 export function StopResults({ threads }: { threads: readonly StopResult[] }) {
 	const left = threads.filter(
 		(t) => t.result === "not_stopped" || t.wakes.length > 0,
@@ -170,7 +219,7 @@ export function StopResults({ threads }: { threads: readonly StopResult[] }) {
 	return (
 		<div role="status" className="mb-6" data-testid="app-still-running">
 			<Pool>
-				{left.map(({ thread, result }) => (
+				{left.map(({ thread, result, wakes }) => (
 					<Row
 						key={thread.id}
 						label={
@@ -182,11 +231,12 @@ export function StopResults({ threads }: { threads: readonly StopResult[] }) {
 								{thread.title}
 							</Link>
 						}
+						wholeMeta
 						meta={
 							<span className="text-warn">
 								{result === "not_stopped"
 									? "Could not be stopped"
-									: "Stopped, but something will start it again"}
+									: wakeLine(wakes)}
 							</span>
 						}
 					/>
@@ -203,6 +253,8 @@ export function AppDetailView({
 	now,
 	error,
 	stopped,
+	stopping,
+	onStop,
 	activity,
 	again,
 	onAgain,
@@ -218,6 +270,8 @@ export function AppDetailView({
 	now: number | null;
 	error: Error | null;
 	stopped: readonly StopResult[];
+	stopping: boolean;
+	onStop: () => void;
 	activity: ReactNode;
 	/** How an app that is off signs in again, while the person has it open. */
 	again: ReactNode;
@@ -274,6 +328,13 @@ export function AppDetailView({
 				{!on && again && <div className="basis-full">{again}</div>}
 			</div>
 			<MutationError error={error} className="mb-4" />
+			{!on && (
+				<StillRunning
+					running={app.running}
+					stopping={stopping}
+					onStop={onStop}
+				/>
+			)}
 			<StopResults threads={stopped} />
 			<SettingGroup title="Name and limits" testId="app-detail-limits">
 				<Pool>
@@ -396,6 +457,8 @@ export function AppDetail({ id, list }: { id: string; list: ProjectList }) {
 								now={now}
 								error={update.error ?? disconnect.error ?? remove.error}
 								stopped={disconnect.data?.threads ?? []}
+								stopping={disconnect.isPending}
+								onStop={() => disconnect.mutate({ id, stopRunning: true })}
 								activity={<Activity id={id} now={now} />}
 								onName={(name) => update.mutate({ id, name })}
 								onLimits={(limits) => update.mutateAsync({ id, limits })}

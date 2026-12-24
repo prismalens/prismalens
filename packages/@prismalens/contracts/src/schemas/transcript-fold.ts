@@ -270,11 +270,12 @@ export function originOf(m: SaidMessage): MessageOrigin {
 	);
 }
 
-/** Whose turn `m` is: yours, another thread's, or PrismaLens's own (a schedule, a wake, a restart note). */
-export function authorOf(m: SaidMessage): "you" | "thread" | "system" {
+/** Whose turn `m` is: yours, another thread's, a connected app's, or PrismaLens's own (a schedule, a wake, a restart note). */
+export function authorOf(m: SaidMessage): "you" | "thread" | "app" | "system" {
 	if (m.via?.restart) return "system";
 	const { kind } = originOf(m);
 	if (kind === "person") return "you";
+	if (kind === "app") return "app";
 	return kind === "thread" || kind === "child" ? "thread" : "system";
 }
 
