@@ -36,13 +36,10 @@ export function useToolClients() {
 	});
 }
 
-/** How many sign-ins wait for the owner; none while the preview is off, whatever was read before. */
+/** How many sign-ins wait for the owner. */
 export function useAppsWaiting(): number {
-	const on = usePreview("connected-apps");
 	const { data } = useToolClients();
-	return on && data
-		? data.requests.filter((r) => r.state === "asking").length
-		: 0;
+	return data?.requests.filter((r) => r.state === "asking").length ?? 0;
 }
 
 /** Reads the list again once a change is in; a read already under way never lands over it. */

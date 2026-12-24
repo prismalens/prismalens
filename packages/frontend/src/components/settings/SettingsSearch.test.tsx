@@ -11,8 +11,9 @@ import {
 } from "@tanstack/react-router";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
+import { orpc } from "@/lib/api/orpc-client";
 import { type ApiMap, renderWithApp } from "@/test/render";
-import { api, appList, owner, request } from "@/test/tool-clients";
+import { api, appList, owner, previews, request } from "@/test/tool-clients";
 import { waitForUi } from "@/test/wait-for-ui";
 import { SectionList } from "./SettingsFrame";
 import { SettingsResults, SettingsSearchBox } from "./SettingsSearch";
@@ -91,10 +92,28 @@ describe("Connected apps in Settings", () => {
 	const waits = () =>
 		document.body.querySelector('[data-testid="settings-waits"]');
 
-	it("is listed directly after Tools and found by search while enabled", async () => {
-		await search("connected apps", {
-			"toolClients.manage.list": appList(),
+	const count = () => waits()?.firstChild?.textContent ?? null;
+	const listReads = (calls: string[]) =>
+		calls.filter((c) => c === "toolClients.manage.list").length;
+	const asking = () =>
+		appList({
+			requests: [
+				request(),
+				request({ id: "req-2" }),
+				request({ id: "req-3", state: "allowed" }),
+			],
 		});
+
+	/** Waits until what decides the entry has answered; before that, absence proves nothing. */
+	const answered = (s: Awaited<ReturnType<typeof search>>) =>
+		waitForUi(() => {
+			expect(s.app.calls).toContain("operator.whoami");
+			expect(s.app.calls).toContain("previews.list");
+			expect(s.app.queryClient.isFetching()).toBe(0);
+		});
+
+	it("is listed directly after Tools and found by search while the preview is on", async () => {
+		await search("connected apps");
 		await waitForUi(() => expect(found()).toContain("Connected apps"));
 		expect(nav()[nav().indexOf("settings-nav-tools") + 1]).toBe(
 			"settings-nav-apps",
@@ -103,31 +122,83 @@ describe("Connected apps in Settings", () => {
 		expect(waits()).toBeNull();
 	});
 
-	it.each([
-		["not enabled", { "toolClients.manage.list": appList({ enabled: false }) }],
-		["for someone who is not the owner", { "operator.whoami": owner(false) }],
-	])("is neither listed nor found when %s", async (_, routes: ApiMap) => {
-		const s = await search("connected apps", routes);
-		await waitForUi(() => {
-			expect(s.app.calls).toContain("operator.whoami");
-			expect(s.app.queryClient.isFetching()).toBe(0);
-		});
-		expect(nav()).toContain("settings-nav-tools");
-		expect(entry()).toBeNull();
-		expect(found()).not.toContain("Connected apps");
+	it("shows how many requests are asking, not the allowed ones", async () => {
+		await search("", { "toolClients.manage.list": asking() });
+		await waitForUi(() => expect(count()).toBe("2"));
+		expect(entry()?.contains(waits())).toBe(true);
 	});
 
-	it("shows how many requests are asking, not the allowed ones", async () => {
-		await search("", {
-			"toolClients.manage.list": appList({
-				requests: [
-					request(),
-					request({ id: "req-2" }),
-					request({ id: "req-3", state: "allowed" }),
-				],
-			}),
+	it.each([
+		["the preview is off", { "previews.list": previews(false) }],
+		[
+			"the previews can't be read",
+			{
+				"previews.list": () => {
+					throw new Error("no previews");
+				},
+			},
+		],
+	])(
+		"is not listed or found, shows no count and never asks for the list when %s",
+		async (_, routes: ApiMap) => {
+			const s = await search("connected apps", {
+				"toolClients.manage.list": asking(),
+				...routes,
+			});
+			await answered(s);
+			expect(nav()).toContain("settings-nav-tools");
+			expect(entry()).toBeNull();
+			expect(found()).not.toContain("Connected apps");
+			expect(waits()).toBeNull();
+			expect(s.app.calls).not.toContain("toolClients.manage.list");
+		},
+	);
+
+	it("comes and goes with the preview on one page, its count with it", async () => {
+		let on = false;
+		const s = await search("connected apps", {
+			"previews.list": () => previews(on),
+			"toolClients.manage.list": asking(),
 		});
-		await waitForUi(() => expect(waits()?.firstChild?.textContent).toBe("2"));
+		const turn = async (to: boolean) => {
+			on = to;
+			await act(async () => {
+				await s.app.queryClient.invalidateQueries({
+					queryKey: orpc.previews.key(),
+				});
+			});
+		};
+		await answered(s);
+		expect([entry(), count()]).toEqual([null, null]);
+		expect(listReads(s.app.calls)).toBe(0);
+
+		await turn(true);
+		await waitForUi(() => expect(count()).toBe("2"));
 		expect(entry()?.contains(waits())).toBe(true);
+		expect(found()).toContain("Connected apps");
+		expect(listReads(s.app.calls)).toBe(1);
+
+		await turn(false);
+		await waitForUi(() => expect(entry()).toBeNull());
+		expect(waits()).toBeNull();
+		expect(found()).not.toContain("Connected apps");
+		await act(async () => {
+			await s.app.queryClient.invalidateQueries({
+				queryKey: orpc.toolClients.key(),
+			});
+		});
+		expect(listReads(s.app.calls)).toBe(1);
+	});
+
+	it("is listed and found for someone who is not the owner, and never asks for the list", async () => {
+		const s = await search("connected apps", {
+			"operator.whoami": owner(false),
+			"toolClients.manage.list": asking(),
+		});
+		await answered(s);
+		await waitForUi(() => expect(found()).toContain("Connected apps"));
+		expect(entry()?.textContent).toBe("Connected apps");
+		expect(waits()).toBeNull();
+		expect(s.app.calls).not.toContain("toolClients.manage.list");
 	});
 });
