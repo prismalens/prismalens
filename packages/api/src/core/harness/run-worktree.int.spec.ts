@@ -607,7 +607,7 @@ describe("Codex pass (#925)", () => {
 		expect(existsSync(join(target, "api", "a.txt"))).toBe(true);
 	});
 
-	it("an earlier version's plain clone stays while it holds changes, and goes once clean", async () => {
+	it("an earlier version's plain clone stays while it holds changes, a commit, or a commit a reset left behind", async () => {
 		const repo = initRepo();
 		const clone = join(tmp, "runs", "r5", "repo");
 		git(["clone", "-q", repo.dir, clone], tmp);
@@ -618,7 +618,20 @@ describe("Codex pass (#925)", () => {
 		commitIn(clone);
 		await releaseWorktreesIn(clone);
 		expect(readFileSync(join(clone, "a.txt"), "utf8")).toBe("agent's commit");
+		const dropped = git(["rev-parse", "HEAD"], clone);
 		git(["reset", "-q", "--hard", "HEAD~1"], clone);
+		await releaseWorktreesIn(clone);
+		expect(git(["cat-file", "-t", dropped], clone)).toBe("commit");
+	});
+
+	it("an earlier version's plain clone goes once its edits are undone", async () => {
+		const repo = initRepo();
+		const clone = join(tmp, "runs", "r5", "repo");
+		git(["clone", "-q", repo.dir, clone], tmp);
+		writeFileSync(join(clone, "a.txt"), "edited");
+		await releaseWorktreesIn(clone);
+		expect(readFileSync(join(clone, "a.txt"), "utf8")).toBe("edited");
+		git(["checkout", "--", "a.txt"], clone);
 		await releaseWorktreesIn(clone);
 		expect(existsSync(clone)).toBe(false);
 	});

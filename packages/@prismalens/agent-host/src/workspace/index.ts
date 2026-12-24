@@ -49,6 +49,7 @@ import {
 	SETUP_SILENCE_MS,
 	TEARDOWN_CAP_MS,
 } from "./hooks.js";
+import { leftBehind } from "./left-behind.js";
 
 export {
 	type FetchCredential,
@@ -144,7 +145,7 @@ interface Sidecar {
 	keptAt?: string;
 	/** Its setup ended, passed or failed; false until then. Absent from an earlier version's. */
 	ready?: boolean;
-	/** A clone's first commit, which its source holds: commits after it may exist only here. */
+	/** The first commit, which its source holds: commits after it may exist only here. */
 	start?: string;
 }
 
@@ -299,16 +300,19 @@ export async function hasLocalWork(
 	if (admin && !common) return true;
 	const lost = async (...revs: string[]) =>
 		(await git(["rev-list", "--max-count=1", ...revs], opts)).trim() !== "";
+	const side = readSidecar(dir);
+	// Nothing worked in a checkout whose setup never ended, so it left nothing behind.
+	const left = async (
+		saved: (rev: string) => Promise<boolean>,
+		start: string | null | undefined = side?.start,
+	) => side?.ready !== false && (await leftBehind(opts, start, saved));
 	if (!common) {
 		if (await gitOk(["rev-parse", "--verify", "--quiet", "refs/stash"], opts))
 			return true;
-		const start = readSidecar(dir)?.start;
-		return lost(
-			"HEAD",
-			"--branches",
-			"--not",
-			"--remotes",
-			...(start ? [start] : []),
+		const source = ["--not", "--remotes", ...(side?.start ? [side.start] : [])];
+		return (
+			(await lost("HEAD", "--branches", ...source)) ||
+			(await left(async (rev) => !(await lost(rev, ...source))))
 		);
 	}
 	// Never the person's own repository, so a branch there saves nothing: the sweep deletes an unused copy whole.
@@ -323,11 +327,13 @@ export async function hasLocalWork(
 			...tips.filter((t) => stood.includes(t)),
 		]))
 			if (!(await pushed(common, opts, rev))) return true;
-		return false;
+		// Git logs no start in a bare repository; an earlier version neither asked it to nor recorded one.
+		return left((rev) => pushed(common, opts, rev), side?.start ?? null);
 	}
+	const anywhere = ["--not", "--branches", "--tags", "--remotes"];
+	if (await left(async (rev) => !(await lost(rev, ...anywhere)))) return true;
 	// At a turn's end the branch it stands on is enough: it stays in the person's repository.
-	if (reason === "unchanged")
-		return lost("HEAD", "--not", "--branches", "--tags", "--remotes");
+	if (reason === "unchanged") return lost("HEAD", ...anywhere);
 	// Run branches aren't independent copies, nor is the branch checked out here, whatever prefix named it.
 	const own = (
 		await git(["symbolic-ref", "--quiet", "--short", "HEAD"], opts).catch(
@@ -617,6 +623,9 @@ export async function createWorkspace(
 			await oneAdminCallAtATime(source.repo, () =>
 				git(
 					[
+						// The log tells what a worktree left behind; a bare repository keeps none unasked.
+						"-c",
+						"core.logAllRefUpdates=true",
 						"worktree",
 						"add",
 						...branchArgs,
@@ -635,6 +644,7 @@ export async function createWorkspace(
 				opts,
 			);
 			if (existing) head = (await git(["rev-parse", "HEAD"], opts)).trim();
+			side.start = head;
 			await oneAdminCallAtATime(source.repo, () =>
 				git(["worktree", "lock", "--reason", lock, dir], {
 					cwd: source.repo,
@@ -1035,6 +1045,36 @@ async function pushed(
 	return false;
 }
 
+/** A copy's branches as its clone brought them, one `<sha> <ref>` a line. */
+export const MIRROR_CLONED = "prismalens-cloned-heads";
+
+/**
+ * A stash, or a branch commit its remote does not have, in a copy about to be deleted. A branch
+ * still as the clone brought it is the remote's, even after the remote deleted it. Throws when git cannot say.
+ */
+export async function mirrorHoldsWork(mirror: string): Promise<boolean> {
+	const opts = { cwd: mirror, env: gitEnv(process.env) };
+	const refs = await lines(
+		[
+			"for-each-ref",
+			"--format=%(objectname) %(refname)",
+			"refs/stash",
+			"refs/heads",
+		],
+		opts,
+	);
+	const file = join(mirror, MIRROR_CLONED);
+	const cloned = new Set(
+		existsSync(file) ? readFileSync(file, "utf8").split(/\r?\n/) : [],
+	);
+	for (const ref of refs) {
+		if (ref.endsWith(" refs/stash")) return true;
+		if (cloned.has(ref)) continue;
+		if (!(await pushed(mirror, opts, ref.split(" ", 1)[0]))) return true;
+	}
+	return false;
+}
+
 export async function removeOrphanWorktree(
 	dir: string,
 	lockPrefix: string,
@@ -1048,8 +1088,10 @@ export async function removeOrphanWorktree(
 	const env = { ...gitEnv(process.env), GIT_OPTIONAL_LOCKS: "0" };
 	const opts = { cwd: dir, env };
 	if (await isChanged(dir, env)) return { removed: false, common };
+	const clearable = async () =>
+		(await pushed(common, opts)) && !(await hasLocalWork(dir, env));
 	if (inspectOnly)
-		return { removed: false, clearable: await pushed(common, opts), common };
+		return { removed: false, clearable: await clearable(), common };
 	return oneAdminCallAtATime(common, async () => {
 		if (
 			!stillOwned() ||
@@ -1057,7 +1099,7 @@ export async function removeOrphanWorktree(
 			!madeHere(dir, lockPrefix)
 		)
 			return null;
-		if (!(await pushed(common, opts))) return { removed: false, common };
+		if (!(await clearable())) return { removed: false, common };
 		if (!stillOwned()) return null;
 		const source = { cwd: common, env };
 		if (existsSync(join(admin, "locked")))
