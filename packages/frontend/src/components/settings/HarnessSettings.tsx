@@ -265,9 +265,9 @@ export function NewThreadRow() {
 	);
 }
 
-/** The effort and context window a run on the next agent starts with, saved per agent (#673 w52). */
+/** The effort a run on the next agent starts with, saved per agent (#673 w52). */
 export function EffortRow() {
-	const { effective, model, efforts } = useAgentChoice();
+	const { effective, efforts } = useAgentChoice();
 	const update = useUpdateHarnessSettings();
 	if (!effective) return null;
 	const id = effective.id as HarnessId;
@@ -275,18 +275,16 @@ export function EffortRow() {
 	return (
 		<SettingRow
 			label={s.label}
-			description={`For ${effective.label}; with the context window where it offers one`}
+			description={`For ${effective.label}`}
 			testId={s.anchor}
 			changed={efforts[id] != null}
 			onReset={() => update.mutate({ efforts: { [id]: null } })}
 		>
 			<EffortChip
 				harness={effective}
-				model={model}
 				effort={efforts[id] ?? null}
 				side="bottom"
 				onEffort={(effort) => update.mutate({ efforts: { [id]: effort } })}
-				onModel={(m) => update.mutate({ models: { [id]: m || null } })}
 			/>
 		</SettingRow>
 	);

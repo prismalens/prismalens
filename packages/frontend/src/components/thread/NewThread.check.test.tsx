@@ -36,30 +36,32 @@ const startThread = vi.fn(
 );
 const navigate = vi.fn();
 
-vi.mock("@/components/agent/AgentPicker", () => ({
-	ModelChip: (p: { onPick: (h: { id: string }, m: string) => void }) => (
-		<button
-			type="button"
-			data-testid="model-chip"
-			onClick={() => p.onPick({ id: "codex" }, "gpt-picked")}
-		/>
-	),
-	EffortChip: (p: { onEffort: (e: string) => void }) => (
-		<button
-			type="button"
-			data-testid="effort-chip"
-			onClick={() => p.onEffort("high")}
-		/>
-	),
-	ModeChip: (p: {
-		onPick: (n: { accessLevel: string; agentMode: null }) => void;
+vi.mock("@/components/agent/AgentControl", () => ({
+	AgentControl: (p: {
+		onPick: (h: { id: string }, m: string) => void;
+		onEffort: (e: string) => void;
+		onLevel: (l: string) => void;
 	}) => (
-		<button
-			type="button"
-			data-testid="access-chip"
-			onClick={() => p.onPick({ accessLevel: "full-access", agentMode: null })}
-		/>
+		<>
+			<button
+				type="button"
+				data-testid="model-chip"
+				onClick={() => p.onPick({ id: "codex" }, "gpt-picked")}
+			/>
+			<button
+				type="button"
+				data-testid="effort-chip"
+				onClick={() => p.onEffort("high")}
+			/>
+			<button
+				type="button"
+				data-testid="access-chip"
+				onClick={() => p.onLevel("full-access")}
+			/>
+		</>
 	),
+}));
+vi.mock("@/components/agent/AgentPicker", () => ({
 	effortLevels: () => ["high"],
 	useAgentChoice: () => ({
 		harnesses: effective ? [effective] : [],

@@ -553,6 +553,8 @@ export const InvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 		model: z.string().nullable().optional(),
 		/** The effort the run asked for (#673 w52); null asked for the agent's own. */
 		effort: z.string().nullable().optional(),
+		/** Whether it asked for the agent's Fast mode; null left it to the agent. */
+		fast: z.boolean().nullable().optional(),
 		/** The harness's last `usage_update`; null when it has sent none (shown "not reported", never zero). */
 		usage: RunUsageSchema.nullable().optional(),
 		/** Set when the operator asked the run to stop, so Stopping survives a reload. */
@@ -737,6 +739,8 @@ export const RunChoiceSchema = /* @__PURE__ */ lazySchema(() =>
 		agentInstance: AgentInstanceIdSchema.optional(),
 		model: z.string().min(1).max(256).nullable().optional(),
 		effort: z.string().min(1).max(64).nullable().optional(),
+		/** The agent's Fast mode on or off; absent leaves it to the agent, or keeps the thread's. */
+		fast: z.boolean().optional(),
 		/** The agent's own mode when no permission level maps to it; the level still sets PrismaLens's asks. */
 		agentMode: AgentModeIdSchema.optional(),
 		/**
@@ -1179,7 +1183,7 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			/** The harness answered `session/set_config_option` before the first prompt (R4.2). */
 			kind: z.literal("session_config"),
 			...StreamBaseShape,
-			option: z.enum(["model", "effort"]),
+			option: z.enum(["model", "effort", "speed"]),
 			value: z.string(),
 			accepted: z.boolean(),
 		}),

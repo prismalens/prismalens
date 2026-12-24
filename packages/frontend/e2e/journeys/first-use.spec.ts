@@ -3,7 +3,7 @@
 // Areas (#1419): @area:onboarding
 
 /**
- * First use (#1239 §1): open, Add project, Local folder, the chip reads "<Agent> ready" with no
+ * First use (#1239 §1): open, Add project, Local folder, the agent control names a ready agent with no
  * click, type, Send, reply. A fresh workspace (Factory reset), Codex's fake on PATH, which no check
  * has read, one fixture git folder. Zero incidents, and no app-owned word for
  * an incident, alert, service or webhook on any resting state of the path.
@@ -39,7 +39,7 @@ test.describe("First use on a fresh workspace (#1239)", {
 		await resetWorkspace(page);
 	});
 
-	test("opens on /new with the mark, Search and New thread, and no Projects or Triggers door; an unchecked agent's chip reaches ready with no click; Add project, Local folder, Send opens the thread with the reply verbatim and no incident or service exists", async ({
+	test("opens on /new with the mark, Search and New thread, and no Projects or Triggers door; an unchecked agent reaches ready with no click; Add project, Local folder, Send opens the thread with the reply verbatim and no incident or service exists", async ({
 		page,
 		agents,
 	}) => {
@@ -70,13 +70,10 @@ test.describe("First use on a fresh workspace (#1239)", {
 		// The one agent on PATH is the one Auto picks, and the chip names it.
 		const picked = await defaultAgent(page);
 		expect(picked.id, "Auto picks the only agent on PATH").toBe(agent.id);
-		const chip = page.getByTestId("composer-agent-ready");
-		await expect(chip).toHaveAttribute("data-mark-state", "ready", {
-			timeout: 30_000,
-		});
-		await expect(chip).toHaveAccessibleName(
-			new RegExp(`^Agent: ${escapeRegExp(picked.label)} ready$`),
-		);
+		const chip = page.getByTestId("agent-picker");
+		// An agent that is not ready adds what it needs after its name.
+		const ready = new RegExp(`^Model: .+ · via ${escapeRegExp(picked.label)}$`);
+		await expect(chip).toHaveAccessibleName(ready, { timeout: 30_000 });
 		await expect(page.getByTestId("composer-add-project")).toHaveText(
 			"Add project",
 		);
@@ -95,7 +92,7 @@ test.describe("First use on a fresh workspace (#1239)", {
 		await expect(page.getByTestId("composer-subject")).toContainText(
 			"workbench",
 		);
-		await expect(chip).toHaveAttribute("data-mark-state", "ready");
+		await expect(chip).toHaveAccessibleName(ready);
 
 		await page.getByTestId("composer-input").fill(PROMPT);
 		await page.getByTestId("composer-send").click();

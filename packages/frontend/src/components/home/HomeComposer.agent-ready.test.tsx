@@ -2,32 +2,45 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { act } from "react";
+import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentReady } from "./HomeComposer";
+import { HomeComposer } from "./HomeComposer";
 
-const h = vi.hoisted(() => ({
-	effective: undefined as unknown,
-	check: vi.fn(),
-	pendingId: undefined as string | undefined,
+const h = vi.hoisted(() => ({ agent: {} as { id: string }, check: vi.fn() }));
+
+// The box reports the agent it will send to; that report is all this file needs of it.
+vi.mock("@/components/thread/NewThread", () => ({
+	NewThread: ({
+		onAgent,
+	}: {
+		onAgent: (a: { id: string; model: string }) => void;
+	}) => {
+		const { id } = h.agent;
+		useEffect(() => onAgent({ id, model: "" }), [onAgent, id]);
+		return null;
+	},
 }));
-
 vi.mock("@/components/agent/AgentPicker", () => ({
 	CHIP: "",
-	unreadyReason: () => null,
-	useAgentChoice: () => ({
-		isLoading: false,
-		effective: h.effective,
-		model: "",
-	}),
+	useAgentChoice: () => ({ isLoading: false, harnesses: [h.agent] }),
 }));
+vi.mock("./AgentRecovery", () => ({ AgentRecovery: () => null }));
+vi.mock("./use-import-handoff", () => ({ useImportHandOff: () => vi.fn() }));
+vi.mock("@/components/shell/RestartNotice", () => ({
+	RestartNotice: () => null,
+}));
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/lib/api/hooks", () => ({
-	useRepositories: () => ({ data: { data: [] } }),
-	useCheckHarness: (id?: string) => ({
-		mutate: h.check,
-		isPending: id !== undefined && id === h.pendingId,
-	}),
+	useAllRepositories: () => ({ data: undefined }),
+	useCheckHarness: () => ({ mutate: h.check, isPending: false }),
+}));
+vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
+	useRunBase: () => ({ data: undefined }),
+	runBaseLabel: () => "",
+}));
+vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
+	useSchedules: () => ({ data: undefined }),
 }));
 vi.mock("@tanstack/react-router", () => ({
 	Link: () => null,
@@ -38,22 +51,10 @@ vi.mock("@tanstack/react-router", () => ({
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-const agent = (over: Record<string, unknown>) => ({
-	id: "claude-code",
-	label: "Claude Code",
-	installed: true,
-	checked: null,
-	providerSignIn: "na",
-	models: { source: "harness", asOf: "", entries: [] },
-	...over,
-});
-
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
 	h.check.mockReset();
-	h.effective = undefined;
-	h.pendingId = undefined;
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -63,76 +64,33 @@ afterEach(async () => {
 	container.remove();
 });
 
-const render = () => act(async () => root.render(<AgentReady />));
+const render = async (agent: Record<string, unknown> & { id: string }) => {
+	h.agent = {
+		installed: true,
+		checked: null,
+		models: { source: "harness", asOf: "", entries: [] },
+		...agent,
+	} as { id: string };
+	await act(async () => root.render(<HomeComposer />));
+};
 
-describe("Home's agent chip checks a never-checked agent (#1215)", () => {
-	it("asks for one isolated background check of an installed, never-checked agent, however often it renders", async () => {
-		h.effective = agent({});
-		await render();
-		await render();
-		expect(h.check).toHaveBeenCalledTimes(1);
-		expect(h.check).toHaveBeenCalledWith({
+// Each case uses its own id: Home asks once per id per page load, which would hide a lost guard.
+describe("Home checks the box's never-checked agent (#1215)", () => {
+	it("asks for one background check of an installed, never-checked agent, however often it renders", async () => {
+		await render({ id: "claude-code" });
+		await render({ id: "claude-code" });
+		expect(h.check).toHaveBeenCalledExactlyOnceWith({
 			id: "claude-code",
 			background: true,
 		});
 	});
 
-	// Each case uses its own id: Home asks once per id per page load, which would hide a lost guard.
-	it("asks for no check of an agent that already answered", async () => {
-		h.effective = agent({
-			id: "codex",
-			checked: { outcome: "answers-acp", detail: "answers ACP" },
-		});
-		await render();
+	it.each([
+		["already answered", { id: "codex", checked: { outcome: "answers-acp" } }],
+		["is not installed", { id: "opencode", installed: false }],
+		["is being checked", { id: "copilot", checking: true }],
+	])("asks for no check of an agent that %s", async (_why, agent) => {
+		await render(agent);
 		expect(h.check).not.toHaveBeenCalled();
-	});
-
-	it("asks for no check of an agent that is not installed", async () => {
-		h.effective = agent({ id: "opencode", installed: false });
-		await render();
-		expect(h.check).not.toHaveBeenCalled();
-	});
-});
-
-describe("Home's agent chip says Checking while a check runs", () => {
-	const chip = () =>
-		container.querySelector<HTMLElement>('[aria-label*="Checking"]');
-	const labels = () =>
-		[...container.querySelectorAll("[aria-label]")].map((e) =>
-			e.getAttribute("aria-label"),
-		);
-
-	it("says Checking, not 'not checked', while the check mutation is pending for that agent", async () => {
-		h.pendingId = "gemini";
-		h.effective = agent({ id: "gemini" });
-		await render();
-		expect(chip()?.getAttribute("aria-label")).toMatch(/Checking/);
-		expect(labels().join("|")).not.toMatch(/not checked/);
-		expect(container.textContent).toContain("Claude Code");
-	});
-
-	it("stops saying Checking when the box switches off the pending agent", async () => {
-		h.pendingId = "gemini";
-		h.effective = agent({ id: "gemini" });
-		await render();
-		expect(chip()?.getAttribute("aria-label")).toMatch(/Checking/);
-		h.effective = agent({
-			id: "cursor",
-			checked: { outcome: "answers-acp", detail: "answers ACP" },
-		});
-		await render();
-		expect(chip()).toBeNull();
-	});
-
-	it("says Checking when the server reports checking, though no mutation is pending", async () => {
-		h.effective = agent({
-			id: "copilot",
-			checked: { outcome: "answers-acp", detail: "answers ACP" },
-			checking: true,
-		});
-		await render();
-		expect(chip()?.getAttribute("aria-label")).toMatch(/Checking/);
-		expect(labels().join("|")).not.toMatch(/not checked/);
-		expect(container.textContent).toContain("Claude Code");
 	});
 });

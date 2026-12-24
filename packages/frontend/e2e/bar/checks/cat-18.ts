@@ -5,7 +5,7 @@ import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { defineChecks, verdict } from "../bar";
+import { defineChecks, permissionWord, verdict } from "../bar";
 
 const SETTINGS_PAGES = [
 	{ tab: "general", label: "General" },
@@ -263,7 +263,7 @@ export default defineChecks([
 
 			const accessChip = page.getByTestId("access-chip");
 			await expect(accessChip).toBeVisible();
-			const accessText = (await accessChip.innerText()).trim();
+			const accessText = await permissionWord(page);
 			if (!perAgent.includes(accessText)) {
 				fails.push(
 					`composer permission "${accessText}" matches no Settings per-agent default [${perAgent.join(", ")}]`,

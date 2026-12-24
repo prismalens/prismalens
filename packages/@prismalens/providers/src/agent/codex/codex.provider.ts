@@ -193,5 +193,7 @@ export const codex = defineAgent({
 		brew: { cask: "codex" },
 		updateLine:
 			"Download the latest release from github.com/openai/codex/releases",
+		// codex-acp 2.12.1 lists it only on a model with a fast tier.
+		fastModeOption: "fast-mode",
 	},
 });
