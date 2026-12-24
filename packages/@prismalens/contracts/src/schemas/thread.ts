@@ -394,6 +394,8 @@ export const SettlePreviewSchema = /* @__PURE__ */ lazySchema(() =>
 		wakes: z.number().int().nonnegative(),
 		watches: z.number().int().nonnegative(),
 		crons: z.number().int().nonnegative(),
+		/** Commands running outside a turn. */
+		commands: z.number().int().nonnegative(),
 		/** Running runs in the block; non-zero needs `stopRunning`. Threads it started run on. */
 		running: z.number().int().nonnegative(),
 		worktrees: z.array(WorktreeVerdictSchema),

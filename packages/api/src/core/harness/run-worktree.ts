@@ -127,6 +127,21 @@ const destinationOf = (runDir: string, dir: string) =>
 	relative(runDir, dir).split(sep).join("/");
 const runs = new Map<string, RunBinding>();
 
+/** Commands still running in a run's folder after its turn (#1334 C6): the folder stays until they end. */
+const holds = new Map<string, Set<string>>();
+
+export function holdWorkspace(runId: string, by: string): void {
+	holds.set(runId, (holds.get(runId) ?? new Set()).add(by));
+}
+
+export function releaseWorkspaceHold(runId: string, by: string): void {
+	const held = holds.get(runId);
+	held?.delete(by);
+	if (!held?.size) holds.delete(runId);
+}
+
+export const workspaceHeld = (runId: string) => holds.has(runId);
+
 /**
  * Fixes a run's settings before its checkouts: those of its project, or the global ones. A follow-up whose workspace is still on disk keeps that workspace's folder.
  */
@@ -604,7 +619,10 @@ export function hasRunReceipt(id: string, home?: string): boolean {
 }
 
 const untouchable = (opts: SweepOptions, runId: string) =>
-	runs.has(runId) || !!opts.isLive?.(runId) || !!opts.isInterrupted?.(runId);
+	runs.has(runId) ||
+	workspaceHeld(runId) ||
+	!!opts.isLive?.(runId) ||
+	!!opts.isInterrupted?.(runId);
 
 async function sweepIn(
 	parentDir: string,

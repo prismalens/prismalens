@@ -196,6 +196,29 @@ export const PL_TOOL_FACES = {
 			done: "Named this thread",
 		},
 	},
+	pl_command_start: {
+		kind: "run",
+		label: {
+			step: "Started a background command",
+			ask: "Run a background command",
+			running: "Starting",
+			done: "Started",
+		},
+		tally: ["command", "commands", "started"],
+	},
+	pl_command_read: {
+		kind: "run",
+		label: { step: "Checked a command" },
+	},
+	pl_command_stop: {
+		kind: "run",
+		label: {
+			step: "Stopped a command",
+			ask: "Stop a command",
+			running: "Stopping a command",
+			done: "Stopped a command",
+		},
+	},
 	pl_wakeup_schedule: {
 		kind: "schedule",
 		label: {

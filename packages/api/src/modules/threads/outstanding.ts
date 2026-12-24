@@ -13,6 +13,7 @@ import { LIVE_SUB_STATES } from "./pr-subscriptions/ends.js";
 export const OUTSTANDING: Prisma.InvestigationWhereInput[] = [
 	{ status: { in: [...LIVE_WORKFLOW_STATUSES] as string[] } },
 	{ wakes: { some: { state: "pending", stoppedAt: null } } },
+	{ commands: { some: { state: "running" } } },
 	{
 		cronJobs: {
 			some: {

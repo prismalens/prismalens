@@ -290,7 +290,12 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 
 	private async liveIds(): Promise<Set<string>> {
 		const live = await this.prisma.investigation.findMany({
-			where: { status: { in: ["pending", "running"] } },
+			where: {
+				OR: [
+					{ status: { in: ["pending", "running"] } },
+					{ commands: { some: { state: "running" } } },
+				],
+			},
 			select: { id: true },
 		});
 		return new Set(live.map((r) => r.id));

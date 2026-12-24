@@ -7,6 +7,7 @@ import {
 	Injectable,
 	type OnModuleDestroy,
 	type OnModuleInit,
+	Optional,
 } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import {
@@ -37,6 +38,7 @@ import {
 	runDirFor,
 } from "../../infrastructure/dispatch/investigation-run.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { ThreadCommandsService } from "../commands/thread-commands.service.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
 import { OPEN_FIRES } from "../wakes/stop-pause.js";
 import { OUTSTANDING } from "./outstanding.js";
@@ -77,6 +79,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		private readonly dispatch: DispatchService,
 		private readonly investigations: InvestigationsService,
 		@Inject(EVENT_BUS) private readonly bus: EventBus,
+		@Optional() private readonly commands?: ThreadCommandsService,
 	) {}
 
 	onModuleInit(): void {
@@ -126,31 +129,34 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	async preview(id: string): Promise<SettlePreview> {
 		// Threads the block started are siblings: settling never ends them (#1101 cat 20).
 		const all = await this.block(id);
-		const [wakes, subscriptions, crons, running, rows] = await Promise.all([
-			this.prisma.threadWake.count({
-				where: { investigationId: { in: all }, state: "pending" },
-			}),
-			this.prisma.prSubscription.count({
-				where: {
-					investigationId: { in: all },
-					state: { in: [...LIVE_SUB_STATES] },
-				},
-			}),
-			this.prisma.cronJob.count({ where: { investigationId: { in: all } } }),
-			this.prisma.investigation.count({
-				where: { id: { in: all }, status: { in: LIVE } },
-			}),
-			this.prisma.investigation.findMany({
-				where: { id: { in: all } },
-				select: { id: true, workspace: true },
-			}),
-		]);
+		const [wakes, subscriptions, crons, commands, running, rows] =
+			await Promise.all([
+				this.prisma.threadWake.count({
+					where: { investigationId: { in: all }, state: "pending" },
+				}),
+				this.prisma.prSubscription.count({
+					where: {
+						investigationId: { in: all },
+						state: { in: [...LIVE_SUB_STATES] },
+					},
+				}),
+				this.prisma.cronJob.count({ where: { investigationId: { in: all } } }),
+				this.commands?.running(all) ?? 0,
+				this.prisma.investigation.count({
+					where: { id: { in: all }, status: { in: LIVE } },
+				}),
+				this.prisma.investigation.findMany({
+					where: { id: { in: all } },
+					select: { id: true, workspace: true },
+				}),
+			]);
 		const worktrees: WorktreeVerdict[] = [];
 		for (const r of rows) worktrees.push(...(await worktreeVerdicts(r)));
 		return {
 			wakes,
 			watches: subscriptions,
 			crons,
+			commands,
 			running,
 			worktrees,
 		};
@@ -194,9 +200,9 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		return live.length;
 	}
 
-	/** Ends at once what these threads' runs left running, by the trees they recorded (#1101 settle.cleanup). */
+	/** Ends at once these threads' commands and what their runs left running, by the trees they recorded (#1101 settle.cleanup). */
 	async endProcesses(ids: readonly string[]): Promise<number> {
-		let ended = 0;
+		let ended = (await this.commands?.stop(ids)) ?? 0;
 		for (const id of ids)
 			ended += await endLeftovers(runDirFor(id)).catch((e) => {
 				this.logger.warn(`Could not end what thread ${id} left running`, e);

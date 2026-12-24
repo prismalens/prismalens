@@ -1287,8 +1287,12 @@ export class ThreadsService {
 				data: { reason: "running", running: ended.running },
 			});
 		const ends =
-			ended.wakes + ended.watches + ended.crons + ended.running > 0 ||
-			ended.worktrees.some((w) => w.action === "remove");
+			ended.wakes +
+				ended.watches +
+				ended.crons +
+				ended.commands +
+				ended.running >
+				0 || ended.worktrees.some((w) => w.action === "remove");
 		// Ending jobs or worktrees takes the permission Stop takes.
 		if (ends && opts.operate === false)
 			throw new ORPCError("FORBIDDEN", { message: VIEW_ONLY });

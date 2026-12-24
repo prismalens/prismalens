@@ -226,6 +226,9 @@ const ALL_TOOLS = [
 	"pl_attachment_read",
 	"pl_attachments_list",
 	"pl_citation_read",
+	"pl_command_read",
+	"pl_command_start",
+	"pl_command_stop",
 	"pl_cron_create",
 	"pl_cron_delete",
 	"pl_cron_list",
@@ -256,7 +259,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		expect(res.status).toBe(200);
 		return body(res);
 	}
-	it("lists only harness tools, marks the two linked PR writes as destructive and the thread batch as a write", async () => {
+	it("lists only harness tools, marks the two linked PR writes as destructive and the thread batch and the command as writes", async () => {
 		const out = await call("tools/list");
 		const tools = (
 			out.result as {
@@ -264,9 +267,10 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			}
 		).tools;
 		expect(tools.map((t) => t.name).sort()).toEqual(ALL_TOOLS);
-		const writes = ["pl_pr_finish", "pl_pr_update", "pl_thread_batch"];
+		const writes = ["pl_command_start", "pl_pr_finish", "pl_pr_update", "pl_thread_batch"];
 		expect(tools.filter((t) => !writes.includes(t.name)).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
 		expect(Object.fromEntries(tools.filter((t) => writes.includes(t.name)).map((t) => [t.name, t.annotations]))).toEqual({
+			pl_command_start: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 			pl_pr_finish: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
 			pl_pr_update: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
 			pl_thread_batch: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
@@ -288,6 +292,9 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			"pl_attachment_read",
 			"pl_attachments_list",
 			"pl_citation_read",
+			"pl_command_read",
+			"pl_command_start",
+			"pl_command_stop",
 			"pl_cron_create",
 			"pl_cron_delete",
 			"pl_cron_list",
@@ -479,6 +486,9 @@ describe("gateway views, search and the call record (#848)", () => {
 		).tools.map((t) => t.name);
 		expect(listed.sort()).toEqual([
 			"pl_artifact_publish",
+			"pl_command_read",
+			"pl_command_start",
+			"pl_command_stop",
 			"pl_cron_create",
 			"pl_cron_delete",
 			"pl_cron_list",

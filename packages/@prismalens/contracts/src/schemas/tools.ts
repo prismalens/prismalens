@@ -263,6 +263,34 @@ export const PL_TOOL_DEFS = [
 		),
 	}),
 	defineTool({
+		name: "pl_command_start",
+		access: "act",
+		rule: "setting",
+		title: "Run a command that outlives this turn",
+		describe: withRules(
+			"Have PrismaLens run a shell command in this thread's folder, outside your turn: it keeps running after the turn ends and through a PrismaLens restart. Use it for a long build, test run or wait that your own background command would not survive. It runs in the system shell (cmd on Windows, sh elsewhere) with your thread's environment rules, and takes no input. Read its exit code and the end of its output with pl_command_read. Stopping or settling the thread ends it. Asynchronous: it may answer `pending_approval`; do not poll. `requestId` is your key: a retry with it never starts a second command.",
+			"commands that finish within your turn: run those yourself.",
+		),
+	}),
+	defineTool({
+		name: "pl_command_read",
+		access: "read",
+		title: "Commands this thread started",
+		describe: withRules(
+			"Use it to see how a command you started ended. How this thread's pl_command_start commands stand, newest first, or one by `id`: `running`, `exited` with its exit code, `stopped`, `failed` when it could not start, or `unknown` when it ended while PrismaLens was off and left no exit code. One read by `id` also gives the last 8 KB of its output, once it has ended.",
+			"waiting in a loop: end your turn instead.",
+		),
+	}),
+	defineTool({
+		name: "pl_command_stop",
+		access: "record",
+		title: "Stop a command this thread started",
+		describe: withRules(
+			"End a command this thread started with pl_command_start, and everything it started, by its `id`. Use it when its result no longer matters. Returns `stopped: false` when it had already ended.",
+			"commands you ran yourself, or other threads' commands.",
+		),
+	}),
+	defineTool({
 		name: "pl_wakeup_schedule",
 		access: "record",
 		title: "Wake this thread later",

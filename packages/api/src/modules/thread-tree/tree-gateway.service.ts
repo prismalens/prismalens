@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, type OnModuleInit } from "@nestjs/common";
+import { Injectable, type OnModuleInit, Optional } from "@nestjs/common";
 import { fail, isFailure } from "@prismalens/integrations/harness";
+import { NO_FOLDER } from "../commands/command-actions.js";
+import { ThreadCommandsService } from "../commands/thread-commands.service.js";
 import { GatewayService, type LevelArgs } from "../gateway/gateway.service.js";
 import { PendingActionsService } from "./pending-actions.service.js";
 import { ProposalsService } from "./proposals.service.js";
@@ -16,6 +18,13 @@ const GONE = () =>
 		"Stop; nothing more can be done here.",
 	);
 
+const NO_COMMAND = () =>
+	fail(
+		"not_found",
+		"This thread started no command with that id.",
+		"List them with pl_command_read.",
+	);
+
 /** Gives the gateway's thread tools their data: this module depends on the gateway, not back. */
 @Injectable()
 export class TreeGateway implements OnModuleInit {
@@ -25,6 +34,7 @@ export class TreeGateway implements OnModuleInit {
 		private readonly actions: PendingActionsService,
 		private readonly proposals: ProposalsService,
 		private readonly settings: TreeSettings,
+		@Optional() private readonly commands?: ThreadCommandsService,
 	) {}
 
 	/** Where the caller's start chain began: one allowance covers the chain. */
@@ -56,6 +66,40 @@ export class TreeGateway implements OnModuleInit {
 			proposals: {
 				propose: (runId, change, why) =>
 					this.proposals.propose(runId, change, why),
+			},
+			commands: {
+				start: async (runId, input) => {
+					const rootId = await this.rootOf(runId);
+					if (!rootId) return GONE();
+					const seen = await this.actions.recorded(runId, input.requestId);
+					if (seen) return seen;
+					const cwd = await this.commands?.folderOf(runId);
+					if (!cwd) return NO_FOLDER();
+					return this.actions.gate({
+						callerId: runId,
+						rootId,
+						tool: "pl_command_start",
+						args: { ...input, cwd },
+						requestId: input.requestId,
+					});
+				},
+				read: async (runId, id) => {
+					const found = (await this.commands?.read(runId, id)) ?? [];
+					if (id && !found.length) return NO_COMMAND();
+					return { value: id ? found[0] : { commands: found } };
+				},
+				stop: async (runId, id) => {
+					const stopped = (await this.commands?.stop([runId], id)) ?? 0;
+					const [now] = (await this.commands?.read(runId, id)) ?? [];
+					if (!now) return NO_COMMAND();
+					if (now.state === "running")
+						return fail(
+							"internal",
+							"Some of what the command started is still running.",
+							"Try once more, then tell the user.",
+						);
+					return { value: { stopped: stopped > 0, command: now } };
+				},
 			},
 			tree: {
 				start: async (runId, input) => {

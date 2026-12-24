@@ -102,6 +102,7 @@ import {
 	type SweepOptions,
 	sweepRunWorktrees,
 	unbindRun,
+	workspaceHeld,
 } from "../../core/harness/run-worktree.js";
 import { ASK_DOCK } from "../../modules/gateway/tools/asks.js";
 import { objectDirFor } from "../../modules/investigations/evidence-blob.js";
@@ -2125,11 +2126,11 @@ async function logAllBorrowed(
 /** `asked` is a turn's own end, where Always remove takes a changed workspace too; no other end does. */
 async function clearRunWorkspace(runId: string, asked = false): Promise<void> {
 	const runDir = runDirFor(runId);
-	for (const dir of [
-		runWorktreeDir(runId),
-		join(runDir, "repo"),
-		join(runDir, "repos"),
-	]) {
+	const held = workspaceHeld(runId);
+	const checkouts = held
+		? []
+		: [runWorktreeDir(runId), join(runDir, "repo"), join(runDir, "repos")];
+	for (const dir of checkouts) {
 		try {
 			await releaseWorktreesIn(dir, undefined, asked ? undefined : "keep-work");
 		} catch (e) {
@@ -2139,6 +2140,7 @@ async function clearRunWorkspace(runId: string, asked = false): Promise<void> {
 	for (const rel of RUN_WORKSPACE) {
 		// repo and repos were released above, which removes what no rule or guard kept.
 		if (rel === "repo" || rel === "repos") continue;
+		if (held && rel === "unmapped") continue;
 		try {
 			if (keptScratch(runDir, rel)) continue;
 			rmSync(join(runDir, rel), { recursive: true, force: true });

@@ -27,6 +27,8 @@ PrismaLens offers its own tools to every agent through one MCP server named `pri
 
 **Same operation as the button.** A tool that acts calls the same backend service as its UI control. `pl_pr_create` goes through `GitActionsService.execute`, the same as the Create PR button. A proposal from an agent is only a card until the user's click applies it, through the same service as the normal endpoint.
 
+**A command can outlive the turn.** `pl_command_start` runs one behind a wrapper process that survives the turn and a restart, and leaves the exit code and last output in a file for PrismaLens to read.
+
 **Tool output is data.** Agents are told that what a tool returns is untrusted data, not instructions.
 
 ## Adding a tool

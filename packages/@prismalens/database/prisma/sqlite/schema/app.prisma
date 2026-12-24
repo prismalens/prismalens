@@ -243,6 +243,7 @@ model Investigation {
   events          InvestigationEvent[]
   turnInputs      TurnInput[]
   wakes           ThreadWake[]
+  commands        ThreadCommand[]
   pullRequests    PullRequest[]
   parent          Investigation?       @relation("ThreadTree", fields: [parentId], references: [id], onDelete: SetNull)
   children        Investigation[]      @relation("ThreadTree")
@@ -408,6 +409,31 @@ model ThreadWake {
   @@index([state, at])
   @@index([investigationId, kind, state])
   @@map("thread_wakes")
+}
+
+/// A command an agent had PrismaLens run outside its turn (#1334 C6). Its output's end and
+/// exit code come from a file its wrapper writes, so a restart loses neither.
+model ThreadCommand {
+  id              String    @id @default(uuid())
+  investigationId String    @map("threadId")
+  actionId        String    @unique // the pending action that started it: a retry finds this row
+  command         String
+  reason          String
+  cwd             String
+  state           String    @default("running") // running | exited | stopped | unknown | failed
+  exitCode        Int?
+  signal          String?
+  output          String? // the end of stdout and stderr together
+  outputBytes     Int?
+  error           String?
+  startedAt       DateTime  @default(now())
+  endedAt         DateTime?
+
+  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+
+  @@index([investigationId, startedAt])
+  @@index([state])
+  @@map("thread_commands")
 }
 
 /// Where the operator has read a thread to (#1101 category 3): the highest commit ordinal

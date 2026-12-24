@@ -339,7 +339,8 @@
 				"packages/api/src/**/*.ts",
 				"!packages/api/src/**/*.spec.ts",
 				"!packages/api/src/core/clock.ts",
-				"!packages/api/src/infrastructure/dispatch/process-signals.ts"
+				"!packages/api/src/infrastructure/dispatch/process-signals.ts",
+				"!packages/api/src/modules/commands/command-wrapper.ts"
 			]
 		},
 		{
@@ -350,7 +351,8 @@
 				"!packages/@prismalens/engine/src/clock.ts",
 				"packages/api/src/**/*.ts",
 				"!packages/api/src/**/*.spec.ts",
-				"!packages/api/src/infrastructure/dispatch/process-signals.ts"
+				"!packages/api/src/infrastructure/dispatch/process-signals.ts",
+				"!packages/api/src/modules/commands/command-wrapper.ts"
 			]
 		},
 		{

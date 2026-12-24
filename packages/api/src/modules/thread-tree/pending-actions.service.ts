@@ -14,7 +14,12 @@ import {
 	plToolName,
 } from "@prismalens/contracts";
 import type { PendingAction } from "@prismalens/database";
-import { type LevelVerdict, levelVerdict } from "@prismalens/engine";
+import {
+	type LevelVerdict,
+	levelVerdict,
+	type ReviewedAction,
+	type ThreadFolder,
+} from "@prismalens/engine";
 import {
 	type Failure,
 	fail,
@@ -41,6 +46,8 @@ import { TreeSettings } from "./tree-settings.service.js";
 export interface ActExecutor {
 	/** The running turn's permission level decides, never the start setting or a chain's allowance. */
 	byLevel?: true;
+	/** With `byLevel`: what the call does, for Auto's rules; without it Auto asks. */
+	action?(args: unknown): { action: ReviewedAction; folder: ThreadFolder };
 	/** A refusal now: a cap, the setting, the caller's tree. */
 	check(callerId: string, args: unknown): Promise<Failure | null>;
 	/** Idempotent on `actionId`: a retry finds what the first attempt did. */
@@ -134,7 +141,7 @@ export class PendingActionsService {
 		const seen = await this.byRequest(call.callerId, call.requestId);
 		if (seen) return this.answerFor(seen);
 		const verdict = executor.byLevel
-			? await this.verdictOfLevel(call)
+			? await this.verdictOfLevel(call, executor)
 			: (await this.settings.get()).agentsStartThreads === "allow" ||
 					(await this.allowanceOn(call.rootId))
 				? "allow"
@@ -273,9 +280,10 @@ export class PendingActionsService {
 		return this.answerFor({ ...row, askId });
 	}
 
-	/** What the caller's turn may do unasked at its level; Auto has no reviewer for this, so it asks. */
+	/** What the caller's turn may do unasked at its level; Auto asks for what its rules cannot read. */
 	private async verdictOfLevel(
 		call: GateCall,
+		executor: ActExecutor,
 	): Promise<LevelVerdict["verdict"]> {
 		const [thread, job] = await Promise.all([
 			this.prisma.investigation.findUnique({
@@ -291,14 +299,15 @@ export class PendingActionsService {
 		const level = AccessLevelSchema.safeParse(
 			turn?.accessLevel ?? thread?.accessLevel,
 		).data;
+		const read = executor.action?.(call.args);
 		return levelVerdict(
 			{
 				level: level ?? "supervised",
-				reviewer: null,
+				reviewer: read ? { by: "rules", folder: read.folder } : null,
 				unattended: turn?.unattended === true,
 				waitForAsks: turn?.waitForAsks === true,
 			},
-			{ kind: "other", title: call.tool },
+			read?.action ?? { kind: "other", title: call.tool },
 		).verdict;
 	}
 

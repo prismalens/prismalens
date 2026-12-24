@@ -60,8 +60,8 @@ describe("RunWorkspacesService.sweep", () => {
 			threadRoot: { findMany: async () => [] },
 			investigation: {
 				updateMany: async () => ({ count: 0 }),
-				findMany: async ({ where }: { where: { status?: unknown } }) => {
-					if (where.status) return [{ id: "live" }];
+				findMany: async ({ where }: { where: { OR?: unknown } }) => {
+					if (where.OR) return [{ id: "live" }];
 					return [];
 				},
 				findUnique: async ({ where }: { where: { id: string } }) => ({

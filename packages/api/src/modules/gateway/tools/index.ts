@@ -10,6 +10,7 @@ import { type AsksData, askTools } from "./asks.js";
 import { type AttachmentsData, attachmentTools } from "./attachments.js";
 import { type BrowserData, browserTools } from "./browser.js";
 import { type CitationsData, citationTools } from "./citations.js";
+import { type CommandsData, commandTools } from "./commands.js";
 import { type CronData, cronTools } from "./cron.js";
 import { type ProposalsData, proposeTools } from "./propose.js";
 import { type RunStatusLookup, runTools } from "./run.js";
@@ -33,6 +34,7 @@ export {
 	type BrowserToolCall,
 } from "./browser.js";
 export type { CitationsData, CitedTurnView } from "./citations.js";
+export type { CommandsData } from "./commands.js";
 export { CRON_JOBS, type CronData } from "./cron.js";
 export type { ProposalsData } from "./propose.js";
 export type { RunStatusLookup, RunStatusView } from "./run.js";
@@ -54,6 +56,7 @@ export interface GatewayToolData {
 	attachments: AttachmentsData;
 	tree: ThreadTreeData;
 	proposals: ProposalsData;
+	commands: CommandsData;
 	asks: AsksData;
 	watches: WatchesData;
 	cron: CronData;
@@ -75,6 +78,7 @@ export function gatewayTools(data: GatewayToolData): readonly HarnessTool[] {
 		...attachmentTools(data.attachments),
 		...threadTreeTools(data.tree),
 		...proposeTools(data.proposals),
+		...commandTools(data.commands),
 		...askTools(data.asks),
 		...watchTools(data.watches),
 		...cronTools(data.cron),
