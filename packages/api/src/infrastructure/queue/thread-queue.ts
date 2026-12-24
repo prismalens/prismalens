@@ -183,7 +183,12 @@ export class ThreadQueue {
 			where: { id: threadId },
 			select: { status: true, pausedAt: true },
 		});
-		return !!row && (!!row.pausedAt || isWorkflowLive(row.status));
+		if (!row) return false;
+		if (row.pausedAt || isWorkflowLive(row.status)) return true;
+		// The last run said it ended while its job still closes: nothing can start yet, so the message waits.
+		return !!(await tx.job.count({
+			where: { investigationId: threadId, status: "running" },
+		}));
 	}
 
 	/** Whether anything waits in this thread's line. */

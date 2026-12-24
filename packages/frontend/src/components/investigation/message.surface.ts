@@ -57,9 +57,11 @@ export const queuedSurface = defineSurface({
 		"investigations.withdrawMessage",
 		"investigations.line",
 		"investigations.sendMessageNow",
+		"investigations.restoreMessage",
 		"src/lib/api/hooks/use-investigations-orpc.ts#useEditQueuedMessage",
 		"src/lib/api/hooks/use-investigations-orpc.ts#useWithdrawQueuedMessage",
 		"src/lib/api/hooks/use-investigations-orpc.ts#useSendQueuedNow",
+		"src/lib/api/hooks/use-investigations-orpc.ts#useRestoreQueuedMessage",
 	],
 	words: { marks: ["delivery"] },
 	why: {

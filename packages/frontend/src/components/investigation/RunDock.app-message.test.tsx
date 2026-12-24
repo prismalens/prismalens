@@ -14,6 +14,7 @@ const withdrawSpy = vi.fn();
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useWithdrawQueuedMessage: () => ({ mutate: withdrawSpy, isPending: false }),
 	useEditQueuedMessage: () => ({ mutate: vi.fn(), isPending: false }),
+	useRestoreQueuedMessage: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useSendQueuedNow: () => ({ mutate: vi.fn(), isPending: false }),
 	useAnswerAsk: () => ({ mutate: vi.fn(), isPending: false }),
 }));

@@ -233,10 +233,25 @@ export function useEditQueuedMessage() {
 }
 
 /** Take back a queued message before the agent reads it (#1024). */
-export function useWithdrawQueuedMessage() {
+export function useWithdrawQueuedMessage(
+	onSuccess?: (
+		result: { undoMs?: number },
+		input: { id: string; messageId: string },
+	) => void,
+) {
 	return useMutation(
 		orpc.investigations.withdrawMessage.mutationOptions({
+			onSuccess,
 			meta: { ownError: "The line under the queued message" },
+		}),
+	);
+}
+
+/** Put a message you just withdrew back where it waited. */
+export function useRestoreQueuedMessage() {
+	return useMutation(
+		orpc.investigations.restoreMessage.mutationOptions({
+			meta: { ownError: "The toast that says it wasn't undone" },
 		}),
 	);
 }

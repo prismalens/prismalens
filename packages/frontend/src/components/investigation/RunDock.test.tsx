@@ -25,6 +25,7 @@ let answerError: { code: string } | null = null;
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useWithdrawQueuedMessage: () => ({ mutate: withdrawSpy, isPending: false }),
 	useEditQueuedMessage: () => ({ mutate: editSpy, isPending: false }),
+	useRestoreQueuedMessage: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useSendQueuedNow: () => ({ mutate: vi.fn(), isPending: false }),
 	useAnswerAsk: () => ({
 		mutate: mutateSpy,

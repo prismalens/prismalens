@@ -183,7 +183,11 @@ import {
 	originOf,
 	runQueue,
 } from "../queue/run-queue.js";
-import { QUEUE_PREVIEW, ThreadQueue } from "../queue/thread-queue.js";
+import {
+	QUEUE_PREVIEW,
+	ThreadQueue,
+	UNDO_TAKE_BACK_MS,
+} from "../queue/thread-queue.js";
 import {
 	type Containment,
 	containPrevious,
@@ -203,6 +207,7 @@ import {
 	type JobDelegate,
 	PrismaJobStore,
 	SCHEDULED_KIND,
+	STILL_FINISHING,
 } from "./job-store.js";
 import {
 	APP_TURN_CUT,
@@ -2856,8 +2861,8 @@ export class DispatchService
 			} catch (e) {
 				if (!(e instanceof FollowUpRefused)) throw e;
 				this.logger.warn(`The line of ${id} waits: ${e.message}`);
-				// A busy folder or checkout clears by itself; anything else needs a person.
-				if (e.message === FOLDER_BUSY || e.message === CHECKOUT_BUSY)
+				// These clear by themselves; anything else needs a person.
+				if ([FOLDER_BUSY, CHECKOUT_BUSY, STILL_FINISHING].includes(e.message))
 					return false;
 				await queue.pause(id, { kind: "system" }, "failed_run");
 				if (between)
@@ -2995,6 +3000,18 @@ export class DispatchService
 			},
 		});
 		return state;
+	}
+
+	/** How long a message just withdrawn can be put back; null for one the stored line never held. */
+	async undoTime(messageId: string): Promise<number | null> {
+		return (await this.queue?.item(messageId)) ? UNDO_TAKE_BACK_MS : null;
+	}
+
+	/** Puts a message just withdrawn back where it waited; false once the time for it has passed. */
+	async restoreQueued(id: string, messageId: string): Promise<boolean> {
+		if (!(await this.queue?.undoTakeBack(id, messageId))) return false;
+		await this.wakeLine(id, { person: true });
+		return true;
 	}
 
 	/** Runs this process holds, until each one's terminal write is done: the job row can say cancelled sooner. */

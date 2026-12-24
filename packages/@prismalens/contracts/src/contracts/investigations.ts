@@ -265,6 +265,27 @@ export const investigationsContract = {
 		}),
 
 	/**
+	 * Put a withdrawn message back where it waited, for `undoMs` after (#1334)
+	 * POST /threads/:id/messages/:messageId/restore
+	 */
+	restoreMessage: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/messages/{messageId}/restore",
+			summary: "Put a message you just withdrew back in its place",
+			tags: ["investigations"],
+		})
+		.meta({ access: "operate" })
+		.input(IdParamSchema.merge(WithdrawQueuedMessageSchema))
+		.output(z.object({ state: z.literal("queued") }))
+		.errors({
+			UNDO_ENDED: {
+				status: 409,
+				message: "It was withdrawn too long ago to undo. Send it again.",
+			},
+		}),
+
+	/**
 	 * The messages that wait for the thread's agent, in the order they go (#1334)
 	 * GET /threads/:id/line
 	 */

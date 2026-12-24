@@ -11,10 +11,13 @@ import { Surface } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
 import { Kbd } from "@/components/shell/RowAsk";
 import { Button } from "@/components/ui/button";
+import { ToastAction } from "@/components/ui/toast";
 import { useAskKeys } from "@/hooks/use-ask-keys";
+import { toast } from "@/hooks/use-toast";
 import {
 	useAnswerAsk,
 	useEditQueuedMessage,
+	useRestoreQueuedMessage,
 	useSendQueuedNow,
 	useWithdrawQueuedMessage,
 } from "@/lib/api/hooks/use-investigations-orpc";
@@ -170,7 +173,34 @@ function QueuedList({
 	runId?: string;
 }) {
 	const edit = useEditQueuedMessage();
-	const withdraw = useWithdrawQueuedMessage();
+	const restore = useRestoreQueuedMessage();
+	const putBack = (id: string, messageId: string) =>
+		restore.mutateAsync({ id, messageId }).then(
+			() => setGone((g) => new Set([...g].filter((k) => k !== messageId))),
+			(e: unknown) =>
+				toast({
+					title: "Not undone",
+					description: getErrorMessage(e),
+					variant: "destructive",
+				}),
+		);
+	// On the hook, not the click: withdrawing the last message takes this list off the page.
+	const withdraw = useWithdrawQueuedMessage(({ undoMs }, { id, messageId }) => {
+		if (!undoMs) return;
+		toast({
+			title: "Message withdrawn",
+			duration: undoMs,
+			action: (
+				<ToastAction
+					altText="Undo: put the message back"
+					data-testid="queued-undo"
+					onClick={() => void putBack(id, messageId)}
+				>
+					Undo
+				</ToastAction>
+			),
+		});
+	});
 	const sendNow = useSendQueuedNow();
 	const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
 	const [edited, setEdited] = useState<Record<string, string>>({});

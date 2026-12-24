@@ -912,6 +912,8 @@ export const WithdrawQueuedMessageSchema = /* @__PURE__ */ lazySchema(() =>
 export const QueuedMessageChangeResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		state: z.enum(["edited", "withdrawn"]),
+		/** How long a withdrawn message can be put back where it was; absent when it can't. */
+		undoMs: z.number().int().positive().optional(),
 	}),
 );
 

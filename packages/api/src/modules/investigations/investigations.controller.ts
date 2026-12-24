@@ -700,8 +700,26 @@ export class InvestigationsController {
 					null,
 				);
 				if (!state) throw errors.ALREADY_DELIVERED();
-				return { state };
+				const undoMs = await this.dispatchService.undoTime(input.messageId);
+				return { state, ...(undoMs ? { undoMs } : {}) };
 			}),
+
+			// POST /threads/:id/messages/:messageId/restore - Undo a withdrawal (#1334).
+			restoreMessage: implement(investigationsContract.restoreMessage).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
+					const back = await this.dispatchService.restoreQueued(
+						input.id,
+						input.messageId,
+					);
+					if (!back) throw errors.UNDO_ENDED();
+					return { state: "queued" as const };
+				},
+			),
 
 			// GET /threads/:id/line - What waits for the agent (#1334).
 			line: implement(investigationsContract.line).handler(
