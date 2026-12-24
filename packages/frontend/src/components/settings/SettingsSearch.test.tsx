@@ -30,7 +30,9 @@ async function search(query: string) {
 		routeTree: root.addChildren([settings]),
 		history: createMemoryHistory({ initialEntries: [`/settings?q=${query}`] }),
 	});
-	const app = await renderWithApp(<RouterProvider router={router} />);
+	const app = await renderWithApp(<RouterProvider router={router} />, {
+		api: { "previews.list": [] },
+	});
 	await act(async () => {
 		await router.load();
 	});

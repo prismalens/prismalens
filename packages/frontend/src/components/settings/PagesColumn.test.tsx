@@ -14,11 +14,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
 import { PagesColumn } from "./PagesColumn";
 
-const list = vi.hoisted(() => ({ waiting: [] as string[] }));
+const list = vi.hoisted(() => ({ waiting: [] as string[], asks: 0 }));
 vi.mock("@/components/shell/ThreadList", () => ({
 	useThreadListModel: () => ({
 		model: {
 			needsCount: list.waiting.length,
+			asksCount: list.asks,
 			needs: list.waiting.map((id) => ({
 				thread: { id },
 				info: { status: "approval" },
@@ -41,6 +42,7 @@ vi.mock("@/lib/api/hooks/use-previews-orpc", async (real) => ({
 
 beforeEach(() => {
 	list.waiting = [];
+	list.asks = 0;
 	previews.data = [];
 });
 
@@ -69,12 +71,13 @@ async function column(url: string) {
 }
 
 describe("the managing pages' column", () => {
-	it("links the waiting count to the first waiting thread and names the count", async () => {
-		list.waiting = ["t-first", "t-second"];
+	it("links the waiting count to the first waiting thread and says what the count is made of", async () => {
+		list.waiting = ["t-first", "t-second", "t-third"];
+		list.asks = 2;
 		const c = await column("/settings");
 		expect(c.needs()?.getAttribute("href")).toBe("/threads/t-first");
 		expect(c.needs()?.getAttribute("aria-label")).toBe(
-			"2 to answer, open the first",
+			"2 to answer, 1 needs a look, open the first",
 		);
 	});
 
