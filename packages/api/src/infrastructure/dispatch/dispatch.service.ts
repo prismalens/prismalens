@@ -3283,7 +3283,7 @@ export class DispatchService
 				inv,
 				agentLabel(plan.harness),
 				"Resume",
-				how.by === "operator",
+				how.by === "operator" ? "person" : "prismalens",
 			);
 		if (plan.preflight)
 			throw new FollowUpRefused(
