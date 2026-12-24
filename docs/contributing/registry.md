@@ -1,6 +1,6 @@
 # The registry
 
-Anything a user can see, run, set or bind is declared once, as an entry of a **kind**. All read through one kernel, `@prismalens/registry`. Drift fails `pnpm registry gen`, which `pnpm install` runs, so it also fails CI.
+Anything a user can see, run, set or bind is declared once, as an entry of a **kind**. All read through one kernel, `@prismalens/registry`. Drift fails `pnpm registry gen`, which `pnpm install` and CI run.
 
 ## Hosts
 
