@@ -41,7 +41,9 @@ async function column(url: string) {
 		),
 		history: createMemoryHistory({ initialEntries: [url] }),
 	});
-	const app = await renderWithApp(<RouterProvider router={router} />);
+	const app = await renderWithApp(<RouterProvider router={router} />, {
+		api: { "operator.whoami": { via: "local", scopes: [], reason: null } },
+	});
 	await act(async () => {
 		await router.load();
 	});

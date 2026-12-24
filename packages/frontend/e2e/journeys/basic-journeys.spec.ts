@@ -286,12 +286,12 @@ async function openAndAssertPr(
 	expect(pr).toMatchObject({ number: NUMBER, url: canonicalUrl });
 	await page.reload();
 	await page.getByTestId("panel-toggle").click();
+	await openFromList(page, "pull-requests");
 	await page.getByTestId("pr-row").getByRole("button").click();
 	await expect(page.getByTestId("pr-view-title")).toHaveText(HOSTED_TITLE);
 	await expect(
 		page.getByRole("link", { name: "Open on the host" }),
 	).toHaveAttribute("href", canonicalUrl);
-	await page.getByTestId("pr-view-back").click();
 }
 
 function staleRemoteError(kind: "merge request" | "pull request") {

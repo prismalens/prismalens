@@ -500,7 +500,7 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 	it.each([
 		{
 			why: "a pending wake",
-			wakes: [{ id: "w1", investigationId: RUN, state: "pending" }],
+			wakes: [{ id: "w1", investigationId: RUN, state: "pending", stoppedAt: null }],
 		},
 		{
 			why: "a wait for another thread",
@@ -512,6 +512,8 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 				{
 					id: "c1",
 					investigationId: RUN,
+					pausedAt: null,
+					stoppedAt: null,
 					nextAt: new Date("2026-12-20T00:00:00.000Z"),
 					pendingSince: null,
 				},
@@ -523,6 +525,8 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 				{
 					id: "c2",
 					investigationId: RUN,
+					pausedAt: null,
+					stoppedAt: null,
 					nextAt: null,
 					pendingSince: new Date("2026-12-19T09:00:00.000Z"),
 				},

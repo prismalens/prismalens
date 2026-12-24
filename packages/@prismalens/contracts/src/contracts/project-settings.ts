@@ -65,6 +65,7 @@ export const projectSettingsContract = {
 				"A repository's local branches, to start a thread's worktree from",
 			tags,
 		})
+		.meta({ access: "operate" })
 		.input(ProjectMemberParamSchema)
 		.output(MemberBranchesSchema),
 
