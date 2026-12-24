@@ -108,7 +108,13 @@ const REQUEST_ID = z
 /** Passed on as written; only an empty one is refused. */
 const TEXT = z
 	.string()
-	.max(MESSAGE_TEXT_MAX)
+	.max(MESSAGE_TEXT_MAX, {
+		// The caller can't count its own words, so it is told by how much to shorten them.
+		error: ({ input }) => {
+			const sent = String(input).length;
+			return `${sent} characters were sent and at most ${MESSAGE_TEXT_MAX} fit, so shorten it by ${sent - MESSAGE_TEXT_MAX}`;
+		},
+	})
 	.refine((t) => !!t.trim(), "Write something.");
 
 /** From outside only: a run starts and messages threads with `ThreadStartInput` and `ThreadSendInput`. */

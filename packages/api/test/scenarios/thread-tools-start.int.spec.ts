@@ -142,13 +142,35 @@ describe("A connected app starts a thread", () => {
 	it.each([
 		["no request id", { requestId: undefined }, "requestId"],
 		["an empty task", { text: " \n " }, "text"],
-		["a task over 4,000 characters", { text: "a".repeat(4_001) }, "text"],
 	])("Given %s, Then the call is refused naming the field", async (_name, args, field) => {
 		const start = vi.fn();
 		const out = await outside(app({ start }), "pl_thread_start", { ...START, ...args });
 		expect(out.failure.error).toBe("invalid_input");
 		expect(out.failure.message).toContain(` ${field}: `);
 		expect(start).not.toHaveBeenCalled();
+	});
+});
+
+describe.each([
+	["pl_thread_start", "start", START],
+	["pl_thread_send", "send", { thread: "0badcafe", requestId: KEY }],
+] as const)("The length of the words given to %s", (name, door, args) => {
+	it("Given more than 4,000 characters, Then the refusal gives the limit and the length sent, and the door is not asked", async () => {
+		const asked = vi.fn();
+		const out = await outside(app({ [door]: asked }), name, { ...args, text: "a".repeat(4_321) });
+		expect(out.failure).toMatchObject({
+			error: "invalid_input",
+			message: expect.stringContaining("text: 4321 characters were sent and at most 4000 fit, so shorten it by 321."),
+		});
+		expect(asked).not.toHaveBeenCalled();
+	});
+
+	it("Given exactly 4,000 characters, Then all of them reach the door", async () => {
+		const id = await thread("Long words", { repositoryId: shared });
+		const asked = vi.fn(async () => ({ state: "started" as const, threadId: id, replayed: false }));
+		const text = "a".repeat(4_000);
+		await outside(app({ [door]: asked }), name, { ...args, ...(door === "send" ? { thread: id } : {}), text });
+		expect(asked.mock.calls).toEqual([[expect.objectContaining({ text }), KEY]]);
 	});
 });
 
