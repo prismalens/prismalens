@@ -7,6 +7,7 @@ import {
 	CanonicalEventSchema,
 	type OpenThread,
 } from "@prismalens/contracts";
+import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import {
 	afterEach,
@@ -17,9 +18,11 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { investigationKeys } from "@/lib/api/hooks/use-investigations-orpc";
 import { client } from "@/lib/api/orpc-client";
 import { loadThreadSchemas } from "@/lib/thread-schemas-load";
 import { prefetchWindow } from "@/lib/thread-window/prefetch";
+import { HIDDEN_CLOSE_MS } from "@/lib/thread-window/use-thread-window";
 import { renderHookWithAppSync } from "@/test/render";
 import { useInvestigationRun } from "./useInvestigationRun";
 
@@ -124,6 +127,8 @@ function openNow(): OpenThread {
 class FakeEventSource {
 	static readonly CLOSED = 2;
 	static instances: FakeEventSource[] = [];
+	/** The next stream sends only its first row and never `done`. */
+	static cutNext = false;
 	onopen: (() => void) | null = null;
 	onerror: (() => void) | null = null;
 	readyState = 0;
@@ -134,6 +139,8 @@ class FakeEventSource {
 		const after = Number(
 			new URL(url, "http://localhost").searchParams.get("after")?.split(".")[1],
 		);
+		const cut = FakeEventSource.cutNext;
+		FakeEventSource.cutNext = false;
 		setTimeout(() => {
 			if (this.readyState === 2) return;
 			this.readyState = 1;
@@ -141,12 +148,21 @@ class FakeEventSource {
 			const events = record
 				.map((event, i) => ({ ordinal: i + 1, event }))
 				.filter((row) => row.ordinal > after);
+			const sent = cut ? events.slice(0, 1) : events;
 			this.emit("commit", {
 				gen: 0,
-				through: record.length,
-				events,
+				through: cut ? (sent.at(-1)?.ordinal ?? after) : record.length,
+				events: sent,
 				acks: [],
 			});
+			// A cut stream stays open and beating, so only hiding can close it.
+			if (cut) {
+				const beats = setInterval(() => {
+					if (this.readyState === 2) return clearInterval(beats);
+					this.emit("beat", {});
+				}, 500);
+				return;
+			}
 			this.emit("done", { gen: 0, through: record.length, lost: 0 });
 		}, 0);
 	}
@@ -173,16 +189,19 @@ async function openEndedThread(
 	id: string,
 	early: CanonicalEvent[],
 	stored: CanonicalEvent[],
+	queryClient?: QueryClient,
+	settleMs = 10_000,
 ) {
 	record = early;
 	prefetchWindow(id, {});
 	await advance(0);
 	expect(openWindow.mock.calls).toEqual([[{ id, fold: true }]]);
 	record = stored;
-	const app = renderHookWithAppSync(() =>
-		useInvestigationRun(id, { windowed: {} }),
+	const app = renderHookWithAppSync(
+		() => useInvestigationRun(id, { windowed: {} }),
+		{ queryClient },
 	);
-	await advance(10_000);
+	await advance(settleMs);
 	return app;
 }
 
@@ -198,6 +217,7 @@ describe("useInvestigationRun: a thread already ended when its row is first read
 		vi.useFakeTimers();
 		record = [];
 		FakeEventSource.instances = [];
+		FakeEventSource.cutNext = false;
 		globalThis.EventSource = FakeEventSource as unknown as typeof EventSource;
 		vi.mocked(client.investigations.get).mockImplementation(
 			async ({ id }) => ({ id, status: "completed", workspace: null }) as never,
@@ -211,6 +231,8 @@ describe("useInvestigationRun: a thread already ended when its row is first read
 
 	afterEach(() => {
 		vi.useRealTimers();
+		// Drops the override, so the document's own getter answers again.
+		Reflect.deleteProperty(document, "visibilityState");
 		globalThis.EventSource = RealEventSource;
 	});
 
@@ -281,4 +303,101 @@ describe("useInvestigationRun: a thread already ended when its row is first read
 			expect(result.current.events).toEqual(stored);
 		},
 	);
+
+	async function setVisibility(state: "hidden" | "visible") {
+		Object.defineProperty(document, "visibilityState", {
+			configurable: true,
+			get: () => state,
+		});
+		await act(async () => {
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+	}
+
+	async function hideThenShow() {
+		await setVisibility("hidden");
+		await advance(HIDDEN_CLOSE_MS + 1_000);
+		await setVisibility("visible");
+		await advance(10_000);
+	}
+
+	const streamUrl = (id: string, ordinal: number) =>
+		`/api/threads/${id}/stream?v=2&after=0.${ordinal}`;
+	const urls = () => FakeEventSource.instances.map((s) => s.url);
+
+	it("opens no second stream or completion refresh when a tab is shown again after the catch-up finished", async () => {
+		const id = "aaaaaaaa-0000-4000-8000-000000000006";
+		const full = [OPENED, ASKED, ANSWERED];
+		const queryClient = new QueryClient({
+			defaultOptions: { queries: { retry: false } },
+		});
+		const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+		const refresh = [
+			[{ queryKey: investigationKeys.detail(id) }],
+			[{ queryKey: investigationKeys.lists() }],
+		];
+		const { result } = await openEndedThread(id, [OPENED], full, queryClient);
+		expect(result.current.events).toEqual(full);
+		expect(urls()).toEqual([streamUrl(id, 1)]);
+		expect(invalidate.mock.calls).toEqual(refresh);
+
+		await hideThenShow();
+
+		// One assertion, so a failure reports the streams and the refreshes together.
+		expect({ streams: urls(), refreshes: invalidate.mock.calls }).toEqual({
+			streams: [streamUrl(id, 1)],
+			refreshes: refresh,
+		});
+	});
+
+	it("reads a catch-up cut off by hiding again from its cursor when shown", async () => {
+		const id = "aaaaaaaa-0000-4000-8000-000000000007";
+		const full = [OPENED, ASKED, ANSWERED];
+		const queryClient = new QueryClient({
+			defaultOptions: { queries: { retry: false } },
+		});
+		const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+		FakeEventSource.cutNext = true;
+		// Read the page before the tab is hidden, while the stream is still held.
+		const { result } = await openEndedThread(
+			id,
+			[OPENED],
+			full,
+			queryClient,
+			100,
+		);
+		expect(result.current.events).toEqual([OPENED, ASKED]);
+		expect(urls()).toEqual([streamUrl(id, 1)]);
+		expect(invalidate.mock.calls).toEqual([]);
+
+		await setVisibility("hidden");
+		await advance(HIDDEN_CLOSE_MS + 1_000);
+		expect(urls()).toEqual([streamUrl(id, 1)]);
+		expect(FakeEventSource.instances.map((s) => s.readyState)).toEqual([2]);
+		await setVisibility("visible");
+		await advance(10_000);
+
+		expect(urls()).toEqual([streamUrl(id, 1), streamUrl(id, 2)]);
+		expect(FakeEventSource.instances.map((s) => s.readyState)).toEqual([2, 2]);
+		expect(result.current.events).toEqual(full);
+		expect(invalidate.mock.calls).toEqual([
+			[{ queryKey: investigationKeys.detail(id) }],
+			[{ queryKey: investigationKeys.lists() }],
+		]);
+	});
+
+	it("opens exactly one new stream for a pull after a finished catch-up", async () => {
+		const id = "aaaaaaaa-0000-4000-8000-000000000008";
+		const full = [OPENED, ASKED, ANSWERED];
+		const { result } = await openEndedThread(id, [OPENED], full);
+		expect(urls()).toEqual([streamUrl(id, 1)]);
+
+		await act(async () => {
+			result.current.window?.pull();
+		});
+		await advance(10_000);
+
+		expect(urls()).toEqual([streamUrl(id, 1), streamUrl(id, 3)]);
+		expect(result.current.events).toEqual(full);
+	});
 });
