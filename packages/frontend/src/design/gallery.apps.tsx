@@ -130,7 +130,7 @@ const DOORS = {
 } as const;
 const SETUP = {
 	url: DOORS.local.url,
-	add: `claude mcp add --scope user --transport http prismalens-threads ${DOORS.local.url}`,
+	add: `claude mcp add --scope user --transport http prismalens-threads ${DOORS.local.url}\nclaude mcp login prismalens-threads`,
 	signIn: "claude mcp login prismalens-threads",
 };
 

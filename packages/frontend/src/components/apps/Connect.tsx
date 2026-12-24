@@ -56,10 +56,9 @@ export function SetupLines({
 	again: boolean;
 	late: boolean;
 }) {
-	const text = again
-		? (setup.signIn ?? setup.url)
-		: [setup.add, setup.signIn].filter(Boolean).join("\n") || setup.url;
-	const runs = !!setup.signIn;
+	const command = again ? setup.signIn : setup.add;
+	const text = command ?? setup.url;
+	const runs = !!command;
 	return (
 		<>
 			<p className="text-body text-text-2">
