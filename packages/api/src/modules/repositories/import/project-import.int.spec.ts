@@ -36,7 +36,7 @@ vi.mock("node:child_process", async (orig) => {
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { Logger, type LoggerService } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ACCESS_SCOPE, OPERATOR_SCOPES, OPERATE_SCOPE, READ_SCOPE } from "@prismalens/auth";
@@ -200,7 +200,7 @@ describe("commit stays local (#1239 (d) 2)", () => {
 		expect(res.results.map((r) => r.outcome)).toEqual(["added"]);
 		const verbs = kids.calls.map((c) => {
 			const args = (c.args as string[]) ?? [];
-			return [c.file, args.find((a) => a === "rev-parse" || a === "symbolic-ref") ?? args.join(" ")];
+			return [basename(String(c.file)).replace(/\.exe$/i, ""), args.find((a) => a === "rev-parse" || a === "symbolic-ref") ?? args.join(" ")];
 		});
 		expect(verbs.filter(([file, verb]) => file !== "git" || (verb !== "rev-parse" && verb !== "symbolic-ref"))).toEqual([]);
 		expect(new Set(verbs.map(([, v]) => v))).toEqual(new Set(["rev-parse", "symbolic-ref"]));

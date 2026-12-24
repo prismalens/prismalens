@@ -7,7 +7,6 @@
  * model switch when the check names a model: no prompt turn, no model call. A pass means "answers ACP", never "ready": opencode needs
  * no provider for `session/new`, and claude-agent-acp checks credentials at turn start.
  */
-import { execFile } from "node:child_process";
 import {
 	mkdirSync,
 	mkdtempSync,
@@ -18,18 +17,20 @@ import {
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { promisify, stripVTControlCharacters } from "node:util";
+import { stripVTControlCharacters } from "node:util";
 import {
 	AGENT_REGISTRY,
 	AgentHostError,
 	type Isolation,
 	isolateLaunch,
+	killProcessTree,
 	type LaunchPolicy,
 	type ModelProbe,
 	type ProbeAccount,
 	type ProbeInput,
 	type ProbeResult,
 	probeAgent,
+	spawnProgram,
 	versionOf,
 } from "@prismalens/agent-host";
 import { homeTree } from "@prismalens/config";
@@ -41,6 +42,7 @@ import {
 } from "@prismalens/config/harness";
 import type { HarnessLaunch } from "@prismalens/config/harness-selection";
 import { rmSync } from "@prismalens/config/held-files";
+import * as clock from "../clock.js";
 import {
 	type AcpOfferedEffort,
 	type AcpOfferedMode,
@@ -58,7 +60,6 @@ import { checkSandbox, type SandboxChecks } from "./sandbox-check.js";
 
 export { versionOf };
 
-const execFileAsync = promisify(execFile);
 const RUN_DIR_PREFIX = "pl-doctor-";
 /** A run folder is named with the epoch ms it was made at, so its age is read off the clock that made it. */
 const STAMPED_RUN_DIR = /^pl-doctor-(\d{13})-/;
@@ -161,6 +162,8 @@ export function parseProviderList(out: string): string[] | null {
 }
 
 const PROVIDER_LIST_BUDGET_MS = 8_000;
+/** In characters; a real list is a few lines. */
+const PROVIDER_LIST_MAX = 1024 * 1024;
 
 /** The list's arguments for the version that answered; null when only its version could say which are safe. */
 function providerListArgs(
@@ -174,23 +177,44 @@ function providerListArgs(
 }
 
 /** Asks the agent's CLI which providers it holds a login for; null when it cannot say. */
-async function listProviders(
+export async function listProviders(
 	command: string,
 	args: readonly string[] | null,
 	env: Record<string, string>,
 ): Promise<string[] | null> {
 	if (!args) return null;
-	try {
-		const { stdout } = await execFileAsync(command, [...args], {
-			env,
-			timeout: PROVIDER_LIST_BUDGET_MS,
-			windowsHide: true,
-			shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(command),
+	const stdout = await new Promise<string | null>((resolve) => {
+		let child: ReturnType<typeof spawnProgram>;
+		try {
+			child = spawnProgram(command, args, {
+				// What the agent's own .cmd starts by name comes from PATH only.
+				env: { ...env, NoDefaultCurrentDirectoryInExePath: "1" },
+				stdio: ["ignore", "pipe", "ignore"],
+				detached: process.platform !== "win32",
+			});
+		} catch {
+			return resolve(null);
+		}
+		let out = "";
+		const timer = clock.setTimeout(() => {
+			killProcessTree(child, "SIGKILL");
+			resolve(null);
+		}, PROVIDER_LIST_BUDGET_MS);
+		const settle = (answer: string | null) => {
+			clock.clearTimeout(timer);
+			resolve(answer);
+		};
+		child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
+			out += chunk;
+			if (out.length <= PROVIDER_LIST_MAX) return;
+			child.stdout?.destroy();
+			killProcessTree(child, "SIGKILL");
+			settle(null);
 		});
-		return parseProviderList(stdout);
-	} catch {
-		return null;
-	}
+		child.once("error", () => settle(null));
+		child.once("close", (code) => settle(code === 0 ? out : null));
+	});
+	return stdout === null ? null : parseProviderList(stdout);
 }
 
 function effortLevels(

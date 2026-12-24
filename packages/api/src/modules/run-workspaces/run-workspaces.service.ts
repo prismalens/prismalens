@@ -8,6 +8,7 @@ import {
 	type OnModuleDestroy,
 	type OnModuleInit,
 } from "@nestjs/common";
+import { windowsProgram } from "@prismalens/agent-host/path-lookup";
 import { ensureAppDataDir, getAppDataDir } from "@prismalens/config";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
@@ -661,7 +662,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	reveal(target: string): { opened: boolean } {
 		const [cmd, args] =
 			process.platform === "win32"
-				? ["explorer.exe", [target]]
+				? [windowsProgram("explorer.exe"), [target]]
 				: process.platform === "darwin"
 					? ["open", [target]]
 					: ["xdg-open", [target]];

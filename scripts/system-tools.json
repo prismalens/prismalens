@@ -12,7 +12,10 @@
 			"args": ["-o", "pid=", "-p", "1"]
 		},
 		"sh": { "platforms": ["linux", "darwin"], "args": ["-c", "exit 0"] },
-		"sysctl": { "platforms": ["darwin"], "args": ["-n", "kern.boottime"] },
+		"/usr/sbin/sysctl": {
+			"platforms": ["darwin"],
+			"args": ["-n", "kern.boottime"]
+		},
 		"systemctl": { "platforms": ["linux"], "args": ["--version"] },
 		"xdg-open": { "platforms": ["linux"], "args": ["--version"] },
 		"launchctl": { "platforms": ["darwin"], "args": ["version"] },
@@ -25,6 +28,7 @@
 		"osascript": { "platforms": ["darwin"], "args": ["-e", "return 1"] },
 		"taskkill": { "platforms": ["win32"], "args": ["/?"] },
 		"cmd.exe": { "platforms": ["win32"], "args": ["/d", "/s", "/c", "exit 0"] },
+		"reg.exe": { "platforms": ["win32"], "args": ["/?"] },
 		"powershell.exe": {
 			"platforms": ["win32"],
 			"resolver": "resolveWindowsPowerShell",

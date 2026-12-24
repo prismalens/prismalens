@@ -30,9 +30,10 @@ function flagged(): string[] {
 		const { stdout, stderr } = e as { stdout: string; stderr: string };
 		out = `${stdout}\n${stderr}`;
 	}
-	return [...out.matchAll(/fixtures.([\w.-]+):(\d+):\d+ plugin/g)].map(
-		(m) => `${m[1]}:${m[2]}`,
-	);
+	// Biome gives no order between a file's diagnostics.
+	return [...out.matchAll(/fixtures.([\w.-]+):(\d+):\d+ plugin/g)]
+		.sort((a, b) => Number(a[2]) - Number(b[2]))
+		.map((m) => `${m[1]}:${m[2]}`);
 }
 
 it("no-direct-clock flags each direct clock, timer and kill call, and nothing it allows (#1154)", () => {
@@ -85,5 +86,14 @@ it("no-sync-calls flags each sync child process and fs call, not the async forms
 		"sync-calls.ts:7",
 		"sync-calls.ts:8",
 		"sync-calls.ts:9",
+	]);
+});
+
+it("no-bare-program flags a program started by bare name, on either side of a condition, and no full path", () => {
+	expect(flagged().filter((f) => f.startsWith("bare-program.ts"))).toEqual([
+		"bare-program.ts:6",
+		"bare-program.ts:7",
+		"bare-program.ts:8",
+		"bare-program.ts:9",
 	]);
 });

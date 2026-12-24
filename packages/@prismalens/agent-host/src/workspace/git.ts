@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { AgentHostError } from "../errors.js";
+import { notOnPath, pathOf, programOnPath } from "../path-lookup.js";
 import { killProcessTreeAndWait } from "../process.js";
 
 const run = promisify(execFile);
@@ -118,6 +119,11 @@ export const NO_FSMONITOR = ["-c", "core.fsmonitor="] as const;
  */
 function runGit(args: string[], opts: GitOptions): Promise<{ stdout: string }> {
 	return new Promise((resolve, reject) => {
+		const git = programOnPath("git", pathOf(opts.env));
+		if (!git) {
+			reject(notOnPath("git"));
+			return;
+		}
 		let settled = false;
 		let cancelled = false;
 		const finish = (done: () => void) => {
@@ -141,7 +147,7 @@ function runGit(args: string[], opts: GitOptions): Promise<{ stdout: string }> {
 			);
 		};
 		const child = execFile(
-			"git",
+			git,
 			args,
 			{
 				cwd: opts.cwd,
@@ -185,9 +191,11 @@ export async function hasCommit(
 	commit: string,
 	opts: Omit<GitOptions, "cwd">,
 ): Promise<boolean> {
+	const git = programOnPath("git", pathOf(opts.env));
+	if (!git) throw new AgentHostError("git-failed", notOnPath("git").message);
 	try {
 		await run(
-			"git",
+			git,
 			[
 				...NO_FSMONITOR,
 				"rev-parse",
