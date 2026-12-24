@@ -186,7 +186,7 @@ describe("TelemetryService explicit consent", () => {
 		const { service, events, stored } = setup();
 		await service.onApplicationBootstrap();
 		service.onModuleDestroy();
-		await service.capture("service_added", { source: "git" });
+		await service.capture("integration_configured", { kind: "github" });
 		expect(events()).toEqual([]);
 		expect(await service.isEnabled()).toBe(false);
 		expect(stored()).toEqual({
@@ -226,7 +226,7 @@ describe("TelemetryService explicit consent", () => {
 		prisma.rows.set("TELEMETRY", { value: original });
 		await service.onApplicationBootstrap();
 		service.onModuleDestroy();
-		await service.capture("service_added", { source: "git" });
+		await service.capture("integration_configured", { kind: "github" });
 		expect.soft(await service.getSettings()).toEqual({
 			choice: null,
 			enabled: false,
@@ -247,10 +247,10 @@ describe("TelemetryService explicit consent", () => {
 			value: JSON.stringify({ installId: "install-1", choice: null, chosenAt: null }),
 		});
 		const saved = await service.update({ choice: "on" });
-		await service.capture("service_added", { source: "git" });
+		await service.capture("integration_configured", { kind: "github" });
 
-		expect.soft(events().filter((event) => event === "service_added")).toEqual([
-			"service_added",
+		expect.soft(events().filter((event) => event === "integration_configured")).toEqual([
+			"integration_configured",
 		]);
 		expect.soft(saved).toMatchObject({ choice: "on", enabled: true, forcedOff: false });
 		expect.soft(await service.isEnabled()).toBe(true);
@@ -265,10 +265,10 @@ describe("TelemetryService explicit consent", () => {
 		const held = pauseNextUpsert(prisma);
 		const save = service.update({ choice: "off" });
 		await Promise.race([held.reached, save]);
-		const queued = service.capture("service_added", { source: "git" });
+		const queued = service.capture("integration_configured", { kind: "github" });
 		held.release();
 		const [saved] = await Promise.all([save, queued]);
-		await service.capture("incident_closed", {});
+		await service.capture("setup_completed", {});
 
 		expect(saved).toMatchObject({ choice: "off", enabled: false, forcedOff: false });
 		expect(stored()).toMatchObject({ choice: "off", chosenAt: "2026-10-07T10:00:00.000Z" });
@@ -287,7 +287,7 @@ describe("TelemetryService explicit consent", () => {
 			value: JSON.stringify({ installId: "install-1", choice: "on", chosenAt: "2026-10-06T10:00:00.000Z" }),
 		});
 		await service.checkInstallActive();
-		await service.capture("service_added", { source: "git" });
+		await service.capture("integration_configured", { kind: "github" });
 		expect(await service.getSettings()).toEqual({
 			choice: "on", enabled: false, forcedOff: true, recentlySent: [],
 		});
@@ -306,7 +306,7 @@ describe("TelemetryService explicit consent", () => {
 		const next = boot();
 		await next.onApplicationBootstrap();
 		next.onModuleDestroy();
-		await next.capture("service_added", { source: "git" });
+		await next.capture("integration_configured", { kind: "github" });
 
 		expect.soft(beforeRestart).toMatchObject({ choice: null, chosenAt: null });
 		expect.soft(stored()).toEqual(beforeRestart);
@@ -382,7 +382,7 @@ describe("TelemetryService (#602)", () => {
 	it("disables PostHog's server-side geolocation on every event", async () => {
 		const { service, optIn, sent, propsOf } = setup();
 		await optIn();
-		await service.capture("incident_closed", {});
+		await service.capture("setup_completed", {});
 		expect(sent()).toHaveLength(3);
 		for (let i = 0; i < 3; i++) {
 			// Without this PostHog attaches $ip and city-level $geoip_* at ingest.
@@ -450,7 +450,7 @@ describe("TelemetryService (#602)", () => {
 		await optIn();
 		fetchImpl.mockRejectedValue(new TypeError("fetch failed"));
 		await expect(
-			service.capture("service_added", { source: "git" }),
+			service.capture("integration_configured", { kind: "github" }),
 		).resolves.toBeUndefined();
 	});
 
@@ -459,10 +459,10 @@ describe("TelemetryService (#602)", () => {
 		await optIn();
 
 		vi.stubEnv("PRISMALENS_RUN_MODE", "electron");
-		await service.capture("incident_closed", {});
+		await service.capture("setup_completed", {});
 
 		vi.stubEnv("PRISMALENS_RUN_MODE", "something-else");
-		await service.capture("incident_closed", {});
+		await service.capture("setup_completed", {});
 
 		expect(propsOf(2).run_mode).toBe("electron");
 		expect(propsOf(3).run_mode).toBe("npm");
@@ -511,7 +511,7 @@ describe("TelemetryService (#602)", () => {
 		vi.stubEnv("PRISMALENS_TELEMETRY", "internal");
 		const { service, optIn, sent, stored } = setup();
 		await optIn();
-		await service.capture("incident_closed", {});
+		await service.capture("setup_completed", {});
 		expect(sent().map((e) => e.distinct_id)).toEqual([
 			"internal-install-1",
 			"internal-install-1",
@@ -523,7 +523,7 @@ describe("TelemetryService (#602)", () => {
 		expect((await service.getSettings()).forcedOff).toBe(false);
 
 		vi.stubEnv("PRISMALENS_TELEMETRY", "");
-		await service.capture("incident_closed", {});
+		await service.capture("setup_completed", {});
 		expect(sent()[3].distinct_id).toBe("install-1");
 	});
 
@@ -531,13 +531,13 @@ describe("TelemetryService (#602)", () => {
 		const clockLate = () => new Date("2026-09-25T23:59:59.999Z");
 		const lateSetup = setup(clockLate);
 		await lateSetup.optIn();
-		await lateSetup.service.capture("incident_closed", {});
+		await lateSetup.service.capture("setup_completed", {});
 		expect(lateSetup.sent().map((event) => event.timestamp)).toEqual(Array(3).fill("2026-09-25T00:00:00.000Z"));
 
 		const clockEarly = () => new Date("2026-09-26T00:01:00.000Z");
 		const earlySetup = setup(clockEarly);
 		await earlySetup.optIn();
-		await earlySetup.service.capture("incident_closed", {});
+		await earlySetup.service.capture("setup_completed", {});
 		expect(earlySetup.sent().map((event) => event.timestamp)).toEqual(Array(3).fill("2026-09-26T00:00:00.000Z"));
 	});
 
@@ -707,7 +707,7 @@ describe("TelemetryService (#602)", () => {
 
 		// Send 25 more events
 		for (let i = 1; i <= 25; i++) {
-			await service.capture("service_added", { source: "local" });
+			await service.capture("integration_configured", { kind: "github" });
 		}
 
 		const settings = await service.getSettings();
@@ -719,14 +719,14 @@ describe("TelemetryService (#602)", () => {
 			expect(entry.payload).toHaveProperty("timestamp");
 			expect(entry.payload).toHaveProperty("properties");
 		}
-		// Newest first: the 25th service_added is index 0
-		expect(settings.recentlySent[0].payload.event).toBe("service_added");
+		// Newest first: the 25th integration_configured is index 0
+		expect(settings.recentlySent[0].payload.event).toBe("integration_configured");
 
 		// Pushed when fetch is dispatched, even if fetch fails
 		fetchImpl.mockRejectedValue(new Error("network failure"));
-		await service.capture("incident_closed", {});
+		await service.capture("setup_completed", {});
 		const afterFailed = await service.getSettings();
-		expect(afterFailed.recentlySent[0].payload.event).toBe("incident_closed");
+		expect(afterFailed.recentlySent[0].payload.event).toBe("setup_completed");
 	});
 });
 
@@ -737,7 +737,6 @@ describe("TelemetryService (#602)", () => {
 describe("no event property is free text", () => {
 	const SAMPLES: { [E in TelemetryEvent]: TelemetryEventProps[E] } = {
 		setup_completed: {},
-		service_added: { source: "local" },
 		integration_configured: { kind: "github" },
 		run_started: { harness: "claude-code", trigger: "manual" },
 		run_finished: {
@@ -745,7 +744,6 @@ describe("no event property is free text", () => {
 			duration_bucket: ">15m",
 			error_class: "timeout",
 		},
-		incident_closed: {},
 		install_active: {},
 	};
 
@@ -759,12 +757,10 @@ describe("no event property is free text", () => {
 	it("covers every event in the taxonomy", () => {
 		expect(Object.keys(SAMPLES).sort()).toEqual(
 			[
-				"incident_closed",
 				"install_active",
 				"integration_configured",
 				"run_finished",
 				"run_started",
-				"service_added",
 				"setup_completed",
 			].sort(),
 		);
@@ -815,13 +811,13 @@ describe("no event property is free text", () => {
 	it("drops an undeclared property or value rather than sending it", () => {
 		expect(
 			sanitize({
-				source: "local",
+				kind: "github",
 				// A call site that tried to smuggle content through:
 				repo_name: "acme/payments",
 				error_class: "a raw error message",
 				harness: "some-new-harness",
 			}),
-		).toEqual({ source: "local" });
+		).toEqual({ kind: "github" });
 	});
 
 	it("declares only closed sets, so a value can never be arbitrary", () => {
@@ -923,7 +919,7 @@ describe("telemetryForcedOff", () => {
 		vi.stubEnv("PRISMALENS_TELEMETRY", "off");
 		const { service, optIn, sent } = setup();
 		await optIn();
-		await service.capture("incident_closed", {});
+		await service.capture("setup_completed", {});
 		expect(sent()).toEqual([]);
 	});
 

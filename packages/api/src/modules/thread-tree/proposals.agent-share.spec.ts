@@ -10,7 +10,7 @@ import type { TreeIo } from "./tree-io.service.js";
 import type { TreeSettings } from "./tree-settings.service.js";
 
 const THREAD = "thread-1";
-const WHY = "the alert names this repo";
+const WHY = "the log names this repo";
 const createdAt = new Date("2026-01-01T00:00:00.000Z");
 
 function setup(storedChange?: string) {

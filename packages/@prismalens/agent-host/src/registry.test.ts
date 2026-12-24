@@ -149,6 +149,10 @@ describe("registry facts", () => {
 		expect(
 			AGENT_REGISTRY["claude-code"].sessionMeta?.({ subagentsOnStop: "finish" }),
 		).toMatchObject({ claudeCode: { options: { perTaskStopAffordance: true } } });
+		expect(AGENT_REGISTRY["claude-code"].facts?.serversOverStdin?.value).toEqual({ since: "2.1.326" });
+		expect(
+			AGENT_REGISTRY["claude-code"].sessionMeta?.({ serversOverStdin: true }),
+		).toMatchObject({ claudeCode: { options: { mcpServersDelivery: "initialize" } } });
 		const opencodeArgs = AGENT_REGISTRY.opencode.acpArgs({ configDir: "c", dataDir: "d", cwd: "w" });
 		expect(opencodeArgs).toEqual(["acp"]);
 		expect(opencodeArgs).not.toContain("--pure");

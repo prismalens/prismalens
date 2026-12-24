@@ -29,7 +29,7 @@ setup("pair the bar checks' browser with the sim", async ({ browser }) => {
 	const token = out.match(/\/pair#([^\s#]+)/)?.[1];
 	expect(token, `no pairing link in:\n${out}`).toBeTruthy();
 	await page.goto(`/pair#${token}`);
-	await page.waitForURL(/\/(new|incidents|threads|welcome)/);
+	await page.waitForURL(/\/(new|threads|welcome)/);
 	// The checks start past first run's one-time screen (#1239).
 	await setFirstRunDone(page, true, sim.url);
 	mkdirSync(OUT, { recursive: true });
