@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** The Linux browser runners by area: which specs a change runs and how they pack onto runners. */
+import "./test-temp.mjs";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";

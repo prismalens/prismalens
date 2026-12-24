@@ -9,6 +9,7 @@
  * Deferred 2b controls (Restore branch, Compare, Resolve conflicts, Send again, Mark ready, and the
  * Fix/Ask agent actions) are left out: they are not in APP_ACTIONS and declare no executor yet.
  */
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
