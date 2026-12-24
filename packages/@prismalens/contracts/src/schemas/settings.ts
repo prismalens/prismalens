@@ -203,6 +203,7 @@ const AgentReadinessSchema = /* @__PURE__ */ lazySchema(() =>
 				rating: z.enum(["supported", "graceful", "broken"]),
 				note: z.string().optional(),
 				use: z.string().optional(),
+				fixed: z.boolean().optional(),
 				component: z.string().optional(),
 				version: z.string().optional(),
 			})
