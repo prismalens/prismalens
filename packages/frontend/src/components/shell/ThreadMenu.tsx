@@ -8,6 +8,7 @@ import {
 	type SettlePreview,
 	type ThreadRow,
 	type ThreadStartSubject,
+	withoutReadWholeLine,
 } from "@prismalens/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -97,7 +98,8 @@ export function transcriptText(events: readonly CanonicalEvent[]): string {
 	const lines: string[] = [];
 	for (const e of events) {
 		if (e.kind === "operator_message")
-			for (const m of eachPart(e)) lines.push(`${senderName(m)}: ${m.text}`);
+			for (const m of eachPart(e))
+				lines.push(`${senderName(m)}: ${withoutReadWholeLine(m.text)}`);
 		else if (e.kind === "agent_step" && e.text?.trim())
 			lines.push(`Agent: ${e.text.trim()}`);
 	}

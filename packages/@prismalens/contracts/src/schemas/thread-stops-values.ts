@@ -103,3 +103,12 @@ export function stopReasonOf(r: {
 	if (r.endReason === "interrupted") return "interrupted";
 	return r.error && CRASH.test(r.error) ? "crashed" : "error";
 }
+
+/** The end PrismaLens writes for a follow-up that its own stop cut off, before any reason it was not resumed. */
+export const FOLLOW_UP_CUT =
+	"PrismaLens stopped before the follow-up finished.";
+
+/** PrismaLens's own stop ended the turn: the agent did not fail, and nothing needs sending again. */
+export function isOwnStop(message: string): boolean {
+	return message.startsWith(FOLLOW_UP_CUT);
+}

@@ -121,6 +121,24 @@ describe("ThreadMenu helpers (#1101 category 20)", () => {
 		);
 	});
 
+	it("transcriptText copies a report without the line that points its agent at the whole thread", () => {
+		const text = transcriptText([
+			{
+				runId: "11111111-1111-4111-8111-111111111111",
+				branchId: "main",
+				path: [],
+				ts: "2026-11-12T12:00:00.000Z",
+				kind: "operator_message",
+				text: "Tests pass.\n\nRead the whole thread with pl_thread_read: /threads/t-1",
+				origin: { kind: "child", name: "Check the pool" },
+				mode: "queue",
+				delivered: true,
+				seq: 1,
+			},
+		]);
+		expect(text).toBe("Check the pool: Tests pass.");
+	});
+
 	it("transcriptText keeps each sender of a batch replayed after a restart", () => {
 		const restart = {
 			stoppedAt: TS0,

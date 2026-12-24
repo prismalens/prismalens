@@ -9,7 +9,12 @@ import {
 	ThreadLinksSchema,
 	ThreadTreeSettingsSchema,
 } from "./thread-tree.js";
-import { startedByLine, withoutStartedByLine } from "./thread-tree-values.js";
+import {
+	readWholeLine,
+	startedByLine,
+	withoutReadWholeLine,
+	withoutStartedByLine,
+} from "./thread-tree-values.js";
 
 const setting = (key: string, value: string | number) => ({
 	kind: "setting" as const,
@@ -105,5 +110,20 @@ describe("a started thread's opening line", () => {
 	it("keeps a text that only starts like one", () => {
 		const text = "Started by me (/threads/t-1). Find the cause.";
 		expect(withoutStartedByLine(text)).toBe(text);
+	});
+});
+
+describe("the line that points an agent at the whole thread", () => {
+	const report = (said: string, id: string) => `${said}\n\n${readWholeLine(`/threads/${id}`)}`;
+
+	it("is left out of each report a person reads, and the reports stay apart", () => {
+		expect(withoutReadWholeLine(`${report("Tests pass.", "t-1")}\n\n${report("One failed.", "t-2")}`)).toBe(
+			"Tests pass.\n\nOne failed.",
+		);
+	});
+
+	it("keeps a sentence that only names the tool", () => {
+		const text = "Read the whole thread with pl_thread_read: it helps.";
+		expect(withoutReadWholeLine(text)).toBe(text);
 	});
 });

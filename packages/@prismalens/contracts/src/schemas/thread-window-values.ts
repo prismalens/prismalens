@@ -5,7 +5,11 @@
 import type { CanonicalEvent, InterruptCause } from "./investigation.js";
 import type { FailureMode } from "./provider-failure.js";
 import { failureLine } from "./provider-failure-values.js";
-import { withoutStartedByLine } from "./thread-tree-values.js";
+import { isOwnStop } from "./thread-stops-values.js";
+import {
+	withoutReadWholeLine,
+	withoutStartedByLine,
+} from "./thread-tree-values.js";
 import type { IndexAuthor, IndexEntry, RailMark } from "./thread-window.js";
 import { authorOf, outcomeOf, partsOf } from "./transcript-fold.js";
 
@@ -197,7 +201,7 @@ export function indexEntryOf(e: CanonicalEvent): IndexEntry | null {
 						author,
 						null,
 						preview(
-							`${parts[0]?.origin.name ?? (author === "app" ? "A connected app" : "A thread")}: ${withoutStartedByLine(text)}`,
+							`${parts[0]?.origin.name ?? (author === "app" ? "A connected app" : "A thread")}: ${withoutReadWholeLine(withoutStartedByLine(text))}`,
 						),
 						e.ts,
 						null,
@@ -214,7 +218,14 @@ export function indexEntryOf(e: CanonicalEvent): IndexEntry | null {
 		}
 		case "thread_message":
 			return e.direction === "received"
-				? [key, "thread", null, preview(e.text), e.ts, null]
+				? [
+						key,
+						"thread",
+						null,
+						preview(withoutReadWholeLine(e.text)),
+						e.ts,
+						null,
+					]
 				: null;
 		case "compaction":
 			return e.phase === "started"
@@ -253,7 +264,8 @@ export function indexEntryOf(e: CanonicalEvent): IndexEntry | null {
 		case "run_interrupted":
 			return [key, "system", "restart", interruptedLabel(e.reason), e.ts, null];
 		case "error": {
-			if (STOP_ERROR.test(e.message)) return null;
+			// The interrupted mark beside it already says that PrismaLens stopped.
+			if (STOP_ERROR.test(e.message) || isOwnStop(e.message)) return null;
 			// A classified stop names itself; an unclassified one only says it was an error.
 			const mode =
 				e.failure?.mode ??

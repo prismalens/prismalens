@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { THREAD_MESSAGE_CHARS } from "@prismalens/contracts";
+import { readWholeLine, THREAD_MESSAGE_CHARS } from "@prismalens/contracts";
 import type { OutgoingMessage } from "@prismalens/engine";
 
 /** The stored type of a finished thread's result, written by PrismaLens for the thread that started it. */
@@ -15,7 +15,7 @@ export const resultKey = (endedAt: Date) => `result:${endedAt.toISOString()}`;
 
 /** The thread's closing message, cut to fit, and where the rest is. */
 export function resultText(answer: string | null, link: string): string {
-	const more = `Read the whole thread with pl_thread_read: ${link}`;
+	const more = readWholeLine(link);
 	const room = THREAD_MESSAGE_CHARS - more.length - 2;
 	const said = answer?.trim() || "It finished without a closing message.";
 	return `${said.length > room ? `${said.slice(0, room - 1)}…` : said}\n\n${more}`;

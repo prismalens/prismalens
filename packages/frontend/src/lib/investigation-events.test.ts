@@ -782,6 +782,17 @@ describe("queuedMessages folds edits and withdrawals (#1024)", () => {
 			{ key: A, messageId: A, text: "first, edited", attachments: [] },
 		]);
 	});
+
+	it("shows a waiting report without the line that points its agent at the whole thread", () => {
+		const report = {
+			...at(1),
+			kind: "message_queued",
+			messageId: A,
+			text: `Tests pass.\n\nRead the whole thread with pl_thread_read: /threads/${B}`,
+			origin: { kind: "child", id: B, name: "Check the pool" },
+		} as unknown as CanonicalEvent;
+		expect(queuedMessages([report], []).map((m) => [m.from, m.text])).toEqual([["Check the pool", "Tests pass."]]);
+	});
 });
 
 describe("queuedMessages", () => {
@@ -1731,8 +1742,8 @@ describe("a run PrismaLens did not resume after two stops", () => {
 			...step,
 		}),
 	);
-	const items = () =>
-		deriveTranscript(events, {
+	const items = (from = events) =>
+		deriveTranscript(from, {
 			run: {
 				kind: "chat",
 				status: "failed",
@@ -1753,6 +1764,14 @@ describe("a run PrismaLens did not resume after two stops", () => {
 
 	it("never says that the agent stopped: PrismaLens did", () => {
 		expect(items().filter((i) => i.kind === "end")).toEqual([]);
+	});
+
+	it("adds no end and no Reply to try again when the stop gives no reason", () => {
+		const held = events.map((e) =>
+			e.kind === "error" ? { ...e, message: "PrismaLens stopped before the follow-up finished." } : e,
+		);
+		expect(items(held).filter((i) => i.kind === "end")).toEqual([]);
+		expect(items(held).filter((i) => JSON.stringify(i).includes("Reply to try again"))).toEqual([]);
 	});
 
 	it("keeps the one divider, which says when PrismaLens stopped the second time", () => {

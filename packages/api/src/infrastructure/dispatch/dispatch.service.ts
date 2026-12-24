@@ -48,6 +48,7 @@ import {
 	customModelsOf,
 	DISPATCH_CONCURRENCY_DEFAULT,
 	effectiveAccess,
+	FOLLOW_UP_CUT,
 	HelperPlaceSchema,
 	InvestigationJobDataSchema,
 	isWorkflowLive,
@@ -323,8 +324,6 @@ function jobInput(data: InvestigationJobData) {
 /** The reason recorded on every job a restart abandoned mid-flight. */
 const RESTART_REASON = "API restarted while the run was in flight";
 const UNQUEUED_REASON = "PrismaLens restarted before the run was queued";
-const FOLLOW_UP_RESTART_REASON =
-	"PrismaLens stopped before the follow-up finished.";
 
 /** The job payload's follow-up, or undefined for a first run or a payload that does not parse. */
 function jobResume(payload: string): InvestigationJobData["resume"] {
@@ -1736,8 +1735,8 @@ export class DispatchService
 			await this.restoreFollowUp(
 				row.id,
 				notResumed
-					? `${FOLLOW_UP_RESTART_REASON} ${NOT_RESUMED}${notResumed}`
-					: FOLLOW_UP_RESTART_REASON,
+					? `${FOLLOW_UP_CUT} ${NOT_RESUMED}${notResumed}`
+					: FOLLOW_UP_CUT,
 				stopped ? "stopped" : "error",
 			);
 			// A recovery that fell back to the interrupted standing says why it went no further.
@@ -3145,7 +3144,7 @@ export class DispatchService
 					id,
 					seq,
 					resume,
-					`${FOLLOW_UP_RESTART_REASON} ${NOT_RESUMED}${reason}`,
+					`${FOLLOW_UP_CUT} ${NOT_RESUMED}${reason}`,
 				),
 			);
 		} catch (e) {
