@@ -103,6 +103,8 @@ interface Tab {
 	queue: Promise<unknown>;
 	/** The page's captures and size changes, one at a time (`painting`). */
 	paint: Promise<unknown>;
+	/** Navigations under way: until one lands the page shown is the old one, or a blank one. */
+	loads: number;
 	listeners: Set<(e: BrowserStreamEvent) => void>;
 	/** Watchers that want frames: the screencast runs for these alone. */
 	framed: number;
@@ -360,7 +362,7 @@ export class BrowserHostService
 			threadId: tab.threadId,
 			url: tab.page.isClosed() ? "" : tab.page.url(),
 			title: tab.title,
-			loading: tab.guest?.loading ?? false,
+			loading: tab.guest?.loading ?? tab.loads > 0,
 			owner: tab.owner,
 			generation: tab.generation,
 			lastAction: tab.lastAction,
@@ -505,15 +507,25 @@ export class BrowserHostService
 			tab.guest.tab.send({ type: "navigate", to });
 			return landed;
 		}
-		const go =
+		return this.loading(
+			tab,
 			to === "back"
 				? tab.page.goBack(opts)
 				: to === "forward"
 					? tab.page.goForward(opts)
 					: to === "reload"
 						? tab.page.reload(opts)
-						: tab.page.goto(to, opts);
-		return go.catch(() => {});
+						: tab.page.goto(to, opts),
+		);
+	}
+
+	/** Shows the tab as loading until `going` lands, fails or is replaced; a newer one keeps it so. */
+	private async loading(tab: Tab, going: Promise<unknown>): Promise<void> {
+		tab.loads++;
+		this.emit(tab, { kind: "tab", tab: this.view(tab) });
+		await going.catch(() => {});
+		tab.loads--;
+		this.emit(tab, { kind: "tab", tab: this.view(tab) });
 	}
 
 	/** A turn may come back to a tab an earlier one left open, so it counts from its start. */
@@ -564,6 +576,7 @@ export class BrowserHostService
 			abort: new AbortController(),
 			queue: Promise.resolve(),
 			paint: Promise.resolve(),
+			loads: 0,
 			listeners: new Set(),
 			framed: 0,
 			onWatched: null,
@@ -976,9 +989,13 @@ export class BrowserHostService
 	): Promise<void> {
 		const stop = this.stops(tab, signal);
 		await Promise.race([
-			tab.page
-				.goto(href, { timeout: LOAD_MS, waitUntil: "domcontentloaded" })
-				.catch(() => {}),
+			this.loading(
+				tab,
+				tab.page.goto(href, {
+					timeout: LOAD_MS,
+					waitUntil: "domcontentloaded",
+				}),
+			),
 			new Promise((r) => stop.addEventListener("abort", r, { once: true })),
 		]);
 	}
@@ -1013,12 +1030,14 @@ export class BrowserHostService
 						? "Went forward"
 						: "Reloaded";
 			return this.doing(tab, words, async () => {
-				await (to === "back"
-					? tab.page.goBack(opts)
-					: to === "forward"
-						? tab.page.goForward(opts)
-						: tab.page.reload(opts)
-				).catch(() => {});
+				await this.loading(
+					tab,
+					to === "back"
+						? tab.page.goBack(opts)
+						: to === "forward"
+							? tab.page.goForward(opts)
+							: tab.page.reload(opts),
+				);
 				return this.landed(tab);
 			});
 		}

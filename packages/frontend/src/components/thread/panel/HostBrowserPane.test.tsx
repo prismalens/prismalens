@@ -37,6 +37,7 @@ const mockStatus = vi.hoisted(() => ({
 const mockControlMutate = vi.hoisted(() => vi.fn());
 const mockNavigateMutate = vi.hoisted(() => vi.fn());
 const mockOpenMutate = vi.hoisted(() => vi.fn());
+const mockOpening = vi.hoisted(() => ({ now: false }));
 const mockCloseMutate = vi.hoisted(() => vi.fn());
 const mockInput = vi.hoisted(() => vi.fn());
 const mockResize = vi.hoisted(() => vi.fn());
@@ -60,7 +61,7 @@ vi.mock("@/lib/api/hooks/use-browser-orpc", () => ({
 	useBrowserActions: () => ({
 		control: { mutate: mockControlMutate },
 		navigate: { mutate: mockNavigateMutate },
-		open: { mutate: mockOpenMutate },
+		open: { mutate: mockOpenMutate, isPending: mockOpening.now },
 		close: { mutate: mockCloseMutate },
 		input: mockInput,
 		resize: mockResize,
@@ -81,6 +82,7 @@ beforeEach(() => {
 	mockControlMutate.mockClear();
 	mockNavigateMutate.mockClear();
 	mockOpenMutate.mockClear();
+	mockOpening.now = false;
 	mockCloseMutate.mockClear();
 	mockInput.mockClear();
 	mockResize.mockClear();
@@ -111,6 +113,30 @@ describe("HostBrowserPane (#1061)", () => {
 			'[data-testid="browser-host-only"]',
 		);
 		expect(unavailable?.textContent).toContain("Only the host can watch");
+	});
+
+	it("Given a first address is opening and no tab exists yet, When HostBrowserPane renders, Then it says the page is loading in place of the empty pane", async () => {
+		mockStatus.data = {
+			engine: "ready",
+			engineName: "Chromium",
+			canDrive: true,
+			tabs: [],
+			agentTab: null,
+		};
+		await act(async () => {
+			root.render(<HostBrowserPane threadId="th-1" />);
+		});
+		const shown = () => [
+			!!container.querySelector('[data-testid="browser-empty"]'),
+			container.querySelector('[data-testid="browser-opening"]')?.textContent,
+		];
+		expect(shown()).toEqual([true, undefined]);
+
+		mockOpening.now = true;
+		await act(async () => {
+			root.render(<HostBrowserPane threadId="th-1" />);
+		});
+		expect(shown()).toEqual([false, "Loading the page"]);
 	});
 
 	it("Given engine is missing, When HostBrowserPane renders, Then it renders No browser engine found", async () => {

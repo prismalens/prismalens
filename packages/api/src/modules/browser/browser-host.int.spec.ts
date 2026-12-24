@@ -192,6 +192,51 @@ describe("BrowserHostService.watch", () => {
 			[0, 5, 10, 20, 30, 40].map((delay) => ({ delay, frame: { kind: "frame", data: "", ...size }, page: size.width })),
 		);
 	}, 90_000);
+
+	it("says a page is loading until it lands, while a newer address replaces one still waiting, and stops when an address fails (skipped when no Chromium engine is installed)", async (ctx) => {
+		if (skipReason) {
+			ctx.skip(skipReason);
+			return;
+		}
+		const host = stillHost(ctx, (real) => real());
+		const held = new Map<string, () => void>();
+		const slow = createServer((req, res) => {
+			held.set(req.url ?? "", () => res.writeHead(200, { "content-type": "text/html" }).end("<title>Held</title>"));
+		});
+		await new Promise<void>((r) => slow.listen(0, "127.0.0.1", r));
+		const at = `http://127.0.0.1:${(slow.address() as AddressInfo).port}`;
+		const tabNow = () => host.threadTabs("th-loading")[0];
+		const opened = host.openByUser("th-loading", `${at}/one`);
+		const ac = new AbortController();
+		const told: boolean[] = [];
+		try {
+			await vi.waitFor(() => expect(held.has("/one")).toBe(true), 20_000);
+			const id = tabNow()?.id ?? "";
+			expect(tabNow()).toMatchObject({ url: "about:blank", loading: true });
+			void (async () => {
+				for await (const e of host.watch("th-loading", id, ac.signal, false)) if (e.kind === "tab") told.push(e.tab.loading);
+			})();
+
+			const second = host.navigateByUser("th-loading", id, `${at}/two`);
+			await vi.waitFor(() => expect(held.has("/two")).toBe(true), 5_000);
+			await opened;
+			expect(tabNow()).toMatchObject({ url: "about:blank", loading: true });
+
+			held.get("/two")?.();
+			expect(await second).toMatchObject({ url: `${at}/two`, loading: false });
+			await vi.waitFor(() => expect([told[0], told.at(-1)]).toEqual([true, false]));
+
+			slow.closeAllConnections();
+			await new Promise((r) => slow.close(r));
+			expect(await host.navigateByUser("th-loading", id, `${at}/three`)).toMatchObject({ loading: false });
+		} finally {
+			ac.abort();
+			slow.closeAllConnections();
+			slow.close();
+			const id = tabNow()?.id;
+			if (id) await host.closeByUser("th-loading", id);
+		}
+	}, 60_000);
 });
 
 describe("BrowserHostService.resize", () => {
