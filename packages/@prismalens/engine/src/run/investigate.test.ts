@@ -1204,7 +1204,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(events.filter((e) => e.kind === "error")).toEqual([
 			expect.objectContaining({ message: "OpenCode offers no model option, so it cannot take asked/model" }),
 		]);
-		expect(events.some((e) => e.kind === "operator_message")).toBe(false);
+		expect(events.flatMap((e) => (e.kind === "operator_message" ? [[e.text, e.delivered]] : []))).toEqual([["go on", false]]);
 		expect(readFileSync(join(runDir, "transcript.jsonl"), "utf8")).not.toContain("session/prompt");
 	});
 
