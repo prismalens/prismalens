@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { toast } from "@/hooks/use-toast";
+import { failed, resolved } from "@/lib/feedback";
+
+/** A copy's action key: copying the same text again clears its failure, other text leaves it. */
+export const copyKey = (text: string | null, file: string) =>
+	`copy:${text === null ? file : text.slice(0, 500)}`;
 
 /** Copies to the clipboard; a blocked clipboard tries the older copy, then offers a file. */
 export async function copyText(text: string, file?: string): Promise<boolean> {
@@ -70,7 +74,7 @@ function saveFile(text: string, name: string) {
 	setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** A browser error never reaches the toast; it says what happened and offers the text as a file (#1101 23.4). */
+/** A browser error never reaches the notice; it says what happened and offers the text as a file (#1101 23.4). */
 async function copyWith(
 	write: () => Promise<void>,
 	text: Promise<string>,
@@ -79,27 +83,43 @@ async function copyWith(
 	try {
 		if (!navigator.clipboard) throw new Error("no clipboard");
 		await write();
+		void text.then(
+			(t) => resolved(copyKey(t, file)),
+			() => {},
+		);
 		return true;
 	} catch {
 		const got = await text.then(
 			(t) => t,
 			() => null,
 		);
-		if (got !== null && legacyCopy(got)) return true;
-		// The toast's code loads with the first failed copy, not with every page that copies;
-		// when it cannot load either, a plain toast says so and the text is saved as a file.
+		if (got !== null && legacyCopy(got)) {
+			resolved(copyKey(got, file));
+			return true;
+		}
+		// The notice's code loads with the first failed copy, not with every page that copies;
+		// when it cannot load either, a plain notice says so and the text is saved as a file.
 		await import("./clipboard-toast").then(
 			({ notCopied }) =>
-				notCopied(got, got === null ? null : () => saveFile(got, file)),
+				notCopied(
+					got,
+					got === null ? null : () => saveFile(got, file),
+					copyKey(got, file),
+				),
 			() => {
 				if (got !== null) saveFile(got, file);
-				toast({
-					title: "Not copied",
-					description:
-						got === null
-							? "PrismaLens couldn't load the text to copy. Try again."
-							: "The browser kept the clipboard closed, so PrismaLens saved the text as a file.",
-					variant: "destructive",
+				failed({
+					key: copyKey(got, file),
+					what: "Not copied",
+					...(got === null
+						? {
+								why: "PrismaLens couldn't load the text to copy.",
+								next: "Try again.",
+							}
+						: {
+								why: "The browser kept the clipboard closed.",
+								next: "PrismaLens saved the text as a file instead.",
+							}),
 				});
 			},
 		);

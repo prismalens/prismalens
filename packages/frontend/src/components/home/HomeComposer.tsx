@@ -35,13 +35,13 @@ import { Hint } from "@/components/shared/Hint";
 import { RestartNotice } from "@/components/shell/RestartNotice";
 import { peekNewThreadSeed } from "@/components/thread/composer/quote";
 import { NewThread } from "@/components/thread/NewThread";
-import { useToast } from "@/hooks/use-toast";
 import { useAllRepositories, useCheckHarness } from "@/lib/api/hooks";
 import {
 	runBaseLabel,
 	useRunBase,
 } from "@/lib/api/hooks/use-repositories-orpc";
 import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
+import { notice } from "@/lib/feedback";
 import type { ImportedAgent } from "@/lib/import-agent";
 import {
 	lastSubject,
@@ -121,7 +121,6 @@ export function HomeComposer({
 		() => peekNewThreadSeed(search.draft)?.harness,
 		[search.draft],
 	);
-	const { toast } = useToast();
 	// What the box will send to: the recovery and the chip follow a switch (#1239).
 	const [live, setLive] = useState<{
 		id: string | undefined;
@@ -139,7 +138,7 @@ export function HomeComposer({
 	// The hand-off's setup, for whichever agent the box will send to now.
 	const showSetup = !!search.setup && (search.setup !== "ready" || !liveReady);
 	const confirmAdded = (n: number) => {
-		if (n > 1) toast({ title: `Added ${n} projects` });
+		if (n > 1) notice({ title: `Added ${n} projects` });
 	};
 	const handOff = useImportHandOff();
 	/** Opens the project's composer on the agent the import picks, with its recovery when none runs. */

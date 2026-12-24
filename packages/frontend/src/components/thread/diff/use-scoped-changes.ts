@@ -150,7 +150,7 @@ export function keptWords(kept: readonly RevertKept[]): string | null {
 	return `Left as you saved them: ${kept.map((k) => `${k.path} (${KEEP_WORDS[k.why]})`).join(", ")}.`;
 }
 
-/** A revert or its undo as a toast: it reads as done only when it wrote a file (#1193). */
+/** A revert or its undo as a notice: it reads as done only when it wrote a file (#1193). */
 export function revertToast(
 	r: RevertChangesResult,
 	done: string,
@@ -182,12 +182,12 @@ export function useRevert(runId: string) {
 export const revertOrSay =
 	(
 		revert: ReturnType<typeof useRevert>,
-		toast: (t: ReturnType<typeof revertToast>) => void,
+		notice: (t: ReturnType<typeof revertToast>) => void,
 		failed: string,
 	) =>
 	(input: Omit<RevertChangesInput, "id">, not = failed) =>
 		revert.mutateAsync(input).catch((e: unknown) => {
-			toast({
+			notice({
 				title: not,
 				description: getErrorMessage(e),
 				variant: "destructive",

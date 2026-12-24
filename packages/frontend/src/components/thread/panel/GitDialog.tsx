@@ -16,8 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { toast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
+import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import type { DialogAction } from "./details.actions";
 
@@ -71,7 +71,7 @@ export function GitDialog(props: Props) {
 			return result;
 		},
 		onSuccess: (result) => {
-			toast({ title: result.message });
+			notice({ title: result.message });
 			onDone();
 			void client.invalidateQueries({
 				predicate: (q) =>

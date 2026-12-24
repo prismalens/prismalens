@@ -4,10 +4,10 @@
 
 import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
+import { sendFeedbackTo } from "@/lib/feedback";
 
 const toast = vi.hoisted(() => vi.fn());
-vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
 
 import { renderHookWithApp, renderWithApp } from "@/test/render";
 import {
@@ -31,6 +31,13 @@ function ResumeButton({ id }: { id: string }) {
 		</button>
 	);
 }
+
+beforeEach(() =>
+	sendFeedbackTo(({ onOpenChange: _, ...t }) => {
+		toast(t);
+		return { id: "t", dismiss: () => {}, update: () => {} };
+	}),
+);
 
 it("a refused Resume re-reads the run, so a stale tab's button goes once the turn has moved on (#1334 L3)", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
@@ -91,8 +98,9 @@ it("a refused Resume says why in a toast even when the button that fired it is g
 	await vi.waitFor(() =>
 		expect(toast).toHaveBeenCalledWith({
 			title: "Run not resumed",
-			description: reason,
+			description: `${reason} Its thread shows whether it is still running.`,
 			variant: "destructive",
+			duration: Number.POSITIVE_INFINITY,
 		}),
 	);
 });
