@@ -90,7 +90,7 @@ export function SurfaceMore<S extends SurfaceId>({
 }: {
 	id: S;
 	ctx: SurfaceCtx<S>;
-	/** Other objects' sections first, as an incident thread's header shows its thread's. */
+	/** Other objects' sections first, as a run's header shows its thread's. */
 	lead?: readonly SurfaceSection[];
 	/** A custom trigger; the default is the kit's ⋯ button. */
 	trigger?: ReactNode;

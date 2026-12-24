@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DefaultAgent } from "@/components/kit/MarkBadges";
 import { threadList } from "@/lib/thread-list";
+import { waitForUi } from "@/test/wait-for-ui";
 import { RowProjectIcons } from "./RowLines";
 import { ThreadTreeView } from "./ThreadTree";
 
@@ -397,7 +398,7 @@ describe("the meta line leads with the starter, then the reason and the branch (
 				),
 			),
 		);
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(
 				wrapOf("img").querySelector(
 					'[data-testid="thread-row"] [data-testid="project-mark"]',

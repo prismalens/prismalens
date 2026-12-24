@@ -104,9 +104,8 @@ export async function worktreeRefusal(
 	});
 	const ws = parseWorkspace(row?.workspace);
 	if (!ws) return null;
-	const { gone, unreachable } = await missingWorktrees(
-		ws,
-		await keptWorktrees(db, id),
+	const { gone, unreachable } = await missingWorktrees(ws, () =>
+		keptWorktrees(db, id),
 	);
 	if (!gone.length && !unreachable.length) return null;
 	if (unreachable.length)

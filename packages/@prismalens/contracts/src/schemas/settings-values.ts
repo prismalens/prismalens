@@ -25,12 +25,12 @@ type AxisSettings<K extends string, V> = Partial<
 >;
 
 /**
- * A run an alert starts has nobody to answer an ask: the agent runs its Auto mode and
+ * An unattended run has nobody to answer an ask: the agent runs its Auto mode and
  * PrismaLens refuses whatever it still asks, as headless agent runs do (#818 w5-29).
  */
 export const AUTO_START_ACCESS_LEVEL: AccessLevel = "auto";
 
-/** An alert-started run: Auto. A run you start: Settings, then the agent's own default, then PrismaLens's. */
+/** An unattended run: Auto. A run you start: Settings, then the agent's own default, then PrismaLens's. */
 export function effectiveAccess(
 	s: AxisSettings<"accessLevels", AccessLevel>,
 	harness: HarnessId,

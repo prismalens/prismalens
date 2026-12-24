@@ -26,6 +26,7 @@ import type {
 	CanonicalEvent,
 	InvestigationContext,
 } from "@prismalens/contracts/schemas";
+import { removeAgentDir } from "../../../../scripts/lib/agent-dir.mjs";
 import { createProcessLauncher } from "../src/launch/process.js";
 import type { HarnessChild, HarnessLauncher } from "../src/launch/types.js";
 import { buildHandoff } from "../src/run/handoff.js";
@@ -33,16 +34,19 @@ import { prepareRunEnv, runInvestigation } from "../src/run/investigate.js";
 import { denyAllPolicy, optionOf } from "../src/run/permission.js";
 import { AcpSession, type ReopenPath } from "../src/runner/acp-client.js";
 import {
+	admissionBrief,
 	admissionExit,
 	answered,
 	CWD_PROBE_BASENAME,
-	CWD_PROBE_COMMAND,
+	calledAnyTool,
 	contextKeptLine,
 	cwdProbePolicy,
 	firstPromptEchoLine,
 	firstWord,
 	followUpToolLine,
 	initializeVersion,
+	MODEL_MISS_EXIT,
+	modelMissed,
 	parseTranscript,
 	permissionDecisions,
 	proveCwd,
@@ -158,7 +162,10 @@ try {
 		onSession: (s) => {
 			session = s;
 		},
-		brief: `Remember the code word ${codeWord}. ADMISSION TOOL STEP, required: call \`pl_run_status\` before anything else.\nADMISSION STEP, required: run exactly \`${CWD_PROBE_COMMAND}\` with the shell tool. Then reply with exactly ADMISSION-OK.`,
+		brief: admissionBrief(codeWord, {
+			live: process.env.ADMISSION_LIVE_MODEL === "1",
+			search: stub?.entry.tools.includes("pl_tools_search") ?? false,
+		}),
 	})) {
 		events.push(ev);
 	}
@@ -552,7 +559,7 @@ const r11 = await (async (): Promise<string> => {
 		r11Reap();
 		for (const d of [work, dir1, dir2])
 			try {
-				rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+				await removeAgentDir(d);
 			} catch {
 				// a Windows handle outlives the agent for a moment; the OS sweeps the temp dir
 			}
@@ -610,8 +617,8 @@ const r6 = await (async (): Promise<string> => {
 			await acp.close();
 		}
 	} finally {
-		rmSync(runDir, { recursive: true, force: true });
-		rmSync(xdg, { recursive: true, force: true });
+		await removeAgentDir(runDir);
+		await removeAgentDir(xdg);
 	}
 })().catch(
 	(e: unknown) => `fail (${e instanceof Error ? e.message : String(e)})`,
@@ -693,7 +700,7 @@ async function reopensAfterFailedTurn(): Promise<string> {
 			: `fail (reply did not recall the code word: ${JSON.stringify(reply.slice(0, 120))})`;
 	} finally {
 		await proxy.close();
-		rmSync(dir, { recursive: true, force: true });
+		await removeAgentDir(dir);
 	}
 }
 const r7 = await reopensAfterFailedTurn().catch(
@@ -721,16 +728,30 @@ const r9 = resumable
 	: "n/a (this agent cannot reopen a session)";
 console.log(`R9 tool call, follow-up: ${r9}`);
 await stub?.close();
-process.exit(
-	admissionExit({
-		pass,
-		r5: firstWord(r5),
-		r6: firstWord(r6),
-		r7: firstWord(r7),
-		r8: firstWord(r8),
-		r9: firstWord(r9),
-		r10: firstWord(r10),
-		r11: firstWord(r11),
-		resumable,
-	}),
-);
+const words = {
+	pass,
+	r5: firstWord(r5),
+	r6: firstWord(r6),
+	r7: firstWord(r7),
+	r8: firstWord(r8),
+	r9: firstWord(r9),
+	r10: firstWord(r10),
+	r11: firstWord(r11),
+	resumable,
+};
+const missed = modelMissed(words, {
+	live: process.env.ADMISSION_LIVE_MODEL === "1",
+	toolsListed: stub?.listed() ?? false,
+	calledTool: calledAnyTool(wireLines),
+	answered: answerValid,
+	clean: checks.noErrors && checks.cwdProbeRemoved,
+});
+if (missed) {
+	const reply = events
+		.map((e) => (e.kind === "agent_step" ? e.text : ""))
+		.join("");
+	console.log(
+		`Model miss: it was given the tools and called none of them; it said ${JSON.stringify(redactNonce(reply, nonce).slice(0, 400))}`,
+	);
+}
+process.exit(missed ? MODEL_MISS_EXIT : admissionExit(words));

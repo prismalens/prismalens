@@ -13,11 +13,7 @@ export const home = define.area({
 		"packages/api/src/modules/attention",
 		"packages/api/src/modules/push",
 	],
-	data: [
-		"attention.events",
-		"threads.start",
-		"src/components/attention/current-event.ts#currentEvent",
-	],
+	data: ["attention.events", "threads.start"],
 	words: {
 		status: [
 			"approval",
@@ -36,7 +32,6 @@ export const home = define.area({
 		issue: 1101,
 	},
 	tests: [
-		"src/components/attention/current-event.test.ts",
 		"src/components/home/HomeComposer.agent-ready.test.tsx",
 		"e2e/journeys/home-composer.spec.ts",
 		"e2e/journeys/thread-list-more.spec.ts",

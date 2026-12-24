@@ -38,21 +38,21 @@ describe("admit", () => {
 	it("admits one run per key and returns null without calling run while that key is in flight @behaviour:action#single", async () => {
 		const held = gate();
 		let calls = 0;
-		const first = admit("incident.investigateAgain|inc-1", "single", () => {
+		const first = admit("thread.startAgain|t-1", "single", () => {
 			calls += 1;
 			return held.promise.then(() => "started");
 		});
-		const second = admit("incident.investigateAgain|inc-1", "single", () => {
+		const second = admit("thread.startAgain|t-1", "single", () => {
 			calls += 1;
 			return "again";
 		});
 		expect(second).toBe(null);
 		expect(calls).toBe(1);
-		expect(isPending("incident.investigateAgain|inc-1")).toBe(true);
+		expect(isPending("thread.startAgain|t-1")).toBe(true);
 		held.release();
 		expect(await first).toEqual({ status: "done", value: "started" });
 		expect(calls).toBe(1);
-		expect(isPending("incident.investigateAgain|inc-1")).toBe(false);
+		expect(isPending("thread.startAgain|t-1")).toBe(false);
 	});
 
 	it("keeps one run in flight and one queued, and a newer activation supersedes the queued run with its own arguments @behaviour:action#latest", async () => {
@@ -128,8 +128,8 @@ describe("admit", () => {
 		const held = gate();
 		let innerCalls = 0;
 		let inner: unknown = "not activated";
-		const outer = admit("incident.investigateAgain|inc-1", "single", () => {
-			inner = admit("incident.investigateAgain|inc-1", "single", () => {
+		const outer = admit("thread.startAgain|t-1", "single", () => {
+			inner = admit("thread.startAgain|t-1", "single", () => {
 				innerCalls += 1;
 				return "again";
 			});
@@ -166,20 +166,20 @@ describe("admit", () => {
 		const held = gate();
 		let firstCalls = 0;
 		let secondCalls = 0;
-		const first = admit("incident.investigateAgain|inc-1", "single", () => {
+		const first = admit("thread.startAgain|t-1", "single", () => {
 			firstCalls += 1;
 			return held.promise.then(() => "held");
 		});
-		const second = admit("incident.investigateAgain|inc-2", "single", () => {
+		const second = admit("thread.startAgain|t-2", "single", () => {
 			secondCalls += 1;
 			return "went";
 		});
 		expect(await second).toEqual({ status: "done", value: "went" });
 		expect(firstCalls).toBe(1);
 		expect(secondCalls).toBe(1);
-		expect(isPending("incident.investigateAgain|inc-1")).toBe(true);
-		expect(isPending("incident.investigateAgain|inc-2")).toBe(false);
-		const blocked = admit("incident.investigateAgain|inc-1", "single", () => {
+		expect(isPending("thread.startAgain|t-1")).toBe(true);
+		expect(isPending("thread.startAgain|t-2")).toBe(false);
+		const blocked = admit("thread.startAgain|t-1", "single", () => {
 			firstCalls += 1;
 			return "no";
 		});
