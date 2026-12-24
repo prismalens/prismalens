@@ -54,7 +54,7 @@ export function SettingsSearchBox({ query }: { query: string }) {
 			}}
 			placeholder="Search settings"
 			aria-label="Search settings"
-			aria-controls={RESULTS}
+			aria-controls={query ? RESULTS : undefined}
 			className="mb-3"
 			data-testid="settings-search"
 		/>
