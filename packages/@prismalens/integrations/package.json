@@ -33,14 +33,14 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@modelcontextprotocol/server": "~2.5.0",
+		"@modelcontextprotocol/server": "~2.6.0",
 		"@prismalens/config": "workspace:*",
 		"@prismalens/contracts": "workspace:*",
 		"oauth4webapi": "^3",
 		"zod": "catalog:"
 	},
 	"devDependencies": {
-		"@modelcontextprotocol/client": "~2.5.0",
+		"@modelcontextprotocol/client": "~2.6.0",
 		"@types/node": "catalog:",
 		"typescript": "catalog:",
 		"vitest": "catalog:"
