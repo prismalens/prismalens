@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { resultValue } from "@prismalens/integrations/harness";
+import { DATA_NOTE, resultValue } from "@prismalens/integrations/harness";
 import type { ScenarioApp } from "./scenario-app.js";
 
 export interface ToolAnswer {
 	isError: boolean;
 	value: Record<string, unknown>;
+	/** The answer as the agent reads it, without the note on where it came from. */
+	text: string;
+}
+
+/** An answer written as plain lines holds no JSON. */
+function jsonIn(text: string): Record<string, unknown> {
+	try {
+		return resultValue(text);
+	} catch {
+		return {};
+	}
 }
 
 /**
@@ -59,9 +70,11 @@ export async function toolClient(pl: ScenarioApp, threadId: string) {
 			throw new Error(
 				`tools/call ${name} → ${res.status}: ${text.slice(0, 300)}`,
 			);
+		const said = result.content[0]?.text ?? "null";
 		return {
 			isError: result.isError === true,
-			value: resultValue(result.content[0]?.text ?? "null"),
+			value: jsonIn(said),
+			text: said.replace(`${DATA_NOTE}\n`, ""),
 		};
 	};
 }

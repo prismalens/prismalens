@@ -10,6 +10,7 @@ export const AGENT_WAKE_KINDS = ["agent", "pr_watch", "cron"] as const;
 
 /**
  * The user stopped or settled these threads: their agents' own wakes and PR watches end,
+ * and so do its waits for other threads,
  * so nothing the agent asked for takes the thread up again. Every PR subscription ends
  * too, its waiting events withdrawn; the next tick rebuilds a wake that held them (#1179 D7).
  */
@@ -22,6 +23,7 @@ export async function endAgentWakes(
 		| "prSubscription"
 		| "prDeliveryMember"
 		| "prDelivery"
+		| "threadWait"
 	>,
 	threadIds: readonly string[],
 ): Promise<void> {
@@ -38,6 +40,9 @@ export async function endAgentWakes(
 	});
 	await prisma.cronJob.deleteMany({
 		where: { investigationId: { in: [...threadIds] } },
+	});
+	await prisma.threadWait.deleteMany({
+		where: { waiterId: { in: [...threadIds] } },
 	});
 	await prisma.threadWake.updateMany({
 		where: {

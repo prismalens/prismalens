@@ -161,28 +161,27 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		expect(row).toMatchObject({ parentId: root, rootId: root, depth: 1, role: null, repositoryId: null });
 		const g = await pl.gateway();
 		const view = runView(servedTo(g.tools, { subject: "none", tree: true }), { search: true });
-		expect(view.direct.map((t) => t.name)).toEqual(expect.arrayContaining(["pl_thread_start", "pl_thread_send", "pl_thread_cancel"]));
-		expect([...view.direct, ...view.deferred].map((t) => t.name)).not.toEqual(expect.arrayContaining(["pl_thread_wait"]));
+		expect(view.direct.map((t) => t.name)).toEqual(expect.arrayContaining(["pl_thread_start", "pl_thread_send", "pl_thread_stop", "pl_thread_wait"]));
 		// pl_thread_list is found and run through search: `startedBy: me` lists the starter's two threads.
 		const call = resolveCall(view, "pl_tools_call", { name: "pl_thread_list", arguments: { startedBy: "me" } });
 		expect(call?.tool.name).toBe("pl_thread_list");
-		const listed = resultValue((await executeTool(call?.tool as never, call?.args, { runId: root, signal: new AbortController().signal })).output);
-		expect(listed.threads.map((t: { link: string }) => t.link).sort()).toEqual(links.started.map((l) => l.link).sort());
-		const starter = resultValue((await executeTool(call?.tool as never, { startedBy: "starter", limit: 10 }, { runId: child, signal: new AbortController().signal })).output);
-		expect(starter.threads.map((t: { id: string }) => t.id)).toEqual([root]);
+		const said = async (tool: string, args: object, runId: string) => {
+			const found = resolveCall(view, "pl_tools_call", { name: tool, arguments: args });
+			return (await executeTool(found?.tool as never, found?.args, { runId, signal: new AbortController().signal })).output;
+		};
+		const linksIn = (text: string) => [...text.matchAll(/ · (\/threads\/[0-9a-f-]{36})/g)].map((m) => m[1]);
+		expect(linksIn(await said("pl_thread_list", { startedBy: "me", settled: true }, root)).sort()).toEqual(links.started.map((l) => l.link).sort());
+		expect(linksIn(await said("pl_thread_read", { thread: "starter" }, child))).toEqual([`/threads/${root}`]);
 		// An act tool is never reached through search.
 		expect(resolveCall(view, "pl_tools_call", { name: "pl_thread_start", arguments: {} })?.tool.name).toBe("pl_tools_call");
 	});
 
-	it("Then the starter reads a started thread's steps page by page, though it has no subject", async () => {
+	it("Then the starter reads what a started thread said, though it has no subject", async () => {
 		const links = await pl.api<ThreadLinks>(`/threads/${root}/links`);
 		const g = await pl.gateway();
 		const read = g.tools.find((t) => t.name === "pl_thread_read");
-		const r = (await read?.run(read.input.parse({ threadId: links.started[0]?.id, afterSeq: -1, limit: 5 }), {
-			runId: root,
-			signal: new AbortController().signal,
-		})) as { value: { page: { steps: { text: string }[] } } };
-		expect(r.value.page.steps.map((s) => s.text).join("")).toContain("The pool is exhausted");
+		const out = await executeTool(read as never, { thread: links.started[0]?.id, view: "messages" }, { runId: root, signal: new AbortController().signal });
+		expect(out.output).toContain("The pool is exhausted");
 	});
 
 	it("Given two threads messaging in a loop, Then the pair cap holds the rest unread, wakes nothing, and both show it", async () => {
@@ -223,14 +222,13 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		await setTree("allow");
 	}, 150_000);
 
-	it("Given Never, Then a new run's view offers no start, message or stop tools", async () => {
+	it("Given Never, Then a new run's view offers no start or message tools, and still stop, wait and read", async () => {
 		await setTree("never");
 		const g = await pl.gateway();
 		const lease = await g.lease(root, "prismalens-tree", undefined, undefined, { subject: "none" });
 		expect(lease?.tools).not.toContain("pl_thread_start");
 		expect(lease?.tools).not.toContain("pl_thread_send");
-		expect(lease?.tools).not.toContain("pl_thread_cancel");
-		expect(lease?.tools).toContain("pl_thread_read");
+		expect(lease?.tools).toEqual(expect.arrayContaining(["pl_thread_read", "pl_thread_stop", "pl_thread_wait"]));
 		g.revoke(root);
 		await setTree("allow");
 	});

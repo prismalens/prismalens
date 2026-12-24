@@ -247,6 +247,8 @@ export async function start(): Promise<Running> {
 		{ httpAdapter: { getHttpServer: () => page } } as never,
 		// No thread can start here: that needs the whole app.
 		{ cancelQueued: async () => {}, prune: async () => {} } as never,
+		{ of: () => ({}) } as never,
+		{ outside: () => [] } as never,
 		{ onBoot: (hook: () => Promise<void>) => atBoot.push(hook) } as never,
 	);
 	let stopped = false;

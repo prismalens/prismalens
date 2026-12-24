@@ -10,6 +10,7 @@ import { readCookie } from "../../core/auth/device-cookie.js";
 import { OperatorResolver } from "../../core/auth/operator.resolver.js";
 import { Public } from "../../core/auth/public.decorator.js";
 import { ConnectedAppsService } from "./connected-apps.service.js";
+import { OutsideAdmission } from "./outside-admission.service.js";
 import { OutsideAppsService } from "./outside-apps.service.js";
 import { viewCookie } from "./sign-in-server.js";
 import { ToolClientsService } from "./tool-clients.service.js";
@@ -29,6 +30,7 @@ export class ToolClientsController {
 		private readonly shown: ConnectedAppsService,
 		private readonly apps: OutsideAppsService,
 		private readonly clients: ToolClientsService,
+		private readonly admission: OutsideAdmission,
 	) {}
 
 	@Implement(manage)
@@ -74,7 +76,10 @@ export class ToolClientsController {
 			disconnect: implement(manage.disconnect).handler(async ({ input }) => {
 				await this.client(input.id);
 				await this.apps.disconnect(input.id);
-				return { client: await this.client(input.id), threads: [] };
+				const threads = input.stopRunning
+					? await this.admission.stopRunning(input.id)
+					: [];
+				return { client: await this.client(input.id), threads };
 			}),
 
 			setRemoved: implement(manage.setRemoved).handler(async ({ input }) => {

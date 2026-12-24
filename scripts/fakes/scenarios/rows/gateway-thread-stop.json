@@ -1,13 +1,13 @@
 {
-	"row": "gateway-thread-cancel",
+	"row": "gateway-thread-stop",
 	"kind": "happy",
-	"title": "Stops a child through PrismaLens's tree tool, always listed",
+	"title": "Stops a thread through PrismaLens's stop tool, always listed",
 	"run": {},
 	"expect": "gateway",
 	"gateway": {
 		"calls": [
 			{
-				"name": "pl_thread_cancel",
+				"name": "pl_thread_stop",
 				"ok": true,
 				"outputHas": "ScenarioTreeChild"
 			}
@@ -16,18 +16,18 @@
 	"fixtures": [
 		{
 			"match": {
-				"inConversation": "[row:gateway-thread-cancel]",
-				"toolName": "$gw:pl_thread_cancel",
+				"inConversation": "[row:gateway-thread-stop]",
+				"toolName": "$gw:pl_thread_stop",
 				"hasToolResult": false
 			},
 			"response": {
 				"toolCalls": [
 					{
-						"name": "$gw:pl_thread_cancel",
+						"name": "$gw:pl_thread_stop",
 						"arguments": {
-							"id": "db",
+							"threads": ["00000000-0000-4000-8000-0000000000e1"],
 							"reason": "Replaced by a narrower thread.",
-							"requestId": "row-cancel"
+							"requestId": "row-stop-1"
 						}
 					}
 				]
@@ -35,7 +35,7 @@
 		},
 		{
 			"match": {
-				"inConversation": "[row:gateway-thread-cancel]",
+				"inConversation": "[row:gateway-thread-stop]",
 				"resultContains": "ScenarioTreeChild"
 			},
 			"response": {

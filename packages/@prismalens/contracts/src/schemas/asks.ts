@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { AskActionSchema } from "./ask-action.js";
 
 /**
  * How a legacy permission ask ended (#673 w21): the operator answered, nobody
@@ -118,6 +119,8 @@ export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 		/** A mode-switch ask out of plan mode: "Plan ready: Approve / Keep planning". */
 		variant: z.literal("plan").optional(),
 		command: z.string().optional(),
+		/** What the call would do, for a PrismaLens tool the thread's level asks about. */
+		action: AskActionSchema.optional(),
 		/** The call's input as JSON when it names no command or path. */
 		input: z.string().optional(),
 		/** What Always allow will match, shown on its button. */

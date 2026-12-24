@@ -16,6 +16,7 @@ import { Logger } from "@prismalens/logger";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { projectsOf } from "./grant.js";
+import { OutsideAdmission } from "./outside-admission.service.js";
 import { OutsideAppsService } from "./outside-apps.service.js";
 import { outsideApps } from "./outside-switch.js";
 import { ENTRY } from "./registration.js";
@@ -31,6 +32,7 @@ export class ConnectedAppsService {
 		private readonly prisma: PrismaService,
 		private readonly apps: OutsideAppsService,
 		private readonly harness: HarnessService,
+		private readonly admission: OutsideAdmission,
 	) {}
 
 	async list(): Promise<ToolClientList> {
@@ -51,7 +53,7 @@ export class ConnectedAppsService {
 		const there = await this.projectsThere();
 		return {
 			enabled: true,
-			clients: rows.map((row) => this.shown(row, there)),
+			clients: await Promise.all(rows.map((row) => this.shown(row, there))),
 			requests: await Promise.all(
 				this.apps.requests.open().map((r) => this.request(r, startLimits)),
 			),
@@ -208,7 +210,10 @@ export class ConnectedAppsService {
 		return new Set(rows.map((r) => r.id));
 	}
 
-	private shown(row: ToolClient, there: ReadonlySet<string>): ToolClientOut {
+	private async shown(
+		row: ToolClient,
+		there: ReadonlySet<string>,
+	): Promise<ToolClientOut> {
 		return {
 			id: row.id,
 			name: row.name,
@@ -221,7 +226,7 @@ export class ConnectedAppsService {
 			through: this.through(row.address as SignInAddress),
 			allowedAt: row.allowedAt.toISOString(),
 			lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
-			running: 0,
+			running: (await this.admission.taken(row.id)).length,
 		};
 	}
 

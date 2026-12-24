@@ -29,7 +29,8 @@ function tools(over: Partial<WatchesData> = {}) {
 	} satisfies WatchesData;
 	const byName = Object.fromEntries(watchTools(data).map((t) => [t.name, t]));
 	const call = async (name: string, args: unknown, signal = ctx.signal) => {
-		const c = await executeTool(byName[name] as never, args, { ...ctx, signal });
+		// The level allows every call here: level-rule.int.spec.ts holds what it asks and refuses.
+		const c = await executeTool(byName[name] as never, args, { ...ctx, signal, byLevel: (tool, input, run) => tool.run(input, run) });
 		return { isError: c.isError, body: resultValue(c.output) };
 	};
 	return { data, call };
@@ -253,10 +254,10 @@ describe("the pull request tools (#1176)", () => {
 		expect(names(false)).not.toContain("pl_pr_finish");
 	});
 
-	it("excludes pl_pr_update and pl_pr_finish from automatic approval", () => {
+	it("leaves pl_pr_update to the agent's own prompt, and allows the calls PrismaLens asks about itself, so one call is one card", () => {
   const allowed = autoAllowed(runView(watchTools({} as WatchesData), {search:false}));
   expect(allowed).toContain("pl_pr_link");
-  expect(allowed).not.toContain("pl_pr_finish");
+  expect(allowed).toEqual(expect.arrayContaining(["pl_pr_finish", "pl_pr_create", "pl_turn_revert"]));
   expect(allowed).not.toContain("pl_pr_update");
 	});
 });

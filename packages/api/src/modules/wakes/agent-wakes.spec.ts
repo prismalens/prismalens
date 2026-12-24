@@ -13,6 +13,7 @@ const prisma = (watchFails = false) => ({
 		}),
 	},
 	cronJob: { deleteMany: vi.fn(async () => ({ count: 1 })) },
+	threadWait: { deleteMany: vi.fn(async () => ({ count: 1 })) },
 	prSubscription: {
 		findMany: vi.fn(async () => []),
 		updateMany: vi.fn(async () => ({ count: 0 })),
@@ -27,7 +28,7 @@ const prisma = (watchFails = false) => ({
 });
 
 describe("ending what an agent scheduled (#1024 spec B)", () => {
-	it("cancels the pending agent, PR-watch and cron wakes and deletes the watches and cron jobs of the threads named", async () => {
+	it("cancels the pending agent, PR-watch and cron wakes and deletes the watches, cron jobs and waits of the threads named", async () => {
 		const db = prisma();
 		await endAgentWakes(db as never, ["t1", "t2"]);
 		expect(db.prWatch.deleteMany).toHaveBeenCalledWith({
@@ -35,6 +36,9 @@ describe("ending what an agent scheduled (#1024 spec B)", () => {
 		});
 		expect(db.cronJob.deleteMany).toHaveBeenCalledWith({
 			where: { investigationId: { in: ["t1", "t2"] } },
+		});
+		expect(db.threadWait.deleteMany).toHaveBeenCalledWith({
+			where: { waiterId: { in: ["t1", "t2"] } },
 		});
 		expect(db.threadWake.updateMany).toHaveBeenCalledWith({
 			where: {

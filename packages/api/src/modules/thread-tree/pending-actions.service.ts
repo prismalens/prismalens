@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
+	type AskAction,
 	type AskAnswer,
+	type AskPermission,
 	LIVE_WORKFLOW_STATUSES,
+	plTool,
 	plToolName,
 } from "@prismalens/contracts";
 import type { PendingAction } from "@prismalens/database";
@@ -23,6 +27,7 @@ import {
 	type AsksPort,
 	type ClosedAsk,
 } from "../asks/asks.contract.js";
+import type { AskUserCall, LevelArgs } from "../gateway/gateway.service.js";
 import { withShared } from "../threads/thread-gate.js";
 import { PutOff } from "./put-off.js";
 import { type Delivery, isDuplicate, TreeIo } from "./tree-io.service.js";
@@ -37,7 +42,11 @@ export interface ActExecutor {
 	/** The action already took effect: a run resumed after a crash skips `check`, which its own effect would fail. */
 	already?(callerId: string, args: unknown, actionId: string): Promise<boolean>;
 	/** The card: what the user approves. */
-	describe(args: unknown): { title: string; detail: string };
+	describe(args: unknown): {
+		title: string;
+		detail?: string;
+		action?: AskAction;
+	};
 	/** One line for the agent once the action ran. */
 	done(args: unknown, value: unknown): string;
 }
@@ -67,7 +76,28 @@ const SETTING_NEXT =
 const laneOf = (tool: string, chain: string) =>
 	tool === "pl_thread_start" ? "pl_thread_start" : chain;
 
+/** The thread's level decided to ask: one answer allows one call, whatever else the thread may do. */
+const followsLevel = (tool: string) => plTool(tool)?.rule === "level";
+
+const ALLOW_ONCE = {
+	optionId: "allow",
+	name: "Allow once",
+	kind: "allow_once",
+} as const;
+const DENY = { optionId: "deny", name: "Deny", kind: "reject_once" } as const;
+
+/** What a call asks for, whatever key it carries. */
+const sameCall = ({ requestId: _, ...input }: Record<string, unknown>) =>
+	JSON.stringify(input);
+
 const logger = new Logger({ context: "PendingActions" });
+
+export const requestIdConflict = (requestId: string) =>
+	fail(
+		"request_id_conflict",
+		`requestId "${requestId}" was already used for another call.`,
+		"Use a new requestId for a new call.",
+	);
 
 /**
  * PrismaLens's own approval for `act` tools (#1024 spec F, decision 1). The call returns at
@@ -123,30 +153,99 @@ export class PendingActionsService {
 				"Approvals cannot open in this PrismaLens, so nothing that needs one can run.",
 				SETTING_NEXT,
 			);
+		return this.openCard(call, executor, this.asks, {
+			input: JSON.stringify(call.args).slice(0, 4000),
+			options: [
+				ALLOW_ONCE,
+				{
+					optionId: "allow_tree",
+					name: "Allow for threads started from here",
+					kind: "allow_always",
+				},
+				DENY,
+			],
+		});
+	}
+
+	/**
+	 * Opens the card for a call the thread's level asks about. The same call made again while it
+	 * waits gets the same card; one that now means something else, a newer commit, replaces it.
+	 */
+	ask(call: AskUserCall & { rootId: string }): Promise<ToolOutcome> {
+		const { requestId } = call.args.input;
+		return this.serial(`ask:${call.runId}`, async () => {
+			if (typeof requestId === "string") {
+				const seen = await this.answered(
+					call.runId,
+					call.tool,
+					requestId,
+					call.args.input,
+				);
+				if (seen) return seen;
+			}
+			const executor = this.executors.get(plToolName(call.tool));
+			if (!executor || !this.asks)
+				return fail(
+					"disabled",
+					"Approvals cannot open in this PrismaLens, so nothing that needs one can run.",
+					"Continue without it.",
+				);
+			const waiting = await this.prisma.pendingAction.findMany({
+				where: { callerId: call.runId, tool: call.tool, state: "pending" },
+			});
+			for (const row of waiting) {
+				const was = JSON.parse(row.args) as LevelArgs;
+				if (sameCall(was.input) !== sameCall(call.args.input)) continue;
+				// The pins decide: a fact on the card, such as a check that ended, asks nothing new.
+				if (
+					JSON.stringify(was.asked.pins) ===
+					JSON.stringify(call.args.asked.pins)
+				)
+					return this.answerFor(row);
+				await this.withdraw(row);
+			}
+			return this.openCard(
+				{
+					callerId: call.runId,
+					rootId: call.rootId,
+					tool: call.tool,
+					args: call.args,
+					requestId: typeof requestId === "string" ? requestId : randomUUID(),
+				},
+				executor,
+				this.asks,
+				{
+					why: call.why,
+					...(call.args.asked.action
+						? {}
+						: { input: JSON.stringify(call.args.input).slice(0, 4000) }),
+					options: [ALLOW_ONCE, DENY],
+				},
+			);
+		});
+	}
+
+	private async openCard(
+		call: GateCall,
+		executor: ActExecutor,
+		asks: AsksPort,
+		permission: Pick<AskPermission, "why" | "input" | "options">,
+	): Promise<ToolOutcome> {
 		const created = await this.createRow(call, "pending");
 		if (!("id" in created)) return created.answer;
 		const row = created;
 		const card = executor.describe(call.args);
-		const asks = this.asks as AsksPort;
 		const askId = await asks
 			.open(call.callerId, {
 				kind: "permission",
-				requiresHost: true,
+				requiresHost: !followsLevel(call.tool),
 				source: { kind: "tool", tool: call.tool, requestId: call.requestId },
 				title: card.title,
 				detail: card.detail,
 				permission: {
 					toolKind: "act",
-					input: JSON.stringify(call.args).slice(0, 4000),
-					options: [
-						{ optionId: "allow", name: "Allow once", kind: "allow_once" },
-						{
-							optionId: "allow_tree",
-							name: "Allow for threads started from here",
-							kind: "allow_always",
-						},
-						{ optionId: "deny", name: "Deny", kind: "reject_once" },
-					],
+					...permission,
+					...(card.action ? { action: card.action } : {}),
 				},
 			})
 			.catch(async (e: unknown) => {
@@ -282,6 +381,21 @@ export class PendingActionsService {
 		return seen ? this.answerFor(seen) : null;
 	}
 
+	/** {@link recorded} for a tool that asks by level: its key with another call is refused. */
+	async answered(
+		callerId: string,
+		tool: string,
+		requestId: string,
+		input: unknown,
+	): Promise<ToolOutcome | null> {
+		const seen = await this.byRequest(callerId, requestId);
+		if (!seen) return null;
+		const was = (JSON.parse(seen.args) as Partial<LevelArgs>).input;
+		return seen.tool === tool && JSON.stringify(was) === JSON.stringify(input)
+			? this.answerFor(seen)
+			: requestIdConflict(requestId);
+	}
+
 	private byRequest(callerId: string, requestId: string) {
 		return this.prisma.pendingAction.findUnique({
 			where: { callerId_requestId: { callerId, requestId } },
@@ -312,10 +426,18 @@ export class PendingActionsService {
 			where: { askId: closed.ask.askId },
 		});
 		if (row?.state !== "pending") return;
-		await withShared(row.callerId, () => this.decide(row, closed));
+		const approved = await withShared(row.callerId, () =>
+			this.decide(row, closed),
+		);
+		if (!approved || !followsLevel(row.tool)) return;
+		await this.execute(row.id);
+		await this.deliverOutcomes();
 	}
 
-	private async decide(row: PendingAction, closed: ClosedAsk): Promise<void> {
+	private async decide(
+		row: PendingAction,
+		closed: ClosedAsk,
+	): Promise<boolean> {
 		const answer: AskAnswer | undefined = closed.answer;
 		const approved =
 			answer?.kind === "permission" && answer.decision === "approve";
@@ -334,15 +456,23 @@ export class PendingActionsService {
 					: {}),
 			},
 		});
-		if (!count) return;
-		if (approved && answer?.kind === "permission" && answer.scope === "tree")
+		if (!count) return false;
+		const byLevel = followsLevel(row.tool);
+		if (
+			approved &&
+			!byLevel &&
+			answer?.kind === "permission" &&
+			answer.scope === "tree"
+		)
 			await this.prisma.treeAllowance.upsert({
 				where: { rootId: row.rootId },
 				create: { rootId: row.rootId, grantedBy: "host" },
 				update: {},
 			});
+		if (approved && byLevel) return true;
 		if (approved) await this.execute(row.id);
 		await this.deliverOutcomes();
+		return approved;
 	}
 
 	/**
@@ -354,7 +484,10 @@ export class PendingActionsService {
 		if (!row)
 			return fail("not_found", "No such action.", "Continue without it.");
 		return this.serial(laneOf(row.tool, row.rootId), () =>
-			withShared(row.callerId, () => this.executeNow(id)),
+			// These take the thread's gate themselves, exclusively: held shared here, they would refuse.
+			followsLevel(row.tool)
+				? this.executeNow(id)
+				: withShared(row.callerId, () => this.executeNow(id)),
 		);
 	}
 
@@ -423,22 +556,24 @@ export class PendingActionsService {
 		const open = await this.prisma.pendingAction.findMany({
 			where: { callerId, state: "pending" },
 		});
-		for (const row of open) {
-			await this.prisma.pendingAction.updateMany({
-				where: { id: row.id, state: "pending" },
-				data: {
-					state: "cancelled",
-					decidedAt: clock.date(),
-					deliveredAt: clock.date(),
-				},
-			});
-			if (row.askId) {
-				this.listening.get(row.askId)?.();
-				this.listening.delete(row.askId);
-				// The card goes too; a late answer then gets the asks seat's conflict.
-				await this.asks?.close(row.askId, "stopped");
-			}
-		}
+		for (const row of open) await this.withdraw(row);
+	}
+
+	/** Ends an open action unanswered; one the user has just decided goes on. */
+	private async withdraw(row: PendingAction): Promise<void> {
+		const { count } = await this.prisma.pendingAction.updateMany({
+			where: { id: row.id, state: "pending" },
+			data: {
+				state: "cancelled",
+				decidedAt: clock.date(),
+				deliveredAt: clock.date(),
+			},
+		});
+		if (!count || !row.askId) return;
+		this.listening.get(row.askId)?.();
+		this.listening.delete(row.askId);
+		// The card goes too; a late answer then gets the asks seat's conflict.
+		await this.asks?.close(row.askId, "stopped");
 	}
 
 	/**
@@ -564,7 +699,9 @@ export class PendingActionsService {
 	}
 
 	private outcomeText(row: PendingAction): string {
-		const head = `[PrismaLens] Your ${row.tool} call (requestId "${row.requestId}")`;
+		// A call that follows the level carries no key of the agent's.
+		const key = followsLevel(row.tool) ? "" : ` (requestId "${row.requestId}")`;
+		const head = `[PrismaLens] Your ${row.tool} call${key}`;
 		const value = row.result ? JSON.parse(row.result) : null;
 		if (row.state === "done") {
 			const executor = this.executors.get(plToolName(row.tool));

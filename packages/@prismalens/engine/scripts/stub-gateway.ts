@@ -97,38 +97,31 @@ export async function startStubGateway(
 	};
 	const tools = gatewayTools({
 		threads: {
-			list: async () => ({
-				threads: [
-					{
-						id: STUB_THREAD,
-						kind: "chat",
-						status: "completed",
-						startedAt: "2026-01-01T00:00:00.000Z",
-						finishedAt: "2026-01-01T00:05:00.000Z",
-						agent: "claude-code",
-						model: null,
-						summary: STUB_FACTS.threadSummary,
-					},
-				],
-			}),
-			read: async (_run: string, threadId: string) =>
-				threadId === STUB_THREAD
-					? {
-							id: STUB_THREAD,
-							kind: "chat",
-							status: "completed",
-							answer: {
-								branchId: "main",
-								seq: 1,
-								text: STUB_FACTS.threadSummary,
-								truncated: false,
-								agent: "claude-code",
-								model: null,
+			answers: () => ({
+				run: (runId: string) => ({ id: runId }),
+				catalog: async () => ({ value: STUB_FACTS.repo }),
+				list: async () => ({
+					value: `1 thread.\n- ${STUB_THREAD} "${STUB_FACTS.threadSummary}" · done · /threads/${STUB_THREAD}`,
+				}),
+				read: async (_caller: unknown, input: { thread: string }) =>
+					input.thread === STUB_THREAD
+						? { value: `done\n\n${STUB_FACTS.threadSummary}` }
+						: {
+								failure: {
+									error: "not_found",
+									message: `No thread "${input.thread}" that you can read.`,
+									next: "Pass a link or id from pl_thread_list.",
+								},
 							},
-							steps: [],
-							error: null,
-						}
-					: null,
+				wait: async () => ({
+					value: `Waiting for 1 thread.\n- ${STUB_CHILD} "${STUB_FACTS.tree}" · working`,
+				}),
+				stop: async () => ({
+					value: `1 stopped.\n- stopped · ${STUB_CHILD} "${STUB_FACTS.tree}"`,
+				}),
+				stopUnasked: async () => true,
+				stopCard: async () => ({ title: "Stop a thread" }),
+			}),
 		},
 		citations: { turn: async () => null },
 		service: async (name: string) =>
@@ -197,13 +190,6 @@ export async function startStubGateway(
 			send: async () => ({
 				value: {
 					status: "delivered",
-					link: `/threads/${STUB_CHILD}`,
-					note: STUB_FACTS.tree,
-				},
-			}),
-			cancel: async () => ({
-				value: {
-					status: "stopping",
 					link: `/threads/${STUB_CHILD}`,
 					note: STUB_FACTS.tree,
 				},
@@ -296,6 +282,7 @@ export async function startStubGateway(
 				runId: "stub",
 				view,
 				version: "0.0.0",
+				byLevel: (tool, input, ctx) => tool.run(input, ctx),
 				onCall: (call) => {
 					seen.push(call);
 					const known = counts.get(call.name);

@@ -1960,6 +1960,8 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			attachments: z.array(JobAttachmentSchema).optional(),
 			/** Who sent the opening message (`chat.text` or `brief`); a follow-up's is on `resume`. */
 			origin: MessageOriginSchema.optional(),
+			/** The connected app whose turn this one continues by itself, when its words are not the app's. */
+			app: z.string().optional(),
 			/** Every run is a conversation `chat.text` started (#673). */
 			kind: InvestigationKindSchema.optional(),
 			chat: z

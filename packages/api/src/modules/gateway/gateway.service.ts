@@ -9,40 +9,40 @@ import { Injectable, Optional } from "@nestjs/common";
 import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
+	AccessLevelSchema,
 	type Artifact,
-	isWorkflowLive,
+	type AskWhy,
 	RunUsageSchema,
 	type RunWorkspace,
 	RunWorkspaceSchema,
-	reportDraftStart,
 } from "@prismalens/contracts/schemas";
-import type { Prisma } from "@prismalens/database";
 import {
 	type GatewayCall,
 	type GatewayCallCount,
 	type GatewayEntry,
+	levelVerdict,
 } from "@prismalens/engine";
 import {
+	type AskedCall,
 	autoAllowed,
 	fail,
 	type HarnessScope,
 	type HarnessTool,
 	harnessMcpServer,
 	harnessPromptLine,
+	isFailure,
+	type LevelGate,
 	type RunView,
 	runView,
 	servedTo,
+	type ToolOutcome,
 } from "@prismalens/integrations/harness";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { hasWildcard } from "../../shared/utils/literal-like.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { attachmentsDir } from "../investigations/attachments.service.js";
 import { Citations } from "../references/citations.js";
-import { threadLink } from "../thread-tree/tree-text.js";
-import { SIDE_QUESTION } from "../threads/side-question.js";
 import { setAgentTitle } from "../threads/thread-titles.js";
 import { bearerOf, RunTokens } from "./run-tokens.js";
 import {
@@ -58,9 +58,8 @@ import {
 	type ProposalsData,
 	type RunStatusView,
 	THREAD_WATCHES,
-	type ThreadSummary,
+	type ThreadAnswers,
 	type ThreadTreeData,
-	type ThreadView,
 	TOOL_ASKS,
 	USAGE_READ,
 	type UsageData,
@@ -70,10 +69,6 @@ import {
 /** The route, under the global `api` prefix: one path per run. */
 export const GATEWAY_ROUTE = "mcp/runs/:runId";
 
-/** What `pl_thread_read` returns of an unfinished thread, and the rows it looks through for it (#848). */
-const THREAD_STEPS = 20;
-const THREAD_STEP_ROWS = 60;
-const STEP_CHARS = 1_000;
 /** Attachments one listing returns (#848). */
 const ATTACHMENTS_LISTED = 100;
 
@@ -91,85 +86,6 @@ function parseWith<T>(
 	} catch {
 		return null;
 	}
-}
-
-/** A run's records: its project (#1020). */
-interface RecordScope {
-	repositoryId: string;
-}
-
-const SUMMARY_SELECT = {
-	id: true,
-	title: true,
-	kind: true,
-	status: true,
-	scheduleId: true,
-	startedAt: true,
-	completedAt: true,
-	harness: true,
-	model: true,
-	summary: true,
-} as const;
-
-/** What a thread's read decides from, in one row. */
-const THREAD_BODY = {
-	id: true,
-	kind: true,
-	status: true,
-	error: true,
-	repositoryId: true,
-	harness: true,
-	model: true,
-	eventsLost: true,
-} as const;
-
-type ThreadBodyRow = Prisma.InvestigationGetPayload<{
-	select: typeof THREAD_BODY;
-}>;
-type Db = Prisma.TransactionClient | PrismaService;
-
-/** A thread stored as a report before reports were retired reads as the chat it was. */
-const threadKind = (kind: string) => (kind === "report" ? "chat" : kind);
-/```(?:json)?[ \t]*\r?\n\s*\{\s*"summary"\s*:|^[ \t]*\{\s*"summary"\s*:/m;
-
-/** A saved report thread's answer: only the prose before its report JSON. */
-function reportPrefix(text: string): string {
-	const at = reportDraftStart(text);
-	return (at < 0 ? text : text.slice(0, at)).trim();
-}
-
-/** A thread as pl_thread_list shows it, with the link to message it by. */
-function summaryOf(r: {
-	id: string;
-	title: string | null;
-	kind: string;
-	status: string;
-	scheduleId: string | null;
-	startedAt: Date | null;
-	completedAt: Date | null;
-	harness: string | null;
-	model: string | null;
-	summary: string | null;
-}): ThreadSummary {
-	return {
-		id: r.id,
-		title: r.title,
-		link: threadLink(r),
-		kind: threadKind(r.kind),
-		status: r.status,
-		startedAt: r.startedAt?.toISOString() ?? null,
-		finishedAt: r.completedAt?.toISOString() ?? null,
-		agent: r.harness,
-		model: r.model,
-		...(r.status === "completed" && r.summary ? { summary: r.summary } : {}),
-	};
-}
-
-function inScope(
-	scope: RecordScope,
-	row: { repositoryId: string | null },
-): boolean {
-	return row.repositoryId === scope.repositoryId;
 }
 
 const logger = new Logger({ context: "Gateway" });
@@ -197,6 +113,10 @@ export function quietly<T>(make: () => T): T {
 
 interface RunState {
 	turnSignal?: AbortSignal;
+	/** False for a run nobody can answer. */
+	attended?: boolean;
+	/** Every ask waits for a person, at Full access too. */
+	waitForAsks?: boolean;
 	connected: boolean;
 	waiters: Set<(ok: boolean) => void>;
 	calls: Map<string, GatewayCallCount>;
@@ -218,21 +138,34 @@ interface RunState {
 
 const NO_TOOLS: RunView = { direct: [], deferred: [] };
 
+/** A call the thread's level asks about, held to what the card says. */
+export interface AskUserCall {
+	runId: string;
+	tool: string;
+	args: LevelArgs;
+	why: AskWhy;
+}
+export interface LevelArgs {
+	input: Record<string, unknown>;
+	asked: AskedCall;
+}
+
 /** The thread tree as the gateway reaches it; bound by the tree module, which depends on this one. */
 export interface TreePort {
 	tree: ThreadTreeData;
 	proposals: ProposalsData;
+	/** Opens the approval card for a call the thread's level asks about, and answers at once. */
+	askUser(call: AskUserCall): Promise<ToolOutcome>;
 	/** "Agents may start threads" is Never: the act tools leave the run's view. */
 	actsOff(): Promise<boolean>;
 	/** One line on the threads this run started whose state it has not read, or null. */
 	statusLine(runId: string): Promise<string | null>;
 }
 
-/** The tools that start, message and stop other threads: off with "Agents may start threads: Never". */
+/** The tools that start, message and edit other threads: off with "Agents may start threads: Never". */
 const TREE_TOOLS = new Set([
 	"pl_thread_start",
 	"pl_thread_send",
-	"pl_thread_cancel",
 	"pl_thread_rewind",
 ]);
 
@@ -259,11 +192,17 @@ const NO_SUBSCRIPTIONS = {
 	message: "PrismaLens cannot follow a pull request here.",
 	next: "Carry on without a subscription.",
 } as const;
+const NO_ACTIONS = {
+	error: "disabled",
+	message: "Git actions unavailable.",
+	next: "Continue without it.",
+} as const;
 
 @Injectable()
 export class GatewayService {
 	private readonly tokens = new RunTokens();
 	private treePort: TreePort | undefined;
+	private threadAnswers: ThreadAnswers | undefined;
 	private readonly runs = new Map<string, RunState>();
 	/** Whether an agent's runs get a core plus `pl_tools_search`: its registry row says (#848). */
 	toolSearch = (harness?: string): boolean =>
@@ -282,6 +221,7 @@ export class GatewayService {
 					view: this.runs.get(runId)?.view ?? NO_TOOLS,
 					version: this.version,
 					onCall: (call) => this.called(runId, call),
+					byLevel: this.byLevel,
 					// Every thread tool's result carries what changed in the threads this run started.
 					note: async (tool) =>
 						tool.startsWith("pl_thread_") && this.treePort
@@ -308,6 +248,88 @@ export class GatewayService {
 		this.treePort = port;
 	}
 
+	bindThreads(answers: ThreadAnswers): void {
+		this.threadAnswers = answers;
+	}
+
+	/**
+	 * Runs a call to a `rule: "level"` tool, asks the user first, or refuses it, by the level the thread
+	 * holds now, the same for every agent. No stored level asks.
+	 */
+	private readonly byLevel: LevelGate = async (tool, input, ctx) => {
+		const row = await this.prisma.investigation.findUnique({
+			where: { id: ctx.runId },
+			select: { accessLevel: true },
+		});
+		if (!row)
+			return fail(
+				"run_ended",
+				"This thread is gone.",
+				"Stop; nothing more can be done here.",
+			);
+		const level =
+			AccessLevelSchema.safeParse(row.accessLevel).data ?? "supervised";
+		if (await tool.unasked?.(input, ctx))
+			return tool.run(input, { ...ctx, unasked: true });
+		const state = this.runs.get(ctx.runId);
+		// Before "nobody is there": Full access has nothing to wait for, unless the run waits for a person.
+		if (level === "full-access" && !state?.waitForAsks)
+			return tool.run(input, ctx);
+		const answer = levelVerdict(
+			{
+				level,
+				reviewer: null,
+				unattended: state?.attended === false,
+				waitForAsks: state?.waitForAsks,
+			},
+			{},
+		);
+		if (answer.verdict === "allow") return tool.run(input, ctx);
+		if (answer.verdict === "refuse")
+			return fail(
+				"disabled",
+				`${tool.title} needs the user's approval at this thread's permission level, and nobody is watching this run.`,
+				"Leave it undone and say so in your answer.",
+			);
+		if (!this.treePort)
+			return fail(
+				"disabled",
+				"Approvals cannot open in this PrismaLens, so nothing that needs one can run.",
+				"Continue without it.",
+			);
+		const asked = (await tool.askFirst?.(input, ctx)) ?? {
+			title: tool.title,
+			detail: JSON.stringify(input),
+		};
+		if (isFailure(asked)) return asked;
+		return this.treePort.askUser({
+			runId: ctx.runId,
+			tool: tool.name,
+			args: { input, asked },
+			why: answer.why,
+		});
+	};
+
+	/** Runs a call the user allowed, held to what they were asked; its turn may have ended since. */
+	async runAllowed(
+		tool: HarnessTool,
+		runId: string,
+		{ input, asked }: LevelArgs,
+	): Promise<ToolOutcome> {
+		const parsed = tool.input.safeParse(input);
+		if (!parsed.success)
+			return fail(
+				"invalid_input",
+				`${tool.name} changed since the user was asked.`,
+				"Call it again.",
+			);
+		return tool.run(parsed.data, {
+			runId,
+			signal: new AbortController().signal,
+			approved: asked.pins ?? {},
+		});
+	}
+
 	/** The run's gateway entry, or null when the api is not listening on a reachable address. */
 	async lease(
 		runId: string,
@@ -329,6 +351,8 @@ export class GatewayService {
 		const token = this.tokens.mint(runId);
 		const state: RunState = {
 			turnSignal,
+			attended: scope.attended,
+			waitForAsks: scope.waitForAsks,
 			connected: false,
 			waiters: new Set(),
 			calls: new Map(),
@@ -603,11 +627,20 @@ export class GatewayService {
 					id,
 					turn,
 				),
-			createPr: async (id, input, signal) =>
+			toOpen: async (id, input) =>
+				(await this.watches()?.toOpen?.(id, input)) ?? NO_ACTIONS,
+			toFinish: async (id, prId) =>
+				(await this.watches()?.toFinish?.(id, prId)) ?? NO_ACTIONS,
+			toUndo: async (id, turn) =>
+				(await this.watches()?.toUndo?.(id, turn)) ?? NO_ACTIONS,
+			undoTurn: async (id, turn) =>
+				(await this.watches()?.undoTurn?.(id, turn)) ?? NO_ACTIONS,
+			createPr: async (id, input, signal, approved) =>
 				(await this.watches()?.createPr?.(
 					id,
 					input,
 					AbortSignal.any([signal, this.runs.get(id)?.turnSignal ?? signal]),
+					...(approved ? [approved] : []),
 				)) ?? {
 					error: true,
 					message: "Git actions unavailable.",
@@ -642,8 +675,7 @@ export class GatewayService {
 				},
 		},
 		threads: {
-			list: (q) => this.listThreads(q),
-			read: (runId, threadId, page) => this.readThread(runId, threadId, page),
+			answers: () => this.threadAnswers,
 			title: (runId, title) => setAgentTitle(this.prisma, runId, title),
 		},
 		citations: {
@@ -660,10 +692,6 @@ export class GatewayService {
 				this.treePort ? this.treePort.tree.start(runId, input) : NO_TREE(),
 			send: async (runId, input) =>
 				this.treePort ? this.treePort.tree.send(runId, input) : NO_TREE(),
-			cancel: async (runId, id, reason, requestId) =>
-				this.treePort
-					? this.treePort.tree.cancel(runId, id, reason, requestId)
-					: NO_TREE(),
 			rewind: async (runId, input) =>
 				this.treePort ? this.treePort.tree.rewind(runId, input) : NO_TREE(),
 		},
@@ -692,274 +720,6 @@ export class GatewayService {
 			},
 		},
 	};
-
-	/**
-	 * What a run's records are about (#1020): its project.
-	 * Null for a run with nothing to read (no row, or no subject).
-	 */
-	private async scopeOf(runId: string): Promise<RecordScope | null> {
-		const row = await this.prisma.investigation.findUnique({
-			where: { id: runId },
-			select: { repositoryId: true },
-		});
-		if (!row?.repositoryId) return null;
-		return { repositoryId: row.repositoryId };
-	}
-
-	private async listThreads(q: {
-		query?: string;
-		runId: string;
-		startedBy?: "me" | "starter";
-		limit: number;
-	}): Promise<
-		{ threads: ThreadSummary[]; incomplete?: boolean } | { error: string }
-	> {
-		if (q.startedBy)
-			return this.startLinks(q.runId, q.startedBy, q.limit, q.query);
-		const scope = await this.scopeOf(q.runId);
-		if (!scope)
-			return { error: "This thread has no records to list threads from." };
-		const where: Record<string, unknown> = {
-			id: { not: q.runId },
-			repositoryId: scope.repositoryId,
-		};
-		return this.threadSummaries(where, q.limit, q.query);
-	}
-
-	private async threadSummaries(
-		scope: Record<string, unknown>,
-		limit: number,
-		query?: string,
-	): Promise<{ threads: ThreadSummary[]; incomplete?: boolean }> {
-		const where = query ? { ...scope, title: { contains: query } } : scope;
-		// SQLite LIKE treats _ and % as wildcards. Filter scoped candidates before counting matches.
-		const literal = query && hasWildcard(query) ? query.toLowerCase() : null;
-		const scanLimit = 500;
-		const rows = await this.prisma.investigation.findMany({
-			where,
-			orderBy: { createdAt: "desc" },
-			take: literal ? scanLimit + 1 : limit,
-			select: SUMMARY_SELECT,
-		});
-		if (!literal) return { threads: rows.map(summaryOf) };
-		const threads = rows
-			.slice(0, scanLimit)
-			.filter((row) => row.title?.toLowerCase().includes(literal))
-			.slice(0, limit)
-			.map(summaryOf);
-		return {
-			threads,
-			...(rows.length > scanLimit && threads.length < limit
-				? { incomplete: true }
-				: {}),
-		};
-	}
-
-	/** The threads `runId` started, or the one that started it, whatever their subject. */
-	private async startLinks(
-		runId: string,
-		startedBy: "me" | "starter",
-		limit: number,
-		query?: string,
-	): Promise<{ threads: ThreadSummary[]; incomplete?: boolean }> {
-		const self = await this.prisma.investigation.findUnique({
-			where: { id: runId },
-			select: { parentId: true },
-		});
-		const where =
-			startedBy === "me"
-				? {
-						parentId: runId,
-						OR: [{ role: null }, { role: { notIn: ["fork", SIDE_QUESTION] } }],
-					}
-				: { id: self?.parentId ?? "" };
-		return this.threadSummaries(where, limit, query);
-	}
-
-	/**
-	 * One started the other, or a message passed between them (#1101 cat 10): they read
-	 * each other whatever their subject, as a person who saw the link would.
-	 */
-	private async linked(a: string, b: string): Promise<boolean> {
-		if (a === b) return false;
-		const [started, messaged] = await Promise.all([
-			this.prisma.investigation.count({
-				where: {
-					OR: [
-						{ id: a, parentId: b },
-						{ id: b, parentId: a },
-					],
-				},
-			}),
-			this.prisma.threadMessage.count({
-				where: {
-					OR: [
-						{ fromId: a, toId: b },
-						{ fromId: b, toId: a },
-					],
-				},
-			}),
-		]);
-		return started + messaged > 0;
-	}
-
-	/** Whether `runId` may read `threadId`: pl_thread_read's rule, which messaging and Stop follow too. */
-	async canRead(runId: string, threadId: string): Promise<boolean> {
-		const find = await this.reader(runId, threadId);
-		return !!(await find?.(this.prisma));
-	}
-
-	/** Sequence numbers are local to a branch. Page the engine branch in order. */
-	private async stepsPage(
-		id: string,
-		page: { afterSeq?: number; limit: number },
-		db: Db,
-	): Promise<NonNullable<ThreadView["page"]>> {
-		const rows = await db.investigationEvent.findMany({
-			where: {
-				foldedBy: null,
-				investigationId: id,
-				branchId: "run",
-				seq: { gt: page.afterSeq ?? -1 },
-				event: { contains: '"kind":"agent_step"' },
-			},
-			orderBy: { seq: "asc" },
-			take: page.limit + 1,
-			select: { seq: true, event: true },
-		});
-		const steps = rows.slice(0, page.limit).flatMap((r) => {
-			const ev = safeParseJsonObject(r.event);
-			return typeof ev?.text === "string" && ev.text.trim()
-				? [{ seq: r.seq, text: ev.text.slice(0, STEP_CHARS) }]
-				: [];
-		});
-		const last = rows[Math.min(rows.length, page.limit) - 1];
-		return {
-			steps,
-			nextSeq: rows.length > page.limit && last ? last.seq : null,
-		};
-	}
-
-	private async readThread(
-		runId: string,
-		threadId: string,
-		page?: { afterSeq?: number; limit: number },
-	): Promise<ThreadView | null> {
-		const find = await this.reader(runId, threadId);
-		const seen = await find?.(this.prisma);
-		if (!find || !seen) return null;
-		// Only an answer needs a transaction, which takes the database's one write lock.
-		if (seen.row.status !== "completed")
-			return this.threadView(this.prisma, seen, page);
-		// A message can reopen the thread before this second read, so the view follows what it finds.
-		return this.prisma.$transaction(async (tx) => {
-			const now = await find(tx);
-			return now && this.threadView(tx, now, page);
-		});
-	}
-
-	private async threadView(
-		db: Db,
-		{ row, member }: { row: ThreadBodyRow; member: boolean },
-		page?: { afterSeq?: number; limit: number },
-	): Promise<ThreadView> {
-		const view = await this.threadBody(db, row);
-		// A saved report's steps stay readable only to a linked thread, as before.
-		const paged = member || (row.status === "completed" && row.kind === "chat");
-		return page && paged
-			? { ...view, page: await this.stepsPage(row.id, page, db) }
-			: view;
-	}
-
-	/** Reads the thread's row wherever it is asked to; null when this run may not read it. */
-	private async reader(runId: string, threadId: string) {
-		const member = await this.linked(runId, threadId);
-		const scope = member ? null : await this.scopeOf(runId);
-		if (!scope && !member) return null;
-		return async (db: Db) => {
-			const row = await db.investigation.findUnique({
-				where: { id: threadId },
-				select: THREAD_BODY,
-			});
-			// A linked thread (no scope) is readable whatever its subject.
-			return row && (!scope || inScope(scope, row)) ? { row, member } : null;
-		};
-	}
-
-	private async chatAnswer(
-		db: Db,
-		row: {
-			id: string;
-			kind: string;
-			harness: string | null;
-			model: string | null;
-		},
-	): Promise<NonNullable<ThreadView["answer"]> | null> {
-		// A prompt or tool call can end a turn without a reply. Never reach past it for older prose.
-		const [last] = await db.$queryRaw<
-			{ seq: bigint; branchId: string; event: string }[]
-		>`
-			SELECT seq, branchId, event FROM thread_events
-			WHERE threadId = ${row.id} AND foldedBy IS NULL AND branchId = 'run'
-				AND json_extract(event, '$.path') = '[]'
-				AND json_extract(event, '$.kind') IN ('agent_step', 'operator_message', 'turn_input')
-			ORDER BY seq DESC LIMIT 1`;
-		if (!last) return null;
-		const step = safeParseJsonObject(last.event);
-		if (
-			step?.kind !== "agent_step" ||
-			typeof step.text !== "string" ||
-			!step.text.trim() ||
-			!Array.isArray(step.toolCalls) ||
-			step.toolCalls.length
-		)
-			return null;
-		const text = row.kind === "report" ? reportPrefix(step.text) : step.text;
-		if (!text) return null;
-		return {
-			branchId: last.branchId,
-			seq: Number(last.seq),
-			text: text.slice(0, STEP_CHARS),
-			truncated: text.length > STEP_CHARS,
-			agent: row.harness,
-			model: row.model,
-		};
-	}
-
-	private async threadBody(db: Db, row: ThreadBodyRow): Promise<ThreadView> {
-		const head = { id: row.id, kind: threadKind(row.kind), status: row.status };
-		const bare = { ...head, steps: [], error: null };
-		if (row.status === "completed" && head.kind === "chat")
-			return {
-				...bare,
-				answer: row.eventsLost ? null : await this.chatAnswer(db, row),
-				...(row.eventsLost ? { eventsLost: row.eventsLost } : {}),
-			};
-		// A live thread gives its status only: another run's unfinished reasoning is not evidence.
-		if (row.status === "completed" || isWorkflowLive(row.status)) return bare;
-		const events = await db.investigationEvent.findMany({
-			where: {
-				foldedBy: null,
-				investigationId: row.id,
-				event: { contains: '"kind":"agent_step"' },
-			},
-			orderBy: { seq: "desc" },
-			take: THREAD_STEP_ROWS,
-			select: { event: true },
-		});
-		const steps = events
-			.flatMap((e) => {
-				const ev = safeParseJsonObject(e.event);
-				return ev?.kind === "agent_step" &&
-					typeof ev.text === "string" &&
-					ev.text.trim()
-					? [ev.text.slice(0, STEP_CHARS)]
-					: [];
-			})
-			.slice(0, THREAD_STEPS)
-			.reverse();
-		return { ...head, steps, error: row.error };
-	}
 
 	private attachmentOwner(runId: string) {
 		return this.prisma.investigation.findUnique({

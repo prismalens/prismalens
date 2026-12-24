@@ -239,6 +239,7 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 			}
 			return true;
 		}),
+		requireAppStillIn: vi.fn(async () => {}),
 	};
 
 	const harnessSettings: {

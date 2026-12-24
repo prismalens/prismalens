@@ -2,8 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 /** What a connected app may still do after Disconnect or lower limits, mid-call and between calls. */
+import { resultValue } from "@prismalens/integrations/harness";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	type AddedCall,
 	addTool,
 	allowOwn,
 	api,
@@ -25,7 +27,6 @@ import {
 	view,
 } from "./__fixtures__/owner.js";
 import { LIMITS, mcp, prisma } from "./__fixtures__/outside-apps.js";
-import type { OutsideCall } from "./outside-tools.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -38,7 +39,7 @@ const WORDS = "the-tool-answer-words";
 
 /** A tool that holds until told; `held` resolves with what it was given. */
 function holding(action: "read" | "send") {
-	const held = deferred<OutsideCall>();
+	const held = deferred<AddedCall>();
 	const value = deferred<object>();
 	addTool("hold", action, (call) => {
 		held.give(call);
@@ -46,6 +47,10 @@ function holding(action: "read" | "send") {
 	});
 	return { held: held.promise, give: value.give };
 }
+
+/** What the app reads as the tool's answer. */
+const valueOf = (reply: Awaited<ReturnType<typeof toolCall>>) =>
+	resultValue(reply.json.result.content[0].text);
 
 const reason = (p: Promise<void>) =>
 	p.then(
@@ -153,9 +158,13 @@ describe("limits", () => {
 	it("refuse a start tool at once for a view app, and it never runs", async () => {
 		const a = await connected(here, { limits: { ...LIMITS, scope: "view" } });
 		let ran = 0;
-		addTool("begin", "start", async () => ({ ran: ++ran }));
+		addTool("begin", "start", async ({ check }) => {
+			const refused = await reason(check(null));
+			if (refused === "allowed") ran++;
+			return { refused };
+		});
 		const reply = await toolCall(here, a.access, "begin");
-		expect(reply.json?.result?.structuredContent?.error?.code).toBe("view_only");
+		expect(valueOf(reply)).toEqual({ refused: "view_only" });
 		expect(ran).toBe(0);
 	});
 
@@ -174,7 +183,7 @@ describe("limits", () => {
 				return { done: true };
 			});
 			const reply = await toolCall(here, a.access, "act");
-			expect(reply.json?.result?.structuredContent).toEqual({ done: true });
+			expect(valueOf(reply)).toEqual({ done: true });
 			expect(checks).toEqual(["allowed", "above_level"]);
 		},
 	);
