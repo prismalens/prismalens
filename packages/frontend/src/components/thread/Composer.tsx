@@ -2217,6 +2217,15 @@ export function Composer({
 						</span>
 					</p>
 				)}
+				{draft.refused && (
+					<p
+						className="px-3 text-meta text-danger"
+						role="alert"
+						data-testid="composer-draft-refused"
+					>
+						{draft.refused}
+					</p>
+				)}
 				{(hint || draft.unsaved) && (
 					<p
 						className="flex items-center gap-1 px-3 text-meta text-text-3"

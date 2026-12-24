@@ -171,6 +171,11 @@ function toast({ ...props }: Toast) {
 	};
 }
 
+/** Whether a toast with this title is on screen now. */
+function showing(title: string): boolean {
+	return memoryState.toasts.some((t) => t.open !== false && t.title === title);
+}
+
 function useToast() {
 	const [state, setState] = React.useState<State>(memoryState);
 
@@ -193,4 +198,4 @@ function useToast() {
 	};
 }
 
-export { toast, useToast };
+export { showing, toast, useToast };

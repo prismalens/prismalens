@@ -132,7 +132,9 @@ export function ThreadList() {
 	const by = useLocation({
 		select: (l) => (l.search as { by?: string }).by,
 	});
-	const settle = useSettleThread();
+	const settle = useSettleThread(
+		"useSettleUndo says it, by toast or on its Undo line",
+	);
 	const { undo, settle: onSettle, restore } = useSettleUndo(settle.mutate);
 	// The rows' agent marks read the default once here, not one query watch per row (#1101 cat 1.8).
 	const defaultAgent = useAgentChoice().effective?.id;

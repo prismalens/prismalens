@@ -15,13 +15,19 @@ export function useHostImages(): boolean {
 
 /** A draft's probe: the address and credential only; nothing is saved. */
 export function useTestSource() {
-	return useMutation(orpc.sources.test.mutationOptions());
+	return useMutation(
+		orpc.sources.test.mutationOptions({
+			meta: { ownError: "The Connect dialog shows it" },
+		}),
+	);
 }
 
 export function useConnectSource() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.sources.connect.mutationOptions(),
+		...orpc.sources.connect.mutationOptions({
+			meta: { ownError: "The Connect dialog shows it" },
+		}),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: orpc.sources.key() });
 			queryClient.invalidateQueries({ queryKey: orpc.integrations.key() });

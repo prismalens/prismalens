@@ -32,6 +32,7 @@ import { copyPending, copyText } from "@/lib/clipboard";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
 import { PROJECT_SETTINGS_ANCHOR } from "@/lib/project-source";
+import { tellSaveError } from "@/lib/save-errors";
 import { senderName } from "@/lib/sender";
 import { settleEndsLine } from "@/lib/settle-holds";
 import { threadLink } from "@/lib/thread-rows";
@@ -190,7 +191,10 @@ export function useThreadCtx(
 							onClick={() => {
 								archivedNow.set(thread.id, false);
 								said?.dismiss();
-								void sent.then(() => archive(false)).catch(() => {});
+								void sent.then(
+									() => archive(false).catch(tellSaveError),
+									() => {},
+								);
 							}}
 							data-testid="archive-undo"
 						>
@@ -467,7 +471,7 @@ function RenameDialog({
 	thread: MenuThread;
 	onClose: () => void;
 }) {
-	const rename = useRenameThread();
+	const rename = useRenameThread("The Rename dialog shows it");
 	const [value, setValue] = useState(thread.title ?? "");
 	return (
 		<FormDialog

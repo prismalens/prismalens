@@ -352,7 +352,10 @@ const askedChecks = new Set<HarnessId>();
 
 /** The box's agent, never checked: ask once, so it can read ready with no click. */
 function useFirstCheck(agent: HarnessStatus | undefined) {
-	const { mutate: check } = useCheckHarness();
+	const { mutate: check } = useCheckHarness(
+		undefined,
+		"Quiet: Home's own first check, which nobody asked for",
+	);
 	const unchecked =
 		agent?.installed && !agent.checked && !agent.checking
 			? (agent.id as HarnessId)

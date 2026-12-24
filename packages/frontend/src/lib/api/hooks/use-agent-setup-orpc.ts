@@ -6,6 +6,7 @@
 /** What loads into each agent, and the one PrismaLens set beside its own (#1180 §3.1-§3.3). */
 import type { AgentLoadoutInput, SharedSet } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { OwnError } from "@/lib/save-errors";
 import { orpc } from "../orpc-client";
 
 export const agentSetupKeys = {
@@ -53,10 +54,12 @@ function useSetChange() {
 	};
 }
 
-export function useUpdateSharedSet() {
+export function useUpdateSharedSet(ownError?: OwnError) {
 	const onSet = useSetChange();
 	return useMutation({
-		...orpc.settings.agentSetup.updateSharedSet.mutationOptions(),
+		...orpc.settings.agentSetup.updateSharedSet.mutationOptions({
+			meta: { ownError },
+		}),
 		onSuccess: onSet,
 	});
 }
@@ -64,7 +67,9 @@ export function useUpdateSharedSet() {
 export function useApproveSharedServer() {
 	const onSet = useSetChange();
 	return useMutation({
-		...orpc.settings.agentSetup.approveSharedServer.mutationOptions(),
+		...orpc.settings.agentSetup.approveSharedServer.mutationOptions({
+			meta: { ownError: "The share dialog shows it" },
+		}),
 		onSuccess: onSet,
 	});
 }
@@ -72,7 +77,9 @@ export function useApproveSharedServer() {
 export function useRemoveSharedServer() {
 	const onSet = useSetChange();
 	return useMutation({
-		...orpc.settings.agentSetup.removeSharedServer.mutationOptions(),
+		...orpc.settings.agentSetup.removeSharedServer.mutationOptions({
+			meta: { ownError: "The Remove dialog shows it" },
+		}),
 		onSuccess: onSet,
 	});
 }
@@ -89,7 +96,9 @@ export function useSetSharedMembership() {
 /** A source with every argument and the URL path masked; reads, saves nothing. */
 export function usePreviewSharedServer() {
 	return useMutation({
-		...orpc.settings.agentSetup.previewSharedServer.mutationOptions(),
+		...orpc.settings.agentSetup.previewSharedServer.mutationOptions({
+			meta: { ownError: "The share dialog shows it" },
+		}),
 		meta: { notASave: true },
 	});
 }
@@ -97,7 +106,9 @@ export function usePreviewSharedServer() {
 /** One argument or the URL path, when the person presses that row's Reveal. */
 export function useRevealSharedServerRow() {
 	return useMutation({
-		...orpc.settings.agentSetup.revealSharedServerRow.mutationOptions(),
+		...orpc.settings.agentSetup.revealSharedServerRow.mutationOptions({
+			meta: { ownError: "The share dialog shows it" },
+		}),
 		meta: { notASave: true },
 	});
 }

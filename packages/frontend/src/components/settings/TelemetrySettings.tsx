@@ -35,7 +35,9 @@ export function useTelemetrySettings() {
 	const queryClient = useQueryClient();
 	const query = useQuery(orpc.settings.telemetry.get.queryOptions());
 	const update = useMutation({
-		...orpc.settings.telemetry.update.mutationOptions(),
+		...orpc.settings.telemetry.update.mutationOptions({
+			meta: { ownError: "The line beside the choice" },
+		}),
 		onSuccess: (data) =>
 			queryClient.setQueryData(orpc.settings.telemetry.get.queryKey(), data),
 	});

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { useRenameThread } from "@/lib/api/hooks/use-threads-orpc";
 
-/** The row as a field: Enter keeps the name, Esc or leaving it drops the edit. */
+/** The row as a field: Enter keeps the name, Esc or leaving it drops the edit; a refused name stays to retry. */
 export function RenameField({
 	id,
 	title,
@@ -18,9 +18,10 @@ export function RenameField({
 	const rename = useRenameThread();
 	const [value, setValue] = useState(title);
 	const save = () => {
+		if (rename.isPending) return;
 		const next = value.trim();
-		if (next && next !== title) rename.mutate({ id, title: next });
-		onDone();
+		if (!next || next === title) return onDone();
+		rename.mutate({ id, title: next }, { onSuccess: onDone });
 	};
 	return (
 		<form
@@ -36,7 +37,9 @@ export function RenameField({
 				value={value}
 				maxLength={80}
 				onChange={(e) => setValue(e.target.value)}
-				onBlur={onDone}
+				onBlur={() => {
+					if (!rename.isPending && !rename.isError) onDone();
+				}}
 				onKeyDown={(e) => {
 					if (e.key === "Escape") {
 						e.preventDefault();
