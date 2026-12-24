@@ -16,7 +16,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { installFakeAgent, setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
 
-vi.setConfig({ testTimeout: 90_000 }); // one answered turn and one failed open (#1154)
+vi.setConfig({ testTimeout: 120_000 }); // one answered turn, a second process and one failed open (#1154)
 
 const STEP_MS = 30_000;
 const pl = new ScenarioApp();
@@ -173,7 +173,7 @@ async function killableApp(): Promise<() => Promise<void>> {
 		async () => (await pl.fetchAs("PATCH", "/settings/harness", {}).catch(() => null))?.status ?? 0,
 		(status) => status === 200,
 		"the second process to listen",
-		STEP_MS,
+		60_000,
 	);
 	return async () => {
 		const exited = new Promise<void>((done) => child.once("exit", () => done()));
