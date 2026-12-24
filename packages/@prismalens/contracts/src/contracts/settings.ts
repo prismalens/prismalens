@@ -415,6 +415,7 @@ export const settingsContract = {
 				summary: "Save a server's key, or values it already names",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner" })
 			.input(SaveToolServerKeyInputSchema)
 			.output(SharedMcpServerViewSchema),
 		forgetKey: oc
@@ -424,6 +425,7 @@ export const settingsContract = {
 				summary: "Forget a server's key",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner" })
 			.input(ToolServerNameInputSchema)
 			.output(SharedMcpServerViewSchema),
 		saveClient: oc
@@ -434,6 +436,7 @@ export const settingsContract = {
 					"Save the person's own client for a server's sign-in, or forget it",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner" })
 			.input(SaveToolServerClientInputSchema)
 			.output(SharedMcpServerViewSchema),
 		startSignIn: oc
@@ -443,6 +446,7 @@ export const settingsContract = {
 				summary: "Begin signing in: a link that works once, for a minute",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner" })
 			.input(StartSignInInputSchema)
 			.output(StartSignInResultSchema),
 		cancelSignIn: oc
@@ -452,6 +456,7 @@ export const settingsContract = {
 				summary: "Forget a sign-in that has not come back",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner" })
 			.input(ToolServerNameInputSchema)
 			.output(SharedMcpServerViewSchema),
 		signOut: oc
@@ -461,6 +466,7 @@ export const settingsContract = {
 				summary: "Sign out of a server, here and at the service",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner" })
 			.input(ToolServerNameInputSchema)
 			.output(SignOutResultSchema),
 		answerNetwork: oc
@@ -470,6 +476,7 @@ export const settingsContract = {
 				summary: "Allow or refuse one address inside the person's network",
 				tags: ["settings"],
 			})
+			.meta({ access: "owner" })
 			.input(AnswerNetworkInputSchema)
 			.output(SharedMcpServerViewSchema),
 	},
