@@ -298,6 +298,8 @@ model QueueItem {
   label           String? // what a row says for a message no person typed
   extras          String? // JSON: files, quotes, references and the agent choice that go with it
   how             String    @default("after") // MessageHow
+  nowOrder        Int? // Send now: its place among those sent now, in the order they were asked
+  nowBy           String? // JSON MessageOrigin: who cut in
   state           String    @default("waiting") // MessageState
   reason          String? // WaitingReason, UnsureReason or NotSentReason
   reasonSince     DateTime?
@@ -319,7 +321,7 @@ model QueueItem {
   @@index([state, dueAt])
   @@index([wakeId])
   @@index([threadMessageId])
-  @@index([cronJobId])
+  @@unique([cronJobId, occurrence]) // one fire is one item
   @@map("queue_items")
 }
 

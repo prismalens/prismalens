@@ -31,6 +31,7 @@ export interface NewQueueItem {
 	kind?: "message" | "question";
 	/** What a row says for a message no person typed. */
 	label?: string;
+	/** `interrupt` is Send now, a choice of the sender and never a default. */
 	how?: MessageHow;
 	/** Files, quotes, references and the agent choice that go with it, as JSON. */
 	extras?: object;
@@ -64,22 +65,23 @@ export type HandOverCheck = (
 	item: QueueItem,
 ) => Promise<WaitingReason | null>;
 
-/** One line for every sender, in the order stored; only Send now goes past it. */
+/** One line for every sender, in the order stored; those sent now go before it, in the order asked. */
 export const queueOrder = (
-	a: Pick<QueueItem, "how" | "ordinal">,
-	b: Pick<QueueItem, "how" | "ordinal">,
+	a: Pick<QueueItem, "nowOrder" | "ordinal">,
+	b: Pick<QueueItem, "nowOrder" | "ordinal">,
 ): number =>
-	Number(b.how === "interrupt") - Number(a.how === "interrupt") ||
-	a.ordinal - b.ordinal;
+	(a.nowOrder ?? Number.POSITIVE_INFINITY) -
+		(b.nowOrder ?? Number.POSITIVE_INFINITY) || a.ordinal - b.ordinal;
 
-/** Only a person can go past the line; every other sender's message joins it, whatever it asks. */
-export const howFor = (
-	sender: Pick<MessageOrigin, "kind">,
-	asked: MessageHow = "after",
-): MessageHow =>
-	asked === "interrupt" && sender.kind === "person" ? "interrupt" : "after";
+/** Whether `who` sent this item; a person may act on every one. */
+const mayActOn = (
+	who: MessageOrigin,
+	item: Pick<QueueItem, "senderKind" | "senderId">,
+): boolean =>
+	who.kind === "person" ||
+	(who.kind === item.senderKind && !!who.id && who.id === item.senderId);
 
-/** An attempt with this end is still open: its message goes again once the limit lifts. */
+/** An attempt with this end is still open: the limit's resume sends its message again. */
 export const LIMIT_CUT = "usage_limit";
 
 /**
@@ -132,7 +134,9 @@ export class ThreadQueue {
 				text: item.text,
 				label: item.label ?? null,
 				extras,
-				how: howFor(sender, item.how),
+				...(item.how === "interrupt"
+					? await this.nowBy(tx, item.threadId, sender)
+					: { how: "after" }),
 				dueAt: item.dueAt ?? null,
 				requestKey,
 				requestHash: requestKey ? requestHash : null,
@@ -144,8 +148,10 @@ export class ThreadQueue {
 				createdAt: clock.date(),
 			},
 		});
-		if (sender.kind === "person" && kind === "message")
+		if (sender.kind === "person" && kind === "message") {
 			await this.unpause(tx, item.threadId);
+			await this.dropCut(tx, item.threadId);
+		}
 		return { item: row, replayed: false };
 	}
 
@@ -161,8 +167,7 @@ export class ThreadQueue {
 	}
 
 	/**
-	 * The item that would go now, or null. Nothing goes on a paused thread, or before the message a
-	 * usage limit cut. One that is not due, that waits for a run while there is
+	 * The item that would go now, or null. Nothing goes on a paused or archived thread. One that is not due, that waits for a run while there is
 	 * none, or that its sender's check holds is passed over; the rest keep their order.
 	 */
 	async next(
@@ -170,8 +175,10 @@ export class ThreadQueue {
 		threadId: string,
 		opts: { running: boolean },
 	): Promise<QueueItem | null> {
-		if (await this.pauseOf(threadId, tx)) return null;
-		if (await this.cutByLimit(threadId, tx)) return null;
+		const open = await tx.investigation.count({
+			where: { id: threadId, pausedAt: null, archivedAt: null },
+		});
+		if (!open) return null;
 		const now = clock.date();
 		for (const item of await this.waiting(threadId, tx)) {
 			if (item.dueAt && item.dueAt > now) continue;
@@ -192,7 +199,7 @@ export class ThreadQueue {
 		return null;
 	}
 
-	/** The message a usage limit cut, which goes again before anything that waits. */
+	/** The message a usage limit cut: the limit's resume sends it again, before what waits. */
 	async cutByLimit(
 		threadId: string,
 		tx: QueueTx = this.prisma,
@@ -212,7 +219,7 @@ export class ThreadQueue {
 	 */
 	async claim(
 		threadId: string,
-		at: { jobId: string; turnSeq: number; running: boolean },
+		at: { jobId: string; turnSeq?: number; running: boolean },
 	): Promise<QueueItem | null> {
 		return this.prisma.$transaction(async (tx) => {
 			const item = await this.next(tx, threadId, { running: at.running });
@@ -221,7 +228,7 @@ export class ThreadQueue {
 				data: {
 					itemId: item.id,
 					jobId: at.jobId,
-					turnSeq: at.turnSeq,
+					turnSeq: at.turnSeq ?? null,
 					handedOverAt: clock.date(),
 				},
 			});
@@ -229,11 +236,38 @@ export class ThreadQueue {
 		});
 	}
 
+	/** The turn that carries these messages, stored before the agent is called. */
+	async atTurn(
+		itemIds: string[],
+		turn: { jobId: string; turnSeq: number },
+	): Promise<void> {
+		await this.prisma.queueAttempt.updateMany({
+			where: { itemId: { in: itemIds }, jobId: turn.jobId, turnEndedAt: null },
+			data: { turnSeq: turn.turnSeq },
+		});
+	}
+
 	/** This process never began to write the prompt: the message waits again, in its old place. */
-	async giveBack(tx: QueueTx, itemId: string): Promise<boolean> {
+	async giveBack(
+		tx: Prisma.TransactionClient,
+		itemId: string,
+	): Promise<boolean> {
 		if (!(await this.move(tx, itemId, "give_back"))) return false;
 		await this.settleAttempts(tx, { itemId }, "not_sent");
 		return true;
+	}
+
+	/** {@link giveBack}, in a transaction of its own. */
+	back(itemId: string): Promise<boolean> {
+		return this.prisma.$transaction((tx) => this.giveBack(tx, itemId));
+	}
+
+	/** {@link turnEnded}, in a transaction of its own. */
+	ended(
+		turn: { jobId: string; turnSeq: number },
+		cause: string,
+	): Promise<void> {
+		return this.prisma.$transaction((tx) => this.turnEnded(tx, turn, cause));
 	}
 
 	/** It will never reach the agent, and why. */
@@ -245,6 +279,37 @@ export class ThreadQueue {
 		if (!(await this.move(tx, itemId, "prevent", { reason }))) return false;
 		await this.settleAttempts(tx, { itemId }, reason);
 		return true;
+	}
+
+	/**
+	 * The limit's resume hands the cut message over again: its open attempt ends and a new one starts,
+	 * together, so a second resume finds nothing. Null when nothing was cut.
+	 */
+	async takeCut(
+		tx: Prisma.TransactionClient,
+		threadId: string,
+		jobId: string,
+	): Promise<QueueItem | null> {
+		const item = await this.cutByLimit(threadId, tx);
+		if (!item) return null;
+		await this.dropCut(tx, threadId);
+		await tx.queueAttempt.create({
+			data: { itemId: item.id, jobId, handedOverAt: clock.date() },
+		});
+		return item;
+	}
+
+	/** A person's new message, a rewind or a limit nobody will resume: the cut message isn't sent again. */
+	async dropCut(tx: QueueTx, threadId: string): Promise<void> {
+		const now = clock.date();
+		await tx.queueAttempt.updateMany({
+			where: {
+				item: { investigationId: threadId },
+				endCause: LIMIT_CUT,
+				turnEndedAt: null,
+			},
+			data: { turnEndedAt: now, settledAt: now },
+		});
 	}
 
 	/** Stores the end of one turn on the hand-overs it carried; a limit's cut leaves them open. */
@@ -286,16 +351,43 @@ export class ThreadQueue {
 		});
 	}
 
-	/** A waiting message goes first, once the turn it stops has ended; it also ends a pause. */
-	async sendNow(threadId: string, id: string): Promise<boolean> {
+	/**
+	 * A waiting message goes past the line, once the turn it stops has ended: a person's choice for any
+	 * message, another sender's for its own. Only a person's ends a pause. Pressed again, it keeps its place.
+	 */
+	async sendNow(
+		threadId: string,
+		id: string,
+		by: MessageOrigin,
+	): Promise<boolean> {
 		return this.prisma.$transaction(async (tx) => {
-			const { count } = await tx.queueItem.updateMany({
-				where: { id, investigationId: threadId, state: "waiting" },
-				data: { how: "interrupt", dueAt: null },
-			});
-			if (count) await this.unpause(tx, threadId);
-			return count > 0;
+			const item = await tx.queueItem.findUnique({ where: { id } });
+			if (
+				item?.investigationId !== threadId ||
+				item.state !== "waiting" ||
+				!mayActOn(by, item)
+			)
+				return false;
+			if (item.nowOrder === null)
+				await tx.queueItem.update({
+					where: { id },
+					data: { ...(await this.nowBy(tx, threadId, by)), dueAt: null },
+				});
+			if (by.kind === "person") await this.unpause(tx, threadId);
+			return true;
 		});
+	}
+
+	private async nowBy(tx: QueueTx, threadId: string, by: MessageOrigin) {
+		const last = await tx.queueItem.aggregate({
+			where: { investigationId: threadId },
+			_max: { nowOrder: true },
+		});
+		return {
+			how: "interrupt" as const,
+			nowOrder: (last._max.nowOrder ?? 0) + 1,
+			nowBy: JSON.stringify(by),
+		};
 	}
 
 	/** A person's Stop takes over another's pause; nothing else changes one that stands. */
