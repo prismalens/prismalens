@@ -79,7 +79,7 @@ export class HarnessProbeService {
 		const sameRuntime = !guard || now === guard.key;
 		// `null` is an instance removed while its check ran.
 		if (!sameRuntime && now !== null)
-			this.logger.warn(
+			this.logger.log(
 				`${HARNESS_REGISTRY[id].label}: a readiness check's result was not kept, because the agent's program or settings read differently after it`,
 			);
 		const current = sameRuntime && order > (this.published.get(key) ?? 0);
