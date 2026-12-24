@@ -24,9 +24,10 @@ import {
 } from "@prismalens/database/migrator";
 import { vi } from "vitest";
 import { now } from "../../../core/clock.js";
+import { previewKey } from "../../../core/previews/preview-state.js";
+import { PreviewsService } from "../../../core/previews/previews.service.js";
 import { PrismaService } from "../../../core/prisma/prisma.service.js";
 import { OutsideAppsService } from "../outside-apps.service.js";
-import { outsideApps } from "../outside-switch.js";
 import {
 	type ToolClientLimits,
 	ToolClientsService,
@@ -241,6 +242,7 @@ export async function start(): Promise<Running> {
 	const { port } = page.address() as { port: number };
 	const clients = new ToolClientsService(prisma);
 	const atBoot: (() => Promise<void>)[] = [];
+	const previews = new PreviewsService(prisma);
 	service = new OutsideAppsService(
 		prisma,
 		clients,
@@ -249,6 +251,7 @@ export async function start(): Promise<Running> {
 		{ cancelQueued: async () => {}, prune: async () => {} } as never,
 		{ of: () => ({}) } as never,
 		{ outside: () => [] } as never,
+		previews,
 		{ onBoot: (hook: () => Promise<void>) => atBoot.push(hook) } as never,
 	);
 	let stopped = false;
@@ -270,7 +273,7 @@ export async function start(): Promise<Running> {
 	};
 	running.push(made);
 	for (const hook of atBoot) await hook();
-	await service.onApplicationBootstrap();
+	await previews.onApplicationBootstrap();
 	return made;
 }
 
@@ -279,13 +282,24 @@ export async function connectDatabase(): Promise<void> {
 	await prisma.$connect();
 }
 
+/** What the switch in Settings, Previews stores; the running app is not told. */
+export async function storeSwitch(on: boolean | string): Promise<void> {
+	const key = previewKey("connected-apps");
+	const row = { value: String(on), type: "boolean", category: "previews" };
+	await prisma.setting.upsert({
+		where: { key },
+		create: { key, ...row },
+		update: row,
+	});
+}
+
 /** A clean database, no ended file, the switch on, and a pair of free ports of this test's own. */
 export async function fresh(): Promise<{ local: number; https: number }> {
 	await database.toolClientRecord.deleteMany({});
 	await prisma.toolClient.deleteMany({});
 	await prisma.setting.deleteMany({ where: { key: "toolClients.ports" } });
 	rmSync(endedFile(), { force: true });
-	outsideApps.on = true;
+	await storeSwitch(true);
 	const ports = await freePair();
 	await storePorts(ports);
 	return ports;
@@ -300,7 +314,7 @@ export async function cleanUp(): Promise<void> {
 			.filter((s) => s.listening)
 			.map(release),
 	);
-	outsideApps.on = false;
+	await storeSwitch(false);
 }
 
 /** Fakes only Date, so sockets and timers stay real. */

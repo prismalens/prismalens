@@ -4,10 +4,14 @@
 /** Turns of a connected app that PrismaLens would continue by itself: after the agent's exit, a usage limit and a restart. */
 // First, and bare so it stays first: it names the workspace before anything reads the config.
 import "./support/scenario-app.js";
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { receiptAt, writeReceipt } from "../../src/infrastructure/dispatch/harness-receipt.js";
+import { runDirFor } from "../../src/infrastructure/dispatch/investigation-run.js";
 import { ThreadTreeService } from "../../src/modules/thread-tree/thread-tree.service.js";
 import {
 	admission,
@@ -251,6 +255,11 @@ describe("an app's turn stopped at a usage limit", () => {
 	it("counts its queued continuation as the app's running turn, which Disconnect takes back without the cut and settling from before the app wrote", async () => {
 		const gone = await newApp();
 		const id = await personsThread(`limit-before ${LIMITED_LATER}`);
+		// A stop keeps the record of the turn's agent, which here has exited. The ended turn first drops its own.
+		const dir = runDirFor(id);
+		await eventually(async () => receiptAt(dir), (r) => r === "missing", "the turn's own record to go", 10_000);
+		mkdirSync(dir, { recursive: true });
+		writeReceipt(dir, spawnSync(process.execPath, ["-e", ""]).pid);
 		const at = new Date();
 		await prisma.investigation.update({
 			where: { id },

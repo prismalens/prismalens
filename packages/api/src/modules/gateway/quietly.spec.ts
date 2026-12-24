@@ -3,7 +3,7 @@
 
 import { Logger } from "@prismalens/logger";
 import { describe, expect, it, vi } from "vitest";
-import { quietly } from "./gateway.service.js";
+import { quietly } from "./json-mcp-handler.js";
 
 describe("quietly gateway notice (#1024 surface F)", () => {
 	it("sends responseMode notice to logger debug and passes other warnings to console.warn", () => {

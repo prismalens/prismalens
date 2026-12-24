@@ -1819,8 +1819,6 @@ export class DispatchService
 				cutCause: true,
 				cutTurnId: true,
 				workspace: true,
-				cutTurnId: true,
-				cutCause: true,
 				updatedAt: true,
 			},
 		});

@@ -18,7 +18,6 @@ import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { projectsOf } from "./grant.js";
 import { OutsideAdmission } from "./outside-admission.service.js";
 import { OutsideAppsService } from "./outside-apps.service.js";
-import { outsideApps } from "./outside-switch.js";
 import { ENTRY } from "./registration.js";
 import type { SignInAddress } from "./sign-in-records.js";
 import type { SignInRequest } from "./sign-in-requests.js";
@@ -37,22 +36,12 @@ export class ConnectedAppsService {
 
 	async list(): Promise<ToolClientList> {
 		const startLimits = await this.startLimits();
-		const none = { state: "none" as const, url: null };
-		if (!outsideApps.on)
-			return {
-				enabled: false,
-				clients: [],
-				requests: [],
-				startLimits,
-				addresses: { local: none, https: none },
-			};
 		const rows = await this.prisma.toolClient.findMany({
 			where: { removedAt: null },
 			orderBy: [{ allowedAt: "desc" }, { id: "asc" }],
 		});
 		const there = await this.projectsThere();
 		return {
-			enabled: true,
 			clients: await Promise.all(rows.map((row) => this.shown(row, there))),
 			requests: await Promise.all(
 				this.apps.requests.open().map((r) => this.request(r, startLimits)),
