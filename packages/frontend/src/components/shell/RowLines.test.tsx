@@ -6,6 +6,7 @@ import type { ThreadRow } from "@prismalens/contracts";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { waitForUi } from "@/test/wait-for-ui";
 import { RowBadges } from "./RowBadges";
 import { RowPlace, RowProjectIcons, RowProjectMark, useRest } from "./RowLines";
 
@@ -17,7 +18,7 @@ let host: HTMLDivElement;
 let root: Root;
 const draw = (el: ReactElement) => act(() => root.render(el));
 const waitForMark = () =>
-	vi.waitFor(() => {
+	waitForUi(() => {
 		expect(host.querySelector('[data-testid="project-mark"]')).not.toBeNull();
 	});
 const names = () =>

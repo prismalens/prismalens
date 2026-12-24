@@ -741,7 +741,7 @@ export async function fixture(): Promise<void> {
 		{
 			hoursAgo: 24,
 			status: "completed",
-			summary: "Two deploys, no incidents",
+			summary: "Two deploys, no rollbacks",
 			seen: true,
 		},
 		{ hoursAgo: 0.5, status: "failed", limited: true },

@@ -7,75 +7,10 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
-import { SEVERITIES } from "./common-values.js";
 
 // =============================================================================
 // ENUMS - Mirroring Prisma schema enums
 // =============================================================================
-
-// Service Catalog
-export const ServiceTypeSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum([
-		"service",
-		"database",
-		"queue",
-		"cache",
-		"gateway",
-		"external",
-		"infrastructure",
-	]),
-);
-
-export const ServiceTierSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["tier_1", "tier_2", "tier_3", "tier_4"]),
-);
-
-/**
- * Service tier metadata with human-readable labels and descriptions.
- * Used across frontend and backend for consistent tier display.
- */
-export const SERVICE_TIER_METADATA: Record<
-	z.infer<typeof ServiceTierSchema>,
-	{ name: string; shortName: string; description: string }
-> = {
-	tier_1: {
-		name: "Tier 1 - Critical",
-		shortName: "Critical",
-		description: "Production-critical services requiring immediate response",
-	},
-	tier_2: {
-		name: "Tier 2 - High",
-		shortName: "High",
-		description: "Important business services, response within hours",
-	},
-	tier_3: {
-		name: "Tier 3 - Medium",
-		shortName: "Medium",
-		description: "Supporting services with standard SLA",
-	},
-	tier_4: {
-		name: "Tier 4 - Low",
-		shortName: "Low",
-		description: "Non-critical services, best-effort response",
-	},
-};
-
-export const DependencyTypeSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["runtime", "build", "data"]),
-);
-
-export const DependencyCriticalitySchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["required", "optional", "degraded"]),
-);
-
-// Alerts & Incidents
-export const SeveritySchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(SEVERITIES),
-);
-
-export const PrioritySchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["p1", "p2", "p3", "p4", "p5"]),
-);
 
 // Investigation & Workflow
 export const WorkflowStatusSchema = /* @__PURE__ */ lazySchema(() =>
@@ -117,28 +52,6 @@ export const EvidenceDirectionSchema = /* @__PURE__ */ lazySchema(() =>
 // Recommendations
 export const RecommendationPrioritySchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["critical", "high", "medium", "low"]),
-);
-
-export const RecommendationCategorySchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum([
-		"code_fix",
-		"config_change",
-		"rollback",
-		"monitoring",
-		"investigation",
-	]),
-);
-
-export const UrgencySchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["immediate", "short_term", "long_term"]),
-);
-
-export const EffortEstimateSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["minutes", "hours", "days"]),
-);
-
-export const RecommendationStatusSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["pending", "in_progress", "completed", "rejected", "deferred"]),
 );
 
 // Settings
@@ -253,12 +166,6 @@ export const MessageResponseSchema = /* @__PURE__ */ lazySchema(() =>
 // TYPE EXPORTS
 // =============================================================================
 
-export type ServiceType = z.infer<typeof ServiceTypeSchema>;
-export type ServiceTier = z.infer<typeof ServiceTierSchema>;
-export type DependencyType = z.infer<typeof DependencyTypeSchema>;
-export type DependencyCriticality = z.infer<typeof DependencyCriticalitySchema>;
-export type Severity = z.infer<typeof SeveritySchema>;
-export type Priority = z.infer<typeof PrioritySchema>;
 export type WorkflowStatus = z.infer<typeof WorkflowStatusSchema>;
 export type RootCauseCategory = z.infer<typeof RootCauseCategorySchema>;
 export type ExecutionStatus = z.infer<typeof ExecutionStatusSchema>;
@@ -269,12 +176,6 @@ export type EvidenceDirection = z.infer<typeof EvidenceDirectionSchema>;
 export type RecommendationPriority = z.infer<
 	typeof RecommendationPrioritySchema
 >;
-export type RecommendationCategory = z.infer<
-	typeof RecommendationCategorySchema
->;
-export type Urgency = z.infer<typeof UrgencySchema>;
-export type EffortEstimate = z.infer<typeof EffortEstimateSchema>;
-export type RecommendationStatus = z.infer<typeof RecommendationStatusSchema>;
 export type SettingType = z.infer<typeof SettingTypeSchema>;
 export type SettingCategory = z.infer<typeof SettingCategorySchema>;
 export type ConnectionStatus = z.infer<typeof ConnectionStatusSchema>;
