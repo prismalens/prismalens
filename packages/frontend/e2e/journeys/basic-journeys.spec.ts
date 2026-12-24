@@ -9,7 +9,7 @@ import {
 	realpathSync,
 	writeFileSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import {
 	errors,
 	expect,
@@ -336,7 +336,8 @@ async function assertFolderOpen(page: Page, id: string, dir: string) {
 	const event = JSON.parse(
 		readFileSync(log, "utf8").trim().split("\n").at(-1) ?? "null",
 	) as { command: string; args: string[] };
-	expect(event.command).toBe(OPENER);
+	expect(isAbsolute(event.command), event.command).toBe(true);
+	expect(basename(event.command).toLowerCase()).toBe(OPENER);
 	expect(event.args.map((arg) => realpathSync.native(arg))).toEqual([
 		realpathSync.native(dir),
 	]);

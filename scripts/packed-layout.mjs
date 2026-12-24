@@ -101,7 +101,7 @@ async function main(
 	assert.equal(restored.id, id);
 	assert.equal(restored.status, "completed");
 	log("OK   thread " + id + " opens after restart");
-	assertServiceLogRotated(home, seed);
+	await assertServiceLogRotated(home, seed);
 	log("OK   the seeded service.log was rotated to .1");
 
 	await app.stop?.();

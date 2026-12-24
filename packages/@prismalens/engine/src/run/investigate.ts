@@ -123,6 +123,7 @@ import {
 	newerRunNote,
 } from "./prompt.js";
 import {
+	classifyFailure,
 	PROVIDER_RETRY_NOTE,
 	retriesInTurn,
 	retryDelayMs,
@@ -1019,7 +1020,7 @@ export async function* runInvestigation(
 		...(opts.shared?.hidden ?? []),
 	]);
 	if (!secrets.length) {
-		yield* runSession(opts);
+		for await (const ev of runSession(opts)) yield shortRaw(ev);
 		return;
 	}
 	// A requested or shared secret never reaches an event or the host log, even split across chunks.
@@ -1038,7 +1039,7 @@ export async function* runInvestigation(
 	const events = new RecordScrubber<CanonicalEvent>(secrets, eventChannel);
 	try {
 		for await (const ev of runSession(scrubbed)) {
-			const out = events.push(redactEvent(ev, secrets));
+			const out = events.push(shortRaw(redactEvent(ev, secrets)));
 			// Anything else may wait on the person, so it goes out with all before it.
 			yield* CARRIED_EVENTS.has(ev.kind) ? out : [...out, ...events.flush()];
 		}
@@ -1702,6 +1703,7 @@ async function* sessionRun(
 					error: item.message,
 					...(item.failure ? { failure: item.failure } : {}),
 					...(item.refused ? { refused: true as const } : {}),
+					...(item.forced ? { forced: true as const } : {}),
 				};
 			}
 		}
@@ -1868,9 +1870,18 @@ async function* sessionRun(
 				opts.cwd,
 				(error) => {
 					rulesFailed ??= error;
-					session.stop(error);
+					// An agent that exits on a provider stop takes its event stream with it.
+					if (!session.failing) session.stop(error);
 				},
 				opts.signal,
+				({ message, limit, seconds, at }) =>
+					session.failTurn(message, {
+						mode: limit
+							? "usage_limit"
+							: (classifyFailure(message)?.mode ?? "rate_limited"),
+						retryAfterSeconds: seconds,
+						...(at ? { retryAt: at.toISOString() } : {}),
+					}),
 			)
 		: null;
 	try {
@@ -2768,7 +2779,7 @@ type OperatorRow = Extract<CanonicalEvent, { kind: "operator_message" }>;
 /** How a turn ended: its stop reason and reported usage, or its error and the provider stop it was. */
 type TurnEnd =
 	| { stop: string; forced?: true; usage?: TurnUsage }
-	| { error: string; failure?: RunFailure; refused?: true };
+	| { error: string; failure?: RunFailure; refused?: true; forced?: true };
 
 const AUTH_REQUIRED = /authentication required|auth_required/i;
 
@@ -2795,8 +2806,17 @@ export function plainStop(
 	if (!failure) return [message];
 	return [
 		`${failureLine(failure, agent)}.`,
-		{ ...failure, raw: failure.raw ?? message.slice(0, 500) },
+		{ ...failure, raw: failure.raw ?? message },
 	];
+}
+
+/** Cuts a stop's `raw` to what is stored. After redaction, which can't match a secret the cut split. */
+function shortRaw(ev: CanonicalEvent): CanonicalEvent {
+	if (ev.kind !== "error" || !ev.failure?.raw) return ev;
+	return {
+		...ev,
+		failure: { ...ev.failure, raw: ev.failure.raw.slice(0, 500) },
+	};
 }
 
 /** The agent runs on an API key: one of its key variables (not a base URL or model) is set. */

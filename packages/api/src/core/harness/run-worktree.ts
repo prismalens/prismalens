@@ -331,6 +331,7 @@ function toRemoval(r: RemovalRecord, reason?: string): WorkspaceRemoval {
 		reason: reason ?? r.reason,
 		at: r.at,
 		teardown: r.teardown ?? null,
+		...(r.branch !== undefined ? { branch: r.branch } : {}),
 	};
 }
 
