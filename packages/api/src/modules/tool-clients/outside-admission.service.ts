@@ -200,9 +200,11 @@ export class OutsideAdmission {
 		});
 	}
 
-	/** Threads whose turn this app set off and that run now. */
+	/** Threads whose turn this app set off and an agent has taken: what a Disconnect leaves running. */
 	async running(clientId: string): Promise<string[]> {
-		return this.prisma.$transaction((tx) => runningOf(tx, clientId, null));
+		return this.prisma.$transaction((tx) =>
+			runningOf(tx, clientId, null, true),
+		);
 	}
 
 	/** Stops the turns this app set off that run now, as the person's Stop does; waits 10 s for them to end. */
@@ -589,13 +591,17 @@ async function runningOf(
 	tx: Tx,
 	clientId: string,
 	except: string | null,
+	taken = false,
 ): Promise<string[]> {
 	const live = await tx.investigation.findMany({
 		where: { status: { in: [...LIVE_WORKFLOW_STATUSES] } },
 		select: { id: true },
 	});
 	const jobs = await tx.job.findMany({
-		where: { investigationId: { in: live.map((r) => r.id) } },
+		where: {
+			investigationId: { in: live.map((r) => r.id) },
+			...(taken ? { status: { not: "pending" } } : {}),
+		},
 		select: { investigationId: true, payload: true },
 	});
 	return jobs.flatMap(({ investigationId: id, payload }) => {
