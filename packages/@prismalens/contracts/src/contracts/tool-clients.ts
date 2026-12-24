@@ -274,7 +274,7 @@ const manageContract = {
 						triesLeft: z.number().int().positive(),
 					}),
 				),
-				message: "Enter the code shown in the other browser",
+				message: "Enter the code shown on the sign-in page",
 			},
 			UNPROCESSABLE_CONTENT: { message: "One of these projects is gone" },
 		}),

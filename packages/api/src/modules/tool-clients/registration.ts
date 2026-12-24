@@ -3,6 +3,11 @@
 
 import { cleanName } from "./tool-clients.service.js";
 
+/** The name PrismaLens has in an app's own settings. */
+export const ENTRY = "prismalens-threads";
+/** An app may add that name to its own, where it tells the person nothing. */
+const OWN_ENTRY = new RegExp(` \\(${ENTRY}\\)$`);
+
 /** What an app may tell about itself when it registers; every other field is ours to set. */
 export interface Registration {
 	client_name: string;
@@ -43,7 +48,9 @@ export function registrationOf(body: unknown): Registration | null {
 	const kept = Array.isArray(uris) ? uris.filter(isReturnAddress) : [];
 	if (kept.length === 0) return null;
 	return {
-		client_name: cleanName(typeof name === "string" ? name : ""),
+		client_name: cleanName(
+			(typeof name === "string" ? name : "").replace(OWN_ENTRY, ""),
+		),
 		redirect_uris: [...new Set(kept)].slice(0, RETURN_ADDRESSES_MAX),
 		token_endpoint_auth_method: "none",
 	};

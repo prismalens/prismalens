@@ -57,7 +57,7 @@ export class ToolClientsController {
 				const done = await this.apps.allow(input.id, input.limits, input.code);
 				if (typeof done === "object")
 					throw new ORPCError("PRECONDITION_FAILED", {
-						message: "Enter the code shown in the other browser",
+						message: "Enter the code shown on the sign-in page",
 						data: { reason: `code_${done.code}`, triesLeft: done.triesLeft },
 					});
 				const request =
