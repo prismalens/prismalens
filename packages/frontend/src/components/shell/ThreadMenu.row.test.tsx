@@ -112,18 +112,23 @@ describe("a row's menu forks only a thread with no schedule", () => {
 });
 
 describe("a row's menu settles and unsettles as its row does", () => {
-	it("offers Settle on an idle row, and not on a row asking a question or an approval", async () => {
-		expect(await ids(thread())).toContain("settle");
-		expect(
-			await ids(
-				thread({ state: { status: "question" } } as Partial<MenuThread>),
-			),
-		).not.toContain("settle");
-		expect(
-			await ids(
-				thread({ state: { status: "approval" } } as Partial<MenuThread>),
-			),
-		).not.toContain("settle");
+	it("offers Settle on an idle row, and dims it with why on a row that asks or runs", async () => {
+		const settle = async (over: Partial<MenuThread> = {}) => {
+			await ids(thread(over));
+			return surfaceEntries("thread.row", "context", ctx).flatMap((e) =>
+				"separator" in e || e.id !== "settle"
+					? []
+					: [[e.disabled ?? false, e.why ?? null]],
+			);
+		};
+		expect(await settle()).toEqual([[false, null]]);
+		for (const status of ["question", "approval"])
+			expect(
+				await settle({ state: { status } } as Partial<MenuThread>),
+			).toEqual([[true, "Answer it first"]]);
+		expect(await settle({ status: "running" })).toEqual([
+			[true, "Stop the run first"],
+		]);
 	});
 
 	it("offers Unsettle, not Settle, on a settled thread; Unsettle takes it back and echoes it at once", async () => {
@@ -161,5 +166,28 @@ describe("a row's menu settles and unsettles as its row does", () => {
 		);
 		expect(list).toContain("unsettle");
 		expect(list).not.toContain("settle");
+	});
+});
+
+describe("a row's whole menu", () => {
+	it("lists every thread action in order, the same on ⋯ as on right-click", async () => {
+		const right = await ids(thread());
+		const more = surfaceEntries("thread.row", "more", ctx).flatMap((e) =>
+			"separator" in e ? [] : [e.id],
+		);
+		expect(right).toEqual([
+			"rename",
+			"nameAgain",
+			"pin",
+			"fork",
+			"aside",
+			"worktree",
+			"schedule",
+			"link",
+			"transcript",
+			"settle",
+			"archive",
+		]);
+		expect(more).toEqual(right);
 	});
 });

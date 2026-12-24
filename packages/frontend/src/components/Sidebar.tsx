@@ -174,7 +174,7 @@ function MainBar({
 				<Hint label="Search" keys={["Ctrl", "K"]} side="right">
 					<button
 						type="button"
-						onClick={openSearch}
+						onClick={() => openSearch()}
 						aria-label="Search"
 						className={FOOT_ICON}
 						data-testid="nav-search"
