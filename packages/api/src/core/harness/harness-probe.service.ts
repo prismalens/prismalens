@@ -7,9 +7,9 @@
  * when no recent "ready" is remembered (#673 w9). Never on a Settings visit:
  * `getStatus` (PATH presence only) runs there.
  */
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import type { LaunchPolicy } from "@prismalens/agent-host";
-import type { HarnessId } from "@prismalens/config/harness";
+import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import type { HarnessLaunch } from "@prismalens/config/harness-selection";
 import type { HarnessProbeResult } from "@prismalens/contracts/schemas";
 import { probeHarness } from "@prismalens/engine";
@@ -19,6 +19,7 @@ import { HarnessModelsService } from "./harness-models.service.js";
 
 @Injectable()
 export class HarnessProbeService {
+	private readonly logger = new Logger(HarnessProbeService.name);
 	/** Per instance key, the start number of the last published probe; an older result never publishes (#1171). */
 	private readonly published = new Map<string, number>();
 	/** The same, per instance key and model, so checks of two models in flight both keep their options. */
@@ -74,7 +75,13 @@ export class HarnessProbeService {
 			...(runtime?.launch ? { launch: runtime.launch } : {}),
 			...(runtime?.launchArgs ? { launchArgs: runtime.launchArgs } : {}),
 		});
-		const sameRuntime = !guard || guard.current() === guard.key;
+		const now = guard?.current();
+		const sameRuntime = !guard || now === guard.key;
+		// `null` is an instance removed while its check ran.
+		if (!sameRuntime && now !== null)
+			this.logger.warn(
+				`${HARNESS_REGISTRY[id].label}: a readiness check's result was not kept, because the agent's program or settings read differently after it`,
+			);
 		const current = sameRuntime && order > (this.published.get(key) ?? 0);
 		if (current) this.published.set(key, order);
 		const fresh =

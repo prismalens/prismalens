@@ -140,13 +140,14 @@ child.on("close", (code, signal) => {
 		`ok: ${out} (${bytes} bytes), app quit in ${Math.round(quitMs)}ms with ${code}, lock released`,
 	);
 	const pkg = join(archive, "prismalens");
+	const runEnv = {
+		...env,
+		ELECTRON_RUN_AS_NODE: "1",
+		PRISMALENS_RUN_MODE: "electron",
+	};
 	const run = (...args) =>
 		execFileSync(bin, args, {
-			env: {
-				...env,
-				ELECTRON_RUN_AS_NODE: "1",
-				PRISMALENS_RUN_MODE: "electron",
-			},
+			env: runEnv,
 			windowsHide: true,
 			stdio: "inherit",
 			timeout: 60_000,
@@ -155,4 +156,19 @@ child.on("close", (code, signal) => {
 	for (const action of ["write", "read"])
 		run(join(here, "smoke-sqlite.mjs"), pkg, action);
 	run(join(pkg, "dist/bin/prismalens.js"), "doctor");
+	// Two processes stand in for a restart: a kept readiness check must outlive one.
+	const [first, second] = [1, 2].map(() =>
+		execFileSync(bin, [join(here, "smoke-agent-files.mjs"), pkg], {
+			env: runEnv,
+			windowsHide: true,
+			encoding: "utf8",
+			timeout: 60_000,
+		}),
+	);
+	assert.equal(
+		second,
+		first,
+		"an agent's files read differently after a restart",
+	);
+	console.log("Packaged agent files read the same twice and after a restart");
 });
