@@ -309,6 +309,37 @@ describe("how a turn ends", () => {
 	}, 40_000);
 });
 
+describe("a turn after a stopped one", () => {
+	it.each([
+		{ name: "a message", next: line(B, "beta") },
+		{ name: "a quoted slash command", next: line(B, "/review the diff", { context: { addendum: "> quoted" } }) },
+	])("reports $name that ran to its end as sent and done", async ({ next }) => {
+		const q = harness([line(A, "alpha"), next]);
+		let interrupt: (turnId: number) => boolean = () => false;
+		let stopped: Promise<boolean> | undefined;
+		const { started } = q.port;
+		q.port.onInterrupt = (stop) => {
+			interrupt = stop;
+			return () => {};
+		};
+		q.port.started = async (ids, turnId) => {
+			await started(ids, turnId);
+			if (ids[0] !== A) return;
+			stopped = vi
+				.waitFor(() => expect(q.prompts()).toHaveLength(1), { timeout: 15_000, interval: 50 })
+				.then(() => interrupt(turnId));
+		};
+
+		await run(q, { opensFromQueue: true }, { FAKE_WAIT_CANCEL: "1" }, "steerable");
+
+		expect(await stopped).toBe(true);
+		expect(q.ends).toEqual([
+			{ ids: [A], end: { sent: true, outcome: "stopped" } },
+			{ ids: [B], end: { sent: true, outcome: "done" } },
+		]);
+	}, 40_000);
+});
+
 describe("a message that never went out", () => {
 	it("ends unsent, with no message written, when the agent's process is gone", async () => {
 		const pidFile = join(tmp("pid"), "pid");

@@ -1,0 +1,6 @@
+{
+	"description": "Every turn holds until released by a word in its own message, so a test decides when each one ends.",
+	"agent": { "name": "opencode", "version": "1.18.30-fake" },
+	"turns": [[{ "waitForRelease": true }, { "say": "Done." }]],
+	"followUp": [{ "waitForRelease": true }, { "say": "Done again." }]
+}
