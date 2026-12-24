@@ -258,7 +258,7 @@ async function play(name: string, s: Scenario): Promise<string | null> {
 				...said,
 				runId: randomUUID(),
 				harness: "opencode",
-				context: { title: "levels" } as never,
+				context: { mode: "project-chat", thread: { subject: "none" } },
 				cwd: repo,
 				runDir,
 				hostEnv,
