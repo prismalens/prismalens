@@ -138,7 +138,7 @@ function PausedHeading({ held }: { held: HeldLine }) {
 				<span
 					role="status"
 					dir="auto"
-					className="min-w-0 truncate text-text-2"
+					className="line-clamp-2 min-w-0 text-text-2"
 					data-testid="dock-paused-why"
 				>
 					{pausedWords(paused, held)}
@@ -149,7 +149,7 @@ function PausedHeading({ held }: { held: HeldLine }) {
 					ref={button}
 					variant="secondary"
 					size="sm"
-					className="ml-auto"
+					className="ml-auto shrink-0 touch:h-11"
 					// Never `disabled`: that would drop the focus of whoever just pressed it.
 					aria-disabled={pending || undefined}
 					onClick={() => !pending && onResume()}
