@@ -75,20 +75,20 @@ describe("HarnessProbeService.check signed out (w8-9)", () => {
 	it("publishes nothing when guard key differs from current key (#1171)", async () => {
 		mocks.probeHarness.mockResolvedValue({ ...answered, detail: "guard check" });
 		const guard = { key: "old-key", current: () => "new-key" };
-		const warn = vi.spyOn(svc["logger"], "warn").mockImplementation(() => {});
+		const log = vi.spyOn(svc["logger"], "log").mockImplementation(() => {});
 		await svc.check("claude-code", undefined, guard);
 		expect(models.checked("claude-code")).toBeNull();
-		expect(warn).toHaveBeenCalledExactlyOnceWith(
+		expect(log).toHaveBeenCalledExactlyOnceWith(
 			"Claude Code: a readiness check's result was not kept, because the agent's program or settings read differently after it",
 		);
 	});
 
 	it("says nothing of a result dropped because its instance was removed", async () => {
 		mocks.probeHarness.mockResolvedValue(answered);
-		const warn = vi.spyOn(svc["logger"], "warn").mockImplementation(() => {});
+		const log = vi.spyOn(svc["logger"], "log").mockImplementation(() => {});
 		await svc.check("claude-code", undefined, { key: "key", current: () => null });
 		expect(models.checked("claude-code")).toBeNull();
-		expect(warn).not.toHaveBeenCalled();
+		expect(log).not.toHaveBeenCalled();
 	});
 
 	it("a late check of one instance leaves the other's verdict", async () => {
