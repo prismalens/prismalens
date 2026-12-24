@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 // #1477: 24 seconds at 4x CPU needs headroom for slower CI runners.
 export const GALLERY_COMPLETE = { timeout: 60_000 };
@@ -10,6 +10,17 @@ export async function galleryComplete(page: Page) {
 	await expect(
 		page.locator('[data-testid="design-gallery"][data-complete="true"]'),
 	).toBeVisible(GALLERY_COMPLETE);
+}
+
+/** Finishes the scroll of each list in `stage` that follows its end: rounding leaves some a pixel short, by timing. */
+export async function followToEnd(stage: Locator) {
+	await stage.evaluate((el) => {
+		for (const list of el.querySelectorAll("*")) {
+			const short = list.scrollHeight - list.clientHeight - list.scrollTop;
+			if (list.scrollTop > 0 && short > 0 && short < 2)
+				list.scrollTop = list.scrollHeight;
+		}
+	});
 }
 
 const SECTIONS = '[data-testid="design-gallery"] > div > section';

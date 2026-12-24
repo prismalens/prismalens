@@ -13,7 +13,12 @@ import {
 	threadPath,
 } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
-import { drawOnly, galleryComplete, galleryStill } from "../steps/gallery";
+import {
+	drawOnly,
+	followToEnd,
+	galleryComplete,
+	galleryStill,
+} from "../steps/gallery";
 import {
 	apiOriginOf,
 	asHostBrowser,
@@ -1162,8 +1167,10 @@ for (const t of THEMES)
 					path: join(dir, `${key}-${sfx}.png`),
 					animations: "disabled",
 				} as const;
-				if (id) await stage(id).screenshot(opts);
-				else await page.screenshot(opts);
+				if (id) {
+					await followToEnd(stage(id));
+					await stage(id).screenshot(opts);
+				} else await page.screenshot(opts);
 			};
 			const axeFaults = async (extra?: string) => {
 				const axe = wcag(page).include("[data-kit-state]");
