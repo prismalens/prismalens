@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { requestRestartExit } from "./restart-exit.js";
 import { armForcedExitOnSecondSignal, requestStop } from "./workspace-lock.js";
 
 describe("armForcedExitOnSecondSignal", () => {
@@ -23,6 +24,23 @@ describe("armForcedExitOnSecondSignal", () => {
 		vi.advanceTimersByTime(1);
 		expect(exit).toHaveBeenCalledWith(128 + 15);
 		disarm();
+	});
+
+	it("during an update the deadline exits with the restart code, and a second signal with the signal's own", () => {
+		vi.useFakeTimers();
+		const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+		const disarm = armForcedExitOnSecondSignal(["SIGUSR2"], 5_000);
+		requestRestartExit(75);
+		try {
+			process.emit("SIGUSR2");
+			process.emit("SIGUSR2");
+			expect(exit.mock.calls).toEqual([[128 + 15]]);
+			vi.advanceTimersByTime(5_000);
+			expect(exit.mock.calls).toEqual([[128 + 15], [75]]);
+		} finally {
+			disarm();
+			requestRestartExit(null);
+		}
 	});
 
 	it("never fires the deadline once the shutdown finished and disarmed", () => {
