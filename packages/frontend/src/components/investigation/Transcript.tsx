@@ -1259,6 +1259,7 @@ function RestartNote({
 	restart,
 	stopSaid,
 	text,
+	senders,
 	session,
 	inputs,
 	agent,
@@ -1268,6 +1269,8 @@ function RestartNote({
 	restart?: RestartVia;
 	stopSaid?: boolean;
 	text: string;
+	/** Set when it carries an app's words again: each sender is named where its words start. */
+	senders?: MessageSender[];
 	session?: string;
 	inputs?: TurnInputRef[];
 	agent: string;
@@ -1285,7 +1288,9 @@ function RestartNote({
 				title={
 					restart
 						? `PrismaLens${restartSent(restart, Date.now())}`
-						: "PrismaLens wrote this message"
+						: senders
+							? "PrismaLens sent this again"
+							: "PrismaLens wrote this message"
 				}
 				data-testid="transcript-restart-label"
 			>
@@ -1299,8 +1304,17 @@ function RestartNote({
 			{open && inputs?.length ? (
 				<TurnInputs inputs={inputs} agent={agent} onToggle={toggle} />
 			) : open ? (
-				<p className="mt-1 whitespace-pre-wrap border-border border-l-2 pl-3 text-meta text-text-2">
-					{text}
+				<p className="mt-1 whitespace-pre-wrap border-border border-l-2 pl-3 text-meta text-text-2 [overflow-wrap:anywhere]">
+					{senders
+						? senders.map((s, i) => (
+								<Fragment key={s.at}>
+									<span className="block text-text-3">
+										<SenderName sender={s} />
+									</span>
+									{text.slice(s.at, senders[i + 1]?.at)}
+								</Fragment>
+							))
+						: text}
 				</p>
 			) : null}
 		</li>
@@ -1615,6 +1629,7 @@ const TranscriptRow = memo(function TranscriptRow({
 						stopSaid={item.stopSaid}
 						text={item.text}
 						session={item.session}
+						senders={item.senders}
 						inputs={item.inputs}
 						agent={agent}
 					/>
@@ -1625,6 +1640,7 @@ const TranscriptRow = memo(function TranscriptRow({
 						itemKey={item.key}
 						cause={item.system}
 						text={item.text}
+						senders={item.senders}
 						inputs={item.inputs}
 						agent={agent}
 					/>

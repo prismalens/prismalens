@@ -11,12 +11,13 @@ import { markLook } from "@/components/kit/marks";
 
 /** Who sent a message, as a row says it: "You", a thread or job by name, or PrismaLens. */
 export function senderName(m: SaidMessage): string {
-	if (m.via?.restart) return "PrismaLens";
 	const { kind, name } = originOf(m);
+	const author = authorOf(m);
+	if (m.via?.restart && author === "system") return "PrismaLens";
 	if (kind === "person") return "You";
 	if (kind === "system") return "PrismaLens";
 	const word = markLook("inbound", kind === "child" ? "thread" : kind).word;
-	return name || word || (authorOf(m) === "thread" ? "A thread" : "PrismaLens");
+	return name || word || (author === "thread" ? "A thread" : "PrismaLens");
 }
 
 /** A sender named inside a message: where its words start, and its app when one wrote them. */
@@ -28,7 +29,6 @@ export interface MessageSender {
 
 /** Who wrote which words of `m`, when a connected app wrote any of them; null for every other message. */
 export function appSenders(m: SaidMessage): MessageSender[] | null {
-	if (m.via?.restart) return null;
 	const parts = m.parts?.length ? m.parts : partsOf(m);
 	if (!parts.some((p) => p.origin.kind === "app")) return null;
 	const senders: MessageSender[] = [];

@@ -126,8 +126,7 @@ export function eventFold(e: CanonicalEvent): FoldClass {
 	if (e.kind === "operator_message") {
 		const author = authorOf(e);
 		if (author === "thread") return "thread";
-		if (author === "system" && deliveryEnvelope(e.text)?.from === "outcome")
-			return "read";
+		if (outcomeOf(e)) return "read";
 	}
 	return EVENT_FOLD[e.kind];
 }
@@ -270,13 +269,30 @@ export function originOf(m: SaidMessage): MessageOrigin {
 	);
 }
 
+/**
+ * What became of an approval, when PrismaLens itself says so in `m`; null for every other message.
+ * The words alone prove nothing: an app or a pull request can send the same text.
+ */
+export function outcomeOf(
+	m: SaidMessage,
+): Extract<DeliveryEnvelope, { from: "outcome" }> | null {
+	const parts = partsOf(m);
+	if (
+		parts[0]?.origin.kind !== "system" ||
+		parts.some((p) => p.origin.kind === "app")
+	)
+		return null;
+	const env = deliveryEnvelope(m.text);
+	return env?.from === "outcome" ? env : null;
+}
+
 /** Whose turn `m` is: yours, another thread's, a connected app's, or PrismaLens's own (a schedule, a wake, a restart note). */
 export function authorOf(m: SaidMessage): "you" | "thread" | "app" | "system" {
-	if (m.via?.restart) return "system";
 	const { kind } = originOf(m);
-	if (kind === "person") return "you";
+	// Sent again after a restart, an app's or a thread's words are still its own.
 	if (kind === "app") return "app";
-	return kind === "thread" || kind === "child" ? "thread" : "system";
+	if (kind === "thread" || kind === "child") return "thread";
+	return kind === "person" && !m.via?.restart ? "you" : "system";
 }
 
 /** `m` as one message per part of its batch, each with that part's sender and words. */
