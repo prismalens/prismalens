@@ -27,8 +27,6 @@ Host facts such as the CLI, API base and auth scheme live in `packages/@prismale
 
 **One read serves every thread.** A pull request is read once for every thread linked to it, with ETags and a short cache. A host that fails leaves the stored state as it was. Linking a pull request is always allowed; reaching the host needs the "Follow pull requests" setting.
 
-**A thread follows open pull requests from its own folder's current branch.** News from before the follow never wakes an agent.
-
 **No echoes.** What PrismaLens wrote itself, such as the account's comments, panel replies and the thread's own pushes, never comes back to the thread as an event.
 
 ## Constraints
