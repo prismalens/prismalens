@@ -40,7 +40,8 @@ const post = <T>(path: string, body: unknown) => pl.api<T>(path, { method: "POST
 async function seed() {
 	const prisma = await pl.prisma();
 	const { group } = await post<{ group: ThreadGroupInfo }>("/thread-groups", { name: "Seeded" });
-	const thread = async (pinnedAt: Date | null) =>
+	// A minute apart, each newer than the one before it, so the order a drag starts from is never a tie.
+	const thread = async (minute: number, pinnedAt: Date | null = null) =>
 		(
 			await prisma.investigation.create({
 				data: {
@@ -50,13 +51,14 @@ async function seed() {
 					title: "T",
 					autoSettle: "never",
 					lastVisitedAt: new Date("2099-01-01T00:00:00.000Z"),
-					lastActivityAt: new Date("2026-01-01T00:00:00.000Z"),
+					createdAt: new Date(Date.UTC(2026, 0, 1, 0, minute)),
+					lastActivityAt: new Date(Date.UTC(2026, 0, 1, 0, minute)),
 					groupId: group.id,
 					pinnedAt,
 				},
 			})
 		).id;
-	return { group: group.id, a: await thread(null), b: await thread(null), pinned: await thread(new Date()), pinnedToo: await thread(new Date()) };
+	return { group: group.id, a: await thread(1), b: await thread(2), pinned: await thread(3, new Date()), pinnedToo: await thread(4, new Date()) };
 }
 type Seeded = Awaited<ReturnType<typeof seed>>;
 type Request = [method: string, path: string, body?: unknown];
