@@ -80,6 +80,7 @@ function mirrorsUnder(root: string): string[] {
 
 export async function sweepUnusedMirrors(
 	referenced: () => Promise<ReadonlySet<string>>,
+	signal?: AbortSignal,
 ): Promise<void> {
 	const root = defaultMirrorRoot();
 	if (registering || mirrorRoot() !== root) return;
@@ -89,20 +90,22 @@ export async function sweepUnusedMirrors(
 	const keep = await referenced();
 	if (epoch !== registrationEpoch || mirrorRoot() !== root) return;
 	for (const mirror of mirrors) {
+		if (signal?.aborted) return;
 		if (keep.has(mirror)) continue;
 		try {
 			const admin = join(mirror, "worktrees");
 			const inUse = () => existsSync(admin) && readdirSync(admin).length > 0;
 			if (inUse()) continue;
-			if (await mirrorHoldsWork(mirror)) {
+			if (await mirrorHoldsWork(mirror, signal)) {
 				logger.warn(`Kept the unused copy ${mirror}: ${HOLDS_WORK}`);
 				continue;
 			}
 			// A project or a worktree may have taken it up while git was asked.
-			if (epoch !== registrationEpoch) return;
+			if (signal?.aborted || epoch !== registrationEpoch) return;
 			if (inUse()) continue;
 			rmSync(mirror, { recursive: true, force: true, maxRetries: 3 });
 		} catch (error) {
+			if (signal?.aborted) return;
 			logger.warn(`Could not clear the unused copy ${mirror}: ${error}`);
 		}
 	}

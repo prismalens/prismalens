@@ -323,13 +323,10 @@ export async function hasLocalWork(
 			["for-each-ref", "--format=%(objectname)", "refs/heads"],
 			opts,
 		);
-		for (const rev of new Set([
-			"HEAD",
-			...tips.filter((t) => stood.includes(t)),
-		]))
-			if (!(await pushed(common, opts, rev))) return true;
+		const own = tips.filter((t) => stood.includes(t));
+		if (!(await pushed(common, opts, ["HEAD", ...own]))) return true;
 		// Git logs no start in a bare repository; an earlier version neither asked it to nor recorded one.
-		return left((rev) => pushed(common, opts, rev), side?.start ?? null);
+		return left((rev) => pushed(common, opts, [rev]), side?.start ?? null);
 	}
 	const anywhere = ["--not", "--branches", "--tags", "--remotes"];
 	if (await left(async (rev) => !(await lost(rev, ...anywhere)))) return true;
@@ -1026,24 +1023,25 @@ export function isManagedMirror(dir: string): boolean {
 	}
 }
 
+/** Whether the remote has every commit of `revs`; one git call however many there are. */
 async function pushed(
 	common: string,
 	opts: Parameters<typeof git>[1],
-	rev = "HEAD",
+	revs = ["HEAD"],
 ) {
-	const args = ["rev-list", "--max-count=1", rev, "--not"];
+	const args = ["rev-list", "--max-count=1"];
 	if (!isManagedMirror(common))
-		return !(await git([...args, "--remotes"], opts)).trim();
+		return !(await git([...args, ...revs, "--not", "--remotes"], opts)).trim();
 	const file = join(common, MIRROR_TIPS);
 	if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) return false;
 	const tips = readFileSync(file, "utf8").split(/\r?\n/).filter(Boolean);
-	if (tips.some((tip) => !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(tip)))
+	if (
+		!tips.length ||
+		tips.some((tip) => !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(tip))
+	)
 		return false;
-	for (let start = 0; start < tips.length; start += 256) {
-		const batch = tips.slice(start, start + 256);
-		if (!(await git([...args, ...batch], opts)).trim()) return true;
-	}
-	return false;
+	const input = [...revs, ...tips.map((tip) => `^${tip}`), ""].join("\n");
+	return !(await git([...args, "--stdin"], { ...opts, input })).trim();
 }
 
 /** A copy's branches as its clone brought them, one `<sha> <ref>` a line. */
@@ -1053,8 +1051,15 @@ export const MIRROR_CLONED = "prismalens-cloned-heads";
  * A stash, or a branch commit its remote does not have, in a copy about to be deleted. A branch
  * still as the clone brought it is the remote's, even after the remote deleted it. Throws when git cannot say.
  */
-export async function mirrorHoldsWork(mirror: string): Promise<boolean> {
-	const opts = { cwd: mirror, env: gitEnv(process.env) };
+export async function mirrorHoldsWork(
+	mirror: string,
+	signal?: AbortSignal,
+): Promise<boolean> {
+	const opts = {
+		cwd: mirror,
+		env: gitEnv(process.env),
+		...(signal ? { signal } : {}),
+	};
 	const refs = await lines(
 		[
 			"for-each-ref",
@@ -1068,12 +1073,11 @@ export async function mirrorHoldsWork(mirror: string): Promise<boolean> {
 	const cloned = new Set(
 		existsSync(file) ? readFileSync(file, "utf8").split(/\r?\n/) : [],
 	);
-	for (const ref of refs) {
-		if (ref.endsWith(" refs/stash")) return true;
-		if (cloned.has(ref)) continue;
-		if (!(await pushed(mirror, opts, ref.split(" ", 1)[0]))) return true;
-	}
-	return false;
+	if (refs.some((ref) => ref.endsWith(" refs/stash"))) return true;
+	const own = refs
+		.filter((ref) => !cloned.has(ref))
+		.map((ref) => ref.slice(0, ref.indexOf(" ")));
+	return own.length > 0 && !(await pushed(mirror, opts, own));
 }
 
 export async function removeOrphanWorktree(

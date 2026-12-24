@@ -112,6 +112,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	private timer: NodeJS.Timeout | null = null;
 	private sweeping: Promise<void> | null = null;
 	private retaining: Promise<number> | null = null;
+	private readonly quitting = new AbortController();
 	private pending: WorkspaceRemoval[] = [];
 	private writing: Promise<void> = Promise.resolve();
 	private writeError: string | null = null;
@@ -152,6 +153,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 
 	async onModuleDestroy(): Promise<void> {
 		if (this.timer) clock.clearInterval(this.timer);
+		this.quitting.abort();
 		await this.retaining;
 		await this.writing;
 	}
@@ -185,7 +187,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 							mirrorPathFor(url, defaultMirrorRoot()),
 						),
 					);
-				});
+				}, this.quitting.signal);
 				return result.bytes;
 			})
 			.catch((error) => {
