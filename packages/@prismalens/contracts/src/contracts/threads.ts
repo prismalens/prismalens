@@ -359,6 +359,7 @@ export const threadsContract = {
 			summary: "Continue a sub-agent as a thread",
 			tags: ["threads"],
 		})
+		.meta({ access: "operate" })
 		.input(ContinueSubagentSchema)
 		.output(OpenedThreadSchema)
 		.errors({

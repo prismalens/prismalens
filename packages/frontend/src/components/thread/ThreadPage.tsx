@@ -656,10 +656,6 @@ export function ThreadPage({ id }: { id: string }) {
 		},
 		[openPanel, search.panel],
 	);
-	const askMain = useCallback((quote: string) => {
-		setDraft((d) => quote + d);
-		setFocusSignal((n) => n + 1);
-	}, []);
 	const toggleStep = useCallback(
 		(n: number) =>
 			setOpenSteps((o) => {
@@ -2541,7 +2537,6 @@ ${about}`
 												agent={viewedSubagent}
 												events={run.events}
 												live={run.isActive}
-												onAskMain={askMain}
 												cwd={workspace?.cwd}
 												links={links}
 												onOpenSubagent={openSubagent}
