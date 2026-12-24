@@ -304,6 +304,11 @@ export class PullRequestsService implements OnModuleInit {
 	private readonly branchLookedUp = new Map<string, number>();
 	/** Every write of a row's `detail` re-reads it inside this, so none drops another's field (#1176 D9). */
 	private readonly rowQueue = keyedQueue();
+	/**
+	 * When a row's host last failed. A failed read rests as long as a good one: open pages list
+	 * again on every row write, so asking and writing each time would loop.
+	 */
+	private readonly failedAt = new Map<string, number>();
 	/** Files per `prId:headSha`, never stored (#1176 D14). */
 	private readonly filesCache = new Map<
 		string,
@@ -587,9 +592,20 @@ export class PullRequestsService implements OnModuleInit {
 				!force &&
 				row.fetchedAt &&
 				clock.now() - row.fetchedAt.getTime() < PR_CACHE_MS;
+			const failedAt = this.failedAt.get(row.id);
+			const resting =
+				!force &&
+				failedAt !== undefined &&
+				clock.now() - failedAt < PR_CACHE_MS;
 			const pr = parsePrUrl(row.url);
 			const remote = pr ? linkedRemote(pr, remotes, row) : null;
-			if (!pr || !remote || !apiBase(pr) || (fresh && row.host === pr.shape)) {
+			if (
+				!pr ||
+				!remote ||
+				!apiBase(pr) ||
+				resting ||
+				(fresh && row.host === pr.shape)
+			) {
 				out.push(row);
 				continue;
 			}
@@ -598,6 +614,7 @@ export class PullRequestsService implements OnModuleInit {
 			try {
 				const { read, req } = await this.read(pr, remote, cache);
 				const detail = await this.withExtras(pr, req, row, read);
+				this.failedAt.delete(row.id);
 				out.push(
 					await this.withPrRow(row.id, (now) =>
 						this.prisma.pullRequest.update({
@@ -632,6 +649,11 @@ export class PullRequestsService implements OnModuleInit {
 					`Could not read ${pr.host} ${pr.repo}#${pr.number}: ${e instanceof Error ? e.message : String(e)}`,
 				);
 				if (hostDown(e)) failures?.push(row.id);
+				this.failedAt.set(row.id, clock.now());
+				if (before.stale && before.complete === false) {
+					out.push(row);
+					continue;
+				}
 				out.push(
 					await this.withPrRow(row.id, (now) =>
 						this.prisma.pullRequest.update({
