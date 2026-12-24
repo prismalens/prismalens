@@ -786,7 +786,7 @@ function run() {
 				notify(sessionId, {
 					sessionUpdate: "agent_message_chunk",
 					content: text(said),
-					...(forking() ? { messageId } : {}),
+					...(forking() || childUpdates ? { messageId } : {}),
 					...meta,
 				});
 				logHistory(sessionId, "agent", messageId, said);
@@ -852,6 +852,8 @@ function run() {
 			// A 2.x sub-agent works in the background: these steps run after the turn has answered.
 			if (step.background) afterReply.push(step.background);
 			if (step.child) {
+				// What the agent says after a sub-agent ends is a new message of its own.
+				if (step.child.status !== "running") segment += 1;
 				openCodeLog({ at: `child:${step.child.status}` });
 				childUpdate(sessionId, step.child, {
 					type: "status",

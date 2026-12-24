@@ -4774,6 +4774,291 @@ describe("OpenCode 2.x holds the permission level", () => {
 		}, 30_000);
 	});
 
+	describe("messages PrismaLens writes mid-turn", () => {
+		const REFUSED = "[PrismaLens] That action was refused: the person said no. It did not run. Go on without it.";
+		const SUBS = "[PrismaLens] Your sub-agents have finished. Go on with their results.";
+		const deny: PermissionPolicy = () => ({ allow: false, optionId: "reject", why: "you denied it", outcome: "denied" });
+		const spend = (input: number, output: number, cumulative: number) => [
+			{ respond: { usage: { inputTokens: input, outputTokens: output, totalTokens: input + output } } },
+			{ update: { sessionUpdate: "usage_update", used: 10, size: 1000, cost: { amount: cumulative, currency: "USD" } } },
+		];
+		const child = (status: string, id = "child-1") => ({ child: { id, title: "helper", status } });
+		const later = (...steps: unknown[]) => ({ background: [{ delayMs: 500 }, ...steps] });
+		const asked = call(command("npm test", true));
+		const LIMITED = { error: { code: -32603, message: "Rate limit exceeded", data: { code: "rate_limit_exceeded" } } };
+
+		/** Each cause, as the turns that lead to its note and the steps that answer the note. */
+		const CAUSES = [
+			["action_refused", REFUSED, (first: unknown[]) => [...first, asked]],
+			["subagents_done", SUBS, (first: unknown[]) => [...first, child("running"), { say: "Started." }, later(child("completed"))]],
+		] as const;
+		const env = { FAKE_REFUSAL_ENDS_TURN: "1" };
+
+		const notes = (events: CanonicalEvent[]) =>
+			events.flatMap((e) =>
+				e.kind === "operator_message" && e.origin?.kind === "system"
+					? [{ text: e.text, origin: e.origin, mode: e.mode, delivered: e.delivered, via: e.via }]
+					: [],
+			);
+		const noteRow = (text: string, cause: string) => ({
+			text,
+			origin: { kind: "system" },
+			mode: "queue",
+			delivered: true,
+			via: { harness: "opencode", model: null, accessLevel: "supervised", cause },
+		});
+		const order = (events: CanonicalEvent[]) =>
+			events.flatMap((e) =>
+				e.kind === "turn_input"
+					? ["input"]
+					: e.kind === "operator_message"
+						? [e.origin?.kind === "system" ? "note" : "message"]
+						: [],
+			);
+		const usageOf = (events: CanonicalEvent[]) =>
+			events.flatMap((e) => (e.kind === "turn_usage" ? [e.usage] : []));
+		const text = (value: string) => ({ type: "text", text: value });
+
+		it.each(CAUSES)("records the %s note as PrismaLens's own delivered message, before the input it owns", async (cause, note, first) => {
+			const t = two({ turns: [first([]), [{ say: "Went on." }]] }, env, { permission: deny });
+			const events = await drive(t.o);
+			expect(notes(events)).toEqual([noteRow(note, cause)]);
+			expect(order(events)).toEqual(["message", "input", "note", "input"]);
+			expect(errorsOf(events)).toEqual([]);
+		}, 30_000);
+
+		it.each(CAUSES)("books each prompt's own tokens and cost around the %s note", async (_cause, _note, first) => {
+			const t = two(
+				{ turns: [first(spend(100, 10, 0.1)), [...spend(50, 5, 0.25), { say: "Went on." }]] },
+				env,
+				{ permission: deny },
+			);
+			const events = await drive(t.o);
+			expect(usageOf(events)).toEqual([
+				{ inputTokens: 100, outputTokens: 10, totalTokens: 110, cost: { amount: 0.1, currency: "USD" } },
+				{ inputTokens: 50, outputTokens: 5, totalTokens: 55, cost: { amount: 0.15, currency: "USD" } },
+			]);
+		}, 30_000);
+
+		it.each(CAUSES)("sends the %s note again after a rate limit, behind the retry note, never the person's message, with one row", async (cause, note, first) => {
+			const t = two(
+				{ turns: [first([]), [LIMITED], [{ say: "Went on." }]] },
+				env,
+				{ permission: deny, sleep: async () => {} },
+			);
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(3);
+			expect(t.prompts().slice(1)).toEqual([[text(note)], [text(PROVIDER_RETRY_NOTE), text(note)]]);
+			expect(notes(events)).toEqual([noteRow(note, cause)]);
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+
+		it("gives one refused ask one note, even when the note's own turn ends cancelled", async () => {
+			const t = two({ turns: [[asked], [{ say: "Gave up." }, { stop: "cancelled" }]] }, env, { permission: deny });
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(2);
+			expect(notes(events)).toEqual([noteRow(REFUSED, "action_refused")]);
+			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
+		}, 30_000);
+
+		it("gives two sub-agents that both end one note", async () => {
+			const t = two({
+				turns: [
+					[child("running"), child("running", "child-2"), { say: "Started." }, later(child("completed"), child("completed", "child-2"))],
+					[{ say: "Summed up." }],
+				],
+			});
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(2);
+			expect(notes(events)).toEqual([noteRow(SUBS, "subagents_done")]);
+		}, 30_000);
+
+		it("sends one note when the agent answers it with no words and no call", async () => {
+			const stop = new AbortController();
+			const t = two(
+				{ turns: [[child("running"), { say: "Started." }, later(child("completed"))], []] },
+				{},
+				{ signal: stop.signal },
+			);
+			const events: CanonicalEvent[] = [];
+			for await (const ev of runInvestigation(t.o)) {
+				events.push(ev);
+				// Bounds the run when a second note goes out.
+				if (notes(events).length === 2) stop.abort();
+			}
+			expect(notes(events)).toEqual([noteRow(SUBS, "subagents_done")]);
+			expect(t.prompts()).toHaveLength(2);
+		}, 30_000);
+
+		it.each(CAUSES)("names the message once in message_received in a turn with the %s note", async (_cause, _note, first) => {
+			const id = "0d4f6f0e-3c1e-4f7e-9a51-2b1f6d1e9c11";
+			const t = two(
+				{ followUp: first([]), followUpWhen: [{ match: "[PrismaLens]", steps: [{ say: "Went on." }] }] } as never,
+				env,
+				{ permission: deny, resume: { sessionId: "ses_old", text: "Carry on.", mode: "queue", messageId: id } },
+			);
+			const events = await drive(t.o);
+			expect(t.prompts()).toHaveLength(2);
+			expect(events.flatMap((e) => (e.kind === "message_received" ? e.messageIds : []))).toEqual([id]);
+			expect(errorsOf(events)).toEqual([]);
+		}, 30_000);
+
+		it("sends no note and writes no row on a Stop while the ask is open", async () => {
+			const stop = new AbortController();
+			const channel = createAskChannel();
+			const t = two({ turns: [[asked], [{ say: "Went on." }]] }, env, { permission: channel.policy, signal: stop.signal });
+			const events: CanonicalEvent[] = [];
+			for await (const ev of runInvestigation(t.o)) {
+				events.push(ev);
+				if (ev.kind === "permission_ask") stop.abort();
+			}
+			expect(events.some((e) => e.kind === "permission_ask")).toBe(true);
+			expect(notes(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
+		}, 30_000);
+
+		it("sends no note and writes no row on a Stop while sub-agents work", async () => {
+			const stop = new AbortController();
+			const t = two(
+				{ turns: [[child("running"), { say: "Started." }, later({ write: { path: "waiting", content: "1" } })], [{ say: "Went on." }]] },
+				{},
+				{ signal: stop.signal },
+			);
+			const run = drive(t.o);
+			await vi.waitFor(() => expect(existsSync(join(t.o.cwd, "waiting"))).toBe(true), { timeout: 15_000 });
+			stop.abort();
+			const events = await run;
+			expect(notes(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
+		}, 30_000);
+
+		it("sends no note and writes no row on a Stop as the refused call ends, before the turn does", async () => {
+			const stop = new AbortController();
+			const t = two({ turns: [[asked], [{ say: "Went on." }]] }, env, { permission: deny, signal: stop.signal });
+			const events: CanonicalEvent[] = [];
+			for await (const ev of runInvestigation(t.o)) {
+				events.push(ev);
+				if (ev.kind === "tool_result") stop.abort();
+			}
+			expect(events.some((e) => e.kind === "tool_result")).toBe(true);
+			expect(notes(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
+		}, 30_000);
+
+		it("sends no note and writes no row on a Stop after the refused turn, as the note is about to go out", async () => {
+			const stop = new AbortController();
+			let inputs = 0;
+			const t = two({ turns: [[asked], [{ say: "Went on." }]] }, env, {
+				permission: deny,
+				signal: stop.signal,
+				onTurnInput: async () => {
+					if (++inputs === 2) stop.abort();
+				},
+			});
+			const events = await drive(t.o);
+			expect(inputs).toBe(2);
+			expect(notes(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
+		}, 30_000);
+
+		it("writes no note row for an agent that exits before taking the note", async () => {
+			let pid = 0;
+			let inputs = 0;
+			const alive = () => {
+				try {
+					process.kill(pid, 0);
+					return true;
+				} catch {
+					return false;
+				}
+			};
+			const t = two({ turns: [[asked], [{ say: "Went on." }]] }, env, {
+				permission: deny,
+				onSpawn: (spawned) => {
+					pid = spawned as number;
+				},
+				onTurnInput: async () => {
+					if (++inputs !== 2) return;
+					process.kill(pid);
+					await vi.waitFor(() => expect(alive()).toBe(false), { timeout: 4_000 });
+					await new Promise((r) => setTimeout(r, 300));
+				},
+			});
+			const events = await drive(t.o);
+			expect(inputs).toBe(2);
+			expect(notes(events)).toEqual([]);
+			expect(t.prompts()).toHaveLength(1);
+			expect(errorsOf(events)).toHaveLength(1);
+		}, 30_000);
+	});
+
+	describe("a start check that does not answer in its limit", () => {
+		const SLOW = "OpenCode: PrismaLens couldn't confirm that OpenCode asks before it acts, so nothing was started (no answer in 10 s). Try again.";
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		/** A run whose check hangs: its 10 s limit passes on a fake clock. */
+		async function pastTheLimit(t: ReturnType<typeof two>, over: Partial<Run> = {}) {
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+			const reads = () => t.log().filter((at) => at === "config").length;
+			const before = reads();
+			let settled = false;
+			const run = drive({
+				...t.o,
+				...over,
+				env: { ...t.o.env, FAKE_OPENCODE_HANG: "config" },
+				initTimeoutMs: 120_000,
+			}).finally(() => {
+				settled = true;
+			});
+			const deadline = Date.now() + 15_000;
+			while (reads() === before && Date.now() < deadline)
+				await new Promise((r) => setImmediate(r));
+			expect(reads()).toBe(before + 1);
+			await vi.advanceTimersByTimeAsync(9_999);
+			expect(settled).toBe(false);
+			await vi.advanceTimersByTimeAsync(1);
+			vi.useRealTimers();
+			return run;
+		}
+
+		it("ends a first message's run, keeps the message undelivered, sends no prompt, and the same message starts once the agent answers", async () => {
+			const t = two({ turns: [[{ say: "Done." }]] });
+			const events = await pastTheLimit(t);
+			expect(errorsOf(events)).toEqual([SLOW]);
+			expect(said(events)).toEqual([["Do the thing", false]]);
+			expect(t.prompts()).toEqual([]);
+
+			const again = await drive({ ...t.o, runDir: tmp("run") });
+			expect(errorsOf(again)).toEqual([]);
+			expect(again.at(-1)?.kind).toBe("branch_done");
+			expect(t.prompts()).toHaveLength(1);
+		}, 30_000);
+
+		it("ends a follow-up's run, keeps the message undelivered, sends no prompt, and the same message starts once the agent answers", async () => {
+			const t = two({ turns: [[{ say: "Done." }]], followUp: [{ say: "Went on." }] });
+			let sessionId = "";
+			await drive({ ...t.o, onSession: (s) => { sessionId = s.sessionId; } });
+			const resume = { sessionId, text: "Carry on.", mode: "queue" as const };
+
+			const events = await pastTheLimit(t, { resume, runDir: tmp("run") });
+			expect(errorsOf(events)).toEqual([SLOW]);
+			expect(said(events)).toEqual([["Carry on.", false]]);
+			expect(t.prompts()).toHaveLength(1);
+
+			const again = await drive({ ...t.o, resume, runDir: tmp("run") });
+			expect(errorsOf(again)).toEqual([]);
+			expect(again.at(-1)?.kind).toBe("branch_done");
+			expect(t.prompts()).toHaveLength(2);
+		}, 30_000);
+	});
+
 	describe("a refused ask that ends the turn cancelled", () => {
 		const script = {
 			turns: [
