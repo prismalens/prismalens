@@ -6,7 +6,6 @@ import { ConfigModule } from "@nestjs/config";
 import { HarnessModule } from "../../core/harness/harness.module.js";
 import { PrismaModule } from "../../core/prisma/prisma.module.js";
 import { GatewayModule } from "../gateway/gateway.module.js";
-import { CredentialsService } from "../integrations/crypto/credentials.service.js";
 import { ToolServersController } from "./tool-servers.controller.js";
 import { ToolServersService } from "./tool-servers.service.js";
 
@@ -14,6 +13,6 @@ import { ToolServersService } from "./tool-servers.service.js";
 @Module({
 	imports: [PrismaModule, HarnessModule, GatewayModule, ConfigModule],
 	controllers: [ToolServersController],
-	providers: [ToolServersService, CredentialsService],
+	providers: [ToolServersService],
 })
 export class ToolServersModule {}
