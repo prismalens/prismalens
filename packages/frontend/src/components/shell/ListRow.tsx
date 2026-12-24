@@ -51,7 +51,7 @@ import {
 	shownStatus,
 } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
-import { intoCard, stageHeld, useAskKeys, useRowPop } from "./use-row-pop";
+import { intoCard, stageHeld, useRowPop } from "./use-row-pop";
 
 // A row's menus, cards and rename field are not on screen at first paint, so their code
 // loads after it (#1101 category 12); the ⋯ stays disabled until then, so no click is lost.
@@ -254,7 +254,6 @@ function ListRowView({
 			return bare.write(text);
 		},
 	};
-	useAskKeys(askSeen, ask);
 	const note = useAnswerNote(node.id, askId, stopRequestedAt);
 	const title = rowTitle(node);
 	// Just settled, it already wears the mark its section will show.
