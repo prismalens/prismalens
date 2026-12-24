@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
 import { BrowserGuestLayer } from "@/components/run/BrowserGuestLayer";
+import { Loading } from "@/components/shared/State";
 import { PanelShell } from "@/components/shell/PanelShell";
 import { TerminalDock } from "@/components/terminal/TerminalDock";
 import { readOperator } from "@/hooks/use-operator";
@@ -66,7 +67,19 @@ export const Route = createFileRoute("/_authenticated")({
 			});
 	},
 	component: AuthenticatedLayout,
+	// A slow link shows that the page is coming, never a blank one.
+	pendingComponent: PagePending,
+	pendingMs: 400,
+	pendingMinMs: 0,
 });
+
+function PagePending() {
+	return (
+		<div className="mx-auto w-full max-w-(--lane-w) px-4 pt-16">
+			<Loading rows={5} />
+		</div>
+	);
+}
 
 function AuthenticatedLayout() {
 	const [helpOpen, setHelpOpen] = useState(false);

@@ -22,6 +22,7 @@ export function KitPopover({
 	onOpenChange,
 	label,
 	hint,
+	hintProps,
 	children,
 	contentProps,
 	dismiss,
@@ -77,7 +78,13 @@ export function KitPopover({
 	);
 	return (
 		<PopoverPrimitive.Root open={shown} onOpenChange={change}>
-			{hint ? <Hint label={hint}>{t}</Hint> : t}
+			{hint ? (
+				<Hint label={hint} {...hintProps}>
+					{t}
+				</Hint>
+			) : (
+				t
+			)}
 			<PopoverPrimitive.Portal>
 				<PopoverPrimitive.Content
 					key={opens}

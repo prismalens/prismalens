@@ -14,6 +14,20 @@
    `@media (prefers-color-scheme: dark)` and would follow the OS instead (#423). */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* A finger, or a window as narrow as a phone's. */
+@custom-variant touch {
+	@media (pointer: coarse), (max-width: 767px) {
+		@slot;
+	}
+}
+
+/* No mouse or trackpad at all, so likely no keyboard: a tablet with one attached keeps its key hints. */
+@custom-variant touch-only {
+	@media not (any-pointer: fine) {
+		@slot;
+	}
+}
+
 /* Inside the Electron window (#736): `data-desktop` carries the platform. */
 @custom-variant desktop (&:where([data-desktop] *));
 
@@ -250,4 +264,9 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+}
+
+/* The text amber reads brown in a thin icon on a light surface. */
+svg.text-warn {
+  color: var(--warn-icon);
 }
