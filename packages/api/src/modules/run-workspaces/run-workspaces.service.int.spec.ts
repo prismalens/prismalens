@@ -222,14 +222,14 @@ describe("RunWorkspacesService: the scratch folder of a thread with no repositor
 			const dir = join(tmp, "app", "state", "runs", "scratch", "unmapped");
 			mkdirSync(dir, { recursive: true });
 			writeFileSync(join(dir, "plan.md"), "mine");
-			const live = async () => (await service.disk()).workspaces.map((w) => [w.dir, w.live]);
+			const live = async () => (await service.disk()).workspaces.map((w) => [w.dir, w.bytes, w.live]);
 
-			expect(await live()).toEqual([[dir, true]]);
+			expect(await live()).toEqual([[dir, 4, true]]);
 			expect(await service.remove("scratch", dir)).toEqual({ removed: false, reason: "live" });
 			expect(readFileSync(join(dir, "plan.md"), "utf8")).toBe("mine");
 
 			status = "completed";
-			expect(await live()).toEqual([[dir, false]]);
+			expect(await live()).toEqual([[dir, 4, false]]);
 			expect(await service.remove("scratch", dir)).toEqual({ removed: true, reason: "removed-by-user" });
 			expect(existsSync(dir)).toBe(false);
 		} finally {
