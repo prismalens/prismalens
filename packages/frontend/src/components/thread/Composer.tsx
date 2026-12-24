@@ -78,9 +78,11 @@ import { isMenuKey } from "@/components/kit/Menu";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import {
+	dropStandInText,
 	STAND_IN_FIELD,
+	standInEntered,
 	standInHadFocus,
-	takeStandInText,
+	standInText,
 } from "@/components/thread/ComposerStandIn";
 import { Button } from "@/components/ui/button";
 import { useToastClearance } from "@/components/ui/toast-clearance";
@@ -664,9 +666,17 @@ export function Composer({
 	useEffect(() => {
 		if (threadId) dropHeld(threadId);
 	}, [threadId]);
-	const [doc, showDoc] = useState<ComposerDoc>(() =>
-		startDoc(opened, keptText || takeStandInText() || undefined),
-	);
+	const [start] = useState(() => {
+		const typed = keptText ? "" : standInText();
+		const doc = startDoc(opened, keptText || typed || undefined);
+		// Enter in the page's stand-in sends only what was on screen there: not a quote or kept text.
+		const entered = !!typed && standInEntered() && sameDoc(doc, textDoc(typed));
+		return { doc, typed, entered };
+	});
+	useLayoutEffect(() => {
+		if (start.typed) dropStandInText();
+	}, [start]);
+	const [doc, showDoc] = useState<ComposerDoc>(start.doc);
 	const seeded = useRef(opened);
 	// What the box holds this instant. The render's `doc` can trail it by a keystroke, and a restore
 	// that read that one would wipe the letters, so every change to the box goes through `setDoc`.
@@ -753,13 +763,18 @@ export function Composer({
 		!blocked &&
 		!holdSend &&
 		(hasText || hasChips || !!command || !!emptySend);
-	const canSend = sendable && sendNeeds !== "loading";
-	// The Enter that waits for `sendNeeds`: only for this box as it was, so an edit drops it.
+	// The Enter that waits for the page: only for this box as it was, so an edit drops it.
 	const [queued, setQueued] = useState<{
 		scope: ComposerScope | null;
 		draftId: string;
 		now: boolean;
-	} | null>(null);
+		/** Pressed before this box existed, so the saved draft was not on screen yet either. */
+		beforeDraft?: boolean;
+	} | null>(() =>
+		start.entered && scope
+			? { scope, draftId, now: false, beforeDraft: true }
+			: null,
+	);
 	const queuedHolds = queued?.scope === scope && queued.draftId === draftId;
 	const { harness } = choice;
 	const rating = live || agentless || noRun ? null : ratingNotice(harness);
@@ -1051,6 +1066,11 @@ export function Composer({
 			]);
 		},
 	});
+
+	const waits =
+		sendNeeds === "loading" ||
+		(queuedHolds && !!queued?.beforeDraft && !draft.loaded);
+	const canSend = sendable && !waits;
 
 	// A box that began as the stand-in took focus there; the late editor takes it only from the
 	// stand-in, never back from wherever the user has since moved (#1101 category 12).
@@ -1487,8 +1507,13 @@ export function Composer({
 	const accepted = useRef<string | null>(null);
 	const submit = async (now: boolean, acceptRating = false) => {
 		if (rating?.broken && !acceptRating) return;
-		if (sendable && sendNeeds === "loading")
-			return setQueued({ scope, draftId, now });
+		if (sendable && waits)
+			return setQueued({
+				...(queuedHolds ? queued : null),
+				scope,
+				draftId,
+				now,
+			});
 		if (!canSend) return;
 		accepted.current = rating?.broken ? rating.text : null;
 		const sentDocNow = docNow.current;
@@ -1604,7 +1629,7 @@ export function Composer({
 	};
 
 	useEffect(() => {
-		if (!queued || (queuedHolds && sendNeeds === "loading")) return;
+		if (!queued || (queuedHolds && waits)) return;
 		setQueued(null);
 		if (queuedHolds && !sendNeeds) void submit(queued.now);
 	});

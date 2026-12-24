@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
 	PromptInput,
 	PromptInputBody,
@@ -17,13 +17,20 @@ export const STAND_IN_FIELD =
 
 let typed = "";
 let focused = false;
+/** The address Enter was pressed on: the message goes only from the page it was typed on. */
+let entered: string | null = null;
 
-/** What was typed into the stand-in, once: the composer that replaces it starts from it. */
-export function takeStandInText(): string {
-	const text = typed;
+/**
+ * What was typed into the stand-in: the composer that replaces it starts from it, and drops it
+ * once mounted. A render React throws away only reads it, so the next one still finds it.
+ */
+export const standInText = () => typed;
+export const dropStandInText = () => {
 	typed = "";
-	return text;
-}
+};
+
+/** Enter was pressed in the stand-in on this page, and its text has not changed since. */
+export const standInEntered = () => entered === window.location.href;
 
 /** The stand-in had focus when the composer replaced it, so the composer takes it. */
 export const standInHadFocus = () => focused;
@@ -41,6 +48,18 @@ export function ComposerStandIn({
 	chipRow?: boolean;
 }) {
 	const [text, setText] = useState(typed);
+	const [sending, setSending] = useState(false);
+	const enter = (on: boolean) => {
+		entered = on ? window.location.href : null;
+		setSending(on);
+	};
+	// The composer reads the Enter as it renders, before this runs; no later page may.
+	useLayoutEffect(
+		() => () => {
+			entered = null;
+		},
+		[],
+	);
 	const field = useRef<HTMLTextAreaElement>(null);
 	// Letters typed before this box existed land here once, and the box takes focus to go on.
 	useEffect(
@@ -48,6 +67,7 @@ export function ComposerStandIn({
 			takeComposeText((more) => {
 				typed += more;
 				setText(typed);
+				enter(false);
 				field.current?.focus();
 			}),
 		[],
@@ -71,6 +91,18 @@ export function ComposerStandIn({
 								onChange={(e) => {
 									typed = e.target.value;
 									setText(typed);
+									enter(false);
+								}}
+								onKeyDown={(e) => {
+									if (
+										e.key !== "Enter" ||
+										e.shiftKey ||
+										e.nativeEvent.isComposing
+									)
+										return;
+									e.preventDefault();
+									if (!text.trim()) return;
+									enter(true);
 								}}
 								onFocus={() => {
 									focused = true;
@@ -86,7 +118,10 @@ export function ComposerStandIn({
 					<PromptInputFooter className="-ml-1.5">
 						<PromptInputTools className="min-w-0 flex-1" />
 						<div className="ml-auto flex shrink-0 items-center gap-0.5">
-							<PromptInputSubmit disabled />
+							<PromptInputSubmit
+								disabled
+								status={sending ? "submitted" : undefined}
+							/>
 						</div>
 					</PromptInputFooter>
 				</PromptInput>

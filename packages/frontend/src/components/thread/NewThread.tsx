@@ -490,9 +490,13 @@ export function NewThread({
 		<Composer
 			state="ready"
 			holdSend={!!harness?.replacementNotice}
-			// Until the workspace shows, a send could land somewhere the person never saw.
+			// Until the agent, its model and the workspace show, a send could use one the person never saw.
 			sendNeeds={
-				reserveWorkspace ? "loading" : runBaseFailed ? "failed" : undefined
+				reserveWorkspace || choice.isLoading
+					? "loading"
+					: runBaseFailed || choice.unread
+						? "failed"
+						: undefined
 			}
 			usageRing
 			lean={lean}
