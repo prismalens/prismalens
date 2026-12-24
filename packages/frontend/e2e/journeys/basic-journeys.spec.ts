@@ -292,7 +292,6 @@ async function openAndAssertPr(
 	await expect(
 		page.getByRole("link", { name: "Open on the host" }),
 	).toHaveAttribute("href", canonicalUrl);
-	await page.getByTestId("pr-view-back").click();
 }
 
 function staleRemoteError(kind: "merge request" | "pull request") {
