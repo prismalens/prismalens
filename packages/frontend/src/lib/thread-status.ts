@@ -299,6 +299,15 @@ export type SettleFields = Pick<ThreadRow, "status" | "settledAt"> &
 export const rowSettled = (t: Pick<SettleFields, "section" | "settledAt">) =>
 	t.section ? t.section === "settled" : !!t.settledAt;
 
+/** The state a thread shows everywhere: one at rest in Settled reads Settled, as its header does. */
+export const shownStatus = (
+	t: Pick<SettleFields, "section" | "settledAt">,
+	status: ThreadStatus,
+): ThreadStatus | "settled" =>
+	rowSettled(t) && (status === "done" || status === "stopped")
+		? "settled"
+		: status;
+
 /** A row offers Settle when it is idle, not settled and not waiting on the reader's answer. */
 export function rowSettleable(t: SettleFields): boolean {
 	const asks =

@@ -87,7 +87,7 @@ import {
 	useRightPanelControl,
 } from "@/components/shell/LayoutToggles";
 import { RightPanel, useRightPanelWidth } from "@/components/shell/PanelShell";
-import { StatusLabel } from "@/components/shell/ThreadTree";
+import { StatusLabel } from "@/components/shell/ThreadStatus";
 import type {
 	PageState,
 	ThreadPageControls,
@@ -1506,7 +1506,11 @@ export function ThreadPage({ id }: { id: string }) {
 			/>
 		);
 
-	const ready = !run.isLoading && !run.error && !!inv;
+	const answered = (run.error as { status?: number } | null)?.status;
+	const gone = answered === 404;
+	// A device the server turned away keeps nothing it read before.
+	const shut = gone || answered === 401 || answered === 403;
+	const ready = !run.isLoading && !shut && !!inv;
 	useRightPanelControl({
 		open: panelOpen,
 		toggle: toggleDetails,
@@ -1900,15 +1904,14 @@ export function ThreadPage({ id }: { id: string }) {
 				</div>
 			</div>
 		);
-	if (run.error || !inv) {
+	// A re-read that can't reach the server leaves the conversation as it was; the connection line says why.
+	if (shut || !inv) {
 		const home = (
 			<Button variant="text" size="sm" asChild>
 				<Link to="/">Back home</Link>
 			</Button>
 		);
-		const gone =
-			!run.error || (run.error as { status?: number }).status === 404;
-		return gone ? (
+		return gone || !run.error ? (
 			<NotFound text="No thread here." back={home} />
 		) : (
 			<Problem
