@@ -11,6 +11,7 @@ import type {
 	ThreadSession,
 	ThreadState,
 } from "@prismalens/contracts";
+import { useNavigate } from "@tanstack/react-router";
 import {
 	Bot,
 	CalendarClock,
@@ -22,6 +23,7 @@ import {
 	GitPullRequest,
 	Layers,
 	ListChecks,
+	ListFilter,
 	Monitor,
 	ShieldOff,
 	Split,
@@ -270,7 +272,12 @@ export function DetailsBox(p: DetailsBoxProps) {
 			<PlanRow key="plan" plan={context.plan} />
 		),
 		shows("started") && !!l?.started.length && (
-			<StartedRowGroup key="started" links={l} agent={p.agent ?? null} />
+			<StartedRowGroup
+				key="started"
+				threadId={p.threadId}
+				links={l}
+				agent={p.agent ?? null}
+			/>
 		),
 		(held.sandbox || held.tools) && <Warnings key="warnings" box={p} />,
 	].filter(Boolean);
@@ -441,13 +448,16 @@ function PlanRow({ plan }: { plan: NonNullable<ThreadContext["plan"]> }) {
 
 /** Threads started from this one: one line, its links behind it. */
 function StartedRowGroup({
+	threadId,
 	links,
 	agent,
 }: {
+	threadId: string;
 	links: ThreadLinks;
 	agent: string | null;
 }) {
 	const [open, setOpen] = useState(false);
+	const navigate = useNavigate();
 	const count = (state: string) =>
 		links.started.filter((s) => s.state === state).length;
 	const failed = count("failed");
@@ -468,6 +478,17 @@ function StartedRowGroup({
 			onOpen={() => setOpen((o) => !o)}
 		>
 			<DetailsStarted started={links.started} harness={agent} />
+			<BoxRow
+				id="started-filter"
+				icon={ListFilter}
+				label="Show only these in the list"
+				onOpen={() =>
+					void navigate({
+						to: ".",
+						search: (s: Record<string, unknown>) => ({ ...s, by: threadId }),
+					} as never)
+				}
+			/>
 		</BoxRow>
 	);
 }
