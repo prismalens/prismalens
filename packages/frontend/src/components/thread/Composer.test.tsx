@@ -21,6 +21,7 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { ratingNotice } from "@/lib/agent-rating";
 import type { SendEnvelope } from "@/lib/composer-send";
 import { Composer, type ComposerProps } from "./Composer";
 import { QUEUE_HINT, STEER_HINT } from "./composer/chips";
@@ -293,6 +294,38 @@ describe("the one composer (#1020)", () => {
 		);
 		expect(q("composer-refusal")?.textContent).toContain("Run #2 is working");
 		expect(getText(again)).toBe("again");
+	});
+
+	it("a refused message keeps its words and files under the reason, and Send again sends them", async () => {
+		const why =
+			"PrismaLens can't tell whether Claude from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. Send again to go ahead.";
+		const onSend = vi
+			.fn(async (_env: SendEnvelope, _now: boolean): Promise<"sent"> => "sent")
+			.mockRejectedValueOnce(new Error(why));
+		await render({
+			onSend,
+			initialFiles: [new File(["a"], "sent.log", { type: "text/plain" })],
+		});
+		const box = await type("carry on");
+		const files = () =>
+			Array.from(
+				container.querySelectorAll('[data-testid="composer-file"]'),
+			).map((f) => f.textContent);
+		const kept = getText(box);
+		await act(async () => (q("composer-send") as HTMLButtonElement).click());
+		expect(q("composer-refusal")?.textContent).toBe(why);
+		expect(getText(box)).toBe(kept);
+		expect(files()).toEqual([expect.stringContaining("sent.log")]);
+
+		await act(async () => (q("composer-send") as HTMLButtonElement).click());
+		expect(onSend).toHaveBeenCalledTimes(2);
+		const first = onSend.mock.calls[0]?.[0];
+		expect(first?.text.trim()).toBe("carry on");
+		expect(first?.attachments.map((a) => a.name)).toEqual(["sent.log"]);
+		expect(onSend.mock.calls[1]).toEqual(onSend.mock.calls[0]);
+		expect(q("composer-refusal")).toBeNull();
+		expect(getText(box).trim()).toBe("");
+		expect(files()).toEqual([]);
 	});
 
 	it("withholds the box with the reason when nothing can be sent", async () => {
@@ -1440,6 +1473,55 @@ describe("an agent's rating at send time", () => {
 		await type("again");
 		await enter(box);
 		expect(onSend).toHaveBeenCalledTimes(1);
+	});
+
+	const fixedAgent = {
+		...rated("broken"),
+		readiness: {
+			rating: {
+				rating: "broken",
+				fixed: true,
+				component: "opencode",
+				version: "2.6.6",
+				note: "it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode",
+			},
+		},
+	} as unknown as HarnessStatus;
+
+	it("a fixed broken rating states why, offers no Run anyway and keeps Send disabled", async () => {
+		const onSend = vi.fn(() => "sent" as const);
+		await render({
+			onSend,
+			choice: {
+				harness: fixedAgent,
+				model: "sonnet",
+				effort: null,
+				accessLevel: "auto-edits",
+			},
+		});
+		const box = await type("fix it");
+		expect(document.body.textContent).toContain(
+			"OpenCode 2.6.6 doesn't work with PrismaLens: it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode.",
+		);
+		expect(runAnyway()).toBeUndefined();
+		expect((q("composer-send") as HTMLButtonElement).disabled).toBe(true);
+		await enter(box);
+		await act(async () => (q("composer-send") as HTMLButtonElement).click());
+		expect(onSend).not.toHaveBeenCalled();
+		expect(getText(box)).toBe("fix it");
+	});
+
+	it("ratingNotice says whether a broken rating is fixed", () => {
+		expect(ratingNotice(fixedAgent)).toStrictEqual({
+			broken: true,
+			fixed: true,
+			text: "OpenCode 2.6.6 doesn't work with PrismaLens: it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode.",
+		});
+		expect(ratingNotice(rated("broken"))).toStrictEqual({
+			broken: true,
+			fixed: false,
+			text: "OpenCode 2.5.1 doesn't work with PrismaLens: cancel never returns.",
+		});
 	});
 
 	it("a graceful agent states its limits and sends normally without acceptRating", async () => {

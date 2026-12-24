@@ -106,8 +106,12 @@ const lastReply = (events: CanonicalEvent[]): string | undefined =>
 /** Turn 1 and the recall turn are each one operator message, however the session reopened. */
 function expectOneMessageEach(events: CanonicalEvent[]): void {
 	expect(operatorTexts(events).filter((t) => t.includes(MARK))).toHaveLength(1);
-	expect(operatorTexts(events).filter((t) => t.includes("PL-RECALL"))).toHaveLength(1);
+	expect(recalls(events).filter((delivered) => delivered)).toHaveLength(1);
 }
+
+/** Whether each stored recall message reached its agent. */
+const recalls = (events: CanonicalEvent[]): boolean[] =>
+	events.flatMap((e) => (e.kind === "operator_message" && e.text.includes("PL-RECALL") ? [e.delivered] : []));
 
 const native = [
 	{ path: "resume", cap: "resume", method: "session/resume", how: "resume" },
@@ -192,7 +196,8 @@ describe("Each reopen path carries turn 1 into the next turn (#1334 L3-02)", () 
 				STEP_MS,
 			);
 			const turnId = (cutThread.cut as { turnId: string }).turnId;
-			expect(operatorTexts(await eventsOf(id)).filter((t) => t.includes("PL-RECALL"))).toHaveLength(0);
+			// Kept while the turn waits for Resume, and not said to have reached the agent.
+			expect(recalls(await eventsOf(id))).toEqual([false]);
 
 			setFakeOpenError(null, pl.fakeState);
 			await pl.api(`${threadPath(id)}/resume`, { method: "POST", body: { turnId } });

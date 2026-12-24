@@ -25,6 +25,7 @@ export const grok = {
 	modeMechanism: "none",
 	modelVia: "acp",
 	configDir: { envKey: "GROK_HOME", shownDefault: "~/.grok" },
+	loginEnvKeys: ["GROK_HOME"],
 	facts: probed({
 		loadSession: true,
 		images: true,

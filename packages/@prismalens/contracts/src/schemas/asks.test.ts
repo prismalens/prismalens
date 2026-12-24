@@ -259,3 +259,25 @@ describe("parseEventRows (#1024)", () => {
 		expect(parseEventRows(rows).map((e) => e.kind)).toEqual(["message_withdrawn"]);
 	});
 });
+
+describe("an ask with a long title", () => {
+	const title = `kubectl -n prod get pods -o json | ${"x".repeat(493)}`;
+
+	it("a permission_ask over 500 characters projects to an ask PendingAskSchema accepts with the exact same title", () => {
+		const [ask] = pendingAsks(THREAD, [
+			{ ...base, seq: 1, kind: "permission_ask", askId: LEGACY, title, detail: null, toolKind: "execute" },
+		] as CanonicalEvent[]);
+		expect(title).toHaveLength(528);
+		expect(PendingAskSchema.parse(ask).title).toBe(title);
+	});
+
+	it("an ask_opened event with a title over 500 characters parses through CanonicalEventSchema with it kept", () => {
+		const event = CanonicalEventSchema.parse({
+			...base,
+			seq: 1,
+			kind: "ask_opened",
+			ask: { ...question, title },
+		});
+		expect(event).toMatchObject({ kind: "ask_opened", ask: { title } });
+	});
+});

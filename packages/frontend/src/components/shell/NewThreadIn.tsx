@@ -4,7 +4,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { KitPopover } from "@/components/kit/Popover";
-import { Loading } from "@/components/shared/State";
+import { Loading, Problem } from "@/components/shared/State";
 import { useAllRepositories } from "@/lib/api/hooks/use-repositories-orpc";
 import { lazyPart, useAfterFirstContent } from "@/lib/lazy";
 
@@ -12,9 +12,14 @@ const LABEL = "New thread in";
 
 /** Its list is the picker's code, which the first paint leaves out (entry-budget.json). */
 const Projects = lazyPart(
-	() => import("./NewThreadInList").then((m) => m.NewThreadInList),
+	() => import("./NewThreadInList").then((m) => m.loadNewThreadInList()),
 	<Loading rows={3} />,
-	{ now: true },
+	{
+		now: true,
+		failed: (retry) => (
+			<Problem text="The list did not load." onRetry={retry} />
+		),
+	},
 );
 
 /** New thread asks where first: the open thread's project is on top, so Enter takes it. */

@@ -21,7 +21,7 @@ describe("agent-compat rate()", () => {
 				opencode: {
 					ranges: [
 						{
-							range: ">=2.5.0 <2.6.0",
+							range: ">=1.20.0 <1.21.0",
 							rating: "broken" as const,
 							note: "cancels runs",
 							by: "nightly",
@@ -31,7 +31,7 @@ describe("agent-compat rate()", () => {
 				},
 			},
 		};
-		expect(rate(compat, "opencode", "2.6.0", "linux")).toEqual({
+		expect(rate(compat, "opencode", "1.21.0", "linux")).toEqual({
 			rating: "supported",
 		});
 	});
@@ -43,7 +43,7 @@ describe("agent-compat rate()", () => {
 				opencode: {
 					ranges: [
 						{
-							range: ">=2.5.0 <2.6.0",
+							range: ">=1.20.0 <1.21.0",
 							rating: "broken" as const,
 							note: "cancels runs",
 							by: "nightly",
@@ -53,7 +53,7 @@ describe("agent-compat rate()", () => {
 				},
 			},
 		};
-		expect(rate(compat, "opencode", "2.5.1", "linux")).toEqual({
+		expect(rate(compat, "opencode", "1.20.1", "linux")).toEqual({
 			rating: "broken",
 			note: "cancels runs",
 		});
@@ -151,7 +151,7 @@ describe("agent-compat rate()", () => {
 				opencode: {
 					ranges: [
 						{
-							range: ">=2.5.0",
+							range: ">=1.20.0",
 							rating: "supported" as const,
 							note: "marked supported by range",
 							by: "nightly",
@@ -159,13 +159,13 @@ describe("agent-compat rate()", () => {
 					],
 					withdrawn: [
 						{
-							version: "2.5.1",
+							version: "1.20.1",
 							reason: "corrupts session state",
 							use: "1.19.6",
 							by: "sumit",
 						},
 						{
-							version: "2.5.2",
+							version: "1.20.2",
 							reason: "hangs on exit",
 							by: "nightly",
 						},
@@ -173,12 +173,12 @@ describe("agent-compat rate()", () => {
 				},
 			},
 		};
-		expect(rate(compat, "opencode", "2.5.1", "linux")).toEqual({
+		expect(rate(compat, "opencode", "1.20.1", "linux")).toEqual({
 			rating: "broken",
 			note: "corrupts session state",
 			use: "1.19.6",
 		});
-		expect(rate(compat, "opencode", "2.5.2", "win32")).toEqual({
+		expect(rate(compat, "opencode", "1.20.2", "win32")).toEqual({
 			rating: "broken",
 			note: "hangs on exit",
 		});
@@ -216,8 +216,8 @@ describe("agent-compat Cursor zero-padded dates", () => {
 	});
 
 	it("keeps a broken range effective on a semver prerelease", () => {
-		const compat = { schema: 1 as const, components: { opencode: cursor(">=2.5.0 <2.6.0").components.cursor } };
-		expect(rate(compat, "opencode", "2.5.1-beta.1", "linux")).toEqual({
+		const compat = { schema: 1 as const, components: { opencode: cursor(">=1.20.0 <1.21.0").components.cursor } };
+		expect(rate(compat, "opencode", "1.20.1-beta.1", "linux")).toEqual({
 			rating: "broken", note: "bad build",
 		});
 	});
@@ -329,6 +329,72 @@ describe("agent-compat Cursor zero-padded dates", () => {
 		};
 		expect(rate(compat, "codex", "0.180.00", "linux")).toEqual({
 			rating: "supported",
+		});
+	});
+});
+
+describe("agent-compat OpenCode 2.x, which cannot hold the permission level", () => {
+	const fixed = {
+		rating: "broken" as const,
+		fixed: true,
+		note: "it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode",
+	};
+	const says = (rating: "supported" | "graceful" | "broken") => ({
+		schema: 1 as const,
+		components: {
+			opencode: {
+				ranges: [{ range: ">=1.0.0", rating, note: "from the manifest", by: "nightly" }],
+				withdrawn: [],
+			},
+		},
+	});
+
+	it.each(["2.0.0-0", "2.0.0-beta.1", "2.0.0", "2.6.6", "3.0.0"])(
+		"rates %s broken and fixed with an empty manifest",
+		(version) => {
+			expect(rate(EMPTY_COMPAT, "opencode", version, "linux")).toStrictEqual(fixed);
+		},
+	);
+
+	it.each(["supported", "graceful", "broken"] as const)(
+		"keeps 2.6.6 broken and fixed when the manifest says %s",
+		(rating) => {
+			expect(rate(says(rating), "opencode", "2.6.6", "win32")).toStrictEqual(fixed);
+		},
+	);
+
+	it("keeps 2.6.6 fixed when the manifest withdraws it", () => {
+		const compat = {
+			schema: 1 as const,
+			components: {
+				opencode: {
+					ranges: [],
+					withdrawn: [{ version: "2.6.6", reason: "hangs", use: "1.19.6", by: "sumit" }],
+				},
+			},
+		};
+		expect(rate(compat, "opencode", "2.6.6", "linux")).toStrictEqual(fixed);
+	});
+
+	it("leaves 1.x to the manifest, with no fixed key", () => {
+		expect(rate(EMPTY_COMPAT, "opencode", "1.19.6", "linux")).toStrictEqual({ rating: "supported" });
+		expect(rate(says("broken"), "opencode", "1.20.1", "linux")).toStrictEqual({
+			rating: "broken",
+			note: "from the manifest",
+		});
+	});
+
+	it("carries fixed through ratePair beside the component and version", () => {
+		expect(ratePair(EMPTY_COMPAT, { opencode: "2.6.6" }, "linux")).toStrictEqual({
+			...fixed,
+			component: "opencode",
+			version: "2.6.6",
+		});
+		expect(ratePair(says("broken"), { opencode: "1.20.1" }, "linux")).toStrictEqual({
+			rating: "broken",
+			note: "from the manifest",
+			component: "opencode",
+			version: "1.20.1",
 		});
 	});
 });
