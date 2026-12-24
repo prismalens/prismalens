@@ -136,6 +136,33 @@ export function serviceOwnsWorkspace(
 	);
 }
 
+const LAUNCHD_LOAD_MS = 30_000;
+
+/**
+ * Loads the agent after a `launchctl bootout`, which returns while launchd is still closing the
+ * job; until that ends, loading it again fails. False when launchd still refuses after 30 s.
+ */
+export async function loadLaunchdAgent(
+	uid: number,
+	unitPath: string,
+	deps: {
+		/** True when the command exits 0. */
+		run(argv: string[]): boolean;
+		sleep(ms: number): Promise<void>;
+		now(): number;
+	},
+): Promise<boolean> {
+	const until = deps.now() + LAUNCHD_LOAD_MS;
+	const domain = `gui/${uid}`;
+	const print = ["launchctl", "print", `${domain}/${LAUNCHD_LABEL}`];
+	while (deps.run(print) && deps.now() < until) await deps.sleep(500);
+	while (!deps.run(["launchctl", "bootstrap", domain, unitPath])) {
+		if (deps.now() >= until) return false;
+		await deps.sleep(1_000);
+	}
+	return true;
+}
+
 function unescapeXml(value: string): string {
 	return value
 		.replaceAll("&lt;", "<")

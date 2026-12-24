@@ -107,7 +107,7 @@ export interface ActionDef<Id extends ActionId = ActionId> {
 	target?: (ctx: ActionCtx<Id>) => string;
 	/** `single` (default): a second activation on a pending target sends nothing. */
 	concurrency?: Concurrency;
-	/** Steps whose results a retry keeps, e.g. `[{ id: "create", keep: "serviceId" }, { id: "link" }]`. */
+	/** Steps whose results a retry keeps, e.g. `[{ id: "create", keep: "repositoryId" }, { id: "link" }]`. */
 	steps?: readonly { id: string; keep?: string }[];
 	/** Reads a success refreshes before the run counts as settled, so pending covers them. */
 	refreshes?: (ctx: ActionCtx<Id>) => readonly QueryKey[];

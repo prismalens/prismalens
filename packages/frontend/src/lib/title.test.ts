@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { readableTitle } from "./title";
 
 describe("readableTitle", () => {
-	it("splits an alert name into words", () => {
+	it("splits a CamelCase name into words", () => {
 		expect(readableTitle("CheckoutLatencyHigh")).toBe("Checkout latency high");
 	});
 	it("keeps acronyms whole", () => {

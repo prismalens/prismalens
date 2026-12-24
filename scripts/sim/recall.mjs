@@ -217,7 +217,7 @@ async function make(/** @type {string[]} */ argv) {
 	const key = [];
 	try {
 		await page.goto(`${state.url}/pair#${token}`);
-		await page.waitForURL(/\/(new|incidents|threads|welcome)/, {
+		await page.waitForURL(/\/(new|threads|welcome)/, {
 			timeout: 60_000,
 		});
 		// Past first run's one-time screen (#1239); host-only, so sent from the page with its Origin.

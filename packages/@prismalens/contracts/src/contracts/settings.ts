@@ -233,7 +233,7 @@ export const settingsContract = {
 
 	danger: {
 		/**
-		 * Reset all data (alerts, incidents, investigations)
+		 * Reset all data (threads and their runs)
 		 * POST /settings/danger/reset-data
 		 */
 		resetData: oc
