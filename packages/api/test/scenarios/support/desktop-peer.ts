@@ -88,11 +88,11 @@ export class DesktopPeer {
 		});
 	}
 
-	/** The person's browser's cookies. */
-	async cookies(): Promise<string[]> {
-		return ((await this.engine?.context.cookies()) ?? []).map(
-			(c) => `${c.name}=${c.value}`,
-		);
+	/** How many cookies the person's browser holds: the fixture site's, and all others. Counts only. */
+	async cookieCounts(): Promise<{ site: number; others: number }> {
+		const cookies = (await this.engine?.context.cookies()) ?? [];
+		const site = cookies.filter((c) => c.domain === "127.0.0.1").length;
+		return { site, others: cookies.length - site };
 	}
 
 	// The DesktopChannel seam -------------------------------------------------

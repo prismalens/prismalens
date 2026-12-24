@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { rmSync } from "@prismalens/config/held-files";
 import type { BrowserContext } from "playwright-core";
 
 /** A tab's CSS-pixel size until a pane reports its own; the page then takes the pane's size. */
@@ -25,6 +27,47 @@ export interface LaunchFailure {
 export const LAUNCH_MS = 20_000;
 
 /**
+ * Edge on Windows signs a new profile in to the OS account unless `msImplicitSignin` is off.
+ * Chromium reads only the last such switch, so this one also repeats Playwright's `msForceBrowserSignIn`.
+ */
+const DISABLED_FEATURES = [
+	"PasswordManagerOnboarding",
+	"AutofillServerCommunication",
+	"msImplicitSignin",
+	"msForceBrowserSignIn",
+].join(",");
+
+/** In a profile whose browser never signed itself in: an account there is the person's own doing. */
+const STARTS_SIGNED_OUT = ".starts-signed-out";
+
+function holdsAccount(profileDir: string): boolean {
+	const read = (...path: string[]) => {
+		try {
+			return JSON.parse(readFileSync(join(profileDir, ...path), "utf8"));
+		} catch {
+			return null;
+		}
+	};
+	const profiles = read("Local State")?.profile?.info_cache ?? {};
+	return (
+		read("Default", "Preferences")?.account_info?.length > 0 ||
+		Object.values<{ user_name?: string } | null>(profiles).some(
+			(p) => !!p?.user_name,
+		)
+	);
+}
+
+/** The switch signs nobody out, so a profile a browser signed in by itself is removed, once. */
+function prepareProfile(profileDir: string): void {
+	const mark = join(profileDir, STARTS_SIGNED_OUT);
+	if (existsSync(mark)) return;
+	if (holdsAccount(profileDir))
+		rmSync(profileDir, { recursive: true, force: true });
+	mkdirSync(profileDir, { recursive: true, mode: 0o700 });
+	writeFileSync(mark, "");
+}
+
+/**
  * Starts the host browser on the persistent profile (#1061): Playwright's own Chromium if
  * installed, else Chrome, else Edge. Nothing is downloaded; null when none starts, with each
  * try's reason pushed to `failures`.
@@ -41,7 +84,12 @@ export async function launchEngine(
 		failures.push(launchFailure("playwright-core", e));
 		return null;
 	}
-	mkdirSync(profileDir, { recursive: true, mode: 0o700 });
+	try {
+		prepareProfile(profileDir);
+	} catch (e) {
+		failures.push(launchFailure("browser profile", e));
+		return null;
+	}
 	const own = (() => {
 		try {
 			const path = pw.chromium.executablePath();
@@ -63,9 +111,7 @@ export async function launchEngine(
 				viewport: VIEWPORT,
 				acceptDownloads: false,
 				permissions: [],
-				args: [
-					"--disable-features=PasswordManagerOnboarding,AutofillServerCommunication",
-				],
+				args: [`--disable-features=${DISABLED_FEATURES}`],
 				timeout,
 				env: engineEnv(process.env, tmpdir(), process.platform),
 			});
