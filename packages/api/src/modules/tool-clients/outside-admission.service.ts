@@ -20,7 +20,7 @@ import { date, now, sleep } from "../../core/clock.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
-	AppGone,
+	APP_GONE,
 	DispatchService,
 	type FollowUpBefore,
 	FollowUpRefused,
@@ -37,6 +37,7 @@ import type {
 	SendArgs,
 	StartArgs,
 } from "../thread-tools/caller.js";
+import { LISTED } from "../thread-tools/thread-facts.service.js";
 import { LIVE_SUB_STATES } from "../threads/pr-subscriptions/ends.js";
 import { isSettled } from "../threads/settled.js";
 import { ThreadsService } from "../threads/threads.service.js";
@@ -51,6 +52,7 @@ export const RUNNING_MAX = 4;
 const REQUEST_DAYS = 30;
 const STOP_MS = 10_000;
 const STOP_LOOK_MS = 200;
+const MAY_NOT = "The app that asked for this may no longer do it.";
 
 type StopResult = z.infer<typeof StopResultSchema>;
 
@@ -86,7 +88,7 @@ export class OutsideAdmission {
 		private readonly harness: HarnessService,
 		private readonly investigations: InvestigationsService,
 	) {
-		this.dispatch.appStillIn = stillIn;
+		this.dispatch.appRefusal = turnRefusal;
 		this.dispatch.takeBackQueued = () => this.cancelQueued();
 	}
 
@@ -269,8 +271,9 @@ export class OutsideAdmission {
 	}
 
 	/**
-	 * Cancels what a disconnected app queued and no agent has taken. Read from the stored state, so
-	 * it is also right at a start after a stop between the two. A person's own Resume stands.
+	 * Cancels what an app queued, no agent has taken, and its sign-in or limits no longer allow.
+	 * Read from the stored state, so it is also right at a start after a stop between the two. A
+	 * person's own Resume stands.
 	 */
 	async cancelQueued(): Promise<void> {
 		const jobs = await this.prisma.job.findMany({
@@ -281,18 +284,22 @@ export class OutsideAdmission {
 			const data = jobOf(payload);
 			const clientId = data && appOf(data);
 			if (!clientId || data.resume?.restart?.by === "operator") continue;
-			if (await this.prisma.$transaction((tx) => stillIn(tx, clientId, id)))
-				continue;
-			// A continuation of a turn the agent had taken: what that turn cleared stays cleared.
-			const own = !data.resume?.restart && !data.app;
-			// One that fails stays queued; the others still end.
-			await this.dispatch
-				.withdrawQueued(
+			// One that fails stays queued, and the dispatcher asks again before it runs; the others still end.
+			try {
+				const refused = await this.prisma.$transaction((tx) =>
+					turnRefusal(tx, clientId, id),
+				);
+				if (!refused) continue;
+				// A continuation of a turn the agent had taken: what that turn cleared stays cleared.
+				const own = !data.resume?.restart && !data.app;
+				await this.dispatch.withdrawQueued(
 					id,
-					new AppGone().message,
+					refused,
 					own ? (tx) => putBack(tx, clientId, id) : undefined,
-				)
-				.catch((e) => logger.error("Could not cancel a queued turn", e));
+				);
+			} catch (e) {
+				logger.error("Could not cancel a queued turn", e);
+			}
 		}
 	}
 
@@ -524,10 +531,10 @@ async function admitIn(
 	await record(tx, app.clientId, { what, by: "app", threadId }, now);
 }
 
-/** The thread's project and stored level; one that isn't there is refused as one out of reach is. */
+/** The thread's project and stored level; one no list shows is refused as one that isn't there. */
 async function targetOf(tx: Tx, threadId: string): Promise<ToolClientTarget> {
 	const row = await tx.investigation.findFirst({
-		where: { id: threadId },
+		where: { AND: [{ id: threadId }, LISTED] },
 		select: { repositoryId: true, accessLevel: true },
 	});
 	if (!row) throw new Stopped({ code: "not_found" });
@@ -537,16 +544,13 @@ async function targetOf(tx: Tx, threadId: string): Promise<ToolClientTarget> {
 	};
 }
 
-/** Whether the sign-in that set off this thread's turn still holds. */
-async function stillIn(
+/** Why the turn an app set off in this thread may not run now, or null: its sign-in and its limits as they are. */
+async function turnRefusal(
 	tx: Tx,
 	clientId: string,
 	threadId: string,
-): Promise<boolean> {
-	const client = await tx.toolClient.findUnique({
-		where: { id: clientId },
-		select: { offAt: true, signInId: true },
-	});
+): Promise<string | null> {
+	const client = await tx.toolClient.findUnique({ where: { id: clientId } });
 	const request = await tx.toolClientRequest.findFirst({
 		where: {
 			toolClientId: clientId,
@@ -556,7 +560,24 @@ async function stillIn(
 		orderBy: { createdAt: "desc" },
 		select: { signInId: true },
 	});
-	return !!client && !client.offAt && client.signInId === request?.signInId;
+	const thread = await tx.investigation.findUnique({
+		where: { id: threadId },
+		select: { repositoryId: true, accessLevel: true },
+	});
+	const job = await tx.job.findUnique({
+		where: { investigationId: threadId },
+		select: { payload: true },
+	});
+	if (!client || !request || !thread) return APP_GONE;
+	const stored = AccessLevelSchema.safeParse(thread.accessLevel).data ?? null;
+	const queued = job && jobOf(job.payload)?.accessLevel;
+	const target = {
+		projectId: thread.repositoryId,
+		level: queued ? higher(stored, queued) : stored,
+	};
+	const verdict = may(client, request.signInId, "send", target, date());
+	if (verdict.ok) return null;
+	return verdict.code === "off" ? APP_GONE : MAY_NOT;
 }
 
 /** What the cancelled message had cleared: the person's Resume of a cut turn, and a settling. */

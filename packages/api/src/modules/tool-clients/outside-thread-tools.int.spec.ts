@@ -158,6 +158,16 @@ describe("an app limited to one project", () => {
 		expect(await everything()).toEqual(before);
 	});
 
+	it("reads no use counted over every project in the catalog, where an app with all projects does", async () => {
+		const used = "Used in the last 7 days:";
+		const said = async (projects: string[] | null) => {
+			const { error, text } = await call(await newApp({ projects }), "pl_catalog", { agent: "claude-code" });
+			return [error, text.includes("- claude-code ("), text.includes(used)];
+		};
+		expect(await said(null)).toEqual([null, true, true]);
+		expect(await said([inside])).toEqual([null, true, false]);
+	});
+
 	it("loses a project at its next call when the person takes it away", async () => {
 		const app = await newApp({ projects: [inside, outside] });
 		const { seen, other } = await three(app);
@@ -180,6 +190,27 @@ describe("an app limited to one project", () => {
 		expect(linkedIn((await call(app, "pl_thread_list")).text)).toEqual([seen]);
 		expect((await call(app, "pl_catalog")).text).not.toContain(outside);
 		expect([await statusOf(seen), await statusOf(other)]).toEqual(["cancelled", "running"]);
+	});
+});
+
+describe("a thread no list shows", () => {
+	it("is not_found for a send by its whole id, leaving nothing: a side question, and one of a removed project", async () => {
+		const app = await newApp();
+		const side = await thread("Side words", { role: "side question" });
+		const removed = await thread("Removed words", { repositoryId: outside });
+		await prisma.repository.update({ where: { id: outside }, data: { removedAt: new Date() } });
+		try {
+			const before = await everything();
+			const answers = [
+				await call(app, "pl_thread_send", sendOf(side)),
+				await call(app, "pl_thread_send", sendOf(removed)),
+			];
+			expect(answers.map((a) => a.error)).toEqual(["not_found", "not_found"]);
+			expect(answers.filter((a) => a.text.includes("words"))).toEqual([]);
+			expect(await everything()).toEqual(before);
+		} finally {
+			await prisma.withRemoved.repository.update({ where: { id: outside }, data: { removedAt: null } });
+		}
 	});
 });
 

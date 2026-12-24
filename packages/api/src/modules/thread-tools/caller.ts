@@ -88,6 +88,8 @@ export interface ThreadCaller {
 	mine(): Promise<Prisma.InvestigationWhereInput>;
 	/** The projects it may know of. */
 	projects(): Promise<Prisma.RepositoryWhereInput>;
+	/** Only some projects: figures counted over all of them are left out. */
+	limited?(): Promise<boolean>;
 	/**
 	 * Null when it may do this now. Awaited right before a tool acts, for each thread it acts on,
 	 * and again before it gives a result.

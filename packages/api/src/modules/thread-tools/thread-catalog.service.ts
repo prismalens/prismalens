@@ -60,7 +60,7 @@ export class ThreadCatalog {
 				);
 			const lines = [
 				...agentLines(agent, limitOf(agent.id), agent.models.entries.length),
-				await this.used(agent.id),
+				...((await caller.limited?.()) ? [] : [await this.used(agent.id)]),
 			];
 			return (await caller.check("read", null)) ?? said(lines.join("\n"));
 		}

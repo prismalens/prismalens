@@ -21,6 +21,7 @@ import {
 	say,
 } from "../../../test/scenarios/support/outside-turns.js";
 import { eventually } from "../../../test/scenarios/support/scenario-app.js";
+import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { admission, queuedTurn, resolved } from "./__fixtures__/admission.js";
 import { prisma } from "./__fixtures__/outside-apps.js";
@@ -37,11 +38,13 @@ import {
 import {
 	type App,
 	call,
+	limit,
 	linkedIn,
 	newApp,
 	newId,
 	statusOf,
 } from "./__fixtures__/thread-calls.js";
+import type { ToolClientLimits } from "./tool-clients.service.js";
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -317,9 +320,9 @@ describe("a message queued for a thread at rest", () => {
 		await queue(app, own, "unread-second");
 		expect((await say(persons, "unread-third")).status).toBe(202);
 		const dispatch = resolved<DispatchService>(DispatchService);
-		const real = dispatch.appStillIn;
+		const real = dispatch.appRefusal;
 		const check = vi
-			.spyOn(dispatch, "appStillIn")
+			.spyOn(dispatch, "appRefusal")
 			.mockImplementation(async (tx, clientId, threadId) => {
 				if (threadId === stuck) throw new Error("the read failed");
 				return real(tx, clientId, threadId);
@@ -339,6 +342,61 @@ describe("a message queued for a thread at rest", () => {
 		await completed(stuck);
 		expect(promptsWith("unread-first")).toHaveLength(1);
 	});
+
+	it("still takes back the others when one can't be checked, and that one the next time", async () => {
+		const app = await newApp({}, "Swept");
+		const ids = [await personsThread("swept one"), await personsThread("swept two")];
+		await dispatching(false);
+		for (const id of ids) await queue(app, id, "swept-words");
+		const cancel = vi.spyOn(admission(), "cancelQueued").mockResolvedValue(undefined);
+		expect((await disconnected(app, false)).status).toBe(200);
+		cancel.mockRestore();
+		const left = async () =>
+			(await Promise.all(ids.map(queuedTurn))).filter((turn) => turn !== null).length;
+		expect(await left()).toBe(2);
+		const read = vi
+			.spyOn(resolved<PrismaService>(PrismaService), "$transaction")
+			.mockRejectedValueOnce(new Error("the read failed"));
+		await admission().cancelQueued();
+		read.mockRestore();
+		expect(await left()).toBe(1);
+		await admission().cancelQueued();
+		expect(await left()).toBe(0);
+		expect(promptsWith("swept-words")).toEqual([]);
+	});
+
+	it.each([
+		{ tag: "look", what: "it may only look", limits: { scope: "view" } },
+		{ tag: "lower", what: "its level is below the thread's", limits: { level: "supervised" } },
+		{ tag: "elsewhere", what: "the thread is out of its projects", limits: { projects: [] } },
+	] satisfies { tag: string; what: string; limits: Partial<ToolClientLimits> }[])(
+		"never reaches the agent once the person changed the app's limits so that $what, and the thread says why",
+		async ({ tag, limits }) => {
+			const app = await newApp({}, tag);
+			const id = await personsThread(`${tag} resting`);
+			const before = await standing(id);
+			await dispatching(false);
+			await queue(app, id, `${tag}-words`);
+			await limit(app, limits);
+			await dispatching(true);
+			await pl.tick();
+			await eventually(
+				() => queuedTurn(id),
+				(turn) => turn === null,
+				"the message to be taken back",
+			);
+			expect(await standing(id)).toEqual(before);
+			expect(promptsWith(`${tag}-words`)).toEqual([]);
+			expect(
+				await prisma.investigationEvent.count({
+					where: {
+						investigationId: id,
+						event: { contains: "The app that asked for this may no longer do it." },
+					},
+				}),
+			).toBe(1);
+		},
+	);
 
 	it("leaves the person's own Resume of the app's cut turn queued through Disconnect, and it runs", async () => {
 		const app = await newApp({}, "Resumed");

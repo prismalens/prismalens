@@ -86,6 +86,7 @@ export class OutsideCallers {
 				const ids = await this.projects(app);
 				return ids ? { id: { in: ids } } : {};
 			},
+			limited: async () => (await this.projects(app)) !== null,
 			check: async (action, target, threadId) => {
 				// Without a target the level is unknown, which `may` reads as full access.
 				const asked = target || action === "read" ? action : "organize";
