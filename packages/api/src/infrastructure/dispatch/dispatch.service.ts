@@ -712,6 +712,7 @@ export class DispatchService
 						...(state.workspace !== undefined
 							? { workspace: state.workspace }
 							: {}),
+						...(state.startedAt ? { startedAt: state.startedAt } : {}),
 					},
 				});
 			},

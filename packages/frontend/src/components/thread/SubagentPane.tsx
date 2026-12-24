@@ -4,7 +4,7 @@
 import type { CanonicalEvent, SubagentSummary } from "@prismalens/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { MessageSquarePlus, MessageSquareQuote } from "lucide-react";
+import { MessageSquarePlus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Transcript } from "@/components/investigation/Transcript";
 import { ActionButton } from "@/components/kit/ActionButton";
@@ -22,17 +22,7 @@ import {
 	type SubagentView,
 	subagentEvents,
 } from "@/lib/subagents";
-import { quoteOf, sendQuote } from "./composer/quote";
 import { SubagentMark } from "./SubagentNode";
-
-const QUOTE_TASK = 240;
-
-export function askMainQuote(agent: Pick<SubagentView, "title" | "task">) {
-	const task = (agent.task ?? "").replace(/\s+/g, " ").trim();
-	const cut =
-		task.length > QUOTE_TASK ? `${task.slice(0, QUOTE_TASK - 1)}…` : task;
-	return `> Sub-agent "${agent.title}"${cut ? `: ${cut}` : ""}\n\n`;
-}
 
 /**
  * One sub-agent, read-only (#1025): its task, state, words and tool steps. It has
@@ -43,15 +33,12 @@ export function SubagentPane({
 	agent: given,
 	events,
 	live,
-	onAskMain,
 }: {
 	runId: string;
 	/** The window's view, or the stored summary when the window never reached it. */
 	agent: SubagentView | SubagentSummary;
 	events: readonly CanonicalEvent[];
 	live: boolean;
-	/** Fills the page's main composer; absent where the page has none. */
-	onAskMain?: (quote: string) => void;
 }) {
 	const agent = "parent" in given ? given : summaryView(given);
 	const cancel = useMutation(
@@ -148,28 +135,6 @@ export function SubagentPane({
 						</p>
 					)}
 					<div className="flex flex-wrap items-center gap-2">
-						{onAskMain && (
-							<Button
-								size="sm"
-								variant="secondary"
-								onClick={() => {
-									// The main box takes it as a quote chip; a page without one gets the text.
-									const chip = quoteOf(
-										askMainQuote(agent).replace(/^> /, "").trim(),
-										{
-											threadId: runId,
-											kind: "transcript",
-										},
-									);
-									if (!chip || !sendQuote(runId, chip))
-										onAskMain(askMainQuote(agent));
-								}}
-								data-testid="subagent-ask-main"
-							>
-								<MessageSquareQuote className="size-3.5" aria-hidden />
-								Ask main agent about this
-							</Button>
-						)}
 						<ActionButton
 							action="subagent.continue"
 							ctx={ctx}
