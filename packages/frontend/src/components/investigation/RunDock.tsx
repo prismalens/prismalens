@@ -27,7 +27,7 @@ import { queuedCtx } from "./message.actions";
 import { isConflict } from "./useInvestigationRun";
 
 const QUEUED_BTN =
-	"flex size-6 shrink-0 items-center justify-center rounded-control text-text-3 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-40";
+	"flex size-6 shrink-0 items-center justify-center rounded-control text-text-3 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-text-3";
 
 /** After the next ask takes the slot, a click or key this soon was meant for the last one (#820). */
 const SWAP_GUARD_MS = 600;
@@ -216,11 +216,15 @@ function QueuedList({
 							{runId &&
 								surfaceEntries("message.queued", "more", ctx).map((e) =>
 									"separator" in e ? null : (
-										<Hint key={e.id} label={e.label}>
+										// Still hoverable and focusable when off, so it can say why.
+										<Hint
+											key={e.id}
+											label={e.why ? `${e.label}: ${e.why}` : e.label}
+										>
 											<button
 												type="button"
 												aria-label={e.label}
-												disabled={!!e.disabled}
+												aria-disabled={!!e.disabled || undefined}
 												className={QUEUED_BTN}
 												data-testid={`queued-${e.id}`}
 												onClick={e.onSelect}

@@ -57,6 +57,17 @@ async function dock(origin: MessageOrigin) {
 	};
 }
 
+/** The hint a mouse resting on the button shows, after the app's hover delay. */
+async function hintOf(button: HTMLElement) {
+	await act(async () => {
+		button.dispatchEvent(
+			new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }),
+		);
+		await new Promise((r) => setTimeout(r, 450));
+	});
+	return document.querySelector('[role="tooltip"]')?.textContent;
+}
+
 const click = (el: HTMLElement) => act(async () => el.click());
 
 describe("a queued message", () => {
@@ -69,25 +80,12 @@ describe("a queued message", () => {
 
 	it("from an app cannot be edited, because an app wrote it", async () => {
 		const d = await dock(app);
-		expect(d.edit().disabled).toBe(true);
+		expect(d.edit().getAttribute("aria-disabled")).toBe("true");
+		d.edit().focus();
+		expect(document.activeElement).toBe(d.edit());
+		expect(await hintOf(d.edit())).toBe("Edit: An app wrote this");
 		await click(d.edit());
 		expect(d.field()).toBeNull();
-		await act(async () => {
-			d.row().dispatchEvent(
-				new MouseEvent("contextmenu", {
-					bubbles: true,
-					cancelable: true,
-					clientX: 10,
-					clientY: 10,
-				}),
-			);
-		});
-		await vi.waitFor(() =>
-			expect(
-				document.querySelector('[role="menu"] [data-testid="menu-edit"]')
-					?.textContent,
-			).toContain("An app wrote this"),
-		);
 	});
 
 	it("from an app can be withdrawn", async () => {
@@ -100,7 +98,8 @@ describe("a queued message", () => {
 
 	it("of the person's own can still be edited", async () => {
 		const d = await dock({ kind: "person" });
-		expect(d.edit().disabled).toBe(false);
+		expect(d.edit().getAttribute("aria-disabled")).toBeNull();
+		expect(await hintOf(d.edit())).toBe("Edit");
 		await click(d.edit());
 		expect(d.field()?.value).toBe("check the pool");
 	});
