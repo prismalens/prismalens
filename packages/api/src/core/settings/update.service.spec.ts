@@ -3,7 +3,7 @@
 
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -17,17 +17,24 @@ import { restartExitCode } from "../lifecycle/restart-exit.js";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import { AboutService } from "./about.service.js";
 import { UpdateRefused, UpdateService } from "./update.service.js";
+import { startHandoff } from "./update-handoff.js";
 
 const NEXT = "99.0.0";
 const CURRENT = resolveServiceVersion();
 
+let root: string;
 let workspace: string;
 let dataDir: string;
 let saved: NodeJS.ProcessEnv;
 beforeEach(() => {
-	workspace = mkdtempSync(join(tmpdir(), "pl-update-"));
-	dataDir = join(workspace, "prismalens");
 	saved = { ...process.env };
+	root = mkdtempSync(join(tmpdir(), "pl-update-"));
+	openWorkspace(root);
+});
+function openWorkspace(dir: string) {
+	workspace = dir;
+	dataDir = join(workspace, "prismalens");
+	mkdirSync(workspace, { recursive: true });
 	openTestHome(workspace);
 	mkdirSync(join(workspace, "config"), { recursive: true });
 	mkdirSync(join(workspace, "cache/update"), { recursive: true });
@@ -41,10 +48,10 @@ beforeEach(() => {
 		join(workspace, "cache/update/release-notes.json"),
 		JSON.stringify({ version: NEXT, notes: "## New", publishedAt: "2026-11-01T00:00:00Z", fetchedAt: Date.now() }),
 	);
-});
+}
 afterEach(() => {
 	process.env = saved;
-	rmSync(workspace, { recursive: true, force: true });
+	rmSync(root, { recursive: true, force: true });
 	vi.useRealTimers();
 });
 
@@ -95,6 +102,7 @@ function fakeInstaller(code: number, onRun?: () => void, version = NEXT) {
 			} else child.stderr.write("✗ Checksum mismatch; nothing was installed\n");
 			onRun?.();
 			child.emit("exit", code);
+			child.emit("close", code);
 		});
 		return child;
 	});
@@ -104,6 +112,7 @@ function service(opts: {
 	channel?: "installer" | "npm";
 	running?: () => number;
 	spawn?: ReturnType<typeof fakeInstaller>;
+	systemdRun?: ReturnType<typeof fakeInstaller>;
 	build?: string | null;
 	env?: NodeJS.ProcessEnv;
 	agents?: Pick<AgentInstallService, "refresh" | "sweep">;
@@ -127,9 +136,12 @@ function service(opts: {
 	s.env = env;
 	s.shutdown = vi.fn();
 	const handoff = vi.fn(() => ({ unref() {} }));
+	const systemdRun = opts.systemdRun ?? fakeInstaller(0);
 	const installer = opts.spawn ?? fakeInstaller(0);
 	s.spawnImpl = ((file: string, ...rest: unknown[]) =>
-		file === process.execPath
+		file.startsWith("system")
+			? (systemdRun as (...a: unknown[]) => unknown)(file, ...rest)
+			: file === process.execPath
 			? (handoff as (...a: unknown[]) => unknown)(file, ...rest)
 			: (installer as (...a: unknown[]) => unknown)(file, ...rest)) as never;
 	return { s, about, admission, drain, handoff, installer, settings, prefsReads };
@@ -539,6 +551,18 @@ describe("autoInstallTick", () => {
 		expect(await attempt).toBe(false);
 		expect(installer).not.toHaveBeenCalled();
 	});
+
+	it("never installs when idle as the main process of someone's own systemd unit", async () => {
+		const { s, installer } = service({ env: { SYSTEMD_EXEC_PID: String(process.pid) } });
+		s.platform = "linux";
+		await s.setPrefs({ autoInstall: "idle" }, true);
+		s.now = () => Date.now() + 16 * 60_000;
+		expect(await s.autoInstallTick()).toBe(false);
+		s.env.SYSTEMD_EXEC_PID = undefined;
+		expect(await s.autoInstallTick()).toBe(true);
+		expect(installer).toHaveBeenCalledTimes(1);
+	});
+
 	it("checks for and installs an idle update without a browser or a cached release", async () => {
 		const { s, about, installer, settings } = service({});
 		settings.set("update.prefs", JSON.stringify({ autoInstall: "idle", checkForUpdates: true }));
@@ -939,6 +963,136 @@ describe("UpdateService edges", () => {
 		const cfg = JSON.parse(readFileSync(join(workspace, "state/update/handoff.json"), "utf8"));
 		expect(cfg.mode).toBe(mode);
 		expect(restartExitCode()).toBe(75);
+	});
+
+	it("under systemd, starts the handoff in a unit of its own, which stopping the service doesn't reach", async () => {
+		const systemdRun = fakeInstaller(0);
+		const { s, handoff } = service({ systemdRun, env: { XDG_CONFIG_HOME: "/home/me/my config" } });
+		s.env.PRISMALENS_SERVICE = "1";
+		s.platform = "linux";
+		await s.install(NEXT, true);
+		expect((await settled(s)).phase).toBe("restarting");
+		expect(systemdRun.mock.calls.map((call) => (call as unknown[]).slice(0, 2))).toEqual([
+			[
+				"systemd-run",
+				[
+					"--user",
+					"--collect",
+					`--unit=prismalens-update-${process.pid}.service`,
+					"--property=Type=exec",
+					"--setenv=XDG_CONFIG_HOME=/home/me/my config",
+					"--",
+					process.execPath,
+					s.handoffScript,
+					join(workspace, "state/update/handoff.json"),
+				],
+			],
+		]);
+		expect(handoff).not.toHaveBeenCalled();
+		expect(s.shutdown).toHaveBeenCalledTimes(1);
+	});
+
+	it("doesn't install from the app when it is the main process of someone's own systemd unit", async () => {
+		const { s, installer } = service({ env: { SYSTEMD_EXEC_PID: String(process.pid) } });
+		s.platform = "linux";
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: false, blockedBy: "not_installer" });
+		const refusal = await s.install(NEXT, true).catch((e: Error) => e.message);
+		expect(refusal).toBe(
+			`PrismaLens runs in your own systemd unit, which would stop the update partway. Stop the unit, run \`${s.getStatus().upgradeCommand}\`, then start it again.`,
+		);
+		expect(installer).not.toHaveBeenCalled();
+	});
+
+	it("installs from the app in a terminal that a systemd unit opened", async () => {
+		const { s } = service({ env: { SYSTEMD_EXEC_PID: String(process.pid + 1), INVOCATION_ID: "abc" } });
+		s.platform = "linux";
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: true });
+		await s.install(NEXT, true);
+		expect((await settled(s)).phase).toBe("restarting");
+	});
+
+	it("escapes the dollar signs in a workspace path, which systemd would expand", async () => {
+		openWorkspace(join(root, "pl-$HOME-${PL_UNSET}"));
+		const systemdRun = fakeInstaller(0);
+		const { s } = service({ systemdRun });
+		s.env.PRISMALENS_SERVICE = "1";
+		s.platform = "linux";
+		await s.install(NEXT, true);
+		expect((await settled(s)).phase).toBe("restarting");
+		const argv = (systemdRun.mock.calls[0] as unknown as [string, string[]])[1];
+		expect(argv.at(-1)).toBe(join(root, "pl-$$HOME-$${PL_UNSET}", "state/update/handoff.json"));
+	});
+
+	it("fails and lets runs start again when the handoff's folder can't be created", async () => {
+		const { s, admission, handoff } = service({});
+		rmSync(join(workspace, "state/update"), { recursive: true });
+		writeFileSync(join(workspace, "state/update"), "");
+		await s.install(NEXT, true);
+		await settled(s);
+		expect(s.getStatus()).toMatchObject({ phase: "failed", error: expect.stringMatching(/^Couldn't start the restart: EEXIST/) });
+		expect(admission.draining).toBe(false);
+		expect(handoff).not.toHaveBeenCalled();
+		expect(s.shutdown).not.toHaveBeenCalled();
+	});
+
+	it("keeps running, and passes on what systemd said, when systemd refuses to start the handoff", async () => {
+		const { s } = service({ systemdRun: fakeInstaller(1) });
+		s.env.PRISMALENS_SERVICE = "1";
+		s.platform = "linux";
+		await s.install(NEXT, true);
+		await vi.waitUntil(() => s.getStatus().phase === "failed");
+		const status = s.getStatus();
+		expect(status.phase).toBe("failed");
+		expect(status.error).toBe("Couldn't start the restart: systemd-run exited with code 1: ✗ Checksum mismatch; nothing was installed");
+		expect(s.shutdown).not.toHaveBeenCalled();
+	});
+
+	it("calls the handoff off when systemd-run doesn't finish, so a late start can't stop the running version", async () => {
+		const config = join(workspace, "state/update/handoff.json");
+		const calls: { argv: string[]; config: boolean }[] = [];
+		const { s } = service({
+			systemdRun: vi.fn((file: string, args: string[]) => {
+				calls.push({ argv: [file, ...args], config: existsSync(config) });
+				const child = Object.assign(new EventEmitter(), { stderr: new PassThrough(), kill: () => {} });
+				if (file === "systemctl") setImmediate(() => child.emit("close", 0));
+				return child;
+			}) as never,
+		});
+		s.env.PRISMALENS_SERVICE = "1";
+		s.platform = "linux";
+		await s.install(NEXT, true);
+		await settled(s);
+		await vi.advanceTimersByTimeAsync(30_001);
+		await vi.waitUntil(() => s.getStatus().phase === "failed");
+		const unit = `prismalens-update-${process.pid}.service`;
+		expect(calls.map(({ argv, config }) => ({ argv: argv.slice(0, 3), config }))).toEqual([
+			{ argv: ["systemd-run", "--user", "--collect"], config: true },
+			{ argv: ["systemctl", "--user", "stop"], config: false },
+		]);
+		expect(calls[0].argv).toContain(`--unit=${unit}`);
+		expect(calls[1].argv.slice(3)).toEqual([unit]);
+		expect(s.getStatus()).toMatchObject({
+			phase: "failed",
+			error: "Couldn't start the restart: systemd-run didn't finish",
+		});
+		expect(s.shutdown).not.toHaveBeenCalled();
+
+		// systemd starts the handoff only now.
+		let now = 0;
+		const run = vi.fn(() => true);
+		const late = startHandoff(calls[0].argv.at(-1) ?? "", {
+			alive: () => false,
+			health: async () => null,
+			sleep: async (ms) => {
+				now += ms;
+			},
+			now: () => now,
+			launch: () => ({ exited: () => true, kill: () => {} }),
+			run,
+			task: async () => null,
+		}).catch((e: NodeJS.ErrnoException) => e.code);
+		expect(await late).toBe("ENOENT");
+		expect(run).not.toHaveBeenCalled();
 	});
 
 	it("gives the handoff an HTTPS address to check when the workspace serves HTTPS", async () => {

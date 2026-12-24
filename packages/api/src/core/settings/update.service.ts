@@ -45,6 +45,7 @@ import {
 	upgradeCommand,
 	writeUpdateChannel,
 } from "@prismalens/config";
+import { rm } from "@prismalens/config/held-files";
 import type {
 	About,
 	QuitCheck,
@@ -67,11 +68,14 @@ import {
 	RESULT_FILE,
 	readHandoffResult,
 	switchWrappers,
+	systemdHandoffArgv,
+	systemdHandoffUnit,
 } from "./update-handoff.js";
 
 const PREFS_KEY = "update.prefs";
 const INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
 const HEALTH_DEADLINE_MS = 120_000;
+const SYSTEMD_RUN_TIMEOUT_MS = 30_000;
 const AUTO_CHECK_MS = 60_000;
 
 /** A refusal the controller maps to an HTTP status. */
@@ -247,7 +251,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		host: boolean,
 		prefs: StoredPrefs,
 	): Promise<UpdateInstallAvailability> {
-		if (installChannel(this.env) !== "installer")
+		if (installChannel(this.env) !== "installer" || this.inOwnUnit())
 			return { available: false, blockedBy: "not_installer" };
 		if (!host) return { available: false, blockedBy: "not_host" };
 		if (!checksOnFor(prefs, this.env))
@@ -259,6 +263,18 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			...(liveTurns > 0 ? { liveTurns } : {}),
 			...(this.idleFor ? { idleFor: this.idleFor } : {}),
 		};
+	}
+
+	/**
+	 * True as the main process of a systemd unit `pl service` didn't write: systemd kills the
+	 * handoff with the unit, and nothing here knows how to start that unit again.
+	 */
+	private inOwnUnit(): boolean {
+		return (
+			this.platform === "linux" &&
+			!underServiceManager(this.env) &&
+			this.env.SYSTEMD_EXEC_PID === String(process.pid)
+		);
 	}
 
 	/** About, with the release notes, the install verdict for this caller and the preferences. */
@@ -342,8 +358,9 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			const verdict = await this.availability(host, settings);
 			if (verdict.available) return;
 			const message = {
-				not_installer:
-					"Only an installer copy installs from here; run the upgrade command instead.",
+				not_installer: this.inOwnUnit()
+					? `PrismaLens runs in your own systemd unit, which would stop the update partway. Stop the unit, run \`${this.getStatus().upgradeCommand}\`, then start it again.`
+					: "Only an installer copy installs from here; run the upgrade command instead.",
 				not_host: "Only the owner can install an update.",
 				disabled: "Update checks are off.",
 				busy: "A run is live or an install is under way; try again once it ends.",
@@ -503,21 +520,22 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			uid: process.getuid?.() ?? 0,
 			serviceToken: readWindowsUnit(serviceUnitPath() ?? "")?.token,
 		};
+		const cfgPath = join(workspaceDir, UPDATE_PATHS.handoff);
 		try {
-			const cfgPath = homeFile(workspaceDir, UPDATE_PATHS.handoff);
 			writeFileSync(homeFile(workspaceDir, RESULT_FILE), "{}\n");
 			writeFileSync(cfgPath, JSON.stringify(cfg));
-			const child = this.spawnImpl(
-				process.execPath,
-				[this.handoffScript, cfgPath],
-				{
+			const handoff = [process.execPath, this.handoffScript, cfgPath];
+			if (cfg.mode === "systemd") {
+				await this.runToEnd(systemdHandoffArgv(handoff, this.env));
+			} else {
+				this.spawnImpl(handoff[0], handoff.slice(1), {
 					detached: true,
 					stdio: "ignore",
 					windowsHide: true,
-				},
-			);
-			child.unref();
+				}).unref();
+			}
 		} catch (e) {
+			if (cfg.mode === "systemd") await this.callOffHandoff(cfgPath);
 			return this.fail(
 				version,
 				`Couldn't start the restart: ${(e as Error).message}`,
@@ -526,6 +544,47 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		this.logger.log(`Installed ${version}; restarting into it`);
 		requestRestartExit(managed ? RESTART_EXIT_CODE : 0);
 		this.shutdown();
+	}
+
+	/**
+	 * systemd may still start a unit whose `systemd-run` gave up, and that handoff would stop this
+	 * version. Without its config it exits at once; one that already read it is stopped.
+	 */
+	private async callOffHandoff(cfgPath: string): Promise<void> {
+		await rm(cfgPath, { force: true }).catch(() => {});
+		const stop = ["systemctl", "--user", "stop", systemdHandoffUnit()];
+		// It fails when there is no such unit, the usual case.
+		await this.runToEnd(stop).catch(() => {});
+	}
+
+	/** Rejects, with what `argv` said, unless it exits 0. */
+	private runToEnd(argv: string[]): Promise<void> {
+		return new Promise((resolve, reject) => {
+			const child = this.spawnImpl(argv[0], argv.slice(1), {
+				stdio: ["ignore", "ignore", "pipe"],
+				windowsHide: true,
+			});
+			let said = "";
+			child.stderr?.on("data", (chunk: Buffer) => {
+				said = `${said}${chunk}`.slice(-1_000);
+			});
+			const settle = (failure?: string) => {
+				clock.clearTimeout(timer);
+				if (failure === undefined) return resolve();
+				const last = said.trim().split("\n").at(-1);
+				reject(
+					new Error(`${argv[0]} ${failure}${last ? `: ${last.trim()}` : ""}`),
+				);
+			};
+			const timer = clock.setTimeout(() => {
+				child.kill();
+				settle("didn't finish");
+			}, SYSTEMD_RUN_TIMEOUT_MS);
+			child.on("error", (error) => settle(`couldn't run (${error.message})`));
+			child.on("close", (code) =>
+				settle(code === 0 ? undefined : `exited with code ${code}`),
+			);
+		});
 	}
 
 	/** The installer for `version`, with its progress lines mapped to phases; null on success. */
@@ -711,7 +770,13 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				installing: this.inProgress() || this.status.phase === "failed",
 				now,
 			});
-		if (!prefs || blocked(prefs) !== null || this.receiptAhead()) return false;
+		if (
+			!prefs ||
+			blocked(prefs) !== null ||
+			this.inOwnUnit() ||
+			this.receiptAhead()
+		)
+			return false;
 		const { update, updateChannel } = await this.about.get({
 			checkEnabled: prefs.checkForUpdates,
 		});

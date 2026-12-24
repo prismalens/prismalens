@@ -45,7 +45,7 @@ for (const stack of stacks) {
 			expect(token, `no pairing link in:\n${out}`).toBeTruthy();
 
 			await page.goto(`/pair#${token}`);
-			await page.waitForURL(/\/(new|incidents|welcome)/);
+			await page.waitForURL(/\/(new|welcome)/);
 			// The usage strip sits above the board and lands after it, moving every
 			// card under a drag; telemetry-consent.spec serves its own choices.
 			const choice = await page.request.put("/api/settings/telemetry", {

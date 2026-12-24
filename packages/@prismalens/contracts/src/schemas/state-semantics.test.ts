@@ -34,7 +34,7 @@ describe("state semantics", () => {
 		expect(isWorkflowTerminal("running")).toBe(false);
 	});
 
-	it("says what a run is doing in the run's own words, apart from the incident", () => {
+	it("says what a run is doing in the run's own words, apart from its thread", () => {
 		expect(runState("pending")).toBe("starting");
 		expect(runState("running")).toBe("starting");
 		expect(runState("running", { hasEvents: true })).toBe("working");
@@ -50,7 +50,7 @@ describe("state semantics", () => {
 });
 
 describe("latestRun (#673: runs as threads)", () => {
-	const incident = {
+	const thread = {
 		investigations: [
 			{ id: "chat-new", kind: "chat", createdAt: "2026-10-07T12:00:00Z" },
 			{ id: "inv", kind: "report", createdAt: "2026-10-07T10:00:00Z" },
@@ -59,11 +59,11 @@ describe("latestRun (#673: runs as threads)", () => {
 	};
 
 	it("is the newest of any kind by default", () => {
-		expect(latestRun(incident)?.id).toBe("chat-new");
+		expect(latestRun(thread)?.id).toBe("chat-new");
 	});
 
 	it("filters by kind, and a row without one is a chat", () => {
-		expect(latestRun(incident, { kind: "chat" })?.id).toBe("chat-new");
+		expect(latestRun(thread, { kind: "chat" })?.id).toBe("chat-new");
 		const reportNewest = {
 			investigations: [
 				{ id: "old-report", kind: "report", createdAt: "2026-10-07T12:00:00Z" },
@@ -73,7 +73,7 @@ describe("latestRun (#673: runs as threads)", () => {
 		expect(latestRun(reportNewest, { kind: "chat" })?.id).toBe("older-chat");
 		expect(
 			latestRun(
-				{ investigations: [incident.investigations[2]] },
+				{ investigations: [thread.investigations[2]] },
 				{ kind: "chat" },
 			)?.id,
 		).toBe("legacy");

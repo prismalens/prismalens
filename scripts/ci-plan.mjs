@@ -151,6 +151,7 @@ export const WORKFLOW_JOBS = {
 			"macos-tests": [],
 			"windows-tests": [],
 			"api-repeat": [],
+			"launchd-update": [],
 			"update-ownership": ["ownership"],
 			"packed-service": ["full"],
 			"gate-side-checks": ["full"],
@@ -256,7 +257,7 @@ const OUTSIDE = [
 	[/^scripts\/(packed-upgrade-chain|lib\/upgrade-chain)(\.test)?\.mjs$/, []],
 	[/^scripts\/gate-side-checks(\.test)?\.mjs$/, ["full"]],
 	[
-		/^scripts\/lib\/(service-proof(-launchd|-schtasks|-log)?|service-stops|gate-portable|gate-service-sandbox)(\.test)?\.mjs$/,
+		/^scripts\/lib\/(service-proof(-launchd|-schtasks|-log)?|service-stops|update-rollback-proof|gate-portable|gate-service-sandbox)(\.test)?\.mjs$/,
 		["full"],
 	],
 	[

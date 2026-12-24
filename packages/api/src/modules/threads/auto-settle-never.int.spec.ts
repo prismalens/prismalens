@@ -31,7 +31,7 @@ beforeEach(async () => {
 	await prisma.setting.deleteMany({ where: { key: "threads.list" } });
 });
 
-/** A finished chat thread with no incident, last active `days` ago. */
+/** A finished chat thread, last active `days` ago. */
 async function thread(title: string, days = 8, over: Record<string, unknown> = {}) {
 	const at = new Date(Date.now() - days * DAY);
 	const row = await (await pl.prisma()).investigation.create({
@@ -108,7 +108,7 @@ describe("PUT /threads/{id}/auto-settle (#1334 L2)", () => {
 	});
 });
 
-describe("the feed's section for a quiet thread with no incident (#1334 L2)", () => {
+describe("the feed's section for a quiet thread (#1334 L2)", () => {
 	it("is settled past 7 days unless it is set to never or still owes work", async () => {
 		const prisma = await pl.prisma();
 		const later = new Date(Date.now() + DAY);
