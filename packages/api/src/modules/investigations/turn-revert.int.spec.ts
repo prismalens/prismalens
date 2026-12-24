@@ -19,9 +19,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { worktreeRoots } from "../../core/harness/run-worktree.js";
 import { watchTools, type WatchesData } from "../gateway/tools/watches.js";
 import { activeTurns, finishRevert, queueRevert } from "./turn-revert.js";
-import { revertChanges, snapshotTurn } from "./worktree-scopes.js";
+import { readScopedChanges, revertChanges, snapshotTurn } from "./worktree-scopes.js";
 
 vi.setConfig({ testTimeout: 15_000 });
+/** For the cases with the most git runs: up to 13.6 s on a busy PC; 3x, rounded down (#1154). */
+const MANY_GIT_RUNS = 40_000;
 
 const A0 = "zero\n";
 const A1 = "one, by turn 1\n";
@@ -154,7 +156,7 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 			result: { state: "refused", reason: "blocked", paths: [], block: "running" },
 		}]);
 		expect(read("a.txt")).toBe(A2);
-	});
+	}, MANY_GIT_RUNS);
 
 	it("reports the completed undo in the transcript after a normal prompt and restores the file", async () => {
 		const events = await runQueued(false);
@@ -163,7 +165,7 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 			result: { state: "done", paths: ["a.txt"] },
 		}]);
 		expect(read("a.txt")).toBe(A1);
-	});
+	}, MANY_GIT_RUNS);
 
 	it("refuses an unknown turn and the running turn, queues nothing, and writes nothing", async () => {
 		await runningThird();
@@ -194,7 +196,7 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 		expect(r.isError).toBe(false);
 		expect(r.body).toEqual({ turn: 2, message: "queued, runs when this turn ends" });
 		expect(read("a.txt")).toBe(A2);
-	});
+	}, MANY_GIT_RUNS);
 
 	it("an explicit earlier turn queues that turn, not the latest", async () => {
 		await turn(1, () => write("a.txt", A1));
@@ -209,7 +211,7 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 		expect(end?.repo).toBe("repo");
 		expect(end?.result).toMatchObject({ state: "done", paths: ["a.txt"] });
 		expect([read("a.txt"), read("b.txt")]).toEqual([A0, "two\n"]);
-	});
+	}, MANY_GIT_RUNS);
 
 	it("an earlier turn whose file a later turn changed again is refused at the end and nothing is written", async () => {
 		await runningThird();
@@ -310,5 +312,48 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 
 		expect(redo).toMatchObject({ state: "done", paths: ["a.txt"] });
 		expect(read("a.txt")).toBe(A2);
-	});
+	}, MANY_GIT_RUNS);
+
+	const idle = { runId, running: false, canWrite: true };
+	const undoneBy = async (turn: number) => {
+		const [repo] = (await readScopedChanges(ws, "turn", turn, idle)).repos;
+		if (repo?.state !== "ok") throw new Error(`turn ${turn} did not read`);
+		return repo.scoped?.undone;
+	};
+	const send = async (target: { kind: "turn"; seq: number } | { kind: "undo"; revertId: string }) => {
+		const r = await revertChanges(ws, { id: runId, repo: "repo", scope: "turn", from: "", target, expect: {} }, idle);
+		if (r.state !== "done") throw new Error(`expected done, got ${JSON.stringify(r)}`);
+		return r.revertId;
+	};
+
+	it("an undone turn reads as undone, and no other turn does, until Redo brings it back", async () => {
+		await turn(1, () => write("a.txt", A1));
+		await turn(2, () => write("a.txt", A2));
+		const id = await send({ kind: "turn", seq: 2 });
+		expect([await undoneBy(1), await undoneBy(2)]).toEqual([undefined, id]);
+
+		await send({ kind: "undo", revertId: id });
+		expect(read("a.txt")).toBe(A2);
+		expect(await undoneBy(2)).toBeUndefined();
+	}, MANY_GIT_RUNS);
+
+	it("a turn undone twice names the later undo", async () => {
+		await turn(1, () => write("a.txt", A1));
+		const first = await send({ kind: "turn", seq: 1 });
+		write("a.txt", A1); // put back by hand
+		const second = await send({ kind: "turn", seq: 1 });
+		expect(second).not.toBe(first);
+		expect(await undoneBy(1)).toBe(second);
+	}, MANY_GIT_RUNS);
+
+	it("a turn whose undo was refused does not read as undone", async () => {
+		await runningThird();
+		await call({});
+		write("a.txt", USER);
+		expect((await finishRevert(runId, RUNNING))?.result.state).toBe("refused");
+		const [repo] = (await readScopedChanges(ws, "turn", 2, { runId, running: false, canWrite: true })).repos;
+		if (repo?.state !== "ok") throw new Error("turn 2 did not read");
+		expect(repo.scoped?.turn).toBe(2);
+		expect(repo.scoped?.undone).toBeUndefined();
+	}, MANY_GIT_RUNS);
 });
