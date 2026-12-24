@@ -42,6 +42,7 @@ import { BASIC_JOURNEY, prepareBasicAgent } from "./basic-journey-agent";
 import { advanceBasicJourneyClock } from "./basic-journey-clock";
 import { escapeRegExp } from "./default-agent";
 import { git } from "./fresh-workspace";
+import { openFromList } from "./panel-tabs";
 
 const {
 	ready: START_REPLY,
@@ -344,7 +345,7 @@ async function assertFolderOpen(page: Page, id: string, dir: string) {
 }
 
 async function openFile(page: Page) {
-	await page.getByTestId("panel-tab-files").click();
+	await openFromList(page, "files");
 	await page.getByTestId("files-mode-all").click();
 	await page
 		.getByRole("tree", { name: /All files at/ })
@@ -511,17 +512,13 @@ for (const agentId of HARNESS_IDS) {
 					});
 				}
 
-				await test.step("The open right panel shows the local folder action in Workspace", async () => {
+				await test.step("With the panel open the header's box keeps the local folder action", async () => {
 					await page.getByTestId("panel-toggle").click();
 					const panel = page.getByTestId("thread-panel");
-					await expect(
-						panel.getByTestId("panel-section-machine"),
-					).toBeVisible();
-					await expect(
-						panel
-							.getByTestId("panel-section-workspace")
-							.getByTestId("details-open-with"),
-					).toBeVisible();
+					await expect(panel).toBeVisible();
+					await page.getByTestId("phone-facts").click();
+					await expect(page.getByTestId("details-open-with")).toBeVisible();
+					await page.keyboard.press("Escape");
 					await panel
 						.getByRole("button", { name: "Close the panel", exact: true })
 						.click();
@@ -542,9 +539,10 @@ for (const agentId of HARNESS_IDS) {
 				} else {
 					await test.step("A folder without a code host has no change request", async () => {
 						await page.getByTestId("panel-toggle").click();
+						await openFromList(page, "pull-requests");
 						await expect(
-							page.getByTestId("panel-section-machine"),
-						).toBeVisible();
+							page.locator('[data-tab="pull-requests"]'),
+						).toContainText("No pull requests");
 						await expect(page.getByTestId("pr-row")).toHaveCount(0);
 					});
 				}

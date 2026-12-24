@@ -18,7 +18,7 @@ import type {
 import { activeSurface } from "./active-surface";
 import { admit, isPending, type Outcome, refreshReads } from "./admission";
 import type { MenuEntry } from "./Menu";
-import type { MenuItemEntry } from "./menu-entries";
+import type { MenuItemEntry, RowDress } from "./menu-entries";
 import { contextIds } from "./surface-menus";
 
 /** The kernel's one collector over every kind's files; built on first use, since a module still loading in an import cycle has no exports yet. */
@@ -77,18 +77,19 @@ const factsOf = (ctx: unknown): Facts =>
 export function entryOf<Id extends ActionId>(
 	id: Id,
 	ctx: ActionCtx<Id>,
+	dress: RowDress = {},
 ): MenuItemEntry | null {
 	const a = actionById(id) as ActionDef<Id> | undefined;
 	const facts = factsOf(ctx) as ActionFacts<Id>;
-	if (!a || (a.when && !a.when(facts))) return null;
-	const off = a.disabled?.(facts);
+	if (!a || (!dress.why && a.when && !a.when(facts))) return null;
+	const off = dress.why ?? a.disabled?.(facts);
 	const key = actionKey(id, ctx);
 	const pending = isPending(key);
 	const offWhy = typeof off === "string" ? off : undefined;
 	return {
 		// The row's id drops the object prefix, so test ids read `menu-archive`.
 		id: id.slice(id.indexOf(".") + 1),
-		label: value<ActionCtx<Id>, string>(a.label, ctx),
+		label: dress.label ?? value<ActionCtx<Id>, string>(a.label, ctx),
 		icon: value<ActionCtx<Id>, LucideIcon>(a.icon, ctx),
 		danger: a.destructive,
 		disabled: !!off || pending,
@@ -96,9 +97,11 @@ export function entryOf<Id extends ActionId>(
 		pendingKey: key,
 		idle: { disabled: !!off, why: offWhy },
 		checked: a.checked?.(ctx),
+		note: dress.note,
+		blocked: dress.blocked,
 		keys: keysOf(id),
 		pending: pending || undefined,
-		onSelect: () => void runAction(id, ctx),
+		onSelect: dress.run ?? (() => void runAction(id, ctx)),
 	};
 }
 
@@ -107,12 +110,13 @@ export function surfaceEntries<S extends SurfaceId>(
 	id: S,
 	menu: "context" | "more",
 	ctx: SurfaceCtx<S>,
+	dress: Partial<Record<ActionId, RowDress>> = {},
 ): MenuEntry[] {
 	const s = surfaceById(id);
 	const ids = menu === "context" ? contextIds(s) : (s?.menus.more ?? []);
 	return ids.flatMap((a, i): MenuEntry[] => {
 		if (a === "-") return [{ id: `sep-${i}`, separator: true }];
-		const e = entryOf(a as ActionId, ctx as never);
+		const e = entryOf(a as ActionId, ctx as never, dress[a as ActionId]);
 		return e ? [e] : [];
 	});
 }

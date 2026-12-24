@@ -1,0 +1,297 @@
+// @vitest-environment happy-dom
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { act } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { renderWithApp } from "@/test/render";
+import {
+	openTab,
+	searchOfTab,
+	subagentOf,
+	tabsOf,
+	useShownTabs,
+	useTabHost,
+} from "./open-tab";
+import type { PanelSearch } from "./panel-model";
+import { findPanelTab, PANEL_TABS, panelTabOf } from "./panel-tabs";
+
+describe("PANEL_TABS", () => {
+	it("lists the offered types in the New tab page's order", () => {
+		expect(PANEL_TABS.filter((t) => t.offer).map((t) => t.id)).toEqual([
+			"browser",
+			"terminal",
+			"changes",
+			"files",
+			"pull-requests",
+			"sub-agents",
+		]);
+	});
+
+	it("names the pane that draws each type and which types are keyed", () => {
+		expect(
+			Object.fromEntries(
+				PANEL_TABS.map((t) => [
+					t.id,
+					`${t.pane}${"placeOf" in t ? " keyed" : ""}`,
+				]),
+			),
+		).toEqual({
+			changes: "changes",
+			files: "files",
+			file: "files keyed",
+			browser: "browser",
+			terminal: "terminal",
+			"pull-requests": "thread",
+			"pull-request": "thread keyed",
+			"sub-agents": "thread",
+			"sub-agent": "thread keyed",
+			kind: "kind",
+		});
+	});
+
+	it("panelTabOf and findPanelTab give the entry of an id, and nothing for an unknown value", () => {
+		expect(findPanelTab("file")?.id).toBe("file");
+		expect(findPanelTab("file")).toEqual({
+			id: "file",
+			...panelTabOf("file"),
+		});
+		expect(findPanelTab("nope")).toBe(undefined);
+		expect(findPanelTab(5)).toBe(undefined);
+	});
+});
+
+const ROUND_TRIPS = [
+	[
+		{ type: "pull-request", key: "p1" },
+		{ panel: "thread", section: "pull-requests:p1" },
+		[{ type: "pull-request", key: "p1" }],
+	],
+	[
+		{ type: "pull-requests" },
+		{ panel: "thread", section: "pull-requests" },
+		[{ type: "pull-requests" }],
+	],
+	[
+		{ type: "sub-agents" },
+		{ panel: "thread", section: "sub-agents" },
+		[{ type: "sub-agents" }],
+	],
+	[
+		{ type: "sub-agent", key: "s1" },
+		{ panel: "thread", section: "sub-agent:s1" },
+		[{ type: "sub-agent", key: "s1" }],
+	],
+	[
+		{ type: "file", key: "repo:src/a.ts", params: { line: 42 } },
+		{ panel: "files", path: "repo:src/a.ts", line: 42 },
+		[{ type: "file", key: "repo:src/a.ts" }],
+	],
+	[
+		{ type: "changes", params: { scope: "turn", turn: 7 } },
+		{ panel: "changes", scope: "turn", turn: 7 },
+		[{ type: "changes" }],
+	],
+	[
+		{ type: "changes", params: { scope: "turn", turn: 0 } },
+		{ panel: "changes", scope: "turn", turn: 0 },
+		[{ type: "changes" }],
+	],
+] as const;
+
+describe("searchOfTab and tabsOf", () => {
+	it.each(ROUND_TRIPS)(
+		"searchOfTab of %o gives its search, and tabsOf reads it back",
+		(tab, search, shown) => {
+			expect(searchOfTab(tab)).toEqual(search);
+			expect(tabsOf(search)).toEqual(shown);
+		},
+	);
+
+	it.each([
+		{ type: "terminal" },
+		{ type: "file" },
+		{ type: "pull-request" },
+		{ type: "sub-agent" },
+	] as const)("searchOfTab is null for %o", (tab) => {
+		expect(searchOfTab(tab)).toBe(null);
+	});
+
+	it("tabsOf shows no tab for a closed panel or the new pane", () => {
+		expect(tabsOf({})).toEqual([]);
+		expect(tabsOf({ panel: "new" })).toEqual([]);
+	});
+
+	it("tabsOf lists the shown tab first, then the split's", () => {
+		expect(tabsOf({ panel: "changes", split: "files" })).toEqual([
+			{ type: "changes" },
+			{ type: "files" },
+		]);
+	});
+
+	it.each([
+		{ panel: "thread" },
+		{ panel: "thread", section: "threads" },
+		{ panel: "thread", section: "plan" },
+	] as const)("tabsOf shows no tab for %o", (search) => {
+		expect(tabsOf(search)).toEqual([]);
+	});
+
+	it("subagentOf gives the sub-agent a search names, else null", () => {
+		expect(subagentOf({ panel: "thread", section: "sub-agent:s1" })).toBe("s1");
+		expect(subagentOf({ panel: "thread", section: "threads" })).toBe(null);
+		expect(subagentOf({ panel: "thread" })).toBe(null);
+	});
+});
+
+type Host = Parameters<typeof useTabHost>[0];
+const TOOLS: Host["tools"] = [
+	{ id: "changes" },
+	{ id: "files" },
+	{ id: "browser" },
+	{ id: "terminal" },
+	{ id: "pull-requests" },
+	{ id: "sub-agents" },
+	{ id: "kind" },
+];
+
+function Page({ host }: { host: Host }) {
+	useTabHost(host);
+	return null;
+}
+
+function Reader(props: { threadId: string; into: { current: unknown } }) {
+	props.into.current = useShownTabs(props.threadId);
+	return null;
+}
+
+/** A thread page and a reader of what the panel shows; `log` holds the page's calls in order. */
+async function mountPage(over: Partial<Host> = {}, readerThread = "t1") {
+	const log: unknown[][] = [];
+	const host: Host = {
+		threadId: "t1",
+		shown: [],
+		tools: TOOLS,
+		show: vi.fn((next: PanelSearch, how) => log.push(["show", next, how])),
+		openPane: vi.fn((id) => log.push(["openPane", id])),
+		...over,
+	};
+	const shown = { current: [] as unknown };
+	const reader = <Reader threadId={readerThread} into={shown} />;
+	const app = await renderWithApp(
+		<>
+			<Page host={host} />
+			{reader}
+		</>,
+	);
+	const open = (tab: Parameters<typeof openTab>[0]) => {
+		let result: boolean | undefined;
+		act(() => {
+			result = openTab(tab);
+		});
+		return result;
+	};
+	return { app, log, shown, open, reader };
+}
+
+describe("openTab with a thread page", () => {
+	it("returns false with no thread page mounted", () => {
+		expect(openTab({ type: "changes" })).toBe(false);
+	});
+
+	it.each(ROUND_TRIPS)("shows the search of %o", async (tab, search) => {
+		const { log, open } = await mountPage();
+		expect(open(tab)).toBe(true);
+		expect(log).toEqual([["show", search, {}]]);
+	});
+
+	it.each([
+		[{ type: "browser" }, { panel: "browser" }],
+		[{ type: "files" }, { panel: "files" }],
+		[{ type: "kind" }, { panel: "kind" }],
+	] as const)("shows %o by its pane", async (tab, search) => {
+		const { log, open } = await mountPage();
+		expect(open(tab)).toBe(true);
+		expect(log).toEqual([["show", search, {}]]);
+	});
+
+	it.each(["list", "link"] as const)(
+		"passes on that a %s was pressed",
+		async (from) => {
+			const { log, open } = await mountPage();
+			expect(open({ type: "sub-agent", key: "s1", from })).toBe(true);
+			expect(log).toEqual([
+				["show", { panel: "thread", section: "sub-agent:s1" }, { from }],
+			]);
+		},
+	);
+
+	it("opens the terminal pane", async () => {
+		const { log, open } = await mountPage();
+		expect(open({ type: "terminal" })).toBe(true);
+		expect(log).toEqual([["openPane", "terminal"]]);
+	});
+
+	it.each([
+		{ type: "changes" },
+		{ type: "changes", params: { scope: "turn", turn: 7 } },
+	] as const)(
+		"returns false and moves nothing for %o when its tool is unavailable",
+		async (tab) => {
+			const { log, open } = await mountPage({
+				tools: [
+					{ id: "files" },
+					{
+						id: "changes",
+						unavailable: { why: "No worktree.", next: "x", short: "y" },
+					},
+				],
+			});
+			expect(open(tab)).toBe(false);
+			expect(log).toEqual([]);
+		},
+	);
+
+	it.each([
+		{ type: "kind" },
+		{ type: "terminal" },
+		{ type: "file", key: "repo:src/a.ts" },
+	] as const)(
+		"returns false and moves nothing for %o when its pane has no tool",
+		async (tab) => {
+			const { log, open } = await mountPage({ tools: [{ id: "changes" }] });
+			expect(open(tab)).toBe(false);
+			expect(log).toEqual([]);
+		},
+	);
+});
+
+describe("useShownTabs", () => {
+	const TABS = [{ type: "changes" }, { type: "files" }] as const;
+
+	it("gives the tabs the page says are on screen for that thread", async () => {
+		const { shown } = await mountPage({ shown: TABS });
+		expect(shown.current).toEqual(TABS);
+	});
+
+	it("is empty for another thread", async () => {
+		const { shown } = await mountPage({ shown: TABS }, "t2");
+		expect(shown.current).toEqual([]);
+	});
+
+	it("empties, and openTab returns false, once the thread page unmounts", async () => {
+		const { app, log, shown, open, reader } = await mountPage({
+			shown: [{ type: "changes" }],
+		});
+		expect(shown.current).toEqual([{ type: "changes" }]);
+		await app.rerender(
+			<>
+				{null}
+				{reader}
+			</>,
+		);
+		expect(shown.current).toEqual([]);
+		expect(open({ type: "changes" })).toBe(false);
+		expect(log).toEqual([]);
+	});
+});

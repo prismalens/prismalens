@@ -1,31 +1,48 @@
-- 'heading "The panel frame: one pane, a view in its place, two tiled, loading" [level=2]'
-- text: "One pane: its name as the title, New tab beside Close"
-- heading "Changes" [level=2]
-- button "New tab"
-- button "Close panel"
+- 'heading "The panel''s frame: one tab, two groups, loading" [level=2]'
+- text: One tab
 - region "Changes":
-  - paragraph: The diff
-- text: A sub-agent's view in place of the tabs
-- heading "Sub-agent" [level=2]
-- button "Close panel"
-- region "Sub-agent":
-  - paragraph: "/Read the pool settings: \\d+ steps/"
-- text: Two panes tiled, the lower one flagged
-- tablist "Panes":
-  - tab "Changes" [selected]
-  - tab "Files 2"
-- button "Close panel"
-- tabpanel "Changes":
-  - paragraph: The diff
-  - separator "Resize panes"
-  - region "Terminal":
-    - heading "Terminal" [level=3]
-    - button "Close Terminal"
-    - paragraph: $ pnpm test
-- text: A pane while it loads
-- tablist "Panes":
-  - tab "Details"
-  - tab "Files" [selected]
-- button "Close panel"
-- tabpanel "Files":
+  - tablist:
+    - tab "Changes" [selected]:
+      - text: ""
+      - button "Close Changes"
+  - button "Open a tab"
+  - button "Close panel"
+  - tabpanel "Changes"
+- status: changes opened
+- alert
+- region "Changes":
+  - paragraph: changes
+- text: Two groups, side by side
+- region "Changes":
+  - tablist:
+    - tab "Changes" [selected]:
+      - text: ""
+      - button "Close Changes"
+  - button "Open a tab"
+  - tabpanel "Changes"
+- region "Files":
+  - tablist:
+    - tab "Files" [selected]:
+      - text: ""
+      - button "Close Files"
+  - button "Open a tab"
+  - button "Close panel"
+  - tabpanel "Files"
+- status: Changes maximized
+- alert
+- region "Changes":
+  - paragraph: changes
+- text: A tab while it loads
+- region "Changes":
+  - tablist:
+    - tab "Changes" [selected]:
+      - text: ""
+      - button "Close Changes"
+    - tab "Files"
+  - button "Open a tab"
+  - button "Close panel"
+  - tabpanel "Changes"
+- status: files opened
+- alert
+- region "Changes":
   - status "Loading"

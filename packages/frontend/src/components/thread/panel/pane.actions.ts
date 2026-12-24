@@ -4,13 +4,12 @@
 import {
 	ChevronLeft,
 	ChevronRight,
-	Eye,
+	Columns2,
 	Link2,
-	Maximize2,
-	Minimize2,
-	PanelRightClose,
-	Rows2,
+	Pin,
+	SquarePlus,
 	SquareX,
+	Undo2,
 	X,
 } from "lucide-react";
 import {
@@ -21,56 +20,53 @@ import {
 import { copyText } from "@/lib/clipboard";
 
 type PaneState =
-	"shown" | "tileable" | "wide" | "widenable" | "others" | "first" | "last";
+	"temporary" | "others" | "first" | "last" | "single" | "phone" | "reopens";
 
-/** One pane's tab in the thread's right panel. */
+/** One tab of the thread's right panel. */
 export interface PaneCtx {
-	show: () => void;
-	tile: () => void;
-	close: () => void;
-	/** Closes this tab; the panel closes with its last one. */
-	closeTab: () => void;
-	closeOthers: () => void;
+	keep: () => void;
 	/** Moves the tab one place left (-1) or right (1). */
 	move: (by: -1 | 1) => void;
-	/** Expands the panel over the whole main column, or back (#1101 category 21 item 5). */
-	widen: () => void;
+	/** Moves the tab beside its group, never above or below it. */
+	split: () => void;
+	/** A second view of the same thing. */
+	another: () => void;
 	link: string;
+	/** Closes this tab; the panel closes with its last one. */
+	close: () => void;
+	closeOthers: () => void;
+	closeRight: () => void;
+	closeAll: () => void;
+	reopen: () => void;
 	facts: Facts<PaneState>;
 }
 
 /** The pane object: the context its actions run with and the states they test. */
 export const paneObject = defineObject<PaneCtx, PaneState>("pane");
 
-export const paneShow = defineAction({
-	id: "pane.show",
-	label: "Show",
-	icon: Eye,
-	when: (f) => !f.is?.shown,
-	run: (c) => c.show(),
+export const paneKeep = defineAction({
+	id: "pane.keep",
+	label: "Keep open",
+	icon: Pin,
+	when: (f) => !!f.is?.temporary,
+	run: (c) => c.keep(),
 });
 
-export const paneTile = defineAction({
-	id: "pane.tile",
-	label: "Tile below",
-	icon: Rows2,
-	when: (f) => !!f.is?.tileable,
-	run: (c) => c.tile(),
+export const paneAnother = defineAction({
+	id: "pane.another",
+	label: "Open another view",
+	icon: SquarePlus,
+	// A browser is one live thing with one view.
+	when: (f) => !f.is?.single,
+	run: (c) => c.another(),
 });
 
-export const paneWiden = defineAction({
-	id: "pane.widen",
-	label: (c) => (c.facts.is?.wide ? "Restore the panel" : "Expand the panel"),
-	icon: (c: PaneCtx) => (c.facts.is?.wide ? Minimize2 : Maximize2),
-	when: (f) => !!f.is?.widenable,
-	run: (c) => c.widen(),
-});
-
-export const paneCopyLink = defineAction({
-	id: "pane.copyLink",
-	label: "Copy link",
-	icon: Link2,
-	run: (c) => void copyText(c.link),
+export const paneSplitRight = defineAction({
+	id: "pane.splitRight",
+	label: "Split right",
+	icon: Columns2,
+	when: (f) => !!f.is?.others && !f.is?.phone,
+	run: (c) => c.split(),
 });
 
 export const paneMoveLeft = defineAction({
@@ -89,11 +85,18 @@ export const paneMoveRight = defineAction({
 	run: (c) => c.move(1),
 });
 
+export const paneCopyLink = defineAction({
+	id: "pane.copyLink",
+	label: "Copy link",
+	icon: Link2,
+	run: (c) => void copyText(c.link),
+});
+
 export const paneCloseTab = defineAction({
 	id: "pane.closeTab",
 	label: "Close",
 	icon: X,
-	run: (c) => c.closeTab(),
+	run: (c) => c.close(),
 });
 
 export const paneCloseOthers = defineAction({
@@ -104,9 +107,26 @@ export const paneCloseOthers = defineAction({
 	run: (c) => c.closeOthers(),
 });
 
-export const paneClose = defineAction({
-	id: "pane.close",
-	label: "Close the panel",
-	icon: PanelRightClose,
-	run: (c) => c.close(),
+export const paneCloseRight = defineAction({
+	id: "pane.closeRight",
+	label: "Close to the right",
+	icon: SquareX,
+	when: (f) => !!f.is?.others && !f.is?.last,
+	run: (c) => c.closeRight(),
+});
+
+export const paneCloseAll = defineAction({
+	id: "pane.closeAll",
+	label: "Close all",
+	icon: SquareX,
+	when: (f) => !!f.is?.others,
+	run: (c) => c.closeAll(),
+});
+
+export const paneReopen = defineAction({
+	id: "pane.reopen",
+	label: "Reopen closed tab",
+	icon: Undo2,
+	when: (f) => !!f.is?.reopens,
+	run: (c) => c.reopen(),
 });

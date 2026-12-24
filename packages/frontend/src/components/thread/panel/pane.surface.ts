@@ -4,9 +4,10 @@
 import { defineSurface } from "@/components/kit/actions";
 
 const ROWS = [
-	"pane.show",
-	"pane.tile",
-	"pane.widen",
+	"pane.keep",
+	"pane.another",
+	"-",
+	"pane.splitRight",
 	"pane.moveLeft",
 	"pane.moveRight",
 	"-",
@@ -14,24 +15,26 @@ const ROWS = [
 	"-",
 	"pane.closeTab",
 	"pane.closeOthers",
-	"pane.close",
+	"pane.closeRight",
+	"pane.closeAll",
+	"pane.reopen",
 ] as const;
 
-/** A pane's tab: right-click, Shift+F10, the Menu key and a long press (`more` is the gallery's drawing). */
+/** A panel tab: right-click, Shift+F10, the Menu key and a long press (`more` is the gallery's drawing). */
 export const paneTab = defineSurface({
 	id: "pane.tab",
-	label: "Pane actions",
+	label: "Tab actions",
 	menus: { context: ROWS, more: ROWS },
-	states: { default: "pane-tabs", phone: "pane-tabs", menu: "pane-tab-menu" },
+	states: { default: "pane-tabs", phone: "pane-phone", menu: "pane-tab-menu" },
 	marks: [],
 	data: [
-		"src/components/thread/panel/use-thread-panes.ts#useThreadPanes",
-		"src/components/thread/panel/panel-model.ts#PANEL_IDS",
+		"src/components/thread/panel/use-panel.ts#usePanel",
+		"src/components/thread/panel/dock-store.ts#createDock",
 	],
 	words: {},
 	why: {
-		line: "Each tab on the side panel has a menu to show, tile, widen, move, copy a link to or close it.",
+		line: "Each tab on the side panel has a menu to keep, split, move, link to or close it, and to bring a closed one back.",
 		issue: 1127,
 	},
-	tests: ["src/components/thread/panel/ThreadSidePanel.test.tsx"],
+	tests: ["src/components/thread/panel/ThreadPanel.test.tsx"],
 });

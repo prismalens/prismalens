@@ -24,6 +24,8 @@ import type { SendEnvelope, SendInterceptor } from "@/lib/composer-send";
 import type { AttachmentView } from "@/lib/investigation-events";
 import { terminalStore } from "@/lib/terminal/store";
 import type { ComposerReply } from "./Composer";
+import { panelSearchOf } from "./panel/panel-model";
+import type { ThreadPanelProps } from "./panel/ThreadPanel";
 import { SendTurn } from "./send-turn";
 import { ThreadPage } from "./ThreadPage";
 
@@ -127,15 +129,12 @@ const forkThread = vi.hoisted(() =>
 	vi.fn().mockResolvedValue({ investigationId: "inv-fork" }),
 );
 const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-/** The URL's search, the side panel's tab actions, and the layout updates the page made. */
+/** The URL's search, the thread's context and the panel's tabs as the page holds them. */
 const panelState = vi.hoisted(() => ({
 	search: {} as Record<string, unknown>,
 	context: undefined as ThreadContext | undefined,
-	paneCtx: null as null | ((p: string) => { closeTab: () => void }),
-	tabs: [] as Array<{ id: string; label: string }>,
+	tabs: [] as string[],
 	tab: null as string | null,
-	split: undefined as { label: string } | undefined,
-	layouts: [] as ((l: { closed: string[]; split: string | null }) => unknown)[],
 }));
 const invState = vi.hoisted(() => ({
 	investigation: {
@@ -339,45 +338,17 @@ vi.mock("@/components/shell/PanelShell", () => ({
 	useRightPanelWidth: () => ({ can: false, wide: false, setWide: () => {} }),
 }));
 
-vi.mock("./panel/ThreadSidePanel", () => ({
-	ThreadSidePanel: (props: {
-		tabs?: Array<{ id: string; label: string }>;
-		tab?: string | null;
-		content?: ReactNode;
-		split?: { label: string };
-		paneCtx?: (p: string) => { closeTab: () => void };
-	}) => {
-		panelState.tabs = props.tabs ?? [];
-		panelState.tab = props.tab ?? null;
-		panelState.split = props.split;
-		panelState.paneCtx = props.paneCtx ?? null;
-		return (
-			<div data-testid="thread-panel">
-				{props.tab === "thread" && props.content}
-			</div>
-		);
+vi.mock("./panel/ThreadPanel", () => ({
+	ThreadPanel: ({ panel, body }: ThreadPanelProps) => {
+		const tab = panel.view.tabs.find((t) => t.id === panel.view.active);
+		panelState.tabs = panel.view.tabs.map((t) => t.type);
+		panelState.tab = tab?.type ?? null;
+		return <div data-testid="thread-panel">{tab && body(tab)}</div>;
 	},
-	PanelStack: ({ children }: { children: ReactNode }) => children,
 }));
 
 vi.mock("./panel/use-thread-panes", () => ({
-	useThreadPanes: () => ({
-		tools: [],
-		layout: {
-			split: null,
-			ratio: 0.5,
-			opened: [],
-			closed: [],
-			order: [],
-			browserUrl: null,
-		},
-		setLayout: (
-			u: (l: { closed: string[]; split: string | null }) => unknown,
-		) => {
-			panelState.layouts.push(u);
-		},
-		open: () => {},
-	}),
+	useThreadPanes: () => ({ tools: [], open: () => {} }),
 }));
 
 vi.mock("./panel/KindTab", () => ({
@@ -411,11 +382,12 @@ let root: Root;
 // load the panel's chunk outlasts a 1 s waitFor.
 beforeAll(async () => {
 	await import("./Composer");
-	await import("./panel/ThreadSidePanel");
+	await import("./panel/ThreadPanel");
 	await import("./panel/DetailsActions");
 });
 
 beforeEach(() => {
+	localStorage.clear();
 	capturedProps = {};
 	invState.events = [];
 	rewindState.edit = null;
@@ -427,11 +399,8 @@ beforeEach(() => {
 	navigate.mockClear();
 	panelState.search = {};
 	panelState.context = undefined;
-	panelState.paneCtx = null;
 	panelState.tabs = [];
 	panelState.tab = null;
-	panelState.split = undefined;
-	panelState.layouts = [];
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -455,8 +424,7 @@ it("gives the terminal the thread's folder once its workspace exists, and none b
 	});
 });
 
-it("shows the workspace name in Details for a non-host viewer without a folder opener", async () => {
-	panelState.search = { panel: "thread" };
+it("shows the workspace name in the details box for a non-host viewer without a folder opener", async () => {
 	panelState.context = {
 		kind: "none",
 		threadId: "inv-1",
@@ -475,17 +443,16 @@ it("shows the workspace name in Details for a non-host viewer without a folder o
 		pullRequests: [],
 	};
 	await act(async () => root.render(<ThreadPage id="inv-1" />));
-	const workspace = () =>
-		container.querySelector(
-			'[data-testid="thread-panel"] [data-testid="panel-section-workspace"]',
-		);
+	const card = () =>
+		document.body.querySelector('[data-testid="details-card"]');
 	await vi.waitFor(() =>
 		expect(
-			workspace()?.querySelector('[data-testid="details-place-name"]')
-				?.textContent,
+			card()?.querySelector('[data-testid="details-place-name"]')?.textContent,
 		).toBe("release-notes"),
 	);
-	expect(workspace()?.querySelectorAll("button")).toHaveLength(0);
+	expect(card()?.querySelector('[data-testid="details-place"]')?.tagName).toBe(
+		"DIV",
+	);
 });
 
 describe("ThreadPage send handling (#1024)", () => {
@@ -783,29 +750,6 @@ describe("ThreadPage send handling (#1024)", () => {
 });
 
 describe("ThreadPage pane tabs (#1199)", () => {
-	it("closing the split's tab drops split from the URL and keeps the tab closed", async () => {
-		panelState.search = { panel: "thread", split: "files" };
-		await act(async () => {
-			root.render(<ThreadPage id="inv-1" />);
-		});
-		const ctx = panelState.paneCtx;
-		if (!ctx) throw new Error("ThreadPage did not render the side panel");
-		await act(async () => ctx("files").closeTab());
-		const nav = navigate.mock.calls.at(-1)?.[0] as {
-			search: (s: Record<string, unknown>) => Record<string, unknown>;
-		};
-		expect(nav.search({ panel: "thread", split: "files" })).toMatchObject({
-			panel: "thread",
-			split: undefined,
-		});
-		const layout = { closed: [] as string[], split: "files" as string | null };
-		// The last update is the close's; the first is the mount reopening the asked panes.
-		expect(panelState.layouts.at(-1)?.(layout)).toMatchObject({
-			closed: ["files"],
-			split: null,
-		});
-	});
-
 	describe("Files tab on folder and unmapped workspaces", () => {
 		const defaultWorkspace = invState.investigation.workspace;
 		afterEach(() => {
@@ -813,7 +757,7 @@ describe("ThreadPage pane tabs (#1199)", () => {
 		});
 
 		it.each(["folder" as const, "unmapped" as const])(
-			"keeps Files absent on %s without ?panel=files or ?split=files, and adds and opens it when asked",
+			"draws no tab on %s for an old thread address, and Files once ?panel=files asks",
 			async (layout) => {
 				invState.investigation.workspace = {
 					layout,
@@ -821,45 +765,45 @@ describe("ThreadPage pane tabs (#1199)", () => {
 					repos: [],
 				};
 
-				panelState.search = { panel: "thread" };
+				panelState.search = { ...panelSearchOf({ panel: "thread" }) };
 				await act(async () => {
 					root.render(<ThreadPage id="inv-1" />);
 				});
-				expect(panelState.tabs).toEqual([{ id: "thread", label: "Details" }]);
-				expect(panelState.tab).toBe("thread");
-				expect(panelState.split).toBeUndefined();
+				expect(panelState.tabs).toEqual([]);
+				expect(panelState.tab).toBe(null);
 
 				panelState.search = { panel: "files" };
 				await act(async () => {
 					root.render(<ThreadPage id="inv-1" />);
 				});
-				expect(panelState.tabs).toEqual([
-					{ id: "thread", label: "Details" },
-					{ id: "files", label: "Files" },
-				]);
+				expect(panelState.tabs).toEqual(["files"]);
 				expect(panelState.tab).toBe("files");
 
-				panelState.search = { panel: "thread", split: "files" };
+				panelState.search = {
+					...panelSearchOf({ panel: "thread", split: "files" }),
+				};
 				await act(async () => {
 					root.render(<ThreadPage id="inv-1" />);
 				});
-				expect(panelState.tabs).toEqual([
-					{ id: "thread", label: "Details" },
-					{ id: "files", label: "Files" },
-				]);
-				expect(panelState.tab).toBe("thread");
-				expect(panelState.split?.label).toBe("Files");
+				expect(panelState.tabs).toEqual(["files"]);
+				expect(panelState.tab).toBe("files");
 			},
 		);
 
-		it("does not show Files when workspace is absent even with ?panel=files", async () => {
+		it("keeps the Files tab on a thread with no workspace and says there are none", async () => {
 			invState.investigation.workspace = null;
 			panelState.search = { panel: "files" };
 			await act(async () => {
 				root.render(<ThreadPage id="inv-1" />);
 			});
-			expect(panelState.tabs).toEqual([{ id: "thread", label: "Details" }]);
-			expect(panelState.tab).toBe("thread");
+			expect(panelState.tabs).toEqual(["files"]);
+			expect(panelState.tab).toBe("files");
+			// The pane's body loads when its tab first draws.
+			await act(async () => {
+				await vi.dynamicImportSettled();
+			});
+			const none = container.querySelector('[data-testid="files-none-here"]');
+			expect(none?.querySelector("p")?.textContent).toBe("No files here");
 		});
 	});
 });

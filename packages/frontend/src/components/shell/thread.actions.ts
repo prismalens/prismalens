@@ -63,7 +63,6 @@ export interface ThreadCtx {
 export interface ThreadPageControls {
 	prLabel: string;
 	openPr: () => void;
-	details: () => void;
 	openPane: (id: "changes" | "files" | "browser" | "kind") => void;
 	kindLabel: string;
 	kindIcon: LucideIcon;
@@ -238,15 +237,6 @@ export const threadPr = defineAction({
 	icon: GitPullRequest,
 	when: (f) => phone(f) && !!f.is?.hasPr,
 	run: (c) => c.page?.openPr(),
-});
-
-export const threadDetails = defineAction({
-	id: "thread.details",
-	label: "Details",
-	icon: PanelRight,
-	when: phone,
-	disabled: notReady,
-	run: (c) => c.page?.details(),
 });
 
 export const threadChanges = defineAction({

@@ -12,6 +12,7 @@ import {
 	installStreamDouble,
 	serveThreadWindow,
 } from "./live-stream-fixtures";
+import { openFromList, panelTab } from "./panel-tabs";
 
 /**
  * The thread's diff surface and panes (#1101 categories 16 and 21), on a served thread with
@@ -392,7 +393,7 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		await shot(page, "diff-comment-chips-1600");
 	});
 
-	test("the New tab page lists every tool with its key, says why one cannot open, and tiles a pane", async ({
+	test("the empty panel shows every type as a row with its key, says why one cannot open, and a tab splits to the right of another", async ({
 		page,
 	}) => {
 		await serve(page);
@@ -407,40 +408,34 @@ test.describe("#1101 — the thread's diff and panes", () => {
 				}),
 		);
 		await page.setViewportSize({ width: 1600, height: 900 });
-		await page.goto(`/threads/${ID}?panel=thread`);
-		const paneMenu = page.getByTestId("thread-panel").getByTestId("pane-menu");
-		await paneMenu.hover();
+		await page.goto(`/threads/${ID}?panel=new`);
+		const list = page.getByTestId("panel-empty");
+		await expect(list).toBeVisible();
+		const keysOf = (id: string) =>
+			page.getByTestId(`panel-open-${id}`).locator("kbd");
+		await expect(keysOf("paneChanges")).toHaveText("Alt+2");
+		await expect(keysOf("paneFiles")).toHaveText("Alt+3");
+		await expect(keysOf("panePulls")).toHaveText("Alt+1");
+		await expect(keysOf("paneSubagents")).toHaveText("Alt+5");
+		const terminal = page.getByTestId("panel-open-terminal");
+		await expect(terminal).toHaveAccessibleName("Terminal Only on the host");
+		await expect(terminal).toHaveAttribute("aria-disabled", "true");
+		await expect(list.getByRole("button")).toHaveCount(6);
 		await expect(
-			page.getByRole("tooltip", { name: "Add a tab" }),
-		).toBeVisible();
-		await paneMenu.click();
-		await page.getByTestId("menu-paneAll").click();
-		await expect(page.getByTestId("new-tab-page")).toBeVisible();
-		const listedWithKey = async (id: string) => {
-			const row = page.getByTestId(`new-tab-${id}`);
-			await expect(row).toBeVisible();
-			await expect(row.locator("kbd").first()).toBeVisible();
-		};
-		await listedWithKey("thread");
-		await listedWithKey("changes");
-		await listedWithKey("files");
-		await listedWithKey("browser");
-		await listedWithKey("terminal");
-		// The one tool that cannot open says why behind its `?`, and is not offered as a tile.
-		const terminal = page.getByTestId("new-tab-terminal");
-		await expect(page.getByTestId("new-tab-tile-terminal")).toHaveCount(0);
-		await expect(
-			page.getByTestId("new-tab-page").getByTestId("help"),
-		).toHaveCount(1);
-		await terminal.getByTestId("help").click();
-		await expect(
-			page.getByText("The terminal opens only on the host."),
-		).toBeVisible();
-		await page.keyboard.press("Escape");
+			page.getByTestId("panel-open-paneChanges"),
+		).toHaveAccessibleName(/^Changes/);
 		await shot(page, "panes-new-tab-1600");
-		await page.getByTestId("new-tab-tile-changes").click();
-		await expect(page.getByTestId("panel-split")).toBeVisible();
-		await expect(page.getByTestId("panel-split")).toContainText("Changes");
+		await openFromList(page, "files");
+		await openFromList(page, "changes");
+		await panelTab(page, "changes").click({ button: "right" });
+		await page.getByTestId("menu-splitRight").click();
+		const bodies = page.getByTestId("panel-body").filter({ visible: true });
+		await expect(bodies).toHaveCount(2);
+		const files = await page.locator('[data-tab="files"]').boundingBox();
+		const changes = await page.locator('[data-tab="changes"]').boundingBox();
+		if (!files || !changes) throw new Error("a split tab has no box");
+		expect(changes.x).toBeGreaterThanOrEqual(files.x + files.width);
+		expect(changes.y).toBe(files.y);
 		await shot(page, "panes-tiled-1600");
 	});
 });

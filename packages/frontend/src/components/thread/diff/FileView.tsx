@@ -134,94 +134,102 @@ export function FileView({
 		>
 			{(chrome) => (
 				<>
-					<div className="flex shrink-0 items-center gap-1 px-2 py-1.5 shadow-[0_1px_0_var(--hairline)]">
-						{onBack && (
-							<Button
-								variant="text"
-								size="sm"
-								onClick={onBack}
-								data-testid="file-view-back"
-							>
-								<ChevronLeft className="size-3.5" />
-								{backLabel ?? "Back"}
-							</Button>
-						)}
-						<span className="min-w-0 flex-1 truncate font-mono text-mono text-text-1">
-							{path}
-							{line ? <span className="text-text-3">:{line}</span> : null}
-						</span>
-						{changed && onShowChanges && (
-							<Hint label="Show changes">
+					{/* In a narrow split the path keeps the first row and the actions take one of their own. */}
+					<div className="@container shrink-0 shadow-[0_1px_0_var(--hairline)]">
+						<div className="flex flex-wrap items-center gap-1 px-2 py-1.5">
+							{onBack && (
 								<Button
 									variant="text"
-									size="icon"
-									aria-label="Show changes"
-									onClick={onShowChanges}
-									data-testid="file-view-changes"
+									size="sm"
+									onClick={onBack}
+									data-testid="file-view-back"
 								>
-									<FileDiff className="size-3.5" />
+									<ChevronLeft className="size-3.5" />
+									<span className="@max-sm:sr-only">{backLabel ?? "Back"}</span>
 								</Button>
-							</Hint>
-						)}
-						<Hint label="Open in editor">
-							<Button
-								variant="text"
-								size="icon"
-								aria-label="Open in editor"
-								onClick={() =>
-									void ownError(
-										"Its own toast names what failed",
-										orpc.runWorkspaces.openInEditor.call({
-											id: runId,
-											path: editorPath,
-											...(line ? { line } : {}),
-										}),
-									)
-										.then((x) =>
-											x.opened ? null : toast({ title: "No editor opened" }),
-										)
-										.catch(() => toast({ title: "Opens only on the host" }))
-								}
-								data-testid="file-view-editor"
-							>
-								<ExternalLink className="size-3.5" />
-							</Button>
-						</Hint>
-						<Hint label="Copy path">
-							<Button
-								variant="text"
-								size="icon"
-								aria-label="Copy path"
-								onClick={() =>
-									void navigator.clipboard
-										.writeText(editorPath)
-										.then(() => toast({ title: "Path copied" }))
-								}
-								data-testid="file-view-copy"
-							>
-								<Link2 className="size-3.5" />
-							</Button>
-						</Hint>
-						<Hint label="Attach to message">
-							<Button
-								variant="text"
-								size="icon"
-								aria-label="Attach to message"
-								onClick={() =>
-									sendReference(threadId, {
-										kind: "file",
-										id: editorPath,
-										label: path.split("/").pop() ?? path,
-									})
-										? toast({ title: "Attached to your message" })
-										: toast({ title: "Open the composer to attach" })
-								}
-								data-testid="file-view-attach"
-							>
-								<Paperclip className="size-3.5" />
-							</Button>
-						</Hint>
-						{contents && chrome}
+							)}
+							<span className="flex min-w-0 flex-1 font-mono text-mono text-text-1">
+								<span className="min-w-0 truncate">
+									{path.slice(0, path.lastIndexOf("/") + 1)}
+								</span>
+								<span className="max-w-full shrink-0 truncate">
+									{path.slice(path.lastIndexOf("/") + 1)}
+									{line ? <span className="text-text-3">:{line}</span> : null}
+								</span>
+							</span>
+							<div className="flex items-center gap-1 @max-sm:basis-full @max-sm:justify-end">
+								{changed && onShowChanges && (
+									<Hint label="Show changes">
+										<Button
+											variant="text"
+											size="icon"
+											aria-label="Show changes"
+											onClick={onShowChanges}
+											data-testid="file-view-changes"
+										>
+											<FileDiff className="size-3.5" />
+										</Button>
+									</Hint>
+								)}
+								<Hint label="Open in editor">
+									<Button
+										variant="text"
+										size="icon"
+										aria-label="Open in editor"
+										onClick={() =>
+											void ownError("Its own toast names what failed", orpc.runWorkspaces.openInEditor.call({
+													id: runId,
+													path: editorPath,
+													...(line ? { line } : {}),
+												})).then((x) =>
+													x.opened
+														? null
+														: toast({ title: "No editor opened" }),
+												)
+												.catch(() => toast({ title: "Opens only on the host" }))
+										}
+										data-testid="file-view-editor"
+									>
+										<ExternalLink className="size-3.5" />
+									</Button>
+								</Hint>
+								<Hint label="Copy path">
+									<Button
+										variant="text"
+										size="icon"
+										aria-label="Copy path"
+										onClick={() =>
+											void navigator.clipboard
+												.writeText(editorPath)
+												.then(() => toast({ title: "Path copied" }))
+										}
+										data-testid="file-view-copy"
+									>
+										<Link2 className="size-3.5" />
+									</Button>
+								</Hint>
+								<Hint label="Attach to message">
+									<Button
+										variant="text"
+										size="icon"
+										aria-label="Attach to message"
+										onClick={() =>
+											sendReference(threadId, {
+												kind: "file",
+												id: editorPath,
+												label: path.split("/").pop() ?? path,
+											})
+												? toast({ title: "Attached to your message" })
+												: toast({ title: "Open the composer to attach" })
+										}
+										data-testid="file-view-attach"
+									>
+										<Paperclip className="size-3.5" />
+									</Button>
+								</Hint>
+								{contents && chrome}
+							</div>
+						</div>
 					</div>
 					{now.isLoading || file.isLoading ? (
 						<div className="px-3 pt-3">

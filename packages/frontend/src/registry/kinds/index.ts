@@ -7,6 +7,7 @@ import { behaviour } from "./behaviour";
 import { block } from "./block";
 import { condition } from "./condition";
 import { lens } from "./lens";
+import { panelTab } from "./panelTab";
 import { setting } from "./setting";
 import { surface } from "./surface";
 
@@ -18,6 +19,7 @@ export const kinds = [
 	block,
 	condition,
 	lens,
+	panelTab,
 	setting,
 	surface,
 ] as const;
