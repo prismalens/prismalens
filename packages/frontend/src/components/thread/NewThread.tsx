@@ -489,8 +489,15 @@ export function NewThread({
 	const box = (
 		<Composer
 			state="ready"
-			// Until the workspace shows, a send could land somewhere the person never saw.
-			holdSend={reserveWorkspace || !!harness?.replacementNotice}
+			holdSend={!!harness?.replacementNotice}
+			// Until the agent, its model and the workspace show, a send could use one the person never saw.
+			sendNeeds={
+				reserveWorkspace || choice.isLoading
+					? "loading"
+					: runBaseFailed || choice.unread
+						? "failed"
+						: undefined
+			}
 			usageRing
 			lean={lean}
 			sendRef={sendNow}
@@ -662,11 +669,10 @@ export function NewThread({
 			]}
 		/>
 	);
-	return onFocusBox ? (
+	// Always wrapped: a wrapper that came with the project list would remount the box and lose its waiting Enter.
+	return (
 		<div className="contents" onFocusCapture={onFocusBox}>
 			{box}
 		</div>
-	) : (
-		box
 	);
 }
