@@ -1,10 +1,9 @@
-// A program started by bare name is looked up in the working folder first on Windows, so a file
-// in a project could run in its place. Start it by full path: programOnPath or windowsProgram
+// Product code starts a program by its full path: programOnPath or windowsProgram
 // (@prismalens/agent-host/path-lookup), or spawnProgram, which resolves on PATH only. The registry
 // package is a repo tool run from this checkout, not product code.
 language js
 
 JsCallExpression() as $call where {
 	$call <: r"(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|promisify\(execFile\))\(\s*[\x22\x27][A-Za-z][A-Za-z0-9._-]*[\x22\x27][\s\S]*",
-	register_diagnostic(span=$call, message="Start a program by its full path (programOnPath, windowsProgram) or through spawnProgram; a bare name also runs a same-named file in the working folder on Windows.", severity="error")
+	register_diagnostic(span=$call, message="Start a program by its full path (programOnPath, windowsProgram) or through spawnProgram, so it is looked up on PATH only.", severity="error")
 }
