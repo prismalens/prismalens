@@ -785,10 +785,10 @@ describe("the thread page's opening message", () => {
 	}
 
 	/** The thread "Continue as thread" makes: a person's fork, opening on the source thread's words. */
-	function openContinued() {
+	function openContinued(name = "Fix the retries") {
 		panelState.startedBy = {
 			id: source,
-			title: "Fix the retries",
+			title: name,
 			link: `/threads/${source}`,
 			state: "idle",
 			unread: 0,
@@ -799,7 +799,7 @@ describe("the thread page's opening message", () => {
 			origin: {
 				kind: "thread",
 				id: source,
-				name: "Fix the retries",
+				name,
 				link: `/threads/${source}`,
 			},
 		} as CanonicalEvent);
@@ -833,6 +833,14 @@ describe("the thread page's opening message", () => {
 
 	it("does not offer Edit on a thread continued from a sub-agent", async () => {
 		const row = await openContinued();
+		expect(await menuEdit(row)).toBeNull();
+	});
+
+	it('links a source thread titled "You" by that name and does not offer Edit', async () => {
+		const row = await openContinued("You");
+		const starter = row.querySelector('[data-testid="transcript-starter"]');
+		expect(starter?.textContent).toBe("You");
+		expect(starter?.getAttribute("href")).toBe(`/threads/${source}`);
 		expect(await menuEdit(row)).toBeNull();
 	});
 
