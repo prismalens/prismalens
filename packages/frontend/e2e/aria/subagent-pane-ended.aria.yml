@@ -2,7 +2,6 @@
 - 'img "Run: Done"'
 - heading "Check the orders index" [level=2]
 - text: Done
-- button "Ask main agent about this"
 - button "Continue as thread"
 - log:
   - list:

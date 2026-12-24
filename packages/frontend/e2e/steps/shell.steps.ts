@@ -115,9 +115,10 @@ Then(
 Then("no button on the page creates anything", async ({ page }) => {
 	const header = page.getByTestId("page-header");
 	await expect(header.getByRole("heading").first()).toBeVisible();
-	await expect(page.getByRole("button", { name: /^(\+ )?new/i })).toHaveCount(
-		0,
-	);
+	// The sidebar beside it keeps its New thread button on every page.
+	await expect(
+		page.getByRole("main").getByRole("button", { name: /^(\+ )?new/i }),
+	).toHaveCount(0);
 });
 
 Given("I am on my chat", async ({ page, unique }) => {

@@ -25,6 +25,7 @@ import {
 	type WorktreeRepoChanges,
 } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
+import { copyIndex } from "../../core/harness/copy-index.js";
 import { gitEnv } from "../../core/harness/git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
@@ -36,6 +37,11 @@ import {
 	worktreeRoots,
 } from "../../core/harness/run-worktree.js";
 import { inBatches } from "../../core/in-batches.js";
+import {
+	type FilterGit,
+	filteredBy,
+	filteredStates,
+} from "./worktree-filters.js";
 
 const READ_TIMEOUT_MS = 30_000;
 const NULL_FILE = "/dev/null";
@@ -68,6 +74,10 @@ interface RepoConfig {
 	mirrored: string;
 	/** `core.sparseCheckout` from the repo's own config, as the checkout sees it. */
 	sparse: boolean;
+	/** False where the disk holds no execute bit (`core.fileMode`), as on Windows. */
+	fileMode: boolean;
+	/** The clean filters the checkout runs, by name; none is ever run here. */
+	filters: ReadonlySet<string>;
 }
 
 /** Per worktree, while its repo and worktree config files are unchanged: a poll then starts no `git config`. */
@@ -76,12 +86,7 @@ const configCache = new Map<
 	{ stamp: string; config: Promise<RepoConfig> }
 >();
 
-/** Reads the config values the checkout used; only the whitelisted values survive. */
-export async function mirrored(dir: string): Promise<string> {
-	return (await repoConfig(dir)).mirrored;
-}
-
-/** The checkout's mirrored values and sparse flag, from one `git config` (#1154). */
+/** What the checkout's config says that a read here needs, from one `git config` (#1154). */
 export async function repoConfig(dir: string): Promise<RepoConfig> {
 	const paths = await gitPaths(dir);
 	// `core.sparseCheckout` may sit in config.worktree, so its change must invalidate too (#1197).
@@ -105,7 +110,7 @@ export async function repoConfig(dir: string): Promise<RepoConfig> {
 }
 
 const CONFIG_KEYS =
-	/^core\.(autocrlf|eol|filemode|symlinks|ignorecase|sparsecheckout)$/;
+	/^core\.(autocrlf|eol|filemode|symlinks|ignorecase|sparsecheckout)$|^filter\..+\.(clean|process)$/;
 
 async function readRepoConfig(dir: string): Promise<RepoConfig> {
 	// quotePath off: patch headers carry raw paths, as the -z file lists do (#1020).
@@ -143,7 +148,8 @@ async function readRepoConfig(dir: string): Promise<RepoConfig> {
 		const scope = parts[i];
 		const entry = parts[i + 1] as string;
 		const nl = entry.indexOf("\n");
-		const key = (nl < 0 ? entry : entry.slice(0, nl)).toLowerCase();
+		// Git prints the section and variable in lower case; a filter's name keeps its case.
+		const key = nl < 0 ? entry : entry.slice(0, nl);
 		const value =
 			nl < 0
 				? ""
@@ -155,23 +161,34 @@ async function readRepoConfig(dir: string): Promise<RepoConfig> {
 			if (scope === "local" || scope === "worktree") sparse = value;
 		} else last.set(key, value);
 	}
+	const filters = new Set<string>();
+	for (const [key, value] of last) {
+		const name = /^filter\.([\s\S]+)\.(?:clean|process)$/.exec(key)?.[1];
+		if (name && value) filters.add(name);
+	}
 	for (const [key, ok] of Object.entries(MIRRORED)) {
 		const value = last.get(key.toLowerCase());
 		if (value !== undefined && ok.test(value))
 			lines.push(`\t${key.slice(5)} = ${value}`);
 	}
-	return { mirrored: `${lines.join("\n")}\n`, sparse: sparse === "true" };
+	return {
+		mirrored: `${lines.join("\n")}\n`,
+		sparse: sparse === "true",
+		fileMode: last.get("core.filemode") !== "false",
+		filters,
+	};
 }
 
 /** A worktree's common git dir and its own `config.worktree` never move, so they are asked once; a miss is asked again. */
-const gitPathsOf = new Map<
-	string,
-	{ common: string; worktreeConfig: string }
->();
+interface GitPaths {
+	common: string;
+	worktreeConfig: string;
+	/** The checkout's own index. */
+	index: string;
+}
+const gitPathsOf = new Map<string, GitPaths>();
 
-async function gitPaths(
-	dir: string,
-): Promise<{ common: string; worktreeConfig: string } | null> {
+export async function gitPaths(dir: string): Promise<GitPaths | null> {
 	const known = gitPathsOf.get(dir);
 	if (known) return known;
 	try {
@@ -182,13 +199,18 @@ async function gitPaths(
 				"--git-common-dir",
 				"--git-path",
 				"config.worktree",
+				"--git-path",
+				"index",
 			],
 			{ cwd: dir, timeoutMs: GIT_PROBE_TIMEOUT_MS, env: baseEnv() },
 		);
-		const [common, worktreeConfig] = stdout.split("\n").map((l) => l.trim());
-		if (!common || !worktreeConfig) return null;
-		if (!isAbsolute(common) || !isAbsolute(worktreeConfig)) return null;
-		const paths = { common, worktreeConfig };
+		const [common, worktreeConfig, index] = stdout
+			.split("\n")
+			.map((l) => l.trim());
+		if (!common || !worktreeConfig || !index) return null;
+		if (![common, worktreeConfig, index].every((p) => isAbsolute(p)))
+			return null;
+		const paths = { common, worktreeConfig, index };
 		gitPathsOf.set(dir, paths);
 		return paths;
 	} catch {
@@ -410,6 +432,21 @@ export async function recordedRoot(
 	return null;
 }
 
+/**
+ * Whether two `mode blob` states are one: where the disk holds no execute bit, a mode read from
+ * it says nothing, so only the content counts.
+ */
+export function sameState(
+	on: { fileMode: boolean },
+	a: string | undefined,
+	b: string | undefined,
+): boolean {
+	if (a === b) return true;
+	if (on.fileMode) return false;
+	const bare = (s: string | undefined) => s?.replace(/^100755 /, "100644 ");
+	return bare(a) === bare(b);
+}
+
 /** More refused paths than this and no content is diffed at all. */
 export const MAX_REFUSED = 200;
 
@@ -542,15 +579,25 @@ async function repoChanges(
 	if (!root) return gone("not-a-workspace");
 	const objects = await objectsOf(root);
 	if (!objects) return gone("not-a-workspace");
-	const config = await mirrored(root);
+	const config = await repoConfig(root);
 	try {
 		return await withScratch(
 			root,
 			repo.head,
 			objects,
-			config,
+			config.mirrored,
 			(gitDir, fresh, memo) =>
-				readRepo(repo, root, roots, gitDir, fresh, memo, until, withPatch),
+				readRepo(
+					repo,
+					root,
+					roots,
+					gitDir,
+					fresh,
+					memo,
+					until,
+					withPatch,
+					config,
+				),
 		);
 	} catch (e) {
 		if (e instanceof CommitGone) return gone("commit-gone");
@@ -571,6 +618,7 @@ async function readRepo(
 	memo: Memo,
 	until: number,
 	withPatch: boolean,
+	config: RepoConfig,
 ): Promise<WorktreeRepoChanges> {
 	const gone = (reason: "removed" | "not-a-workspace" | "commit-gone") =>
 		({ state: "unavailable", repo: repo.name, reason }) as const;
@@ -580,11 +628,16 @@ async function readRepo(
 		GIT_WORK_TREE: root,
 		GIT_INDEX_FILE: join(gitDir, "index"),
 	};
-	const git = (args: string[], timeoutMs = READ_TIMEOUT_MS, over = env) =>
+	const git = (
+		args: string[],
+		timeoutMs = READ_TIMEOUT_MS,
+		o: { index?: string; input?: string } = {},
+	) =>
 		spawnGit(["--no-replace-objects", ...args], {
 			cwd: root,
 			timeoutMs,
-			env: over,
+			env: o.index ? { ...env, GIT_INDEX_FILE: o.index } : env,
+			...(o.input !== undefined ? { input: o.input } : {}),
 		});
 	{
 		if (fresh) {
@@ -606,7 +659,7 @@ async function readRepo(
 			"--src-prefix=a/",
 			"--dst-prefix=b/",
 		];
-		const [statuses, links, others] = await Promise.all([
+		const [listed, links, others] = await Promise.all([
 			git(["diff", "--name-status", "-z", ...diff]).then((r) =>
 				nameStatus(r.stdout),
 			),
@@ -621,8 +674,12 @@ async function readRepo(
 				.catch(() => null),
 		]);
 		memo.links = links;
+		const filtered = await filteredView(root, gitDir, config, listed, (a, o) =>
+			git(a, READ_TIMEOUT_MS, o).then((r) => r.stdout),
+		);
+		const statuses = listed.filter((x) => !filtered.same.has(x.path));
 		// Names, sizes, times and modes of what differs: when unchanged, the last read holds.
-		const fingerprint =
+		const stats =
 			withPatch || others === null
 				? null
 				: await beforeDeadline(
@@ -632,6 +689,11 @@ async function readRepo(
 						]),
 						until,
 					);
+		// `git add` can settle a filtered file without touching it, so its blob counts too.
+		const fingerprint =
+			stats === null
+				? null
+				: `${stats}\n${JSON.stringify([...filtered.changed])}`;
 		if (fingerprint !== null && memo.result && memo.fingerprint === fingerprint)
 			return { ...memo.result, sync: await upstreamCounts(root) };
 		const refused = new Set<string>();
@@ -642,19 +704,19 @@ async function readRepo(
 		const again = await recordedRoot(repo.dir, roots);
 		if (!again || !samePath(again, root)) return gone("not-a-workspace");
 		const blocked = refused.size > MAX_REFUSED;
+		// Hidden in a copy of the index, not named on the command line: Windows caps that at 32k (#1020).
+		const hidden = [...refused, ...filtered.same, ...filtered.changed.keys()];
+		const hiding = join(gitDir, "index-content");
+		if (hidden.length && !blocked) {
+			await copyIndex(join(gitDir, "index"), hiding);
+			await git(
+				["update-index", "--skip-worktree", "-z", "--stdin"],
+				READ_TIMEOUT_MS,
+				{ index: hiding, input: `${hidden.join("\0")}\0` },
+			);
+		}
 		const content = (args: string[]) =>
-			refused.size === 0
-				? git(args)
-				: git(
-						[
-							...args,
-							"--",
-							":(top)",
-							...[...refused].map((p) => `:(exclude,top,literal)${p}`),
-						],
-						READ_TIMEOUT_MS,
-						{ ...env, GIT_LITERAL_PATHSPECS: "0" },
-					);
+			git(args, READ_TIMEOUT_MS, hidden.length ? { index: hiding } : {});
 		const counts = blocked
 			? new Map<string, [number | null, number | null]>()
 			: await content(["diff", "--numstat", "-z", ...diff]).then((r) =>
@@ -739,6 +801,49 @@ async function readRepo(
 		}
 		return result;
 	}
+}
+
+/**
+ * The listed files a clean filter rewrites, by Git's view of them: `same` still hold the base's
+ * blob, `changed` do not and are never diffed. A deleted or linked one is left to the caller.
+ */
+async function filteredView(
+	root: string,
+	gitDir: string,
+	config: RepoConfig,
+	listed: readonly { path: string; code: string }[],
+	git: FilterGit,
+): Promise<{ same: Set<string>; changed: Map<string, string> }> {
+	const same = new Set<string>();
+	const changed = new Map<string, string>();
+	const paths = await filteredBy(
+		git,
+		config.filters,
+		listed.filter((x) => !x.code.startsWith("D")).map((x) => x.path),
+	);
+	for (const p of [...paths.keys()])
+		if (await linkedPath(root, p)) paths.delete(p);
+	if (!paths.size) return { same, changed };
+	const states = await filteredStates(git, {
+		root,
+		index: (await gitPaths(root))?.index ?? null,
+		parent: gitDir,
+		paths,
+		fileMode: config.fileMode,
+		write: false,
+	});
+	const base = new Map<string, string>();
+	for (const row of (await git(["ls-files", "-s", "-z"])).split("\0")) {
+		const m = /^(\d{6} [0-9a-f]+) \d\t([\s\S]+)$/.exec(row);
+		if (m && paths.has(m[2] as string))
+			base.set(m[2] as string, m[1] as string);
+	}
+	for (const [p, state] of states) {
+		const was = base.get(p);
+		if (sameState(config, state, was)) same.add(p);
+		else if (state !== "absent") changed.set(p, state);
+	}
+	return { same, changed };
 }
 
 const UNTRACKED_AT_ONCE = 16;

@@ -211,6 +211,8 @@ export interface RunPorts {
 			error?: string | null;
 			/** JSON RunWorkspace the follow-up rebuilt, with the credentials it used. */
 			workspace?: string;
+			/** Set by the first turn of a thread that was made idle. */
+			startedAt?: Date;
 		},
 	): Promise<void>;
 	/**

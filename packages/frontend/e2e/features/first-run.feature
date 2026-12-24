@@ -4,7 +4,7 @@
 Feature: First run
 
   Background:
-    Given a paired browser on a workspace with no incidents
+    Given a paired browser on a workspace with no threads
 
   Scenario: Only the box
     When I open the app

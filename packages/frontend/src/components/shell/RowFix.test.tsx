@@ -15,7 +15,6 @@ import { RowFix } from "./RowFix";
 const freeSpace = vi.fn();
 vi.mock("@/components/home/use-needs-ctx", () => ({
 	useNeedsCtx: () => ({
-		answer: vi.fn(),
 		updateKey: vi.fn(),
 		account: vi.fn(),
 		accountLabel: "",
@@ -23,7 +22,7 @@ vi.mock("@/components/home/use-needs-ctx", () => ({
 		signInCommand: null,
 		retryNow: vi.fn(),
 		resume: vi.fn(),
-		open: vi.fn(),
+
 		facts: { is: { disk: true } },
 	}),
 }));

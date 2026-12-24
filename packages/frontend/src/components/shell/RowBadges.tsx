@@ -7,12 +7,12 @@ import { fact } from "@/components/kit/fact";
 import { markLook } from "@/components/kit/marks";
 import { cn } from "@/lib/utils";
 
-/** The PR badge's name: the count first once there are several (#1020). */
+/** The PR badge's name, and how many more the thread has (#1020). */
 export function prLabel(pr: NonNullable<ThreadRow["pr"]>): string {
 	const word = markLook("changeRequest", pr.tone).word ?? pr.tone;
 	const count = pr.count ?? 1;
 	return count > 1
-		? `${count} PRs, newest #${pr.number}, ${word}`
+		? `Pull request #${pr.number}, ${word}, and ${count - 1} more`
 		: `Pull request #${pr.number}, ${word}`;
 }
 

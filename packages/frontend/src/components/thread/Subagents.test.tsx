@@ -3,11 +3,6 @@
 // Copyright 2026 Sumit Patel
 
 import type { CanonicalEvent } from "@prismalens/contracts";
-import {
-	createRootRoute,
-	createRouter,
-	RouterContextProvider,
-} from "@tanstack/react-router";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RunSubagentPanel } from "@/components/run/RunSubagentPanel";
@@ -22,7 +17,7 @@ import {
 import { ThreadSidePanel } from "./panel/ThreadSidePanel";
 import { SubagentList } from "./StatusBox";
 import { SubagentNode } from "./SubagentNode";
-import { askMainQuote, SubagentPane } from "./SubagentPane";
+import { SubagentPane } from "./SubagentPane";
 
 const state = vi.hoisted(() => ({
 	cancelled: [] as unknown[],
@@ -41,6 +36,10 @@ const api: ApiMap = {
 	"runWorkspaces.listForRun": { workspaces: [], canEdit: false },
 	"runWorkspaces.open": {},
 };
+vi.mock("@tanstack/react-router", async (original) => ({
+	...(await original<typeof import("@tanstack/react-router")>()),
+	useNavigate: () => vi.fn(),
+}));
 // The pane's steps render through the thread's own transcript; here, its prose is enough.
 vi.mock("@/components/investigation/Transcript", () => ({
 	Transcript: ({ items }: { items: TranscriptItem[] }) => (
@@ -103,13 +102,9 @@ const q = (id: string) => container.querySelector(`[data-testid="${id}"]`);
 const all = (id: string) =>
 	Array.from(container.querySelectorAll(`[data-testid="${id}"]`));
 
-const router = createRouter({ routeTree: createRootRoute() });
 async function render(node: ReactNode) {
-	const routed = (
-		<RouterContextProvider router={router}>{node}</RouterContextProvider>
-	);
-	if (app) await app.rerender(routed);
-	else app = await renderWithApp(routed, { api });
+	if (app) await app.rerender(node);
+	else app = await renderWithApp(node, { api });
 	container = app.container;
 	await act(async () => new Promise((r) => setTimeout(r, 10)));
 }
@@ -192,10 +187,7 @@ describe("the sub-agent list (#1025)", () => {
 describe("a sub-agent's read-only view (#1025)", () => {
 	const pane = (
 		over: Partial<SubagentView> = {},
-		opts: {
-			live?: boolean;
-			onAskMain?: ((q: string) => void) | null;
-		} = {},
+		opts: { live?: boolean } = {},
 	) => (
 		<SubagentPane
 			runId={RUN_ID}
@@ -205,9 +197,6 @@ describe("a sub-agent's read-only view (#1025)", () => {
 				words(["s1"], "Sub-agent words.", 1),
 			]}
 			live={opts.live ?? true}
-			onAskMain={
-				opts.onAskMain === null ? undefined : (opts.onAskMain ?? vi.fn())
-			}
 		/>
 	);
 
@@ -270,31 +259,6 @@ describe("a sub-agent's read-only view (#1025)", () => {
 		expect(q("subagent-pane")).not.toBeNull();
 	});
 
-	it("hands the main composer a quote of it", async () => {
-		const onAskMain = vi.fn();
-		await render(pane({}, { onAskMain }));
-		await act(async () =>
-			(q("subagent-ask-main") as HTMLButtonElement).click(),
-		);
-		expect(onAskMain).toHaveBeenCalledWith(
-			'> Sub-agent "Check deploys": List deploys in the last hour\n\n',
-		);
-	});
-
-	it("offers no Ask main agent where the page has no composer", async () => {
-		await render(pane({}, { onAskMain: null }));
-		expect(q("subagent-ask-main")).toBeNull();
-		expect(q("subagent-cancel")).not.toBeNull();
-	});
-
-	it("keeps the quote to one short line", () => {
-		const quote = askMainQuote({ title: "A", task: `x\n${"y".repeat(400)}` });
-		expect(quote.split("\n")[0]?.length).toBeLessThan(260);
-		expect(askMainQuote({ title: "A", task: null })).toBe(
-			'> Sub-agent "A"\n\n',
-		);
-	});
-
 	it("opens in the thread panel's sub-agent surface", async () => {
 		await render(
 			<ThreadSidePanel
@@ -326,11 +290,10 @@ describe("a sub-agent on the incident run page (#1025)", () => {
 				events={[words(["s1"], "Sub-agent words.", 1)]}
 				live
 				onBack={onBack}
-				onAskMain={vi.fn()}
 			/>,
 		);
 		expect(q("subagent-pane")).not.toBeNull();
-		expect(q("subagent-ask-main")).not.toBeNull();
+		expect(q("subagent-continue")).not.toBeNull();
 		await act(async () =>
 			(q("run-subagent-back") as HTMLButtonElement).click(),
 		);

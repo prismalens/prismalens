@@ -304,6 +304,11 @@ export class PullRequestsService implements OnModuleInit {
 	private readonly branchLookedUp = new Map<string, number>();
 	/** Every write of a row's `detail` re-reads it inside this, so none drops another's field (#1176 D9). */
 	private readonly rowQueue = keyedQueue();
+	/**
+	 * When a row's host last failed. A failed read rests as long as a good one: open pages list
+	 * again on every row write, so asking and writing each time would loop.
+	 */
+	private readonly failedAt = new Map<string, number>();
 	/** Files per `prId:headSha`, never stored (#1176 D14). */
 	private readonly filesCache = new Map<
 		string,
@@ -404,6 +409,7 @@ export class PullRequestsService implements OnModuleInit {
 		const { count } = await this.prisma.pullRequest.deleteMany({
 			where: { id: prId, investigationId },
 		});
+		if (count > 0) this.failedAt.delete(prId);
 		return count > 0;
 	}
 
@@ -431,7 +437,7 @@ export class PullRequestsService implements OnModuleInit {
 		return (await this.rows(investigationId)).map((r) => this.view(r));
 	}
 
-	/** Each thread's newest PR as number and tone, for feed rows. */
+	/** Each thread's PRs for its feed row, those still open first, so a newer merged one hides none. */
 	async rowGlyphs(ids: string[]): Promise<Map<string, ThreadRowPr>> {
 		const out = new Map<string, ThreadRowPr>();
 		if (!ids.length) return out;
@@ -442,8 +448,10 @@ export class PullRequestsService implements OnModuleInit {
 		const counts = new Map<string, number>();
 		for (const r of rows)
 			counts.set(r.investigationId, (counts.get(r.investigationId) ?? 0) + 1);
-		for (const r of rows) {
-			const v = pullRequestView(r);
+		const views = rows.map((r) => ({ r, v: pullRequestView(r) }));
+		const ended = ({ v }: (typeof views)[number]) =>
+			v.tone === "merged" || v.tone === "closed" ? 1 : 0;
+		for (const { r, v } of views.sort((a, b) => ended(a) - ended(b))) {
 			const kept = out.get(r.investigationId);
 			const item = { number: v.number, tone: v.tone, title: v.title };
 			if (kept) {
@@ -587,17 +595,30 @@ export class PullRequestsService implements OnModuleInit {
 				!force &&
 				row.fetchedAt &&
 				clock.now() - row.fetchedAt.getTime() < PR_CACHE_MS;
+			const failedAt = this.failedAt.get(row.id);
+			const resting =
+				!force &&
+				failedAt !== undefined &&
+				clock.now() - failedAt < PR_CACHE_MS;
 			const pr = parsePrUrl(row.url);
 			const remote = pr ? linkedRemote(pr, remotes, row) : null;
-			if (!pr || !remote || !apiBase(pr) || (fresh && row.host === pr.shape)) {
+			if (
+				!pr ||
+				!remote ||
+				!apiBase(pr) ||
+				resting ||
+				(fresh && row.host === pr.shape)
+			) {
 				out.push(row);
 				continue;
 			}
 			const before = parseDetail(row.detail);
 			const cache = (safeParseJsonObject(row.etag) ?? {}) as EtagCache;
+			const started = clock.now();
 			try {
 				const { read, req } = await this.read(pr, remote, cache);
 				const detail = await this.withExtras(pr, req, row, read);
+				this.failedAt.delete(row.id);
 				out.push(
 					await this.withPrRow(row.id, (now) =>
 						this.prisma.pullRequest.update({
@@ -632,9 +653,16 @@ export class PullRequestsService implements OnModuleInit {
 					`Could not read ${pr.host} ${pr.repo}#${pr.number}: ${e instanceof Error ? e.message : String(e)}`,
 				);
 				if (hostDown(e)) failures?.push(row.id);
+				this.failedAt.set(row.id, started);
 				out.push(
-					await this.withPrRow(row.id, (now) =>
-						this.prisma.pullRequest.update({
+					await this.withPrRow(row.id, async (now) => {
+						if (now.stale && now.complete === false)
+							return (
+								(await this.prisma.pullRequest.findUnique({
+									where: { id: row.id },
+								})) ?? row
+							);
+						return this.prisma.pullRequest.update({
 							where: { id: row.id },
 							data: {
 								detail: JSON.stringify({
@@ -643,8 +671,8 @@ export class PullRequestsService implements OnModuleInit {
 									complete: false,
 								}),
 							},
-						}),
-					),
+						});
+					}),
 				);
 			}
 		}

@@ -94,7 +94,31 @@ describe("Peek, the card a row opens", () => {
 				(p) => p.textContent,
 			),
 		).toEqual(["#412fix: retry the payment"]);
-		expect(text("peek-agent")).toBe("opus · 1 merged");
+		expect(text("peek-agent")).toBe("opus · 1 merged · 1 more PR");
+	});
+
+	it("lists every open PR and the branch, and tells closed ones from merged", async () => {
+		const stack = [
+			{ number: 9, tone: "failing" as const, title: "fix: nine" },
+			{ number: 7, tone: "draft" as const, title: "fix: seven" },
+			{ number: 8, tone: "closed" as const, title: "fix: eight" },
+			{ number: 6, tone: "merged" as const, title: "fix: six" },
+		];
+		await draw(
+			node(
+				thread({
+					model: "opus",
+					branch: "fix/retry",
+					pr: { number: 9, tone: "failing", count: 4, stack },
+				}),
+			),
+		);
+		expect(
+			[...host.querySelectorAll('[data-testid="peek-pr"]')].map(
+				(p) => p.textContent,
+			),
+		).toEqual(["#9Failing", "#7Draft"]);
+		expect(text("peek-agent")).toBe("opus · fix/retry · 1 merged · 1 closed");
 	});
 
 	it("says why a failed thread stopped, and says it once", async () => {
@@ -121,5 +145,44 @@ describe("Peek, the card a row opens", () => {
 		expect(host.textContent).not.toContain("Retry the payment");
 		await draw(n, true);
 		expect(host.textContent).toContain("Retry the payment");
+	});
+});
+
+describe("the card's fix", () => {
+	const failing = { number: 7, tone: "failing" as const, count: 1 };
+	const fixOf = async (t: ThreadRow, info: ListNode["info"]) => {
+		await draw({ ...node(t), info });
+		return (
+			host.querySelector('[data-testid="peek-status"] i')?.textContent ?? null
+		);
+	};
+
+	it("asks for the PR's checks when the PR fails and the status has no fix of its own", async () => {
+		expect(await fixOf(thread({ pr: failing }), { status: "blocked" })).toBe(
+			"needs.fixChecks",
+		);
+	});
+
+	it("offers nothing when the status has no fix and the PR is fine", async () => {
+		expect(await fixOf(thread({ pr }), { status: "blocked" })).toBeNull();
+	});
+
+	it("keeps the status's own fix before the PR's, and leaves an ask to its own card", async () => {
+		expect(
+			await fixOf(thread({ pr: failing, unseen: true }), {
+				status: "failed",
+			}),
+		).toBe("needs.retry");
+		expect(
+			await fixOf(thread({ pr: failing }), { status: "approval" }),
+		).toBeNull();
+	});
+});
+
+describe("a thread with no title", () => {
+	it.each(["chat", "run"])("reads New thread (%s)", async (kind) => {
+		const t = thread({ title: null } as Partial<ThreadRow>);
+		await draw(node({ ...t, kind } as ThreadRow), true);
+		expect(host.querySelector("p")?.textContent).toBe("New thread");
 	});
 });

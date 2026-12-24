@@ -10,13 +10,11 @@
 		"git-worktree",
 		"pull-requests",
 		"local-first",
-		"incident-response",
 		"cli"
 	],
 	"topics": [
 		"agent-client-protocol",
 		"ai-agents",
-		"alertmanager",
 		"coding-agents",
 		"claude-code",
 		"codex",

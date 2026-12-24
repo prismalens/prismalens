@@ -13,7 +13,12 @@ import {
 	threadPath,
 } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
-import { galleryComplete } from "../steps/gallery";
+import {
+	drawOnly,
+	followToEnd,
+	galleryComplete,
+	galleryStill,
+} from "../steps/gallery";
 import {
 	apiOriginOf,
 	asHostBrowser,
@@ -23,7 +28,7 @@ import {
 	windowScrollFaults,
 } from "../steps/product";
 import { designChat, fresh as it } from "./design-chat";
-import { walkOpenStates } from "./gallery-walk";
+import { WALK_STAGES, walkOpenStates } from "./gallery-walk";
 import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
 import { liveStreamOnce, seedLongThread } from "./long-thread-fixtures";
 import { hoverShifts, measurePage, measureShape } from "./page-measure";
@@ -948,7 +953,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 					]),
 				),
 			).toEqual([
-				["row-badge-pr", "2 PRs, newest #42, open"],
+				["row-badge-pr", "Pull request #42, open, and 1 more"],
 				["row-badge-agent", AGENT_LABEL],
 			]);
 			await row.scrollIntoViewIfNeeded();
@@ -1126,66 +1131,74 @@ async function projectThreadWithCommits(page: Page, commits: number) {
 	}
 }
 
-/** The Wave 2 kit's states (#1101): each `data-kit-state` box at 1440 and 390, both themes. */
-test("design kit states", async ({ page }) => {
-	const dir = join(OUT, "kit");
-	mkdirSync(dir, { recursive: true });
-	await hideQueryDevtools(page);
-	page.setDefaultTimeout(8_000);
-	const faults: Record<string, string[]> = {};
-	const stage = (id: string) => page.locator(`[data-kit-state="${id}"]`);
-	/** A stage, or the viewport when a popover leaves the stage's box. */
-	const shot = async (key: string, id?: string) => {
-		await page.waitForTimeout(250);
-		const opts = {
-			path: join(dir, `${key}.png`),
-			animations: "disabled",
-		} as const;
-		if (id) await stage(id).screenshot(opts);
-		else await page.screenshot(opts);
-	};
-	for (const t of THEMES) {
-		await theme(page, t);
-		for (const size of [
-			{ w: 1440, h: 900 },
-			{ w: 390, h: 844 },
-		]) {
+/**
+ * The Wave 2 kit's states (#1101): each `data-kit-state` box at 1440 and 390, both themes. One test
+ * per theme and width, so workers share them out; each has its own stack, browser and page.
+ */
+for (const t of THEMES)
+	for (const size of [
+		{ w: 1440, h: 900 },
+		{ w: 390, h: 844 },
+	]) {
+		const sfx = `${size.w}-${t}`;
+		test(`design kit states ${sfx}`, async ({ page }) => {
+			const dir = join(OUT, "kit");
+			mkdirSync(dir, { recursive: true });
+			await hideQueryDevtools(page);
+			page.setDefaultTimeout(8_000);
+			const faults: Record<string, string[]> = {};
+			const stage = (id: string) => page.locator(`[data-kit-state="${id}"]`);
+			/** A stage, or the viewport when a popover leaves the stage's box. */
+			const shot = async (key: string, id?: string) => {
+				await page.waitForTimeout(250);
+				const opts = {
+					path: join(dir, `${key}-${sfx}.png`),
+					animations: "disabled",
+				} as const;
+				if (id) {
+					await followToEnd(stage(id));
+					await stage(id).screenshot(opts);
+				} else await page.screenshot(opts);
+			};
+			const axeFaults = async (extra?: string) => {
+				const axe = wcag(page).include("[data-kit-state]");
+				const found = await (extra ? axe.include(extra) : axe).analyze();
+				return found.violations.map(
+					(v) =>
+						`${v.id} (${v.nodes.length}): ${v.nodes[0]?.html.replace(/\s+/g, " ").slice(0, 90) ?? ""}`,
+				);
+			};
+			await theme(page, t);
 			await page.setViewportSize({ width: size.w, height: size.h });
 			await visit(page, "/_design", "design-gallery");
 			await galleryComplete(page);
+			await galleryStill(page);
 			const states = page.locator("[data-kit-state]");
 			await expect(states.first()).toBeVisible();
-			const sfx = `${size.w}-${t}`;
 			for (const id of await states.evaluateAll((els) =>
 				els.map((e) => (e as HTMLElement).dataset.kitState ?? ""),
 			)) {
+				// A screenshot costs more the more the page draws, and the whole gallery is ~67k nodes.
+				await drawOnly(page, [id]);
 				await stage(id).scrollIntoViewIfNeeded();
-				await shot(`${id}-${sfx}`, id);
+				await shot(id, id);
 			}
+			await drawOnly(page, WALK_STAGES);
 			await walkOpenStates(
 				page,
 				async (key, id) => {
-					await shot(`${key}-${sfx}`, id);
-					if (size.w === 1440 && key === "picker-mode-open") {
-						const axe = await wcag(page)
-							.include("[data-kit-state]")
-							.include('[data-float="pop"]')
-							.analyze();
-						faults[`${sfx}-open`] = axe.violations.map(
-							(v) =>
-								`${v.id} (${v.nodes.length}): ${v.nodes[0]?.html.replace(/\s+/g, " ").slice(0, 90) ?? ""}`,
-						);
-					}
+					await shot(key, id);
+					if (size.w === 1440 && key === "picker-mode-open")
+						faults[`${sfx}-open`] = await axeFaults('[data-float="pop"]');
 				},
 				// Hover hints open unreliably under Playwright (Y2 plan, "hover hints"); CI shots skip them.
 				{ wide: size.w === 1440, hints: !process.env.CI },
 			);
-			const axe = await wcag(page).include("[data-kit-state]").analyze();
-			faults[sfx] = axe.violations.map(
-				(v) =>
-					`${v.id} (${v.nodes.length}): ${v.nodes[0]?.html.replace(/\s+/g, " ").slice(0, 90) ?? ""}`,
+			await drawOnly(page);
+			faults[sfx] = await axeFaults();
+			writeFileSync(
+				join(dir, `kit-axe-${sfx}.json`),
+				JSON.stringify(faults, null, 2),
 			);
-		}
+		});
 	}
-	writeFileSync(join(dir, "kit-axe.json"), JSON.stringify(faults, null, 2));
-});

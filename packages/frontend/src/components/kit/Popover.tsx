@@ -55,6 +55,8 @@ export interface KitPopoverProps {
 	label: string;
 	/** A tooltip on the trigger, for an icon-only trigger. */
 	hint?: string;
+	/** Its shortcut and side, beside the words. */
+	hintProps?: { keys?: string[]; side?: "top" | "bottom" | "left" | "right" };
 	children: ReactNode;
 	/**
 	 * `tab-out`: Tab and Shift+Tab close it, pick nothing, and continue from the trigger to the
@@ -95,7 +97,13 @@ export function KitPopover(props: KitPopoverProps) {
 			{props.trigger}
 		</Pressed>
 	);
-	const held = props.hint ? <Hint label={props.hint}>{t}</Hint> : t;
+	const held = props.hint ? (
+		<Hint label={props.hint} {...props.hintProps}>
+			{t}
+		</Hint>
+	) : (
+		t
+	);
 	if (!ready && !pressed && !props.open) return held;
 	return (
 		<Suspense fallback={held}>

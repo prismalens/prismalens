@@ -36,8 +36,17 @@ export function subagentRecord(work: SubagentWork): CanonicalEvent[] {
 		label: null,
 		ts: ts ?? clock.date().toISOString(),
 	});
-	const said = steps.flatMap((e) => (e.kind === "agent_step" ? [e.text] : []));
-	const last = result?.replace(/…$/, "").trim();
+	const lastSaid = steps
+		.flatMap((e) =>
+			e.kind === "agent_step" && e.text.trim() ? [e.text.trim()] : [],
+		)
+		.at(-1);
+	const returned = result?.trim();
+	// A long result is stored cut, ending in "…".
+	const repeated =
+		lastSaid === returned ||
+		(!!returned?.endsWith("…") &&
+			!!lastSaid?.startsWith(returned.slice(0, -1).trimEnd()));
 	return [
 		...(agent.task.trim()
 			? [
@@ -58,12 +67,12 @@ export function subagentRecord(work: SubagentWork): CanonicalEvent[] {
 			: []),
 		...steps,
 		// Most agents return their last words; those are not said twice.
-		...(last && !said.some((t) => t.includes(last))
+		...(returned && !repeated
 			? [
 					{
 						kind: "agent_step" as const,
 						...base(steps.at(-1)?.ts),
-						text: result as string,
+						text: returned,
 						toolCalls: [],
 					},
 				]

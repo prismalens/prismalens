@@ -840,7 +840,7 @@ async function reopenWorkspace(
 	// Nothing is made again in silence: the person, or the unattended run's reader, is told first.
 	const { gone, unreachable } = await missingWorktrees(
 		recorded,
-		(await ports.keptWorktrees?.(id)) ?? [],
+		async () => (await ports.keptWorktrees?.(id)) ?? [],
 	);
 	if (unreachable.length) {
 		const reason = unreachableReason(unreachable);
@@ -1021,7 +1021,7 @@ async function runFollowUp(
 			investigationId: id,
 			runId: id,
 			workspace: JSON.stringify(toRunWorkspace(workspace)),
-			resume: { note: workspace.note },
+			resume: { note: workspace.note, first: !inv.workspace },
 			chat: true,
 		});
 		delivered = base.delivered;
@@ -3240,7 +3240,7 @@ async function deletedWorktrees(
 	try {
 		const ws = ports.keptWorktrees && (await recordedWorkspace(ports, runId));
 		if (!ws) return [];
-		const kept = (await ports.keptWorktrees?.(runId)) ?? [];
+		const kept = async () => (await ports.keptWorktrees?.(runId)) ?? [];
 		return (await missingWorktrees(ws, kept)).gone;
 	} catch (e) {
 		logger.warn("Could not look for the thread's worktrees", e);

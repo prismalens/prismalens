@@ -1994,7 +1994,6 @@ export const transcriptGallery: GallerySection[] = [
 							agent={{ ...SUBAGENT, state: "completed", step: null }}
 							events={SUB_EVENTS}
 							live={false}
-							onAskMain={() => {}}
 						/>
 					</div>
 				</Stage>

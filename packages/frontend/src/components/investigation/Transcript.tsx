@@ -1644,7 +1644,7 @@ const TranscriptRow = memo(function TranscriptRow({
 			// Only the user's own sent words can be edited (#1193): never a queued one, never a starter's brief.
 			const own =
 				!item.key.startsWith("queued-") &&
-				(item.state !== "started" || briefBy === "You");
+				(item.state !== "started" || !briefFrom);
 			return (
 				<EditableMessage
 					itemKey={item.key}

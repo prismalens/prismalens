@@ -344,8 +344,8 @@ export interface AddedWorktree {
 }
 
 /**
- * Checks `commit` out at `dest` under the run's settings, after releasing whatever an earlier
- * attempt left there; a workspace kept from an earlier turn of the run is taken up again as is.
+ * Checks `commit` out at `dest` under the run's settings. A workspace already there is taken up
+ * again as it is, however its last turn ended; only a cut-off setup that holds no work is made again.
  */
 export async function addRunWorktree(
 	repo: string,
@@ -372,7 +372,11 @@ export async function addRunWorktree(
 		...(binding ? { project: binding.ownerId } : {}),
 	});
 	if (resumed) return resumed;
-	await releaseWorktree(dest, undefined, true);
+	const left = await whileRemoving(dest, release(dest, undefined, "if-clean"));
+	if (left && !left.removed)
+		throw new Error(
+			`The folder ${dest} can't be used: ${KEPT_WORDS[left.reason] ?? "it holds changes"}.`,
+		);
 	const settings = {
 		...(binding?.settings ?? settingsFor(null)),
 		...(binding?.roots.get(destinationOf(runWorktreeDir(runId), dest)) ?? {}),
@@ -398,34 +402,46 @@ export async function addRunWorktree(
 	};
 }
 
+/** Why a folder in the way was kept, in the words the app's removal history uses. */
+const KEPT_WORDS: Partial<Record<RemovalRecord["reason"], string>> = {
+	"locked-by-other": "another program holds it",
+	symlinked: "it is a link",
+	shared: "other worktrees hang off it",
+	"nested-checkout": "a checkout inside it is set up",
+	"remove-failed": "it could not be deleted",
+};
+
 /**
  * Applies the workspace's retention rule at `dir`: removed unless a guard or the rule keeps it,
- * or, with `onlyLock`, a later attempt re-added it. `discard` removes an unfinished attempt's
- * leftover whatever the rule; `"if-clean"` removes it only while it holds no change. True when it is gone.
+ * or, with `onlyLock`, a later attempt re-added it. `"if-clean"` removes an unfinished attempt's
+ * leftover whatever the rule, but only while it holds no change. True when it is gone.
  */
-export async function releaseWorktree(
+export function releaseWorktree(
 	dir: string,
 	onlyLock?: string,
-	discard: boolean | "if-clean" = false,
+	discard?: "if-clean",
 ): Promise<boolean> {
+	return whileRemoving(
+		dir,
+		release(dir, onlyLock, discard).then((r) => r?.removed === true),
+	);
+}
+
+async function release(
+	dir: string,
+	onlyLock?: string,
+	discard?: "if-clean",
+): Promise<RemovalRecord | undefined> {
 	const policy = await policyForDir(dir);
 	const records = await releaseWorkspace({
 		...asWorkspace(dir),
 		policy: discard
-			? {
-					...policy,
-					retention: {
-						kind:
-							discard === "if-clean"
-								? "remove-unless-changed"
-								: "always-remove",
-					},
-				}
+			? { ...policy, retention: { kind: "remove-unless-changed" } }
 			: policy,
 		...(onlyLock !== undefined ? { onlyLock } : {}),
 	});
 	report(records, !!discard);
-	return records[0]?.removed === true;
+	return records[0];
 }
 
 /**
@@ -650,12 +666,19 @@ const removing = new Map<string, Promise<unknown>>();
 
 /** Marks `dir` as being removed until `work` settles, so a follow-up waits instead of resuming it. */
 function whileRemoving<T>(dir: string, work: Promise<T>): Promise<T> {
-	const done = work.finally(() => removing.delete(dir));
-	removing.set(
-		dir,
-		done.catch(() => {}),
+	const over = work.then(
+		() => {},
+		() => {},
 	);
-	return done;
+	removing.set(dir, over);
+	return work.finally(() => {
+		if (removing.get(dir) === over) removing.delete(dir);
+	});
+}
+
+/** Resolves once every removal under way is reported; one thread's release can evict another's folder. */
+export async function removalsReported(): Promise<void> {
+	await Promise.all([...removing.values(), sweeping]);
 }
 
 /** A run bound in this process still works in its workspace. */
@@ -748,18 +771,20 @@ export async function removeKeptWorkspace(
 	const run = runIdOf(dir);
 	if (run && runs.has(run)) return { removed: false, reason: "live" };
 	// Marked before the first await: a turn that starts meanwhile waits for the removal.
-	const [r] = await whileRemoving(
+	const r = await whileRemoving(
 		dir,
-		policyForDir(dir).then((policy) =>
-			releaseWorkspace({
+		policyForDir(dir).then(async (policy) => {
+			const [record] = await releaseWorkspace({
 				...asWorkspace(dir),
 				policy: { ...policy, retention: { kind: "always-remove" } },
-			}),
-		),
+			});
+			if (!record) return null;
+			const reason = record.removed ? "removed-by-user" : record.reason;
+			source.record([toRemoval(record, reason)]);
+			return { removed: record.removed, reason };
+		}),
 	);
 	if (!r) return { removed: false, reason: "gone" };
-	const reason = r.removed ? "removed-by-user" : r.reason;
-	source.record([toRemoval(r, reason)]);
 	// The folders that only led to it go too, up to the thread's own.
 	for (
 		let parent = dirname(dir);
@@ -767,7 +792,7 @@ export async function removeKeptWorkspace(
 		parent = dirname(parent)
 	)
 		rmSync(parent, { recursive: true, force: true });
-	return { removed: r.removed, reason };
+	return r;
 }
 
 /** Every checkout the thread borrowed, first one first. */

@@ -106,7 +106,6 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 		summary: null,
 		error: null,
 		endReason: null,
-		incident: null,
 		completedAt: now,
 		attention: { lastStatus: "working", follow: null, turnEndedAt: null },
 	});

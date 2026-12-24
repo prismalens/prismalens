@@ -688,9 +688,10 @@ export function WindowedTranscript({
 				)}
 			</div>
 			{win.connection === "reconnecting" && live && (
+				// The page's own line says it once the whole connection is down.
 				<p
 					role="status"
-					className="pointer-events-none absolute inset-x-0 top-0 mx-auto flex w-fit items-center gap-1.5 rounded-b-surface bg-surface-2 px-3 py-1 text-meta text-text-2 shadow-sm"
+					className="in-data-reconnecting:hidden pointer-events-none absolute inset-x-0 top-0 mx-auto flex w-fit items-center gap-1.5 rounded-b-surface bg-surface-2 px-3 py-1 text-meta text-text-2 shadow-sm"
 					data-testid="transcript-reconnecting"
 				>
 					<WifiOff className="size-3.5 text-text-3" aria-hidden />

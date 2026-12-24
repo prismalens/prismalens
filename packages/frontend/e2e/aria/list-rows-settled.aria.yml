@@ -86,7 +86,7 @@
     - /url: /threads/00000000-0000-4000-8000-000000000003
   - time: /[\d,.]+[bkmBKM]+/
   - text: api
-  - 'img /2 PRs, newest #\d+, checks failing/'
+  - 'img /Pull request #\d+, checks failing, and 1 more/'
   - img "Claude Code"
   - button "Settle" [disabled]
   - button "Thread actions"
@@ -95,7 +95,7 @@
     - /url: /threads/00000000-0000-4000-8000-000000000020
   - time: /[\d,.]+[bkmBKM]+/
   - text: No project
-  - 'img /2 PRs, newest #\d+, checks failing/'
+  - 'img /Pull request #\d+, checks failing, and 1 more/'
   - img "Codex"
   - button "Settle" [disabled]
   - button "Thread actions"
@@ -104,7 +104,7 @@
     - /url: /threads/00000000-0000-4000-8000-000000000022
   - time: /[\d,.]+[bkmBKM]+/
   - text: payments
-  - 'img /2 PRs, newest #\d+, checks failing/'
+  - 'img /Pull request #\d+, checks failing, and 1 more/'
   - img "Claude Code"
   - button "Settle" [disabled]
   - button "Thread actions"
@@ -113,7 +113,7 @@
     - /url: /threads/00000000-0000-4000-8000-000000000018
   - time: /[\d,.]+[bkmBKM]+/
   - text: payments
-  - 'img /2 PRs, newest #\d+, checks failing/'
+  - 'img /Pull request #\d+, checks failing, and 1 more/'
   - img "Claude Code"
   - button "Settle" [disabled]
   - button "Thread actions"
@@ -122,7 +122,7 @@
     - /url: /threads/00000000-0000-4000-8000-000000000001
   - time: /[\d,.]+[bkmBKM]+/
   - text: checkout
-  - 'img /2 PRs, newest #\d+, checks failing/'
+  - 'img /Pull request #\d+, checks failing, and 1 more/'
   - img "Claude Code"
   - button "Settle" [disabled]
   - button "Thread actions"
@@ -156,7 +156,7 @@
     - /url: /threads/00000000-0000-4000-8000-000000000004
   - time: /[\d,.]+[bkmBKM]+/
   - text: No project
-  - 'img /2 PRs, newest #\d+, checks failing/'
+  - 'img /Pull request #\d+, checks failing, and 1 more/'
   - img "Claude Code"
   - button "Settle" [disabled]
   - button "Thread actions"

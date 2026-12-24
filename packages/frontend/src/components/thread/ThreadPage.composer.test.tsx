@@ -51,6 +51,8 @@ const h = vi.hoisted(() => ({
 	asks: new Map<string, ThreadAsks["asks"]>(),
 	status: undefined as ThreadStatusInfo | undefined,
 	openSubagent: null as null | ((sessionId: string) => void),
+	answer: vi.fn(),
+	onHost: true,
 }));
 
 // The real control over a list of one: the agent and model the composer runs next, and Codex.
@@ -193,7 +195,10 @@ const invState = vi.hoisted(() => ({
 	stop: vi.fn(),
 }));
 
-vi.mock("@/components/investigation/useInvestigationRun", () => ({
+vi.mock("@/components/investigation/useInvestigationRun", async (original) => ({
+	...(await original<
+		typeof import("@/components/investigation/useInvestigationRun")
+	>()),
 	useInvestigationRun: () => ({
 		...invState,
 		sendMessage,
@@ -236,7 +241,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useAnsweredHere: () => [],
 	useAnswerAsk: () => ({
 		mutate: vi.fn(),
-		mutateAsync: vi.fn(),
+		mutateAsync: h.answer,
 		isPending: false,
 	}),
 	useCompactThread: () => ({ mutate: vi.fn(), isPending: false }),
@@ -249,6 +254,11 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 			? { route: "handoff", carried: "2 messages", preflight: null }
 			: undefined,
 	}),
+}));
+
+vi.mock("@/hooks/use-operator", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/hooks/use-operator")>()),
+	useOperator: () => ({ managesPairing: h.onHost }),
 }));
 
 vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
@@ -523,6 +533,10 @@ beforeEach(() => {
 	h.accessLevels = {};
 	h.asks = new Map();
 	h.status = undefined;
+	h.answer.mockReset().mockResolvedValue({});
+	h.onHost = true;
+	invState.asks = [];
+	delete (invState as { openAsks?: unknown }).openAsks;
 	panelState.subagents = undefined;
 	panelState.startedBy = undefined;
 	sendMessage.mockClear();
@@ -598,6 +612,139 @@ it("shows a listed permission before its transcript event and drops it on a tran
 	];
 	await render();
 	expect(status()).toBe("working");
+});
+
+describe("typing while an ask is on the page", () => {
+	const ASK = "00000000-0000-4000-8000-0000000000b1";
+	const waits = (over: { requiresHost?: boolean; kind?: "question" } = {}) => {
+		Object.assign(invState, {
+			asks: [
+				{
+					askId: ASK,
+					title: "npm test",
+					detail: "npm test",
+					input: null,
+					server: null,
+					at: "2026-10-11T16:01:00.000Z",
+					clamped: false,
+					state: "waiting",
+				},
+			],
+			openAsks: [
+				{
+					askId: ASK,
+					threadId: "inv-1",
+					kind: "permission",
+					title: "npm test",
+					openedAt: "2026-10-11T16:01:00.000Z",
+					requiresHost: false,
+					source: { kind: "agent" },
+					...over,
+				},
+			],
+		});
+	};
+	const type = async (text: string) => {
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, text);
+		await act(async () => q("composer-send")?.click());
+	};
+	const box = () => q("composer-input")?.textContent;
+
+	it("declines a waiting ask with the words, and sends no message", async () => {
+		waits();
+		await render();
+		await type("use pnpm");
+
+		expect(h.answer.mock.calls).toEqual([
+			[
+				{
+					id: "inv-1",
+					askId: ASK,
+					answer: { kind: "permission", decision: "deny", reason: "use pnpm" },
+				},
+			],
+		]);
+		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("declines an ask that arrived past the window while the reader is scrolled up", async () => {
+		waits();
+		// The window's rows, and so its ask records, stop above the ask.
+		Object.assign(invState, { asks: [] });
+		await render();
+		await type("use pnpm");
+
+		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+			{
+				id: "inv-1",
+				askId: ASK,
+				answer: { kind: "permission", decision: "deny", reason: "use pnpm" },
+			},
+		]);
+		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("sends a message while a question waits, which takes no decline", async () => {
+		waits({ kind: "question" });
+		await render();
+		await type("carry on");
+
+		expect(h.answer).not.toHaveBeenCalled();
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["carry on"]);
+	});
+
+	it("sends a message when the ask's run has ended", async () => {
+		finished();
+		waits();
+		await render();
+		await type("carry on");
+
+		expect(h.answer).not.toHaveBeenCalled();
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["carry on"]);
+		expect(box()).toBe("");
+	});
+
+	it("sends a message when only the host may answer the ask", async () => {
+		h.onHost = false;
+		waits({ requiresHost: true });
+		await render();
+		await type("carry on");
+
+		expect(h.answer).not.toHaveBeenCalled();
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["carry on"]);
+	});
+
+	it("sends the words as a message when the ask was already settled, takes its card away, and never asks it again", async () => {
+		h.answer.mockRejectedValue({ code: "CONFLICT" });
+		waits();
+		await render();
+		expect(q("run-dock")).not.toBeNull();
+		await type("use pnpm");
+
+		expect(h.answer).toHaveBeenCalledTimes(1);
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["use pnpm"]);
+		expect(box()).toBe("");
+		expect(q("run-dock")).toBeNull();
+
+		await type("and lint");
+		expect(h.answer).toHaveBeenCalledTimes(1);
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual([
+			"use pnpm",
+			"and lint",
+		]);
+	});
+
+	it("keeps the words in the box when the decline failed for another reason", async () => {
+		h.answer.mockRejectedValue(new Error("offline"));
+		waits();
+		await render();
+		await type("use pnpm");
+
+		expect(sendMessage).not.toHaveBeenCalled();
+		expect(box()).toBe("use pnpm");
+	});
 });
 
 describe("the thread page's permission chip on a follow-up (COMP1)", () => {
@@ -887,10 +1034,10 @@ describe("the thread page's opening message", () => {
 	}
 
 	/** The thread "Continue as thread" makes: a person's fork, opening on the source thread's words. */
-	function openContinued() {
+	function openContinued(name = "Fix the retries") {
 		panelState.startedBy = {
 			id: source,
-			title: "Fix the retries",
+			title: name,
 			link: `/threads/${source}`,
 			state: "idle",
 			unread: 0,
@@ -901,7 +1048,7 @@ describe("the thread page's opening message", () => {
 			origin: {
 				kind: "thread",
 				id: source,
-				name: "Fix the retries",
+				name,
 				link: `/threads/${source}`,
 			},
 		} as CanonicalEvent);
@@ -938,6 +1085,14 @@ describe("the thread page's opening message", () => {
 		expect(await menuEdit(row)).toBeNull();
 	});
 
+	it('links a source thread titled "You" by that name and does not offer Edit', async () => {
+		const row = await openContinued("You");
+		const starter = row.querySelector('[data-testid="transcript-starter"]');
+		expect(starter?.textContent).toBe("You");
+		expect(starter?.getAttribute("href")).toBe(`/threads/${source}`);
+		expect(await menuEdit(row)).toBeNull();
+	});
+
 	it("has no starter link and offers Edit when the person wrote it", async () => {
 		const row = await open(said(1, "Read the retry code"));
 		expect(row.querySelector('[data-testid="transcript-starter"]')).toBeNull();
@@ -971,6 +1126,30 @@ describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
 		});
 		await render();
 		expect(q("failed-dock-retry")?.textContent).toBe("Retry");
+	});
+});
+
+describe("the thread page when reading its thread fails", () => {
+	afterEach(() => Object.assign(invState, { error: null }));
+
+	it("keeps the conversation when a later read can't reach the server", async () => {
+		Object.assign(invState, {
+			error: new Error("Unable to connect to API server"),
+		});
+		await render();
+		expect(q("transcript")).not.toBeNull();
+		expect(container.textContent).not.toContain(
+			"Unable to connect to API server",
+		);
+	});
+
+	it("says the thread is gone once the server answers that it is", async () => {
+		Object.assign(invState, {
+			error: Object.assign(new Error("Not found"), { status: 404 }),
+		});
+		await render();
+		expect(q("transcript")).toBeNull();
+		expect(container.textContent).toContain("No thread here.");
 	});
 });
 
