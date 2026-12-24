@@ -6,6 +6,7 @@ import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { pickerList } from "@/components/kit/Picker";
 import { renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { NewThreadIn } from "./NewThreadIn";
 
 const go = vi.fn();
@@ -61,13 +62,7 @@ const open = async () => {
 };
 const listed = async () => {
 	await open();
-	await vi.waitUntil(
-		async () => {
-			await act(async () => {});
-			return options().length > 0;
-		},
-		{ timeout: 5_000 },
-	);
+	await waitForUi(() => expect(options()).not.toEqual([]));
 };
 const key = (k: string) =>
 	act(async () => {

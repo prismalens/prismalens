@@ -328,6 +328,8 @@ test.describe("#1020 — thread list and Home", () => {
 			}),
 		]);
 		await page.goto("/new");
+		// The message box takes focus as it loads, which closes any tip already open.
+		await expect(page.getByTestId("composer-input")).toBeFocused();
 		const wrap = page
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row-wrap");
