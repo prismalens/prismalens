@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Attention (#1101 categories 3 and 4): the event list, Home's away view, each
- * thread's read position, the presence lease and the notification choices.
- */
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
 	AttentionEventsInputSchema,
@@ -20,6 +15,11 @@ import {
 	PresenceSchema,
 	ThreadReadSchema,
 } from "../schemas/attention.js";
+/**
+ * Attention (#1101 categories 3 and 4): the event list, Home's away view, each
+ * thread's read position, the presence lease and the notification choices.
+ */
+import { oc } from "./access.js";
 
 export const attentionContract = {
 	delivery: oc
@@ -29,6 +29,7 @@ export const attentionContract = {
 			summary: "Claim new attention for one window",
 			tags: ["attention"],
 		})
+		.meta({ access: "view" })
 		.input(DeliveryClientSchema)
 		.output(
 			z.object({
@@ -60,6 +61,7 @@ export const attentionContract = {
 			summary: "Mark events read",
 			tags: ["attention"],
 		})
+		.meta({ access: "view" })
 		.input(z.object({ ids: z.array(z.string()).max(500).optional() }))
 		.output(z.object({ marked: z.number().int() })),
 
@@ -71,6 +73,7 @@ export const attentionContract = {
 			summary: "Read threads as the attention views show them",
 			tags: ["attention"],
 		})
+		.meta({ access: "view" })
 		.input(z.object({ ids: z.array(z.string().uuid()).min(1).max(100) }))
 		.output(z.array(AttentionThreadSchema)),
 
@@ -93,6 +96,7 @@ export const attentionContract = {
 			summary: "Advance a thread's read position",
 			tags: ["attention"],
 		})
+		.meta({ access: "view" })
 		.input(MarkThreadReadInputSchema)
 		.output(z.object({ advanced: z.boolean() })),
 
@@ -104,6 +108,7 @@ export const attentionContract = {
 			summary: "Hold this device's foreground lease",
 			tags: ["attention"],
 		})
+		.meta({ access: "view" })
 		.input(PresenceInputSchema)
 		.output(PresenceSchema),
 
@@ -126,6 +131,7 @@ export const attentionContract = {
 			summary: "Change the notification choices",
 			tags: ["attention"],
 		})
+		.meta({ access: "operate" })
 		.input(NotifyPrefsSchema)
 		.output(NotifyPrefsSchema),
 
@@ -137,6 +143,7 @@ export const attentionContract = {
 			summary: "Watch or mute a thread",
 			tags: ["attention"],
 		})
+		.meta({ access: "operate" })
 		.input(FollowInputSchema)
 		.output(z.object({ follow: z.enum(["watch", "mute"]).nullable() })),
 };

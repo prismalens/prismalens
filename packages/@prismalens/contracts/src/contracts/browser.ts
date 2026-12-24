@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** The host browser beside a thread (#1061): its tabs, their live frames, and the user's input. */
-import { eventIterator, oc } from "@orpc/contract";
+import { eventIterator } from "@orpc/contract";
 import { z } from "zod";
 import {
 	BrowserControlInputSchema,
@@ -19,12 +19,18 @@ import {
 	BrowserThreadSchema,
 	BrowserWatchInputSchema,
 } from "../schemas/browser.js";
+import { oc } from "./access.js";
 
 const route = (
 	method: "GET" | "POST" | "PUT" | "DELETE",
 	path: `/${string}`,
 	summary: string,
 ) => oc.route({ method, path, summary, tags: ["browser"] });
+
+const HOST = {
+	access: "owner",
+	refusal: "Only the host can watch the browser.",
+} as const;
 
 export const browserContract = {
 	/** GET /threads/:id/browser — the engine's state and this thread's tabs. */
@@ -38,11 +44,13 @@ export const browserContract = {
 		"/threads/{id}/browser/{tab}/stream",
 		"Watch a browser tab",
 	)
+		.meta(HOST)
 		.input(BrowserWatchInputSchema)
 		.output(eventIterator(BrowserStreamEventSchema)),
 
 	/** POST /threads/:id/browser — the user opens a tab. Owner only. */
 	open: route("POST", "/threads/{id}/browser", "Open a browser tab")
+		.meta(HOST)
 		.input(BrowserOpenInputSchema)
 		.output(BrowserTabSchema),
 
@@ -52,6 +60,7 @@ export const browserContract = {
 		"/threads/{id}/browser/{tab}/navigate",
 		"Navigate a browser tab",
 	)
+		.meta(HOST)
 		.input(BrowserNavigateInputSchema)
 		.output(BrowserTabSchema),
 
@@ -61,6 +70,7 @@ export const browserContract = {
 		"/threads/{id}/browser/{tab}/input",
 		"Send input to a browser tab",
 	)
+		.meta(HOST)
 		.input(BrowserInputRequestSchema)
 		.output(z.object({ ok: z.boolean() })),
 
@@ -70,6 +80,7 @@ export const browserContract = {
 		"/threads/{id}/browser/{tab}/resize",
 		"Resize a browser tab to its pane",
 	)
+		.meta(HOST)
 		.input(BrowserResizeInputSchema)
 		.output(z.object({ ok: z.boolean() })),
 
@@ -79,16 +90,19 @@ export const browserContract = {
 		"/threads/{id}/browser/{tab}/control",
 		"Take or hand back a browser tab",
 	)
+		.meta(HOST)
 		.input(BrowserControlInputSchema)
 		.output(BrowserTabSchema),
 
 	/** DELETE /threads/:id/browser/:tab. Owner only. */
 	close: route("DELETE", "/threads/{id}/browser/{tab}", "Close a browser tab")
+		.meta(HOST)
 		.input(BrowserTabRefSchema)
 		.output(z.object({ closed: z.boolean() })),
 
 	/** POST /browser/clear — sign out of everything: the profile is deleted. Owner only. */
 	clear: route("POST", "/browser/clear", "Clear the browser's data")
+		.meta(HOST)
 		.input(z.object({}))
 		.output(
 			z.object({
@@ -105,6 +119,7 @@ export const browserContract = {
 
 	/** PUT /browser/settings. Owner only. */
 	setSettings: route("PUT", "/browser/settings", "Change the browser settings")
+		.meta({ access: "owner" })
 		.input(BrowserSettingsChangeSchema)
 		.output(BrowserSettingsSchema),
 };

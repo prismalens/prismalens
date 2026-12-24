@@ -4,11 +4,12 @@
 /**
  * The exit code an update restart asks for (#724). Nest re-raises the stop
  * signal after its hooks, which a service manager reads as a clean stop and
- * never restarts; the lock's shutdown hook exits with this code instead.
+ * never restarts; the lock's shutdown hook, and the forced exit of a shutdown
+ * that hangs, exit with this code instead.
  */
 let requested: number | null = null;
 
-export function requestRestartExit(code: number): void {
+export function requestRestartExit(code: number | null): void {
 	requested = code;
 }
 

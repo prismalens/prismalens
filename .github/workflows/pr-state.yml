@@ -15,9 +15,10 @@ permissions:
   # The callee proves its repository to the telemetry Worker with an OIDC token (gh-workflows#176).
   id-token: write
 
-# A newer event for the same PR supersedes a queued one (#1052).
+# A newer event for the same PR supersedes a queued one (#1052). A body-only edit runs no job, so it
+# gets a group of its own: in the shared one it would cancel the event that has something to record.
 concurrency:
-  group: pr-state-${{ github.event.pull_request.number }}
+  group: pr-state-${{ github.event.pull_request.number }}${{ github.event.action == 'edited' && !github.event.changes.title && !github.event.changes.base && format('-body-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:

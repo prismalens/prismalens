@@ -60,7 +60,7 @@ function investigation(id: string, status: string) {
 		id,
 		incidentId: "inc-1",
 		status,
-		startedAt: null,
+		startedAt: status === "pending" ? null : now,
 		completedAt: null,
 		summary: null,
 		rootCause: null,

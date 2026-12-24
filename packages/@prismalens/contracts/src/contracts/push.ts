@@ -6,9 +6,9 @@
  * fetches the words from this instance, so the push service never sees them.
  */
 
-import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { oc } from "./access.js";
 
 export const PUSH_KINDS = [
 	"finding_ready",
@@ -89,6 +89,7 @@ export const pushContract = {
 			summary: "Turn push on for the device making this request",
 			tags: ["push"],
 		})
+		.meta({ access: "view" })
 		.input(SubscribeInputSchema)
 		.output(PushHealthSchema),
 
@@ -100,6 +101,7 @@ export const pushContract = {
 			summary: "Turn push off for the device making this request",
 			tags: ["push"],
 		})
+		.meta({ access: "view" })
 		.input(z.object({}))
 		.output(z.object({ removed: z.boolean() })),
 
@@ -111,6 +113,7 @@ export const pushContract = {
 			summary: "Send a test push to a device; this one when none is named",
 			tags: ["push"],
 		})
+		.meta({ access: "view" })
 		.input(z.object({ deviceId: z.string().optional() }))
 		.output(PushHealthSchema),
 
