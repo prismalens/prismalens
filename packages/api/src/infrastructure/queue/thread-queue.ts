@@ -16,7 +16,8 @@ import {
 } from "@prismalens/contracts";
 import type { Prisma, QueueItem } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+// biome-ignore lint/style/useImportType: Nest DI needs the runtime class.
+import { PrismaService } from "../../core/prisma/prisma.service.js";
 
 export type QueueTx = Prisma.TransactionClient | PrismaService;
 
