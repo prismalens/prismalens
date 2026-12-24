@@ -59,7 +59,7 @@ import {
 } from "@/components/investigation/WindowedTranscript";
 import { BlockThread } from "@/components/kit/blocks";
 import { DetailsCard, DetailsDock } from "@/components/kit/DetailsCard";
-import { dockFor } from "@/components/kit/details";
+import { type DetailsRow, dockFor } from "@/components/kit/details";
 import {
 	BOX_H,
 	DETAILS_LAYOUT,
@@ -73,6 +73,7 @@ import {
 	statusShort,
 	statusWord,
 } from "@/components/kit/Status";
+import { toolsWord } from "@/components/run/RunTools";
 import type { RunStep } from "@/components/run/run-steps";
 import { Hint } from "@/components/shared/Hint";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
@@ -96,7 +97,11 @@ import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
-import { knownAccessLevel } from "@/lib/access-levels";
+import {
+	knownAccessLevel,
+	levelSandbox,
+	sandboxLine,
+} from "@/lib/access-levels";
 import { browserLinks } from "@/lib/api/hooks/use-browser-orpc";
 import {
 	useAnswerAsk,
@@ -1443,7 +1448,32 @@ export function ThreadPage({ id }: { id: string }) {
 	}, [gitWorkspace, queryClient, id]);
 	const openPrPanel = (prId: string) =>
 		openPanel({ panel: "thread", section: `pull-requests:${prId}` });
-	const cardRows = detailRows?.map((r) =>
+	const accessLevel = knownAccessLevel(inv?.accessLevel);
+	const sandbox =
+		accessLevel && inv?.harness
+			? levelSandbox(boxHarness, accessLevel)
+			: undefined;
+	const connections = Object.values(win?.state?.toolConnections ?? {});
+	const warnRows: DetailsRow[] = [
+		...(sandbox?.state === "none"
+			? [{ id: "sandbox", label: sandboxLine(sandbox) }]
+			: []),
+		...(connections.includes(false) && !connections.includes(true)
+			? [
+					{
+						id: "tools",
+						label: `Tools: ${toolsWord({ state: "not-reached" })}`,
+					},
+				]
+			: []),
+	].map((r) => ({
+		...r,
+		group: "tail",
+		priority: 1,
+		icon: TriangleAlert,
+		tone: "warn",
+	}));
+	const factRows = detailRows?.map((r) =>
 		r.id === "pr" && chipPr
 			? {
 					...r,
@@ -1462,6 +1492,8 @@ export function ThreadPage({ id }: { id: string }) {
 				? { ...r, onOpen: () => openPanel({ panel: "kind" }) }
 				: r,
 	);
+	// First in their slot, which scrolls, so a warning is never below its edge.
+	const cardRows = factRows && [...warnRows, ...factRows];
 	// A review thread's path:line lands on that file and line in the diff (cp1 L6a item 1).
 	const openPrFile = (
 		pr: PullRequestView,
