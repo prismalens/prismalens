@@ -472,13 +472,14 @@ export type MessagePart = z.infer<typeof MessagePartSchema>;
 /** waiting: kept for the agent's next turn; delivered: the agent took it; failed: it never will be. */
 export const INBOUND_STATES = ["waiting", "delivered", "failed"] as const;
 export type InboundState = (typeof INBOUND_STATES)[number];
-/** Why a message waits or failed when no provider stop says it: the thread runs, ended, was stopped or settled, or would not reopen. */
+/** Why a message waits or failed when no provider stop says it: the thread runs, ended, was stopped or settled, would not reopen, or runs above the sender's level. */
 export const INBOUND_CAUSES = [
 	"busy",
 	"ended",
 	"stopped",
 	"settled",
 	"refused",
+	"above_limit",
 ] as const;
 export type InboundCause = (typeof INBOUND_CAUSES)[number];
 

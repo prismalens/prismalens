@@ -170,12 +170,12 @@ let actions: InstanceType<typeof PendingActionsService>;
 let tree: InstanceType<typeof ThreadTreeService>;
 let settings: InstanceType<typeof TreeSettings>;
 
-function build(rewinds?: RewindService) {
+function build(rewinds?: RewindService, inbox?: InstanceType<typeof InboxService>) {
 	settings = new TreeSettings(prisma);
 	const io = new TreeIo(prisma, dispatch as never, investigations as never, relay as never);
 	actions = new PendingActionsService(prisma, settings, io, asks);
 	(globalThis as { __actions?: unknown }).__actions = actions;
-	tree = new ThreadTreeService(prisma, threads as never, dispatch as never, investigations as never, settings, actions, io, undefined, undefined, rewinds);
+	tree = new ThreadTreeService(prisma, threads as never, dispatch as never, investigations as never, settings, actions, io, inbox, undefined, rewinds);
 	return { io };
 }
 
@@ -2145,6 +2145,26 @@ describe("a thread that works for a connected app", () => {
 		expect(resumed.map((r) => [r.id, r.text])).toEqual([[to.id, "from other"]]);
 		expect(sent).toEqual([]);
 		expect((await prisma.threadMessage.findFirstOrThrow({ where: { requestId: "a4" } })).state).toBe("held");
+	});
+
+	it("tells the person a waiting message was held for the receiver's higher level", async () => {
+		const from = await twoStartsBelow();
+		const to = await thread({ accessLevel: "supervised" });
+		build(undefined, new InboxService(prisma, investigations as never));
+		tree.canRead = async () => true;
+		expect(value(await tree.send(from.id, say(to.id, "a6"))).status).toBe("queued");
+		const { id } = await prisma.threadMessage.findFirstOrThrow({ where: { requestId: "a6" } });
+		await prisma.investigation.update({ where: { id: to.id }, data: { ...REST, accessLevel: "full-access" } });
+
+		await tree.drain();
+
+		const said = (await events(to.id)).filter((e) => e.kind === "message_inbound");
+		expect(said.at(-1)).toMatchObject({
+			messageId: id,
+			state: "failed",
+			cause: "above_limit",
+			line: "Not delivered: The thread runs at a higher level than the sender may use",
+		});
 	});
 
 	it("leaves an ordinary thread's report to its Full access starter alone", async () => {

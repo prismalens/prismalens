@@ -42,6 +42,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 	let listener: ((id: string, o: { outcome: string; error?: string }) => Promise<void> | void) | null = null;
 
 	const dispatch = {
+		requireAppStillIn: vi.fn(async () => {}),
 		onRunSettled: (fn: typeof listener) => {
 			listener = fn;
 		},

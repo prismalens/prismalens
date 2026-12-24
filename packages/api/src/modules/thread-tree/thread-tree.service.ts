@@ -1310,7 +1310,7 @@ export class ThreadTreeService
 				where: { id: m.id, state: "queued" },
 				data: { state: "held" },
 			});
-			await this.inbox?.failed(m.toId, m.id, { cause: "refused" });
+			await this.inbox?.failed(m.toId, m.id, { cause: "above_limit" });
 			return;
 		}
 		const got = await this.io.deliver(m.toId, said, {
