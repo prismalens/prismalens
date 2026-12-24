@@ -97,6 +97,7 @@ import {
 	downscaleImage,
 	uploadThreadAttachment,
 } from "@/lib/attachments";
+import { coarsePointer } from "@/lib/coarse-pointer";
 import { takeComposeText } from "@/lib/compose-pending";
 import {
 	composerKeyAction,
@@ -1505,6 +1506,13 @@ export function Composer({
 		const tooLong = textProblem(sentText);
 		if (tooLong) return setRefusal(tooLong);
 		setSending(true);
+		// Send by its button: the button goes dim or becomes Stop, and focus would fall to the page.
+		const at = document.activeElement;
+		if (
+			root.current?.contains(at) ||
+			(at === document.body && !coarsePointer())
+		)
+			editor?.commands.focus();
 		const sent = keptFiles;
 		const sentKeys = new Set(sent.map((f) => f.key));
 		const sentId = draftId;
@@ -1910,6 +1918,8 @@ export function Composer({
 				<Hint label={sendLabel} keys={["Enter"]} side="top">
 					<span className="inline-flex">
 						<PromptInputSubmit
+							// A press leaves focus in the box, which also keeps a phone's keyboard as it was.
+							onMouseDown={(e) => e.preventDefault()}
 							variant={leadVariant(lead, "send")}
 							status={busy || queued ? "submitted" : undefined}
 							disabled={!canSend || rating?.broken}
