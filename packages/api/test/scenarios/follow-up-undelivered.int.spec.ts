@@ -2,10 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 // A follow-up whose run ends before its prompt, while the session is still opening, is stored
-// with the person's words as not delivered.
+// with the person's words as not delivered. So is one PrismaLens was killed or quit during.
 
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { createServer } from "node:net";
+import { join, resolve } from "node:path";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -133,5 +135,142 @@ describe("a follow-up whose run ends while its session opens", () => {
 		expect(after.rows.at(-1)).toEqual(row("Why the pool? ERR-7730"));
 		expect(after.rows).toEqual(after.rows.map(() => row("Why the pool? ERR-7730")));
 		expect(after.order.slice(-2)).toEqual(["operator_message", "error"]);
+	});
+});
+
+async function freePort(): Promise<number> {
+	const server = createServer();
+	await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+	const { port } = server.address() as { port: number };
+	await new Promise<void>((done) => server.close(() => done()));
+	return port;
+}
+
+/**
+ * PrismaLens on the same workspace as a process of its own, so it can be killed with no
+ * shutdown hook running. Its agents die with it. The package's `test` script builds `dist`.
+ */
+async function killableApp(): Promise<() => Promise<void>> {
+	const port = await freePort();
+	const child = spawn(process.execPath, [resolve("dist/src/main.js")], {
+		env: { ...process.env, PRISMALENS_PORT: String(port) },
+		stdio: "ignore",
+		detached: process.platform !== "win32",
+	});
+	pl.url = `http://127.0.0.1:${port}`;
+	await eventually(
+		async () => (await pl.fetchAs("PATCH", "/settings/harness", {}).catch(() => null))?.status ?? 0,
+		(status) => status === 200,
+		"the second process to listen",
+		STEP_MS,
+	);
+	return async () => {
+		const exited = new Promise<void>((done) => child.once("exit", () => done()));
+		if (process.platform === "win32")
+			execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+		else process.kill(-(child.pid as number), "SIGKILL");
+		await exited;
+	};
+}
+
+/** The prompts the fake agent took, one JSON line each. */
+function prompts(): string[] {
+	const file = join(pl.fakeState, "prompts.jsonl");
+	return existsSync(file) ? readFileSync(file, "utf8").split(/\r?\n/).filter(Boolean) : [];
+}
+
+type Cut = { id: string; before: number; opened: number; prompted: number };
+
+/** A follow-up is sent and PrismaLens goes away while its session opens. */
+async function cutWhileOpening(text: string, how: "killed" | "quit"): Promise<Cut> {
+	const { id, before } = await answeredThread();
+	const opened = reopens().length;
+	const prompted = prompts().length;
+	// It ran long enough that the next start does not read as a boot loop (#981).
+	await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+	let kill: (() => Promise<void>) | null = null;
+	if (how === "killed") {
+		await pl.stop();
+		kill = await killableApp();
+	}
+	setFakeOpenError("hang", pl.fakeState);
+	await followUp(id, text);
+	await eventually(async () => reopens().length, (n) => n === opened + 1, "the session opening", STEP_MS);
+	if (kill) await kill();
+	else await pl.stop();
+	expect(prompts()).toHaveLength(prompted);
+	return { id, before, opened, prompted };
+}
+
+/** Starts PrismaLens again and lets the recovery run without its catch-up wait (#981). */
+async function startAgain(id: string): Promise<void> {
+	await pl.boot();
+	await (await pl.prisma()).job.updateMany({
+		where: { investigationId: id, status: "pending" },
+		data: { runAt: new Date() },
+	});
+	await pl.tick();
+}
+
+const recovered = (id: string) =>
+	eventually(() => thread(id), settled, "the recovery to settle", STEP_MS);
+
+type Message = Extract<CanonicalEvent, { kind: "operator_message" }>;
+const messages = (events: CanonicalEvent[]) =>
+	events.filter((e): e is Message => e.kind === "operator_message");
+
+/** The stored messages that hold `text` as the person's words. */
+const personSaid = (events: CanonicalEvent[], text: string) =>
+	messages(events).filter(
+		(m) =>
+			(m.text === text && m.origin?.kind === "person") ||
+			m.parts?.some((p) => p.text === text && p.origin.kind === "person"),
+	);
+
+describe("a follow-up PrismaLens went away during, before its prompt", () => {
+	it.each(["killed", "quit"] as const)(
+		"keeps the person's words as theirs and gives them to the agent when PrismaLens was %s",
+		async (how) => {
+			const text = `Why the pool? ${how.toUpperCase()}-4471`;
+			const cut = await cutWhileOpening(text, how);
+			setFakeOpenError(null, pl.fakeState);
+			await startAgain(cut.id);
+			await recovered(cut.id);
+
+			const events = (await stored(cut.id)).slice(cut.before);
+			expect(prompts().slice(cut.prompted).join("\n")).toContain(text);
+			expect(personSaid(events, text).length).toBeGreaterThanOrEqual(1);
+		},
+	);
+
+	/** The recovery's own open ended without a prompt: the message is still the person's, and unsent. */
+	async function keptUnsent(cut: Cut, text: string) {
+		const events = (await stored(cut.id)).slice(cut.before);
+		expect(prompts()).toHaveLength(cut.prompted);
+		const rows = messages(events).filter((m) => m.text.includes(text));
+		expect(rows.length).toBeGreaterThanOrEqual(1);
+		expect(rows.length).toBeLessThanOrEqual(reopens().length - cut.opened);
+		expect(rows.map((m) => ({ text: m.text, delivered: m.delivered, origin: m.origin }))).toEqual(
+			rows.map(() => ({ text, delivered: false, origin: { kind: "person" } })),
+		);
+	}
+
+	it("keeps the person's words, not delivered, when the recovery's open errors", async () => {
+		const text = "Why the pool? REERR-9012";
+		const cut = await cutWhileOpening(text, "killed");
+		setFakeOpenError({ code: -32603, message: "the session store is locked" }, pl.fakeState);
+		await startAgain(cut.id);
+		await recovered(cut.id);
+		await keptUnsent(cut, text);
+	});
+
+	it("keeps the person's words, not delivered, when the person stops the recovery while it opens", async () => {
+		const text = "Why the pool? RESTOP-3380";
+		const cut = await cutWhileOpening(text, "killed");
+		await startAgain(cut.id);
+		await eventually(async () => reopens().length, (n) => n >= cut.opened + 2, "the recovery's opening", STEP_MS);
+		expect((await pl.fetchAs("POST", `${threadPath(cut.id)}/cancel`, {})).ok).toBe(true);
+		await recovered(cut.id);
+		await keptUnsent(cut, text);
 	});
 });
