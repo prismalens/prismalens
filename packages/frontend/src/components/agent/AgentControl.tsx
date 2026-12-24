@@ -47,9 +47,9 @@ import { useModelFacts } from "./use-model-facts";
 type Section = "model" | "effort" | "speed" | "access";
 const LABEL = "Agent, model, effort, speed and permission";
 const TOLD_MS = 3000;
-/** The rail and list's height: one for every agent, and drawn before the list loads. */
+/** The rail and list's height: one for every agent, less only where the window is short; drawn before the list loads. */
 const PANE =
-	"h-[218px] max-sm:h-[clamp(180px,calc(var(--radix-popper-available-height,560px)-250px),236px)]";
+	"h-[clamp(150px,calc(var(--radix-popper-available-height,560px)-196px),262px)] max-sm:h-[clamp(180px,calc(var(--radix-popper-available-height,560px)-250px),236px)]";
 
 /** The levels in one word each; the full name is the option's own and in its tooltip. */
 const LEVEL_WORD: Record<AccessLevel, string> = {
