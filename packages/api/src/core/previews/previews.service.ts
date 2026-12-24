@@ -90,7 +90,7 @@ export class PreviewsService implements OnApplicationBootstrap {
 						says: p.turnedOff.says,
 						stopsWork: p.turnedOff.stopsWork === true,
 					},
-					issue: p.leaves.tracks.startsWith("#")
+					issue: p.leaves.tracks
 						? `${ISSUES}${p.leaves.tracks.slice(1)}`
 						: null,
 				};

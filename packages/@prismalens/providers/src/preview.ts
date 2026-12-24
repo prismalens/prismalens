@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** The card or the public issue that tracks a preview: `PL-54` or `#1234`. */
-export type PreviewTrack = `PL-${number}` | `#${number}`;
+/** The public issue that tracks a preview: `#1234`. */
+export type PreviewTrack = `#${number}`;
 
 /** An add-on that ships switched off until it is finished; a person turns it on in Settings, Previews. */
 export interface PreviewSpec {
@@ -17,8 +17,8 @@ export interface PreviewSpec {
 		/** Turning it off ends work that is running, so the page asks first. */
 		stopsWork?: boolean;
 	};
-	/** How it leaves the page: what tracks it, and what must be true. */
-	leaves: { tracks: PreviewTrack; when: string };
+	/** How it leaves the page: what must be true, and the public issue where a person can say what is wrong. */
+	leaves: { when: string; tracks?: PreviewTrack };
 }
 
 export type PreviewDef = PreviewSpec & { readonly kind: "preview" };
