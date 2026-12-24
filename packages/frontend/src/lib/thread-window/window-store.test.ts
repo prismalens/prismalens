@@ -9,6 +9,7 @@ import type {
 	ThreadPage,
 } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
+import { overlayAsks } from "./overlay";
 import {
 	LIVE_KEEP,
 	SNAPSHOT_ITEMS,
@@ -878,5 +879,75 @@ describe("ThreadWindowStore", () => {
 		});
 
 		expect(store.delta.filter((e) => e.seq === 2).length).toBe(1);
+	});
+});
+
+describe("an answered ask stays answered", () => {
+	const ASK = "00000000-0000-4000-8000-0000000000a1";
+	const at = { runId: RUN_ID, branchId: "main", path: [] };
+	const asked: CanonicalEvent = {
+		...at,
+		kind: "permission_ask",
+		seq: 2,
+		askId: ASK,
+		title: "npm test",
+		detail: "npm test",
+		toolKind: null,
+		ts: "2026-11-12T00:00:02Z",
+	};
+	const allowed: CanonicalEvent = {
+		...at,
+		kind: "permission_answer",
+		seq: 3,
+		askId: ASK,
+		outcome: "approved",
+		ts: "2026-11-12T00:00:03Z",
+	};
+	const one = { key: "main:1", ordinal: 1, event: operatorMessage(1, "one") };
+	/** The window the server answers with while the ask still waits. */
+	const waiting = (): OpenThread => {
+		const open = makeOpen(
+			1,
+			makePage(1, [one, { key: "main:2", ordinal: 2, event: asked }], {
+				lo: "main:1",
+				hi: "main:2",
+				hasBefore: false,
+				hasAfter: false,
+			}),
+		);
+		open.revision = 2;
+		open.state = {
+			...open.state,
+			openAsks: overlayAsks(RUN_ID, [], [asked]),
+		};
+		return open;
+	};
+	const openAsks = (store: ThreadWindowStore) =>
+		overlayAsks(RUN_ID, store.state?.openAsks ?? [], [
+			...store.sorted().map((i) => i.event),
+			...store.delta,
+		]).map((a) => a.askId);
+
+	it("when a new stream replays the ask after the window was opened again and the answer arrived", () => {
+		const store = new ThreadWindowStore();
+		store.applyOpen(waiting());
+		expect(openAsks(store)).toEqual([ASK]);
+		store.applyLive(1, allowed);
+		expect(openAsks(store)).toEqual([]);
+
+		for (const event of [one.event, asked, allowed]) store.applyLive(1, event);
+
+		expect(openAsks(store)).toEqual([]);
+	});
+
+	it("when the window that replaces this one was read before the answer arrived", () => {
+		const store = new ThreadWindowStore();
+		store.applyOpen(waiting());
+		const readBefore = waiting();
+		store.applyLive(1, allowed);
+
+		store.applyOpen(readBefore);
+
+		expect(openAsks(store)).toEqual([]);
 	});
 });

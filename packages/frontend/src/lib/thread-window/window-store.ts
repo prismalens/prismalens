@@ -27,6 +27,7 @@ import {
 	toolConnectionOf,
 	turnAuthorOf,
 } from "@prismalens/contracts";
+import { closesAsk } from "./overlay";
 
 export interface WindowItem {
 	key: string;
@@ -199,15 +200,17 @@ export class ThreadWindowStore {
 
 	/** The first answer: index, a page at a position, thread-wide state and the cursor. */
 	applyOpen(open: OpenThread): void {
+		// An answer can land while this page is on its way; the page's state still has the ask open.
+		const closed = open.gen === this.gen ? this.received.filter(closesAsk) : [];
 		this.gen = open.gen;
 		this.through = open.revision;
 		this.index = open.index;
 		this.lost = open.index.lost;
 		this.droppedLive.clear();
 		this.state = open.state;
-		this.received = [];
+		this.received = closed;
 		this.receivedRead = null;
-		this.deltaKeys = new Set();
+		this.deltaKeys = new Set(closed.map(eventKey));
 		this.newCount = 0;
 		this.source = "server";
 		this.edges = { before: "idle", after: "idle" };
