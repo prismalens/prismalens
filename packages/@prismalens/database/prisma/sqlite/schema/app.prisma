@@ -216,6 +216,10 @@ model Investigation {
   autoSettle     String    @default("default") // `never`: quiet days never settle it (#1334 L2)
   lastPersonMessageAt DateTime? // a person's own send; null reads the event record once (#1334 L10)
   agentPlan String? // JSON PlanEntry[]: the agent's latest ACP plan (#1024)
+  // Its queue holds: nothing waiting is handed over until Resume or the person's next message (#1334)
+  pausedAt    DateTime?
+  pausedBy    String? // JSON {kind, id?, name?}: who stopped it
+  pausedCause String? // stop | failed_run
 
   // Threads that start threads (#1024 spec F): null on a thread no agent started
   parentId String?
@@ -231,6 +235,7 @@ model Investigation {
   parent          Investigation?       @relation("ThreadTree", fields: [parentId], references: [id], onDelete: SetNull)
   children        Investigation[]      @relation("ThreadTree")
   inbox           ThreadMessage[]
+  queueItems      QueueItem[]
   citations       MessageCitation[]    @relation("Cites")
   citedIn         MessageCitation[]    @relation("CitedIn")
   treeWaits       ThreadWait[]
@@ -266,7 +271,7 @@ model ThreadWake {
   at              DateTime
   reason          String
   payload         String? // JSON, per kind
-  state           String    @default("pending") // pending | done | skipped | cancelled
+  state           String    @default("pending") // pending | queued (its message is a queue item) | done | skipped | cancelled
   attempts        Int       @default(1)
   createdAt       DateTime  @default(now())
   doneAt          DateTime?
@@ -276,6 +281,71 @@ model ThreadWake {
   @@index([state, at])
   @@index([investigationId, kind, state])
   @@map("thread_wakes")
+}
+
+/// One message to a thread, whoever sends it (#1334); its states and moves are the contract's `MESSAGE_MOVES`.
+model QueueItem {
+  /// The order. AUTOINCREMENT never gives a number again, also after deletes; a rebuild of this
+  /// table must carry its `sqlite_sequence` row over.
+  ordinal         Int       @id @default(autoincrement())
+  id              String    @unique
+  investigationId String    @map("threadId")
+  kind            String    @default("message") // message | question
+  senderKind      String // MessageOriginKind
+  senderId        String?
+  senderName      String?
+  text            String
+  label           String? // what a row says for a message no person typed
+  extras          String? // JSON: files, quotes, references and the agent choice that go with it
+  how             String    @default("after") // MessageHow
+  state           String    @default("waiting") // MessageState
+  reason          String? // WaitingReason, UnsureReason or NotSentReason
+  reasonSince     DateTime?
+  dueAt           DateTime? // not before then
+  requestKey      String?   @unique // the sender and its own key: a retry finds the first row
+  requestHash     String? // what was first asked under that key; a later edit leaves it
+  againOf         String? // the message this one sends again
+  wakeId          String?
+  threadMessageId String?
+  cronJobId       String?
+  occurrence      DateTime? // which due time of the job it is
+  createdAt       DateTime  @default(now())
+  endedAt         DateTime?
+
+  investigation Investigation  @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  attempts      QueueAttempt[]
+
+  @@index([investigationId, state, ordinal])
+  @@index([state, dueAt])
+  @@index([wakeId])
+  @@index([threadMessageId])
+  @@index([cronJobId])
+  @@map("queue_items")
+}
+
+/// One hand-over of an item, written before the agent is called and tied to its turn (#1334).
+model QueueAttempt {
+  id           String    @id @default(uuid())
+  itemId       String
+  jobId        String
+  turnSeq      Int? // the turn's id in the transcript
+  handedOverAt DateTime
+  /// What this session could prove, kept so a later version never judges an old hand-over by its own abilities.
+  canProveRead    Boolean @default(false)
+  canShowProgress Boolean @default(false)
+  takenAt      DateTime? // the agent's program answered
+  wentOnAt     DateTime? // the agent took a further step since
+  readAt       DateTime?
+  commandRunAt DateTime?
+  turnEndedAt  DateTime?
+  endCause     String?
+  settledAt    DateTime?
+
+  item QueueItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId])
+  @@index([jobId, turnEndedAt])
+  @@map("queue_attempts")
 }
 
 /// Where the operator has read a thread to (#1101 category 3): the highest commit ordinal
@@ -634,7 +704,7 @@ model ThreadMessage {
   type        String // handoff | blocker | fact | question | reply | result
   text        String
   mode        String    @default("queue") // queue | steer
-  state       String    @default("queued") // queued | delivered | withdrawn
+  state       String    @default("queued") // queued | moved (it is a queue item) | delivered | withdrawn
   requestId   String // the sender's idempotency key; a result's is its child's end
   createdAt   DateTime  @default(now())
   deliveredAt DateTime?
