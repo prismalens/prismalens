@@ -484,7 +484,7 @@ export interface QueueTurnEnd {
 export interface QueuePort {
 	/** Commits the next message to this run, or null when none may go. */
 	claim(): Promise<SteerLine | null>;
-	/** The turn that carries these messages, stored before the agent is called. */
+	/** A turn starts, with the queue's messages it carries, stored before the agent is called. */
 	started(ids: string[], turnId: number): Promise<void>;
 	ended(ids: string[], end: QueueTurnEnd): Promise<void>;
 	/** `stop` ends that turn, and nothing when another one runs by then; true when it did. */
@@ -2471,7 +2471,8 @@ async function* sessionRun(
 			parts: PromptPart[],
 			command = false,
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
-			const ids = carried;
+			// Its own copy: the turn empties `carried` when it writes the receipt.
+			const ids = [...carried];
 			promptWent = false;
 			cutEarly = false;
 			let end: TurnEnd = { error: "the turn did not end" };
@@ -2518,7 +2519,7 @@ async function* sessionRun(
 				? openingMessage(adapter, first, opened(undefined))
 				: null;
 			const turnId = adapter.peekSeq();
-			if (receipt.length) await opts.queue?.started(receipt, turnId);
+			await opts.queue?.started([...receipt], turnId);
 			working = turnId;
 			await turnHook("start", turnId);
 			if (opts.signal?.aborted) return { stop: "cancelled" };
@@ -2932,7 +2933,18 @@ async function* sessionRun(
 						origin: queued.origin,
 						parts: queued.parts,
 						attachments: queued.attachments,
-						context: queued.context,
+						// The job's own notes go after what the message carries.
+						context: opts.resume.context?.addendum
+							? {
+									...queued.context,
+									addendum: [
+										queued.context?.addendum,
+										opts.resume.context.addendum,
+									]
+										.filter(Boolean)
+										.join("\n\n"),
+								}
+							: queued.context,
 						mode: queued.now ? ("now" as const) : opts.resume.mode,
 					}
 				: opts.resume;

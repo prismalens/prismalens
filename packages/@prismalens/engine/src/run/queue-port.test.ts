@@ -50,6 +50,8 @@ function harness(lines: SteerLine[]) {
 			return next;
 		},
 		started: async (ids, turnId) => {
+			// A turn that carries none of the queue's messages is told too.
+			if (!ids.length) return;
 			starts.push(turnId);
 			log.push(["started", ids, prompts().length]);
 		},
@@ -314,6 +316,7 @@ describe("a message that never went out", () => {
 		const { started } = q.port;
 		q.port.started = async (ids, turnId) => {
 			await started(ids, turnId);
+			if (!ids.length) return;
 			const pid = Number(readFileSync(pidFile, "utf8"));
 			process.kill(pid, "SIGKILL");
 			await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 5_000 });
