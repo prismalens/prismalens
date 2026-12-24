@@ -106,6 +106,11 @@ const agentEvents = async (id: string) =>
 	(await (await pl.prisma()).investigationEvent.findMany({ where: { investigationId: id } }))
 		.map((e) => (JSON.parse(e.event) as { kind: string }).kind)
 		.filter((k) => k.startsWith("agent"));
+/** The follow-ups the fake agent answered, by the message each answer quotes. */
+const answers = async (id: string) =>
+	(await (await pl.prisma()).investigationEvent.findMany({ where: { investigationId: id } })).filter(({ event }) =>
+		event.includes("On your question (*And the other one?*)"),
+	).length;
 const jobData = async (id: string) =>
 	JSON.parse((await (await pl.prisma()).job.findFirstOrThrow({ where: { investigationId: id } })).payload) as {
 		chat: { text: string };
@@ -419,7 +424,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		try {
 			const t = await workedThread("reply-at-once");
 			await eventually(async () => existsSync(t.a), (there) => !there, "the first worktree to be removed", 20_000);
-			const before = (await agentEvents(t.id)).length;
+			expect(await answers(t.id)).toBe(0);
 			const sending = followUp(t.id);
 			// A refusal comes back at once; a send that waits for the removal needs it to end.
 			await Promise.race([sending, new Promise((r) => setTimeout(r, 2_000))]);
@@ -432,7 +437,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 				endReason: null,
 				error: null,
 			});
-			expect((await agentEvents(t.id)).length).toBeGreaterThan(before);
+			expect(await answers(t.id)).toBe(1);
 		} finally {
 			reported();
 			removal.held = null;

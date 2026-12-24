@@ -87,8 +87,8 @@ export interface WorktreesState {
 
 /**
  * The thread's worktrees that are not there, of those `kept` answers: one PrismaLens removed by its
- * own rule is made again in silence. `kept` is read after the look and any removal under way, or a
- * folder PrismaLens is just removing would read as deleted. A borrowed folder has its own check.
+ * own rule is made again in silence. A missing folder still in `kept` may be one PrismaLens is just
+ * removing, so `kept` is read again after any removal under way. A borrowed folder has its own check.
  */
 export async function missingWorktrees(
 	ws: RunWorkspace,
@@ -97,14 +97,19 @@ export async function missingWorktrees(
 	const out: WorktreesState = { gone: [], unreachable: [] };
 	if (ws.layout !== "single" && ws.layout !== "multi") return out;
 	const states = await Promise.all(ws.repos.map((r) => worktreeState(r.dir)));
-	if (states.every((s) => s === "here")) return out;
+	const missing = async () => {
+		const dirs = await kept();
+		return ws.repos.flatMap((repo, i) =>
+			states[i] !== "here" && dirs.some((k) => sameCheckout(k, repo.dir))
+				? [{ repo, state: states[i] }]
+				: [],
+		);
+	};
+	if (states.every((s) => s === "here") || !(await missing()).length)
+		return out;
 	await removalsReported();
-	const dirs = await kept();
-	for (const [i, repo] of ws.repos.entries()) {
-		if (!dirs.some((k) => sameCheckout(k, repo.dir))) continue;
-		if (states[i] === "gone") out.gone.push(repo);
-		else if (states[i] === "unreachable") out.unreachable.push(repo);
-	}
+	for (const { repo, state } of await missing())
+		(state === "gone" ? out.gone : out.unreachable).push(repo);
 	return out;
 }
 
