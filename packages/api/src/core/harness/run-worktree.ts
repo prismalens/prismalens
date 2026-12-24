@@ -372,7 +372,11 @@ export async function addRunWorktree(
 		...(binding ? { project: binding.ownerId } : {}),
 	});
 	if (resumed) return resumed;
-	await releaseWorktree(dest, undefined, "if-clean");
+	const left = await release(dest, undefined, "if-clean");
+	if (left && !left.removed)
+		throw new Error(
+			`The folder ${dest} can't be used: ${KEPT_WORDS[left.reason] ?? "it holds changes"}.`,
+		);
 	const settings = {
 		...(binding?.settings ?? settingsFor(null)),
 		...(binding?.roots.get(destinationOf(runWorktreeDir(runId), dest)) ?? {}),
@@ -398,6 +402,15 @@ export async function addRunWorktree(
 	};
 }
 
+/** Why a folder in the way was kept, in the words the app's removal history uses. */
+const KEPT_WORDS: Partial<Record<RemovalRecord["reason"], string>> = {
+	"locked-by-other": "another program holds it",
+	symlinked: "it is a link",
+	shared: "other worktrees hang off it",
+	"nested-checkout": "a checkout inside it is set up",
+	"remove-failed": "it could not be deleted",
+};
+
 /**
  * Applies the workspace's retention rule at `dir`: removed unless a guard or the rule keeps it,
  * or, with `onlyLock`, a later attempt re-added it. `"if-clean"` removes an unfinished attempt's
@@ -408,6 +421,14 @@ export async function releaseWorktree(
 	onlyLock?: string,
 	discard?: "if-clean",
 ): Promise<boolean> {
+	return (await release(dir, onlyLock, discard))?.removed === true;
+}
+
+async function release(
+	dir: string,
+	onlyLock?: string,
+	discard?: "if-clean",
+): Promise<RemovalRecord | undefined> {
 	const policy = await policyForDir(dir);
 	const records = await releaseWorkspace({
 		...asWorkspace(dir),
@@ -417,7 +438,7 @@ export async function releaseWorktree(
 		...(onlyLock !== undefined ? { onlyLock } : {}),
 	});
 	report(records, !!discard);
-	return records[0]?.removed === true;
+	return records[0];
 }
 
 /**

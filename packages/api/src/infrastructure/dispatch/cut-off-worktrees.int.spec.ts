@@ -8,6 +8,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 	rmSync,
@@ -367,6 +368,37 @@ describe("a folder an earlier version left mid-turn", () => {
 		await expect(startTurn(ws)).rejects.toThrow("git rev-parse failed (exit 128)");
 
 		expect(readFileSync(join(ws.cwd, "new-one.txt"), "utf8")).toBe("new in one\n");
+	});
+});
+
+describe("a folder PrismaLens cannot take up", () => {
+	const taken = (dir: string, why: string) => `The folder ${dir} can't be used: ${why}.`;
+
+	it.each(["worktree", "clone"] as const)("with files and no repository stays, and the %s's turn says why it stopped", async (method) => {
+		settings = { ...settings, method };
+		const ws = recorded([repo("app")]);
+		mkdirSync(ws.cwd, { recursive: true });
+		writeFileSync(join(ws.cwd, "notes.txt"), "mine\n");
+
+		await expect(startTurn(ws)).rejects.toThrow(taken(ws.cwd, "it holds changes"));
+
+		expect(readdirSync(ws.cwd)).toEqual(["notes.txt"]);
+		expect(readFileSync(join(ws.cwd, "notes.txt"), "utf8")).toBe("mine\n");
+	});
+
+	it("locked by someone else stays with its work and their lock, and the turn says why it stopped", async () => {
+		const app = repo("app");
+		const ws = recorded([app]);
+		await startTurn(ws);
+		work(ws.cwd, "one");
+		git(app.url, "worktree", "unlock", ws.cwd);
+		git(app.url, "worktree", "lock", "--reason", "theirs", ws.cwd);
+		kill();
+
+		await expect(startTurn(ws)).rejects.toThrow(taken(ws.cwd, "another program holds it"));
+
+		expect(seen(ws.cwd)).toEqual(AFTER_ONE);
+		expect(git(app.url, "worktree", "list", "--porcelain")).toContain("locked theirs");
 	});
 });
 

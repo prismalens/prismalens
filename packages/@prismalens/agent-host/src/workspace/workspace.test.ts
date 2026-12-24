@@ -581,6 +581,15 @@ it("a folder with files and no repository of its own is kept, even inside anothe
 	expect(readFileSync(join(dir, "notes.txt"), "utf8")).toBe("mine\n");
 });
 
+it.each(["worktree", "clone"] as const)("a %s never starts in a folder already there, and a failed start leaves its files", async (method) => {
+	const dir = join(owner.parentDir, "pl-taken");
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, "notes.txt"), "mine\n");
+	await expect(create("taken", { ...POLICY, method })).rejects.toMatchObject({ code: "workspace-exists" });
+	expect(readdirSync(dir)).toEqual(["notes.txt"]);
+	expect(readFileSync(join(dir, "notes.txt"), "utf8")).toBe("mine\n");
+});
+
 describe("removeOrphanWorktree", () => {
 	it("keeps a worktree whose HEAD moved to an unpushed commit while its removal waited in the admin queue", async () => {
 		const remote = join(root, "remote.git");

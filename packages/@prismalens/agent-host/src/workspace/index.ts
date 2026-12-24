@@ -531,12 +531,19 @@ export async function createWorkspace(
 	input: CreateWorkspaceInput,
 ): Promise<Workspace> {
 	const dir = workspaceDir(input, input.id);
-	if (existsSync(dir) || existsSync(sidecarPath(dir)))
-		throw new AgentHostError(
+	const taken = () =>
+		new AgentHostError(
 			"workspace-exists",
 			`${dir} already exists; sweep it first`,
 		);
+	if (existsSync(sidecarPath(dir))) throw taken();
 	mkdirSync(dirname(dir), { recursive: true });
+	// Made here or refused, so a failure below only ever removes this attempt's own folder.
+	try {
+		mkdirSync(dir);
+	} catch (e) {
+		throw (e as NodeJS.ErrnoException).code === "EEXIST" ? taken() : e;
+	}
 	const env = gitEnv(input.env ?? process.env);
 	const signal = input.signal;
 	const sig = signal ? { signal } : {};
@@ -619,7 +626,6 @@ export async function createWorkspace(
 			await pointHead(dir, source.commit, policy.branch, env, signal);
 			side.lock = lock;
 		} else {
-			mkdirSync(dir, { recursive: true });
 			await git(["init", "--quiet"], { cwd: dir, env, ...sig });
 			await git(["remote", "add", "origin", source.url], {
 				cwd: dir,
