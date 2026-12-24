@@ -4,6 +4,7 @@
 import type { ThreadStatus } from "@prismalens/contracts";
 import { useCallback, useState } from "react";
 import { fact } from "@/components/kit/fact";
+import { Empty } from "@/components/shared/State";
 import { ListRow } from "@/components/shell/ListRow";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import {
@@ -98,7 +99,7 @@ export function NeedsList({
 				);
 			})}
 			{needs.length === 0 && (
-				<p className="px-1.5 py-1 text-body text-text-3">Nothing needs you</p>
+				<Empty text="Nothing needs you" className="px-1.5 py-1" />
 			)}
 		</div>
 	);

@@ -106,7 +106,7 @@ describe("a Working thread that has gone quiet", () => {
 		);
 		const card = () => document.querySelector('[data-testid="row-rest-card"]');
 		// React reads enter and leave from `pointerover` and `pointerout`.
-		const cross = (from: Element | null, to: Element | null) =>
+		const cross = (from: Element | null, to: Element | null, ms = 600) =>
 			act(async () => {
 				for (const [type, at, other] of [
 					["pointerout", from, to],
@@ -119,12 +119,26 @@ describe("a Working thread that has gone quiet", () => {
 							relatedTarget: other,
 						}),
 					);
-				await new Promise((r) => setTimeout(r, 600));
+				await new Promise((r) => setTimeout(r, ms));
 			});
-		await cross(document.body, mark());
+		const tip = () =>
+			document.querySelector('[role="tooltip"]')?.textContent ?? null;
+		// The tip's own wait below runs past the moment the card would open.
+		await cross(document.body, mark(), 100);
+		await act(async () => {
+			mark()?.dispatchEvent(
+				new PointerEvent("pointermove", {
+					bubbles: true,
+					pointerType: "mouse",
+				}),
+			);
+			await new Promise((r) => setTimeout(r, 450));
+		});
+		expect(tip()).toBe("Working, quiet for 12 min");
 		expect(card()).toBeNull();
 		await cross(mark(), row);
 		await vi.waitFor(() => expect(card()).not.toBeNull());
+		expect(tip()).toBeNull();
 	});
 
 	it("opens the thread when the moon is pressed", async () => {
@@ -135,13 +149,13 @@ describe("a Working thread that has gone quiet", () => {
 
 	it("keeps the ring while events arrive", async () => {
 		await draw({ status: "working" });
-		expect(shape()).not.toContain("lucide-moon");
+		expect(shape().split(" ")[0]).toBe("ring-spin");
 		expect(mark()?.getAttribute("aria-label")).toBe("Working");
 	});
 
 	it("wears Settled's mark, not the moon, once settled", async () => {
 		await draw({ status: "working", quietSince: ago(12) }, true);
-		expect(shape()).not.toContain("lucide-moon");
+		expect(shape()).toContain("lucide-check-check");
 		expect(mark()?.getAttribute("aria-label")).toBe("Settled");
 	});
 });

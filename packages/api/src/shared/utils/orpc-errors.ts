@@ -75,7 +75,10 @@ function declaredPath(path: readonly PropertyKey[], root: JsonSchema): string {
 }
 
 /** Names only: a value, a zod message or a record's key may hold a person's text. */
-function refusedFields(issues: readonly Issue[], schema: unknown): string {
+export function refusedFields(
+	issues: readonly Issue[],
+	schema: unknown,
+): string {
 	const root = outputJsonSchema(schema);
 	const fields = new Set<string>();
 	const add = (issue: Issue, parent: readonly PropertyKey[]): void => {

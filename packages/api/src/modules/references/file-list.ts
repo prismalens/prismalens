@@ -7,6 +7,7 @@ import { lstat, readdir, readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
+import { programOnPath } from "@prismalens/agent-host/path-lookup";
 import * as clock from "../../core/clock.js";
 import { gitEnv } from "../../core/harness/git-env.js";
 
@@ -37,9 +38,11 @@ export const FILE_LIST_TIMED_OUT =
 
 /** `git ls-files` (tracked and untracked, ignores honoured) in a repo; null outside one. */
 async function gitFiles(root: string): Promise<string[] | null | "timed-out"> {
+	const git = programOnPath("git");
+	if (!git) return null;
 	try {
 		const { stdout } = await run(
-			"git",
+			git,
 			[
 				"-c",
 				"core.fsmonitor=",

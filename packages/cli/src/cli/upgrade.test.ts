@@ -134,7 +134,7 @@ describe("upgradeArgv", () => {
 		const powershell = installed && process.platform === "win32" && existsSync(installed) ? installed : "powershell.exe";
 		expect(upgradeArgv("installer", "0.5.1", "win32")?.[0]).toBe(powershell);
 		expect(upgradeArgv("homebrew", "0.5.1", "darwin")).toEqual(["brew", "upgrade", "prismalens"]);
-		expect(upgradeArgv("scoop", "0.5.1", "win32")).toEqual(["cmd", "/c", "scoop", "update", "prismalens"]);
+		expect(upgradeArgv("scoop", "0.5.1", "win32")).toEqual(["scoop", "update", "prismalens"]);
 	});
 	it("leaves the desktop app to its download", () => {
 		expect(upgradeArgv("electron", "0.5.1", "darwin")).toBe(null);
@@ -142,8 +142,6 @@ describe("upgradeArgv", () => {
 	it("upgrades the app's own Homebrew or Scoop package with the CLI when it is installed", () => {
 		expect(upgradeArgv("homebrew", "0.5.1", "darwin", true)).toEqual(["brew", "upgrade", "prismalens", "prismalens-app"]);
 		expect(upgradeArgv("scoop", "0.5.1", "win32", true)).toEqual([
-			"cmd",
-			"/c",
 			"scoop",
 			"update",
 			"prismalens",
@@ -156,7 +154,7 @@ describe("upgradeArgv", () => {
    "brew", "upgrade", "prismalens-nightly", "prismalens-app@nightly",
   ]);
   expect(upgradeArgv("scoop", version, "win32", true)).toEqual([
-   "cmd", "/c", "scoop", "update", "prismalens-nightly", "prismalens-app-nightly",
+   "scoop", "update", "prismalens-nightly", "prismalens-app-nightly",
   ]);
  });
 
@@ -190,9 +188,9 @@ describe("appPackageInstalled", () => {
 });
 
 describe("upgradeEnv (#965)", () => {
-	it("drops PSModulePath on Windows, in any case, and keeps the rest", () => {
+	it("on Windows drops PSModulePath, in any case, keeps the rest and has cmd.exe look on PATH only", () => {
 		const env = { PSModulePath: "C:\pwsh7\Modules", Path: "C:\bin", psmodulepath: "x" };
-		expect(upgradeEnv(env, "win32")).toEqual({ Path: "C:\bin" });
+		expect(upgradeEnv(env, "win32")).toEqual({ Path: "C:\bin", NoDefaultCurrentDirectoryInExePath: "1" });
 	});
 	it("leaves the env alone elsewhere", () => {
 		const env = { PSModulePath: "/opt/microsoft/powershell/Modules", PATH: "/bin" };

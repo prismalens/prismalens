@@ -24,6 +24,7 @@ import {
 	type UpdateChannel,
 	type UpdateOwner,
 } from "@prismalens/config";
+import { findOnPath, notOnPath } from "@prismalens/config/harness-selection";
 import { defineCommand } from "citty";
 import consola from "consola";
 import { cliVersion } from "../version.js";
@@ -53,6 +54,7 @@ import {
 	type TrialDeps,
 	takeSnapshot,
 } from "./upgrade-trial.js";
+import { windowsSpawnPlan } from "./windows-spawn.js";
 
 type Config = typeof import("@prismalens/config");
 
@@ -66,9 +68,15 @@ export function upgradeEnv(
 	platform: NodeJS.Platform = process.platform,
 ): NodeJS.ProcessEnv {
 	if (platform !== "win32") return env;
-	return Object.fromEntries(
-		Object.entries(env).filter(([key]) => key.toLowerCase() !== "psmodulepath"),
-	);
+	return {
+		...Object.fromEntries(
+			Object.entries(env).filter(
+				([key]) => key.toLowerCase() !== "psmodulepath",
+			),
+		),
+		// A package manager's own .cmd starts Node or PowerShell by name; cmd.exe then uses PATH only.
+		NoDefaultCurrentDirectoryInExePath: "1",
+	};
 }
 
 /** What npm's launcher told the runtime it started (#717); null outside the launcher. */
@@ -166,13 +174,18 @@ type Spawn = (argv: string[]) => {
 	signal?: string | null;
 };
 
-const spawnStep: Spawn = (argv) =>
-	spawnSync(argv[0], argv.slice(1), {
+const spawnStep: Spawn = ([command = "", ...args]) => {
+	const program = findOnPath(command);
+	if (!program) return { status: null, error: notOnPath(command) };
+	const plan = windowsSpawnPlan(program, args);
+	return spawnSync(plan.command, plan.args, {
 		windowsHide: true,
+		...plan.options,
 		stdio: "inherit",
 		env: upgradeEnv(),
 		timeout: STEP_TIMEOUT_MS,
 	});
+};
 
 /** Runs `steps` in order; on a failure runs `undo` and says which step failed and why. */
 export function runSteps(
@@ -245,10 +258,7 @@ export function switchBackFor(
 		if (channel === "npm") {
 			const argv = upgradeArgv("npm", version) as string[];
 			consola.start(`Reinstalling ${version}: ${argv.join(" ")}`);
-			const r = spawnSync(argv[0], argv.slice(1), {
-				windowsHide: true,
-				stdio: "inherit",
-			});
+			const r = spawnStep(argv);
 			return r.status === 0 ? null : `npm couldn't reinstall ${version}`;
 		}
 		return `${channel} can't reinstall ${version}; install it with the installer or npm`;
@@ -403,17 +413,13 @@ export function upgradeArgv(
 	);
 	switch (channel) {
 		case "npm":
-			return platform === "win32"
-				? ["cmd", "/c", "npm", "install", "-g", `prismalens@${version}`]
-				: ["npm", "install", "-g", `prismalens@${version}`];
+			return ["npm", "install", "-g", `prismalens@${version}`];
 		case "installer":
 			return installerArgv(version, platform);
 		case "homebrew":
 			return ["brew", "upgrade", ...packages];
 		case "scoop":
-			return platform === "win32"
-				? ["cmd", "/c", "scoop", "update", ...packages]
-				: ["scoop", "update", ...packages];
+			return ["scoop", "update", ...packages];
 		default:
 			return null;
 	}

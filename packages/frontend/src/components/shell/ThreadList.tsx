@@ -61,6 +61,23 @@ export function useWaitingCount(enabled = true): number {
 	return useThreadListModel({}, enabled).model.needsCount;
 }
 
+/** A failure already seen stops needing you at a day old, which no event says: the feed is read again then. */
+function useNeedsUntil(
+	until: string | undefined,
+	refetch: ReturnType<typeof useThreadFeed>["refetch"],
+) {
+	useEffect(() => {
+		if (!until) return;
+		// Already past: the answer was late, so it is read again, once for each time sent.
+		const left = Math.max(0, Date.parse(until) - Date.now());
+		const timer = setTimeout(
+			() => void refetch({ cancelRefetch: false }),
+			left + 100,
+		);
+		return () => clearTimeout(timer);
+	}, [until, refetch]);
+}
+
 /** The list's model from the feed: what the sidebar and the badge draw. */
 export function useThreadListModel(
 	input: ThreadFeedInput = {},
@@ -71,11 +88,22 @@ export function useThreadListModel(
 	const { asks, statusFor } = useThreadAskState(enabled);
 	const model = useMemo(
 		() =>
-			threadList(units, counts?.needsThreads, counts?.settled, (t, info) =>
-				statusFor(t.id, info),
+			threadList(
+				units,
+				counts?.needsThreads,
+				counts?.settled,
+				(t, info) => statusFor(t.id, info),
+				counts?.needsAnswers,
 			),
-		[units, counts?.needsThreads, counts?.settled, statusFor],
+		[
+			units,
+			counts?.needsThreads,
+			counts?.settled,
+			counts?.needsAnswers,
+			statusFor,
+		],
 	);
+	useNeedsUntil(counts?.needsUntil, feed.refetch);
 	return { model, units, feed, isLoading, asks };
 }
 
@@ -219,6 +247,7 @@ export function ThreadList() {
 					pages={feed.data?.pages.length ?? 0}
 					hasMore={feed.hasNextPage}
 					onMore={more}
+					onBring={held.bring}
 				/>
 			</RowProviders>
 			{undo ? (

@@ -24,9 +24,9 @@ const ALLOWED: Record<string, string> = {
 		"reads the user's credential.helper in their own shell; writes nothing",
 };
 
-/** A git child built by name: spawn/execFile family, a promisified runner, or a shell string. */
+/** A git child: by name or by the `git` path PATH resolved; spawn/execFile family, a promisified runner, or a shell string. */
 const LAUNCH =
-	/\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|run)\(\s*(?:"git"|'git'|`git[ `])/g;
+	/\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|run)\(\s*(?:"git"|'git'|`git[ `]|git\s*,)/g;
 /** The env the call builds, through the one shared filter. */
 const FILTERED = /env:\s*(?:{\s*\.\.\.)?(?:gitChildEnv|gitEnv)\(/;
 

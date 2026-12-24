@@ -111,6 +111,7 @@ let seen: {
 	pending: number;
 	update: () => void;
 	expectMore: () => void;
+	bring: (id: string) => void;
 };
 
 function Probe({
@@ -128,6 +129,7 @@ function Probe({
 		pending: held.pending,
 		update: held.update,
 		expectMore: held.expectMore,
+		bring: held.bring,
 	};
 	if (loading) return createElement("p", null, "Loading");
 	return createElement(
@@ -176,6 +178,21 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 		expect(seen.active).toEqual(["a", "b"]);
 		await act(async () => vi.advanceTimersByTime(1));
 		expect(seen).toMatchObject({ active: ["b", "a"], pending: 0 });
+	});
+
+	it("brings in the one row Next goes to, and holds the rest", async () => {
+		const arrived = threadList([
+			unit("a", "working", "2026-11-12T11:00:00.000Z"),
+			unit("b", "working", "2026-11-12T11:30:00.000Z"),
+			unit("new", "question", "2026-11-12T11:45:00.000Z"),
+			unit("other", "question", "2026-11-12T11:40:00.000Z"),
+		]);
+		await draw(first);
+		await pointer("pointerenter");
+		await draw(arrived);
+		expect(seen.active).toEqual(["a", "b"]);
+		await act(async () => seen.bring("new"));
+		expect(seen.active).toEqual(["new", "a", "b"]);
 	});
 
 	it("holds while focus is inside the list, after the pointer has gone", async () => {

@@ -87,6 +87,8 @@ const thread = (id: string, status: string, agentStarted: boolean) =>
 const STATUSES = ["approval", "question", "blocked", "limited"] as const;
 const threads = [
 	thread("0", "working", false),
+	// Between two of the agent's by age, so an order that goes by starter shows.
+	{ ...thread("11", "done", false), id: "mine" } as ThreadRow,
 	...Array.from({ length: 8 }, (_, i) =>
 		thread(String(i + 1), STATUSES[i % 4] ?? "approval", true),
 	),
@@ -137,7 +139,7 @@ const wrappers = (row: Element, stop: Element): string[] => {
 };
 
 describe("threads never nest (lens threads.flat, #1101 decision 2026-11-13)", () => {
-	it("draws each of the 15 threads as its own sidebar row, none inside another row or a fold", async () => {
+	it("draws each of the 16 threads as its own sidebar row, none inside another row or a fold", async () => {
 		await draw(
 			createElement(ThreadListView, {
 				model,
@@ -183,7 +185,16 @@ describe("threads never nest (lens threads.flat, #1101 decision 2026-11-13)", ()
 		expect(ids.slice(0, 8).sort()).toEqual(
 			["1", "2", "3", "4", "5", "6", "7", "8"].sort(),
 		);
-		expect(ids.slice(8)).toEqual(["14", "13", "12", "11", "10", "9", "0"]);
+		expect(ids.slice(8)).toEqual([
+			"14",
+			"13",
+			"12",
+			"mine",
+			"11",
+			"10",
+			"9",
+			"0",
+		]);
 	});
 
 	it("gives the Needs you badge's list one row per waiting thread, with no row standing for a starter's group", async () => {
