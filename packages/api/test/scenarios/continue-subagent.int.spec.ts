@@ -130,13 +130,19 @@ interface Shape {
 	capped?: boolean;
 	/** The sub-agent's last step already says the result. */
 	saidLast?: boolean;
+	/** The returned result as the record stores it, in place of `RESULT`. */
+	preview?: string;
+	/** A step of the sub-agent's own, before `STEP`. */
+	earlier?: string;
+	/** A step of the sub-agent's own, after its tool result. */
+	last?: string;
 	/** The sub-agent was started by another sub-agent, `OUTER`, not by the main agent. */
 	nested?: boolean;
 	source?: Record<string, unknown>;
 }
 
 /** A thread in a project whose agent ran one sub-agent, as the run's record stores it. */
-async function withSubagent({ status = "completed", state, result, capped, saidLast, nested, source: over }: Shape) {
+async function withSubagent({ status = "completed", state, result, capped, saidLast, preview, earlier, last, nested, source: over }: Shape) {
 	const prisma = await db();
 	const project = await pl.api<{ id: string }>("/repositories/source", {
 		method: "POST",
@@ -159,6 +165,7 @@ async function withSubagent({ status = "completed", state, result, capped, saidL
 		path,
 		result: { name: "Task", toolCallId, source: "Task", ok: true, preview },
 	});
+	const step = (text: string) => ({ kind: "agent_step", path: own, text, toolCalls: [] });
 	const bodies: Record<string, unknown>[] = [
 		{ kind: "agent_step", path: [], text: "PL-PARENT: sending a helper.", toolCalls: [nested ? call(OUTER, "Outer", "Find the cause") : call(SUB, "Pool", TASK)] },
 		...(nested
@@ -168,13 +175,15 @@ async function withSubagent({ status = "completed", state, result, capped, saidL
 				]
 			: []),
 		{ kind: "subagent", path: caller, sessionId: SUB, phase: "started", title: "Pool", task: TASK, state: "running" },
+		...(earlier ? [step(earlier)] : []),
 		{ kind: "agent_step", path: own, text: STEP, toolCalls: [{ toolCallId: "sub-call", name: "Bash", args: { command: "grep max pool.ts" } }] },
 		{ kind: "permission_ask", path: own, askId: randomUUID(), title: ASK, detail: ASK, toolKind: "execute" },
 		{ kind: "tool_result", path: own, result: { name: "Bash", toolCallId: "sub-call", source: "Bash", ok: true, preview: TOOL_OUTPUT } },
-		...(saidLast ? [{ kind: "agent_step", path: own, text: RESULT, toolCalls: [] }] : []),
+		...(saidLast ? [step(RESULT)] : []),
+		...(last ? [step(last)] : []),
 		...(capped ? [{ kind: "subagent", path: caller, sessionId: SUB, phase: "state", textCapped: true }] : []),
 		...(state === "completed" ? [{ kind: "subagent", path: caller, sessionId: SUB, phase: "state", state }] : []),
-		...(result ? [returned(SUB, caller, RESULT)] : []),
+		...(result ? [returned(SUB, caller, preview ?? RESULT)] : []),
 		...(nested ? [returned(OUTER, [], OUTER_RESULT), { kind: "subagent", path: [], sessionId: OUTER, phase: "state", state }] : []),
 	];
 	await prisma.investigationEvent.createMany({
@@ -319,6 +328,41 @@ describe("POST /threads/{id}/subagents/{sessionId}/continue", () => {
 		expect(JSON.stringify(events)).not.toContain("PL-PARENT");
 	});
 
+	const DENIED = `No evidence of ${RESULT}`;
+	const RULED_OUT = `We ruled out ${RESULT}; the cause is elsewhere.`;
+
+	it.each([
+		{
+			name: "an earlier step only contains its text",
+			shape: { earlier: DENIED },
+			kinds: ["operator_message", "agent_step", "agent_step", "tool_result", "agent_step"],
+			texts: [TASK, DENIED, STEP, RESULT],
+		},
+		{
+			name: "its last step only contains its text in a different sentence",
+			shape: { last: RULED_OUT },
+			kinds: ["operator_message", "agent_step", "tool_result", "agent_step", "agent_step"],
+			texts: [TASK, STEP, RULED_OUT, RESULT],
+		},
+	])("ends the record with the returned result when $name", async ({ shape, kinds, texts }) => {
+		const { source } = await withSubagent({ state: "completed", result: true, ...shape });
+
+		const events = await eventsOf(await idle(source.id));
+
+		expect(events.map((e) => e.kind)).toEqual(kinds);
+		expect(events.flatMap((e) => ("text" in e ? [e.text] : []))).toEqual(texts);
+	});
+
+	it("does not repeat a result stored cut when the last step holds its full text", async () => {
+		const full = `${RESULT} across every retry of the nightly job`;
+		const { source } = await withSubagent({ state: "completed", result: true, preview: `${full.slice(0, RESULT.length + 8)}…`, last: full });
+
+		const events = await eventsOf(await idle(source.id));
+
+		expect(events.map((e) => e.kind)).toEqual(["operator_message", "agent_step", "tool_result", "agent_step"]);
+		expect(events.flatMap((e) => ("text" in e ? [e.text] : []))).toEqual([TASK, STEP, full]);
+	});
+
 	it("keeps what a sub-agent started by another sub-agent returned, and nothing its callers said", async () => {
 		const { source } = await withSubagent({ state: "completed", result: true, nested: true });
 
@@ -364,14 +408,13 @@ describe("POST /threads/{id}/subagents/{sessionId}/continue", () => {
 	});
 
 	it("the first message starts a turn carrying the text, task, step, result and folder in a workspace of its own, and a second one goes without the record", async () => {
-		const { source, folder } = await withSubagent({ state: "completed" });
+		const { source, folder } = await withSubagent({ state: "completed", result: true });
 		const id = await idle(source.id);
 
 		const first = await send(id);
 
 		expect(first.prompt).toContain(first.text);
-		for (const part of [TASK, STEP, folder]) expect(first.prompt).toContain(part);
-		expect(first.prompt).toMatch(/not captured/i);
+		for (const part of [TASK, STEP, RESULT, folder]) expect(first.prompt).toContain(part);
 		const made = await row(id);
 		expect(made.status).toBe("completed");
 		const cwd = (JSON.parse(made.workspace ?? "null") as { cwd: string } | null)?.cwd;
@@ -381,8 +424,7 @@ describe("POST /threads/{id}/subagents/{sessionId}/continue", () => {
 		const second = await send(id);
 
 		expect(second.prompt).toContain(second.text);
-		for (const part of [TASK, STEP, folder]) expect(second.prompt).not.toContain(part);
-		expect(second.prompt).not.toMatch(/not captured/i);
+		for (const part of [TASK, STEP, RESULT, folder]) expect(second.prompt).not.toContain(part);
 	});
 
 	it.each([
@@ -469,6 +511,24 @@ describe("an idle continued thread", () => {
 		expect(before).toEqual({ status: "completed", jobs: 0, events: 0 });
 		// Lets a turn that did start finish before the next test clears the database.
 		await ended(other.id);
+	});
+
+	it("has a start time from its first turn, which a second message leaves as it was", async () => {
+		const { id } = await made();
+		expect((await row(id)).startedAt).toBeNull();
+
+		const sentAt = Date.now();
+		await send(id);
+		const endedAt = Date.now();
+
+		const { startedAt } = await row(id);
+		expect(startedAt).toEqual(expect.any(Date));
+		expect(startedAt?.getTime()).toBeGreaterThanOrEqual(sentAt);
+		expect(startedAt?.getTime()).toBeLessThanOrEqual(endedAt);
+
+		await send(id);
+
+		expect((await row(id)).startedAt).toEqual(startedAt);
 	});
 
 	it("lists as active and seen, neither working nor waiting for you", async () => {
@@ -580,6 +640,7 @@ describe("an idle continued thread", () => {
 		expect(await eventsOf(id)).toEqual(events);
 		expect(promptsWith("PL-REFUSED")).toEqual([]);
 		expect((await shown(id)).resumable).toBe(true);
+		expect((await row(id)).startedAt).toBeNull();
 		await (await db()).investigation.update({ where: { id }, data: { agentInstance: null } });
 		expectRecord((await send(id)).prompt, folder);
 	});
@@ -604,6 +665,7 @@ describe("an idle continued thread", () => {
 		}
 
 		expect((await shown(id)).resumable).toBe(true);
+		expect((await row(id)).startedAt).toBeNull();
 		expectRecord((await send(id)).prompt, folder);
 	}, 90_000);
 
