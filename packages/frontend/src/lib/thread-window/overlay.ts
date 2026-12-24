@@ -20,6 +20,10 @@ export function closesAsk(
 	return e.kind === "ask_closed" || e.kind === "permission_answer";
 }
 
+/** Whether an event opens or ends an ask: there are few, and which asks wait rests on every one. */
+export const isAskEvent = (e: CanonicalEvent): boolean =>
+	e.kind === "ask_opened" || e.kind === "permission_ask" || closesAsk(e);
+
 /**
  * Open asks: the server's and those the delta opened, less any it closed, in whatever
  * order they came: a new stream replays an ask after its answer is already here.

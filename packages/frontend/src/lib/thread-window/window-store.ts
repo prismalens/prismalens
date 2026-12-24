@@ -27,7 +27,7 @@ import {
 	toolConnectionOf,
 	turnAuthorOf,
 } from "@prismalens/contracts";
-import { closesAsk } from "./overlay";
+import { closesAsk, isAskEvent } from "./overlay";
 
 export interface WindowItem {
 	key: string;
@@ -95,6 +95,8 @@ export class ThreadWindowStore {
 	folded = new Map<string, FoldedTurn>();
 	state: ThreadState | null = null;
 	private received: CanonicalEvent[] = [];
+	/** Ask events `received` let go: without them an answered ask would wait again. */
+	private keptAsks: CanonicalEvent[] = [];
 	private receivedRead: readonly CanonicalEvent[] | null = null;
 	private deltaKeys = new Set<string>();
 	source: "none" | "cached" | "server" = "none";
@@ -128,7 +130,7 @@ export class ThreadWindowStore {
 
 	/** What arrived since open. A new list per change: a paused window tells its readers only here. */
 	get delta(): readonly CanonicalEvent[] {
-		this.receivedRead ??= this.received.slice();
+		this.receivedRead ??= [...this.keptAsks, ...this.received];
 		return this.receivedRead;
 	}
 
@@ -201,7 +203,7 @@ export class ThreadWindowStore {
 	/** The first answer: index, a page at a position, thread-wide state and the cursor. */
 	applyOpen(open: OpenThread): void {
 		// An answer can land while this page is on its way; the page's state still has the ask open.
-		const closed = open.gen === this.gen ? this.received.filter(closesAsk) : [];
+		const closed = open.gen === this.gen ? this.delta.filter(closesAsk) : [];
 		this.gen = open.gen;
 		this.through = open.revision;
 		this.index = open.index;
@@ -209,6 +211,7 @@ export class ThreadWindowStore {
 		this.droppedLive.clear();
 		this.state = open.state;
 		this.received = closed;
+		this.keptAsks = [];
 		this.receivedRead = null;
 		this.deltaKeys = new Set(closed.map(eventKey));
 		this.newCount = 0;
@@ -307,10 +310,11 @@ export class ThreadWindowStore {
 			this.received.push(event);
 			this.receivedRead = null;
 			this.deltaKeys.add(key);
-			if (this.received.length > DELTA_MAX)
-				this.deltaKeys.delete(
-					eventKey(this.received.shift() as CanonicalEvent),
-				);
+			if (this.received.length > DELTA_MAX) {
+				const old = this.received.shift() as CanonicalEvent;
+				if (isAskEvent(old)) this.keptAsks.push(old);
+				else this.deltaKeys.delete(eventKey(old));
+			}
 		}
 		return where;
 	}

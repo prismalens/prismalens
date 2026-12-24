@@ -586,7 +586,7 @@ it("shows a listed permission before its transcript event and drops it on a tran
 
 describe("typing while an ask is on the page", () => {
 	const ASK = "00000000-0000-4000-8000-0000000000b1";
-	const waits = (over: { requiresHost?: boolean } = {}) => {
+	const waits = (over: { requiresHost?: boolean; kind?: "question" } = {}) => {
 		Object.assign(invState, {
 			asks: [
 				{
@@ -639,6 +639,32 @@ describe("typing while an ask is on the page", () => {
 		expect(sendMessage).not.toHaveBeenCalled();
 	});
 
+	it("declines an ask that arrived past the window while the reader is scrolled up", async () => {
+		waits();
+		// The window's rows, and so its ask records, stop above the ask.
+		Object.assign(invState, { asks: [] });
+		await render();
+		await type("use pnpm");
+
+		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+			{
+				id: "inv-1",
+				askId: ASK,
+				answer: { kind: "permission", decision: "deny", reason: "use pnpm" },
+			},
+		]);
+		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("sends a message while a question waits, which takes no decline", async () => {
+		waits({ kind: "question" });
+		await render();
+		await type("carry on");
+
+		expect(h.answer).not.toHaveBeenCalled();
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["carry on"]);
+	});
+
 	it("sends a message when the ask's run has ended", async () => {
 		finished();
 		waits();
@@ -660,15 +686,17 @@ describe("typing while an ask is on the page", () => {
 		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["carry on"]);
 	});
 
-	it("sends the words as a message when the ask was already settled, and never asks it again", async () => {
+	it("sends the words as a message when the ask was already settled, takes its card away, and never asks it again", async () => {
 		h.answer.mockRejectedValue({ code: "CONFLICT" });
 		waits();
 		await render();
+		expect(q("run-dock")).not.toBeNull();
 		await type("use pnpm");
 
 		expect(h.answer).toHaveBeenCalledTimes(1);
 		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["use pnpm"]);
 		expect(box()).toBe("");
+		expect(q("run-dock")).toBeNull();
 
 		await type("and lint");
 		expect(h.answer).toHaveBeenCalledTimes(1);
