@@ -199,6 +199,7 @@ export interface RunPorts {
 			completedAt: Date | null;
 			error: string | null;
 			lastTurnOutcome: TurnOutcome;
+			stoppedBy?: string | null;
 		},
 		opts: { stopped: boolean },
 	): Promise<boolean>;

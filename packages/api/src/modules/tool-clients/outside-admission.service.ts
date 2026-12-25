@@ -220,7 +220,7 @@ export class OutsideAdmission {
 		);
 	}
 
-	/** Stops the turns this app set off that run now, as the person's Stop does; waits 10 s for them to end. */
+	/** Stops the turns this app set off that run now, at the person's word; waits 10 s for them to end. */
 	async stopRunning(clientId: string): Promise<StopResult[]> {
 		const ids = await this.taken(clientId);
 		await Promise.all(
@@ -229,7 +229,8 @@ export class OutsideAdmission {
 					where: { id },
 					select: { id: true, status: true },
 				});
-				if (row) await stopThread(this.investigations, this.dispatch, row);
+				if (row)
+					await stopThread(this.investigations, this.dispatch, row, null);
 			}),
 		);
 		const until = now() + STOP_MS;

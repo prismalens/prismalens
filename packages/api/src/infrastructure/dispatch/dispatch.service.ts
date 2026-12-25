@@ -1816,6 +1816,7 @@ export class DispatchService
 				status: true,
 				completedAt: true,
 				error: true,
+				stoppedBy: true,
 				accessLevel: true,
 				kind: true,
 				triggerType: true,
@@ -1912,6 +1913,7 @@ export class DispatchService
 				session.recreate || row.error?.startsWith(NOT_RESUMED)
 					? null
 					: row.error,
+			stoppedBy: row.stoppedBy,
 		};
 		const data: InvestigationJobData = {
 			threadId: id,
@@ -2007,6 +2009,7 @@ export class DispatchService
 						error: null,
 						...(session.recreate ? { endReason: null } : {}),
 						stopRequestedAt: null,
+						stoppedBy: null,
 						liveTurn: "answer",
 						...(noted ? { endedNote: null } : {}),
 						// A new message supersedes a cut turn: a later Resume of it is stale (#1334 L3).
@@ -2956,6 +2959,7 @@ export class DispatchService
 					completedAt: null,
 					error: null,
 					stopRequestedAt: null,
+					stoppedBy: null,
 					endReason: "interrupted",
 					liveTurn: turn,
 					cutTurnId: null,
@@ -3126,6 +3130,11 @@ export class DispatchService
 	): Promise<void> {
 		const failed = resume.restore.status === "failed";
 		await this.prisma.$transaction(async (tx) => {
+			await this.investigationsService.putBackStopper(
+				id,
+				resume.restore.stoppedBy,
+				tx,
+			);
 			await tx.investigation.updateMany({
 				where: { id, status: { in: [...LIVE_WORKFLOW_STATUSES] } },
 				data: refusedRecovery(id, resume, reason, payload),
@@ -3936,6 +3945,11 @@ export class DispatchService
 			});
 			const resume = jobResume(payload);
 			const now = clock.date();
+			await this.investigationsService.putBackStopper(
+				id,
+				resume?.restore.stoppedBy,
+				tx,
+			);
 			await tx.investigation.updateMany({
 				where: { id, status: { in: [...LIVE_WORKFLOW_STATUSES] } },
 				data: !resume
@@ -4003,6 +4017,7 @@ export class DispatchService
 					: null,
 				error: resume.restore.error,
 				lastTurnOutcome: outcome,
+				stoppedBy: resume.restore.stoppedBy,
 			},
 			{ stopped: true },
 		);

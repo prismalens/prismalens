@@ -41,6 +41,7 @@ export class InvestigationFactory {
 			fast: null,
 			usage: null,
 			stopRequestedAt: null,
+			stoppedBy: null,
 			awaitingApprovalAt: null,
 			agentCommands: null,
 			lastVisitedAt: null,

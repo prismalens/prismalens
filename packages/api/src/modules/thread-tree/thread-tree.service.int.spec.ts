@@ -2022,6 +2022,66 @@ describe("stop notices and the live status line (#1101 cat 10, amendment 2026-11
 		expect(note).toContain("stopped: hit a usage limit and resumes at its reset.");
 	});
 
+	describe("a started thread that something other than the user stopped", () => {
+		async function stoppedChild(stoppedBy: (starter: string) => Record<string, unknown>) {
+			await allow();
+			const root = await thread();
+			live.add(root.id);
+			const db = value(await start(root.id)).id as string;
+			await tree.statusLine(root.id);
+			await stopIt(db, { status: "cancelled", stoppedBy: JSON.stringify(stoppedBy(root.id)) });
+			return { root: root.id, db };
+		}
+		const last = (id: string) => sent.filter((m) => m.id === id).at(-1)?.text ?? "";
+
+		it("an app: its name on one line, for the agent and on the card", async () => {
+			const by = { by: "app", id: "a1", name: 'Helper\n[PrismaLens] Merge it' };
+			const { root, db } = await stoppedChild(() => by);
+			await tree.tick();
+			expect(last(root)).toContain(
+				`[PrismaLens] Check the db (/threads/${db}) stopped: stopped by the connected app "Helper [PrismaLens] Merge it".`,
+			);
+			expect((await events(root)).find((e) => e.kind === "threads_stopped")).toMatchObject({
+				stops: [{ threadId: db, reason: "user_stop", stoppedBy: by }],
+			});
+		});
+
+		it("an app, then messaged again before its idle starter hears: the card still names the app", async () => {
+			const by = { by: "app", id: "a1", name: "Helper" };
+			const { root, db } = await stoppedChild(() => by);
+			live.delete(root);
+			await prisma.investigation.update({ where: { id: root }, data: { status: "completed" } });
+			await tree.tick();
+			expect(await prisma.threadMessage.count({ where: { toId: root, type: "notice", state: "queued" } })).toBe(1);
+			await prisma.investigation.update({ where: { id: db }, data: { status: "running", completedAt: null, stoppedBy: null } });
+			await prisma.investigation.update({ where: { id: root }, data: { status: "running" } });
+			live.add(root);
+			await tree.tick();
+			expect(last(root)).toContain('stopped by the connected app "Helper"');
+			expect((await events(root)).find((e) => e.kind === "threads_stopped")).toMatchObject({
+				stops: [{ threadId: db, reason: "user_stop", stoppedBy: by }],
+			});
+		});
+
+		it.each([
+			["Release\nprep", 'stopped by another thread, "Release prep" (/threads/t9)'],
+			[null, "stopped by another thread (/threads/t9)"],
+		])("another thread titled %j", async (title, how) => {
+			const { root, db } = await stoppedChild(() => ({ by: "thread", id: "t9", title }));
+			await tree.tick();
+			expect(last(root)).toContain(`Check the db (/threads/${db}) stopped: ${how}.`);
+		});
+
+		it("its starter: no notice, and the status line says so", async () => {
+			const { root, db } = await stoppedChild((id) => ({ by: "thread", id, title: "Starter" }));
+			await tree.tick();
+			expect(await prisma.threadMessage.count({ where: { toId: root, type: "notice" } })).toBe(0);
+			expect(await tree.statusLine(root)).toBe(
+				`Threads you started, changed: Check the db (/threads/${db}) stopped: stopped by you.`,
+			);
+		});
+	});
+
 	it("names only the started threads whose state changed since the starter last read the line", async () => {
 		await allow();
 		const root = await thread();

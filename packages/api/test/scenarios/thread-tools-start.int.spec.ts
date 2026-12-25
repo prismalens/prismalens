@@ -46,6 +46,7 @@ function app(over: Partial<ThreadCaller> = {}): ThreadCaller {
 		level: async () => "supervised",
 		room: async () => ({ running: 0, limit: 4 }),
 		link: (path) => `http://localhost:3000${path}`,
+		stopper: async () => ({ by: "app", id: "one", name: "One" }),
 		noteRead: async () => {},
 		once: vi.fn((_call, act) => act(async () => {}, null) as Promise<ToolOutcome>),
 		...over,

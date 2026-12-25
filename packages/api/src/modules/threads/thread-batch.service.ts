@@ -356,7 +356,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 				continue;
 			}
 			await this.each(item, () =>
-				stopThread(this.investigations, this.dispatch, row),
+				stopThread(this.investigations, this.dispatch, row, null),
 			);
 		}
 	}

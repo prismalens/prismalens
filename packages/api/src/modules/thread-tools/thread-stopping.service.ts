@@ -259,6 +259,7 @@ export class ThreadStopping {
 		// One refusal for everything it named is the answer itself, with its code.
 		if (all && !lines.length && isFailureOfAll(refused, only)) return only;
 		if (!bound && !all) await bind?.(JSON.stringify(turns));
+		const by = await caller.stopper();
 		for (const row of named.running) {
 			const thread = this.name(caller, row);
 			const why =
@@ -282,7 +283,12 @@ export class ThreadStopping {
 				});
 				continue;
 			}
-			const heard = await stopThread(this.investigations, this.dispatch, row);
+			const heard = await stopThread(
+				this.investigations,
+				this.dispatch,
+				row,
+				by,
+			);
 			await caller.noteStopped?.(row.id);
 			await this.actions.cancelFor(row.id);
 			done.push(row.id);

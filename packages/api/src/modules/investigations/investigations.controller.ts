@@ -72,6 +72,7 @@ import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { AttachmentsService } from "./attachments.service.js";
 import type { InternalInvestigationResultDto } from "./dto/index.js";
 import { EvidenceRequestRefused, readEvidenceBlob } from "./evidence-blob.js";
+import { STOPPED_QUEUED, STOPPED_UNHELD } from "./stopped-by.js";
 
 /** The row keeps the address a rebuild clones; an answer never carries a legacy credential (#938). */
 export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
@@ -429,6 +430,7 @@ export class InvestigationsController {
 						this.investigationsService,
 						this.dispatchService,
 						investigation,
+						null,
 					);
 					// A run that heard the cancel is still running here; its end arrives on the stream.
 					return this.serializeInvestigation(

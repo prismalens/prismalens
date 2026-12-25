@@ -57,6 +57,11 @@ describe("registrationOf", () => {
 		["Claude Code (prismalens-threads)", "Claude Code"],
 		["Claude Code (work)", "Claude Code (work)"],
 		["(prismalens-threads) Claude Code", "(prismalens-threads) Claude Code"],
+		["You", "Unnamed app"],
+		[" yOU\u200b", "Unnamed app"],
+		["\uff39\uff4f\uff55", "Unnamed app"],
+		["PRISMALENS (prismalens-threads)", "Unnamed app"],
+		["Youth", "Youth"],
 	])("names an app that calls itself %j %j", (client_name, name) => {
 		expect(registrationOf({ client_name, redirect_uris: [GOOD] })?.client_name).toBe(name);
 	});

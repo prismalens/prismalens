@@ -75,7 +75,7 @@ import {
 /**
  * Investigation, Agent Execution, and Tool Execution schemas
  */
-import { ThreadStopShape } from "./thread-stops.js";
+import { StoppedBySchema, ThreadStopShape } from "./thread-stops.js";
 import {
 	ProposalSchema,
 	ProposalStateSchema,
@@ -1056,6 +1056,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 				.optional(),
 			/** The agent answered the prompt with an error no provider rule names (#1334 L3-03). */
 			refused: z.literal(true).optional(),
+			/** The end of a turn an app or another thread stopped; absent when it was the user. */
+			stoppedBy: StoppedBySchema.optional(),
 		}),
 		z.object({
 			/**
@@ -1252,7 +1254,15 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			/** PrismaLens's own notice that threads this one started stopped without finishing; never their results. */
 			kind: z.literal("threads_stopped"),
 			...StreamBaseShape,
-			stops: z.array(z.object(ThreadStopShape)).min(1),
+			stops: z
+				.array(
+					z.object({
+						...ThreadStopShape,
+						/** With `user_stop` only. */
+						stoppedBy: StoppedBySchema.optional(),
+					}),
+				)
+				.min(1),
 		}),
 		z.object({
 			/** The agent proposed a change; nothing changes until the user applies it. */
@@ -2058,6 +2068,8 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 						status: WorkflowStatusSchema,
 						completedAt: z.string().nullable(),
 						error: z.string().nullable(),
+						/** The row's stored `stoppedBy`, as it was. */
+						stoppedBy: z.string().nullable().optional(),
 					}),
 				})
 				.optional(),
