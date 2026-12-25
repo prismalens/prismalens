@@ -37,6 +37,7 @@ import {
 	releaseSettledWorkspace,
 	runDirFor,
 } from "../../infrastructure/dispatch/investigation-run.js";
+import { ThreadQueue } from "../../infrastructure/queue/thread-queue.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { ThreadCommandsService } from "../commands/thread-commands.service.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
@@ -80,6 +81,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		private readonly investigations: InvestigationsService,
 		@Inject(EVENT_BUS) private readonly bus: EventBus,
 		@Optional() private readonly commands?: ThreadCommandsService,
+		@Optional() private readonly queue?: ThreadQueue,
 	) {}
 
 	onModuleInit(): void {
@@ -304,6 +306,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				},
 				data: { outcome: "cancelled", heldBy: null },
 			});
+			await this.queue?.takeBackJobs(tx, list);
 			await tx.proposal.updateMany({
 				where: { threadId: { in: list }, state: "open" },
 				data: { state: "dismissed", decidedAt: now },

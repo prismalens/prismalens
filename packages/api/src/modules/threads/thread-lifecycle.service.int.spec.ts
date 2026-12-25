@@ -10,6 +10,7 @@ import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenari
 import { TreeIo } from "../thread-tree/tree-io.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
+import { ThreadQueue } from "../../infrastructure/queue/thread-queue.js";
 import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
 import type { ThreadFeed } from "@prismalens/contracts";
 
@@ -783,6 +784,39 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 
 		const rowAfterMsg = await prisma.investigation.findUniqueOrThrow({ where: { id: msgThreadId } });
 		expect(rowAfterMsg.teardownAt).toBeNull();
+	});
+
+	it("Settle's end takes back what its schedule, wake and PR watch left waiting, and keeps a person's and a thread's message", async () => {
+		const prisma = await pl.prisma();
+		const queue = pl.resolve<ThreadQueue>(ThreadQueue)!;
+		const past = new Date(Date.now() - 60_000);
+		const threadId = await createThread("settled with a line", "completed", {
+			pausedAt: past,
+			pausedBy: "user",
+			settledAt: past,
+			teardownAt: past,
+			lastActivityAt: past,
+			updatedAt: past,
+		});
+		await prisma.$transaction(async (tx) => {
+			for (const kind of ["schedule", "person", "wake", "thread", "pr"] as const)
+				await queue.add(tx, { threadId, text: kind, sender: { kind } });
+		});
+
+		await pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!.endThread([threadId]);
+
+		const items = await prisma.queueItem.findMany({
+			where: { investigationId: threadId },
+			select: { text: true, state: true },
+			orderBy: { text: "asc" },
+		});
+		expect(items).toEqual([
+			{ text: "person", state: "waiting" },
+			{ text: "pr", state: "taken_back" },
+			{ text: "schedule", state: "taken_back" },
+			{ text: "thread", state: "waiting" },
+			{ text: "wake", state: "taken_back" },
+		]);
 	});
 
 	it("tree-io deliver() to a settled thread returns parked and never resumes it", async () => {

@@ -500,6 +500,20 @@ export class ThreadQueue {
 		);
 	}
 
+	/** Takes back what these threads' schedules, wakes and PR watches left waiting, as those end; other senders' messages stay. */
+	async takeBackJobs(tx: QueueTx, threadIds: string[]): Promise<void> {
+		const jobs: MessageOriginKind[] = ["schedule", "wake", "pr"];
+		const rows = await tx.queueItem.findMany({
+			where: {
+				investigationId: { in: threadIds },
+				state: "waiting",
+				senderKind: { in: jobs },
+			},
+			select: { id: true },
+		});
+		for (const { id } of rows) await this.move(tx, id, "take_back");
+	}
+
 	/** Puts a taken-back message where it was, for a few seconds after. */
 	async undoTakeBack(threadId: string, id: string): Promise<boolean> {
 		return this.prisma.$transaction(async (tx) => {
