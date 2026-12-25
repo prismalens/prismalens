@@ -51,6 +51,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 		wakeLine: vi.fn(async () => false),
 		wakeLines: vi.fn(async () => {}),
 		inLine: vi.fn(async () => false),
+		removedFromLine: vi.fn(async () => false),
 		waitInLine: vi.fn(async () => false),
 		providerStopped: async () => false,
 		resumeInvestigation: vi.fn(

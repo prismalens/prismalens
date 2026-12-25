@@ -3064,9 +3064,17 @@ export class DispatchService
 		return found?.n ? "sent" : null;
 	}
 
-	/** Whether the thread's line still has this message, or its agent has it now. */
+	/** Whether the thread's line still has this message, its agent has it now, or its removal can still be undone. */
 	async inLine(itemId: string): Promise<boolean> {
-		return !!(await this.queue?.holds([itemId]))?.has(itemId);
+		return (
+			!!(await this.queue?.holds([itemId]))?.has(itemId) ||
+			(await this.queue?.removal(itemId)) === "undoable"
+		);
+	}
+
+	/** Whether the message was removed from the thread's line for good. */
+	async removedFromLine(itemId: string): Promise<boolean> {
+		return (await this.queue?.removal(itemId)) === "final";
 	}
 
 	/** Hand a live run an operator message; null when nothing holds the run or it stopped listening. */

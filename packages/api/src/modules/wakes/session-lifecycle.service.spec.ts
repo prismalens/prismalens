@@ -241,6 +241,7 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 		wakeLine: vi.fn(async () => false),
 		wakeLines: vi.fn(async () => {}),
 		inLine: vi.fn(async () => false),
+		removedFromLine: vi.fn(async () => false),
 		waitInLine: vi.fn(async () => false),
 		providerStopped: async () => false,
 		resumeInvestigation: vi.fn(async (_threadId: string, _said: OutgoingMessage, _mode: string, _kind: string, _files: unknown, _opts: unknown, _u: unknown, session?: { wakeId?: string; wakeDoneAt?: Date }) => {
