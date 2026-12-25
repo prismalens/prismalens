@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { installFakeAgent, releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -18,6 +18,8 @@ const resumesAfterRestart = (on: boolean) =>
 	pl.api("/settings/harness", { method: "PATCH", body: { resumeAfterRestart: on } });
 
 beforeAll(async () => {
+	// Copilot takes no message while it works, so sending one now stops its turn.
+	installFakeAgent(join(pl.workspace, "harness-bin"), { binaries: ["copilot"], session: "success", stateDir: pl.fakeState });
 	await pl.boot();
 	await preview(true);
 }, 120_000);
@@ -71,27 +73,27 @@ const say = (id: string, text: string) =>
 const stop = (id: string) => pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
 const resume = (id: string) => pl.api(`/threads/${id}/scheduled/resume`, { method: "POST", body: {} });
 
-async function held(session = "queue-held") {
+async function held(session = "queue-held", harness = "opencode") {
 	const key = word();
 	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
 		method: "POST",
-		body: { subject: { kind: "none" }, text: `Look at the pool fake-session:${session} ${key}`, harness: "opencode" },
+		body: { subject: { kind: "none" }, text: `Look at the pool fake-session:${session} ${key}`, harness },
 	});
 	await gets([key], [[key]]);
 	return { id, key };
 }
 
 /** A held thread with two messages waiting. */
-async function lined(session?: string) {
-	const t = await held(session);
+async function lined(session?: string, harness?: string) {
+	const t = await held(session, harness);
 	const [a, b] = [word(), word()];
 	await say(t.id, `first ${a}`);
 	await say(t.id, `second ${b}`);
 	return { ...t, a, b, texts: [`first ${a}`, `second ${b}`] };
 }
 
-async function stopped() {
-	const t = await lined();
+async function stopped(harness?: string) {
+	const t = await lined(undefined, harness);
 	await stop(t.id);
 	await becomes(t.id, "cancelled");
 	return t;
@@ -169,7 +171,7 @@ describe("sending now past a hold", () => {
 	});
 
 	it("stops the first one's turn for the second, and sends neither again", async () => {
-		const t = await stopped();
+		const t = await stopped("copilot");
 
 		await sendNow(t.id, t.texts[1] as string);
 		await gets([t.a, t.b], [[t.b]]);

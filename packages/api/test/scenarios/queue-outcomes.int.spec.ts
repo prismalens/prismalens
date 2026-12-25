@@ -9,7 +9,7 @@ import { createPairingLink, prismaPairingStore } from "@prismalens/auth";
 import type { ThreadFeed } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { releaseRun, setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { installFakeAgent, releaseRun, setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadKit } from "./support/thread-kit.js";
 
@@ -22,6 +22,8 @@ const resumesAfterRestart = (on: boolean) =>
 	pl.api("/settings/harness", { method: "PATCH", body: { resumeAfterRestart: on } });
 
 beforeAll(async () => {
+	// Copilot takes no message while it works, so a stopped one may not have been read.
+	installFakeAgent(join(pl.workspace, "harness-bin"), { binaries: ["copilot"], session: "success", stateDir: pl.fakeState, mcp: true });
 	await pl.boot();
 	await preview(true);
 }, 120_000);
@@ -88,18 +90,18 @@ const press = async (id: string, messageId: string, what: "again" | "dismiss") =
 type Stored = { kind: string; text?: string; delivered?: boolean; messageId?: string; message?: string };
 const eventsOf = async (id: string) => (await pl.api<{ events: Stored[] }>(`${threadPath(id)}/events?limit=200`)).events;
 
-async function start(session = "queue-outcomes") {
+async function start(session = "queue-outcomes", harness = "opencode") {
 	const key = word();
 	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
 		method: "POST",
-		body: { subject: { kind: "none" }, text: `Look at the pool fake-session:${session} ${key}`, harness: "opencode" },
+		body: { subject: { kind: "none" }, text: `Look at the pool fake-session:${session} ${key}`, harness },
 	});
 	await arrives(key);
 	return { id, key };
 }
 /** A thread whose first turn has ended. */
-async function idle() {
-	const t = await start();
+async function idle(harness?: string) {
+	const t = await start(undefined, harness);
 	release(t.key);
 	await becomes(t.id, "completed");
 	return t;
@@ -110,8 +112,8 @@ const idOf = async (id: string, text: string) =>
 const over = (id: string) =>
 	eventually(async () => (await row(id)).status, (s) => s !== "running" && s !== "pending", `thread ${id} to end`, 30_000);
 /** A message typed while the first turn runs, handed over when it ends; or one that starts an idle thread. */
-async function handed(how: "waiting" | "starting", text: string, extras: Record<string, unknown> = {}) {
-	const t = how === "waiting" ? await start() : await idle();
+async function handed(how: "waiting" | "starting", text: string, extras: Record<string, unknown> = {}, harness?: string) {
+	const t = how === "waiting" ? await start(undefined, harness) : await idle(harness);
 	const key = word();
 	const full = `${text} ${key}`;
 	await post(t.id, { text: full, ...extras });
@@ -124,6 +126,7 @@ async function handed(how: "waiting" | "starting", text: string, extras: Record<
 const why = (code: string, reason: string) => ({ code, text: `May not have been read: ${reason}` });
 const NO_SIGN = why("no_sign", "the turn ended without a sign it was read");
 const STOPPED = why("stopped", "you stopped it");
+const KEPT = { code: "kept", text: "OpenCode kept this and may read it with your next message" };
 const unsureRow = (m: { messageId: string; text: string }, why: { code: string; text: string }) => ({
 	messageId: m.messageId,
 	text: m.text,
@@ -145,11 +148,19 @@ describe.each(["waiting", "starting"] as const)("a %s message whose turn shows n
 	});
 
 	it("stays, saying you stopped it, when stopped before any output", async () => {
-		const m = await handed(how, "QUIET-HOLD");
+		const m = await handed(how, "QUIET-HOLD", {}, "copilot");
 		await stop(m.id);
 		await becomes(m.id, "cancelled");
 
 		expect(await rows(m.id)).toEqual([unsureRow(m, STOPPED)]);
+	});
+
+	it("says OpenCode kept it, when OpenCode is stopped before any output", async () => {
+		const m = await handed(how, "QUIET-HOLD");
+		await stop(m.id);
+		await becomes(m.id, "cancelled");
+
+		expect(await rows(m.id)).toEqual([unsureRow(m, KEPT)]);
 	});
 
 	it("stays, saying the turn ended without a sign, when the agent's process exits", async () => {
@@ -201,7 +212,7 @@ describe("any sign the agent read it", () => {
 	});
 
 	it("leaves a row for a slash command that is stopped", async () => {
-		const m = await handed("starting", "/review HOLD");
+		const m = await handed("starting", "/review HOLD", {}, "copilot");
 		await stop(m.id);
 		await becomes(m.id, "cancelled");
 
@@ -526,7 +537,7 @@ describe("a message the agent refuses before it is sent", () => {
 
 describe("another thread's Send now before any sign", () => {
 	it("leaves the cut message a row that names that thread", async () => {
-		const m = await handed("starting", "QUIET-HOLD");
+		const m = await handed("starting", "QUIET-HOLD", {}, "copilot");
 		const from = await thread("Fix the login page", { accessLevel: "full-access" });
 		await (await pl.prisma()).threadMessage.create({
 			data: { rootId: from, fromId: m.id, toId: from, type: "message", text: "hello", mode: "queue", requestId: randomUUID(), state: "delivered" },

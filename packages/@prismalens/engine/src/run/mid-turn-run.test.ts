@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** A message that enters a Claude Code or Codex turn while its agent works, over the fake agent. */
+/** A message that enters a Claude Code, Codex or OpenCode turn while its agent works, over the fake agent. */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,23 +61,35 @@ interface Setup {
 	steering?: boolean;
 	caps?: string[];
 	codex?: boolean;
+	opencode?: boolean;
+	/** What the agent does with a second prompt after it answered the first. */
+	late?: Step[];
 }
 
-function setup({ turn = working(), codex = false, version, steering = true, caps = [] }: Setup = {}) {
-	const cli = codex ? "codex" : "claude";
+function setup({ turn = working(), codex = false, version, steering, caps = [], opencode = false, late }: Setup = {}) {
+	const cli = opencode ? "opencode" : codex ? "codex" : "claude";
+	const acp = codex ? "codex-acp" : "claude-agent-acp";
 	const state = tmp("state");
 	const bin = tmp("bin");
-	installFakeAgent(bin, { binaries: [cli], stateDir: state, version: version ?? (codex ? "0.172.0" : "2.1.329") });
 	const script = join(tmp("script"), "session.json");
 	writeFileSync(
 		script,
 		JSON.stringify({
-			agent: codex ? { name: "codex-acp", version: "2.12.1" } : { name: "claude-agent-acp", version: "0.109.0" },
+			agent: opencode
+				? { name: "opencode", version: version ?? "1.19.6" }
+				: codex
+					? { name: "codex-acp", version: "2.12.1" }
+					: { name: "claude-agent-acp", version: "0.109.0" },
+			...(opencode ? { messageIds: true, ...(late ? { late } : {}) } : {}),
 			...(codex ? { modes: { currentModeId: "read-only", availableModes: [{ id: "read-only", name: "Read-only" }] } } : {}),
 			turns: [turn], followUp: [{ say: "Answered." }] }),
 	);
+	// OpenCode is its own ACP server, so its command carries the script; the others name it in `acpArgs`.
+	const installed = version ?? (opencode ? "1.19.6" : codex ? "0.172.0" : "2.1.329");
+	installFakeAgent(bin, { binaries: [cli], stateDir: state, version: installed, ...(opencode ? { session: script } : {}) });
 	mkdirSync(join(state, "caps"), { recursive: true });
-	if (steering) setFakeCapability("steering", true, state);
+	// OpenCode 1.x, the shipped one, offers no steering.
+	if (steering ?? !opencode) setFakeCapability("steering", true, state);
 	for (const cap of caps) setFakeCapability(cap, true, state);
 
 	const jsonl = (file: string) => {
@@ -115,10 +127,12 @@ function setup({ turn = working(), codex = false, version, steering = true, caps
 	};
 	const sent: SteerLine[] = [];
 	const ended: string[][] = [];
+	const ends: unknown[] = [];
 	const queue: QueuePort = {
 		claim: async () => lines.shift() ?? null,
 		started: async () => {},
-		ended: async (ids) => {
+		ended: async (ids, end) => {
+			ends.push(end);
 			if (ids.length) ended.push(ids);
 		},
 		onInterrupt: () => () => {},
@@ -126,6 +140,12 @@ function setup({ turn = working(), codex = false, version, steering = true, caps
 	};
 
 	const events: CanonicalEvent[] = [];
+	let stopTurn: (turnId: number) => boolean = () => false;
+	queue.onInterrupt = (f) => {
+		stopTurn = f;
+		return () => {};
+	};
+	let turnId = 0;
 	const abort = new AbortController();
 	running.push(abort);
 	let over = false;
@@ -133,12 +153,12 @@ function setup({ turn = working(), codex = false, version, steering = true, caps
 		for await (const event of runInvestigation({
 			runId: "11111111-1111-4111-8111-111111111111",
 			context: { mode: "service-check", check: { by: "person" } },
-			harness: codex ? "codex" : "claude-code",
+			harness: opencode ? "opencode" : codex ? "codex" : "claude-code",
 			binaryPath: join(bin, process.platform === "win32" ? `${cli}.cmd` : cli),
 			descriptor: {
 				binary: process.execPath,
-				companionBinary: cli,
-				acpArgs: () => [FAKE_AGENT_PATH, "--as", codex ? "codex-acp" : "claude-agent-acp", "--session", script, "--state-dir", state],
+				...(opencode ? {} : { companionBinary: cli }),
+				acpArgs: () => (opencode ? [] : [FAKE_AGENT_PATH, "--as", acp, "--session", script, "--state-dir", state]),
 				acpEnv: () => ({}),
 				configFiles: () => ({}),
 			},
@@ -151,6 +171,9 @@ function setup({ turn = working(), codex = false, version, steering = true, caps
 			kind: "chat",
 			brief: `hello ${KEY}`,
 			queue,
+			onTurn: async (phase, id) => {
+				if (phase === "start") turnId = id;
+			},
 		}))
 			events.push(event);
 		over = true;
@@ -174,6 +197,8 @@ function setup({ turn = working(), codex = false, version, steering = true, caps
 		lines,
 		calls,
 		ended,
+		ends,
+		cancels: () => jsonl("cancels.jsonl").length,
 		events,
 		done,
 		press,
@@ -186,6 +211,8 @@ function setup({ turn = working(), codex = false, version, steering = true, caps
 		abort,
 		isOver: () => over,
 		release: () => releaseRun(KEY, state),
+		/** The operator's Stop: the turn ends, the agent stays. */
+		stop: () => stopTurn(turnId),
 	};
 }
 
@@ -625,5 +652,180 @@ describe("a finished model request on Claude Code", () => {
 
 		expect(r.calls).toEqual([["claim", A]]);
 		expect(r.events.flatMap((e) => (e.kind === "operator_message" && e.messageId ? [e.wentOn] : []))).toEqual([undefined]);
+	});
+});
+
+/** A thought or words from OpenCode, under the message they belong to. */
+const words = (say: string, messageId: string) => ({ say, messageId });
+
+describe.each([
+	{ way: "a second prompt", cli: "1.19.6", steering: false },
+	{ way: "steering", cli: "2.6.7", steering: true },
+])("a message pressed while OpenCode works, by $way", ({ cli, steering }) => {
+	const opencode = (turn: Step[], more: Setup = {}) => setup({ opencode: true, steering, version: cli, turn, ...more });
+	type Run = ReturnType<typeof opencode>;
+	/** The words that went in, however they went. */
+	const wentIn = (r: Run) => (steering ? r.steers().map(r.textOf) : r.prompts().slice(1));
+	/** Runs the tools, presses alpha, waits for the hand-over, then plays the rest of the turn. */
+	async function handed(before: Step[], after: Step[]) {
+		const r = opencode([...before, hold, ...after]);
+		await r.toolRuns();
+		r.press(line(A, "alpha"));
+		await r.until(() => wentIn(r).length === 1, "the hand-over");
+		await wait(300);
+		return r;
+	}
+	const running = [words("Running it.", "m-1"), codexTool()];
+	const recorded = (events: CanonicalEvent[]) =>
+		events.flatMap((e) => (e.kind === "operator_message" && e.messageId ? [[e.messageId, e.midTurn, e.wentOn]] : []));
+	const wentOn = (r: Run) => r.calls.filter(([what]) => what === "wentOn");
+
+	it.each(["execute", "edit", "read", "other"])("goes in while a tool of kind %s runs", async (kind) => {
+		const r = opencode([codexTool(kind), hold, closes(), words("Done.", "m-2")]);
+		await r.toolRuns();
+		r.press(line(A, "alpha"));
+		await r.until(() => wentIn(r).length === 1, "the hand-over");
+		r.release();
+		await r.done;
+
+		expect(wentIn(r)).toEqual(["[From the user. Sent while you work]\nalpha"]);
+		expect(steering ? r.prompts().length : r.steers().length).toBe(steering ? 1 : 0);
+	});
+
+	it.each([
+		["words", [closes(), words("Right, alpha.", "m-2")]],
+		["a thought", [closes(), { think: "Weighing it.", messageId: "m-2" }]],
+	])("has gone on at %s of a later step, and is shown once there", async (_what, after) => {
+		const r = await handed(running, after);
+		expect([wentOn(r), r.rows()]).toEqual([[], []]);
+		r.release();
+		await r.done;
+
+		expect(wentOn(r)).toEqual([["wentOn", A]]);
+		expect(recorded(r.events)).toEqual([[A, true, true]]);
+		expect(r.rows()).toEqual([[A, "alpha", true]]);
+	});
+
+	it.each([
+		["words of the message it was writing before the hand-over", [closes(), words(" Still the same.", "m-1")]],
+		["words while the tool still runs", [words("Beside it.", "m-2"), closes()]],
+		["a tool call", [closes(), codexTool("execute", "t-2"), closes("t-2")]],
+		["a usage update", [closes(), used]],
+	])("has not gone on at %s", async (_what, after) => {
+		const r = await handed(running, after);
+		r.release();
+		await r.done;
+
+		expect(wentOn(r)).toEqual([]);
+		expect(recorded(r.events)).toEqual([[A, true, undefined]]);
+		expect(r.rows()).toEqual([[A, "alpha", true]]);
+	});
+
+	it("waits for every tool that ran at the hand-over", async () => {
+		const r = opencode([codexTool(), codexTool("read", "t-2"), hold, closes(), words("One left.", "m-2"), { delayMs: 2500 }, closes("t-2"), words("Both over.", "m-3")]);
+		await r.toolRuns();
+		r.press(line(A, "alpha"));
+		await r.until(() => wentIn(r).length === 1, "the hand-over");
+		r.release();
+		// The second tool is still running for another 2.5 s.
+		await wait(1200);
+		expect(wentOn(r)).toEqual([]);
+		await r.done;
+
+		expect(wentOn(r)).toEqual([["wentOn", A]]);
+	});
+
+	it("waits when no tool runs", async () => {
+		const r = opencode([words("Reading.", "m-1"), hold, words("Done.", "m-2")]);
+		await r.until(() => r.prompts().length === 1, "the turn");
+		r.press(line(A, "alpha"));
+		await wait(SETTLED);
+
+		expect([r.steers(), r.prompts().length, r.calls]).toEqual([[], 1, []]);
+		r.release();
+		await r.done;
+	});
+
+	it("takes two messages in the order pressed, each shown once", async () => {
+		const r = opencode([codexTool(), hold, closes(), words("Both.", "m-2")]);
+		await r.toolRuns();
+		r.press(line(A, "alpha"), line(B, "beta"));
+		await r.until(() => wentIn(r).length === 2, "both hand-overs");
+		r.release();
+		await r.done;
+
+		expect(wentIn(r).map((t) => t.split("\n").at(-1))).toEqual(["alpha", "beta"]);
+		expect(recorded(r.events)).toEqual([[A, true, true], [B, true, true]]);
+	});
+
+	it("is not given back or sent again when the turn is stopped before it went on", async () => {
+		const r = await handed(running, [closes(), words("Never.", "m-2")]);
+		expect(r.stop()).toBe(true);
+		await r.done;
+
+		expect(r.calls.filter(([what]) => what === "unused" || what === "wentOn")).toEqual([]);
+		expect(recorded(r.events)).toEqual([[A, true, undefined]]);
+		expect(wentIn(r).length).toBe(1);
+	});
+
+	it("does not go in once the turn was told to stop", async () => {
+		const r = opencode([codexTool(), hold, closes(), words("Done.", "m-2")]);
+		await r.toolRuns();
+		expect(r.stop()).toBe(true);
+		r.press(line(A, "alpha"));
+		await wait(SETTLED);
+
+		expect([r.steers(), r.calls.filter(([what]) => what !== "claim")]).toEqual([[], []]);
+		expect(r.prompts().filter((p) => p.includes("Sent while you work"))).toEqual([]);
+	});
+});
+
+describe.each(["1.19.5", "1.3.0"])("a message pressed while OpenCode %s works", (version) => {
+	it("waits for the turn to end", async () => {
+		const r = setup({ opencode: true, version, turn: [codexTool(), hold, closes(), words("Done.", "m-2")] });
+		await r.toolRuns();
+		r.press(line(A, "alpha"));
+		await wait(SETTLED);
+
+		expect([r.prompts().length, r.calls]).toEqual([1, []]);
+		r.release();
+		await r.done;
+		expect(r.prompts()).toEqual([expect.stringContaining("hello"), "alpha"]);
+	});
+});
+
+describe("a second prompt OpenCode 1.x has not answered when the turn's own is", () => {
+	const turn = [codexTool(), hold, closes(), words("First answered.", "m-2")];
+	async function handed(late: Step[]) {
+		const r = setup({ opencode: true, turn, late });
+		await r.toolRuns();
+		r.press(line(A, "alpha PL-LATE"));
+		await r.until(() => r.prompts().length === 2, "the hand-over");
+		return r;
+	}
+
+	it("keeps the turn open, and what the agent says meanwhile belongs to it", async () => {
+		const r = await handed([{ delayMs: 3000 }, words("Late words.", "m-3")]);
+		r.lines.push(line(B, "beta"));
+		r.release();
+		// The turn's own prompt is answered at once; the second only after the late words.
+		await wait(1200);
+		expect([r.prompts().length, r.ends]).toEqual([2, []]);
+		await r.done;
+
+		const at = (part: string) => r.events.findIndex((e) => JSON.stringify(e).includes(part));
+		expect(at("Late words.")).toBeGreaterThan(at("First answered."));
+		expect(r.prompts().slice(2)).toEqual(["beta"]);
+		expect(r.cancels()).toBe(0);
+	});
+
+	it("is cancelled again when the turn was told to stop", async () => {
+		const r = await handed([{ delayMs: 60_000, cancellable: true }]);
+		const from = Date.now();
+		expect(r.stop()).toBe(true);
+		await r.done;
+
+		expect(r.cancels()).toBe(2);
+		expect(Date.now() - from).toBeLessThan(15_000);
 	});
 });

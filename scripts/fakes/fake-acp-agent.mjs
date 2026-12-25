@@ -829,11 +829,13 @@ function run() {
 				: {};
 			if (step.say !== undefined) {
 				const said = fill(step.say, prompt);
-				const messageId = `${sessionId}-a${turns}-${segment}`;
+				const messageId = step.messageId ?? `${sessionId}-a${turns}-${segment}`;
 				notify(sessionId, {
 					sessionUpdate: "agent_message_chunk",
 					content: text(said),
-					...(forking() || childUpdates ? { messageId } : {}),
+					...(forking() || childUpdates || script.messageIds
+						? { messageId }
+						: {}),
 					...meta,
 				});
 				logHistory(sessionId, "agent", messageId, said);
@@ -842,12 +844,20 @@ function run() {
 				notify(sessionId, {
 					sessionUpdate: "agent_thought_chunk",
 					content: text(fill(step.think, prompt)),
+					...(script.messageIds
+						? {
+								messageId:
+									step.messageId ?? `${sessionId}-a${turns}-${segment}`,
+							}
+						: {}),
 				});
 			}
 			if (step.update) notify(sessionId, step.update);
 			if (step.sdk) sdk(step.sdk);
 			// The next model request: it holds every message steered in so far.
 			if (step.readSteered) {
+				// OpenCode starts a new message with each model request.
+				if (script.messageIds) segment += 1;
 				const ids = steered.splice(0);
 				for (const id of ids) lifecycle(id, "started");
 				sdk({
@@ -1271,6 +1281,8 @@ function run() {
 	const forking = () => script.fork === true || cap("fork");
 	/** The agent message a `say` belongs to: one per stretch between tools. */
 	let segment = 0;
+	/** @type {{ id: number | undefined, text: string }[]} */
+	const seconds = [];
 	/** Tool calls this process made, for `{{call}}` in a step's id. */
 	let calls = 0;
 	function logHistory(
@@ -1698,6 +1710,11 @@ function run() {
 					blocks
 						.map((/** @type {{ text?: string }} */ b) => b.text ?? "")
 						.join("") + (images ? `\n[${images} image(s) attached]` : "");
+				// OpenCode 1.x stores a prompt sent during a turn and answers it when that turn ends.
+				if (turning && AS === "opencode" && !cap("steering")) {
+					seconds.push({ id: msg.id, text: prompt });
+					return;
+				}
 				// The thread namer's own session answers a title and acts on nothing, as an agent told
 				// "Use no tools" does; playing the task's script here leaked its processes (#1101).
 				if (turns === 0 && prompt.startsWith("You name threads.")) {
@@ -1778,6 +1795,16 @@ function run() {
 					return;
 				}
 				reply(answer);
+				for (const second of seconds.splice(0)) {
+					let stopReason = answer.stopReason;
+					// The stored message starts work of its own, which only another cancel stops.
+					if (script.late && second.text.includes("PL-LATE")) {
+						cancelRequested = false;
+						stopReason =
+							(await play(sessionId, script.late, second.text)) ?? "end_turn";
+					}
+					send({ jsonrpc: "2.0", id: second.id, result: { stopReason } });
+				}
 				for (const steps of afterReply.splice(0))
 					void play(sessionId, steps, prompt);
 				return;
@@ -1812,6 +1839,11 @@ function run() {
 					child();
 					return;
 				}
+				mkdirSync(PICKED_DIR, { recursive: true });
+				appendFileSync(
+					join(PICKED_DIR, "cancels.jsonl"),
+					`${JSON.stringify({ sessionId: target, at: Date.now() })}\n`,
+				);
 				cancelRequested = true;
 				// Claude Code drops what the stopped turn had not read, and says so.
 				for (const id of steered.splice(0)) lifecycle(id, "cancelled");

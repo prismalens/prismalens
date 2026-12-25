@@ -265,9 +265,21 @@ describe("how a turn ends", () => {
 		stop.abort();
 		const events = await running;
 
-		expect(q.ends).toEqual([{ ids: [A], end: { sent: true, outcome: "stopped" } }]);
+		expect(q.ends).toEqual([{ ids: [A], end: { sent: true, outcome: "stopped", kept: true } }]);
 		expect(q.log.filter((c) => (c as unknown[])[0] === "claim")).toEqual([["claim", A, 0]]);
 		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
+	}, 30_000);
+
+	it.each(["claude-code", "codex"] as const)("ends a stopped %s turn without saying the agent kept the message", async (harnessId) => {
+		const stop = new AbortController();
+		const q = harness([line(A, "alpha")]);
+
+		const running = run(q, { harness: harnessId, opensFromQueue: true, signal: stop.signal }, { FAKE_WAIT_CANCEL: "1", FAKE_MODES: "read-only=Read only,plan=Plan,build=Build,default=Default" }, "steerable");
+		await vi.waitFor(() => expect(q.prompts()).toHaveLength(1), { timeout: 15_000, interval: 50 });
+		stop.abort();
+		await running;
+
+		expect(q.ends).toStrictEqual([{ ids: [A], end: { sent: true, outcome: "stopped" } }]);
 	}, 30_000);
 
 	it("stops only the running turn on an interrupt naming it, and claims the next", async () => {
@@ -302,7 +314,7 @@ describe("how a turn ends", () => {
 
 		expect(answers).toEqual({ anotherTurn: false, endedByAnother: false, thisTurn: true, betweenTurns: false });
 		expect(q.ends).toEqual([
-			{ ids: [A], end: { sent: true, outcome: "stopped" } },
+			{ ids: [A], end: { sent: true, outcome: "stopped", kept: true } },
 			{ ids: [B], end: { sent: true, outcome: "done" } },
 		]);
 		expect(events.at(-1)?.kind).toBe("branch_done");
@@ -334,7 +346,7 @@ describe("a turn after a stopped one", () => {
 
 		expect(await stopped).toBe(true);
 		expect(q.ends).toEqual([
-			{ ids: [A], end: { sent: true, outcome: "stopped" } },
+			{ ids: [A], end: { sent: true, outcome: "stopped", kept: true } },
 			{ ids: [B], end: { sent: true, outcome: "done", ...ran } },
 		]);
 	}, 40_000);
