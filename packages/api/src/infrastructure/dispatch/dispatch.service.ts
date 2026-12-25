@@ -2887,6 +2887,41 @@ export class DispatchService
 		return next?.id !== messageId;
 	}
 
+	/**
+	 * Retry on a run that failed before the agent took the waiting message it was for: that message goes
+	 * again, first, instead of a second one. Its id, or null when the failed run had taken one.
+	 */
+	async retryWaiting(
+		id: string,
+		{ to, fresh, compact }: { to: RunChoice } & FollowUpSession,
+	): Promise<string | null> {
+		const { queue } = this;
+		if (!queue) return null;
+		const job = await this.prisma.job.findUnique({
+			where: { investigationId: id },
+			select: { id: true, payload: true, claimedAt: true },
+		});
+		const data = InvestigationJobDataSchema.safeParse(
+			safeJson(job?.payload ?? ""),
+		);
+		if (!job || !data.success || !data.data.fromQueue) return null;
+		if (job.claimedAt && (await queue.lastHandOver(job.id, job.claimedAt)))
+			return null;
+		const first = await this.prisma.$transaction((tx) =>
+			queue.next(tx, id, { running: false, pastHold: true }),
+		);
+		if (!first) return null;
+		const opens: ItemOpening = {
+			...(Object.keys(to).length ? { to } : {}),
+			...(fresh ? { fresh } : {}),
+			...(compact && !compact.only ? { compact } : {}),
+		};
+		if (Object.keys(opens).length) await queue.reopen(first.id, opens);
+		if (!(await queue.sendNow(id, first.id, { kind: "person" }))) return null;
+		await this.wakeLine(id, { person: true, retry: true });
+		return first.id;
+	}
+
 	/** Whether the preview sends new messages through the stored line. */
 	async usesLine(): Promise<boolean> {
 		return (
@@ -2924,10 +2959,12 @@ export class DispatchService
 				return false;
 			}
 			const line = await queue.waiting(id);
-			const opens = line
+			const picked = line
 				.map((i) => extrasOf(i).opens)
 				.filter((o) => o !== undefined)
 				.at(-1);
+			// What was picked with Retry is newer than what the messages behind it were sent with.
+			const opens = (by.retry && extrasOf(first).opens) || picked;
 			try {
 				return await this.admitHeld(
 					id,

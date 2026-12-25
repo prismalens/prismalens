@@ -499,15 +499,14 @@ export class InvestigationsController {
 							message: `Investigation ${input.id} is already ${investigation.status}`,
 						});
 					}
-					const stopped = await stopThread(
+					await stopThread(
 						this.investigationsService,
 						this.dispatchService,
 						investigation,
 					);
-					// A run that heard the cancel is still running here; its end arrives on the stream.
+					// Read again: ended, or still running with the time the stop was asked for.
 					return this.serializeInvestigation(
-						(stopped === "ended" &&
-							(await this.investigationsService.findById(input.id))) ||
+						(await this.investigationsService.findById(input.id)) ??
 							investigation,
 					);
 				},
@@ -962,45 +961,50 @@ export class InvestigationsController {
 						const chosen = await this.followUpSession(investigation, input);
 						const model = await this.askedModel(investigation, input);
 						const kind = "chat" as const;
-						const resumed = await this.dispatchService
-							.resumeInvestigation(
-								input.id,
-								fromPerson(input.text),
-								input.mode,
-								kind,
-								attachments,
-								{
-									...(input.acceptRating ? { acceptRating: true } : {}),
-									...(input.harness ? { harness: input.harness } : {}),
-									...(input.agentInstance
-										? { agentInstance: input.agentInstance }
-										: {}),
-									...(model !== undefined ? { model } : {}),
-									...(input.effort !== undefined
-										? { effort: input.effort }
-										: {}),
-									...(input.fast !== undefined ? { fast: input.fast } : {}),
-									...(input.accessLevel
-										? { accessLevel: input.accessLevel }
-										: {}),
-								},
-								messageContext ?? undefined,
-								{
-									...chosen,
-									pressed: true,
-									messageId,
-									...(input.retry ? { retry: true } : {}),
-								},
-							)
-							.catch((e: unknown) => {
-								if (e instanceof FollowUpRefused)
-									throw new ORPCError("CONFLICT", { message: e.message });
-								if (e instanceof HarnessSettingsError)
-									throw new ORPCError("PRECONDITION_FAILED", {
-										message: e.message,
-									});
-								throw e;
-							});
+						const to = {
+							...(input.acceptRating ? { acceptRating: true } : {}),
+							...(input.harness ? { harness: input.harness } : {}),
+							...(input.agentInstance
+								? { agentInstance: input.agentInstance }
+								: {}),
+							...(model !== undefined ? { model } : {}),
+							...(input.effort !== undefined ? { effort: input.effort } : {}),
+							...(input.fast !== undefined ? { fast: input.fast } : {}),
+							...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
+						};
+						const refused = (e: unknown) => {
+							if (e instanceof FollowUpRefused)
+								throw new ORPCError("CONFLICT", { message: e.message });
+							if (e instanceof HarnessSettingsError)
+								throw new ORPCError("PRECONDITION_FAILED", {
+									message: e.message,
+								});
+							throw e;
+						};
+						const again = input.retry
+							? await this.dispatchService
+									.retryWaiting(input.id, { ...chosen, to })
+									.catch(refused)
+							: null;
+						const resumed =
+							again !== null ||
+							(await this.dispatchService
+								.resumeInvestigation(
+									input.id,
+									fromPerson(input.text),
+									input.mode,
+									kind,
+									attachments,
+									to,
+									messageContext ?? undefined,
+									{
+										...chosen,
+										pressed: true,
+										messageId,
+										...(input.retry ? { retry: true } : {}),
+									},
+								)
+								.catch(refused));
 						if (!resumed)
 							throw new ORPCError("CONFLICT", {
 								message: "A follow-up is already running.",
@@ -1012,9 +1016,13 @@ export class InvestigationsController {
 							input.draftRev,
 						);
 						await this.investigationsService.personSpoke(input.id);
-						return (await this.dispatchService.waitsBehind(input.id, messageId))
-							? { state: "queued" as const, messageId }
-							: { state: "resumed" as const };
+						const goes = again ?? messageId;
+						return (await this.dispatchService.waitsBehind(input.id, goes))
+							? { state: "queued" as const, messageId: goes }
+							: {
+									state: "resumed" as const,
+									...(again ? { messageId: again } : {}),
+								};
 					};
 					if (TERMINAL_STATUSES.has(investigation.status))
 						return followUp(investigation);

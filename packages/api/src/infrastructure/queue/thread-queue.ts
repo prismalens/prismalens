@@ -22,6 +22,7 @@ import type { Prisma, QueueItem } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
 // biome-ignore lint/style/useImportType: Nest DI needs the runtime class.
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { ItemOpening } from "./run-queue.js";
 
 export type QueueTx = Prisma.TransactionClient | PrismaService;
 
@@ -128,11 +129,11 @@ export async function holdLine(
 			pausedPass: cause === "stop" ? passOf(by) : null,
 		},
 	});
-	if (cause === "stop")
-		await tx.queueItem.updateMany({
-			where: { investigationId: threadId, state: "waiting", passesHold: true },
-			data: { passesHold: false },
-		});
+	// Also when the hold was there already: what was let past it has not gone, and waits like the rest.
+	await tx.queueItem.updateMany({
+		where: { investigationId: threadId, state: "waiting", passesHold: true },
+		data: { passesHold: false },
+	});
 }
 
 /**
@@ -324,7 +325,7 @@ export class ThreadQueue {
 	async next(
 		tx: Prisma.TransactionClient,
 		threadId: string,
-		opts: { running: boolean },
+		opts: { running: boolean; pastHold?: boolean },
 	): Promise<QueueItem | null> {
 		const thread = await tx.investigation.findFirst({
 			where: { id: threadId, archivedAt: null, deleteAt: null },
@@ -333,7 +334,9 @@ export class ThreadQueue {
 		if (!thread) return null;
 		const now = clock.date();
 		let line = (await this.waiting(threadId, tx)).filter(
-			(i) => i.editId === null && (!thread.pausedAt || i.passesHold),
+			(i) =>
+				i.editId === null &&
+				(!thread.pausedAt || i.passesHold || opts.pastHold),
 		);
 		// After an agent's cut-in the oldest ordinary message goes before the next one, so no stream of them holds it back.
 		if (
@@ -375,6 +378,20 @@ export class ThreadQueue {
 			select: { item: { select: { nowOrder: true, nowBy: true } } },
 		});
 		return !!last && cutInByAgent(last.item);
+	}
+
+	/** What the person picks for the run a waiting message opens, in place of what it held. */
+	async reopen(id: string, opens: ItemOpening): Promise<void> {
+		await this.prisma.$transaction(async (tx) => {
+			const item = await tx.queueItem.findUnique({ where: { id } });
+			if (item?.state !== "waiting") return;
+			await tx.queueItem.update({
+				where: { id },
+				data: {
+					extras: JSON.stringify({ ...JSON.parse(item.extras ?? "{}"), opens }),
+				},
+			});
+		});
 	}
 
 	/** Whether the turn that runs now was started by an agent's Send now: no other agent's stops it. */
