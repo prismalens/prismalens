@@ -126,8 +126,8 @@ const STATE_WORD = {
 function forecastText(w: UsageWindow, now: number): string | null {
 	const r = runOut(w.usedPercent, w.window, w.resetsAt, now);
 	if (!r) return null;
-	if (r.kind === "lasts") return "At its average so far, lasts to the reset";
-	return `At its average so far, runs out in ${formatUntil(new Date(now + r.inMs).toISOString(), now)}`;
+	if (r.kind === "lasts") return "Lasts to the reset";
+	return `Runs out in ${formatUntil(new Date(now + r.inMs).toISOString(), now)}`;
 }
 
 /**
@@ -155,6 +155,8 @@ function WindowMeter({
 		elapsed === null
 			? null
 			: `${Math.round(elapsed * 100)}% of the window has passed`;
+	const pace =
+		tick && forecast ? `${tick}. Forecast from its average so far.` : tick;
 	const [told, setTold] = useState(false);
 	const bar =
 		"relative block h-5 w-full rounded-control bg-[repeating-linear-gradient(135deg,var(--hairline)_0_2px,transparent_2px_7px)]";
@@ -210,7 +212,7 @@ function WindowMeter({
 					</div>
 				) : (
 					// A press writes the words under the bar: a touch screen shows no hint.
-					<Hint label={tick} side="top" when={!told}>
+					<Hint label={pace ?? tick} side="top" when={!told}>
 						<button
 							type="button"
 							aria-label={reads}
@@ -241,7 +243,7 @@ function WindowMeter({
 						className="m-0 mt-1 text-meta text-text-2"
 						data-testid="usage-window-pace"
 					>
-						{tick}
+						{pace}
 					</p>
 				)}
 				{forecast && (
@@ -313,10 +315,7 @@ function WaitingThreads({
 	now: number;
 }) {
 	return (
-		<ul
-			className="m-0 grid max-w-xl list-none gap-0.5 p-0"
-			data-testid="usage-waiting"
-		>
+		<ul className="m-0 grid list-none gap-0.5 p-0" data-testid="usage-waiting">
 			{threads.map((t) => {
 				const at = t.limit?.resetsAt ?? t.limit?.nextAttemptAt ?? null;
 				const look = markLook("usage", at ? "full" : "unreported");
@@ -401,7 +400,7 @@ function agentTint(agent: string): string {
 function AgentWindows({ a, now }: { a: AgentLimits; now: number }) {
 	const tint = agentTint(a.agent);
 	return (
-		<div className="grid max-w-3xl gap-1">
+		<div className="grid min-w-0 gap-1">
 			{a.windows.map((w) => (
 				<WindowMeter
 					key={w.key ?? `${w.type ?? ""}:${w.window ?? ""}`}
@@ -464,7 +463,7 @@ function RefreshLimits({
 				aria-hidden
 				className={cn("size-3.5", reading && "motion-safe:animate-spin")}
 			/>
-			{reading ? "Reading…" : "Refresh"}
+			<span className="max-sm:sr-only">{reading ? "Reading…" : "Refresh"}</span>
 		</Button>
 	);
 }
@@ -489,42 +488,42 @@ function ShownPanel({
 				return (
 					<section
 						key={a.agent}
-						className="grid min-w-0 gap-1"
+						className="grid min-w-0 max-w-3xl gap-1"
 						aria-label={name}
 						data-testid="usage-agent"
 					>
-						<div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-							<AgentMark id={a.agent} className="size-4" />
-							<h3
-								className="text-body font-medium text-text-1"
-								{...fact("agent")}
-							>
-								{name}
-							</h3>
-							{a.windows.length > 0 && (
-								<span className="text-meta text-text-3">{name}'s figures</span>
-							)}
-							{a.checkedAt
-								? null
-								: latest && (
-										<Hint label={`Reported ${formatClock(latest)}`}>
-											<span className="text-meta text-text-3 tabular-nums">
-												{formatClock(latest)}
-											</span>
-										</Hint>
-									)}
-							<CheckedTime a={a} now={now} />
-							{a.windows.length === 0 && (
-								<span
-									className="inline-flex min-w-0"
-									data-testid={`limits-empty-${a.agent}`}
+						<div className="flex min-w-0 items-start gap-2">
+							<div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+								<AgentMark id={a.agent} className="size-4" />
+								<h3
+									className="flex min-h-6 items-center text-body font-medium text-text-1 max-md:min-h-9"
+									{...fact("agent")}
 								>
-									<AgentGap agent={a.agent} text={emptyText(a)} />
-								</span>
-							)}
+									{name}
+								</h3>
+								{a.checkedAt
+									? null
+									: latest && (
+											<Hint label={`Reported ${formatClock(latest)}`}>
+												<span className="text-meta text-text-3 tabular-nums">
+													{formatClock(latest)}
+												</span>
+											</Hint>
+										)}
+								<CheckedTime a={a} now={now} />
+								{a.windows.length === 0 && (
+									<span
+										className="inline-flex min-w-0"
+										data-testid={`limits-empty-${a.agent}`}
+									>
+										<AgentGap agent={a.agent} text={emptyText(a)} />
+									</span>
+								)}
+							</div>
 							{onRefresh && agentFacts(a.agent)?.limitsBeforeRun && (
 								<RefreshLimits
-									className="ml-auto"
+									// Its words, or its icon alone on a phone, end where the rows below do.
+									className="-mr-0.5 shrink-0 max-sm:mr-0 max-sm:justify-end max-sm:px-1.5"
 									agent={a.agent}
 									reading={reading.includes(a.agent)}
 									onRefresh={onRefresh}
@@ -555,7 +554,7 @@ export function AgentLimitsRow({ agent }: { agent: string }) {
 	}, []);
 	if (!shows || !a) return null;
 	return (
-		<div className="grid min-w-0 gap-1" data-testid="agent-limits">
+		<div className="grid min-w-0 max-w-3xl gap-1" data-testid="agent-limits">
 			<div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
 				<CheckedTime a={a} now={now} />
 				{a.windows.length === 0 && (
