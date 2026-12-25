@@ -770,8 +770,9 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		await this.prisma.$transaction(async (tx) => {
 			const wake = await this.wakes.latest(threadId, "cron", tx);
 			const batch = (wake?.payload.jobs ?? []) as CronWakeJob[];
-			// Skipped: the person removed its message, so its jobs are not sent again.
-			const removed = wake?.state === "skipped";
+			// The person removed its message, so its jobs are not sent again; any other skip keeps them.
+			const removed =
+				wake?.state === "skipped" && wake.payload.skipped === "removed";
 			if (wake?.state === "done" || removed)
 				for (const j of batch) {
 					await tx.cronJob.updateMany({
