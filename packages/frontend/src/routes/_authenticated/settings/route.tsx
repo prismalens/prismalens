@@ -153,8 +153,8 @@ function SettingsPending() {
 			aria-busy
 			data-testid="settings-pending"
 		>
-			<div className="flex min-h-0 flex-1">
-				<div className="mx-auto flex w-full max-w-[42rem] flex-col gap-3 px-4 pt-6">
+			<div className="flex min-h-0 flex-1 px-4">
+				<div className="mx-auto flex w-full max-w-(--page-w) flex-col gap-3 pt-6">
 					<div className="shimmer h-8 w-1/3 rounded-[4px]" />
 					<div className="shimmer h-40 rounded-pool" />
 					<div className="shimmer h-24 rounded-pool" />
