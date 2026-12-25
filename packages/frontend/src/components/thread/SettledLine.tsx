@@ -139,8 +139,11 @@ export function SettledLine({
 						</span>
 					) : (
 						<>
-							<Why settled={settled} now={now} />
-							{ends && <span className="ml-1.5 inline-block">{ends}</span>}
+							{/* The gap is on the first part, so the second starts flush when it wraps. */}
+							<span className="mr-1.5">
+								<Why settled={settled} now={now} />
+							</span>
+							{ends && <span className="inline-block">{ends}</span>}
 						</>
 					)
 				}
