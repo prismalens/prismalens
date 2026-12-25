@@ -16,62 +16,66 @@ async function inReach(...buttons: Locator[]) {
 	}
 }
 
-// A phone: its rows show no pin over the mark a finger presses.
-test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+const WIDE = { viewport: { width: 1280, height: 800 } };
+// Under a finger a row shows no pin over the mark that opens its card.
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true };
 
-test("on a phone, a long command and a long title leave Approve and Decline on screen, folded and open, in the thread and in the row's sheet", async ({
-	page,
-	unique,
-}) => {
-	const title = unique("Migrate");
-	const res = await page.request.post("/api/threads", {
-		data: {
-			text: `${title} fake-session:ask-long-command`,
-			subject: { kind: "none" },
-			accessLevel: "supervised",
-		},
-	});
-	expect(res.status(), await res.text()).toBe(200);
-	const { investigationId: id } = (await res.json()) as {
-		investigationId: string;
-	};
-	await visit(page, threadPath(id));
-
-	const check = async (card: Locator, approve: string, decline: string) => {
-		const buttons = [card.getByTestId(approve), card.getByTestId(decline)];
-		const folds = card.getByTestId("ask-fold");
-		await expect(folds).toHaveCount(2);
-		await inReach(...buttons);
-		await folds.nth(0).getByRole("button", { name: "Show all" }).tap();
-		await folds.nth(1).getByRole("button", { name: "Show all" }).tap();
-		await inReach(...buttons);
-		// Open, the last line of the command can be read.
-		const last = folds.nth(1).getByText("--step 20", { exact: false });
-		await last.evaluate((el) => el.scrollIntoView({ block: "end" }));
-		await inReach(...buttons);
-	};
-	const dock = page.getByTestId("ask-dock");
-	await expect(dock).toContainText("--step 20");
-	await check(dock, "ask-dock-allow", "ask-dock-deny");
-
-	await visit(page, "/new");
-	const row = page
-		.getByTestId("phone-menu")
-		.getByTestId("thread-row-wrap")
-		.filter({ has: page.locator(`[data-id="${id}"]`) });
-	if (!(await row.isVisible())) await page.getByTestId("strip-menu").tap();
-	await row.getByTestId("row-why").tap();
-	const sheet = page.getByTestId("row-ask-card");
-	await expect(sheet).toContainText("--step 20");
-	await check(sheet, "row-ask-approve", "row-ask-decline");
-
-	await sheet.getByTestId("row-ask-approve").tap();
-	await waitForRun(
+test.describe(() => {
+	test.use(PHONE);
+	test("on a phone, a long command and a long title leave Approve and Decline on screen, folded and open, in the thread and in the row's sheet", async ({
 		page,
-		id,
-		(r) => r.status === "completed",
-		"the turn to finish",
-	);
+		unique,
+	}) => {
+		const title = unique("Migrate");
+		const res = await page.request.post("/api/threads", {
+			data: {
+				text: `${title} fake-session:ask-long-command`,
+				subject: { kind: "none" },
+				accessLevel: "supervised",
+			},
+		});
+		expect(res.status(), await res.text()).toBe(200);
+		const { investigationId: id } = (await res.json()) as {
+			investigationId: string;
+		};
+		await visit(page, threadPath(id));
+
+		const check = async (card: Locator, approve: string, decline: string) => {
+			const buttons = [card.getByTestId(approve), card.getByTestId(decline)];
+			const folds = card.getByTestId("ask-fold");
+			await expect(folds).toHaveCount(2);
+			await inReach(...buttons);
+			await folds.nth(0).getByRole("button", { name: "Show all" }).tap();
+			await folds.nth(1).getByRole("button", { name: "Show all" }).tap();
+			await inReach(...buttons);
+			// Open, the last line of the command can be read.
+			const last = folds.nth(1).getByText("--step 20", { exact: false });
+			await last.evaluate((el) => el.scrollIntoView({ block: "end" }));
+			await inReach(...buttons);
+		};
+		const dock = page.getByTestId("ask-dock");
+		await expect(dock).toContainText("--step 20");
+		await check(dock, "ask-dock-allow", "ask-dock-deny");
+
+		await visit(page, "/new");
+		const row = page
+			.getByTestId("phone-menu")
+			.getByTestId("thread-row-wrap")
+			.filter({ has: page.locator(`[data-id="${id}"]`) });
+		if (!(await row.isVisible())) await page.getByTestId("strip-menu").tap();
+		await row.getByTestId("row-why").tap();
+		const sheet = page.getByTestId("row-ask-card");
+		await expect(sheet).toContainText("--step 20");
+		await check(sheet, "row-ask-approve", "row-ask-decline");
+
+		await sheet.getByTestId("row-ask-approve").tap();
+		await waitForRun(
+			page,
+			id,
+			(r) => r.status === "completed",
+			"the turn to finish",
+		);
+	});
 });
 
 /** Turns the wheel over an opened text until its end, then reads the line on screen there. */
@@ -99,64 +103,70 @@ async function lastLine(page: Page, fold: Locator) {
 	}).toPass({ timeout: 10_000 });
 }
 
-test("a command of 75,000 characters is read to its last line on a wide screen and a phone, in the thread and beside its row, with Approve and Decline in view", async ({
-	page,
-	unique,
-}) => {
-	const res = await page.request.post("/api/threads", {
-		data: {
-			text: `${unique("Migrate all")} fake-session:ask-huge-command`,
-			subject: { kind: "none" },
-			accessLevel: "supervised",
-		},
+for (const [where, use] of [
+	["a wide screen", WIDE],
+	["a phone", PHONE],
+] as const)
+	test.describe(() => {
+		test.use(use);
+		test(`a command of 75,000 characters is read to its last line on ${where}, in the thread and beside its row, with Approve and Decline in view`, async ({
+			page,
+			unique,
+		}) => {
+			const res = await page.request.post("/api/threads", {
+				data: {
+					text: `${unique("Migrate all")} fake-session:ask-huge-command`,
+					subject: { kind: "none" },
+					accessLevel: "supervised",
+				},
+			});
+			expect(res.status(), await res.text()).toBe(200);
+			const { investigationId: id } = (await res.json()) as {
+				investigationId: string;
+			};
+			const read = async (card: Locator, approve: string, decline: string) => {
+				const buttons = [card.getByTestId(approve), card.getByTestId(decline)];
+				const fold = card.getByTestId("ask-fold");
+				await expect(fold).toHaveCount(1);
+				await inReach(...buttons);
+				await fold.getByRole("button", { name: "Show all" }).click();
+				await inReach(...buttons);
+				await lastLine(page, fold);
+				await inReach(...buttons);
+				await expect(card).not.toContainText("characters");
+				await fold.getByRole("button", { name: "Hide" }).click();
+				await expect(
+					fold.getByRole("button", { name: "Show all" }),
+				).toBeVisible();
+			};
+			const dock = page.getByTestId("ask-dock");
+			const row = page
+				.getByTestId("thread-row-wrap")
+				.filter({ has: page.locator(`[data-id="${id}"]`) });
+			const beside = page.getByTestId("row-ask-card");
+
+			await visit(page, threadPath(id));
+			await read(dock, "ask-dock-allow", "ask-dock-deny");
+			await visit(page, "/new");
+			if (use === PHONE) {
+				const listed = page.getByTestId("phone-menu").locator(row);
+				if (!(await listed.isVisible()))
+					await page.getByTestId("strip-menu").tap();
+				await listed.getByTestId("row-why").tap();
+			} else {
+				// The editor takes the focus as it loads, which closes an open card.
+				await expect(
+					page.locator('.ProseMirror[contenteditable="true"]'),
+				).toBeFocused();
+				await row.hover();
+			}
+			await read(beside, "row-ask-approve", "row-ask-decline");
+			await beside.getByTestId("row-ask-approve").click();
+			await waitForRun(
+				page,
+				id,
+				(r) => r.status === "completed",
+				"the turn to finish",
+			);
+		});
 	});
-	expect(res.status(), await res.text()).toBe(200);
-	const { investigationId: id } = (await res.json()) as {
-		investigationId: string;
-	};
-	const read = async (card: Locator, approve: string, decline: string) => {
-		const buttons = [card.getByTestId(approve), card.getByTestId(decline)];
-		const fold = card.getByTestId("ask-fold");
-		await expect(fold).toHaveCount(1);
-		await inReach(...buttons);
-		await fold.getByRole("button", { name: "Show all" }).click();
-		await inReach(...buttons);
-		await lastLine(page, fold);
-		await inReach(...buttons);
-		await expect(card).not.toContainText("characters");
-		await fold.getByRole("button", { name: "Hide" }).click();
-		await expect(fold.getByRole("button", { name: "Show all" })).toBeVisible();
-	};
-	const dock = page.getByTestId("ask-dock");
-	const row = page
-		.getByTestId("thread-row-wrap")
-		.filter({ has: page.locator(`[data-id="${id}"]`) });
-	const beside = page.getByTestId("row-ask-card");
-
-	await page.setViewportSize({ width: 1280, height: 800 });
-	await visit(page, threadPath(id));
-	await read(dock, "ask-dock-allow", "ask-dock-deny");
-	await visit(page, "/new");
-	// The editor takes the focus as it loads, which closes an open card.
-	await expect(
-		page.locator('.ProseMirror[contenteditable="true"]'),
-	).toBeFocused();
-	await row.hover();
-	await read(beside, "row-ask-approve", "row-ask-decline");
-
-	await page.setViewportSize({ width: 390, height: 844 });
-	await visit(page, threadPath(id));
-	await read(dock, "ask-dock-allow", "ask-dock-deny");
-	await visit(page, "/new");
-	const listed = page.getByTestId("phone-menu").locator(row);
-	if (!(await listed.isVisible())) await page.getByTestId("strip-menu").click();
-	await listed.getByTestId("row-why").click();
-	await read(beside, "row-ask-approve", "row-ask-decline");
-	await beside.getByTestId("row-ask-approve").click();
-	await waitForRun(
-		page,
-		id,
-		(r) => r.status === "completed",
-		"the turn to finish",
-	);
-});
