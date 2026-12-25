@@ -313,6 +313,18 @@ describe("a message pressed while Claude's command runs", () => {
 		expect(r.rows()).toEqual([[A, "PL-UNUSED alpha", true]]);
 	});
 
+	it("is given back as soon as Claude drops it, while the turn still runs", async () => {
+		const r = setup();
+		await r.toolRuns();
+		r.press(line(A, "PL-UNUSED alpha"));
+		await r.until(() => r.calls.some((c) => c[0] === "unused"), "it to be given back");
+
+		expect(r.calls.slice(0, 2)).toEqual([["claim", A], ["unused", A]]);
+		expect([r.isOver(), r.prompts().length]).toEqual([false, 1]);
+		r.release();
+		await r.done;
+	});
+
 	it("waits again when no turn took it", async () => {
 		const r = setup({ caps: ["steerNoTurn"] });
 		await r.toolRuns();
