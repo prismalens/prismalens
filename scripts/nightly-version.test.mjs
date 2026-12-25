@@ -5,6 +5,7 @@
 
 // Tests nightlyVersion and writeVersion in scripts/nightly-version.mjs.
 
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

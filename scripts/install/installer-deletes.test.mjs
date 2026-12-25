@@ -7,6 +7,7 @@
 // there: discard (with delete_around and purge) in install.sh, Remove-Owned in install.ps1. A recursive
 // delete anywhere else fails.
 
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";

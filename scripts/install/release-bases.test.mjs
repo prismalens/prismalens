@@ -3,6 +3,7 @@
 
 // Each runtime that downloads releases declares the default bases itself (shell, PowerShell and
 // node share no module); this holds them to one pair of strings.
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";

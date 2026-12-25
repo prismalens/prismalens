@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 // The Node floor is one constant (NODE_FLOOR); every place that states it must agree.
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

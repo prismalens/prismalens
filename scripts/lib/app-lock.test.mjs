@@ -5,6 +5,7 @@
 // npm-shrinkwrap.json tree, so an upstream publish (standardwebhooks 1.4.0 via svix adding
 // @stablelib/*) cannot change what ships.
 
+import "./test-temp.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";

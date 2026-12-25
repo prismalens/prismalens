@@ -3,6 +3,7 @@
 
 // Tests scripts/lib/agent-sdk-probe.mjs (#1269).
 
+import "./test-temp.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

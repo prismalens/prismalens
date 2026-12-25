@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** What `CI gate` says about a red run (#1052). */
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";

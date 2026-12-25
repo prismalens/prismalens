@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 // The npm bin's Node floor (#717): refused below 24.15.0, named by --launcher-help.
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

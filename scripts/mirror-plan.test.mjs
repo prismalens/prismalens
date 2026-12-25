@@ -4,6 +4,7 @@
 // What the mirror keeps, deletes and uploads (#1215, #1239 (c)): the target set is every kept tag's
 // `mirror: all` files plus the natives of the highest kept version, deletion precedes upload, and
 // a run killed at any point leaves the bucket under the ceiling and a rerun reaches the target.
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";

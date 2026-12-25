@@ -3,6 +3,7 @@
 
 // The release-notes formatter at its exports and its CLI, on small bodies in release-please's
 // shape and on v0.5.6's real body (#1238).
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {

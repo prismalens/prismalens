@@ -3,6 +3,7 @@
 
 // The release gate (#717, #1239 (a)): --cli checks the five archives the npm launcher pins, --full
 // the whole attached set exactly, each file against its SHA256SUMS line.
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
