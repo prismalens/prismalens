@@ -1768,6 +1768,12 @@ export function deriveTranscript(
 			}
 			case "message_inbound": {
 				const at = inboundAt.get(event.messageId);
+				// The person took it out of the thread: no row says so back to them.
+				if (event.state === "failed" && event.cause === "removed") {
+					inboundAt.delete(event.messageId);
+					if (at !== undefined) cutItem(at);
+					break;
+				}
 				const prev = at === undefined ? undefined : items[at];
 				const row = foldInbound(
 					prev?.kind === "inbound" ? prev.row : undefined,
