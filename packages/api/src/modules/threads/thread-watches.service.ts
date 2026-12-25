@@ -181,19 +181,17 @@ export class ThreadWatchesService implements WatchesData {
 				message: "Pull request not found.",
 				next: "Link it with pl_pr_link.",
 			} as const;
-		const refresh = () => within(FACTS_MS, this.prs.refreshOne(id, prId));
-		// Files are kept by the commit that is stored.
-		if (follows && stored.headSha !== input.headSha) await refresh();
+		const ask = () => within(FACTS_MS, this.prs.askHost(id, prId));
+		// The files are named by the commit that is stored.
+		if (follows && stored.headSha !== input.headSha) await ask();
 		const files = follows
-			? await within(FACTS_MS, this.prs.files(id, prId))
+			? await within(FACTS_MS, this.prs.files(id, prId, { fresh: true }))
 			: null;
 		// Last: a host reads files by number, so its naming this commit after them ties the two.
-		const asked = clock.now();
-		const now = follows ? await refresh() : null;
-		const live =
-			!!now?.fetchedAt && !now.stale && Date.parse(now.fetchedAt) >= asked;
+		const now = follows ? await ask() : null;
+		const live = !!now?.answered;
 		return {
-			action: finishAction(now ?? stored, input, {
+			action: finishAction(now?.pr ?? stored, input, {
 				live,
 				files: live ? files : null,
 			}),
