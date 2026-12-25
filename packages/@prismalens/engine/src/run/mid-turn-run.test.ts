@@ -779,6 +779,9 @@ describe.each([
 
 		expect([r.steers(), r.calls.filter(([what]) => what !== "claim")]).toEqual([[], []]);
 		expect(r.prompts().filter((p) => p.includes("Sent while you work"))).toEqual([]);
+		// Its agent holds the clone until the run is over.
+		r.abort.abort();
+		await r.done;
 	});
 });
 
