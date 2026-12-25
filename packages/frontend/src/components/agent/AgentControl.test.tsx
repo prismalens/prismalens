@@ -254,6 +254,28 @@ describe("the dialog", () => {
 		);
 	});
 
+	it("offers a model no check has read the agent's levels, and keeps the thread's own one among them, picked", async () => {
+		const read = make("claude-code", "Claude Code", {
+			efforts: [],
+			fast: null,
+		}) as unknown as { checked: object };
+		await draw({
+			harness: {
+				...read,
+				checked: {
+					...read.checked,
+					servedModel: "nova",
+					efforts: [level("low", "Low"), level("high", "High")],
+				},
+			} as unknown as HarnessStatus,
+			model: "unread",
+			effort: "max",
+		});
+		await press("effort-chip");
+		expect(off("effort-menu")).toEqual(["Medium", "Extra high", "Ultra"]);
+		expect(checked("effort-menu")).toEqual(["Max"]);
+	});
+
 	it("stays open on a pick", async () => {
 		const calls = await draw();
 		await press("effort-chip");

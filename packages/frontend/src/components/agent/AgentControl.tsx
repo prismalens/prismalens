@@ -121,8 +121,10 @@ export function AgentControl({
 	const needs = list.isLoading ? null : agentNeeds(harness, model.model);
 	useModelFacts(harness, model.model, isOpen && !lean);
 	const levels = effortLevels(harness, model.model);
-	const slots = effortSlots(levels);
 	const effortAt = effortNow(harness, effort, model.model);
+	// A model no check has read shows the agent's levels; the one in force can be missing from them.
+	const missing = !!effortAt && !levels.some((l) => l.id === effortAt.id);
+	const slots = effortSlots(missing ? [...levels, effortAt] : levels);
 	// A "Default" level names no level, so it has no place in the strip.
 	const ownEffort = levels.find(isAgentDefault);
 	const isFast = fastNow(harness, fast, model.model);
