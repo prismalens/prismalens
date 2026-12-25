@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
 	isError: false,
 	catchUp: vi.fn(async () => {}),
 	send: vi.fn(),
+	cancel: vi.fn(),
 	/** Succeeded mutations by key, as useMutationState reads them. */
 	succeeded: {} as Record<string, number[]>,
 }));
@@ -67,7 +68,7 @@ vi.mock("@/lib/api/hooks/use-investigation-stream", () => ({
 }));
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	investigationKeys: { detail: () => [], lists: () => [] },
-	useCancelInvestigation: () => ({ mutate: vi.fn(), isPending: false }),
+	useCancelInvestigation: () => ({ mutate: h.cancel, isPending: false }),
 	useSendInvestigationMessage: () => ({
 		mutateAsync: h.send,
 		isPending: false,
@@ -288,5 +289,75 @@ describe("useInvestigationRun: sending a message", () => {
 		expect(other).toMatch(/^[0-9a-f-]{36}$/);
 		expect(other).not.toBe(first);
 		await act(async () => root.unmount());
+	});
+});
+
+describe("useInvestigationRun: what the page lists and says around a turn", () => {
+	const mount = async (status: string) => {
+		const root = createRoot(document.createElement("div"));
+		h.status = status;
+		h.history = [];
+		h.send.mockReset();
+		await act(async () => root.render(<Capture />));
+		const at = async (next: string) => {
+			h.status = next;
+			await act(async () => root.render(<Capture />));
+		};
+		return { at, done: () => act(async () => root.unmount()) };
+	};
+	const listed = () => captured?.queued.map((m) => m.text);
+
+	it("does not say Stopping, nor hold Stop off, on the turn after a Stop", async () => {
+		h.cancel.mockReset();
+		h.cancel.mockImplementation((_input, o) =>
+			o?.onSuccess?.({ stopRequestedAt: "2026-12-01T10:00:00.000Z" }),
+		);
+		const page = await mount("running");
+		await act(async () => captured?.stop());
+		expect(captured?.stopRequested).toBe(true);
+		await page.at("cancelled");
+		// Continue starts a turn from the line.
+		await page.at("running");
+
+		expect([captured?.stopRequested, captured?.state]).toEqual([
+			false,
+			expect.not.stringMatching(/stop/i),
+		]);
+		await page.done();
+	});
+
+	it("never lists a message sent to an idle thread while its turn starts", async () => {
+		const page = await mount("completed");
+		let answer: (v: unknown) => void = () => {};
+		h.send.mockImplementation(
+			() => new Promise((resolve) => (answer = resolve)),
+		);
+		let sent: Promise<unknown> | undefined;
+		await act(async () => {
+			sent = captured?.sendMessage("carry on", "queue");
+		});
+		expect(listed()).toEqual([]);
+		// The thread reads running before the send is answered.
+		await page.at("running");
+		expect(listed()).toEqual([]);
+
+		await act(async () => {
+			answer({ state: "resumed", messageId: "m1" });
+			await sent;
+		});
+		expect(listed()).toEqual([]);
+		await page.done();
+	});
+
+	it("lists a message the server answers `queued`", async () => {
+		const page = await mount("running");
+		h.send.mockResolvedValue({ state: "queued", messageId: "m1" });
+
+		await act(async () => {
+			await captured?.sendMessage("and lint", "queue");
+		});
+
+		expect(listed()).toEqual(["and lint"]);
+		await page.done();
 	});
 });

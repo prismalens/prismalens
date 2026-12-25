@@ -5,7 +5,15 @@
 import type { CanonicalEvent, ThreadContext } from "@prismalens/contracts";
 import { FIRST_MESSAGE_LOST } from "@prismalens/contracts";
 import { act, type ReactNode, useContext } from "react";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import type { SendInterceptor } from "@/lib/composer-send";
 import { renderWithApp } from "@/test/render";
 import type { ThreadPanelProps } from "./panel/ThreadPanel";
@@ -438,5 +446,35 @@ describe("Continue over held messages on the thread page", () => {
 			"Waiting, because you stopped the thread",
 		);
 		expect(q("line-continue")).toBeNull();
+	});
+});
+
+describe("where the waiting messages stand", () => {
+	/** Whether `above` comes before the list on the page, so the list is next to the message box. */
+	const listUnder = (above: string) => {
+		const top = q(above);
+		const list = q("waiting-list");
+		if (!top || !list) throw new Error(`missing ${top ? "the list" : above}`);
+		return !!(
+			top.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING
+		);
+	};
+	afterEach(() => {
+		slotState.slots.dock = null;
+	});
+
+	// The slot stands in for the boxes it holds: a question, or a usage limit.
+	it.each(["ask-dock", "usage-limit"])(
+		"is under the box in the page's slot (%s)",
+		async (box) => {
+			slotState.slots.dock = <div data-testid={box} />;
+			await rest(stopped);
+			expect(listUnder(box)).toBe(true);
+		},
+	);
+
+	it("is under a failed run's notice", async () => {
+		await rest(failed, true);
+		expect(listUnder("failed-dock-retry")).toBe(true);
 	});
 });
