@@ -652,10 +652,15 @@ test.describe("#1020 — thread list and Home", () => {
 		const mark = await row.getByTestId("row-why").boundingBox();
 		if (!mark) throw new Error("the row draws no status mark");
 		await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
-		await expect(page.getByTestId("row-rest-card")).toBeVisible();
+		const card = page.getByTestId("row-rest-card");
+		await expect(card).toBeVisible();
+		// Hover opens the card as well, but only a pressed one stays once the pointer is gone.
+		await page.mouse.move(690, 790);
+		await page.waitForTimeout(1_000);
+		await expect(card).toBeVisible();
 		expect(pins).toEqual([]);
 		await page.keyboard.press("Escape");
-		await expect(page.getByTestId("row-rest-card")).toHaveCount(0);
+		await expect(card).toHaveCount(0);
 		await pin.click();
 		await expect.poll(() => pins).toEqual([{ on: true }]);
 	});
