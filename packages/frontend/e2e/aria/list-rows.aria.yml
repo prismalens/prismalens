@@ -159,6 +159,15 @@
   - button "Pin"
   - button "Settle"
   - button "Thread actions"
+  - img "Stopped. 2 messages waiting"
+  - link "Split the orders migration":
+    - /url: /threads/00000000-0000-4000-8000-000000000042
+  - time: /[\d,.]+[bkmBKM]+/
+  - text: payments
+  - img "Claude Code"
+  - button "Pin"
+  - button "Settle"
+  - button "Thread actions"
   - img /Working, quiet for \d+ min/
   - link "Check replica lag":
     - /url: /threads/00000000-0000-4000-8000-000000000004
@@ -234,16 +243,7 @@
   - button "Pin"
   - button "Settle"
   - button "Thread actions"
-  - img "Done"
-  - link "Docs cleanup":
-    - /url: /threads/00000000-0000-4000-8000-000000000023
-  - time: /[\d,.]+[bkmBKM]+/
-  - text: api
-  - img "Claude Code"
-  - button "Pin"
-  - button "Settle"
-  - button "Thread actions"
-  - button "Show 8 more"
+  - button "Show 9 more"
 - region "Settled":
   - heading "Settled 7" [level=2]:
     - button "Settled 7"

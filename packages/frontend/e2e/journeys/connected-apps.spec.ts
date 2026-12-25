@@ -68,19 +68,24 @@ test.describe("connected apps while the preview is off", () => {
 			.getByTestId("settings-nav-apps");
 		await expect(toggle).toHaveAttribute("aria-checked", "false");
 		await expect(entry).toHaveCount(0);
-		try {
+		// The switch is off limits while a change saves, and a key pressed then is lost.
+		const press = async () => {
+			await expect(toggle).toBeEnabled();
 			await toggle.press("Space");
+		};
+		try {
+			await press();
 			await expect(toggle).toHaveAttribute("aria-checked", "true");
 			await expect(entry).toHaveText("Connected apps");
 
-			await toggle.press("Space");
+			await press();
 			await expect(toggle).toHaveAttribute("aria-checked", "false");
 			await expect(entry).toHaveCount(0);
 
-			await toggle.press("Space");
+			await press();
 			await expect(entry).toHaveText("Connected apps");
 
-			await toggle.press("Space");
+			await press();
 			await expect(toggle).toHaveAttribute("aria-checked", "false");
 			await expect(entry).toHaveCount(0);
 		} finally {
