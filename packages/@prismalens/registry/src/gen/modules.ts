@@ -56,6 +56,7 @@ const kindRecord = (k: AnyKind, file: string): ManifestKind => ({
 	keywords: k.keywords,
 	...(k.index ? { index: k.index } : {}),
 	...(k.runtime === false ? { runtime: false } : {}),
+	...(k.mayBeEmpty ? { mayBeEmpty: k.mayBeEmpty } : {}),
 	scaffold: k.scaffold,
 });
 

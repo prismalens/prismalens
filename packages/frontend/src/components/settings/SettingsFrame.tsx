@@ -20,6 +20,7 @@ import {
 
 import type { SettingsTab } from "./settings-sections";
 import { SETTINGS_SECTIONS } from "./settings-sections";
+import { useHiddenPages } from "./use-hidden-pages";
 
 export {
 	SETTINGS_SECTIONS,
@@ -60,6 +61,7 @@ export const SETTINGS_NAV: readonly SettingsNavItem[] = [
 	{ tab: "browser", label: "Browser" },
 	{ tab: "usage", label: "Usage" },
 	{ tab: "gitHosts", label: "Git hosts" },
+	{ tab: "previews", label: "Previews" },
 	{ tab: "about", label: "About", pages: ["about", "telemetry"] },
 ];
 
@@ -72,6 +74,12 @@ const TAB_WORD: Partial<Record<SettingsTab, string>> = {
 	organizer: "Limits",
 	shortcuts: "Shortcuts",
 };
+
+/** The entries to list: a hidden page takes its entry with it, or leaves a folded one. */
+export const shownNav = (hidden: ReadonlySet<SettingsTab>): SettingsNavItem[] =>
+	SETTINGS_NAV.filter((n) => !hidden.has(n.tab)).map((n) =>
+		n.pages ? { ...n, pages: n.pages.filter((p) => !hidden.has(p)) } : n,
+	);
 
 /** The nav entry a page sits under. */
 export function navOf(tab: SettingsTab): SettingsNavItem | undefined {
@@ -229,6 +237,7 @@ function SectionList({
 	current: SettingsTab;
 	query: string;
 }) {
+	const hidden = useHiddenPages();
 	return (
 		<nav
 			className="relative grid w-52 shrink-0 content-start gap-0.5 overflow-y-auto px-2 pt-4 after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-hairline"
@@ -236,7 +245,7 @@ function SectionList({
 			data-testid="settings-sections"
 		>
 			<SettingsSearchBox query={query} />
-			{SETTINGS_NAV.map((s) => (
+			{shownNav(hidden).map((s) => (
 				// Every group's pages stay listed, so each is one click from anywhere.
 				// The entry itself is the group's first page; its other pages sit under it.
 				<div key={s.tab} className="contents">
@@ -301,7 +310,8 @@ export const settingsPageWord = (tab: SettingsTab): string =>
 /** A folded entry's pages as one tab row over the page; a single page draws none. */
 function PageTabs({ section }: { section: SettingsTab }) {
 	const navigate = useNavigate();
-	const nav = navOf(section);
+	const hidden = useHiddenPages();
+	const nav = shownNav(hidden).find((n) => n.pages?.includes(section));
 	if (!nav?.pages) return null;
 	return (
 		<div className="mb-5" data-testid="settings-page-tabs">

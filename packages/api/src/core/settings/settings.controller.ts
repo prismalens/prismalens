@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, UseGuards } from "@nestjs/common";
+import { Controller, Optional, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
 import { getAppDataDir } from "@prismalens/config";
 import type { HarnessId } from "@prismalens/config/harness";
@@ -19,6 +19,7 @@ import {
 	HarnessSettingsError,
 } from "../harness/harness.service.js";
 import { HarnessRefreshService } from "../harness/harness-refresh.service.js";
+import { PreviewsService } from "../previews/previews.service.js";
 import { TelemetryService } from "../telemetry/telemetry.service.js";
 import { MutationThrottleGuard } from "../throttle/mutation-throttle.guard.js";
 import { DiagnosticsService } from "./diagnostics.service.js";
@@ -36,6 +37,7 @@ export class SettingsController {
 		private readonly diagnosticsService: DiagnosticsService,
 		private readonly refresh: HarnessRefreshService,
 		private readonly agentSetup: AgentSetupService,
+		@Optional() private readonly previews?: PreviewsService,
 	) {}
 
 	/** Settings → About (#717), with the update verdict for this caller (#724) */
@@ -210,7 +212,14 @@ export class SettingsController {
 						});
 					}
 					await this.refuseWhileRunning();
-					return this.runReset(() => this.settingsService.factoryReset());
+					const reset = () => this.settingsService.factoryReset();
+					const { previews } = this;
+					if (!previews) return this.runReset(reset);
+					const done = await this.runReset(() => previews.whileWiping(reset));
+					const stillRunning = (await previews.list())
+						.filter((p) => p.problem === "not_stopped")
+						.map((p) => p.label);
+					return stillRunning.length ? { ...done, stillRunning } : done;
 				},
 			),
 		};
