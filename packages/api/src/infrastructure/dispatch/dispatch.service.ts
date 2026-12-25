@@ -578,6 +578,7 @@ export class DispatchService
 							agentInstance: investigation.agentInstance ?? null,
 							model: investigation.model ?? null,
 							effort: investigation.effort ?? null,
+							fast: investigation.fast ?? null,
 							acpSessionId: investigation.acpSessionId ?? null,
 							workspace: investigation.workspace ?? null,
 							kind: investigation.kind,
@@ -606,12 +607,14 @@ export class DispatchService
 						checkpoint: null,
 						model: to.model,
 						effort: to.effort,
+						fast: to.fast ?? null,
 					};
 					return {
 						harness: to.harness,
 						agentInstance: to.agentInstance ?? null,
 						model: to.model,
 						effort: to.effort,
+						fast: to.fast ?? null,
 						acpSessionId: to.acpSessionId,
 						usage: null,
 					};
@@ -625,6 +628,7 @@ export class DispatchService
 								agentInstance: instance ?? null,
 								model: own.model,
 								effort: own.effort,
+								fast: own.fast ?? null,
 								acpSessionId: own.acpSessionId,
 								usage: null,
 							}
@@ -655,6 +659,7 @@ export class DispatchService
 									checkpoint: null,
 									model: row.model,
 									effort: row.effort,
+									fast: row.fast,
 								}
 							: null);
 					// A session the agent has since left keeps no cursor of the new one.
@@ -664,7 +669,9 @@ export class DispatchService
 						seenSeq: Math.max(own.seenSeq ?? seen.seq, seen.seq),
 						receipts: own.receipts + 1,
 						checkpoint: seen.checkpoint,
-						...(current ? { model: row.model, effort: row.effort } : {}),
+						...(current
+							? { model: row.model, effort: row.effort, fast: row.fast }
+							: {}),
 					};
 					return {};
 				}),
@@ -688,6 +695,7 @@ export class DispatchService
 						agentInstance: dto.agentInstance,
 						model: dto.model,
 						effort: dto.effort,
+						fast: dto.fast,
 						acpSessionId: dto.acpSessionId,
 						workspace: dto.workspace,
 						agentMode: dto.agentMode,
@@ -1902,6 +1910,13 @@ export class DispatchService
 						...(to.accessLevel
 							? { accessLevel: to.accessLevel, agentMode: null }
 							: {}),
+						// So are a picked effort and speed; a move to another session records its own.
+						...(plan.route === "load" && to.effort !== undefined
+							? { effort: to.effort }
+							: {}),
+						...(plan.route === "load" && to.fast !== undefined
+							? { fast: to.fast }
+							: {}),
 						// A person's message inside a settle's Undo window keeps the thread's jobs.
 						...(person ? { teardownAt: null } : {}),
 					},
@@ -2224,12 +2239,14 @@ export class DispatchService
 				acpSessionId: string | null;
 				model: string | null;
 				effort: string | null;
+				fast: boolean | null;
 			},
 		) => {
 			harness?: string;
 			agentInstance?: string | null;
 			model?: string | null;
 			effort?: string | null;
+			fast?: boolean | null;
 			acpSessionId?: string | null;
 			usage?: null;
 		} | null,
@@ -2243,6 +2260,7 @@ export class DispatchService
 					acpSessionId: true,
 					model: true,
 					effort: true,
+					fast: true,
 					agentSessions: true,
 				},
 			});

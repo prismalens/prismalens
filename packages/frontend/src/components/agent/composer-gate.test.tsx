@@ -36,11 +36,10 @@ vi.mock("@/components/usage/UsageLimitsPanel", () => ({
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
 }));
+vi.mock("@/components/agent/AgentControl", () => ({
+	AgentControl: () => null,
+}));
 vi.mock("@/components/agent/AgentPicker", () => ({
-	ModelChip: () => null,
-	EffortChip: () => null,
-	ModeChip: () => null,
-	effortLevels: () => [],
 	modelName: (_h: unknown, id: string) => id,
 	defaultAccessOf: () => ({ level: { level: "supervised", from: "agent" } }),
 	useAgentChoice: () => ({

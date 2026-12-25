@@ -16,6 +16,7 @@ export function Row({
 	trailing,
 	below,
 	stackOnPhone = false,
+	topOnPhone = false,
 	wholeMeta = false,
 	className,
 	testId,
@@ -31,6 +32,8 @@ export function Row({
 	below?: ReactNode;
 	/** On a phone the trailing control drops under the label. */
 	stackOnPhone?: boolean;
+	/** On a phone the trailing control sits beside the label, not centred on a tall row. */
+	topOnPhone?: boolean;
 	/** Show every line of `meta`: for text the row exists to show, such as a search result's sentence. */
 	wholeMeta?: boolean;
 	className?: string;
@@ -56,6 +59,7 @@ export function Row({
 				className={cn(
 					"flex min-w-0 items-center gap-4",
 					stackOnPhone && "max-sm:flex-col max-sm:items-stretch max-sm:gap-2",
+					topOnPhone && "max-sm:items-start",
 				)}
 			>
 				{lead && (
@@ -77,7 +81,13 @@ export function Row({
 					)}
 				</div>
 				{trailing && (
-					<div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:shrink-0 sm:flex-nowrap sm:justify-end">
+					<div
+						className={cn(
+							"flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:shrink-0 sm:flex-nowrap sm:justify-end",
+							// Half of what a 44 px target stands taller than the label's line.
+							topOnPhone && "max-sm:-mt-3.5",
+						)}
+					>
 						{trailing}
 					</div>
 				)}

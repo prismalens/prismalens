@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ACCESS_LEVEL_LINE } from "@prismalens/contracts";
+import type { AccessLevel } from "@prismalens/config/harness";
+import type { HarnessStatus } from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ModeChip } from "@/components/agent/AgentPicker";
 import { chipModel } from "@/components/agent/agent-choice";
 import type { SendEnvelope } from "@/lib/composer-send";
 import { NewThread } from "./NewThread";
@@ -37,11 +37,9 @@ vi.mock("./Composer", () => ({
 		top?: React.ReactNode;
 		tools?: React.ReactNode;
 		onChoice: (next: { harnessId?: string; model?: string }) => void;
-		choice: Pick<
-			Parameters<typeof ModeChip>[0],
-			"harness" | "level" | "agentMode"
-		> & {
-			accessLevel: Parameters<typeof ModeChip>[0]["level"];
+		choice: {
+			harness: HarnessStatus | undefined;
+			accessLevel: AccessLevel;
 			model: string;
 		};
 	}) => {
@@ -56,13 +54,6 @@ vi.mock("./Composer", () => ({
 				<span data-testid="model-name">
 					{chipModel(props.choice.harness, props.choice.model)}
 				</span>
-				{props.choice.harness && (
-					<ModeChip
-						harness={props.choice.harness}
-						level={props.choice.accessLevel}
-						onPick={() => {}}
-					/>
-				)}
 			</span>
 		);
 	},
@@ -238,7 +229,7 @@ describe("NewThread on an isolated instance", () => {
 		);
 	});
 
-	it("shows and sends the picked instance's auto-edits default, warns only on the Full access row", async () => {
+	it("shows and sends the picked instance's auto-edits default", async () => {
 		startThread.mockResolvedValue({ investigationId: "run-1" });
 		await pickWork("auto-edits");
 		expect(shownAccess).toBe("auto-edits");
@@ -263,22 +254,6 @@ describe("NewThread on an isolated instance", () => {
 				accessLevel: "auto-edits",
 			}),
 		);
-		await click("access-chip");
-		const rowOf = (level: string) =>
-			vi.waitFor(() => {
-				const found = document.body.querySelector(
-					`[data-testid="access-level-${level}"]`,
-				);
-				if (!found) throw new Error(`no ${level} row`);
-				return found;
-			});
-		const label = (level: keyof typeof ACCESS_LEVEL_LINE) =>
-			`[aria-label="${ACCESS_LEVEL_LINE[level]}"]`;
-		const full = await rowOf("full-access");
-		const edits = await rowOf("auto-edits");
-		expect(full.querySelector(label("full-access"))).not.toBeNull();
-		expect(edits.querySelector(label("auto-edits"))).toBeNull();
-		expect(edits.querySelector(label("full-access"))).toBeNull();
 	});
 });
 
