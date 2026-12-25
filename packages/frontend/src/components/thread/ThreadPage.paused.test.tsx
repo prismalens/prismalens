@@ -503,6 +503,8 @@ describe("the one next step on a failed run", () => {
 
 	it.each([
 		["again", 0, "Retry", 'Sends "Try that again."'],
+		["again", 1, "Retry", 'Sends "Try that again", then the one that waits'],
+		["again", 3, "Retry", 'Sends "Try that again", then the 3 that wait'],
 		["unread", 0, "Send it again", "Sends the message below again"],
 		[
 			"unread",
