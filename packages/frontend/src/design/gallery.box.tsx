@@ -19,7 +19,7 @@ import {
 	type DetailsBoxProps,
 } from "@/components/thread/box/DetailsBox";
 import { DetailsButton } from "@/components/thread/box/DetailsButton";
-import { DetailsStarted } from "@/components/thread/panel/DetailsStarted";
+import { SubagentsTabList } from "@/components/thread/panel/SubagentsTabList";
 import { useDetailsCard } from "@/components/thread/panel/use-details-card";
 import { orpc } from "@/lib/api/orpc-client";
 import { saveErrors } from "@/lib/save-errors";
@@ -74,22 +74,6 @@ const SUBAGENTS = [
 	agent(2, "Scan the slow log", "completed"),
 	agent(3, "Compare the last two releases of the orders service", "running"),
 ];
-const STARTED = (
-	[
-		["Check the orders index", "failed", "codex", 0],
-		["Bisect the deploy", "running", "claude-code", 2],
-		["Read the pool settings", "queued", "claude-code", 0],
-		["Read the migration", "answered", "opencode", 0],
-	] as const
-).map(([title, state, harness, unread], i) => ({
-	id: `c${i + 1}`,
-	title,
-	link: `/threads/c${i + 1}`,
-	state,
-	harness,
-	unread,
-}));
-
 const links = (p: Partial<ThreadLinks> = {}): ThreadLinks => ({
 	startedBy: null,
 	started: [],
@@ -231,7 +215,7 @@ const FULL: BoxState = {
 		pullRequests: [FAILING, pr(398, { tone: "merged", state: "merged" })],
 		ownPrIds: [FAILING.id],
 	}),
-	links: links({ subagents: SUBAGENTS, started: STARTED }),
+	links: links({ subagents: SUBAGENTS }),
 	limits: limits(62, 31),
 	cron: { jobs: [JOB] },
 	commands: [
@@ -560,15 +544,14 @@ export const boxGallery: GallerySection[] = [
 		),
 	},
 	{
-		id: "details-threads",
-		title: "Threads and sub-agents started",
+		id: "details-subagents",
+		title: "The Sub-agents tab's list",
 		render: () => (
 			<Stage
-				id="details-started"
+				id="details-subagent-list"
 				caption="Failed first, then running, finished folded"
 			>
-				<DetailsStarted
-					started={STARTED.map((s) => ({ ...s, id: fixtureId(s.id) }))}
+				<SubagentsTabList
 					subagents={SUBAGENTS}
 					harness="claude-code"
 					onOpenSubagent={noop}

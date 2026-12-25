@@ -3,9 +3,9 @@
 
 import type { SubagentSummary } from "@prismalens/contracts";
 import { Empty, Loading, Problem } from "@/components/shared/State";
-import { DetailsStarted } from "./DetailsStarted";
 import { PanelStack } from "./PanelStack";
 import { PullRequestList, type PullRequestView } from "./PullRequests";
+import { SubagentsTabList } from "./SubagentsTabList";
 
 const PR_ORDER: Partial<Record<PullRequestView["tone"], number>> = {
 	failing: 0,
@@ -76,8 +76,7 @@ export function SubagentsTab({
 	if (!agents.length) return <Empty className="px-4" text="No sub-agents" />;
 	return (
 		<PanelStack>
-			<DetailsStarted
-				started={[]}
+			<SubagentsTabList
 				subagents={agents}
 				harness={harness}
 				onOpenSubagent={onOpen}

@@ -48,7 +48,6 @@ export const threadDetails = defineSurface({
 		default: "details-full",
 		phone: "details-full",
 		actions: "details-steps",
-		started: "details-started",
 	},
 	marks: [
 		"status",
@@ -84,7 +83,7 @@ export const threadDetails = defineSurface({
 		"src/components/thread/box/DetailsBox.test.tsx",
 		"src/components/thread/box/BoxGit.test.tsx",
 		"src/components/thread/panel/DetailsActions.openWith.test.tsx",
-		"src/components/thread/panel/DetailsStarted.test.tsx",
+		"src/components/thread/panel/SubagentsTabList.test.tsx",
 		"src/components/thread/panel/use-details-card.test.tsx",
 		"e2e/sim/thread-panel-a.spec.ts",
 		"e2e/sim/thread-panel-b.spec.ts",

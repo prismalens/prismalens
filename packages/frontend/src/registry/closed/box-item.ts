@@ -43,7 +43,6 @@ export const boxItems = defineClosed(
 		"subagents",
 		"commands",
 		"plan",
-		"started",
 	] as const,
 	{
 		place: { label: "Project folder", block: "workspace" },
@@ -58,7 +57,6 @@ export const boxItems = defineClosed(
 		subagents: { label: "Sub-agents", block: "agents" },
 		commands: { label: "Running commands", block: "agents" },
 		plan: { label: "Plan", block: "agents" },
-		started: { label: "Threads started", block: "agents" },
 	} satisfies Record<string, BoxItem>,
 );
 

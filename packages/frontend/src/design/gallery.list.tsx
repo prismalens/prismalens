@@ -580,25 +580,6 @@ export const listGallery: GallerySection[] = [
 		),
 	},
 	{
-		id: "thread-list-by-starter",
-		title: "Thread list kept to one starter's threads (?by=)",
-		render: () => (
-			<div
-				className="w-[300px] bg-surface-1 py-2"
-				data-testid="gallery-list-by-starter"
-			>
-				<GalleryList
-					model={MODEL}
-					asks={ASKS}
-					now={NOW}
-					currentId={null}
-					onSettle={() => {}}
-					filter={(n) => n.thread.startedBy?.id === uuid(11)}
-				/>
-			</div>
-		),
-	},
-	{
 		id: "thread-menu",
 		title: "Row menu: Rename, Pin, Archive, Settle",
 		render: () => (

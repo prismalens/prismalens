@@ -393,7 +393,7 @@ describe("how a row reads", () => {
 		expect(wrap("a")?.contains("bg-row-selected")).toBe(false);
 	});
 
-	it("walks with the arrows, and says so when there is no thread or none the filter keeps", async () => {
+	it("walks with the arrows, and says so when there is no thread", async () => {
 		const model = listOf(row("a", "done", 1), row("b", "done", 2));
 		const { again } = await draw({ model });
 		const at = () => document.activeElement?.getAttribute("data-id");
@@ -404,8 +404,6 @@ describe("how a row reads", () => {
 		expect(at()).toBe("b");
 		await key("ArrowUp");
 		expect(at()).toBe("a");
-		await again({ model, filter: () => false });
-		expect(q("threads-empty")?.textContent).toBe("No threads match");
 		await again({ model: listOf() });
 		expect(q("threads-empty")?.textContent).toBe("No threads yet");
 	});

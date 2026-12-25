@@ -7,7 +7,7 @@ import { boxBlocks, boxItems } from "@/registry/closed/box-item";
 import { useBoxPrefs } from "./box-prefs";
 
 /** Rows that wait for something to say keep no place of their own. */
-const SOMETIMES = new Set(["plan", "started"]);
+const SOMETIMES = new Set(["commands", "plan"]);
 
 /** The box's shape until its code arrives: the person's blocks and rows, so nothing moves then. */
 export function BoxStandIn({ className }: { className?: string }) {

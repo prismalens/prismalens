@@ -95,7 +95,7 @@ export const subagentsTab = define.panelTab({
 	pane: "thread",
 	place: { section: "sub-agents" },
 	offer: { action: "app.paneSubagents" },
-	states: { default: "details-started", phone: "details-started" },
+	states: { default: "details-subagent-list", phone: "details-subagent-list" },
 	stored: [{ column: "panel", value: "sub-agents" }],
 });
 

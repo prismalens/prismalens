@@ -3,8 +3,7 @@
 
 import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
 import { useMutationState } from "@tanstack/react-query";
-import { useLocation, useNavigate } from "@tanstack/react-router";
-import { ArrowDownUp, X } from "lucide-react";
+import { ArrowDownUp } from "lucide-react";
 import {
 	type ReactNode,
 	useEffect,
@@ -14,9 +13,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { useAgentChoice } from "@/components/agent/agent-choice";
-import { fact } from "@/components/kit/fact";
-import { DefaultAgent, StartedByMark } from "@/components/kit/MarkBadges";
-import { Hint } from "@/components/shared/Hint";
+import { DefaultAgent } from "@/components/kit/MarkBadges";
 import { RowProjectIcons } from "@/components/shell/RowLines";
 import { ThreadListView } from "@/components/shell/ThreadListView";
 import { Button } from "@/components/ui/button";
@@ -114,7 +111,7 @@ const without = (m: ThreadListModel, gone: ReadonlySet<string>) => {
 
 /**
  * The sidebar's list (#1101 category 1): what needs you in a bar, then Pinned, Threads and
- * Settled. `?by=<id>` keeps it to the threads one thread started.
+ * Settled.
  */
 export function ThreadList() {
 	const { model, units, feed, isLoading, asks } = useThreadListModel();
@@ -125,9 +122,6 @@ export function ThreadList() {
 	useEffect(() => {
 		if (listed) setNeedsCount(model.needsCount);
 	}, [listed, model.needsCount]);
-	const by = useLocation({
-		select: (l) => (l.search as { by?: string }).by,
-	});
 	const settle = useSettleThread(
 		"useSettleUndo says it, by toast or on its Undo line",
 	);
@@ -143,7 +137,6 @@ export function ThreadList() {
 		archivedNow.read,
 		archivedNow.read,
 	);
-	const navigate = useNavigate();
 	const currentId = useCurrentThread();
 
 	if (isLoading) return <ListLoading />;
@@ -187,26 +180,9 @@ export function ThreadList() {
 			<div role="status" aria-live="polite" className="sr-only">
 				{said}
 			</div>
-			{by && (
-				<StartedByFilter
-					title={starterTitle(model, by)}
-					onClear={() =>
-						void navigate({
-							to: ".",
-							search: (prev: Record<string, unknown>) => {
-								const { by: _, ...rest } = prev;
-								return rest;
-							},
-						} as never)
-					}
-				/>
-			)}
 			<RowProviders>
 				<ThreadListView
 					model={without(held.model, archived)}
-					{...(by
-						? { filter: (n: ListNode) => n.thread.startedBy?.id === by }
-						: {})}
 					asks={asks}
 					stops={stops}
 					now={now}
@@ -310,48 +286,6 @@ export function RowProviders({ children }: { children: ReactNode }) {
 				{children}
 			</RowProjectIcons.Provider>
 		</DefaultAgent.Provider>
-	);
-}
-
-/** The starter's title from any loaded row: its own, or what a row it started says. */
-function starterTitle(model: ThreadListModel, id: string): string | null {
-	const all = [...model.pinned, ...model.active, ...model.settled];
-	return (
-		all.find((n) => n.id === id)?.thread.title ??
-		all.find((n) => n.thread.startedBy?.id === id)?.thread.startedBy?.title ??
-		null
-	);
-}
-
-/** The list kept to one starter's threads: its mark and title, and a clear (#1101 cat 1). */
-function StartedByFilter({
-	title,
-	onClear,
-}: {
-	title: string | null;
-	onClear: () => void;
-}) {
-	return (
-		<div
-			className="mb-2 flex h-8 shrink-0 items-center gap-1.5 rounded-control bg-surface-2 px-2.5 text-meta text-text-2"
-			data-testid="started-by-filter"
-		>
-			<StartedByMark by={{ title, via: "agent" }} />
-			<span className="min-w-0 flex-1 truncate" {...fact("title")}>
-				{title ?? "A thread"}
-			</span>
-			<Hint label="Show every thread">
-				<button
-					type="button"
-					aria-label="Show every thread"
-					onClick={onClear}
-					className="flex size-6 shrink-0 items-center justify-center rounded-control text-text-3 hover:bg-surface-3 hover:text-text-1"
-					data-testid="started-by-filter-clear"
-				>
-					<X aria-hidden className="size-3.5" />
-				</button>
-			</Hint>
-		</div>
 	);
 }
 

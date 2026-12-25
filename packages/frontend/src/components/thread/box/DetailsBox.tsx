@@ -7,11 +7,9 @@ import type {
 	PullRequest,
 	RunUsage,
 	ThreadContext,
-	ThreadLinks,
 	ThreadSession,
 	ThreadState,
 } from "@prismalens/contracts";
-import { useNavigate } from "@tanstack/react-router";
 import {
 	Bot,
 	CalendarClock,
@@ -23,10 +21,8 @@ import {
 	GitPullRequest,
 	Layers,
 	ListChecks,
-	ListFilter,
 	Monitor,
 	ShieldOff,
-	Split,
 	Unplug,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -37,7 +33,6 @@ import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { openContextMeter } from "@/lib/context-meter";
 import { cn } from "@/lib/utils";
 import type { BoxItemId } from "@/registry/closed/box-item";
-import { DetailsStarted } from "../panel/DetailsStarted";
 import { PlanSection } from "../panel/ThreadSections";
 import { boxFacts } from "../panel/thread-details";
 import type { useDetailsCard } from "../panel/use-details-card";
@@ -279,14 +274,6 @@ export function DetailsBox(p: DetailsBoxProps) {
 		shows("plan") && !!context?.plan?.length && (
 			<PlanRow key="plan" plan={context.plan} />
 		),
-		shows("started") && !!l?.started.length && (
-			<StartedRowGroup
-				key="started"
-				threadId={p.threadId}
-				links={l}
-				agent={p.agent ?? null}
-			/>
-		),
 		(held.sandbox || held.tools) && <Warnings key="warnings" box={p} />,
 	].filter(Boolean);
 
@@ -450,53 +437,6 @@ function PlanRow({ plan }: { plan: NonNullable<ThreadContext["plan"]> }) {
 			<div className="py-1 pl-1">
 				<PlanSection plan={plan} />
 			</div>
-		</BoxRow>
-	);
-}
-
-/** Threads started from this one: one line, its links behind it. */
-function StartedRowGroup({
-	threadId,
-	links,
-	agent,
-}: {
-	threadId: string;
-	links: ThreadLinks;
-	agent: string | null;
-}) {
-	const [open, setOpen] = useState(false);
-	const navigate = useNavigate();
-	const count = (state: string) =>
-		links.started.filter((s) => s.state === state).length;
-	const failed = count("failed");
-	const running = count("running");
-	return (
-		<BoxRow
-			id="started"
-			icon={Split}
-			label="Threads started"
-			value={
-				failed
-					? `${links.started.length} · ${failed} failed`
-					: running
-						? `${links.started.length} · ${running} running`
-						: links.started.length
-			}
-			open={open}
-			onOpen={() => setOpen((o) => !o)}
-		>
-			<DetailsStarted started={links.started} harness={agent} />
-			<BoxRow
-				id="started-filter"
-				icon={ListFilter}
-				label="Show only these in the list"
-				onOpen={() =>
-					void navigate({
-						to: ".",
-						search: (s: Record<string, unknown>) => ({ ...s, by: threadId }),
-					} as never)
-				}
-			/>
 		</BoxRow>
 	);
 }

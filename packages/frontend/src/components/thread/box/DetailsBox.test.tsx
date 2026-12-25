@@ -20,9 +20,7 @@ import "../panel/details.surface";
 import { useDetailsCard } from "../panel/use-details-card";
 import { DetailsBox, type DetailsBoxProps } from "./DetailsBox";
 
-const navigate = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-router", () => ({
-	useNavigate: () => navigate,
 	Link: ({
 		children,
 		to,
@@ -710,8 +708,7 @@ describe("a command the agent left running", () => {
 	});
 });
 
-it("folds the threads started here into one row, which can narrow the list to them", async () => {
-	navigate.mockReset();
+it("leaves out the threads its agent started, and their entry in the list of rows", async () => {
 	const app = await show(contextOf([repo()]), {
 		links: linksOf({
 			started: [
@@ -721,24 +718,22 @@ it("folds the threads started here into one row, which can narrow the list to th
 					link: "/threads/t2",
 					state: "failed",
 					unread: 0,
-					harness: "claude-code",
 					via: "agent",
-					startedAt: "2026-11-05T11:02:00Z",
-					endedAt: "2026-11-05T11:03:00Z",
 				},
 			],
 		}),
 	});
-	expect(text(app, "started")).toBe("Threads started1 · 1 failed");
-	expect(row(app, "started-filter")).toBeNull();
-	await press(row(app, "started"));
-	expect(app.container.textContent).toContain("Check the cache path");
-	await press(row(app, "started-filter"));
-	expect(navigate).toHaveBeenCalledTimes(1);
-	expect(navigate.mock.calls[0]?.[0].search({ box: "machine" })).toEqual({
-		box: "machine",
-		by: "t1",
-	});
+	expect(text(app, "subagents")).toBe("No sub-agents");
+	expect(app.container.textContent).not.toContain("Check the cache path");
+	await press(row(app, "choose"));
+	await settle();
+	const names = [
+		...document.body.querySelectorAll(
+			'[role="menuitemcheckbox"], [role="menuitem"]',
+		),
+	].map((i) => i.textContent);
+	expect(names).toContain("Sub-agents");
+	expect(names).not.toContain("Threads started");
 });
 
 describe("a warning", () => {
@@ -753,7 +748,6 @@ describe("a warning", () => {
 					"schedule",
 					"subagents",
 					"plan",
-					"started",
 				],
 			}),
 		});
