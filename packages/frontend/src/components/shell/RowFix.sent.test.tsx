@@ -61,6 +61,40 @@ describe("a fix that messages the thread's agent", () => {
 		]);
 	});
 
+	it.each([
+		["unread", "Send again"],
+		["waiting", "Send next"],
+	] as const)(
+		"reads what Retry sends when the row says %s, and still asks for a retry",
+		async (sends, label) => {
+			const sent: unknown[] = [];
+			await renderWithApp(
+				<RowFix
+					node={node({ retrySends: sends }, "failed")}
+					id="needs.retry"
+				/>,
+				{
+					api: {
+						"operator.whoami": { via: "local", scopes: [], reason: null },
+						"investigations.message": (r) => {
+							sent.push(r.body);
+							return { state: "queued" };
+						},
+					},
+				},
+			);
+			expect(fix()?.textContent).toBe(label);
+
+			await press();
+
+			await vi.waitFor(() =>
+				expect(sent).toEqual([
+					expect.objectContaining({ mode: "queue", retry: true }),
+				]),
+			);
+		},
+	);
+
 	it("names the row's failing PR when the status names none", async () => {
 		const sent: { text?: string }[] = [];
 		const pr = { number: 412, tone: "failing", count: 1 };

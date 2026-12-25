@@ -615,6 +615,7 @@ beforeEach(() => {
 	invState.isActive = true;
 	invState.investigation = { ...base };
 	delete (invState as { window?: unknown }).window;
+	delete (invState as { retrySends?: unknown }).retrySends;
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -1333,6 +1334,58 @@ describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
 		});
 		await render();
 		expect(q("failed-dock-retry")?.textContent).toBe("Retry");
+	});
+
+	const failed = {
+		status: "failed",
+		endReason: null,
+		error: "Rate limited (429)",
+		cut: null,
+	};
+	const retryButton = () => [
+		q("failed-dock-retry")?.textContent,
+		q("failed-dock-retry")?.getAttribute("title"),
+	];
+
+	it.each([
+		[undefined, "Retry", 'Sends "Try that again."'],
+		[
+			"unread",
+			"Retry and send again",
+			"Sends your message again. Nothing shows it was read",
+		],
+		["waiting", "Retry and send next", "Sends the message that waits first"],
+	])(
+		"says on Retry what it sends when the line says %s",
+		async (sends, label, hint) => {
+			Object.assign(invState, { retrySends: sends });
+			finished(failed);
+			await render();
+			expect(retryButton()).toEqual([label, hint]);
+		},
+	);
+
+	it("says Retry and send again when the thread's first message was never delivered", async () => {
+		finished({ ...failed, kind: "chat" });
+		invState.events = [
+			{
+				kind: "operator_message",
+				runId: "run-1",
+				branchId: "run",
+				path: [],
+				seq: 1,
+				ts: "2026-11-26T05:00:00.000Z",
+				text: "Read the retry code",
+				mode: "queue",
+				delivered: false,
+				origin: { kind: "person" },
+			} as CanonicalEvent,
+		];
+		await render();
+		expect(retryButton()).toEqual([
+			"Retry and send again",
+			"Sends your message again. Nothing shows it was read",
+		]);
 	});
 
 	it("sends its Retry marked as a retry, and a typed message without the mark", async () => {
