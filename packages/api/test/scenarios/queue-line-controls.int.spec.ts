@@ -124,13 +124,18 @@ describe("Stop", () => {
 		expect((await lineOf(t.id)).paused).toBeNull();
 	});
 
-	it("then a person's next message lifts the pause and goes last", async () => {
+	it("then a person's next message joins the bottom and starts nothing, until Continue", async () => {
 		const t = await stopped();
 		const c = word();
 		release(t.a, t.b, c);
 
 		await say(t.id, `third ${c}`);
+		await quiet();
 
+		expect((await lineOf(t.id)).paused?.cause).toBe("stop");
+		expect(await waiting(t.id)).toEqual([...t.texts, `third ${c}`]);
+		expect(sent(t.a, t.b, c)).toEqual([]);
+		await resume(t.id);
 		await gets([t.a, t.b, c], [[t.a], [t.b], [c]]);
 		await becomes(t.id, "completed");
 	});

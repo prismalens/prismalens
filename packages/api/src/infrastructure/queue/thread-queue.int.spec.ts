@@ -474,6 +474,19 @@ describe("pause", () => {
 		expect(await claim(t)).toBeNull();
 	});
 
+	it("holds what was sent past it, after another Stop, until it is pressed again", async () => {
+		const t = await thread();
+		const item = await put(t, "waits");
+		await queue.pause(t, person, "stop");
+		await queue.sendNow(t, item.id, person);
+
+		await queue.pause(t, person, "stop");
+
+		expect(await claim(t)).toBeNull();
+		expect(await queue.sendNow(t, item.id, person)).toBe(true);
+		expect((await claim(t))?.id).toBe(item.id);
+	});
+
 	it("answers true to the resume that lifts it and false to the next", async () => {
 		const t = await thread();
 		await queue.pause(t, person, "stop");

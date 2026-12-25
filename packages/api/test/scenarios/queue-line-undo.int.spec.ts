@@ -195,18 +195,22 @@ describe("Undo of a withdrawn message", () => {
 });
 
 describe("lifting a pause", () => {
-	it("a person's Retry after a failed run sends the waiting messages in stored order, then itself", async () => {
+	it("a person's new message after a failed run waits at the bottom, until Continue", async () => {
 		const t = await lined("queue-refused");
 		release(t.key);
 		await becomes(t.id, "failed");
 		await quiet();
 		expect((await lineOf(t.id)).paused?.cause).toBe("failed_run");
-		const retry = word();
-		release(t.a, t.b, t.c, retry);
+		const later = word();
+		release(t.a, t.b, t.c, later);
 
-		await say(t.id, `Try that again. ${retry}`);
+		await say(t.id, `later ${later}`);
+		await quiet();
 
-		await gets([t.a, t.b, t.c, retry], [[t.a], [t.b], [t.c], [retry]]);
+		expect(sent(t.a, t.b, t.c, later)).toEqual([]);
+		expect(await waiting(t.id)).toEqual([...t.texts, `later ${later}`]);
+		await pl.api(`/threads/${t.id}/scheduled/resume`, { method: "POST", body: {} });
+		await gets([t.a, t.b, t.c, later], [[t.a], [t.b], [t.c], [later]]);
 		await becomes(t.id, "completed");
 		expect((await lineOf(t.id)).paused).toBeNull();
 	});
