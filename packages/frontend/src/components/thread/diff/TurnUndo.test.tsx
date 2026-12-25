@@ -170,3 +170,70 @@ describe("TurnUndo with no end snapshot", () => {
 		expect(app.container.querySelector("button")).toBeNull();
 	});
 });
+
+describe("TurnUndo on a turn that was undone", () => {
+	const undone = (by: string): WorktreeChanges => {
+		const [ok] = changes.repos;
+		if (ok?.state !== "ok" || !ok.scoped) throw new Error("no scoped repo");
+		return { repos: [{ ...ok, scoped: { ...ok.scoped, undone: by } }] };
+	};
+
+	it("says so after a reload, and Redo in place of Undo brings its changes back", async () => {
+		const sent: unknown[] = [];
+		const app = await renderWithApp(<TurnUndo runId="run-1" turnId={4} />, {
+			api: {
+				"investigations.getChanges": () =>
+					sent.length ? changes : undone("77"),
+				"investigations.revertChanges": ({ body }: { body: unknown }) => {
+					sent.push(body);
+					return {
+						state: "done",
+						revertId: "78",
+						paths: ["a.txt", "f.txt"],
+					} satisfies RevertChangesResult;
+				},
+			},
+		});
+		const button = (id: string) =>
+			app.container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+		await vi.waitFor(() => expect(button("turn-redo")).not.toBeNull());
+		expect(app.container.textContent).toBe("Undid the turn's 2 filesRedo");
+		expect(button("turn-undo")).toBeNull();
+
+		await act(async () => button("turn-redo")?.click());
+		await vi.waitFor(() => expect(button("turn-undo")).not.toBeNull());
+		expect(sent).toEqual([
+			{
+				repo: "repo",
+				scope: "turn",
+				turn: 4,
+				from: SHA,
+				target: { kind: "undo", revertId: "77" },
+				expect: {},
+			},
+		]);
+		expect(shown).toEqual([{ title: "Turn's changes back" }]);
+		expect(button("turn-redo")).toBeNull();
+	});
+
+	it("reads the undo from the run's first repository while another one's diff is open", async () => {
+		const [first] = undone("turn-77").repos;
+		const [other] = changes.repos;
+		const app = await renderWithApp(
+			<TurnUndo runId="run-1" turnId={4} repo="beta" />,
+			{
+				api: {
+					"investigations.getChanges": {
+						repos: [
+							{ ...first, repo: "alpha" },
+							{ ...other, repo: "beta" },
+						],
+					} as WorktreeChanges,
+				},
+			},
+		);
+		await vi.waitFor(() =>
+			expect(app.container.textContent).toBe("Undid the turn's 4 filesRedo"),
+		);
+	});
+});

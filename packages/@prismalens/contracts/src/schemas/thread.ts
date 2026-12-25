@@ -142,6 +142,8 @@ export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 				.optional(),
 			/** The project settings revision `roots` was picked under; an older one is refused. */
 			projectRevision: z.number().int().optional(),
+			/** The group it starts in; a group that is gone by then leaves it in none. */
+			groupId: z.string().uuid().optional(),
 		})
 		.refine((v) => !v.roots || v.subject.kind === "project", {
 			message: "Only a project's thread opens repositories.",
@@ -164,6 +166,8 @@ export const StartThreadResponseSchema = /* @__PURE__ */ lazySchema(() =>
 		investigationId: z.string().uuid(),
 		jobId: z.string().nullable(),
 		queued: z.boolean(),
+		/** The group the thread is in now; only starting a thread answers it. */
+		groupId: z.string().nullable().optional(),
 	}),
 );
 
@@ -180,8 +184,13 @@ export const ThreadListSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-/** The thread list's sections, in rank order: Needs you outranks the rest. */
-export const THREAD_SECTIONS = ["needs", "active", "settled"] as const;
+/** The thread list's sections, in rank order: Needs you outranks the rest; Working is a live run that needs nothing. */
+export const THREAD_SECTIONS = [
+	"needs",
+	"working",
+	"active",
+	"settled",
+] as const;
 export const ThreadSectionSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(THREAD_SECTIONS),
 );
@@ -202,6 +211,8 @@ export const ThreadFeedQuerySchema = /* @__PURE__ */ lazySchema(() =>
 		archived: QueryFlagSchema,
 		/** Only threads with a pull request: the palette's Pull requests tab (#1101 19). */
 		withPr: QueryFlagSchema,
+		/** One group's own threads, or `none` for those in no group; every one, in the list's own order. */
+		groupId: z.union([z.string().uuid(), z.literal("none")]).optional(),
 	}),
 );
 export type ThreadFeedQuery = z.infer<typeof ThreadFeedQuerySchema>;
@@ -298,6 +309,14 @@ export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
 		pinnedAt: DateStringSchema.nullable().optional(),
 		/** Archived threads leave the list until the archived filter shows them. */
 		archivedAt: DateStringSchema.nullable().optional(),
+		groupId: z.string().nullable().optional(),
+		/**
+		 * Its place in its group, or among the ungrouped, lowest first. Null sorts by
+		 * activity, above every thread with a place.
+		 */
+		listPosition: z.number().nullable().optional(),
+		/** The same in Pinned. */
+		pinPosition: z.number().nullable().optional(),
 	}),
 );
 export type ThreadRow = z.infer<typeof ThreadRowSchema>;
@@ -318,6 +337,7 @@ export const ThreadFeedSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Units per section over the whole filtered list, never one page. */
 		counts: z.object({
 			needs: z.number().int(),
+			working: z.number().int(),
 			active: z.number().int(),
 			settled: z.number().int(),
 			/** Threads, not units, that need you: the list header's count (#1101 cat 1 item 2). */
@@ -336,6 +356,8 @@ export const SettledStateSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
 		settledAt: DateStringSchema.nullable(),
+		/** The settle this came from: Undo that carries it leaves a newer settle alone. */
+		settleActionId: z.string().max(80).optional(),
 	}),
 );
 
@@ -392,10 +414,10 @@ export type SettleResponse = z.infer<typeof SettleResponseSchema>;
 /** How long Undo can take a settle back before its teardown ends its jobs. */
 export const SETTLE_UNDO_MS = 8_000;
 
-/** A settle refused: a running run without `stopRunning`, or Undo after `undoUntil`. */
+/** A settle refused: a running run without `stopRunning`, Undo after `undoUntil`, or of a settle since replaced. */
 export const SettleRefusalSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		reason: z.enum(["running", "ended"]),
+		reason: z.enum(["running", "ended", "changed"]),
 		running: z.number().int().nonnegative().optional(),
 	}),
 );
@@ -441,6 +463,19 @@ export const ForkThreadSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export const ForkThreadResponseSchema = /* @__PURE__ */ lazySchema(
 	() => StartThreadResponseSchema,
+);
+
+/** "Continue as thread": a new idle thread holding a sub-agent's work; the thread it ran in is untouched. */
+export const ContinueSubagentSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string().uuid(),
+		sessionId: z.string().min(1),
+	}),
+);
+export type ContinueSubagentInput = z.infer<typeof ContinueSubagentSchema>;
+/** A thread opened from another's work: nothing runs until its first message. */
+export const OpenedThreadSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ investigationId: z.string().uuid() }),
 );
 
 /** `POST /threads/statuses`: the closed-set status of each named thread, for every surface (#1101 category 2). */

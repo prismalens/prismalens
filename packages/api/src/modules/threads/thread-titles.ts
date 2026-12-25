@@ -11,7 +11,6 @@ import type { PrismaService } from "../../core/prisma/prisma.service.js";
 
 type Db = Pick<PrismaService, "investigation">;
 
-const MIN_WORDS = 3;
 const MAX_WORDS = 7;
 
 /** Controls and format characters, but not ZWNJ/ZWJ: they join letters and emoji inside a word. */
@@ -35,13 +34,16 @@ function flatTitle(raw: string): string {
 		.trim();
 }
 
-/** The agent's title, or why it is refused; setAgentTitle cuts its length, as for every title. */
+/**
+ * The agent's title, or why it is refused; setAgentTitle cuts its length, as for every title.
+ * One word is enough: it may be the user's own, and nothing here can tell.
+ */
 export function agentTitle(raw: string): { title: string } | { error: string } {
 	const flat = raw.replace(BREAKS, " ").replace(/\s+/g, " ").trim();
 	const title = plainTitle(flat);
 	const words = title.split(" ").filter(Boolean).length;
-	if (words < MIN_WORDS || words > MAX_WORDS)
-		return { error: `Use ${MIN_WORDS} to ${MAX_WORDS} words.` };
+	if (words < 1 || words > MAX_WORDS)
+		return { error: `Use 1 to ${MAX_WORDS} words.` };
 	return { title };
 }
 

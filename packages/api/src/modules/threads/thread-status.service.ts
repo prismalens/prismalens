@@ -22,17 +22,21 @@ import {
 	projectAsks,
 	TERMINAL_WORKFLOW_STATUSES,
 	type ThreadAsks,
+	type ThreadSection,
 	type ThreadStatusInfo,
 	type TurnCut,
 	threadStatus,
 	turnCutOf,
 	type WaitingOn,
 } from "@prismalens/contracts";
+import type { Investigation, Prisma } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { AsksService } from "../asks/asks.service.js";
+import { OUTSTANDING } from "./outstanding.js";
 import { isSettled } from "./settled.js";
+import { isQuiet, isUnseen, threadSection } from "./thread-sections.js";
 
 /** What the status reads from each thread's own row. */
 export interface StatusRow {
@@ -60,6 +64,11 @@ export class ThreadStatusService {
 		private readonly prisma: PrismaService,
 		private readonly asks: AsksService,
 	) {}
+
+	/** The same rules read through a transaction, for a write that depends on them. */
+	within(tx: Prisma.TransactionClient): ThreadStatusService {
+		return new ThreadStatusService(tx as unknown as PrismaService, this.asks);
+	}
 
 	async statuses(
 		rows: StatusRow[],
@@ -481,4 +490,115 @@ export class ThreadStatusService {
 		out.sort((a, b) => a.ask.openedAt.localeCompare(b.ask.openedAt));
 		return { asks: out };
 	}
+}
+
+/** What a thread's section is read from: its own row. */
+export type SectionRow = Pick<
+	Investigation,
+	| "id"
+	| "status"
+	| "createdAt"
+	| "startedAt"
+	| "completedAt"
+	| "awaitingApprovalAt"
+	| "autoPause"
+	| "autoResume"
+	| "autoSettle"
+	| "limitResetsAt"
+	| "lastTurnOutcome"
+	| "lastVisitedAt"
+	| "settledAt"
+>;
+
+/** Ids one lookup names at most. */
+export const LOOKUP_IDS = 500;
+
+export function inBatches<T>(rows: readonly T[], size = LOOKUP_IDS): T[][] {
+	const out: T[][] = [];
+	for (let i = 0; i < rows.length; i += size) out.push(rows.slice(i, i + size));
+	return out;
+}
+
+export interface SectionedThread<T> {
+	row: T;
+	id: string;
+	lastActivityAt: Date;
+	unseen: boolean;
+	state: ThreadStatusInfo | undefined;
+	section: ThreadSection;
+}
+
+/** Each thread with its status and section: the one reading behind the feed, a group's counts and its order. */
+export async function sectionThreads<T extends SectionRow>(
+	prisma: Pick<PrismaService, "investigation" | "investigationEvent">,
+	status: ThreadStatusService | undefined,
+	all: readonly T[],
+	now: Date,
+	settleAfterDays: number,
+): Promise<SectionedThread<T>[]> {
+	const out: SectionedThread<T>[] = [];
+	for (const rows of inBatches(all)) {
+		const lastEvents = await prisma.investigationEvent.groupBy({
+			by: ["investigationId"],
+			where: { investigationId: { in: rows.map((r) => r.id) } },
+			_max: { createdAt: true },
+		});
+		const lastEventAt = new Map(
+			lastEvents.map((e) => [e.investigationId, e._max.createdAt]),
+		);
+		const active = rows.map((row) => ({
+			...row,
+			lastActivityAt: activityOf(row, lastEventAt.get(row.id)),
+		}));
+		const statuses =
+			(await status?.statuses(active, now)) ??
+			new Map<string, ThreadStatusInfo>();
+		const holding = await holdingWork(
+			prisma,
+			active.filter(
+				(r) => r.autoSettle !== "never" && isQuiet(r, now, settleAfterDays),
+			),
+		);
+		for (const [i, r] of active.entries()) {
+			const facts = { ...r, holdsWork: holding.has(r.id) };
+			const state = statuses.get(r.id);
+			out.push({
+				row: rows[i] as T,
+				id: r.id,
+				lastActivityAt: r.lastActivityAt,
+				unseen: isUnseen(facts),
+				state,
+				section: threadSection(facts, now, settleAfterDays, state?.status),
+			});
+		}
+	}
+	return out;
+}
+
+/** Of these quiet threads, the ones that still owe work, in one query (#1334 L2). */
+export async function holdingWork(
+	prisma: Pick<PrismaService, "investigation">,
+	rows: { id: string }[],
+): Promise<Set<string>> {
+	if (!rows.length) return new Set();
+	const held = await prisma.investigation.findMany({
+		where: { id: { in: rows.map((r) => r.id) }, OR: OUTSTANDING },
+		select: { id: true },
+	});
+	return new Set(held.map((r) => r.id));
+}
+
+function activityOf(
+	row: SectionRow,
+	lastEventAt: Date | null | undefined,
+): Date {
+	let at = row.createdAt;
+	for (const d of [
+		row.startedAt,
+		row.completedAt,
+		row.awaitingApprovalAt,
+		lastEventAt,
+	])
+		if (d && d > at) at = d;
+	return at;
 }

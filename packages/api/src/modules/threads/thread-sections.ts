@@ -14,7 +14,12 @@ import {
 } from "@prismalens/contracts";
 
 const DAY_MS = 86_400_000;
-const RANK: Record<ThreadSection, number> = { needs: 0, active: 1, settled: 2 };
+const RANK: Record<ThreadSection, number> = {
+	needs: 0,
+	working: 1,
+	active: 2,
+	settled: 3,
+};
 
 export interface SectionFacts {
 	status: string;
@@ -46,7 +51,7 @@ export function isUnseen(t: SectionFacts): boolean {
 
 /**
  * With its status (#1101 category 2), a thread needs you while it asks, is stopped
- * or failed unseen; a finished thread is Done, not needs-you, even unseen.
+ * or failed unseen; a live one that needs nothing is Working; a finished thread is Done, not needs-you, even unseen.
  */
 export function threadSection(
 	t: SectionFacts,
@@ -69,7 +74,7 @@ export function threadSection(
 		)
 			return "needs";
 	} else if ((live && t.awaitingApprovalAt) || isUnseen(t)) return "needs";
-	if (live) return "active";
+	if (live) return "working";
 	// Settling holds only until new activity: anything later returns it to Active.
 	if (t.settledAt && t.settledAt >= t.lastActivityAt) return "settled";
 	// Unread work never settles by quiet days alone: it waits to be read (#1101 category 2).

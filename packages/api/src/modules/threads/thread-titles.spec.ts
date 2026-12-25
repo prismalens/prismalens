@@ -72,7 +72,7 @@ describe("joiner-only text is no title (review of #1040)", () => {
 		expect(plainTitle(`Fix ${zwj}${zwnj} it`)).toBe("Fix it");
 		expect(agentTitle(`${zwj} ${zwj} ${zwj}`)).toMatchObject({ error: expect.any(String) });
 		expect(agentTitle(`Fix ${zwj} the ${zwnj} page`)).toEqual({ title: "Fix the page" });
-		expect(agentTitle(`Fix ${zwj} ${zwnj} page`)).toMatchObject({ error: expect.any(String) });
+		expect(agentTitle(`Fix ${zwj} ${zwnj} page`)).toEqual({ title: "Fix page" });
 		const db = { investigation: { updateMany: vi.fn() } };
 		await expect(renameThread(db as never, "t1", zwj)).rejects.toMatchObject({ code: "BAD_REQUEST" });
 		expect(db.investigation.updateMany).not.toHaveBeenCalled();
@@ -87,14 +87,15 @@ const prisma = () => ({
 });
 
 describe("agentTitle (#1020)", () => {
-	it("takes 3 to 7 words", () => {
-		expect(agentTitle("Retry loop in checkout")).toEqual({
-			title: "Retry loop in checkout",
-		});
-		expect(agentTitle("Two words")).toMatchObject({ error: expect.any(String) });
-		expect(
-			agentTitle("one two three four five six seven eight"),
-		).toMatchObject({ error: expect.any(String) });
+	it.each(["Checkout", "slow count", "Retry loop in checkout", "one two three four five six seven"])(
+		"takes %s, which the user may have asked for",
+		(title) => {
+			expect(agentTitle(title)).toEqual({ title });
+		},
+	);
+
+	it.each(["one two three four five six seven eight", " \n "])("refuses %j", (title) => {
+		expect(agentTitle(title)).toEqual({ error: "Use 1 to 7 words." });
 	});
 
 	// Deliberately changed by e1c1235096: agentTitle no longer refuses length; setAgentTitle cuts it.

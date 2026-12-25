@@ -109,6 +109,67 @@ function answer(
 const kinds = (items: TranscriptItem[]) => items.map((i) => i.kind);
 const ended = { status: "completed", live: false };
 
+describe("the line an allowed call leaves", () => {
+	const lines = (title: string, outcome: PermissionAskOutcome = "allowed") =>
+		deriveTranscript(
+			[
+				{
+					...answer(1, "00000000-0000-0000-0000-000000000011", outcome),
+					title,
+					toolKind: "other",
+				} as CanonicalEvent,
+			],
+			{ run: { ...ended, accessLevel: "supervised" } },
+		).flatMap((i) => (i.kind === "level" ? [i.text] : []));
+
+	it.each([
+		["Claude Code", "mcp__prismalens__pl_thread_title"],
+		["Codex", "mcp.prismalens.pl_thread_title"],
+		["the plain form", "pl_thread_title (prismalens)"],
+		["an older run", "mcp__prismalens-abcdefghij__thread_title"],
+		["a lookup", "mcp__prismalens__pl_run_status"],
+		["the list of agents and limits", "mcp__prismalens__pl_catalog"],
+		["a list of threads", "mcp__prismalens__pl_thread_list"],
+		["a thread it read", "mcp__prismalens__pl_thread_read"],
+		["a wait for threads", "mcp__prismalens__pl_thread_wait"],
+	])("is none for PrismaLens's housekeeping (%s)", (_by, title) => {
+		expect(lines(title)).toEqual([]);
+	});
+
+	it.each([
+		["a pull request it opened", "mcp__prismalens__pl_pr_create"],
+		["a thread it started", "mcp.prismalens.pl_thread_start"],
+		["threads it stopped", "mcp__prismalens__pl_thread_stop"],
+		["another server's tool of the same name", "mcp__other__pl_thread_title"],
+		["a PrismaLens tool the registry does not know", "mcp__prismalens__pl_unknown"],
+		["a command", "pnpm test"],
+	])("stays for %s", (_what, title) => {
+		expect(lines(title)).toEqual([`Allowed at Ask always: ${title}`]);
+	});
+
+	it("stays when housekeeping was refused", () => {
+		expect(lines("mcp__prismalens__pl_thread_title", "unattended")).toEqual([
+			"Refused, nobody was there to approve: mcp__prismalens__pl_thread_title",
+		]);
+	});
+
+	it.each([
+		["Claude Code", "mcp__prismalens__pl_thread_title", { title: "Cart leak" }],
+		[
+			"Codex",
+			"mcp.prismalens.pl_thread_title",
+			{ server: "prismalens", tool: "pl_thread_title", arguments: { title: "Cart leak" } },
+		],
+	])("says a title %s set as one Named line", (_agent, name, args) => {
+		expect(
+			deriveTranscript(
+				[step(1, "", [{ id: "t", name, args }]), result(2, "t", null)],
+				{ run: ended },
+			).map((i) => ("text" in i ? i.text : i.kind)),
+		).toEqual(["Named · Cart leak"]);
+	});
+});
+
 describe("deriveTranscript", () => {
 	it("says so when a run kept no events", () => {
 		expect(deriveTranscript([], { run: ended })).toEqual([
