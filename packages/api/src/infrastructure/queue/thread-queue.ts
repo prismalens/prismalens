@@ -33,6 +33,8 @@ export const QUEUE_PREVIEW = "message-queue";
 
 /** How long a taken-back message can still be put back. */
 export const UNDO_TAKE_BACK_MS = 8_000;
+const undoable = (endedAt: Date) =>
+	endedAt.getTime() >= clock.now() - UNDO_TAKE_BACK_MS;
 
 export interface NewQueueItem {
 	/** Given by a sender that must find its message again; otherwise made here. */
@@ -1067,12 +1069,18 @@ export class ThreadQueue {
 		for (const { id } of rows) await this.move(tx, id, "take_back");
 	}
 
+	/** How a taken-back message stands: its undo still open, or gone for good; null for any other. */
+	async removal(id: string): Promise<"undoable" | "final" | null> {
+		const row = await this.item(id);
+		if (row?.state !== "taken_back") return null;
+		return row.endedAt && undoable(row.endedAt) ? "undoable" : "final";
+	}
+
 	/** Puts a taken-back message where it was, for a few seconds after. */
 	async undoTakeBack(threadId: string, id: string): Promise<boolean> {
 		return this.prisma.$transaction(async (tx) => {
 			const row = await tx.queueItem.findUnique({ where: { id } });
-			const since = clock.now() - UNDO_TAKE_BACK_MS;
-			if (!row?.endedAt || row.endedAt.getTime() < since) return false;
+			if (!row?.endedAt || !undoable(row.endedAt)) return false;
 			return this.move(tx, id, "undo_take_back", { threadId });
 		});
 	}
