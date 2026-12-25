@@ -221,12 +221,14 @@ export function ThreadListView({
 	);
 	const settledRef = useRef<HTMLElement>(null);
 	const flipped = useRef(false);
-	// Pressed at the foot, its rows open below what is in sight.
+	// Pressed at the foot, its rows open below what is in sight; they draw a pass after the press.
+	const settledDrawn = drawn.settled > 0;
 	useLayoutEffect(() => {
+		if (opened && !settledDrawn) return;
 		if (flipped.current && opened)
 			settledRef.current?.scrollIntoView({ block: "start" });
 		flipped.current = false;
-	}, [opened]);
+	}, [opened, settledDrawn]);
 	const settled = totals.settled > 0;
 	const atFoot = settled && !showsSettled;
 	const none = seeking && Object.values(rows).every((r) => r.length === 0);
