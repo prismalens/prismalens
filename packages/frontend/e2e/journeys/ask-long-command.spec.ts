@@ -16,11 +16,13 @@ async function inReach(...buttons: Locator[]) {
 	}
 }
 
+// A phone: its rows show no pin over the mark a finger presses.
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
 test("on a phone, a long command and a long title leave Approve and Decline on screen, folded and open, in the thread and in the row's sheet", async ({
 	page,
 	unique,
 }) => {
-	await page.setViewportSize({ width: 390, height: 844 });
 	const title = unique("Migrate");
 	const res = await page.request.post("/api/threads", {
 		data: {
@@ -40,8 +42,8 @@ test("on a phone, a long command and a long title leave Approve and Decline on s
 		const folds = card.getByTestId("ask-fold");
 		await expect(folds).toHaveCount(2);
 		await inReach(...buttons);
-		await folds.nth(0).getByRole("button", { name: "Show all" }).click();
-		await folds.nth(1).getByRole("button", { name: "Show all" }).click();
+		await folds.nth(0).getByRole("button", { name: "Show all" }).tap();
+		await folds.nth(1).getByRole("button", { name: "Show all" }).tap();
 		await inReach(...buttons);
 		// Open, the last line of the command can be read.
 		const last = folds.nth(1).getByText("--step 20", { exact: false });
@@ -57,13 +59,13 @@ test("on a phone, a long command and a long title leave Approve and Decline on s
 		.getByTestId("phone-menu")
 		.getByTestId("thread-row-wrap")
 		.filter({ has: page.locator(`[data-id="${id}"]`) });
-	if (!(await row.isVisible())) await page.getByTestId("strip-menu").click();
-	await row.getByTestId("row-why").click();
+	if (!(await row.isVisible())) await page.getByTestId("strip-menu").tap();
+	await row.getByTestId("row-why").tap();
 	const sheet = page.getByTestId("row-ask-card");
 	await expect(sheet).toContainText("--step 20");
 	await check(sheet, "row-ask-approve", "row-ask-decline");
 
-	await sheet.getByTestId("row-ask-approve").click();
+	await sheet.getByTestId("row-ask-approve").tap();
 	await waitForRun(
 		page,
 		id,
