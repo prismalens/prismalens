@@ -104,9 +104,13 @@ export class InboxService implements OnModuleInit {
 	) {}
 
 	onModuleInit(): void {
-		this.investigations.onEventsAppended((id, events) =>
-			this.markDelivered(id, events),
-		);
+		this.investigations.onEventsAppended(async (id, events) => {
+			await this.markDelivered(id, events);
+			// Said as it is removed: a Stop or a settle may end its wake before that is looked at.
+			for (const e of events)
+				if (e.kind === "message_withdrawn")
+					await this.failed(id, e.messageId, { cause: "removed" });
+		});
 	}
 
 	/**
