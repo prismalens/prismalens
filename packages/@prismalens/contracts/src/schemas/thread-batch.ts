@@ -79,6 +79,9 @@ export const ThreadBatchCountSchema = /* @__PURE__ */ lazySchema(() =>
 		subagents: z.number().int().nonnegative(),
 		/** Delete only: folders with uncommitted or unpushed work. Their files stay on disk. */
 		worktrees: z.array(z.object({ dir: z.string(), reason: z.string() })),
+		/** Delete only: messages still waiting in all of them; of those, the ones with an unfinished edit. */
+		waiting: z.number().int().nonnegative(),
+		editing: z.number().int().nonnegative(),
 	}),
 );
 export type ThreadBatchCount = z.infer<typeof ThreadBatchCountSchema>;

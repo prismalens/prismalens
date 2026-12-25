@@ -186,7 +186,29 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 					: stopped.length,
 			worktrees:
 				action === "delete" ? await this.unsaved(all.map((r) => r.id)) : [],
+			...(await this.messages(action === "delete" ? all.map((r) => r.id) : [])),
 		};
+	}
+
+	/** Messages still waiting in these threads' lines, and how many of them hold an unfinished edit. */
+	private async messages(
+		ids: readonly string[],
+	): Promise<Pick<ThreadBatchCount, "waiting" | "editing">> {
+		let waiting = 0;
+		let editing = 0;
+		for (const part of chunks(ids)) {
+			const { _count } = await this.prisma.queueItem.aggregate({
+				where: {
+					investigationId: { in: part },
+					state: "waiting",
+					kind: "message",
+				},
+				_count: { _all: true, editId: true },
+			});
+			waiting += _count._all;
+			editing += _count.editId;
+		}
+		return { waiting, editing };
 	}
 
 	private async subagentsOf(ids: readonly string[]): Promise<number> {
