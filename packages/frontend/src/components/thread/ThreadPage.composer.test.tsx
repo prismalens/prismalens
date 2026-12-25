@@ -47,6 +47,7 @@ const rewindState = vi.hoisted(() => ({
 
 /** The real composer runs; only what asks the API is stubbed. */
 const h = vi.hoisted(() => ({
+	previewOn: false,
 	realTranscript: false,
 	git: null as GitState | null,
 	branch: null as string | null,
@@ -249,7 +250,7 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 
 // 3d891b694: the header reads who answered from the answer calls.
 vi.mock("@/lib/api/hooks/use-previews-orpc", () => ({
-	usePreview: () => false,
+	usePreview: () => h.previewOn,
 }));
 
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
@@ -581,6 +582,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
 	localStorage.clear();
+	h.previewOn = false;
 	h.realTranscript = false;
 	h.toast.mockClear();
 	h.accessLevels = {};
@@ -739,6 +741,16 @@ describe("typing while an ask is on the page", () => {
 			},
 		]);
 		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("with the queue's preview on, typed words are a message and leave the ask open", async () => {
+		h.previewOn = true;
+		waits();
+		await render();
+		await type("use pnpm");
+
+		expect(h.answer).not.toHaveBeenCalled();
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["use pnpm"]);
 	});
 
 	it("sends a message while a question waits, which takes no decline", async () => {
