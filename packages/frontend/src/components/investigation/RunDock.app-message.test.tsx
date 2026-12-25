@@ -69,6 +69,17 @@ async function dock(origin: MessageOrigin) {
 	};
 }
 
+/** The hint a mouse resting on the button shows, after the app's hover delay. */
+async function hintOf(button: HTMLElement) {
+	await act(async () => {
+		button.dispatchEvent(
+			new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }),
+		);
+		await new Promise((r) => setTimeout(r, 450));
+	});
+	return document.querySelector('[role="tooltip"]')?.textContent;
+}
+
 const click = (el: HTMLElement) => act(async () => el.click());
 
 describe("a queued message", () => {
@@ -79,10 +90,14 @@ describe("a queued message", () => {
 		expect(d.row().textContent).toBe("Claude Code: check the pool");
 	});
 
-	it("from an app offers no Edit while only the run holds it", async () => {
+	it("from an app cannot be edited, because the person didn't write it", async () => {
 		const d = await dock(app);
-		expect(d.has("queued-remove")).toBe(true);
-		expect(d.has("queued-edit")).toBe(false);
+		expect(d.edit().getAttribute("aria-disabled")).toBe("true");
+		d.edit().focus();
+		expect(document.activeElement).toBe(d.edit());
+		expect(await hintOf(d.edit())).toBe("Edit: You didn't write this");
+		await click(d.edit());
+		expect(d.start).not.toHaveBeenCalled();
 	});
 
 	it("from an app can be removed", async () => {

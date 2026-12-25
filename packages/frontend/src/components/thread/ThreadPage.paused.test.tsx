@@ -378,6 +378,7 @@ async function rest(
 	queued: object[] = [
 		{ key: "m1", messageId: "m1", text: "Then the logs", attachments: [] },
 	],
+	cause = over === stopped ? "stop" : "failed_run",
 ) {
 	Object.assign(invState, {
 		isActive: false,
@@ -385,7 +386,7 @@ async function rest(
 		resumable,
 		linePaused: {
 			by: { kind: "person" },
-			cause: "stop",
+			cause,
 			since: "2026-10-11T16:05:00.000Z",
 		},
 		queued,

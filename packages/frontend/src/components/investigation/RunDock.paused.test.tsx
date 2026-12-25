@@ -28,6 +28,16 @@ const paused = (
 	cause,
 	since: "2026-11-12T10:00:00.000Z",
 });
+const editing = {
+	open: null,
+	placeOf: () => null,
+	start: () => {},
+	cancel: () => {},
+	changed: () => {},
+	save: async () => {},
+	removed: () => {},
+	pending: false,
+};
 const dock = (
 	held: HeldLine | null,
 	rows: WaitingMessage[] = queued,
@@ -43,6 +53,7 @@ const dock = (
 			held={held}
 			runId="r1"
 			agent="Claude"
+			editing={editing}
 			viewOnly={viewOnly}
 		/>
 	</>
@@ -124,7 +135,7 @@ describe("the heading over messages a hold keeps", () => {
 					(b) => b.getAttribute("aria-label"),
 				);
 			const app = await renderWithApp(dock(held, rows));
-			expect(actions()).toEqual(["Send now", "Remove"]);
+			expect(actions()).toEqual(["Send now", "Edit", "Remove"]);
 			await app.rerender(dock(held, rows, true));
 			expect(actions()).toEqual([]);
 			expect(q("line-continue")).toBeNull();

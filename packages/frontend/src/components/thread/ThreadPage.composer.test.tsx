@@ -781,7 +781,7 @@ describe("typing while an ask is on the page", () => {
 		expect(h.answer).toHaveBeenCalledTimes(1);
 		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["use pnpm"]);
 		expect(box()).toBe("");
-		expect(q("run-dock")?.textContent ?? "").toBe("");
+		expect(q("run-dock")).toBeNull();
 
 		await type("and lint");
 		expect(h.answer).toHaveBeenCalledTimes(1);

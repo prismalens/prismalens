@@ -220,11 +220,11 @@ describe("useInvestigationRun: sending a message", () => {
 		expect(captured?.queued).toEqual([]);
 
 		h.send.mockResolvedValueOnce({ state: "queued", messageId: "m1" });
-		let taken: boolean | undefined;
+		let taken: unknown;
 		await act(async () => {
 			taken = await captured?.sendMessage("carry on", "queue");
 		});
-		expect(taken).toBe(true);
+		expect(taken).toBe("queued");
 		expect(captured?.queued.map((m) => m.text)).toEqual(["carry on"]);
 		await act(async () => root.unmount());
 	});
@@ -233,14 +233,14 @@ describe("useInvestigationRun: sending a message", () => {
 		const root = createRoot(document.createElement("div"));
 		await act(async () => root.render(<Capture />));
 		const sent = async () => {
-			let taken: boolean | undefined;
+			let taken: unknown;
 			await act(async () => {
 				taken = await captured?.sendMessage("carry on", "queue");
 			});
 			return taken;
 		};
 		h.send.mockResolvedValueOnce({ state: "queued", messageId: "m1" });
-		expect(await sent()).toBe(true);
+		expect(await sent()).toBe("queued");
 		h.send.mockRejectedValueOnce(new ORPCError("CONFLICT"));
 		expect(await sent()).toBe(false);
 		await act(async () => root.unmount());

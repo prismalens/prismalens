@@ -133,8 +133,8 @@ describe("RunDock queued messages", () => {
 			container.querySelectorAll('[data-mark="delivery"]'),
 		).map((m) => m.getAttribute("aria-label"));
 		expect(marks).toEqual([
-			"Delivery: Waiting, 1 of 2",
-			"Delivery: Waiting, 2 of 2",
+			"Delivery: Queued 1 of 2: waits for the agent's next pause",
+			"Delivery: Queued 2 of 2: waits for the agent's next pause",
 		]);
 	});
 
