@@ -13,6 +13,7 @@ import {
 import { act, type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
+import { PHONE } from "@/hooks/use-media-query";
 import { setListSearch } from "@/lib/list-search";
 import { threadList } from "@/lib/thread-list";
 import { renderWithApp } from "@/test/render";
@@ -80,6 +81,7 @@ const permission = (id: string): RowAskEntry => ({
 const asksFor = (...ids: string[]) =>
 	new Map(ids.map((id) => [id, [permission(id)]]));
 
+let leave: () => Promise<void> | void = () => {};
 type Props = Partial<ThreadListViewProps> & Pick<ThreadListViewProps, "model">;
 async function draw(first: Props) {
 	let show: (p: Props) => void = () => {};
@@ -99,7 +101,9 @@ async function draw(first: Props) {
 		history: createMemoryHistory({ initialEntries: ["/"] }),
 	});
 	await router.load();
-	await renderWithApp(<RouterProvider router={router} />);
+	({ unmount: leave } = await renderWithApp(
+		<RouterProvider router={router} />,
+	));
 	return { router, again: (next: Props) => act(async () => show(next)) };
 }
 
@@ -157,6 +161,9 @@ describe("the list's sections", () => {
 		await press(q("settled-toggle"));
 		expect(rowsIn("settled")).toEqual(["s"]);
 		expect(localStorage.getItem("pl.threads.shut")).toBe("[]");
+		await leave();
+		await draw({ model });
+		expect(rowsIn("settled")).toEqual(["s"]);
 	});
 	it("says on a folded section's head how many inside wait for an answer", async () => {
 		await draw({ model });
@@ -205,6 +212,18 @@ describe("the bar", () => {
 		expect(q("needs-bar-answer")?.textContent).toBe("0 to answer");
 		expect(q<HTMLButtonElement>("needs-bar-next")?.disabled).toBe(true);
 	});
+	it("counts answers from the server past what loaded, never as threads to look at", async () => {
+		const units = [
+			{ section: "needs", threads: [row("a", "approval", 2)] },
+		] as ThreadUnit[];
+		await draw({ model: threadList(units, 41, 0, undefined, 40) });
+		expect(q("needs-bar-answer")?.getAttribute("aria-label")).toBe(
+			"40 to answer",
+		);
+		expect(q("needs-bar-look")?.getAttribute("aria-label")).toBe(
+			"1 needs a look",
+		);
+	});
 	it("Next opens the first ask beside its row, and opens a stopped thread itself", async () => {
 		const model = listOf(
 			row("a", "approval", 2),
@@ -251,6 +270,77 @@ describe("the bar", () => {
 	});
 });
 
+describe("Next, past what is drawn", () => {
+	const asking = Array.from({ length: 26 }, (_, i) =>
+		row(`n${i}`, "approval", i + 1),
+	);
+	const ids = asking.map((t) => t.id);
+
+	it("draws the 26th ask's row, past the 25 shown, and opens its card", async () => {
+		await draw({ model: listOf(...asking), asks: asksFor(...ids) });
+		await until(() => expect(rowsIn("threads")).toHaveLength(25));
+		for (const _ of ids) await press(q("needs-bar-next"));
+		await until(() =>
+			expect(q("row-ask-card")?.textContent).toContain("Run n25"),
+		);
+		expect(rowsIn("threads")).toEqual(ids);
+	});
+
+	it("asks for the row of a question the held list keeps out, then opens it", async () => {
+		const model = listOf(row("a", "done", 1));
+		const live = listOf(row("new", "approval", 0), row("a", "done", 1));
+		const onBring = vi.fn();
+		const { again } = await draw({
+			model: { ...model, needs: live.needs, needsCount: 1 },
+			asks: asksFor("new"),
+			onBring,
+		});
+		await press(q("needs-bar-next"));
+		expect(onBring.mock.calls).toEqual([["new"]]);
+		await again({ model: live, asks: asksFor("new"), onBring });
+		await until(() =>
+			expect(q("row-ask-card")?.textContent).toContain("Run new"),
+		);
+	});
+});
+
+describe("Next, once the reader has gone elsewhere", () => {
+	const b = row("b", "approval", 3);
+	const field = document.createElement("textarea");
+	afterEach(() => field.remove());
+
+	it.each([
+		["another thread is open", "c"],
+		["they type in the thread already open", null],
+	])(
+		"opens no further ask and takes no focus when %s",
+		async (_, currentId) => {
+			const { again } = await draw({
+				model: listOf(row("a", "approval", 2), b),
+				asks: asksFor("a", "b"),
+			});
+			await press(q("needs-bar-next"));
+			await until(() => expect(q("row-ask-card")).not.toBeNull());
+			await armed();
+			await key("y");
+			expect(answer).toHaveBeenCalledTimes(1);
+			const rest = {
+				model: listOf(row("a", "done", 0), b),
+				asks: asksFor("b"),
+			};
+			await again(rest);
+			document.body.append(field);
+			await act(async () => field.focus());
+			await again({ ...rest, currentId });
+			await act(async () => new Promise((r) => setTimeout(r, 850)));
+			expect(q("row-ask-card")).toBeNull();
+			expect(document.activeElement).toBe(field);
+		},
+		// It waits out both the card's arming and the pause before the next ask.
+		10_000,
+	);
+});
+
 describe("a row", () => {
 	it("lets go of focus once its thread opens, so a letter typed there never answers its ask", async () => {
 		const { router } = await draw({
@@ -260,9 +350,15 @@ describe("a row", () => {
 		const link = document.querySelector<HTMLElement>('[data-id="a"]');
 		await act(async () => link?.focus());
 		expect(document.activeElement).toBe(link);
+		await key(" ");
+		await until(() => expect(q("row-ask-card")).not.toBeNull());
+		await armed();
 		await press(link);
 		expect(router.state.location.pathname).toBe("/threads/a");
 		expect(document.activeElement).toBe(document.body);
+		await key("y");
+		expect(q("row-ask-card")).toBeNull();
+		expect(answer).not.toHaveBeenCalled();
 	});
 
 	it("opens its thread on a click and no ask card", async () => {
@@ -305,10 +401,43 @@ const key = (k: string, el: Element | null = document.activeElement) =>
 		el?.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
 	});
 
+const enter = async (el: Element | null | undefined, repeat = false) => {
+	const e = new KeyboardEvent("keydown", {
+		key: "Enter",
+		bubbles: true,
+		cancelable: true,
+		repeat,
+	});
+	await act(async () => {
+		el?.dispatchEvent(e);
+	});
+	return e;
+};
+
 /** Past the moment in which a card that just appeared takes no press or key. */
 const armed = () => act(async () => new Promise((r) => setTimeout(r, 450)));
 
 describe("how a row reads", () => {
+	it.each([
+		["approval", "Approval needed"],
+		["question", "Question"],
+		["failed", "Failed"],
+		["blocked", "Blocked"],
+		["working", "Working"],
+		["done", "Done"],
+	])("draws one status mark on a %s row", async (status, word) => {
+		await draw({ model: listOf(row("a", status, 1, { unseen: true })) });
+		const marks = [
+			...document.querySelectorAll('[data-row="a"] [data-fact="status"]'),
+		];
+		expect(
+			marks.map((m) => [
+				m.getAttribute("aria-label"),
+				m.querySelectorAll("svg").length,
+			]),
+		).toEqual([[word, 1]]);
+	});
+
 	it("is bold when it needs you, strong when unread, quieter while working and dim, mark too, once read; its time is the wait, the run or the reset", async () => {
 		await draw({
 			model: listOf(
@@ -450,6 +579,7 @@ describe("a row's ask card", () => {
 		expect(q("row-ask-count")?.textContent).toBe("1 of 2");
 		expect(says).toContain("4m");
 		expect(says).toContain("Restart the pods");
+		expect(q("row-ask-subject")?.textContent).toBe("kubectl rollout restart");
 		await armed();
 		await key("y", link);
 		expect(answer.mock.calls[0]?.[0]).toMatchObject({
@@ -562,6 +692,56 @@ describe("a row's ask card", () => {
 		});
 	});
 
+	it("leaves Enter to the option it stands on, and sends nothing", async () => {
+		await draw({ model: asking, asks: question(true) });
+		await key(" ", document.querySelector('a[data-id="a"]'));
+		await until(() => expect(q("row-ask-option")).not.toBeNull());
+		await armed();
+		const second = document.querySelectorAll<HTMLElement>(
+			'[data-testid="row-ask-option"]',
+		)[1];
+		await key("1", second);
+		expect((await enter(second)).defaultPrevented).toBe(false);
+		expect(answer).not.toHaveBeenCalled();
+	});
+
+	it("cancels a held Enter on its buttons, and leaves a fresh one alone", async () => {
+		await draw({ model: listOf(a), asks: asksFor("a") });
+		await key(" ", document.querySelector('a[data-id="a"]'));
+		await until(() => expect(q("row-ask-approve")).not.toBeNull());
+		await armed();
+		const approve = q("row-ask-approve");
+		expect((await enter(approve, true)).defaultPrevented).toBe(true);
+		expect((await enter(approve)).defaultPrevented).toBe(false);
+	});
+
+	it("starts the next question empty when the one being typed for is gone", async () => {
+		const other = [...question(false).values()][0]?.[0] as RowAskEntry;
+		const later = {
+			...other,
+			ask: { ...other.ask, askId: "ask-later", title: "Which zone?" },
+		};
+		const { again } = await draw({
+			model: asking,
+			asks: new Map([["a", [other, later]]]),
+		});
+		await key(" ", document.querySelector('a[data-id="a"]'));
+		await until(() => expect(q("row-ask-other")).not.toBeNull());
+		const field = q<HTMLInputElement>("row-ask-other");
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				"value",
+			)?.set?.call(field, "Mumbai, then Oregon");
+			field?.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		expect(q<HTMLButtonElement>("row-ask-submit")?.disabled).toBe(false);
+		await again({ model: asking, asks: new Map([["a", [later]]]) });
+		expect(q("row-ask-card")?.textContent).toContain("Which zone?");
+		expect(q<HTMLInputElement>("row-ask-other")?.value).toBe("");
+		expect(q<HTMLButtonElement>("row-ask-submit")?.disabled).toBe(true);
+	});
+
 	it("offers a field for your own answer", async () => {
 		await draw({ model: asking, asks: question(false) });
 		await key(" ", document.querySelector('a[data-id="a"]'));
@@ -581,6 +761,67 @@ describe("a row's ask card", () => {
 		await until(() => expect(q("row-ask-ended")).not.toBeNull());
 		expect(q("row-ask-ended")?.textContent).toBe("Ended");
 		expect(q("row-ask-approve")).toBeNull();
+	});
+});
+
+describe("a phone's ask sheet", () => {
+	const a = listOf(row("a", "approval", 2));
+	const second = {
+		...permission("a"),
+		ask: { ...permission("a").ask, askId: "ask-second", title: "Run second" },
+	};
+	beforeEach(() => {
+		const real = window.matchMedia.bind(window);
+		vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+			query === PHONE
+				? ({
+						matches: true,
+						addEventListener: () => {},
+						removeEventListener: () => {},
+					} as unknown as MediaQueryList)
+				: real(query),
+		);
+	});
+	const open = async () => {
+		await press(q("row-why"));
+		await until(() => expect(q("row-ask-approve")).not.toBeNull());
+	};
+
+	it("takes a tap at once on the ask it opened for, and none for a moment on the ask that replaces it", async () => {
+		const { again } = await draw({
+			model: a,
+			asks: new Map([["a", [permission("a"), second]]]),
+		});
+		await open();
+		await press(q("row-ask-approve"));
+		expect(answer.mock.calls.map((c) => c[0].askId)).toEqual(["ask-a"]);
+		await again({ model: a, asks: new Map([["a", [second]]]) });
+		expect(q("row-ask-card")?.textContent).toContain("Run second");
+		await press(q("row-ask-approve"));
+		expect(answer).toHaveBeenCalledTimes(1);
+		await armed();
+		await press(q("row-ask-approve"));
+		expect(answer.mock.calls.map((c) => c[0].askId)).toEqual([
+			"ask-a",
+			"ask-second",
+		]);
+	});
+
+	it("closes alone on Escape: the drawer around it never hears the key", async () => {
+		// Radix's dialogs listen here, on the document as the event comes down.
+		const drawer = vi.fn();
+		document.addEventListener("keydown", drawer, true);
+		try {
+			await draw({ model: a, asks: asksFor("a") });
+			await open();
+			await key("Escape", q("row-ask-approve"));
+			expect(q("row-ask-card")).toBeNull();
+			expect(drawer).not.toHaveBeenCalled();
+			await key("Escape", document.body);
+			expect(drawer).toHaveBeenCalledTimes(1);
+		} finally {
+			document.removeEventListener("keydown", drawer, true);
+		}
 	});
 });
 

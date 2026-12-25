@@ -2,7 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { previews } from "@prismalens/config/previews";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Logger } from "@prismalens/logger";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { previewLines, readPreview } from "./preview-state.js";
 import { PreviewError, PreviewsService } from "./previews.service.js";
 
@@ -60,20 +61,37 @@ const refused = (work: Promise<unknown>) =>
 		(e: unknown) => (e instanceof PreviewError ? `${e.code}: ${e.message}` : String(e)),
 	);
 
-beforeEach(() => fresh());
+/** What the log said since the last look. A test that leaves a line unread fails. */
+let logged: string[] = [];
+const said = () => logged.splice(0);
+const UNREADABLE = "Preview alpha is off: its switch can't be read";
+
+beforeEach(() => {
+	fresh();
+	logged = [];
+	vi.spyOn(Logger.prototype, "error").mockImplementation((message) => {
+		logged.push(String(message));
+	});
+});
+afterEach(() => {
+	vi.restoreAllMocks();
+	expect(said()).toEqual([]);
+});
 
 describe("a preview's switch", () => {
 	it.each([
-		["never set", {}, false, "unset"],
-		["on", { "preview.alpha": "true" }, false, "on"],
-		["off", { "preview.alpha": "false" }, false, "off"],
-		["holding something else", { "preview.alpha": "TRUE" }, false, "unreadable"],
-		["behind a read that fails", { "preview.alpha": "true" }, true, "unreadable"],
-	])("reads one %s", async (_, rows, failing, state) => {
+		["never set", {}, false, "unset", []],
+		["on", { "preview.alpha": "true" }, false, "on", []],
+		["off", { "preview.alpha": "false" }, false, "off", []],
+		["holding something else", { "preview.alpha": "TRUE" }, false, "unreadable", [UNREADABLE]],
+		["behind a read that fails", { "preview.alpha": "true" }, true, "unreadable", [UNREADABLE]],
+	])("reads one %s", async (_, rows, failing, state, lines) => {
 		fresh(rows);
 		db.failing = failing;
 		expect(await service.state(ALPHA)).toBe(state);
+		expect(said()).toEqual(lines);
 		expect(await service.isOn(ALPHA)).toBe(state === "on");
+		expect(said()).toEqual(lines);
 	});
 
 	it("tells its caller about a read that failed, and not about one never set", async () => {
@@ -112,6 +130,7 @@ describe("what a preview keeps running", () => {
 		expect(await refused(service.set("alpha", true))).toBe(
 			"INTERNAL_SERVER_ERROR: Alpha couldn't start, so it is off.",
 		);
+		expect(said()).toEqual(["Preview alpha did not start"]);
 		expect(log).toEqual(["first start", "door start", "first stop", "door stop"]);
 		expect(db.rows).toEqual({ "preview.alpha": "false" });
 		expect(await alpha()).toMatchObject({ on: false, problem: null });
@@ -125,6 +144,7 @@ describe("what a preview keeps running", () => {
 		expect(await refused(service.set("alpha", false))).toBe(
 			"INTERNAL_SERVER_ERROR: Alpha is off, but part of it is still running. Restart PrismaLens to end it.",
 		);
+		expect(said()).toEqual(["Preview alpha did not stop"]);
 		expect(log).toEqual(["command stop", "door stop"]);
 		expect(db.rows).toEqual({ "preview.alpha": "false" });
 		expect(await alpha()).toMatchObject({ on: false, problem: "not_stopped" });
@@ -144,6 +164,7 @@ describe("what a preview keeps running", () => {
 		fresh({ "preview.alpha": "true" });
 		service.follow(ALPHA, follower("door", { start: true }));
 		await service.onApplicationBootstrap();
+		expect(said()).toEqual(["Preview alpha did not start or stop cleanly"]);
 		expect(await alpha()).toMatchObject({ on: true, problem: "not_started" });
 	});
 
@@ -152,6 +173,7 @@ describe("what a preview keeps running", () => {
 		await service.set("alpha", true);
 		db.failing = true;
 		await service.reconcile();
+		expect(said()).toEqual([UNREADABLE]);
 		expect(log).toEqual(["door start"]);
 	});
 

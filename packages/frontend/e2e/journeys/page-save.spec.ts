@@ -5,6 +5,7 @@
 /**
  * A page an agent published is static in the app and in the saved file: nothing in it
  * opens a tab, leaves the frame or reaches the network, and Save writes what the person saw.
+ * It reads well in both themes, whatever colours it sets.
  */
 
 import { readFile } from "node:fs/promises";
@@ -16,6 +17,7 @@ import {
 	type BrowserContext,
 	expect,
 	type FrameLocator,
+	type Locator,
 	type Page,
 } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/contracts";
@@ -402,6 +404,130 @@ const looks = (frame: FrameLocator) =>
 		};
 	});
 
+/** The commonest colour of a drawn element, and the contrast of its boldest pixel against it. */
+async function reads(scratch: Page, el: Locator) {
+	const png = (await el.screenshot()).toString("base64");
+	return scratch.evaluate(async (data) => {
+		const image = new Image();
+		image.src = `data:image/png;base64,${data}`;
+		await image.decode();
+		const canvas = document.createElement("canvas");
+		canvas.width = image.width;
+		canvas.height = image.height;
+		const draw = canvas.getContext("2d");
+		if (!draw) throw new Error("no canvas");
+		draw.drawImage(image, 0, 0);
+		const { data: px } = draw.getImageData(0, 0, image.width, image.height);
+		const count = new Map<string, number>();
+		for (let i = 0; i < px.length; i += 4) {
+			const key = `${px[i]},${px[i + 1]},${px[i + 2]}`;
+			count.set(key, (count.get(key) ?? 0) + 1);
+		}
+		const light = (key: string) => {
+			const [r = 0, g = 0, b = 0] = key.split(",").map((v) => {
+				const c = Number(v) / 255;
+				return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+			});
+			return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+		};
+		const [ground = ""] = [...count].sort((a, b) => b[1] - a[1])[0] ?? [];
+		const g = light(ground);
+		const contrast = Math.max(
+			...[...count.keys()].map((key) => {
+				const l = light(key);
+				return (Math.max(l, g) + 0.05) / (Math.min(l, g) + 0.05);
+			}),
+		);
+		return { ground, dark: g < 0.05, contrast };
+	}, png);
+}
+
+const BODY = `<h1>${KEPT}</h1><button>Press</button>`;
+/** `[name, the page, whether it is dark in the dark app]` */
+const COLOURS = [
+	["no colours", BODY, false],
+	[
+		"dark text and a white button",
+		`<style>body{color:#1a1a1a}button{background:#fff;border:0}</style>${BODY}`,
+		false,
+	],
+	[
+		"a dark side by color-scheme",
+		`<style>:root{color-scheme:light dark}</style>${BODY}`,
+		true,
+	],
+	[
+		"a dark side by a meta tag",
+		`<meta name="color-scheme" content="light dark">${BODY}`,
+		true,
+	],
+	[
+		"a dark side by a media query",
+		`<style>@media (prefers-color-scheme: dark){body{background:#101418;color:#eee}}</style>${BODY}`,
+		true,
+	],
+] as const;
+
+test.describe("a published page reads well", () => {
+	for (const theme of ["light", "dark"] as const)
+		for (const [name, html, hasDark] of COLOURS)
+			test(`in the ${theme} theme with ${name}`, async ({
+				page,
+				context,
+				baseURL,
+			}) => {
+				await context.addCookies([
+					{ name: "prismalens-theme", value: theme, url: baseURL },
+				]);
+				await openThread(page, html);
+				const scratch = await context.newPage();
+				await page.bringToFront();
+				const ground = {
+					...(hasDark && theme === "dark"
+						? { dark: true }
+						: { ground: "255,255,255" }),
+				};
+				const check = async (id: string) => {
+					const frame = page.frameLocator(`[data-testid="${id}"]`);
+					await expect(frame.getByText(KEPT), id).toBeVisible();
+					const heading = await reads(scratch, frame.locator("h1"));
+					const button = await reads(scratch, frame.locator("button"));
+					expect(heading, `${id} heading`).toMatchObject(ground);
+					expect(heading.contrast, `${id} heading`).toBeGreaterThan(7);
+					expect(button.contrast, `${id} button`).toBeGreaterThan(4.5);
+				};
+				await check("artifact-frame");
+				await page.getByTestId("artifact-open").click();
+				await check("artifact-frame-larger");
+				await page.keyboard.press("Escape");
+				await page.getByTestId("artifact-open-beside").click();
+				await check("page-pane-frame");
+			});
+});
+
+test("only a scheme leaves a color-scheme meta tag, and the page's own CSS beats it", async ({
+	page,
+}) => {
+	await openThread(
+		page,
+		`<meta name="color-scheme" content="dark}body{color:red"><meta name="color-scheme" content="dark"><meta name="color-scheme" content="light"><style>html{color-scheme:light}</style>${BODY}`,
+	);
+	const html = page
+		.frameLocator('[data-testid="artifact-frame"]')
+		.locator("html");
+	expect(
+		await html.evaluate((el) => [
+			[...el.querySelectorAll("style")].map((s) => s.textContent),
+			getComputedStyle(el).colorScheme,
+			el.querySelectorAll('meta[name="color-scheme"]').length,
+		]),
+	).toEqual([
+		[":where(:root){color-scheme:dark}", "html{color-scheme:light}"],
+		"light",
+		0,
+	]);
+});
+
 test.describe("saving a published page", () => {
 	for (const theme of ["light", "dark"] as const)
 		for (const scope of ["artifact-card", "artifact-preview"] as const)
@@ -426,7 +552,7 @@ test.describe("saving a published page", () => {
 				await expect(app.getByText(KEPT)).toBeVisible();
 				const shown = await looks(app);
 				expect(shown).toMatchObject({
-					scheme: theme,
+					scheme: "normal",
 					body: ["13px", "2px"],
 					rule: "rgb(10, 20, 30)",
 					cell: ["7px", "rgb(1, 2, 3)"],

@@ -17,13 +17,14 @@ import {
 	FIRST_SETTINGS_TAB,
 	SETTINGS_SECTIONS,
 	type SettingsTab,
+	shownNav,
 } from "@/components/settings/settings-sections";
-import { useOpenPage } from "@/components/settings/use-hidden-pages";
-import { useLeave } from "@/components/settings/use-leave";
 import {
-	useSettingsNav,
-	WaitsMark,
-} from "@/components/settings/use-settings-nav";
+	useHiddenPages,
+	useOpenPage,
+} from "@/components/settings/use-hidden-pages";
+import { useLeave } from "@/components/settings/use-leave";
+import { useWaits, WaitsMark } from "@/components/settings/use-waits";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup } from "@/components/shared/SettingRow";
 import { Loading } from "@/components/shared/State";
@@ -125,7 +126,8 @@ function SettingsPage() {
 /** The phone's landing: every page under its heading, with the search above. */
 function SectionList({ query }: { query: string }) {
 	const leave = useLeave();
-	const { groups, waits } = useSettingsNav();
+	const hidden = useHiddenPages();
+	const waits = useWaits();
 	return (
 		<div
 			className="h-full overflow-y-auto bg-canvas px-4 pb-12"
@@ -144,7 +146,7 @@ function SectionList({ query }: { query: string }) {
 				{query ? (
 					<SettingsResults query={query} />
 				) : (
-					groups.map(({ group, pages }) => (
+					shownNav(hidden).map(({ group, pages }) => (
 						<SettingGroup key={group} title={group}>
 							<Pool>
 								{pages.map(({ tab, label }) => (

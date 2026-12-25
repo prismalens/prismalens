@@ -20,9 +20,9 @@ import {
 	send,
 	start,
 	storedPorts,
+	storeSwitch,
 } from "./__fixtures__/outside-apps.js";
 import { outsideAddresses, outsidePorts } from "./outside-ports.js";
-import { outsideApps } from "./outside-switch.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -105,10 +105,10 @@ describe("the ports", () => {
 	);
 
 	it("says port_taken when the HTTPS port is held, and listens on nothing", async () => {
-		outsideApps.on = false;
+		await storeSwitch(false);
 		const app = await start();
 		await hold(ports.https);
-		outsideApps.on = true;
+		await storeSwitch(true);
 		expect(await app.service.open(HTTPS_ORIGIN)).toBe("port_taken");
 		expect(await acceptsOn(ports.local)).toEqual([false, false]);
 		expect(outsidePorts()).toEqual([ports.local, ports.https]);
@@ -116,7 +116,7 @@ describe("the ports", () => {
 	});
 
 	it("answers off and opens nothing while the switch is off, and opens once it is on", async () => {
-		outsideApps.on = false;
+		await storeSwitch(false);
 		const app = await start();
 		expect(app.service.state).toBe("off");
 		expect(await app.service.open(null)).toBe("off");
@@ -124,7 +124,7 @@ describe("the ports", () => {
 		expect(outsidePorts()).toEqual([]);
 		expect(outsideAddresses()).toEqual([]);
 		expect([...(await acceptsOn(ports.local)), ...(await acceptsOn(ports.https))]).toEqual([false, false, false, false]);
-		outsideApps.on = true;
+		await storeSwitch(true);
 		expect(await app.service.open(null)).toBe("open");
 		expect(await accepts(ports.local)).toBe(true);
 	});

@@ -10,7 +10,6 @@ import {
 	allowRoute,
 	api,
 	ask,
-	attach,
 	bootOwnerApp,
 	clean,
 	closeOwnerApp,
@@ -23,10 +22,10 @@ import {
 	owner,
 	pl,
 	there,
+	turn,
 	view,
 } from "./__fixtures__/owner.js";
-import { advance, HTTPS_ORIGIN, LIMITS, prisma } from "./__fixtures__/outside-apps.js";
-import { outsideApps } from "./outside-switch.js";
+import { accepts, advance, HTTPS_ORIGIN, LIMITS, mcp, prisma } from "./__fixtures__/outside-apps.js";
 
 vi.setConfig({ testTimeout: 40_000 });
 
@@ -38,24 +37,30 @@ const remove = (id: string, removed: boolean) => api("POST", `/tool-clients/apps
 const names = async () => (await list()).clients.map((c) => c.id);
 
 describe("list", () => {
-	it("is disabled and empty while the switch is off, though an app and a request are stored", async () => {
-		await connected(here);
-		await ask(here);
-		const restart = async (on: boolean) => {
-			await pl.stop();
-			outsideApps.on = on;
-			await pl.boot({ pauseDispatch: true });
-			await attach();
-		};
-		await restart(false);
-		try {
-			const off = await list();
-			expect([off.enabled, off.clients, off.requests]).toEqual([false, [], []]);
-		} finally {
-			await restart(true);
-			await here.app.service.open(HTTPS_ORIGIN);
+	it("Given a connected app, When the preview is turned off, Then its port shuts and no route is there, and on again the app calls with the sign-in it had", async () => {
+		const one = await connected(here);
+		const waiting = await ask(here);
+		const port = Number(new URL(here.origin).port);
+		expect((await mcp(here, one.access)).status).toBe(200);
+
+		expect((await turn(false)).body).toContainEqual(expect.objectContaining({ id: "connected-apps", on: false, problem: null }));
+		expect(await accepts(port)).toBe(false);
+		const routes = [
+			["GET", "/tool-clients"],
+			["GET", `/tool-clients/apps/${one.rowId}`],
+			["POST", `/tool-clients/requests/${waiting.id}/refuse`],
+			["GET", `/tool-clients/sign-in/local/${waiting.id}`],
+		] as const;
+		for (const [method, path] of routes) {
+			const { status, body } = await api(method, path, method === "POST" ? {} : undefined);
+			expect([path, status, body.code]).toEqual([path, 404, "NOT_FOUND"]);
 		}
-		expect((await list()).enabled).toBe(true);
+
+		expect((await turn(true)).body).toContainEqual(expect.objectContaining({ id: "connected-apps", on: true, problem: null }));
+		expect((await mcp(here, one.access)).status).toBe(200);
+		const after = await list();
+		expect([after.clients.map((c) => [c.id, c.state]), after.requests]).toEqual([[[one.rowId, "connected"]], []]);
+		await here.app.service.open(HTTPS_ORIGIN);
 	});
 
 	it("moves a request from asking to allowed to gone", async () => {

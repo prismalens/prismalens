@@ -60,7 +60,7 @@ import {
 } from "@/components/investigation/WindowedTranscript";
 import { BlockThread } from "@/components/kit/blocks";
 import { DetailsCard, DetailsDock } from "@/components/kit/DetailsCard";
-import { type DetailsRow, dockFor } from "@/components/kit/details";
+import { type DetailsRow, dockFor, ROW_H } from "@/components/kit/details";
 import {
 	BOX_H,
 	DETAILS_LAYOUT,
@@ -1218,7 +1218,6 @@ export function ThreadPage({ id }: { id: string }) {
 				}),
 			)
 		: null;
-	const boxLayout = DETAILS_LAYOUT.thread;
 	const counted = (context.data?.workspace?.repos ?? []).filter(
 		(r) => r.additions !== null && r.deletions !== null,
 	);
@@ -1504,6 +1503,10 @@ export function ThreadPage({ id }: { id: string }) {
 	);
 	// First in their slot, which scrolls, so a warning is never below its edge.
 	const cardRows = factRows && [...warnRows, ...factRows];
+	// Each warning brings its own line, so the step under it (Commit) stays in view.
+	const boxLayout = DETAILS_LAYOUT.thread.map((slot) =>
+		slot.id === "tail" ? { ...slot, rows: slot.rows + warnRows.length } : slot,
+	);
 	// A review thread's path:line lands on that file and line in the diff (cp1 L6a item 1).
 	const openPrFile = (
 		pr: PullRequestView,
@@ -2430,7 +2433,7 @@ export function ThreadPage({ id }: { id: string }) {
 								button={false}
 								rows={cardRows ?? null}
 								layout={boxLayout}
-								height={BOX_H}
+								height={BOX_H + warnRows.length * ROW_H}
 								wrapCard={card.wrap}
 								className="pr-3"
 							>

@@ -503,6 +503,10 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 			wakes: [{ id: "w1", investigationId: RUN, state: "pending", stoppedAt: null }],
 		},
 		{
+			why: "a message in line",
+			queueItems: [{ id: "q1", investigationId: RUN, state: "waiting" }],
+		},
+		{
 			why: "a wait for another thread",
 			treeWaits: [{ investigationId: RUN, targetId: "other" }],
 		},

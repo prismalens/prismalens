@@ -41,6 +41,7 @@ afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
 	document.body.innerHTML = "";
+	document.documentElement.classList.remove("dark");
 });
 
 const artifact: Artifact = {
@@ -82,11 +83,38 @@ describe("ArtifactCard", () => {
 		expect(frame?.getAttribute("sandbox")).toBe("");
 		expect(frame?.getAttribute("title")).toBe("Pool timeline");
 		const doc = frame?.getAttribute("srcdoc") ?? "";
-		expect(doc).toContain(artifact.html);
-		expect(doc).toContain("color-scheme");
-		expect(doc.indexOf("<style>")).toBeLessThan(doc.indexOf(artifact.html));
-		expect(doc.startsWith(NO_FETCH)).toBe(true);
+		expect(doc).toBe(NO_FETCH + artifact.html);
 	});
+
+	const DARK_TEXT = "<style>body{color:#1a1a1a}</style><h1>Pool</h1>";
+	const OWN_DARK = "<style>:root{color-scheme:light dark}</style><h1>Pool</h1>";
+	it.each([
+		["no colours", artifact.html, "light", "light"],
+		["dark text only", DARK_TEXT, "light", "light"],
+		["its own dark side", OWN_DARK, "light", "dark"],
+	])(
+		"gives a page with %s the scheme it was written for, inline and larger",
+		async (_, html, inLight, inDark) => {
+			const schemes = () =>
+				["artifact-frame", "artifact-frame-larger"].map(
+					(id) =>
+						document.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.style
+							.colorScheme,
+				);
+			await mount({ ...artifact, html });
+			await act(async () =>
+				container
+					.querySelector<HTMLButtonElement>('[data-testid="artifact-open"]')
+					?.click(),
+			);
+			expect(schemes()).toEqual([inLight, inLight]);
+			await act(async () => {
+				document.documentElement.classList.add("dark");
+				await new Promise((r) => setTimeout(r, 0));
+			});
+			expect(schemes()).toEqual([inDark, inDark]);
+		},
+	);
 
 	it("Open larger opens a dialog with a second sandboxed frame", async () => {
 		await mount(artifact);

@@ -9,7 +9,6 @@ import { Input } from "@/components/ui/input";
 import { usePreviews } from "@/lib/api/hooks/use-previews-orpc";
 import { searchSettings } from "./settings-search";
 import { SETTINGS_SECTIONS, type SettingsTab } from "./settings-sections";
-import { useSettingsNav } from "./use-settings-nav";
 
 /** The search kept in the URL (`?q=`), so a result's Back returns to the list. */
 export function useSettingsQuery(): string {
@@ -65,10 +64,7 @@ export function SettingsSearchBox({ query }: { query: string }) {
 
 /** Every row the query finds: its name, one sentence, and the page it lives on. */
 export function SettingsResults({ query }: { query: string }) {
-	const { shows } = useSettingsNav();
-	const found = searchSettings(query, usePreviews().data).filter((s) =>
-		shows(s.tab),
-	);
+	const found = searchSettings(query, usePreviews().data);
 	// Read here, not at module load: SettingsFrame imports this file too.
 	const page = new Map(SETTINGS_SECTIONS.map((s) => [s.tab, s.label]));
 	return (

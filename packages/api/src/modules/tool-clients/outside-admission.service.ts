@@ -18,6 +18,7 @@ import { Logger } from "@prismalens/logger";
 import type { z } from "zod";
 import { date, now, sleep } from "../../core/clock.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
+import { readPreview } from "../../core/previews/preview-state.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
 	APP_GONE,
@@ -56,6 +57,7 @@ const REQUEST_DAYS = 30;
 const STOP_MS = 10_000;
 const STOP_LOOK_MS = 200;
 const MAY_NOT = "The app that asked for this may no longer do it.";
+const TURNED_OFF = "Connected apps is turned off, so this didn't run.";
 
 type StopResult = z.infer<typeof StopResultSchema>;
 
@@ -500,12 +502,21 @@ async function decide(
 	action: ToolClientAction,
 	target: ToolClientTarget,
 ): Promise<void> {
+	if (!(await switchedOn(tx))) throw new Stopped({ code: "off" });
 	const client = await tx.toolClient.findUnique({
 		where: { id: app.clientId },
 	});
 	if (!client) throw new Stopped({ code: "off" });
 	const verdict = may(client, app.signInId, action, target, date());
 	if (!verdict.ok) throw new Stopped({ code: verdict.code });
+}
+
+/** Throws when the switch can't be read, so what is queued waits: nobody turned it off. */
+async function switchedOn(tx: Tx): Promise<boolean> {
+	const state = await readPreview(tx, "connected-apps");
+	if (state === "unreadable")
+		throw new Error("the switch of connected apps can't be read");
+	return state === "on";
 }
 
 /** The last word on one request, in the transaction that queues its turn. */
@@ -554,12 +565,13 @@ async function targetOf(tx: Tx, threadId: string): Promise<ToolClientTarget> {
 	};
 }
 
-/** Why the turn an app set off in this thread may not run now, or null: its sign-in and its limits as they are. */
+/** Why the turn an app set off in this thread may not run now, or null: the switch, its sign-in and its limits as they are. */
 async function turnRefusal(
 	tx: Tx,
 	clientId: string,
 	threadId: string,
 ): Promise<string | null> {
+	if (!(await switchedOn(tx))) return TURNED_OFF;
 	const client = await tx.toolClient.findUnique({ where: { id: clientId } });
 	const request = await tx.toolClientRequest.findFirst({
 		where: {

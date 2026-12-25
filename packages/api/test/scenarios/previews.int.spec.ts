@@ -7,6 +7,7 @@
  */
 import { createPairingLink, DEVICE_SCOPES, prismaPairingStore } from "@prismalens/auth";
 import type { Preview } from "@prismalens/contracts";
+import { Logger } from "@prismalens/logger";
 import { PL_TOOLS } from "@prismalens/contracts/schemas";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
@@ -132,8 +133,12 @@ describe("a preview, from off to on and back", () => {
 	it("is off, and says why, when its switch can't be read", async () => {
 		await turn(true);
 		await store("maybe");
+		const logged = vi.spyOn(Logger.prototype, "error").mockImplementation(() => {});
 		expect((await listed()).map((p) => [p.on, p.problem])).toEqual([[false, "unreadable"]]);
 		expect(await answer("/attention/prefs")).toEqual(HIDDEN);
+		const line = ["Preview test-only is off: its switch can't be read", new Error("its stored value is not true or false")];
+		expect(logged.mock.calls).toEqual([line, line]);
+		logged.mockRestore();
 		await store("true");
 		expect(await answer("/attention/prefs")).toBe(200);
 	});

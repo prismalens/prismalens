@@ -118,6 +118,72 @@ it.each([
 	},
 );
 
+/** Answers every later read of the sign-in with this error, in the server's shape. */
+function failSignIn(status: number, code: string) {
+	const answered = globalThis.fetch;
+	const failed: string[] = [];
+	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		const url = input instanceof Request ? input.url : String(input);
+		if (!url.includes("/tool-clients/sign-in/")) return answered(input, init);
+		failed.push(url);
+		return new Response(
+			JSON.stringify({ defined: false, code, status, message: code }),
+			{ status, headers: { "Content-Type": "application/json" } },
+		);
+	}) as typeof fetch;
+	return failed;
+}
+
+describe("a read that fails", () => {
+	async function start(view: SignInView) {
+		vi.useFakeTimers();
+		const app = renderWithAppSync(null, {
+			api: api({ "toolClients.signIn": view }),
+		});
+		const draw = () =>
+			app.rerenderSync(
+				<SignInPage address="local" id="req-1" leave={vi.fn()} />,
+			);
+		const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+		const title = () => document.body.querySelector("h1")?.textContent;
+		return { draw, wait, title };
+	}
+
+	it("says the request ended when the first read finds no route, and stops asking", async () => {
+		const page = await start(wait);
+		const reads = failSignIn(404, "NOT_FOUND");
+		page.draw();
+		await page.wait(100);
+		expect(page.title()).toBe("This request ended");
+		expect(text("sign-in-page")).toBe("Start again from the app.");
+		await page.wait(6000);
+		expect(reads).toHaveLength(1);
+	});
+
+	it("says the request ended when the route goes while the code shows, and stops asking", async () => {
+		const page = await start(wait);
+		page.draw();
+		await page.wait(100);
+		expect(text("sign-in-code")).toBe("Code012 345");
+		const reads = failSignIn(404, "NOT_FOUND");
+		await page.wait(2000);
+		expect(page.title()).toBe("This request ended");
+		expect(text("sign-in-page")).toBe("Start again from the app.");
+		expect(find("sign-in-code")).toBeNull();
+		await page.wait(6000);
+		expect(reads).toHaveLength(1);
+	});
+
+	it("says it could not read the request on a 500, not that it ended", async () => {
+		const page = await start(wait);
+		failSignIn(500, "INTERNAL_SERVER_ERROR");
+		page.draw();
+		await page.wait(100);
+		expect(text("sign-in-page")).toContain("Could not read this request");
+		expect(page.title()).not.toBe("This request ended");
+	});
+});
+
 describe("asking again", () => {
 	/** Reads of the page so far, at each mark in time. */
 	async function reads(view: SignInView) {

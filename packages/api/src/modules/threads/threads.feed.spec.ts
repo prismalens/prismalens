@@ -82,7 +82,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		endProcesses: ReturnType<typeof vi.fn>;
 		liveCount: ReturnType<typeof vi.fn>;
 	};
-	const service = () =>
+	const service = (status?: { statuses: () => Promise<Map<string, { status: string }>> }) =>
 		new ThreadsService(
 			prisma as never,
 			{} as never,
@@ -93,6 +93,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			{ compose: async () => undefined } as never,
 			{ rowGlyphs: async () => new Map() } as never,
 			lifecycle as never,
+			status as never,
 		);
 	const query = (over: Record<string, unknown> = {}) =>
 		ThreadFeedQuerySchema.parse(over);
@@ -178,9 +179,19 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			active: 1,
 			settled: 1,
 			needsThreads: 1,
+			needsAnswers: 1,
 		});
 		expect(feed.units[0]?.threads[0]).not.toHaveProperty("serviceName");
 		expect(feed.units[1]?.threads[0]?.projectName).toBe("acme/shop");
+	});
+
+	it("counts approvals and questions apart from what only needs a look, past the page asked for", async () => {
+		const states = ["approval", "question", "failed", "blocked", "done"];
+		feedRows = states.map(() => run());
+		const byId = new Map(feedRows.map((r, i) => [r.id, { status: states[i] as string }]));
+		const feed = await service({ statuses: async () => byId }).feed(query({ limit: 1 }), NOW);
+		expect(feed.units).toHaveLength(1);
+		expect([feed.counts.needsThreads, feed.counts.needsAnswers]).toEqual([4, 2]);
 	});
 
 	it("a row says what its thread waits on, new and legacy asks alike, and whether it keeps a draft (#1024)", async () => {

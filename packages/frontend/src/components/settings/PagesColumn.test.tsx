@@ -12,6 +12,7 @@ import {
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
+import { api } from "@/test/tool-clients";
 import { PagesColumn } from "./PagesColumn";
 
 const list = vi.hoisted(() => ({ waiting: [] as string[] }));
@@ -19,6 +20,7 @@ vi.mock("@/components/shell/ThreadList", () => ({
 	useThreadListModel: () => ({
 		model: {
 			needsCount: list.waiting.length,
+			asksCount: list.waiting.length,
 			needs: list.waiting.map((id) => ({
 				thread: { id },
 				info: { status: "approval" },
@@ -27,8 +29,21 @@ vi.mock("@/components/shell/ThreadList", () => ({
 	}),
 }));
 
+const previews = vi.hoisted(() => ({
+	data: [] as { id: string; on: boolean }[],
+	status: "success",
+	fetchStatus: "idle",
+	errorUpdateCount: 0,
+	refetch: () => {},
+}));
+vi.mock("@/lib/api/hooks/use-previews-orpc", async (real) => ({
+	...(await real<object>()),
+	usePreviews: () => previews,
+}));
+
 beforeEach(() => {
 	list.waiting = [];
+	previews.data = [];
 });
 
 async function column(url: string) {
@@ -42,7 +57,7 @@ async function column(url: string) {
 		history: createMemoryHistory({ initialEntries: [url] }),
 	});
 	const app = await renderWithApp(<RouterProvider router={router} />, {
-		api: { "operator.whoami": { via: "local", scopes: [], reason: null } },
+		api: api(),
 	});
 	await act(async () => {
 		await router.load();
@@ -80,5 +95,14 @@ describe("the managing pages' column", () => {
 	])("lights only one page on %s", async (_, url, only) => {
 		const c = await column(url);
 		expect(c.lit()).toEqual([only]);
+	});
+
+	it.each([
+		["Previews while there is one", [{ id: "groups", on: false }], "previews"],
+		["General, which opens instead, while there are none", [], "general"],
+	])("lights %s at the address of Previews", async (_, data, page) => {
+		previews.data = data;
+		const c = await column("/settings?tab=previews");
+		expect(c.lit()).toEqual([`settings-nav-${page}`]);
 	});
 });

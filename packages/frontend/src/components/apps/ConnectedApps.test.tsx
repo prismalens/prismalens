@@ -54,16 +54,6 @@ it("tells someone who is not the owner so, and never asks for the list", async (
 	expect(app.calls).not.toContain("toolClients.manage.list");
 });
 
-it("says Connected apps are off, with no Connect button, while not enabled", async () => {
-	await mount(
-		<ConnectedApps />,
-		api({ "toolClients.manage.list": appList({ enabled: false }) }),
-	);
-	await shows("apps-disabled");
-	expect(text("apps-disabled")).toBe("Connected apps are off");
-	expect(buttons()).toEqual([]);
-});
-
 it("offers one Connect an app button when nothing is connected", async () => {
 	await mount(<ConnectedApps />, api());
 	await shows("apps-none");

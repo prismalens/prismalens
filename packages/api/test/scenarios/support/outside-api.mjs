@@ -10,17 +10,22 @@ import { NestFactory } from "@nestjs/core";
 const built = (path) =>
 	import(new URL(`../../../dist/src/${path}`, import.meta.url).href);
 
-const { outsideApps } = await built("modules/tool-clients/outside-switch.js");
 const { OutsideAdmission } = await built(
 	"modules/tool-clients/outside-admission.service.js",
 );
+const { PrismaService } = await built("core/prisma/prisma.service.js");
 const { AdmissionService } = await built("core/lifecycle/admission.service.js");
-outsideApps.on = true;
 
 let app;
 const create = NestFactory.create.bind(NestFactory);
 NestFactory.create = async (...args) => {
 	app = await create(...args);
+	const key = "preview.connected-apps";
+	await app.get(PrismaService).setting.upsert({
+		where: { key },
+		create: { key, value: "true", type: "boolean", category: "previews" },
+		update: { value: "true" },
+	});
 	return app;
 };
 

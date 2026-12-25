@@ -57,18 +57,21 @@ vi.mock("@/components/settings/SettingsSearch", () => ({
 vi.mock("@/components/settings/SettingsFrame", async (real) => ({
 	...(await real<object>()),
 	SettingsFrame: ({
-		section,
+		title,
 		children,
 	}: {
-		section: string;
+		title: string;
 		children?: ReactNode;
-	}) => <div data-section={section}>{children}</div>,
+	}) => <div data-page={title}>{children}</div>,
 }));
 vi.mock("@/components/settings/GeneralSettings", () => ({
 	GeneralSettings: () => <div data-testid="general-page" />,
 }));
 vi.mock("@/components/settings/PreviewsSettings", () => ({
 	PreviewsSettings: () => <div data-testid="previews-page" />,
+}));
+vi.mock("@/components/apps/ConnectedApps", () => ({
+	ConnectedApps: () => <div data-testid="apps-page" />,
 }));
 vi.mock("@/components/projects/AddProjectFlow", () => ({
 	AddProjectFlow: () => <div data-testid="add-project-dialog" />,
@@ -145,7 +148,7 @@ describe("Settings › Projects and the add search", () => {
 
 describe("the address of Settings, Previews", () => {
 	const shown = () => [
-		host.querySelector("[data-section]")?.getAttribute("data-section"),
+		host.querySelector("[data-page]")?.getAttribute("data-page"),
 		["general-page", "previews-page"].filter((id) =>
 			host.querySelector(`[data-testid="${id}"]`),
 		),
@@ -155,25 +158,25 @@ describe("the address of Settings, Previews", () => {
 			"opens it when there is one",
 			[{ id: "groups", on: false }],
 			"success",
-			["previews", ["previews-page"]],
+			["Previews", ["previews-page"]],
 		],
 		[
 			"opens General when there are none",
 			[],
 			"success",
-			["general", ["general-page"]],
+			["General", ["general-page"]],
 		],
 		[
 			"waits, without its page, until the server has said",
 			undefined,
 			"pending",
-			["previews", []],
+			["Previews", []],
 		],
 		[
 			"opens it when the list didn't load, to say so",
 			undefined,
 			"error",
-			["previews", ["previews-page"]],
+			["Previews", ["previews-page"]],
 		],
 	])("%s", async (_, data, status, want) => {
 		Object.assign(previews, {
@@ -184,5 +187,29 @@ describe("the address of Settings, Previews", () => {
 		await page({ tab: "previews" });
 		expect(shown()).toEqual(want);
 		Object.assign(previews, { data: [], status: "success" });
+	});
+});
+
+describe("the address of Settings, Connected apps", () => {
+	it.each([
+		[
+			"opens General while its preview is off",
+			false,
+			"General",
+			"general-page",
+		],
+		["opens it while its preview is on", true, "Connected apps", "apps-page"],
+	])("%s", async (_, on, title, shown) => {
+		Object.assign(previews, { data: [{ id: "connected-apps", on }] });
+		await page({ tab: "apps" });
+		expect(host.querySelector("[data-page]")?.getAttribute("data-page")).toBe(
+			title,
+		);
+		expect(
+			["general-page", "apps-page"].filter((id) =>
+				host.querySelector(`[data-testid="${id}"]`),
+			),
+		).toEqual([shown]);
+		Object.assign(previews, { data: [] });
 	});
 });

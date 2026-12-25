@@ -3,7 +3,7 @@
 
 import type { RequestListener } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { acceptsOn, cleanUp, freePair, hold, HOSTS, send } from "./__fixtures__/outside-apps.js";
+import { acceptsOn, freePair, hold, HOSTS, letGo, send } from "./__fixtures__/outside-apps.js";
 import { type LoopbackListener, listenOnLoopback } from "./loopback-listener.js";
 
 vi.setConfig({ testTimeout: 15_000 }); // real sockets; far over the slowest test alone (#1154)
@@ -12,7 +12,7 @@ const opened: LoopbackListener[] = [];
 
 afterEach(async () => {
 	for (const one of opened.splice(0)) await one.close();
-	await cleanUp();
+	await letGo();
 });
 
 const handler: RequestListener = (req, res) => {

@@ -349,7 +349,7 @@ describe("the Needs you badge (#1247 D25)", () => {
 		await act(async () => vi.advanceTimersByTime(300));
 		expect(popover()).toBeNull();
 	});
-	it("closes when a thread opens from it", async () => {
+	it("closes when a thread opens from it, and takes no focus back from that thread", async () => {
 		listed = threadList([unit(thread("q", "question"))]);
 		await NeedsBadgePart.preload(true);
 		await draw();
@@ -359,9 +359,18 @@ describe("the Needs you badge (#1247 D25)", () => {
 				'[data-testid="needs-popover"][data-state="open"]',
 			);
 		expect(popover()).not.toBeNull();
+		// The opened thread's message box, which takes the focus as its page draws.
+		const box = document.createElement("textarea");
+		document.body.append(box);
 		pathname = "/threads/q";
-		await draw();
+		await act(async () => {
+			box.focus();
+			root.render(inApp(createElement(NeedsBadge, { testId: "badge" })));
+		});
+		await act(async () => new Promise((r) => setTimeout(r, 20)));
 		expect(popover()).toBeNull();
+		expect(document.activeElement).toBe(box);
+		box.remove();
 		pathname = "/";
 	});
 	it("opens the list for a click that came before the badge's code had loaded", async () => {
