@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createPairingLink, prismaPairingStore } from "@prismalens/auth";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun, setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
@@ -328,6 +329,41 @@ describe("Dismiss", () => {
 		} finally {
 			await preview(true);
 		}
+	});
+});
+
+describe("a device that may only read", () => {
+	it("is refused Send again and Dismiss, and the row stays", async () => {
+		const m = await handed("starting", "QUIET-END");
+		await becomes(m.id, "failed");
+		await rows(m.id);
+		const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
+			label: "phone",
+			scopes: ["investigate:read"] as never,
+		});
+		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
+			method: "POST",
+			headers: { "content-type": "application/json", origin: pl.url },
+			body: JSON.stringify({ token: link.token, name: "phone" }),
+		});
+		const cookie = paired.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."))?.split(";")[0] ?? "";
+
+		const statuses = [];
+		for (const what of ["again", "dismiss"])
+			statuses.push(
+				(
+					await fetch(`${pl.url}/api${threadPath(m.id)}/messages/${m.messageId}/${what}`, {
+						method: "POST",
+						headers: { "content-type": "application/json", origin: pl.url, cookie },
+						body: "{}",
+					})
+				).status,
+			);
+		await quiet();
+
+		expect(statuses).toEqual([403, 403]);
+		expect((await rows(m.id)).map((u) => u.messageId)).toEqual([m.messageId]);
+		expect(carrying(m.key)).toHaveLength(1);
 	});
 });
 
