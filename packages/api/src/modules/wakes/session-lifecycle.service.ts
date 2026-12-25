@@ -563,6 +563,8 @@ export class SessionLifecycleService implements OnModuleInit {
 			if (wake.kind === "limit") return this.fireLimit(wake, row, now);
 			return this.fireIdleCompact(wake, row, now);
 		}
+		const seen = await this.wakeSeen(row.id, wake.id);
+		if (seen === "removed") return this.endRemoved(wake);
 		// The user stopped the thread, or settled it with nothing since: its agent's wakes end.
 		if (settled || row.status === "cancelled") {
 			await this.wakes.finish(wake.id, "cancelled", undefined, this.now());
@@ -573,7 +575,6 @@ export class SessionLifecycleService implements OnModuleInit {
 		}
 		// An agent's or a PR watch's wake is never dropped: a running thread gets it at its next pause.
 		// Done only once the agent received it; a run that ends first leaves it to the resume below.
-		const seen = await this.wakeSeen(row.id, wake.id);
 		if (seen === "delivered") {
 			await this.wakes.finish(wake.id, "done", undefined, this.now());
 			return;
@@ -605,6 +606,21 @@ export class SessionLifecycleService implements OnModuleInit {
 			return;
 		}
 		await this.resume(wake, row, now, wakeMessage(wake), "chat", {}, "wake");
+	}
+
+	/** The person removed its message: that is the end of it, and what sends on a schedule goes on with its next time. */
+	private async endRemoved(wake: Wake): Promise<void> {
+		const recorded = await this.inbox?.failed(wake.investigationId, wake.id, {
+			cause: "removed",
+		});
+		// Still pending, the next pass records it.
+		if (recorded === false) return;
+		await this.wakes.finish(
+			wake.id,
+			"skipped",
+			{ ...wake.payload, skipped: "removed" },
+			this.now(),
+		);
 	}
 
 	/**
@@ -1119,13 +1135,18 @@ function compactionOf(raw: string | undefined): ThreadSession["compaction"] {
 }
 
 /** The only lines `seenAs` reads. */
-const SEEN_KINDS = ["operator_message", "message_queued"] as const;
+const SEEN_KINDS = [
+	"operator_message",
+	"message_queued",
+	"message_withdrawn",
+] as const;
 
-export type WakeSeen = "delivered" | "queued" | "lost" | "missing";
+export type WakeSeen = "delivered" | "queued" | "lost" | "removed" | "missing";
 
 /**
  * How the record shows a wake's message, following the lines that carry it (#1179 D23):
- * delivered; queued, not yet delivered; lost with a run that ended unread; or never sent.
+ * delivered; queued, not yet delivered; lost with a run that ended unread;
+ * removed before the agent had it; or never sent.
  * An id a live or pending job names (`carried`) is queued: that job sends it.
  */
 export function seenAs(
@@ -1136,6 +1157,8 @@ export function seenAs(
 	const ids = new Set([id]);
 	let seen: Exclude<WakeSeen, "delivered"> = "missing";
 	for (const e of events) {
+		if (e.kind === "message_withdrawn" && ids.has(e.messageId))
+			seen = "removed";
 		if (e.kind !== "operator_message" && e.kind !== "message_queued") continue;
 		const names =
 			(!!e.messageId && ids.has(e.messageId)) ||
