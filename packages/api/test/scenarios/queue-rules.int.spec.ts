@@ -114,6 +114,11 @@ async function agent(to: string) {
 	};
 	return {
 		send: (text: string, requestId: string = randomUUID()) => tool("pl_thread_send", { to, text, mode: "queue", requestId }),
+		from,
+		batchStop: async () => {
+			const answer = await tool("pl_thread_batch", { action: "stop", threads: [`/threads/${to}`], reason: "new orders", requestId: randomUUID() });
+			expect((JSON.parse(answer.text.slice(answer.text.indexOf("{"))) as { done: number }).done).toBe(1);
+		},
 		stop: async () => {
 			const answer = await tool("pl_thread_stop", { threads: [`/threads/${to}`], reason: "new orders", requestId: randomUUID() });
 			expect(answer.text.split("\n")[0]).toBe("1 stopped.");
@@ -173,6 +178,27 @@ describe("the one message after a thread's own Stop", () => {
 
 		expect(sent(orders)).toEqual([]);
 		expect(await waiting(t.id)).toEqual([...t.texts, `orders ${orders}`]);
+	});
+});
+
+describe("a batch stop an agent asks for", () => {
+	it("counts as that thread's own Stop: the line is paused by it, and its next message goes alone", async () => {
+		const t = await lined();
+		const other = await agent(t.id);
+		const orders = word();
+		release(orders, t.a, t.b);
+
+		await other.batchStop();
+		await becomes(t.id, "cancelled");
+		const { paused } = await pl.api<{ paused: { cause: string; by: { kind: string; id?: string } } | null }>(`${threadPath(t.id)}/line`);
+		expect([paused?.cause, paused?.by.kind, paused?.by.id]).toEqual(["stop", "thread", other.from]);
+
+		await other.send(`orders ${orders}`);
+		await gets([t.key, orders], [[t.key], [orders]]);
+		await becomes(t.id, "completed");
+		await quiet();
+		expect(sent(t.a, t.b)).toEqual([]);
+		expect(await waiting(t.id)).toEqual(t.texts);
 	});
 });
 
