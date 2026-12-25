@@ -222,6 +222,7 @@ model Investigation {
   pausedAt    DateTime?
   pausedBy    String? // JSON {kind, id?, name?}: who stopped it
   pausedCause String? // stop | failed_run
+  pausedPass  String? // the thread or app whose own Stop still lets one message of its through
 
   // Threads that start threads (#1024 spec F): null on a thread no agent started
   parentId String?
@@ -458,6 +459,10 @@ model QueueItem {
   how             String    @default("after") // MessageHow
   nowOrder        Int? // Send now: its place among those sent now, in the order they were asked
   nowBy           String? // JSON MessageOrigin: who cut in
+  passesHold      Boolean   @default(false) // goes although the thread's line is held
+  editId          String? // the one open edit; its holder names it, and the line passes the item by
+  editDraft       String? // JSON: the words, files and quotes of that edit so far
+  editedAt        DateTime? // when a person last changed it
   state           String    @default("waiting") // MessageState
   reason          String? // WaitingReason, UnsureReason or NotSentReason
   reasonSince     DateTime?

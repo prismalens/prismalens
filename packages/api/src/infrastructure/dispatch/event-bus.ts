@@ -122,8 +122,6 @@ export function runInterruptTopic(investigationId: string): string {
 export interface RunInterruptRequest {
 	/** The turn it was asked for; absent, it only asks which turn runs. */
 	turnId?: number;
-	/** Only a person's ends an open question with the turn. */
-	byPerson: boolean;
 	reply(state: {
 		turnId: number | null;
 		stopped: boolean;

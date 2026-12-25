@@ -27,6 +27,8 @@ import {
 	hasMessage,
 	investigationsContract,
 	placeAttachments,
+	type Quote,
+	type ReferenceRef,
 	RunEndReasonSchema,
 	RunUsageSchema,
 	type RunWorkspace,
@@ -61,6 +63,7 @@ import {
 	THREAD_DELETED,
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
+import type { ItemWords } from "../../infrastructure/queue/thread-queue.js";
 import type { RootCauseCategory as DtoRootCauseCategory } from "../../shared/enums/index.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
@@ -166,6 +169,32 @@ export class InvestigationsController {
 			});
 		scheduledRunHostOnly(run, request);
 		return run;
+	}
+
+	/** What an edit holds: its files are the thread's own, each where its chip sat. */
+	private async editedWords(
+		id: string,
+		input: {
+			text: string;
+			attachments?: string[];
+			attachmentsAt?: number[];
+			quotes?: Quote[];
+			references?: ReferenceRef[];
+		},
+	): Promise<ItemWords> {
+		const files = input.attachments?.length
+			? await this.attachments.forRun(id, input.attachments)
+			: [];
+		return {
+			text: input.text,
+			attachments: placeAttachments(
+				files,
+				input.attachments,
+				input.attachmentsAt,
+			).map(({ path: _path, ...file }) => file),
+			quotes: input.quotes ?? [],
+			references: input.references ?? [],
+		};
 	}
 
 	@Implement(investigationsContract)
@@ -675,12 +704,91 @@ export class InvestigationsController {
 						input.id,
 						context?.request as Request | undefined,
 					);
-					const state = await this.dispatchService.changeQueued(
+					if (!hasMessage(input))
+						throw new ORPCError("BAD_REQUEST", { message: EMPTY_MESSAGE });
+					if (!input.editId && !input.now) {
+						const state = await this.dispatchService.changeQueued(
+							input.id,
+							input.messageId,
+							input.text,
+						);
+						if (!state) throw errors.ALREADY_DELIVERED();
+						return { state };
+					}
+					const words = await this.editedWords(input.id, input);
+					const context_ = await this.references.compose(input, {
+						threadId: input.id,
+					});
+					const saved = await this.dispatchService.saveEdit(
 						input.id,
 						input.messageId,
-						input.text,
+						{
+							editId: input.editId ?? null,
+							words: { ...words, addendum: context_?.addendum ?? null },
+							...(input.now ? { now: true } : {}),
+						},
 					);
-					if (!state) throw errors.ALREADY_DELIVERED();
+					if (saved === "gone") throw errors.ALREADY_DELIVERED();
+					if (saved === "moved") throw errors.EDIT_MOVED();
+					await this.references.cite(input.id, input);
+					return { state: "edited" as const };
+				},
+			),
+
+			// POST /threads/:id/messages/:messageId/edit - Hold a waiting message to edit it (#1334).
+			openEdit: implement(investigationsContract.openEdit).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
+					const edit = await this.dispatchService.openEdit(
+						input.id,
+						input.messageId,
+						input.replaces,
+					);
+					if (edit === "gone") throw errors.ALREADY_DELIVERED();
+					if (edit === "moved") throw errors.EDIT_MOVED();
+					return edit;
+				},
+			),
+
+			// PUT /threads/:id/messages/:messageId/edit - Keep an edit's unfinished words (#1334).
+			keepEdit: implement(investigationsContract.keepEdit).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
+					const state = await this.dispatchService.keepEdit(
+						input.id,
+						input.messageId,
+						input.editId,
+						await this.editedWords(input.id, input),
+					);
+					if (state === "gone") throw errors.ALREADY_DELIVERED();
+					if (state === "moved") throw errors.EDIT_MOVED();
+					return { state };
+				},
+			),
+
+			// DELETE /threads/:id/messages/:messageId/edit - End an edit without saving (#1334).
+			cancelEdit: implement(investigationsContract.cancelEdit).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
+					const state = await this.dispatchService.cancelEdit(
+						input.id,
+						input.messageId,
+						input.editId,
+					);
+					if (state === "gone") throw errors.ALREADY_DELIVERED();
+					if (state === "moved") throw errors.EDIT_MOVED();
 					return { state };
 				},
 			),

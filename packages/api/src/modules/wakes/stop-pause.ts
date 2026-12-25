@@ -6,7 +6,10 @@ import type { Prisma } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
 import { readPreview } from "../../core/previews/preview-state.js";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import { QUEUE_PREVIEW } from "../../infrastructure/queue/thread-queue.js";
+import {
+	holdLine,
+	QUEUE_PREVIEW,
+} from "../../infrastructure/queue/thread-queue.js";
 import { LIVE_SUB_STATES } from "../threads/pr-subscriptions/ends.js";
 
 /** The wakes a Stop holds: the agent's own, and those its jobs and PR subscriptions send. */
@@ -95,14 +98,7 @@ async function pauseLine(
 		}))
 	)
 		return;
-	await tx.investigation.updateMany({
-		// A person's Stop takes over another's pause; nothing else changes one that stands.
-		where: {
-			id: threadId,
-			...(by.kind === "person" ? {} : { pausedAt: null }),
-		},
-		data: { pausedAt: now, pausedBy: JSON.stringify(by), pausedCause: "stop" },
-	});
+	await holdLine(tx, threadId, by, "stop", now);
 }
 
 /** A cron or PR wake is built from rows that outlive it. */

@@ -218,12 +218,10 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 					);
 				return result;
 			},
-			interrupt: (turnId, byPerson) => {
+			interrupt: (turnId) => {
 				const asking = asks.pending().length > 0;
 				const stopped =
-					turnId !== undefined &&
-					(byPerson || !asking) &&
-					(interrupt?.(turnId) ?? false);
+					turnId !== undefined && !asking && (interrupt?.(turnId) ?? false);
 				return { turnId: turnNow, stopped, asking };
 			},
 			change: (messageId, text) => steer.change(messageId, text),

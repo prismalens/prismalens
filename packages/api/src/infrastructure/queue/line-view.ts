@@ -6,19 +6,25 @@ import {
 	type LineMessage,
 	type MessageAction,
 	type MessageOrigin,
+	type MessageOriginKind,
 	type ThreadLine,
 	WAITING_REASONS,
 	type WaitingReason,
 } from "@prismalens/contracts";
 import type { QueueItem } from "@prismalens/database";
 import { extrasOf, originOf } from "./run-queue.js";
-import type { ThreadQueue } from "./thread-queue.js";
+import { cutInByAgent, EDITABLE, type ThreadQueue } from "./thread-queue.js";
 
-/** A person edits only their own words; any waiting message is theirs to take back or send now. */
-const canOf = (item: QueueItem): MessageAction[] => [
-	...(item.senderKind === "person" ? (["edit"] as const) : []),
+/** A person edits what someone wrote; any waiting message is theirs to take back or send now. */
+const canOf = (item: QueueItem, held: boolean): MessageAction[] => [
+	...(EDITABLE.includes(item.senderKind as MessageOriginKind)
+		? (["edit"] as const)
+		: []),
 	"take_back",
-	...(item.nowOrder === null ? (["send_now"] as const) : []),
+	...(item.editId === null &&
+	(item.nowOrder === null || cutInByAgent(item) || (held && !item.passesHold))
+		? (["send_now"] as const)
+		: []),
 ];
 
 /** A thread's line as its screen shows it. */
@@ -33,7 +39,7 @@ export async function lineView(
 	]);
 	const live = isWorkflowLive(thread.status);
 	const why = (item: QueueItem, ahead: number): WaitingReason => {
-		if (pause) return "paused";
+		if (pause && !item.passesHold) return "paused";
 		if (item.reason && item.reason in WAITING_REASONS)
 			return item.reason as WaitingReason;
 		if (providerStopped) return "usage_limit";
@@ -62,6 +68,8 @@ export async function lineView(
 				attachments: extras.attachments ?? [],
 				quotes: extras.quotes ?? [],
 				references: extras.references ?? [],
+				editId: item.editId,
+				editedAt: item.editedAt?.toISOString() ?? null,
 				why: {
 					code,
 					text: WAITING_REASONS[code].words({
@@ -71,7 +79,7 @@ export async function lineView(
 						...(item.senderName ? { sender: item.senderName } : {}),
 					}),
 				},
-				can: canOf(item),
+				can: canOf(item, !!pause),
 			};
 		}),
 	};

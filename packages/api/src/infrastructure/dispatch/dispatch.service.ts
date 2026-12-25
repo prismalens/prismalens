@@ -56,6 +56,7 @@ import {
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
 	MAX_WAITING_MESSAGES,
+	type MessageEdit,
 	type MessageOrigin,
 	type MessagePart,
 	parseEventRows,
@@ -186,6 +187,8 @@ import {
 	runQueue,
 } from "../queue/run-queue.js";
 import {
+	type EditRefusal,
+	type ItemWords,
 	QUEUE_PREVIEW,
 	ThreadQueue,
 	UNDO_TAKE_BACK_MS,
@@ -665,6 +668,35 @@ export function isCustomModel(
 
 const LEASE_RETRY_MS = 60_000;
 /** `turn`: the one that runs, or earlier messages. `cut_in`: a turn another agent's Send now started. */
+/** What let a thread's line go on. */
+interface LineCause {
+	person?: boolean;
+	typed?: boolean;
+	resumed?: boolean;
+	failed?: boolean;
+}
+
+const madeBy = (origin: MessageOrigin, mode: OperatorMessageMode): LineCause =>
+	origin.kind !== "person"
+		? {}
+		: mode === "now"
+			? { person: true }
+			: { typed: true };
+
+/** A provider's limit cut the last run and PrismaLens takes it up again by itself. */
+const limitResumes = async (
+	tx: Prisma.TransactionClient,
+	id: string,
+): Promise<boolean> =>
+	!!(await tx.threadWake.count({
+		where: {
+			investigationId: id,
+			kind: "limit",
+			state: "pending",
+			investigation: { status: "failed" },
+		},
+	}));
+
 export type LineWait = "paused" | "question" | "cut_in" | "turn";
 
 @Injectable()
@@ -1932,7 +1964,7 @@ export class DispatchService
 				...(Object.keys(opens).length ? { opens } : {}),
 			});
 			if (!item) return false;
-			await this.wakeLine(id, { person: said.origin.kind === "person" });
+			await this.wakeLine(id, madeBy(said.origin, mode));
 			return true;
 		};
 		if (await joined()) return true;
@@ -2194,9 +2226,8 @@ export class DispatchService
 				});
 				if (count === 0) return false;
 				if (!session.again) await this.queue?.dropOpen(tx, id);
-				// A person who sends an edited message goes on with the thread, as with a new one.
-				if (person && session.cause === "rewind")
-					await this.queue?.unpause(tx, id);
+				if (person && !session.fromQueue && !session.again)
+					await this.queue?.endEmptyHold(tx, id);
 				if (session.wakeId) {
 					const taken = await tx.threadWake.updateMany({
 						where: { id: session.wakeId, state: "pending" },
@@ -2639,9 +2670,7 @@ export class DispatchService
 				);
 				if (cut) return "sent";
 			}
-			await this.wakeLine(investigationId, {
-				person: said.origin.kind === "person",
-			});
+			await this.wakeLine(investigationId, madeBy(said.origin, mode));
 			return "queued";
 		}
 		return this.tellRun(
@@ -2710,7 +2739,11 @@ export class DispatchService
 					? held
 					: null;
 			const on = (await readPreview(tx, QUEUE_PREVIEW)) === "on";
-			if (!(await queue.takes(tx, id, on))) return null;
+			if (
+				!(await queue.takes(tx, id, on, origin.kind)) &&
+				!(on && mode === "queue" && (await limitResumes(tx, id)))
+			)
+				return null;
 			if (["person", "thread", "app"].includes(origin.kind)) {
 				const n = await tx.queueItem.count({
 					where: { investigationId: id, state: "waiting" },
@@ -2734,11 +2767,10 @@ export class DispatchService
 	/** The run's turn as it stands now, and with `stop` that turn ended for a Send now; null when nothing runs. */
 	private askTurn(
 		id: string,
-		stop?: { turnId: number; byPerson: boolean },
+		stop?: { turnId: number },
 	): Parameters<RunInterruptRequest["reply"]>[0] | null {
 		let state: Parameters<RunInterruptRequest["reply"]>[0] | null = null;
 		this.bus.publish<RunInterruptRequest>(runInterruptTopic(id), {
-			byPerson: false,
 			...stop,
 			reply: (s) => {
 				state = s;
@@ -2748,8 +2780,8 @@ export class DispatchService
 	}
 
 	/**
-	 * Stops the turn a Send now was asked for, so its message goes next. An agent's waits first in line
-	 * instead when the thread is paused, a question is open, or another agent's Send now started the turn.
+	 * Stops the turn a Send now was asked for, so its message goes next. It waits first in line instead
+	 * while a question is open, and an agent's also when the line is held or another agent's Send now started the turn.
 	 */
 	private async cutIn(
 		id: string,
@@ -2774,7 +2806,7 @@ export class DispatchService
 			target = now.turnId;
 			if (target === null) await clock.sleep(NEXT_TURN_EVERY_MS);
 		}
-		return this.askTurn(id, { turnId: target, byPerson })?.stopped ?? false;
+		return this.askTurn(id, { turnId: target })?.stopped ?? false;
 	}
 
 	/** A person's or its sender's choice on a message that waits: it goes before the line. False when it no longer waits. */
@@ -2814,14 +2846,11 @@ export class DispatchService
 	providerStopped: (id: string) => Promise<boolean> = async () => false;
 
 	/**
-	 * Starts an idle thread whose line can go on. `person`: they just sent a message or Send now, which
-	 * goes past a provider stop. `resumed`: they pressed Resume, which goes past a failed run. `failed`:
-	 * its run just failed, so the line waits for a person.
+	 * Starts an idle thread whose line can go on. `person`: they sent a message now, which goes past a
+	 * provider stop. `typed`: they added one to the line. `resumed`: they pressed Continue, which goes past
+	 * a failed run. `failed`: its run just failed, so the line waits for a person.
 	 */
-	async wakeLine(
-		id: string,
-		by: { person?: boolean; resumed?: boolean; failed?: boolean } = {},
-	): Promise<boolean> {
+	async wakeLine(id: string, by: LineCause = {}): Promise<boolean> {
 		const queue = this.queue;
 		if (!queue || !(await queue.waits(id))) return false;
 		return this.withAdmission(id, async () => {
@@ -2858,7 +2887,7 @@ export class DispatchService
 					undefined,
 					{
 						fromQueue: true,
-						...(by.person || by.resumed ? { pressed: true } : {}),
+						...(by.person || by.typed || by.resumed ? { pressed: true } : {}),
 						...(opens?.fresh ? { fresh: true } : {}),
 						...(opens?.compact ? { compact: opens.compact } : {}),
 					},
@@ -2989,12 +3018,15 @@ export class DispatchService
 		text: string | null,
 	): Promise<"edited" | "withdrawn" | null> {
 		if (this.queue && (await this.queue.item(messageId))) {
-			const changed =
-				text === null
-					? await this.queue.takeBack(investigationId, messageId)
-					: await this.queue.edit(investigationId, messageId, text);
-			if (!changed) return null;
-			return text === null ? "withdrawn" : "edited";
+			if (text === null)
+				return (await this.queue.takeBack(investigationId, messageId))
+					? "withdrawn"
+					: null;
+			const saved = await this.saveEdit(investigationId, messageId, {
+				editId: null,
+				words: { text },
+			});
+			return saved === "saved" ? "edited" : null;
 		}
 		let state: "edited" | "withdrawn" | null = null;
 		this.bus.publish<RunQueueRequest>(runQueueTopic(investigationId), {
@@ -3007,6 +3039,67 @@ export class DispatchService
 		return state;
 	}
 
+	/** Opens a waiting message for editing: the line passes it by until the edit is saved or ended. */
+	async openEdit(
+		id: string,
+		messageId: string,
+		replaces: string | null,
+	): Promise<MessageEdit | EditRefusal> {
+		const item = await this.queue?.openEdit(id, messageId, replaces);
+		if (!item || typeof item === "string") return item ?? "gone";
+		const words = item.editDraft
+			? (JSON.parse(item.editDraft) as ItemWords)
+			: { ...extrasOf(item), text: item.text };
+		return {
+			editId: item.editId as string,
+			text: words.text,
+			attachments: words.attachments ?? [],
+			quotes: words.quotes ?? [],
+			references: words.references ?? [],
+		};
+	}
+
+	/** Stores an open edit's unfinished words. */
+	async keepEdit(
+		id: string,
+		messageId: string,
+		editId: string,
+		words: ItemWords,
+	): Promise<"kept" | EditRefusal> {
+		const item = await this.queue?.keepEdit(id, messageId, editId, words);
+		return !item || typeof item === "string" ? (item ?? "gone") : "kept";
+	}
+
+	/** Ends an edit; with nothing before it on a free thread, the message goes at once. */
+	async cancelEdit(
+		id: string,
+		messageId: string,
+		editId: string,
+	): Promise<"queued" | EditRefusal> {
+		const item = await this.queue?.cancelEdit(id, messageId, editId);
+		if (!item || typeof item === "string") return item ?? "gone";
+		await this.wakeLine(id, { typed: true });
+		return "queued";
+	}
+
+	/** Stores a person's edit in the message's own place; `now` also sends it, as Send now does. */
+	async saveEdit(
+		id: string,
+		messageId: string,
+		edit: {
+			editId: string | null;
+			words: Pick<ItemWords, "text"> & Partial<ItemWords>;
+			now?: boolean;
+		},
+	): Promise<"saved" | EditRefusal> {
+		const { editId, words, now } = edit;
+		const item = await this.queue?.saveEdit(id, messageId, editId, words);
+		if (!item || typeof item === "string") return item ?? "gone";
+		if (now) await this.sendNow(id, messageId, { kind: "person" });
+		else await this.wakeLine(id, { typed: true });
+		return "saved";
+	}
+
 	/** How long a message just withdrawn can be put back; null for one the stored line never held. */
 	async undoTime(messageId: string): Promise<number | null> {
 		return (await this.queue?.item(messageId)) ? UNDO_TAKE_BACK_MS : null;
@@ -3015,7 +3108,7 @@ export class DispatchService
 	/** Puts a message just withdrawn back where it waited; false once the time for it has passed. */
 	async restoreQueued(id: string, messageId: string): Promise<boolean> {
 		if (!(await this.queue?.undoTakeBack(id, messageId))) return false;
-		await this.wakeLine(id, { person: true });
+		await this.wakeLine(id, { typed: true });
 		return true;
 	}
 
@@ -3512,8 +3605,9 @@ export class DispatchService
 			if (count === 0) return false;
 			// After the compare-and-set, so a refused Resume commits no lease.
 			await this.leaseIn(tx, checkouts, id);
-			// A person's Resume of the cut turn also lets the line behind it go on.
-			if (from !== "live" && !from.auto) await this.queue?.unpause(tx, id);
+			// The cut turn runs again, so the hold its end put on the line is over; a Stop's stays.
+			if (from !== "live" && !from.auto)
+				await this.queue?.endFailedHold(tx, id);
 			// A scheduled job stays one, so it still counts against the scheduled slot.
 			const prev = await tx.job.findUnique({
 				where: { investigationId: id },

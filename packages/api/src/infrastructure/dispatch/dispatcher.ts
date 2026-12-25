@@ -78,11 +78,8 @@ export interface RunningJob {
 	answer?(askId: string, answer: AskAnswer): AskResult | "invalid" | null;
 	/** Stop one sub-agent the agent granted cancel for (#1025); null once the run no longer listens. */
 	cancelSubagent?(sessionId: string): boolean | null;
-	/** Ends that turn so a Send now goes next, and nothing when another turn runs by then (#1334). */
-	interrupt?(
-		turnId: number | undefined,
-		byPerson: boolean,
-	): {
+	/** Ends that turn so a Send now goes next; nothing while a question is open or another turn runs (#1334). */
+	interrupt?(turnId: number | undefined): {
 		turnId: number | null;
 		stopped: boolean;
 		asking: boolean;
@@ -397,7 +394,7 @@ export class Dispatcher {
 		const interruptSub = this.bus.subscribe<RunInterruptRequest>(
 			runInterruptTopic(job.investigationId),
 			(i) => {
-				const state = running.interrupt?.(i.turnId, i.byPerson);
+				const state = running.interrupt?.(i.turnId);
 				if (state) i.reply(state);
 			},
 		);

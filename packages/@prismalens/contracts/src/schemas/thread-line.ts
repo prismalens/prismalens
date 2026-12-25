@@ -24,6 +24,10 @@ export const LineMessageSchema = /* @__PURE__ */ lazySchema(() =>
 		attachments: z.array(AttachmentRefSchema),
 		quotes: z.array(QuoteSchema),
 		references: z.array(ReferenceRefSchema),
+		/** The edit a person has open on it, on one device; the line passes it by until that ends. */
+		editId: z.string().nullable(),
+		/** When a person last changed it. */
+		editedAt: z.string().nullable(),
 		/** Why it hasn't gone yet: a code, and the words for the person. */
 		why: z.object({ code: z.string(), text: z.string() }),
 		/** What a person may do with it now. */
@@ -34,7 +38,7 @@ export type LineMessage = z.infer<typeof LineMessageSchema>;
 
 export const ThreadLineSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		/** Set while nothing in line may go; Resume, or the person's next message, lifts it. */
+		/** Set while the line is held: only Continue lets it go on. What a person sends now passes it. */
 		paused: z
 			.object({
 				by: MessageOriginSchema,

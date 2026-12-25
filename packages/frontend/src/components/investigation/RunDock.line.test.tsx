@@ -49,6 +49,8 @@ const stored = (
 	attachments: [],
 	quotes: [],
 	references: [],
+	editId: null,
+	editedAt: null,
 	why: { code: "behind", text: "Behind 1 other" },
 	can: ["edit", "take_back", "send_now"],
 	...over,

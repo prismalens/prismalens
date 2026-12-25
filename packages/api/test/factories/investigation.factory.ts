@@ -47,6 +47,7 @@ export class InvestigationFactory {
 			pausedAt: null,
 			pausedBy: null,
 			pausedCause: null,
+			pausedPass: null,
 			settledAt: null,
 			teardownAt: null,
 			autoPause: null,

@@ -898,8 +898,56 @@ export type HandoffPreview = z.infer<typeof HandoffPreviewSchema>;
 export const EditQueuedMessageSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		messageId: z.string().uuid(),
-		text: z.string().trim().min(1).max(4000),
+		/** Empty only with files, as on a send. */
+		text: z.string().trim().max(MESSAGE_TEXT_MAX),
+		/** The open edit this saves; without one only the text changes, and an open edit refuses it. */
+		editId: z.string().uuid().optional(),
+		attachments: AttachmentIdsSchema.optional(),
+		attachmentsAt: AttachmentPlacesSchema.optional(),
+		quotes: MessageContextShape.quotes,
+		references: MessageContextShape.references,
+		/** Saves it and sends it now. */
+		now: z.boolean().optional(),
 	}),
+);
+
+/** `POST /threads/{id}/messages/{messageId}/edit`: opens a waiting message in the message box. */
+export const OpenEditSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		messageId: z.string().uuid(),
+		/** The edit this one takes over, as the line showed it; null when none was open. */
+		replaces: z.string().uuid().nullable(),
+	}),
+);
+
+/** What an open edit holds so far: the message as it waits, or the unfinished words. */
+export const MessageEditSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		editId: z.string(),
+		text: z.string(),
+		attachments: z.array(AttachmentRefSchema),
+		quotes: z.array(QuoteSchema),
+		references: z.array(ReferenceRefSchema),
+	}),
+);
+export type MessageEdit = z.infer<typeof MessageEditSchema>;
+
+/** `PUT /threads/{id}/messages/{messageId}/edit`: keeps the unfinished words. */
+export const KeepEditSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		messageId: z.string().uuid(),
+		editId: z.string().uuid(),
+		text: z.string().max(MESSAGE_TEXT_MAX),
+		attachments: AttachmentIdsSchema.optional(),
+		attachmentsAt: AttachmentPlacesSchema.optional(),
+		quotes: MessageContextShape.quotes,
+		references: MessageContextShape.references,
+	}),
+);
+
+/** `DELETE /threads/{id}/messages/{messageId}/edit`: the message goes on waiting as it was. */
+export const CancelEditSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ messageId: z.string().uuid(), editId: z.string().uuid() }),
 );
 
 /** `DELETE /threads/{id}/messages/{messageId}` (#1024). */
@@ -1076,6 +1124,10 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			parts: z.array(MessagePartSchema).optional(),
 			/** Who chose Send now for it while it waited: its sender, or the person. */
 			nowBy: MessageOriginSchema.optional(),
+			/** Set when a person changed it while it waited: when it was written and last changed. */
+			waited: z
+				.object({ since: z.string(), edited: z.string().optional() })
+				.optional(),
 			/** Only on a follow-up's first message: the repos it was rebuilt at (#747). */
 			resumed: z
 				.array(z.object({ name: z.string(), head: z.string() }))

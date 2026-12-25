@@ -25,7 +25,7 @@ export interface ItemExtras {
 	quotes?: JobMessageContext["quotes"] | null;
 	references?: JobMessageContext["references"] | null;
 	/** The text the quotes and references added when it was sent. */
-	addendum?: string;
+	addendum?: string | null;
 	/** Several senders' texts, joined into `text`. */
 	parts?: MessagePart[];
 	/** The agent reads the text as it is, with no line on who sent it. */
@@ -76,7 +76,7 @@ export async function lineOf(
 		...(references?.length ? { references } : {}),
 	};
 	const context =
-		addendum !== undefined
+		typeof addendum === "string"
 			? { ...asked, addendum }
 			: quotes?.length || references?.length
 				? await compose?.(asked, item.investigationId)
@@ -96,6 +96,10 @@ export async function lineOf(
 				}
 			: {}),
 		...(context ? { context } : {}),
+		waited: {
+			since: item.createdAt.toISOString(),
+			...(item.editedAt ? { edited: item.editedAt.toISOString() } : {}),
+		},
 		...(item.how === "interrupt" ? { now: true } : {}),
 		...(item.nowBy ? { nowBy: JSON.parse(item.nowBy) as MessageOrigin } : {}),
 	};
