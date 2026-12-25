@@ -522,7 +522,10 @@ function BranchRef({
 			testId={testId}
 		>
 			<GitBranch aria-hidden />
-			<span className="max-w-44 truncate">{name}</span>
+			{/* The popover holds the name whole. */}
+			<span className="max-w-44 truncate" data-full-text="">
+				{name}
+			</span>
 		</Ref>
 	);
 }
@@ -683,7 +686,9 @@ function UndoFiles({
 			testId="ask-action-file"
 		>
 			<FileDiff aria-hidden />
-			<span className="max-w-44 truncate">{baseName(f.path)}</span>
+			<span className="max-w-44 truncate" data-full-text="">
+				{baseName(f.path)}
+			</span>
 			<Lines add={f.additions} del={f.deletions} />
 		</Ref>
 	));
