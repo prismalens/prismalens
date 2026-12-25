@@ -53,6 +53,14 @@ async function running(over: Partial<Opts> = {}) {
 }
 
 describe("runQueue", () => {
+	it("gives a message its sender's name and link, as they were when it was sent", async () => {
+		const t = await thread();
+		const sender = { kind: "thread", id: "a", name: "Fix the login page", link: "prismalens://threads/a" } as const;
+		await put(t, "use the new token", { sender });
+
+		expect((await portFor(t).claim())?.origin).toEqual(sender);
+	});
+
 	it("claims the thread's next message for its job", async () => {
 		const t = await thread();
 		const item = await put(t, "go");

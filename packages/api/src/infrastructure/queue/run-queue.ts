@@ -31,6 +31,8 @@ export interface ItemExtras {
 	/** The agent reads the text as it is, with no line on who sent it. */
 	asSent?: true;
 	waitForRun?: true;
+	/** The sender's link, which the agent reads beside its name. */
+	senderLink?: string;
 	/** What the person chose for the run this message opens. */
 	opens?: ItemOpening;
 }
@@ -51,12 +53,16 @@ export const extrasOf = (item: Pick<QueueItem, "extras">): ItemExtras =>
 	item.extras ? (JSON.parse(item.extras) as ItemExtras) : {};
 
 export const originOf = (
-	item: Pick<QueueItem, "senderKind" | "senderId" | "senderName">,
-): MessageOrigin => ({
-	kind: item.senderKind as MessageOriginKind,
-	...(item.senderId ? { id: item.senderId } : {}),
-	...(item.senderName ? { name: item.senderName } : {}),
-});
+	item: Pick<QueueItem, "senderKind" | "senderId" | "senderName" | "extras">,
+): MessageOrigin => {
+	const { senderLink } = extrasOf(item);
+	return {
+		kind: item.senderKind as MessageOriginKind,
+		...(item.senderId ? { id: item.senderId } : {}),
+		...(item.senderName ? { name: item.senderName } : {}),
+		...(senderLink ? { link: senderLink } : {}),
+	};
+};
 
 /** An item as the engine sends it. One from before the queue has its quotes' text composed now. */
 export async function lineOf(

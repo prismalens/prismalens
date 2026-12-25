@@ -150,7 +150,9 @@ export class ThreadQueue {
 				senderName: sender.name ?? null,
 				text: item.text,
 				label: item.label ?? null,
-				extras,
+				extras: sender.link
+					? JSON.stringify({ ...item.extras, senderLink: sender.link })
+					: extras,
 				...(item.how === "interrupt"
 					? await this.nowBy(tx, item.threadId, sender)
 					: { how: "after" }),
