@@ -548,6 +548,26 @@ export class AcpAdapter {
 		};
 	}
 
+	/** A message the running turn took: the turn, its budget and who it is for stay. */
+	midTurnMessage(
+		text: string,
+		messageId: string | undefined,
+		context: MessageContextRefs | undefined,
+		sender: SenderFields,
+	): CanonicalEvent {
+		return {
+			kind: "operator_message",
+			...this.base(),
+			text,
+			mode: "now",
+			delivered: true,
+			midTurn: true,
+			...senderFields(sender),
+			...contextRefs(context),
+			...(messageId ? { messageId } : {}),
+		};
+	}
+
 	/** The message the current turn is for: a provider retry names it. */
 	turnIsFor(messageId: string | undefined): void {
 		this.turnLine = messageId;

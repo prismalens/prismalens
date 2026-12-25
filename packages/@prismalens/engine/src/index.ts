@@ -18,6 +18,7 @@ export * from "./run/harness-doctor.js";
 export * from "./run/investigate.js";
 export * from "./run/limits-read.js";
 export * from "./run/local-default.js";
+export * from "./run/mid-turn.js";
 export * from "./run/name-thread.js";
 export {
 	commandOf,

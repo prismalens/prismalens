@@ -1143,6 +1143,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			attachments: z.array(AttachmentRefSchema).optional(),
 			quotes: z.array(QuoteSchema).optional(),
 			references: z.array(ReferenceRefSchema).optional(),
+			/** It entered the turn under way, which went on: it starts none of its own. */
+			midTurn: z.literal(true).optional(),
 			/** The `message_queued` this delivers or gives up on; absent before #820. */
 			messageId: z.string().uuid().optional(),
 			/** Other queued messages this one carries, as a resume after a limit does (#1024). */
