@@ -263,7 +263,9 @@ export function ChangeView({ text, path }: { text: string; path?: string }) {
 		<pre className={cn(PRE, "text-text-1")} data-testid="step-change">
 			{lines.map((line) => {
 				const from = at;
-				at += line.length;
+				// An empty line can come without its leading space; `code` holds it as one all the same.
+				const to = from + Math.max(line.length - 1, 0);
+				at = to + 1;
 				const sign = line[0] ?? " ";
 				return (
 					<span
@@ -284,7 +286,7 @@ export function ChangeView({ text, path }: { text: string; path?: string }) {
 							{sign}
 						</span>
 						<span className="min-w-0 flex-1">
-							{painted(code, paint, from, from + line.length - 1)}
+							{painted(code, paint, from, to)}
 						</span>
 					</span>
 				);

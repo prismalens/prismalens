@@ -22,6 +22,7 @@ import type { AskRecord } from "@/lib/run-asks";
 import * as cleaner from "@/lib/static-page";
 import { deriveSteps, type RunStep } from "./run-steps";
 import { StepCard } from "./StepCard";
+import { ChangeView } from "./step-views";
 
 vi.mock("@/lib/terminal/use-terminal-availability", () => ({
 	useTerminalAvailability: () => undefined,
@@ -303,6 +304,36 @@ describe("an opened file step", () => {
 		expect(
 			Array.from(d.q("step-change")?.children ?? [], (c) => c.textContent),
 		).toEqual(["-one", "+two"]);
+	});
+
+	it("draws each line whole after an empty one sent with no leading space", async () => {
+		const host = document.createElement("div");
+		document.body.append(host);
+		const root = createRoot(host);
+		cleanups.push(() => {
+			act(() => root.unmount());
+			host.remove();
+		});
+		await act(async () =>
+			root.render(
+				<ThemeProvider>
+					<TooltipProvider>
+						<ChangeView text={" a\n\n+const x = 1;\n+done"} />
+					</TooltipProvider>
+				</ThemeProvider>,
+			),
+		);
+		const rows = host.querySelector('[data-testid="step-change"]')?.children;
+		expect(
+			Array.from(rows ?? [], (r) =>
+				Array.from(r.children, (c) => c.textContent),
+			),
+		).toEqual([
+			[" ", "a"],
+			[" ", ""],
+			["+", "const x = 1;"],
+			["+", "done"],
+		]);
 	});
 
 	it("shows a whole-file write as New file, numbered in the margin with no plus signs", async () => {
