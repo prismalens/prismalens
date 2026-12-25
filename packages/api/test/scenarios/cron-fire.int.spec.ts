@@ -133,7 +133,9 @@ describe("A schedule's waiting message the person deletes", () => {
 		await cron.tick(first);
 		await lifecycle.process(first);
 		const wake = await prisma.threadWake.findFirstOrThrow({ where: { investigationId: id, kind: "cron" } });
-		expect((await events(id)).flatMap((e) => (e.kind === "message_queued" ? [e.messageId] : []))).toEqual([wake.id]);
+		// Stored a moment after the pass, by the running turn.
+		const queued = (es: CanonicalEvent[]) => es.flatMap((e) => (e.kind === "message_queued" ? [e.messageId] : []));
+		expect(queued(await eventually(() => events(id), (es) => queued(es).length > 0, "the message to wait", 30_000))).toEqual([wake.id]);
 
 		expect(await pl.api(`${threadPath(id)}/messages/${wake.id}`, { method: "DELETE" })).toEqual({ state: "withdrawn" });
 		await pl.api(`${threadPath(id)}/asks/${ask.askId}`, { method: "POST", body: { decision: "approve" } });
