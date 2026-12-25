@@ -590,6 +590,28 @@ describe("deriveTranscript: handoff record", () => {
 		expect(items[0]?.key).toBe("inbound-m_pr");
 	});
 
+	it("says what a settle ended in one quiet line, without the advice meant for the agent", () => {
+		const items = deriveTranscript([
+			{
+				runId: RUN_ID,
+				branchId: "main",
+				path: [],
+				label: null,
+				kind: "jobs_ended",
+				seq: 1,
+				ts: "2026-11-17T10:00:00.000Z",
+				text: "Settling ended 1 PR watch and 1 cron job (nightly v1.2 check). Re-arm what you still need.",
+			},
+		] as unknown as CanonicalEvent[]);
+		expect(items.filter((i) => i.kind === "divider")).toEqual([
+			{
+				kind: "divider",
+				key: "jobs-ended-main-1",
+				text: "Settling ended 1 PR watch and 1 cron job (nightly v1.2 check)",
+			},
+		]);
+	});
+
 	it("two PR messages during a compaction: the compaction's end keeps each message's row lookup on its own row (#1185)", () => {
 		const base = { runId: RUN_ID, branchId: "main", path: [] as string[], label: null };
 		const pr = (n: number) => [

@@ -7,6 +7,7 @@ import {
 	type AskKind,
 	type CanonicalEvent,
 	CanonicalEventSchema,
+	DEFAULT_SETTLE_AFTER_DAYS,
 	FailureModeSchema,
 	HOST_STOPS,
 	type HostStop,
@@ -19,6 +20,9 @@ import {
 	PrChecksSchema,
 	pendingAsks,
 	projectAsks,
+	SettledBySchema,
+	type SettledInfo,
+	SettleEndsSchema,
 	TERMINAL_WORKFLOW_STATUSES,
 	type ThreadAsks,
 	type ThreadSection,
@@ -397,6 +401,18 @@ export class ThreadStatusService {
 				lastActivityAt: true,
 				updatedAt: true,
 				settledAt: true,
+				settledBy: true,
+				settleEnds: true,
+				settleActionId: true,
+				teardownAt: true,
+				reopenedAt: true,
+				createdAt: true,
+				startedAt: true,
+				completedAt: true,
+				autoResume: true,
+				autoSettle: true,
+				limitResetsAt: true,
+				lastVisitedAt: true,
 			},
 		});
 		const map = await this.statuses(
@@ -406,10 +422,35 @@ export class ThreadStatusService {
 			})),
 			now,
 		);
-		for (const r of rows) {
+		const days = await readSettleAfterDays(this.prisma);
+		const resting = rows.filter((r) => !isWorkflowLive(r.status));
+		const quiet = new Map(
+			(
+				await sectionThreads(
+					this.prisma,
+					this,
+					resting.filter(
+						(r) =>
+							!isSettled(r) &&
+							isQuiet(
+								{ ...r, lastActivityAt: r.completedAt ?? r.createdAt },
+								now,
+								days,
+							),
+					),
+					now,
+					days,
+				)
+			)
+				.filter((t) => t.section === "settled")
+				.map((t) => [t.id, t]),
+		);
+		for (const r of resting) {
 			const info = map.get(r.id);
-			if (info && r.settledAt && isSettled(r))
-				map.set(r.id, { ...info, settledAt: r.settledAt.toISOString() });
+			if (!info || info.status === "approval" || info.status === "question")
+				continue;
+			const settled = settledInfo(r, quiet.get(r.id)?.lastActivityAt, days);
+			if (settled) map.set(r.id, { ...info, settledAt: settled.at, settled });
 		}
 		return { statuses: Object.fromEntries(map) };
 	}
@@ -516,6 +557,59 @@ export type SectionRow = Pick<
 	| "settledAt"
 	| "reopenedAt"
 >;
+
+/** The quiet days the person set, or the default. */
+export async function readSettleAfterDays(
+	prisma: Pick<PrismaService, "setting">,
+): Promise<number> {
+	const row = await prisma.setting.findUnique({
+		where: { key: "threads.list" },
+	});
+	const v = safeParseJsonObject(row?.value ?? null)?.settleAfterDays;
+	return typeof v === "number" && v >= 1 ? v : DEFAULT_SETTLE_AFTER_DAYS;
+}
+
+/** Why this thread is settled; `quietAt` is its last activity when quiet days alone settled it. */
+function settledInfo(
+	r: Pick<
+		Investigation,
+		| "settledAt"
+		| "lastActivityAt"
+		| "updatedAt"
+		| "settledBy"
+		| "settleEnds"
+		| "settleActionId"
+		| "teardownAt"
+		| "reopenedAt"
+	>,
+	quietAt: Date | undefined,
+	days: number,
+): SettledInfo | null {
+	const ends = SettleEndsSchema.safeParse(safeParseJsonObject(r.settleEnds));
+	const shared = {
+		actionId: r.settleActionId,
+		...(ends.success ? { ends: ends.data } : {}),
+	};
+	if (r.settledAt && isSettled(r)) {
+		const why = SettledBySchema.safeParse(safeParseJsonObject(r.settledBy));
+		const merged = why.data?.by === "merge" ? why.data.pr : null;
+		return {
+			...shared,
+			by: why.data?.by ?? null,
+			at: r.settledAt.toISOString(),
+			...(merged !== null ? { pr: merged } : {}),
+			...(r.teardownAt ? { undoUntil: r.teardownAt.toISOString() } : {}),
+		};
+	}
+	if (!quietAt) return null;
+	const from = Math.max(quietAt.getTime(), r.reopenedAt?.getTime() ?? 0);
+	return {
+		...shared,
+		by: "quiet",
+		at: new Date(from + days * 86_400_000).toISOString(),
+		days,
+	};
+}
 
 /** Ids one lookup names at most. */
 export const LOOKUP_IDS = 500;

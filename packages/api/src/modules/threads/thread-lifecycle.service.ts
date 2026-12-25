@@ -14,6 +14,7 @@ import {
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
 	RunWorkspaceSchema,
+	type SettleEnds,
 	type SettlePreview,
 	type WorktreeVerdict,
 } from "@prismalens/contracts";
@@ -41,6 +42,7 @@ import { InvestigationsService } from "../investigations/investigations.service.
 import { OUTSTANDING } from "./outstanding.js";
 import { endSubscriptions, LIVE_SUB_STATES } from "./pr-subscriptions/ends.js";
 import { type Ended, endedLine, isSettled } from "./settled.js";
+import { readSettleAfterDays } from "./thread-status.service.js";
 import { recordWatchEvent } from "./watch-events.js";
 
 export { type Ended, endedLine, endedNote, isSettled } from "./settled.js";
@@ -48,7 +50,6 @@ export { type Ended, endedLine, endedNote, isSettled } from "./settled.js";
 /** The teardown pass runs this often; a teardown fires at most this late after Undo's window. */
 const TEARDOWN_EVERY_MS = 30_000;
 const DAY_MS = 24 * 60 * 60_000;
-const THREAD_SETTINGS_KEY = "threads.list";
 const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
 
 const plural = (n: number, one: string, many = `${one}s`) =>
@@ -305,12 +306,32 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				cronNames: crons.map((c) => c.name).slice(0, 3),
 			};
 			const line = endedLine(all);
+			// Nothing was left to end after all: a promise to end it goes.
+			if (!line && list.length === 1)
+				for (const r of rows.filter((r) => list.includes(r.id)))
+					await tx.investigation.update({
+						where: { id: r.id },
+						data: { settleEnds: null, updatedAt: r.updatedAt },
+					});
 			if (line)
 				for (const r of rows.filter((r) => list.includes(r.id)))
 					await tx.investigation.update({
 						where: { id: r.id },
 						// Keeps `updatedAt`, which the settled test falls back on.
-						data: { endedNote: line, updatedAt: r.updatedAt },
+						data: {
+							endedNote: line,
+							// The counts are of every thread in this pass, so only one on its own can keep them.
+							...(list.length === 1
+								? {
+										settleEnds: JSON.stringify({
+											wakes: all.wakes,
+											watches: all.watches,
+											crons: all.crons,
+										} satisfies SettleEnds),
+									}
+								: {}),
+							updatedAt: r.updatedAt,
+						},
 					});
 			return all;
 		});
@@ -422,7 +443,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	 * ends what it holds at once, as no one is there to undo. Outstanding work keeps it.
 	 */
 	async autoSettle(now: Date = clock.date()): Promise<void> {
-		const days = await this.settleAfterDays();
+		const days = await readSettleAfterDays(this.prisma);
 		const quiet = new Date(now.getTime() - days * DAY_MS);
 		const candidates = await this.prisma.investigation.findMany({
 			where: {
@@ -440,14 +461,6 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			take: 50,
 		});
 		for (const { id } of candidates) await this.end([id], "idle");
-	}
-
-	private async settleAfterDays(): Promise<number> {
-		const row = await this.prisma.setting.findUnique({
-			where: { key: THREAD_SETTINGS_KEY },
-		});
-		const v = safeParseJsonObject(row?.value ?? null)?.settleAfterDays;
-		return typeof v === "number" && v >= 1 ? v : DEFAULT_SETTLE_AFTER_DAYS;
 	}
 }
 

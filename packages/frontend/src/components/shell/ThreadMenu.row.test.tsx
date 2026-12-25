@@ -238,7 +238,8 @@ describe("a row's menu settles and unsettles as its row does", () => {
 		expect(settleCalls).toEqual([{ id: "t-1", settled: false }]);
 		expect(unsettled).toEqual([null]);
 		await act(async () => pending.resolve());
-		expect(unsettled).toEqual([null]);
+		// Again once the server took it: the page follows the server from there.
+		expect(unsettled).toEqual([null, null]);
 	});
 
 	it("offers Settle, not Unsettle, on a row whose newer activity brought it back to Threads", async () => {

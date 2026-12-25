@@ -1458,7 +1458,10 @@ export const transcriptGallery: GallerySection[] = [
 						],
 					)}
 					{shot(
-						{ id: "run-end-dividers", title: "Restart separator and Settled" },
+						{
+							id: "run-end-dividers",
+							title: "Restart separator and what a settle ended",
+						},
 						[
 							{
 								kind: "divider",
@@ -1466,7 +1469,11 @@ export const transcriptGallery: GallerySection[] = [
 								text: "PrismaLens stopped at 14:02",
 								separator: true,
 							},
-							{ kind: "divider", key: "settled", text: "Settled 14:02" },
+							{
+								kind: "divider",
+								key: "jobs-ended",
+								text: "Settling ended 1 PR watch",
+							},
 						],
 					)}
 					{shot({ id: "run-end-empty", title: "A thread with no messages" }, [

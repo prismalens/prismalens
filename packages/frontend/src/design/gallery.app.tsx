@@ -20,6 +20,7 @@ import { FaultNotice } from "@/components/shell/Fault";
 import { faultPlaces } from "@/components/shell/fault-places";
 import { HeaderToggle } from "@/components/thread/HeaderToggle";
 import { ParentLinkView } from "@/components/thread/ParentLink";
+import { SettledLine } from "@/components/thread/SettledLine";
 import { LimitDock } from "@/components/thread/session/LimitDock";
 import {
 	ConnectionDock,
@@ -569,6 +570,21 @@ export const appGallery: GallerySection[] = [
 						onResume={noop}
 						onSkip={noop}
 						notResumed={`Claude Code's model provider refused the message ("Provider refused request (400): bad message"). Resume sends it again, or carry on without it.`}
+					/>
+				</div>
+				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">Settled, still open</span>
+					<SettledLine
+						threadId="t-1"
+						settled={{
+							by: "quiet",
+							days: 7,
+							at: "2026-12-20T09:41:00.000Z",
+							actionId: null,
+							ends: { wakes: 1, watches: 2, crons: 1 },
+						}}
+						onReopened={noop}
+						onFocusLost={noop}
 					/>
 				</div>
 				<div
