@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Mark } from "@/components/kit/Mark";
 import { surfaceEntries } from "@/components/kit/registry";
 import { Surface } from "@/components/kit/Surface";
+import { AskFold } from "@/components/shared/AskFold";
 import { Hint } from "@/components/shared/Hint";
 import { Kbd } from "@/components/shell/RowAsk";
 import { Button } from "@/components/ui/button";
@@ -358,12 +359,14 @@ export function AskCard({
 				{mcp || !body ? title : <span className="sr-only">{title}</span>}
 			</p>
 			{body && (
-				<pre
-					className="m-0 max-h-36 overflow-auto rounded-control bg-surface-2 px-2.5 py-1.5 font-mono text-mono whitespace-pre-wrap text-text-1 [overflow-wrap:anywhere]"
-					data-testid={inline ? "inline-ask-detail" : "dock-ask-detail"}
-				>
-					{shortPath(body, cwd)}
-				</pre>
+				<AskFold text={body} wide={84}>
+					<pre
+						className="m-0 rounded-control bg-surface-2 px-2.5 py-1.5 font-mono text-mono whitespace-pre-wrap text-text-1 [overflow-wrap:anywhere]"
+						data-testid={inline ? "inline-ask-detail" : "dock-ask-detail"}
+					>
+						{shortPath(body, cwd)}
+					</pre>
+				</AskFold>
 			)}
 			{!inline && (
 				<p className="text-meta text-text-3" data-testid="dock-ask-why">

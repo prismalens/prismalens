@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 // Areas (#1419): @area:thread/composer
 
-import { expect, type Locator } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import { visit, waitForRun } from "../steps/product";
@@ -66,6 +66,93 @@ test("on a phone, a long command and a long title leave Approve and Decline on s
 	await check(sheet, "row-ask-approve", "row-ask-decline");
 
 	await sheet.getByTestId("row-ask-approve").tap();
+	await waitForRun(
+		page,
+		id,
+		(r) => r.status === "completed",
+		"the turn to finish",
+	);
+});
+
+/** Turns the wheel over an opened text until its end, then reads the line on screen there. */
+async function lastLine(page: Page, fold: Locator) {
+	const code = fold.locator("code");
+	await code.hover({ position: { x: 40, y: 20 } });
+	await expect(async () => {
+		await page.mouse.wheel(0, 100_000);
+		const line = await code.evaluate((el) => {
+			const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+			let last: Node = el;
+			while (text.nextNode()) last = text.currentNode;
+			const range = document.createRange();
+			range.selectNodeContents(last);
+			const box = Array.from(range.getClientRects()).at(-1) as DOMRect;
+			const at = document.elementFromPoint(
+				box.x + box.width / 2,
+				box.y + box.height / 2,
+			);
+			return el.contains(at) ? (el.textContent ?? "").split("\n").at(-1) : null;
+		});
+		expect(line).toBe(
+			"pnpm --filter checkout-api run migrate:step --env staging --step 1090",
+		);
+	}).toPass({ timeout: 10_000 });
+}
+
+test("a command of 75,000 characters is read to its last line on a wide screen and a phone, in the thread and beside its row, with Approve and Decline in view", async ({
+	page,
+	unique,
+}) => {
+	const res = await page.request.post("/api/threads", {
+		data: {
+			text: `${unique("Migrate all")} fake-session:ask-huge-command`,
+			subject: { kind: "none" },
+			accessLevel: "supervised",
+		},
+	});
+	expect(res.status(), await res.text()).toBe(200);
+	const { investigationId: id } = (await res.json()) as {
+		investigationId: string;
+	};
+	const read = async (card: Locator, approve: string, decline: string) => {
+		const buttons = [card.getByTestId(approve), card.getByTestId(decline)];
+		const fold = card.getByTestId("ask-fold");
+		await expect(fold).toHaveCount(1);
+		await inReach(...buttons);
+		await fold.getByRole("button", { name: "Show all" }).click();
+		await inReach(...buttons);
+		await lastLine(page, fold);
+		await inReach(...buttons);
+		await expect(card).not.toContainText("characters");
+		await fold.getByRole("button", { name: "Hide" }).click();
+		await expect(fold.getByRole("button", { name: "Show all" })).toBeVisible();
+	};
+	const dock = page.getByTestId("ask-dock");
+	const row = page
+		.getByTestId("thread-row-wrap")
+		.filter({ has: page.locator(`[data-id="${id}"]`) });
+	const beside = page.getByTestId("row-ask-card");
+
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await visit(page, threadPath(id));
+	await read(dock, "ask-dock-allow", "ask-dock-deny");
+	await visit(page, "/new");
+	// The editor takes the focus as it loads, which closes an open card.
+	await expect(
+		page.locator('.ProseMirror[contenteditable="true"]'),
+	).toBeFocused();
+	await row.hover();
+	await read(beside, "row-ask-approve", "row-ask-decline");
+
+	await page.setViewportSize({ width: 390, height: 844 });
+	await visit(page, threadPath(id));
+	await read(dock, "ask-dock-allow", "ask-dock-deny");
+	await visit(page, "/new");
+	const listed = page.getByTestId("phone-menu").locator(row);
+	if (!(await listed.isVisible())) await page.getByTestId("strip-menu").click();
+	await listed.getByTestId("row-why").click();
+	await read(beside, "row-ask-approve", "row-ask-decline");
+	await beside.getByTestId("row-ask-approve").click();
 	await waitForRun(
 		page,
 		id,

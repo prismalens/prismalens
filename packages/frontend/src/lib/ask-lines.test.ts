@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
 	alwaysLine,
 	askSubject,
+	exactInput,
 	waitedFor,
 	whyAsked,
 } from "./ask-lines.js";
@@ -52,6 +53,28 @@ describe("ask-lines (#1101 category 8)", () => {
 		// Null fallback
 		const askEmpty = makeAsk();
 		expect(askSubject(askEmpty)).toBe(null);
+	});
+
+	it("askSubject gives an MCP tool's whole input, not only the path or command in it", () => {
+		const input = '{"path": "a.txt", "content": "hello"}';
+		const permission = { command: "a.txt", input, options: [], toolKind: null };
+		expect(askSubject(makeAsk({ detail: "a.txt", permission }))).toBe(input);
+		// A PrismaLens tool's card words its request; its raw input is not that.
+		expect(
+			askSubject(
+				makeAsk({
+					detail: "Check the pool",
+					source: { kind: "tool", tool: "pl_thread_start", requestId: "r1" },
+					permission: { input, options: [], toolKind: "act" },
+				}),
+			),
+		).toBe("Check the pool");
+	});
+
+	it("exactInput gives an MCP tool's whole input, not only the command in it", () => {
+		const input = '{"command": "ls", "cwd": "/srv"}';
+		expect(exactInput(makeAsk({ permission: { command: "ls", input, options: [], toolKind: null } }))).toBe(input);
+		expect(exactInput(makeAsk({ permission: { command: "ls", options: [], toolKind: null } }))).toBe("ls");
 	});
 
 	it("whyAsked", () => {

@@ -1150,6 +1150,7 @@ export const composerGallery: GallerySection[] = [
 						<AskActionCard
 							action={ACTIONS[0]?.action as AskAction}
 							threadId={THREAD}
+							wide={26}
 							busy={false}
 							keys={{ approve: "Y", decline: "N" }}
 							onApprove={noop}
