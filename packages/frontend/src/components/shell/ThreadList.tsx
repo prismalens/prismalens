@@ -141,8 +141,8 @@ const without = (m: ThreadListModel, gone: ReadonlySet<string>) => {
 };
 
 /**
- * The sidebar's list (#1101 category 1): what needs you in a bar, then Pinned, Threads and
- * Settled. `?by=<id>` keeps it to the threads one thread started.
+ * The sidebar's list (#1101 category 1): pinned threads, then the rest with what needs you
+ * on top, then Settled. `?by=<id>` keeps it to the threads one thread started.
  */
 export function ThreadList() {
 	const { model, units, feed, isLoading, asks } = useThreadListModel();
@@ -247,7 +247,6 @@ export function ThreadList() {
 					pages={feed.data?.pages.length ?? 0}
 					hasMore={feed.hasNextPage}
 					onMore={more}
-					onBring={held.bring}
 				/>
 			</RowProviders>
 			{undo ? (

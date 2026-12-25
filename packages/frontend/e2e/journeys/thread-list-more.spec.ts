@@ -150,25 +150,8 @@ test.describe("#1020 — thread list journeys (more)", () => {
 
 		await page.goto("/new");
 		const list = page.getByTestId("thread-list");
-		await expect(list.getByTestId("needs-bar-answer")).toHaveText(
-			"1 to answer",
-		);
-		await expect(list.getByTestId("needs-bar-look")).toHaveAccessibleName(
-			"1 needs a look",
-		);
-
-		// A count's tip says where it goes, and the bar stays put while the list scrolls under it.
-		await list.getByTestId("needs-bar-answer").hover();
-		await expect(page.getByRole("tooltip")).toContainText(
-			"Thread with pending approval (No project):",
-		);
 		const threads = list.getByTestId("thread-section-threads");
 		const rows = threads.getByTestId("thread-row");
-		const bar = list.getByTestId("needs-bar");
-		const before = await bar.boundingBox();
-		await rows.nth(24).scrollIntoViewIfNeeded();
-		await expect(rows.nth(0)).not.toBeInViewport();
-		expect(await bar.boundingBox()).toEqual(before);
 		// 27 are not settled: 25 are drawn, then Show 2 more.
 		await expect(rows).toHaveCount(25);
 		for (const [at, n, state] of [

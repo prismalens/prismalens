@@ -127,7 +127,13 @@ it("keeps an ask answerable when its card's code does not load", async () => {
 		model: listOf(row("a", "approval", 2)),
 		asks: asksFor("a"),
 	});
-	await press(q("needs-bar-next"));
+	await act(async () => {
+		document
+			.querySelector('a[data-id="a"]')
+			?.dispatchEvent(
+				new KeyboardEvent("keydown", { key: " ", bubbles: true }),
+			);
+	});
 	await until(() => expect(q("row-ask-failed")).not.toBeNull());
 	expect(q("row-ask-failed")?.textContent).toBe(
 		"The ask did not load.RetryOpen to answer",

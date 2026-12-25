@@ -760,26 +760,35 @@ test.describe("#1020 — thread list and Home", () => {
 			await context.setOffline(false);
 		});
 
-		test("g4. the menu's count of what needs a look opens that thread and closes the menu", async ({
+		test("g4. a pinned row shows its pin first in the list, and no row has a pin to press", async ({
 			page,
 		}) => {
+			const pinned = "00000000-0000-4000-8000-0000000000f4";
 			await serveFeed(page, () => [
+				threadRow({ unseen: false }),
 				threadRow({
-					status: "failed",
-					section: "needs",
-					state: { status: "failed" },
-					unseen: true,
+					id: pinned,
+					unseen: false,
+					pinnedAt: new Date().toISOString(),
 				}),
 			]);
 			await page.goto("/new");
 			await expect(page.getByTestId("composer-input")).toBeVisible();
 			await page.getByTestId("strip-menu").tap();
-			const menu = page.getByTestId("phone-menu");
-			const look = menu.getByTestId("needs-bar-look");
-			await expect(look).toHaveAttribute("aria-label", "1 needs a look");
-			await look.tap();
-			await expect(page).toHaveURL(new RegExp(`/threads/${RUN_ID}$`));
-			await expect(menu).toHaveCount(0);
+			const rows = page
+				.getByTestId("phone-menu")
+				.getByTestId("thread-row-wrap");
+			await expect(rows).toHaveCount(2);
+			await expect(rows.nth(0)).toHaveAttribute("data-row", pinned);
+			await expect(
+				rows.nth(0).getByRole("img", { name: "Pinned" }),
+			).toBeVisible();
+			await expect(
+				rows.nth(1).getByRole("img", { name: "Pinned" }),
+			).toHaveCount(0);
+			await expect(
+				rows.getByRole("button", { name: /^(Pin|Unpin)$/ }),
+			).toHaveCount(0);
 		});
 
 		test("g3. holding a row opens its menu, and lifting the finger leaves it open on the same page", async ({
