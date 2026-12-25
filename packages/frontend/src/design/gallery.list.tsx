@@ -475,6 +475,16 @@ const LABELS: {
 	{ info: st("blocked", { paused: true }) },
 	{ info: st("interrupted", { cause: "restart" }) },
 	{ info: st("stopped") },
+	{
+		info: st("stopped", {
+			stoppedBy: { by: "app", id: "app-claude", name: "Claude Code" },
+		}),
+	},
+	{
+		info: st("stopped", {
+			stoppedBy: { by: "thread", id: "t-1", title: "Fix the flaky test" },
+		}),
+	},
 	{ info: st("failed") },
 	{ info: st("done"), kind: "settled" },
 ];

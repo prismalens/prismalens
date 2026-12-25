@@ -84,7 +84,6 @@ import {
 } from "@/components/thread/session/TurnInput";
 import { useSecondClock } from "@/hooks/use-clock";
 import { useToast } from "@/hooks/use-toast";
-import { usePreview } from "@/lib/api/hooks/use-previews-orpc";
 import { useResolvedLinks } from "@/lib/api/hooks/use-thread-context-orpc";
 import { useAppCommand } from "@/lib/app-commands";
 import { chipData, fileChipData, placeReferences } from "@/lib/copy-chip";
@@ -123,6 +122,7 @@ import {
 import type { MessageSender } from "@/lib/sender";
 import { type RunFold, runFolds, type TurnFold, turnFolds } from "@/lib/spine";
 import { STOP_SOURCE_WORDS } from "@/lib/stop-causes";
+import { stoppedWords } from "@/lib/stopped-by";
 import {
 	nextTranscriptView,
 	onTranscriptViewSwitch,
@@ -147,6 +147,7 @@ import { FailMark } from "./FailMark";
 import { FoldLine } from "./FoldLine";
 import { FoldProvider, useFold, useFoldState } from "./fold-state";
 import { TurnEnd, type TurnSeq, useTurnFiles } from "./TurnEnd";
+import { AppName, AUTHOR_LINK, Stopper } from "./transcript/Author";
 import { InboundRowView } from "./transcript/InboundRow";
 import { MessageMeta, useMessageMeta } from "./transcript/MessageMeta";
 import { TranscriptNode } from "./transcript/registry";
@@ -1734,7 +1735,14 @@ const TranscriptRow = memo(function TranscriptRow({
 										className="mr-2 inline size-3.5 align-[-2px] stroke-[2] text-danger"
 									/>
 								)}
-								{item.text}
+								{item.stoppedBy ? (
+									<>
+										Stopped by <Stopper by={item.stoppedBy} />
+										{item.text.slice(stoppedWords(item.stoppedBy).length)}
+									</>
+								) : (
+									item.text
+								)}
 								{item.detail ? ` ${item.detail}` : ""}
 								{/[.!?]$/.test(item.detail ?? item.text) ? "" : "."}
 							</span>
@@ -1959,7 +1967,7 @@ function OperatorMessage({
 						<Link
 							to="/threads/$id"
 							params={{ id: starter }}
-							className={SENDER_LINK}
+							className={AUTHOR_LINK}
 							data-testid="transcript-starter"
 						>
 							{who}
@@ -1992,9 +2000,6 @@ function OperatorMessage({
 	);
 }
 
-const SENDER_LINK =
-	"text-text-2 underline decoration-hairline underline-offset-[3px] hover:text-text-1 hover:decoration-current focus-visible:outline-1 focus-visible:outline-accent";
-
 /** Who wrote the words below it: a connected app links to its page; your own part of a batch says "You". */
 function SenderName({ sender }: { sender: MessageSender }) {
 	if (sender.you) return <>You</>;
@@ -2007,21 +2012,6 @@ function SenderName({ sender }: { sender: MessageSender }) {
 				sender.name
 			)}
 		</>
-	);
-}
-
-/** The app's page is hidden while its preview is off, so its name is no link then. */
-function AppName({ id, name }: { id: string; name: string }) {
-	if (!usePreview("connected-apps")) return name;
-	return (
-		<Link
-			to="/settings"
-			search={{ tab: "apps", app: id }}
-			className={cn(SENDER_LINK, "[overflow-wrap:anywhere]")}
-			data-testid="transcript-app"
-		>
-			{name}
-		</Link>
 	);
 }
 

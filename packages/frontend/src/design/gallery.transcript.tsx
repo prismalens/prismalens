@@ -7,6 +7,7 @@ import {
 	callWork,
 	type FoldedTurn,
 	type SessionOpening,
+	type StoppedBy,
 } from "@prismalens/contracts";
 import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 import { Transcript } from "@/components/investigation/Transcript";
@@ -40,6 +41,7 @@ import {
 	type TurnInputRef,
 } from "@/lib/investigation-events";
 import { sessionLine } from "@/lib/session-boundary";
+import { stoppedWords } from "@/lib/stopped-by";
 import type { SubagentView } from "@/lib/subagents";
 import { turnSummary } from "@/lib/turn-summary";
 import { cn } from "@/lib/utils";
@@ -463,6 +465,12 @@ const end = (
 	at: "2026-11-05T14:02:00Z",
 	...p,
 });
+
+const STOPPERS: StoppedBy[] = [
+	{ by: "app", id: "app-claude", name: "Claude Code" },
+	{ by: "thread", id: fixtureId("t-1"), title: "Fix the flaky test" },
+	{ by: "thread", id: fixtureId("t-2"), title: null, gone: true },
+];
 
 /** One raw error per failure `failureWords` names, then none and one it does not know; the stage reads its error from `title`. */
 const FAILURES: { id: string; key: string; title: string | null }[] = [
@@ -1342,6 +1350,15 @@ export const transcriptGallery: GallerySection[] = [
 						title: `Started thread ${i + 1}`,
 						link: `/threads/00000000-0000-4000-8000-00000000000${i}`,
 						reason,
+						...(reason === "user_stop"
+							? {
+									stoppedBy: {
+										by: "app" as const,
+										id: "app-claude",
+										name: "Claude Code",
+									},
+								}
+							: {}),
 					})),
 				}}
 			/>
@@ -1473,6 +1490,20 @@ export const transcriptGallery: GallerySection[] = [
 							at: null,
 						}),
 					])}
+					{shot(
+						{
+							id: "run-end-stopped-by",
+							title: "Stopped by an app, a thread, and a thread since deleted",
+						},
+						STOPPERS.map((by, i) =>
+							end(`stopped-by-${i}`, {
+								tone: "stale",
+								text: `${stoppedWords(by)} at 14:02`,
+								stoppedBy: by,
+								at: null,
+							}),
+						),
+					)}
 					{shot(
 						{ id: "run-end-provider-stop", title: "A provider stop's end" },
 						[

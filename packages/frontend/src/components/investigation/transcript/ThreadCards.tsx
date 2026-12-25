@@ -22,6 +22,7 @@ import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { formatClock } from "@/lib/format-time";
 import { cn } from "@/lib/utils";
 import { stopReasons } from "@/registry/closed/stop-reason";
+import { Stopper } from "./Author";
 import { linkStates } from "./link-states";
 
 type Ev<K extends CanonicalEvent["kind"]> = Extract<
@@ -119,7 +120,14 @@ export function ThreadsStoppedCard({
 						<ThreadLink id={s.threadId}>
 							{s.title?.trim() || "A thread"}
 						</ThreadLink>
-						{` stopped: ${stopReasons.get(s.reason).how}`}
+						{s.stoppedBy ? (
+							<>
+								{" stopped: stopped by "}
+								<Stopper by={s.stoppedBy} />
+							</>
+						) : (
+							` stopped: ${stopReasons.get(s.reason).how}`
+						)}
 					</span>
 				))}
 			</span>

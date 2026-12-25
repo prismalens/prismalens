@@ -13,6 +13,7 @@ import {
  * is untrusted: these return plain strings for text nodes, never markup.
  */
 import { threadFailureLine } from "./failure-words";
+import { stoppedWords } from "./stopped-by";
 
 export type RowState = "ask" | "live" | "failed" | "new" | null;
 
@@ -37,7 +38,7 @@ export const STATE_WORD: Record<Exclude<RowState, null>, string> = {
 export function rowLine(t: ThreadRow): string | null {
 	if (isWorkflowLive(t.status)) return lastPlainLine(t.latestText);
 	if (t.status === "failed") return threadFailureLine(t);
-	if (t.status === "cancelled") return "Stopped by you";
+	if (t.status === "cancelled") return stoppedWords(t.state?.stoppedBy);
 	// The agent's own sentence, unprefixed: a label before it only repeated the obvious (#1101 cat 1).
 	return lastPlainLine(t.latestText);
 }
