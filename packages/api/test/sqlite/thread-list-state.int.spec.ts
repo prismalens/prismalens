@@ -218,7 +218,7 @@ describe("Thread list state on SQLite (#1020)", () => {
 		expect(await search("80%")).toEqual(["raise the cap to 80% now"]);
 	});
 
-	it("Given pinned threads older than every page, and one older than the newest 500, When the list is read page by page, Then the first page holds each pinned one and no thread comes twice", async () => {
+	it("Given pinned threads older than every page, and one older than the newest 500, When two pages are read, Then the first page holds each pinned one, and one pinned between two pages leaves no thread out", async () => {
 		const prisma = await pl.prisma();
 		await prisma.investigation.updateMany({ data: { pinnedAt: null } });
 		const now = Date.now();
@@ -244,20 +244,26 @@ describe("Thread list state on SQLite (#1020)", () => {
 			})),
 		});
 
-		const pages: string[][] = [];
-		let cursor: number | null = 0;
-		while (cursor !== null) {
-			const feed: ThreadFeed = await pl.api(`/threads/feed?cursor=${cursor}`);
-			pages.push(feed.units.flatMap((u) => u.threads.map((t) => t.id)));
-			cursor = feed.nextCursor;
-		}
-		const all = pages.flat();
-		expect(pages[0]).toHaveLength(42);
-		expect(pages[0]?.filter((id) => id === near || id === far)).toEqual([
-			near,
-			far,
-		]);
-		expect(new Set(all).size).toBe(all.length);
+		const read = async (query: string) => {
+			const feed = await pl.api<ThreadFeed>(`/threads/feed?${query}`);
+			return {
+				ids: feed.units.flatMap((u) => u.threads.map((t) => t.id)),
+				next: feed.nextCursor,
+			};
+		};
+		const newest = (await read("limit=100")).ids.filter(
+			(id) => id !== near && id !== far,
+		);
+		const page = await read("cursor=0");
+		expect(page.ids).toEqual([...newest.slice(0, 40), near, far]);
+		// The first of the next page is pinned while the reader is still on this one.
+		await pl.api(`/threads/${newest[40]}/pin`, {
+			method: "POST",
+			body: { on: true },
+		});
+		expect((await read(`cursor=${page.next}&limit=60`)).ids).toEqual(
+			newest.slice(40),
+		);
 	});
 
 	it("Given a thread older than the newest 500, When the feed is asked for it by id, Then its row alone comes back", async () => {
@@ -270,5 +276,17 @@ describe("Thread list state on SQLite (#1020)", () => {
 			"Open, far down",
 		]);
 		expect(feed.nextCursor).toBeNull();
+	});
+
+	it("Given two threads that match a search with a _, When the feed is asked for one by id too, Then only that one comes back", async () => {
+		const now = new Date();
+		const id = await thread("read foo_bar one", now);
+		await thread("read foo_bar two", now);
+		const feed = await pl.api<ThreadFeed>(
+			`/threads/feed?id=${id}&search=foo_bar`,
+		);
+		expect(feed.units.flatMap((u) => u.threads.map((t) => t.title))).toEqual([
+			"read foo_bar one",
+		]);
 	});
 });

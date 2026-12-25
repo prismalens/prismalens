@@ -206,7 +206,7 @@ export const ThreadFeedQuerySchema = /* @__PURE__ */ lazySchema(() =>
 		since: CoerceDateSchema.optional(),
 		/** One thread's own row, however far down the list it is. */
 		id: z.string().uuid().optional(),
-		/** Units to skip, pinned ones not counted: the plain list's first page holds every pinned thread besides its `limit`. */
+		/** Units to skip. The plain list's first page also holds every pinned thread, which comes again at its own place. */
 		cursor: z.coerce.number().int().min(0).default(0),
 		limit: z.coerce.number().int().min(1).max(100).default(40),
 		/** Archived threads only; absent lists every thread that is not archived (#1101). */

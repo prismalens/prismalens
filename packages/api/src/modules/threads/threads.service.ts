@@ -883,9 +883,12 @@ export class ThreadsService {
 			plain &&
 			u.section !== "settled" &&
 			u.threads.some((t) => !!t.row.pinnedAt);
-		const paged = listed.filter((u) => !first(u));
-		const slice = paged.slice(q.cursor, q.cursor + q.limit);
-		const page = q.cursor === 0 ? [...listed.filter(first), ...slice] : slice;
+		// Pinned threads keep their place in the pages too, so a pin made between two reads moves no cursor.
+		const page = listed.filter(
+			(u, i) =>
+				(i >= q.cursor && i < q.cursor + q.limit) ||
+				(q.cursor === 0 && first(u)),
+		);
 		const pageIds = page.flatMap((u) => u.threads.map((t) => t.id));
 		const texts = await this.latestTexts(pageIds);
 		const asks = await this.waitingAsks(
@@ -961,7 +964,8 @@ export class ThreadsService {
 					),
 				};
 			}),
-			nextCursor: q.cursor + q.limit < paged.length ? q.cursor + q.limit : null,
+			nextCursor:
+				q.cursor + q.limit < listed.length ? q.cursor + q.limit : null,
 			counts: {
 				...counts,
 				...(Number.isFinite(needsUntil)
@@ -1116,10 +1120,11 @@ export class ThreadsService {
 		const inGroup = q.groupId
 			? Prisma.sql`AND i.groupId IS ${groupOf(q.groupId)}`
 			: Prisma.empty;
+		const one = q.id ? Prisma.sql`AND i.id = ${q.id}` : Prisma.empty;
 		const rows = await this.prisma.$queryRaw<{ id: string }[]>`
 			SELECT i.id FROM threads i
 			LEFT JOIN repositories r ON r.id = i.repositoryId
-			WHERE (${repositoryId} IS NULL OR i.repositoryId = ${repositoryId}) ${inGroup}
+			WHERE (${repositoryId} IS NULL OR i.repositoryId = ${repositoryId}) ${inGroup} ${one}
 				AND (i.title LIKE ${like} ESCAPE '\\'
 					OR r.fullName LIKE ${like} ESCAPE '\\')
 			ORDER BY i.updatedAt DESC

@@ -168,9 +168,12 @@ export function ThreadListView({
 		const past = rows[k].slice(shown[k]).find((n) => n.id === currentId);
 		return past ? [past] : open && !loaded && openIn === k ? [open] : [];
 	};
+	const hasThreads = totals.threads > 0 || below("threads").length > 0;
 	const list = (k: SectionKey): ReactNode => {
 		const after = below(k);
-		const left = totals[k] - shown[k] - after.length;
+		// With every page loaded, a row no page holds is past what the server counts.
+		const counted = loaded || hasMore ? after.length : 0;
+		const left = totals[k] - shown[k] - counted;
 		return (
 			<>
 				{[...rows[k].slice(0, narrowed ? undefined : drawn[k]), ...after].map(
@@ -238,8 +241,8 @@ export function ThreadListView({
 			data-testid="thread-sections"
 		>
 			{rows.pinned.length > 0 && section("pinned", list("pinned"))}
-			{totals.threads > 0 && section("threads", list("threads"))}
-			{!seeking && totals.pinned + totals.threads === 0 && (
+			{hasThreads && section("threads", list("threads"))}
+			{!seeking && totals.pinned === 0 && !hasThreads && (
 				<p
 					className="px-8 py-1 text-meta text-text-3"
 					data-testid="threads-empty"
