@@ -81,6 +81,8 @@ const h = vi.hoisted(() => ({
 	saveDraft: vi.fn(async () => ({ rev: 1, generation: 0 })),
 	answer: vi.fn(),
 	onHost: true,
+	operates: true,
+	again: vi.fn(),
 }));
 
 // The real control over a list of one: the agent and model the composer runs next, and Codex.
@@ -321,7 +323,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
-	useSendMessageAgain: () => ({ mutate: vi.fn(), isPending: false }),
+	useSendMessageAgain: () => ({ mutate: h.again, isPending: false }),
 	useSendQueuedNow: () => ({
 		mutate: vi.fn(),
 		mutateAsync: vi.fn(),
@@ -331,7 +333,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 
 vi.mock("@/hooks/use-operator", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/hooks/use-operator")>()),
-	useOperator: () => ({ managesPairing: h.onHost }),
+	useOperator: () => ({ managesPairing: h.onHost, operates: h.operates }),
 }));
 
 vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
@@ -619,6 +621,8 @@ beforeEach(() => {
 	h.sideFork.mockClear();
 	h.answer.mockReset().mockResolvedValue({});
 	h.onHost = true;
+	h.operates = true;
+	h.again.mockReset();
 	invState.asks = [];
 	delete (invState as { openAsks?: unknown }).openAsks;
 	panelState.subagents = undefined;
@@ -2353,4 +2357,153 @@ describe("the box on a turn that takes messages while it works", () => {
 			expect(sentNow()).toEqual([[text, "now", keepWork]]);
 		},
 	);
+});
+
+describe("a message the agent went on after", () => {
+	const sent = (over: object) =>
+		({
+			...said(2, "alpha"),
+			messageId: "m-1",
+			origin: { kind: "person" },
+			midTurn: true,
+			wentOn: true,
+			...over,
+		}) as unknown as CanonicalEvent;
+	/** The message's own row, on a finished turn of the real conversation. */
+	async function open(over: object = {}) {
+		h.realTranscript = true;
+		invState.isActive = false;
+		invState.investigation = { ...base, status: "completed" as never };
+		invState.events = [said(1, "Read the retry code"), sent(over)];
+		await render();
+		const row = [
+			...document.body.querySelectorAll<HTMLElement>(
+				'[data-testid="transcript-operator"]',
+			),
+		].find((r) => r.textContent?.includes("alpha"));
+		if (!row) throw new Error("no such message");
+		return row;
+	}
+	/** The message's menu, once it has drawn its Copy entry. */
+	async function menu(row: HTMLElement) {
+		await act(async () => {
+			row.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+		});
+		await vi.waitFor(() =>
+			expect(q("menu-copy")?.textContent).toContain("Copy"),
+		);
+		return q("menu-sendAgain");
+	}
+	const press = async (el: HTMLElement | null) => {
+		if (!el) throw new Error("no Send again in the menu");
+		await act(async () => el.click());
+	};
+
+	it("says in its details that it went on and can't confirm reading", async () => {
+		const row = await open();
+
+		expect(row.textContent).toContain(
+			"Agent has gone on since taking this. It can't confirm reading",
+		);
+	});
+
+	it("says nothing of that for a message the agent read", async () => {
+		const row = await open({ wentOn: undefined });
+
+		expect(row.textContent).not.toContain("gone on");
+	});
+
+	it("is sent again from its menu", async () => {
+		const row = await open();
+
+		const entry = await menu(row);
+		expect(entry?.textContent).toContain("Send again");
+		await press(entry);
+
+		expect(h.again.mock.calls.map((c) => c[0])).toEqual([
+			{ id: "inv-1", messageId: "m-1" },
+		]);
+	});
+
+	it.each<[string, object]>([
+		["a message the agent read", { wentOn: undefined }],
+		["an ordinary message", { wentOn: undefined, midTurn: undefined }],
+		[
+			"an app's message",
+			{ origin: { kind: "app", id: "app-1", name: "Deploy bot" } },
+		],
+	])("offers no Send again on %s", async (_what, over) => {
+		const row = await open(over);
+
+		expect(await menu(row)).toBeNull();
+	});
+
+	// It draws as a "From Helper" node, not as one of the person's rows.
+	it("offers no Send again on another thread's message", async () => {
+		h.realTranscript = true;
+		invState.isActive = false;
+		invState.investigation = { ...base, status: "completed" as never };
+		invState.events = [
+			said(1, "Read the retry code"),
+			sent({
+				origin: {
+					kind: "thread",
+					id: "t-9",
+					name: "Helper",
+					link: "/threads/t-9",
+				},
+			}),
+		];
+		await render();
+		const row = [
+			...document.body.querySelectorAll<HTMLElement>(
+				'[data-testid="transcript-node"]',
+			),
+		].find((r) => r.textContent?.includes("From Helper"));
+		expect(row?.textContent).toContain("alpha");
+
+		await act(async () => {
+			row?.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+			await vi.dynamicImportSettled();
+		});
+
+		expect(document.body.textContent).not.toContain("Send again");
+	});
+
+	it("offers no Send again on a device that may only view", async () => {
+		h.operates = false;
+		const row = await open();
+
+		expect(await menu(row)).toBeNull();
+	});
+
+	it("says Not sent again, with the reason, when a second press is refused", async () => {
+		const why = "This message was already sent again or dismissed";
+		h.again.mockImplementation(
+			(_vars: unknown, options: { onError: (e: unknown) => void }) =>
+				options.onError(new Error(why)),
+		);
+		const row = await open();
+		h.toast.mockClear();
+
+		await press(await menu(row));
+
+		expect(h.toast.mock.calls.map((c) => c[0])).toEqual([
+			{ title: "Not sent again", description: why, variant: "destructive" },
+		]);
+	});
 });
