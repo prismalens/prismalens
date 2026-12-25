@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SettlePreview } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
@@ -136,11 +136,11 @@ const gone = (pids: number[]) =>
 	eventually(async () => pids.map(alive), (a) => !a.includes(true), `pids ${pids} to be gone`, WAIT_MS);
 
 /** A real thread held mid-turn at Full access; `release` lets the turn close. */
-async function heldTurn() {
+async function heldTurn(accessLevel = "full-access", scripts = true) {
 	const key = `command-${randomUUID()}`;
 	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
 		method: "POST",
-		body: { subject: { kind: "none" }, text: `fake-session:report-held ${key}`, accessLevel: "full-access" },
+		body: { subject: { kind: "none" }, text: `fake-session:report-held ${key}`, accessLevel },
 	});
 	await eventually(
 		async () => (await db()).investigationEvent.findMany({ where: { investigationId: id } }),
@@ -148,7 +148,8 @@ async function heldTurn() {
 		"the turn to begin",
 		WAIT_MS,
 	);
-	const folder = withScripts((JSON.parse((await row(id))?.workspace as string) as { cwd: string }).cwd);
+	const { cwd } = JSON.parse((await row(id))?.workspace as string) as { cwd: string };
+	const folder = scripts ? withScripts(cwd) : cwd;
 	return { id, folder, release: () => releaseRun(key, pl.fakeState) };
 }
 
@@ -329,6 +330,33 @@ describe("A command passes the approval gate", () => {
 		expect(made.length).toBe(1);
 		expect(await ended(t.id, made[0]!.id)).toMatchObject({ state: "exited", exitCode: 0 });
 		expect(readFileSync(join(t.folder, "marker.txt"), "utf8")).toBe("x");
+	});
+
+	it("Given a thread with no project whose empty folder went with its turn, When the card is approved, Then the command runs in that folder and exits 0", async () => {
+		const turn = await heldTurn("supervised", false);
+		await startCall(turn.id, "node -p process.cwd()");
+		const [card] = await cards(turn.id);
+		turn.release();
+		await eventually(async () => existsSync(turn.folder), (there) => !there, "the folder to go", WAIT_MS);
+
+		await answer(turn.id, card!.askId, "approve");
+		await actionIs(turn.id, "done");
+
+		const made = await rows(turn.id);
+		expect(made.length).toBe(1);
+		expect(await ended(turn.id, made[0]!.id)).toMatchObject({ state: "exited", exitCode: 0, output: `${turn.folder}\n` });
+	});
+
+	it("Given a card for a folder of the user's that is gone, When it is approved, Then nothing starts and the folder is not made again", async () => {
+		const t = await asker("supervised");
+		await startCall(t.id, "node mark.mjs");
+		const [card] = await cards(t.id);
+		rmSync(t.folder, { recursive: true });
+
+		await answer(t.id, card!.askId, "approve");
+		await actionIs(t.id, "failed");
+
+		expect([await rows(t.id), existsSync(t.folder)]).toEqual([[], false]);
 	});
 
 	it("Given Full access, Then it starts with no card", async () => {
