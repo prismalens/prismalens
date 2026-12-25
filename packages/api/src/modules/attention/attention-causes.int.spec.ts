@@ -174,15 +174,23 @@ describe("attention delivery over HTTP", () => {
 		const client = await pl.prisma();
 		try {
 			expect(await unreadIds(threadId)).toEqual([...ids].sort());
-			// Closed as already seen done, so the scan records no finish of its own.
-			await client.$transaction([
-				client.toolAsk.updateMany({ where: { threadId }, data: { status: "expired", closedAt: new Date() } }),
-				client.threadAttention.update({ where: { investigationId: threadId }, data: { lastStatus: "done" } }),
-			]);
 			const { AttentionService } = await import("./attention.service.js");
-			await pl.resolve<InstanceType<typeof AttentionService>>(AttentionService)!.scan();
-			// A scan already in flight can predate the close and queue a second pass.
-			await expect.poll(() => unreadIds(threadId), { timeout: 5_000 }).toEqual([ids[1] as string]);
+			const service = pl.resolve<InstanceType<typeof AttentionService>>(AttentionService)!;
+			const scan = service.scan.bind(service);
+			// A scan that spans the close sees approval, then done, and records a finish of its own.
+			const held = vi.spyOn(service, "scan").mockResolvedValue(0);
+			try {
+				await scan();
+				// Closed as already seen done, so the next scan records no finish either.
+				await client.$transaction([
+					client.toolAsk.updateMany({ where: { threadId }, data: { status: "expired", closedAt: new Date() } }),
+					client.threadAttention.update({ where: { investigationId: threadId }, data: { lastStatus: "done" } }),
+				]);
+				await scan();
+				expect(await unreadIds(threadId)).toEqual([ids[1] as string]);
+			} finally {
+				held.mockRestore();
+			}
 		} finally {
 			await client.investigation.delete({ where: { id: threadId } });
 		}
