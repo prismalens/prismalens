@@ -1,0 +1,211 @@
+{
+	"description": "The first turn holds until released; each later message names how its turn goes: saying nothing, or one word, thought or tool call, then ending, holding, failing or exiting; a turn resumed after a restart is answered.",
+	"agent": {
+		"name": "opencode",
+		"version": "1.18.30-fake"
+	},
+	"commands": [
+		{
+			"name": "review",
+			"description": "Review the diff"
+		}
+	],
+	"turns": [
+		[
+			{
+				"waitForRelease": true
+			},
+			{
+				"say": "Done."
+			}
+		]
+	],
+	"followUpWhen": [
+		{
+			"match": "PrismaLens stopped at",
+			"steps": [
+				{
+					"say": "Going on after the restart."
+				}
+			]
+		},
+		{
+			"match": "/review QUIET",
+			"steps": []
+		},
+		{
+			"match": "/review HOLD",
+			"steps": [
+				{
+					"waitForRelease": true
+				}
+			]
+		},
+		{
+			"match": "QUIET-END",
+			"steps": []
+		},
+		{
+			"match": "QUIET-HOLD",
+			"steps": [
+				{
+					"waitForRelease": true
+				}
+			]
+		},
+		{
+			"match": "QUIET-EXIT",
+			"steps": [
+				{
+					"waitForRelease": true
+				},
+				{
+					"exit": 1
+				}
+			]
+		},
+		{
+			"match": "WORD-HOLD",
+			"steps": [
+				{
+					"say": "ok"
+				},
+				{
+					"waitForRelease": true
+				}
+			]
+		},
+		{
+			"match": "WORD-FAIL",
+			"steps": [
+				{
+					"say": "ok"
+				},
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					}
+				}
+			]
+		},
+		{
+			"match": "WORD-END",
+			"steps": [
+				{
+					"say": "ok"
+				}
+			]
+		},
+		{
+			"match": "THOUGHT-HOLD",
+			"steps": [
+				{
+					"think": "considering"
+				},
+				{
+					"waitForRelease": true
+				}
+			]
+		},
+		{
+			"match": "THOUGHT-FAIL",
+			"steps": [
+				{
+					"think": "considering"
+				},
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					}
+				}
+			]
+		},
+		{
+			"match": "THOUGHT-END",
+			"steps": [
+				{
+					"think": "considering"
+				}
+			]
+		},
+		{
+			"match": "TOOL-HOLD",
+			"steps": [
+				{
+					"tool": {
+						"id": "toolu_out",
+						"title": "`ls`",
+						"rawInput": {
+							"command": "ls"
+						},
+						"ask": false,
+						"output": "a"
+					}
+				},
+				{
+					"waitForRelease": true
+				}
+			]
+		},
+		{
+			"match": "TOOL-FAIL",
+			"steps": [
+				{
+					"tool": {
+						"id": "toolu_out",
+						"title": "`ls`",
+						"rawInput": {
+							"command": "ls"
+						},
+						"ask": false,
+						"output": "a"
+					}
+				},
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					}
+				}
+			]
+		},
+		{
+			"match": "TOOL-END",
+			"steps": [
+				{
+					"tool": {
+						"id": "toolu_out",
+						"title": "`ls`",
+						"rawInput": {
+							"command": "ls"
+						},
+						"ask": false,
+						"output": "a"
+					}
+				}
+			]
+		},
+		{
+			"match": "REFUSED-QUIET",
+			"steps": [
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					},
+					"onlyOnce": true
+				},
+				{
+					"say": "Took it."
+				}
+			]
+		}
+	],
+	"followUp": [
+		{
+			"say": "Answered."
+		}
+	]
+}
