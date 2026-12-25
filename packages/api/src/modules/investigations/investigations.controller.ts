@@ -172,10 +172,10 @@ export class InvestigationsController {
 		return run;
 	}
 
-	/** Sends in progress, by message id: a second press waits for the first one's answer. */
-	private readonly sending = new Map<
+	/** Sends in progress, by message. Static: Nest makes this controller anew for each request. */
+	private static readonly sending = new Map<
 		string,
-		Promise<SendInvestigationMessageResult>
+		{ mode?: string; answer: Promise<SendInvestigationMessageResult> }
 	>();
 
 	/** A message sent again with its own id answers what became of the first, and sends nothing. */
@@ -191,24 +191,28 @@ export class InvestigationsController {
 	): (a: A) => Promise<SendInvestigationMessageResult> {
 		return async (a) => {
 			requireOperate(a.context.request as Request | undefined);
-			const { id, messageId } = a.input;
+			const { id, messageId, mode } = a.input;
 			if (!messageId) return send({ ...a, messageId: randomUUID() });
+			const { sending } = InvestigationsController;
 			const key = `${id}:${messageId}`;
-			const running = this.sending.get(key);
-			if (running) return running;
-			const once = (async () => {
+			for (let first = sending.get(key); first; first = sending.get(key)) {
+				if (first.mode === mode) return first.answer;
+				// Send now, pressed while the same message is being added: it counts once that is done.
+				await first.answer.catch(() => null);
+			}
+			const answer = (async () => {
 				const before = await this.dispatchService.sentBefore(id, messageId);
 				if (before === "elsewhere")
 					throw new ORPCError("CONFLICT", {
 						message: "Another thread already has a message with this id.",
 					});
-				if (!before) return send({ ...a, messageId });
-				if (before === "queued" && a.input.mode === "now")
+				if (!before) return { ...(await send({ ...a, messageId })), messageId };
+				if (before === "queued" && mode === "now")
 					await this.dispatchService.sendNow(id, messageId, { kind: "person" });
 				return { state: before, messageId };
-			})();
-			this.sending.set(key, once);
-			return once.finally(() => this.sending.delete(key));
+			})().finally(() => sending.delete(key));
+			sending.set(key, { mode, answer });
+			return answer;
 		};
 	}
 

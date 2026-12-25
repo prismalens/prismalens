@@ -973,7 +973,7 @@ export const SendInvestigationMessageResultSchema = /* @__PURE__ */ lazySchema(
 		z.object({
 			/** `queued`: it waits in line. `resumed`: the run had finished and a follow-up reopened its session (#747). */
 			state: z.enum(["queued", "sent", "resumed"]),
-			/** A queued message's id: its `message_queued` and `operator_message` events carry it (#820). */
+			/** The id its events carry (#820): a queued message's, or the one the sender named. */
 			messageId: z.string().uuid().optional(),
 		}),
 );
