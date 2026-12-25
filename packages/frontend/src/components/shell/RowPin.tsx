@@ -4,6 +4,7 @@
 import type { ThreadRow } from "@prismalens/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { Pin } from "lucide-react";
+import { runOnTarget } from "@/components/kit/registry";
 import { Hint } from "@/components/shared/Hint";
 import { userMovedThreads } from "@/hooks/use-list-hold";
 import { threadMenuMutations } from "@/lib/api/hooks/use-threads-orpc";
@@ -20,19 +21,19 @@ export function RowPin({
 	const queryClient = useQueryClient();
 	const on = !!thread.pinnedAt;
 	const label = on ? "Unpin" : "Pin";
+	const toggle = () => {
+		// The reader moved this row: the list applies it now, not after they leave.
+		userMovedThreads([thread.id]);
+		void runOnTarget("thread.pin", thread.id, () =>
+			threadMenuMutations.pin(queryClient).mutate({ id: thread.id, on: !on }),
+		);
+	};
 	return (
 		<Hint label={label}>
 			<button
 				type="button"
 				aria-label={label}
-				onClick={() => {
-					// The reader moved this row: the list applies it now, not after they leave.
-					userMovedThreads([thread.id]);
-					void threadMenuMutations
-						.pin(queryClient)
-						.mutate({ id: thread.id, on: !on })
-						.catch(() => {});
-				}}
+				onClick={toggle}
 				className={cn(
 					className,
 					"z-10 rounded-control text-text-3 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:hidden touch:min-h-0! touch:min-w-0!",
