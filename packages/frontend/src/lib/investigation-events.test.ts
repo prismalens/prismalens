@@ -1657,8 +1657,8 @@ describe("a run PrismaLens did not resume after two stops", () => {
 			...step,
 		}),
 	);
-	const items = () =>
-		deriveTranscript(events, {
+	const items = (from = events) =>
+		deriveTranscript(from, {
 			run: {
 				kind: "chat",
 				status: "failed",
@@ -1675,6 +1675,18 @@ describe("a run PrismaLens did not resume after two stops", () => {
 	it("shows no failed end and nothing that says it was not resumed", () => {
 		expect(items().filter((i) => i.kind === "end" && i.tone === "failed")).toEqual([]);
 		expect(items().filter((i) => JSON.stringify(i).includes("Not resumed"))).toEqual([]);
+	});
+
+	it("never says that the agent stopped: PrismaLens did", () => {
+		expect(items().filter((i) => i.kind === "end")).toEqual([]);
+	});
+
+	it("adds no end and no Reply to try again when the stop gives no reason", () => {
+		const held = events.map((e) =>
+			e.kind === "error" ? { ...e, message: "PrismaLens stopped before the follow-up finished." } : e,
+		);
+		expect(items(held).filter((i) => i.kind === "end")).toEqual([]);
+		expect(items(held).filter((i) => JSON.stringify(i).includes("Reply to try again"))).toEqual([]);
 	});
 
 	it("keeps the one divider, which says when PrismaLens stopped the second time", () => {

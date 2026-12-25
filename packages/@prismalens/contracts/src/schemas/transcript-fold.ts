@@ -121,6 +121,35 @@ export const EVENT_FOLD: { readonly [K in CanonicalEvent["kind"]]: FoldClass } =
 		rewind_restored: "read",
 	};
 
+/** Kinds PrismaLens records between turns: the next message's opening, or news while nobody works. */
+const BETWEEN_TURNS: ReadonlySet<CanonicalEvent["kind"]> = new Set([
+	"branch_done",
+	"session_config",
+	"session_opened",
+	"message_queued",
+	"message_edited",
+	"message_withdrawn",
+	"resume_scheduled",
+	"resumed",
+	"auto_paused",
+	"agent_quota",
+	"pr_status",
+	"pr_subscription",
+	"pull_request_linked",
+	"jobs_ended",
+	"turn_set_aside",
+	"thread_rewound",
+	"turn_reverted",
+	"rewind_undone",
+	"rewind_interrupted",
+	"rewind_restored",
+] as const);
+
+/** Whether an event moves its turn's clock; one that doesn't would count your idle time as work. */
+export function timesTurn(e: CanonicalEvent): boolean {
+	return !BETWEEN_TURNS.has(e.kind);
+}
+
 /** An event's fold class; a delivered message from another thread is `thread`, an outcome `read`. */
 export function eventFold(e: CanonicalEvent): FoldClass {
 	if (e.kind === "operator_message") {

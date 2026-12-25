@@ -813,7 +813,7 @@ export class InvestigationsController {
 									: "This thread works in its own worktree. Start a new thread to work in your checkout.",
 							});
 					}
-					if (TERMINAL_STATUSES.has(investigation.status)) {
+					const followUp = async (investigation: Investigation) => {
 						const reason = await this.blockedReason(investigation);
 						if (reason) throw new ORPCError("CONFLICT", { message: reason });
 						const chosen = await this.followUpSession(investigation, input);
@@ -864,7 +864,9 @@ export class InvestigationsController {
 						);
 						await this.investigationsService.personSpoke(input.id);
 						return { state: "resumed" as const };
-					}
+					};
+					if (TERMINAL_STATUSES.has(investigation.status))
+						return followUp(investigation);
 					// A message that says what it asks for must match the live turn (#673 w59, OBJ-004).
 					if (input.kind) {
 						const refusal = await this.investigationsService.liveKindRefusal(
@@ -912,6 +914,10 @@ export class InvestigationsController {
 						});
 					}
 					if (state === null) {
+						// It ended while the message was on its way, as right after Stop: nothing took it, so it carries on.
+						const ended = await this.investigationsService.findById(input.id);
+						if (ended && TERMINAL_STATUSES.has(ended.status))
+							return followUp(ended);
 						// A pending run has no holder until the dispatcher claims it.
 						if (investigation.status === "pending") {
 							throw new ORPCError("CONFLICT", {

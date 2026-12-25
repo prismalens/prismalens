@@ -230,6 +230,8 @@ interface FoldItem {
 	until?: string | null;
 	text?: string;
 	state?: string;
+	/** When a message's turn did its last work. */
+	ended?: string;
 }
 
 const ms = (t?: string | null) => (t ? new Date(t).getTime() : Number.NaN);
@@ -282,8 +284,9 @@ export function turnFolds(
 		// Narration alone is no work to fold: a turn needs a step behind its row.
 		if (!hidden.some((i) => items[i]?.kind !== "prose")) continue;
 		const from = ms(items[start]?.at);
-		let to = Number.NaN;
-		for (let i = start + 1; i < end; i++) {
+		let to = ms(items[start]?.ended);
+		// A recorded end stands: a line the next message's opening drew is not this turn's work.
+		for (let i = Number.isNaN(to) ? start + 1 : end; i < end; i++) {
 			for (const t of [ms(items[i]?.until), ms(items[i]?.at)])
 				if (!Number.isNaN(t) && (Number.isNaN(to) || t > to)) to = t;
 		}
