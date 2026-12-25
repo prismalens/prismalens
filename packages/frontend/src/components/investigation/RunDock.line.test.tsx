@@ -15,7 +15,7 @@ import {
 	vi,
 } from "vitest";
 import { orpc } from "@/lib/api/orpc-client";
-import { lineMessages } from "@/lib/investigation-events";
+import { lineMessages, type WaitingMessage } from "@/lib/investigation-events";
 import { loadThreadSchemas } from "@/lib/thread-schemas-load";
 import { type ApiMap, renderHookWithApp, renderWithApp } from "@/test/render";
 import { RunDock } from "./RunDock";
@@ -182,7 +182,7 @@ describe("Send now in the list", () => {
 			{ api: api() },
 		);
 	const buttons = (container: HTMLElement) =>
-		[...container.querySelectorAll('[data-testid="composer-queued"]')].map(
+		[...container.querySelectorAll('[data-testid="waiting-row"]')].map(
 			(row) => !!row.querySelector('[data-testid="queued-sendNow"]'),
 		);
 
@@ -202,7 +202,7 @@ describe("Send now in the list", () => {
 		);
 	});
 
-	it("is absent for one already sent before the others", async () => {
+	it("is absent on one already sent now", async () => {
 		const { container } = await dock([
 			stored(FIRST, "first", {
 				how: "interrupt",
@@ -213,5 +213,198 @@ describe("Send now in the list", () => {
 		]);
 
 		expect(buttons(container)).toEqual([false, true]);
+	});
+});
+
+/** A waiting message as the dock is given it. */
+const row = (
+	n: number,
+	over: Partial<WaitingMessage> = {},
+): WaitingMessage => ({
+	key: `m${n}`,
+	messageId: `m${n}`,
+	text: `message ${n}`,
+	attachments: [],
+	why: "Waiting",
+	...over,
+});
+const rows = (count: number) =>
+	Array.from({ length: count }, (_, i) => row(i + 1));
+
+const listed = (queued: WaitingMessage[], handed: string[] = []) => (
+	<>
+		<button type="button" data-testid="outside">
+			outside
+		</button>
+		<RunDock
+			asks={[]}
+			queued={queued}
+			handed={new Set(handed)}
+			runId={ID}
+			agent="OpenCode"
+		/>
+	</>
+);
+const one = (id: string) =>
+	document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const all = (id: string) => [
+	...document.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`),
+];
+const shown = () => all("waiting-text").map((e) => e.textContent);
+const states = () => all("waiting-row").map((e) => e.dataset.state);
+const click = (el: HTMLElement | null | undefined) =>
+	act(async () => el?.click());
+
+describe("the waiting rows", () => {
+	it("shows three and says how many more there are and from whom", async () => {
+		await renderWithApp(
+			listed([
+				...rows(3),
+				row(4),
+				row(5, { from: "Fix the login page", kind: "thread" }),
+				row(6),
+				row(7, { from: "Fix the login page", kind: "thread" }),
+				row(8),
+			]),
+			{ api: api() },
+		);
+		expect(shown()).toEqual(["message 1", "message 2", "message 3"]);
+		expect(one("waiting-more")?.textContent).toBe(
+			"5 more: 3 from you, Fix the login page",
+		);
+		await click(one("waiting-more"));
+		expect(all("waiting-row")).toHaveLength(8);
+		await click(one("waiting-more"));
+		expect(all("waiting-row")).toHaveLength(3);
+	});
+
+	it("says who sent a row that isn't yours", async () => {
+		await renderWithApp(
+			listed([row(1), row(2, { from: "Deploy bot", kind: "app" })]),
+			{ api: api() },
+		);
+		expect(shown()).toEqual(["message 1", "Deploy bot: message 2"]);
+	});
+
+	it("always shows the one being edited here, as a fourth row", async () => {
+		const editing = {
+			open: null,
+			placeOf: (m: WaitingMessage) =>
+				m.messageId === "m6" ? ("here" as const) : null,
+			start: () => {},
+			cancel: () => {},
+			changed: () => {},
+			save: async () => {},
+			removed: () => {},
+			pending: false,
+		};
+		await renderWithApp(
+			<RunDock
+				asks={[]}
+				queued={rows(6)}
+				editing={editing}
+				runId={ID}
+				agent="OpenCode"
+			/>,
+			{ api: api() },
+		);
+		expect(shown()).toEqual([
+			"message 1",
+			"message 2",
+			"message 3",
+			"message 6",
+		]);
+		expect(one("waiting-more")?.textContent).toBe("2 more: 2 from you");
+	});
+
+	it("opens the whole message on a click on its text, and closes it on another", async () => {
+		const long = "first line\nsecond line";
+		await renderWithApp(listed([row(1, { text: long })]), { api: api() });
+		expect(one("waiting-full")).toBeNull();
+		await click(one("waiting-text"));
+		expect(one("waiting-full")?.textContent).toBe(long);
+		await click(one("waiting-text"));
+		expect(one("waiting-full")).toBeNull();
+	});
+
+	it.each<[number, string | null]>([
+		[59, null],
+		[60, "1 min"],
+		[59 * 60, "59 min"],
+		[60 * 60, "1 h"],
+		[23 * 3600, "23 h"],
+		[24 * 3600, "1 d"],
+	])("gives a message %i seconds old the age %s", async (seconds, words) => {
+		const at = new Date(Date.now() - seconds * 1000).toISOString();
+		await renderWithApp(listed([row(1, { at })]), { api: api() });
+		expect(one("waiting-age")?.textContent ?? null).toBe(words);
+	});
+});
+
+describe("the list while the pointer or the keyboard is on it", () => {
+	const pointer = (type: "pointerover" | "pointerout") =>
+		act(async () => {
+			one("waiting-list")?.dispatchEvent(
+				new PointerEvent(type, {
+					bubbles: true,
+					pointerType: "mouse",
+					relatedTarget: document.body,
+				}),
+			);
+		});
+
+	it("keeps a row that goes in its place, says why, and only counts a new one", async () => {
+		const app = await renderWithApp(listed(rows(3)), { api: api() });
+		await pointer("pointerover");
+
+		await app.rerender(listed([row(3), row(4)], ["m1"]));
+
+		expect(shown()).toEqual(["message 1", "message 2", "message 3"]);
+		expect(states()).toEqual(["gone", "gone", "waiting"]);
+		expect(all("waiting-gone").map((e) => e.textContent)).toEqual([
+			"Handed over",
+			"No longer waiting",
+		]);
+		expect(one("waiting-more")?.textContent).toBe("1 more: 1 from you");
+
+		await pointer("pointerout");
+
+		expect(shown()).toEqual(["message 3", "message 4"]);
+		expect(states()).toEqual(["waiting", "waiting"]);
+		expect(one("waiting-more")).toBeNull();
+	});
+
+	it("says Removed on a row removed here", async () => {
+		const app = await renderWithApp(listed(rows(2)), {
+			api: {
+				...api(),
+				"investigations.withdrawMessage": { state: "withdrawn" },
+			},
+		});
+		await pointer("pointerover");
+
+		await click(all("queued-remove")[0]);
+		await vi.waitFor(() =>
+			expect(all("waiting-gone").map((e) => e.textContent)).toEqual([
+				"Removed",
+			]),
+		);
+		await app.rerender(listed([row(2)]));
+
+		expect(shown()).toEqual(["message 1", "message 2"]);
+	});
+
+	it("holds still under keyboard focus, gives the gone row's place the focus, and closes up on leaving", async () => {
+		const app = await renderWithApp(listed(rows(3)), { api: api() });
+		await act(async () => all("waiting-text")[1]?.focus());
+
+		await app.rerender(listed([row(1), row(3)]));
+
+		expect(states()).toEqual(["waiting", "gone", "waiting"]);
+		expect(document.activeElement).toBe(all("waiting-row")[1]);
+
+		await act(async () => one("outside")?.focus());
+
+		expect(shown()).toEqual(["message 1", "message 3"]);
 	});
 });

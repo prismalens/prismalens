@@ -50,74 +50,72 @@ const q = (id: string) =>
 	document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const press = (el: HTMLElement | null) => act(async () => el?.click());
 
-describe("the heading over messages a pause holds", () => {
-	it("stands above the waiting list, only while something is held and waits", async () => {
+describe("the heading over messages a hold keeps", () => {
+	it("stands above the rows, only while something is held and waits", async () => {
 		const app = await renderWithApp(dock({ paused: paused() }));
-		const line = q("dock-paused");
-		const list = q("dock-queued");
-		expect(list).not.toBeNull();
-		expect(line && list && line.compareDocumentPosition(list)).toBe(
+		const line = q("line-held");
+		const row = q("waiting-row");
+		expect(line && row && line.compareDocumentPosition(row)).toBe(
 			Node.DOCUMENT_POSITION_FOLLOWING,
 		);
 		await app.rerender(dock(null));
-		expect(q("dock-queued")).not.toBeNull();
-		expect(q("dock-paused")).toBeNull();
+		expect(q("waiting-row")).not.toBeNull();
+		expect(q("line-held")).toBeNull();
 		await app.rerender(dock({ paused: paused() }, []));
-		expect(q("dock-paused")).toBeNull();
+		expect(q("line-held")).toBeNull();
+		expect(q("waiting-list")).toBeNull();
 	});
 
 	it.each<[string, HeldLine, string]>([
-		["a person's Stop", { paused: paused() }, "Paused when you stopped it"],
+		["a person's Stop", { paused: paused() }, "you stopped the thread"],
 		[
 			"a named thread",
 			{ paused: paused({ kind: "thread", name: "Release notes" }) },
-			"Paused by Release notes",
+			"Release notes stopped the thread",
 		],
 		[
 			"a named app",
 			{ paused: paused({ kind: "app", name: "Deploy bot" }) },
-			"Paused by Deploy bot",
+			"Deploy bot stopped the thread",
 		],
 		[
 			"a thread with no name",
 			{ paused: paused({ kind: "thread" }) },
-			"Paused by another thread",
+			"another thread stopped the thread",
 		],
 		[
 			"an app with no name",
 			{ paused: paused({ kind: "app" }) },
-			"Paused by a connected app",
+			"a connected app stopped the thread",
 		],
 		[
 			"a failed run",
 			{ paused: paused(undefined, "failed_run") },
-			"Paused: the last run failed",
-		],
-		[
-			"a failed run whose failure is on screen",
-			{ paused: paused(undefined, "failed_run"), failureShown: true },
-			"Paused",
-		],
-		[
-			"one paused job",
-			{ paused: paused(), jobs: 1 },
-			"Paused when you stopped it, with 1 job",
-		],
-		[
-			"two paused jobs",
-			{ paused: paused(), jobs: 2 },
-			"Paused when you stopped it, with 2 jobs",
+			"the last run failed",
 		],
 	])("says why for %s", async (_name, held, words) => {
 		await renderWithApp(dock(held));
-		expect(q("dock-paused-why")?.textContent).toBe(words);
+		expect(q("line-held-why")?.textContent).toBe(`Waiting, because ${words}`);
 	});
 
-	it.each<[string, HeldLine | null]>([
-		["paused", { paused: paused() }],
+	it("counts on Continue the messages that will go, leaving out one being edited", async () => {
+		const onContinue = vi.fn();
+		const rows = [
+			...queued,
+			{ ...queued[0], key: "m2", messageId: "m2", editId: "e1" },
+			{ ...queued[0], key: "m3", messageId: "m3" },
+		] as WaitingMessage[];
+		await renderWithApp(dock({ paused: paused(), onContinue }, rows));
+		expect(q("line-continue")?.textContent).toBe("Continue (2)");
+		await press(q("line-continue"));
+		expect(onContinue).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		["held", { paused: paused() }],
 		["running", null],
-	])(
-		"offers a view-only device no way to send, edit or withdraw while %s",
+	] as [string, HeldLine | null][])(
+		"offers a view-only device no button on the list while %s",
 		async (_name, held) => {
 			const rows = [{ ...queued[0], canSendNow: true } as WaitingMessage];
 			const actions = () =>
@@ -125,12 +123,13 @@ describe("the heading over messages a pause holds", () => {
 					(b) => b.getAttribute("aria-label"),
 				);
 			const app = await renderWithApp(dock(held, rows));
-			expect(actions()).toEqual(["Send now", "Edit", "Withdraw"]);
+			expect(actions()).toEqual(["Send now", "Remove"]);
 			await app.rerender(dock(held, rows, true));
 			expect(actions()).toEqual([]);
-			expect(q("composer-queued")?.textContent).toBe("Check the logs");
+			expect(q("line-continue")).toBeNull();
+			expect(q("waiting-text")?.textContent).toBe("Check the logs");
 			await act(async () =>
-				q("composer-queued")?.dispatchEvent(
+				q("waiting-row")?.dispatchEvent(
 					new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
 				),
 			);
@@ -138,31 +137,20 @@ describe("the heading over messages a pause holds", () => {
 		},
 	);
 
-	it("offers Resume only when it can lift the pause", async () => {
-		const onResume = vi.fn();
-		const app = await renderWithApp(dock({ paused: paused() }));
-		expect(q("dock-paused")).not.toBeNull();
-		expect(q("dock-paused-resume")).toBeNull();
-		await app.rerender(dock({ paused: paused(), onResume }));
-		expect(q("dock-paused-resume")?.textContent).toBe("Resume");
-		await press(q("dock-paused-resume"));
-		expect(onResume).toHaveBeenCalledTimes(1);
+	it("keeps focus and does nothing when Continue is pressed while pending", async () => {
+		const onContinue = vi.fn();
+		const app = await renderWithApp(dock({ paused: paused(), onContinue }));
+		q("line-continue")?.focus();
+		await app.rerender(dock({ paused: paused(), onContinue, pending: true }));
+		await press(q("line-continue"));
+		expect(onContinue).not.toHaveBeenCalled();
+		expect(document.activeElement).toBe(q("line-continue"));
+		expect(q("line-continue")?.hasAttribute("disabled")).toBe(false);
 	});
 
-	it("keeps focus and does nothing when pressed while resuming", async () => {
-		const onResume = vi.fn();
-		const app = await renderWithApp(dock({ paused: paused(), onResume }));
-		q("dock-paused-resume")?.focus();
-		await app.rerender(dock({ paused: paused(), onResume, pending: true }));
-		await press(q("dock-paused-resume"));
-		expect(onResume).not.toHaveBeenCalled();
-		expect(document.activeElement).toBe(q("dock-paused-resume"));
-		expect(q("dock-paused-resume")?.hasAttribute("disabled")).toBe(false);
-	});
-
-	it("says a failed Resume as the list's one alert", async () => {
+	it("says a failed Continue as the list's one alert", async () => {
 		await renderWithApp(
-			dock({ paused: paused(), onResume: vi.fn(), error: "Still closing." }),
+			dock({ paused: paused(), onContinue: vi.fn(), error: "Still closing." }),
 		);
 		expect(
 			[...document.querySelectorAll('[role="alert"]')].map(
@@ -171,22 +159,22 @@ describe("the heading over messages a pause holds", () => {
 		).toEqual(["Still closing."]);
 	});
 
-	it("hands focus on once when the heading goes while Resume has it", async () => {
+	it("hands focus on once when the heading goes while Continue has it", async () => {
 		const onFocusLost = vi.fn();
-		const held = { paused: paused(), onResume: vi.fn(), onFocusLost };
+		const held = { paused: paused(), onContinue: vi.fn(), onFocusLost };
 		const app = await renderWithApp(dock(held));
-		q("dock-paused-resume")?.focus();
+		q("line-continue")?.focus();
 		await app.rerender(dock(null));
 		expect(onFocusLost).toHaveBeenCalledTimes(1);
 	});
 
 	it("leaves focus alone when the heading goes and focus is elsewhere", async () => {
 		const onFocusLost = vi.fn();
-		const held = { paused: paused(), onResume: vi.fn(), onFocusLost };
+		const held = { paused: paused(), onContinue: vi.fn(), onFocusLost };
 		const app = await renderWithApp(dock(held));
 		q("elsewhere")?.focus();
 		await app.rerender(dock(null));
-		expect(q("dock-paused")).toBeNull();
+		expect(q("line-held")).toBeNull();
 		expect(onFocusLost).not.toHaveBeenCalled();
 	});
 });

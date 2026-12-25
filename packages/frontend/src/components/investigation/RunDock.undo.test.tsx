@@ -30,9 +30,9 @@ const q = (id: string) =>
 const press = (id: string) => act(async () => q(id)?.click());
 const said = () => document.body.textContent ?? "";
 
-async function withdraw(api: ApiMap) {
+async function remove(api: ApiMap) {
 	const app = await renderWithApp(dock(queued), { api });
-	await press("queued-withdraw");
+	await press("queued-remove");
 	await vi.waitFor(() =>
 		expect(app.calls).toContain("investigations.withdrawMessage"),
 	);
@@ -47,20 +47,20 @@ beforeAll(() => {
 });
 
 // The toast store outlives a test, so the case that must show none runs first.
-describe("undoing a withdrawn message", () => {
+describe("undoing a removed message", () => {
 	it("shows no toast when the server offers no undo", async () => {
-		await withdraw({
+		await remove({
 			"investigations.withdrawMessage": { state: "withdrawn" },
 		});
-		await waitForUi(() => expect(q("dock-queued")).toBeNull());
+		await waitForUi(() => expect(q("waiting-list")).toBeNull());
 		await act(() => new Promise((done) => setTimeout(done, 200)));
-		expect(said()).not.toContain("Message withdrawn");
+		expect(said()).not.toContain("Message removed");
 		expect(q("queued-undo")).toBeNull();
 	});
 
 	it("offers Undo after the list has gone, and Undo restores that message", async () => {
 		const restored: Record<string, string>[] = [];
-		const app = await withdraw({
+		const app = await remove({
 			"investigations.withdrawMessage": { state: "withdrawn", undoMs: 8000 },
 			"investigations.restoreMessage": (r) => {
 				restored.push(r.params);
@@ -69,8 +69,8 @@ describe("undoing a withdrawn message", () => {
 		});
 		await app.rerender(dock([]));
 		await waitForUi(() => expect(q("queued-undo")?.textContent).toBe("Undo"));
-		expect(said()).toContain("Message withdrawn");
-		expect(q("dock-queued")).toBeNull();
+		expect(said()).toContain("Message removed");
+		expect(q("waiting-list")).toBeNull();
 
 		await press("queued-undo");
 
@@ -79,14 +79,14 @@ describe("undoing a withdrawn message", () => {
 		);
 		await app.rerender(dock(queued));
 		await waitForUi(() =>
-			expect(q("composer-queued")?.textContent).toContain("Check the logs"),
+			expect(q("waiting-text")?.textContent).toContain("Check the logs"),
 		);
 		expect(said()).not.toContain("Not undone");
 	});
 
 	it("says why in the server's words when the undo fails", async () => {
 		const words = "It was withdrawn too long ago to undo. Send it again.";
-		await withdraw({
+		await remove({
 			"investigations.withdrawMessage": { state: "withdrawn", undoMs: 8000 },
 			"investigations.restoreMessage": () => {
 				throw new Error(words);

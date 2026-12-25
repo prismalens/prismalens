@@ -8,13 +8,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { formatClock } from "@/lib/format-time";
 import type { AskRecord } from "@/lib/run-asks";
-import { type QueuedCtx, queuedEdit, queuedWithdraw } from "./message.actions";
+import { type QueuedCtx, queuedEdit, queuedRemove } from "./message.actions";
 import { RunDock } from "./RunDock";
 
 const mutateSpy = vi.fn();
 const withdrawSpy = vi.fn();
 const editSpy = vi.fn();
 const entriesSpy = vi.fn((..._args: unknown[]) => []);
+const start = vi.fn();
+const editing = {
+	open: null,
+	placeOf: () => null,
+	start,
+	cancel: vi.fn(),
+	changed: vi.fn(),
+	save: vi.fn(),
+	removed: vi.fn(),
+	pending: false,
+};
 
 vi.mock("@/components/kit/registry", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/components/kit/registry")>()),
@@ -50,6 +61,7 @@ beforeEach(() => {
 	root = createRoot(container);
 	mutateSpy.mockClear();
 	withdrawSpy.mockClear();
+	start.mockClear();
 	editSpy.mockClear();
 	entriesSpy.mockClear();
 	answerError = null;
@@ -103,6 +115,7 @@ describe("RunDock queued messages", () => {
 						queued={queued.map((q) => ({ ...q, attachments: [] }))}
 						runId="run-1"
 						agent="Claude Code"
+						editing={editing}
 					/>
 				</TooltipProvider>,
 			);
@@ -120,25 +133,25 @@ describe("RunDock queued messages", () => {
 			container.querySelectorAll('[data-mark="delivery"]'),
 		).map((m) => m.getAttribute("aria-label"));
 		expect(marks).toEqual([
-			"Delivery: Queued 1 of 2: waits for the agent's next pause",
-			"Delivery: Queued 2 of 2: waits for the agent's next pause",
+			"Delivery: Waiting, 1 of 2",
+			"Delivery: Waiting, 2 of 2",
 		]);
 	});
 
-	it("a message the API has not answered yet cannot be edited or withdrawn", async () => {
+	it("a message the API has not answered yet cannot be edited or removed", async () => {
 		await renderQueued([{ key: "local-1", text: "check the pool" }]);
 		const facts = ctxOf(0).facts;
 		expect(queuedEdit.disabled?.(facts)).toBe("Not saved yet");
-		expect(queuedWithdraw.disabled?.(facts)).toBe("Not saved yet");
+		expect(queuedRemove.disabled?.(facts)).toBe("Not saved yet");
 	});
 
-	it("Withdraw sends the server's message id, not the row's local key", async () => {
+	it("Remove sends the server's message id, not the row's local key", async () => {
 		await renderQueued([
 			{ key: "local-1", messageId: "srv-1", text: "check the pool" },
 		]);
 		const ctx = ctxOf(0);
-		expect(queuedWithdraw.disabled?.(ctx.facts)).toBe(false);
-		queuedWithdraw.run(ctx);
+		expect(queuedRemove.disabled?.(ctx.facts)).toBe(false);
+		queuedRemove.run(ctx);
 		expect(withdrawSpy).toHaveBeenCalledTimes(1);
 		expect(withdrawSpy.mock.calls[0]?.[0]).toEqual({
 			id: "run-1",
@@ -146,15 +159,12 @@ describe("RunDock queued messages", () => {
 		});
 	});
 
-	it("Edit opens the message's text in a field", async () => {
+	it("Edit hands the message to the message box", async () => {
 		await renderQueued([
 			{ key: "local-1", messageId: "srv-1", text: "check the pool" },
 		]);
 		await act(async () => queuedEdit.run(ctxOf(0)));
-		const field = container.querySelector(
-			'input[aria-label="Queued message"]',
-		) as HTMLInputElement | null;
-		expect(field?.value).toBe("check the pool");
+		expect(start.mock.calls.map((c) => c[0].messageId)).toEqual(["srv-1"]);
 	});
 });
 
