@@ -16,6 +16,8 @@ gate "sparkles / trailing arrow" 'Sparkle|ArrowRight|→' '' "$(echo "$added" | 
 gate "uppercase mini-heading" '\buppercase\b'
 # GUIDELINES rule 26. A leading space or quote: `hover:` and `data-[on]:` fills are not at rest.
 gate "icon button filled at rest" 'size-[678] [^"]*justify-center rounded-control[^"]* bg-surface-[234]'
+# A letter inside a 16 or 20 px mark is part of the mark, beside its name.
+gate "text under 12 px" 'text-\[([0-9]|1[01])px\]' 'size-[45]\b'
 long=$(echo "$added" | grep -oE '<(Empty|Blank)[^>]*(text|title|description)="[^"]+"' | grep -oE '(text|title|description)="[^"]+"' \
 	| sed -E 's/^[a-z]+="//; s/"$//' | awk 'NF>5')
 [ -n "$long" ] && { printf 'empty-state copy over 5 words:\n%s\n\n' "$long"; fail=1; }

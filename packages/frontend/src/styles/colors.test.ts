@@ -155,8 +155,8 @@ describe("throwaway theme pair invariants", () => {
 	it("passes every contrastTable row in both light and dark modes", () => {
 		const lightRows = contrastTable("light", throwaway);
 		const darkRows = contrastTable("dark", throwaway);
-		expect(lightRows.length).toBe(34);
-		expect(darkRows.length).toBe(34);
+		expect(lightRows.length).toBe(37);
+		expect(darkRows.length).toBe(37);
 		expect(lightRows.filter((r) => !r.pass).map((r) => r.pair)).toEqual([]);
 		expect(darkRows.filter((r) => !r.pass).map((r) => r.pair)).toEqual([]);
 	});

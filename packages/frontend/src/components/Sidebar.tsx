@@ -397,7 +397,7 @@ const sidebarFull = () =>
 
 /** The rail's label under each icon; at full width the inline label shows instead. */
 const RAIL_LABEL =
-	"hidden max-w-full truncate text-[10px] leading-none max-xl:block [[data-sidebar-folded]_&]:block";
+	"hidden max-w-full truncate text-meta leading-none max-xl:block [[data-sidebar-folded]_&]:block";
 
 /** The rail's Threads: the list in a sheet, since there is no Threads page (sheet §1). */
 function ThreadsSheet({ signedIn }: { signedIn: boolean }) {
@@ -425,7 +425,7 @@ function ThreadsSheet({ signedIn }: { signedIn: boolean }) {
 							<span
 								aria-hidden
 								className={cn(
-									"absolute top-0 left-1/2 ml-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-semibold text-[10px] text-surface-1 leading-none tabular-nums outline-2 outline-sidebar outline-solid",
+									"absolute top-0 left-1/2 ml-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-semibold text-meta text-surface-1 leading-none tabular-nums outline-2 outline-sidebar outline-solid",
 									model.needs.some((n) => isAskStatus(n.info.status))
 										? "bg-warn"
 										: "bg-danger",

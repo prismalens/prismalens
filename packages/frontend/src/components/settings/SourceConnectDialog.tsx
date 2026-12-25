@@ -79,7 +79,7 @@ export function StepList({
 					>
 						<span
 							className={cn(
-								"grid size-[18px] place-items-center rounded-full bg-surface-3 text-[11px] font-semibold text-text-2",
+								"grid size-[18px] place-items-center rounded-full bg-surface-3 text-meta font-semibold text-text-2",
 								on && "bg-accent-solid text-accent-fg",
 								done && "bg-ok/18 text-ok",
 							)}
