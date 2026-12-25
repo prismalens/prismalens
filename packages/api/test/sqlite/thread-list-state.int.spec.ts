@@ -217,4 +217,58 @@ describe("Thread list state on SQLite (#1020)", () => {
 		});
 		expect(await search("80%")).toEqual(["raise the cap to 80% now"]);
 	});
+
+	it("Given pinned threads older than every page, and one older than the newest 500, When the list is read page by page, Then the first page holds each pinned one and no thread comes twice", async () => {
+		const prisma = await pl.prisma();
+		await prisma.investigation.updateMany({ data: { pinnedAt: null } });
+		const now = Date.now();
+		const pinnedAt = new Date(now);
+		const quiet = async (title: string, at: Date) => {
+			const id = await thread(title, at);
+			await prisma.investigation.update({
+				where: { id },
+				data: { lastVisitedAt: at, updatedAt: at, autoSettle: "never", pinnedAt },
+			});
+			return id;
+		};
+		// The 501 rows above are newer than the last one; 60 more put the first past a page.
+		const near = await quiet("Pinned past the page", new Date(now - 60_000));
+		const far = await quiet("Pinned past the cap", new Date(now - 9 * DAY_MS));
+		await prisma.investigation.createMany({
+			data: Array.from({ length: 60 }, (_, i) => ({
+				kind: "chat",
+				status: "completed",
+				title: `Fresh ${i}`,
+				createdAt: new Date(now + i),
+				updatedAt: new Date(now + i),
+			})),
+		});
+
+		const pages: string[][] = [];
+		let cursor: number | null = 0;
+		while (cursor !== null) {
+			const feed: ThreadFeed = await pl.api(`/threads/feed?cursor=${cursor}`);
+			pages.push(feed.units.flatMap((u) => u.threads.map((t) => t.id)));
+			cursor = feed.nextCursor;
+		}
+		const all = pages.flat();
+		expect(pages[0]).toHaveLength(42);
+		expect(pages[0]?.filter((id) => id === near || id === far)).toEqual([
+			near,
+			far,
+		]);
+		expect(new Set(all).size).toBe(all.length);
+	});
+
+	it("Given a thread older than the newest 500, When the feed is asked for it by id, Then its row alone comes back", async () => {
+		const prisma = await pl.prisma();
+		const old = new Date(Date.now() - 2 * DAY_MS);
+		const id = await thread("Open, far down", old);
+		await prisma.investigation.update({ where: { id }, data: { updatedAt: old } });
+		const feed = await pl.api<ThreadFeed>(`/threads/feed?id=${id}`);
+		expect(feed.units.flatMap((u) => u.threads.map((t) => t.title))).toEqual([
+			"Open, far down",
+		]);
+		expect(feed.nextCursor).toBeNull();
+	});
 });

@@ -32,6 +32,7 @@ import { useRowKeys } from "@/hooks/use-row-keys";
 import { useSettleUndo } from "@/hooks/use-settle-undo";
 import {
 	type ThreadFeedInput,
+	useFeedRow,
 	useSettleThread,
 	useThreadAskState,
 	useThreadFeed,
@@ -42,6 +43,7 @@ import { lazyPart } from "@/lib/lazy";
 import { useKeptRow, withKeptRow } from "@/lib/open-row";
 import {
 	type ListNode,
+	nodesOf,
 	type ThreadListModel,
 	threadList,
 } from "@/lib/thread-list";
@@ -105,7 +107,7 @@ export function useThreadListModel(
 		],
 	);
 	useNeedsUntil(counts?.needsUntil, feed.refetch);
-	return { model, units, feed, isLoading, asks };
+	return { model, units, feed, isLoading, asks, statusFor };
 }
 
 /** When each thread was asked to stop from this device, until that is refused. */
@@ -146,7 +148,8 @@ const without = (m: ThreadListModel, gone: ReadonlySet<string>) => {
  * on top, then Settled. `?by=<id>` keeps it to the threads one thread started.
  */
 export function ThreadList() {
-	const { model, units, feed, isLoading, asks } = useThreadListModel();
+	const { model, units, feed, isLoading, asks, statusFor } =
+		useThreadListModel();
 	const stops = useStops();
 	const now = useNow(30_000) ?? 0;
 	// The tab title reads the list's own count as soon as the list has it, not after the deferred attention code (#1101 bar 4.3).
@@ -176,6 +179,13 @@ export function ThreadList() {
 	);
 	const navigate = useNavigate();
 	const currentId = useCurrentThread();
+	const openRow = useFeedRow(currentId);
+	const [open] =
+		openRow && !openRow.archivedAt && !archived.has(openRow.id)
+			? nodesOf({ section: openRow.section, threads: [openRow] }, (t, info) =>
+					statusFor(t.id, info),
+				)
+			: [];
 
 	if (isLoading) return <ListLoading />;
 	if (feed.isError && units.length === 0)
@@ -274,6 +284,7 @@ export function ThreadList() {
 					stops={stops}
 					now={now}
 					currentId={currentId}
+					open={open}
 					onSettle={onSettle}
 					leaving={(id) =>
 						id === undo?.id ||
