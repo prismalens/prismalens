@@ -206,7 +206,7 @@ export class InvestigationsController {
 					throw new ORPCError("CONFLICT", {
 						message: "Another thread already has a message with this id.",
 					});
-				if (!before) return { ...(await send({ ...a, messageId })), messageId };
+				if (!before) return { messageId, ...(await send({ ...a, messageId })) };
 				if (before === "queued" && mode === "now")
 					await this.dispatchService.sendNow(id, messageId, { kind: "person" });
 				return { state: before, messageId };
