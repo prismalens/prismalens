@@ -21,6 +21,7 @@ export function Strip({
 	title,
 	testId,
 	live,
+	quiet,
 }: {
 	/** Tints the strip in the status's registry colour; the header keeps its mark (one fact, one place). */
 	status?: StatusKind;
@@ -36,14 +37,20 @@ export function Strip({
 	testId?: string;
 	/** Announce changes politely, for a strip that appears on its own. */
 	live?: boolean;
+	/** Nothing is wrong: a plain surface, for a state the person may leave as it is. */
+	quiet?: boolean;
 }) {
 	return (
 		<section
 			aria-label={label ?? head}
 			role={live ? "status" : undefined}
 			className={cn(
-				"flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-t-[8px] px-3 pt-1.5 pb-2.5 text-meta",
-				(status && STATUS_DEFS[status].wash) || "bg-warn/10",
+				"flex items-center gap-x-3 gap-y-0.5 rounded-t-[8px] px-3 pt-1.5 pb-2.5 text-meta",
+				// Its one action stays on the right, on a phone too.
+				!quiet && "flex-wrap",
+				quiet
+					? "bg-surface-2"
+					: (status && STATUS_DEFS[status].wash) || "bg-warn/10",
 			)}
 			data-testid={testId}
 			data-strip
@@ -71,7 +78,12 @@ export function Strip({
 				)}
 			</span>
 			{actions && (
-				<span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+				<span
+					className={cn(
+						"flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5",
+						quiet && "shrink-0",
+					)}
+				>
 					{actions}
 				</span>
 			)}

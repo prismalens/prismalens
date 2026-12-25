@@ -27,6 +27,7 @@ import type {
 	PrSource,
 	PullRequest,
 	RunWorkspace,
+	SettledBy,
 	ThreadPullRequests,
 	ThreadRowPr,
 	WorkItem,
@@ -1544,7 +1545,15 @@ export class PullRequestsService implements OnModuleInit {
 				NOT: { OR: OUTSTANDING },
 				pullRequests: { none: { state: { notIn: ["merged", "closed"] } } },
 			},
-			data: { settledAt: clock.date(), settleActionId: randomUUID() },
+			data: {
+				settledAt: clock.date(),
+				settleActionId: randomUUID(),
+				settledBy: JSON.stringify({
+					by: "merge",
+					pr: owner.number,
+				} satisfies SettledBy),
+				settleEnds: null,
+			},
 		});
 		if (changed.count) liveChanges.noteTopic("threads");
 		if (changed.count)

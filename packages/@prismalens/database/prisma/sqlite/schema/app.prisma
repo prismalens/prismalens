@@ -234,6 +234,8 @@ model Investigation {
   pinPosition    Float? // place in Pinned
   placeActionId  String? // the action that last moved, placed or cleared it; its Undo compares this
   settleActionId String? // the settle that last wrote settledAt; its Undo compares this
+  settledBy      String? // JSON SettledBy: what wrote settledAt; null when it is not known
+  settleEnds     String? // JSON SettleEnds: what that settle ends, then what it ended
 
   toolClientId String? // the connected app that started it
 

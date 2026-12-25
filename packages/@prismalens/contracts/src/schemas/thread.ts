@@ -377,6 +377,8 @@ export const SettleThreadSchema = /* @__PURE__ */ lazySchema(() =>
 		settled: z.boolean(),
 		/** On Undo: each thread's state from Settle's `previous`, restored exactly. */
 		restore: z.array(SettledStateSchema).optional(),
+		/** On Reopen: the settle it was pressed on (`SettledInfo.actionId`); a newer one is left standing. */
+		onlyIf: z.string().max(80).nullable().optional(),
 		/** Required when the block has a running run: settling stops it at once. */
 		stopRunning: z.boolean().optional(),
 	}),

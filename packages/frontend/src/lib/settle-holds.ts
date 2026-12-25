@@ -27,7 +27,11 @@ export interface SettleHoldView {
 
 export const SETTLE_HOLDS: Readonly<Record<SettleHold, SettleHoldView>> = {
 	running: { Icon: Bot, one: "running agent", many: "running agents" },
-	watches: { Icon: Eye, one: "watch", many: "watches" },
+	watches: {
+		Icon: Eye,
+		one: "pull request watch",
+		many: "pull request watches",
+	},
 	crons: { Icon: CalendarClock, one: "schedule", many: "schedules" },
 	commands: { Icon: SquareTerminal, one: "command", many: "commands" },
 	wakes: { Icon: AlarmClock, one: "wake", many: "wakes" },

@@ -12,7 +12,9 @@ import type {
 	JobAttachment,
 	MessageOrigin,
 	RunChoice,
+	SettledBy,
 	SettledState,
+	SettleEnds,
 	SettleResponse,
 	StartThreadInput,
 	ThreadFeed,
@@ -166,6 +168,8 @@ interface SettledWrite {
 	teardownAt?: Date | null;
 	/** Set by a reopen alone; an Undo is none. */
 	reopenedAt?: Date;
+	settledBy: string | null;
+	settleEnds: string | null;
 }
 
 interface OpenedRoots {
@@ -1278,7 +1282,7 @@ export class ThreadsService {
 		id: string,
 		data: { lastVisitedAt: Date } | SettledWrite,
 		/** A put-back or an Undo writes only while the row still holds what that settle wrote. */
-		onlyIf: { value?: Date | null; by?: string } = {},
+		onlyIf: { value?: Date | null; by?: string | null } = {},
 	): Promise<boolean> {
 		for (let attempt = 0; attempt < 3; attempt++) {
 			const row = await this.prisma.investigation.findUnique({
@@ -1291,7 +1295,7 @@ export class ThreadsService {
 				(row.settledAt?.getTime() ?? null) !== (onlyIf.value?.getTime() ?? null)
 			)
 				return true;
-			if (onlyIf.by && row.settleActionId !== onlyIf.by)
+			if (onlyIf.by !== undefined && row.settleActionId !== onlyIf.by)
 				throw new ORPCError("CONFLICT", {
 					message: "This thread was settled or reopened since",
 					data: { reason: "changed" },
@@ -1300,7 +1304,7 @@ export class ThreadsService {
 				where: {
 					id,
 					updatedAt: row.updatedAt,
-					...(onlyIf.by ? { settleActionId: onlyIf.by } : {}),
+					...(onlyIf.by !== undefined ? { settleActionId: onlyIf.by } : {}),
 				},
 				data: { ...data, updatedAt: row.updatedAt },
 			});
@@ -1314,14 +1318,18 @@ export class ThreadsService {
 	 * a rollback would also undo other requests' writes made on the shared connection meanwhile.
 	 */
 	private async writeSettled(
-		writes: Array<{ id: string; onlyIfBy?: string } & SettledWrite>,
+		writes: Array<{ id: string; onlyIfBy?: string | null } & SettledWrite>,
 		prior: Map<string, SettledWrite>,
 	): Promise<void> {
 		const done: string[] = [];
 		const wrote = new Map(writes.map((w) => [w.id, w.settledAt]));
 		try {
 			for (const { id, onlyIfBy, ...data } of writes) {
-				await this.readState(id, data, onlyIfBy ? { by: onlyIfBy } : {});
+				await this.readState(
+					id,
+					data,
+					onlyIfBy !== undefined ? { by: onlyIfBy } : {},
+				);
 				done.push(id);
 			}
 		} catch (e) {
@@ -1330,7 +1338,13 @@ export class ThreadsService {
 				await this.readState(
 					id,
 					// The earlier action's id too, so the Undo it gave still works.
-					{ settledAt: null, settleActionId: null, ...prior.get(id) },
+					{
+						settledAt: null,
+						settleActionId: null,
+						settledBy: null,
+						settleEnds: null,
+						...prior.get(id),
+					},
 					{ value: wrote.get(id) ?? null },
 				).catch(() => {
 					unrestored++;
@@ -1353,7 +1367,11 @@ export class ThreadsService {
 		id: string,
 		settled: boolean,
 		restore?: SettledState[],
-		opts: { stopRunning?: boolean; operate?: boolean } = {},
+		opts: {
+			stopRunning?: boolean;
+			operate?: boolean;
+			onlyIf?: string | null;
+		} = {},
 	): Promise<SettleResponse> {
 		const block = await this.lifecycle.block(id);
 		if (!block.length)
@@ -1368,16 +1386,19 @@ export class ThreadsService {
 				updatedAt: true,
 				teardownAt: true,
 				settleActionId: true,
+				settledBy: true,
+				settleEnds: true,
 			},
 		});
 		const prior = new Map(
-			rows.map(({ id, settledAt, teardownAt, settleActionId }) => [
+			rows.map(({ id, lastActivityAt: _, updatedAt: __, ...state }) => [
 				id,
-				{ settledAt, teardownAt, settleActionId },
+				state,
 			]),
 		);
 		const now = clock.date();
-		if (!settled) return this.unsettle(id, block, rows, prior, now, restore);
+		if (!settled)
+			return this.unsettle(id, block, rows, prior, now, restore, opts.onlyIf);
 		const ended = await this.lifecycle.preview(id);
 		if (ended.running && !opts.stopRunning)
 			throw new ORPCError("CONFLICT", {
@@ -1420,6 +1441,16 @@ export class ThreadsService {
 				id: r.id,
 				settledAt,
 				settleActionId,
+				settledBy: JSON.stringify({ by: "person" } satisfies SettledBy),
+				// The preview counts the whole block, so only a thread on its own can say it.
+				settleEnds:
+					ids.length === 1 && ended.wakes + ended.watches + ended.crons
+						? JSON.stringify({
+								wakes: ended.wakes,
+								watches: ended.watches,
+								crons: ended.crons,
+							} satisfies SettleEnds)
+						: null,
 				// A thread settled before keeps its own teardown, as Undo keeps its own state.
 				...(isSettled(r) ? {} : { teardownAt: undoUntil }),
 			})),
@@ -1451,6 +1482,7 @@ export class ThreadsService {
 		prior: Map<string, SettledWrite>,
 		now: Date,
 		restore?: SettledState[],
+		onlyIf?: string | null,
 	): Promise<SettleResponse> {
 		if (restore) {
 			const named = rows.find((r) => r.id === id);
@@ -1477,6 +1509,8 @@ export class ThreadsService {
 					settledAt: true,
 					teardownAt: true,
 					settleActionId: true,
+					settledBy: true,
+					settleEnds: true,
 				},
 			});
 			for (const { id, ...state } of states) prior.set(id, state);
@@ -1485,6 +1519,8 @@ export class ThreadsService {
 					id: r.id,
 					settledAt: r.settledAt ? new Date(r.settledAt) : null,
 					settleActionId: randomUUID(),
+					settledBy: null,
+					settleEnds: null,
 					...(r.settleActionId ? { onlyIfBy: r.settleActionId } : {}),
 					// A thread settled before the one being undone keeps the teardown it already had.
 					...(r.settledAt ? {} : { teardownAt: null }),
@@ -1501,7 +1537,10 @@ export class ThreadsService {
 					settledAt: null,
 					teardownAt: null,
 					settleActionId: randomUUID(),
+					settledBy: null,
+					settleEnds: null,
 					reopenedAt: now,
+					...(onlyIf !== undefined ? { onlyIfBy: onlyIf } : {}),
 				},
 			],
 			prior,

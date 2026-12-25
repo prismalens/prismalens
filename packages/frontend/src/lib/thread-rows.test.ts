@@ -96,6 +96,10 @@ describe("thread rows (#1020)", () => {
 		expect(announcements(before, [unit(row({ section: "settled" }))])).toEqual([
 			"Retry logic cleanup: settled",
 		]);
+		// The open thread's page says it.
+		expect(
+			announcements(before, [unit(row({ section: "settled" }))], "t1"),
+		).toEqual([]);
 		expect(
 			announcements(new Map(), [unit(row({ section: "needs" }))]),
 		).toEqual([]);

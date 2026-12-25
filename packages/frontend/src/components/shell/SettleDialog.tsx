@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { SETTLE_UNDO_MS, type SettlePreview } from "@prismalens/contracts";
+import {
+	SETTLE_UNDO_MS,
+	type SettledState,
+	type SettlePreview,
+} from "@prismalens/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { Confirm } from "@/components/shared/Confirm";
 import { Button } from "@/components/ui/button";
-import { ToastAction } from "@/components/ui/toast";
 import { useSettleThread } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
-import { notice } from "@/lib/feedback";
-import { getErrorMessage } from "@/lib/get-error-message";
 import {
 	endsNothing,
 	holdCount,
@@ -69,9 +70,17 @@ export function SettleHolds({ preview }: { preview: SettlePreview }) {
 	);
 }
 
+export interface SettledNow {
+	at: string;
+	/** The server took it; before that the page only expects it to. */
+	answered?: true;
+	/** Settle's answer: what Undo sends back, and until when. */
+	undo?: { previous: SettledState[]; undoUntil: string; ended: SettlePreview };
+}
+
 /**
  * Settle from a thread's menu (#1101 category 20): what it ends first, then Settle. With
- * nothing to end it settles at once, as a row does; the notice's Undo restores it whole.
+ * nothing to end it settles at once, as a row does; the page's own line offers Undo.
  */
 export function SettleDialog({
 	thread,
@@ -80,8 +89,8 @@ export function SettleDialog({
 }: {
 	thread: { id: string; title: string | null };
 	onClose: () => void;
-	/** The settle's time, at once and then the server's; null once Undo put it back, undefined if it failed. */
-	onSettled?: (at: string | null | undefined) => void;
+	/** At once, then with the server's own time and what Undo needs; undefined if it failed. */
+	onSettled?: (now: SettledNow | undefined) => void;
 }) {
 	const preview = useQuery({
 		...orpc.threads.settlePreview.queryOptions({ input: { id: thread.id } }),
@@ -93,7 +102,7 @@ export function SettleDialog({
 	// The promise, not mutate's callbacks: those are dropped once the dialog unmounts (#1101 category 20).
 	const confirm = () => {
 		// The header reads Settled from the click, not the round trip (#1101 cat 20).
-		onSettled?.(new Date().toISOString());
+		onSettled?.({ at: new Date().toISOString() });
 		return settle
 			.mutateAsync({
 				id: thread.id,
@@ -103,51 +112,16 @@ export function SettleDialog({
 			.then(
 				({ previous, undoUntil, ended }) => {
 					// The server's own settle time, so a reload shows the same minute.
-					onSettled?.(
-						undoUntil
+					onSettled?.({
+						at: undoUntil
 							? new Date(Date.parse(undoUntil) - SETTLE_UNDO_MS).toISOString()
 							: new Date().toISOString(),
-					);
-					onClose();
-					const left = undoUntil
-						? Math.max(0, Date.parse(undoUntil) - Date.now())
-						: SETTLE_UNDO_MS;
-					notice({
-						title: "Settled",
-						description:
-							ended &&
-							(Object.keys(SETTLE_HOLDS) as SettleHold[]).some(
-								(h) => holdCount(ended, h) > 0,
-							)
-								? settleEndsLine(ended)
-								: undefined,
-						duration: left,
-						action: (
-							<ToastAction
-								altText="Undo the settle"
-								onClick={() =>
-									void settle
-										.mutateAsync({
-											id: thread.id,
-											settled: false,
-											restore: previous,
-										})
-										.then(
-											() => onSettled?.(null),
-											(e: unknown) =>
-												notice({
-													title: "Not undone",
-													description: getErrorMessage(e),
-													variant: "destructive",
-												}),
-										)
-								}
-								data-testid="settle-undo"
-							>
-								Undo
-							</ToastAction>
-						),
+						answered: true,
+						...(undoUntil && ended
+							? { undo: { previous, undoUntil, ended } }
+							: {}),
 					});
+					onClose();
 				},
 				(e: unknown) => {
 					onSettled?.(undefined);

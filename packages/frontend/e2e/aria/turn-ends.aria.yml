@@ -89,11 +89,11 @@
   - list:
     - listitem:
       - paragraph: /Usage limit reached\. Resumes \d+:\d+\./
-- text: Restart separator and Settled
+- text: Restart separator and what a settle ended
 - log:
   - list:
     - separator: /PrismaLens stopped at \d+:\d+/
-    - listitem: /Settled \d+:\d+/
+    - listitem: Settling ended 1 PR watch
 - text: A thread with no messages
 - log:
   - list:
