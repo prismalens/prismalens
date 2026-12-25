@@ -94,3 +94,29 @@ describe("withSender", () => {
 		},
 	);
 });
+
+describe("withSender on a message sent now", () => {
+	const alpha: MessageOrigin = { kind: "thread", id: "a", name: "Alpha" };
+	const app: MessageOrigin = { kind: "app", id: "app-1", name: "Deploy bot" };
+
+	it.each<[string, MessageOrigin, string]>([
+		["the user", { kind: "person" }, ". The user sent it now"],
+		["another thread", { kind: "thread", id: "b", name: "Beta" }, ". Sent now by Beta, another thread"],
+		["its own sender", alpha, ". It was sent now, ahead of others"],
+	])("says who when %s sent it", (_, nowBy, words) => {
+		expect(withSender("do it", { text: "do it", origin: alpha, nowBy })).toBe(
+			`[From Alpha, another thread, not the user${words}]\ndo it`,
+		);
+	});
+
+	it("adds it to a connected app's header too", () => {
+		const plain = withSender("do it", { text: "do it", origin: app });
+		expect(withSender("do it", { text: "do it", origin: app, nowBy: { kind: "person" } })).toBe(
+			plain.replace("]\n", ". The user sent it now]\n"),
+		);
+	});
+
+	it("adds no line to a person's own message", () => {
+		expect(withSender("do it", { text: "do it", origin: { kind: "person" }, nowBy: { kind: "person" } })).toBe("do it");
+	});
+});

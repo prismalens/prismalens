@@ -925,3 +925,63 @@ describe("the live status after a message PrismaLens wrote", () => {
 		},
 	);
 });
+
+describe("who sent a waiting message now, on the thread that got it", () => {
+	const alpha = { kind: "thread" as const, id: "a", name: "Alpha" };
+	const carried = (nowBy?: object) =>
+		({
+			kind: "operator_message",
+			...base(1),
+			text: "check it",
+			mode: "queue",
+			delivered: true,
+			messageId: "m1",
+			origin: alpha,
+			...(nowBy ? { nowBy } : {}),
+		}) as CanonicalEvent;
+	const card = {
+		kind: "thread_message",
+		...base(2),
+		direction: "received",
+		type: "message",
+		peerId: "a",
+		peerLink: "/threads/a",
+		peerTitle: "Alpha",
+		text: "check it",
+		mode: "queue",
+		messageId: "m1",
+	} as CanonicalEvent;
+	const marks = (events: CanonicalEvent[]) =>
+		deriveTranscript(events, { run: ended, nodes: () => true }).flatMap((i) =>
+			i.kind === "node" && i.event.kind === "thread_message"
+				? [i.nowBy ?? null]
+				: [],
+		);
+
+	it.each<[string, object | undefined, string | null]>([
+		["the person", { kind: "person" }, "you"],
+		["another thread", { kind: "thread", id: "b", name: "Beta" }, "Beta"],
+		["its own sender", alpha, null],
+		["nobody", undefined, null],
+	])("marks the card for %s, in either order of the two events", (_, nowBy, mark) => {
+		expect(marks([carried(nowBy), { ...card, ...base(2) }])).toEqual([mark]);
+		expect(marks([{ ...card, ...base(1) }, { ...carried(nowBy), ...base(2) }])).toEqual([mark]);
+	});
+
+	it("marks the row drawn from the message itself when no card is recorded", () => {
+		// Not the thread's opening message, which stays the opening one.
+		const opening = {
+			...carried(),
+			...base(0),
+			messageId: "m0",
+			origin: { kind: "person" },
+		} as CanonicalEvent;
+		const later = {
+			...carried({ kind: "person" }),
+			...base(1),
+			messageId: undefined,
+		} as CanonicalEvent;
+
+		expect(marks([opening, later])).toEqual(["you"]);
+	});
+});

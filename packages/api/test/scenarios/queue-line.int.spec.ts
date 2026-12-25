@@ -447,3 +447,129 @@ describe("what a sending agent is told when its Send now stops nothing", () => {
 		expect(await statusOf(t.id)).toBe("running");
 	});
 });
+
+describe("who sent a waiting message before the others", () => {
+	/** The prompt that carried `key`, as the agent read it. */
+	function prompted(key: string): string {
+		const line = readFileSync(join(pl.fakeState, "prompts.jsonl"), "utf8")
+			.split("\n")
+			.find((l) => l.includes(key));
+		const { prompt } = JSON.parse(line ?? '{"prompt":[]}') as { prompt: { text?: string }[] };
+		return prompt.map((b) => b.text ?? "").join("");
+	}
+	/** Who the record says sent the message carrying `key` now; null for nobody. */
+	async function nowByOf(threadId: string, key: string) {
+		const rows = await (await pl.prisma()).investigationEvent.findMany({ where: { investigationId: threadId } });
+		const said = rows
+			.map((r) => JSON.parse(r.event) as { kind: string; text?: string; nowBy?: { kind: string; id?: string } })
+			.filter((e) => e.kind === "operator_message" && e.text?.includes(key));
+		return said.map((e) => (e.nowBy ? [e.nowBy.kind, e.nowBy.id ?? null] : null));
+	}
+	const dispatch = async () => {
+		const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
+		return pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
+	};
+
+	/** A held thread with a message from the thread "Alpha" waiting on it. */
+	async function waitingFromAlpha() {
+		const t = await held();
+		const key = word();
+		release(key);
+		const alpha = await thread("Alpha", { accessLevel: "full-access" });
+		await (await dispatch()).sendMessage(
+			t.id,
+			{ text: `check ${key}`, origin: { kind: "thread", id: alpha, name: "Alpha" } },
+			"queue",
+		);
+		const messageId = (await lineOf(t.id)).messages[0]?.messageId as string;
+		return { t, key, alpha, messageId };
+	}
+
+	it("the person's Send now says the user sent it, and the author stays", async () => {
+		const { t, key, messageId } = await waitingFromAlpha();
+
+		await pl.api(`${threadPath(t.id)}/messages/${messageId}/now`, { method: "POST", body: {} });
+		await gets([key], [[key]]);
+
+		expect(prompted(key)).toBe(`[From Alpha, another thread, not the user. The user sent it now]\ncheck ${key}`);
+		expect(await nowByOf(t.id, key)).toEqual([["person", null]]);
+	});
+
+	it("another thread can't send it now: it goes in its turn", async () => {
+		const { t, key, messageId } = await waitingFromAlpha();
+		const beta = await thread("Beta", { accessLevel: "full-access" });
+
+		const took = await (await dispatch()).sendNow(t.id, messageId, { kind: "thread", id: beta, name: "Beta" });
+		release(t.key);
+		await gets([key], [[key]]);
+
+		expect(took).toBe(false);
+		expect(prompted(key)).toBe(`[From Alpha, another thread, not the user]\ncheck ${key}`);
+		expect(await nowByOf(t.id, key)).toEqual([null]);
+	});
+
+	it("its own sender's Send now says so and names nobody else", async () => {
+		const { t, key, alpha, messageId } = await waitingFromAlpha();
+
+		await (await dispatch()).sendNow(t.id, messageId, { kind: "thread", id: alpha, name: "Alpha" });
+		await gets([key], [[key]]);
+
+		expect(prompted(key)).toBe(`[From Alpha, another thread, not the user. It was sent now, ahead of others]\ncheck ${key}`);
+		expect(await nowByOf(t.id, key)).toEqual([["thread", alpha]]);
+	});
+
+	it("a message sent in its turn says nothing about sending now", async () => {
+		const { t, key } = await waitingFromAlpha();
+
+		release(t.key);
+		await gets([key], [[key]]);
+
+		expect(prompted(key)).toBe(`[From Alpha, another thread, not the user]\ncheck ${key}`);
+		expect(await nowByOf(t.id, key)).toEqual([null]);
+	});
+
+	it.each([
+		["sent in its turn", false],
+		["sent now", true],
+	])("a person's own message goes out as written when %s", async (_name, now) => {
+		const t = await held();
+		const key = word();
+		release(key);
+		const { messageId } = await say(t.id, `mine ${key}`);
+		const send = now
+			? () => pl.api(`${threadPath(t.id)}/messages/${messageId}/now`, { method: "POST", body: {} })
+			: async () => release(t.key);
+
+		await send();
+		await gets([key], [[key]]);
+
+		expect(prompted(key)).toBe(`mine ${key}`);
+	});
+
+	it("a waiting row is labelled for a schedule, a pull request and a wake, and shows others' own words", async () => {
+		const t = await held();
+		const k = word();
+		const from = [
+			{ text: `run the sweep ${k}`, origin: { kind: "schedule" as const, id: "c1", name: "nightly" } },
+			{ text: `two checks fail ${k}`, origin: { kind: "pr" as const, name: "acme/api#7" } },
+			{ text: `Look at the deploy ${k}\nand report`, origin: { kind: "wake" as const, id: "w1" } },
+			{ text: `from a person ${k}`, origin: { kind: "person" as const } },
+			{ text: `from a thread ${k}`, origin: { kind: "thread" as const, id: "t-9", name: "Helper" } },
+			{ text: `from an app ${k}`, origin: { kind: "app" as const, id: "a-1", name: "Deploy bot" } },
+		];
+		const d = await dispatch();
+		for (const said of from) await d.sendMessage(t.id, said, "queue");
+
+		const { messages } = await pl.api<{ messages: { label: string | null; text: string }[] }>(`${threadPath(t.id)}/line`);
+
+		expect(messages.map((m) => [m.label, m.text])).toEqual([
+			["scheduled message", `run the sweep ${k}`],
+			["new activity", `two checks fail ${k}`],
+			[`Look at the deploy ${k}`, `Look at the deploy ${k}\nand report`],
+			[null, `from a person ${k}`],
+			[null, `from a thread ${k}`],
+			[null, `from an app ${k}`],
+		]);
+		await stop(t.id);
+	});
+});
