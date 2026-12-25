@@ -239,6 +239,48 @@ describe("the bar", () => {
 			expect(router.state.location.pathname).toBe("/threads/f"),
 		);
 	});
+	it("Next opens the thread itself for an ask whose row a filter leaves out", async () => {
+		const model = listOf(row("a", "approval", 2), row("b", "done", 3));
+		const { router } = await draw({
+			model,
+			asks: asksFor("a"),
+			filter: (n) => n.id === "b",
+		});
+		expect(rowsIn("threads")).toEqual(["b"]);
+		await press(q("needs-bar-next"));
+		await until(() =>
+			expect(router.state.location.pathname).toBe("/threads/a"),
+		);
+		expect(q("row-ask-card")).toBeNull();
+	});
+	it("stays on the page when the ask after an answered one is on a row the list leaves out", async () => {
+		const a = row("a", "approval", 2);
+		const b = row("b", "approval", 3);
+		const filter = (n: { id: string }) => n.id === "a";
+		const { again, router } = await draw({
+			model: listOf(a, b),
+			asks: asksFor("a", "b"),
+			filter,
+		});
+		await press(q("needs-bar-next"));
+		await until(() => expect(q("row-ask-card")).not.toBeNull());
+		await armed();
+		await act(async () => {
+			document.activeElement?.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "y", bubbles: true }),
+			);
+		});
+		await until(() => expect(answer.mock.calls).toHaveLength(1));
+		await again({
+			model: listOf(row("a", "done", 0), b),
+			asks: asksFor("b"),
+			filter,
+		});
+		await until(() => expect(q("row-ask-card")).toBeNull());
+		// Past the 700 ms pause before the next ask and the 80 ms it takes to open.
+		await act(async () => new Promise((r) => setTimeout(r, 900)));
+		expect(router.state.location.pathname).toBe("/");
+	});
 	it("brings the next ask once one is answered while Next runs", async () => {
 		const a = row("a", "approval", 2);
 		const b = row("b", "approval", 3);

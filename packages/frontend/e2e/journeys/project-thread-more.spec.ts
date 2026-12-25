@@ -124,7 +124,7 @@ test.describe("#1020 — project thread journeys", () => {
 		expect(projectName).not.toBe("");
 
 		// It appears in the list
-		await page.getByRole("link", { name: "Back to projects" }).click();
+		await page.getByTestId("settings-nav-projects").click();
 		await expect(page.getByTestId("projects-page")).toBeVisible();
 		const row = page
 			.getByTestId("project-row")
@@ -173,7 +173,11 @@ test.describe("#1020 — project thread journeys", () => {
 		await expect(page.getByTestId("project-page")).toBeVisible();
 		state.repositoryId = page.url().split("/projects/")[1] ?? null;
 
-		// Start a thread from the project's composer
+		// Start a thread from the project's New thread.
+		await page.getByTestId("project-go-new").click();
+		await expect(page).toHaveURL(
+			new RegExp(`/new\\?project=${state.repositoryId}$`),
+		);
 		await page.getByTestId("composer-input").fill("Analyze database indexes");
 		await page.getByTestId("composer-input").press("Enter");
 		await expect(page).toHaveURL(new RegExp(`/threads/${THREAD_ID}`));

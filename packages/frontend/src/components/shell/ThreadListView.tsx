@@ -13,6 +13,7 @@ import {
 	useState,
 } from "react";
 import { fact } from "@/components/kit/fact";
+import { Problem } from "@/components/shared/State";
 import { ListBar } from "@/components/shell/ListBar";
 import { ListRow } from "@/components/shell/ListRow";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
@@ -53,6 +54,8 @@ export interface ThreadListViewProps {
 	/** Unsettled threads, past what loaded too. */
 	total?: number;
 	hasMore?: boolean;
+	/** The last page asked for did not load. */
+	moreFailed?: boolean;
 	onMore?: () => void;
 	/** Next goes to a thread whose row a held list keeps out. */
 	onBring?: (id: string) => void;
@@ -104,6 +107,7 @@ export function ThreadListView({
 	leaving,
 	total,
 	hasMore = false,
+	moreFailed = false,
 	onMore,
 	onBring,
 	pages,
@@ -122,13 +126,14 @@ export function ThreadListView({
 	});
 	// The row Next went to is drawn however far down its section it sits.
 	const [target, setTarget] = useState<string | null>(null);
-	const run = useAskRun({ model, asks, currentId, reveal, open });
+	const run = useAskRun({ model, asks, currentId, reveal, open, listed: keep });
 	// Rows are memoised (`sameRow`); Settle reaches them through one stable callback.
 	const settleNow = useRef(onSettle);
 	settleNow.current = onSettle;
 	const settle = useCallback((t: ThreadRow) => settleNow.current?.(t), []);
-	const keep = (n: ListNode) =>
-		(!filter || filter(n)) && (!seeking || matchesSearch(n, words));
+	function keep(n: ListNode) {
+		return (!filter || filter(n)) && (!seeking || matchesSearch(n, words));
+	}
 	const rows: Record<SectionKey, ListNode[]> = {
 		pinned: model.pinned.filter(keep),
 		threads: model.active.filter(keep),
@@ -171,12 +176,12 @@ export function ThreadListView({
 	}
 
 	// What needs you comes first in the feed, so the bar's count is whole a page or two in. A
-	// search looks through every thread, and an open section fills to what it says it shows.
+	// search or a filter looks through every thread, and an open section fills to what it says it shows.
 	const short = (["threads", "settled"] as const).some(
 		(k) => isOpen(k) && rows[k].length < Math.min(shown[k], totals[k]),
 	);
 	const wantsMore =
-		hasMore && (seeking || short || model.needs.length < model.needsCount);
+		hasMore && (narrowed || short || model.needs.length < model.needsCount);
 	const more = useRef(onMore);
 	more.current = onMore;
 	const askFor = wantsMore ? `${pages ?? 0}` : null;
@@ -262,7 +267,9 @@ export function ThreadListView({
 				answers={model.asksCount}
 				at={run.at}
 				now={now}
-				leaves={(n) => !asks.get(n.id)?.length || n.id === currentId}
+				leaves={(n) =>
+					!asks.get(n.id)?.length || n.id === currentId || !keep(n)
+				}
 				onGo={run.step}
 			/>
 			{rows.pinned.length > 0 && section("pinned")}
@@ -273,13 +280,26 @@ export function ThreadListView({
 						className="px-8 py-1 text-meta text-text-3"
 						data-testid="threads-empty"
 					>
-						{filter ? "No threads match" : "No threads yet"}
+						{moreFailed
+							? null
+							: !filter
+								? "No threads yet"
+								: hasMore
+									? "Searching"
+									: "No threads match"}
 					</p>,
 				)}
 			{totals.settled > 0 && section("settled")}
+			{narrowed && moreFailed && (
+				<Problem
+					text="Not every thread was searched."
+					onRetry={onMore}
+					className="px-3"
+				/>
+			)}
 			{seeking && (
 				<>
-					{none && (
+					{none && !moreFailed && (
 						<p
 							role="status"
 							className="px-3 pt-4 pb-1 text-text-3"
@@ -370,12 +390,15 @@ function useAskRun({
 	currentId,
 	reveal,
 	open,
+	listed,
 }: {
 	model: ThreadListModel;
 	asks: ReadonlyMap<string, RowAskEntry[]>;
 	currentId: string | null;
 	reveal: (n: ListNode) => void;
 	open: (n: ListNode) => void;
+	/** Whether a search or filter leaves its row in the list; a card needs a row to stand beside. */
+	listed: (n: ListNode) => boolean;
 }) {
 	const [at, setAt] = useState<string | null>(null);
 	const [answering, setOpen] = useState<string | null>(null);
@@ -392,7 +415,8 @@ function useAskRun({
 	const step = (n: ListNode, auto = false) => {
 		const mine = ++turn.current;
 		setAt(n.id);
-		if (!asks.get(n.id)?.length || n.id === currentId) return open(n);
+		if (!asks.get(n.id)?.length || n.id === currentId || !listed(n))
+			return open(n);
 		running.current = true;
 		reveal(n);
 		setTimeout(
@@ -416,7 +440,12 @@ function useAskRun({
 	const next = useRef<() => void>(() => {});
 	next.current = () => {
 		const to = model.needs.find(
-			(n) => n.id !== sent && n.id !== currentId && asks.get(n.id)?.length,
+			// A row the list leaves out would open its thread, and nobody asked to go there.
+			(n) =>
+				n.id !== sent &&
+				n.id !== currentId &&
+				asks.get(n.id)?.length &&
+				listed(n),
 		);
 		setSent(null);
 		if (running.current && to && !typing()) step(to, true);

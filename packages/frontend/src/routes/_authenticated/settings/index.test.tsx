@@ -60,12 +60,12 @@ vi.mock("@/components/settings/SettingsSearch", () => ({
 vi.mock("@/components/settings/SettingsFrame", async (real) => ({
 	...(await real<object>()),
 	SettingsFrame: ({
-		section,
+		title,
 		children,
 	}: {
-		section: string;
+		title: string;
 		children?: ReactNode;
-	}) => <div data-section={section}>{children}</div>,
+	}) => <div data-page={title}>{children}</div>,
 }));
 vi.mock("@/components/settings/GeneralSettings", () => ({
 	GeneralSettings: () => <div data-testid="general-page" />,
@@ -146,9 +146,19 @@ describe("Settings › Projects and the add search", () => {
 	});
 });
 
+it("opens each page in a scroller of its own, so none starts where the last one was scrolled to", async () => {
+	const scroller = () => host.querySelector("[data-page]");
+	await page({ tab: "projects" });
+	const first = scroller();
+	expect(first?.getAttribute("data-page")).toBe("Projects");
+	await page({ tab: "general" });
+	expect(scroller()?.getAttribute("data-page")).toBe("General");
+	expect(scroller()).not.toBe(first);
+});
+
 describe("the address of Settings, Previews", () => {
 	const shown = () => [
-		host.querySelector("[data-section]")?.getAttribute("data-section"),
+		host.querySelector("[data-page]")?.getAttribute("data-page"),
 		["general-page", "previews-page"].filter((id) =>
 			host.querySelector(`[data-testid="${id}"]`),
 		),
@@ -158,25 +168,25 @@ describe("the address of Settings, Previews", () => {
 			"opens it when there is one",
 			[{ id: "groups", on: false }],
 			"success",
-			["previews", ["previews-page"]],
+			["Previews", ["previews-page"]],
 		],
 		[
 			"opens General when there are none",
 			[],
 			"success",
-			["general", ["general-page"]],
+			["General", ["general-page"]],
 		],
 		[
 			"waits, without its page, until the server has said",
 			undefined,
 			"pending",
-			["previews", []],
+			["Previews", []],
 		],
 		[
 			"opens it when the list didn't load, to say so",
 			undefined,
 			"error",
-			["previews", ["previews-page"]],
+			["Previews", ["previews-page"]],
 		],
 	])("%s", async (_, data, status, want) => {
 		Object.assign(previews, {

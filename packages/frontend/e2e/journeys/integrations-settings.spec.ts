@@ -11,7 +11,7 @@ test.describe("C2 — Integrations, connections & system settings journey", () =
 	}) => {
 		// 1. Navigate to /settings; Git hosts holds the tokens (#848)
 		await page.goto("/settings");
-		await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible({
+		await expect(page.getByTestId("settings-title")).toHaveText("General", {
 			timeout: 15_000,
 		});
 		await expect(page.getByTestId("settings-nav-gitHosts")).toBeVisible({

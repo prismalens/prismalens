@@ -207,7 +207,16 @@ export function useListHold(
 	useEffect(() => {
 		if (pending && !timer.current) settle();
 	}, [pending, settle]);
-	useEffect(() => () => clearTimeout(timer.current), []);
+	// Hidden (Settings takes the window), no pointer event says the reader left: forget them, so
+	// a move still held is applied once the list shows again.
+	useEffect(
+		() => () => {
+			clearTimeout(timer.current);
+			timer.current = undefined;
+			inside.current = false;
+		},
+		[],
+	);
 	// The moved rows slide from where they were; reduced motion shows the end at once.
 	useLayoutEffect(() => {
 		const from = slideFrom.current;
