@@ -35,6 +35,8 @@ export interface ItemExtras {
 	senderLink?: string;
 	/** What the person chose for the run this message opens. */
 	opens?: ItemOpening;
+	/** Who stopped the turn it may not have been read in, when it wasn't the person. */
+	stoppedBy?: string;
 }
 
 /** A choice of agent, model or context, used when the message finds the thread idle. */
@@ -129,13 +131,18 @@ export function runQueue(
 ): QueuePort {
 	const { threadId, jobId, again } = run;
 	let turnSeq: number | null = null;
+	let shown: Promise<void> = Promise.resolve();
 	let opens = !!again?.opens;
 	return {
 		async claim() {
 			if (opens && again) {
 				opens = false;
 				const cut = await queue.item(again.id);
-				if (cut?.state === "handed_over") return lineOf(cut, run.compose);
+				if (
+					cut?.state === "handed_over" ||
+					(cut?.state === "unsure" && !cut.endedAt)
+				)
+					return lineOf(cut, run.compose);
 			}
 			const item = await queue.claim(threadId, {
 				jobId,
@@ -157,18 +164,24 @@ export function runQueue(
 				await queue.handAgain(again.id, { jobId, turnSeq: turnId });
 			await queue.atTurn(ids, { jobId, turnSeq: turnId });
 		},
+		wentOn(ids) {
+			if (turnSeq === null) return;
+			// A sign that isn't stored reads as doubt, never as proof.
+			shown = queue.wentOn(ids, { jobId, turnSeq }).catch(() => {});
+		},
 		async ended(ids, end) {
+			await shown;
 			// PrismaLens is closing: the next start finds the attempt open and decides.
 			if (isShutdown(run.signal)) return;
 			if (!end.sent) {
-				// The agent may have read it in the turn that was cut, so it stays cut.
-				for (const id of ids) if (id !== again?.id) await queue.back(id);
+				for (const id of ids) await queue.back(id, id === again?.id);
 				return;
 			}
 			if (turnSeq === null) return;
 			await queue.ended(
 				{ jobId, turnSeq },
 				resumesLater(end.failure) ? LIMIT_CUT : end.outcome,
+				end.commandRan,
 			);
 		},
 		onInterrupt: run.onInterrupt,

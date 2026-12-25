@@ -2314,10 +2314,23 @@ export interface WaitingMessage {
 	nowBy?: string;
 }
 
+const nameOf = (o: MessageOrigin) =>
+	o.kind === "person" ? "you" : senderName({ text: "", origin: o });
+
+/** What the agent may not have read, oldest first: a person sends each again or dismisses it. */
+export const unsureMessages = (line: ThreadLine | null) =>
+	(line?.unsure ?? []).map((m) => ({
+		messageId: m.messageId,
+		...(m.origin.kind === "person" ? {} : { from: nameOf(m.origin) }),
+		text: m.label ?? withoutReadWholeLine(m.text),
+		attachments: m.attachments,
+		why: m.why.text,
+		handedAt: m.handedAt,
+	}));
+export type UnsureRow = ReturnType<typeof unsureMessages>[number];
+
 /** The stored line as the box lists it, in the order it goes (#1334). */
 export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
-	const nameOf = (o: MessageOrigin) =>
-		o.kind === "person" ? "you" : senderName({ text: "", origin: o });
 	return (line?.messages ?? []).map((m) => ({
 		key: m.messageId,
 		messageId: m.messageId,

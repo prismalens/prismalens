@@ -73,6 +73,10 @@ const ALREADY_DELIVERED = {
 	status: 409,
 	message: "The agent already read the message, or it was never queued",
 } as const;
+const ALREADY_SETTLED = {
+	status: 409,
+	message: "This message was already sent again or dismissed",
+} as const;
 const EDIT_MOVED = {
 	status: 409,
 	message: "This message is being edited somewhere else now",
@@ -365,6 +369,38 @@ export const investigationsContract = {
 		.input(IdParamSchema.merge(WithdrawQueuedMessageSchema))
 		.output(z.object({ state: z.literal("next") }))
 		.errors({ ALREADY_DELIVERED }),
+
+	/**
+	 * Send a message again that its agent may not have read; it goes first (#1334)
+	 * POST /threads/:id/messages/:messageId/again
+	 */
+	sendMessageAgain: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/messages/{messageId}/again",
+			summary: "Send a message again that the agent may not have read",
+			tags: ["investigations"],
+		})
+		.meta({ access: "operate" })
+		.input(IdParamSchema.merge(WithdrawQueuedMessageSchema))
+		.output(z.object({ messageId: z.string() }))
+		.errors({ ALREADY_SETTLED }),
+
+	/**
+	 * Take a message the agent may not have read off the list; nothing is sent (#1334)
+	 * POST /threads/:id/messages/:messageId/dismiss
+	 */
+	dismissMessage: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/messages/{messageId}/dismiss",
+			summary: "Dismiss a message the agent may not have read",
+			tags: ["investigations"],
+		})
+		.meta({ access: "operate" })
+		.input(IdParamSchema.merge(WithdrawQueuedMessageSchema))
+		.output(z.object({ state: z.literal("dismissed") }))
+		.errors({ ALREADY_SETTLED }),
 
 	/**
 	 * What a finished run's follow-up would carry to the chosen agent, and whether it can take it

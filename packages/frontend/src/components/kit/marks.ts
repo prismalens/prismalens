@@ -392,9 +392,9 @@ export const MARKS = {
 	delivery: defineMark({
 		id: "delivery",
 		icon: ListEnd,
-		icons: { steered: CornerDownRight },
+		icons: { steered: CornerDownRight, unsure: CircleHelp },
 		label: "Delivery",
-		tones: { queued: "muted", steered: "info" },
+		tones: { queued: "muted", steered: "info", unsure: "warn" },
 	}),
 	/** Who sent an incoming message: the source's shape and word, never "You" (#1101 cat 9). */
 	inbound: defineMark({

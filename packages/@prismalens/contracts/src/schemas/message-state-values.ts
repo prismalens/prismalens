@@ -37,6 +37,8 @@ export const MESSAGE_MOVES = {
 	give_back: { from: ["handed_over"], to: "waiting" },
 	prove_read: { from: ["handed_over", "unsure"], to: "read" },
 	lose_proof: { from: ["handed_over"], to: "unsure" },
+	/** A cut turn runs again, and tells its agent this message once more. */
+	hand_again: { from: ["unsure"], to: "handed_over" },
 	prevent: { from: ["waiting", "handed_over"], to: "not_sent" },
 	take_back: { from: ["waiting"], to: "taken_back" },
 	undo_take_back: { from: ["taken_back"], to: "waiting" },

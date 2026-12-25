@@ -36,6 +36,24 @@ export const LineMessageSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type LineMessage = z.infer<typeof LineMessageSchema>;
 
+/** A message its agent may not have read: it stays until a person sends it again or dismisses it. */
+export const UnsureMessageSchema = /* @__PURE__ */ lazySchema(() =>
+	LineMessageSchema.pick({
+		messageId: true,
+		text: true,
+		label: true,
+		origin: true,
+		at: true,
+		attachments: true,
+		why: true,
+		can: true,
+	}).extend({
+		/** When it was handed to the agent. */
+		handedAt: z.string(),
+	}),
+);
+export type UnsureMessage = z.infer<typeof UnsureMessageSchema>;
+
 export const ThreadLineSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** Set while the line is held: only Continue lets it go on. What a person sends now passes it. */
@@ -47,6 +65,8 @@ export const ThreadLineSchema = /* @__PURE__ */ lazySchema(() =>
 			})
 			.nullable(),
 		messages: z.array(LineMessageSchema),
+		/** Oldest first; absent when there is none. */
+		unsure: z.array(UnsureMessageSchema).optional(),
 	}),
 );
 export type ThreadLine = z.infer<typeof ThreadLineSchema>;

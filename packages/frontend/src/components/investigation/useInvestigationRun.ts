@@ -35,6 +35,7 @@ import {
 	lineMessages,
 	type PendingMessage,
 	queuedMessages,
+	unsureMessages,
 } from "@/lib/investigation-events";
 import { randomId } from "@/lib/random-id";
 import { deriveAsks } from "@/lib/run-asks";
@@ -429,6 +430,7 @@ export function useInvestigationRun(
 				: p,
 		);
 	}, [line, pending.items]);
+	const unsure = useMemo(() => unsureMessages(line), [line]);
 	const pendingItems = pending.runId === id ? pending.items : [];
 	const winState = win.state;
 	const winDelta = win.delta;
@@ -513,6 +515,8 @@ export function useInvestigationRun(
 		queued,
 		/** Set while the stored line is held until a person resumes it. */
 		linePaused: line?.paused ?? null,
+		/** What the agent may not have read, until a person sends it again or dismisses it. */
+		unsure,
 		waiting: queued.length,
 		steps,
 		asks,

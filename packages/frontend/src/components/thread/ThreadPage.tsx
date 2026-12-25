@@ -2019,6 +2019,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const askDock = (
 		<RunDock
 			asks={runAsks}
+			unsure={run.unsure}
 			queued={run.queued}
 			held={held}
 			viewOnly={!operates}
@@ -2208,6 +2209,7 @@ export function ThreadPage({ id }: { id: string }) {
 		gitCtx &&
 		!runAsks.length &&
 		!run.queued.length &&
+		!run.unsure.length &&
 		!slots.dock &&
 		!failedDock ? (
 			<GitStateStrip ctx={gitCtx} />

@@ -478,6 +478,8 @@ export interface QueueTurnEnd {
 	sent: boolean;
 	outcome: "done" | "stopped" | "failed";
 	failure?: RunFailure;
+	/** The turn was a slash command, and it ran. */
+	commandRan?: boolean;
 }
 
 /** The thread's stored queue, as one run sees it. */
@@ -486,6 +488,8 @@ export interface QueuePort {
 	claim(): Promise<SteerLine | null>;
 	/** A turn starts, with the queue's messages it carries, stored before the agent is called. */
 	started(ids: string[], turnId: number): Promise<void>;
+	/** The agent wrote, thought or called a tool since it took these: told once a turn. */
+	wentOn?(ids: string[]): void;
 	ended(ids: string[], end: QueueTurnEnd): Promise<void>;
 	/** `stop` ends that turn, and nothing when another one runs by then; true when it did. */
 	onInterrupt(stop: (turnId: number) => boolean): () => void;
@@ -1588,6 +1592,14 @@ async function* sessionRun(
 		session.stop(error);
 	};
 	let responded = false;
+	/** The messages of the turn that runs, until the agent shows it goes on after them. */
+	let unshown: string[] = [];
+	const wentOn = (): void => {
+		// What the last turn's agent still sends before this prompt goes out says nothing about it.
+		if (!unshown.length || !promptWent) return;
+		opts.queue?.wentOn?.(unshown);
+		unshown = [];
+	};
 	/** The context the agent last reported, and whether PrismaLens's own compact turn runs (#1024). */
 	let lastUsed: number | undefined = opts.resume?.compact?.before;
 	/** The session's cumulative cost and model, as the agent last reported them (#1101). */
@@ -1633,12 +1645,20 @@ async function* sessionRun(
 					main &&
 					(u.sessionUpdate === "tool_call" ||
 						u.sessionUpdate === "tool_call_update")
-				)
+				) {
 					responded = true;
-				if (main && u.sessionUpdate === "agent_message_chunk") {
+					wentOn();
+				}
+				if (
+					main &&
+					(u.sessionUpdate === "agent_message_chunk" ||
+						u.sessionUpdate === "agent_thought_chunk")
+				) {
 					const chunk = u.content;
-					responded ||=
+					const says =
 						!!flattenAcpContent(chunk).trim() || hasNonTextContent(chunk);
+					if (says) wentOn();
+					if (u.sessionUpdate === "agent_message_chunk") responded ||= says;
 				}
 				if (main && u.sessionUpdate === "usage_update") {
 					const usage = parseUsageUpdate(u);
@@ -1802,6 +1822,7 @@ async function* sessionRun(
 				yield* recordQueued();
 			} else if (item.kind === "harness_tool_call") {
 				responded = true;
+				wentOn();
 				if (opts.gateway && shown(`call:${item.call.callId ?? item.call.at}`))
 					yield adapter.harnessToolCall(
 						opts.gateway.serverName,
@@ -2473,6 +2494,7 @@ async function* sessionRun(
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
 			// Its own copy: the turn empties `carried` when it writes the receipt.
 			const ids = [...carried];
+			unshown = ids;
 			promptWent = false;
 			cutEarly = false;
 			let end: TurnEnd = { error: "the turn did not end" };
@@ -2487,7 +2509,13 @@ async function* sessionRun(
 						if (!promptWent) firstPending = false;
 						claimed = null;
 					}
-					await opts.queue?.ended(ids, turnEndOf(end, promptWent));
+					unshown = [];
+					const commandRan =
+						command && "stop" in end && end.stop !== "cancelled";
+					await opts.queue?.ended(ids, {
+						...turnEndOf(end, promptWent),
+						...(commandRan ? { commandRan } : {}),
+					});
 				}
 			}
 			return end;

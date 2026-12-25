@@ -918,6 +918,38 @@ export class InvestigationsController {
 				},
 			),
 
+			// POST /threads/:id/messages/:messageId/again - Send one the agent may not have read (#1334).
+			sendMessageAgain: implement(
+				investigationsContract.sendMessageAgain,
+			).handler(async ({ input, context, errors }) => {
+				requireOperate(context.request);
+				await this.queuedOwner(
+					input.id,
+					context?.request as Request | undefined,
+				);
+				const messageId = await this.dispatchService.sendAgain(
+					input.id,
+					input.messageId,
+				);
+				if (!messageId) throw errors.ALREADY_SETTLED();
+				await this.investigationsService.personSpoke(input.id);
+				return { messageId };
+			}),
+
+			// POST /threads/:id/messages/:messageId/dismiss - Take that one off the list (#1334).
+			dismissMessage: implement(investigationsContract.dismissMessage).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
+					if (!(await this.dispatchService.dismiss(input.id, input.messageId)))
+						throw errors.ALREADY_SETTLED();
+					return { state: "dismissed" as const };
+				},
+			),
+
 			message: implement(investigationsContract.message).handler(
 				this.oncePerMessage(async ({ input, context, messageId }) => {
 					requireOperate(context.request);

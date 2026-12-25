@@ -12,6 +12,7 @@ import {
 	Pencil,
 	PencilOff,
 	Quote,
+	RotateCw,
 	Type,
 	X,
 } from "lucide-react";
@@ -266,3 +267,37 @@ export function queuedCtx(
 ): QueuedCtx {
 	return { ...does, facts: { is } };
 }
+
+/** A message the agent may not have read. */
+export interface UnsureCtx {
+	sendAgain: () => void;
+	dismiss: () => void;
+	facts: Facts<"pending">;
+}
+
+export const unsureObject = defineObject<UnsureCtx, "pending">("unsure");
+
+const unsureWait = (f: Facts<"pending">) =>
+	f.is?.pending ? "Working on it" : false;
+
+/** A copy goes first; the one the agent may not have read stays in the conversation. */
+export const unsureSendAgain = defineAction({
+	id: "unsure.sendAgain",
+	label: "Send again",
+	icon: RotateCw,
+	disabled: unsureWait,
+	run: (c) => c.sendAgain(),
+});
+
+export const unsureDismiss = defineAction({
+	id: "unsure.dismiss",
+	label: "Dismiss",
+	icon: X,
+	disabled: unsureWait,
+	run: (c) => c.dismiss(),
+});
+
+export const unsureCtx = (
+	pending: boolean,
+	does: Omit<UnsureCtx, "facts">,
+): UnsureCtx => ({ ...does, facts: { is: { pending } } });

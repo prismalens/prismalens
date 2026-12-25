@@ -8,6 +8,8 @@ import {
 	type MessageOrigin,
 	type MessageOriginKind,
 	type ThreadLine,
+	UNSURE_REASONS,
+	type UnsureReason,
 	WAITING_REASONS,
 	type WaitingReason,
 } from "@prismalens/contracts";
@@ -26,6 +28,40 @@ const canOf = (item: QueueItem, held: boolean): MessageAction[] => [
 		? (["send_now"] as const)
 		: []),
 ];
+
+/** What the agent may not have read, for the thread's screen: nothing at all when there is none. */
+export async function unsureView(
+	queue: ThreadQueue,
+	threadId: string,
+	agent: string,
+): Promise<Pick<ThreadLine, "unsure">> {
+	const items = await queue.unsure(threadId);
+	if (!items.length) return {};
+	return {
+		unsure: items.map((item) => {
+			const { attachments, stoppedBy } = extrasOf(item);
+			const code = (item.reason ?? "no_sign") as UnsureReason;
+			return {
+				messageId: item.id,
+				text: item.text,
+				label: item.label,
+				origin: originOf(item),
+				at: item.createdAt.toISOString(),
+				handedAt: item.handedAt.toISOString(),
+				attachments: attachments ?? [],
+				why: {
+					code,
+					text: UNSURE_REASONS[code]({
+						agent,
+						reader: "person",
+						...(stoppedBy ? { stoppedBy } : {}),
+					}),
+				},
+				can: ["send_again", "dismiss"],
+			};
+		}),
+	};
+}
 
 /** A thread's line as its screen shows it. */
 export async function lineView(
