@@ -2354,6 +2354,7 @@ export function ThreadPage({ id }: { id: string }) {
 											? "queued"
 											: null,
 									send: (seq, text) => rewind.open({ mode: "edit", seq, text }),
+									agentName: agentLabel,
 									...(operates ? { again: resendMessage } : {}),
 								}}
 							/>

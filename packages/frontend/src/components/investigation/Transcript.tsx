@@ -78,6 +78,7 @@ import {
 	EditableMessage,
 	EditProvider,
 	type TranscriptEdit,
+	useAgentName,
 	useSendAgain,
 } from "@/components/thread/rewind-edit";
 import { SubagentNode } from "@/components/thread/SubagentNode";
@@ -1954,6 +1955,7 @@ function OperatorMessage({
 	received?: { open: boolean; onToggle: () => void };
 } & ComponentPropsWithRef<"li">) {
 	const meta = useMessageMeta();
+	const agentName = useAgentName() ?? agent;
 	const brief = item.state === "started" && !chat;
 	const from = item.senders?.[0];
 	const starter = item.state === "started" && !from ? briefFrom : undefined;
@@ -2009,7 +2011,8 @@ function OperatorMessage({
 				)}
 				{item.nowBy && `, sent now by ${item.nowBy}`}
 				{note && `, ${note}`}
-				{item.unproven && `. ${handedOverLine("went_on", { agent })}`}
+				{item.unproven &&
+					`. ${handedOverLine("went_on", { agent: agentName })}`}
 				{received && (
 					<TurnInputButton
 						{...received}
