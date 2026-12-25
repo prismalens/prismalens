@@ -809,6 +809,7 @@ export class ThreadQueue {
 						{ state: "unsure" },
 						{
 							state: "handed_over",
+							senderKind: "person",
 							attempts: {
 								some: {
 									canProveRead: true,
