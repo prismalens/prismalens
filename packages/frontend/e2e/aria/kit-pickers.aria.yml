@@ -3,7 +3,7 @@
 - 'button "Model: Opus 5.5"'
 - 'button "Effort: High"'
 - 'button "Permission: Default"'
-- 'button "Permission: Plan" [disabled]'
+- 'button "Permission: Auto" [disabled]'
 - text: Model, with search
 - 'button "Model: Opus 5.5"'
 - text: Effort

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect, type Locator, type Page } from "@playwright/test";
-import { defineChecks, verdict } from "../bar";
+import { defineChecks, permissionWord, verdict } from "../bar";
 import {
 	cancelThreads,
 	createChatThread,
@@ -548,8 +548,7 @@ export default defineChecks([
 			const id = await askingThread(page, "ask", "test-8-7", made);
 			await open(`/threads/${id}`);
 			await expect(page.getByTestId("ask-dock")).toBeVisible();
-			const chipWord =
-				(await page.getByTestId("access-chip").textContent())?.trim() ?? "";
+			const chipWord = await permissionWord(page);
 			await open("/new");
 			const card = await openAskCard(page, getThreadRowWrap(page, id));
 			const cardMode = card.getByTestId("row-ask-mode");

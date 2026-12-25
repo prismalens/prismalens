@@ -269,6 +269,8 @@ export class ProposalsService implements OnApplicationBootstrap {
 							harness,
 							model: thread.model,
 							effort: thread.effort,
+							// An agent proposed it: Fast costs more, so only a person turns it on.
+							fast: null,
 							accessLevel: null,
 							whenAsks: "decide",
 							missedPolicy: "run_once",

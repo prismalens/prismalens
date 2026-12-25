@@ -147,3 +147,9 @@ export async function makeCtx(
 		},
 	};
 }
+
+/** The composer's permission level in words: its button shows only an icon and names the level. */
+export const permissionWord = async (page: Page) =>
+	((await page.getByTestId("access-chip").getAttribute("aria-label")) ?? "")
+		.replace(/^Permission: /, "")
+		.replace(/ · .*$/, "");

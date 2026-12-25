@@ -25,10 +25,10 @@ const startThread = vi.fn(async (_input: { agentInstance?: string }) => ({
 	investigationId: "t1",
 }));
 
+vi.mock("@/components/agent/AgentControl", () => ({
+	AgentControl: () => null,
+}));
 vi.mock("@/components/agent/AgentPicker", () => ({
-	ModelChip: () => <span data-testid="model-chip" />,
-	EffortChip: () => <span data-testid="effort-chip" />,
-	ModeChip: () => <span data-testid="access-chip" />,
 	effortLevels: () => [],
 	useAgentChoice: () => ({
 		harnesses: effective ? [effective] : [],

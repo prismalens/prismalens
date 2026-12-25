@@ -11,6 +11,8 @@ const GIVE_UP_MS = 120_000;
 export interface SentSwitch {
 	harness: HarnessId;
 	model?: string;
+	effort?: string | null;
+	fast?: boolean;
 }
 
 /**

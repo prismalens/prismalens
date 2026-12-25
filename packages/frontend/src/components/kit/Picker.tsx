@@ -84,7 +84,6 @@ export function Picker({
 	fact,
 	rail,
 	hint,
-	reselect,
 	inline,
 	state,
 }: {
@@ -127,8 +126,6 @@ export function Picker({
 	rail?: PickerRail;
 	/** Words after the name in the trigger's tip and label, such as the agent a model runs on. */
 	hint?: string;
-	/** Picking the current row still calls `onChange`: it shows a level other than the one stored. */
-	reselect?: boolean;
 	/** The trigger is words inside a sentence, in its type and size; `blank` when nothing is chosen yet. */
 	inline?: "chosen" | "blank";
 }) {
@@ -244,7 +241,7 @@ export function Picker({
 	const pick = (o: PickerOption) => {
 		setOpen(false);
 		if (o.run) o.run();
-		else if (reselect || !values.includes(o.id)) onChange(o.id);
+		else if (!values.includes(o.id)) onChange(o.id);
 	};
 	return (
 		<KitPopover
