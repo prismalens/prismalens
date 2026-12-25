@@ -142,7 +142,10 @@ export function TerminalView({
 						ticket,
 						cols: String(xterm.cols),
 						rows: String(xterm.rows),
-						...(place && "thread" in place ? { thread: place.thread } : place),
+						...(place &&
+							("thread" in place
+								? { thread: place.thread }
+								: { project: place.project })),
 					});
 					socket = new WebSocket(
 						`${scheme}://${location.host}${TERMINAL_SOCKET_PATH}?${query}`,

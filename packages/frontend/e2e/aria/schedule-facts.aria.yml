@@ -1,5 +1,5 @@
 - 'heading "Schedule page facts: Runs, When, Agent, If missed" [level=2]'
-- term: Runs
+- term: Project
 - definition: acme/checkout
 - term: When
 - definition: Every day
@@ -10,7 +10,7 @@
 - term: If missed
 - definition: Run once when back
 - definition: Within 1 hour
-- term: Runs
+- term: Project
 - definition: No project
 - term: When
 - definition: Every day

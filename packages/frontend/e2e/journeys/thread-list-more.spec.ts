@@ -8,7 +8,6 @@ import { expect, type Page } from "@playwright/test";
  * Recents, its doors, a case's threads as rows of their own, and the Threads
  * page's filters.
  */
-import { openNewThread } from "../new-thread";
 import { test } from "../steps/fixtures";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 
@@ -387,9 +386,9 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(sidebar).toBeVisible();
 		// Projects and Triggers are Settings pages, not doors; the mark is the way Home.
 		const doors: [string, RegExp][] = [
-			["nav-settings", /\/settings/],
 			["nav-home", HOME_URL],
 			["nav-new", HOME_URL],
+			["nav-settings", /\/settings/],
 		];
 		for (const [door] of doors)
 			await expect(sidebar.getByTestId(door)).toBeVisible();
@@ -415,15 +414,12 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			await expect(page).toHaveURL(url);
 		}
 		await page.goto("/settings");
-		await openNewThread(page);
-
-		await page.goto("/settings");
 		await expect(page.getByTestId("settings-sections")).toBeVisible();
 		await page.keyboard.press("Alt+h");
 		await expect(page).toHaveURL(HOME_URL);
 		// Ctrl Shift O opens Home
 		await page.goto("/settings");
-		await expect(page.getByTestId("thread-list")).toBeVisible();
+		await expect(page.getByTestId("settings-sections")).toBeVisible();
 		await page.evaluate(() =>
 			(document.activeElement as HTMLElement | null)?.blur(),
 		);
@@ -481,7 +477,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 				});
 			},
 		);
-		await page.goto("/settings");
+		await page.goto("/new");
 		await hydrated(page);
 		const titles = page.getByTestId("thread-list").getByTestId("thread-row");
 		await expect(titles).toHaveText(["Row 1", "Row 2", "Row 3"]);
@@ -535,12 +531,12 @@ test.describe("#1020 — thread list journeys (more)", () => {
 				});
 			},
 		);
-		await page.goto("/settings", { waitUntil: "commit" });
+		await page.goto("/new", { waitUntil: "commit" });
 		await expect(page.getByTestId("state-loading").first()).toBeVisible({
 			timeout: 30_000,
 		});
 		let_in();
-		const heading = page.getByTestId("settings-sections");
+		const heading = page.getByTestId("new-thread-page");
 		await expect(heading).toBeVisible({ timeout: 30_000 });
 		const before = await heading.boundingBox();
 		const slow = page.getByTestId("slow-line");
