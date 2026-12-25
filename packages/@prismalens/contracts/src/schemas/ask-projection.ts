@@ -33,6 +33,7 @@ function legacyAsk(
 		source: e.source ?? { kind: "agent" },
 		title: e.title,
 		detail: e.detail,
+		...(e.leftOut ? { leftOut: e.leftOut } : {}),
 		openedAt: e.ts,
 		...(e.expiresAt ? { expiresAt: e.expiresAt } : {}),
 		permission: {

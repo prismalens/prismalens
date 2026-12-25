@@ -137,7 +137,7 @@ export class PendingActionsService {
 				detail: card.detail,
 				permission: {
 					toolKind: "act",
-					input: JSON.stringify(call.args).slice(0, 4000),
+					input: JSON.stringify(call.args),
 					options: [
 						{ optionId: "allow", name: "Allow once", kind: "allow_once" },
 						{

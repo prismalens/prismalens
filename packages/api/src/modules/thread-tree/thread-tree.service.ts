@@ -324,7 +324,7 @@ export class ThreadTreeService
 				const a = args as StartArgs;
 				return {
 					title: `Start a thread: ${a.title}`,
-					detail: cap(a.brief, 1_000),
+					detail: a.brief,
 				};
 			},
 			done: (_args, value) =>
@@ -370,7 +370,7 @@ export class ThreadTreeService
 				const a = args as RewindArgs;
 				return {
 					title: `Edit a thread's message: ${cap(a.text, 80)}`,
-					detail: cap(a.card, 1_000),
+					detail: `${a.card}\n\nThe new message:\n${a.text}`,
 				};
 			},
 			done: (args, value) =>

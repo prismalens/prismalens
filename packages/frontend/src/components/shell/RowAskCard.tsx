@@ -13,6 +13,7 @@ import { CommandText } from "@/components/kit/CommandText";
 import { fact } from "@/components/kit/fact";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Status } from "@/components/kit/Status";
+import { AskLeftOut } from "@/components/shared/AskLeftOut";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import { alwaysLine, askSubject, waitedFor, whyAsked } from "@/lib/ask-lines";
@@ -148,6 +149,7 @@ export function RowAsk({
 					<AskRule ask={ask} level={accessLevel} />
 				</>
 			)}
+			{!ended && <AskLeftOut leftOut={ask.leftOut} />}
 			{ended ? (
 				<p className="text-meta text-text-2" data-testid="row-ask-ended">
 					Ended

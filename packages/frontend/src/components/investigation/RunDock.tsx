@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Mark } from "@/components/kit/Mark";
 import { surfaceEntries } from "@/components/kit/registry";
 import { Surface } from "@/components/kit/Surface";
+import { AskLeftOut } from "@/components/shared/AskLeftOut";
 import { Hint } from "@/components/shared/Hint";
 import { Kbd } from "@/components/shell/RowAsk";
 import { Button } from "@/components/ui/button";
@@ -372,6 +373,7 @@ export function AskCard({
 						: "Asked because the agent's own mode asks first."}
 				</p>
 			)}
+			<AskLeftOut leftOut={ask.leftOut} />
 			<div className="flex flex-wrap items-center gap-2">
 				<Button
 					variant="primary"

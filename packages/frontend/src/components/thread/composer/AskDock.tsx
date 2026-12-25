@@ -17,6 +17,7 @@ import { Mark } from "@/components/kit/Mark";
 import { markLook, reachOf } from "@/components/kit/marks";
 import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
+import { AskLeftOut } from "@/components/shared/AskLeftOut";
 import { Hint } from "@/components/shared/Hint";
 import { Kbd } from "@/components/shell/RowAsk";
 import { Button } from "@/components/ui/button";
@@ -439,6 +440,7 @@ function AskBody({
 		) : null;
 	return (
 		<>
+			<AskLeftOut leftOut={ask.leftOut} />
 			<div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5">
 				<div className="min-w-0 flex-1">{body}</div>
 				{skip}

@@ -25,6 +25,41 @@ describe("thread-window cut", () => {
 		expect(res.cut).toBeUndefined();
 	});
 
+	it("A request keeps its whole text: the person approves what they read", () => {
+		const event: CanonicalEvent = {
+			kind: "permission_ask",
+			runId: RUN_ID,
+			branchId: "main",
+			path: [],
+			seq: 1,
+			ts: "2026-07-05T00:00:00Z",
+			askId: RUN_ID,
+			title: "t".repeat(32_768),
+			detail: "x".repeat(32_768),
+			toolKind: "execute",
+		};
+		expect(cutForPage(event)).toEqual({ event });
+		const opened: CanonicalEvent = {
+			kind: "ask_opened",
+			runId: RUN_ID,
+			branchId: "main",
+			path: [],
+			seq: 2,
+			ts: "2026-07-05T00:00:00Z",
+			ask: {
+				askId: RUN_ID,
+				threadId: RUN_ID,
+				kind: "permission",
+				requiresHost: true,
+				source: { kind: "tool", tool: "pl_thread_start", requestId: "r1" },
+				title: "Start a thread",
+				detail: "b".repeat(4_000),
+				openedAt: "2026-07-05T00:00:00Z",
+			},
+		};
+		expect(cutForPage(opened)).toEqual({ event: opened });
+	});
+
 	it('A tool_result whose preview is 10,000 characters comes back with a preview of exactly 2,048 characters and cut: [{path: "result.preview", bytes: 10000}]', () => {
 		const longPreview = "x".repeat(10000);
 		const toolRes: CanonicalEvent = {
