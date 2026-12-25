@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** A message that enters a Claude Code turn while its agent works, over the fake agent. */
+/** A message that enters a Claude Code or Codex turn while its agent works, over the fake agent. */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -60,16 +60,21 @@ interface Setup {
 	version?: string;
 	steering?: boolean;
 	caps?: string[];
+	codex?: boolean;
 }
 
-function setup({ turn = working(), version = "2.1.329", steering = true, caps = [] }: Setup = {}) {
+function setup({ turn = working(), codex = false, version, steering = true, caps = [] }: Setup = {}) {
+	const cli = codex ? "codex" : "claude";
 	const state = tmp("state");
 	const bin = tmp("bin");
-	installFakeAgent(bin, { binaries: ["claude"], stateDir: state, version });
+	installFakeAgent(bin, { binaries: [cli], stateDir: state, version: version ?? (codex ? "0.172.0" : "2.1.329") });
 	const script = join(tmp("script"), "session.json");
 	writeFileSync(
 		script,
-		JSON.stringify({ agent: { name: "claude-agent-acp", version: "0.109.0" }, turns: [turn], followUp: [{ say: "Answered." }] }),
+		JSON.stringify({
+			agent: codex ? { name: "codex-acp", version: "2.12.1" } : { name: "claude-agent-acp", version: "0.109.0" },
+			...(codex ? { modes: { currentModeId: "read-only", availableModes: [{ id: "read-only", name: "Read-only" }] } } : {}),
+			turns: [turn], followUp: [{ say: "Answered." }] }),
 	);
 	mkdirSync(join(state, "caps"), { recursive: true });
 	if (steering) setFakeCapability("steering", true, state);
@@ -101,6 +106,7 @@ function setup({ turn = working(), version = "2.1.329", steering = true, caps = 
 			return next;
 		},
 		read: (id) => void calls.push(["read", id]),
+		wentOn: (id) => void calls.push(["wentOn", id]),
 		unused: async (id) => {
 			calls.push(["unused", id]);
 			const back = sent.find((l) => l.id === id);
@@ -127,12 +133,12 @@ function setup({ turn = working(), version = "2.1.329", steering = true, caps = 
 		for await (const event of runInvestigation({
 			runId: "11111111-1111-4111-8111-111111111111",
 			context: { mode: "service-check", check: { by: "person" } },
-			harness: "claude-code",
-			binaryPath: join(bin, process.platform === "win32" ? "claude.cmd" : "claude"),
+			harness: codex ? "codex" : "claude-code",
+			binaryPath: join(bin, process.platform === "win32" ? `${cli}.cmd` : cli),
 			descriptor: {
 				binary: process.execPath,
-				companionBinary: "claude",
-				acpArgs: () => [FAKE_AGENT_PATH, "--as", "claude-agent-acp", "--session", script, "--state-dir", state],
+				companionBinary: cli,
+				acpArgs: () => [FAKE_AGENT_PATH, "--as", codex ? "codex-acp" : "claude-agent-acp", "--session", script, "--state-dir", state],
 				acpEnv: () => ({}),
 				configFiles: () => ({}),
 			},
@@ -411,5 +417,213 @@ describe("a command a message moved to the background", () => {
 		r.abort.abort();
 
 		await r.until(r.isOver, "the run to end");
+	});
+});
+
+/** A tool as Codex's adapter reports one: no tool name anywhere. */
+const codexTool = (kind = "execute", id = "t-1") => ({
+	update: { sessionUpdate: "tool_call", toolCallId: id, title: "run", kind, status: "in_progress", rawInput: { command: "sleep 30" } },
+});
+/** A model request finished. */
+const used = { update: { sessionUpdate: "usage_update", used: 1200, size: 200_000 } };
+const thought = { update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Weighing it." } } };
+/** A pause long enough for what was just said to be read before what follows. */
+const beat = { delayMs: 300 };
+
+describe("a message pressed while Codex works", () => {
+	const codex = (turn: Step[], more: Setup = {}) => setup({ codex: true, turn, ...more });
+	/** Runs the tool, presses alpha, waits for the hand-over, then plays the rest of the turn. */
+	async function handed(after: Step[], text = "alpha") {
+		const r = codex([codexTool(), hold, ...after]);
+		await r.toolRuns();
+		r.press(line(A, text));
+		await r.until(() => r.steers().length === 1, "the steer");
+		await wait(300);
+		return r;
+	}
+	/** The recorded messages, with what says how each entered. */
+	const recorded = (events: CanonicalEvent[]) =>
+		events.flatMap((e) => (e.kind === "operator_message" && e.messageId ? [[e.messageId, e.midTurn, e.wentOn]] : []));
+	const gone = [used, { say: "Right, alpha." }, closes(), { say: "Done." }];
+
+	it.each(["execute", "edit", "read", "other"])("goes in while a tool of kind %s runs", async (kind) => {
+		const r = codex([codexTool(kind), hold, closes(), { say: "Done." }]);
+		await r.toolRuns();
+		r.press(line(A, "alpha"));
+		await r.until(() => r.steers().length === 1, "the steer");
+		r.release();
+		await r.done;
+
+		expect(r.textOf(r.steers()[0])).toBe("[From the user. Sent while you work]\nalpha");
+	});
+
+	it.each(["0.171.9", "0.100.0"])("is not handed to Codex %s", async (version) => {
+		const r = codex([codexTool(), hold, closes(), { say: "Done." }], { version });
+		await r.toolRuns();
+		r.press(line(A, "alpha"));
+		await wait(SETTLED);
+
+		expect([r.steers(), r.calls]).toEqual([[], []]);
+		r.release();
+		await r.done;
+		expect(r.prompts()).toEqual([expect.stringContaining("hello"), "alpha"]);
+	});
+
+	it("waits when no tool runs", async () => {
+		const r = codex([{ say: "Reading." }, hold, { say: "Done." }]);
+		await r.until(() => r.prompts().length === 1, "the turn");
+		r.press(line(A, "alpha"));
+		await wait(SETTLED);
+
+		expect([r.steers(), r.calls]).toEqual([[], []]);
+		r.release();
+		await r.done;
+	});
+
+	it("waits while Codex writes beside its tool, and goes once it has been quiet", async () => {
+		const talk = Array.from({ length: 12 }, (_, i) => [{ delayMs: 200 }, { say: `word ${i} ` }]).flat();
+		const r = codex([codexTool(), ...talk, hold, closes(), { say: "Done." }]);
+		await r.toolRuns();
+		const started = Date.now();
+		r.press(line(A, "alpha"));
+		await r.until(() => r.steers().length === 1, "the steer");
+
+		expect(r.steers()[0].at - started).toBeGreaterThan(2_400);
+		r.release();
+		await r.done;
+	});
+
+	it.each<[string, Step]>([
+		["new words", { say: "Right, alpha." }],
+		["a thought", thought],
+		["a new tool call", codexTool("execute", "t-2")],
+	])("went on at %s after a finished model request, and is shown once, there", async (_what, sign) => {
+		const r = await handed([used, sign, beat, closes(), { say: "Done." }]);
+		expect([r.calls, r.rows()]).toEqual([[["claim", A]], []]);
+		r.release();
+		await r.done;
+
+		expect(r.calls).toEqual([["claim", A], ["wentOn", A]]);
+		expect(recorded(r.events)).toEqual([[A, true, true]]);
+		expect(r.rows()).toEqual([[A, "alpha", true]]);
+		expect(r.prompts()).toHaveLength(1);
+		const kinds = r.events.map((e) => (e.kind === "operator_message" && e.messageId ? "message" : e.kind));
+		expect(kinds.indexOf("message")).toBeGreaterThan(kinds.indexOf("agent_step"));
+	});
+
+	it.each<[string, Step[]]>([
+		["the end of the tool that ran", [closes()]],
+		["new words with no finished request before them", [{ say: "Still on it." }, beat, closes()]],
+		["a finished request with nothing new after it", [used, beat, closes()]],
+	])("has not gone on at %s", async (_what, after) => {
+		const r = await handed(after);
+		r.release();
+		await r.done;
+
+		expect(r.calls).toEqual([["claim", A]]);
+		expect(recorded(r.events)).toEqual([[A, true, undefined]]);
+		expect(r.prompts()).toHaveLength(1);
+	});
+
+	it("takes a request that finished before the message as no sign", async () => {
+		const r = codex([codexTool(), used, hold, { say: "Still on it." }, beat, closes()]);
+		await r.toolRuns();
+		r.press(line(A, "alpha"));
+		await r.until(() => r.steers().length === 1, "the steer");
+		await wait(300);
+		r.release();
+		await r.done;
+
+		expect(r.calls).toEqual([["claim", A]]);
+		expect(recorded(r.events)).toEqual([[A, true, undefined]]);
+	});
+
+	it("waits again when the turn is stopped before any finished request", async () => {
+		const r = await handed([{ say: "never" }]);
+		r.abort.abort();
+		await r.done;
+
+		expect(r.calls).toEqual([["claim", A], ["unused", A]]);
+		expect(recorded(r.events)).toEqual([]);
+		expect(r.lines.map((l) => l.id)).toEqual([A]);
+	});
+
+	it("is recorded as not gone on, never given back, when stopped after a request finished", async () => {
+		const r = codex([codexTool(), hold, closes()]);
+		await r.toolRuns();
+		r.press(line(A, "alpha"));
+		await r.until(() => r.steers().length === 1, "the steer");
+		await wait(300);
+		r.abort.abort();
+		await r.done;
+		expect(r.calls).toContainEqual(["unused", A]);
+
+		const q = codex([codexTool(), hold, used, { delayMs: 30_000 }, { say: "never" }]);
+		await q.toolRuns();
+		q.press(line(B, "beta"));
+		await q.until(() => q.steers().length === 1, "the steer");
+		await wait(300);
+		q.release();
+		await wait(1_000);
+		q.abort.abort();
+		await q.done;
+
+		expect(q.calls).toEqual([["claim", B]]);
+		expect(recorded(q.events)).toEqual([[B, true, undefined]]);
+	});
+
+	it.each<[string, Step]>([
+		["ends", { say: "" }],
+		["breaks off", { exit: 1 }],
+	])("is recorded as not gone on when the turn %s before any sign", async (_how, last) => {
+		const r = await handed([last]);
+		r.release();
+		await r.done;
+
+		expect(r.calls).toEqual([["claim", A]]);
+		expect(recorded(r.events)).toEqual([[A, true, undefined]]);
+		expect(r.prompts().filter((p) => p.endsWith("alpha"))).toEqual([]);
+	});
+
+	it("waits again when its turn was over, and is sent once, as the next turn", async () => {
+		const r = codex([codexTool(), hold, closes(), { say: "Done." }], { caps: ["steerNoTurn"] });
+		await r.toolRuns();
+		r.press(line(A, "alpha"));
+		await r.until(() => r.calls.some((c) => c[0] === "unused"), "it to be given back");
+		r.release();
+		await r.done;
+
+		expect(r.prompts().slice(1)).toEqual(["alpha"]);
+		expect(r.rows()).toEqual([[A, "alpha", true]]);
+	});
+
+	it("takes two pressed, in the order pressed, each shown once", async () => {
+		const r = codex([codexTool(), hold, ...gone]);
+		await r.toolRuns();
+		r.press(line(A, "alpha"), line(B, "beta"));
+		await r.until(() => r.steers().length === 2, "both steers");
+		await wait(300);
+		r.release();
+		await r.done;
+
+		expect(r.steers().map((s) => r.textOf(s).split("\n").at(-1))).toEqual(["alpha", "beta"]);
+		expect(r.calls).toEqual([["claim", A], ["claim", B], ["wentOn", A], ["wentOn", B]]);
+		expect(recorded(r.events)).toEqual([[A, true, true], [B, true, true]]);
+		expect(r.prompts()).toHaveLength(1);
+	});
+});
+
+describe("a finished model request on Claude Code", () => {
+	it("tells nothing: new words after it are no sign the message was taken", async () => {
+		const r = setup({ turn: [opens("Bash"), hold, used, { say: "Still on it." }, beat, closes()] });
+		await r.toolRuns();
+		r.press(line(A, "alpha"));
+		await r.until(() => r.steers().length === 1, "the steer");
+		await wait(300);
+		r.release();
+		await r.done;
+
+		expect(r.calls).toEqual([["claim", A]]);
+		expect(r.events.flatMap((e) => (e.kind === "operator_message" && e.messageId ? [e.wentOn] : []))).toEqual([undefined]);
 	});
 });
