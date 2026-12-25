@@ -258,6 +258,21 @@ describe("RowAsk, the ask card", () => {
 		);
 	});
 
+	it("says beside the buttons how much of a request is left out, and nothing when it is whole", async () => {
+		await card({});
+		expect(text("ask-left-out")).toBeUndefined();
+		await card({
+			state: {
+				ask: { ...ask, leftOut: { chars: 7_232, inStep: true } },
+				busy: false,
+				onHost: true,
+			} as unknown as RowAskState,
+		});
+		expect(text("ask-left-out")).toBe(
+			"7,232 characters of this request are not shown here. Open the agent's step in the thread to read the rest.",
+		);
+	});
+
 	it("says our rule and the thread's mode when the agent left no message", async () => {
 		await card({});
 		expect(text("row-ask-why")).toBe(

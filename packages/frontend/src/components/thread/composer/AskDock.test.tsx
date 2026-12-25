@@ -113,6 +113,33 @@ describe("AskDock (#1024)", () => {
 		);
 	});
 
+	it("says beside the buttons how much of a request is left out and where the rest is, outside the scrolling text", async () => {
+		const ask = baseAsk({
+			kind: "permission",
+			leftOut: { chars: 7_232, inStep: true },
+			permission: {
+				toolKind: "execute",
+				command: "x".repeat(32_768),
+				options: [],
+			},
+		});
+		await act(async () => {
+			root.render(
+				<TooltipProvider>
+					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
+				</TooltipProvider>,
+			);
+		});
+		expect(q("ask-left-out").textContent).toBe(
+			"7,232 characters of this request are not shown here. Open the agent's step in the thread to read the rest.",
+		);
+		expect(q("ask-dock-subject").contains(q("ask-left-out"))).toBe(false);
+		await act(async () => q("ask-dock-deny-reason").click());
+		expect(q("ask-left-out").textContent).toBe(
+			"7,232 characters of this request are not shown here. Open the agent's step in the thread to read the rest.",
+		);
+	});
+
 	it("shows no reach mark on a question", async () => {
 		const ask = baseAsk({
 			questions: [

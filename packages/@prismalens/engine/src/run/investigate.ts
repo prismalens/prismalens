@@ -1842,6 +1842,7 @@ async function* sessionRun(
 		requiresHost: false,
 		source: adapter.askSource(item.sessionId),
 		title: item.ask.title,
+		...(item.ask.leftOut ? { leftOut: item.ask.leftOut } : {}),
 		openedAt: new Date().toISOString(),
 		...(item.expiresAt ? { expiresAt: item.expiresAt.toISOString() } : {}),
 		...(item.ask.kind === "question"

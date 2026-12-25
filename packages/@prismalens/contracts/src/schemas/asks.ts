@@ -63,6 +63,21 @@ export function questionTimeoutFrom(
 		: undefined;
 }
 
+/** A request's text is carried whole up to this; past it the ask says what it leaves out. */
+export const ASK_TEXT_MAX_CHARS = 32 * 1024;
+
+/** The start of a request's text that an ask carries, and how many characters that leaves out. */
+export function clipAskText(text: string): { text: string; over: number } {
+	const kept = text.slice(0, ASK_TEXT_MAX_CHARS);
+	return { text: kept, over: text.length - kept.length };
+}
+
+/** What an ask leaves out of its request; `inStep`: the agent's step in the thread holds it whole. */
+export const AskLeftOutSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ chars: z.number().int().min(1), inStep: z.boolean() }),
+);
+export type AskLeftOut = z.infer<typeof AskLeftOutSchema>;
+
 export const AskSourceSchema = /* @__PURE__ */ lazySchema(() =>
 	z.discriminatedUnion("kind", [
 		z.object({ kind: z.literal("agent") }),
@@ -215,9 +230,11 @@ export const PendingAskSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Only the host's own session (`admin:access`) may answer. */
 		requiresHost: z.boolean(),
 		source: AskSourceSchema,
-		/** Never capped: a permission's title can be the whole command, and the person approves what they read. */
+		/** No cap here: a permission's title can be the whole command, and the person approves what they read. */
 		title: z.string(),
 		detail: z.string().nullable().optional(),
+		/** Absent when the ask carries its whole request. */
+		leftOut: AskLeftOutSchema.optional(),
 		openedAt: z.string().datetime(),
 		expiresAt: z.string().datetime().optional(),
 		permission: AskPermissionSchema.optional(),

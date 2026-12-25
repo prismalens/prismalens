@@ -15,6 +15,7 @@ import { OptionMark } from "@/components/kit/OptionMark";
 import { Status } from "@/components/kit/Status";
 import { AskActionCard } from "@/components/shared/AskActionCard";
 import { AskFold } from "@/components/shared/AskFold";
+import { AskLeftOut } from "@/components/shared/AskLeftOut";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import {
@@ -181,6 +182,7 @@ export function RowAsk({
 					<AskRule ask={ask} level={accessLevel} />
 				</>
 			)}
+			{!ended && <AskLeftOut leftOut={ask.leftOut} />}
 			{action ? null : ended ? (
 				<p className="text-meta text-text-2" data-testid="row-ask-ended">
 					Ended

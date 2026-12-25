@@ -27,6 +27,7 @@ import type {
 import {
 	AskPermissionOptionSchema,
 	type AskSource,
+	clipAskText,
 	PLAN_MAX_ENTRIES,
 	SUBAGENT_TEXT_CAP,
 	type SubagentState,
@@ -689,6 +690,18 @@ export class AcpAdapter {
 		const title = toolCall?.title?.trim() || meta?.name || "A tool call";
 		// An MCP tool's arguments are what it does, whatever command or path one names (#820).
 		const shown = detail && !title.startsWith("mcp__") ? null : askInput(input);
+		const kept = {
+			title: clipAskText(title),
+			detail: detail === null ? null : clipAskText(detail),
+			input: shown === null ? null : clipAskText(shown),
+		};
+		const over = Math.max(
+			kept.title.over,
+			kept.detail?.over ?? 0,
+			kept.input?.over ?? 0,
+		);
+		// The step is named only when it showed this same request.
+		const inStep = !!meta && askInput(meta.rawInput) === askInput(input);
 		const server = mcpServerOf(toolCall?._meta);
 		// From the request alone, as the run's policy sees it, so a remembered ask matches it (#1020).
 		const identity = askIdentity(toolCall);
@@ -705,13 +718,14 @@ export class AcpAdapter {
 			kind: "permission_ask",
 			...this.base(),
 			askId,
-			title,
-			detail,
+			title: kept.title.text,
+			detail: kept.detail?.text ?? null,
 			toolKind: toolCall?.kind ?? meta?.kind ?? null,
 			...(expiresAt ? { expiresAt: expiresAt.toISOString() } : {}),
 			...(clamped ? { clamped } : {}),
 			...(toolCall?.toolCallId ? { toolCallId: toolCall.toolCallId } : {}),
-			...(shown ? { input: shown } : {}),
+			...(kept.input ? { input: kept.input.text } : {}),
+			...(over ? { leftOut: { chars: over, inStep } } : {}),
 			...(server ? { server } : {}),
 			...(identity ? { identity } : {}),
 			...(offered.length ? { options: offered } : {}),
@@ -1190,8 +1204,6 @@ function truncate(s: string, limit: number): string {
 	return s.length > limit ? `${s.slice(0, limit)}…` : s;
 }
 
-const ASK_DETAIL_LIMIT = 2000;
-
 function isTerminal(status: string | undefined): boolean {
 	return status === "completed" || status === "failed";
 }
@@ -1200,13 +1212,11 @@ function isTerminal(status: string | undefined): boolean {
 export function askInput(rawInput: unknown): string | null {
 	const args = toArgs(rawInput);
 	if (Object.keys(args).length === 0) return null;
-	let text: string;
 	try {
-		text = JSON.stringify(args, null, 2);
+		return JSON.stringify(args, null, 2);
 	} catch {
 		return null;
 	}
-	return text.slice(0, ASK_DETAIL_LIMIT);
 }
 
 /** The tool's output text: `content` (Claude Code), else Codex's `rawOutput` or terminal `_meta`. */
@@ -1267,5 +1277,5 @@ export function askDetail(
 						input.path,
 						locations?.[0]?.path,
 					].find((p): p is string => typeof p === "string" && p.length > 0);
-	return text ? text.slice(0, ASK_DETAIL_LIMIT) : null;
+	return text || null;
 }

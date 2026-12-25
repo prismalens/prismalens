@@ -142,6 +142,13 @@ describe("projectAsks: legacy and new events in one shape (#1024)", () => {
 		});
 	});
 
+	it("a permission_ask that left text out projects to an ask that says how much and where the rest is", () => {
+		const leftOut = { chars: 7_232, inStep: true };
+		const event = CanonicalEventSchema.parse({ ...base, seq: 1, kind: "permission_ask", askId: LEGACY, title: "Run", detail: "x", toolKind: "execute", leftOut });
+		const [ask] = pendingAsks(THREAD, [event]);
+		expect(PendingAskSchema.parse(ask).leftOut).toEqual(leftOut);
+	});
+
 	it("a permission_ask with no expiresAt projects to an ask with no expiry, and one with it keeps it (#1334)", () => {
 		const open = (extra: Record<string, unknown>) =>
 			CanonicalEventSchema.parse({

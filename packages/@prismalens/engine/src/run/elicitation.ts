@@ -8,7 +8,9 @@
  */
 import {
 	type AskAnswer,
+	type AskLeftOut,
 	type AskQuestion,
+	clipAskText,
 	type ElicitField,
 	type ElicitForm,
 	ElicitFormSchema,
@@ -24,9 +26,10 @@ export interface ElicitationParams {
 	};
 }
 
-export type ElicitationAsk =
-	| { kind: "question"; title: string; questions: AskQuestion[] }
-	| { kind: "input"; title: string; schema: ElicitForm };
+export type ElicitationAsk = { title: string; leftOut?: AskLeftOut } & (
+	| { kind: "question"; questions: AskQuestion[] }
+	| { kind: "input"; schema: ElicitForm }
+);
 
 interface SelectOption {
 	value: string;
@@ -127,17 +130,15 @@ function selects(params: ElicitationParams) {
 	return { fields, customs };
 }
 
-const TITLE_MAX = 500;
-
 /** What PrismaLens asks the user for an elicitation; null declines it. */
 export function elicitationAsk(
 	params: ElicitationParams,
 ): ElicitationAsk | null {
 	if (params.mode !== undefined && params.mode !== "form") return null;
-	const title = (str(params.message) ?? "The agent has a question").slice(
-		0,
-		TITLE_MAX,
+	const { text: title, over } = clipAskText(
+		str(params.message) ?? "The agent has a question",
 	);
+	const leftOut = over ? { leftOut: { chars: over, inStep: false } } : {};
 	// An agent's `required` that is not a list of names declines the form, never throws.
 	const requiredList: unknown = params.requestedSchema?.required;
 	if (
@@ -160,6 +161,7 @@ export function elicitationAsk(
 		return {
 			kind: "question",
 			title,
+			...leftOut,
 			questions: s.fields.map((f) => {
 				const header = str(f.field.title)?.slice(0, 40);
 				return {
@@ -193,7 +195,7 @@ export function elicitationAsk(
 	});
 	if (!form.success || Object.keys(form.data.properties).length === 0)
 		return null;
-	return { kind: "input", title, schema: form.data };
+	return { kind: "input", title, ...leftOut, schema: form.data };
 }
 
 /** The `accept` content for an answer; null when the answer does not fit the ask, so it is declined. */
