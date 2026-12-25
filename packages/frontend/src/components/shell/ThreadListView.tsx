@@ -41,6 +41,8 @@ export interface ThreadListViewProps {
 	stops?: ReadonlyMap<string, number>;
 	now: number;
 	currentId: string | null;
+	/** The open thread's row: past the rows shown or loaded, it comes after them. */
+	open?: ListNode;
 	onSettle?: (t: ThreadRow) => void;
 	/** Rows just settled: they keep their place, marked, until the list may move. */
 	leaving?: (id: string) => boolean;
@@ -78,6 +80,7 @@ export function ThreadListView({
 	stops,
 	now,
 	currentId,
+	open,
 	onSettle,
 	leaving,
 	total,
@@ -148,43 +151,65 @@ export function ThreadListView({
 	let budget = useAfterFirstContent()
 		? Number.POSITIVE_INFINITY
 		: FIRST_FRAME_ROWS;
-	const list = (k: SectionKey): ReactNode => (
-		<>
-			{rows[k].slice(0, narrowed ? undefined : drawn[k]).map((n) =>
-				budget-- > 0 ? (
-					<ListRow
-						key={n.id}
-						node={n}
-						now={now}
-						on={currentId === n.id}
-						// The open thread answers in its own message box, once.
-						entry={currentId === n.id ? undefined : asks.get(n.id)?.[0]}
-						askId={asks.get(n.id)?.[0]?.ask.askId ?? null}
-						askCount={asks.get(n.id)?.length ?? 0}
-						answering={answering === n.id}
-						onAnswering={onAnswering}
-						leaving={k !== "settled" && !!leaving?.(n.id)}
-						stopRequestedAt={stops?.get(n.id)}
-						onSettle={onSettle ? settle : undefined}
-					/>
-				) : null,
-			)}
-			{!narrowed && totals[k] > shown[k] && (
-				<button
-					type="button"
-					onClick={() => {
-						const to = shown[k] + ROWS_SHOWN;
-						setShown((s) => ({ ...s, [k]: to }));
-						if (rows[k].length < to) onMore?.();
-					}}
-					className="flex h-8 items-center rounded-control pl-8 text-left text-meta text-text-3 outline-none hover:bg-row-hover hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent touch:h-11"
-					data-testid={`${k}-show-more`}
-				>
-					Show {totals[k] - shown[k]} more
-				</button>
-			)}
-		</>
-	);
+	const loaded =
+		!!open &&
+		(["pinned", "threads", "settled"] as const).some((k) =>
+			model[k === "threads" ? "active" : k].some((n) => n.id === open.id),
+		);
+	const openIn: SectionKey | null = !open
+		? null
+		: open.thread.section === "settled"
+			? "settled"
+			: open.thread.pinnedAt
+				? "pinned"
+				: "threads";
+	const below = (k: SectionKey): ListNode[] => {
+		if (narrowed) return [];
+		const past = rows[k].slice(shown[k]).find((n) => n.id === currentId);
+		return past ? [past] : open && !loaded && openIn === k ? [open] : [];
+	};
+	const list = (k: SectionKey): ReactNode => {
+		const after = below(k);
+		const left = totals[k] - shown[k] - after.length;
+		return (
+			<>
+				{[...rows[k].slice(0, narrowed ? undefined : drawn[k]), ...after].map(
+					(n) =>
+						budget-- > 0 ? (
+							<ListRow
+								key={n.id}
+								node={n}
+								now={now}
+								on={currentId === n.id}
+								// The open thread answers in its own message box, once.
+								entry={currentId === n.id ? undefined : asks.get(n.id)?.[0]}
+								askId={asks.get(n.id)?.[0]?.ask.askId ?? null}
+								askCount={asks.get(n.id)?.length ?? 0}
+								answering={answering === n.id}
+								onAnswering={onAnswering}
+								leaving={k !== "settled" && !!leaving?.(n.id)}
+								stopRequestedAt={stops?.get(n.id)}
+								onSettle={onSettle ? settle : undefined}
+							/>
+						) : null,
+				)}
+				{!narrowed && left > 0 && (
+					<button
+						type="button"
+						onClick={() => {
+							const to = shown[k] + ROWS_SHOWN;
+							setShown((s) => ({ ...s, [k]: to }));
+							if (rows[k].length < to) onMore?.();
+						}}
+						className="flex h-8 items-center rounded-control pl-8 text-left text-meta text-text-3 outline-none hover:bg-row-hover hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent touch:h-11"
+						data-testid={`${k}-show-more`}
+					>
+						Show {left} more
+					</button>
+				)}
+			</>
+		);
+	};
 	const section = (k: "pinned" | "threads", children: ReactNode) => (
 		<section
 			aria-label={NAMES[k]}
