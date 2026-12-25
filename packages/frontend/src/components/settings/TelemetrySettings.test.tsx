@@ -66,6 +66,16 @@ const button = (text: string) =>
 	);
 
 describe("telemetry consent", () => {
+	it("lists only the events PrismaLens sends", () => {
+		act(() => root.render(createElement(TelemetrySettings)));
+		const text = host.querySelector(
+			'[data-testid="telemetry-disclosure"]',
+		)?.textContent;
+		expect(text).toContain(
+			"setup finished; an integration was set up (GitHub, Slack or other); a turn started (which coding agent, and whether a chat message started it); a turn ended (its outcome, how long it took as one of four ranges, and a category for a failure).",
+		);
+		expect(text).not.toMatch(/alert|incident|report|service gained/i);
+	});
 	it("shows Inbox consent to the owner but not to a non-owner", () => {
 		act(() => root.render(createElement(TelemetryConsent)));
 		expect(button("Share usage counts")).toBeUndefined();

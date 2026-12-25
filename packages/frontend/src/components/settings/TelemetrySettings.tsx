@@ -23,13 +23,13 @@ const telemetrySummary = () => settingOf("telemetry.usageData").sentence;
 export const TELEMETRY_SENT = [
 	"An install id: a random identifier created once for this workspace.",
 	"The PrismaLens version, whether it is a release or a development build, how it was installed (npm, the installer, Homebrew, Scoop or the desktop app), the operating system, CPU architecture and Node major version.",
-	"One event per milestone, carrying fixed categories only: setup finished; a service gained a repository (local folder or git); an integration was configured (which vendor); the first alert this install ever received (which source); a run started (which coding agent, and whether it was asked for by hand or by an alert); a run ended (its outcome, how long it took as one of four ranges, and a category for the failure); a report was viewed; a report was exported (Markdown); an incident was closed.",
+	"One event per milestone, carrying fixed categories only: setup finished; an integration was set up (GitHub, Slack or other); a turn started (which coding agent, and whether a chat message started it); a turn ended (its outcome, how long it took as one of four ranges, and a category for a failure).",
 	"Once a day while PrismaLens is running and sharing is on: a sign that this install is active, with nothing else attached.",
 ];
 
 /** What cannot be sent, because no property in the taxonomy could carry it. */
 export const TELEMETRY_NEVER_SENT =
-	"Never sent: alert text or payloads, repository names or URLs, prompts, anything a model wrote, API keys, hostnames, workspace paths, email addresses, names, or error messages. Each event is recorded with its date only, never the time of day. Every property is a fixed category, a range or a yes/no; there is no free-text field anywhere in what is sent.";
+	"Never sent: repository names or URLs, prompts, anything a model wrote, API keys, hostnames, workspace paths, email addresses, names, or error messages. Each event is recorded with its date only, never the time of day. Every property is a fixed category, a range or a yes/no; there is no free-text field anywhere in what is sent.";
 
 export function useTelemetrySettings() {
 	const queryClient = useQueryClient();

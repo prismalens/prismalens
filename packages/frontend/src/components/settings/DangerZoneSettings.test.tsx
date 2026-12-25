@@ -33,6 +33,7 @@ vi.mock("@/components/shared/Confirm", async () => {
 		Confirm: (p: {
 			open: boolean;
 			confirmLabel: string;
+			description: ReactNode;
 			onConfirm: () => unknown;
 		}) =>
 			p.open
@@ -47,13 +48,20 @@ vi.mock("@/components/shared/Confirm", async () => {
 								),
 						},
 						p.confirmLabel,
+						el("div", { "data-testid": "confirm-says" }, p.description),
 					)
 				: null,
 	};
 });
 vi.mock("@/components/shared/SettingRow", () => ({
 	SettingGroup: ({ children }: { children: ReactNode }) => children,
-	SettingRow: ({ children }: { children: ReactNode }) => children,
+	SettingRow: ({
+		description,
+		children,
+	}: {
+		description: ReactNode;
+		children: ReactNode;
+	}) => [description, children],
 }));
 
 (
@@ -79,6 +87,40 @@ afterEach(async () => {
 	Object.defineProperty(window, "location", {
 		configurable: true,
 		value: realLocation,
+	});
+});
+
+describe("what each reset says it deletes", () => {
+	const says = async (label: string) => {
+		await act(async () => root.render(createElement(DangerZoneSettings)));
+		const open = Array.from(container.querySelectorAll("button")).find(
+			(b) => b.textContent === label,
+		);
+		await act(async () => open?.click());
+		return Array.from(
+			container.querySelectorAll('[data-testid="confirm-says"] :is(p, li)'),
+			(e) => e.textContent,
+		);
+	};
+
+	it("Reset data names threads, and what stays", async () => {
+		expect(await says("Reset data")).toEqual([
+			"This permanently deletes every thread and the files attached to it.",
+			"Projects, schedules, integrations and settings stay.",
+		]);
+		expect(container.textContent).toContain(
+			"Deletes every thread; projects, schedules, integrations and settings stay",
+		);
+	});
+
+	it("Factory reset names threads, integrations and settings, and what stays", async () => {
+		expect(await says("Factory reset")).toEqual([
+			"This permanently deletes:",
+			"All threads and the files attached to them",
+			"All integrations and connections, with any project tied to one",
+			"All settings and added agent instances",
+			"Other projects, their schedules and paired devices stay.",
+		]);
 	});
 });
 
