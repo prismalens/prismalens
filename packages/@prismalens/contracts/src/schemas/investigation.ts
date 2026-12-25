@@ -804,6 +804,8 @@ export const SendInvestigationMessageSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Only the constant `run` branch exists until fan-out lands (#280). */
 		branchId: z.string().min(1).optional(),
 		mode: OperatorMessageModeSchema.default("queue"),
+		/** With `now`: the person was told the work goes on, so where the turn takes no message it waits first instead. */
+		keepWork: z.boolean().optional(),
 		/** What the message asks for; on a live run it must match the live turn (#673 w59). */
 		kind: FollowUpKindSchema.optional(),
 		/** Uploaded with `POST /threads/{id}/attachments` first. */

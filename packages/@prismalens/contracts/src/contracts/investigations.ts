@@ -355,18 +355,22 @@ export const investigationsContract = {
 		.output(ThreadLineSchema),
 
 	/**
-	 * Send a waiting message before the others; the turn that runs is stopped (#1334)
+	 * Send a waiting message before the others; a turn that takes no message is stopped, unless `keepWork` (#1334)
 	 * POST /threads/:id/messages/:messageId/now
 	 */
 	sendMessageNow: oc
 		.route({
 			method: "POST",
 			path: "/threads/{id}/messages/{messageId}/now",
-			summary: "Stop the running turn and send this waiting message next",
+			summary: "Send this waiting message now, before the others",
 			tags: ["investigations"],
 		})
 		.meta({ access: "operate" })
-		.input(IdParamSchema.merge(WithdrawQueuedMessageSchema))
+		.input(
+			IdParamSchema.merge(WithdrawQueuedMessageSchema).extend({
+				keepWork: z.boolean().optional(),
+			}),
+		)
 		.output(z.object({ state: z.literal("next") }))
 		.errors({ ALREADY_DELIVERED }),
 

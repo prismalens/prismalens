@@ -2310,6 +2310,8 @@ export interface WaitingMessage {
 	why?: string;
 	/** It can be sent before the others. */
 	canSendNow?: boolean;
+	/** What Send now does while the turn takes messages; absent, it stops the turn. */
+	now?: "joins" | "waits" | "stops";
 	/** Who put it before the others: "you", or a name. */
 	nowBy?: string;
 }
@@ -2329,6 +2331,12 @@ export const unsureMessages = (line: ThreadLine | null) =>
 	}));
 export type UnsureRow = ReturnType<typeof unsureMessages>[number];
 
+/** What the agent was given while it works and hasn't said it read. */
+export const handedMessages = (line: ThreadLine | null): UnsureRow[] =>
+	unsureMessages(line && { ...line, unsure: line.handed?.map(noActions) });
+
+const noActions = <T extends object>(m: T) => ({ ...m, can: [] });
+
 /** The stored line as the box lists it, in the order it goes (#1334). */
 export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
 	return (line?.messages ?? []).map((m) => ({
@@ -2344,6 +2352,7 @@ export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
 		attachments: m.attachments,
 		why: m.why.text,
 		canSendNow: m.can.includes("send_now"),
+		...(m.now ? { now: m.now } : {}),
 		...(m.nowBy ? { nowBy: nameOf(m.nowBy) } : {}),
 	}));
 }

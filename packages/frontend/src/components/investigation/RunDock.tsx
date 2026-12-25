@@ -27,6 +27,7 @@ const SWAP_GUARD_MS = 600;
 export function RunDock({
 	asks,
 	unsure = [],
+	onItsWay = [],
 	queued,
 	runId,
 	agent,
@@ -44,6 +45,8 @@ export function RunDock({
 	asks: readonly AskRecord[];
 	/** What the agent may not have read. */
 	unsure?: readonly UnsureRow[];
+	/** What the agent has and hasn't said it read. */
+	onItsWay?: readonly UnsureRow[];
 	queued: readonly WaitingMessage[];
 	runId?: string;
 	agent: string;
@@ -73,6 +76,9 @@ export function RunDock({
 			)}
 			{runId && unsure.length > 0 && (
 				<UnsureList rows={unsure} runId={runId} viewOnly={line.viewOnly} />
+			)}
+			{runId && onItsWay.length > 0 && (
+				<UnsureList rows={onItsWay} runId={runId} viewOnly handed />
 			)}
 			<WaitingList queued={queued} runId={runId} {...line} />
 		</>

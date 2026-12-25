@@ -324,6 +324,8 @@ const LINE_WAITS: Record<LineWait, string> = {
 		"is stopped: your message waits in line until the user presses Continue.",
 	question:
 		"waits for an answer from the user: your message goes once that is given.",
+	next_step:
+		"goes on working and gets your message at its next step. If its turn ends first, your message starts the next one.",
 	cut_in:
 		"runs a turn another agent's `steer` started: your message goes after it.",
 	turn: "gets this when the turn it runs and the messages before yours are done.",

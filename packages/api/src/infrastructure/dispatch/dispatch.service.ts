@@ -180,7 +180,7 @@ export const QUESTION_TIMEOUT_SETTING = "agents.questionTimeoutMinutes";
 
 import * as clock from "../../core/clock.js";
 import { readPreview } from "../../core/previews/preview-state.js";
-import { lineView, unsureView } from "../queue/line-view.js";
+import { handedView, lineView, unsureView } from "../queue/line-view.js";
 import {
 	extrasOf,
 	type ItemExtras,
@@ -748,7 +748,7 @@ type ThreadMessageListener = (
 ) => Promise<void>;
 
 /** `turn`: the one that runs, or earlier messages. `cut_in`: a turn another agent's Send now started. */
-export type LineWait = "paused" | "question" | "cut_in" | "turn";
+export type LineWait = "paused" | "question" | "next_step" | "cut_in" | "turn";
 
 @Injectable()
 export class DispatchService
@@ -2776,7 +2776,7 @@ export class DispatchService
 		kind?: FollowUpKind,
 		id?: string,
 		context?: JobMessageContext,
-		opts: { waitForRun?: true } = {},
+		{ keepWork, ...opts }: { waitForRun?: true; keepWork?: boolean } = {},
 	): Promise<MessageState> {
 		// Read first: a turn that starts after the message is stored is never the one it stops.
 		const turnId =
@@ -2794,6 +2794,7 @@ export class DispatchService
 					item,
 					said.origin,
 					turnId,
+					keepWork,
 				);
 				if (cut) return "sent";
 			}
@@ -2907,6 +2908,8 @@ export class DispatchService
 		item: QueueItem,
 		by: MessageOrigin,
 		turnId: number | null | undefined,
+		/** The person was told the work goes on: a turn that takes no message is never stopped instead. */
+		keepWork = false,
 	): Promise<boolean> {
 		const queue = this.queue as ThreadQueue;
 		const byPerson = by.kind === "person";
@@ -2925,7 +2928,10 @@ export class DispatchService
 			target = now.turnId;
 			if (target === null) await clock.sleep(NEXT_TURN_EVERY_MS);
 		}
-		if (this.askTurn(id)?.takes && midTurnFit(item) !== "stops") return false;
+		const goesOn = this.askTurn(id)?.takes
+			? midTurnFit(item) !== "stops"
+			: keepWork;
+		if (goesOn) return false;
 		return this.askTurn(id, { turnId: target })?.stopped ?? false;
 	}
 
@@ -2934,11 +2940,12 @@ export class DispatchService
 		id: string,
 		itemId: string,
 		by: MessageOrigin,
+		keepWork = false,
 	): Promise<boolean> {
 		const turnId = this.askTurn(id)?.turnId;
 		const item = await this.queue?.item(itemId);
 		if (!item || !(await this.queue?.sendNow(id, itemId, by))) return false;
-		await this.cutIn(id, item, by, turnId);
+		await this.cutIn(id, item, by, turnId, keepWork);
 		await this.wakeLine(id, { person: by.kind === "person" });
 		return true;
 	}
@@ -2951,7 +2958,9 @@ export class DispatchService
 		const id = item.investigationId;
 		if (await queue.pauseOf(id)) return "paused";
 		if (item.nowOrder === null) return "turn";
-		if (this.askTurn(id)?.asking) return "question";
+		const turn = this.askTurn(id);
+		if (turn?.asking) return "question";
+		if (turn?.takes && midTurnFit(item) === "joins") return "next_step";
 		return (await queue.inAgentCutIn(id, this.prisma)) ? "cut_in" : "turn";
 	}
 
@@ -3161,6 +3170,7 @@ export class DispatchService
 			thread.status === "failed" ? await this.retryOf(thread.id) : null;
 		const unsure = {
 			...(await unsureView(this.queue, thread.id, agent)),
+			...(await handedView(this.queue, thread.id, agent)),
 			...(retry ? { retrySends: retry.what } : {}),
 		};
 		// Off and empty, a pause holds nothing: the next message goes as it did before the preview.
@@ -3173,6 +3183,7 @@ export class DispatchService
 			this.queue,
 			{ id: thread.id, status: thread.status, agent },
 			!isWorkflowLive(thread.status) && (await this.providerStopped(thread.id)),
+			isWorkflowLive(thread.status) && !!this.askTurn(thread.id)?.takes,
 		);
 		return { ...line, ...unsure };
 	}

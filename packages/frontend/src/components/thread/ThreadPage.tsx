@@ -1009,6 +1009,9 @@ export function ThreadPage({ id }: { id: string }) {
 						? { attachmentsAt: env.attachmentsAt }
 						: {}),
 					...nextSend,
+					...(now && keepsWork.current && !env.attachments.length
+						? { keepWork: true }
+						: {}),
 				},
 			});
 			// Refused: the pick stays, since the thread is still on its own agent.
@@ -1044,6 +1047,8 @@ export function ThreadPage({ id }: { id: string }) {
 		],
 	);
 	const faceNow = useRef<SendFace>("send");
+	/** The box said the work goes on when a message is sent now. */
+	const keepsWork = useRef(false);
 	const { interceptors } = slots;
 	const onSend = useCallback(
 		(env: SendEnvelope, now: boolean) =>
@@ -1992,18 +1997,39 @@ export function ThreadPage({ id }: { id: string }) {
 				: run.queued.length
 					? "free"
 					: null;
-	const words = declinable ? null : moment && sendWords(moment, agentLabel);
+	// A turn that takes messages goes on: what the box holds decides, and the line's rows say it for themselves.
+	const joins = moment === "working" && queueOn && run.takesNow;
+	const effects = joins
+		? {
+				joins: sendWords("working", agentLabel, "joins"),
+				waits: sendWords("working", agentLabel, "waits"),
+				stops: sendWords("working", agentLabel, "stops"),
+			}
+		: null;
+	keepsWork.current = joins;
+	const words = declinable
+		? null
+		: moment && (effects?.joins ?? sendWords(moment, agentLabel));
 	const nextUp = operates ? firstToGo(run.queued) : undefined;
 	faceNow.current = words ? "queue" : "send";
 	const boxLine: ComposerLine = {
 		face: faceNow.current,
 		...words,
+		...(words && effects
+			? { withFiles: effects.stops, asCommand: effects.waits }
+			: {}),
 		...(nextUp?.messageId
 			? {
 					onEmptyNow: () => {
 						if (sendWaiting.isPending || !nextUp.messageId) return;
 						sendWaiting.mutate(
-							{ id: inv.id, messageId: nextUp.messageId },
+							{
+								id: inv.id,
+								messageId: nextUp.messageId,
+								...(nextUp.now && nextUp.now !== "stops"
+									? { keepWork: true }
+									: {}),
+							},
 							{
 								onError: (e) =>
 									failed({
@@ -2021,6 +2047,7 @@ export function ThreadPage({ id }: { id: string }) {
 		<RunDock
 			asks={runAsks}
 			unsure={run.unsure}
+			onItsWay={run.handed}
 			queued={run.queued}
 			held={held}
 			viewOnly={!operates}
@@ -2030,6 +2057,15 @@ export function ThreadPage({ id }: { id: string }) {
 			accessLevel={knownAccessLevel(inv.accessLevel)}
 			editing={editing}
 			nowLabel={words?.nowLabel}
+			{...(effects
+				? {
+						nowLabels: {
+							joins: effects.joins.nowLabel,
+							waits: effects.waits.nowLabel,
+							stops: effects.stops.nowLabel,
+						},
+					}
+				: {})}
 			handed={handed}
 		/>
 	);
@@ -2219,6 +2255,7 @@ export function ThreadPage({ id }: { id: string }) {
 		!runAsks.length &&
 		!run.queued.length &&
 		!run.unsure.length &&
+		!run.handed.length &&
 		!slots.dock &&
 		!failedDock ? (
 			<GitStateStrip ctx={gitCtx} />

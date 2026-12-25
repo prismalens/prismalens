@@ -735,6 +735,21 @@ export class ThreadQueue {
 		return by.name ?? (by.kind === "system" ? "PrismaLens" : "Another thread");
 	}
 
+	/** What went into the turn that runs and its agent hasn't said it read, oldest first. */
+	async handed(threadId: string): Promise<(QueueItem & { handedAt: Date })[]> {
+		const open = await this.prisma.queueAttempt.findMany({
+			where: {
+				item: { investigationId: threadId, state: "handed_over" },
+				canProveRead: true,
+				readAt: null,
+				turnEndedAt: null,
+			},
+			orderBy: { handedOverAt: "asc" },
+			include: { item: true },
+		});
+		return open.map((a) => ({ ...a.item, handedAt: a.handedOverAt }));
+	}
+
 	/** What the agent may not have read and nobody has dealt with yet, oldest first. */
 	async unsure(threadId: string): Promise<(QueueItem & { handedAt: Date })[]> {
 		const rows = await this.prisma.queueItem.findMany({

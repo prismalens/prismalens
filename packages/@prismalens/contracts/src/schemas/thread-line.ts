@@ -32,6 +32,8 @@ export const LineMessageSchema = /* @__PURE__ */ lazySchema(() =>
 		why: z.object({ code: z.string(), text: z.string() }),
 		/** What a person may do with it now. */
 		can: z.array(z.enum(MESSAGE_ACTIONS)),
+		/** What Send now does while the turn takes messages: it goes in, waits for the turn's end, or stops it. */
+		now: z.enum(["joins", "waits", "stops"]).optional(),
 	}),
 );
 export type LineMessage = z.infer<typeof LineMessageSchema>;
@@ -54,6 +56,12 @@ export const UnsureMessageSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type UnsureMessage = z.infer<typeof UnsureMessageSchema>;
 
+/** A message the agent was given while it works, and hasn't said it read. */
+export const HandedMessageSchema = /* @__PURE__ */ lazySchema(() =>
+	UnsureMessageSchema.omit({ can: true }),
+);
+export type HandedMessage = z.infer<typeof HandedMessageSchema>;
+
 /** What Retry on a failed run sends when it isn't "Try that again.": the message its agent gave no sign of reading, or the first that waits, which no agent took. */
 export const RetrySendsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["unread", "waiting"]),
@@ -71,6 +79,10 @@ export const ThreadLineSchema = /* @__PURE__ */ lazySchema(() =>
 			})
 			.nullable(),
 		messages: z.array(LineMessageSchema),
+		/** The turn that runs takes a message while it works, so Send now needn't stop it. */
+		takesNow: z.literal(true).optional(),
+		/** Oldest first; absent when there is none. */
+		handed: z.array(HandedMessageSchema).optional(),
 		/** Oldest first; absent when there is none. */
 		unsure: z.array(UnsureMessageSchema).optional(),
 		/** Failed only, and absent when Retry sends "Try that again.". */

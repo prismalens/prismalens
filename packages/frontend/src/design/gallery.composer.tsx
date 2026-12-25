@@ -1085,6 +1085,16 @@ const UNSURE: ({ id: string; title: string } & Omit<
 	},
 ];
 
+const HANDED = [
+	unread("h1", "The staging token is rotated, use the new one", {
+		why: "Handed to Claude. Not confirmed read yet",
+	}),
+	unread("h2", "Use the read replica for the report queries", {
+		from: "Fix the login page",
+		why: "Handed to Claude. Not confirmed read yet",
+	}),
+];
+
 export const composerGallery: GallerySection[] = [
 	{
 		id: "composer-markdown",
@@ -1112,6 +1122,14 @@ export const composerGallery: GallerySection[] = [
 						</Box>
 					</Stage>
 				))}
+				<Stage
+					id="handed-not-confirmed"
+					caption="Sent while Claude works, not confirmed read"
+				>
+					<Box>
+						<UnsureList runId={THREAD} rows={HANDED} viewOnly handed />
+					</Box>
+				</Stage>
 				{WAITING.map(({ id, title, empty, editing, ...line }) => (
 					<Stage key={id} id={id} caption={title}>
 						<Box>

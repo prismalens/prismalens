@@ -14,6 +14,7 @@ import { OPERATE_SCOPE } from "@prismalens/auth";
 import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import type {
 	AnswerAskResult,
+	JobMessageContext,
 	LiveTurn,
 	RootCauseCategory,
 	RunChoice,
@@ -912,6 +913,7 @@ export class InvestigationsController {
 						input.id,
 						input.messageId,
 						{ kind: "person" },
+						input.keepWork,
 					);
 					if (!sent) throw errors.ALREADY_DELIVERED();
 					return { state: "next" as const };
@@ -1086,7 +1088,12 @@ export class InvestigationsController {
 						if (refusal) throw new ORPCError("CONFLICT", { message: refusal });
 					}
 					// Only a message with quotes or references passes one on.
-					const withContext = messageContext ? [messageContext] : [];
+					const withContext: [JobMessageContext?, { keepWork: true }?] =
+						input.keepWork
+							? [messageContext ?? undefined, { keepWork: true }]
+							: messageContext
+								? [messageContext]
+								: [];
 					// The kind rides with every send, retries included: the turn that receives it checks it.
 					const send = () =>
 						this.dispatchService

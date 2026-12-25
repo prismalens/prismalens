@@ -112,10 +112,20 @@ export async function lineOf(
  * end (a command can't run inside one), or stops the turn (files aren't handed over inside one yet).
  */
 export function midTurnFit(
-	item: Pick<QueueItem, "text" | "extras" | "senderKind" | "label">,
+	item: Pick<
+		QueueItem,
+		"text" | "extras" | "senderKind" | "senderId" | "senderName" | "nowBy"
+	>,
 ): "joins" | "waits" | "stops" {
 	const { attachments, opens, asSent } = extrasOf(item);
-	if (opens || (!asSent && commandOf({ text: item.text }))) return "waits";
+	const by = item.nowBy ? (JSON.parse(item.nowBy) as MessageOrigin) : null;
+	// An app's own Send now never enters a turn; a person may send its message now.
+	if (by?.kind === "app") return "waits";
+	if (
+		opens ||
+		(!asSent && commandOf({ text: item.text, origin: originOf(item) }))
+	)
+		return "waits";
 	return attachments?.length ? "stops" : "joins";
 }
 

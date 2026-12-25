@@ -128,6 +128,7 @@ export function WaitingList({
 	viewOnly = false,
 	editing,
 	nowLabel = "Send now",
+	nowLabels,
 	handed,
 }: {
 	queued: readonly WaitingMessage[];
@@ -138,6 +139,8 @@ export function WaitingList({
 	viewOnly?: boolean;
 	/** Absent where no message box is there to edit in. */
 	editing?: MessageEditing;
+	/** The name for each thing it can do to a turn that takes messages. */
+	nowLabels?: Partial<Record<"joins" | "waits" | "stops", string>>;
 	/** Names what Send now does to the work. */
 	nowLabel?: string;
 	/** The messages the agent got, so a row that left can say so. */
@@ -226,7 +229,7 @@ export function WaitingList({
 						ctx={{
 							pending:
 								remove.isPending || sendNow.isPending || !!editing?.pending,
-							nowLabel,
+							nowLabel: m.now ? (nowLabels?.[m.now] ?? nowLabel) : nowLabel,
 							edit: () => editing?.start(m),
 							cancelEdit: () => editing?.cancel(m),
 							remove: () => {
@@ -248,7 +251,11 @@ export function WaitingList({
 								if (!runId || !m.messageId) return;
 								setError(null);
 								sendNow.mutate(
-									{ id: runId, messageId: m.messageId },
+									{
+										id: runId,
+										messageId: m.messageId,
+										...(m.now && m.now !== "stops" ? { keepWork: true } : {}),
+									},
 									{ onError: fail },
 								);
 							},

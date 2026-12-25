@@ -16,6 +16,7 @@ import {
 import { formatDayClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import type { UnsureRow } from "@/lib/investigation-events";
+import { waitedFor } from "@/lib/line-words";
 import { cn } from "@/lib/utils";
 import { unsureCtx } from "./message.actions";
 
@@ -27,11 +28,14 @@ export function UnsureList({
 	rows,
 	runId,
 	viewOnly = false,
+	handed = false,
 }: {
 	rows: readonly UnsureRow[];
 	runId: string;
 	/** This device may watch, not send: the rows carry no buttons. */
 	viewOnly?: boolean;
+	/** The agent has these, and works on: each says how long, not that it may be lost. */
+	handed?: boolean;
 }) {
 	const [error, setError] = useState<string | null>(null);
 	const again = useSendMessageAgain();
@@ -45,7 +49,10 @@ export function UnsureList({
 		);
 	};
 	return (
-		<div className="flex min-w-0 flex-col" data-testid="unsure-list">
+		<div
+			className="flex min-w-0 flex-col"
+			data-testid={handed ? "handed-list" : "unsure-list"}
+		>
 			<ul className="flex max-h-[30vh] flex-col overflow-x-hidden overflow-y-auto overscroll-contain">
 				{rows.map((m) => (
 					<Row
@@ -53,6 +60,7 @@ export function UnsureList({
 						m={m}
 						now={now}
 						viewOnly={viewOnly}
+						handed={handed}
 						ctx={unsureCtx(again.isPending || dismiss.isPending, {
 							sendAgain: () => press(again, m.messageId),
 							dismiss: () => press(dismiss, m.messageId),
@@ -73,21 +81,28 @@ function Row({
 	m,
 	now,
 	viewOnly,
+	handed,
 	ctx,
 }: {
 	m: UnsureRow;
 	now: number | null;
 	viewOnly: boolean;
+	handed: boolean;
 	ctx: ReturnType<typeof unsureCtx>;
 }) {
 	const [open, setOpen] = useState(false);
+	const age = handed ? waitedFor(m.handedAt, now) : null;
 	const row = (
 		<li
 			className="flex min-w-0 flex-wrap items-start gap-x-2 py-0.5 text-meta"
-			data-testid="unsure-row"
+			data-testid={handed ? "handed-row" : "unsure-row"}
 		>
 			<span className="flex h-6 shrink-0 items-center">
-				<Mark id="delivery" state="unsure" word={m.why} />
+				<Mark
+					id="delivery"
+					state={handed ? "steered" : "unsure"}
+					word={m.why}
+				/>
 			</span>
 			<div className="min-w-0 flex-1 basis-48">
 				<div className="flex min-h-6 min-w-0 items-center gap-2">
@@ -123,6 +138,7 @@ function Row({
 				>
 					<p dir="auto" className="text-text-3" data-testid="unsure-why">
 						{m.why}
+						{age && <span className="tabular-nums">{`, ${age}`}</span>}
 					</p>
 				</Hint>
 			</div>

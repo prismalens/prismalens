@@ -194,6 +194,8 @@ export const WAITING_REASONS = {
 	writing: passing((f) => `${f.agent} is writing`),
 	busy_tool: passing((f) => `${f.agent} is editing files`),
 	no_steer: passing((f) => `${f.agent} takes messages between turns`),
+	/** Sent now to a turn that takes messages: it goes in once that cuts nothing off. */
+	next_step: passing((f) => `Goes to ${f.agent} at its next step`),
 	after_turn: passing(
 		forReader(
 			"Waits for this turn, as you chose",
