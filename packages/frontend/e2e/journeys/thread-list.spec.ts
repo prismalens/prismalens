@@ -588,6 +588,33 @@ test.describe("#1020 — thread list and Home", () => {
 		expect(sent).toHaveLength(1);
 	});
 
+	test("i2. a row shows OpenCode's mark whole, at its owner's smallest size of 16 by 20", async ({
+		page,
+	}) => {
+		await serveFeed(page, () => [threadRow({ harness: "opencode" })]);
+		await page.goto("/new");
+		const mark = page
+			.getByTestId("row-badge-agent")
+			.and(page.getByRole("img", { name: "OpenCode" }))
+			.getByTestId("agent-logo");
+		await expect(mark).toBeVisible({ timeout: 15_000 });
+		// What is left of the mark once every box around it that hides its overflow has cut it.
+		const shown = await mark.evaluate((el) => {
+			let { left, top, right, bottom } = el.getBoundingClientRect();
+			for (let up = el.parentElement; up; up = up.parentElement) {
+				const { overflowX, overflowY } = getComputedStyle(up);
+				if (overflowX === "visible" && overflowY === "visible") continue;
+				const box = up.getBoundingClientRect();
+				left = Math.max(left, box.left);
+				top = Math.max(top, box.top);
+				right = Math.min(right, box.right);
+				bottom = Math.min(bottom, box.bottom);
+			}
+			return { width: right - left, height: bottom - top };
+		});
+		expect(shown).toEqual({ width: 16, height: 20 });
+	});
+
 	test("j. J and K move through the rows and Enter opens the focused one", async ({
 		page,
 	}) => {
