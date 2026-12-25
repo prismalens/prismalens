@@ -3,7 +3,7 @@
 
 /** A message that reaches Claude Code while it works, through the running app. */
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ThreadLine } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
@@ -382,5 +382,103 @@ describe("what became of a handed message", () => {
 		const mid = await preview((await shown(t.id, text))[0].seq);
 
 		expect(mid.session).toEqual({ via: "replay", why: "the agent took it in the middle of a turn" });
+	});
+});
+
+describe("an outside app's Send now", () => {
+	it("never enters a turn: the message waits first and the work goes on", async () => {
+		const t = await working();
+		const [earlier, key] = [word(), word()];
+		await post(t.id, { text: `earlier ${earlier}` });
+		const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
+		const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
+
+		await dispatch.sendMessage(t.id, { text: `from the app ${key}`, origin: { kind: "app", id: "a-1", name: "Deploy bot" } }, "now");
+		await quiet();
+
+		const line = await lineOf(t.id);
+		expect(line.messages.map((m) => [m.text, m.now])).toEqual([
+			[`from the app ${key}`, "waits"],
+			[`earlier ${earlier}`, "joins"],
+		]);
+		expect(line.handed).toBeUndefined();
+		expect([steers(key), prompts(key)]).toEqual([[], []]);
+		expect((await row(t.id)).status).toBe("running");
+
+		release(t.key);
+		await got(() => prompts(key), key);
+		expect(steers(key)).toEqual([]);
+	});
+});
+
+const alive = (pid: number) => {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+describe("Stop while the session is kept open for a moved command", () => {
+	it("ends the thread and leaves nothing running", async () => {
+		const t = await working("queue-steer-moved");
+		const [pid] = readdirSync(join(pl.fakeState, "spawned")).map((f) => Number(readFileSync(join(pl.fakeState, "spawned", f), "utf8")));
+		const key = word();
+		await sendNow(t.id, `alpha ${key}`);
+		await got(() => steers(key), key);
+		release(t.key);
+		await eventually(
+			async () => JSON.stringify(await eventsOf(t.id)).includes("Noted, it goes on."),
+			Boolean,
+			"the turn to end",
+			20_000,
+		);
+		// Past the 10 s a session waits after its last command: this one still runs.
+		await quiet(12_000);
+		expect([(await row(t.id)).status, alive(pid)]).toEqual(["running", true]);
+
+		await stop(t.id);
+
+		await eventually(async () => (await row(t.id)).status, (s) => s !== "running" && s !== "pending", "the thread to end", 30_000);
+		await eventually(async () => alive(pid), (a) => !a, "the command to be gone", 15_000);
+		expect((await row(t.id)).status).toBe("cancelled");
+		expect((await lineOf(t.id)).handed).toBeUndefined();
+	});
+});
+
+describe("a thread's first message, no sign of reading it, across an app restart", () => {
+	it("is what Retry sends again", async () => {
+		const resumes = (on: boolean) => pl.api("/settings/harness", { method: "PATCH", body: { resumeAfterRestart: on } });
+		await resumes(false);
+		try {
+			const key = word();
+			const text = `Look at the pool fake-session:queue-held ${key}`;
+			const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+				method: "POST",
+				body: { subject: { kind: "none" }, text, harness: "opencode" },
+			});
+			await got(() => prompts(key), key);
+			await quiet();
+
+			await pl.stop();
+			await pl.boot();
+			await (await pl.sessions()).process(new Date());
+			await becomes(id, "failed");
+			const line = await lineOf(id);
+			release(key);
+			const retry = word();
+			const res = await pl.fetchAs("POST", `${threadPath(id)}/messages`, { text: `Try that again. ${retry}`, mode: "queue", retry: true });
+			await got(() => prompts(key), key, 2);
+			await becomes(id, "completed");
+
+			expect(line.retrySends).toBe("unread");
+			expect(res.status).toBe(202);
+			expect(prompts(key)).toHaveLength(2);
+			expect(prompts(key)[1]).toContain(text);
+			expect(prompts(retry)).toEqual([]);
+		} finally {
+			await resumes(true);
+		}
 	});
 });
