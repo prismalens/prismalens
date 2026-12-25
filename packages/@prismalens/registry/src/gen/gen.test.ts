@@ -79,6 +79,16 @@ describe("the extractor", () => {
 		expect(problems).toEqual([]);
 	});
 
+	it("keeps the reason a kind may have no entries", () => {
+		const problems: string[] = [];
+		const src =
+			"defineKind({ name: 'n', suffix: '.x.ts', about: 'a', mayBeEmpty: 'The last one leaves.' });";
+		expect(readKinds("k.ts", src, problems).map((k) => k.mayBeEmpty)).toEqual([
+			"The last one leaves.",
+		]);
+		expect(problems).toEqual([]);
+	});
+
 	it("refuses a kind whose name is computed", () => {
 		const problems: string[] = [];
 		const src = "defineKind({ name: N, suffix: '.x.ts', about: 'a' });";

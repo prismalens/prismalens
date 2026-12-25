@@ -104,17 +104,13 @@ test("ordinary thread and composer shots", async ({ page, agents }) => {
 			await shot(page, `commands-${tag}`);
 			await input.press("Escape");
 			await input.fill("");
-			for (const [chip, menu, name] of [
-				["agent-picker", "agent-picker-list", "picker-models"],
-				["effort-chip", "effort-menu", "picker-effort"],
-				["access-chip", "access-menu", "picker-permissions"],
-			] as const) {
-				await page.getByTestId(chip).click();
-				await expect(page.getByTestId(menu)).toBeVisible();
-				await shot(page, `${name}-${tag}`);
-				await page.keyboard.press("Escape");
-				await expect(page.getByTestId(menu)).toBeHidden();
-			}
+			// One panel holds the models, effort, speed and permission.
+			await page.getByTestId("agent-picker").click();
+			await expect(page.getByTestId("agent-picker-list")).toBeVisible();
+			await expect(page.getByTestId("access-menu")).toBeVisible();
+			await shot(page, `picker-${tag}`);
+			await page.keyboard.press("Escape");
+			await expect(page.getByTestId("access-menu")).toBeHidden();
 		}
 	}
 });

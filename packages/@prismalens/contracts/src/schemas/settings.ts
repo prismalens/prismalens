@@ -349,6 +349,16 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 				reason: z.string().optional(),
 			})
 			.optional(),
+		/** By model id: its effort levels and whether its Fast mode is on (null: it has none), as a check read them. */
+		modelFacts: z
+			.record(
+				z.string(),
+				z.object({
+					efforts: z.array(EffortLevelSchema).nullable(),
+					fast: z.boolean().nullable(),
+				}),
+			)
+			.optional(),
 		/**
 		 * What the last readiness check read from the harness itself (R4.2 d4,
 		 * R4.3 d2); null until one has run, which the picker says as "pending a check".
@@ -717,6 +727,7 @@ export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 		createdAt: z.string(),
 		/** Its own last check; null when never checked. */
 		checked: HarnessStatusSchema.shape.checked,
+		modelFacts: HarnessStatusSchema.shape.modelFacts,
 		localDefault: HarnessStatusSchema.shape.localDefault,
 		models: HarnessStatusSchema.shape.models.optional(),
 		checking: HarnessStatusSchema.shape.checking,
@@ -862,6 +873,8 @@ export const DangerOperationResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		success: z.boolean(),
 		message: z.string().optional(),
+		/** Previews whose work a factory reset could not stop; a restart ends it. */
+		stillRunning: z.array(z.string()).optional(),
 	}),
 );
 export type DangerOperationResult = z.infer<typeof DangerOperationResultSchema>;

@@ -34,6 +34,20 @@ vi.mock("@/lib/api/orpc-client", () => ({
 		settings: { key: () => ["settings"] },
 	},
 }));
+vi.mock("@/lib/api/live-refresh", () => ({
+	useLiveRefreshInterval: () => false,
+}));
+const previews = vi.hoisted(() => ({
+	data: [] as { id: string; on: boolean }[] | undefined,
+	status: "success",
+	fetchStatus: "idle",
+	errorUpdateCount: 0,
+	refetch: () => {},
+}));
+vi.mock("@/lib/api/hooks/use-previews-orpc", async (real) => ({
+	...(await real<object>()),
+	usePreviews: () => previews,
+}));
 vi.mock("@/hooks/use-media-query", () => ({
 	PHONE: "phone",
 	useMediaQuery: () => false,
@@ -45,7 +59,19 @@ vi.mock("@/components/settings/SettingsSearch", () => ({
 }));
 vi.mock("@/components/settings/SettingsFrame", async (real) => ({
 	...(await real<object>()),
-	SettingsFrame: ({ children }: { children?: ReactNode }) => <>{children}</>,
+	SettingsFrame: ({
+		section,
+		children,
+	}: {
+		section: string;
+		children?: ReactNode;
+	}) => <div data-section={section}>{children}</div>,
+}));
+vi.mock("@/components/settings/GeneralSettings", () => ({
+	GeneralSettings: () => <div data-testid="general-page" />,
+}));
+vi.mock("@/components/settings/PreviewsSettings", () => ({
+	PreviewsSettings: () => <div data-testid="previews-page" />,
 }));
 vi.mock("@/components/projects/AddProjectFlow", () => ({
 	AddProjectFlow: () => <div data-testid="add-project-dialog" />,
@@ -117,5 +143,49 @@ describe("Settings › Projects and the add search", () => {
 		await page({ tab: "projects" });
 		expect(host.querySelector('[data-testid="projects-page"]')).not.toBeNull();
 		expect(dialog()).toBeNull();
+	});
+});
+
+describe("the address of Settings, Previews", () => {
+	const shown = () => [
+		host.querySelector("[data-section]")?.getAttribute("data-section"),
+		["general-page", "previews-page"].filter((id) =>
+			host.querySelector(`[data-testid="${id}"]`),
+		),
+	];
+	it.each([
+		[
+			"opens it when there is one",
+			[{ id: "groups", on: false }],
+			"success",
+			["previews", ["previews-page"]],
+		],
+		[
+			"opens General when there are none",
+			[],
+			"success",
+			["general", ["general-page"]],
+		],
+		[
+			"waits, without its page, until the server has said",
+			undefined,
+			"pending",
+			["previews", []],
+		],
+		[
+			"opens it when the list didn't load, to say so",
+			undefined,
+			"error",
+			["previews", ["previews-page"]],
+		],
+	])("%s", async (_, data, status, want) => {
+		Object.assign(previews, {
+			data,
+			status,
+			fetchStatus: status === "pending" ? "fetching" : "idle",
+		});
+		await page({ tab: "previews" });
+		expect(shown()).toEqual(want);
+		Object.assign(previews, { data: [], status: "success" });
 	});
 });

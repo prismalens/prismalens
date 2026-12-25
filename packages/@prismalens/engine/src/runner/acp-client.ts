@@ -630,6 +630,9 @@ export function selectedModel(
 	return null;
 }
 
+/** The effort level above an agent's own; its row's `ultraOption` says how one without it gets there. */
+export const ULTRA = "ultra";
+
 /** The effort a harness offers as a `thought_level` select option (R4.2). */
 export interface AcpOfferedEffort {
 	id: string;
@@ -975,7 +978,12 @@ export class AcpSession {
 				clientCapabilities: {
 					fs: { readTextFile: false, writeTextFile: false },
 					// ACP RFD "Session Compaction": the agent reports its compactions as `compaction_update` (#1024).
-					session: { replayComplete: {}, compaction: {} },
+					// Without `boolean`, an agent may leave its on/off options out.
+					session: {
+						replayComplete: {},
+						compaction: {},
+						configOptions: { boolean: {} },
+					},
 					// ACP's unstable Subagent Sessions RFD; claude-agent-acp strips a child's words without the meta (#1025).
 					subagents: {},
 					_meta: {
@@ -1344,6 +1352,27 @@ export class AcpSession {
 		if (!Array.isArray(answer?.configOptions)) return null;
 		this.takeOptions(answer.configOptions);
 		return currentValueOf(answer.configOptions, configId);
+	}
+
+	/**
+	 * Whether an on/off option reads on; null when the session lists none by that id.
+	 * An agent may list one as a select of `on` and `off` instead of a boolean.
+	 */
+	switchedOn(configId: string): boolean | null {
+		const value = currentValueOf(this.options, configId);
+		return typeof value === "boolean"
+			? value
+			: value === "on" || value === "off"
+				? value === "on"
+				: null;
+	}
+
+	/** Turns an on/off option on or off, in the form it is listed; true once it reads as asked. */
+	async switchOption(configId: string, on: boolean): Promise<boolean> {
+		const now = currentValueOf(this.options, configId);
+		if (now === null) return false;
+		const value = typeof now === "boolean" ? on : on ? "on" : "off";
+		return (await this.setConfigOption(configId, value)) === value;
 	}
 
 	/** The agent's own permission modes, as it named them. */

@@ -62,6 +62,7 @@ import { RuntimeLifecycleModule } from "./core/lifecycle/runtime-lifecycle.modul
 import { WorkspaceLockShutdownService } from "./core/lifecycle/workspace-lock-shutdown.service.js";
 import { LiveModule } from "./core/live/live.module.js";
 // Core modules
+import { PreviewsModule } from "./core/previews/previews.module.js";
 import { PrismaModule } from "./core/prisma/prisma.module.js";
 import { SettingsModule } from "./core/settings/settings.module.js";
 import { SetupModule } from "./core/setup/setup.module.js";
@@ -145,6 +146,7 @@ import { resolveServiceVersion } from "./shared/utils/service-version.js";
 		AuthModule,
 		SetupModule, // on-ramp status (oRPC)
 		SettingsModule,
+		PreviewsModule, // unfinished add-ons and their switches
 		TelemetryModule,
 		RuntimeLifecycleModule, // When PrismaLens last ran and the gaps since (#981, #979)
 

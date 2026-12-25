@@ -60,7 +60,7 @@ export const modelsEffort = define.setting({
 	page: "models",
 	anchor: "harness-effort",
 	label: "Effort",
-	sentence: "How hard the agent thinks, and its context window.",
+	sentence: "How hard the agent thinks.",
 	also: "reasoning thinking",
 	description:
 		"How hard each agent thinks, from the values the agent offers; higher effort costs more tokens and time. Kept per agent; unset uses the agent's own.",

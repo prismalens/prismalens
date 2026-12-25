@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { PreviewId } from "@prismalens/config/previews";
 import { defineKind, guard } from "@prismalens/registry";
 import type { SurfaceId } from "@/components/kit/actions";
 import type { SettingsTab } from "@/components/settings/SettingsFrame";
@@ -23,6 +24,8 @@ interface SettingBase {
 	also?: string;
 	/** The surfaces whose look or behaviour it changes. */
 	surfaces?: readonly SurfaceId[];
+	/** The preview it belongs to; search leaves it out while that is off, and so must its page. */
+	preview?: PreviewId;
 }
 
 /**
@@ -84,6 +87,7 @@ const base = {
 	sentence: text,
 	also: z.optional(text),
 	surfaces: z.optional(z.array(z.string())),
+	preview: z.optional(text),
 };
 
 /** A choice's default is one of its options. */

@@ -381,7 +381,7 @@ export const barItems = defineClosed(
 		"6.4": {
 			category: "6",
 			mark: "checked",
-			text: "Model, effort and permission each have one footer control, showing an icon and a word. Their pickers:\n   - explain each level in one sentence;\n   - mark a level above the agent's default as a warning;\n   - say why a choice is locked.",
+			text: "One footer control holds the agent, model, effort, speed and permission, and shows the effort as a word and the permission as an icon. Its panel:\n   - keeps the same rows and places for every agent;\n   - dims what the model or agent lacks and says why;\n   - marks full access as a warning;\n   - says why a choice is locked.",
 		},
 		"6.5": {
 			category: "6",

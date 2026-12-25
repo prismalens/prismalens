@@ -28,7 +28,13 @@ export function DangerZoneSettings() {
 		resetData.mutateAsync({ confirmation: "RESET" });
 
 	const handleFactoryReset = async () => {
-		await factoryReset.mutateAsync({ confirmation: "FACTORY RESET" });
+		const { stillRunning } = await factoryReset.mutateAsync({
+			confirmation: "FACTORY RESET",
+		});
+		if (stillRunning?.length)
+			throw new Error(
+				`Everything is deleted, but part of this is still running: ${stillRunning.join(", ")}. Restart PrismaLens to end it.`,
+			);
 		// /setup went with the account (#701); / lands on the Inbox (#673 w6-32).
 		window.location.href = "/";
 	};

@@ -661,7 +661,8 @@ export async function runJourney(platform) {
 			),
 		);
 		await app.click("button", /^Permission: /);
-		await app.click("option", /^Auto-accept edits/);
+		await app.click("button", /^Auto-accept edits/);
+		ok(app.ab("press", "Escape"), "close the agent panel");
 		await sendPrompt(
 			/^(Ask anything|Ask or describe a change)$/,
 			`Create a file named ${PROOF} in the repository root containing exactly the single line: ${nonce}. Do not change any other file. Reply done when finished.`,

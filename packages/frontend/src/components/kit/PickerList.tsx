@@ -75,6 +75,8 @@ export function PickerList({
 	listTestId,
 	pick,
 	rail,
+	autoFocus = true,
+	paneClass,
 	search: always,
 }: {
 	label: string;
@@ -86,6 +88,10 @@ export function PickerList({
 	listTestId?: string;
 	pick: (o: PickerOption) => void;
 	rail?: PickerRail;
+	/** Off when the surface around the list opens on another part. */
+	autoFocus?: boolean;
+	/** The rail and list's height, where they share a surface. */
+	paneClass?: string;
 	/** A search field however few the rows. */
 	search?: boolean;
 }) {
@@ -122,8 +128,8 @@ export function PickerList({
 	// The list opens on its search, else on its list: the popover would focus a row's star (#1154).
 	useEffect(() => {
 		const el = root.current;
-		if (el && !el.contains(document.activeElement)) focusHome(el);
-	}, []);
+		if (autoFocus && el && !el.contains(document.activeElement)) focusHome(el);
+	}, [autoFocus]);
 	const list = (
 		<Listbox
 			// Each tile is its own list: its first row is highlighted and the search starts empty.
@@ -245,7 +251,12 @@ export function PickerList({
 	if (!rail) return list;
 	return (
 		// Both panes fit the room the popover has, so the rail's foot (Add agent) stays in view.
-		<div className="flex h-[min(400px,calc(var(--radix-popper-available-height,400px)-8px))]">
+		<div
+			className={cn(
+				"flex h-[min(400px,calc(var(--radix-popper-available-height,400px)-8px))]",
+				paneClass,
+			)}
+		>
 			<TileRail
 				label={rail.label}
 				tiles={rail.items.map((t) => ({
