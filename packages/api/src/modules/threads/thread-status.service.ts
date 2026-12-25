@@ -514,6 +514,7 @@ export type SectionRow = Pick<
 	| "lastTurnOutcome"
 	| "lastVisitedAt"
 	| "settledAt"
+	| "reopenedAt"
 >;
 
 /** Ids one lookup names at most. */
