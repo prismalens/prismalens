@@ -78,7 +78,7 @@ async function page(missing: boolean) {
 	return { ...app, router, byId };
 }
 
-afterEach(() => setListProject(null));
+afterEach(() => act(() => setListProject(null)));
 
 const actions = (header: HTMLElement | null) =>
 	[...(header?.querySelectorAll("[data-testid^=project-go]") ?? [])].map(

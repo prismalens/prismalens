@@ -332,12 +332,13 @@ test.describe("#1020 — a project thread", () => {
 		await page.getByTestId("add-project-submit").click();
 		await expect(page.getByTestId("project-page")).toBeVisible();
 		state.repositoryId = page.url().split("/projects/")[1] ?? null;
+		await page.getByTestId("project-go-new").click();
+		await expect(page.getByTestId("composer-input")).toBeVisible();
 		await page.keyboard.press("Control+Backquote");
 		await expect
 			.poll(() => shells)
 			.toEqual([{ at: `project ${state.repositoryId}`, open: true }]);
 
-		await page.getByTestId("project-go-new").click();
 		await page.getByTestId("composer-input").fill("Rename retryOnce to retry");
 		await page.getByTestId("composer-input").press("Enter");
 		await expect(page).toHaveURL(new RegExp(`/threads/${THREAD_ID}`));

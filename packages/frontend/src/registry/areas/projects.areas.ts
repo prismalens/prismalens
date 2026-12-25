@@ -18,6 +18,7 @@ export const projects = define.area({
 		"repositories.removal",
 		"sources.gitAccess",
 	],
+	words: {},
 	why: {
 		line: "A project's page holds its code and settings and opens its threads and New thread; the Projects tab in Settings lists projects.",
 		issue: 1020,

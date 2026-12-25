@@ -39,7 +39,7 @@ const unit = (t: ReturnType<typeof thread>) => ({
 	threads: [t],
 });
 
-afterEach(() => setListProject(null));
+afterEach(() => act(() => setListProject(null)));
 
 async function list(pages: (cursor: string | undefined) => unknown) {
 	localStorage.clear();
@@ -59,6 +59,7 @@ async function list(pages: (cursor: string | undefined) => unknown) {
 				"threads.feed": ({ query }: ApiRequest) =>
 					pages(query.cursor as string | undefined),
 				"threads.asks": { asks: [] },
+				"operator.whoami": { via: "local", scopes: [], reason: null },
 			},
 		},
 	);
@@ -68,6 +69,7 @@ async function list(pages: (cursor: string | undefined) => unknown) {
 		[...container.querySelectorAll('[data-testid="thread-row"]')].map((r) =>
 			r.getAttribute("data-id"),
 		);
+	await waitForUi(() => expect(q("thread-list")).not.toBeNull());
 	return { q, ids, acknowledgeUnmocked };
 }
 

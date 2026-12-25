@@ -288,6 +288,8 @@ for (const [screen, width, holds, hide] of [
 		await serveProject(page);
 		if (hide) {
 			await page.goto("/new");
+			// The list draws once the app is live, so the button works by then.
+			await expect(page.getByTestId("thread-row")).toHaveCount(3);
 			await page.getByTestId("sidebar-hide").click();
 			await expect(page.getByTestId("sidebar")).toHaveCount(0);
 		}
