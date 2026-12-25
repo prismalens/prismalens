@@ -758,6 +758,8 @@ export const Transcript = memo(function Transcript({
 				node: <TimeBreak label={pause} at={stamp ?? ""} />,
 			});
 		if (noted.has(i)) return;
+		// The refused act's own line already says what happened.
+		if (item.kind === "operator" && item.system === "action_refused") return;
 		const seg = segAt.get(i);
 		const group = seg?.group;
 		const has = (set: ReadonlySet<number> | undefined) =>

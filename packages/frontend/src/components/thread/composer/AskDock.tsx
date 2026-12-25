@@ -24,6 +24,7 @@ import { Surface } from "@/components/kit/Surface";
 import { AskActionCard } from "@/components/shared/AskActionCard";
 import {
 	AlwaysAllow,
+	ASK_ANSWERS,
 	AskCommand,
 	AskContext,
 } from "@/components/shared/AskCommand";
@@ -367,7 +368,7 @@ export function AskDock({
 		// biome-ignore lint/a11y/noStaticElementInteractions: Esc anywhere in the card returns to the draft.
 		<section
 			aria-label={`${who(ask, agent)} asks`}
-			className="flex flex-col gap-1.5 rounded-control outline-none focus-visible:ring-2 focus-visible:ring-accent max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_input]:h-11"
+			className="-mx-2 flex max-h-[50dvh] flex-col gap-1.5 overflow-x-hidden overflow-y-auto rounded-control px-2 outline-none [@media(max-height:500px)]:max-h-[40dvh] focus-visible:ring-2 focus-visible:ring-accent max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_input]:h-11"
 			data-testid="ask-dock"
 			data-kind={ask.kind}
 			data-ask-id={ask.askId}
@@ -430,7 +431,10 @@ export function AskDock({
 					{context}
 					{!inert && ask.kind === "permission" && (
 						// Why it asked, in view, not behind a hover (#1101 cat 8 item 6).
-						<p className="text-meta text-text-3" data-testid="ask-dock-why">
+						<p
+							className="text-meta text-text-3 [@media(max-height:500px)]:hidden"
+							data-testid="ask-dock-why"
+						>
 							{whyAsked(ask, accessLevel)}
 						</p>
 					)}
@@ -636,8 +640,13 @@ function Approval({
 			/>
 		);
 	return (
-		<div className="flex flex-col gap-0.5">
-			<div className="flex flex-wrap items-center gap-1.5 max-sm:*:flex-1">
+		<>
+			<div
+				className={cn(
+					"flex flex-wrap items-center gap-1.5 max-sm:*:flex-1",
+					ASK_ANSWERS,
+				)}
+			>
 				{once && (
 					<Button
 						variant={variant}
@@ -666,7 +675,7 @@ function Approval({
 				</Button>
 			</div>
 			{always}
-		</div>
+		</>
 	);
 }
 
@@ -840,7 +849,12 @@ function Questions({
 					)}
 				</fieldset>
 			))}
-			<div className="flex items-center justify-end gap-1.5 empty:hidden">
+			<div
+				className={cn(
+					"flex items-center justify-end gap-1.5 empty:hidden",
+					ASK_ANSWERS,
+				)}
+			>
 				{skips && (
 					<Skip busy={busy} onSkip={() => onAnswer({ kind: "decline" })}>
 						Skip
@@ -962,7 +976,7 @@ function InputForm({
 					)}
 				</label>
 			))}
-			<div className="flex items-center justify-end gap-1.5">
+			<div className={cn("flex items-center justify-end gap-1.5", ASK_ANSWERS)}>
 				<Skip busy={busy} onSkip={() => onAnswer({ kind: "decline" })}>
 					{required.length ? "Decline" : "Skip"}
 				</Skip>

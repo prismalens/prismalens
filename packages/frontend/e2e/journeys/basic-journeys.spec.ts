@@ -453,45 +453,45 @@ for (const agentId of HARNESS_IDS) {
 					await readPermissionReply(page, agent.reject);
 				});
 
-				const always = agent.always;
-				if (always) {
-					await test.step("Always allow sends the agent's standing approval option and records its reply", async () => {
-						await send(page, BASIC_JOURNEY.prompts.always);
-						await answer(page, id, "always", always, testInfo);
-						await page.reload();
-						await expect
-							.poll(() =>
-								storedReplyCount(page, id, BASIC_JOURNEY.reply(always)),
-							)
-							.toBe(1);
-					});
-				}
+				await test.step("Always allow answers this agent once, and the same command then runs unasked", async () => {
+					await send(page, BASIC_JOURNEY.prompts.always);
+					await answer(page, id, "always", agent.once, testInfo);
+					await send(page, BASIC_JOURNEY.prompts.always);
+					await expect
+						.poll(
+							() => storedReplyCount(page, id, BASIC_JOURNEY.reply(agent.once)),
+							{ timeout: 30_000 },
+						)
+						.toBe(3);
+					await finished(page, id);
+					await expect(page.getByTestId("ask-dock")).toHaveCount(0);
+				});
 
-				await test.step("Settings still shows the agent's Ask always default", async () => {
+				await test.step("Settings keeps the agent's Ask always default, lists the allowed command and takes it back", async () => {
 					await page.goto("/settings?tab=permissions");
 					const setting = page.getByTestId(
 						`permissions-agent-${agentId}-select`,
 					);
 					await expect(setting).toHaveText("Ask always");
-					await expect(
-						page
-							.getByTestId("permissions-settings")
-							.getByText(COMMAND, { exact: true }),
-					).toHaveCount(0);
+					const allowed = page
+						.getByTestId("permissions-always-row")
+						.filter({ hasText: name });
+					await expect(allowed).toHaveCount(1);
+					await expect(allowed).toContainText(COMMAND);
+					await allowed.getByTestId("permissions-always-remove").click();
+					await expect(allowed).toHaveCount(0);
 					// Settings takes the whole window; the list is back on Home.
 					await page.getByRole("button", { name: "Back" }).click();
 					await rowOf(page, id).click();
 					await expect(page).toHaveURL(new RegExp(`/threads/${id}$`));
 					await expect(page.getByTestId("thread-page")).toBeVisible();
 				});
-				if (always) {
-					await test.step("A fresh request from the agent can still be denied", async () => {
-						await send(page, BASIC_JOURNEY.prompts.again);
-						await answer(page, id, "deny", agent.reject, testInfo);
-					});
-				}
+				await test.step("Taken back, the same command asks again and can be denied", async () => {
+					await send(page, BASIC_JOURNEY.prompts.again);
+					await answer(page, id, "deny", agent.reject, testInfo);
+				});
 
-				if (always && agentId === "opencode") {
+				if (agentId === "opencode") {
 					await test.step("Known failure on live updates: an identical OpenCode reply can be missing until reload", async () => {
 						expect(
 							await storedReplyCount(

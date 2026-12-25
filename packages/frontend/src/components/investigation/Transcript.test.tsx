@@ -455,47 +455,44 @@ describe("Transcript spine (#1020)", () => {
 	});
 
 	it.each([
-		["action_refused", "PrismaLens told the agent its action was refused"],
-		["subagents_done", "PrismaLens told the agent its sub-agents finished"],
-	] as const)(
-		"shows a %s note as PrismaLens's line, never as You",
-		async (cause, line) => {
-			const note = {
-				kind: "operator_message",
-				runId: "00000000-0000-4000-8000-000000000001",
-				branchId: "run",
-				path: [],
-				seq: 1,
-				ts: "2026-11-03T10:00:00.000Z",
-				text: "[PrismaLens] Go on.",
-				mode: "queue",
-				delivered: true,
-				origin: { kind: "system" },
-				via: {
-					harness: "opencode",
-					model: null,
-					accessLevel: "supervised",
-					cause,
-				},
-			} as CanonicalEvent;
-			await show(
-				<Transcript
-					items={deriveTranscript([note], {
-						run: { status: "completed", live: false, error: null },
-					})}
-					agent="Agent"
-				/>,
-			);
-			expect(
-				[
-					...container.querySelectorAll(
-						'[data-testid="transcript-restart-label"]',
-					),
-				].map((n) => n.textContent),
-			).toEqual([line]);
-			expect(container.textContent).not.toMatch(/\bYou\b/);
-		},
-	);
+		["action_refused", []],
+		["subagents_done", ["PrismaLens told the agent its sub-agents finished"]],
+	] as const)("draws a %s note as %j, never as You", async (cause, lines) => {
+		const note = {
+			kind: "operator_message",
+			runId: "00000000-0000-4000-8000-000000000001",
+			branchId: "run",
+			path: [],
+			seq: 1,
+			ts: "2026-11-03T10:00:00.000Z",
+			text: "[PrismaLens] Go on.",
+			mode: "queue",
+			delivered: true,
+			origin: { kind: "system" },
+			via: {
+				harness: "opencode",
+				model: null,
+				accessLevel: "supervised",
+				cause,
+			},
+		} as CanonicalEvent;
+		await show(
+			<Transcript
+				items={deriveTranscript([note], {
+					run: { status: "completed", live: false, error: null },
+				})}
+				agent="Agent"
+			/>,
+		);
+		expect(
+			[
+				...container.querySelectorAll(
+					'[data-testid="transcript-restart-label"]',
+				),
+			].map((n) => n.textContent),
+		).toEqual(lines);
+		expect(container.textContent).not.toMatch(/\bYou\b/);
+	});
 
 	it("folds a finished turn behind Worked for, and the chevron opens it", async () => {
 		const items: TranscriptItem[] = [

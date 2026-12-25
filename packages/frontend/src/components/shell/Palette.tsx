@@ -149,7 +149,7 @@ export function Palette({
 	const { statusFor } = useThreadAskState(on("threads") || on("prs"));
 	const withStatus = (t: ThreadRow): ThreadRow => ({
 		...t,
-		state: statusFor(t.id, statusOf(t)),
+		state: statusFor(t.id, statusOf(t), t.waitingAsk?.askId),
 	});
 	const feed = useThreadFeed(
 		{ ...(typed ? { search: typed } : {}), limit: 30 },

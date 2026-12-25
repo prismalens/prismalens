@@ -262,12 +262,16 @@ export class ThreadWindowService {
 
 	async open(input: OpenThreadInput): Promise<OpenThread> {
 		const p = await this.projection(input.id);
+		const state = await this.state(input.id, p);
 		let landing: string | null = null;
+		// A thread that waits on an ask opens at its end, where what led to it stands; only a link wins.
+		const asking = !!input.position && state.openAsks.length > 0;
 		const at =
 			input.at && /^\d+$/.test(input.at)
 				? p.entries.find((e) => e.seq === Number(input.at))?.key
 				: input.at;
-		if (at && p.at.has(at)) landing = at;
+		if (asking) landing = null;
+		else if (at && p.at.has(at)) landing = at;
 		else if (input.position) {
 			const resolve = this.resolvers.get(input.position);
 			const key = resolve ? await resolve(input.id, p) : null;
@@ -277,7 +281,6 @@ export class ThreadWindowService {
 			...(landing ? { around: landing } : {}),
 			fold: input.fold,
 		});
-		const state = await this.state(input.id, p);
 		return {
 			gen: p.gen,
 			revision: p.revision,

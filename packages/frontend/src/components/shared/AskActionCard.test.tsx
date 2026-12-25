@@ -283,8 +283,14 @@ describe("AskActionCard", () => {
 		expect(write.mock.calls).toEqual([["fix/cart-totals"]]);
 	});
 
-	it("draws a push on its own branch, into no other", async () => {
+	it("draws a push to another branch with the branch it lands on", async () => {
 		await draw({ kind: "push", ...WORK });
+		expect(q("ask-action-head")?.textContent).toBe("fix/cart-totals");
+		expect(q("ask-action-base")?.textContent).toBe("main");
+	});
+
+	it("draws a push on its own branch, into no other", async () => {
+		await draw({ kind: "push", ...WORK, base: undefined });
 		expect(q("ask-action-title")?.textContent).toBe("Push 4 commits");
 		expect(q("ask-action-head")?.textContent).toBe("fix/cart-totals");
 		expect(q("ask-action-base")).toBeNull();

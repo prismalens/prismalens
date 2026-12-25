@@ -41,15 +41,15 @@ export function threadLanding(id: string): {
 }
 
 /**
- * The place you left, or null once the server's first page shows it is gone, so the thread
- * lands where the server opened it and nothing you skipped counts as read.
+ * The place you left, or null once the server opened the thread elsewhere: the place is gone,
+ * or the thread waits on an ask and opens at its end.
  */
 export function useKeptPlace(
 	left: ReadingPlace | null,
-	win: Pick<ThreadWindow, "source" | "items"> | null,
+	win: Pick<ThreadWindow, "source" | "landing"> | null,
 ): ReadingPlace | null {
 	const found = useRef<boolean | null>(null);
 	if (left && found.current === null && win?.source === "server")
-		found.current = win.items.some((i) => i.key === left.key);
+		found.current = win.landing === left.key;
 	return found.current === false ? null : left;
 }

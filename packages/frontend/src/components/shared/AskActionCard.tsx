@@ -34,6 +34,7 @@ import { ActionButton } from "@/components/kit/ActionButton";
 import { DetailsCard, type DetailsRow } from "@/components/kit/DetailsCard";
 import { fact } from "@/components/kit/fact";
 import { KitPopover } from "@/components/kit/Popover";
+import { ASK_ANSWERS } from "@/components/shared/AskCommand";
 import { AskFold } from "@/components/shared/AskFold";
 import { Hint } from "@/components/shared/Hint";
 import { turnChangesSearch } from "@/components/thread/diff/use-scoped-changes";
@@ -801,7 +802,13 @@ export function AskActionCard({
 				{corner && <span className="ml-auto shrink-0">{corner}</span>}
 			</header>
 			{call}
-			<div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 touch:gap-y-0">
+			<div
+				className={cn(
+					"flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 touch:gap-y-0",
+					// The dock's card has a height to keep to; a sidebar row's does not.
+					corner && ASK_ANSWERS,
+				)}
+			>
 				{a.kind === "undo_turn" ? (
 					<UndoFiles a={a} threadId={threadId} />
 				) : a.kind === "commit" ? (

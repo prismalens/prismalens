@@ -13,6 +13,9 @@ import { commandEnds, commandSummary } from "@/lib/ask-command";
 import { alwaysCovers, askSubject } from "@/lib/ask-lines";
 import { cn } from "@/lib/utils";
 
+/** The answers' row: a card taller than its room scrolls under it. */
+export const ASK_ANSWERS = "sticky bottom-0 z-10 bg-surface-2 py-0.5";
+
 const CODE =
 	"block min-w-0 whitespace-pre-wrap [overflow-wrap:break-word] font-mono text-meta text-text-1";
 
