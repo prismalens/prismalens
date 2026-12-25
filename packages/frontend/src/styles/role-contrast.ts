@@ -85,9 +85,9 @@ export function contrastTable(
 		on("text-1 on glass over text-1", t["text-1"], [t["text-1"], t.glass]),
 		on("text-1 on glass over scrim", t["text-1"], [t.canvas, t.scrim, t.glass]),
 		on("focus ring on canvas", t.focus, [t.canvas], 3),
-		on("track on canvas", t.track, [t.canvas], 3),
-		on("track on surface-2", t.track, [t["surface-2"]], 3),
-		on("track on surface-3", t.track, [t["surface-3"]], 3),
+		on("control-edge on canvas", t["control-edge"], [t.canvas], 3),
+		on("control-edge on surface-2", t["control-edge"], [t["surface-2"]], 3),
+		on("control-edge on surface-3", t["control-edge"], [t["surface-3"]], 3),
 		...(
 			[
 				"danger",

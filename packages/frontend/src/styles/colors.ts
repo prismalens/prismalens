@@ -59,8 +59,9 @@ const ROLES: Record<Mode, Record<string, Recipe | Fixed | string>> = {
 		"surface-2": ["none", 1, 0],
 		"surface-3": ["canvas", 0.935, 1.75],
 		"surface-4": ["canvas", 0.89, 2.25],
-		// Held at 3:1 on every surface: it is what shows an off switch and an empty checkbox.
-		track: ["canvas", 0.6, 2.5],
+		track: ["canvas", 0.87, 2.5],
+		// Held at 3:1 on every surface: it alone shows an off switch and an empty checkbox.
+		"control-edge": ["canvas", 0.6, 2.5],
 		well: ["canvas", 0.943, 1.75],
 		sidebar: ["canvas", 0.96, 1.5],
 		hairline: ink(0.08),
@@ -110,7 +111,8 @@ const ROLES: Record<Mode, Record<string, Recipe | Fixed | string>> = {
 		"surface-2": ["canvas", 0.235, 3.5, 5],
 		"surface-3": ["canvas", 0.275, 3.75, 5],
 		"surface-4": ["canvas", 0.325, 4, 5],
-		track: ["canvas", 0.56, 4, 5],
+		track: "surface-4",
+		"control-edge": ["canvas", 0.56, 4, 5],
 		well: ["canvas", 0.155, 2.75, 5],
 		sidebar: ["canvas", 0.17, 3, 5],
 		hairline: white(0.06),

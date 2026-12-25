@@ -445,7 +445,9 @@ export function AboutSettings() {
 					{about.runtime && (
 						<SettingRow
 							label="Runtime"
-							description={`Node ${about.runtime.node}, ${about.runtime.os} ${about.runtime.arch}`}
+							description={
+								<span>{`Node ${about.runtime.node}, ${about.runtime.os} ${about.runtime.arch}`}</span>
+							}
 							testId="about-runtime"
 						/>
 					)}
@@ -455,7 +457,7 @@ export function AboutSettings() {
 							about.latestBackup ? (
 								<Mono>{about.latestBackup}</Mono>
 							) : (
-								"None yet"
+								<span>None yet</span>
 							)
 						}
 					>
