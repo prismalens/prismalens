@@ -33,13 +33,13 @@ vi.mock("./Composer", () => ({
 	),
 }));
 
-const h = vi.hoisted(() => ({ operates: true, stopped: 0 }));
+const h = vi.hoisted(() => ({ operates: true, stopped: 0, resume: vi.fn() }));
 
 vi.mock("@/lib/api/hooks/use-scheduled-orpc", () => ({
 	useScheduledItems: () => ({
 		items: [],
 		stopped: h.stopped,
-		resume: { mutate: vi.fn(), isPending: false, error: null },
+		resume: { mutate: h.resume, isPending: false, error: null },
 	}),
 }));
 
@@ -149,6 +149,10 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 }));
 
 // 3d891b694: the header reads who answered from the answer calls.
+vi.mock("@/lib/api/hooks/use-previews-orpc", () => ({
+	usePreview: () => true,
+}));
+
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useAnsweredHere: () => [],
 	useEditQueuedMessage: () => ({
@@ -184,6 +188,21 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 		data: harness
 			? { route: "handoff", carried: "2 messages", preflight: null }
 			: undefined,
+	}),
+	useOpenMessageEdit: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useKeepMessageEdit: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useCancelMessageEdit: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
 	}),
 }));
 
@@ -349,22 +368,27 @@ beforeEach(() => {
 	localStorage.clear();
 	h.operates = true;
 	h.stopped = 0;
+	h.resume.mockClear();
 });
 
-/** A thread at rest with one message held, its last turn ended as `over` says. */
-async function rest(over: object, resumable = false) {
+/** A thread at rest with a held line, its last turn ended as `over` says. */
+async function rest(
+	over: object,
+	resumable = false,
+	queued: object[] = [
+		{ key: "m1", messageId: "m1", text: "Then the logs", attachments: [] },
+	],
+) {
 	Object.assign(invState, {
 		isActive: false,
 		ended: true,
 		resumable,
 		linePaused: {
 			by: { kind: "person" },
-			cause: "failed_run",
+			cause: "stop",
 			since: "2026-10-11T16:05:00.000Z",
 		},
-		queued: [
-			{ key: "m1", messageId: "m1", text: "Then the logs", attachments: [] },
-		],
+		queued,
 		investigation: { ...base, ...over },
 	});
 	// The header's own reads are not under test.
@@ -372,7 +396,6 @@ async function rest(over: object, resumable = false) {
 	await act(async () => {
 		await vi.dynamicImportSettled();
 	});
-	expect(q("dock-paused")).not.toBeNull();
 	app.acknowledgeUnmocked();
 }
 
@@ -384,41 +407,35 @@ const cutTurn = {
 };
 const stopped = { status: "cancelled" };
 
-describe("Resume over held messages on the thread page", () => {
-	it("is offered when no other button sends them on", async () => {
+describe("Continue over held messages on the thread page", () => {
+	it.each<[string, object, boolean]>([
+		["a stopped thread", stopped, false],
+		[
+			"a failed turn that can't be retried",
+			{ ...failed, error: FIRST_MESSAGE_LOST },
+			false,
+		],
+		["a failed turn that can be retried", failed, true],
+		["a cut turn", cutTurn, true],
+	])("is offered on %s", async (_name, over, resumable) => {
+		await rest(over, resumable);
+		expect(q("line-continue")?.textContent).toBe("Continue (1)");
+	});
+
+	it("sends when the hold on screen began", async () => {
 		await rest(stopped);
-		expect(q("dock-paused-resume")?.textContent).toBe("Resume");
-	});
-
-	it("is offered for a failed turn that can't be retried", async () => {
-		await rest({ ...failed, error: FIRST_MESSAGE_LOST }, false);
-		expect(q("failed-dock-retry")).toBeNull();
-		expect(q("dock-paused-resume")).not.toBeNull();
-	});
-
-	it("is left to Retry on a failed turn that can be retried", async () => {
-		await rest(failed, true);
-		expect(q("failed-dock-retry")?.textContent).toBe("Retry");
-		expect(q("dock-paused-resume")).toBeNull();
-	});
-
-	it("is left to the Resume of a cut turn", async () => {
-		await rest(cutTurn, true);
-		expect(q("dock-paused-resume")).toBeNull();
-	});
-
-	it.each([
-		["a failed turn that can be retried", failed],
-		["a cut turn", cutTurn],
-	])("stays beside %s when the same Stop paused a job", async (_name, over) => {
-		h.stopped = 1;
-		await rest(over, true);
-		expect(q("dock-paused-resume")).not.toBeNull();
+		await act(async () => q("line-continue")?.click());
+		expect(h.resume.mock.calls.map((c) => c[0])).toEqual([
+			{ since: "2026-10-11T16:05:00.000Z" },
+		]);
 	});
 
 	it("is not offered on a device that may not operate", async () => {
 		h.operates = false;
 		await rest(stopped);
-		expect(q("dock-paused-resume")).toBeNull();
+		expect(q("line-held-why")?.textContent).toBe(
+			"Waiting, because you stopped the thread",
+		);
+		expect(q("line-continue")).toBeNull();
 	});
 });

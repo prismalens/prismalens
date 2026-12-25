@@ -208,6 +208,10 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 }));
 
 // 3d891b694: the header reads who answered from the answer calls.
+vi.mock("@/lib/api/hooks/use-previews-orpc", () => ({
+	usePreview: () => false,
+}));
+
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useAnsweredHere: () => [],
 	useAnswerAsk: () => ({
@@ -223,6 +227,41 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 		data: harness
 			? { route: "handoff", carried: "2 messages", preflight: null }
 			: undefined,
+	}),
+	useEditQueuedMessage: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useOpenMessageEdit: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useKeepMessageEdit: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useCancelMessageEdit: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useWithdrawQueuedMessage: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useRestoreQueuedMessage: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useSendQueuedNow: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
 	}),
 }));
 
