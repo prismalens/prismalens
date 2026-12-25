@@ -411,7 +411,7 @@ function WaitingRow({
 					type="button"
 					aria-expanded={open}
 					onClick={onOpen}
-					className="flex min-w-0 flex-1 gap-1 rounded-[4px] text-left text-text-2 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent"
+					className="flex min-w-0 flex-1 items-center gap-1 rounded-[4px] text-left text-text-2 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent"
 					data-testid="waiting-text"
 				>
 					{m.from && (

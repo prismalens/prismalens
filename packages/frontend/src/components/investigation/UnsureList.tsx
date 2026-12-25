@@ -106,7 +106,7 @@ function Row({
 			className="flex min-w-0 flex-wrap items-start gap-x-2 py-0.5 text-meta"
 			data-testid={handed ? "handed-row" : "unsure-row"}
 		>
-			<span className="flex h-6 shrink-0 items-center">
+			<span className="flex h-6 shrink-0 items-center touch:h-11">
 				<Mark
 					id="delivery"
 					state={handed ? "steered" : "unsure"}
@@ -123,7 +123,7 @@ function Row({
 							"min-w-0 rounded-[4px] text-left text-text-1 outline-none focus-visible:ring-2 focus-visible:ring-accent",
 							open
 								? "max-h-40 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere]"
-								: "flex gap-1",
+								: "flex items-center gap-1",
 						)}
 						data-testid="unsure-text"
 					>
