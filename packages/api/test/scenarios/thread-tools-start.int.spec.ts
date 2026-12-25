@@ -133,12 +133,20 @@ describe("A connected app starts a thread", () => {
 
 	it.each([
 		["an agent there is none of", { agent: "nobody" }, "not_found", 'Not started. There is no agent "nobody".'],
-		["a title of one word", { title: "Fix" }, "invalid_input", "Not started. Its title can't be used: Use 3 to 7 words."],
+		["a title of eight words", { title: "one two three four five six seven eight" }, "invalid_input", "Not started. Its title can't be used: Use 1 to 7 words."],
 	])("Given %s, Then the door is not asked", async (_name, args, error, message) => {
 		const start = vi.fn();
 		const out = await outside(app({ start }), "pl_thread_start", { ...START, ...args });
 		expect(out.failure).toMatchObject({ error, message });
 		expect(start).not.toHaveBeenCalled();
+	});
+
+	it("Given the user's own title of two words, Then the thread is started with it", async () => {
+		const id = await thread("slow count");
+		const start = vi.fn(async () => ({ state: "started" as const, threadId: id, replayed: false }));
+		const out = await outside(app({ start }), "pl_thread_start", { ...START, title: "slow count" });
+		expect(out.failure).toBeNull();
+		expect(start).toHaveBeenCalledWith(expect.objectContaining({ title: "slow count" }), START.requestId);
 	});
 
 	it.each([

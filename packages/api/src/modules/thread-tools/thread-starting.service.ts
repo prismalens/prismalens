@@ -123,7 +123,7 @@ export class ThreadStarting {
 				fail(
 					"invalid_input",
 					`Its title can't be used: ${named.error}`,
-					"Name the thread in 3 to 7 plain words.",
+					"Name it in at most 7 plain words, the user's own if they gave you some.",
 				),
 			);
 		const wrong = agentOf(input.agent);

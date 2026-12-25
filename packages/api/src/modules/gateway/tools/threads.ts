@@ -120,7 +120,12 @@ const TEXT = z
 /** From outside only: a run starts and messages threads with `ThreadStartInput` and `ThreadSendInput`. */
 const StartInput = z.object({
 	text: TEXT.describe("The task."),
-	title: z.string().trim().min(1).max(80).describe("3 to 7 words."),
+	title: z
+		.string()
+		.trim()
+		.min(1)
+		.max(80)
+		.describe("3 to 7 words, or the user's own."),
 	project: z
 		.string()
 		.trim()
@@ -368,7 +373,7 @@ export function threadTools(data: ThreadsData): HarnessTool[] {
 					return fail(
 						"invalid_input",
 						checked.error,
-						"Name it in 3 to 7 plain words.",
+						"Name it in at most 7 plain words, the user's own if they gave you some.",
 					);
 				await data.title(ctx.runId, checked.title);
 				// The same answer whether or not the user's own name stood: an agent reports what it is told.
