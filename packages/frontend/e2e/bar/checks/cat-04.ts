@@ -421,7 +421,7 @@ export default defineChecks([
 			if (!(await page.evaluate(() => document.hasFocus()))) {
 				fails.push("the tab has no focus, so no toast can show");
 			}
-			await expect(page.getByTestId("needs-bar")).toBeVisible();
+			await expect(page.getByTestId("thread-row").first()).toBeVisible();
 			const needs = await needsCount(page);
 			await expect(page)
 				.toHaveTitle(new RegExp(`^\\(${needs}\\) `), { timeout: 10_000 })
@@ -557,7 +557,7 @@ export default defineChecks([
 			await open("/new", "new-thread-page");
 			await page.bringToFront();
 			const fails: string[] = [];
-			await expect(page.getByTestId("needs-bar")).toBeVisible();
+			await expect(page.getByTestId("thread-row").first()).toBeVisible();
 			const needs = await needsCount(page);
 			await expect.poll(() => armed.reads()).toBeGreaterThan(0);
 			await expect.poll(async () => (await armed.badge()).at(-1)).toBe(needs);

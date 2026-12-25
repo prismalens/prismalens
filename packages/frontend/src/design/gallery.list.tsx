@@ -556,7 +556,7 @@ export const listGallery: GallerySection[] = [
 					now={NOW}
 					currentId={uuid(3)}
 					onSettle={() => {}}
-					expandAll
+					settledOpen
 				/>
 			</div>
 		),
@@ -660,9 +660,10 @@ export const listGallery: GallerySection[] = [
 
 const noop = () => {};
 const RESULT_CTX: ThreadCtx = {
+	id: "t-pal",
 	rename: noop,
 	nameAgain: noop,
-	togglePin: noop,
+	togglePin: async () => {},
 	toggleArchive: noop,
 	settle: noop,
 	open: noop,

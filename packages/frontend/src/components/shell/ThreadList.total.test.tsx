@@ -9,7 +9,6 @@ import {
 	createRouter,
 	RouterProvider,
 } from "@tanstack/react-router";
-import { act } from "react";
 import { expect, it } from "vitest";
 import { type ApiRequest, renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
@@ -31,7 +30,7 @@ const running = {
 	unseen: false,
 };
 
-it("the folded Threads heading counts what needs you, what runs and the rest, past the page that loaded", async () => {
+it("Show more counts what needs you, what runs and the rest, past the page that loaded", async () => {
 	localStorage.clear();
 	const root = createRootRoute({ component: ThreadList });
 	const router = createRouter({
@@ -54,9 +53,9 @@ it("the folded Threads heading counts what needs you, what runs and the rest, pa
 								nextCursor: 1,
 								counts: {
 									needs: 2,
-									working: 7,
-									active: 11,
-									settled: 0,
+									working: 17,
+									active: 21,
+									settled: 3,
 									needsThreads: 2,
 								},
 							},
@@ -69,7 +68,6 @@ it("the folded Threads heading counts what needs you, what runs and the rest, pa
 	await waitForUi(() =>
 		expect(q("thread-row")?.textContent).toBe(running.title),
 	);
-	await act(async () => q("threads-toggle")?.click());
-	expect(q("thread-section-threads-count")?.textContent).toBe("20");
+	expect(q("threads-show-more")?.textContent).toBe("Show 15 more");
 	acknowledgeUnmocked();
 });

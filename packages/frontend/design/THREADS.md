@@ -5,8 +5,10 @@ Adds to [GUIDELINES.md](GUIDELINES.md).
 ## Sidebar
 - Two lines, one set of slots, 50 px; a phone may use another height, the same for every row. First: status, title, time. Second: project, pull request, agent.
 - A group is a loose set of threads with no owner; any joins or leaves. A row shows only its own thread's state. Who started a thread never nests, sinks or marks a row.
-- Each group has a heading, and its rows share one edge. A folded group shows one mark, its most pressing thread's.
-- The bar above always shows both counts, waiting and failed, and Next; the browser tab's title carries the waiting count, which holds only requests and questions. Order holds while the pointer or focus is in the list.
+- Only a group and Settled have a heading; a group's rows share one edge. A folded group shows one mark, its most pressing thread's.
+- Pinned threads come first, a pin under their status mark; others show it on hover or focus. On touch, the menu pins.
+- Settled stands at the foot, counted in a badge, closed at every start, gone at zero.
+- The tab's title counts what waits. Order holds while pointer or focus is inside.
 - The project is named on every row. A merged pull request shows only in the box.
 
 ## Box
@@ -21,7 +23,7 @@ Adds to [GUIDELINES.md](GUIDELINES.md).
 
 ## Requests
 - A row says that it waits, never what it asks. Rest on it for 350 ms, or press Space, to open its request beside it; it stays 300 ms after you leave. Its first 400 ms ignore presses and keys.
-- Choices are radio marks or checkboxes, with a text field when any answer will do. One pick sends; several wait for Send. On a phone the row opens the thread, and its mark, or Next, opens the request in a sheet at the foot of the list.
+- Choices are radio marks or checkboxes, with a text field when any answer will do. One pick sends; several wait for Send. On a phone the row opens the thread, and its mark opens the request in a sheet at the foot of the list.
 - In the thread a question sits on the message box, and the box is its free answer: it says so, and what is typed is sent with any choice ticked. On an approval, typing declines with that reason.
 
 ## Judging
@@ -29,7 +31,7 @@ Adds to [GUIDELINES.md](GUIDELINES.md).
 Three criteria beside the eight in [JUDGE.md](JUDGE.md), scored its way. Each judge has its own copy of the app. Judge a dozen waiting before answering any, and sub-agents where they have results.
 
 9. **Groups**
-   - a. Each heading names its group, and all its rows share one left edge.
+   - a. Each group's heading names it; its rows share one left edge.
    - b. A folded group's mark is its most pressing thread's.
    - c. No row says what another thread does, waits for or started.
    - d. A thread joins, leaves and starts a group by drag, right-click, keyboard and (390 px) touch, with Undo.

@@ -78,6 +78,19 @@ const RowSettle = lazyPart(
 	null,
 	{ afterFirstContent: true },
 );
+/** The free place under the status mark, so a pin moves and covers nothing. */
+const PIN_PLACE =
+	"absolute bottom-0.5 left-1 flex size-6 items-center justify-center";
+const RowPin = lazyPart(
+	() => import("./RowPin").then((m) => m.RowPin),
+	(p: { thread: ThreadRow; className: string }) =>
+		p.thread.pinnedAt ? (
+			<span className={cn(p.className, "text-text-3 pointer-coarse:hidden")}>
+				<Pin role="img" aria-label="Pinned" className="size-3" />
+			</span>
+		) : null,
+	{ afterFirstContent: true },
+);
 const RenameField = lazyPart(
 	() => import("./RenameField").then((m) => m.RenameField),
 	null,
@@ -131,8 +144,6 @@ export interface ListRowProps {
 	/** Its answer card is open and stays until it is closed. */
 	answering: boolean;
 	onAnswering: (id: string, on: boolean) => void;
-	/** An answer went out from its open card. */
-	onAnswered: (id: string) => void;
 	/** Settled a moment ago: it keeps its place, marked, until the list may move. */
 	leaving: boolean;
 	stopRequestedAt?: number | undefined;
@@ -155,7 +166,6 @@ function sameRow(a: ListRowProps, b: ListRowProps): boolean {
 		"stopRequestedAt",
 		"onSettle",
 		"onAnswering",
-		"onAnswered",
 	] as const)
 		if (a[k] !== b[k]) return false;
 	const x = a.node;
@@ -201,7 +211,6 @@ function ListRowView({
 	askCount,
 	answering,
 	onAnswering,
-	onAnswered,
 	leaving,
 	stopRequestedAt,
 	onSettle,
@@ -224,36 +233,7 @@ function ListRowView({
 	const askSeen = !!entry && (askOpen || pop.on);
 	const fixSeen = holds && pop.on;
 	const setAskOpen = (to: boolean) => onAnswering(node.id, to);
-	const bare = useRowAsk(entry);
-	const sent = () => askOpen && onAnswered(node.id);
-	const ask = {
-		...bare,
-		approve: () => {
-			sent();
-			return bare.approve();
-		},
-		always: () => {
-			sent();
-			return bare.always();
-		},
-		decline: (reason?: string) => {
-			sent();
-			return bare.decline(reason);
-		},
-		pick: (n: number) => {
-			const took = bare.pick(n);
-			if (took && bare.single) sent();
-			return took;
-		},
-		submit: () => {
-			sent();
-			return bare.submit();
-		},
-		write: (text: string) => {
-			sent();
-			return bare.write(text);
-		},
-	};
+	const ask = useRowAsk(entry);
 	const note = useAnswerNote(node.id, askId, stopRequestedAt);
 	const title = rowTitle(node);
 	// Just settled, it already wears the mark its section will show.
@@ -349,7 +329,7 @@ function ListRowView({
 					pop.leave();
 				}}
 				className={cn(
-					"group/row relative flex min-w-0 scroll-mt-20 scroll-mb-14 touch:scroll-mt-24 flex-col gap-0.5 rounded-control py-1.5 pr-2 pl-2 hover:bg-row-hover touch:py-2",
+					"group/row relative flex min-w-0 scroll-mt-9 scroll-mb-20 touch:scroll-mt-12 touch:scroll-mb-25 flex-col gap-0.5 rounded-control py-1.5 pr-2 pl-2 hover:bg-row-hover touch:py-2",
 					(askSeen || peek || fixSeen) && "bg-row-hover",
 					askOpen && "ring-1 ring-accent ring-inset",
 					on && "bg-row-selected hover:bg-row-selected",
@@ -443,13 +423,6 @@ function ListRowView({
 					>
 						{title}
 					</Link>
-					{t.pinnedAt && (
-						<Pin
-							role="img"
-							aria-label="Pinned"
-							className="size-3 shrink-0 text-text-3"
-						/>
-					)}
 					<time
 						dateTime={time.at ? new Date(time.at).toISOString() : undefined}
 						className="w-9 shrink-0 whitespace-nowrap text-right text-meta text-text-3 tabular-nums"
@@ -494,6 +467,17 @@ function ListRowView({
 					)}
 					<RowBadges t={t} />
 				</span>
+				{(t.pinnedAt || !rowSettled(t)) && (
+					<RowPin thread={t} className={PIN_PLACE} />
+				)}
+				{t.pinnedAt && (
+					// A finger pins from the row's menu; here the pin only shows.
+					<span
+						className={cn(PIN_PLACE, "hidden pointer-coarse:flex text-text-3")}
+					>
+						<Pin role="img" aria-label="Pinned" className="size-3" />
+					</span>
+				)}
 				<span
 					// Over the time alone, so nothing beside it moves or is cut.
 					style={{

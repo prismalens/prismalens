@@ -33,6 +33,7 @@ import { useRowKeys } from "@/hooks/use-row-keys";
 import { useSettleUndo } from "@/hooks/use-settle-undo";
 import {
 	type ThreadFeedInput,
+	useFeedRow,
 	useSettleThread,
 	useThreadAskState,
 	useThreadFeed,
@@ -43,6 +44,7 @@ import { lazyPart } from "@/lib/lazy";
 import { setListProject, useListProject } from "@/lib/list-project";
 import {
 	type ListNode,
+	nodesOf,
 	type ThreadListModel,
 	threadList,
 } from "@/lib/thread-list";
@@ -106,7 +108,7 @@ export function useThreadListModel(
 		],
 	);
 	useNeedsUntil(counts?.needsUntil, feed.refetch);
-	return { model, units, feed, isLoading, asks };
+	return { model, units, feed, isLoading, asks, statusFor };
 }
 
 /** When each thread was asked to stop from this device, until that is refused. */
@@ -143,11 +145,13 @@ const without = (m: ThreadListModel, gone: ReadonlySet<string>) => {
 };
 
 /**
- * The sidebar's list (#1101 category 1): what needs you in a bar, then Pinned, Threads and
- * Settled. `?by=<id>` keeps it to the threads one thread started, a project's Threads to its own.
+ * The sidebar's list (#1101 category 1): pinned threads, then the rest with what needs you
+ * on top, then Settled. `?by=<id>` keeps it to the threads one thread started, a project's
+ * Threads to its own.
  */
 export function ThreadList() {
-	const { model, units, feed, isLoading, asks } = useThreadListModel();
+	const { model, units, feed, isLoading, asks, statusFor } =
+		useThreadListModel();
 	const stops = useStops();
 	const now = useNow(30_000) ?? 0;
 	// The tab title reads the list's own count as soon as the list has it, not after the deferred attention code (#1101 bar 4.3).
@@ -174,6 +178,13 @@ export function ThreadList() {
 	);
 	const navigate = useNavigate();
 	const currentId = useCurrentThread();
+	const openRow = useFeedRow(currentId);
+	const [open] =
+		openRow && !openRow.archivedAt && !archived.has(openRow.id)
+			? nodesOf({ section: openRow.section, threads: [openRow] }, (t, info) =>
+					statusFor(t.id, info),
+				)
+			: [];
 
 	if (isLoading) return <ListLoading />;
 	if (feed.isError && units.length === 0)
@@ -207,6 +218,38 @@ export function ThreadList() {
 		restore();
 		land(undo.id);
 	};
+	const notice = undo ? (
+		<div
+			className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control bg-surface-2 px-2.5 text-meta text-text-2 touch:h-11"
+			data-testid="settle-undo-line"
+		>
+			<span className="min-w-0 truncate">
+				{undo.failed ? "Not undone:" : "Settled"} {undo.title}
+			</span>
+			<button
+				type="button"
+				disabled={undo.restoring || undo.wanted}
+				onClick={undoNow}
+				className="ml-auto shrink-0 rounded-control px-1.5 font-medium text-text-1 hover:bg-surface-3 disabled:text-text-3"
+				data-testid="settle-undo"
+			>
+				Undo
+			</button>
+		</div>
+	) : held.pending > 0 ? (
+		<button
+			type="button"
+			onClick={() => {
+				held.update();
+				land(null);
+			}}
+			className="mx-auto flex h-7 items-center gap-1.5 rounded-full bg-surface-3 px-3 font-medium text-meta text-text-1 touch:h-11"
+			data-testid="list-update"
+		>
+			<ArrowDownUp aria-hidden className="size-3" />
+			Update the list
+		</button>
+	) : null;
 	const everyThread = () => {
 		setListProject(null);
 		if (by)
@@ -266,6 +309,7 @@ export function ThreadList() {
 					stops={stops}
 					now={now}
 					currentId={currentId}
+					open={open}
 					onSettle={onSettle}
 					leaving={(id) => id === undo?.id || held.moving.get(id) === "settled"}
 					total={
@@ -277,62 +321,17 @@ export function ThreadList() {
 					hasMore={feed.hasNextPage}
 					moreFailed={feed.isFetchNextPageError}
 					onMore={more}
-					onBring={held.bring}
+					notice={notice}
 				/>
 			</RowProviders>
-			{undo ? (
-				<ListFoot>
-					<div
-						className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control bg-surface-2 px-2.5 text-meta text-text-2 touch:h-11"
-						data-testid="settle-undo-line"
-					>
-						<span className="min-w-0 truncate">
-							{undo.failed ? "Not undone:" : "Settled"} {undo.title}
-						</span>
-						<button
-							type="button"
-							disabled={undo.restoring || undo.wanted}
-							onClick={undoNow}
-							className="ml-auto shrink-0 rounded-control px-1.5 font-medium text-text-1 hover:bg-surface-3 disabled:text-text-3"
-							data-testid="settle-undo"
-						>
-							Undo
-						</button>
-					</div>
-				</ListFoot>
-			) : (
-				held.pending > 0 && (
-					<ListFoot>
-						<button
-							type="button"
-							onClick={() => {
-								held.update();
-								land(null);
-							}}
-							className="mx-auto flex h-7 items-center gap-1.5 rounded-full bg-surface-3 px-3 font-medium text-meta text-text-1 touch:h-11"
-							data-testid="list-update"
-						>
-							<ArrowDownUp aria-hidden className="size-3" />
-							Update the list
-						</button>
-					</ListFoot>
-				)
-			)}
 		</div>
 	);
 }
 
-/** What the list says about itself stands at its foot, in sight from anywhere in it. */
-const ListFoot = ({ children }: { children: ReactNode }) => (
-	<div className="sticky -bottom-2 z-30 -mx-2 mt-auto -mb-2 flex h-12 shrink-0 items-center bg-sidebar px-2 after:absolute after:inset-x-0 after:top-0 after:h-px after:bg-hairline touch:h-14">
-		{children}
-	</div>
-);
-
 /** The list's place while its threads, or this device's sign-in, are read. */
 export const ListLoading = () => (
 	<div
-		className="flex flex-col gap-4 px-8 pt-12"
+		className="flex flex-col gap-4 px-8 pt-3"
 		aria-busy
 		data-testid="threads-loading"
 	>

@@ -273,7 +273,7 @@ function MainBar({
 					<ThreadsSheet signedIn={signedIn} />
 				</div>
 			</nav>
-			<div className="mt-3.5 min-h-0 flex-1 overflow-y-auto pb-2">
+			<div className="min-h-0 flex-1 overflow-y-auto pb-2">
 				<div className={cn(FULL_BLOCK, "h-full")}>
 					{signedIn ? <AreaList /> : <SigningIn />}
 				</div>

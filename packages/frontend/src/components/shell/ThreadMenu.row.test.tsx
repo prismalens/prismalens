@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { ThreadRow } from "@prismalens/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { surfaceEntries } from "@/components/kit/registry";
+import { resetAdmission } from "@/components/kit/admission";
+import { runAction, surfaceEntries } from "@/components/kit/registry";
 import { waitForUi } from "@/test/wait-for-ui";
+import { RowPin } from "./RowPin";
 import {
 	type MenuThread,
 	ThreadContextMenu,
@@ -25,6 +28,10 @@ const pending = vi.hoisted(() => ({ resolve: () => {} }));
 const archives = vi.hoisted(() => ({
 	calls: [] as boolean[],
 	answer: (_on: boolean): Promise<unknown> => Promise.resolve({}),
+}));
+const pins = vi.hoisted(() => ({
+	calls: [] as { id: string; on: boolean }[],
+	answer: (): Promise<unknown> => Promise.resolve({}),
 }));
 interface Said {
 	title: string;
@@ -47,6 +54,12 @@ vi.mock("@/hooks/use-toast", () => ({
 vi.mock("@/lib/api/hooks/use-threads-orpc", async (real) => ({
 	...(await real<object>()),
 	threadMenuMutations: {
+		pin: () => ({
+			mutate: (input: { id: string; on: boolean }) => {
+				pins.calls.push(input);
+				return pins.answer();
+			},
+		}),
 		archive: () => ({
 			mutate: ({ on }: { on: boolean }) => {
 				archives.calls.push(on);
@@ -323,6 +336,69 @@ describe("archiving from a row's menu", () => {
 		expect(said.map((s) => s.title)).toEqual([
 			"Thread archived",
 			"Not archived",
+		]);
+	});
+});
+
+describe("pinning from the row's button, its menu and its shortcut", () => {
+	const draw = async (t: MenuThread) => {
+		document.body.append(container);
+		await act(async () =>
+			root.render(
+				createElement(
+					QueryClientProvider,
+					{ client: new QueryClient() },
+					createElement(Probe, { t }),
+					createElement(RowPin, { thread: t as ThreadRow, className: "" }),
+				),
+			),
+		);
+		return container.querySelector<HTMLButtonElement>(
+			'button[data-testid="row-pin"]',
+		);
+	};
+	beforeEach(() => {
+		resetAdmission();
+		pins.calls.length = 0;
+	});
+
+	it.each(["button first", "shortcut first"])(
+		"sends one request while the first is on its way, %s",
+		async (order) => {
+			let land = () => {};
+			pins.answer = () =>
+				new Promise((done) => {
+					land = () => done({});
+				});
+			const button = await draw(thread());
+			const press = async (first: boolean) =>
+				act(async () => {
+					if ((order === "button first") === first) button?.click();
+					else runAction("thread.pin", ctx);
+				});
+			await press(true);
+			await press(false);
+			expect(pins.calls).toEqual([{ id: "t-1", on: true }]);
+			await act(async () => land());
+			pins.answer = () => Promise.resolve({});
+			await press(false);
+			expect(pins.calls).toHaveLength(2);
+		},
+	);
+
+	it("says a refused pin, and Try again sends the same one", async () => {
+		pins.answer = () => Promise.reject(new Error("The host is offline"));
+		const button = await draw(thread());
+		await act(async () => button?.click());
+		expect(said).toMatchObject([
+			{ title: "Not pinned", description: "The host is offline", gone: false },
+		]);
+		pins.answer = () => Promise.resolve({});
+		await act(async () => said[0]?.action?.props.onClick());
+		expect(said).toMatchObject([{ gone: true }]);
+		expect(pins.calls).toEqual([
+			{ id: "t-1", on: true },
+			{ id: "t-1", on: true },
 		]);
 	});
 });
