@@ -13,8 +13,8 @@ const NOT_WORK = /^\/($|welcome|pair|_design)/;
 
 interface Place {
 	href: string;
-	/** Its step in this tab's history, so going back finds its scroll as it was. */
-	at: number;
+	/** Its step in this tab's history, so going back finds its scroll as it was; null once that is not behind. */
+	at: number | null;
 }
 
 const stepOf = (l: { state: { __TSR_index?: number } }) =>
@@ -28,19 +28,26 @@ function read(): Place | null {
 	}
 }
 
+function write(place: Place): void {
+	try {
+		window.sessionStorage.setItem(KEY, JSON.stringify(place));
+	} catch {
+		// A private window or blocked storage: Back then goes Home.
+	}
+}
+
 /** Remembers the last page that was not a managing one, for this tab, and what had focus on it. */
 export function useLastWorkingPage(): void {
 	const router = useRouter();
 	useEffect(() => {
 		let opener: Element | null = null;
 		const keep = (l: typeof router.state.location) => {
-			if (managing(l.pathname) || NOT_WORK.test(l.pathname)) return;
-			const place: Place = { href: l.href, at: stepOf(l) };
-			try {
-				window.sessionStorage.setItem(KEY, JSON.stringify(place));
-			} catch {
-				// A private window or blocked storage: Back then goes Home.
-			}
+			const at = stepOf(l);
+			if (managing(l.pathname)) {
+				// After the browser's Back the page is ahead, and the next pick here takes its step.
+				const last = read();
+				if (last?.at != null && last.at >= at) write({ ...last, at: null });
+			} else if (!NOT_WORK.test(l.pathname)) write({ href: l.href, at });
 		};
 		keep(router.state.location);
 		const offs = [
@@ -72,7 +79,8 @@ export function useLeave(): () => void {
 	const router = useRouter();
 	const leave = useCallback(() => {
 		const from = read();
-		const steps = from ? from.at - stepOf(router.state.location) : 0;
+		const steps =
+			from?.at == null ? 0 : from.at - stepOf(router.state.location);
 		if (steps < 0) router.history.go(steps);
 		else router.history.push(from?.href ?? HOME);
 	}, [router]);
