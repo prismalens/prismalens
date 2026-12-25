@@ -1644,6 +1644,9 @@ export function deriveTranscript(
 			case "message_queued":
 				queued.set(event.messageId, event);
 				break;
+			case "message_withdrawn":
+				queued.delete(event.messageId);
+				break;
 			case "ask_opened":
 				toolAsks.set(event.ask.askId, event.ask);
 				openAsks.add(event.ask.askId);

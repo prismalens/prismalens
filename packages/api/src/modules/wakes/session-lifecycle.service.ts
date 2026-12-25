@@ -563,6 +563,8 @@ export class SessionLifecycleService implements OnModuleInit {
 			if (wake.kind === "limit") return this.fireLimit(wake, row, now);
 			return this.fireIdleCompact(wake, row, now);
 		}
+		const seen = await this.wakeSeen(row.id, wake.id);
+		if (seen === "removed") return this.endRemoved(wake);
 		// The user stopped the thread, or settled it with nothing since: its agent's wakes end.
 		if (settled || row.status === "cancelled") {
 			await this.wakes.finish(wake.id, "cancelled", undefined, this.now());
@@ -573,12 +575,10 @@ export class SessionLifecycleService implements OnModuleInit {
 		}
 		// An agent's or a PR watch's wake is never dropped: a running thread gets it at its next pause.
 		// Done only once the agent received it; a run that ends first leaves it to the resume below.
-		const seen = await this.wakeSeen(row.id, wake.id);
 		if (seen === "delivered") {
 			await this.wakes.finish(wake.id, "done", undefined, this.now());
 			return;
 		}
-		if (seen === "removed") return this.endRemoved(wake);
 		wake = await this.arrived(wake, row);
 		if (wake.kind === "pr_status" || wake.kind === "cron")
 			return this.fireAutonomous(wake, row, now, running, seen);
@@ -610,15 +610,17 @@ export class SessionLifecycleService implements OnModuleInit {
 
 	/** The person removed its message: that is the end of it, and what sends on a schedule goes on with its next time. */
 	private async endRemoved(wake: Wake): Promise<void> {
+		const recorded = await this.inbox?.failed(wake.investigationId, wake.id, {
+			cause: "removed",
+		});
+		// Still pending, the next pass records it.
+		if (recorded === false) return;
 		await this.wakes.finish(
 			wake.id,
 			"skipped",
 			{ ...wake.payload, skipped: "removed" },
 			this.now(),
 		);
-		await this.inbox?.failed(wake.investigationId, wake.id, {
-			cause: "removed",
-		});
 	}
 
 	/**

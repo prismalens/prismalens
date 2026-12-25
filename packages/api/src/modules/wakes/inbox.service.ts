@@ -188,8 +188,8 @@ export class InboxService implements OnModuleInit {
 		return out;
 	}
 
-	/** Records one state of an incoming message on the thread; never throws. */
-	async record(threadId: string, entry: InboundEntry): Promise<void> {
+	/** Records one state of an incoming message on the thread; never throws. False when it wasn't stored. */
+	async record(threadId: string, entry: InboundEntry): Promise<boolean> {
 		const harness = (
 			await this.prisma.investigation.findUnique({
 				where: { id: threadId },
@@ -237,14 +237,15 @@ export class InboxService implements OnModuleInit {
 				]);
 				if (!inserted) continue;
 				if (this.relay?.isActive(threadId)) this.relay.emit(threadId, event);
-				return;
+				return true;
 			} catch (e) {
 				this.logger.warn(
 					`Could not record an incoming message on ${threadId}: ${(e as Error).message}`,
 				);
-				return;
+				return false;
 			}
 		}
+		return false;
 	}
 
 	/** Records a waiting message's arrival once, with why it waits. */
@@ -256,15 +257,15 @@ export class InboxService implements OnModuleInit {
 		await this.record(threadId, { ...entry, state: "waiting", ...why });
 	}
 
-	/** Ends a waiting message that will never be delivered. */
+	/** Ends a waiting message that will never be delivered; false when that couldn't be recorded. */
 	async failed(
 		threadId: string,
 		messageId: string,
 		cause: WaitReason,
-	): Promise<void> {
+	): Promise<boolean> {
 		const open = (await this.latest(threadId)).get(messageId);
-		if (open?.state !== "waiting") return;
-		await this.record(threadId, {
+		if (open?.state !== "waiting") return true;
+		return this.record(threadId, {
 			...entryOf(open),
 			state: "failed",
 			...cause,

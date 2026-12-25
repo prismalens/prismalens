@@ -542,6 +542,15 @@ describe("deriveTranscript: handoff record", () => {
 			["m2", "delivered"],
 		]);
 		expect(rows([inbound(3, "m1", "failed", "removed")])).toEqual(["empty"]);
+		const queued = {
+			...inbound(2, "m1", "waiting"),
+			kind: "message_queued",
+			text: "Check m1",
+		} as unknown as CanonicalEvent;
+		const withdrawn = { ...queued, seq: 3, kind: "message_withdrawn" } as unknown as CanonicalEvent;
+		expect(rows([inbound(1, "m1", "waiting", "busy"), queued, withdrawn, inbound(4, "m1", "failed", "removed")])).toEqual([
+			"empty",
+		]);
 		expect(rows([...waiting, inbound(3, "m1", "failed", "settled")])).toEqual([
 			["m1", "failed"],
 			["m2", "waiting"],
