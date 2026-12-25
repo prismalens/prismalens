@@ -208,8 +208,14 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 }));
 
 // 3d891b694: the header reads who answered from the answer calls.
+const preview = vi.hoisted(() => ({ on: false }));
+const said = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api/hooks/use-previews-orpc", () => ({
-	usePreview: () => false,
+	usePreview: () => preview.on,
+}));
+vi.mock("@/lib/feedback", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/feedback")>()),
+	confirmed: said,
 }));
 
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
@@ -439,6 +445,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
 	localStorage.clear();
+	preview.on = false;
+	said.mockClear();
 	capturedProps = {};
 	invState.events = [];
 	rewindState.edit = null;
@@ -938,5 +946,46 @@ describe("a thread you stopped reads Stopped in its header", () => {
 			'[data-testid="thread-state"] [data-status]',
 		);
 		expect(status?.textContent).toBe("Stopped");
+	});
+});
+
+describe("a send that turned out otherwise", () => {
+	const env: SendEnvelope = {
+		text: "check the pool",
+		attachments: [],
+		quotes: [],
+		references: [],
+	};
+
+	it.each<[string, boolean, "queued" | "sent", string[]]>([
+		[
+			"a queued one the button offered to send",
+			false,
+			"queued",
+			["Added to queue"],
+		],
+		["a sent one the button offered to queue", true, "sent", ["Sent"]],
+		["a sent one the button offered to send", false, "sent", []],
+		["a queued one the button offered to queue", true, "queued", []],
+	])("says what became of %s", async (_name, working, taken, words) => {
+		preview.on = true;
+		Object.assign(invState, {
+			isActive: working,
+			ended: !working,
+			resumable: !working,
+			investigation: {
+				...invState.investigation,
+				status: working ? "running" : "completed",
+			},
+		});
+		sendMessage.mockReset().mockResolvedValue(taken);
+		await act(async () => root.render(<ThreadPage id="inv-1" />));
+		await vi.waitFor(() => expect(capturedProps.onSend).toBeDefined());
+
+		await act(async () => {
+			await capturedProps.onSend?.(env, false);
+		});
+
+		expect(said.mock.calls.map((c) => c[0].what)).toEqual(words);
 	});
 });

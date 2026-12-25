@@ -245,4 +245,29 @@ describe("useInvestigationRun: sending a message", () => {
 		expect(await sent()).toBe(false);
 		await act(async () => root.unmount());
 	});
+
+	it("sends the same words again under the same id after a failed send, and other words under a new one", async () => {
+		const root = createRoot(document.createElement("div"));
+		h.status = "running";
+		await act(async () => root.render(<Capture />));
+		h.send.mockReset();
+		h.send.mockRejectedValueOnce(new Error("offline"));
+		h.send.mockRejectedValueOnce(new Error("offline"));
+		h.send.mockResolvedValue({ state: "queued", messageId: "m1" });
+		const press = (text: string) =>
+			act(async () => {
+				await captured?.sendMessage(text, "queue").catch(() => {});
+			});
+
+		await press("carry on");
+		await press("carry on");
+		await press("and lint");
+
+		const [first, again, other] = h.send.mock.calls.map((c) => c[0].messageId);
+		expect(first).toMatch(/^[0-9a-f-]{36}$/);
+		expect(again).toBe(first);
+		expect(other).toMatch(/^[0-9a-f-]{36}$/);
+		expect(other).not.toBe(first);
+		await act(async () => root.unmount());
+	});
 });
