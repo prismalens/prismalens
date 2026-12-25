@@ -308,13 +308,18 @@ export async function fresh(): Promise<{ local: number; https: number }> {
 export async function cleanUp(): Promise<void> {
 	vi.useRealTimers();
 	for (const one of running.splice(0)) await one.stop();
+	await letGo();
+	await storeSwitch(false);
+}
+
+/** Frees every port a test held. */
+export async function letGo(): Promise<void> {
 	await Promise.all(
 		held
 			.splice(0)
 			.filter((s) => s.listening)
 			.map(release),
 	);
-	await storeSwitch(false);
 }
 
 /** Fakes only Date, so sockets and timers stay real. */

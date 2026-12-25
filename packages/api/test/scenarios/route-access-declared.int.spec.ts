@@ -6,6 +6,7 @@
  * named here and refused by the guard, and no handler asks for more than its route declares.
  */
 import { ACCESS_SCOPE, createPairingLink, OPERATE_SCOPE, prismaPairingStore, READ_SCOPE } from "@prismalens/auth";
+import { previews } from "@prismalens/config/previews";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { HandlerRoute } from "../../src/core/auth/route-access.js";
 import { ScenarioApp } from "./support/scenario-app.js";
@@ -194,7 +195,14 @@ describe("the access each route declares", () => {
 	});
 
 	it("refuses a view-and-answer device FORBIDDEN on every route above its level, by request", async () => {
-		const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
+		const db = await pl.prisma();
+		// A route of a preview that is off answers 404 before its level is looked at.
+		const { previewKey } = await import("../../src/core/previews/preview-state.js");
+		for (const { id } of previews.list()) {
+			const row = { value: "true", type: "boolean", category: "previews" };
+			await db.setting.upsert({ where: { key: previewKey(id) }, create: { key: previewKey(id), ...row }, update: row });
+		}
+		const link = await createPairingLink(prismaPairingStore(db), {
 			label: "tablet",
 			scopes: [READ_SCOPE],
 		});
