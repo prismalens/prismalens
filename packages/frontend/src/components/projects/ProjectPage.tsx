@@ -112,7 +112,7 @@ function LoadedProject({ project: p }: { project: Repository }) {
 				onRemoved={() => void navigate({ to: "/" })}
 			/>
 			<div ref={frame} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
-				<div className="mx-auto grid max-w-(--reading-w) grid-cols-1 gap-8 [&_section]:mt-0">
+				<div className="mx-auto grid max-w-(--page-w) grid-cols-1 gap-8 [&_section]:mt-0">
 					<PageTop
 						className="md:-mb-6"
 						title={p.fullName}

@@ -33,7 +33,7 @@ export function PagesColumn() {
 			: (page ?? FIRST_SETTINGS_TAB);
 	return (
 		<div
-			className="relative flex w-60 shrink-0 xl:w-72 min-[1440px]:w-80 flex-col bg-sidebar after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-hairline"
+			className="relative flex w-(--pages-w) shrink-0 flex-col bg-sidebar after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-hairline"
 			data-testid="pages-column"
 		>
 			<div
