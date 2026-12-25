@@ -2,8 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import type { ThreadRow } from "@prismalens/contracts";
-import { describe, expect, it } from "vitest";
-import { withKeptRow } from "./open-row";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it } from "vitest";
+import { openRow, useKeptRow, withKeptRow } from "./open-row";
 import { threadList } from "./thread-list";
 
 const row = (id: string, hour: string, over: Partial<ThreadRow> = {}) =>
@@ -37,7 +39,48 @@ const settledB = row("b", "09", {
 	settledAt: "2026-11-12T12:00:00.000Z",
 });
 
+/** The row the list reads now. */
+function keptRow(): ThreadRow | null {
+	let row: ThreadRow | null = null;
+	const Probe = () => {
+		row = useKeptRow();
+		return null;
+	};
+	renderToStaticMarkup(createElement(Probe));
+	return row;
+}
+
 describe("the open thread's row once it is settled", () => {
+	afterEach(() => openRow.left("b"));
+
+	it("moves to the pinned ones when the person pins it, and back when they unpin it", () => {
+		const others = [
+			row("a", "10"),
+			row("p", "08", { pinnedAt: "2026-11-01T10:00:00.000Z" }),
+		];
+		const drawn = (pinnedAt: string | null) => {
+			const now = { ...settledB, pinnedAt };
+			openRow.settled("b", now);
+			return shape(withKeptRow(list(...others, now), keptRow()));
+		};
+		openRow.stands(row("b", "09"));
+		expect(drawn(null)).toEqual({
+			pinned: ["p"],
+			active: ["a", "b"],
+			settled: [],
+		});
+		expect(drawn("2026-11-12T13:00:00.000Z")).toEqual({
+			pinned: ["p", "b"],
+			active: ["a"],
+			settled: [],
+		});
+		expect(drawn(null)).toEqual({
+			pinned: ["p"],
+			active: ["a", "b"],
+			settled: [],
+		});
+	});
+
 	it("stays where it stood in Threads, and leaves the Settled count alone", () => {
 		const live = list(row("a", "10"), row("c", "08"), settledB);
 		const kept = withKeptRow(live, row("b", "09"));

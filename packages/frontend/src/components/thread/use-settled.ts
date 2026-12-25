@@ -35,7 +35,7 @@ export function useSettled(
 
 	const rowSettled = !!settled || feedRow?.section === "settled";
 	useEffect(() => {
-		if (rowSettled) openRow.settled(id);
+		if (rowSettled) openRow.settled(id, feedRow);
 		else if (feedRow) openRow.stands(feedRow);
 	}, [id, rowSettled, feedRow]);
 	useEffect(() => () => openRow.left(id), [id]);

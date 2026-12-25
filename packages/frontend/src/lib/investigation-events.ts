@@ -1254,7 +1254,7 @@ export function deriveTranscript(
 				items.push({
 					kind: "divider",
 					key: `jobs-ended-${key}`,
-					text: event.text.replace(/\. Re-arm .*$/s, ""),
+					text: event.text.replace(/\. Re-arm what you still need\.$/, ""),
 				});
 				break;
 			case "pr_watch":

@@ -581,7 +581,12 @@ export const appGallery: GallerySection[] = [
 							days: 7,
 							at: "2026-12-20T09:41:00.000Z",
 							actionId: null,
-							ends: { wakes: 1, watches: 2, crons: 1 },
+							ends: {
+								wakes: 1,
+								watches: 2,
+								crons: 1,
+								doneAt: "2026-12-20T09:41:00.000Z",
+							},
 						}}
 						onReopened={noop}
 						onFocusLost={noop}

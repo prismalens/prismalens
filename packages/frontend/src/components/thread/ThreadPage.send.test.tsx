@@ -323,10 +323,12 @@ vi.mock("@/components/shared/Hint", () => ({
 vi.mock("@/components/investigation/Transcript", () => ({
 	Transcript: (props: {
 		edit?: { send: (seq: number, text: string) => void };
+		items?: { kind: string; text?: string }[];
 	}) => {
 		rewindState.edit = props.edit ?? null;
 		return (
 			<div data-testid="transcript">
+				{props.items?.map((i) => i.kind === "divider" && i.text)}
 				<SendTurnProbe />
 			</div>
 		);
@@ -974,7 +976,12 @@ describe("a settled thread says so on the message box", () => {
 		pr: 418,
 		at: "2026-12-16T10:00:00.000Z",
 		actionId: "act-1",
-		ends: { wakes: 0, watches: 1, crons: 0 },
+		ends: {
+			wakes: 0,
+			watches: 1,
+			crons: 0,
+			doneAt: "2026-12-16T10:00:30.000Z",
+		},
 	};
 	const line = () => container.querySelector('[data-testid="settled-line"]');
 	const button = () =>
@@ -1070,6 +1077,49 @@ describe("a settled thread says so on the message box", () => {
 			"Not reopened: No connection",
 		);
 		expect(button()?.textContent).toBe("Reopen");
+	});
+
+	it("a newer settle keeps the button and its focus, and drops what was said of the older one", async () => {
+		settleCall.mockRejectedValue(new Error("No connection"));
+		await draw();
+		const was = button();
+		was?.focus();
+		await act(async () => was?.click());
+		expect(line()?.querySelector('[role="alert"]')?.textContent).toBe(
+			"Not reopened: No connection",
+		);
+		answer({ ...settled, actionId: "act-2" });
+		await act(async () => root.render(<ThreadPage id="inv-1" />));
+		expect(line()?.querySelector('[role="alert"]')).toBeNull();
+		expect(line()?.textContent).toContain("when #418 merged");
+		expect(button()).toBe(was);
+		expect(document.activeElement).toBe(was);
+	});
+
+	it("leaves an earlier settle's line in the transcript until this one has ended something itself", async () => {
+		invState.events = [
+			{
+				runId: "inv-1",
+				branchId: "watches",
+				path: [],
+				label: null,
+				kind: "jobs_ended",
+				seq: 1,
+				ts: "2026-12-10T10:00:00.000Z",
+				text: "Settling ended 2 scheduled wakes. Re-arm what you still need.",
+			} as unknown as CanonicalEvent,
+		];
+		const said = "Settling ended 2 scheduled wakes";
+		const { doneAt: _, ...willEnd } = settled.ends ?? {};
+		answer({ ...settled, ends: willEnd as SettledInfo["ends"] });
+		await draw();
+		expect(line()?.textContent).toContain("Will end 1 pull request watch");
+		expect(container.textContent).toContain(said);
+
+		answer(settled);
+		await act(async () => root.render(<ThreadPage id="inv-1" />));
+		expect(line()?.textContent).toContain("Ended 1 pull request watch");
+		expect(container.textContent).not.toContain(said);
 	});
 
 	it("follows the server's next answer: reopened elsewhere, the line goes", async () => {
