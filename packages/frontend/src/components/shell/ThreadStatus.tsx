@@ -26,7 +26,7 @@ import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { askSubject } from "@/lib/ask-lines";
 import type { ListNode } from "@/lib/thread-list";
 import { rowLine } from "@/lib/thread-rows";
-import { infoReason, statusReason } from "@/lib/thread-status";
+import { infoReason, statusReason, useCronWords } from "@/lib/thread-status";
 import { toolTitle } from "@/lib/tool-title";
 import { cn } from "@/lib/utils";
 
@@ -86,6 +86,7 @@ export function StatusLabel({
 	/** The kit kind drawn, when it is not the server's status: a settled thread. */
 	kind?: StatusKind;
 }) {
+	useCronWords();
 	const reason = infoReason(info, now);
 	return (
 		<Hint label={reason ?? statusWord(kind)} when={!!reason}>

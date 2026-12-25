@@ -3,13 +3,13 @@
 
 import type { CronJob, ThreadContext } from "@prismalens/contracts";
 import { CalendarClock } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Loading } from "@/components/shared/State";
 import { useNow } from "@/hooks/use-now";
 import { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
 import { lazyPart } from "@/lib/lazy";
 import { recurrenceLine } from "@/lib/recurrence";
-import { cronWords, loadCronWords } from "@/lib/thread-status";
+import { cronWords, useCronWords } from "@/lib/thread-status";
 import { BoxAct, BoxRow, BoxUnread, BoxWait } from "./BoxRow";
 
 const Confirm = lazyPart(
@@ -47,19 +47,7 @@ export function ScheduleRows({
 	const now = useNow(60_000) ?? Date.now();
 	const jobs = cron.data?.jobs ?? [];
 	const own = context.kind === "schedule" ? context.schedule : null;
-	const worded = jobs.length > 0 || own?.recurrence?.type === "cron";
-	const [, setWords] = useState(false);
-	useEffect(() => {
-		if (!worded) return;
-		let here = true;
-		void loadCronWords().then(
-			() => here && setWords(true),
-			() => {},
-		);
-		return () => {
-			here = false;
-		};
-	}, [worded]);
+	useCronWords();
 	return (
 		<>
 			{own && (
