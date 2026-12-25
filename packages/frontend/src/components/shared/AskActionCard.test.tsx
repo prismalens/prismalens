@@ -389,7 +389,7 @@ describe("AskActionCard", () => {
 		);
 		await opened("ask-action-changes");
 		const names = () =>
-			all("details-card")
+			all("fact-card")
 				.flatMap((c) => [...c.querySelectorAll("[data-testid^=details-file]")])
 				.map((r) => r.children[1]?.textContent);
 		const eight = files.slice(0, 8).map((f) => f.path.slice(4));
