@@ -14,12 +14,8 @@ import type { WaitingMessage } from "@/lib/investigation-events";
 import { mcpTool, shortPath } from "@/lib/report-view";
 import { type AskRecord, askTitle, askWho } from "@/lib/run-asks";
 import { cn } from "@/lib/utils";
-import { queuedCtx } from "./message.actions";
 import { isConflict } from "./useInvestigationRun";
 import { WaitingList } from "./WaitingList";
-
-const QUEUED_BTN =
-	"flex size-6 shrink-0 items-center justify-center rounded-control text-text-3 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-text-3";
 
 /** After the next ask takes the slot, a click or key this soon was meant for the last one (#820). */
 const SWAP_GUARD_MS = 600;
