@@ -168,6 +168,13 @@ import {
 	loadEditorKit,
 } from "./composer/editor/load-kit";
 import {
+	addOutside,
+	appendText,
+	filesOnly,
+	type OutsideItem,
+	otherCommand,
+} from "./composer/outside";
+import {
 	dropHeld,
 	heldForThread,
 	type NewThreadSeed,
@@ -320,8 +327,10 @@ export interface ComposerProps {
 	/** The text, when the page keeps it (a draft survives a remount). */
 	text?: string;
 	onText?: (text: string) => void;
-	/** Text the page hands back to add once per `id` (a rewind's unsent edit), after a blank line. */
-	append?: { id: number; text: string } | null;
+	/** What the page adds to the box: each joins what is there, once, in `id` order. */
+	outside?: OutsideItem[];
+	/** The box has taken every item up to this `id`. */
+	onOutside?: (last: number) => void;
 	/** Files a prefilled draft starts with, and each change to them. */
 	initialFiles?: File[];
 	onFilesChange?: (files: File[]) => void;
@@ -617,7 +626,8 @@ export function Composer({
 	mode,
 	text: keptText,
 	onText,
-	append,
+	outside,
+	onOutside,
 	initialFiles,
 	onFilesChange,
 	boxRef,
@@ -1010,20 +1020,6 @@ export function Composer({
 		emitted.current = keptText;
 		setContent(textDoc(keptText));
 	}, [keptText]);
-	// Added to the draft, never replacing it: its text, files and quotes stay.
-	const appended = useRef<number | null>(null);
-	const setContentNow = useRef(setContent);
-	setContentNow.current = setContent;
-	useEffect(() => {
-		if (!append || appended.current === append.id) return;
-		appended.current = append.id;
-		const d = docNow.current;
-		const has = !!docText(d).trim() || docHasChips(d);
-		setContentNow.current(
-			has ? appendText(d, `\n\n${append.text}`) : textDoc(append.text),
-			true,
-		);
-	}, [append]);
 	useEffect(() => {
 		if (!onText || parts.text === emitted.current) return;
 		emitted.current = parts.text;
@@ -1102,6 +1098,30 @@ export function Composer({
 		},
 	});
 
+	// Added to the box, never replacing it, and only once its saved draft is in: a restore replaces.
+	const taken = useRef(0);
+	const setContentNow = useRef(setContent);
+	setContentNow.current = setContent;
+	const boxReady = !scope || draft.loaded;
+	useEffect(() => {
+		const due = (outside ?? []).filter((x) => x.id > taken.current);
+		const last = due.at(-1);
+		if (!last || !boxReady) return;
+		taken.current = last.id;
+		const ed = editorNow.current;
+		const before = ed ? readDoc(ed.state.doc) : docNow.current;
+		let next = before;
+		let held: string | null = null;
+		for (const item of due) {
+			held = item.kind === "aside" ? otherCommand(next) : null;
+			if (!held) next = addOutside(next, item);
+		}
+		if (next !== before) setContentNow.current(next, !!ed?.isFocused);
+		if (!ed) engage();
+		if (last.kind === "aside")
+			setHint(held ? `Send or clear ${held} first, then ask aside.` : null);
+		onOutside?.(last.id);
+	}, [outside, onOutside, boxReady, engage]);
 	const waits =
 		!!sendNeeds?.loading ||
 		(queuedHolds && !!queued?.beforeDraft && !draft.loaded);
@@ -1346,8 +1366,8 @@ export function Composer({
 		setRefusal(why);
 	};
 
-	const clear = (sent: ComposerDoc, sentKeys: Set<string>) => {
-		// A deferred send that lands after more editing clears only the files it carried.
+	/** Whether the box still holds what was sent: a send that lands after more editing takes none of it. */
+	const stillHolds = (sent: ComposerDoc) => {
 		// A phone keyboard commits its word or a space as Send is tapped: that is still the sent text (#1193).
 		// Quotes and references compare whole: their chip text is only a first line.
 		const chipsOf = (d: ComposerDoc) => {
@@ -1359,12 +1379,16 @@ export function Composer({
 				parts.files.map((f) => f.key),
 			]);
 		};
-		if (
+		return (
 			sameDoc(docNow.current, sent) ||
 			(docText(docNow.current).trim() === docText(sent).trim() &&
 				chipsOf(docNow.current) === chipsOf(sent))
-		)
-			setContent(emptyDoc());
+		);
+	};
+
+	const clear = (sent: ComposerDoc, sentKeys: Set<string>) => {
+		// After more editing, only the files it carried go.
+		if (stillHolds(sent)) setContent(emptyDoc());
 		else
 			for (const key of Array.from(sentKeys)) {
 				const v = view();
@@ -1629,7 +1653,17 @@ export function Composer({
 				now,
 			);
 			const receipt = typeof reply === "string" ? { result: reply } : reply;
-			if (receipt.result === "sent") {
+			if (
+				receipt.result === "sent" &&
+				receipt.keepsFiles &&
+				parts.files.length
+			) {
+				// The cursor returns to the box only if you never left it.
+				if (stillHolds(sentDocNow))
+					setContent(filesOnly(docNow.current), !!editorNow.current?.isFocused);
+				setRefusal(null);
+				setHint("Your files are still here. A side question can't take files.");
+			} else if (receipt.result === "sent") {
 				clear(sentDocNow, sentKeys);
 				setCompactNext(false);
 			} else if (receipt.result === "deferred") {
@@ -2350,25 +2384,6 @@ const typedText = (doc: ComposerDoc) =>
 				.join(""),
 		)
 		.join("\n");
-
-/** Text added at the end of the document's last paragraph, each `\n` a line break. */
-function appendText(doc: ComposerDoc, text: string): ComposerDoc {
-	const last = doc.content.at(-1);
-	if (!last) return textDoc(text);
-	const nodes = text
-		.split("\n")
-		.flatMap((line, i) => [
-			...(i ? [{ type: "hardBreak" as const }] : []),
-			...(line ? [{ type: "text" as const, text: line }] : []),
-		]);
-	return {
-		...doc,
-		content: [
-			...doc.content.slice(0, -1),
-			{ ...last, content: [...(last.content ?? []), ...nodes] },
-		],
-	};
-}
 
 /** Text outside the box is selected: focus taken now would clear it, and the quote bar with it. */
 function selectingOutside(box: Element | null): boolean {

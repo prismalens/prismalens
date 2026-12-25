@@ -8,6 +8,7 @@ import type {
 	ThreadAsks,
 	ThreadStatusInfo,
 } from "@prismalens/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
@@ -17,14 +18,23 @@ import {
 	describe,
 	expect,
 	it,
+	onTestFinished,
 	vi,
 } from "vitest";
 import { runAppCommand } from "@/lib/app-commands";
+import { compose } from "@/lib/compose";
 import type { SendInterceptor } from "@/lib/composer-send";
 import { formatClock } from "@/lib/format-time";
 import { setTranscriptView } from "@/lib/transcript-view";
+import { waitForUi } from "@/test/wait-for-ui";
+import { primeAside } from "./aside-bus";
 import { loadEditorKit } from "./composer/editor/load-kit";
-import { settleEditor, typeIn } from "./composer/editor/test-helpers";
+import {
+	getEditor,
+	settleEditor,
+	typeIn,
+} from "./composer/editor/test-helpers";
+import { type QuoteChip, quoteOf, sendQuote } from "./composer/quote";
 import { useDetailsCard } from "./panel/use-details-card";
 import { ThreadPage } from "./ThreadPage";
 
@@ -49,6 +59,12 @@ const h = vi.hoisted(() => ({
 	asks: new Map<string, ThreadAsks["asks"]>(),
 	status: undefined as ThreadStatusInfo | undefined,
 	openSubagent: null as null | ((sessionId: string) => void),
+	/** Draws the real side question panel; off, no panel is listening. */
+	asidePanel: false,
+	/** The side question's request. */
+	sideFork: vi.fn(),
+	/** The draft's save, held open while a test needs one on its way. */
+	saveDraft: vi.fn(async () => ({ rev: 1, generation: 0 })),
 	answer: vi.fn(),
 	onHost: true,
 }));
@@ -97,9 +113,7 @@ vi.mock("@/lib/api/hooks/use-drafts-orpc", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/api/hooks/use-drafts-orpc")>()),
 	fetchServerDraft: async () => null,
 	useServerDraft: () => ({ data: null, isPending: false }),
-	useSaveDraft: () => ({
-		mutateAsync: vi.fn(async () => ({ rev: 1, generation: 0 })),
-	}),
+	useSaveDraft: () => ({ mutateAsync: h.saveDraft }),
 }));
 // The person's settings are saved to the API; here they stay in the browser's cache.
 vi.mock("@/lib/person-settings", async (importOriginal) => ({
@@ -292,16 +306,32 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 		data: h.status ? { statuses: { "inv-1": h.status } } : undefined,
 	}),
 	useSettleThread: () => ({ mutate: vi.fn() }),
-	useForkThread: () => ({ mutateAsync: forkThread }),
+	useForkThread: () => ({ mutate: h.sideFork, mutateAsync: forkThread }),
+	useKeepAside: () => ({ mutate: vi.fn() }),
 	useThreadRoots: () => ({ data: undefined, error: null, isFetching: false }),
 	useThreadRootActions: () => ({}),
 }));
-vi.mock("./aside", () => ({
-	AsideHost: () => null,
-	askAside: vi.fn(),
-	btwQuestion: () => null,
-	onPrimeAside: () => () => {},
+// A file added to the box is uploaded at once; no API answers here.
+vi.mock("@/lib/attachments", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/attachments")>()),
+	uploadThreadAttachment: vi.fn(async () => ({
+		id: "00000000-0000-4000-8000-0000000000f1",
+	})),
 }));
+const asideQueries = new QueryClient();
+vi.mock("./aside", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("./aside")>();
+	return {
+		...actual,
+		AsideHost: (props: Parameters<typeof actual.AsideHost>[0]) =>
+			h.asidePanel ? (
+				<QueryClientProvider client={asideQueries}>
+					<actual.AsideHost {...props} />
+				</QueryClientProvider>
+			) : null,
+	};
+});
+vi.mock("./CarryLine", () => ({ CarryLine: () => null }));
 
 vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
 	useThreadLinks: () => ({
@@ -525,6 +555,8 @@ beforeEach(() => {
 	h.accessLevels = {};
 	h.asks = new Map();
 	h.status = undefined;
+	h.asidePanel = false;
+	h.sideFork.mockClear();
 	h.answer.mockReset().mockResolvedValue({});
 	h.onHost = true;
 	invState.asks = [];
@@ -1272,4 +1304,263 @@ it("Show browser while a sub-agent's view fills the panel replaces that view", a
 		q("thread-panel")?.querySelector('[data-testid="browser-pane"]'),
 	).not.toBeNull();
 	expect(q("subagent-pane")).toBeNull();
+});
+
+describe("outside text never replaces the message box", () => {
+	const FIRST = "pool size was halved";
+	const SECOND = "p99 climbed to 4s";
+	const quote = (text: string) =>
+		quoteOf(text, {
+			threadId: "00000000-0000-4000-8000-000000000001",
+			kind: "transcript",
+		}) as QuoteChip;
+	const box = () => {
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		return field;
+	};
+	/** The box's words without its chips; a paragraph or a line break starts a new line. */
+	const words = () =>
+		Array.from(box().querySelectorAll("p"), (p) => {
+			const line = p.cloneNode(true) as HTMLElement;
+			for (const extra of line.querySelectorAll(
+				".composer-chip, br.ProseMirror-trailingBreak",
+			))
+				extra.remove();
+			for (const br of line.querySelectorAll("br")) br.replaceWith("\n");
+			return line.textContent ?? "";
+		})
+			.join("\n")
+			.split("\n")
+			.map((line) => line.replace(/[^\S\n]+/g, " ").trim())
+			.join("\n")
+			.trim();
+	const chips = (id: "composer-quote" | "composer-file") =>
+		Array.from(
+			box().querySelectorAll(`[data-testid="${id}"]`),
+			(c) => c.querySelector('[data-testid="composer-chip-open"]')?.textContent,
+		);
+	const open = async () => {
+		finished();
+		await render();
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+	};
+	const type = async (text: string) => {
+		await act(async () => {
+			getEditor(box()).commands.focus("end");
+		});
+		await typeIn(box(), text);
+	};
+	const addQuote = async (text: string) => {
+		await act(async () => {
+			expect(sendQuote("inv-1", quote(text))).toBe(true);
+		});
+		expect(chips("composer-quote")).toContain(text);
+	};
+	const addFile = async () => {
+		const input = q("composer-file-input") as HTMLInputElement;
+		Object.defineProperty(input, "files", {
+			value: [new File(["p99"], "latency.txt", { type: "text/plain" })],
+			configurable: true,
+		});
+		await act(async () => {
+			input.dispatchEvent(new Event("change", { bubbles: true }));
+		});
+		expect(chips("composer-file")).toEqual(["latency.txt"]);
+	};
+	const askAsideOn = (text: string) =>
+		act(async () => primeAside("inv-1", quote(text)));
+	const composed = (text: string) => act(async () => compose(text));
+	const send = () =>
+		act(async () => {
+			q("composer-send")?.click();
+			await vi.dynamicImportSettled();
+		});
+
+	it("Ask aside on an empty box puts /btw and the quote chip in it", async () => {
+		await open();
+		await askAsideOn(FIRST);
+		expect(words()).toBe("/btw");
+		expect(chips("composer-quote")).toEqual([FIRST]);
+	});
+
+	it("Ask aside keeps the typed text, the earlier quote and the file, and puts /btw before the text", async () => {
+		await open();
+		await type("why is it slow");
+		await addQuote(FIRST);
+		await addFile();
+		await askAsideOn(SECOND);
+		expect(words()).toBe("/btw why is it slow");
+		expect(chips("composer-quote")).toEqual([FIRST, SECOND]);
+		expect(chips("composer-file")).toEqual(["latency.txt"]);
+	});
+
+	it("Ask aside on a box that starts with /btw adds the new quote and no second /btw", async () => {
+		await open();
+		await type("/btw why is it slow");
+		await addQuote(FIRST);
+		await askAsideOn(SECOND);
+		expect(words()).toBe("/btw why is it slow");
+		expect(chips("composer-quote")).toEqual([FIRST, SECOND]);
+	});
+
+	it("Ask aside on a box that starts with /compact changes nothing and says to send or clear it first", async () => {
+		await open();
+		await type("/compact keep the pool notes");
+		await addQuote(FIRST);
+		await askAsideOn(SECOND);
+		expect(words()).toBe("/compact keep the pool notes");
+		expect(chips("composer-quote")).toEqual([FIRST]);
+		expect(q("composer-hint")?.textContent).toBe(
+			"Send or clear /compact first, then ask aside.",
+		);
+	});
+
+	it("Composed text goes after the typed text, quote and file, a blank line between", async () => {
+		await open();
+		await type("my own words");
+		await addQuote(FIRST);
+		await addFile();
+		await composed("Resolve the conflicts in pool.ts");
+		expect(words()).toBe("my own words\n\nResolve the conflicts in pool.ts");
+		expect(chips("composer-quote")).toEqual([FIRST]);
+		expect(chips("composer-file")).toEqual(["latency.txt"]);
+		const walker = document.createTreeWalker(box(), NodeFilter.SHOW_TEXT);
+		let added = walker.nextNode();
+		while (added && !added.textContent?.includes("Resolve the conflicts"))
+			added = walker.nextNode();
+		if (!added) throw new Error("the composed text is not in the box");
+		expect(
+			Array.from(box().querySelectorAll(".composer-chip"), (chip) =>
+				chip.compareDocumentPosition(added),
+			),
+		).toEqual([
+			Node.DOCUMENT_POSITION_FOLLOWING,
+			Node.DOCUMENT_POSITION_FOLLOWING,
+		]);
+	});
+
+	it("The same composed text is added once, and again after the person edits it", async () => {
+		await open();
+		await type("my own words");
+		await composed("Explain the retry");
+		await composed("Explain the retry");
+		expect(words()).toBe("my own words\n\nExplain the retry");
+		await type(" in one line");
+		await composed("Explain the retry");
+		expect(words()).toBe(
+			"my own words\n\nExplain the retry in one line\n\nExplain the retry",
+		);
+	});
+
+	it("Sending /btw asks a side question with the bare text and both quotes, and keeps only the file", async () => {
+		h.asidePanel = true;
+		await open();
+		await type("/btw why is it slow");
+		await addQuote(FIRST);
+		await addQuote(SECOND);
+		await addFile();
+		await send();
+		expect(h.sideFork.mock.calls.map(([request]) => request)).toEqual([
+			{
+				id: "inv-1",
+				mode: "side",
+				text: "why is it slow",
+				quotes: [quote(FIRST).quote, quote(SECOND).quote],
+			},
+		]);
+		expect(sendMessage).not.toHaveBeenCalled();
+		expect(words()).toBe("");
+		expect(chips("composer-quote")).toEqual([]);
+		expect(chips("composer-file")).toEqual(["latency.txt"]);
+		expect(q("composer-hint")?.textContent).toBe(
+			"Your files are still here. A side question can't take files.",
+		);
+	});
+
+	it("Sending /btw with no side question panel listening fails and keeps the text, quote and file", async () => {
+		await open();
+		await type("/btw why is it slow");
+		await addQuote(FIRST);
+		await addFile();
+		await send();
+		expect(q("composer-refusal")?.textContent).toBe(
+			"Side questions aren't ready yet. Try again.",
+		);
+		expect(words()).toBe("/btw why is it slow");
+		expect(chips("composer-quote")).toEqual([FIRST]);
+		expect(chips("composer-file")).toEqual(["latency.txt"]);
+		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("Sending /btw with a quote but no question asks for one, and sends nothing to either agent", async () => {
+		h.asidePanel = true;
+		await open();
+		await askAsideOn(FIRST);
+		await send();
+		expect(q("composer-refusal")?.textContent).toBe(
+			"Type your question after /btw.",
+		);
+		expect(h.sideFork).not.toHaveBeenCalled();
+		expect(sendMessage).not.toHaveBeenCalled();
+		expect(words()).toBe("/btw");
+		expect(chips("composer-quote")).toEqual([FIRST]);
+	});
+
+	describe("while the draft's save holds the side question back", () => {
+		/** Sends `/btw` with a file while a save is on its way; returns what lets that save finish. */
+		const sendDuringSave = async () => {
+			let finish = () => {};
+			h.saveDraft.mockClear();
+			h.saveDraft.mockImplementationOnce(
+				() =>
+					new Promise((done) => {
+						finish = () => done({ rev: 1, generation: 0 });
+					}),
+			);
+			h.asidePanel = true;
+			await open();
+			await type("/btw why is it slow");
+			await addFile();
+			await waitForUi(() => expect(h.saveDraft).toHaveBeenCalled());
+			await send();
+			expect(h.sideFork).not.toHaveBeenCalled();
+			return async () => {
+				await act(async () => finish());
+				await waitForUi(() => expect(h.sideFork).toHaveBeenCalledOnce());
+				expect(h.sideFork.mock.calls[0]?.[0].text).toBe("why is it slow");
+				expect(q("composer-hint")?.textContent).toBe(
+					"Your files are still here. A side question can't take files.",
+				);
+			};
+		};
+
+		it("keeps what you typed and quoted after Send", async () => {
+			const land = await sendDuringSave();
+			await type(" on Mondays");
+			await addQuote(SECOND);
+			await land();
+			expect(words()).toBe("/btw why is it slow on Mondays");
+			expect(chips("composer-quote")).toEqual([SECOND]);
+			expect(chips("composer-file")).toEqual(["latency.txt"]);
+		});
+
+		it("leaves the focus where you moved it, and only the file in the box", async () => {
+			const land = await sendDuringSave();
+			const elsewhere = document.body.appendChild(
+				document.createElement("input"),
+			);
+			onTestFinished(() => elsewhere.remove());
+			await act(async () => elsewhere.focus());
+			await land();
+			await act(async () => {
+				await new Promise((done) => requestAnimationFrame(done));
+			});
+			expect(document.activeElement).toBe(elsewhere);
+			expect(words()).toBe("");
+			expect(chips("composer-file")).toEqual(["latency.txt"]);
+		});
+	});
 });
