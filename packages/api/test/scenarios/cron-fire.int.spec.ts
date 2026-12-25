@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { CanonicalEvent } from "@prismalens/contracts";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi, onTestFinished } from "vitest";
 import type { CronService } from "../../src/modules/cron/cron.service.js";
 import type { SessionLifecycleService } from "../../src/modules/wakes/session-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
@@ -159,7 +159,7 @@ describe("A schedule's waiting message the person deletes", () => {
 	}, 90_000);
 
 	/** A thread waiting on an approval, with a schedule's message queued behind it and removed by the person. */
-	const removedOne = async () => {
+	const removedOne = async (opts: { unrecorded?: boolean } = {}) => {
 		const { CronService } = await import("../../src/modules/cron/cron.service.js");
 		const { SessionLifecycleService } = await import("../../src/modules/wakes/session-lifecycle.service.js");
 		const prisma = await pl.prisma();
@@ -173,47 +173,84 @@ describe("A schedule's waiting message the person deletes", () => {
 		const ask = asked.find((e) => e.kind === "permission_ask");
 		if (ask?.kind !== "permission_ask") throw new Error("no ask");
 		const at = new Date();
-		await prisma.cronJob.create({
+		const job = await prisma.cronJob.create({
 			data: { investigationId: id, name: "hourly", schedule: "0 * * * *", prompt: "Check the pool", recurring: true, nextAt: at },
 		});
-		await pl.resolve<CronService>(CronService)!.tick(at);
+		const cron = pl.resolve<CronService>(CronService)!;
+		await cron.tick(at);
 		await lifecycle.process(at);
 		const wake = await prisma.threadWake.findFirstOrThrow({ where: { investigationId: id, kind: "cron" } });
+		const { InvestigationsService } = await import("../../src/modules/investigations/investigations.service.js");
+		const store = pl.resolve<InstanceType<typeof InvestigationsService>>(InvestigationsService)!;
+		const append = store.appendEvents.bind(store);
+		const broken = vi.spyOn(store, "appendEvents").mockImplementation(async (thread, batch) => {
+			if (opts.unrecorded && batch.some((e) => e.kind === "message_inbound" && e.cause === "removed")) throw new Error("disk full");
+			return append(thread, batch);
+		});
+		onTestFinished(() => broken.mockRestore());
 		expect(await pl.api(`${threadPath(id)}/messages/${wake.id}`, { method: "DELETE" })).toEqual({ state: "withdrawn" });
+		await eventually(events, (es) => es.some((e) => e.kind === "message_withdrawn"), "the removal", 30_000);
 		const causes = async () =>
 			(await events()).flatMap((e) => (e.kind === "message_inbound" && e.messageId === wake.id ? [e.cause] : []));
+		const approve = async () => {
+			await pl.api(`${threadPath(id)}/asks/${ask.askId}`, { method: "POST", body: { decision: "approve" } });
+			await eventually(
+				() => prisma.investigation.findUniqueOrThrow({ where: { id } }),
+				(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null,
+				"the turn to end",
+				30_000,
+			);
+		};
 		const state = async () => (await prisma.threadWake.findUniqueOrThrow({ where: { id: wake.id } })).state;
-		return { id, askId: ask.askId, at, prisma, lifecycle, causes, state };
+		return { id, at, prisma, cron, job, lifecycle, causes, state, approve, mend: () => broken.mockRestore() };
 	};
 
-	it("says it was removed, also when the thread is settled before anything looked", async () => {
-		const t = await removedOne();
-		await pl.api(`${threadPath(t.id)}/asks/${t.askId}`, { method: "POST", body: { decision: "approve" } });
-		await eventually(
-			() => t.prisma.investigation.findUniqueOrThrow({ where: { id: t.id } }),
-			(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null,
-			"the turn to end",
-			30_000,
-		);
-		await t.prisma.investigation.update({ where: { id: t.id }, data: { settledAt: new Date(Date.now() + 60_000) } });
+	const saysRemoved = (t: Awaited<ReturnType<typeof removedOne>>) =>
+		eventually(t.causes, (c) => c.at(-1) === "removed", "the thread to say it was removed", 10_000);
 
+	it("says it was removed when the thread is settled right after, through Undo's window and past it", async () => {
+		const t = await removedOne();
+		await t.approve();
+		const { undoUntil } = await pl.api<{ undoUntil: string }>(`/threads/${t.id}/settle`, { method: "POST", body: { settled: true } });
+		await t.lifecycle.process(t.at);
+		await saysRemoved(t);
+
+		const { ThreadLifecycleService } = await import("../../src/modules/threads/thread-lifecycle.service.js");
+		await pl.resolve<InstanceType<typeof ThreadLifecycleService>>(ThreadLifecycleService)!.teardownDue(new Date(Date.parse(undoUntil) + 1));
 		await t.lifecycle.process(t.at);
 
-		expect([(await t.causes()).at(-1), await t.state()]).toEqual(["removed", "skipped"]);
+		expect([(await t.causes()).at(-1), await t.state()]).toEqual(["removed", "cancelled"]);
+	}, 90_000);
+
+	it("says it was removed when the thread is stopped right after", async () => {
+		const t = await removedOne();
+		await pl.api(`${threadPath(t.id)}/cancel`, { method: "POST" });
+		await saysRemoved(t);
+
+		expect(await t.state()).toBe("cancelled");
 	}, 90_000);
 
 	it("is looked at again when its removal could not be recorded", async () => {
-		const { InvestigationsService } = await import("../../src/modules/investigations/investigations.service.js");
-		const t = await removedOne();
-		const store = pl.resolve<InstanceType<typeof InvestigationsService>>(InvestigationsService)!;
-		const append = vi.spyOn(store, "appendEvents").mockRejectedValueOnce(new Error("disk full"));
-
+		const t = await removedOne({ unrecorded: true });
 		await t.lifecycle.process(t.at);
-		append.mockRestore();
 		expect([(await t.causes()).includes("removed"), await t.state()]).toEqual([false, "pending"]);
 
+		t.mend();
 		await t.lifecycle.process(t.at);
 		expect([(await t.causes()).at(-1), await t.state()]).toEqual(["removed", "skipped"]);
+	}, 90_000);
+
+	it("doesn't cost the schedule its next time when that is the first pass after", async () => {
+		const t = await removedOne();
+		await t.approve();
+		await t.lifecycle.process(t.at);
+		expect(await t.state()).toBe("skipped");
+
+		const { nextAt } = await t.prisma.cronJob.findUniqueOrThrow({ where: { id: t.job.id } });
+		await t.cron.tick(nextAt as Date);
+
+		const { pendingSince, skipped } = await t.prisma.cronJob.findUniqueOrThrow({ where: { id: t.job.id } });
+		expect([pendingSince, skipped]).toEqual([nextAt, 0]);
 	}, 90_000);
 });
 
