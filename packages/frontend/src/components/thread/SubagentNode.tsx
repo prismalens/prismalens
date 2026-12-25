@@ -4,6 +4,8 @@
 import type { SubagentState } from "@prismalens/contracts";
 import { Mark } from "@/components/kit/Mark";
 import { Surface } from "@/components/kit/Surface";
+import { Text } from "@/components/kit/Text";
+import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { Ring } from "@/components/shared/Ring";
 import { SUBAGENT_WORD, type SubagentView } from "@/lib/subagents";
 import { cn } from "@/lib/utils";
@@ -27,6 +29,13 @@ export function SubagentMark({
 	);
 }
 
+/** A step in words a person reads; a bare tool name or a raw command says nothing here. */
+function describedStep(step: string | null): string | null {
+	return step && /\s/.test(step.trim()) && !/[|<>;$`{}\\=]|\s-/.test(step)
+		? step
+		: null;
+}
+
 /** One sub-agent's node in the transcript (#1025): title, state and last step; it opens its view. */
 export function SubagentNode({
 	agent,
@@ -35,24 +44,29 @@ export function SubagentNode({
 	agent: SubagentView;
 	onOpen?: (sessionId: string) => void;
 }) {
+	const step = describedStep(agent.step);
 	const body = (
 		<>
-			<SubagentMark state={agent.state} testId="subagent-state" />
-			<span className="min-w-0 shrink truncate font-medium text-text-1">
-				{agent.title}
+			<span className="flex size-3.5 shrink-0 items-center justify-center">
+				<SubagentMark state={agent.state} testId="subagent-state" />
 			</span>
-			{agent.step && (
+			<Text
+				overflow="truncate"
+				className={cn("text-text-1", step && "max-w-[60%] shrink-0")}
+			>
+				{agent.title}
+			</Text>
+			{step && (
 				<span
-					className="min-w-0 flex-1 truncate text-text-2"
+					className="min-w-0 truncate text-text-3"
 					data-testid="subagent-step"
 				>
-					{agent.step}
+					{step}
 				</span>
 			)}
 		</>
 	);
-	const look =
-		"flex w-full min-w-0 items-center gap-2.5 rounded-surface bg-surface-1 px-3 py-2 text-left text-meta";
+	const look = TOOL_LINE;
 	return (
 		<Surface
 			id="subagent.node"
@@ -71,13 +85,12 @@ export function SubagentNode({
 					<button
 						type="button"
 						onClick={() => onOpen(agent.sessionId)}
-						className={cn(
-							look,
-							"transition-colors duration-(--dur-instant) hover:bg-surface-2",
-						)}
+						className={cn(look, "max-md:min-h-11")}
 						data-testid="subagent-open"
 					>
 						{body}
+						<span className="flex-1" />
+						<ToolLineChevron open={false} />
 					</button>
 				) : (
 					<div className={look}>{body}</div>

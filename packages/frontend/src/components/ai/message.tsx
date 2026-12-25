@@ -8,7 +8,7 @@
  * only Markdown the app renders (study-v3 §3.4).
  */
 import type { LinkTarget } from "@prismalens/contracts";
-import { FileDiff } from "lucide-react";
+import { FileDiff, ImageOff } from "lucide-react";
 import type { HTMLAttributes, MouseEvent, ReactNode } from "react";
 import {
 	Children,
@@ -24,6 +24,7 @@ import { codeBlock } from "@/components/ai/code.blocks";
 import { tableBlock } from "@/components/ai/table.blocks";
 import { Block } from "@/components/kit/Block";
 import { appFacts, runAppCommand } from "@/lib/app-commands";
+import { linkChipData } from "@/lib/copy-chip";
 import { READ_BLOCK_HEAD, READ_BLOCK_OVER } from "@/lib/fold";
 import { LAYOUT } from "@/lib/layout";
 import { linkKey } from "@/lib/link-candidates";
@@ -36,6 +37,8 @@ export interface MessageLinks {
 	/** The address Ctrl or Cmd click opens in a new tab. */
 	href: (target: LinkTarget) => string;
 	open: (target: LinkTarget) => void;
+	/** The thread the message is in, so a copied artifact link names it. */
+	threadId?: string;
 }
 
 const LinksContext = createContext<MessageLinks | null>(null);
@@ -65,6 +68,7 @@ function ProseLink({
 				onClick={onClick}
 				className={LINK}
 				data-link-type={target.type}
+				{...linkChipData(target, links.threadId)}
 				{...(target.type === "url"
 					? { target: "_blank", rel: "noreferrer" }
 					: {})}
@@ -195,6 +199,20 @@ const components: MarkdownComponents = {
 	),
 	pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
 	table: ({ children }) => <TableBlock>{children}</TableBlock>,
+	// An address the agent wrote is never requested: the image reads as its words. Only a
+	// picture carried in the text itself is drawn.
+	img: ({ src, alt }) =>
+		typeof src === "string" && src.startsWith("data:image/") ? (
+			<img src={src} alt={alt ?? ""} className="max-w-full rounded-control" />
+		) : (
+			<span
+				className="inline-flex max-w-full items-center gap-1.5 text-text-2"
+				data-testid="prose-image-missing"
+			>
+				<ImageOff aria-hidden className="size-3.5 shrink-0 text-text-3" />
+				{alt ? `${alt} (image not shown)` : "Image not shown"}
+			</span>
+		),
 	th: ({ children }) => (
 		<th className="bg-surface-1 px-2 py-1 text-left font-medium text-text-2">
 			{children}

@@ -244,7 +244,9 @@ export default defineConfig({
 	reporter: [
 		...(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME
 			? ([["list"], ["html", { open: "never" }], ["json"]] as const)
-			: ([["html", { open: "never" }]] as const)),
+			: process.env.CI
+				? ([["list"], ["html", { open: "never" }]] as const)
+				: ([["html", { open: "never" }]] as const)),
 		["./e2e/server-warnings.ts"],
 	],
 	globalTeardown: "./e2e/server-warnings.teardown.ts",

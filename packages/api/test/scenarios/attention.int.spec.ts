@@ -3,6 +3,7 @@
 
 import type {
 	AttentionEvents,
+	OpenThread,
 	ThreadRead,
 } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -97,6 +98,17 @@ describe("attention: read state, presence and the away view (#1101 categories 3 
 		const first = page.events[0];
 		expect(last).toBeTruthy();
 		const tail = `${last?.branchId}:${last?.seq}`;
+		await pl.api(`/threads/${threadId}/read`, {
+			method: "POST",
+			body: { key: `${first?.branchId}:${first?.seq}` },
+		});
+		const partly = await pl.api<ThreadRead>(`/threads/${threadId}/read`);
+		expect(partly.firstUnseen).toMatch(/^[^:]+:\d+$/);
+		// A place a rewind took away falls back to the first unseen event, never to the tail.
+		const reopened = await pl.api<OpenThread>(
+			`${threadPath(threadId)}/window?at=main:99999&position=unread`,
+		);
+		expect(reopened.landing).toBe(partly.firstUnseen);
 		expect(
 			await pl.api(`/threads/${threadId}/read`, {
 				method: "POST",

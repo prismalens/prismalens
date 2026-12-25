@@ -9,6 +9,7 @@
 import {
 	type AskTime,
 	type CanonicalEvent,
+	fileVerb,
 	HARNESS_DATA_NOTE,
 	plToolFace,
 	plToolName,
@@ -34,7 +35,6 @@ import {
 } from "lucide-react";
 import { foldClassOf } from "./fold";
 import { formatElapsed } from "./format-time";
-import { fileVerb } from "./investigation-events";
 import { mcpTool } from "./report-view";
 
 export type NodeKind =
@@ -248,11 +248,14 @@ export function turnFolds(
 	items: readonly FoldItem[],
 	live: boolean,
 	focus = false,
+	/** The items are a whole conversation, so one without your message (a sub-agent's) is a turn too. */
+	whole = false,
 ): TurnFold[] {
 	const folds: TurnFold[] = [];
 	const starts = items.flatMap((it, i) =>
 		it.kind === "operator" && it.state !== "queued" ? [i] : [],
 	);
+	if (whole && starts.length === 0) starts.push(-1);
 	for (let n = 0; n < starts.length; n++) {
 		const start = starts[n] as number;
 		const next = starts[n + 1];
@@ -281,8 +284,14 @@ export function turnFolds(
 			const it = items[i];
 			if (it && !kept.has(i) && foldClassOf(it) === "work") hidden.push(i);
 		}
-		// Narration alone is no work to fold: a turn needs a step behind its row.
-		if (!hidden.some((i) => items[i]?.kind !== "prose")) continue;
+		// Words and thinking alone are no work to fold: a turn needs a step behind its row.
+		if (
+			hidden.every((i) => {
+				const kind = items[i]?.kind;
+				return kind === "prose" || kind === "thought";
+			})
+		)
+			continue;
 		const from = ms(items[start]?.at);
 		let to = ms(items[start]?.ended);
 		// A recorded end stands: a line the next message's opening drew is not this turn's work.
@@ -291,7 +300,7 @@ export function turnFolds(
 				if (!Number.isNaN(t) && (Number.isNaN(to) || t > to)) to = t;
 		}
 		folds.push({
-			key: `fold-${items[start]?.key}`,
+			key: `fold-${items[start]?.key ?? "start"}`,
 			at: hidden[0] as number,
 			hidden,
 			seconds:
@@ -354,20 +363,11 @@ export function runFolds(
 	return folds;
 }
 
-/**
- * `Worked for 4m 12s, 3 steps`. Under a second (or no times) the duration goes,
- * since "0s" reads as broken; with no steps and no duration there is no line (#1101).
- */
-export function workedLabel(
-	seconds: number | null,
-	steps?: number,
-): string | null {
-	const time =
-		seconds !== null && seconds >= 1 ? ` for ${formatElapsed(seconds)}` : "";
-	if (!time && steps === 0) return null;
-	const count =
-		steps === undefined ? "" : `, ${steps} ${steps === 1 ? "step" : "steps"}`;
-	return `Worked${time}${count}`;
+/** `Worked for 4m 12s`. Under a second, or with no times, there is none: "0s" reads as broken (#1101). */
+export function workedLabel(seconds: number | null): string | null {
+	return seconds !== null && seconds >= 1
+		? `Worked for ${formatElapsed(seconds)}`
+		: null;
 }
 
 /** The tool views as a closed kind: each PrismaLens tool kind's transcript node (#1125). */
