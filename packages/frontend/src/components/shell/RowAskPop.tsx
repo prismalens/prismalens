@@ -130,6 +130,7 @@ export function RowAskPop({
 						onClose();
 						onOpen();
 					}}
+					data-go=""
 					data-testid="row-ask-open"
 				>
 					Open thread

@@ -602,6 +602,24 @@ describe("AskDock (#1024)", () => {
 		expect(q("ask-place").textContent).toBe("In foldershopOn branchfix/cart");
 	});
 
+	it.each([
+		["", "In folderWorktree"],
+		["/packages/api", "In folderWorktree/packages/api"],
+	])(
+		"names a worktree by what it is, not by its folder's id: %j",
+		async (under, place) => {
+			const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
+			await dock({
+				...ask,
+				permission: {
+					...ask.permission,
+					cwd: `/home/ada/worktrees/pl-ff1df825-ec2b-4ffc-86c8-9cb995dd93a1${under}`,
+				} as never,
+			});
+			expect(q("ask-place").textContent).toBe(place);
+		},
+	);
+
 	it("draws an agent's own push by what it does, with the exact command in view", async () => {
 		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
 		await dock({

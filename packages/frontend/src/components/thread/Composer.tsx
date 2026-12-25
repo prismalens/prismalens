@@ -2276,7 +2276,12 @@ export function Composer({
 						)}
 						<PromptInput
 							data-live={live ? "" : undefined}
-							className="[&>[data-slot=input-group]]:bg-transparent"
+							className={cn(
+								"[&>[data-slot=input-group]]:bg-transparent",
+								// The words and Send share one line, so the conversation keeps some room.
+								docked &&
+									"short:[&>[data-slot=input-group]]:flex-row short:[&>[data-slot=input-group]]:items-center",
+							)}
 							onSubmit={() => void submit(false)}
 						>
 							<PromptInputBody>
@@ -2292,7 +2297,11 @@ export function Composer({
 											placeholder={placeholderOf}
 											onEditor={setEditor}
 											// The stand-in's height before the editor draws its first frame, so the chips don't jump.
-											className="min-h-13.5 w-full min-w-0 px-3 pt-2.5"
+											className={cn(
+												"min-h-13.5 w-full min-w-0 px-3 pt-2.5",
+												docked &&
+													"short:min-h-9 short:max-h-16 short:overflow-y-auto short:pt-1.5",
+											)}
 											testId="composer-editor"
 										/>
 									) : (
@@ -2323,10 +2332,15 @@ export function Composer({
 									{line.note}
 								</p>
 							)}
-							<PromptInputFooter className="-ml-1.5">
+							<PromptInputFooter
+								className={cn("-ml-1.5", docked && "short:w-auto short:p-1.5")}
+							>
 								{/* One row on a phone: Effort and Permission shrink to their icons, Send stays put (#1020). */}
 								<PromptInputTools
-									className="min-w-0 flex-1 flex-wrap gap-0.5 gap-y-1 max-sm:flex-nowrap max-sm:overflow-hidden [&>*]:shrink-0"
+									className={cn(
+										"min-w-0 flex-1 flex-wrap gap-0.5 gap-y-1 max-sm:flex-nowrap max-sm:overflow-hidden [&>*]:shrink-0",
+										docked && "short:hidden",
+									)}
 									data-testid="composer-chips"
 								>
 									{!noFiles && (
@@ -2450,7 +2464,11 @@ export function Composer({
 						)}
 					</p>
 				)}
-				{footer}
+				{footer && (
+					<div className={cn("contents", docked && "short:hidden")}>
+						{footer}
+					</div>
+				)}
 				{undeliverable && (
 					<p
 						className="px-3 text-meta text-danger"

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import path from "node:path";
 import { codeHostNamed, memberOf } from "@prismalens/config/code-hosts";
 import {
 	type AskAction,
@@ -123,25 +124,33 @@ async function pushOf(
 		[],
 	);
 	const [remote = "origin", spec, ...more] = said?.words ?? [];
-	if (!said || !branch || remote !== "origin" || more.length) return null;
+	if (!said || remote !== "origin" || more.length) return null;
 	if (spec?.startsWith("+")) return null;
-	const [from, to = from] = (spec ?? branch).split(":");
-	const local = !from || from === "HEAD" ? branch : from;
+	// A new worktree is on no branch yet, so its push names the target alone.
+	const here = branch ?? "HEAD";
+	const [from, to = from] = (spec ?? here).split(":");
+	const local = !from || from === "HEAD" ? here : from;
 	const target = (!to || to === "HEAD" ? local : to).replace(
 		/^refs\/heads\//,
 		"",
 	);
-	if (local !== branch || (spec?.includes(":") && !from)) return null;
-	const origin = await originOf(cwd);
-	return (
-		origin && {
-			kind: "push",
-			...origin,
-			head: branch,
-			...(target === branch ? {} : { base: target }),
-			...(await branchFacts(cwd, await git(cwd, "rev-parse", "HEAD"), target)),
-		}
-	);
+	if (local !== here || (spec?.includes(":") && !from)) return null;
+	if (target === "HEAD") return null;
+	const origin = (await originOf(cwd)) ?? {
+		// A folder or a server with no web address is pushed to all the same.
+		host: "other" as const,
+		repository: path.basename(
+			await git(cwd, "remote", "get-url", "origin"),
+			".git",
+		),
+	};
+	return {
+		kind: "push",
+		...origin,
+		...(branch ? { head: branch } : {}),
+		...(target === branch ? {} : { base: target }),
+		...(await branchFacts(cwd, await git(cwd, "rev-parse", "HEAD"), target)),
+	};
 }
 
 const METHODS = ["merge", "squash", "rebase"] as const;

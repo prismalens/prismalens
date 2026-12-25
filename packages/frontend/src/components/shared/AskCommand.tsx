@@ -88,8 +88,17 @@ export function AskCommand({
 	);
 }
 
-const lastOf = (path: string) =>
-	path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+/** PrismaLens names a worktree's folder after its thread, which tells a person nothing. */
+const WORKTREE = /^pl-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The folder in a word: its own name, or the worktree and the folders under it. */
+const folderName = (path: string) => {
+	const parts = path.split(/[\\/]/).filter(Boolean);
+	const at = parts.findIndex((p) => WORKTREE.test(p));
+	return at < 0
+		? (parts.at(-1) ?? path)
+		: ["Worktree", ...parts.slice(at + 1)].join("/");
+};
 
 /** The agent's own words for the call, under its mark, then the folder and branch it runs in. */
 export function AskContext({
@@ -129,7 +138,7 @@ export function AskContext({
 						<span className="inline-flex min-w-0 items-center gap-1">
 							<FolderGit2 aria-hidden />
 							<span className="sr-only">In folder</span>
-							<span className="truncate">{lastOf(cwd)}</span>
+							<span className="truncate">{folderName(cwd)}</span>
 						</span>
 					</Hint>
 					{branch && on && (

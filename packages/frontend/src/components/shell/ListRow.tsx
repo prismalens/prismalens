@@ -397,6 +397,8 @@ function ListRowView({
 								"touch";
 							if (entry && (phone || touch) && e.detail !== 0) {
 								e.preventDefault();
+								// The list this row is in closes on a pressed link, and its sheet would go with it.
+								e.stopPropagation();
 								openCard();
 								return;
 							}

@@ -92,6 +92,26 @@ describe("agentAskFacts", () => {
 		});
 	});
 
+	it("reads a push to a remote with no web address by that remote's own name", async () => {
+		git("remote", "set-url", "origin", join(root, "shop.git"));
+		expect((await facts("git push -u origin fix/cart")).action).toEqual({
+			kind: "push",
+			host: "other",
+			repository: "shop",
+			head: "fix/cart",
+		});
+	});
+
+	it("reads a push from no branch by its target, and nothing when it names none", async () => {
+		git("switch", "-q", "--detach");
+		expect((await facts("git push -u origin HEAD:fix/readme")).action).toEqual({
+			kind: "push",
+			...REPO,
+			base: "fix/readme",
+		});
+		expect(await facts("git push")).toEqual({});
+	});
+
 	it("reads the pull request a merge names from those the thread holds", async () => {
 		const pr = {
 			number: 27,
