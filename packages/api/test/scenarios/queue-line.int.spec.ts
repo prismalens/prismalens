@@ -151,7 +151,7 @@ describe("switching the preview", () => {
 		expect(await waiting(t.id)).toEqual([]);
 	});
 
-	it("off, leaves a paused thread paused with no turn until a person resumes it", async () => {
+	it("off, leaves a stopped thread stopped with no turn until a person presses Continue", async () => {
 		const t = await held();
 		const [a, b] = [word(), word()];
 		await say(t.id, `first ${a}`);
@@ -361,7 +361,7 @@ describe("agents that cut in", () => {
 });
 
 describe("what a sending agent is told when its Send now stops nothing", () => {
-	it("says the thread is paused", async () => {
+	it("says the thread is stopped", async () => {
 		const t = await held();
 		const [a, b] = [word(), word()];
 		await say(t.id, `first ${a}`);
@@ -371,7 +371,7 @@ describe("what a sending agent is told when its Send now stops nothing", () => {
 		const answer = await (await agent(t.id))(`now ${b}`, "steer");
 		await quiet();
 
-		expect(answer.note).toBe(`${answer.link} is paused: your message waits in line until the user resumes it.`);
+		expect(answer.note).toBe(`${answer.link} is stopped: your message waits in line until the user presses Continue.`);
 		expect(sent(a, b)).toEqual([]);
 	});
 
