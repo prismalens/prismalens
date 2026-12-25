@@ -246,6 +246,25 @@ describe("useInvestigationRun: sending a message", () => {
 		await act(async () => root.unmount());
 	});
 
+	it("puts `retry` in the request only for a Retry", async () => {
+		const root = createRoot(document.createElement("div"));
+		h.status = "running";
+		await act(async () => root.render(<Capture />));
+		h.send.mockReset();
+		h.send.mockResolvedValue({ state: "sent", messageId: "m1" });
+
+		await act(async () => {
+			await captured?.sendMessage("Try that again.", "queue", { retry: true });
+			await captured?.sendMessage("carry on", "queue");
+		});
+
+		expect(h.send.mock.calls.map((c) => [c[0].mode, c[0].retry])).toEqual([
+			["queue", true],
+			["queue", undefined],
+		]);
+		await act(async () => root.unmount());
+	});
+
 	it("sends the same words again under the same id after a failed send, and other words under a new one", async () => {
 		const root = createRoot(document.createElement("div"));
 		h.status = "running";
