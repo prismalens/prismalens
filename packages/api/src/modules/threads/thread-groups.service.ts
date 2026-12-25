@@ -117,6 +117,7 @@ const SHOWN_SELECT = {
 	lastVisitedAt: true,
 	lastActivityAt: true,
 	settledAt: true,
+	reopenedAt: true,
 	pinnedAt: true,
 	archivedAt: true,
 	groupId: true,
