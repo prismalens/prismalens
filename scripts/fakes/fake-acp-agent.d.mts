@@ -74,6 +74,19 @@ export interface Step {
 	stderr?: string;
 	exit?: number;
 	waitForCancel?: boolean;
+	/** With `waitForCancel`: the steps after it play on, so the cancelled turn can end `end_turn`. */
+	keepGoing?: boolean;
+	/** Publishes OpenCode's `session.status` on the `--port` server's event streams. */
+	sessionStatus?: {
+		/** Absent: the session being prompted. */
+		sessionID?: string;
+		type: "busy" | "retry";
+		attempt?: number;
+		message?: string;
+		action?: Record<string, string>;
+		/** Sent as `next`, this many ms after the event is published. */
+		retryInMs?: number;
+	};
 	/** Removes the file the named env variable points at, as a consumer acknowledging it (#1365). */
 	unlinkEnvFile?: string;
 	/** Hold until `releaseRun(key)` names a key the first prompt contains. */

@@ -17,15 +17,24 @@ export function RowCard({
 	testId,
 	onClose,
 	passive = false,
+	hold,
 	children,
 }: {
 	anchor: RefObject<HTMLElement | null>;
-	side: "right" | "bottom";
+	side: "left" | "right" | "bottom";
 	label: string;
 	testId: string;
 	onClose: () => void;
 	/** Opened by a resting pointer: it takes no pointer, so leaving the row closes it. */
 	passive?: boolean;
+	/** Keeps a card a resting pointer opened while the pointer is on it. */
+	hold?:
+		| {
+				onPointerEnter: () => void;
+				onPointerLeave: () => void;
+				onPointerDownCapture: () => void;
+		  }
+		| undefined;
 	children: ReactNode;
 }) {
 	return (
@@ -46,15 +55,23 @@ export function RowCard({
 					collisionPadding={8}
 					onOpenAutoFocus={(e) => e.preventDefault()}
 					onCloseAutoFocus={(e) => e.preventDefault()}
+					// Its own row taking focus, as when React moves that row, is not leaving the card.
+					onFocusOutside={(e) => {
+						if (anchor.current?.contains(e.target as Node)) e.preventDefault();
+					}}
 					aria-label={label}
 					data-float="pop"
 					className={cn(
 						SURFACE,
 						FAMILY_CLASS.card,
-						"p-2.5",
+						// It opens over the page's own text, which reads through the shared glass.
+						"[--glass:var(--surface-2)]",
+						// Not the room left on its side: capped by that, a card that grows never turns to the roomier one.
+						"max-h-[70dvh] p-3",
 						passive && "pointer-events-none",
 					)}
 					data-testid={testId}
+					{...hold}
 				>
 					{children}
 				</P.Content>

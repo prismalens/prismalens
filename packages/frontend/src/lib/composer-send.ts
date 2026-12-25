@@ -31,6 +31,8 @@ export interface SendReceipt {
 	result: SendResult;
 	/** On `deferred`: how the dock's decision ends. A later `sent` clears the box. */
 	settled?: Promise<Exclude<SendResult, "deferred">>;
+	/** On `sent`: the send could not carry files, so theirs stay in the box. */
+	keepsFiles?: boolean;
 }
 
 /** What actually sends: uploads and calls the route. Rejects so the box keeps the draft. */

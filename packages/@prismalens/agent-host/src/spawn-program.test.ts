@@ -152,30 +152,6 @@ describe("spawnProgram rethrows everything else unchanged", () => {
 		expect(thrown).toBe(err);
 		expect(f.nodeSpawn).not.toHaveBeenCalled();
 	});
-
-	it("rethrows the same object when the command cannot be resolved", () => {
-		const err = metaError();
-		const f = fake("win32", null, err);
-		let thrown: unknown;
-		try {
-			spawnProgram("ghost", [], OPTS, f.impl);
-		} catch (e) {
-			thrown = e;
-		}
-		expect(thrown).toBe(err);
-		expect(f.nodeSpawn).not.toHaveBeenCalled();
-	});
-});
-
-describe("spawnProgram when cross-spawn succeeds", () => {
-	it("returns its child and never resolves or starts directly", () => {
-		const f = fake("win32", "C:\\tools\\a.exe", null);
-		const child = spawnProgram("a", ["1"], OPTS, f.impl);
-		expect(child).toBe(f.crossChild);
-		expect(f.crossSpawn).toHaveBeenCalledWith("a", ["1"], OPTS);
-		expect(f.resolve).not.toHaveBeenCalled();
-		expect(f.nodeSpawn).not.toHaveBeenCalled();
-	});
 });
 
 const WINDOWS_ONLY = process.platform !== "win32";
@@ -208,6 +184,15 @@ async function runSum(exe: string): Promise<{ out: string; code: number | null }
 }
 
 describe("spawnProgram starting real programs", () => {
+	it("reports a bare command that is not on PATH as Node reports a missing program: by the child's error event, naming the command", async () => {
+		const child = spawnProgram("plghost", ["1"], { stdio: "pipe", env: { PATH: tmpdir() } });
+		const closed = new Promise((resolve) => child.once("close", resolve));
+		const failed = new Promise((resolve) => child.once("error", resolve));
+		expect(child.pid).toBeUndefined();
+		expect(await failed).toMatchObject({ code: "ENOENT", message: "spawn plghost ENOENT", syscall: "spawn plghost", path: "plghost" });
+		await closed;
+	});
+
 	it.skipIf(WINDOWS_ONLY)(
 		"starts a plain .exe in a folder named with ^ and prints its output (Windows only: cross-spawn 8's ^/% check exists only there)",
 		async () => {

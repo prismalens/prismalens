@@ -71,6 +71,8 @@ export const RunFailureSchema = /* @__PURE__ */ lazySchema(() =>
 	ProviderErrorFactsSchema.extend({
 		mode: FailureModeSchema,
 		window: LimitWindowSchema.optional(),
+		/** When the agent said it would ask the provider again; `retryAfterSeconds` counts from when it said so. */
+		retryAt: z.string().datetime().optional(),
 		/** The try that just failed, the first counted; tries the turn made itself count too. */
 		attempt: z.number().int().min(1).optional(),
 		/** The agent's own words, kept for the "agent's error" detail; the event's message is plain (#1101). */

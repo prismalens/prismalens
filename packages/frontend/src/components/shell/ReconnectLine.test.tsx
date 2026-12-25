@@ -7,16 +7,27 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReconnectLine } from "./ReconnectLine";
 
-const state = { pathname: "/new" };
+const state = {
+	pathname: "/new",
+	lost: 1_000 as number | null,
+	now: 60_000,
+	pending: [] as unknown[][],
+};
 
 vi.mock("@tanstack/react-router", () => ({
 	useLocation: (o: { select: (l: { pathname: string }) => unknown }) =>
 		o.select({ pathname: state.pathname }),
 }));
-vi.mock("@/hooks/use-now", () => ({ useNow: () => 60_000 }));
+vi.mock("@tanstack/react-query", () => ({
+	useIsFetching: ({ predicate }: { predicate: (q: unknown) => boolean }) =>
+		state.pending.filter((queryKey) =>
+			predicate({ queryKey, state: { status: "pending" } }),
+		).length,
+}));
+vi.mock("@/hooks/use-now", () => ({ useNow: () => state.now }));
 vi.mock("@/lib/api/live-refresh", () => ({
 	useStreamStatus: () => ({ connected: false, lostAt: 1_000, ever: true }),
-	lineAsOf: () => 1_000,
+	lineAsOf: () => state.lost,
 }));
 
 (
@@ -31,6 +42,12 @@ beforeEach(() => {
 	root = createRoot(container);
 });
 afterEach(() => {
+	Object.assign(state, {
+		pathname: "/new",
+		lost: 1_000,
+		now: 60_000,
+		pending: [],
+	});
 	act(() => root.unmount());
 	container.remove();
 });
@@ -54,5 +71,52 @@ describe("ReconnectLine on pages that run no stream (#1239)", () => {
 		expect(
 			container.querySelector('[data-testid="reconnect-line"]')?.tagName,
 		).toBe("DIV");
+	});
+});
+
+const line = (id: string) =>
+	container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const draw = () => act(() => root.render(<ReconnectLine />));
+
+describe("what the page says about its connection floats over it", () => {
+	it("moves nothing: no frame offset is set while the line shows, and it takes no pointer", () => {
+		draw();
+		expect(line("reconnect-line")?.classList.contains("fixed")).toBe(true);
+		expect(
+			line("reconnect-line")?.classList.contains("pointer-events-none"),
+		).toBe(true);
+		expect(
+			document.documentElement.style.getPropertyValue("--reconnect-h"),
+		).toBe("");
+	});
+
+	it("says a slow link is still loading once threads have been awaited for 3 s", () => {
+		Object.assign(state, {
+			lost: null,
+			pending: [[["threads", "feed"], { type: "infinite" }]],
+		});
+		draw();
+		state.now = 62_999;
+		draw();
+		expect(line("slow-line")).toBeNull();
+		state.now = 63_000;
+		draw();
+		expect(line("slow-line")?.textContent).toBe(
+			"Slow connection, still loading",
+		);
+		state.pending = [];
+		draw();
+		expect(line("slow-line")).toBeNull();
+	});
+
+	it("leaves a slow read of anything else unsaid", () => {
+		Object.assign(state, {
+			lost: null,
+			pending: [[["repositories", "list"], {}]],
+		});
+		draw();
+		state.now = 70_000;
+		draw();
+		expect(line("slow-line")).toBeNull();
 	});
 });

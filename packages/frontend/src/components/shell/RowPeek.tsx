@@ -1,149 +1,151 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	agentName,
-	lastPlainLine,
-	type ThreadRow,
-} from "@prismalens/contracts";
+import { agentName, type ThreadRow } from "@prismalens/contracts";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { causeOf } from "@/components/home/needs-cause";
 import { fact } from "@/components/kit/fact";
-import {
-	BranchMark,
-	StartedByMark,
-	startedByLabel,
-} from "@/components/kit/MarkBadges";
-import { markLook } from "@/components/kit/marks";
-import { statusWord } from "@/components/kit/Status";
-import { prLabel } from "@/components/shell/RowBadges";
-import { RowPlace } from "@/components/shell/RowLines";
-import { StatusMark, wordTone } from "@/components/shell/ThreadTree";
-import { GitStateMark } from "@/components/thread/git/GitStateMark";
+import { fixActionId, statusWord } from "@/components/kit/Status";
+import { PrChip } from "@/components/shell/RowBadges";
+import { RowFix } from "@/components/shell/RowFix";
+import { rowTitle, StatusMark } from "@/components/shell/ThreadStatus";
+import { PR_TONE_WORD } from "@/components/thread/panel/PullRequests";
 import type { ListNode } from "@/lib/thread-list";
-import { statusReason } from "@/lib/thread-status";
-import { cn } from "@/lib/utils";
+import {
+	isAskStatus,
+	needsYouNow,
+	shownStatus,
+	statusReason,
+} from "@/lib/thread-status";
 
-/** A thread's PRs, newest first, as the row's PR badge and its card list them (#1020). */
-export function PrList({ pr }: { pr: NonNullable<ThreadRow["pr"]> }) {
-	const stack = pr.stack ?? [
-		{ number: pr.number, tone: pr.tone, title: pr.title ?? null },
-	];
-	const rest = (pr.count ?? stack.length) - stack.length;
-	return (
-		<ul
-			aria-label={prLabel(pr)}
-			className="flex flex-col gap-1 text-meta"
-			data-testid="peek-prs"
-			{...fact("pr")}
-		>
-			{stack.map((p) => {
-				const look = markLook("changeRequest", p.tone);
-				return (
-					<li key={p.number} className="flex min-w-0 items-center gap-1.5">
-						<look.icon
-							aria-label={look.word ?? p.tone}
-							className={cn("size-3 shrink-0", look.className)}
-						/>
-						<span className="text-text-1 tabular-nums">#{p.number}</span>
-						<span className="min-w-0 truncate text-text-2">
-							{p.title ?? ""}
-						</span>
-					</li>
-				);
-			})}
-			{rest > 0 && <li className="text-text-3">{rest} more</li>}
-		</ul>
-	);
+type Pr = NonNullable<ThreadRow["pr"]>;
+
+/** What a PR wants said about it; null when its mark says it all. */
+function prNews(pr: Pick<Pr, "tone" | "checks">): string | null {
+	const failed = pr.checks?.failed ?? 0;
+	if (pr.tone === "failing")
+		return failed
+			? `${failed} ${failed === 1 ? "check" : "checks"} failing`
+			: "Failing";
+	if (pr.tone === "attention") return "Needs attention";
+	if (pr.tone === "draft") return PR_TONE_WORD.draft;
+	return pr.checks?.pending ? "Checks running" : null;
 }
 
-/**
- * The card a rest on the row opens, and Space: what holds the thread, where it runs, and
- * every badge in words. Resting on the PR badge shows only the PR list.
- */
+/** Last words that only name the PR its own line already shows. */
+const namesOnlyPr = (t: ThreadRow) =>
+	!!t.pr &&
+	new RegExp(
+		`^(opened|created) (a )?(pr|pull request) #${t.pr.number}\\.?$`,
+		"i",
+	).test(t.latestText?.trim() ?? "");
+
+const isOpen = (p: { tone: Pr["tone"] }) =>
+	p.tone !== "merged" && p.tone !== "closed";
+
+/** The card a row opens: only what the row leaves out, and the fix for what stopped it. */
 export function Peek({
 	node,
 	now,
-	title,
-	more,
-	only,
+	titled,
 }: {
 	node: ListNode;
 	now: number;
-	title: string;
-	/** An ask row's wait and why it asked. */
-	more?: string | null;
-	only?: "prs";
+	/** The row cuts its title off, so the card says it in full. */
+	titled: boolean;
 }) {
 	const t = node.thread;
-	if (only === "prs" && t.pr) return <PrList pr={t.pr} />;
-	const reason = statusReason(t, node.info, now);
-	const commits = t.commits ?? 0;
+	const shows = shownStatus(t, node.info.status);
+	const listed = t.pr?.stack ?? (t.pr ? [t.pr] : []);
+	const open = listed.filter(isOpen);
+	const ended = (tone: Pr["tone"]) =>
+		listed.filter((p) => p.tone === tone).length;
+	const merged = ended("merged");
+	const closed = ended("closed");
+	const more = (t.pr?.count ?? 0) - listed.length;
+	const why = statusReason(t, node.info, now);
+	const last = t.latestText?.trim();
+	// An ask is answered in its own card. A stop with no fix of its own offers its failing PR's.
+	const fix =
+		needsYouNow(t, node.info) && !isAskStatus(node.info.status)
+			? (fixActionId(node.info.status, causeOf(node)) ??
+				(t.pr?.tone === "failing" ? "needs.fixChecks" : null))
+			: null;
+	const facts = [
+		t.model ?? (t.harness && agentName(t.harness)),
+		t.branch,
+		merged > 0 && `${merged} merged`,
+		closed > 0 && `${closed} closed`,
+		more > 0 && `${more} more ${more === 1 ? "PR" : "PRs"}`,
+	].filter(Boolean);
 	return (
-		<div className="flex flex-col gap-1.5 text-body">
-			<p className="truncate font-medium text-text-1">{title}</p>
-			<p className="flex items-center gap-1.5 text-meta" {...fact("status")}>
-				<StatusMark status={node.info.status} />
-				<span className={cn("font-medium", wordTone(node.info.status))}>
-					{statusWord(node.info.status)}
-				</span>
-			</p>
-			{reason && (
-				<p className="line-clamp-2 text-meta text-text-3" {...fact("cause")}>
-					{reason}
-				</p>
-			)}
-			{more && (
-				<p className="text-meta text-text-3" data-testid="peek-ask-more">
-					{more}
-				</p>
-			)}
-			{t.projectName && <RowPlace t={t} />}
-			{t.harness && (
-				<p
-					className="flex items-center gap-1.5 has-[[data-clear-space]]:gap-2 text-meta text-text-2"
-					data-testid="peek-agent"
-					{...fact("agent")}
-				>
-					<AgentMark id={t.harness} className="size-3.5" />
-					<span className="min-w-0 truncate">
-						{agentName(t.harness)}
-						{t.model ? ` · ${t.model}` : ""}
-					</span>
-				</p>
-			)}
-			{(t.git || t.branch) && (
-				<p
-					className="flex min-w-0 items-center gap-1.5 text-meta"
-					data-testid="peek-branch"
-				>
-					{t.git && <GitStateMark git={t.git} />}
-					{t.branch && <BranchMark branch={t.branch} />}
-				</p>
-			)}
-			{commits > 0 && (
-				<p
-					className="text-meta text-text-2 tabular-nums"
-					data-testid="peek-counts"
-				>
-					{`${commits} ${commits === 1 ? "commit" : "commits"}`}
-				</p>
-			)}
-			{t.startedBy && (
-				<p className="flex items-center gap-1.5 text-meta text-text-2">
-					<StartedByMark by={t.startedBy} />
-					<span className="min-w-0 truncate">
-						{startedByLabel(t.startedBy)}
-					</span>
+		<div className="flex flex-col gap-2 text-body">
+			{titled && (
+				<p dir="auto" className="font-medium text-text-1">
+					{rowTitle(node)}
 				</p>
 			)}
 			<p
-				dir="auto"
-				className="line-clamp-4 text-meta text-text-2"
-				data-testid="peek-latest"
+				className="flex items-center gap-1.5 text-meta text-text-2"
+				data-testid="peek-status"
+				{...fact("status")}
 			>
-				{lastPlainLine(t.latestText) ?? "No reply yet"}
+				<StatusMark status={shows} />
+				<span className="flex-1">{statusWord(shows)}</span>
+				{fix && <RowFix node={node} id={fix} />}
 			</p>
-			{t.pr && <PrList pr={t.pr} />}
+			{why && (
+				<p
+					dir="auto"
+					className="line-clamp-4 text-body text-text-1"
+					data-testid="peek-why"
+					{...fact("cause")}
+				>
+					{why}
+				</p>
+			)}
+			{last && last !== why && !namesOnlyPr(t) && (
+				<p
+					dir="auto"
+					className="line-clamp-3 text-meta text-text-2"
+					data-testid="peek-latest"
+				>
+					{last}
+				</p>
+			)}
+			{open.map((p) => {
+				const own = p.number === t.pr?.number ? t.pr : p;
+				return (
+					<p
+						key={p.number}
+						className="flex min-w-0 items-center gap-1.5 text-meta"
+						data-testid="peek-pr"
+						{...fact("pr")}
+					>
+						<PrChip pr={{ ...own, count: 1 }} />
+						<span className="min-w-0 truncate text-text-2">
+							{prNews(own) ?? (p.title === t.title ? null : p.title)}
+						</span>
+					</p>
+				);
+			})}
+			{facts.length > 0 && (
+				<p
+					className="flex min-w-0 items-center gap-1.5 text-meta text-text-3"
+					data-testid="peek-agent"
+					{...fact("agent")}
+				>
+					{t.harness && (
+						<AgentMark
+							id={t.harness}
+							className="size-3.5 shrink-0 self-start"
+						/>
+					)}
+					<span className="min-w-0 [overflow-wrap:anywhere]">
+						{facts.join(" · ")}
+					</span>
+				</p>
+			)}
 		</div>
 	);
 }

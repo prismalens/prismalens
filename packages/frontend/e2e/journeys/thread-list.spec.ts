@@ -104,6 +104,7 @@ async function serveFeed(
 					nextCursor: nextCursor(params),
 					counts: {
 						needs: count("needs"),
+						working: count("working"),
 						active: count("active"),
 						settled: count("settled"),
 					},
@@ -113,9 +114,38 @@ async function serveFeed(
 	);
 }
 
-/** A sidebar row's title: the row's link also carries its state words for screen readers. */
-const rowTitle = (page: Page) =>
-	page.getByTestId("thread-row").getByTestId("row-title");
+/** A sidebar row's link says its title and nothing else. */
+const rowTitle = (page: Page) => page.getByTestId("thread-row");
+
+const ASKS = {
+	asks: [
+		{
+			ask: {
+				askId: "f7777777-7777-4777-8777-777777777777",
+				threadId: RUN_ID,
+				kind: "permission",
+				requiresHost: false,
+				source: { kind: "agent" },
+				title: "Restart the cache",
+				openedAt: new Date().toISOString(),
+				permission: { toolKind: "execute", options: [] },
+			},
+			ended: false,
+			accessLevel: null,
+		},
+	],
+};
+/** The one open ask, an approval on the row's thread. */
+const serveAsk = (page: Page) =>
+	page.route(
+		(url) => url.pathname === "/api/threads/asks",
+		(route) =>
+			route.fulfill({
+				status: 200,
+				contentType: "application/json",
+				body: JSON.stringify(ASKS),
+			}),
+	);
 
 /** The list renders only once the app has hydrated and read the feed, so keys and clicks land. */
 const hydrated = (page: Page) =>
@@ -129,27 +159,56 @@ test.describe("#1020 — thread list and Home", () => {
 	}) => {
 		const started = await captureStart(page);
 		const projectId = await addProject(page);
+		// New thread asks where first (#1101): the projects, then No project and Add project.
 		await page.getByTestId("nav-new").click();
-		await expect(page).toHaveURL(/\/new/);
+		const picker = page.getByRole("dialog", { name: "New thread in" });
+		await expect(picker.getByPlaceholder("New thread in…")).toBeFocused();
+		await expect(picker.getByRole("option").last()).toHaveText("Add project");
+		await expect(
+			picker.getByRole("option", { name: "No project" }),
+		).toBeVisible();
+		await page.keyboard.type("no such project");
+		await expect(picker.getByText("No match", { exact: true })).toBeVisible();
+		await page.keyboard.press("Control+a");
+		await page.keyboard.press("Backspace");
+		await page.getByTestId(`new-in-${projectId}`).click();
 		await expect(page.getByTestId("home")).toBeVisible({ timeout: 15_000 });
-		await page.getByTestId("composer-subject").click();
-		// The question names the project; it is a searchable picker (#1101): No project, the projects, then Add project.
-		const picker = page.getByRole("dialog", { name: "Project" });
-		await expect(
-			picker.getByRole("option", { name: /^No project/ }),
-		).toBeVisible();
-		await expect(
-			picker.getByRole("option", { name: "Add project" }),
-		).toBeVisible();
-		await page.getByTestId(`subject-project-${projectId}`).click();
 		await expect(page).toHaveURL(new RegExp(`project=${projectId}`));
 		await page.getByTestId("composer-input").fill("Tidy the retry helper");
+		// Send waits for the project's branch and worktrees, which a repository with many reads slowly.
+		await expect(page.getByTestId("composer-send")).toBeEnabled();
 		await page.getByTestId("composer-input").press("Enter");
 		await expect(page).toHaveURL(new RegExp(`/threads/${THREAD_ID}`));
 		expect(started[0]).toMatchObject({
 			subject: { kind: "project", repositoryId: projectId },
 			text: "Tidy the retry helper",
 		});
+	});
+
+	test("a2. The narrow sidebar and the phone's strip ask the same, and the open thread's project comes first", async ({
+		page,
+	}) => {
+		const projectId = await addProject(page);
+		await serveFeed(page, () => [
+			threadRow({ repositoryId: projectId, projectName: "acme/shop" }),
+		]);
+		for (const [width, button] of [
+			[1000, "nav-new"],
+			[390, "strip-new"],
+		] as const) {
+			await page.setViewportSize({ width, height: 844 });
+			await page.goto(`/threads/${RUN_ID}`);
+			await expect(page.getByTestId(button)).toHaveAttribute(
+				"aria-haspopup",
+				"dialog",
+				{ timeout: 15_000 },
+			);
+			await page.getByTestId(button).click();
+			const first = page.getByTestId("new-in").getByRole("option").first();
+			await expect(first).toHaveAttribute("data-testid", `new-in-${projectId}`);
+			await page.keyboard.press("Enter");
+			await expect(page).toHaveURL(new RegExp(`/new\\?project=${projectId}`));
+		}
 	});
 
 	test("b. /threads/new leads to Home's box, keeping its subject", async ({
@@ -227,7 +286,8 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(row).toHaveAttribute("data-id", RUN_ID);
 		await recents.getByTestId("thread-row-wrap").hover();
 		await recents.getByTestId("thread-settle").click();
-		await expect(row).toHaveCount(0);
+		// The list holds still under the pointer, so the row stays in place and wears Settled's mark.
+		await expect(row).toHaveAttribute("data-state", "settled");
 		await expect(page.getByTestId("settle-undo-line")).toContainText(
 			"Settled Why does checkout cache miss",
 		);
@@ -235,9 +295,9 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page.getByTestId("settle-undo")).toBeDisabled();
 		// The restore needs the states Settle answers with, so nothing more is sent yet.
 		expect(settles).toEqual([{ settled: true }]);
-		await expect(row).toHaveCount(0);
+		await expect(row).toHaveAttribute("data-state", "settled");
 		answer();
-		await expect(row).toBeVisible();
+		await expect(row).toHaveAttribute("data-state", "done");
 		await expect(page.getByTestId("settle-undo-line")).toHaveCount(0);
 		// Undo sends back what Settle answered, so each thread returns exactly (#1020).
 		expect(settles).toEqual([
@@ -247,16 +307,26 @@ test.describe("#1020 — thread list and Home", () => {
 	});
 
 	// The row's Stop went with #1101's row actions; a working thread stops from its own page.
-	test("c2. a live thread offers no Settle on its row", async ({ page }) => {
+	test("c2. a live thread's Settle stands dim, says to stop the run first and sends nothing", async ({
+		page,
+	}) => {
+		const settles: string[] = [];
+		page.on("request", (r) => {
+			if (r.method() !== "GET" && /\/settle$/.test(new URL(r.url()).pathname))
+				settles.push(r.url());
+		});
 		await serveFeed(page, () => [
 			threadRow({
 				status: "running",
 				completedAt: null,
 				startedAt: new Date().toISOString(),
 				unseen: false,
+				section: "working",
 			}),
 		]);
 		await page.goto("/new");
+		// The message box takes focus as it loads, which closes any tip already open.
+		await expect(page.getByTestId("composer-input")).toBeFocused();
 		const wrap = page
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row-wrap");
@@ -266,18 +336,34 @@ test.describe("#1020 — thread list and Home", () => {
 		);
 		await wrap.hover();
 		await expect(wrap.getByTestId("thread-menu")).toBeEnabled();
-		await expect(wrap.getByTestId("thread-settle")).toHaveCount(0);
+		const settle = wrap.getByTestId("thread-settle");
+		await expect(settle).toHaveAttribute("aria-disabled", "true");
+		await settle.hover();
+		await expect(page.getByRole("tooltip")).toHaveText("Stop the run first");
+		await settle.click({ force: true });
+		await expect(page.getByTestId("settle-undo-line")).toHaveCount(0);
+		await expect(wrap.getByTestId("thread-row")).toHaveAttribute(
+			"data-state",
+			"working",
+		);
+		expect(settles).toEqual([]);
 	});
 
-	test("d. Search finds a thread and places by name", async ({ page }) => {
+	test("d. the list's search hands its words on to Search, which finds a thread and places by name", async ({
+		page,
+	}) => {
 		await serveFeed(page, (params) =>
 			params.get("search") === "cache" ? [threadRow()] : [],
 		);
 		await page.goto("/new");
 		await hydrated(page);
-		await page.getByTestId("nav-search").click();
+		await page.getByTestId("list-search").fill("cache");
+		await expect(page.getByTestId("list-search-none")).toHaveText(
+			"No thread matches",
+		);
+		await page.getByTestId("list-search-all").click();
 		await expect(page.getByTestId("thread-search")).toBeVisible();
-		await page.getByTestId("thread-search-input").fill("cache");
+		await expect(page.getByTestId("thread-search-input")).toHaveValue("cache");
 		await expect(page.getByTestId("thread-search-result")).toHaveText(
 			/Why does checkout cache miss/,
 		);
@@ -366,7 +452,12 @@ test.describe("#1020 — thread list and Home", () => {
 							threads: [r],
 						})),
 						nextCursor: null,
-						counts: { needs: 0, active: list.length, settled: 0 },
+						counts: {
+							needs: 0,
+							working: 0,
+							active: list.length,
+							settled: 0,
+						},
 					}),
 				});
 			},
@@ -467,7 +558,7 @@ test.describe("#1020 — thread list and Home", () => {
 			await expect(menu).toBeEnabled();
 			await row.hover();
 			await menu.click();
-			await page.getByRole("menuitem", { name: "Rename" }).click();
+			await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
 		};
 		await rename();
 		const input = page.getByTestId("thread-rename-input");
@@ -524,7 +615,7 @@ test.describe("#1020 — thread list and Home", () => {
 	test.describe("on a phone", () => {
 		test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-		test("g. the menu opens Search, which reaches Automation by touch", async ({
+		test("g. the menu's search opens Search, which reaches Automation by touch", async ({
 			page,
 		}) => {
 			await page.goto("/new");
@@ -537,7 +628,7 @@ test.describe("#1020 — thread list and Home", () => {
 			await strip.getByTestId("strip-menu").tap();
 			await expect(menu).toBeVisible();
 			// The menu holds the thread list itself, so it has no Threads door (#1101 sheet §1).
-			for (const id of ["menu-search", "menu-settings"])
+			for (const id of ["list-search", "menu-settings"])
 				await expect(menu.getByTestId(id)).toBeVisible();
 			// Home is the strip's New and the mark; Projects and Triggers are Settings pages.
 			for (const id of [
@@ -548,7 +639,8 @@ test.describe("#1020 — thread list and Home", () => {
 			])
 				await expect(menu.getByTestId(id)).toHaveCount(0);
 			await expect(menu.getByTestId("thread-list")).toBeVisible();
-			await menu.getByTestId("menu-search").tap();
+			await menu.getByTestId("list-search").fill("t");
+			await menu.getByTestId("list-search-all").tap();
 			await expect(menu).toHaveCount(0);
 			await expect(page.getByTestId("thread-search")).toBeVisible();
 			// A phone has no bottom panel, so Terminal is not offered.
@@ -572,7 +664,7 @@ test.describe("#1020 — thread list and Home", () => {
 			await expect(page.getByTestId("automation-page")).toBeVisible();
 		});
 
-		// The Threads page is gone (#1101 sheet §1): the count opens the menu, where Needs you heads the list.
+		// The Threads page is gone (#1101 sheet §1): the count opens the list of what waits.
 		test("g2. the strip shows what waits on you and lists it by urgency", async ({
 			page,
 		}) => {
@@ -584,18 +676,144 @@ test.describe("#1020 — thread list and Home", () => {
 					section: "needs",
 				}),
 			]);
+			await serveAsk(page);
 			await page.goto("/new");
 			const waiting = page.getByTestId("strip-waiting");
-			// The count is the most urgent status's mark and a number; its words are the label (#1247 D25).
+			// The count is the most pressing kind's mark and a number; its words are the label.
 			await expect(waiting).toHaveText("1");
-			await expect(waiting).toHaveAttribute("aria-label", "1 waiting for you");
-			await expect(waiting).toHaveAttribute("data-urgent", "approval");
+			await expect(waiting).toHaveAttribute("aria-label", "1 to answer");
+			await expect(waiting).toHaveAttribute("data-asks", "true");
 			await waiting.tap();
 			const needs = page.getByTestId("needs-popover");
-			await expect(needs.getByTestId("needs-row")).toHaveAttribute(
+			await expect(needs.getByTestId("thread-row")).toHaveAttribute(
 				"data-id",
 				RUN_ID,
 			);
+			// Its mark opens the answer as a sheet at the foot of the screen, not inside the list.
+			await needs.getByTestId("row-why").tap();
+			const sheet = page.getByTestId("row-ask-card");
+			await expect(sheet.getByTestId("row-ask-approve")).toBeVisible();
+			// The row's menu code arriving draws the row, and this sheet with it, once more.
+			await expect
+				.poll(async () => {
+					const box = await sheet.boundingBox();
+					return box && Math.round(box.y + box.height);
+				})
+				.toBe(844 - 8);
+			await sheet.getByRole("button", { name: "Close" }).tap();
+			await expect(sheet).toHaveCount(0);
+			await needs.getByTestId("thread-row").tap();
+			await expect(page).toHaveURL(new RegExp(`/threads/${RUN_ID}$`));
+			await expect(needs).toHaveCount(0);
+		});
+
+		test("g5. the card of a row low on the screen shows whole, above the row", async ({
+			page,
+		}) => {
+			await serveFeed(page, () =>
+				Array.from({ length: 9 }, (_, i) =>
+					threadRow({
+						id: `f7777777-7777-4777-8777-77777777770${i}`,
+						title: `Thread ${i}`,
+						status: "failed",
+						section: "needs",
+						state: { status: "failed" },
+						latestText: "The checks failed again after the last push. ".repeat(
+							6,
+						),
+					}),
+				),
+			);
+			// Short enough that the row has less room under it than the card needs.
+			await page.setViewportSize({ width: 390, height: 640 });
+			await page.goto("/new");
+			await expect(page.getByTestId("composer-input")).toBeVisible();
+			await page.getByTestId("strip-menu").tap();
+			const row = page
+				.getByTestId("phone-menu")
+				.getByTestId("thread-row-wrap")
+				.filter({ hasText: "Thread 5" });
+			await row.getByTestId("row-why").tap();
+			const card = page.getByTestId("row-rest-card");
+			await expect(card).toHaveAttribute("data-side", "top");
+			expect(
+				await card.evaluate((el) => el.scrollHeight - el.clientHeight),
+			).toBe(0);
+		});
+
+		test("g6. offline is said once, in the header, and nothing covers the page", async ({
+			page,
+			context,
+		}) => {
+			await page.goto("/new");
+			await expect(page.getByTestId("composer-input")).toBeVisible();
+			await context.setOffline(true);
+			const word = page.getByTestId("phone-connection");
+			await expect(word).toHaveText("This device is offline");
+			const line = page.getByTestId("reconnect-line");
+			await expect(line).toHaveText(/^Connection lost, retrying\./);
+			expect((await line.boundingBox())?.width).toBe(1);
+			await word.tap();
+			await expect(page.getByTestId("phone-connection-why")).toHaveText(
+				"Reconnects when it's back online.",
+			);
+			await context.setOffline(false);
+		});
+
+		test("g4. the menu's count of what needs a look opens that thread and closes the menu", async ({
+			page,
+		}) => {
+			await serveFeed(page, () => [
+				threadRow({
+					status: "failed",
+					section: "needs",
+					state: { status: "failed" },
+					unseen: true,
+				}),
+			]);
+			await page.goto("/new");
+			await expect(page.getByTestId("composer-input")).toBeVisible();
+			await page.getByTestId("strip-menu").tap();
+			const menu = page.getByTestId("phone-menu");
+			const look = menu.getByTestId("needs-bar-look");
+			await expect(look).toHaveAttribute("aria-label", "1 needs a look");
+			await look.tap();
+			await expect(page).toHaveURL(new RegExp(`/threads/${RUN_ID}$`));
+			await expect(menu).toHaveCount(0);
+		});
+
+		test("g3. holding a row opens its menu, and lifting the finger leaves it open on the same page", async ({
+			page,
+		}) => {
+			await serveFeed(page, () => [threadRow({ unseen: false })]);
+			await page.goto("/new");
+			await expect(page.getByTestId("composer-input")).toBeVisible();
+			await page.getByTestId("strip-menu").tap();
+			const row = page
+				.getByTestId("phone-menu")
+				.locator('[data-testid="thread-row-wrap"][data-surface="thread.row"]');
+			await expect(row).toBeVisible();
+			const box = await row.boundingBox();
+			if (!box) throw new Error("the row has no box");
+			// `tap` cannot hold, so the finger goes down and up by itself.
+			const cdp = await page.context().newCDPSession(page);
+			await cdp.send("Input.dispatchTouchEvent", {
+				type: "touchStart",
+				touchPoints: [{ x: box.x + box.width / 2, y: box.y + 14 }],
+			});
+			const rename = page.getByRole("menuitem", {
+				name: "Rename",
+				exact: true,
+			});
+			await expect(rename).toBeVisible();
+			await cdp.send("Input.dispatchTouchEvent", {
+				type: "touchEnd",
+				touchPoints: [],
+			});
+			// The click a lift makes comes within a frame or two of it.
+			await page.waitForTimeout(300);
+			await expect(rename).toBeVisible();
+			await expect(page).toHaveURL(/\/new$/);
 		});
 	});
 });

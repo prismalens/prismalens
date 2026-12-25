@@ -499,6 +499,68 @@ describe("fastModelOf (#1180)", () => {
 	});
 });
 
+describe("probeHarness's list of signed-in providers", () => {
+	/** OpenCode's row, with a CLI that answers its logins and records how each command was asked. */
+	const listed = async (version: string) => {
+		const dir = mkdtempSync(join(tmpdir(), "auth-list-"));
+		const calls = join(dir, "calls.txt");
+		const cli = join(dir, "cli.cjs");
+		writeFileSync(calls, "");
+		writeFileSync(
+			cli,
+			`const args = process.argv.slice(1).map((a) => require("node:path").basename(a));
+if (args[0] === "auth") {
+	require("node:fs").appendFileSync(${JSON.stringify(calls)}, args.join(" ") + "\\n");
+	console.log("Google        Google                      stored");
+	process.exit(0);
+}
+`,
+		);
+		try {
+			const result = await probeHarness("opencode", {
+				descriptor: {
+					...descriptor("ok"),
+					acpEnv: () => ({
+						FAKE_ACP_MODE: "ok",
+						FAKE_VERSION: version,
+						NODE_OPTIONS: `--require ${JSON.stringify(cli.replaceAll("\\", "/"))}`,
+					}),
+					providerAuth: HARNESS_REGISTRY.opencode.providerAuth,
+				},
+				sandbox: async () => ({}),
+			});
+			expect(result.outcome).toBe("answers-acp");
+			return {
+				providers: result.providers,
+				calls: readFileSync(calls, "utf8").split("\n").filter(Boolean),
+			};
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	};
+
+	it.each(["2.0.0", "2.6.6"])(
+		"asks OpenCode %s on a server of its own, never the person's shared service",
+		async (version) => {
+			expect(await listed(version)).toEqual({
+				providers: ["Google"],
+				calls: ["auth list --standalone"],
+			});
+		},
+	);
+
+	it("asks OpenCode 1.19.6, which has no such flag, as before", async () => {
+		expect(await listed("1.19.6")).toEqual({
+			providers: ["Google"],
+			calls: ["auth list"],
+		});
+	});
+
+	it("asks nothing when OpenCode's version can't be read", async () => {
+		expect(await listed("unknown")).toEqual({ providers: null, calls: [] });
+	});
+});
+
 describe("probeHarness isolation (#1180 R1)", () => {
 	const recorded = (dir: string) =>
 		JSON.parse(readFileSync(join(dir, "record.json"), "utf8")) as {

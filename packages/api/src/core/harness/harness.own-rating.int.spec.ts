@@ -9,6 +9,7 @@ import { resolveMigrationsDir, runMigrations } from "@prismalens/database/migrat
 import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import type { AgentCompat } from "@prismalens/config/agent-compat";
 import type { AgentInstallService } from "./agent-install.service.js";
 import { AgentSetupService } from "./agent-setup.service.js";
 import { HarnessModelsService } from "./harness-models.service.js";
@@ -18,13 +19,13 @@ import { HarnessService } from "./harness.service.js";
 vi.setConfig({ testTimeout: 5_000 });
 
 const note = "cancel never returns";
-const refusal = `OpenCode 2.5.1 doesn't work with PrismaLens: ${note}.`;
+const refusal = `OpenCode 1.20.1 doesn't work with PrismaLens: ${note}.`;
 const prisma = new PrismaService();
 const install = {
 	launchCopies: vi.fn(async () => ({})),
-	compatibility: vi.fn(async () => ({
+	compatibility: vi.fn(async (): Promise<AgentCompat> => ({
 		schema: 1,
-		components: { opencode: { ranges: [{ range: ">=2.5.0 <2.6.0", rating: "broken", note, by: "nightly" }], withdrawn: [] } },
+		components: { opencode: { ranges: [{ range: ">=1.20.0 <1.21.0", rating: "broken", note, by: "nightly" }], withdrawn: [] } },
 	})),
 };
 const service = new HarnessService(
@@ -46,7 +47,7 @@ afterAll(async () => {
 	await prisma.$disconnect();
 });
 
-it("refuses OpenCode replaced by broken 2.5.1 after checking 1.19.4, but still lists sources and keeps the shared set on an accepted run", async () => {
+it("refuses OpenCode replaced by broken 1.20.1 after checking 1.19.4, but still lists sources and keeps the shared set on an accepted run", async () => {
 	const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 	try {
 		const home = (await service.createInstance("opencode", "Own rating")).home;
@@ -72,7 +73,7 @@ it("refuses OpenCode replaced by broken 2.5.1 after checking 1.19.4, but still l
 			command: shim,
 		});
 
-		installFakeAgent(bin, { binaries: ["opencode"], version: "2.5.1" });
+		installFakeAgent(bin, { binaries: ["opencode"], version: "1.20.1" });
 
 		const refused = service.runtimeFor("opencode");
 		await expect(refused).rejects.toBeInstanceOf(HarnessSettingsError);
@@ -88,6 +89,32 @@ it("refuses OpenCode replaced by broken 2.5.1 after checking 1.19.4, but still l
 		expect(await setup.forRun("opencode", home)).toMatchObject({ instructions, revision: set.revision });
 	} finally {
 		vi.unstubAllEnvs();
+		warn.mockRestore();
+	}
+}, 30_000);
+
+it("refuses OpenCode replaced in place by 2.6.6 after checking 1.19.6, with an empty manifest and even on a person's override", async () => {
+	const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+	const rated = install.compatibility.getMockImplementation();
+	install.compatibility.mockImplementation(async () => ({ schema: 1, components: {} }));
+	try {
+		const bin = join((await service.createInstance("opencode", "In place")).home, "own-bin");
+		mkdirSync(bin, { recursive: true });
+		installFakeAgent(bin, { binaries: ["opencode"], version: "1.19.6" });
+		const shim = join(bin, process.platform === "win32" ? "opencode.cmd" : "opencode");
+		await service.updateSettings({ agentSource: { opencode: "own" }, binaryPaths: { opencode: shim } });
+		expect(await service.check("opencode")).toMatchObject({ outcome: "answers-acp", version: "1.19.6" });
+		expect((await service.runtimeFor("opencode")).launch).toMatchObject({ source: "own", command: shim });
+
+		installFakeAgent(bin, { binaries: ["opencode"], version: "2.6.6" });
+
+		const fixed = new HarnessSettingsError(
+			"OpenCode 2.6.6 doesn't work with PrismaLens: it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode.",
+		);
+		await expect(service.runtimeFor("opencode")).rejects.toStrictEqual(fixed);
+		await expect(service.runtimeFor("opencode", undefined, { acceptRating: true })).rejects.toStrictEqual(fixed);
+	} finally {
+		if (rated) install.compatibility.mockImplementation(rated);
 		warn.mockRestore();
 	}
 }, 30_000);

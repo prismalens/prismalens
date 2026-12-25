@@ -71,7 +71,10 @@ function hides(node) {
 	);
 }
 
-/** Each command a spawn call names as a string literal, such as `spawnSync("ps", …)`. */
+/**
+ * Each command named as a string literal, in a spawn call, such as `spawnSync("sh", …)`, or in the
+ * lookup of its full path: `programOnPath("ps")`, `windowsProgram("System32", "taskkill.exe")`.
+ */
 const literals = new Set();
 
 function check(file) {
@@ -116,6 +119,11 @@ function check(file) {
 					(CALLS.has(e.name.text) || e.name.text === "sync"));
 			const first = n.arguments[0];
 			if (hit && first && ts.isStringLiteral(first)) literals.add(first.text);
+			const last = n.arguments.at(-1);
+			if (e.getText() === "programOnPath" && first && ts.isStringLiteral(first))
+				literals.add(first.text);
+			if (e.getText() === "windowsProgram" && last && ts.isStringLiteral(last))
+				literals.add(last.text.replace(/^taskkill\.exe$/, "taskkill"));
 			if (hit && !n.arguments.some(hides)) {
 				const { line } = src.getLineAndCharacterOfPosition(n.getStart());
 				bad.push(

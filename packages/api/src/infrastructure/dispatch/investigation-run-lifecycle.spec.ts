@@ -516,9 +516,12 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			loadFails?: boolean;
 			/** The agent heard the message, then the run threw before any terminal write. */
 			throwsAfterDelivery?: boolean;
+			/** PrismaLens closes before the agent has started. */
+			quitsFirst?: boolean;
 			ports?: Partial<RunPorts>;
 		} = {},
 	) {
+		const controller = new AbortController();
 		const ports = makePorts({
 			findInvestigation: vi.fn(async () => ({
 				id: "inv-1",
@@ -533,7 +536,8 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 		});
 		mocks.conductRun.mockImplementation(
 			async (_o, run: { store: { create(): Promise<void>; append(e: unknown): Promise<void>; finish(r: unknown): Promise<void>; fail(e: string): Promise<void> } }) => {
-				if (opts.neverRan) throw new Error("the agent would not start");
+				if (opts.quitsFirst) controller.abort(SHUTDOWN_REASON);
+				if (opts.neverRan || opts.quitsFirst) throw new Error("the agent would not start");
 				// conductRun's order: create() before the session opens (conductor.ts).
 				await run.store.create();
 				if (opts.loadFails) {
@@ -557,7 +561,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			threadId: "inv-1",
 			resume: { text: "why?", mode: "queue" as const, restore },
 		};
-		const result = await runInvestigationJob(makeJob("inv-1"), data, makeIo(new AbortController().signal), ports);
+		const result = await runInvestigationJob(makeJob("inv-1"), data, makeIo(controller.signal), ports);
 		return { ports, result };
 	}
 	const kept = (r: (typeof R)[keyof typeof R]) => ({
@@ -583,6 +587,10 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 		const { ports, result } = await followUp("chat", R.cancelled, "error", { throwsAfterDelivery: true });
 
 		expect(result).toMatchObject({ success: false, error: "the stream broke" });
+		// Its message is already in the conversation as delivered, so only the error is added.
+		const said = vi.mocked(ports.appendEvents).mock.calls.flatMap(([, events]) => events as CanonicalEvent[]);
+		expect(said.filter((e) => e.kind === "operator_message" && !e.delivered)).toEqual([]);
+		expect(said.at(-1)).toMatchObject({ kind: "error", message: "the stream broke" });
 		expect(vi.mocked(ports.settleFollowUp).mock.calls).toEqual([
 			["inv-1", { status: "failed", completedAt: NOW, error: "the stream broke", lastTurnOutcome: "error" }, { stopped: false }],
 		]);
@@ -615,6 +623,15 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 		const [, said] = vi.mocked(ports.appendEvents).mock.calls.at(-1) as [string, CanonicalEvent[]];
 		expect(said.map((e) => e.kind)).toEqual(["operator_message", "error"]);
 		expect(ports.updateStatus).not.toHaveBeenCalled();
+	});
+
+	it("a follow-up PrismaLens closes on before its agent ran says nothing: the next start resumes it or says why not", async () => {
+		const { ports, result } = await followUp("chat", R.completed, "error", { quitsFirst: true });
+
+		expect(result.errorType).toBe("interrupted");
+		const said = vi.mocked(ports.appendEvents).mock.calls.flatMap(([, events]) => events as CanonicalEvent[]);
+		expect(said.filter((e) => e.kind === "operator_message" || e.kind === "error")).toEqual([]);
+		expect(ports.settleFollowUp).not.toHaveBeenCalled();
 	});
 
 	it("a settlement that throws once is retried, and the job outcome is the answer's (#804 OBJ-024)", async () => {

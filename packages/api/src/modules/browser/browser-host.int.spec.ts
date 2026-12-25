@@ -9,10 +9,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import type { BrowserStreamEvent } from "@prismalens/contracts";
-import type { CDPSession } from "playwright-core";
+import { Logger } from "@prismalens/logger";
+import type { CDPSession, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it, type TestContext, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import * as browserEngine from "./browser-engine.js";
+import { jpegSize } from "./browser-frame.js";
 import { BrowserHostService } from "./browser-host.service.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -70,7 +72,7 @@ afterAll(async () => {
 
 describe("BrowserHostService.watch", () => {
 	/** A service whose tabs cast nothing, with `screenshot` standing in for each page's own. */
-	function stillHost(ctx: TestContext, screenshot: (real: () => Promise<Buffer>) => Promise<Buffer>) {
+	function stillHost(ctx: TestContext, screenshot: (real: () => Promise<Buffer>, page: Page) => Promise<Buffer>) {
 		const launch = browserEngine.launchEngine;
 		const launchSpy = vi.spyOn(browserEngine, "launchEngine").mockImplementation(async (...args) => {
 			const engine = await launch(...args);
@@ -80,7 +82,7 @@ describe("BrowserHostService.watch", () => {
 				vi.spyOn(engine.context, "newPage").mockImplementation(async () => {
 					const page = await newPage();
 					const real = page.screenshot.bind(page);
-					vi.spyOn(page, "screenshot").mockImplementation((o) => screenshot(() => real(o)));
+					vi.spyOn(page, "screenshot").mockImplementation((o) => screenshot(() => real(o), page));
 					return page;
 				});
 			}
@@ -96,7 +98,7 @@ describe("BrowserHostService.watch", () => {
 		return host;
 	}
 	const within = <T>(ms: number, p: Promise<T>) =>
-		Promise.race([p, new Promise((r) => setTimeout(r, ms, "nothing came"))]);
+		Promise.race([p, new Promise<string>((r) => setTimeout(r, ms, "nothing came"))]);
 
 	it("shows a still page whose cast sends nothing and whose first four captures miss their time (skipped when no Chromium engine is installed)", async (ctx) => {
 		if (skipReason) {
@@ -144,6 +146,147 @@ describe("BrowserHostService.watch", () => {
 		expect(await within(3_000, left)).toBe("left");
 		finish(Buffer.from("late"));
 		expect(new Set(seen)).toEqual(new Set(["tab"]));
+	}, 60_000);
+
+	it("lays the first page out at the pane's size when that size arrives during a capture, and ends on a frame of it (skipped when no Chromium engine is installed)", async (ctx) => {
+		if (skipReason) {
+			ctx.skip(skipReason);
+			return;
+		}
+		const size = { width: 420, height: 700 };
+		const laidOut: unknown[] = [];
+		let onCapture: (page: Page) => void = () => {};
+		/** Captures the page was resized under, which is what makes Chromium lose the size. */
+		let resizedUnder = 0;
+		const host = stillHost(ctx, async (real, page) => {
+			const before = page.viewportSize()?.width;
+			const shot = real();
+			onCapture(page);
+			await shot.catch(() => {});
+			if (page.viewportSize()?.width !== before) resizedUnder++;
+			return shot;
+		});
+		// Each delay lands the size at another point of the capture; Chromium loses it at some of them.
+		for (const delay of [0, 5, 10, 20, 30, 40]) {
+			const thread = `th-during-${delay}`;
+			const tab = await host.openByUser(thread, base);
+			let page: Page | null = null;
+			let resized: Promise<void> | null = null;
+			onCapture = (p) => {
+				page = p;
+				resized ??= new Promise((r) => setTimeout(r, delay)).then(() => host.resize(thread, tab.id, size));
+			};
+			const ac = new AbortController();
+			const stream = host.watch(thread, tab.id, ac.signal);
+			try {
+				const frame = await within(20_000, nextEvent(stream, (e) => e.kind === "frame" && e.width === size.width));
+				await resized;
+				const width = await (page as Page | null)?.evaluate(() => document.documentElement.clientWidth);
+				assert(typeof frame === "object" && frame.kind === "frame");
+				laidOut.push({ delay, frame: { ...frame, data: "" }, drawn: jpegSize(frame.data), page: width });
+			} finally {
+				ac.abort();
+				await stream.return?.(undefined);
+				await host.closeByUser(thread, tab.id);
+			}
+		}
+		expect(resizedUnder).toBe(0);
+		expect(laidOut).toEqual(
+			[0, 5, 10, 20, 30, 40].map((delay) => ({ delay, frame: { kind: "frame", data: "", ...size }, drawn: size, page: size.width })),
+		);
+	}, 90_000);
+
+	it("an agent's screenshot behind a resize that never ends stops when its call does, when the user takes the tab, and by itself after 10 s, and is never taken late (skipped when no Chromium engine is installed)", async (ctx) => {
+		if (skipReason) {
+			ctx.skip(skipReason);
+			return;
+		}
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		ctx.onTestFinished(() => {
+			warn.mockRestore();
+		});
+		const taken = vi.fn((real: () => Promise<Buffer>) => real());
+		let shown: Page | null = null;
+		const host = stillHost(ctx, (real, page) => {
+			shown = page;
+			return taken(real);
+		});
+		const thread = "th-hung";
+		const shoot = (signal: AbortSignal) => host.call(thread, { tool: "pl_browser_screenshot" }, signal);
+		const never = new AbortController().signal;
+		expect(await host.call(thread, { tool: "pl_browser_navigate", to: base }, never)).toMatchObject({ value: { tab: "t1" } });
+		expect(await shoot(never)).toMatchObject({ value: { image: "attached" } });
+		expect(taken).toHaveBeenCalledTimes(1);
+
+		let settle = () => {};
+		vi.spyOn(shown as unknown as Page, "setViewportSize").mockReturnValue(new Promise((r) => { settle = r; }));
+		const resized = host.resize(thread, "t1", { width: 420, height: 700 });
+
+		const ends = new AbortController();
+		const stopped = shoot(ends.signal);
+		await setImmediate();
+		ends.abort();
+		expect(await within(2_000, stopped)).toMatchObject({ failure: { error: "run_ended" } });
+
+		const waiting = shoot(never);
+		await setImmediate();
+		host.control(thread, "t1", "human");
+		expect(await within(2_000, waiting)).toMatchObject({ failure: { error: "disabled" } });
+		host.control(thread, "t1", "agent");
+
+		expect(warn).not.toHaveBeenCalled();
+		expect(await within(13_000, shoot(never))).toMatchObject({ failure: { error: "internal" } });
+		expect(warn.mock.calls).toEqual([["browser call failed: The operation was aborted due to timeout"]]);
+
+		settle();
+		await resized;
+		expect(await shoot(never)).toMatchObject({ value: { image: "attached" } });
+		expect(taken).toHaveBeenCalledTimes(2);
+	}, 60_000);
+
+	it("says a page is loading until it lands, while a newer address replaces one still waiting, and stops when an address fails (skipped when no Chromium engine is installed)", async (ctx) => {
+		if (skipReason) {
+			ctx.skip(skipReason);
+			return;
+		}
+		const host = stillHost(ctx, (real) => real());
+		const held = new Map<string, () => void>();
+		const slow = createServer((req, res) => {
+			held.set(req.url ?? "", () => res.writeHead(200, { "content-type": "text/html" }).end("<title>Held</title>"));
+		});
+		await new Promise<void>((r) => slow.listen(0, "127.0.0.1", r));
+		const at = `http://127.0.0.1:${(slow.address() as AddressInfo).port}`;
+		const tabNow = () => host.threadTabs("th-loading")[0];
+		const opened = host.openByUser("th-loading", `${at}/one`);
+		const ac = new AbortController();
+		const told: boolean[] = [];
+		try {
+			await vi.waitFor(() => expect(held.has("/one")).toBe(true), 20_000);
+			const id = tabNow()?.id ?? "";
+			expect(tabNow()).toMatchObject({ url: "about:blank", loading: true });
+			void (async () => {
+				for await (const e of host.watch("th-loading", id, ac.signal, false)) if (e.kind === "tab") told.push(e.tab.loading);
+			})();
+
+			const second = host.navigateByUser("th-loading", id, `${at}/two`);
+			await vi.waitFor(() => expect(held.has("/two")).toBe(true), 5_000);
+			await opened;
+			expect(tabNow()).toMatchObject({ url: "about:blank", loading: true });
+
+			held.get("/two")?.();
+			expect(await second).toMatchObject({ url: `${at}/two`, loading: false });
+			await vi.waitFor(() => expect([told[0], told.at(-1)]).toEqual([true, false]));
+
+			slow.closeAllConnections();
+			await new Promise((r) => slow.close(r));
+			expect(await host.navigateByUser("th-loading", id, `${at}/three`)).toMatchObject({ loading: false });
+		} finally {
+			ac.abort();
+			slow.closeAllConnections();
+			slow.close();
+			const id = tabNow()?.id;
+			if (id) await host.closeByUser("th-loading", id);
+		}
 	}, 60_000);
 });
 

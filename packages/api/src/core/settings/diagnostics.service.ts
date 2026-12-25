@@ -10,6 +10,11 @@
 import { spawnSync } from "node:child_process";
 import { Injectable } from "@nestjs/common";
 import {
+	pathOf,
+	programOnPath,
+	windowsProgram,
+} from "@prismalens/agent-host/path-lookup";
+import {
 	type DiagnosticGitRun,
 	getAppDataDir,
 	runDiagnostics,
@@ -24,7 +29,10 @@ export type GitRun = DiagnosticGitRun;
 
 const runGit: GitRun = (args) => {
 	// The machine source keeps the user's own credential helpers, which this check reports.
-	const r = spawnSync("git", args, {
+	const git = programOnPath("git", pathOf(gitEnv({ source: "machine" })));
+	if (!git)
+		return { status: null, stdout: "", error: new Error("git is not on PATH") };
+	const r = spawnSync(git, args, {
 		encoding: "utf8",
 		timeout: 5_000,
 		windowsHide: true,
@@ -37,12 +45,16 @@ const runGit: GitRun = (args) => {
 export const plVersion: VersionRun = (path, platform) => {
 	const out =
 		platform === "win32" && /\.cmd$/i.test(path)
-			? spawnSync("cmd.exe", ["/d", "/s", "/c", `""${path}" --version"`], {
-					encoding: "utf8",
-					timeout: 5_000,
-					windowsHide: true,
-					windowsVerbatimArguments: true,
-				})
+			? spawnSync(
+					windowsProgram("System32", "cmd.exe"),
+					["/d", "/s", "/c", `""${path}" --version"`],
+					{
+						encoding: "utf8",
+						timeout: 5_000,
+						windowsHide: true,
+						windowsVerbatimArguments: true,
+					},
+				)
 			: spawnSync(path, ["--version"], {
 					encoding: "utf8",
 					timeout: 5_000,

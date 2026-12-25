@@ -22,7 +22,7 @@ async function seed(kinds: AttentionKind[]) {
 		await prisma.investigation.create({
 			data: { id: threadId, kind: "chat", status: "completed", lastTurnOutcome: "answered", title: `t-${threadId.slice(0, 6)}` },
 		});
-		await prisma.threadAttention.create({ data: { investigationId: threadId, lastStatus: "done" } });
+		await prisma.threadAttention.create({ data: { investigationId: threadId, lastStatus: kinds.includes("needs_you") ? "approval" : "done" } });
 		for (const [seq, kind] of kinds.entries()) {
 			const at = new Date(Date.now() - (kinds.length - seq) * MIN);
 			await prisma.investigationEvent.create({
@@ -38,7 +38,7 @@ async function seed(kinds: AttentionKind[]) {
 			const thread = await prisma.investigation.findUniqueOrThrow({ where: { id: threadId }, select: { eventGeneration: true } });
 			if (kind === "needs_you") {
 				const askId = randomUUID();
-				const ask = { askId, threadId, kind: "permission", title: `Run ${SECRET_COMMAND}`, openedAt: at.toISOString() };
+				const ask = { askId, threadId, kind: "permission", requiresHost: true, source: { kind: "tool", tool: "pl_thread_start", requestId: "r" }, title: `Run ${SECRET_COMMAND}`, openedAt: at.toISOString() };
 				await prisma.toolAsk.create({ data: { askId, threadId, ask: JSON.stringify(ask), status: "open", openedAt: at } });
 			}
 			const made = await prisma.attentionEvent.create({
@@ -174,11 +174,23 @@ describe("attention delivery over HTTP", () => {
 		const client = await pl.prisma();
 		try {
 			expect(await unreadIds(threadId)).toEqual([...ids].sort());
-			await client.toolAsk.updateMany({ where: { threadId }, data: { status: "expired", closedAt: new Date() } });
 			const { AttentionService } = await import("./attention.service.js");
-			await pl.resolve<InstanceType<typeof AttentionService>>(AttentionService)!.scan();
-			// A scan already in flight can predate the close and queue a second pass.
-			await expect.poll(() => unreadIds(threadId), { timeout: 5_000 }).toEqual([ids[1] as string]);
+			const service = pl.resolve<InstanceType<typeof AttentionService>>(AttentionService)!;
+			const scan = service.scan.bind(service);
+			// A scan that spans the close sees approval, then done, and records a finish of its own.
+			const held = vi.spyOn(service, "scan").mockResolvedValue(0);
+			try {
+				await scan();
+				// Closed as already seen done, so the next scan records no finish either.
+				await client.$transaction([
+					client.toolAsk.updateMany({ where: { threadId }, data: { status: "expired", closedAt: new Date() } }),
+					client.threadAttention.update({ where: { investigationId: threadId }, data: { lastStatus: "done" } }),
+				]);
+				await scan();
+				expect(await unreadIds(threadId)).toEqual([ids[1] as string]);
+			} finally {
+				held.mockRestore();
+			}
 		} finally {
 			await client.investigation.delete({ where: { id: threadId } });
 		}

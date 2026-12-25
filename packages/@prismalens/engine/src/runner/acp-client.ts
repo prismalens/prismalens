@@ -103,6 +103,8 @@ export type AcpStreamItem =
 			message: string;
 			failure?: RunFailure;
 			refused?: true;
+			/** The agent never answered the cancel, so it may still be writing. */
+			forced?: true;
 			/** The prompt was never sent: the agent had exited or the session was closed. */
 			unsent?: true;
 	  }
@@ -861,6 +863,8 @@ export class AcpSession {
 	private prompted = false;
 	/** A `session/prompt` is in flight. */
 	private turnOpen = false;
+	/** What the open turn ends as, whatever the agent answers once it is cancelled. */
+	private turnFailure: { message: string; failure: RunFailure } | null = null;
 	private cancelTimer: ReturnType<typeof setTimeout> | null = null;
 	/** The user messages a reload replayed, each joined from its chunks (#1168). */
 	readonly replayedPrompts: string[] = [];
@@ -1413,8 +1417,14 @@ export class AcpSession {
 		return this.currentSessionId;
 	}
 
-	/** One prompt turn. Yields updates and permission decisions, then exactly one done or error. */
-	async *prompt(input: string | PromptPart[]): AsyncGenerator<AcpStreamItem> {
+	/**
+	 * One prompt turn. Yields updates and permission decisions, then exactly one done or error.
+	 * The first `next()` calls `onSent` before it returns, unless the prompt is not sent.
+	 */
+	async *prompt(
+		input: string | PromptPart[],
+		onSent?: () => void,
+	): AsyncGenerator<AcpStreamItem> {
 		if (!this.currentSessionId)
 			throw new Error("AcpSession.prompt before open()");
 		const prompt =
@@ -1437,12 +1447,17 @@ export class AcpSession {
 		let turnDone = false;
 		this.prompted = true;
 		this.turnOpen = true;
+		this.turnFailure = null;
 		this.request(
 			"session/prompt",
 			{ sessionId: this.currentSessionId, prompt },
 			this.config.promptTimeoutMs,
 		)
 			.then((res) => {
+				if (this.turnFailure) {
+					this.push({ kind: "error", ...this.turnFailure });
+					return;
+				}
 				const stopReason = (res as { stopReason?: string } | null)?.stopReason;
 				this.drift("session/prompt", "stopReason", stopReason);
 				if (this.config.sessionFailure && stopReason !== "cancelled") {
@@ -1465,6 +1480,10 @@ export class AcpSession {
 				});
 			})
 			.catch((err: unknown) => {
+				if (this.turnFailure) {
+					this.push({ kind: "error", ...this.turnFailure });
+					return;
+				}
 				const message = err instanceof Error ? err.message : String(err);
 				const said =
 					(err instanceof AcpRpcError
@@ -1503,6 +1522,7 @@ export class AcpSession {
 				this.clearCancelTimer();
 				this.toolCalls.clear();
 			});
+		onSent?.();
 		while (!turnDone) {
 			while (this.queue.length > 0) {
 				const item = this.queue.shift() as AcpStreamItem;
@@ -1542,12 +1562,35 @@ export class AcpSession {
 			for (const p of waiting) p.reject(new OpenStopped(STOPPED_SETUP));
 			return;
 		}
+		// The person's Stop outranks a failure still on its way.
+		this.turnFailure = null;
+		this.closeUnlessAnswered();
+	}
+
+	/** Cancels the open turn and ends it with this provider stop, for an agent that would wait it out unsaid. */
+	failTurn(message: string, failure: RunFailure): void {
+		if (!this.turnOpen || this.stopped || this.turnFailure) return;
+		this.turnFailure = { message, failure };
+		this.cancel();
+		this.closeUnlessAnswered();
+	}
+
+	/** The open turn is already ending as a provider stop. */
+	get failing(): boolean {
+		return this.turnOpen && !!this.turnFailure;
+	}
+
+	private closeUnlessAnswered(): void {
 		if (this.cancelTimer) return;
 		this.cancelTimer = clock.setTimeout(() => {
 			this.cancelTimer = null;
 			if (!this.turnOpen || this.closed) return;
 			this.turnOpen = false;
-			this.push({ kind: "done", stopReason: "cancelled", forced: true });
+			this.push(
+				this.turnFailure
+					? { kind: "error", ...this.turnFailure, forced: true }
+					: { kind: "done", stopReason: "cancelled", forced: true },
+			);
 			void this.close();
 		}, CANCEL_GRACE_MS);
 		this.cancelTimer.unref?.();
@@ -1671,7 +1714,12 @@ export class AcpSession {
 		this.exitMessage = message;
 		for (const p of this.pending.values()) p.reject(new Error(message));
 		this.pending.clear();
-		this.push({ kind: "error", message });
+		// An agent that exits on the cancel still ends the turn as the stop that cancelled it.
+		this.push({
+			kind: "error",
+			message,
+			...(this.failing ? this.turnFailure : null),
+		});
 	}
 
 	private send(obj: unknown): void {

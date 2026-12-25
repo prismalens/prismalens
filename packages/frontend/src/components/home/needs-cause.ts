@@ -8,9 +8,10 @@ import type { ListNode } from "@/lib/thread-list";
 export const stopOf = (n: ListNode) =>
 	n.info.mode ?? n.info.host ?? n.thread.limit?.mode ?? null;
 
-/** The cause the status registry's `fix` reads: a stop, or a signed-out agent's failure or cut. */
+/** The cause the status registry's `fix` reads: a stop, failing checks, or a signed-out agent. */
 export const causeOf = (n: ListNode) =>
 	stopOf(n) ??
+	(n.info.status === "failed" && n.info.checks ? "checks" : null) ??
 	((n.info.status === "interrupted" && n.info.cause === "sign_in") ||
 	(n.info.status === "failed" &&
 		n.thread.error &&

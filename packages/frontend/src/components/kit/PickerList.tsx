@@ -75,6 +75,7 @@ export function PickerList({
 	listTestId,
 	pick,
 	rail,
+	search: always,
 }: {
 	label: string;
 	options: PickerOption[];
@@ -85,6 +86,8 @@ export function PickerList({
 	listTestId?: string;
 	pick: (o: PickerOption) => void;
 	rail?: PickerRail;
+	/** A search field however few the rows. */
+	search?: boolean;
 }) {
 	const root = useRef<HTMLDivElement>(null);
 	const railRef = useRef<HTMLDivElement>(null);
@@ -106,7 +109,7 @@ export function PickerList({
 		[query, search, tileOptions],
 	);
 	const groups = Array.from(new Set(options.map((o) => o.group ?? "")));
-	const searchable = !!rail || options.length >= SEARCH_FROM;
+	const searchable = always || !!rail || options.length >= SEARCH_FROM;
 	const toList = () => focusHome(root.current);
 	const activeRow = options.find((o) => rowValue(o) === highlighted);
 	const control = liftable(activeRow?.trailing) ? activeRow.trailing : null;

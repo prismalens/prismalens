@@ -75,7 +75,7 @@ export default defineChecks([
 			await expect(phone.getByTestId("new-thread-page")).toBeVisible();
 			const fails: string[] = [];
 
-			// The strip's count opens what waits, grouped by urgency, each with its fix (#1247 D25).
+			// The strip's count opens what waits, grouped by what it needs, each with its fix (#1247 D25).
 			const badge = phone.getByTestId("strip-waiting");
 			await expect(badge).toBeVisible({ timeout: 30_000 });
 			const badgeCount = Number.parseInt((await badge.textContent()) ?? "", 10);
@@ -83,18 +83,25 @@ export default defineChecks([
 			const needsSection = phone.getByTestId("needs-popover");
 			await expect(needsSection).toBeVisible();
 			const tiers = await needsSection
-				.getByTestId("needs-tier")
+				.getByTestId("needs-kind")
 				.evaluateAll((els) =>
-					els.map((e) => Number(e.getAttribute("data-urgency"))),
+					els.map(
+						(e) => e.getAttribute("aria-label")?.replace(/:.*/, "") ?? "",
+					),
 				);
-			if (tiers.join() !== [...tiers].sort((a, b) => a - b).join())
-				fails.push(`urgency tiers out of order: ${tiers.join(", ")}`);
+			const order = ["Questions", "Approvals", "To look at"];
+			if (tiers.join() !== order.filter((k) => tiers.includes(k)).join())
+				fails.push(`what waits is out of order: ${tiers.join(", ")}`);
 
-			const rows = needsSection.getByTestId("needs-row");
+			const rows = needsSection.getByTestId("thread-row-wrap");
 			await expect(rows.first()).toBeVisible({ timeout: 30_000 });
-			// A row offers Answer once its ask has loaded, which the slow link delays (#1101).
-			await phone
-				.locator('[data-testid="needs-fix"][data-fix="answer"]')
+			// A row's mark opens its ask once the ask has loaded, which the slow link delays (#1101).
+			const answer = needsSection
+				.locator(
+					'[data-testid="thread-row-wrap"]:has([data-state="approval"],[data-state="question"])',
+				)
+				.getByTestId("row-why");
+			await answer
 				.first()
 				.waitFor({ timeout: 30_000 })
 				.catch(() => undefined);
@@ -106,7 +113,7 @@ export default defineChecks([
 				fails.push(`the strip counts ${badgeCount}, its list holds ${count}`);
 			const onHome = await phone
 				.getByTestId("home")
-				.getByTestId("needs-row")
+				.getByTestId("thread-row")
 				.count();
 			if (onHome)
 				fails.push(`Phone Home still lists ${onHome} waiting threads`);
@@ -122,25 +129,17 @@ export default defineChecks([
 				if (!href?.startsWith("/threads/")) unlinked++;
 			}
 			if (unlinked > 0) fails.push(`${unlinked} of ${count} rows link nowhere`);
-			const fixes = await rows
-				.getByTestId("needs-fix")
-				.evaluateAll((els) => els.map((e) => e.getAttribute("data-fix")));
-			const answer = phone.locator(
-				'[data-testid="needs-fix"][data-fix="answer"]',
-			);
 			const answerable = await answer.count();
 			if (answerable === 0) {
-				fails.push(
-					`no row offers Answer; the rows' fixes are ${fixes.join(", ")}`,
-				);
+				fails.push("no row opens an ask");
 			} else {
 				await answer.first().click();
-				await expect(phone.getByTestId("needs-ask-card")).toBeVisible();
+				await expect(phone.getByTestId("row-ask-card")).toBeVisible();
 			}
 
 			return verdict(
 				fails,
-				`the strip counts ${badgeCount} and opens ${count} rows in ${tiers.length} urgency tiers; ${count - unlinked} link to their thread; ${answerable} offer Answer and the first opened its ask; Home lists none`,
+				`the strip counts ${badgeCount} and opens ${count} rows in ${tiers.length} groups (${tiers.join(", ")}); ${count - unlinked} link to their thread; ${answerable} open an ask from their mark and the first did; Home lists none`,
 			);
 		},
 	},
@@ -262,21 +261,21 @@ export default defineChecks([
 
 			// Open each ask from its row in the strip's list (#1247 D25)
 			await phone.getByTestId("strip-waiting").click();
-			const rows = phone.getByTestId("needs-popover").getByTestId("needs-row");
+			const rows = phone
+				.getByTestId("needs-popover")
+				.getByTestId("thread-row-wrap");
 			await expect(rows.first()).toBeVisible();
 			const rowCount = await rows.count();
 
 			const seen: string[] = [];
 			for (let i = 0; i < rowCount; i++) {
-				const fix = rows.nth(i).getByTestId("needs-fix");
-				if (
-					(await fix
-						.getAttribute("data-fix", { timeout: 2000 })
-						.catch(() => null)) !== "answer"
-				)
-					continue;
-				await fix.click();
-				const askCard = phone.getByTestId("needs-ask-card");
+				const state = await rows
+					.nth(i)
+					.getByTestId("thread-row")
+					.getAttribute("data-state");
+				if (state !== "approval" && state !== "question") continue;
+				await rows.nth(i).getByTestId("row-why").click();
+				const askCard = phone.getByTestId("row-ask-card");
 				await expect(askCard).toBeVisible();
 				if (await askCard.getByTestId("row-ask-approve").isVisible()) {
 					const denyReason = askCard.getByTestId("row-ask-deny-reason");
@@ -291,10 +290,10 @@ export default defineChecks([
 				} else {
 					fails.push(`row ${i + 1}: ask opened with no Approve or option`);
 				}
-				await phone.keyboard.press("Escape");
+				await askCard.getByRole("button", { name: "Close" }).click();
 			}
 			if (seen.length === 0)
-				fails.push(`none of ${rowCount} rows offers Answer`);
+				fails.push(`none of ${rowCount} rows opens an ask`);
 			if (!seen.some((x) => x.startsWith("approve"))) {
 				fails.push("no approval ask on Home showed Approve, Decline and Deny");
 			}

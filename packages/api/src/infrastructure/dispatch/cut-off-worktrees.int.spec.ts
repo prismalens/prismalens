@@ -34,6 +34,8 @@ import {
 import runInvestigationJob, {
 	logWorkspaceSetup,
 	rebuildWorkspace,
+	releaseSettledWorkspace,
+	runDirFor,
 	sweepRunWorkspaces,
 } from "./investigation-run.js";
 import { SHUTDOWN_REASON } from "./run-abort.js";
@@ -185,6 +187,53 @@ afterEach(async () => {
 	setRunWorkspaceSource(null);
 	restoreHome();
 	rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
+});
+
+describe("a turn's end in a worktree of a URL's shared copy", () => {
+	const URL = "https://git.test/app";
+	afterEach(() => vi.unstubAllEnvs());
+
+	/** A thread's worktree of the copy PrismaLens keeps for a git URL, under "Remove unless changed". */
+	async function ofUrl() {
+		const config = join(tmp, "gitconfig");
+		git(tmp, "config", "--file", config, `url.file://${tmp.replaceAll("\\", "/")}/.insteadOf`, "https://git.test/");
+		vi.stubEnv("GIT_CONFIG_GLOBAL", config);
+		repo("app");
+		settings = { ...settings, method: "worktree", retention: { kind: "remove-unless-changed" } };
+		await bindRun(ID, {});
+		const dir = runWorktreeDir(ID);
+		await service.snapshot({ kind: "url", source: URL, defaultBranch: "main" }, dir, undefined, undefined, ID);
+		return dir;
+	}
+	const commit = (dir: string) => {
+		writeFileSync(join(dir, "committed.txt"), "mine\n");
+		git(dir, "commit", "-q", "-am", "mine");
+	};
+
+	it("keeps the folder when the agent committed on a branch it made", async () => {
+		const dir = await ofUrl();
+		git(dir, "switch", "-q", "-c", "x");
+		commit(dir);
+		await releaseWorktreesIn(dir);
+		expect(git(dir, "log", "--format=%s").split("\n")).toEqual(["mine", "init"]);
+	});
+
+	it("keeps the folder when the agent left that branch again", async () => {
+		const dir = await ofUrl();
+		const start = git(dir, "rev-parse", "HEAD");
+		git(dir, "switch", "-q", "-c", "x");
+		commit(dir);
+		git(dir, "switch", "-q", "--detach", start);
+		await releaseWorktreesIn(dir);
+		expect(git(dir, "log", "--format=%s", "x").split("\n")).toEqual(["mine", "init"]);
+	});
+
+	it("removes the folder when every commit in it is upstream", async () => {
+		const dir = await ofUrl();
+		git(dir, "switch", "-q", "-c", "x");
+		await releaseWorktreesIn(dir);
+		expect(existsSync(dir)).toBe(false);
+	});
 });
 
 describe.each(["worktree", "clone"] as const)("a turn killed in its %s", (method) => {
@@ -441,6 +490,94 @@ describe("the app closed during a turn", () => {
 		agent.turn.mockReset();
 	});
 	afterEach(() => vi.unstubAllEnvs());
+
+	describe("a thread with no repository", () => {
+		const scratch = () => join(runDirFor(ID), "unmapped");
+		const runTurn = (cwd = scratch()) =>
+			turn({ layout: "unmapped", cwd, repos: [] }, {}, new AbortController().signal);
+		const lifeOf = { hasRun: async () => true };
+
+		it("keeps the files its agent made for the next turn, a settle and the boot sweep", async () => {
+			agent.turn.mockImplementationOnce(async ({ cwd }: { cwd: string }) => {
+				writeFileSync(join(cwd, "plan.md"), "mine");
+				return { runId: ID, report: null, error: null, failureKind: "none" };
+			});
+			await runTurn();
+			const plan = () => readFileSync(join(scratch(), "plan.md"), "utf8");
+			expect(plan()).toBe("mine");
+
+			let next: string | undefined;
+			agent.turn.mockImplementationOnce(async ({ cwd }: { cwd: string }) => {
+				next = readFileSync(join(cwd, "plan.md"), "utf8");
+				return { runId: ID, report: null, error: null, failureKind: "none" };
+			});
+			await runTurn();
+			expect(next).toBe("mine");
+
+			await releaseSettledWorkspace(ID);
+			expect(plan()).toBe("mine");
+			mkdirSync(join(runDirFor(ID), "home"), { recursive: true });
+			expect(await sweepRunWorkspaces(lifeOf)).toBe(1);
+			expect(existsSync(join(runDirFor(ID), "home"))).toBe(false);
+			expect(plan()).toBe("mine");
+			// Nothing left to clear: a kept file is not counted as swept at every boot.
+			expect(await sweepRunWorkspaces(lifeOf)).toBe(0);
+		});
+
+		it("leaves no folder behind when its agent made no file", async () => {
+			agent.turn.mockResolvedValueOnce({ runId: ID, report: null, error: null, failureKind: "none" });
+			await runTurn();
+			expect(existsSync(scratch())).toBe(false);
+		});
+	});
+
+	it.each([
+		["the agent's turn ending", { error: null, failureKind: "none" }, false],
+		["the person's Stop", { error: "cancelled", failureKind: "cancelled" }, false],
+		["a turn that failed", { error: "the agent exited", failureKind: "harness" }, true],
+	])("under Always remove, %s decides whether the work stays", async (_how, outcome, stays) => {
+		settings = { ...settings, retention: { kind: "always-remove" } };
+		const ws = recorded([repo("app")]);
+		agent.turn.mockImplementationOnce(async ({ cwd }: { cwd: string }) => {
+			work(cwd, "one");
+			return { runId: ID, report: null, ...outcome };
+		});
+		await turn(ws, {}, new AbortController().signal);
+		expect(existsSync(join(ws.cwd, "new-one.txt"))).toBe(stays);
+	});
+
+	it("under Always remove, a turn that could not start leaves an earlier turn's work", async () => {
+		settings = { ...settings, retention: { kind: "always-remove" } };
+		const ws = recorded([repo("app")]);
+		await startTurn(ws);
+		work(ws.cwd, "one");
+		kill();
+		agent.turn.mockRejectedValueOnce(new Error("no agent"));
+		await turn(ws, {}, new AbortController().signal);
+		expect(seen(ws.cwd)).toEqual(AFTER_ONE);
+	});
+
+	it("settling a thread keeps its work under Always remove, as the settle summary says", async () => {
+		settings = { ...settings, retention: { kind: "always-remove" } };
+		const ws = recorded([repo("app")]);
+		await startTurn(ws);
+		work(ws.cwd, "one");
+		kill();
+		await releaseSettledWorkspace(ID);
+		expect(seen(ws.cwd)).toEqual(AFTER_ONE);
+	});
+
+	it("the boot sweep keeps the work of a thread whose run folder it clears, under Always remove", async () => {
+		settings = { ...settings, retention: { kind: "always-remove" } };
+		const ws = recorded([repo("app")]);
+		await startTurn(ws);
+		work(ws.cwd, "one");
+		mkdirSync(join(runDirFor(ID), "home"), { recursive: true });
+		kill();
+		await sweepRunWorkspaces();
+		expect(existsSync(join(runDirFor(ID), "home"))).toBe(false);
+		expect(seen(ws.cwd)).toEqual(AFTER_ONE);
+	});
 
 	it.each([
 		{ how: "Resume after a quit", restart: { by: "operator" } },

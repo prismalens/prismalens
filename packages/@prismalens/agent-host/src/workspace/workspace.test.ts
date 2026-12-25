@@ -17,7 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createWorkspace,
 	unblockedBranch,
@@ -230,6 +230,84 @@ describe("hooks", () => {
 		expect(r.status).toBe("capped");
 		expect(Date.now() - started).toBeLessThan(10_000);
 	}, 30_000);
+
+	describe("with a process that still holds the hook's stdout", () => {
+		let pending: Promise<unknown> | undefined;
+		const pidFile = () => join(root, "bg.pid");
+		const beats = () => (existsSync(join(root, "bg.beats")) ? readFileSync(join(root, "bg.beats"), "utf8").length : 0);
+		const alive = (pid: number) => {
+			try {
+				return process.kill(pid, 0);
+			} catch {
+				return false;
+			}
+		};
+		const readPid = () => vi.waitFor(() => {
+			const pid = Number(readFileSync(pidFile(), "utf8"));
+			if (!pid) throw new Error("no pid yet");
+			return pid;
+		}, 5_000);
+		const gone = (pid: number) => vi.waitFor(() => {
+			if (alive(pid)) throw new Error(`process ${pid} is still alive`);
+		}, 5_000);
+		const within = <T>(run: Promise<T>, ms: number) => {
+			pending = run;
+			return Promise.race([run, new Promise<"still pending">((r) => setTimeout(r, ms, "still pending"))]);
+		};
+		/** Records its pid, counts the writes to stdout that succeed (a broken pipe ends it), exits after 60 s. */
+		const script = () => {
+			const file = join(root, "bg.mjs");
+			writeFileSync(file, [
+				'import { appendFileSync, writeFileSync } from "node:fs";',
+				'const at = (name) => new URL(name, import.meta.url);',
+				'writeFileSync(at("bg.pid"), String(process.pid));',
+				'setInterval(() => process.stdout.write("tick\\n", (e) => e || appendFileSync(at("bg.beats"), ".")), 100);',
+				"setTimeout(() => process.exit(0), 60_000);",
+			].join("\n"));
+			return `"${process.execPath}" "${file}"`;
+		};
+		const leftBehind = () =>
+			process.platform === "win32" ? `start /b "" ${script()} & echo started` : `${script()} & echo started`;
+		const env = process.env as Record<string, string>;
+
+		afterEach(async () => {
+			const pid = await readPid().catch(() => 0);
+			if (pid && alive(pid)) process.kill(pid, "SIGKILL");
+			if (pid) await gone(pid);
+			await within(Promise.resolve(pending).catch(() => {}), 10_000);
+			pending = undefined;
+		}, 30_000);
+
+		it("settles ok once the shell exits, and leaves the background process running and able to write", async () => {
+			const result = await within(runHook(leftBehind(), { cwd: root, env }), 5_000);
+			expect(result).toMatchObject({ status: "ok", exitCode: 0, output: expect.stringContaining("started") });
+			const pid = await readPid();
+			const before = beats();
+			await new Promise((r) => setTimeout(r, 1_000));
+			expect(beats()).toBeGreaterThan(before);
+			expect(alive(pid)).toBe(true);
+		}, 30_000);
+
+		it("an abort while the shell is still running settles aborted and kills the child", async () => {
+			const ctl = new AbortController();
+			const command = `${script()} ${process.platform === "win32" ? "&" : ";"} echo done`;
+			const run = within(runHook(command, { cwd: root, env, signal: ctl.signal, onOutput: () => ctl.abort() }), 10_000);
+			expect(await run).toMatchObject({ status: "aborted" });
+			await expect(gone(await readPid())).resolves.toBeUndefined();
+		}, 30_000);
+
+		it("createWorkspace reports a setup ok when it leaves a background process running", async () => {
+			const made = await within(
+				createWorkspace({ ...owner, id: "bg", project: "p1", policy: { ...POLICY, setup: both(leftBehind()) }, source: { kind: "local", repo, commit } }),
+				15_000,
+			);
+			expect(made).toMatchObject({ setup: { status: "ok" } });
+			const pid = await readPid();
+			const before = beats();
+			await vi.waitFor(() => expect(beats()).toBeGreaterThan(before), 5_000);
+			expect(alive(pid)).toBe(true);
+		}, 30_000);
+	});
 });
 
 describe("releaseWorkspace retention", () => {
@@ -316,6 +394,15 @@ describe("releaseWorkspace retention", () => {
 		expect(existsSync(join(owner.parentDir, "pl-k3"))).toBe(true);
 	}, 90_000);
 
+	it("never removes a workspace that holds changes for being over the cap", async () => {
+		const policy: WorkspacePolicy = { ...POLICY, retention: { kind: "keep-until-resolved" }, keptPerProject: 0 };
+		const { dir } = await create("k1", policy);
+		writeFileSync(join(dir, "new.txt"), "x");
+		const recs = await releaseWorkspace({ ...owner, id: "k1", policy });
+		expect(recs.map((r) => [r.removed, r.reason])).toEqual([[false, "keep-until-resolved"], [false, "changed"]]);
+		expect(readFileSync(join(dir, "new.txt"), "utf8")).toBe("x");
+	});
+
 	it("a sweep evicts over the cap with the teardown of the workspace it removes", async () => {
 		const policy: WorkspacePolicy = { ...POLICY, method: "clone", retention: { kind: "keep-until-resolved" }, keptPerProject: 9 };
 		for (const id of ["v1", "v2"]) {
@@ -366,6 +453,49 @@ describe("releaseWorkspace retention", () => {
 		const [rec] = await releaseWorkspace({ ...owner, id: "t2", policy, teardownCapMs: 1_000 });
 		expect(rec).toMatchObject({ removed: true, reason: "unchanged" });
 		expect(rec?.teardown?.status).toBe("capped");
+	}, 60_000);
+});
+
+describe("removal record branch", () => {
+	const ALWAYS: WorkspacePolicy = { ...POLICY, retention: { kind: "always-remove" } };
+
+	it("names the branch a removed worktree was on", async () => {
+		const ws = await create("b1", ALWAYS);
+		sh(ws.dir, "switch", "-q", "-c", "pl/walk5-notes");
+		const [rec] = await releaseWorkspace({ ...owner, id: "b1", policy: ALWAYS });
+		expect(rec).toMatchObject({ removed: true, branch: "pl/walk5-notes" });
+		expect(existsSync(ws.dir)).toBe(false);
+	}, 60_000);
+
+	it("names the branch of a worktree the sweep removed", async () => {
+		const ws = await create("b2", ALWAYS);
+		sh(ws.dir, "switch", "-q", "-c", "pl/walk5-notes");
+		const [rec] = await sweepWorkspaces({ ...owner, policy: ALWAYS, isLive: () => false });
+		expect(rec).toMatchObject({ removed: true, branch: "pl/walk5-notes" });
+	}, 60_000);
+
+	it("says null for a removed worktree that was detached", async () => {
+		const ws = await create("b3", ALWAYS);
+		sh(ws.dir, "switch", "-q", "--detach");
+		const [rec] = await releaseWorkspace({ ...owner, id: "b3", policy: ALWAYS });
+		expect(rec).toMatchObject({ removed: true, branch: null });
+	}, 60_000);
+
+	it("names no branch when the workspace was kept", async () => {
+		const ws = await create("b4");
+		sh(ws.dir, "switch", "-q", "-c", "pl/walk5-notes");
+		writeFileSync(join(ws.dir, "new.txt"), "x");
+		const [rec] = await releaseWorkspace({ ...owner, id: "b4", policy: POLICY });
+		expect(rec).toMatchObject({ removed: false, reason: "changed" });
+		expect(rec).not.toHaveProperty("branch");
+	}, 60_000);
+
+	it("names no branch when the folder was already gone", async () => {
+		const ws = await create("b5", ALWAYS);
+		rmSync(ws.dir, { recursive: true, force: true });
+		const [rec] = await releaseWorkspace({ ...owner, id: "b5", policy: ALWAYS });
+		expect(rec).toMatchObject({ removed: true, reason: "gone" });
+		expect(rec).not.toHaveProperty("branch");
 	}, 60_000);
 });
 

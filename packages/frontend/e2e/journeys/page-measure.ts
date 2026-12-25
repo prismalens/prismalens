@@ -234,7 +234,7 @@ export function measureShape() {
 
 /**
  * A row's title and what lies on top at the end of its visible text; null when it has none.
- * The title is `row-title`, or else the row's first element that holds text of its own.
+ * The title is a thread row's link, or else the row's first element that holds text of its own.
  */
 function readTitle(row: Element) {
 	const own = (el: Element) =>
@@ -242,7 +242,7 @@ function readTitle(row: Element) {
 			(n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
 		);
 	const title =
-		row.querySelector("[data-testid=row-title]") ??
+		row.querySelector("[data-testid=thread-row]") ??
 		(row.matches(":has([data-list-row])")
 			? null
 			: [row, ...Array.from(row.querySelectorAll("*"))].find(
@@ -277,7 +277,7 @@ export async function hoverShifts(page: Page, max = 8): Promise<string[]> {
 		const rest = await row.evaluate(readTitle);
 		const box = await row.boundingBox();
 		if (!rest || !box) {
-			out.push(`${(await row.innerText()).slice(0, 40)}: no row-title to read`);
+			out.push(`${(await row.innerText()).slice(0, 40)}: no title to read`);
 			continue;
 		}
 		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { type Browser, devices, expect, type Page } from "@playwright/test";
 import { guessDeviceName } from "../../src/lib/device-name";
 import { designChat } from "../journeys/design-chat";
+import { openNewThread } from "../new-thread";
 import { Given, Then, When } from "./fixtures";
 import { FIRST_PAINT, visit } from "./product";
 
@@ -52,9 +53,13 @@ Then(
 	"the sidebar shows the threads with Search, New thread and Settings as icons and no Projects or Triggers door",
 	async ({ page }) => {
 		const sidebar = page.getByTestId("sidebar");
-		// Search, New thread and Settings are icons: a name and no words.
+		// The list has its own search at full width, so Search's icon is the rail's.
+		await expect(sidebar.getByTestId("list-search")).toHaveAccessibleName(
+			"Search threads",
+		);
+		await expect(sidebar.getByTestId("nav-search")).toBeHidden();
+		// New thread and Settings are icons: a name and no words.
 		for (const [door, name] of [
-			["search", "Search"],
 			["new", "New thread"],
 			["settings", "Settings"],
 		]) {
@@ -113,9 +118,10 @@ Then(
 Then("no button on the page creates anything", async ({ page }) => {
 	const header = page.getByTestId("page-header");
 	await expect(header.getByRole("heading").first()).toBeVisible();
-	await expect(page.getByRole("button", { name: /^(\+ )?new/i })).toHaveCount(
-		0,
-	);
+	// The sidebar beside it keeps its New thread button on every page.
+	await expect(
+		page.getByRole("main").getByRole("button", { name: /^(\+ )?new/i }),
+	).toHaveCount(0);
 });
 
 Given("I am on my chat", async ({ page, unique }) => {
@@ -146,7 +152,7 @@ Then(
 );
 
 When("I open New from the sidebar", async ({ page }) => {
-	await here(page).getByTestId("sidebar").getByTestId("nav-new").click();
+	await openNewThread(here(page));
 });
 
 const KEYS = new Set(["Escape", "Enter", "Tab", "?"]);
@@ -189,6 +195,8 @@ When("I open Settings and press Escape", async ({ page }) => {
 });
 
 When("I hover Search in the sidebar", async ({ page }) => {
+	// The rail shows Search as an icon; at full width the list has a search of its own.
+	await page.setViewportSize({ width: 1024, height: 900 });
 	await visit(page, "/settings");
 	await page.getByTestId("nav-search").hover();
 });
@@ -257,12 +265,10 @@ Then(
 		await strip.getByTestId("strip-menu").click();
 		const menu = page.getByTestId("phone-menu");
 		await expect(menu).toBeVisible();
-		for (const [slug, door] of [
-			["search", "Search"],
-			["settings", "Settings"],
-		]) {
-			await expect(menu.getByTestId(`menu-${slug}`)).toHaveText(door);
-		}
+		await expect(menu.getByTestId("list-search")).toHaveAccessibleName(
+			"Search threads",
+		);
+		await expect(menu.getByTestId("menu-settings")).toHaveText("Settings");
 		// Home is the strip's New and the mark; Projects and Triggers are Settings pages.
 		for (const slug of ["new", "automation", "projects"]) {
 			await expect(menu.getByTestId(`menu-${slug}`)).toHaveCount(0);

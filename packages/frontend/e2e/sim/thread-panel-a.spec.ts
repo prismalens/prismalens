@@ -696,7 +696,7 @@ test.describe
 			);
 			expect(fp.carried.toLowerCase()).not.toContain("alert");
 			await page.goto(`/threads/${thread}`);
-			await page.locator('[data-testid="thread-menu"]:visible').first().click();
+			await page.getByRole("main").getByTestId("thread-menu").click();
 			await page.getByRole("menuitem", { name: /Fork here/ }).click();
 			await expect(page.getByTestId("carry-line")).toContainText(
 				`Carries ${fp.carried}`,

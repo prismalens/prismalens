@@ -44,6 +44,10 @@ export function isConflict(error: unknown): boolean {
 	return e.status === 409 || e.code === "CONFLICT";
 }
 
+/** Whether an error carries a sentence for the person, not only a status name. */
+const hasReason = (error: unknown): boolean =>
+	error instanceof Error && /\s/.test(error.message.trim());
+
 /**
  * The stored events, then the live ones, once each by `(branchId, seq)`: a
  * follow-up streams after a finished run's history (#747).
@@ -295,8 +299,8 @@ export function useInvestigationRun(
 
 	const { mutateAsync: messageSend } = message;
 	/**
-	 * Settles once the API answered: true when it took the message, false on a 409 (the text waits as undeliverable);
-	 * any other failure rejects so the box keeps what was typed.
+	 * Settles once the API answered: true when it took the message, false on a 409 without a reason (the text
+	 * waits as undeliverable); any other failure rejects so the box keeps what was typed and says why.
 	 */
 	const sendMessage = useCallback(
 		async (
@@ -341,7 +345,7 @@ export function useInvestigationRun(
 						: {}),
 				});
 			} catch (error) {
-				if (isConflict(error)) {
+				if (isConflict(error) && !hasReason(error)) {
 					setPending((p) => ({
 						runId: p.runId,
 						items: p.items.map((m) =>
