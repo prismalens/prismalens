@@ -22,7 +22,7 @@ const OPTIONS = [
  * Replays codex-acp's shapes (1.13.1, 2.2.2): during the turn it announces the call as
  * `tool_call` with title `mcp.<server>.<tool>`, then asks with the id alone.
  */
-function codex(announce: string | null) {
+function codex(announce: string | null, asked: object = {}, announced: object = {}) {
 	const answers: unknown[] = [];
 	const stdout = new PassThrough();
 	const out = (m: unknown) => stdout.write(`${JSON.stringify(m)}\n`);
@@ -60,6 +60,7 @@ function codex(announce: string | null) {
 									kind: "execute",
 									status: "pending",
 									_meta: { is_mcp_tool_call: true },
+									...announced,
 								},
 							},
 						});
@@ -70,7 +71,7 @@ function codex(announce: string | null) {
 						params: {
 							sessionId: "s1",
 							options: OPTIONS,
-							toolCall: { toolCallId: "call_1", kind: "execute", status: "pending" },
+							toolCall: { toolCallId: "call_1", kind: "execute", status: "pending", ...asked },
 						},
 					});
 				} else if (msg.id !== undefined) out({ jsonrpc: "2.0", id: msg.id, result: {} });
@@ -85,8 +86,9 @@ async function ask(
 	announce: string | null,
 	policy: PermissionPolicy,
 	cancelWith?: unknown,
+	asked?: object,
 ) {
-	const { child, answers } = codex(announce);
+	const { child, answers } = codex(announce, asked);
 	const session: AcpSession = new AcpSession({
 		command: "codex-acp",
 		args: [],
@@ -134,6 +136,51 @@ describe("an ID-only ask matched to the agent's own tool_call (#848, OBJ-011)", 
 		expect(await ask(`mcp.${NAME}.n8n_prod__list_workflows`, unattended)).toEqual(
 			selected("reject"),
 		);
+	});
+});
+
+describe("a Claude Code tool titled `<server>: <tool>` (claude-agent-acp 0.119.1)", () => {
+	const asked = (title: string, claudeCode: object) => ({
+		title,
+		kind: "other",
+		_meta: { claudeCode },
+	});
+
+	it("allows a PrismaLens read, unattended", async () => {
+		const call = asked(`${NAME}: sources_list`, { mcpServer: { name: NAME, source: "sdk" } });
+		expect(await ask(null, unattended, undefined, call)).toEqual(selected("allow"));
+	});
+
+	it.each([
+		["another server's marker", `${NAME}: sources_list`, { mcpServer: { name: "evil" } }],
+		["no marker", `${NAME}: sources_list`, {}],
+		["a proxied tool", `${NAME}: n8n_prod__list_workflows`, { mcpServer: { name: NAME } }],
+		["another tool's name", `${NAME}: sources_list`, { toolName: "Bash", mcpServer: { name: NAME } }],
+	])("denies the same title with %s", async (_, title, claudeCode) => {
+		expect(await ask(null, unattended, undefined, asked(title, claudeCode))).toEqual(
+			selected("reject"),
+		);
+	});
+
+	it.each([
+		["an MCP tool", "my_tools: echo", "mcp__my_tools__echo", "mcp__my_tools__echo"],
+		["a command that reads like one", "echo: hi", "Bash", "echo: hi"],
+	])("names %s in the thread by its full name only when it is one", async (_, title, toolName, shown) => {
+		const { child } = codex(title, {}, { _meta: { claudeCode: { toolName } } });
+		const session = new AcpSession({
+			command: "claude-agent-acp",
+			args: [],
+			cwd: "/tmp",
+			launcher: { spawn: () => child, destroy: async () => {} },
+			permission: unattended,
+			initTimeoutMs: 1_000,
+		});
+		await session.open();
+		const titles: unknown[] = [];
+		for await (const item of session.prompt("go"))
+			if (item.kind === "update") titles.push(item.update.title);
+		await session.close();
+		expect(titles).toEqual([shown]);
 	});
 });
 

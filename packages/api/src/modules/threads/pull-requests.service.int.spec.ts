@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	type CanonicalEvent,
+	NO_CHECKS,
 	PR_STACK_MAX,
 	PullRequestSchema,
 } from "@prismalens/contracts";
@@ -22,6 +23,7 @@ import {
 	pullRequestView,
 } from "./pull-requests.service.js";
 import { github } from "./code-hosts/github.js";
+import { ThreadWatchesService } from "./thread-watches.service.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 713 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -2614,5 +2616,106 @@ describe("shared reads, viewer changes and review writes", () => {
 		expect(a.ok).toBe(true);
 		expect(b.ok).toBe(true);
 		expect(posts).toBe(1);
+	});
+});
+
+describe("the card for finishing a pull request", () => {
+	const FILES_URL = `${GH}/pulls/14927/files?per_page=100&page=1`;
+	const pull = (sha: string) => {
+		const body = hostFixture("github-pull") as { head: object };
+		return { body: { ...body, head: { ...body.head, sha } } };
+	};
+	const file = (filename: string, sha: string | null) => ({
+		body: [
+			{
+				filename,
+				status: "modified",
+				additions: 1,
+				deletions: 0,
+				patch: "@@",
+				...(sha ? { contents_url: `https://api.github.com${GH}/contents/${filename}?ref=${sha}` } : {}),
+			},
+		],
+	});
+	const input = {
+		prId: "",
+		headSha: SHA,
+		baseRef: "trunk",
+		account: "alice",
+		method: "squash",
+		action: "merge",
+		confirmKey: "11111111-1111-4111-8111-111111111111",
+	} as const;
+	const stored = (db: ReturnType<typeof fakeDb>) =>
+		db.pullRequest.create({
+			data: {
+				investigationId: RUN,
+				url: PR_URL,
+				host: "github",
+				title: "Stored title",
+				state: "open",
+				headSha: SHA,
+				source: "user",
+				fetchedAt: new Date(),
+				checks: JSON.stringify({ ...NO_CHECKS, state: "passing", total: 1 }),
+				detail: JSON.stringify({ complete: true, checkRuns: [{ name: "build", state: "passing" }], reviewers: [{ login: "bob", state: "approved" }] }),
+			},
+		});
+
+	const OTHER = "b".repeat(40);
+	const card = (db: ReturnType<typeof fakeDb>, svc: PullRequestsService, prId: string) =>
+		new ThreadWatchesService(db as never, svc as never, {} as never, {} as never, {} as never).toFinish(RUN, { ...input, prId });
+
+	it("files of another commit are not kept under the stored one, so the next card shows its own", async () => {
+		const routes: Parameters<typeof fakeHost>[0] = {
+			...recorded(),
+			[`${GH}/pulls/14927`]: pull(SHA),
+			[FILES_URL]: file("other-commit.ts", OTHER),
+		};
+		const { svc, db } = setup({ routes });
+		const { id } = await stored(db);
+		expect(await svc.files(RUN, id)).toMatchObject({ headSha: OTHER, files: [{ path: "other-commit.ts" }] });
+		routes[FILES_URL] = file("this-commit.ts", SHA);
+
+		expect(await card(db, svc, id)).toMatchObject({ action: { changes: { files: [{ path: "this-commit.ts" }] } } });
+	});
+
+	it.each([
+		["of another commit, though the request names this one before and after", OTHER],
+		["without naming their commit", null],
+	])("leaves out files the host answers %s", async (_how, sha) => {
+		const { svc, db } = setup({
+			routes: { ...recorded(), [`${GH}/pulls/14927`]: pull(SHA), [FILES_URL]: file("a.ts", sha) },
+		});
+		const { id } = await stored(db);
+		const answer = await card(db, svc, id);
+		expect(answer).toMatchObject({ action: { title: "Add guided multi-account setup and evaluation" } });
+		expect(answer).not.toHaveProperty("action.changes");
+	});
+
+	it.each([
+		["answers", {}, true, "Add guided multi-account setup and evaluation"],
+		["fails", { [`${GH}/pulls/14927`]: { status: 500 } }, false, "Stored title"],
+	])("when the host %s, askHost says so, however recent the stored read is", async (_how, over, answered, title) => {
+		const { svc, db } = setup({ routes: { ...recorded(), ...over } });
+		const { id } = await stored(db);
+		const asked = await svc.askHost(RUN, id);
+		expect({ answered: asked?.answered, title: asked?.pr.title }).toEqual({ answered, title });
+	});
+
+	it("a status stored in the same millisecond is not shown as the host's answer when no host could be asked", async () => {
+		vi.useFakeTimers({ toFake: ["Date"], now: CREATED });
+		try {
+			const { svc, db, host } = setup({ repositories: [] });
+			const { id } = await stored(db);
+			const watches = new ThreadWatchesService(db as never, svc as never, {} as never, {} as never, {} as never);
+			const answer = await watches.toFinish(RUN, { ...input, prId: id });
+			expect(answer).toMatchObject({ action: { title: "Stored title" } });
+			expect(answer).not.toHaveProperty("action.checks");
+			expect(answer).not.toHaveProperty("action.reviews");
+			expect(host.calls).toEqual([]);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

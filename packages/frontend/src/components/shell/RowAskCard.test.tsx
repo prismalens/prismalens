@@ -86,6 +86,158 @@ describe("RowAsk, the ask card", () => {
 	const text = (id: string) =>
 		host.querySelector(`[data-testid="${id}"]`)?.textContent;
 
+	it("folds a long command, so Approve and Decline stay in view", async () => {
+		const long = Array.from({ length: 30 }, (_, i) => `echo step ${i}`).join(
+			"\n",
+		);
+		await card({
+			state: {
+				ask: { ...ask, detail: long },
+				busy: false,
+				onHost: true,
+			} as unknown as RowAskState,
+		});
+		const fold = host.querySelector('[data-testid="ask-fold"]');
+		expect(fold?.getAttribute("data-open")).toBe("false");
+		expect(fold?.querySelector("code")?.textContent).toBe(long);
+		const outside = [...host.querySelectorAll("button")].filter(
+			(b) => !fold?.contains(b),
+		);
+		expect(outside.map((b) => b.textContent)).toEqual(
+			expect.arrayContaining(["ApproveY", "DeclineN"]),
+		);
+	});
+
+	it.each([
+		["an agent's ask", { kind: "agent" }, "Goes as the next message"],
+		[
+			"a PrismaLens tool's ask",
+			{ kind: "tool", tool: "pl_thread_cancel", requestId: "r-1" },
+			"Reason",
+		],
+	])(
+		"the reason field says how the words of %s reach it",
+		async (_name, source, hint) => {
+			await card({
+				state: {
+					ask: { ...ask, source },
+					busy: false,
+					onHost: true,
+				} as unknown as RowAskState,
+			});
+			await act(async () => {
+				host
+					.querySelector<HTMLButtonElement>(
+						'[data-testid="row-ask-deny-reason"]',
+					)
+					?.click();
+			});
+			expect(
+				host
+					.querySelector('[data-testid="row-ask-reason"]')
+					?.getAttribute("placeholder"),
+			).toBe(hint);
+		},
+	);
+
+	it("draws an ask that names its action as the thread's own card does, and answers it from there", async () => {
+		const approve = vi.fn();
+		const decline = vi.fn();
+		await act(async () =>
+			root.render(
+				createElement(RowAsk, {
+					state: {
+						ask: {
+							...ask,
+							permission: {
+								toolKind: "other",
+								options: [],
+								action: { kind: "undo_turn", turn: 3 },
+							},
+						} as PendingAsk,
+						busy: false,
+						onHost: true,
+						approve,
+						decline,
+					} as unknown as RowAskState,
+					ended: false,
+					accessLevel: "supervised",
+					now: Date.parse("2026-11-12T12:00:00.000Z"),
+					count: 1,
+					openHref: () => {},
+				}),
+			),
+		);
+		const q = (id: string) =>
+			host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+		expect(q("ask-action-title")?.textContent).toBe("Turn 3");
+		expect(q("row-ask-why")).toBeNull();
+		expect(host.textContent).not.toContain("Run the migration");
+		expect(q("row-ask-approve")?.textContent).toBe("Undo turn");
+		await act(async () => q("row-ask-approve")?.click());
+		expect(approve).toHaveBeenCalledTimes(1);
+		await act(async () => q("row-ask-decline")?.click());
+		expect(decline.mock.calls).toEqual([[]]);
+	});
+
+	it("holds an action's exact input behind its mark, not the detail that sums it up", async () => {
+		await card({
+			state: {
+				ask: {
+					...ask,
+					detail: "Undo turn 3",
+					permission: {
+						toolKind: "act",
+						options: [],
+						input: '{"turn":3}',
+						action: { kind: "undo_turn", turn: 3 },
+					},
+				} as PendingAsk,
+				busy: false,
+				onHost: true,
+			} as unknown as RowAskState,
+		});
+		await act(async () => {
+			host
+				.querySelector<HTMLElement>('[data-testid="ask-action-why"]')
+				?.click();
+			await vi.dynamicImportSettled();
+		});
+		expect(
+			document.querySelector('[data-testid="ask-action-input"]')?.textContent,
+		).toBe('{"turn":3}');
+	});
+
+	it("shows a command once when the title only repeats it, and keeps a title that says more", async () => {
+		const asking = (title: string) =>
+			card({
+				state: {
+					ask: {
+						...ask,
+						title,
+						permission: {
+							toolKind: "execute",
+							options: [],
+							command: "pnpm db:migrate --env staging",
+						},
+					} as PendingAsk,
+					busy: false,
+					onHost: true,
+				} as unknown as RowAskState,
+			});
+		const titles = () =>
+			[...host.querySelectorAll('[data-testid="row-ask-title"]')].map(
+				(e) => e.textContent,
+			);
+		await asking("`pnpm db:migrate --env staging`");
+		expect(titles()).toEqual([]);
+		expect(text("row-ask-subject")).toBe("pnpm db:migrate --env staging");
+		expect(host.textContent?.split("pnpm db:migrate")).toHaveLength(2);
+		await asking("Update the staging database");
+		expect(titles()).toEqual(["Update the staging database"]);
+		expect(text("row-ask-subject")).toBe("pnpm db:migrate --env staging");
+	});
+
 	it("says our rule and the thread's mode beside the agent's message, which carries the agent's name", async () => {
 		const passedOn = {
 			...ask,

@@ -295,11 +295,15 @@ describe("ContextMeter", () => {
 			free: 58_000,
 			rows: [
 				{
-					category: "brief" as const,
+					category: "messages" as const,
 					tokens: 2000,
 					percent: 1,
 					items: [
-						{ label: "The brief", category: "brief" as const, tokens: 2000 },
+						{
+							label: "Message “Check the pool”",
+							category: "messages" as const,
+							tokens: 2000,
+						},
 					],
 				},
 				{
@@ -339,13 +343,13 @@ describe("ContextMeter", () => {
 			document.querySelector('[data-testid="context-meter-popover"]'),
 		).toBeNull();
 
-		const briefRow = document.querySelector(
-			'[data-testid="context-category-brief"]',
+		const messagesRow = document.querySelector(
+			'[data-testid="context-category-messages"]',
 		) as HTMLButtonElement | null;
-		expect(briefRow?.tagName).toBe("BUTTON");
-		expect(briefRow?.textContent).toContain("Brief and alert");
-		expect(briefRow?.textContent).toContain("2k");
-		expect(briefRow?.textContent).toContain("1%");
+		expect(messagesRow?.tagName).toBe("BUTTON");
+		expect(messagesRow?.textContent).toContain("Your messages");
+		expect(messagesRow?.textContent).toContain("2k");
+		expect(messagesRow?.textContent).toContain("1%");
 
 		const toolsRow = document.querySelector(
 			'[data-testid="context-category-tools"]',
@@ -370,7 +374,7 @@ describe("ContextMeter", () => {
 		expect(itemsBox?.textContent).toContain("12k");
 		expect(itemsBox?.textContent).toContain("search ×2");
 		expect(itemsBox?.textContent).toContain("3k");
-		expect(itemsBox?.textContent).not.toContain("The brief");
+		expect(itemsBox?.textContent).not.toContain("Message “Check the pool”");
 
 		const backBtn = document.querySelector(
 			'[data-testid="context-back"]',
@@ -485,11 +489,15 @@ describe("ContextTable (#1101)", () => {
 			free: 80_000,
 			rows: [
 				{
-					category: "brief" as const,
+					category: "messages" as const,
 					tokens: 2000,
 					percent: 1,
 					items: [
-						{ label: "The brief", category: "brief" as const, tokens: 2000 },
+						{
+							label: "Message “Check the pool”",
+							category: "messages" as const,
+							tokens: 2000,
+						},
 					],
 				},
 				{
@@ -513,10 +521,10 @@ describe("ContextTable (#1101)", () => {
 
 		const table = container.querySelector('[data-testid="context-breakdown"]');
 		expect(table).not.toBeNull();
-		const briefRow = container.querySelector('tr[data-category="brief"]');
-		expect(briefRow?.textContent).toContain("Brief and alert");
-		expect(briefRow?.textContent).toContain("2k");
-		expect(briefRow?.textContent).toContain("1%");
+		const messagesRow = container.querySelector('tr[data-category="messages"]');
+		expect(messagesRow?.textContent).toContain("Your messages");
+		expect(messagesRow?.textContent).toContain("2k");
+		expect(messagesRow?.textContent).toContain("1%");
 
 		const toolsRow = container.querySelector('tr[data-category="tools"]');
 		expect(toolsRow?.textContent).toContain("Other tool results");

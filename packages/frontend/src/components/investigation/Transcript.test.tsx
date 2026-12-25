@@ -312,6 +312,43 @@ describe("Transcript spine (#1020)", () => {
 		attachments: [],
 	});
 
+	it("prints a declined merge as one quiet line with the reason, never as your message", async () => {
+		const items = deriveTranscript([
+			{
+				kind: "operator_message",
+				runId: "run-1",
+				branchId: "run",
+				path: [],
+				seq: 1,
+				label: null,
+				ts: "2026-11-03T10:00:00.000Z",
+				text: "[PrismaLens] Your mcp__prismalens__pl_merge_pr call was denied by the user: Not today Do not ask again for the same thing.",
+				mode: "queue",
+				delivered: true,
+				origin: {
+					kind: "system",
+					id: "r-1",
+					name: "mcp__prismalens__pl_merge_pr",
+					about: "merging PR #7",
+				},
+			} as CanonicalEvent,
+		]);
+		await show(<Transcript items={items} agent="Agent" />);
+		const lines = [
+			...container.querySelectorAll('[data-testid="transcript-outcome"]'),
+		];
+		expect(lines.map((l) => l.getAttribute("data-verdict"))).toEqual([
+			"denied",
+		]);
+		expect(lines[0]?.textContent).toContain(
+			"You declined merging PR #7Not today",
+		);
+		expect(container.textContent).not.toContain("Do not ask again");
+		expect(
+			container.querySelector('[data-testid="transcript-operator"]'),
+		).toBeNull();
+	});
+
 	// 395146a00 introduces TurnEnd review query, requiring QueryClientProvider.
 	it("prints Answered and a PrismaLens call's outcome", async () => {
 		const items: TranscriptItem[] = [

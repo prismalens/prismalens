@@ -252,7 +252,9 @@ test.describe("Usage data consent", () => {
 		await expect(
 			page.getByText("The install id", { exact: true }),
 		).toBeVisible();
-		await expect(page.getByText("An install id:")).toBeVisible();
+		await expect(
+			page.getByText("With every event: the install id"),
+		).toBeVisible();
 		await expect(page.getByText("Never sent:")).toBeVisible();
 		await expect(
 			page.getByText("pseudonymous rather than anonymous"),

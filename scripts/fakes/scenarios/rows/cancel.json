@@ -10,7 +10,8 @@
 	"agents": {
 		"codex": {
 			"expect": "cancelled-orphaned",
-			"why": "Codex's interrupt ends the outer sandbox helper only; the inner codex-linux-sandbox and the tool re-parent to init on ubuntu-26.04 (#1153)"
+			"why": "Codex's interrupt ends the outer sandbox helper only; the inner codex-linux-sandbox and the tool re-parent to init on ubuntu-26.04 (#1153)",
+			"until": "0.178.0"
 		}
 	},
 	"fixtures": [

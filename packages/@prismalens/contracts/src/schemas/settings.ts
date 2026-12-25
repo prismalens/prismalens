@@ -986,6 +986,21 @@ export const TelemetryChoiceSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type TelemetryChoice = z.infer<typeof TelemetryChoiceSchema>;
 
+/**
+ * Every event telemetry can send, with what Settings says it holds. The API's event names are
+ * this list's keys, so an event with no sentence here does not compile.
+ */
+export const TELEMETRY_EVENTS = {
+	setup_completed: "Sharing was turned on: sent once.",
+	integration_configured: "An account was connected: GitHub, Slack or other.",
+	run_started:
+		"A thread's first turn started: which coding agent, and whether the thread is a chat, was started by hand or neither. Later turns send nothing.",
+	run_finished:
+		"A thread's first turn ended: its outcome, how long it took as one of four ranges, and a category for a failure.",
+	install_active:
+		"Once a day while PrismaLens is running: this install is active.",
+} as const;
+
 export const TelemetrySettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		choice: TelemetryChoiceSchema.nullable(),

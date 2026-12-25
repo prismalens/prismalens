@@ -378,7 +378,7 @@ export default defineChecks([
 			const dock = page.getByTestId("ask-dock");
 			await expect(dock).toBeVisible();
 			const hint = await placeholder(page);
-			if (hint !== "Type to decline with feedback")
+			if (hint !== "Type to decline and send a message")
 				fails.push(`composer placeholder was "${hint}"`);
 			await dock.getByTestId("ask-dock-allow").focus();
 			await page.keyboard.press("Escape");

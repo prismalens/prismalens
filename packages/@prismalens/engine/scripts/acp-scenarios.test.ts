@@ -151,6 +151,26 @@ describe("checkRow cancelled-orphaned (#914)", () => {
 	});
 });
 
+describe("expectationFor a known failure with an `until`", () => {
+	const row = {
+		row: "cancel",
+		expect: "cancelled",
+		agents: { codex: { expect: "cancelled-orphaned", why: "x", until: "0.178.0" } },
+	} as unknown as Row;
+
+	it.each([
+		["0.177.4", { expect: "cancelled-orphaned", why: "x" }],
+		["0.178.0", { expect: "cancelled" }],
+		["0.179.0", { expect: "cancelled" }],
+	])("at %s expects %o", (version, expected) => {
+		expect(expectationFor(row, "codex", version)).toEqual(expected);
+	});
+
+	it("keeps the known failure when the version is unknown", () => {
+		expect(expectationFor(row, "codex")).toEqual({ expect: "cancelled-orphaned", why: "x" });
+	});
+});
+
 describe("expectationFor a row that observes a source-read fact", () => {
 	const row = {
 		row: "brief-placement",

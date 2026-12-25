@@ -191,7 +191,7 @@ async function permissionDock(page: Page, id: string, testInfo: TestInfo) {
 		}
 		await expect(dock).toHaveAttribute("data-ask-id", pending[0].ask.askId);
 	}
-	await expect(dock.getByTestId("ask-dock-title")).toHaveText(COMMAND);
+	await expect(dock.getByTestId("ask-dock-subject")).toHaveText(COMMAND);
 	return dock;
 }
 
@@ -440,7 +440,7 @@ for (const agentId of HARNESS_IDS) {
 						await expect(page).toHaveURL(new RegExp(`/threads/${id}$`));
 						const dock = page.getByTestId("ask-dock");
 						await expect(dock).toBeVisible();
-						await expect(dock.getByTestId("ask-dock-title")).toHaveText(
+						await expect(dock.getByTestId("ask-dock-subject")).toHaveText(
 							COMMAND,
 						);
 						await expect(card).toHaveCount(0);

@@ -1,0 +1,10 @@
+- text: Beside a sidebar row
+- 'region "Merge PR #7"':
+  - strong: Round cart totals per line
+  - 'button "PR #7, checks passed"': /#7 \d+/
+  - button "From fix/cart-totals"
+  - text: 4 commits become 1
+  - button "Into main"
+  - 'button /Changes: 3 files, \d+ added, 8 removed/': /\+\d+ −8/
+  - button "Decline"
+  - button "Squash and merge"

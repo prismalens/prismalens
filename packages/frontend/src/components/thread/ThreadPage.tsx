@@ -126,6 +126,7 @@ import {
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { useAppCommand } from "@/lib/app-commands";
+import { declineHint } from "@/lib/ask-lines";
 import { askRefusal, startedByPrismaLens } from "@/lib/ask-refusal";
 import { uploadThreadAttachment } from "@/lib/attachments";
 import { useOpeningRead, useReadAdvance } from "@/lib/attention/use-attention";
@@ -2009,6 +2010,25 @@ export function ThreadPage({ id }: { id: string }) {
 			(run.isActive || a.source.kind === "tool") &&
 			!askRefusal(a, onHost, startedByPrismaLens(inv)),
 	);
+	const declineWith = (askId: string, env: SendEnvelope, now = false) =>
+		declineAsk
+			.mutateAsync({
+				id: inv.id,
+				askId,
+				answer: {
+					kind: "permission",
+					decision: "deny",
+					reason: env.text.trim(),
+				},
+			})
+			.then(
+				() => "sent" as const,
+				(e) => {
+					if (!isConflict(e)) throw e;
+					setSettledAsks((s) => new Set(s).add(askId));
+					return onSend(env, now);
+				},
+			);
 	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet §2).
 	const forkable = !inv.scheduleId;
 	const forkFrom = (key: string) => {
@@ -2363,27 +2383,16 @@ export function ThreadPage({ id }: { id: string }) {
 								});
 							}
 							// Typing while an ask waits declines it with your words as the reason (#1101 cat 8 item 4).
-							if (declinable && env.text.trim() && !env.attachments.length)
-								return declineAsk
-									.mutateAsync({
-										id: inv.id,
-										askId: declinable.askId,
-										answer: {
-											kind: "permission",
-											decision: "deny",
-											reason: env.text.trim(),
-										},
-									})
-									.then(
-										() => "sent" as const,
-										(e) => {
-											if (!isConflict(e)) throw e;
-											setSettledAsks((s) => new Set(s).add(declinable.askId));
-											return onSend(env, now);
-										},
-									);
+							if (
+								declinable &&
+								env.text.trim() &&
+								!env.attachments.length &&
+								!env.quotes.length
+							)
+								return declineWith(declinable.askId, env, now);
 							return onSend(env, now);
 						}}
+						onDeclineAsk={declineWith}
 						scope={`thread:${inv.id}`}
 						recallable={recallable}
 						onStop={() => run.stop()}
@@ -2399,7 +2408,7 @@ export function ThreadPage({ id }: { id: string }) {
 						resuming={resume.isPending}
 						placeholder={
 							declinable
-								? "Type to decline with feedback"
+								? declineHint(declinable)
 								: run.isActive
 									? "Message the agent"
 									: // A send that forks says so on its button; the box always reads Reply.

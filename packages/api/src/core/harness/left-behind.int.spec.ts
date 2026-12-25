@@ -70,9 +70,14 @@ const headLog = (ws: string) =>
 
 /** Stops the rebase after its first commit, as an agent that is cut off there would. */
 function rebaseHalfway(ws: string, onto: string) {
-	git(["rebase", "-q", "-i", onto], ws, {
-		GIT_SEQUENCE_EDITOR: "sed -i '1a break'",
-	});
+	// Node edits the list: macOS's sed takes `-i` and `a` differently from GNU's.
+	const editor = join(tmp, "break-after-first.mjs");
+	writeFileSync(
+		editor,
+		'import { readFileSync, writeFileSync } from "node:fs";\nconst [first, ...rest] = readFileSync(process.argv[2], "utf8").split("\\n");\nwriteFileSync(process.argv[2], [first, "break", ...rest].join("\\n"));\n',
+	);
+	const quoted = [process.execPath, editor].map((p) => `"${p.replaceAll("\\", "/")}"`);
+	git(["rebase", "-q", "-i", onto], ws, { GIT_SEQUENCE_EDITOR: quoted.join(" ") });
 }
 
 const checkout = (dest: string, source: object) =>

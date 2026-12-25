@@ -5,8 +5,8 @@
 - button /Context \d+ percent used/: /[\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
 - table:
   - rowgroup:
-    - row /Brief and alert \d+ <1%/:
-      - cell "Brief and alert"
+    - row /Your messages \d+ <1%/:
+      - cell "Your messages"
       - cell /\d+/
       - cell "<1%"
     - row /Attachments [\d,.]+[bkmBKM]+ <1%/:
@@ -29,5 +29,5 @@
 - paragraph: Largest items
 - paragraph: /pl_run_status [\d,.]+[bkmBKM]+/
 - paragraph: /grafana\.png [\d,.]+[bkmBKM]+/
-- paragraph: /The brief \d+/
+- paragraph: "/Message “CheckoutLatencyHigh fired: p99 …” \\d+/"
 - paragraph: Estimated

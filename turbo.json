@@ -78,7 +78,7 @@
 		},
 		"@prismalens/database#test": {
 			"env": ["VITEST_TIMEOUT_BUDGET"],
-			"dependsOn": ["^build", "db:generate"],
+			"dependsOn": ["build", "^build", "db:generate"],
 			"outputs": ["coverage/**", "*.xml"]
 		},
 		"db:migrate": {

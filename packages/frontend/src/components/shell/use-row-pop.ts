@@ -37,7 +37,14 @@ export function useRowPop(live: boolean) {
 	useEffect(() => {
 		if (!open) return;
 		const away = (e: Event) => {
-			if (!(e.target instanceof Element && e.target.closest(CARDS))) set(false);
+			// A fact's popover hangs off the card, so scrolling it leaves the card open too.
+			if (
+				!(
+					e.target instanceof Element &&
+					e.target.closest(`${CARDS},[data-radix-popper-content-wrapper]`)
+				)
+			)
+				set(false);
 		};
 		document.addEventListener("scroll", away, { capture: true, passive: true });
 		return () =>

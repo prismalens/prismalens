@@ -41,6 +41,7 @@ import {
 } from "@prismalens/config";
 import { HARNESS_IDS } from "@prismalens/config/harness";
 import type {
+	TELEMETRY_EVENTS,
 	TelemetrySettings,
 	UpdateTelemetrySettings,
 } from "@prismalens/contracts";
@@ -150,7 +151,8 @@ export type InvestigationState = (typeof INVESTIGATION_STATES)[number];
 export type DurationBucket = (typeof DURATION_BUCKETS)[number];
 export type ErrorClass = (typeof ERROR_CLASSES)[number];
 
-export interface TelemetryEventProps {
+export type TelemetryEvent = keyof typeof TELEMETRY_EVENTS;
+export interface TelemetryEventProps extends Record<TelemetryEvent, object> {
 	setup_completed: Record<string, never>;
 	integration_configured: { kind: IntegrationKind };
 	run_started: {
@@ -164,7 +166,6 @@ export interface TelemetryEventProps {
 	};
 	install_active: Record<string, never>;
 }
-export type TelemetryEvent = keyof TelemetryEventProps;
 
 /**
  * Every property name the taxonomy may carry, and the closed set of values it

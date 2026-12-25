@@ -20,6 +20,8 @@ import {
 } from "@tanstack/react-query";
 import { useRef } from "react";
 import { useToast } from "@/hooks/use-toast";
+import { setAskError } from "@/lib/ask-errors";
+import { getErrorMessage } from "@/lib/get-error-message";
 import { resumeFailed } from "@/lib/restart";
 import { orpc } from "../orpc-client";
 
@@ -148,7 +150,10 @@ export function useAnswerAsk() {
 	const asksKey = orpc.threads.asks.queryKey({ input: {} });
 	return useMutation({
 		...orpc.investigations.answerAsk.mutationOptions(),
+		// An answer goes now or says why not: held until the browser is online, it would look sent and act later.
+		networkMode: "always",
 		onMutate: async ({ askId }) => {
+			setAskError(askId, null);
 			await client.cancelQueries({ queryKey: asksKey });
 			const before = client.getQueryData<ThreadAsks>(asksKey);
 			if (before)
@@ -157,7 +162,8 @@ export function useAnswerAsk() {
 				});
 			return { before };
 		},
-		onError: (_e, _v, ctx) => {
+		onError: (e, { askId }, ctx) => {
+			setAskError(askId, getErrorMessage(e));
 			if (ctx?.before) client.setQueryData(asksKey, ctx.before);
 		},
 		onSettled: () => client.invalidateQueries({ queryKey: orpc.threads.key() }),
@@ -203,7 +209,10 @@ export function useAnsweredHere(): readonly AnsweredHere[] {
 
 /** Hand a run the secret it asked for (#1024): write-only, the value never comes back. */
 export function useAnswerSecret() {
-	return useMutation(orpc.investigations.answerSecret.mutationOptions());
+	return useMutation({
+		...orpc.investigations.answerSecret.mutationOptions(),
+		networkMode: "always",
+	});
 }
 
 /** Change a queued message's text before the agent reads it (#1024). */
