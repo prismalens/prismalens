@@ -1437,7 +1437,7 @@ export class PullRequestsService implements OnModuleInit {
 						...detail,
 						stale: false,
 						...(confirmed && action === "merge" && saved.openedHere
-							? { settlePending: true }
+							? pendingSettle(parseDetail(current.detail))
 							: {}),
 						finishReceipts: [
 							...receipts.filter((r) => r.key !== key),
@@ -1515,9 +1515,13 @@ export class PullRequestsService implements OnModuleInit {
 
 	private async settleMerged(id: string) {
 		const rows = await this.rows(id);
-		const owner = rows.find(
-			(r) => r.state === "merged" && parseDetail(r.detail).settlePending,
-		);
+		const seen = (r: PullRequestRow) => parseDetail(r.detail).mergeSeenAt ?? "";
+		const owner = rows
+			.filter(
+				(r) => r.state === "merged" && parseDetail(r.detail).settlePending,
+			)
+			.sort((a, b) => seen(a).localeCompare(seen(b)))
+			.at(-1);
 		if (
 			!owner ||
 			rows.some((r) => r.state !== "merged" && r.state !== "closed")
@@ -1569,6 +1573,7 @@ export class PullRequestsService implements OnModuleInit {
 								detail: JSON.stringify({
 									...parseDetail(current.detail),
 									settlePending: undefined,
+									mergeSeenAt: undefined,
 								}),
 							},
 						});
@@ -2003,6 +2008,12 @@ export class PullRequestsService implements OnModuleInit {
 	}
 }
 
+/** Marks a merge that may settle the thread; a later read keeps when it was first seen. */
+const pendingSettle = (now: PrDetail) => ({
+	settlePending: true,
+	mergeSeenAt: now.mergeSeenAt ?? clock.date().toISOString(),
+});
+
 /**
  * A host read's detail plus what writers other than the poll keep in the row: the re-run
  * ledger, posted comments and this head's logs, from the row as it is now (#1176 D9).
@@ -2043,7 +2054,7 @@ function keptFrom(
 		...(now.own ? { own: now.own } : {}),
 		...(now.openedHere ? { openedHere: true } : {}),
 		...(now.settlePending || (merged && now.openedHere)
-			? { settlePending: true }
+			? pendingSettle(now)
 			: {}),
 		...(now.finishReceipts ? { finishReceipts: now.finishReceipts } : {}),
 		...(now.reruns ? { reruns: now.reruns } : {}),

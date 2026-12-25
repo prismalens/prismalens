@@ -43,7 +43,7 @@ import { InvestigationsService } from "../investigations/investigations.service.
 import { OUTSTANDING } from "./outstanding.js";
 import { endSubscriptions, LIVE_SUB_STATES } from "./pr-subscriptions/ends.js";
 import { type Ended, endedLine, isSettled } from "./settled.js";
-import { readSettleAfterDays } from "./thread-status.service.js";
+import { readSettleAfterDays, settleEndsOf } from "./thread-status.service.js";
 import { recordWatchEvent } from "./watch-events.js";
 
 export { type Ended, endedLine, endedNote, isSettled } from "./settled.js";
@@ -264,6 +264,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 					lastActivityAt: true,
 					updatedAt: true,
 					teardownAt: true,
+					settleEnds: true,
 				},
 			});
 			if (only === "due") {
@@ -304,9 +305,11 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				cronNames: crons.map((c) => c.name).slice(0, 3),
 			};
 			const line = endedLine(all);
-			// Nothing was left to end after all: a promise to end it goes.
+			// Nothing was left to end after all: a promise to end it goes. Counts an earlier, unfinished pass ended stay.
 			if (!line && list.length === 1)
-				for (const r of rows.filter((r) => list.includes(r.id)))
+				for (const r of rows.filter(
+					(r) => list.includes(r.id) && !settleEndsOf(r)?.doneAt,
+				))
 					await tx.investigation.update({
 						where: { id: r.id },
 						data: { settleEnds: null, updatedAt: r.updatedAt },
@@ -325,6 +328,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 											wakes: all.wakes,
 											watches: all.watches,
 											crons: all.crons,
+											doneAt: now.toISOString(),
 										} satisfies SettleEnds),
 									}
 								: {}),

@@ -100,6 +100,8 @@ import {
 import { unitsOf } from "./thread-sections.js";
 import {
 	sectionThreads,
+	settledByOf,
+	settleEndsOf,
 	ThreadStatusService,
 } from "./thread-status.service.js";
 import { renameThread } from "./thread-titles.js";
@@ -1354,6 +1356,7 @@ export class ThreadsService {
 				id: r.id,
 				settledAt: r.settledAt?.toISOString() ?? null,
 				settleActionId,
+				...(r.settledAt ? reasonOf(r) : {}),
 			})),
 			undoUntil: undoUntil.toISOString(),
 			ended,
@@ -1411,8 +1414,10 @@ export class ThreadsService {
 					id: r.id,
 					settledAt: r.settledAt ? new Date(r.settledAt) : null,
 					settleActionId: randomUUID(),
-					settledBy: null,
-					settleEnds: null,
+					settledBy:
+						r.settledAt && r.settledBy ? JSON.stringify(r.settledBy) : null,
+					settleEnds:
+						r.settledAt && r.settleEnds ? JSON.stringify(r.settleEnds) : null,
 					...(r.settleActionId ? { onlyIfBy: r.settleActionId } : {}),
 					// A thread settled before the one being undone keeps the teardown it already had.
 					...(r.settledAt ? {} : { teardownAt: null }),
@@ -1480,6 +1485,16 @@ export class ThreadsService {
 		liveChanges.noteTopic("threads");
 		return next;
 	}
+}
+
+/** Why a settled row is settled and what that ended, as Undo hands it back. */
+function reasonOf(r: Pick<Investigation, "settledBy" | "settleEnds">) {
+	const settledBy = settledByOf(r);
+	const settleEnds = settleEndsOf(r);
+	return {
+		...(settledBy ? { settledBy } : {}),
+		...(settleEnds ? { settleEnds } : {}),
+	};
 }
 
 /** The row's automatic-updates pause, for Waiting for you; null when none. */

@@ -83,6 +83,8 @@ export const SettleEndsSchema = /* @__PURE__ */ lazySchema(() =>
 		wakes: z.number().int().nonnegative(),
 		watches: z.number().int().nonnegative(),
 		crons: z.number().int().nonnegative(),
+		/** When they ended; absent while the settle only says what it will end. */
+		doneAt: DateStringSchema.optional(),
 	}),
 );
 export type SettleEnds = z.infer<typeof SettleEndsSchema>;
@@ -109,7 +111,7 @@ export const SettledInfoSchema = /* @__PURE__ */ lazySchema(() =>
 		actionId: z.string().nullable(),
 		/** Until then nothing it holds has ended, and Undo keeps all of it. */
 		undoUntil: DateStringSchema.optional(),
-		/** What it ends, or ended once `undoUntil` is gone; absent when that is nothing. */
+		/** What it will end, or ended once it carries `doneAt`; absent when that is nothing. */
 		ends: SettleEndsSchema.optional(),
 	}),
 );
