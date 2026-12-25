@@ -33,7 +33,7 @@ const AttentionRuntime = lazyPart(() =>
 const PagesColumn = lazyPart(
 	() => import("@/components/settings/PagesColumn").then((m) => m.PagesColumn),
 	// Its own width while it loads, so the page beside it never shifts.
-	<div className="w-(--pages-w) shrink-0 bg-sidebar" />,
+	<div className="w-60 shrink-0 bg-sidebar xl:w-72 min-[1440px]:w-80" />,
 	{ now: true },
 );
 const RestartNotice = lazyPart(() =>

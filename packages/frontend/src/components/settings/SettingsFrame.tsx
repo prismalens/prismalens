@@ -40,14 +40,14 @@ export function SettingsFrame({
 	const [slot, setSlot] = useState<HTMLElement | null>(null);
 	return (
 		<div
-			className="h-full overflow-y-auto bg-canvas px-4"
+			className="h-full overflow-y-auto bg-canvas"
 			ref={frame}
 			data-testid="settings-frame"
 		>
 			<div
 				className={cn(
-					"mx-auto w-full pb-12",
-					wide ? "max-w-[62rem]" : "max-w-(--page-w)",
+					"mx-auto w-full px-4 pb-12",
+					wide ? "max-w-[64rem]" : "max-w-[42rem]",
 				)}
 			>
 				<PageTop
@@ -142,11 +142,9 @@ export function SectionList({ current }: { current?: SettingsTab }) {
 				<section
 					key={group}
 					aria-label={group}
-					className="relative mt-2.5 grid gap-px pt-2.5 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-hairline first-of-type:mt-3 first-of-type:pt-0 first-of-type:before:hidden"
+					className="relative mt-3 grid gap-0.5 pt-4 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-hairline first-of-type:mt-4 first-of-type:pt-0 first-of-type:before:hidden"
 				>
-					<h2 className="px-3 pb-0.5 text-meta font-medium text-text-3">
-						{group}
-					</h2>
+					<h2 className="px-3 text-meta font-medium text-text-3">{group}</h2>
 					{pages.map(({ tab, label }) => (
 						<Link
 							key={tab}
@@ -157,7 +155,7 @@ export function SectionList({ current }: { current?: SettingsTab }) {
 							aria-current={open === tab ? "page" : undefined}
 							data-testid={`settings-nav-${tab}`}
 							className={cn(
-								"flex min-h-7 min-w-0 items-center rounded-control touch:min-h-11 px-3 text-body text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-2 hover:text-text-1",
+								"flex min-h-8 min-w-0 items-center rounded-control px-3 text-body text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-2 hover:text-text-1",
 								open === tab &&
 									"bg-surface-3 font-medium text-text-1 hover:bg-surface-3",
 							)}

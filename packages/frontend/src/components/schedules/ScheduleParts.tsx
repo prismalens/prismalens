@@ -134,7 +134,7 @@ export function Facts({ schedule: s }: { schedule: Schedule }) {
 		],
 	];
 	return (
-		<dl className="grid grid-cols-1 gap-0.5 overflow-hidden rounded-pool bg-surface-2 @lg:grid-cols-2">
+		<dl className="grid grid-cols-1 gap-0.5 overflow-hidden rounded-pool bg-surface-2 @lg:grid-cols-2 @3xl:grid-cols-4">
 			{items.map(([k, v, sub]) => (
 				<div key={k} className="px-3.5 py-3">
 					<dt className="text-meta text-text-3">{k}</dt>
@@ -177,7 +177,7 @@ export function TickRow({
 	const unseen = tick.run?.unseen === true;
 	return (
 		<div
-			className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-1 py-1.5 @xl:grid-cols-[150px_minmax(0,1fr)_80px_auto]"
+			className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-1 py-1.5 @3xl:grid-cols-[150px_minmax(0,1fr)_80px_auto]"
 			data-testid="schedule-tick"
 			data-unseen={unseen}
 		>
@@ -190,7 +190,7 @@ export function TickRow({
 				{whenText(tick.scheduledFor)}
 				{unseen && <span className="sr-only">, unread</span>}
 			</span>
-			<span className="col-start-1 flex min-w-0 text-body @xl:col-start-auto">
+			<span className="col-start-1 flex min-w-0 text-body @3xl:col-start-auto">
 				<Status
 					kind={line.status}
 					word={line.text}
@@ -198,13 +198,13 @@ export function TickRow({
 					className="min-w-0"
 				/>
 			</span>
-			<span className="hidden text-meta text-text-3 @xl:block">
+			<span className="hidden text-meta text-text-3 @3xl:block">
 				{durationText(
 					tick.run?.startedAt ?? null,
 					tick.run?.completedAt ?? null,
 				)}
 			</span>
-			<span className="col-start-2 row-span-2 row-start-1 @xl:col-start-auto @xl:row-span-1 @xl:row-start-auto">
+			<span className="col-start-2 row-span-2 row-start-1 @3xl:col-start-auto @3xl:row-span-1 @3xl:row-start-auto">
 				{line.link && (
 					<Link
 						to="/threads/$id"
