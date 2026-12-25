@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
  * An on/off setting: the track fills with the accent when on; off sits on --track.
  * The box is 24 px (44 px on a phone) with the 34x20 track painted in its content box,
  * so the target meets the size floor without a bigger track (#1101 bar 5.7).
+ * Each radius is the padding on its axis plus the track's 10 px, or the phone's track turns oval.
  */
 function Switch({
 	className,
@@ -19,7 +20,7 @@ function Switch({
 		<SwitchPrimitive.Root
 			data-slot="switch"
 			className={cn(
-				"peer inline-flex h-6 w-[38px] shrink-0 items-center rounded-full bg-track bg-clip-content p-0.5 transition-colors duration-(--dur-fast) ease-(--ease-standard) disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-accent-solid max-sm:h-11 max-sm:w-11 max-sm:bg-clip-content max-sm:px-[5px] max-sm:py-3",
+				"peer inline-flex h-6 w-[38px] shrink-0 items-center rounded-full bg-track bg-clip-content p-0.5 transition-colors duration-(--dur-fast) ease-(--ease-standard) disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-accent-solid max-sm:h-11 max-sm:w-11 max-sm:rounded-[15px/22px] max-sm:bg-clip-content max-sm:px-[5px] max-sm:py-3",
 				className,
 			)}
 			{...props}
