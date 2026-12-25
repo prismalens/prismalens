@@ -401,6 +401,16 @@ async function workedThread(name: string, set: { location?: string } = {}) {
 	const [a, b] = (await dirs(id)) as [string, string];
 	return { p, id, a, b };
 }
+/** Stops the loop once the thread's job has ended, which is after the thread does: cut in between, it never ends. */
+async function stopLoopAfter(id: string) {
+	await eventually(
+		async () => (await pl.prisma()).job.findFirstOrThrow({ where: { investigationId: id } }),
+		(job) => job.status !== "running",
+		`the job of thread ${id} to end`,
+		20_000,
+	);
+	await (await loop()).stop();
+}
 const followUp = (id: string) => pl.fetchAs("POST", `/threads/${id}/messages`, { text: "And the other one?" });
 const continueInNew = async (id: string) => {
 	const res = await pl.fetchAs("POST", `/threads/${id}/new-worktree`, {});
@@ -428,7 +438,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 			const t = await workedThread(`unplugged-${how.replace(" ", "-")}`, { location: drive });
 			rmSync(t.a, { recursive: true, force: true });
 			await followUp(t.id);
-			await (await loop()).stop();
+			await stopLoopAfter(t.id);
 			expect((await continueInNew(t.id)).status).toBe(200);
 			const away = await unplug(t.id, drive);
 			if (how === "runs") (await loop()).start();
@@ -461,7 +471,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 
 		await followUp(t.id);
 		expect((await row(t.id)).endReason).toBe("folder_gone");
-		await (await loop()).stop();
+		await stopLoopAfter(t.id);
 		expect((await continueInNew(t.id)).status).toBe(200);
 		const addendum = (await jobData(t.id)).resume?.context?.addendum;
 		expect(addendum).toContain(`b: branch ${branch} at ${head.slice(0, 12)}`);
@@ -549,7 +559,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		const t = await workedThread("two-gone");
 		rmSync(t.a, { recursive: true, force: true });
 		await followUp(t.id);
-		await (await loop()).stop();
+		await stopLoopAfter(t.id);
 		expect((await continueInNew(t.id)).status).toBe(200);
 		rmSync(t.b, { recursive: true, force: true });
 		(await loop()).start();
@@ -587,7 +597,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		const t = await workedThread("stop-race");
 		rmSync(t.b, { recursive: true, force: true });
 		await followUp(t.id);
-		await (await loop()).stop();
+		await stopLoopAfter(t.id);
 		const jobs = async () => (await pl.prisma()).job.findMany({ where: { investigationId: t.id } });
 		const before = await jobs();
 		const { DispatchService } = await import("../../infrastructure/dispatch/dispatch.service.js");
@@ -615,7 +625,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		const t = await workedThread("cancelled-continue");
 		rmSync(t.b, { recursive: true, force: true });
 		await followUp(t.id);
-		await (await loop()).stop();
+		await stopLoopAfter(t.id);
 		expect((await continueInNew(t.id)).status).toBe(200);
 		expect((await pl.fetchAs("POST", `/threads/${t.id}/cancel`, {})).status).toBe(200);
 		const now = await ended(t.id);
