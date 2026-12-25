@@ -223,12 +223,14 @@ export class SettingsController {
 						});
 					}
 					await this.refuseWhileRunning();
-					const done = await this.runReset(() =>
-						this.settingsService.factoryReset(),
-					);
-					// The switches went with the settings, so what they kept running stops too.
-					await this.previews?.reconcile();
-					return done;
+					const reset = () => this.settingsService.factoryReset();
+					const { previews } = this;
+					if (!previews) return this.runReset(reset);
+					const done = await this.runReset(() => previews.whileWiping(reset));
+					const stillRunning = (await previews.list())
+						.filter((p) => p.problem === "not_stopped")
+						.map((p) => p.label);
+					return stillRunning.length ? { ...done, stillRunning } : done;
 				},
 			),
 		};

@@ -17,6 +17,7 @@ const entry = (id: string, label: string) => ({
 });
 previews.contribute("a test", [entry("alpha", "Alpha"), entry("beta", "Beta")]);
 const ALPHA = "alpha" as never;
+const BETA = "beta" as never;
 
 /** Settings in memory; `failing` makes every read throw. */
 function database(rows: Record<string, string> = {}) {
@@ -185,6 +186,37 @@ describe("what a preview keeps running", () => {
 		expect(log).toEqual(["door start", "door stop"]);
 	});
 
+	it("stops the work when the switch can't be read back after it was saved", async () => {
+		service.follow(ALPHA, follower("door"));
+		await service.set("alpha", true);
+		db.failing = true;
+		const after = await service.set("alpha", false);
+		// The answer lists both, and neither can be read.
+		expect(said()).toEqual([UNREADABLE, "Preview beta is off: its switch can't be read"]);
+		expect(log).toEqual(["door start", "door stop"]);
+		expect(db.rows).toEqual({ "preview.alpha": "false" });
+		expect(after.find((p) => p.id === "alpha")).toMatchObject({ on: false, problem: "unreadable" });
+	});
+
+	it("turns one off while another is still starting", async () => {
+		let opened = () => {};
+		service.follow(BETA, follower("beta"));
+		await service.set("beta", true);
+		service.follow(ALPHA, {
+			start: () =>
+				new Promise<void>((done) => {
+					opened = done;
+				}),
+			stop: () => {},
+		});
+		const on = service.set("alpha", true);
+		const off = service.set("beta", false).then(() => log.push("beta is off"));
+		await vi.waitFor(() => expect(log).toEqual(["beta start", "beta stop", "beta is off"]));
+		expect(db.rows["preview.beta"]).toBe("false");
+		opened();
+		await Promise.all([on, off]);
+	});
+
 	it("moves one switch at a time, in the order pressed", async () => {
 		let opened = () => {};
 		service.follow(ALPHA, {
@@ -203,6 +235,53 @@ describe("what a preview keeps running", () => {
 		await Promise.all([on, off]);
 		expect(log).toEqual(["start", "stop"]);
 		expect(db.rows).toEqual({ "preview.alpha": "false" });
+	});
+});
+
+describe("a wipe of the settings", () => {
+	const wipe = async () => {
+		for (const key of Object.keys(db.rows)) delete db.rows[key];
+		return "wiped";
+	};
+
+	it("stops what the lost switches kept running, and answers what the wipe did", async () => {
+		service.follow(ALPHA, follower("door"));
+		await service.set("alpha", true);
+		expect(await service.whileWiping(wipe)).toBe("wiped");
+		expect(log).toEqual(["door start", "door stop"]);
+	});
+
+	it("stops it too when the wipe fails after the switches went, and passes the failure on", async () => {
+		service.follow(ALPHA, follower("door"));
+		await service.set("alpha", true);
+		const failing = service.whileWiping(async () => {
+			await wipe();
+			throw new Error("a file is in use");
+		});
+		expect(await refused(failing)).toBe("Error: a file is in use");
+		expect(log).toEqual(["door start", "door stop"]);
+	});
+
+	it("refuses a press still waiting when it began, so nothing turns on after it", async () => {
+		let opened = () => {};
+		service.follow(ALPHA, {
+			start: () => {
+				log.push("start");
+				return new Promise<void>((done) => {
+					opened = done;
+				});
+			},
+			stop: () => void log.push("stop"),
+		});
+		const first = service.set("alpha", true);
+		await vi.waitFor(() => expect(log).toEqual(["start"]));
+		const waiting = refused(service.set("alpha", true));
+		const wiped = service.whileWiping(wipe);
+		opened();
+		await Promise.all([first, wiped]);
+		expect(await waiting).toBe("CONFLICT: PrismaLens was being reset, so Alpha didn't change. Try again.");
+		expect(log).toEqual(["start", "stop"]);
+		expect(db.rows).toEqual({});
 	});
 });
 

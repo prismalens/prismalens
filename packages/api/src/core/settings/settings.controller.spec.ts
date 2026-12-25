@@ -16,6 +16,8 @@ import type { HarnessRefreshService } from "../harness/harness-refresh.service.j
 import type { AgentSetupService } from "../harness/agent-setup.service.js";
 import type { DiagnosticsService } from "./diagnostics.service.js";
 import type { UpdateService } from "./update.service.js";
+import type { Preview } from "@prismalens/contracts";
+import type { PreviewsService } from "../previews/previews.service.js";
 
 vi.mock("../../modules/run-workspaces/editors.js", async (original) => ({
 	...(await original<typeof import("../../modules/run-workspaces/editors.js")>()),
@@ -45,7 +47,7 @@ const host = {
 	},
 };
 
-function dangerHandlers(settings: Partial<SettingsService>) {
+function dangerHandlers(settings: Partial<SettingsService>, previews?: Partial<PreviewsService>) {
 	const controller = new SettingsController(
 		settings as SettingsService,
 		{} as HarnessService,
@@ -54,6 +56,7 @@ function dangerHandlers(settings: Partial<SettingsService>) {
 		{} as DiagnosticsService,
 		{} as HarnessRefreshService,
 		{} as AgentSetupService,
+		previews as PreviewsService | undefined,
 	);
 	const procedures = controller.danger() as unknown as Record<
 		string,
@@ -110,6 +113,23 @@ describe("SettingsController danger zone (#605 edge 28)", () => {
 		await expect(
 			h.factoryReset({ input: { confirmation: "FACTORY RESET" }, context: host }),
 		).resolves.toEqual({ success: true, message: "done" });
+	});
+
+	it("names each preview still running after a factory reset, and none when all stopped", async () => {
+		const settings = {
+			activeRunCount: vi.fn(async () => 0),
+			factoryReset: vi.fn(async () => ({ success: true, message: "done" })),
+		};
+		const problems = ["not_stopped", null, "not_stopped"];
+		const h = dangerHandlers(settings, {
+			whileWiping: (work) => work(),
+			list: async () => ["Alpha", "Beta", "Gamma"].map((label, i) => ({ label, problem: problems[i] }) as Preview),
+		});
+		const reset = () => h.factoryReset({ input: { confirmation: "FACTORY RESET" }, context: host });
+
+		expect(await reset()).toEqual({ success: true, message: "done", stillRunning: ["Alpha", "Gamma"] });
+		problems.fill(null);
+		expect(await reset()).toEqual({ success: true, message: "done" });
 	});
 
 	it("refuses resetData to a paired device and runs it for the owner", async () => {

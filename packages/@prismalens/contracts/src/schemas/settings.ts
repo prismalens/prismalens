@@ -873,6 +873,8 @@ export const DangerOperationResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		success: z.boolean(),
 		message: z.string().optional(),
+		/** Previews whose work a factory reset could not stop; a restart ends it. */
+		stillRunning: z.array(z.string()).optional(),
 	}),
 );
 export type DangerOperationResult = z.infer<typeof DangerOperationResultSchema>;

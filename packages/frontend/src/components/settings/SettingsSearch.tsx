@@ -5,8 +5,10 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { Pool, Row } from "@/components/shared/Row";
+import { Loading, Problem } from "@/components/shared/State";
 import { Input } from "@/components/ui/input";
 import { usePreviews } from "@/lib/api/hooks/use-previews-orpc";
+import { useRead } from "@/lib/api/read";
 import { searchSettings } from "./settings-search";
 import { SETTINGS_SECTIONS, type SettingsTab } from "./settings-sections";
 
@@ -64,16 +66,30 @@ export function SettingsSearchBox({ query }: { query: string }) {
 
 /** Every row the query finds: its name, one sentence, and the page it lives on. */
 export function SettingsResults({ query }: { query: string }) {
-	const found = searchSettings(query, usePreviews().data);
+	const previews = useRead("previews", usePreviews());
+	const found = searchSettings(
+		query,
+		previews.status === "ready" ? previews.data : undefined,
+	);
 	// Read here, not at module load: SettingsFrame imports this file too.
 	const page = new Map(SETTINGS_SECTIONS.map((s) => [s.tab, s.label]));
 	return (
 		<div id={RESULTS} data-testid="settings-results">
-			{found.length === 0 ? (
+			{previews.status === "failed" && (
+				<Problem
+					text="Previews didn't load, so they aren't in these results."
+					onRetry={previews.retry}
+				/>
+			)}
+			{found.length === 0 && previews.status === "loading" && (
+				<Loading rows={2} />
+			)}
+			{found.length === 0 && previews.status === "ready" && (
 				<p className="text-body text-text-2" data-testid="settings-no-results">
 					No setting matches.
 				</p>
-			) : (
+			)}
+			{found.length > 0 && (
 				<Pool onKeyDown={moveInResults}>
 					{found.map((s) => (
 						<Row

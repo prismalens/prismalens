@@ -4,11 +4,16 @@
 import type { PreviewId } from "@prismalens/config/previews";
 import type { Preview } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLiveRefreshInterval } from "../live-refresh";
 import { client, orpc } from "../orpc-client";
 
-/** The previews this build lists, as the server decides them; the change stream refreshes it. */
+/** The previews this build lists, as the server decides them; the change stream refreshes it, or a timer while that is down. */
 export function usePreviews() {
-	return useQuery(orpc.previews.list.queryOptions({ input: {} }));
+	const refetchInterval = useLiveRefreshInterval();
+	return useQuery({
+		...orpc.previews.list.queryOptions({ input: {} }),
+		refetchInterval,
+	});
 }
 
 /** Whether one is on, off until the server says otherwise. */
@@ -22,7 +27,10 @@ export function usePreview(id: PreviewId): boolean {
 	return previewIsOn(usePreviews().data, id);
 }
 
-/** Turns one on or off. A refusal can still have moved the switch, so the list is read again. */
+/**
+ * Turns one on or off. The list is read again either way: a refusal can still have moved the
+ * switch, and an answer that comes late can be older than what another tab chose since.
+ */
 export function useSetPreview() {
 	const queryClient = useQueryClient();
 	return useMutation({
@@ -32,7 +40,7 @@ export function useSetPreview() {
 				orpc.previews.list.queryKey({ input: {} }),
 				saved,
 			),
-		onError: () =>
-			void queryClient.invalidateQueries({ queryKey: orpc.previews.key() }),
+		onSettled: () =>
+			queryClient.invalidateQueries({ queryKey: orpc.previews.key() }),
 	});
 }
