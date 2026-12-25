@@ -2055,9 +2055,10 @@ async function clearRunWorkspace(runId: string): Promise<void> {
 		}
 	}
 	for (const rel of RUN_WORKSPACE) {
+		// Asked again here: a command may have started while the checkouts were released.
+		if (rel === "unmapped" && workspaceHeld(runId)) continue;
 		// repo and repos were released above, which removes what no rule or guard kept.
 		if (rel === "repo" || rel === "repos") continue;
-		if (held && rel === "unmapped") continue;
 		try {
 			rmSync(join(runDir, rel), { recursive: true, force: true });
 		} catch (e) {
@@ -2293,6 +2294,15 @@ function ownerOf(runId: string, path: string): string {
 			return !rel.startsWith("..") && !isAbsolute(rel);
 		}) ?? runDirFor(runId)
 	);
+}
+
+/** Whether `dir` is the folder PrismaLens makes for a thread with no project: an empty one goes with its turn. */
+export function isScratchOf(runId: string, dir: string): boolean {
+	return dir === join(runDirFor(runId), "unmapped");
+}
+
+export function makeScratch(runId: string): string {
+	return unmappedDir(runDirFor(runId));
 }
 
 function unmappedDir(runDir: string): string {

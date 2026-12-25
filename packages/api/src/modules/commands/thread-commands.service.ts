@@ -22,7 +22,11 @@ import {
 	releaseWorkspaceHold,
 } from "../../core/harness/run-worktree.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { startedByOf } from "../../infrastructure/dispatch/investigation-run.js";
+import {
+	isScratchOf,
+	makeScratch,
+	startedByOf,
+} from "../../infrastructure/dispatch/investigation-run.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { CommandView } from "../gateway/tools/commands.js";
 import {
@@ -88,7 +92,7 @@ export class ThreadCommandsService
 		await this.looking?.catch(() => undefined);
 	}
 
-	/** The folder a thread's commands run in, or null when it has none on disk. */
+	/** The folder a thread's commands run in, or null when it has none; `start` makes a scratch folder again. */
 	async folderOf(threadId: string): Promise<string | null> {
 		const row = await this.prisma.investigation.findUnique({
 			where: { id: threadId },
@@ -98,6 +102,7 @@ export class ThreadCommandsService
 			safeParseJsonObject(row?.workspace ?? null),
 		).data?.cwd;
 		if (!cwd) return null;
+		if (isScratchOf(threadId, cwd)) return cwd;
 		const there = await stat(cwd).catch(() => null);
 		return there?.isDirectory() ? cwd : null;
 	}
@@ -124,6 +129,7 @@ export class ThreadCommandsService
 		});
 		holdWorkspace(threadId, row.id);
 		try {
+			if (isScratchOf(threadId, input.cwd)) makeScratch(threadId);
 			await launchCommand(
 				commandDir(threadId, row.id),
 				{ command: input.command, cwd: input.cwd },
