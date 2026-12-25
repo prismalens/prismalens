@@ -1,7 +1,7 @@
 - text: Mark ready for review
 - region "Codex asks":
   - 'region "Mark PR #7 ready for review"':
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Round cart totals per line
     - 'button "PR #7, checks passed"': /#7 \d+/
     - button "Fold for now"

@@ -104,7 +104,11 @@ test("an approval answered on another page stays answered here once you have gon
 	const box = page.getByTestId("composer-input");
 	await box.fill("Thanks fake-session:live");
 	const sent = page.waitForResponse(
-		(r) => r.request().method() === "POST" && r.url().includes(id),
+		(r) =>
+			r.request().method() === "POST" &&
+			r.url().includes(id) &&
+			// The page marks its visit on its own clock.
+			!r.url().endsWith("/visit"),
 	);
 	await box.press("Enter");
 	expect(new URL((await sent).url()).pathname).toBe(

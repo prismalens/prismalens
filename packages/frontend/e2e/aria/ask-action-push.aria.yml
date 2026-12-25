@@ -1,7 +1,7 @@
 - text: Push
 - region "Codex asks":
   - region "Push fix/cart-totals":
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Push 4 commits
     - button "Fold for now"
     - button "From fix/cart-totals"

@@ -1,7 +1,7 @@
 - text: Open a pull request
 - region "Codex asks":
   - 'region "Open PR: Round cart totals per line"':
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Round cart totals per line
     - button "Fold for now"
     - button "From fix/cart-totals"
