@@ -412,4 +412,43 @@ describe("auto-settle leaves outstanding work to deliver (#1334)", () => {
 		await settlePass(new Date(after + 3 * DAY + 1));
 		expect(await crons()).toEqual([]);
 	}, 90_000);
+
+	it.each(["reopened", "last active"])("a thread %s exactly the quiet days ago, so already in Settled, ends what it holds", async (what) => {
+		const prisma = await pl.prisma();
+		const now = new Date();
+		const cutoff = new Date(now.getTime() - 3 * DAY);
+		const at = what === "reopened" ? new Date(cutoff.getTime() - DAY) : cutoff;
+		const { id } = await quietThread(`cutoff-${what}`, {
+			lastActivityAt: at,
+			updatedAt: at,
+			...(what === "reopened" ? { reopenedAt: cutoff } : {}),
+		});
+		await retiredCron(id, "spent");
+
+		await settlePass(now);
+
+		expect(await prisma.cronJob.findMany({ where: { investigationId: id } })).toEqual([]);
+	}, 90_000);
+
+	it("a thread reopened after the pass picked it keeps what it holds", async () => {
+		const prisma = await pl.prisma();
+		const at = new Date(Date.now() - 10 * DAY);
+		const { id } = await quietThread("reopened-meanwhile", { lastActivityAt: at, updatedAt: at });
+		const cron = await retiredCron(id, "spent");
+		const real = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
+		let reopened = false;
+		using _ = vi.spyOn(prisma, "$transaction", "get").mockReturnValue((async (...args: unknown[]) => {
+			if (!reopened) {
+				reopened = true;
+				await pl.resolve<ThreadsService>(ThreadsService)!.settle(id, false);
+			}
+			return real(...args);
+		}) as never);
+
+		await pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!.autoSettle(new Date());
+
+		expect(reopened).toBe(true);
+		expect((await prisma.cronJob.findMany({ where: { investigationId: id } })).map((c) => c.id)).toEqual([cron.id]);
+		expect((await prisma.investigation.findUniqueOrThrow({ where: { id } })).endedNote).toBeNull();
+	}, 90_000);
 });

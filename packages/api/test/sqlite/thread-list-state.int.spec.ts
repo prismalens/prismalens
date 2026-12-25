@@ -115,6 +115,14 @@ describe("Thread list state on SQLite (#1020)", () => {
 	}) => {
 		const endedAt = new Date(Date.now() - (DEFAULT_SETTLE_AFTER_DAYS + 3) * DAY_MS);
 		const id = await thread(`Reopened after ${by}`, endedAt);
+		// Never opened, so quiet days leave the older one in the list.
+		const newer = await thread(`Newer than ${by}`, new Date(endedAt.getTime() + DAY_MS));
+		const older = await thread(`Older than ${by}`, new Date(endedAt.getTime() - DAY_MS));
+		const order = async () =>
+			(await pl.api<ThreadFeed>("/threads/feed?limit=100")).units
+				.flatMap((u) => u.threads.map((t) => t.id))
+				.filter((t) => [newer, id, older].includes(t));
+		expect(await order()).toEqual([newer, id, older]);
 		await pl.api(`/threads/${id}/visit`, { method: "POST", body: {} });
 		if (settle)
 			await pl.api(`/threads/${id}/settle`, {
@@ -133,6 +141,7 @@ describe("Thread list state on SQLite (#1020)", () => {
 			section: "active",
 			lastActivityAt: endedAt.toISOString(),
 		});
+		expect(await order()).toEqual([newer, id, older]);
 
 		// Imported once booted: it reads the config, which the scenario sets first.
 		const { ThreadsService } = await import(
