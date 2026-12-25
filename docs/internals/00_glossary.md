@@ -36,4 +36,6 @@ The words PrismaLens uses for its own concepts, in the code, the UI and reviews.
 
 **Registry**: where each thing a user can see, run, set or bind is declared once. A **kind** is a category; an **entry** is one declared thing.
 
+**Schedule**: a saved message with a time. It sends the message to an existing thread or a new one; everything after that belongs to the thread.
+
 **Wake**: a scheduled resume of a thread, for example when a usage limit resets.
