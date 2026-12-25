@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { type PendingAsk, ThreadAsksSchema } from "@prismalens/contracts";
 import { Logger } from "@prismalens/logger";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { AsksService } from "../asks/asks.service.js";
 import { ThreadStatusService } from "./thread-status.service.js";
@@ -402,9 +402,10 @@ describe("ThreadStatusService (#1101)", () => {
 		const wakes = prisma.threadWake;
 		const read = wakes.findMany.bind(wakes);
 		let limitReads = 0;
-		const spy = vi.spyOn(wakes, "findMany").mockImplementation((async (args: Parameters<typeof read>[0] & { where?: { kind?: unknown } }) => {
+		const spy = vi.spyOn(wakes, "findMany").mockImplementation((async (args: Parameters<typeof read>[0] & { where?: { kind?: unknown; investigationId?: { in?: string[] } } }) => {
 			const rows = (await read(args)) as Record<string, unknown>[];
-			if (args?.where?.kind !== "limit") return rows;
+			// A background scan reads the limit wakes too; only this test's own read is the one to cut.
+			if (args?.where?.kind !== "limit" || args.where.investigationId?.in?.join() !== [gone, kept].join()) return rows;
 			limitReads += 1;
 			await prisma.investigation.delete({ where: { id: gone } });
 			return rows.map((r) => (r.investigationId === gone && "investigation" in r ? { ...r, investigation: null } : r));
@@ -541,6 +542,17 @@ describe("ThreadStatusService (#1101)", () => {
 	});
 
 	describe("one ask the list cannot serve", () => {
+		// Each refused ask is logged once, by whichever reads it first: the list or a background scan.
+		let warned: string[] = [];
+		let warn: { mockRestore(): void };
+		beforeEach(() => {
+			warned = [];
+			warn = vi.spyOn(Logger.prototype, "warn").mockImplementation((message: unknown) => {
+				warned.push(String(message));
+			});
+		});
+		afterEach(() => warn.mockRestore());
+
 		const SECRET = "deploy --token hunter2";
 		const toolAsk = async (threadId: string, over: Record<string, unknown> = {}) => {
 			const askId = randomUUID();
@@ -565,21 +577,13 @@ describe("ThreadStatusService (#1101)", () => {
 			return askId;
 		};
 		const UNSHOWN = "This request couldn't be shown. Deny it to close it.";
-		/** The list over HTTP, cut to `ids`, with the warnings the server logged for it. */
+		/** The list over HTTP, cut to `ids`. */
 		async function listed(ids: string[]) {
-			const warned: string[] = [];
-			const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation((message: unknown) => {
-				warned.push(String(message));
-			});
-			try {
-				const res = await pl.fetchRaw("/threads/asks");
-				const body = await res.text();
-				expect([res.status, res.status === 200 ? "" : body]).toEqual([200, ""]);
-				const asks = ThreadAsksSchema.parse(JSON.parse(body)).asks.map((a) => a.ask);
-				return { titles: Object.fromEntries(asks.filter((a) => ids.includes(a.askId)).map((a) => [a.askId, a.title])), warned };
-			} finally {
-				warn.mockRestore();
-			}
+			const res = await pl.fetchRaw("/threads/asks");
+			const body = await res.text();
+			expect([res.status, res.status === 200 ? "" : body]).toEqual([200, ""]);
+			const asks = ThreadAsksSchema.parse(JSON.parse(body)).asks.map((a) => a.ask);
+			return Object.fromEntries(asks.filter((a) => ids.includes(a.askId)).map((a) => [a.askId, a.title]));
 		}
 		const answer = (threadId: string, askId: string, decision: "approve" | "deny") =>
 			pl.api<{ outcome: string }>(`/threads/${threadId}/asks/${askId}`, {
@@ -595,7 +599,7 @@ describe("ThreadStatusService (#1101)", () => {
 			const beside = await toolAsk(threadId);
 			const elsewhere = await toolAsk(await createThread("one tool ask"));
 
-			const { titles, warned } = await listed([bad, beside, elsewhere]);
+			const titles = await listed([bad, beside, elsewhere]);
 
 			expect(titles).toEqual({ [bad]: UNSHOWN, [beside]: "Start a thread", [elsewhere]: "Start a thread" });
 			expect(warned).toEqual([`Ask ${bad} of thread ${threadId} cannot be shown: title (invalid_type)`]);
@@ -612,7 +616,7 @@ describe("ThreadStatusService (#1101)", () => {
 				return id === threadId ? asks.map((a) => ({ ...a, openedAt: SECRET }) as PendingAsk) : asks;
 			});
 
-			const { titles, warned } = await listed([bad, good]).finally(() => pending.mockRestore());
+			const titles = await listed([bad, good]).finally(() => pending.mockRestore());
 
 			expect(titles).toEqual({ [bad]: UNSHOWN, [good]: "Start a thread" });
 			expect(warned).toEqual([`Ask ${bad} of thread ${threadId} cannot be shown: openedAt (invalid_format)`]);
@@ -620,21 +624,16 @@ describe("ThreadStatusService (#1101)", () => {
 
 		it("an ask that couldn't be shown keeps its finished thread waiting, refuses Allow, and Deny closes it", async () => {
 			const threadId = await createThread("only a refused ask");
-			const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
-			try {
-				const bad = await toolAsk(threadId, { kind: "riddle" });
-				expect(await statusOf(threadId)).toEqual({ status: "approval" });
+			const bad = await toolAsk(threadId, { kind: "riddle" });
+			expect(await statusOf(threadId)).toEqual({ status: "approval" });
 
-				await expect(answer(threadId, bad, "approve")).rejects.toThrow("This request couldn't be shown, so it can only be denied.");
-				expect(await statusOf(threadId)).toEqual({ status: "approval" });
+			await expect(answer(threadId, bad, "approve")).rejects.toThrow("This request couldn't be shown, so it can only be denied.");
+			expect(await statusOf(threadId)).toEqual({ status: "approval" });
 
-				expect(await answer(threadId, bad, "deny")).toEqual({ outcome: "denied" });
-				const row = await (await pl.prisma()).toolAsk.findUniqueOrThrow({ where: { askId: bad } });
-				expect([row.status, row.outcome]).toEqual(["closed", "denied"]);
-				expect(await statusOf(threadId)).toEqual({ status: "done" });
-			} finally {
-				warn.mockRestore();
-			}
+			expect(await answer(threadId, bad, "deny")).toEqual({ outcome: "denied" });
+			const row = await (await pl.prisma()).toolAsk.findUniqueOrThrow({ where: { askId: bad } });
+			expect([row.status, row.outcome]).toEqual(["closed", "denied"]);
+			expect(await statusOf(threadId)).toEqual({ status: "done" });
 		});
 	});
 });
