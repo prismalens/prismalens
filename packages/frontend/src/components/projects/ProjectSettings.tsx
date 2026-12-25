@@ -256,7 +256,7 @@ function WorkInRow({ data }: { data: ProjectSettings }) {
 				<Origin
 					own={own}
 					app={WORK_IN[data.app.workIn]}
-					help="Picking another in the message box changes it here too."
+					help="Picking another when you start a thread changes it here too."
 				/>
 			}
 			testId="project-setting-workIn"
