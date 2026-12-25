@@ -428,7 +428,7 @@ export function useInvestigationRun(
 					}
 				: p,
 		);
-	}, [line]);
+	}, [line, pending.items]);
 	const pendingItems = pending.runId === id ? pending.items : [];
 	const winState = win.state;
 	const winDelta = win.delta;
