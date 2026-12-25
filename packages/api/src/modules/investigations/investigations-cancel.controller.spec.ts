@@ -20,6 +20,7 @@ const mockInvestigationsService = {
 	updateStatus: vi.fn(),
 	cancelPending: vi.fn(),
 	markStopRequested: vi.fn(),
+	noteStopper: vi.fn(async () => undefined),
 	pauseForStop: vi.fn(async () => {}),
 };
 
