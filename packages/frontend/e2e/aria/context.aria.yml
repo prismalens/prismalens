@@ -29,5 +29,5 @@
 - paragraph: Largest items
 - paragraph: /pl_run_status [\d,.]+[bkmBKM]+/
 - paragraph: /grafana\.png [\d,.]+[bkmBKM]+/
-- paragraph: /Message “CheckoutLatencyHigh fired: p99 …” \d+/
+- paragraph: "/Message “CheckoutLatencyHigh fired: p99 …” \\d+/"
 - paragraph: Estimated
