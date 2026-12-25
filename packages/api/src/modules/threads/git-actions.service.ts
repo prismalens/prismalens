@@ -291,16 +291,18 @@ export class GitActionsService {
 						},
 					};
 				}
-				const sha = (
-					await localGit(cwd, ["rev-parse", "--verify", "HEAD"])
-				).trim();
+				const tip = async () =>
+					(await localGit(cwd, ["rev-parse", "--verify", "HEAD"])).trim();
+				const current = async () =>
+					(await localGit(cwd, ["branch", "--show-current"])).trim();
+				const tipChanged =
+					source === "user"
+						? "The branch tip changed. Close this dialog and review the new commits."
+						: "The branch changed after the user was asked.";
+				const sha = await tip();
 				if (command.expectedHead !== undefined && command.expectedHead !== sha)
-					return failure(
-						source === "user"
-							? "The branch tip changed. Close this dialog and review the new commits."
-							: "The branch changed after the user was asked.",
-					);
-				let branch = (await localGit(cwd, ["branch", "--show-current"])).trim();
+					return failure(tipChanged);
+				let branch = await current();
 				let progress = "";
 				if (command.action === "publish") {
 					if (!branch || branch !== command.head)
@@ -459,6 +461,12 @@ export class GitActionsService {
 							);
 							return { message: "Restored " + restored + "." };
 						}
+						// Finding an account waits on its host; the checkout can move meanwhile.
+						if (
+							command.expectedHead !== undefined &&
+							((await tip()) !== sha || (await current()) !== branch)
+						)
+							return failure(progress + tipChanged);
 						await pushHead(cwd, url, branch, sha, credential, signal);
 						progress = "Pushed " + branch + ". ";
 						if (command.action !== "createPr") return { message: progress };
@@ -485,7 +493,7 @@ export class GitActionsService {
 							this.unlinked.set(opening, pr.link);
 						progress = "Opened " + pr.link + ". Retry to link it. ";
 						if (signal?.aborted) return failure(progress + "This turn ended.");
-						await this.prs.linkFromUser(id, pr.link, openedBy, {
+						const linked = await this.prs.linkFromUser(id, pr.link, openedBy, {
 							...known,
 							openedHere: this.unlinked.get(opening) === pr.link,
 						});
@@ -497,7 +505,11 @@ export class GitActionsService {
 							message:
 								(pr.notice ? "Linked " : "Opened ") +
 								pr.link +
-								(pr.notice ?? ""),
+								(pr.notice ?? "") +
+								// The host opens a branch, not a commit: someone else may have pushed to it.
+								(linked.headSha && !linked.stale && linked.headSha !== sha
+									? ` Its newest commit there is ${linked.headSha.slice(0, 7)}, not the ${sha.slice(0, 7)} just pushed.`
+									: ""),
 							url: pr.link,
 						};
 					} catch (e) {

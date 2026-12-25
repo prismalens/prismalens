@@ -334,9 +334,15 @@ describe("Transcript spine (#1020)", () => {
 			} as CanonicalEvent,
 		]);
 		await show(<Transcript items={items} agent="Agent" />);
-		const line = container.querySelector('[data-testid="transcript-outcome"]');
-		expect(line?.getAttribute("data-verdict")).toBe("denied");
-		expect(line?.textContent).toContain("You declined merging PR #7Not today");
+		const lines = [
+			...container.querySelectorAll('[data-testid="transcript-outcome"]'),
+		];
+		expect(lines.map((l) => l.getAttribute("data-verdict"))).toEqual([
+			"denied",
+		]);
+		expect(lines[0]?.textContent).toContain(
+			"You declined merging PR #7Not today",
+		);
 		expect(container.textContent).not.toContain("Do not ask again");
 		expect(
 			container.querySelector('[data-testid="transcript-operator"]'),

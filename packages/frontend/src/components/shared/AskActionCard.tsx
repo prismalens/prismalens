@@ -35,13 +35,16 @@ import { DetailsCard } from "@/components/kit/DetailsCard";
 import type { DetailsRow } from "@/components/kit/details";
 import { fact } from "@/components/kit/fact";
 import { KitPopover } from "@/components/kit/Popover";
+import { AskFold } from "@/components/shared/AskFold";
 import { Hint } from "@/components/shared/Hint";
+import { turnChangesSearch } from "@/components/thread/diff/use-scoped-changes";
 import { Button } from "@/components/ui/button";
 import {
 	type AskRequest,
 	actionButton,
 	actionHeading,
 	checksCount,
+	checksDone,
 	checksState,
 	counted,
 	isRequest,
@@ -77,8 +80,12 @@ function Lines({ add, del }: { add?: number; del?: number }) {
 	if (add === undefined && del === undefined) return null;
 	return (
 		<span className="inline-flex gap-1 tabular-nums">
-			{add !== undefined && <span className="text-ok">+{add}</span>}
-			{!!del && <span className="text-danger">−{del}</span>}
+			{add !== undefined && (
+				<span className={add ? "text-ok" : "text-text-3"}>+{add}</span>
+			)}
+			{del !== undefined && (
+				<span className={del ? "text-danger" : "text-text-3"}>−{del}</span>
+			)}
 		</span>
 	);
 }
@@ -210,9 +217,13 @@ function CopyFact({ text, children }: { text: string; children: string }) {
 	);
 }
 
-/** The files, the first ones by name; the count stands for every file, listed or not. */
-function fileRows(c: AskActionChanges): DetailsRow[] {
-	const shown = c.files.slice(0, LISTED);
+/** The files, the first ones by name; the count stands for every file, and opens those the card holds. */
+function fileRows(
+	c: AskActionChanges,
+	whole: boolean,
+	showAll: () => void,
+): DetailsRow[] {
+	const shown = whole ? c.files : c.files.slice(0, LISTED);
 	const more = (c.total ?? c.files.length) - shown.length;
 	return [
 		...shown.map(
@@ -233,19 +244,29 @@ function fileRows(c: AskActionChanges): DetailsRow[] {
 						priority: 1,
 						label: counted(more, "more file"),
 						quiet: true,
+						...(shown.length < c.files.length ? { onOpen: showAll } : {}),
 					} satisfies DetailsRow,
 				]
 			: []),
 	];
 }
 
-function ViewChanges({ threadId }: { threadId: string }) {
+function ViewChanges({
+	threadId,
+	turn,
+}: {
+	threadId: string;
+	/** Only this turn's changes, by its id in the panel. */
+	turn?: number;
+}) {
 	return (
 		<Button asChild variant="text" size="sm">
 			<Link
 				to="/threads/$id"
 				params={{ id: threadId }}
-				search={{ panel: "changes" }}
+				search={
+					turn === undefined ? { panel: "changes" } : turnChangesSearch(turn)
+				}
 			>
 				<FileDiff aria-hidden />
 				View changes
@@ -257,13 +278,16 @@ function ViewChanges({ threadId }: { threadId: string }) {
 function ChangesRef({
 	changes: c,
 	threadId,
+	turn,
 	from = [],
 }: {
 	changes: AskActionChanges | undefined;
 	threadId: string;
+	turn?: number;
 	/** What the changes come from, under the files. */
 	from?: DetailsRow[];
 }) {
+	const [whole, setWhole] = useState(false);
 	const lines = c && (c.additions !== undefined || c.deletions !== undefined);
 	if (!c || (!lines && !c.total)) return null;
 	const words = [
@@ -274,8 +298,8 @@ function ChangesRef({
 	return (
 		<Ref
 			label={`Changes: ${words.join(", ")}`}
-			rows={[...fileRows(c), ...from]}
-			actions={<ViewChanges threadId={threadId} />}
+			rows={[...fileRows(c, whole, () => setWhole(true)), ...from]}
+			actions={<ViewChanges threadId={threadId} turn={turn} />}
 			className="text-body"
 			testId="ask-action-changes"
 		>
@@ -364,7 +388,7 @@ function requestRows(a: AskRequest): DetailsRow[] {
 			...row,
 			id: "checks",
 			icon: state === "running" ? Clock3 : Check,
-			...(state === "passing"
+			...(state === "passing" && checks.passed
 				? { tone: "ok" as const }
 				: state === "running"
 					? { tone: "warn" as const }
@@ -372,8 +396,14 @@ function requestRows(a: AskRequest): DetailsRow[] {
 			label: state ? capitalTerm(terms.checks) : `No ${terms.checks}`,
 			...(state === "running"
 				? { value: dim(`${checks.total - checks.running} of ${checks.total}`) }
-				: state === "passing" && checks.passed !== undefined
-					? { value: dim(`${checks.passed} of ${checks.total}`) }
+				: state === "passing"
+					? {
+							value: dim(
+								checks.passed
+									? `${checks.passed} of ${checks.total}`
+									: "None failed",
+							),
+						}
 					: {}),
 		});
 	for (const [verdict, look] of Object.entries(REVIEW)) {
@@ -420,7 +450,7 @@ function RequestRef({ a }: { a: AskRequest }) {
 	const says = {
 		failing: `${count} ${count === "1" ? terms.check : terms.checks} failed`,
 		running: `${terms.checks} running, ${count?.replace("/", " of ")} done`,
-		passing: `${terms.checks} passed`,
+		passing: a.checks && checksDone(a.checks, terms.checks),
 	};
 	return (
 		<Ref
@@ -436,11 +466,13 @@ function RequestRef({ a }: { a: AskRequest }) {
 			}
 			className={cn(
 				"shrink-0 text-body",
-				state
-					? CHECK_TONE[state]
-					: a.kind === "mark_ready"
-						? "text-text-2"
-						: "text-ok",
+				state === "passing" && !a.checks?.passed
+					? "text-text-2"
+					: state
+						? CHECK_TONE[state]
+						: a.kind === "mark_ready"
+							? "text-text-2"
+							: "text-ok",
 			)}
 			testId="ask-action-request"
 		>
@@ -627,7 +659,9 @@ function UndoFiles({
 			]
 		: [];
 	if (total > FILES_INLINE || c.files.length < total || !c.files.length)
-		return <ChangesRef changes={c} threadId={threadId} from={from} />;
+		return (
+			<ChangesRef changes={c} threadId={threadId} turn={a.seq} from={from} />
+		);
 	return c.files.map((f) => (
 		<Ref
 			key={f.path}
@@ -644,7 +678,7 @@ function UndoFiles({
 				},
 				...from,
 			]}
-			actions={<ViewChanges threadId={threadId} />}
+			actions={<ViewChanges threadId={threadId} turn={a.seq} />}
 			className="font-mono text-mono text-text-2 hover:text-text-1"
 			testId="ask-action-file"
 		>
@@ -741,14 +775,16 @@ export function AskActionCard({
 						{mark}
 					</span>
 				)}
-				<strong
-					dir="auto"
-					className="line-clamp-2 min-w-0 text-title font-semibold text-text-1 [overflow-wrap:anywhere]"
-					data-testid="ask-action-title"
-					{...fact("cause")}
-				>
-					{actionHeading(a)}
-				</strong>
+				<AskFold text={actionHeading(a)}>
+					<strong
+						dir="auto"
+						className="block text-title font-semibold text-text-1 [overflow-wrap:anywhere]"
+						data-testid="ask-action-title"
+						{...fact("cause")}
+					>
+						{actionHeading(a)}
+					</strong>
+				</AskFold>
 				{isRequest(a) && <RequestRef a={a} />}
 				{corner && <span className="ml-auto shrink-0">{corner}</span>}
 			</header>

@@ -99,4 +99,11 @@ it("tries an answer at once while the browser says it is offline, never holding 
 	onlineManager.setOnline(false);
 	await act(async () => q("ask-dock-allow")?.click());
 	await vi.waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+	await vi.waitFor(() => expect(q("ask-action")).toBeNull());
+
+	await act(async () => {
+		onlineManager.setOnline(true);
+		await new Promise((r) => setTimeout(r, 50));
+	});
+	expect(sent).toHaveBeenCalledTimes(1);
 });

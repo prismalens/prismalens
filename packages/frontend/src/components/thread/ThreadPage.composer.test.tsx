@@ -36,7 +36,12 @@ import {
 	settleEditor,
 	typeIn,
 } from "./composer/editor/test-helpers";
-import { type QuoteChip, quoteOf, sendQuote } from "./composer/quote";
+import {
+	type QuoteChip,
+	quoteOf,
+	sendQuote,
+	sendReference,
+} from "./composer/quote";
 import { useDetailsCard } from "./panel/use-details-card";
 import { ThreadPage } from "./ThreadPage";
 
@@ -901,7 +906,62 @@ describe("typing while an ask is on the page", () => {
 
 		expect(h.answer).not.toHaveBeenCalled();
 		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["why this?"]);
+		expect(sendMessage.mock.calls[0]?.[2]).toMatchObject({
+			fields: { quotes: [chip.quote] },
+		});
 	});
+
+	it.each([
+		[
+			"a reference",
+			() =>
+				sendReference("inv-1", {
+					kind: "pull_request",
+					id: "128",
+					label: "#128",
+				}),
+		],
+		[
+			"a file still loading",
+			() =>
+				getEditor(q("composer-input") as HTMLElement).commands.insertContent({
+					type: "chip",
+					attrs: {
+						chip: "file",
+						key: "f1",
+						name: "trace.log",
+						type: "text/plain",
+						size: 12,
+					},
+				}),
+		],
+	])(
+		"words beside %s are no reason: Decline goes alone and the draft stays",
+		async (_what, add) => {
+			waits();
+			docked();
+			await render();
+			await write("use pnpm");
+			await act(async () => {
+				expect(add()).toBe(true);
+			});
+			const draft = () =>
+				getEditor(q("composer-input") as HTMLElement).getJSON();
+			const before = draft();
+			expect(JSON.stringify(before)).toContain('"type":"chip"');
+			expect(q("ask-dock-words")).toBeNull();
+			await act(async () => q("ask-dock-deny")?.click());
+
+			expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+				{
+					id: "inv-1",
+					askId: ASK,
+					answer: { kind: "permission", decision: "deny" },
+				},
+			]);
+			expect(draft()).toEqual(before);
+		},
+	);
 
 	it("a command in the box is no reason: Decline goes alone and the command stays", async () => {
 		waits();

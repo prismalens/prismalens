@@ -100,9 +100,12 @@ describe("RowAsk, the ask card", () => {
 		const fold = host.querySelector('[data-testid="ask-fold"]');
 		expect(fold?.getAttribute("data-open")).toBe("false");
 		expect(fold?.querySelector("code")?.textContent).toBe(long);
-		expect(
-			fold?.contains(host.querySelector('[data-testid="row-ask-approve"]')),
-		).toBe(false);
+		const outside = [...host.querySelectorAll("button")].filter(
+			(b) => !fold?.contains(b),
+		);
+		expect(outside.map((b) => b.textContent)).toEqual(
+			expect.arrayContaining(["ApproveY", "DeclineN"]),
+		);
 	});
 
 	it.each([

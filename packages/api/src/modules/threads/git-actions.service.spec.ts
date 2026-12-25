@@ -102,7 +102,7 @@ function harness(
 				ref: { url: GITHUB },
 			},
 		]),
-		linkFromUser: vi.fn(async () => undefined),
+		linkFromUser: vi.fn(async (): Promise<{ headSha?: string; stale?: boolean }> => ({})),
 	};
 	const dispatch = {
 		withAdmission: vi.fn(async (_id: string, work: () => Promise<unknown>) =>
@@ -266,7 +266,7 @@ describe("GitActionsService.execute: createPr retry after the push", () => {
 		h.credentials.checkAccess.mockResolvedValue(access);
 		h.prs.linkFromUser
 			.mockRejectedValueOnce(new GitActionError("link failed"))
-			.mockResolvedValueOnce(undefined);
+			.mockResolvedValueOnce({});
 
 		expect(await h.service.execute(ID, CREATE_PR)).toEqual({
 			error: true,
@@ -446,6 +446,37 @@ describe("GitActionsService.execute: createPr retry after the push", () => {
 
 describe("GitActionsService.execute: agent createPr", () => {
 	const access = { credential: cred("a"), access: ready };
+	const APPROVED = { ...CREATE_PR, expectedHead: "abc123" } as GitCommand;
+	const git = (branch: string, head: string) => async (_cwd: string, args: string[]) =>
+		args[0] === "branch" ? `${branch}\n` : `${head}\n`;
+
+	it.each([
+		["a new commit", git("feat", "def456")],
+		["another branch", git("other", "abc123")],
+	])("%s made while the account is looked up stops an approved request before the push", async (_what, after) => {
+		const h = harness({ status: "running" });
+		h.credentials.checkAccess.mockImplementation(async () => {
+			hoisted.localGit.mockImplementation(after);
+			return access;
+		});
+		expect(await h.service.execute(ID, APPROVED, undefined, "approved")).toEqual({
+			error: true,
+			message: "The branch changed after the user was asked.",
+		});
+		expect(hoisted.pushHead).not.toHaveBeenCalled();
+		expect(hoisted.openRequest).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["another commit", { headSha: "def4567890" }, " Its newest commit there is def4567, not the abc123 just pushed."],
+		["the pushed commit", { headSha: "abc123" }, ""],
+		["nothing it could read now", { headSha: "def4567890", stale: true }, ""],
+	])("says so when the opened request's newest commit is %s", async (_what, linked, says) => {
+		const h = harness({ status: "running" });
+		h.credentials.checkAccess.mockResolvedValue(access);
+		h.prs.linkFromUser.mockResolvedValue(linked);
+		expect(await h.service.execute(ID, APPROVED, undefined, "approved")).toEqual({ message: `Opened ${PR}${says}`, url: PR });
+	});
 
 	it("opens and links the request while the agent turn is running", async () => {
 		const h = harness({ status: "running" });

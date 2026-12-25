@@ -349,7 +349,15 @@ async function readGitlabFiles(
 		const d = obj(raw);
 		const path = str(d.new_path) ?? str(d.old_path);
 		if (!path) return null;
-		const diff = str(d.diff);
+		const text = str(d.diff);
+		// An older GitLab flags nothing: an edit with no diff and no new mode is one it withheld.
+		const edited =
+			d.new_file !== true && d.deleted_file !== true && d.renamed_file !== true;
+		const withheld =
+			d.too_large === true ||
+			d.collapsed === true ||
+			(!text && edited && d.a_mode === d.b_mode);
+		const diff = withheld ? null : text;
 		let additions = 0;
 		let deletions = 0;
 		for (const line of (diff ?? "").split("\n")) {

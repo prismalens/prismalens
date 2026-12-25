@@ -38,6 +38,7 @@ export class TreeGateway implements OnModuleInit {
 			if (tool.rule === "level")
 				this.actions.register(tool.name, {
 					check: async () => null,
+					takesGate: tool.takesGate,
 					run: (caller, args) =>
 						this.gateway.runAllowed(tool, caller, args as LevelArgs),
 					describe: (args) => (args as LevelArgs).asked,

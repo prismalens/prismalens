@@ -98,6 +98,8 @@ export const AskActionSchema = /* @__PURE__ */ lazySchema(() =>
 			kind: z.literal("undo_turn"),
 			/** The turn's number in the Changes panel. */
 			turn: z.number().int().positive().optional(),
+			/** The turn's id in that panel's address, so the card opens its diff alone. */
+			seq: z.number().int().nonnegative().optional(),
 			changes: AskActionChangesSchema.optional(),
 		}),
 	]),

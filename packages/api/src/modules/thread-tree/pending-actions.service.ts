@@ -12,7 +12,7 @@ import {
 	plTool,
 	plToolName,
 } from "@prismalens/contracts";
-import type { PendingAction } from "@prismalens/database";
+import type { PendingAction, Prisma } from "@prismalens/database";
 import {
 	type Failure,
 	fail,
@@ -48,6 +48,8 @@ export interface ActExecutor {
 		detail?: string;
 		action?: AskAction;
 	};
+	/** It takes the thread's gate itself, exclusively: held shared around it, it would refuse. */
+	takesGate?: boolean;
 	/** One line for the agent once the action ran. */
 	done(args: unknown, value: unknown): string;
 }
@@ -63,6 +65,17 @@ export interface GateCall {
 const ENDED = ["done", "failed", "denied", "expired", "cancelled"] as const;
 /** Outcomes worth reopening an ended caller for: the action ran, or the user decided. */
 const REOPENS = ["done", "failed", "denied"] as const;
+/** A thread the user stopped: the whole run, the turn it is still ending, or its newest turn. */
+export const STOPPED_CALLER = {
+	OR: [
+		{ status: "cancelled" },
+		{ stopRequestedAt: { not: null } },
+		{
+			status: { notIn: [...LIVE_WORKFLOW_STATUSES] },
+			lastTurnOutcome: "stopped",
+		},
+	],
+} satisfies Prisma.InvestigationWhereInput;
 /** Refused reopens of an ended caller before its outcome waits for the caller's next run. */
 const REOPEN_TRIES = 30;
 /** Outcomes one pass reads for running callers. */
@@ -178,9 +191,11 @@ export class PendingActionsService {
 				if (JSON.stringify(was.input) !== JSON.stringify(call.args.input))
 					continue;
 				// The pins decide: a fact on the card, such as a check that ended, asks nothing new.
+				// A row with no ask never got its card, so nobody could answer it.
 				if (
+					row.askId &&
 					JSON.stringify(was.asked.pins) ===
-					JSON.stringify(call.args.asked.pins)
+						JSON.stringify(call.args.asked.pins)
 				)
 					return this.answerFor(row);
 				await this.withdraw(row);
@@ -228,8 +243,12 @@ export class PendingActionsService {
 				},
 			})
 			.catch(async (e: unknown) => {
-				if (!(e instanceof AskConflict)) throw e;
-				return null;
+				if (e instanceof AskConflict) return null;
+				// No card opened, so the same call made again must open one.
+				await this.prisma.pendingAction.deleteMany({
+					where: { id: row.id, state: "pending" },
+				});
+				throw e;
 			});
 		if (!askId) {
 			// The asks seat refuses only a thread that no longer exists.
@@ -448,8 +467,7 @@ export class PendingActionsService {
 		if (!row)
 			return fail("not_found", "No such action.", "Continue without it.");
 		return this.serial(laneOf(row.tool, row.rootId), () =>
-			// These take the thread's gate themselves, exclusively: held shared here, they would refuse.
-			followsLevel(row.tool)
+			this.executors.get(plToolName(row.tool))?.takesGate
 				? this.executeNow(id)
 				: withShared(row.callerId, () => this.executeNow(id)),
 		);
@@ -461,6 +479,14 @@ export class PendingActionsService {
 			return fail("not_found", "No such action.", "Continue without it.");
 		if (row.state !== "approved" && row.state !== "executing")
 			return this.answerFor(row);
+		// A person's Stop ends what they allowed before it; an ordinary end of the turn does not.
+		if (followsLevel(row.tool) && (await this.stopped(row.callerId))) {
+			const { count } = await this.prisma.pendingAction.updateMany({
+				where: { id, state: row.state },
+				data: { state: "cancelled", deliveredAt: clock.date() },
+			});
+			if (count) return this.answerFor({ ...row, state: "cancelled" });
+		}
 		const resumed = row.state === "executing";
 		const claimed = await this.prisma.pendingAction.updateMany({
 			where: { id, state: "approved" },
@@ -513,6 +539,12 @@ export class PendingActionsService {
 					},
 		});
 		return outcome;
+	}
+
+	private async stopped(callerId: string): Promise<boolean> {
+		return !!(await this.prisma.investigation.count({
+			where: { id: callerId, ...STOPPED_CALLER },
+		}));
 	}
 
 	/** Cancels a cancelled caller's open actions; a late answer then finds nothing to do. */
@@ -709,9 +741,10 @@ export class PendingActionsService {
 				await this.execute(row.id);
 				continue;
 			}
-			if (!row.askId || !this.asks) continue;
-			const got = await this.asks.get(row.askId);
-			if (!got) {
+			if (!this.asks) continue;
+			// Cut off before its card was kept, or the card is gone: nobody can answer it.
+			const got = row.askId ? await this.asks.get(row.askId) : null;
+			if (!row.askId || !got) {
 				await this.prisma.pendingAction.updateMany({
 					where: { id: row.id, state: "pending" },
 					data: { state: "expired", decidedAt: clock.date() },

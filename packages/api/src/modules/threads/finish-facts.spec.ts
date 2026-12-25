@@ -4,7 +4,6 @@
 /** The card for finishing a pull request opens with what the host says now, and never waits long for it. */
 import { NO_CHECKS, type PrFiles, type PullRequest } from "@prismalens/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as clock from "../../core/clock.js";
 import { ThreadWatchesService } from "./thread-watches.service.js";
 
 const THREAD = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
@@ -50,12 +49,14 @@ const PASSED = {
 	checks: { ...NO_CHECKS, state: "passing" as const, total: 1 },
 	checkRuns: [{ name: "build", state: "passing" }] as PullRequest["checkRuns"],
 };
+/** What the host answers now: the time it was read is the clock's. */
+const fresh = (over: Partial<PullRequest> = {}) => pr({ fetchedAt: new Date().toISOString(), ...over });
 const never = () => new Promise<never>(() => {});
 
 function service(over: { prStatus?: boolean; refreshOne?: () => Promise<PullRequest | null>; files?: () => Promise<PrFiles>; one?: () => Promise<PullRequest | null> } = {}) {
 	const prs = {
 		one: vi.fn(over.one ?? (async () => pr())),
-		refreshOne: vi.fn(over.refreshOne ?? (async () => pr(PASSED))),
+		refreshOne: vi.fn(over.refreshOne ?? (async () => fresh(PASSED))),
 		files: vi.fn(over.files ?? (async () => FILES)),
 	};
 	const value = JSON.stringify({ prStatus: over.prStatus ?? true });
@@ -63,16 +64,10 @@ function service(over: { prStatus?: boolean; refreshOne?: () => Promise<PullRequ
 	return { prs, svc: new ThreadWatchesService(prisma as never, prs as never, {} as never, {} as never, {} as never) };
 }
 
-let waits: (() => void)[] = [];
 beforeEach(() => {
-	waits = [];
-	clock.useTimers({
-		...globalThis,
-		setTimeout: ((fn: () => void) => waits.push(fn)) as never,
-		clearTimeout: (() => {}) as never,
-	});
+	vi.useFakeTimers({ now: new Date("2026-11-07T12:00:00.000Z") });
 });
-afterEach(() => clock.useTimers(null));
+afterEach(() => vi.useRealTimers());
 
 describe("ThreadWatchesService.toFinish", () => {
 	it("shows the host's answer of now, not the stored one", async () => {
@@ -86,20 +81,54 @@ describe("ThreadWatchesService.toFinish", () => {
 
 	it.each([
 		["fails", { refreshOne: async () => Promise.reject(new Error("reset")), files: async () => Promise.reject(new Error("reset")) }],
-		["was read last time but not now", { refreshOne: async () => pr({ stale: true, complete: false }), files: async () => Promise.reject(new Error("reset")) }],
+		["was read last time but not now", { refreshOne: async () => fresh({ stale: true, complete: false }), files: async () => Promise.reject(new Error("reset")) }],
 	])("when the host %s it still opens, with the stored title and no checks, reviews or files", async (_how, over) => {
 		const answer = await service(over).svc.toFinish(THREAD, INPUT);
 		expect(answer).toMatchObject({ action: { kind: "merge", title: "Stored title", number: 7 } });
 		for (const fact of ["checks", "reviews", "changes"]) expect(answer).not.toHaveProperty(`action.${fact}`);
 	});
 
-	it("when the host never answers it opens once the wait is over", async () => {
+	it("when no host could be asked, what was stored is not shown as today's checks, reviews or files", async () => {
+		const { svc } = service({ refreshOne: async () => pr(PASSED) });
+		const answer = await svc.toFinish(THREAD, INPUT);
+		expect(answer).toMatchObject({ action: { title: "Title now" } });
+		for (const fact of ["checks", "reviews", "changes"]) expect(answer).not.toHaveProperty(`action.${fact}`);
+	});
+
+	it("files read while the branch moved are left out", async () => {
+		const { svc } = service({ refreshOne: async () => fresh({ ...PASSED, headSha: "b".repeat(40) }) });
+		const answer = await svc.toFinish(THREAD, INPUT);
+		expect(answer).toMatchObject({ action: { title: "Title now" } });
+		expect(answer).not.toHaveProperty("action.changes");
+	});
+
+	it("files are asked for only once the commit to finish is the stored one, and the host is asked again after them", async () => {
+		const order: string[] = [];
+		const { svc } = service({
+			one: async () => pr({ headSha: "b".repeat(40) }),
+			refreshOne: async () => {
+				order.push("request");
+				return fresh(PASSED);
+			},
+			files: async () => {
+				order.push("files");
+				return FILES;
+			},
+		});
+		expect(await svc.toFinish(THREAD, INPUT)).toMatchObject({ action: { changes: { total: 1 } } });
+		expect(order).toEqual(["request", "files", "request"]);
+	});
+
+	it("when the host never answers it opens after five seconds for the files and five for the request", async () => {
 		const { svc } = service({ refreshOne: never, files: never });
-		const answer = svc.toFinish(THREAD, INPUT);
-		await vi.waitFor(() => expect(waits).toHaveLength(1));
-		waits[0]?.();
-		await vi.waitFor(() => expect(waits).toHaveLength(2));
-		waits[1]?.();
+		let opened = false;
+		const answer = svc.toFinish(THREAD, INPUT).finally(() => {
+			opened = true;
+		});
+		await vi.advanceTimersByTimeAsync(9_999);
+		expect(opened).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(opened).toBe(true);
 		expect(await answer).toEqual({
 			action: {
 				kind: "merge",

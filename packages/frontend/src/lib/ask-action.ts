@@ -88,6 +88,14 @@ export function checksCount(c: AskActionChecks): string | null {
 	}
 }
 
+/** Finished checks in words. A skipped one is not a pass, and some hosts never said which passed. */
+export function checksDone(c: AskActionChecks, checks: string): string {
+	if (!c.passed) return `no ${checks} failed`;
+	return c.passed === c.total
+		? `${checks} passed`
+		: `${c.passed} of ${c.total} ${checks} passed`;
+}
+
 /** Merging anyway while a check fails is the one action drawn as a danger. */
 export const isRisky = (a: AskAction) =>
 	a.kind === "merge" && (a.checks?.failed ?? 0) > 0;

@@ -160,6 +160,8 @@ export interface HarnessTool<
 	askFirst?(input: z.output<S>, ctx: ToolContext): Promise<AskedCall | Failure>;
 	/** `rule: "level"`: one line for the agent once an allowed call ran. */
 	done?(value: unknown): string;
+	/** `rule: "level"`: it takes the thread's gate itself, so its approval must not hold it. */
+	takesGate?: true;
 	run(input: z.output<S>, ctx: ToolContext): Promise<ToolOutcome>;
 }
 

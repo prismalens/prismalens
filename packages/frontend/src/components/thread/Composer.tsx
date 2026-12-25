@@ -1664,15 +1664,16 @@ export function Composer({
 		if (kept) void submit(queued.now);
 	});
 
-	// Only what a plain send would take as text: a command, a file or a quote is not a reason.
+	// Only what a plain send would take as text: a command, a file still loading, a quote or a reference is not a reason.
 	const declineWithWords =
 		onDeclineAsk &&
 		canSend &&
 		hasText &&
 		!command &&
 		!rating?.broken &&
-		!keptFiles.length &&
+		!parts.files.length &&
 		!parts.quotes.length &&
+		!parts.references.length &&
 		!/^\/[\w:.-]+(\s|$)/.test(parts.text)
 			? (askId: string) =>
 					void submit(false, false, (env) => onDeclineAsk(askId, env))

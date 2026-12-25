@@ -35,6 +35,9 @@ const { TreeGateway } = await import("./tree-gateway.service.js");
 const { TreeIo } = await import("./tree-io.service.js");
 const { TreeSettings } = await import("./tree-settings.service.js");
 const { ProposalsService } = await import("./proposals.service.js");
+const { InvestigationsController } = await import("../investigations/investigations.controller.js");
+const { InvestigationsService } = await import("../investigations/investigations.service.js");
+const { tryExclusive } = await import("../threads/thread-gate.js");
 
 const SERVER = "prismalens-abcdefgh23";
 const HEAD = "a".repeat(40);
@@ -161,11 +164,17 @@ let gateway: InstanceType<typeof GatewayService>;
 let actions: InstanceType<typeof PendingActionsService>;
 let asks: InstanceType<typeof AsksService>;
 let settings: InstanceType<typeof TreeSettings>;
+let tree: InstanceType<typeof ThreadTreeService>;
 let boot: () => Promise<void>;
+/** Runs that hear a Stop: 1 while the turn is held here, 0 when nothing holds it. */
+let holders = 1;
 /** Outcomes that reached the agent as messages. */
 const heard: string[] = [];
 /** What each outcome says was decided, for the thread's own line about it. */
 const about: (string | undefined)[] = [];
+
+/** The Stop button's own route. */
+let stop: (id: string) => Promise<void>;
 
 /** Everything PrismaLens keeps in memory, made again over the same database: a restart. */
 function start() {
@@ -174,6 +183,9 @@ function start() {
 			boot = hook;
 		},
 		addPromptNote: () => {},
+		requestCancel: async () => holders,
+		cancelOrphanedRun: async () => {},
+		restoreFollowUp: async () => false,
 		sendMessage: (_id: string, { text, origin }: { text: string; origin: { about?: string } }) => {
 			heard.push(text);
 			about.push(origin.about);
@@ -191,13 +203,18 @@ function start() {
 	asks = new AsksService(prisma, dispatch as never, investigations as never, bus as never);
 	const io = new TreeIo(prisma, dispatch as never, investigations as never, { isActive: () => false, emit: () => {} } as never);
 	actions = new PendingActionsService(prisma, settings, io, asks);
-	const tree = new ThreadTreeService(prisma, {} as never, dispatch as never, investigations as never, settings, actions, io);
+	tree = new ThreadTreeService(prisma, {} as never, dispatch as never, investigations as never, settings, actions, io);
 	const http = {
 		httpAdapter: { getHttpServer: () => ({ address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) }) },
 	};
 	gateway = new GatewayService(prisma, http as never, modules as never);
 	const proposals = new ProposalsService(prisma, io, settings, {} as never, {} as never);
 	new TreeGateway(gateway, tree, actions, proposals, settings).onModuleInit();
+	const controller = new InvestigationsController(new InvestigationsService(prisma, {} as never), dispatch as never, ...([] as unknown as [never, never, never, never, never, never, never]));
+	stop = async (id) => {
+		const { cancel } = controller.investigations() as unknown as Record<string, { "~orpc": { handler: (call: unknown) => Promise<unknown> } }>;
+		await cancel?.["~orpc"].handler({ input: { id }, context: { request: { operator: { device: { id: "dev", scopes: ["investigate:operate"] } } } } });
+	};
 }
 
 async function thread(accessLevel: string | null) {
@@ -296,6 +313,7 @@ beforeEach(async () => {
 	heard.length = 0;
 	about.length = 0;
 	tip = HEAD;
+	holders = 1;
 	vi.clearAllMocks();
 	start();
 });
@@ -544,9 +562,104 @@ describe("the card", () => {
 		const id = await thread("supervised");
 		const { call } = await run(id, direct);
 		await call("pl_pr_finish", MERGE);
-		await actions.cancelFor(id);
+		const [card] = await cards(id);
+		await stop(id);
+		await tree.tick();
 		expect(await cards(id)).toEqual([]);
+		await expect(asks.answer(id, card?.askId ?? "", { kind: "permission", decision: "approve" }, HOST)).rejects.toThrow("This ask is no longer waiting.");
 		expect(ran).toEqual([]);
+	});
+
+	it.each([
+		["is still ending its turn", {}],
+		["has ended that turn", { status: "completed", stopRequestedAt: null, lastTurnOutcome: "stopped" }],
+		["was cancelled", { status: "cancelled", stopRequestedAt: null }],
+	])("an Allow given before the card closes runs nothing when the stopped thread %s", async (_how, state) => {
+		const id = await thread("supervised");
+		const { call } = await run(id, direct);
+		await call("pl_pr_finish", MERGE);
+		await stop(id);
+		await prisma.investigation.update({ where: { id }, data: state });
+		await answer(id, "approve");
+		expect(ran).toEqual([]);
+		expect(heard).toEqual([]);
+		expect((await prisma.pendingAction.findFirstOrThrow()).state).toBe("cancelled");
+	});
+
+	it("an Allow given after the turn ended on its own still runs", async () => {
+		const id = await thread("supervised");
+		const { call } = await run(id, direct);
+		await call("pl_pr_finish", MERGE);
+		await prisma.investigation.update({ where: { id }, data: { status: "completed", lastTurnOutcome: "answered" } });
+		await answer(id, "approve");
+		expect(ran).toEqual([["finish", MERGE]]);
+	});
+
+	it("a call whose card could not open gets one when it is made again", async () => {
+		const id = await thread("supervised");
+		const { call } = await run(id, direct);
+		vi.spyOn(asks, "open").mockRejectedValueOnce(new Error("disk I/O error"));
+		expect(await call("pl_pr_finish", MERGE)).toMatchObject({ isError: true });
+		expect(await cards(id)).toEqual([]);
+		expect(await call("pl_pr_finish", MERGE)).toMatchObject({ body: { status: "pending_approval" } });
+		await answer(id, "approve");
+		expect(ran).toEqual([["finish", MERGE]]);
+	});
+
+	it.each(["the same call", "a restart"])("a call cut off before its card was kept no longer waits after %s", async (then) => {
+		const id = await thread("supervised");
+		const { call } = await run(id, direct);
+		await call("pl_pr_finish", MERGE);
+		const [cut] = await cards(id);
+		await prisma.toolAsk.deleteMany();
+		const row = await prisma.pendingAction.findFirstOrThrow();
+		await prisma.pendingAction.update({ where: { id: row.id }, data: { askId: null } });
+		if (then === "a restart") {
+			start();
+			await actions.resume();
+		} else await call("pl_pr_finish", MERGE);
+		const after = await prisma.pendingAction.findUniqueOrThrow({ where: { id: row.id } });
+		expect(after.state).toBe(then === "a restart" ? "expired" : "cancelled");
+		const open = await cards(id);
+		expect(open.map((c) => c.title)).toEqual(then === "a restart" ? [] : ["Merge PR #7"]);
+		expect(open.map((c) => c.askId)).not.toContain(cut?.askId);
+	});
+
+	it("nothing rewinds or undoes the thread while an allowed merge runs, and an undo takes that hold itself", async () => {
+		const held: boolean[] = [];
+		const free = (id: string) => {
+			const release = tryExclusive(id);
+			release?.();
+			held.push(!release);
+		};
+		watches.finish.mockImplementationOnce(async (id) => {
+			free(id);
+			return { value: { state: "confirmed" } };
+		});
+		watches.undoTurn.mockImplementationOnce(async (id, turn) => {
+			free(id);
+			return { value: { turn, message: "Undid 1 file from turn 3." } };
+		});
+		const id = await thread("supervised");
+		const { call } = await run(id, direct);
+		await call("pl_pr_finish", MERGE);
+		await answer(id, "approve");
+		await call("pl_turn_revert", { turn: 3 });
+		await answer(id, "approve");
+		expect(held).toEqual([true, false]);
+	});
+
+	it.each([
+		[{ state: "confirmed" }, "the host confirmed it."],
+		[{ state: "confirmed", stateOnly: true }, "the host shows it done, but not that this call did it or how. Check there if that matters."],
+		[{ state: "uncertain" }, "the host has not confirmed it. Check the result there before trying again."],
+	])("a merge that ends %j is told as it is", async (value, says) => {
+		watches.finish.mockResolvedValueOnce({ value } as never);
+		const id = await thread("supervised");
+		const { call } = await run(id, direct);
+		await call("pl_pr_finish", MERGE);
+		await answer(id, "approve");
+		expect(heard).toEqual([`[PrismaLens] Your pl_pr_finish call was approved: ${says}`]);
 	});
 
 	it("a restart closes an unanswered one, and nothing runs", async () => {
@@ -574,15 +687,15 @@ describe("the card", () => {
 });
 
 describe("without PrismaLens's approvals", () => {
-	it("nothing that needs one runs, at any level but Full access", async () => {
+	it.each(ASKING)("nothing that needs one runs at %s", async (level) => {
 		const bare = new GatewayService(
 			prisma,
 			{ httpAdapter: { getHttpServer: () => ({ address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) }) } } as never,
 			modules as never,
 		);
 		gateway = bare;
-		const id = await thread("supervised");
-		const { call } = await run(id, { agent: "opencode", prompted: false });
+		const id = await thread(level);
+		const { call } = await run(id, { agent: "opencode", prompted: false, level });
 		expect(await call("pl_pr_finish", MERGE)).toMatchObject({ isError: true, body: { error: "disabled" } });
 		expect(ran).toEqual([]);
 	});

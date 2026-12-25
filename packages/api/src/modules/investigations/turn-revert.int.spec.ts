@@ -338,8 +338,8 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 			const watches = service("running");
 			const files = [{ path: "a.txt", additions: 1, deletions: 1 }];
 			const changes = { total: 1, additions: 1, deletions: 1, files };
-			expect(await watches.toUndo(runId)).toEqual({ turn: 2, action: { kind: "undo_turn", turn: 2, changes } });
-			expect(await watches.toUndo(runId, 1)).toEqual({ turn: 1, action: { kind: "undo_turn", turn: 1, changes } });
+			expect(await watches.toUndo(runId)).toEqual({ turn: 2, action: { kind: "undo_turn", seq: 2, turn: 2, changes } });
+			expect(await watches.toUndo(runId, 1)).toEqual({ turn: 1, action: { kind: "undo_turn", seq: 1, turn: 1, changes } });
 			expect(await watches.toUndo(runId, 99)).toMatchObject({ error: "not_found" });
 			expect(read("a.txt")).toBe(A2);
 			expect(await finishRevert(runId, RUNNING)).toBeUndefined();
@@ -358,6 +358,7 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 				turn: 41,
 				action: {
 					kind: "undo_turn",
+					seq: 41,
 					turn: 2,
 					changes: { total: 2, additions: 1, deletions: 1, files: [{ path: "a.txt", additions: 1, deletions: 1 }, { path: "logo.bin" }] },
 				},
@@ -384,10 +385,10 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 			const a = { path: "repo/a.txt", additions: 1, deletions: 1 };
 			expect(await watches.toUndo(runId)).toEqual({
 				turn: 1,
-				action: { kind: "undo_turn", turn: 1, changes: { total: 2, additions: 2, deletions: 2, files: [a, { ...a, path: "two/b.txt" }] } },
+				action: { kind: "undo_turn", seq: 1, turn: 1, changes: { total: 2, additions: 2, deletions: 2, files: [a, { ...a, path: "two/b.txt" }] } },
 			});
 			rmSync(second, { recursive: true, force: true, maxRetries: 5 });
-			expect(await watches.toUndo(runId)).toEqual({ turn: 1, action: { kind: "undo_turn", turn: 1, changes: { files: [a] } } });
+			expect(await watches.toUndo(runId)).toEqual({ turn: 1, action: { kind: "undo_turn", seq: 1, turn: 1, changes: { files: [a] } } });
 		});
 
 		it("runs at once when the turn has ended: the file is back and the thread shows the undo", async () => {

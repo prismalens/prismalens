@@ -587,6 +587,24 @@ describe("code-hosts github & gitlab", () => {
 			expect(res.truncated).toBe(false);
 			expect(res.files[100]?.status).toBe("added");
 		});
+
+		it.each([
+			["too_large", { diff: "", too_large: true }, null],
+			["collapsed", { diff: "", collapsed: true }, null],
+			["an older GitLab's edit with no diff and no flag", { diff: "" }, null],
+			["an empty new file", { diff: "", new_file: true }, ""],
+			["a deleted empty file", { diff: "", deleted_file: true }, ""],
+			["a plain rename", { diff: "", renamed_file: true, old_path: "b.ts" }, ""],
+			["a new mode only", { diff: "", b_mode: "100755" }, ""],
+			["an edit", { diff: "@@\n+x" }, "@@\n+x"],
+		])("a file's patch is %s: null only when GitLab withheld it", async (_what, over, patch) => {
+			const file = { new_path: "a.ts", old_path: "a.ts", a_mode: "100644", b_mode: "100644", new_file: false, deleted_file: false, renamed_file: false, ...over };
+			const host = fakeHost({
+				[`/api/v4/projects/${encodedProject}/merge_requests/9/diffs?per_page=100&page=1`]: { body: [file] },
+			});
+			const res = await gitlab.readFiles!(req(host.impl, "https://gitlab.com/api/v4"), project, 9);
+			expect(res.files.map((f) => f.patch)).toEqual([patch]);
+		});
 	});
 });
 
