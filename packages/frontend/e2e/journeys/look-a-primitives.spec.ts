@@ -26,14 +26,14 @@ test.describe("Hint: the only tooltip", () => {
 		await expect(create).toBeVisible();
 		expect(await create.getAttribute("title")).toBeNull();
 		const hint = page.getByTestId("hint");
-		// Home still settles after the list shows, and a redraw under a still pointer opens nothing.
+		// Home still settles after the list shows, and a redraw closes the tip under a still pointer.
 		await expect(async () => {
 			await page.mouse.move(0, 0);
 			await create.hover();
 			await expect(hint).toBeVisible({ timeout: 2_000 });
+			await expect(hint).toHaveCSS("pointer-events", "none", { timeout: 500 });
+			await expect(hint).toHaveAttribute("data-float", "tip", { timeout: 500 });
 		}).toPass({ timeout: 15_000 });
-		await expect(hint).toHaveCSS("pointer-events", "none");
-		await expect(hint).toHaveAttribute("data-float", "tip");
 	});
 
 	test("the shell carries no DOM title attribute anywhere", async ({
