@@ -29,6 +29,7 @@ export function AskFold({
 	return (
 		<div
 			className={cn("min-w-0", className)}
+			data-clamp=""
 			data-testid="ask-fold"
 			data-open={open}
 		>
