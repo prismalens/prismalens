@@ -1640,7 +1640,12 @@ export class AcpSession {
 	}
 
 	/** Between turns: what background sub-agents do, until none is left or a cancel. */
-	async *followSubagents(): AsyncGenerator<AcpStreamItem> {
+	followSubagents(): AsyncGenerator<AcpStreamItem> {
+		return this.follow(() => this.backgroundAgents.size === 0);
+	}
+
+	/** Between turns: what the agent says by itself, until `over`; {@link nudge} has it asked again. */
+	async *follow(over: () => boolean): AsyncGenerator<AcpStreamItem> {
 		this.following = true;
 		try {
 			for (;;) {
@@ -1656,7 +1661,7 @@ export class AcpSession {
 					};
 					return;
 				}
-				if (this.backgroundAgents.size === 0) {
+				if (over()) {
 					yield { kind: "done", stopReason: "end_turn" };
 					return;
 				}

@@ -500,8 +500,10 @@ export interface QueuePort {
 
 /** The messages that may enter a running turn, one at a time. */
 export interface MidTurnPort {
-	/** `asked` is called when one is to go in; it goes once that cuts nothing off, or after the turn. */
+	/** `asked` is called when one is to go in, and when {@link waits} changes; it goes once that cuts nothing off, or after the turn. */
 	onAsked(asked: () => void): () => void;
+	/** Whether any message waits that may start a turn: asked while the session is kept open between turns. */
+	waits(): boolean;
 	/** Commits the next one to this turn, stored before the agent is called; null when none may go in. */
 	claim(turnId: number): Promise<SteerLine | null>;
 	/** A model request carried it. */
@@ -2096,7 +2098,7 @@ async function* sessionRun(
 						linkOpts(),
 					),
 				),
-			recorded: () => session.nudge(),
+			changed: () => session.nudge(),
 			free: () =>
 				session.takesMessage && !session.asking && !opts.signal?.aborted,
 		});
@@ -2994,6 +2996,49 @@ async function* sessionRun(
 			return held.length ? yield* flush(null) : r;
 		};
 
+		/**
+		 * Keeps the session open while a command that a message moved to the background runs, and for
+		 * what the agent says once it ends. Null: nothing keeps it open, or no longer. `end_turn`: a
+		 * message waits.
+		 */
+		const awaitMoved = async function* (): AsyncGenerator<
+			CanonicalEvent,
+			TurnEnd | null
+		> {
+			while (midTurn?.keepsOpen && !opts.signal?.aborted) {
+				const m = midTurn;
+				const called = () => !m.atWork && !!opts.queue?.midTurn?.waits();
+				const quiet = yield* consume(
+					session.follow(() => m.atWork || called() || !m.keepsOpen),
+				);
+				if (!("stop" in quiet) || quiet.stop === "cancelled") return quiet;
+				if (!m.atWork) {
+					if (called()) return quiet;
+					continue;
+				}
+				// The agent goes on by itself, in a turn no message started.
+				const turnId = adapter.peekSeq();
+				working = turnId;
+				promptWent = true;
+				let own: TurnEnd;
+				try {
+					await turnHook("start", turnId);
+					own = yield* consume(session.follow(() => !m.atWork));
+					await turnHook("end", turnId);
+				} finally {
+					working = null;
+				}
+				if (levelFailed) return { error: (levelFailed as Error).message };
+				if (!("stop" in own)) return own;
+				if (own.stop === "cancelled")
+					// Send now stopped it for a message; a Stop ends the run.
+					return !opts.signal?.aborted && opts.queue?.midTurn?.waits()
+						? { stop: "end_turn" }
+						: own;
+			}
+			return null;
+		};
+
 		let outcome: TurnEnd;
 		// Another thread's brief already opens with who started this one (`startedByLine`).
 		const briefSender = () =>
@@ -3169,7 +3214,13 @@ async function* sessionRun(
 			const dry = !!opts.opensFromQueue && !onlyCompacts && !queued;
 			const next = lines.length || dry ? null : await claimNext();
 			if (next) lines.push(next);
-			if (lines.length === 0) break;
+			if (lines.length === 0) {
+				const rest = dry ? null : yield* awaitMoved();
+				if (!rest) break;
+				if ("stop" in rest && rest.stop !== "cancelled") continue;
+				outcome = rest;
+				break;
+			}
 			outcome = yield* sayLines(lines, now ?? (next?.now ? next : null));
 			await settleClaim(outcome);
 		}

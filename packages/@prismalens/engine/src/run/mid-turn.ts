@@ -108,6 +108,11 @@ export class MidTurnGate {
 		this.open.clear();
 	}
 
+	/** How many of its tools run. */
+	get running(): number {
+		return this.open.size;
+	}
+
 	/** Every tool that runs can move to the background, and one does run. */
 	get clear(): boolean {
 		return this.open.size > 0 && ![...this.open.values()].includes(false);
@@ -125,6 +130,8 @@ function toolNameOf(update: Record<string, unknown>): string | null {
 const FATE_MS = 5_000;
 /** The agent names a message this soon after it took it. */
 const NAMED_MS = 2_000;
+/** How long the session stays open after the last command it was kept for: the agent goes on by itself within a second. */
+const FOLLOW_UP_MS = 10_000;
 
 interface OnItsWay {
 	line: SteerLine & { id: string };
@@ -144,6 +151,13 @@ export class MidTurn {
 	private going: Promise<void> | null = null;
 	private taken: OnItsWay[] = [];
 	private unrecorded: SteerLine[] = [];
+	/** What runs in the background, and the part of it that a message moved there. */
+	private background = new Set<string>();
+	private readonly moved = new Set<string>();
+	/** How many of the tools a message found running are still to be named. */
+	private moving = 0;
+	private busy = false;
+	private followUp: ReturnType<typeof clock.setTimeout> | null = null;
 
 	constructor(
 		private readonly port: MidTurnPort,
@@ -151,8 +165,8 @@ export class MidTurn {
 			moves: (tool: string) => boolean;
 			/** False: no turn took it. */
 			steer: (line: SteerLine) => Promise<boolean>;
-			/** {@link rows} has one more. */
-			recorded: () => void;
+			/** {@link rows}, {@link atWork} or {@link keepsOpen} may answer anew. */
+			changed: () => void;
 			/** Nothing waits for an answer, and the run goes on. */
 			free: () => boolean;
 		},
@@ -182,7 +196,22 @@ export class MidTurn {
 					this.record(m);
 					m.changed();
 				}
-		} else if (s.kind === "message") {
+		} else if (s.kind === "background") {
+			for (const id of s.ids)
+				if (!this.background.has(id) && this.moving > 0) {
+					this.moving--;
+					this.moved.add(id);
+				}
+			this.background = new Set(s.ids);
+			const had = this.moved.size;
+			for (const id of this.moved)
+				if (!this.background.has(id)) this.moved.delete(id);
+			if (had && !this.moved.size) this.waitForMore();
+		} else if (s.kind === "session") {
+			this.busy = s.state !== "idle";
+			if (this.followUp) this.waitForMore();
+			this.agent.changed();
+		} else {
 			const known = this.taken.find((m) => m.named === s.id);
 			if (known) {
 				if (s.state === "cancelled" && known.fate === "open") {
@@ -198,9 +227,28 @@ export class MidTurn {
 		}
 	}
 
+	/** The agent works, also on a turn it started by itself. */
+	get atWork(): boolean {
+		return this.busy;
+	}
+
+	/** Closing the session now would end a command a message moved, or the agent's words on it. */
+	get keepsOpen(): boolean {
+		return this.moved.size > 0 || this.followUp !== null;
+	}
+
+	private waitForMore(): void {
+		if (this.followUp) clock.clearTimeout(this.followUp);
+		this.followUp = clock.setTimeout(() => {
+			if (this.busy) return this.waitForMore();
+			this.followUp = null;
+			this.agent.changed();
+		}, FOLLOW_UP_MS);
+	}
+
 	private record(m: OnItsWay): void {
 		this.unrecorded.push(m.line);
-		this.agent.recorded();
+		this.agent.changed();
 	}
 
 	/** The messages to record since the last call: read, or in a turn that ended without a word on them. */
@@ -211,6 +259,7 @@ export class MidTurn {
 	turnStarted(turnId: number): void {
 		this.gate.reset();
 		this.turnId = turnId;
+		this.moving = 0;
 		this.look();
 	}
 
@@ -233,6 +282,8 @@ export class MidTurn {
 	close(): void {
 		this.turnId = null;
 		this.stopTimer();
+		if (this.followUp) clock.clearTimeout(this.followUp);
+		this.followUp = null;
 		this.unasked();
 	}
 
@@ -277,6 +328,7 @@ export class MidTurn {
 			return;
 		}
 		this.taken.push(m);
+		this.moving = this.gate.running;
 		let took: boolean | null;
 		try {
 			took = await this.agent.steer(line);
@@ -286,6 +338,7 @@ export class MidTurn {
 		}
 		if (took === false) {
 			this.taken.splice(this.taken.indexOf(m), 1);
+			this.moving = 0;
 			await this.port.unused(m.line.id);
 			this.asked = true;
 			return;
