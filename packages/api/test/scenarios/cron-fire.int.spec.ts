@@ -133,7 +133,9 @@ describe("A schedule's waiting message the person deletes", () => {
 		await cron.tick(first);
 		await lifecycle.process(first);
 		const wake = await prisma.threadWake.findFirstOrThrow({ where: { investigationId: id, kind: "cron" } });
-		expect((await events(id)).flatMap((e) => (e.kind === "message_queued" ? [e.messageId] : []))).toEqual([wake.id]);
+		// Stored a moment after the pass, by the running turn.
+		const queued = (es: CanonicalEvent[]) => es.flatMap((e) => (e.kind === "message_queued" ? [e.messageId] : []));
+		expect(queued(await eventually(() => events(id), (es) => queued(es).length > 0, "the message to wait", 30_000))).toEqual([wake.id]);
 
 		expect(await pl.api(`${threadPath(id)}/messages/${wake.id}`, { method: "DELETE" })).toEqual({ state: "withdrawn" });
 		await pl.api(`${threadPath(id)}/asks/${ask.askId}`, { method: "POST", body: { decision: "approve" } });
@@ -227,7 +229,9 @@ describe("A schedule's waiting message the person deletes", () => {
 		await pl.api(`${threadPath(t.id)}/cancel`, { method: "POST" });
 		await saysRemoved(t);
 
-		expect(await t.state()).toBe("cancelled");
+		// A Stop holds the schedule's wake; the removed one ends.
+		await t.lifecycle.process(t.at);
+		expect(await t.state()).toBe("skipped");
 	}, 90_000);
 
 	it("is looked at again when its removal could not be recorded", async () => {
@@ -240,12 +244,10 @@ describe("A schedule's waiting message the person deletes", () => {
 		expect([(await t.causes()).at(-1), await t.state()]).toEqual(["removed", "skipped"]);
 	}, 90_000);
 
-	it("says it was removed once the turn ends when that could not be recorded and a Stop ended its wake", async () => {
+	it("says it was removed once the turn ends when that could not be recorded and its wake is already over", async () => {
 		const t = await removedOne({ unrecorded: true });
 		expect(await t.causes()).not.toContain("removed");
-		const { endAgentWakes } = await import("../../src/modules/wakes/agent-wakes.js");
-		await endAgentWakes(t.prisma, [t.id]);
-		expect(await t.state()).toBe("cancelled");
+		await t.prisma.threadWake.updateMany({ where: { investigationId: t.id, kind: "cron" }, data: { state: "cancelled" } });
 
 		t.mend();
 		await pl.api(`${threadPath(t.id)}/cancel`, { method: "POST" });
