@@ -111,7 +111,6 @@ function LoadedProject({ project: p }: { project: Repository }) {
 								showProjectThreads({
 									id,
 									name: p.fullName,
-									iconUrl: p.iconUrl ?? null,
 								});
 								void navigate({ to: "/new", search: { project: id } });
 							}}

@@ -7,7 +7,6 @@ import { useEffect, useSyncExternalStore } from "react";
 export interface ListProject {
 	id: string;
 	name: string;
-	iconUrl: string | null;
 }
 
 let kept: ListProject | null = null;

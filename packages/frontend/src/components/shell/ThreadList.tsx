@@ -16,9 +16,9 @@ import {
 import { useAgentChoice } from "@/components/agent/agent-choice";
 import { fact } from "@/components/kit/fact";
 import { DefaultAgent, StartedByMark } from "@/components/kit/MarkBadges";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
-import { ProjectMark } from "@/components/shared/ProjectMark";
-import { RowProjectIcons } from "@/components/shell/RowLines";
+import { RowProjectIcons, RowProjectMark } from "@/components/shell/RowLines";
 import { ThreadListView } from "@/components/shell/ThreadListView";
 import { Button } from "@/components/ui/button";
 import { useCurrentThread } from "@/hooks/use-current-thread";
@@ -236,15 +236,20 @@ export function ThreadList() {
 					}
 				/>
 			)}
-			{project && (
-				<ListFilter
-					testId="project-filter"
-					mark={<ProjectMark name={project.name} iconUrl={project.iconUrl} />}
-					title={project.name}
-					onClear={() => setListProject(null)}
-				/>
-			)}
 			<RowProviders>
+				{project && (
+					<ListFilter
+						testId="project-filter"
+						mark={
+							<RowProjectMark
+								t={{ projectName: project.name, repositoryId: project.id }}
+								named
+							/>
+						}
+						title={project.name}
+						onClear={() => setListProject(null)}
+					/>
+				)}
 				<ThreadListView
 					model={without(held.model, archived)}
 					{...(by || project
@@ -385,16 +390,14 @@ export function ListFilter({
 }) {
 	return (
 		<div
-			className="mb-2 flex h-8 shrink-0 items-center gap-1.5 rounded-control bg-surface-2 px-2.5 text-meta text-text-2 touch:h-11"
+			className="mb-2 flex min-h-8 shrink-0 items-center gap-1.5 rounded-control bg-surface-2 px-2.5 text-meta text-text-2 touch:min-h-11"
 			data-testid={testId}
 		>
 			{mark}
-			<span
-				className="min-w-0 flex-1 truncate"
-				{...fact("title")}
-				data-testid={`${testId}-name`}
-			>
-				{title}
+			<span className="flex min-w-0 flex-1" {...fact("title")}>
+				<Text overflow="truncate" testId={`${testId}-name`}>
+					{title}
+				</Text>
 			</span>
 			<Hint label="Show every thread">
 				<button

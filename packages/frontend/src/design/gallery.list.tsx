@@ -9,12 +9,12 @@ import type {
 	ThreadUnit,
 } from "@prismalens/contracts";
 import { THREAD_STATUSES } from "@prismalens/contracts";
+import { FolderGit2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { fact } from "@/components/kit/fact";
 import { StartedByMark, startedByLabel } from "@/components/kit/MarkBadges";
 import { statusWord } from "@/components/kit/Status";
 import { SurfaceMore } from "@/components/kit/Surface";
-import { ProjectMark } from "@/components/shared/ProjectMark";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { RowProjectIcons } from "@/components/shell/RowLines";
 import { ListFilter } from "@/components/shell/ThreadList";
@@ -607,13 +607,13 @@ export const listGallery: GallerySection[] = [
 			<div className="w-[300px] bg-surface-1 p-2">
 				<ListFilter
 					testId="gallery-filter-project"
-					mark={<ProjectMark name="shop" iconUrl={null} />}
+					mark={<FolderGit2 aria-hidden className="size-4" />}
 					title="shop"
 					onClear={() => {}}
 				/>
 				<ListFilter
 					testId="gallery-filter-long"
-					mark={<ProjectMark name="checkout" iconUrl={null} />}
+					mark={<FolderGit2 aria-hidden className="size-4" />}
 					title="payments-platform/checkout-service-and-ledger-reconciliation"
 					onClear={() => {}}
 				/>

@@ -76,7 +76,7 @@ async function list(pages: (cursor: string | undefined) => unknown) {
 const counts = { needs: 0, working: 3, active: 0, settled: 1, needsThreads: 0 };
 
 it("a list kept to one project finds its threads past the first page, names the project, and its clear brings every thread back", async () => {
-	setListProject({ id: SHOP, name: "shop", iconUrl: null });
+	setListProject({ id: SHOP, name: "shop" });
 	const { q, ids, acknowledgeUnmocked } = await list((cursor) =>
 		cursor === "1"
 			? {
@@ -105,7 +105,7 @@ it("a list kept to one project finds its threads past the first page, names the 
 });
 
 it("a list kept to one project says it is searching until the last page, then that nothing matches", async () => {
-	setListProject({ id: SHOP, name: "shop", iconUrl: null });
+	setListProject({ id: SHOP, name: "shop" });
 	let answer = () => {};
 	const held = new Promise<void>((r) => {
 		answer = r;
