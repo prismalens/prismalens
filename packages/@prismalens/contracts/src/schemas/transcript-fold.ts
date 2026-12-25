@@ -85,6 +85,7 @@ export const EVENT_FOLD: { readonly [K in CanonicalEvent["kind"]]: FoldClass } =
 		// The starter's link to the thread it started stays read: bar 10.2 (#1101).
 		thread_started: "read",
 		thread_message: "thread",
+		thread_message_changed: "read",
 		threads_stopped: "read",
 		action_proposed: "read",
 		action_resolved: "read",

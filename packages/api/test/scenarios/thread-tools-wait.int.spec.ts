@@ -47,7 +47,7 @@ beforeAll(async () => {
 beforeEach(async () => {
 	await (await pl.prisma()).threadWait.deleteMany();
 	sent = [];
-	vi.spyOn(dispatch, "sendMessage").mockImplementation((to, said) => {
+	vi.spyOn(dispatch, "sendMessage").mockImplementation(async (to, said) => {
 		sent.push({ to, text: said.text });
 		return "queued";
 	});
@@ -250,7 +250,7 @@ describe("A thread waits", () => {
 	});
 
 	it("Given a waiter whose turn has ended, When the thread ends, Then the waiter is reopened with the message", async () => {
-		vi.mocked(dispatch.sendMessage).mockReturnValue(null);
+		vi.mocked(dispatch.sendMessage).mockResolvedValue(null);
 		const resume = vi.spyOn(dispatch, "resumeInvestigation").mockResolvedValue(true);
 		const me = await running("Waiter");
 		const other = await running("Other");
@@ -270,7 +270,7 @@ describe("A thread waits", () => {
 		await call(me, "pl_thread_wait", { threads: [other] });
 		await end(other);
 		const real = vi.mocked(dispatch.sendMessage).getMockImplementation();
-		vi.mocked(dispatch.sendMessage).mockReturnValue("conflict");
+		vi.mocked(dispatch.sendMessage).mockResolvedValue("conflict");
 		await tick();
 		expect(await waits(me)).toEqual([other]);
 		vi.mocked(dispatch.sendMessage).mockImplementation(real as never);

@@ -7,6 +7,10 @@ import type { ComponentType } from "react";
 export interface TranscriptNodeProps {
 	event: CanonicalEvent;
 	runId?: string;
+	/** Who else sent this message before the others: "you" or a name. */
+	nowBy?: string;
+	/** What you did to it while it waited. */
+	changed?: "edited" | "removed";
 }
 
 /** One event kind the transcript's own branches leave unhandled, drawn by a lane. */

@@ -43,7 +43,7 @@ describe("list", () => {
 		const port = Number(new URL(here.origin).port);
 		expect((await mcp(here, one.access)).status).toBe(200);
 
-		expect((await turn(false)).body).toMatchObject([{ on: false, problem: null }]);
+		expect((await turn(false)).body).toContainEqual(expect.objectContaining({ id: "connected-apps", on: false, problem: null }));
 		expect(await accepts(port)).toBe(false);
 		const routes = [
 			["GET", "/tool-clients"],
@@ -56,7 +56,7 @@ describe("list", () => {
 			expect([path, status, body.code]).toEqual([path, 404, "NOT_FOUND"]);
 		}
 
-		expect((await turn(true)).body).toMatchObject([{ on: true, problem: null }]);
+		expect((await turn(true)).body).toContainEqual(expect.objectContaining({ id: "connected-apps", on: true, problem: null }));
 		expect((await mcp(here, one.access)).status).toBe(200);
 		const after = await list();
 		expect([after.clients.map((c) => [c.id, c.state]), after.requests]).toEqual([[[one.rowId, "connected"]], []]);

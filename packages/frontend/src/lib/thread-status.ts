@@ -325,14 +325,24 @@ export type SettleFields = Pick<ThreadRow, "status" | "settledAt"> &
 export const rowSettled = (t: Pick<SettleFields, "section" | "settledAt">) =>
 	t.section ? t.section === "settled" : !!t.settledAt;
 
-/** The state a thread shows everywhere: one at rest in Settled reads Settled, as its header does. */
+/** Messages held on a stopped thread, in words; null when nothing waits or nothing holds them. */
+export function heldLine(t: Pick<ThreadRow, "line">): string | null {
+	const n = t.line?.paused ? t.line.waiting : 0;
+	return n ? `${n} ${n === 1 ? "message" : "messages"} waiting` : null;
+}
+
+/**
+ * The state a thread shows everywhere: one at rest in Settled reads Settled, as its header does,
+ * and one at rest with messages held says how many wait. An ask, a stop, a failure or a run wins.
+ */
 export const shownStatus = (
-	t: Pick<SettleFields, "section" | "settledAt">,
+	t: Pick<SettleFields, "section" | "settledAt"> & Pick<ThreadRow, "line">,
 	status: ThreadStatus,
-): ThreadStatus | "settled" =>
-	rowSettled(t) && (status === "done" || status === "stopped")
-		? "settled"
-		: status;
+): ThreadStatus | "settled" | "paused" => {
+	const rests = status === "done" || status === "stopped";
+	if (rests && rowSettled(t)) return "settled";
+	return (rests || status === "waiting") && heldLine(t) ? "paused" : status;
+};
 
 /** A row offers Settle when it is idle, not settled and not waiting on the reader's answer. */
 export function rowSettleable(t: SettleFields): boolean {

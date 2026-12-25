@@ -444,7 +444,7 @@ export class ThreadsController {
 			resumeScheduled: implement(threadsContract.resumeScheduled).handler(
 				({ input, context }) => {
 					requireOperate(context.request);
-					return this.cronJobs.resumeStopped(input.id);
+					return this.cronJobs.resumeStopped(input.id, input.since);
 				},
 			),
 			commands: implement(threadsContract.commands).handler(

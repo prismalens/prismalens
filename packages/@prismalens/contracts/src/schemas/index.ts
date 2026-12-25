@@ -70,6 +70,7 @@ export * from "./thread-command.js";
 export * from "./thread-context.js";
 export * from "./thread-context-values.js";
 export * from "./thread-group.js";
+export * from "./thread-line.js";
 export * from "./thread-status.js";
 export * from "./thread-status-values.js";
 export * from "./thread-stops.js";

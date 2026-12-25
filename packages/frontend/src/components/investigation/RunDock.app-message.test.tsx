@@ -14,6 +14,8 @@ const withdrawSpy = vi.fn();
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useWithdrawQueuedMessage: () => ({ mutate: withdrawSpy, isPending: false }),
 	useEditQueuedMessage: () => ({ mutate: vi.fn(), isPending: false }),
+	useRestoreQueuedMessage: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useSendQueuedNow: () => ({ mutate: vi.fn(), isPending: false }),
 	useAnswerAsk: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
@@ -33,8 +35,20 @@ async function dock(origin: MessageOrigin) {
 		text: "check the pool",
 		origin,
 	} as unknown as CanonicalEvent;
+	const start = vi.fn();
+	const editing = {
+		open: null,
+		placeOf: () => null,
+		start,
+		cancel: vi.fn(),
+		changed: vi.fn(),
+		save: vi.fn(),
+		removed: vi.fn(),
+		pending: false,
+	};
 	const { container } = await renderWithApp(
 		<RunDock
+			editing={editing}
 			asks={[]}
 			queued={queuedMessages([event], [])}
 			runId="run-1"
@@ -47,13 +61,11 @@ async function dock(origin: MessageOrigin) {
 		return found;
 	};
 	return {
-		row: () => q('[data-testid="composer-queued"]'),
+		start,
+		row: () => q('[data-testid="waiting-text"]'),
+		has: (id: string) => !!container.querySelector(`[data-testid="${id}"]`),
 		edit: () => q<HTMLButtonElement>('[data-testid="queued-edit"]'),
-		withdraw: () => q<HTMLButtonElement>('[data-testid="queued-withdraw"]'),
-		field: () =>
-			container.querySelector<HTMLInputElement>(
-				'input[aria-label="Queued message"]',
-			),
+		withdraw: () => q<HTMLButtonElement>('[data-testid="queued-remove"]'),
 	};
 }
 
@@ -78,17 +90,17 @@ describe("a queued message", () => {
 		expect(d.row().textContent).toBe("Claude Code: check the pool");
 	});
 
-	it("from an app cannot be edited, because an app wrote it", async () => {
+	it("from an app cannot be edited, because the person didn't write it", async () => {
 		const d = await dock(app);
 		expect(d.edit().getAttribute("aria-disabled")).toBe("true");
 		d.edit().focus();
 		expect(document.activeElement).toBe(d.edit());
-		expect(await hintOf(d.edit())).toBe("Edit: An app wrote this");
+		expect(await hintOf(d.edit())).toBe("Edit: You didn't write this");
 		await click(d.edit());
-		expect(d.field()).toBeNull();
+		expect(d.start).not.toHaveBeenCalled();
 	});
 
-	it("from an app can be withdrawn", async () => {
+	it("from an app can be removed", async () => {
 		const d = await dock(app);
 		await click(d.withdraw());
 		expect(withdrawSpy.mock.calls.map((c) => c[0])).toEqual([
@@ -96,11 +108,10 @@ describe("a queued message", () => {
 		]);
 	});
 
-	it("of the person's own can still be edited", async () => {
+	it("of the person's own is handed to the message box by Edit", async () => {
 		const d = await dock({ kind: "person" });
-		expect(d.edit().getAttribute("aria-disabled")).toBeNull();
-		expect(await hintOf(d.edit())).toBe("Edit");
+		expect(d.edit().getAttribute("aria-label")).toBe("Edit");
 		await click(d.edit());
-		expect(d.field()?.value).toBe("check the pool");
+		expect(d.start.mock.calls.map((c) => c[0].messageId)).toEqual(["srv-1"]);
 	});
 });

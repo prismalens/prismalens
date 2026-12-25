@@ -22,6 +22,7 @@ import {
 	Pencil,
 	Pin,
 	PinOff,
+	Play,
 	RefreshCw,
 	RotateCcw,
 	Search,
@@ -45,6 +46,8 @@ export interface ThreadCtx {
 	toggleArchive: () => void;
 	remove?: () => void;
 	settle: () => void;
+	/** Sends on the messages a pause holds. */
+	resumeLine?: () => void;
 	/** Takes a settled thread back to the open list, any time after the toast's Undo is gone. */
 	unsettle?: () => void;
 	open: () => void;
@@ -86,6 +89,8 @@ export type ThreadState =
 	| "settleLater"
 	| "settled"
 	| "standalone"
+	/** Messages wait behind a pause this device may lift. */
+	| "held"
 	/** A title is being made now. */
 	| "naming"
 	/** This device may add schedules; until the list loads, `scheduleLoading`. */
@@ -219,6 +224,14 @@ export const threadSettle = defineAction({
 				: "Answer it first"
 			: false,
 	run: (c) => c.settle(),
+});
+
+export const threadResumeLine = defineAction({
+	id: "thread.resumeLine",
+	label: "Continue",
+	icon: Play,
+	when: (f) => !!f.is?.held,
+	run: (c) => c.resumeLine?.(),
 });
 
 export const threadUnsettle = defineAction({

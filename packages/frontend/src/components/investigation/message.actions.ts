@@ -4,14 +4,16 @@
 import { REWIND_BLOCK_WORDS, type RewindBlock } from "@prismalens/contracts";
 import {
 	Copy,
+	CornerDownRight,
 	GitFork,
 	Info,
 	MessageSquarePlus,
 	MessagesSquare,
 	Pencil,
+	PencilOff,
 	Quote,
 	Type,
-	Undo2,
+	X,
 } from "lucide-react";
 import {
 	defineAction,
@@ -178,47 +180,89 @@ export function messageCtx(
 	};
 }
 
-/** A queued message: editable and withdrawable once the API has given it an id. */
+type QueuedState =
+	| "claimable"
+	| "pending"
+	| "noEdit"
+	/** An app sent it straight to the run, which can't say a person changed it. */
+	| "notYours"
+	| "waitsTurn"
+	| "viewOnly"
+	/** Its edit is open: in the message box here, left by this device, or on another one. */
+	| "editingHere"
+	| "editLeft"
+	| "editElsewhere";
+
+/** A waiting message: it can be changed once the API has given it an id. */
 export interface QueuedCtx {
 	edit: () => void;
-	withdraw: () => void;
-	facts: Facts<"claimable" | "pending" | "byApp">;
+	cancelEdit: () => void;
+	remove: () => void;
+	sendNow: () => void;
+	/** Names what Send now does to the work, such as "Send now, stops Claude's work". */
+	nowLabel: string;
+	facts: Facts<QueuedState>;
 }
 
 /** The queued object: the context its actions run with and the states they test. */
-export const queuedObject = defineObject<
-	QueuedCtx,
-	"claimable" | "pending" | "byApp"
->("queued");
+export const queuedObject = defineObject<QueuedCtx, QueuedState>("queued");
 
 const queuedWait = (f: Facts<"claimable" | "pending">) =>
 	!f.is?.claimable ? "Not saved yet" : f.is?.pending ? "Working on it" : false;
 
 export const queuedEdit = defineAction({
 	id: "queued.edit",
-	label: "Edit",
+	label: (c) =>
+		c.facts.is?.editLeft
+			? "Go on editing"
+			: c.facts.is?.editElsewhere
+				? "Edit here"
+				: "Edit",
 	icon: Pencil,
-	// An edit would keep the app's name over the person's words.
-	disabled: (f) => (f.is?.byApp ? "An app wrote this" : queuedWait(f)),
+	when: (f) => !f.is?.viewOnly && !f.is?.noEdit && !f.is?.editingHere,
+	disabled: (f) => (f.is?.notYours ? "You didn't write this" : queuedWait(f)),
 	run: (c) => c.edit(),
 });
 
-export const queuedWithdraw = defineAction({
-	id: "queued.withdraw",
-	label: "Withdraw",
-	icon: Undo2,
-	destructive: true,
+/** The message goes on waiting as it was before the edit. */
+export const queuedCancelEdit = defineAction({
+	id: "queued.cancelEdit",
+	label: "Cancel edit",
+	icon: PencilOff,
+	when: (f) => !f.is?.viewOnly && !!(f.is?.editLeft || f.is?.editingHere),
 	disabled: queuedWait,
-	run: (c) => c.withdraw(),
+	run: (c) => c.cancelEdit(),
 });
 
-/** A queued message's context: `claimable` once it has a server id, `pending` while a change is in flight. */
+export const queuedRemove = defineAction({
+	id: "queued.remove",
+	label: "Remove",
+	icon: X,
+	destructive: true,
+	when: (f) => !f.is?.viewOnly,
+	disabled: queuedWait,
+	run: (c) => c.remove(),
+});
+
+/** Goes before the others. */
+export const queuedSendNow = defineAction({
+	id: "queued.sendNow",
+	label: (c) => c.nowLabel,
+	icon: CornerDownRight,
+	when: (f) =>
+		!!f.is?.waitsTurn &&
+		!f.is.viewOnly &&
+		!f.is.editingHere &&
+		!f.is.editLeft &&
+		!f.is.editElsewhere,
+	disabled: queuedWait,
+	run: (c) => c.sendNow(),
+});
+
+/** A waiting message's context: `claimable` once it has a server id, `pending` while a change is in flight. */
 export function queuedCtx(
-	claimable: boolean,
-	pending: boolean,
-	edit: () => void,
-	withdraw: () => void,
-	byApp = false,
+	is: Partial<Record<QueuedState, boolean>>,
+	does: Omit<QueuedCtx, "facts">,
 ): QueuedCtx {
-	return { edit, withdraw, facts: { is: { claimable, pending, byApp } } };
+	return { ...does, facts: { is } };
 }

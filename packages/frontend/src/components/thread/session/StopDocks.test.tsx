@@ -1208,7 +1208,8 @@ describe("DiskDock", () => {
 describe("PausedJobsDock", () => {
 	const render = (props: {
 		count: number;
-		onResume?: () => void;
+		onContinue?: () => void;
+		by?: Parameters<typeof PausedJobsDock>[0]["by"];
 		pending?: boolean;
 		error?: string;
 	}) =>
@@ -1216,7 +1217,7 @@ describe("PausedJobsDock", () => {
 			root.render(
 				<Providers>
 					<PausedJobsDock
-						onResume={vi.fn()}
+						onContinue={vi.fn()}
 						pending={false}
 						error={undefined}
 						{...props}
@@ -1226,37 +1227,40 @@ describe("PausedJobsDock", () => {
 		);
 	const button = () =>
 		container.querySelector(
-			'[data-testid="paused-jobs-dock-resume"]',
+			'[data-testid="paused-jobs-dock-continue"]',
 		) as HTMLButtonElement;
 
 	it.each([
-		[1, "1 job paused"],
-		[3, "3 jobs paused"],
+		[1, "1 schedule waits, because you stopped the thread"],
+		[2, "2 schedules wait, because you stopped the thread"],
 	])("says %i as %s", async (count, words) => {
-		await render({ count });
+		await render({
+			count,
+			by: { by: { kind: "person" }, cause: "stop", since: "x" },
+		});
 
-		expect(container.textContent).toContain(words);
+		expect(container.textContent).toBe(`${words}Continue`);
 		expect(container.querySelector('[role="alert"]')).toBeNull();
 	});
 
-	it("calls onResume once from its Resume button", async () => {
-		const onResume = vi.fn();
-		await render({ count: 2, onResume });
+	it("calls onContinue once from its Continue button", async () => {
+		const onContinue = vi.fn();
+		await render({ count: 2, onContinue });
 		expect([button().textContent, button().disabled]).toEqual([
-			"Resume",
+			"Continue",
 			false,
 		]);
 
 		await act(async () => button().click());
 
-		expect(onResume).toHaveBeenCalledTimes(1);
+		expect(onContinue).toHaveBeenCalledTimes(1);
 	});
 
-	it("is disabled and says Resuming… while pending", async () => {
+	it("is disabled and says Continuing… while pending", async () => {
 		await render({ count: 2, pending: true });
 
 		expect([button().textContent, button().disabled]).toEqual([
-			"Resuming…",
+			"Continuing…",
 			true,
 		]);
 	});

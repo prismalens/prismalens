@@ -64,6 +64,7 @@ import {
 	PromptInputTools,
 } from "@/components/ai/prompt-input";
 import { isMenuKey } from "@/components/kit/Menu";
+import { Surface } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import {
@@ -107,6 +108,7 @@ import {
 	talksToSession,
 } from "@/lib/composer-keys";
 import {
+	type EnvelopeAttachment,
 	envelopeOf,
 	type SendEnvelope,
 	type SendReceipt,
@@ -115,6 +117,7 @@ import {
 import { openContextMeter } from "@/lib/context-meter";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { whenIdle } from "@/lib/lazy";
+import type { MessageDoc } from "@/lib/message-doc";
 import { randomId } from "@/lib/random-id";
 import { textProblem } from "@/lib/send-problems";
 import { matches as matchesShortcut } from "@/lib/shortcuts";
@@ -130,7 +133,7 @@ import {
 	ContextControl,
 	contextAlternative,
 } from "./composer/ContextControl";
-import { ConflictLine, SendKeys } from "./composer/chips";
+import { ConflictLine } from "./composer/chips";
 import { menuResult } from "./composer/commands";
 import { DockLeadProvider, dockLead, leadVariant } from "./composer/dock-lead";
 import {
@@ -172,6 +175,7 @@ import {
 	onReference,
 	openNewThread,
 } from "./composer/quote";
+import { SEND_FACE, type SendFace } from "./composer/send-face";
 import { useComposerDraft } from "./composer/use-composer-draft";
 import { useSharedSetLine } from "./use-shared-set-line";
 
@@ -266,8 +270,31 @@ export function actionProps(
 	};
 }
 
+/** The thread's waiting messages, as Send sees them. */
+export interface ComposerLine {
+	face: SendFace;
+	/** What Enter and Ctrl+Enter do with the words in the box. */
+	note?: string;
+	/** What Ctrl+Enter does; absent when it does the same as Enter. */
+	nowLabel?: string;
+	/** Ctrl+Enter on an empty box: the first waiting message goes. */
+	onEmptyNow?: () => void;
+}
+
+/** The box holds a waiting message instead of a new one. */
+export interface ComposerEditing extends MessageDoc {
+	onChange: (env: SendEnvelope) => void;
+	onCancel: () => void;
+}
+
+/** After the box empties, a second Ctrl+Enter this soon was meant for the message that just left. */
+const EMPTY_GUARD_MS = 1000;
+
 export interface ComposerProps {
 	state: ComposerState;
+	/** Absent where nothing can wait: Send is Send. */
+	line?: ComposerLine;
+	editing?: ComposerEditing;
 	onSend: (
 		envelope: SendEnvelope,
 		now: boolean,
@@ -571,6 +598,8 @@ const NO_EVENTS: readonly SharedRevisionEvent[] = [];
 
 export function Composer({
 	state,
+	line,
+	editing,
 	onSend,
 	onDeclineAsk,
 	extras,
@@ -656,6 +685,7 @@ export function Composer({
 		if (threadId) dropHeld(threadId);
 	}, [threadId]);
 	const [start] = useState(() => {
+		if (editing) return { doc: editing.doc, typed: "", entered: null };
 		const typed = keptText ? "" : standInText();
 		const doc = startDoc(opened, keptText || typed || undefined);
 		// Enter in the page's stand-in sends only what was on screen there: not a quote or kept text.
@@ -671,7 +701,10 @@ export function Composer({
 	// What the box holds this instant. The render's `doc` can trail it by a keystroke, and a restore
 	// that read that one would wipe the letters, so every change to the box goes through `setDoc`.
 	const docNow = useRef(doc);
+	const emptiedAt = useRef(0);
 	const setDoc = useCallback((next: ComposerDoc) => {
+		if (isEmptyDoc(next) && !isEmptyDoc(docNow.current))
+			emptiedAt.current = Date.now();
 		docNow.current = next;
 		showDoc(next);
 	}, []);
@@ -733,7 +766,9 @@ export function Composer({
 		? "live"
 		: state === "interrupted"
 			? "resume"
-			: "draft";
+			: line && line.face !== "send"
+				? "continue"
+				: "draft";
 	const blocked = !!blockedReason;
 	const parts = useMemo(() => docParts(doc), [doc]);
 	const command = parts.command;
@@ -746,18 +781,21 @@ export function Composer({
 			? [{ key: f.key, file: got.file, at: parts.fileAt[i] ?? 0 }]
 			: [];
 	});
+	const uploads = editing?.uploads;
+	const outgoing = parts.files.flatMap((f, i) => {
+		const file: EnvelopeAttachment | undefined | false =
+			!f.refusal && (files.get(f.key)?.file ?? uploads?.get(f.key));
+		return file ? [{ file, at: parts.fileAt[i] ?? 0 }] : [];
+	});
 	const hasChips =
-		keptFiles.length > 0 ||
+		outgoing.length > 0 ||
 		parts.quotes.length > 0 ||
 		parts.references.length > 0;
 	// A deferred draft stays locked while it is unchanged; editing it makes a new send.
+	const filled = hasText || hasChips || !!command;
 	const draftId = JSON.stringify(doc);
 	const busy = sending || held.has(draftId) || !!pending;
-	const sendable =
-		!busy &&
-		!blocked &&
-		!holdSend &&
-		(hasText || hasChips || !!command || !!emptySend);
+	const sendable = !busy && !blocked && !holdSend && (filled || !!emptySend);
 	// The Enter that waits for the page: only for this box as it was, so an edit drops it.
 	const [queued, setQueued] = useState<{
 		scope: ComposerScope | null;
@@ -815,7 +853,7 @@ export function Composer({
 		!!trigger &&
 		!stillDismissed &&
 		!blocked &&
-		!(trigger.trigger === "/" && command);
+		!(trigger.trigger === "/" && (command || editing));
 	const search = useReferenceSearch(
 		menuOpen && trigger
 			? {
@@ -1205,6 +1243,23 @@ export function Composer({
 		filesChanged.current?.(keptFiles.map((f) => f.file));
 	}, [fileList]);
 	useEffect(() => () => release(filesNow.current.values()), []);
+	const envelope = (text = parts.text, shift = 0): SendEnvelope => ({
+		...envelopeOf(
+			text,
+			outgoing.map((f) => f.file),
+		),
+		...(outgoing.length
+			? { attachmentsAt: outgoing.map((f) => f.at + shift) }
+			: {}),
+		quotes: parts.quotes,
+		references: parts.references,
+	});
+	const edited = useRef(false);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the words and files are the change signal.
+	useEffect(() => {
+		if (edited.current) editing?.onChange(envelope());
+		edited.current = true;
+	}, [draftId, files]);
 	// ARIA for the combobox the editor is; the element is ProseMirror's, so set it here.
 	useEffect(() => {
 		const dom = editor?.view.dom;
@@ -1530,7 +1585,12 @@ export function Composer({
 		let sentText = parts.text;
 		let shift = 0;
 		// A picked command goes first in its own turn; typed, the app's command wins (#1024).
-		if (command?.source === "app") {
+		// A waiting message keeps its words: no command runs from it here.
+		if (editing) {
+			if (command)
+				sentText = `/${command.name}${sentText ? ` ${sentText}` : ""}`;
+			shift = sentText.length - parts.text.length;
+		} else if (command?.source === "app") {
 			if (runApp(command.name, sentText)) return;
 		} else if (command) {
 			sentText = `/${command.name}${sentText ? ` ${sentText}` : ""}`;
@@ -1559,7 +1619,7 @@ export function Composer({
 			writeStored(historyKey, list);
 			setHistory(list);
 		};
-		const recorded = !(isEmptyDoc(sentDocNow) && !sent.length);
+		const recorded = !editing && !(isEmptyDoc(sentDocNow) && !sent.length);
 		if (recorded) {
 			for (const f of sent) rememberFile(f.key, f.file);
 			const kept = [sentDocNow, ...before].slice(0, HISTORY_SIZE);
@@ -1595,15 +1655,7 @@ export function Composer({
 			const fields = await draft.sendFields();
 			const reply = await to(
 				{
-					...envelopeOf(
-						sentText,
-						sent.map((f) => f.file),
-					),
-					...(sent.length
-						? { attachmentsAt: sent.map((f) => f.at + shift) }
-						: {}),
-					quotes: parts.quotes,
-					references: parts.references,
+					...envelope(sentText, shift),
 					...fields,
 					...extras,
 					...(acceptRating ? { acceptRating: true } : {}),
@@ -1653,6 +1705,15 @@ export function Composer({
 			draft.release();
 			setSending(false);
 		}
+	};
+
+	/** A send key: on an empty box Ctrl+Enter is the first waiting message's, never held or pressed twice. */
+	const sendKey = (now: boolean, repeat: boolean) => {
+		if (!now || !line?.onEmptyNow || !isEmptyDoc(docNow.current))
+			return void submit(now);
+		if (repeat || busy || Date.now() - emptiedAt.current < EMPTY_GUARD_MS)
+			return;
+		line.onEmptyNow();
 	};
 
 	useEffect(() => {
@@ -1802,8 +1863,13 @@ export function Composer({
 				e.shiftKey,
 			);
 		if (!mod && !e.shiftKey && !e.altKey) {
-			if (e.key === "ArrowUp" && recallStep(1)) return true;
-			if (e.key === "ArrowDown" && recallStep(-1)) return true;
+			if (editing && e.key === "Escape") {
+				e.stopPropagation();
+				editing.onCancel();
+				return true;
+			}
+			if (!editing && e.key === "ArrowUp" && recallStep(1)) return true;
+			if (!editing && e.key === "ArrowDown" && recallStep(-1)) return true;
 		}
 		if (e.key !== "ArrowUp" && e.key !== "ArrowDown") recall.current = null;
 		// Enter inside a fenced block is a new line; Mod+Enter still sends (#1101).
@@ -1817,7 +1883,7 @@ export function Composer({
 		e.stopPropagation();
 		if (key === "stop") onStop?.();
 		else if (key === "blur") v.dom.blur();
-		else void submit(key === "now");
+		else sendKey(key === "now", e.repeat);
 		return true;
 	};
 
@@ -1923,6 +1989,7 @@ export function Composer({
 	};
 	const chipContext: ChipContextValue = {
 		files,
+		stored: uploads,
 		pasteAsText,
 		pasteRefusal: (text) =>
 			docText(doc).length + text.length > DRAFT_TEXT_MAX_CHARS
@@ -1930,19 +1997,50 @@ export function Composer({
 				: null,
 	};
 
+	const face = line?.face ?? "send";
+	const FaceIcon = SEND_FACE[face].icon;
+	const sendName = face === "send" ? sendLabel : SEND_FACE[face].label;
+	const stopOnly = live && !filled && !editing;
+	const stop = live && onStop && (
+		<Hint label="Stop" keys={editing ? undefined : ["Esc"]} side="top">
+			<PromptInputButton
+				aria-label="Stop"
+				disabled={stopping}
+				onClick={onStop}
+				className={cn(
+					"w-8 rounded-full",
+					stopOnly
+						? "bg-text-1 text-canvas hover:bg-text-2"
+						: "mr-1 bg-surface-4 text-text-1",
+				)}
+				data-testid="composer-stop"
+			>
+				<Square className="size-3 fill-current" />
+			</PromptInputButton>
+		</Hint>
+	);
+	const send = (
+		<PromptInputSubmit
+			// A press leaves focus in the box, which also keeps a phone's keyboard as it was.
+			onMouseDown={(e) => e.preventDefault()}
+			onClick={(e) => {
+				if (!line?.nowLabel || !(e.ctrlKey || e.metaKey)) return;
+				e.preventDefault();
+				void submit(true);
+			}}
+			variant={leadVariant(lead, "send")}
+			status={busy || queued ? "submitted" : undefined}
+			disabled={!canSend || rating?.broken}
+			aria-label={sendName}
+			data-face={face}
+			data-testid="composer-send"
+		>
+			{line && !busy && !queued ? <FaceIcon className="size-4" /> : undefined}
+		</PromptInputSubmit>
+	);
 	const action =
-		live && !hasText && onStop ? (
-			<Hint label="Stop" keys={["Esc"]} side="top">
-				<PromptInputButton
-					aria-label="Stop"
-					disabled={stopping}
-					onClick={onStop}
-					className="w-8 rounded-full bg-text-1 text-canvas hover:bg-text-2"
-					data-testid="composer-stop"
-				>
-					<Square className="size-3 fill-current" />
-				</PromptInputButton>
-			</Hint>
+		stopOnly && stop ? (
+			stop
 		) : state === "interrupted" && !hasText && onResume ? (
 			<Hint label="Resume" side="top">
 				<PromptInputButton
@@ -1974,18 +2072,34 @@ export function Composer({
 						</PromptInputButton>
 					</Hint>
 				)}
-				{live && hasText && <SendKeys />}
-				<Hint label={sendLabel} keys={["Enter"]} side="top">
+				{editing && (
+					<Button
+						variant="ghost"
+						size="sm"
+						className="touch:h-11"
+						onClick={editing.onCancel}
+						data-testid="composer-edit-cancel"
+					>
+						Cancel
+					</Button>
+				)}
+				{stop}
+				<Hint label={sendName} meta={line?.note} keys={["Enter"]} side="top">
 					<span className="inline-flex">
-						<PromptInputSubmit
-							// A press leaves focus in the box, which also keeps a phone's keyboard as it was.
-							onMouseDown={(e) => e.preventDefault()}
-							variant={leadVariant(lead, "send")}
-							status={busy || queued ? "submitted" : undefined}
-							disabled={!canSend || rating?.broken}
-							aria-label={sendLabel}
-							data-testid="composer-send"
-						/>
+						{line?.nowLabel ? (
+							<Surface
+								id="composer.send"
+								ctx={{
+									label: line.nowLabel,
+									sendNow: () => void submit(true),
+									facts: { is: { sendable: canSend } },
+								}}
+							>
+								{send}
+							</Surface>
+						) : (
+							send
+						)}
 					</span>
 				</Hint>
 			</>
@@ -2034,6 +2148,7 @@ export function Composer({
 	return (
 		<DockLeadProvider
 			lead={lead}
+			empty={isEmptyDoc(doc)}
 			setAskWaiting={setAskWaiting}
 			declineWithWords={declineWithWords}
 		>
@@ -2186,7 +2301,7 @@ export function Composer({
 											autoFocus={autoFocus}
 											onDoc={setDoc}
 											keyMode={keyMode}
-											onSendKey={(now) => void submit(now)}
+											onSendKey={sendKey}
 											onFocusChange={(on) => {
 												standInFocused.current = on;
 											}}
@@ -2195,6 +2310,18 @@ export function Composer({
 									)}
 								</ChipContext.Provider>
 							</PromptInputBody>
+							{line && line.face !== "send" && (
+								// Its line is kept while the box is empty, so typing never moves the box.
+								<p
+									className={cn(
+										"w-full truncate text-meta text-text-3 max-md:hidden",
+										!filled && "invisible",
+									)}
+									data-testid="composer-note"
+								>
+									{line.note}
+								</p>
+							)}
 							<PromptInputFooter className="-ml-1.5">
 								{/* One row on a phone: Effort and Permission shrink to their icons, Send stays put (#1020). */}
 								<PromptInputTools
@@ -2382,7 +2509,7 @@ function EditorStandIn({
 	autoFocus?: boolean;
 	onDoc: (doc: ComposerDoc) => void;
 	keyMode: KeyMode;
-	onSendKey: (now: boolean) => void;
+	onSendKey: (now: boolean, repeat: boolean) => void;
 	onFocusChange: (focused: boolean) => void;
 	/** A key, a press or text in the box: the editor starts. */
 	onEngage: () => void;
@@ -2419,7 +2546,7 @@ function EditorStandIn({
 					const send = plainBoxSend(e.nativeEvent, e.currentTarget, keyMode);
 					if (!send) return;
 					e.preventDefault();
-					onSendKey(send.now);
+					onSendKey(send.now, e.nativeEvent.repeat);
 				}}
 				className={STAND_IN_FIELD}
 				data-testid="composer-stand-in"

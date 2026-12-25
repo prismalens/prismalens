@@ -21,7 +21,8 @@ export const STATUS_WORDS: Readonly<Record<string, string>> = {
 		"A usage limit stopped the run; it resumes at the reset when it can, else it needs you.",
 	Waiting:
 		"The run is parked on a PR watch, a schedule or a wake time, and will go on by itself.",
-	Stopped: "You stopped the run.",
+	Stopped:
+		"The run was stopped; messages that wait go on when you press Continue.",
 	Done: "The run finished its turn.",
 	Settled: "Put away: by you, or after quiet days with nothing left to do.",
 	Idle: "Nothing has run yet.",

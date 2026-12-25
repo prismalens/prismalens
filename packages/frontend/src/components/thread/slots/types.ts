@@ -6,6 +6,7 @@ import type { PendingAsk } from "@prismalens/contracts";
 import type { ReactNode } from "react";
 import type { AutoDecision } from "@/components/thread/composer/AskDock";
 import type { SendInterceptor } from "@/lib/composer-send";
+import type { LinePause } from "@/lib/paused-line";
 
 /** What a page tells every lane's slots. */
 export interface SlotContext {
@@ -19,6 +20,10 @@ export interface SlotContext {
 	decided?: AutoDecision[];
 	/** The agent's last words in the transcript, so a dock never repeats them (#1101). */
 	agentSaid?: string;
+	/** The waiting messages' heading says what holds them and offers Continue. */
+	lineHeld?: boolean;
+	/** What holds the thread's line, also when no message waits. */
+	linePaused?: LinePause | null;
 	/** The composer's draft, for a dock that sends it later (#1101). */
 	draft?: string;
 	/** Sends a message to this thread with another model or agent (#1101). */

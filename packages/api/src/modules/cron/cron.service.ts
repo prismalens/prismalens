@@ -492,10 +492,29 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		};
 	}
 
-	/** Brings back what a Stop paused; a job the person paused stays paused. */
-	async resumeStopped(threadId: string): Promise<{ resumed: number }> {
+	/**
+	 * Brings back what a Stop held, the line of messages too; a job the person paused stays paused.
+	 * `since` names the hold the person saw: with another one in its place, nothing is released.
+	 */
+	async resumeStopped(
+		threadId: string,
+		since?: string,
+	): Promise<{ resumed: number }> {
 		const now = clock.date();
 		const resumed = await this.prisma.$transaction(async (tx) => {
+			const { count } = await tx.investigation.updateMany({
+				where: {
+					id: threadId,
+					pausedAt: since ? new Date(since) : { not: null },
+				},
+				data: {
+					pausedAt: null,
+					pausedBy: null,
+					pausedCause: null,
+					pausedPass: null,
+				},
+			});
+			if (since && !count) return null;
 			const where = { investigationId: threadId, stoppedAt: { not: null } };
 			const jobs = await tx.cronJob.findMany({ where });
 			for (const job of jobs)
@@ -520,6 +539,9 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			});
 			return back + subs.count + wakes.count;
 		});
+		if (resumed === null) return { resumed: 0 };
+		// First, so what already waited in line goes before what fires now.
+		await this.sessions?.resumeLine(threadId);
 		if (resumed) {
 			// A one-shot that came due meanwhile fires here, to share the message with what waited.
 			await this.pass(now, threadId);

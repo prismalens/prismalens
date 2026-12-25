@@ -25,11 +25,17 @@ import {
 	DispatchService,
 	type FollowUpBefore,
 	FollowUpRefused,
+	limitResumes,
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import {
 	appOf,
 	pressedByPerson,
 } from "../../infrastructure/dispatch/message-origin.js";
+import {
+	passOf,
+	QUEUE_PREVIEW,
+	usesPass,
+} from "../../infrastructure/queue/thread-queue.js";
 import {
 	followUpBlockedReason,
 	InvestigationsService,
@@ -37,6 +43,7 @@ import {
 import { stopThread } from "../investigations/stop-thread.js";
 import type {
 	Admitted,
+	BusyWhy,
 	NotAdmitted,
 	SendArgs,
 	StartArgs,
@@ -66,6 +73,41 @@ class Stopped extends Error {
 	constructor(readonly answer: Admitted | NotAdmitted) {
 		super("not admitted");
 	}
+}
+
+/**
+ * Why an idle thread takes no message from this app now; null when it does. A hold lets through the
+ * app's first message after its own Stop.
+ */
+async function heldFrom(
+	tx: Tx,
+	{ clientId }: AppCall,
+	threadId: string,
+): Promise<BusyWhy | null> {
+	const row = await tx.investigation.findUniqueOrThrow({
+		where: { id: threadId },
+		select: {
+			pausedAt: true,
+			pausedBy: true,
+			pausedCause: true,
+			pausedPass: true,
+		},
+	});
+	if (row.pausedAt) {
+		if (row.pausedPass === passOf({ kind: "app", id: clientId })) return null;
+		const by = row.pausedBy
+			? (JSON.parse(row.pausedBy) as MessageOrigin).kind
+			: null;
+		return by === "person" && row.pausedCause === "stop"
+			? "stopped_by_user"
+			: "stopped";
+	}
+	const waiting = await tx.queueItem.count({
+		where: { investigationId: threadId, state: "waiting" },
+	});
+	if (waiting) return "messages_wait";
+	const on = (await readPreview(tx, QUEUE_PREVIEW)) === "on";
+	return on && (await limitResumes(tx, threadId)) ? "usage_limit" : null;
 }
 
 /** What a send clears from its thread, kept to put back when no agent takes it. */
@@ -162,7 +204,13 @@ export class OutsideAdmission {
 				const row = await tx.investigation.findUniqueOrThrow({
 					where: { id: threadId },
 				});
-				if (isLive(row.status)) throw new Stopped({ code: "busy" });
+				if (isLive(row.status))
+					throw new Stopped({
+						code: "busy",
+						why: row.awaitingApprovalAt ? "asking" : "working",
+					});
+				const why = await heldFrom(tx, app, threadId);
+				if (why) throw new Stopped({ code: "busy", why });
 				const blocked = followUpBlockedReason(row);
 				if (blocked) throw new Stopped({ code: "refused", message: blocked });
 			});
@@ -195,6 +243,9 @@ export class OutsideAdmission {
 							restOf(before, settled ? row : null),
 						);
 						if (!args.reopen && settled) throw new Stopped({ code: "settled" });
+						const why = await heldFrom(tx, app, threadId);
+						if (why) throw new Stopped({ code: "busy", why });
+						await usesPass(tx, threadId, { kind: "app", id: app.clientId });
 						// Its settling can still be undone, and would end what now runs.
 						await tx.investigation.update({
 							where: { id: threadId },
@@ -203,7 +254,7 @@ export class OutsideAdmission {
 					},
 				},
 			);
-			if (!resumed) throw new Stopped({ code: "busy" });
+			if (!resumed) throw new Stopped({ code: "busy", why: "working" });
 			return { state: "started", threadId, replayed: false };
 		});
 	}

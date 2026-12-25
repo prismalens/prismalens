@@ -63,6 +63,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			findUnique: ReturnType<typeof vi.fn>;
 			updateMany: ReturnType<typeof vi.fn>;
 		};
+		queueItem: { groupBy: ReturnType<typeof vi.fn> };
 		investigationEvent: {
 			groupBy: ReturnType<typeof vi.fn>;
 			findFirst: ReturnType<typeof vi.fn>;
@@ -137,6 +138,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 				findUnique: vi.fn(async () => null),
 				updateMany: vi.fn(async () => ({ count: 1 })),
 			},
+			queueItem: { groupBy: vi.fn(async () => []) },
 			investigationEvent: {
 				groupBy: vi.fn(async () => []),
 				findFirst: vi.fn(async () => null),

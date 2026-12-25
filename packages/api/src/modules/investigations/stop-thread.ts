@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { MessageOrigin } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
 import type { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import type { InvestigationsService } from "./investigations.service.js";
@@ -16,6 +17,8 @@ export async function stopThread(
 	investigations: InvestigationsService,
 	dispatch: DispatchService,
 	thread: { id: string; status: string },
+	/** Whose Stop it is; absent, a person's. */
+	by?: MessageOrigin,
 ): Promise<"asked" | "ended"> {
 	const { id } = thread;
 	// A follow-up is put back, never cancelled as a first run. It is retried once: a row it
@@ -25,7 +28,7 @@ export async function stopThread(
 			.restoreFollowUp(id, reason, "stopped")
 			.catch(() => dispatch.restoreFollowUp(id, reason, "stopped"));
 	// First, so nothing scheduled takes the thread up again while it stops.
-	await investigations.pauseForStop(id);
+	await investigations.pauseForStop(id, by);
 	if (thread.status === "pending" && (await dispatch.cancelPendingJob(id))) {
 		if (!(await restore("Stopped before the follow-up started.")))
 			await investigations.cancelPending(id);

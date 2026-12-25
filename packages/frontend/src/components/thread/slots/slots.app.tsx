@@ -86,6 +86,7 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 	const retry = useRetryNow(threadId ?? "");
 	const resume = useResumeInvestigation("inline");
 	const scheduled = useScheduledItems(live ? null : (threadId ?? null));
+	const hold = ctx.linePaused ?? null;
 	const [resumeError, setResumeError] = useState<string | null>(null);
 	const { toast } = useToast();
 	// One skip at a time: a second click inside the Undo window would outlive its Undo.
@@ -338,20 +339,25 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 						strip: true as const,
 					}
 				: null,
-			!live && scheduled.stopped > 0
+			!live && scheduled.stopped > 0 && !ctx.lineHeld
 				? {
 						id: "paused-jobs",
 						order: DOCK_ORDER.pausedJobs,
 						node: (
 							<PausedJobsDock
 								count={scheduled.stopped}
+								by={hold}
 								pending={scheduled.resume.isPending}
 								error={
 									scheduled.resume.error
 										? getErrorMessage(scheduled.resume.error)
 										: null
 								}
-								onResume={() => scheduled.resume.mutate()}
+								onContinue={() =>
+									scheduled.resume.mutate(
+										hold ? { since: hold.since } : undefined,
+									)
+								}
 							/>
 						),
 						strip: true as const,

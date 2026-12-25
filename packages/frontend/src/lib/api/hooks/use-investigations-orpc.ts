@@ -223,19 +223,85 @@ export function useAnswerSecret() {
 	});
 }
 
-/** Change a queued message's text before the agent reads it (#1024). */
+/** Reads the line again once a change to one of its messages settled, refused or not. */
+function useReadLineAgain() {
+	const queryClient = useQueryClient();
+	return () =>
+		void queryClient.invalidateQueries({
+			queryKey: orpc.investigations.line.key(),
+		});
+}
+
+/** Change a waiting message before the agent has it, or save an open edit (#1024, #1334). */
 export function useEditQueuedMessage() {
 	return useMutation(
 		orpc.investigations.editMessage.mutationOptions({
+			onSettled: useReadLineAgain(),
+			meta: { ownError: "The box says why" },
+		}),
+	);
+}
+
+/** Hold a waiting message while it is edited; the line passes it by. */
+export function useOpenMessageEdit() {
+	return useMutation(
+		orpc.investigations.openEdit.mutationOptions({
+			onSettled: useReadLineAgain(),
+			meta: { ownError: "Its own toast says it wasn't opened" },
+		}),
+	);
+}
+
+/** Store an edit's unfinished words, for a reload or another device. */
+export function useKeepMessageEdit() {
+	return useMutation(
+		orpc.investigations.keepEdit.mutationOptions({
+			meta: { ownError: "The words stay in the box" },
+		}),
+	);
+}
+
+/** End an edit without saving it. */
+export function useCancelMessageEdit() {
+	return useMutation(
+		orpc.investigations.cancelEdit.mutationOptions({
+			onSettled: useReadLineAgain(),
+			meta: { ownError: "Its own toast says the edit is still open" },
+		}),
+	);
+}
+
+/** Take a waiting message out before the agent reads it (#1024). */
+export function useWithdrawQueuedMessage(
+	onSuccess?: (
+		result: { undoMs?: number },
+		input: { id: string; messageId: string },
+	) => void,
+) {
+	return useMutation(
+		orpc.investigations.withdrawMessage.mutationOptions({
+			onSuccess,
+			onSettled: useReadLineAgain(),
 			meta: { ownError: "The line under the queued message" },
 		}),
 	);
 }
 
-/** Take back a queued message before the agent reads it (#1024). */
-export function useWithdrawQueuedMessage() {
+/** Put a message you just removed back where it waited. */
+export function useRestoreQueuedMessage() {
 	return useMutation(
-		orpc.investigations.withdrawMessage.mutationOptions({
+		orpc.investigations.restoreMessage.mutationOptions({
+			onSettled: useReadLineAgain(),
+			meta: { ownError: "The toast that says it wasn't undone" },
+		}),
+	);
+}
+
+/** Send a waiting message before the others. */
+export function useSendQueuedNow() {
+	return useMutation(
+		orpc.investigations.sendMessageNow.mutationOptions({
+			onSettled: useReadLineAgain(),
 			meta: { ownError: "The line under the queued message" },
 		}),
 	);

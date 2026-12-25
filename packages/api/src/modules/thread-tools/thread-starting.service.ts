@@ -14,6 +14,7 @@ import { threadIdOf } from "../thread-tree/tree-text.js";
 import { agentTitle } from "../threads/thread-titles.js";
 import type {
 	Admitted,
+	BusyWhy,
 	NotAdmitted,
 	StartArgs,
 	ThreadCaller,
@@ -54,16 +55,43 @@ const not = (what: "started" | "sent", failure: Failure): Failure =>
 		failure.failure.next,
 	);
 
+const WAIT_FOR_USER =
+	"Tell the user. Don't send this again until they have done that.";
+
+/** What happened, then what to do about it. */
+const BUSY: Record<BusyWhy, (thread: string) => [string, string]> = {
+	working: (thread) => [
+		`${thread} is running, and takes no message until its turn ends.`,
+		"Wait for it with pl_thread_wait, or stop it with pl_thread_stop, then send this again.",
+	],
+	asking: (thread) => [
+		`${thread} waits for the user's answer to a question, and takes no message until its turn ends.`,
+		"Tell the user, and wait for it with pl_thread_wait.",
+	],
+	stopped_by_user: (thread) => [
+		`${thread} was stopped by the user, and takes messages again once they press Continue.`,
+		WAIT_FOR_USER,
+	],
+	stopped: (thread) => [
+		`${thread} is stopped, and takes messages again once the user presses Continue.`,
+		WAIT_FOR_USER,
+	],
+	messages_wait: (thread) => [
+		`${thread} has other messages waiting, which go first.`,
+		"Wait for it with pl_thread_wait, then send this again.",
+	],
+	usage_limit: (thread) => [
+		`${thread} waits for its agent's usage limit to end, then goes on by itself.`,
+		"Wait for it with pl_thread_wait, then send this again.",
+	],
+};
+
 function refusal(no: NotAdmitted, thread?: string): Failure {
 	switch (no.code) {
 		case "refused":
 			return fail("refused", no.message, "Fix that, or tell the user.");
 		case "busy":
-			return fail(
-				"busy",
-				`${thread ?? "The thread"} is running, and takes no message until its turn ends.`,
-				"Wait for it with pl_thread_wait, or stop it with pl_thread_stop, then send this again.",
-			);
+			return fail("busy", ...BUSY[no.why](thread ?? "The thread"));
 		case "settled":
 			return fail(
 				"settled",

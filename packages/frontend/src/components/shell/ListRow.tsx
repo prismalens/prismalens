@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	isWorkflowLive,
-	type ThreadRow,
-	type ThreadStatus,
-} from "@prismalens/contracts";
+import { isWorkflowLive, type ThreadRow } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MessageSquare, MoreHorizontal, Pin } from "lucide-react";
 import {
@@ -44,6 +40,7 @@ import { threadLink } from "@/lib/thread-rows";
 import {
 	ageWord,
 	elapsedWord,
+	heldLine,
 	infoReason,
 	isAskStatus,
 	needsYouNow,
@@ -227,7 +224,9 @@ function ListRowView({
 	const needs = needsYouNow(t, node.info);
 	const asks = !!entry || isAskStatus(status);
 	// A stopped row's card holds its fix, so it opens and stays as an answer's does.
-	const holds = !entry && needs && !isAskStatus(status);
+	const shownNow = shownStatus(t, status);
+	const holds =
+		!entry && ((needs && !isAskStatus(status)) || shownNow === "paused");
 	const pop = useRowPop(!!entry || holds);
 	const askOpen = answering && !!entry;
 	const askSeen = !!entry && (askOpen || pop.on);
@@ -237,15 +236,18 @@ function ListRowView({
 	const note = useAnswerNote(node.id, askId, stopRequestedAt);
 	const title = rowTitle(node);
 	// Just settled, it already wears the mark its section will show.
-	const shows: ThreadStatus | "settled" =
-		leaving && !asks ? "settled" : shownStatus(t, status);
+	const shows = leaving && !asks ? "settled" : shownNow;
+	const says =
+		shows === "paused"
+			? `${statusWord(shows)}. ${heldLine(t)}`
+			: statusWord(shows);
 	const quiet =
 		shows === "working" && node.info.quietSince
 			? infoReason(node.info, now)
 			: null;
 	const read =
 		shows === "settled" ||
-		(status === "done" && !unread) ||
+		(shows === "done" && !unread) ||
 		(rowSettled(t) && !asks && status !== "working");
 	const by = t.startedBy && t.startedBy.via !== "agent" ? t.startedBy : null;
 	const time = rowTime(node, now);
@@ -340,7 +342,7 @@ function ListRowView({
 						// A finger has no hover: pressing the mark opens what it waits for, or why it stopped.
 						<button
 							type="button"
-							aria-label={`${statusWord(shows)}. Show why`}
+							aria-label={`${says}. Show why`}
 							onClick={openCard}
 							className="relative z-10 flex size-4 shrink-0 items-center justify-center outline-none after:absolute after:-inset-3.5 after:content-[''] focus-visible:ring-2 focus-visible:ring-accent touch:min-h-0! touch:min-w-0!"
 							data-testid="row-why"
@@ -352,7 +354,7 @@ function ListRowView({
 						<Hint label={quiet ?? ""} when={!!quiet}>
 							<span
 								role="img"
-								aria-label={quiet ?? statusWord(shows)}
+								aria-label={quiet ?? says}
 								// The tip says what the row's card would, so only one of them shows.
 								onPointerEnter={quiet ? rest.leave : undefined}
 								onPointerLeave={quiet ? hover : undefined}

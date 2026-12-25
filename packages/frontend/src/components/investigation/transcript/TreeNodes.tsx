@@ -8,6 +8,7 @@ import { useThreadContext } from "@/lib/api/hooks/use-thread-context-orpc";
 import { useResolveProposal } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
 import {
+	ThreadLink,
 	ThreadMessageCard,
 	ThreadStartedCard,
 	ThreadsStoppedCard,
@@ -26,8 +27,35 @@ export function ThreadStartedNode({ event }: TranscriptNodeProps) {
 }
 
 /** One card per message; the operator message that carried it is folded in (investigation-events). */
-export function ThreadMessageNode({ event }: TranscriptNodeProps) {
-	return <ThreadMessageCard event={event as Ev<"thread_message">} />;
+export function ThreadMessageNode({
+	event,
+	nowBy,
+	changed,
+}: TranscriptNodeProps) {
+	return (
+		<ThreadMessageCard
+			event={event as Ev<"thread_message">}
+			nowBy={nowBy}
+			changed={changed}
+		/>
+	);
+}
+
+const CHANGED = {
+	edited: "You edited",
+	removed: "You removed",
+	restored: "You put back",
+} as const;
+
+/** A change to a message whose card is on another page. */
+export function ThreadMessageChangedNode({ event }: TranscriptNodeProps) {
+	const e = event as Ev<"thread_message_changed">;
+	return (
+		<p className={LINE} data-testid="tree-message-changed">
+			{CHANGED[e.change]} a waiting message between this thread and{" "}
+			<ThreadLink id={e.peerId}>{e.peerTitle}</ThreadLink>
+		</p>
+	);
 }
 
 export function ThreadsStoppedNode({ event }: TranscriptNodeProps) {

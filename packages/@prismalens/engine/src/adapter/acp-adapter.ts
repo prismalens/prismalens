@@ -157,11 +157,13 @@ function contextRefs(c: MessageContextRefs | undefined): MessageContextRefs {
 /** Who sent a message, as its events record it. */
 type SenderFields = Pick<
 	Extract<CanonicalEvent, { kind: "operator_message" }>,
-	"origin" | "parts"
+	"origin" | "parts" | "nowBy" | "waited"
 >;
 const senderFields = (s: SenderFields | undefined): SenderFields => ({
 	...(s?.origin ? { origin: s.origin } : {}),
 	...(s?.parts?.length ? { parts: s.parts } : {}),
+	...(s?.nowBy ? { nowBy: s.nowBy } : {}),
+	...(s?.waited?.edited ? { waited: s.waited } : {}),
 });
 
 export class AcpAdapter {
@@ -576,7 +578,7 @@ export class AcpAdapter {
 			...this.base(),
 			messageId,
 			text,
-			...senderFields(sender),
+			...senderFields({ origin: sender?.origin, parts: sender?.parts }),
 			...(attachments?.length ? { attachments } : {}),
 			...contextRefs(context),
 			...(delivers?.length ? { delivers } : {}),

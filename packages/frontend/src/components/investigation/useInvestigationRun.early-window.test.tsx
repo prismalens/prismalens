@@ -26,6 +26,10 @@ import { HIDDEN_CLOSE_MS } from "@/lib/thread-window/use-thread-window";
 import { renderHookWithAppSync } from "@/test/render";
 import { useInvestigationRun } from "./useInvestigationRun";
 
+vi.mock("@/lib/api/hooks/use-thread-line", () => ({
+	useThreadLine: () => ({ data: undefined }),
+}));
+
 vi.mock("@/lib/api/orpc-client", async () => {
 	const { createTanstackQueryUtils } = await import("@orpc/tanstack-query");
 	const client = {

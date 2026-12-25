@@ -31,6 +31,7 @@ import {
 	type MessageState,
 	type RelayMessage,
 	type RunAskRequest,
+	type RunInterruptRequest,
 	type RunMessageRequest,
 	type RunQueueRequest,
 	type RunSubagentRequest,
@@ -38,6 +39,7 @@ import {
 	runAskTopic,
 	runCancelTopic,
 	runEventsTopic,
+	runInterruptTopic,
 	runMessageTopic,
 	runQueueTopic,
 	runSubagentTopic,
@@ -76,6 +78,12 @@ export interface RunningJob {
 	answer?(askId: string, answer: AskAnswer): AskResult | "invalid" | null;
 	/** Stop one sub-agent the agent granted cancel for (#1025); null once the run no longer listens. */
 	cancelSubagent?(sessionId: string): boolean | null;
+	/** Ends that turn so a Send now goes next; nothing while a question is open or another turn runs (#1334). */
+	interrupt?(turnId: number | undefined): {
+		turnId: number | null;
+		stopped: boolean;
+		asking: boolean;
+	};
 	/** Edit or withdraw a queued message before it is claimed (#1024). */
 	change?(
 		messageId: string,
@@ -383,6 +391,13 @@ export class Dispatcher {
 			runSubagentTopic(job.investigationId),
 			(r) => r.reply(running.cancelSubagent?.(r.sessionId) ?? null),
 		);
+		const interruptSub = this.bus.subscribe<RunInterruptRequest>(
+			runInterruptTopic(job.investigationId),
+			(i) => {
+				const state = running.interrupt?.(i.turnId);
+				if (state) i.reply(state);
+			},
+		);
 		const queueSub = this.bus.subscribe<RunQueueRequest>(
 			runQueueTopic(job.investigationId),
 			(q) => q.reply(running.change?.(q.messageId, q.text) ?? null),
@@ -430,6 +445,7 @@ export class Dispatcher {
 				askSub.unsubscribe();
 				subagentSub.unsubscribe();
 				queueSub.unsubscribe();
+				interruptSub.unsubscribe();
 				this.inFlight.delete(job.id);
 				if (this.turns.get(job.investigationId) === turn)
 					this.turns.delete(job.investigationId);

@@ -82,6 +82,25 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 
 		const controller = new AbortController();
 		const steer = createSteerChannel();
+		/** Stops the run's turn for a Send now, once the run listens (#1334). */
+		let interrupt: ((turnId: number) => boolean) | null = null;
+		let turnNow: number | null = null;
+		const again = payload.again ?? payload.resume?.messageId;
+		const queue = ports.queue?.({
+			threadId: job.investigationId,
+			jobId: job.id,
+			signal: controller.signal,
+			...(again ? { again: { id: again, opens: !!payload.again } } : {}),
+			onTurn: (turnId) => {
+				turnNow = turnId;
+			},
+			onInterrupt: (stop) => {
+				interrupt = stop;
+				return () => {
+					interrupt = null;
+				};
+			},
+		});
 		/** The live session's per-sub-agent cancel, once the run registers it (#1025). */
 		let stopSubagent: ((sessionId: string) => boolean) | null = null;
 		// Every ask waits on the operator; the row shows it so the board, the band and a notification can (#673 w21).
@@ -117,6 +136,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 				streamDone: () => closeStream(),
 				signal: controller.signal,
 				steer: steer.port,
+				...(queue ? { queue } : {}),
 				permission: asks.policy,
 				asks: {
 					elicit: (askId, ask, ctx) =>
@@ -197,6 +217,12 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 						randomUUID(),
 					);
 				return result;
+			},
+			interrupt: (turnId) => {
+				const asking = asks.pending().length > 0;
+				const stopped =
+					turnId !== undefined && !asking && (interrupt?.(turnId) ?? false);
+				return { turnId: turnNow, stopped, asking };
 			},
 			change: (messageId, text) => steer.change(messageId, text),
 			cancelSubagent: (sessionId) => stopSubagent?.(sessionId) ?? null,

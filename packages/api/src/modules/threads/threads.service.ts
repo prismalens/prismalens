@@ -886,6 +886,7 @@ export class ThreadsService {
 		);
 		const prs = await this.pullRequests.rowGlyphs(pageIds);
 		const limits = await this.limits(pageIds);
+		const waiting = await this.waitingCounts(pageIds);
 		// Settled rows are read as they were; only live ones pay for a git look.
 		const looked = await Promise.all(
 			page
@@ -939,6 +940,14 @@ export class ThreadsService {
 							commits: looks.get(t.id)?.commits ?? null,
 							limit: limits.get(t.id) ?? null,
 							paused: pausedOf(t.row.autoPause),
+							...(waiting.has(t.id)
+								? {
+										line: {
+											waiting: waiting.get(t.id) as number,
+											paused: !!t.row.pausedAt,
+										},
+									}
+								: {}),
 							...(t.state ? { state: t.state } : {}),
 							pinnedAt: t.row.pinnedAt?.toISOString() ?? null,
 							archivedAt: t.row.archivedAt?.toISOString() ?? null,
@@ -958,6 +967,20 @@ export class ThreadsService {
 					: {}),
 			},
 		};
+	}
+
+	/** How many messages wait in each thread's line, in one query; a thread with none is left out. */
+	private async waitingCounts(ids: string[]): Promise<Map<string, number>> {
+		const rows = await this.prisma.queueItem.groupBy({
+			by: ["investigationId"],
+			where: {
+				investigationId: { in: ids },
+				state: "waiting",
+				kind: "message",
+			},
+			_count: { _all: true },
+		});
+		return new Map(rows.map((r) => [r.investigationId, r._count._all]));
 	}
 
 	/** Every listed thread the filter names, however many (#1334 L16). */

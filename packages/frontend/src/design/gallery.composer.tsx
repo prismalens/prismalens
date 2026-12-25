@@ -14,9 +14,12 @@ import {
 } from "@prismalens/contracts";
 import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
-import type { ReactNode } from "react";
-import { RunDock } from "@/components/investigation/RunDock";
-import { Mark } from "@/components/kit/Mark";
+import type { ComponentProps, ReactNode } from "react";
+import { PromptInputSubmit } from "@/components/ai/prompt-input";
+import {
+	type HeldLine,
+	WaitingList,
+} from "@/components/investigation/WaitingList";
 import { SurfaceMore } from "@/components/kit/Surface";
 import { AskActionCard } from "@/components/shared/AskActionCard";
 import { AskDock } from "@/components/thread/composer/AskDock";
@@ -25,7 +28,8 @@ import {
 	type ContextChoice,
 	ContextControl,
 } from "@/components/thread/composer/ContextControl";
-import { ConflictLine, SendKeys } from "@/components/thread/composer/chips";
+import { ConflictLine } from "@/components/thread/composer/chips";
+import { DockLeadProvider } from "@/components/thread/composer/dock-lead";
 import {
 	ChipContext,
 	type ChipFile,
@@ -33,12 +37,16 @@ import {
 } from "@/components/thread/composer/editor/ChipView";
 import { composerExtensions } from "@/components/thread/composer/editor/extensions";
 import { QuotePicker } from "@/components/thread/composer/QuoteIn";
+import { SEND_FACE } from "@/components/thread/composer/send-face";
 import { FindBar } from "@/components/thread/find/FindBar";
 import type {
 	FindState,
 	ThreadFind,
 } from "@/components/thread/find/use-thread-find";
 import { ContextMeter } from "@/components/thread/session/ContextMeter";
+import type { EditPlace } from "@/components/thread/use-message-edit";
+import type { WaitingMessage } from "@/lib/investigation-events";
+import { sendWords } from "@/lib/line-words";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
 
@@ -918,6 +926,117 @@ const composerStates: GallerySection[] = [
 	},
 ];
 
+const waits = (
+	key: string,
+	text: string,
+	ago: number,
+	more: Partial<WaitingMessage> = {},
+): WaitingMessage => ({
+	key,
+	messageId: key,
+	kind: "person",
+	text,
+	attachments: [],
+	at: new Date(Date.now() - ago * 60_000).toISOString(),
+	why: "Behind 1 other",
+	canSendNow: true,
+	...more,
+});
+const LINE: WaitingMessage[] = [
+	waits("w1", "Also check the pool size on checkout-api", 190, {
+		attachments: [
+			{ id: "f1", name: "pool.log", mimeType: "text/plain", size: 1200 },
+		],
+	}),
+	waits("w2", "The staging token is rotated, use the new one", 121, {
+		kind: "thread",
+		from: "Fix the login page",
+	}),
+	waits("w3", "Nightly check", 40, {
+		kind: "schedule",
+		from: "Schedule",
+		noEdit: true,
+	}),
+	waits("w4", "Then write the changelog entry", 4),
+	waits("w5", "2 checks failed on Shared connection pool", 12, {
+		kind: "pr",
+		from: "Pull request",
+		noEdit: true,
+	}),
+	waits("w6", "Leave the old pool in place for now", 0),
+];
+const stoppedBy = (
+	by: HeldLine["paused"]["by"],
+	cause: HeldLine["paused"]["cause"] = "stop",
+): HeldLine => ({
+	paused: { by, cause, since: "2026-12-20T09:14:00.000Z" },
+	onContinue: noop,
+});
+const YOU = stoppedBy({ kind: "person" });
+const editingAs = (
+	places: Record<string, EditPlace>,
+): NonNullable<ComponentProps<typeof WaitingList>["editing"]> => ({
+	open: null,
+	placeOf: (m) => places[m.key] ?? null,
+	start: noop,
+	cancel: noop,
+	changed: noop,
+	save: async () => {},
+	removed: noop,
+	pending: false,
+});
+const WAITING: ({ id: string; title: string; empty?: boolean } & ComponentProps<
+	typeof WaitingList
+>)[] = [
+	{ id: "waiting-working", title: "Working", queued: LINE.slice(0, 2) },
+	{
+		id: "waiting-box-is-empty",
+		title: "The message box is empty",
+		empty: true,
+		queued: LINE.slice(0, 2),
+	},
+	{
+		id: "waiting-stopped-by-you",
+		title: "Stopped by you",
+		held: { ...YOU, jobs: 2 },
+		queued: LINE,
+	},
+	{
+		id: "waiting-stopped-by-a-thread",
+		title: "Stopped by a thread",
+		held: stoppedBy({
+			kind: "thread",
+			name: "Move the checkout service to the shared connection pool and retire the old one",
+		}),
+		queued: LINE.slice(0, 1),
+	},
+	{
+		id: "waiting-last-run-failed",
+		title: "The last run failed",
+		held: stoppedBy({ kind: "system" }, "failed_run"),
+		queued: LINE.slice(0, 1),
+	},
+	{
+		id: "waiting-edits",
+		title: "Edits: left, elsewhere and here",
+		queued: LINE.slice(0, 4),
+		editing: editingAs({ w1: "left", w2: "elsewhere", w4: "here" }),
+	},
+	{
+		id: "waiting-view-only",
+		title: "A device that may only watch",
+		held: YOU,
+		viewOnly: true,
+		queued: LINE.slice(0, 2),
+	},
+	{
+		id: "waiting-not-continued",
+		title: "Continue didn't work",
+		held: { ...YOU, error: "PrismaLens can't be reached. Try again." },
+		queued: LINE.slice(0, 1),
+	},
+];
+
 export const composerGallery: GallerySection[] = [
 	{
 		id: "composer-markdown",
@@ -934,53 +1053,65 @@ export const composerGallery: GallerySection[] = [
 		),
 	},
 	{
-		id: "composer-queued",
-		title: "Queue and steer while the agent works",
+		id: "composer-waiting",
+		title: "Messages that wait, above the message box",
 		render: () => (
 			<div className="grid max-w-[760px] gap-3">
-				<RunDock
-					asks={[]}
-					runId={THREAD}
-					agent="Codex"
-					queued={[
-						{
-							key: "q1",
-							messageId: "m1",
-							text: "Also check the pool size on checkout-api",
-							attachments: [],
-						},
-						{
-							key: "q2",
-							text: "And attach the last deploy's diff",
-							attachments: [
-								{
-									id: "f1",
-									name: "deploy.diff",
-									mimeType: "text/plain",
-									size: 1200,
-								},
-							],
-						},
-					]}
-				/>
+				{WAITING.map(({ id, title, empty, editing, ...line }) => (
+					<Stage key={id} id={id} caption={title}>
+						<Box>
+							<DockLeadProvider lead="send" empty={empty} setAskWaiting={noop}>
+								<WaitingList
+									runId={THREAD}
+									nowLabel="Send now, stops Codex's work"
+									editing={editing ?? editingAs({})}
+									{...line}
+								/>
+							</DockLeadProvider>
+						</Box>
+					</Stage>
+				))}
+			</div>
+		),
+	},
+	{
+		id: "composer-send",
+		title: "The send button: Send, Add to queue, Save, and a phone's menu",
+		render: () => (
+			<div className="grid max-w-[760px] gap-3">
 				<Box>
-					<div className="flex items-center justify-end gap-2 text-meta text-text-2">
-						<SendKeys />
-						<span className="inline-flex size-8 items-center justify-center rounded-full bg-text-1 text-canvas">
-							↑
-						</span>
+					<div className="flex justify-end gap-2">
+						{Object.entries(SEND_FACE).map(([face, { label, icon: Icon }]) => (
+							<PromptInputSubmit
+								key={face}
+								type="button"
+								variant="default"
+								aria-label={label}
+							>
+								<Icon className="size-4" />
+							</PromptInputSubmit>
+						))}
 					</div>
 				</Box>
-				<div className="flex justify-end">
-					<span className="rounded-[10px] bg-surface-2 px-3 py-2 text-meta text-text-3">
-						You, 10:42
-						<Mark
-							id="delivery"
-							state="steered"
-							word="Steered: sent now, stopping the agent's step"
-							className="ml-1.5 align-[-2px]"
-						/>
-					</span>
+				<div className="h-[72px]">
+					<SurfaceMore
+						id="composer.send"
+						ctx={{
+							label: sendWords("working", "Codex").nowLabel,
+							sendNow: noop,
+							facts: { is: { sendable: true } },
+						}}
+						open
+						align="start"
+						trigger={
+							<button
+								type="button"
+								className="inline-flex h-6 items-center rounded-control bg-surface-4 px-1.5 text-meta text-text-1"
+							>
+								Held on a phone
+							</button>
+						}
+					/>
 				</div>
 			</div>
 		),

@@ -36,16 +36,21 @@ export interface NeedsCtx {
 	retryNow: () => void;
 	/** Queues a message to the thread's own agent. */
 	tell: (text: string) => void;
+	/** Runs the failed turn again, before the messages that wait. */
+	retryTurn: () => void;
 	/** The PR whose checks failed the thread, when its number is known. */
 	checksOn: number | null;
 	/** Picks up a run PrismaLens's restart cut off. */
 	resume: () => void;
+	/** Sends on the messages a pause holds. */
+	resumeLine: () => void;
 	facts: Facts<NeedsState>;
 }
 
 /**
  * `key`, `credit`, `cap`: the stop cause's registered fix (`stopCause`),
  * the last two only with a known account page; `disk`: no disk left; `interrupted`: a restart cut it off;
+ * `held`: messages wait behind a pause this device may lift;
  * `failed`: its run failed; `checks`: its PR's checks did; `sent`: a message to its agent went out.
  */
 export type NeedsState =
@@ -57,6 +62,7 @@ export type NeedsState =
 	| "disk"
 	| "signIn"
 	| "interrupted"
+	| "held"
 	| "failed"
 	| "checks";
 
@@ -125,7 +131,7 @@ export const needsRetry = defineAction({
 	icon: RotateCw,
 	when: (f) => !!f.is?.failed,
 	disabled: (f) => !!f.is?.busy,
-	run: (c) => c.tell("Try that again."),
+	run: (c) => c.retryTurn(),
 });
 
 export const needsFixChecks = defineAction({
@@ -149,4 +155,14 @@ export const needsResume = defineAction({
 	when: (f) => !!f.is?.interrupted,
 	disabled: (f) => !!f.is?.busy,
 	run: (c) => c.resume(),
+});
+
+export const needsResumeLine = defineAction({
+	id: "needs.resumeLine",
+	placement: "form",
+	label: "Continue",
+	icon: Play,
+	when: (f) => !!f.is?.held,
+	disabled: (f) => !!f.is?.busy,
+	run: (c) => c.resumeLine(),
 });

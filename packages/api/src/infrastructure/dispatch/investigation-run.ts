@@ -77,6 +77,7 @@ import {
 	newGatewayServerName,
 	type PermissionPolicy,
 	prismalensLaunchPolicy,
+	type QueuePort,
 	type RunInvestigationOptions,
 	type StartedBy,
 	type SteerPort,
@@ -228,6 +229,8 @@ export interface JobIo {
 	streamDone(): void | Promise<void>;
 	signal: AbortSignal;
 	steer?: SteerPort;
+	/** The thread's stored queue; this run takes its next messages from it. */
+	queue?: QueuePort;
 	/** Answers the agent's asks; the operator's Approve or Deny (#673 w21). */
 	permission?: PermissionPolicy;
 	/** Questions, inputs and PrismaLens tools' asks, and the agent's commands (#1024). */
@@ -552,6 +555,8 @@ async function runJobInternal(
 				onUsage: usage.onUsage,
 				signal: io.signal,
 				...(sender.steer ? { steer: sender.steer } : {}),
+				...(io.queue ? { queue: io.queue } : {}),
+				...(data.fromQueue ? { opensFromQueue: true } : {}),
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
@@ -1179,9 +1184,10 @@ async function runFollowUp(
 		if (missed?.full) writeHandoffTranscript(workspace, missed.transcript);
 		const restartAt = clock.date();
 		// A provider-refused prompt with no tool run goes again as it was, never inside a note.
+		// A run that takes its next queued message has no cut turn to speak of.
+		const recovers = data.fromQueue ? undefined : resume.restart;
 		const restartText =
-			resume.restart &&
-			(resume.restart.cause !== "provider" || resume.restart.toolRan)
+			recovers && (recovers.cause !== "provider" || recovers.toolRan)
 				? composeRestartMessage(
 						restartFacts(
 							resume,
@@ -1251,6 +1257,8 @@ async function runFollowUp(
 				onUsage: usage.onUsage,
 				signal: io.signal,
 				...(sender.steer ? { steer: sender.steer } : {}),
+				...(io.queue ? { queue: io.queue } : {}),
+				...(data.fromQueue ? { opensFromQueue: true } : {}),
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
@@ -1389,15 +1397,13 @@ async function runFollowUp(
 						...(resume.cause && resume.cause !== "rewind"
 							? { cause: resume.cause }
 							: {}),
-						...(resume.restart
+						...(recovers
 							? {
 									restart: {
-										stoppedAt: resume.restart.stoppedAt,
+										stoppedAt: recovers.stoppedAt,
 										resumedAt: restartAt.toISOString(),
-										by: resume.restart.by,
-										...(resume.restart.cause
-											? { cause: resume.restart.cause }
-											: {}),
+										by: recovers.by,
+										...(recovers.cause ? { cause: recovers.cause } : {}),
 									},
 								}
 							: {}),
@@ -2151,9 +2157,10 @@ async function clearRunWorkspace(runId: string, asked = false): Promise<void> {
 		}
 	}
 	for (const rel of RUN_WORKSPACE) {
+		// Asked again here: a command may have started while the checkouts were released.
+		if (rel === "unmapped" && workspaceHeld(runId)) continue;
 		// repo and repos were released above, which removes what no rule or guard kept.
 		if (rel === "repo" || rel === "repos") continue;
-		if (held && rel === "unmapped") continue;
 		try {
 			if (keptScratch(runDir, rel)) continue;
 			rmSync(join(runDir, rel), { recursive: true, force: true });
@@ -2394,6 +2401,15 @@ function ownerOf(runId: string, path: string): string {
 			return !rel.startsWith("..") && !isAbsolute(rel);
 		}) ?? runDirFor(runId)
 	);
+}
+
+/** Whether `dir` is the folder PrismaLens makes for a thread with no project: an empty one goes with its turn. */
+export function isScratchOf(runId: string, dir: string): boolean {
+	return dir === join(runDirFor(runId), "unmapped");
+}
+
+export function makeScratch(runId: string): string {
+	return unmappedDir(runDirFor(runId));
 }
 
 function unmappedDir(runDir: string): string {

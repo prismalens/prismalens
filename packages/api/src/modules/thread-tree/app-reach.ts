@@ -2,13 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/config/harness";
+import type { Prisma } from "@prismalens/database";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import { levelOf } from "../thread-tools/level.js";
 
-type Db = Pick<
-	PrismaService,
-	"investigation" | "toolClient" | "toolClientRequest"
->;
+type Tables = "investigation" | "toolClient" | "toolClientRequest";
+type Db = Pick<PrismaService, Tables> | Pick<Prisma.TransactionClient, Tables>;
 
 const rank = (level: AccessLevel) => ACCESS_LEVELS.indexOf(level);
 

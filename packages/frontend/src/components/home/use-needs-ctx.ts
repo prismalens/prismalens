@@ -6,8 +6,10 @@ import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { NeedsCtx } from "@/components/home/needs.actions";
 import { causeOf, stopOf } from "@/components/home/needs-cause";
+import { useOperator } from "@/hooks/use-operator";
 import { agentFacts } from "@/lib/agent-facts";
 import { useResumeInvestigation } from "@/lib/api/hooks/use-investigations-orpc";
+import { useResumeLine } from "@/lib/api/hooks/use-scheduled-orpc";
 import { useRetryNow } from "@/lib/api/hooks/use-session-orpc";
 import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
 import { orpc } from "@/lib/api/orpc-client";
@@ -18,19 +20,23 @@ import { accountLink } from "@/lib/provider-stop";
 import { stopCause } from "@/lib/stop-causes";
 import type { ListNode } from "@/lib/thread-list";
 import { threadLogin } from "@/lib/thread-login";
+import { heldLine } from "@/lib/thread-status";
 
 /** The context a card's registered fix actions run with. */
 export function useNeedsCtx(node: ListNode): NeedsCtx {
 	const navigate = useNavigate();
 	const retry = useRetryNow(node.id);
 	const resume = useResumeInvestigation();
+	const line = useResumeLine(node.id);
+	const { operates } = useOperator();
 	const tell = useMutation({
-		mutationFn: (text: string) =>
+		mutationFn: ({ text, retry }: { text: string; retry?: true }) =>
 			orpc.investigations.message.call({
 				id: node.id,
 				text,
 				mode: "queue",
 				kind: "chat",
+				...(retry ? { retry } : {}),
 			}),
 		onError: (e) =>
 			notice({
@@ -79,14 +85,17 @@ export function useNeedsCtx(node: ListNode): NeedsCtx {
 		freeSpace: () =>
 			void navigate({ to: "/settings", search: { tab: "runs" } }),
 		retryNow: () => retry.mutate(),
-		tell: (text) => tell.mutate(text),
+		tell: (text) => tell.mutate({ text }),
+		retryTurn: () => tell.mutate({ text: "Try that again.", retry: true }),
 		checksOn: node.info.checks?.number ?? failingPr,
 		resume: () => {
 			const turnId = node.info.turnId;
 			if (turnId) resume.mutate({ id: node.id, turnId });
 		},
+		resumeLine: () => line.mutate(undefined),
 		facts: {
 			is: {
+				held: operates && !!heldLine(t),
 				key: view?.fix === "needs.updateKey",
 				credit: !!url && view?.fix === "needs.addCredit",
 				cap: !!url && view?.fix === "needs.raiseCap",
@@ -94,6 +103,7 @@ export function useNeedsCtx(node: ListNode): NeedsCtx {
 				busy:
 					retry.isPending ||
 					resume.isPending ||
+					line.isPending ||
 					tell.isPending ||
 					tell.isSuccess,
 				sent: tell.isPending || tell.isSuccess,

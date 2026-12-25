@@ -2,7 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
-import { isWorkflowLive, LIVE_WORKFLOW_STATUSES } from "@prismalens/contracts";
+import {
+	isWorkflowLive,
+	LIVE_WORKFLOW_STATUSES,
+	type MessageOrigin,
+} from "@prismalens/contracts";
 import { sanitizeUntrustedLine } from "@prismalens/engine";
 import {
 	type AskedCall,
@@ -282,7 +286,12 @@ export class ThreadStopping {
 				});
 				continue;
 			}
-			const heard = await stopThread(this.investigations, this.dispatch, row);
+			const heard = await stopThread(
+				this.investigations,
+				this.dispatch,
+				row,
+				await this.stopper(caller),
+			);
 			await caller.noteStopped?.(row.id);
 			await this.actions.cancelFor(row.id);
 			done.push(row.id);
@@ -310,6 +319,21 @@ export class ThreadStopping {
 					: []),
 			].join("\n"),
 		);
+	}
+
+	/** Whose pause it is on the stopped thread. */
+	private async stopper(caller: ThreadCaller): Promise<MessageOrigin> {
+		const id = caller.id.slice(caller.id.indexOf(":") + 1);
+		if (caller.audience === "outside") return { kind: "app", id };
+		const row = await this.prisma.investigation.findUnique({
+			where: { id },
+			select: { title: true },
+		});
+		return {
+			kind: "thread",
+			id,
+			...(row?.title ? { name: row.title.slice(0, 200) } : {}),
+		};
 	}
 
 	private async refusal(

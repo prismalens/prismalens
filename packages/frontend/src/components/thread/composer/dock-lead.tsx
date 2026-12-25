@@ -27,6 +27,8 @@ export function leadVariant(
 
 interface DockLeadState {
 	lead: DockLead;
+	/** Nothing is typed or attached: Ctrl+Enter then belongs to the first waiting message. */
+	empty?: boolean;
 	setAskWaiting: (waiting: boolean) => void;
 	/** Declines an ask with the words in the box; null when the box holds none it can take. */
 	declineWithWords?: ((askId: string) => void) | null;
@@ -36,6 +38,7 @@ const DockLeadContext = createContext<DockLeadState | null>(null);
 
 export function DockLeadProvider({
 	lead,
+	empty = false,
 	setAskWaiting,
 	declineWithWords,
 	children,
@@ -46,12 +49,13 @@ export function DockLeadProvider({
 	const value = useMemo(
 		() => ({
 			lead,
+			empty,
 			setAskWaiting,
 			declineWithWords: words
 				? (askId: string) => latest.current?.(askId)
 				: null,
 		}),
-		[lead, setAskWaiting, words],
+		[lead, empty, setAskWaiting, words],
 	);
 	return (
 		<DockLeadContext.Provider value={value}>
@@ -70,6 +74,10 @@ export function useDockVariant(role: DockLead): "primary" | "secondary" {
 export function useDeclineWithWords(): ((askId: string) => void) | null {
 	return useContext(DockLeadContext)?.declineWithWords ?? null;
 }
+
+/** Whether the message box around this is empty; false outside one. */
+export const useBoxEmpty = (): boolean =>
+	useContext(DockLeadContext)?.empty ?? false;
 
 /** An ask card that takes an answer marks the dock as waiting while it is shown. */
 export function useAskWaiting(waiting: boolean): void {

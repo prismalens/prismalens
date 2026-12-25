@@ -95,6 +95,7 @@ describe("a message to a thread at work", () => {
 		const before = await everything();
 		expect(await sendAs(app, id, { text: "Stop and do this" })).toEqual({
 			code: "busy",
+			why: "working",
 		});
 		expect(await everything()).toEqual(before);
 		releaseRun("at-work-1", pl.fakeState);

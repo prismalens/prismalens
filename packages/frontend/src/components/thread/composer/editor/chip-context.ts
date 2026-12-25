@@ -14,6 +14,8 @@ export interface ChipFile {
 
 export interface ChipContextValue {
 	files: ReadonlyMap<string, ChipFile>;
+	/** Files the server already has, by chip key: this device holds no bytes for them. */
+	stored?: ReadonlyMap<string, unknown>;
 	/** A folded paste back into the box as text, in the chip's place. */
 	pasteAsText: (key: string) => void;
 	/** Why expanding would not fit the draft's cap. */

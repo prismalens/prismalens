@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import type { WaitingMessage } from "./investigation-events";
+import { isMac } from "./shortcuts";
+
+/**
+ * What sending now meets. `held`: a stop or failure holds the line. `limit`: the agent is at its
+ * usage limit. `free`: nothing runs, but a message waits.
+ */
+export type LineMoment = "working" | "asking" | "held" | "limit" | "free";
+
+export const nowKey = (): string => (isMac() ? "Cmd" : "Ctrl");
+
+/** The line in the box while it holds words, and Send now's name on a menu or a hint. */
+export function sendWords(
+	moment: LineMoment,
+	agent: string,
+): { note: string; nowLabel: string } {
+	const say = (now: string) =>
+		`Enter adds to the queue. ${nowKey()}+Enter ${now}`;
+	switch (moment) {
+		case "working":
+			return {
+				note: say(`sends now and stops ${agent}'s work`),
+				nowLabel: `Send now, stops ${agent}'s work`,
+			};
+		case "asking":
+			return {
+				note: say("puts it first, after your answer"),
+				nowLabel: "Send first, after your answer",
+			};
+		case "held":
+			return {
+				note: say("sends only this one now"),
+				nowLabel: "Send only this one now",
+			};
+		case "limit":
+			return {
+				note: say(`tries ${agent} now`),
+				nowLabel: `Send now, tries ${agent} again`,
+			};
+		case "free":
+			return { note: say("sends now"), nowLabel: "Send now" };
+	}
+}
+
+/** The same line while a waiting message is edited. */
+export const editNote = (): string =>
+	`Enter saves. ${nowKey()}+Enter saves and sends now. Esc cancels`;
+
+const MIN = 60_000;
+
+/** How long a message has waited, from one minute on: "4 min", "3 h", "2 d". */
+export function waitedFor(at: string, now: number | null): string | null {
+	const min = now === null ? 0 : Math.floor((now - Date.parse(at)) / MIN);
+	if (min < 1) return null;
+	if (min < 60) return `${min} min`;
+	const h = Math.floor(min / 60);
+	return h < 24 ? `${h} h` : `${Math.floor(h / 24)} d`;
+}
+
+/** The messages past the first rows: how many, and from whom. */
+export function moreWords(hidden: readonly WaitingMessage[]): string {
+	const yours = hidden.filter((m) => !m.from).length;
+	const others = new Set(hidden.flatMap((m) => (m.from ? [m.from] : [])));
+	return `${hidden.length} more: ${[
+		...(yours ? [`${yours} from you`] : []),
+		...others,
+	].join(", ")}`;
+}

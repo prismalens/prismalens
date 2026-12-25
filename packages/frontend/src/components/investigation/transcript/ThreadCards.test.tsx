@@ -249,3 +249,37 @@ describe("ThreadMessageCard (#1101 cat 10)", () => {
 		);
 	});
 });
+
+describe("ThreadMessageCard on a message sent now", () => {
+	const received = {
+		kind: "thread_message",
+		runId: ROOT,
+		direction: "received",
+		type: "message",
+		peerId: "peer",
+		peerLink: "/threads/peer",
+		peerTitle: "Alpha",
+		text: "check it",
+		mode: "queue",
+		ts: "2026-11-12T10:00:00.000Z",
+		seq: 1,
+		branchId: "main",
+		path: [],
+	} as unknown as Parameters<typeof ThreadMessageCard>[0]["event"];
+	const heading = () =>
+		container.querySelector('[data-testid="tree-message"] p span')?.textContent;
+
+	it.each<[string, string | undefined, string]>([
+		["you", "you", "From Alpha · sent now by you"],
+		["another", "Beta", "From Alpha · sent now by Beta"],
+		["nobody", undefined, "From Alpha"],
+	])("reads who sent it now: %s", async (_, nowBy, words) => {
+		await act(async () =>
+			root.render(
+				<ThreadMessageCard event={received} {...(nowBy ? { nowBy } : {})} />,
+			),
+		);
+
+		expect(heading()).toBe(words);
+	});
+});

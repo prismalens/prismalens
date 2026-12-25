@@ -59,6 +59,15 @@ export interface Admitted {
 	replayed: boolean;
 }
 
+/** What keeps a thread from taking an app's message now. */
+export type BusyWhy =
+	| "working"
+	| "asking"
+	| "stopped_by_user"
+	| "stopped"
+	| "messages_wait"
+	| "usage_limit";
+
 export type NotAdmitted =
 	| {
 			code:
@@ -67,10 +76,10 @@ export type NotAdmitted =
 				| "view_only"
 				| "above_level"
 				| "limit_reached"
-				| "busy"
 				| "settled"
 				| "request_id_conflict";
 	  }
+	| { code: "busy"; why: BusyWhy }
 	/** In the words the user's own start or message would have got. */
 	| { code: "refused"; message: string };
 

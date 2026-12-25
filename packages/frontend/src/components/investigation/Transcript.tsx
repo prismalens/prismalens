@@ -1696,6 +1696,7 @@ const TranscriptRow = memo(function TranscriptRow({
 				return (
 					<TurnInputAside itemKey={item.key} inputs={item.inputs} agent={agent}>
 						<InboundRowView
+							nowBy={item.nowBy}
 							row={{
 								...item.inbound,
 								state: item.inbound.state === "failed" ? "failed" : "delivered",
@@ -1830,7 +1831,12 @@ const TranscriptRow = memo(function TranscriptRow({
 		case "node":
 			return (
 				<TurnInputAside itemKey={item.key} inputs={item.inputs} agent={agent}>
-					<TranscriptNode event={item.event} runId={runId} />
+					<TranscriptNode
+						event={item.event}
+						runId={runId}
+						nowBy={item.nowBy}
+						changed={item.changed}
+					/>
 				</TurnInputAside>
 			);
 	}
@@ -1986,6 +1992,7 @@ function OperatorMessage({
 						testId="transcript-steered"
 					/>
 				)}
+				{item.nowBy && `, sent now by ${item.nowBy}`}
 				{note && `, ${note}`}
 				{received && (
 					<TurnInputButton

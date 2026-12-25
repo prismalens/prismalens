@@ -41,26 +41,45 @@ export const messageSurface = defineSurface({
 	],
 });
 
-/** A message waiting for the agent's next pause, in the dock: Edit and Withdraw as icons (`more`). */
+/** A message that waits, above the message box: Send now, Edit and Remove, one menu on a phone (`more`). */
 export const queuedSurface = defineSurface({
 	id: "message.queued",
 	object: "queued",
 	label: "Queued message actions",
 	menus: {
-		context: ["queued.edit", "queued.withdraw"],
-		more: ["queued.edit", "queued.withdraw"],
+		context: [
+			"queued.sendNow",
+			"queued.edit",
+			"queued.cancelEdit",
+			"queued.remove",
+		],
+		more: [
+			"queued.sendNow",
+			"queued.edit",
+			"queued.cancelEdit",
+			"queued.remove",
+		],
 	},
-	states: { default: "composer-queued", phone: "composer-queued" },
+	states: { default: "composer-waiting", phone: "composer-waiting" },
 	marks: ["delivery"],
 	data: [
 		"investigations.editMessage",
+		"investigations.openEdit",
+		"investigations.keepEdit",
+		"investigations.cancelEdit",
 		"investigations.withdrawMessage",
+		"investigations.line",
+		"investigations.sendMessageNow",
+		"investigations.restoreMessage",
 		"src/lib/api/hooks/use-investigations-orpc.ts#useEditQueuedMessage",
+		"src/components/thread/use-message-edit.ts#useMessageEdit",
 		"src/lib/api/hooks/use-investigations-orpc.ts#useWithdrawQueuedMessage",
+		"src/lib/api/hooks/use-investigations-orpc.ts#useSendQueuedNow",
+		"src/lib/api/hooks/use-investigations-orpc.ts#useRestoreQueuedMessage",
 	],
 	words: { marks: ["delivery"] },
 	why: {
-		line: "A message sent while the agent works waits for its next pause, shown muted under the box with Edit and Withdraw.",
+		line: "A message that waits stands above the message box, where it can be sent now, edited or removed.",
 		issue: 1024,
 	},
 	tests: [

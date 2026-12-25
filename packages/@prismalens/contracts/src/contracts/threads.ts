@@ -930,7 +930,7 @@ export const threadsContract = {
 		.output(ThreadScheduledSchema),
 
 	/**
-	 * Brings back what a Stop paused, never a job the person paused
+	 * Continue: lets the thread's line go on and brings back what a Stop paused, never a job the person paused
 	 * POST /threads/{id}/scheduled/resume
 	 */
 	resumeScheduled: oc
@@ -941,7 +941,12 @@ export const threadsContract = {
 			tags: ["threads"],
 		})
 		.meta({ access: "operate" })
-		.input(ThreadIdSchema)
+		.input(
+			ThreadIdSchema.extend({
+				/** The hold on screen, by its `since`: nothing is released when another took its place. */
+				since: z.string().datetime().optional(),
+			}),
+		)
 		.output(z.object({ resumed: z.number().int().nonnegative() })),
 
 	/**

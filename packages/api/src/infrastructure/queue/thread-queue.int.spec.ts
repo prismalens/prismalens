@@ -1,0 +1,543 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { randomUUID } from "node:crypto";
+import type { MessageOrigin } from "@prismalens/contracts";
+import { resolveMigrationsDir, runMigrations } from "@prismalens/database/migrator";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { LIMIT_CUT, QueueRequestConflict, ThreadQueue, UNDO_TAKE_BACK_MS } from "./thread-queue.js";
+
+vi.setConfig({ testTimeout: 10_000 });
+
+const NOW = new Date("2026-03-01T12:00:00.000Z");
+const person: MessageOrigin = { kind: "person" };
+const schedule: MessageOrigin = { kind: "schedule", id: "cron-1", name: "nightly" };
+const agent: MessageOrigin = { kind: "thread", id: "thread-9", name: "Helper" };
+
+const prisma = new PrismaService();
+const queue = new ThreadQueue(prisma);
+
+beforeAll(async () => {
+	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
+	await prisma.$connect();
+});
+afterAll(async () => {
+	await prisma.$disconnect();
+});
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(NOW);
+});
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+const thread = async () =>
+	(await prisma.investigation.create({ data: { kind: "chat", status: "completed", title: "A thread", harness: "claude-code" } })).id;
+
+type AddInput = Parameters<ThreadQueue["add"]>[1];
+const add = (threadId: string, text: string, over: Partial<AddInput> = {}) =>
+	prisma.$transaction((tx) => queue.add(tx, { threadId, text, sender: person, ...over }));
+const put = async (threadId: string, text: string, over: Partial<AddInput> = {}) => (await add(threadId, text, over)).item;
+
+const texts = async (threadId: string) => (await queue.waiting(threadId)).map((i) => i.text);
+const next = (threadId: string, running = false) => prisma.$transaction((tx) => queue.next(tx, threadId, { running }));
+const claim = (threadId: string, over: { jobId?: string; turnSeq?: number; running?: boolean } = {}) =>
+	queue.claim(threadId, { jobId: "job-1", turnSeq: 1, running: false, ...over });
+const row = (id: string) => prisma.queueItem.findUniqueOrThrow({ where: { id } });
+const attempts = (itemId: string) => prisma.queueAttempt.findMany({ where: { itemId } });
+const ended = (jobId: string, turnSeq: number, cause: string) =>
+	prisma.$transaction((tx) => queue.turnEnded(tx, { jobId, turnSeq }, cause as Parameters<ThreadQueue["turnEnded"]>[2]));
+
+describe("order", () => {
+	it("keeps a schedule's, a person's and a thread's messages in the order stored, at one instant and with the clock set back", async () => {
+		const t = await thread();
+		await put(t, "first", { sender: schedule });
+		await put(t, "second", { sender: person });
+		vi.setSystemTime(new Date(NOW.getTime() - 3_600_000));
+		await put(t, "third", { sender: agent });
+
+		expect(await texts(t)).toEqual(["first", "second", "third"]);
+		expect((await next(t))?.text).toBe("first");
+	});
+
+	it("gives a message added after the last one was deleted a later place than the deleted one had", async () => {
+		const t = await thread();
+		await put(t, "kept");
+		const gone = await put(t, "gone");
+		const { ordinal } = await row(gone.id);
+		await prisma.queueItem.delete({ where: { id: gone.id } });
+		const later = await put(t, "later");
+
+		expect((await row(later.id)).ordinal).toBeGreaterThan(ordinal);
+		expect(await texts(t)).toEqual(["kept", "later"]);
+	});
+});
+
+describe("Send now", () => {
+	const otherAgent: MessageOrigin = { kind: "thread", id: "thread-10", name: "Another" };
+	const nowBy = async (id: string) => JSON.parse((await row(id)).nowBy ?? "null") as unknown;
+
+	it("stores after unless asked otherwise", async () => {
+		const t = await thread();
+		const item = await put(t, "plain");
+
+		expect(await row(item.id)).toMatchObject({ how: "after", nowBy: null });
+	});
+
+	it.each([
+		{ name: "a person's", sender: person },
+		{ name: "a thread's", sender: agent },
+		{ name: "a schedule's", sender: schedule },
+	])("puts $name message added as interrupt first and names who asked", async ({ sender }) => {
+		const t = await thread();
+		await put(t, "a");
+		await put(t, "b");
+
+		const urgent = await put(t, "urgent", { sender, how: "interrupt" });
+
+		expect(await texts(t)).toEqual(["urgent", "a", "b"]);
+		expect((await row(urgent.id)).how).toBe("interrupt");
+		expect(await nowBy(urgent.id)).toEqual(sender);
+		expect((await claim(t))?.id).toBe(urgent.id);
+	});
+
+	it("goes in the order asked, an older message after a newer one, and asking twice keeps the first place", async () => {
+		const t = await thread();
+		const a = await put(t, "a");
+		await put(t, "b");
+		const c = await put(t, "c");
+
+		expect(await queue.sendNow(t, c.id, person)).toBe(true);
+		expect(await texts(t)).toEqual(["c", "a", "b"]);
+		expect(await queue.sendNow(t, a.id, person)).toBe(true);
+		await put(t, "d", { how: "interrupt" });
+		expect(await texts(t)).toEqual(["c", "a", "d", "b"]);
+		await queue.sendNow(t, c.id, person);
+
+		expect(await texts(t)).toEqual(["c", "a", "d", "b"]);
+	});
+
+	it("lets a person use it on anyone's waiting message", async () => {
+		const t = await thread();
+		await put(t, "mine");
+		const theirs = await put(t, "theirs", { sender: agent });
+		const timed = await put(t, "timed", { sender: schedule });
+
+		expect([await queue.sendNow(t, theirs.id, person), await queue.sendNow(t, timed.id, person)]).toEqual([true, true]);
+
+		expect(await texts(t)).toEqual(["theirs", "timed", "mine"]);
+		expect([await nowBy(theirs.id), await nowBy(timed.id)]).toEqual([person, person]);
+	});
+
+	it("lets a thread use it on its own message only", async () => {
+		const t = await thread();
+		const mine = await put(t, "a person's");
+		const other = await put(t, "another thread's", { sender: otherAgent });
+		const own = await put(t, "its own", { sender: agent });
+		const before = [await row(mine.id), await row(other.id)];
+
+		expect([await queue.sendNow(t, mine.id, agent), await queue.sendNow(t, other.id, agent)]).toEqual([false, false]);
+		expect([await row(mine.id), await row(other.id)]).toEqual(before);
+		expect(await texts(t)).toEqual(["a person's", "another thread's", "its own"]);
+
+		expect(await queue.sendNow(t, own.id, agent)).toBe(true);
+		expect(await texts(t)).toEqual(["its own", "a person's", "another thread's"]);
+		expect(await nowBy(own.id)).toEqual(agent);
+	});
+
+	it.each([
+		{
+			name: "added as interrupt",
+			ask: async (t: string) => (await put(t, "urgent", { sender: agent, how: "interrupt" })).id,
+		},
+		{
+			name: "sent now later",
+			ask: async (t: string) => {
+				const { id } = await put(t, "urgent", { sender: agent });
+				expect(await queue.sendNow(t, id, agent)).toBe(true);
+				return id;
+			},
+		},
+	])("leaves a pause in place for a thread's message $name, which goes first after Resume", async ({ ask }) => {
+		const t = await thread();
+		await put(t, "earlier");
+		await queue.pause(t, person, "stop");
+
+		const id = await ask(t);
+
+		expect((await queue.pauseOf(t))?.cause).toBe("stop");
+		expect(await claim(t)).toBeNull();
+		expect(await queue.resume(t)).toBe(true);
+		expect((await claim(t))?.id).toBe(id);
+	});
+
+	it("hands over only what a person sends now on a held thread, and leaves it held", async () => {
+		const t = await thread();
+		await put(t, "earlier");
+		const item = await put(t, "wanted", { sender: agent });
+		await queue.pause(t, person, "stop");
+
+		expect(await queue.sendNow(t, item.id, person)).toBe(true);
+
+		expect((await queue.pauseOf(t))?.cause).toBe("stop");
+		expect((await claim(t))?.id).toBe(item.id);
+		await ended("job-1", 1, "done");
+		expect(await claim(t, { jobId: "job-2", turnSeq: 2 })).toBeNull();
+		expect(await texts(t)).toEqual(["earlier"]);
+	});
+});
+
+describe("what is passed over", () => {
+	it("passes over an item that is not due until it is", async () => {
+		const t = await thread();
+		await put(t, "later", { dueAt: new Date(NOW.getTime() + 60_000) });
+		await put(t, "now");
+
+		expect((await next(t))?.text).toBe("now");
+		vi.setSystemTime(new Date(NOW.getTime() + 60_001));
+		expect((await next(t))?.text).toBe("later");
+	});
+
+	it("passes over a next-pause item while nothing runs and takes it in a run", async () => {
+		const t = await thread();
+		await put(t, "at the next pause", { extras: { waitForRun: true } });
+		await put(t, "behind it");
+
+		expect((await next(t, false))?.text).toBe("behind it");
+		expect((await next(t, true))?.text).toBe("at the next pause");
+	});
+
+	it("passes over an item its sender's check holds, showing the reason and since when", async () => {
+		const held = new ThreadQueue(prisma);
+		const t = await thread();
+		const blocked = await put(t, "held", { sender: agent });
+		await put(t, "free");
+		held.checkBefore("thread", async (_tx, item) => (item.id === blocked.id ? "revoked" : null));
+
+		expect((await held.claim(t, { jobId: "job-h", turnSeq: 1, running: false }))?.text).toBe("free");
+
+		expect(await row(blocked.id)).toMatchObject({ state: "waiting", reason: "revoked", reasonSince: NOW });
+		vi.setSystemTime(new Date(NOW.getTime() + 60_000));
+		expect(await held.claim(t, { jobId: "job-h", turnSeq: 2, running: false })).toBeNull();
+		expect((await row(blocked.id)).reasonSince).toEqual(NOW);
+	});
+});
+
+describe("claim", () => {
+	it("hands the item over with one attempt naming the job and turn", async () => {
+		const t = await thread();
+		const item = await put(t, "go");
+
+		expect((await claim(t, { jobId: "job-7", turnSeq: 3 }))?.id).toBe(item.id);
+
+		expect((await row(item.id)).state).toBe("handed_over");
+		expect((await attempts(item.id)).map((a) => [a.jobId, a.turnSeq, a.handedOverAt])).toEqual([["job-7", 3, NOW]]);
+		expect(await texts(t)).toEqual([]);
+	});
+
+	it("hands one item over once to two claims at the same time", async () => {
+		const t = await thread();
+		const item = await put(t, "only");
+
+		const got = await Promise.all([claim(t, { jobId: "job-a" }), claim(t, { jobId: "job-b" })]);
+
+		expect(got.map((g) => g?.id ?? null).sort()).toEqual([item.id, null].sort());
+		expect(await attempts(item.id)).toHaveLength(1);
+	});
+
+	it("returns the text of an edit made before it", async () => {
+		const t = await thread();
+		const item = await put(t, "draft");
+		expect(await queue.saveEdit(t, item.id, null, { text: "final" })).toMatchObject({ id: item.id, text: "final" });
+
+		expect((await claim(t))?.text).toBe("final");
+	});
+
+	it("hands over nothing on a paused thread", async () => {
+		const t = await thread();
+		const item = await put(t, "waits");
+		await queue.pause(t, person, "stop");
+
+		expect(await claim(t)).toBeNull();
+		expect((await row(item.id)).state).toBe("waiting");
+		expect(await attempts(item.id)).toEqual([]);
+	});
+
+	it("never claims a question or lists it as waiting", async () => {
+		const t = await thread();
+		const asked = await put(t, "which pool?", { sender: agent, kind: "question" });
+
+		expect(await texts(t)).toEqual([]);
+		expect(await claim(t)).toBeNull();
+		expect(await attempts(asked.id)).toEqual([]);
+	});
+
+	it("refuses edit, take back and Send now after the hand-over", async () => {
+		const t = await thread();
+		const item = await put(t, "gone out");
+		await claim(t);
+
+		expect([
+			await queue.openEdit(t, item.id, null),
+			await queue.saveEdit(t, item.id, null, { text: "changed" }),
+			await queue.takeBack(t, item.id),
+			await queue.sendNow(t, item.id, person),
+		]).toEqual(["gone", "gone", false, false]);
+
+		expect(await row(item.id)).toMatchObject({ state: "handed_over", text: "gone out" });
+	});
+
+	it("answers false for another thread's item and changes nothing", async () => {
+		const t = await thread();
+		const other = await thread();
+		await put(t, "a");
+		const item = await put(t, "b");
+		const before = await row(item.id);
+
+		expect([
+			await queue.openEdit(other, item.id, null),
+			await queue.saveEdit(other, item.id, null, { text: "x" }),
+			await queue.takeBack(other, item.id),
+			await queue.sendNow(other, item.id, person),
+		]).toEqual(["gone", "gone", false, false]);
+
+		expect(await row(item.id)).toEqual(before);
+		expect(await texts(t)).toEqual(["a", "b"]);
+		expect(await queue.takeBack(t, item.id)).toBe(true);
+		expect(await queue.undoTakeBack(other, item.id)).toBe(false);
+		expect((await row(item.id)).state).toBe("taken_back");
+	});
+});
+
+describe("taking back, giving back and preventing", () => {
+	it("undoes a take back into the same place within 8 s", async () => {
+		expect(UNDO_TAKE_BACK_MS).toBe(8000);
+		const t = await thread();
+		await put(t, "a");
+		const b = await put(t, "b");
+		await put(t, "c");
+		expect(await queue.takeBack(t, b.id)).toBe(true);
+		expect(await texts(t)).toEqual(["a", "c"]);
+
+		vi.setSystemTime(new Date(NOW.getTime() + 7_999));
+		expect(await queue.undoTakeBack(t, b.id)).toBe(true);
+
+		expect(await texts(t)).toEqual(["a", "b", "c"]);
+	});
+
+	it("refuses to undo a take back after 8 s", async () => {
+		const t = await thread();
+		const item = await put(t, "a");
+		await queue.takeBack(t, item.id);
+
+		vi.setSystemTime(new Date(NOW.getTime() + 8_001));
+
+		expect(await queue.undoTakeBack(t, item.id)).toBe(false);
+		expect((await row(item.id)).state).toBe("taken_back");
+	});
+
+	it("gives a handed-over item back to its old place", async () => {
+		const t = await thread();
+		const a = await put(t, "a");
+		await put(t, "b");
+		await claim(t);
+
+		expect(await prisma.$transaction((tx) => queue.giveBack(tx, a.id))).toBe(true);
+
+		expect((await row(a.id)).state).toBe("waiting");
+		expect(await texts(t)).toEqual(["a", "b"]);
+	});
+
+	it("ends a prevented item with its reason", async () => {
+		const t = await thread();
+		const item = await put(t, "a");
+
+		expect(await prisma.$transaction((tx) => queue.prevent(tx, item.id, "agent_refused"))).toBe(true);
+
+		expect(await row(item.id)).toMatchObject({ state: "not_sent", reason: "agent_refused", endedAt: NOW });
+		expect(await texts(t)).toEqual([]);
+		expect(await claim(t)).toBeNull();
+	});
+});
+
+describe("a turn's end", () => {
+	it("closes that turn's attempt only when it is done", async () => {
+		const t = await thread();
+		const other = await thread();
+		const mine = await put(t, "mine");
+		const theirs = await put(other, "theirs");
+		await claim(t, { jobId: "job-done", turnSeq: 1 });
+		await claim(other, { jobId: "job-other", turnSeq: 1 });
+
+		await ended("job-done", 1, "done");
+
+		expect((await attempts(mine.id)).map((a) => [a.turnEndedAt, a.endCause])).toEqual([[NOW, "done"]]);
+		expect((await attempts(theirs.id)).map((a) => [a.turnEndedAt, a.endCause])).toEqual([[null, null]]);
+		expect(await queue.cutByLimit(t)).toBeNull();
+	});
+
+	/** One item handed over in a turn that a usage limit cut, with another behind it. */
+	async function cutThread() {
+		const t = await thread();
+		const cut = await put(t, "cut");
+		await put(t, "behind");
+		await claim(t, { jobId: "job-cut", turnSeq: 4 });
+		await ended("job-cut", 4, LIMIT_CUT);
+		return { t, cut };
+	}
+	const turns = async (itemId: string) =>
+		(await attempts(itemId)).map((a) => ({ jobId: a.jobId, endedAt: a.turnEndedAt }));
+	const handAgain = (itemId: string) => queue.handAgain(itemId, { jobId: "job-cut", turnSeq: 9 });
+	const open = { jobId: "job-cut", endedAt: null };
+	const closed = { jobId: "job-cut", endedAt: NOW };
+
+	it("keeps the attempt a usage limit cut open and names its item, without blocking the next", async () => {
+		expect(LIMIT_CUT).toBe("usage_limit");
+
+		const { t, cut } = await cutThread();
+
+		expect(await turns(cut.id)).toEqual([open]);
+		expect((await queue.cutByLimit(t))?.id).toBe(cut.id);
+		expect((await next(t))?.text).toBe("behind");
+	});
+
+	it("hands the cut item over again, ending its attempt and starting another", async () => {
+		const { t, cut } = await cutThread();
+
+		expect(await handAgain(cut.id)).toBe(true);
+
+		expect(await turns(cut.id)).toEqual(expect.arrayContaining([closed, open]));
+		expect(await attempts(cut.id)).toHaveLength(2);
+		expect(await queue.cutByLimit(t)).toBeNull();
+	});
+
+	it("drops the cut without a new attempt", async () => {
+		const { t, cut } = await cutThread();
+
+		await prisma.$transaction((tx) => queue.dropCut(tx, t));
+
+		expect(await turns(cut.id)).toEqual([closed]);
+		expect(await queue.cutByLimit(t)).toBeNull();
+	});
+
+	it.each([
+		{ name: "a person's", sender: person },
+		{ name: "a thread's", sender: agent },
+		{ name: "a schedule's", sender: schedule },
+	])("keeps the cut, and its item named, when $name new message joins behind it", async ({ sender }) => {
+		const { t, cut } = await cutThread();
+
+		await put(t, "new words", { sender });
+
+		expect(await turns(cut.id)).toEqual([open]);
+		expect((await queue.cutByLimit(t))?.id).toBe(cut.id);
+		expect(await texts(t)).toEqual(["behind", "new words"]);
+	});
+});
+
+describe("pause", () => {
+	const paused = async (t: string) => {
+		const p = await queue.pauseOf(t);
+		return p && { by: p.by.kind, cause: p.cause, since: new Date(p.since).toISOString() };
+	};
+
+	it("lets a person's Stop take over another's pause, which no one else's second pause changes", async () => {
+		const t = await thread();
+		await queue.pause(t, agent, "failed_run");
+		vi.setSystemTime(new Date(NOW.getTime() + 1_000));
+		await queue.pause(t, schedule, "stop");
+		expect(await paused(t)).toEqual({ by: "thread", cause: "failed_run", since: NOW.toISOString() });
+
+		await queue.pause(t, person, "stop");
+		const mine = await paused(t);
+		expect([mine?.by, mine?.cause]).toEqual(["person", "stop"]);
+
+		await queue.pause(t, agent, "failed_run");
+		expect(await paused(t)).toEqual(mine);
+	});
+
+	it.each([
+		{ name: "a schedule's message", over: { sender: schedule } },
+		{ name: "a question", over: { kind: "question" as const } },
+		{ name: "a person's message", over: {} },
+		{ name: "a thread's message", over: { sender: agent } },
+	])("stays when $name is added behind what waits", async ({ over }) => {
+		const t = await thread();
+		await put(t, "waits");
+		await queue.pause(t, person, "stop");
+
+		await put(t, "hello", over);
+
+		expect((await queue.pauseOf(t))?.cause).toBe("stop");
+		expect(await claim(t)).toBeNull();
+	});
+
+	it("holds what was sent past it, after another Stop, until it is pressed again", async () => {
+		const t = await thread();
+		const item = await put(t, "waits");
+		await queue.pause(t, person, "stop");
+		await queue.sendNow(t, item.id, person);
+
+		await queue.pause(t, person, "stop");
+
+		expect(await claim(t)).toBeNull();
+		expect(await queue.sendNow(t, item.id, person)).toBe(true);
+		expect((await claim(t))?.id).toBe(item.id);
+	});
+
+	it("answers true to the resume that lifts it and false to the next", async () => {
+		const t = await thread();
+		await queue.pause(t, person, "stop");
+
+		expect([await queue.resume(t), await queue.resume(t)]).toEqual([true, false]);
+		expect(await queue.pauseOf(t)).toBeNull();
+	});
+});
+
+describe("request ids", () => {
+	const count = (t: string) => prisma.queueItem.count({ where: { investigationId: t } });
+
+	it.each([
+		{ name: "a person without an id", sender: person },
+		{ name: "a thread", sender: agent },
+	])("answers the first item again to $name, also after an edit", async ({ sender }) => {
+		const t = await thread();
+		const requestId = randomUUID();
+		const first = await add(t, "do it", { sender, requestId });
+		expect(first.replayed).toBe(false);
+
+		const again = await add(t, "do it", { sender, requestId });
+		expect([again.replayed, again.item.id]).toEqual([true, first.item.id]);
+
+		await queue.saveEdit(t, first.item.id, null, { text: "do it differently" });
+		const afterEdit = await add(t, "do it", { sender, requestId });
+		expect([afterEdit.replayed, afterEdit.item.id]).toEqual([true, first.item.id]);
+		expect(await count(t)).toBe(1);
+	});
+
+	it("refuses the same id with another text or on another thread", async () => {
+		const t = await thread();
+		const other = await thread();
+		const requestId = randomUUID();
+		await add(t, "do it", { requestId });
+
+		await expect(add(t, "something else", { requestId })).rejects.toThrow(QueueRequestConflict);
+		await expect(add(other, "do it", { requestId })).rejects.toThrow(QueueRequestConflict);
+
+		expect([await count(t), await count(other)]).toEqual([1, 0]);
+	});
+
+	it("takes the same id from another sender as a new item", async () => {
+		const t = await thread();
+		const requestId = randomUUID();
+		const mine = await add(t, "do it", { requestId });
+
+		const theirs = await add(t, "do it", { requestId, sender: agent });
+
+		expect(theirs.replayed).toBe(false);
+		expect(theirs.item.id).not.toBe(mine.item.id);
+		expect(await count(t)).toBe(2);
+	});
+});

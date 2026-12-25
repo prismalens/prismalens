@@ -43,6 +43,8 @@ import { ThreadPage } from "./ThreadPage";
 vi.mock("./panel/use-details-card", { spy: true });
 
 /** The page's transcript edit and its rewind dialog's handback, as the page wired them. */
+import type { MessageEditing } from "./use-message-edit";
+
 const rewindState = vi.hoisted(() => ({
 	edit: null as null | { send: (seq: number, text: string) => void },
 	onKept: null as null | ((kept: { text: string; why: string }) => void),
@@ -50,6 +52,8 @@ const rewindState = vi.hoisted(() => ({
 
 /** The real composer runs; only what asks the API is stubbed. */
 const h = vi.hoisted(() => ({
+	previewOn: false,
+	editing: null as MessageEditing | null,
 	realTranscript: false,
 	git: null as GitState | null,
 	branch: null as string | null,
@@ -256,6 +260,10 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 }));
 
 // 3d891b694: the header reads who answered from the answer calls.
+vi.mock("@/lib/api/hooks/use-previews-orpc", () => ({
+	usePreview: () => h.previewOn,
+}));
+
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useAnsweredHere: () => [],
 	useAnswerAsk: () => ({
@@ -275,6 +283,41 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 		data: harness
 			? { route: "handoff", carried: "2 messages", preflight: null }
 			: undefined,
+	}),
+	useEditQueuedMessage: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useOpenMessageEdit: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useKeepMessageEdit: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useCancelMessageEdit: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useWithdrawQueuedMessage: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useRestoreQueuedMessage: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useSendQueuedNow: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
 	}),
 }));
 
@@ -310,6 +353,13 @@ vi.mock("@/components/attention/FollowButton", () => ({
 // The follow hook lives apart from its button, which loads after the first content.
 vi.mock("@/components/attention/thread-follow", () => ({
 	useThreadFollow: () => ({ follow: null, choose: vi.fn() }),
+}));
+vi.mock("@/lib/api/hooks/use-scheduled-orpc", () => ({
+	useScheduledItems: () => ({
+		items: [],
+		stopped: 0,
+		resume: { mutate: vi.fn(), isPending: false, error: null },
+	}),
 }));
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => ({ data: { canEdit: false } }),
@@ -430,7 +480,16 @@ vi.mock("@/components/investigation/transcript/ChildCards", () => ({
 }));
 
 vi.mock("@/components/investigation/RunDock", () => ({
-	RunDock: () => <div data-testid="run-dock" />,
+	RunDock: (props: {
+		editing?: MessageEditing;
+		asks: unknown[];
+		queued: unknown[];
+	}) => {
+		h.editing = props.editing ?? null;
+		return props.asks.length || props.queued.length ? (
+			<div data-testid="run-dock" />
+		) : null;
+	},
 }));
 
 vi.mock("@/components/shell/PanelShell", () => ({
@@ -566,6 +625,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
 	localStorage.clear();
+	h.previewOn = false;
+	h.editing = null;
 	h.realTranscript = false;
 	h.toast.mockClear();
 	h.accessLevels = {};
@@ -698,6 +759,44 @@ describe("typing while an ask is on the page", () => {
 	};
 	const box = () => q("composer-input")?.textContent;
 
+	it("gives the thread's own draft back after an edit is cancelled", async () => {
+		await render();
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "half a thought");
+
+		await act(async () =>
+			h.editing?.start({
+				messageId: "m1",
+				text: "the waiting words",
+				attachments: [],
+			} as unknown as Parameters<MessageEditing["start"]>[0]),
+		);
+		expect(box()).toBe("the waiting words");
+
+		await act(async () => q("composer-edit-cancel")?.click());
+		expect(box()).toBe("half a thought");
+	});
+
+	it("gives the thread's own draft back after an edit is saved", async () => {
+		await render();
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "half a thought");
+
+		await act(async () =>
+			h.editing?.start({
+				messageId: "m1",
+				text: "the waiting words",
+				attachments: [],
+			} as unknown as Parameters<MessageEditing["start"]>[0]),
+		);
+		await type("the better words");
+
+		expect(sendMessage).not.toHaveBeenCalled();
+		expect(box()).toBe("half a thought");
+	});
+
 	it("declines a waiting ask with the words, and sends no message", async () => {
 		waits();
 		await render();
@@ -730,6 +829,16 @@ describe("typing while an ask is on the page", () => {
 			},
 		]);
 		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("with the queue's preview on, typed words are a message and leave the ask open", async () => {
+		h.previewOn = true;
+		waits();
+		await render();
+		await type("use pnpm");
+
+		expect(h.answer).not.toHaveBeenCalled();
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["use pnpm"]);
 	});
 
 	it("sends a message while a question waits, which takes no decline", async () => {
@@ -1359,6 +1468,34 @@ describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
 		});
 		await render();
 		expect(q("failed-dock-retry")?.textContent).toBe("Retry");
+	});
+
+	it("sends its Retry marked as a retry, and a typed message without the mark", async () => {
+		finished({
+			status: "failed",
+			endReason: null,
+			error: "Rate limited (429)",
+			cut: null,
+			resumable: true,
+		});
+		await render();
+
+		await act(async () => q("failed-dock-retry")?.click());
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "something else");
+		await act(async () => q("composer-send")?.click());
+
+		expect(
+			sendMessage.mock.calls.map((c) => [
+				c[0],
+				c[1],
+				JSON.stringify(c).includes('"retry":true'),
+			]),
+		).toEqual([
+			["Try that again.", "queue", true],
+			["something else", "queue", false],
+		]);
 	});
 });
 

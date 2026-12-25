@@ -1,0 +1,11 @@
+- text: The last run failed
+- status: Waiting, because the last run failed
+- button "Continue (1)"
+- list:
+  - listitem:
+    - 'img "Delivery: Waiting, 1 of 1: Behind 1 other"'
+    - button "Also check the pool size on checkout-api"
+    - text: "Files: 1 3 h"
+    - button "Send now, stops Codex's work"
+    - button "Edit"
+    - button "Remove"

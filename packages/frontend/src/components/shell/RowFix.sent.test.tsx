@@ -38,6 +38,7 @@ describe("a fix that messages the thread's agent", () => {
 		const sent: unknown[] = [];
 		await renderWithApp(<RowFix node={node({}, "failed")} id="needs.retry" />, {
 			api: {
+				"operator.whoami": { via: "local", scopes: [], reason: null },
 				"investigations.message": (r) => {
 					sent.push(r.body);
 					return { state: "queued" };
@@ -52,7 +53,11 @@ describe("a fix that messages the thread's agent", () => {
 		expect(document.activeElement).toBe(fix());
 		await press();
 		expect(sent).toEqual([
-			expect.objectContaining({ text: "Try that again.", mode: "queue" }),
+			expect.objectContaining({
+				text: "Try that again.",
+				mode: "queue",
+				retry: true,
+			}),
 		]);
 	});
 
@@ -66,6 +71,7 @@ describe("a fix that messages the thread's agent", () => {
 			/>,
 			{
 				api: {
+					"operator.whoami": { via: "local", scopes: [], reason: null },
 					"investigations.message": (r) => {
 						sent.push(r.body as { text?: string });
 						return { state: "queued" };
@@ -80,11 +86,13 @@ describe("a fix that messages the thread's agent", () => {
 				"Checks fail on #412. Find the cause, fix it on that pull request's branch and push.",
 			]),
 		);
+		expect(sent[0]).not.toHaveProperty("retry");
 	});
 
 	it("reads Retry again when the message was not sent", async () => {
 		await renderWithApp(<RowFix node={node({}, "failed")} id="needs.retry" />, {
 			api: {
+				"operator.whoami": { via: "local", scopes: [], reason: null },
 				"investigations.message": () => {
 					throw new Error("offline");
 				},

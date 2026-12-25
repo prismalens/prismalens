@@ -13,7 +13,7 @@ import {
 } from "react";
 
 /** Whether focus came from the keyboard; an engine without `:focus-visible` counts it as keyed. */
-function keyFocus(el: Element): boolean {
+export function keyFocus(el: Element): boolean {
 	try {
 		return el.matches(":focus-visible");
 	} catch {

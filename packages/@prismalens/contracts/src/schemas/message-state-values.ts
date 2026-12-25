@@ -28,7 +28,10 @@ interface MessageMoveRule {
 	to: MessageState;
 }
 
-/** Every change of state there is. `give_back` needs the agent's word that the message is unused. */
+/**
+ * Every change of state there is. `give_back` needs the agent's word that the message is unused, or
+ * PrismaLens's own knowledge, in the process that made the hand-over, that it never began to write it.
+ */
 export const MESSAGE_MOVES = {
 	hand_over: { from: ["waiting"], to: "handed_over" },
 	give_back: { from: ["handed_over"], to: "waiting" },
@@ -202,7 +205,12 @@ export const WAITING_REASONS = {
 		),
 	),
 	preparing: passing(() => "Getting the folder ready"),
-	paused: held(() => "This thread is paused"),
+	paused: held(
+		forReader(
+			"Waits until you press Continue",
+			"The thread is stopped until the user presses Continue",
+		),
+	),
 	usage_limit: passing((f) =>
 		f.until ? `At the usage limit until ${f.until}` : "At the usage limit",
 	),

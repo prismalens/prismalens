@@ -36,7 +36,7 @@ import { PROJECT_SETTINGS_ANCHOR } from "@/lib/project-source";
 import { senderName } from "@/lib/sender";
 import { settleEndsLine } from "@/lib/settle-holds";
 import { threadLink } from "@/lib/thread-rows";
-import { rowSettleable, rowSettled } from "@/lib/thread-status";
+import { heldLine, rowSettleable, rowSettled } from "@/lib/thread-status";
 import { pinThread } from "./pin-thread";
 import type {
 	PageState,
@@ -75,7 +75,10 @@ export type MenuThread = Pick<
 	| "archivedAt"
 > &
 	Partial<
-		Pick<ThreadRow, "section" | "state" | "waitingAsk" | "awaitingApprovalAt">
+		Pick<
+			ThreadRow,
+			"section" | "state" | "waitingAsk" | "awaitingApprovalAt" | "line"
+		>
 	>;
 
 /** Why an item cannot run now, or null when it can. */
@@ -267,6 +270,18 @@ export function useThreadCtx(
 		toggleArchive: done(doArchive),
 		remove: done(() => setDeleting(thread)),
 		settle: done(() => onSettle?.()),
+		resumeLine: done(() => {
+			void threadMenuMutations
+				.resumeLine(queryClient)
+				.mutate({ id: thread.id })
+				.catch((e: unknown) =>
+					toast({
+						title: "Not continued",
+						description: getErrorMessage(e),
+						variant: "destructive",
+					}),
+				);
+		}),
 		unsettle: done(() => {
 			// The reader moved this row back to Threads: the list applies it now (#1247 D25).
 			userMovedThreads([thread.id]);
@@ -339,6 +354,7 @@ export function useThreadCtx(
 					!!onSettle && row && !rowSettleable(thread) && !rowSettled(thread),
 				settled: rowSettled(thread),
 				standalone,
+				held: operator.operates && !!heldLine(thread),
 				naming,
 				inProject: !!thread.repositoryId,
 				project: standalone && !!thread.repositoryId,

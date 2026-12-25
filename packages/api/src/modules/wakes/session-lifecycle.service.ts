@@ -26,7 +26,7 @@ import {
 	type ThreadSession,
 	usageWindowState,
 } from "@prismalens/contracts";
-import type { OutgoingMessage } from "@prismalens/engine";
+import type { OutgoingMessage, SteerLine } from "@prismalens/engine";
 import { classifyFailure, parseReset, retryDelayMs } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
@@ -53,6 +53,7 @@ import {
 	compactCommandOf,
 	IDLE_COMPACT_LEAD_MS,
 	IDLE_COMPACT_PER_HOUR,
+	type InterruptedTurn,
 	interruptedTurn,
 	lastTurnRan,
 	limitResumeText,
@@ -142,7 +143,14 @@ export class SessionLifecycleService implements OnModuleInit {
 	) {}
 
 	onModuleInit(): void {
-		this.dispatch.onRunSettled((id, outcome) => this.onSettled(id, outcome));
+		this.dispatch.providerStopped = (id) => this.limited(id);
+		this.dispatch.onRunSettled(async (id, outcome) => {
+			await this.onSettled(id, outcome);
+			// Once a limit is on record, so it holds the line.
+			await this.dispatch.wakeLine(id, {
+				failed: outcome.outcome === "failed",
+			});
+		});
 	}
 
 	/** A run's job settled: a usage limit schedules its resume; any other end retires a pending one. */
@@ -519,6 +527,7 @@ export class SessionLifecycleService implements OnModuleInit {
 	async process(now: Date = this.now()): Promise<void> {
 		// Paged: wakes that stay pending (auto-resume off, a refused resume) never hide later ones.
 		let after: Wake | undefined;
+		await this.dispatch.wakeLines();
 		for (;;) {
 			const page = await this.wakes.due(now, after, DUE_PAGE);
 			for (const wake of page) {
@@ -581,6 +590,8 @@ export class SessionLifecycleService implements OnModuleInit {
 			await this.wakes.finish(wake.id, "done", undefined, this.now());
 			return;
 		}
+		// The thread's line holds it, or its agent has it now.
+		if (await this.dispatch.inLine(wake.id)) return;
 		wake = await this.arrived(wake, row);
 		if (wake.kind === "pr_status" || wake.kind === "cron")
 			return this.fireAutonomous(wake, row, now, running, seen);
@@ -591,7 +602,7 @@ export class SessionLifecycleService implements OnModuleInit {
 				(seen === "missing" || seen === "lost") &&
 				wake.payload.sentTo !== row.id
 			) {
-				const state = this.dispatch.sendMessage(
+				const state = await this.dispatch.sendMessage(
 					row.id,
 					wakeMessage(wake),
 					"queue",
@@ -607,7 +618,13 @@ export class SessionLifecycleService implements OnModuleInit {
 			}
 			return;
 		}
+		if (await this.joined(wake, row)) return;
 		await this.resume(wake, row, now, wakeMessage(wake), "chat", {}, "wake");
+	}
+
+	/** An idle thread whose line is paused or holds something: the wake waits in it too. */
+	private joined(wake: Wake, row: ThreadRow): Promise<boolean> {
+		return this.dispatch.waitInLine(row.id, wakeMessage(wake), wake.id);
 	}
 
 	/** Held by a Stop: it ends only if the agent already read it; one built from jobs or deliveries goes back to them. */
@@ -617,6 +634,11 @@ export class SessionLifecycleService implements OnModuleInit {
 			await this.wakes.finish(wake.id, "done", undefined, now);
 		else if (seen !== "queued" && isBuilt(wake.kind))
 			await this.prisma.$transaction((tx) => dropWake(tx, wake.id, now));
+	}
+
+	/** The person pressed Resume: an idle thread goes on with its line. */
+	async resumeLine(threadId: string): Promise<void> {
+		await this.dispatch.wakeLine(threadId, { resumed: true });
 	}
 
 	/** Sends the thread's cron wake now instead of on the next beat. */
@@ -671,13 +693,15 @@ export class SessionLifecycleService implements OnModuleInit {
 			if (running) {
 				if (send) {
 					// The text read under the lock: a rebuild may have rewritten it (OBJ-033).
-					const state = this.dispatch.sendMessage(
+					const state = await this.dispatch.sendMessage(
 						row.id,
 						wakeMessage(fresh),
 						"queue",
 						[],
 						undefined,
 						wake.id,
+						undefined,
+						fresh.payload.resume === false ? { waitForRun: true } : {},
 					);
 					if (state === "queued" || state === "sent")
 						await this.wakes.setPayload(wake.id, {
@@ -692,7 +716,7 @@ export class SessionLifecycleService implements OnModuleInit {
 				}
 				return;
 			}
-			if (seen === "queued") return;
+			if (seen === "queued" || (await this.joined(fresh, row))) return;
 			await this.resume(fresh, row, at, wakeMessage(fresh), "chat", {}, "wake");
 		});
 	}
@@ -755,14 +779,43 @@ export class SessionLifecycleService implements OnModuleInit {
 				? wake.payload.message
 				: undefined;
 		const events = await this.investigations.allEvents(row.id);
-		const turn = interruptedTurn(events);
+		// The queue knows what the limit cut; a thread from before it has only its transcript.
+		const cut = await this.dispatch.cutByLimit(row.id);
+		const recorded = cut ? null : interruptedTurn(events);
+		// Its last message's turn had ended, so the limit cut nothing and that one never goes again.
+		const over =
+			!!recorded && (await this.dispatch.cameFromQueue(recorded.delivers));
+		const turn: InterruptedTurn | null = cut
+			? {
+					text: cut.text,
+					parts: [{ text: cut.text, origin: cut.origin }],
+					delivers: cut.id ? [cut.id] : [],
+				}
+			: over
+				? null
+				: recorded;
+		if (over && !draft) {
+			await this.wakes.finish(
+				wake.id,
+				"cancelled",
+				{ ...wake.payload, skipped: "nothing cut" },
+				this.now(),
+			);
+			await this.prisma.investigation.updateMany({
+				where: { id: row.id },
+				data: { limitResetsAt: null, endReason: null },
+			});
+			return;
+		}
 		// What reached the thread while it was stopped follows, oldest first; admitting it takes each (#1101).
 		const inbox =
 			(await this.inbox?.queuedTree(row.id, (m) =>
 				raisesApp(this.prisma, m, row.id),
 			)) ?? [];
 		// One the cut turn left unread is queued again too; `turn` already carries its text.
-		const waiting = inbox.filter((m) => !turn?.delivers.includes(m.id));
+		const waiting = cut
+			? []
+			: inbox.filter((m) => !turn?.delivers.includes(m.id));
 		const mode = wake.payload.mode;
 		// A Blocked first turn never ran: the message goes again as it was, with no note.
 		const unread =
@@ -787,7 +840,8 @@ export class SessionLifecycleService implements OnModuleInit {
 						delivers: [...(turn?.delivers ?? []), ...waiting.map((m) => m.id)],
 					}
 				: {}),
-			...(inbox.length ? { claims: inbox.map((m) => m.id) } : {}),
+			...(!cut && inbox.length ? { claims: inbox.map((m) => m.id) } : {}),
+			...(cut?.id ? { again: cut.id } : {}),
 		};
 		await this.resume(
 			wake,
@@ -797,6 +851,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			kind,
 			session,
 			asked ? "retry" : "limit_reset",
+			cut ?? undefined,
 		);
 	}
 
@@ -889,6 +944,8 @@ export class SessionLifecycleService implements OnModuleInit {
 		kind: "chat",
 		session: FollowUpSession,
 		reason: "limit_reset" | "retry" | "idle_compact" | "wake",
+		/** The message `said` sends again: its files and quotes go with it. */
+		cut?: SteerLine,
 	): Promise<void> {
 		if (await this.endIfOff(wake, row)) return;
 		try {
@@ -908,9 +965,10 @@ export class SessionLifecycleService implements OnModuleInit {
 				said,
 				"queue",
 				kind,
-				[],
+				// A note stands before the text, so an inline file's place in it no longer holds.
+				(cut?.attachments ?? []).map(({ at: _at, ...file }) => file),
 				{},
-				undefined,
+				cut?.context,
 				{
 					...session,
 					wakeId: wake.id,
@@ -1088,6 +1146,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			select: { status: true, payload: true },
 		});
 		const carried = new Set<string>();
+		if (await this.dispatch.inLine(wakeId)) carried.add(wakeId);
 		if (job && (job.status === "pending" || job.status === "running")) {
 			try {
 				const resume = (

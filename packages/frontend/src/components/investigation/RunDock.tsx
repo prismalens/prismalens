@@ -3,29 +3,20 @@
 
 import type { AccessLevel } from "@prismalens/config/harness";
 import { ACCESS_LEVEL_LABEL } from "@prismalens/contracts";
-import { FileText } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Mark } from "@/components/kit/Mark";
-import { surfaceEntries } from "@/components/kit/registry";
-import { Surface } from "@/components/kit/Surface";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { AskLeftOut } from "@/components/shared/AskLeftOut";
-import { Hint } from "@/components/shared/Hint";
 import { Kbd } from "@/components/shell/RowAsk";
 import { Button } from "@/components/ui/button";
 import { useAskKeys } from "@/hooks/use-ask-keys";
-import {
-	useAnswerAsk,
-	useEditQueuedMessage,
-	useWithdrawQueuedMessage,
-} from "@/lib/api/hooks/use-investigations-orpc";
+import { useAnswerAsk } from "@/lib/api/hooks/use-investigations-orpc";
 import { formatClock } from "@/lib/format-time";
-import { getErrorMessage } from "@/lib/get-error-message";
-import type { AttachmentView } from "@/lib/investigation-events";
+import type { WaitingMessage } from "@/lib/investigation-events";
 import { mcpTool, shortPath } from "@/lib/report-view";
 import { type AskRecord, askTitle, askWho } from "@/lib/run-asks";
 import { cn } from "@/lib/utils";
 import { queuedCtx } from "./message.actions";
 import { isConflict } from "./useInvestigationRun";
+import { WaitingList } from "./WaitingList";
 
 const QUEUED_BTN =
 	"flex size-6 shrink-0 items-center justify-center rounded-control text-text-3 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-text-3";
@@ -35,8 +26,7 @@ const SWAP_GUARD_MS = 600;
 
 /**
  * What waits on you, docked on the box (#820, #673 w5-43): the agent's ask
- * with Approve and Deny, then your messages waiting for its next pause. The
- * box adds the files going with your next message under them.
+ * with Approve and Deny, then the messages that wait.
  */
 export function RunDock({
 	asks,
@@ -47,21 +37,15 @@ export function RunDock({
 	onStep,
 	always = false,
 	accessLevel,
-}: {
+	...line
+}: Omit<ComponentProps<typeof WaitingList>, "queued" | "runId"> & {
 	/** A schedule's run: its asks offer Always allow (#1020). */
 	always?: boolean;
 	/** The thread's mode, shown on the card with why it asked (#1101 category 8 items 6, 7). */
 	accessLevel?: AccessLevel | null;
 	/** Asks still waiting, oldest first. */
 	asks: readonly AskRecord[];
-	queued: readonly {
-		key: string;
-		messageId?: string;
-		from?: string;
-		app?: boolean;
-		text: string;
-		attachments: AttachmentView[];
-	}[];
+	queued: readonly WaitingMessage[];
 	runId?: string;
 	agent: string;
 	cwd?: string | null;
@@ -88,163 +72,8 @@ export function RunDock({
 					accessLevel={accessLevel ?? null}
 				/>
 			)}
-			{queued.length > 0 && <QueuedList queued={queued} runId={runId} />}
+			<WaitingList queued={queued} runId={runId} {...line} />
 		</>
-	);
-}
-
-type Queued = {
-	key: string;
-	messageId?: string;
-	from?: string;
-	app?: boolean;
-	text: string;
-	attachments: AttachmentView[];
-};
-
-/** Messages waiting for the agent's next pause, muted, each with Edit and Withdraw (#1024). */
-function QueuedList({
-	queued,
-	runId,
-}: {
-	queued: readonly Queued[];
-	runId?: string;
-}) {
-	const edit = useEditQueuedMessage();
-	const withdraw = useWithdrawQueuedMessage();
-	const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
-	const [edited, setEdited] = useState<Record<string, string>>({});
-	const [editing, setEditing] = useState<{ key: string; text: string } | null>(
-		null,
-	);
-	const [error, setError] = useState<string | null>(null);
-	const shown = queued.filter((m) => !gone.has(m.key));
-	if (!shown.length) return null;
-	const fail = (e: unknown) => setError(getErrorMessage(e));
-	return (
-		<ul className="flex flex-col gap-0.5" data-testid="dock-queued">
-			{shown.map((m, n) => {
-				const text = edited[m.key] ?? m.text;
-				const messageId = m.messageId;
-				if (editing?.key === m.key && runId && messageId)
-					return (
-						<li key={m.key}>
-							<form
-								className="flex items-center gap-2"
-								onSubmit={(e) => {
-									e.preventDefault();
-									const next = editing.text.trim();
-									if (!next) return;
-									edit.mutate(
-										{ id: runId, messageId, text: next },
-										{
-											onSuccess: () => {
-												setEdited((all) => ({ ...all, [m.key]: next }));
-												setEditing(null);
-											},
-											onError: fail,
-										},
-									);
-								}}
-							>
-								<input
-									// biome-ignore lint/a11y/noAutofocus: Edit opens the field to type in.
-									autoFocus
-									aria-label="Queued message"
-									className="h-8 min-w-0 flex-1 rounded-control bg-surface-4 px-2.5 text-body text-text-1 outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-									value={editing.text}
-									onChange={(e) =>
-										setEditing({ key: m.key, text: e.target.value })
-									}
-									onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
-								/>
-								<Button
-									type="submit"
-									variant="secondary"
-									size="sm"
-									disabled={edit.isPending}
-								>
-									Save
-								</Button>
-							</form>
-						</li>
-					);
-				const ctx = queuedCtx(
-					!!runId && !!messageId,
-					withdraw.isPending || edit.isPending,
-					() => setEditing({ key: m.key, text }),
-					() =>
-						runId &&
-						messageId &&
-						withdraw.mutate(
-							{ id: runId, messageId },
-							{
-								onSuccess: () => setGone((g) => new Set(g).add(m.key)),
-								onError: fail,
-							},
-						),
-					m.app,
-				);
-				return (
-					<Surface key={m.key} id="message.queued" ctx={ctx}>
-						<li
-							className="flex min-h-7 min-w-0 items-center gap-2 text-meta"
-							data-testid="composer-queued"
-						>
-							<Mark
-								id="delivery"
-								state="queued"
-								word={`Queued ${n + 1} of ${shown.length}: waits for the agent's next pause`}
-							/>
-							<span dir="auto" className="min-w-0 flex-1 truncate text-text-2">
-								{m.from && <span className="text-text-3">{m.from}: </span>}
-								{text}
-							</span>
-							{m.attachments.length > 0 && (
-								<Hint
-									label={
-										m.attachments.length === 1
-											? "1 file"
-											: `${m.attachments.length} files`
-									}
-								>
-									<span className="inline-flex shrink-0 items-center gap-1 text-text-3 tabular-nums">
-										<FileText className="size-3" aria-hidden />
-										{m.attachments.length}
-									</span>
-								</Hint>
-							)}
-							{runId &&
-								surfaceEntries("message.queued", "more", ctx).map((e) =>
-									"separator" in e ? null : (
-										// Still hoverable and focusable when off, so it can say why.
-										<Hint
-											key={e.id}
-											label={e.why ? `${e.label}: ${e.why}` : e.label}
-										>
-											<button
-												type="button"
-												aria-label={e.label}
-												aria-disabled={!!e.disabled || undefined}
-												className={QUEUED_BTN}
-												data-testid={`queued-${e.id}`}
-												onClick={e.onSelect}
-											>
-												{e.icon && <e.icon className="size-3.5" aria-hidden />}
-											</button>
-										</Hint>
-									),
-								)}
-						</li>
-					</Surface>
-				);
-			})}
-			{error && (
-				<li className="text-meta text-danger" role="alert">
-					{error}
-				</li>
-			)}
-		</ul>
 	);
 }
 
