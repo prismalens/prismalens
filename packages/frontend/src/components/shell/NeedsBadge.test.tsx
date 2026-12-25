@@ -198,7 +198,7 @@ describe("the Needs you list groups threads by what they need", () => {
 		});
 	});
 
-	it("answers by the keys the open card names, Y and N, and by none while it is closed", async () => {
+	it("answers by the keys the open card names, Y and N, and by none while it is closed or has just opened", async () => {
 		const model = threadList([unit(thread("p", "approval"))]);
 		await list(model.needs, new Map([["p", [permission("p")]]]));
 		const press = (key: string) =>
@@ -209,11 +209,25 @@ describe("the Needs you list groups threads by what they need", () => {
 			});
 		await press("y");
 		expect(answer.mock.calls).toEqual([]);
-		await act(async () =>
-			container
-				.querySelector<HTMLButtonElement>('[data-testid="needs-fix"]')
-				?.click(),
+		const row = container.querySelector(
+			'[data-testid="thread-row"]',
+		) as HTMLElement;
+		await act(async () => {
+			row.dispatchEvent(
+				new KeyboardEvent("keydown", { key: " ", bubbles: true }),
+			);
+		});
+		await waitForUi(() =>
+			expect(
+				document.querySelector('[data-testid="row-ask-card"]'),
+			).not.toBeNull(),
 		);
+		await press("y");
+		expect(answer.mock.calls).toEqual([]);
+		// The card takes keys once it has stood for 400 ms.
+		await act(async () => {
+			await new Promise((r) => setTimeout(r, 450));
+		});
 		await press("y");
 		await press("n");
 		expect(answer.mock.calls.map(([sent]) => sent)).toEqual([

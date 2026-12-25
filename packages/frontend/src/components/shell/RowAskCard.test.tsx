@@ -86,6 +86,57 @@ describe("RowAsk, the ask card", () => {
 	const text = (id: string) =>
 		host.querySelector(`[data-testid="${id}"]`)?.textContent;
 
+	it("folds a long command, so Approve and Decline stay in view", async () => {
+		const long = Array.from({ length: 30 }, (_, i) => `echo step ${i}`).join(
+			"\n",
+		);
+		await card({
+			state: {
+				ask: { ...ask, detail: long },
+				busy: false,
+				onHost: true,
+			} as unknown as RowAskState,
+		});
+		const fold = host.querySelector('[data-testid="ask-fold"]');
+		expect(fold?.getAttribute("data-open")).toBe("false");
+		expect(fold?.querySelector("code")?.textContent).toBe(long);
+		expect(
+			fold?.contains(host.querySelector('[data-testid="row-ask-approve"]')),
+		).toBe(false);
+	});
+
+	it.each([
+		["an agent's ask", { kind: "agent" }, "Goes as the next message"],
+		[
+			"a PrismaLens tool's ask",
+			{ kind: "tool", tool: "pl_thread_cancel", requestId: "r-1" },
+			"Reason",
+		],
+	])(
+		"the reason field says how the words of %s reach it",
+		async (_name, source, hint) => {
+			await card({
+				state: {
+					ask: { ...ask, source },
+					busy: false,
+					onHost: true,
+				} as unknown as RowAskState,
+			});
+			await act(async () => {
+				host
+					.querySelector<HTMLButtonElement>(
+						'[data-testid="row-ask-deny-reason"]',
+					)
+					?.click();
+			});
+			expect(
+				host
+					.querySelector('[data-testid="row-ask-reason"]')
+					?.getAttribute("placeholder"),
+			).toBe(hint);
+		},
+	);
+
 	it("draws an ask that names its action as the thread's own card does, and answers it from there", async () => {
 		const approve = vi.fn();
 		const decline = vi.fn();
