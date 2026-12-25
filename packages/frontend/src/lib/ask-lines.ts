@@ -12,6 +12,7 @@ import {
 	type PendingAsk,
 } from "@prismalens/contracts";
 import { relTime } from "@/components/kit/rel-time";
+import { actionHeading } from "@/lib/ask-action";
 
 /** The exact command, path or input an approval is for; null when the ask names none. */
 export function askSubject(ask: PendingAsk): string | null {
@@ -20,6 +21,14 @@ export function askSubject(ask: PendingAsk): string | null {
 	// An agent's ask carries its input only when the command or path is not all of it.
 	if (input && ask.source.kind !== "tool") return input;
 	return p?.command?.trim() || ask.detail?.trim() || input || null;
+}
+
+/** What a waiting row says it asks for, on one line: the command or path, else the question. */
+export function askLine(ask: PendingAsk | undefined): string | null {
+	if (!ask) return null;
+	const act = ask.source.kind === "tool" ? ask.permission?.action : undefined;
+	const text = act ? actionHeading(act) : (askSubject(ask) ?? ask.title);
+	return text.trim().replace(/\s+/g, " ") || null;
 }
 
 /** What the agent sent, word for word: behind a card that draws the action as facts. */

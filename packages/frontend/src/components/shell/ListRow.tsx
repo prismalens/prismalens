@@ -137,6 +137,8 @@ export interface ListRowProps {
 	entry?: RowAskEntry | undefined;
 	/** The ask the thread waits on, also while the open thread answers it in its own box. */
 	askId: string | null;
+	/** What that ask is for, on the row itself. */
+	asking?: string | null;
 	askCount: number;
 	/** Its answer card is open and stays until it is closed. */
 	answering: boolean;
@@ -157,6 +159,7 @@ function sameRow(a: ListRowProps, b: ListRowProps): boolean {
 		"on",
 		"entry",
 		"askId",
+		"asking",
 		"askCount",
 		"answering",
 		"leaving",
@@ -205,6 +208,7 @@ function ListRowView({
 	on,
 	entry,
 	askId,
+	asking,
 	askCount,
 	answering,
 	onAnswering,
@@ -277,6 +281,14 @@ function ListRowView({
 		else rest.enter(box.current);
 	};
 	const openCard = () => (entry ? setAskOpen(true) : setPeek(true));
+	const pressCard = () => {
+		rest.leave();
+		openCard();
+		// The card's keys are read from its row, as after Space on it.
+		if (!phone)
+			box.current?.querySelector<HTMLElement>("[data-list-row]")?.focus();
+	};
+	const asked = asks ? (asking ?? t.waitingAsk?.title) : null;
 	const onKey = (e: KeyboardEvent) => {
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
 		const permission = entry?.ask.kind === "permission";
@@ -346,13 +358,15 @@ function ListRowView({
 				)}
 			>
 				<span className="flex min-w-0 items-center gap-1.5">
-					{phone && (entry || holds) ? (
-						// A finger has no hover: pressing the mark opens what it waits for, or why it stopped.
+					{entry || holds ? (
+						// Pressing the mark opens what it waits for, or why it stopped; the title opens the thread.
 						<button
 							type="button"
 							aria-label={`${says}. Show why`}
-							onClick={openCard}
-							className="relative z-10 flex size-4 shrink-0 items-center justify-center outline-none after:absolute after:-inset-3.5 after:content-[''] focus-visible:ring-2 focus-visible:ring-accent touch:min-h-0! touch:min-w-0!"
+							// A keyboard has Space on the row itself, so the mark adds no second stop.
+							tabIndex={phone ? undefined : -1}
+							onClick={pressCard}
+							className="relative z-10 flex size-4 shrink-0 items-center justify-center outline-none after:absolute after:-inset-1.5 after:content-[''] touch:after:-inset-3.5 focus-visible:ring-2 focus-visible:ring-accent touch:min-h-0! touch:min-w-0!"
 							data-testid="row-why"
 							{...fact("status")}
 						>
@@ -497,6 +511,27 @@ function ListRowView({
 					)}
 					<RowBadges t={t} />
 				</span>
+				{asked &&
+					(entry ? (
+						<button
+							type="button"
+							dir="auto"
+							tabIndex={-1}
+							onClick={pressCard}
+							className="relative z-10 ml-[22px] w-fit max-w-[calc(100%-22px)] truncate text-left text-meta text-text-2 hover:text-text-1 touch:min-h-0!"
+							data-testid="row-asks"
+						>
+							{asked}
+						</button>
+					) : (
+						<span
+							dir="auto"
+							className="truncate pl-[22px] text-meta text-text-2"
+							data-testid="row-asks"
+						>
+							{asked}
+						</span>
+					))}
 				{(t.pinnedAt || !rowSettled(t)) && (
 					<RowPin thread={t} className={PIN_PLACE} />
 				)}

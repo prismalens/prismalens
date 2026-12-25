@@ -364,6 +364,57 @@ describe("a row", () => {
 		expect(answer).not.toHaveBeenCalled();
 	});
 
+	it.each(["row-why", "row-asks"])(
+		"opens its answer card from a press on %s, and stays out of its thread",
+		async (part) => {
+			const { router } = await draw({
+				model: listOf(row("a", "approval", 2)),
+				asks: asksFor("a"),
+			});
+			await press(q(part));
+			await until(() => expect(q("row-ask-approve")).not.toBeNull());
+			expect(router.state.location.pathname).toBe("/");
+			expect(document.activeElement?.getAttribute("data-id")).toBe("a");
+			await armed();
+			await key("y");
+			expect(answer.mock.calls.map((c) => c[0].askId)).toEqual(["ask-a"]);
+		},
+	);
+
+	it("says what it asks while it waits, open or not, on one line, and nothing more otherwise", async () => {
+		const asking = (id: string, over: object): [string, RowAskEntry[]] => [
+			id,
+			[{ ...permission(id), ask: { ...permission(id).ask, ...over } }],
+		];
+		await draw({
+			model: listOf(
+				row("a", "approval", 1),
+				row("b", "question", 2),
+				row("c", "approval", 3, {
+					waitingAsk: { askId: "c1", kind: "permission", title: "Push it" },
+				}),
+				row("d", "done", 4),
+			),
+			asks: new Map([
+				asking("a", {
+					title: "Runs a script",
+					permission: { options: [], command: "pnpm test\n  --run  shop" },
+				}),
+				asking("b", { kind: "question", title: "Which region?" }),
+			]),
+			currentId: "a",
+		});
+		const asks = (id: string) =>
+			document.querySelector(`[data-row="${id}"] [data-testid="row-asks"]`)
+				?.textContent;
+		expect(["a", "b", "c", "d"].map(asks)).toEqual([
+			"pnpm test --run shop",
+			"Which region?",
+			"Push it",
+			undefined,
+		]);
+	});
+
 	it("opens its thread on a click and no ask card", async () => {
 		const { router } = await draw({
 			model: listOf(row("a", "approval", 2)),
@@ -438,8 +489,8 @@ describe("how a row reads", () => {
 	it.each([
 		["approval", "Approval needed"],
 		["question", "Question"],
-		["failed", "Failed"],
-		["blocked", "Blocked"],
+		["failed", "Failed. Show why"],
+		["blocked", "Blocked. Show why"],
 		["working", "Working"],
 		["done", "Done"],
 	])("draws one status mark on a %s row", async (status, word) => {
@@ -496,7 +547,7 @@ describe("how a row reads", () => {
 		expect(look("limit").time).toBe("in 2h");
 	});
 
-	it("shows a pinned thread's pin, who started it unless an agent did, and its agent, and prints no question", async () => {
+	it("shows a pinned thread's pin, who started it unless an agent did, and its agent, and none of its last words", async () => {
 		const model = listOf(
 			row("a", "question", 1, {
 				harness: "codex",

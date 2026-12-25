@@ -17,6 +17,7 @@ import { ListRow } from "@/components/shell/ListRow";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { useOpenSearch } from "@/components/shell/SearchHost";
 import { badgeVariants } from "@/components/ui/badge";
+import { askLine } from "@/lib/ask-lines";
 import { useAfterFirstContent } from "@/lib/lazy";
 import { matchesSearch, searchWords, useListSearch } from "@/lib/list-search";
 import { setSettledOpen, useSettledOpen } from "@/lib/settled-open";
@@ -193,6 +194,7 @@ export function ThreadListView({
 								// The open thread answers in its own message box, once.
 								entry={currentId === n.id ? undefined : asks.get(n.id)?.[0]}
 								askId={asks.get(n.id)?.[0]?.ask.askId ?? null}
+								asking={askLine(asks.get(n.id)?.[0]?.ask)}
 								askCount={asks.get(n.id)?.length ?? 0}
 								answering={answering === n.id}
 								onAnswering={onAnswering}
