@@ -66,6 +66,10 @@ export interface Step {
 	say?: string;
 	think?: string;
 	update?: Record<string, unknown>;
+	/** One of the Claude CLI's own messages, sent as `_claude/sdkMessage` when the session asked for its kind. */
+	sdk?: Record<string, unknown>;
+	/** The next model request: it takes every message steered into the turn (capability `steering`). */
+	readSteered?: boolean;
 	tool?: ToolStep;
 	call?: CallStep;
 	/** Writes `content` to `path`, relative to the agent's cwd. */
