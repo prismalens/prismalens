@@ -6,6 +6,10 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname, uptime } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import {
+	programOnPath,
+	windowsProgram,
+} from "@prismalens/agent-host/path-lookup";
 import { renameSync, rmSync } from "@prismalens/config/held-files";
 import * as clock from "../../core/clock.js";
 import { isProcessAlive, signalProcess } from "./process-signals.js";
@@ -110,11 +114,16 @@ export function thisMachine(): Machine {
 	let boot = "";
 	if (process.platform === "linux") boot = bootId() ?? "";
 	else if (process.platform === "darwin")
-		boot = read("sysctl", ["-n", "kern.bootsessionuuid"]);
+		boot = read("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"]);
 	else if (process.platform === "win32")
 		boot =
 			/BootId\s+REG_DWORD\s+0x([0-9a-f]+)/i.exec(
-				read("reg", ["query", BOOT_COUNT_KEY, "/v", "BootId"]),
+				read(windowsProgram("System32", "reg.exe"), [
+					"query",
+					BOOT_COUNT_KEY,
+					"/v",
+					"BootId",
+				]),
 			)?.[1] ?? "";
 	return {
 		host: hostname(),
@@ -309,11 +318,15 @@ export async function endLeftovers(
 
 /** POSIX: the pids in process group `pgid`. */
 function groupMembers(pgid: number): number[] {
-	const out = spawnSync("ps", ["-A", "-o", "pid=,pgid="], {
-		windowsHide: true,
-		encoding: "utf8",
-		timeout: SYNC_PROBE_TIMEOUT_MS,
-	});
+	const out = spawnSync(
+		programOnPath("ps") ?? "/bin/ps",
+		["-A", "-o", "pid=,pgid="],
+		{
+			windowsHide: true,
+			encoding: "utf8",
+			timeout: SYNC_PROBE_TIMEOUT_MS,
+		},
+	);
 	if (out.error || out.status !== 0) return [];
 	return out.stdout
 		.split(/\r?\n/)
@@ -552,10 +565,14 @@ export function osHost(): ProcessHost {
 			try {
 				if (group) signalProcess(-pid, "SIGKILL");
 				else
-					return promisify(execFile)("taskkill", ["/PID", String(pid), "/F"], {
-						windowsHide: true,
-						timeout: 10_000,
-					}).then(
+					return promisify(execFile)(
+						windowsProgram("System32", "taskkill.exe"),
+						["/PID", String(pid), "/F"],
+						{
+							windowsHide: true,
+							timeout: 10_000,
+						},
+					).then(
 						() => {},
 						() => {},
 					);
@@ -591,11 +608,15 @@ function linuxStartOf(pid: number): number | null {
 
 function psStartOf(pid: number): number | null {
 	// Bounded well under the lease transaction's limit: containment runs inside it.
-	const out = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], {
-		windowsHide: true,
-		encoding: "utf8",
-		timeout: SYNC_PROBE_TIMEOUT_MS,
-	});
+	const out = spawnSync(
+		programOnPath("ps") ?? "/bin/ps",
+		["-o", "lstart=", "-p", String(pid)],
+		{
+			windowsHide: true,
+			encoding: "utf8",
+			timeout: SYNC_PROBE_TIMEOUT_MS,
+		},
+	);
 	if (out.error) throw out.error;
 	const text = out.stdout.trim();
 	if (!text && out.status === 1) return null;
@@ -608,7 +629,7 @@ function bootId(): string | null {
 	try {
 		if (process.platform === "linux")
 			return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
-		const out = spawnSync("sysctl", ["-n", "kern.boottime"], {
+		const out = spawnSync("/usr/sbin/sysctl", ["-n", "kern.boottime"], {
 			windowsHide: true,
 			encoding: "utf8",
 			timeout: SYNC_PROBE_TIMEOUT_MS,

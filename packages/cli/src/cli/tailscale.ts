@@ -9,6 +9,7 @@
 
 import { spawnSync } from "node:child_process";
 import { hostname } from "node:os";
+import { programOnPath } from "@prismalens/config/harness-selection";
 
 export interface RunResult {
 	/** null when the executable could not be spawned (not installed). */
@@ -24,11 +25,15 @@ export type Run = (args: string[]) => RunResult;
 export class TailscaleError extends Error {}
 
 export const runTailscale: Run = (args) => {
-	const result = spawnSync(
+	const tailscale = programOnPath(
 		process.platform === "win32" ? "tailscale.exe" : "tailscale",
-		args,
-		{ windowsHide: true, encoding: "utf8", timeout: 90_000 },
 	);
+	if (!tailscale) return { status: null, stdout: "", stderr: "" };
+	const result = spawnSync(tailscale, args, {
+		windowsHide: true,
+		encoding: "utf8",
+		timeout: 90_000,
+	});
 	return {
 		status: result.error ? null : result.status,
 		stdout: result.stdout ?? "",

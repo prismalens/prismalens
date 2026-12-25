@@ -81,9 +81,18 @@ vi.mock("@/components/shell/ThreadList", () => ({
 	ThreadList: () => null,
 	useWaitingCount: () => waiting.n,
 	useThreadListModel: () => ({
-		model: { needs: needs.list, needsCount: needs.list.length },
+		model: {
+			needs: needs.list,
+			needsCount: needs.list.length,
+			asksCount: needs.list.length,
+		},
 		asks: new Map(),
 	}),
+}));
+
+vi.mock("@/components/shell/NewThreadIn", () => ({
+	NewThreadIn: ({ trigger }: { trigger: React.ReactNode }) =>
+		createElement("div", { "data-testid": "new-in-root" }, trigger),
 }));
 
 vi.mock("@/components/shell/SearchHost", () => ({
@@ -178,6 +187,28 @@ describe("Sidebar (case 2)", () => {
 	});
 });
 
+describe("hiding the sidebar by its own button", () => {
+	it("hands focus to the button that shows it again, and back", async () => {
+		const draw = () => act(async () => root.render(createElement(Sidebar)));
+		const at = () => document.activeElement?.getAttribute("data-testid");
+		const press = (id: string) =>
+			act(async () => {
+				const b = container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+				b?.focus();
+				b?.click();
+			});
+		await draw();
+		await press("sidebar-hide");
+		state.sidebarHidden = true;
+		await draw();
+		expect(at()).toBe("sidebar-show");
+		await press("sidebar-show");
+		state.sidebarHidden = false;
+		await draw();
+		expect(at()).toBe("sidebar-hide");
+	});
+});
+
 describe("Sidebar doors (#1101 navigation)", () => {
 	it("makes the mark the link Home to /new, and has no Events door", async () => {
 		await act(async () => root.render(createElement(Sidebar)));
@@ -220,7 +251,7 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		).toEqual([]);
 	});
 
-	it("draws Search and New thread as icon buttons with no visible text, New thread a link to /new", async () => {
+	it("draws Search and New thread as icon buttons with no visible text, and hands New thread to its project list as the button that opens it", async () => {
 		await act(async () => root.render(createElement(Sidebar)));
 		const search = container.querySelector(
 			'[data-testid="nav-search"]',
@@ -229,9 +260,15 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		expect(search.getAttribute("aria-label")).toBe("Search");
 		expect(search.textContent).toBe("");
 		const fresh = container.querySelector('[data-testid="nav-new"]');
-		expect(fresh?.tagName).toBe("A");
+		expect(fresh?.tagName).toBe("BUTTON");
 		expect(fresh?.getAttribute("aria-label")).toBe("New thread");
-		expect(fresh?.getAttribute("to")).toBe("/new");
+		// The rail draws this same button; the phone's strip has its own.
+		expect(
+			Array.from(
+				container.querySelectorAll('[data-testid="new-in-root"] button'),
+				(b) => b.getAttribute("data-testid"),
+			),
+		).toEqual(["nav-new", "strip-new"]);
 		expect(fresh?.textContent).toBe("");
 		await act(async () => search.click());
 		expect(openSearch).toHaveBeenCalledTimes(1);
@@ -254,7 +291,7 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		expect(foot.textContent).toBe("");
 	});
 
-	it("names the Threads door by its word alone and puts the 3 waiting on the rail's badge", async () => {
+	it("names the Threads door with what waits, and puts the 3 on the rail's badge", async () => {
 		waiting.n = 3;
 		needs.list = ["a", "b", "c"].map((id) => ({
 			id,
@@ -263,12 +300,11 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		media.full = false;
 		await act(async () => root.render(createElement(Sidebar)));
 		const door = container.querySelector('[data-testid="nav-threads"]');
-		expect(door?.getAttribute("aria-label")).toBe("Threads");
-		expect(door?.textContent).toBe("Threads");
-		const badge = container.querySelector('[data-testid="rail-needs"]');
-		expect(badge?.getAttribute("aria-label")).toBe("3 waiting for you");
-		expect(badge?.getAttribute("data-urgent")).toBe("approval");
+		expect(door?.getAttribute("aria-label")).toBe("Threads: 3 to answer");
+		const badge = container.querySelector('[data-testid="rail-count"]');
 		expect(badge?.textContent).toBe("3");
+		// An ask is the warning colour; a failure alone is the danger one.
+		expect(badge?.classList.contains("bg-warn")).toBe(true);
 	});
 });
 
@@ -361,7 +397,7 @@ describe("Sidebar on a nightly build", () => {
 });
 
 describe("Sidebar on the phone", () => {
-	it("opens a menu with Search and the doors, and no Home row", async () => {
+	it("opens a menu with the list's search and Settings, and no New or Home row", async () => {
 		await act(async () => root.render(createElement(Sidebar)));
 		await act(async () =>
 			(
@@ -370,10 +406,12 @@ describe("Sidebar on the phone", () => {
 		);
 		const menu = document.querySelector('[data-testid="phone-menu"]');
 		expect(
-			Array.from(menu?.querySelectorAll("[data-testid^='menu-']") ?? [], (e) =>
-				e.getAttribute("data-testid"),
+			Array.from(
+				menu?.querySelectorAll(
+					"[data-testid='list-search'], [data-testid^='menu-']",
+				) ?? [],
+				(e) => e.getAttribute("data-testid"),
 			),
-		).toEqual(["menu-search", "menu-settings"]);
-		expect(document.querySelector('[data-testid="menu-new"]')).toBeNull();
+		).toEqual(["list-search", "menu-settings"]);
 	});
 });

@@ -7,8 +7,18 @@ import {
 	readdirSync,
 	statSync,
 } from "node:fs";
-import { delimiter, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { shippedAdapter, shippedVersion } from "@prismalens/agent-adapters";
+import { searchDirs } from "@prismalens/agent-host/path-lookup";
+
+export {
+	findOnPath,
+	notOnPath,
+	pathOf,
+	programOnPath,
+	windowsProgram,
+} from "@prismalens/agent-host/path-lookup";
+
 import {
 	type ComponentId,
 	HARNESS_AUTO_ORDER,
@@ -89,8 +99,7 @@ function scanPath(
 	const wsl = isWsl(options.env ?? process.env);
 	const isExecutable = options.isExecutable ?? executable;
 	let windowsOnly: string | null = null;
-	for (const dir of pathEnv.split(delimiter)) {
-		if (dir.length === 0) continue;
+	for (const dir of searchDirs(pathEnv)) {
 		const listed = options.isExecutable ? null : namesIn(dir);
 		for (const ext of exts) {
 			const candidate = join(dir, bin + ext);

@@ -21,9 +21,8 @@
 	--lane-pl: 1rem;
 	--prose-w: 68ch;
 	--own-w: 80%;
-	/* Set by the reconnect line while it shows; every frame starts below it. */
-	--reconnect-h: 0px;
-	--frame-top: var(--reconnect-h);
+	/* Where a page's frame starts: under the phone's strip, else at the top. */
+	--frame-top: 0px;
 	/* The window controls' width at each end of the desktop title row. */
 	--controls-left: 0px;
 	--controls-right: 0px;
@@ -102,7 +101,7 @@
 	:root,
 	:root[data-sidebar-folded] {
 		--sidebar-w: 0px;
-		--frame-top: calc(var(--header-h) + var(--reconnect-h));
+		--frame-top: var(--header-h);
 	}
 }
 

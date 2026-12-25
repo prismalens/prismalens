@@ -342,6 +342,10 @@ export const ThreadFeedSchema = /* @__PURE__ */ lazySchema(() =>
 			settled: z.number().int(),
 			/** Threads, not units, that need you: the list header's count (#1101 cat 1 item 2). */
 			needsThreads: z.number().int().optional(),
+			/** Of those, the ones that wait on an answer. */
+			needsAnswers: z.number().int().optional(),
+			/** When the next failure already seen stops needing you by age alone; absent with none. */
+			needsUntil: DateStringSchema.optional(),
 		}),
 	}),
 );

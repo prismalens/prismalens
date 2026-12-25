@@ -3,15 +3,12 @@
 
 import type { PendingAsk } from "@prismalens/contracts";
 import type { ReactNode } from "react";
-import type { CardAnswer, CardAnswers } from "@/components/home/PhoneAnswer";
-import { PhoneHomeView } from "@/components/home/PhoneHome";
 import { Mark } from "@/components/kit/Mark";
 import { statusWord } from "@/components/kit/Status";
 import { ConnectionWordView } from "@/components/shell/ConnectionWord";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { AskDock } from "@/components/thread/composer/AskDock";
 import { connectionWord } from "@/lib/connection-word";
-import type { HomeItem } from "@/lib/phone-home";
 import type { GallerySection } from "./gallery";
 
 const NOW = Date.parse("2026-11-12T15:15:00Z");
@@ -48,59 +45,6 @@ const WORDS = [
 	connectionWord({ connected: true, lostAt: 0 }, NOW, true, clock),
 	connectionWord({ connected: false, lostAt: NOW - 12_000 }, NOW, true, clock),
 	connectionWord({ connected: false, lostAt: NOW - 600_000 }, NOW, true, clock),
-];
-
-const item = (
-	n: number,
-	status: HomeItem["status"],
-	title: string,
-	line: string | null,
-	min: number,
-	needs: boolean,
-): HomeItem => ({
-	id: `t-${n}`,
-	title,
-	status,
-	word: statusWord(status),
-	line,
-	context: n % 2 ? "checkout-api" : null,
-	at: NOW - min * 60_000,
-	needs,
-	link: { to: "/threads/$id", params: { id: THREAD } },
-});
-
-const NEEDS: HomeItem[] = [
-	item(
-		1,
-		"approval",
-		"502s on checkout",
-		"Run kubectl rollout restart",
-		2,
-		true,
-	),
-	item(
-		2,
-		"question",
-		"Slow search after deploy",
-		"Which environment?",
-		9,
-		true,
-	),
-	item(3, "limited", "Nightly dependency check", "Resets at 3:40 PM", 25, true),
-	item(4, "blocked", "Watch PR #331", "Automatic updates paused", 40, true),
-	item(5, "failed", "Cache hit rate drop", "Agent not signed in", 70, true),
-];
-const REST: HomeItem[] = [
-	item(
-		6,
-		"working",
-		"Disk pressure on db-2",
-		"Reading the slow query log",
-		1,
-		false,
-	),
-	item(7, "waiting", "Release notes", "Watching PR #340 checks", 15, false),
-	item(8, "done", "Memory leak in worker", "A retained listener", 300, false),
 ];
 
 const ask = (over: Partial<PendingAsk>): PendingAsk => ({
@@ -152,59 +96,7 @@ function Card({ children }: { children: ReactNode }) {
 	);
 }
 
-/** Approve from the card: one row per answer phase, each on its own approval. */
-const CARD_ROWS: HomeItem[] = [
-	item(
-		11,
-		"approval",
-		"502s on checkout",
-		"Run kubectl rollout restart",
-		2,
-		true,
-	),
-	item(12, "approval", "Disk pressure on db-2", "Delete /var/log/old", 4, true),
-	item(13, "approval", "Release notes", "Tag v0.6.0", 6, true),
-	item(14, "approval", "Cache hit rate drop", "Restart redis-0", 8, true),
-].map((i) => ({ ...i, id: `card-${i.id}` }));
-const entryOf = (i: HomeItem): RowAskEntry => ({
-	ask: {
-		...APPROVAL,
-		askId: `ask-${i.id}`,
-		threadId: i.id,
-		title: i.line ?? "",
-	},
-	ended: false,
-	accessLevel: null,
-});
-const CARD_ASKS = new Map(CARD_ROWS.map((i) => [i.id, [entryOf(i)]]));
-const sent = (i: HomeItem, over: Omit<CardAnswer, "entry">): CardAnswer => ({
-	entry: entryOf(i),
-	...over,
-});
-const [, SENDING, DELIVERED, FAILED] = CARD_ROWS as [
-	HomeItem,
-	HomeItem,
-	HomeItem,
-	HomeItem,
-];
-const CARD_ANSWERS: CardAnswers = {
-	onHost: true,
-	send: () => {},
-	byThread: {
-		[SENDING.id]: sent(SENDING, { decision: "approve", phase: "sending" }),
-		[DELIVERED.id]: sent(DELIVERED, {
-			decision: "approve",
-			phase: "delivered",
-		}),
-		[FAILED.id]: sent(FAILED, {
-			decision: "deny",
-			phase: "failed",
-			error: "The host did not answer",
-		}),
-	},
-};
-
-/** The phone's states (#1101 category 5): header word, Home, and the ask card. */
+/** The phone's states (#1101 category 5): header word and the ask card. */
 export const phoneGallery: GallerySection[] = [
 	{
 		id: "phone-connection",
@@ -224,55 +116,6 @@ export const phoneGallery: GallerySection[] = [
 					</Phone>
 				))}
 			</div>
-		),
-	},
-	{
-		id: "phone-home",
-		title: "Phone Home, needs you first",
-		render: () => (
-			<div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-				<Phone>
-					<div className="h-[720px]">
-						<PhoneHomeView
-							loading={false}
-							needs={NEEDS}
-							rest={REST}
-							more={12}
-							now={NOW}
-						/>
-					</div>
-				</Phone>
-				<Phone>
-					<div className="h-[260px]">
-						<PhoneHomeView
-							loading={false}
-							needs={[]}
-							rest={REST.slice(0, 2)}
-							more={0}
-							now={NOW}
-						/>
-					</div>
-				</Phone>
-			</div>
-		),
-	},
-	{
-		id: "phone-card-answer",
-		title: "Phone Home, approve from the card",
-		render: () => (
-			<Phone>
-				<div className="h-[620px]">
-					<PhoneHomeView
-						loading={false}
-						needs={CARD_ROWS}
-						rest={[]}
-						more={0}
-						now={NOW}
-						asks={CARD_ASKS}
-						answers={CARD_ANSWERS}
-					/>
-				</div>
-			</Phone>
 		),
 	},
 	{

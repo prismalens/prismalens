@@ -16,9 +16,9 @@ import { statusWord } from "@/components/kit/Status";
 import { SurfaceMore } from "@/components/kit/Surface";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { RowProjectIcons } from "@/components/shell/RowLines";
+import { ThreadListView } from "@/components/shell/ThreadListView";
 import { ThreadMenu } from "@/components/shell/ThreadMenu";
 import { StatusLabel, StatusMark } from "@/components/shell/ThreadStatus";
-import { ThreadTreeView } from "@/components/shell/ThreadTree";
 import type { ThreadCtx } from "@/components/shell/thread.actions";
 import { threadList } from "@/lib/thread-list";
 import { infoReason } from "@/lib/thread-status";
@@ -439,11 +439,11 @@ const ASKS = new Map<string, RowAskEntry[]>([
 	],
 ]);
 
-/** The sidebar's tree with the list's project logos, as ThreadList provides them. */
-function GalleryTree(props: ComponentProps<typeof ThreadTreeView>) {
+/** The sidebar's list with the list's project logos, as ThreadList provides them. */
+function GalleryList(props: ComponentProps<typeof ThreadListView>) {
 	return (
 		<RowProjectIcons.Provider value={GALLERY_PROJECT_ICONS}>
-			<ThreadTreeView {...props} />
+			<ThreadListView {...props} />
 		</RowProjectIcons.Provider>
 	);
 }
@@ -529,7 +529,7 @@ export const listGallery: GallerySection[] = [
 				data-testid="gallery-list-collapsed"
 				data-kit-state="list-rows"
 			>
-				<GalleryTree
+				<GalleryList
 					model={MODEL}
 					asks={ASKS}
 					now={NOW}
@@ -548,7 +548,7 @@ export const listGallery: GallerySection[] = [
 				data-testid="gallery-list-expanded"
 				data-kit-state="list-rows-settled"
 			>
-				<GalleryTree
+				<GalleryList
 					model={MODEL}
 					asks={ASKS}
 					now={NOW}
@@ -587,7 +587,7 @@ export const listGallery: GallerySection[] = [
 				className="w-[300px] bg-surface-1 py-2"
 				data-testid="gallery-list-by-starter"
 			>
-				<GalleryTree
+				<GalleryList
 					model={MODEL}
 					asks={ASKS}
 					now={NOW}

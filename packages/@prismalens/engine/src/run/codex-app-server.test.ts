@@ -24,6 +24,14 @@ const alive = (pid: number) => {
 };
 
 describe("withCodexAppServer (#1180)", () => {
+	it("is null, and does no work, when Codex is not on PATH", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-codex-missing-"));
+		dirs.push(dir);
+		const work = vi.fn(async () => "worked");
+		expect(await withCodexAppServer({ command: "codex", cwd: dir, env: { PATH: dir } }, [], 5_000, work)).toBeNull();
+		expect(work).not.toHaveBeenCalled();
+	});
+
 	it("leaves none of its timers pending once an app-server that exits at once is gone", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "pl-codex-quick-"));
 		dirs.push(dir);

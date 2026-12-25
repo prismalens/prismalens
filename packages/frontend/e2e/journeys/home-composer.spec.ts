@@ -3,6 +3,7 @@
 // Areas (#1419): @area:home
 
 import { expect, type Page } from "@playwright/test";
+import { openNewThread } from "../new-thread";
 import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";
 
@@ -103,8 +104,8 @@ test.describe("Home on a new workspace", () => {
 		page,
 	}) => {
 		await visit(page, "/settings");
-		await page.getByTestId("nav-new").click();
-		await expect(page).toHaveURL(/\/new$/);
+		await openNewThread(page);
+		await expect(page).toHaveURL(/\/new(\?none=true)?$/);
 		await expect(
 			page.getByTestId("home").getByTestId("composer-input"),
 		).toBeVisible();

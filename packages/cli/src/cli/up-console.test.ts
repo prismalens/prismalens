@@ -300,7 +300,7 @@ describe("browserCommand", () => {
 			args: [url],
 		});
 		expect(browserCommand("win32", {}, url)).toEqual({
-			file: "cmd",
+			file: join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe"),
 			args: ["/c", "start", '""', url],
 		});
 		expect(browserCommand("linux", { DISPLAY: ":0" }, url)).toEqual({

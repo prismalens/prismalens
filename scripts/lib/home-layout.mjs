@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 /** The home's top-level names. A new writer adds its folder to the layout, not only here. */
 export const HOME_TOP_LEVEL = Object.freeze([
@@ -77,12 +78,18 @@ export function assertNothingOutside(/** @type {string} */ sentinel) {
 	assert.deepEqual(found.sort(), [], "written outside the home");
 }
 
-/** `logs/service.log.1` holds the seed's last 8 MB and `service.log` starts over. */
-export function assertServiceLogRotated(
+/**
+ * `logs/service.log.1` holds the seed's last 8 MB and `service.log` starts over. Start-up rotates
+ * in the background and empties the log last, so this waits up to `waitMs` for that.
+ */
+export async function assertServiceLogRotated(
 	/** @type {string} */ home,
 	/** @type {Buffer} */ seed,
+	waitMs = 10_000,
 ) {
 	const log = join(home, "logs", "service.log");
+	const deadline = Date.now() + waitMs;
+	while (statSync(log).size !== 0 && Date.now() < deadline) await sleep(50);
 	const kept = readdirSync(join(home, "logs")).includes("service.log.1")
 		? readFileSync(`${log}.1`)
 		: null;

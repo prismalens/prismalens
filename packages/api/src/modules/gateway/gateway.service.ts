@@ -42,6 +42,7 @@ import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { hasWildcard } from "../../shared/utils/literal-like.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { attachmentsDir } from "../investigations/attachments.service.js";
+import { workspaceBranches } from "../investigations/remote-heads.js";
 import { Citations } from "../references/citations.js";
 import { threadLink } from "../thread-tree/tree-text.js";
 import { SIDE_QUESTION } from "../threads/side-question.js";
@@ -1052,6 +1053,7 @@ export class GatewayService {
 		if (!row) return null;
 		const usage = parseWith(RunUsageSchema, row.usage);
 		const ws = parseWith(RunWorkspaceSchema, row.workspace);
+		const branches = await workspaceBranches(ws);
 		const live = this.runs.get(runId);
 		const clockStart = live?.turnStartedAt ?? row.startedAt;
 		const limitMs = live?.turnLimitMs;
@@ -1073,10 +1075,10 @@ export class GatewayService {
 						)
 					: null,
 			accessLevel: row.accessLevel,
-			repos: (ws?.repos ?? []).map((r) => ({
+			repos: (ws?.repos ?? []).map((r, i) => ({
 				name: r.name,
 				subPath: r.subPath,
-				branch: r.branch,
+				branch: branches[i] ?? null,
 				commit: r.head,
 			})),
 		};

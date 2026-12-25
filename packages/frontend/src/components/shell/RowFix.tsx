@@ -6,24 +6,24 @@ import type { ActionId } from "@/components/kit/actions";
 import { entryOf } from "@/components/kit/registry";
 import type { ListNode } from "@/lib/thread-list";
 
-/** The row's one fix: the same registered action, label and icon as Home's card and the dock. */
+/** What puts a stopped thread right: the same registered action, label and icon wherever it stands. */
 export function RowFix({ node, id }: { node: ListNode; id: ActionId }) {
-	const ctx = useNeedsCtx(node, () => {});
+	const ctx = useNeedsCtx(node);
 	const found = entryOf(id, ctx);
 	if (!found || "separator" in found) return null;
+	const sent = !!ctx.facts.is?.sent;
 	return (
-		<div className="flex pb-1.5" style={{ paddingLeft: 30 }}>
-			<button
-				type="button"
-				disabled={found.disabled}
-				onClick={found.onSelect}
-				className="inline-flex min-h-6 items-center gap-1 rounded-control px-1.5 text-meta text-text-1 outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
-				data-testid="row-fix"
-				data-fix={id}
-			>
-				{found.icon && <found.icon className="size-3.5" aria-hidden />}
-				{found.label}
-			</button>
-		</div>
+		<button
+			type="button"
+			// Never `disabled`: that would drop the focus of whoever just pressed it.
+			aria-disabled={found.disabled || undefined}
+			onClick={() => !found.disabled && found.onSelect()}
+			className="relative z-10 -my-0.5 inline-flex h-6 shrink-0 items-center gap-1 rounded-control px-1.5 text-meta font-medium text-danger outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent aria-disabled:text-text-3 touch:-my-2 touch:h-11"
+			data-testid="row-fix"
+			data-fix={id}
+		>
+			{found.icon && !sent && <found.icon className="size-3.5" aria-hidden />}
+			{sent ? "Sent" : found.label}
+		</button>
 	);
 }

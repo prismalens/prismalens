@@ -12,7 +12,7 @@ import {
 	splitAgentText,
 	type TranscriptItem,
 } from "./investigation-events";
-import { formatClock } from "./format-time";
+import { formatClock, formatDayClock } from "./format-time";
 import walk8 from "./__fixtures__/walk8-report-drafts.json";
 
 const RUN_ID = "00000000-0000-0000-0000-000000000001";
@@ -1596,6 +1596,109 @@ describe("deriveTranscript: a follow-up a quit cut off and the next start delive
 		expect(rows([resumed(T), input, tools, interrupted, ...secondTry, ...answered])).toEqual([
 			[T, "asked"],
 			[T, "asked"],
+		]);
+	});
+});
+
+describe("a run PrismaLens did not resume after two stops", () => {
+	const reason =
+		"Not resumed: PrismaLens stopped again within 2 minutes of resuming runs, so it resumed none this time.";
+	const at = (n: number) => new Date(Date.UTC(2026, 7, 22, 0, n)).toISOString();
+	const person = (text: string, delivered: boolean) => ({
+		kind: "operator_message",
+		text,
+		mode: "queue",
+		delivered,
+		origin: { kind: "person" },
+	});
+	const config = { kind: "session_config", option: "model", value: "test/model", accepted: true };
+	const opened = { kind: "session_opened", harness: "opencode", how: "load", carrier: "event", cause: "follow_up", model: "test/model" };
+	const input = { kind: "turn_input", inputId: "22222222-2222-4222-8222-222222222222", attempt: 1, chars: 5, partKinds: [] };
+	const usage = { kind: "turn_usage", usage: { inputTokens: 10, outputTokens: 2, totalTokens: 12 } };
+	const tools = { kind: "harness_tools", server: "prismalens", turn: "first", connected: true, calls: [] };
+	const interrupted = { kind: "run_interrupted", reason: "restart" };
+	const events = [
+		config,
+		opened,
+		person("READY", true),
+		input,
+		usage,
+		tools,
+		interrupted,
+		config,
+		opened,
+		{
+			...person("Continue where you stopped.", true),
+			origin: { kind: "system" },
+			resumed: [],
+			followUp: "chat",
+			via: {
+				harness: "opencode",
+				model: "test/model",
+				accessLevel: "supervised",
+				restart: { stoppedAt: at(6), resumedAt: at(8), by: "auto" },
+			},
+		},
+		input,
+		{ kind: "message_queued", messageId: "33333333-3333-4333-8333-333333333333", text: "and then?", origin: { kind: "person" } },
+		usage,
+		person("and then?", false),
+		tools,
+		interrupted,
+		// The server writes the marker and this error in one pass.
+		{ kind: "error", message: `PrismaLens stopped before the follow-up finished. ${reason}`, ts: at(15) },
+	].map((step, n) =>
+		CanonicalEventSchema.parse({
+			runId: "11111111-1111-4111-8111-111111111111",
+			branchId: "run",
+			path: [],
+			seq: n + 1,
+			ts: at(n),
+			...step,
+		}),
+	);
+	const items = (from = events) =>
+		deriveTranscript(from, {
+			run: {
+				kind: "chat",
+				status: "failed",
+				live: false,
+				error: reason,
+				endReason: "interrupted",
+				completedAt: null,
+				lastTurnOutcome: "error",
+				cut: { cause: "restart" },
+			},
+			nodes: (kind) => kind === "run_interrupted",
+		});
+
+	it("shows no failed end and nothing that says it was not resumed", () => {
+		expect(items().filter((i) => i.kind === "end" && i.tone === "failed")).toEqual([]);
+		expect(items().filter((i) => JSON.stringify(i).includes("Not resumed"))).toEqual([]);
+	});
+
+	it("never says that the agent stopped: PrismaLens did", () => {
+		expect(items().filter((i) => i.kind === "end")).toEqual([]);
+	});
+
+	it("adds no end and no Reply to try again when the stop gives no reason", () => {
+		const held = events.map((e) =>
+			e.kind === "error" ? { ...e, message: "PrismaLens stopped before the follow-up finished." } : e,
+		);
+		expect(items(held).filter((i) => i.kind === "end")).toEqual([]);
+		expect(items(held).filter((i) => JSON.stringify(i).includes("Reply to try again"))).toEqual([]);
+	});
+
+	it("keeps the one divider, which says when PrismaLens stopped the second time", () => {
+		const [first, second] = [6, 15].map((n) => formatDayClock(at(n), Date.now()));
+		expect(second).not.toBe(first);
+		expect(items().filter((i) => i.key === "interrupted-at")).toEqual([
+			{
+				kind: "divider",
+				key: "interrupted-at",
+				text: `PrismaLens stopped at ${second}`,
+				separator: true,
+			},
 		]);
 	});
 });

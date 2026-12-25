@@ -100,10 +100,9 @@ export const attentionGallery: GallerySection[] = [
 	},
 	{
 		id: "home-needs-fixes",
-		title:
-			"The Needs you badge's list by urgency, each row with its status's registered fix",
+		title: "The Needs you badge's list by urgency, in the sidebar's own rows",
 		render: () => {
-			// One card per status and cause, so every fix in `needs.card` is drawn.
+			// One row per status and cause; the fix is in the card a row opens.
 			const seen = new Set<string>();
 			const one = LIST_FIXTURE.model.needs.filter((n) => {
 				const key = `${n.info.status}:${n.info.mode ?? n.thread.limit?.mode ?? ""}`;
