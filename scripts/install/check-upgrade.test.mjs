@@ -1,3 +1,4 @@
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkUpgrade } from "./check-upgrade.mjs";

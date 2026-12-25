@@ -108,6 +108,7 @@ export {
 	type HomeMarker,
 	type HomeState,
 	inspectHome,
+	installedHomeMessage,
 	LEGACY_ENTRIES,
 	legacyHomeMessage,
 	newerHomeMessage,

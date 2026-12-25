@@ -3,7 +3,6 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	chipText,
 	docParts,
 	dropCommand,
 	docText,
@@ -14,6 +13,7 @@ import {
 	sameDoc,
 	textDoc,
 } from "./composer-doc.js";
+import { chipText } from "./composer-values.js";
 import {
 	type ChipAttrs,
 	type ComposerDoc,

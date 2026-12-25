@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 // No launcher move goes to an older version, and its comparator is the app's (#1239).
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

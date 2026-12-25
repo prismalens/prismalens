@@ -4,6 +4,7 @@
 // mirror-release.yml's steps, run as bash with `aws`, `gh` and `curl` stubbed: one group for the
 // whole bucket, stable tags only, delete before upload, single-part uploads, SHA256SUMS last (#1215,
 // #1239 (c)). The plan's own rules are pinned in mirror-plan.test.mjs.
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

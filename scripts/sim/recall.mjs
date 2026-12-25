@@ -10,7 +10,7 @@ import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
-import { ROOT } from "./lib.mjs";
+import { ROOT, simClientEnv } from "./lib.mjs";
 
 const SIM = resolve(process.env.PRISMALENS_SIM_DIR ?? join(ROOT, ".sim"));
 
@@ -196,7 +196,7 @@ async function make(/** @type {string[]} */ argv) {
 			cwd: ROOT,
 			windowsHide: true,
 			encoding: "utf8",
-			env: { ...process.env, PRISMALENS_HOME: state.workspace },
+			env: { ...process.env, ...simClientEnv(state.workspace) },
 		},
 	).match(/\/pair#([^\s#]+)/)?.[1];
 	if (!token) throw new Error("the pair command printed no link");

@@ -21,6 +21,8 @@ import {
 	askTime,
 	authorOf,
 	deliveryEnvelope,
+	type FileVerb,
+	fileVerb,
 	HARNESS_DATA_NOTE,
 	INTERRUPT_CAUSES,
 	interruptedAt,
@@ -293,7 +295,7 @@ export const EVENT_VIEWS = {
 	pr_watch: hidden,
 	message_received: hidden,
 	plan: hidden,
-	thought: hidden,
+	thought: builtIn,
 	jobs_ended: builtIn,
 	auto_paused: hidden,
 	pull_request_linked: hidden,
@@ -400,7 +402,6 @@ export function deriveStreamView(events: CanonicalEvent[]): StreamView {
 
 /** Events that draw nothing: the Thinking line keeps counting across them (#1167). */
 const HIDDEN_EVENTS: ReadonlySet<string> = new Set([
-	"thought",
 	"turn_usage",
 	"harness_tools",
 	"agent_quota",
@@ -516,7 +517,7 @@ export type TranscriptItem =
 	| { kind: "ask"; key: string; askId: string }
 	| { kind: "line"; key: string; text: string }
 	/** A question you answered, collapsed to your choice and what happens next (#1101). */
-	| { kind: "choice"; key: string; choice: string; next: string }
+	| { kind: "choice"; key: string; choice: string }
 	/** An ask the run's level answered: allowed, or a mode switch refused (#673 w21). */
 	| {
 			kind: "level";
@@ -533,6 +534,8 @@ export type TranscriptItem =
 			running: number;
 			/** The turn ended with calls unanswered: they read "not finished", never "running". */
 			unfinished?: boolean;
+			/** The counts behind `summary`, so neighbouring groups can be said as one. */
+			tally?: ToolTally;
 			rows: EventRow[];
 			/** The tool calls in the group, so their steps can be found. */
 			callIds: string[];
@@ -551,7 +554,8 @@ export type TranscriptItem =
 			failed: boolean;
 			at: string;
 	  }
-	| { kind: "thought"; key: string; seconds: number }
+	/** Thinking before the next step; `text` when the agent sent its words. */
+	| { kind: "thought"; key: string; seconds: number; text?: string }
 	/** One node where a sub-agent started; its own steps live in its view (#1025). */
 	| { kind: "subagent"; key: string; at: string; agent: SubagentView }
 	/** A page the agent published, drawn where it was published (#871). */
@@ -573,6 +577,8 @@ export type TranscriptItem =
 			kind: "thinking";
 			key: string;
 			since: string;
+			/** The agent's own question it stopped for, answered in the dock. */
+			question?: { askId: string; title: string };
 			/** The thread status's quiet start, the header's one source; null when it is not quiet. */
 			quiet?: string | null;
 	  }
@@ -592,6 +598,8 @@ export type TranscriptItem =
 			waitingOn?: "limit";
 			/** PrismaLens wrote it after a restart; never labelled "You" (#981). */
 			restart?: RestartVia;
+			/** With `restart`: the end line above says the stop, so this row says only when it resumed. */
+			stopSaid?: boolean;
 			/** PrismaLens wrote it to resume (a limit's reset, a wake); never labelled "You" (#1193). */
 			system?: ResumeCause;
 			/** With `restart`: what was unusual about the session it resumed in, in words (#1166). */
@@ -738,20 +746,7 @@ interface OpenGroup {
 	calls: Map<string, StreamToolResult | null>;
 }
 
-export type FileVerb = "read" | "write" | "edit" | "delete" | "move";
-
-const FILE_VERBS: [RegExp, FileVerb][] = [
-	[/^(write|create)(?![a-z])/i, "write"],
-	[/^(edit|multiedit|str_replace|replace|patch)(?![a-z])/i, "edit"],
-	[/^(delete|remove|rm)\b/i, "delete"],
-	[/^(move|rename|mv)\b/i, "move"],
-];
-
-/** What a file tool did, from its name ("Write /tmp/x", "edit"); a read unless it says otherwise (#673). */
-export function fileVerb(name: string): FileVerb {
-	const word = name.trim().replace(/^`/, "");
-	return FILE_VERBS.find(([test]) => test.test(word))?.[1] ?? "read";
-}
+export { type FileVerb, fileVerb };
 
 const FILE_PAST: Record<FileVerb, string> = {
 	read: "read",
@@ -761,49 +756,75 @@ const FILE_PAST: Record<FileVerb, string> = {
 	move: "moved",
 };
 
-/** `read 2 files, searched 1 pattern`: what a tool group did, by category. */
+/** A tool group's calls counted by what they did. */
+export interface ToolTally {
+	files: Partial<Record<FileVerb, number>>;
+	search: number;
+	source: number;
+	other: number;
+	running: number;
+	refused: number;
+	failedFiles: number;
+}
+
+export function tallyTools(
+	results: (StreamToolResult | null)[],
+	refused?: ReadonlySet<string>,
+): ToolTally {
+	const t: ToolTally = {
+		files: {},
+		search: 0,
+		source: 0,
+		other: 0,
+		running: 0,
+		refused: 0,
+		failedFiles: 0,
+	};
+	for (const r of results) {
+		if (!r) t.running++;
+		// A refused call never ran: "wrote 1 file" would say it did (#1101 cat 9).
+		else if (refused?.has(r.toolCallId)) t.refused++;
+		else if (r.toolCategory === "file") {
+			if (!r.ok) {
+				t.failedFiles++;
+				continue;
+			}
+			const verb = fileVerb(r.name);
+			t.files[verb] = (t.files[verb] ?? 0) + 1;
+		} else if (r.toolCategory === "search") t.search++;
+		else if (r.toolCategory) t.source++;
+		else t.other++;
+	}
+	return t;
+}
+
+/** `read 2 files, searched 1 pattern`: a tally in words. */
+export function sayTally(t: ToolTally, ended = false): string {
+	const parts: string[] = [];
+	for (const verb of Object.keys(FILE_PAST) as FileVerb[]) {
+		const n = t.files[verb];
+		if (n) parts.push(`${FILE_PAST[verb]} ${plural(n, "file", "files")}`);
+	}
+	if (t.search)
+		parts.push(`searched ${plural(t.search, "pattern", "patterns")}`);
+	if (t.source) parts.push(`queried ${plural(t.source, "source", "sources")}`);
+	if (t.other) parts.push(`ran ${plural(t.other, "command", "commands")}`);
+	if (t.running)
+		parts.push(`${t.running} ${ended ? "not finished" : "running"}`);
+	if (!parts.length && t.failedFiles)
+		parts.push(
+			`${plural(t.failedFiles, "file operation", "file operations")} failed`,
+		);
+	else if (!parts.length && t.refused) parts.push("nothing ran");
+	return parts.join(", ");
+}
+
+/** What a tool group did, by category. */
 export function summarizeTools(
 	results: (StreamToolResult | null)[],
 	opts: { ended?: boolean; refused?: ReadonlySet<string> } = {},
 ): string {
-	const files = new Map<FileVerb, number>();
-	let search = 0;
-	let source = 0;
-	let other = 0;
-	let running = 0;
-	let refused = 0;
-	let failedFiles = 0;
-	for (const r of results) {
-		if (!r) running++;
-		// A refused call never ran: "wrote 1 file" would say it did (#1101 cat 9).
-		else if (opts.refused?.has(r.toolCallId)) refused++;
-		else if (r.toolCategory === "file") {
-			if (!r.ok) {
-				failedFiles++;
-				continue;
-			}
-			const verb = fileVerb(r.name);
-			files.set(verb, (files.get(verb) ?? 0) + 1);
-		} else if (r.toolCategory === "search") search++;
-		else if (r.toolCategory) source++;
-		else other++;
-	}
-	const parts: string[] = [];
-	for (const verb of Object.keys(FILE_PAST) as FileVerb[]) {
-		const n = files.get(verb);
-		if (n) parts.push(`${FILE_PAST[verb]} ${plural(n, "file", "files")}`);
-	}
-	if (search) parts.push(`searched ${plural(search, "pattern", "patterns")}`);
-	if (source) parts.push(`queried ${plural(source, "source", "sources")}`);
-	if (other) parts.push(`ran ${plural(other, "command", "commands")}`);
-	if (running)
-		parts.push(`${running} ${opts.ended ? "not finished" : "running"}`);
-	if (!parts.length && failedFiles)
-		parts.push(
-			`${plural(failedFiles, "file operation", "file operations")} failed`,
-		);
-	else if (!parts.length && refused) parts.push("nothing ran");
-	return parts.join(", ");
+	return sayTally(tallyTools(results, opts.refused), opts.ended);
 }
 
 function delegateTitle(call: { name: string; args: Record<string, unknown> }) {
@@ -1046,6 +1067,7 @@ export function deriveTranscript(
 	let sawError = false;
 	/** PrismaLens tool asks by id, so a closed one names the options you picked. */
 	const toolAsks = new Map<string, PendingAsk>();
+	const openAsks = new Set<string>();
 	// A provider stop's own event draws its line; without one the run's end reason does.
 	const stopRecorded = events.some(
 		(e) => e.kind === "usage_limit" || e.kind === "provider_blocked",
@@ -1154,10 +1176,8 @@ export function deriveTranscript(
 		g.item.callIds = Array.from(g.calls.keys());
 		g.item.failed = results.filter((r) => r && !r.ok).length;
 		g.item.running = results.filter((r) => !r).length;
-		g.item.summary = summarizeTools(results, {
-			ended: g.item.unfinished,
-			refused,
-		});
+		g.item.tally = tallyTools(results, refused);
+		g.item.summary = sayTally(g.item.tally, g.item.unfinished);
 	};
 	// A stopped or resumed turn left its open calls behind; none of them still runs (#673 walk 4, QA-07).
 	const endOpenCalls = () => {
@@ -1209,6 +1229,10 @@ export function deriveTranscript(
 			});
 			closeGroup();
 		}
+		const thoughtFor =
+			event.kind === "thought" && lastTs
+				? seconds(lastTs, new Date(event.ts).getTime())
+				: 0;
 		lastTs = event.ts;
 		if (!HIDDEN_EVENTS.has(event.kind)) visibleTs = event.ts;
 		if (
@@ -1236,6 +1260,17 @@ export function deriveTranscript(
 			case "pr_watch":
 				if (event.phase === "met" || event.phase === "expired")
 					watchedPr = event.prId;
+				break;
+			case "thought":
+				// A sub-agent's thinking is its own view's.
+				if (laneOf(event).length > 0 || !event.text.trim()) break;
+				closeGroup();
+				items.push({
+					kind: "thought",
+					key: `thought-${key}`,
+					seconds: thoughtFor,
+					text: event.text.trim(),
+				});
 				break;
 			case "agent_step": {
 				sawAgent = true;
@@ -1373,13 +1408,15 @@ export function deriveTranscript(
 				// A follow-up's first message is the boundary, whether or not the end before it was kept (#804 OBJ-028).
 				if (event.resumed && !sawEnd) {
 					sawEnd = true;
-					if (
-						run?.status === "cancelled" &&
-						run.completedAt &&
-						Date.parse(run.completedAt) <= Date.parse(event.ts)
-					) {
+					// The run's end is this boundary's only when it came before the message.
+					const endedAfter =
+						!!run?.completedAt &&
+						Date.parse(run.completedAt) > Date.parse(event.ts);
+					if (run?.status === "cancelled" && run.completedAt && !endedAfter) {
 						standingAt = items.length;
 						items.push(stoppedLine(run, null));
+					} else if (endedAfter) {
+						// A later turn failed: its own place says so.
 					} else if (run?.status === "failed" && providerStopEnd(run)) {
 						sawError = true;
 						if (!stopRecorded) {
@@ -1615,8 +1652,10 @@ export function deriveTranscript(
 				break;
 			case "ask_opened":
 				toolAsks.set(event.ask.askId, event.ask);
+				openAsks.add(event.ask.askId);
 				break;
 			case "ask_closed": {
+				openAsks.delete(event.askId);
 				const ask = toolAsks.get(event.askId);
 				const choice = ask && chosenWords(ask, event.answer);
 				// An undone edit brings the asking turn back; its ask stays closed (#1193).
@@ -1641,7 +1680,6 @@ export function deriveTranscript(
 					kind: "choice",
 					key,
 					choice,
-					next: run?.live ? "sent to the agent" : "the thread resumes with it",
 				});
 				break;
 			}
@@ -1715,6 +1753,10 @@ export function deriveTranscript(
 						key,
 						tone: "stale",
 						text: messageEndLine(event.message, event.ts, event.failure),
+						// Without PrismaLens's own notice, which the bar above the box says.
+						...(isStopMessage(event.message)
+							? {}
+							: { error: event.message.split(` ${NOT_RESUMED}`)[0] }),
 					});
 					break;
 				}
@@ -1914,6 +1956,10 @@ export function deriveTranscript(
 	if (run?.live) {
 		const last = items[items.length - 1];
 		const toolRunning = last?.kind === "tools" && last.running > 0;
+		// Only the agent's own ask stops it; a tool's ask returns and the agent works on.
+		const question = Array.from(openAsks, (id) => toolAsks.get(id)).findLast(
+			(a) => a && a.kind !== "permission" && a.source.kind !== "tool",
+		);
 		if (run.stopRequested) {
 			items.push({ kind: "line", key: "stopping", text: "Stopping…" });
 		} else if (
@@ -1923,11 +1969,14 @@ export function deriveTranscript(
 		) {
 			// Only a run with nothing past its first message is starting; after a tool call it is working.
 			items.push({ kind: "line", key: "starting", text: "Starting…" });
-		} else if (lastTs && !toolRunning && waiting.length === 0) {
+		} else if (lastTs && waiting.length === 0 && (!toolRunning || question)) {
 			items.push({
 				kind: "thinking",
 				key: "thinking",
 				since: visibleTs ?? lastTs,
+				...(question
+					? { question: { askId: question.askId, title: question.title } }
+					: {}),
 			});
 		}
 		return items;
@@ -2020,6 +2069,32 @@ export function deriveTranscript(
 					? "Stopped by you"
 					: "The agent stopped on your last message",
 		});
+	const lastSaid = items.findLastIndex((i) => i.kind === "operator");
+	items.forEach((it, i) => {
+		// Advice on a stop you already answered is stale.
+		if (it.kind === "end" && i < lastSaid)
+			it.text = it.text.replace(/ Reply to try again\.$/, "");
+	});
+	// One stop is said once: the end line that gives its cause, on either side of the cut,
+	// and then only when the work resumed.
+	let cuts: number[] = [];
+	let caused = false;
+	const drop = new Set<number>();
+	const settle = () => {
+		if (caused) for (const c of cuts) drop.add(c);
+		cuts = [];
+		caused = false;
+	};
+	items.forEach((it, i) => {
+		if (it.kind === "node" && it.event.kind === "run_interrupted") cuts.push(i);
+		else if (it.kind === "end" && it.error) caused = true;
+		else if (it.kind === "operator") {
+			if (it.restart && caused) it.stopSaid = true;
+			settle();
+		} else if (it.kind === "prose" || it.kind === "tools") settle();
+	});
+	settle();
+	for (const i of Array.from(drop).sort((a, b) => b - a)) items.splice(i, 1);
 	// What the box can do next sits under the last line; a provider stop's strip says it instead.
 	const hint = run && !providerStopEnd(run) && endHint(run);
 	const tail = items.findLast((i) => i.kind === "end");

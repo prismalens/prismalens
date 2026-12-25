@@ -10,10 +10,8 @@ area	settings/agents	354ce56e321f	data,words,why,tests
 block	diff.hunk	95302f4c288e	tests
 block	error.detail	27bf69902e88	tests
 block	fault.detail	e2dc4958ce9d	data,words,why,tests
-block	log.tail	c387da4e7586	tests
 block	next.command	a53d7385a6b3	data,words,why,tests
 block	table	0f8cdb562a1e	tests
-block	tool.input	5b87c5de2199	tests
 surface	agent.detail	3fd63de53ce7	data,words,why,tests
 surface	agent.list	bf5311a55ee3	data,words,why,tests
 surface	app	7d5b378ff515	data,words,why,tests

@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
+import { simClientEnv } from "../../../../../scripts/sim/lib.mjs";
 import { defineChecks, notSetUp, verdict } from "../bar";
 
 const ROOT = resolve(import.meta.dirname, "../../../../..");
@@ -28,7 +29,7 @@ function freshStalled(url: string): string | null {
 		{
 			cwd: ROOT,
 			encoding: "utf8",
-			env: { ...process.env, PRISMALENS_HOME: workspace },
+			env: { ...process.env, ...simClientEnv(workspace) },
 		},
 	);
 	return /\/threads\/([0-9a-f-]{36})/.exec(out)?.[1] ?? null;

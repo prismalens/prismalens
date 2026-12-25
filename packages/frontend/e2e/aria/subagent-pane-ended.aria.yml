@@ -3,13 +3,23 @@
 - heading "Check the orders index" [level=2]
 - text: Done
 - button "Continue as thread"
-- log:
+- log "Transcript":
   - list:
     - listitem:
-      - paragraph: Looking for the index in the schema.
+      - list:
+        - listitem:
+          - paragraph: Looking for the index in the schema.
     - listitem:
-      - button "Ran 1 command"
+      - list:
+        - listitem:
+          - list:
+            - listitem:
+              - button "Ran rg -n orders_idx db/"
     - listitem:
-      - paragraph: It is defined in db/schema.sql but missing on the primary.
+      - list:
+        - listitem:
+          - paragraph: It is defined in db/schema.sql but missing on the primary.
     - listitem:
-      - button "Copy"
+      - list:
+        - listitem:
+          - button "Copy"

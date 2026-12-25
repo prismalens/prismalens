@@ -115,7 +115,7 @@ async function readPermissionReply(page: Page, option: string) {
 	await expect(receipt.or(newest).first()).toBeVisible();
 	if (await newest.isVisible()) {
 		await test.step("Jump to the one new reply", async () => {
-			await expect(newest).toHaveText("1 new");
+			await expect(newest).toHaveText("New messages");
 			await newest.click();
 		});
 	}

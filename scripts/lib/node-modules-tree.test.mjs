@@ -3,6 +3,7 @@
 
 // Tests the agent SDK checks in scripts/lib/node-modules-tree.mjs (#1269).
 
+import "./test-temp.mjs";
 import assert from "node:assert/strict";
 import {
 	existsSync,

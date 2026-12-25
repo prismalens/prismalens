@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** Every action and reusable workflow runs a fixed commit: release credentials never ride a moving ref. */
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

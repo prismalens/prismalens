@@ -2,11 +2,15 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	type CallEnd,
+	type CallWork,
 	type CanonicalEvent,
+	callWork,
+	fileVerb,
+	humanizeTool,
 	plToolName,
 	type StreamToolResult,
 } from "@prismalens/contracts";
-import { fileVerb } from "@/lib/investigation-events";
 import { plArgsLine, plLabel } from "@/lib/pl-tools";
 import { commandText, mcpTool, shortPath } from "@/lib/report-view";
 import {
@@ -16,7 +20,12 @@ import {
 	stepNode,
 } from "@/lib/spine";
 import { isSubagentStep } from "@/lib/subagents";
-import { type EditStat, editStat } from "@/lib/turn-summary";
+import {
+	type EditChange,
+	type EditStat,
+	editChange,
+	editStat,
+} from "@/lib/turn-summary";
 
 const DELEGATE_TOOL = /^(task|agent|delegate)/i;
 
@@ -41,6 +50,10 @@ export interface RunStep {
 	gateway?: boolean;
 	/** Lines an edit call added and removed, from its arguments (#1101 cat 9). */
 	edit?: EditStat | null;
+	/** What that edit proposed; its lines are worked out only when the step opens. */
+	change?: EditChange;
+	/** The HTML page the call wrote or was handed to show. */
+	html?: string;
 	/** A PrismaLens tool's current name and its arguments as one line (#1101 cat 9). */
 	pl?: { name: string; args: string | null };
 	/** The run's first PrismaLens step: it shows the data note every result carries, once (#1020). */
@@ -54,6 +67,8 @@ export interface RunStep {
 	/** The turn ended with the call unanswered. */
 	unfinished: boolean;
 	output: string | null;
+	/** The recorder kept only the start of the output. */
+	cut?: true;
 	at: string;
 	/** Seconds from the call to its result. */
 	took: number | null;
@@ -62,6 +77,8 @@ export interface RunStep {
 	/** The file a file tool named, as the agent wrote it, and the line it started at. */
 	path?: string | null;
 	line?: number | null;
+	/** What the turn's row counts it as, with its result; absent for a PrismaLens tool. */
+	work?: { call: CallWork; end?: CallEnd };
 }
 
 const FILE_WORD = {
@@ -82,6 +99,7 @@ function verbOf(
 ): string {
 	if (!result) return unfinished ? "Not finished" : "Running";
 	if (!result.ok) return "Failed";
+	if (mcpTool(name.replace(/^`([\s\S]*)`$/, "$1"))) return "Used";
 	if (result.toolCategory === "file") return FILE_WORD[fileVerb(name)];
 	if (result.toolCategory === "search") return "Searched";
 	if (
@@ -109,7 +127,7 @@ export function stepSubject(
 	const bare = name.replace(/^`([\s\S]*)`$/, "$1").trim();
 	const mcp = mcpTool(bare);
 	const subject =
-		(mcp && `${mcp.tool} (${mcp.server})`) ||
+		(mcp && `${humanizeTool(mcp.tool)} (${mcp.server})`) ||
 		str(args.command ?? args.cmd) ||
 		str(args.path ?? args.filePath ?? args.file_path) ||
 		str(args.pattern ?? args.query ?? args.glob ?? args.regex) ||
@@ -148,7 +166,10 @@ export function deriveSteps(
 		{ name: string; args: Record<string, unknown>; at: string }
 	>();
 	const order: string[] = [];
-	const results = new Map<string, { result: StreamToolResult; at: string }>();
+	const results = new Map<
+		string,
+		{ result: StreamToolResult; at: string; seq: number }
+	>();
 	const delegated = new Set<string>();
 	const gateway = matchGateway(events);
 	for (const e of events) {
@@ -171,7 +192,7 @@ export function deriveSteps(
 		} else if (e.kind === "tool_result") {
 			const id = e.result.toolCallId;
 			if (delegated.has(id) || DELEGATE_TOOL.test(e.result.name)) continue;
-			results.set(id, { result: e.result, at: e.ts });
+			results.set(id, { result: e.result, at: e.ts, seq: e.seq });
 			if (!calls.has(id)) {
 				calls.set(id, { name: e.result.name, args: {}, at: e.ts });
 				order.push(id);
@@ -221,6 +242,7 @@ export function deriveSteps(
 		return {
 			n: (opts.stepsBefore ?? 0) + i + 1,
 			callId,
+			...workFields(callId, call, done),
 			node: stepNode({
 				name: call.name,
 				args: call.args,
@@ -236,6 +258,7 @@ export function deriveSteps(
 				: {}),
 			...(callId === noted ? { dataNote: true } : {}),
 			input: inputOf(call.name, call.args),
+			...htmlOf(call.args),
 			...fileOf(call.args),
 			...(recorded
 				? {}
@@ -244,7 +267,8 @@ export function deriveSteps(
 							fileVerb(call.name) === "read" && !call.args.patch
 								? null
 								: editStat(fileOf(call.args).path, call.args);
-						return edit ? { edit } : {};
+						const change = edit && editChange(call.args);
+						return edit ? { edit, ...(change ? { change } : {}) } : {};
 					})()),
 			title: plain ?? describe(call.args) ?? command,
 			command,
@@ -265,6 +289,7 @@ export function deriveSteps(
 			ok: result ? result.ok : null,
 			unfinished,
 			output: output ? shortPath(output, opts.cwd) : null,
+			...(result && keptOnlyStart(result) ? { cut: true as const } : {}),
 			at: call.at,
 			took: done
 				? Math.max(
@@ -274,6 +299,27 @@ export function deriveSteps(
 				: null,
 		};
 	});
+}
+
+/** An agent's cut preview in a record from before `cut` was written; a workspace's setup keeps more. */
+const OLD_CUT_CHARS = 4001;
+const keptOnlyStart = (r: StreamToolResult) =>
+	r.cut ??
+	(r.name !== "workspace_setup" &&
+		r.preview.length === OLD_CUT_CHARS &&
+		r.preview.endsWith("…"));
+
+function workFields(
+	id: string,
+	call: { name: string; args: Record<string, unknown> },
+	done: { result: StreamToolResult; seq: number } | null,
+): Pick<RunStep, "work"> {
+	const work = callWork({ toolCallId: id, name: call.name, args: call.args });
+	if (!work) return {};
+	if (!done) return { work: { call: work } };
+	const { result, seq } = done;
+	const category = result.toolCategory ?? null;
+	return { work: { call: work, end: { id, ok: result.ok, category, seq } } };
 }
 
 /** The path a file tool named and the line it started at (`offset`, `line`). */
@@ -288,6 +334,15 @@ function fileOf(args: Record<string, unknown>): {
 }
 
 /** A tool's arguments as indented JSON when they name no command or path. */
+/** A page's HTML under any tool's `html`, or the content of an `.html` file it wrote. */
+function htmlOf(args: Record<string, unknown>): { html?: string } {
+	const path = args.path ?? args.filePath ?? args.file_path;
+	const html =
+		args.html ??
+		(typeof path === "string" && /\.html?$/i.test(path) ? args.content : null);
+	return typeof html === "string" && html.trim() ? { html } : {};
+}
+
 function inputOf(name: string, args: Record<string, unknown>): string | null {
 	if (Object.keys(args).length === 0) return null;
 	if (/^`?mcp__/.test(name)) return json(args);

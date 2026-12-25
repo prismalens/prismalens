@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** One positioning source (.github/positioning.json) for the npm keywords, the repo description and its topics. */
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
