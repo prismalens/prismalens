@@ -4,6 +4,7 @@
 import type { SubagentState } from "@prismalens/contracts";
 import { Mark } from "@/components/kit/Mark";
 import { Surface } from "@/components/kit/Surface";
+import { Text } from "@/components/kit/Text";
 import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { Ring } from "@/components/shared/Ring";
 import { SUBAGENT_WORD, type SubagentView } from "@/lib/subagents";
@@ -49,9 +50,12 @@ export function SubagentNode({
 			<span className="flex size-3.5 shrink-0 items-center justify-center">
 				<SubagentMark state={agent.state} testId="subagent-state" />
 			</span>
-			<span className="max-w-[60%] shrink-0 truncate text-text-1">
+			<Text
+				overflow="truncate"
+				className={cn("text-text-1", step && "max-w-[60%] shrink-0")}
+			>
 				{agent.title}
-			</span>
+			</Text>
 			{step && (
 				<span
 					className="min-w-0 truncate text-text-3"

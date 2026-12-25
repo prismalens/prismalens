@@ -4,6 +4,7 @@
 import { HARNESS_DATA_NOTE } from "@prismalens/contracts";
 import { ShieldAlert, TriangleAlert, X } from "lucide-react";
 import { Surface } from "@/components/kit/Surface";
+import { Text } from "@/components/kit/Text";
 import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import {
 	ChangeView,
@@ -222,15 +223,13 @@ export function StepCard({
 								: (denied ?? (failed ? "Failed" : words.verb))}
 						</span>
 					)}
-					<span
-						className={cn(
-							"min-w-0 truncate",
-							words.mono && "font-mono text-mono",
-						)}
-						data-testid="step-title"
+					<Text
+						overflow="truncate"
+						className={cn(words.mono && "font-mono text-mono")}
+						testId="step-title"
 					>
 						{words.text}
-					</span>
+					</Text>
 					{folder && (
 						<span className="min-w-0 shrink-[3] truncate font-mono text-meta text-text-3">
 							{folder}

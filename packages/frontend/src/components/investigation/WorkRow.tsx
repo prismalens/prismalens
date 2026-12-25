@@ -17,6 +17,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { Surface } from "@/components/kit/Surface";
+import { Text } from "@/components/kit/Text";
 import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { PlMark } from "@/components/run/PlMark";
 import type { RunStep } from "@/components/run/run-steps";
@@ -607,12 +608,12 @@ export const WorkRow = memo(function WorkRow({
 							cwd={cwd}
 						/>
 					) : (
-						<span className="min-w-0 truncate">
+						<Text overflow="truncate">
 							{summary ||
 								(thoughtFor > 0
 									? `Thought for ${formatElapsed(thoughtFor)}`
 									: "Thought")}
-						</span>
+						</Text>
 					)}
 					{live && !open && before && (
 						<span

@@ -172,10 +172,7 @@ test.describe("Terminal panel (#931)", () => {
 		await hideQueryDevtools(page);
 		await asHost(page);
 		await visit(page, `/threads/${id}`);
-		await page
-			.getByRole("button", { name: /^Worked/ })
-			.first()
-			.click();
+		await page.getByTestId("turn-fold").click();
 		const folded = page.getByTestId("tools-expand").first();
 		const step = page.getByTestId("step").first();
 		await expect(folded.or(step).first()).toBeVisible();
