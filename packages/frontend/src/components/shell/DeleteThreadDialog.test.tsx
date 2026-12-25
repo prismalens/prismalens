@@ -197,3 +197,45 @@ describe("the delete thread dialog", () => {
 		expect(region()).not.toMatch(/deleted/i);
 	});
 });
+
+describe("the delete thread dialog over messages still waiting", () => {
+	it.each<[number, number, string[]]>([
+		[1, 0, ["1 message is still waiting and will be deleted"]],
+		[
+			2,
+			1,
+			[
+				"2 messages are still waiting and will be deleted",
+				"1 unfinished edit will be lost",
+			],
+		],
+		[
+			2,
+			2,
+			[
+				"2 messages are still waiting and will be deleted",
+				"2 unfinished edits will be lost",
+			],
+		],
+		[0, 0, []],
+	])(
+		"says what goes with the thread (%i waiting, %i being edited)",
+		async (waiting, editing, lines) => {
+			await open({
+				"threads.countBatch": () => ({
+					...counted("delete", 1),
+					waiting,
+					editing,
+				}),
+			});
+			await until(canDelete);
+
+			expect(
+				Array.from(
+					byId("delete-thread-lines")?.querySelectorAll("li") ?? [],
+					(li) => li.textContent,
+				),
+			).toEqual(lines);
+		},
+	);
+});

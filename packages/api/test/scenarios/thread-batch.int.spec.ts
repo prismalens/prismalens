@@ -138,6 +138,8 @@ describe("POST /threads/batch/count", () => {
 			action: "delete",
 			threads: 4,
 			sideQuestions: 0,
+			waiting: 0,
+			editing: 0,
 			running: 1,
 			runningThreads: [{ id: a.id, title: "Runner" }],
 			subagents: 0,
@@ -609,5 +611,52 @@ describe("a deleted thread while Undo is open", () => {
 		await remove(gone);
 
 		expect(await active()).toEqual([kept]);
+	});
+});
+
+describe("what a count says about messages still waiting", () => {
+	/** Stored messages of a thread's line, each in a state; `editId` is an edit left open. */
+	async function line(threadId: string, ...items: { state?: string; editId?: string }[]) {
+		const prisma = await db();
+		for (const item of items)
+			await prisma.queueItem.create({
+				data: { id: randomUUID(), investigationId: threadId, senderKind: "person", text: "and the logs", ...item },
+			});
+	}
+	const gone = [{ state: "handed_over" }, { state: "read" }, { state: "taken_back" }];
+	const open = () => ({ editId: randomUUID() });
+	const counts = async (action: string, ids: string[]) => {
+		const c = (await count(action, { ids })) as unknown as { waiting: number; editing: number };
+		return [c.waiting, c.editing];
+	};
+
+	/** Two threads and a side question of the first: 4 waiting, 2 of them being edited. */
+	async function lined() {
+		const [a, b] = [await thread(), await thread()];
+		const side = await thread({ parentId: a.id, role: "side question" });
+		await line(a.id, {}, open(), ...gone);
+		await line(b.id, {});
+		await line(side.id, open(), ...gone);
+		return { ids: [a.id, b.id], a };
+	}
+
+	it.each(["off", "on"])("adds up, for a delete, the waiting messages of its threads and their side questions, and the edits left open, with the message queue %s", async (queue) => {
+		await pl.api("/previews/message-queue", { method: "PUT", body: { on: queue === "on" } });
+		const { ids } = await lined();
+
+		expect(await counts("delete", ids)).toEqual([4, 2]);
+	});
+
+	it("counts no message that is handed over, read or taken back, not even with an edit id left on it", async () => {
+		const t = await thread();
+		await line(t.id, ...gone.map((g) => ({ ...g, ...open() })));
+
+		expect(await counts("delete", [t.id])).toEqual([0, 0]);
+	});
+
+	it.each(["stop", "settle", "archive"])("says 0 and 0 for %s", async (action) => {
+		const { ids } = await lined();
+
+		expect(await counts(action, ids)).toEqual([0, 0]);
 	});
 });

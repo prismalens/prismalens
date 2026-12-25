@@ -36,6 +36,8 @@ export const counted = (action: "stop" | "delete", threads: number) => ({
 	action,
 	threads,
 	sideQuestions: 0,
+	waiting: 0,
+	editing: 0,
 	running: 0,
 	runningThreads: [],
 	subagents: 0,
