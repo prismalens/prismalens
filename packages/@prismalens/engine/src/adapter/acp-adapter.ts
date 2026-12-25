@@ -610,11 +610,19 @@ export class AcpAdapter {
 
 	/** The harness's answer to `session/set_config_option` before the first prompt (R4.2). */
 	sessionConfig(
-		option: "model" | "effort",
+		option: "model" | "effort" | "speed",
 		value: string,
 		accepted: boolean,
+		offered = true,
 	): CanonicalEvent {
-		return { kind: "session_config", ...this.base(), option, value, accepted };
+		return {
+			kind: "session_config",
+			...this.base(),
+			option,
+			value,
+			accepted,
+			...(offered ? {} : { offered }),
+		};
 	}
 
 	/** One call to PrismaLens's own tools, as the gateway saw it (#848). */

@@ -18,10 +18,16 @@ import { Composer } from "./Composer";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import { settleEditor } from "./composer/editor/test-helpers";
 
-// The real effort chip; the model chip asks the API.
+// The real control; its list of agents and models asks the API.
+vi.mock("@/components/agent/model-rail", () => ({
+	useModelRail: () => ({ name: "Model", isLoading: false }),
+}));
+vi.mock("@/components/agent/use-model-facts", () => ({
+	useModelFacts: () => undefined,
+}));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/components/agent/AgentPicker", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/components/agent/AgentPicker")>()),
-	ModelChip: () => null,
 	useAgentChoice: () => ({ axes: { accessLevels: {} } }),
 	defaultAccessOf: () => ({
 		level: { level: "supervised", from: "prismalens" },
@@ -134,10 +140,5 @@ describe("the composer's effort chip (COMP1)", () => {
 			effort: { values: ["low", "high"], default: "low" },
 		});
 		expect(chip()?.getAttribute("aria-label")).toBe("Effort: Low");
-	});
-
-	it("stays on Claude Code, which has a context window option, with no levels", async () => {
-		await render("claude-code", "Claude Code", {});
-		expect(chip()).not.toBeNull();
 	});
 });

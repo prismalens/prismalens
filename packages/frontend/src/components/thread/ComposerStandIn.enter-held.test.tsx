@@ -27,10 +27,10 @@ const h = vi.hoisted(() => {
 	};
 });
 
+vi.mock("@/components/agent/AgentControl", () => ({
+	AgentControl: () => null,
+}));
 vi.mock("@/components/agent/AgentPicker", () => ({
-	ModelChip: () => <span data-testid="model-chip" />,
-	EffortChip: () => <span data-testid="effort-chip" />,
-	ModeChip: () => <span data-testid="access-chip" />,
 	effortLevels: () => [],
 	useAgentChoice: () => ({ axes: { accessLevels: {} } }),
 	defaultAccessOf: () => ({

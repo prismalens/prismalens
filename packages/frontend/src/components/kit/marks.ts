@@ -49,6 +49,7 @@ import {
 	Layers,
 	LightbulbOff,
 	ListEnd,
+	Lock,
 	LockOpen,
 	type LucideIcon,
 	MessageCircleQuestion,
@@ -63,8 +64,10 @@ import {
 	RotateCcw,
 	Rows3,
 	ScanEye,
+	Shield,
 	ShieldAlert,
 	ShieldCheck,
+	ShieldOff,
 	ShieldX,
 	SquareTerminal,
 	Trash2,
@@ -586,6 +589,23 @@ export const MARKS = {
 			run: "warn",
 			network: "warn",
 			other: "muted",
+		},
+	}),
+	/** What an agent may do without asking, by PrismaLens level; only Full access is tinted. */
+	permission: defineMark({
+		id: "permission",
+		icon: Lock,
+		icons: {
+			"auto-edits": Pencil,
+			auto: Shield,
+			"full-access": ShieldOff,
+		},
+		label: "Permission",
+		tones: {
+			supervised: "muted",
+			"auto-edits": "muted",
+			auto: "muted",
+			"full-access": "warn",
 		},
 	}),
 	/** Whether the chosen agent can take a run; it never blocks typing. */

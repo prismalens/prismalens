@@ -178,6 +178,15 @@ describe("runGuards", () => {
 		]);
 	});
 
+	it("lets a kind that says why it may be empty have no entries", () => {
+		const m = manifestOf({ thing: [], widget: [] });
+		const kind = m.kinds.widget as { mayBeEmpty?: string };
+		kind.mayBeEmpty = "The last one leaves when it is finished.";
+		expect(formatProblems(runGuards(kinds, m, live({})))).toEqual([
+			'[thing/populated] kind "thing" has no entries. Fix: Add a first entry with `pnpm new <kind> <id>`, or remove the kind.',
+		]);
+	});
+
 	it("flags a kind the manifest lacks, and a manifest kind nobody registers", () => {
 		const m = manifestOf({ widget: [] });
 		const { thing: _t, ...rest } = m.kinds;

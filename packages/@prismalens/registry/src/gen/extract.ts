@@ -192,6 +192,9 @@ export function readKinds(
 				keywords: (f.keywords ?? []) as string[],
 				...(typeof f.index === "string" ? { index: f.index } : {}),
 				...(f.runtime === false ? { runtime: false } : {}),
+				...(typeof f.mayBeEmpty === "string"
+					? { mayBeEmpty: f.mayBeEmpty }
+					: {}),
 				...(f.scaffold ? { scaffold: f.scaffold as unknown as Scaffold } : {}),
 				guards,
 				...(uses ? { uses } : {}),

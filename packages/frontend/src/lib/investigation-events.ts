@@ -437,10 +437,19 @@ export const OPERATOR_STATE_LABEL: Record<OperatorState, string> = {
 
 /** What the harness answered when the run set its model or effort (R4.2). */
 export function sessionConfigLine(e: {
-	option: "model" | "effort";
+	option: "model" | "effort" | "speed";
 	value: string;
 	accepted: boolean;
+	offered?: false;
 }): string {
+	if (e.option === "speed") {
+		if (e.value !== "fast")
+			return e.accepted ? "Standard speed" : "The agent kept its own speed";
+		if (e.accepted) return "Fast is on";
+		return e.offered === false
+			? "This model has no Fast, so it runs at standard speed"
+			: "The agent did not confirm Fast";
+	}
 	const what = e.option === "model" ? `model ${e.value}` : `${e.value} effort`;
 	return e.accepted
 		? `The agent took ${what}`
