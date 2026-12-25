@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { ORPCError } from "@orpc/client";
 import routes from "@prismalens/contracts/contract.min.json";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
@@ -123,6 +124,8 @@ function fakeFetch(api: ApiMap, calls: string[], unmocked: string[]) {
 					: handler;
 			return json(200, value);
 		} catch (error) {
+			// A refusal keeps its status and code, as the server answers it.
+			if (error instanceof ORPCError) return json(error.status, error.toJSON());
 			return json(500, {
 				defined: false,
 				code: "INTERNAL_SERVER_ERROR",

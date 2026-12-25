@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 /** The send button and its keys where messages can wait. */
-import type { HarnessStatus } from "@prismalens/contracts";
+import { type HarnessStatus, textDoc } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
@@ -308,5 +308,66 @@ describe("Ctrl+Enter in an empty box", () => {
 		await enter({ ctrlKey: true });
 
 		expect(onSend).not.toHaveBeenCalled();
+	});
+});
+
+describe("while a waiting message is edited", () => {
+	const edit = () => ({
+		doc: textDoc("the waiting words"),
+		uploads: new Map(),
+		onChange: vi.fn(),
+		onCancel: vi.fn(),
+	});
+
+	it("opens with the message's words and reports what is typed", async () => {
+		const editing = edit();
+		await render({ line: { face: "save" }, editing });
+		expect(getText(box())).toBe("the waiting words");
+
+		await type("new words");
+
+		expect(editing.onChange.mock.calls.at(-1)?.[0].text).toBe("new words");
+	});
+
+	it.each<[string, () => Promise<void>]>([
+		[
+			"Escape",
+			() =>
+				act(async () => {
+					box().dispatchEvent(
+						new KeyboardEvent("keydown", {
+							key: "Escape",
+							bubbles: true,
+							cancelable: true,
+						}),
+					);
+				}),
+		],
+		["Cancel", () => act(async () => q("composer-edit-cancel")?.click())],
+	])("cancels on %s and never stops the turn", async (_how, press) => {
+		const editing = edit();
+		const onStop = vi.fn();
+		await render({ state: "live", onStop, line: { face: "save" }, editing });
+
+		await press();
+
+		expect(editing.onCancel).toHaveBeenCalledTimes(1);
+		expect(onStop).not.toHaveBeenCalled();
+	});
+
+	it.each<[string, KeyboardEventInit, boolean]>([
+		["Enter", {}, false],
+		["Ctrl+Enter", { ctrlKey: true }, true],
+	])("saves on %s", async (_how, init, now) => {
+		const { onSend } = await render({
+			line: { face: "save", nowLabel: "Save and send now" },
+			editing: edit(),
+		});
+
+		await enter(init);
+
+		expect(vi.mocked(onSend).mock.calls.map((c) => [c[0].text, c[1]])).toEqual([
+			["the waiting words", now],
+		]);
 	});
 });

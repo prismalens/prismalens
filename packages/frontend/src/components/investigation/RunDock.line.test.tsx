@@ -435,3 +435,58 @@ describe("the key on a row", () => {
 		expect(keyed()).toEqual([null, null, null]);
 	});
 });
+
+describe("a row whose message is being edited", () => {
+	const editing = (place: "here" | "left" | "elsewhere") => ({
+		open: null,
+		placeOf: () => place,
+		start: vi.fn(),
+		cancel: vi.fn(),
+		changed: vi.fn(),
+		save: vi.fn(),
+		removed: vi.fn(),
+		pending: false,
+	});
+
+	it.each<["here" | "left" | "elsewhere", string, [string, string][]]>([
+		["here", "Editing", [["queued-remove", ""]]],
+		[
+			"left",
+			"You are still editing this",
+			[
+				["queued-edit", "Go on editing"],
+				["queued-cancelEdit", "Cancel edit"],
+				["queued-remove", ""],
+			],
+		],
+		[
+			"elsewhere",
+			"Editing on another device",
+			[
+				["queued-edit", "Edit here"],
+				["queued-remove", ""],
+			],
+		],
+	])(
+		"says so when it is %s, and offers no Send now",
+		async (place, words, buttons) => {
+			await renderWithApp(
+				<RunDock
+					asks={[]}
+					queued={[row(1, { editId: "e1", canSendNow: true })]}
+					editing={editing(place)}
+					runId={ID}
+					agent="OpenCode"
+				/>,
+				{ api: api() },
+			);
+			expect(one("waiting-edit-state")?.textContent).toBe(words);
+			expect(one("waiting-row")?.dataset.state).toBe(place);
+			expect(
+				[
+					...document.querySelectorAll<HTMLElement>('[data-testid^="queued-"]'),
+				].map((b) => [b.dataset.testid, b.textContent]),
+			).toEqual(buttons);
+		},
+	);
+});
