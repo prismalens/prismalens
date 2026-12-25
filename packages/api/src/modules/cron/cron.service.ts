@@ -294,13 +294,14 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/**
-	 * Brings the thread's cron wake up to date: a done wake clears the jobs it carried,
+	 * Brings the thread's cron wake up to date: a finished wake clears the jobs it carried,
 	 * an unsent one carries the next batch of pending jobs, and a sealed one waits.
 	 */
 	async sync(threadId: string, now: Date): Promise<void> {
 		await this.prisma.$transaction(async (tx) => {
 			const wake = await this.wakes.latest(threadId, "cron", tx);
-			if (wake?.state === "done")
+			// Skipped: the person removed its message, so its jobs are not sent again.
+			if (wake?.state === "done" || wake?.state === "skipped")
 				for (const j of (wake.payload.jobs ?? []) as CronWakeJob[])
 					await tx.cronJob.updateMany({
 						where: { id: j.id, pendingSince: new Date(j.since) },

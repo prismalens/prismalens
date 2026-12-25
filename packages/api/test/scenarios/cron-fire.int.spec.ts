@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { CanonicalEvent } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { CronService } from "../../src/modules/cron/cron.service.js";
 import type { SessionLifecycleService } from "../../src/modules/wakes/session-lifecycle.service.js";
@@ -93,6 +94,68 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 		const parsedEvent = JSON.parse(msgEvent?.event ?? "{}") as { text?: string; origin?: unknown };
 		expect(parsedEvent.text).toBe(promptText);
 		expect(parsedEvent.origin).toEqual({ kind: "schedule", id: cronJob.id, name: jobName });
+	}, 90_000);
+});
+
+describe("A schedule's waiting message the person deletes", () => {
+	it("ends that fire without sending it, and the schedule sends again at its next time", async () => {
+		const { CronService } = await import("../../src/modules/cron/cron.service.js");
+		const { SessionLifecycleService } = await import("../../src/modules/wakes/session-lifecycle.service.js");
+		const prisma = await pl.prisma();
+		const cron = pl.resolve<CronService>(CronService)!;
+		const lifecycle = pl.resolve<SessionLifecycleService>(SessionLifecycleService)!;
+		const events = async (id: string) =>
+			(await prisma.investigationEvent.findMany({ where: { investigationId: id }, orderBy: { seq: "asc" } })).map(
+				(r) => JSON.parse(r.event) as CanonicalEvent,
+			);
+		const ended = (id: string) =>
+			eventually(
+				() => prisma.investigation.findUniqueOrThrow({ where: { id } }),
+				(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null,
+				"the turn to end",
+				30_000,
+			);
+
+		const id = await pl.startChat("BooksSlow fake-session:ask");
+		const asked = await eventually(
+			() => events(id),
+			(es) => es.some((e) => e.kind === "permission_ask"),
+			"the ask",
+			30_000,
+		);
+		const ask = asked.find((e) => e.kind === "permission_ask");
+		if (ask?.kind !== "permission_ask") throw new Error("no ask");
+
+		const first = new Date();
+		const job = await prisma.cronJob.create({
+			data: { investigationId: id, name: "hourly", schedule: "0 * * * *", prompt: "Check the pool", recurring: true, nextAt: first },
+		});
+		await cron.tick(first);
+		await lifecycle.process(first);
+		const wake = await prisma.threadWake.findFirstOrThrow({ where: { investigationId: id, kind: "cron" } });
+		expect((await events(id)).flatMap((e) => (e.kind === "message_queued" ? [e.messageId] : []))).toEqual([wake.id]);
+
+		expect(await pl.api(`${threadPath(id)}/messages/${wake.id}`, { method: "DELETE" })).toEqual({ state: "withdrawn" });
+		await pl.api(`${threadPath(id)}/asks/${ask.askId}`, { method: "POST", body: { decision: "approve" } });
+		await ended(id);
+		await lifecycle.process(first);
+		await cron.tick(first);
+
+		const sent = async () => (await events(id)).flatMap((e) => (e.kind === "operator_message" && e.messageId ? [[e.messageId, e.delivered]] : []));
+		expect(await sent()).toEqual([]);
+		const { pendingSince, nextAt, skipped } = await prisma.cronJob.findUniqueOrThrow({ where: { id: job.id } });
+		expect([pendingSince, skipped]).toEqual([null, 0]);
+		const inbox = (await events(id)).flatMap((e) => (e.kind === "message_inbound" && e.messageId === wake.id ? [[e.state, e.line]] : []));
+		expect(inbox.at(-1)).toEqual(["failed", "Not delivered: The message was removed"]);
+
+		const next = nextAt as Date;
+		await cron.tick(next);
+		await lifecycle.process(next);
+		await pl.tick();
+		await ended(id);
+		const second = await prisma.threadWake.findFirstOrThrow({ where: { investigationId: id, kind: "cron", id: { not: wake.id } } });
+		expect(await sent()).toEqual([[second.id, true]]);
+		expect(second.reason).toBe("Check the pool");
 	}, 90_000);
 });
 
