@@ -1563,7 +1563,7 @@ export const transcriptGallery: GallerySection[] = [
 						op("app-3", {
 							text: "Skip the drafts.\n\nAdd who owns each one.",
 							senders: [
-								{ at: 0, name: "You" },
+								{ at: 0, name: "You", you: true },
 								{ at: 18, name: "Claude Code", app: "app-claude" },
 							],
 						}),
