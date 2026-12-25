@@ -207,7 +207,6 @@ const SAMPLE = {
 };
 
 function ObjectMenuStage() {
-	const [open, setOpen] = useState(true);
 	return (
 		<Stage
 			id="menu-object"
@@ -223,12 +222,8 @@ function ObjectMenuStage() {
 					kubectl get pods
 				</div>
 			</Surface>
-			<SurfaceMore
-				id="sample.row"
-				ctx={SAMPLE}
-				open={open}
-				onOpenChange={setOpen}
-			/>
+			{/* Held open: the page's other open menus take focus as they load, which would close it. */}
+			<SurfaceMore id="sample.row" ctx={SAMPLE} open />
 		</Stage>
 	);
 }
