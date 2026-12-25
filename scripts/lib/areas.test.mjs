@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** The areas a change reaches and the areas a path belongs to, over a graph and over this repo's own. */
+import "./test-temp.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

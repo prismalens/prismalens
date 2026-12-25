@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { readyTail, simDevEnv } from "./lib.mjs";
+import { readyTail, simClientEnv, simDevEnv } from "./lib.mjs";
 
 const API = /API running on/;
 const ESC = String.fromCharCode(27);
@@ -85,6 +86,23 @@ test("the sim env carries the API port, UI port, frontend URL and an unset CORS 
 		PRISMALENS_HOME: join(SIM, "workspace"),
 		CODEX_HOME: join(SIM, "workspace", "codex"),
 	});
+});
+
+test("a command run from source is sent to the sim's home and may open it, whatever the shell exported", () => {
+	const workspace = join(SIM, "prefix", "workspace");
+	const env = {
+		PRISMALENS_HOME: join("operator", "home"),
+		PRISMALENS_OPEN_INSTALLED_HOME: join("operator", "home"),
+		KEEP: "1",
+	};
+	assert.deepEqual(
+		{ ...env, ...simClientEnv(workspace) },
+		{
+			PRISMALENS_HOME: workspace,
+			PRISMALENS_OPEN_INSTALLED_HOME: workspace,
+			KEEP: "1",
+		},
+	);
 });
 
 test("an exported PRISMALENS_CORS_ORIGIN wins over the frontend URL", () => {

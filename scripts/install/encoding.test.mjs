@@ -4,6 +4,7 @@
 // Windows PowerShell 5.1 reads a BOM-less script as ANSI under -File, and a BOM would land
 // in the script body under `irm | iex`, so the .ps1 files stay ASCII (#906).
 
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

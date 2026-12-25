@@ -19,7 +19,7 @@ import { createRequire } from "node:module";
 import { join, relative, resolve } from "node:path";
 import { connect, events, sleep, waitFor } from "../fakes/conditions/lib.mjs";
 import { threadPath } from "../lib/thread-paths.mjs";
-import { ROOT } from "./lib.mjs";
+import { ROOT, simClientEnv } from "./lib.mjs";
 
 export const CASES = /** @type {const} */ (["h", "f"]);
 
@@ -129,7 +129,7 @@ export async function main(argv, over = {}) {
 
 /** The sim's paired API, with the server's workspace the pairing command needs. */
 async function api(/** @type {SimInfo} */ sim) {
-	process.env.PRISMALENS_HOME = sim.workspace;
+	Object.assign(process.env, simClientEnv(sim.workspace));
 	return connect(sim.url);
 }
 

@@ -3,6 +3,7 @@
 
 // The launcher's runtime cache, pointer, network and signal handling, run as a real child
 // process against real archives in local mirrors (#717).
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import fsModule, {
 	existsSync,

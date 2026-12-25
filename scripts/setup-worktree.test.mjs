@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** One-command setup and the reused build (#1133). */
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildDecision } from "./build-cache.mjs";

@@ -2,10 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 /** Tool rows, child threads and context (#1101 cat 9-11): their states from fixtures. */
-import type {
-	CanonicalEvent,
-	FoldedTurn,
-	SessionOpening,
+import {
+	type CanonicalEvent,
+	callWork,
+	type FoldedTurn,
+	type SessionOpening,
 } from "@prismalens/contracts";
 import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 import { Transcript } from "@/components/investigation/Transcript";
@@ -56,8 +57,8 @@ const base = {
 const step = (n: number, p: Partial<RunStep> = {}): RunStep => ({
 	n,
 	callId: `c${n}`,
-	title: `rg -n "index" services/api`,
-	command: `rg -n "index" services/api`,
+	title: p.command ?? p.subject ?? `rg -n "index" services/api`,
+	command: p.subject ?? `rg -n "index" services/api`,
 	kind: "command",
 	node: "command",
 	verb: "Ran",
@@ -585,16 +586,34 @@ const LONG_MESSAGE = Array.from(
 	(_, i) => `Line ${i + 1}: p99 on /orders went from 80 ms to 1.9 s.`,
 ).join("\n");
 
+/** What a call did, as a turn's line counts it. */
+const did = (
+	n: number,
+	name: string,
+	args: Record<string, unknown>,
+): Partial<RunStep> => {
+	const id = `c${n}`;
+	const call = callWork({ toolCallId: id, name, args });
+	return call
+		? { work: { call, end: { id, ok: true, category: null, seq: n } } }
+		: {};
+};
+
 /** A finished turn: your message, three steps, the answer and its end. */
 const TURN_STEPS: RunStep[] = [
 	step(40, {
+		...did(40, "edit", { path: "services/api/list.ts" }),
 		node: "edit",
 		verb: "Edited",
 		subject: "services/api/list.ts",
 		edit: { path: "services/api/list.ts", add: 12, del: 3 },
 	}),
-	step(41),
-	step(42, { command: "pnpm vitest run", run: "pnpm vitest run" }),
+	step(41, did(41, "bash", { command: `rg -n "index" services/api` })),
+	step(42, {
+		...did(42, "bash", { command: "pnpm vitest run" }),
+		command: "pnpm vitest run",
+		run: "pnpm vitest run",
+	}),
 ];
 const TURN: TranscriptItem[] = [
 	op("turn-op", { text: "Restore the index and run the tests." }),
@@ -641,6 +660,15 @@ const REMOTE: FoldedTurn = {
 	seconds: 252,
 	hidden: 31,
 	pl: ["pl_pr_watch"],
+	did: {
+		names: ["list.ts"],
+		agents: 0,
+		edited: 1,
+		ran: 6,
+		read: 5,
+		searched: 1,
+		used: 0,
+	},
 };
 
 const UNFINISHED = step(50, {
@@ -1602,36 +1630,31 @@ export const transcriptGallery: GallerySection[] = [
 				<div className={GRID}>
 					<Stage id="remote-fold-idle" caption="A turn the page sent folded">
 						<ol className="m-0 list-none p-0">
-							<RemoteFoldToggle fold={REMOTE} onOpen={async () => {}} />
+							<RemoteFoldToggle fold={REMOTE} state="idle" onOpen={() => {}} />
 						</ol>
 					</Stage>
 					<Stage id="remote-fold-failed" caption="With failed steps">
 						<ol className="m-0 list-none p-0">
 							<RemoteFoldToggle
 								fold={{ ...REMOTE, failed: 2 }}
-								onOpen={async () => {}}
+								state="idle"
+								onOpen={() => {}}
 							/>
 						</ol>
 					</Stage>
 					<Stage id="remote-fold-loading" caption="Opening: reading the turn">
-						<Pressed selector='[data-testid="turn-fold-remote"]'>
-							<ol className="m-0 list-none p-0">
-								<RemoteFoldToggle
-									fold={REMOTE}
-									onOpen={() => new Promise<void>(() => {})}
-								/>
-							</ol>
-						</Pressed>
+						<ol className="m-0 list-none p-0">
+							<RemoteFoldToggle
+								fold={REMOTE}
+								state="loading"
+								onOpen={() => {}}
+							/>
+						</ol>
 					</Stage>
 					<Stage id="remote-fold-error" caption="The read failed: Retry">
-						<Pressed selector='[data-testid="turn-fold-remote"]'>
-							<ol className="m-0 list-none p-0">
-								<RemoteFoldToggle
-									fold={REMOTE}
-									onOpen={() => Promise.reject(new Error("offline"))}
-								/>
-							</ol>
-						</Pressed>
+						<ol className="m-0 list-none p-0">
+							<RemoteFoldToggle fold={REMOTE} state="error" onOpen={() => {}} />
+						</ol>
 					</Stage>
 				</div>
 			</div>
@@ -1739,7 +1762,6 @@ export const transcriptGallery: GallerySection[] = [
 						kind: "choice",
 						key: "c1",
 						choice: "us-east-2",
-						next: "sent to the agent",
 					},
 				])}
 				{shot({ id: "question-other", title: "You wrote your own answer" }, [
@@ -1747,7 +1769,6 @@ export const transcriptGallery: GallerySection[] = [
 						kind: "choice",
 						key: "c2",
 						choice: "Other: use the replica in eu-west-1",
-						next: "sent to the agent",
 					},
 				])}
 				{shot({ id: "question-superseded", title: "Replaced by an edit" }, [

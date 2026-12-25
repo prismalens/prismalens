@@ -39,6 +39,7 @@ import {
 	renderSheet,
 	runLine,
 	runNode,
+	simClientEnv,
 	simDevEnv,
 } from "./lib.mjs";
 
@@ -628,7 +629,7 @@ async function up() {
 	/** @type {Record<string, string | undefined>} */
 	const stageEnv = {
 		...(booted.env ?? env),
-		PRISMALENS_HOME: booted.workspace,
+		...simClientEnv(booted.workspace),
 		// Stages are clients, never the server: the preload stays out of them.
 		NODE_OPTIONS: process.env.NODE_OPTIONS,
 	};
@@ -780,7 +781,7 @@ function pair() {
 			[join(state.delegate, "scripts/sim/sim.mjs"), "pair"],
 			{ windowsHide: true, cwd: state.delegate, stdio: "inherit" },
 		);
-	const env = { ...process.env, PRISMALENS_HOME: state.workspace };
+	const env = { ...process.env, ...simClientEnv(state.workspace) };
 	const slow = state.slowUrl ? pairLink(env, state.slowUrl) : null;
 	const direct = pairLink(env, state.url);
 	if (!slow && !direct) throw new Error("the pair command printed no link");

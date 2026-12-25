@@ -4,6 +4,7 @@
 // dependabot-app-lock.yml: a Dependabot PR that changes a runtime range gets a regenerated
 // packages/cli/npm-shrinkwrap.json pushed to its branch. `regen` runs the PR's code with no
 // secret; `push` holds RELEASE_PAT and runs no repository code.
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";

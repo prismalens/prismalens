@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** `pnpm ci:local <job> [--shard N]`: one Linux CI job under act, with the defaults that made it match CI. */
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { actArgs, actVersionProblem, findJob, forAct } from "./ci-local.mjs";

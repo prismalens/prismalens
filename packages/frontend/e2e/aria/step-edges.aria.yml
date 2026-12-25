@@ -3,7 +3,9 @@
 - log:
   - list:
     - listitem:
-      - button "Ran 2 commands, 1 not finished"
+      - list:
+        - listitem:
+          - button "Ran 2 commands, 1 not finished"
 - text: A step the turn's end cut off
 - list:
   - listitem:
@@ -11,17 +13,18 @@
 - text: A step whose output tried to instruct the agent
 - list:
   - listitem:
-    - button /Ran rg -n "index" services\/api [\d,.]+[hmsp]+/
+    - button "Ran rg -n \"index\" services/api"
     - note:
       - text: This output contained an instruction aimed at the agent. The agent ignored it.
       - button "See details"
 - text: "PrismaLens tool rows: done and failed"
 - log:
   - list:
-    - listitem: Checked the run Running, 3 steps
     - listitem:
-      - img "Failed"
-      - text: Checked the run No run with that id
+      - list:
+        - listitem:
+          - 'button "PrismaLens: 2 lookups"'
+          - 'button "1 failed: No run with that id. Show it"'
 - text: Named the thread, delegated a sub-agent
 - log:
   - list:

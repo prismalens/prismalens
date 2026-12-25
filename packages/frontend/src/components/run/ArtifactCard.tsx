@@ -45,7 +45,7 @@ function themeStyle(): string {
 }
 
 /** Null while the page cannot be drawn. */
-function drawable(html: string): StaticPage | null {
+export function drawable(html: string): StaticPage | null {
 	if (!html.trim() || !fitsArtifactHtml(html)) return null;
 	return staticPage(html);
 }
@@ -57,7 +57,7 @@ const ICON_BUTTON =
 	"flex size-7 shrink-0 items-center justify-center rounded-control text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1";
 
 /** `sandbox=""` around a cleaned page: no scripts, no same-origin, no links, nothing fetched. */
-function Frame({
+export function PageFrame({
 	title,
 	page,
 	className,
@@ -173,7 +173,7 @@ export function ArtifactCard({ artifact }: { artifact: Artifact }) {
 							)}
 							{chrome}
 						</div>
-						<Frame
+						<PageFrame
 							title={artifact.title}
 							page={page}
 							className="h-80"
@@ -197,7 +197,7 @@ export function ArtifactCard({ artifact }: { artifact: Artifact }) {
 										/>
 									</div>
 								</DialogHeader>
-								<Frame
+								<PageFrame
 									title={artifact.title}
 									page={page}
 									className="h-[min(70vh,calc(80dvh-11rem))]"

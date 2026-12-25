@@ -39,7 +39,7 @@ function readSelection(threadId: string): Selected | null {
 	return {
 		chip,
 		top: Math.max(8, rect.top - 40),
-		left: Math.min(window.innerWidth - 260, Math.max(8, rect.left)),
+		left: Math.max(8, rect.left),
 	};
 }
 
@@ -64,7 +64,9 @@ export function QuotePopover({
 	useEffect(() => {
 		const onMenu = (e: MouseEvent) => {
 			const now = readSelection(threadId);
-			const range = window.getSelection()?.getRangeAt(0);
+			const sel = window.getSelection();
+			// With nothing selected there is no range, and asking for one throws.
+			const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
 			if (!now || !range || !(e.target instanceof Node)) return;
 			if (!range.intersectsNode(e.target)) return;
 			e.preventDefault();
@@ -134,8 +136,13 @@ export function QuotePopover({
 		<div
 			role="toolbar"
 			aria-label="Selection"
-			style={{ top: sel.top, left: sel.left }}
-			className="fixed z-50 flex items-center gap-0.5 rounded-control bg-surface-3 p-0.5 shadow-float"
+			// Percentages in a translate are the bar's own width: it moves left by what would overflow.
+			style={{
+				top: sel.top,
+				left: sel.left,
+				transform: `translateX(min(0px, calc(100vw - 100% - 8px - ${sel.left}px)))`,
+			}}
+			className="fixed z-50 flex w-max max-w-[calc(100vw-16px)] flex-wrap items-center gap-0.5 rounded-control bg-surface-3 p-0.5 shadow-float"
 			data-testid="quote-popover"
 			onMouseDown={(e) => e.preventDefault()}
 		>

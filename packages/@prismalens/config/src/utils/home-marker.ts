@@ -10,6 +10,7 @@
 import { randomUUID } from "node:crypto";
 import {
 	chmodSync,
+	existsSync,
 	linkSync,
 	mkdirSync,
 	readdirSync,
@@ -19,6 +20,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import path, { join, parse, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { renameSync, rmSync } from "../held-files.js";
 import { HomeRefusedError } from "./home-errors.js";
 import { LEGACY_LOCK_FILE, readLockFileState } from "./workspace-lock.js";
@@ -51,6 +53,58 @@ let creator = "unknown";
 /** The version a new marker records as `createdBy`; each entry point sets its own. */
 export function setHomeCreator(version: string): void {
 	creator = version;
+}
+
+let checkoutMemo: string | null | undefined;
+/** The PrismaLens repository this module runs from, or null when it runs from a packed build. */
+export function sourceCheckout(from?: string): string | null {
+	if (from === undefined && checkoutMemo !== undefined) return checkoutMemo;
+	let dir = from ?? path.dirname(fileURLToPath(import.meta.url));
+	let found: string | null = null;
+	for (;;) {
+		if (
+			existsSync(path.join(dir, "pnpm-workspace.yaml")) &&
+			existsSync(
+				path.join(dir, "packages", "@prismalens", "config", "package.json"),
+			)
+		) {
+			found = dir;
+			break;
+		}
+		const up = path.dirname(dir);
+		if (up === dir) break;
+		dir = up;
+	}
+	if (from === undefined) checkoutMemo = found;
+	return found;
+}
+
+/** Whether an app built into this checkout runs, not its source: only a packaged one loads this from node_modules. */
+export function packagedIn(
+	checkout: string,
+	from = path.dirname(fileURLToPath(import.meta.url)),
+): boolean {
+	return path.relative(checkout, from).split(path.sep).includes("node_modules");
+}
+
+const SOURCE_MARK = "+source";
+/**
+ * What the API and db:init recorded from source before the mark. The source CLI recorded its release
+ * version, as an installed one does, so its older homes need PRISMALENS_OPEN_INSTALLED_HOME.
+ */
+const UNMARKED_SOURCE: readonly string[] = ["0.0.1", "unknown"];
+
+/** Whether code running from a source checkout made this home, not an installed app. */
+export function madeFromSource({
+	createdBy,
+}: Pick<HomeMarker, "createdBy">): boolean {
+	return createdBy.endsWith(SOURCE_MARK) || UNMARKED_SOURCE.includes(createdBy);
+}
+
+export const OPEN_INSTALLED_VAR = "PRISMALENS_OPEN_INSTALLED_HOME";
+
+export function installedHomeMessage(home: string, createdBy: string): string {
+	return `${home} was made by an installed PrismaLens (${createdBy}), and this runs from a source checkout, whose migrations and dev data don't belong in it. Nothing was changed. Unset PRISMALENS_HOME to use this checkout's own home, or set it to another folder. To open this one anyway, set ${OPEN_INSTALLED_VAR} to ${home}`;
 }
 
 export function legacyHomeMessage(home: string): string {
@@ -202,7 +256,9 @@ function alive(pid: number): boolean {
  * doesn't open throws {@link HomeRefusedError} before anything is written. Two racing creators
  * agree on one id and port: the marker is linked into place, and link never replaces.
  */
-export function openHome(home: string): HomeMarker {
+export function openHome(home: string, runsFrom?: string): HomeMarker {
+	const checkout = sourceCheckout(runsFrom);
+	const fromSource = checkout !== null && !packagedIn(checkout, runsFrom);
 	for (let attempt = 0; attempt < 3; attempt++) {
 		const state = inspectHome(home);
 		if (state.kind === "open") return state.marker;
@@ -219,7 +275,7 @@ export function openHome(home: string): HomeMarker {
 			format: HOME_FORMAT,
 			instanceId: randomUUID(),
 			port: DEFAULT_PORT,
-			createdBy: creator,
+			createdBy: fromSource ? `${creator}${SOURCE_MARK}` : creator,
 			createdAt: new Date().toISOString(),
 		};
 		const path = join(home, HOME_FILE);

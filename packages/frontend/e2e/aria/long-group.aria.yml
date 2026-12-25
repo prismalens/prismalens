@@ -2,29 +2,38 @@
 - log:
   - list:
     - listitem:
-      - button /Ran \d+ commands/ [expanded]
-    - listitem:
-      - button /Ran git log -n 1 [\d,.]+[hmsp]+/
-    - listitem:
-      - button /Ran git log -n 2 [\d,.]+[hmsp]+/
-    - listitem:
-      - button /Ran git log -n 3 [\d,.]+[hmsp]+/
-    - listitem:
-      - button "2 more"
-    - listitem:
-      - button /Ran git log -n 6 [\d,.]+[hmsp]+/
-      - note: This output contained an instruction aimed at the agent. The agent ignored it.
-    - listitem:
-      - button "3 more"
-    - listitem:
-      - button /Ran git log -n \d+ [\d,.]+[hmsp]+/
-    - listitem:
-      - button /Ran git log -n \d+ [\d,.]+[hmsp]+/
-    - listitem:
-      - button /Ran git log -n \d+ [\d,.]+[hmsp]+/ [expanded]
-      - text: $
-      - code: /git log -n \d+/
-      - button "Copy command"
-      - text: "/services\\/api\\/list\\.ts:\\d+: dropIndex\\('orders_created_at'\\)/"
-      - button "Wrap lines"
-      - button "Copy output"
+      - list:
+        - listitem:
+          - button /Step 1 · Step 2 · Step 3 · Step 4 \d+ steps/ [expanded]
+        - listitem:
+          - button "Step 1"
+        - listitem:
+          - button "Step 2"
+        - listitem:
+          - button "Step 3"
+        - listitem:
+          - button "Step 4"
+        - listitem:
+          - button "Step 5"
+        - listitem:
+          - button "Step 6"
+          - note: This output contained an instruction aimed at the agent. The agent ignored it.
+        - listitem:
+          - button "Step 7"
+        - listitem:
+          - button "Step 8"
+        - listitem:
+          - button "Step 9"
+        - listitem:
+          - button /Step \d+/
+        - listitem:
+          - button /Step \d+/
+        - listitem:
+          - button /Step \d+/ [expanded]
+          - text: Call
+          - button "Copy command"
+          - region "Call":
+            - code: /git log -n \d+/
+          - text: Output
+          - button "Copy output"
+          - region "Output": "/services\\/api\\/list\\.ts:\\d+: dropIndex\\('orders_created_at'\\)/"
