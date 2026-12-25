@@ -22,6 +22,18 @@
 	],
 	"followUpWhen": [
 		{
+			"match": "You were answering: \"SPOKE-RESTART",
+			"steps": []
+		},
+		{
+			"match": "You were answering: \"SPOKE-DIES",
+			"steps": [
+				{
+					"exit": 1
+				}
+			]
+		},
+		{
 			"match": "PrismaLens stopped at",
 			"steps": [
 				{
@@ -199,6 +211,52 @@
 				},
 				{
 					"say": "Took it."
+				}
+			]
+		},
+		{
+			"match": "SPOKE-DIES",
+			"steps": [
+				{
+					"say": "ok"
+				},
+				{
+					"waitForRelease": true
+				},
+				{
+					"exit": 1
+				}
+			]
+		},
+		{
+			"match": "REFUSED-THEN-SPOKE",
+			"steps": [
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					},
+					"onlyOnce": true
+				},
+				{
+					"say": "ok"
+				},
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					}
+				}
+			]
+		},
+		{
+			"match": "SPOKE-RESTART",
+			"steps": [
+				{
+					"say": "ok"
+				},
+				{
+					"waitForRelease": true
 				}
 			]
 		}

@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ThreadFeed } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun, setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
@@ -151,6 +152,42 @@ describe("a run that fails before the agent takes its waiting message", () => {
 		expect(sent(t.a, t.b)).toEqual([[t.a], [t.b]]);
 		expect(lines("prompts.jsonl").filter((l) => l.includes("Try that again."))).toEqual([]);
 		expect((await lineOf(t.id)).messages).toEqual([]);
+	});
+
+	it("says on a failed thread that Retry sends the message that waits first, and it does", async () => {
+		const key = word();
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `Look at the pool fake-session:queue-outcomes ${key}`, harness: "opencode" },
+		});
+		await gets([key], [[key]]);
+		const [a, b] = [word(), word()];
+		await post(id, { text: `WORD-FAIL ${a}` });
+		await post(id, { text: `second ${b}` });
+		release(key);
+		await becomes(id, "failed");
+		await quiet();
+		setFakeOpenError(REFUSED, pl.fakeState);
+		// Continue starts a run for the one that waits, and the agent refuses to open it.
+		await pl.api(`/threads/${id}/scheduled/resume`, { method: "POST", body: {} });
+		await refusedAgain(id);
+		await quiet();
+		expect([(await row(id)).status, sent(b)]).toEqual(["failed", []]);
+
+		const line = await pl.api<{ retrySends?: string }>(`${threadPath(id)}/line`);
+		const feed = await pl.api<ThreadFeed>("/threads/feed?limit=100");
+		const rows: { retrySends?: string }[] = [];
+		JSON.stringify(feed, (_k, v) => {
+			if (v && typeof v === "object" && v.id === id && "status" in v) rows.push(v);
+			return v;
+		});
+		expect([line.retrySends, ...rows.map((r) => r.retrySends)]).toEqual(["waiting", "waiting"]);
+		setFakeOpenError(null, pl.fakeState);
+
+		await retry(id);
+
+		await gets([a, b], [[a], [b]]);
+		expect(lines("prompts.jsonl").filter((l) => l.includes("Try that again."))).toEqual([]);
 	});
 
 	it("opens the run with the model and level picked with the Retry", async () => {

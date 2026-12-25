@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPairingLink, prismaPairingStore } from "@prismalens/auth";
+import type { ThreadFeed } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun, setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
@@ -540,5 +541,176 @@ describe("another thread's Send now before any sign", () => {
 		const [cut] = await rows(m.id);
 		expect([cut.messageId, cut.why.code]).toEqual([m.messageId, "stopped"]);
 		expect(cut.why.text).toBe("May not have been read: Fix the login page stopped it");
+	});
+});
+
+/** What the thread's line and its row in the list each say Retry sends. */
+async function says(id: string) {
+	const line = await pl.api<{ retrySends?: string }>(`${threadPath(id)}/line`);
+	const feed = await pl.api<ThreadFeed>("/threads/feed?limit=100");
+	const found: { retrySends?: string }[] = [];
+	JSON.stringify(feed, (_k, v) => {
+		if (v && typeof v === "object" && v.id === id && "status" in v) found.push(v);
+		return v;
+	});
+	expect(found).toHaveLength(1);
+	return [line.retrySends, found[0].retrySends];
+}
+const UNREAD = ["unread", "unread"];
+const NOTHING = [undefined, undefined];
+/** Presses Retry and answers which of these words the next prompt carries. */
+async function retried(id: string, ...keys: string[]) {
+	const before = prompts().length;
+	const again = word();
+	await post(id, { text: `Try that again. ${again}`, retry: true });
+	const next = await eventually(
+		async () => prompts()[before],
+		(p) => p !== undefined,
+		"the agent to get what Retry sends",
+		20_000,
+	);
+	return [again, ...keys].map((k) => next.includes(k));
+}
+/** Retry sent "Try that again.", not the message. */
+const TRY_AGAIN = [true, false];
+/** Retry sent the message, not "Try that again.". */
+const THE_MESSAGE = [false, true];
+
+/** A message whose turn has failed; a process that exits is restarted three times first. */
+async function failedOn(how: "waiting" | "starting", text: string) {
+	const m = await handed(how, text);
+	if (text === "QUIET-EXIT" || text === "SPOKE-DIES") {
+		release(m.key);
+		await arrives(m.key, 4);
+	}
+	// A tool's turn ends completed; every other way here fails.
+	if (text === "TOOL-END") await over(m.id);
+	else await becomes(m.id, "failed");
+	await quiet();
+	return m;
+}
+
+describe("Retry says what it sends", () => {
+	it.each([
+		["waiting", "QUIET-END"],
+		["starting", "QUIET-END"],
+		["starting", "QUIET-EXIT"],
+		["starting", "REFUSED-QUIET"],
+	] as const)("says it sends a %s message with no sign (%s) again, and does", async (how, text) => {
+		const m = await failedOn(how, text);
+
+		expect(await says(m.id)).toEqual(UNREAD);
+		expect(await retried(m.id, m.key)).toEqual(THE_MESSAGE);
+	});
+
+	it.each([
+		["waiting", "WORD-FAIL"],
+		["starting", "WORD-FAIL"],
+		["starting", "THOUGHT-FAIL"],
+		["starting", "TOOL-FAIL"],
+		["starting", "THOUGHT-END"],
+		["starting", "TOOL-END"],
+		["starting", "SPOKE-DIES"],
+	] as const)("never sends a %s message again after a sign (%s)", async (how, text) => {
+		const m = await failedOn(how, text);
+
+		expect(await says(m.id)).toEqual(NOTHING);
+		expect(await retried(m.id, m.key)).toEqual(TRY_AGAIN);
+	});
+
+	it("never sends a message again that was answered before PrismaLens restarted, when the resumed turn says nothing", async () => {
+		const m = await handed("waiting", "SPOKE-RESTART");
+		await quiet();
+		await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+		await pl.stop();
+		await pl.boot();
+		await pullIn(m.id);
+		await arrives(m.key, 2);
+		await becomes(m.id, "failed");
+		await quiet();
+
+		expect(await unsure(m.id)).toBeUndefined();
+		expect(await says(m.id)).toEqual(NOTHING);
+		expect(await retried(m.id, m.key)).toEqual(TRY_AGAIN);
+	});
+
+	/** Two messages typed during the first turn: the first goes and fails, the second stays in line. */
+	async function withOneBehind(text: string) {
+		const t = await start();
+		const [key, behind] = [word(), word()];
+		await post(t.id, { text: `${text} ${key}` });
+		await post(t.id, { text: `later ${behind}` });
+		release(t.key);
+		await arrives(key);
+		await becomes(t.id, "failed");
+		await quiet();
+		expect(carrying(behind)).toEqual([]);
+		return { id: t.id, key, behind };
+	}
+
+	it("sends the unread message, not the one waiting behind it", async () => {
+		const m = await withOneBehind("QUIET-END");
+
+		expect(await says(m.id)).toEqual(UNREAD);
+		expect(await retried(m.id, m.key, m.behind)).toEqual([false, true, false]);
+	});
+
+	it("sends Try that again, not the one waiting behind, after an answered message", async () => {
+		const m = await withOneBehind("WORD-FAIL");
+
+		expect(await says(m.id)).toEqual(NOTHING);
+		expect(await retried(m.id, m.key, m.behind)).toEqual([true, false, false]);
+	});
+
+	it("says Try that again once the row is dismissed", async () => {
+		const m = await failedOn("starting", "QUIET-END");
+		await press(m.id, m.messageId, "dismiss");
+
+		expect(await says(m.id)).toEqual(NOTHING);
+		expect(await retried(m.id, m.key)).toEqual(TRY_AGAIN);
+	});
+
+	it("says Try that again once the message was sent again and answered before failing", async () => {
+		const m = await failedOn("starting", "REFUSED-THEN-SPOKE");
+		expect(await says(m.id)).toEqual(UNREAD);
+
+		await press(m.id, m.messageId, "again");
+		await arrives(m.key, 2);
+		await becomes(m.id, "failed");
+		await quiet();
+
+		expect(await says(m.id)).toEqual(NOTHING);
+		expect(await retried(m.id, m.key)).toEqual(TRY_AGAIN);
+	});
+
+	it("says nothing on a thread that was stopped, though its message is unread", async () => {
+		const m = await handed("starting", "QUIET-HOLD");
+		await stop(m.id);
+		await becomes(m.id, "cancelled");
+		await rows(m.id);
+
+		expect(await says(m.id)).toEqual(NOTHING);
+	});
+
+	it("stores nothing when read during a limit's cut: the resume still sends once, with no row", async () => {
+		const t = await start("queue-limit");
+		const key = word();
+		await post(t.id, { text: `From the queue ${key}` });
+		await arrives(key);
+		await pl.stopRecorded(t.id, 30_000);
+		const stored = async () =>
+			(await pl.prisma()).queueItem.findMany({ where: { investigationId: t.id }, include: { attempts: true } });
+		const before = await stored();
+
+		await says(t.id);
+		await says(t.id);
+
+		expect(await stored()).toEqual(before);
+		await fire(t.id);
+		await arrives(key, 2);
+		await becomes(t.id, "completed");
+		await quiet();
+		expect(carrying(key)).toHaveLength(2);
+		expect(await unsure(t.id)).toBeUndefined();
 	});
 });
