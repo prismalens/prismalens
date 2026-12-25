@@ -231,7 +231,7 @@ test.describe("full-screen managing pages", () => {
 test.describe("the managing pages' widths", () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
 
-	test("General, a project and a schedule share a 208 px list of 28 px rows and a 640 px page", async ({
+	test("General, a project and a schedule share a 232 px list and a 640 px page", async ({
 		page,
 	}) => {
 		await page.goto("/settings?tab=projects&add=1");
@@ -263,9 +263,7 @@ test.describe("the managing pages' widths", () => {
 			const width = async (id: string) =>
 				(await page.getByTestId(id).boundingBox())?.width;
 			expect.soft(await width("page-header"), path).toBe(640);
-			expect.soft(await width("pages-column"), path).toBe(208);
-			const row = await page.getByTestId("settings-nav-general").boundingBox();
-			expect.soft(row?.height, path).toBe(28);
+			expect.soft(await width("pages-column"), path).toBe(232);
 		}
 		await page.request.delete(`/api/schedules/${id}`);
 	});

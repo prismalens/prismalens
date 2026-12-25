@@ -17,7 +17,7 @@
 	--header-h: 44px;
 	--reading-w: 52rem;
 	/* Settings, a project and a schedule: the list of pages, and the page's own text. */
-	--pages-w: 13rem;
+	--pages-w: 14.5rem;
 	--page-w: 40rem;
 	/* The thread's column (#1101, w2-research transcript-column): blocks take the lane,
 	   prose stops at a readable measure, your message at a share of the lane. */
