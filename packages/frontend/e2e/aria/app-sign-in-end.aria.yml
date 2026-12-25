@@ -1,0 +1,7 @@
+- 'heading "The page an app opens: connected, then ended" [level=2]'
+- text: PrismaLens
+- heading "Codex is connected" [level=1]
+- paragraph: You can close this tab.
+- text: PrismaLens
+- heading "This request ended" [level=1]
+- paragraph: Start again from the app.
