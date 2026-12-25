@@ -165,6 +165,7 @@ describe("KindTab (#1024)", () => {
 
 		const el = container.querySelector('[data-testid="kind-tab-project"]');
 		expect(el).not.toBeNull();
+		expect(el?.querySelector("p")?.textContent).toBe("Project settings");
 		expect(container.textContent).toContain("pnpm build");
 	});
 

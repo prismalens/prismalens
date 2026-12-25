@@ -37,7 +37,7 @@ describe("useDeleteConnection", () => {
 			await result.current.remove.mutateAsync({ id: "a" });
 		});
 		await waitForUi(() => expect(reads).toBe(2));
-		expect(stored()).toEqual([["b"]]);
+		await waitForUi(() => expect(stored()).toEqual([["b"]]));
 	});
 
 	it("stops calling a host ambiguous once the delete leaves it one token", async () => {
@@ -57,15 +57,19 @@ describe("useDeleteConnection", () => {
 				},
 			},
 		);
-		const ambiguous = () => result.current.hosts.data?.[0]?.ambiguous;
-		await waitForUi(() => expect(ambiguous()).toBe(true));
+		const host = () => {
+			const h = result.current.hosts.data?.[0];
+			return [h?.stored.map((t) => t.connectionId), h?.ambiguous];
+		};
+		await waitForUi(() => expect(host()).toEqual([["a", "b", "c"], true]));
 		await act(async () => {
 			await result.current.remove.mutateAsync({ id: "a" });
 		});
-		expect(ambiguous()).toBe(true);
+		// The query tells the hook on a later timer, which `act` does not wait for.
+		await waitForUi(() => expect(host()).toEqual([["b", "c"], true]));
 		await act(async () => {
 			await result.current.remove.mutateAsync({ id: "b" });
 		});
-		expect(ambiguous()).toBe(false);
+		await waitForUi(() => expect(host()).toEqual([["c"], false]));
 	});
 });

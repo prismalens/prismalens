@@ -154,7 +154,7 @@ Then(
 			for (const tab of SECTIONS) {
 				await visit(page, `/settings?tab=${tab}`);
 				const frame = page.getByTestId("settings-frame");
-				await expect(frame.locator("h2").first()).toBeVisible();
+				await expect(frame.locator("h1")).toBeVisible();
 				await page.waitForTimeout(400);
 				// One system: headings and rows, no framed box drawn inside a section.
 				const boxed = await frame.evaluate((root) => {

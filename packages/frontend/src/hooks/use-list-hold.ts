@@ -73,7 +73,6 @@ export function useListHold(
 ): Held & {
 	update: () => void;
 	expectMore: () => void;
-	bring: (id: string) => void;
 	still: number | null;
 } {
 	// The list can mount after a loading render, so the listeners follow the element.
@@ -207,7 +206,16 @@ export function useListHold(
 	useEffect(() => {
 		if (pending && !timer.current) settle();
 	}, [pending, settle]);
-	useEffect(() => () => clearTimeout(timer.current), []);
+	// Hidden (Settings takes the window), no pointer event says the reader left: forget them, so
+	// a move still held is applied once the list shows again.
+	useEffect(
+		() => () => {
+			clearTimeout(timer.current);
+			timer.current = undefined;
+			inside.current = false;
+		},
+		[],
+	);
 	// The moved rows slide from where they were; reduced motion shows the end at once.
 	useLayoutEffect(() => {
 		const from = slideFrom.current;
@@ -233,17 +241,10 @@ export function useListHold(
 		moreUntil.current = Date.now() + OWN_MS;
 		asked.current = true;
 	}, []);
-	/** The reader goes to a row the held list keeps out: that one joins it now. */
-	const bring = useCallback((id: string) => {
-		if (!held.current || sectionOf(held.current, id)) return;
-		userMovedThreads([id]);
-		redraw();
-	}, []);
 	return {
 		...result,
 		update: release,
 		expectMore,
-		bring,
 		still: base ? turn : null,
 	};
 }

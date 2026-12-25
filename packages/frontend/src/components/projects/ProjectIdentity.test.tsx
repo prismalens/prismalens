@@ -3,7 +3,8 @@
 // Copyright 2026 Sumit Patel
 
 import { act } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { terminalStore } from "@/lib/terminal/store";
 import { type ApiRequest, renderWithApp } from "@/test/render";
 import { ProjectIdentity } from "./ProjectIdentity";
 
@@ -40,6 +41,7 @@ async function identity({
 	gone = false,
 	refusal = null as string | null,
 	hold = null as Promise<void> | null,
+	available = true as boolean | (() => unknown),
 } = {}) {
 	const renamed: unknown[] = [];
 	const opened: string[] = [];
@@ -61,6 +63,12 @@ async function identity({
 					if (refusal) throw new Error(refusal);
 					return { name: (body as { name: string }).name };
 				},
+				"terminal.availability":
+					typeof available === "function"
+						? available
+						: available
+							? { available: true }
+							: { available: false, reason: "not-host" },
 				"projectSettings.openFolder": ({ params }: ApiRequest) => {
 					opened.push(params.id);
 					return { opened: true };
@@ -163,5 +171,74 @@ describe("Open folder", () => {
 		const p = await identity(over);
 		expect(p.input.value).toBe("shop");
 		expect(p.byId("project-open-folder")).toBeNull();
+	});
+});
+
+describe("Open terminal", () => {
+	let release = () => {};
+	beforeEach(() => {
+		release = terminalStore.registerHost();
+	});
+	// The page is still drawn here, and it reads the store.
+	afterEach(() =>
+		act(async () => {
+			release();
+			for (const tab of terminalStore.get().tabs)
+				terminalStore.closeTab(tab.id);
+		}),
+	);
+
+	it("is offered for a folder on this machine when the panel is there", async () => {
+		const p = await identity();
+		expect(p.byId("project-open-terminal")?.textContent).toBe("Open terminal");
+	});
+
+	it("is not offered when no terminal panel is hosted", async () => {
+		release();
+		const p = await identity();
+		expect(p.input.value).toBe("shop");
+		expect(p.byId("project-open-terminal")).toBeNull();
+	});
+
+	it("says when it couldn't check for a terminal, and Retry brings Open terminal", async () => {
+		let down = true;
+		const p = await identity({
+			available: () => {
+				if (down) throw new Error("dropped");
+				return { available: true };
+			},
+		});
+		const problem = p.container.querySelector('[data-testid="state-problem"]');
+		expect(problem?.textContent).toBe("Couldn't check for a terminal.Retry");
+		expect(p.byId("project-open-terminal")).toBeNull();
+		down = false;
+		await act(async () => problem?.querySelector("button")?.click());
+		await until(() =>
+			expect(p.byId("project-open-terminal")?.textContent).toBe(
+				"Open terminal",
+			),
+		);
+	});
+
+	it.each([
+		["a terminal this device may not open", { available: false }],
+		["a project with no folder", { sourceKind: "url" as const }],
+		["a folder that is gone", { gone: true }],
+	])("is not offered for %s", async (_, over) => {
+		const p = await identity(over);
+		expect(p.input.value).toBe("shop");
+		expect(p.byId("project-open-terminal")).toBeNull();
+	});
+
+	it("asks the terminal for this project when pressed", async () => {
+		const asked = vi.fn();
+		const off = terminalStore.onOpenRequest(asked);
+		const p = await identity();
+		await p.click("project-open-terminal");
+		off();
+		expect(terminalStore.get().tabs.map((t) => t.place)).toEqual([
+			{ project: ID },
+		]);
+		expect(asked).toHaveBeenCalledTimes(1);
 	});
 });

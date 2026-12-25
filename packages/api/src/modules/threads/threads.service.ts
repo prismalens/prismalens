@@ -75,7 +75,7 @@ import { ReferencesService } from "../references/references.service.js";
 import { ProjectSettingsService } from "../repositories/project-settings.service.js";
 import { shownFullName } from "../repositories/serialize-repository.js";
 import { threadLink } from "../thread-tree/tree-text.js";
-import { nextTryOf } from "../wakes/session.js";
+import { limitResetOf, nextTryOf } from "../wakes/session.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import { isSettled } from "./settled.js";
 import { SIDE_QUESTION } from "./side-question.js";
@@ -802,35 +802,54 @@ export class ThreadsService {
 			search && hasWildcard(search)
 				? await this.literalThreadIds(search, q)
 				: null;
+		const where: Prisma.InvestigationWhereInput = literal
+			? {
+					id: { in: literal },
+					archivedAt: q.archived ? { not: null } : null,
+					AND: [LISTED],
+				}
+			: {
+					AND: [LISTED],
+					archivedAt: q.archived ? { not: null } : null,
+					...(q.id ? { id: q.id } : {}),
+					...(q.groupId ? { groupId: groupOf(q.groupId) } : {}),
+					...(q.repositoryId ? { repositoryId: q.repositoryId } : {}),
+					...(q.withPr ? { pullRequests: { some: {} } } : {}),
+					...(search
+						? {
+								OR: [
+									{ title: { contains: search } },
+									{
+										repository: { is: { fullName: { contains: search } } },
+									},
+									...prSearch(search),
+								],
+							}
+						: {}),
+				};
 		const rows = await this.prisma.investigation.findMany({
-			where: literal
-				? {
-						id: { in: literal },
-						archivedAt: q.archived ? { not: null } : null,
-						AND: [LISTED],
-					}
-				: {
-						AND: [LISTED],
-						archivedAt: q.archived ? { not: null } : null,
-						...(q.groupId ? { groupId: groupOf(q.groupId) } : {}),
-						...(q.repositoryId ? { repositoryId: q.repositoryId } : {}),
-						...(q.withPr ? { pullRequests: { some: {} } } : {}),
-						...(search
-							? {
-									OR: [
-										{ title: { contains: search } },
-										{
-											repository: { is: { fullName: { contains: search } } },
-										},
-										...prSearch(search),
-									],
-								}
-							: {}),
-					},
+			where,
 			include: FEED_INCLUDE,
 			orderBy: { updatedAt: "desc" },
 			...(q.groupId ? {} : { take: FEED_CAP }),
 		});
+		// The plain list shows every pinned thread, whatever its age.
+		const plain = !(
+			search ||
+			q.section ||
+			q.since ||
+			q.archived ||
+			q.withPr ||
+			q.groupId
+		);
+		if (plain && rows.length === FEED_CAP) {
+			const have = new Set(rows.map((r) => r.id));
+			const pinned = await this.prisma.investigation.findMany({
+				where: { ...where, pinnedAt: { not: null } },
+				include: FEED_INCLUDE,
+			});
+			rows.push(...pinned.filter((r) => !have.has(r.id)));
+		}
 		const sectioned = (
 			await sectionThreads(this.prisma, this.status, rows, now, settleAfterDays)
 		).filter((r) => !q.since || r.lastActivityAt >= q.since);
@@ -860,7 +879,16 @@ export class ThreadsService {
 		const listed = q.section
 			? units.filter((u) => u.section === q.section)
 			: units;
-		const page = listed.slice(q.cursor, q.cursor + q.limit);
+		const first = (u: (typeof listed)[number]) =>
+			plain &&
+			u.section !== "settled" &&
+			u.threads.some((t) => !!t.row.pinnedAt);
+		// Pinned threads keep their place in the pages too, so a pin made between two reads moves no cursor.
+		const page = listed.filter(
+			(u, i) =>
+				(i >= q.cursor && i < q.cursor + q.limit) ||
+				(q.cursor === 0 && first(u)),
+		);
 		const pageIds = page.flatMap((u) => u.threads.map((t) => t.id));
 		const texts = await this.latestTexts(pageIds);
 		const asks = await this.waitingAsks(
@@ -1029,16 +1057,20 @@ export class ThreadsService {
 			if (r.state !== "pending" && !(r.state === "skipped" && stopped))
 				continue;
 			const mode = FailureModeSchema.safeParse(payload.mode);
+			const resetsAt = limitResetOf(
+				payload as Record<string, unknown>,
+				r.investigation.limitResetsAt,
+			);
 			const nextTry = nextTryOf(
 				{
 					state: r.state as "pending",
 					attempts: r.attempts,
 					payload: payload as Record<string, unknown>,
 				},
-				r.investigation.limitResetsAt,
+				resetsAt,
 			);
 			out.set(r.investigationId, {
-				resetsAt: r.investigation.limitResetsAt?.toISOString() ?? null,
+				resetsAt: resetsAt?.toISOString() ?? null,
 				...(nextTry ? { nextTry } : {}),
 				...(mode.success ? { mode: mode.data } : {}),
 				...(r.state === "pending" && r.investigation.autoResume !== false
@@ -1092,10 +1124,11 @@ export class ThreadsService {
 		const inGroup = q.groupId
 			? Prisma.sql`AND i.groupId IS ${groupOf(q.groupId)}`
 			: Prisma.empty;
+		const one = q.id ? Prisma.sql`AND i.id = ${q.id}` : Prisma.empty;
 		const rows = await this.prisma.$queryRaw<{ id: string }[]>`
 			SELECT i.id FROM threads i
 			LEFT JOIN repositories r ON r.id = i.repositoryId
-			WHERE (${repositoryId} IS NULL OR i.repositoryId = ${repositoryId}) ${inGroup}
+			WHERE (${repositoryId} IS NULL OR i.repositoryId = ${repositoryId}) ${inGroup} ${one}
 				AND (i.title LIKE ${like} ESCAPE '\\'
 					OR r.fullName LIKE ${like} ESCAPE '\\')
 			ORDER BY i.updatedAt DESC

@@ -3,7 +3,14 @@
 // Copyright 2026 Sumit Patel
 
 import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
-import { act, createElement, Suspense, startTransition, useRef } from "react";
+import {
+	Activity,
+	act,
+	createElement,
+	Suspense,
+	startTransition,
+	useRef,
+} from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ThreadListModel, threadList } from "@/lib/thread-list";
@@ -104,7 +111,6 @@ let seen: {
 	pending: number;
 	update: () => void;
 	expectMore: () => void;
-	bring: (id: string) => void;
 };
 
 function Probe({
@@ -122,7 +128,6 @@ function Probe({
 		pending: held.pending,
 		update: held.update,
 		expectMore: held.expectMore,
-		bring: held.bring,
 	};
 	if (loading) return createElement("p", null, "Loading");
 	return createElement(
@@ -171,21 +176,6 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 		expect(seen.active).toEqual(["a", "b"]);
 		await act(async () => vi.advanceTimersByTime(1));
 		expect(seen).toMatchObject({ active: ["b", "a"], pending: 0 });
-	});
-
-	it("brings in the one row Next goes to, and holds the rest", async () => {
-		const arrived = threadList([
-			unit("a", "working", "2026-11-12T11:00:00.000Z"),
-			unit("b", "working", "2026-11-12T11:30:00.000Z"),
-			unit("new", "question", "2026-11-12T11:45:00.000Z"),
-			unit("other", "question", "2026-11-12T11:40:00.000Z"),
-		]);
-		await draw(first);
-		await pointer("pointerenter");
-		await draw(arrived);
-		expect(seen.active).toEqual(["a", "b"]);
-		await act(async () => seen.bring("new"));
-		expect(seen.active).toEqual(["new", "a", "b"]);
 	});
 
 	it("holds while focus is inside the list, after the pointer has gone", async () => {
@@ -256,6 +246,28 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 			active: ["b", "a", "c", "d"],
 			pending: 0,
 		});
+	});
+
+	it("applies the held moves 600 ms after the list is shown again, when it was hidden under the pointer", async () => {
+		const tree = (mode: "visible" | "hidden", model: ThreadListModel) =>
+			act(async () =>
+				root.render(
+					<Activity mode={mode}>
+						<Probe model={model} />
+					</Activity>,
+				),
+			);
+		await tree("visible", first);
+		await pointer("pointerenter");
+		await tree("visible", next);
+		expect(seen).toMatchObject({ active: ["a", "b"], pending: 2 });
+		await tree("hidden", next);
+		await act(async () => vi.advanceTimersByTime(RELEASE_MS * 3));
+		await tree("visible", next);
+		await act(async () => vi.advanceTimersByTime(RELEASE_MS - 1));
+		expect(seen).toMatchObject({ active: ["a", "b"], pending: 2 });
+		await act(async () => vi.advanceTimersByTime(1));
+		expect(seen).toMatchObject({ active: ["b", "a"], pending: 0 });
 	});
 
 	it("holds from what was on screen, not from a render React set aside", async () => {

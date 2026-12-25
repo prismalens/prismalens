@@ -158,7 +158,11 @@ test.describe("#1020 — a project thread", () => {
 		await expect(page.getByTestId("project-page")).toBeVisible();
 		state.repositoryId = page.url().split("/projects/")[1] ?? null;
 
-		// Start a thread from the project's composer.
+		// Start a thread from the project's New thread.
+		await page.getByTestId("project-go-new").click();
+		await expect(page).toHaveURL(
+			new RegExp(`/new\\?project=${state.repositoryId}$`),
+		);
 		await page.getByTestId("composer-input").fill("Rename retryOnce to retry");
 		await page.getByTestId("composer-input").press("Enter");
 		await expect(page).toHaveURL(new RegExp(`/threads/${THREAD_ID}`));
@@ -328,6 +332,8 @@ test.describe("#1020 — a project thread", () => {
 		await page.getByTestId("add-project-submit").click();
 		await expect(page.getByTestId("project-page")).toBeVisible();
 		state.repositoryId = page.url().split("/projects/")[1] ?? null;
+		await page.getByTestId("project-go-new").click();
+		await expect(page.getByTestId("composer-input")).toBeVisible();
 		await page.keyboard.press("Control+Backquote");
 		await expect
 			.poll(() => shells)

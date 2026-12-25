@@ -20,6 +20,7 @@ import {
 	SquarePen,
 } from "lucide-react";
 import {
+	Activity,
 	type ComponentProps,
 	useCallback,
 	useEffect,
@@ -52,10 +53,12 @@ import { useBreathePhase } from "@/hooks/use-breathe-phase";
 import { useFocusKeeper } from "@/hooks/use-focus-keeper";
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
-import { SIDEBAR_FULL } from "@/hooks/use-media-query";
+import { PHONE, SIDEBAR_FULL } from "@/hooks/use-media-query";
 import { useOperator } from "@/hooks/use-operator";
 import { useAppCommand } from "@/lib/app-commands";
 import { Yielding } from "@/lib/lazy";
+import { useListAsked } from "@/lib/list-project";
+import { managing } from "@/lib/managing";
 import { GO_SHORTCUTS, goCaps } from "@/lib/places";
 import { SIDEBAR_NOTICES_ID } from "@/lib/restart-notice";
 import { capped, needsWords } from "@/lib/thread-list";
@@ -122,23 +125,36 @@ function Shell({ pathname }: { pathname: string }) {
 			?.focus({ preventScroll: true });
 	}, [hidden]);
 	useBreathePhase();
+	const away = managing(pathname);
 	useFocusKeeper();
-	useFoldKey(toggleSidebar, true);
+	useFoldKey(toggleSidebar, !away);
+	// At full width the list is in sight; a hidden bar comes back first, and a rail then opens its sheet.
+	useListAsked(
+		() => {
+			if (hidden) toggle();
+			return hidden;
+		},
+		() => !away && !onPhone() && (hidden || sidebarFull()),
+	);
 	return (
 		<SearchHost enabled={signedIn}>
-			{hidden ? (
+			{hidden && !away && (
 				<ShowSidebar onShow={toggleSidebar} signedIn={signedIn} />
-			) : (
-				<aside
-					className="fixed bottom-0 left-0 top-0 z-40 hidden w-(--sidebar-w) flex-col bg-sidebar after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-hairline md:flex"
-					data-testid="sidebar"
-				>
-					<MainBar
-						pathname={pathname}
-						signedIn={signedIn}
-						onHide={toggleSidebar}
-					/>
-				</aside>
+			)}
+			{/* Away, the bar is out of reach and runs nothing, but keeps its folds for the way back. */}
+			{!hidden && (
+				<Activity mode={away ? "hidden" : "visible"}>
+					<aside
+						className="fixed bottom-0 left-0 top-0 z-40 hidden w-(--sidebar-w) flex-col bg-sidebar after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-hairline md:flex [[data-managing]_&]:hidden"
+						data-testid="sidebar"
+					>
+						<MainBar
+							pathname={pathname}
+							signedIn={signedIn}
+							onHide={toggleSidebar}
+						/>
+					</aside>
+				</Activity>
 			)}
 			<PhoneStrip pathname={pathname} signedIn={signedIn} />
 		</SearchHost>
@@ -257,7 +273,7 @@ function MainBar({
 					<ThreadsSheet signedIn={signedIn} />
 				</div>
 			</nav>
-			<div className="mt-3.5 min-h-0 flex-1 overflow-y-auto pb-2">
+			<div className="min-h-0 flex-1 overflow-y-auto pb-2">
 				<div className={cn(FULL_BLOCK, "h-full")}>
 					{signedIn ? <AreaList /> : <SigningIn />}
 				</div>
@@ -388,6 +404,8 @@ const sidebarFull = () =>
 	window.matchMedia(SIDEBAR_FULL).matches &&
 	!document.documentElement.hasAttribute("data-sidebar-folded");
 
+const onPhone = () => window.matchMedia(PHONE).matches;
+
 /** The rail's label under each icon; at full width the inline label shows instead. */
 const RAIL_LABEL =
 	"hidden max-w-full truncate text-[10px] leading-none max-xl:block [[data-sidebar-folded]_&]:block";
@@ -396,6 +414,10 @@ const RAIL_LABEL =
 function ThreadsSheet({ signedIn }: { signedIn: boolean }) {
 	const [open, setOpen] = useState(false);
 	const openSearch = useOpenSearch();
+	useListAsked(
+		() => setOpen(true),
+		() => !onPhone() && !sidebarFull(),
+	);
 	const { model } = useThreadListModel({}, signedIn);
 	const count = model.needsCount;
 	const says = count ? `Threads: ${needsWords(model)}` : "Threads";
@@ -523,6 +545,10 @@ function PhoneStrip({
 	const [open, setOpen] = useState(false);
 	const openSearch = useOpenSearch();
 	useKeyboardInset();
+	useListAsked(
+		() => setOpen(true),
+		() => onPhone() && !managing(pathname),
+	);
 	return (
 		<nav
 			className="sticky top-0 z-40 flex h-(--header-h) items-center gap-1 bg-canvas px-2 md:hidden"

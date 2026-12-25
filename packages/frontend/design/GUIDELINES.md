@@ -8,9 +8,9 @@ Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `p
 
 1. **Vocabulary.** A *thread* is any conversation with an agent, whoever started it. A *trigger* is what started it: you, an alert, a webhook or a schedule. A *run* is one agent session in a thread; a *report* is what a run concludes. A *project* is code the agent works in. Never "incident" for a thread the user started; never "investigation" in copy where "run" will do.
 2. **A count comes before the name it counts**, so truncation cuts the name.
-3. **One thing calls for attention.** What waits for you is counted above the list and marked on its row. Colour marks state, never decoration.
+3. **One thing calls for attention.** What waits for you tops the list, marked on its row and counted in the tab's title. Colour marks state, never decoration.
 4. **A finding is qualified where it is stated.** A cause that rests on code alone says so beside it; "likely" is never dropped.
-5. **The sidebar is the thread list**, the same on every page: Search and New, the count bar, then Pinned, groups, Threads and a folded Settled. Below 1280 px it folds to a labelled rail; on a phone it is a Menu drawer.
+5. **The sidebar is the thread list**, the same on every page: Search and New, then pinned threads, groups, the rest and closed Settled. Below 1280 px it folds to a labelled rail; on a phone it is a Menu drawer.
 6. **The thread page is transcript first.** A thread with a run opens on its transcript. Its facts live in the floating box. Completion never moves a reader or steals focus.
 7. **Every async surface has a loading, content and empty or failed state.**
 8. **No glow;** only floating layers are translucent.
@@ -37,7 +37,7 @@ Plugin headers cite these numbers.
 13. Tokens only, from `styles/tokens.css`: Biome plugin `token-colours.grit` and `nursery/noTailwindRawColors`.
 14. Edges are hairlines, not borders: `hairline-edges.grit`, `scripts/lint-look.sh`.
 15. One spinner, `shared/Ring` (`shared/RingTick` when the work ends in a tick or a cross): `one-spinner.grit`.
-16. One page header, `shell/PageHeader` or `run/IncidentHeader`: `one-page-header.grit`.
+16. One page header, `shell/PageHeader`, `run/IncidentHeader`, or managing `settings/PageTop`: `one-page-header.grit`.
 17. Tool calls fold to one line per group: `Transcript.test.tsx`.
 18. Reduced motion shows the final state: design matrix frame `frames-live-reduced`.
 19. AA contrast, a visible focus ring, targets of 24 px, no sideways scroll at 390 px except a row marked `data-scroll-x`: design matrix with `ui-budget.json`. On touch a button draws 36 px in a 48 px tap area (`tapOverlaps`).

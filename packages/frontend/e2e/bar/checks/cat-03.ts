@@ -115,7 +115,7 @@ export default defineChecks([
 			const tree = page.getByTestId("thread-list");
 			await expect(tree).toBeVisible();
 
-			await expect(page.getByTestId("needs-bar")).toBeVisible();
+			await expect(page.getByTestId("thread-row").first()).toBeVisible();
 			const count = await needsCount(page);
 
 			// The title follows the count a moment later; give it the time a person would.

@@ -85,7 +85,11 @@
 		--sidebar-w: 0px;
 	}
 	:root[data-sidebar-hidden]
-		:is([data-testid="page-header"], [data-testid="alert-band"]) {
+		:is(
+			/* A managing page has no Show: its own column stands there instead. */
+			[data-testid="page-header"]:not([data-managing-top]),
+			[data-testid="alert-band"]
+		) {
 		/* Show, then the Needs you badge while something waits (Sidebar.tsx). */
 		padding-left: calc(
 			var(--header-h) +

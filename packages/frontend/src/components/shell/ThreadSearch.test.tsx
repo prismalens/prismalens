@@ -238,6 +238,34 @@ describe("the search palette (#1101 category 19)", () => {
 	});
 });
 
+describe("a project in the search palette", () => {
+	it("opens New thread with that project picked", async () => {
+		const { ThreadSearch } = await import("./SearchHost");
+		await act(async () =>
+			root.render(<ThreadSearch open onOpenChange={() => {}} />),
+		);
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const input = document.querySelector("[cmdk-input]") as HTMLInputElement;
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				"value",
+			)?.set?.call(input, "shop");
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		const row = document.querySelector<HTMLElement>(
+			'[data-testid="thread-search-project"]',
+		);
+		expect(row?.textContent).toContain("shop");
+		await act(async () => row?.click());
+		expect(h.navigate.mock.calls).toEqual([
+			[{ to: "/new", search: { project: "r1" } }],
+		]);
+	});
+});
+
 describe("the palette's type tabs and keys (#1101 category 19)", () => {
 	it("lists every type, moves the selected tab on Tab, and names the keys in its footer", async () => {
 		const { ThreadSearch } = await import("./SearchHost");
