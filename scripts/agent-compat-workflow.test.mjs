@@ -21,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
 import { managedComponents } from "../packages/@prismalens/config/dist/providers/harness.js";
 import { agentPins } from "./agent-pins.mjs";
+import { buildBatch } from "./agent-report-rows.mjs";
 
 const load = (name) =>
 	parse(
@@ -255,7 +256,9 @@ registerHooks({
 });
 `,
 	);
-	const out = join(dir, "probe-failures.tsv");
+	const out = join(dir, "probe-results.tsv");
+	const failures = join(dir, "probe-failures-windows-latest.tsv");
+	writeFileSync(failures, "");
 	const result = spawnSync(
 		process.execPath,
 		[
@@ -264,6 +267,7 @@ registerHooks({
 			fileURLToPath(new URL("agent-install-as-product.mjs", import.meta.url)),
 			"--all",
 			out,
+			failures,
 		],
 		{
 			encoding: "utf8",
@@ -275,7 +279,8 @@ registerHooks({
 		.split("\n")
 		.filter(Boolean)
 		.map((line) => line.split("\t"));
-	return { ...result, rows };
+	const failing = readFileSync(failures, "utf8");
+	return { ...result, rows, failing };
 }
 
 test("a managed initialize fact mismatch fails only the affected component", (t) => {
@@ -289,15 +294,35 @@ test("a managed initialize fact mismatch fails only the affected component", (t)
 		[["opencode", "1.2.3", "pass", ""]],
 	);
 	assert.equal(result.status, 1);
+	assert.equal(
+		result.failing,
+		"codex\tmanaged install 0.180.0\timages: registry true, agent false\n",
+	);
 });
 
-for (const [fault, name] of [
-	["eperm", "an EPERM during qualification"],
-	["ebusy", "an EBUSY during qualification"],
-	["qualification-timeout", "a qualification timeout"],
-	["version-timeout", "a version check with no answer"],
-	["download", "a failed download"],
-	["network", "a network error reading the channel"],
+for (const [fault, name, reported] of [
+	[
+		"eperm",
+		"an EPERM during qualification",
+		"0.180.0\tqualification: EPERM: install failed",
+	],
+	[
+		"ebusy",
+		"an EBUSY during qualification",
+		"0.180.0\tqualification: EBUSY: install failed",
+	],
+	[
+		"qualification-timeout",
+		"a qualification timeout",
+		"0.180.0\tqualification: initialize timed out",
+	],
+	["version-timeout", "a version check with no answer", "0.180.0\tversion"],
+	[
+		"download",
+		"a failed download",
+		"0.180.0\tunavailable: ECONNRESET: install failed",
+	],
+	["network", "a network error reading the channel", "newest\tfetch failed"],
 ]) {
 	test(`${name} fails the probe run without rating that agent incompatible`, (t) => {
 		const result = probeAll(t, fault);
@@ -311,8 +336,41 @@ for (const [fault, name] of [
 			result.rows.filter(([component]) => component === "codex"),
 			fault === "network" ? [] : [["codex", "0.180.0", "unrated", ""]],
 		);
+		assert.equal(result.failing, `codex\tmanaged install ${reported}\n`);
+		const [report, ...others] = buildBatch({
+			files: [["probe-failures-windows-latest.tsv", result.failing]],
+			probeResult: "failure",
+			runUrl: "https://example.test/run",
+		});
+		assert.deepEqual(others, []);
+		assert.equal(report.title, "Agent probe failing: codex on windows-latest");
+		assert.ok(
+			report.body.includes(
+				`- managed install ${reported.replace("\t", ": ")}\n`,
+			),
+			report.body,
+		);
 	});
 }
+
+test("the managed install and the probe write failing rows to the one file the report reads", () => {
+	const all = steps(watch.jobs.probe);
+	const uploaded = all.find((step) =>
+		step.with?.name?.startsWith("probe-failures-"),
+	).with.path;
+	const at = (script) => all.findIndex((step) => step.run?.includes(script));
+	const install = at("agent-install-as-product.mjs --all");
+	const probe = at("agent-probe.mjs --all");
+	assert.deepEqual(
+		[all[install].env.FAILURES, all[probe].env.FAILURES],
+		[uploaded, uploaded],
+	);
+	assert.match(all[install].run, /--all "\$RESULTS" "\$FAILURES"/);
+	assert.match(all[probe].run, /--failures "\$FAILURES"/);
+	assert.ok(install < probe, "the install step runs first");
+	assert.match(all[install].run, /: > "\$FAILURES"/);
+	assert.doesNotMatch(all[probe].run, /: > /);
+});
 
 // The verdict step's inline module, run as the workflow runs it: piped to node from the repo root.
 function recordVerdict(t, env, logs) {

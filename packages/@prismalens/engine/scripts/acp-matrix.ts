@@ -14,6 +14,7 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessId,
 } from "@prismalens/config/harness";
+import { agentPins } from "../../../../scripts/agent-pins.mjs";
 import { matrixRows } from "../../../../scripts/fakes/scripted-model.mjs";
 import { runIsolationRow } from "./acp-isolation.js";
 import { runOutsideEntryRow } from "./acp-outside-entry.js";
@@ -53,6 +54,7 @@ for (const [key, value] of Object.entries(overrides)) {
 console.log(`SEARCH ${stubSearch(harness) ? "on" : "off"}`);
 let failed = 0;
 const rows = matrixRows();
+const version = agentPins().find((pin) => pin.agent === harness)?.cli.version;
 // `PL_MATRIX_SHARD=1/2` runs half the rows, dealt there and back so the slow ones split (proofs.yml).
 const [shard = 1, shards = 1] = (process.env.PL_MATRIX_SHARD || "1/1")
 	.split("/")
@@ -105,7 +107,7 @@ for (const [index, row] of rows.entries()) {
 		);
 		continue;
 	}
-	const { expect, why, failure } = expectationFor(row, harness);
+	const { expect, why, failure } = expectationFor(row, harness, version);
 	const seen = await runRow(row, {
 		harness,
 		env: process.env,

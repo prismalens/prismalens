@@ -39,8 +39,24 @@ async function install(component, version, reportFacts) {
 	];
 }
 
-async function probeAll(file) {
+/** The failure in one line; the installer puts what went wrong in `cause`. */
+function reasonOf(error) {
+	const cause = error?.cause?.message ?? error?.cause;
+	return [error?.message ?? String(error), cause]
+		.filter(Boolean)
+		.map((part) => (typeof part === "string" ? part : JSON.stringify(part)))
+		.join(": ")
+		.replace(/\s+/g, " ");
+}
+
+/** `failures` also takes the failing rows, in the form scripts/agent-report-rows.mjs reads. */
+async function probeAll(file, failures) {
 	const rows = [];
+	const report = (component, version, reason) =>
+		appendFileSync(
+			failures,
+			`${component}\tmanaged install ${version}\t${reason}\n`,
+		);
 	for (const component of Object.keys(managedComponents)) {
 		let version;
 		try {
@@ -60,6 +76,7 @@ async function probeAll(file) {
 			if (mismatches.length) {
 				const note = mismatches.join("; ");
 				rows.push([component, version, "fail", note]);
+				report(component, version, note);
 				console.error(component, version, note);
 				process.exitCode = 1;
 				continue;
@@ -69,8 +86,9 @@ async function probeAll(file) {
 		} catch (error) {
 			console.error(component, version, error);
 			// The installer also reports timeouts and runner errors as version or qualification failures.
-			if (validAgentVersion(component, version))
-				rows.push([component, version, "unrated", ""]);
+			const known = validAgentVersion(component, version);
+			if (known) rows.push([component, version, "unrated", ""]);
+			report(component, known ? version : "newest", reasonOf(error));
 			process.exitCode = 1;
 		}
 	}
@@ -79,8 +97,8 @@ async function probeAll(file) {
 	writeFileSync(file, rows.map((row) => row.join("\t")).join("\n") + "\n");
 }
 
-const [component, requested] = process.argv.slice(2);
-if (component === "--all") await probeAll(requested);
+const [component, requested, failures] = process.argv.slice(2);
+if (component === "--all") await probeAll(requested, failures);
 else {
 	const version =
 		requested === "--candidate"

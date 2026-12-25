@@ -375,6 +375,34 @@ function terminalFailure(result: unknown): string | null {
 	return title || "The agent stopped without an answer";
 }
 
+/**
+ * claude-agent-acp titles an MCP call `<server>: <tool>` since 0.119; the run's rules and the UI
+ * know it by `mcp__<server>__<tool>`. Renamed only where the agent's own `_meta` says the same.
+ */
+function qualifyMcpTitle(call: Record<string, unknown> | null | undefined) {
+	const parts =
+		typeof call?.title === "string" && /^([\w-]+): (\S+)$/.exec(call.title);
+	if (!call || !parts) return;
+	const own = (
+		call._meta as
+			| {
+					claudeCode?: {
+						toolName?: unknown;
+						mcpServer?: { name?: unknown };
+					};
+			  }
+			| undefined
+	)?.claudeCode;
+	const full = `mcp__${parts[1]}__${parts[2]}`;
+	const server = own?.mcpServer?.name;
+	const ours =
+		own?.toolName === undefined
+			? typeof server === "string" &&
+				server.replace(/[^A-Za-z0-9_-]/g, "_") === parts[1]
+			: own.toolName === full;
+	if (ours) call.title = full;
+}
+
 /** ACP's `replay_complete` (RFD agent-client-protocol#2407), or claude-agent-acp's AIR `loadReplayEnd`. */
 function endsReplay(u: Record<string, unknown>): boolean {
 	if (u.sessionUpdate === "replay_complete") return true;
@@ -2008,6 +2036,7 @@ export class AcpSession {
 				) {
 					this.drift("session/update", "kind", u.kind);
 					this.drift("session/update", "status", u.status);
+					qualifyMcpTitle(u);
 					this.noteToolCall(u);
 				}
 				const child = this.childOf(msg.params);
@@ -2165,6 +2194,7 @@ export class AcpSession {
 		if (method === "session/request_permission") {
 			const params = msg.params ?? {};
 			const child = this.childOf(params);
+			qualifyMcpTitle(params.toolCall as Record<string, unknown> | undefined);
 			const request: PermissionRequest = {
 				options: (params.options as PermissionRequest["options"]) ?? [],
 				toolCall: this.withAnnounced(

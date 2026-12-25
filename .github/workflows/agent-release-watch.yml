@@ -100,9 +100,11 @@ jobs:
         shell: bash
         env:
           RESULTS: ${{ runner.temp }}/managed/probe-failures-${{ matrix.os }}.tsv
+          FAILURES: ${{ runner.temp }}/probe-failures-${{ matrix.os }}.tsv
         run: |
           mkdir -p "$RUNNER_TEMP/managed"
-          node scripts/agent-install-as-product.mjs --all "$RESULTS"
+          : > "$FAILURES"
+          node scripts/agent-install-as-product.mjs --all "$RESULTS" "$FAILURES"
 
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -119,7 +121,6 @@ jobs:
         env:
           FAILURES: ${{ runner.temp }}/probe-failures-${{ matrix.os }}.tsv
         run: |
-          : > "$FAILURES"
           node scripts/agent-probe.mjs --all --failures "$FAILURES"
 
       # The OS is in the file name: one artifact downloads flat, with no folder named after it.

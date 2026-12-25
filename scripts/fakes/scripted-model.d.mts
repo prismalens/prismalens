@@ -83,10 +83,15 @@ export interface Row {
 	run: RowRun;
 	expect: Expectation;
 	terminalFailure?: string[];
-	/** Where an agent legitimately differs: its outcome and the one-line reason. */
+	/** Where an agent legitimately differs: its outcome, the one-line reason, and the CLI version that ends it. */
 	agents?: Record<
 		string,
-		{ expect: Expectation; why: string; failure?: string | null }
+		{
+			expect: Expectation;
+			why: string;
+			failure?: string | null;
+			until?: string;
+		}
 	>;
 	/** The provider stop the run's last error is classified as (#1101): `key_rejected`, `out_of_credit`... */
 	failure?: string;

@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveWindowsPowerShell } from "@prismalens/config";
+import { compareVersions, resolveWindowsPowerShell } from "@prismalens/config";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import {
 	type CanonicalEvent,
@@ -359,13 +359,20 @@ export async function runRow(row: Row, base: RowEnv): Promise<RowObservation> {
  * that observes a source-read fact expects `expect` where the agent's descriptor declares the
  * fact's value and `fact.else` where it does not, so a wrong declaration fails the row.
  * `failure` classifies the error `expect` names, so it does not carry to `fact.else`.
+ * An agent's difference ends at its `until`; with no `version` to compare, it still holds.
  */
 export function expectationFor(
 	row: Row,
 	harness: string,
+	version?: string,
 ): { expect: Expectation; why?: string; failure?: string | null } {
 	const own = row.agents?.[harness];
-	if (own) return own;
+	if (own) {
+		const { until, ...differs } = own;
+		const ended =
+			!!until && !!version && (compareVersions(version, until) ?? -1) >= 0;
+		if (!ended) return differs;
+	}
 	if (row.fact) {
 		const facts = HARNESS_REGISTRY[harness as HarnessId]?.facts as
 			| Record<string, { value: unknown } | undefined>
