@@ -8,7 +8,7 @@ The words PrismaLens uses for its own concepts, in the code, the UI and reviews.
 
 **Sub-agent**: a helper an agent starts inside its own session. It belongs to that thread and isn't a thread itself; see [threads](03_threads.md).
 
-**Project**: a folder, usually a git repository, that threads can work in.
+**Project**: one or more folders on your computer, or a git URL, that threads work in. Each folder may or may not be a git repository.
 
 **Worktree**: a separate git checkout of a project that one thread works in, so threads in the same project don't get in each other's way. A thread can also work in the project's own checkout.
 
