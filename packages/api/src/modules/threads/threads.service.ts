@@ -147,6 +147,8 @@ interface SettledWrite {
 	settleActionId: string | null;
 	/** Absent leaves the deadline as it is. */
 	teardownAt?: Date | null;
+	/** Set by a reopen alone; an Undo is none. */
+	reopenedAt?: Date;
 }
 
 interface OpenedRoots {
@@ -1356,7 +1358,15 @@ export class ThreadsService {
 		}
 		// Unsettle with no states to restore clears only the thread named, never its block.
 		await this.writeSettled(
-			[{ id, settledAt: null, teardownAt: null, settleActionId: randomUUID() }],
+			[
+				{
+					id,
+					settledAt: null,
+					teardownAt: null,
+					settleActionId: randomUUID(),
+					reopenedAt: now,
+				},
+			],
 			prior,
 		);
 		return { ids: block, previous: [], undoUntil: null, ended: null };

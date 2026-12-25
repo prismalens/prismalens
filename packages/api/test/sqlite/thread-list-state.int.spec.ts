@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadFeed } from "@prismalens/contracts";
+import {
+	DEFAULT_SETTLE_AFTER_DAYS,
+	type ThreadFeed,
+	ThreadFeedQuerySchema,
+} from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { setAgentTitle } from "../../src/modules/threads/thread-titles.js";
 import { ScenarioApp } from "../scenarios/support/scenario-app.js";
@@ -100,6 +104,53 @@ describe("Thread list state on SQLite (#1020)", () => {
 		const after = await prisma.investigation.findUniqueOrThrow({ where: { id } });
 		expect(after.lastVisitedAt).not.toBeNull();
 		expect(after.updatedAt.getTime()).toBe(before.getTime());
+	});
+
+	it.each([
+		{ by: "quiet days", settle: false },
+		{ by: "the person", settle: true },
+	])("Given a read thread older than the quiet days, settled by $by, When it is reopened, Then it is active in its old place and its quiet days start again", async ({
+		by,
+		settle,
+	}) => {
+		const endedAt = new Date(Date.now() - (DEFAULT_SETTLE_AFTER_DAYS + 3) * DAY_MS);
+		const id = await thread(`Reopened after ${by}`, endedAt);
+		await pl.api(`/threads/${id}/visit`, { method: "POST", body: {} });
+		if (settle)
+			await pl.api(`/threads/${id}/settle`, {
+				method: "POST",
+				body: { settled: true },
+			});
+		expect(await rowOf(id)).toMatchObject({ section: "settled" });
+
+		const before = Date.now();
+		await pl.api(`/threads/${id}/settle`, {
+			method: "POST",
+			body: { settled: false },
+		});
+		const after = Date.now();
+		expect(await rowOf(id)).toMatchObject({
+			section: "active",
+			lastActivityAt: endedAt.toISOString(),
+		});
+
+		// Imported once booted: it reads the config, which the scenario sets first.
+		const { ThreadsService } = await import(
+			"../../src/modules/threads/threads.service.js"
+		);
+		const threads = pl.resolve<InstanceType<typeof ThreadsService>>(ThreadsService)!;
+		const sectionAt = async (at: number) =>
+			(
+				await threads.feed(
+					ThreadFeedQuerySchema.parse({ limit: 100 }),
+					new Date(at),
+				)
+			).units
+				.flatMap((u) => u.threads)
+				.find((t) => t.id === id)?.section;
+		const quiet = DEFAULT_SETTLE_AFTER_DAYS * DAY_MS;
+		expect(await sectionAt(before + quiet - 1)).toBe("active");
+		expect(await sectionAt(after + quiet)).toBe("settled");
 	});
 
 	it("Given titles without wildcards, When the search is % or _, Then nothing matches, and a literal one still does", async () => {
