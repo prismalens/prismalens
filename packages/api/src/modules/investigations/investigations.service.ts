@@ -428,10 +428,7 @@ export class InvestigationsService {
 	}
 
 	/** The end of a stopped turn, naming the app or thread that stopped it; any other event as it is. */
-	private async signed(
-		id: string,
-		event: CanonicalEvent,
-	): Promise<CanonicalEvent> {
+	async signed(id: string, event: CanonicalEvent): Promise<CanonicalEvent> {
 		if (event.kind !== "error" || !isStopEnd(event.message)) return event;
 		const row = await this.prisma.investigation.findUnique({
 			where: { id },

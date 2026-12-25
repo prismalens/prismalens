@@ -887,6 +887,7 @@ export class DispatchService
 				};
 			},
 			lastEventSeq: (id) => this.investigationsService.lastEventSeq(id),
+			signed: (id, event) => this.investigationsService.signed(id, event),
 			appendEvents: async (id, events) => {
 				await this.investigationsService.appendEvents(id, events);
 			},

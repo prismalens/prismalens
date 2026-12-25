@@ -249,6 +249,8 @@ export interface RunPorts {
 	/** The highest stored event `seq`, or -1 when none (#747). */
 	lastEventSeq(id: string): Promise<number>;
 	appendEvents(id: string, events: CanonicalEvent[]): Promise<void>;
+	/** The event as `appendEvents` stores it: a stopped turn's end names the app or thread that stopped it. */
+	signed(id: string, event: CanonicalEvent): Promise<CanonicalEvent>;
 	clearEvents(id: string): Promise<void>;
 	/** Count events a run could not store, so every reader is told its record is incomplete (#1101). */
 	recordLostEvents?(id: string, count: number): Promise<void>;

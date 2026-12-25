@@ -35,6 +35,7 @@ function makePorts(
 	return {
 		findInvestigation: vi.fn(async () => null),
 		updateStatus: vi.fn(async () => true),
+		signed: vi.fn(async (_id: string, event: CanonicalEvent) => event),
 		appendEvents,
 		clearEvents: vi.fn(async () => {}),
 		followUpStatus: vi.fn(async () => {}),
