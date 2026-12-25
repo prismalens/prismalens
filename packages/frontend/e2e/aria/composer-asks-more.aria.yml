@@ -18,7 +18,7 @@
     - button /\d+/
     - button /\d+/
     - textbox "Other"
-  - button "Send" [disabled]
+  - button "Send"
   - button "Skip"
 - text: "Its run ended: nothing to answer"
 - region "Codex asks":
