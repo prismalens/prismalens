@@ -134,6 +134,7 @@ function called(
 	name: string,
 	args: Record<string, unknown>,
 	ok: boolean | null = true,
+	result: { preview?: string; cut?: true } = {},
 ) {
 	const base = {
 		runId: "run-1",
@@ -163,6 +164,7 @@ function called(
 				ok,
 				source: name,
 				preview: ok ? "Done." : "Could not write",
+				...result,
 			},
 		});
 	const [step] = deriveSteps(events);
@@ -170,7 +172,7 @@ function called(
 }
 
 describe("an opened command", () => {
-	it("is a box named Command that scrolls past a fixed height, its text and Copy exactly the command", async () => {
+	it("is a box named Command with a capped height and its own scrolling, its text and Copy exactly the command", async () => {
 		const command = `printf '%s' "$HOME" --flag value\n${"echo x\n".repeat(30)}echo end`;
 		const d = await draw({ ...plain, command });
 		const box = d.region("Command");
@@ -277,14 +279,43 @@ describe("an opened call's output", () => {
 
 	const long = `${"abcdefghij0123456789\n".repeat(199)}abc`;
 	it.each([
-		["a cut output", `${long}…`, true],
-		["a long whole output", long, false],
-		["a short output ending in an ellipsis", "working\nstill…", false],
-	])("says how much was kept only for %s", async (_case, output, said) => {
-		const d = await draw({ ...plain, output });
-		const text = d.host.textContent ?? "";
-		expect(text.includes("only the first 200 lines were kept")).toBe(said);
-		expect(text.includes("were kept")).toBe(said);
+		["a cut output", `${long}…`, { cut: true as const }, "200"],
+		["one that reads short once tidied", "a\nb…", { cut: true as const }, "2"],
+		["a long whole output ending in an ellipsis", `${long}…`, {}, null],
+	])(
+		"says how much was kept only for a cut one: %s",
+		async (_case, preview, cut, lines) => {
+			const d = await draw(
+				called("Bash", { command: "make" }, true, { preview, ...cut }),
+			);
+			const text = d.host.textContent ?? "";
+			expect(
+				/only the first (\d+) lines were kept/.exec(text)?.[1] ?? null,
+			).toBe(lines);
+		},
+	);
+
+	it("moves a failed call's one-line output to its end again once the rest is in", async () => {
+		const was = Object.getOwnPropertyDescriptor(
+			HTMLElement.prototype,
+			"scrollHeight",
+		);
+		Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+			configurable: true,
+			get(this: HTMLElement) {
+				return (this.textContent ?? "").length;
+			},
+		});
+		cleanups.push(() => {
+			if (was)
+				Object.defineProperty(HTMLElement.prototype, "scrollHeight", was);
+			else Reflect.deleteProperty(HTMLElement.prototype, "scrollHeight");
+		});
+		const failed = { ...plain, ok: false };
+		const d = await draw({ ...failed, output: "x".repeat(50) });
+		expect(d.region("Error")?.scrollTop).toBe(50);
+		await d.render({ ...failed, output: "x".repeat(400) }, true);
+		expect(d.region("Error")?.scrollTop).toBe(400);
 	});
 });
 

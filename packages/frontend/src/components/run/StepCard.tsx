@@ -333,7 +333,8 @@ export function StepCard({
 								text={step.output}
 								path={node === "read" ? (step.path ?? undefined) : undefined}
 								failed={step.ok === false}
-								cut={!!rest}
+								cut={step.cut}
+								loading={!!rest}
 							/>
 						) : (
 							<pre

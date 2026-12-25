@@ -53,8 +53,8 @@ function Region({
 	size?: string | null;
 	/** Controls beside the name, such as Page and Code. */
 	tools?: ReactNode;
-	/** Opens at its last lines: where a failed command says why. */
-	end?: boolean;
+	/** The text whose last lines it opens at: where a failed command says why. */
+	end?: string;
 	/** The name in the danger colour: the call failed. */
 	failed?: boolean;
 	/** The part draws its own box. */
@@ -62,13 +62,10 @@ function Region({
 	children: ReactNode;
 }) {
 	const box = useRef<HTMLElement>(null);
-	// The size changes when the rest arrives; any other redraw leaves the reader's place alone.
-	const endedAt = useRef<string | null | undefined | false>(false);
+	// Again only when the rest of the text arrives; any other redraw leaves the reader's place alone.
 	useLayoutEffect(() => {
-		if (!end || !box.current || endedAt.current === size) return;
-		endedAt.current = size;
-		box.current.scrollTop = box.current.scrollHeight;
-	}, [end, size]);
+		if (end && box.current) box.current.scrollTop = box.current.scrollHeight;
+	}, [end]);
 	return (
 		<>
 			<div className="flex min-h-7 min-w-0 items-center gap-2 text-meta text-text-3">
@@ -420,10 +417,6 @@ export function InputView({ text }: { text: string }) {
 	);
 }
 
-/** The record keeps the first 4,000 characters of an output and ends a cut one with an ellipsis. */
-const keptOnlyStart = (text: string) =>
-	text.length > 3000 && text.endsWith("…");
-
 /** One line of JSON, laid out; null for anything else. */
 function laidOut(text: string): string | null {
 	if (!/^\s*[[{].*[\]}]\s*$/.test(text)) return null;
@@ -440,20 +433,22 @@ export function OutputView({
 	path,
 	failed,
 	cut,
+	loading,
 }: {
 	text: string;
 	/** The file a read step opened. */
 	path?: string;
 	failed?: boolean;
-	/** The rest is still on its way: the lines here are not all of them. */
+	/** Only the start of it was ever kept. */
 	cut?: boolean;
+	/** The rest is still on its way: the lines here are not all of them. */
+	loading?: boolean;
 }) {
 	const file = useMemo(
 		() => (failed || !path ? null : numbered(text)),
 		[failed, path, text],
 	);
 	const json = useMemo(() => laidOut(text), [text]);
-	const start = !cut && keptOnlyStart(text);
 	const data: ToolTextData = { text: file?.code ?? text };
 	return (
 		<Block spec={failed ? logTailBlock : toolOutputBlock} data={data}>
@@ -462,13 +457,13 @@ export function OutputView({
 					chrome={chrome}
 					name={failed ? "Error" : file ? "File" : "Output"}
 					size={
-						cut
+						loading
 							? null
-							: start
+							: cut
 								? `only the first ${lineCount(text)} lines were kept`
 								: sizeOf(text)
 					}
-					end={failed}
+					end={failed ? text : undefined}
 					failed={failed}
 				>
 					{file ? (

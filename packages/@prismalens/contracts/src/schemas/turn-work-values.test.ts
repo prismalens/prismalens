@@ -12,9 +12,9 @@ const call = (id: string, name: string, args: Record<string, unknown>) =>
 	callWork({ toolCallId: id, name, args }) as CallWork;
 const edit = (id: string, path: string) => call(id, "edit", { path });
 const run = (id: string) => call(id, "bash", { command: "make check" });
-const end = (id: string, ok: boolean): [string, CallEnd] => [
+const end = (id: string, ok: boolean, seq = Number(id)): [string, CallEnd] => [
 	id,
-	{ id, ok, category: null },
+	{ id, ok, category: null, seq },
 ];
 const none = { edited: 0, agents: 0, ran: 0, read: 0, searched: 0, used: 0 };
 
@@ -114,14 +114,13 @@ describe("the names a turn's row carries", () => {
 		});
 	});
 
-	it("gives a lone call no name when its description holds a path", () => {
-		for (const description of ["Check src/queue.ts", "Check src\\queue.ts"])
-			expect(
-				turnDid(
-					[call("1", "bash", { command: "make", description })],
-					new Map(),
-				),
-			).toStrictEqual({ ...none, ran: 1 });
+	it.each(["Check src/queue.ts", "Check src\\queue.ts"])("gives a lone call no name when its description holds a path: %s", (description) => {
+		expect(
+			turnDid(
+				[call("1", "bash", { command: "make", description })],
+				new Map(),
+			),
+		).toStrictEqual({ ...none, ran: 1 });
 	});
 
 	it("is refused by the window schema with three names or an 81-character one", () => {
@@ -129,6 +128,51 @@ describe("the names a turn's row carries", () => {
 		expect(folded(["n".repeat(80)])).toBe(true);
 		expect(folded(["a.ts", "b.ts", "c.ts"])).toBe(false);
 		expect(folded(["n".repeat(81)])).toBe(false);
+	});
+});
+
+describe("a failed call a later try made good", () => {
+	const fixed = (calls: CallWork[], ends: [string, CallEnd][]) =>
+		turnDid(calls, new Map(ends))?.fixed;
+	const change = (id: string, old_string: string, new_string: string) =>
+		call(id, "edit", { path: "a.ts", old_string, new_string });
+	const long = "x".repeat(300);
+
+	it.each([
+		["the same command", run("1"), run("2"), 1],
+		[
+			"another command of the same length and opening",
+			call("1", "bash", { command: `${long} --a` }),
+			call("2", "bash", { command: `${long} --b` }),
+			undefined,
+		],
+		["the same change, its place found", change("1", "on", "two"), change("2", "one", "two"), 1],
+		["another change to the same file", change("1", "one", "two"), change("2", "five", "six"), undefined],
+		[
+			"a write of other content",
+			call("1", "write", { path: "a.ts", content: "one" }),
+			call("2", "write", { path: "a.ts", content: "two" }),
+			undefined,
+		],
+		[
+			"the same file read from another line",
+			call("1", "read_file", { path: "a.ts", offset: 900 }),
+			call("2", "read_file", { path: "a.ts" }),
+			1,
+		],
+	] as [string, CallWork, CallWork, number | undefined][])(
+		"counts a failure followed by %s as fixed: %#",
+		(_case, first, second, n) => {
+			expect(
+				fixed([first, second], [end("1", false), end("2", true)]),
+			).toBe(n);
+		},
+	);
+
+	it("goes by when each call finished, not when it started", () => {
+		const calls = [run("1"), run("2")];
+		expect(fixed(calls, [end("2", true, 5), end("1", false, 6)])).toBeUndefined();
+		expect(fixed(calls, [end("2", false, 5), end("1", true, 6)])).toBe(1);
 	});
 });
 

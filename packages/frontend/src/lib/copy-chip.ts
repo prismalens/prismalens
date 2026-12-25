@@ -45,6 +45,34 @@ export function linkChipData(
 export const fileChipData = (f: { id: string; name: string }) =>
 	ref("attachment", f.id, f.name || "File");
 
+/** Whether a selection takes all of a chip's words; one cut short stands for nothing. */
+function chipWhole(range: Range, chip: Element): boolean {
+	const taken = range.cloneRange();
+	const all = document.createRange();
+	all.selectNodeContents(chip);
+	if (taken.compareBoundaryPoints(Range.START_TO_START, all) < 0)
+		taken.setStart(all.startContainer, all.startOffset);
+	if (taken.compareBoundaryPoints(Range.END_TO_END, all) > 0)
+		taken.setEnd(all.endContainer, all.endOffset);
+	return taken.toString().trim() === chip.textContent?.trim();
+}
+
+/** A selection's content, where a chip it cuts through is only the words it took. */
+export function chipsOf(range: Range): DocumentFragment {
+	const fragment = range.cloneContents();
+	const chips = Array.from(fragment.querySelectorAll("[data-chip]"));
+	const at = (node: Node) =>
+		(node instanceof Element ? node : node.parentElement)?.closest(
+			"[data-chip]",
+		);
+	const first = at(range.startContainer);
+	const last = at(range.endContainer);
+	if (first && !chipWhole(range, first)) chips[0]?.removeAttribute("data-chip");
+	if (last && !chipWhole(range, last))
+		chips.at(-1)?.removeAttribute("data-chip");
+	return fragment;
+}
+
 /** Every chip in a copied fragment as the composer's own element: its words, no icon or button. */
 export function keepChips(root: ParentNode): void {
 	for (const el of Array.from(

@@ -135,9 +135,13 @@ describe("A refused command in a folded turn of the thread window", () => {
 			[broken, expect.objectContaining({ ran: 1 })],
 		]);
 		expect(
-			open.page.folded
-				.filter((f) => [answered, broken].includes(f.turnKey))
-				.map((f) => f.failed),
-		).toEqual([0, 1]);
+			open.page.folded.map((f) => [f.turnKey, f.failed]),
+		).toEqual([
+			[denied, 0],
+			[mixed, 0],
+			[lapsed, 0],
+			[answered, 0],
+			[broken, 1],
+		]);
 	});
 });

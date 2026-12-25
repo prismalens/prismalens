@@ -205,7 +205,12 @@ import {
 } from "./session/StopDocks";
 import { usePageSlots } from "./slots";
 import { headerPr, PrSurface, ThreadPrChip } from "./ThreadPrChip";
-import { itemFromHash, threadLanding, wasOpenedBySend } from "./thread-landing";
+import {
+	itemFromHash,
+	threadLanding,
+	useKeptPlace,
+	wasOpenedBySend,
+} from "./thread-landing";
 import { useRewind } from "./use-rewind";
 import { useSentSwitch } from "./use-sent-switch";
 import { useTranscriptJumps } from "./use-transcript-jumps";
@@ -415,7 +420,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const [landing] = useState(() => threadLanding(id));
 	// A link goes to its item; without one, a thread left mid-way reopens at that place.
 	const [linked] = useState(itemFromHash);
-	const [leftAt] = useState(() => (linked ? null : threadView(id).place));
+	const [saved] = useState(() => (linked ? null : threadView(id).place));
 	// With no link, the thread opens at its first unseen event (#1101 category 3).
 	const run = useInvestigationRun(id, {
 		windowed: landing,
@@ -424,6 +429,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const rewind = useRewind();
 	const rewindRows = useMemo(() => rewindRowsOf(run.events), [run.events]);
 	const win = run.window;
+	const leftAt = useKeptPlace(saved, win);
 	const { harnesses, instances, effective, axes } = useAgentChoice();
 	const resume = useResumeInvestigation("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);

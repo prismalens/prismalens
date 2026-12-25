@@ -31,7 +31,9 @@ export function commandGist(command: string): string {
 	}
 	// A script fed on the line names its runner, not its body.
 	const line = (rest.trim() || command).split("\n")[0] ?? "";
-	return line.replace(/\s+-?\s*<<-?\s*['"]?\w+['"]?.*$/, " script");
+	const fed = line.search(/(?<=\s|\s-)<<-?\s*['"]?\w/);
+	if (fed < 0) return line;
+	return `${line.slice(0, fed).trimEnd().replace(/\s-$/, "").trimEnd()} script`;
 }
 
 /** `ctx_batch_execute` and `context-mode` from `mcp__plugin_context-mode_context-mode__ctx_batch_execute`. */

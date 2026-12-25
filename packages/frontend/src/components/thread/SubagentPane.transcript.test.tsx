@@ -10,8 +10,10 @@ import {
 } from "@tanstack/react-router";
 import { act, type ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { Transcript } from "@/components/investigation/Transcript";
+import { deriveSteps } from "@/components/run/run-steps";
 import { runAppCommand } from "@/lib/app-commands";
-import { keepThreadView, threadView } from "@/lib/reading-place";
+import { deriveTranscript } from "@/lib/investigation-events";
 import type { SubagentView } from "@/lib/subagents";
 import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
@@ -132,7 +134,7 @@ const twoReads: CanonicalEvent[] = [
 	say(4, ["s1"], "Both agree."),
 ];
 
-async function draw(shown = events) {
+async function draw(shown = events, stored?: CanonicalEvent[]) {
 	const opened = { helper: vi.fn(), link: vi.fn() };
 	const router = createRouter({ routeTree: createRootRoute() });
 	const { container, acknowledgeUnmocked } = await renderWithApp(
@@ -149,6 +151,9 @@ async function draw(shown = events) {
 		</RouterContextProvider>,
 		{
 			api: {
+				...(stored && {
+					"investigations.subagentEvents": { events: stored, capped: false },
+				}),
 				"threads.resolveLinks": {
 					targets: [{ type: "url", href: "https://example.com/pool" }],
 				},
@@ -192,25 +197,58 @@ it("names a file from the thread's folder", async () => {
 });
 
 it("keeps its own folds, apart from the main conversation's under the same keys", async () => {
-	const main = new Map([
-		["group:work-start", false],
-		["group:main-only", true],
-	]);
-	keepThreadView(RUN_ID, { folds: main });
+	const mine = twoReads.map((e) => ({ ...e, path: [] }) as CanonicalEvent);
+	const drawMain = async () => {
+		const { container } = await renderWithApp(
+			<Transcript
+				runId={RUN_ID}
+				items={deriveTranscript(mine)}
+				agent="Agent"
+				steps={{
+					all: deriveSteps(mine),
+					open: new Set(),
+					onToggle: () => {},
+					highlight: null,
+					flagged: new Set(),
+				}}
+			/>,
+		);
+		return () =>
+			container.querySelector<HTMLElement>(
+				'[data-testid="transcript-tools"] button',
+			);
+	};
 	const work = (d: Awaited<ReturnType<typeof draw>>) =>
 		d.all("transcript-tools")[0]?.querySelector("button");
+	const main = await drawMain();
+	expect(main()?.getAttribute("aria-expanded")).toBe("false");
 	const first = await draw(twoReads);
 	expect(work(first)?.getAttribute("aria-expanded")).toBe("false");
 	await act(async () => work(first)?.click());
 	expect(work(first)?.getAttribute("aria-expanded")).toBe("true");
-	expect(threadView(RUN_ID).folds).toEqual(main);
+	expect(main()?.getAttribute("aria-expanded")).toBe("false");
+	expect((await drawMain())()?.getAttribute("aria-expanded")).toBe("false");
 
 	const again = await draw(twoReads);
 	expect(work(again)?.getAttribute("aria-expanded")).toBe("true");
-	expect(threadView(RUN_ID).folds).toEqual(main);
-	expect([...threadView(`${RUN_ID}:s1`).folds]).toEqual([
-		["group:work-start", true],
-	]);
+});
+
+it("reads its stored steps when the window holds only its start and its helpers' work", async () => {
+	const start: CanonicalEvent = {
+		kind: "subagent",
+		...base(6, []),
+		sessionId: "s1",
+		phase: "state",
+		title: "Check the pool",
+		state: "running",
+	};
+	const { container } = await draw(
+		[{ ...start, path: ["s1"] }, say(7, ["s1", "s2"], "Counting on.")],
+		events,
+	);
+	await waitForUi(() =>
+		expect(container.textContent).toContain("The limit is in"),
+	);
 });
 
 it("draws its rows windowed, and leaves Expand all to the page", async () => {

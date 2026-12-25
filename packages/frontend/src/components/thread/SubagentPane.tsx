@@ -64,19 +64,20 @@ export function SubagentPane({
 		() => subagentEvents(events, agent.sessionId),
 		[events, agent.sessionId],
 	);
-	// The window stays the live source while it holds any of its steps; else they are read stored (#1176 D16).
-	const stored = useSubagentEvents(
-		runId,
-		agent.sessionId,
-		windowed.length === 0,
+	// The window stays the live source while it holds any of its own steps; its start and state, or a
+	// helper's steps, are none of them. Else they are read stored (#1176 D16).
+	const inWindow = useMemo(
+		() => windowed.some((e) => e.kind !== "subagent" && e.path.length === 0),
+		[windowed],
 	);
+	const stored = useSubagentEvents(runId, agent.sessionId, !inWindow);
 	// Its steps read as a run of their own, so the transcript draws them as the main agent's would.
 	const own = useMemo(
 		() =>
-			windowed.length
+			inWindow
 				? windowed
 				: subagentEvents(stored.data?.events ?? [], agent.sessionId),
-		[windowed, stored.data, agent.sessionId],
+		[inWindow, windowed, stored.data, agent.sessionId],
 	);
 	const ended = agent.state !== "running";
 	const items = useMemo(() => (own.length ? deriveTranscript(own) : []), [own]);
@@ -188,14 +189,14 @@ export function SubagentPane({
 				</div>
 			</Surface>
 			<div className="min-h-0 flex-1">
-				{!windowed.length && stored.isError ? (
+				{!inWindow && stored.isError ? (
 					<div className="px-3" data-testid="subagent-steps-failed">
 						<Problem
 							text="Steps didn't load"
 							onRetry={() => void stored.refetch()}
 						/>
 					</div>
-				) : !windowed.length && stored.isPending ? (
+				) : !inWindow && stored.isPending ? (
 					<div className="px-3">
 						<Loading rows={4} />
 					</div>

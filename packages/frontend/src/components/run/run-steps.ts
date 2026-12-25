@@ -67,6 +67,8 @@ export interface RunStep {
 	/** The turn ended with the call unanswered. */
 	unfinished: boolean;
 	output: string | null;
+	/** The recorder kept only the start of the output. */
+	cut?: true;
 	at: string;
 	/** Seconds from the call to its result. */
 	took: number | null;
@@ -164,7 +166,10 @@ export function deriveSteps(
 		{ name: string; args: Record<string, unknown>; at: string }
 	>();
 	const order: string[] = [];
-	const results = new Map<string, { result: StreamToolResult; at: string }>();
+	const results = new Map<
+		string,
+		{ result: StreamToolResult; at: string; seq: number }
+	>();
 	const delegated = new Set<string>();
 	const gateway = matchGateway(events);
 	for (const e of events) {
@@ -187,7 +192,7 @@ export function deriveSteps(
 		} else if (e.kind === "tool_result") {
 			const id = e.result.toolCallId;
 			if (delegated.has(id) || DELEGATE_TOOL.test(e.result.name)) continue;
-			results.set(id, { result: e.result, at: e.ts });
+			results.set(id, { result: e.result, at: e.ts, seq: e.seq });
 			if (!calls.has(id)) {
 				calls.set(id, { name: e.result.name, args: {}, at: e.ts });
 				order.push(id);
@@ -237,7 +242,7 @@ export function deriveSteps(
 		return {
 			n: (opts.stepsBefore ?? 0) + i + 1,
 			callId,
-			...workFields(callId, call, result),
+			...workFields(callId, call, done),
 			node: stepNode({
 				name: call.name,
 				args: call.args,
@@ -284,6 +289,7 @@ export function deriveSteps(
 			ok: result ? result.ok : null,
 			unfinished,
 			output: output ? shortPath(output, opts.cwd) : null,
+			...(result && keptOnlyStart(result) ? { cut: true as const } : {}),
 			at: call.at,
 			took: done
 				? Math.max(
@@ -295,16 +301,22 @@ export function deriveSteps(
 	});
 }
 
+/** A cut preview's length in a record from before `cut` was written: 4,000 characters and "…". */
+const OLD_CUT_CHARS = 4001;
+const keptOnlyStart = (r: StreamToolResult) =>
+	r.cut ?? (r.preview.length === OLD_CUT_CHARS && r.preview.endsWith("…"));
+
 function workFields(
 	id: string,
 	call: { name: string; args: Record<string, unknown> },
-	result: StreamToolResult | null,
+	done: { result: StreamToolResult; seq: number } | null,
 ): Pick<RunStep, "work"> {
 	const work = callWork({ toolCallId: id, name: call.name, args: call.args });
 	if (!work) return {};
-	if (!result) return { work: { call: work } };
+	if (!done) return { work: { call: work } };
+	const { result, seq } = done;
 	const category = result.toolCategory ?? null;
-	return { work: { call: work, end: { id, ok: result.ok, category } } };
+	return { work: { call: work, end: { id, ok: result.ok, category, seq } } };
 }
 
 /** The path a file tool named and the line it started at (`offset`, `line`). */
