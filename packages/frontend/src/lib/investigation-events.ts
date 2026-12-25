@@ -55,7 +55,7 @@ import {
 	endHint,
 	isStopMessage,
 	messageEndLine,
-	stoppedAt,
+	stopLine,
 } from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
 import { appSenders, type MessageSender, senderName } from "./sender";
@@ -966,7 +966,7 @@ function stoppedLine(
 		kind: "end",
 		key: "stopped",
 		tone: "stale",
-		text: stoppedAt(at, by),
+		text: stopLine(at, by),
 		...(by ? { stoppedBy: by } : {}),
 		detail: took !== null ? `after ${formatElapsed(took)}` : undefined,
 	};

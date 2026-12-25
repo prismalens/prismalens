@@ -26,7 +26,7 @@ export function isStopMessage(message: string): boolean {
 }
 
 /** Who stopped it and when; `stoppedWords` leads, so a link can take its place. */
-export const stoppedAt = (
+export const stopLine = (
 	at: string | null | undefined,
 	by?: StoppedBy,
 ): string => `${stoppedWords(by)}${at ? ` at ${formatClock(at)}` : ""}`;
@@ -56,7 +56,7 @@ export function messageEndLine(
 	agent = "the agent",
 	stoppedBy?: StoppedBy,
 ): string {
-	if (isStopMessage(message)) return stoppedAt(at, stoppedBy);
+	if (isStopMessage(message)) return stopLine(at, stoppedBy);
 	// No status, "Internal error" or parser diagnostic reaches the line (#1101 cat 23 item 4).
 	if (failure) return `${failureLine(failure, agent)}.`;
 	const w = failureWords(message, agent);
