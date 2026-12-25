@@ -21,6 +21,6 @@ export const threadsFlat = define.lens({
 		budget: 0,
 	},
 	rubric:
-		"Every thread is its own row in the sidebar, Needs you and Home. Who started it is a mark on the row, never a container, chevron or count. Many agent-started rows are sunk or filtered, not folded.",
+		"Every thread is its own row in the sidebar. Who started it is a mark on the row, never a container, chevron or count. Many agent-started rows are sunk or filtered, not folded.",
 	status: "active",
 });

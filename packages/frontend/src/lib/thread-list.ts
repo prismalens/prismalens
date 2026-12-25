@@ -2,17 +2,15 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * The thread list's model (#1101 category 1): Needs you on top with its full count,
- * pinned threads, every other thread flat, and Settled at the foot. Threads an agent
- * started are ordinary rows; those that need nothing sink below the rest. Pure, so
- * the order has tests.
+ * The thread list's model (#1101 category 1): pinned threads, every other thread flat with
+ * what needs you first, and Settled at the foot. Threads an agent started are ordinary rows.
+ * Pure, so the order has tests.
  */
 import type {
 	ThreadRow,
 	ThreadStatusInfo,
 	ThreadUnit,
 } from "@prismalens/contracts";
-import { statusUrgency } from "@/components/kit/Status";
 import { isAskStatus, needsYouNow, statusOf } from "@/lib/thread-status";
 
 export interface ListNode {
@@ -26,9 +24,12 @@ export interface ListNode {
 }
 
 export interface ThreadListModel {
+	/** The rows below that need you, asks first, in the order the list draws them. */
 	needs: ListNode[];
 	/** Every thread needing you, even beyond what loaded. */
 	needsCount: number;
+	/** Of those, the ones waiting on an answer, beyond what loaded too. */
+	asksCount: number;
 	pinned: ListNode[];
 	active: ListNode[];
 	settled: ListNode[];
@@ -57,61 +58,38 @@ export function nodesOf(
 	}));
 }
 
-/** An agent started it; a person's fork is not. */
-export const agentStarted = (n: ListNode) =>
-	n.thread.startedBy?.via === "agent";
+/** Newest first, with what needs you above the rest and an ask above a failure. */
+const byNeed = (a: ListNode, b: ListNode) => need(b) - need(a) || b.at - a.at;
+const need = (n: ListNode) =>
+	isAskStatus(n.info.status) ? 2 : needsYouNow(n.thread, n.info) ? 1 : 0;
 
-/** Rows that need nothing recede once seen. */
-export function recedes(n: ListNode): boolean {
-	return !n.thread.unseen && quiet(n);
+/** The number a badge can hold; the list has the exact one. */
+export const capped = (n: number) => (n > 9 ? "9+" : String(n));
+
+/** "2 to answer, 1 needs a look": what the one number is made of. */
+export function needsWords(
+	m: Pick<ThreadListModel, "asksCount" | "needsCount">,
+) {
+	const answer = m.asksCount;
+	const look = Math.max(m.needsCount - answer, 0);
+	return [
+		answer && `${answer} to answer`,
+		look && `${look} ${look === 1 ? "needs" : "need"} a look`,
+	]
+		.filter(Boolean)
+		.join(", ");
 }
 
-/**
- * An agent-started row that needs nothing sinks below the rest (#1101 cat 1 item 1), unread
- * or not: its starter reads it, so a person's own threads stay on top.
- */
-const sinks = (n: ListNode) => agentStarted(n) && quiet(n);
-
-function quiet({ info }: ListNode) {
-	return (
-		info.status === "done" ||
-		info.status === "stopped" ||
-		info.status === "waiting"
-	);
-}
-
-const byRecency = (a: ListNode, b: ListNode) =>
-	Number(sinks(a)) - Number(sinks(b)) || b.at - a.at;
-
-/**
- * Needs you by the status registry's urgency (asks, then Blocked and Failed, then
- * Limited), then the longest wait first. Home and the sidebar read this one order.
- */
-export const byUrgency = (a: ListNode, b: ListNode) =>
-	statusUrgency(a.info.status) - statusUrgency(b.info.status) || a.at - b.at;
-
-/**
- * Who started the rows the list keeps (#1101 cat 1). Threads never nest: they are flat
- * siblings (#1101 decision, 2026-11-13), so many agent-started rows are hidden, not folded.
- */
-export type StartedByFilter = "people" | "agents";
-
-export const STARTED_BY_FILTERS: Readonly<
-	Record<StartedByFilter, { label: string; keep: (n: ListNode) => boolean }>
-> = {
-	people: { label: "People", keep: (n) => !agentStarted(n) },
-	agents: { label: "Agents", keep: agentStarted },
-};
-
-/** The list's sections from feed units; `needsCount` is the server's full count when it sent one. */
+/** The list's sections from feed units; each count is the server's, past what loaded, when it sent one. */
 export function threadList(
 	units: readonly ThreadUnit[],
 	needsCount?: number,
 	settledCount?: number,
 	adjust?: StatusAdjust,
+	asksCount?: number,
 ): ThreadListModel {
-	const needs: ListNode[] = [];
 	let needsDelta = 0;
+	let asksDelta = 0;
 	let settledMoves = 0;
 	const pinned: ListNode[] = [];
 	const active: ListNode[] = [];
@@ -122,22 +100,32 @@ export function threadList(
 		if (wasSettled && nodes.every((n) => isAskStatus(n.info.status)))
 			settledMoves++;
 		for (const n of nodes) {
-			const needsNow = needsYouNow(n.thread, n.info);
-			if (adjust)
-				needsDelta += Number(needsNow) - Number(needsYouNow(n.thread));
+			if (adjust) {
+				needsDelta +=
+					Number(needsYouNow(n.thread, n.info)) - Number(needsYouNow(n.thread));
+				asksDelta +=
+					Number(isAskStatus(n.info.status)) -
+					Number(isAskStatus(statusOf(n.thread).status));
+			}
 			if (wasSettled && !isAskStatus(n.info.status)) settled.push(n);
-			else if (needsNow) needs.push(n);
 			else if (n.thread.pinnedAt) pinned.push(n);
 			else active.push(n);
 		}
 	}
-	needs.sort(byUrgency);
-	pinned.sort((a, b) => b.at - a.at);
-	active.sort(byRecency);
+	// A pin holds its place: only the person moves it.
+	pinned.sort((a, b) => time(a.thread.pinnedAt) - time(b.thread.pinnedAt));
+	active.sort(byNeed);
 	settled.sort((a, b) => b.at - a.at);
+	const needs = [...pinned, ...active]
+		.filter((n) => need(n) > 0)
+		.sort((a, b) => need(b) - need(a));
 	return {
 		needs,
 		needsCount: Math.max((needsCount ?? 0) + needsDelta, needs.length),
+		asksCount: Math.max(
+			(asksCount ?? 0) + asksDelta,
+			needs.filter((n) => need(n) === 2).length,
+		),
 		pinned,
 		active,
 		settled,

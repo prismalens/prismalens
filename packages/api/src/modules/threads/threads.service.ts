@@ -28,6 +28,7 @@ import {
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	DEFAULT_SETTLE_AFTER_DAYS,
+	FAILURE_NEEDS_MS,
 	FailureModeSchema,
 	type InvestigationJobData,
 	isWorkflowTerminal,
@@ -835,9 +836,22 @@ export class ThreadsService {
 			active: 0,
 			settled: 0,
 			needsThreads: 0,
+			needsAnswers: 0,
 		};
 		for (const u of units) counts[u.section]++;
-		for (const t of sectioned) if (t.section === "needs") counts.needsThreads++;
+		let needsUntil = Number.POSITIVE_INFINITY;
+		for (const t of sectioned) {
+			if (t.section !== "needs") continue;
+			if (t.state?.status === "failed" && !t.unseen)
+				needsUntil = Math.min(
+					needsUntil,
+					t.lastActivityAt.getTime() + FAILURE_NEEDS_MS,
+				);
+			counts.needsThreads++;
+			const status =
+				t.state?.status ?? (t.row.awaitingApprovalAt ? "approval" : null);
+			if (status === "approval" || status === "question") counts.needsAnswers++;
+		}
 		const listed = q.section
 			? units.filter((u) => u.section === q.section)
 			: units;
@@ -919,7 +933,12 @@ export class ThreadsService {
 			}),
 			nextCursor:
 				q.cursor + q.limit < listed.length ? q.cursor + q.limit : null,
-			counts,
+			counts: {
+				...counts,
+				...(Number.isFinite(needsUntil)
+					? { needsUntil: new Date(needsUntil).toISOString() }
+					: {}),
+			},
 		};
 	}
 

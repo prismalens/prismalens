@@ -101,9 +101,25 @@ describe("threadSection (#1020)", () => {
 		expect(threadSection(t, NOW, 3, "failed")).toBe("needs");
 	});
 
-	it("threadSection with status: 'failed' seen -> active", () => {
-		const t = facts({ status: "failed", lastVisitedAt: at("10T11:00:00"), lastActivityAt: at("10T10:00:00") });
-		expect(threadSection(t, NOW, 3, "failed")).toBe("active");
+	it("keeps a failure in Needs you after it is read, until it is a day old", () => {
+		const read = (failed: string) =>
+			facts({ status: "failed", lastVisitedAt: at("10T11:59:00"), lastActivityAt: at(failed) });
+		expect(threadSection(read("09T12:00:01"), NOW, 3, "failed")).toBe("needs");
+		expect(threadSection(read("09T12:00:00"), NOW, 3, "failed")).toBe("active");
+	});
+
+	it.each(["failed", "blocked", "interrupted", "limited"] as const)(
+		"settles a %s thread, and brings it back on new activity",
+		(status) => {
+			const t = facts({ status: "failed", autoResume: false, settledAt: at("10T10:00:00") });
+			expect(threadSection(t, NOW, 3, status)).toBe("settled");
+			expect(threadSection({ ...t, lastActivityAt: at("10T10:00:01") }, NOW, 3, status)).toBe("needs");
+		},
+	);
+
+	it.each(["approval", "question"] as const)("keeps a settled thread's %s in Needs you", (status) => {
+		const t = facts({ settledAt: at("10T11:00:00") });
+		expect(threadSection(t, NOW, 3, status)).toBe("needs");
 	});
 
 	it("threadSection with status: 'done' unseen -> active", () => {

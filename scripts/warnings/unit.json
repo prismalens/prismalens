@@ -17,13 +17,18 @@
 			"ref": "#1334"
 		},
 		{
-			"match": "^console: src/(components/thread/ThreadPage\\.send\\.test\\.tsx|lib/thread-window/use-thread-window\\.test\\.tsx|components/shell/ThreadTree\\.rest\\.test\\.tsx|components/thread/RewindDialog\\.test\\.tsx|components/shell/ThreadTree\\.ask-load\\.test\\.tsx|components/settings/HarnessSettings\\.turnLimit\\.test\\.tsx|components/shell/ThreadTree\\.needs\\.test\\.tsx|lib/api/hooks/use-investigation-events\\.window\\.test\\.tsx|components/investigation/transcript/nodes\\.rewind\\.test\\.tsx|components/home/PhoneHome\\.test\\.tsx|components/shell/ThreadTree\\.settle\\.test\\.tsx|components/settings/StagedCommand\\.test\\.tsx|components/thread/diff/TurnUndo\\.test\\.tsx|lib/api/hooks/use-settings-orpc\\.test\\.tsx|components/ui/toaster\\.test\\.tsx|lib/api/hooks/use-repositories-orpc\\.test\\.tsx|components/thread/diff/LazyTurnUndo\\.test\\.tsx|components/thread/use-rewind\\.test\\.tsx|lib/api/hooks/use-agent-setup-orpc\\.test\\.tsx|test/render\\.test\\.tsx|components/shell/ThreadList\\.filter-late\\.test\\.tsx|components/ui/toaster\\.retry\\.test\\.tsx|components/shell/ThreadList\\.filter\\.test\\.tsx|components/Sidebar\\.test\\.tsx|components/thread/diff/FileView\\.test\\.tsx|components/agent/AgentPicker\\.chip\\.test\\.tsx|components/thread/composer/use-composer-draft\\.save\\.test\\.tsx|components/settings/AgentDetail\\.test\\.tsx): (An update to .+ inside a test was not wrapped in act|A suspended resource finished loading inside a test|You called act\\(async)",
+			"match": "^console: src/(components/thread/ThreadPage\\.send\\.test\\.tsx|lib/thread-window/use-thread-window\\.test\\.tsx|components/thread/RewindDialog\\.test\\.tsx|components/settings/HarnessSettings\\.turnLimit\\.test\\.tsx|lib/api/hooks/use-investigation-events\\.window\\.test\\.tsx|components/investigation/transcript/nodes\\.rewind\\.test\\.tsx|components/settings/StagedCommand\\.test\\.tsx|components/thread/diff/TurnUndo\\.test\\.tsx|lib/api/hooks/use-settings-orpc\\.test\\.tsx|components/ui/toaster\\.test\\.tsx|lib/api/hooks/use-repositories-orpc\\.test\\.tsx|components/thread/diff/LazyTurnUndo\\.test\\.tsx|components/thread/use-rewind\\.test\\.tsx|lib/api/hooks/use-agent-setup-orpc\\.test\\.tsx|test/render\\.test\\.tsx|components/ui/toaster\\.retry\\.test\\.tsx|components/Sidebar\\.test\\.tsx|components/thread/diff/FileView\\.test\\.tsx|components/agent/AgentPicker\\.chip\\.test\\.tsx|components/thread/composer/use-composer-draft\\.save\\.test\\.tsx|components/settings/AgentDetail\\.test\\.tsx): (An update to .+ inside a test was not wrapped in act|A suspended resource finished loading inside a test|You called act\\(async)",
 			"why": "these frontend tests let a state update land after their last await",
 			"ref": "#1392"
 		},
 		{
 			"match": "^console: src/(components/projects/ProjectList\\.test\\.tsx|components/agent/AgentMark\\.test\\.tsx|components/run/RunTools\\.test\\.tsx|components/settings/usage\\.settings\\.test\\.ts|components/settings/agent-checks\\.test\\.tsx|components/usage/UsageLimitsPanel\\.test\\.tsx|hooks/use-row-keys\\.test\\.tsx|components/kit/Tabs\\.test\\.tsx|components/shared/RingTick\\.test\\.tsx|components/icons/brand-marks\\.test\\.tsx): The current testing environment is not configured to support act",
 			"why": "these frontend tests render without IS_REACT_ACT_ENVIRONMENT set",
+			"ref": "#1392"
+		},
+		{
+			"match": "^console: src/components/Sidebar\\.test\\.tsx: The tag <search> is unrecognized in this browser",
+			"why": "the test DOM does not know the HTML search element; browsers do",
 			"ref": "#1392"
 		},
 		{

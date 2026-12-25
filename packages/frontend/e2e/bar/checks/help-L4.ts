@@ -73,11 +73,24 @@ export const tracked =
 		}
 	};
 
-/** Hovering a list row shows its Answer button; the button opens the row's ask card beside it. */
+/** Resting the pointer on a waiting row opens its ask card beside it, once the row has its ask. */
 export async function openAskCard(page: Page, wrap: Locator): Promise<Locator> {
-	await wrap.hover();
-	await wrap.getByTestId("row-answer").click();
 	const card = page.getByTestId("row-ask-card");
-	await expect(card).toBeVisible();
+	await expect(async () => {
+		await page.mouse.move(1000, 700);
+		await wrap.hover();
+		await expect(card).toBeVisible({ timeout: 2_000 });
+	}).toPass({ timeout: 30_000 });
 	return card;
+}
+
+/** What the bar over the list counts: threads to answer and threads to look at. */
+export async function needsCount(page: Page): Promise<number> {
+	let sum = 0;
+	for (const part of ["needs-bar-answer", "needs-bar-look"])
+		sum += Number.parseInt(
+			(await page.getByTestId(part).textContent()) ?? "",
+			10,
+		);
+	return sum;
 }

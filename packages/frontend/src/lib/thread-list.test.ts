@@ -3,7 +3,7 @@
 
 import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { threadList } from "./thread-list.js";
+import { capped, needsWords, threadList } from "./thread-list.js";
 
 const makeThread = (over: Partial<ThreadRow> = {}): ThreadRow =>
 	({
@@ -36,72 +36,50 @@ const makeUnit = (
 });
 
 describe("threadList (#1101 category 1, 561805422)", () => {
-	it("lists every thread flat: each started thread that needs you is its own Needs-you row, counted once", () => {
-		const starter = makeThread({
-			id: "root-1",
-			title: "Root Thread",
-			lastActivityAt: "2026-11-12T11:00:00.000Z",
-			state: { status: "working" },
-		});
-		const by = { id: "root-1", title: "Root Thread", link: "/threads/root-1", via: "agent" as const };
-		const child1 = makeThread({
-			id: "child-1",
-			lastActivityAt: "2026-11-12T09:00:00.000Z",
-			startedBy: by,
-			state: { status: "approval" },
-		});
-		const child2 = makeThread({
-			id: "child-2",
-			lastActivityAt: "2026-11-12T10:00:00.000Z",
-			startedBy: by,
-			state: { status: "question" },
-		});
+	it("puts what needs you first in Threads, asks before stops, and the rest by activity whoever started it", () => {
+		const by = { id: "mine", title: "Mine", link: "/threads/mine", via: "agent" as const };
+		const at = (h: string) => `2026-11-12T${h}:00:00.000Z`;
+		const model = threadList(
+			[
+				makeThread({ id: "started", lastActivityAt: at("12"), startedBy: by, state: { status: "done" } }),
+				makeThread({ id: "mine", lastActivityAt: at("11"), state: { status: "working" } }),
+				makeThread({ id: "stopped-short", lastActivityAt: at("10"), state: { status: "interrupted" } }),
+				makeThread({ id: "old-ask", lastActivityAt: at("07"), startedBy: by, state: { status: "approval" } }),
+				makeThread({ id: "new-ask", lastActivityAt: at("08"), state: { status: "question" } }),
+			].map((t) => makeUnit([t])),
+		);
 
-		const model = threadList([makeUnit([starter]), makeUnit([child1]), makeUnit([child2])]);
-
-		expect(model.needs.map((n) => n.id)).toEqual(["child-1", "child-2"]);
-		expect(model.needsCount).toBe(2);
-		expect(model.active.map((n) => n.id)).toEqual(["root-1"]);
+		expect(model.active.map((n) => n.id)).toEqual(["new-ask", "old-ask", "stopped-short", "started", "mine"]);
+		expect(model.needs.map((n) => n.id)).toEqual(["new-ask", "old-ask", "stopped-short"]);
+		expect(model.needsCount).toBe(3);
 	});
 
-	it("sinks agent-started rows that need nothing below the rest, newest first within each", () => {
-		const by = { id: "s", title: "Starter", link: "/threads/s", via: "agent" as const };
-		const doneStarted = makeThread({ id: "done-started", lastActivityAt: "2026-11-12T12:00:00.000Z", startedBy: by, state: { status: "done" } });
-		const workingStarted = makeThread({ id: "working-started", lastActivityAt: "2026-11-12T09:00:00.000Z", startedBy: by, state: { status: "working" } });
-		const doneMine = makeThread({ id: "done-mine", lastActivityAt: "2026-11-12T08:00:00.000Z", state: { status: "done" } });
-		const fork = makeThread({ id: "done-fork", lastActivityAt: "2026-11-12T11:00:00.000Z", startedBy: { ...by, via: "fork" }, state: { status: "done" } });
+	it("keeps pinned threads in the order they were pinned, whatever they need, and counts what they need", () => {
+		const pin = (id: string, day: string, status: "done" | "question") =>
+			makeUnit([makeThread({ id, pinnedAt: `2026-11-${day}T10:00:00.000Z`, state: { status } })]);
+		const model = threadList([pin("second", "11", "question"), pin("first", "10", "done")]);
 
-		const model = threadList([doneStarted, workingStarted, doneMine, fork].map((t) => makeUnit([t])));
-
-		expect(model.active.map((n) => n.id)).toEqual(["done-fork", "working-started", "done-mine", "done-started"]);
+		expect(model.pinned.map((n) => n.id)).toEqual(["first", "second"]);
+		expect(model.needs.map((n) => n.id)).toEqual(["second"]);
+		expect(model.needsCount).toBe(1);
+		expect(model.active).toEqual([]);
 	});
 
-	it("a lone needs-you thread not in active", () => {
-		const lone = makeThread({
-			id: "lone-1",
-			title: "Lone approval thread",
-			state: { status: "approval" },
-		});
+	it("brings a settled thread that asks back into Threads and off the settled count", () => {
+		const asks = makeThread({ id: "asks", section: "settled", state: { status: "question" } });
+		const model = threadList([makeUnit([asks], "settled")], 1, 4);
 
-		const unit = makeUnit([lone], "active");
-		const model = threadList([unit]);
-
-		expect(model.needs.map((n) => n.id)).toEqual(["lone-1"]);
-		expect(model.active.map((n) => n.id)).toEqual([]);
+		expect(model.active.map((n) => n.id)).toEqual(["asks"]);
+		expect(model.settled).toEqual([]);
+		expect(model.settledCount).toBe(3);
 	});
 
-	it("pinned threads in pinned", () => {
-		const pinned = makeThread({
-			id: "pinned-1",
-			title: "Pinned Thread",
-			pinnedAt: "2026-11-12T10:00:00.000Z",
-			state: { status: "working" },
-		});
+	it("keeps the server's count past the loaded rows, less an ask this device just answered", () => {
+		const ask = (id: string) => makeUnit([makeThread({ id, state: { status: "approval" } })], "needs");
+		const model = threadList([ask("a"), ask("b")], 12, 0, (t, info) => (t.id === "a" ? { status: "working" } : info));
 
-		const model = threadList([makeUnit([pinned], "active")]);
-
-		expect(model.pinned.map((n) => n.id)).toEqual(["pinned-1"]);
-		expect(model.active.map((n) => n.id)).toEqual([]);
+		expect(model.needs.map((n) => n.id)).toEqual(["b"]);
+		expect(model.needsCount).toBe(11);
 	});
 
 	it("settled units in settled", () => {
@@ -125,5 +103,26 @@ describe("threadList (#1101 category 1, 561805422)", () => {
 		const model = threadList([makeUnit([a, b])]);
 
 		expect(model.active.map((n) => n.id)).toEqual(["inc-b", "inc-a"]);
+	});
+});
+
+describe("the one number for what needs you", () => {
+	it("stops at 9+", () => {
+		expect([1, 9, 10, 240].map(capped)).toEqual(["1", "9", "9+", "9+"]);
+	});
+
+	it("says what the number is made of", () => {
+		expect(needsWords({ needsCount: 3, asksCount: 2 })).toBe("2 to answer, 1 needs a look");
+		expect(needsWords({ needsCount: 2, asksCount: 0 })).toBe("2 need a look");
+		expect(needsWords({ needsCount: 1, asksCount: 1 })).toBe("1 to answer");
+	});
+
+	it("takes the asks past what loaded from the server, less one answered here", () => {
+		const asking = ["a", "b"].map((id) => makeUnit([makeThread({ id, state: { status: "question" } })], "needs"));
+		const count = (model: ReturnType<typeof threadList>) => [model.asksCount, model.needsCount];
+		expect(count(threadList(asking, 41, 0, undefined, 41))).toEqual([41, 41]);
+		const answered = threadList(asking, 41, 0, (t, info) => (t.id === "a" ? { status: "working" } : info), 41);
+		expect(count(answered)).toEqual([40, 40]);
+		expect(count(threadList(asking))).toEqual([2, 2]);
 	});
 });

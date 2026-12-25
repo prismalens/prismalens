@@ -127,7 +127,7 @@ test("A 5,000-item thread over Slow 3G with one drop: windowed, paged, jumpable,
 	await expect(page.getByTestId("composer-input")).toBeAttached({
 		timeout: 30_000,
 	});
-	await page.getByTestId("nav-search").click();
+	await page.keyboard.press("Control+k");
 	await expect(page.getByTestId("thread-search-input")).toBeVisible();
 	await page.keyboard.press("Escape");
 	await expect(page.getByTestId("thread-search")).toBeHidden();
@@ -139,7 +139,7 @@ test("A 5,000-item thread over Slow 3G with one drop: windowed, paged, jumpable,
 	const network = await throttle(page);
 
 	// 12.1: one round trip at the tail; 12.2: the DOM stays bounded.
-	await page.getByTestId("nav-search").click();
+	await page.keyboard.press("Control+k");
 	await page.getByTestId("thread-search-input").fill("Long thread (5,000");
 	await page.getByTestId("thread-search-result").first().click();
 	await expect(turnRow(page, "Turn 242:").first()).toBeVisible({

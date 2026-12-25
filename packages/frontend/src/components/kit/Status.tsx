@@ -40,13 +40,13 @@ export type StatusKind =
 
 /**
  * The registered action that fixes a status (#1125). Blocked's depends on its
- * stop mode (`key_rejected`) or host stop (`disk_full`); anything else opens the thread.
+ * stop mode (`key_rejected`) or host stop (`disk_full`); anything else has none.
  */
 export type FixRule =
 	| ActionId
 	| {
 			readonly byCause: Readonly<Record<string, ActionId>>;
-			readonly else: ActionId;
+			readonly else: ActionId | null;
 	  };
 
 export interface StatusDef {
@@ -76,7 +76,6 @@ export const STATUS_DEFS: Readonly<Record<StatusKind, StatusDef>> = {
 		text: "text-text-1",
 		Icon: ShieldAlert,
 		urgency: 0,
-		fix: "needs.answer",
 	},
 	question: {
 		word: "Question",
@@ -84,7 +83,6 @@ export const STATUS_DEFS: Readonly<Record<StatusKind, StatusDef>> = {
 		text: "text-text-1",
 		Icon: CircleHelp,
 		urgency: 0,
-		fix: "needs.answer",
 	},
 	blocked: {
 		word: "Blocked",
@@ -93,7 +91,7 @@ export const STATUS_DEFS: Readonly<Record<StatusKind, StatusDef>> = {
 		Icon: Ban,
 		urgency: 1,
 		wash: "bg-danger/10",
-		fix: { byCause: causeFixes, else: "needs.open" },
+		fix: { byCause: causeFixes, else: null },
 	},
 	failed: {
 		word: "Failed",
@@ -103,7 +101,10 @@ export const STATUS_DEFS: Readonly<Record<StatusKind, StatusDef>> = {
 		urgency: 1,
 		wash: "bg-danger/10",
 		// A signed-out agent's fix is its own sign-in, never Retry alone.
-		fix: { byCause: { sign_in: "needs.signIn" }, else: "needs.open" },
+		fix: {
+			byCause: { sign_in: "needs.signIn", checks: "needs.fixChecks" },
+			else: "needs.retry",
+		},
 	},
 	// PrismaLens's own restart cut the run off: nothing broke, so warn, and Resume picks it up.
 	interrupted: {

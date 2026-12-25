@@ -3,6 +3,7 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import { defineChecks, verdict } from "../bar";
+import { needsCount } from "./help-L4";
 
 /** The sidebar's unread threads, newest first; five is enough to find one with a divider. */
 async function unreadThreads(page: Page): Promise<string[]> {
@@ -68,7 +69,7 @@ export default defineChecks([
 			const links = await home.locator('a[href^="/threads/"]').count();
 			if (links > 0) fails.push(`Home lists ${links} threads`);
 			const unread = await page
-				.getByTestId("thread-tree")
+				.getByTestId("thread-list")
 				.locator('[data-testid="thread-row"][data-unread]')
 				.count();
 			if (unread === 0) fails.push("no sidebar row is marked unread");
@@ -111,13 +112,11 @@ export default defineChecks([
 		item: "3.5",
 		async run({ page, open }) {
 			await open("/new");
-			const tree = page.getByTestId("thread-tree");
+			const tree = page.getByTestId("thread-list");
 			await expect(tree).toBeVisible();
 
-			const countEl = page.getByTestId("thread-section-needs-count");
-			await expect(countEl).toBeVisible();
-			const countText = (await countEl.textContent())?.trim() ?? "";
-			const count = Number.parseInt(countText, 10);
+			await expect(page.getByTestId("needs-bar")).toBeVisible();
+			const count = await needsCount(page);
 
 			// The title follows the count a moment later; give it the time a person would.
 			await expect(page)

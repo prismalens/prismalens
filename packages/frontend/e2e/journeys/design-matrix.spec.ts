@@ -649,7 +649,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 	);
 	expect((await page.request.post(`/api${asking}/cancel`)).ok()).toBe(true);
 	await shoot("sidebar-sections", "/new", home, { widths: [DESK] });
-	// The row's fixed lines (#1020): place and status corner, title, meta with its badges; on a phone, in its Menu drawer.
+	// The row's fixed lines (#1020): its status, title and age, then its project and badges; on a phone, in its Menu drawer.
 	await shoot(
 		"sidebar-rows",
 		"/new",
@@ -792,7 +792,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 	await page.waitForTimeout(500);
 	await page.screenshot({ path: join(OUT, "frames-live-reduced.png") });
 
-	// A chat that waits on an approval: the sidebar's Needs you, at every width (#1020).
+	// A chat that waits on an approval: on top of the sidebar's threads, at every width (#1020).
 	const waiting = await designChat(
 		page,
 		"Rotate the staging API key fake-session:ask",
@@ -804,7 +804,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 		if (width < 768) await p.getByTestId("strip-menu").click();
 		else if (width < 1280) await p.getByTestId("nav-threads").click();
 		return p
-			.getByTestId("thread-section-needs")
+			.getByTestId("thread-section-threads")
 			.filter({ visible: true })
 			.locator(`[href="${waiting}"]`);
 	};
@@ -907,7 +907,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 	}
 
 	// Last, so no state above gains a row (#1020): one project thread with every badge. Its
-	// place, branch and two commits are real; the e2e stack has no code host and a project
+	// place is real; the e2e stack has no code host and a project
 	// thread has none, so the feed is given a two-PR stack.
 	const badged = await projectThreadWithCommits(page, 2);
 	await page.route("**/api/threads/feed**", async (route) => {
@@ -936,19 +936,15 @@ it("design coverage matrix", async ({ page, agents }) => {
 		"/new",
 		async (p) => {
 			await home(p);
+			// The row is redrawn once when its lazy context menu arrives (data-surface marks it), and a
+			// list scroll cancels a rest (useRest): wait for both before the one hover.
 			const row = p.locator(
-				`[data-testid="thread-row"][data-id="${badged.id}"]`,
+				`[data-testid="thread-row-wrap"][data-surface="thread.row"]:has([data-id="${badged.id}"])`,
 			);
-			await expect(row.getByTestId("row-place")).toHaveAttribute(
-				"aria-label",
-				"Project shop",
-			);
-			await expect(row.getByTestId("row-branch")).toHaveAttribute(
-				"aria-label",
-				`Branch ${badged.branch}`,
-			);
+			await expect(row).toHaveCount(1);
+			await expect(row.getByTestId("row-place")).toContainText("shop");
 			const badges = row.locator('[data-testid^="row-badge-"]');
-			await expect(badges).toHaveCount(3);
+			await expect(badges).toHaveCount(2);
 			expect(
 				await badges.evaluateAll((els) =>
 					els.map((e) => [
@@ -957,17 +953,9 @@ it("design coverage matrix", async ({ page, agents }) => {
 					]),
 				),
 			).toEqual([
-				["row-badge-pr", "2 PRs, newest #42, open"],
-				["row-badge-commits", "2 commits"],
+				["row-badge-pr", "Pull request #42, open, and 1 more"],
 				["row-badge-agent", AGENT_LABEL],
 			]);
-			// The row is redrawn once when its lazy context menu arrives (data-surface marks it), and a
-			// list scroll cancels a rest (useRest): wait for both before the one hover.
-			await expect(
-				p.locator(
-					`[data-testid="thread-row-wrap"][data-surface="thread.row"]:has([data-id="${badged.id}"])`,
-				),
-			).toHaveCount(1);
 			await row.scrollIntoViewIfNeeded();
 			await p.evaluate(
 				() =>
@@ -975,8 +963,8 @@ it("design coverage matrix", async ({ page, agents }) => {
 						requestAnimationFrame(() => requestAnimationFrame(() => r())),
 					),
 			);
-			await row.getByTestId("row-title").hover();
-			await expect(p.getByTestId("row-rest-card")).toBeVisible();
+			await row.hover();
+			await expect(p.getByTestId("row-rest-card")).toContainText(badged.branch);
 		},
 		{ widths: [DESK] },
 	);
