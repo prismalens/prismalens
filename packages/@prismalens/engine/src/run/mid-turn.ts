@@ -133,6 +133,9 @@ const NAMED_MS = 2_000;
 /** How long the session stays open after the last command it was kept for: the agent goes on by itself within a second. */
 const FOLLOW_UP_MS = 10_000;
 
+/** A message to record; `wentOn`: its agent went on after it, which is all that agent can tell. */
+export type JoinedLine = SteerLine & { wentOn?: true };
+
 interface OnItsWay {
 	line: SteerLine & { id: string };
 	/** The agent's own id for it, once it said so. */
@@ -156,7 +159,7 @@ export class MidTurn {
 	private taken: OnItsWay[] = [];
 	/** What the agent said it won't use, on its way back to the line. */
 	private returning: Promise<void> = Promise.resolve();
-	private unrecorded: SteerLine[] = [];
+	private unrecorded: JoinedLine[] = [];
 	/** What runs in the background, and the part of it that a message moved there. */
 	private background = new Set<string>();
 	private readonly moved = new Set<string>();
@@ -278,12 +281,14 @@ export class MidTurn {
 	}
 
 	private record(m: OnItsWay): void {
-		this.unrecorded.push(m.line);
+		this.unrecorded.push(
+			m.fate === "went-on" ? { ...m.line, wentOn: true } : m.line,
+		);
 		this.agent.changed();
 	}
 
 	/** The messages to record since the last call: read, or in a turn that ended without a word on them. */
-	rows(): SteerLine[] {
+	rows(): JoinedLine[] {
 		return this.unrecorded.splice(0);
 	}
 

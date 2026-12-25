@@ -28,7 +28,8 @@ const markdown = () => import("@/lib/markdown");
 
 /** What the message menu can tell about Edit before the server's preview (#1193). */
 type EditState = "editable" | "editRunning" | "editQueued" | "editViewOnly";
-type MessageState = "forkable" | "quotable" | "received" | EditState;
+type MessageState =
+	"forkable" | "quotable" | "received" | "unproven" | EditState;
 
 /** A user's sent message: Edit opens it in place, or why it can't now. */
 export interface MessageEdit {
@@ -47,6 +48,8 @@ export interface MessageCtx {
 	edit?: MessageEdit;
 	/** Opens or closes what the agent got for it, once it got something (#1166). */
 	onReceived?: () => void;
+	/** Sends a copy of a message its agent can't say it read. */
+	onAgain?: () => void;
 	facts: Facts<MessageState>;
 }
 
@@ -147,6 +150,15 @@ export const messageReceived = defineAction({
 	run: (c) => c.onReceived?.(),
 });
 
+/** A copy goes first; this one stays in the conversation. */
+export const messageSendAgain = defineAction({
+	id: "message.sendAgain",
+	label: "Send again",
+	icon: RotateCw,
+	when: (f) => !!f.is?.unproven,
+	run: (c) => c.onAgain?.(),
+});
+
 /** A message's context, with `forkable` set exactly when a fork handler is given. */
 export function messageCtx(
 	text: string,
@@ -155,6 +167,7 @@ export function messageCtx(
 	quote?: MessageQuote,
 	edit?: MessageEdit,
 	onReceived?: () => void,
+	onAgain?: () => void,
 ): MessageCtx {
 	return {
 		text,
@@ -163,6 +176,7 @@ export function messageCtx(
 		quote,
 		...(edit ? { edit } : {}),
 		...(onReceived ? { onReceived } : {}),
+		...(onAgain ? { onAgain } : {}),
 		// Read when a menu opens: the thread's box registers after the first render.
 		facts: {
 			get is() {
@@ -171,6 +185,7 @@ export function messageCtx(
 					forkable: !!onFork,
 					quotable: !!text && !!quote?.can(),
 					received: !!onReceived,
+					unproven: !!onAgain,
 					editable: !!edit,
 					editRunning: b === "running",
 					editQueued: b === "queued",

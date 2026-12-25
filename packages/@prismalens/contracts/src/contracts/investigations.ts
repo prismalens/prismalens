@@ -375,7 +375,7 @@ export const investigationsContract = {
 		.errors({ ALREADY_DELIVERED }),
 
 	/**
-	 * Send a message again that its agent may not have read; it goes first (#1334)
+	 * Send a message again that its agent may not have read, or can't say it read; it goes first (#1334)
 	 * POST /threads/:id/messages/:messageId/again
 	 */
 	sendMessageAgain: oc

@@ -1948,7 +1948,13 @@ async function* sessionRun(
 		const lines = midTurn?.rows() ?? [];
 		if (lines.length) yield* adapter.flush();
 		for (const line of lines)
-			yield adapter.midTurnMessage(line.text, line.id, line.context, line);
+			yield adapter.midTurnMessage(
+				line.text,
+				line.id,
+				line.context,
+				line,
+				line.wentOn,
+			);
 	};
 	const recordQueued = function* (): Generator<CanonicalEvent> {
 		for (const line of opts.steer?.queued?.() ?? [])

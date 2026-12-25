@@ -637,6 +637,8 @@ export type TranscriptItem =
 			senders?: MessageSender[];
 			/** Who else sent it before the others while it waited: "you" or a name. */
 			nowBy?: string;
+			/** The queued message it was, when its agent went on after taking it and can't say it read it. */
+			unproven?: string;
 			/** Its event's seq: where its turn starts, for the turn's snapshot (#1110). */
 			seq?: number;
 			/** When its turn's last work came, once the turn is over: the server times a folded turn so too. */
@@ -1571,6 +1573,9 @@ export function deriveTranscript(
 					...(event.references?.length ? { references: event.references } : {}),
 					...withSenders(event),
 					...(nowBy ? { nowBy } : {}),
+					...(event.wentOn && event.messageId
+						? { unproven: event.messageId }
+						: {}),
 					restart: via?.restart,
 					...(!via?.restart && systemWritten(event) && via?.cause
 						? { system: via.cause }

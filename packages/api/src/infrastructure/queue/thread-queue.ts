@@ -789,7 +789,10 @@ export class ThreadQueue {
 		return count > 0;
 	}
 
-	/** A copy of what the agent may not have read, first in line; the copy's id, or null when it was dealt with already. */
+	/**
+	 * A copy of what the agent may not have read, or went on after without a word on it, first in line;
+	 * the copy's id, or null when it was dealt with already.
+	 */
 	async sendAgain(
 		threadId: string,
 		id: string,
@@ -800,8 +803,20 @@ export class ThreadQueue {
 				where: {
 					id,
 					investigationId: threadId,
-					state: "unsure",
 					endedAt: null,
+					OR: [
+						{ state: "unsure" },
+						{
+							state: "handed_over",
+							attempts: {
+								some: {
+									canProveRead: true,
+									wentOnAt: { not: null },
+									readAt: null,
+								},
+							},
+						},
+					],
 				},
 				data: { endedAt: clock.date() },
 			});

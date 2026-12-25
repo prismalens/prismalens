@@ -5,6 +5,7 @@ import {
 	type Artifact,
 	type ChipAttrs,
 	compareKeys,
+	handedOverLine,
 	isNeedsYou,
 	type LinkTarget,
 	type MessageCause,
@@ -77,6 +78,7 @@ import {
 	EditableMessage,
 	EditProvider,
 	type TranscriptEdit,
+	useSendAgain,
 } from "@/components/thread/rewind-edit";
 import { SubagentNode } from "@/components/thread/SubagentNode";
 import {
@@ -1900,6 +1902,7 @@ function SentMessage({
 	const { item } = message;
 	const [open, toggle] = useFold(turnInputFold(item.key), false);
 	const inputs = item.inputs?.length ? item.inputs : null;
+	const again = useSendAgain(item.senders ? undefined : item.unproven);
 	return (
 		<>
 			<Surface
@@ -1911,10 +1914,12 @@ function SentMessage({
 					messageQuote(item.text, itemEventKey(item.key)),
 					edit,
 					inputs ? toggle : undefined,
+					again,
 				)}
 			>
 				<OperatorMessage
 					{...message}
+					agent={agent}
 					received={inputs ? { open, onToggle: toggle } : undefined}
 				/>
 			</Surface>
@@ -1933,6 +1938,7 @@ function OperatorMessage({
 	briefFrom,
 	note,
 	runId,
+	agent,
 	received,
 	...slot
 }: {
@@ -1943,6 +1949,7 @@ function OperatorMessage({
 	briefFrom?: string;
 	note?: string;
 	runId?: string;
+	agent: string;
 	/** Set once the agent got something for it: the details' button. */
 	received?: { open: boolean; onToggle: () => void };
 } & ComponentPropsWithRef<"li">) {
@@ -2002,6 +2009,7 @@ function OperatorMessage({
 				)}
 				{item.nowBy && `, sent now by ${item.nowBy}`}
 				{note && `, ${note}`}
+				{item.unproven && `. ${handedOverLine("went_on", { agent })}`}
 				{received && (
 					<TurnInputButton
 						{...received}

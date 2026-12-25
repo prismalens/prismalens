@@ -554,6 +554,7 @@ export class AcpAdapter {
 		messageId: string | undefined,
 		context: MessageContextRefs | undefined,
 		sender: SenderFields,
+		wentOn?: true,
 	): CanonicalEvent {
 		return {
 			kind: "operator_message",
@@ -562,6 +563,7 @@ export class AcpAdapter {
 			mode: "now",
 			delivered: true,
 			midTurn: true,
+			...(wentOn ? { wentOn } : {}),
 			...senderFields(sender),
 			...contextRefs(context),
 			...(messageId ? { messageId } : {}),

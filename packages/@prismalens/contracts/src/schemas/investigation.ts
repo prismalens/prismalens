@@ -1150,6 +1150,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			references: z.array(ReferenceRefSchema).optional(),
 			/** It entered the turn under way, which went on: it starts none of its own. */
 			midTurn: z.literal(true).optional(),
+			/** With `midTurn`: the agent went on after taking it, and can't say it read it. */
+			wentOn: z.literal(true).optional(),
 			/** The `message_queued` this delivers or gives up on; absent before #820. */
 			messageId: z.string().uuid().optional(),
 			/** Other queued messages this one carries, as a resume after a limit does (#1024). */

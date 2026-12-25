@@ -101,6 +101,7 @@ import {
 	useAnswerAsk,
 	useHandoffPreview,
 	useResumeInvestigation,
+	useSendMessageAgain,
 	useSendQueuedNow,
 } from "@/lib/api/hooks/use-investigations-orpc";
 import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
@@ -737,6 +738,19 @@ export function ThreadPage({ id }: { id: string }) {
 		useCallback(() => setFocusSignal((n) => n + 1), []),
 	);
 	const sendWaiting = useSendQueuedNow();
+	const sendAgain = useSendMessageAgain();
+	const resendMessage = (messageId: string) =>
+		sendAgain.mutate(
+			{ id, messageId },
+			{
+				onError: (e: unknown) =>
+					toast({
+						title: "Not sent again",
+						description: getErrorMessage(e),
+						variant: "destructive",
+					}),
+			},
+		);
 	const { goTo } = jumps;
 	const wasSheet = useRef(false);
 	useEffect(() => {
@@ -2340,6 +2354,7 @@ export function ThreadPage({ id }: { id: string }) {
 											? "queued"
 											: null,
 									send: (seq, text) => rewind.open({ mode: "edit", seq, text }),
+									...(operates ? { again: resendMessage } : {}),
 								}}
 							/>
 						</RewindRowsProvider>
