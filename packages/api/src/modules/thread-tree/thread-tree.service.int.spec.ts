@@ -2034,6 +2034,23 @@ describe("stop notices and the live status line (#1101 cat 10, amendment 2026-11
 			});
 		});
 
+		it("an app, then messaged again before its idle starter hears: the card still names the app", async () => {
+			const by = { by: "app", id: "a1", name: "Helper" };
+			const { root, db } = await stoppedChild(() => by);
+			live.delete(root);
+			await prisma.investigation.update({ where: { id: root }, data: { status: "completed" } });
+			await tree.tick();
+			expect(await prisma.threadMessage.count({ where: { toId: root, type: "notice", state: "queued" } })).toBe(1);
+			await prisma.investigation.update({ where: { id: db }, data: { status: "running", completedAt: null, stoppedBy: null } });
+			await prisma.investigation.update({ where: { id: root }, data: { status: "running" } });
+			live.add(root);
+			await tree.tick();
+			expect(last(root)).toContain('stopped by the connected app "Helper"');
+			expect((await events(root)).find((e) => e.kind === "threads_stopped")).toMatchObject({
+				stops: [{ threadId: db, reason: "user_stop", stoppedBy: by }],
+			});
+		});
+
 		it.each([
 			["Release\nprep", 'stopped by another thread, "Release prep" (/threads/t9)'],
 			[null, "stopped by another thread (/threads/t9)"],

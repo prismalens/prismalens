@@ -762,6 +762,7 @@ model ThreadMessage {
   mode        String    @default("queue") // queue | steer
   state       String    @default("queued") // queued | delivered | withdrawn
   requestId   String // the sender's idempotency key; a result's is its child's end
+  stoppedBy   String? // a stop notice's JSON StoppedBy, as it was when the thread stopped
   createdAt   DateTime  @default(now())
   deliveredAt DateTime?
 

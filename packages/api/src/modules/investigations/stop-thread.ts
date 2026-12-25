@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { Logger } from "@nestjs/common";
 import type { StoppedBy } from "@prismalens/contracts";
+import { CANCELLED_MESSAGE } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
 import type { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import type { InvestigationsService } from "./investigations.service.js";
 import { STOPPED_QUEUED, STOPPED_UNHELD } from "./stopped-by.js";
+
+const logger = new Logger("StopThread");
 
 /** Long enough for a run that just took its job to start listening for a cancel. */
 export const CANCEL_PUBLISH_RETRY_MS = 250;
@@ -33,7 +37,7 @@ export async function stopThread(
 	if (thread.status === "pending" && (await dispatch.cancelPendingJob(id))) {
 		await investigations.noteStopper(id, by);
 		if (!(await restore(STOPPED_QUEUED)))
-			await investigations.cancelPending(id);
+			await cancelFirstRun(investigations, id, by);
 		return "ended";
 	}
 	// Past here a dispatcher may have claimed the job; the run that holds it writes the end.
@@ -46,6 +50,35 @@ export async function stopThread(
 	if (receivers) return "asked";
 	// The job first: a row left `running` would read as failed after the next restart.
 	await dispatch.cancelOrphanedRun(id);
-	if (!(await restore(STOPPED_UNHELD))) await investigations.cancelPending(id);
+	if (!(await restore(STOPPED_UNHELD)))
+		await cancelFirstRun(investigations, id, by);
 	return "ended";
+}
+
+/** The next message clears who stopped the thread, so the conversation keeps an app's or thread's name. */
+async function cancelFirstRun(
+	investigations: InvestigationsService,
+	id: string,
+	by: StoppedBy | null,
+): Promise<void> {
+	const ended = await investigations.cancelPending(id);
+	if (!ended || !by) return;
+	// The standing is written; a line that can't be is only logged.
+	try {
+		await investigations.appendEvents(id, [
+			{
+				kind: "error",
+				runId: id,
+				branchId: "run",
+				path: [],
+				ts: clock.date().toISOString(),
+				seq: (await investigations.lastEventSeq(id)) + 1,
+				message: CANCELLED_MESSAGE,
+			},
+		]);
+	} catch (e) {
+		logger.warn(
+			`Could not record who stopped ${id} in the conversation: ${(e as Error).message}`,
+		);
+	}
 }

@@ -2053,6 +2053,8 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 						status: WorkflowStatusSchema,
 						completedAt: z.string().nullable(),
 						error: z.string().nullable(),
+						/** The row's stored `stoppedBy`, as it was. */
+						stoppedBy: z.string().nullable().optional(),
 					}),
 				})
 				.optional(),

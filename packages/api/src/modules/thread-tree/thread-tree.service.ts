@@ -1379,6 +1379,7 @@ export class ThreadTreeService
 						toId: r.parentId,
 						type: NOTICE,
 						text: line,
+						stoppedBy: r.stoppedBy,
 						requestId: noticeKey(reason, r.completedAt ?? r.updatedAt),
 					},
 				})
@@ -1465,7 +1466,7 @@ export class ThreadTreeService
 					const reason = noticeReason(n.requestId);
 					const from = await this.row(n.fromId);
 					if (!reason || !from) continue;
-					const stoppedBy = stopperOf(from, reason);
+					const stoppedBy = stopperOf(n, reason);
 					stops.push({
 						threadId: from.id,
 						title: from.title,

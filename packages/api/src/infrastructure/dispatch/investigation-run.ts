@@ -1582,6 +1582,7 @@ export function followUpEnd(
 		completedAt: Date | null;
 		error: string | null;
 		lastTurnOutcome: TurnOutcome;
+		stoppedBy?: string | null;
 	};
 } {
 	const kept = {
@@ -1589,6 +1590,7 @@ export function followUpEnd(
 		completedAt: restore.completedAt ? new Date(restore.completedAt) : null,
 		error: restore.error,
 		lastTurnOutcome: outcome,
+		stoppedBy: restore.stoppedBy,
 	};
 	if (!ran) return { row: kept };
 	const said = sentence ?? "The agent stopped without saying why.";

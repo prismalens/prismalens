@@ -107,6 +107,7 @@ describe("a thread an app stops", () => {
 		const id = await running("First run");
 		expect(await stops(claude.caller, id)).toContain("1 stopped.");
 		expect(await info(id)).toEqual({ status: "stopped", stoppedBy: claude.by });
+		expect(await errorsOf(id)).toEqual([{ message: "investigation cancelled", stoppedBy: claude.by }]);
 	});
 
 	it("names the app on a first run still in the queue", async () => {
@@ -117,6 +118,7 @@ describe("a thread an app stops", () => {
 		});
 		expect(await stops(claude.caller, id)).toContain("1 stopped.");
 		expect(await info(id)).toEqual({ status: "stopped", stoppedBy: claude.by });
+		expect(await errorsOf(id)).toEqual([{ message: "investigation cancelled", stoppedBy: claude.by }]);
 	});
 
 	it("names the app on a queued follow-up, and in the conversation's own line for it", async () => {
@@ -216,6 +218,66 @@ describe("a later turn is not the app's", () => {
 		expect((await row(id)).stoppedBy).toBeNull();
 		await personStops(id);
 		expect((await info(id))?.stoppedBy).toBeUndefined();
+	});
+});
+
+describe("a new turn that never ran leaves the thread as the app stopped it", () => {
+	const stoppedThenMessaged = async (title: string) => {
+		const claude = await app();
+		const id = await followUp(title, { status: "cancelled", stoppedBy: JSON.stringify(claude.by) });
+		expect((await row(id)).stoppedBy).toBeNull();
+		return { claude, id };
+	};
+
+	it("refused: the app", async () => {
+		const { claude, id } = await stoppedThenMessaged("Refused");
+		await dispatch.restoreFollowUp(id, "PrismaLens restarted.", "error");
+		expect(await info(id)).toEqual({ status: "stopped", stoppedBy: claude.by });
+		expect(await errorsOf(id)).toEqual([{ message: "PrismaLens restarted.", stoppedBy: undefined }]);
+	});
+
+	it("taken back from the queue: the app", async () => {
+		const { claude, id } = await stoppedThenMessaged("Taken back");
+		expect(await dispatch.withdrawQueued(id, "The app was disconnected.")).toBe(true);
+		expect(await info(id)).toEqual({ status: "stopped", stoppedBy: claude.by });
+	});
+
+	it("its resume refused after a restart: the app", async () => {
+		const { claude, id } = await stoppedThenMessaged("Resume refused");
+		const { payload } = await (await pl.prisma()).job.findUniqueOrThrow({ where: { investigationId: id } });
+		const { resume } = JSON.parse(payload);
+		await (dispatch as unknown as { refuseRecovery: (...a: unknown[]) => Promise<void> }).refuseRecovery(id, resume, "it is gone.", payload);
+		expect(await row(id)).toMatchObject({ status: "cancelled", stoppedBy: JSON.stringify(claude.by) });
+	});
+
+	it("refused after another app asked it to stop: the newer app", async () => {
+		const { id } = await stoppedThenMessaged("Newer stop");
+		const codex = await app("Codex");
+		await investigations.markStopRequested(id, codex.by);
+		await dispatch.restoreFollowUp(id, "PrismaLens restarted.", "error");
+		expect(await info(id)).toEqual({ status: "stopped", stoppedBy: codex.by });
+	});
+
+	it("refused after the user asked it to stop: the user", async () => {
+		const { id } = await stoppedThenMessaged("User's newer stop");
+		await investigations.markStopRequested(id);
+		await dispatch.restoreFollowUp(id, "PrismaLens restarted.", "error");
+		expect(await info(id)).toEqual({ status: "stopped" });
+	});
+
+	it("ended by its own run before the agent had it: the app", async () => {
+		const { claude, id } = await stoppedThenMessaged("Never delivered");
+		const { payload } = await (await pl.prisma()).job.findUniqueOrThrow({ where: { investigationId: id } });
+		const { followUpEnd } = await import("../../src/infrastructure/dispatch/investigation-run.js");
+		const end = followUpEnd(false, JSON.parse(payload).resume.restore, "error", "it could not start");
+		expect(await investigations.settleFollowUp(id, end.row, { stopped: false })).toBe(true);
+		expect(await info(id)).toEqual({ status: "stopped", stoppedBy: claude.by });
+	});
+
+	it("stopped by the user: the user", async () => {
+		const { id } = await stoppedThenMessaged("Stopped again");
+		await personStops(id);
+		expect(await info(id)).toEqual({ status: "stopped" });
 	});
 });
 

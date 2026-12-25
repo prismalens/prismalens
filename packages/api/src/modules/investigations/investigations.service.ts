@@ -402,6 +402,31 @@ export class InvestigationsService {
 		});
 	}
 
+	/**
+	 * Names who stopped the thread before a turn that never ran. Written before that turn's end:
+	 * a stop asked for since then is newer and keeps its own name.
+	 */
+	async putBackStopper(
+		id: string,
+		stoppedBy: string | null | undefined,
+		db: {
+			investigation: {
+				updateMany(a: Prisma.InvestigationUpdateManyArgs): PromiseLike<unknown>;
+			};
+		} = this.prisma,
+	): Promise<void> {
+		if (!stoppedBy) return;
+		await db.investigation.updateMany({
+			where: {
+				id,
+				status: { in: [...LIVE_WORKFLOW_STATUSES] },
+				stopRequestedAt: null,
+				stoppedBy: null,
+			},
+			data: { stoppedBy },
+		});
+	}
+
 	/** The end of a stopped turn, naming the app or thread that stopped it; any other event as it is. */
 	private async signed(
 		id: string,
@@ -469,9 +494,13 @@ export class InvestigationsService {
 			completedAt: Date | null;
 			error: string | null;
 			lastTurnOutcome: TurnOutcome;
+			stoppedBy?: string | null;
 		},
 		opts: { stopped: boolean },
 	): Promise<boolean> {
+		const { stoppedBy, ...standing } = end;
+		if (end.lastTurnOutcome !== "stopped")
+			await this.putBackStopper(id, stoppedBy);
 		const { count } = await this.prisma.investigation.updateMany({
 			where: {
 				id,
@@ -479,7 +508,7 @@ export class InvestigationsService {
 				...(opts.stopped ? {} : { stopRequestedAt: null }),
 			},
 			data: {
-				...end,
+				...standing,
 				liveTurn: null,
 				stopRequestedAt: null,
 				updatedAt: clock.date(),
