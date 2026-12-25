@@ -28,6 +28,7 @@ import {
 	INTERRUPT_CAUSES,
 	interruptedAt,
 	isOwnStop,
+	originOf,
 	outcomeOf,
 	plToolName,
 	rowKey,
@@ -620,6 +621,8 @@ export type TranscriptItem =
 			inbound?: InboundRow;
 			/** Set when a connected app wrote any of it: never labelled "You" or edited as yours. */
 			senders?: MessageSender[];
+			/** Who else sent it before the others while it waited: "you" or a name. */
+			nowBy?: string;
 			/** Its event's seq: where its turn starts, for the turn's snapshot (#1110). */
 			seq?: number;
 			/** When its turn's last event came, once the turn is over: the server times a folded turn so too. */
@@ -647,6 +650,8 @@ export type TranscriptItem =
 			kind: "node";
 			key: string;
 			event: CanonicalEvent;
+			/** On a received message: who else sent it before the others, "you" or a name. */
+			nowBy?: string;
 			inputs?: TurnInputRef[];
 	  }
 	/** An incoming message, its states and provider retries folded into one row (#1101 cat 17 item 9). */
@@ -676,6 +681,17 @@ const DELEGATE_TOOL = /^(task|agent|delegate)/i;
 /** How another thread's message reaches this one's agent (`treeMessageText`); older rows used the tree form. */
 const THREAD_DELIVERY = /^\[Message from (.+?) \((\/[^)\s]+)\)\] ([\s\S]*)$/;
 const TREE_DELIVERY = /^\[FROM (.+?) #(\d+)\] ([a-z_]+): ([\s\S]*)$/;
+
+/** Who sent a waiting message before the others, when that was not its own sender. */
+function cutInBy(
+	e: Extract<CanonicalEvent, { kind: "operator_message" }>,
+): string | undefined {
+	const by = e.nowBy;
+	if (!by) return undefined;
+	const own = originOf(e);
+	if (by.id ? by.id === own.id : by.kind === own.kind) return undefined;
+	return by.kind === "person" ? "you" : senderName({ text: "", origin: by });
+}
 
 /**
  * A message another thread sent, by its recorded origin; null for any other message. One from
@@ -1095,6 +1111,7 @@ export function deriveTranscript(
 		messageId?: string;
 		text?: string;
 		row?: Extract<TranscriptItem, { kind: "input" }>;
+		nowBy?: string;
 	} | null = null;
 	// The run's first end (stop, failure) is its standing; any later end is a follow-up's.
 	let sawEnd = prior?.ended ?? false;
@@ -1366,11 +1383,12 @@ export function deriveTranscript(
 					!sawAgent && operators.length === 0 && !prior?.operators;
 				const fromThread =
 					isFirst && event.origin ? null : threadDelivery(event);
+				const nowBy = cutInBy(event);
 				if (
 					(event.messageId && carried.has(event.messageId)) ||
 					(fromThread && carriedText.has(fromThread.text))
 				) {
-					turnOwner =
+					const card =
 						items.findLast(
 							(i): i is Extract<TranscriptItem, { kind: "node" }> =>
 								i.kind === "node" &&
@@ -1380,8 +1398,14 @@ export function deriveTranscript(
 									? i.event.messageId === event.messageId
 									: i.event.text === fromThread?.text),
 						) ?? null;
-					if (!turnOwner)
-						awaiting = { messageId: event.messageId, text: fromThread?.text };
+					turnOwner = card;
+					if (card && nowBy) card.nowBy = nowBy;
+					if (!card)
+						awaiting = {
+							messageId: event.messageId,
+							text: fromThread?.text,
+							nowBy,
+						};
 					break;
 				}
 				const env = outcomeOf(event);
@@ -1400,7 +1424,12 @@ export function deriveTranscript(
 				}
 				if (fromThread) {
 					closeGroup();
-					items.push({ kind: "node", key, event: fromThread });
+					items.push({
+						kind: "node",
+						key,
+						event: fromThread,
+						...(nowBy ? { nowBy } : {}),
+					});
 					turnOwner = items.at(-1) as typeof turnOwner;
 					break;
 				}
@@ -1512,6 +1541,7 @@ export function deriveTranscript(
 					...(event.quotes?.length ? { quotes: event.quotes } : {}),
 					...(event.references?.length ? { references: event.references } : {}),
 					...withSenders(event),
+					...(nowBy ? { nowBy } : {}),
 					restart: via?.restart,
 					...(!via?.restart && systemWritten(event) && via?.cause
 						? { system: via.cause }
@@ -1871,18 +1901,21 @@ export function deriveTranscript(
 					};
 					const held = awaiting?.row;
 					if (
-						held &&
+						awaiting &&
 						event.kind === "thread_message" &&
 						event.direction === "received" &&
-						(awaiting?.messageId && event.messageId
+						(awaiting.messageId && event.messageId
 							? event.messageId === awaiting.messageId
-							: event.text === awaiting?.text)
+							: event.text === awaiting.text)
 					) {
-						node.inputs = held.inputs;
-						const at = items.indexOf(held);
-						if (at >= 0) cutItem(at);
-						if (turnOwner === held) turnOwner = node;
-						awaiting = null;
+						if (awaiting.nowBy) node.nowBy = awaiting.nowBy;
+						if (held) {
+							node.inputs = held.inputs;
+							const at = items.indexOf(held);
+							if (at >= 0) cutItem(at);
+							if (turnOwner === held) turnOwner = node;
+							awaiting = null;
+						}
 					}
 					items.push(node);
 				}

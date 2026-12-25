@@ -87,6 +87,44 @@ export function batchOf(
 	return { text, origin: { kind: mixed }, parts: [...parts] };
 }
 
+const LABEL_CHARS = 120;
+const firstLine = (text: string): string => {
+	const line =
+		text
+			.replace(/^\[PrismaLens\] /, "")
+			.trim()
+			.split("\n")[0] ?? "";
+	return line.length > LABEL_CHARS
+		? `${line.slice(0, LABEL_CHARS - 1)}…`
+		: line;
+};
+
+/** What a waiting row says for a message that no person, thread or app wrote; theirs show their own words. */
+export function labelOf({
+	text,
+	origin,
+	parts = [],
+}: OutgoingMessage): string | undefined {
+	switch (origin.kind) {
+		case "schedule":
+			return "scheduled message";
+		case "pr":
+			return "new activity";
+		case "wake":
+			return firstLine(text) || undefined;
+		case "system":
+			if (origin.about) return `your answer about ${origin.about}`;
+			if (
+				parts.length > 1 &&
+				parts.every((p) => ["thread", "child"].includes(p.origin.kind))
+			)
+				return `results from ${parts.length} threads`;
+			return firstLine(text) || undefined;
+		default:
+			return undefined;
+	}
+}
+
 /** The fields a job's `resume`, a queued line or an event keeps of who sent a message. */
 export const senderOf = (said: OutgoingMessage) => ({
 	origin: said.origin,

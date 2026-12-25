@@ -2932,6 +2932,7 @@ async function* sessionRun(
 						text: queued.text,
 						origin: queued.origin,
 						parts: queued.parts,
+						nowBy: queued.nowBy,
 						attachments: queued.attachments,
 						// The job's own notes go after what the message carries.
 						context: opts.resume.context?.addendum

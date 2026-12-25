@@ -164,6 +164,7 @@ import {
 	batchOf,
 	fromSystem,
 	jobMessage,
+	labelOf,
 	type OpeningJob,
 	openingOrigin,
 	pressedByPerson,
@@ -2718,6 +2719,7 @@ export class DispatchService
 				threadId: id,
 				text: said.text,
 				sender: origin,
+				label: labelOf(said),
 				...(mode === "now" ? { how: "interrupt" as const } : {}),
 				...(Object.keys(extras).length ? { extras } : {}),
 			});

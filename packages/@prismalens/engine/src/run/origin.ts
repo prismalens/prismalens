@@ -12,6 +12,8 @@ export interface OutgoingMessage {
 	parts?: MessagePart[];
 	/** `text` is a whole prompt as it was sent before, its sender's line included. */
 	asSent?: boolean;
+	/** Who chose Send now for it while it waited. */
+	nowBy?: MessageOrigin;
 }
 
 /** A name on one line and without brackets, so it can't close the header or add a line to it. */
@@ -43,13 +45,27 @@ function senderOf(origin: MessageOrigin): string {
 	}
 }
 
-function headed(origin: MessageOrigin, text: string): string {
+/** Who put a message before the others; the words after it are still its sender's. */
+function cutIn(origin: MessageOrigin, by: MessageOrigin | undefined): string {
+	if (!by) return "";
+	if (by.kind === "person") return ". The user sent it now";
+	return (by.id ? by.id === origin.id : by.kind === origin.kind)
+		? ". It was sent now, ahead of others"
+		: `. Sent now by ${senderOf(by)}`;
+}
+
+function headed(
+	origin: MessageOrigin,
+	text: string,
+	nowBy?: MessageOrigin,
+): string {
+	const now = cutIn(origin, nowBy);
 	const header =
 		origin.kind === "person"
 			? `[From ${senderOf(origin)}]`
 			: origin.kind === "app"
-				? `[From ${senderOf(origin)}. It can't approve anything for the user]`
-				: `[From ${senderOf(origin)}, not the user]`;
+				? `[From ${senderOf(origin)}. It can't approve anything for the user${now}]`
+				: `[From ${senderOf(origin)}, not the user${now}]`;
 	return `${header}\n${text}`;
 }
 
@@ -93,7 +109,10 @@ function markedParts(text: string, parts: readonly MessagePart[]): string[] {
 }
 
 /** A message as a queue, a job or an event holds it; `origin` is absent on one from before #1334 L12. */
-export type Said = Pick<OutgoingMessage, "text" | "parts" | "asSent"> & {
+export type Said = Pick<
+	OutgoingMessage,
+	"text" | "parts" | "asSent" | "nowBy"
+> & {
 	origin?: MessageOrigin;
 };
 
@@ -118,14 +137,14 @@ export function commandOf(said: Said): string | null {
  */
 export function withSender(text: string, said: Said): string {
 	if (said.asSent || commandOf(said)) return text;
-	const { origin, parts } = said;
+	const { origin, parts, nowBy } = said;
 	// A part among others names its sender even when that is the user, or it would read as the part before it.
 	if (parts?.some((p) => p.origin.kind !== "person")) {
 		const marked = markedParts(text, parts);
 		return parts
-			.map((p, i) => headed(p.origin, marked[i] ?? p.text))
+			.map((p, i) => headed(p.origin, marked[i] ?? p.text, nowBy))
 			.join("\n\n");
 	}
 	if (parts?.length || !origin || origin.kind === "person") return text;
-	return headed(origin, text);
+	return headed(origin, text, nowBy);
 }

@@ -43,7 +43,14 @@ const STATUS: Record<InboundTone, StatusKind> = {
  * An incoming message as one quiet line (sheet §10): its state's icon and words,
  * who sent it, its time; the text quoted under it, retries under that. No box.
  */
-export function InboundRowView({ row }: { row: InboundRow }) {
+export function InboundRowView({
+	row,
+	nowBy,
+}: {
+	row: InboundRow;
+	/** Who sent it before the others: "you" or a name. */
+	nowBy?: string;
+}) {
 	const locale =
 		typeof navigator === "undefined" ? undefined : navigator.language;
 	const { tone, text } = inboundWords(row, locale);
@@ -147,6 +154,7 @@ export function InboundRowView({ row }: { row: InboundRow }) {
 								<span data-testid="inbound-words">{text}</span>
 							</>
 						)}
+						{nowBy && ` · sent now by ${nowBy}`}
 					</span>
 					{/* Its sender is never the obvious one, so it stays (`META_SENDER`); the time shows on hover. */}
 					<span

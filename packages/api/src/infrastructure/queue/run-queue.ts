@@ -91,6 +91,7 @@ export async function lineOf(
 			: {}),
 		...(context ? { context } : {}),
 		...(item.how === "interrupt" ? { now: true } : {}),
+		...(item.nowBy ? { nowBy: JSON.parse(item.nowBy) as MessageOrigin } : {}),
 	};
 }
 

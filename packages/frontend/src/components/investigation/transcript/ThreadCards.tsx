@@ -136,7 +136,14 @@ export function ThreadsStoppedCard({
  * and the time, then the text under a 2 px bar that clamps and expands. Received reads
  * at full strength; sent reads quieter. Past the pair cap it is held, with its mark.
  */
-export function ThreadMessageCard({ event }: { event: Ev<"thread_message"> }) {
+export function ThreadMessageCard({
+	event,
+	nowBy,
+}: {
+	event: Ev<"thread_message">;
+	/** Who else sent it before the others: "you" or a name. */
+	nowBy?: string;
+}) {
 	const [open, setOpen] = useState(false);
 	const sent = event.direction === "sent";
 	const Icon = sent ? ArrowUpRight : ArrowDownLeft;
@@ -166,7 +173,11 @@ export function ThreadMessageCard({ event }: { event: Ev<"thread_message"> }) {
 					) : (
 						peerName
 					)}
-					{event.mode === "steer" && !event.outcome ? " · steered" : ""}
+					{nowBy
+						? ` · sent now by ${nowBy}`
+						: event.mode === "steer" && !event.outcome
+							? " · steered"
+							: ""}
 				</span>
 				{sent && event.outcome && !held && (
 					<MessageOutcome outcome={event.outcome} />
