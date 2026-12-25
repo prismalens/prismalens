@@ -230,6 +230,25 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			});
 		});
 
+		it("a limit that clears while its session is read is shown with its reset or not at all, never without a time", async () => {
+			const t = await thread();
+			const s = lifecycle();
+			await s.onSettled(t.id, { outcome: "failed", error: RESET_TEXT });
+			const row = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			const latest = wakes.latest.bind(wakes);
+			const spy = vi.spyOn(wakes, "latest").mockImplementationOnce(async (...args) => {
+				const wake = await latest(...args);
+				await s.onSettled(t.id, { outcome: "succeeded" });
+				return wake;
+			});
+			const shown = await s.sessionOf(row);
+			spy.mockRestore();
+			expect(shown.limit).toMatchObject({ resetsAt: RESET.toISOString() });
+			const after = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			expect(after.limitResetsAt).toBeNull();
+			expect((await s.sessionOf(after)).limit).toBeUndefined();
+		});
+
 		it("with no reset known, the resume line and the session say a next try, try 2 of 7, never a reset (#1101)", async () => {
 			const t = await thread();
 			const s = lifecycle();

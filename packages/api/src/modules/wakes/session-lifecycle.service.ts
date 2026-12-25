@@ -467,6 +467,7 @@ export class SessionLifecycleService implements OnModuleInit {
 				"usage limit",
 				{
 					noTime: true,
+					resetsAt: null,
 					gaveUp: true,
 					mode: "usage_limit",
 					...(failure?.window ? { window: failure.window } : {}),
@@ -488,6 +489,7 @@ export class SessionLifecycleService implements OnModuleInit {
 				"usage limit",
 				{
 					noTime: !resetsAt,
+					resetsAt: resetsAt?.toISOString() ?? null,
 					mode: "usage_limit",
 					...(failure?.window ? { window: failure.window } : {}),
 				},
@@ -1011,25 +1013,14 @@ export class SessionLifecycleService implements OnModuleInit {
 			orderBy: { seq: "desc" },
 			select: { event: true },
 		});
-		const limitWake = await this.wakes.latest(row.id, "limit");
-		// A limit writes its reset before its wake, so only a reset read after the wake is that wake's.
-		const reset = limitWake
-			? await this.prisma.investigation.findUnique({
-					where: { id: row.id },
-					select: { limitResetsAt: true },
-				})
-			: null;
-		return threadSession(
-			{ ...row, ...reset },
-			{
-				now: this.now(),
-				facts: this.facts(row.harness),
-				resumeAfterLimit: settings.resumeAfterLimit !== false,
-				limitWake,
-				maxAttempts: NO_TIME_ATTEMPTS,
-				compaction: compactionOf(compacted?.event),
-			},
-		);
+		return threadSession(row, {
+			now: this.now(),
+			facts: this.facts(row.harness),
+			resumeAfterLimit: settings.resumeAfterLimit !== false,
+			limitWake: await this.wakes.latest(row.id, "limit"),
+			maxAttempts: NO_TIME_ATTEMPTS,
+			compaction: compactionOf(compacted?.event),
+		});
 	}
 
 	private async autoResumeOn(row: ThreadRow): Promise<boolean> {
