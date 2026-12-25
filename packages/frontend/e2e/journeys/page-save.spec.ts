@@ -468,7 +468,28 @@ const COLOURS = [
 	],
 ] as const;
 
+/** Waits out the fade of a view that opens over the page: mid-fade, a picture blends both. */
+const settled = (frame: Locator) =>
+	expect
+		.poll(() =>
+			frame.evaluate((el) => {
+				let opacity = 1;
+				let running = 0;
+				for (let at: Element | null = el; at; at = at.parentElement) {
+					opacity *= Number(getComputedStyle(at).opacity);
+					running += at
+						.getAnimations()
+						.filter((a) => a.playState === "running").length;
+				}
+				return { opacity, running };
+			}),
+		)
+		.toEqual({ opacity: 1, running: 0 });
+
 test.describe("a published page reads well", () => {
+	// Playwright's own scheme reaches inside the frame, over the one the app gives it.
+	test.use({ colorScheme: null });
+
 	for (const theme of ["light", "dark"] as const)
 		for (const [name, html, hasDark] of COLOURS)
 			test(`in the ${theme} theme with ${name}`, async ({
@@ -490,6 +511,7 @@ test.describe("a published page reads well", () => {
 				const check = async (id: string) => {
 					const frame = page.frameLocator(`[data-testid="${id}"]`);
 					await expect(frame.getByText(KEPT), id).toBeVisible();
+					await settled(page.getByTestId(id));
 					const heading = await reads(scratch, frame.locator("h1"));
 					const button = await reads(scratch, frame.locator("button"));
 					expect(heading, `${id} heading`).toMatchObject(ground);
