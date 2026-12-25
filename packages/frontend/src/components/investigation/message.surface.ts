@@ -60,7 +60,7 @@ export const queuedSurface = defineSurface({
 			"queued.remove",
 		],
 	},
-	states: { default: "composer-queued", phone: "composer-queued" },
+	states: { default: "composer-waiting", phone: "composer-waiting" },
 	marks: ["delivery"],
 	data: [
 		"investigations.editMessage",

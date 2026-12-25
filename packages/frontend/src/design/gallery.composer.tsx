@@ -15,6 +15,7 @@ import {
 import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { ComponentProps, ReactNode } from "react";
+import { PromptInputSubmit } from "@/components/ai/prompt-input";
 import {
 	type HeldLine,
 	WaitingList,
@@ -36,6 +37,7 @@ import {
 } from "@/components/thread/composer/editor/ChipView";
 import { composerExtensions } from "@/components/thread/composer/editor/extensions";
 import { QuotePicker } from "@/components/thread/composer/QuoteIn";
+import { SEND_FACE } from "@/components/thread/composer/send-face";
 import { FindBar } from "@/components/thread/find/FindBar";
 import type {
 	FindState,
@@ -44,6 +46,7 @@ import type {
 import { ContextMeter } from "@/components/thread/session/ContextMeter";
 import type { EditPlace } from "@/components/thread/use-message-edit";
 import type { WaitingMessage } from "@/lib/investigation-events";
+import { sendWords } from "@/lib/line-words";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
 
@@ -1048,6 +1051,48 @@ export const composerGallery: GallerySection[] = [
 						</Box>
 					</Stage>
 				))}
+			</div>
+		),
+	},
+	{
+		id: "composer-send",
+		title: "The send button: Send, Add to queue, Save, and a phone's menu",
+		render: () => (
+			<div className="grid max-w-[760px] gap-3">
+				<Box>
+					<div className="flex justify-end gap-2">
+						{Object.entries(SEND_FACE).map(([face, { label, icon: Icon }]) => (
+							<PromptInputSubmit
+								key={face}
+								type="button"
+								variant="default"
+								aria-label={label}
+							>
+								<Icon className="size-4" />
+							</PromptInputSubmit>
+						))}
+					</div>
+				</Box>
+				<div className="h-[72px]">
+					<SurfaceMore
+						id="composer.send"
+						ctx={{
+							label: sendWords("working", "Codex").nowLabel,
+							sendNow: noop,
+							facts: { is: { sendable: true } },
+						}}
+						open
+						align="start"
+						trigger={
+							<button
+								type="button"
+								className="inline-flex h-6 items-center rounded-control bg-surface-4 px-1.5 text-meta text-text-1"
+							>
+								Held on a phone
+							</button>
+						}
+					/>
+				</div>
 			</div>
 		),
 	},
