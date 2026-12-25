@@ -985,7 +985,12 @@ export class InvestigationsController {
 										: {}),
 								},
 								messageContext ?? undefined,
-								{ ...chosen, pressed: true, messageId },
+								{
+									...chosen,
+									pressed: true,
+									messageId,
+									...(input.retry ? { retry: true } : {}),
+								},
 							)
 							.catch((e: unknown) => {
 								if (e instanceof FollowUpRefused)
@@ -1013,6 +1018,10 @@ export class InvestigationsController {
 					};
 					if (TERMINAL_STATUSES.has(investigation.status))
 						return followUp(investigation);
+					if (input.retry)
+						throw new ORPCError("CONFLICT", {
+							message: "It is already running again.",
+						});
 					// A message that says what it asks for must match the live turn (#673 w59, OBJ-004).
 					if (input.kind) {
 						const refusal = await this.investigationsService.liveKindRefusal(

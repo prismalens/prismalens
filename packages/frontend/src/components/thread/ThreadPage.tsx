@@ -971,7 +971,12 @@ export function ThreadPage({ id }: { id: string }) {
 				? "Checking the handoff"
 				: null;
 	const forward = useCallback(
-		async (env: SendEnvelope, now: boolean, retryFirst = false) => {
+		async (
+			env: SendEnvelope,
+			now: boolean,
+			retryFirst = false,
+			retry = false,
+		) => {
 			if (startsFresh) {
 				if (env.attachments.length && !retryFirst)
 					throw new Error("Files can't start a new thread from here yet.");
@@ -996,6 +1001,7 @@ export function ThreadPage({ id }: { id: string }) {
 			const taken = await sendMessage(env.text, now ? "now" : "queue", {
 				attachments,
 				kind: "chat",
+				...(retry ? { retry } : {}),
 				fields: {
 					...messageFields(env),
 					...(retryFirst && env.attachmentsAt?.length
@@ -1007,7 +1013,7 @@ export function ThreadPage({ id }: { id: string }) {
 			// Refused: the pick stays, since the thread is still on its own agent.
 			if (!taken) return;
 			// The thread moved on between the button and the press: say what became of it.
-			if (!now && (taken === "queued") !== (said === "queue"))
+			if (!now && !retry && (taken === "queued") !== (said === "queue"))
 				confirmed({
 					key: `sent:${id}`,
 					what: taken === "queued" ? "Added to queue" : "Sent",
@@ -1056,7 +1062,7 @@ export function ThreadPage({ id }: { id: string }) {
 			references: unsent?.references ?? [],
 		};
 		void interceptSend(env, false, interceptors, (message, now) =>
-			forward(message, now, !!unsent),
+			forward(message, now, !!unsent, true),
 		)
 			.catch((error) => setResumeError(getErrorMessage(error)))
 			.finally(() => setRetrying(false));

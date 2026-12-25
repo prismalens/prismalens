@@ -322,6 +322,8 @@ export function useInvestigationRun(
 				to?: RunChoice;
 				/** The envelope's quotes, references, draft and cold-dock choices (lib/composer-send.ts). */
 				fields?: MessageFields;
+				/** Retry on a failed turn: it goes before the waiting messages. */
+				retry?: boolean;
 			},
 		): Promise<false | "queued" | "sent"> => {
 			const places = opts?.fields?.attachmentsAt;
@@ -357,6 +359,7 @@ export function useInvestigationRun(
 					messageId: unanswered.current.messageId,
 					branchId: opts?.branchId,
 					...(opts?.kind ? { kind: opts.kind } : {}),
+					...(opts?.retry ? { retry: true } : {}),
 					...opts?.to,
 					...opts?.fields,
 					...(attachments.length

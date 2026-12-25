@@ -30,12 +30,13 @@ export function useNeedsCtx(node: ListNode): NeedsCtx {
 	const line = useResumeLine(node.id);
 	const { operates } = useOperator();
 	const tell = useMutation({
-		mutationFn: (text: string) =>
+		mutationFn: ({ text, retry }: { text: string; retry?: true }) =>
 			orpc.investigations.message.call({
 				id: node.id,
 				text,
 				mode: "queue",
 				kind: "chat",
+				...(retry ? { retry } : {}),
 			}),
 		onError: (e) =>
 			notice({
@@ -84,7 +85,8 @@ export function useNeedsCtx(node: ListNode): NeedsCtx {
 		freeSpace: () =>
 			void navigate({ to: "/settings", search: { tab: "runs" } }),
 		retryNow: () => retry.mutate(),
-		tell: (text) => tell.mutate(text),
+		tell: (text) => tell.mutate({ text }),
+		retryTurn: () => tell.mutate({ text: "Try that again.", retry: true }),
 		checksOn: node.info.checks?.number ?? failingPr,
 		resume: () => {
 			const turnId = node.info.turnId;

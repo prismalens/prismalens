@@ -36,6 +36,8 @@ export interface NeedsCtx {
 	retryNow: () => void;
 	/** Queues a message to the thread's own agent. */
 	tell: (text: string) => void;
+	/** Runs the failed turn again, before the messages that wait. */
+	retryTurn: () => void;
 	/** The PR whose checks failed the thread, when its number is known. */
 	checksOn: number | null;
 	/** Picks up a run PrismaLens's restart cut off. */
@@ -129,7 +131,7 @@ export const needsRetry = defineAction({
 	icon: RotateCw,
 	when: (f) => !!f.is?.failed,
 	disabled: (f) => !!f.is?.busy,
-	run: (c) => c.tell("Try that again."),
+	run: (c) => c.retryTurn(),
 });
 
 export const needsFixChecks = defineAction({

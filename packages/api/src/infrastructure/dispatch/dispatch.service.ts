@@ -328,6 +328,8 @@ export interface FollowUpSession {
 	again?: string;
 	/** The id the sender gave a new message. */
 	messageId?: string;
+	/** The person pressed Retry on a failed turn: it goes first, and that failure's hold ends. */
+	retry?: boolean;
 	/** The run opens with the thread's next waiting message, picked right before the agent is called. */
 	fromQueue?: true;
 	/** Deleted worktrees the person chose to make again. */
@@ -677,6 +679,8 @@ interface LineCause {
 	typed?: boolean;
 	resumed?: boolean;
 	failed?: boolean;
+	/** They pressed Retry on a failed run, so the hold that failure put on the line ends. */
+	retry?: boolean;
 }
 
 const madeBy = (origin: MessageOrigin, mode: OperatorMessageMode): LineCause =>
@@ -1983,7 +1987,8 @@ export class DispatchService
 				...(fresh ? { fresh } : {}),
 				...(compact && !compact.only ? { compact } : {}),
 			};
-			const item = await this.joinLine(id, said, mode, {
+			const how = session.retry ? "now" : mode;
+			const item = await this.joinLine(id, said, how, {
 				attachments,
 				...(context ? { context } : {}),
 				...(session.messageId ? { id: session.messageId } : {}),
@@ -1991,7 +1996,10 @@ export class DispatchService
 				...(Object.keys(opens).length ? { opens } : {}),
 			});
 			if (!item) return false;
-			await this.wakeLine(id, madeBy(said.origin, mode));
+			await this.wakeLine(id, {
+				...madeBy(said.origin, how),
+				...(session.retry ? { retry: true } : {}),
+			});
 			return true;
 		};
 		if (await joined()) return true;
@@ -2255,6 +2263,7 @@ export class DispatchService
 				});
 				if (count === 0) return false;
 				if (!session.again) await this.queue?.dropOpen(tx, id);
+				if (session.retry) await this.queue?.endFailedHold(tx, id);
 				if (person && !session.fromQueue && !session.again)
 					await this.queue?.endEmptyHold(tx, id);
 				if (session.wakeId) {
@@ -2931,6 +2940,7 @@ export class DispatchService
 					{
 						fromQueue: true,
 						...(by.person || by.typed || by.resumed ? { pressed: true } : {}),
+						...(by.retry ? { retry: true } : {}),
 						...(opens?.fresh ? { fresh: true } : {}),
 						...(opens?.compact ? { compact: opens.compact } : {}),
 					},

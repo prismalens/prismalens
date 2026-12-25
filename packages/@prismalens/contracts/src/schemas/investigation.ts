@@ -820,6 +820,8 @@ export const SendInvestigationMessageSchema = /* @__PURE__ */ lazySchema(() =>
 		workIn: WorkInSchema.optional(),
 		/** The sender's own id for this message: sent again with the same one, it is never a second message. */
 		messageId: z.string().uuid().optional(),
+		/** Retry on a failed turn: goes before the waiting messages, and ends the hold that failure put on them. */
+		retry: z.boolean().optional(),
 	}),
 );
 export type SendInvestigationMessageInput = z.infer<
