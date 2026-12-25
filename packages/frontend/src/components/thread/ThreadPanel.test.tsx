@@ -19,6 +19,12 @@ const state = vi.hoisted(() => ({
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: {
 		investigations: {
+			// The live refresh reads these keys as it loads.
+			getEvents: { key: () => ["getEvents"] },
+			getBlob: { key: () => ["getBlob"] },
+			line: { key: () => ["line"] },
+			get: { key: () => ["get"] },
+			getStatus: { key: () => ["getStatus"] },
 			getChanges: {
 				queryOptions: ({ input }: { input: { id: string } }) => ({
 					queryKey: ["changes", input.id],
