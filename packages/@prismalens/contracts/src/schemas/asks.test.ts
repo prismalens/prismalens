@@ -17,6 +17,7 @@ import {
 	questionTimeoutFrom,
 	toAskAnswer,
 } from "./asks.js";
+import { ASK_OPTIONS_MAX } from "./asks-values.js";
 import { type CanonicalEvent, CanonicalEventSchema } from "./investigation.js";
 
 const THREAD = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
@@ -53,13 +54,24 @@ const question = {
 };
 
 describe("PendingAsk and AskAnswer (#1024)", () => {
-	it("a question ask round-trips; options are 2 to 4", () => {
+	it("a question ask round-trips; options are 1 to ASK_OPTIONS_MAX", () => {
 		expect(PendingAskSchema.parse(question)).toEqual(question);
-		const one = {
-			...question,
-			questions: [{ ...question.questions[0], options: [{ id: "a", label: "A" }] }],
-		};
-		expect(PendingAskSchema.safeParse(one).success).toBe(false);
+		const parses = (count: number) =>
+			PendingAskSchema.safeParse({
+				...question,
+				questions: [
+					{
+						...question.questions[0],
+						options: Array.from({ length: count }, (_, i) => ({
+							id: `o${i}`,
+							label: `Option ${i}`,
+						})),
+					},
+				],
+			}).success;
+		expect(
+			[0, 1, ASK_OPTIONS_MAX, ASK_OPTIONS_MAX + 1].map(parses),
+		).toEqual([false, true, true, false]);
 	});
 
 	it("each answer kind parses; a secret has no answer variant", () => {
