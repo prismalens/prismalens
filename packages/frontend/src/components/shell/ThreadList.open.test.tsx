@@ -46,8 +46,8 @@ function HeaderPin({ id }: { id: string }) {
 	return <i data-testid="pin">{useFeedRow(id)?.pinnedAt ?? "none"}</i>;
 }
 
-/** The list beside thread `open`, with 40 of 60 threads loaded and the next page never answering. */
-async function draw(open: number, own = row(open)) {
+/** The list beside thread `open`, with 40 of `active` threads loaded and the next page never answering. */
+async function draw(open: number, own = row(open), active = 60) {
 	const root = createRootRoute({
 		component: () => (
 			<>
@@ -68,7 +68,7 @@ async function draw(open: number, own = row(open)) {
 	const counts = {
 		needs: 0,
 		working: 0,
-		active: 60,
+		active,
 		settled: 0,
 		needsThreads: 0,
 	};
@@ -107,16 +107,22 @@ const first = (n: number) =>
 
 beforeEach(() => localStorage.clear());
 
-it("The open thread, past the page that loaded, comes after the rows shown and leaves the count of the rest", async () => {
-	const list = await draw(OPEN);
-	await waitForUi(() =>
-		expect(list.titles()).toEqual([...first(25), `Thread ${OPEN}`]),
-	);
-	expect(list.more()).toEqual(["Show 34 more"]);
-	list.done();
-});
+it.each([
+	["one the server counted", 60],
+	["one past the newest 500, which it did not count", 500],
+])(
+	"The open thread, on no loaded page while more are to load, comes after the rows shown, and Show more gives no number: %s",
+	async (_, active) => {
+		const list = await draw(OPEN, row(OPEN), active);
+		await waitForUi(() =>
+			expect(list.titles()).toEqual([...first(25), `Thread ${OPEN}`]),
+		);
+		expect(list.more()).toEqual(["Show more"]);
+		list.done();
+	},
+);
 
-it("The open thread, loaded but past the rows shown, comes after them once", async () => {
+it("The open thread, loaded but past the rows shown, comes after them once and is left out of the count", async () => {
 	const list = await draw(30);
 	await waitForUi(() =>
 		expect(list.titles()).toEqual([...first(25), "Thread 30"]),

@@ -171,9 +171,9 @@ export function ThreadListView({
 	const hasThreads = totals.threads > 0 || below("threads").length > 0;
 	const list = (k: SectionKey): ReactNode => {
 		const after = below(k);
-		// With every page loaded, a row no page holds is past what the server counts.
-		const counted = loaded || hasMore ? after.length : 0;
-		const left = totals[k] - shown[k] - counted;
+		// On no page yet, the open row may or may not be in the server's count: no number then.
+		const unsure = after.length > 0 && !loaded && hasMore;
+		const left = totals[k] - shown[k] - (loaded ? after.length : 0);
 		return (
 			<>
 				{[...rows[k].slice(0, narrowed ? undefined : drawn[k]), ...after].map(
@@ -207,7 +207,7 @@ export function ThreadListView({
 						className="flex h-8 items-center rounded-control pl-7.5 text-left text-meta text-text-3 outline-none hover:bg-row-hover hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent touch:h-11"
 						data-testid={`${k}-show-more`}
 					>
-						Show {left} more
+						{unsure ? "Show more" : `Show ${left} more`}
 					</button>
 				)}
 			</>
