@@ -14,7 +14,7 @@ import {
 	type RunFailure,
 } from "@prismalens/contracts";
 import type { QueueItem } from "@prismalens/database";
-import type { QueuePort, SteerLine } from "@prismalens/engine";
+import { commandOf, type QueuePort, type SteerLine } from "@prismalens/engine";
 import { attachmentsDir } from "../../modules/investigations/attachments.service.js";
 import { isShutdown } from "../dispatch/run-abort.js";
 import { LIMIT_CUT, type ThreadQueue } from "./thread-queue.js";
@@ -107,6 +107,18 @@ export async function lineOf(
 	};
 }
 
+/**
+ * What a Send now of this item does to a turn that takes messages: it goes in, waits for the turn's
+ * end (a command can't run inside one), or stops the turn (files aren't handed over inside one yet).
+ */
+export function midTurnFit(
+	item: Pick<QueueItem, "text" | "extras" | "senderKind" | "label">,
+): "joins" | "waits" | "stops" {
+	const { attachments, opens, asSent } = extrasOf(item);
+	if (opens || (!asSent && commandOf({ text: item.text }))) return "waits";
+	return attachments?.length ? "stops" : "joins";
+}
+
 /** The provider stops a limit wake resumes: only their message goes again by itself. */
 const resumesLater = (failure: RunFailure | undefined): boolean =>
 	!!failure &&
@@ -127,12 +139,68 @@ export function runQueue(
 		/** The turn that starts, whoever's message it carries. */
 		onTurn?: (turnId: number) => void;
 		onInterrupt: QueuePort["onInterrupt"];
+		/** Whether the turn under way takes messages, as it changes. */
+		onTakes?: (takes: boolean) => void;
+		/** Told on each change of the thread's line; absent, no message enters a running turn. */
+		onLine?: (changed: () => void) => () => void;
 	},
 ): QueuePort {
 	const { threadId, jobId, again } = run;
 	let turnSeq: number | null = null;
 	let shown: Promise<void> = Promise.resolve();
 	let opens = !!again?.opens;
+	/** Whether a message could start a turn, as last read. */
+	let waiting = false;
+	const midTurn = (
+		onLine: NonNullable<typeof run.onLine>,
+	): NonNullable<QueuePort["midTurn"]> => ({
+		onAsked(asked) {
+			const look = async () => {
+				waiting = await queue.wouldGo(threadId);
+				asked();
+			};
+			const changed = () => {
+				// Unread, the message still waits, and goes when the turn ends.
+				look().catch(() => {});
+			};
+			const off = onLine(changed);
+			run.onTakes?.(true);
+			changed();
+			return () => {
+				off();
+				run.onTakes?.(false);
+			};
+		},
+		waits: () => waiting,
+		ownTurn(turnId) {
+			if (turnId !== null) run.onTurn?.(turnId);
+			run.onTakes?.(turnId === null);
+		},
+		async claim(turnId) {
+			const item = await queue.claim(threadId, {
+				jobId,
+				turnSeq: turnId,
+				running: true,
+				canProveRead: true,
+				only: (i) => i.nowOrder !== null && midTurnFit(i) === "joins",
+			});
+			if (!item) return null;
+			try {
+				return await lineOf(item, run.compose);
+			} catch (e) {
+				await queue.back(item.id);
+				throw e;
+			}
+		},
+		read(id) {
+			if (turnSeq === null) return;
+			const at = { jobId, turnSeq };
+			shown = shown.then(() => queue.proveRead(id, at)).catch(() => {});
+		},
+		async unused(id) {
+			await queue.back(id);
+		},
+	});
 	return {
 		async claim() {
 			if (opens && again) {
@@ -149,7 +217,10 @@ export function runQueue(
 				// Before the first turn nothing runs, so a "next pause" item never opens the run.
 				running: turnSeq !== null,
 			});
-			if (!item) return null;
+			if (!item) {
+				waiting = false;
+				return null;
+			}
 			try {
 				return await lineOf(item, run.compose);
 			} catch (e) {
@@ -166,8 +237,9 @@ export function runQueue(
 		},
 		wentOn(ids) {
 			if (turnSeq === null) return;
+			const at = { jobId, turnSeq };
 			// A sign that isn't stored reads as doubt, never as proof.
-			shown = queue.wentOn(ids, { jobId, turnSeq }).catch(() => {});
+			shown = shown.then(() => queue.wentOn(ids, at)).catch(() => {});
 		},
 		async ended(ids, end) {
 			await shown;
@@ -184,6 +256,13 @@ export function runQueue(
 				end.commandRan,
 			);
 		},
-		onInterrupt: run.onInterrupt,
+		onInterrupt: (stop) =>
+			run.onInterrupt((turnId) => {
+				const stopped = stop(turnId);
+				// The message it was stopped for is stored already.
+				if (stopped) waiting = true;
+				return stopped;
+			}),
+		...(run.onLine ? { midTurn: midTurn(run.onLine) } : {}),
 	};
 }

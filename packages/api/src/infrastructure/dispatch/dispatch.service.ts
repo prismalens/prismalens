@@ -59,6 +59,7 @@ import {
 	MAX_WAITING_MESSAGES,
 	type MessageEdit,
 	type MessageOrigin,
+	type MessageOriginKind,
 	type MessagePart,
 	parseEventRows,
 	partsOf,
@@ -159,6 +160,7 @@ import {
 	runMessageTopic,
 	runQueueTopic,
 	runSubagentTopic,
+	threadLineTopic,
 } from "./event-bus.js";
 import { FOLDER_BUSY, FOLDER_TX, folderBusy } from "./folder-lock.js";
 import {
@@ -184,6 +186,7 @@ import {
 	type ItemExtras,
 	type ItemOpening,
 	lineOf,
+	midTurnFit,
 	originOf,
 	runQueue,
 } from "../queue/run-queue.js";
@@ -643,9 +646,12 @@ export function jobFrom(
 	};
 }
 
+/** Whose message can start a run itself. */
+const STARTERS: readonly MessageOriginKind[] = ["person", "thread", "child"];
+
 /** A message someone sends now that starts the run itself: no resume, no job of PrismaLens's own. */
 const startsRun = (said: OutgoingMessage, s: FollowUpSession): boolean =>
-	["person", "thread", "child"].includes(said.origin.kind) &&
+	STARTERS.includes(said.origin.kind) &&
 	!s.fromQueue &&
 	!s.again &&
 	!s.wakeId &&
@@ -823,6 +829,9 @@ export class DispatchService
 								...run,
 								compose: async (input, threadId) =>
 									this.composeContext?.(input, threadId),
+								onLine: (changed) =>
+									this.bus.subscribe(threadLineTopic(run.threadId), changed)
+										.unsubscribe,
 							}),
 					}
 				: {}),
@@ -1559,13 +1568,30 @@ export class DispatchService
 		return this.store.waitForFinish(id);
 	}
 
-	enqueueThreadJob(
+	async enqueueThreadJob(
 		data: OpeningJob,
 		tx: Prisma.TransactionClient,
 	): Promise<string> {
-		return new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue(
-			jobInput(data),
+		const { chat } = data;
+		const origin = openingOrigin(data);
+		const messageId =
+			chat && STARTERS.includes(origin.kind)
+				? (chat.messageId ?? randomUUID())
+				: undefined;
+		const jobId = await new PrismaJobStore(
+			tx.job as unknown as JobDelegate,
+		).enqueue(
+			jobInput(
+				messageId && chat ? { ...data, chat: { ...chat, messageId } } : data,
+			),
 		);
+		if (messageId && chat)
+			await this.recordStart(tx, data.threadId, jobId, messageId, {
+				said: { text: chat.text, origin },
+				attachments: chat.attachments ?? [],
+				...(chat.context ? { context: chat.context } : {}),
+			});
+		return jobId;
 	}
 
 	/** The run an idle thread's first message starts, kept as a finished job: nothing claims it. */
@@ -2872,8 +2898,9 @@ export class DispatchService
 	}
 
 	/**
-	 * Stops the turn a Send now was asked for, so its message goes next. It waits first in line instead
-	 * while a question is open, and an agent's also when the line is held or another agent's Send now started the turn.
+	 * Stops the turn a Send now was asked for, so its message goes next. A turn that takes messages goes on
+	 * instead, and gets it at its next step. It waits first in line while a question is open, and an
+	 * agent's also when the line is held or another agent's Send now started the turn.
 	 */
 	private async cutIn(
 		id: string,
@@ -2898,6 +2925,7 @@ export class DispatchService
 			target = now.turnId;
 			if (target === null) await clock.sleep(NEXT_TURN_EVERY_MS);
 		}
+		if (this.askTurn(id)?.takes && midTurnFit(item) !== "stops") return false;
 		return this.askTurn(id, { turnId: target })?.stopped ?? false;
 	}
 
@@ -3040,7 +3068,9 @@ export class DispatchService
 	 */
 	async wakeLine(id: string, by: LineCause = {}): Promise<boolean> {
 		const queue = this.queue;
-		if (!queue || !(await queue.waits(id))) return false;
+		if (!queue) return false;
+		this.bus.publish(threadLineTopic(id), null);
+		if (!(await queue.waits(id))) return false;
 		return this.withAdmission(id, async () => {
 			const row = await this.prisma.investigation.findUnique({
 				where: { id },
@@ -4450,6 +4480,7 @@ export class DispatchService
 			(e): e is Extract<CanonicalEvent, { kind: "operator_message" }> =>
 				e.kind === "operator_message" &&
 				e.delivered &&
+				!e.midTurn &&
 				e.seq > after &&
 				e.seq < input.seq,
 		);

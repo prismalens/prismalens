@@ -1738,7 +1738,7 @@ export class ThreadTreeService
 			.find(
 				(e) =>
 					(!Array.isArray(e?.path) || !e.path.length) &&
-					(e?.kind === "operator_message" ||
+					((e?.kind === "operator_message" && !e.midTurn) ||
 						(typeof e?.text === "string" && !!e.text.trim())),
 			);
 		return said?.kind === "agent_step" && typeof said.text === "string"

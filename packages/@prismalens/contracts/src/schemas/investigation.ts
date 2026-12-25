@@ -2052,6 +2052,8 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			chat: z
 				.object({
 					text: z.string().max(MESSAGE_TEXT_MAX),
+					/** The stored message this is, so what became of it can be told. */
+					messageId: z.string().uuid().optional(),
 					attachments: z.array(JobAttachmentSchema).optional(),
 					context: JobMessageContextSchema.optional(),
 				})

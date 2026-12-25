@@ -384,6 +384,13 @@ export class ThreadQueue {
 		return null;
 	}
 
+	/** Whether a message would go now to the run that holds this thread. */
+	async wouldGo(threadId: string): Promise<boolean> {
+		return this.prisma.$transaction(
+			async (tx) => !!(await this.next(tx, threadId, { running: true })),
+		);
+	}
+
 	private async lastWasCutIn(tx: QueueTx, threadId: string): Promise<boolean> {
 		const last = await tx.queueAttempt.findFirst({
 			where: {
@@ -440,11 +447,19 @@ export class ThreadQueue {
 	 */
 	async claim(
 		threadId: string,
-		at: { jobId: string; turnSeq?: number; running: boolean },
+		at: {
+			jobId: string;
+			turnSeq?: number;
+			running: boolean;
+			/** What else the next one must be; one that isn't keeps those behind it waiting. */
+			only?: (item: QueueItem) => boolean;
+			canProveRead?: boolean;
+		},
 	): Promise<QueueItem | null> {
 		return this.prisma.$transaction(async (tx) => {
 			const item = await this.next(tx, threadId, { running: at.running });
-			if (!item || !(await this.move(tx, item.id, "hand_over"))) return null;
+			if (!item || at.only?.(item) === false) return null;
+			if (!(await this.move(tx, item.id, "hand_over"))) return null;
 			await tx.queueAttempt.create({
 				data: {
 					itemId: item.id,
@@ -452,6 +467,7 @@ export class ThreadQueue {
 					turnSeq: at.turnSeq ?? null,
 					handedOverAt: clock.date(),
 					canShowProgress: true,
+					...(at.canProveRead ? { canProveRead: true } : {}),
 				},
 			});
 			return item;
@@ -484,6 +500,21 @@ export class ThreadQueue {
 		await this.prisma.queueAttempt.updateMany({
 			where: { itemId: { in: itemIds }, ...turn, wentOnAt: null },
 			data: { wentOnAt: clock.date() },
+		});
+	}
+
+	/** The agent said a request to its model held this message. */
+	async proveRead(
+		itemId: string,
+		turn: { jobId: string; turnSeq: number },
+	): Promise<void> {
+		await this.prisma.$transaction(async (tx) => {
+			const now = clock.date();
+			await tx.queueAttempt.updateMany({
+				where: { itemId, ...turn, readAt: null },
+				data: { readAt: now, wentOnAt: now },
+			});
+			await this.move(tx, itemId, "prove_read");
 		});
 	}
 

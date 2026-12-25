@@ -175,6 +175,8 @@ export class MidTurn {
 		this.unasked = port.onAsked(() => {
 			this.asked = true;
 			this.look();
+			// Between turns nothing goes in: the session kept open ends its wait and claims it.
+			if (this.turnId === null) this.agent.changed();
 		});
 	}
 

@@ -83,6 +83,7 @@ export interface RunningJob {
 		turnId: number | null;
 		stopped: boolean;
 		asking: boolean;
+		takes: boolean;
 	};
 	/** Edit or withdraw a queued message before it is claimed (#1024). */
 	change?(

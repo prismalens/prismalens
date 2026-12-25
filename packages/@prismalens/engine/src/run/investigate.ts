@@ -294,6 +294,8 @@ export interface RunInvestigationOptions {
 	attachmentsDir?: string;
 	/** The first message's quotes and references, and the text they add (#1024). */
 	messageContext?: JobMessageContext;
+	/** The queue's id for the brief; its conversation row has none, which marks it as the thread's first. */
+	briefId?: string;
 	/** The operator's brief: appended to the first prompt and recorded as its first message. */
 	brief?: string;
 	/** Who sent `brief`. */
@@ -504,6 +506,8 @@ export interface MidTurnPort {
 	onAsked(asked: () => void): () => void;
 	/** Whether any message waits that may start a turn: asked while the session is kept open between turns. */
 	waits(): boolean;
+	/** The agent works on by itself in this turn, which takes no message; null once it is over. */
+	ownTurn(turnId: number | null): void;
 	/** Commits the next one to this turn, stored before the agent is called; null when none may go in. */
 	claim(turnId: number): Promise<SteerLine | null>;
 	/** A model request carried it. */
@@ -3020,6 +3024,7 @@ async function* sessionRun(
 				const turnId = adapter.peekSeq();
 				working = turnId;
 				promptWent = true;
+				opts.queue?.midTurn?.ownTurn(turnId);
 				let own: TurnEnd;
 				try {
 					await turnHook("start", turnId);
@@ -3027,6 +3032,7 @@ async function* sessionRun(
 					await turnHook("end", turnId);
 				} finally {
 					working = null;
+					opts.queue?.midTurn?.ownTurn(null);
 				}
 				if (levelFailed) return { error: (levelFailed as Error).message };
 				if (!("stop" in own)) return own;
@@ -3190,6 +3196,7 @@ async function* sessionRun(
 				text: first.brief?.trim() ?? "",
 				origin: briefSender(),
 			};
+			if (!opts.opensFromQueue && opts.briefId) carried = [opts.briefId];
 			outcome = yield* say(opening, first.messageContext, first.attachments, {
 				wrap: (said) =>
 					buildChatPrompt(opts.context, said, {
