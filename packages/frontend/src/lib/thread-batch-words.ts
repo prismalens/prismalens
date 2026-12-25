@@ -34,6 +34,14 @@ export function deleteLines(c: ThreadBatchCount): string[] {
 		lines.push(
 			`Stops ${threadCount(c.running)} still running: ${names(c.runningThreads, c.running)}`,
 		);
+	if (c.waiting)
+		lines.push(
+			`${c.waiting} ${c.waiting === 1 ? "message is" : "messages are"} still waiting and will be deleted`,
+		);
+	if (c.editing)
+		lines.push(
+			`${c.editing} unfinished ${c.editing === 1 ? "edit" : "edits"} will be lost`,
+		);
 	if (c.worktrees.length)
 		lines.push(
 			`Leaves ${c.worktrees.length} ${c.worktrees.length === 1 ? "folder" : "folders"} with unsaved work on disk: ${c.worktrees.map((w) => w.dir.split(/[\\/]/).pop()).join(", ")}`,

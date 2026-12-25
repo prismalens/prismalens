@@ -231,7 +231,10 @@ describe("the same id on another thread", () => {
 
 		const res = await pl.fetchAs("POST", `${threadPath(other.id)}/messages`, { text: `theirs ${elsewhere}`, mode, messageId: id });
 
-		expect(res.status).toBe(409);
+		expect([res.status, ((await res.json()) as { message?: string }).message]).toEqual([
+			409,
+			"Another thread already has a message with this id.",
+		]);
 		expect(await waiting(other.id)).toEqual([]);
 		expect(await waiting(first.id)).toEqual([[id, `mine ${key}`]]);
 		await quiet();

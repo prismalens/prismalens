@@ -402,6 +402,19 @@ describe("editing a waiting message", () => {
 		expect((await open(t.id, t.messageId, second.editId)).text).toBe("half written");
 	});
 
+	it.each([
+		["a turn runs", editing],
+		["the thread is at rest", alone],
+	])("answers a plain edit that names no open edit with EDIT_MOVED, and changes nothing, while %s", async (_when, opened) => {
+		const t = await opened();
+
+		const answer = await answered("PATCH", await editPath(t.id, t.messageId), { text: "from somewhere else" });
+
+		expect(answer).toEqual([409, "EDIT_MOVED"]);
+		const now = await found(t.id, t.texts[0] as string);
+		expect([now.text, now.editId, now.editedAt ?? null]).toEqual([t.texts[0], t.editId, null]);
+	});
+
 	it("is refused once the agent has the message", async () => {
 		const t = await lined();
 		const { messageId } = await found(t.id, t.texts[0] as string);

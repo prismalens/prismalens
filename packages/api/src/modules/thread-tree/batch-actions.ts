@@ -66,6 +66,12 @@ export function batchCard(c: ThreadBatchCount): string {
 		lines.push(
 			`${plural(c.running, "thread")} running: ${c.runningThreads.map((r) => r.title ?? "Untitled").join(", ")}${c.running > c.runningThreads.length ? " and more" : ""}.`,
 		);
+	if (c.waiting)
+		lines.push(
+			`${plural(c.waiting, "message")} ${c.waiting === 1 ? "is" : "are"} still waiting and will be deleted.`,
+		);
+	if (c.editing)
+		lines.push(`${plural(c.editing, "unfinished edit")} will be lost.`);
 	if (c.worktrees.length)
 		lines.push(
 			`${plural(c.worktrees.length, "folder")} with unsaved work ${c.worktrees.length === 1 ? "stays" : "stay"} on disk.`,

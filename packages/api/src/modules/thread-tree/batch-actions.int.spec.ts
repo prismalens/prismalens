@@ -155,6 +155,29 @@ describe("pl_thread_batch approval", () => {
 	});
 });
 
+describe("pl_thread_batch delete of threads with waiting messages", () => {
+	async function cardFor(items: { editId?: string }[]) {
+		const me = await caller("supervised");
+		const t = await target("delete");
+		for (const item of items)
+			await (await db()).queueItem.create({
+				data: { id: randomUUID(), investigationId: t.id, senderKind: "person", text: "and the logs", ...item },
+			});
+		await call(me.id, { action: "delete", threads: [`/threads/${t.id}`] });
+		const [card] = await asks(me.id);
+		return (card?.detail ?? "").split("\n").filter((l) => /waiting|unfinished/.test(l));
+	}
+
+	it.each<[string, { editId?: string }[], string[]]>([
+		["one waiting, being edited", [{ editId: randomUUID() }], ["1 message is still waiting and will be deleted", "1 unfinished edit will be lost"]],
+		["two waiting, both being edited", [{ editId: randomUUID() }, { editId: randomUUID() }], ["2 messages are still waiting and will be deleted", "2 unfinished edits will be lost"]],
+		["two waiting, none being edited", [{}, {}], ["2 messages are still waiting and will be deleted"]],
+		["none waiting", [], []],
+	])("says so on the card the person sees (%s)", async (_name, items, lines) => {
+		expect((await cardFor(items)).map((l) => l.replace(/\.$/, ""))).toEqual(lines);
+	});
+});
+
 describe("pl_thread_batch targets", () => {
 	it("resolves a link and `starter`", async () => {
 		const parent = await target("archive");
