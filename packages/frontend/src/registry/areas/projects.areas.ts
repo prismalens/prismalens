@@ -5,7 +5,7 @@ import { define } from "@/registry/define";
 
 export const projects = define.area({
 	id: "projects",
-	label: "Projects: linking a repository and its threads",
+	label: "Projects: linking a repository and its settings",
 	roots: [
 		"packages/frontend/src/routes/_authenticated/projects",
 		"packages/frontend/src/components/projects",
@@ -17,16 +17,13 @@ export const projects = define.area({
 		"repositories.startGit",
 		"repositories.removal",
 		"sources.gitAccess",
-		"threads.list",
-		"threads.asks",
 	],
-	// Rows other than an ask show only a dot by run status, no word.
-	words: { status: ["question", "approval"] },
 	why: {
-		line: "A project's page holds its code, a composer on it and its last 50 threads; the Projects tab in Settings lists them.",
+		line: "A project's page holds its code and settings and opens its threads and New thread; the Projects tab in Settings lists projects.",
 		issue: 1020,
 	},
 	tests: [
+		"src/components/projects/ProjectPage.actions.test.tsx",
 		"src/components/projects/ProjectPage.runbase.test.tsx",
 		"src/components/projects/ProjectPage.terminal.test.tsx",
 		"src/components/projects/ProjectList.test.tsx",

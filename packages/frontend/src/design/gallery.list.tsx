@@ -14,8 +14,10 @@ import { fact } from "@/components/kit/fact";
 import { StartedByMark, startedByLabel } from "@/components/kit/MarkBadges";
 import { statusWord } from "@/components/kit/Status";
 import { SurfaceMore } from "@/components/kit/Surface";
+import { ProjectMark } from "@/components/shared/ProjectMark";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { RowProjectIcons } from "@/components/shell/RowLines";
+import { ListFilter } from "@/components/shell/ThreadList";
 import { ThreadListView } from "@/components/shell/ThreadListView";
 import { ThreadMenu } from "@/components/shell/ThreadMenu";
 import { StatusLabel, StatusMark } from "@/components/shell/ThreadStatus";
@@ -594,6 +596,32 @@ export const listGallery: GallerySection[] = [
 					currentId={null}
 					onSettle={() => {}}
 					filter={(n) => n.thread.startedBy?.id === uuid(11)}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "thread-list-filter",
+		title: "What the thread list is kept to: a project, a long name, a thread",
+		render: () => (
+			<div className="w-[300px] bg-surface-1 p-2">
+				<ListFilter
+					testId="gallery-filter-project"
+					mark={<ProjectMark name="shop" iconUrl={null} />}
+					title="shop"
+					onClear={() => {}}
+				/>
+				<ListFilter
+					testId="gallery-filter-long"
+					mark={<ProjectMark name="checkout" iconUrl={null} />}
+					title="payments-platform/checkout-service-and-ledger-reconciliation"
+					onClear={() => {}}
+				/>
+				<ListFilter
+					testId="gallery-filter-thread"
+					mark={<StartedByMark by={{ title: "Plan the week", via: "agent" }} />}
+					title="Plan the week"
+					onClear={() => {}}
 				/>
 			</div>
 		),

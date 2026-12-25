@@ -972,9 +972,9 @@ it("design coverage matrix", async ({ page, agents }) => {
 
 	// The composer's workspace chip on that project, whose thread left a real worktree; then
 	// while the run base loads (no chip yet) and when it fails (no chip, the default is sent).
-	const projectPath = `/projects/${badged.repositoryId}`;
+	const projectPath = `/new?project=${badged.repositoryId}`;
 	const projectReady = (p: Page) =>
-		expect(p.getByTestId("project-page")).toBeVisible();
+		expect(p.getByTestId("new-thread-page")).toBeVisible();
 	await shoot("workspace-chip-open", projectPath, async (p) => {
 		await p.getByTestId("composer-workspace").click();
 		await expect(p.getByTestId("workspace-existing").first()).toBeVisible();

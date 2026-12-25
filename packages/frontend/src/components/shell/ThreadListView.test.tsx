@@ -239,6 +239,20 @@ describe("the bar", () => {
 			expect(router.state.location.pathname).toBe("/threads/f"),
 		);
 	});
+	it("Next opens the thread itself for an ask whose row a filter leaves out", async () => {
+		const model = listOf(row("a", "approval", 2), row("b", "done", 3));
+		const { router } = await draw({
+			model,
+			asks: asksFor("a"),
+			filter: (n) => n.id === "b",
+		});
+		expect(rowsIn("threads")).toEqual(["b"]);
+		await press(q("needs-bar-next"));
+		await until(() =>
+			expect(router.state.location.pathname).toBe("/threads/a"),
+		);
+		expect(q("row-ask-card")).toBeNull();
+	});
 	it("brings the next ask once one is answered while Next runs", async () => {
 		const a = row("a", "approval", 2);
 		const b = row("b", "approval", 3);

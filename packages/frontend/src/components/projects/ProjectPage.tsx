@@ -3,24 +3,18 @@
 
 import {
 	type GitAccess,
-	type Investigation,
 	projectKindOf,
 	type Repository,
-	type ThreadStatus,
 } from "@prismalens/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { GitBranchPlus, MessageSquare } from "lucide-react";
+import { GitBranchPlus, MessagesSquare, SquarePen } from "lucide-react";
 import { useState } from "react";
-import { Status } from "@/components/kit/Status";
-import { TickDot } from "@/components/schedules/TickDot";
 import { BackMark, PageTop } from "@/components/settings/PageTop";
 import { PrDefaults } from "@/components/settings/SourceDisplaySettings";
 import { PathWhole } from "@/components/shared/PathTail";
 import { ProjectMark } from "@/components/shared/ProjectMark";
-import { SectionTitle } from "@/components/shared/SettingRow";
-import { Empty, Loading, NotFound, Problem } from "@/components/shared/State";
-import { NewThread } from "@/components/thread/NewThread";
+import { Loading, NotFound, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { useLandOnHash } from "@/hooks/use-land-on-hash";
 import { useOperator } from "@/hooks/use-operator";
@@ -28,19 +22,14 @@ import { usePageTitle } from "@/hooks/use-page-title";
 import { useProjectSettings } from "@/lib/api/hooks/use-project-settings-orpc";
 import {
 	repositoryKeys,
-	runBaseLabel,
 	useGitAccess,
 	useRepository,
 	useRunBase,
 } from "@/lib/api/hooks/use-repositories-orpc";
-import {
-	useThreadAskState,
-	useThreads,
-} from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { setListProject, showProjectThreads } from "@/lib/list-project";
 import { useTerminalPlace } from "@/lib/terminal/store";
-import { isAskStatus, runStatusInfo } from "@/lib/thread-status";
 import { CredentialPicker } from "./CredentialPicker";
 import { ProjectGone } from "./ProjectGone";
 import { ProjectIdentity, RemoveProjectSection } from "./ProjectIdentity";
@@ -49,17 +38,9 @@ import { ProjectRepositories } from "./ProjectRepositories";
 import { ProjectSettingsSection } from "./ProjectSettings";
 import { RemoveProject } from "./RemoveProject";
 
-const TONE = {
-	pending: "live",
-	running: "live",
-	completed: "ok",
-	failed: "bad",
-	cancelled: "muted",
-} as const;
-
 /**
- * A project's page (#1020): its name and code, a new thread on it and its threads.
- * Thread titles are the user's own first lines, plain text.
+ * A project's page (#1020): its name, code and settings. Its threads are in the thread
+ * list and a new one starts on New thread; the header opens both.
  */
 export function ProjectPage({ id }: { id: string }) {
 	const repo = useRepository(id);
@@ -93,14 +74,11 @@ function LoadedProject({ project: p }: { project: Repository }) {
 	const id = p.id;
 	const settings = useProjectSettings(id);
 	const check = useGitAccess(id);
-	const threads = useThreads({ repositoryId: id });
-	const { statusFor } = useThreadAskState();
 	const runBase = useRunBase(id);
 	const [removing, setRemoving] = useState(false);
 	const navigate = useNavigate();
 	const frame = useLandOnHash();
 	const kind = projectKindOf(p);
-	const rows = threads.data?.data ?? [];
 	const gone = settings.data ? settings.data.missing : !!p.missing;
 	return (
 		<div className="flex h-full flex-col bg-canvas" data-testid="project-page">
@@ -109,7 +87,10 @@ function LoadedProject({ project: p }: { project: Repository }) {
 				name={p.fullName}
 				open={removing}
 				onOpenChange={setRemoving}
-				onRemoved={() => void navigate({ to: "/" })}
+				onRemoved={() => {
+					setListProject(null);
+					void navigate({ to: "/" });
+				}}
 			/>
 			<div ref={frame} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
 				<div className="mx-auto grid max-w-(--reading-w) grid-cols-1 gap-8 [&_section]:mt-0">
@@ -123,7 +104,35 @@ function LoadedProject({ project: p }: { project: Repository }) {
 								<BackMark />
 							</Link>
 						}
-					/>
+					>
+						<Button
+							variant="secondary"
+							onClick={() => {
+								showProjectThreads({
+									id,
+									name: p.fullName,
+									iconUrl: p.iconUrl ?? null,
+								});
+								void navigate({ to: "/new", search: { project: id } });
+							}}
+							data-testid="project-go-threads"
+						>
+							<MessagesSquare className="max-sm:hidden" />
+							Threads
+						</Button>
+						{!gone && (
+							<Button variant="secondary" asChild>
+								<Link
+									to="/new"
+									search={{ project: id }}
+									data-testid="project-go-new"
+								>
+									<SquarePen className="max-sm:hidden" />
+									New thread
+								</Link>
+							</Button>
+						)}
+					</PageTop>
 					<section
 						aria-label="Code"
 						className="grid gap-1 text-body"
@@ -162,33 +171,14 @@ function LoadedProject({ project: p }: { project: Repository }) {
 						<CredentialPicker repo={p} />
 						{kind === "folder" && <StartGit id={id} />}
 					</section>
-					{gone ? (
+					{gone && (
 						<ProjectGone
 							id={id}
 							path={p.url}
 							canLocate={!!settings.data?.canEdit}
 							onRemove={() => setRemoving(true)}
 						/>
-					) : (
-						<NewThread
-							subject={{ kind: "project", repositoryId: id }}
-							autoFocus={false}
-							branch={runBaseLabel(runBase.data)}
-							runBase={runBase.data ?? undefined}
-							runBaseLoading={kind === "repo" && runBase.isPending}
-							onRetryRunBase={
-								runBase.isError ? () => void runBase.refetch() : undefined
-							}
-							onFocusBox={() => void runBase.refetch()}
-						/>
 					)}
-					<ProjectThreads
-						rows={rows}
-						loading={threads.isLoading}
-						error={threads.error}
-						onRetry={() => void threads.refetch()}
-						statusOf={(t) => statusFor(t.id, runStatusInfo(t.status)).status}
-					/>
 					<ProjectIdentity project={p} gone={gone} />
 					<ProjectSettingsSection id={id} kind={kind} />
 					<PrDefaults projectId={id} />
@@ -253,40 +243,6 @@ export function GitAccessLine({
 	);
 }
 
-/** The project's threads, as the API lists them; the gallery renders it from fixtures. */
-export function ProjectThreads({
-	rows,
-	loading,
-	error,
-	onRetry,
-	statusOf,
-}: {
-	rows: Investigation[];
-	loading: boolean;
-	error: unknown;
-	onRetry: () => void;
-	statusOf: (thread: Investigation) => ThreadStatus;
-}) {
-	return (
-		<section aria-label="Threads" data-testid="project-threads">
-			<SectionTitle>Threads</SectionTitle>
-			{loading ? (
-				<Loading rows={2} />
-			) : error ? (
-				<Problem text={getErrorMessage(error)} onRetry={onRetry} />
-			) : rows.length === 0 ? (
-				<Empty text="No threads yet" />
-			) : (
-				<ul className="grid gap-1">
-					{rows.map((t) => (
-						<ThreadRow key={t.id} thread={t} status={statusOf(t)} />
-					))}
-				</ul>
-			)}
-		</section>
-	);
-}
-
 /** Start git here (#1020): host only; the project becomes a Repo after the first commit. */
 function StartGit({ id }: { id: string }) {
 	const { managesPairing: host } = useOperator();
@@ -326,34 +282,5 @@ function StartGit({ id }: { id: string }) {
 				</span>
 			)}
 		</div>
-	);
-}
-
-function ThreadRow({
-	thread,
-	status,
-}: {
-	thread: Investigation;
-	status: ThreadStatus;
-}) {
-	return (
-		<li>
-			<Link
-				to="/threads/$id"
-				params={{ id: thread.id }}
-				className="flex h-10 items-center gap-2 rounded-control px-2 text-body text-text-1 hover:bg-surface-2"
-				data-testid="project-thread-row"
-			>
-				<MessageSquare className="size-4 shrink-0 text-text-3" />
-				<span className="min-w-0 flex-1 truncate">
-					{thread.title ?? "Thread"}
-				</span>
-				{isAskStatus(status) ? (
-					<Status kind={status} />
-				) : (
-					<TickDot tone={TONE[thread.status]} />
-				)}
-			</Link>
-		</li>
 	);
 }

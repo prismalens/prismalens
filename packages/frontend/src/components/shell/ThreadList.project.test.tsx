@@ -1,0 +1,127 @@
+// @vitest-environment happy-dom
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import {
+	createMemoryHistory,
+	createRootRoute,
+	createRoute,
+	createRouter,
+	RouterProvider,
+} from "@tanstack/react-router";
+import { act } from "react";
+import { afterEach, expect, it } from "vitest";
+import { setListProject } from "@/lib/list-project";
+import { type ApiRequest, renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
+import { ThreadList } from "./ThreadList";
+
+const at = "2026-11-12T15:15:00.000Z";
+const SHOP = "00000000-0000-4000-8000-00000000000a";
+const thread = (id: string, repositoryId: string | null, over = {}) => ({
+	id,
+	status: "running",
+	kind: "chat",
+	title: `Thread ${id}`,
+	subject: repositoryId ? "project" : "none",
+	repositoryId,
+	section: "working",
+	state: { status: "working" },
+	startedAt: at,
+	createdAt: at,
+	updatedAt: at,
+	lastActivityAt: at,
+	unseen: false,
+	...over,
+});
+const unit = (t: ReturnType<typeof thread>) => ({
+	section: t.section,
+	threads: [t],
+});
+
+afterEach(() => setListProject(null));
+
+async function list(pages: (cursor: string | undefined) => unknown) {
+	localStorage.clear();
+	const root = createRootRoute({ component: ThreadList });
+	const router = createRouter({
+		routeTree: root.addChildren([
+			createRoute({ getParentRoute: () => root, path: "/" }),
+			createRoute({ getParentRoute: () => root, path: "/threads/$id" }),
+		]),
+		history: createMemoryHistory({ initialEntries: ["/"] }),
+	});
+	await router.load();
+	const { container, acknowledgeUnmocked } = await renderWithApp(
+		<RouterProvider router={router} />,
+		{
+			api: {
+				"threads.feed": ({ query }: ApiRequest) =>
+					pages(query.cursor as string | undefined),
+				"threads.asks": { asks: [] },
+			},
+		},
+	);
+	const q = (id: string) =>
+		container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+	const ids = () =>
+		[...container.querySelectorAll('[data-testid="thread-row"]')].map((r) =>
+			r.getAttribute("data-id"),
+		);
+	return { q, ids, acknowledgeUnmocked };
+}
+
+const counts = { needs: 0, working: 3, active: 0, settled: 1, needsThreads: 0 };
+
+it("a list kept to one project finds its threads past the first page, names the project, and its clear brings every thread back", async () => {
+	setListProject({ id: SHOP, name: "shop", iconUrl: null });
+	const { q, ids, acknowledgeUnmocked } = await list((cursor) =>
+		cursor === "1"
+			? {
+					units: [
+						unit(thread("late", SHOP)),
+						unit(thread("old", SHOP, { section: "settled", settledAt: at })),
+					],
+					nextCursor: null,
+					counts,
+				}
+			: {
+					units: [unit(thread("other", null)), unit(thread("near", SHOP))],
+					nextCursor: 1,
+					counts,
+				},
+	);
+	await waitForUi(() => expect(ids()).toEqual(["near", "late"]));
+	expect(q("thread-section-settled-count")?.textContent).toBe("1");
+	expect(q("project-filter-name")?.textContent).toBe("shop");
+	await act(async () => q("project-filter-clear")?.click());
+	await waitForUi(() =>
+		expect(ids().sort()).toEqual(["late", "near", "other"]),
+	);
+	expect(q("project-filter")).toBeNull();
+	acknowledgeUnmocked();
+});
+
+it("a list kept to one project says it is searching until the last page, then that nothing matches", async () => {
+	setListProject({ id: SHOP, name: "shop", iconUrl: null });
+	let answer = () => {};
+	const held = new Promise<void>((r) => {
+		answer = r;
+	});
+	const page = (nextCursor: number | null) => ({
+		units: [unit(thread(`other${nextCursor}`, null))],
+		nextCursor,
+		counts,
+	});
+	const { q, acknowledgeUnmocked } = await list((cursor) =>
+		cursor === "1" ? held.then(() => page(null)) : page(1),
+	);
+	await waitForUi(() =>
+		expect(q("threads-empty")?.textContent).toBe("Searching"),
+	);
+	await act(async () => answer());
+	await waitForUi(() =>
+		expect(q("threads-empty")?.textContent).toBe("No threads match"),
+	);
+	acknowledgeUnmocked();
+});
