@@ -615,6 +615,55 @@ test.describe("#1020 — thread list and Home", () => {
 		expect(shown).toEqual({ width: 16, height: 20 });
 	});
 
+	test("i3. a read row's agent mark shows on hover and on keyboard focus, and the row stays put", async ({
+		page,
+	}) => {
+		await serveFeed(page, () => [
+			threadRow({ harness: "claude-code", unseen: false }),
+		]);
+		await page.goto("/new");
+		await expect(page.getByTestId("composer-input")).toBeFocused();
+		const row = page.getByTestId("thread-row-wrap");
+		const mark = row.getByTestId("row-badge-agent");
+		const boxes = () =>
+			row.evaluate((el) =>
+				[
+					el,
+					...el.querySelectorAll(
+						"[data-testid=thread-row],[data-testid=row-place],[data-testid=row-age],[data-testid=row-badge-agent]",
+					),
+				].map((e) => {
+					const { x, y, width, height } = e.getBoundingClientRect();
+					return [x, y, width, height];
+				}),
+			);
+		await expect(mark).toHaveCSS("opacity", "0");
+		const rest = await boxes();
+		expect(rest).toHaveLength(5);
+		expect(rest[0]?.[3]).toBe(54);
+
+		await row.hover();
+		await expect(mark).toHaveCSS("opacity", "1");
+		expect(await boxes()).toEqual(rest);
+		await page.mouse.move(900, 700);
+		await expect(mark).toHaveCSS("opacity", "0");
+
+		// Search and New stand just before the list.
+		await page.getByTestId("nav-new").focus();
+		await page.keyboard.press("Tab");
+		await expect(page.getByTestId("thread-row")).toBeFocused();
+		await expect(mark).toHaveCSS("opacity", "1");
+		expect(await boxes()).toEqual(rest);
+	});
+
+	test("i4. a thread not yet read shows its agent mark at rest", async ({
+		page,
+	}) => {
+		await serveFeed(page, () => [threadRow({ harness: "claude-code" })]);
+		await page.goto("/new");
+		await expect(page.getByTestId("row-badge-agent")).toHaveCSS("opacity", "1");
+	});
+
 	test("j. J and K move through the rows and Enter opens the focused one", async ({
 		page,
 	}) => {

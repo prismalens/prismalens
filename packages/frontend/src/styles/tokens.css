@@ -30,6 +30,14 @@
 	--controls-right: 0px;
 }
 
+/* From a tablet up a page's title is a label, not also a button (design/CALM.md). */
+@media (min-width: 768px) {
+	:root {
+		--text-display: 18px;
+		--text-display--line-height: 24px;
+	}
+}
+
 /* The desktop title row is the brand row and the page header (#1020), TITLEBAR_HEIGHT tall.
    `lib/title-row.ts` sets --edge-* on rows the controls reach; fallbacks hold where env() is absent. */
 :root[data-desktop] {
@@ -202,6 +210,20 @@
 		stroke-width: 1.75;
 	}
 
+	/* An icon draws a pixel smaller each side than its box, so it never outweighs the words beside
+	   it and no target or column moves. The 12px sizes and below already draw at that size. */
+	:where(
+		svg.lucide:not(
+			.size-1\.5,
+			.size-2,
+			.size-2\.5,
+			.size-3,
+			[data-size$="xs"] > :not([class*="size-"])
+		)
+	) {
+		padding: 1px;
+	}
+
 	:focus-visible {
 		outline: 2px solid var(--focus);
 		outline-offset: 1px;
@@ -223,12 +245,12 @@
 	--track: oklch(0.87 0.01 235);
 	--well: oklch(0.943 0.007 235);
 	--sidebar: oklch(0.96 0.006 235);
-	--hairline: oklch(0.25 0.03 235 / 0.09);
+	--hairline: oklch(0.25 0.03 235 / 0.08);
 	--scrim: oklch(0.25 0.03 235 / 0.22);
 	--glass: oklch(1 0 0 / 0.8);
-	--text-1: oklch(0.21 0.015 240);
-	--text-2: oklch(0.43 0.014 240);
-	--text-3: oklch(0.48 0.013 240);
+	--text-1: oklch(0.29 0.015 240);
+	--text-2: oklch(0.45 0.014 240);
+	--text-3: oklch(0.495 0.013 240);
 	--accent: oklch(0.47 0.11 228);
 	--accent-solid: oklch(0.47 0.11 228);
 	--accent-hover: oklch(0.42 0.11 228);
@@ -236,7 +258,7 @@
 	--accent-tint: oklch(0.47 0.11 228 / 0.1);
 	--focus: oklch(0.55 0.13 228);
 	--row-hover: oklch(0.25 0.03 235 / 0.05);
-	--row-selected: oklch(0.47 0.11 228 / 0.11);
+	--row-selected: oklch(0.25 0.03 235 / 0.08);
 	--control: oklch(1 0 0);
 	--control-hover: oklch(0.982 0.004 235);
 	--danger: oklch(0.5 0.22 27);
@@ -290,21 +312,21 @@
 	--track: var(--surface-4);
 	--well: oklch(0.155 0.011 240);
 	--sidebar: oklch(0.17 0.012 240);
-	--hairline: oklch(1 0 0 / 0.07);
+	--hairline: oklch(1 0 0 / 0.06);
 	--scrim: oklch(0.08 0.02 240 / 0.5);
 	--glass: oklch(0.235 0.014 240 / 0.8);
-	--text-1: oklch(0.955 0.006 240);
-	--text-2: oklch(0.79 0.012 240);
-	--text-3: oklch(0.71 0.012 240);
+	--text-1: oklch(0.89 0.006 240);
+	--text-2: oklch(0.75 0.012 240);
+	--text-3: oklch(0.68 0.012 240);
 	--accent: oklch(0.8 0.1 222);
 	--accent-solid: oklch(0.74 0.1 222);
 	--accent-hover: oklch(0.79 0.095 222);
 	--accent-fg: oklch(0.2 0.03 235);
 	--accent-tint: oklch(0.74 0.1 222 / 0.14);
 	--focus: var(--accent);
-	--row-hover: oklch(1 0 0 / 0.05);
-	--row-selected: oklch(0.74 0.1 222 / 0.15);
-	--control: oklch(1 0 0 / 0.065);
+	--row-hover: oklch(1 0 0 / 0.04);
+	--row-selected: oklch(1 0 0 / 0.08);
+	--control: oklch(1 0 0 / 0.045);
 	--control-hover: oklch(1 0 0 / 0.1);
 	--danger: oklch(0.7 0.19 25);
 	--danger-solid: oklch(0.55 0.19 25);

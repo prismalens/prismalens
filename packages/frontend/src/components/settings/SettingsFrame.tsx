@@ -144,7 +144,7 @@ export function SectionList({ current }: { current?: SettingsTab }) {
 					aria-label={group}
 					className="relative mt-3 grid gap-0.5 pt-4 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-hairline first-of-type:mt-4 first-of-type:pt-0 first-of-type:before:hidden"
 				>
-					<h2 className="px-3 text-body font-semibold text-text-1">{group}</h2>
+					<h2 className="px-3 text-meta font-medium text-text-3">{group}</h2>
 					{pages.map(({ tab, label }) => (
 						<Link
 							key={tab}

@@ -182,7 +182,7 @@ function WindowMeter({
 				<span className="flex items-baseline gap-1">
 					{used !== null && (
 						<span
-							className="text-[22px] leading-tight font-semibold text-text-1 tabular-nums"
+							className="text-display text-text-1 tabular-nums"
 							data-testid="usage-window-used"
 						>
 							{used}%

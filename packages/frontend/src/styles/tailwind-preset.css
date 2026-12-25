@@ -59,11 +59,12 @@
   --color-sev-info: var(--sev-info);
 
   /* type: five steps */
+  /* A phone's size; tokens.css sets 18px from 768px, where the title is not also a button. */
   --text-display: 22px;
   --text-display--line-height: 28px;
   --text-display--letter-spacing: -0.01em;
   --text-display--font-weight: 600;
-  --text-title: 15px;
+  --text-title: 14px;
   --text-title--line-height: 20px;
   --text-title--font-weight: 600;
   --text-heading: 13px;

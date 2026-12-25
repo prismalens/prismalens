@@ -96,10 +96,7 @@ export function ListCard({
 						{icon}
 					</span>
 				)}
-				<span
-					className="flex min-w-0 text-body font-medium text-text-1"
-					data-card-title
-				>
+				<span className="flex min-w-0 text-body text-text-1" data-card-title>
 					{opener}
 				</span>
 			</div>
