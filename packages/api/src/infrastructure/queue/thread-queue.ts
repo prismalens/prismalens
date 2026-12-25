@@ -663,7 +663,7 @@ export class ThreadQueue {
 			select: { state: true, extras: true },
 		});
 		const move = moveOf(attempt, item?.state as MessageState);
-		if (!item || !move) return;
+		if (!item || !move || (await this.wasSeen(tx, attempt.itemId))) return;
 		await this.move(tx, attempt.itemId, move, { reason: why.reason });
 		if (why.by)
 			await tx.queueItem.update({
@@ -675,6 +675,16 @@ export class ThreadQueue {
 					}),
 				},
 			});
+	}
+
+	/** Whether any turn that carried it showed a sign: a cut turn runs again, and what it showed before still holds. */
+	private async wasSeen(tx: QueueTx, itemId: string): Promise<boolean> {
+		return !!(await tx.queueAttempt.count({
+			where: {
+				itemId,
+				OR: [{ wentOnAt: { not: null } }, { commandRunAt: { not: null } }],
+			},
+		}));
 	}
 
 	/** Who ended the turn that was stopped, when it wasn't the person: a Stop's sender, or whose Send now cut in. */
@@ -772,9 +782,12 @@ export class ThreadQueue {
 		const last = await this.lastTurnOf(this.prisma, threadId, jobId);
 		if (!last) return false;
 		const { state, endedAt } = last.item;
-		return state === "unsure"
-			? !endedAt
-			: !last.turnEndedAt && !!moveOf(last, state as MessageState);
+		if (state === "unsure") return !endedAt;
+		return (
+			!last.turnEndedAt &&
+			!!moveOf(last, state as MessageState) &&
+			!(await this.wasSeen(this.prisma, last.itemId))
+		);
 	}
 
 	/** The hand-over of the last turn this job began; null when its prompt was never written. */
