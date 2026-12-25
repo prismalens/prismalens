@@ -68,6 +68,12 @@ export const SettledBySchema = /* @__PURE__ */ lazySchema(() =>
 		z.object({ by: z.literal("person") }),
 		/** Its last open pull request merged. */
 		z.object({ by: z.literal("merge"), pr: z.number().int().nullable() }),
+		/** An agent working in another thread; its title then, for when that thread is gone. */
+		z.object({
+			by: z.literal("thread"),
+			id: z.string(),
+			title: z.string().nullable(),
+		}),
 	]),
 );
 export type SettledBy = z.infer<typeof SettledBySchema>;
@@ -85,10 +91,18 @@ export type SettleEnds = z.infer<typeof SettleEndsSchema>;
 export const SettledInfoSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** Null when it was settled before the reason was kept. */
-		by: z.enum(["person", "merge", "quiet"]).nullable(),
+		by: z.enum(["person", "merge", "thread", "quiet"]).nullable(),
 		at: DateStringSchema,
 		/** Merge only. */
 		pr: z.number().int().optional(),
+		/** Thread only: its title now, or its last known one with `gone`. */
+		thread: z
+			.object({
+				id: z.string(),
+				title: z.string().nullable(),
+				gone: z.boolean(),
+			})
+			.optional(),
 		/** Quiet only: the setting's days. */
 		days: z.number().int().optional(),
 		/** The settle this describes; a Reopen that names it leaves a newer one alone. */

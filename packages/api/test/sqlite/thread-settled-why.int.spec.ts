@@ -132,6 +132,32 @@ describe("Why a thread is settled", () => {
 		expect(info?.settledAt).toBe(at);
 	});
 
+	it("names the thread whose agent settled it by its title now, and by its last known one once it is deleted", async () => {
+		const prisma = await pl.prisma();
+		const settler = await thread("Release notes draft");
+		const id = await thread("By another thread", new Date(Date.now() - DAY_MS));
+		await prisma.investigation.update({
+			where: { id },
+			data: {
+				settledAt: new Date(),
+				settledBy: JSON.stringify({
+					by: "thread",
+					id: settler,
+					title: "Release notes",
+				}),
+			},
+		});
+		expect((await statusOf(id))?.settled).toMatchObject({
+			by: "thread",
+			thread: { id: settler, title: "Release notes draft", gone: false },
+		});
+		await prisma.investigation.delete({ where: { id: settler } });
+		expect((await statusOf(id))?.settled).toMatchObject({
+			by: "thread",
+			thread: { id: settler, title: "Release notes", gone: true },
+		});
+	});
+
 	it("gives no reason for a thread settled before reasons were kept", async () => {
 		const id = await thread("Old settle", new Date(Date.now() - DAY_MS));
 		const at = new Date();

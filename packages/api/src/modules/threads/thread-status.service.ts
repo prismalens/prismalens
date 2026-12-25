@@ -445,14 +445,35 @@ export class ThreadStatusService {
 				.filter((t) => t.section === "settled")
 				.map((t) => [t.id, t]),
 		);
+		const settlers = await this.settlersOf(resting);
 		for (const r of resting) {
 			const info = map.get(r.id);
 			if (!info || info.status === "approval" || info.status === "question")
 				continue;
-			const settled = settledInfo(r, quiet.get(r.id)?.lastActivityAt, days);
+			const settled = settledInfo(
+				r,
+				quiet.get(r.id)?.lastActivityAt,
+				days,
+				settlers,
+			);
 			if (settled) map.set(r.id, { ...info, settledAt: settled.at, settled });
 		}
 		return { statuses: Object.fromEntries(map) };
+	}
+	private async settlersOf(rows: ReadonlyArray<{ settledBy: string | null }>) {
+		const ids = new Set(
+			rows.flatMap((r) => {
+				const why = settledByOf(r);
+				return why?.by === "thread" ? [why.id] : [];
+			}),
+		);
+		const found = ids.size
+			? await this.prisma.investigation.findMany({
+					where: { id: { in: [...ids] } },
+					select: { id: true, title: true },
+				})
+			: [];
+		return new Map(found.map((t) => [t.id, t.title]));
 	}
 
 	/** Every open ask across threads, oldest first, for the list's rows (#1101 category 8). */
@@ -569,6 +590,9 @@ export async function readSettleAfterDays(
 	return typeof v === "number" && v >= 1 ? v : DEFAULT_SETTLE_AFTER_DAYS;
 }
 
+const settledByOf = (r: Pick<Investigation, "settledBy">) =>
+	SettledBySchema.safeParse(safeParseJsonObject(r.settledBy)).data;
+
 /** Why this thread is settled; `quietAt` is its last activity when quiet days alone settled it. */
 function settledInfo(
 	r: Pick<
@@ -584,6 +608,8 @@ function settledInfo(
 	>,
 	quietAt: Date | undefined,
 	days: number,
+	/** Titles of the threads whose agents settled one; a missing id is a deleted thread. */
+	settlers: ReadonlyMap<string, string | null>,
 ): SettledInfo | null {
 	const ends = SettleEndsSchema.safeParse(safeParseJsonObject(r.settleEnds));
 	const shared = {
@@ -591,13 +617,22 @@ function settledInfo(
 		...(ends.success ? { ends: ends.data } : {}),
 	};
 	if (r.settledAt && isSettled(r)) {
-		const why = SettledBySchema.safeParse(safeParseJsonObject(r.settledBy));
-		const merged = why.data?.by === "merge" ? why.data.pr : null;
+		const why = settledByOf(r);
+		const merged = why?.by === "merge" ? why.pr : null;
 		return {
 			...shared,
-			by: why.data?.by ?? null,
+			by: why?.by ?? null,
 			at: r.settledAt.toISOString(),
 			...(merged !== null ? { pr: merged } : {}),
+			...(why?.by === "thread"
+				? {
+						thread: {
+							id: why.id,
+							title: settlers.get(why.id) ?? why.title,
+							gone: !settlers.has(why.id),
+						},
+					}
+				: {}),
 			...(r.teardownAt ? { undoUntil: r.teardownAt.toISOString() } : {}),
 		};
 	}

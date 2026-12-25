@@ -301,7 +301,15 @@ vi.mock("@/hooks/use-page-title", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-	Link: ({ children }: { children: ReactNode }) => children,
+	Link: (p: {
+		children: ReactNode;
+		params?: { id?: string };
+		"data-testid"?: string;
+	}) => (
+		<a href={`/threads/${p.params?.id}`} data-testid={p["data-testid"]}>
+			{p.children}
+		</a>
+	),
 	useSearch: () => panelState.search,
 	useLocation: () => null,
 	useNavigate: () => navigate,
@@ -1001,6 +1009,27 @@ describe("a settled thread says so on the message box", () => {
 		expect(line()?.textContent).toMatch(
 			/^Settledwhen #418 merged, .*Ended 1 pull request watchReopen$/,
 		);
+	});
+
+	it("names the thread whose agent settled it and links to it, or only names it once it is gone", async () => {
+		const by = (gone: boolean): SettledInfo => ({
+			by: "thread",
+			at: settled.at,
+			actionId: "act-2",
+			thread: { id: "inv-9", title: "Release notes draft", gone },
+		});
+		const link = () =>
+			container.querySelector('[data-testid="settled-line-thread"]');
+		answer(by(false));
+		await draw();
+		expect(link()?.textContent).toBe("“Release notes draft”");
+		expect(link()?.getAttribute("href")).toBe("/threads/inv-9");
+		answer(by(true));
+		await act(async () => root.render(<ThreadPage id="inv-1" />));
+		expect(line()?.textContent).toMatch(
+			/^Settledby “Release notes draft” at .*Reopen$/,
+		);
+		expect(link()).toBeNull();
 	});
 
 	it("shows no line while a run is live, whatever the last settle said", async () => {

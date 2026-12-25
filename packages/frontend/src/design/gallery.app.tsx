@@ -586,6 +586,22 @@ export const appGallery: GallerySection[] = [
 						onReopened={noop}
 						onFocusLost={noop}
 					/>
+					<SettledLine
+						threadId="t-1"
+						settled={{
+							by: "thread",
+							at: "2026-12-20T09:41:00.000Z",
+							actionId: null,
+							thread: {
+								id: "t-2",
+								title:
+									"Release notes draft for the next version, with every fix since the last one",
+								gone: false,
+							},
+						}}
+						onReopened={noop}
+						onFocusLost={noop}
+					/>
 				</div>
 				<div
 					className="flex flex-col gap-1"

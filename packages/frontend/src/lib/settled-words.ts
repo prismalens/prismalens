@@ -5,10 +5,15 @@ import type { SettledInfo } from "@prismalens/contracts";
 import { formatDate, formatDayClock } from "@/lib/format-time";
 import { holdWords } from "@/lib/settle-holds";
 
+/** The thread whose agent settled it, as the line names it. */
+export const settlerName = (s: SettledInfo) =>
+	s.thread?.title ? `“${s.thread.title}”` : "another thread";
+
 /** What follows "Settled": why, and when. */
 export function settledWhy(s: SettledInfo, now: number): string {
 	const at = formatDayClock(s.at, now);
 	if (s.by === "person") return `by you at ${at}`;
+	if (s.by === "thread") return `by ${settlerName(s)} at ${at}`;
 	if (s.by === "merge")
 		return `when ${s.pr ? `#${s.pr}` : "its pull request"} merged, ${at}`;
 	if (s.by === "quiet")

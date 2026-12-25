@@ -3,14 +3,47 @@
 
 import { ORPCError } from "@orpc/client";
 import type { SettledInfo } from "@prismalens/contracts";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Strip, StripAction } from "@/components/kit/Strip";
+import { Hint } from "@/components/shared/Hint";
 import type { SettledNow } from "@/components/shell/SettleDialog";
 import { userMovedThreads } from "@/hooks/use-list-hold";
 import { useNow } from "@/hooks/use-now";
 import { useSettleThread } from "@/lib/api/hooks/use-threads-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { settledEnds, settledWhy } from "@/lib/settled-words";
+import { settledEnds, settledWhy, settlerName } from "@/lib/settled-words";
+import { cn } from "@/lib/utils";
+
+/** Why, in words; a thread that settled it opens from its name while it exists. */
+function Why({ settled, now }: { settled: SettledInfo; now: number }) {
+	const words = settledWhy(settled, now);
+	if (!settled.thread) return words;
+	const name = settlerName(settled);
+	// Cut here, so a long title never pushes the button off its row.
+	const cut = "inline-block max-w-40 truncate align-bottom sm:max-w-80";
+	const [before, after] = words.split(name);
+	return (
+		<>
+			{before}
+			<Hint label={name}>
+				{settled.thread.gone ? (
+					<span className={cut}>{name}</span>
+				) : (
+					<Link
+						to="/threads/$id"
+						params={{ id: settled.thread.id }}
+						className={cn(cut, "text-text-1 hover:underline")}
+						data-testid="settled-line-thread"
+					>
+						{name}
+					</Link>
+				)}
+			</Hint>
+			{after}
+		</>
+	);
+}
 
 const reasonOf = (e: unknown) =>
 	e instanceof ORPCError && e.code === "CONFLICT"
@@ -106,7 +139,7 @@ export function SettledLine({
 						</span>
 					) : (
 						<>
-							{settledWhy(settled, now)}
+							<Why settled={settled} now={now} />
 							{ends && <span className="ml-1.5 inline-block">{ends}</span>}
 						</>
 					)
