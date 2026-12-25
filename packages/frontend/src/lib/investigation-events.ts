@@ -15,6 +15,7 @@ import type {
 	RunCredential,
 	SaidMessage,
 	SessionOpening,
+	StoppedBy,
 	StreamToolResult,
 } from "@prismalens/contracts";
 import {
@@ -54,11 +55,17 @@ import { handoffRecord } from "./handoff-line";
 import { addRetry, foldInbound, type InboundRow } from "./inbound-rows";
 import { isQuietCall, plToolOf } from "./pl-tools";
 import { NOT_RESUMED, type RestartVia } from "./restart";
-import { endHint, isStopMessage, messageEndLine } from "./run-end-line";
+import {
+	endHint,
+	isStopMessage,
+	messageEndLine,
+	stopLine,
+} from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
 import { appSenders, type MessageSender, senderName } from "./sender";
 import { sessionNotice, startsOver } from "./session-boundary";
 import { gatewayNode, matchGateway, type NodeKind, outcomeLine } from "./spine";
+import { stillHere, stoppedWords } from "./stopped-by";
 import {
 	deriveSubagents,
 	isSubagentStep,
@@ -488,6 +495,8 @@ export interface TranscriptRun {
 	continuable?: boolean;
 	/** How the last follow-up ended; read when its own events were dropped (#804 OBJ-028). */
 	lastTurnOutcome?: string | null;
+	/** Who stopped its last turn, from its status: a stop in the queue leaves no event. */
+	stoppedBy?: StoppedBy;
 	stopRequested?: boolean;
 	error?: string | null;
 	startedAt?: string | null;
@@ -632,6 +641,8 @@ export type TranscriptItem =
 			/** A failed run's raw error, for the one failure sentence (failure-sentence.ts). */
 			error?: string | null;
 			at?: string | null;
+			/** The app or thread that stopped it: `text` starts with its `stoppedWords`. */
+			stoppedBy?: StoppedBy;
 			detail?: string;
 			path?: string;
 
@@ -954,6 +965,7 @@ function providerStopEnd(
 function stoppedLine(
 	run: TranscriptRun,
 	fallback: string | null,
+	by?: StoppedBy,
 ): Extract<TranscriptItem, { kind: "end" }> {
 	const at = run.completedAt ?? fallback;
 	const took =
@@ -964,7 +976,8 @@ function stoppedLine(
 		kind: "end",
 		key: "stopped",
 		tone: "stale",
-		text: at ? `Stopped by you at ${formatClock(at)}` : "Stopped by you",
+		text: stopLine(at, by),
+		...(by ? { stoppedBy: by } : {}),
 		detail: took !== null ? `after ${formatElapsed(took)}` : undefined,
 	};
 }
@@ -1732,7 +1745,13 @@ export function deriveTranscript(
 				// A stopped run's own stop reads once, where it happened, as the standing (walk f26).
 				if (first && run?.status === "cancelled") {
 					standingAt = items.length;
-					items.push(stoppedLine(run, event.ts));
+					items.push(
+						stoppedLine(
+							run,
+							event.ts,
+							stillHere(event.stoppedBy, run.stoppedBy),
+						),
+					);
 					break;
 				}
 				// A provider stop's own line says it once; the turn adds no end of its own (sheet §10).
@@ -1754,14 +1773,24 @@ export function deriveTranscript(
 					break;
 				// A message's own end on a thread whose standing it does not change (#673 w59, #804 OBJ-028).
 				if (!first || run?.kind === "chat" || isStopMessage(event.message)) {
+					const stop = isStopMessage(event.message);
+					const by = stop
+						? stillHere(event.stoppedBy, run?.stoppedBy)
+						: undefined;
 					items.push({
 						kind: "end",
 						key,
 						tone: "stale",
-						text: messageEndLine(event.message, event.ts, event.failure),
+						text: messageEndLine(
+							event.message,
+							event.ts,
+							event.failure,
+							undefined,
+							by,
+						),
+						...(by ? { stoppedBy: by } : {}),
 						// The dock says why a run was not resumed; its line keeps no second copy.
-						...(isStopMessage(event.message) ||
-						event.message.includes(NOT_RESUMED)
+						...(stop || event.message.includes(NOT_RESUMED)
 							? {}
 							: { error: event.message }),
 					});
@@ -1996,7 +2025,7 @@ export function deriveTranscript(
 		isStopMessage(lastError.message);
 	if (run?.status === "cancelled" && standingAt < 0 && !recordedStop) {
 		standingAt = items.length;
-		items.push(stoppedLine(run, lastTs));
+		items.push(stoppedLine(run, lastTs, run.stoppedBy));
 	} else if (run?.status === "failed" && standingAt < 0 && !sawError) {
 		const stop = providerStopEnd(run);
 		if (stop && !stoppedIn(events.at(-1))) {
@@ -2072,10 +2101,12 @@ export function deriveTranscript(
 			kind: "end",
 			key: "last-message",
 			tone: "stale",
-			text:
-				run.lastTurnOutcome === "stopped"
-					? "Stopped by you"
-					: "The agent stopped on your last message",
+			...(run.lastTurnOutcome === "stopped"
+				? {
+						text: stoppedWords(run.stoppedBy),
+						...(run.stoppedBy ? { stoppedBy: run.stoppedBy } : {}),
+					}
+				: { text: "The agent stopped on your last message" }),
 		});
 	const lastSaid = items.findLastIndex((i) => i.kind === "operator");
 	items.forEach((it, i) => {

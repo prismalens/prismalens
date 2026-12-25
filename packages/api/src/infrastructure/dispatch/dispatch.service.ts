@@ -1913,7 +1913,7 @@ export class DispatchService
 				session.recreate || row.error?.startsWith(NOT_RESUMED)
 					? null
 					: row.error,
-			stoppedBy: row.stoppedBy,
+			...(row.stoppedBy ? { stoppedBy: row.stoppedBy } : {}),
 		};
 		const data: InvestigationJobData = {
 			threadId: id,

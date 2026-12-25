@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { failureLine, type RunFailure } from "@prismalens/contracts";
+import {
+	failureLine,
+	type RunFailure,
+	type StoppedBy,
+} from "@prismalens/contracts";
 import { failureWords } from "./failure-words";
 import { formatClock } from "./format-time";
+import { stoppedWords } from "./stopped-by";
 
 /** What the end line needs to know of its thread (#673 w59, DESIGN §3). */
 export interface EndLineRun {
@@ -13,10 +18,18 @@ export interface EndLineRun {
 	continuable?: boolean;
 }
 
-/** The engine's stop: a cancelled turn ends with this error event. */
+/** A Stop's own end: of a running turn, or of a follow-up that hadn't started. */
 export function isStopMessage(message: string): boolean {
-	return /^investigation cancelled/i.test(message);
+	return /^(investigation cancelled|stopped before the follow-up started|stopped; no run held the follow-up)/i.test(
+		message,
+	);
 }
+
+/** Who stopped it and when; `stoppedWords` leads, so a link can take its place. */
+export const stopLine = (
+	at: string | null | undefined,
+	by?: StoppedBy,
+): string => `${stoppedWords(by)}${at ? ` at ${formatClock(at)}` : ""}`;
 
 /** What the box can do next, said under the end line; null when there is nothing to add. */
 export function endHint(run: EndLineRun): string | null {
@@ -41,9 +54,9 @@ export function messageEndLine(
 	at: string | null | undefined,
 	failure?: Pick<RunFailure, "mode" | "window">,
 	agent = "the agent",
+	stoppedBy?: StoppedBy,
 ): string {
-	if (isStopMessage(message))
-		return at ? `Stopped by you at ${formatClock(at)}` : "Stopped by you";
+	if (isStopMessage(message)) return stopLine(at, stoppedBy);
 	// No status, "Internal error" or parser diagnostic reaches the line (#1101 cat 23 item 4).
 	if (failure) return `${failureLine(failure, agent)}.`;
 	const w = failureWords(message, agent);

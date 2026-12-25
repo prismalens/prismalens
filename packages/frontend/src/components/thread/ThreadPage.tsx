@@ -492,6 +492,8 @@ export function ThreadPage({ id }: { id: string }) {
 			!!context.data?.workspace?.repos.some((r) => r.branch),
 	);
 	const prLinks = pulls.prLinks;
+	const statuses = useThreadStatuses([id]);
+	const stoppedBy = statuses.data?.statuses[id]?.stoppedBy;
 	const items = useMemo(
 		() =>
 			deriveTranscript(run.events, {
@@ -521,6 +523,7 @@ export function ThreadPage({ id }: { id: string }) {
 							kind: inv.kind,
 							continuable: false,
 							lastTurnOutcome: inv.lastTurnOutcome,
+							stoppedBy,
 							accessLevel: inv.accessLevel,
 							endReason: inv.endReason,
 							cut: inv.cut ?? null,
@@ -533,6 +536,7 @@ export function ThreadPage({ id }: { id: string }) {
 			run.pending,
 			run.isActive,
 			run.stopRequested,
+			stoppedBy,
 			win?.context,
 			win?.hasAfter,
 			inv,
@@ -678,7 +682,6 @@ export function ThreadPage({ id }: { id: string }) {
 				orpc.threads.settlePreview.queryOptions({ input: { id } }),
 			);
 	}, [idle, queryClient, id]);
-	const statuses = useThreadStatuses([id]);
 	const declineAsk = useAnswerAsk();
 	const { managesPairing: onHost } = useOperator();
 	const { goTo } = jumps;
