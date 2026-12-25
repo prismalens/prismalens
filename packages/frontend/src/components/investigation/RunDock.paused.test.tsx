@@ -6,7 +6,8 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { WaitingMessage } from "@/lib/investigation-events";
 import { renderWithApp } from "@/test/render";
-import { type HeldLine, RunDock } from "./RunDock";
+import { RunDock } from "./RunDock";
+import type { HeldLine } from "./WaitingList";
 
 type By = HeldLine["paused"]["by"];
 

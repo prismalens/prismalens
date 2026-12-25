@@ -122,7 +122,7 @@ describe("the state a thread with held messages shows", () => {
 	});
 });
 
-describe("the thread list's paused row", () => {
+describe("the thread list's stopped row", () => {
 	it("names its mark by how many messages wait, and only when some are held", async () => {
 		localStorage.clear();
 		const root = createRootRoute({ component: ThreadList });
@@ -164,14 +164,14 @@ describe("the thread list's paused row", () => {
 						r.getAttribute("data-id"),
 						[...(r.parentElement?.querySelectorAll("[aria-label]") ?? [])]
 							.map((e) => e.getAttribute("aria-label") ?? "")
-							.filter((l) => l.startsWith("Paused")),
+							.filter((l) => /^(Stopped|Paused)/.test(l)),
 					],
 				),
 			);
 		await waitForUi(() =>
 			expect(marks()).toEqual({
-				one: ["Paused. 1 message waits"],
-				three: ["Paused. 3 messages wait"],
+				one: ["Stopped. 1 message waiting"],
+				three: ["Stopped. 3 messages waiting"],
 				free: [],
 				plain: [],
 			}),
@@ -180,28 +180,28 @@ describe("the thread list's paused row", () => {
 	});
 });
 
-describe("the card a paused row opens", () => {
-	it("says what waits and resumes the thread", async () => {
+describe("the card a stopped row opens", () => {
+	it("says what waits and lets the line go on", async () => {
 		const resumed: string[] = [];
 		await renderWithApp(
 			<Peek node={node(thread("p", held(1)), "done")} now={NOW} titled />,
 			{ api: api(resumed) },
 		);
-		expect(document.body.textContent).toContain("1 message waits");
-		await waitForUi(() => expect(q("row-fix")?.textContent).toBe("Resume"));
-		expect(q("peek-status")?.textContent).toBe("PausedResume");
+		expect(document.body.textContent).toContain("1 message waiting");
+		await waitForUi(() => expect(q("row-fix")?.textContent).toBe("Continue"));
+		expect(q("peek-status")?.textContent).toBe("StoppedContinue");
 		await press(q("row-fix"));
 		await vi.waitFor(() => expect(resumed).toEqual(["p"]));
 	});
 
-	it("offers no Resume to a device that may not operate", async () => {
+	it("offers no Continue to a device that may not operate", async () => {
 		const app = await renderWithApp(
 			<Peek node={node(thread("p", held(1)), "done")} now={NOW} titled />,
 			{ api: api([], ["investigate:read"]) },
 		);
 		await vi.waitFor(() => expect(app.calls).toContain("operator.whoami"));
 		await act(async () => {});
-		expect(q("peek-status")?.textContent).toBe("Paused");
+		expect(q("peek-status")?.textContent).toBe("Stopped");
 		expect(q("row-fix")).toBeNull();
 	});
 
@@ -225,14 +225,14 @@ describe("the card a paused row opens", () => {
 			{ api: api([]) },
 		);
 		await waitForUi(() => expect(q("row-fix")?.textContent).toBe("Retry"));
-		expect(q("peek-held")?.textContent).toBe("2 messages wait");
+		expect(q("peek-held")?.textContent).toBe("2 messages waiting");
 	});
 });
 
-describe("Resume in a paused thread's menu", () => {
+describe("Continue in a stopped thread's menu", () => {
 	const items = () =>
 		[...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter(
-			(i) => i.textContent === "Resume",
+			(i) => i.textContent === "Continue",
 		);
 	const menu = async (t: ThreadRow, scopes: string[], resumed: string[]) => {
 		const app = await renderWithApp(
@@ -248,7 +248,7 @@ describe("Resume in a paused thread's menu", () => {
 		return app;
 	};
 
-	it("resumes the thread", async () => {
+	it("lets the line go on", async () => {
 		const resumed: string[] = [];
 		const app = await menu(
 			thread("m", held(1)),
