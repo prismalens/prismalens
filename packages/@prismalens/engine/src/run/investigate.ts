@@ -483,6 +483,8 @@ export interface QueueTurnEnd {
 	failure?: RunFailure;
 	/** The turn was a slash command, and it ran. */
 	commandRan?: boolean;
+	/** Stopped: the agent keeps an unread message, and may read it with the next one. */
+	kept?: boolean;
 }
 
 /** The thread's stored queue, as one run sees it. */
@@ -1437,7 +1439,7 @@ async function* sessionRun(
 	const takesMidTurn =
 		opts.queue?.midTurn && row?.facts?.midTurn
 			? cliReaches(row.facts.midTurn.value.since, {
-					path: runEnv.companionPath,
+					path: runEnv.companionPath ?? launch.command,
 					version: launch.version,
 					env,
 				})
@@ -1535,6 +1537,7 @@ async function* sessionRun(
 	let spawnedAt = Date.now();
 	const session = new AcpSession({
 		sessionFailure: descriptor.facts?.sessionFailure?.value,
+		promptsJoin: row?.facts?.midTurn?.value.by === "prompt",
 		terminalOutputDelta: descriptor.facts?.terminalOutputDelta?.value,
 		...(refusalEndsTurn ? { backgroundSubagents: true } : {}),
 		command: launch.command,
@@ -1933,6 +1936,11 @@ async function* sessionRun(
 		sent,
 		outcome:
 			"error" in end ? "failed" : end.stop === "cancelled" ? "stopped" : "done",
+		...("stop" in end &&
+		end.stop === "cancelled" &&
+		row?.facts?.midTurn?.value.kept
+			? { kept: true }
+			: {}),
 		...("error" in end && end.failure ? { failure: end.failure } : {}),
 	});
 	/** A claimed message no turn carried after all goes back. */
@@ -2153,7 +2161,7 @@ async function* sessionRun(
 		if (
 			enters &&
 			opts.queue?.midTurn &&
-			session.takesSteers &&
+			session.steerable &&
 			(await takesMidTurn)
 		)
 			midTurn = new MidTurn(opts.queue.midTurn, {

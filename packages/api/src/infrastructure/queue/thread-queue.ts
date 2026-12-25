@@ -587,9 +587,10 @@ export class ThreadQueue {
 		turn: { jobId: string; turnSeq: number },
 		cause: string,
 		commandRan = false,
+		kept = false,
 	): Promise<void> {
 		return this.prisma.$transaction((tx) =>
-			this.turnEnded(tx, turn, cause, commandRan),
+			this.turnEnded(tx, turn, cause, commandRan, kept),
 		);
 	}
 
@@ -966,6 +967,7 @@ export class ThreadQueue {
 		turn: { jobId: string; turnSeq: number },
 		cause: string,
 		commandRan = false,
+		kept = false,
 	): Promise<void> {
 		const which = { ...turn, turnEndedAt: null };
 		if (cause === LIMIT_CUT) {
@@ -991,7 +993,7 @@ export class ThreadQueue {
 					? await this.stopperOf(tx, a.item.investigationId)
 					: undefined;
 			await this.unsureUnlessSeen(tx, a, {
-				reason: cause === "stopped" ? "stopped" : "no_sign",
+				reason: kept ? "kept" : cause === "stopped" ? "stopped" : "no_sign",
 				...(by ? { by } : {}),
 			});
 		}

@@ -143,8 +143,10 @@ interface OnItsWay {
 	fate: "open" | "read" | "went-on" | "unused";
 	/** It answered that the turn has it. */
 	took: boolean;
-	/** The agent took it, and a model request ended since: what it says next comes from one that held it. */
+	/** The agent took it, and what it was doing then is over: what it says next comes from a request that held it. */
 	due: boolean;
+	/** The id of the agent's words when it went in. */
+	after: string | null;
 	changed: () => void;
 }
 
@@ -166,13 +168,15 @@ export class MidTurn {
 	/** How many of the tools a message found running are still to be named. */
 	private moving = 0;
 	private busy = false;
+	/** The message id of the agent's last words. */
+	private words: string | null = null;
 	private followUp: ReturnType<typeof clock.setTimeout> | null = null;
 
 	constructor(
 		private readonly port: MidTurnPort,
 		private readonly agent: {
 			keeps: (tool: string) => boolean;
-			tells: "named" | "went-on";
+			tells: "named" | "went-on" | "new-id";
 			/** False: no turn took it. */
 			steer: (line: SteerLine) => Promise<boolean>;
 			/** {@link rows}, {@link atWork} or {@link keepsOpen} may answer anew. */
@@ -195,8 +199,15 @@ export class MidTurn {
 	note(update: Record<string, unknown>): void {
 		if (update.sessionUpdate === "usage_update" && !this.agent.stopped())
 			for (const m of this.taken) if (m.took) m.due = true;
+		const id = typeof update.messageId === "string" ? update.messageId : null;
+		if (id) this.words = id;
 		if (!this.gate.note(update)) return;
-		if (update.sessionUpdate !== "tool_call_update") this.wentOn();
+		if (this.agent.tells === "new-id") {
+			// The tools it found running end the step that called them; the next step's words have their own id.
+			if (!this.gate.running)
+				for (const m of this.taken) if (m.took) m.due = true;
+			if (id) this.wentOn((m) => m.after !== id);
+		} else if (update.sessionUpdate !== "tool_call_update") this.wentOn();
 		this.stopTimer();
 		this.timer = clock.setTimeout(() => {
 			this.timer = null;
@@ -205,10 +216,10 @@ export class MidTurn {
 	}
 
 	/** The agent said something new: every message a finished request made due is behind it. */
-	private wentOn(): void {
-		if (this.agent.tells !== "went-on") return;
+	private wentOn(behind: (m: OnItsWay) => boolean = () => true): void {
+		if (this.agent.tells === "named") return;
 		for (const m of this.taken)
-			if (m.due && m.fate === "open") {
+			if (m.due && m.fate === "open" && behind(m)) {
 				m.fate = "went-on";
 				this.port.wentOn(m.line.id);
 				this.record(m);
@@ -312,7 +323,7 @@ export class MidTurn {
 					m.fate = "unused";
 					await this.port.unused(m.line.id);
 				}
-		} else
+		} else if (this.agent.tells === "named")
 			await Promise.all(
 				taken.map((m) => this.until(m, (x) => x.fate !== "open", FATE_MS)),
 			);
@@ -364,6 +375,7 @@ export class MidTurn {
 			fate: "open",
 			took: false,
 			due: false,
+			after: this.words,
 			changed: () => {},
 		};
 		// Storing it took time: the agent may write, ask or be done by now.
@@ -389,7 +401,7 @@ export class MidTurn {
 			return;
 		}
 		m.took = took === true;
-		if (this.agent.tells === "went-on") {
+		if (this.agent.tells !== "named") {
 			this.asked = true;
 			return;
 		}

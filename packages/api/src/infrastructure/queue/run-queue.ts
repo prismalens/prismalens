@@ -269,6 +269,7 @@ export function runQueue(
 				{ jobId, turnSeq },
 				resumesLater(end.failure) ? LIMIT_CUT : end.outcome,
 				end.commandRan,
+				end.kept,
 			);
 		},
 		onInterrupt: (stop) =>

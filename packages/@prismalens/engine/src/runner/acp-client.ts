@@ -236,6 +236,8 @@ export interface AcpSessionConfig {
 		| Record<string, unknown>
 		| Promise<Record<string, unknown> | undefined>;
 	sessionFailure?: boolean;
+	/** Without `_session/steering`, a second `session/prompt` joins the turn under way, and is answered when that turn ends. */
+	promptsJoin?: boolean;
 	terminalOutputDelta?: boolean;
 	/** Sub-agents outlive the turn that started them, reported as OpenCode 2.x does. */
 	backgroundSubagents?: boolean;
@@ -898,7 +900,9 @@ export class AcpSession {
 	/** `initialize` advertised `promptCapabilities.image` (R4.3). */
 	takesImages = false;
 	/** `initialize` advertised `_meta.steering`: a running turn can take a message. */
-	takesSteers = false;
+	private takesSteers = false;
+	/** It didn't, but a second prompt joins the turn. */
+	private joins = false;
 	/** `initialize` advertised `sessionCapabilities.additionalDirectories` (#918, #1024). */
 	takesDirectories = false;
 	/** The harness advertised `loadSession` or `session/resume` at `initialize`, so a follow-up can reopen it. */
@@ -923,6 +927,10 @@ export class AcpSession {
 	private prompted = false;
 	/** A `session/prompt` is in flight. */
 	private turnOpen = false;
+	/** Prompts that joined the open turn, each until the agent answered it. */
+	private readonly joined = new Set<Promise<unknown>>();
+	/** The open turn's own prompt was answered: nothing joins it any more. */
+	private ending = false;
 	/** What the open turn ends as, whatever the agent answers once it is cancelled. */
 	private turnFailure: { message: string; failure: RunFailure } | null = null;
 	private cancelTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1086,6 +1094,7 @@ export class AcpSession {
 		this.takesSteers =
 			(init?._meta?.steering as { supported?: unknown } | undefined)
 				?.supported === true;
+		this.joins = !this.takesSteers && config.promptsJoin === true;
 		this.pushesAuthStatus =
 			init?.agentCapabilities?._meta?.authStatus !== undefined;
 		this.takesDirectories =
@@ -1539,6 +1548,7 @@ export class AcpSession {
 		let turnDone = false;
 		this.prompted = true;
 		this.turnOpen = true;
+		this.ending = false;
 		this.cancelled = false;
 		this.turnFailure = null;
 		// Whatever ended before this prompt is answered by it: one note per result, even to a silent turn.
@@ -1548,6 +1558,7 @@ export class AcpSession {
 			{ sessionId: this.currentSessionId, prompt },
 			this.config.promptTimeoutMs,
 		)
+			.finally(() => this.joinedOver())
 			.then((res) => {
 				if (this.turnFailure) {
 					this.push({ kind: "error", ...this.turnFailure });
@@ -1637,6 +1648,16 @@ export class AcpSession {
 	 */
 	async steer(prompt: PromptPart[]): Promise<boolean> {
 		if (!this.takesMessage) return false;
+		if (this.joins) {
+			const answer = this.request(
+				"session/prompt",
+				{ sessionId: this.currentSessionId, prompt },
+				this.config.promptTimeoutMs,
+			).catch(() => {});
+			this.joined.add(answer);
+			void answer.then(() => this.joined.delete(answer));
+			return true;
+		}
 		const res = await this.request(
 			"_session/steering",
 			{
@@ -1655,14 +1676,43 @@ export class AcpSession {
 		);
 	}
 
+	/**
+	 * One that came just as the turn ended runs on by itself, and one that came just as it was
+	 * stopped starts the work again: the turn is over once each is answered.
+	 */
+	private async joinedOver(): Promise<void> {
+		this.ending = true;
+		while (this.joined.size) {
+			if (this.cancelled)
+				this.send({
+					jsonrpc: "2.0",
+					method: "session/cancel",
+					params: { sessionId: this.currentSessionId },
+				});
+			await Promise.all(this.joined);
+		}
+	}
+
 	/** The turn that runs, or ran last, was told to stop: by a Stop, a Send now or a provider's refusal. */
 	get stopping(): boolean {
 		return this.cancelled;
 	}
 
+	/** This agent's turns take messages. */
+	get steerable(): boolean {
+		return this.takesSteers || this.joins;
+	}
+
 	/** A turn runs that a message may enter. */
 	get takesMessage(): boolean {
-		return this.takesSteers && this.turnOpen && !this.stopped && !this.closed;
+		return (
+			this.steerable &&
+			this.turnOpen &&
+			!this.ending &&
+			!this.cancelled &&
+			!this.stopped &&
+			!this.closed
+		);
 	}
 
 	/** A question or an approval waits for its answer. */
