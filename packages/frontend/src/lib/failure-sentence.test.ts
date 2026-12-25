@@ -133,3 +133,33 @@ describe("failureSentence", () => {
 		expect(blank.said).toBe(failureSentence("OpenCode", null).said);
 	});
 });
+
+describe("failureSentence on PrismaLens's own notice", () => {
+	it("says the notice as it is, with no words of the agent's", () => {
+		const notice =
+			"Not resumed: PrismaLens stopped again within 2 minutes of resuming runs, so it resumed none this time.";
+		expect(failureSentence("OpenCode", notice)).toEqual({
+			said: notice,
+			words: null,
+		});
+	});
+
+	it("still quotes another agent error as the agent's answer", () => {
+		expect(failureSentence("OpenCode", "disk full")).toEqual({
+			said: 'OpenCode answered "disk full".',
+			words: "disk full",
+		});
+	});
+
+	it("keeps the sign-in sentence for a run not resumed for a sign-in", () => {
+		const notice =
+			"Not resumed: Codex isn't signed in on studio-mac. Sign in there, then resume.";
+		expect(failureSentence("OpenCode", notice)).toEqual({
+			said: "OpenCode is not signed in to its model provider.",
+			words: null,
+			next: "Sign in with its own CLI, then retry.",
+			detail: notice,
+			source: "agent",
+		});
+	});
+});

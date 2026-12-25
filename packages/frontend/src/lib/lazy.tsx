@@ -245,6 +245,8 @@ export function lazyModule<M>(load: () => Promise<M>) {
 		prime(m: M) {
 			mod = m;
 		},
+		/** Loads it now, and says when it can't: for a part that waits on it before it draws. */
+		load: get,
 		useLoaded(want: boolean): M | null {
 			const [now, setNow] = useState<M | null>(() => mod);
 			useEffect(() => {

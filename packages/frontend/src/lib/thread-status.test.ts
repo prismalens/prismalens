@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadRow, ThreadStatusInfo, WaitingOn } from "@prismalens/contracts";
+import type { ThreadRow, ThreadStatus, ThreadStatusInfo, WaitingOn } from "@prismalens/contracts";
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadCronWords, rowReason, statusReason, statusWithAsks, waitingLine } from "./thread-status.js";
+import { loadCronWords, needsYouNow, rowReason, statusReason, statusWithAsks, waitingLine } from "./thread-status.js";
 
 // Cron words load on first use, off the first paint (#1101 category 12).
 beforeAll(() => loadCronWords());
@@ -151,5 +151,28 @@ describe("an interrupted row names what cut its turn (#1334 L3)", () => {
 		const info: ThreadStatusInfo = { status: "interrupted", turnId: "turn-1", cause: cause as never };
 		expect(statusReason({} as ThreadRow, info, 0, fixedClock)).toBe(words);
 		expect(rowReason({} as ThreadRow, info, 0, fixedClock)).toEqual({ words });
+	});
+});
+
+describe("needsYouNow", () => {
+	const now = Date.parse("2026-11-12T12:00:00.000Z");
+	const needs = (status: ThreadStatus, over: Partial<ThreadRow> = {}) =>
+		needsYouNow(
+			{ section: "active", unseen: false, lastActivityAt: "2026-11-11T12:00:00.000Z", ...over } as ThreadRow,
+			{ status },
+			now,
+		);
+
+	it("holds a failure that was read for a day, and one never read for longer", () => {
+		expect(needs("failed", { lastActivityAt: "2026-11-11T12:00:00.001Z" })).toBe(true);
+		expect(needs("failed")).toBe(false);
+		expect(needs("failed", { unseen: true })).toBe(true);
+	});
+
+	it("drops a settled thread's stop or failure, and never its ask", () => {
+		const settled = { section: "settled", unseen: true } as const;
+		expect(needs("failed", settled)).toBe(false);
+		expect(needs("blocked", settled)).toBe(false);
+		expect(needs("question", settled)).toBe(true);
 	});
 });

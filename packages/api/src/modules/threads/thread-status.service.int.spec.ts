@@ -2,8 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { type PendingAsk, ThreadAsksSchema } from "@prismalens/contracts";
+import { Logger } from "@prismalens/logger";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { AsksService } from "../asks/asks.service.js";
 import { ThreadStatusService } from "./thread-status.service.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 185 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -399,9 +402,10 @@ describe("ThreadStatusService (#1101)", () => {
 		const wakes = prisma.threadWake;
 		const read = wakes.findMany.bind(wakes);
 		let limitReads = 0;
-		const spy = vi.spyOn(wakes, "findMany").mockImplementation((async (args: Parameters<typeof read>[0] & { where?: { kind?: unknown } }) => {
+		const spy = vi.spyOn(wakes, "findMany").mockImplementation((async (args: Parameters<typeof read>[0] & { where?: { kind?: unknown; investigationId?: { in?: string[] } } }) => {
 			const rows = (await read(args)) as Record<string, unknown>[];
-			if (args?.where?.kind !== "limit") return rows;
+			// A background scan reads the limit wakes too; only this test's own read is the one to cut.
+			if (args?.where?.kind !== "limit" || args.where.investigationId?.in?.join() !== [gone, kept].join()) return rows;
 			limitReads += 1;
 			await prisma.investigation.delete({ where: { id: gone } });
 			return rows.map((r) => (r.investigationId === gone && "investigation" in r ? { ...r, investigation: null } : r));
@@ -493,5 +497,143 @@ describe("ThreadStatusService (#1101)", () => {
 		const item = threadAsks.asks.find((a: any) => a.ask.askId === askId);
 
 		expect(item?.ended).toBe(false);
+	});
+
+	it("GET /threads/asks lists a thread waiting on a 528-character title, whole, beside one waiting on a short title", async () => {
+		const prisma = await pl.prisma();
+		const waiting = async (title: string) => {
+			const threadId = await createThread("waiting on a permission", "running", {
+				awaitingApprovalAt: new Date(),
+			});
+			const askId = randomUUID();
+			await prisma.investigationEvent.create({
+				data: {
+					investigationId: threadId,
+					seq: 1,
+					branchId: "run",
+					event: JSON.stringify({
+						runId: threadId,
+						branchId: "run",
+						path: [],
+						label: null,
+						ts: new Date().toISOString(),
+						seq: 1,
+						kind: "permission_ask",
+						askId,
+						title,
+						detail: null,
+						toolKind: "execute",
+					}),
+				},
+			});
+			return { askId, title };
+		};
+		const long = await waiting(`kubectl -n prod get pods -o json | ${"x".repeat(493)}`);
+		const short = await waiting("ls");
+		expect(long.title).toHaveLength(528);
+
+		const res = await pl.fetchRaw("/threads/asks");
+		const body = await res.text();
+
+		expect([res.status, res.status === 200 ? "" : body]).toEqual([200, ""]);
+		const listed = ThreadAsksSchema.parse(JSON.parse(body)).asks.map((a) => a.ask);
+		for (const { askId, title } of [long, short])
+			expect(listed.filter((a) => a.askId === askId).map((a) => a.title)).toEqual([title]);
+	});
+
+	describe("one ask the list cannot serve", () => {
+		// Each refused ask is logged once, by whichever reads it first: the list or a background scan.
+		let warned: string[] = [];
+		let warn: { mockRestore(): void };
+		beforeEach(() => {
+			warned = [];
+			warn = vi.spyOn(Logger.prototype, "warn").mockImplementation((message: unknown) => {
+				warned.push(String(message));
+			});
+		});
+		afterEach(() => warn.mockRestore());
+
+		const SECRET = "deploy --token hunter2";
+		const toolAsk = async (threadId: string, over: Record<string, unknown> = {}) => {
+			const askId = randomUUID();
+			await (await pl.prisma()).toolAsk.create({
+				data: {
+					askId,
+					threadId,
+					ask: JSON.stringify({
+						askId,
+						threadId,
+						kind: "permission",
+						title: "Start a thread",
+						openedAt: new Date().toISOString(),
+						source: { kind: "tool", tool: "pl_thread_start", requestId: "req" },
+						requiresHost: true,
+						permission: { toolKind: "execute", options: [] },
+						...over,
+					}),
+					status: "open",
+				},
+			});
+			return askId;
+		};
+		const UNSHOWN = "This request couldn't be shown. Deny it to close it.";
+		/** The list over HTTP, cut to `ids`. */
+		async function listed(ids: string[]) {
+			const res = await pl.fetchRaw("/threads/asks");
+			const body = await res.text();
+			expect([res.status, res.status === 200 ? "" : body]).toEqual([200, ""]);
+			const asks = ThreadAsksSchema.parse(JSON.parse(body)).asks.map((a) => a.ask);
+			return Object.fromEntries(asks.filter((a) => ids.includes(a.askId)).map((a) => [a.askId, a.title]));
+		}
+		const answer = (threadId: string, askId: string, decision: "approve" | "deny") =>
+			pl.api<{ outcome: string }>(`/threads/${threadId}/asks/${askId}`, {
+				method: "POST",
+				body: { askId, answer: { kind: "permission", decision, scope: "once" } },
+			});
+		const statusOf = async (threadId: string) =>
+			(await pl.resolve<ThreadStatusService>(ThreadStatusService)!.byIds([threadId])).statuses[threadId];
+
+		it("a stored tool ask of a refused shape is listed as one that couldn't be shown and named in the log, beside its thread's and another thread's asks", async () => {
+			const threadId = await createThread("two tool asks");
+			const bad = await toolAsk(threadId, { title: { text: SECRET } });
+			const beside = await toolAsk(threadId);
+			const elsewhere = await toolAsk(await createThread("one tool ask"));
+
+			const titles = await listed([bad, beside, elsewhere]);
+
+			expect(titles).toEqual({ [bad]: UNSHOWN, [beside]: "Start a thread", [elsewhere]: "Start a thread" });
+			expect(warned).toEqual([`Ask ${bad} of thread ${threadId} cannot be shown: title (invalid_type)`]);
+		});
+
+		it("an ask the route's contract refuses is listed as one that couldn't be shown and named in the log, beside another thread's ask", async () => {
+			const threadId = await createThread("a refused ask");
+			const bad = await toolAsk(threadId);
+			const good = await toolAsk(await createThread("a good ask"));
+			const service = pl.resolve<AsksService>(AsksService)!;
+			const real = service.pending.bind(service);
+			const pending = vi.spyOn(service, "pending").mockImplementation(async (id, known) => {
+				const asks = await real(id, known);
+				return id === threadId ? asks.map((a) => ({ ...a, openedAt: SECRET }) as PendingAsk) : asks;
+			});
+
+			const titles = await listed([bad, good]).finally(() => pending.mockRestore());
+
+			expect(titles).toEqual({ [bad]: UNSHOWN, [good]: "Start a thread" });
+			expect(warned).toEqual([`Ask ${bad} of thread ${threadId} cannot be shown: openedAt (invalid_format)`]);
+		});
+
+		it("an ask that couldn't be shown keeps its finished thread waiting, refuses Allow, and Deny closes it", async () => {
+			const threadId = await createThread("only a refused ask");
+			const bad = await toolAsk(threadId, { kind: "riddle" });
+			expect(await statusOf(threadId)).toEqual({ status: "approval" });
+
+			await expect(answer(threadId, bad, "approve")).rejects.toThrow("This request couldn't be shown, so it can only be denied.");
+			expect(await statusOf(threadId)).toEqual({ status: "approval" });
+
+			expect(await answer(threadId, bad, "deny")).toEqual({ outcome: "denied" });
+			const row = await (await pl.prisma()).toolAsk.findUniqueOrThrow({ where: { askId: bad } });
+			expect([row.status, row.outcome]).toEqual(["closed", "denied"]);
+			expect(await statusOf(threadId)).toEqual({ status: "done" });
+		});
 	});
 });

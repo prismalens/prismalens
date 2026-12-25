@@ -85,8 +85,10 @@ export function AsideHost({ threadId }: { threadId: string }) {
 	const navigate = useNavigate();
 	useEffect(() => {
 		const set = listeners.get(threadId) ?? new Set<Listener>();
-		const l: Listener = (question) => {
+		const l: Listener = (text, quotes) => {
 			const id = randomId();
+			const about = quotes.map((q) => q.text.slice(0, 1500)).join("\n\n");
+			const question = about ? `${text}\n\nAbout:\n${about}` : text;
 			setEntries((all) => {
 				const next = [
 					...all,
@@ -97,7 +99,12 @@ export function AsideHost({ threadId }: { threadId: string }) {
 			});
 			setOpen(true);
 			fork.mutate(
-				{ id: threadId, mode: "side", text: question },
+				{
+					id: threadId,
+					mode: "side",
+					text,
+					...(quotes.length ? { quotes } : {}),
+				},
 				{
 					onSuccess: (r) =>
 						setEntries((all) =>

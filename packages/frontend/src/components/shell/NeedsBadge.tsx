@@ -1,50 +1,59 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadStatus } from "@prismalens/contracts";
 import { fact } from "@/components/kit/fact";
 import { useThreadListModel } from "@/components/shell/ThreadList";
-import { StatusMark } from "@/components/shell/ThreadTree";
+import { StatusMark } from "@/components/shell/ThreadStatus";
 import { lazyPart } from "@/lib/lazy";
+import { capped, needsWords } from "@/lib/thread-list";
 import { cn } from "@/lib/utils";
 
 export type BadgeProps = {
 	className?: string;
-	countClassName?: string;
 	testId: string;
 	side?: "bottom" | "right";
 };
-export type BadgeFaceProps = { count: number; top: ThreadStatus };
+export type BadgeFaceProps = {
+	count: number;
+	/** An agent waits on an answer; without one, everything here only wants a look. */
+	asks: boolean;
+	/** What the number adds up, in words. */
+	says: string;
+};
 
 export const BADGE_CLASS =
 	"flex items-center gap-1.5 rounded-control font-medium text-text-1 tabular-nums hover:bg-surface-2";
-export const badgeLabel = (count: number) => `${count} waiting for you`;
 
+/** One number for all that needs you, in the color of the most pressing; its list says which kind. */
 export function BadgeFace({
 	count,
-	top,
-	countClassName,
-}: BadgeFaceProps & { countClassName?: string }) {
+	asks,
+}: Pick<BadgeFaceProps, "count" | "asks">) {
 	return (
 		<>
 			<span className="flex" {...fact("status")}>
-				<StatusMark status={top} />
+				<StatusMark status={asks ? "question" : "failed"} />
 			</span>
-			<span className={countClassName}>{count}</span>
+			<span>{capped(count)}</span>
 		</>
 	);
 }
 
 /**
- * Needs you where the sidebar's list is off screen: the count, drawn with the most urgent
- * waiting status. Home carries no queue of its own.
+ * Needs you where the sidebar's list is off screen. Home carries no queue of its own.
  */
 export function NeedsBadge(props: BadgeProps) {
 	const { model } = useThreadListModel();
 	const count = model.needsCount;
-	const top = model.needs[0]?.info.status;
-	if (!count || !top) return null;
-	return <NeedsBadgePart {...props} count={count} top={top} />;
+	if (!count) return null;
+	return (
+		<NeedsBadgePart
+			{...props}
+			count={count}
+			asks={model.asksCount > 0}
+			says={needsWords(model)}
+		/>
+	);
 }
 
 let clickedEarly: string | null = null;
@@ -61,7 +70,7 @@ export const NeedsBadgePart = lazyPart(
 	(p: BadgeProps & BadgeFaceProps) => (
 		<button
 			type="button"
-			aria-label={badgeLabel(p.count)}
+			aria-label={p.says}
 			onPointerEnter={() => void NeedsBadgePart.preload(true)}
 			onFocus={() => void NeedsBadgePart.preload(true)}
 			onClick={() => {
@@ -70,14 +79,10 @@ export const NeedsBadgePart = lazyPart(
 			}}
 			className={cn(BADGE_CLASS, p.className)}
 			data-testid={p.testId}
-			data-urgent={p.top}
+			data-asks={p.asks || undefined}
 			data-needs-badge
 		>
-			<BadgeFace
-				count={p.count}
-				top={p.top}
-				countClassName={p.countClassName}
-			/>
+			<BadgeFace count={p.count} asks={p.asks} />
 		</button>
 	),
 	{ afterFirstContent: true },

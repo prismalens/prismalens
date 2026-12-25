@@ -12,6 +12,7 @@ import {
 	type RunInvestigationOptions,
 	runInvestigation,
 } from "./investigate.js";
+import { isShutdown } from "./permission.js";
 import { injectedSecrets, redactEvent } from "./redact.js";
 
 export type InvestigationSink = (event: CanonicalEvent) => void | Promise<void>;
@@ -47,6 +48,16 @@ export async function conductRun(
 	try {
 		for await (const raw of runInvestigation(opts)) {
 			const event = redactEvent(raw, secrets);
+			// PrismaLens closing is not the person's stop: the turn records no end, and boot marks it cut.
+			if (
+				event.kind === "error" &&
+				isCancelledError(event.message) &&
+				isShutdown(opts.signal)
+			) {
+				lastError = event.message;
+				cancelled = true;
+				continue;
+			}
 			await io.sink(event);
 			await io.store.append(event);
 			if (event.kind === "error") {

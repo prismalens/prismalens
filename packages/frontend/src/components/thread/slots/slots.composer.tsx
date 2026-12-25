@@ -124,8 +124,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 	const onAside = useCallback(
 		(q: QuoteChip) => {
 			if (!threadId) return;
-			sendQuote(threadId, q);
-			primeAside(threadId);
+			primeAside(threadId, q);
 		},
 		[threadId],
 	);

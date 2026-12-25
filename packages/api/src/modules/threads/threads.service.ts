@@ -28,6 +28,7 @@ import {
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	DEFAULT_SETTLE_AFTER_DAYS,
+	FAILURE_NEEDS_MS,
 	FailureModeSchema,
 	type InvestigationJobData,
 	isWorkflowTerminal,
@@ -68,6 +69,7 @@ import { AttachmentsService } from "../investigations/attachments.service.js";
 import { workspaceCommits } from "../investigations/branch-commits.js";
 import { workspaceGitState } from "../investigations/git-state.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
+import { workspaceBranches } from "../investigations/remote-heads.js";
 import { threadSubject } from "../investigations/run-scope.js";
 import { ReferencesService } from "../references/references.service.js";
 import { ProjectSettingsService } from "../repositories/project-settings.service.js";
@@ -204,18 +206,6 @@ export function prSearch(search: string): Prisma.InvestigationWhereInput[] {
 }
 
 /** A thread list row; agent text such as the title is shown as plain text only. */
-/** The first repo's branch in a stored workspace; null when it names none or will not parse. */
-export function branchOf(workspace: string | null | undefined): string | null {
-	if (!workspace) return null;
-	try {
-		const ws = JSON.parse(workspace) as { repos?: { branch?: unknown }[] };
-		const b = ws.repos?.find((r) => typeof r.branch === "string")?.branch;
-		return typeof b === "string" && b ? b : null;
-	} catch {
-		return null;
-	}
-}
-
 export function threadView(row: Investigation): InvestigationView {
 	return {
 		id: row.id,
@@ -846,9 +836,22 @@ export class ThreadsService {
 			active: 0,
 			settled: 0,
 			needsThreads: 0,
+			needsAnswers: 0,
 		};
 		for (const u of units) counts[u.section]++;
-		for (const t of sectioned) if (t.section === "needs") counts.needsThreads++;
+		let needsUntil = Number.POSITIVE_INFINITY;
+		for (const t of sectioned) {
+			if (t.section !== "needs") continue;
+			if (t.state?.status === "failed" && !t.unseen)
+				needsUntil = Math.min(
+					needsUntil,
+					t.lastActivityAt.getTime() + FAILURE_NEEDS_MS,
+				);
+			counts.needsThreads++;
+			const status =
+				t.state?.status ?? (t.row.awaitingApprovalAt ? "approval" : null);
+			if (status === "approval" || status === "question") counts.needsAnswers++;
+		}
 		const listed = q.section
 			? units.filter((u) => u.section === q.section)
 			: units;
@@ -869,20 +872,21 @@ export class ThreadsService {
 		const looked = await Promise.all(
 			page
 				.flatMap((u) => u.threads)
-				.filter((t) => t.section !== "settled" && !t.row.archivedAt)
 				.map(async (t) => {
 					const ws =
 						RunWorkspaceSchema.safeParse(safeParseJsonObject(t.row.workspace))
 							.data ?? null;
-					const [git, commits] = await Promise.all([
-						workspaceGitState(ws),
-						workspaceCommits(ws),
+					const live = t.section !== "settled" && !t.row.archivedAt;
+					const [branches, git, commits] = await Promise.all([
+						workspaceBranches(ws, { folder: live }),
+						live ? workspaceGitState(ws) : null,
+						live ? workspaceCommits(ws) : null,
 					]);
-					return { id: t.id, git, commits };
+					const branch = branches.find((b) => b !== null) ?? null;
+					return [t.id, { branch, git, commits }] as const;
 				}),
 		);
-		const gits = new Map(looked.map((l) => [l.id, l.git]));
-		const commitCounts = new Map(looked.map((l) => [l.id, l.commits]));
+		const looks = new Map(looked);
 		const starters = await this.starters(
 			page.flatMap((u) => u.threads.map((t) => t.row)),
 		);
@@ -912,9 +916,9 @@ export class ThreadsService {
 							waitingAsk: asks.get(t.id) ?? null,
 							hasDraft: drafts.has(`thread:${t.id}`),
 							...(prs.has(t.id) ? { pr: prs.get(t.id) } : {}),
-							branch: branchOf(t.row.workspace),
-							git: gits.get(t.id) ?? null,
-							commits: commitCounts.get(t.id) ?? null,
+							branch: looks.get(t.id)?.branch ?? null,
+							git: looks.get(t.id)?.git ?? null,
+							commits: looks.get(t.id)?.commits ?? null,
 							limit: limits.get(t.id) ?? null,
 							paused: pausedOf(t.row.autoPause),
 							...(t.state ? { state: t.state } : {}),
@@ -929,7 +933,12 @@ export class ThreadsService {
 			}),
 			nextCursor:
 				q.cursor + q.limit < listed.length ? q.cursor + q.limit : null,
-			counts,
+			counts: {
+				...counts,
+				...(Number.isFinite(needsUntil)
+					? { needsUntil: new Date(needsUntil).toISOString() }
+					: {}),
+			},
 		};
 	}
 

@@ -2,12 +2,13 @@
 // Copyright 2026 Sumit Patel
 // Areas (#1419): @area:thread
 
+import { expect, type Page } from "@playwright/test";
 /**
  * Thread list journeys (more) (#1020): the sidebar's Waiting for you and
  * Recents, its doors, a case's threads as rows of their own, and the Threads
  * page's filters.
  */
-import { expect, type Page } from "@playwright/test";
+import { openNewThread } from "../new-thread";
 import { test } from "../steps/fixtures";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 
@@ -75,6 +76,7 @@ async function serveFeed(
 					nextCursor: null,
 					counts: {
 						needs: count("needs"),
+						working: count("working"),
 						active: count("active"),
 						settled: count("settled"),
 					},
@@ -89,6 +91,7 @@ const single = (rows: Row[]): Unit[] =>
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const MIN = 60_000;
 // Home claims the path /new; with exactly one project it also writes ?project=<id> to the address.
+const WHOAMI = "/api/operator/whoami";
 const HOME_URL = /\/new(\?project=[0-9a-f-]{36})?$/;
 
 /** The list renders only once the app has hydrated and read the feed, so keys and clicks land. */
@@ -98,9 +101,9 @@ const hydrated = (page: Page) =>
 test.describe("#1020 — thread list journeys (more)", () => {
 	test.beforeEach(({ page }) => hideQueryDevtools(page));
 
-	// The sidebar is #1101's list (pattern sheet §1): Needs you, Threads with Show more, Settled
-	// folded at the foot; Waiting for you, Recents and the Threads page it replaced are gone.
-	test("1. Needs you holds the thread on an approval; Threads lists the rest by last activity, 15 then Show more; Settled folds at the foot", async ({
+	// The sidebar is one list: a bar that counts what needs you, Threads with Show more, and
+	// Settled folded at the foot.
+	test("1. Threads puts the approval first, then the failure, then the rest by last activity, 25 then Show more; the bar counts both and Settled folds at the foot", async ({
 		page,
 	}) => {
 		const asks = threadRow({
@@ -118,11 +121,13 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			status: "running",
 			completedAt: null,
 			lastActivityAt: ago(1 * MIN),
+			section: "working",
 		});
 		const failed = threadRow({
 			id: id(102),
 			title: "Failed thread",
 			status: "failed",
+			section: "needs",
 			lastActivityAt: ago(2 * MIN),
 		});
 		const settled = threadRow({
@@ -132,7 +137,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			settledAt: ago(60 * MIN),
 			lastActivityAt: ago(3 * MIN),
 		});
-		const older = Array.from({ length: 15 }, (_, i) =>
+		const older = Array.from({ length: 24 }, (_, i) =>
 			threadRow({
 				id: id(i),
 				title: `Older thread ${i}`,
@@ -145,39 +150,43 @@ test.describe("#1020 — thread list journeys (more)", () => {
 
 		await page.goto("/new");
 		const list = page.getByTestId("thread-list");
-		const needs = list.getByTestId("thread-section-needs");
-		await expect(needs).toContainText("Needs you");
-		await expect(needs.getByTestId("thread-row")).toHaveCount(1);
-		await expect(needs.getByTestId("thread-row")).toHaveAttribute(
-			"data-state",
-			"approval",
+		await expect(list.getByTestId("needs-bar-answer")).toHaveText(
+			"1 to answer",
 		);
-		await expect(needs.getByTestId("thread-row")).toContainText(
-			"Thread with pending approval",
+		await expect(list.getByTestId("needs-bar-look")).toHaveAccessibleName(
+			"1 needs a look",
 		);
 
+		// A count's tip says where it goes, and the bar stays put while the list scrolls under it.
+		await list.getByTestId("needs-bar-answer").hover();
+		await expect(page.getByRole("tooltip")).toContainText(
+			"Thread with pending approval (No project):",
+		);
 		const threads = list.getByTestId("thread-section-threads");
 		const rows = threads.getByTestId("thread-row");
-		// A thread that needs you shows once, above; Threads draws 15, then Show 2 more.
-		await expect(rows).toHaveCount(15);
-		await expect(rows.nth(0)).toHaveAttribute("data-id", id(101));
-		await expect(rows.nth(0)).toHaveAttribute("data-state", "working");
-		await expect(rows.nth(1)).toHaveAttribute("data-state", "failed");
-		await expect(rows.nth(1)).toHaveAttribute("href", `/threads/${id(102)}`);
-		await expect(rows.nth(2)).toHaveAttribute("data-id", id(0));
-		await expect(rows.nth(2)).toHaveAttribute("data-state", "done");
-		await expect(rows.nth(0)).toHaveAttribute("href", `/threads/${id(101)}`);
+		const bar = list.getByTestId("needs-bar");
+		const before = await bar.boundingBox();
+		await rows.nth(24).scrollIntoViewIfNeeded();
+		await expect(rows.nth(0)).not.toBeInViewport();
+		expect(await bar.boundingBox()).toEqual(before);
+		// 27 are not settled: 25 are drawn, then Show 2 more.
+		await expect(rows).toHaveCount(25);
+		for (const [at, n, state] of [
+			[0, 100, "approval"],
+			[1, 102, "failed"],
+			[2, 101, "working"],
+			[3, 0, "done"],
+		] as const) {
+			await expect(rows.nth(at)).toHaveAttribute("data-id", id(n));
+			await expect(rows.nth(at)).toHaveAttribute("data-state", state);
+			await expect(rows.nth(at)).toHaveAttribute("href", `/threads/${id(n)}`);
+		}
 		await expect(threads.locator(`[data-id="${id(103)}"]`)).toHaveCount(0);
 		const more = threads.getByTestId("threads-show-more");
 		await expect(more).toHaveText("Show 2 more");
 		await more.click();
-		await expect(rows).toHaveCount(17);
+		await expect(rows).toHaveCount(27);
 		await expect(more).toHaveCount(0);
-
-		// Needs you sits above Threads.
-		const needsBox = await needs.boundingBox();
-		const threadsBox = await threads.boundingBox();
-		expect(needsBox?.y ?? 0).toBeLessThan(threadsBox?.y ?? 0);
 
 		// Settled is folded at the foot with its count, and opens to the settled thread.
 		const settledGroup = list.getByTestId("thread-section-settled");
@@ -207,7 +216,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 				threadRow({
 					id: threadId,
 					title: "Checkout latency investigation",
-					section: hasNewActivity ? "active" : "settled",
+					section: hasNewActivity ? "working" : "settled",
 					status: hasNewActivity ? "running" : "completed",
 					completedAt: hasNewActivity ? null : ago(60 * MIN),
 					settledAt: ago(30 * MIN),
@@ -233,8 +242,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(rows.nth(0)).toContainText("Checkout latency investigation");
 	});
 
-	// The Threads page and its filters went with #1101 (sheet §1); the sidebar's Filter took them.
-	test("3. The palette narrows by typing and holds no filters; the sidebar's Filter keeps the list to a state in the URL, and Clear restores it", async ({
+	test("3. The palette narrows by typing and holds no filters; the sidebar's search keeps the rows that hold every word, in place, and clearing it restores them", async ({
 		page,
 	}) => {
 		const rows = [
@@ -243,13 +251,13 @@ test.describe("#1020 — thread list journeys (more)", () => {
 				title: "Alpha chat on repo one",
 				status: "running",
 				completedAt: null,
+				section: "working",
 				lastActivityAt: ago(30 * MIN),
 			}),
 			threadRow({
 				id: id(302),
 				title: "Beta investigation on repo two",
 				kind: "report",
-				status: "failed",
 				lastActivityAt: ago(60 * MIN),
 			}),
 			threadRow({
@@ -280,44 +288,31 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await page.keyboard.press("Escape");
 		await expect(page.getByTestId("thread-search")).toHaveCount(0);
 
-		const titles = page.getByTestId("thread-list").getByTestId("row-title");
+		const titles = page.getByTestId("thread-list").getByTestId("thread-row");
 		await expect(titles).toHaveText([
-			/Alpha chat/,
-			/Beta investigation/,
-			/Gamma scheduled/,
+			"Alpha chat on repo one",
+			"Beta investigation on repo two",
+			"Gamma scheduled check",
 		]);
-		// The Filter's popover loads after first paint; a press on its stand-in can be lost in dev (#1154).
-		const openFilter = async () => {
-			const filter = page.getByTestId("sidebar-filter");
-			await expect(filter).toHaveAttribute("aria-haspopup", "dialog");
-			await filter.click();
-		};
-		const pick = async (state: string) => {
-			await openFilter();
-			await page.getByTestId("thread-filter-state").click();
-			await page.getByTestId(`thread-filter-state-${state}`).click();
-			// Escape goes to the top layer: the list must be unmounted, not just closing, first.
-			await expect(page.getByRole("listbox")).toHaveCount(0);
-			await page.keyboard.press("Escape");
-			await expect(page.getByTestId("thread-filter-state")).toHaveCount(0);
-		};
-		await pick("failed");
-		await expect(page).toHaveURL(/state=failed/);
-		await expect(titles).toHaveText([/Beta investigation/]);
-		await expect(page.getByTestId("sidebar-filter")).toHaveAttribute(
-			"aria-label",
-			"Filter, 1 on",
-		);
-		await pick("working");
-		await expect(titles).toHaveText([/Alpha chat/]);
-		// A reload keeps the filter: the URL holds it.
-		await page.reload();
-		await expect(titles).toHaveText([/Alpha chat/]);
-
-		await openFilter();
-		await page.getByTestId("thread-filters-clear").click();
+		const search = page.getByTestId("list-search");
+		await search.fill("repo TWO");
+		await expect(titles).toHaveText(["Beta investigation on repo two"]);
+		// A state is a word the row holds, so it narrows the list too.
+		await search.fill("working");
+		await expect(titles).toHaveText(["Alpha chat on repo one"]);
+		await search.press("Escape");
+		await expect(search).toHaveValue("");
 		await expect(titles).toHaveCount(3);
-		await expect(page).not.toHaveURL(/state=/);
+		// Down goes to the first row it kept, the clear button back to an empty field, and a second Esc out.
+		await search.fill("repo");
+		await search.press("ArrowDown");
+		await expect(titles.first()).toBeFocused();
+		await page.getByTestId("list-search-clear").click();
+		await expect(search).toHaveValue("");
+		await expect(search).toBeFocused();
+		await search.press("Escape");
+		await expect(search).not.toBeFocused();
+		await expect(page).toHaveURL(HOME_URL);
 	});
 
 	// #1101's list is flat (sheet §1): a case's threads are rows of their own, not one block.
@@ -332,6 +327,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			triggerType: "auto_critical",
 			status: "running",
 			completedAt: null,
+			section: "working",
 			lastActivityAt: ago(1 * MIN),
 		});
 		const t2 = threadRow({
@@ -371,14 +367,10 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(rows.nth(0)).toHaveAttribute("data-id", id(401));
 		await expect(rows.nth(0)).toHaveAttribute("href", at(401));
 		await expect(rows.nth(0)).toHaveAttribute("data-state", "working");
-		await expect(rows.nth(0).getByTestId("row-title")).toHaveText(
-			"Root cause analysis",
-		);
+		await expect(rows.nth(0)).toHaveText("Root cause analysis");
 		await expect(rows.nth(1)).toHaveAttribute("href", `/threads/${id(403)}`);
 		await expect(rows.nth(2)).toHaveAttribute("href", at(402));
-		await expect(rows.nth(2).getByTestId("row-title")).toHaveText(
-			"Mitigation run",
-		);
+		await expect(rows.nth(2)).toHaveText("Mitigation run");
 		await expect(page.getByTestId("thread-unit")).toHaveCount(0);
 		await expect(page.getByTestId("thread-incident-chip")).toHaveCount(0);
 		await rows.nth(0).click();
@@ -401,7 +393,9 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		];
 		for (const [door] of doors)
 			await expect(sidebar.getByTestId(door)).toBeVisible();
-		await expect(sidebar.getByTestId("nav-search")).toBeVisible();
+		// The list has its own search, so Search's icon belongs to the rail.
+		await expect(sidebar.getByTestId("list-search")).toBeVisible();
+		await expect(sidebar.getByTestId("nav-search")).toBeHidden();
 		await expect(sidebar.getByTestId("nav-automation")).toHaveCount(0);
 		await expect(sidebar.getByTestId("nav-projects")).toHaveCount(0);
 		// At full width the list is in the sidebar, so its rail door stays hidden.
@@ -416,10 +410,12 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			"aria-current",
 			"page",
 		);
-		for (const [door, url] of doors) {
+		for (const [door, url] of doors.slice(0, 2)) {
 			await sidebar.getByTestId(door).click();
 			await expect(page).toHaveURL(url);
 		}
+		await page.goto("/settings");
+		await openNewThread(page);
 
 		await page.goto("/settings");
 		await expect(page.getByTestId("settings-sections")).toBeVisible();
@@ -450,14 +446,112 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await serveFeed(page, () => single([threadRow({ title: xss })]));
 
 		await page.goto("/new");
-		await expect(
-			page.getByTestId("thread-row").getByTestId("row-title"),
-		).toHaveText(xss);
+		await expect(page.getByTestId("thread-row")).toHaveText(xss);
 		// The Threads page is gone (#1101 sheet §1); the palette is the other place a title shows.
 		await hydrated(page);
 		await page.keyboard.press("Control+k");
 		await expect(page.getByTestId("thread-search-result")).toContainText(xss);
 		await expect(page.locator("img[src='x']")).toHaveCount(0);
 		expect(dialogFired).toBe(false);
+	});
+
+	test("7. Archiving a row from the keyboard takes it off at once with an Undo, and leaves focus on the next row", async ({
+		page,
+	}) => {
+		const rows = [1, 2, 3].map((n) =>
+			threadRow({
+				id: id(700 + n),
+				title: `Row ${n}`,
+				unseen: false,
+				lastActivityAt: ago(n * MIN),
+			}),
+		);
+		let archived = false;
+		await serveFeed(page, () =>
+			single(archived ? rows.filter((r) => r.id !== id(702)) : rows),
+		);
+		await page.route(
+			(url) => url.pathname === `/api/threads/${id(702)}/archive`,
+			async (route) => {
+				archived = (route.request().postDataJSON() as { on: boolean }).on;
+				await route.fulfill({
+					status: 200,
+					contentType: "application/json",
+					body: "{}",
+				});
+			},
+		);
+		await page.goto("/settings");
+		await hydrated(page);
+		const titles = page.getByTestId("thread-list").getByTestId("thread-row");
+		await expect(titles).toHaveText(["Row 1", "Row 2", "Row 3"]);
+		// The row's menu code lands after first content; the row carries its surface from then on.
+		await expect(
+			page.locator(
+				'[data-testid="thread-row-wrap"][data-surface="thread.row"]',
+			),
+		).toHaveCount(3);
+		await titles.nth(1).focus();
+		await page.keyboard.press("Shift+F10");
+		await page
+			.getByRole("menuitem", { name: "Archive", exact: true })
+			.press("Enter", { timeout: 10_000 });
+		await expect(titles).toHaveText(["Row 1", "Row 3"]);
+		await expect(titles.nth(1)).toBeFocused();
+		await page.getByTestId("archive-undo").click();
+		await expect(titles).toHaveText(["Row 1", "Row 2", "Row 3"]);
+	});
+
+	test("8. A slow link shows the page is coming, then says it is still loading, and moves nothing when it stops", async ({
+		page,
+	}) => {
+		let let_in = () => {};
+		const open = new Promise<void>((done) => {
+			let_in = done;
+		});
+		let answer = () => {};
+		const answered = new Promise<void>((done) => {
+			answer = done;
+		});
+		await page.route(
+			(url) => url.pathname === WHOAMI,
+			async (route) => {
+				await open;
+				await route.fallback();
+			},
+		);
+		await page.route(
+			(url) => url.pathname === "/api/threads/feed",
+			async (route) => {
+				await answered;
+				await route.fulfill({
+					status: 200,
+					contentType: "application/json",
+					body: JSON.stringify({
+						units: single([threadRow({ id: id(801), title: "Here at last" })]),
+						nextCursor: null,
+						counts: { needs: 0, working: 0, active: 1, settled: 0 },
+					}),
+				});
+			},
+		);
+		await page.goto("/settings", { waitUntil: "commit" });
+		await expect(page.getByTestId("state-loading").first()).toBeVisible({
+			timeout: 30_000,
+		});
+		let_in();
+		const heading = page.getByTestId("settings-sections");
+		await expect(heading).toBeVisible({ timeout: 30_000 });
+		const before = await heading.boundingBox();
+		const slow = page.getByTestId("slow-line");
+		await expect(slow).toHaveText("Slow connection, still loading", {
+			timeout: 15_000,
+		});
+		expect(await heading.boundingBox()).toEqual(before);
+		answer();
+		await expect(
+			page.getByTestId("thread-list").getByTestId("thread-row"),
+		).toHaveText("Here at last");
+		await expect(slow).toHaveCount(0);
 	});
 });

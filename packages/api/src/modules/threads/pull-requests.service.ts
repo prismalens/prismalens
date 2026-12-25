@@ -74,6 +74,7 @@ import {
 	branchOfDir,
 	gitDirOf,
 	setRemoteHead,
+	workspaceBranches,
 } from "../investigations/remote-heads.js";
 import { twgReads } from "./code-hosts/bitbucket.js";
 import { hostPlain } from "./code-hosts/common.js";
@@ -174,10 +175,30 @@ function linkedRemote(
 	);
 }
 
+/** A branch a thread works on, in one repository of one host. */
+export interface ThreadBranch {
+	host: string;
+	repo: string;
+	branch: string;
+}
+
+/** Whether a branch is in a PR's repository; two hosts can hold the same path. */
+export function inRepoOf(
+	b: ThreadBranch,
+	pr: { url: string; repo: string },
+): boolean {
+	return (
+		b.host === parsePrUrl(pr.url)?.host &&
+		b.repo.toLowerCase() === pr.repo.toLowerCase()
+	);
+}
+
 interface Remote extends KnownRemote {
 	ref: GitRepoRef;
 	/** The repository inside the project, when the project's own folder is not it. */
 	member?: { id: string; path: string };
+	/** The project's own default branch, which no thread's PR comes from. */
+	defaultBranch?: string;
 }
 
 /** A stored host image URL to what a read serves; undefined drops it. */
@@ -438,7 +459,7 @@ export class PullRequestsService implements OnModuleInit {
 		return (await this.rows(investigationId)).map((r) => this.view(r));
 	}
 
-	/** Each thread's newest PR as number and tone, for feed rows. */
+	/** Each thread's PRs for its feed row, those still open first, so a newer merged one hides none. */
 	async rowGlyphs(ids: string[]): Promise<Map<string, ThreadRowPr>> {
 		const out = new Map<string, ThreadRowPr>();
 		if (!ids.length) return out;
@@ -449,8 +470,10 @@ export class PullRequestsService implements OnModuleInit {
 		const counts = new Map<string, number>();
 		for (const r of rows)
 			counts.set(r.investigationId, (counts.get(r.investigationId) ?? 0) + 1);
-		for (const r of rows) {
-			const v = pullRequestView(r);
+		const views = rows.map((r) => ({ r, v: pullRequestView(r) }));
+		const ended = ({ v }: (typeof views)[number]) =>
+			v.tone === "merged" || v.tone === "closed" ? 1 : 0;
+		for (const { r, v } of views.sort((a, b) => ended(a) - ended(b))) {
 			const kept = out.get(r.investigationId);
 			const item = { number: v.number, tone: v.tone, title: v.title };
 			if (kept) {
@@ -485,6 +508,9 @@ export class PullRequestsService implements OnModuleInit {
 				workspace: true,
 				repositoryId: true,
 				createdAt: true,
+				settledAt: true,
+				lastActivityAt: true,
+				updatedAt: true,
 			},
 		});
 		if (!run) throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
@@ -790,13 +816,14 @@ export class PullRequestsService implements OnModuleInit {
 	}
 
 	/**
-	 * The branches the thread works on, per configured repository, for automatic PR watches;
-	 * `live` reads each worktree's checked-out branch instead of the recorded one.
+	 * The thread's own branches per configured repository, for finding and following its PRs; a
+	 * base branch is never one. A person's checkout counts by the branch it started on alone, since
+	 * they move it to other work; `live` reads what is checked out in every folder, base or not.
 	 */
 	async threadBranches(
 		threadId: string,
 		opts: { live?: boolean } = {},
-	): Promise<Array<{ repo: string; branch: string }>> {
+	): Promise<ThreadBranch[]> {
 		const run = await this.prisma.investigation.findUnique({
 			where: { id: threadId },
 			select: { workspace: true },
@@ -805,12 +832,39 @@ export class PullRequestsService implements OnModuleInit {
 			RunWorkspaceSchema.safeParse(safeParseJsonObject(run?.workspace ?? null))
 				.data ?? null;
 		const remotes = await this.remotes();
-		const out: Array<{ repo: string; branch: string }> = [];
+		if (!opts.live)
+			return (await this.ownBranches(ws, remotes)).map(
+				({ remote, branch }) => ({
+					host: remote.host,
+					repo: remote.repo,
+					branch,
+				}),
+			);
+		const out: ThreadBranch[] = [];
 		for (const repo of ws?.repos ?? []) {
-			const branch = opts.live ? await liveBranch(repo.dir) : repo.branch;
+			const branch = await liveBranch(repo.dir);
 			if (!branch) continue;
 			const remote = await this.remoteForRepo(repo, remotes);
-			if (remote) out.push({ repo: remote.repo, branch });
+			if (remote) out.push({ host: remote.host, repo: remote.repo, branch });
+		}
+		return out;
+	}
+
+	private async ownBranches(
+		ws: RunWorkspace | null,
+		remotes: Remote[],
+	): Promise<Array<{ remote: Remote; branch: string }>> {
+		const made = ws?.layout === "single" || ws?.layout === "multi";
+		const branches = made
+			? await workspaceBranches(ws)
+			: (ws?.repos ?? []).map((r) => r.branch);
+		const out: Array<{ remote: Remote; branch: string }> = [];
+		for (const [i, repo] of (ws?.repos ?? []).entries()) {
+			const branch = branches[i];
+			if (!branch || branch === repo.from) continue;
+			const remote = await this.remoteForRepo(repo, remotes);
+			if (remote && branch !== remote.defaultBranch)
+				out.push({ remote, branch });
 		}
 		return out;
 	}
@@ -834,9 +888,7 @@ export class PullRequestsService implements OnModuleInit {
 		const branches = await this.threadBranches(threadId, { live: true });
 		return candidates
 			.filter((p) =>
-				branches.some(
-					(b) => b.branch === p.headRef && b.repo === p.repo.toLowerCase(),
-				),
+				branches.some((b) => b.branch === p.headRef && inRepoOf(b, p)),
 			)
 			.map((p) => p.id);
 	}
@@ -1767,9 +1819,10 @@ export class PullRequestsService implements OnModuleInit {
 
 	/** A named branch on a remote a code-host adapter reads: its open or latest PR, once a minute at most. */
 	private async lookUpBranch(
-		run: { id: string; workspace: string | null; createdAt: Date },
+		run: Awaited<ReturnType<PullRequestsService["requireThread"]>>,
 		force: boolean,
 	): Promise<void> {
+		if (isSettled(run)) return;
 		const last = this.branchLookedUp.get(run.id);
 		if (!force && last && clock.now() - last < PR_CACHE_MS) return;
 		this.branchLookedUp.set(run.id, clock.now());
@@ -1777,10 +1830,7 @@ export class PullRequestsService implements OnModuleInit {
 			RunWorkspaceSchema.safeParse(safeParseJsonObject(run.workspace)).data ??
 			null;
 		const remotes = await this.remotes();
-		for (const repo of ws?.repos ?? []) {
-			if (!repo.branch) continue;
-			const remote = await this.remoteForRepo(repo, remotes);
-			if (!remote) continue;
+		for (const { remote, branch } of await this.ownBranches(ws, remotes)) {
 			const host = codeHost(workHostOf(remote.host));
 			if (!host) continue;
 			try {
@@ -1788,7 +1838,7 @@ export class PullRequestsService implements OnModuleInit {
 				const found = await host.findByBranch(
 					req,
 					remote.repo,
-					repo.branch,
+					branch,
 					run.createdAt,
 				);
 				if (found) {
@@ -1798,7 +1848,7 @@ export class PullRequestsService implements OnModuleInit {
 				}
 			} catch (e) {
 				this.logger.warn(
-					`Could not look up ${repo.branch} on ${remote.host}: ${e instanceof Error ? e.message : String(e)}`,
+					`Could not look up ${branch} on ${remote.host}: ${e instanceof Error ? e.message : String(e)}`,
 				);
 			}
 		}
@@ -1889,6 +1939,7 @@ export class PullRequestsService implements OnModuleInit {
 				url: true,
 				connectionId: true,
 				metadata: true,
+				defaultBranch: true,
 				members: {
 					where: { ignored: false },
 					orderBy: { position: "asc" },
@@ -1926,6 +1977,7 @@ export class PullRequestsService implements OnModuleInit {
 			const pinned = meta?.credentialConnectionId;
 			out.push({
 				...known,
+				defaultBranch: r.defaultBranch,
 				ref:
 					r.sourceKind === "folder"
 						? { sourceKind: "url", url, connectionId: null, pick: null }

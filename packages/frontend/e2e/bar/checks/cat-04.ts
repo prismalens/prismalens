@@ -5,6 +5,7 @@ import { expect, type Page } from "@playwright/test";
 import type { AttentionEvent, AttentionThread } from "@prismalens/contracts";
 import { startChat } from "../../steps/product";
 import { defineChecks, type Sim, verdict } from "../bar";
+import { needsCount } from "./help-L4";
 
 function makeThread(partial: Partial<AttentionThread> = {}): AttentionThread {
 	return {
@@ -420,11 +421,8 @@ export default defineChecks([
 			if (!(await page.evaluate(() => document.hasFocus()))) {
 				fails.push("the tab has no focus, so no toast can show");
 			}
-			const needs = Number.parseInt(
-				(await page.getByTestId("thread-section-needs-count").textContent()) ??
-					"",
-				10,
-			);
+			await expect(page.getByTestId("needs-bar")).toBeVisible();
+			const needs = await needsCount(page);
 			await expect(page)
 				.toHaveTitle(new RegExp(`^\\(${needs}\\) `), { timeout: 10_000 })
 				.catch(() => undefined);
@@ -559,11 +557,8 @@ export default defineChecks([
 			await open("/new", "new-thread-page");
 			await page.bringToFront();
 			const fails: string[] = [];
-			const needs = Number.parseInt(
-				(await page.getByTestId("thread-section-needs-count").textContent()) ??
-					"",
-				10,
-			);
+			await expect(page.getByTestId("needs-bar")).toBeVisible();
+			const needs = await needsCount(page);
 			await expect.poll(() => armed.reads()).toBeGreaterThan(0);
 			await expect.poll(async () => (await armed.badge()).at(-1)).toBe(needs);
 

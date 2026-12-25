@@ -505,7 +505,7 @@ test.describe("Thread panel navigation", () => {
 		await page.evaluate(() =>
 			(document.activeElement as HTMLElement | null)?.blur(),
 		);
-		await page.getByRole("button", { name: "Search", exact: true }).click();
+		await page.keyboard.press("Control+K");
 		await expect(page.getByRole("dialog").last()).toBeVisible();
 		await expect.poll(async () => (await topmost(center)).guest).toBe(false);
 		expect((await topmost(center)).found).toBe(true);

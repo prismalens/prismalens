@@ -22,6 +22,7 @@ import {
 } from "vitest";
 import type { SendEnvelope, SendInterceptor } from "@/lib/composer-send";
 import type { AttachmentView } from "@/lib/investigation-events";
+import { terminalStore } from "@/lib/terminal/store";
 import type { ComposerReply } from "./Composer";
 import { SendTurn } from "./send-turn";
 import { ThreadPage } from "./ThreadPage";
@@ -47,7 +48,7 @@ let capturedProps: {
 	placeholder?: string;
 	sendLabel?: string;
 	nextSession?: string | null;
-	append?: { id: number; text: string } | null;
+	outside?: { id: number; kind: string; text?: string }[];
 	notice?: string | null;
 } = {};
 /** The page's transcript edit and its rewind dialog's handback, as the page wired them. */
@@ -79,11 +80,11 @@ vi.mock("./Composer", () => ({
 		placeholder?: string;
 		sendLabel?: string;
 		nextSession?: string | null;
-		append?: { id: number; text: string } | null;
+		outside?: { id: number; kind: string; text?: string }[];
 		notice?: string;
 	}) => {
 		capturedProps = {
-			append: props.append ?? null,
+			outside: props.outside ?? [],
 			notice: props.notice ?? null,
 			blockedReason: props.blockedReason ?? null,
 			...(props.placeholder ? { placeholder: props.placeholder } : {}),
@@ -439,6 +440,19 @@ beforeEach(() => {
 afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
+});
+
+it("gives the terminal the thread's folder once its workspace exists, and none before", async () => {
+	const { workspace } = invState.investigation;
+	invState.investigation.workspace = null;
+	await act(async () => root.render(<ThreadPage id="inv-1" />));
+	expect(terminalStore.get().place).toEqual({ thread: "inv-1", soon: true });
+	invState.investigation.workspace = workspace;
+	await act(async () => root.render(<ThreadPage key="again" id="inv-1" />));
+	expect(terminalStore.get().place).toEqual({
+		thread: "inv-1",
+		folder: "/app",
+	});
 });
 
 it("shows the workspace name in Details for a non-host viewer without a folder opener", async () => {
@@ -880,7 +894,9 @@ describe("ThreadPage keeps an edit a rewind did not send (#1193)", () => {
 			}),
 		);
 
-		expect(capturedProps.append).toEqual({ id: 1, text: "Use port 8080" });
+		expect(capturedProps.outside).toEqual([
+			{ id: 1, kind: "text", text: "Use port 8080" },
+		]);
 		expect(capturedProps.notice).toBe("The agent is out of credit.");
 	});
 });

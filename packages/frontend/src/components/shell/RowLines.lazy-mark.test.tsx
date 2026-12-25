@@ -76,8 +76,12 @@ describe("RowProjectMark lazy badge", () => {
 
 	it("renders the placeholder first and then the image from RowProjectIcons", async () => {
 		vi.resetModules();
+		const { holdForFirstPaint, markFirstContent } = await import(
+			"@/lib/first-paint"
+		);
 		const { RowProjectIcons, RowProjectMark } = await import("./RowLines");
 
+		holdForFirstPaint("/");
 		await draw(
 			<RowProjectIcons.Provider value={new Map([["r1", "https://x/cart.png"]])}>
 				<RowProjectMark
@@ -94,6 +98,7 @@ describe("RowProjectMark lazy badge", () => {
 		);
 		expect(host.querySelector('[data-testid="row-project-name"]')).toBeNull();
 
+		await act(async () => markFirstContent());
 		await waitForUi(() => {
 			expect(
 				host

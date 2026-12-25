@@ -75,6 +75,12 @@ export const opencode = defineAgent({
 		managed: {
 			channel: { kind: "npm", package: "opencode-ai", distTag: "latest" },
 			entry: "bin/opencode{exe}",
+			// 2.x's `acp` takes no --hostname or --port, the server that holds the level (session-rules.ts),
+			// and without them it runs commands and edits unasked.
+			unsupported: {
+				range: ">=2.0.0-0",
+				note: "it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode",
+			},
 		},
 		// Retention depends on the provider and model behind it, so nothing is known (#1024).
 		cacheTtlMinutes: null,
@@ -195,9 +201,13 @@ export const opencode = defineAgent({
 		signInArgs: ["auth", "login"],
 		signOutArgs: ["auth", "logout"],
 		updateArgs: ["upgrade"],
-		providerAuth: { args: ["auth", "list"], keyless: ["opencode"] },
+		providerAuth: {
+			args: ["auth", "list"],
+			// 2.x asks the person's background service, and starts one, unless told to stand alone.
+			from: { major: 2, args: ["auth", "list", "--standalone"] },
+			keyless: ["opencode"],
+		},
 		// A fresh home starts free: OpenCode's own default is a paid model (findings-2 #7).
 		preferModelSuffix: "-free",
-		loginEnvKeys: ["XDG_DATA_HOME", "OPENCODE_DB"],
 	},
 });

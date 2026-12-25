@@ -6,7 +6,6 @@
  * with no API or agent behind them. The design matrix shoots it; a new component
  * shows its states here before it is wired to data (design/GUIDELINES.md).
  */
-import type { ThreadRow as FeedRow, ThreadUnit } from "@prismalens/contracts";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
@@ -15,11 +14,6 @@ import { RunStrip } from "@/components/run/RunStrip";
 import { Ring } from "@/components/shared/Ring";
 import { Blank, Empty, Loading, Problem } from "@/components/shared/State";
 import { StateWord } from "@/components/shared/StateWord";
-import {
-	type ThreadRow,
-	ThreadRowView,
-	unitRow,
-} from "@/components/shell/ThreadList";
 import { appGallery } from "@/design/gallery.app";
 import { attentionGallery } from "@/design/gallery.attention";
 import { blocksGallery } from "@/design/gallery.blocks";
@@ -78,35 +72,6 @@ const laneOnly = (): (typeof LANE_SECTIONS)[number][] | null => {
 
 const NOW = Date.parse("2026-11-05T12:00:00Z");
 const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
-
-/** A fixture thread as the feed shows it: one unit, one thread. */
-const threadRow = (title: string, scheduled = false): ThreadRow =>
-	unitRow({
-		section: "active",
-		threads: [
-			{
-				id: `fixture-${title}`,
-				incidentId: null,
-				scheduleId: scheduled ? "s1" : null,
-				kind: scheduled ? "report" : "chat",
-				status: "completed",
-				title,
-				triggerType: scheduled ? "schedule" : "manual",
-				lastActivityAt: ago(2),
-				serviceName: null,
-				projectName: "checkout-api",
-			} as unknown as FeedRow,
-		],
-	} as ThreadUnit);
-
-const ROWS: ThreadRow[] = [
-	{ ...threadRow("Why is checkout latency high?"), state: "asks" },
-	{ ...threadRow("Nightly dependency check", true), state: "failed" },
-	{ ...threadRow("Find the cache miss spike"), state: "working" },
-	{ ...threadRow("Explain the p99 rise"), state: "ready" },
-	threadRow("Weekly flaky test sweep", true),
-	threadRow("Why does the cart reload twice?"),
-];
 
 const ITEMS: TranscriptItem[] = [
 	{ kind: "prose", key: "p1", text: "Looking at **recent commits** first." },
@@ -171,27 +136,6 @@ function Sections() {
 		));
 	return (
 		<>
-			<Section title="Thread rows: sidebar, then the Threads page">
-				<div className="grid gap-6 md:grid-cols-2">
-					<div className="flex flex-col gap-px rounded-pool bg-surface-1 p-2">
-						{ROWS.map((r) => (
-							<ThreadRowView key={r.key} row={r} now={NOW} on={false} />
-						))}
-					</div>
-					<div className="flex flex-col gap-px">
-						{ROWS.map((r) => (
-							<ThreadRowView
-								key={r.key}
-								row={r}
-								now={NOW}
-								on={false}
-								detailed
-							/>
-						))}
-					</div>
-				</div>
-			</Section>
-
 			<Section title="Run strip">
 				<div className="flex flex-col gap-2 rounded-pool bg-surface-1">
 					{(

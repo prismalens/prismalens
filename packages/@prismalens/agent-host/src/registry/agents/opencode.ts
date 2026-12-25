@@ -47,6 +47,8 @@ export const opencode = {
 		args: (port) => ["--hostname", "127.0.0.1", "--port", String(port)],
 		passwordEnv: "OPENCODE_SERVER_PASSWORD",
 		username: "opencode",
+		// A used-up free tier and a used-up plan (session/retry.ts, 1.19.6).
+		limitReasons: ["free_tier_limit", "account_rate_limit"],
 	},
 	levels: {
 		supervised: {
@@ -111,6 +113,8 @@ export const opencode = {
 	},
 	// Only its saved logins move: XDG_CONFIG_HOME and OPENCODE_CONFIG* stay the user's (#791, #817).
 	instanceHome: "dataDir",
+	// A relocated data home is where OpenCode keeps a `/connect` login.
+	loginEnvKeys: ["XDG_DATA_HOME", "OPENCODE_DB"],
 	instanceCredentials: {
 		unset: ["OPENCODE_AUTH_CONTENT", "OPENCODE_DB", ...PROVIDER_KEYS],
 		dirs: { XDG_DATA_HOME: "data" },

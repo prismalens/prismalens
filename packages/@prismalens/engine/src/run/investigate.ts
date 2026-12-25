@@ -123,6 +123,7 @@ import {
 	newerRunNote,
 } from "./prompt.js";
 import {
+	classifyFailure,
 	PROVIDER_RETRY_NOTE,
 	retriesInTurn,
 	retryDelayMs,
@@ -1019,7 +1020,7 @@ export async function* runInvestigation(
 		...(opts.shared?.hidden ?? []),
 	]);
 	if (!secrets.length) {
-		yield* runSession(opts);
+		for await (const ev of runSession(opts)) yield shortRaw(ev);
 		return;
 	}
 	// A requested or shared secret never reaches an event or the host log, even split across chunks.
@@ -1038,7 +1039,7 @@ export async function* runInvestigation(
 	const events = new RecordScrubber<CanonicalEvent>(secrets, eventChannel);
 	try {
 		for await (const ev of runSession(scrubbed)) {
-			const out = events.push(redactEvent(ev, secrets));
+			const out = events.push(shortRaw(redactEvent(ev, secrets)));
 			// Anything else may wait on the person, so it goes out with all before it.
 			yield* CARRIED_EVENTS.has(ev.kind) ? out : [...out, ...events.flush()];
 		}
@@ -1702,6 +1703,7 @@ async function* sessionRun(
 					error: item.message,
 					...(item.failure ? { failure: item.failure } : {}),
 					...(item.refused ? { refused: true as const } : {}),
+					...(item.forced ? { forced: true as const } : {}),
 				};
 			}
 		}
@@ -1784,10 +1786,31 @@ async function* sessionRun(
 		}
 	};
 	let firstPending = !opts.resume;
+	// A recovery's text is PrismaLens's or already in the conversation, and a lone compaction has none.
+	let resumePending =
+		!!opts.resume && !opts.resume.via?.restart && !opts.resume.compact?.only;
 	const leftovers = function* (tools = true): Generator<CanonicalEvent> {
 		if (firstPending) {
 			firstPending = false;
 			yield openingMessage(adapter, opts);
+		}
+		if (resumePending && opts.resume) {
+			resumePending = false;
+			const { text, mode, attachments, messageId, context, delivers } =
+				opts.resume;
+			yield adapter.operatorMessage(
+				text,
+				mode,
+				false,
+				undefined,
+				refsOf(attachments),
+				undefined,
+				messageId,
+				undefined,
+				context,
+				delivers,
+				opts.resume,
+			);
 		}
 		yield* settleRows(false);
 		for (const askId of openAsks)
@@ -1847,9 +1870,18 @@ async function* sessionRun(
 				opts.cwd,
 				(error) => {
 					rulesFailed ??= error;
-					session.stop(error);
+					// An agent that exits on a provider stop takes its event stream with it.
+					if (!session.failing) session.stop(error);
 				},
 				opts.signal,
+				({ message, limit, seconds, at }) =>
+					session.failTurn(message, {
+						mode: limit
+							? "usage_limit"
+							: (classifyFailure(message)?.mode ?? "rate_limited"),
+						retryAfterSeconds: seconds,
+						...(at ? { retryAt: at.toISOString() } : {}),
+					}),
 			)
 		: null;
 	try {
@@ -1961,13 +1993,12 @@ async function* sessionRun(
 			yield adapter.sessionConfig("model", chosenModel, took === chosenModel);
 			if (took !== chosenModel) {
 				const offered = session.models.map((m) => m.id).join(", ");
-				yield* toolsSummary();
+				yield* leftovers();
 				yield adapter.error(
 					via
 						? `${label} would not switch to ${chosenModel}; it offered ${offered || "no models"}`
 						: `${label} offers no model option, so it cannot take ${chosenModel}`,
 				);
-				yield* leftovers();
 				return;
 			}
 		}
@@ -1983,11 +2014,10 @@ async function* sessionRun(
 			const ok = await sendEffort();
 			yield adapter.sessionConfig("effort", opts.effort, ok);
 			if (!ok) {
-				yield* toolsSummary();
+				yield* leftovers();
 				yield adapter.error(
 					`${label} would not take ${opts.effort} effort; it offered ${session.effort?.values.join(", ") || "none"}`,
 				);
-				yield* leftovers();
 				return;
 			}
 			fidelity = { ...fidelity, effort: opts.effort };
@@ -2247,7 +2277,7 @@ async function* sessionRun(
 			if (carriesShared && sharedText)
 				parts = [{ type: "text", text: sharedText }, ...parts];
 			// One turn for the hooks however many tries it takes: a retry takes no second snapshot.
-			// Reserve the opening row before its input, but wait for the adapter's send result.
+			// Reserve the opening row before its input; it is stored once the prompt went out or can't.
 			const openingRow = firstPending
 				? openingMessage(adapter, opts, opened(undefined))
 				: null;
@@ -2283,18 +2313,26 @@ async function* sessionRun(
 				const last = await tripped();
 				if (last) return yield* ended({ error: last }, false);
 				watching = false;
-				const turn = session.prompt(sent);
+				let went = false;
+				const turn = session.prompt(sent, () => {
+					went = true;
+				});
+				// Runs up to the send. The rows are stored before the agent's first answer, so a
+				// kill while it thinks keeps the person's message.
+				const answer = turn.next();
 				// A prompt refused or never sent (an unread image, an exited agent) writes no line.
-				const first = await turn.next();
-				const unsent =
-					!first.done && first.value.kind === "error" && first.value.unsent;
+				if (!went) {
+					const first = await answer;
+					went =
+						first.done || first.value.kind !== "error" || !first.value.unsent;
+				}
 				if (firstPending && openingRow?.kind === "operator_message") {
 					firstPending = false;
-					yield { ...openingRow, delivered: !unsent };
+					yield { ...openingRow, delivered: went };
 				}
-				yield* settleRows(!unsent);
-				if (!unsent) for (const e of input) yield e;
-				const end = yield* consume(resumed(turn, first));
+				yield* settleRows(went);
+				if (went) for (const e of input) yield e;
+				const end = yield* consume(resumed(turn, await answer));
 				// A stop other than cancelled is the receipt; claude-agent-acp's `cancelled` may mean the
 				// prompt never went in. A compact carries no missed context (#1168, #1179).
 				if ("stop" in end && end.stop !== "cancelled") {
@@ -2553,6 +2591,8 @@ async function* sessionRun(
 			(opts.resume?.compact && !opts.resume.compact.only
 				? randomUUID()
 				: undefined);
+		// From here its own row or its queued one records it.
+		resumePending = false;
 		if (opts.resume?.compact && !opts.resume.compact.only && lineId)
 			yield adapter.messageQueued(
 				lineId,
@@ -2739,7 +2779,7 @@ type OperatorRow = Extract<CanonicalEvent, { kind: "operator_message" }>;
 /** How a turn ended: its stop reason and reported usage, or its error and the provider stop it was. */
 type TurnEnd =
 	| { stop: string; forced?: true; usage?: TurnUsage }
-	| { error: string; failure?: RunFailure; refused?: true };
+	| { error: string; failure?: RunFailure; refused?: true; forced?: true };
 
 const AUTH_REQUIRED = /authentication required|auth_required/i;
 
@@ -2766,8 +2806,17 @@ export function plainStop(
 	if (!failure) return [message];
 	return [
 		`${failureLine(failure, agent)}.`,
-		{ ...failure, raw: failure.raw ?? message.slice(0, 500) },
+		{ ...failure, raw: failure.raw ?? message },
 	];
+}
+
+/** Cuts a stop's `raw` to what is stored. After redaction, which can't match a secret the cut split. */
+function shortRaw(ev: CanonicalEvent): CanonicalEvent {
+	if (ev.kind !== "error" || !ev.failure?.raw) return ev;
+	return {
+		...ev,
+		failure: { ...ev.failure, raw: ev.failure.raw.slice(0, 500) },
+	};
 }
 
 /** The agent runs on an API key: one of its key variables (not a base URL or model) is set. */

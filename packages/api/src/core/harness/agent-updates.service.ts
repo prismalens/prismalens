@@ -10,6 +10,11 @@ import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { Injectable, Logger } from "@nestjs/common";
 import {
+	findOnPath,
+	pathOf,
+	windowsProgram,
+} from "@prismalens/agent-host/path-lookup";
+import {
 	type AgentReleaseCache,
 	isNewer,
 	refreshAgentReleases,
@@ -71,13 +76,29 @@ export class AgentUpdatesService {
 	/** One command's trimmed stdout, or null when it fails. */
 	run: (cmd: string, args: string[]) => Promise<string | null> = (cmd, args) =>
 		new Promise((resolve) => {
+			const file = findOnPath(cmd, pathOf(this.env));
+			if (!file) return resolve(null);
+			// npm on Windows is a .cmd, which only cmd.exe runs; it finds what npm starts on PATH only.
+			const batch = this.platform === "win32" && /\.(cmd|bat)$/i.test(file);
+			// cmd.exe expands %NAME% even in quotes; `%%cd:~,%` is empty text that breaks the name up.
+			const literal = file.replace(/%/g, "%%cd:~,%");
 			execFile(
-				cmd,
-				args,
+				batch ? windowsProgram("System32", "cmd.exe") : file,
+				batch
+					? [
+							"/d",
+							"/e:on",
+							"/v:off",
+							"/s",
+							"/c",
+							`""${literal}" ${args.join(" ")}"`,
+						]
+					: args,
 				{
 					timeout: EXEC_TIMEOUT_MS,
-					shell: this.platform === "win32",
+					env: { ...this.env, NoDefaultCurrentDirectoryInExePath: "1" },
 					windowsHide: true,
+					windowsVerbatimArguments: batch,
 				},
 				(err, stdout) => resolve(err ? null : stdout.trim() || null),
 			);
