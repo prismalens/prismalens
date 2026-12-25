@@ -121,7 +121,10 @@ function ShortcutRow({
 				)
 			}
 		>
-			<Keys keys={row.current} />
+			{/* The longest chord's width, so every Remap starts on one line. */}
+			<span className="sm:min-w-28">
+				<Keys keys={row.current} />
+			</span>
 			{!row.fixed && (
 				<Button
 					variant="secondary"

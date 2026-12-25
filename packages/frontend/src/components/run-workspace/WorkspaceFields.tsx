@@ -108,7 +108,7 @@ function Choice<T extends string>({
 		>
 			<SelectTrigger
 				aria-label={label}
-				className="w-full justify-start sm:w-72"
+				className="-ml-2 w-full justify-start sm:w-72"
 			>
 				<SelectValue />
 			</SelectTrigger>

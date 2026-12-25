@@ -105,7 +105,7 @@ export function Row({
 						className={cn(
 							"flex min-w-0 max-w-full flex-wrap items-center gap-2",
 							near
-								? "max-sm:ml-auto max-sm:justify-end sm:col-start-2 sm:row-start-1 max-sm:has-[[role=combobox]:last-child]:-mr-2 sm:has-[[role=combobox]:first-child]:-ml-2 sm:[&_[role=combobox]]:justify-start"
+								? "max-sm:ml-auto max-sm:justify-end sm:col-start-2 sm:row-start-1 max-sm:has-[[role=combobox]:last-child]:-mr-2 sm:has-[:is([role=combobox],[data-slot=picker],[data-variant=text],[data-variant=danger],[data-variant=ghost]):first-child]:-ml-2 sm:has-[[role=switch]:first-child]:-ml-0.5 sm:[&_[role=combobox]]:justify-start"
 								: "ml-auto justify-end sm:shrink-0 sm:flex-nowrap has-[[role=combobox]:last-child]:-mr-2",
 							// Half of what a 44 px target stands taller than the label's line.
 							topOnPhone && "max-sm:-mt-3.5",
