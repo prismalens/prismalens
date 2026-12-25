@@ -4,6 +4,7 @@
 // The Actions cache budget: only ci.yml's `build` writes caches, turbo entries are capped and
 // pruned per ref, Playwright browsers are cached once and restored, and a push to main never
 // cancels an older main run's e2e shards.
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {

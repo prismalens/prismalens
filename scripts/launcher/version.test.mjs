@@ -3,6 +3,7 @@
 
 // `pl --version` is pl doctor's probe, so it answers from the runtime pointer inside the
 // probe's 5 s budget and never installs a runtime.
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";

@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** The weekly health report health.yml posts on the Repo health issue. */
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";

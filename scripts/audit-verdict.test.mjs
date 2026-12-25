@@ -3,6 +3,7 @@
 
 // What `pnpm audit --json` output means to dependency-audit.yml: pnpm exits 1 both for
 // high/critical advisories and for an audit endpoint failure, so only the report's counts decide.
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
