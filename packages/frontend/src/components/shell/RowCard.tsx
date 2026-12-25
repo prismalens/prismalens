@@ -17,6 +17,7 @@ export function RowCard({
 	testId,
 	onClose,
 	passive = false,
+	pinned,
 	hold,
 	children,
 }: {
@@ -27,6 +28,8 @@ export function RowCard({
 	onClose: () => void;
 	/** Opened by a resting pointer: it takes no pointer, so leaving the row closes it. */
 	passive?: boolean;
+	/** Opened by a key or a press; otherwise the pointer alone holds it, wherever focus lands. */
+	pinned: boolean;
 	/** Keeps a card a resting pointer opened while the pointer is on it. */
 	hold?:
 		| {
@@ -57,7 +60,8 @@ export function RowCard({
 					onCloseAutoFocus={(e) => e.preventDefault()}
 					// Its own row taking focus, as when React moves that row, is not leaving the card.
 					onFocusOutside={(e) => {
-						if (anchor.current?.contains(e.target as Node)) e.preventDefault();
+						if (!pinned || anchor.current?.contains(e.target as Node))
+							e.preventDefault();
 					}}
 					aria-label={label}
 					data-float="pop"

@@ -517,6 +517,7 @@ function ListRowView({
 						now={now}
 						phone={phone}
 						anchor={box}
+						pinned={askOpen}
 						hold={{
 							...hold,
 							onPointerDownCapture: () => !askOpen && setAskOpen(true),
@@ -532,6 +533,7 @@ function ListRowView({
 						label={title}
 						testId="row-rest-card"
 						passive={!peek && !fixSeen}
+						pinned={peek}
 						onClose={close}
 						{...(holds
 							? {
