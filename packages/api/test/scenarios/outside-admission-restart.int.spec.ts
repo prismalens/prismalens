@@ -143,7 +143,8 @@ describe("a turn the agent had taken when PrismaLens went down", () => {
 		await dispatching(true);
 		const refused = {
 			code: "refused",
-			message: expect.stringMatching(/^PrismaLens can't tell whether .+ from before the restart has stopped\./),
+			message:
+				"PrismaLens can't tell whether Claude Code from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. Only the user can go ahead: ask them to send a message in this thread in PrismaLens.",
 		};
 		expect(await sendAs(app, id, { text: "lost-app" })).toEqual(refused);
 		// Past the time in which a person's second press would count as an answer.
@@ -152,7 +153,11 @@ describe("a turn the agent had taken when PrismaLens went down", () => {
 		expect(await queuedTurn(id)).toBeNull();
 		expect(promptsWith("lost-app")).toEqual([]);
 
-		expect((await say(id, "lost-person")).status).toBe(409);
+		const told = await say(id, "lost-person");
+		expect([told.status, ((await told.json()) as { message: string }).message]).toEqual([
+			409,
+			expect.stringMatching(/ Send again to go ahead\.$/),
+		]);
 		await new Promise((r) => setTimeout(r, 1_200));
 		expect((await say(id, "lost-person")).status).toBe(202);
 		await completed(id);

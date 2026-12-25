@@ -1876,7 +1876,11 @@ export class DispatchService
 				row,
 				agentLabel(plan.harness),
 				"Send",
-				!!session.pressed,
+				session.pressed
+					? "person"
+					: said.origin.kind === "app"
+						? "app"
+						: "prismalens",
 			);
 		const checkouts = await this.borrowedCheckouts(id, row.repositoryId);
 		if (!session.recreate) await this.requireWorktrees(id);
@@ -1990,6 +1994,7 @@ export class DispatchService
 						error: null,
 						...(session.recreate ? { endReason: null } : {}),
 						stopRequestedAt: null,
+						stoppedBy: null,
 						liveTurn: "answer",
 						...(noted ? { endedNote: null } : {}),
 						// A new message supersedes a cut turn: a later Resume of it is stale (#1334 L3).
@@ -2600,13 +2605,14 @@ export class DispatchService
 		},
 		agent: string,
 		then: "Send" | "Resume",
-		person: boolean,
+		by: "person" | "app" | "prismalens",
 	): Promise<void> {
 		if (await this.previousGone(id, row.acpSessionId)) return;
 		if (typeof receiptAt(runDirFor(id)) !== "string")
 			throw new FollowUpRefused(
 				`${agent} from before the restart may still be running. ${then} ${then === "Send" ? "again " : ""}once it has stopped.`,
 			);
+		const person = by === "person";
 		const told = this.toldOfDoubt.get(id);
 		const known = told?.turn === row.cutTurnId;
 		if (person && known && clock.now() - told.at >= READ_MS) {
@@ -2616,7 +2622,7 @@ export class DispatchService
 		if (person && !known)
 			this.toldOfDoubt.set(id, { turn: row.cutTurnId, at: clock.now() });
 		throw new FollowUpRefused(
-			`PrismaLens can't tell whether ${agent} from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. ${then} again to go ahead.`,
+			`PrismaLens can't tell whether ${agent} from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. ${by === "app" ? "Only the user can go ahead: ask them to send a message in this thread in PrismaLens." : `${then} again to go ahead.`}`,
 		);
 	}
 
@@ -2938,6 +2944,7 @@ export class DispatchService
 					completedAt: null,
 					error: null,
 					stopRequestedAt: null,
+					stoppedBy: null,
 					endReason: "interrupted",
 					liveTurn: turn,
 					cutTurnId: null,
@@ -3214,7 +3221,7 @@ export class DispatchService
 					found.inv,
 					agentLabel(found.inv.harness),
 					"Resume",
-					true,
+					"person",
 				);
 				return this.rerunCut(id, turnId);
 			}
@@ -3296,7 +3303,7 @@ export class DispatchService
 				inv,
 				agentLabel(plan.harness),
 				"Resume",
-				how.by === "operator",
+				how.by === "operator" ? "person" : "prismalens",
 			);
 		if (plan.preflight)
 			throw new FollowUpRefused(

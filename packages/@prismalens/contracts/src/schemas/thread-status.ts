@@ -18,6 +18,7 @@ import { INTERRUPT_CAUSES } from "./investigation-values.js";
 import { FailureModeSchema } from "./provider-failure.js";
 import { isWorkflowLive } from "./state-semantics.js";
 import { isNeedsYou } from "./thread-status-values.js";
+import { StoppedBySchema } from "./thread-stops.js";
 
 export const ThreadStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(THREAD_STATUSES),
@@ -85,6 +86,8 @@ export const ThreadStatusInfoSchema = /* @__PURE__ */ lazySchema(() =>
 		login: z
 			.object({ harness: z.string(), agentInstance: z.string().nullable() })
 			.optional(),
+		/** Stopped only: the app or thread that did it; absent when it was the user. */
+		stoppedBy: StoppedBySchema.optional(),
 		/** Settled with nothing since: every surface reads Settled, not Done, after a reload (#1101 category 2). */
 		settledAt: DateStringSchema.optional(),
 	}),

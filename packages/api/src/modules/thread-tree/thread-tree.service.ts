@@ -15,7 +15,7 @@ import {
 	REWIND_BLOCK_WORDS,
 	type RewindBlock,
 	type RewindPreview,
-	STOP_REASONS,
+	type StoppedBy,
 	SUBAGENT_STATES,
 	type SubagentState,
 	type SubagentSummary,
@@ -69,6 +69,8 @@ import {
 	noticeReason,
 	noticeText,
 	noticeWakes,
+	stopHow,
+	stopperOf,
 } from "./stop-notices.js";
 import { isDuplicate, TreeIo } from "./tree-io.service.js";
 import { TreeSettings } from "./tree-settings.service.js";
@@ -153,6 +155,7 @@ type Row = Pick<
 	| "autoPause"
 	| "error"
 	| "lastTurnOutcome"
+	| "stoppedBy"
 	| "triggerReason"
 >;
 
@@ -178,6 +181,7 @@ const ROW = {
 	error: true,
 	lastTurnOutcome: true,
 	triggerReason: true,
+	stoppedBy: true,
 } as const;
 
 const LIVE = [...LIVE_WORKFLOW_STATUSES];
@@ -1364,6 +1368,8 @@ export class ThreadTreeService
 		for (const r of ended) {
 			const reason = stopReasonOf(r);
 			if (!reason || !r.parentId) continue;
+			// Its own stop already told it.
+			if (stopperOf(r, reason)?.id === r.parentId) continue;
 			const line = noticeLine(r, reason);
 			await this.prisma.threadMessage
 				.create({
@@ -1453,17 +1459,20 @@ export class ThreadTreeService
 					title: string | null;
 					link: string;
 					reason: ThreadStopReason;
+					stoppedBy?: StoppedBy;
 				}[] = [];
 				for (const n of list) {
 					const reason = noticeReason(n.requestId);
 					const from = await this.row(n.fromId);
-					if (reason && from)
-						stops.push({
-							threadId: from.id,
-							title: from.title,
-							link: threadLink(from),
-							reason,
-						});
+					if (!reason || !from) continue;
+					const stoppedBy = stopperOf(from, reason);
+					stops.push({
+						threadId: from.id,
+						title: from.title,
+						link: threadLink(from),
+						reason,
+						...(stoppedBy ? { stoppedBy } : {}),
+					});
 				}
 				if (stops.length)
 					await this.io.record(starter, { kind: "threads_stopped", stops });
@@ -1481,7 +1490,7 @@ export class ThreadTreeService
 		if (!isWorkflowTerminal(r.status))
 			return r.awaitingApprovalAt ? "waiting for the user" : "working";
 		const reason = stopReasonOf(r);
-		return reason ? `stopped: ${STOP_REASONS[reason].how}` : "done";
+		return reason ? `stopped: ${stopHow(r, reason, r.parentId)}` : "done";
 	}
 
 	private mark(starter: string, r: Row): void {

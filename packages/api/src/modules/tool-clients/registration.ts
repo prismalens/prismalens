@@ -5,6 +5,7 @@ import { cleanName } from "./tool-clients.service.js";
 
 /** The name PrismaLens has in an app's own settings. */
 export const ENTRY = "prismalens-threads";
+const TAKEN = new Set(["you", "prismalens"]);
 /** An app may add that name to its own, where it tells the person nothing. */
 const OWN_ENTRY = new RegExp(` \\(${ENTRY}\\)$`);
 
@@ -38,6 +39,12 @@ export function isReturnAddress(raw: unknown): raw is string {
 	);
 }
 
+/** What an app may call itself: not the words PrismaLens uses for the person and for itself. */
+function claimedName(raw: string): string {
+	const name = cleanName(raw.replace(OWN_ENTRY, ""));
+	return TAKEN.has(name.normalize("NFKC").toLowerCase()) ? cleanName("") : name;
+}
+
 /** Null: it named no address on this computer to return to. The others it named are left out. */
 export function registrationOf(body: unknown): Registration | null {
 	if (typeof body !== "object" || body === null) return null;
@@ -48,9 +55,7 @@ export function registrationOf(body: unknown): Registration | null {
 	const kept = Array.isArray(uris) ? uris.filter(isReturnAddress) : [];
 	if (kept.length === 0) return null;
 	return {
-		client_name: cleanName(
-			(typeof name === "string" ? name : "").replace(OWN_ENTRY, ""),
-		),
+		client_name: claimedName(typeof name === "string" ? name : ""),
 		redirect_uris: [...new Set(kept)].slice(0, RETURN_ADDRESSES_MAX),
 		token_endpoint_auth_method: "none",
 	};
