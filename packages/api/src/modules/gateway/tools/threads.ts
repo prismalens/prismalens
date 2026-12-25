@@ -120,7 +120,12 @@ const TEXT = z
 /** From outside only: a run starts and messages threads with `ThreadStartInput` and `ThreadSendInput`. */
 const StartInput = z.object({
 	text: TEXT.describe("The task."),
-	title: z.string().trim().min(1).max(80).describe("3 to 7 words."),
+	title: z
+		.string()
+		.trim()
+		.min(1)
+		.max(80)
+		.describe("3 to 7 words, or the user's own."),
 	project: z
 		.string()
 		.trim()
