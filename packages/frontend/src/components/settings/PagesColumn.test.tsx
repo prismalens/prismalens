@@ -19,6 +19,7 @@ const list = vi.hoisted(() => ({
 	/** Threads past the first page that wait for an answer. */
 	unread: [] as string[],
 	asks: 0,
+	failed: false,
 	more: vi.fn(),
 }));
 vi.mock("@/components/shell/ThreadList", () => ({
@@ -34,7 +35,7 @@ vi.mock("@/components/shell/ThreadList", () => ({
 		feed: {
 			hasNextPage: list.unread.length > 0,
 			isFetching: false,
-			isError: false,
+			isError: list.failed,
 			fetchNextPage: list.more,
 		},
 	}),
@@ -56,6 +57,7 @@ beforeEach(() => {
 	list.waiting = [];
 	list.unread = [];
 	list.asks = 0;
+	list.failed = false;
 	list.more.mockReset();
 	previews.data = [];
 });
@@ -111,6 +113,19 @@ describe("the managing pages' column", () => {
 		const c = await column("/settings");
 		expect(c.needs()?.getAttribute("href")).toBe("/threads/t-ask");
 		expect(list.more).toHaveBeenCalledTimes(1);
+	});
+
+	it("opens nothing when the page that holds the thread to answer did not load", async () => {
+		list.waiting = ["look-1", "look-2"];
+		list.unread = ["t-ask"];
+		list.asks = 1;
+		list.failed = true;
+		const c = await column("/settings");
+		expect(c.needs()?.tagName).toBe("SPAN");
+		expect(c.needs()?.getAttribute("aria-label")).toBe(
+			"1 to answer, 2 need a look",
+		);
+		expect(list.more).not.toHaveBeenCalled();
 	});
 
 	it("shows no waiting count when nothing waits", async () => {
