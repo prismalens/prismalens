@@ -124,15 +124,6 @@ describe("RunDock queued messages", () => {
 	// The kit registry is empty under vitest: the row's context is captured and its actions run directly.
 	const ctxOf = (n: number) => entriesSpy.mock.calls[n]?.[2] as QueuedCtx;
 
-	it("says beside the buttons how much of a request is left out and where the rest is", async () => {
-		await render([ask(1, { leftOut: { chars: 7_232, inStep: true } })]);
-		expect(
-			container.querySelector('[data-testid="ask-left-out"]')?.textContent,
-		).toBe(
-			"7,232 characters of this request are not shown here. Open the agent's step in the thread to read the rest.",
-		);
-	});
-
 	it("marks each queued message with its place in the queue (#1101)", async () => {
 		await renderQueued([
 			{ key: "local-1", messageId: "srv-1", text: "check the pool" },

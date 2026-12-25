@@ -13,7 +13,6 @@ import {
 	ASK_CLOSED_OUTCOMES,
 	ASK_WHYS,
 	AskAnswerSchema,
-	AskLeftOutSchema,
 	AskPermissionOptionSchema,
 	AskSourceSchema,
 	PERMISSION_ASK_OUTCOMES,
@@ -1369,8 +1368,6 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			toolCallId: z.string().optional(),
 			/** The call's input as JSON when it names no command or path, e.g. an MCP tool (#820). */
 			input: z.string().optional(),
-			/** What the title, detail or input leaves out; absent when all are whole. */
-			leftOut: AskLeftOutSchema.optional(),
 			/** The MCP server the tool comes from, when the agent says (#820). */
 			server: z.string().optional(),
 			/** A hash of what the call would do, for Always allow; absent when nothing stable names it (#1020). */

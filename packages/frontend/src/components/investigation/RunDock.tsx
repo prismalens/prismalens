@@ -4,7 +4,6 @@
 import type { AccessLevel } from "@prismalens/config/harness";
 import { ACCESS_LEVEL_LABEL } from "@prismalens/contracts";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
-import { AskLeftOut } from "@/components/shared/AskLeftOut";
 import { Kbd } from "@/components/shell/RowAsk";
 import { Button } from "@/components/ui/button";
 import { useAskKeys } from "@/hooks/use-ask-keys";
@@ -210,7 +209,6 @@ export function AskCard({
 						: "Asked because the agent's own mode asks first."}
 				</p>
 			)}
-			<AskLeftOut leftOut={ask.leftOut} />
 			<div className="flex flex-wrap items-center gap-2">
 				<Button
 					variant="primary"

@@ -52,17 +52,6 @@ describe("elicitationAsk (#1024)", () => {
 		});
 	});
 
-	it("keeps a message of 32,768 characters whole and counts what a longer one leaves out", () => {
-		const whole = elicitationAsk({ ...questionForm, message: "m".repeat(32_768) });
-		expect(whole?.title).toBe("m".repeat(32_768));
-		expect(whole).not.toHaveProperty("leftOut");
-		const longer = elicitationAsk({ ...questionForm, message: "m".repeat(32_778) });
-		expect(longer).toMatchObject({
-			title: "m".repeat(32_768),
-			leftOut: { chars: 10, inStep: false },
-		});
-	});
-
 	it("a multi-select array field is a multiSelect question", () => {
 		const ask = elicitationAsk({
 			message: "Pick",

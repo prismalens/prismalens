@@ -384,10 +384,6 @@ export const WorkRow = memo(function WorkRow({
 	const open = expanded || held.current;
 
 	const waiting = asks.find((a) => a?.state === "waiting");
-	// Its card sends the reader here for the rest, so the step stands in view.
-	const toRead = waiting?.leftOut?.inStep
-		? own[asks.indexOf(waiting)]
-		: undefined;
 	// An open request stops the work: the line above it says what is done so far.
 	const thinking = items.find((i) => i.kind === "thinking");
 	const question =
@@ -642,9 +638,6 @@ export const WorkRow = memo(function WorkRow({
 			</li>
 		</Surface>
 	);
-	// Nothing is done yet: a line over the open request would say nothing.
-	const bare =
-		!!(waiting || question) && finished.length === 0 && !thoughts.length;
 	return (
 		<li
 			className={cn(tight && TIGHT)}
@@ -653,18 +646,13 @@ export const WorkRow = memo(function WorkRow({
 			data-live={live ? "" : undefined}
 		>
 			<ul className="m-0 flex list-none flex-col p-0">
-				{bare && (!open || toRead) ? null : header}
-				{open
-					? list(!(bare && toRead))
-					: toRead &&
-						card(
-							toRead,
-							!bare,
-							items.find(
-								(i): i is ToolsItem =>
-									i.kind === "tools" && i.callIds.includes(toRead.callId),
-							),
-						)}
+				{(waiting || question) &&
+				!open &&
+				finished.length === 0 &&
+				!thoughts.length
+					? null
+					: header}
+				{open && list(true)}
 				{waiting ? (
 					<AskLine ask={waiting} />
 				) : question ? (

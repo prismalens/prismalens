@@ -119,9 +119,11 @@ describe("helpers", () => {
 		expect(askDetail(null)).toBeNull();
 	});
 
-	it("askDetail returns a 40,000-character command whole", () => {
-		const long = "x".repeat(40_000);
-		expect(askDetail({ command: long })).toBe(long);
+	it("askDetail truncates at 2000 chars", () => {
+		const long = "x".repeat(2500);
+		const result = askDetail({ command: long });
+		expect(result).toHaveLength(2000);
+		expect(result).toBe("x".repeat(2000));
 	});
 });
 
@@ -472,47 +474,6 @@ describe("AcpAdapter.normalize", () => {
 			expiresAt: "2026-06-29T00:05:00.000Z",
 		});
 		expect(CanonicalEventSchema.safeParse(event).success).toBe(true);
-	});
-});
-
-describe("a request's text on its ask", () => {
-	const askId = "55555555-5555-4555-8555-555555555555";
-	const ask = (adapter: AcpAdapter, call: object) => {
-		const event = adapter.permissionAsk(askId, call, null);
-		expect(CanonicalEventSchema.safeParse(event).success).toBe(true);
-		return event;
-	};
-	const command = `echo ${"a".repeat(32_000)} && rm -rf build`;
-
-	it("carries a command of 32,000 characters whole, with nothing marked left out", () => {
-		const event = ask(new AcpAdapter(ctx), { title: "Clean up", kind: "execute", rawInput: { command } });
-		expect(event).toMatchObject({ detail: command });
-		expect(event).not.toHaveProperty("leftOut");
-	});
-
-	it("carries an MCP tool's input of 32,000 characters whole", () => {
-		const event = ask(new AcpAdapter(ctx), { title: "mcp__files__write", rawInput: { path: "a.txt", content: command } });
-		expect(event).toMatchObject({ input: JSON.stringify({ path: "a.txt", content: command }, null, 2) });
-		expect(event).not.toHaveProperty("leftOut");
-	});
-
-	it("past 32,768 characters it keeps the start, says how many are left out, and that the agent's step has them", () => {
-		const adapter = new AcpAdapter(ctx);
-		const long = "x".repeat(40_000);
-		adapter.normalize({ sessionUpdate: "tool_call", toolCallId: "c1", title: long, kind: "execute", rawInput: { command: long } });
-		const event = ask(adapter, { toolCallId: "c1", title: long, kind: "execute", rawInput: { command: long } });
-		expect(event).toMatchObject({
-			title: "x".repeat(32_768),
-			detail: "x".repeat(32_768),
-			leftOut: { chars: 7_232, inStep: true },
-		});
-	});
-
-	it("does not point at a step that never showed the same request", () => {
-		const adapter = new AcpAdapter(ctx);
-		adapter.normalize({ sessionUpdate: "tool_call", toolCallId: "c1", title: "Run", kind: "execute", rawInput: { command: "ls" } });
-		const event = ask(adapter, { toolCallId: "c1", title: "Run", kind: "execute", rawInput: { command: "x".repeat(32_769) } });
-		expect(event).toMatchObject({ leftOut: { chars: 1, inStep: false } });
 	});
 });
 

@@ -6,28 +6,13 @@
  * approve, why it asked, and what Always remembers. Agent text stays plain.
  */
 import type { AccessLevel } from "@prismalens/config/harness";
-import {
-	ACCESS_LEVEL_LABEL,
-	type AskLeftOut,
-	type PendingAsk,
-} from "@prismalens/contracts";
+import { ACCESS_LEVEL_LABEL, type PendingAsk } from "@prismalens/contracts";
 import { relTime } from "@/components/kit/rel-time";
 
 /** The exact command, path or input an approval is for; null when the ask names none. */
 export function askSubject(ask: PendingAsk): string | null {
 	const p = ask.permission;
-	const input = p?.input?.trim();
-	// An agent's ask carries its input only when the command or path is not all of it.
-	if (input && ask.source.kind !== "tool") return input;
-	return p?.command?.trim() || ask.detail?.trim() || input || null;
-}
-
-/** What a request too long to carry leaves out, and where the rest is. */
-export function leftOutLine({ chars, inStep }: AskLeftOut): string {
-	const some = `${chars.toLocaleString("en-US")} character${chars === 1 ? "" : "s"} of this request ${chars === 1 ? "is" : "are"} not shown here`;
-	return inStep
-		? `${some}. Open the agent's step in the thread to read the rest.`
-		: `${some}, and PrismaLens did not keep the rest. Decline it and ask the agent for a shorter one.`;
+	return p?.command?.trim() || ask.detail?.trim() || p?.input?.trim() || null;
 }
 
 /** What the agent sent, word for word: behind a card that draws the action as facts. */

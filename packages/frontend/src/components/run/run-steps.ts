@@ -355,7 +355,7 @@ function inputOf(name: string, args: Record<string, unknown>): string | null {
 
 function json(args: Record<string, unknown>): string | null {
 	try {
-		return JSON.stringify(args, null, 2);
+		return JSON.stringify(args, null, 2).slice(0, 2000);
 	} catch {
 		return null;
 	}

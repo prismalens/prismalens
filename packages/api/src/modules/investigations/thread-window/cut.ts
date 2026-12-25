@@ -87,15 +87,12 @@ function attempt(
 /**
  * The event a page carries: leaves over {@link LEAF_CHARS} cut, then, while it is
  * over {@link EVENT_BYTES}, arrays cut to 50 and leaves to 256, then a stub. Every
- * cut is listed so the client never mistakes a preview for the record. An ask is never cut.
+ * cut is listed so the client never mistakes a preview for the record.
  */
 export function cutForPage(event: CanonicalEvent): {
 	event: CanonicalEvent;
 	cut?: CutField[];
 } {
-	// The person approves what they read: a request is never a preview; its writer bounds it.
-	if (event.kind === "permission_ask" || event.kind === "ask_opened")
-		return { event };
 	const message =
 		eventFold(event) === "thread" ? THREAD_MESSAGE_CHARS : MESSAGE_CHARS;
 	const tries: Opts[] = [

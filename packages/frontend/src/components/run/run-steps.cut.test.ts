@@ -24,21 +24,3 @@ it.each([
 	};
 	expect(deriveSteps([event]).map((s) => s.cut)).toEqual([cut]);
 });
-
-it("a step keeps an MCP tool's whole input, however long", () => {
-	const args = { path: "a.txt", content: "x".repeat(40_000) };
-	const event: CanonicalEvent = {
-		runId: "run-1",
-		branchId: "main",
-		path: [],
-		seq: 1,
-		ts: "2026-01-05T10:00:00.000Z",
-		kind: "agent_step",
-		label: null,
-		text: "",
-		toolCalls: [{ toolCallId: "c1", name: "mcp__files__write", args }],
-	};
-	expect(deriveSteps([event]).map((s) => s.input)).toEqual([
-		JSON.stringify(args, null, 2),
-	]);
-});

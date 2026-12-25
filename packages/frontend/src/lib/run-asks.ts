@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import type {
-	AskLeftOut,
 	AskSource,
 	CanonicalEvent,
 	PermissionAskOutcome,
@@ -21,8 +20,6 @@ export interface AskRecord {
 	detail: string | null;
 	/** The call's input as JSON when it names neither (an MCP tool). */
 	input: string | null;
-	/** What the request's text leaves out; absent when it is whole. */
-	leftOut?: AskLeftOut;
 	/** The MCP server the tool comes from. */
 	server: string | null;
 	/** What the call would do, hashed; Always allow is offered only with one (#1020). */
@@ -105,7 +102,6 @@ export function deriveAsks(
 				title: e.title,
 				detail: e.detail,
 				input: e.input ?? null,
-				...(e.leftOut ? { leftOut: e.leftOut } : {}),
 				server: e.server ?? null,
 				...(e.identity ? { identity: e.identity } : {}),
 				at: e.ts,

@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import {
 	alwaysLine,
 	askSubject,
-	leftOutLine,
 	waitedFor,
 	whyAsked,
 } from "./ask-lines.js";
@@ -53,31 +52,6 @@ describe("ask-lines (#1101 category 8)", () => {
 		// Null fallback
 		const askEmpty = makeAsk();
 		expect(askSubject(askEmpty)).toBe(null);
-	});
-
-	it("askSubject gives an MCP tool's whole input, not only the path or command in it", () => {
-		const input = '{"path": "a.txt", "content": "hello"}';
-		const permission = { command: "a.txt", input, options: [], toolKind: null };
-		expect(askSubject(makeAsk({ detail: "a.txt", permission }))).toBe(input);
-		// A PrismaLens tool's card words its request; its raw input is not that.
-		expect(
-			askSubject(
-				makeAsk({
-					detail: "Check the pool",
-					source: { kind: "tool", tool: "pl_thread_start", requestId: "r1" },
-					permission: { input, options: [], toolKind: "act" },
-				}),
-			),
-		).toBe("Check the pool");
-	});
-
-	it("leftOutLine says how much a request leaves out and where the rest is", () => {
-		expect(leftOutLine({ chars: 7_232, inStep: true })).toBe(
-			"7,232 characters of this request are not shown here. Open the agent's step in the thread to read the rest.",
-		);
-		expect(leftOutLine({ chars: 1, inStep: false })).toBe(
-			"1 character of this request is not shown here, and PrismaLens did not keep the rest. Decline it and ask the agent for a shorter one.",
-		);
 	});
 
 	it("whyAsked", () => {

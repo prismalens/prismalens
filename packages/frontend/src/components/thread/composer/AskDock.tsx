@@ -26,7 +26,6 @@ import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { AskActionCard } from "@/components/shared/AskActionCard";
 import { AskFold } from "@/components/shared/AskFold";
-import { AskLeftOut } from "@/components/shared/AskLeftOut";
 import { Hint } from "@/components/shared/Hint";
 import { Kbd } from "@/components/shell/RowAsk";
 import { Button } from "@/components/ui/button";
@@ -549,7 +548,6 @@ function AskBody({
 		) : null;
 	return (
 		<>
-			<AskLeftOut leftOut={ask.leftOut} />
 			<div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5">
 				<div className="min-w-0 flex-1">{body}</div>
 				{skip}
