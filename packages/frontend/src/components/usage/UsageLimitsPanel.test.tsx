@@ -357,6 +357,7 @@ describe("UsageLimitsPanel meters", () => {
 							at: ago(1),
 						},
 						{
+							key: "second-session",
 							window: "session",
 							type: "five_hour",
 							usedPercent: 100,
