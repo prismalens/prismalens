@@ -218,6 +218,18 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			expect((await s.sessionOf(row)).limit).toMatchObject({ resetsAt: RESET.toISOString(), autoResume: true, attempts: 1 });
 		});
 
+		it("a limit recorded just after the thread was read still shows its reset", async () => {
+			const t = await thread();
+			const s = lifecycle();
+			const before = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			await s.onSettled(t.id, { outcome: "failed", error: RESET_TEXT });
+			expect(before.limitResetsAt).toBeNull();
+			expect((await s.sessionOf(before)).limit).toMatchObject({
+				resetsAt: RESET.toISOString(),
+				nextAttemptAt: new Date(RESET.getTime() + 2 * 60_000).toISOString(),
+			});
+		});
+
 		it("with no reset known, the resume line and the session say a next try, try 2 of 7, never a reset (#1101)", async () => {
 			const t = await thread();
 			const s = lifecycle();
