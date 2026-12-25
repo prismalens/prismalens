@@ -49,6 +49,7 @@ vi.mock("@/lib/api/hooks/use-scheduled-orpc", () => ({
 		stopped: h.stopped,
 		resume: { mutate: h.resume, isPending: false, error: null },
 	}),
+	useThreadCommands: () => ({ list: { data: undefined, isError: false } }),
 }));
 
 function SendTurnProbe() {

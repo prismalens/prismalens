@@ -67,7 +67,10 @@ vi.mock("@/lib/api/hooks/use-previews-orpc", async (real) => ({
 
 describe("the Settings page list", () => {
 	it("puts every page under one plain heading, in this order", async () => {
-		previews.data = [{ id: "groups", on: false }];
+		previews.data = [
+			{ id: "groups", on: false },
+			{ id: "connected-apps", on: true },
+		];
 		const container = document.createElement("div");
 		const root = createRoot(container);
 		await act(async () => root.render(<SectionList />));
