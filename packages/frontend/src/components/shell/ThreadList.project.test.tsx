@@ -130,8 +130,9 @@ it("a list kept to one project says it is searching until the last page, then th
 	);
 });
 
-it("Show every thread clears the project and the starter together, from either line", async () => {
-	for (const line of ["project-filter", "started-by-filter"]) {
+it.each(["project-filter", "started-by-filter"])(
+	"Show every thread on the %s line clears the project and the starter together",
+	async (line) => {
 		setListProject({ id: SHOP, name: "shop" });
 		const { q, ids, router } = await list(
 			() => ({
@@ -145,8 +146,8 @@ it("Show every thread clears the project and the starter together, from either l
 		await act(async () => q(`${line}-clear`)?.click());
 		await waitForUi(() => expect(ids().sort()).toEqual(["near", "other"]));
 		expect(router.state.location.search).toEqual({});
-	}
-});
+	},
+);
 
 it("a list kept to one project says when a page did not load, and Retry finishes the search", async () => {
 	setListProject({ id: SHOP, name: "shop" });
