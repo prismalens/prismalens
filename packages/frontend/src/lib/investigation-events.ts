@@ -2295,6 +2295,8 @@ export interface WaitingMessage {
 	kind?: MessageOrigin["kind"];
 	/** Nobody wrote it as a message, such as a schedule: it goes or is removed, never edited. */
 	noEdit?: boolean;
+	/** An app wrote it and only the run holds it: Edit stays, off, and says why. */
+	notYours?: boolean;
 	/** When it was saved, and when a person last changed it; absent for one only the run holds. */
 	at?: string;
 	editedAt?: string;
@@ -2362,7 +2364,7 @@ export function queuedMessages(
 			key: q.messageId,
 			messageId: q.messageId,
 			...(authorOf(q) === "you" ? {} : { from: senderName(q) }),
-			...(authorOf(q) === "app" ? { noEdit: true } : {}),
+			...(authorOf(q) === "app" ? { notYours: true } : {}),
 			text: withoutReadWholeLine(q.text),
 			attachments: q.attachments ?? [],
 		})),

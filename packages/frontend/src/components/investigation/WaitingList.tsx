@@ -322,6 +322,7 @@ function WaitingRow({
 			claimable: !!m.messageId,
 			pending,
 			noEdit: !!m.noEdit || !canEdit,
+			notYours: !!m.notYours,
 			waitsTurn: !!m.canSendNow,
 			viewOnly,
 			editingHere: place === "here",
@@ -336,11 +337,13 @@ function WaitingRow({
 		m.at && now !== null
 			? `Written ${formatDayClock(m.at, now)}${m.editedAt ? `, edited ${formatDayClock(m.editedAt, now)}` : ""}`
 			: null;
-	const word = [
-		`Waiting, ${n} of ${of}`,
-		...(m.nowBy ? [`sent now by ${m.nowBy}`] : []),
-		...(m.why ? [m.why] : []),
-	].join(": ");
+	const word = m.why
+		? [
+				`Waiting, ${n} of ${of}`,
+				...(m.nowBy ? [`sent now by ${m.nowBy}`] : []),
+				m.why,
+			].join(": ")
+		: `Queued ${n} of ${of}: waits for the agent's next pause`;
 	const inbound = m.kind && m.kind !== "person" && m.kind !== "system";
 	const row = (
 		<li

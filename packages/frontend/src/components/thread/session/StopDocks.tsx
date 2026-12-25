@@ -176,7 +176,7 @@ export function PausedJobsDock({
 						onClick={onContinue}
 						testId="paused-jobs-dock-continue"
 					>
-						Continue
+						{pending ? "Continuing…" : "Continue"}
 					</StripAction>
 				}
 			/>

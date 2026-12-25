@@ -184,6 +184,8 @@ type QueuedState =
 	| "claimable"
 	| "pending"
 	| "noEdit"
+	/** An app sent it straight to the run, which can't say a person changed it. */
+	| "notYours"
 	| "waitsTurn"
 	| "viewOnly"
 	/** Its edit is open: in the message box here, left by this device, or on another one. */
@@ -218,7 +220,7 @@ export const queuedEdit = defineAction({
 				: "Edit",
 	icon: Pencil,
 	when: (f) => !f.is?.viewOnly && !f.is?.noEdit && !f.is?.editingHere,
-	disabled: queuedWait,
+	disabled: (f) => (f.is?.notYours ? "You didn't write this" : queuedWait(f)),
 	run: (c) => c.edit(),
 });
 
