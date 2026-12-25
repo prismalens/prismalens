@@ -70,6 +70,7 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 		}>("/threads/feed");
 		const row = feed.units.flatMap((u) => u.threads).find((t) => t.id === runId);
 		expect(row?.waitingAsk).toEqual({
+			askId: question?.askId,
 			kind: "question",
 			title: "Which environment is slow?",
 		});

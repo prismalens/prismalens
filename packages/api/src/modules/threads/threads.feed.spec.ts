@@ -250,7 +250,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		const feed = await svc.feed(query(), NOW);
 		const rows = feed.units.flatMap((u) => u.threads);
 		const byId = new Map(rows.map((r) => [r.id, r]));
-		expect(byId.get(waiting.id)?.waitingAsk).toEqual({ kind: "question", title: "Which environment?" });
+		expect(byId.get(waiting.id)?.waitingAsk).toEqual({ askId, kind: "question", title: "Which environment?" });
 		expect(byId.get(waiting.id)?.hasDraft).toBe(false);
 		expect(byId.get(quiet.id)?.waitingAsk).toBeNull();
 		expect(byId.get(quiet.id)?.hasDraft).toBe(true);
