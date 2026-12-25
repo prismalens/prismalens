@@ -12,9 +12,9 @@
 
 ## How it works
 
-**A home and an install root.** The home (`PRISMALENS_HOME`, by default `~/.prismalens`) holds data, secrets, logs and worktrees; the install root (`PRISMALENS_INSTALL_DIR`), runtimes. They must not nest. A source checkout has its own; it opens an installed app's only when `PRISMALENS_OPEN_INSTALLED_HOME` names it. Launcher, installers and config share one precedence, pinned in `scripts/install/home-roots.json`.
+**A home and an install root.** The home (`PRISMALENS_HOME`, default `~/.prismalens`) holds data, secrets, logs and worktrees; the install root (`PRISMALENS_INSTALL_DIR`), runtimes. They must not nest. A source checkout's is under `~/.prismalens-dev`; elsewhere it opens an installed app's only in tests or when `PRISMALENS_OPEN_INSTALLED_HOME` names it. Launcher, installers and config share the precedence in `scripts/install/home-roots.json`.
 
-**A home is marked.** `home.json` is the first file written in a home. An unmarked folder that isn't empty is inspected read-only and refused before any command runs.
+**A home is marked.** `home.json` is the first file written in a home. An unmarked, non-empty folder is inspected read-only and refused before any command runs.
 
 **One backend per home.** A lock records the running backend's process and port. A second launcher attaches to it instead of starting another, and the desktop app does the same.
 

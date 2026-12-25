@@ -8,6 +8,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
+	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -227,10 +228,12 @@ describe("a home an installed app made is refused from a source checkout", () =>
 		"%s exits 1, names the home and the ways out, and writes nothing in it",
 		(name, args, cwd) => {
 			const home = installedHome(`installed-${name.replace(":", "-")}`);
+			const marker = readFileSync(join(home, "home.json"), "utf8");
 			const r = runNode(args, { PRISMALENS_HOME: home }, cwd);
 			expect(r.stdout + r.stderr).toContain(refusal(home));
 			expect(r.status).toBe(1);
 			expect(readdirSync(home)).toEqual(["home.json"]);
+			expect(readFileSync(join(home, "home.json"), "utf8")).toBe(marker);
 		},
 		30_000,
 	);

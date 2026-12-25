@@ -79,8 +79,19 @@ export function sourceCheckout(from?: string): string | null {
 	return found;
 }
 
+/** Whether an app built into this checkout runs, not its source: only a packaged one loads this from node_modules. */
+export function packagedIn(
+	checkout: string,
+	from = path.dirname(fileURLToPath(import.meta.url)),
+): boolean {
+	return path.relative(checkout, from).split(path.sep).includes("node_modules");
+}
+
 const SOURCE_MARK = "+source";
-/** What source runs recorded before the mark: the API's workspace version, and no creator at all. */
+/**
+ * What the API and db:init recorded from source before the mark. The source CLI recorded its release
+ * version, as an installed one does, so its older homes need PRISMALENS_OPEN_INSTALLED_HOME.
+ */
 const UNMARKED_SOURCE: readonly string[] = ["0.0.1", "unknown"];
 
 /** Whether code running from a source checkout made this home, not an installed app. */
@@ -245,7 +256,9 @@ function alive(pid: number): boolean {
  * doesn't open throws {@link HomeRefusedError} before anything is written. Two racing creators
  * agree on one id and port: the marker is linked into place, and link never replaces.
  */
-export function openHome(home: string): HomeMarker {
+export function openHome(home: string, runsFrom?: string): HomeMarker {
+	const checkout = sourceCheckout(runsFrom);
+	const fromSource = checkout !== null && !packagedIn(checkout, runsFrom);
 	for (let attempt = 0; attempt < 3; attempt++) {
 		const state = inspectHome(home);
 		if (state.kind === "open") return state.marker;
@@ -262,7 +275,7 @@ export function openHome(home: string): HomeMarker {
 			format: HOME_FORMAT,
 			instanceId: randomUUID(),
 			port: DEFAULT_PORT,
-			createdBy: sourceCheckout() ? `${creator}${SOURCE_MARK}` : creator,
+			createdBy: fromSource ? `${creator}${SOURCE_MARK}` : creator,
 			createdAt: new Date().toISOString(),
 		};
 		const path = join(home, HOME_FILE);

@@ -12,7 +12,6 @@ import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir as osHomedir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { HomePathsError, HomeRefusedError } from "./home-errors.js";
 import {
 	type HomeMarker,
@@ -20,6 +19,7 @@ import {
 	installedHomeMessage,
 	madeFromSource,
 	OPEN_INSTALLED_VAR,
+	packagedIn,
 	sourceCheckout,
 } from "./home-marker.js";
 
@@ -162,14 +162,6 @@ function inspected(home: string, allow: (marker: HomeMarker) => void): void {
 	if (state.kind !== "open") return;
 	allow(state.marker);
 	opened.add(home);
-}
-
-/** Whether an app built into this checkout runs, not its source: only a packaged one loads this from node_modules. */
-function packagedIn(
-	checkout: string,
-	from = path.dirname(fileURLToPath(import.meta.url)),
-): boolean {
-	return path.relative(checkout, from).split(path.sep).includes("node_modules");
 }
 
 /**
