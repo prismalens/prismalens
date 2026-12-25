@@ -33,7 +33,7 @@ import {
 	type UnsureRow,
 	type WaitingMessage,
 } from "@/lib/investigation-events";
-import { moreWords, nowKey, waitedFor } from "@/lib/line-words";
+import { moreWords, nowKey, SENDER, waitedFor } from "@/lib/line-words";
 import { heldBecause, type LinePause } from "@/lib/paused-line";
 import { cn } from "@/lib/utils";
 import { queuedCtx } from "./message.actions";
@@ -411,11 +411,15 @@ function WaitingRow({
 					type="button"
 					aria-expanded={open}
 					onClick={onOpen}
-					className="min-w-0 flex-1 truncate rounded-[4px] text-left text-text-2 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent"
+					className="flex min-w-0 flex-1 gap-1 rounded-[4px] text-left text-text-2 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent"
 					data-testid="waiting-text"
 				>
-					{m.from && <span className="text-text-3">{m.from}: </span>}
-					<span dir="auto">{m.text}</span>
+					{m.from && (
+						<span className={cn("text-text-3", SENDER)}>{m.from}: </span>
+					)}
+					<span dir="auto" className="min-w-0 truncate">
+						{m.text}
+					</span>
 				</button>
 				{m.attachments.length > 0 && (
 					<Hint label={m.attachments.map((a) => a.name).join(", ")}>
@@ -529,7 +533,11 @@ function WaitingRow({
 					>
 						{m.text}
 					</p>
-					{written && <p className="pt-1 text-text-3">{written}</p>}
+					{(m.from || written) && (
+						<p className="pt-1 text-text-3 [overflow-wrap:anywhere]">
+							{[m.from && `From ${m.from}`, written].filter(Boolean).join(". ")}
+						</p>
+					)}
 				</div>
 			)}
 		</li>

@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	type HandedMessage,
 	handedOverLine,
 	isWorkflowLive,
 	type LineMessage,
@@ -61,28 +62,36 @@ export async function unsureView(
 	const items = await queue.unsure(threadId);
 	if (!items.length) return {};
 	return {
-		unsure: items.map((item) => {
-			const { attachments, stoppedBy } = extrasOf(item);
-			const code = (item.reason ?? "no_sign") as UnsureReason;
-			return {
-				messageId: item.id,
-				text: item.text,
-				label: item.label,
-				origin: originOf(item),
-				at: item.createdAt.toISOString(),
-				handedAt: item.handedAt.toISOString(),
-				attachments: attachments ?? [],
-				why: {
-					code,
-					text: UNSURE_REASONS[code]({
-						agent,
-						reader: "person",
-						...(stoppedBy ? { stoppedBy } : {}),
-					}),
-				},
-				can: ["send_again", "dismiss"],
-			};
-		}),
+		unsure: items.map((item) => ({
+			...unreadView(item, agent),
+			can: ["send_again", "dismiss"],
+		})),
+	};
+}
+
+/** One message the agent may not have read, and why nobody can tell. */
+export function unreadView(
+	item: QueueItem & { handedAt: Date },
+	agent: string,
+): HandedMessage {
+	const { attachments, stoppedBy } = extrasOf(item);
+	const code = (item.reason ?? "no_sign") as UnsureReason;
+	return {
+		messageId: item.id,
+		text: item.text,
+		label: item.label,
+		origin: originOf(item),
+		at: item.createdAt.toISOString(),
+		handedAt: item.handedAt.toISOString(),
+		attachments: attachments ?? [],
+		why: {
+			code,
+			text: UNSURE_REASONS[code]({
+				agent,
+				reader: "person",
+				...(stoppedBy ? { stoppedBy } : {}),
+			}),
+		},
 	};
 }
 

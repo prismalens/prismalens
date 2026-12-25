@@ -2368,21 +2368,22 @@ const nameOf = (o: MessageOrigin) =>
 
 /** What the agent may not have read, oldest first: a person sends each again or dismisses it. */
 export const unsureMessages = (line: ThreadLine | null) =>
-	(line?.unsure ?? []).map((m) => ({
-		messageId: m.messageId,
-		...(m.origin.kind === "person" ? {} : { from: nameOf(m.origin) }),
-		text: m.label ?? withoutReadWholeLine(m.text),
-		attachments: m.attachments,
-		why: m.why.text,
-		handedAt: m.handedAt,
-	}));
-export type UnsureRow = ReturnType<typeof unsureMessages>[number];
+	(line?.unsure ?? []).map(givenMessage);
+export type UnsureRow = ReturnType<typeof givenMessage>;
+
+/** A message the agent was given, as its row shows it. */
+export const givenMessage = (m: NonNullable<ThreadLine["handed"]>[number]) => ({
+	messageId: m.messageId,
+	...(m.origin.kind === "person" ? {} : { from: nameOf(m.origin) }),
+	text: m.label ?? withoutReadWholeLine(m.text),
+	attachments: m.attachments,
+	why: m.why.text,
+	handedAt: m.handedAt,
+});
 
 /** What the agent was given while it works and hasn't said it read. */
 export const handedMessages = (line: ThreadLine | null): UnsureRow[] =>
-	unsureMessages(line && { ...line, unsure: line.handed?.map(noActions) });
-
-const noActions = <T extends object>(m: T) => ({ ...m, can: [] });
+	(line?.handed ?? []).map(givenMessage);
 
 /** The stored line as the box lists it, in the order it goes (#1334). */
 export function lineMessages(line: ThreadLine | null): WaitingMessage[] {

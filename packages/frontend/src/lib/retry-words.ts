@@ -3,20 +3,38 @@
 
 import type { RetrySends } from "@prismalens/contracts";
 
-/** What a failed run's Retry says it does: only a message its agent gave no sign of reading goes again. */
+/**
+ * What a failed run's Retry says it does: only a message its agent gave no sign of reading goes
+ * again. `waiting`: how many messages wait, which go on after it, one turn each.
+ */
 export const RETRY_WORDS = {
-	again: { label: "Retry", short: "Retry", hint: 'Sends "Try that again."' },
+	again: {
+		label: () => "Retry",
+		short: "Retry",
+		hint: () => 'Sends "Try that again."',
+	},
 	unread: {
-		label: "Retry and send again",
+		label: () => "Send it again",
 		short: "Send again",
-		hint: "Sends your message again. Nothing shows it was read",
+		hint: (waiting) =>
+			waiting
+				? `Sends the message below again, then the ${waiting === 1 ? "one that waits" : `${waiting} that wait`}`
+				: "Sends the message below again",
 	},
 	waiting: {
-		label: "Retry and send next",
+		label: (waiting) =>
+			waiting > 1
+				? `Send the ${waiting} waiting messages`
+				: "Send the waiting message",
 		short: "Send next",
-		hint: "Sends the message that waits first",
+		hint: (waiting) =>
+			waiting > 1 ? "Sends them on, one turn each" : "Starts a turn with it",
 	},
 } as const satisfies Record<
 	RetrySends | "again",
-	{ label: string; short: string; hint: string }
+	{
+		label: (waiting: number) => string;
+		short: string;
+		hint: (waiting: number) => string;
+	}
 >;

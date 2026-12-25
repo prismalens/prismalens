@@ -180,7 +180,12 @@ export const QUESTION_TIMEOUT_SETTING = "agents.questionTimeoutMinutes";
 
 import * as clock from "../../core/clock.js";
 import { readPreview } from "../../core/previews/preview-state.js";
-import { handedView, lineView, unsureView } from "../queue/line-view.js";
+import {
+	handedView,
+	lineView,
+	unreadView,
+	unsureView,
+} from "../queue/line-view.js";
 import {
 	extrasOf,
 	type ItemExtras,
@@ -3037,7 +3042,7 @@ export class DispatchService
 	async retryOf(
 		id: string,
 	): Promise<
-		| { what: "unread"; jobId: string }
+		| { what: "unread"; jobId: string; item: QueueItem & { handedAt: Date } }
 		| { what: "waiting"; first: QueueItem }
 		| null
 	> {
@@ -3053,10 +3058,10 @@ export class DispatchService
 			!data.success ||
 			!data.data.fromQueue ||
 			(job.claimedAt && (await queue.lastHandOver(job.id, job.claimedAt)))
-		)
-			return (await queue.hasUnread(id, job.id))
-				? { what: "unread", jobId: job.id }
-				: null;
+		) {
+			const item = await queue.unreadItem(id, job.id);
+			return item && { what: "unread", jobId: job.id, item };
+		}
 		if (!(await queue.waits(id))) return null;
 		const first = await this.prisma.$transaction((tx) =>
 			queue.next(tx, id, { running: false, pastHold: true }),
@@ -3176,6 +3181,9 @@ export class DispatchService
 			...(await unsureView(this.queue, thread.id, agent)),
 			...(await handedView(this.queue, thread.id, agent)),
 			...(retry ? { retrySends: retry.what } : {}),
+			...(retry?.what === "unread"
+				? { resends: unreadView(retry.item, agent) }
+				: {}),
 		};
 		// Off and empty, a pause holds nothing: the next message goes as it did before the preview.
 		if (

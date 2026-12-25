@@ -301,7 +301,7 @@ export function handedOverLine(
 ): string {
 	switch (progress) {
 		case "none":
-			return `Handed to ${f.agent}. Not confirmed read yet`;
+			return "Sent, not read yet";
 		case "went_on":
 			return `${f.agent} has gone on since taking this${f.at ? `, ${f.at}` : ""}. It can't confirm reading`;
 		case "command_run":

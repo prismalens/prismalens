@@ -87,6 +87,8 @@ export const ThreadLineSchema = /* @__PURE__ */ lazySchema(() =>
 		unsure: z.array(UnsureMessageSchema).optional(),
 		/** Failed only, and absent when Retry sends "Try that again.". */
 		retrySends: RetrySendsSchema.optional(),
+		/** With `unread`: the message Retry sends again. */
+		resends: HandedMessageSchema.optional(),
 	}),
 );
 export type ThreadLine = z.infer<typeof ThreadLineSchema>;

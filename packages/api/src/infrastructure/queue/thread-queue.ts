@@ -203,6 +203,10 @@ const moveOf = (attempt: QueueAttempt, state: MessageState) =>
 /** The kind of a message that started its run itself: never in the line, and resumed from its job. */
 const STARTED = "started";
 
+/** Why nobody can tell whether a message was read, when its turn never recorded an end. */
+const unendedReason = (last: Pick<QueueAttempt, "endCause">): UnsureReason =>
+	last.endCause === LIMIT_CUT ? "no_sign" : "restarted";
+
 /**
  * Every message a thread still has to get, from whoever sends it (#1334): one stored row each. A
  * state changes only by a move of the contract, compared with the stored state as it is written.
@@ -830,17 +834,23 @@ export class ThreadQueue {
 		});
 	}
 
-	/** Whether {@link unreadOf} names a message; stores nothing. */
-	async hasUnread(threadId: string, jobId: string): Promise<boolean> {
+	/** The message {@link unreadOf} names, or null; stores nothing. */
+	async unreadItem(
+		threadId: string,
+		jobId: string,
+	): Promise<(QueueItem & { handedAt: Date }) | null> {
 		const last = await this.lastTurnOf(this.prisma, threadId, jobId);
-		if (!last) return false;
-		const { state, endedAt } = last.item;
-		if (state === "unsure") return !endedAt;
-		return (
-			!last.turnEndedAt &&
-			!!moveOf(last, state as MessageState) &&
-			!(await this.wasSeen(this.prisma, last.itemId))
-		);
+		if (!last) return null;
+		const { item, handedOverAt: handedAt } = last;
+		if (item.state === "unsure")
+			return item.endedAt ? null : { ...item, handedAt };
+		if (
+			last.turnEndedAt ||
+			!moveOf(last, item.state as MessageState) ||
+			(await this.wasSeen(this.prisma, last.itemId))
+		)
+			return null;
+		return { ...item, handedAt, reason: unendedReason(last) };
 	}
 
 	/** The hand-over of the last turn this job began; null when its prompt was never written. */
@@ -864,7 +874,7 @@ export class ThreadQueue {
 			if (!last) return null;
 			if (!last.turnEndedAt)
 				await this.unsureUnlessSeen(tx, last, {
-					reason: last.endCause === LIMIT_CUT ? "no_sign" : "restarted",
+					reason: unendedReason(last),
 				});
 			const row = await tx.queueItem.count({
 				where: { id: last.itemId, state: "unsure", endedAt: null },

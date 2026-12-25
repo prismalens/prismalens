@@ -28,6 +28,7 @@ const SWAP_GUARD_MS = 600;
 export function RunDock({
 	asks,
 	unsure = [],
+	resends,
 	onItsWay,
 	queued,
 	runId,
@@ -46,6 +47,8 @@ export function RunDock({
 	asks: readonly AskRecord[];
 	/** What the agent may not have read. */
 	unsure?: readonly UnsureRow[];
+	/** The message the failure's own button sends again. */
+	resends?: UnsureRow;
 	queued: readonly WaitingMessage[];
 	runId?: string;
 	agent: string;
@@ -73,8 +76,13 @@ export function RunDock({
 					accessLevel={accessLevel ?? null}
 				/>
 			)}
-			{runId && unsure.length > 0 && (
-				<UnsureList rows={unsure} runId={runId} viewOnly={line.viewOnly} />
+			{runId && (unsure.length > 0 || resends) && (
+				<UnsureList
+					rows={unsure}
+					resends={resends}
+					runId={runId}
+					viewOnly={line.viewOnly}
+				/>
 			)}
 			<WaitingList
 				queued={queued}

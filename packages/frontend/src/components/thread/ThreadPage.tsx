@@ -1946,8 +1946,32 @@ export function ThreadPage({ id }: { id: string }) {
 		!!inv.error &&
 		!inv.endReason &&
 		!inv.cut;
+	const blocked =
+		!startsFresh && run.ended && !run.resumable && state !== "interrupted"
+			? (run.resumeBlockedReason ?? "Can't continue")
+			: null;
+	const unsent =
+		inv.kind === "chat" ? undeliveredFirstMessage(run.events) : undefined;
+	const retrySends = unsent ? "unread" : (run.retrySends ?? "again");
+	const canRetry =
+		failedTurn && !blocked && !inv.error?.startsWith(FIRST_MESSAGE_LOST);
+	// One next step on a failure: its own button lets the messages it held go on too. A Stop's hold keeps Continue.
+	const retryGoesOn =
+		canRetry && run.linePaused?.cause === "failed_run" && !scheduled.stopped;
+	const resends =
+		canRetry && retrySends === "unread"
+			? unsent
+				? {
+						messageId: "first",
+						text: unsent.text,
+						attachments: unsent.attachments ?? [],
+						why: "The agent never got this",
+						handedAt: unsent.ts,
+					}
+				: run.resends
+			: undefined;
 	const held: HeldLine | null =
-		lineHeld && run.linePaused
+		lineHeld && run.linePaused && !retryGoesOn
 			? {
 					paused: run.linePaused,
 					jobs: scheduled.stopped,
@@ -2028,6 +2052,7 @@ export function ThreadPage({ id }: { id: string }) {
 		<RunDock
 			asks={runAsks}
 			unsure={run.unsure}
+			resends={resends}
 			onItsWay={run.handed}
 			queued={run.queued}
 			held={held}
@@ -2050,10 +2075,6 @@ export function ThreadPage({ id }: { id: string }) {
 			handed={handed}
 		/>
 	);
-	const blocked =
-		!startsFresh && run.ended && !run.resumable && state !== "interrupted"
-			? (run.resumeBlockedReason ?? "Can't continue")
-			: null;
 	// The turn's failed end line, even with events (a PR's status) after it; a chat's
 	// error end reads "stale", as a message's own end does (investigation-events).
 	// The disk dock names its cause, so the transcript keeps only when it stopped (#1101 cat 23).
@@ -2195,12 +2216,9 @@ export function ThreadPage({ id }: { id: string }) {
 		runVersion: refusal?.version,
 		cause,
 	};
-	const retryWords =
-		RETRY_WORDS[
-			inv.kind === "chat" && undeliveredFirstMessage(run.events)
-				? "unread"
-				: (run.retrySends ?? "again")
-		];
+	const retryWords = RETRY_WORDS[retrySends];
+	const goesOn =
+		lineHeld && !retryGoesOn ? 0 : run.queued.filter((m) => !m.editId).length;
 	// A scheduled run with no workspace to go back to runs its schedule again.
 	const failedDock =
 		failedTurn &&
@@ -2210,12 +2228,11 @@ export function ThreadPage({ id }: { id: string }) {
 			<FailedDock
 				{...failure}
 				onRetry={
-					blocked || inv.error?.startsWith(FIRST_MESSAGE_LOST)
-						? undefined
-						: retry
+					// Held by a Stop, Continue sends what waits; a second button would do the same.
+					canRetry && !(held && retrySends === "waiting") ? retry : undefined
 				}
-				retryLabel={retryWords.label}
-				retryHint={retryWords.hint}
+				retryLabel={retryWords.label(goesOn)}
+				retryHint={retryWords.hint(goesOn)}
 				pending={retrying}
 				signIn={signInOf(
 					inv.error,

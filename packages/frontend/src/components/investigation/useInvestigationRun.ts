@@ -31,6 +31,7 @@ import { useRead } from "@/lib/api/read";
 import type { MessageFields } from "@/lib/composer-send";
 import {
 	type AttachmentView,
+	givenMessage,
 	handedMessages,
 	latestAgentText,
 	lineMessages,
@@ -437,6 +438,10 @@ export function useInvestigationRun(
 	}, [line, pending.items]);
 	const unsure = useMemo(() => unsureMessages(line), [line]);
 	const handed = useMemo(() => handedMessages(line), [line]);
+	const resends = useMemo(
+		() => line?.resends && givenMessage(line.resends),
+		[line],
+	);
 	const pendingItems = pending.runId === id ? pending.items : [];
 	const winState = win.state;
 	const winDelta = win.delta;
@@ -523,6 +528,8 @@ export function useInvestigationRun(
 		linePaused: line?.paused ?? null,
 		/** What Retry sends on a failed run, when it isn't "Try that again.". */
 		retrySends: line?.retrySends,
+		/** The message that Retry sends again. */
+		resends,
 		/** What the agent may not have read, until a person sends it again or dismisses it. */
 		unsure,
 		handed,

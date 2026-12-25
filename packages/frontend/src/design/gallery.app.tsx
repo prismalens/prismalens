@@ -356,8 +356,8 @@ const MORE_STOPS: { id: string; title: string; dock: ReactNode }[] = [
 			<FailedDock
 				cause="The agent stopped without an answer"
 				onRetry={noop}
-				retryLabel={RETRY_WORDS.unread.label}
-				retryHint={RETRY_WORDS.unread.hint}
+				retryLabel={RETRY_WORDS.unread.label()}
+				retryHint={RETRY_WORDS.unread.hint(0)}
 			/>
 		),
 	},

@@ -1087,11 +1087,11 @@ const UNSURE: ({ id: string; title: string } & Omit<
 
 const HANDED = [
 	unread("h1", "The staging token is rotated, use the new one", {
-		why: "Handed to Claude. Not confirmed read yet",
+		why: "Sent, not read yet",
 	}),
 	unread("h2", "Use the read replica for the report queries", {
 		from: "Fix the login page",
-		why: "Handed to Claude. Not confirmed read yet",
+		why: "Sent, not read yet",
 	}),
 ];
 
@@ -1124,7 +1124,7 @@ export const composerGallery: GallerySection[] = [
 				))}
 				<Stage
 					id="handed-not-confirmed"
-					caption="Sent while Claude works, not confirmed read"
+					caption="Sent while Claude works, not read yet"
 				>
 					<Box>
 						<UnsureList runId={THREAD} rows={HANDED} viewOnly handed />

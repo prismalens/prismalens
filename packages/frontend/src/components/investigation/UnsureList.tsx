@@ -16,7 +16,7 @@ import {
 import { formatDayClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import type { UnsureRow } from "@/lib/investigation-events";
-import { waitedFor } from "@/lib/line-words";
+import { SENDER, waitedFor } from "@/lib/line-words";
 import { cn } from "@/lib/utils";
 import { unsureCtx } from "./message.actions";
 
@@ -29,8 +29,11 @@ export function UnsureList({
 	runId,
 	viewOnly = false,
 	handed = false,
+	resends,
 }: {
 	rows: readonly UnsureRow[];
+	/** The one the failure's own button sends again: its row says what that is and offers no second one. */
+	resends?: UnsureRow;
 	runId: string;
 	/** This device may watch, not send: the rows carry no buttons. */
 	viewOnly?: boolean;
@@ -48,18 +51,21 @@ export function UnsureList({
 			{ onError: (e: unknown) => setError(getErrorMessage(e)) },
 		);
 	};
+	// Its turn never recorded an end, so nothing can dismiss it yet.
+	const alone = resends && !rows.some((m) => m.messageId === resends.messageId);
 	return (
 		<div
 			className="flex min-w-0 flex-col"
 			data-testid={handed ? "handed-list" : "unsure-list"}
 		>
 			<ul className="flex max-h-[30vh] flex-col overflow-x-hidden overflow-y-auto overscroll-contain">
-				{rows.map((m) => (
+				{(alone ? [resends, ...rows] : rows).map((m) => (
 					<Row
 						key={m.messageId}
 						m={m}
 						now={now}
-						viewOnly={viewOnly}
+						viewOnly={viewOnly || (alone && m === resends)}
+						resent={m.messageId === resends?.messageId}
 						handed={handed}
 						ctx={unsureCtx(again.isPending || dismiss.isPending, {
 							sendAgain: () => press(again, m.messageId),
@@ -80,13 +86,16 @@ export function UnsureList({
 function Row({
 	m,
 	now,
-	viewOnly,
+	viewOnly = false,
+	resent,
 	handed,
 	ctx,
 }: {
 	m: UnsureRow;
 	now: number | null;
-	viewOnly: boolean;
+	viewOnly?: boolean;
+	/** The failure's own button sends this one. */
+	resent: boolean;
 	handed: boolean;
 	ctx: ReturnType<typeof unsureCtx>;
 }) {
@@ -114,12 +123,18 @@ function Row({
 							"min-w-0 rounded-[4px] text-left text-text-1 outline-none focus-visible:ring-2 focus-visible:ring-accent",
 							open
 								? "max-h-40 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere]"
-								: "truncate",
+								: "flex gap-1",
 						)}
 						data-testid="unsure-text"
 					>
-						{m.from && <span className="text-text-3">{m.from}: </span>}
-						<span dir="auto">{m.text}</span>
+						{m.from && (
+							<span className={cn("text-text-3", !open && SENDER)}>
+								{m.from}:{" "}
+							</span>
+						)}
+						<span dir="auto" className={cn(!open && "min-w-0 truncate")}>
+							{m.text}
+						</span>
 					</button>
 					{m.attachments.length > 0 && (
 						<Hint label={m.attachments.map((a) => a.name).join(", ")}>
@@ -138,14 +153,14 @@ function Row({
 				>
 					<p dir="auto" className="text-text-3" data-testid="unsure-why">
 						{m.why}
-						{age && <span className="tabular-nums">{`, ${age}`}</span>}
+						{age && <span className="tabular-nums">{` · ${age}`}</span>}
 					</p>
 				</Hint>
 			</div>
 			{!viewOnly && (
 				<span className="ml-auto flex shrink-0 items-center gap-1">
 					{surfaceEntries("message.unsure", "more", ctx).map((e) =>
-						"separator" in e ? null : (
+						"separator" in e || (resent && e.id === "sendAgain") ? null : (
 							<Button
 								key={e.id}
 								size="sm"

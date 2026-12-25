@@ -86,3 +86,6 @@ export function moreWords(hidden: readonly WaitingMessage[]): string {
 		...others,
 	].join(", ")}`;
 }
+
+/** A sender's name in a row: at most a third of it, so the message's own words keep the rest. */
+export const SENDER = "max-w-[33%] shrink-0 truncate";
