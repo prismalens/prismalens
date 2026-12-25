@@ -309,6 +309,8 @@ const COMMANDS: { id: string; title: string; ask: PendingAsk }[] = [
 		id: "ask-command-long",
 		title: "A long command keeps its two ends",
 		ask: ask({
+			// Its "Read all" link carries the id, and the snapshot holds the link.
+			askId: "00000000-0000-4000-8000-0000000000a1",
 			kind: "permission",
 			title: SCRIPT,
 			permission: {

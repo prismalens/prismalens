@@ -4,7 +4,7 @@
   - paragraph: /Runs a \d+-line Python script/
   - code: python3 - <<'PY' import csv, pathlib rows = list(csv.DictReader(open('orders.csv')))
   - link "Read all":
-    - /url: /threads/00000000-0000-4000-8000-000000000001?panel=command&command=d5dd9c68-02ec-40f7-8e0a-e3e40344ec17
+    - /url: /threads/00000000-0000-4000-8000-000000000001?panel=command&command=00000000-0000-4000-8000-0000000000a1
   - code: pathlib.Path('totals.txt').write_text(str(total_0)) PY
   - button "Fold for now"
   - paragraph: Add up every order line and save the total
