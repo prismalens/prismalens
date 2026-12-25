@@ -321,6 +321,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
+	useSendMessageAgain: () => ({ mutate: vi.fn(), isPending: false }),
 	useSendQueuedNow: () => ({
 		mutate: vi.fn(),
 		mutateAsync: vi.fn(),
