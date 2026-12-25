@@ -1044,7 +1044,7 @@ describe("threadBranches", () => {
 			},
 		});
 		const branches = await svc.threadBranches(RUN);
-		expect(branches).toEqual([{ repo: "cli/cli", branch: "feat-prs" }]);
+		expect(branches).toEqual([{ host: "github.com", repo: "cli/cli", branch: "feat-prs" }]);
 	});
 
 	it("returns empty branches when the thread has no workspace", async () => {
@@ -1101,14 +1101,14 @@ describe("threadBranches", () => {
 
 	it.each(["single", "multi"] as const)("answers the branch the %s thread's folder is on now, not the stored main", async (layout) => {
 		const ws = workspace(layout, repoAt(checkout("feat/later")));
-		expect(await branchesOf(ws)).toEqual([{ repo: "cli/cli", branch: "feat/later" }]);
+		expect(await branchesOf(ws)).toEqual([{ host: "github.com", repo: "cli/cli", branch: "feat/later" }]);
 	});
 
 	it("answers each folder's own branch for a multi thread's two folders", async () => {
 		const ws = workspace("multi", repoAt(checkout("feat/one")), repoAt(checkout("feat/two"), { name: "two" }));
 		expect(await branchesOf(ws)).toEqual([
-			{ repo: "cli/cli", branch: "feat/one" },
-			{ repo: "cli/cli", branch: "feat/two" },
+			{ host: "github.com", repo: "cli/cli", branch: "feat/one" },
+			{ host: "github.com", repo: "cli/cli", branch: "feat/two" },
 		]);
 	});
 
@@ -1119,14 +1119,14 @@ describe("threadBranches", () => {
 
 	it("answers lastBranch once the folder is gone", async () => {
 		const ws = workspace("single", repoAt(gone(), { lastBranch: "feat/kept" }));
-		expect(await branchesOf(ws)).toEqual([{ repo: "cli/cli", branch: "feat/kept" }]);
+		expect(await branchesOf(ws)).toEqual([{ host: "github.com", repo: "cli/cli", branch: "feat/kept" }]);
 	});
 
 	it("answers lastBranch for a folder that is no checkout", async () => {
 		const plain = join(root, "plain");
 		mkdirSync(plain, { recursive: true });
 		const ws = workspace("single", repoAt(plain, { lastBranch: "feat/kept" }));
-		expect(await branchesOf(ws)).toEqual([{ repo: "cli/cli", branch: "feat/kept" }]);
+		expect(await branchesOf(ws)).toEqual([{ host: "github.com", repo: "cli/cli", branch: "feat/kept" }]);
 	});
 
 	it("answers no branch for a gone folder whose lastBranch is null, not the stored branch", async () => {
@@ -1136,12 +1136,12 @@ describe("threadBranches", () => {
 
 	it("answers the stored branch for a gone folder with no lastBranch", async () => {
 		const ws = workspace("single", repoAt(gone(), { branch: "feat/start" }));
-		expect(await branchesOf(ws)).toEqual([{ repo: "cli/cli", branch: "feat/start" }]);
+		expect(await branchesOf(ws)).toEqual([{ host: "github.com", repo: "cli/cli", branch: "feat/start" }]);
 	});
 
 	it("answers only the recorded branch for an in_place thread, not the live branch or lastBranch", async () => {
 		const ws = workspace("in_place", repoAt(checkout("feat/later"), { branch: "feat/recorded", lastBranch: "feat/kept" }));
-		expect(await branchesOf(ws)).toEqual([{ repo: "cli/cli", branch: "feat/recorded" }]);
+		expect(await branchesOf(ws)).toEqual([{ host: "github.com", repo: "cli/cli", branch: "feat/recorded" }]);
 	});
 
 	it("answers nothing for a folder on the branch its copy was cut from", async () => {
@@ -2324,20 +2324,23 @@ describe("D3 log storage and rerun ledger", () => {
 
 		// Mock threadBranches to return live branch
 		vi.spyOn(svc, "threadBranches").mockResolvedValue([
-			{ branch: "feature-match", repo: "cli/cli" },
+			{ host: "github.com", branch: "feature-match", repo: "cli/cli" },
 		]);
 
+		const url = "https://github.com/cli/cli/pull/1";
 		const prs: any[] = [
 			// Valid: open, matching branch, headRepo equals repo
-			{ id: "pr-1", state: "open", headRef: "feature-match", headRepo: "cli/cli", repo: "cli/cli" },
+			{ id: "pr-1", state: "open", headRef: "feature-match", headRepo: "cli/cli", repo: "cli/cli", url },
 			// Null headRepo: excluded
-			{ id: "pr-2", state: "open", headRef: "feature-match", headRepo: null, repo: "cli/cli" },
+			{ id: "pr-2", state: "open", headRef: "feature-match", headRepo: null, repo: "cli/cli", url },
 			// Closed PR: excluded
-			{ id: "pr-3", state: "closed", headRef: "feature-match", headRepo: "cli/cli", repo: "cli/cli" },
+			{ id: "pr-3", state: "closed", headRef: "feature-match", headRepo: "cli/cli", repo: "cli/cli", url },
 			// Fork branch (headRepo !== repo): excluded
-			{ id: "pr-4", state: "open", headRef: "feature-match", headRepo: "fork/cli", repo: "cli/cli" },
+			{ id: "pr-4", state: "open", headRef: "feature-match", headRepo: "fork/cli", repo: "cli/cli", url },
 			// Different branch: excluded
-			{ id: "pr-5", state: "open", headRef: "feature-other", headRepo: "cli/cli", repo: "cli/cli" },
+			{ id: "pr-5", state: "open", headRef: "feature-other", headRepo: "cli/cli", repo: "cli/cli", url },
+			// Same path on another host: excluded
+			{ id: "pr-6", state: "open", headRef: "feature-match", headRepo: "cli/cli", repo: "cli/cli", url: "https://gitlab.com/cli/cli/-/merge_requests/1" },
 		];
 
 		const own = await svc.ownPrIds(RUN, prs);

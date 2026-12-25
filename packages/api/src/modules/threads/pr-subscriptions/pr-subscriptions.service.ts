@@ -59,8 +59,10 @@ import { HostReadError } from "../code-hosts/common.js";
 import { parsePrUrl } from "../pr-url.js";
 import {
 	hostDown,
+	inRepoOf,
 	PullRequestsService,
 	pullRequestView,
+	type ThreadBranch,
 } from "../pull-requests.service.js";
 import { isSettled } from "../settled.js";
 import { readThreadContextSettings } from "../thread-context-settings.js";
@@ -120,6 +122,26 @@ type ThreadFacts = {
 	status: string;
 };
 type LiveSub = PrSubscription & { investigation: ThreadFacts };
+
+const LIVE_SUB_INCLUDE = {
+	investigation: {
+		select: {
+			settledAt: true,
+			lastActivityAt: true,
+			updatedAt: true,
+			teardownAt: true,
+			workspace: true,
+			status: true,
+		},
+	},
+} satisfies Prisma.PrSubscriptionInclude;
+
+/** A PR no automatic subscription was made for, and the person never unfollowed. */
+const NEVER_FOLLOWED = {
+	none: {
+		OR: [{ createdBy: "auto" }, { endReason: "cancelled_by_user" }],
+	},
+} satisfies Prisma.PrSubscriptionListRelationFilter;
 
 /** A delivery with its live members and what each subscribes with. */
 const DELIVERY_INCLUDE = {
@@ -293,11 +315,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 	private async candidates(): Promise<Array<{ id: string; url: string }>> {
 		const rows = await this.prisma.pullRequest.findMany({
 			where: {
-				subscriptions: {
-					none: {
-						OR: [{ createdBy: "auto" }, { endReason: "cancelled_by_user" }],
-					},
-				},
+				subscriptions: NEVER_FOLLOWED,
 				state: { notIn: ["merged", "closed"] },
 				investigation: { teardownAt: null },
 			},
@@ -313,7 +331,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			},
 		});
 		const out: Array<{ id: string; url: string }> = [];
-		const branches = new Map<string, Array<{ repo: string }>>();
+		const branches = new Map<string, ThreadBranch[]>();
 		for (const r of rows) {
 			if (isSettled(r.investigation)) continue;
 			if (r.source === "branch") {
@@ -325,7 +343,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 				b = await this.prs.threadBranches(r.investigationId).catch(() => []);
 				branches.set(r.investigationId, b);
 			}
-			if (b.some((x) => x.repo === r.repo)) out.push(r);
+			if (b.some((x) => inRepoOf(x, r))) out.push(r);
 		}
 		return out;
 	}
@@ -333,18 +351,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 	private async liveSubs(url: string): Promise<LiveSub[]> {
 		return this.prisma.prSubscription.findMany({
 			where: { url, state: { in: [...LIVE_SUB_STATES] } },
-			include: {
-				investigation: {
-					select: {
-						settledAt: true,
-						lastActivityAt: true,
-						updatedAt: true,
-						teardownAt: true,
-						workspace: true,
-						status: true,
-					},
-				},
-			},
+			include: LIVE_SUB_INCLUDE,
 			orderBy: { createdAt: "asc" },
 		});
 	}
@@ -428,16 +435,13 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		} catch (e) {
 			return this.readFailed(url, poll?.failures ?? 0, e, now);
 		}
-		// Only once the read is in: one that failed would leave a follow older than the state it starts from.
-		const autos = await this.autoSubscribe(own, now);
-		const subs = autos.length ? await this.liveSubs(url) : before;
 		const { snap, touched } = read2;
 		const ledger = await this.prisma.prOwnWrite.findMany({ where: { url } });
 		const facts = { viewer: shared.viewer, detailOwn: shared.own, ledger };
 		for (const i of snap.items) i.own = isOwnItem(i, facts);
 		const derived = derive(cursor, snap, now);
 		pruneCache(cache, touched);
-		const pushes = await this.ownPushes(subs, derived.events, read.headRef);
+		const pushes = await this.ownPushes(before, derived.events, read.headRef);
 		const ledgerAccounts = new Set(ledger.map((l) => l.account.toLowerCase()));
 		const reviewers = new Set<string>([
 			...(read.detail.reviewers ?? []).map((r) => r.login.toLowerCase()),
@@ -449,7 +453,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			(
 				await this.prisma.prDeliveryMember.findMany({
 					where: {
-						subscriptionId: { in: subs.map((s) => s.id) },
+						subscriptionId: { in: before.map((s) => s.id) },
 						delivery: { state: { in: ["bundled", "delivered"] } },
 					},
 					select: { subscriptionId: true },
@@ -457,6 +461,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			).map((m) => m.subscriptionId),
 		);
 		const tripped: Array<{ sub: LiveSub; key: string }> = [];
+		let autos: LiveSub[] = [];
 		await this.prisma.$transaction(async (tx) => {
 			const filtered = new Map<string, number>();
 			const byThread = new Map<string, LiveSub[]>();
@@ -465,13 +470,17 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 				(
 					await tx.prSubscription.findMany({
 						where: {
-							id: { in: subs.map((s) => s.id) },
+							id: { in: before.map((s) => s.id) },
 							state: { in: [...LIVE_SUB_STATES] },
 						},
 						select: { id: true },
 					})
 				).map((r) => r.id),
 			);
+			// A follow starts with the cursor that has everything before it, or old news would reach it.
+			if (!snap.more) autos = await this.autoSubscribe(tx, own, now);
+			for (const s of autos) live.add(s.id);
+			const subs = [...before, ...autos];
 			for (const s of subs)
 				if (live.has(s.id) && this.takes(s))
 					byThread.set(s.investigationId, [
@@ -747,23 +756,35 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 				(read.headRef !== null &&
 					read.headRepo?.toLowerCase() === row.repo.toLowerCase() &&
 					(await this.prs.threadBranches(row.investigationId)).some(
-						(b) =>
-							b.repo.toLowerCase() === row.repo.toLowerCase() &&
-							b.branch === read.headRef,
+						(b) => b.branch === read.headRef && inRepoOf(b, row),
 					));
 			if (own) out.push(row);
 		}
 		return out;
 	}
 
+	/** Asks again who may start: the person can stop watching while the host is read. */
 	private async autoSubscribe(
+		tx: Prisma.TransactionClient,
 		own: { id: string; url: string; investigationId: string }[],
 		now: Date,
-	): Promise<PrSubscription[]> {
-		const out: PrSubscription[] = [];
-		for (const row of own)
+	): Promise<LiveSub[]> {
+		if (!own.length) return [];
+		const may = new Set(
+			(
+				await tx.pullRequest.findMany({
+					where: {
+						id: { in: own.map((r) => r.id) },
+						subscriptions: NEVER_FOLLOWED,
+					},
+					select: { id: true },
+				})
+			).map((r) => r.id),
+		);
+		const out: LiveSub[] = [];
+		for (const row of own.filter((r) => may.has(r.id)))
 			out.push(
-				await this.prisma.prSubscription.create({
+				await tx.prSubscription.create({
 					data: {
 						investigationId: row.investigationId,
 						prId: row.id,
@@ -772,6 +793,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 						spec: JSON.stringify(defaultSpec("auto")),
 						since: now,
 					},
+					include: LIVE_SUB_INCLUDE,
 				}),
 			);
 		return out;
