@@ -332,12 +332,13 @@ export function WindowedTranscript({
 	onPlaceRef.current = win.onPlace;
 	/** Boxes to scroll back to where the reader left them, once each is drawn. */
 	const boxes = useRef(new Map(Object.entries(win.left?.inside ?? {})));
-	const keepPlace = useCallback(() => {
+	const keepPlace = useCallback((inBox = false) => {
 		const h = v.current;
 		const onPlace = onPlaceRef.current;
 		// Not while it is still opening at the last one.
 		if (!h || !onPlace || returning.current) return;
-		if (atBottom.current) return onPlace(null);
+		// Reading inside a box is a place of its own, also with the thread at its end.
+		if (atBottom.current && !inBox) return onPlace(null);
 		const all = allRef.current;
 		const inside = Object.fromEntries(boxes.current);
 		for (const box of scroller.current?.querySelectorAll(BOX) ?? []) {
@@ -644,7 +645,7 @@ export function WindowedTranscript({
 		const el = scroller.current;
 		if (!el) return;
 		const onInner = (e: Event) => {
-			if (e.target instanceof Element && e.target.matches(BOX)) keepPlace();
+			if (e.target instanceof Element && e.target.matches(BOX)) keepPlace(true);
 		};
 		const how = { capture: true, passive: true };
 		el.addEventListener("scroll", onInner, how);

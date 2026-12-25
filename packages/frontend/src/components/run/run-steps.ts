@@ -301,10 +301,13 @@ export function deriveSteps(
 	});
 }
 
-/** A cut preview's length in a record from before `cut` was written: 4,000 characters and "…". */
+/** An agent's cut preview in a record from before `cut` was written; a workspace's setup keeps more. */
 const OLD_CUT_CHARS = 4001;
 const keptOnlyStart = (r: StreamToolResult) =>
-	r.cut ?? (r.preview.length === OLD_CUT_CHARS && r.preview.endsWith("…"));
+	r.cut ??
+	(r.name !== "workspace_setup" &&
+		r.preview.length === OLD_CUT_CHARS &&
+		r.preview.endsWith("…"));
 
 function workFields(
 	id: string,

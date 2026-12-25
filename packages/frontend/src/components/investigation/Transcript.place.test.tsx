@@ -175,43 +175,53 @@ it("leaves a turn closed when the reader left at its own line", async () => {
 	expect(one("turn-fold").getAttribute("aria-expanded")).toBe("false");
 });
 
-it("keeps how far a long run's own box was scrolled, and puts it back on return", async () => {
-	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
-	vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1900);
-	const items: TranscriptItem[] = Array.from({ length: 12 }, (_, i) => [
-		{ kind: "prose" as const, key: `main-${i * 2 + 1}`, text: `Said ${i}` },
-		{
-			kind: "thought" as const,
-			key: `thought-main-${i * 2 + 2}`,
-			seconds: 3,
-			text: "Hmm.",
-		},
-	]).flat();
-	const places: (ReadingPlace | null)[] = [];
-	await draw("place-box", items, { onPlace: (p) => places.push(p) });
-	await act(async () => one("run-fold").click());
-	await frames();
-	const box = () => {
-		const el = one("fold-area").querySelector("section");
-		if (!el) throw new Error("The box did not render");
-		return el;
-	};
-	await act(async () => {
-		const scroller = one("transcript-scroller");
-		scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -900 }));
-		scroller.scrollTop = 200;
-		scroller.dispatchEvent(new Event("scroll"));
-	});
-	const row = one("fold-area").closest<HTMLElement>("[data-row]")?.dataset.row;
-	await act(async () => {
-		box().scrollTop = 250;
-		box().dispatchEvent(new Event("scroll"));
-	});
-	const left = places.at(-1);
-	expect(left?.inside).toEqual({ [row as string]: 250 });
+it.each([
+	["away from the end", true],
+	["at the end", false],
+])(
+	"keeps how far a long run's own box was scrolled with the thread %s, and puts it back on return",
+	async (at, away) => {
+		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
+		vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(
+			1900,
+		);
+		const items: TranscriptItem[] = Array.from({ length: 12 }, (_, i) => [
+			{ kind: "prose" as const, key: `main-${i * 2 + 1}`, text: `Said ${i}` },
+			{
+				kind: "thought" as const,
+				key: `thought-main-${i * 2 + 2}`,
+				seconds: 3,
+				text: "Hmm.",
+			},
+		]).flat();
+		const places: (ReadingPlace | null)[] = [];
+		await draw(`place-box-${at}`, items, { onPlace: (p) => places.push(p) });
+		await act(async () => one("run-fold").click());
+		await frames();
+		const box = () => {
+			const el = one("fold-area").querySelector("section");
+			if (!el) throw new Error("The box did not render");
+			return el;
+		};
+		await act(async () => {
+			const scroller = one("transcript-scroller");
+			if (away)
+				scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -900 }));
+			scroller.scrollTop = away ? 200 : 1100;
+			scroller.dispatchEvent(new Event("scroll"));
+		});
+		const row =
+			one("fold-area").closest<HTMLElement>("[data-row]")?.dataset.row;
+		await act(async () => {
+			box().scrollTop = 250;
+			box().dispatchEvent(new Event("scroll"));
+		});
+		const left = places.at(-1);
+		expect(left?.inside).toEqual({ [row as string]: 250 });
 
-	unmount();
-	mount();
-	await draw("place-box", items, { left });
-	expect(box().scrollTop).toBe(250);
-});
+		unmount();
+		mount();
+		await draw(`place-box-${at}`, items, { left });
+		expect(box().scrollTop).toBe(250);
+	},
+);
