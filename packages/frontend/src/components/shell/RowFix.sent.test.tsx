@@ -53,7 +53,11 @@ describe("a fix that messages the thread's agent", () => {
 		expect(document.activeElement).toBe(fix());
 		await press();
 		expect(sent).toEqual([
-			expect.objectContaining({ text: "Try that again.", mode: "queue" }),
+			expect.objectContaining({
+				text: "Try that again.",
+				mode: "queue",
+				retry: true,
+			}),
 		]);
 	});
 
@@ -82,6 +86,7 @@ describe("a fix that messages the thread's agent", () => {
 				"Checks fail on #412. Find the cause, fix it on that pull request's branch and push.",
 			]),
 		);
+		expect(sent[0]).not.toHaveProperty("retry");
 	});
 
 	it("reads Retry again when the message was not sent", async () => {

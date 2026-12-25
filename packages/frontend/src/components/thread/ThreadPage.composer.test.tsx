@@ -1333,6 +1333,34 @@ describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
 		await render();
 		expect(q("failed-dock-retry")?.textContent).toBe("Retry");
 	});
+
+	it("sends its Retry marked as a retry, and a typed message without the mark", async () => {
+		finished({
+			status: "failed",
+			endReason: null,
+			error: "Rate limited (429)",
+			cut: null,
+			resumable: true,
+		});
+		await render();
+
+		await act(async () => q("failed-dock-retry")?.click());
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "something else");
+		await act(async () => q("composer-send")?.click());
+
+		expect(
+			sendMessage.mock.calls.map((c) => [
+				c[0],
+				c[1],
+				JSON.stringify(c).includes('"retry":true'),
+			]),
+		).toEqual([
+			["Try that again.", "queue", true],
+			["something else", "queue", false],
+		]);
+	});
 });
 
 describe("the thread page when reading its thread fails", () => {

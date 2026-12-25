@@ -14,5 +14,18 @@
 			{ "say": "Done." }
 		]
 	],
+	"followUpWhen": [
+		{
+			"match": "Break this",
+			"steps": [
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					}
+				}
+			]
+		}
+	],
 	"followUp": [{ "waitForRelease": true }, { "say": "Done again." }]
 }

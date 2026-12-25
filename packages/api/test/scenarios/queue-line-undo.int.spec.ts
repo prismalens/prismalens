@@ -194,6 +194,11 @@ describe("Undo of a withdrawn message", () => {
 	});
 });
 
+/** What the failure box's Retry and the thread list's card send. */
+const pressed = (id: string, text: string) =>
+	pl.fetchAs("POST", `${threadPath(id)}/messages`, { text, mode: "queue", retry: true });
+const press = async (id: string, text: string) => expect((await pressed(id, text)).status).toBe(202);
+
 describe("lifting a pause", () => {
 	it("a person's new message after a failed run waits at the bottom, until Continue", async () => {
 		const t = await lined("queue-refused");
@@ -224,8 +229,7 @@ describe("lifting a pause", () => {
 		const retry = word();
 		release(t.a, t.b, t.c, retry);
 
-		// What the failure box's Retry sends.
-		await say(t.id, `Try that again. ${retry}`);
+		await press(t.id, `Try that again. ${retry}`);
 
 		await gets([t.a, t.b, t.c, retry], [[retry], [t.a], [t.b], [t.c]]);
 		await becomes(t.id, "completed");
@@ -244,7 +248,7 @@ describe("lifting a pause", () => {
 		const retry = word();
 		release(t.a, t.b, t.c, retry);
 
-		await say(t.id, `Try that again. ${retry}`);
+		await press(t.id, `Try that again. ${retry}`);
 
 		await gets([retry], [[retry]]);
 		await becomes(t.id, "completed");
@@ -252,6 +256,39 @@ describe("lifting a pause", () => {
 		expect(sent(t.a, t.b, t.c)).toEqual([]);
 		expect(await waiting(t.id)).toEqual(t.texts);
 		expect((await lineOf(t.id)).paused?.cause).toBe("stop");
+	});
+
+	it("Retry on a running thread is refused with 409, and nothing is stored", async () => {
+		const t = await lined("queue-held");
+		const retry = word();
+		release(retry);
+
+		const res = await pressed(t.id, `Try that again. ${retry}`);
+
+		expect([res.status, ((await res.json()) as { message?: string }).message]).toEqual([409, "It is already running again."]);
+		expect(await waiting(t.id)).toEqual(t.texts);
+		release(t.a, t.b, t.c, t.key);
+		await becomes(t.id, "completed");
+		await quiet();
+		expect(sent(retry)).toEqual([]);
+	});
+
+	it("a Retry that fails again leaves the line held by the failed run, with every waiting message in place", async () => {
+		const t = await lined("queue-refused");
+		release(t.key);
+		await becomes(t.id, "failed");
+		await quiet();
+		const retry = word();
+		release(t.a, t.b, t.c, retry);
+
+		await press(t.id, `Break this ${retry}`);
+
+		await gets([retry], [[retry]]);
+		await becomes(t.id, "failed");
+		await quiet();
+		expect(sent(t.a, t.b, t.c)).toEqual([]);
+		expect(await waiting(t.id)).toEqual(t.texts);
+		expect((await lineOf(t.id)).paused?.cause).toBe("failed_run");
 	});
 
 	it("a person's Resume of a turn cut by a restart sends the waiting messages after that turn", async () => {
