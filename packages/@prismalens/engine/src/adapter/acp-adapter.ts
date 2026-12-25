@@ -6,6 +6,7 @@ import type {
 	Artifact,
 	AskAnswer,
 	AskClosedOutcome,
+	AskFacts,
 	AskWhy,
 	AttachmentRef,
 	CanonicalEvent,
@@ -679,6 +680,8 @@ export class AcpAdapter {
 		sessionId?: string,
 		options: readonly PermissionOption[] = [],
 		why?: AskWhy,
+		/** Where it runs, what the agent says of it and what Always would cover. */
+		facts: AskFacts = {},
 	): CanonicalEvent {
 		const meta = toolCall?.toolCallId
 			? this.toolMeta.get(toolCall.toolCallId)
@@ -718,6 +721,7 @@ export class AcpAdapter {
 			...(identity ? { identity } : {}),
 			...(offered.length ? { options: offered } : {}),
 			...(why ? { why } : {}),
+			...facts,
 			...(sessionId ? { source: this.askSource(sessionId) } : {}),
 		};
 	}

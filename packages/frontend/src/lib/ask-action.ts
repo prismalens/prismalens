@@ -46,6 +46,8 @@ export function actionButton(a: AskAction): string {
 			return "Mark ready";
 		case "open_pr":
 			return `Open ${prHostTerms(a.host).short}`;
+		case "commit":
+			return "Commit";
 		case "push":
 			return "Push";
 		case "undo_turn":
@@ -60,6 +62,7 @@ export function actionHeading(a: AskAction): string {
 	if (a.kind === "open_pr") return a.title;
 	if (isRequest(a) && a.title) return a.title;
 	if (a.kind === "undo_turn" && a.turn) return `Turn ${a.turn}`;
+	if (a.kind === "commit" && a.message) return a.message;
 	if (a.kind === "push")
 		return a.commits ? `Push ${counted(a.commits, "commit")}` : "Push commits";
 	return askActionTitle(a);

@@ -43,6 +43,7 @@ import {
 	type AgentCommand,
 	AgentCommandsSchema,
 	ASK_TIMEOUT_MS,
+	type AskFacts,
 	ATTACHMENT_IMAGE_MAX_BYTES,
 	ATTACHMENT_TEXT_MAX_BYTES,
 	type AttachmentRef,
@@ -91,6 +92,12 @@ import {
 	ULTRA,
 } from "../runner/acp-client.js";
 import { OpenStopped, ReopenRefused } from "../runner/reopen-refusal.js";
+import {
+	allowanceOf,
+	commandLineOf,
+	folderOfCall,
+	saidOfCall,
+} from "./allowance.js";
 import type { ThreadFolder } from "./auto-review.js";
 import type { ElicitationAsk } from "./elicitation.js";
 import { ATTACHED_IMAGE_GUARD, renderAttachment } from "./fence.js";
@@ -110,6 +117,7 @@ import {
 	withSender,
 } from "./origin.js";
 import {
+	type Allowed,
 	type AutoReviewer,
 	abortOutcome,
 	askWindow,
@@ -265,6 +273,13 @@ export interface RunInvestigationOptions {
 	toolFree?: boolean;
 	/** A schedule's asks a person allowed always; allowed again without a card (#1020). */
 	alwaysAllow?: readonly RememberedAsk[];
+	/** What a person allowed always in this project or thread, read at each ask. */
+	allowances?: () => ReturnType<Allowed["now"]>;
+	/** What this computer knows of the ask for certain: its branch, and what a git or pull request command acts on. */
+	askFacts?: (ask: {
+		command: string | null;
+		cwd: string;
+	}) => Promise<Pick<AskFacts, "branch" | "action">>;
 	/** Whether the agent's own sandbox holds the run's mode here; the report's `enforced` rests on it (#673 w51). */
 	sandboxCheck?: typeof checkSandbox;
 	/** Operator messages to the live session (#743). */
@@ -1254,6 +1269,10 @@ async function* sessionRun(
 	// The level asks are answered at: a run lowered to a narrower level answers at that one.
 	let answerLevel: AccessLevel = keepMode ? "supervised" : level;
 	let ranAt = level;
+	const standing: Allowed | undefined = opts.allowances && {
+		cwd: opts.cwd,
+		now: opts.allowances,
+	};
 	const policies = new Map<AccessLevel, PermissionPolicy>();
 	const answerAt = (at: AccessLevel): PermissionPolicy => {
 		const known = policies.get(at);
@@ -1269,6 +1288,7 @@ async function* sessionRun(
 				...(opts.waitForAsks ? { waitForAsks: true } : {}),
 				...(opts.gateway ? { gateway: opts.gateway } : {}),
 				...(opts.alwaysAllow?.length ? { remembered: opts.alwaysAllow } : {}),
+				...(standing ? { allowed: standing } : {}),
 			},
 		);
 		policies.set(at, made);
@@ -1483,7 +1503,7 @@ async function* sessionRun(
 			unattended: !!opts.unattended,
 			...(opts.waitForAsks ? { waitForAsks: true } : {}),
 		};
-		return neededAsk(state, call, opts.alwaysAllow) ? call : null;
+		return neededAsk(state, call, opts.alwaysAllow, standing) ? call : null;
 	};
 	// The launcher's wall clock starts at spawn, in open().
 	let spawnedAt = Date.now();
@@ -1751,6 +1771,7 @@ async function* sessionRun(
 							: opts.askTimeoutMs,
 					clamped: false,
 				};
+				const facts = await factsOfAsk(item.request.toolCall, opts);
 				yield adapter.permissionAsk(
 					item.askId,
 					item.request.toolCall,
@@ -1761,6 +1782,7 @@ async function* sessionRun(
 					item.request.sessionId,
 					item.request.options,
 					item.why,
+					facts,
 				);
 			} else if (item.kind === "permission") {
 				wire(
@@ -3171,6 +3193,32 @@ const REFUSALS: ReadonlySet<string> = new Set([
 	"unattended",
 	"timed_out",
 ]);
+
+/** An ask is shown without what git and the known pull requests have not said by then. */
+const ASK_FACTS_MS = 1_500;
+
+async function factsOfAsk(
+	call: PermissionRequest["toolCall"],
+	opts: Pick<RunInvestigationOptions, "cwd" | "askFacts" | "allowances">,
+): Promise<AskFacts> {
+	const cwd = folderOfCall(call, opts.cwd);
+	const says = saidOfCall(call);
+	const allow = opts.allowances && allowanceOf(call, opts.cwd);
+	let timer: ReturnType<typeof clock.setTimeout> | undefined;
+	const known = await Promise.race([
+		opts.askFacts?.({ command: commandLineOf(call), cwd }).catch(() => ({})),
+		new Promise<undefined>((done) => {
+			timer = clock.setTimeout(() => done(undefined), ASK_FACTS_MS);
+		}),
+	]);
+	clock.clearTimeout(timer);
+	return {
+		cwd,
+		...known,
+		...(says ? { says } : {}),
+		...(allow ? { allow } : {}),
+	};
+}
 
 /** A refusal and the person's words as one message; the transcript shows the words. */
 const declinedLine = (

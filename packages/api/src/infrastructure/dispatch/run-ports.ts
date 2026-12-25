@@ -251,6 +251,15 @@ export interface RunPorts {
 	): Promise<void>;
 	/** How long a question from the agent waits (Settings → Agent); the default when absent (#1024). */
 	questionTimeoutMs?(): Promise<number | undefined>;
+	/** What stands always allowed in the thread's project, read anew at each call. */
+	allowances?(
+		runId: string,
+	): Promise<NonNullable<RunInvestigationOptions["allowances"]>>;
+	/** The branch an agent's ask runs on, and what its git or pull request command acts on. */
+	askFacts?(
+		runId: string,
+		...ask: Parameters<NonNullable<RunInvestigationOptions["askFacts"]>>
+	): ReturnType<NonNullable<RunInvestigationOptions["askFacts"]>>;
 	/** The secrets the user gave this thread through `pl_secret_request`, by variable name, decrypted (#1024 spec B). */
 	requestedSecrets?(runId: string): Promise<RequestedSecrets>;
 	/** The PrismaLens set as one run on `harness` in `cwd` receives it (#1180 §3.3). */

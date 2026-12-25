@@ -43,6 +43,7 @@ import type {
 	FindState,
 	ThreadFind,
 } from "@/components/thread/find/use-thread-find";
+import { CommandPane } from "@/components/thread/panel/CommandPane";
 import { ContextMeter } from "@/components/thread/session/ContextMeter";
 import type { EditPlace } from "@/components/thread/use-message-edit";
 import type { WaitingMessage } from "@/lib/investigation-events";
@@ -271,6 +272,109 @@ const APPROVAL = ask({
 		identity: "h1",
 	},
 });
+const SCRIPT = [
+	"python3 - <<'PY'",
+	"import csv, pathlib",
+	"rows = list(csv.DictReader(open('orders.csv')))",
+	...Array.from(
+		{ length: 24 },
+		(_, i) => `total_${i} = sum(float(r['line_${i}']) for r in rows)`,
+	),
+	"pathlib.Path('totals.txt').write_text(str(total_0))",
+	"PY",
+].join("\n");
+const ONCE: NonNullable<PendingAsk["permission"]>["options"] = [
+	{ optionId: "a", name: "Allow", kind: "allow_once" },
+	{ optionId: "d", name: "Deny", kind: "reject_once" },
+];
+const PLACE = { cwd: "/home/ada/shop", branch: "fix/cart-totals" };
+const COMMANDS: { id: string; title: string; ask: PendingAsk }[] = [
+	{
+		id: "ask-command-short",
+		title: "A command, where it runs and what Always covers",
+		ask: ask({
+			kind: "permission",
+			title: "pnpm test cart",
+			permission: {
+				toolKind: "execute",
+				command: "pnpm test cart",
+				options: ONCE,
+				...PLACE,
+				says: "Run the cart tests",
+				allow: { kind: "command", rule: "pnpm test", label: "pnpm test" },
+			},
+		}),
+	},
+	{
+		id: "ask-command-long",
+		title: "A long command keeps its two ends",
+		ask: ask({
+			kind: "permission",
+			title: SCRIPT,
+			permission: {
+				toolKind: "execute",
+				command: SCRIPT,
+				options: ONCE,
+				...PLACE,
+				says: "Add up every order line and save the total",
+				allow: { kind: "exact", rule: "h", label: SCRIPT.slice(0, 199) },
+			},
+		}),
+	},
+	{
+		id: "ask-command-push",
+		title: "The agent's own push to another branch",
+		ask: ask({
+			kind: "permission",
+			title: "git push origin HEAD:main",
+			permission: {
+				toolKind: "execute",
+				command: "git push origin HEAD:main",
+				options: ONCE,
+				...PLACE,
+				allow: {
+					kind: "exact",
+					rule: "h",
+					label: "git push origin HEAD:main",
+				},
+				action: {
+					kind: "push",
+					host: "github",
+					repository: "ada/shop",
+					repositoryUrl: "https://github.com/ada/shop",
+					head: "fix/cart-totals",
+					base: "main",
+					commits: 2,
+				},
+			},
+		}),
+	},
+	{
+		id: "ask-command-commit",
+		title: "The agent's own commit",
+		ask: ask({
+			kind: "permission",
+			title: 'git commit -m "Round totals per line"',
+			permission: {
+				toolKind: "execute",
+				command: 'git commit -m "Round totals per line"',
+				options: ONCE,
+				...PLACE,
+				action: {
+					kind: "commit",
+					head: "fix/cart-totals",
+					message: "Round totals per line",
+					changes: {
+						total: 1,
+						additions: 12,
+						deletions: 3,
+						files: [{ path: "src/cart.ts", additions: 12, deletions: 3 }],
+					},
+				},
+			},
+		}),
+	},
+];
 /** Raw MCP tool ids the agent names its asks by: the dock reads them as words (#1105). */
 const MCP_OTHER = ask({
 	kind: "permission",
@@ -1243,6 +1347,43 @@ export const composerGallery: GallerySection[] = [
 						agent="Codex"
 					/>
 				</Box>
+			</div>
+		),
+	},
+	{
+		id: "ask-commands",
+		title: "An agent's commands",
+		render: () => (
+			<div className="grid max-w-[760px] gap-3">
+				{COMMANDS.map((c) => (
+					<Stage key={c.id} id={c.id} caption={c.title}>
+						<Box>
+							<AskDock
+								asks={[c.ask]}
+								threadId={THREAD}
+								agent="Codex"
+								harness="codex"
+								inProject
+								accessLevel="supervised"
+							/>
+						</Box>
+					</Stage>
+				))}
+			</div>
+		),
+	},
+	{
+		id: "ask-command-whole",
+		title: "A long command, whole, in the right panel",
+		render: () => (
+			<div className="flex h-[420px] max-w-[560px] flex-col rounded-pool bg-surface-1">
+				<CommandPane
+					threadId={THREAD}
+					askId={COMMANDS[1]?.ask.askId ?? ""}
+					asks={COMMANDS.map((c) => c.ask)}
+					events={[]}
+					agent="codex"
+				/>
 			</div>
 		),
 	},

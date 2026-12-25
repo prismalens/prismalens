@@ -244,9 +244,23 @@ async function askOptions(
 	ports: RunPorts,
 	runId: string,
 	harness: HarnessId,
-): Promise<Pick<RunInvestigationOptions, "onCommands" | "questionTimeoutMs">> {
+	data: Pick<InvestigationJobData, "unattended" | "waitForAsks">,
+): Promise<
+	Pick<
+		RunInvestigationOptions,
+		"onCommands" | "questionTimeoutMs" | "allowances" | "askFacts"
+	>
+> {
 	const questionTimeoutMs = await ports.questionTimeoutMs?.();
+	const { askFacts } = ports;
+	// A run nobody watches, or whose every action waits for a person, takes no standing yes.
+	const allowances =
+		data.unattended || data.waitForAsks
+			? undefined
+			: await ports.allowances?.(runId);
 	return {
+		...(allowances ? { allowances } : {}),
+		...(askFacts ? { askFacts: (ask) => askFacts(runId, ask) } : {}),
 		...(questionTimeoutMs ? { questionTimeoutMs } : {}),
 		...(ports.recordAgentCommands
 			? {
@@ -560,7 +574,7 @@ async function runJobInternal(
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
-				...(await askOptions(ports, runId, harness)),
+				...(await askOptions(ports, runId, harness, data)),
 				...turnLimitsOf(data, runtime),
 				attachmentsDir: runAttachmentsDir(runId),
 				transcriptFile: runTranscriptFile(runId),
@@ -1262,7 +1276,7 @@ async function runFollowUp(
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
-				...(await askOptions(ports, id, harness)),
+				...(await askOptions(ports, id, harness, data)),
 				...turnLimitsOf(data, runtime),
 				attachmentsDir: runAttachmentsDir(id),
 				transcriptFile: runTranscriptFile(id),

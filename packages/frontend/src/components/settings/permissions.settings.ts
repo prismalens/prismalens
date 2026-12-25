@@ -20,7 +20,7 @@ export const permissionsDefaultPermissionPerAgent = define.setting({
 	anchor: "permissions-agents",
 	label: "Default permission per agent",
 	sentence:
-		"New threads start at this level. Change a thread’s level in its message box. Always allow lets the agent decide which future requests your approval covers. The approval can also cover requests in later sessions.",
+		"New threads start at this level. Change a thread’s level in its message box.",
 	also: "permission access full access",
 	description:
 		"The permission level new threads on each agent start at. Full access lets the agent run any command and edit any file without asking. Kept per agent.",
@@ -28,6 +28,16 @@ export const permissionsDefaultPermissionPerAgent = define.setting({
 	scope: "agent",
 	store: { kind: "settings", key: "HARNESS", path: "accessLevels" },
 	sensitivity: "read",
+});
+
+export const permissionsAlwaysAllowed = define.setting({
+	id: "permissions.alwaysAllowed",
+	page: "permissions",
+	anchor: "permissions-always",
+	label: "Always allowed",
+	sentence: "What you answered with Always allow, newest first.",
+	also: "permission approve remember rule allowlist command take back revoke",
+	nav: true,
 });
 
 export const permissionsKeepTheGithubToken = define.setting({

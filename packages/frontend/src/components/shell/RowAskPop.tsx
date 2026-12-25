@@ -12,6 +12,7 @@ import {
 import { createPortal } from "react-dom";
 import { fact } from "@/components/kit/fact";
 import { StatusMark } from "@/components/shell/ThreadStatus";
+import { Button } from "@/components/ui/button";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
 import type { ListNode } from "@/lib/thread-list";
 import type { RowAskEntry, RowAskState } from "./RowAsk";
@@ -107,17 +108,43 @@ export function RowAskPop({
 	const text = t.latestText?.trim();
 	const body = (
 		<>
-			<p className="flex items-start gap-1.5 pb-1.5 text-meta text-text-2">
+			<div className="flex items-center gap-1.5 pb-1.5 text-meta text-text-2">
 				<StatusMark
 					status={entry.ask.kind === "question" ? "question" : "approval"}
 				/>
-				<span className="line-clamp-3 min-w-0 wrap-anywhere" {...fact("title")}>
+				<span
+					className="line-clamp-2 min-w-0 flex-1 wrap-break-word"
+					{...fact("title")}
+				>
 					{rowTitle(node)}
 					{t.projectName && (
 						<span className="text-text-3"> · {t.projectName}</span>
 					)}
 				</span>
-			</p>
+				{/* A tap on the row opened this card, so the way to the thread is here. */}
+				<Button
+					variant="text"
+					size="sm"
+					className="hidden shrink-0 touch:inline-flex max-md:inline-flex"
+					onClick={() => {
+						onClose();
+						onOpen();
+					}}
+					data-testid="row-ask-open"
+				>
+					Open thread
+				</Button>
+				{phone && (
+					<button
+						type="button"
+						aria-label="Close"
+						onClick={onClose}
+						className="-my-2 -mr-2 flex size-11 shrink-0 items-center justify-center text-text-3"
+					>
+						<X aria-hidden className="size-4" />
+					</button>
+				)}
+			</div>
 			<RowAsk
 				// What was typed belongs to one ask, never to the next.
 				key={entry.ask.askId}
@@ -127,6 +154,8 @@ export function RowAskPop({
 				now={now}
 				count={count}
 				openHref={onOpen}
+				inProject={!!t.projectName}
+				agent={t.harness}
 				said={t.harness && text ? { agent: t.harness, text } : null}
 			/>
 		</>
@@ -137,16 +166,8 @@ export function RowAskPop({
 				role="dialog"
 				aria-label="Waiting ask"
 				data-testid="row-ask-card"
-				className="floating pointer-events-auto fixed inset-x-2 bottom-2 z-50 max-h-[70dvh] overflow-y-auto rounded-pool p-3 [--glass:var(--surface-2)]"
+				className="floating pointer-events-auto fixed inset-x-2 bottom-2 z-50 max-h-[70dvh] overflow-x-hidden overflow-y-auto rounded-pool p-3 [--glass:var(--surface-2)]"
 			>
-				<button
-					type="button"
-					aria-label="Close"
-					onClick={onClose}
-					className="float-right -mt-3 -mr-3 flex size-11 items-center justify-center text-text-3"
-				>
-					<X aria-hidden className="size-4" />
-				</button>
 				<Armed ask={ask} sheet>
 					{body}
 				</Armed>

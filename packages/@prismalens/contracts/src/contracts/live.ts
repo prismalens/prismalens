@@ -33,6 +33,8 @@ export const LIVE_TOPICS = [
 	"apps",
 	/** A preview was turned on or off. */
 	"previews",
+	/** Something was always allowed, or taken back. */
+	"allowances",
 ] as const;
 export const LiveTopicSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(LIVE_TOPICS),

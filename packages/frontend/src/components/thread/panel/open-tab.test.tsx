@@ -38,6 +38,7 @@ describe("PANEL_TABS", () => {
 			),
 		).toEqual({
 			changes: "changes",
+			command: "command keyed",
 			files: "files",
 			file: "files keyed",
 			browser: "browser",

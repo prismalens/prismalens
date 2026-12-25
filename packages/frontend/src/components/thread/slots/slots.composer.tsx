@@ -199,6 +199,8 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 								asks={asks}
 								threadId={threadId}
 								agent={agent}
+								harness={inv?.harness ?? null}
+								inProject={!!inv?.repositoryId}
 								focusAskId={typeof focusAsk === "string" ? focusAsk : null}
 								onShown={setShownAsk}
 								hostOnlyRun={!!inv && startedByPrismaLens(inv)}

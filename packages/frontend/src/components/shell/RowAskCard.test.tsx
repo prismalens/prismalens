@@ -13,6 +13,29 @@ import { RowAsk } from "./RowAskCard";
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+vi.mock("@tanstack/react-router", async (actual) => ({
+	...(await actual<object>()),
+	Link: ({
+		to,
+		params,
+		search,
+		children,
+		...rest
+	}: {
+		to: string;
+		params: { id: string };
+		search: object;
+		children: ReactNode;
+	}) => (
+		<a
+			{...rest}
+			href={`${to.replace("$id", params.id)}?${new URLSearchParams(Object.entries(search))}`}
+		>
+			{children}
+		</a>
+	),
+}));
+
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children?: ReactNode }) => children,
 }));
@@ -86,7 +109,7 @@ describe("RowAsk, the ask card", () => {
 	const text = (id: string) =>
 		host.querySelector(`[data-testid="${id}"]`)?.textContent;
 
-	it("folds a long command, so Approve and Decline stay in view", async () => {
+	it("keeps a long command's two ends, and opens it whole in its thread", async () => {
 		const long = Array.from({ length: 30 }, (_, i) => `echo step ${i}`).join(
 			"\n",
 		);
@@ -97,15 +120,12 @@ describe("RowAsk, the ask card", () => {
 				onHost: true,
 			} as unknown as RowAskState,
 		});
-		const fold = host.querySelector('[data-testid="ask-fold"]');
-		expect(fold?.getAttribute("data-open")).toBe("false");
-		expect(fold?.querySelector("code")?.textContent).toBe(long);
-		const outside = [...host.querySelectorAll("button")].filter(
-			(b) => !fold?.contains(b),
+		expect(text("row-ask-subject")).toBe(
+			"echo step 0\necho step 1\necho step 2Read allecho step 28\necho step 29",
 		);
-		expect(outside.map((b) => b.textContent)).toEqual(
-			expect.arrayContaining(["ApproveY", "DeclineN"]),
-		);
+		expect(
+			host.querySelector('[data-testid="ask-read-all"]')?.getAttribute("href"),
+		).toBe(`/threads/${ask.threadId}?panel=command&command=${ask.askId}`);
 	});
 
 	it.each([
@@ -179,6 +199,7 @@ describe("RowAsk, the ask card", () => {
 			state: {
 				ask: {
 					...ask,
+					source: { kind: "tool", tool: "pl_undo", requestId: "r-1" },
 					detail: "Undo turn 3",
 					permission: {
 						toolKind: "act",
@@ -273,11 +294,17 @@ describe("Always allow in the sidebar card", () => {
 	const standing = { optionId: "s", name: "Always", kind: "allow_always" };
 
 	it.each([
-		["no allow_always", false, once],
-		["an allow_always", true, [...once, standing]],
+		["no allow_always", false, once, undefined],
+		["an allow_always", true, [...once, standing], undefined],
+		[
+			"no allow_always but a rule PrismaLens holds",
+			true,
+			once,
+			{ kind: "command", rule: "npm test", label: "npm test" },
+		],
 	])(
 		"with %s among the options, shows the button: %s",
-		async (_case, shown, options) => {
+		async (_case, shown, options, allow) => {
 			await act(async () =>
 				root.render(
 					createElement(RowAsk, {
@@ -288,6 +315,7 @@ describe("Always allow in the sidebar card", () => {
 									toolKind: "execute",
 									command: "npm test",
 									options,
+									allow,
 								},
 							},
 							busy: false,

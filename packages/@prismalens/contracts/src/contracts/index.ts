@@ -3,6 +3,11 @@
 
 export type { RouteAccess, RouteMeta } from "./access.js";
 export * from "./agents.js";
+export {
+	type Allowance,
+	AllowanceSchema,
+	allowancesContract,
+} from "./allowances.js";
 // Import individual contracts
 export { attentionContract } from "./attention.js";
 export { browserContract } from "./browser.js";
@@ -69,6 +74,7 @@ export * from "./tool-clients.js";
 export { usageContract } from "./usage.js";
 
 import { agentsContract } from "./agents.js";
+import { allowancesContract } from "./allowances.js";
 // Re-import for combined contract
 import { attentionContract } from "./attention.js";
 import { browserContract } from "./browser.js";
@@ -109,6 +115,7 @@ export type Contract = {
 	references: typeof referencesContract;
 	investigations: typeof investigationsContract;
 	live: typeof liveContract;
+	allowances: typeof allowancesContract;
 	previews: typeof previewsContract;
 	projectImport: typeof projectImportContract;
 	projectSettings: typeof projectSettingsContract;
@@ -140,6 +147,7 @@ export const contract: Contract = {
 	references: referencesContract,
 	investigations: investigationsContract,
 	live: liveContract,
+	allowances: allowancesContract,
 	previews: previewsContract,
 	projectImport: projectImportContract,
 	projectSettings: projectSettingsContract,

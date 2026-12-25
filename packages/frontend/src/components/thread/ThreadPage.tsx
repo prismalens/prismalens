@@ -187,6 +187,7 @@ import { useGitAction } from "./git/use-git-action";
 import { useOpenBox } from "./open-box";
 import { notOpenedLine, openingLine } from "./opening";
 import { ParentLink } from "./ParentLink";
+import { CommandPane } from "./panel/CommandPane";
 import { type TabRef, useTabHost } from "./panel/open-tab";
 import { PagePane, pageAt } from "./panel/PagePane";
 import { PanelStack } from "./panel/PanelStack";
@@ -1414,6 +1415,17 @@ export function ThreadPage({ id }: { id: string }) {
 						events={run.events}
 						gen={win && win.store.gen >= 0 ? win.store.gen : undefined}
 						onClose={() => panel.dock.close([tab.id])}
+					/>
+				) : null;
+			case "command":
+				return tab.key ? (
+					<CommandPane
+						key={tab.key}
+						threadId={id}
+						askId={tab.key}
+						asks={openAsks}
+						events={run.events}
+						agent={inv.harness}
 					/>
 				) : null;
 			case "pull-requests":

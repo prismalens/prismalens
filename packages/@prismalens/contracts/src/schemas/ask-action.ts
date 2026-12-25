@@ -93,6 +93,13 @@ export const AskActionSchema = /* @__PURE__ */ lazySchema(() =>
 			title: z.string().max(1000),
 			base: branch(),
 		}),
+		z.object({
+			kind: z.literal("commit"),
+			head: branch().optional(),
+			/** The commit's first line. */
+			message: z.string().max(1000).optional(),
+			changes: AskActionChangesSchema.optional(),
+		}),
 		z.object({ kind: z.literal("push"), ...work(), base: branch().optional() }),
 		z.object({
 			kind: z.literal("undo_turn"),
@@ -119,6 +126,8 @@ export function askActionTitle(a: AskAction): string {
 			return `Mark ${prLabel(a.host, a.number)} ready for review`;
 		case "open_pr":
 			return `Open ${prHostTerms(a.host).short}: ${a.title}`;
+		case "commit":
+			return a.head ? `Commit on ${a.head}` : "Commit";
 		case "push":
 			return a.head ? `Push ${a.head}` : "Push commits";
 		case "undo_turn":
@@ -139,6 +148,8 @@ export function askActionDoing(a: AskAction): string {
 			return `marking ${prLabel(a.host, a.number)} ready for review`;
 		case "open_pr":
 			return `opening ${prHostTerms(a.host).short}: ${a.title}`;
+		case "commit":
+			return a.head ? `committing on ${a.head}` : "committing";
 		case "push":
 			return a.head ? `pushing ${a.head}` : "pushing commits";
 		case "undo_turn":

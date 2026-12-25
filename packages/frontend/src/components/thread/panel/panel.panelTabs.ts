@@ -10,6 +10,7 @@ import {
 	GitPullRequest,
 	Globe,
 	Layers,
+	SquareChevronRight,
 	SquareTerminal,
 } from "lucide-react";
 import { define } from "@/registry/define";
@@ -120,6 +121,18 @@ export const pageTab = define.panelTab({
 	temporary: true,
 	states: { default: "artifact-failures", phone: "artifact-failures" },
 	stored: [{ column: "panel", value: "page" }],
+});
+
+export const commandTab = define.panelTab({
+	id: "command",
+	label: "Command",
+	icon: SquareChevronRight,
+	pane: "command",
+	// The ask that wants to run it
+	placeOf: (command) => ({ command }),
+	temporary: true,
+	states: { default: "ask-command-whole", phone: "ask-command-whole" },
+	stored: [{ column: "panel", value: "command" }],
 });
 
 /** The thread's project and its scripts. The palette opens it; `+` does not list it. */

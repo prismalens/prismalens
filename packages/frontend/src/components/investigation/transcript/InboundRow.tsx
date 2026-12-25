@@ -5,7 +5,7 @@ import { shortTime } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useContext, useState } from "react";
 import { BlockThread } from "@/components/kit/blocks";
-import { Clamp, estimateLines } from "@/components/kit/Clamp";
+import { Clamp } from "@/components/kit/Clamp";
 import { Mark } from "@/components/kit/Mark";
 import { markLook } from "@/components/kit/marks";
 import { surfaceEntries } from "@/components/kit/registry";
@@ -15,6 +15,7 @@ import { SendTurn } from "@/components/thread/send-turn";
 import { Button } from "@/components/ui/button";
 import { orpc } from "@/lib/api/orpc-client";
 import { compose } from "@/lib/compose";
+import { estimateLines } from "@/lib/estimate-lines";
 import { THREAD_LINES } from "@/lib/fold";
 import { getErrorMessage } from "@/lib/get-error-message";
 import {

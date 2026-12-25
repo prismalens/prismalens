@@ -7,6 +7,7 @@ export * from "./launch/policy.js";
 export * from "./launch/process.js";
 export * from "./launch/types.js";
 export * from "./run/agent-config.js";
+export * from "./run/allowance.js";
 export * from "./run/auto-review.js";
 export * from "./run/codex-loadout.js";
 export * from "./run/conductor.js";

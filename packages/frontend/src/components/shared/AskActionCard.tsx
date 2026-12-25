@@ -65,6 +65,7 @@ const ICON: Record<AskAction["kind"], [LucideIcon, string]> = {
 	auto_merge_off: [GitMerge, "text-text-3"],
 	mark_ready: [GitPullRequest, "text-ok"],
 	open_pr: [GitPullRequest, "text-ok"],
+	commit: [GitCommitHorizontal, "text-ok"],
 	push: [ArrowUpFromLine, "text-ok"],
 	undo_turn: [Undo2, "text-warn"],
 };
@@ -544,7 +545,11 @@ function FlowHead({ className }: { className: string }) {
 }
 
 /** Head, how many commits arrive and as how many, then the branch they land on. */
-function Flow({ a }: { a: Exclude<AskAction, { kind: "undo_turn" }> }) {
+function Flow({
+	a,
+}: {
+	a: Exclude<AskAction, { kind: "undo_turn" | "commit" }>;
+}) {
 	const squash =
 		a.kind === "merge" || a.kind === "auto_merge_on"
 			? a.method === "squash"
@@ -560,8 +565,8 @@ function Flow({ a }: { a: Exclude<AskAction, { kind: "undo_turn" }> }) {
 	);
 	const commits =
 		a.commits && a.kind !== "open_pr" && a.kind !== "push" ? a.commits : null;
-	// A push lands on its own branch, so its card names no other.
-	const base = a.kind === "push" ? undefined : a.base;
+	// A push names its target only when that is another branch than its own.
+	const { base } = a;
 	return (
 		<span className="inline-flex min-w-0 flex-wrap items-center">
 			{a.head && (
@@ -707,6 +712,8 @@ export function AskActionCard({
 	onApprove,
 	onDecline,
 	declineLabel = "Decline",
+	call,
+	foot,
 	testIds,
 }: {
 	action: AskAction;
@@ -728,6 +735,10 @@ export function AskActionCard({
 	onDecline: () => void;
 	/** Decline's name when more goes with it. */
 	declineLabel?: string;
+	/** An agent's own command, word for word, under what it does. */
+	call?: ReactNode;
+	/** Under the buttons. */
+	foot?: ReactNode;
 	testIds: { approve: string; decline: string };
 }) {
 	const [Icon, tone] = ICON[a.kind];
@@ -789,16 +800,30 @@ export function AskActionCard({
 				{isRequest(a) && <RequestRef a={a} />}
 				{corner && <span className="ml-auto shrink-0">{corner}</span>}
 			</header>
+			{call}
 			<div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 touch:gap-y-0">
 				{a.kind === "undo_turn" ? (
 					<UndoFiles a={a} threadId={threadId} />
+				) : a.kind === "commit" ? (
+					<>
+						{a.head && (
+							<BranchRef
+								name={a.head}
+								label={`On ${a.head}`}
+								rows={[]}
+								actions={<CopyFact text={a.head}>Copy name</CopyFact>}
+								testId="ask-action-head"
+							/>
+						)}
+						<ChangesRef changes={a.changes} threadId={threadId} />
+					</>
 				) : (
 					<>
 						<Flow a={a} />
 						<ChangesRef changes={a.changes} threadId={threadId} />
 					</>
 				)}
-				<span className="ml-auto flex gap-1.5 max-sm:w-full max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1 max-sm:[&>button:last-child:not(:first-child)]:flex-[1.4]">
+				<span className="ml-auto flex min-w-0 flex-wrap gap-1.5 max-sm:w-full max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1 max-sm:[&>button:last-child:not(:first-child)]:flex-[1.4]">
 					<Hint label={declineLabel} keys={[keys.decline]}>
 						<Button
 							variant="secondary"
@@ -827,6 +852,7 @@ export function AskActionCard({
 					)}
 				</span>
 			</div>
+			{foot}
 		</section>
 	);
 }

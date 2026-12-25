@@ -52,7 +52,7 @@ import {
 } from "@/components/investigation/message.actions";
 import { errorDetailBlock } from "@/components/investigation/transcript.blocks";
 import { Block } from "@/components/kit/Block";
-import { Clamp, estimateLines } from "@/components/kit/Clamp";
+import { Clamp } from "@/components/kit/Clamp";
 import { FoldArea } from "@/components/kit/FoldArea";
 import { Mark } from "@/components/kit/Mark";
 import { MARKS, markLook } from "@/components/kit/marks";
@@ -90,6 +90,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useResolvedLinks } from "@/lib/api/hooks/use-thread-context-orpc";
 import { useAppCommand } from "@/lib/app-commands";
 import { chipData, fileChipData, placeReferences } from "@/lib/copy-chip";
+import { estimateLines } from "@/lib/estimate-lines";
 import { sizeWord } from "@/lib/evidence-files";
 import { failureSentence } from "@/lib/failure-sentence";
 import {

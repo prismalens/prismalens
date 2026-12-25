@@ -7,7 +7,7 @@ import type {
 	CanonicalEvent,
 	PendingAsk,
 } from "@prismalens/contracts";
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -17,6 +17,29 @@ import { decisionCopy } from "./decided.actions";
 const mockAnswerMutate = vi.fn();
 const mockSecretMutate = vi.fn();
 let mockOnHost = false;
+
+vi.mock("@tanstack/react-router", async (actual) => ({
+	...(await actual<object>()),
+	Link: ({
+		to,
+		params,
+		search,
+		children,
+		...rest
+	}: {
+		to: string;
+		params: { id: string };
+		search: object;
+		children: ReactNode;
+	}) => (
+		<a
+			{...rest}
+			href={`${to.replace("$id", params.id)}?${new URLSearchParams(Object.entries(search))}`}
+		>
+			{children}
+		</a>
+	),
+}));
 
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: mockOnHost }),
@@ -85,6 +108,12 @@ const MERGE: AskAction = {
 	title: "Round cart totals per line",
 	base: "main",
 	method: "squash",
+};
+
+const PUSH: AskAction = {
+	kind: "push",
+	host: "github",
+	repository: "acme/shop",
 };
 
 describe("AskDock (#1024)", () => {
@@ -526,48 +555,70 @@ describe("AskDock (#1024)", () => {
 		},
 	);
 
-	it("folds a long command and a long title, whole behind Show all, with the buttons outside both", async () => {
+	it("keeps a long command's two ends in view, says what it is, and opens it whole beside the thread", async () => {
 		const long = Array.from({ length: 30 }, (_, i) => `echo step ${i}`).join(
 			"\n",
 		);
 		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
 		await dock({
 			...ask,
-			title: `Run ${long}`,
+			title: long,
 			permission: { ...ask.permission, command: long } as never,
 		});
-		const folds = [...container.querySelectorAll('[data-testid="ask-fold"]')];
-		expect(folds.map((f) => f.getAttribute("data-open"))).toEqual([
-			"false",
-			"false",
-		]);
-		const [title, body] = folds as [HTMLElement, HTMLElement];
-		expect(title.contains(q("ask-dock-title"))).toBe(true);
-		expect(body.contains(q("ask-dock-subject"))).toBe(true);
-		expect(q("ask-dock-subject").textContent).toBe(long);
-		expect(folds.some((f) => f.contains(q("ask-dock-allow")))).toBe(false);
-
-		const toggle = body.querySelector<HTMLElement>("button");
-		expect(toggle?.textContent).toBe("Show all");
-		await act(async () => toggle?.click());
-		expect(body.getAttribute("data-open")).toBe("true");
-		expect(title.getAttribute("data-open")).toBe("false");
-		expect(toggle?.textContent).toBe("Hide");
-		await act(async () => toggle?.click());
-		expect(body.getAttribute("data-open")).toBe("false");
+		expect(q("ask-summary").textContent).toBe("Runs a 30-line shell script");
+		expect(q("ask-dock-subject").textContent).toBe(
+			"echo step 0\necho step 1\necho step 2Read allecho step 28\necho step 29",
+		);
+		expect(q("ask-read-all").getAttribute("href")).toBe(
+			`/threads/${THREAD}?panel=command&command=ask-1`,
+		);
 	});
 
-	it("draws a command of 75,000 characters to its last line, and says no character count", async () => {
-		const long = `${"echo part\n".repeat(7_500)}echo last`;
+	it("folds a long title, whole behind Show all, with the buttons outside it", async () => {
+		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
+		await dock({ ...ask, title: "Run the release ".repeat(60).trim() });
+		const fold = q("ask-fold");
+		expect(fold.contains(q("ask-dock-title"))).toBe(true);
+		expect(fold.contains(q("ask-dock-allow"))).toBe(false);
+		const toggle = fold.querySelector<HTMLElement>("button");
+		expect(toggle?.textContent).toBe("Show all");
+		await act(async () => toggle?.click());
+		expect(fold.getAttribute("data-open")).toBe("true");
+		expect(toggle?.textContent).toBe("Hide");
+	});
+
+	it("shows the agent's own words, the folder and the branch the command runs in", async () => {
 		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
 		await dock({
 			...ask,
-			permission: { ...ask.permission, command: long } as never,
+			permission: {
+				...ask.permission,
+				cwd: "/home/ada/shop",
+				branch: "fix/cart",
+				says: "Cut the release",
+			} as never,
 		});
-		expect(q("ask-dock-subject").textContent).toBe(long);
-		expect(q("ask-dock").textContent?.replace(long, "")).not.toMatch(
-			/character/,
-		);
+		expect(q("ask-says").textContent).toBe("Cut the release");
+		expect(q("ask-place").textContent).toBe("In foldershopOn branchfix/cart");
+	});
+
+	it("draws an agent's own push by what it does, with the exact command in view", async () => {
+		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
+		await dock({
+			...ask,
+			title: "git push origin HEAD:main",
+			permission: {
+				...ask.permission,
+				command: "git push origin HEAD:main",
+				branch: "fix/cart",
+				cwd: "/home/ada/shop",
+				action: { ...PUSH, head: "fix/cart", base: "main" },
+			} as never,
+		});
+		expect(q("ask-dock-allow").textContent).toBe("Push");
+		expect(q("ask-action-base").textContent).toBe("main");
+		expect(q("ask-dock-subject").textContent).toBe("git push origin HEAD:main");
+		expect(q("ask-place").textContent).toBe("In foldershop");
 	});
 
 	it("draws a short command whole, with no fold", async () => {
@@ -1052,14 +1103,25 @@ describe("Always allow in the dock card", () => {
 	const standing = { optionId: "s", name: "Always", kind: "allow_always" };
 
 	it.each([
-		["no allow_always", false, once],
-		["an allow_always", true, [...once, standing]],
+		["no allow_always", false, once, undefined],
+		["an allow_always", true, [...once, standing], undefined],
+		[
+			"no allow_always but a rule PrismaLens holds",
+			true,
+			once,
+			{ kind: "command", rule: "npm test", label: "npm test" },
+		],
 	])(
 		"with %s among the options, shows the button: %s",
-		async (_case, shown, options) => {
+		async (_case, shown, options, allow) => {
 			const ask = baseAsk({
 				kind: "permission",
-				permission: { toolKind: "execute", command: "npm test", options },
+				permission: {
+					toolKind: "execute",
+					command: "npm test",
+					options,
+					allow,
+				},
 			} as Partial<PendingAsk>);
 			await act(async () => {
 				root.render(

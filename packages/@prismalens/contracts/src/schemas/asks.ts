@@ -112,6 +112,29 @@ export const ASK_WHYS = [
 ] as const;
 export type AskWhy = (typeof ASK_WHYS)[number];
 
+/** What "Always allow" on an agent's ask covers, by PrismaLens's own rules, in one project or thread. */
+export const AskAllowanceSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** Every command that starts so, this exact command, edits to a file, a tool, or a site. */
+		kind: z.enum(["command", "exact", "file", "tool", "site"]),
+		rule: z.string().min(1).max(4000),
+		/** The rule as a person reads it. */
+		label: z.string().min(1).max(200),
+	}),
+);
+export type AskAllowance = z.infer<typeof AskAllowanceSchema>;
+
+/** Where an agent's call runs and what the agent says of it; absent when not known for certain. */
+export const AskPlaceShape = {
+	/** The folder it runs in. */
+	cwd: z.string().max(4096).optional(),
+	/** The branch checked out there. */
+	branch: z.string().max(300).optional(),
+	/** The agent's own description of the call. */
+	says: z.string().max(500).optional(),
+	allow: AskAllowanceSchema.optional(),
+};
+
 export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		toolKind: z.string().nullable(),
@@ -120,7 +143,8 @@ export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 		/** A mode-switch ask out of plan mode: "Plan ready: Approve / Keep planning". */
 		variant: z.literal("plan").optional(),
 		command: z.string().optional(),
-		/** What the call would do, for a PrismaLens tool the thread's level asks about. */
+		...AskPlaceShape,
+		/** What the call would do: a PrismaLens tool's, or an agent's own commit, push or pull request command. */
 		action: AskActionSchema.optional(),
 		/** The call's input as JSON when it names no command or path. */
 		input: z.string().optional(),
@@ -134,6 +158,11 @@ export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 		identity: z.string().optional(),
 	}),
 );
+/** The facts an agent's ask carries beside its call. */
+export type AskFacts = Pick<
+	z.infer<typeof AskPermissionSchema>,
+	keyof typeof AskPlaceShape | "action"
+>;
 export type AskPermission = z.infer<typeof AskPermissionSchema>;
 
 export const AskQuestionOptionSchema = /* @__PURE__ */ lazySchema(() =>

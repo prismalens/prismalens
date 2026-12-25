@@ -17,13 +17,16 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { CommandText } from "@/components/kit/CommandText";
-import { fact } from "@/components/kit/fact";
 import { Mark } from "@/components/kit/Mark";
 import { markLook, reachOf } from "@/components/kit/marks";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Surface } from "@/components/kit/Surface";
 import { AskActionCard } from "@/components/shared/AskActionCard";
+import {
+	AlwaysAllow,
+	AskCommand,
+	AskContext,
+} from "@/components/shared/AskCommand";
 import { AskFold } from "@/components/shared/AskFold";
 import { Hint } from "@/components/shared/Hint";
 import { Kbd } from "@/components/shell/RowAsk";
@@ -44,7 +47,6 @@ import {
 } from "@/lib/api/hooks/use-investigations-orpc";
 import { useAskError } from "@/lib/ask-errors";
 import {
-	alwaysLine,
 	askSubject,
 	declineLabel,
 	exactInput,
@@ -206,6 +208,8 @@ export function AskDock({
 	asks,
 	threadId,
 	agent,
+	harness = null,
+	inProject = false,
 	focusAskId,
 	ended = false,
 	accessLevel = null,
@@ -222,6 +226,10 @@ export function AskDock({
 	asks: readonly PendingAsk[];
 	threadId: string;
 	agent: string;
+	/** The agent's id, for its mark beside its own words. */
+	harness?: string | null;
+	/** The thread belongs to a project, where an always counts. */
+	inProject?: boolean;
 	/** `?ask=<id>`: the card a link or push landed on. */
 	focusAskId?: string | null;
 	/** A run PrismaLens started: only the host answers its asks. */
@@ -319,7 +327,7 @@ export function AskDock({
 			</Hint>
 		</span>
 	);
-	// The exact command or path, whole: never an Approve without it (#1101 cat 8 item 2).
+	// The exact command or path: never an Approve without it (#1101 cat 8 item 2).
 	const what = subject && (
 		<div className="flex w-full min-w-0 items-start gap-2">
 			{reach && (
@@ -327,20 +335,20 @@ export function AskDock({
 					id="reach"
 					state={reach.state}
 					word={reach.word}
-					className="mt-1.5 h-4 items-center"
+					className="mt-1.5 h-4 items-center max-md:hidden"
 					testId="ask-dock-reach"
 				/>
 			)}
-			<AskFold key={ask.askId} text={subject} wide={64} className="flex-1">
-				<code
-					className="block min-w-0 rounded-control bg-surface-3 px-2.5 py-1.5 font-mono text-meta whitespace-pre-wrap [overflow-wrap:anywhere] text-text-1"
-					data-testid="ask-dock-subject"
-					{...fact("cause")}
-				>
-					<CommandText text={subject} />
-				</code>
-			</AskFold>
+			<AskCommand
+				key={ask.askId}
+				ask={ask}
+				wide={64}
+				testId="ask-dock-subject"
+			/>
 		</div>
+	);
+	const context = !inert && ask.kind === "permission" && (
+		<AskContext ask={ask} agent={harness} branch={!action} />
 	);
 	const bare = titleIsCommand(ask);
 	if (hidden)
@@ -419,11 +427,11 @@ export function AskDock({
 						{corner}
 					</header>
 					{!bare && what}
+					{context}
 					{!inert && ask.kind === "permission" && (
-						// Why it asked and what Always keeps, in view, not behind a hover (#1101 cat 8 item 6).
+						// Why it asked, in view, not behind a hover (#1101 cat 8 item 6).
 						<p className="text-meta text-text-3" data-testid="ask-dock-why">
 							{whyAsked(ask, accessLevel)}
-							{alwaysLine(ask) ? ` ${alwaysLine(ask)}` : ""}
 						</p>
 					)}
 				</>
@@ -451,6 +459,8 @@ export function AskDock({
 						locked={!!refusal}
 						corner={corner}
 						why={whyAsked(ask, accessLevel)}
+						harness={harness}
+						inProject={inProject}
 					/>
 				</>
 			)}
@@ -469,9 +479,13 @@ function AskBody({
 	locked = false,
 	corner,
 	why,
+	harness,
+	inProject,
 }: {
 	ask: PendingAsk;
 	threadId: string;
+	harness: string | null;
+	inProject: boolean;
 	locked?: boolean;
 	/** The dock's pager and fold, for a card that draws its own heading. */
 	corner: ReactNode;
@@ -497,6 +511,8 @@ function AskBody({
 				onAnswer={send}
 				corner={corner}
 				why={why}
+				harness={harness}
+				inProject={inProject}
 			/>
 		);
 	else if (ask.kind === "question" && ask.questions)
@@ -550,12 +566,16 @@ function Approval({
 	onAnswer,
 	corner,
 	why,
+	harness,
+	inProject,
 }: {
 	ask: PendingAsk;
 	busy: boolean;
 	onAnswer: (a: AskAnswer) => void;
 	corner: ReactNode;
 	why: string;
+	harness: string | null;
+	inProject: boolean;
 }) {
 	const plan = ask.permission?.variant === "plan";
 	const once = onceOffered(ask);
@@ -570,7 +590,17 @@ function Approval({
 			? words(ask.askId)
 			: onAnswer({ kind: "permission", decision: "deny" });
 	useAskKeys(!busy, { approve: () => approve?.(), decline });
-	const always = alwaysLine(ask);
+	const always = (
+		<AlwaysAllow
+			ask={ask}
+			inProject={inProject}
+			busy={busy}
+			onAlways={() =>
+				onAnswer({ kind: "permission", decision: "approve", scope: "always" })
+			}
+			testId="ask-dock-always"
+		/>
+	);
 	const variant = useDockVariant("ask");
 	const action = ask.permission?.action;
 	if (action)
@@ -580,7 +610,7 @@ function Approval({
 				threadId={ask.threadId}
 				why={why}
 				wide={70}
-				input={exactInput(ask)}
+				input={ask.source.kind === "tool" ? exactInput(ask) : null}
 				busy={busy}
 				variant={variant}
 				keys={{ approve: "Alt+Y", decline: "Alt+N" }}
@@ -588,51 +618,54 @@ function Approval({
 				onApprove={approve}
 				onDecline={decline}
 				declineLabel={no}
+				call={
+					ask.source.kind !== "tool" && (
+						<>
+							<AskCommand
+								ask={ask}
+								wide={70}
+								summary={false}
+								testId="ask-dock-subject"
+							/>
+							<AskContext ask={ask} agent={harness} branch={false} />
+						</>
+					)
+				}
+				foot={always}
 				testIds={{ approve: "ask-dock-allow", decline: "ask-dock-deny" }}
 			/>
 		);
 	return (
-		<div className="flex flex-wrap items-center gap-1.5">
-			{once && (
-				<Button
-					variant={variant}
-					disabled={busy}
-					onClick={() =>
-						onAnswer({ kind: "permission", decision: "approve", scope: "once" })
-					}
-					aria-keyshortcuts="Alt+Y"
-					data-testid="ask-dock-allow"
-				>
-					Approve <Kbd>Alt Y</Kbd>
-				</Button>
-			)}
-			{always && (
-				<Hint label={always}>
+		<div className="flex flex-col gap-0.5">
+			<div className="flex flex-wrap items-center gap-1.5 max-sm:*:flex-1">
+				{once && (
 					<Button
-						variant="secondary"
+						variant={variant}
 						disabled={busy}
 						onClick={() =>
 							onAnswer({
 								kind: "permission",
 								decision: "approve",
-								scope: "always",
+								scope: "once",
 							})
 						}
-						data-testid="ask-dock-always"
+						aria-keyshortcuts="Alt+Y"
+						data-testid="ask-dock-allow"
 					>
-						Always allow
+						Approve <Kbd>Alt Y</Kbd>
 					</Button>
-				</Hint>
-			)}
-			<Button
-				variant="secondary"
-				disabled={busy}
-				onClick={decline}
-				aria-keyshortcuts="Alt+N"
-				data-testid="ask-dock-deny"
-			>
-				{no} <Kbd>Alt N</Kbd>
-			</Button>
+				)}
+				<Button
+					variant="secondary"
+					disabled={busy}
+					onClick={decline}
+					aria-keyshortcuts="Alt+N"
+					data-testid="ask-dock-deny"
+				>
+					{no} <Kbd>Alt N</Kbd>
+				</Button>
+			</div>
+			{always}
 		</div>
 	);
 }

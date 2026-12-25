@@ -2,15 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import type { ReactNode } from "react";
+import { estimateLines } from "@/lib/estimate-lines";
 import { FoldArea } from "./FoldArea";
-
-/** Lines a text takes at about `perLine` characters a line; no layout is read. */
-export function estimateLines(text: string, perLine = 80): number {
-	let n = 0;
-	for (const l of text.split("\n"))
-		n += Math.max(1, Math.ceil(l.length / perLine));
-	return n;
-}
 
 const CLAMP: Record<number, string> = {
 	3: "line-clamp-3",

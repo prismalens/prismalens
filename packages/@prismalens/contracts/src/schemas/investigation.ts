@@ -9,11 +9,13 @@ import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { AgentInstanceIdSchema } from "./agent-instance.js";
 import { AgentLoadoutReportSchema } from "./agent-setup.js";
+import { AskActionSchema } from "./ask-action.js";
 import {
 	ASK_CLOSED_OUTCOMES,
 	ASK_WHYS,
 	AskAnswerSchema,
 	AskPermissionOptionSchema,
+	AskPlaceShape,
 	AskSourceSchema,
 	PERMISSION_ASK_OUTCOMES,
 	PendingAskSchema,
@@ -1376,6 +1378,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			options: z.array(AskPermissionOptionSchema).max(8).optional(),
 			/** Why the run asked instead of answering by its level (#1193). */
 			why: z.enum(ASK_WHYS).optional(),
+			...AskPlaceShape,
+			action: AskActionSchema.optional(),
 			/** Who asked: absent is the main agent; a sub-agent's ask names its session (#1025). */
 			source: AskSourceSchema.optional(),
 		}),

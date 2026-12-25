@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { AccessLevel } from "@prismalens/config/harness";
 import {
 	ASK_TIMEOUT_MS,
+	type AskAllowance,
 	type AskAnswer,
 	type AskWhy,
 	type PermissionAskOutcome,
@@ -15,6 +16,7 @@ import {
  * the operator's Approve or Deny, and nobody answering denies it.
  */
 import * as clock from "../clock.js";
+import { isAllowed } from "./allowance.js";
 import {
 	fileChangeInside,
 	namesCredential,
@@ -390,6 +392,12 @@ export function levelVerdict(
 	}
 }
 
+/** What stands always allowed, read at each ask so one taken back stops counting at once. */
+export interface Allowed {
+	cwd: string;
+	now(): readonly Pick<AskAllowance, "kind" | "rule">[];
+}
+
 /** The kinds of call an agent never makes below Full access without an ask or the level's leave. */
 const ACTS = new Set(["execute", "edit", "delete", "move", "fetch"]);
 
@@ -401,9 +409,11 @@ export function neededAsk(
 	state: LevelState,
 	call: NonNullable<PermissionRequest["toolCall"]>,
 	remembered?: readonly RememberedAsk[],
+	standing?: Allowed,
 ): boolean {
 	return (
 		ACTS.has(call.kind ?? "") &&
+		!(standing && isAllowed(call, standing.cwd, standing.now())) &&
 		!isRemembered({ options: [], toolCall: call }, remembered) &&
 		levelVerdict(state, call).verdict !== "allow"
 	);
@@ -429,6 +439,8 @@ export function levelPolicy(
 		folder?: () => ThreadFolder;
 		/** Asks a person allowed always on this schedule; matched on kind and title exactly (#1020). */
 		remembered?: readonly RememberedAsk[];
+		/** What a person allowed always in this project or thread; never for a run nobody watches. */
+		allowed?: Allowed;
 	} = {},
 ): PermissionPolicy {
 	const card = opts.unattended ? unattendedPolicy : channel.policy;
@@ -438,6 +450,13 @@ export function levelPolicy(
 		if (isGatewayToolCall(req, opts.gateway)) return allowed(req, ctx, card);
 		// Only the exact operation a person allowed; anything else goes on to the card below.
 		if (isRemembered(req, opts.remembered)) return allowed(req, ctx, card);
+		if (
+			opts.allowed &&
+			!opts.unattended &&
+			!opts.waitForAsks &&
+			isAllowed(req.toolCall, opts.allowed.cwd, opts.allowed.now())
+		)
+			return allowed(req, ctx, card);
 		const answer = levelVerdict(
 			{
 				level,

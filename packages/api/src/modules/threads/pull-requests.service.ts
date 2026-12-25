@@ -77,6 +77,7 @@ import {
 	setRemoteHead,
 	workspaceBranches,
 } from "../investigations/remote-heads.js";
+import { agentAskFacts } from "./agent-ask-facts.js";
 import { twgReads } from "./code-hosts/bitbucket.js";
 import { hostPlain } from "./code-hosts/common.js";
 import { codeHost } from "./code-hosts/registry.js";
@@ -357,6 +358,9 @@ export class PullRequestsService implements OnModuleInit {
 		this.dispatch?.onRunSettled(async (id) => {
 			await this.settleMerged(id);
 		});
+		if (this.dispatch)
+			this.dispatch.askFacts = (id, ask) =>
+				agentAskFacts(ask, () => this.stored(id));
 		this.investigations.onEventsAppended((id, events) =>
 			this.readAgentEvents(id, events),
 		);

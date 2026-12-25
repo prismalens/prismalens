@@ -9,16 +9,18 @@ import {
 } from "@prismalens/contracts";
 import { useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
-import { CommandText } from "@/components/kit/CommandText";
-import { fact } from "@/components/kit/fact";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Status } from "@/components/kit/Status";
 import { AskActionCard } from "@/components/shared/AskActionCard";
+import {
+	AlwaysAllow,
+	AskCommand,
+	AskContext,
+} from "@/components/shared/AskCommand";
 import { AskFold } from "@/components/shared/AskFold";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import {
-	alwaysLine,
 	askSubject,
 	exactInput,
 	titleIsCommand,
@@ -77,7 +79,9 @@ export function RowAsk({
 	now,
 	count,
 	openHref,
+	agent,
 	said,
+	inProject = false,
 }: {
 	state: RowAskState;
 	ended: boolean;
@@ -86,8 +90,12 @@ export function RowAsk({
 	/** Asks this thread holds; the card shows the oldest. */
 	count: number;
 	openHref: () => void;
+	/** The agent whose mark its own words stand under. */
+	agent?: string | null;
 	/** The agent's latest message, shown under its own name so it never reads as our reason. */
 	said?: { agent: string; text: string } | null;
+	/** The thread belongs to a project, where an always counts. */
+	inProject?: boolean;
 }) {
 	const { ask } = state;
 	const [reason, setReason] = useState<string | null>(null);
@@ -98,7 +106,15 @@ export function RowAsk({
 		!ended && !(ask.requiresHost && !state.onHost)
 			? ask.permission?.action
 			: undefined;
-	const always = alwaysLine(ask);
+	const always = (
+		<AlwaysAllow
+			ask={ask}
+			inProject={inProject}
+			busy={state.busy}
+			onAlways={state.always}
+			testId="row-ask-always"
+		/>
+	);
 	const who =
 		ask.source.kind === "subagent" ? `${ask.source.title} asks` : "Asks";
 	return (
@@ -127,7 +143,21 @@ export function RowAsk({
 					action={action}
 					threadId={ask.threadId}
 					why={whyAsked(ask, accessLevel)}
-					input={exactInput(ask)}
+					input={ask.source.kind === "tool" ? exactInput(ask) : null}
+					call={
+						ask.source.kind !== "tool" && (
+							<>
+								<AskCommand
+									ask={ask}
+									wide={34}
+									summary={false}
+									testId="row-ask-subject"
+								/>
+								<AskContext ask={ask} agent={agent} branch={false} />
+							</>
+						)
+					}
+					foot={always}
 					busy={state.busy}
 					wide={26}
 					keys={{ approve: "Y", decline: "N" }}
@@ -151,20 +181,13 @@ export function RowAsk({
 				</AskFold>
 			)}
 			{!action && subject && (
-				<AskFold text={subject} wide={34}>
-					<code
-						className="block whitespace-pre-wrap [overflow-wrap:anywhere] rounded-control bg-surface-3 px-2 py-1 font-mono text-meta text-text-1"
-						data-testid="row-ask-subject"
-						{...fact("cause")}
-					>
-						<CommandText text={subject} />
-					</code>
-				</AskFold>
+				<AskCommand ask={ask} wide={34} testId="row-ask-subject" />
 			)}
 			{!ended && !action && ask.kind === "permission" && (
 				// Why it asked, on the card itself (#1101 cat 8 item 6).
 				<>
-					{said && (
+					<AskContext ask={ask} agent={agent} />
+					{said && !ask.permission?.says && (
 						<p
 							dir="auto"
 							className="flex items-start gap-1.5 text-meta text-text-2"
@@ -257,26 +280,8 @@ export function RowAsk({
 						>
 							Decline with a reason
 						</Button>
-						{always && (
-							<>
-								<Button
-									size="sm"
-									variant="text"
-									disabled={state.busy}
-									aria-describedby="row-ask-scope"
-									onClick={state.always}
-									data-testid="row-ask-always"
-								>
-									Always allow
-								</Button>
-								<p
-									id="row-ask-scope"
-									className="m-0 basis-full text-meta text-text-3"
-								>
-									{always}
-								</p>
-							</>
-						)}
+						<span aria-hidden className="basis-full" />
+						{always}
 					</div>
 				)
 			) : state.question ? (
