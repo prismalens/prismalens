@@ -152,6 +152,21 @@ describe("the same id again", () => {
 		expect(await waiting(t.id)).toEqual([]);
 	});
 
+	it("after a restart with the message still waiting: one message, `queued`, the same id", async () => {
+		const t = await working();
+		const [id, key] = [randomUUID(), word()];
+		const text = `more ${key}`;
+		await post(t.id, text, id);
+
+		await pl.stop();
+		await pl.boot();
+
+		expect(await post(t.id, text, id)).toEqual({ state: "queued", messageId: id });
+		expect(await waiting(t.id)).toEqual([[id, text]]);
+		await quiet();
+		expect(turnsWith(key)).toBe(0);
+	});
+
 	it("with Send now while the first still waits: it goes now, once", async () => {
 		const t = await working();
 		const [id, key] = [randomUUID(), word()];
@@ -163,6 +178,45 @@ describe("the same id again", () => {
 		expect(pressed.messageId).toBe(id);
 		await got(key);
 		expect((await post(t.id, text, id, "now")).messageId).toBe(id);
+		await quiet();
+		expect(turnsWith(key)).toBe(1);
+		expect(await waiting(t.id)).toEqual([]);
+	});
+});
+
+describe("the same id sent to wait and to go now at the same moment", () => {
+	it.each<["queue" | "now", "queue" | "now"]>([
+		["queue", "now"],
+		["now", "queue"],
+	])("while a turn runs (%s first): one prompt, and it goes now rather than staying in line", async (one, two) => {
+		const t = await working();
+		const [id, key] = [randomUUID(), word()];
+		const text = `now ${key}`;
+
+		const answers = await Promise.all([post(t.id, text, id, one), post(t.id, text, id, two)]);
+
+		expect(answers.map((a) => a.messageId)).toEqual([id, id]);
+		// The first turn is never released: the message reaches the agent only by going now.
+		await got(key);
+		await quiet();
+		expect(turnsWith(key)).toBe(1);
+		expect(await waiting(t.id)).toEqual([]);
+	});
+
+	it.each<["queue" | "now", "queue" | "now"]>([
+		["queue", "now"],
+		["now", "queue"],
+	])("to a finished thread (%s first): one prompt, nothing left in line", async (one, two) => {
+		const t = await finished();
+		const [id, key] = [randomUUID(), word()];
+		const text = `now ${key}`;
+
+		const answers = await Promise.all([post(t.id, text, id, one), post(t.id, text, id, two)]);
+
+		expect(answers.map((a) => a.messageId)).toEqual([id, id]);
+		await got(key);
+		release(key);
+		await becomes(t.id, "completed");
 		await quiet();
 		expect(turnsWith(key)).toBe(1);
 		expect(await waiting(t.id)).toEqual([]);

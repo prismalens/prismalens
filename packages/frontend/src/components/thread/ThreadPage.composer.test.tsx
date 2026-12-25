@@ -741,6 +741,25 @@ describe("typing while an ask is on the page", () => {
 		expect(box()).toBe("half a thought");
 	});
 
+	it("gives the thread's own draft back after an edit is saved", async () => {
+		await render();
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "half a thought");
+
+		await act(async () =>
+			h.editing?.start({
+				messageId: "m1",
+				text: "the waiting words",
+				attachments: [],
+			} as unknown as Parameters<MessageEditing["start"]>[0]),
+		);
+		await type("the better words");
+
+		expect(sendMessage).not.toHaveBeenCalled();
+		expect(box()).toBe("half a thought");
+	});
+
 	it("declines a waiting ask with the words, and sends no message", async () => {
 		waits();
 		await render();
