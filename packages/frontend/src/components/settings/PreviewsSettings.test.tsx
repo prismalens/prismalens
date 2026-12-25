@@ -131,10 +131,10 @@ describe("Settings, Previews", () => {
 });
 
 describe("where Previews shows", () => {
-	it("hides the page while there are none, or before the server has said", () => {
-		expect([...hiddenPages(undefined)]).toEqual(["previews"]);
-		expect([...hiddenPages([])]).toEqual(["previews"]);
-		expect([...hiddenPages([preview("groups")])]).toEqual([]);
+	it("hides the page while there are none, or before the server has said, and an app page until its preview is listed", () => {
+		expect([...hiddenPages(undefined)].sort()).toEqual(["apps", "previews"]);
+		expect([...hiddenPages([])].sort()).toEqual(["apps", "previews"]);
+		expect([...hiddenPages([preview("groups")])]).toEqual(["apps"]);
 	});
 
 	it("finds each listed preview by its name, and nothing when none are listed", () => {
