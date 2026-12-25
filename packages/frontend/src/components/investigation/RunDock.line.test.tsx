@@ -14,6 +14,7 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { DockLeadProvider } from "@/components/thread/composer/dock-lead";
 import { orpc } from "@/lib/api/orpc-client";
 import { lineMessages, type WaitingMessage } from "@/lib/investigation-events";
 import { loadThreadSchemas } from "@/lib/thread-schemas-load";
@@ -406,5 +407,31 @@ describe("the list while the pointer or the keyboard is on it", () => {
 		await act(async () => one("outside")?.focus());
 
 		expect(shown()).toEqual(["message 1", "message 3"]);
+	});
+});
+
+describe("the key on a row", () => {
+	const inBox = (empty: boolean) => (
+		<DockLeadProvider lead="send" empty={empty} setAskWaiting={() => {}}>
+			<RunDock
+				asks={[]}
+				queued={[
+					row(1, { editId: "e1", canSendNow: true }),
+					row(2, { canSendNow: true }),
+					row(3, { canSendNow: true }),
+				]}
+				runId={ID}
+				agent="OpenCode"
+			/>
+		</DockLeadProvider>
+	);
+	const keyed = () =>
+		all("waiting-row").map((r) => r.querySelector("kbd")?.textContent ?? null);
+
+	it("is on the first one not being edited, only while the box is empty", async () => {
+		const app = await renderWithApp(inBox(true), { api: api() });
+		expect(keyed()).toEqual([null, "Ctrl ↵", null]);
+		await app.rerender(inBox(false));
+		expect(keyed()).toEqual([null, null, null]);
 	});
 });
