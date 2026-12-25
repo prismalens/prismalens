@@ -221,7 +221,6 @@ export class MidTurn {
 				if (s.state === "cancelled" && known.fate === "open") {
 					known.fate = "unused";
 					known.changed();
-					// Not handed to this turn once more on its own: it goes first after it.
 					this.taken = this.taken.filter((m) => m !== known);
 					this.returning = this.returning
 						.then(() => this.port.unused(known.line.id))
@@ -345,7 +344,7 @@ export class MidTurn {
 			took = null;
 		}
 		if (took === false) {
-			this.taken.splice(this.taken.indexOf(m), 1);
+			this.taken = this.taken.filter((x) => x !== m);
 			this.moving = 0;
 			await this.port.unused(m.line.id);
 			this.asked = true;
