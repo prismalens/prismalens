@@ -4,7 +4,7 @@
 
 /**
  * The box shows the base a run will copy (#1239 PR D): a folder on master reads "Run copy of
- * master" on Home and on the project page, follows the folder to feat when the box is focused,
+ * master" on New thread in every tab that shows it, follows the folder to feat when the box is focused,
  * and the thread panel after Send says the same with the commit.
  */
 import { writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ import { THREAD_RECORDS_PATH } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import { fixtureRepo, git } from "./fresh-workspace";
 
-test("a folder project shows Run copy of its checked-out branch on Home and its page, refreshed on focus, and the thread panel agrees", async ({
+test("a folder project shows Run copy of its checked-out branch in two tabs, refreshed on focus, and the thread panel agrees", async ({
 	page,
 	context,
 }) => {
@@ -30,9 +30,9 @@ test("a folder project shows Run copy of its checked-out branch on Home and its 
 	await expect(home.getByTestId("composer-branch")).toHaveText(
 		"Run copy of master",
 	);
-	const projectPage = await context.newPage();
-	await projectPage.goto(`/projects/${id}`);
-	await expect(projectPage.getByTestId("composer-branch")).toHaveText(
+	const second = await context.newPage();
+	await second.goto(`/new?project=${id}`);
+	await expect(second.getByTestId("composer-branch")).toHaveText(
 		"Run copy of master",
 	);
 
@@ -47,9 +47,9 @@ test("a folder project shows Run copy of its checked-out branch on Home and its 
 	await expect(home.getByTestId("composer-branch")).toHaveText(
 		"Run copy of feat",
 	);
-	await projectPage.getByRole("heading").first().click();
-	await projectPage.getByTestId("composer-input").click();
-	await expect(projectPage.getByTestId("composer-branch")).toHaveText(
+	await second.getByRole("heading").first().click();
+	await second.getByTestId("composer-input").click();
+	await expect(second.getByTestId("composer-branch")).toHaveText(
 		"Run copy of feat",
 	);
 

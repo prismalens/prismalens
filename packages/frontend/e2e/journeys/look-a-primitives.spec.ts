@@ -18,18 +18,22 @@ test.describe("Hint: the only tooltip", () => {
 	test("opens on hover, never catches the pointer, and the trigger has no native title", async ({
 		page,
 	}) => {
-		await page.goto("/settings");
+		await page.goto("/new");
 		// The thread list renders once the app has hydrated, so the hover lands.
 		await expect(page.getByTestId("thread-list")).toBeVisible();
 		// The sidebar's Hide button: an icon whose name lives in its Hint.
 		const create = page.getByTestId("sidebar").getByTestId("sidebar-hide");
 		await expect(create).toBeVisible();
 		expect(await create.getAttribute("title")).toBeNull();
-		await create.hover();
 		const hint = page.getByTestId("hint");
-		await expect(hint).toBeVisible();
-		await expect(hint).toHaveCSS("pointer-events", "none");
-		await expect(hint).toHaveAttribute("data-float", "tip");
+		// Home still settles after the list shows, and a redraw closes the tip under a still pointer.
+		await expect(async () => {
+			await page.mouse.move(0, 0);
+			await create.hover();
+			await expect(hint).toBeVisible({ timeout: 2_000 });
+			await expect(hint).toHaveCSS("pointer-events", "none", { timeout: 500 });
+			await expect(hint).toHaveAttribute("data-float", "tip", { timeout: 500 });
+		}).toPass({ timeout: 15_000 });
 	});
 
 	test("the shell carries no DOM title attribute anywhere", async ({
@@ -39,12 +43,14 @@ test.describe("Hint: the only tooltip", () => {
 			"/settings?tab=projects",
 			"/settings?tab=usage",
 			"/settings",
+			"/new",
 		]) {
 			await page.goto(path);
-			await expect(page.getByTestId("sidebar")).toBeVisible();
+			const bar = path === "/new" ? "sidebar" : "pages-column";
+			await expect(page.getByTestId(bar)).toBeVisible();
 			const titled = await page
 				.locator(
-					"[data-testid=sidebar] [title], [data-testid=page-header] [title]",
+					"[data-testid=sidebar] [title], [data-testid=pages-column] [title], [data-testid=page-header] [title]",
 				)
 				.count();
 			expect(titled, `${path}: elements with a title attribute`).toBe(0);
@@ -57,7 +63,7 @@ test.describe("Hint: the only tooltip", () => {
 		test("does not open: tooltips render only where (hover: hover)", async ({
 			page,
 		}) => {
-			await page.goto("/settings");
+			await page.goto("/new");
 			expect(
 				await page.evaluate(() => matchMedia("(hover: hover)").matches),
 			).toBe(false);
@@ -335,7 +341,7 @@ for (const theme of ["dark", "light"] as const) {
 	test(`${theme}: keyboard focus draws one solid focus outline`, async ({
 		page,
 	}) => {
-		await page.goto("/settings");
+		await page.goto("/new");
 		await setTheme(page, theme);
 		await expect(page.getByTestId("thread-list")).toBeVisible();
 		const focus = await page.evaluate(() => {

@@ -3,17 +3,79 @@
 // Copyright 2026 Sumit Patel
 
 import type { Preview } from "@prismalens/contracts";
-import { act, type ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import {
+	createMemoryHistory,
+	createRootRoute,
+	createRoute,
+	createRouter,
+	RouterProvider,
+} from "@tanstack/react-router";
+import { act } from "react";
+import { describe, expect, it } from "vitest";
 import { type ApiFn, renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
-import { SettingsResults } from "./SettingsSearch";
+import { SettingsResults, SettingsSearchBox } from "./SettingsSearch";
 
-vi.mock("@tanstack/react-router", () => ({
-	Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
-	useNavigate: () => () => {},
-	useSearch: () => undefined,
-}));
+async function search(query: string, list: ApiFn = () => []) {
+	const root = createRootRoute();
+	const settings = createRoute({
+		getParentRoute: () => root,
+		path: "/settings",
+		component: () => (
+			<>
+				<SettingsSearchBox query={query} />
+				{query && <SettingsResults query={query} />}
+			</>
+		),
+	});
+	const router = createRouter({
+		routeTree: root.addChildren([settings]),
+		history: createMemoryHistory({ initialEntries: ["/settings"] }),
+	});
+	const app = await renderWithApp(<RouterProvider router={router} />, {
+		api: { "previews.list": list },
+	});
+	await act(async () => {
+		await router.load();
+	});
+	const box = app.container.querySelector<HTMLInputElement>(
+		'[data-testid="settings-search"]',
+	);
+	const results = app.container.querySelectorAll<HTMLAnchorElement>(
+		'[data-testid="settings-result"] a',
+	);
+	const press = (key: string) =>
+		act(async () => {
+			document.activeElement?.dispatchEvent(
+				new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+			);
+		});
+	return { box, results, press };
+}
+
+it("ArrowDown goes from the box through the results, and ArrowUp comes back to the box", async () => {
+	const s = await search("branch");
+	s.box?.focus();
+	expect(document.activeElement).toBe(s.box);
+	await s.press("ArrowDown");
+	expect(document.activeElement).toBe(s.results[0]);
+	await s.press("ArrowDown");
+	expect(document.activeElement).toBe(s.results[1]);
+	await s.press("ArrowUp");
+	expect(document.activeElement).toBe(s.results[0]);
+	await s.press("ArrowUp");
+	expect(document.activeElement).toBe(s.box);
+});
+
+it("the box names the results it controls only while they are on the page", async () => {
+	const { box } = await search("branch");
+	expect(box?.getAttribute("aria-controls")).toBe("settings-results");
+	expect(document.getElementById("settings-results")).not.toBeNull();
+	const empty = await search("");
+	expect(empty.results).toHaveLength(0);
+	expect(empty.box?.getAttribute("aria-label")).toBe("Search settings");
+	expect(empty.box?.hasAttribute("aria-controls")).toBe(false);
+});
 
 const GROUPS: Preview = {
 	id: "groups",
@@ -32,10 +94,6 @@ const seen = () => ({
 	none: all("settings-no-results").length,
 	problem: all("state-problem").map((e) => e.textContent),
 });
-const search = (query: string, list: ApiFn) =>
-	renderWithApp(<SettingsResults query={query} />, {
-		api: { "previews.list": list },
-	});
 const FAILED = "Previews didn't load, so they aren't in these results.Retry";
 
 describe("Settings search, with the previews still to come", () => {

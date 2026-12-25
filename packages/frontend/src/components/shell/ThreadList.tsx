@@ -16,8 +16,9 @@ import {
 import { useAgentChoice } from "@/components/agent/agent-choice";
 import { fact } from "@/components/kit/fact";
 import { DefaultAgent, StartedByMark } from "@/components/kit/MarkBadges";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
-import { RowProjectIcons } from "@/components/shell/RowLines";
+import { RowProjectIcons, RowProjectMark } from "@/components/shell/RowLines";
 import { ThreadListView } from "@/components/shell/ThreadListView";
 import { Button } from "@/components/ui/button";
 import { useCurrentThread } from "@/hooks/use-current-thread";
@@ -40,6 +41,7 @@ import {
 import { orpc } from "@/lib/api/orpc-client";
 import { setNeedsCount } from "@/lib/attention/needs-count";
 import { lazyPart } from "@/lib/lazy";
+import { setListProject, useListProject } from "@/lib/list-project";
 import {
 	type ListNode,
 	nodesOf,
@@ -144,7 +146,8 @@ const without = (m: ThreadListModel, gone: ReadonlySet<string>) => {
 
 /**
  * The sidebar's list (#1101 category 1): pinned threads, then the rest with what needs you
- * on top, then Settled. `?by=<id>` keeps it to the threads one thread started.
+ * on top, then Settled. `?by=<id>` keeps it to the threads one thread started, a project's
+ * Threads to its own.
  */
 export function ThreadList() {
 	const { model, units, feed, isLoading, asks, statusFor } =
@@ -159,6 +162,7 @@ export function ThreadList() {
 	const by = useLocation({
 		select: (l) => (l.search as { by?: string }).by,
 	});
+	const project = useListProject();
 	const settle = useSettleThread();
 	const { undo, settle: onSettle, restore } = useSettleUndo(settle.mutate);
 	const said = useAnnouncer(units);
@@ -246,6 +250,17 @@ export function ThreadList() {
 			Update the list
 		</button>
 	) : null;
+	const everyThread = () => {
+		setListProject(null);
+		if (by)
+			void navigate({
+				to: ".",
+				search: (prev: Record<string, unknown>) => {
+					const { by: _, ...rest } = prev;
+					return rest;
+				},
+			} as never);
+	};
 	return (
 		<div
 			ref={listRef}
@@ -256,24 +271,39 @@ export function ThreadList() {
 				{said}
 			</div>
 			{by && (
-				<StartedByFilter
-					title={starterTitle(model, by)}
-					onClear={() =>
-						void navigate({
-							to: ".",
-							search: (prev: Record<string, unknown>) => {
-								const { by: _, ...rest } = prev;
-								return rest;
-							},
-						} as never)
+				<ListFilter
+					testId="started-by-filter"
+					mark={
+						<StartedByMark
+							by={{ title: starterTitle(model, by), via: "agent" }}
+						/>
 					}
+					title={starterTitle(model, by) ?? "A thread"}
+					onClear={everyThread}
 				/>
 			)}
 			<RowProviders>
+				{project && (
+					<ListFilter
+						testId="project-filter"
+						mark={
+							<RowProjectMark
+								t={{ projectName: project.name, repositoryId: project.id }}
+								named
+							/>
+						}
+						title={project.name}
+						onClear={everyThread}
+					/>
+				)}
 				<ThreadListView
 					model={without(held.model, archived)}
-					{...(by
-						? { filter: (n: ListNode) => n.thread.startedBy?.id === by }
+					{...(by || project
+						? {
+								filter: ({ thread: t }: ListNode) =>
+									(!by || t.startedBy?.id === by) &&
+									(!project || t.repositoryId === project.id),
+							}
 						: {})}
 					asks={asks}
 					stops={stops}
@@ -289,6 +319,7 @@ export function ThreadList() {
 					}
 					pages={feed.data?.pages.length ?? 0}
 					hasMore={feed.hasNextPage}
+					moreFailed={feed.isFetchNextPageError}
 					onMore={more}
 					notice={notice}
 				/>
@@ -348,30 +379,36 @@ function starterTitle(model: ThreadListModel, id: string): string | null {
 	);
 }
 
-/** The list kept to one starter's threads: its mark and title, and a clear (#1101 cat 1). */
-function StartedByFilter({
+/** What the list is kept to, one starter's threads or one project's, and a clear (#1101 cat 1). */
+export function ListFilter({
+	mark,
 	title,
 	onClear,
+	testId,
 }: {
-	title: string | null;
+	mark: ReactNode;
+	title: string;
 	onClear: () => void;
+	testId: string;
 }) {
 	return (
 		<div
-			className="mb-2 flex h-8 shrink-0 items-center gap-1.5 rounded-control bg-surface-2 px-2.5 text-meta text-text-2"
-			data-testid="started-by-filter"
+			className="mb-2 flex min-h-8 shrink-0 items-center gap-1.5 rounded-control bg-surface-2 px-2.5 text-meta text-text-2 touch:min-h-11"
+			data-testid={testId}
 		>
-			<StartedByMark by={{ title, via: "agent" }} />
-			<span className="min-w-0 flex-1 truncate" {...fact("title")}>
-				{title ?? "A thread"}
+			{mark}
+			<span className="flex min-w-0 flex-1" {...fact("title")}>
+				<Text overflow="truncate" testId={`${testId}-name`}>
+					{title}
+				</Text>
 			</span>
 			<Hint label="Show every thread">
 				<button
 					type="button"
 					aria-label="Show every thread"
 					onClick={onClear}
-					className="flex size-6 shrink-0 items-center justify-center rounded-control text-text-3 hover:bg-surface-3 hover:text-text-1"
-					data-testid="started-by-filter-clear"
+					className="flex size-6 shrink-0 items-center justify-center rounded-control text-text-3 hover:bg-surface-3 hover:text-text-1 touch:size-9"
+					data-testid={`${testId}-clear`}
 				>
 					<X aria-hidden className="size-3.5" />
 				</button>
