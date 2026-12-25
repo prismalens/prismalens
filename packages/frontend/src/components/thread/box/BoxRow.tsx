@@ -199,9 +199,16 @@ export function BoxAct({
 }
 
 /** A fact still loading: its place is held, and it never says "No" before it knows. */
-export function BoxWait({ icon: Icon }: { icon: LucideIcon }) {
+export function BoxWait({
+	icon: Icon,
+	id,
+}: {
+	icon: LucideIcon;
+	/** The row it holds a place for, when an address can land there. */
+	id?: string;
+}) {
 	return (
-		<div className={LINE} aria-busy>
+		<div className={LINE} aria-busy data-wait={id}>
 			<span className={cn(GLYPH_COL, "text-text-3")} aria-hidden>
 				<Icon className={GLYPH} />
 			</span>

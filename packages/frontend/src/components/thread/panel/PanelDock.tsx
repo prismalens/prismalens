@@ -78,7 +78,7 @@ const TIGHT = 300;
 const ROW_FIXED = 44;
 const ICON_TAB = 36;
 const CORNER = 64;
-const NAME = 112;
+const NAME = 140;
 /** The shown tab keeps a readable name; past that the others fold behind a count. */
 export const foldsTabs = (width: number, tabs: number, corner: boolean) =>
 	width > 0 &&
@@ -141,7 +141,7 @@ function Tab({ api }: IDockviewPanelHeaderProps) {
 				on
 					? "bg-surface-2 pr-1 pl-2 text-text-1 shadow-[0_0_0_1px_var(--hairline),0_1px_2px_rgb(0_0_0/0.12)]"
 					: "text-text-3 hover:text-text-1",
-				on && (width < TIGHT ? "max-w-[128px]" : "max-w-[200px]"),
+				on && "max-w-[200px]",
 				!on && (named ? "max-w-[160px] px-2" : "w-9 justify-center"),
 			)}
 		>

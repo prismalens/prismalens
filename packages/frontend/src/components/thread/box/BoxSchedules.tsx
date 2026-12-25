@@ -82,7 +82,7 @@ export function ScheduleRows({
 					onRetry={() => void cron.refetch()}
 				/>
 			) : !cron.data ? (
-				!own && <BoxWait icon={CalendarClock} />
+				!own && <BoxWait id="schedule" icon={CalendarClock} />
 			) : (
 				!own &&
 				!jobs.length && (
@@ -165,7 +165,7 @@ function JobRow({
 				id="schedule"
 				factId="schedule"
 				icon={CalendarClock}
-				label={label(j.name, repeats)}
+				label={j.name}
 				value={j.paused ? "Paused" : nextWord(j.next, now)}
 				hint={`${j.name} · ${repeats}`}
 				meta={
@@ -203,6 +203,7 @@ function JobRow({
 					className="flex flex-col gap-1 py-1 pr-2 pl-8"
 					data-testid="details-job-more"
 				>
+					<p className="m-0 text-meta text-text-3">{repeats}</p>
 					<p className="m-0 line-clamp-4 text-meta break-words text-text-2">
 						{j.prompt}
 					</p>

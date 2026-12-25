@@ -74,7 +74,7 @@ function CommandRow({
 					title="Stop this command?"
 					description={
 						<>
-							<code className="block max-h-24 overflow-y-auto font-mono text-mono break-all text-text-1">
+							<code className="my-2 block max-h-24 overflow-y-auto font-mono text-mono wrap-anywhere text-text-1">
 								{c.command}
 							</code>
 							It and everything it started end now. The thread stays as it is.

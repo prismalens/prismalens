@@ -8,9 +8,15 @@ import {
 	forgetPanelWidth,
 	hideQueryDevtools,
 	INVESTIGATION_ID,
+	installStreamDouble,
 	serveChat,
 } from "./live-stream-fixtures";
 import { openFromList } from "./panel-tabs";
+import {
+	serveWatchThread,
+	WATCH_THREAD_ID,
+	waitingAskThreadState,
+} from "./thread-watch-fixtures";
 
 // The shared panel layout (#973): the page, a right panel beside it, a frame that never scrolls.
 const RUN_URL = `/threads/${INVESTIGATION_ID}`;
@@ -296,7 +302,11 @@ test.describe("Panel width is kept after every kind of resize (#973)", () => {
 	test("1280 px: a split shows each side's open tab with its whole name, and lists the rest behind a count", async ({
 		page,
 	}) => {
-		await openRun(page, 1280);
+		await page.setViewportSize({ width: 1280, height: 840 });
+		await hideQueryDevtools(page);
+		await installStreamDouble(page);
+		await serveWatchThread(page, waitingAskThreadState());
+		await page.goto(`/threads/${WATCH_THREAD_ID}`);
 		await page.getByTestId("panel-toggle").click();
 		for (const type of [
 			"files",

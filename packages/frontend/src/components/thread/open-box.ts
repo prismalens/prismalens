@@ -12,18 +12,21 @@ const ROW: Record<BoxSection, string> = {
 	machine: "machine",
 };
 
+/** How long an address waits for its row; past it the person has moved on. */
+const WAIT_MS = 10_000;
+
 /** Text selected outside the box is being read or copied: the box is shown, and focus stays. */
 function selectingOutside(box: HTMLElement): boolean {
 	const s = window.getSelection();
 	return !!s && !s.isCollapsed && !box.contains(s.anchorNode);
 }
 
-/** Shows a section's row, or the box itself when a person hid that row; false while no box is drawn. */
+/** Shows a section's row, or the box itself when a person hid that row; false until its row is drawn. */
 function land(section: BoxSection): boolean {
 	const box = document.querySelector<HTMLElement>(
 		'[data-testid="details-card"]:not([aria-busy])',
 	);
-	if (!box) return false;
+	if (!box || box.querySelector(`[data-wait="${ROW[section]}"]`)) return false;
 	const el =
 		box.querySelector<HTMLElement>(`[data-testid="details-${ROW[section]}"]`) ??
 		box;
@@ -51,18 +54,46 @@ export function useOpenBox(o: {
 	const waiting = useRef<BoxSection | null>(null);
 	const docked = useRef(o.docked);
 	docked.current = o.docked;
-	const openBox = useCallback((section: BoxSection) => {
-		if (land(section)) return;
-		waiting.current = section;
-		if (!docked.current) setOpen(true);
-	}, []);
-	const onDrawn = useCallback(() => {
-		// After the pop-up has put focus on its own first control.
-		requestAnimationFrame(() => {
+	const frame = useRef(0);
+	/** The row last landed on, for a pop-up whose box then moves beside the thread. */
+	const last = useRef<BoxSection | null>(null);
+	useEffect(() => () => cancelAnimationFrame(frame.current), []);
+	/** Lands on a later frame: a row can come after the box, once its own read is in. */
+	const landSoon = useCallback(() => {
+		cancelAnimationFrame(frame.current);
+		const until = Date.now() + WAIT_MS;
+		const look = () => {
 			const section = waiting.current;
-			if (section && land(section)) waiting.current = null;
-		});
+			if (!section) return;
+			if (land(section)) {
+				waiting.current = null;
+				last.current = section;
+			} else if (Date.now() < until)
+				frame.current = requestAnimationFrame(look);
+		};
+		frame.current = requestAnimationFrame(look);
 	}, []);
+	const openBox = useCallback(
+		(section: BoxSection) => {
+			if (land(section)) return;
+			waiting.current = section;
+			// A pop-up opened now takes focus first; its `onDrawn` lands after that.
+			if (document.querySelector('[data-testid="details-card"]')) landSoon();
+			else if (!docked.current) setOpen(true);
+		},
+		[landSoon],
+	);
+	const onDrawn = landSoon;
+	useEffect(() => {
+		if (!o.docked || !open) return;
+		// A closing panel makes room, so the box leaves its pop-up: focus goes with it.
+		setOpen(false);
+		waiting.current ??= last.current;
+		landSoon();
+	}, [o.docked, open, landSoon]);
+	useEffect(() => {
+		if (!open) last.current = null;
+	}, [open]);
 	const landed = useRef(o.onLanded);
 	landed.current = o.onLanded;
 	useEffect(() => {

@@ -22,10 +22,13 @@ function Page({
 	asked,
 	docked = true,
 	rows = true,
+	reading = false,
 }: {
 	asked?: "workspace" | "scheduled";
 	docked?: boolean;
 	rows?: boolean;
+	/** The schedule row's own read is still out. */
+	reading?: boolean;
 }) {
 	out.current = useOpenBox({ asked, docked, onLanded });
 	return (
@@ -35,9 +38,13 @@ function Page({
 			{rows && (
 				<section data-testid="details-card">
 					<div data-testid="details-place">Folder</div>
-					<button type="button" data-testid="details-schedule">
-						Schedule
-					</button>
+					{reading ? (
+						<div data-wait="schedule" />
+					) : (
+						<button type="button" data-testid="details-schedule">
+							Schedule
+						</button>
+					)}
 				</section>
 			)}
 		</>
@@ -52,6 +59,16 @@ describe("opening the box at a row", () => {
 		expect(focused()).toBe("details-schedule");
 		expect(scrolled.mock.calls).toEqual([["details-schedule"]]);
 		expect(onLanded).toHaveBeenCalledTimes(1);
+	});
+
+	it("waits for a row whose own read is still out, then gives it focus", async () => {
+		const app = await renderWithApp(<Page asked="scheduled" reading />);
+		expect(scrolled).not.toHaveBeenCalled();
+		await app.rerender(<Page asked="scheduled" />);
+		await act(async () => {
+			await new Promise((r) => setTimeout(r, 50));
+		});
+		expect(focused()).toBe("details-schedule");
 	});
 
 	it("only shows the row while text outside the box is selected", async () => {
@@ -76,5 +93,23 @@ describe("opening the box at a row", () => {
 			await new Promise((r) => requestAnimationFrame(r));
 		});
 		expect(focused()).toBe("details-place");
+	});
+
+	it("closes the pop-up and keeps focus on the row when the box moves beside the thread", async () => {
+		const app = await renderWithApp(<Page docked={false} rows={false} />);
+		const frame = () =>
+			act(async () => {
+				await new Promise((r) => setTimeout(r, 50));
+			});
+		await act(async () => out.current.openBox("scheduled"));
+		await app.rerender(<Page docked={false} />);
+		await act(async () => out.current.onDrawn());
+		await frame();
+		expect(focused()).toBe("details-schedule");
+		(document.activeElement as HTMLElement).blur();
+		await app.rerender(<Page docked />);
+		await frame();
+		expect(out.current.open).toBe(false);
+		expect(focused()).toBe("details-schedule");
 	});
 });

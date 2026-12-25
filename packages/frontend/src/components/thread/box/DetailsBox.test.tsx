@@ -588,8 +588,8 @@ it("says a timer the person or a Stop paused is paused, not when it would run", 
 		...app.container.querySelectorAll('[data-testid="details-schedule"]'),
 	].map((l) => l.textContent);
 	expect(lines).toHaveLength(2);
-	expect(lines[0]).toMatch(/^Error rate· .*Paused$/);
-	expect(lines[1]).toMatch(/^Queue depth· .*no next run$/);
+	expect(lines[0]).toMatch(/^Error ratePaused$/);
+	expect(lines[1]).toMatch(/^Queue depthno next run$/);
 });
 
 describe("a timed job on the thread", () => {
@@ -643,9 +643,11 @@ describe("a timed job on the thread", () => {
 		const app = await show(contextOf([repo()]), { cron: { jobs: [job()] } });
 		expect(row(app, "job-more")).toBeNull();
 		await press(row(app, "schedule"));
-		expect(row(app, "job-more")?.querySelector("p")?.textContent).toBe(
-			"Read the error rate and say if it rose",
-		);
+		expect(
+			[...(row(app, "job-more")?.querySelectorAll("p") ?? [])].map(
+				(p) => p.textContent,
+			),
+		).toEqual(["Every 30 minutes", "Read the error rate and say if it rose"]);
 		await press(row(app, "job-run"));
 		await settle();
 		expect(written.splice(0)).toEqual([

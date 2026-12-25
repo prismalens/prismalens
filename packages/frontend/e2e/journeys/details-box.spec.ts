@@ -201,7 +201,12 @@ test.describe("the details box", () => {
 						threadId: WATCH_THREAD_ID,
 						title: "Add backoff to retries",
 						helperPlace: null,
-						machine: { hostName: "devbox", os: "linux", isHost: true },
+						machine: {
+							hostName: "devbox",
+							os: "linux",
+							isHost: true,
+							isOwner: true,
+						},
 						agent: { harness: "claude-code", model: null, effort: null },
 						workspace: {
 							layout: "single",
@@ -229,8 +234,8 @@ test.describe("the details box", () => {
 		await openThread(page);
 		const box = page.getByTestId("details-card");
 		await expect(box.getByTestId("details-sandbox")).toHaveText("No sandbox");
-		const commit = box.getByTestId("details-git-action");
-		await expect(commit).toHaveText("Commit");
+		// The agent is mid-turn, so the step waits, dimmed, in its place.
+		const commit = box.getByRole("button", { name: /^Commit/ });
 		await expect(commit).toBeInViewport({ ratio: 1 });
 	});
 });
