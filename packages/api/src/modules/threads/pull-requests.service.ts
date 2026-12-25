@@ -1673,12 +1673,7 @@ export class PullRequestsService implements OnModuleInit {
 	}
 
 	/** The files a PR changes, read live and kept 60 s per head commit, never stored (#1176 D14). */
-	async files(
-		investigationId: string,
-		prId: string,
-		/** Skips the kept copy, which may have been read while the branch stood elsewhere. */
-		{ fresh = false } = {},
-	): Promise<PrFiles> {
+	async files(investigationId: string, prId: string): Promise<PrFiles> {
 		const row = await this.prisma.pullRequest.findFirst({
 			where: { id: prId, investigationId },
 		});
@@ -1702,7 +1697,7 @@ export class PullRequestsService implements OnModuleInit {
 			);
 		const key = `${prId}:${headSha ?? ""}`;
 		const hit = this.filesCache.get(key);
-		if (!fresh && hit && clock.now() - hit.at < PR_CACHE_MS) return hit.files;
+		if (hit && clock.now() - hit.at < PR_CACHE_MS) return hit.files;
 		let files: PrFiles;
 		try {
 			const read = await host.readFiles(
@@ -1710,7 +1705,7 @@ export class PullRequestsService implements OnModuleInit {
 				pr.repo,
 				pr.number,
 			);
-			files = { headSha, ...read, unavailable: null };
+			files = { ...read, unavailable: null };
 		} catch (e) {
 			this.logger.warn(
 				`Could not read files on ${row.url}: ${e instanceof Error ? e.message : String(e)}`,
@@ -1721,7 +1716,9 @@ export class PullRequestsService implements OnModuleInit {
 		}
 		for (const [k, v] of this.filesCache)
 			if (clock.now() - v.at >= PR_CACHE_MS) this.filesCache.delete(k);
-		this.filesCache.set(key, { at: clock.now(), files });
+		// Files of another commit than the stored one are shown once and never kept under its name.
+		if (!files.headSha || files.headSha === headSha)
+			this.filesCache.set(key, { at: clock.now(), files });
 		return files;
 	}
 

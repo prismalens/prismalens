@@ -339,12 +339,41 @@ async function gitlabJobs(
 }
 
 /** A merge request's diffs, falling back to its changes on an older GitLab (#1176 D14). */
+/** The newest diff version: every push makes one with a higher id, back to an old commit too. */
+async function newestVersion(req: AuthenticatedRequestFn, base: string) {
+	try {
+		const res = await req("GET", `${base}/versions?per_page=100`, {
+			headers: { Accept: "application/json" },
+		});
+		const all = arr(await jsonOf(res)).map(obj);
+		const id = Math.max(...all.map((v) => Number(v.id)));
+		const sha = str(all.find((v) => v.id === id)?.head_commit_sha);
+		return sha ? { id, sha } : null;
+	} catch {
+		return null;
+	}
+}
+
+/** A diff names no commit, so it is tied to the version that is newest both before and after it. */
 async function readGitlabFiles(
 	req: AuthenticatedRequestFn,
 	project: string,
 	iid: number,
 ): Promise<FilesRead> {
 	const base = `projects/${encodeURIComponent(project)}/merge_requests/${iid}`;
+	const before = await newestVersion(req, base);
+	const read = await readGitlabDiffs(req, base);
+	const after = before && (await newestVersion(req, base));
+	return {
+		...read,
+		headSha: after && after.id === before.id ? after.sha : null,
+	};
+}
+
+async function readGitlabDiffs(
+	req: AuthenticatedRequestFn,
+	base: string,
+): Promise<Omit<FilesRead, "headSha">> {
 	const fileOf = (raw: unknown): PrFile | null => {
 		const d = obj(raw);
 		const path = str(d.new_path) ?? str(d.old_path);
