@@ -36,6 +36,19 @@
 	box-shadow: 0 1px 0 var(--hairline);
 }
 
+/* The shown tab gives way before the row's `+` and corner do. */
+.pl-dock .dv-tab:has([data-on]) {
+	flex-shrink: 1;
+	min-width: 0;
+}
+
+/* Folded, a narrow group's other tabs are in the list behind their count. */
+.pl-dock
+	.dv-tabs-and-actions-container:has([data-folds])
+	:is(.dv-tab:not(:has([data-on])), .dv-tabs-overflow-dropdown-default) {
+	display: none;
+}
+
 .pl-dock .dv-tab:focus-visible [data-dock-tab] {
 	box-shadow: 0 0 0 2px var(--accent);
 }

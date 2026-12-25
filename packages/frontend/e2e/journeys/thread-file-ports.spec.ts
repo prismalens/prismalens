@@ -670,9 +670,10 @@ test("in a split at 1280 a file's name and every action fit its half", async ({
 	expect(cut).toBe(0);
 });
 
+// The Computer row is hidden until a person ticks it, so its address lands on the box itself.
 for (const [query, row] of [
 	["panel=thread", "details-place"],
-	["panel=thread&section=machine", "details-machine"],
+	["panel=thread&section=machine", "details-card"],
 ] as const)
 	test(`an old ${query} address focuses ${row} in the box beside the thread`, async ({
 		page,

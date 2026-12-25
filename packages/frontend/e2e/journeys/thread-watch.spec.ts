@@ -135,10 +135,12 @@ test.describe("#1020 S2 — watch a thread work", () => {
 		await page.getByTestId("tools-expand").first().click();
 		await expect(page.getByTestId("step")).toHaveCount(3);
 
-		// A removed workspace has no counts: the box keeps its branch and drops the Changes row.
+		// A removed workspace has no counts: the box keeps its branch and says the changes are unknown.
 		const box = page.getByTestId("details-dock");
 		await expect(box.getByTestId("details-branch")).toBeVisible();
-		await expect(box.getByTestId("details-changes")).toHaveCount(0);
+		await expect(box.getByTestId("details-changes")).toHaveText(
+			"Changes unknown",
+		);
 		await page.getByTestId("panel-toggle").click();
 		await openFromList(page, "changes");
 		await expect(page.getByTestId("diff-unavailable")).toHaveText(

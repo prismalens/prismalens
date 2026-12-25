@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { SettlePreview } from "@prismalens/contracts";
+import type { SettlePreview, ThreadCommands } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
@@ -274,6 +274,32 @@ describe("A command is ended", () => {
 		const second = (await tool(t.id, "pl_command_stop", { id: cmd.id })).value;
 		expect([second.stopped, (second.command as { state: string }).state]).toEqual([false, "stopped"]);
 		expect(await stateOf(cmd.id)).toBe("stopped");
+	});
+
+	it("Given a person stops one of two running commands, Then only that one ends, the list holds the other, and a second Stop answers false", async () => {
+		const t = await owner();
+		const one = await waiting(t.id, t.folder, "one");
+		const two = await waiting(t.id, t.folder, "two");
+		const list = () => pl.api<ThreadCommands>(`${threadPath(t.id)}/commands`);
+		const stop = () => ok<{ stopped: boolean }>(`${threadPath(t.id)}/commands/${one.id}/stop`);
+		expect((await list()).commands.map((c) => [c.id, c.command, c.reason])).toEqual([
+			[one.id, "node wait.mjs one", "a long check"],
+			[two.id, "node wait.mjs two", "a long check"],
+		]);
+		expect(await stop()).toEqual({ stopped: true });
+		await gone(one.pids);
+		expect(two.pids.map(alive)).toEqual([true, true]);
+		expect((await list()).commands.map((c) => c.id)).toEqual([two.id]);
+		expect(await stop()).toEqual({ stopped: false });
+	});
+
+	it("Given a person stops a command through another thread, Then it answers 404 and the command keeps running", async () => {
+		const mine = await owner();
+		const other = await owner();
+		const cmd = await waiting(mine.id, mine.folder);
+		const res = await pl.fetchAs("POST", `${threadPath(other.id)}/commands/${cmd.id}/stop`, {});
+		expect(res.status).toBe(404);
+		expect([await stateOf(cmd.id), cmd.pids.map(alive)]).toEqual(["running", [true, true]]);
 	});
 
 	it("Given another thread's command id or an unknown id, Then read and stop answer not_found and it keeps running", async () => {

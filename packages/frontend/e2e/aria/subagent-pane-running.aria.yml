@@ -5,15 +5,19 @@
 - paragraph: Find whether orders_created_at exists on the primary.
 - button "Continue as thread"
 - button "Cancel"
-- log:
+- log "Transcript":
   - list:
-    - listitem:
-      - paragraph: Looking for the index in the schema.
     - listitem:
       - list:
         - listitem:
-          - button "Ran rg -n orders_idx db/"
+          - paragraph: Looking for the index in the schema.
     - listitem:
-      - paragraph: It is defined in db/schema.sql but missing on the primary.
+      - list:
+        - listitem:
+          - list:
+            - listitem:
+              - button "Ran rg -n orders_idx db/"
     - listitem:
-      - button "Copy"
+      - list:
+        - listitem:
+          - paragraph: It is defined in db/schema.sql but missing on the primary.

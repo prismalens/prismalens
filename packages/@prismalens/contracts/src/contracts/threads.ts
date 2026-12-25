@@ -62,10 +62,12 @@ import {
 	StartFixThreadSchema,
 	StartThreadResponseSchema,
 	StartThreadSchema,
+	StopThreadCommandSchema,
 	ThreadAsksSchema,
 	ThreadBatchCountSchema,
 	ThreadBatchIdSchema,
 	ThreadBatchResultSchema,
+	ThreadCommandsSchema,
 	ThreadContextSchema,
 	ThreadCronSchema,
 	ThreadFeedQuerySchema,
@@ -941,6 +943,35 @@ export const threadsContract = {
 		.meta({ access: "operate" })
 		.input(ThreadIdSchema)
 		.output(z.object({ resumed: z.number().int().nonnegative() })),
+
+	/**
+	 * Commands its agent left running past the turn, oldest first
+	 * GET /threads/{id}/commands
+	 */
+	commands: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/commands",
+			summary: "List the commands a thread's agent left running",
+			tags: ["threads"],
+		})
+		.input(ThreadIdSchema)
+		.output(ThreadCommandsSchema),
+
+	/**
+	 * Ends one of them and everything it started; `stopped: false` when it had ended by itself
+	 * POST /threads/{id}/commands/{commandId}/stop
+	 */
+	stopCommand: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/commands/{commandId}/stop",
+			summary: "Stop a command a thread's agent left running",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(StopThreadCommandSchema)
+		.output(z.object({ stopped: z.boolean() })),
 
 	/**
 	 * Read every linked PR from its host now, and look the branch up again

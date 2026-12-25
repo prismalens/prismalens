@@ -6,7 +6,7 @@ import type { ActionId } from "@/components/kit/actions";
 import type { RowDress } from "@/components/kit/menu-entries";
 import { Surface, SurfaceList, SurfaceMore } from "@/components/kit/Surface";
 import type { AppCtx } from "@/components/shell/app.actions";
-import { toast } from "@/hooks/use-toast";
+import { confirmed } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import type { OpenState } from "./open-state";
 
@@ -53,7 +53,7 @@ const dressOf = ({ name, state, unavailable, run }: OpenRow): RowDress => ({
 	why: unavailable?.short,
 	blocked:
 		unavailable &&
-		(() => toast({ title: unavailable.why, description: unavailable.next })),
+		(() => confirmed({ what: unavailable.why, detail: unavailable.next })),
 	note: state && (
 		<>
 			<span

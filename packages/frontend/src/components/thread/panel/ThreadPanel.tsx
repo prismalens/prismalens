@@ -18,9 +18,8 @@ import type { AppCtx } from "@/components/shell/app.actions";
 import { LayoutToggles } from "@/components/shell/LayoutToggles";
 import { useRightPanelWidth } from "@/components/shell/PanelShell";
 import { Button } from "@/components/ui/button";
-import { ToastAction } from "@/components/ui/toast";
-import { toast } from "@/hooks/use-toast";
 import { useAppCommand } from "@/lib/app-commands";
+import { confirmed } from "@/lib/feedback";
 import { bindingOf } from "@/lib/shortcuts";
 import { terminalStore } from "@/lib/terminal/store";
 import { openStates } from "./open-state";
@@ -82,19 +81,15 @@ export function ThreadPanel(props: ThreadPanelProps) {
 		const last = ids[0];
 		dock.close(ids);
 		if (ids.length < 2 || !last) return;
-		toast({
-			title: `Closed ${ids.length} tabs`,
-			action: (
-				<ToastAction
-					altText="Open them again"
-					onClick={() => {
-						dock.undo(last);
-						panel.reveal();
-					}}
-				>
-					Undo
-				</ToastAction>
-			),
+		confirmed({
+			what: `Closed ${ids.length} tabs`,
+			action: {
+				label: "Undo",
+				onClick: () => {
+					dock.undo(last);
+					panel.reveal();
+				},
+			},
 		});
 	};
 	const step = (by: 1 | -1) => {

@@ -1,30 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ChevronRight, PanelRight } from "lucide-react";
-import {
-	Fragment,
-	type ReactElement,
-	type ReactNode,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ChevronRight, type LucideIcon } from "lucide-react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import {
-	type BoxSlot,
-	boxHeight,
-	CARD_W,
-	type Density,
-	type DetailsRow,
-	dockFor,
-	ROW_H,
-	slotRows,
-	visibleRows,
-} from "./details";
-import { fact } from "./fact";
-import { KitPopover } from "./Popover";
+import { type FactId, fact } from "./fact";
+
+/** One fact of a card: a mark, its words, its value at the right. */
+export interface DetailsRow {
+	id: string;
+	/** The fact the row shows, from `registry/closed/fact.ts`. */
+	fact?: FactId;
+	/** Rows of one group sit together; a hairline separates groups. */
+	group: string;
+	icon?: LucideIcon;
+	/** A brand or agent mark in place of `icon`. */
+	mark?: ReactNode;
+	/** Tints the icon only (sheet §9.1); the words stay neutral. */
+	tone?: "danger" | "warn" | "accent" | "ok" | "sev-high" | "sev-low";
+	label: ReactNode;
+	value?: ReactNode;
+	/** Two lines for prose such as a likely cause; everything else is one. */
+	lines?: 1 | 2;
+	mono?: boolean;
+	quiet?: boolean;
+	onOpen?: () => void;
+	/** A row drawn by its caller, such as a line of buttons. */
+	control?: ReactNode;
+	/** Puts the row inside its object's registered surface, so right-click offers that object's menu. */
+	wrap?: (row: ReactElement) => ReactElement;
+}
 
 const TONE = {
 	danger: "text-danger",
@@ -34,9 +39,6 @@ const TONE = {
 	"sev-low": "text-sev-low",
 	ok: "text-ok",
 } as const;
-
-const ICON_BTN =
-	"flex size-7 items-center justify-center rounded-control text-text-2 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-surface-3";
 
 function Row({ row }: { row: DetailsRow }) {
 	const el = RowBody({ row });
@@ -117,48 +119,25 @@ function RowBody({ row }: { row: DetailsRow }) {
 	);
 }
 
-/** The rows at one density, grouped, with a hairline between groups. */
+/** The rows, grouped, with a hairline between groups. */
 export function DetailsCard({
 	rows,
-	density = "full",
 	className,
-	layout,
-	height,
-	fit,
 }: {
 	rows: DetailsRow[];
-	density?: Density;
 	className?: string;
-	/** The box's fixed slots: each keeps its height whatever it holds (#1101 category 21 item 6). */
-	layout?: readonly BoxSlot[];
-	height?: number;
-	fit?: boolean;
 }) {
-	if (layout)
-		return (
-			<SlotCard
-				rows={rows}
-				layout={layout}
-				className={className}
-				height={height}
-				fit={fit}
-			/>
-		);
-	const shown = visibleRows(rows, density);
-	const groups = shown
-		.map((r) => r.group)
-		.filter((g, i, all) => all.indexOf(g) === i);
+	const groups = [...new Set(rows.map((r) => r.group))];
 	return (
 		<section
 			aria-label="Details"
 			className={cn("flex flex-col rounded-pool bg-surface-1 p-1.5", className)}
-			data-testid="details-card"
-			data-density={density}
+			data-testid="fact-card"
 		>
 			{groups.map((g, i) => (
 				<Fragment key={g}>
 					{i > 0 && <div className="mx-2 my-1 h-px bg-hairline" />}
-					{shown
+					{rows
 						.filter((r) => r.group === g)
 						.map((r) => (
 							<Row key={r.id} row={r} />
@@ -166,186 +145,5 @@ export function DetailsCard({
 				</Fragment>
 			))}
 		</section>
-	);
-}
-
-function SlotCard({
-	rows,
-	layout,
-	className,
-	height,
-	fit = false,
-}: {
-	rows: DetailsRow[] | null;
-	layout: readonly BoxSlot[];
-	className?: string;
-	/** One height for every kind's box, so moving between threads never resizes it. */
-	height?: number;
-	/** Off the wide page (a phone's popover) slots may grow, so touch-sized controls never clip. */
-	fit?: boolean;
-}) {
-	return (
-		<section
-			aria-label="Details"
-			className={cn(
-				"flex flex-col overflow-hidden rounded-pool bg-surface-1 p-1.5",
-				className,
-			)}
-			style={fit ? undefined : { height: height ?? boxHeight(layout) }}
-			data-testid="details-card"
-			data-density="slots"
-			aria-busy={rows ? undefined : true}
-		>
-			{layout.map((slot, i) => {
-				const kept = rows ? slotRows(rows, slot) : null;
-				return (
-					<Fragment key={slot.id}>
-						{i > 0 && (
-							// Only above a slot with rows: a blank slot keeps its height without a rule.
-							<div
-								className={cn(
-									"mx-2 my-1 h-px shrink-0",
-									(kept === null || kept.length > 0) && "bg-hairline",
-								)}
-							/>
-						)}
-						<div
-							className={cn(
-								"flex shrink-0 flex-col",
-								!fit &&
-									(slot.scroll
-										? "overflow-y-auto overscroll-contain"
-										: "overflow-hidden"),
-							)}
-							style={
-								fit
-									? { minHeight: kept?.length ? undefined : 0 }
-									: {
-											// Quiet lines take only their rows; the spare height pools at the box's foot.
-											height:
-												kept?.length && kept.every((r) => r.quiet)
-													? kept.length * ROW_H
-													: slot.rows * ROW_H,
-										}
-							}
-							data-slot={slot.id}
-						>
-							{kept
-								? kept.map((r) => <Row key={r.id} row={r} />)
-								: Array.from(
-										{ length: slot.rows },
-										(_, n) => `${slot.id}.${n}`,
-									).map((k) => (
-										<div key={k} className="flex h-7 items-center px-2">
-											<Skeleton className="h-3 w-3/4" />
-										</div>
-									))}
-						</div>
-					</Fragment>
-				);
-			})}
-		</section>
-	);
-}
-
-function useBox() {
-	const ref = useRef<HTMLDivElement>(null);
-	const [box, setBox] = useState({ w: 0, h: 0 });
-	useEffect(() => {
-		const el = ref.current;
-		if (!el || typeof ResizeObserver === "undefined") return;
-		const ro = new ResizeObserver(([e]) =>
-			setBox({ w: e.contentRect.width, h: e.contentRect.height }),
-		);
-		ro.observe(el);
-		return () => ro.disconnect();
-	}, []);
-	return { ref, box };
-}
-
-/**
- * The thread page's right side: the box docked top-right beside the transcript, at one
- * place and size on every thread (#1101 category 21 item 6). Too narrow to sit beside the
- * transcript, it becomes a button; `off` gives the column alone while a pane is open.
- */
-export function DetailsDock({
-	rows,
-	layout,
-	height,
-	off = false,
-	button = true,
-	children,
-	className,
-	wrapCard = (card) => card,
-}: {
-	/** Too narrow to dock, the card waits behind a button; false when the page's own toggle opens the details. */
-	button?: boolean;
-	/** Null while the thread's facts load: the box shows its slots as placeholders. */
-	rows: DetailsRow[] | null;
-	layout: readonly BoxSlot[];
-	height?: number;
-	/**
-	 * No box and no button, the column alone: the caller keeps the dock while it hides, so its
-	 * column never remounts when a pane opens (#1130).
-	 */
-	off?: boolean;
-	/** Puts the card inside its caller's registered surface (#1125). */
-	wrapCard?: (card: ReactElement) => ReactElement;
-	/** The transcript column. */
-	children: ReactNode;
-	className?: string;
-}) {
-	const { ref, box } = useBox();
-	const fits = box.w ? dockFor(box.w) === "docked" : true;
-	const mode = off ? "off" : fits ? "docked" : button ? "button" : "off";
-	return (
-		<div
-			ref={ref}
-			className={cn(
-				"relative flex h-full min-w-0",
-				!off && ["gap-4", className],
-			)}
-			data-testid={off ? undefined : "details-dock"}
-			data-dock={off ? undefined : mode}
-		>
-			<div className="min-w-0 flex-1">{children}</div>
-			{mode === "docked" && (
-				<div className="relative shrink-0 pt-2" style={{ width: CARD_W }}>
-					{rows ? (
-						wrapCard(<SlotCard rows={rows} layout={layout} height={height} />)
-					) : (
-						<SlotCard rows={null} layout={layout} height={height} />
-					)}
-				</div>
-			)}
-			{mode === "button" && rows && (
-				<div className="absolute top-2 right-2">
-					<KitPopover
-						family="picker"
-						align="end"
-						label="Details"
-						hint="Details"
-						trigger={
-							<button
-								type="button"
-								aria-label="Details"
-								data-testid="details-button"
-								className={ICON_BTN}
-							>
-								<PanelRight className="size-3.5" />
-							</button>
-						}
-					>
-						{wrapCard(
-							<SlotCard
-								rows={rows}
-								layout={layout}
-								className="bg-transparent p-0"
-							/>,
-						)}
-					</KitPopover>
-				</div>
-			)}
-		</div>
 	);
 }

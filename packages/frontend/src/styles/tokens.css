@@ -12,6 +12,8 @@
 
 	--sidebar-w: 288px;
 	--rail-w: 64px;
+	/* The details box beside a thread; `kit/details.ts` reads it to decide when it fits. */
+	--box-w: 280px;
 	--header-h: 44px;
 	--reading-w: 52rem;
 	/* The thread's column (#1101, w2-research transcript-column): blocks take the lane,

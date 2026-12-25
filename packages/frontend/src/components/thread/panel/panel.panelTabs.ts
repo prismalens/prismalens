@@ -95,7 +95,7 @@ export const subagentsTab = define.panelTab({
 	pane: "thread",
 	place: { section: "sub-agents" },
 	offer: { action: "app.paneSubagents" },
-	states: { default: "details-started", phone: "details-started" },
+	states: { default: "details-subagent-list", phone: "details-subagent-list" },
 	stored: [{ column: "panel", value: "sub-agents" }],
 });
 
@@ -122,10 +122,10 @@ export const pageTab = define.panelTab({
 	stored: [{ column: "panel", value: "page" }],
 });
 
-/** The thread's project or schedule. The box and the palette open it; `+` does not list it. */
+/** The thread's project and its scripts. The palette opens it; `+` does not list it. */
 export const kindTab = define.panelTab({
 	id: "kind",
-	label: "Project or schedule",
+	label: "Project",
 	icon: Layers,
 	pane: "kind",
 	states: { default: "kind-scripts", phone: "kind-scripts" },

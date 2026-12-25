@@ -186,7 +186,7 @@ export const appPaneBrowser = define.action({
 
 export const appPaneKind = define.action({
 	id: "app.paneKind",
-	label: "Open the thread's project or schedule",
+	label: "Open the thread's project",
 	icon: Layers,
 	when: (f) => !!f.is?.paneKind,
 	run: () => runAppCommand("paneKind"),

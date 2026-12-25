@@ -21,9 +21,8 @@ import {
 	useNavigate,
 	useSearch,
 } from "@tanstack/react-router";
-import { ChevronLeft, FileDiff, Info, Plus, TriangleAlert } from "lucide-react";
+import { ChevronLeft, Plus, TriangleAlert } from "lucide-react";
 import {
-	type ReactElement,
 	type ReactNode,
 	startTransition,
 	useCallback,
@@ -58,15 +57,9 @@ import {
 	type TranscriptWindow,
 } from "@/components/investigation/WindowedTranscript";
 import { BlockThread } from "@/components/kit/blocks";
-import { DetailsCard, DetailsDock } from "@/components/kit/DetailsCard";
-import { type DetailsRow, dockFor, ROW_H } from "@/components/kit/details";
-import {
-	BOX_H,
-	DETAILS_LAYOUT,
-	detailsRows,
-} from "@/components/kit/details-registry";
+import { DetailsDock } from "@/components/kit/DetailsDock";
+import { dockFor } from "@/components/kit/details";
 import { fact } from "@/components/kit/fact";
-import { KitPopover } from "@/components/kit/Popover";
 import {
 	Status,
 	type StatusKind,
@@ -164,6 +157,9 @@ import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
 import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
 import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
 import { BrowserMark } from "./BrowserMark";
+import { BoxStandIn } from "./box/BoxStandIn";
+import type { DetailsBoxProps } from "./box/DetailsBox";
+import { DetailsButton } from "./box/DetailsButton";
 import type { ComposerState } from "./Composer";
 import { ComposerStandIn } from "./ComposerStandIn";
 import { decidedForYou } from "./composer/decided";
@@ -186,7 +182,6 @@ import { hasDesktopBrowser, hrefOf, placeOf } from "./panel/panel-links";
 import { KIND_TAB, type PanelSearch } from "./panel/panel-model";
 import { panelTabOf } from "./panel/panel-tabs";
 import { openBeside } from "./panel/thread-browser";
-import { detailsOf } from "./panel/thread-details";
 import { useDetailsCard } from "./panel/use-details-card";
 import { usePanel } from "./panel/use-panel";
 import { useThreadPanes } from "./panel/use-thread-panes";
@@ -198,7 +193,7 @@ import {
 	signInOf,
 } from "./session/StopDocks";
 import { usePageSlots } from "./slots";
-import { headerPr, PrSurface, ThreadPrChip } from "./ThreadPrChip";
+import { headerPr, ThreadPrChip } from "./ThreadPrChip";
 import { itemFromHash, threadLanding, wasOpenedBySend } from "./thread-landing";
 import { useRewind } from "./use-rewind";
 import { useSentSwitch } from "./use-sent-switch";
@@ -240,6 +235,10 @@ const Composer = lazyPart(
 			chipRow={!!(p.top || p.branch)}
 		/>
 	),
+);
+const DetailsBox = lazyPart(
+	() => import("./box/DetailsBox").then((m) => m.DetailsBox),
+	(p) => <BoxStandIn className={p.className} />,
 );
 const FollowButton = lazyPart(
 	() =>
@@ -1169,59 +1168,11 @@ export function ThreadPage({ id }: { id: string }) {
 			}),
 		openTerminal: () => panes.open("terminal"),
 	});
-	const detailRows = context.data
-		? detailsRows(
-				detailsOf({
-					context: context.data,
-					links: startLinks.data,
-					// Git trouble's step is the composer's strip; the box never says it twice.
-					actions: context.data.git ? undefined : card.actions,
-					folder: card.folder,
-					project: repo.data?.fullName ?? null,
-					source: workspace?.repos[0]?.url ?? null,
-					open: {
-						diff: workspace ? () => openPanel({ panel: "changes" }) : undefined,
-						// The PR row lands on that PR's checks, as the header chip does (#1101 category 15).
-						pr: () => {
-							const own = headerPr(context.data?.pullRequests ?? []);
-							openPanel({
-								panel: "thread",
-								section: own ? `pull-requests:${own.id}` : "pull-requests",
-							});
-						},
-						startedBy: startLinks.data?.startedBy
-							? () => {
-									const by = startLinks.data?.startedBy;
-									if (by)
-										void navigate({
-											to: "/threads/$id",
-											params: { id: by.id },
-										});
-								}
-							: undefined,
-						kind: () => openPanel({ panel: "kind" }),
-						// Threads it started are in the thread list; the panel lists its sub-agents.
-						started: startLinks.data?.subagents?.length
-							? () => openPanel({ panel: "thread", section: "sub-agents" })
-							: undefined,
-					},
-				}),
-			)
-		: null;
-	const counted = (context.data?.workspace?.repos ?? []).filter(
-		(r) => r.additions !== null && r.deletions !== null,
-	);
-	const phoneTotals = counted.length
-		? {
-				added: counted.reduce((n, r) => n + (r.additions ?? 0), 0),
-				removed: counted.reduce((n, r) => n + (r.deletions ?? 0), 0),
-			}
-		: null;
 	// The box holds the PR on wide screens; the header carries it when the box gives way.
-	const boxShown = !phone && !panelOpen && wide;
+	const boxShown = !phone && wide;
 	const box = useOpenBox({
 		asked: search.box,
-		ready: !!detailRows,
+		docked: boxShown,
 		onLanded: () =>
 			void navigate({
 				to: ".",
@@ -1229,6 +1180,69 @@ export function ThreadPage({ id }: { id: string }) {
 				replace: true,
 			}),
 	});
+	// A schedule once had a panel tab, `panel=kind`; the box's row holds it.
+	const oldRuns = search.panel === "kind" && context.data?.kind === "schedule";
+	useEffect(() => {
+		if (!oldRuns) return;
+		void navigate({
+			to: ".",
+			search: (s: Record<string, unknown>) => ({
+				...s,
+				panel: undefined,
+				box: "scheduled" as const,
+			}),
+			replace: true,
+		});
+	}, [oldRuns, navigate]);
+	const autoAt = inv?.harness
+		? HARNESS_REGISTRY[inv.harness as HarnessId]?.autoCompactPercent
+		: null;
+	// One short exchange has nothing to summarize; the meter waits for a second message.
+	// A long first turn near the window counts too: the next send may need room.
+	const meterShown =
+		!!inv?.usage &&
+		(recallable.length > 1 ||
+			!!win?.hasBefore ||
+			(!!inv.usage.size && inv.usage.used * 2 >= inv.usage.size));
+	const counted = (context.data?.workspace?.repos ?? []).filter(
+		(r) => r.additions !== null && r.deletions !== null,
+	);
+	const totals = counted.length
+		? {
+				added: counted.reduce((n, r) => n + (r.additions ?? 0), 0),
+				removed: counted.reduce((n, r) => n + (r.deletions ?? 0), 0),
+			}
+		: null;
+	const boxProps: DetailsBoxProps = {
+		threadId: id,
+		live: run.isActive,
+		context: context.data,
+		failed: context.isError,
+		onRetry: () => void context.refetch(),
+		card,
+		project: repo.data?.fullName ?? null,
+		source: workspace?.repos[0]?.url ?? null,
+		agent: inv?.harness,
+		harness: inv?.harness ? boxHarness : undefined,
+		usage: inv?.usage,
+		autoAt,
+		meter: meterShown,
+		session: inv?.session,
+		access: knownAccessLevel(inv?.accessLevel),
+		toolConnections: win?.state?.toolConnections,
+		...(workspace ? { onOpenDiff: () => openPanel({ panel: "changes" }) } : {}),
+		onOpenPr: (prId) =>
+			openPanel({ panel: "thread", section: `pull-requests:${prId}` }),
+		onOpenSubagent: openSubagent,
+		onOpenSubagents: () =>
+			openPanel({ panel: "thread", section: "sub-agents" }),
+		subagentsListed:
+			panelOpen &&
+			panel.view.tabs.some(
+				(t) => t.type === "sub-agents" && panel.view.shown.includes(t.id),
+			),
+		onDrawn: box.onDrawn,
+	};
 	const backToBox = () => setFocusSignal((n) => n + 1);
 	/** One tab's body: the thing itself, wherever its tab sits. */
 	const bodyOf = (tab: DockTab): ReactNode => {
@@ -1273,12 +1287,17 @@ export function ThreadPage({ id }: { id: string }) {
 		}
 		switch (tab.type) {
 			case "kind":
-				return context.data ? (
+				if (!context.data) return <Loading />;
+				return context.data.kind === "project" ? (
 					<PanelStack>
 						<KindTab context={context.data} />
 					</PanelStack>
 				) : (
-					<Loading />
+					<PaneUnavailable
+						title="No project here"
+						why="This thread was not started from a project."
+						testId="kind-none-here"
+					/>
 				);
 			case "changes":
 				return !workspace || workspace.layout === "folder" ? (
@@ -1447,56 +1466,6 @@ export function ThreadPage({ id }: { id: string }) {
 	}, [gitWorkspace, queryClient, id]);
 	const openPrPanel = (prId: string) =>
 		openPanel({ panel: "thread", section: `pull-requests:${prId}` });
-	const accessLevel = knownAccessLevel(inv?.accessLevel);
-	const sandbox =
-		accessLevel && inv?.harness
-			? levelSandbox(boxHarness, accessLevel)
-			: undefined;
-	const connections = Object.values(win?.state?.toolConnections ?? {});
-	const warnRows: DetailsRow[] = [
-		...(sandbox?.state === "none"
-			? [{ id: "sandbox", label: sandboxLine(sandbox) }]
-			: []),
-		...(connections.includes(false) && !connections.includes(true)
-			? [
-					{
-						id: "tools",
-						label: `Tools: ${toolsWord({ state: "not-reached" })}`,
-					},
-				]
-			: []),
-	].map((r) => ({
-		...r,
-		group: "tail",
-		priority: 1,
-		icon: TriangleAlert,
-		tone: "warn",
-	}));
-	const factRows = detailRows?.map((r) =>
-		r.id === "pr" && chipPr
-			? {
-					...r,
-					wrap: (row: ReactElement) => (
-						<PrSurface
-							pr={chipPr}
-							onOpen={openPrPanel}
-							onRefresh={() => void context.refetch()}
-							own={context.data?.ownPrIds?.includes(chipPr.id)}
-						>
-							{row}
-						</PrSurface>
-					),
-				}
-			: r.id === "schedule"
-				? { ...r, onOpen: () => openPanel({ panel: "kind" }) }
-				: r,
-	);
-	// First in their slot, which scrolls, so a warning is never below its edge.
-	const cardRows = factRows && [...warnRows, ...factRows];
-	// Each warning brings its own line, so the step under it (Commit) stays in view.
-	const boxLayout = DETAILS_LAYOUT.thread.map((slot) =>
-		slot.id === "tail" ? { ...slot, rows: slot.rows + warnRows.length } : slot,
-	);
 	// A review thread's path:line lands on that file and line in the diff (cp1 L6a item 1).
 	const openPrFile = (
 		pr: PullRequestView,
@@ -1757,45 +1726,15 @@ export function ThreadPage({ id }: { id: string }) {
 			{!phone && inv && (
 				<FollowButton threadId={inv.id} running={run.isActive} />
 			)}
-			{!boxShown && detailRows && (
-				// Where the box isn't docked its facts ride the header: the change totals, the whole box on a press.
-				<KitPopover
+			{!boxShown && inv && (
+				<DetailsButton
+					box={boxProps}
+					phone={phone}
 					open={box.open}
 					onOpenChange={box.setOpen}
-					family="picker"
-					align="end"
-					label="Details"
-					hint="Details"
-					trigger={
-						<button
-							type="button"
-							aria-label="Details"
-							className="flex h-7 shrink-0 items-center gap-1 rounded-control px-1.5 font-mono text-mono text-text-2 tabular-nums outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-surface-3 max-sm:h-auto max-sm:min-h-11"
-							data-testid="phone-facts"
-						>
-							{phone ? (
-								<FileDiff className="size-4 text-text-3" aria-hidden />
-							) : (
-								<Info className="size-3.5" aria-hidden />
-							)}
-							{phone && phoneTotals ? (
-								<span>
-									<span className="text-ok">+{phoneTotals.added}</span>{" "}
-									<span className="text-danger">−{phoneTotals.removed}</span>
-								</span>
-							) : null}
-						</button>
-					}
 				>
-					{card.wrap(
-						<DetailsCard
-							rows={cardRows ?? []}
-							layout={boxLayout}
-							fit
-							className="bg-transparent p-0"
-						/>,
-					)}
-				</KitPopover>
+					<DetailsBox {...boxProps} />
+				</DetailsButton>
 			)}
 			{/* One ⋯ at every width; a phone also folds the header's own controls into it. */}
 			{inv && (
@@ -2332,19 +2271,11 @@ export function ThreadPage({ id }: { id: string }) {
 						footer={slots.composerFooter}
 						usageRing
 						context={
-							// One short exchange has nothing to summarize; the control waits for a second message.
-							// A long first turn near the window counts too: the next send may need room.
-							inv.usage &&
-							(recallable.length > 1 ||
-								win?.hasBefore ||
-								(!!inv.usage.size && inv.usage.used * 2 >= inv.usage.size))
+							meterShown && inv.usage
 								? {
 										used: inv.usage.used,
 										size: inv.usage.size,
-										autoAt: inv.harness
-											? HARNESS_REGISTRY[inv.harness as HarnessId]
-													?.autoCompactPercent
-											: null,
+										autoAt,
 										canCompact: !!inv.session?.compactCommand,
 										canFresh: !run.isActive,
 									}
@@ -2395,12 +2326,13 @@ export function ThreadPage({ id }: { id: string }) {
 						<div ref={areaRef} className="flex min-h-0 flex-1 flex-col">
 							{/* Always the dock, so opening a pane never remounts the transcript and composer (#1130). */}
 							<DetailsDock
-								off={phone || panelOpen}
-								button={false}
-								rows={cardRows ?? null}
-								layout={boxLayout}
-								height={BOX_H + warnRows.length * ROW_H}
-								wrapCard={card.wrap}
+								docked={boxShown}
+								card={
+									<DetailsBox
+										{...boxProps}
+										className="max-h-full rounded-pool bg-surface-1"
+									/>
+								}
 								className="pr-3"
 							>
 								{/* Under 54rem the centred lane leaves the turn marks no room, so it keeps them a gutter. */}
@@ -2428,7 +2360,7 @@ export function ThreadPage({ id }: { id: string }) {
 										pageTitle: (key) => pageAt(run.events, key)?.title,
 									}}
 									tools={panes.tools}
-									totals={phoneTotals}
+									totals={totals}
 									onOpenTool={panes.open}
 									body={bodyOf}
 									phone={phone}

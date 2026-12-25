@@ -7,10 +7,8 @@ import type {
 	RunWorkspace,
 	ThreadContext,
 } from "@prismalens/contracts";
-import { type ReactElement, useState } from "react";
-import { Surface } from "@/components/kit/Surface";
+import { useState } from "react";
 import { Loading } from "@/components/shared/State";
-import { Button } from "@/components/ui/button";
 import { orpc } from "@/lib/api/orpc-client";
 import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
@@ -25,9 +23,6 @@ const GitDialog = lazyPart(
 	() => import("./GitDialog").then((m) => m.GitDialog),
 	<Loading rows={1} />,
 );
-const DetailsActions = lazyPart(() =>
-	import("./DetailsActions").then((m) => m.DetailsActions),
-);
 const DetailsFolder = lazyPart(() =>
 	import("./DetailsActions").then((m) => m.DetailsFolder),
 );
@@ -37,8 +32,8 @@ const onBranch = (r: { branch: string | null; detached?: boolean }) =>
 	!!r.branch && !r.detached;
 
 /**
- * The box's live parts: its one git action, the folder opener with the terminal
- * behind it, and the surface that gives them to right-click and the palette.
+ * The box's live parts: the repository its Git rows act on and what can be done there, the
+ * folder opener with the terminal behind it, and the context right-click and the palette read.
  */
 export function useDetailsCard(o: {
 	threadId: string;
@@ -126,7 +121,8 @@ export function useDetailsCard(o: {
 				moved: !!loose?.tip && loose.tip !== loose.head,
 			})
 		: null;
-	const folder = !!context?.workspace && !!context.machine.isHost;
+	const missing = !!work?.missing;
+	const folder = !!context?.workspace && !!context.machine.isHost && !missing;
 	// Without an editor the host opens its saved default; the split names and changes it.
 	const open = (editor?: EditorChoice) =>
 		void ownError(
@@ -148,7 +144,7 @@ export function useDetailsCard(o: {
 							description: getErrorMessage(e),
 						}),
 			);
-	const gitEnabled = !!work && !!context?.machine.isOwner;
+	const gitEnabled = !!work && !missing && !!context?.machine.isOwner;
 	const canPush =
 		!!branch && work?.gitHost !== null && work?.gitHost !== "other";
 	const base = own?.baseRef || work?.from || "main";
@@ -273,37 +269,7 @@ export function useDetailsCard(o: {
 			},
 		},
 	};
-	const actions =
-		primary || gitEnabled ? (
-			<>
-				{gitEnabled && repos.length > 1 && (
-					<fieldset
-						aria-label="Git repository"
-						className="flex flex-wrap gap-1"
-					>
-						{repos.map((r) => (
-							<Button
-								type="button"
-								variant="secondary"
-								key={r.name}
-								aria-pressed={work.name === r.name}
-								onClick={() => select(r.name)}
-							>
-								{r.name}
-							</Button>
-						))}
-					</fieldset>
-				)}
-				<DetailsActions ctx={ctx} primary={primary} />
-			</>
-		) : undefined;
 	const folderOpener = folder ? <DetailsFolder ctx={ctx} /> : undefined;
-	/** The card inside its registered surface; the transcript beside it is not part of it. */
-	const wrap = (card: ReactElement) => (
-		<Surface id="thread.details" ctx={ctx}>
-			<div>{card}</div>
-		</Surface>
-	);
 	const gitForm = dialog?.id === o.threadId && (
 		<GitDialog
 			key={o.threadId}
@@ -317,5 +283,16 @@ export function useDetailsCard(o: {
 			}}
 		/>
 	);
-	return { gitForm, actions, folder: folderOpener, wrap, primary, ctx };
+	return {
+		gitForm,
+		folder: folderOpener,
+		primary,
+		ctx,
+		/** The repository the Git rows are about. */
+		repo: work,
+		repos: repos.map((r) => r.name),
+		selectRepo: select,
+		/** This device may run Git steps in the thread's folder. */
+		canGit: gitEnabled,
+	};
 }

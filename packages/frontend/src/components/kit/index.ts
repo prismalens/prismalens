@@ -13,21 +13,8 @@ export {
 	type SurfaceDef,
 	type SurfaceId,
 } from "./actions";
-export { DetailsCard, DetailsDock } from "./DetailsCard";
-export {
-	type Density,
-	type DetailsRow,
-	densityFor,
-	dockFor,
-	visibleRows,
-} from "./details";
-export {
-	DETAILS_REGISTRY,
-	type Details,
-	type DetailsPr,
-	detailsRows,
-	type ThreadDetails,
-} from "./details-registry";
+export { DetailsDock } from "./DetailsDock";
+export { dockFor } from "./details";
 export { Help } from "./Help";
 export { ListCard, ListGrid } from "./ListCard";
 export { Mark } from "./Mark";

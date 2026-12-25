@@ -81,7 +81,7 @@ async function opened(id: string, at = 0) {
 	});
 	const rows = [
 		...document.querySelectorAll(
-			'[data-testid="details-card"] > div[data-testid]',
+			'[data-testid="fact-card"] > div[data-testid]',
 		),
 	].filter((r) => r.getAttribute("data-testid") !== "details-actions");
 	const actions = q("details-actions");

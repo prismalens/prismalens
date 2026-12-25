@@ -1,10 +1,4 @@
 - 'heading "Usage: limits, one agent reports none" [level=2]'
-- group "Range":
-  - button /\d+[hmsp]+/
-  - button "7d" [pressed]
-  - button "30d"
-- 'button "Project: All projects"'
-- 'button "Agent: All agents"'
 - tablist "Usage":
   - tab "Tokens"
   - tab "Cost"
@@ -12,11 +6,17 @@
 - tabpanel "Limits":
   - region "Claude Code":
     - heading "Claude Code" [level=3]
-    - text: /\d+:\d+/
+    - text: /Claude Code's figures \d+:\d+/
     - button "Refresh"
-    - 'img /Session, 5 hours: \d+% used, \d+% of the window has passed/'
-    - 'img /Weekly: \d+% used, \d+% of the window has passed/'
-    - 'img /Weekly, Opus: not reported, \d+% of the window has passed/'
+    - text: /Session, 5 hours \d+% used/
+    - 'button /Session, 5 hours: \d+% used, \d+% of the window has passed/'
+    - paragraph: /At its average so far, runs out in \d+[hmsp]+ [\d,.]+[bkmBKM]+/
+    - text: /Resets in \d+[hmsp]+ [\d,.]+[bkmBKM]+ \d+:\d+ Weekly \d+% used/
+    - 'button /Weekly: \d+% used, \d+% of the window has passed/'
+    - paragraph: At its average so far, lasts to the reset
+    - text: /Resets in 3d \d+[hmsp]+ Sun \d+:\d+ Weekly, Opus Not reported/
+    - 'button /Weekly, Opus: not reported, \d+% of the window has passed/'
+    - text: /Resets in 3d \d+[hmsp]+ Sun \d+:\d+/
   - region "Codex":
     - heading "Codex" [level=3]
     - text: Not reported

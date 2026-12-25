@@ -7,9 +7,11 @@ import {
 	type OnApplicationBootstrap,
 	type OnModuleDestroy,
 } from "@nestjs/common";
+import { ORPCError } from "@orpc/server";
 import { hostNameReaches } from "@prismalens/agent-host";
 import {
 	type InvestigationJobData,
+	type RunningCommand,
 	RunWorkspaceSchema,
 } from "@prismalens/contracts";
 import type { ThreadCommand } from "@prismalens/database";
@@ -155,6 +157,39 @@ export class ThreadCommandsService
 		return this.prisma.threadCommand.count({
 			where: { investigationId: { in: [...threadIds] }, state: "running" },
 		});
+	}
+
+	/** What runs on a thread now, oldest first, for its person. */
+	async listRunning(threadId: string): Promise<RunningCommand[]> {
+		await this.look();
+		const rows = await this.prisma.threadCommand.findMany({
+			where: { investigationId: threadId, state: "running" },
+			orderBy: { startedAt: "asc" },
+		});
+		return rows.map((r) => ({
+			id: r.id,
+			command: r.command,
+			reason: r.reason,
+			startedAt: r.startedAt.toISOString(),
+		}));
+	}
+
+	/** A person's Stop on one command; false when it had ended by itself. */
+	async stopForUser(threadId: string, id: string): Promise<boolean> {
+		if (await this.stop([threadId], id)) return true;
+		const row = await this.prisma.threadCommand.findFirst({
+			where: { id, investigationId: threadId },
+			select: { state: true },
+		});
+		if (!row)
+			throw new ORPCError("NOT_FOUND", {
+				message: "This thread has no such command",
+			});
+		if (row.state === "running")
+			throw new ORPCError("CONFLICT", {
+				message: "The command could not be ended and is still running",
+			});
+		return false;
 	}
 
 	/** Ends the threads' running commands, or only `id`; returns how many it stopped. */

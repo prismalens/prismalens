@@ -496,19 +496,16 @@ describe("ThreadPanel: tab names", () => {
 	});
 });
 
-describe("ThreadPanel: a thread about a schedule or a project", () => {
-	it.each(["Project", "Runs"])(
-		"opens the %s tab at ?panel=kind, and draws no row for it",
-		async (subject) => {
-			const page = await mount({ subject, url: "/t?panel=kind" });
-			expect(page.view().tabs.map((t) => t.type)).toEqual(["kind"]);
-			expect(page.tabs()).toEqual([subject]);
-			expect(page.one('[data-testid="panel-body"]').textContent).toBe(
-				"kind body",
-			);
-			await page.click('[data-testid="panel-tab-close"]');
-			await page.show({ panel: "new" });
-			expect(listed(page)).toEqual(OFFERED);
-		},
-	);
+describe("ThreadPanel: a thread about a project", () => {
+	it("opens the Project tab at ?panel=kind, and draws no row for it", async () => {
+		const page = await mount({ subject: "Project", url: "/t?panel=kind" });
+		expect(page.view().tabs.map((t) => t.type)).toEqual(["kind"]);
+		expect(page.tabs()).toEqual(["Project"]);
+		expect(page.one('[data-testid="panel-body"]').textContent).toBe(
+			"kind body",
+		);
+		await page.click('[data-testid="panel-tab-close"]');
+		await page.show({ panel: "new" });
+		expect(listed(page)).toEqual(OFFERED);
+	});
 });

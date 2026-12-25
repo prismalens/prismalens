@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { toast } from "@/hooks/use-toast";
 import { client } from "@/lib/api/orpc-client";
+import { failed } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { ownError } from "@/lib/save-errors";
 
@@ -35,14 +35,11 @@ export function onBrowserPick(
 export async function openBeside(threadId: string, url: string): Promise<void> {
 	try {
 		const tab = await ownError(
-			"Its own toast names what failed",
+			"Its own notice names what failed",
 			client.browser.open({ id: threadId, url }),
 		);
 		pickBrowserTab(threadId, tab.id);
 	} catch (e) {
-		toast({
-			title: "Could not open the page",
-			description: getErrorMessage(e),
-		});
+		failed({ what: "Could not open the page", why: getErrorMessage(e) });
 	}
 }

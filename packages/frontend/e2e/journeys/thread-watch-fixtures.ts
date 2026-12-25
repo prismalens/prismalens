@@ -16,6 +16,8 @@ export const WATCH_CWD = "/tmp/worktrees/pl-f5555555";
 export const WATCH_HEAD = "abc123def4567890abc123def4567890abc12345";
 
 export interface WatchThreadState {
+	/** The agent that answers; none by default. */
+	harness?: string;
 	status: string;
 	kind?: string;
 	events: CanonicalEvent[];
@@ -188,7 +190,7 @@ export async function serveWatchThread(
 		kind: state.kind ?? "chat",
 		title: "Add backoff to retries",
 		accessLevel: "supervised",
-		harness: null,
+		harness: state.harness ?? null,
 		model: null,
 		effort: null,
 		startedAt: at(0),

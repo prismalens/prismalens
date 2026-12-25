@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
 import { createDock, type DockStore, GROUP_MIN, roomFor } from "./dock-store";
-import { PanelDock, type TabFace } from "./PanelDock";
+import { foldsTabs, PanelDock, type TabFace } from "./PanelDock";
 import {
 	type DockNode,
 	type DockTab,
@@ -140,6 +140,48 @@ const bodies = (app: App) =>
 	);
 const has = (app: App, testid: string) =>
 	app.container.querySelector(`[data-testid="${testid}"]`) !== null;
+
+describe("PanelDock: a narrow split", () => {
+	it.each([
+		["one tab", 256, 1, true, false],
+		["three that fit without the corner", 256, 3, false, false],
+		["three beside the corner", 256, 3, true, true],
+		["four", 256, 4, false, true],
+		["four in a roomy group", 420, 4, true, false],
+		["a group not measured yet", 0, 4, true, false],
+	])("folds its other tabs or not: %s", (_what, width, tabs, corner, folds) => {
+		expect(foldsTabs(width, tabs, corner)).toBe(folds);
+	});
+
+	it("lists the folded tabs behind their count, and shows the one pressed", async () => {
+		for (const prop of ["offsetWidth", "clientWidth"] as const)
+			vi.spyOn(HTMLElement.prototype, prop, "get").mockReturnValue(256);
+		const dock = makeDock();
+		const app = await draw(dock);
+		await stays(dock, "browser");
+		await file(dock, "a");
+		await file(dock, "b");
+		await file(dock, "c");
+		const count = app.container.querySelector<HTMLElement>(
+			'[data-testid="panel-tabs-folded"]',
+		);
+		expect(count?.textContent).toBe("4");
+		await step(() => count?.click());
+		const rows = [
+			...document.querySelectorAll<HTMLElement>(
+				'[data-testid="panel-tab-list-row"]',
+			),
+		];
+		expect(rows.map((r) => r.getAttribute("aria-current"))).toEqual([
+			null,
+			null,
+			null,
+			"true",
+		]);
+		await step(() => rows[1]?.click());
+		expect(activeName(dock)).toBe("N-a");
+	});
+});
 
 describe("PanelDock: empty", () => {
 	it("shows the empty page, plus and corner with no tabs, and draws the first tab's body", async () => {

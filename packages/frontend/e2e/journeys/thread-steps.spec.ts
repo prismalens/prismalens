@@ -125,8 +125,6 @@ test("the sideways guard sees a spill inside the thread sheet", async ({
 test("phone Details warns when tools did not reach the model", async ({
 	page,
 }) => {
-	// The box has no such row yet, and this one must not merge without it.
-	test.skip(true, "the tools warning comes with the details box");
 	await page.setViewportSize({ width: 390, height: 844 });
 	await serveChat(page, [
 		{
@@ -142,25 +140,23 @@ test("phone Details warns when tools did not reach the model", async ({
 			calls: [],
 		},
 	]);
-	await page.goto(`${url}?panel=thread`);
-	const tools = page.getByTestId("session-row-tools");
-	await expect(tools).toBeVisible();
-	await expect(tools).toHaveClass(/text-warn/);
-	await expect(tools).toHaveText("Did not reach the model");
+	await page.goto(url);
+	await page.getByTestId("phone-facts").click();
+	const tools = page.getByTestId("details-tools");
+	await expect(tools).toHaveText("Tools not connected");
+	await expect(tools).toHaveAttribute("data-tone", "warn");
 });
 
-test("Session keeps the disconnected warning outside the summary's transcript page", async ({
+test("the details box keeps the disconnected warning outside the summary's transcript page", async ({
 	page,
 }) => {
-	// The box has no such row yet, and this one must not merge without it.
-	test.skip(true, "the tools warning comes with the details box");
 	await serveChat(page);
 	await serveThreadWindow(page, INVESTIGATION_ID, () => makeToolStepEvents(2), {
 		first: false,
 	});
-	await page.goto(url + "?panel=thread#item-2");
+	await page.goto(`${url}#item-2`);
 	await expect(page.locator("#step-1")).toBeVisible();
-	await expect(page.getByTestId("session-row-tools")).toHaveText(
-		"Did not reach the model",
+	await expect(page.getByTestId("details-tools")).toHaveText(
+		"Tools not connected",
 	);
 });

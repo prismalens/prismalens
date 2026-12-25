@@ -10,12 +10,6 @@ import {
 	type ThreadLinks,
 } from "@prismalens/contracts";
 import { useState } from "react";
-import { DetailsCard } from "@/components/kit/DetailsCard";
-import {
-	BOX_H,
-	DETAILS_LAYOUT,
-	detailsRows,
-} from "@/components/kit/details-registry";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { Loading, Problem } from "@/components/shared/State";
 import type { AppCtx } from "@/components/shell/app.actions";
@@ -23,10 +17,7 @@ import type {
 	DiffFileCtx,
 	DiffLineCtx,
 } from "@/components/thread/diff/diff.actions";
-import {
-	DetailsActions,
-	DetailsFolder,
-} from "@/components/thread/panel/DetailsActions";
+import { DetailsFolder } from "@/components/thread/panel/DetailsActions";
 import type {
 	DetailsCtx,
 	EditorChoice,
@@ -55,13 +46,7 @@ import {
 } from "@/components/thread/panel/panel-layout";
 import { PANEL_TABS } from "@/components/thread/panel/panel-tabs";
 import { ThreadPanel } from "@/components/thread/panel/ThreadPanel";
-import {
-	PlanSection,
-	SessionSection,
-	StartedSection,
-	startedHeading,
-} from "@/components/thread/panel/ThreadSections";
-import { startedCount } from "@/components/thread/panel/thread-details";
+import { PlanSection } from "@/components/thread/panel/ThreadSections";
 import type { Panel } from "@/components/thread/panel/use-panel";
 import type { PaneTool } from "@/components/thread/panel/use-thread-panes";
 import { levelModeId } from "@/lib/access-levels";
@@ -132,76 +117,6 @@ const WATCHES: PrWatch[] = [
 	{ state: "stopped", reason: "merged" },
 ];
 
-const LINKS: ThreadLinks = {
-	startedBy: {
-		id: fixtureId("t0"),
-		title: "Checkout 502s after deploy",
-		link: "/threads/t0",
-		state: "running",
-		unread: 0,
-		via: "agent",
-	},
-	started: (
-		[
-			["t2", "queued", 0, "tester"],
-			["t3", "running", 2, "reviewer"],
-			["t4", "answered", 0, "docs"],
-			["t5", "failed", 1, "build"],
-			["t6", "stopped", 0, "deep"],
-			["t7", "running", 0, "load"],
-			["t8", "answered", 0, "cache"],
-		] as const
-	).map(([id, state, unread, what], i) => ({
-		id,
-		title: `Check the ${what} path`,
-		link: `/threads/${id}`,
-		state,
-		unread,
-		harness: "claude-code",
-		via: (["agent", "fork", "fix", "side"] as const)[i % 4],
-		startedAt: `2026-11-05T11:0${i}:00Z`,
-		endedAt:
-			state === "answered" || state === "stopped" || state === "failed"
-				? `2026-11-05T11:${i + 3}5:00Z`
-				: null,
-	})),
-	subagents: [
-		{
-			sessionId: "s-run",
-			parentSessionId: null,
-			title: "Read the pool settings",
-			state: "running",
-			startedAt: "2026-11-05T11:00:30Z",
-			endedAt: null,
-		},
-		{
-			sessionId: "s-fail",
-			parentSessionId: null,
-			title: "Bisect the deploy",
-			state: "failed",
-			startedAt: "2026-11-05T11:01:00Z",
-			endedAt: "2026-11-05T11:03:20Z",
-		},
-		{
-			sessionId: "s-done",
-			parentSessionId: null,
-			title: "Readiness check",
-			state: "completed",
-			startedAt: "2026-11-05T11:02:00Z",
-			endedAt: "2026-11-05T11:02:48Z",
-		},
-	],
-	allowance: { grantedAt: "2026-11-05T11:00:00Z" },
-	chainId: "t0",
-	limits: {
-		agentsStartThreads: "ask",
-		perStarter: 4,
-		total: 10,
-		turnsPerDay: 200,
-		pairPerDay: 20,
-	},
-};
-
 const base = {
 	threadId: "t1",
 	title: "Fix the checkout timeout",
@@ -213,110 +128,16 @@ const base = {
 	pullRequests: [],
 };
 
-const TOKENS = {
-	input: 1800,
-	output: 350,
-	cacheRead: 0,
-	cacheWrite: 0,
-	total: 2150,
-};
-/** The Session section's usage in each state (#1176 D10). */
-const USAGES: {
-	caption: string;
-	context: Parameters<typeof SessionSection>[0]["context"];
-}[] = [
-	{
-		caption: "Usage, two currencies, a resumed session",
-		context: {
-			...base,
-			usage: {
-				context: { used: 48_000, size: 200_000, at: "2026-11-05T11:58:00Z" },
-				turns: 3,
-				tokens: TOKENS,
-				costs: [
-					{ amount: 0.15, currency: "USD" },
-					{ amount: 1, currency: "EUR" },
-				],
-				unpricedTurns: 0,
-			},
-			session: {
-				how: "resume",
-				cause: "follow_up",
-				harness: "claude-code",
-				model: "opus",
-			},
-		},
-	},
-	{
-		caption: "Context at 85% (warn), one turn unpriced, a new session",
-		context: {
-			...base,
-			usage: {
-				context: { used: 170_000, size: 200_000, at: "2026-11-05T11:58:00Z" },
-				turns: 4,
-				tokens: TOKENS,
-				costs: [{ amount: 0.42, currency: "USD" }],
-				unpricedTurns: 1,
-			},
-			session: {
-				how: "new",
-				cause: "follow_up",
-				harness: "claude-code",
-				model: "opus",
-			},
-		},
-	},
-	{
-		caption: "Context at 95% (danger), no turn priced",
-		context: {
-			...base,
-			usage: {
-				context: { used: 190_000, size: 200_000, at: "2026-11-05T11:58:00Z" },
-				turns: 2,
-				tokens: TOKENS,
-				costs: [],
-				unpricedTurns: 2,
-			},
-			session: null,
-		},
-	},
-	{
-		caption: "Nothing reported, no session recorded",
-		context: { ...base, session: null },
-	},
-];
-
-const KINDS: ThreadContext[] = [
-	{
-		...base,
-		kind: "schedule",
-		schedule: {
-			id: "s1",
-			name: "Morning check",
-			recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
-			nextRunAt: "2026-11-06T09:00:00Z",
-			lastRuns: [
-				{ id: "r1", status: "completed", at: "2026-11-05T09:00:00Z" },
-				{ id: "r2", status: "failed", at: "2026-11-04T09:00:00Z" },
-			],
-		},
-	},
-	{
-		...base,
-		kind: "project",
-		project: { id: "p1", name: "acme/shop" },
-		scripts: [{ runner: "pnpm", name: "test", command: "pnpm run test" }],
-	},
-];
-
 const box = "flex flex-col gap-2 rounded-pool bg-surface-1 p-2";
 
-const PROJECT = KINDS.find((k) => k.kind === "project") as Extract<
-	ThreadContext,
-	{ kind: "project" }
->;
+const PROJECT: Extract<ThreadContext, { kind: "project" }> = {
+	...base,
+	kind: "project",
+	project: { id: "p1", name: "acme/shop" },
+	scripts: [{ runner: "pnpm", name: "test", command: "pnpm run test" }],
+};
 /** The owner's Scripts: stored first with their menus, then what the folder declares; then none. */
-const SCRIPT_KINDS: ThreadContext[] = [
+const SCRIPT_KINDS: (typeof PROJECT)[] = [
 	{
 		...PROJECT,
 		machine: { ...PROJECT.machine, isOwner: true },
@@ -360,22 +181,6 @@ const openWithCtx = (
 		},
 	},
 });
-const detachedRows = (pushable: boolean) => {
-	const ctx = openWithCtx(true, {
-		name: "prismalens/acme-shop-1f2e",
-		pushable,
-	});
-	return detailsRows({
-		kind: "thread",
-		machine: "build-box · Linux",
-		place: { name: "acme/shop", path: "/work/pl-1f2e/repo" },
-		detached: "9f3c2ab",
-		changes: { added: 12, removed: 3 },
-		folder: <DetailsFolder ctx={ctx} />,
-		actions: <DetailsActions ctx={ctx} primary="branchAndPush" />,
-	});
-};
-
 /** UI 2's states in the gallery (#1024). Only UI 2 edits this file. */
 const noopFile = () => {};
 /** A file that can revert, for the diff-file menu state. */
@@ -555,21 +360,6 @@ const PLAN: PlanEntry[] = [
 	{ content: "Open a PR", status: "pending" },
 ];
 
-/** Full access runs this agent unsandboxed, and its tools never connected: both rows read amber. */
-const UNSANDBOXED = {
-	...GALLERY_HARNESS,
-	checked: GALLERY_HARNESS.checked && {
-		...GALLERY_HARNESS.checked,
-		outcome: "answers-acp" as const,
-		sandbox: {
-			[levelModeId(GALLERY_HARNESS, "full-access")]: {
-				state: "none" as const,
-				reason: "full access turns the sandbox off",
-			},
-		},
-	},
-};
-
 const panelStates: GallerySection[] = [
 	{
 		id: "pane-frames",
@@ -651,20 +441,6 @@ const panelStates: GallerySection[] = [
 					Two done, one under way, two to go
 				</p>
 				<PlanSection plan={PLAN} />
-			</div>
-		),
-	},
-	{
-		id: "session-warnings",
-		title: "Session: no sandbox and no tools, in amber",
-		render: () => (
-			<div className={box} data-kit-state="session-warnings">
-				<SessionSection
-					context={base}
-					access="full-access"
-					harness={UNSANDBOXED}
-					toolConnections={{ first: false }}
-				/>
 			</div>
 		),
 	},
@@ -784,89 +560,13 @@ export const panelGallery: GallerySection[] = [
 		),
 	},
 	{
-		id: "thread-links",
-		title: "Details: started by, then sub-agents and started threads",
-		render: () => (
-			<div className="grid gap-4 md:grid-cols-2">
-				<div className={box}>
-					<p className="px-2 text-meta text-text-2">
-						{startedHeading(startedCount(LINKS).running)}
-					</p>
-					<StartedSection
-						links={LINKS}
-						isHost
-						harness="claude-code"
-						onRevoke={() => undefined}
-						onOpenSubagent={() => undefined}
-					/>
-				</div>
-				<div className={box}>
-					<p className="px-2 text-meta text-text-2">{startedHeading(0)}</p>
-					<StartedSection
-						links={{
-							...LINKS,
-							started: LINKS.started.filter((l) => l.state === "answered"),
-							subagents: LINKS.subagents?.filter(
-								(s) => s.state === "completed",
-							),
-							allowance: null,
-						}}
-						isHost
-						harness="claude-code"
-					/>
-				</div>
-			</div>
-		),
-	},
-	{
-		id: "details-failed",
-		title: "Details: the context, threads and steps reads failed",
-		render: () => (
-			<div className={box}>
-				<Problem text="Details didn't load" onRetry={() => undefined} />
-				<Problem text="Threads didn't load" onRetry={() => undefined} />
-				<Problem text="Steps didn't load" onRetry={() => undefined} />
-			</div>
-		),
-	},
-	{
-		id: "kinds",
-		title: "The panel's kind tab, per kind",
-		render: () => (
-			<div className="grid gap-4 md:grid-cols-2">
-				{KINDS.map((c) => (
-					<div key={c.kind} className={box}>
-						<KindTab context={c} />
-					</div>
-				))}
-			</div>
-		),
-	},
-	{
-		id: "session-usage",
-		title: "Session: usage, context tone, cost and the session row",
-		render: () => (
-			<div className="grid gap-4 md:grid-cols-2">
-				{USAGES.map((u) => (
-					<div key={u.caption} className={box}>
-						<p className="px-2 text-meta text-text-3">{u.caption}</p>
-						<SessionSection context={u.context} />
-					</div>
-				))}
-			</div>
-		),
-	},
-	{
 		id: "kind-scripts",
 		title:
 			"Project scripts: stored ones the owner changes, then detected; then none",
 		render: () => (
 			<div className="grid gap-4 md:grid-cols-2">
 				{SCRIPT_KINDS.map((c) => (
-					<div
-						key={c.kind + String(c.kind === "project" && c.scripts.length)}
-						className={box}
-					>
+					<div key={c.scripts.length} className={box}>
 						<KindTab context={c} />
 					</div>
 				))}
@@ -891,62 +591,6 @@ export const panelGallery: GallerySection[] = [
 						</div>
 					</Surface>
 				))}
-			</div>
-		),
-	},
-	{
-		id: "details-detached",
-		title:
-			"A detached worktree: its tip, and a branch to make (pushable, then not)",
-		render: () => (
-			<div className="grid gap-4 md:grid-cols-2">
-				{[true, false].map((pushable) => (
-					// Wide enough that "Open with" never folds: at 280 px Linux fonts fold it and Windows' don't.
-					<div key={String(pushable)} className="w-full max-w-[360px]">
-						<DetailsCard
-							rows={detachedRows(pushable)}
-							layout={DETAILS_LAYOUT.thread}
-							height={BOX_H}
-						/>
-					</div>
-				))}
-			</div>
-		),
-	},
-	{
-		id: "machine",
-		title: "Session: on the host, then from another machine",
-		render: () => (
-			<div className="grid gap-4 md:grid-cols-2">
-				<div className={box}>
-					<SessionSection
-						context={base}
-						session={{
-							lastActivityAt: "2026-11-05T11:58:00Z",
-							cache: "warm",
-							compaction: "none",
-						}}
-					/>
-				</div>
-				<div className={box}>
-					<SessionSection
-						context={{
-							...base,
-							machine: { ...base.machine, isHost: false },
-						}}
-						session={{
-							lastActivityAt: "2026-11-05T09:00:00Z",
-							cache: "unknown",
-							compaction: "none",
-							limit: {
-								since: "2026-11-05T11:00:00Z",
-								resetsAt: "2026-11-05T15:45:00Z",
-								autoResume: true,
-								attempts: 0,
-							},
-						}}
-					/>
-				</div>
 			</div>
 		),
 	},

@@ -3,115 +3,113 @@
 // Copyright 2026 Sumit Patel
 
 import { act } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
 import { useOpenBox } from "./open-box";
 
-afterEach(() => {
-	document.body.innerHTML = "";
+const scrolled = vi.fn();
+beforeEach(() => {
+	scrolled.mockReset();
+	Element.prototype.scrollIntoView = function (this: Element) {
+		scrolled((this as HTMLElement).dataset.testid);
+	};
 });
+afterEach(() => window.getSelection()?.removeAllRanges());
 
-const ROWS = ["details-place", "details-schedule", "details-machine"];
-function box({ docked = true, rows = ROWS } = {}) {
-	const dock = document.createElement("div");
-	dock.dataset.testid = docked ? "details-dock" : "elsewhere";
-	const card = document.createElement("div");
-	card.dataset.testid = "details-card";
-	for (const id of rows) {
-		const row = document.createElement("div");
-		row.dataset.testid = id;
-		card.appendChild(row);
-	}
-	dock.appendChild(card);
-	document.body.appendChild(dock);
+const out = { current: undefined as unknown as ReturnType<typeof useOpenBox> };
+const onLanded = vi.fn();
+function Page({
+	asked,
+	docked = true,
+	rows = true,
+	reading = false,
+}: {
+	asked?: "workspace" | "scheduled";
+	docked?: boolean;
+	rows?: boolean;
+	/** The schedule row's own read is still out. */
+	reading?: boolean;
+}) {
+	out.current = useOpenBox({ asked, docked, onLanded });
+	return (
+		<>
+			<p id="words">Words a person copies</p>
+			<input data-testid="message" />
+			{rows && (
+				<section data-testid="details-card">
+					<div data-testid="details-place">Folder</div>
+					{reading ? (
+						<div data-wait="schedule" />
+					) : (
+						<button type="button" data-testid="details-schedule">
+							Schedule
+						</button>
+					)}
+				</section>
+			)}
+		</>
+	);
 }
 const focused = () => (document.activeElement as HTMLElement).dataset.testid;
 
-type Options = Parameters<typeof useOpenBox>[0];
-type Box = ReturnType<typeof useOpenBox>;
-function Probe({
-	options,
-	into,
-}: {
-	options: Options;
-	into: { current: Box };
-}) {
-	into.current = useOpenBox(options);
-	return null;
-}
-
-const mount = async (over: Partial<Options> = {}) => {
-	const props: Options = {
-		asked: undefined,
-		ready: true,
-		onLanded: vi.fn(),
-		...over,
-	};
-	const result = { current: undefined as unknown as Box };
-	const probe = () => <Probe options={{ ...props }} into={result} />;
-	const app = await renderWithApp(probe());
-	return { result, props, rerender: () => app.rerender(probe()) };
-};
-
-describe("useOpenBox", () => {
-	it.each([
-		["workspace", "details-place"],
-		["scheduled", "details-schedule"],
-		["machine", "details-machine"],
-	] as const)(
-		"focuses the docked box's row for %s without opening the button's box",
-		async (section, row) => {
-			box();
-			const { result } = await mount();
-			act(() => result.current.openBox(section));
-			expect(focused()).toBe(row);
-			expect(result.current.open).toBe(false);
-		},
-	);
-
-	it("focuses the docked box itself when it has no row for the section", async () => {
-		box({ rows: [] });
-		const { result } = await mount();
-		act(() => result.current.openBox("machine"));
-		expect(focused()).toBe("details-card");
-		expect(result.current.open).toBe(false);
+describe("opening the box at a row", () => {
+	it("gives the row focus when an address asks for it, then follows it only once", async () => {
+		onLanded.mockReset();
+		await renderWithApp(<Page asked="scheduled" />);
+		expect(focused()).toBe("details-schedule");
+		expect(scrolled.mock.calls).toEqual([["details-schedule"]]);
+		expect(onLanded).toHaveBeenCalledTimes(1);
 	});
 
-	it("opens the button's box when no box is docked", async () => {
-		box({ docked: false });
-		const { result } = await mount();
-		act(() => result.current.openBox("workspace"));
-		expect(result.current.open).toBe(true);
-		expect(document.activeElement).toBe(document.body);
-	});
-
-	it("waits for the rows before it follows an address, then says so once", async () => {
-		box();
-		const { props, rerender } = await mount({
-			asked: "machine",
-			ready: false,
+	it("waits for a row whose own read is still out, then gives it focus", async () => {
+		const app = await renderWithApp(<Page asked="scheduled" reading />);
+		expect(scrolled).not.toHaveBeenCalled();
+		await app.rerender(<Page asked="scheduled" />);
+		await act(async () => {
+			await new Promise((r) => setTimeout(r, 50));
 		});
-		expect(document.activeElement).toBe(document.body);
-		expect(props.onLanded).toHaveBeenCalledTimes(0);
-
-		props.ready = true;
-		await rerender();
-		expect(focused()).toBe("details-machine");
-		expect(props.onLanded).toHaveBeenCalledTimes(1);
-
-		const later = vi.fn();
-		const first = props.onLanded;
-		props.onLanded = later;
-		await rerender();
-		expect(first).toHaveBeenCalledTimes(1);
-		expect(later).toHaveBeenCalledTimes(0);
+		expect(focused()).toBe("details-schedule");
 	});
 
-	it("does nothing when the address asks for no box", async () => {
-		box();
-		const { result, props } = await mount();
-		expect(document.activeElement).toBe(document.body);
-		expect(result.current.open).toBe(false);
-		expect(props.onLanded).toHaveBeenCalledTimes(0);
+	it("only shows the row while text outside the box is selected", async () => {
+		const app = await renderWithApp(<Page />);
+		app.container
+			.querySelector<HTMLElement>('[data-testid="message"]')
+			?.focus();
+		const words = app.container.querySelector("#words") as HTMLElement;
+		window.getSelection()?.selectAllChildren(words);
+		await act(async () => out.current.openBox("scheduled"));
+		expect(scrolled.mock.calls).toEqual([["details-schedule"]]);
+		expect(focused()).toBe("message");
+	});
+
+	it("opens the header's pop-up where the box isn't docked, and lands once its rows are drawn", async () => {
+		const app = await renderWithApp(<Page docked={false} rows={false} />);
+		await act(async () => out.current.openBox("workspace"));
+		expect(out.current.open).toBe(true);
+		await app.rerender(<Page docked={false} />);
+		await act(async () => {
+			out.current.onDrawn();
+			await new Promise((r) => requestAnimationFrame(r));
+		});
+		expect(focused()).toBe("details-place");
+	});
+
+	it("closes the pop-up and keeps focus on the row when the box moves beside the thread", async () => {
+		const app = await renderWithApp(<Page docked={false} rows={false} />);
+		const frame = () =>
+			act(async () => {
+				await new Promise((r) => setTimeout(r, 50));
+			});
+		await act(async () => out.current.openBox("scheduled"));
+		await app.rerender(<Page docked={false} />);
+		await act(async () => out.current.onDrawn());
+		await frame();
+		expect(focused()).toBe("details-schedule");
+		(document.activeElement as HTMLElement).blur();
+		await app.rerender(<Page docked />);
+		await frame();
+		expect(out.current.open).toBe(false);
+		expect(focused()).toBe("details-schedule");
 	});
 });

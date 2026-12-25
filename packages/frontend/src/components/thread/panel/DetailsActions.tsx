@@ -3,101 +3,23 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, FolderOpen } from "lucide-react";
-import {
-	type ComponentProps,
-	forwardRef,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
-import { Menu, type MenuEntry } from "@/components/kit/Menu";
+import { useRef } from "react";
+import type { MenuEntry } from "@/components/kit/Menu";
 import { entryOf, surfaceEntries } from "@/components/kit/registry";
 import { SurfaceMore } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
-import { Button } from "@/components/ui/button";
 import { orpc } from "@/lib/api/orpc-client";
 import { notice } from "@/lib/feedback";
 import { ownError } from "@/lib/save-errors";
 import { cn } from "@/lib/utils";
 import type { DetailsCtx, EditorChoice } from "./details.actions";
-import type { GitAction } from "./git-action";
-
-const VARIANT: Record<GitAction, "primary" | "secondary" | "danger-fill"> = {
-	update: "primary",
-	compare: "primary",
-	publish: "primary",
-	commit: "primary",
-	createBranch: "secondary",
-	push: "primary",
-	createPr: "primary",
-	markReady: "primary",
-	fixChecks: "danger-fill",
-	resolveConflicts: "danger-fill",
-	restoreBranch: "primary",
-	reread: "primary",
-	viewPr: "secondary",
-	branchAndPush: "primary",
-};
 
 type Row = Exclude<MenuEntry, { separator: true }>;
 const row = (e: MenuEntry | null): Row | null =>
 	e && !("separator" in e) ? e : null;
 
 const SPLIT =
-	"flex h-6 items-center justify-center text-text-2 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-surface-3";
-
-/** The card's one git action, run from its registered id (#1125); the box's next-step slot. */
-export function DetailsActions({
-	ctx,
-	primary,
-}: {
-	ctx: DetailsCtx;
-	primary: GitAction | null;
-}) {
-	if (!primary) return null;
-	const id = primary;
-	const action = entryOf(`details.${id}`, ctx);
-	if (!action) return null;
-	const otherGit = (entry: MenuEntry) =>
-		!("separator" in entry) &&
-		entry.id !== primary &&
-		entry.id !== "openFolder" &&
-		entry.id !== "openTerminal";
-	const others = surfaceEntries("thread.details", "context", ctx).some(
-		otherGit,
-	);
-	const button = (
-		<Button
-			size="xs"
-			variant={VARIANT[id]}
-			aria-disabled={action.disabled}
-			onClick={action.disabled ? undefined : action.onSelect}
-			data-testid="details-git-action"
-			data-action={id}
-		>
-			{action.icon && <action.icon aria-hidden />}
-			{action.label}
-		</Button>
-	);
-	return (
-		<div className="flex min-h-7 flex-wrap items-center gap-1 px-2">
-			{action.why ? <Hint label={action.why}>{button}</Hint> : button}
-			{others && (
-				<Menu
-					label="More Git actions"
-					entries={surfaceEntries("thread.details", "context", ctx).filter(
-						otherGit,
-					)}
-					trigger={
-						<Button variant="secondary" size="xs" aria-label="More Git actions">
-							<ChevronDown aria-hidden />
-						</Button>
-					}
-				/>
-			)}
-		</div>
-	);
-}
+	"flex h-6 touch:h-9 items-center justify-center text-text-2 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-surface-3";
 
 /** The computer's own file manager, by its name there. */
 const FILES_WORD = {
@@ -221,66 +143,9 @@ function OpenWithSplit({
 	return <FolderSplit ctx={useOpenWith(ctx, opener)} />;
 }
 
-/**
- * Whether the labelled split fits beside the place name (#1176): the name wins the row's
- * width, so the split shows its words only while the name still reads whole beside them.
- */
-function useLabelFits(text: string) {
-	const root = useRef<HTMLDivElement>(null);
-	const words = useRef<HTMLSpanElement>(null);
-	const [wide, setWide] = useState(false);
-	useLayoutEffect(() => {
-		if (!text) return;
-		const row = root.current?.closest('[data-testid="details-place"]');
-		const placed = row?.querySelector('[data-testid="details-place-name"]');
-		const name = placed?.parentElement;
-		if (!row || !placed || !name) {
-			setWide(true);
-			return;
-		}
-		const fit = () => {
-			// The name's own text width: scrollWidth never drops below the box it sits in.
-			const slack =
-				name.clientWidth - Math.ceil(placed.getBoundingClientRect().width);
-			// The labelled split is its words plus about 50 px; the folded one is a 24 px button.
-			const need = (words.current?.offsetWidth ?? 0) + 30;
-			setWide((w) => (w ? slack >= 0 : slack >= need));
-		};
-		fit();
-		const watch = new ResizeObserver(fit);
-		watch.observe(row);
-		return () => watch.disconnect();
-	}, [text]);
-	return { root, words, wide };
-}
-
-/**
- * The "Open with" button. The menu clones its trigger and hands it the activation props and
- * a ref, so the hint sits inside the button's own element, never between the two.
- */
-const OpenWithButton = forwardRef<
-	HTMLButtonElement,
-	ComponentProps<"button"> & { note: string | null; folded: boolean }
->(({ note, folded, className, ...props }, ref) => (
-	<Hint label={note ?? "Open with"} skip={() => !folded}>
-		<button
-			ref={ref}
-			type="button"
-			className={cn(
-				SPLIT,
-				folded ? "w-6 rounded-control" : "w-6 shrink-0 rounded-r-control",
-				className,
-			)}
-			{...props}
-		/>
-	</Hint>
-));
-OpenWithButton.displayName = "OpenWithButton";
-
 function FolderSplit({ ctx }: { ctx: DetailsCtx }) {
 	const folder = row(entryOf("details.openFolder", ctx));
 	const others = surfaceEntries("thread.details", "more", ctx).length > 0;
-	const { root, words, wide } = useLabelFits(folder?.label ?? "");
 	if (!folder) return null;
 	// Until the editors and the default are read, the button says so rather than naming one.
 	const read = ctx.editor?.read;
@@ -293,77 +158,44 @@ function FolderSplit({ ctx }: { ctx: DetailsCtx }) {
 	const where = folder.label.startsWith("Open in ")
 		? folder.label.slice("Open in ".length)
 		: null;
-	const measure = (
-		<span
-			ref={words}
-			aria-hidden
-			className="pointer-events-none invisible absolute whitespace-nowrap text-meta"
-		>
-			{folder.label}
-		</span>
-	);
-	// Too narrow for words: one button opens the openers, the default ticked first.
-	const folded = !wide && others;
 	return (
-		<div
-			ref={root}
-			className={cn(
-				"relative flex items-center rounded-control",
-				folded ? "shrink-0" : "min-w-0",
-			)}
-		>
-			{measure}
-			{!folded && (
-				<Hint
-					label={
-						note ?? (where ? `Open the folder in ${where}` : "Open the folder")
-					}
+		<div className="flex min-w-0 items-center rounded-control">
+			<Hint
+				label={
+					note ?? (where ? `Open the folder in ${where}` : "Open the folder")
+				}
+			>
+				<button
+					type="button"
+					aria-label={folder.label}
+					aria-busy={read === "loading"}
+					data-read={read}
+					className={cn(
+						SPLIT,
+						"min-w-0 gap-1 px-1.5 text-meta",
+						others ? "rounded-l-control" : "rounded-control",
+					)}
+					onClick={folder.onSelect}
+					data-testid="details-open-folder"
 				>
-					<button
-						type="button"
-						aria-label={folder.label}
-						aria-busy={read === "loading"}
-						data-read={read}
-						className={cn(
-							SPLIT,
-							"min-w-0 gap-1 text-meta",
-							wide ? "px-1.5" : "w-6",
-							others ? "rounded-l-control" : "rounded-control",
-						)}
-						onClick={folder.onSelect}
-						data-testid="details-open-folder"
-					>
-						<FolderOpen aria-hidden className="size-3.5 shrink-0" />
-						{wide && <span className="truncate">{folder.label}</span>}
-					</button>
-				</Hint>
-			)}
+					<FolderOpen aria-hidden className="size-3.5 shrink-0" />
+					<span className="truncate">{folder.label}</span>
+				</button>
+			</Hint>
 			{others && (
 				<SurfaceMore
 					id="thread.details"
 					ctx={ctx}
 					align="end"
 					trigger={
-						<OpenWithButton
-							note={note}
-							folded={folded}
-							aria-label={
-								folded && where
-									? `Open with (${where} by default)`
-									: folded && note
-										? `Open with (${note})`
-										: "Open with"
-							}
-							aria-busy={folded && read === "loading"}
-							data-read={folded ? read : undefined}
+						<button
+							type="button"
+							aria-label="Open with"
+							className={cn(SPLIT, "w-6 shrink-0 rounded-r-control")}
 							data-testid="details-open-with"
 						>
-							{folded ? (
-								<FolderOpen aria-hidden className="size-3.5" />
-							) : (
-								<ChevronDown aria-hidden className="size-3" />
-							)}
-						</OpenWithButton>
+							<ChevronDown aria-hidden className="size-3" />
+						</button>
 					}
 				/>
 			)}

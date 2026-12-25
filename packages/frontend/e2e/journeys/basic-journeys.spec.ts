@@ -513,16 +513,10 @@ for (const agentId of HARNESS_IDS) {
 					});
 				}
 
-				await test.step("With the panel open the header's box keeps the local folder action", async () => {
-					await page.getByTestId("panel-toggle").click();
-					const panel = page.getByTestId("thread-panel");
-					await expect(panel).toBeVisible();
-					await page.getByTestId("phone-facts").click();
-					await expect(page.getByTestId("details-open-with")).toBeVisible();
-					await page.keyboard.press("Escape");
-					await panel
-						.getByRole("button", { name: "Close the panel", exact: true })
-						.click();
+				await test.step("The details box offers the local folder action", async () => {
+					await expect(
+						page.getByTestId("details-dock").getByTestId("details-open-with"),
+					).toBeVisible();
 				});
 
 				await test.step("Open the folder through the docked details action", async () => {

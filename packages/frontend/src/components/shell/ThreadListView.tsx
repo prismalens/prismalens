@@ -58,8 +58,6 @@ export interface ThreadListViewProps {
 	onBring?: (id: string) => void;
 	/** Feed pages loaded: a page that brings no row for a short section still asks for the next. */
 	pages?: number;
-	/** Rows not matching are left out. */
-	filter?: (n: ListNode) => boolean;
 	/** Every section stands open, whatever was folded. */
 	expandAll?: boolean;
 }
@@ -107,7 +105,6 @@ export function ThreadListView({
 	onMore,
 	onBring,
 	pages,
-	filter,
 	expandAll = false,
 }: ThreadListViewProps) {
 	const navigate = useNavigate();
@@ -127,23 +124,21 @@ export function ThreadListView({
 	const settleNow = useRef(onSettle);
 	settleNow.current = onSettle;
 	const settle = useCallback((t: ThreadRow) => settleNow.current?.(t), []);
-	const keep = (n: ListNode) =>
-		(!filter || filter(n)) && (!seeking || matchesSearch(n, words));
+	const keep = (n: ListNode) => !seeking || matchesSearch(n, words);
 	const rows: Record<SectionKey, ListNode[]> = {
 		pinned: model.pinned.filter(keep),
 		threads: model.active.filter(keep),
 		settled: model.settled.filter(keep),
 	};
-	const narrowed = seeking || !!filter;
 	const isOpen = (k: SectionKey) => expandAll || seeking || !shut.has(k);
 	const limit = (k: SectionKey) =>
 		Math.max(shown[k], rows[k].findIndex((n) => n.id === target) + 1);
 	const totals: Record<SectionKey, number> = {
 		pinned: rows.pinned.length,
-		threads: narrowed
+		threads: seeking
 			? rows.threads.length
 			: Math.max(rows.threads.length, (total ?? 0) - rows.pinned.length),
-		settled: narrowed ? rows.settled.length : model.settledCount,
+		settled: seeking ? rows.settled.length : model.settledCount,
 	};
 
 	function reveal(n: ListNode) {
@@ -199,7 +194,7 @@ export function ThreadListView({
 		: FIRST_FRAME_ROWS;
 	const list = (k: SectionKey): ReactNode => (
 		<>
-			{rows[k].slice(0, narrowed ? undefined : drawn[k]).map((n) =>
+			{rows[k].slice(0, seeking ? undefined : drawn[k]).map((n) =>
 				budget-- > 0 ? (
 					<ListRow
 						key={n.id}
@@ -219,7 +214,7 @@ export function ThreadListView({
 					/>
 				) : null,
 			)}
-			{!narrowed && totals[k] > limit(k) && (
+			{!seeking && totals[k] > limit(k) && (
 				<button
 					type="button"
 					onClick={() => {
@@ -273,7 +268,7 @@ export function ThreadListView({
 						className="px-8 py-1 text-meta text-text-3"
 						data-testid="threads-empty"
 					>
-						{filter ? "No threads match" : "No threads yet"}
+						No threads yet
 					</p>,
 				)}
 			{totals.settled > 0 && section("settled")}

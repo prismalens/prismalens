@@ -181,9 +181,9 @@ test("Enter queues a live message and Control+Enter sends now", async ({
 	expect(sent[1]).toMatchObject({ mode: "now", text: "Message sent now" });
 });
 
-test("Session shows the checked agent's missing sandbox", async ({ page }) => {
-	// The box has no such row yet, and this one must not merge without it.
-	test.skip(true, "the sandbox warning comes with the details box");
+test("the details box shows the checked agent's missing sandbox", async ({
+	page,
+}) => {
 	const res = await page.request.get("/api/settings/harnesses");
 	expect(res.ok(), await res.text()).toBe(true);
 	const body: {
@@ -205,17 +205,13 @@ test("Session shows the checked agent's missing sandbox", async ({ page }) => {
 		accessLevel: "supervised",
 		harness: bare?.id,
 	}));
-	await page.goto(`${url}?panel=thread`);
-	await expect(page.getByTestId("session-row-sandbox")).toHaveText(
-		"No sandbox on this machine.",
-	);
+	await page.goto(url);
+	await expect(page.getByTestId("details-sandbox")).toHaveText("No sandbox");
 });
 
-test("Session uses the recorded login's missing sandbox when the default is unchecked", async ({
+test("the details box uses the recorded login's missing sandbox when the default is unchecked", async ({
 	page,
 }) => {
-	// The box has no such row yet, and this one must not merge without it.
-	test.skip(true, "the sandbox warning comes with the details box");
 	const login = "11111111-2222-4333-8444-555555555555";
 	await page.route("**/api/settings/harnesses", async (route) => {
 		const response = await route.fetch();
@@ -239,8 +235,6 @@ test("Session uses the recorded login's missing sandbox when the default is unch
 		harness: "claude-code",
 		agentInstance: login,
 	}));
-	await page.goto(url + "?panel=thread");
-	await expect(page.getByTestId("session-row-sandbox")).toHaveText(
-		"No sandbox on this machine.",
-	);
+	await page.goto(url);
+	await expect(page.getByTestId("details-sandbox")).toHaveText("No sandbox");
 });

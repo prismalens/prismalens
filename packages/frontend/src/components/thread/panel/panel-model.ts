@@ -117,9 +117,9 @@ export function panelSearchOf(raw: Record<string, unknown>): PanelSearch {
 	};
 }
 
-/** The kind tab's name; a thread with no subject has none. */
+/** The kind tab's name. Only a project has one: a schedule is a row of the details box. */
 export const KIND_TAB: Record<ThreadContextKind, string | null> = {
-	schedule: "Runs",
+	schedule: null,
 	project: "Project",
 	none: null,
 };

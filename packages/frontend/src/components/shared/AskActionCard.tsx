@@ -31,8 +31,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ActionButton } from "@/components/kit/ActionButton";
-import { DetailsCard } from "@/components/kit/DetailsCard";
-import type { DetailsRow } from "@/components/kit/details";
+import { DetailsCard, type DetailsRow } from "@/components/kit/DetailsCard";
 import { fact } from "@/components/kit/fact";
 import { KitPopover } from "@/components/kit/Popover";
 import { Hint } from "@/components/shared/Hint";
@@ -119,7 +118,6 @@ function Ref({
 				{
 					id: "actions",
 					group: "actions",
-					priority: 1,
 					label: "",
 					control: (
 						<div className="flex flex-wrap items-center gap-1 [&_a]:text-accent [&_button]:text-accent">
@@ -219,7 +217,6 @@ function fileRows(c: AskActionChanges): DetailsRow[] {
 			(f): DetailsRow => ({
 				id: `file-${f.path}`,
 				group: "facts",
-				priority: 1,
 				icon: FileDiff,
 				label: baseName(f.path),
 				value: <Lines add={f.additions} del={f.deletions} />,
@@ -230,7 +227,6 @@ function fileRows(c: AskActionChanges): DetailsRow[] {
 					{
 						id: "files-more",
 						group: "facts",
-						priority: 1,
 						label: counted(more, "more file"),
 						quiet: true,
 					} satisfies DetailsRow,
@@ -306,7 +302,7 @@ const REVIEW: Record<
 };
 
 function requestRows(a: AskRequest): DetailsRow[] {
-	const row = { group: "facts", priority: 1 } as const;
+	const row = { group: "facts" } as const;
 	const terms = prHostTerms(a.host);
 	const checks = a.checks;
 	const state = checksState(checks);
@@ -477,7 +473,6 @@ function BranchRef({
 				{
 					id: "branch",
 					group: "facts",
-					priority: 1,
 					icon: GitBranch,
 					mono: true,
 					lines: 2,
@@ -544,7 +539,6 @@ function Flow({ a }: { a: Exclude<AskAction, { kind: "undo_turn" }> }) {
 									{
 										id: "commits",
 										group: "facts",
-										priority: 1,
 										icon: GitCommitHorizontal,
 										label: counted(a.commits, "commit"),
 									},
@@ -587,7 +581,6 @@ function Flow({ a }: { a: Exclude<AskAction, { kind: "undo_turn" }> }) {
 						{
 							id: "repository",
 							group: "facts",
-							priority: 1,
 							icon: FolderGit2,
 							label: a.repository,
 						},
@@ -620,7 +613,6 @@ function UndoFiles({
 				{
 					id: "turn",
 					group: "facts",
-					priority: 1,
 					icon: Clock3,
 					label: `Changed in turn ${a.turn}`,
 				},
@@ -636,7 +628,6 @@ function UndoFiles({
 				{
 					id: "path",
 					group: "facts",
-					priority: 1,
 					icon: FileDiff,
 					mono: true,
 					lines: 2,
@@ -710,13 +701,12 @@ export function AskActionCard({
 					<Ref
 						label={why}
 						rows={[
-							{ id: "why", group: "facts", priority: 1, lines: 2, label: why },
+							{ id: "why", group: "facts", lines: 2, label: why },
 							...(input
 								? [
 										{
 											id: "input",
 											group: "facts",
-											priority: 1,
 											label: "",
 											control: (
 												<code

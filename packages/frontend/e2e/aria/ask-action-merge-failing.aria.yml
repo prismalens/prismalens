@@ -1,7 +1,7 @@
 - text: Merge while checks fail
 - region "Codex asks":
   - 'region "Merge PR #7"':
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Round cart totals per line
     - 'button "PR #7, 2 checks failed"': "#7 2"
     - button "Fold for now"

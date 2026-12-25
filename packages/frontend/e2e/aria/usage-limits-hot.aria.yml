@@ -1,10 +1,4 @@
 - 'heading "Usage: limits near and at the limit, with the threads they hold" [level=2]'
-- group "Range":
-  - button /\d+[hmsp]+/
-  - button "7d" [pressed]
-  - button "30d"
-- 'button "Project: All projects"'
-- 'button "Agent: All agents"'
 - tablist "Usage":
   - tab "Tokens"
   - tab "Cost"
@@ -12,10 +6,17 @@
 - tabpanel "Limits":
   - region "Claude Code":
     - heading "Claude Code" [level=3]
-    - text: /\d+:\d+/
-    - 'img /Session, 5 hours: 100% used, \d+% of the window has passed/'
-    - 'img /Weekly: 93% used, \d+% of the window has passed/'
-    - 'img /Weekly, Opus: \d+% used, \d+% of the window has passed/'
+    - text: /Claude Code's figures \d+:\d+/
+    - button "Refresh"
+    - text: /Session, 5 hours \d+% used Limit reached/
+    - 'button /Session, 5 hours: \d+% used, \d+% of the window has passed/'
+    - text: /Resets in \d+[hmsp]+ [\d,.]+[bkmBKM]+ \d+:\d+ Weekly \d+% used Near the limit/
+    - 'button /Weekly: \d+% used, \d+% of the window has passed/'
+    - paragraph: /At its average so far, runs out in \d+[hmsp]+ [\d,.]+[bkmBKM]+/
+    - text: /Resets in 1d \d+[hmsp]+ Fri \d+:\d+ Weekly, Opus \d+% used/
+    - 'button /Weekly, Opus: \d+% used, \d+% of the window has passed/'
+    - paragraph: At its average so far, lasts to the reset
+    - text: /Resets in 1d \d+[hmsp]+ Fri \d+:\d+/
     - list:
       - listitem:
         - link /Nightly flaky test triage \d+:\d+ · in \d+[hmsp]+ [\d,.]+[bkmBKM]+/:

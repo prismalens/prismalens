@@ -1,104 +1,216 @@
-- 'heading "Kit: details card" [level=2]'
-- text: Chat thread, full
+- 'heading "Details box: its states" [level=2]'
+- text: "Full: a failing check, sub-agents, a timer"
 - region "Details":
-  - text: fix/orders-index 2 1 2 to push, 1 to pull
-  - button /Changes \+\d+ −4/
-  - 'button /#\d+ · Failing · 7\/9 Fix the slow orders query Review: Changes requested Merge: Merge conflict/':
-    - text: ""
-    - 'img "Review: Changes requested"'
-    - 'img "Merge: Merge conflict"'
-  - text: acme/orders DESKTOP-B5 · Windows
-  - button "Ask the agent to fix checks"
-  - button "More Git actions"
-  - text: /Started 6 · 2 running Every weekday \d+:\d+ Watching checks/
-- text: "Fresh thread: quiet slots, same size"
-- region "Details": No code changes yet scratch DESKTOP-B5 · Windows
-- text: Compact, outside the box
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - button "Open in Files"
+    - button "Open with"
+    - button "Move Workspace"
+    - text: acme/orders
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "More Git actions"
+    - button "Move Code"
+    - text: fix/orders-index 2 to push, 1 to pull
+    - button "Push"
+    - button /Changes \+\d+ −4/
+    - button "Commit"
+    - 'button /PR #\d+ unit tests failed/'
+    - 'button /Fix: Ask the agent to fix PR #\d+/'
+    - button "1 more"
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: /Context [\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
+    - button /Usage [\d,.]+[bkmBKM]+ · ≈ \$\d+\.\d+/
+    - link /Session, 5 hours \d+% left/:
+      - /url: /settings?tab=usage
+    - button "Watch the error rate next Nov 9"
+    - button "Pause Watch the error rate"
+    - button "Sub-agents Working 1 Failed 1 Done 1 Stopped 0"
+    - button "Failed Read the pool settings 26d"
+    - 'button "Retry: Ask the agent to retry Read the pool settings"'
+    - button "Working Compare the last two releases of the orders service 26d"
+    - text: pnpm --filter checkout test --watch --reporter=dot 26d
+    - button "Stop this command and everything it started"
+  - status
+- text: "A new chat: every row in its place, dim"
 - region "Details":
-  - text: fix/orders-index 2 1 2 to push, 1 to pull
-  - button /Changes \+\d+ −4/
-  - 'button /#\d+ · Failing · 7\/9 Fix the slow orders query Review: Changes requested Merge: Merge conflict/':
-    - text: ""
-    - 'img "Review: Changes requested"'
-    - 'img "Merge: Merge conflict"'
-  - text: acme/orders DESKTOP-B5 · Windows
-  - button "Ask the agent to fix checks"
-  - button "More Git actions"
-  - text: Started 6 · 2 running
-- text: "Primary: push"
-- button "Push"
-- text: "Primary: createPr"
-- button "Create MR"
-- text: "Primary: fixChecks"
-- button "Ask the agent to fix checks"
-- button "More Git actions"
-- text: "Primary: resolveConflicts"
-- button "Resolve conflicts"
-- text: "Primary: markReady"
-- button "Mark ready"
-- text: "Primary: viewPr"
-- button "View MR"
-- text: "Primary: update"
-- button "Update from main"
-- text: "Primary: compare"
-- button "Compare"
-- text: "Primary: publish"
-- button "Publish"
-- text: "Primary: commit"
-- button "Commit"
-- text: "Primary: createBranch"
-- button "Create branch"
-- text: "Primary: restoreBranch"
-- button "Restore branch"
-- text: "Primary: reread"
-- button "Re-read diff and checks"
-- text: "Push while a turn runs: inert, its hint says why"
-- button "Push" [disabled]
-- button "More Git actions"
-- text: "Another device: the owner's default, locked, under the chevron"
-- button "Push"
-- button "More Git actions"
-- text: "Started: failed first, then running, finished folded"
-- link "Failed Agent Check the orders index":
-  - /url: /threads/c1
-  - text: ""
-  - img "Agent"
-  - text: ""
-- button /Failed Sub-agent Read the pool settings [\d,.]+[bkmBKM]+ \d+[hmsp]+/:
-  - text: ""
-  - img "Sub-agent"
-  - text: ""
-- link "Working Agent Bisect the deploy 2 unread":
-  - /url: /threads/c2
-  - text: ""
-  - img "Agent"
-  - text: ""
-- link "Working Agent Draft the rollback":
-  - /url: /threads/c4
-  - text: ""
-  - img "Agent"
-  - text: ""
-- link "Waiting Agent Read the pool settings":
-  - /url: /threads/c3
-  - text: ""
-  - img "Agent"
-  - text: ""
-- button "Finished 3"
-- text: /Docked beside a \d+ px area/
-- paragraph: The orders list query lost its index in the last migration.
-- paragraph: "/I restored it and opened #\\d+; unit tests fail on one timing assertion\\./"
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - 'button "Open: No folder to open" [disabled]'
+    - button "Move Workspace"
+    - text: No folder
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "Move Code"
+    - text: No branch No changes No pull request
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: No context yet No usage yet No plan limits No schedule No sub-agents
+  - status
+- text: Every reading near or past its limit
 - region "Details":
-  - text: fix/orders-index 2 1 2 to push, 1 to pull
-  - button /Changes \+\d+ −4/
-  - 'button /#\d+ · Failing · 7\/9 Fix the slow orders query Review: Changes requested Merge: Merge conflict/':
-    - text: ""
-    - 'img "Review: Changes requested"'
-    - 'img "Merge: Merge conflict"'
-  - text: acme/orders DESKTOP-B5 · Windows
-  - button "Ask the agent to fix checks"
-  - button "More Git actions"
-  - text: /Started 6 · 2 running Every weekday \d+:\d+ Watching checks/
-- text: "A narrow area: the card is a button"
-- paragraph: The orders list query lost its index in the last migration.
-- paragraph: "/I restored it and opened #\\d+; unit tests fail on one timing assertion\\./"
-- button "Details"
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - button "Open in Files"
+    - button "Open with"
+    - button "Move Workspace"
+    - text: acme/orders
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "More Git actions"
+    - button "Move Code"
+    - text: fix/orders-index 2 to push, 1 to pull
+    - button "Push"
+    - text: No changes
+    - 'button "Commit: Nothing to commit" [disabled]'
+    - text: No pull request
+    - button "Create PR"
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: /Context [\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
+    - button /Usage [\d,.]+[bkmBKM]+ · ≈ \$\d+\.\d+ \+ €\d+\.\d+/
+    - link "Session, 5 hours 0% left":
+      - /url: /settings?tab=usage
+    - text: No schedule No sub-agents
+  - status
+- text: Long names cut, their hints whole
+- region "Details":
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - button "Open in Files"
+    - button "Open with"
+    - button "Move Workspace"
+    - text: acme-international/orders-and-fulfilment-service
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "More Git actions"
+    - button "Move Code"
+    - text: /feat\/checkout-retries-with-exponential-backoff-and-jitter \d+ to push, \d+ to pull/
+    - button "Push"
+    - button /Changes \+\d+ −\d+/
+    - button "Commit"
+    - text: No pull request
+    - button "Create PR"
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: /Context [\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
+    - button /Usage [\d,.]+[bkmBKM]+ · ≈ \$\d+\.\d+/
+    - link /Weekly \d+% left/:
+      - /url: /settings?tab=usage
+    - text: No schedule
+    - button "Sub-agents Working 1 Failed 1 Done 1 Stopped 0"
+    - button "Failed Read the pool settings 26d"
+    - 'button "Retry: Ask the agent to retry Read the pool settings"'
+    - button "Working Compare the last two releases of the orders service 26d"
+  - status
+- text: "Its folder was removed: nothing offers to act in it"
+- region "Details":
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - 'button "Open: The folder was removed" [disabled]'
+    - button "Move Workspace"
+    - text: acme/orders Folder removed
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "Move Code"
+    - text: fix/orders-index 2 to push, 1 to pull Changes unknown No pull request
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: No context yet No usage yet No plan limits No schedule No sub-agents
+  - status
+- text: A run copy on no branch
+- region "Details":
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - button "Open in Files"
+    - button "Open with"
+    - button "Move Workspace"
+    - text: acme/orders
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "More Git actions"
+    - button "Move Code"
+    - text: Run copy of main at 9f3c2ab
+    - button "Create branch"
+    - button /Changes \+\d+ −4/
+    - button "Commit"
+    - text: No pull request
+    - 'button "Create PR: No commits to open one from" [disabled]'
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: No context yet No usage yet No plan limits No schedule No sub-agents
+  - status
+- text: "Read on another device: no Git step, no opener"
+- region "Details":
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - button "Opens only on the thread's own computer" [disabled]
+    - button "Move Workspace"
+    - text: acme/orders
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "Move Code"
+    - text: fix/orders-index 2 to push, 1 to pull
+    - button /Changes \+\d+ −4/
+    - text: No pull request
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: No context yet No usage yet No plan limits No schedule No sub-agents
+  - status
+- text: While the agent works, Git steps wait and say why
+- region "Details":
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - button "Open in Files"
+    - button "Open with"
+    - button "Move Workspace"
+    - text: acme/orders
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "More Git actions"
+    - button "Move Code"
+    - text: fix/orders-index 2 to push, 1 to pull
+    - 'button "Push: Wait for the turn to finish or stop it first." [disabled]'
+    - text: No changes
+    - 'button "Commit: Nothing to commit" [disabled]'
+    - text: No pull request
+    - 'button "Create PR: Wait for the turn to finish or stop it first." [disabled]'
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: No context yet No usage yet No plan limits No schedule No sub-agents
+  - status
+- text: "Loading: each row's place held"
+- region "Details":
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - button "Move Workspace"
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "Move Code"
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+  - status
+- text: Its read failed
+- region "Details":
+  - alert:
+    - text: Details didn't load
+    - button "Retry"

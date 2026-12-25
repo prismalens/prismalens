@@ -295,7 +295,7 @@ const NEIGHBOURS: Record<PickerId, { before: string; after: string }> = {
 	"picker-model": { before: "kit-picker-locked", after: "kit-picker-effort" },
 	"picker-effort": { before: "kit-picker-model", after: "kit-picker-rail" },
 	"picker-rail": { before: "kit-picker-effort", after: "kit-picker-mode" },
-	"picker-mode": { before: "kit-picker-rail", after: "details-changes" },
+	"picker-mode": { before: "kit-picker-rail", after: "tool-line" },
 };
 
 async function tabs(page: Page, id: PickerId, dir: 1 | -1) {
@@ -304,7 +304,13 @@ async function tabs(page: Page, id: PickerId, dir: 1 | -1) {
 	await expect(page.locator(pop(meta.label))).toHaveCount(0);
 	await expect(trigger).toHaveAccessibleName(meta.value);
 	const stop = NEIGHBOURS[id][dir === 1 ? "after" : "before"];
-	expect((await focusMark(page)).testId).toBe(stop);
+	// The gallery's next section starts with a line whose toggle has no name of its own.
+	const at = await page.evaluate(() =>
+		document.activeElement
+			?.closest("[data-testid]")
+			?.getAttribute("data-testid"),
+	);
+	expect(at).toBe(stop);
 }
 
 async function caretMid(page: Page, id: "picker-model" | "picker-rail") {

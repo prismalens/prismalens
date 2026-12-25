@@ -7,7 +7,6 @@ import type {
 	ComposerScope,
 	Quote,
 	ReferenceRef,
-	ThreadContext,
 } from "@prismalens/contracts";
 import { act, type ReactNode, useContext } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -116,6 +115,9 @@ const slotState = vi.hoisted(() => ({
 	},
 }));
 
+// The box reads the thread's own routes; DetailsBox.test.tsx covers it.
+vi.mock("./box/DetailsBox", () => ({ DetailsBox: () => null }));
+vi.mock("./box/DetailsButton", () => ({ DetailsButton: () => null }));
 // The header's parent crumb reads the thread tree, outside what these tests cover.
 vi.mock("./ParentLink", () => ({ ParentLink: () => null }));
 vi.mock("./use-shared-set-line", () => ({ useSharedSetLine: () => null }));
@@ -132,7 +134,6 @@ const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 /** The URL's search, the thread's context and the panel's tabs as the page holds them. */
 const panelState = vi.hoisted(() => ({
 	search: {} as Record<string, unknown>,
-	context: undefined as ThreadContext | undefined,
 	tabs: [] as string[],
 	tab: null as string | null,
 }));
@@ -284,7 +285,7 @@ vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
 	useRevokeTreeAllowance: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/lib/api/hooks/use-thread-context-orpc", () => ({
-	useThreadContext: () => ({ data: panelState.context, isLoading: false }),
+	useThreadContext: () => ({ data: undefined, isLoading: false }),
 }));
 
 vi.mock("@/lib/api/hooks/use-thread-pull-requests", () => ({
@@ -403,7 +404,6 @@ beforeEach(() => {
 	forkThread.mockClear();
 	navigate.mockClear();
 	panelState.search = {};
-	panelState.context = undefined;
 	panelState.tabs = [];
 	panelState.tab = null;
 	container = document.createElement("div");
@@ -427,37 +427,6 @@ it("gives the terminal the thread's folder once its workspace exists, and none b
 		thread: "inv-1",
 		folder: "/app",
 	});
-});
-
-it("shows the workspace name in the details box for a non-host viewer without a folder opener", async () => {
-	panelState.context = {
-		kind: "none",
-		threadId: "inv-1",
-		title: "Thread Investigation",
-		helperPlace: null,
-		machine: { hostName: "workstation", os: "linux", isHost: false },
-		agent: { harness: null, model: null, effort: null },
-		workspace: {
-			layout: "folder",
-			cwd: "/home/user/release-notes",
-			repos: [],
-			kept: [],
-		},
-		lineage: [],
-		plan: null,
-		pullRequests: [],
-	};
-	await act(async () => root.render(<ThreadPage id="inv-1" />));
-	const card = () =>
-		document.body.querySelector('[data-testid="details-card"]');
-	await vi.waitFor(() =>
-		expect(
-			card()?.querySelector('[data-testid="details-place-name"]')?.textContent,
-		).toBe("release-notes"),
-	);
-	expect(card()?.querySelector('[data-testid="details-place"]')?.tagName).toBe(
-		"DIV",
-	);
 });
 
 describe("ThreadPage send handling (#1024)", () => {

@@ -3,18 +3,20 @@
 // Copyright 2026 Sumit Patel
 
 import { act } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppCtx } from "@/components/shell/app.actions";
 // The bindings the rows show are registered by this module.
 import "@/lib/shortcuts";
-import { toast } from "@/hooks/use-toast";
+import { resetFeedback, sendFeedbackTo } from "@/lib/feedback";
 import { renderWithApp } from "@/test/render";
 import { type OpenRow, PanelEmpty, PanelPlus } from "./PanelOpen";
 
-vi.mock("@/hooks/use-toast", { spy: true });
-
 beforeEach(() => {
-	vi.mocked(toast).mockClear();
+	said.length = 0;
+	sendFeedbackTo(({ title, description }) => {
+		said.push({ title, description });
+		return { id: "1", dismiss: () => {}, update: () => {} };
+	});
 });
 
 const OFF = {
@@ -67,7 +69,8 @@ const find = (testId: string) => {
 	if (!el) throw new Error(`nothing matches ${testId}`);
 	return el;
 };
-const toasts = () => vi.mocked(toast).mock.calls;
+const said: unknown[] = [];
+afterEach(resetFeedback);
 const has = (testId: string) =>
 	document.body.querySelector(`[data-testid="${testId}"]`) !== null;
 const load = () =>
@@ -156,10 +159,10 @@ describe("PanelEmpty", () => {
 		expect(find("panel-open-paneFiles-why").textContent).toBe("No code here");
 		expect(has("panel-open-paneFiles-keys")).toBe(false);
 		expect(row.querySelector(".sr-only")).toBe(null);
-		expect(toasts()).toEqual([]);
+		expect(said).toEqual([]);
 		await act(async () => row.click());
 		expect(run.files.mock.calls.length).toBe(0);
-		expect(toasts()).toEqual([[{ title: OFF.why, description: OFF.next }]]);
+		expect(said).toEqual([{ title: OFF.why, description: OFF.next }]);
 	});
 
 	it("is one Tab stop, and Up and Down move between its rows, the unavailable one too", async () => {
@@ -339,10 +342,10 @@ describe("PanelPlus", () => {
 		expect(find("menu-paneFiles-why").textContent).toBe("No code here");
 		expect(row.querySelector(".sr-only")).toBe(null);
 		expect(row.hasAttribute("data-disabled")).toBe(false);
-		expect(toasts()).toEqual([]);
+		expect(said).toEqual([]);
 		await act(async () => row.click());
 		expect(run.files.mock.calls.length).toBe(0);
-		expect(toasts()).toEqual([[{ title: OFF.why, description: OFF.next }]]);
+		expect(said).toEqual([{ title: OFF.why, description: OFF.next }]);
 	});
 
 	it("runs the row a person picks", async () => {

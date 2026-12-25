@@ -14,6 +14,7 @@ import {
 import { ThreadNamerService } from "../../core/harness/thread-namer.service.js";
 import { sharedRead } from "../../core/live/shared-read.js";
 import { FollowUpRefused } from "../../infrastructure/dispatch/dispatch.service.js";
+import { ThreadCommandsService } from "../commands/thread-commands.service.js";
 import { CronService } from "../cron/cron.service.js";
 import { AttachmentsService } from "../investigations/attachments.service.js";
 import { ThreadSearchService } from "../investigations/thread-window/thread-search.service.js";
@@ -58,6 +59,7 @@ export class ThreadsController {
 		@Optional() private readonly gitActions?: GitActionsService,
 		@Optional() private readonly roots?: ThreadRootsService,
 		@Optional() private readonly batches?: ThreadBatchService,
+		@Optional() private readonly ranOn?: ThreadCommandsService,
 	) {}
 
 	private need<T>(service: T | undefined): T {
@@ -442,6 +444,22 @@ export class ThreadsController {
 				({ input, context }) => {
 					requireOperate(context.request);
 					return this.cronJobs.resumeStopped(input.id);
+				},
+			),
+			commands: implement(threadsContract.commands).handler(
+				async ({ input }) => ({
+					commands: await this.need(this.ranOn).listRunning(input.id),
+				}),
+			),
+			stopCommand: implement(threadsContract.stopCommand).handler(
+				async ({ input, context }) => {
+					requireOperate(context.request);
+					return {
+						stopped: await this.need(this.ranOn).stopForUser(
+							input.id,
+							input.commandId,
+						),
+					};
 				},
 			),
 

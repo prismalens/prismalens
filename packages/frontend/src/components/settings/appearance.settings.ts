@@ -48,6 +48,22 @@ export const appearancePanelWidth = define.setting({
 	sensitivity: "read",
 });
 
+/** The details box's block order and hidden rows; set in the box itself, so no Settings row draws it. */
+export const appearanceDetailsBox = define.setting({
+	id: "appearance.detailsBox",
+	page: "appearance",
+	label: "Details box",
+	sentence:
+		"Right-click the box beside a thread to choose what it shows; drag a heading to move it.",
+	also: "reorder hide show rows sections workspace code agents reset",
+	description:
+		"The order of the details box's sections and which rows show. Unset is the default layout. Follows you across devices.",
+	default: { follows: "the default layout" },
+	scope: "person",
+	store: { kind: "settings", key: "ui.person", path: "values.pl.detailsBox" },
+	sensitivity: "read",
+});
+
 /** Whether a glance from a list opens a tab the next one replaces. */
 export const appearanceTemporaryTabs = define.setting({
 	id: "appearance.temporaryTabs",

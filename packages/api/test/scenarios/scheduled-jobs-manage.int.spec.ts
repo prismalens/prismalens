@@ -211,6 +211,7 @@ describe("A view-only device", () => {
 		["run", "POST", "/cron/JOB/run", {}],
 		["delete", "DELETE", "/cron/JOB", undefined],
 		["resume", "POST", "/scheduled/resume", {}],
+		["stop a command", "POST", "/commands/7d0c4c3e-5b1a-4f0e-9c55-0a6f1f0f7a11/stop", {}],
 	])("cannot %s", async (_what, method, path, body) => {
 		const link = await createPairingLink(prismaPairingStore(await pl.prisma()), { label: "viewer", scopes: [READ_SCOPE] });
 		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
