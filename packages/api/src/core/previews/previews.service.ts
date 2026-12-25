@@ -25,7 +25,7 @@ export interface PreviewFollower {
 /** A switch that moved, or was refused, with something a person must know. */
 export class PreviewError extends Error {
 	constructor(
-		readonly code: "NOT_FOUND" | "INTERNAL_SERVER_ERROR",
+		readonly code: "NOT_FOUND" | "CONFLICT" | "INTERNAL_SERVER_ERROR",
 		message: string,
 	) {
 		super(message);
@@ -41,7 +41,8 @@ export class PreviewsService implements OnApplicationBootstrap {
 	private readonly followers = new Map<string, PreviewFollower[]>();
 	/** Absent until known: a quit between "off" and `stop` may have left work behind. */
 	private readonly work = new Map<string, "running" | "stopped">();
-	private queue: Promise<unknown> = Promise.resolve();
+	private readonly lines = new Map<string, Promise<unknown>>();
+	private wipes = 0;
 
 	constructor(private readonly prisma: PrismaService) {}
 
@@ -66,14 +67,27 @@ export class PreviewsService implements OnApplicationBootstrap {
 	}
 
 	/** Starts and stops followers to match the switches, after the settings changed under them. */
-	reconcile(): Promise<void> {
-		return this.next(async () => {
-			for (const id of this.followers.keys())
-				await this.match(id as PreviewId).catch((error) =>
+	async reconcile(): Promise<void> {
+		await Promise.all(
+			[...this.followers.keys()].map((id) =>
+				this.next(id, async () =>
+					this.match(id as PreviewId, await this.state(id as PreviewId)),
+				).catch((error) =>
 					logger.error(`Preview ${id} did not start or stop cleanly`, error),
-				);
-			liveChanges.noteTopic("previews");
-		});
+				),
+			),
+		);
+		liveChanges.noteTopic("previews");
+	}
+
+	/** Runs `wipe`, which deletes the switches, then stops what they kept running, even when it failed part-way. */
+	async whileWiping<T>(wipe: () => Promise<T>): Promise<T> {
+		this.wipes++;
+		try {
+			return await wipe();
+		} finally {
+			await this.reconcile();
+		}
 	}
 
 	async list(): Promise<Preview[]> {
@@ -107,15 +121,22 @@ export class PreviewsService implements OnApplicationBootstrap {
 	}
 
 	/** On again for one that is on but failed to start tries it again. */
-	set(id: string, on: boolean): Promise<Preview[]> {
-		return this.next(async () => {
-			const preview = previews.get(id);
-			if (!preview)
-				throw new PreviewError("NOT_FOUND", "There is no such preview.");
+	async set(id: string, on: boolean): Promise<Preview[]> {
+		const preview = previews.get(id);
+		if (!preview)
+			throw new PreviewError("NOT_FOUND", "There is no such preview.");
+		const pressedAt = this.wipes;
+		return this.next(id, async () => {
+			if (pressedAt !== this.wipes)
+				throw new PreviewError(
+					"CONFLICT",
+					`PrismaLens was being reset, so ${preview.label} didn't change. Try again.`,
+				);
 			// Saved first: from here every check refuses new work, whatever `stop` does.
 			await this.save(id, on);
 			try {
-				await this.match(id as PreviewId);
+				// What was saved, not a read of it: a read that fails would leave the work running.
+				await this.match(id as PreviewId, on ? "on" : "off");
 			} catch (error) {
 				logger.error(`Preview ${id} did not ${on ? "start" : "stop"}`, error);
 				if (on) await this.save(id, false);
@@ -141,9 +162,8 @@ export class PreviewsService implements OnApplicationBootstrap {
 		});
 	}
 
-	private async match(id: PreviewId): Promise<void> {
+	private async match(id: PreviewId, state: PreviewState): Promise<void> {
 		const followers = this.followers.get(id) ?? [];
-		const state = await this.state(id);
 		if (state === "on") {
 			if (this.work.get(id) === "running") return;
 			try {
@@ -180,10 +200,13 @@ export class PreviewsService implements OnApplicationBootstrap {
 		this.work.set(id, "stopped");
 	}
 
-	/** One switch at a time, in the order they were pressed. */
-	private next<T>(work: () => Promise<T>): Promise<T> {
-		const done = this.queue.then(work);
-		this.queue = done.catch(() => {});
+	/** Each switch's presses in order; one preview slow to start or stop never holds another. */
+	private next<T>(id: string, work: () => Promise<T>): Promise<T> {
+		const done = (this.lines.get(id) ?? Promise.resolve()).then(work);
+		this.lines.set(
+			id,
+			done.catch(() => {}),
+		);
 		return done;
 	}
 }

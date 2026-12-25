@@ -108,7 +108,7 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 });
 
 describe("the folded settings list (#1101 cat 18)", () => {
-	it("lists thirteen entries beside each page, and Previews before About", () => {
+	it("lists its entries in order, and Previews before About", () => {
 		expect(SETTINGS_NAV.map((n) => n.label)).toEqual([
 			"General",
 			"Projects",

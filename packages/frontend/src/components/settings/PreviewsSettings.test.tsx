@@ -4,7 +4,8 @@
 
 import type { Preview } from "@prismalens/contracts";
 import { act } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { LIVE_REFRESH_MS, setConnected } from "@/lib/api/live-refresh";
 import { type ApiMap, renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { PreviewsSettings } from "./PreviewsSettings";
@@ -51,15 +52,50 @@ describe("Settings, Previews", () => {
 
 	it("turns one on at once and shows the server's answer", async () => {
 		const sent: unknown[] = [];
-		await show([preview("groups")], {
+		let held = preview("groups");
+		await show([], {
+			"previews.list": () => [held],
 			"previews.set": ({ params, body }) => {
 				sent.push([params, body]);
-				return [preview("groups", { on: true })];
+				held = preview("groups", { on: true });
+				return [held];
 			},
 		});
 		await press("preview-switch-groups");
 		await waitForUi(() => expect(isOn("groups")).toBe("true"));
 		expect(sent).toEqual([[{ id: "groups" }, { on: true }]]);
+	});
+
+	it("shows a newer change over its own late answer", async () => {
+		let held = preview("groups");
+		await show([], {
+			"previews.list": () => [held],
+			"previews.set": () => {
+				held = preview("groups", { problem: "not_stopped" });
+				return [preview("groups", { on: true })];
+			},
+		});
+		await press("preview-switch-groups");
+		await waitForUi(() => expect(by("preview-problem-groups")).not.toBeNull());
+		expect(isOn("groups")).toBe("false");
+	});
+
+	it("reads the list again while the change stream is down, and not while it is up", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			let held = preview("groups");
+			await show([], { "previews.list": () => [held] });
+			held = preview("groups", { on: true });
+			await act(async () => vi.advanceTimersByTime(LIVE_REFRESH_MS));
+			await waitForUi(() => expect(isOn("groups")).toBe("true"));
+			act(() => setConnected(true));
+			held = preview("groups");
+			await act(async () => vi.advanceTimersByTime(LIVE_REFRESH_MS * 3));
+			expect(isOn("groups")).toBe("true");
+		} finally {
+			setConnected(false);
+			vi.useRealTimers();
+		}
 	});
 
 	it("shows what the server holds after it refuses a change", async () => {
@@ -78,17 +114,19 @@ describe("Settings, Previews", () => {
 
 	it("asks before turning off one that stops work, with a plain button, and Cancel leaves it on", async () => {
 		const sent: unknown[] = [];
-		const on = preview("commands", {
+		let on = preview("commands", {
 			on: true,
 			turnedOff: {
 				says: "Commands still running are stopped.",
 				stopsWork: true,
 			},
 		});
-		await show([on], {
+		await show([], {
+			"previews.list": () => [on],
 			"previews.set": ({ params, body }) => {
 				sent.push([params, body]);
-				return [{ ...on, on: false }];
+				on = { ...on, on: false };
+				return [on];
 			},
 		});
 		await press("preview-switch-commands");
