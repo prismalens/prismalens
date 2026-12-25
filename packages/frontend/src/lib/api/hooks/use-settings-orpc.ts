@@ -204,7 +204,12 @@ export function useResetData() {
  * Factory reset - delete everything
  */
 export function useFactoryReset() {
+	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.settings.danger.factoryReset.mutationOptions(),
+		// The page stays open only then; otherwise the app loads afresh.
+		onSuccess: (done) => {
+			if (done.stillRunning) void queryClient.invalidateQueries();
+		},
 	});
 }

@@ -106,7 +106,8 @@ export const populated = guard(
 	(c) => {
 		const kind = c.manifest.kinds[c.kind];
 		const out: string[] = [];
-		if (c.entries.length === 0) out.push(`kind "${c.kind}" has no entries`);
+		if (c.entries.length === 0 && !kind?.mayBeEmpty)
+			out.push(`kind "${c.kind}" has no entries`);
 		if (kind && kind.guards.length === 0)
 			out.push(`kind "${c.kind}" lists no guards`);
 		return out;
