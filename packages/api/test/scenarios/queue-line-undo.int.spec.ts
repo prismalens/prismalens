@@ -250,9 +250,11 @@ describe("lifting a pause", () => {
 
 		await press(t.id, `Try that again. ${retry}`);
 
-		await gets([retry], [[retry]]);
-		await becomes(t.id, "completed");
+		// The failed turn answered nothing, so its own message goes once more, not the Retry words.
+		await gets([broken], [[broken], [broken]]);
 		await quiet();
+		expect((await row(t.id)).status).toBe("failed");
+		expect(sent(broken, retry)).toEqual([[broken], [broken]]);
 		expect(sent(t.a, t.b, t.c)).toEqual([]);
 		expect(await waiting(t.id)).toEqual(t.texts);
 		expect((await lineOf(t.id)).paused?.cause).toBe("stop");

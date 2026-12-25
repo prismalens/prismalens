@@ -201,6 +201,7 @@ const invState = vi.hoisted(() => ({
 	events: [] as CanonicalEvent[],
 	pending: [],
 	queued: [],
+	unsure: [],
 	steps: [],
 	asks: [],
 	ended: false,
