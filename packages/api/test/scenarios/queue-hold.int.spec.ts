@@ -168,17 +168,19 @@ describe("sending now past a hold", () => {
 		expect(await waiting(t.id)).toEqual(t.texts);
 	});
 
-	it("runs two in the order pressed, and nothing else", async () => {
+	it("stops the first one's turn for the second, and sends neither again", async () => {
 		const t = await stopped();
 
 		await sendNow(t.id, t.texts[1] as string);
 		await gets([t.a, t.b], [[t.b]]);
+		// The first turn is not released: only a cut lets the second one go.
 		await sendNow(t.id, t.texts[0] as string);
-		release(t.b);
 		await gets([t.a, t.b], [[t.b], [t.a]]);
 		release(t.a);
 		await becomes(t.id, "completed");
+		await quiet();
 
+		expect(sent(t.a, t.b)).toEqual([[t.b], [t.a]]);
 		expect((await holdOf(t.id))?.cause).toBe("stop");
 		expect(await waiting(t.id)).toEqual([]);
 	});
