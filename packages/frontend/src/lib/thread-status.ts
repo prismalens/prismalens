@@ -18,6 +18,7 @@ import {
 	type ThreadStatusInfo,
 	type WaitingOn,
 } from "@prismalens/contracts";
+import { useSyncExternalStore } from "react";
 import type { MarkState } from "@/components/kit/marks";
 import { relTime, spanWord } from "@/components/kit/rel-time";
 import { stopMode, stopRowWords } from "@/lib/provider-stop";
@@ -58,13 +59,25 @@ const formatClock = (at: string) => clock.format(new Date(at));
 
 /** cronstrue loads on the first cron wait shown, off every page's first paint; until then the raw schedule. */
 let cronstrue: typeof import("cronstrue").default | null = null;
+const cronHeard = new Set<() => void>();
 export const loadCronWords = () =>
 	import("cronstrue").then((m) => {
 		cronstrue = m.default;
+		for (const heard of cronHeard) heard();
 	});
+const hearCron = (heard: () => void) => {
+	cronHeard.add(heard);
+	return () => {
+		cronHeard.delete(heard);
+	};
+};
+const cronReady = () => cronstrue !== null;
+/** Redraws its component when the cron words land; for any that draws `cronWords` or a status reason. */
+export const useCronWords = () =>
+	useSyncExternalStore(hearCron, cronReady, () => false);
 /** A cron expression in words, once `loadCronWords` has landed. */
 export function cronWords(schedule: string): string {
-	if (!cronstrue) void loadCronWords();
+	if (!cronstrue) loadCronWords().catch(() => {});
 	try {
 		if (cronstrue)
 			return cronstrue.toString(schedule, { use24HourTimeFormat: false });

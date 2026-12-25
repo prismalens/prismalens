@@ -65,7 +65,12 @@ import { notice } from "@/lib/feedback";
 import { goCaps, PLACES } from "@/lib/places";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { rowContext, rowLine, threadLink } from "@/lib/thread-rows";
-import { needsYouNow, statusOf, statusReason } from "@/lib/thread-status";
+import {
+	needsYouNow,
+	statusOf,
+	statusReason,
+	useCronWords,
+} from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 
 export const PALETTE_TABS = [
@@ -554,6 +559,7 @@ function searchedNote(
 
 /** The hovered result (#1101 category 19 item 2): status, last line, PR and limit. */
 function Preview({ item, now }: { item: Item; now: number }) {
+	useCronWords();
 	const t = item.thread;
 	if (!t)
 		return (
