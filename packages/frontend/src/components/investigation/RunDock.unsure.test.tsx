@@ -116,17 +116,15 @@ describe("a message the agent may not have read", () => {
 	it("is cut to one line until clicked, then shows the full text", async () => {
 		const d = await dock([unread("m-1")]);
 		const words = d.one("unsure-text");
-		expect([
+		const cut = () => [
 			words.getAttribute("aria-expanded"),
-			words.classList.contains("truncate"),
-		]).toEqual(["false", true]);
+			words.querySelector('[dir="auto"]')?.classList.contains("truncate"),
+		];
+		expect(cut()).toEqual(["false", true]);
 
 		await click(words);
 
-		expect([
-			words.getAttribute("aria-expanded"),
-			words.classList.contains("truncate"),
-		]).toEqual(["true", false]);
+		expect(cut()).toEqual(["true", false]);
 		expect(words.textContent).toBe(LONG);
 	});
 

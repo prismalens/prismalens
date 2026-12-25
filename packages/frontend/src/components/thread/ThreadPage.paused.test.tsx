@@ -164,6 +164,8 @@ vi.mock("@/lib/api/hooks/use-previews-orpc", () => ({
 
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useAnsweredHere: () => [],
+	useSendMessageAgain: () => ({ mutate: vi.fn(), isPending: false }),
+	useDismissMessage: () => ({ mutate: vi.fn(), isPending: false }),
 	useEditQueuedMessage: () => ({
 		mutate: vi.fn(),
 		mutateAsync: vi.fn(),
@@ -378,6 +380,9 @@ beforeEach(() => {
 	h.operates = true;
 	h.stopped = 0;
 	h.resume.mockClear();
+	for (const key of ["retrySends", "resends", "unsure", "events"] as const)
+		delete (invState as Record<string, unknown>)[key];
+	invState.events = [];
 });
 
 /** A thread at rest with a held line, its last turn ended as `over` says. */
@@ -425,7 +430,6 @@ describe("Continue over held messages on the thread page", () => {
 			{ ...failed, error: FIRST_MESSAGE_LOST },
 			false,
 		],
-		["a failed turn that can be retried", failed, true],
 		["a cut turn", cutTurn, true],
 	])("is offered on %s", async (_name, over, resumable) => {
 		await rest(over, resumable);
@@ -477,5 +481,161 @@ describe("where the waiting messages stand", () => {
 	it("is under a failed run's notice", async () => {
 		await rest(failed, true);
 		expect(listUnder("failed-dock-retry")).toBe(true);
+	});
+});
+
+describe("the one next step on a failed run", () => {
+	const waits = (n: number) =>
+		Array.from({ length: n }, (_, i) => ({
+			key: `m${i}`,
+			messageId: `m${i}`,
+			text: `waiting ${i}`,
+			attachments: [],
+		}));
+	const step = () => [
+		q("failed-dock-retry")?.textContent ?? null,
+		q("failed-dock-retry")?.getAttribute("title") ?? null,
+	];
+	const hold = () => [
+		q("line-held-why")?.textContent ?? null,
+		q("line-continue")?.textContent ?? null,
+	];
+
+	it.each([
+		["again", 0, "Retry", 'Sends "Try that again."'],
+		["unread", 0, "Send it again", "Sends the message below again"],
+		[
+			"unread",
+			1,
+			"Send it again",
+			"Sends the message below again, then the one that waits",
+		],
+		[
+			"unread",
+			3,
+			"Send it again",
+			"Sends the message below again, then the 3 that wait",
+		],
+		["waiting", 1, "Send the waiting message", "Starts a turn with it"],
+		[
+			"waiting",
+			3,
+			"Send the 3 waiting messages",
+			"Sends them on, one turn each",
+		],
+	])(
+		"says what it sends (%s, %i waiting), with no heading or Continue beside it",
+		async (sends, n, label, hint) => {
+			if (sends !== "again") Object.assign(invState, { retrySends: sends });
+			await rest(failed, true, waits(n));
+
+			expect(step()).toEqual([label, hint]);
+			expect(hold()).toEqual([null, null]);
+		},
+	);
+
+	it("is left to Continue when a Stop holds the line and only waiting messages would go", async () => {
+		Object.assign(invState, { retrySends: "waiting" });
+		await rest(failed, true, waits(2), "stop");
+
+		expect(q("failed-dock-head")).not.toBeNull();
+		expect(step()).toEqual([null, null]);
+		expect(hold()).toEqual([
+			"Waiting, because you stopped the thread",
+			"Continue (2)",
+		]);
+	});
+
+	it("leaves the heading and Continue where the run can't be retried", async () => {
+		await rest({ ...failed, error: FIRST_MESSAGE_LOST }, false, waits(2));
+
+		expect(step()).toEqual([null, null]);
+		expect(hold()).toEqual([
+			expect.stringMatching(/^Waiting, because /),
+			"Continue (2)",
+		]);
+	});
+});
+
+describe("the message the failed run's button sends again", () => {
+	const given = (messageId: string, text: string) => ({
+		messageId,
+		text,
+		attachments: [],
+		why: "May not have been read: the turn ended without a sign it was read",
+		handedAt: "2026-10-11T16:01:00.000Z",
+	});
+	const rows = () =>
+		[...document.body.querySelectorAll('[data-testid="unsure-row"]')].map(
+			(r) => [
+				r.querySelector('[data-testid="unsure-text"]')?.textContent,
+				[...r.querySelectorAll("button")]
+					.map((b) => b.getAttribute("data-testid"))
+					.filter((id) => id !== "unsure-text"),
+			],
+		);
+	const under = () => {
+		const top = q("failed-dock-retry");
+		const list = q("unsure-list");
+		return !!(
+			top &&
+			list &&
+			top.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING
+		);
+	};
+
+	it("is shown once under the strip, with no buttons, when the line doesn't list it as unread", async () => {
+		Object.assign(invState, {
+			retrySends: "unread",
+			resends: given("m-1", "check the pool"),
+		});
+		await rest(failed, true, []);
+
+		expect(rows()).toEqual([["check the pool", []]]);
+		expect(under()).toBe(true);
+	});
+
+	it("keeps only Dismiss on its unread row, and other unread rows keep both", async () => {
+		Object.assign(invState, {
+			retrySends: "unread",
+			resends: given("m-1", "check the pool"),
+			unsure: [given("m-0", "an older one"), given("m-1", "check the pool")],
+		});
+		await rest(failed, true, []);
+
+		expect(rows()).toEqual([
+			["an older one", ["unsure-sendAgain", "unsure-dismiss"]],
+			["check the pool", ["unsure-dismiss"]],
+		]);
+		expect(under()).toBe(true);
+	});
+
+	it("is the first message that never reached the agent, saying so", async () => {
+		invState.events = [
+			{
+				kind: "operator_message",
+				runId: "run-1",
+				branchId: "run",
+				path: [],
+				seq: 1,
+				ts: "2026-11-26T05:00:00.000Z",
+				text: "Read the retry code",
+				mode: "queue",
+				delivered: false,
+				origin: { kind: "person" },
+			} as CanonicalEvent,
+		];
+		await rest({ ...failed, kind: "chat" }, true, []);
+
+		expect(rows()).toEqual([["Read the retry code", []]]);
+		expect(q("unsure-why")?.textContent).toBe("The agent never got this");
+		expect(under()).toBe(true);
+	});
+
+	it("is not shown when Retry sends something else", async () => {
+		Object.assign(invState, { resends: given("m-1", "check the pool") });
+		await rest(failed, true, []);
+
+		expect(rows()).toEqual([]);
 	});
 });

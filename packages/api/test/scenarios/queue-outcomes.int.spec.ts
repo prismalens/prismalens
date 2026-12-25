@@ -714,3 +714,53 @@ describe("Retry says what it sends", () => {
 		expect(await unsure(t.id)).toBeUndefined();
 	});
 });
+
+describe("the message Retry sends again, on the line of a failed thread", () => {
+	type Resends = Line & { retrySends?: string; resends?: Omit<Unsure, "can"> };
+	const failedLine = (id: string) => pl.api<Resends>(`${threadPath(id)}/line`);
+	const stored = async (id: string) => {
+		const prisma = await pl.prisma();
+		return {
+			items: await prisma.queueItem.findMany({ where: { investigationId: id }, orderBy: { ordinal: "asc" } }),
+			attempts: await prisma.queueAttempt.count(),
+			events: await eventsOf(id),
+		};
+	};
+
+	it("is named in full, and reading it changes nothing stored", async () => {
+		const m = await handed("starting", "QUIET-END");
+		await becomes(m.id, "failed");
+		await rows(m.id);
+		const before = await stored(m.id);
+		expect(before.items.length).toBeGreaterThan(0);
+
+		const first = await failedLine(m.id);
+		const second = await failedLine(m.id);
+
+		const { can: _can, ...message } = unsureRow(m, NO_SIGN);
+		expect([first.retrySends, first.resends]).toEqual(["unread", message]);
+		expect(second.resends).toEqual(first.resends);
+		expect(await stored(m.id)).toEqual(before);
+	});
+
+	it("is absent when the failed run's Retry sends something else", async () => {
+		const m = await handed("waiting", "WORD-FAIL");
+		await becomes(m.id, "failed");
+		await quiet();
+
+		const line = await failedLine(m.id);
+
+		expect([line.retrySends, "resends" in line]).toEqual([undefined, false]);
+	});
+
+	it("is absent on a stopped thread, though it has a message that may not have been read", async () => {
+		const m = await handed("starting", "QUIET-HOLD");
+		await stop(m.id);
+		await becomes(m.id, "cancelled");
+		await rows(m.id);
+
+		const line = await failedLine(m.id);
+
+		expect("resends" in line).toBe(false);
+	});
+});

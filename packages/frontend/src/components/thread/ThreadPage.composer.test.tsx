@@ -1522,12 +1522,8 @@ describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
 
 	it.each([
 		[undefined, "Retry", 'Sends "Try that again."'],
-		[
-			"unread",
-			"Retry and send again",
-			"Sends your message again. Nothing shows it was read",
-		],
-		["waiting", "Retry and send next", "Sends the message that waits first"],
+		["unread", "Send it again", "Sends the message below again"],
+		["waiting", "Send the waiting message", "Starts a turn with it"],
 	])(
 		"says on Retry what it sends when the line says %s",
 		async (sends, label, hint) => {
@@ -1538,7 +1534,7 @@ describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
 		},
 	);
 
-	it("says Retry and send again when the thread's first message was never delivered", async () => {
+	it("says Send it again when the thread's first message was never delivered", async () => {
 		finished({ ...failed, kind: "chat" });
 		invState.events = [
 			{
@@ -1556,8 +1552,8 @@ describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
 		];
 		await render();
 		expect(retryButton()).toEqual([
-			"Retry and send again",
-			"Sends your message again. Nothing shows it was read",
+			"Send it again",
+			"Sends the message below again",
 		]);
 	});
 

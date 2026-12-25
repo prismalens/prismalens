@@ -6,12 +6,17 @@
 import type { ThreadLine } from "@prismalens/contracts";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
-import { handedMessages, lineMessages } from "@/lib/investigation-events";
+import { formatDayClock } from "@/lib/format-time";
+import {
+	handedMessages,
+	lineMessages,
+	unsureMessages,
+} from "@/lib/investigation-events";
 import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { RunDock } from "./RunDock";
 
-const WHY = "Handed to Claude. Not confirmed read yet";
+const WHY = "Sent, not read yet";
 
 const waiting = (now: "joins" | "waits" | "stops") => ({
 	messageId: "w-1",
@@ -48,6 +53,7 @@ async function dock(line: Record<string, unknown>) {
 			<RunDock
 				asks={[]}
 				onItsWay={handedMessages(stored)}
+				unsure={unsureMessages(stored)}
 				queued={lineMessages(stored)}
 				runId="run-1"
 				agent="Claude"
@@ -80,7 +86,7 @@ async function dock(line: Record<string, unknown>) {
 }
 
 describe("a handed message", () => {
-	it("shows its words, that it is not confirmed read with its age, and no buttons", async () => {
+	it("shows its words, that it is not read yet with its age, and no buttons", async () => {
 		const at = new Date(Date.now() - 3 * 60_000).toISOString();
 		const d = await dock({
 			handed: [
@@ -104,7 +110,7 @@ describe("a handed message", () => {
 		).toBe("check the pool");
 		expect(
 			rows[0].querySelector('[data-testid="unsure-why"]')?.textContent,
-		).toBe(`${WHY}, 3 min`);
+		).toBe(`${WHY} · 3 min`);
 		expect(
 			[...rows[0].querySelectorAll("button")].map((b) =>
 				b.getAttribute("data-testid"),
@@ -171,4 +177,72 @@ describe("Send now on a waiting row", () => {
 			);
 		},
 	);
+});
+
+describe("a long sender name", () => {
+	const NAME = "Deploy bot for the checkout service in the European region";
+	const at = "2026-12-25T09:02:00.000Z";
+	const from = { kind: "app", id: "app-1", name: NAME };
+	const given = {
+		messageId: "h-1",
+		text: "check the pool",
+		label: null,
+		origin: from,
+		at,
+		handedAt: at,
+		attachments: [],
+		why: { code: "no_sign", text: "May not have been read" },
+		can: ["dismiss"],
+	};
+	/** The name is held to a third of the row and cut there; the words have their own box beside it. */
+	const parts = (words: Element) => {
+		const [name, text] = [...words.children];
+		return [
+			["max-w-[33%]", "shrink-0", "truncate"].filter((c) =>
+				name?.classList.contains(c),
+			),
+			name?.textContent?.trim(),
+			text?.textContent,
+			text?.classList.contains("min-w-0"),
+		];
+	};
+	const capped = [
+		["max-w-[33%]", "shrink-0", "truncate"],
+		`${NAME}:`,
+		"check the pool",
+		true,
+	];
+
+	it.each([
+		[
+			"a waiting row",
+			{
+				messages: [
+					{ ...waiting("joins"), text: "check the pool", origin: from, at },
+				],
+			},
+			"waiting-row",
+			"waiting-text",
+		],
+		["a handed row", { handed: [given] }, "handed-row", "unsure-text"],
+		["an unread row", { unsure: [given] }, "unsure-row", "unsure-text"],
+	])("leaves the words beside it on %s", async (_name, line, row, words) => {
+		const d = await dock(line);
+
+		const found = d.all(row)[0]?.querySelector(`[data-testid="${words}"]`);
+		if (!found) throw new Error(`no ${words} in ${row}`);
+		expect(parts(found)).toEqual(capped);
+	});
+
+	it("is given in full, with when it was written, once a waiting row is opened", async () => {
+		const d = await dock({
+			messages: [{ ...waiting("joins"), origin: from, at }],
+		});
+
+		await act(async () => d.all("waiting-text")[0].click());
+
+		expect(
+			[...d.all("waiting-full")[0].querySelectorAll("p")].at(-1)?.textContent,
+		).toBe(`From ${NAME}. Written ${formatDayClock(at, Date.now())}`);
+	});
 });

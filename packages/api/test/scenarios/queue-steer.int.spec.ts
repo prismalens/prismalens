@@ -121,6 +121,7 @@ describe("Send now while a command runs", () => {
 		expect(steers(key)).toEqual([`${HEADING}\n${text}`]);
 		const line = await lineWhen(t.id, (l) => !!l.handed, "the handed row");
 		expect(line.handed).toEqual([handedRow(messageId, text)]);
+		expect(line.handed?.[0].why.text).toBe("Sent, not read yet");
 		expect(line.messages).toEqual([]);
 		expect(await shown(t.id, text)).toEqual([]);
 
