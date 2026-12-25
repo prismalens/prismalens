@@ -11,6 +11,7 @@ import {
 import { act, type ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { runAppCommand } from "@/lib/app-commands";
+import { keepThreadView, threadView } from "@/lib/reading-place";
 import type { SubagentView } from "@/lib/subagents";
 import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
@@ -102,7 +103,36 @@ const agent: SubagentView = {
 
 beforeEach(() => localStorage.clear());
 
-async function draw() {
+/** Two reads, so they stand under one line that folds. */
+const twoReads: CanonicalEvent[] = [
+	{
+		kind: "agent_step",
+		...base(1, ["s1"]),
+		text: "",
+		toolCalls: ["pool.ts", "limit.ts"].map((file) => ({
+			toolCallId: file,
+			name: "Read",
+			args: { file_path: `/work/checkout/src/${file}` },
+		})),
+	},
+	...["pool.ts", "limit.ts"].map(
+		(file, i): CanonicalEvent => ({
+			kind: "tool_result",
+			...base(2 + i, ["s1"]),
+			result: {
+				name: "Read",
+				toolCallId: file,
+				toolCategory: "file",
+				source: "Read",
+				ok: true,
+				preview: "max = 5",
+			},
+		}),
+	),
+	say(4, ["s1"], "Both agree."),
+];
+
+async function draw(shown = events) {
 	const opened = { helper: vi.fn(), link: vi.fn() };
 	const router = createRouter({ routeTree: createRootRoute() });
 	const { container, acknowledgeUnmocked } = await renderWithApp(
@@ -110,7 +140,7 @@ async function draw() {
 			<SubagentPane
 				runId={RUN_ID}
 				agent={agent}
-				events={events}
+				events={shown}
 				live={false}
 				cwd="/work/checkout"
 				onOpenSubagent={opened.helper}
@@ -159,6 +189,28 @@ it("names a file from the thread's folder", async () => {
 	const { all, container } = await draw();
 	expect(all("transcript-tools")[0]?.textContent).toContain("repo/src");
 	expect(container.textContent).not.toContain("/work/checkout");
+});
+
+it("keeps its own folds, apart from the main conversation's under the same keys", async () => {
+	const main = new Map([
+		["group:work-start", false],
+		["group:main-only", true],
+	]);
+	keepThreadView(RUN_ID, { folds: main });
+	const work = (d: Awaited<ReturnType<typeof draw>>) =>
+		d.all("transcript-tools")[0]?.querySelector("button");
+	const first = await draw(twoReads);
+	expect(work(first)?.getAttribute("aria-expanded")).toBe("false");
+	await act(async () => work(first)?.click());
+	expect(work(first)?.getAttribute("aria-expanded")).toBe("true");
+	expect(threadView(RUN_ID).folds).toEqual(main);
+
+	const again = await draw(twoReads);
+	expect(work(again)?.getAttribute("aria-expanded")).toBe("true");
+	expect(threadView(RUN_ID).folds).toEqual(main);
+	expect([...threadView(`${RUN_ID}:s1`).folds]).toEqual([
+		["group:work-start", true],
+	]);
 });
 
 it("draws its rows windowed, and leaves Expand all to the page", async () => {

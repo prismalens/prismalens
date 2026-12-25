@@ -206,6 +206,7 @@ export function SubagentPane({
 						cwd={cwd}
 						steps={steps}
 						runId={runId}
+						foldsOf={`${runId}:${agent.sessionId}`}
 						foldTurns={{ live: live && !ended }}
 						onOpenSubagent={onOpenSubagent}
 						links={links}

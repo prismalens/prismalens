@@ -345,6 +345,7 @@ export const Transcript = memo(function Transcript({
 	lead,
 	loginHint,
 	runId,
+	foldsOf = runId,
 	foldTurns,
 	chat = false,
 	onOpenSubagent,
@@ -386,6 +387,8 @@ export const Transcript = memo(function Transcript({
 	lead?: ReactNode;
 	/** The run a waiting ask's inline card answers (#1020). */
 	runId?: string;
+	/** Whose folds these are while the app is open: the run's own, unless a sub-agent's pane names its own. */
+	foldsOf?: string;
 	/** Each finished turn's work folds behind `Worked for …`; the answer stays out (#1020). */
 	foldTurns?: { live: boolean };
 	/** A thread that owes an answer: its first message is a message, never a brief (#1020). */
@@ -444,7 +447,7 @@ export const Transcript = memo(function Transcript({
 	);
 	useAppCommand("expandAll", () => setExpandAll((e) => !e), answersKeys);
 	const level = expandAll ? "full" : view;
-	const fold = useFoldState(level, runId);
+	const fold = useFoldState(level, foldsOf);
 	const { turnStarts, turnKey, openedStep } = useMemo(() => {
 		const turnStarts = items.flatMap((it, i) =>
 			it.kind === "operator" && it.state !== "queued" ? [i] : [],
