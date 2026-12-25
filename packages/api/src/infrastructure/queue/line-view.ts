@@ -9,6 +9,7 @@ import {
 	type MessageAction,
 	type MessageOrigin,
 	type MessageOriginKind,
+	messageActions,
 	type ThreadLine,
 	UNSURE_REASONS,
 	type UnsureReason,
@@ -35,7 +36,6 @@ const canOf = (item: QueueItem, held: boolean): MessageAction[] => [
 export async function handedView(
 	queue: ThreadQueue,
 	threadId: string,
-	agent: string,
 ): Promise<Pick<ThreadLine, "handed">> {
 	const items = await queue.handed(threadId);
 	if (!items.length) return {};
@@ -48,7 +48,7 @@ export async function handedView(
 			at: item.createdAt.toISOString(),
 			handedAt: item.handedAt.toISOString(),
 			attachments: extrasOf(item).attachments ?? [],
-			why: { code: "handed_over", text: handedOverLine("none", { agent }) },
+			why: { code: "handed_over", text: handedOverLine("none") },
 		})),
 	};
 }
@@ -64,7 +64,12 @@ export async function unsureView(
 	return {
 		unsure: items.map((item) => ({
 			...unreadView(item, agent),
-			can: ["send_again", "dismiss"],
+			can: messageActions({
+				state: "unsure",
+				how: item.how as LineMessage["how"],
+				wentOn: false,
+				kept: item.reason === "kept",
+			}),
 		})),
 	};
 }

@@ -14,8 +14,8 @@ export interface TranscriptEdit {
 	send: (seq: number, text: string) => void;
 	/** Sends a copy of a message its agent can't say it read; absent on a view-only device. */
 	again?: (messageId: string) => void;
-	/** The agent without its model, for a sentence about it. */
-	agentName?: string;
+	/** Those sent again already, which can't be sent again twice. */
+	sentAgain?: readonly string[];
 }
 
 interface EditState {
@@ -46,16 +46,14 @@ export function EditProvider({
 	);
 }
 
-/** The agent's own name where the page gives it. */
-export function useAgentName(): string | undefined {
-	return useContext(EditContext)?.edit?.agentName;
-}
-
 export function useSendAgain(
 	messageId: string | undefined,
 ): (() => void) | undefined {
-	const again = useContext(EditContext)?.edit?.again;
-	return messageId && again ? () => again(messageId) : undefined;
+	const edit = useContext(EditContext)?.edit;
+	const again = edit?.again;
+	return messageId && again && !edit.sentAgain?.includes(messageId)
+		? () => again(messageId)
+		: undefined;
 }
 
 /**

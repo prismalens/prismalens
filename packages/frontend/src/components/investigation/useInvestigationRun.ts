@@ -530,6 +530,8 @@ export function useInvestigationRun(
 		retrySends: line?.retrySends,
 		/** The message that Retry sends again. */
 		resends,
+		/** Messages already sent again. */
+		sentAgain: line?.sentAgain,
 		/** What the agent may not have read, until a person sends it again or dismisses it. */
 		unsure,
 		handed,

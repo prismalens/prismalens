@@ -2386,6 +2386,7 @@ export const givenMessage = (m: NonNullable<ThreadLine["handed"]>[number]) => ({
 	text: m.label ?? withoutReadWholeLine(m.text),
 	attachments: m.attachments,
 	why: m.why.text,
+	...(m.why.code === "kept" ? { kept: true as const } : {}),
 	handedAt: m.handedAt,
 });
 

@@ -90,14 +90,14 @@ export const queuedSurface = defineSurface({
 	],
 });
 
-/** A message the agent may not have read, above the ones that wait: Send again and Dismiss. */
+/** A message the agent may not have read, above the ones that wait: Send again and Dismiss, or Send now for one its agent kept. */
 export const unsureSurface = defineSurface({
 	id: "message.unsure",
 	object: "unsure",
 	label: "Actions for a message that may not have been read",
 	menus: {
-		context: ["unsure.sendAgain", "unsure.dismiss"],
-		more: ["unsure.sendAgain", "unsure.dismiss"],
+		context: ["unsure.sendAgain", "unsure.sendNow", "unsure.dismiss"],
+		more: ["unsure.sendAgain", "unsure.sendNow", "unsure.dismiss"],
 	},
 	states: { default: "composer-waiting", phone: "composer-waiting" },
 	marks: ["delivery"],

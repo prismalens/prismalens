@@ -1932,12 +1932,19 @@ async function* sessionRun(
 		claimed = line?.id ?? null;
 		return line;
 	};
-	const turnEndOf = (end: TurnEnd, sent: boolean): QueueTurnEnd => ({
+	const turnEndOf = (
+		end: TurnEnd,
+		sent: boolean,
+		command = false,
+	): QueueTurnEnd => ({
 		sent,
 		outcome:
 			"error" in end ? "failed" : end.stop === "cancelled" ? "stopped" : "done",
+		// Known of a prompt its program ended itself: not of a command, nor of a program that was killed.
 		...("stop" in end &&
 		end.stop === "cancelled" &&
+		!end.forced &&
+		!command &&
 		row?.facts?.midTurn?.value.kept
 			? { kept: true }
 			: {}),
@@ -2615,7 +2622,7 @@ async function* sessionRun(
 					const commandRan =
 						command && "stop" in end && end.stop !== "cancelled";
 					await opts.queue?.ended([...ids, ...joined], {
-						...turnEndOf(end, promptWent),
+						...turnEndOf(end, promptWent, command),
 						...(commandRan ? { commandRan } : {}),
 					});
 				}

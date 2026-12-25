@@ -22,7 +22,7 @@ import { unsureCtx } from "./message.actions";
 
 /**
  * The messages the agent may not have read (#1334), above the ones that wait: what each says, why
- * nobody can tell, and Send again or Dismiss.
+ * nobody can tell, and Send again or Dismiss. One the agent kept goes by itself: it offers Send now.
  */
 export function UnsureList({
 	rows,
@@ -67,10 +67,13 @@ export function UnsureList({
 						viewOnly={viewOnly || (alone && m === resends)}
 						resent={m.messageId === resends?.messageId}
 						handed={handed}
-						ctx={unsureCtx(again.isPending || dismiss.isPending, {
-							sendAgain: () => press(again, m.messageId),
-							dismiss: () => press(dismiss, m.messageId),
-						})}
+						ctx={unsureCtx(
+							{ pending: again.isPending || dismiss.isPending, kept: !!m.kept },
+							{
+								sendAgain: () => press(again, m.messageId),
+								dismiss: () => press(dismiss, m.messageId),
+							},
+						)}
 					/>
 				))}
 			</ul>
@@ -109,7 +112,7 @@ function Row({
 			<span className="flex h-6 shrink-0 items-center touch:h-11">
 				<Mark
 					id="delivery"
-					state={handed ? "steered" : "unsure"}
+					state={handed ? "steered" : m.kept ? "queued" : "unsure"}
 					word={m.why}
 				/>
 			</span>
@@ -164,7 +167,7 @@ function Row({
 							<Button
 								key={e.id}
 								size="sm"
-								variant={e.id === "sendAgain" ? "secondary" : "ghost"}
+								variant={e.id === "dismiss" ? "ghost" : "secondary"}
 								className="touch:h-11"
 								// Never `disabled`: that would drop the focus of whoever just pressed it.
 								aria-disabled={!!e.disabled || undefined}

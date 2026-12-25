@@ -2988,8 +2988,8 @@ export class DispatchService
 	}
 
 	/**
-	 * Sends a copy of a message its agent may not have read, before what waits, also past a hold. The
-	 * copy's id; null when it was sent again or dismissed already.
+	 * Sends a copy of a message its agent may not have read, before what waits, also past a hold; for one
+	 * its agent kept, a line asking for it. The new message's id; null when it was dealt with already.
 	 */
 	async sendAgain(
 		id: string,
@@ -3177,9 +3177,11 @@ export class DispatchService
 		const agent = thread.harness ? agentLabel(thread.harness) : "The agent";
 		const retry =
 			thread.status === "failed" ? await this.retryOf(thread.id) : null;
+		const sentAgain = await this.queue.sentAgain(thread.id);
 		const unsure = {
+			...(sentAgain.length ? { sentAgain } : {}),
 			...(await unsureView(this.queue, thread.id, agent)),
-			...(await handedView(this.queue, thread.id, agent)),
+			...(await handedView(this.queue, thread.id)),
 			...(retry ? { retrySends: retry.what } : {}),
 			...(retry?.what === "unread"
 				? { resends: unreadView(retry.item, agent) }

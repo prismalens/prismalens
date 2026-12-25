@@ -28,6 +28,12 @@ import type { ItemOpening } from "./run-queue.js";
 
 export type QueueTx = Prisma.TransactionClient | PrismaService;
 
+/** What Send now says for a message the agent kept, whose words its session holds already. */
+const ANSWER_KEPT = {
+	one: "Answer the message above.",
+	more: "Answer the messages above.",
+} as const;
+
 /** The switch on Settings, Previews that sends new messages through the line. */
 export const QUEUE_PREVIEW = "message-queue";
 
@@ -790,9 +796,34 @@ export class ThreadQueue {
 		return count > 0;
 	}
 
+	/** What was sent again in this thread, by the first message's id. */
+	async sentAgain(threadId: string): Promise<string[]> {
+		const copies = await this.prisma.queueItem.findMany({
+			where: { investigationId: threadId, againOf: { not: null } },
+			select: { againOf: true },
+			orderBy: { ordinal: "asc" },
+		});
+		return copies.flatMap((c) => c.againOf ?? []);
+	}
+
+	/** A turn starts, and its prompt holds what the agent kept: nobody has to send that any more. */
+	async keptGo(threadId: string, tx: QueueTx = this.prisma): Promise<number> {
+		const { count } = await tx.queueItem.updateMany({
+			where: {
+				investigationId: threadId,
+				state: "unsure",
+				reason: "kept",
+				endedAt: null,
+			},
+			data: { endedAt: clock.date() },
+		});
+		return count;
+	}
+
 	/**
 	 * A copy of what the agent may not have read, or went on after without a word on it, first in line;
-	 * the copy's id, or null when it was dealt with already.
+	 * the copy's id, or null when it was dealt with already. What the agent kept is asked for instead,
+	 * all of it at once: its session holds the words.
 	 */
 	async sendAgain(
 		threadId: string,
@@ -824,6 +855,8 @@ export class ThreadQueue {
 			});
 			if (!count) return null;
 			const was = await tx.queueItem.findUniqueOrThrow({ where: { id } });
+			const kept = was.state === "unsure" && was.reason === "kept";
+			const more = kept ? await this.keptGo(threadId, tx) : 0;
 			const { stoppedBy: _by, ...extras } = JSON.parse(was.extras ?? "{}");
 			const { nowOrder, nowBy } = await this.nowBy(tx, threadId, {
 				kind: "person",
@@ -832,20 +865,31 @@ export class ThreadQueue {
 				data: {
 					id: randomUUID(),
 					investigationId: threadId,
-					senderKind: was.senderKind,
-					senderId: was.senderId,
-					senderName: was.senderName,
-					text: was.text,
-					label: was.label,
-					extras: JSON.stringify({ ...extras, ...(opens ? { opens } : {}) }),
+					...(kept
+						? {
+								senderKind: "person",
+								text: more ? ANSWER_KEPT.more : ANSWER_KEPT.one,
+								createdAt: clock.date(),
+							}
+						: {
+								senderKind: was.senderKind,
+								senderId: was.senderId,
+								senderName: was.senderName,
+								text: was.text,
+								label: was.label,
+								// Its age is that of the words, which the agent is told.
+								createdAt: was.createdAt,
+								editedAt: was.editedAt,
+							}),
+					extras: JSON.stringify({
+						...(kept ? {} : extras),
+						...(opens ? { opens } : {}),
+					}),
 					how: "after",
 					nowOrder,
 					nowBy,
 					passesHold: true,
 					againOf: id,
-					// Its age is that of the words, which the agent is told.
-					createdAt: was.createdAt,
-					editedAt: was.editedAt,
 				},
 			});
 			return copy.id;

@@ -5,7 +5,6 @@ import {
 	type Artifact,
 	type ChipAttrs,
 	compareKeys,
-	handedOverLine,
 	isNeedsYou,
 	type LinkTarget,
 	type MessageCause,
@@ -78,7 +77,6 @@ import {
 	EditableMessage,
 	EditProvider,
 	type TranscriptEdit,
-	useAgentName,
 	useSendAgain,
 } from "@/components/thread/rewind-edit";
 import { SubagentNode } from "@/components/thread/SubagentNode";
@@ -1955,7 +1953,6 @@ function OperatorMessage({
 	received?: { open: boolean; onToggle: () => void };
 } & ComponentPropsWithRef<"li">) {
 	const meta = useMessageMeta();
-	const agentName = useAgentName() ?? agent;
 	const brief = item.state === "started" && !chat;
 	const from = item.senders?.[0];
 	const starter = item.state === "started" && !from ? briefFrom : undefined;
@@ -2022,11 +2019,6 @@ function OperatorMessage({
 					/>
 				)}
 			</MessageMeta>
-			{item.unproven && (
-				<MessageMeta open={meta.open} dismissed={meta.dismissed} side="under">
-					{handedOverLine("went_on", { agent: agentName })}
-				</MessageMeta>
-			)}
 			{(sender === "shown" || verb === "shown") && (
 				<span className="text-meta text-text-3">
 					{from && <SenderName sender={from} />}

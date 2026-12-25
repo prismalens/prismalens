@@ -249,6 +249,7 @@ export function runQueue(
 			if (again && ids.includes(again.id))
 				await queue.handAgain(again.id, { jobId, turnSeq: turnId });
 			await queue.atTurn(ids, { jobId, turnSeq: turnId });
+			await queue.keptGo(threadId);
 		},
 		wentOn(ids) {
 			if (turnSeq === null) return;

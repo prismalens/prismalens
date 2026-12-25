@@ -283,16 +283,21 @@ export function queuedCtx(
 	return { ...does, facts: { is } };
 }
 
+type UnsureState =
+	| "pending"
+	/** Its agent kept it: it goes with the next message, and only sooner is left to ask. */
+	| "kept";
+
 /** A message the agent may not have read. */
 export interface UnsureCtx {
 	sendAgain: () => void;
 	dismiss: () => void;
-	facts: Facts<"pending">;
+	facts: Facts<UnsureState>;
 }
 
-export const unsureObject = defineObject<UnsureCtx, "pending">("unsure");
+export const unsureObject = defineObject<UnsureCtx, UnsureState>("unsure");
 
-const unsureWait = (f: Facts<"pending">) =>
+const unsureWait = (f: Facts<UnsureState>) =>
 	f.is?.pending ? "Working on it" : false;
 
 /** A copy goes first; the one the agent may not have read stays in the conversation. */
@@ -300,6 +305,16 @@ export const unsureSendAgain = defineAction({
 	id: "unsure.sendAgain",
 	label: "Send again",
 	icon: RotateCw,
+	when: (f) => !f.is?.kept,
+	disabled: unsureWait,
+	run: (c) => c.sendAgain(),
+});
+
+export const unsureSendNow = defineAction({
+	id: "unsure.sendNow",
+	label: "Send now",
+	icon: CornerDownRight,
+	when: (f) => !!f.is?.kept,
 	disabled: unsureWait,
 	run: (c) => c.sendAgain(),
 });
@@ -308,11 +323,12 @@ export const unsureDismiss = defineAction({
 	id: "unsure.dismiss",
 	label: "Dismiss",
 	icon: X,
+	when: (f) => !f.is?.kept,
 	disabled: unsureWait,
 	run: (c) => c.dismiss(),
 });
 
 export const unsureCtx = (
-	pending: boolean,
+	is: Record<UnsureState, boolean>,
 	does: Omit<UnsureCtx, "facts">,
-): UnsureCtx => ({ ...does, facts: { is: { pending } } });
+): UnsureCtx => ({ ...does, facts: { is } });

@@ -38,7 +38,7 @@ export const LineMessageSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type LineMessage = z.infer<typeof LineMessageSchema>;
 
-/** A message its agent may not have read: it stays until a person sends it again or dismisses it. */
+/** A message its agent may not have read: it stays until a person sends it again or dismisses it, or, kept by its agent, goes with the next turn. */
 export const UnsureMessageSchema = /* @__PURE__ */ lazySchema(() =>
 	LineMessageSchema.pick({
 		messageId: true,
@@ -85,6 +85,8 @@ export const ThreadLineSchema = /* @__PURE__ */ lazySchema(() =>
 		handed: z.array(HandedMessageSchema).optional(),
 		/** Oldest first; absent when there is none. */
 		unsure: z.array(UnsureMessageSchema).optional(),
+		/** The messages already sent again, which can't be sent again twice; absent when there is none. */
+		sentAgain: z.array(z.string()).optional(),
 		/** Failed only, and absent when Retry sends "Try that again.". */
 		retrySends: RetrySendsSchema.optional(),
 		/** With `unread`: the message Retry sends again. */

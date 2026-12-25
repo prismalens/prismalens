@@ -44,7 +44,7 @@ export function MessageMeta({
 	open: boolean;
 	dismissed: boolean;
 	/** The message's free side: the gap the meta sits in. */
-	side: "left" | "below" | "under";
+	side: "left" | "below";
 	children: ReactNode;
 }) {
 	return (
@@ -55,10 +55,7 @@ export function MessageMeta({
 				// It wraps inside what the message leaves of the lane, so it never reaches the turn marks.
 				side === "left"
 					? "right-full bottom-2 w-max max-w-[calc(min(var(--lane-w),100cqw-4.25rem)-100%)] pr-2 text-right"
-					: "top-full whitespace-nowrap pt-0.5",
-				side === "below" && "left-0",
-				// A sentence, which the gap beside your message is too narrow for.
-				side === "under" && "right-0",
+					: "top-full left-0 whitespace-nowrap pt-0.5",
 				dismissed
 					? "pointer-events-none"
 					: "md:group-hover/msg:opacity-100 md:group-focus-within/msg:opacity-100",
