@@ -134,8 +134,13 @@ export async function holdLine(
 		},
 	});
 	// Also when the hold was there already: what was let past it has not gone, and waits like the rest.
+	// One the agent has now too: given back unread, it waits as well.
 	await tx.queueItem.updateMany({
-		where: { investigationId: threadId, state: "waiting", passesHold: true },
+		where: {
+			investigationId: threadId,
+			state: { in: ["waiting", "handed_over"] },
+			passesHold: true,
+		},
 		data: { passesHold: false },
 	});
 }

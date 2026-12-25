@@ -305,6 +305,31 @@ describe("a turn that takes no message", () => {
 });
 
 describe("what became of a handed message", () => {
+	it("waits again when Stop comes before it is read, starts nothing by itself, and is sent once on Continue", async () => {
+		const t = await working();
+		const key = word();
+		const text = `alpha ${key}`;
+		const { messageId } = await sendNow(t.id, text);
+		await got(() => steers(key), key);
+		await lineWhen(t.id, (l) => !!l.handed, "the handed row");
+
+		await stop(t.id);
+		await lineWhen(t.id, (l) => l.messages.length > 0, "the message to wait again");
+		await becomes(t.id, "cancelled");
+		await quiet(4_000);
+
+		expect([(await row(t.id)).status, prompts(key)]).toEqual(["cancelled", []]);
+		const line = await lineOf(t.id);
+		expect(line.paused?.cause).toBe("stop");
+		expect(line.messages.map((m) => [m.messageId, m.why.code])).toEqual([[messageId, "paused"]]);
+
+		await pl.api(`${threadPath(t.id)}/scheduled/resume`, { method: "POST" });
+		await got(() => prompts(key), key);
+		await becomes(t.id, "completed");
+		expect([steers(key).length, prompts(key).length]).toEqual([1, 1]);
+		expect(await shown(t.id, text)).toHaveLength(1);
+	});
+
 	it("waits again, first, when Claude says it didn't use it, and is sent once", async () => {
 		const t = await working();
 		const [earlier, key] = [word(), word()];

@@ -1805,6 +1805,8 @@ function run() {
 					return;
 				}
 				cancelRequested = true;
+				// Claude Code drops what the stopped turn had not read, and says so.
+				for (const id of steered.splice(0)) lifecycle(id, "cancelled");
 				onCancel?.();
 				onCancel = null;
 				return;
