@@ -31,10 +31,12 @@ import { useRead } from "@/lib/api/read";
 import type { MessageFields } from "@/lib/composer-send";
 import {
 	type AttachmentView,
+	handedMessages,
 	latestAgentText,
 	lineMessages,
 	type PendingMessage,
 	queuedMessages,
+	unsureMessages,
 } from "@/lib/investigation-events";
 import { randomId } from "@/lib/random-id";
 import { deriveAsks } from "@/lib/run-asks";
@@ -416,7 +418,11 @@ export function useInvestigationRun(
 	const line = lineRead.status === "ready" ? lineRead.data : null;
 	// Once the stored line has a just-sent message, the line alone says where it is.
 	useEffect(() => {
-		const held = new Set(line?.messages.map((m) => m.messageId));
+		const held = new Set(
+			[...(line?.messages ?? []), ...(line?.handed ?? [])].map(
+				(m) => m.messageId,
+			),
+		);
 		if (!held.size) return;
 		setPending((p) =>
 			p.items.some((m) => m.messageId && held.has(m.messageId))
@@ -429,6 +435,8 @@ export function useInvestigationRun(
 				: p,
 		);
 	}, [line, pending.items]);
+	const unsure = useMemo(() => unsureMessages(line), [line]);
+	const handed = useMemo(() => handedMessages(line), [line]);
 	const pendingItems = pending.runId === id ? pending.items : [];
 	const winState = win.state;
 	const winDelta = win.delta;
@@ -513,6 +521,13 @@ export function useInvestigationRun(
 		queued,
 		/** Set while the stored line is held until a person resumes it. */
 		linePaused: line?.paused ?? null,
+		/** What Retry sends on a failed run, when it isn't "Try that again.". */
+		retrySends: line?.retrySends,
+		/** What the agent may not have read, until a person sends it again or dismisses it. */
+		unsure,
+		handed,
+		/** The turn takes a message while it works. */
+		takesNow: !!line?.takesNow,
 		waiting: queued.length,
 		steps,
 		asks,

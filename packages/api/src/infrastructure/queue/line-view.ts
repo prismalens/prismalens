@@ -2,17 +2,20 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	handedOverLine,
 	isWorkflowLive,
 	type LineMessage,
 	type MessageAction,
 	type MessageOrigin,
 	type MessageOriginKind,
 	type ThreadLine,
+	UNSURE_REASONS,
+	type UnsureReason,
 	WAITING_REASONS,
 	type WaitingReason,
 } from "@prismalens/contracts";
 import type { QueueItem } from "@prismalens/database";
-import { extrasOf, originOf } from "./run-queue.js";
+import { extrasOf, midTurnFit, originOf } from "./run-queue.js";
 import { cutInByAgent, EDITABLE, type ThreadQueue } from "./thread-queue.js";
 
 /** A person edits what someone wrote; any waiting message is theirs to take back or send now. */
@@ -27,11 +30,69 @@ const canOf = (item: QueueItem, held: boolean): MessageAction[] => [
 		: []),
 ];
 
+/** What the agent has and hasn't said it read, for the thread's screen: nothing at all when there is none. */
+export async function handedView(
+	queue: ThreadQueue,
+	threadId: string,
+	agent: string,
+): Promise<Pick<ThreadLine, "handed">> {
+	const items = await queue.handed(threadId);
+	if (!items.length) return {};
+	return {
+		handed: items.map((item) => ({
+			messageId: item.id,
+			text: item.text,
+			label: item.label,
+			origin: originOf(item),
+			at: item.createdAt.toISOString(),
+			handedAt: item.handedAt.toISOString(),
+			attachments: extrasOf(item).attachments ?? [],
+			why: { code: "handed_over", text: handedOverLine("none", { agent }) },
+		})),
+	};
+}
+
+/** What the agent may not have read, for the thread's screen: nothing at all when there is none. */
+export async function unsureView(
+	queue: ThreadQueue,
+	threadId: string,
+	agent: string,
+): Promise<Pick<ThreadLine, "unsure">> {
+	const items = await queue.unsure(threadId);
+	if (!items.length) return {};
+	return {
+		unsure: items.map((item) => {
+			const { attachments, stoppedBy } = extrasOf(item);
+			const code = (item.reason ?? "no_sign") as UnsureReason;
+			return {
+				messageId: item.id,
+				text: item.text,
+				label: item.label,
+				origin: originOf(item),
+				at: item.createdAt.toISOString(),
+				handedAt: item.handedAt.toISOString(),
+				attachments: attachments ?? [],
+				why: {
+					code,
+					text: UNSURE_REASONS[code]({
+						agent,
+						reader: "person",
+						...(stoppedBy ? { stoppedBy } : {}),
+					}),
+				},
+				can: ["send_again", "dismiss"],
+			};
+		}),
+	};
+}
+
 /** A thread's line as its screen shows it. */
 export async function lineView(
 	queue: ThreadQueue,
 	thread: { id: string; status: string; agent: string },
 	providerStopped: boolean,
+	/** The turn that runs takes messages. */
+	takesNow = false,
 ): Promise<ThreadLine> {
 	const [pause, items] = await Promise.all([
 		queue.pauseOf(thread.id),
@@ -44,6 +105,10 @@ export async function lineView(
 			return item.reason as WaitingReason;
 		if (providerStopped) return "usage_limit";
 		if (ahead) return "behind";
+		if (takesNow)
+			return item.nowOrder !== null && midTurnFit(item) === "joins"
+				? "next_step"
+				: "after_turn";
 		return live ? "no_steer" : "preparing";
 	};
 	return {
@@ -54,6 +119,7 @@ export async function lineView(
 					since: pause.since.toISOString(),
 				}
 			: null,
+		...(takesNow ? { takesNow } : {}),
 		messages: items.map((item, ahead): LineMessage => {
 			const extras = extrasOf(item);
 			const code = why(item, ahead);
@@ -80,6 +146,7 @@ export async function lineView(
 					}),
 				},
 				can: canOf(item, !!pause),
+				...(takesNow ? { now: midTurnFit(item) } : {}),
 			};
 		}),
 	};

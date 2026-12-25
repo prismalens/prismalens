@@ -117,6 +117,7 @@ import {
 import { openContextMeter } from "@/lib/context-meter";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { whenIdle } from "@/lib/lazy";
+import type { LineWords } from "@/lib/line-words";
 import type { MessageDoc } from "@/lib/message-doc";
 import { randomId } from "@/lib/random-id";
 import { textProblem } from "@/lib/send-problems";
@@ -277,6 +278,9 @@ export interface ComposerLine {
 	note?: string;
 	/** What Ctrl+Enter does; absent when it does the same as Enter. */
 	nowLabel?: string;
+	/** The two above for a box that holds files, and for one that holds a command, where they differ. */
+	withFiles?: LineWords;
+	asCommand?: LineWords;
 	/** Ctrl+Enter on an empty box: the first waiting message goes. */
 	onEmptyNow?: () => void;
 }
@@ -598,7 +602,7 @@ const NO_EVENTS: readonly SharedRevisionEvent[] = [];
 
 export function Composer({
 	state,
-	line,
+	line: given,
 	editing,
 	onSend,
 	onDeclineAsk,
@@ -766,13 +770,21 @@ export function Composer({
 		? "live"
 		: state === "interrupted"
 			? "resume"
-			: line && line.face !== "send"
+			: given && given.face !== "send"
 				? "continue"
 				: "draft";
 	const blocked = !!blockedReason;
 	const parts = useMemo(() => docParts(doc), [doc]);
 	const command = parts.command;
 	const hasText = !!parts.text;
+	const line = given && {
+		...given,
+		...(parts.files.length
+			? given.withFiles
+			: command || parts.text.trimStart().startsWith("/")
+				? given.asCommand
+				: null),
+	};
 	const [askWaiting, setAskWaiting] = useState(false);
 	const lead = dockLead(askWaiting, hasText);
 	const keptFiles = parts.files.flatMap((f, i) => {

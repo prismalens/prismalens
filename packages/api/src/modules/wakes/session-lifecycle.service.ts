@@ -590,6 +590,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			await this.wakes.finish(wake.id, "done", undefined, this.now());
 			return;
 		}
+		if (seen === "removed") return this.endRemoved(wake);
 		// The thread's line holds it, or its agent has it now.
 		if (await this.dispatch.inLine(wake.id)) return;
 		wake = await this.arrived(wake, row);
@@ -632,6 +633,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		const seen = await this.wakeSeen(wake.investigationId, wake.id);
 		if (seen === "delivered")
 			await this.wakes.finish(wake.id, "done", undefined, now);
+		else if (seen === "removed") await this.endRemoved(wake);
 		else if (seen !== "queued" && isBuilt(wake.kind))
 			await this.prisma.$transaction((tx) => dropWake(tx, wake.id, now));
 	}
@@ -656,6 +658,19 @@ export class SessionLifecycleService implements OnModuleInit {
 				outcome: "waiting",
 			},
 			data: { outcome: "held", heldBy: "provider" },
+		});
+	}
+
+	/** The person removed its message: that is the end of it, and what sends on a schedule goes on with its next time. */
+	private async endRemoved(wake: Wake): Promise<void> {
+		await this.wakes.finish(
+			wake.id,
+			"skipped",
+			{ ...wake.payload, skipped: "removed" },
+			this.now(),
+		);
+		await this.inbox?.failed(wake.investigationId, wake.id, {
+			cause: "removed",
 		});
 	}
 
@@ -1141,6 +1156,7 @@ export class SessionLifecycleService implements OnModuleInit {
 
 	/** How the record shows a wake's message, the thread's live or pending job counted (#1179 OBJ-032). */
 	async wakeSeen(threadId: string, wakeId: string): Promise<WakeSeen> {
+		if (await this.dispatch.removedFromLine(wakeId)) return "removed";
 		const job = await this.prisma.job.findUnique({
 			where: { investigationId: threadId },
 			select: { status: true, payload: true },
@@ -1225,13 +1241,18 @@ function compactionOf(raw: string | undefined): ThreadSession["compaction"] {
 }
 
 /** The only lines `seenAs` reads. */
-const SEEN_KINDS = ["operator_message", "message_queued"] as const;
+const SEEN_KINDS = [
+	"operator_message",
+	"message_queued",
+	"message_withdrawn",
+] as const;
 
-export type WakeSeen = "delivered" | "queued" | "lost" | "missing";
+export type WakeSeen = "delivered" | "queued" | "lost" | "removed" | "missing";
 
 /**
  * How the record shows a wake's message, following the lines that carry it (#1179 D23):
- * delivered; queued, not yet delivered; lost with a run that ended unread; or never sent.
+ * delivered; queued, not yet delivered; lost with a run that ended unread;
+ * removed before the agent had it; or never sent.
  * An id a live or pending job names (`carried`) is queued: that job sends it.
  */
 export function seenAs(
@@ -1242,6 +1263,8 @@ export function seenAs(
 	const ids = new Set([id]);
 	let seen: Exclude<WakeSeen, "delivered"> = "missing";
 	for (const e of events) {
+		if (e.kind === "message_withdrawn" && ids.has(e.messageId))
+			seen = "removed";
 		if (e.kind !== "operator_message" && e.kind !== "message_queued") continue;
 		const names =
 			(!!e.messageId && ids.has(e.messageId)) ||

@@ -484,7 +484,7 @@ export type MessagePart = z.infer<typeof MessagePartSchema>;
 /** waiting: kept for the agent's next turn; delivered: the agent took it; failed: it never will be. */
 export const INBOUND_STATES = ["waiting", "delivered", "failed"] as const;
 export type InboundState = (typeof INBOUND_STATES)[number];
-/** Why a message waits or failed when no provider stop says it: the thread runs, ended, was stopped or settled, would not reopen, or runs above the sender's level. */
+/** Why a message waits or failed when no provider stop says it: the thread runs, ended, was stopped or settled, would not reopen, or runs above the sender's level, or the message was removed. */
 export const INBOUND_CAUSES = [
 	"busy",
 	"ended",
@@ -492,6 +492,7 @@ export const INBOUND_CAUSES = [
 	"settled",
 	"refused",
 	"above_limit",
+	"removed",
 ] as const;
 export type InboundCause = (typeof INBOUND_CAUSES)[number];
 
@@ -804,6 +805,8 @@ export const SendInvestigationMessageSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Only the constant `run` branch exists until fan-out lands (#280). */
 		branchId: z.string().min(1).optional(),
 		mode: OperatorMessageModeSchema.default("queue"),
+		/** With `now`: the person was told the work goes on, so where the turn takes no message it waits first instead. */
+		keepWork: z.boolean().optional(),
 		/** What the message asks for; on a live run it must match the live turn (#673 w59). */
 		kind: FollowUpKindSchema.optional(),
 		/** Uploaded with `POST /threads/{id}/attachments` first. */
@@ -1145,6 +1148,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			attachments: z.array(AttachmentRefSchema).optional(),
 			quotes: z.array(QuoteSchema).optional(),
 			references: z.array(ReferenceRefSchema).optional(),
+			/** It entered the turn under way, which went on: it starts none of its own. */
+			midTurn: z.literal(true).optional(),
 			/** The `message_queued` this delivers or gives up on; absent before #820. */
 			messageId: z.string().uuid().optional(),
 			/** Other queued messages this one carries, as a resume after a limit does (#1024). */
@@ -2062,6 +2067,8 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			chat: z
 				.object({
 					text: z.string().max(MESSAGE_TEXT_MAX),
+					/** The stored message this is, so what became of it can be told. */
+					messageId: z.string().uuid().optional(),
 					attachments: z.array(JobAttachmentSchema).optional(),
 					context: JobMessageContextSchema.optional(),
 				})

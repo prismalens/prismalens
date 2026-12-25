@@ -87,3 +87,29 @@ export const queuedSurface = defineSurface({
 		"e2e/journeys/thread-recovery.spec.ts",
 	],
 });
+
+/** A message the agent may not have read, above the ones that wait: Send again and Dismiss. */
+export const unsureSurface = defineSurface({
+	id: "message.unsure",
+	object: "unsure",
+	label: "Actions for a message that may not have been read",
+	menus: {
+		context: ["unsure.sendAgain", "unsure.dismiss"],
+		more: ["unsure.sendAgain", "unsure.dismiss"],
+	},
+	states: { default: "composer-waiting", phone: "composer-waiting" },
+	marks: ["delivery"],
+	data: [
+		"investigations.line",
+		"investigations.sendMessageAgain",
+		"investigations.dismissMessage",
+		"src/lib/api/hooks/use-investigations-orpc.ts#useSendMessageAgain",
+		"src/lib/api/hooks/use-investigations-orpc.ts#useDismissMessage",
+	],
+	words: { marks: ["delivery"] },
+	why: {
+		line: "A message whose turn ended with no sign the agent read it stays above the message box until you send it again or dismiss it.",
+		issue: 1334,
+	},
+	tests: ["src/components/investigation/RunDock.unsure.test.tsx"],
+});

@@ -20,10 +20,13 @@ const h = vi.hoisted(() => ({
 	stopRequestedAt: null as string | null,
 	/** Succeeded mutations by key, as useMutationState reads them. */
 	succeeded: {} as Record<string, number[]>,
+	line: undefined as
+		| { messages: never[]; paused: null; retrySends?: string }
+		| undefined,
 }));
 
 vi.mock("@/lib/api/hooks/use-thread-line", () => ({
-	useThreadLine: () => ({ data: undefined }),
+	useThreadLine: () => ({ data: h.line }),
 }));
 
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
@@ -95,6 +98,21 @@ function Capture() {
 	captured = useInvestigationRun("inv");
 	return null;
 }
+
+describe("useInvestigationRun: what Retry sends", () => {
+	it.each(["unread", "waiting", undefined])(
+		"hands on what the thread's line says: %s",
+		async (sends) => {
+			const root = createRoot(document.createElement("div"));
+			h.line = { messages: [], paused: null, retrySends: sends };
+			await act(async () => root.render(<Capture />));
+
+			expect(captured?.retrySends).toBe(sends);
+			await act(async () => root.unmount());
+			h.line = undefined;
+		},
+	);
+});
 
 describe("useInvestigationRun: a run that ends with its stream down", () => {
 	it("reads the rest of the record once when the run turns terminal", async () => {

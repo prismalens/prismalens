@@ -11,10 +11,8 @@ import type { LoadedItem } from "@prismalens/contracts/schemas";
 /** The ext notification claude-agent-acp sends a raw SDK message on. */
 export const CLAUDE_SDK_MESSAGE = "_claude/sdkMessage";
 
-/** The `_meta` that asks claude-agent-acp for the session's init message. */
-export const CLAUDE_INIT_META = {
-	claudeCode: { emitRawSDKMessages: [{ type: "system", subtype: "init" }] },
-} as const;
+/** Names the session's init message to claude-agent-acp's `emitRawSDKMessages`. */
+export const CLAUDE_INIT = { type: "system", subtype: "init" } as const;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
 	!!v && typeof v === "object" && !Array.isArray(v);

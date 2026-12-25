@@ -37,6 +37,8 @@ export const MESSAGE_MOVES = {
 	give_back: { from: ["handed_over"], to: "waiting" },
 	prove_read: { from: ["handed_over", "unsure"], to: "read" },
 	lose_proof: { from: ["handed_over"], to: "unsure" },
+	/** A cut turn runs again, and tells its agent this message once more. */
+	hand_again: { from: ["unsure"], to: "handed_over" },
 	prevent: { from: ["waiting", "handed_over"], to: "not_sent" },
 	take_back: { from: ["waiting"], to: "taken_back" },
 	undo_take_back: { from: ["taken_back"], to: "waiting" },
@@ -192,6 +194,8 @@ export const WAITING_REASONS = {
 	writing: passing((f) => `${f.agent} is writing`),
 	busy_tool: passing((f) => `${f.agent} is editing files`),
 	no_steer: passing((f) => `${f.agent} takes messages between turns`),
+	/** Sent now to a turn that takes messages: it goes in once that cuts nothing off. */
+	next_step: passing((f) => `Goes to ${f.agent} at its next step`),
 	after_turn: passing(
 		forReader(
 			"Waits for this turn, as you chose",

@@ -512,6 +512,42 @@ describe("deriveTranscript: handoff record", () => {
 		expect(items[1]?.kind).toBe("divider");
 	});
 
+	it("shows no row for a waiting message the person removed, and later messages keep theirs", () => {
+		const inbound = (
+			seq: number,
+			messageId: string,
+			state: "waiting" | "delivered" | "failed",
+			cause?: "busy" | "removed" | "settled",
+		): CanonicalEvent => ({
+			kind: "message_inbound",
+			runId: RUN_ID,
+			branchId: "main",
+			path: [],
+			seq,
+			label: null,
+			ts: "2026-11-17T10:00:00.000Z",
+			messageId,
+			source: "schedule",
+			state,
+			arrivedAt: "2026-11-17T10:00:00.000Z",
+			text: `Check ${messageId}`,
+			line: state,
+			...(cause ? { cause } : {}),
+		});
+		const rows = (events: CanonicalEvent[]) =>
+			deriveTranscript(events).map((i) => (i.kind === "inbound" ? [i.row.messageId, i.row.state] : i.kind));
+		const waiting = [inbound(1, "m1", "waiting", "busy"), inbound(2, "m2", "waiting", "busy")];
+
+		expect(rows([...waiting, inbound(3, "m1", "failed", "removed"), inbound(4, "m2", "delivered")])).toEqual([
+			["m2", "delivered"],
+		]);
+		expect(rows([inbound(3, "m1", "failed", "removed")])).toEqual(["empty"]);
+		expect(rows([...waiting, inbound(3, "m1", "failed", "settled")])).toEqual([
+			["m1", "failed"],
+			["m2", "waiting"],
+		]);
+	});
+
 	it("preserves prEvents carry-over and inboundAt index when message_inbound updates (#1179)", () => {
 		const prEvents = [
 			{

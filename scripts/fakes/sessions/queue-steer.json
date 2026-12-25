@@ -1,0 +1,66 @@
+{
+	"description": "Claude Code whose first turn runs a command until released, then reads what was sent meanwhile; a later message names how its turn goes.",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.109.0-fake"
+	},
+	"commands": [
+		{
+			"name": "review",
+			"description": "Review the diff"
+		}
+	],
+	"turns": [
+		[
+			{
+				"update": {
+					"sessionUpdate": "tool_call",
+					"toolCallId": "toolu_run",
+					"title": "sleep",
+					"kind": "execute",
+					"status": "in_progress",
+					"rawInput": { "command": "sleep 30" },
+					"_meta": { "claudeCode": { "toolName": "Bash" } }
+				}
+			},
+			{ "waitForRelease": true },
+			{ "readSteered": true },
+			{
+				"update": {
+					"sessionUpdate": "tool_call_update",
+					"toolCallId": "toolu_run",
+					"status": "completed"
+				}
+			},
+			{ "say": "Done." }
+		]
+	],
+	"followUpWhen": [
+		{
+			"match": "PL-EDITING",
+			"steps": [
+				{
+					"update": {
+						"sessionUpdate": "tool_call",
+						"toolCallId": "toolu_edit",
+						"title": "edit",
+						"kind": "edit",
+						"status": "in_progress",
+						"rawInput": { "file_path": "a.txt" },
+						"_meta": { "claudeCode": { "toolName": "Edit" } }
+					}
+				},
+				{ "waitForRelease": true },
+				{
+					"update": {
+						"sessionUpdate": "tool_call_update",
+						"toolCallId": "toolu_edit",
+						"status": "completed"
+					}
+				},
+				{ "say": "Edited." }
+			]
+		}
+	],
+	"followUp": [{ "say": "Answered." }]
+}

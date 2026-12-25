@@ -28,11 +28,16 @@ import {
 import { confirmed, failed } from "@/lib/feedback";
 import { formatClock, formatDayClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { firstToGo, type WaitingMessage } from "@/lib/investigation-events";
+import {
+	firstToGo,
+	type UnsureRow,
+	type WaitingMessage,
+} from "@/lib/investigation-events";
 import { moreWords, nowKey, waitedFor } from "@/lib/line-words";
 import { heldBecause, type LinePause } from "@/lib/paused-line";
 import { cn } from "@/lib/utils";
 import { queuedCtx } from "./message.actions";
+import { UnsureList } from "./UnsureList";
 import { useStillRows } from "./use-still-rows";
 
 /** Rows shown before the rest folds. */
@@ -123,14 +128,18 @@ function HeldHeading({ held, count }: { held: HeldLine; count: number }) {
  */
 export function WaitingList({
 	queued,
+	onItsWay = [],
 	held = null,
 	runId,
 	viewOnly = false,
 	editing,
 	nowLabel = "Send now",
+	nowLabels,
 	handed,
 }: {
 	queued: readonly WaitingMessage[];
+	/** What the agent has and hasn't said it read. */
+	onItsWay?: readonly UnsureRow[];
 	/** Set while nothing in `queued` goes by itself. */
 	held?: HeldLine | null;
 	runId?: string;
@@ -138,6 +147,8 @@ export function WaitingList({
 	viewOnly?: boolean;
 	/** Absent where no message box is there to edit in. */
 	editing?: MessageEditing;
+	/** The name for each thing it can do to a turn that takes messages. */
+	nowLabels?: Partial<Record<"joins" | "waits" | "stops", string>>;
 	/** Names what Send now does to the work. */
 	nowLabel?: string;
 	/** The messages the agent got, so a row that left can say so. */
@@ -183,102 +194,126 @@ export function WaitingList({
 		all ? Number.POSITIVE_INFINITY : ROWS,
 		(m) => editing?.placeOf(m) === "here",
 	);
-	if (!rows.length && !hidden.length) return null;
+	// A row kept still under the pointer already says so: the same message never shows twice.
+	const kept = new Set(
+		rows.flatMap((r) => (r.gone ? [r.message.messageId] : [])),
+	);
+	const given = onItsWay.filter((m) => !kept.has(m.messageId));
+	const onWay = runId && given.length > 0 && (
+		<UnsureList rows={given} runId={runId} viewOnly handed />
+	);
+	if (!rows.length && !hidden.length) return onWay || null;
 	const first = empty && !viewOnly ? firstToGo(live)?.key : undefined;
 	const fail = (e: unknown) => setError(getErrorMessage(e));
 	const wrong = held?.error ?? error;
 	const canFold = all && live.length > ROWS;
 	return (
-		<div className="flex min-w-0 flex-col" data-testid="waiting-list" {...hold}>
-			{held && (
-				<HeldHeading held={held} count={live.filter((m) => !m.editId).length} />
-			)}
-			<ul
-				className={cn(
-					"flex flex-col",
-					all &&
-						"max-h-[40vh] overflow-x-hidden overflow-y-auto overscroll-contain",
-				)}
-				data-testid="waiting-rows"
+		<>
+			{onWay}
+			<div
+				className="flex min-w-0 flex-col"
+				data-testid="waiting-list"
+				{...hold}
 			>
-				{rows.map(({ message: m, gone }) => (
-					<WaitingRow
-						key={m.key}
-						m={m}
-						n={live.findIndex((x) => x.key === m.key) + 1}
-						of={live.length}
-						gone={
-							!gone
-								? null
-								: removed.has(m.messageId ?? m.key)
-									? "Removed"
-									: m.messageId && handed?.has(m.messageId)
-										? "Handed over"
-										: "No longer waiting"
-						}
-						first={m.key === first}
-						now={now}
-						open={open === m.key}
-						onOpen={() => setOpen((k) => (k === m.key ? null : m.key))}
-						viewOnly={viewOnly || !runId}
-						place={editing?.placeOf(m) ?? (m.editId ? "elsewhere" : null)}
-						canEdit={!!editing}
-						ctx={{
-							pending:
-								remove.isPending || sendNow.isPending || !!editing?.pending,
-							nowLabel,
-							edit: () => editing?.start(m),
-							cancelEdit: () => editing?.cancel(m),
-							remove: () => {
-								const { messageId } = m;
-								if (!runId || !messageId) return;
-								setError(null);
-								remove.mutate(
-									{ id: runId, messageId },
-									{
-										onSuccess: () => {
-											setRemoved((r) => new Set(r).add(messageId));
-											editing?.removed(messageId);
-										},
-										onError: fail,
-									},
-								);
-							},
-							sendNow: () => {
-								if (!runId || !m.messageId) return;
-								setError(null);
-								sendNow.mutate(
-									{ id: runId, messageId: m.messageId },
-									{ onError: fail },
-								);
-							},
-						}}
+				{held && (
+					<HeldHeading
+						held={held}
+						count={live.filter((m) => !m.editId).length}
 					/>
-				))}
-			</ul>
-			{(hidden.length > 0 || canFold) && (
-				<button
-					type="button"
-					aria-expanded={all}
-					onClick={() => setAll((a) => !a)}
-					className="flex min-h-7 min-w-0 items-center gap-2 rounded-control text-left text-meta text-text-3 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent touch:min-h-11"
-					data-testid="waiting-more"
+				)}
+				<ul
+					className={cn(
+						"flex flex-col",
+						all &&
+							"max-h-[40vh] overflow-x-hidden overflow-y-auto overscroll-contain",
+					)}
+					data-testid="waiting-rows"
 				>
-					<ChevronDown
-						aria-hidden
-						className={cn("size-3.5 shrink-0", all && "rotate-180")}
-					/>
-					<span className="min-w-0 truncate">
-						{hidden.length ? moreWords(hidden) : "Show fewer"}
-					</span>
-				</button>
-			)}
-			{wrong && (
-				<p className="text-meta text-danger" role="alert">
-					{wrong}
-				</p>
-			)}
-		</div>
+					{rows.map(({ message: m, gone }) => (
+						<WaitingRow
+							key={m.key}
+							m={m}
+							n={live.findIndex((x) => x.key === m.key) + 1}
+							of={live.length}
+							gone={
+								!gone
+									? null
+									: removed.has(m.messageId ?? m.key)
+										? "Removed"
+										: m.messageId &&
+												(handed?.has(m.messageId) ||
+													onItsWay.some((o) => o.messageId === m.messageId))
+											? "Handed over"
+											: "No longer waiting"
+							}
+							first={m.key === first}
+							now={now}
+							open={open === m.key}
+							onOpen={() => setOpen((k) => (k === m.key ? null : m.key))}
+							viewOnly={viewOnly || !runId}
+							place={editing?.placeOf(m) ?? (m.editId ? "elsewhere" : null)}
+							canEdit={!!editing}
+							ctx={{
+								pending:
+									remove.isPending || sendNow.isPending || !!editing?.pending,
+								nowLabel: m.now ? (nowLabels?.[m.now] ?? nowLabel) : nowLabel,
+								edit: () => editing?.start(m),
+								cancelEdit: () => editing?.cancel(m),
+								remove: () => {
+									const { messageId } = m;
+									if (!runId || !messageId) return;
+									setError(null);
+									remove.mutate(
+										{ id: runId, messageId },
+										{
+											onSuccess: () => {
+												setRemoved((r) => new Set(r).add(messageId));
+												editing?.removed(messageId);
+											},
+											onError: fail,
+										},
+									);
+								},
+								sendNow: () => {
+									if (!runId || !m.messageId) return;
+									setError(null);
+									sendNow.mutate(
+										{
+											id: runId,
+											messageId: m.messageId,
+											...(m.now && m.now !== "stops" ? { keepWork: true } : {}),
+										},
+										{ onError: fail },
+									);
+								},
+							}}
+						/>
+					))}
+				</ul>
+				{(hidden.length > 0 || canFold) && (
+					<button
+						type="button"
+						aria-expanded={all}
+						onClick={() => setAll((a) => !a)}
+						className="flex min-h-7 min-w-0 items-center gap-2 rounded-control text-left text-meta text-text-3 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent touch:min-h-11"
+						data-testid="waiting-more"
+					>
+						<ChevronDown
+							aria-hidden
+							className={cn("size-3.5 shrink-0", all && "rotate-180")}
+						/>
+						<span className="min-w-0 truncate">
+							{hidden.length ? moreWords(hidden) : "Show fewer"}
+						</span>
+					</button>
+				)}
+				{wrong && (
+					<p className="text-meta text-danger" role="alert">
+						{wrong}
+					</p>
+				)}
+			</div>
+		</>
 	);
 }
 

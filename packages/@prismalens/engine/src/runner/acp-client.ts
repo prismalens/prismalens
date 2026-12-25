@@ -281,6 +281,8 @@ export interface AcpSessionConfig {
 			tail: { prompts: number; text: string };
 		};
 	};
+	/** An update of the main session as it arrives, ahead of the turn's stream. */
+	onMainUpdate?: (update: Record<string, unknown>) => void;
 	/** An agent's own notification (method starting `_`), such as `_claude/sdkMessage` (#1180). */
 	onExtNotification?: (method: string, params: unknown) => void;
 	/** `session/new` and `session/load` `mcpServers`, chosen from what `initialize` advertised (#848). */
@@ -297,6 +299,9 @@ const LEVEL_OUTCOMES: ReadonlySet<PermissionAskOutcome> = new Set([
 	"mode_kept",
 	"unattended",
 ]);
+
+/** An agent answers a message for its running turn at once; the turn itself goes on. */
+const STEER_ANSWER_MS = 10_000;
 
 const SESSION_LOAD = "session/load";
 /** A return's load the agent refused: `open` starts a fresh session instead (#1168). */
@@ -890,6 +895,8 @@ export class AcpSession {
 	private legacy: ReturnType<typeof legacyModels> = null;
 	/** `initialize` advertised `promptCapabilities.image` (R4.3). */
 	takesImages = false;
+	/** `initialize` advertised `_meta.steering`: a running turn can take a message. */
+	takesSteers = false;
 	/** `initialize` advertised `sessionCapabilities.additionalDirectories` (#918, #1024). */
 	takesDirectories = false;
 	/** The harness advertised `loadSession` or `session/resume` at `initialize`, so a follow-up can reopen it. */
@@ -1074,6 +1081,9 @@ export class AcpSession {
 			init?.agentCapabilities?.sessionCapabilities?.resume != null;
 		this.takesImages =
 			init?.agentCapabilities?.promptCapabilities?.image === true;
+		this.takesSteers =
+			(init?._meta?.steering as { supported?: unknown } | undefined)
+				?.supported === true;
 		this.pushesAuthStatus =
 			init?.agentCapabilities?._meta?.authStatus !== undefined;
 		this.takesDirectories =
@@ -1618,13 +1628,52 @@ export class AcpSession {
 		}
 	}
 
+	/**
+	 * Hands a message to the turn under way. False when no turn took it: the message is still the
+	 * caller's. A rejection says nothing about whether the agent has it.
+	 */
+	async steer(prompt: PromptPart[]): Promise<boolean> {
+		if (!this.takesMessage) return false;
+		const res = await this.request(
+			"_session/steering",
+			{
+				sessionId: this.currentSessionId,
+				prompt,
+				// Without it an agent whose turn just ended starts one no `session/prompt` owns.
+				_meta: { steering: { idleBehavior: "promptRequired" } },
+			},
+			STEER_ANSWER_MS,
+		);
+		const outcome = (res as { outcome?: unknown } | null)?.outcome;
+		if (outcome === "injected") return true;
+		if (outcome === "promptRequired") return false;
+		throw new Error(
+			`The agent answered ${JSON.stringify(outcome)} to a message`,
+		);
+	}
+
+	/** A turn runs that a message may enter. */
+	get takesMessage(): boolean {
+		return this.takesSteers && this.turnOpen && !this.stopped && !this.closed;
+	}
+
+	/** A question or an approval waits for its answer. */
+	get asking(): boolean {
+		return this.asks.size > 0;
+	}
+
 	/** Background sub-agents are at work, or one ended after the agent's last word, so its result is unread. */
 	get awaitsSubagents(): boolean {
 		return this.backgroundAgents.size > 0 || this.resultAfter !== null;
 	}
 
 	/** Between turns: what background sub-agents do, until none is left or a cancel. */
-	async *followSubagents(): AsyncGenerator<AcpStreamItem> {
+	followSubagents(): AsyncGenerator<AcpStreamItem> {
+		return this.follow(() => this.backgroundAgents.size === 0);
+	}
+
+	/** Between turns: what the agent says by itself, until `over`; {@link nudge} has it asked again. */
+	async *follow(over: () => boolean): AsyncGenerator<AcpStreamItem> {
 		this.following = true;
 		try {
 			for (;;) {
@@ -1640,7 +1689,7 @@ export class AcpSession {
 					};
 					return;
 				}
-				if (this.backgroundAgents.size === 0) {
+				if (over()) {
 					yield { kind: "done", stopReason: "end_turn" };
 					return;
 				}
@@ -2044,6 +2093,7 @@ export class AcpSession {
 				if (!child) {
 					this.trackMode(u);
 					this.noteMain(u);
+					this.config.onMainUpdate?.(u);
 				}
 				if (u.sessionUpdate === "subagent_update") this.noteSubagent(u);
 				this.push({

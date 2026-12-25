@@ -98,7 +98,7 @@ export type UpdateCronJob = z.infer<typeof UpdateCronJobSchema>;
  * - `skipped_busy`: the thread was running and the job skips when busy.
  * - `missed`: came due while PrismaLens was off or the job was paused; one record per range.
  * - `held`: waits on `heldBy`.
- * - `cancelled`: the job was deleted, paused or settled before the fire went out.
+ * - `cancelled`: the job was deleted, paused or settled before the fire went out, or its message was removed.
  */
 export const CronFireOutcomeSchema = z.enum([
 	"waiting",

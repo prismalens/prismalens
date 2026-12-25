@@ -1857,6 +1857,12 @@ export function deriveTranscript(
 			}
 			case "message_inbound": {
 				const at = inboundAt.get(event.messageId);
+				// The person took it out of the thread: no row says so back to them.
+				if (event.state === "failed" && event.cause === "removed") {
+					inboundAt.delete(event.messageId);
+					if (at !== undefined) cutItem(at);
+					break;
+				}
 				const prev = at === undefined ? undefined : items[at];
 				const row = foldInbound(
 					prev?.kind === "inbound" ? prev.row : undefined,
@@ -2351,14 +2357,35 @@ export interface WaitingMessage {
 	why?: string;
 	/** It can be sent before the others. */
 	canSendNow?: boolean;
+	/** What Send now does while the turn takes messages; absent, it stops the turn. */
+	now?: "joins" | "waits" | "stops";
 	/** Who put it before the others: "you", or a name. */
 	nowBy?: string;
 }
 
+const nameOf = (o: MessageOrigin) =>
+	o.kind === "person" ? "you" : senderName({ text: "", origin: o });
+
+/** What the agent may not have read, oldest first: a person sends each again or dismisses it. */
+export const unsureMessages = (line: ThreadLine | null) =>
+	(line?.unsure ?? []).map((m) => ({
+		messageId: m.messageId,
+		...(m.origin.kind === "person" ? {} : { from: nameOf(m.origin) }),
+		text: m.label ?? withoutReadWholeLine(m.text),
+		attachments: m.attachments,
+		why: m.why.text,
+		handedAt: m.handedAt,
+	}));
+export type UnsureRow = ReturnType<typeof unsureMessages>[number];
+
+/** What the agent was given while it works and hasn't said it read. */
+export const handedMessages = (line: ThreadLine | null): UnsureRow[] =>
+	unsureMessages(line && { ...line, unsure: line.handed?.map(noActions) });
+
+const noActions = <T extends object>(m: T) => ({ ...m, can: [] });
+
 /** The stored line as the box lists it, in the order it goes (#1334). */
 export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
-	const nameOf = (o: MessageOrigin) =>
-		o.kind === "person" ? "you" : senderName({ text: "", origin: o });
 	return (line?.messages ?? []).map((m) => ({
 		key: m.messageId,
 		messageId: m.messageId,
@@ -2372,6 +2399,7 @@ export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
 		attachments: m.attachments,
 		why: m.why.text,
 		canSendNow: m.can.includes("send_now"),
+		...(m.now ? { now: m.now } : {}),
 		...(m.nowBy ? { nowBy: nameOf(m.nowBy) } : {}),
 	}));
 }

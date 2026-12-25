@@ -131,7 +131,12 @@ export function lastTurnRan(events: readonly CanonicalEvent[]): boolean {
 	let ran = false;
 	for (const e of events)
 		if (e.kind === "agent_step") ran = true;
-		else if (e.kind === "operator_message" && e.delivered && !e.via?.restart)
+		else if (
+			e.kind === "operator_message" &&
+			e.delivered &&
+			!e.via?.restart &&
+			!e.midTurn
+		)
 			ran = false;
 	return ran;
 }
@@ -151,7 +156,8 @@ export function interruptedTurn(
 		if (e.kind === "operator_message" && e.delivered) {
 			if (e.messageId) delivered.add(e.messageId);
 			for (const id of e.delivers ?? []) delivered.add(id);
-			if (!e.via?.restart && e.text.trim()) {
+			// One that entered the turn was read there: what the turn began with is what was cut.
+			if (!e.via?.restart && !e.midTurn && e.text.trim()) {
 				last = e;
 				// The limit resume's receipt then names what it re-sends, a PR wake too (#1179 OBJ-019).
 				lastIds = [

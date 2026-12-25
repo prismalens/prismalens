@@ -159,7 +159,7 @@ describe("one message a turn", () => {
 		]);
 		expect(turns).toHaveLength(2);
 		expect(q.starts).toEqual([turns[1]]);
-		expect(q.ends).toEqual([{ ids: [A], end: { sent: true, outcome: "done" } }]);
+		expect(q.ends).toEqual([{ ids: [A], end: { sent: true, outcome: "done", commandRan: true } }]);
 		expect(said(events)).toEqual([[A, "/review the diff", true]]);
 	}, 30_000);
 
@@ -311,9 +311,9 @@ describe("how a turn ends", () => {
 
 describe("a turn after a stopped one", () => {
 	it.each([
-		{ name: "a message", next: line(B, "beta") },
-		{ name: "a quoted slash command", next: line(B, "/review the diff", { context: { addendum: "> quoted" } }) },
-	])("reports $name that ran to its end as sent and done", async ({ next }) => {
+		{ name: "a message", next: line(B, "beta"), ran: {} },
+		{ name: "a quoted slash command", next: line(B, "/review the diff", { context: { addendum: "> quoted" } }), ran: { commandRan: true } },
+	])("reports $name that ran to its end as sent and done", async ({ next, ran }) => {
 		const q = harness([line(A, "alpha"), next]);
 		let interrupt: (turnId: number) => boolean = () => false;
 		let stopped: Promise<boolean> | undefined;
@@ -335,7 +335,7 @@ describe("a turn after a stopped one", () => {
 		expect(await stopped).toBe(true);
 		expect(q.ends).toEqual([
 			{ ids: [A], end: { sent: true, outcome: "stopped" } },
-			{ ids: [B], end: { sent: true, outcome: "done" } },
+			{ ids: [B], end: { sent: true, outcome: "done", ...ran } },
 		]);
 	}, 40_000);
 });
