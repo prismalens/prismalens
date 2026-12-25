@@ -117,8 +117,7 @@ export function SettingRow({
 			trailing={
 				reset ? (
 					<>
-						{/* On a phone it leads, so the control keeps the far edge; beside the label it follows. */}
-						<span className="contents sm:order-last sm:block">{reset}</span>
+						{reset}
 						{children}
 					</>
 				) : (
@@ -126,7 +125,7 @@ export function SettingRow({
 				)
 			}
 			below={below}
-			near
+			metaUnder
 			stackOnPhone={!besideOnPhone}
 			topOnPhone={besideOnPhone}
 			wholeMeta={wholeDescription}

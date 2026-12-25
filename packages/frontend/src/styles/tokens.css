@@ -16,9 +16,10 @@
 	--box-w: 280px;
 	--header-h: 44px;
 	--reading-w: 52rem;
-	/* Settings, a project and a schedule: the list of pages, and the page's own text. */
+	/* The list of pages beside Settings, a project and a schedule. Those pages take --lane-w, and
+	   --page-shift makes up for this list being narrower than the sidebar, so they stand where a thread does. */
 	--pages-w: 14.5rem;
-	--page-w: 40rem;
+	--page-shift: max(0px, var(--sidebar-w) - var(--pages-w));
 	/* The thread's column (#1101, w2-research transcript-column): blocks take the lane,
 	   prose stops at a readable measure, your message at a share of the lane. */
 	--lane-w: 760px;

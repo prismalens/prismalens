@@ -106,10 +106,7 @@ function Choice<T extends string>({
 			onValueChange={(v) => onChange(v as T)}
 			disabled={disabled}
 		>
-			<SelectTrigger
-				aria-label={label}
-				className="-ml-2 w-full justify-start sm:w-72"
-			>
+			<SelectTrigger aria-label={label} className="w-full sm:w-72">
 				<SelectValue />
 			</SelectTrigger>
 			<SelectContent>

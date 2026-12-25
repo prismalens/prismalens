@@ -92,7 +92,6 @@ export function SharedInstructionsView({
 				{agents.map((a) => (
 					<Row
 						key={a.id}
-						near
 						testId={`shared-instructions-agent-${a.id}`}
 						lead={<AgentMark id={a.id} className="size-4" />}
 						label={a.label}

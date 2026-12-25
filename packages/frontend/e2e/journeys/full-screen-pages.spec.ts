@@ -231,7 +231,7 @@ test.describe("full-screen managing pages", () => {
 test.describe("the managing pages' widths", () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
 
-	test("General, a project and a schedule share a 232 px list and a 640 px page", async ({
+	test("General, a project and a schedule share a 232 px list and stand at a thread's width and place", async ({
 		page,
 	}) => {
 		await page.goto("/settings?tab=projects&add=1");
@@ -260,10 +260,12 @@ test.describe("the managing pages' widths", () => {
 			await expect(page.getByTestId("page-header")).toBeVisible({
 				timeout: 15_000,
 			});
-			const width = async (id: string) =>
-				(await page.getByTestId(id).boundingBox())?.width;
-			expect.soft(await width("page-header"), path).toBe(640);
-			expect.soft(await width("pages-column"), path).toBe(232);
+			const box = (id: string) => page.getByTestId(id).boundingBox();
+			// A thread's column: 760 px in the middle of what its 320 px sidebar leaves.
+			expect
+				.soft(await box("page-header"), path)
+				.toMatchObject({ x: 500, width: 760 });
+			expect.soft((await box("pages-column"))?.width, path).toBe(232);
 		}
 		await page.request.delete(`/api/schedules/${id}`);
 	});

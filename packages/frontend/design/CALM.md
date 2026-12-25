@@ -7,5 +7,5 @@ Adds to [GUIDELINES.md](GUIDELINES.md). The app stays open all day, so nothing i
 - **Weight and brightness mean something.** A row's label is regular weight, and a label over a group is small, medium and `text-3`.
 - **Read recedes, news does not.** On a read row only a failure or what needs attention keeps its colour: a healthy pull request goes grey and the project's tile loses its fill.
 - **A brand's mark keeps its own colours**, whole and at full strength: hide it or show it, never tint, grey, fade or cut it.
-- **A managing page is narrow.** Settings, a project and a schedule share one list of pages (`--pages-w`) and one text width (`--page-w`).
+- **One column.** Settings, a project and a schedule take a thread's width and place (`--lane-w`), controls at the right edge.
 - **A standing box is outlined.** Facts that stay beside the content sit on the page's own colour inside one thin edge (`outlined`). Raised is for what waits on you, floating for what opens over the page.

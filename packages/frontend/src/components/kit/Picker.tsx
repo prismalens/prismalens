@@ -164,7 +164,6 @@ export function Picker({
 			ref={triggerRef}
 			type="button"
 			aria-label={tip ?? `${label}: ${shown?.name ?? "none"}`}
-			data-slot="picker"
 			data-mark-state={state}
 			aria-disabled={locked ? true : undefined}
 			disabled={disabled && !locked}
