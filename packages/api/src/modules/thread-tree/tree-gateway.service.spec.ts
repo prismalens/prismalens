@@ -9,7 +9,7 @@ import { TreeGateway } from "./tree-gateway.service.js";
 
 function bound(opts: { root?: string | null; setting?: "ask" | "allow" | "never" } = {}) {
 	let port: TreePort | undefined;
-	const gateway = { bindTree: (p: TreePort) => (port = p), canRead: vi.fn(async () => true) };
+	const gateway = { tools: [], bindTree: (p: TreePort) => (port = p), canRead: vi.fn(async () => true) };
 	const tree = {
 		links: vi.fn(async () => (opts.root === null ? null : { chainId: opts.root ?? "root" })),
 		send: vi.fn(async () => ({ value: "sent" })),

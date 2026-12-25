@@ -2,9 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
+import { codeHostNamed, memberOf } from "@prismalens/config/code-hosts";
 import {
+	type CreatePr,
 	type GitCommand,
 	type GitResult,
+	PrHostSchema,
 	type RunWorkspaceRepo,
 	RunWorkspaceSchema,
 } from "@prismalens/contracts";
@@ -18,9 +21,12 @@ import {
 	holdConversion,
 } from "../../infrastructure/dispatch/folder-lock.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { within } from "../../shared/utils/within.js";
+import type { ToOpen } from "../gateway/tools/watches.js";
 import { originOf, supported } from "../integrations/git-access.js";
 import { GitCredentialService } from "../integrations/git-credential.service.js";
 import { forgetGitState } from "../investigations/git-state.js";
+import { branchFacts } from "./branch-facts.js";
 import {
 	CreateUnconfirmed,
 	fetchBranch,
@@ -42,6 +48,7 @@ import {
 	localGit,
 	mergeBase,
 } from "./git-local.js";
+import { FACTS_MS } from "./pr-ask.js";
 import { destinationOf, remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import {
@@ -55,6 +62,34 @@ const busy =
 const missing =
 	"Repository missing, renamed or inaccessible. Check its URL and account.";
 const failure = (message: string): GitResult => ({ error: true, message });
+const noRemote = "Add a GitHub, GitLab or Bitbucket remote first.";
+const sameBranch = "Choose a different base branch.";
+const branchChanged = "The checked-out branch changed. Review it again.";
+
+/** The one repository a command names, or why there is none. */
+function pick(
+	repos: RunWorkspaceRepo[],
+	name?: string,
+): RunWorkspaceRepo | string {
+	const matches = name
+		? repos.filter((r, i) => workspaceRepoName(r, i) === name)
+		: repos;
+	const [repo, more] = matches;
+	if (repo && !more) return repo;
+	return repos.length
+		? "Choose the repository by name."
+		: "This thread has no Git worktree. Open a project thread.";
+}
+
+/** What the user reads for an error git or a host threw. */
+const reasonOf = (e: unknown): string =>
+	e instanceof LocalRefusal
+		? e.reason
+		: e instanceof GitSpawnError
+			? "Git could not complete the action. Check the worktree and branch name."
+			: e instanceof GitActionError
+				? e.message
+				: "Could not complete the action. Check the worktree and retry.";
 const urlOf = async (repo: RunWorkspaceRepo) =>
 	repo.sourceKind === "url" ? repo.url : originOf(repo.dir).catch(() => "");
 
@@ -98,11 +133,52 @@ export class GitActionsService {
 		);
 	}
 
+	/** The commit and repository a pull request would push now, which an approval is held to, and what its card shows. */
+	async toOpen(
+		id: string,
+		input: CreatePr,
+	): Promise<ToOpen | { message: string }> {
+		try {
+			const repo = pick((await this.workspace(id)).repos, input.repository);
+			if (typeof repo === "string") return { message: repo };
+			const url = await urlOf(repo);
+			const remote = remoteOf("", url);
+			if (!remote || !supported(url)) return { message: noRemote };
+			const [tip, branch] = await Promise.all([
+				localGit(repo.dir, ["rev-parse", "--verify", "HEAD"]),
+				localGit(repo.dir, ["branch", "--show-current"]),
+			]);
+			if (branch.trim() !== input.head) return { message: branchChanged };
+			if (input.head === input.base) return { message: sameBranch };
+			const commit = tip.trim();
+			const host = codeHostNamed(remote.host);
+			return {
+				pins: { commit, destination: destinationOf(remote) },
+				action: {
+					kind: "open_pr",
+					host: PrHostSchema.safeParse(host && memberOf(host)).data ?? "other",
+					repository: remote.repo,
+					repositoryUrl: `https://${remote.host}/${remote.repo}`,
+					title: input.title,
+					head: input.head,
+					base: input.base,
+					...(await within(
+						FACTS_MS,
+						branchFacts(repo.dir, commit, input.base),
+					)),
+				},
+			};
+		} catch (e) {
+			return { message: reasonOf(e) };
+		}
+	}
+
+	/** `approved`: an agent's call the person allowed, which may outlive the turn that made it. */
 	async execute(
 		id: string,
 		command: GitCommand,
 		repository?: string,
-		source: "user" | "agent" = "user",
+		source: "user" | "agent" | "approved" = "user",
 		signal?: AbortSignal,
 	): Promise<GitResult> {
 		let releaseCheckout: (() => void) | undefined;
@@ -112,18 +188,13 @@ export class GitActionsService {
 			return await this.dispatch.withAdmission(id, async () => {
 				const { repos, status, draft, borrowed, repositoryId } =
 					await this.workspace(id);
-				const matches = repository
-					? repos.filter((r, i) => workspaceRepoName(r, i) === repository)
-					: repos;
-				const repo = matches.length === 1 ? matches[0] : undefined;
-				if (!repo)
-					return failure(
-						repos.length
-							? "Choose the repository by name."
-							: "This thread has no Git worktree. Open a project thread.",
-					);
+				const repo = pick(repos, repository);
+				if (typeof repo === "string") return failure(repo);
+				// In its own turn an agent's branch is its to push; after it, the checkout is anyone's.
+				const inTurn = source !== "user" && status === "running";
 				if (
-					source === "user" &&
+					!inTurn &&
+					source !== "agent" &&
 					(status === "pending" ||
 						status === "running" ||
 						(await this.prisma.job.count({
@@ -135,13 +206,13 @@ export class GitActionsService {
 				)
 					return failure(busy);
 				if (
-					source === "agent" &&
-					(status !== "running" || command.action !== "createPr")
+					source !== "user" &&
+					((source === "agent" && !inTurn) || command.action !== "createPr")
 				)
 					return failure("This turn ended.");
 				const cwd = repo.dir;
 				// A different thread can borrow the same checkout. Hold admission across threads, even during preview.
-				if (borrowed && source === "user") {
+				if (borrowed && !inTurn) {
 					await this.prisma.$transaction(async (tx) => {
 						if (!(await busyAt(tx, cwd))) releaseCheckout = holdConversion(cwd);
 					}, FOLDER_TX);
@@ -164,7 +235,9 @@ export class GitActionsService {
 					command.expectedDestination !== destination
 				)
 					return failure(
-						"The destination changed. Close this dialog and review the repository again.",
+						source === "user"
+							? "The destination changed. Close this dialog and review the repository again."
+							: "The repository's remote changed after the user was asked.",
 					);
 				if (command.action === "preview") {
 					const preview = await gitPreview(cwd);
@@ -223,7 +296,9 @@ export class GitActionsService {
 				).trim();
 				if (command.expectedHead !== undefined && command.expectedHead !== sha)
 					return failure(
-						"The branch tip changed. Close this dialog and review the new commits.",
+						source === "user"
+							? "The branch tip changed. Close this dialog and review the new commits."
+							: "The branch changed after the user was asked.",
 					);
 				let branch = (await localGit(cwd, ["branch", "--show-current"])).trim();
 				let progress = "";
@@ -284,16 +359,13 @@ export class GitActionsService {
 					}
 					if (!command.push) return { message: "On branch " + branch + "." };
 				} else if (!branch || command.head !== branch)
-					return failure("The checked-out branch changed. Review it again.");
+					return failure(branchChanged);
 				if (command.action === "abort")
 					return abortUpdate(cwd, sha, command.mergeHead, command.mergeAttempt);
 
 				if (command.action === "createPr" && branch === command.base)
-					return failure("Choose a different base branch.");
-				if (!remote || !supported(url))
-					return failure(
-						progress + "Add a GitHub, GitLab or Bitbucket remote first.",
-					);
+					return failure(sameBranch);
+				if (!remote || !supported(url)) return failure(progress + noRemote);
 				const known = await matchedRemote();
 				if (!known) return failure(progress + missing);
 				const prDraft =
@@ -392,6 +464,7 @@ export class GitActionsService {
 						if (command.action !== "createPr") return { message: progress };
 						if (signal?.aborted) return failure(progress + "This turn ended.");
 						progress += "Request not confirmed. ";
+						const openedBy = source === "user" ? "user" : "agent";
 						const opening = JSON.stringify([
 							id,
 							destination,
@@ -412,7 +485,7 @@ export class GitActionsService {
 							this.unlinked.set(opening, pr.link);
 						progress = "Opened " + pr.link + ". Retry to link it. ";
 						if (signal?.aborted) return failure(progress + "This turn ended.");
-						await this.prs.linkFromUser(id, pr.link, source, {
+						await this.prs.linkFromUser(id, pr.link, openedBy, {
 							...known,
 							openedHere: this.unlinked.get(opening) === pr.link,
 						});
@@ -451,15 +524,7 @@ export class GitActionsService {
 				}
 			});
 		} catch (e) {
-			return failure(
-				e instanceof LocalRefusal
-					? e.reason
-					: e instanceof GitSpawnError
-						? "Git could not complete the action. Check the worktree and branch name."
-						: e instanceof GitActionError
-							? e.message
-							: "Could not complete the action. Check the worktree and retry.",
-			);
+			return failure(reasonOf(e));
 		} finally {
 			if (command.action !== "preview") forgetGitState();
 			releaseCheckout?.();
