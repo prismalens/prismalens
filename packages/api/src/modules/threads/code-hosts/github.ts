@@ -157,6 +157,7 @@ export async function readGithub(
 					...(p.auto_merge !== undefined
 						? { autoMerge: p.auto_merge !== null }
 						: {}),
+					...(typeof p.commits === "number" ? { commits: p.commits } : {}),
 					...(str(p.mergeable_state)
 						? { hostReason: String(p.mergeable_state).slice(0, 300) }
 						: {}),
@@ -305,6 +306,9 @@ async function readGithubFiles(
 	number: number,
 ): Promise<FilesRead> {
 	const files: PrFile[] = [];
+	// Each file's `contents_url` names the commit it was read at; a push between pages gives two.
+	const heads = new Set<string | null>();
+	const headSha = () => (heads.size === 1 ? ([...heads][0] ?? null) : null);
 	for (let page = 1; page <= FILES_PAGES; page++) {
 		const body = await jsonOf(
 			await req(
@@ -317,6 +321,9 @@ async function readGithubFiles(
 		for (const f of got) {
 			const path = str(f.filename);
 			if (!path) continue;
+			heads.add(
+				/[?&]ref=([0-9a-f]+)$/.exec(str(f.contents_url) ?? "")?.[1] ?? null,
+			);
 			files.push(
 				prFile({
 					path,
@@ -329,9 +336,17 @@ async function readGithubFiles(
 			);
 		}
 		if (got.length < 100)
-			return { files: files.slice(0, PR_FILES_MAX), truncated: false };
+			return {
+				headSha: headSha(),
+				files: files.slice(0, PR_FILES_MAX),
+				truncated: false,
+			};
 	}
-	return { files: files.slice(0, PR_FILES_MAX), truncated: true };
+	return {
+		headSha: headSha(),
+		files: files.slice(0, PR_FILES_MAX),
+		truncated: true,
+	};
 }
 
 /** The app that runs Actions workflows, by slug or its fixed app id; only its jobs re-run through the jobs API. */

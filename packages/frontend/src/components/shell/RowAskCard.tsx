@@ -13,9 +13,19 @@ import { CommandText } from "@/components/kit/CommandText";
 import { fact } from "@/components/kit/fact";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Status } from "@/components/kit/Status";
+import { AskActionCard } from "@/components/shared/AskActionCard";
+import { AskFold } from "@/components/shared/AskFold";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
-import { alwaysLine, askSubject, waitedFor, whyAsked } from "@/lib/ask-lines";
+import {
+	alwaysLine,
+	askSubject,
+	exactInput,
+	reasonHint,
+	titleIsCommand,
+	waitedFor,
+	whyAsked,
+} from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
 import { cn } from "@/lib/utils";
 import { Kbd, type RowAskState } from "./RowAsk";
@@ -85,6 +95,10 @@ export function RowAsk({
 	const [typed, setTyped] = useState("");
 	if (!ask) return null;
 	const subject = askSubject(ask);
+	const action =
+		!ended && !(ask.requiresHost && !state.onHost)
+			? ask.permission?.action
+			: undefined;
 	const always = alwaysLine(ask);
 	const who =
 		ask.source.kind === "subagent" ? `${ask.source.title} asks` : "Asks";
@@ -109,25 +123,44 @@ export function RowAsk({
 				{count > 1 && <span data-testid="row-ask-count">1 of {count}</span>}
 				<time className="tabular-nums">{waitedFor(ask.openedAt, now)}</time>
 			</p>
-			<p
-				className={cn(
-					"text-body font-medium text-text-1 text-pretty",
+			{action ? (
+				<AskActionCard
+					action={action}
+					threadId={ask.threadId}
+					why={whyAsked(ask, accessLevel)}
+					input={exactInput(ask)}
+					busy={state.busy}
+					keys={{ approve: "Y", decline: "N" }}
+					onApprove={state.approve}
+					onDecline={() => state.decline()}
+					testIds={{ approve: "row-ask-approve", decline: "row-ask-decline" }}
+				/>
+			) : titleIsCommand(ask) ? null : (
+				<AskFold
+					text={ask.title}
 					// The question starts where its answers start.
-					state.question && "pl-5.5",
-				)}
-			>
-				{ask.title}
-			</p>
-			{subject && (
-				<code
-					className="block max-h-24 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-control bg-surface-3 px-2 py-1 font-mono text-meta text-text-1"
-					data-testid="row-ask-subject"
-					{...fact("cause")}
+					className={state.question && "pl-5.5"}
 				>
-					<CommandText text={subject} />
-				</code>
+					<p
+						data-testid="row-ask-title"
+						className="text-body font-medium text-pretty text-text-1 [overflow-wrap:anywhere] md:max-h-24 md:overflow-y-auto"
+					>
+						{ask.title}
+					</p>
+				</AskFold>
 			)}
-			{!ended && ask.kind === "permission" && (
+			{!action && subject && (
+				<AskFold text={subject}>
+					<code
+						className="block whitespace-pre-wrap [overflow-wrap:anywhere] rounded-control bg-surface-3 px-2 py-1 font-mono text-meta text-text-1 md:max-h-24 md:overflow-y-auto"
+						data-testid="row-ask-subject"
+						{...fact("cause")}
+					>
+						<CommandText text={subject} />
+					</code>
+				</AskFold>
+			)}
+			{!ended && !action && ask.kind === "permission" && (
 				// Why it asked, on the card itself (#1101 cat 8 item 6).
 				<>
 					{said && (
@@ -148,7 +181,7 @@ export function RowAsk({
 					<AskRule ask={ask} level={accessLevel} />
 				</>
 			)}
-			{ended ? (
+			{action ? null : ended ? (
 				<p className="text-meta text-text-2" data-testid="row-ask-ended">
 					Ended
 				</p>
@@ -167,7 +200,7 @@ export function RowAsk({
 							// The reason is the one thing to type once Deny with reason opens it.
 							ref={focusOnMount}
 							aria-label="Reason"
-							placeholder="Reason"
+							placeholder={reasonHint(ask)}
 							value={reason}
 							onChange={(e) => setReason(e.target.value)}
 							onKeyDown={(e) => e.stopPropagation()}

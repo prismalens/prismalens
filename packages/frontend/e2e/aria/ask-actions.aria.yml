@@ -1,0 +1,139 @@
+- heading "Approvals that name their action" [level=2]
+- text: Merge
+- region "Codex asks":
+  - 'region "Merge PR #7"':
+    - button "PrismaLens tools always ask the host first."
+    - strong: Round cart totals per line
+    - 'button "PR #7, checks passed"': /#7 \d+/
+    - button "Fold for now"
+    - button "From fix/cart-totals"
+    - text: 4 commits become 1
+    - button "Into main"
+    - 'button /Changes: 3 files, \d+ added, 8 removed/': /\+\d+ −8/
+    - button "Decline"
+    - button "Squash and merge"
+- text: Merge while checks fail
+- region "Codex asks":
+  - 'region "Merge PR #7"':
+    - button "PrismaLens tools always ask the host first."
+    - strong: Round cart totals per line
+    - 'button "PR #7, 2 checks failed"': "#7 2"
+    - button "Fold for now"
+    - button "From fix/cart-totals"
+    - text: 4 commits become 1
+    - button "Into main"
+    - 'button /Changes: 3 files, \d+ added, 8 removed/': /\+\d+ −8/
+    - button "Decline"
+    - button "Squash and merge"
+- text: Merge when checks pass
+- region "Codex asks":
+  - 'region "Turn on auto-merge for PR #7"':
+    - button "PrismaLens tools always ask the host first."
+    - strong: Round cart totals per line
+    - 'button /PR #7, checks running, 9 of \d+ done/': /#7 9\/\d+/
+    - button "Fold for now"
+    - button "From fix/cart-totals"
+    - text: 4 commits become 1
+    - button "Into main"
+    - 'button /Changes: 3 files, \d+ added, 8 removed/': /\+\d+ −8/
+    - button "Decline"
+    - button "Merge when ready"
+- text: Turn off auto-merge
+- region "Codex asks":
+  - 'region "Turn off auto-merge for PR #7"':
+    - button "PrismaLens tools always ask the host first."
+    - strong: Round cart totals per line
+    - 'button "PR #7, checks passed"': /#7 \d+/
+    - button "Fold for now"
+    - button "From fix/cart-totals"
+    - text: 4 commits
+    - button "Into main"
+    - 'button /Changes: 3 files, \d+ added, 8 removed/': /\+\d+ −8/
+    - button "Decline"
+    - button "Turn off auto-merge"
+- text: Mark ready for review
+- region "Codex asks":
+  - 'region "Mark PR #7 ready for review"':
+    - button "PrismaLens tools always ask the host first."
+    - strong: Round cart totals per line
+    - 'button "PR #7, checks passed"': /#7 \d+/
+    - button "Fold for now"
+    - button "From fix/cart-totals"
+    - text: 4 commits
+    - button "Into main"
+    - 'button /Changes: 3 files, \d+ added, 8 removed/': /\+\d+ −8/
+    - button "Decline"
+    - button "Mark ready"
+- text: Open a pull request
+- region "Codex asks":
+  - 'region "Open PR: Round cart totals per line"':
+    - button "PrismaLens tools always ask the host first."
+    - strong: Round cart totals per line
+    - button "Fold for now"
+    - button "From fix/cart-totals"
+    - button "Into main"
+    - 'button /Changes: 3 files, \d+ added, 8 removed/': /\+\d+ −8/
+    - button "Decline"
+    - button "Open PR"
+- text: Push
+- region "Codex asks":
+  - region "Push fix/cart-totals":
+    - button "PrismaLens tools always ask the host first."
+    - strong: Push 4 commits
+    - button "Fold for now"
+    - button "From fix/cart-totals"
+    - 'button /Changes: 3 files, \d+ added, 8 removed/': /\+\d+ −8/
+    - button "Decline"
+    - button "Push"
+- text: Undo a turn
+- region "Codex asks":
+  - region "Undo turn 3":
+    - button "PrismaLens tools always ask the host first."
+    - strong: Turn 3
+    - button "Fold for now"
+    - button "src/cart.ts": /cart\.ts \+\d+ −3/
+    - button "src/totals.ts": totals.ts +5 −1
+    - button "Decline"
+    - button "Undo 2 files"
+- text: Undo a turn that changed many files
+- region "Codex asks":
+  - region "Undo turn 3":
+    - button "PrismaLens tools always ask the host first."
+    - strong: Turn 3
+    - button "Fold for now"
+    - 'button /Changes: \d+ files, \d+ added, 8 removed/': /\+\d+ −8/
+    - button "Decline"
+    - button /Undo \d+ files/
+- text: "A host that said little: only what is known"
+- region "Codex asks":
+  - region "Merge MR !7":
+    - button "PrismaLens tools always ask the host first."
+    - strong: Merge MR !7
+    - button "MR !7"
+    - button "Fold for now"
+    - button "Into main"
+    - button "Decline"
+    - button "Merge"
+- text: Long names
+- region "Codex asks":
+  - 'region "Merge PR #7"':
+    - button "PrismaLens tools always ask the host first."
+    - strong: Round cart totals per line so a discount of a third never adds up to a cent more than the order
+    - 'button "PR #7, checks passed"': /#7 \d+/
+    - button "Fold for now"
+    - button "From fix/cart-totals-round-per-line-before-the-discount-applies"
+    - text: 4 commits
+    - button "Into main"
+    - 'button /Changes: 3 files, \d+ added, 8 removed/': /\+\d+ −8/
+    - button "Decline"
+    - button "Rebase and merge"
+- text: Beside a sidebar row
+- 'region "Merge PR #7"':
+  - strong: Round cart totals per line
+  - 'button "PR #7, checks passed"': /#7 \d+/
+  - button "From fix/cart-totals"
+  - text: 4 commits become 1
+  - button "Into main"
+  - 'button /Changes: 3 files, \d+ added, 8 removed/': /\+\d+ −8/
+  - button "Decline"
+  - button "Squash and merge"

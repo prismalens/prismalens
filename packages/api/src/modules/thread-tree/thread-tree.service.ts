@@ -59,7 +59,10 @@ import { isGrouped, ROOTS_PROJECT } from "../threads/thread-roots.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { actionReason, ThreadsService } from "../threads/threads.service.js";
 import { InboxService } from "../wakes/inbox.service.js";
-import { PendingActionsService } from "./pending-actions.service.js";
+import {
+	PendingActionsService,
+	STOPPED_CALLER,
+} from "./pending-actions.service.js";
 import { PutOff } from "./put-off.js";
 import {
 	NOTICE,
@@ -1481,7 +1484,7 @@ export class ThreadTreeService
 		}
 	}
 
-	/** A cancelled caller's actions wait on nobody. */
+	/** A stopped caller's actions wait on nobody. */
 	private async sweepCancelled(): Promise<void> {
 		const open = await this.prisma.pendingAction.findMany({
 			where: { state: "pending" },
@@ -1490,7 +1493,7 @@ export class ThreadTreeService
 		});
 		if (!open.length) return;
 		const cancelled = await this.prisma.investigation.findMany({
-			where: { id: { in: open.map((o) => o.callerId) }, status: "cancelled" },
+			where: { id: { in: open.map((o) => o.callerId) }, ...STOPPED_CALLER },
 			select: { id: true },
 		});
 		for (const c of cancelled) await this.actions.cancelFor(c.id);

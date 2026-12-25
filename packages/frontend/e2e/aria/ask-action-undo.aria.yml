@@ -1,0 +1,10 @@
+- text: Undo a turn
+- region "Codex asks":
+  - region "Undo turn 3":
+    - button "PrismaLens tools always ask the host first."
+    - strong: Turn 3
+    - button "Fold for now"
+    - button "src/cart.ts": /cart\.ts \+\d+ −3/
+    - button "src/totals.ts": totals.ts +5 −1
+    - button "Decline"
+    - button "Undo 2 files"

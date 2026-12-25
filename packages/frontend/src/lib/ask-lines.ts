@@ -15,18 +15,39 @@ export function askSubject(ask: PendingAsk): string | null {
 	return p?.command?.trim() || ask.detail?.trim() || p?.input?.trim() || null;
 }
 
+/** What the agent sent, word for word: behind a card that draws the action as facts. */
+export function exactInput(ask: PendingAsk): string | null {
+	const p = ask.permission;
+	return p?.command?.trim() || p?.input?.trim() || null;
+}
+
+/** An agent often titles an ask with its command in backticks: the command then stands alone. */
+export function titleIsCommand(ask: PendingAsk): boolean {
+	const command = ask.permission?.command?.trim();
+	return (
+		!!command &&
+		ask.title
+			.trim()
+			.replace(/^`([\s\S]*)`$/, "$1")
+			.trim() === command
+	);
+}
+
 /** One line: why this asked, from the thread's mode. */
 export function whyAsked(
 	ask: PendingAsk,
 	level: AccessLevel | null | undefined,
 ): string {
-	if (ask.source.kind === "tool")
+	// A tool that follows the thread's level says why, as an agent's own ask does.
+	if (ask.source.kind === "tool" && !ask.permission?.why)
 		return "PrismaLens tools always ask the host first.";
 	if (ask.kind !== "permission")
 		return "The agent asked you directly; no mode skips a question.";
 	if (ask.permission?.variant === "plan")
 		return "The agent finished planning and waits for your go.";
-	const mode = level ? ACCESS_LEVEL_LABEL[level] : null;
+	// PrismaLens treats a thread with no stored level as Ask always; an agent has a mode of its own.
+	const held = level ?? (ask.source.kind === "tool" ? "supervised" : null);
+	const mode = held ? ACCESS_LEVEL_LABEL[held] : null;
 	// The run's own reason when it kept one (#1193): the thread's mode alone can't explain a card in Full access.
 	switch (ask.permission?.why) {
 		case "not_an_edit":
@@ -63,6 +84,28 @@ export function alwaysLine(ask: PendingAsk): string | null {
 		? `Always allows ${p.pattern} in this thread from now on.`
 		: "Always allows this exact action in this thread from now on.";
 }
+
+/**
+ * Whether a refusal carries its reason. A PrismaLens tool answers with it; an agent's own ask
+ * takes a bare no (ACP's outcome is an option id), so the words follow as the next message.
+ */
+const takesReason = (ask: PendingAsk) => ask.source.kind === "tool";
+
+/** What typing in the empty box does while this ask waits. */
+export const declineHint = (ask: PendingAsk) =>
+	takesReason(ask)
+		? "Type to decline with a reason"
+		: "Type to decline and send a message";
+
+/** What Decline does with the words already in the box. */
+export const declineWords = (ask: PendingAsk) =>
+	takesReason(ask)
+		? "Decline sends your words as the reason."
+		: "Decline also sends your words, as the next message.";
+
+/** The hint in a reason field of its own. */
+export const reasonHint = (ask: PendingAsk) =>
+	takesReason(ask) ? "Reason" : "Goes as the next message";
 
 /** False when the agent offers only a standing allow, so a once-only approval cannot be sent (#1180). */
 export function onceOffered(ask: PendingAsk): boolean {

@@ -1,0 +1,34 @@
+{
+	"description": "An approval with a long title and a long command (e2e/journeys/ask-long-command.spec.ts).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "The column is ready to go to staging.\n\n"
+			},
+			{
+				"tool": {
+					"id": "s1-{{call}}",
+					"title": "Run every pending migration on staging, one step at a time, and stop at the first step that fails, so the refund_reason column and its index land before the nightly export reads the table, then print the time each step took and leave the lock file in place for the next run",
+					"kind": "execute",
+					"rawInput": {
+						"command": "pnpm --filter checkout-api run migrate:step --env staging --step 1\npnpm --filter checkout-api run migrate:step --env staging --step 2\npnpm --filter checkout-api run migrate:step --env staging --step 3\npnpm --filter checkout-api run migrate:step --env staging --step 4\npnpm --filter checkout-api run migrate:step --env staging --step 5\npnpm --filter checkout-api run migrate:step --env staging --step 6\npnpm --filter checkout-api run migrate:step --env staging --step 7\npnpm --filter checkout-api run migrate:step --env staging --step 8\npnpm --filter checkout-api run migrate:step --env staging --step 9\npnpm --filter checkout-api run migrate:step --env staging --step 10\npnpm --filter checkout-api run migrate:step --env staging --step 11\npnpm --filter checkout-api run migrate:step --env staging --step 12\npnpm --filter checkout-api run migrate:step --env staging --step 13\npnpm --filter checkout-api run migrate:step --env staging --step 14\npnpm --filter checkout-api run migrate:step --env staging --step 15\npnpm --filter checkout-api run migrate:step --env staging --step 16\npnpm --filter checkout-api run migrate:step --env staging --step 17\npnpm --filter checkout-api run migrate:step --env staging --step 18\npnpm --filter checkout-api run migrate:step --env staging --step 19\npnpm --filter checkout-api run migrate:step --env staging --step 20"
+					},
+					"ask": true,
+					"output": "20 steps applied"
+				}
+			},
+			{
+				"say": "All done."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Noted: {{prompt}}."
+		}
+	]
+}

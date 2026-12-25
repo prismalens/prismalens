@@ -261,6 +261,20 @@ describe("AsksService (#1024)", () => {
 		expect((await svc.get(askId))?.closed).toBeNull();
 	});
 
+	it("a paired device answers a call that follows the thread's level, as it answers the agent's own approvals; a push link and a run's bearer don't", async () => {
+		const { make } = store();
+		const svc = make();
+		const level = { ...toolAsk, source: { kind: "tool" as const, tool: "pl_pr_finish", requestId: "r1" } };
+		const askId = await svc.open(THREAD, level);
+		expect((await svc.get(askId))?.ask.requiresHost).toBe(false);
+		await expect(svc.answer(THREAD, askId, approve, { host: false, via: "push" })).rejects.toThrow(new AskForbidden(ASK_REFUSAL.toolAsk));
+		await expect(svc.answer(THREAD, askId, approve, { host: true, via: "run" })).rejects.toThrow(new AskForbidden(ASK_REFUSAL.run));
+		expect((await svc.answer(THREAD, askId, approve, DEVICE)).outcome).toBe("approved");
+		// Starting a thread is still the host's to allow.
+		const start = await svc.open(THREAD, { ...toolAsk, source: { kind: "tool" as const, tool: "pl_thread_start", requestId: "r2" } });
+		await expect(svc.answer(THREAD, start, approve, DEVICE)).rejects.toThrow(new AskForbidden(ASK_REFUSAL.toolAsk));
+	});
+
 	it("a tree answer is only for a tool's ask; an answer of the wrong kind is refused", async () => {
 		const { make } = store();
 		const svc = make();
