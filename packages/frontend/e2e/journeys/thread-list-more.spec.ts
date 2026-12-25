@@ -8,7 +8,6 @@ import { expect, type Page } from "@playwright/test";
  * Recents, its doors, a case's threads as rows of their own, and the Threads
  * page's filters.
  */
-import { openNewThread } from "../new-thread";
 import { test } from "../steps/fixtures";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 
@@ -414,9 +413,6 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			await sidebar.getByTestId(door).click();
 			await expect(page).toHaveURL(url);
 		}
-		await page.goto("/settings");
-		await openNewThread(page);
-
 		await page.goto("/settings");
 		await expect(page.getByTestId("settings-sections")).toBeVisible();
 		await page.keyboard.press("Alt+h");

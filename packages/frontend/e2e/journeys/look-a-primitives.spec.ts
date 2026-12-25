@@ -25,9 +25,13 @@ test.describe("Hint: the only tooltip", () => {
 		const create = page.getByTestId("sidebar").getByTestId("sidebar-hide");
 		await expect(create).toBeVisible();
 		expect(await create.getAttribute("title")).toBeNull();
-		await create.hover();
 		const hint = page.getByTestId("hint");
-		await expect(hint).toBeVisible();
+		// Home still settles after the list shows, and a redraw under a still pointer opens nothing.
+		await expect(async () => {
+			await page.mouse.move(0, 0);
+			await create.hover();
+			await expect(hint).toBeVisible({ timeout: 2_000 });
+		}).toPass({ timeout: 15_000 });
 		await expect(hint).toHaveCSS("pointer-events", "none");
 		await expect(hint).toHaveAttribute("data-float", "tip");
 	});
