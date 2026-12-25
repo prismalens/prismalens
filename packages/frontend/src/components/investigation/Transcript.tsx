@@ -2011,8 +2011,6 @@ function OperatorMessage({
 				)}
 				{item.nowBy && `, sent now by ${item.nowBy}`}
 				{note && `, ${note}`}
-				{item.unproven &&
-					`. ${handedOverLine("went_on", { agent: agentName })}`}
 				{received && (
 					<TurnInputButton
 						{...received}
@@ -2024,6 +2022,11 @@ function OperatorMessage({
 					/>
 				)}
 			</MessageMeta>
+			{item.unproven && (
+				<MessageMeta open={meta.open} dismissed={meta.dismissed} side="under">
+					{handedOverLine("went_on", { agent: agentName })}
+				</MessageMeta>
+			)}
 			{(sender === "shown" || verb === "shown") && (
 				<span className="text-meta text-text-3">
 					{from && <SenderName sender={from} />}
