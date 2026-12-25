@@ -110,10 +110,11 @@ describe("processMemory", () => {
 	// Python's first start on a fresh Mac took over 5 s; the tests time only what comes after it.
 	beforeAll(() => {
 		withFakes({}, () =>
-			execFileSync(process.platform === "win32" ? "python" : "python3", [
-				"-c",
-				"import ctypes, json",
-			]),
+			execFileSync(
+				process.platform === "win32" ? "python" : "python3",
+				["-c", "import ctypes, json"],
+				{ timeout: 50_000 },
+			),
 		);
 	}, 60_000);
 
