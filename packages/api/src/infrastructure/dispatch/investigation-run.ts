@@ -1433,8 +1433,13 @@ async function runFollowUp(
 									event.option === "speed" &&
 									event.accepted
 								? { fast: event.value === "fast" }
-								: event.kind === "session_opened" && event.model
-									? { model: event.model }
+								: event.kind === "session_opened" &&
+										(event.model || resume.to?.fast === false)
+									? {
+											...(event.model ? { model: event.model } : {}),
+											// An agent with no Fast answers nothing for standard speed.
+											...(resume.to?.fast === false ? { fast: false } : {}),
+										}
 									: null;
 					if (accepted)
 						await ports

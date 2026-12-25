@@ -36,8 +36,13 @@ import {
 import { sendQuote } from "./composer/quote";
 
 vi.mock("@/components/agent/AgentControl", () => ({
-	AgentControl: (p: { model: string; level: string; lean?: boolean }) => (
-		<span data-testid="agent-control">
+	AgentControl: (p: {
+		harness?: { label: string };
+		model: string;
+		level: string;
+		lean?: boolean;
+	}) => (
+		<span data-testid="agent-control" data-agent={p.harness?.label}>
 			<span data-testid="model-chip">{p.model}</span>
 			{!p.lean && <span data-testid="access-chip">{p.level}</span>}
 		</span>
@@ -1235,6 +1240,7 @@ describe("dropping files on the box (#1101 7, row 13)", () => {
 describe("an empty page's quick question (#1101)", () => {
 	it("asks the control for the agent and model alone", async () => {
 		await render({ lean: true });
+		expect(q("agent-control")?.getAttribute("data-agent")).toBe("Claude Code");
 		expect(q("model-chip")?.textContent).toBe("sonnet");
 		expect(q("access-chip")).toBeNull();
 	});
@@ -1297,7 +1303,7 @@ describe("a schedule's composer (#1020)", () => {
 		);
 	});
 
-	it("Shift+Tab cycles only the levels the agent offers, wrapping past the last", async () => {
+	it("Shift+Tab wraps past the last permission level to the first", async () => {
 		const props = await render({
 			choice: {
 				harness: {

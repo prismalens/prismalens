@@ -613,8 +613,16 @@ export class AcpAdapter {
 		option: "model" | "effort" | "speed",
 		value: string,
 		accepted: boolean,
+		offered = true,
 	): CanonicalEvent {
-		return { kind: "session_config", ...this.base(), option, value, accepted };
+		return {
+			kind: "session_config",
+			...this.base(),
+			option,
+			value,
+			accepted,
+			...(offered ? {} : { offered }),
+		};
 	}
 
 	/** One call to PrismaLens's own tools, as the gateway saw it (#848). */

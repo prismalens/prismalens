@@ -272,6 +272,12 @@ export function ScheduleDialog({
 	const folder = !!project && projectKindOf(project) === "folder";
 	const level = accessLevel ?? AUTO_START_ACCESS_LEVEL;
 	const sent = sentChoices(agent, model, { effort, fast });
+	// What the agent offers can change or be unread; an edit elsewhere leaves the saved speed alone.
+	const sameSpeed =
+		!!source &&
+		source.harness === harness &&
+		(source.model ?? "") === model &&
+		(source.fast ?? null) === fast;
 	const input = (text: string): ScheduleInput | null =>
 		recurrence &&
 		name.trim() &&
@@ -289,7 +295,7 @@ export function ScheduleDialog({
 					agentInstance,
 					model: model || null,
 					effort: effort && (sent.effort ?? effort),
-					fast: sent.fast ?? null,
+					fast: sameSpeed ? fast : (sent.fast ?? null),
 					accessLevel,
 					whenAsks,
 					missedPolicy,

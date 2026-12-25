@@ -206,7 +206,55 @@ describe("the closed control", () => {
 });
 
 describe("the dialog", () => {
-	it("opens from each button, stays open on a pick and closes on the same button", async () => {
+	it.each(["agent-picker", "effort-chip", "speed-chip", "access-chip"])(
+		"opens from %s and closes on the same button",
+		async (id) => {
+			await draw({ fast: true });
+			expect(dialog()).toBeNull();
+			await press(id);
+			expect(dialog()).not.toBeNull();
+			expect(q(id)?.getAttribute("aria-expanded")).toBe("true");
+			await press(id);
+			expect(dialog()).toBeNull();
+		},
+	);
+
+	it("returns focus to the agent's button when the pick took its opener away", async () => {
+		function Held() {
+			const [fast, setFast] = useState<boolean | null>(true);
+			return (
+				<TooltipProvider>
+					<AgentControl
+						harness={claude}
+						model="nova"
+						effort="high"
+						fast={fast}
+						level="supervised"
+						onPick={vi.fn()}
+						onEffort={vi.fn()}
+						onFast={setFast}
+						onLevel={vi.fn()}
+					/>
+				</TooltipProvider>
+			);
+		}
+		await act(async () => root.render(<Held />));
+		await press("speed-chip");
+		await act(async () => q("speed-standard")!.click());
+		expect(q("speed-chip")).toBeNull();
+		await act(async () => {
+			q("speed-standard")?.focus();
+			document.activeElement?.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+			);
+		});
+		await waitForUi(() => expect(dialog()).toBeNull());
+		await waitForUi(() =>
+			expect(document.activeElement).toBe(q("agent-picker")),
+		);
+	});
+
+	it("stays open on a pick", async () => {
 		const calls = await draw();
 		await press("effort-chip");
 		await act(async () => q("speed-fast")!.click());
@@ -214,8 +262,6 @@ describe("the dialog", () => {
 		expect(dialog()).not.toBeNull();
 		expect(calls.onFast.mock.calls).toEqual([[true]]);
 		expect(calls.onLevel.mock.calls).toEqual([["full-access"]]);
-		await press("effort-chip");
-		expect(dialog()).toBeNull();
 	});
 
 	it("closes on one Escape from an option and returns focus to the opener", async () => {

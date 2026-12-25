@@ -847,7 +847,11 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 			];
 			try {
 				finished();
-				invState.investigation = { ...invState.investigation, harness: agent };
+				invState.investigation = {
+					...invState.investigation,
+					harness: agent,
+					accessLevel: level === "auto-edits" ? "supervised" : "auto-edits",
+				};
 				await render();
 				await act(async () => q("access-chip")?.click());
 				await act(async () => {
@@ -954,6 +958,27 @@ describe("a finished thread sent to another agent", () => {
 		finished();
 		await render();
 		expect(agent()).toBe("Model: Agent base-model");
+	});
+
+	it("keeps showing the new agent's picked Fast until the thread's row names that agent", async () => {
+		finished();
+		await render();
+		await act(async () => q("agent-picker")?.click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		await act(async () => q("model-option")?.click());
+		await act(async () => q("speed-fast")?.click());
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "carry on");
+		await act(async () => q("composer-send")?.click());
+		expect(sendMessage.mock.calls[0]?.[2].fields).toMatchObject({
+			harness: "codex",
+			fast: true,
+		});
+		expect(agent()).toBe("Model: Codex gpt-x");
+		expect(q("speed-chip")?.getAttribute("aria-label")).toBe("Speed: Fast");
 	});
 
 	it("keeps the pick unsent when the API refuses the message, so the next send asks for that agent again", async () => {

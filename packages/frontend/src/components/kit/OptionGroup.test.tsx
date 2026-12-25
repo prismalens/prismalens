@@ -93,7 +93,8 @@ describe("OptionGroup", () => {
 
 	it("disables every option while locked", async () => {
 		const onChange = await draw({ locked: "The agent is working" });
-		await act(async () => radio("Low").click());
+		for (const name of ["Low", "Medium", "High"])
+			await act(async () => radio(name).click());
 		expect(onChange).not.toHaveBeenCalled();
 		expect(
 			[...host.querySelectorAll("[data-option]")].map((r) =>

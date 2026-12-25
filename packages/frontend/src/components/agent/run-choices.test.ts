@@ -53,6 +53,78 @@ describe("the effort places", () => {
 	});
 });
 
+describe("an agent's level with no place of its own", () => {
+	const names = (...ids: string[]) =>
+		effortSlots(ids.map((id) => level(id, id))).map((s) => s.name);
+
+	it("takes a missing level's place, on the side of the strip it was listed", () => {
+		expect(names("minimal", "low", "max")).toEqual([
+			"minimal",
+			"Low",
+			"Medium",
+			"High",
+			"Extra high",
+			"Max",
+		]);
+		expect(names("low", "max", "turbo")).toEqual([
+			"Low",
+			"Medium",
+			"High",
+			"Extra high",
+			"Max",
+			"turbo",
+		]);
+	});
+
+	it("is not a place for the default, which has its own button", () => {
+		expect(names("default", "low")).toEqual([
+			"Low",
+			"Medium",
+			"High",
+			"Extra high",
+			"Max",
+			"Ultra",
+		]);
+	});
+
+	it("does not move where a missing level steps to", () => {
+		const h = {
+			...agent,
+			modelFacts: {
+				full: {
+					efforts: [level("minimal", "Minimal"), level("low", "Low"), level("max", "Max")],
+					fast: null,
+				},
+			},
+		} as unknown as HarnessStatus;
+		expect(effortNow(h, "high", "full")?.id).toBe("low");
+	});
+});
+
+describe("a model no check has read", () => {
+	const h = {
+		...agent,
+		checked: {
+			servedModel: "full",
+			efforts: [level("low", "Low"), level("high", "High")],
+		},
+	} as unknown as HarnessStatus;
+
+	it("keeps the thread's effort, and a send names none for it", () => {
+		expect(effortNow(h, "max", "unread")).toEqual(level("max", "Max"));
+		expect(sentChoices(h, "unread", {}, "max")).toStrictEqual({});
+		expect(sentChoices(h, "unread", { effort: "max" })).toStrictEqual({
+			effort: "max",
+		});
+	});
+
+	it("keeps a picked Fast while the agent's own status is not in", () => {
+		expect(sentChoices(undefined, "unread", { fast: true })).toStrictEqual({
+			fast: true,
+		});
+	});
+});
+
 describe("the level in force", () => {
 	it.each([
 		["a level the model has", "max", "max"],

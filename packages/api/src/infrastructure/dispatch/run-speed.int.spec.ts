@@ -183,6 +183,20 @@ describe("a thread's Fast and effort", () => {
 		expect(next.row).toEqual({ effort: "low", fast: false });
 	});
 
+	it("keeps standard speed, named on the way back to an agent with no Fast, for the turn after it", async () => {
+		const first = await start({ harness: "opencode", fast: true });
+		expect(first.row.fast).toBe(true);
+		await turn(first.id, { text: "your turn", harness: "claude-code" });
+
+		const back = await turn(first.id, { text: "back", harness: "opencode", fast: false });
+		expect(back.config.filter((c) => c.startsWith("speed="))).toEqual([]);
+		expect(back.row.fast).toBe(false);
+
+		const next = await turn(first.id, { text: "and now?" });
+		expect(next.config.filter((c) => c.startsWith("speed="))).toEqual([]);
+		expect(next.row.fast).toBe(false);
+	});
+
 	it("hands off to another agent with no Fast when the follow-up names none", async () => {
 		const first = await start({ fast: true });
 		expect(first.config).toEqual(["speed=fast:true"]);

@@ -2053,12 +2053,14 @@ async function* sessionRun(
 			fidelity = { ...fidelity, effort: opts.effort };
 		}
 		// A model with no Fast still answers, so the refusal is a line and never ends the run.
+		const hasFast = !!fastId && session.switchedOn(fastId) !== null;
 		const fastTook = await sendFast();
 		if (fastTook !== null)
 			yield adapter.sessionConfig(
 				"speed",
 				opts.fast ? "fast" : "standard",
 				fastTook,
+				hasFast,
 			);
 		const seed = opts.resume?.seed;
 		const back = opts.resume?.back;

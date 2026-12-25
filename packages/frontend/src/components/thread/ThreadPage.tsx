@@ -973,7 +973,8 @@ export function ThreadPage({ id }: { id: string }) {
 	// Another agent picked: the preview says what its new session gets, or why it can't (#1166).
 	const switchTo = harnesses.find((h) => h.id === nextChoice.harness);
 	// Another agent starts at its own effort and speed, not at the last one's.
-	const standingEffort = nextChoice.harness ? null : (inv?.effort ?? null);
+	const standing = nextChoice.harness ? null : (sentSwitch ?? inv);
+	const standingEffort = standing?.effort ?? null;
 	const nextSend = useMemo(
 		() => ({
 			...nextChoice,
@@ -1084,6 +1085,8 @@ export function ThreadPage({ id }: { id: string }) {
 				setSentSwitch({
 					harness: nextChoice.harness,
 					model: nextChoice.model,
+					effort: nextSend.effort,
+					fast: nextSend.fast,
 				});
 			setNextChoice({});
 		},
@@ -2375,7 +2378,7 @@ export function ThreadPage({ id }: { id: string }) {
 								nextChoice.effort !== undefined
 									? nextChoice.effort
 									: standingEffort,
-							fast: nextChoice.fast ?? (nextChoice.harness ? null : inv.fast),
+							fast: nextChoice.fast ?? standing?.fast ?? null,
 							// What the next send runs at: on an alert's thread, the person's own level (#818).
 							accessLevel:
 								nextChoice.accessLevel ??

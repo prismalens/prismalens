@@ -97,7 +97,6 @@ import {
 	downscaleImage,
 	uploadThreadAttachment,
 } from "@/lib/attachments";
-import { coarsePointer } from "@/lib/coarse-pointer";
 import { takeComposeText } from "@/lib/compose-pending";
 import {
 	composerKeyAction,
@@ -173,6 +172,7 @@ import {
 	openNewThread,
 } from "./composer/quote";
 import { useComposerDraft } from "./composer/use-composer-draft";
+import { coarsePointer } from "./thread-landing";
 import { useSharedSetLine } from "./use-shared-set-line";
 
 /** What the box holds now, for a page that reads it without sending (a handoff). */

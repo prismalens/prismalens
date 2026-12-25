@@ -440,13 +440,15 @@ export function sessionConfigLine(e: {
 	option: "model" | "effort" | "speed";
 	value: string;
 	accepted: boolean;
+	offered?: false;
 }): string {
 	if (e.option === "speed") {
 		if (e.value !== "fast")
 			return e.accepted ? "Standard speed" : "The agent kept its own speed";
-		return e.accepted
-			? "Fast is on"
-			: "This model has no Fast, so it runs at standard speed";
+		if (e.accepted) return "Fast is on";
+		return e.offered === false
+			? "This model has no Fast, so it runs at standard speed"
+			: "The agent did not confirm Fast";
 	}
 	const what = e.option === "model" ? `model ${e.value}` : `${e.value} effort`;
 	return e.accepted

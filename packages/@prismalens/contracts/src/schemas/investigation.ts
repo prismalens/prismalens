@@ -1186,6 +1186,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			option: z.enum(["model", "effort", "speed"]),
 			value: z.string(),
 			accepted: z.boolean(),
+			/** The session had no such option, so nothing was sent; absent when the agent was asked. */
+			offered: z.literal(false).optional(),
 		}),
 		z.object({
 			/** The agent called one of PrismaLens's own tools, recorded as it happened (#848). */

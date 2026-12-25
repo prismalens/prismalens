@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { coarsePointer } from "@/lib/coarse-pointer";
-
 /** The item a `#item-<key>` link opens a thread at, if any. */
 export function itemFromHash(): string | undefined {
 	if (typeof window === "undefined") return undefined;
 	const m = /^#item-(.+)$/.exec(window.location.hash);
 	return m?.[1] ? decodeURIComponent(m[1]) : undefined;
 }
+
+/** A touch screen, where moving focus into a text box raises the keyboard. */
+export const coarsePointer = (): boolean =>
+	!!globalThis.matchMedia?.("(pointer: coarse)").matches;
 
 let sent: string | null = null;
 

@@ -58,6 +58,20 @@ it("asks once in the background for a model no check has read, again for another
 	]);
 });
 
+it("asks again for a model whose reading an agent's change made out of date", async () => {
+	const read = agent({
+		modelFacts: { "nova-4": { efforts: null, fast: null } },
+	});
+	await draw(agent(), "nova-4");
+	await draw(read, "nova-4");
+	expect(mutate).toHaveBeenCalledTimes(1);
+	await draw(agent(), "nova-4");
+	expect(mutate.mock.calls).toEqual([
+		[{ id: "claude-code", model: "nova-4", background: true }],
+		[{ id: "claude-code", model: "nova-4", background: true }],
+	]);
+});
+
 it.each([
 	["the panel is closed", agent(), "nova-3", false],
 	["no model is picked", agent(), "", true],

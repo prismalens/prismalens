@@ -146,6 +146,11 @@ export function AgentControl({
 					);
 		(target ?? root).focus({ preventScroll: part === "model" });
 	};
+	/** The opener can be gone, as the speed's is once Standard is picked; the agent's never is. */
+	const focusOpener = () =>
+		(buttons.current[at] ?? buttons.current.model)?.focus({
+			preventScroll: true,
+		});
 	const press = (part: Section) => {
 		if (locked) return setTold(true);
 		if (open && at === part) return setOpen(false);
@@ -211,7 +216,7 @@ export function AgentControl({
 		const first = e.shiftKey && document.activeElement === e.currentTarget;
 		if (document.activeElement !== edge && !first) return;
 		leaving.current = true;
-		buttons.current[at]?.focus({ preventScroll: true });
+		focusOpener();
 		setOpen(false);
 	};
 
@@ -324,7 +329,7 @@ export function AgentControl({
 				onOpenChange={(next) => {
 					// At once, not after the close animation: a quick Enter then opens it again.
 					if (!next && panel.current?.contains(document.activeElement))
-						buttons.current[at]?.focus({ preventScroll: true });
+						focusOpener();
 					setOpen(next);
 				}}
 				contentProps={{
@@ -344,7 +349,7 @@ export function AgentControl({
 							!document.activeElement ||
 							document.activeElement === document.body
 						)
-							buttons.current[at]?.focus({ preventScroll: true });
+							focusOpener();
 					},
 					onKeyDown: leaveByKey,
 				}}

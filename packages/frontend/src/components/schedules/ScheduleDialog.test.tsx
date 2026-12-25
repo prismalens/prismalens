@@ -176,6 +176,10 @@ const send = () =>
 			) as HTMLButtonElement
 		)?.click(),
 	);
+const save = () =>
+	act(async () =>
+		document.querySelector<HTMLButtonElement>('[aria-label="Save"]')?.click(),
+	);
 async function typeIn(el: Element | null, text: string) {
 	if (!el) throw new Error("No composer input to type into");
 	const editor = (
@@ -299,6 +303,34 @@ describe("ScheduleDialog (#979)", () => {
 		expect(create).toHaveBeenLastCalledWith(
 			expect.objectContaining({ harness: "claude-code", fast: null }),
 		);
+	});
+
+	it("an edit and a copy keep a saved Fast while no agent status is in", async () => {
+		agents = { harnesses: [], effective: undefined, model: "" };
+		const fast = { ...source, fast: true } as Schedule;
+		await render({ copyOf: fast });
+		await send();
+		expect(create.mock.calls.map(([s]) => s.fast)).toEqual([true]);
+		act(() => root.unmount());
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		await render({ editing: fast });
+		await save();
+		expect(update.mock.calls.map(([u]) => u.schedule.fast)).toEqual([true]);
+	});
+
+	it("an unrelated edit keeps a saved Fast on a model that has none now", async () => {
+		agents = {
+			...agents,
+			harnesses: [
+				{
+					...claude,
+					modelFacts: { opus: { efforts: null, fast: null } },
+				} as Agent,
+			],
+		};
+		await render({ editing: { ...source, fast: true } as Schedule });
+		await save();
+		expect(update.mock.calls.map(([u]) => u.schedule.fast)).toEqual([true]);
 	});
 
 	it("Duplicate keeps the source's effort, catch-up window, subject and When it asks", async () => {
