@@ -519,11 +519,21 @@ export function WindowedTranscript({
 	useEffect(() => {
 		// Rows measured taller than their estimate, and a view the composer shrinks, both
 		// move the tail after the first pin; each re-pins while the reader is at it (#1101 bar 5.3).
-		const ro = new ResizeObserver(pin);
+		// The range follows a frame later, once the list has its sizes: a thread short enough
+		// not to scroll reports it nowhere else, and would never count as read.
+		let frame = 0;
+		const ro = new ResizeObserver(() => {
+			pin();
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(reportRange);
+		});
 		if (content.current) ro.observe(content.current);
 		if (scroller.current) ro.observe(scroller.current);
-		return () => ro.disconnect();
-	}, [pin]);
+		return () => {
+			cancelAnimationFrame(frame);
+			ro.disconnect();
+		};
+	}, [pin, reportRange]);
 
 	// A thread left mid-way opens where the reader was, once its row is in the window.
 	const { left } = win;

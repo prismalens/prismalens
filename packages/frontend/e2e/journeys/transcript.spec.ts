@@ -284,3 +284,58 @@ test("on a phone the finished turn opens the same way and nothing scrolls sidewa
 	await finishedTurnJourney(page, unique("PhoneTurn"));
 	await expect.poll(() => sidewaysFaults(page)).toEqual([]);
 });
+
+test("a finished thread read once opens again without a new-since line", async ({
+	page,
+	unique,
+}) => {
+	const readCall = (method: string) =>
+		page.waitForResponse(
+			(r) => r.request().method() === method && r.url().endsWith("/read"),
+		);
+	const marked = readCall("POST");
+	await finished(page, unique("ReadOnce"), "transcript-finished");
+	await marked;
+	const opened = readCall("GET");
+	await page.reload();
+	expect(await (await opened).json()).toMatchObject({
+		firstUnseen: null,
+		newCount: 0,
+	});
+	await expect(page.getByText("Both pass.")).toBeVisible();
+	await expect(page.getByTestId("unseen-divider")).toHaveCount(0);
+});
+
+for (const place of ["a phone's answer", "a sub-agent's pane"] as const)
+	test(`the bar over text selected in ${place} stays inside the window`, async ({
+		page,
+		unique,
+	}) => {
+		const phone = place === "a phone's answer";
+		const width = phone ? 390 : 1280;
+		await page.setViewportSize({ width, height: 844 });
+		await finished(
+			page,
+			unique("QuoteBar"),
+			phone ? "transcript-finished" : "promote-sub-done",
+		);
+		if (!phone) {
+			await turn(page).click();
+			await page.getByTestId("subagent-open").click();
+		}
+		await (phone ? page : page.getByTestId("subagent-pane"))
+			.getByTestId("transcript-prose")
+			.last()
+			.evaluate((el) => getSelection()?.selectAllChildren(el));
+		const bar = page.getByTestId("quote-popover");
+		await expect(bar.getByRole("button")).toHaveText([
+			"Quote",
+			"Ask in a new thread",
+			"Quote in another thread",
+			"Ask aside",
+		]);
+		const box = await bar.boundingBox();
+		if (!box) throw new Error("the bar has no box");
+		expect(box.x).toBeGreaterThanOrEqual(8);
+		expect(box.x + box.width).toBeLessThanOrEqual(width - 8);
+	});
