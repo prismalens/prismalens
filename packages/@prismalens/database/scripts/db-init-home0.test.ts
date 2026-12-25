@@ -3,7 +3,16 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +21,10 @@ import { afterAll, describe, expect, it } from "vitest";
 const DB_PKG_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO_ROOT = resolve(DB_PKG_DIR, "../../..");
 const DB_INIT = join(DB_PKG_DIR, "scripts", "db-init.ts");
+const PRISMA_BIN = createRequire(import.meta.url).resolve(
+	"prisma/build/index.js",
+);
+const API_DIR = join(REPO_ROOT, "packages", "api");
 
 const scratch = mkdtempSync(join(tmpdir(), "pl-home0-dbinit-"));
 // db-init.ts imports dotenv/config with the package as cwd: point it at an empty file so a developer's .env cannot set a home.
@@ -22,6 +35,14 @@ afterAll(() => {
 });
 
 function runDbInit(extraEnv: Record<string, string | undefined>) {
+	return runNode(["--import", "tsx", DB_INIT], extraEnv);
+}
+
+function runNode(
+	args: string[],
+	extraEnv: Record<string, string | undefined>,
+	cwd = DB_PKG_DIR,
+) {
 	const userHome = join(scratch, "default-user");
 	const env: Record<string, string> = {};
 	for (const [k, v] of Object.entries(process.env)) {
@@ -49,8 +70,8 @@ function runDbInit(extraEnv: Record<string, string | undefined>) {
 		if (v === undefined) delete env[k];
 		else env[k] = v;
 	}
-	return spawnSync(process.execPath, ["--import", "tsx", DB_INIT], {
-		cwd: DB_PKG_DIR,
+	return spawnSync(process.execPath, args, {
+		cwd,
 		env,
 		encoding: "utf8",
 		timeout: 30_000,
@@ -157,4 +178,93 @@ describe("HOME0: pnpm db:init home resolution and refusals (§3, §9.6)", () => 
 		},
 		30_000,
 	);
+});
+
+/** A home as a released app leaves it: its marker names that app's version. */
+function installedHome(name: string): string {
+	const home = join(scratch, name);
+	mkdirSync(home);
+	writeFileSync(
+		join(home, "home.json"),
+		JSON.stringify({
+			format: 1,
+			instanceId: "01234567-89ab-4cde-8fab-0123456789ab",
+			port: 6473,
+			createdBy: "0.6.2",
+			createdAt: "2026-01-01T00:00:00.000Z",
+		}),
+	);
+	return home;
+}
+
+const refusal = (home: string) =>
+	`${home} was made by an installed PrismaLens (0.6.2), and this runs from a source checkout, whose migrations and dev data don't belong in it. Nothing was changed. Unset PRISMALENS_HOME to use this checkout's own home, or set it to another folder. To open this one anyway, set PRISMALENS_OPEN_INSTALLED_HOME to ${home}`;
+
+const PRISMA_CONFIG = ["--config", "prisma.config.ts"];
+const seed = (name: string): [string, string[], string] => [
+	`seed:${name}`,
+	["--import", "tsx", join(API_DIR, "scripts", `seed-${name}.ts`)],
+	API_DIR,
+];
+
+describe("a home an installed app made is refused from a source checkout", () => {
+	it.each<[string, string[], string]>([
+		["db:init", ["--import", "tsx", DB_INIT], DB_PKG_DIR],
+		[
+			"db:migrate",
+			[PRISMA_BIN, "migrate", "dev", ...PRISMA_CONFIG],
+			DB_PKG_DIR,
+		],
+		[
+			"db:reset",
+			[PRISMA_BIN, "migrate", "reset", "--force", ...PRISMA_CONFIG],
+			DB_PKG_DIR,
+		],
+		seed("away"),
+		seed("huge-output"),
+		seed("long-thread"),
+		seed("thread-list"),
+	])(
+		"%s exits 1, names the home and the ways out, and writes nothing in it",
+		(name, args, cwd) => {
+			const home = installedHome(`installed-${name.replace(":", "-")}`);
+			const marker = readFileSync(join(home, "home.json"), "utf8");
+			const r = runNode(args, { PRISMALENS_HOME: home }, cwd);
+			expect(r.stdout + r.stderr).toContain(refusal(home));
+			expect(r.status).toBe(1);
+			expect(readdirSync(home)).toEqual(["home.json"]);
+			expect(readFileSync(join(home, "home.json"), "utf8")).toBe(marker);
+		},
+		30_000,
+	);
+
+	it("db:init opens it when PRISMALENS_OPEN_INSTALLED_HOME names that home", () => {
+		const home = installedHome("installed-on-purpose");
+		const r = runDbInit({
+			PRISMALENS_HOME: home,
+			PRISMALENS_OPEN_INSTALLED_HOME: home,
+		});
+		expect(r.stderr).not.toContain("was made by an installed PrismaLens");
+		expect(r.status).toBe(0);
+		expect(existsSync(join(home, "data", "prismalens.db"))).toBe(true);
+	}, 30_000);
+
+	it("db:init refuses it when PRISMALENS_OPEN_INSTALLED_HOME names another home", () => {
+		const home = installedHome("installed-other-named");
+		const r = runDbInit({
+			PRISMALENS_HOME: home,
+			PRISMALENS_OPEN_INSTALLED_HOME: join(scratch, "elsewhere"),
+		});
+		expect(r.stderr).toContain(refusal(home));
+		expect(r.status).toBe(1);
+		expect(readdirSync(home)).toEqual(["home.json"]);
+	}, 30_000);
+
+	it("db:init runs again on a home it made itself", () => {
+		const home = join(scratch, "made-from-source");
+		expect(runDbInit({ PRISMALENS_HOME: home }).status).toBe(0);
+		const again = runDbInit({ PRISMALENS_HOME: home });
+		expect(again.stdout).toContain("All migrations are up to date");
+		expect(again.status).toBe(0);
+	}, 60_000);
 });

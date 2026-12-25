@@ -24,6 +24,7 @@ import {
 	readHomeMarker,
 	setAsideHome,
 	setAsideName,
+	sourceCheckout,
 } from "./home-marker.js";
 
 const scratch = mkdtempSync(join(tmpdir(), "pl-home-marker-"));
@@ -40,7 +41,7 @@ it("creates and reads a marker as the only entry in a fresh home", () => {
 			/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
 		),
 		port: 6473,
-		createdBy: "unknown",
+		createdBy: "unknown+source",
 		createdAt: expect.any(String),
 	});
 	expect(new Date(marker.createdAt).toISOString()).toBe(marker.createdAt);
@@ -49,6 +50,16 @@ it("creates and reads a marker as the only entry in a fresh home", () => {
 		marker,
 	);
 	expect(readHomeMarker(home)).toEqual(marker);
+});
+
+it("records the plain version when an app packaged inside a checkout makes the home", () => {
+	const home = join(scratch, "made-by-packaged");
+	const packaged = join(
+		sourceCheckout() as string,
+		"packages/desktop/release/win-unpacked/resources/server/node_modules/@prismalens/config/dist/utils",
+	);
+	expect(openHome(home, packaged).createdBy).toBe("unknown");
+	expect(readHomeMarker(home)?.createdBy).toBe("unknown");
 });
 
 it("leaves a live child process's staging file while creating the marker", () => {

@@ -5,6 +5,7 @@ import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { simClientEnv } from "../../../../../scripts/sim/lib.mjs";
 import { defineChecks, permissionWord, verdict } from "../bar";
 
 const SETTINGS_PAGES = [
@@ -297,7 +298,7 @@ export default defineChecks([
 			const out = execSync("pnpm --silent --filter prismalens dev pair", {
 				encoding: "utf8",
 				cwd: resolve(import.meta.dirname, "../../../.."),
-				env: { ...process.env, PRISMALENS_HOME: state.workspace },
+				env: { ...process.env, ...simClientEnv(state.workspace) },
 			});
 			const token = out.match(/\/pair#([A-Za-z0-9_-]+)/)?.[1];
 			if (!token) {
