@@ -202,6 +202,8 @@ const invState = vi.hoisted(() => ({
 	pending: [],
 	queued: [],
 	unsure: [],
+	handed: [],
+	takesNow: false,
 	steps: [],
 	asks: [],
 	ended: false,
@@ -613,6 +615,7 @@ beforeEach(() => {
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
+	invState.takesNow = false;
 	invState.investigation = { ...base };
 	delete (invState as { window?: unknown }).window;
 	delete (invState as { retrySends?: unknown }).retrySends;
@@ -1883,4 +1886,128 @@ describe("the thread page's Up-arrow recall", () => {
 		await up();
 		expect(q("composer-input")?.textContent).toBe("mine");
 	});
+});
+
+describe("the box on a turn that takes messages while it works", () => {
+	const words = (id: string) => q(id)?.textContent ?? "";
+	const type = async (text: string) => {
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, text);
+	};
+	const attach = async () => {
+		const input = q("composer-file-input") as HTMLInputElement;
+		Object.defineProperty(input, "files", {
+			value: [new File(["p99"], "latency.txt", { type: "text/plain" })],
+			configurable: true,
+		});
+		await act(async () => {
+			input.dispatchEvent(new Event("change", { bubbles: true }));
+		});
+	};
+	/** Ctrl+Enter in the box. */
+	const sendNow = () =>
+		act(async () => {
+			q("composer-input")?.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Enter",
+					ctrlKey: true,
+					bubbles: true,
+					cancelable: true,
+				}),
+			);
+			await vi.dynamicImportSettled();
+		});
+	/** The names in Send's right-click menu. */
+	const menu = async () => {
+		await act(async () => {
+			q("composer-send")?.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+		});
+		return vi.waitFor(() => {
+			const items = [...document.body.querySelectorAll('[role="menuitem"]')];
+			expect(items.length).toBeGreaterThan(0);
+			return items.map((i) => i.textContent);
+		});
+	};
+	const open = async (takesNow: boolean) => {
+		h.previewOn = true;
+		invState.takesNow = takesNow;
+		await render();
+	};
+	const sentNow = () =>
+		sendMessage.mock.calls.map((c) => [c[0], c[1], c[2]?.fields?.keepWork]);
+
+	it.each([
+		[
+			"text",
+			"check the pool",
+			false,
+			/Enter sends now and Agent goes on working$/,
+			"Send now, Agent goes on working",
+		],
+		[
+			"a slash command",
+			"/review",
+			false,
+			/Enter puts it first, after this turn$/,
+			"Send first, after this turn",
+		],
+		[
+			"a message with a file",
+			"read this",
+			true,
+			/Enter sends now and stops Agent's work$/,
+			"Send now, stops Agent's work",
+		],
+	])(
+		"says what Send now does with %s",
+		async (_what, text, file, note, name) => {
+			await open(true);
+			await type(text);
+			if (file) await attach();
+
+			expect(words("composer-note")).toMatch(note);
+			expect(await menu()).toContainEqual(expect.stringContaining(name));
+		},
+	);
+
+	it("says Send now stops the work where the turn takes no message", async () => {
+		await open(false);
+		await type("check the pool");
+
+		expect(words("composer-note")).toMatch(
+			/Enter sends now and stops Agent's work$/,
+		);
+	});
+
+	it.each([
+		["text", "check the pool", true, false, true],
+		["a slash command", "/review", true, false, true],
+		["a message with a file", "read this", true, true, undefined],
+		[
+			"text on a turn that takes none",
+			"check the pool",
+			false,
+			false,
+			undefined,
+		],
+	])(
+		"tells the server to keep the work, or not, for %s",
+		async (_what, text, takesNow, file, keepWork) => {
+			await open(takesNow);
+			await type(text);
+			if (file) await attach();
+
+			await sendNow();
+
+			expect(sentNow()).toEqual([[text, "now", keepWork]]);
+		},
+	);
 });
