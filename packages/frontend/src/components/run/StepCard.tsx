@@ -151,6 +151,7 @@ export function StepCard({
 			: null;
 	// A finished edit's own reply only says it worked; its lines say what it did.
 	const quiet = !!change && (step.ok === true || running);
+	const output = step.output?.trim() ? step.output : null;
 	return (
 		<Surface
 			id="tool.row"
@@ -328,9 +329,9 @@ export function StepCard({
 						) : step.input ? (
 							<InputView text={step.input} />
 						) : null}
-						{quiet ? null : step.output && !refused ? (
+						{quiet ? null : output && !refused ? (
 							<OutputView
-								text={step.output}
+								text={output}
 								path={node === "read" ? (step.path ?? undefined) : undefined}
 								failed={step.ok === false}
 								cut={step.cut}

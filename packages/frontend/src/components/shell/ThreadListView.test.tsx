@@ -856,6 +856,19 @@ describe("a phone's ask sheet", () => {
 		expect(q("row-ask-card")).toBeNull();
 	});
 
+	it("shows what waits alone, not the agent's words from an earlier turn", async () => {
+		const earlier = "`git status` was approved and ran.";
+		await draw({
+			model: listOf(
+				row("a", "approval", 2, { harness: "opencode", latestText: earlier }),
+			),
+			asks: asksFor("a"),
+		});
+		await tap(q("thread-row"));
+		await until(() => expect(q("row-ask-approve")).not.toBeNull());
+		expect(q("row-ask-card")?.textContent).not.toContain(earlier);
+	});
+
 	it("leaves a tap on a row that waits for nothing to open its thread", async () => {
 		const { router } = await draw({ model: listOf(row("b", "done", 2)) });
 		await tap(q("thread-row"));

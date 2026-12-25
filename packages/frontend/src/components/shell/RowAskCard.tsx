@@ -2,13 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import type { AccessLevel } from "@prismalens/config/harness";
-import {
-	ACCESS_LEVEL_LABEL,
-	agentName,
-	type PendingAsk,
-} from "@prismalens/contracts";
+import { ACCESS_LEVEL_LABEL, type PendingAsk } from "@prismalens/contracts";
 import { useState } from "react";
-import { AgentMark } from "@/components/agent/AgentMark";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Status } from "@/components/kit/Status";
 import { AskActionCard } from "@/components/shared/AskActionCard";
@@ -80,7 +75,6 @@ export function RowAsk({
 	count,
 	openHref,
 	agent,
-	said,
 	inProject = false,
 }: {
 	state: RowAskState;
@@ -92,8 +86,6 @@ export function RowAsk({
 	openHref: () => void;
 	/** The agent whose mark its own words stand under. */
 	agent?: string | null;
-	/** The agent's latest message, shown under its own name so it never reads as our reason. */
-	said?: { agent: string; text: string } | null;
 	/** The thread belongs to a project, where an always counts. */
 	inProject?: boolean;
 }) {
@@ -187,21 +179,6 @@ export function RowAsk({
 				// Why it asked, on the card itself (#1101 cat 8 item 6).
 				<>
 					<AskContext ask={ask} agent={agent} />
-					{said && !ask.permission?.says && (
-						<p
-							dir="auto"
-							className="flex items-start gap-1.5 text-meta text-text-2"
-							data-testid="row-ask-said"
-						>
-							<span className="flex h-lh shrink-0 items-center">
-								<AgentMark id={said.agent} className="size-3.5" />
-							</span>
-							<span className="line-clamp-3 min-w-0 [overflow-wrap:anywhere]">
-								<span className="font-medium">{agentName(said.agent)}:</span>{" "}
-								{said.text}
-							</span>
-						</p>
-					)}
 					<AskRule ask={ask} level={accessLevel} />
 				</>
 			)}

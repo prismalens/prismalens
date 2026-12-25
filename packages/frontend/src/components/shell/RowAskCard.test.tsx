@@ -265,24 +265,19 @@ describe("RowAsk, the ask card", () => {
 				onHost: true,
 			} as unknown as RowAskState,
 			accessLevel: "auto",
-			said: { agent: "claude-code", text: "Clears the stuck connections." },
 		});
 		expect(text("row-ask-why")).toBe(
 			"Asked because this run had nobody watching, so it waits for you · Auto",
 		);
 		expect(text("row-ask-mode")).toBe("Auto");
-		expect(text("row-ask-said")).toBe(
-			"Claude Code: Clears the stuck connections.",
-		);
 	});
 
-	it("says our rule and the thread's mode when the agent left no message", async () => {
+	it("says our rule and the thread's mode", async () => {
 		await card({});
 		expect(text("row-ask-why")).toBe(
 			"Asked because this thread runs in Ask always.",
 		);
 		expect(text("row-ask-mode")).toBe("Ask always");
-		expect(host.querySelector('[data-testid="row-ask-said"]')).toBeNull();
 	});
 });
 
