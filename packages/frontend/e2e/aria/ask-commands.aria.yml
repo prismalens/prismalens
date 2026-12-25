@@ -1,0 +1,55 @@
+- heading "An agent's commands" [level=2]
+- text: A command, where it runs and what Always covers
+- region "Codex asks":
+  - 'img "Reach: Runs a command"'
+  - code: pnpm test cart
+  - button "Fold for now"
+  - paragraph: Run the cart tests
+  - paragraph: In folder shop On branch fix/cart-totals
+  - paragraph: Asked because this thread runs in Ask always.
+  - button "Approve"
+  - button "Decline"
+  - button "Always allow"
+  - text: Every pnpm test command in this project
+- text: A long command keeps its two ends
+- region "Codex asks":
+  - 'img "Reach: Runs a command"'
+  - paragraph: /Runs a \d+-line Python script/
+  - code: python3 - <<'PY' import csv, pathlib rows = list(csv.DictReader(open('orders.csv')))
+  - link "Read all":
+    - /url: /threads/00000000-0000-4000-8000-000000000001?panel=command&command=d5dd9c68-02ec-40f7-8e0a-e3e40344ec17
+  - code: pathlib.Path('totals.txt').write_text(str(total_0)) PY
+  - button "Fold for now"
+  - paragraph: Add up every order line and save the total
+  - paragraph: In folder shop On branch fix/cart-totals
+  - paragraph: Asked because this thread runs in Ask always.
+  - button "Approve"
+  - button "Decline"
+  - button "Always allow"
+  - text: This exact command in this project
+- text: The agent's own push to another branch
+- region "Codex asks":
+  - region "Push fix/cart-totals":
+    - button "Asked because this thread runs in Ask always."
+    - strong: Push 2 commits
+    - button "Fold for now"
+    - code: git push origin HEAD:main
+    - paragraph: In folder shop
+    - button "From fix/cart-totals"
+    - button "Into main"
+    - button "Decline"
+    - button "Push"
+    - button "Always allow"
+    - text: This exact command in this project
+- text: The agent's own commit
+- region "Codex asks":
+  - region "Commit on fix/cart-totals":
+    - button "Asked because this thread runs in Ask always."
+    - strong: Round totals per line
+    - button "Fold for now"
+    - code: git commit -m "Round totals per line"
+    - paragraph: In folder shop
+    - button "On fix/cart-totals"
+    - 'button /Changes: 1 file, \d+ added, 3 removed/': /\+\d+ −3/
+    - button "Decline"
+    - button "Commit"

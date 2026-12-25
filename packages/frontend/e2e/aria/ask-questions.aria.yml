@@ -16,6 +16,7 @@
     - text: ""
     - button /\d+/
     - button /\d+/
-    - textbox "Other"
-  - button "Send"
+    - 'textbox "Your own answer to: What should the pool''s max be?"':
+      - /placeholder: Type your own answer
   - button "Skip"
+  - button "Send"

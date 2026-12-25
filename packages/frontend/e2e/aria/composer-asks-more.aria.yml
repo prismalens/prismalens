@@ -1,4 +1,4 @@
-- 'heading "Asks at the box: three questions, ended with its run, already said" [level=2]'
+- 'heading "Asks at the box: three questions, ended with its run" [level=2]'
 - text: "Three questions: one pick, several, or other"
 - region "Codex asks":
   - paragraph: Before I change the pool, three questions
@@ -17,19 +17,12 @@
     - text: ""
     - button /\d+/
     - button /\d+/
-    - textbox "Other"
-  - button "Send"
+    - 'textbox "Your own answer to: What should the pool''s max be?"':
+      - /placeholder: Type your own answer
   - button "Skip"
+  - button "Send"
 - text: "Its run ended: nothing to answer"
 - region "Codex asks":
   - paragraph: Which environment should I check?
   - button "Fold for now"
   - paragraph: Ended with its run; nothing to answer
-- text: "The agent's last words already ask it: the mark, not the words again"
-- region "Codex asks":
-  - paragraph: "Question : Which environment should I check?"
-  - button "Fold for now"
-  - group:
-    - button "Production"
-    - button "Staging"
-  - button "Skip"

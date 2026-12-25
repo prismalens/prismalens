@@ -1,5 +1,0 @@
-- text: "PrismaLens wrote: action_refused"
-- log:
-  - list:
-    - listitem:
-      - button "PrismaLens told the agent its action was refused"

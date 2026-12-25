@@ -1,0 +1,16 @@
+- text: A long command keeps its two ends
+- region "Codex asks":
+  - 'img "Reach: Runs a command"'
+  - paragraph: /Runs a \d+-line Python script/
+  - code: python3 - <<'PY' import csv, pathlib rows = list(csv.DictReader(open('orders.csv')))
+  - link "Read all":
+    - /url: /threads/00000000-0000-4000-8000-000000000001?panel=command&command=d5dd9c68-02ec-40f7-8e0a-e3e40344ec17
+  - code: pathlib.Path('totals.txt').write_text(str(total_0)) PY
+  - button "Fold for now"
+  - paragraph: Add up every order line and save the total
+  - paragraph: In folder shop On branch fix/cart-totals
+  - paragraph: Asked because this thread runs in Ask always.
+  - button "Approve"
+  - button "Decline"
+  - button "Always allow"
+  - text: This exact command in this project

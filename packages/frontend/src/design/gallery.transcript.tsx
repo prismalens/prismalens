@@ -748,11 +748,6 @@ const RESUME_CAUSES = [
 		cause: "skip",
 	},
 	{
-		id: "note-action-refused",
-		title: "PrismaLens wrote: action_refused",
-		cause: "action_refused",
-	},
-	{
 		id: "note-subagents-done",
 		title: "PrismaLens wrote: subagents_done",
 		cause: "subagents_done",

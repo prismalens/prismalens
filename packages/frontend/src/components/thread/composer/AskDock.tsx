@@ -815,9 +815,9 @@ function Questions({
 							>
 								<OptionMark on={on} many={q.multiSelect ?? false} />
 								<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-									{o.label}
+									{o.label}{" "}
 									{o.description && (
-										<span className="ml-2 text-meta text-text-3">
+										<span className="ml-1 text-meta text-text-3">
 											{o.description}
 										</span>
 									)}

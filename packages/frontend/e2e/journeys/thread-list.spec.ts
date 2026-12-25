@@ -828,7 +828,11 @@ test.describe("#1020 — thread list and Home", () => {
 				.toBe(844 - 8);
 			await sheet.getByRole("button", { name: "Close" }).tap();
 			await expect(sheet).toHaveCount(0);
+			// A tap on the row opens the same sheet, which holds the way to its thread.
 			await needs.getByTestId("thread-row").tap();
+			await expect(sheet.getByTestId("row-ask-approve")).toBeVisible();
+			await expect(page).toHaveURL(/\/new$/);
+			await sheet.getByTestId("row-ask-open").tap();
 			await expect(page).toHaveURL(new RegExp(`/threads/${RUN_ID}$`));
 			await expect(needs).toHaveCount(0);
 		});

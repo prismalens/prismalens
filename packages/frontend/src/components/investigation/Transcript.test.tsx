@@ -114,6 +114,28 @@ describe("Transcript asks (#820)", () => {
 		);
 	});
 
+	it("names a script by its size, never by its whole text", async () => {
+		const script = Array.from({ length: 60 }, (_, i) => `console.log(${i});`);
+		await show(
+			<Transcript
+				items={[item]}
+				agent="Claude Code"
+				steps={steps([
+					{
+						...ask,
+						title: `node -e "\n${script.join("\n")}\n"`,
+						state: "denied",
+					},
+				])}
+			/>,
+		);
+		expect(
+			container.querySelector('[data-testid="transcript-ask"]')?.textContent,
+		).toBe(
+			"Claude Code asked to run a 60-line JavaScript script: you denied it",
+		);
+	});
+
 	it("leaves the line to the step when a step carries the ask", async () => {
 		await show(
 			<Transcript

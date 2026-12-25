@@ -2,7 +2,7 @@
 - region "Codex asks":
   - paragraph: Which environment should I check?
   - button "Fold for now"
-  - group:
+  - group "Which environment should I check?":
     - button "Production"
     - button "Staging"
   - button "Skip"
@@ -39,8 +39,8 @@
   - textbox "Channel"
   - text: Urgent
   - checkbox "Urgent"
-  - button "Answer"
   - button "Skip"
+  - button "Answer"
 - region "Codex asks":
   - paragraph: "GRAFANA_TOKEN: to read the dashboards"
   - button "Fold for now"
@@ -60,7 +60,7 @@
   - text: 1/3
   - button "Next ask"
   - button "Fold for now"
-  - group:
+  - group "Which environment should I check?":
     - button "Production"
     - button "Staging"
   - button "Skip"

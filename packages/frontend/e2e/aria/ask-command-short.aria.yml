@@ -1,0 +1,12 @@
+- text: A command, where it runs and what Always covers
+- region "Codex asks":
+  - 'img "Reach: Runs a command"'
+  - code: pnpm test cart
+  - button "Fold for now"
+  - paragraph: Run the cart tests
+  - paragraph: In folder shop On branch fix/cart-totals
+  - paragraph: Asked because this thread runs in Ask always.
+  - button "Approve"
+  - button "Decline"
+  - button "Always allow"
+  - text: Every pnpm test command in this project

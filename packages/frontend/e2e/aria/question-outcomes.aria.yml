@@ -1,4 +1,4 @@
-- 'heading "What became of a question: chosen, Other, superseded, not answered" [level=2]'
+- 'heading "What became of a question: chosen, own words, skipped, superseded, not answered" [level=2]'
 - text: You chose an option
 - log:
   - list:
@@ -6,7 +6,11 @@
 - text: You wrote your own answer
 - log:
   - list:
-    - listitem: "You chose Other: use the replica in eu-west-1"
+    - listitem: You answered use the replica in eu-west-1
+- text: You skipped it
+- log:
+  - list:
+    - listitem: "You skipped: Which region first?"
 - text: Replaced by an edit
 - log:
   - list:
