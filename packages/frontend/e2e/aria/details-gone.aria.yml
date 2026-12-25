@@ -1,0 +1,17 @@
+- text: "Its folder was removed: nothing offers to act in it"
+- region "Details":
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - 'button "Open: The folder was removed" [disabled]'
+    - button "Move Workspace"
+    - text: acme/orders Folder removed
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "Move Code"
+    - text: fix/orders-index 2 to push, 1 to pull Changes unknown No pull request
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: No context yet No usage yet No plan limits No schedule No sub-agents
+  - status

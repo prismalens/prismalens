@@ -1,0 +1,10 @@
+- text: Failed first, then running, finished folded
+- button /Failed Sub-agent Read the pool settings [\d,.]+[bkmBKM]+ \d+[hmsp]+/:
+  - text: ""
+  - img "Sub-agent"
+  - text: ""
+- button /Working Sub-agent Compare the last two releases of the orders service \d+[hmsp]+ [\d,.]+[bkmBKM]+/:
+  - text: ""
+  - img "Sub-agent"
+  - text: ""
+- button "Finished 1"

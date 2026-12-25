@@ -1,15 +1,146 @@
-- paragraph: Steps, one failed; a filter narrows them
-- group "Show":
-  - button "All" [pressed]
-  - button "Commands"
-  - button "Files"
-  - button "Failed"
-- list:
-  - listitem:
-    - button /Step 1 rg -n "orders_created_at" services\/api \d+:\d+:\d+/
-  - listitem:
-    - button /Step 2 Read services\/api\/list\.ts services\/api\/list\.ts \d+:\d+:\d+/
-  - listitem:
-    - button /Step 3 pnpm test --filter api \d+:\d+:\d+/
-  - listitem:
-    - button /Step 4 git log -n 5 --oneline \d+:\d+:\d+/
+- 'heading "Details box: the Git step it offers" [level=2]'
+- text: Commit
+- region "Details":
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - button "Open in Files"
+    - button "Open with"
+    - button "Move Workspace"
+    - text: acme/orders
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "More Git actions"
+    - button "Move Code"
+    - text: fix/orders-index
+    - 'button "Push: Nothing to push" [disabled]'
+    - button /Changes \+\d+ −4/
+    - button "Commit"
+    - text: No pull request
+    - button "Create PR"
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: No context yet No usage yet No plan limits No schedule No sub-agents
+  - status
+- text: Push
+- region "Details":
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - button "Open in Files"
+    - button "Open with"
+    - button "Move Workspace"
+    - text: acme/orders
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "More Git actions"
+    - button "Move Code"
+    - text: fix/orders-index 2 to push, 1 to pull
+    - button "Push"
+    - text: No changes
+    - 'button "Commit: Nothing to commit" [disabled]'
+    - text: No pull request
+    - button "Create PR"
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: No context yet No usage yet No plan limits No schedule No sub-agents
+  - status
+- text: Publish
+- region "Details":
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - button "Open in Files"
+    - button "Open with"
+    - button "Move Workspace"
+    - text: acme/orders
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "More Git actions"
+    - button "Move Code"
+    - text: fix/orders-index
+    - button "Publish"
+    - text: No changes
+    - 'button "Commit: Nothing to commit" [disabled]'
+    - text: No pull request
+    - 'button "Create PR: No commits to open one from" [disabled]'
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: No context yet No usage yet No plan limits No schedule No sub-agents
+  - status
+- text: Create PR
+- region "Details":
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - button "Open in Files"
+    - button "Open with"
+    - button "Move Workspace"
+    - text: acme/orders
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "More Git actions"
+    - button "Move Code"
+    - text: fix/orders-index
+    - 'button "Push: Nothing to push" [disabled]'
+    - text: No changes
+    - 'button "Commit: Nothing to commit" [disabled]'
+    - text: No pull request
+    - button "Create PR"
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: No context yet No usage yet No plan limits No schedule No sub-agents
+  - status
+- text: Mark ready
+- region "Details":
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - button "Open in Files"
+    - button "Open with"
+    - button "Move Workspace"
+    - text: acme/orders
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "More Git actions"
+    - button "Move Code"
+    - text: fix/orders-index
+    - 'button "Push: Nothing to push" [disabled]'
+    - text: No changes
+    - 'button "Commit: Nothing to commit" [disabled]'
+    - 'button /PR #\d+ Draft/'
+    - button "Mark ready"
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: No context yet No usage yet No plan limits No schedule No sub-agents
+  - status
+- text: Several repositories
+- region "Details":
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - button "Open in Files"
+    - button "Open with"
+    - button "Move Workspace"
+    - text: acme/orders
+  - region "Code":
+    - heading "Code" [level=3]
+    - 'button "Git repository: api"'
+    - button "More Git actions"
+    - button "Move Code"
+    - text: fix/orders-index 2 to push, 1 to pull
+    - button "Push"
+    - button /Changes \+\d+ −8/
+    - button "Commit"
+    - text: No pull request
+    - button "Create PR"
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: No context yet No usage yet No plan limits No schedule No sub-agents
+  - status

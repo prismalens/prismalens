@@ -1,15 +1,24 @@
-- 'heading "A detached worktree: its tip, and a branch to make (pushable, then not)" [level=2]'
+- text: A run copy on no branch
 - region "Details":
-  - button "Detached at 9f3c2ab"
-  - text: /Changes \+\d+ −3 acme\/shop/
-  - button "Open in VS Code"
-  - button "Open with"
-  - text: build-box · Linux
-  - button "Create branch and push"
-- region "Details":
-  - button "Detached at 9f3c2ab"
-  - text: /Changes \+\d+ −3 acme\/shop/
-  - button "Open in VS Code"
-  - button "Open with"
-  - text: build-box · Linux
-  - button "Create branch"
+  - region "Workspace":
+    - heading "Workspace" [level=3]
+    - button "Choose what shows"
+    - button "Open in Files"
+    - button "Open with"
+    - button "Move Workspace"
+    - text: acme/orders
+  - region "Code":
+    - heading "Code" [level=3]
+    - button "More Git actions"
+    - button "Move Code"
+    - text: Run copy of main at 9f3c2ab
+    - button "Create branch"
+    - button /Changes \+\d+ −4/
+    - button "Commit"
+    - text: No pull request
+    - 'button "Create PR: No commits to open one from" [disabled]'
+  - region "Agents":
+    - heading "Agents" [level=3]
+    - button "Move Agents"
+    - text: No context yet No usage yet No plan limits No schedule No sub-agents
+  - status

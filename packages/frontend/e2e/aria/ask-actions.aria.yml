@@ -2,7 +2,7 @@
 - text: Merge
 - region "Codex asks":
   - 'region "Merge PR #7"':
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Round cart totals per line
     - 'button "PR #7, checks passed"': /#7 \d+/
     - button "Fold for now"
@@ -15,7 +15,7 @@
 - text: Merge while checks fail
 - region "Codex asks":
   - 'region "Merge PR #7"':
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Round cart totals per line
     - 'button "PR #7, 2 checks failed"': "#7 2"
     - button "Fold for now"
@@ -28,7 +28,7 @@
 - text: Merge when checks pass
 - region "Codex asks":
   - 'region "Turn on auto-merge for PR #7"':
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Round cart totals per line
     - 'button /PR #7, checks running, 9 of \d+ done/': /#7 9\/\d+/
     - button "Fold for now"
@@ -41,7 +41,7 @@
 - text: Turn off auto-merge
 - region "Codex asks":
   - 'region "Turn off auto-merge for PR #7"':
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Round cart totals per line
     - 'button "PR #7, checks passed"': /#7 \d+/
     - button "Fold for now"
@@ -54,7 +54,7 @@
 - text: Mark ready for review
 - region "Codex asks":
   - 'region "Mark PR #7 ready for review"':
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Round cart totals per line
     - 'button "PR #7, checks passed"': /#7 \d+/
     - button "Fold for now"
@@ -67,7 +67,7 @@
 - text: Open a pull request
 - region "Codex asks":
   - 'region "Open PR: Round cart totals per line"':
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Round cart totals per line
     - button "Fold for now"
     - button "From fix/cart-totals"
@@ -78,7 +78,7 @@
 - text: Push
 - region "Codex asks":
   - region "Push fix/cart-totals":
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Push 4 commits
     - button "Fold for now"
     - button "From fix/cart-totals"
@@ -88,7 +88,7 @@
 - text: Undo a turn
 - region "Codex asks":
   - region "Undo turn 3":
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Turn 3
     - button "Fold for now"
     - button "src/cart.ts": /cart\.ts \+\d+ −3/
@@ -98,7 +98,7 @@
 - text: Undo a turn that changed many files
 - region "Codex asks":
   - region "Undo turn 3":
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Turn 3
     - button "Fold for now"
     - 'button /Changes: \d+ files, \d+ added, 8 removed/': /\+\d+ −8/
@@ -107,7 +107,7 @@
 - text: "A host that said little: only what is known"
 - region "Codex asks":
   - region "Merge MR !7":
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Merge MR !7
     - button "MR !7"
     - button "Fold for now"
@@ -117,7 +117,7 @@
 - text: Long names
 - region "Codex asks":
   - 'region "Merge PR #7"':
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Round cart totals per line so a discount of a third never adds up to a cent more than the order
     - 'button "PR #7, checks passed"': /#7 \d+/
     - button "Fold for now"

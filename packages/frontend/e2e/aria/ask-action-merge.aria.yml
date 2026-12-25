@@ -1,7 +1,7 @@
 - text: Merge
 - region "Codex asks":
   - 'region "Merge PR #7"':
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Round cart totals per line
     - 'button "PR #7, checks passed"': /#7 \d+/
     - button "Fold for now"

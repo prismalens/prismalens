@@ -1,0 +1,17 @@
+- 'heading "Connected apps: long names and one letter" [level=2]'
+- button "Connect an app"
+- heading "Connected 4" [level=3]
+- link "supercalifragilisticexpialidocious-runne":
+  - /url: /settings?tab=apps&app=app-long-0
+- text: /Up to Auto · All projects \d+ running/
+- link "Nightly release helper, workshop machine":
+  - /url: /settings?tab=apps&app=app-long-1
+- text: Up to Auto · All projects Not used yet
+- link "é":
+  - /url: /settings?tab=apps&app=app-long-2
+- text: Up to Auto · All projects
+- time: Used 2d ago
+- link "発売準備チェック":
+  - /url: /settings?tab=apps&app=app-long-3
+- text: Up to Auto · All projects
+- time: Used 2d ago

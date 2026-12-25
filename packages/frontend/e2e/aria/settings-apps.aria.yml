@@ -1,0 +1,37 @@
+- 'heading "Connected apps: one asks, two connected, three off" [level=2]'
+- button "Connect an app"
+- heading "Wants to connect 1" [level=3]
+- text: Claude Code
+- time: /Asked [\d,.]+[bkmBKM]+ ago/
+- text: /· Through localhost:\d+ Threads/
+- combobox "Threads": Read, start and reply
+- text: Highest permission
+- combobox "Highest permission": Auto
+- text: Projects
+- 'button "Projects: All projects"'
+- text: Code on the sign-in page
+- textbox "Code on the sign-in page":
+  - /placeholder: 6 digits
+- button "Refuse Claude Code"
+- button "Allow Claude Code" [disabled]
+- heading "Connected 2" [level=3]
+- link "Claude Code":
+  - /url: /settings?tab=apps&app=app-claude
+- text: Up to Auto · All projects 2 running
+- link "Codex":
+  - /url: /settings?tab=apps&app=app-codex
+- text: Read only · acme/checkout-api
+- time: /Used \d+[hmsp]+ ago/
+- heading "Disconnected 3" [level=3]
+- link "Laptop helper":
+  - /url: /settings?tab=apps&app=app-old
+- text: /Disconnected Oct \d+, \d+/
+- 'button "Connect again: Laptop helper"'
+- link "Release bot":
+  - /url: /settings?tab=apps&app=app-unused
+- text: /Not used for \d+ days/
+- 'button "Connect again: Release bot"'
+- link "Night runner":
+  - /url: /settings?tab=apps&app=app-copied
+- text: "Signed out: its sign-in may have been copied"
+- 'button "Connect again: Night runner"'

@@ -1,7 +1,7 @@
 - text: Merge when checks pass
 - region "Codex asks":
   - 'region "Turn on auto-merge for PR #7"':
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Round cart totals per line
     - 'button /PR #7, checks running, 9 of \d+ done/': /#7 9\/\d+/
     - button "Fold for now"

@@ -1,0 +1,19 @@
+- 'heading "Connected apps: what to add in an app, then nothing arrives" [level=2]'
+- heading "Connect an app" [level=3]
+- combobox "App": Claude Code
+- group "The app runs on":
+  - button "This computer" [pressed]
+  - button "Another"
+- paragraph: Run in a terminal
+- text: /claude mcp add --scope user --transport http prismalens-threads http:\/\/localhost:\d+\/mcp claude mcp login prismalens-threads/
+- button "Copy"
+- status: Waiting for Claude Code
+- heading "Connect an app" [level=3]
+- combobox "App": Another app
+- group "The app runs on":
+  - button "This computer" [pressed]
+  - button "Another"
+- paragraph: Add this address in the app
+- text: /http:\/\/localhost:\d+\/mcp/
+- button "Copy"
+- status: Nothing yet. Sign in from the app again.

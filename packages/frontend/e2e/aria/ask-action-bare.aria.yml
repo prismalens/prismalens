@@ -1,7 +1,7 @@
 - text: "A host that said little: only what is known"
 - region "Codex asks":
   - region "Merge MR !7":
-    - img "PrismaLens tools always ask the host first."
+    - button "PrismaLens tools always ask the host first."
     - strong: Merge MR !7
     - button "MR !7"
     - button "Fold for now"
