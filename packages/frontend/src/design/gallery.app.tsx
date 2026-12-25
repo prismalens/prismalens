@@ -35,7 +35,7 @@ import { Button } from "@/components/ui/button";
 import { ChunkUnavailable } from "@/lib/chunk-load";
 import type { InboundRow } from "@/lib/inbound-rows";
 import { bindingOf } from "@/lib/shortcuts";
-import type { GallerySection } from "./gallery";
+import { fixtureId, type GallerySection } from "./gallery";
 
 const noop = () => undefined;
 
@@ -593,7 +593,7 @@ export const appGallery: GallerySection[] = [
 							at: "2026-12-20T09:41:00.000Z",
 							actionId: null,
 							thread: {
-								id: "t-2",
+								id: fixtureId("t-2"),
 								title:
 									"Release notes draft for the next version, with every fix since the last one",
 								gone: false,
