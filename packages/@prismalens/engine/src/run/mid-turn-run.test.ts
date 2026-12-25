@@ -512,9 +512,9 @@ describe("a message pressed while Codex works", () => {
 	});
 
 	it.each<[string, Step[]]>([
-		["the end of the tool that ran", [closes()]],
+		["the end of the tool that ran, a request having finished", [used, closes()]],
 		["new words with no finished request before them", [{ say: "Still on it." }, beat, closes()]],
-		["a finished request with nothing new after it", [used, beat, closes()]],
+		["a finished request with nothing new after it", [used]],
 	])("has not gone on at %s", async (_what, after) => {
 		const r = await handed(after);
 		r.release();
