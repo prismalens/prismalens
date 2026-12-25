@@ -30,6 +30,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { installLocked } from "./agent-locks.mjs";
 import { pythonConstraints, readPins } from "./agent-pins.mjs";
+import { finished } from "./agent-report-rows.mjs";
 
 const WINDOWS = process.platform === "win32";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -440,7 +441,10 @@ async function main() {
 	if (process.env.GITHUB_STEP_SUMMARY)
 		appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table}\n`);
 	if (values.failures)
-		appendFileSync(values.failures, failed.map((f) => `${f}\n`).join(""));
+		appendFileSync(
+			values.failures,
+			failed.map((f) => `${f}\n`).join("") + finished("protocol probe"),
+		);
 	// An agent's grandchildren can outlive the kill and hold the event loop open.
 	process.exit(failed.length ? 1 : 0);
 }
