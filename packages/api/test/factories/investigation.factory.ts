@@ -45,6 +45,7 @@ export class InvestigationFactory {
 			agentCommands: null,
 			lastVisitedAt: null,
 			settledAt: null,
+			reopenedAt: null,
 			teardownAt: null,
 			autoPause: null,
 			unitsReleasedAt: null,

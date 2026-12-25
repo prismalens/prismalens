@@ -431,6 +431,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 					{ lastActivityAt: { lt: quiet } },
 					{ lastActivityAt: null, updatedAt: { lt: quiet } },
 				],
+				AND: { OR: [{ reopenedAt: null }, { reopenedAt: { lt: quiet } }] },
 				cronJobs: { some: {} },
 				autoSettle: "default",
 				NOT: { OR: OUTSTANDING },
