@@ -2145,8 +2145,12 @@ export function ThreadPage({ id }: { id: string }) {
 				: [];
 	// Once this settle ended something, the line on the box says so; the transcript keeps the earlier ones.
 	const lastEnded = named.at(-1);
+	const endedAt = run.events.findLast((e) => e.kind === "jobs_ended")?.ts;
 	const shownItems: typeof items =
-		settle.settled?.ends?.doneAt && lastEnded?.key.startsWith("jobs-ended-")
+		settle.settled?.ends?.doneAt &&
+		endedAt &&
+		Date.parse(endedAt) >= Date.parse(settle.settled.at) &&
+		lastEnded?.key.startsWith("jobs-ended-")
 			? named.slice(0, -1)
 			: named;
 	// The strip keeps the status and Retry; a cause the agent's last words already say stays in the transcript (#1101 one fact, one place).

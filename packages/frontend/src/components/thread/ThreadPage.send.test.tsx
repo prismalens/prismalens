@@ -1116,10 +1116,25 @@ describe("a settled thread says so on the message box", () => {
 		expect(line()?.textContent).toContain("Will end 1 pull request watch");
 		expect(container.textContent).toContain(said);
 
+		// Ended now, but the loaded part of the transcript stops at the earlier settle.
 		answer(settled);
 		await act(async () => root.render(<ThreadPage id="inv-1" />));
 		expect(line()?.textContent).toContain("Ended 1 pull request watch");
-		expect(container.textContent).not.toContain(said);
+		expect(container.textContent).toContain(said);
+
+		// This settle's own event is written at its settled time.
+		invState.events = [
+			...invState.events,
+			{
+				...invState.events[0],
+				seq: 2,
+				ts: settled.at,
+				text: "Settling ended 1 PR watch. Re-arm what you still need.",
+			} as unknown as CanonicalEvent,
+		];
+		await act(async () => root.render(<ThreadPage id="inv-1" />));
+		expect(container.textContent).toContain(said);
+		expect(container.textContent).not.toContain("Settling ended 1 PR watch");
 	});
 
 	it("follows the server's next answer: reopened elsewhere, the line goes", async () => {
