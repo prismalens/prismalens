@@ -730,9 +730,6 @@ function Questions({
 			(picks[q.id]?.options.length ?? 0) > 0 ||
 			!!picks[q.id]?.other?.trim(),
 	);
-	const answered = questions.some(
-		(q) => picks[q.id]?.options.length || picks[q.id]?.other?.trim(),
-	);
 	// Keys 1 to 9 pick the first question's options while focus is not in a text field.
 	useEffect(() => {
 		const q = questions[0];
@@ -836,7 +833,7 @@ function Questions({
 				<Button
 					variant={variant}
 					className="self-end"
-					disabled={busy || !ready || !answered}
+					disabled={busy || !ready}
 					onClick={() => submit(picks)}
 					data-testid="ask-dock-submit"
 				>

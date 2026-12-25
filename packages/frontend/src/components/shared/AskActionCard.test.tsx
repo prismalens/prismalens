@@ -189,7 +189,7 @@ describe("AskActionCard", () => {
 		});
 		await act(async () => q("ask-action-base")?.click());
 		expect(await opened("ask-action-changes")).toEqual({
-			rows: ["cart.ts|+30−6", "totals.ts|+8−2", "totals.test.ts|+4"],
+			rows: ["cart.ts|+30−6", "totals.ts|+8−2", "totals.test.ts|+4−0"],
 			actions: ["View changes /threads/t1?panel=changes"],
 		});
 	});
@@ -357,6 +357,110 @@ describe("AskActionCard", () => {
 			"57 more files",
 			"Changed in turn 3",
 		]);
+	});
+
+	it("opens an undo's own turn in Changes, from a file and from the count", async () => {
+		const undo = (total: number) => ({
+			kind: "undo_turn",
+			turn: 3,
+			seq: 41,
+			changes: {
+				total,
+				additions: 1,
+				deletions: 0,
+				files: [...PR.changes.files],
+			},
+		});
+		const own = ["View changes /threads/t1?panel=changes&scope=turn&turn=41"];
+		await draw(undo(3));
+		expect((await opened("ask-action-file")).actions).toEqual(own);
+		await draw(undo(60));
+		expect((await opened("ask-action-changes")).actions).toEqual(own);
+	});
+
+	it("opens the files it holds past the first eight from their count", async () => {
+		const files = Array.from({ length: 10 }, (_, i) => ({
+			path: `src/f${i}.ts`,
+			additions: 1,
+			deletions: 0,
+		}));
+		await draw(
+			merge({ changes: { total: 12, additions: 12, deletions: 0, files } }),
+		);
+		await opened("ask-action-changes");
+		const names = () =>
+			all("details-card")
+				.flatMap((c) => [...c.querySelectorAll("[data-testid^=details-file]")])
+				.map((r) => r.children[1]?.textContent);
+		const eight = files.slice(0, 8).map((f) => f.path.slice(4));
+		expect(names()).toEqual([...eight, "4 more files"]);
+		await act(async () => q("details-files-more")?.click());
+		expect(names()).toEqual([...eight, "f8.ts", "f9.ts", "2 more files"]);
+		expect(q("details-files-more")?.tagName).toBe("DIV");
+	});
+
+	it("keeps a count of zero, dimmed, and leaves out one the host never gave", async () => {
+		await draw(merge({ changes: { ...PR.changes, deletions: 0 } }));
+		const lines = () =>
+			[...(q("ask-action-changes")?.querySelectorAll("span > span") ?? [])].map(
+				(s) => [s.textContent, s.className],
+			);
+		expect(lines()).toEqual([
+			["+42", "text-ok"],
+			["−0", "text-text-3"],
+		]);
+		await draw(merge({ changes: { ...PR.changes, deletions: undefined } }));
+		expect(lines()).toEqual([["+42", "text-ok"]]);
+	});
+
+	it.each([
+		["all passed", { passed: 12 }, "checks passed", "12 of 12", "text-ok"],
+		[
+			"some skipped",
+			{ passed: 9 },
+			"9 of 12 checks passed",
+			"9 of 12",
+			"text-ok",
+		],
+		[
+			"all skipped",
+			{ passed: 0 },
+			"no checks failed",
+			"None failed",
+			"text-text-2",
+		],
+		[
+			"passes unknown",
+			{ passed: undefined },
+			"no checks failed",
+			"None failed",
+			"text-text-2",
+		],
+	])(
+		"says of finished checks only what is known: %s",
+		async (_name, over, says, value, tone) => {
+			await draw(merge({ checks: { ...GREEN, ...over }, changes: undefined }));
+			const ref = q("ask-action-request");
+			expect(ref?.getAttribute("aria-label")).toBe(`PR #7, ${says}`);
+			expect(ref?.classList.contains(tone)).toBe(true);
+			expect((await opened("ask-action-request")).rows).toEqual([
+				"Open",
+				`Checks|${value}`,
+			]);
+		},
+	);
+
+	it("folds a long title on a phone behind Show all, and draws a short one plain", async () => {
+		const title = "Round cart totals per line ".repeat(8).trim();
+		await draw(merge({ title }));
+		expect(q("ask-fold")?.getAttribute("data-open")).toBe("false");
+		expect(q("ask-action-title")?.textContent).toBe(title);
+		const toggle = q("ask-fold")?.querySelector("button");
+		expect(toggle?.textContent).toBe("Show all");
+		await act(async () => toggle?.click());
+		expect(q("ask-fold")?.getAttribute("data-open")).toBe("true");
+		await draw(merge());
+		expect(q("ask-fold")).toBeNull();
 	});
 
 	it("answers through its buttons, and takes no press while busy", async () => {

@@ -13,6 +13,7 @@ import {
 	type PrEventGroup,
 	type PrFinishInput,
 	PrFinishInputSchema,
+	type PrFinishResult,
 	PrRerunInputSchema,
 	PrReviewReplyInputSchema,
 	PrSubscriptionFilterSchema,
@@ -186,6 +187,7 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 				return card(r.action, { turn: String(r.turn) });
 			},
 			done: (value) => (value as { message: string }).message,
+			takesGate: true,
 			run: async ({ turn }, ctx) =>
 				answered(
 					(await (ctx.approved
@@ -204,6 +206,7 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 				return card(r.action, r.pins);
 			},
 			done: (value) => (value as GitResult).message,
+			takesGate: true,
 			run: async (input, ctx) => {
 				const r = await (ctx.approved
 					? data.createPr?.(
@@ -243,10 +246,14 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 				const r = (await data.toFinish?.(ctx.runId, input)) ?? NO_PR_ACTIONS;
 				return "error" in r ? refusal(r) : card(r.action);
 			},
-			done: (value) =>
-				(value as { state: string }).state === "confirmed"
-					? "the host confirmed it."
-					: "the host has not confirmed it. Check the result there before trying again.",
+			done: (value) => {
+				const { state, stateOnly } = value as PrFinishResult;
+				if (state !== "confirmed")
+					return "the host has not confirmed it. Check the result there before trying again.";
+				return stateOnly
+					? "the host shows it done, but not that this call did it or how. Check there if that matters."
+					: "the host confirmed it.";
+			},
 			run: async (input, ctx) =>
 				answered((await data.finish?.(ctx.runId, input)) ?? NO_PR_ACTIONS),
 		}),

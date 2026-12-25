@@ -400,12 +400,46 @@ describe("AskDock (#1024)", () => {
 		});
 	};
 
-	it("a permission offers no Skip and no reason field: the message box declines with words", async () => {
+	it("a permission offers no Skip and no field for a reason", async () => {
 		await dock(command("ask-1", "2026-11-11T10:00:00.000Z"));
 		expect(
 			[...q("ask-dock").querySelectorAll("button")].map((b) => b.textContent),
 		).toEqual(["", "Approve Alt Y", "Decline Alt N"]);
+		expect(q("ask-dock").querySelectorAll("input,textarea")).toHaveLength(0);
 	});
+
+	it.each([
+		["optional", false, false],
+		["required", true, true],
+	])(
+		"a question with many answers that is %s and has none picked: Send off is %s",
+		async (_name, required, off) => {
+			await dock(
+				baseAsk({
+					askId: `ask-many-${required}`,
+					kind: "question",
+					questions: [
+						{
+							id: "q1",
+							prompt: "Which checks?",
+							options: [
+								{ id: "a", label: "Unit" },
+								{ id: "b", label: "Lint" },
+							],
+							multiSelect: true,
+							allowOther: false,
+							required,
+						},
+					],
+				}),
+			);
+			expect(q("ask-dock-submit").hasAttribute("disabled")).toBe(off);
+			await act(async () => q("ask-dock-submit").click());
+			expect(mockAnswerMutate.mock.calls.map(([sent]) => sent.answer)).toEqual(
+				off ? [] : [{ kind: "question", answers: { q1: { options: [] } } }],
+			);
+		},
+	);
 
 	it("folds a long command and a long title on a phone, whole behind Show all, with the buttons outside both", async () => {
 		const long = Array.from({ length: 30 }, (_, i) => `echo step ${i}`).join(
@@ -467,6 +501,25 @@ describe("AskDock (#1024)", () => {
 		expect(q("ask-dock-hidden").textContent).toBe("2 approvals waitShow");
 		await dock(a, baseAsk({ askId: "ask-2" }));
 		expect(q("ask-dock-hidden").textContent).toBe("2 requests waitShow");
+		const question = (askId: string) =>
+			baseAsk({
+				askId,
+				kind: "question",
+				questions: [
+					{
+						id: "q1",
+						prompt: "Which one?",
+						options: [{ id: "a", label: "Unit" }],
+						multiSelect: false,
+						allowOther: false,
+						required: true,
+					},
+				],
+			});
+		await dock(question("ask-3"));
+		expect(q("ask-dock-hidden").textContent).toBe("1 question waitsShow");
+		await dock(question("ask-3"), question("ask-4"));
+		expect(q("ask-dock-hidden").textContent).toBe("2 questions waitShow");
 	});
 
 	it("shows a command once when the title only repeats it, beside the control that hides the card", async () => {

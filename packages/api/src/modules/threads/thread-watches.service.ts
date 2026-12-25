@@ -121,7 +121,7 @@ export class ThreadWatchesService implements WatchesData {
 		);
 		return {
 			turn: found.turn,
-			action: { kind: "undo_turn" as const, ...facts },
+			action: { kind: "undo_turn" as const, seq: found.turn, ...facts },
 		};
 	}
 
@@ -174,22 +174,29 @@ export class ThreadWatchesService implements WatchesData {
 	async toFinish(id: string, input: Omit<PrFinishInput, "id">) {
 		const { prId } = input;
 		const follows = (await readThreadContextSettings(this.prisma)).prStatus;
-		const now = follows
-			? await within(FACTS_MS, this.prs.refreshOne(id, prId))
-			: null;
-		const pr = now ?? (await this.prs.one(id, prId));
-		if (!pr)
+		const stored = await this.prs.one(id, prId);
+		if (!stored)
 			return {
 				error: "not_found",
 				message: "Pull request not found.",
 				next: "Link it with pl_pr_link.",
 			} as const;
-		// After the refresh: files are kept by the commit it stored.
+		const refresh = () => within(FACTS_MS, this.prs.refreshOne(id, prId));
+		// Files are kept by the commit that is stored.
+		if (follows && stored.headSha !== input.headSha) await refresh();
 		const files = follows
 			? await within(FACTS_MS, this.prs.files(id, prId))
 			: null;
+		// Last: a host reads files by number, so its naming this commit after them ties the two.
+		const asked = clock.now();
+		const now = follows ? await refresh() : null;
+		const live =
+			!!now?.fetchedAt && !now.stale && Date.parse(now.fetchedAt) >= asked;
 		return {
-			action: finishAction(pr, input, { live: !!now && !now.stale, files }),
+			action: finishAction(now ?? stored, input, {
+				live,
+				files: live ? files : null,
+			}),
 		};
 	}
 
