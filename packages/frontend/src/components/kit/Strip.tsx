@@ -45,7 +45,9 @@ export function Strip({
 			aria-label={label ?? head}
 			role={live ? "status" : undefined}
 			className={cn(
-				"flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-t-[8px] px-3 pt-1.5 pb-2.5 text-meta",
+				"flex items-center gap-x-3 gap-y-0.5 rounded-t-[8px] px-3 pt-1.5 pb-2.5 text-meta",
+				// Its one action stays on the right, on a phone too.
+				!quiet && "flex-wrap",
 				quiet
 					? "bg-surface-2"
 					: (status && STATUS_DEFS[status].wash) || "bg-warn/10",
@@ -76,7 +78,12 @@ export function Strip({
 				)}
 			</span>
 			{actions && (
-				<span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+				<span
+					className={cn(
+						"flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5",
+						quiet && "shrink-0",
+					)}
+				>
 					{actions}
 				</span>
 			)}

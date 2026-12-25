@@ -22,6 +22,7 @@ import {
 	vi,
 } from "vitest";
 import type { SendEnvelope, SendInterceptor } from "@/lib/composer-send";
+import { formatDate } from "@/lib/format-time";
 import type { AttachmentView } from "@/lib/investigation-events";
 import { terminalStore } from "@/lib/terminal/store";
 import type { ComposerReply } from "./Composer";
@@ -966,6 +967,7 @@ describe("a thread you stopped reads Stopped in its header", () => {
 });
 
 describe("a settled thread says so on the message box", () => {
+	const DAY = formatDate("2026-12-16T10:00:00.000Z");
 	const initial = { ...invState.investigation };
 	const settled: SettledInfo = {
 		by: "merge",
@@ -1007,7 +1009,9 @@ describe("a settled thread says so on the message box", () => {
 	it("says why, when and what it ended, and offers Reopen", async () => {
 		await draw();
 		expect(line()?.textContent).toMatch(
-			/^Settledwhen #418 merged, .*Ended 1 pull request watchReopen$/,
+			new RegExp(
+				`^Settledwhen #418 merged ${DAY} .*Ended 1 pull request watchReopen$`,
+			),
 		);
 	});
 
@@ -1027,7 +1031,7 @@ describe("a settled thread says so on the message box", () => {
 		answer(by(true));
 		await act(async () => root.render(<ThreadPage id="inv-1" />));
 		expect(line()?.textContent).toMatch(
-			/^Settledby “Release notes draft” at .*Reopen$/,
+			new RegExp(`^Settledby “Release notes draft” ${DAY} .*Reopen$`),
 		);
 		expect(link()).toBeNull();
 	});

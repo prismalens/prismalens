@@ -21,7 +21,7 @@ function Why({ settled, now }: { settled: SettledInfo; now: number }) {
 	if (!settled.thread) return words;
 	const name = settlerName(settled);
 	// Cut here, so a long title never pushes the button off its row.
-	const cut = "inline-block max-w-40 truncate align-bottom sm:max-w-80";
+	const cut = "inline-block truncate align-bottom max-sm:max-w-28 sm:max-w-80";
 	const [before, after] = words.split(name);
 	return (
 		<>
