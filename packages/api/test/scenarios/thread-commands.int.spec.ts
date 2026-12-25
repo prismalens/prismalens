@@ -297,11 +297,7 @@ describe("A command is ended", () => {
 		const mine = await owner();
 		const other = await owner();
 		const cmd = await waiting(mine.id, mine.folder);
-		const res = await fetch(`${pl.url}/api${threadPath(other.id)}/commands/${cmd.id}/stop`, {
-			method: "POST",
-			headers: { "content-type": "application/json", origin: pl.url },
-			body: "{}",
-		});
+		const res = await pl.fetchAs("POST", `${threadPath(other.id)}/commands/${cmd.id}/stop`, {});
 		expect(res.status).toBe(404);
 		expect([await stateOf(cmd.id), cmd.pids.map(alive)]).toEqual(["running", [true, true]]);
 	});
