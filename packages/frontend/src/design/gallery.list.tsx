@@ -9,6 +9,7 @@ import type {
 	ThreadUnit,
 } from "@prismalens/contracts";
 import { THREAD_STATUSES } from "@prismalens/contracts";
+import { FolderGit2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { fact } from "@/components/kit/fact";
 import { StartedByMark, startedByLabel } from "@/components/kit/MarkBadges";
@@ -16,6 +17,7 @@ import { statusWord } from "@/components/kit/Status";
 import { SurfaceMore } from "@/components/kit/Surface";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { RowProjectIcons } from "@/components/shell/RowLines";
+import { ListFilter } from "@/components/shell/ThreadList";
 import { ThreadListView } from "@/components/shell/ThreadListView";
 import { ThreadMenu } from "@/components/shell/ThreadMenu";
 import { StatusLabel, StatusMark } from "@/components/shell/ThreadStatus";
@@ -582,6 +584,51 @@ export const listGallery: GallerySection[] = [
 		),
 	},
 	{
+		id: "thread-list-by-starter",
+		title: "Thread list kept to one starter's threads (?by=)",
+		render: () => (
+			<div
+				className="w-[300px] bg-surface-1 py-2"
+				data-testid="gallery-list-by-starter"
+			>
+				<GalleryList
+					model={MODEL}
+					asks={ASKS}
+					now={NOW}
+					currentId={null}
+					onSettle={() => {}}
+					filter={(n) => n.thread.startedBy?.id === uuid(11)}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "thread-list-filter",
+		title: "What the thread list is kept to: a project, a long name, a thread",
+		render: () => (
+			<div className="w-[300px] bg-surface-1 p-2">
+				<ListFilter
+					testId="gallery-filter-project"
+					mark={<FolderGit2 aria-hidden className="size-4" />}
+					title="shop"
+					onClear={() => {}}
+				/>
+				<ListFilter
+					testId="gallery-filter-long"
+					mark={<FolderGit2 aria-hidden className="size-4" />}
+					title="payments-platform/checkout-service-and-ledger-reconciliation"
+					onClear={() => {}}
+				/>
+				<ListFilter
+					testId="gallery-filter-thread"
+					mark={<StartedByMark by={{ title: "Plan the week", via: "agent" }} />}
+					title="Plan the week"
+					onClear={() => {}}
+				/>
+			</div>
+		),
+	},
+	{
 		id: "thread-menu",
 		title: "Row menu: Rename, Pin, Archive, Settle",
 		render: () => (
@@ -615,9 +662,10 @@ export const listGallery: GallerySection[] = [
 
 const noop = () => {};
 const RESULT_CTX: ThreadCtx = {
+	id: "t-pal",
 	rename: noop,
 	nameAgain: noop,
-	togglePin: noop,
+	togglePin: async () => {},
 	toggleArchive: noop,
 	settle: noop,
 	open: noop,

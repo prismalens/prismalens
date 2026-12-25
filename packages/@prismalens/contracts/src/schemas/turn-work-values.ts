@@ -42,7 +42,7 @@ export interface TurnDid {
 	read: number;
 	searched: number;
 	used: number;
-	/** Failed calls that a later try of the same call made good; absent for none. */
+	/** Failed calls that the same call, finished later, made good; absent for none. */
 	fixed?: number;
 }
 
@@ -50,7 +50,7 @@ export interface TurnDid {
 export interface CallWork {
 	id: string;
 	did: Exclude<keyof TurnDid, "names" | "fixed">;
-	/** The same for each try of one command or one change; null when nothing names it. */
+	/** Equal for each try of one command, one change or one file's read; null when nothing names it. */
 	same: string | null;
 	/** The file's name, or the agent's own words for the call. */
 	label: string | null;
@@ -67,10 +67,44 @@ export interface CallEnd {
 	id: string;
 	ok: boolean;
 	category: string | null;
+	/** Its event's place in the record: results count in the order they came back. */
+	seq: number;
 }
 
-/** How much of a command tells two tries of it from two commands; its length counts too. */
-const SAME_CHARS = 200;
+/** Where a change was looked for, not what it was: a retry often corrects only these. */
+const LOOKED_FOR: ReadonlySet<string> = new Set([
+	"old_string",
+	"old_str",
+	"oldString",
+	"oldText",
+	"replace_all",
+	"replaceAll",
+	"description",
+]);
+
+// Kept for every call of a thread, so a long text is held as its length and hash (FNV-1a, two seeds).
+function textMark(text: string): string {
+	let a = 0x811c9dc5;
+	let b = 0x9747b28c;
+	for (let i = 0; i < text.length; i++) {
+		const c = text.charCodeAt(i);
+		a = Math.imul(a ^ c, 0x01000193);
+		b = Math.imul(b ^ c, 0x5bd1e995);
+	}
+	return `${text.length}:${a >>> 0}:${b >>> 0}`;
+}
+
+// A page derives its steps again with each event; the arguments stay the same object.
+const changeMarks = new WeakMap<object, string>();
+function changeMark(args: Record<string, unknown>): string {
+	const known = changeMarks.get(args);
+	if (known) return known;
+	const mark = textMark(
+		JSON.stringify(args, (k, v) => (LOOKED_FOR.has(k) ? undefined : v)),
+	);
+	changeMarks.set(args, mark);
+	return mark;
+}
 
 const brief = (words: string) =>
 	words.length > DID_NAME_CHARS
@@ -117,9 +151,11 @@ export function callWork(call: {
 		verb,
 		path,
 		same: line
-			? `${line.length}:${line.slice(0, SAME_CHARS)}`
+			? line.length > 200
+				? textMark(line)
+				: line
 			: path !== null && !mcp
-				? `${verb}:${path}`
+				? `${verb}:${path}${verb === "edited" ? `:${changeMark(args)}` : ""}`
 				: null,
 		label: brief(path?.split(/[\\/]/).at(-1) ?? "") || said || null,
 		named: Object.keys(args).length > 0,
@@ -158,6 +194,7 @@ export function workOf(e: CanonicalEvent): {
 				id: e.result.toolCallId,
 				ok: e.result.ok,
 				category: e.result.toolCategory ?? null,
+				seq: e.seq,
 			},
 		};
 	return { calls: [] };
@@ -178,16 +215,8 @@ export function turnDid(
 	const files = { edited: new Set<string>(), read: new Set<string>() };
 	const did = { edited: 0, agents: 0, ran: 0, read: 0, searched: 0, used: 0 };
 	const edits = new Set<string>();
-	const failing = new Map<string, number>();
-	let fixed = 0;
 	for (const c of byId.values()) {
 		const end = ends.get(c.id);
-		if (c.same && end?.ok === false)
-			failing.set(c.same, (failing.get(c.same) ?? 0) + 1);
-		else if (c.same && end?.ok) {
-			fixed += failing.get(c.same) ?? 0;
-			failing.delete(c.same);
-		}
 		const kind =
 			c.open && end?.category === "search"
 				? "searched"
@@ -199,6 +228,19 @@ export function turnDid(
 			files[kind].add(c.path ?? `#${c.id}`);
 			if (kind === "edited" && c.label) edits.add(c.label);
 		} else did[kind]++;
+	}
+	const failing = new Map<string, number>();
+	let fixed = 0;
+	const finished = Array.from(byId.keys())
+		.flatMap((id) => ends.get(id) ?? [])
+		.sort((a, b) => a.seq - b.seq);
+	for (const { id, ok } of finished) {
+		const same = byId.get(id)?.same;
+		if (!same) continue;
+		if (ok) {
+			fixed += failing.get(same) ?? 0;
+			failing.delete(same);
+		} else failing.set(same, (failing.get(same) ?? 0) + 1);
 	}
 	did.edited = files.edited.size;
 	did.read = files.read.size;

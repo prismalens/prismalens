@@ -239,18 +239,20 @@ export function modelFactsOf(
 			: null;
 	const ultra = row.ultraOption;
 	const has = (id: string) => !!own?.some((l) => l.id === id);
-	const adds =
-		!!ultra &&
-		options.some((o) => o.id === ultra.id) &&
-		has(ultra.effort) &&
-		!has(ULTRA);
+	const isOn = (o: AcpOfferedOption) => o.value === true || o.value === "on";
+	const flag = ultra && options.find((o) => o.id === ultra.id);
+	const adds = !!ultra && !!flag && has(ultra.effort) && !has(ULTRA);
+	const inUltra = !!flag && isOn(flag);
 	const fast = options.find((o) => o.id === row.fastModeOption);
 	return {
 		efforts:
 			own && adds
-				? [...own, { id: ULTRA, name: "Ultra", default: false }]
+				? [
+						...own.map((l) => (inUltra ? { ...l, default: false } : l)),
+						{ id: ULTRA, name: "Ultra", default: inUltra },
+					]
 				: own,
-		fast: fast ? fast.value === true || fast.value === "on" : null,
+		fast: fast ? isOn(fast) : null,
 	};
 }
 

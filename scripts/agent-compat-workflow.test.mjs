@@ -3,6 +3,7 @@
 
 // The managed-install nightly's wiring: probe and conformance install as the product does,
 // the report job writes the compat manifest, and adapters publish over OIDC alone.
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {

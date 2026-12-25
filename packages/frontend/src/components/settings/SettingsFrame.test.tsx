@@ -66,9 +66,16 @@ vi.mock("@/lib/api/hooks/use-previews-orpc", async (real) => ({
 }));
 
 describe("the Settings page list", () => {
-	it("puts every page under one plain heading, in this order", () => {
+	it("puts every page under one plain heading, in this order", async () => {
+		previews.data = [{ id: "groups", on: false }];
+		const container = document.createElement("div");
+		const root = createRoot(container);
+		await act(async () => root.render(<SectionList />));
 		expect(
-			SETTINGS_NAV.map((g) => [g.group, g.pages.map((p) => p.label)]),
+			[...container.querySelectorAll("nav section")].map((g) => [
+				g.querySelector("h2")?.textContent,
+				[...g.querySelectorAll("a")].map((a) => a.textContent),
+			]),
 		).toEqual([
 			[
 				"This app",
@@ -105,6 +112,8 @@ describe("the Settings page list", () => {
 			["Usage and about", ["Usage", "Usage data", "Previews", "About"]],
 		]);
 		expect(SETTINGS_NAV.flatMap((g) => g.pages)).toEqual(SETTINGS_SECTIONS);
+		await act(async () => root.unmount());
+		previews.data = [];
 	});
 
 	it.each([

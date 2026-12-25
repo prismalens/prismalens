@@ -3,6 +3,7 @@
 
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
+import { useEffect } from "react";
 import { BADGE_CLASS, BadgeFace } from "@/components/shell/NeedsBadge";
 import { useThreadListModel } from "@/components/shell/ThreadList";
 import { Button } from "@/components/ui/button";
@@ -58,9 +59,32 @@ export function PagesColumn() {
 
 /** The sidebar's count of threads that wait for you; pressing it opens the most urgent one. */
 function Waiting() {
-	const { model } = useThreadListModel();
-	const first = model.needs[0];
+	const { model, feed } = useThreadListModel();
+	const ask = model.needs.find((n) => isAskStatus(n.info.status));
+	const first = ask ?? model.needs[0];
+	// An answer someone waits for can be past the first page, below newer threads that only want a look.
+	const { fetchNextPage } = feed;
+	const unread = !ask && model.asksCount > 0;
+	const seek = unread && feed.hasNextPage && !feed.isError && !feed.isFetching;
+	useEffect(() => {
+		if (seek) void fetchNextPage();
+	}, [seek, fetchNextPage]);
 	if (!model.needsCount || !first) return null;
+	const face = (
+		<BadgeFace count={model.needsCount} asks={model.asksCount > 0} />
+	);
+	// Until that thread is read, a press could only open the wrong one.
+	if (unread)
+		return (
+			<span
+				role="img"
+				aria-label={needsWords(model)}
+				className={cn(BADGE_CLASS, "h-8 px-2 text-meta hover:bg-transparent")}
+				data-testid="pages-needs"
+			>
+				{face}
+			</span>
+		);
 	return (
 		<Link
 			{...threadLink(first.thread)}
@@ -68,10 +92,7 @@ function Waiting() {
 			className={cn(BADGE_CLASS, "h-8 px-2 text-meta")}
 			data-testid="pages-needs"
 		>
-			<BadgeFace
-				count={model.needsCount}
-				asks={model.needs.some((n) => isAskStatus(n.info.status))}
-			/>
+			{face}
 		</Link>
 	);
 }

@@ -185,7 +185,21 @@ describe("an opened finished turn", () => {
 });
 
 describe("an opened long run of work", () => {
-	it("still scrolls its rows in one box", async () => {
+	const size = (name: "scrollHeight" | "clientHeight", px: number) =>
+		vi.spyOn(HTMLElement.prototype, name, "get").mockReturnValue(px);
+	afterEach(() => vi.restoreAllMocks());
+
+	it.each([
+		[
+			"taller than half the view scrolls in one box of that height",
+			900,
+			"400px",
+			"true",
+		],
+		["that fits half the view has no box of its own", 300, "", undefined],
+	])("%s", async (_case, height, cap, capped) => {
+		size("clientHeight", 800);
+		size("scrollHeight", height);
 		const items: TranscriptItem[] = Array.from({ length: 12 }, (_, i) => [
 			{ kind: "prose" as const, key: `main-${i * 2 + 1}`, text: `Said ${i}` },
 			{
@@ -195,9 +209,15 @@ describe("an opened long run of work", () => {
 				text: "Hmm.",
 			},
 		]).flat();
-		await draw(<Transcript items={items} agent="Agent" runId="long-run" />);
+		await draw(
+			<Transcript items={items} agent="Agent" runId={`long-run-${height}`} />,
+		);
 		expect(all("fold-area")).toHaveLength(0);
 		await press("run-fold");
 		expect(all("fold-area")).toHaveLength(1);
+		const box = all("fold-area")[0]?.querySelector("section");
+		expect(box?.style.maxHeight).toBe(cap);
+		expect(box?.dataset.capped).toBe(capped);
+		expect(box?.classList.contains("overflow-y-auto")).toBe(capped === "true");
 	});
 });

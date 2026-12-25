@@ -594,7 +594,9 @@ const did = (
 ): Partial<RunStep> => {
 	const id = `c${n}`;
 	const call = callWork({ toolCallId: id, name, args });
-	return call ? { work: { call, end: { id, ok: true, category: null } } } : {};
+	return call
+		? { work: { call, end: { id, ok: true, category: null, seq: n } } }
+		: {};
 };
 
 /** A finished turn: your message, three steps, the answer and its end. */

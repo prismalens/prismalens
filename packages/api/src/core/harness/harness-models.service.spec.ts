@@ -93,6 +93,29 @@ describe("HarnessModelsService (#639)", () => {
 		expect(await service.configChanged("claude-code", [file])).toBe(false);
 	});
 
+	it("answers only the models read under the config in force, for a harness and for an instance", async () => {
+		const options = (effort: string) => ({
+			options: [
+				{
+					id: "effort",
+					category: "thought_level",
+					type: "select" as const,
+					value: effort,
+					choices: [{ id: effort, name: effort }],
+				},
+			],
+		});
+		const facts = (id: string) => ({ efforts: [{ id, name: id, default: true }], fast: null });
+		for (const id of ["claude-code", "work-login"]) {
+			service.rememberOptions(id, { a: options("low"), b: options("high") } as never, { config: "one" } as never);
+			expect(service.factsOf(id, "claude-code")).toEqual({ a: facts("low"), b: facts("high") });
+			service.rememberConfig(id, "two");
+			expect(service.factsOf(id, "claude-code")).toBeUndefined();
+			service.rememberOptions(id, { a: options("max") } as never, { config: "two" } as never);
+			expect(service.factsOf(id, "claude-code")).toEqual({ a: facts("max") });
+		}
+	});
+
 	it("saves no stale list, so a build that cannot read the mark never dispatches from it", async () => {
 		const file = join(dir, "settings.json");
 		writeFileSync(file, "{}");

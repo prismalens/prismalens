@@ -12,6 +12,7 @@ import { runActionKey, setPageSurface, shortcuts } from "./shortcuts";
 function ctx(is: ThreadCtx["facts"]["is"]): ThreadCtx {
 	const f = vi.fn;
 	return {
+		id: "t-1",
 		rename: f(),
 		nameAgain: f(),
 		togglePin: f(),

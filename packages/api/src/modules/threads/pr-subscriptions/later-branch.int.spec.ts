@@ -27,6 +27,7 @@ vi.setConfig({ testTimeout: 10_000 }); // real git and SQLite
 const pl = new ScenarioApp();
 const root = mkdtempSync(join(tmpdir(), "pl-later-branch-"));
 const URL_7 = "https://github.com/acme/subs/pull/7";
+const GITLAB_7 = "https://gitlab.com/acme/subs/-/merge_requests/7";
 const HOUR = 60 * 60_000;
 let folders = 0;
 let start = 0;
@@ -87,6 +88,8 @@ interface ThreadOpts {
 	/** The folder is removed, leaving this as the branch it was last on. */
 	goneFrom?: string;
 	source?: "agent" | "branch";
+	/** The linked PR, when it is not on the thread's own host. */
+	url?: string;
 }
 
 /** A completed thread stored on main, with one PR the agent wrote. */
@@ -126,10 +129,10 @@ async function follower(opts: ThreadOpts = {}) {
 	const pr = await prisma.pullRequest.create({
 		data: {
 			investigationId: thread.id,
-			host: "github",
+			host: opts.url ? "gitlab" : "github",
 			repo: "acme/subs",
 			number: 7,
-			url: URL_7,
+			url: opts.url ?? URL_7,
 			title: "Test PR",
 			state: "open",
 			source: opts.source ?? "agent",
@@ -150,7 +153,7 @@ const comment = (id: number, bot = false): SnapItem => ({
 	link: null,
 });
 
-/** What the host answers from now on; returns the spy on the shared read. */
+/** What the host answers from now on, checks only when they are asked for; returns the spy on the shared read. */
 async function host(
 	read: { headRef?: string; headRepo?: string | null; headSha?: string } = {},
 	snap: Partial<PollSnapshot> = {},
@@ -180,7 +183,7 @@ async function host(
 			viewer: "bot",
 			own: [],
 		} as never);
-	vi.mocked(readTick).mockImplementation(async () => ({
+	vi.mocked(readTick).mockImplementation(async ({ groups }) => ({
 		snap: {
 			prUrl: URL_7,
 			host: "github",
@@ -191,13 +194,13 @@ async function host(
 			baseRef: "main",
 			items: [],
 			issueEvents: [],
-			checks: null,
 			threads: null,
 			push: null,
 			reviewsFull: false,
 			lists: {},
 			floors: {},
 			...snap,
+			checks: groups.has("checks") ? (snap.checks ?? null) : null,
 		},
 		touched: new Set(),
 	}));
@@ -271,6 +274,7 @@ describe("following a PR on a branch made after the thread started (ScenarioApp 
 		["the head is a different branch", {}, { headRef: "feat/other" }],
 		["the head is the default branch", { live: "main" }, { headRef: "main" }],
 		["the head is the branch the copy was cut from", { live: "develop", recorded: "develop", from: "develop" }, { headRef: "develop" }],
+		["the PR is on another host with the same repository path", { url: GITLAB_7 }, {}],
 		["the thread is settled", { settled: true }, {}],
 		["an in_place thread's checkout moved to the PR's branch", { layout: "in_place", recorded: "feat/recorded" }, {}],
 	];
@@ -352,6 +356,110 @@ describe("following a PR on a branch made after the thread started (ScenarioApp 
 		await host({}, NEW);
 		await tick(2);
 		expect(await deliveries()).toEqual([{ kind: "check", check: "lint" }]);
+		expect((await wakes()).map((w) => w.investigationId)).toEqual([t.threadId]);
+	});
+
+	it("adds no automatic subscription when the person stops watching while the events are read", async () => {
+		const t = await follower();
+		await host();
+		const subs = await service(PrSubscriptionsService);
+		await subs.createFromUser(t.threadId, t.prId);
+		const answer = vi.mocked(readTick).getMockImplementation()!;
+		vi.mocked(readTick).mockImplementationOnce(async (input) => {
+			await subs.unwatchFromUser(t.threadId, t.prId);
+			return answer(input);
+		});
+		await tick(1);
+		await tick(2);
+		expect(await subscriptions()).toEqual([
+			followed(t, { createdBy: "user", state: "ended", endReason: "cancelled_by_user" }),
+		]);
+	});
+
+	it("starts no follow when the pass fails to store its cursor, then follows telling no old news", async () => {
+		const t = await follower();
+		await oldCursor();
+		await host({}, OLD);
+		const { prisma: raw } = await import("@prismalens/database");
+		await raw.$executeRawUnsafe(
+			"CREATE TRIGGER refuse_cursor BEFORE UPDATE ON pr_polls BEGIN SELECT RAISE(ABORT, 'refused'); END",
+		);
+		const warned = vi.spyOn((await service(PrSubscriptionsService))["logger"], "warn").mockImplementation(() => {});
+		try {
+			await tick(0);
+		} finally {
+			await raw.$executeRawUnsafe("DROP TRIGGER refuse_cursor");
+		}
+		expect(warned.mock.calls.map(([line]) => String(line))).toEqual([
+			expect.stringMatching(/^PR events for https:\/\/github\.com\/acme\/subs\/pull\/7 failed: [\s\S]*prPoll\.upsert/),
+		]);
+		expect(await subscriptions()).toEqual([]);
+		await tick(1);
+		expect(await subscriptions()).toEqual([followed(t)]);
+		expect(await deliveries()).toEqual([]);
+		expect(await wakes()).toEqual([]);
+	});
+
+	it("follows a PR with 1,100 unread comments only once all are read, telling none of them", async () => {
+		const t = await follower();
+		await (await pl.prisma()).prPoll.create({
+			data: {
+				url: URL_7,
+				headSha: "head-1",
+				cursor: JSON.stringify({
+					v: 1,
+					idFloor: { ic: 0 },
+					recent: {},
+					checks: {},
+					headSha: "head-1",
+					parts: ["checks"],
+					lists: { comments: { page: 1 } },
+				}),
+				nextPollAt: new Date(0),
+			},
+		});
+		// One comment a second, all from before the follow.
+		const updated = (id: number) => new Date(start - HOUR + id * 1_000).toISOString();
+		let count = 1_100;
+		const asked: number[] = [];
+		const shared = await host();
+		const answer = await shared.getMockImplementation()!("", {});
+		shared.mockResolvedValue({
+			...answer,
+			req: async (_method: string, path: string) => {
+				if (!path.includes("/issues/7/comments"))
+					return Response.json(/check-runs/.test(path) ? { check_runs: [] } : path.includes("graphql") ? { data: {} } : []);
+				const query = new URL(path, "https://api.github.com").searchParams;
+				const page = Number(query.get("page"));
+				asked.push(page);
+				const all = Array.from({ length: count }, (_, i) => i + 1).filter((id) => updated(id) >= (query.get("since") ?? ""));
+				const ids = all.slice((page - 1) * 100, page * 100);
+				return Response.json(
+					ids.map((id) => ({
+						id,
+						body: `comment ${id}`,
+						user: { login: "alice", type: "User" },
+						author_association: "COLLABORATOR",
+						created_at: updated(id),
+						updated_at: updated(id),
+						html_url: `${URL_7}#issuecomment-${id}`,
+					})),
+					{ headers: page * 100 < all.length ? { link: `<https://api.github.com/x?page=${page + 1}>; rel="next"` } : {} },
+				);
+			},
+		} as never);
+		const real = await vi.importActual<typeof import("./reads.js")>("./reads.js");
+		vi.mocked(readTick).mockImplementation(real.readTick);
+		await tick(0);
+		expect(Math.max(...asked)).toBe(10);
+		expect(await subscriptions()).toEqual([]);
+		await tick(1);
+		expect(Math.max(...asked)).toBe(11);
+		expect(await subscriptions()).toEqual([followed(t)]);
+		expect(await deliveries()).toEqual([]);
+		count = 1_101;
+		await tick(2);
+		expect(await deliveries()).toEqual([{ kind: "comment", check: null }]);
 		expect((await wakes()).map((w) => w.investigationId)).toEqual([t.threadId]);
 	});
 

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { describe, expect, it } from "vitest";
 import type { RunStep } from "@/components/run/run-steps";
 import type { ThreadWindow } from "@/lib/thread-window/use-thread-window";
 import { renderHookWithApp } from "@/test/render";
@@ -29,32 +30,31 @@ const win = {
 
 const steps = [{ n: 4, callId: "call-4" }] as unknown as RunStep[];
 
-type OpenUpdate = (o: ReadonlySet<number>) => ReadonlySet<number>;
-
 async function open(holdLanding: boolean) {
-	const setOpenSteps = vi.fn<(f: OpenUpdate) => void>();
-	const { result } = await renderHookWithApp(() =>
-		useTranscriptJumps(win, steps, KEY, setOpenSteps, holdLanding),
-	);
-	return { result, setOpenSteps };
+	const { result } = await renderHookWithApp(() => {
+		const [opened, setOpened] = useState<ReadonlySet<number>>(new Set([2]));
+		return {
+			...useTranscriptJumps(win, steps, KEY, setOpened, holdLanding),
+			opened,
+		};
+	});
+	return result;
 }
 
 describe("useTranscriptJumps on a tool result", () => {
 	it("opening at the first unseen event targets it without opening or highlighting its step", async () => {
-		const { result, setOpenSteps } = await open(false);
+		const result = await open(false);
 
 		expect(result.current.target?.key).toBe(KEY);
-		expect(setOpenSteps).not.toHaveBeenCalled();
+		expect([...result.current.opened]).toEqual([2]);
 		expect(result.current.highlight).toBeNull();
 	});
 
 	it("opening from a link targets it, opens its step and highlights it", async () => {
-		const { result, setOpenSteps } = await open(true);
+		const result = await open(true);
 
 		expect(result.current.target?.key).toBe(KEY);
-		expect(setOpenSteps).toHaveBeenCalledTimes(1);
-		const update = setOpenSteps.mock.calls[0]?.[0];
-		expect(update?.(new Set())).toEqual(new Set([4]));
+		expect([...result.current.opened]).toEqual([2, 4]);
 		expect(result.current.highlight).toBe(4);
 	});
 });

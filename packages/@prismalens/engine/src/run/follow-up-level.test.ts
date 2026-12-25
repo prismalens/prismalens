@@ -88,17 +88,30 @@ async function turn(
 		promptTimeoutMs: 10_000,
 	}))
 		kinds.push(event.kind);
-	const setModes = readFileSync(join(runDir, "transcript.jsonl"), "utf8")
-		.split("\n")
+	const wire = readFileSync(join(runDir, "transcript.jsonl"), "utf8").split("\n");
+	const opened = wire
+		.filter(Boolean)
+		.map((line) => JSON.parse(line) as { d: string; m: string })
+		.filter((line) => line.d === "out")
+		.map(
+			(line) =>
+				JSON.parse(line.m) as { method?: string; params?: { sessionId?: string } },
+		)
+		.filter((m) => /^session\/(new|load|resume)$/.test(m.method ?? ""))
+		.map((m) => m.params?.sessionId ?? "a new session");
+	const setModes = wire
 		.filter((line) => line.includes("session/set_mode"))
 		.map((line) => /modeId\\?":\\?"([\w-]+)/.exec(line)?.[1]);
-	return { person, setModes, last: kinds.at(-1) };
+	return { opened, person, setModes, last: kinds.at(-1) };
 }
 
 const CURL = "curl -s http://localhost:9090/api/v1/query?query=up";
 const EDIT = "Edit app.ts";
 
-describe.each(["start", "follow-up"] as const)("the level picked at a thread's %s", (at) => {
+describe.each([
+	["start", "a new session"],
+	["follow-up", "ses_old"],
+] as const)("the level picked at a thread's %s, on %s", (at, session) => {
 	// One run per case: each starts a fake agent.
 	it.each([
 		["opencode", "supervised", [EDIT, CURL], []],
@@ -112,6 +125,7 @@ describe.each(["start", "follow-up"] as const)("the level picked at a thread's %
 		["antigravity", "full-access", [], []],
 	] as const)("%s at %s leaves the person %j and switches the mode to %j", async (harness, level, person, setModes) => {
 		expect(await turn(at, harness, level)).toEqual({
+			opened: [session],
 			person,
 			setModes,
 			last: "branch_done",

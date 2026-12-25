@@ -83,7 +83,13 @@ async function run(
 	const configs = (option: string) =>
 		events.flatMap((e) =>
 			e.kind === "session_config" && String(e.option) === option
-				? [{ value: e.value, accepted: e.accepted }]
+				? [
+						{
+							value: e.value,
+							accepted: e.accepted,
+							...("offered" in e ? { offered: e.offered } : {}),
+						},
+					]
 				: [],
 		);
 	return {
@@ -127,6 +133,16 @@ describe("a run's Fast choice", () => {
 		const got = await run("claude-code", asked({ fast: true }), {});
 		expect(got).toMatchObject({ errors: [], last: "branch_done" });
 		expect(got.sent).toEqual(["prompt"]);
+		expect(got.speed).toEqual([{ value: "fast", accepted: false, offered: false }]);
+	});
+
+	it("records a Fast the model offers and the agent does not take as refused, not as missing", async () => {
+		const got = await run("codex", asked({ fast: true }), {
+			FAKE_SWITCH_OPTION: "fast-mode=off",
+			FAKE_REFUSE_SET: "1",
+		});
+		expect(got).toMatchObject({ errors: [], last: "branch_done" });
+		expect(got.sent).toEqual([pick("fast-mode", "on"), "prompt"]);
 		expect(got.speed).toEqual([{ value: "fast", accepted: false }]);
 	});
 
@@ -258,6 +274,15 @@ describe("modelFactsOf", () => {
 			efforts: [level("high", true), level("xhigh"), ULTRA],
 			fast: true,
 		});
+	});
+
+	it("names Ultra as the one in force while its switch is on", () => {
+		const options = [effortOption(["high", "xhigh"], "xhigh"), flag("ultracode", true)];
+		expect(modelFactsOf(options, CLAUDE_ROW).efforts).toEqual([
+			level("high"),
+			level("xhigh"),
+			{ ...ULTRA, default: true },
+		]);
 	});
 
 	it.each([

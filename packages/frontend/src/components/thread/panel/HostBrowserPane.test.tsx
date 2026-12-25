@@ -137,6 +137,9 @@ describe("HostBrowserPane (#1061)", () => {
 			root.render(<HostBrowserPane threadId="th-1" />);
 		});
 		expect(shown()).toEqual([false, "Loading the page"]);
+		expect(container.querySelector('[role="status"]')?.textContent).toBe(
+			"Loading the page",
+		);
 	});
 
 	it("Given engine is missing, When HostBrowserPane renders, Then it renders No browser engine found", async () => {

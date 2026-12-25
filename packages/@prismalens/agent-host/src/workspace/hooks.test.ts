@@ -37,7 +37,8 @@ vi.mock("node:timers/promises", async (importOriginal) => {
 	};
 });
 
-const isTaskkill = (command: string) => /taskkill(\.exe)?$/i.test(command);
+// The full path: a bare name could start a program from the workspace's own folder.
+const TASKKILL = `${process.env.SystemRoot}\\System32\\taskkill.exe`;
 const PID = 424_242;
 const TRIGGER_MS = 1_000;
 const NEVER_MS = 60_000;
@@ -84,7 +85,7 @@ describe("runHook on a process that survives the kill", () => {
 		async ({ cause, status, silenceMs, capMs, taskkillExits }) => {
 			const child = stuckChild();
 			spawnMock.mockImplementation((command: string) => {
-				if (!isTaskkill(command)) return child;
+				if (command !== TASKKILL) return child;
 				const killer = Object.assign(new EventEmitter(), {
 					unref: () => {},
 					kill: () => true,
@@ -99,12 +100,12 @@ describe("runHook on a process that survives the kill", () => {
 			});
 			const killAttempts = () =>
 				process.platform === "win32"
-					? spawnMock.mock.calls.filter(([command]) => isTaskkill(command))
+					? spawnMock.mock.calls.filter(([command]) => command === TASKKILL)
 					: vi.mocked(process.kill).mock.calls;
 			const expectedAttempt =
 				process.platform === "win32"
 					? [
-							expect.stringMatching(/taskkill(\.exe)?$/i),
+							TASKKILL,
 							expect.arrayContaining([String(PID)]),
 							expect.anything(),
 						]

@@ -199,6 +199,7 @@ model Investigation {
   // The thread list (#1020): when the operator last opened it, and when they settled it
   lastVisitedAt DateTime?
   settledAt     DateTime?
+  reopenedAt    DateTime? // a person reopened it: its quiet days count from here when later than its activity
   teardownAt    DateTime? // when a settle's Undo window closes and its jobs end (#1024 surface F)
   deleteAt      DateTime? // deleted by a person or agent: hidden now, removed once this Undo deadline passes (#1334 L16)
   autoPause     String? // JSON {reason: ceiling | loop_guard, prId?, since}: automatic updates held until a person acts

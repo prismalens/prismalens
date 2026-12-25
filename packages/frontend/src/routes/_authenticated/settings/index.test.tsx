@@ -149,6 +149,16 @@ describe("Settings › Projects and the add search", () => {
 	});
 });
 
+it("opens each page in a scroller of its own, so none starts where the last one was scrolled to", async () => {
+	const scroller = () => host.querySelector("[data-page]");
+	await page({ tab: "projects" });
+	const first = scroller();
+	expect(first?.getAttribute("data-page")).toBe("Projects");
+	await page({ tab: "general" });
+	expect(scroller()?.getAttribute("data-page")).toBe("General");
+	expect(scroller()).not.toBe(first);
+});
+
 describe("the address of Settings, Previews", () => {
 	const shown = () => [
 		host.querySelector("[data-page]")?.getAttribute("data-page"),

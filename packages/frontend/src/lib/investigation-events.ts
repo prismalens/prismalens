@@ -444,13 +444,15 @@ export function sessionConfigLine(e: {
 	option: "model" | "effort" | "speed";
 	value: string;
 	accepted: boolean;
+	offered?: false;
 }): string {
 	if (e.option === "speed") {
 		if (e.value !== "fast")
 			return e.accepted ? "Standard speed" : "The agent kept its own speed";
-		return e.accepted
-			? "Fast is on"
-			: "This model has no Fast, so it runs at standard speed";
+		if (e.accepted) return "Fast is on";
+		return e.offered === false
+			? "This model has no Fast, so it runs at standard speed"
+			: "The agent did not confirm Fast";
 	}
 	const what = e.option === "model" ? `model ${e.value}` : `${e.value} effort`;
 	return e.accepted
@@ -621,7 +623,7 @@ export type TranscriptItem =
 			senders?: MessageSender[];
 			/** Its event's seq: where its turn starts, for the turn's snapshot (#1110). */
 			seq?: number;
-			/** When its turn's last event came, once the turn is over: the server times a folded turn so too. */
+			/** When its turn's last work came, once the turn is over: the server times a folded turn so too. */
 			ended?: string;
 	  }
 	| {
@@ -1759,11 +1761,10 @@ export function deriveTranscript(
 						key,
 						tone: "stale",
 						text: messageEndLine(event.message, event.ts, event.failure),
-						// The dock says why a run was not resumed; its line keeps no second copy.
-						...(isStopMessage(event.message) ||
-						event.message.includes(NOT_RESUMED)
+						// Without PrismaLens's own notice, which the bar above the box says.
+						...(isStopMessage(event.message)
 							? {}
-							: { error: event.message }),
+							: { error: event.message.split(` ${NOT_RESUMED}`)[0] }),
 					});
 					break;
 				}

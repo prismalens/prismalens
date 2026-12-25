@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** Unit tests for retryableFetchError predicate (#902). */
+import "./test-temp.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { retryableFetchError } from "./app-boot-retry.mjs";

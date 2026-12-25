@@ -10,6 +10,7 @@ import {
 	useContext,
 } from "react";
 import { createPortal } from "react-dom";
+import { Text } from "@/components/kit/Text";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +40,7 @@ export function PageTop({
 			data-testid="page-header"
 			{...rest}
 			data-title-row
+			data-managing-top
 			className={cn(
 				"flex min-w-0 items-center gap-2 max-md:sticky max-md:top-0 max-md:z-10 max-md:-mx-4 max-md:mb-3 max-md:min-h-12 max-md:bg-surface-1 max-md:py-1.5 max-md:pr-3 max-md:pl-1 md:mb-6 md:pt-6",
 				className,
@@ -59,10 +61,14 @@ export function PageTop({
 			<h1
 				// The terminal hands focus here when the button that opened it is gone.
 				tabIndex={-1}
-				className="min-w-0 truncate text-title outline-none md:text-display"
+				className="flex min-w-0 text-title outline-none md:text-display"
 				data-testid={titleTestId}
 			>
-				{title}
+				{typeof title === "string" ? (
+					<Text overflow="truncate">{title}</Text>
+				) : (
+					title
+				)}
 			</h1>
 			{help}
 			<span className="ml-auto flex shrink-0 items-center gap-2">

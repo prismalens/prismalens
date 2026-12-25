@@ -17,6 +17,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { Surface } from "@/components/kit/Surface";
+import { Text } from "@/components/kit/Text";
 import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { PlMark } from "@/components/run/PlMark";
 import type { RunStep } from "@/components/run/run-steps";
@@ -371,6 +372,11 @@ export const WorkRow = memo(function WorkRow({
 	const own = steps.group?.own ?? [];
 	const asks = steps.group?.asks ?? [];
 	const askOf = (s: RunStep) => asks[own.indexOf(s)];
+	/** Its answer kept it from running: it did nothing and never failed. */
+	const refused = (s: RunStep) => {
+		const ask = askOf(s);
+		return !!ask && refusedVerb(ask.state) !== null;
+	};
 	const needs = own.some((s) => steps.open.has(s.n) || steps.highlight === s.n);
 	// Once a link or a click on a step opened it, it stays open: the next step must not fold it away.
 	const held = useRef(false);
@@ -384,18 +390,11 @@ export const WorkRow = memo(function WorkRow({
 		working && thinking?.kind === "thinking" ? thinking.question : undefined;
 	const live = working && !waiting && !question;
 	const running = working
-		? own.filter((s) => {
-				const ask = askOf(s);
-				return (
-					s.ok === null &&
-					!s.unfinished &&
-					!(ask && refusedVerb(ask.state) !== null)
-				);
-			})
+		? own.filter((s) => s.ok === null && !s.unfinished && !refused(s))
 		: [];
 	const finished = own.filter((s) => !running.includes(s));
 	const denied = asks.filter((a) => a?.state === "denied").length;
-	const broken = own.filter((s) => s.ok === false && !askOf(s));
+	const broken = own.filter((s) => s.ok === false && !refused(s));
 	const calls = items.filter((i) => i.kind === "gateway");
 	const failedCalls = calls.filter((c) => c.failed);
 	const failed = broken.length + failedCalls.length;
@@ -428,9 +427,13 @@ export const WorkRow = memo(function WorkRow({
 				? []
 				: middle.filter((s) => !steps.flagged.has(s.n) && !askOf(s)),
 		);
+		const holds = (i: TranscriptItem) =>
+			i.kind === "tools" &&
+			own.some((s) => hidden.has(s) && i.callIds.includes(s.callId));
+		const lastHidden = items.findLastIndex(holds);
 		let more = false;
 		const rows: ReactNode[] = [];
-		for (const item of items) {
+		for (const [at, item] of items.entries()) {
 			if (item.kind === "tools") {
 				const mine = own.filter((s) => item.callIds.includes(s.callId));
 				for (const s of mine) {
@@ -451,13 +454,7 @@ export const WorkRow = memo(function WorkRow({
 						);
 					}
 				}
-			} else if (
-				more &&
-				!unfolded &&
-				hidden.size > 0 &&
-				item.kind === "thought"
-			)
-				continue;
+			} else if (more && at < lastHidden && item.kind === "thought") continue;
 			else if (item.kind === "thought")
 				rows.push(<ThoughtRow key={item.key} item={item} nested={nested} />);
 			else if (item.kind === "gateway")
@@ -476,10 +473,7 @@ export const WorkRow = memo(function WorkRow({
 		return rows;
 	};
 
-	const done = finished.filter((s) => {
-		const ask = askOf(s);
-		return !ask || (s.ok !== false && refusedVerb(ask.state) === null);
-	});
+	const done = finished.filter((s) => !refused(s));
 	const only = done.length === 1 && own.length === 1 ? done[0] : undefined;
 	const onlyWords = only && stepWords(only, cwd);
 	const words = only ? "" : workWords(done, cwd);
@@ -607,12 +601,12 @@ export const WorkRow = memo(function WorkRow({
 							cwd={cwd}
 						/>
 					) : (
-						<span className="min-w-0 truncate">
+						<Text overflow="truncate">
 							{summary ||
 								(thoughtFor > 0
 									? `Thought for ${formatElapsed(thoughtFor)}`
 									: "Thought")}
-						</span>
+						</Text>
 					)}
 					{live && !open && before && (
 						<span

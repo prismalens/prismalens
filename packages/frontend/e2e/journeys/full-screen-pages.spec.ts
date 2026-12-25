@@ -10,8 +10,6 @@ const threadRow = (i: number, section: "active" | "settled") => {
 	const at = new Date(Date.now() - i * 60_000).toISOString();
 	return {
 		id: `f8888888-8888-4888-8888-${String(i).padStart(12, "0")}`,
-		incidentId: null,
-		serviceId: null,
 		scheduleId: null,
 		repositoryId: null,
 		subject: "none",
@@ -226,6 +224,109 @@ test.describe("full-screen managing pages", () => {
 		await expect(page.getByTestId("settings-results")).toHaveCount(0);
 		await expect(search).toBeFocused();
 	});
+});
+
+const PROJECT = "f7777777-7777-4777-8777-777777777777";
+
+/** One project, `workbench`, with one of the three threads on it. */
+async function serveProject(page: Page) {
+	await page.route(
+		(url) => url.pathname === "/api/threads/feed",
+		(route) =>
+			route.fulfill({
+				status: 200,
+				contentType: "application/json",
+				body: JSON.stringify({
+					units: Array.from({ length: 3 }, (_, i) => ({
+						section: "active",
+						threads: [
+							{
+								...threadRow(i, "active"),
+								...(i === 1 ? { repositoryId: PROJECT } : {}),
+							},
+						],
+					})),
+					nextCursor: null,
+					counts: { needs: 0, active: 3, settled: 0 },
+				}),
+			}),
+	);
+	await page.route(
+		(url) => url.pathname === `/api/repositories/${PROJECT}`,
+		(route) =>
+			route.fulfill({
+				status: 200,
+				contentType: "application/json",
+				body: JSON.stringify({
+					id: PROJECT,
+					fullName: "workbench",
+					url: "C:/work/workbench",
+					subPath: null,
+					iconUrl: null,
+					sourceKind: "folder",
+					plain: false,
+					missing: false,
+					services: [],
+					syncError: null,
+					syncBranch: "main",
+					syncHead: null,
+				}),
+			}),
+	);
+}
+
+for (const [screen, width, holds, hide] of [
+	["a wide window", 1440, "sidebar", false],
+	["a wide window whose sidebar was hidden", 1440, "sidebar", true],
+	["a narrow window", 1024, "threads-sheet", false],
+	["a phone", 390, "phone-menu", false],
+] as const)
+	test(`Threads on a project's page shows that project's threads on ${screen}`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width, height: 844 });
+		await serveProject(page);
+		if (hide) {
+			await page.goto("/new");
+			// The list draws once the app is live, so the button works by then.
+			await expect(page.getByTestId("thread-row")).toHaveCount(3);
+			await page.getByTestId("sidebar-hide").click();
+			await expect(page.getByTestId("sidebar")).toHaveCount(0);
+		}
+		await page.goto(`/projects/${PROJECT}`);
+		await expect(page.getByTestId("project-name")).toHaveText("workbench");
+		await expect(page.getByTestId("composer-input")).toHaveCount(0);
+		await page.getByTestId("project-go-threads").click();
+
+		await expect(page).toHaveURL(new RegExp(`/new\\?project=${PROJECT}$`));
+		const list = page.getByTestId(holds);
+		await expect(list.getByTestId("project-filter-name")).toHaveText(
+			"workbench",
+		);
+		await expect(list.getByTestId("thread-row")).toHaveCount(1);
+		await expect(list.getByTestId("thread-row")).toHaveAttribute(
+			"data-id",
+			threadRow(1, "active").id,
+		);
+		await list.getByTestId("project-filter-clear").click();
+		await expect(list.getByTestId("thread-row")).toHaveCount(3);
+	});
+
+test("a page's title stays in line with its rows when the sidebar was hidden", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1440, height: 844 });
+	await serveFeed(page);
+	await page.goto("/new");
+	await expect(page.getByTestId("thread-row").first()).toBeVisible();
+	await page.getByTestId("sidebar-hide").click();
+	await expect(page.getByTestId("sidebar")).toHaveCount(0);
+	await page.goto("/settings");
+	await expect(page.getByTestId("settings-title")).toHaveText("General");
+	await expect(page.getByTestId("page-header")).toHaveCSS(
+		"padding-left",
+		"0px",
+	);
 });
 
 test.describe("Settings on a phone", () => {

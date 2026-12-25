@@ -3,6 +3,7 @@
 
 // A test that names a live pin's version breaks on the next bump (#966, #1071, #1204), so no
 // test on an agent path may: read the pin from its pin.json, or use a fixture version.
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";

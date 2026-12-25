@@ -181,6 +181,26 @@ describe("opening a project's terminal", () => {
 		expect(store.get().active).toBe(store.get().tabs[1].id);
 	});
 
+	it("keeps the shell it opened when another page's folder is brought up", () => {
+		store.openProject("proj-1");
+		store.setPlace({ thread: "th-1" });
+		store.follow();
+		expect(places()).toEqual([{ project: "proj-1" }, { thread: "th-1" }]);
+	});
+
+	it("opens a new shell once the project's folder has moved, and keeps the old one running", () => {
+		store.openProject("proj-1");
+		const old = store.get().active;
+		store.projectMoved("proj-1");
+		store.openProject("proj-1");
+		expect(places()).toEqual([
+			{ project: "proj-1", moved: true },
+			{ project: "proj-1" },
+		]);
+		expect(store.get().active).not.toBe(old);
+		expect(store.get().tabs[0].exitCode).toBeUndefined();
+	});
+
 	it("opens its own tab beside another project's", () => {
 		store.openProject("proj-1");
 		store.openProject("proj-2");

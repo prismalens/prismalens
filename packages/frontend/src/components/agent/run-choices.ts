@@ -62,27 +62,45 @@ const slotOf = (l: { id: string; name: string }) =>
 		[plain(l.id), plain(l.name)].some((w) => w === s.id || w === plain(s.name)),
 	);
 
-/**
- * Each place with the agent's own level for it; one the model lacks has none. An agent whose levels
- * fit no place shows its first six by its own names.
- */
-export function effortSlots(levels: readonly EffortLevel[]) {
-	if (levels.length && levels.every((l) => slotOf(l) < 0))
-		return levels.slice(0, EFFORT_SLOTS.length).map((level) => ({
-			id: level.id,
-			short: level.name,
-			name: level.name,
-			level,
-		}));
-	return EFFORT_SLOTS.map((slot, at) => ({
+const placesOf = (levels: readonly EffortLevel[]) =>
+	EFFORT_SLOTS.map((slot, at) => ({
 		...slot,
 		level: levels.find((l) => slotOf(l) === at),
 	}));
+
+/**
+ * Each place with the agent's own level for it; one the model lacks has none. A level with no place,
+ * such as "minimal", takes a missing one's room, on the side it was listed. An agent whose levels fit
+ * no place shows its first six by its own names.
+ */
+export function effortSlots(levels: readonly EffortLevel[]) {
+	const ownPlace = (level: EffortLevel) => ({
+		id: level.id,
+		short: level.name,
+		name: level.name,
+		level,
+	});
+	const first = levels.findIndex((l) => slotOf(l) >= 0);
+	if (levels.length && first < 0)
+		return levels.slice(0, EFFORT_SLOTS.length).map(ownPlace);
+	const extra = (l: EffortLevel) => slotOf(l) < 0 && !isAgentDefault(l);
+	const slots = [
+		...levels.slice(0, Math.max(first, 0)).filter(extra).map(ownPlace),
+		...placesOf(levels),
+		...levels.slice(Math.max(first, 0)).filter(extra).map(ownPlace),
+	];
+	while (slots.length > EFFORT_SLOTS.length) {
+		const empty = slots.findLastIndex((s) => !s.level);
+		if (empty < 0) break;
+		slots.splice(empty, 1);
+	}
+	return slots;
 }
 
 /**
  * The level in force: the picked one; on a model without it, the nearest below, else the nearest
- * above; with none picked the agent's own, else its first.
+ * above; with none picked the agent's own, else its first. A model no check has read keeps the one
+ * asked for: the agent's own levels are another model's.
  */
 export function effortNow(
 	h: HarnessStatus | undefined,
@@ -95,8 +113,14 @@ export function effortNow(
 	const exact = levels.find((l) => l.id === effort || l.name === effort);
 	if (exact) return exact;
 	const at = slotOf({ id: effort, name: effort });
+	if (model && model !== h?.checked?.servedModel && !factsOfModel(h, model))
+		return {
+			id: effort,
+			name: EFFORT_SLOTS[at]?.name ?? effort,
+			default: false,
+		};
 	if (at < 0) return own;
-	const placed = effortSlots(levels);
+	const placed = placesOf(levels);
 	return (
 		placed.slice(0, at).findLast((s) => s.level)?.level ??
 		placed.slice(at).find((s) => s.level)?.level ??
@@ -104,12 +128,13 @@ export function effortNow(
 	);
 }
 
-/** Whether `model` has a Fast mode: null while no check has read it. */
+/** Whether `model` has a Fast mode: null while no check has read it, or the agent. */
 export function offersFast(
 	h: HarnessStatus | undefined,
 	model: string | null | undefined,
 ): boolean | null {
-	if (!h || !HARNESS_REGISTRY[h.id as HarnessId]?.fastModeOption) return false;
+	if (!h) return null;
+	if (!HARNESS_REGISTRY[h.id as HarnessId]?.fastModeOption) return false;
 	const facts = factsOfModel(h, model);
 	return facts ? facts.fast !== null : null;
 }

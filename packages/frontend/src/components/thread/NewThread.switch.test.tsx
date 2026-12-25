@@ -17,6 +17,9 @@ let box: Pick<
 	ComposerProps,
 	"top" | "onSend" | "onChoice" | "choice" | "slash"
 > | null = null;
+const forkThread = vi.fn(async (_: Record<string, unknown>) => ({
+	investigationId: "t2",
+}));
 const startThread = vi.fn(async (_: Record<string, unknown>) => ({
 	investigationId: "t1",
 }));
@@ -43,7 +46,7 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 vi.mock("@/lib/api/hooks", () => ({}));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useStartThread: () => ({ mutateAsync: startThread }),
-	useForkThread: () => ({ mutateAsync: vi.fn() }),
+	useForkThread: () => ({ mutateAsync: forkThread }),
 	useThreadSettings: () => ({ data: undefined }),
 }));
 vi.mock("./CarryLine", () => ({
@@ -64,6 +67,7 @@ beforeEach(() => {
 	instances = [];
 	harnesses = [];
 	startThread.mockClear();
+	forkThread.mockClear();
 	localStorage.clear();
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -132,6 +136,9 @@ describe("NewThread switched to another agent in place (#1239)", () => {
 		),
 	)("starts a thread on %s at the picked level %s", async (agent, level) => {
 		await draw(agent);
+		const other = level === "auto" ? "supervised" : "auto";
+		await act(async () => box?.onChoice({ accessLevel: other }));
+		expect(box?.choice.accessLevel).toBe(other);
 		await act(async () => box?.onChoice({ accessLevel: level }));
 		expect(box?.choice.accessLevel).toBe(level);
 		await send();
@@ -303,6 +310,37 @@ describe("NewThread instance choice (#1398)", () => {
 			],
 		]);
 	});
+
+	it.each([true, false])(
+		"sends a fork's picks, Fast %s among them, and nothing it did not pick",
+		async (fast) => {
+			seedNewThread("fork-draft", {
+				quotes: [],
+				references: [],
+				forkOf: { id: "t0" },
+			});
+			await draw("claude-code", { draft: "fork-draft" });
+			await send();
+			await act(async () =>
+				box?.onChoice({ model: "nova", effort: "high", accessLevel: "auto" }),
+			);
+			await act(async () => box?.onChoice({ fast }));
+			await send();
+			expect(forkThread.mock.calls.map(([a]) => a)).toStrictEqual([
+				{ id: "t0", mode: "fork", harness: "claude-code", text: "hello" },
+				{
+					id: "t0",
+					mode: "fork",
+					harness: "claude-code",
+					model: "nova",
+					effort: "high",
+					fast,
+					accessLevel: "auto",
+					text: "hello",
+				},
+			]);
+		},
+	);
 
 	it("hides the instance picker for a fork even when Claude has an instance", async () => {
 		seedNewThread("fork-draft", {

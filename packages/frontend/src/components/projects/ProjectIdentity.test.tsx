@@ -41,7 +41,7 @@ async function identity({
 	gone = false,
 	refusal = null as string | null,
 	hold = null as Promise<void> | null,
-	available = true,
+	available = true as boolean | (() => unknown),
 } = {}) {
 	const renamed: unknown[] = [];
 	const opened: string[] = [];
@@ -63,9 +63,12 @@ async function identity({
 					if (refusal) throw new Error(refusal);
 					return { name: (body as { name: string }).name };
 				},
-				"terminal.availability": available
-					? { available: true }
-					: { available: false, reason: "not-host" },
+				"terminal.availability":
+					typeof available === "function"
+						? available
+						: available
+							? { available: true }
+							: { available: false, reason: "not-host" },
 				"projectSettings.openFolder": ({ params }: ApiRequest) => {
 					opened.push(params.id);
 					return { opened: true };
@@ -195,6 +198,26 @@ describe("Open terminal", () => {
 		const p = await identity();
 		expect(p.input.value).toBe("shop");
 		expect(p.byId("project-open-terminal")).toBeNull();
+	});
+
+	it("says when it couldn't check for a terminal, and Retry brings Open terminal", async () => {
+		let down = true;
+		const p = await identity({
+			available: () => {
+				if (down) throw new Error("dropped");
+				return { available: true };
+			},
+		});
+		const problem = p.container.querySelector('[data-testid="state-problem"]');
+		expect(problem?.textContent).toBe("Couldn't check for a terminal.Retry");
+		expect(p.byId("project-open-terminal")).toBeNull();
+		down = false;
+		await act(async () => problem?.querySelector("button")?.click());
+		await until(() =>
+			expect(p.byId("project-open-terminal")?.textContent).toBe(
+				"Open terminal",
+			),
+		);
 	});
 
 	it.each([

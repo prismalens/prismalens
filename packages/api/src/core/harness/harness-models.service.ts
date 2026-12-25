@@ -255,12 +255,14 @@ export class HarnessModelsService {
 		return this.options.get(id)?.get(model) ?? null;
 	}
 
-	/** What each checked model offers on this login; absent before any check. */
+	/** What each checked model offers on this login, under the version and config in force. */
 	factsOf(id: string, harness: HarnessId): HarnessStatus["modelFacts"] {
-		const kept = this.options.get(id);
-		if (!kept?.size) return undefined;
+		const kept = [...(this.options.get(id) ?? [])].filter(
+			([, entry]) => entry.confirmed,
+		);
+		if (!kept.length) return undefined;
 		return Object.fromEntries(
-			[...kept].map(([model, { options }]) => [
+			kept.map(([model, { options }]) => [
 				model,
 				modelFactsOf(options, HARNESS_REGISTRY[harness]),
 			]),

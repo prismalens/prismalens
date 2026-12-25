@@ -395,6 +395,10 @@ export function NewThread({
 				id: seed.forkOf.id,
 				mode: "fork",
 				...(hid ? { harness: hid } : {}),
+				// Unpicked, a fork keeps what its source thread ran at.
+				...(picked.model ? { model: picked.model } : {}),
+				...sentChoices(harness, model, picked),
+				...(picked.accessLevel ? { accessLevel: picked.accessLevel } : {}),
 				...(env.acceptRating ? { acceptRating: true } : {}),
 				text,
 				...(quotes ? { quotes } : {}),

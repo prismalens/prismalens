@@ -53,10 +53,11 @@ import { useBreathePhase } from "@/hooks/use-breathe-phase";
 import { useFocusKeeper } from "@/hooks/use-focus-keeper";
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
-import { SIDEBAR_FULL } from "@/hooks/use-media-query";
+import { PHONE, SIDEBAR_FULL } from "@/hooks/use-media-query";
 import { useOperator } from "@/hooks/use-operator";
 import { useAppCommand } from "@/lib/app-commands";
 import { Yielding } from "@/lib/lazy";
+import { useListAsked } from "@/lib/list-project";
 import { managing } from "@/lib/managing";
 import { GO_SHORTCUTS, goCaps } from "@/lib/places";
 import { SIDEBAR_NOTICES_ID } from "@/lib/restart-notice";
@@ -127,6 +128,14 @@ function Shell({ pathname }: { pathname: string }) {
 	const away = managing(pathname);
 	useFocusKeeper();
 	useFoldKey(toggleSidebar, !away);
+	// At full width the list is in sight; a hidden bar comes back first, and a rail then opens its sheet.
+	useListAsked(
+		() => {
+			if (hidden) toggle();
+			return hidden;
+		},
+		() => !away && !onPhone() && (hidden || sidebarFull()),
+	);
 	return (
 		<SearchHost enabled={signedIn}>
 			{hidden && !away && (
@@ -395,6 +404,8 @@ const sidebarFull = () =>
 	window.matchMedia(SIDEBAR_FULL).matches &&
 	!document.documentElement.hasAttribute("data-sidebar-folded");
 
+const onPhone = () => window.matchMedia(PHONE).matches;
+
 /** The rail's label under each icon; at full width the inline label shows instead. */
 const RAIL_LABEL =
 	"hidden max-w-full truncate text-[10px] leading-none max-xl:block [[data-sidebar-folded]_&]:block";
@@ -403,6 +414,10 @@ const RAIL_LABEL =
 function ThreadsSheet({ signedIn }: { signedIn: boolean }) {
 	const [open, setOpen] = useState(false);
 	const openSearch = useOpenSearch();
+	useListAsked(
+		() => setOpen(true),
+		() => !onPhone() && !sidebarFull(),
+	);
 	const { model } = useThreadListModel({}, signedIn);
 	const count = model.needsCount;
 	const says = count ? `Threads: ${needsWords(model)}` : "Threads";
@@ -530,6 +545,10 @@ function PhoneStrip({
 	const [open, setOpen] = useState(false);
 	const openSearch = useOpenSearch();
 	useKeyboardInset();
+	useListAsked(
+		() => setOpen(true),
+		() => onPhone() && !managing(pathname),
+	);
 	return (
 		<nav
 			className="sticky top-0 z-40 flex h-(--header-h) items-center gap-1 bg-canvas px-2 md:hidden"

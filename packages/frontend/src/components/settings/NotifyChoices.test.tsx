@@ -310,6 +310,27 @@ describe("NotifyChoicesView", () => {
 		expect(document.activeElement).toBe(soundSwitch);
 	});
 
+	it.each(["default", "denied", "insecure", "unsupported"] as const)(
+		"with notifications %s, the row's reason shows every line",
+		async (permission) => {
+			await act(async () =>
+				root.render(
+					createElement(NotifyChoicesView, {
+						prefs: basePrefs(),
+						onChange: vi.fn(),
+						permission,
+						onAllow: vi.fn(),
+					}),
+				),
+			);
+			const why = container.querySelector(
+				'[data-testid="notify-permission-why"]',
+			) as HTMLElement;
+			expect(why.textContent).not.toBe("");
+			expect(why.closest(".line-clamp-2")).toBeNull();
+		},
+	);
+
 	it("keeps event switches, test button, and permission row with Allow action", async () => {
 		const onChange = vi.fn();
 		const onAllow = vi.fn();

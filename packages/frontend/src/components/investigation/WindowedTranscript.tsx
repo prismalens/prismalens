@@ -164,6 +164,8 @@ export function headMoved(
 	return false;
 }
 
+/** An opened fold tall enough to scroll in its own box (`FoldArea`). */
+const BOX = "[data-capped]";
 const TAIL_FOLLOW_RATIO = 0.25;
 const EDGE_PX = 600;
 
@@ -328,13 +330,22 @@ export function WindowedTranscript({
 	onRangeRef.current = win.onRange;
 	const onPlaceRef = useRef(win.onPlace);
 	onPlaceRef.current = win.onPlace;
-	const keepPlace = useCallback(() => {
+	/** Boxes to scroll back to where the reader left them, once each is drawn. */
+	const boxes = useRef(new Map(Object.entries(win.left?.inside ?? {})));
+	const keepPlace = useCallback((inBox = false) => {
 		const h = v.current;
 		const onPlace = onPlaceRef.current;
 		// Not while it is still opening at the last one.
 		if (!h || !onPlace || returning.current) return;
-		if (atBottom.current) return onPlace(null);
+		// Reading inside a box is a place of its own, also with the thread at its end.
+		if (atBottom.current && !inBox) return onPlace(null);
 		const all = allRef.current;
+		const inside = Object.fromEntries(boxes.current);
+		for (const box of scroller.current?.querySelectorAll(BOX) ?? []) {
+			const row = box.closest<HTMLElement>("[data-row]")?.dataset.row;
+			if (row && box.scrollTop > 0 && !(row in inside))
+				inside[row] = box.scrollTop;
+		}
 		for (let i = h.findItemIndex(h.scrollOffset); i < all.length; i++) {
 			const key = all[i]?.at;
 			if (!key) continue;
@@ -342,6 +353,7 @@ export function WindowedTranscript({
 				key,
 				row: all[i]?.key ?? "",
 				top: h.getItemOffset(i) - h.scrollOffset,
+				...(Object.keys(inside).length ? { inside } : {}),
 			});
 			return;
 		}
@@ -438,6 +450,12 @@ export function WindowedTranscript({
 	}, []);
 	const pin = useCallback(() => {
 		const el = scroller.current;
+		for (const [row, top] of boxes.current) {
+			const box = el?.querySelector(`[data-row="${CSS.escape(row)}"] ${BOX}`);
+			if (!box) continue;
+			box.scrollTop = top;
+			boxes.current.delete(row);
+		}
 		const to = landing.current;
 		if (to) {
 			// Rows measured after a jump push its row away; it lands again until the reader moves.
@@ -472,6 +490,7 @@ export function WindowedTranscript({
 			returning.current = false;
 			pressed.current = null;
 			landing.current = null;
+			boxes.current.clear();
 			readerAt.current = Date.now();
 		};
 		const kinds = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
@@ -519,15 +538,31 @@ export function WindowedTranscript({
 	useEffect(() => {
 		// Rows measured taller than their estimate, and a view the composer shrinks, both
 		// move the tail after the first pin; each re-pins while the reader is at it (#1101 bar 5.3).
-		const ro = new ResizeObserver(pin);
+		// The range follows a frame later, once the list has its sizes: a thread short enough
+		// not to scroll reports it nowhere else, and would never count as read.
+		let frame = 0;
+		const ro = new ResizeObserver(() => {
+			pin();
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(reportRange);
+		});
 		if (content.current) ro.observe(content.current);
 		if (scroller.current) ro.observe(scroller.current);
-		return () => ro.disconnect();
-	}, [pin]);
+		return () => {
+			cancelAnimationFrame(frame);
+			ro.disconnect();
+		};
+	}, [pin, reportRange]);
 
 	// A thread left mid-way opens where the reader was, once its row is in the window.
 	const { left } = win;
 	useLayoutEffect(() => {
+		if (!left && landing.current?.until === Number.POSITIVE_INFINITY) {
+			// The place is gone from the record: the thread opens as if it was never left.
+			landing.current = null;
+			setFollowing(true);
+		}
+		if (!left) returning.current = false;
 		if (!left || !returning.current || rowCount === 0) return;
 		const reached = (r: TranscriptRowNode) =>
 			!!r.at && compareKeys(r.at, left.key) >= 0;
@@ -605,6 +640,17 @@ export function WindowedTranscript({
 		el.addEventListener("scroll", onNative, { passive: true });
 		return () => el.removeEventListener("scroll", onNative);
 	}, [hasAfter, leftTail, pinSoon, setFollowing]);
+	// A box's own scroll moves no row, and does not bubble.
+	useEffect(() => {
+		const el = scroller.current;
+		if (!el) return;
+		const onInner = (e: Event) => {
+			if (e.target instanceof Element && e.target.matches(BOX)) keepPlace(true);
+		};
+		const how = { capture: true, passive: true };
+		el.addEventListener("scroll", onInner, how);
+		return () => el.removeEventListener("scroll", onInner, how);
+	}, [keepPlace]);
 
 	const fresh = Math.max(0, win.messages - seenMessages);
 	const dividerKey = win.divider?.key;

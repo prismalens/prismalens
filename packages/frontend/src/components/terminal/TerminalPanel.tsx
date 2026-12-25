@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { Ring } from "@/components/shared/Ring";
 import { Button } from "@/components/ui/button";
 import { CommandChip } from "@/components/ui/command-chip";
-import { terminalStore, useTerminalState } from "@/lib/terminal/store";
+import { isSoon, terminalStore, useTerminalState } from "@/lib/terminal/store";
 import { useTerminalCheck } from "@/lib/terminal/use-terminal-availability";
 import { cn } from "@/lib/utils";
 import { TerminalView } from "./TerminalView";
@@ -221,29 +221,38 @@ function TerminalNote({
 	);
 }
 
+function FolderSoon() {
+	return (
+		<TerminalNote
+			title={
+				<span className="inline-flex items-center gap-2">
+					<Ring className="size-3.5" />
+					Waiting for this thread's folder
+				</span>
+			}
+			testId="terminal-folder-soon"
+		/>
+	);
+}
+
 function Shells() {
 	const tabs = useTerminalState((s) => s.tabs);
 	const active = useTerminalState((s) => s.active);
-	const soon = useTerminalState(
-		(s) => !!s.place && "soon" in s.place && s.place.soon === true,
-	);
-	if (!tabs.length && soon)
-		return (
-			<TerminalNote
-				title={
-					<span className="inline-flex items-center gap-2">
-						<Ring className="size-3.5" />
-						Waiting for this thread's folder
-					</span>
-				}
-				testId="terminal-folder-soon"
-			/>
-		);
+	const soon = useTerminalState((s) => isSoon(s.place));
+	if (!tabs.length && soon) return <FolderSoon />;
 	return (
 		<div className="mx-1.5 mb-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-control bg-canvas">
-			{tabs.map((tab) => (
-				<TerminalView key={tab.id} tabId={tab.id} active={tab.id === active} />
-			))}
+			{tabs.map((tab) =>
+				!isSoon(tab.place) ? (
+					<TerminalView
+						key={tab.id}
+						tabId={tab.id}
+						active={tab.id === active}
+					/>
+				) : tab.id === active ? (
+					<FolderSoon key={tab.id} />
+				) : null,
+			)}
 			{tabs.map((tab) =>
 				tab.id === active ? <TabFooter key={tab.id} tabId={tab.id} /> : null,
 			)}
@@ -253,6 +262,7 @@ function Shells() {
 
 function TabFooter({ tabId }: { tabId: number }) {
 	const tab = useTerminalState((s) => s.tabs.find((t) => t.id === tabId));
+	const quiet = useTerminalState((s) => s.quiet === tabId);
 	if (!tab) return null;
 	if (tab.exitCode !== undefined) {
 		return (
@@ -281,8 +291,8 @@ function TabFooter({ tabId }: { tabId: number }) {
 			</label>
 			<input
 				id={inputId}
-				// biome-ignore lint/a11y/noAutofocus: staging a command moves focus to the line that waits for Enter.
-				autoFocus
+				// biome-ignore lint/a11y/noAutofocus: staging a command moves focus to the line that waits for Enter; a page bringing it back does not.
+				autoFocus={!quiet}
 				spellCheck={false}
 				autoComplete="off"
 				className="h-7 min-w-0 flex-1 bg-transparent font-mono text-mono text-text-1 outline-none"

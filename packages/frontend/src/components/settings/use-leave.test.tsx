@@ -122,6 +122,18 @@ describe("leaving a managing page", () => {
 		});
 	});
 
+	it("goes to the thread, not a Settings page, when the browser's Back and a pick took the thread's step", async () => {
+		const a = await app("/settings?tab=general");
+		await a.go("/threads/t1");
+		await act(async () => a.router.history.back());
+		await settle();
+		expect(a.where().href).toBe("/settings?tab=general");
+		await a.go("/settings?tab=models");
+		await a.go("/settings?tab=usage");
+		await a.pressEscape();
+		expect(a.where()).toEqual({ href: "/threads/t1", at: 3, length: 4 });
+	});
+
 	it("goes to /new when Settings was opened first", async () => {
 		const a = await app("/settings?tab=general");
 		await a.pressEscape();

@@ -9,10 +9,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import type { BrowserStreamEvent } from "@prismalens/contracts";
+import { Logger } from "@prismalens/logger";
 import type { CDPSession, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it, type TestContext, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import * as browserEngine from "./browser-engine.js";
+import { jpegSize } from "./browser-frame.js";
 import { BrowserHostService } from "./browser-host.service.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -96,7 +98,7 @@ describe("BrowserHostService.watch", () => {
 		return host;
 	}
 	const within = <T>(ms: number, p: Promise<T>) =>
-		Promise.race([p, new Promise((r) => setTimeout(r, ms, "nothing came"))]);
+		Promise.race([p, new Promise<string>((r) => setTimeout(r, ms, "nothing came"))]);
 
 	it("shows a still page whose cast sends nothing and whose first four captures miss their time (skipped when no Chromium engine is installed)", async (ctx) => {
 		if (skipReason) {
@@ -180,7 +182,8 @@ describe("BrowserHostService.watch", () => {
 				const frame = await within(20_000, nextEvent(stream, (e) => e.kind === "frame" && e.width === size.width));
 				await resized;
 				const width = await (page as Page | null)?.evaluate(() => document.documentElement.clientWidth);
-				laidOut.push({ delay, frame: { ...(frame as object), data: "" }, page: width });
+				assert(typeof frame === "object" && frame.kind === "frame");
+				laidOut.push({ delay, frame: { ...frame, data: "" }, drawn: jpegSize(frame.data), page: width });
 			} finally {
 				ac.abort();
 				await stream.return?.(undefined);
@@ -189,9 +192,57 @@ describe("BrowserHostService.watch", () => {
 		}
 		expect(resizedUnder).toBe(0);
 		expect(laidOut).toEqual(
-			[0, 5, 10, 20, 30, 40].map((delay) => ({ delay, frame: { kind: "frame", data: "", ...size }, page: size.width })),
+			[0, 5, 10, 20, 30, 40].map((delay) => ({ delay, frame: { kind: "frame", data: "", ...size }, drawn: size, page: size.width })),
 		);
 	}, 90_000);
+
+	it("an agent's screenshot behind a resize that never ends stops when its call does, when the user takes the tab, and by itself after 10 s, and is never taken late (skipped when no Chromium engine is installed)", async (ctx) => {
+		if (skipReason) {
+			ctx.skip(skipReason);
+			return;
+		}
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		ctx.onTestFinished(() => {
+			warn.mockRestore();
+		});
+		const taken = vi.fn((real: () => Promise<Buffer>) => real());
+		let shown: Page | null = null;
+		const host = stillHost(ctx, (real, page) => {
+			shown = page;
+			return taken(real);
+		});
+		const thread = "th-hung";
+		const shoot = (signal: AbortSignal) => host.call(thread, { tool: "pl_browser_screenshot" }, signal);
+		const never = new AbortController().signal;
+		expect(await host.call(thread, { tool: "pl_browser_navigate", to: base }, never)).toMatchObject({ value: { tab: "t1" } });
+		expect(await shoot(never)).toMatchObject({ value: { image: "attached" } });
+		expect(taken).toHaveBeenCalledTimes(1);
+
+		let settle = () => {};
+		vi.spyOn(shown as unknown as Page, "setViewportSize").mockReturnValue(new Promise((r) => { settle = r; }));
+		const resized = host.resize(thread, "t1", { width: 420, height: 700 });
+
+		const ends = new AbortController();
+		const stopped = shoot(ends.signal);
+		await setImmediate();
+		ends.abort();
+		expect(await within(2_000, stopped)).toMatchObject({ failure: { error: "run_ended" } });
+
+		const waiting = shoot(never);
+		await setImmediate();
+		host.control(thread, "t1", "human");
+		expect(await within(2_000, waiting)).toMatchObject({ failure: { error: "disabled" } });
+		host.control(thread, "t1", "agent");
+
+		expect(warn).not.toHaveBeenCalled();
+		expect(await within(13_000, shoot(never))).toMatchObject({ failure: { error: "internal" } });
+		expect(warn.mock.calls).toEqual([["browser call failed: The operation was aborted due to timeout"]]);
+
+		settle();
+		await resized;
+		expect(await shoot(never)).toMatchObject({ value: { image: "attached" } });
+		expect(taken).toHaveBeenCalledTimes(2);
+	}, 60_000);
 
 	it("says a page is loading until it lands, while a newer address replaces one still waiting, and stops when an address fails (skipped when no Chromium engine is installed)", async (ctx) => {
 		if (skipReason) {

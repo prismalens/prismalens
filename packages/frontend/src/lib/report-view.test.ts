@@ -3,7 +3,12 @@
 
 import { describe, expect, it } from "vitest";
 import { refusalReason, refusalSentence } from "./refusal-sentence";
-import { commandText, harnessWords, shortPath } from "./report-view";
+import {
+	commandGist,
+	commandText,
+	harnessWords,
+	shortPath,
+} from "./report-view";
 
 describe("citation words", () => {
 	it("reads a field path as plain words", () => {
@@ -59,6 +64,24 @@ describe("refusals", () => {
 		expect(commandText('terminal({"command":"cat x"})')).toBe("cat x");
 	});
 
+});
+
+describe("commandGist: a script fed on the line", () => {
+	it.each([
+		["python3 - <<'PY'\nprint(1)\nPY", "python3 script"],
+		["cat <<-EOF | sh\nls\nEOF", "cat script"],
+		['cat <<< "x"', 'cat <<< "x"'],
+		["echo $((1<<2))", "echo $((1<<2))"],
+	])("%j says %j", (command, gist) => {
+		expect(commandGist(command)).toBe(gist);
+	});
+
+	it("reads a line of 200,000 spaces in under a second", () => {
+		const line = `echo${" ".repeat(200_000)}x`;
+		const from = performance.now();
+		expect(commandGist(line)).toBe(line);
+		expect(performance.now() - from).toBeLessThan(1000);
+	});
 });
 
 describe("run words", () => {

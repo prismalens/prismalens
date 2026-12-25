@@ -7,7 +7,7 @@ Adds to [GUIDELINES.md](GUIDELINES.md).
 - A group is a loose set of threads with no owner; any joins or leaves. A row shows only its own thread's state. Who started a thread never nests, sinks or marks a row.
 - Only a group and Settled have a heading; a group's rows share one edge. A folded group shows one mark, its most pressing thread's.
 - Pinned threads come first, a pin under their status mark; others show it on hover or focus. On touch, the menu pins.
-- Settled is last, counted in a badge, closed at every start, gone at zero.
+- Settled stands at the foot, counted in a badge, closed at every start, gone at zero.
 - The tab's title counts what waits. Order holds while pointer or focus is inside.
 - The project is named on every row. A merged pull request shows only in the box.
 
@@ -50,4 +50,4 @@ Three criteria beside the eight in [JUDGE.md](JUDGE.md), scored its way. Each ju
    - e. It opens with its path, and Back returns to the same query, scroll and row.
 
 ## Not built yet
-Today the sidebar has no groups, and the panel holds Project. The change that builds a part drops it here and replaces bar item 1.1, the `threads.flat` lens and its guard.
+Today the sidebar has no groups, the panel holds Details and Project, and the box marks no blocks for rule 25. The change that builds a part drops it here and replaces bar items 1.1 and 21.6, the `threads.flat` lens and its guard.

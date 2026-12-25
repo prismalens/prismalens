@@ -164,6 +164,8 @@ interface SettledWrite {
 	settleActionId: string | null;
 	/** Absent leaves the deadline as it is. */
 	teardownAt?: Date | null;
+	/** Set by a reopen alone; an Undo is none. */
+	reopenedAt?: Date;
 }
 
 interface OpenedRoots {
@@ -817,10 +819,20 @@ export class ThreadsService {
 	 * Every thread in its section (#1020), paged by unit.
 	 */
 	async feed(q: ThreadFeedQuery, now = clock.date()): Promise<ThreadFeed> {
+		const plain = !(
+			q.search?.trim() ||
+			q.section ||
+			q.since ||
+			q.archived ||
+			q.withPr ||
+			q.limited ||
+			q.groupId
+		);
 		const sectioned = await this.sectioned(
 			q,
 			now,
 			q.groupId ? undefined : FEED_CAP,
+			plain,
 		);
 		const units = q.groupId ? listedUnits(sectioned) : unitsOf(sectioned);
 		const counts = {
@@ -848,7 +860,16 @@ export class ThreadsService {
 		const listed = q.section
 			? units.filter((u) => u.section === q.section)
 			: units;
-		const page = listed.slice(q.cursor, q.cursor + q.limit);
+		const first = (u: (typeof listed)[number]) =>
+			plain &&
+			u.section !== "settled" &&
+			u.threads.some((t) => !!t.row.pinnedAt);
+		// Pinned threads keep their place in the pages too, so a pin made between two reads moves no cursor.
+		const page = listed.filter(
+			(u, i) =>
+				(i >= q.cursor && i < q.cursor + q.limit) ||
+				(q.cursor === 0 && first(u)),
+		);
 		const pageIds = page.flatMap((u) => u.threads.map((t) => t.id));
 		const texts = await this.latestTexts(pageIds);
 		const asks = await this.waitingAsks(
@@ -962,6 +983,7 @@ export class ThreadsService {
 	private async sectioned(
 		q: Pick<
 			ThreadFeedQuery,
+			| "id"
 			| "search"
 			| "repositoryId"
 			| "archived"
@@ -972,6 +994,7 @@ export class ThreadsService {
 		>,
 		now: Date,
 		cap?: number,
+		plain = false,
 	) {
 		const { settleAfterDays } = await this.getSettings();
 		const search = q.search?.trim();
@@ -979,36 +1002,47 @@ export class ThreadsService {
 			search && hasWildcard(search)
 				? await this.literalThreadIds(search, q, cap)
 				: null;
+		const where: Prisma.InvestigationWhereInput = literal
+			? {
+					id: { in: literal },
+					archivedAt: q.archived ? { not: null } : null,
+					AND: [LISTED],
+				}
+			: {
+					AND: [LISTED],
+					archivedAt: q.archived ? { not: null } : null,
+					...(q.id ? { id: q.id } : {}),
+					...(q.groupId ? { groupId: groupOf(q.groupId) } : {}),
+					...(q.repositoryId ? { repositoryId: q.repositoryId } : {}),
+					...(q.withPr ? { pullRequests: { some: {} } } : {}),
+					...(q.limited ? { wakes: { some: { kind: "limit" } } } : {}),
+					...(search
+						? {
+								OR: [
+									{ title: { contains: search } },
+									{
+										repository: { is: { fullName: { contains: search } } },
+									},
+									...prSearch(search),
+								],
+							}
+						: {}),
+				};
 		const rows = await this.prisma.investigation.findMany({
-			where: literal
-				? {
-						id: { in: literal },
-						archivedAt: q.archived ? { not: null } : null,
-						AND: [LISTED],
-					}
-				: {
-						AND: [LISTED],
-						archivedAt: q.archived ? { not: null } : null,
-						...(q.groupId ? { groupId: groupOf(q.groupId) } : {}),
-						...(q.repositoryId ? { repositoryId: q.repositoryId } : {}),
-						...(q.withPr ? { pullRequests: { some: {} } } : {}),
-						...(q.limited ? { wakes: { some: { kind: "limit" } } } : {}),
-						...(search
-							? {
-									OR: [
-										{ title: { contains: search } },
-										{
-											repository: { is: { fullName: { contains: search } } },
-										},
-										...prSearch(search),
-									],
-								}
-							: {}),
-					},
+			where,
 			include: FEED_INCLUDE,
 			orderBy: { updatedAt: "desc" },
 			...(cap ? { take: cap } : {}),
 		});
+		// The plain list shows every pinned thread, whatever its age.
+		if (plain && rows.length === cap) {
+			const have = new Set(rows.map((r) => r.id));
+			const pinned = await this.prisma.investigation.findMany({
+				where: { ...where, pinnedAt: { not: null } },
+				include: FEED_INCLUDE,
+			});
+			rows.push(...pinned.filter((r) => !have.has(r.id)));
+		}
 		const held = q.limited ? await this.limits(rows.map((r) => r.id)) : null;
 		const kept = held ? rows.filter((r) => held.has(r.id)) : rows;
 		return (
@@ -1154,7 +1188,7 @@ export class ThreadsService {
 	/** The newest threads holding `search` as typed, `%` and `_` included, before the cap (#1020). */
 	private async literalThreadIds(
 		search: string,
-		q: Pick<ThreadFeedQuery, "repositoryId" | "groupId">,
+		q: Pick<ThreadFeedQuery, "id" | "repositoryId" | "groupId">,
 		cap = -1,
 	): Promise<string[]> {
 		const like = likePattern(search);
@@ -1162,10 +1196,11 @@ export class ThreadsService {
 		const inGroup = q.groupId
 			? Prisma.sql`AND i.groupId IS ${groupOf(q.groupId)}`
 			: Prisma.empty;
+		const one = q.id ? Prisma.sql`AND i.id = ${q.id}` : Prisma.empty;
 		const rows = await this.prisma.$queryRaw<{ id: string }[]>`
 			SELECT i.id FROM threads i
 			LEFT JOIN repositories r ON r.id = i.repositoryId
-			WHERE (${repositoryId} IS NULL OR i.repositoryId = ${repositoryId}) ${inGroup}
+			WHERE (${repositoryId} IS NULL OR i.repositoryId = ${repositoryId}) ${inGroup} ${one}
 				AND (i.title LIKE ${like} ESCAPE '\\'
 					OR r.fullName LIKE ${like} ESCAPE '\\')
 			ORDER BY i.updatedAt DESC
@@ -1460,7 +1495,15 @@ export class ThreadsService {
 		}
 		// Unsettle with no states to restore clears only the thread named, never its block.
 		await this.writeSettled(
-			[{ id, settledAt: null, teardownAt: null, settleActionId: randomUUID() }],
+			[
+				{
+					id,
+					settledAt: null,
+					teardownAt: null,
+					settleActionId: randomUUID(),
+					reopenedAt: now,
+				},
+			],
 			prior,
 		);
 		return { ids: block, previous: [], undoUntil: null, ended: null };

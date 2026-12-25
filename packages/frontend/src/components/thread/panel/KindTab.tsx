@@ -66,7 +66,7 @@ export function KindTab({
 						params={{ id: project.id }}
 						className="text-accent hover:underline"
 					>
-						Open the project
+						Project settings
 					</Link>
 				</p>
 			</PanelSection>

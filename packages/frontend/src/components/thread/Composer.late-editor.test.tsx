@@ -7,6 +7,7 @@ import type { Editor } from "@tiptap/react";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { getEditor, typeIn } from "./composer/editor/test-helpers";
 
 // The editor's code is not loaded at mount here: the box starts as the stand-in.
 vi.mock("@/components/agent/AgentControl", () => ({
@@ -89,12 +90,13 @@ const q = (id: string) =>
 	document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
 /** A fresh module graph each time: once loaded, the editor's code makes a new box start without the stand-in. */
-async function mountStandIn() {
+async function mountStandIn(threadId?: string) {
 	vi.resetModules();
 	const { Composer } = await import("./Composer");
 	await act(async () =>
 		root.render(
 			<Composer
+				{...(threadId ? { scope: `thread:${threadId}` } : {})}
 				state="ready"
 				onSend={vi.fn()}
 				placeholder="Brief the agent"
@@ -115,8 +117,8 @@ async function mountStandIn() {
 	);
 }
 
-async function renderStandIn() {
-	await mountStandIn();
+async function renderStandIn(threadId?: string) {
+	await mountStandIn(threadId);
 	const { loadEditorKit } = await import("./composer/editor/load-kit");
 	const standIn = q("composer-stand-in");
 	expect(document.activeElement).toBe(standIn);
@@ -170,7 +172,10 @@ it("a late editor takes the stand-in's dropped focus at once, so a press before 
 	chip.remove();
 });
 
-async function renderEditorArriving(buildTools?: () => Promise<ReactNode>) {
+async function renderEditorArriving(
+	buildTools?: () => Promise<ReactNode>,
+	threadId?: string,
+) {
 	vi.resetModules();
 	const tools = buildTools ? await buildTools() : undefined;
 	const { loadEditorKit } = await import("./composer/editor/load-kit");
@@ -180,6 +185,7 @@ async function renderEditorArriving(buildTools?: () => Promise<ReactNode>) {
 	await act(async () =>
 		root.render(
 			<Composer
+				{...(threadId ? { scope: `thread:${threadId}` } : {})}
 				state="ready"
 				onSend={vi.fn()}
 				placeholder="Brief the agent"
@@ -209,6 +215,57 @@ it("a late editor with autoFocus takes focus when focus is on document.body", as
 	await frames();
 	expect(document.activeElement).toBe(q("composer-input"));
 });
+
+it.each([
+	["replacing the stand-in", () => renderStandIn("t2")],
+	[
+		"arriving in a box that focuses itself",
+		() => renderEditorArriving(undefined, "t2"),
+	],
+])(
+	"after a late editor %s took focus, a quote and a reference land at the caret, not at the end",
+	async (_, render) => {
+		window.localStorage.clear();
+		await render();
+		// The host hands the editor over again on a later render; only its arrival is late.
+		gate.held = false;
+		await act(async () => gate.release?.());
+		await frames();
+		const box = q("composer-input");
+		if (!box) throw new Error("no editor");
+		expect(document.activeElement).toBe(box);
+		await typeIn(box, "before after");
+		const editor = getEditor(box);
+		// The arrow keys move the caret without a new focus event.
+		await act(async () => {
+			editor.commands.setTextSelection("before ".length + 1);
+		});
+		const { sendQuote, sendReference } = await import("./composer/quote");
+		await act(async () => {
+			sendQuote("t2", {
+				key: "q1",
+				quote: {
+					source: { threadId: "t2", kind: "transcript" },
+					text: "a leaked transaction",
+				},
+				cut: false,
+			});
+		});
+		await act(async () => {
+			editor.commands.setTextSelection("before ".length + 1);
+		});
+		await act(async () => {
+			sendReference("t2", { kind: "pull_request", id: "128", label: "#128" });
+		});
+		const order: string[] = [];
+		editor.state.doc.descendants((n) => {
+			if (n.isText) order.push(n.text?.trim() ?? "");
+			else if (n.type.name === "chip")
+				order.push(n.attrs.quote ? "quote" : "ref");
+		});
+		expect(order.filter(Boolean)).toEqual(["before", "ref", "quote", "after"]);
+	},
+);
 
 /** Selects a line of text on the page, outside the box. */
 function selectLine() {

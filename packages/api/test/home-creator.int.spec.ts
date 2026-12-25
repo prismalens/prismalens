@@ -12,7 +12,7 @@ import { resolveServiceVersion } from "../src/shared/utils/service-version.js";
 
 vi.setConfig({ testTimeout: 45_000 });
 
-it("records the API version and format in a fresh home marker", async () => {
+it("records the API version, the source checkout and format in a fresh home marker", async () => {
 	// The api package's `test` script builds dist first, so this spawns the current build.
 	const built = resolve("dist/src/main.js");
 	const root = mkdtempSync(join(tmpdir(), "pl-home-creator-"));
@@ -50,7 +50,7 @@ it("records the API version and format in a fresh home marker", async () => {
 		if (!existsSync(marker)) throw new Error(`API did not create home.json: ${stderr}`);
 		const value = JSON.parse(readFileSync(marker, "utf8"));
 		expect(value.format).toBe(1);
-		expect(value.createdBy).toBe(resolveServiceVersion());
+		expect(value.createdBy).toBe(`${resolveServiceVersion()}+source`);
 	} finally {
 		if (child.exitCode === null && child.signalCode === null) {
 			const exited = new Promise<void>((done) => child.once("exit", () => done()));

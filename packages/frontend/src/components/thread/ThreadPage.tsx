@@ -194,7 +194,12 @@ import {
 } from "./session/StopDocks";
 import { usePageSlots } from "./slots";
 import { headerPr, ThreadPrChip } from "./ThreadPrChip";
-import { itemFromHash, threadLanding, wasOpenedBySend } from "./thread-landing";
+import {
+	itemFromHash,
+	threadLanding,
+	useKeptPlace,
+	wasOpenedBySend,
+} from "./thread-landing";
 import { useRewind } from "./use-rewind";
 import { useSentSwitch } from "./use-sent-switch";
 import { useTranscriptJumps } from "./use-transcript-jumps";
@@ -340,15 +345,15 @@ const ThreadBrowser = lazyPart(
 /** A session that received the prompt can pick up where it stopped. */
 const RETRY_NOTE = "Try that again.";
 
-/** Where Back goes: the thread's project, or home. */
+/** Where Back goes: New thread, on the thread's project when it has one. */
 function backOf(inv: { repositoryId?: string | null }) {
 	if (inv.repositoryId)
 		return {
-			to: "/projects/$id" as const,
-			params: { id: inv.repositoryId },
-			label: "Back to the project",
+			to: "/new" as const,
+			search: { project: inv.repositoryId },
+			label: "Back to New thread in this project",
 		};
-	return { to: "/" as const, params: {}, label: "Back home" };
+	return { to: "/" as const, search: {}, label: "Back home" };
 }
 
 /**
@@ -390,7 +395,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const [landing] = useState(() => threadLanding(id));
 	// A link goes to its item; without one, a thread left mid-way reopens at that place.
 	const [linked] = useState(itemFromHash);
-	const [leftAt] = useState(() => (linked ? null : threadView(id).place));
+	const [saved] = useState(() => (linked ? null : threadView(id).place));
 	// With no link, the thread opens at its first unseen event (#1101 category 3).
 	const run = useInvestigationRun(id, {
 		windowed: landing,
@@ -399,6 +404,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const rewind = useRewind();
 	const rewindRows = useMemo(() => rewindRowsOf(run.events), [run.events]);
 	const win = run.window;
+	const leftAt = useKeptPlace(saved, win);
 	const { harnesses, instances, effective, axes } = useAgentChoice();
 	const resume = useResumeInvestigation("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
@@ -862,7 +868,8 @@ export function ThreadPage({ id }: { id: string }) {
 	// Another agent picked: the preview says what its new session gets, or why it can't (#1166).
 	const switchTo = harnesses.find((h) => h.id === nextChoice.harness);
 	// Another agent starts at its own effort and speed, not at the last one's.
-	const standingEffort = nextChoice.harness ? null : (inv?.effort ?? null);
+	const standing = nextChoice.harness ? null : (sentSwitch ?? inv);
+	const standingEffort = standing?.effort ?? null;
 	const nextSend = useMemo(
 		() => ({
 			...nextChoice,
@@ -973,6 +980,8 @@ export function ThreadPage({ id }: { id: string }) {
 				setSentSwitch({
 					harness: nextChoice.harness,
 					model: nextChoice.model,
+					effort: nextSend.effort,
+					fast: nextSend.fast,
 				});
 			setNextChoice({});
 		},
@@ -1619,7 +1628,7 @@ export function ThreadPage({ id }: { id: string }) {
 			className="flex min-h-(--header-h) shrink-0 items-center gap-2 bg-surface-1 py-1.5 pr-3 pl-2 max-sm:gap-1 max-sm:pr-1 max-sm:pl-1"
 		>
 			<Button variant="ghost" size="icon-lg" aria-label={back.label} asChild>
-				<Link to={back.to} params={back.params}>
+				<Link to={back.to} search={back.search}>
 					<ChevronLeft />
 				</Link>
 			</Button>
@@ -2150,6 +2159,10 @@ export function ThreadPage({ id }: { id: string }) {
 						onSend={(env, now) => {
 							// `/btw` asks aside: never into this transcript or its agent's context (sheet §2).
 							const btw = btwQuestion(env.text);
+							if (btw === "")
+								return Promise.reject(
+									new Error("Type your question after /btw."),
+								);
 							if (btw) {
 								if (!askAside(inv.id, btw, env.quotes))
 									return Promise.reject(
@@ -2216,7 +2229,7 @@ export function ThreadPage({ id }: { id: string }) {
 								nextChoice.effort !== undefined
 									? nextChoice.effort
 									: standingEffort,
-							fast: nextChoice.fast ?? (nextChoice.harness ? null : inv.fast),
+							fast: nextChoice.fast ?? standing?.fast ?? null,
 							// What the next send runs at: on an alert's thread, the person's own level (#818).
 							accessLevel:
 								nextChoice.accessLevel ??

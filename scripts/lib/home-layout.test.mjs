@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import "./test-temp.mjs";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	truncateSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -21,25 +28,37 @@ function fixture(t) {
 	return dir;
 }
 
-test("an unrotated, half-rotated or wrongly sliced service.log fails", (t) => {
+test("an unrotated, half-rotated or wrongly sliced service.log fails", async (t) => {
+	const home = fixture(t);
+	const seed = serviceLogSeed();
+	const log = join(home, "logs", "service.log");
+	const check = () => assertServiceLogRotated(home, seed, 50);
+	writeFileSync(log, seed);
+	await assert.rejects(check, {
+		message: "logs/service.log.1 is missing: service.log was not rotated",
+	});
+	writeFileSync(`${log}.1`, seed.subarray(0, 8 * 1024 * 1024));
+	await assert.rejects(check, {
+		message: "logs/service.log.1 is not the seeded log's last 8 MB",
+	});
+	writeFileSync(`${log}.1`, seed.subarray(seed.length - 8 * 1024 * 1024));
+	await assert.rejects(check, /logs\/service\.log size/);
+	writeFileSync(log, "");
+	await check();
+});
+
+test("a service.log whose copy is written before it is emptied passes once it is empty", async (t) => {
 	const home = fixture(t);
 	const seed = serviceLogSeed();
 	const log = join(home, "logs", "service.log");
 	writeFileSync(log, seed);
-	assert.throws(() => assertServiceLogRotated(home, seed), {
-		message: "logs/service.log.1 is missing: service.log was not rotated",
-	});
-	writeFileSync(`${log}.1`, seed.subarray(0, 8 * 1024 * 1024));
-	assert.throws(() => assertServiceLogRotated(home, seed), {
-		message: "logs/service.log.1 is not the seeded log's last 8 MB",
-	});
-	writeFileSync(`${log}.1`, seed.subarray(seed.length - 8 * 1024 * 1024));
-	assert.throws(
-		() => assertServiceLogRotated(home, seed),
-		/logs\/service\.log size/,
+	setTimeout(
+		() =>
+			writeFileSync(`${log}.1`, seed.subarray(seed.length - 8 * 1024 * 1024)),
+		100,
 	);
-	writeFileSync(log, "");
-	assertServiceLogRotated(home, seed);
+	setTimeout(() => truncateSync(log), 300);
+	await assertServiceLogRotated(home, seed);
 });
 
 test("a .prismalens, prismalens or PrismaLens name under the sentinel fails, by path", (t) => {

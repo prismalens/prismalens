@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../scenarios/support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: 5_000 }); // slowest test 81 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
 const RUN = "0b3c2f1e-1111-4222-8333-444444444444";
@@ -135,9 +135,13 @@ describe("A refused command in a folded turn of the thread window", () => {
 			[broken, expect.objectContaining({ ran: 1 })],
 		]);
 		expect(
-			open.page.folded
-				.filter((f) => [answered, broken].includes(f.turnKey))
-				.map((f) => f.failed),
-		).toEqual([0, 1]);
+			open.page.folded.map((f) => [f.turnKey, f.failed]),
+		).toEqual([
+			[denied, 0],
+			[mixed, 0],
+			[lapsed, 0],
+			[answered, 0],
+			[broken, 1],
+		]);
 	});
 });

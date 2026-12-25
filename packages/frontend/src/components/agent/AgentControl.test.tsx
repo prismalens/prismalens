@@ -16,6 +16,7 @@ import {
 } from "vitest";
 import { pickerList } from "@/components/kit/Picker";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { waitForUi } from "@/test/wait-for-ui";
 import { AgentControl } from "./AgentControl";
 
 const h = vi.hoisted(() => ({
@@ -205,7 +206,77 @@ describe("the closed control", () => {
 });
 
 describe("the dialog", () => {
-	it("opens from each button, stays open on a pick and closes on the same button", async () => {
+	it.each(["agent-picker", "effort-chip", "speed-chip", "access-chip"])(
+		"opens from %s and closes on the same button",
+		async (id) => {
+			await draw({ fast: true });
+			expect(dialog()).toBeNull();
+			await press(id);
+			expect(dialog()).not.toBeNull();
+			expect(q(id)?.getAttribute("aria-expanded")).toBe("true");
+			await press(id);
+			expect(dialog()).toBeNull();
+		},
+	);
+
+	it("returns focus to the agent's button when the pick took its opener away", async () => {
+		function Held() {
+			const [fast, setFast] = useState<boolean | null>(true);
+			return (
+				<TooltipProvider>
+					<AgentControl
+						harness={claude}
+						model="nova"
+						effort="high"
+						fast={fast}
+						level="supervised"
+						onPick={vi.fn()}
+						onEffort={vi.fn()}
+						onFast={setFast}
+						onLevel={vi.fn()}
+					/>
+				</TooltipProvider>
+			);
+		}
+		await act(async () => root.render(<Held />));
+		await press("speed-chip");
+		await act(async () => q("speed-standard")!.click());
+		expect(q("speed-chip")).toBeNull();
+		await act(async () => {
+			q("speed-standard")?.focus();
+			document.activeElement?.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+			);
+		});
+		await waitForUi(() => expect(dialog()).toBeNull());
+		await waitForUi(() =>
+			expect(document.activeElement).toBe(q("agent-picker")),
+		);
+	});
+
+	it("offers a model no check has read the agent's levels, and keeps the thread's own one among them, picked", async () => {
+		const read = make("claude-code", "Claude Code", {
+			efforts: [],
+			fast: null,
+		}) as unknown as { checked: object };
+		await draw({
+			harness: {
+				...read,
+				checked: {
+					...read.checked,
+					servedModel: "nova",
+					efforts: [level("low", "Low"), level("high", "High")],
+				},
+			} as unknown as HarnessStatus,
+			model: "unread",
+			effort: "max",
+		});
+		await press("effort-chip");
+		expect(off("effort-menu")).toEqual(["Medium", "Extra high", "Ultra"]);
+		expect(checked("effort-menu")).toEqual(["Max"]);
+	});
+
+	it("stays open on a pick", async () => {
 		const calls = await draw();
 		await press("effort-chip");
 		await act(async () => q("speed-fast")!.click());
@@ -213,8 +284,6 @@ describe("the dialog", () => {
 		expect(dialog()).not.toBeNull();
 		expect(calls.onFast.mock.calls).toEqual([[true]]);
 		expect(calls.onLevel.mock.calls).toEqual([["full-access"]]);
-		await press("effort-chip");
-		expect(dialog()).toBeNull();
 	});
 
 	it("closes on one Escape from an option and returns focus to the opener", async () => {
@@ -226,8 +295,8 @@ describe("the dialog", () => {
 				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
 			);
 		});
-		await vi.waitFor(() => expect(dialog()).toBeNull());
-		await vi.waitFor(() =>
+		await waitForUi(() => expect(dialog()).toBeNull());
+		await waitForUi(() =>
 			expect(document.activeElement).toBe(q("access-chip")),
 		);
 	});
@@ -242,7 +311,7 @@ describe("the dialog", () => {
 				new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
 			);
 		});
-		await vi.waitFor(() => expect(dialog()).toBeNull());
+		await waitForUi(() => expect(dialog()).toBeNull());
 		expect(opener?.isConnected).toBe(true);
 		expect(document.activeElement).toBe(opener);
 	});
@@ -261,7 +330,7 @@ describe("the dialog", () => {
 		);
 		await draw();
 		await press("agent-picker");
-		await vi.waitFor(() => expect(document.activeElement).toBe(dialog()));
+		await waitForUi(() => expect(document.activeElement).toBe(dialog()));
 		await act(async () => {
 			dialog()?.dispatchEvent(
 				new KeyboardEvent("keydown", {
@@ -271,7 +340,7 @@ describe("the dialog", () => {
 				}),
 			);
 		});
-		await vi.waitFor(() => expect(dialog()).toBeNull());
+		await waitForUi(() => expect(dialog()).toBeNull());
 		expect(document.activeElement).toBe(q("agent-picker"));
 	});
 

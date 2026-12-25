@@ -588,6 +588,33 @@ test.describe("#1020 — thread list and Home", () => {
 		expect(sent).toHaveLength(1);
 	});
 
+	test("i2. a row shows OpenCode's mark whole, at its owner's smallest size of 16 by 20", async ({
+		page,
+	}) => {
+		await serveFeed(page, () => [threadRow({ harness: "opencode" })]);
+		await page.goto("/new");
+		const mark = page
+			.getByTestId("row-badge-agent")
+			.and(page.getByRole("img", { name: "OpenCode" }))
+			.getByTestId("agent-logo");
+		await expect(mark).toBeVisible({ timeout: 15_000 });
+		// What is left of the mark once every box around it that hides its overflow has cut it.
+		const shown = await mark.evaluate((el) => {
+			let { left, top, right, bottom } = el.getBoundingClientRect();
+			for (let up = el.parentElement; up; up = up.parentElement) {
+				const { overflowX, overflowY } = getComputedStyle(up);
+				if (overflowX === "visible" && overflowY === "visible") continue;
+				const box = up.getBoundingClientRect();
+				left = Math.max(left, box.left);
+				top = Math.max(top, box.top);
+				right = Math.min(right, box.right);
+				bottom = Math.min(bottom, box.bottom);
+			}
+			return { width: right - left, height: bottom - top };
+		});
+		expect(shown).toEqual({ width: 16, height: 20 });
+	});
+
 	test("j. J and K move through the rows and Enter opens the focused one", async ({
 		page,
 	}) => {
@@ -717,23 +744,28 @@ test.describe("#1020 — thread list and Home", () => {
 			await expect(needs).toHaveCount(0);
 		});
 
+		// One stamp for all: a row's own could tick over mid-list and sort the rows another way.
+		const failedRows = (over: Record<string, unknown> = {}) => {
+			const at = new Date().toISOString();
+			return Array.from({ length: 9 }, (_, i) =>
+				threadRow({
+					id: `f7777777-7777-4777-8777-77777777770${i}`,
+					title: `Thread ${i}`,
+					status: "failed",
+					section: "needs",
+					state: { status: "failed" },
+					lastActivityAt: at,
+					latestText: "The checks failed again after the last push. ".repeat(6),
+					...over,
+				}),
+			);
+		};
+
 		test("g5. the card of a row low on the screen shows whole, above the row", async ({
 			page,
 		}) => {
-			await serveFeed(page, () =>
-				Array.from({ length: 9 }, (_, i) =>
-					threadRow({
-						id: `f7777777-7777-4777-8777-77777777770${i}`,
-						title: `Thread ${i}`,
-						status: "failed",
-						section: "needs",
-						state: { status: "failed" },
-						latestText: "The checks failed again after the last push. ".repeat(
-							6,
-						),
-					}),
-				),
-			);
+			const rows = failedRows();
+			await serveFeed(page, () => rows);
 			// Short enough that the row has less room under it than the card needs.
 			await page.setViewportSize({ width: 390, height: 640 });
 			await page.goto("/new");
@@ -749,6 +781,49 @@ test.describe("#1020 — thread list and Home", () => {
 			expect(
 				await card.evaluate((el) => el.scrollHeight - el.clientHeight),
 			).toBe(0);
+		});
+
+		test("g5b. a card taller than the room above and below its row stays on the screen and scrolls to its end", async ({
+			page,
+		}) => {
+			const rows = failedRows({
+				title:
+					"Checkout totals drift after the nightly currency refresh ".repeat(5),
+				error:
+					"The provider closed the connection before the turn ended. ".repeat(
+						5,
+					),
+				model: "a-model",
+				branch: "fix/checkout-totals-after-currency-refresh",
+			});
+			await serveFeed(page, () => rows);
+			await page.setViewportSize({ width: 320, height: 568 });
+			await page.goto("/new");
+			await expect(page.getByTestId("composer-input")).toBeVisible();
+			await page.getByTestId("strip-menu").tap();
+			await page
+				.getByTestId("phone-menu")
+				.getByTestId("thread-row-wrap")
+				.first()
+				.getByTestId("row-why")
+				.tap();
+			const card = page.getByTestId("row-rest-card");
+			await expect(card.getByTestId("peek-agent")).toBeAttached();
+			await expect
+				.poll(async () => {
+					const box = await card.boundingBox();
+					return (
+						box && {
+							top: box.y >= 8,
+							bottom: box.y + box.height <= 560,
+							left: box.x >= 8,
+							right: box.x + box.width <= 312,
+						}
+					);
+				})
+				.toEqual({ top: true, bottom: true, left: true, right: true });
+			await card.getByTestId("peek-agent").scrollIntoViewIfNeeded();
+			await expect(card.getByTestId("peek-agent")).toBeInViewport({ ratio: 1 });
 		});
 
 		test("g6. offline is said once, in the header, and nothing covers the page", async ({

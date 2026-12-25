@@ -37,9 +37,11 @@ import {
 
 /** A thread, from a sidebar row, its page header or a palette result. */
 export interface ThreadCtx {
+	id: string;
 	rename: () => void;
 	nameAgain: () => void;
-	togglePin: () => void;
+	/** Settles with the request, so a second pin of this thread waits for it. */
+	togglePin: () => Promise<unknown>;
 	toggleArchive: () => void;
 	remove?: () => void;
 	settle: () => void;
@@ -155,6 +157,7 @@ export const threadPin = defineAction({
 	},
 	label: (c: ThreadCtx) => (pinned(c) ? "Unpin" : "Pin"),
 	icon: (c: ThreadCtx) => (pinned(c) ? PinOff : Pin),
+	target: (c) => c.id,
 	run: (c) => c.togglePin(),
 });
 

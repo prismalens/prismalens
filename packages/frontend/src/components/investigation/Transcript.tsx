@@ -350,6 +350,7 @@ export const Transcript = memo(function Transcript({
 	lead,
 	loginHint,
 	runId,
+	foldsOf = runId,
 	foldTurns,
 	chat = false,
 	onOpenSubagent,
@@ -391,6 +392,8 @@ export const Transcript = memo(function Transcript({
 	lead?: ReactNode;
 	/** The run a waiting ask's inline card answers (#1020). */
 	runId?: string;
+	/** Whose folds these are while the app is open: the run's own, unless a sub-agent's pane names its own. */
+	foldsOf?: string;
 	/** Each finished turn's work folds behind `Worked for …`; the answer stays out (#1020). */
 	foldTurns?: { live: boolean };
 	/** A thread that owes an answer: its first message is a message, never a brief (#1020). */
@@ -449,7 +452,7 @@ export const Transcript = memo(function Transcript({
 	);
 	useAppCommand("expandAll", () => setExpandAll((e) => !e), answersKeys);
 	const level = expandAll ? "full" : view;
-	const fold = useFoldState(level, runId);
+	const fold = useFoldState(level, foldsOf);
 	const { turnStarts, turnKey, openedStep } = useMemo(() => {
 		const turnStarts = items.flatMap((it, i) =>
 			it.kind === "operator" && it.state !== "queued" ? [i] : [],
@@ -672,6 +675,20 @@ export const Transcript = memo(function Transcript({
 		];
 		if (path.length) fold.open(path);
 	}, [jumpKey, jumpNonce]);
+	// A row left inside a fold that has closed since (its turn ended) opens the way to it again.
+	const left = window?.left;
+	const leftOpened = useRef(false);
+	useEffect(() => {
+		if (!left || leftOpened.current) return;
+		const seg = segments.find((s) => s.key === left.row);
+		const at = seg?.members[0] ?? items.findIndex((it) => it.key === left.row);
+		if (at < 0) return;
+		leftOpened.current = true;
+		const path = [...turns, ...runs]
+			.filter((f) => f.hidden.includes(at))
+			.map((f) => f.key);
+		if (path.length) fold.open(path);
+	}, [left, items, segments, turns, runs, fold]);
 	const onFollow = window?.onFollow;
 	const win = window && {
 		...window,
@@ -1216,10 +1233,11 @@ function foldCounts(
 		if (!g) failed += it.failed;
 		g?.own.forEach((s, j) => {
 			const ask = g.asks[j];
-			if (s.pl) pl.push(s.pl.name);
 			// A refused call never ran: the work it was part of doesn't claim it.
-			else if (!ask || refusedVerb(ask.state) === null) own.push(s);
-			if (s.ok !== false || ask) return;
+			const refused = !!ask && refusedVerb(ask.state) !== null;
+			if (s.pl) pl.push(s.pl.name);
+			else if (!refused) own.push(s);
+			if (s.ok !== false || refused) return;
 			failed++;
 			why = s.output ? failLine(s.output) : why;
 		});

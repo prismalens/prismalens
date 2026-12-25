@@ -102,7 +102,9 @@ function SettingsPage() {
 
 	const Page = SETTINGS_PAGES[tab];
 	return (
+		// Keyed, so each page opens at its top.
 		<SettingsFrame
+			key={tab}
 			title={LABEL.get(tab) ?? "Settings"}
 			intro={INTRO[tab]}
 			wide={tab === "usage"}

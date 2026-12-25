@@ -175,6 +175,24 @@ function linkedRemote(
 	);
 }
 
+/** A branch a thread works on, in one repository of one host. */
+export interface ThreadBranch {
+	host: string;
+	repo: string;
+	branch: string;
+}
+
+/** Whether a branch is in a PR's repository; two hosts can hold the same path. */
+export function inRepoOf(
+	b: ThreadBranch,
+	pr: { url: string; repo: string },
+): boolean {
+	return (
+		b.host === parsePrUrl(pr.url)?.host &&
+		b.repo.toLowerCase() === pr.repo.toLowerCase()
+	);
+}
+
 interface Remote extends KnownRemote {
 	ref: GitRepoRef;
 	/** The repository inside the project, when the project's own folder is not it. */
@@ -805,7 +823,7 @@ export class PullRequestsService implements OnModuleInit {
 	async threadBranches(
 		threadId: string,
 		opts: { live?: boolean } = {},
-	): Promise<Array<{ repo: string; branch: string }>> {
+	): Promise<ThreadBranch[]> {
 		const run = await this.prisma.investigation.findUnique({
 			where: { id: threadId },
 			select: { workspace: true },
@@ -816,14 +834,18 @@ export class PullRequestsService implements OnModuleInit {
 		const remotes = await this.remotes();
 		if (!opts.live)
 			return (await this.ownBranches(ws, remotes)).map(
-				({ remote, branch }) => ({ repo: remote.repo, branch }),
+				({ remote, branch }) => ({
+					host: remote.host,
+					repo: remote.repo,
+					branch,
+				}),
 			);
-		const out: Array<{ repo: string; branch: string }> = [];
+		const out: ThreadBranch[] = [];
 		for (const repo of ws?.repos ?? []) {
 			const branch = await liveBranch(repo.dir);
 			if (!branch) continue;
 			const remote = await this.remoteForRepo(repo, remotes);
-			if (remote) out.push({ repo: remote.repo, branch });
+			if (remote) out.push({ host: remote.host, repo: remote.repo, branch });
 		}
 		return out;
 	}
@@ -866,9 +888,7 @@ export class PullRequestsService implements OnModuleInit {
 		const branches = await this.threadBranches(threadId, { live: true });
 		return candidates
 			.filter((p) =>
-				branches.some(
-					(b) => b.branch === p.headRef && b.repo === p.repo.toLowerCase(),
-				),
+				branches.some((b) => b.branch === p.headRef && inRepoOf(b, p)),
 			)
 			.map((p) => p.id);
 	}

@@ -18,6 +18,7 @@ import {
 	describe,
 	expect,
 	it,
+	onTestFinished,
 	vi,
 } from "vitest";
 import { runAppCommand } from "@/lib/app-commands";
@@ -25,6 +26,7 @@ import { compose } from "@/lib/compose";
 import type { SendInterceptor } from "@/lib/composer-send";
 import { formatClock } from "@/lib/format-time";
 import { setTranscriptView } from "@/lib/transcript-view";
+import { waitForUi } from "@/test/wait-for-ui";
 import { primeAside } from "./aside-bus";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import {
@@ -33,7 +35,6 @@ import {
 	typeIn,
 } from "./composer/editor/test-helpers";
 import { type QuoteChip, quoteOf, sendQuote } from "./composer/quote";
-import type { ThreadPanelProps } from "./panel/ThreadPanel";
 import { useDetailsCard } from "./panel/use-details-card";
 import { ThreadPage } from "./ThreadPage";
 
@@ -64,6 +65,8 @@ const h = vi.hoisted(() => ({
 	asidePanel: false,
 	/** The side question's request. */
 	sideFork: vi.fn(),
+	/** The draft's save, held open while a test needs one on its way. */
+	saveDraft: vi.fn(async () => ({ rev: 1, generation: 0 })),
 	answer: vi.fn(),
 	onHost: true,
 }));
@@ -113,9 +116,7 @@ vi.mock("@/lib/api/hooks/use-drafts-orpc", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/api/hooks/use-drafts-orpc")>()),
 	fetchServerDraft: async () => null,
 	useServerDraft: () => ({ data: null, isPending: false }),
-	useSaveDraft: () => ({
-		mutateAsync: vi.fn(async () => ({ rev: 1, generation: 0 })),
-	}),
+	useSaveDraft: () => ({ mutateAsync: h.saveDraft }),
 }));
 // The person's settings are saved to the API; here they stay in the browser's cache.
 vi.mock("@/lib/person-settings", async (importOriginal) => ({
@@ -169,6 +170,8 @@ const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 /** The URL's search, the side panel's tab actions, and the layout updates the page made. */
 const panelState = vi.hoisted(() => ({
 	search: {} as Record<string, unknown>,
+	paneCtx: null as null | ((p: string) => { closeTab: () => void }),
+	layouts: [] as ((l: { closed: string[]; split: string | null }) => unknown)[],
 	/** What the page handed the browser mark, and the sub-agents the thread stored. */
 	showBrowser: null as null | (() => void),
 	subagents: undefined as undefined | Array<Record<string, unknown>>,
@@ -307,11 +310,6 @@ vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => ({ data: { canEdit: false } }),
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
-	useThreadBatch: () => ({
-		count: { mutateAsync: vi.fn(async () => ({ threads: 0 })) },
-		apply: { mutateAsync: vi.fn() },
-		undo: { mutateAsync: vi.fn() },
-	}),
 	useVisitThread: vi.fn(),
 	useFeedRow: () => (h.git ? { git: h.git } : undefined),
 	useThreadAskState: () => ({ asks: h.asks }),
@@ -440,19 +438,41 @@ vi.mock("@/components/shell/PanelShell", () => ({
 	useRightPanelWidth: () => ({ can: false, wide: false, setWide: () => {} }),
 }));
 
-vi.mock("./panel/ThreadPanel", () => ({
-	ThreadPanel: ({ panel, body }: ThreadPanelProps) => {
-		const tab = panel.view.tabs.find((t) => t.id === panel.view.active);
+vi.mock("./panel/ThreadSidePanel", () => ({
+	ThreadSidePanel: (props: {
+		paneCtx?: (p: string) => { closeTab: () => void };
+		override?: ReactNode;
+		content?: ReactNode;
+		tab?: string;
+	}) => {
+		panelState.paneCtx = props.paneCtx ?? null;
 		return (
-			<div data-testid="thread-panel" data-tab={tab?.type}>
-				{tab && body(tab)}
+			<div data-testid="thread-panel" data-tab={props.tab}>
+				{props.override || (props.tab === "browser" && props.content)}
 			</div>
 		);
 	},
+	PanelStack: ({ children }: { children: ReactNode }) => children,
 }));
 
 vi.mock("./panel/use-thread-panes", () => ({
-	useThreadPanes: () => ({ tools: [], open: () => {} }),
+	useThreadPanes: () => ({
+		tools: [],
+		layout: {
+			split: null,
+			ratio: 0.5,
+			opened: [],
+			closed: [],
+			order: [],
+			browserUrl: null,
+		},
+		setLayout: (
+			u: (l: { closed: string[]; split: string | null }) => unknown,
+		) => {
+			panelState.layouts.push(u);
+		},
+		open: () => {},
+	}),
 }));
 
 vi.mock("./panel/KindTab", () => ({
@@ -463,6 +483,9 @@ vi.mock("./panel/HostBrowserPane", () => ({
 	HostBrowserPane: () => <div data-testid="browser-pane" />,
 }));
 
+vi.mock("./panel/ThreadTab", () => ({
+	ThreadTab: () => null,
+}));
 vi.mock("@/components/schedules/schedule-templates", () => ({
 	AddScheduleFromThread: () => null,
 }));
@@ -759,94 +782,6 @@ describe("typing while an ask is on the page", () => {
 	});
 });
 
-describe("typing while a PrismaLens action waits", () => {
-	const askId = "00000000-0000-4000-8000-000000000007";
-	const opened = (kind: "permission" | "question") =>
-		({
-			kind: "ask_opened",
-			runId: "inv-1",
-			branchId: "asks",
-			path: [],
-			seq: 1,
-			label: null,
-			ts: "2026-10-11T16:01:00.000Z",
-			ask: {
-				askId,
-				threadId: "inv-1",
-				kind,
-				title: "Merge #128",
-				openedAt: "2026-10-11T16:01:00.000Z",
-				requiresHost: false,
-				source: { kind: "tool", tool: "pl_pr_finish", requestId: "merge-1" },
-				...(kind === "permission"
-					? {
-							permission: {
-								options: [
-									{ optionId: "yes", name: "Approve", kind: "allow_once" },
-									{ optionId: "no", name: "Deny", kind: "reject_once" },
-								],
-							},
-						}
-					: {
-							questions: [
-								{
-									id: "q1",
-									prompt: "Which one?",
-									multiSelect: false,
-									allowOther: false,
-									options: [
-										{ id: "a", label: "One" },
-										{ id: "b", label: "Two" },
-									],
-								},
-							],
-						}),
-			},
-		}) as unknown as CanonicalEvent;
-	const type = async (text: string) => {
-		const field = q("composer-input");
-		if (!field) throw new Error("no composer input");
-		await typeIn(field, text);
-		await act(async () => q("composer-send")?.click());
-	};
-	const says = () => q("composer-input")?.getAttribute("aria-label");
-
-	it.each(["still runs", "has ended"])(
-		"declines it with those words and sends no message, when its run %s",
-		async (when) => {
-			if (when === "has ended") finished();
-			invState.events = [opened("permission")];
-			await render();
-			expect(says()).toBe("Type to decline with feedback");
-			await type("Wait for the review");
-			expect(h.answer.mock.calls).toEqual([
-				[
-					{
-						id: "inv-1",
-						askId,
-						answer: {
-							kind: "permission",
-							decision: "deny",
-							reason: "Wait for the review",
-						},
-					},
-				],
-			]);
-			expect(sendMessage).not.toHaveBeenCalled();
-		},
-	);
-
-	it("sends the words as a message while only a question waits, which has its own field", async () => {
-		finished();
-		invState.events = [opened("question")];
-		await render();
-		expect(says()).toBe("Reply");
-		await type("Something else");
-		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["Something else"]);
-		expect(h.answer).not.toHaveBeenCalled();
-	});
-});
-
 describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 	it("on a finished thread is unlocked, and a Full access pick goes with the next send as accessLevel full-access", async () => {
 		finished();
@@ -915,7 +850,11 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 			];
 			try {
 				finished();
-				invState.investigation = { ...invState.investigation, harness: agent };
+				invState.investigation = {
+					...invState.investigation,
+					harness: agent,
+					accessLevel: level === "auto-edits" ? "supervised" : "auto-edits",
+				};
 				await render();
 				await act(async () => q("access-chip")?.click());
 				await act(async () => {
@@ -1022,6 +961,27 @@ describe("a finished thread sent to another agent", () => {
 		finished();
 		await render();
 		expect(agent()).toBe("Model: Agent base-model");
+	});
+
+	it("keeps showing the new agent's picked Fast until the thread's row names that agent", async () => {
+		finished();
+		await render();
+		await act(async () => q("agent-picker")?.click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		await act(async () => q("model-option")?.click());
+		await act(async () => q("speed-fast")?.click());
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "carry on");
+		await act(async () => q("composer-send")?.click());
+		expect(sendMessage.mock.calls[0]?.[2].fields).toMatchObject({
+			harness: "codex",
+			fast: true,
+		});
+		expect(agent()).toBe("Model: Codex gpt-x");
+		expect(q("speed-chip")?.getAttribute("aria-label")).toBe("Speed: Fast");
 	});
 
 	it("keeps the pick unsent when the API refuses the message, so the next send asks for that agent again", async () => {
@@ -1328,7 +1288,7 @@ describe("thread Git actions from a cached feed row", () => {
 	it("loads detached conflicts, retries a failed import without repeating Git, and restores the phone panel on Close", async () => {
 		finished();
 		viewport(390);
-		panelState.search = { panel: "new" };
+		panelState.search = { panel: "thread" };
 		h.git = {
 			state: "conflict",
 			op: "rebase",
@@ -1403,7 +1363,7 @@ describe("thread Git actions from a cached feed row", () => {
 		async ({ width, open }) => {
 			finished();
 			viewport(width);
-			panelState.search = { panel: "new" };
+			panelState.search = { panel: "thread" };
 			h.runGit.mockResolvedValue({
 				message: "Resolve conflicts",
 				conflicts: ["current.txt"],
@@ -1444,7 +1404,7 @@ describe("thread Git actions from a cached feed row", () => {
 });
 
 it("Show browser while a sub-agent's view fills the panel replaces that view", async () => {
-	panelState.search = { panel: "new" };
+	panelState.search = { panel: "thread" };
 	panelState.subagents = [
 		{
 			sessionId: "sub-1",
@@ -1664,6 +1624,75 @@ describe("outside text never replaces the message box", () => {
 		expect(chips("composer-file")).toEqual(["latency.txt"]);
 		expect(sendMessage).not.toHaveBeenCalled();
 	});
+
+	it("Sending /btw with a quote but no question asks for one, and sends nothing to either agent", async () => {
+		h.asidePanel = true;
+		await open();
+		await askAsideOn(FIRST);
+		await send();
+		expect(q("composer-refusal")?.textContent).toBe(
+			"Type your question after /btw.",
+		);
+		expect(h.sideFork).not.toHaveBeenCalled();
+		expect(sendMessage).not.toHaveBeenCalled();
+		expect(words()).toBe("/btw");
+		expect(chips("composer-quote")).toEqual([FIRST]);
+	});
+
+	describe("while the draft's save holds the side question back", () => {
+		/** Sends `/btw` with a file while a save is on its way; returns what lets that save finish. */
+		const sendDuringSave = async () => {
+			let finish = () => {};
+			h.saveDraft.mockClear();
+			h.saveDraft.mockImplementationOnce(
+				() =>
+					new Promise((done) => {
+						finish = () => done({ rev: 1, generation: 0 });
+					}),
+			);
+			h.asidePanel = true;
+			await open();
+			await type("/btw why is it slow");
+			await addFile();
+			await waitForUi(() => expect(h.saveDraft).toHaveBeenCalled());
+			await send();
+			expect(h.sideFork).not.toHaveBeenCalled();
+			return async () => {
+				await act(async () => finish());
+				await waitForUi(() => expect(h.sideFork).toHaveBeenCalledOnce());
+				expect(h.sideFork.mock.calls[0]?.[0].text).toBe("why is it slow");
+				expect(q("composer-hint")?.textContent).toBe(
+					"Your files are still here. A side question can't take files.",
+				);
+			};
+		};
+
+		it("keeps what you typed and quoted after Send", async () => {
+			const land = await sendDuringSave();
+			await type(" on Mondays");
+			await addQuote(SECOND);
+			await land();
+			expect(words()).toBe("/btw why is it slow on Mondays");
+			expect(chips("composer-quote")).toEqual([SECOND]);
+			expect(chips("composer-file")).toEqual(["latency.txt"]);
+		});
+
+		it("leaves the focus where you moved it, and only the file in the box", async () => {
+			const land = await sendDuringSave();
+			const elsewhere = document.body.appendChild(
+				document.createElement("input"),
+			);
+			onTestFinished(() => elsewhere.remove());
+			await act(async () => elsewhere.focus());
+			await land();
+			await act(async () => {
+				await new Promise((done) => requestAnimationFrame(done));
+			});
+			expect(document.activeElement).toBe(elsewhere);
+			expect(words()).toBe("");
+			expect(chips("composer-file")).toEqual(["latency.txt"]);
+		});
+	});
 });
 
 describe("the thread page's Up-arrow recall", () => {
@@ -1694,5 +1723,93 @@ describe("the thread page's Up-arrow recall", () => {
 		expect(q("composer-input")?.textContent).toBe("mine");
 		await up();
 		expect(q("composer-input")?.textContent).toBe("mine");
+	});
+});
+
+describe("typing while a PrismaLens action waits", () => {
+	const askId = "00000000-0000-4000-8000-000000000007";
+	const opened = (kind: "permission" | "question") =>
+		({
+			kind: "ask_opened",
+			runId: "inv-1",
+			branchId: "asks",
+			path: [],
+			seq: 1,
+			label: null,
+			ts: "2026-10-11T16:01:00.000Z",
+			ask: {
+				askId,
+				threadId: "inv-1",
+				kind,
+				title: "Merge #128",
+				openedAt: "2026-10-11T16:01:00.000Z",
+				requiresHost: false,
+				source: { kind: "tool", tool: "pl_pr_finish", requestId: "merge-1" },
+				...(kind === "permission"
+					? {
+							permission: {
+								options: [
+									{ optionId: "yes", name: "Approve", kind: "allow_once" },
+									{ optionId: "no", name: "Deny", kind: "reject_once" },
+								],
+							},
+						}
+					: {
+							questions: [
+								{
+									id: "q1",
+									prompt: "Which one?",
+									multiSelect: false,
+									allowOther: false,
+									options: [
+										{ id: "a", label: "One" },
+										{ id: "b", label: "Two" },
+									],
+								},
+							],
+						}),
+			},
+		}) as unknown as CanonicalEvent;
+	const type = async (text: string) => {
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, text);
+		await act(async () => q("composer-send")?.click());
+	};
+	const says = () => q("composer-input")?.getAttribute("aria-label");
+
+	it.each(["still runs", "has ended"])(
+		"declines it with those words and sends no message, when its run %s",
+		async (when) => {
+			if (when === "has ended") finished();
+			invState.events = [opened("permission")];
+			await render();
+			expect(says()).toBe("Type to decline with feedback");
+			await type("Wait for the review");
+			expect(h.answer.mock.calls).toEqual([
+				[
+					{
+						id: "inv-1",
+						askId,
+						answer: {
+							kind: "permission",
+							decision: "deny",
+							reason: "Wait for the review",
+						},
+					},
+				],
+			]);
+			expect(sendMessage).not.toHaveBeenCalled();
+		},
+	);
+
+	it("sends the words as a message while only a question waits, which has its own field", async () => {
+		finished();
+		invState.events = [opened("question")];
+		await render();
+		expect(says()).toBe("Reply");
+		await type("Something else");
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["Something else"]);
+		expect(h.answer).not.toHaveBeenCalled();
 	});
 });

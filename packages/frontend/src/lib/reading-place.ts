@@ -7,6 +7,8 @@ export interface ReadingPlace {
 	/** The row itself: rows of one event share its key. */
 	row: string;
 	top: number;
+	/** How far each opened row's own box was scrolled, by row. */
+	inside?: Readonly<Record<string, number>>;
 }
 
 /** What a thread looked like when you left it: where you were, and what you had open. */

@@ -376,14 +376,14 @@ test("B9: a send from Home and from a project never loops a render", async ({
 		if (i > 0) await openNewThread(page);
 		await send("home", `Home send ${i + 1}: why is checkout slow`);
 	}
-	await page.goto(`${sim.url}/projects/${fixture.project}`);
+	await page.goto(`${sim.url}/new?project=${fixture.project}`);
 	for (let i = 0; i < 3; i++) {
 		if (i > 0)
 			await page
-				.getByRole("link", { name: "Back to the project" })
+				.getByRole("link", { name: "Back to New thread in this project" })
 				.first()
 				.click();
-		await send("project-page", `Project send ${i + 1}: list the scripts`);
+		await send("home", `Project send ${i + 1}: list the scripts`);
 	}
 	await shot(page, "09", "no-185");
 	expect(seen).toEqual([]);

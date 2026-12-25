@@ -191,6 +191,15 @@ export function readyTail(
 }
 
 /**
+ * What a command run from source needs to reach the sim's home: a packed sim's was made by an
+ * installed app, which a checkout opens only by name.
+ */
+export const simClientEnv = (/** @type {string} */ workspace) => ({
+	PRISMALENS_HOME: workspace,
+	PRISMALENS_OPEN_INSTALLED_HOME: workspace,
+});
+
+/**
  * The env bootDev gives the API and Vite. The home is PRISMALENS_SIM_HOME (the e2e stacks' own
  * folders), else `<sim>/workspace`; an exported PRISMALENS_HOME is the operator's, never the sim's.
  * CODEX_HOME sits inside it, so Codex never reads the operator's sign-in.

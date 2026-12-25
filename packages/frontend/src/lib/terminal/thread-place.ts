@@ -33,7 +33,7 @@ export function useThreadTerminalPlace(
 			: null;
 	useTerminalPlace(
 		project
-			? { project }
+			? { thread: id, project }
 			: {
 					thread: id,
 					folder: workspace?.cwd,

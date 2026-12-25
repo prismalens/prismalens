@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** What a `CI` run runs for a given push (#1052, #1053), with the package tiers read from turbo's own graph. */
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {

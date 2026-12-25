@@ -16,7 +16,7 @@ import { client } from "@/lib/api/orpc-client";
 import { ownError } from "@/lib/save-errors";
 import { chunkTerminalInput } from "@/lib/terminal/input";
 import { terminalKey } from "@/lib/terminal/key";
-import { terminalStore } from "@/lib/terminal/store";
+import { isSoon, terminalStore } from "@/lib/terminal/store";
 
 const FONT_SIZE = 13;
 const FONT_WAIT_MS = 3_000;
@@ -30,9 +30,15 @@ const MODIFIERS = new Set([
 	"Shift",
 ]);
 
+/** Ctrl with one of these runs the shell's line, as Enter does. */
+const RUNS_LINE = new Set(["j", "m", "o"]);
+
 /** A key meant for the shell: not a modifier alone, nor an app shortcut. AltGr reads as Ctrl+Alt. */
 const typed = (e: KeyboardEvent): boolean =>
-	!MODIFIERS.has(e.key) && (e.altKey || !(e.ctrlKey || e.metaKey));
+	!MODIFIERS.has(e.key) &&
+	(e.altKey ||
+		!(e.ctrlKey || e.metaKey) ||
+		(e.ctrlKey && RUNS_LINE.has(e.key.toLowerCase())));
 
 /** A staged command's line keeps focus, and a shell the page brought up takes none. */
 function takesFocus(tabId: number): boolean {
@@ -134,11 +140,16 @@ export function TerminalView({
 					if (disposed) return;
 					const scheme = location.protocol === "https:" ? "wss" : "ws";
 					const place = terminalStore.placeFor(tabId);
+					// The tab now waits for that folder; its shell starts with the next view.
+					if (isSoon(place)) return;
 					const query = new URLSearchParams({
 						ticket,
 						cols: String(xterm.cols),
 						rows: String(xterm.rows),
-						...(place && "thread" in place ? { thread: place.thread } : place),
+						...(place &&
+							("thread" in place
+								? { thread: place.thread }
+								: { project: place.project })),
 					});
 					socket = new WebSocket(
 						`${scheme}://${location.host}${TERMINAL_SOCKET_PATH}?${query}`,

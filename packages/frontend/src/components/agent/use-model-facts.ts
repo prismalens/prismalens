@@ -22,16 +22,19 @@ export function useModelFacts(
 	const { mutate } = useCheckHarness();
 	const id = harness?.id as HarnessId | undefined;
 	const instance = harness?.agentInstance ?? null;
+	const read = !!factsOfModel(harness, model);
 	const unread =
 		when &&
 		!!model &&
 		!!id &&
 		harness?.checked?.outcome === "answers-acp" &&
 		!!HARNESS_REGISTRY[id]?.fastModeOption &&
-		!factsOfModel(harness, model);
+		!read;
 	useEffect(() => {
-		if (!unread || !id) return;
 		const key = JSON.stringify([id, instance, model]);
+		// A reading can go out of date with the agent's version or config; then it is asked for again.
+		if (read) asked.delete(key);
+		if (!unread || !id) return;
 		if (asked.has(key)) return;
 		asked.add(key);
 		mutate({
@@ -40,5 +43,5 @@ export function useModelFacts(
 			background: true,
 			...(instance ? { agentInstance: instance } : {}),
 		});
-	}, [unread, id, instance, model, mutate]);
+	}, [read, unread, id, instance, model, mutate]);
 }

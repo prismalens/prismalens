@@ -260,8 +260,7 @@ export function Palette({
 					tab: "projects",
 					label: r.fullName,
 					icon: FolderGit2,
-					run: () =>
-						void navigate({ to: "/projects/$id", params: { id: r.id } }),
+					run: () => void navigate({ to: "/new", search: { project: r.id } }),
 					testId: "thread-search-project",
 				}),
 			),

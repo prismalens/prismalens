@@ -6,8 +6,9 @@ export class HomePathsError extends Error {
 	override readonly name: string = "HomePathsError";
 }
 
-/** What the read-only inspection found at a home that 0.6.0 does not open. */
-export type HomeRefusalKind = "legacy" | "newer" | "foreign" | "damaged";
+/** Why a home is not opened; `installed` only refuses code running from a source checkout. */
+export type HomeRefusalKind =
+	"legacy" | "newer" | "foreign" | "damaged" | "installed";
 
 /** The home exists but is not one this version opens (fslayout1 §2.4). Nothing was changed. */
 export class HomeRefusedError extends HomePathsError {

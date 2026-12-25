@@ -223,7 +223,11 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 				/>
 			) : actions.open.isPending ? (
 				// The engine can take seconds to start, and has no tab to show until then.
-				<p className="p-3 text-meta text-text-3" data-testid="browser-opening">
+				<p
+					role="status"
+					className="p-3 text-meta text-text-3"
+					data-testid="browser-opening"
+				>
 					Loading the page
 				</p>
 			) : (

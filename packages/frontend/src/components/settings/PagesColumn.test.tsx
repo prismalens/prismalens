@@ -15,16 +15,29 @@ import { renderWithApp } from "@/test/render";
 import { api } from "@/test/tool-clients";
 import { PagesColumn } from "./PagesColumn";
 
-const list = vi.hoisted(() => ({ waiting: [] as string[] }));
+const list = vi.hoisted(() => ({
+	waiting: [] as string[],
+	/** Threads past the first page that wait for an answer. */
+	unread: [] as string[],
+	asks: 0,
+	failed: false,
+	more: vi.fn(),
+}));
 vi.mock("@/components/shell/ThreadList", () => ({
 	useThreadListModel: () => ({
 		model: {
-			needsCount: list.waiting.length,
-			asksCount: list.waiting.length,
+			needsCount: list.waiting.length + list.unread.length,
+			asksCount: list.asks,
 			needs: list.waiting.map((id) => ({
 				thread: { id },
-				info: { status: "approval" },
+				info: { status: id.startsWith("look") ? "failed" : "approval" },
 			})),
+		},
+		feed: {
+			hasNextPage: list.unread.length > 0,
+			isFetching: false,
+			isError: list.failed,
+			fetchNextPage: list.more,
 		},
 	}),
 }));
@@ -43,6 +56,10 @@ vi.mock("@/lib/api/hooks/use-previews-orpc", async (real) => ({
 
 beforeEach(() => {
 	list.waiting = [];
+	list.unread = [];
+	list.asks = 0;
+	list.failed = false;
+	list.more.mockReset();
 	previews.data = [];
 });
 
@@ -73,13 +90,45 @@ async function column(url: string) {
 }
 
 describe("the managing pages' column", () => {
-	it("links the waiting count to the first waiting thread and names the count", async () => {
-		list.waiting = ["t-first", "t-second"];
+	it("links the waiting count to the first waiting thread and says what the count is made of", async () => {
+		list.waiting = ["t-first", "t-second", "t-third"];
+		list.asks = 2;
 		const c = await column("/settings");
 		expect(c.needs()?.getAttribute("href")).toBe("/threads/t-first");
 		expect(c.needs()?.getAttribute("aria-label")).toBe(
-			"2 to answer, open the first",
+			"2 to answer, 1 needs a look, open the first",
 		);
+	});
+
+	it("reads on past threads that only want a look, opens none of them, and links the one to answer once it has it", async () => {
+		list.waiting = ["look-1", "look-2"];
+		list.unread = ["t-ask"];
+		list.asks = 1;
+		const early = await column("/settings");
+		expect(list.more).toHaveBeenCalledTimes(1);
+		expect(early.needs()?.textContent).toContain("3");
+		expect(early.needs()?.tagName).toBe("SPAN");
+		expect(early.needs()?.getAttribute("aria-label")).toBe(
+			"1 to answer, 2 need a look",
+		);
+		list.waiting = ["look-1", "look-2", "t-ask"];
+		list.unread = [];
+		const c = await column("/settings");
+		expect(c.needs()?.getAttribute("href")).toBe("/threads/t-ask");
+		expect(list.more).toHaveBeenCalledTimes(1);
+	});
+
+	it("opens nothing when the page that holds the thread to answer did not load", async () => {
+		list.waiting = ["look-1", "look-2"];
+		list.unread = ["t-ask"];
+		list.asks = 1;
+		list.failed = true;
+		const c = await column("/settings");
+		expect(c.needs()?.tagName).toBe("SPAN");
+		expect(c.needs()?.getAttribute("aria-label")).toBe(
+			"1 to answer, 2 need a look",
+		);
+		expect(list.more).not.toHaveBeenCalled();
 	});
 
 	it("shows no waiting count when nothing waits", async () => {

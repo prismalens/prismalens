@@ -197,6 +197,33 @@ describe("the list's sections", () => {
 		await press(q("settled-toggle"));
 		expect(rowsIn("settled")).toEqual([]);
 	});
+	it("brings Settled to the top when a press opens it, and moves nothing when it closes or a redraw finds it open", async () => {
+		const seen: unknown[] = [];
+		vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+			this: Element,
+			how,
+		) {
+			seen.push([this.getAttribute("data-testid"), how]);
+		});
+		await draw({ model });
+		await press(q("settled-toggle"));
+		const opened = [["thread-section-settled", { block: "start" }]];
+		expect(seen).toEqual(opened);
+		await leave();
+		await draw({ model });
+		expect(rowsIn("settled")).toEqual(["s"]);
+		await press(q("settled-toggle"));
+		expect(rowsIn("settled")).toEqual([]);
+		expect(seen).toEqual(opened);
+	});
+	it("keeps what the list says about itself right above Settled, or last with nothing settled", async () => {
+		const notice = <p data-testid="said">Update the list</p>;
+		const { again } = await draw({ model, notice });
+		const line = () => q("said")?.parentElement;
+		expect(line()?.nextElementSibling).toBe(q("thread-section-settled"));
+		await again({ model: listOf(row("d", "done", 1)), notice });
+		expect(q("thread-sections")?.lastElementChild).toBe(line());
+	});
 	it("shows no Settled when nothing is settled, and counts the settled threads past what loaded", async () => {
 		const units: ThreadUnit[] = [
 			{ section: "active", threads: [row("d", "done", 1)] },
@@ -240,8 +267,8 @@ describe("the list's sections", () => {
 
 describe("a row's pin", () => {
 	const pinOf = (id: string) =>
-		document.querySelector<HTMLElement>(
-			`[data-row="${id}"] [data-testid="row-pin"]`,
+		document.querySelector<HTMLButtonElement>(
+			`[data-row="${id}"] button[data-testid="row-pin"]`,
 		);
 	it("is a button that pins an unpinned thread and unpins a pinned one, and opens neither", async () => {
 		const { router } = await draw({
@@ -263,17 +290,29 @@ describe("a row's pin", () => {
 		]);
 		expect(router.state.location.pathname).toBe("/");
 	});
-	it("is offered on no settled row, which would stay in Settled", async () => {
+	it("is offered on no settled row that is not pinned, and unpins one that is", async () => {
 		await draw({
 			model: listOf(
 				row("d", "done", 1),
 				row("s", "done", 9, { settledAt: ago(8), section: "settled" }),
+				row("sp", "done", 10, {
+					settledAt: ago(8),
+					section: "settled",
+					pinnedAt: ago(9),
+				}),
 			),
 		});
 		await press(q("settled-toggle"));
-		await until(() => expect(pinOf("d")).not.toBeNull());
-		expect(rowsIn("settled")).toEqual(["s"]);
+		await until(() => expect(rowsIn("settled")).toEqual(["s", "sp"]));
+		expect(pinOf("d")?.getAttribute("aria-label")).toBe("Pin");
 		expect(pinOf("s")).toBeNull();
+		expect(pinOf("sp")?.getAttribute("aria-label")).toBe("Unpin");
+		await press(pinOf("sp"));
+		await until(() =>
+			expect(pin.mock.calls.map((c) => c[0])).toEqual([
+				{ id: "sp", on: false },
+			]),
+		);
 	});
 });
 
@@ -488,7 +527,7 @@ describe("how a row reads", () => {
 		expect(wrap("a")?.contains("bg-row-selected")).toBe(false);
 	});
 
-	it("walks with the arrows, and says so when there is no thread", async () => {
+	it("walks with the arrows, and says so when there is no thread or none the filter keeps", async () => {
 		const model = listOf(row("a", "done", 1), row("b", "done", 2));
 		const { again } = await draw({ model });
 		const at = () => document.activeElement?.getAttribute("data-id");
@@ -499,6 +538,8 @@ describe("how a row reads", () => {
 		expect(at()).toBe("b");
 		await key("ArrowUp");
 		expect(at()).toBe("a");
+		await again({ model, filter: () => false });
+		expect(q("threads-empty")?.textContent).toBe("No threads match");
 		await again({ model: listOf() });
 		expect(q("threads-empty")?.textContent).toBe("No threads yet");
 	});

@@ -8,6 +8,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { terminalStore } from "@/lib/terminal/store";
 import { orpc } from "../orpc-client";
 import { repositoryKeys } from "./use-repositories-orpc";
 
@@ -95,8 +96,9 @@ export function useLocateProject() {
 		...orpc.projectSettings.locate.mutationOptions({
 			meta: { ownError: "The line on the project's page" },
 		}),
-		onSuccess: (next) => {
+		onSuccess: (next, { id }) => {
 			keep(queryClient, next);
+			terminalStore.projectMoved(id);
 			void queryClient.invalidateQueries({ queryKey: repositoryKeys.all() });
 			void queryClient.invalidateQueries({
 				queryKey: orpc.sources.gitAccess.key(),

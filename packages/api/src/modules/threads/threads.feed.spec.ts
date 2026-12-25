@@ -443,6 +443,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 				settledAt: null,
 				settleActionId: expect.any(String),
 				teardownAt: null,
+				reopenedAt: expect.any(Date),
 				updatedAt: stamp,
 			},
 		});

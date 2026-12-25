@@ -29,6 +29,8 @@ export interface SectionFacts {
 	lastVisitedAt: Date | null;
 	settledAt: Date | null;
 	lastActivityAt: Date;
+	/** Its quiet days count from here when later than the activity. */
+	reopenedAt?: Date | null;
 	/** Off: a usage limit waits for the user, so a Limited thread needs them. */
 	autoResume?: boolean | null;
 	/** A usage limit's known reset; without one a Limited thread can't resume by itself. */
@@ -98,11 +100,15 @@ export function threadSection(
 
 /** Past the quiet days with no settle: the only case `holdsWork` can change. */
 export function isQuiet(
-	t: Pick<SectionFacts, "lastActivityAt">,
+	t: Pick<SectionFacts, "lastActivityAt" | "reopenedAt">,
 	now: Date,
 	settleAfterDays: number,
 ): boolean {
-	return now.getTime() - t.lastActivityAt.getTime() >= settleAfterDays * DAY_MS;
+	const since = Math.max(
+		t.lastActivityAt.getTime(),
+		t.reopenedAt?.getTime() ?? 0,
+	);
+	return now.getTime() - since >= settleAfterDays * DAY_MS;
 }
 
 export interface Sectioned {
