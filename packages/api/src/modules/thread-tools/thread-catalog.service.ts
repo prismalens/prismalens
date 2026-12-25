@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Inject, Injectable, Optional } from "@nestjs/common";
+import type { AccountStop } from "@prismalens/config/harness";
 import {
 	type AgentLimits,
 	type HarnessStatus,
@@ -161,11 +162,29 @@ function agentLines(
 	];
 }
 
+const STOPPED: Record<AccountStop["mode"], string> = {
+	out_of_credit: "out of credit",
+	key_rejected: "API key rejected",
+	spend_cap: "spend cap reached",
+};
+
 function readyWords(h: HarnessStatus): string {
 	if (h.off) return "turned off in Settings";
-	if (h.accountStops?.length)
+	const stops = h.accountStops ?? [];
+	// No provider: the agent has one account, so nothing it runs gets past this.
+	if (stops.some((s) => s.provider === null))
 		return "its account stopped the last run; the user has to act";
-	return h.runnable ? "ready" : "not ready; the user can check it in Settings";
+	if (!h.runnable) return "not ready; the user can check it in Settings";
+	if (!stops.length) return "ready";
+	const stopped = stops.map(
+		(s) => `${sanitizeUntrustedLine(s.provider ?? "")} (${STOPPED[s.mode]})`,
+	);
+	return [
+		`ready, except models from ${stopped.join(", ")}`,
+		...(h.readiness?.state === "account-stopped"
+			? ["its default model is one of these, so name another"]
+			: []),
+	].join("; ");
 }
 
 function limitWords(limits: AgentLimits | undefined): string[] {

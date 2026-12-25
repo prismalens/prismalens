@@ -805,11 +805,16 @@ describe("read tools for the coding agent (#848)", () => {
 			expect(result.tools.find((t) => t.name === "pl_thread_title")?.description).toContain(silent);
 		});
 
-		it("refuses too few or too many words", async () => {
-			for (const title of ["Pool", "one two three four five six seven eight"]) {
-				const out = await use(mocks(), "pl_thread_title", { title });
-				expect(out.value).toEqual(failure("invalid_input"));
-			}
+		it("takes one word, which the user may have asked for, and refuses more than seven", async () => {
+			const m = mocks();
+			const long = await use(m, "pl_thread_title", { title: "one two three four five six seven eight" });
+			expect(long.value).toEqual(failure("invalid_input"));
+			expect(m.investigation.updateMany).not.toHaveBeenCalled();
+			const one = await use(m, "pl_thread_title", { title: "Pool" });
+			expect(one.value).toEqual({ done: true });
+			expect(m.investigation.updateMany).toHaveBeenCalledWith(
+				expect.objectContaining({ data: { title: "Pool", titleSetBy: "agent" } }),
+			);
 		});
 	});
 
