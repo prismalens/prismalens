@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** A focused e2e dispatch fails when its legs' reports hold no test besides the setups. */
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {

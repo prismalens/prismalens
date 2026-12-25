@@ -4,6 +4,7 @@
 // The release and nightly workflows' decision scripts, run as bash with gh, npm and node
 // stubbed: what a cancelled nightly stage reports, which release takes `latest`, and that two
 // overlapping releases never hand npm's `latest` back to the older one (#717).
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

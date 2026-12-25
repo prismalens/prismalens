@@ -5,6 +5,7 @@
 // pruned before its pointer moved, a crashed install's staging dir run as a runtime, a warm
 // cache bypassing the manifest pin, a damaged entry point run as if whole, and npm's proxy
 // and CA settings lost to `npm config get` refusing protected keys.
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";

@@ -6,6 +6,10 @@ import type { ReactNode, RefObject } from "react";
 import { FAMILY_CLASS, SURFACE } from "@/components/kit/Popover";
 import { cn } from "@/lib/utils";
 
+/** Between the row and its card, and between the card and the screen's edge. */
+const GAP = 6;
+const EDGE = 8;
+
 /**
  * A sidebar row's peek or ask card, beside the row: placed at the row through a virtual
  * anchor, so the row draws without this code (#1101 category 12).
@@ -37,6 +41,7 @@ export function RowCard({
 		| undefined;
 	children: ReactNode;
 }) {
+	const row = side === "bottom" && anchor.current?.getBoundingClientRect();
 	return (
 		<P.Root
 			open
@@ -51,8 +56,8 @@ export function RowCard({
 				<P.Content
 					side={side}
 					align="start"
-					sideOffset={6}
-					collisionPadding={8}
+					sideOffset={GAP}
+					collisionPadding={EDGE}
 					onOpenAutoFocus={(e) => e.preventDefault()}
 					onCloseAutoFocus={(e) => e.preventDefault()}
 					// Its own row taking focus, as when React moves that row, is not leaving the card.
@@ -66,10 +71,17 @@ export function RowCard({
 						FAMILY_CLASS.card,
 						// It opens over the page's own text, which reads through the shared glass.
 						"[--glass:var(--surface-2)]",
-						// Not the room left on its side: capped by that, a card that grows never turns to the roomier one.
-						"max-h-[70dvh] p-3",
+						"max-h-[70dvh] max-w-[calc(100vw-16px)] p-3",
 						passive && "pointer-events-none",
 					)}
+					// The roomier side of the row, not the side it is on: capped by that one, a card that grows never turns.
+					style={
+						row
+							? {
+									maxHeight: `min(70dvh, max(${Math.floor(row.top)}px, 100dvh - ${Math.ceil(row.bottom)}px) - ${GAP + EDGE}px)`,
+								}
+							: undefined
+					}
 					data-testid={testId}
 					{...hold}
 				>

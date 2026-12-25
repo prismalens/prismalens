@@ -3,6 +3,7 @@
 
 // The one list of what a release or nightly attaches (#1239 (a)): its payload and attached sets, which
 // installer leads where, the names old and new tags classify by, and the manifest the site reads.
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
