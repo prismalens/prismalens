@@ -5,6 +5,7 @@ import "./test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	globSync,
 	mkdirSync,
 	mkdtempSync,
@@ -92,9 +93,17 @@ mkdirSync(held);
 writeFileSync(join(held, "file"), "x");
 // Windows refuses to remove a running process's working folder; elsewhere a read-only folder keeps its files.
 if (process.platform === "win32")
-	spawn(process.execPath, ["-e", "setTimeout(() => {}, 20_000)"], { cwd: held, detached: true, stdio: "ignore", windowsHide: true }).unref();
-else chmodSync(held, 0o500);
+{
+	const holder = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"], { cwd: held, detached: true, stdio: "ignore", windowsHide: true });
+	holder.unref();
+	console.log("holder=" + holder.pid);
+} else chmodSync(held, 0o500);
+console.log("held=" + JSON.stringify(held));
 test("t", () => {});`);
+	// Let go of the folder, so this file's own temp can be removed.
+	const holder = /holder=(\d+)/.exec(run.output)?.[1];
+	if (holder) process.kill(Number(holder));
+	else chmodSync(JSON.parse(/held=(".*")/.exec(run.output)[1]), 0o700);
 	assert.equal(run.left.length, 1, run.output);
 	assert.match(run.left[0], /^prismalens-test-/);
 	assert.ok(run.output.includes(run.left[0]), run.output);
