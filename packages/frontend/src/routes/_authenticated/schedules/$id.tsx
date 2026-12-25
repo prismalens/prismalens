@@ -16,8 +16,8 @@ import {
 import { whenText } from "@/components/schedules/schedule-time";
 import { useOlderTicks } from "@/components/schedules/use-older-ticks";
 import { Confirm } from "@/components/shared/Confirm";
+import { SectionTitle } from "@/components/shared/SettingRow";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
-import { LayoutToggles } from "@/components/shell/LayoutToggles";
 import { Button } from "@/components/ui/button";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { useToast } from "@/hooks/use-toast";
@@ -127,16 +127,14 @@ function ScheduleHistoryPage() {
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			<ScheduleHeader
-				name={s.name}
-				ctx={headerCtx}
-				canEdit={!!canEdit}
-				running={runNow.isPending || !!s.liveRunId}
-				end={<LayoutToggles />}
-			/>
-
 			<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 @container">
-				<div className="mx-auto grid max-w-(--reading-w) gap-5 pt-1">
+				<div className="mx-auto grid max-w-(--reading-w) gap-5">
+					<ScheduleHeader
+						name={s.name}
+						ctx={headerCtx}
+						canEdit={!!canEdit}
+						running={runNow.isPending || !!s.liveRunId}
+					/>
 					{!canEdit && <HostOnlyNote hostName={hostName} />}
 					{!s.enabled && s.pausedReason && (
 						<Note tone="warn" icon={<TriangleAlert />}>
@@ -153,9 +151,9 @@ function ScheduleHistoryPage() {
 					)}
 					<Facts schedule={s} />
 					<section>
-						<h2 className="mb-1.5 ml-1 text-heading text-text-2">Runs</h2>
+						<SectionTitle>Runs</SectionTitle>
 						{ticks.length === 0 ? (
-							<p className="px-1 text-body text-text-3">
+							<p className="pt-2 text-body text-text-3">
 								No runs yet. The first is{" "}
 								{whenText(s.nextRunAt) || "when you resume it"}.
 							</p>

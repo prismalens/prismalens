@@ -1,28 +1,21 @@
-- group "Needs you":
-  - button "4 to answer"
-  - button "4 need a look"
-  - button "Next"
 - region "Pinned":
-  - heading "Pinned" [level=2]:
-    - button "Pinned" [expanded]
   - img "Done"
   - link "Flaky test in payments":
     - /url: /threads/00000000-0000-4000-8000-000000000011
-  - img "Pinned"
   - time: /[\d,.]+[bkmBKM]+/
   - text: api
   - img "Claude Code"
+  - button "Unpin"
   - button "Settle"
   - button "Thread actions"
 - region "Threads":
-  - heading "Threads" [level=2]:
-    - button "Threads" [expanded]
   - img "Question"
   - link "Which commit changed maxIdle?":
     - /url: /threads/00000000-0000-4000-8000-000000000006
   - time: /[\d,.]+[bkmBKM]+/
   - text: payments
   - img "Claude Code"
+  - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"
   - img "Approval needed"
@@ -31,6 +24,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: checkout
   - img "Claude Code"
+  - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"
   - img "Approval needed"
@@ -39,6 +33,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: payments
   - img "Claude Code"
+  - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"
   - img "Question"
@@ -47,6 +42,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: No project
   - img "Claude Code"
+  - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"
   - img "Blocked"
@@ -55,6 +51,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: checkout
   - img "Claude Code"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img "Failed"
@@ -63,6 +60,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: checkout
   - img "Claude Code"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img "Blocked"
@@ -71,6 +69,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: checkout
   - img "Claude Code"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img "Blocked"
@@ -79,6 +78,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: checkout
   - img "Codex"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img "Working"
@@ -88,6 +88,7 @@
   - text: api
   - 'img /Pull request #\d+, checks failing, and 1 more/'
   - img "Claude Code"
+  - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"
   - img "Working"
@@ -97,6 +98,7 @@
   - text: No project
   - 'img /Pull request #\d+, checks failing, and 1 more/'
   - img "Codex"
+  - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"
   - img "Working"
@@ -106,6 +108,7 @@
   - text: payments
   - 'img /Pull request #\d+, checks failing, and 1 more/'
   - img "Claude Code"
+  - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"
   - img "Working"
@@ -115,6 +118,7 @@
   - text: payments
   - 'img /Pull request #\d+, checks failing, and 1 more/'
   - img "Claude Code"
+  - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"
   - img "Working"
@@ -124,6 +128,7 @@
   - text: checkout
   - 'img /Pull request #\d+, checks failing, and 1 more/'
   - img "Claude Code"
+  - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"
   - img "Waiting"
@@ -133,6 +138,7 @@
   - text: checkout
   - 'img /Pull request #\d+, checks failing/'
   - img "Codex"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img "Done"
@@ -141,6 +147,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: api
   - img "Claude Code"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img "Waiting"
@@ -149,6 +156,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: api
   - img "Codex"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img /Working, quiet for \d+ min/
@@ -158,6 +166,7 @@
   - text: No project
   - 'img /Pull request #\d+, checks failing, and 1 more/'
   - img "Claude Code"
+  - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"
   - img "Waiting"
@@ -166,6 +175,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: payments
   - img "Claude Code"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img "Waiting"
@@ -175,6 +185,7 @@
   - text: api
   - 'img /Pull request #\d+, draft/'
   - img "Claude Code"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img "Limited"
@@ -184,6 +195,7 @@
   - text: No project
   - 'img /Pull request #\d+, draft/'
   - img "Claude Code"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img "Failed"
@@ -192,6 +204,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: No project
   - img "Claude Code"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img "Done"
@@ -200,6 +213,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: No project
   - img "Claude Code"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img "Done"
@@ -208,6 +222,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: checkout
   - img "Claude Code"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img "Done"
@@ -216,6 +231,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: payments
   - img "Codex"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img "Done"
@@ -224,6 +240,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: api
   - img "Claude Code"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - button "Show 8 more"

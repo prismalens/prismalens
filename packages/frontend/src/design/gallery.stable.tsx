@@ -3,19 +3,14 @@
 
 import type {
 	GitAccess,
-	Investigation,
 	ProjectImportScan,
 	Schedule,
 	ScheduleTick,
-	ThreadStatus,
 	ThreadStatusInfo,
 } from "@prismalens/contracts";
 import { ListGrid } from "@/components/kit/ListCard";
 import { ImportList } from "@/components/projects/ImportProjects";
-import {
-	GitAccessLine,
-	ProjectThreads,
-} from "@/components/projects/ProjectPage";
+import { GitAccessLine } from "@/components/projects/ProjectPage";
 import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
 import {
 	Facts,
@@ -268,42 +263,6 @@ const MANY_SCHEDULES = Array.from({ length: 15 }, (_, i) =>
 );
 
 // --- Projects -------------------------------------------------------------
-
-const thread = (
-	id: string,
-	title: string | null,
-	status: Investigation["status"],
-): Investigation =>
-	({ id: `t-${id}`, title, status }) as unknown as Investigation;
-
-const THREADS: [Investigation, ThreadStatus][] = [
-	[
-		thread("ask", "Should the migration drop the old column?", "running"),
-		"question",
-	],
-	[
-		thread("approval", "Run the e2e suite against staging", "running"),
-		"approval",
-	],
-	[thread("running", "Fix the flaky checkout test", "running"), "working"],
-	[thread("pending", "Bump the lockfile", "pending"), "waiting"],
-	[thread("done", "Explain how refunds are retried", "completed"), "done"],
-	[thread("failed", "Upgrade the payment SDK", "failed"), "failed"],
-	[thread("stopped", "Draft the release notes", "cancelled"), "stopped"],
-	[thread("untitled", null, "completed"), "done"],
-	[
-		thread(
-			"long",
-			"Investigate why the nightly import sometimes writes duplicate rows into the ledger table when two workers pick up the same batch",
-			"completed",
-		),
-		"done",
-	],
-];
-const statusOf = new Map(THREADS.map(([t, s]) => [t.id, s]));
-const MANY_THREADS = Array.from({ length: 50 }, (_, i) =>
-	thread(`many-${i}`, `Thread ${i + 1}`, i % 4 === 0 ? "running" : "completed"),
-);
 
 const access = (p: Partial<GitAccess>): GitAccess => ({
 	state: "ready",
@@ -565,61 +524,6 @@ export const stableGallery: GallerySection[] = [
 					onRefresh={noop}
 				/>
 			</div>
-		),
-	},
-	{
-		id: "project-threads",
-		title: "Project page threads: every status, untitled, long title",
-		render: () => (
-			<ProjectThreads
-				rows={THREADS.map(([t]) => t)}
-				loading={false}
-				error={null}
-				onRetry={noop}
-				statusOf={(t) => statusOf.get(t.id) ?? "done"}
-			/>
-		),
-	},
-	{
-		id: "project-threads-states",
-		title: "Project page threads: loading, failed, none",
-		render: () => (
-			<div className="grid gap-4">
-				<ProjectThreads
-					rows={[]}
-					loading
-					error={null}
-					onRetry={noop}
-					statusOf={() => "done"}
-				/>
-				<ProjectThreads
-					rows={[]}
-					loading={false}
-					error={new Error("PrismaLens is not answering.")}
-					onRetry={noop}
-					statusOf={() => "done"}
-				/>
-				<ProjectThreads
-					rows={[]}
-					loading={false}
-					error={null}
-					onRetry={noop}
-					statusOf={() => "done"}
-				/>
-			</div>
-		),
-	},
-	{
-		id: "project-threads-many",
-		title: "Project page threads: the 50 the page lists, with no count or more",
-		render: () => (
-			<ProjectThreads
-				rows={MANY_THREADS}
-				loading={false}
-				error={null}
-				onRetry={noop}
-				statusOf={(t) => (t.status === "running" ? "working" : "done")}
-			/>
 		),
 	},
 ];

@@ -46,10 +46,11 @@ export function RowBadges({ t }: { t: Pick<ThreadRow, "pr" | "harness"> }) {
 				<span
 					role="img"
 					aria-label={agentName(t.harness)}
-					className="flex size-3.5 shrink-0 items-center justify-center overflow-hidden opacity-80"
+					className="flex h-3.5 w-4 shrink-0 items-center justify-center opacity-80"
 					data-testid="row-badge-agent"
 					{...fact("agent")}
 				>
+					{/* Never clipped: a brand's own minimum size (OpenCode's 16 by 20) may pass the slot. */}
 					<AgentMark id={t.harness} className="size-3.5" />
 				</span>
 			)}

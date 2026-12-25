@@ -3,6 +3,7 @@
 
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
+import type { KeyboardEvent } from "react";
 import { Pool, Row } from "@/components/shared/Row";
 import { Loading, Problem } from "@/components/shared/State";
 import { Input } from "@/components/ui/input";
@@ -14,6 +15,24 @@ import { SETTINGS_SECTIONS, type SettingsTab } from "./settings-sections";
 /** The search kept in the URL (`?q=`), so a result's Back returns to the list. */
 export function useSettingsQuery(): string {
 	return useSearch({ strict: false, select: (s) => s.q ?? "" }) as string;
+}
+
+const RESULTS = "settings-results";
+
+/** Moves the focus along the results by arrow; up from the first returns to the box. */
+function moveInResults(e: KeyboardEvent<HTMLElement>, open = false): void {
+	const step = { ArrowDown: 1, ArrowUp: -1 }[e.key] ?? 0;
+	if (!step && !(open && e.key === "Enter")) return;
+	const links = [...document.querySelectorAll<HTMLElement>(`#${RESULTS} a`)];
+	const to = links.indexOf(document.activeElement as HTMLElement) + step;
+	if (!step) {
+		// From the result, so the focus follows it to its page and doesn't stay in the box.
+		links[0]?.focus();
+		links[0]?.click();
+	} else if (to >= 0) links[to]?.focus();
+	else if (!open)
+		document.querySelector<HTMLElement>(`[aria-controls=${RESULTS}]`)?.focus();
+	if (links.length) e.preventDefault();
 }
 
 /** Search across Settings (#1101 cat 18), above the page list and on the phone's landing. */
@@ -33,8 +52,12 @@ export function SettingsSearchBox({ query }: { query: string }) {
 					replace: true,
 				})
 			}
+			onKeyDown={(e) => {
+				if (query && !e.nativeEvent.isComposing) moveInResults(e, true);
+			}}
 			placeholder="Search settings"
 			aria-label="Search settings"
+			aria-controls={query ? RESULTS : undefined}
 			className="mb-3"
 			data-testid="settings-search"
 		/>
@@ -51,8 +74,7 @@ export function SettingsResults({ query }: { query: string }) {
 	// Read here, not at module load: SettingsFrame imports this file too.
 	const page = new Map(SETTINGS_SECTIONS.map((s) => [s.tab, s.label]));
 	return (
-		<div data-testid="settings-results">
-			<h2 className="mb-4 text-display">Results</h2>
+		<div id={RESULTS} data-testid="settings-results">
 			{previews.status === "failed" && (
 				<Problem
 					text="Previews didn't load, so they aren't in these results."
@@ -68,7 +90,7 @@ export function SettingsResults({ query }: { query: string }) {
 				</p>
 			)}
 			{found.length > 0 && (
-				<Pool>
+				<Pool onKeyDown={moveInResults}>
 					{found.map((s) => (
 						<Row
 							key={`${s.tab}-${s.anchor ?? s.name}`}

@@ -21,16 +21,9 @@ const folder = {
 	syncHead: null,
 };
 const h = vi.hoisted(() => ({
-	box: null as { runBaseLoading?: boolean } | null,
 	repo: null as Record<string, unknown> | null,
 }));
 
-vi.mock("@/components/thread/NewThread", () => ({
-	NewThread: (props: NonNullable<typeof h.box>) => {
-		h.box = props;
-		return null;
-	},
-}));
 vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
 	...(await importOriginal<
 		typeof import("@/lib/api/hooks/use-repositories-orpc")
@@ -50,12 +43,6 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
 		isError: false,
 		refetch: vi.fn(),
 	}),
-}));
-vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
-	useThreadAskState: () => ({
-		statusFor: (_id: string, info: unknown) => info,
-	}),
-	useThreads: () => ({ data: { data: [] }, isLoading: false, error: null }),
 }));
 vi.mock("@/lib/api/hooks/use-app-settings-orpc", async (importOriginal) => ({
 	...(await importOriginal<
@@ -110,7 +97,6 @@ vi.mock("@tanstack/react-router", () => ({
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
-	h.box = null;
 	h.repo = null;
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -121,12 +107,7 @@ afterEach(async () => {
 	container.remove();
 });
 
-describe("a project page while its run base loads (COMP1)", () => {
-	it("tells NewThread the run base is loading for a local git project", async () => {
-		await act(async () => root.render(<ProjectPage id="r1" />));
-		expect(h.box?.runBaseLoading).toBe(true);
-	});
-
+describe("a project page while its run base loads", () => {
 	it("draws the token picker for a project whose credential problem is ambiguous", async () => {
 		h.repo = {
 			...folder,

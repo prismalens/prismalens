@@ -15,12 +15,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { PHONE } from "@/hooks/use-media-query";
 import { setListSearch } from "@/lib/list-search";
+import { setSettledOpen } from "@/lib/settled-open";
 import { threadList } from "@/lib/thread-list";
 import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { ThreadListView, type ThreadListViewProps } from "./ThreadListView";
 
 const answer = vi.hoisted(() => vi.fn());
+const pin = vi.hoisted(() =>
+	vi.fn(async (_: { id: string; on: boolean }) => {}),
+);
+vi.mock("@/lib/api/hooks/use-threads-orpc", async (real) => ({
+	...(await real<object>()),
+	threadMenuMutations: { pin: () => ({ mutate: pin }) },
+}));
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children?: ReactNode }) => children,
 }));
@@ -130,6 +138,7 @@ async function until(check: () => void) {
 
 beforeEach(() => {
 	answer.mockReset();
+	pin.mockClear();
 	localStorage.clear();
 	// happy-dom draws nothing, so every element that is in the page counts as seen.
 	vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([
@@ -137,7 +146,10 @@ beforeEach(() => {
 	] as unknown as DOMRectList);
 });
 afterEach(() => {
-	act(() => setListSearch(""));
+	act(() => {
+		setListSearch("");
+		setSettledOpen(false);
+	});
 	vi.restoreAllMocks();
 });
 
@@ -149,32 +161,94 @@ describe("the list's sections", () => {
 		row("p", "done", 50, { pinnedAt: ago(5) }),
 		row("s", "done", 90, { settledAt: ago(80), section: "settled" }),
 	);
-	it("lists asks first, then other needs, then the newest, with pinned apart and Settled folded", async () => {
+	const badge = () => q("thread-section-settled-count")?.textContent;
+	it("lists pinned rows, then asks, other needs and the newest, with Settled last, closed, its number in a badge", async () => {
 		await draw({ model });
 		expect(rowsIn("pinned")).toEqual(["p"]);
 		expect(rowsIn("threads")).toEqual(["a", "f", "d1"]);
 		expect(rowsIn("settled")).toEqual([]);
-		expect(q("thread-section-settled-count")?.textContent).toBe("1");
+		expect(q("settled-toggle")?.getAttribute("aria-expanded")).toBe("false");
+		expect(badge()).toBe("1");
+		expect(q("thread-sections")?.lastElementChild).toBe(
+			q("thread-section-settled"),
+		);
 	});
-	it("opens Settled, and keeps it open on the next visit", async () => {
+	it("puts no count strip and no heading over pinned threads or the rest", async () => {
 		await draw({ model });
+		expect(
+			[...document.querySelectorAll("h2")].map((h) => h.textContent),
+		).toEqual(["Settled1"]);
+		expect(q("thread-sections")?.firstElementChild).toBe(
+			q("thread-section-pinned"),
+		);
+	});
+	it("keeps an opened Settled open when the list is drawn again, its badge still there, and stores nothing for the next start", async () => {
+		localStorage.setItem("pl.threads.shut", "[]");
+		await draw({ model });
+		expect(rowsIn("settled")).toEqual([]);
+		localStorage.clear();
 		await press(q("settled-toggle"));
 		expect(rowsIn("settled")).toEqual(["s"]);
-		expect(localStorage.getItem("pl.threads.shut")).toBe("[]");
+		expect(badge()).toBe("1");
 		await leave();
 		await draw({ model });
 		expect(rowsIn("settled")).toEqual(["s"]);
+		expect(localStorage).toHaveLength(0);
+		await press(q("settled-toggle"));
+		expect(rowsIn("settled")).toEqual([]);
 	});
-	it("says on a folded section's head how many inside wait for an answer", async () => {
+	it("brings Settled to the top when a press opens it, and moves nothing when it closes or a redraw finds it open", async () => {
+		const seen: unknown[] = [];
+		vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+			this: Element,
+			how,
+		) {
+			seen.push([this.getAttribute("data-testid"), how]);
+		});
 		await draw({ model });
-		await press(q("threads-toggle"));
-		expect(rowsIn("threads")).toEqual([]);
-		expect(q("thread-section-threads-count")?.textContent).toBe("1");
-		expect(
-			q("threads-toggle")
-				?.querySelector('[role="img"]')
-				?.getAttribute("aria-label"),
-		).toBe("1 to answer");
+		await press(q("settled-toggle"));
+		const opened = [["thread-section-settled", { block: "start" }]];
+		expect(seen).toEqual(opened);
+		await leave();
+		await draw({ model });
+		expect(rowsIn("settled")).toEqual(["s"]);
+		await press(q("settled-toggle"));
+		expect(rowsIn("settled")).toEqual([]);
+		expect(seen).toEqual(opened);
+	});
+	it("keeps what the list says about itself right above Settled, or last with nothing settled", async () => {
+		const notice = <p data-testid="said">Update the list</p>;
+		const { again } = await draw({ model, notice });
+		const line = () => q("said")?.parentElement;
+		expect(line()?.nextElementSibling).toBe(q("thread-section-settled"));
+		await again({ model: listOf(row("d", "done", 1)), notice });
+		expect(q("thread-sections")?.lastElementChild).toBe(line());
+	});
+	it("shows no Settled when nothing is settled, and counts the settled threads past what loaded", async () => {
+		const units: ThreadUnit[] = [
+			{ section: "active", threads: [row("d", "done", 1)] },
+		];
+		const { again } = await draw({ model: threadList(units, 0, 0) });
+		expect(q("thread-section-settled")).toBeNull();
+		await again({ model: threadList(units, 0, 41) });
+		expect(badge()).toBe("41");
+	});
+	it("says only that there are no threads yet in an empty app", async () => {
+		await draw({ model: listOf() });
+		expect(q("thread-sections")?.textContent).toBe("No threads yet");
+		expect(q("thread-sections")?.querySelector("button")).toBeNull();
+	});
+	it("says no thread is open once every thread is settled, and nothing while a pinned one is there", async () => {
+		const settled = row("s", "done", 9, {
+			settledAt: ago(8),
+			section: "settled",
+		});
+		const { again } = await draw({ model: listOf(settled) });
+		expect(q("threads-empty")?.textContent).toBe("No open threads");
+		await again({
+			model: listOf(settled, row("p", "done", 5, { pinnedAt: ago(4) })),
+		});
+		expect(q("threads-empty")).toBeNull();
 	});
 	it("shows 25 rows and says how many more there are, past what loaded too", async () => {
 		const many = listOf(
@@ -191,180 +265,83 @@ describe("the list's sections", () => {
 	});
 });
 
-describe("the bar", () => {
-	it("counts what to answer and what to look at, past what loaded too, and stays when both are zero", async () => {
-		const model = threadList(
-			[
-				{ section: "needs", threads: [row("a", "approval", 2)] },
-				{
-					section: "needs",
-					threads: [row("f", "failed", 3, { unseen: true })],
-				},
-			] as ThreadUnit[],
-			4,
+describe("a row's pin", () => {
+	const pinOf = (id: string) =>
+		document.querySelector<HTMLButtonElement>(
+			`[data-row="${id}"] button[data-testid="row-pin"]`,
 		);
-		const { again } = await draw({ model });
-		expect(q("needs-bar-answer")?.textContent).toBe("1 to answer");
-		expect(q("needs-bar-look")?.getAttribute("aria-label")).toBe(
-			"3 need a look",
-		);
-		await again({ model: listOf(row("d", "done", 1)) });
-		expect(q("needs-bar-answer")?.textContent).toBe("0 to answer");
-		expect(q<HTMLButtonElement>("needs-bar-next")?.disabled).toBe(true);
-	});
-	it("counts answers from the server past what loaded, never as threads to look at", async () => {
-		const units = [
-			{ section: "needs", threads: [row("a", "approval", 2)] },
-		] as ThreadUnit[];
-		await draw({ model: threadList(units, 41, 0, undefined, 40) });
-		expect(q("needs-bar-answer")?.getAttribute("aria-label")).toBe(
-			"40 to answer",
-		);
-		expect(q("needs-bar-look")?.getAttribute("aria-label")).toBe(
-			"1 needs a look",
-		);
-	});
-	it("Next opens the first ask beside its row, and opens a stopped thread itself", async () => {
-		const model = listOf(
-			row("a", "approval", 2),
-			row("f", "failed", 3, { unseen: true }),
-		);
-		const { router } = await draw({ model, asks: asksFor("a") });
-		await press(q("needs-bar-next"));
-		await until(() => expect(q("row-ask-card")).not.toBeNull());
-		expect(q("row-ask-card")?.textContent).toContain("Run a");
+	it("is a button that pins an unpinned thread and unpins a pinned one, and opens neither", async () => {
+		const { router } = await draw({
+			model: listOf(
+				row("p", "done", 5, { pinnedAt: ago(4) }),
+				row("d", "done", 1),
+			),
+		});
+		await until(() => expect(pinOf("d")).not.toBeNull());
+		expect(pinOf("p")?.getAttribute("aria-label")).toBe("Unpin");
+		expect(pinOf("d")?.getAttribute("aria-label")).toBe("Pin");
+		await press(pinOf("d"));
+		await until(() => expect(pin).toHaveBeenCalledTimes(1));
+		await press(pinOf("p"));
+		await until(() => expect(pin).toHaveBeenCalledTimes(2));
+		expect(pin.mock.calls.map((c) => c[0])).toEqual([
+			{ id: "d", on: true },
+			{ id: "p", on: false },
+		]);
 		expect(router.state.location.pathname).toBe("/");
-		await press(q("needs-bar-next"));
+	});
+	it("is offered on no settled row that is not pinned, and unpins one that is", async () => {
+		await draw({
+			model: listOf(
+				row("d", "done", 1),
+				row("s", "done", 9, { settledAt: ago(8), section: "settled" }),
+				row("sp", "done", 10, {
+					settledAt: ago(8),
+					section: "settled",
+					pinnedAt: ago(9),
+				}),
+			),
+		});
+		await press(q("settled-toggle"));
+		await until(() => expect(rowsIn("settled")).toEqual(["s", "sp"]));
+		expect(pinOf("d")?.getAttribute("aria-label")).toBe("Pin");
+		expect(pinOf("s")).toBeNull();
+		expect(pinOf("sp")?.getAttribute("aria-label")).toBe("Unpin");
+		await press(pinOf("sp"));
 		await until(() =>
-			expect(router.state.location.pathname).toBe("/threads/f"),
+			expect(pin.mock.calls.map((c) => c[0])).toEqual([
+				{ id: "sp", on: false },
+			]),
 		);
 	});
-	it("brings the next ask once one is answered while Next runs", async () => {
-		const a = row("a", "approval", 2);
+});
+
+describe("an ask answered beside its row", () => {
+	it("takes its card away, gives focus back to the row and opens no other thread's ask", async () => {
 		const b = row("b", "approval", 3);
-		const { again } = await draw({
-			model: listOf(a, b),
-			asks: asksFor("a", "b"),
-		});
-		await press(q("needs-bar-next"));
-		await until(() => expect(q("row-ask-card")).not.toBeNull());
-		await armed();
-		await act(async () => {
-			document.activeElement?.dispatchEvent(
-				new KeyboardEvent("keydown", { key: "y", bubbles: true }),
-			);
-		});
-		await until(() =>
-			expect(answer.mock.calls[0]?.[0]).toMatchObject({
-				id: "a",
-				answer: { decision: "approve" },
-			}),
-		);
-		await again({
-			model: listOf(row("a", "done", 0), b),
-			asks: asksFor("b"),
-		});
-		await until(() =>
-			expect(q("row-ask-card")?.textContent).toContain("Run b"),
-		);
-	});
-});
-
-describe("Next, past what is drawn", () => {
-	const asking = Array.from({ length: 26 }, (_, i) =>
-		row(`n${i}`, "approval", i + 1),
-	);
-	const ids = asking.map((t) => t.id);
-
-	it("draws the 26th ask's row, past the 25 shown, and opens its card", async () => {
-		await draw({ model: listOf(...asking), asks: asksFor(...ids) });
-		await until(() => expect(rowsIn("threads")).toHaveLength(25));
-		for (const _ of ids) await press(q("needs-bar-next"));
-		await until(() =>
-			expect(q("row-ask-card")?.textContent).toContain("Run n25"),
-		);
-		expect(rowsIn("threads")).toEqual(ids);
-	});
-
-	it("asks for the row of a question the held list keeps out, then opens it", async () => {
-		const model = listOf(row("a", "done", 1));
-		const live = listOf(row("new", "approval", 0), row("a", "done", 1));
-		const onBring = vi.fn();
-		const { again } = await draw({
-			model: { ...model, needs: live.needs, needsCount: 1 },
-			asks: asksFor("new"),
-			onBring,
-		});
-		await press(q("needs-bar-next"));
-		expect(onBring.mock.calls).toEqual([["new"]]);
-		await again({ model: live, asks: asksFor("new"), onBring });
-		await until(() =>
-			expect(q("row-ask-card")?.textContent).toContain("Run new"),
-		);
-	});
-});
-
-describe("Next, once the reader has gone elsewhere", () => {
-	const b = row("b", "approval", 3);
-	const field = document.createElement("textarea");
-	afterEach(() => field.remove());
-
-	it.each([
-		["another thread is open", "c"],
-		["they type in the thread already open", null],
-	])(
-		"opens no further ask and takes no focus when %s",
-		async (_, currentId) => {
-			const { again } = await draw({
-				model: listOf(row("a", "approval", 2), b),
-				asks: asksFor("a", "b"),
-			});
-			await press(q("needs-bar-next"));
-			await until(() => expect(q("row-ask-card")).not.toBeNull());
-			await armed();
-			await key("y");
-			expect(answer).toHaveBeenCalledTimes(1);
-			const rest = {
-				model: listOf(row("a", "done", 0), b),
-				asks: asksFor("b"),
-			};
-			await again(rest);
-			document.body.append(field);
-			await act(async () => field.focus());
-			await again({ ...rest, currentId });
-			await act(async () => new Promise((r) => setTimeout(r, 850)));
-			expect(q("row-ask-card")).toBeNull();
-			expect(document.activeElement).toBe(field);
-		},
-		// It waits out both the card's arming and the pause before the next ask.
-		10_000,
-	);
-
-	it("takes no focus from a field entered as the next card was about to open", async () => {
 		const { again } = await draw({
 			model: listOf(row("a", "approval", 2), b),
 			asks: asksFor("a", "b"),
 		});
-		await press(q("needs-bar-next"));
-		await until(() => expect(q("row-ask-card")).not.toBeNull());
+		const link = document.querySelector<HTMLElement>('a[data-id="a"]');
+		await act(async () => link?.focus());
+		await key(" ");
+		await until(() => expect(q("row-ask-approve")).not.toBeNull());
+		await act(async () => q("row-ask-approve")?.focus());
 		await armed();
-		await key("y");
+		await press(q("row-ask-approve"));
+		expect(answer.mock.calls.map((c) => c[0].id)).toEqual(["a"]);
+		await again({ model: listOf(row("a", "done", 0), b), asks: asksFor("b") });
+		await until(() => expect(q("row-ask-card")).toBeNull());
+		expect(document.activeElement?.getAttribute("data-id")).toBe("a");
+		// A later ask on the same thread waits to be opened like any other.
 		await again({
-			model: listOf(row("a", "done", 0), b),
-			asks: asksFor("b"),
+			model: listOf(row("a", "approval", 0), b),
+			asks: asksFor("a", "b"),
 		});
-		document.body.append(field);
-		// The next ask is picked after a pause and opens 80 ms later; the field is entered in between.
-		const timers = vi.spyOn(globalThis, "setTimeout");
-		await act(async () => {
-			while (!timers.mock.calls.some((c) => c[1] === 80))
-				await new Promise((r) => setTimeout(r, 5));
-			field.focus();
-			await new Promise((r) => setTimeout(r, 200));
-		});
-		expect(document.activeElement).toBe(field);
+		await armed();
 		expect(q("row-ask-card")).toBeNull();
-	}, 10_000);
+	});
 });
 
 describe("a row", () => {
@@ -505,7 +482,7 @@ describe("how a row reads", () => {
 		expect(look("limit").time).toBe("in 2h");
 	});
 
-	it("marks a pin, who started it unless an agent did, and its agent, and prints no question", async () => {
+	it("shows a pinned thread's pin, who started it unless an agent did, and its agent, and prints no question", async () => {
 		const model = listOf(
 			row("a", "question", 1, {
 				harness: "codex",
@@ -523,11 +500,13 @@ describe("how a row reads", () => {
 				...(document
 					.querySelector(`[data-row="${id}"]`)
 					?.querySelectorAll(
-						'[aria-label="Pinned"],[data-testid="mark-started-by"],[data-testid="row-badge-agent"]',
+						'[data-testid="row-pin"],[data-testid="mark-started-by"],[data-testid="row-badge-agent"]',
 					) ?? []),
 			].map((m) => m.getAttribute("aria-label") ?? m.textContent);
-		expect(marks("a")).toEqual(["Forked from Nightly check", "Codex"]);
-		expect(marks("b")).toEqual(["Pinned"]);
+		await until(() =>
+			expect(marks("a")).toEqual(["Forked from Nightly check", "Codex", "Pin"]),
+		);
+		expect(marks("b")).toEqual(["Unpin"]);
 		expect(document.querySelector('[data-row="a"]')?.textContent).not.toContain(
 			"Which region?",
 		);

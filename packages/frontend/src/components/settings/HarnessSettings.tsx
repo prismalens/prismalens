@@ -81,6 +81,7 @@ import {
 import { signInNext } from "@/lib/failure-words";
 import { cn } from "@/lib/utils";
 import { rewindSession, subagentsOnStop } from "./agent-threads.settings";
+import { PageActions } from "./PageTop";
 import { StatePill } from "./source-words";
 
 function OpenAddAgent({ open }: { open: (value: boolean) => void }) {
@@ -155,16 +156,17 @@ export function HarnessSettings({ add }: { add?: boolean } = {}) {
 			)}
 
 			<SharedSetOffer />
-			<SettingGroup
-				title={settingOf("agent.agents").label}
-				count={listed.length || undefined}
-				testId={settingOf("agent.agents").anchor}
-				actions={
-					<AgentListActions agents={listed}>
-						<CheckAllButton agents={listed} />
-						{addAgent}
-					</AgentListActions>
-				}
+			<PageActions>
+				<AgentListActions agents={listed}>
+					<CheckAllButton agents={listed} />
+					{addAgent}
+				</AgentListActions>
+			</PageActions>
+			<section
+				id={settingOf("agent.agents").anchor}
+				aria-label={settingOf("agent.agents").label}
+				className="scroll-mt-24"
+				data-testid={settingOf("agent.agents").anchor}
 			>
 				{add && <OpenAddAgent open={setAdding} />}
 				{adding && <AddAgentDialog open onOpenChange={setAdding} />}
@@ -214,7 +216,7 @@ export function HarnessSettings({ add }: { add?: boolean } = {}) {
 				<Pool>
 					<CheckEveryRow />
 				</Pool>
-			</SettingGroup>
+			</section>
 
 			<SharedSetSettings />
 

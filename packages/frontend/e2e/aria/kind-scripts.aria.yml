@@ -2,7 +2,7 @@
 - region "acme/shop":
   - heading "acme/shop" [level=3]
   - paragraph:
-    - link "Open the project":
+    - link "Project settings":
       - /url: /projects/p1
 - region "Scripts":
   - heading "Scripts Add script" [level=3]:
@@ -18,7 +18,7 @@
 - region "acme/shop":
   - heading "acme/shop" [level=3]
   - paragraph:
-    - link "Open the project":
+    - link "Project settings":
       - /url: /projects/p1
 - region "Scripts":
   - heading "Scripts Add script" [level=3]:

@@ -159,6 +159,9 @@ test.describe("#1020 — thread list and Home", () => {
 	}) => {
 		const started = await captureStart(page);
 		const projectId = await addProject(page);
+		// The project's page takes the whole window, so New is back on the sidebar's pages.
+		await page.goto("/new");
+		await hydrated(page);
 		// New thread asks where first (#1101): the projects, then No project and Add project.
 		await page.getByTestId("nav-new").click();
 		const picker = page.getByRole("dialog", { name: "New thread in" });
@@ -477,12 +480,12 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(results.nth(1)).toContainText("Nightly flush job");
 	});
 
-	test("f. Search opens with the sidebar hidden, on Settings, and reaches the terminal", async ({
+	test("f. Search opens with the sidebar hidden, reaches the terminal, and offers none on Settings", async ({
 		page,
 	}) => {
-		await page.goto("/settings");
+		await page.goto("/new");
 		await hydrated(page);
-		await page.keyboard.press("[");
+		await page.getByRole("button", { name: "Hide the sidebar" }).click();
 		await expect(page.getByTestId("sidebar")).toHaveCount(0);
 		await expect(page.getByTestId("sidebar-show")).toBeVisible();
 		await page.keyboard.press("Control+k");
@@ -493,20 +496,30 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page.getByTestId("thread-search")).toBeHidden();
 		await page.getByTestId("sidebar-show").click();
 
+		const terminal = page
+			.getByTestId("panel-bottom")
+			.getByTestId("terminal-panel");
+		await page.keyboard.press("Control+k");
+		await page.getByTestId("thread-search-input").fill("term");
+		await page.getByTestId("thread-search-action-terminal").click();
+		await expect(terminal).toBeVisible();
+
 		await page.getByTestId("nav-settings").click();
 		await expect(page.getByTestId("settings-frame")).toBeVisible({
 			timeout: 15_000,
 		});
-		// Settings keeps the same sidebar: no separate back bar.
-		await expect(page.getByTestId("sidebar")).toBeVisible();
-		await expect(page.getByTestId("settings-back")).toHaveCount(0);
+		await expect(page.getByTestId("sidebar")).toBeHidden();
+		await expect(terminal).toBeHidden();
 		await page.keyboard.press("Control+k");
 		await expect(page.getByTestId("thread-search")).toBeVisible();
-		await page.getByTestId("thread-search-input").fill("term");
-		await page.getByTestId("thread-search-action-terminal").click();
-		await expect(
-			page.getByTestId("panel-bottom").getByTestId("terminal-panel"),
-		).toBeVisible();
+		// An action that is offered proves the list is drawn before the absent one is read.
+		await page.getByTestId("thread-search-input").fill("sheet");
+		await expect(page.getByTestId("thread-search-action-help")).toBeVisible();
+		await page.getByTestId("thread-search-input").fill("terminal");
+		await expect(page.getByTestId("thread-search-action-help")).toBeHidden();
+		await expect(page.getByTestId("thread-search-action-terminal")).toHaveCount(
+			0,
+		);
 	});
 
 	test("h. Settings sets how many quiet days settle a thread", async ({
@@ -575,6 +588,33 @@ test.describe("#1020 — thread list and Home", () => {
 		expect(sent).toHaveLength(1);
 	});
 
+	test("i2. a row shows OpenCode's mark whole, at its owner's smallest size of 16 by 20", async ({
+		page,
+	}) => {
+		await serveFeed(page, () => [threadRow({ harness: "opencode" })]);
+		await page.goto("/new");
+		const mark = page
+			.getByTestId("row-badge-agent")
+			.and(page.getByRole("img", { name: "OpenCode" }))
+			.getByTestId("agent-logo");
+		await expect(mark).toBeVisible({ timeout: 15_000 });
+		// What is left of the mark once every box around it that hides its overflow has cut it.
+		const shown = await mark.evaluate((el) => {
+			let { left, top, right, bottom } = el.getBoundingClientRect();
+			for (let up = el.parentElement; up; up = up.parentElement) {
+				const { overflowX, overflowY } = getComputedStyle(up);
+				if (overflowX === "visible" && overflowY === "visible") continue;
+				const box = up.getBoundingClientRect();
+				left = Math.max(left, box.left);
+				top = Math.max(top, box.top);
+				right = Math.min(right, box.right);
+				bottom = Math.min(bottom, box.bottom);
+			}
+			return { width: right - left, height: bottom - top };
+		});
+		expect(shown).toEqual({ width: 16, height: 20 });
+	});
+
 	test("j. J and K move through the rows and Enter opens the focused one", async ({
 		page,
 	}) => {
@@ -591,16 +631,13 @@ test.describe("#1020 — thread list and Home", () => {
 				}),
 			),
 		);
-		await page.goto("/settings");
+		await page.goto("/new");
 		const rows = page
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row");
 		await expect(rows).toHaveCount(3);
-		await page.evaluate(() =>
-			(document.activeElement as HTMLElement | null)?.blur(),
-		);
-		await page.keyboard.press("j");
-		await expect(rows.nth(0)).toBeFocused();
+		// With no row focused a letter goes to the message box.
+		await rows.nth(0).focus();
 		await page.keyboard.press("j");
 		await expect(rows.nth(1)).toBeFocused();
 		await page.keyboard.press("j");
@@ -737,7 +774,7 @@ test.describe("#1020 — thread list and Home", () => {
 			const row = page
 				.getByTestId("phone-menu")
 				.getByTestId("thread-row-wrap")
-				.filter({ hasText: "Thread 5" });
+				.filter({ hasText: "Thread 7" });
 			await row.getByTestId("row-why").tap();
 			const card = page.getByTestId("row-rest-card");
 			await expect(card).toHaveAttribute("data-side", "top");
@@ -808,26 +845,35 @@ test.describe("#1020 — thread list and Home", () => {
 			await context.setOffline(false);
 		});
 
-		test("g4. the menu's count of what needs a look opens that thread and closes the menu", async ({
+		test("g4. a pinned row shows its pin first in the list, and no row has a pin to press", async ({
 			page,
 		}) => {
+			const pinned = "00000000-0000-4000-8000-0000000000f4";
 			await serveFeed(page, () => [
+				threadRow({ unseen: false }),
 				threadRow({
-					status: "failed",
-					section: "needs",
-					state: { status: "failed" },
-					unseen: true,
+					id: pinned,
+					unseen: false,
+					pinnedAt: new Date().toISOString(),
 				}),
 			]);
 			await page.goto("/new");
 			await expect(page.getByTestId("composer-input")).toBeVisible();
 			await page.getByTestId("strip-menu").tap();
-			const menu = page.getByTestId("phone-menu");
-			const look = menu.getByTestId("needs-bar-look");
-			await expect(look).toHaveAttribute("aria-label", "1 needs a look");
-			await look.tap();
-			await expect(page).toHaveURL(new RegExp(`/threads/${RUN_ID}$`));
-			await expect(menu).toHaveCount(0);
+			const rows = page
+				.getByTestId("phone-menu")
+				.getByTestId("thread-row-wrap");
+			await expect(rows).toHaveCount(2);
+			await expect(rows.nth(0)).toHaveAttribute("data-row", pinned);
+			await expect(
+				rows.nth(0).getByRole("img", { name: "Pinned" }),
+			).toBeVisible();
+			await expect(
+				rows.nth(1).getByRole("img", { name: "Pinned" }),
+			).toHaveCount(0);
+			await expect(
+				rows.getByRole("button", { name: /^(Pin|Unpin)$/ }),
+			).toHaveCount(0);
 		});
 
 		test("g3. holding a row opens its menu, and lifting the finger leaves it open on the same page", async ({

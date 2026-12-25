@@ -66,13 +66,15 @@ for (const width of [800, 1024, 1440]) {
 			await page.setViewportSize({ width, height: 800 });
 			const header = await open(page, path, "win32");
 
-			// No empty strip: the header and the sidebar start at the window's top.
+			// No empty strip: the header and the page list start at the window's top.
 			await expect(page.getByTestId("drag-row")).toHaveCount(0);
 			expect((await header.boundingBox())?.y).toBe(0);
-			expect((await page.getByTestId("sidebar").boundingBox())?.y).toBe(0);
+			expect((await page.getByTestId("pages-column").boundingBox())?.y).toBe(0);
 
 			// The rows drag the window; the controls in them stay clickable.
-			const brand = page.getByTestId("sidebar").locator("[data-title-row]");
+			const brand = page
+				.getByTestId("pages-column")
+				.locator("[data-title-row]");
 			expect(await brand.evaluate(region)).toBe("drag");
 			expect(await header.evaluate(region)).toBe("drag");
 			const control = header.locator("a, button").first();

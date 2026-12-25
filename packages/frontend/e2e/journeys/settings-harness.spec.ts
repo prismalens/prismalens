@@ -364,7 +364,7 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		}
 		await expect(registry.getByTestId("harness-row-grok")).toHaveCount(0);
 		await expect(registry.getByText("not installed")).toHaveCount(0);
-		await expect(registry.getByTestId("harness-add-agent")).toBeVisible();
+		await expect(page.getByTestId("harness-add-agent").first()).toBeVisible();
 		await expect(page.getByTestId("harness-none-available")).toHaveCount(0);
 
 		await page.unroute(isHarnessesUrl);

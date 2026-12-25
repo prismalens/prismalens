@@ -1,17 +1,12 @@
 - heading "Thread list kept to one starter's threads (?by=)" [level=2]
-- group "Needs you":
-  - button "4 to answer"
-  - button "4 need a look"
-  - button "Next"
 - region "Threads":
-  - heading "Threads" [level=2]:
-    - button "Threads" [expanded]
   - img "Question"
   - link /Run the suite \d+ times/:
     - /url: /threads/00000000-0000-4000-8000-000000000012
   - time: /[\d,.]+[bkmBKM]+/
   - text: No project
   - img "Claude Code"
+  - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"
   - img "Failed"
@@ -20,6 +15,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: checkout
   - img "Claude Code"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img "Waiting"
@@ -28,6 +24,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: api
   - img "Codex"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"
   - img "Waiting"
@@ -36,5 +33,6 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: payments
   - img "Claude Code"
+  - button "Pin"
   - button "Settle"
   - button "Thread actions"

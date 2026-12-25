@@ -131,11 +131,12 @@ export default defineChecks([
 			await expect(tree).toBeVisible();
 
 			const fails: string[] = [];
-			await expect(page.getByTestId("needs-bar")).toBeVisible();
+			await expect(page.getByTestId("thread-row").first()).toBeVisible();
 			const headerCount = await needsCount(page);
-			if (!(headerCount > 0)) fails.push(`the bar counts ${headerCount}`);
+			if (!(headerCount > 0))
+				fails.push(`the server counts ${headerCount} threads that need you`);
 
-			// What needs you: every ask, and every stop the bar's look count holds.
+			// What needs you: every ask, and every stop the server counts.
 			const rows = tree
 				.getByTestId("thread-section-threads")
 				.getByTestId("thread-row");
@@ -192,7 +193,7 @@ export default defineChecks([
 			);
 			if (homeCount !== headerCount)
 				fails.push(
-					`the hidden sidebar's badge counts ${homeCount}, the sidebar's ${headerCount}`,
+					`the hidden sidebar's badge counts ${homeCount}, the server ${headerCount}`,
 				);
 			await badge.click();
 			const home = page.getByTestId("needs-popover");
@@ -212,11 +213,11 @@ export default defineChecks([
 				);
 			await page.keyboard.press("Escape");
 			await page.getByTestId("sidebar-show").click();
-			await expect(page.getByTestId("needs-bar")).toBeVisible();
+			await expect(page.getByTestId("thread-row").first()).toBeVisible();
 
 			return verdict(
 				fails,
-				`the first ${headerCount} rows are the ones that need you, asks before stops, and the bar counts them; Home ${homeBeside ? "repeats it" : "leaves it out"}; with the sidebar hidden its badge counts ${homeCount} and lists the same ${homeIds.length} threads; the armed limit thread is out of Needs you`,
+				`the first ${headerCount} rows are the ones that need you, asks before stops; Home ${homeBeside ? "repeats it" : "leaves it out"}; with the sidebar hidden its badge counts ${homeCount} and lists the same ${homeIds.length} threads; the armed limit thread is out of Needs you`,
 			);
 		},
 	},

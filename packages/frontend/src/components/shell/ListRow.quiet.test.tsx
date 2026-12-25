@@ -52,7 +52,6 @@ async function draw(info: ListNode["info"], leaving = false) {
 				askCount={0}
 				answering={false}
 				onAnswering={() => {}}
-				onAnswered={() => {}}
 				leaving={leaving}
 			/>
 		),

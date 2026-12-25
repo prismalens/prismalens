@@ -20,6 +20,7 @@ import { settingOf } from "@/components/kit/registry";
 import { Time } from "@/components/kit/Time";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import { Mono } from "@/components/shared/Mono";
+import { PathWhole } from "@/components/shared/PathTail";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Loading, Problem } from "@/components/shared/State";
@@ -91,7 +92,14 @@ function ItemRow({ item, now }: { item: LoadedItem; now: number | null }) {
 		<Row
 			testId={`loadout-item-${key}`}
 			label={item.name}
-			meta={item.path ? <Mono>{item.path}</Mono> : undefined}
+			meta={
+				item.path ? (
+					<Mono>
+						<PathWhole path={item.path} />
+					</Mono>
+				) : undefined
+			}
+			wholeMeta
 			trailing={
 				<span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-text-2">
 					{loadedVia(item, now).map((v) => (
