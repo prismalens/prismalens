@@ -36,7 +36,8 @@ export function AskFold({
 				className={
 					open
 						? "max-md:max-h-[25dvh] max-md:overflow-y-auto"
-						: "max-md:line-clamp-3"
+						: // A child's own bottom padding would show the top of a fourth line.
+							"max-md:line-clamp-3 max-md:*:pb-0"
 				}
 			>
 				{children}
