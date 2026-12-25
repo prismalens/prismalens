@@ -7,6 +7,7 @@ import {
 	type AskKind,
 	type CanonicalEvent,
 	CanonicalEventSchema,
+	DEFAULT_SETTLE_AFTER_DAYS,
 	FailureModeSchema,
 	HOST_STOPS,
 	type HostStop,
@@ -19,6 +20,9 @@ import {
 	PrChecksSchema,
 	pendingAsks,
 	projectAsks,
+	SettledBySchema,
+	type SettledInfo,
+	SettleEndsSchema,
 	TERMINAL_WORKFLOW_STATUSES,
 	type ThreadAsks,
 	type ThreadSection,
@@ -397,6 +401,18 @@ export class ThreadStatusService {
 				lastActivityAt: true,
 				updatedAt: true,
 				settledAt: true,
+				settledBy: true,
+				settleEnds: true,
+				settleActionId: true,
+				teardownAt: true,
+				reopenedAt: true,
+				createdAt: true,
+				startedAt: true,
+				completedAt: true,
+				autoResume: true,
+				autoSettle: true,
+				limitResetsAt: true,
+				lastVisitedAt: true,
 			},
 		});
 		const map = await this.statuses(
@@ -406,12 +422,58 @@ export class ThreadStatusService {
 			})),
 			now,
 		);
-		for (const r of rows) {
+		const days = await readSettleAfterDays(this.prisma);
+		const resting = rows.filter((r) => !isWorkflowLive(r.status));
+		const quiet = new Map(
+			(
+				await sectionThreads(
+					this.prisma,
+					this,
+					resting.filter(
+						(r) =>
+							!isSettled(r) &&
+							isQuiet(
+								{ ...r, lastActivityAt: r.completedAt ?? r.createdAt },
+								now,
+								days,
+							),
+					),
+					now,
+					days,
+				)
+			)
+				.filter((t) => t.section === "settled")
+				.map((t) => [t.id, t]),
+		);
+		const settlers = await this.settlersOf(resting);
+		for (const r of resting) {
 			const info = map.get(r.id);
-			if (info && r.settledAt && isSettled(r))
-				map.set(r.id, { ...info, settledAt: r.settledAt.toISOString() });
+			if (!info || info.status === "approval" || info.status === "question")
+				continue;
+			const settled = settledInfo(
+				r,
+				quiet.get(r.id)?.lastActivityAt,
+				days,
+				settlers,
+			);
+			if (settled) map.set(r.id, { ...info, settledAt: settled.at, settled });
 		}
 		return { statuses: Object.fromEntries(map) };
+	}
+	private async settlersOf(rows: ReadonlyArray<{ settledBy: string | null }>) {
+		const ids = new Set(
+			rows.flatMap((r) => {
+				const why = settledByOf(r);
+				return why?.by === "thread" ? [why.id] : [];
+			}),
+		);
+		const found = ids.size
+			? await this.prisma.investigation.findMany({
+					where: { id: { in: [...ids] } },
+					select: { id: true, title: true },
+				})
+			: [];
+		return new Map(found.map((t) => [t.id, t.title]));
 	}
 
 	/** Every open ask across threads, oldest first, for the list's rows (#1101 category 8). */
@@ -516,6 +578,77 @@ export type SectionRow = Pick<
 	| "settledAt"
 	| "reopenedAt"
 >;
+
+/** The quiet days the person set, or the default. */
+export async function readSettleAfterDays(
+	prisma: Pick<PrismaService, "setting">,
+): Promise<number> {
+	const row = await prisma.setting.findUnique({
+		where: { key: "threads.list" },
+	});
+	const v = safeParseJsonObject(row?.value ?? null)?.settleAfterDays;
+	return typeof v === "number" && v >= 1 ? v : DEFAULT_SETTLE_AFTER_DAYS;
+}
+
+export const settledByOf = (r: Pick<Investigation, "settledBy">) =>
+	SettledBySchema.safeParse(safeParseJsonObject(r.settledBy)).data;
+
+export const settleEndsOf = (r: Pick<Investigation, "settleEnds">) =>
+	SettleEndsSchema.safeParse(safeParseJsonObject(r.settleEnds)).data;
+
+/** Why this thread is settled; `quietAt` is its last activity when quiet days alone settled it. */
+function settledInfo(
+	r: Pick<
+		Investigation,
+		| "settledAt"
+		| "lastActivityAt"
+		| "updatedAt"
+		| "settledBy"
+		| "settleEnds"
+		| "settleActionId"
+		| "teardownAt"
+		| "reopenedAt"
+	>,
+	quietAt: Date | undefined,
+	days: number,
+	/** Titles of the threads whose agents settled one; a missing id is a deleted thread. */
+	settlers: ReadonlyMap<string, string | null>,
+): SettledInfo | null {
+	const ends = settleEndsOf(r);
+	const actionId = r.settleActionId;
+	if (r.settledAt && isSettled(r)) {
+		const why = settledByOf(r);
+		const merged = why?.by === "merge" ? why.pr : null;
+		return {
+			actionId,
+			by: why?.by ?? null,
+			at: r.settledAt.toISOString(),
+			...(ends ? { ends } : {}),
+			...(merged !== null ? { pr: merged } : {}),
+			...(why?.by === "thread"
+				? {
+						thread: {
+							id: why.id,
+							title: settlers.get(why.id) ?? why.title,
+							gone: !settlers.has(why.id),
+						},
+					}
+				: {}),
+			...(r.teardownAt ? { undoUntil: r.teardownAt.toISOString() } : {}),
+		};
+	}
+	if (!quietAt) return null;
+	const from = Math.max(quietAt.getTime(), r.reopenedAt?.getTime() ?? 0);
+	// What ended before the thread's last activity was an earlier settle's.
+	const own = ends?.doneAt && Date.parse(ends.doneAt) >= from;
+	return {
+		actionId,
+		...(own ? { ends } : {}),
+		by: "quiet",
+		at: new Date(from + days * 86_400_000).toISOString(),
+		days,
+	};
+}
 
 /** Ids one lookup names at most. */
 export const LOOKUP_IDS = 500;

@@ -5,6 +5,7 @@ import type { RunUsage, ThreadSession } from "@prismalens/contracts";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Block } from "@/components/kit/Block";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import { contextBreakdownBlock } from "@/components/thread/session/context.blocks";
 import { Button } from "@/components/ui/button";
@@ -381,9 +382,9 @@ export function ContextTable({
 									key={i}
 									className="flex min-w-0 gap-2 text-meta"
 								>
-									<span className="min-w-0 flex-1 truncate text-text-2">
+									<Text overflow="truncate" className="flex-1 text-text-2">
 										{it.label}
-									</span>
+									</Text>
 									<span className="shrink-0 text-text-1 tabular-nums">
 										{tokenCount(it.tokens)}
 									</span>

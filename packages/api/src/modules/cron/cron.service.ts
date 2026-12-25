@@ -27,7 +27,7 @@ import {
 } from "../schedules/recurrence.js";
 import { lastPersonMessageAt, personSilent } from "../threads/person-clock.js";
 import { isSettled } from "../threads/settled.js";
-import { WakesService } from "../wakes/wakes.service.js";
+import { type Wake, WakesService } from "../wakes/wakes.service.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 /** Jobs come due on the same 30 s beat as wakes. */
@@ -236,7 +236,35 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		await this.ticking;
 	}
 
+	/** A wake that is over clears the jobs it carried. */
+	private async clearCarried(
+		wake: Wake | null,
+		db: Pick<PrismaService, "cronJob">,
+	): Promise<void> {
+		// The person removed its message, so its jobs are not sent again; any other skip keeps them.
+		if (
+			wake?.state === "done" ||
+			(wake?.state === "skipped" && wake.payload.skipped === "removed")
+		)
+			for (const j of (wake.payload.jobs ?? []) as CronWakeJob[])
+				await db.cronJob.updateMany({
+					where: { id: j.id, pendingSince: new Date(j.since) },
+					data: { pendingSince: null },
+				});
+	}
+
 	private async pass(now: Date): Promise<void> {
+		const waiting = await this.prisma.cronJob.findMany({
+			where: { nextAt: { lte: now }, pendingSince: { not: null } },
+			select: { investigationId: true },
+			distinct: ["investigationId"],
+		});
+		// First, or a time that comes due as its last message ends counts as skipped.
+		for (const { investigationId } of waiting)
+			await this.clearCarried(
+				await this.wakes.latest(investigationId, "cron"),
+				this.prisma,
+			);
 		const due = await this.prisma.cronJob.findMany({
 			where: { nextAt: { lte: now } },
 			include: {
@@ -294,18 +322,13 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/**
-	 * Brings the thread's cron wake up to date: a done wake clears the jobs it carried,
+	 * Brings the thread's cron wake up to date: a finished wake clears the jobs it carried,
 	 * an unsent one carries the next batch of pending jobs, and a sealed one waits.
 	 */
 	async sync(threadId: string, now: Date): Promise<void> {
 		await this.prisma.$transaction(async (tx) => {
 			const wake = await this.wakes.latest(threadId, "cron", tx);
-			if (wake?.state === "done")
-				for (const j of (wake.payload.jobs ?? []) as CronWakeJob[])
-					await tx.cronJob.updateMany({
-						where: { id: j.id, pendingSince: new Date(j.since) },
-						data: { pendingSince: null },
-					});
+			await this.clearCarried(wake, tx);
 			// A one-shot or expired job is gone once its last fire was delivered.
 			await tx.cronJob.deleteMany({
 				where: { investigationId: threadId, nextAt: null, pendingSince: null },

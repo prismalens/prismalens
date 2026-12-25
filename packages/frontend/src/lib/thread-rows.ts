@@ -59,6 +59,8 @@ export function threadLink(t: Pick<ThreadRow, "id">): ThreadLink {
 export function announcements(
 	before: ReadonlyMap<string, ThreadSection>,
 	units: ThreadUnit[],
+	/** The open thread, whose page says itself that it settled. */
+	open?: string | null,
 ): string[] {
 	const said: string[] = [];
 	for (const u of units)
@@ -70,7 +72,8 @@ export function announcements(
 				said.push(
 					`${title}: ${rowState(t) === "ask" ? "waiting for you" : "needs you"}`,
 				);
-			else if (t.section === "settled") said.push(`${title}: settled`);
+			else if (t.section === "settled" && t.id !== open)
+				said.push(`${title}: settled`);
 		}
 	return said;
 }

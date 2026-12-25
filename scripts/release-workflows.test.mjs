@@ -539,14 +539,16 @@ test("npm publishes the launcher the proofs ran, as packed", () => {
 });
 
 // Which failures count as never started or a network fault is `ci-gate-report.test.mjs`'s.
-test("the rerun workflow watches the Nightly as it watches CI, for a failed first attempt only, and rerun-mode is on (#1085)", () => {
+test("the rerun workflow watches the Nightly and the cross-OS smoke as it watches CI, for a failed first attempt only, and rerun-mode is on (#1085)", () => {
 	const { on, jobs } = workflow("ci-rerun-unstarted.yml");
 	assert.deepEqual(on.workflow_run.workflows, [
 		"CI",
 		"Standalone CLI build",
 		"Nightly",
+		"Cross-OS CLI smoke",
 	]);
 	assert.equal(workflow("nightly.yml").name, "Nightly");
+	assert.equal(workflow("cli-smoke-cross-os.yml").name, "Cross-OS CLI smoke");
 	assert.equal(
 		jobs.rerun.if,
 		"github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1",

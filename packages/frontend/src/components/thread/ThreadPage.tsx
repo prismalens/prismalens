@@ -157,6 +157,7 @@ import {
 } from "@/lib/reading-place";
 import { openAsksOf } from "@/lib/run-asks";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
+import { settledWhy } from "@/lib/settled-words";
 import { deriveSubagents } from "@/lib/subagents";
 import { useThreadTerminalPlace } from "@/lib/terminal/thread-place";
 import { threadLogin } from "@/lib/thread-login";
@@ -197,6 +198,7 @@ import { openBeside } from "./panel/thread-browser";
 import { detailsOf } from "./panel/thread-details";
 import { useDetailsCard } from "./panel/use-details-card";
 import { useThreadPanes } from "./panel/use-thread-panes";
+import { SettledLine } from "./SettledLine";
 import { SendTurn } from "./send-turn";
 import {
 	FailedDock,
@@ -214,6 +216,7 @@ import {
 } from "./thread-landing";
 import { useRewind } from "./use-rewind";
 import { useSentSwitch } from "./use-sent-switch";
+import { useSettled } from "./use-settled";
 import { useTranscriptJumps } from "./use-transcript-jumps";
 
 declare module "@tanstack/react-router" {
@@ -435,10 +438,6 @@ export function ThreadPage({ id }: { id: string }) {
 	const resume = useResumeInvestigation("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
 	const [settling, setSettling] = useState(false);
-	// This page's own settle or Undo, until the feed row says so too.
-	const [settledHere, setSettledHere] = useState<string | null | undefined>(
-		undefined,
-	);
 	// A phone's header keeps the title and folds its controls into ⋯ (#1101 category 5).
 	const phone = useMediaQuery(PHONE);
 	const search = useSearch({ from: "/_authenticated/threads/$id" });
@@ -773,6 +772,25 @@ export function ThreadPage({ id }: { id: string }) {
 			);
 	}, [idle, queryClient, id]);
 	const statuses = useThreadStatuses([id]);
+	const settle = useSettled(
+		id,
+		{
+			info: statuses.data?.statuses[id],
+			readAt: statuses.dataUpdatedAt,
+		},
+		feedRow,
+		run.isActive || openAsks.length > 0,
+	);
+	const settledAt = settle.settled?.at ?? null;
+	const heading = useRef<HTMLHeadingElement>(null);
+	// The Settled line went with focus in it: the box takes it, or the title when the box is off.
+	const focusAfterSettled = () => {
+		setFocusSignal((n) => n + 1);
+		requestAnimationFrame(() => {
+			if (!document.activeElement || document.activeElement === document.body)
+				heading.current?.focus();
+		});
+	};
 	const declineAsk = useAnswerAsk();
 	const { managesPairing: onHost } = useOperator();
 	const { goTo } = jumps;
@@ -1669,16 +1687,6 @@ export function ThreadPage({ id }: { id: string }) {
 					openAsks,
 				)
 			: null;
-	// The server's settled test first: the feed may not hold a settled row after a reload.
-	const statusRow = inv ? statuses.data?.statuses[inv.id] : undefined;
-	const settledAt =
-		settledHere !== undefined
-			? settledHere
-			: statusRow
-				? (statusRow.settledAt ?? null)
-				: feedRow?.section === "settled"
-					? feedRow.settledAt
-					: null;
 	// Settled is the list's section, never the server's status: a settled thread at rest reads Settled.
 	const statusKind: StatusKind | null = statusInfo
 		? settledAt &&
@@ -1785,6 +1793,8 @@ export function ThreadPage({ id }: { id: string }) {
 			{inv && <ParentLink threadId={inv.id} />}
 			{/* One line beside a wide panel, the whole title in its tooltip (#1101 category 16). */}
 			<h1
+				ref={heading}
+				tabIndex={-1}
 				className="min-w-0 flex-1 truncate text-title"
 				title={title}
 				data-testid="thread-title"
@@ -1942,7 +1952,7 @@ export function ThreadPage({ id }: { id: string }) {
 							page={page}
 							triggerClassName="flex size-8 shrink-0 items-center justify-center rounded-control text-text-2 hover:bg-surface-3 hover:text-text-1 max-sm:size-11"
 							{...(!settledAt ? { onSettle: () => setSettling(true) } : {})}
-							onUnsettled={setSettledHere}
+							onUnsettled={settle.onUnsettled}
 						/>
 					)}
 				/>
@@ -1951,7 +1961,7 @@ export function ThreadPage({ id }: { id: string }) {
 				<SettleDialog
 					thread={{ id: inv.id, title: inv.title ?? null }}
 					onClose={() => setSettling(false)}
-					onSettled={setSettledHere}
+					onSettled={settle.onSettled}
 				/>
 			)}
 			<LayoutToggles />
@@ -2153,18 +2163,15 @@ export function ThreadPage({ id }: { id: string }) {
 			: source
 				? [source.name ?? "Its source thread", source.id]
 				: [];
-	// A settled thread ends on the line that says so (#1101 category 20).
+	// Once this settle ended something, the line on the box says so; the transcript keeps the earlier ones.
+	const lastEnded = named.at(-1);
+	const endedAt = run.events.findLast((e) => e.kind === "jobs_ended")?.ts;
 	const shownItems: typeof items =
-		settledAt && !run.isActive
-			? [
-					...named,
-					{
-						kind: "divider",
-						key: "settled",
-						text: `Settled ${formatClock(settledAt)}`,
-						separator: true,
-					},
-				]
+		settle.settled?.ends?.doneAt &&
+		endedAt &&
+		Date.parse(endedAt) >= Date.parse(settle.settled.at) &&
+		lastEnded?.key.startsWith("jobs-ended-")
+			? named.slice(0, -1)
 			: named;
 	// The strip keeps the status and Retry; a cause the agent's last words already say stays in the transcript (#1101 one fact, one place).
 	const fullCause = failedCause(agentLabel, inv.error, harness?.loginHint);
@@ -2339,6 +2346,11 @@ export function ThreadPage({ id }: { id: string }) {
 			<div className="shrink-0 pt-2 pr-4 pb-3 pl-(--lane-pl) max-md:pb-[calc(0.75rem+var(--kb-inset,0px))]">
 				<div className="relative mx-auto w-full max-w-(--lane-w)">
 					<AsideHost threadId={inv.id} />
+					{/* Always here, so a screen reader hears the change, once. */}
+					<p className="sr-only" aria-live="polite">
+						{settle.settled &&
+							`Settled ${settledWhy(settle.settled, Date.now())}`}
+					</p>
 					{rewind.target && (
 						<RewindDialog
 							threadId={inv.id}
@@ -2453,7 +2465,22 @@ export function ThreadPage({ id }: { id: string }) {
 						nextSessionDetail={nextLine?.detail ?? null}
 						sharedEvents={run.events}
 						dock={dock}
-						strip={slots.strip}
+						strip={
+							settle.settled ? (
+								<>
+									<SettledLine
+										threadId={inv.id}
+										settled={settle.settled}
+										undo={settle.undo}
+										onReopened={settle.onReopened}
+										onFocusLost={focusAfterSettled}
+									/>
+									{slots.strip}
+								</>
+							) : (
+								slots.strip
+							)
+						}
 						blockedReason={blocked ?? switchBlocked}
 						// A handoff that can't go is undone by picking another agent.
 						blockedByAgent={!blocked}

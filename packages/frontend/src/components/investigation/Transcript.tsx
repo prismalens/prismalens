@@ -375,7 +375,7 @@ export const Transcript = memo(function Transcript({
 	steps?: TranscriptSteps;
 	/** `Run 2`, in the brief's line. */
 	runName?: string;
-	/** Who wrote the brief: you, or PrismaLens when the alert started the run. */
+	/** Who wrote the first message: you, or PrismaLens when it started the thread itself. */
 	briefBy?: string;
 	/** The starter thread's id: its name on the first prompt links there (#1101 cat 10.2). */
 	briefFrom?: string;

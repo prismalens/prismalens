@@ -7,6 +7,7 @@ import type {
 	ComposerScope,
 	Quote,
 	ReferenceRef,
+	SettledInfo,
 	ThreadContext,
 } from "@prismalens/contracts";
 import { act, type ReactNode, useContext } from "react";
@@ -21,6 +22,7 @@ import {
 	vi,
 } from "vitest";
 import type { SendEnvelope, SendInterceptor } from "@/lib/composer-send";
+import { formatDate } from "@/lib/format-time";
 import type { AttachmentView } from "@/lib/investigation-events";
 import { terminalStore } from "@/lib/terminal/store";
 import type { ComposerReply } from "./Composer";
@@ -59,9 +61,16 @@ const rewindState = vi.hoisted(() => ({
 
 const threadStatuses = vi.hoisted(() => ({
 	data: undefined as
-		| { statuses: Record<string, { status: string; settledAt?: string }> }
+		| {
+				statuses: Record<
+					string,
+					{ status: string; settledAt?: string; settled?: SettledInfo }
+				>;
+		  }
 		| undefined,
+	dataUpdatedAt: 0,
 }));
+const settleCall = vi.hoisted(() => vi.fn());
 vi.mock("./Composer", () => ({
 	Composer: (props: {
 		onSend: (
@@ -69,6 +78,7 @@ vi.mock("./Composer", () => ({
 			now: boolean,
 		) => Promise<ComposerReply> | ComposerReply;
 		dock?: ReactNode;
+		strip?: ReactNode;
 		onChoice?: (next: {
 			harnessId?: string;
 			model?: string;
@@ -96,7 +106,7 @@ vi.mock("./Composer", () => ({
 			...(props.choice ? { choice: props.choice } : {}),
 			nextSession: props.nextSession ?? null,
 		};
-		return <div data-testid="composer" />;
+		return <div data-testid="composer">{props.strip}</div>;
 	},
 }));
 
@@ -262,7 +272,7 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useFeedRow: () => undefined,
 	useThreadAskState: () => ({ asks: new Map() }),
 	useThreadStatuses: () => threadStatuses,
-	useSettleThread: () => ({ mutate: vi.fn() }),
+	useSettleThread: () => ({ mutate: vi.fn(), mutateAsync: settleCall }),
 	useForkThread: () => ({ mutateAsync: forkThread }),
 	useThreadRoots: () => ({ data: undefined, error: null, isFetching: false }),
 	useThreadRootActions: () => ({}),
@@ -292,7 +302,15 @@ vi.mock("@/hooks/use-page-title", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-	Link: ({ children }: { children: ReactNode }) => children,
+	Link: (p: {
+		children: ReactNode;
+		params?: { id?: string };
+		"data-testid"?: string;
+	}) => (
+		<a href={`/threads/${p.params?.id}`} data-testid={p["data-testid"]}>
+			{p.children}
+		</a>
+	),
 	useSearch: () => panelState.search,
 	useLocation: () => null,
 	useNavigate: () => navigate,
@@ -305,10 +323,12 @@ vi.mock("@/components/shared/Hint", () => ({
 vi.mock("@/components/investigation/Transcript", () => ({
 	Transcript: (props: {
 		edit?: { send: (seq: number, text: string) => void };
+		items?: { kind: string; text?: string }[];
 	}) => {
 		rewindState.edit = props.edit ?? null;
 		return (
 			<div data-testid="transcript">
+				{props.items?.map((i) => i.kind === "divider" && i.text)}
 				<SendTurnProbe />
 			</div>
 		);
@@ -912,12 +932,14 @@ describe("a thread you stopped reads Stopped in its header", () => {
 		).happyDOM.setViewport({ width: w });
 	afterEach(() => {
 		invState.investigation.status = initial;
+		invState.isActive = true;
 		threadStatuses.data = undefined;
 		viewport(width);
 	});
 
 	it("says Settled once you settle it", async () => {
 		(invState.investigation as { status: string }).status = "cancelled";
+		invState.isActive = false;
 		threadStatuses.data = {
 			statuses: {
 				"inv-1": { status: "stopped", settledAt: "2026-12-16T10:00:00.000Z" },
@@ -943,5 +965,183 @@ describe("a thread you stopped reads Stopped in its header", () => {
 			'[data-testid="thread-state"] [data-status]',
 		);
 		expect(status?.textContent).toBe("Stopped");
+	});
+});
+
+describe("a settled thread says so on the message box", () => {
+	const DAY = formatDate("2026-12-16T10:00:00.000Z");
+	const initial = { ...invState.investigation };
+	const settled: SettledInfo = {
+		by: "merge",
+		pr: 418,
+		at: "2026-12-16T10:00:00.000Z",
+		actionId: "act-1",
+		ends: {
+			wakes: 0,
+			watches: 1,
+			crons: 0,
+			doneAt: "2026-12-16T10:00:30.000Z",
+		},
+	};
+	const line = () => container.querySelector('[data-testid="settled-line"]');
+	const button = () =>
+		container.querySelector<HTMLButtonElement>(
+			'[data-testid="settled-line-reopen"]',
+		);
+	const answer = (info?: SettledInfo) => {
+		threadStatuses.data = {
+			statuses: {
+				"inv-1": {
+					status: "done",
+					...(info ? { settledAt: info.at, settled: info } : {}),
+				},
+			},
+		};
+		threadStatuses.dataUpdatedAt = Date.now() + 1000;
+	};
+	const draw = () => act(async () => root.render(<ThreadPage id="inv-1" />));
+	beforeEach(() => {
+		(invState.investigation as { status: string }).status = "completed";
+		invState.isActive = false;
+		settleCall.mockReset().mockResolvedValue({});
+		answer(settled);
+	});
+	afterEach(() => {
+		Object.assign(invState.investigation, initial);
+		invState.isActive = true;
+		threadStatuses.data = undefined;
+		threadStatuses.dataUpdatedAt = 0;
+	});
+
+	it("says why, when and what it ended, and offers Reopen", async () => {
+		await draw();
+		expect(line()?.textContent).toMatch(
+			new RegExp(
+				`^Settledwhen #418 merged ${DAY} .*Ended 1 pull request watchReopen$`,
+			),
+		);
+	});
+
+	it("names the thread whose agent settled it and links to it, or only names it once it is gone", async () => {
+		const by = (gone: boolean): SettledInfo => ({
+			by: "thread",
+			at: settled.at,
+			actionId: "act-2",
+			thread: { id: "inv-9", title: "Release notes draft", gone },
+		});
+		const link = () =>
+			container.querySelector('[data-testid="settled-line-thread"]');
+		answer(by(false));
+		await draw();
+		expect(link()?.textContent).toBe("“Release notes draft”");
+		expect(link()?.getAttribute("href")).toBe("/threads/inv-9");
+		answer(by(true));
+		await act(async () => root.render(<ThreadPage id="inv-1" />));
+		expect(line()?.textContent).toMatch(
+			new RegExp(`^Settledby “Release notes draft” ${DAY} .*Reopen$`),
+		);
+		expect(link()).toBeNull();
+	});
+
+	it("shows no line while a run is live, whatever the last settle said", async () => {
+		invState.isActive = true;
+		await draw();
+		expect(line()).toBeNull();
+	});
+
+	it("Reopen names the settle it takes back, keeps the line until the server answers, then takes it away and moves focus", async () => {
+		let taken = (_: object) => {};
+		settleCall.mockReturnValue(
+			new Promise((r) => {
+				taken = r;
+			}),
+		);
+		await draw();
+		button()?.focus();
+		await act(async () => button()?.click());
+		expect(settleCall.mock.calls).toEqual([
+			[{ id: "inv-1", settled: false, onlyIf: "act-1" }],
+		]);
+		expect(line()?.textContent).toContain("Reopen");
+		threadStatuses.dataUpdatedAt = 0;
+		await act(async () => taken({}));
+		expect(line()).toBeNull();
+		await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
+	});
+
+	it("keeps the line and its button when the server refuses, and says so", async () => {
+		settleCall.mockRejectedValue(new Error("No connection"));
+		await draw();
+		await act(async () => button()?.click());
+		expect(line()?.querySelector('[role="alert"]')?.textContent).toBe(
+			"Not reopened: No connection",
+		);
+		expect(button()?.textContent).toBe("Reopen");
+	});
+
+	it("a newer settle keeps the button and its focus, and drops what was said of the older one", async () => {
+		settleCall.mockRejectedValue(new Error("No connection"));
+		await draw();
+		const was = button();
+		was?.focus();
+		await act(async () => was?.click());
+		expect(line()?.querySelector('[role="alert"]')?.textContent).toBe(
+			"Not reopened: No connection",
+		);
+		answer({ ...settled, actionId: "act-2" });
+		await act(async () => root.render(<ThreadPage id="inv-1" />));
+		expect(line()?.querySelector('[role="alert"]')).toBeNull();
+		expect(line()?.textContent).toContain("when #418 merged");
+		expect(button()).toBe(was);
+		expect(document.activeElement).toBe(was);
+	});
+
+	it("leaves an earlier settle's line in the transcript until this one has ended something itself", async () => {
+		invState.events = [
+			{
+				runId: "inv-1",
+				branchId: "watches",
+				path: [],
+				label: null,
+				kind: "jobs_ended",
+				seq: 1,
+				ts: "2026-12-10T10:00:00.000Z",
+				text: "Settling ended 2 scheduled wakes. Re-arm what you still need.",
+			} as unknown as CanonicalEvent,
+		];
+		const said = "Settling ended 2 scheduled wakes";
+		const { doneAt: _, ...willEnd } = settled.ends ?? {};
+		answer({ ...settled, ends: willEnd as SettledInfo["ends"] });
+		await draw();
+		expect(line()?.textContent).toContain("Will end 1 pull request watch");
+		expect(container.textContent).toContain(said);
+
+		// Ended now, but the loaded part of the transcript stops at the earlier settle.
+		answer(settled);
+		await act(async () => root.render(<ThreadPage id="inv-1" />));
+		expect(line()?.textContent).toContain("Ended 1 pull request watch");
+		expect(container.textContent).toContain(said);
+
+		// This settle's own event is written at its settled time.
+		invState.events = [
+			...invState.events,
+			{
+				...invState.events[0],
+				seq: 2,
+				ts: settled.at,
+				text: "Settling ended 1 PR watch. Re-arm what you still need.",
+			} as unknown as CanonicalEvent,
+		];
+		await act(async () => root.render(<ThreadPage id="inv-1" />));
+		expect(container.textContent).toContain(said);
+		expect(container.textContent).not.toContain("Settling ended 1 PR watch");
+	});
+
+	it("follows the server's next answer: reopened elsewhere, the line goes", async () => {
+		await draw();
+		expect(line()).not.toBeNull();
+		answer();
+		await act(async () => root.render(<ThreadPage id="inv-1" />));
+		expect(line()).toBeNull();
 	});
 });

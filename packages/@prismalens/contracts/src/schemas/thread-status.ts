@@ -62,6 +62,61 @@ export const WaitingOnSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type WaitingOn = z.infer<typeof WaitingOnSchema>;
 
+/** What settled a thread, as its row keeps it. Quiet days write nothing, so they are never stored. */
+export const SettledBySchema = /* @__PURE__ */ lazySchema(() =>
+	z.discriminatedUnion("by", [
+		z.object({ by: z.literal("person") }),
+		/** Its last open pull request merged. */
+		z.object({ by: z.literal("merge"), pr: z.number().int().nullable() }),
+		/** An agent working in another thread; its title then, for when that thread is gone. */
+		z.object({
+			by: z.literal("thread"),
+			id: z.string(),
+			title: z.string().nullable(),
+		}),
+	]),
+);
+export type SettledBy = z.infer<typeof SettledBySchema>;
+
+export const SettleEndsSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		wakes: z.number().int().nonnegative(),
+		watches: z.number().int().nonnegative(),
+		crons: z.number().int().nonnegative(),
+		/** When they ended; absent while the settle only says what it will end. */
+		doneAt: DateStringSchema.optional(),
+	}),
+);
+export type SettleEnds = z.infer<typeof SettleEndsSchema>;
+
+/** Why a settled thread is settled, for the line above its message box. */
+export const SettledInfoSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** Null when it was settled before the reason was kept. */
+		by: z.enum(["person", "merge", "thread", "quiet"]).nullable(),
+		at: DateStringSchema,
+		/** Merge only. */
+		pr: z.number().int().optional(),
+		/** Thread only: its title now, or its last known one with `gone`. */
+		thread: z
+			.object({
+				id: z.string(),
+				title: z.string().nullable(),
+				gone: z.boolean(),
+			})
+			.optional(),
+		/** Quiet only: the setting's days. */
+		days: z.number().int().optional(),
+		/** The settle this describes; a Reopen that names it leaves a newer one alone. */
+		actionId: z.string().nullable(),
+		/** Until then nothing it holds has ended, and Undo keeps all of it. */
+		undoUntil: DateStringSchema.optional(),
+		/** What it will end, or ended once it carries `doneAt`; absent when that is nothing. */
+		ends: SettleEndsSchema.optional(),
+	}),
+);
+export type SettledInfo = z.infer<typeof SettledInfoSchema>;
+
 export const ThreadStatusInfoSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		status: ThreadStatusSchema,
@@ -87,6 +142,8 @@ export const ThreadStatusInfoSchema = /* @__PURE__ */ lazySchema(() =>
 			.optional(),
 		/** Settled with nothing since: every surface reads Settled, not Done, after a reload (#1101 category 2). */
 		settledAt: DateStringSchema.optional(),
+		/** Read by id only, never on a list's rows. */
+		settled: SettledInfoSchema.optional(),
 	}),
 );
 export type ThreadStatusInfo = z.infer<typeof ThreadStatusInfoSchema>;
