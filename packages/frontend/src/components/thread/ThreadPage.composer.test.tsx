@@ -696,6 +696,44 @@ it("shows a listed permission before its transcript event and drops it on a tran
 	expect(status()).toBe("working");
 });
 
+it("names the agent alone, never its model, in the line an answered ask leaves", async () => {
+	const askId = "00000000-0000-4000-8000-0000000000c1";
+	finished();
+	h.realTranscript = true;
+	Object.assign(invState, {
+		asks: [
+			{
+				askId,
+				title: "git log",
+				detail: "git log",
+				input: null,
+				server: null,
+				at: "2026-10-11T16:01:00.000Z",
+				clamped: false,
+				state: "approved",
+			},
+		],
+	});
+	invState.events = [
+		{
+			kind: "permission_ask",
+			askId,
+			title: "git log",
+			toolKind: "execute",
+			options: [],
+			runId: "inv-1",
+			branchId: "run",
+			path: [],
+			seq: 1,
+			ts: "2026-10-11T16:01:00.000Z",
+		} as unknown as CanonicalEvent,
+	];
+	await render();
+	expect(q("transcript-ask")?.textContent).toBe(
+		"Agent asked to run git log: you approved it",
+	);
+});
+
 describe("typing while an ask is on the page", () => {
 	const ASK = "00000000-0000-4000-8000-0000000000b1";
 	const waits = (

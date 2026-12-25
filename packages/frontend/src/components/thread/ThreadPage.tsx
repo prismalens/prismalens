@@ -2260,7 +2260,7 @@ export function ThreadPage({ id }: { id: string }) {
 							<Transcript
 								items={shownItems}
 								cwd={workspace?.cwd}
-								agent={[agentLabel, inv.model].filter(Boolean).join(", ")}
+								agent={agentLabel}
 								runName={title}
 								chat={inv.kind === "chat"}
 								briefBy={briefBy}
