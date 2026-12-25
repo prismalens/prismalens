@@ -35,6 +35,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ChunkUnavailable } from "@/lib/chunk-load";
 import type { InboundRow } from "@/lib/inbound-rows";
+import { RETRY_WORDS } from "@/lib/retry-words";
 import { bindingOf } from "@/lib/shortcuts";
 import type { GallerySection } from "./gallery";
 
@@ -344,6 +345,18 @@ const MORE_STOPS: { id: string; title: string; dock: ReactNode }[] = [
 				cause="Claude Code is not signed in. Run claude /login, then Retry."
 				signIn={{ agent: "claude-code", command: "claude /login" }}
 				onRetry={noop}
+			/>
+		),
+	},
+	{
+		id: "stop-failed-unread",
+		title: "Failed turn, no sign the message was read: Retry sends it again",
+		dock: (
+			<FailedDock
+				cause="The agent stopped without an answer"
+				onRetry={noop}
+				retryLabel={RETRY_WORDS.unread.label}
+				retryHint={RETRY_WORDS.unread.hint}
 			/>
 		),
 	},

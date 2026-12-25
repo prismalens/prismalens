@@ -54,6 +54,12 @@ export const UnsureMessageSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type UnsureMessage = z.infer<typeof UnsureMessageSchema>;
 
+/** What Retry on a failed run sends when it isn't "Try that again.": the message its agent gave no sign of reading, or the first that waits, which no agent took. */
+export const RetrySendsSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(["unread", "waiting"]),
+);
+export type RetrySends = z.infer<typeof RetrySendsSchema>;
+
 export const ThreadLineSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** Set while the line is held: only Continue lets it go on. What a person sends now passes it. */
@@ -67,6 +73,8 @@ export const ThreadLineSchema = /* @__PURE__ */ lazySchema(() =>
 		messages: z.array(LineMessageSchema),
 		/** Oldest first; absent when there is none. */
 		unsure: z.array(UnsureMessageSchema).optional(),
+		/** Failed only, and absent when Retry sends "Try that again.". */
+		retrySends: RetrySendsSchema.optional(),
 	}),
 );
 export type ThreadLine = z.infer<typeof ThreadLineSchema>;

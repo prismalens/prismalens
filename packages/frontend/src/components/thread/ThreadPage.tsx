@@ -160,6 +160,7 @@ import {
 	type ReadingPlace,
 	threadView,
 } from "@/lib/reading-place";
+import { RETRY_WORDS } from "@/lib/retry-words";
 import { openAsksOf } from "@/lib/run-asks";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { deriveSubagents } from "@/lib/subagents";
@@ -2184,6 +2185,12 @@ export function ThreadPage({ id }: { id: string }) {
 		runVersion: refusal?.version,
 		cause,
 	};
+	const retryWords =
+		RETRY_WORDS[
+			inv.kind === "chat" && undeliveredFirstMessage(run.events)
+				? "unread"
+				: (run.retrySends ?? "again")
+		];
 	// A scheduled run with no workspace to go back to runs its schedule again.
 	const failedDock =
 		failedTurn &&
@@ -2197,6 +2204,8 @@ export function ThreadPage({ id }: { id: string }) {
 						? undefined
 						: retry
 				}
+				retryLabel={retryWords.label}
+				retryHint={retryWords.hint}
 				pending={retrying}
 				signIn={signInOf(
 					inv.error,

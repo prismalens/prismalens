@@ -184,6 +184,15 @@ export const LIMIT_CUT = "usage_limit";
 /** An attempt with this end never reached the agent. */
 const NOT_WRITTEN = "not_sent";
 
+/** What the end of its turn makes of a message in this state. */
+const moveOf = (attempt: QueueAttempt, state: MessageState) =>
+	moveAtTurnEnd({
+		state,
+		wentOn: !!attempt.wentOnAt,
+		commandRun: !!attempt.commandRunAt,
+		canShowProgress: attempt.canShowProgress,
+	});
+
 /** The kind of a message that started its run itself: never in the line, and resumed from its job. */
 const STARTED = "started";
 
@@ -653,12 +662,7 @@ export class ThreadQueue {
 			where: { id: attempt.itemId },
 			select: { state: true, extras: true },
 		});
-		const move = moveAtTurnEnd({
-			state: item?.state as MessageState,
-			wentOn: !!attempt.wentOnAt,
-			commandRun: !!attempt.commandRunAt,
-			canShowProgress: attempt.canShowProgress,
-		});
+		const move = moveOf(attempt, item?.state as MessageState);
 		if (!item || !move) return;
 		await this.move(tx, attempt.itemId, move, { reason: why.reason });
 		if (why.by)
@@ -763,18 +767,35 @@ export class ThreadQueue {
 		});
 	}
 
+	/** Whether {@link unreadOf} names a message; stores nothing. */
+	async hasUnread(threadId: string, jobId: string): Promise<boolean> {
+		const last = await this.lastTurnOf(this.prisma, threadId, jobId);
+		if (!last) return false;
+		const { state, endedAt } = last.item;
+		return state === "unsure"
+			? !endedAt
+			: !last.turnEndedAt && !!moveOf(last, state as MessageState);
+	}
+
+	/** The hand-over of the last turn this job began; null when its prompt was never written. */
+	private async lastTurnOf(tx: QueueTx, threadId: string, jobId: string) {
+		const last = await tx.queueAttempt.findFirst({
+			where: {
+				jobId,
+				item: { investigationId: threadId },
+				turnSeq: { not: null },
+			},
+			orderBy: [{ handedOverAt: "desc" }, { turnSeq: "desc" }],
+			include: { item: true },
+		});
+		return last?.endCause === NOT_WRITTEN ? null : last;
+	}
+
 	/** The message this job's last turn carried, when that turn is over and its agent gave no sign of reading it. */
 	async unreadOf(threadId: string, jobId: string): Promise<string | null> {
 		return this.prisma.$transaction(async (tx) => {
-			const last = await tx.queueAttempt.findFirst({
-				where: {
-					jobId,
-					item: { investigationId: threadId },
-					turnSeq: { not: null },
-				},
-				orderBy: [{ handedOverAt: "desc" }, { turnSeq: "desc" }],
-			});
-			if (!last || last.endCause === NOT_WRITTEN) return null;
+			const last = await this.lastTurnOf(tx, threadId, jobId);
+			if (!last) return null;
 			if (!last.turnEndedAt)
 				await this.unsureUnlessSeen(tx, last, {
 					reason: last.endCause === LIMIT_CUT ? "no_sign" : "restarted",

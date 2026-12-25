@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { RetrySends } from "@prismalens/contracts";
 import {
 	CreditCard,
 	Gauge,
@@ -17,6 +18,7 @@ import {
 	type Facts,
 } from "@/components/kit/actions";
 import { copyText } from "@/lib/clipboard";
+import { RETRY_WORDS } from "@/lib/retry-words";
 
 /**
  * A thread that needs you: each status names its one fix by id (`fix` in kit `STATUS_DEFS`),
@@ -38,6 +40,8 @@ export interface NeedsCtx {
 	tell: (text: string) => void;
 	/** Runs the failed turn again, before the messages that wait. */
 	retryTurn: () => void;
+	/** What that sends, when it isn't "Try that again.". */
+	retrySends?: RetrySends;
 	/** The PR whose checks failed the thread, when its number is known. */
 	checksOn: number | null;
 	/** Picks up a run PrismaLens's restart cut off. */
@@ -127,7 +131,7 @@ export const needsRetryNow = defineAction({
 export const needsRetry = defineAction({
 	id: "needs.retry",
 	placement: "form",
-	label: "Retry",
+	label: (c) => RETRY_WORDS[c.retrySends ?? "again"].short,
 	icon: RotateCw,
 	when: (f) => !!f.is?.failed,
 	disabled: (f) => !!f.is?.busy,

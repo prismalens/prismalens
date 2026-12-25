@@ -2974,34 +2974,53 @@ export class DispatchService
 		{ to, fresh, compact }: { to: RunChoice } & FollowUpSession,
 	): Promise<string | null> {
 		const { queue } = this;
+		const sends = await this.retryOf(id);
+		if (!queue || !sends) return null;
+		const opens: ItemOpening = {
+			...(Object.keys(to).length ? { to } : {}),
+			...(fresh ? { fresh } : {}),
+			...(compact && !compact.only ? { compact } : {}),
+		};
+		if (sends.what === "unread") {
+			const unread = await queue.unreadOf(id, sends.jobId);
+			return unread && this.sendAgain(id, unread, opens);
+		}
+		const { first } = sends;
+		if (Object.keys(opens).length) await queue.reopen(first.id, opens);
+		if (!(await queue.sendNow(id, first.id, { kind: "person" }))) return null;
+		await this.wakeLine(id, { person: true, retry: true });
+		return first.id;
+	}
+
+	/** What Retry on a run that is over sends, instead of "Try that again."; null for that. */
+	async retryOf(
+		id: string,
+	): Promise<
+		| { what: "unread"; jobId: string }
+		| { what: "waiting"; first: QueueItem }
+		| null
+	> {
+		const { queue } = this;
 		if (!queue) return null;
 		const job = await this.prisma.job.findUnique({
 			where: { investigationId: id },
 			select: { id: true, payload: true, claimedAt: true },
 		});
 		if (!job) return null;
-		const opens: ItemOpening = {
-			...(Object.keys(to).length ? { to } : {}),
-			...(fresh ? { fresh } : {}),
-			...(compact && !compact.only ? { compact } : {}),
-		};
 		const data = InvestigationJobDataSchema.safeParse(safeJson(job.payload));
 		if (
 			!data.success ||
 			!data.data.fromQueue ||
 			(job.claimedAt && (await queue.lastHandOver(job.id, job.claimedAt)))
-		) {
-			const unread = await queue.unreadOf(id, job.id);
-			return unread && this.sendAgain(id, unread, opens);
-		}
+		)
+			return (await queue.hasUnread(id, job.id))
+				? { what: "unread", jobId: job.id }
+				: null;
+		if (!(await queue.waits(id))) return null;
 		const first = await this.prisma.$transaction((tx) =>
 			queue.next(tx, id, { running: false, pastHold: true }),
 		);
-		if (!first) return null;
-		if (Object.keys(opens).length) await queue.reopen(first.id, opens);
-		if (!(await queue.sendNow(id, first.id, { kind: "person" }))) return null;
-		await this.wakeLine(id, { person: true, retry: true });
-		return first.id;
+		return first && { what: "waiting", first };
 	}
 
 	/** Whether the preview sends new messages through the stored line. */
@@ -3108,7 +3127,12 @@ export class DispatchService
 	}): Promise<ThreadLine> {
 		if (!this.queue) return { paused: null, messages: [] };
 		const agent = thread.harness ? agentLabel(thread.harness) : "The agent";
-		const unsure = await unsureView(this.queue, thread.id, agent);
+		const retry =
+			thread.status === "failed" ? await this.retryOf(thread.id) : null;
+		const unsure = {
+			...(await unsureView(this.queue, thread.id, agent)),
+			...(retry ? { retrySends: retry.what } : {}),
+		};
 		// Off and empty, a pause holds nothing: the next message goes as it did before the preview.
 		if (
 			!(await this.queue.waits(thread.id)) &&

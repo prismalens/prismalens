@@ -515,6 +515,8 @@ export function useInvestigationRun(
 		queued,
 		/** Set while the stored line is held until a person resumes it. */
 		linePaused: line?.paused ?? null,
+		/** What Retry sends on a failed run, when it isn't "Try that again.". */
+		retrySends: line?.retrySends,
 		/** What the agent may not have read, until a person sends it again or dismisses it. */
 		unsure,
 		waiting: queued.length,
