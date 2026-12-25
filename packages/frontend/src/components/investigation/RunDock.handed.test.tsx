@@ -25,44 +25,58 @@ const waiting = (now: "joins" | "waits" | "stops") => ({
 	now,
 });
 
+const handedOver = {
+	messageId: "w-1",
+	text: "waiting one",
+	label: null,
+	origin: { kind: "person" },
+	at: "2026-12-25T09:02:00.000Z",
+	handedAt: "2026-12-25T09:03:00.000Z",
+	attachments: [],
+	why: { code: "handed_over", text: WHY },
+};
+
 async function dock(line: Record<string, unknown>) {
-	const stored = {
-		paused: null,
-		messages: [],
-		...line,
-	} as unknown as ThreadLine;
 	const sent: unknown[] = [];
-	const app = await renderWithApp(
-		<RunDock
-			asks={[]}
-			onItsWay={handedMessages(stored)}
-			queued={lineMessages(stored)}
-			runId="run-1"
-			agent="Claude"
-			editing={{
-				open: null,
-				placeOf: () => null,
-				start: () => {},
-				cancel: () => {},
-				changed: () => {},
-				save: async () => {},
-				removed: () => {},
-				pending: false,
-			}}
-		/>,
-		{
-			api: {
-				"investigations.sendMessageNow": ({ body }: { body: unknown }) => {
-					sent.push(body);
-					return { state: "next" };
-				},
+	const box = (over: Record<string, unknown>) => {
+		const stored = {
+			paused: null,
+			messages: [],
+			...over,
+		} as unknown as ThreadLine;
+		return (
+			<RunDock
+				asks={[]}
+				onItsWay={handedMessages(stored)}
+				queued={lineMessages(stored)}
+				runId="run-1"
+				agent="Claude"
+				editing={{
+					open: null,
+					placeOf: () => null,
+					start: () => {},
+					cancel: () => {},
+					changed: () => {},
+					save: async () => {},
+					removed: () => {},
+					pending: false,
+				}}
+			/>
+		);
+	};
+	const app = await renderWithApp(box(line), {
+		api: {
+			"investigations.sendMessageNow": ({ body }: { body: unknown }) => {
+				sent.push(body);
+				return { state: "next" };
 			},
 		},
-	);
+	});
 	const all = (id: string) => [
 		...app.container.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`),
 	];
-	return { ...app, all, sent };
+	const next = (over: Record<string, unknown>) => app.rerender(box(over));
+	return { ...app, all, sent, next };
 }
 
 describe("a handed message", () => {
@@ -97,6 +111,35 @@ describe("a handed message", () => {
 			),
 		).toEqual(["unsure-text"]);
 		expect(d.all("unsure-row")).toEqual([]);
+	});
+
+	it("shows once: in its old place while the pointer is on the list, then above it", async () => {
+		const d = await dock({ takesNow: true, messages: [waiting("joins")] });
+		const pointer = (type: "pointerover" | "pointerout") =>
+			act(async () => {
+				d.all("waiting-list")[0].dispatchEvent(
+					new PointerEvent(type, {
+						bubbles: true,
+						pointerType: "mouse",
+						relatedTarget: document.body,
+					}),
+				);
+			});
+		await pointer("pointerover");
+
+		await d.next({ takesNow: true, handed: [handedOver] });
+
+		expect(d.all("waiting-gone").map((e) => e.textContent)).toEqual([
+			"Handed over",
+		]);
+		expect(d.all("handed-row")).toEqual([]);
+
+		await pointer("pointerout");
+
+		expect(d.all("waiting-row")).toEqual([]);
+		expect(d.all("unsure-text").map((e) => e.textContent)).toEqual([
+			"waiting one",
+		]);
 	});
 
 	it("is not listed once the line has none", async () => {
