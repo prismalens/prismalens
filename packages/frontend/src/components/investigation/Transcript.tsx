@@ -1592,7 +1592,8 @@ const TranscriptRow = memo(function TranscriptRow({
 				>
 					<CircleCheck aria-hidden className="mt-0.5 size-3.5 shrink-0" />
 					<span className="[overflow-wrap:anywhere]">
-						You chose <span className="text-text-1">{item.choice}</span>
+						{item.own ? "You answered" : "You chose"}{" "}
+						<span className="text-text-1">{item.choice}</span>
 					</span>
 				</li>
 			);

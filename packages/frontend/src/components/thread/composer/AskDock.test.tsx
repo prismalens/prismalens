@@ -11,7 +11,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AskDock, DecidedList, decidedForYou, echoes } from "./AskDock";
+import { AskDock, DecidedList, decidedForYou } from "./AskDock";
 import { decisionCopy } from "./decided.actions";
 
 const mockAnswerMutate = vi.fn();
@@ -383,6 +383,114 @@ describe("AskDock (#1024)", () => {
 			[...q("ask-dock").querySelectorAll("button")].map((b) => b.textContent),
 		).toEqual(["", "Approve Alt Y", "Decline Alt N"]);
 		expect(q("ask-dock").querySelectorAll("input,textarea")).toHaveLength(0);
+	});
+
+	const oneQuestion = (over: Record<string, unknown> = {}) =>
+		baseAsk({
+			title: "Which environment is slow?",
+			questions: [
+				{
+					id: "env",
+					prompt: "Which environment is slow?",
+					multiSelect: false,
+					allowOther: true,
+					options: [
+						{ id: "prod", label: "Production", description: "eu-west-1" },
+						{ id: "staging", label: "Staging" },
+					],
+					...over,
+				},
+			],
+		});
+
+	it("heads the card with the whole question, once", async () => {
+		await dock(oneQuestion());
+		expect(q("ask-dock-title").textContent).toBe("Which environment is slow?");
+		expect(
+			q("ask-dock").textContent?.split("Which environment is slow?"),
+		).toHaveLength(2);
+	});
+
+	it("heads each of several questions with its own words, the first in the card's heading alone", async () => {
+		const [first] = oneQuestion().questions ?? [];
+		if (!first) throw new Error("no question");
+		await dock({
+			...oneQuestion(),
+			questions: [first, { ...first, id: "since", prompt: "Since when?" }],
+		});
+		expect(q("ask-dock-title").textContent).toBe("Which environment is slow?");
+		expect(
+			[...q("ask-dock").querySelectorAll("legend")].map((l) => l.textContent),
+		).toEqual(["Since when?"]);
+		expect(
+			[
+				...q("ask-dock").querySelectorAll('[data-testid="ask-dock-question"]'),
+			].map((f) => f.getAttribute("aria-label")),
+		).toEqual(["Which environment is slow?", "Since when?"]);
+	});
+
+	it("Skip answers a question the agent can do without as declined", async () => {
+		await dock(oneQuestion());
+		expect(q("ask-dock-decline").textContent).toBe("Skip");
+		await act(async () => q("ask-dock-decline").click());
+		expect(mockAnswerMutate.mock.calls.map(([sent]) => sent.answer)).toEqual([
+			{ kind: "decline" },
+		]);
+	});
+
+	it("a question the agent needs answered offers no Skip, while PrismaLens's own tool takes one", async () => {
+		await dock(oneQuestion({ required: true }));
+		expect(q("ask-dock-decline")).toBeNull();
+		await dock({
+			...oneQuestion({ required: true }),
+			askId: "ask-tool",
+			source: { kind: "tool", tool: "pl_ask_user", requestId: "r-1" },
+		});
+		expect(q("ask-dock-decline").textContent).toBe("Skip");
+	});
+
+	it.each([
+		["needs a field", ["hours"], "Decline"],
+		["needs none", [], "Skip"],
+	])(
+		"a form that %s closes with its own word",
+		async (_case, required, word) => {
+			await dock(
+				baseAsk({
+					kind: "input",
+					input: {
+						schema: {
+							type: "object",
+							properties: { hours: { type: "integer", title: "Hours" } },
+							required,
+						},
+					},
+				}),
+			);
+			expect(q("ask-dock-decline").textContent).toBe(word);
+			await act(async () => q("ask-dock-decline").click());
+			expect(mockAnswerMutate.mock.calls.map(([sent]) => sent.answer)).toEqual([
+				{ kind: "decline" },
+			]);
+		},
+	);
+
+	it("tells its page which ask is on screen, and none while folded", async () => {
+		const shown: (string | null)[] = [];
+		await act(async () => {
+			root.render(
+				<TooltipProvider>
+					<AskDock
+						asks={[oneQuestion()]}
+						threadId={THREAD}
+						agent="Agent"
+						onShown={(id) => shown.push(id)}
+					/>
+				</TooltipProvider>,
+			);
+		});
+		await act(async () => q("ask-dock-reply").click());
+		expect(shown).toEqual(["ask-1", null]);
 	});
 
 	it.each([
@@ -933,29 +1041,6 @@ describe("decision.copy (#1101)", () => {
 		decisionCopy.run({ title: "pnpm test --filter api", facts: {} });
 		expect(spy).toHaveBeenCalledWith("pnpm test --filter api");
 		spy.mockRestore();
-	});
-});
-
-// 21afc7098 stopped the dock repeating a question the agent's last words asked.
-describe("echoes, the dock's repeat check (#1101 density)", () => {
-	it("is true when the agent's words end with the question, whatever the case and spacing", () => {
-		expect(
-			echoes(
-				"Two commits touch the pool.\n\nWhich should I test   first?",
-				"which should I test first?",
-			),
-		).toBe(true);
-	});
-
-	it("is false when the agent asked something else", () => {
-		expect(echoes("Which region first?", "Which should I test first?")).toBe(
-			false,
-		);
-	});
-
-	it("is false with no agent words or an empty question", () => {
-		expect(echoes(undefined, "Which region first?")).toBe(false);
-		expect(echoes("Which region first?", "  ")).toBe(false);
 	});
 });
 

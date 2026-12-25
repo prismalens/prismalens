@@ -109,36 +109,30 @@ describe("RowAsk, the ask card", () => {
 	});
 
 	it.each([
-		["an agent's ask", { kind: "agent" }, "Goes as the next message"],
+		["an agent's ask", { kind: "agent" }],
 		[
 			"a PrismaLens tool's ask",
 			{ kind: "tool", tool: "pl_thread_cancel", requestId: "r-1" },
-			"Reason",
 		],
-	])(
-		"the reason field says how the words of %s reach it",
-		async (_name, source, hint) => {
-			await card({
-				state: {
-					ask: { ...ask, source },
-					busy: false,
-					onHost: true,
-				} as unknown as RowAskState,
-			});
-			await act(async () => {
-				host
-					.querySelector<HTMLButtonElement>(
-						'[data-testid="row-ask-deny-reason"]',
-					)
-					?.click();
-			});
-			expect(
-				host
-					.querySelector('[data-testid="row-ask-reason"]')
-					?.getAttribute("placeholder"),
-			).toBe(hint);
-		},
-	);
+	])("the field for %s asks for a reason", async (_name, source) => {
+		await card({
+			state: {
+				ask: { ...ask, source },
+				busy: false,
+				onHost: true,
+			} as unknown as RowAskState,
+		});
+		await act(async () => {
+			host
+				.querySelector<HTMLButtonElement>('[data-testid="row-ask-deny-reason"]')
+				?.click();
+		});
+		expect(
+			host
+				.querySelector('[data-testid="row-ask-reason"]')
+				?.getAttribute("placeholder"),
+		).toBe("Reason");
+	});
 
 	it("draws an ask that names its action as the thread's own card does, and answers it from there", async () => {
 		const approve = vi.fn();

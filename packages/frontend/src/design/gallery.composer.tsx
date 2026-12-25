@@ -763,7 +763,7 @@ const composerStates: GallerySection[] = [
 	},
 	{
 		id: "composer-asks-more",
-		title: "Asks at the box: three questions, ended with its run, already said",
+		title: "Asks at the box: three questions, ended with its run",
 		render: () => (
 			<div className="grid max-w-[760px] gap-3">
 				<Stage
@@ -777,19 +777,6 @@ const composerStates: GallerySection[] = [
 				<Stage id="ask-ended" caption="Its run ended: nothing to answer">
 					<Box>
 						<AskDock asks={[ENDED]} threadId={THREAD} agent="Codex" ended />
-					</Box>
-				</Stage>
-				<Stage
-					id="ask-said"
-					caption="The agent's last words already ask it: the mark, not the words again"
-				>
-					<Box>
-						<AskDock
-							asks={[ENDED]}
-							threadId={THREAD}
-							agent="Codex"
-							said="Prod and staging both show the rise. Which environment should I check?"
-						/>
 					</Box>
 				</Stage>
 			</div>

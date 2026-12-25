@@ -19,14 +19,15 @@ import {
 	setThreadOpener,
 } from "@/components/thread/composer/quote";
 import { useQuoteTarget } from "@/components/thread/composer/quote-target";
+import { useOperator } from "@/hooks/use-operator";
 import { knownAccessLevel } from "@/lib/access-levels";
 import {
 	useAnswerAsk,
 	useInvestigation,
 } from "@/lib/api/hooks/use-investigations-orpc";
-import { askSubject } from "@/lib/ask-lines";
+import { askSubject, OWN_ANSWER_HINT } from "@/lib/ask-lines";
 import { askPicks } from "@/lib/ask-picks";
-import { startedByPrismaLens } from "@/lib/ask-refusal";
+import { askRefusal, startedByPrismaLens } from "@/lib/ask-refusal";
 import { lazyPart } from "@/lib/lazy";
 import { DOCK_ORDER, type LaneSlots, type SlotContext } from "./types";
 
@@ -80,14 +81,16 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 		harnesses.find((h) => h.id === inv?.harness)?.label ?? "The agent";
 	const asks = ctx.asks.filter(docksHere);
 	const answer = useAnswerAsk();
-	// The oldest docked ask, when it is one question that takes typed words: Send answers it.
-	const typed = [...asks].sort((a, b) =>
-		a.openedAt.localeCompare(b.openedAt),
-	)[0];
+	const { managesPairing: onHost } = useOperator();
+	// The docked question on screen, when it takes typed words: Send answers it.
+	const [shownAsk, setShownAsk] = useState<string | null>(null);
+	const typed = asks.find((a) => a.askId === shownAsk);
 	const typedQ =
 		typed?.kind === "question" &&
 		typed.questions?.length === 1 &&
-		typed.questions[0]?.allowOther
+		typed.questions[0]?.allowOther &&
+		(ctx.live || typed.source.kind === "tool") &&
+		!askRefusal(typed, onHost, !!inv && startedByPrismaLens(inv))
 			? typed.questions[0]
 			: null;
 	const onQuote = useCallback(
@@ -155,10 +158,17 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 	if (!threadId) return {};
 	return {
 		interceptor:
-			typed && typedQ && ctx.live
+			typed && typedQ
 				? async (env) => {
 						const text = env.text.trim();
-						if (!text) return null;
+						// An answer is words alone: with a file, a quote or a reference it is a message.
+						if (
+							!text ||
+							env.attachments.length ||
+							env.quotes.length ||
+							env.references.length
+						)
+							return null;
 						await answer.mutateAsync({
 							id: threadId,
 							askId: typed.askId,
@@ -178,6 +188,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 						return { result: "sent" };
 					}
 				: null,
+		typing: typedQ ? { hint: OWN_ANSWER_HINT, sendLabel: "Send answer" } : null,
 		dock: [
 			asks.length
 				? {
@@ -189,7 +200,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 								threadId={threadId}
 								agent={agent}
 								focusAskId={typeof focusAsk === "string" ? focusAsk : null}
-								said={ctx.agentSaid}
+								onShown={setShownAsk}
 								hostOnlyRun={!!inv && startedByPrismaLens(inv)}
 								ended={!ctx.live}
 								accessLevel={knownAccessLevel(inv?.accessLevel)}

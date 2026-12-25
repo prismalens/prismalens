@@ -21,7 +21,6 @@ import {
 	alwaysLine,
 	askSubject,
 	exactInput,
-	reasonHint,
 	titleIsCommand,
 	waitedFor,
 	whyAsked,
@@ -202,7 +201,7 @@ export function RowAsk({
 							// The reason is the one thing to type once Deny with reason opens it.
 							ref={focusOnMount}
 							aria-label="Reason"
-							placeholder={reasonHint(ask)}
+							placeholder="Reason"
 							value={reason}
 							onChange={(e) => setReason(e.target.value)}
 							onKeyDown={(e) => e.stopPropagation()}

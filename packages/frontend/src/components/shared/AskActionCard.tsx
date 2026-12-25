@@ -706,6 +706,7 @@ export function AskActionCard({
 	corner,
 	onApprove,
 	onDecline,
+	declineLabel = "Decline",
 	testIds,
 }: {
 	action: AskAction;
@@ -725,6 +726,8 @@ export function AskActionCard({
 	/** Absent when this ask takes no once-only yes. */
 	onApprove?: () => void;
 	onDecline: () => void;
+	/** Decline's name when more goes with it. */
+	declineLabel?: string;
 	testIds: { approve: string; decline: string };
 }) {
 	const [Icon, tone] = ICON[a.kind];
@@ -796,7 +799,7 @@ export function AskActionCard({
 					</>
 				)}
 				<span className="ml-auto flex gap-1.5 max-sm:w-full max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1 max-sm:[&>button:last-child:not(:first-child)]:flex-[1.4]">
-					<Hint label="Decline" keys={[keys.decline]}>
+					<Hint label={declineLabel} keys={[keys.decline]}>
 						<Button
 							variant="secondary"
 							disabled={busy}
@@ -804,7 +807,7 @@ export function AskActionCard({
 							aria-keyshortcuts={keys.decline}
 							data-testid={testIds.decline}
 						>
-							Decline
+							{declineLabel}
 						</Button>
 					</Hint>
 					{onApprove && (

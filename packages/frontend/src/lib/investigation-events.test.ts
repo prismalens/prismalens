@@ -1137,7 +1137,7 @@ describe("deriveTranscript: an answered question collapses to the choice (#1101)
 		]);
 	});
 
-	it("adds the Other text", () => {
+	it("repeats the person's own words exactly, and marks them as theirs", () => {
 		const items = deriveTranscript(
 			[
 				agentStep("main", 1, "Asking."),
@@ -1147,9 +1147,33 @@ describe("deriveTranscript: an answered question collapses to the choice (#1101)
 			{ run: { id: RUN_ID, status: "running", live: true } },
 		);
 		const choice = items.find((i) => i.kind === "choice");
-		expect(choice).toMatchObject({
-			choice: "eu-west-1, Other: ap-south-1 later",
+		expect(choice).toEqual({
+			kind: "choice",
+			key: expect.any(String),
+			choice: "eu-west-1, ap-south-1 later",
+			own: true,
 		});
+	});
+
+	it.each([
+		["question", "You skipped: Which region should take the canary first?"],
+		["input", "You declined: Which region should take the canary first?"],
+	])("says a %s the person closed without an answer", (kind, text) => {
+		const items = deriveTranscript(
+			[
+				agentStep("main", 1, "Asking."),
+				{ ...opened, ask: { ...ask, kind } } as unknown as CanonicalEvent,
+				{
+					...closed({}),
+					outcome: "declined",
+					answer: { kind: "decline" },
+				} as unknown as CanonicalEvent,
+			],
+			{ run: { id: RUN_ID, status: "running", live: true } },
+		);
+		expect(items.flatMap((i) => (i.kind === "line" ? [i.text] : []))).toEqual([
+			text,
+		]);
 	});
 });
 

@@ -122,7 +122,7 @@ import {
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { useAppCommand } from "@/lib/app-commands";
-import { declineHint } from "@/lib/ask-lines";
+import { DECLINE_HINT } from "@/lib/ask-lines";
 import { askRefusal, startedByPrismaLens } from "@/lib/ask-refusal";
 import { uploadThreadAttachment } from "@/lib/attachments";
 import { useOpeningRead, useReadAdvance } from "@/lib/attention/use-attention";
@@ -879,13 +879,6 @@ export function ThreadPage({ id }: { id: string }) {
 		],
 	);
 	const decided = useMemo(() => decidedForYou(run.events), [run.events]);
-	const agentSaid = useMemo(() => {
-		for (let i = run.events.length - 1; i >= 0; i--) {
-			const e = run.events[i];
-			if (e?.kind === "agent_step" && e.text.trim()) return e.text.trim();
-		}
-		return undefined;
-	}, [run.events]);
 	const handed = useMemo(
 		() =>
 			new Set(
@@ -905,7 +898,6 @@ export function ThreadPage({ id }: { id: string }) {
 		live: run.isActive,
 		asks: openAsks,
 		decided,
-		agentSaid,
 		draft,
 		send: sendWith,
 	});
@@ -1972,7 +1964,8 @@ export function ThreadPage({ id }: { id: string }) {
 				: run.queued.length
 					? "free"
 					: null;
-	const words = declinable ? null : moment && sendWords(moment, agentLabel);
+	const words =
+		declinable || slots.typing ? null : moment && sendWords(moment, agentLabel);
 	const nextUp = operates ? firstToGo(run.queued) : undefined;
 	faceNow.current = words ? "queue" : "send";
 	const boxLine: ComposerLine = {
@@ -2371,8 +2364,7 @@ export function ThreadPage({ id }: { id: string }) {
 									return declineWith(declinable.askId, env, now);
 								return onSend(env, now);
 							}}
-							// With the queue on, typed words are a message, whichever button answers the ask.
-							onDeclineAsk={queueOn ? undefined : declineWith}
+							onDeclineAsk={declineWith}
 							scope={`thread:${inv.id}`}
 							recallable={recallable}
 							onStop={() => run.stop()}
@@ -2388,13 +2380,17 @@ export function ThreadPage({ id }: { id: string }) {
 							resuming={resume.isPending}
 							placeholder={
 								declinable
-									? declineHint(declinable)
-									: run.isActive
-										? "Message the agent"
-										: // A send that forks says so on its button; the box always reads Reply.
-											"Reply"
+									? DECLINE_HINT
+									: (slots.typing?.hint ??
+										(run.isActive
+											? "Message the agent"
+											: // A send that forks says so on its button; the box always reads Reply.
+												"Reply"))
 							}
-							sendLabel={startsFresh ? "Send to a new thread" : undefined}
+							sendLabel={
+								slots.typing?.sendLabel ??
+								(startsFresh ? "Send to a new thread" : undefined)
+							}
 							choice={{
 								harness:
 									harnesses.find((h) => h.id === nextChoice.harness) ??

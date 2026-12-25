@@ -18,8 +18,6 @@ export interface SlotContext {
 	asks: PendingAsk[];
 	/** Calls the run's mode approved or blocked without asking, newest first (#1101). */
 	decided?: AutoDecision[];
-	/** The agent's last words in the transcript, so a dock never repeats them (#1101). */
-	agentSaid?: string;
 	/** The waiting messages' heading says what holds them and offers Continue. */
 	lineHeld?: boolean;
 	/** What holds the thread's line, also when no message waits. */
@@ -42,12 +40,20 @@ export interface DockItem {
 	strip?: true;
 }
 
+/** The box's empty line and Send's name while words go somewhere other than a message. */
+export interface Typing {
+	hint: string;
+	sendLabel: string;
+}
+
 /** What one lane puts in a page's slots this render; absent or null shows nothing. */
 export interface LaneSlots {
 	dock?: (DockItem | null)[];
 	composerFooter?: ReactNode;
 	banner?: ReactNode;
 	interceptor?: SendInterceptor | null;
+	/** What typed words do while this lane's interceptor takes them; the box says it. */
+	typing?: Typing | null;
 }
 
 /** Each lane's slot file exports one hook of this shape; it may hold state. */

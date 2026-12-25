@@ -22,7 +22,6 @@ import { fact } from "@/components/kit/fact";
 import { Mark } from "@/components/kit/Mark";
 import { markLook, reachOf } from "@/components/kit/marks";
 import { OptionMark } from "@/components/kit/OptionMark";
-import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { AskActionCard } from "@/components/shared/AskActionCard";
 import { AskFold } from "@/components/shared/AskFold";
@@ -47,9 +46,11 @@ import { useAskError } from "@/lib/ask-errors";
 import {
 	alwaysLine,
 	askSubject,
-	declineWords,
+	declineLabel,
 	exactInput,
+	OWN_ANSWER_HINT,
 	onceOffered,
+	skippable,
 	titleIsCommand,
 	whyAsked,
 } from "@/lib/ask-lines";
@@ -187,14 +188,6 @@ const who = (a: PendingAsk, agent: string) =>
 const field =
 	"h-8 w-full rounded-control bg-surface-4 px-2.5 text-body text-text-1 outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 
-const flat = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
-
-/** True when the transcript's last agent words already end with the ask's question. */
-export function echoes(said: string | undefined, title: string): boolean {
-	const q = flat(title);
-	return !!said && q.length > 0 && flat(said).endsWith(q);
-}
-
 /** What a folded dock holds: "1 approval waits", "2 requests wait". */
 function waitingWords(list: readonly PendingAsk[]): string {
 	const one = list.every((a) => a.kind === "permission")
@@ -218,10 +211,10 @@ export function AskDock({
 	accessLevel = null,
 	hostOnlyRun,
 	onHost: onHostFixed,
-	said,
+	onShown,
 }: {
-	/** The agent's last words: a question it already asked in them is not shown twice. */
-	said?: string;
+	/** The ask on screen, null while folded: words typed in the box answer that one. */
+	onShown?: (askId: string | null) => void;
 	/** The run is not live: only a PrismaLens tool's ask still takes an answer (#1101 cat 8 item 5). */
 	ended?: boolean;
 	/** The thread's mode, shown on the card (#1101 cat 8 item 7). */
@@ -255,7 +248,12 @@ export function AskDock({
 	// An answered card leaves with its focused button: focus goes to the next card itself, never
 	// its first button, so a second Enter answers nothing; with none left, to the message box.
 	const inside = useRef(false);
-	const shown = hidden ? null : ask?.askId;
+	const shown = hidden ? null : (ask?.askId ?? null);
+	const tellShown = useRef(onShown);
+	tellShown.current = onShown;
+	useEffect(() => {
+		tellShown.current?.(shown);
+	}, [shown]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: it runs as each card leaves.
 	useEffect(
 		() => () => {
@@ -414,14 +412,7 @@ export function AskDock({
 											{who(ask, agent)} ·{" "}
 										</span>
 									)}
-									{echoes(said, toolTitle(ask.title)) ? (
-										<>
-											<Status kind="question" />
-											<span className="sr-only">: {toolTitle(ask.title)}</span>
-										</>
-									) : (
-										toolTitle(ask.title)
-									)}
+									{toolTitle(ask.title)}
 								</p>
 							</AskFold>
 						)}
@@ -512,6 +503,8 @@ function AskBody({
 		body = (
 			<Questions
 				askId={ask.askId}
+				title={ask.title}
+				skips={skippable(ask)}
 				questions={ask.questions}
 				busy={busy}
 				onAnswer={send}
@@ -539,24 +532,9 @@ function AskBody({
 				}}
 			/>
 		);
-	const skip =
-		ask.kind !== "secret" && ask.kind !== "permission" ? (
-			<Button
-				variant="text"
-				size="sm"
-				disabled={busy}
-				onClick={() => send({ kind: "decline" })}
-				data-testid="ask-dock-decline"
-			>
-				Skip
-			</Button>
-		) : null;
 	return (
 		<>
-			<div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5">
-				<div className="min-w-0 flex-1">{body}</div>
-				{skip}
-			</div>
+			{body}
 			{error && (
 				<p className="text-meta text-danger" role="alert">
 					{error}
@@ -586,41 +564,32 @@ function Approval({
 		: undefined;
 	const withWords = useDeclineWithWords();
 	const words = busy ? null : withWords;
+	const no = plan ? "Keep planning" : declineLabel(!!words);
 	const decline = () =>
 		words
 			? words(ask.askId)
 			: onAnswer({ kind: "permission", decision: "deny" });
-	const wordsLine = words && (
-		<p
-			className="basis-full text-meta text-text-3"
-			data-testid="ask-dock-words"
-		>
-			{declineWords(ask)}
-		</p>
-	);
 	useAskKeys(!busy, { approve: () => approve?.(), decline });
 	const always = alwaysLine(ask);
 	const variant = useDockVariant("ask");
 	const action = ask.permission?.action;
 	if (action)
 		return (
-			<>
-				<AskActionCard
-					action={action}
-					threadId={ask.threadId}
-					why={why}
-					wide={70}
-					input={exactInput(ask)}
-					busy={busy}
-					variant={variant}
-					keys={{ approve: "Alt+Y", decline: "Alt+N" }}
-					corner={corner}
-					onApprove={approve}
-					onDecline={decline}
-					testIds={{ approve: "ask-dock-allow", decline: "ask-dock-deny" }}
-				/>
-				{wordsLine}
-			</>
+			<AskActionCard
+				action={action}
+				threadId={ask.threadId}
+				why={why}
+				wide={70}
+				input={exactInput(ask)}
+				busy={busy}
+				variant={variant}
+				keys={{ approve: "Alt+Y", decline: "Alt+N" }}
+				corner={corner}
+				onApprove={approve}
+				onDecline={decline}
+				declineLabel={no}
+				testIds={{ approve: "ask-dock-allow", decline: "ask-dock-deny" }}
+			/>
 		);
 	return (
 		<div className="flex flex-wrap items-center gap-1.5">
@@ -662,9 +631,8 @@ function Approval({
 				aria-keyshortcuts="Alt+N"
 				data-testid="ask-dock-deny"
 			>
-				{plan ? "Keep planning" : "Decline"} <Kbd>Alt N</Kbd>
+				{no} <Kbd>Alt N</Kbd>
 			</Button>
-			{wordsLine}
 		</div>
 	);
 }
@@ -673,11 +641,16 @@ type Picks = Record<string, { options: string[]; other: string | null }>;
 
 function Questions({
 	askId,
+	title,
+	skips,
 	questions,
 	busy,
 	onAnswer,
 }: {
 	askId: string;
+	/** What the card's heading already says. */
+	title: string;
+	skips: boolean;
 	questions: AskQuestion[];
 	busy: boolean;
 	onAnswer: (a: AskAnswer) => void;
@@ -728,12 +701,9 @@ function Questions({
 				}),
 			),
 		});
-	const ready = questions.every(
-		(q) =>
-			!q.required ||
-			(picks[q.id]?.options.length ?? 0) > 0 ||
-			!!picks[q.id]?.other?.trim(),
-	);
+	const said = (q: AskQuestion) =>
+		(picks[q.id]?.options.length ?? 0) > 0 || !!picks[q.id]?.other?.trim();
+	const ready = questions.every((q) => !q.required || said(q));
 	// Keys 1 to 9 pick the first question's options while focus is not in a text field.
 	useEffect(() => {
 		const q = questions[0];
@@ -770,10 +740,11 @@ function Questions({
 			{questions.map((q) => (
 				<fieldset
 					key={q.id}
-					className="flex flex-col gap-0.5"
+					className="flex min-w-0 flex-col gap-0.5"
+					aria-label={q.prompt}
 					data-testid="ask-dock-question"
 				>
-					{questions.length > 1 && (
+					{questions.length > 1 && q.prompt !== title && (
 						<legend className="text-meta text-text-2">
 							<AskFold text={q.prompt} wide={84}>
 								{q.prompt}
@@ -801,16 +772,16 @@ function Questions({
 								data-testid="ask-dock-option"
 							>
 								<OptionMark on={on} many={q.multiSelect ?? false} />
-								<span className={cn(!o.description && "flex-1")}>
+								<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
 									{o.label}
+									{o.description && (
+										<span className="ml-2 text-meta text-text-3">
+											{o.description}
+										</span>
+									)}
 								</span>
-								{!o.description && questions.length === 1 && n < 9 && (
+								{questions.length === 1 && n < 9 && (
 									<Kbd className="max-md:hidden">{String(n + 1)}</Kbd>
-								)}
-								{o.description && (
-									<span className="min-w-0 truncate text-meta text-text-3">
-										{o.description}
-									</span>
 								)}
 							</button>
 						);
@@ -818,8 +789,8 @@ function Questions({
 					{/* A typed answer goes in the box itself; Send answers this question (#1105). */}
 					{q.allowOther && questions.length > 1 && (
 						<input
-							aria-label="Other"
-							placeholder="Other"
+							aria-label={`Your own answer to: ${q.prompt}`}
+							placeholder={OWN_ANSWER_HINT}
 							className={field}
 							value={picks[q.id]?.other ?? ""}
 							onChange={(e) =>
@@ -836,19 +807,47 @@ function Questions({
 					)}
 				</fieldset>
 			))}
-			{!single ||
-			(questions.length > 1 && questions.some((q) => q.allowOther)) ? (
-				<Button
-					variant={variant}
-					className="self-end"
-					disabled={busy || !ready}
-					onClick={() => submit(picks)}
-					data-testid="ask-dock-submit"
-				>
-					Send
-				</Button>
-			) : null}
+			<div className="flex items-center justify-end gap-1.5 empty:hidden">
+				{skips && (
+					<Skip busy={busy} onSkip={() => onAnswer({ kind: "decline" })}>
+						Skip
+					</Skip>
+				)}
+				{!single && (
+					<Button
+						variant={variant}
+						disabled={busy || !ready}
+						onClick={() => submit(picks)}
+						data-testid="ask-dock-submit"
+					>
+						Send
+					</Button>
+				)}
+			</div>
 		</div>
+	);
+}
+
+/** The way past an ask without an answer: Skip where the agent goes on without one, else Decline. */
+function Skip({
+	busy,
+	onSkip,
+	children,
+}: {
+	busy: boolean;
+	onSkip: () => void;
+	children: string;
+}) {
+	return (
+		<Button
+			variant="text"
+			size="sm"
+			disabled={busy}
+			onClick={onSkip}
+			data-testid="ask-dock-decline"
+		>
+			{children}
+		</Button>
 	);
 }
 
@@ -930,14 +929,14 @@ function InputForm({
 					)}
 				</label>
 			))}
-			<Button
-				type="submit"
-				variant={variant}
-				className="self-start"
-				disabled={busy}
-			>
-				Answer
-			</Button>
+			<div className="flex items-center justify-end gap-1.5">
+				<Skip busy={busy} onSkip={() => onAnswer({ kind: "decline" })}>
+					{required.length ? "Decline" : "Skip"}
+				</Skip>
+				<Button type="submit" variant={variant} disabled={busy}>
+					Answer
+				</Button>
+			</div>
 		</form>
 	);
 }
