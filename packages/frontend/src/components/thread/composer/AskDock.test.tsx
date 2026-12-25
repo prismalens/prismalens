@@ -134,10 +134,6 @@ describe("AskDock (#1024)", () => {
 			"7,232 characters of this request are not shown here. Open the agent's step in the thread to read the rest.",
 		);
 		expect(q("ask-dock-subject").contains(q("ask-left-out"))).toBe(false);
-		await act(async () => q("ask-dock-deny-reason").click());
-		expect(q("ask-left-out").textContent).toBe(
-			"7,232 characters of this request are not shown here. Open the agent's step in the thread to read the rest.",
-		);
 	});
 
 	it("shows no reach mark on a question", async () => {

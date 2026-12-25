@@ -43,6 +43,7 @@ import { ThreadPage } from "./ThreadPage";
 vi.mock("./panel/use-details-card", { spy: true });
 
 /** The page's transcript edit and its rewind dialog's handback, as the page wired them. */
+import type { ThreadPanelProps } from "./panel/ThreadPanel";
 import type { MessageEditing } from "./use-message-edit";
 
 const rewindState = vi.hoisted(() => ({
@@ -173,11 +174,9 @@ const forkThread = vi.hoisted(() =>
 	vi.fn().mockResolvedValue({ investigationId: "inv-fork" }),
 );
 const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-/** The URL's search, the side panel's tab actions, and the layout updates the page made. */
+/** The URL's search, and what the page handed its parts. */
 const panelState = vi.hoisted(() => ({
 	search: {} as Record<string, unknown>,
-	paneCtx: null as null | ((p: string) => { closeTab: () => void }),
-	layouts: [] as ((l: { closed: string[]; split: string | null }) => unknown)[],
 	/** What the page handed the browser mark, and the sub-agents the thread stored. */
 	showBrowser: null as null | (() => void),
 	subagents: undefined as undefined | Array<Record<string, unknown>>,
@@ -502,41 +501,19 @@ vi.mock("@/components/shell/PanelShell", () => ({
 	useRightPanelWidth: () => ({ can: false, wide: false, setWide: () => {} }),
 }));
 
-vi.mock("./panel/ThreadSidePanel", () => ({
-	ThreadSidePanel: (props: {
-		paneCtx?: (p: string) => { closeTab: () => void };
-		override?: ReactNode;
-		content?: ReactNode;
-		tab?: string;
-	}) => {
-		panelState.paneCtx = props.paneCtx ?? null;
+vi.mock("./panel/ThreadPanel", () => ({
+	ThreadPanel: ({ panel, body }: ThreadPanelProps) => {
+		const tab = panel.view.tabs.find((t) => t.id === panel.view.active);
 		return (
-			<div data-testid="thread-panel" data-tab={props.tab}>
-				{props.override || (props.tab === "browser" && props.content)}
+			<div data-testid="thread-panel" data-tab={tab?.type}>
+				{tab && body(tab)}
 			</div>
 		);
 	},
-	PanelStack: ({ children }: { children: ReactNode }) => children,
 }));
 
 vi.mock("./panel/use-thread-panes", () => ({
-	useThreadPanes: () => ({
-		tools: [],
-		layout: {
-			split: null,
-			ratio: 0.5,
-			opened: [],
-			closed: [],
-			order: [],
-			browserUrl: null,
-		},
-		setLayout: (
-			u: (l: { closed: string[]; split: string | null }) => unknown,
-		) => {
-			panelState.layouts.push(u);
-		},
-		open: () => {},
-	}),
+	useThreadPanes: () => ({ tools: [], open: () => {} }),
 }));
 
 vi.mock("./panel/KindTab", () => ({
@@ -547,9 +524,6 @@ vi.mock("./panel/HostBrowserPane", () => ({
 	HostBrowserPane: () => <div data-testid="browser-pane" />,
 }));
 
-vi.mock("./panel/ThreadTab", () => ({
-	ThreadTab: () => null,
-}));
 vi.mock("@/components/schedules/schedule-templates", () => ({
 	AddScheduleFromThread: () => null,
 }));
@@ -1598,7 +1572,7 @@ describe("thread Git actions from a cached feed row", () => {
 	it("loads detached conflicts, retries a failed import without repeating Git, and restores the phone panel on Close", async () => {
 		finished();
 		viewport(390);
-		panelState.search = { panel: "thread" };
+		panelState.search = { panel: "new" };
 		h.git = {
 			state: "conflict",
 			op: "rebase",
@@ -1673,7 +1647,7 @@ describe("thread Git actions from a cached feed row", () => {
 		async ({ width, open }) => {
 			finished();
 			viewport(width);
-			panelState.search = { panel: "thread" };
+			panelState.search = { panel: "new" };
 			h.runGit.mockResolvedValue({
 				message: "Resolve conflicts",
 				conflicts: ["current.txt"],
@@ -1714,7 +1688,7 @@ describe("thread Git actions from a cached feed row", () => {
 });
 
 it("Show browser while a sub-agent's view fills the panel replaces that view", async () => {
-	panelState.search = { panel: "thread" };
+	panelState.search = { panel: "new" };
 	panelState.subagents = [
 		{
 			sessionId: "sub-1",
@@ -2094,7 +2068,7 @@ describe("typing while a PrismaLens action waits", () => {
 			if (when === "has ended") finished();
 			invState.events = [opened("permission")];
 			await render();
-			expect(says()).toBe("Type to decline with feedback");
+			expect(says()).toBe("Type to decline with a reason");
 			await type("Wait for the review");
 			expect(h.answer.mock.calls).toEqual([
 				[
