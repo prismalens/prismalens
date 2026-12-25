@@ -231,7 +231,7 @@ test.describe("full-screen managing pages", () => {
 test.describe("the managing pages' widths", () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
 
-	test("General, a project and a schedule share a 232 px list and stand at a thread's width and place", async ({
+	test("General, a project and a schedule share a 232 px list and stand at a thread's width and place, with no picked value cut", async ({
 		page,
 	}) => {
 		await page.goto("/settings?tab=projects&add=1");
@@ -266,6 +266,15 @@ test.describe("the managing pages' widths", () => {
 				.soft(await box("page-header"), path)
 				.toMatchObject({ x: 500, width: 760 });
 			expect.soft((await box("pages-column"))?.width, path).toBe(232);
+			// Each picked value shows whole beside its chevron.
+			const cut = await page
+				.locator("main [role=combobox] > span")
+				.evaluateAll((els) =>
+					els
+						.filter((e) => e.scrollWidth > e.clientWidth)
+						.map((e) => e.textContent),
+				);
+			expect.soft(cut, path).toEqual([]);
 		}
 		await page.request.delete(`/api/schedules/${id}`);
 	});

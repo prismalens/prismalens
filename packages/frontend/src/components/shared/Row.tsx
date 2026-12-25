@@ -99,6 +99,8 @@ export function Row({
 							topOnPhone && "max-sm:-mt-3.5",
 							// The label's line stays close to its description beside a taller control.
 							metaUnder && meta && "sm:-my-1",
+							// The cell is already short by the picker's own -mr-2: capped at it, the value is cut.
+							metaUnder && "sm:max-w-none",
 						)}
 					>
 						{trailing}
