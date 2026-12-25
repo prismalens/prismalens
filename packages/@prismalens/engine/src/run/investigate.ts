@@ -2087,25 +2087,6 @@ async function* sessionRun(
 		else cutEarly = true;
 		return true;
 	});
-	const moves = row?.facts?.midTurn?.value.moves ?? [];
-	if (opts.queue?.midTurn && (await takesMidTurn))
-		midTurn = new MidTurn(opts.queue.midTurn, {
-			moves: (tool) =>
-				moves.some((m) =>
-					m.endsWith("*") ? tool.startsWith(m.slice(0, -1)) : tool === m,
-				),
-			steer: (line) =>
-				session.steer(
-					promptParts(
-						withAddendum(withSender(line.text, line, true), line.context),
-						undefined,
-						linkOpts(),
-					),
-				),
-			changed: () => session.nudge(),
-			free: () =>
-				session.takesMessage && !session.asking && !opts.signal?.aborted,
-		});
 	const unQueued = opts.steer?.onQueued?.(() => session.nudge());
 	const unCancel = opts.subagents?.onCancel((sessionId) =>
 		session.cancelSubagent(sessionId),
@@ -2160,6 +2141,25 @@ async function* sessionRun(
 	try {
 		spawnedAt = Date.now();
 		await session.open();
+		const moves = row?.facts?.midTurn?.value.moves ?? [];
+		if (opts.queue?.midTurn && session.takesSteers && (await takesMidTurn))
+			midTurn = new MidTurn(opts.queue.midTurn, {
+				moves: (tool) =>
+					moves.some((m) =>
+						m.endsWith("*") ? tool.startsWith(m.slice(0, -1)) : tool === m,
+					),
+				steer: (line) =>
+					session.steer(
+						promptParts(
+							withAddendum(withSender(line.text, line, true), line.context),
+							undefined,
+							linkOpts(),
+						),
+					),
+				changed: () => session.nudge(),
+				free: () =>
+					session.takesMessage && !session.asking && !opts.signal?.aborted,
+			});
 		if (session.sessionId) {
 			opts.onSession?.({
 				sessionId: session.sessionId,

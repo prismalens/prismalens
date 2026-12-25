@@ -150,6 +150,8 @@ export class MidTurn {
 	private timer: ReturnType<typeof clock.setTimeout> | null = null;
 	private going: Promise<void> | null = null;
 	private taken: OnItsWay[] = [];
+	/** What the agent said it won't use, on its way back to the line. */
+	private returning: Promise<void> = Promise.resolve();
 	private unrecorded: SteerLine[] = [];
 	/** What runs in the background, and the part of it that a message moved there. */
 	private background = new Set<string>();
@@ -219,6 +221,11 @@ export class MidTurn {
 				if (s.state === "cancelled" && known.fate === "open") {
 					known.fate = "unused";
 					known.changed();
+					// Not handed to this turn once more on its own: it goes first after it.
+					this.taken = this.taken.filter((m) => m !== known);
+					this.returning = this.returning
+						.then(() => this.port.unused(known.line.id))
+						.catch(() => {});
 				}
 				return;
 			}
@@ -275,9 +282,8 @@ export class MidTurn {
 			taken.map((m) => this.until(m, (x) => x.fate !== "open", FATE_MS)),
 		);
 		this.taken = [];
-		for (const m of taken)
-			if (m.fate === "unused") await this.port.unused(m.line.id);
-			else if (m.fate === "open") this.record(m);
+		await this.returning;
+		for (const m of taken) if (m.fate === "open") this.record(m);
 		return taken.filter((m) => m.fate !== "unused").map((m) => m.line.id);
 	}
 
