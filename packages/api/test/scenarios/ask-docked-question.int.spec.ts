@@ -120,6 +120,25 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 		expect(closings).toEqual(["answered", "answered"]);
 	}, 60_000);
 
+	it("Given a run whose agent asks a question it can do without, When the person skips it, Then the agent hears no answer and carries on", async () => {
+		const runId = await pl.startChat("fake-session:elicit");
+		const question = await openAsk(runId, "question");
+		await pl.api(`${threadPath(runId)}/asks/${question?.askId}`, {
+			method: "POST",
+			body: { answer: { kind: "decline" } },
+		});
+		const next = await openAsk(runId, "input");
+		expect(next?.title).toBe("How far back should I look?");
+		const all = await events(runId);
+		expect(
+			all.flatMap((e) => (e.kind === "agent_step" ? [e.text] : [])).join(""),
+		).toContain('You answered: {"action":"accept","content":{}}');
+		expect(
+			all.flatMap((e) => (e.kind === "ask_closed" ? [e.outcome] : [])),
+		).toEqual(["declined"]);
+		expect(all.filter((e) => e.kind === "error")).toEqual([]);
+	}, 60_000);
+
 	it("Given an unattended scheduled run, When its agent elicits, Then the question is declined at once and no ask waits", async () => {
 		const runId = await pl.scheduledRun("Authors check", "Check authors fake-session:elicit");
 		const said = await eventually(
@@ -135,7 +154,7 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 		expect((await events(runId)).some((e) => e.kind === "ask_opened")).toBe(false);
 	}, 60_000);
 
-	it("Given a permission ask, When the person denies it with a reason, Then the rejection reaches the agent and the reason follows as its next message", async () => {
+	it("Given a permission ask, When the person denies it with a reason, Then the refusal and the reason reach the agent in one message", async () => {
 		const runId = await pl.startChat("fake-session:ask");
 		const ask = await eventually(
 			async () => (await events(runId)).find((e) => e.kind === "permission_ask"),

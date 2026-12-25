@@ -4929,6 +4929,37 @@ describe("OpenCode 2.x holds the permission level", () => {
 			expect(errorsOf(events)).toEqual(["investigation cancelled"]);
 		}, 30_000);
 
+		it.each([
+			["goes on after a refusal", {}],
+			["ends its turn on a refusal", env],
+		])("hands an agent that %s the refusal and the reason in one message, before it goes on", async (_case, fake) => {
+			const channel = createAskChannel();
+			const t = two(
+				{ turns: [[asked, { delayMs: 5_000, cancellable: true }, { say: "Guessed on." }], [{ say: "Went on." }]] },
+				fake,
+				{ permission: channel.policy },
+			);
+			const events: CanonicalEvent[] = [];
+			for await (const ev of runInvestigation(t.o)) {
+				events.push(ev);
+				if (ev.kind === "permission_ask")
+					channel.answer(ev.askId, { kind: "permission", decision: "deny", reason: "Use staging." });
+			}
+			expect(t.prompts()).toHaveLength(2);
+			expect(t.prompts()[1]).toEqual([
+				text(
+					"Use staging.\n\n[PrismaLens] The person declined your last action, and the words above are their reason. It did not run: npm test",
+				),
+			]);
+			expect(order(events)).toEqual(["message", "input", "message", "input"]);
+			expect(
+				events.flatMap((e) => (e.kind === "operator_message" ? [{ text: e.text, by: e.origin?.kind }] : [])).at(-1),
+			).toEqual({ text: "Use staging.", by: "person" });
+			expect(JSON.stringify(events)).not.toContain("Guessed on.");
+			expect(errorsOf(events)).toEqual([]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		}, 30_000);
+
 		it("gives two sub-agents that both end one note", async () => {
 			const t = two({
 				turns: [

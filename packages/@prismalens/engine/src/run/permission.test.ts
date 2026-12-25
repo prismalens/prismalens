@@ -1213,17 +1213,43 @@ describe("AskChannel answers (#1024)", () => {
 		channel.close();
 	});
 
-	it("a deny with a reason returns the reason for the host to queue", async () => {
+	it.each([
+		["one refusal", options, "once"],
+		["a standing refusal", [{ optionId: "reject", kind: "reject_always" }], "always"],
+	] as const)("a deny's reason goes to the run with %s", async (_case, offered, scope) => {
 		const channel = createAskChannel({ timeoutMs: 5000 });
 		const p = channel.policy(
-			{ options },
+			{ options: [...offered] },
+			{ askId: "a", signal: new AbortController().signal },
+		);
+		expect(channel.answer("a", { ...DENY, scope, reason: "use staging" })).toEqual({
+			outcome: "denied",
+		});
+		expect(await p).toEqual({
+			allow: false,
+			optionId: "reject",
+			outcome: "denied",
+			why: "you denied it",
+			reason: "use staging",
+		});
+	});
+
+	it("a deny's reason for a sub-agent's ask goes back to the host to queue", async () => {
+		const channel = createAskChannel({ timeoutMs: 5000 });
+		const p = channel.policy(
+			{ options, sessionId: "child-1" },
 			{ askId: "a", signal: new AbortController().signal },
 		);
 		expect(channel.answer("a", { ...DENY, reason: "use staging" })).toEqual({
 			outcome: "denied",
 			reason: "use staging",
 		});
-		expect(await p).toMatchObject({ allow: false, optionId: "reject" });
+		expect(await p).toEqual({
+			allow: false,
+			optionId: "reject",
+			outcome: "denied",
+			why: "you denied it",
+		});
 	});
 
 	it("a held question settles on an answer it accepts, and refuses one it does not", async () => {

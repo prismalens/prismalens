@@ -216,7 +216,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 				),
 			answer: (askId, answer) => {
 				const result = asks.answer(askId, answer);
-				// ACP carries no reason on a rejection, so it follows as the next message (#1024).
+				// The run hands over a reason itself; only a sub-agent's refusal leaves it to the next message (#1024).
 				if (result && result !== "invalid" && result.reason)
 					steer.send(
 						fromPerson(result.reason),

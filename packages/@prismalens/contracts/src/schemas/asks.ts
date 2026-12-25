@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { AskActionSchema } from "./ask-action.js";
+import { ASK_OPTIONS_MAX } from "./asks-values.js";
 
 /**
  * How a legacy permission ask ended (#673 w21): the operator answered, nobody
@@ -155,7 +156,7 @@ export const AskQuestionSchema = /* @__PURE__ */ lazySchema(() =>
 		allowOther: z.boolean(),
 		/** The form requires an answer to it; absent on an ask from before #1024. */
 		required: z.boolean().optional(),
-		options: z.array(AskQuestionOptionSchema).min(2).max(4),
+		options: z.array(AskQuestionOptionSchema).min(1).max(ASK_OPTIONS_MAX),
 	}),
 );
 export type AskQuestion = z.infer<typeof AskQuestionSchema>;
@@ -247,7 +248,7 @@ export const AskAnswerSchema = /* @__PURE__ */ lazySchema(() =>
 			answers: z.record(
 				z.string().min(1).max(100),
 				z.object({
-					options: z.array(z.string().min(1).max(100)).max(4),
+					options: z.array(z.string().min(1).max(100)).max(ASK_OPTIONS_MAX),
 					other: z.string().trim().max(2000).optional(),
 				}),
 			),

@@ -17,3 +17,12 @@ export const ASK_REFUSAL = {
 	run: "A run cannot answer an ask; you answer it, from the thread.",
 } as const;
 export type AskRefusalReason = keyof typeof ASK_REFUSAL;
+
+/** The most choices one question holds. */
+export const ASK_OPTIONS_MAX = 50;
+
+/** A choice that only stands for the person's own words: "Other", "Other (type it)", "Something else". */
+export const isOwnAnswerOption = (label: string): boolean =>
+	/^(other|something else|type (your|my) own( answer)?)\s*([(:.…].*)?$/i.test(
+		label.trim(),
+	);

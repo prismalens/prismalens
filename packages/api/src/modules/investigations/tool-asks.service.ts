@@ -63,6 +63,8 @@ export function secretNameRefusal(name: string): string | null {
 /** What the agent hears when its question closes. */
 export function answerText(closed: ClosedAsk): string {
 	const { ask } = closed;
+	if (closed.outcome === "declined")
+		return `The person skipped your question "${ask.title}" (pl_ask_user) and gave no answer. Go on without one.`;
 	if (closed.outcome !== "answered" || closed.answer?.kind !== "question")
 		return `Your question "${ask.title}" (pl_ask_user) was not answered: ${closed.outcome}. Decide without it, or ask again later.`;
 	const lines = (ask.questions ?? []).map((q) => {
@@ -73,7 +75,7 @@ export function answerText(closed: ClosedAsk): string {
 		const picked = (a?.options ?? []).map(
 			(id) => q.options.find((o) => o.id === id)?.label ?? id,
 		);
-		const other = a?.other ? [`Other: ${a.other}`] : [];
+		const other = a?.other ? [a.other] : [];
 		const said = [...picked, ...other].join("; ") || "no answer";
 		return `- ${q.prompt} → ${said}`;
 	});
@@ -293,12 +295,13 @@ export class ToolAsksService {
 	private deliverOnClose(askId: string): void {
 		this.asks.onClosed(askId, (closed) => {
 			const text = answerText(closed);
-			// A question nobody answered does not start the agent again; one that was answered does.
+			// An answer or a skip is the person's word to go on; a question nobody took up is not.
 			const answered = closed.outcome === "answered";
+			const goesOn = answered || closed.outcome === "declined";
 			void this.deliver(
 				closed.ask.threadId,
 				answered ? fromPerson(text) : fromSystem(text),
-				answered,
+				goesOn,
 			).catch((e) =>
 				logger.warn(`Could not hand the agent its answer: ${String(e)}`),
 			);

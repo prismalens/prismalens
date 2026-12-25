@@ -1201,6 +1201,22 @@ describe("elicitation/create (#1024)", () => {
 		);
 	});
 
+	it("a skipped question goes back as an accepted form with no answer, so the agent's turn goes on", async () => {
+		const session = open(() => ({
+			timeoutMs: 60_000,
+			outcome: Promise.resolve({ outcome: "declined", answer: { kind: "decline" } }),
+		}));
+		await session.open();
+		const items: AcpStreamItem[] = [];
+		for await (const item of session.prompt("go")) items.push(item);
+		await session.close();
+		expect(items.find((i) => i.kind === "elicit_closed")).toMatchObject({
+			closed: { outcome: "declined" },
+		});
+		expect(said(items)).toContain('Elicited: {"action":"accept","content":{}}');
+		expect(items.at(-1)?.kind).toBe("done");
+	});
+
 	it("an unattended run's policy declines at once, with no ask shown", async () => {
 		const session = open(() => ({ outcome: "unattended" }));
 		await session.open();

@@ -57,6 +57,8 @@ export type PermissionDecision =
 			optionId?: string;
 			why: string;
 			outcome: Exclude<PermissionAskOutcome, "approved" | "allowed">;
+			/** The person's own words, which the run hands the agent with the refusal. */
+			reason?: string;
 	  };
 
 /** One ask: `askId` names it in the conversation; `signal` aborts when the turn is cancelled. */
@@ -459,7 +461,7 @@ export interface PendingAsk {
 	expiresAt: Date;
 }
 
-/** How an answered ask ended, and a deny's reason, which the host queues to the session. */
+/** How an answered ask ended, and a deny's reason when the run does not hand it over itself. */
 export interface AskResult {
 	outcome: "approved" | "denied" | "answered" | "declined";
 	reason?: string;
@@ -586,6 +588,25 @@ export function createAskChannel(
 		});
 	};
 
+	/** A sub-agent's session takes no message, so its reason goes back to the host to queue. */
+	const refuse = (
+		entry: {
+			req: PermissionRequest;
+			settle: (d: PermissionDecision) => void;
+		},
+		refusal: PermissionDecision,
+		reason: string | undefined,
+	): AskResult => {
+		const handed = !!reason && !entry.req.sessionId;
+		entry.settle(
+			handed ? ({ ...refusal, reason } as PermissionDecision) : refusal,
+		);
+		return {
+			outcome: "denied",
+			...(reason && !handed ? { reason } : {}),
+		};
+	};
+
 	return {
 		policy,
 		answer(askId, answer) {
@@ -616,16 +637,16 @@ export function createAskChannel(
 					(o) => o.kind === "reject_always",
 				);
 				if (!reject) return "invalid";
-				entry.settle({
-					allow: false,
-					optionId: reject.optionId,
-					outcome: "denied",
-					why: "you denied it",
-				});
-				return {
-					outcome: "denied",
-					...(answer.reason ? { reason: answer.reason } : {}),
-				};
+				return refuse(
+					entry,
+					{
+						allow: false,
+						optionId: reject.optionId,
+						outcome: "denied",
+						why: "you denied it",
+					},
+					answer.reason,
+				);
 			}
 			const always = entry.req.options.find((o) => o.kind === "allow_always");
 			if (
@@ -640,21 +661,22 @@ export function createAskChannel(
 				? ((answer.scope === "always" ? always : undefined) ??
 					optionOf(entry.req, "allow"))
 				: undefined;
-			entry.settle(
-				allow
-					? { allow: true, optionId: allow.optionId, outcome: "approved" }
-					: deny(
-							entry.req,
-							"denied",
-							approve ? "the agent offered no allow option" : "you denied it",
-						),
-			);
-			return allow
-				? { outcome: "approved" }
-				: {
-						outcome: "denied",
-						...(!approve && answer.reason ? { reason: answer.reason } : {}),
-					};
+			if (!allow)
+				return refuse(
+					entry,
+					deny(
+						entry.req,
+						"denied",
+						approve ? "the agent offered no allow option" : "you denied it",
+					),
+					approve ? undefined : answer.reason,
+				);
+			entry.settle({
+				allow: true,
+				optionId: allow.optionId,
+				outcome: "approved",
+			});
+			return { outcome: "approved" };
 		},
 		hold(askId, ask, ctx) {
 			if (closed) return Promise.resolve({ outcome: "stopped" });

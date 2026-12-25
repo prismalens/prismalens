@@ -31,7 +31,7 @@ const question: PendingAsk = {
 };
 
 describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => {
-	it("Given an answer, Then the agent hears each question with the labels picked and any Other; an unanswered one says how it ended", () => {
+	it("Given an answer, Then the agent hears each question with the labels picked and the person's own words; a skipped or unanswered one says so", () => {
 		expect(
 			answerText({
 				ask: question,
@@ -39,7 +39,10 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 				answer: { kind: "question", answers: { q1: { options: ["o1", "o2"], other: "both" } } },
 				closedAt: "",
 			}),
-		).toBe("The user answered your question (pl_ask_user):\n- Roll back? → Yes; No; Other: both");
+		).toBe("The user answered your question (pl_ask_user):\n- Roll back? → Yes; No; both");
+		expect(answerText({ ask: question, outcome: "declined", answer: { kind: "decline" }, closedAt: "" })).toBe(
+			'The person skipped your question "Roll back?" (pl_ask_user) and gave no answer. Go on without one.',
+		);
 		expect(answerText({ ask: question, outcome: "expired", closedAt: "" })).toContain("was not answered: expired");
 	});
 
@@ -144,7 +147,7 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 	}
 	const settle = () => vi.advanceTimersByTimeAsync(0);
 
-	it("Given a question to a live run, Then its answer is queued as a message; a finished run is continued only for an answer", async () => {
+	it("Given a question to a live run, Then its answer is queued as a message; a finished run is continued for an answer or a skip, not for silence", async () => {
 		const live = wired("running");
 		expect(await live.svc.question(THREAD, question.questions ?? [])).toMatchObject({ askId: expect.any(String) });
 		const askId = (live.asks.open.mock.calls[0] as unknown as [string, { askId: string }])[1].askId;
@@ -164,6 +167,11 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 		again.close((again.asks.open.mock.calls[0] as unknown as [string, { askId: string }])[1].askId, "answered");
 		await settle();
 		expect(again.dispatch.resumeInvestigation).toHaveBeenCalledWith(THREAD, { text: expect.any(String), origin: { kind: "person" } }, "queue", "chat");
+		const skipped = wired("completed");
+		await skipped.svc.question(THREAD, question.questions ?? []);
+		skipped.close((skipped.asks.open.mock.calls[0] as unknown as [string, { askId: string }])[1].askId, "declined");
+		await settle();
+		expect(skipped.dispatch.resumeInvestigation).toHaveBeenCalledWith(THREAD, { text: expect.stringContaining("Go on without one."), origin: { kind: "system" } }, "queue", "chat");
 	});
 
 	it("Given a question to a live run that nobody answered, Then the note that it ended is queued from PrismaLens, not the user", async () => {

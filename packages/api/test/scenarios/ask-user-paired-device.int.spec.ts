@@ -146,7 +146,7 @@ describe("A paired device answers pl_ask_user (#1365)", () => {
 			const heard = await eventually(() => said(target), (t) => t.includes("Heard:"), "the agent hears", 60_000);
 			await completed(target);
 			expect(heard.slice(heard.indexOf("Heard:")).trimEnd()).toBe(
-				`Heard: The user answered your question (pl_ask_user):\n- ${PROMPT} → Roll back; Add a test; Other: after the deploy freeze`,
+				`Heard: The user answered your question (pl_ask_user):\n- ${PROMPT} → Roll back; Add a test; after the deploy freeze`,
 			);
 			expect((await said(target)).split("Heard:")).toHaveLength(2);
 		} finally {
@@ -179,12 +179,14 @@ describe("A paired device answers pl_ask_user (#1365)", () => {
 		expect(heard).toContain("Roll back d37d888, or restore the index by hand? → Restore the index");
 	});
 
-	it("accepts an explicit decline on a required question", async () => {
+	it("accepts a skip, and the agent goes on after hearing it", async () => {
 		const thread = await startThread("decline", "ask-user");
 		const askId = await ask(thread);
 		const decline = await asDevice(`${threadPath(thread)}/asks/${askId}`, { answer: { kind: "decline" } });
 		expect(decline.status).toBe(200);
 		expect(await decline.json()).toEqual({ outcome: "declined" });
+		const heard = await eventually(() => said(thread), (text) => text.includes("Heard:"), "the agent hears the skip", 60_000);
+		expect(heard).toContain("(pl_ask_user) and gave no answer. Go on without one.");
 	});
 
 	it("Given a pending question, When a run's bearer answers, Then it is refused and the question still waits", async () => {

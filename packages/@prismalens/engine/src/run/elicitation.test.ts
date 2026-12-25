@@ -6,6 +6,7 @@ import {
 	elicitationAccepts,
 	elicitationAsk,
 	elicitationContent,
+	elicitationReply,
 } from "./elicitation.js";
 
 const questionForm = {
@@ -250,3 +251,214 @@ describe("a malformed form is declined, never thrown (#1024)", () => {
 	});
 });
 
+
+/** Each agent's own form for one question with choices, as its adapter sends it. */
+const agentForms = {
+	// opencode v2.6.7 packages/cli/src/acp/elicitation.ts, core/src/tool/plugin/question.ts
+	opencode: {
+		message: "Questions",
+		requestedSchema: {
+			properties: {
+				q0: {
+					type: "string",
+					title: "Release note style",
+					description: "Which release note style?",
+					oneOf: [
+						{ const: "Brief", title: "Brief" },
+						{ const: "Detailed", title: "Detailed" },
+						{ const: "Other", title: "Other", description: "Enter your own" },
+					],
+				},
+				q0_custom: { type: "string", title: "Release note style (other)" },
+			},
+			required: [],
+		},
+	},
+	// codex-acp 2.12.1 buildUserInputSchema
+	codex: {
+		message: "Codex needs your input to continue.",
+		requestedSchema: {
+			properties: {
+				style: {
+					type: "string",
+					title: "Which release note style?",
+					description: "Release note style",
+					_meta: { codex: { isOther: true, isSecret: false } },
+					oneOf: [
+						{ const: "Brief", title: "Brief" },
+						{ const: "Detailed", title: "Detailed" },
+						{
+							const: "None of the above",
+							title: "None of the above",
+							description: "Provide a different answer in the note field.",
+						},
+					],
+				},
+				style_note: {
+					type: "string",
+					title: "Additional answer or note",
+					_meta: { codex: { questionId: "style", role: "user_note" } },
+				},
+			},
+			required: ["style"],
+		},
+	},
+	// claude-agent-acp 0.109.0 askUserQuestionsToCreateRequest
+	claude: {
+		message: "Which release note style?",
+		requestedSchema: {
+			properties: {
+				question_0: {
+					type: "string",
+					title: "Release note style",
+					oneOf: [
+						{ const: "Brief", title: "Brief" },
+						{ const: "Detailed", title: "Detailed" },
+					],
+				},
+				question_0_custom: { type: "string", title: "Other" },
+			},
+		},
+	},
+};
+
+describe("one question reads the same from every agent", () => {
+	it.each([
+		["opencode", "q0"],
+		["codex", "style"],
+		["claude", "question_0"],
+	] as const)(
+		"%s: the card gets the whole question, its real choices and a typed answer, and may be skipped",
+		(agent, id) => {
+			expect(elicitationAsk(agentForms[agent])).toEqual({
+				kind: "question",
+				title: "Which release note style?",
+				questions: [
+					{
+						id,
+						prompt: "Which release note style?",
+						header: "Release note style",
+						multiSelect: false,
+						allowOther: true,
+						required: false,
+						options: [
+							{ id: "Brief", label: "Brief" },
+							{ id: "Detailed", label: "Detailed" },
+						],
+					},
+				],
+			});
+		},
+	);
+
+	it.each([
+		["opencode", "q0", { q0_custom: "Cobalt Tuesday" }],
+		[
+			"codex",
+			"style",
+			{ style: "None of the above", style_note: "Cobalt Tuesday" },
+		],
+		["claude", "question_0", { question_0_custom: "Cobalt Tuesday" }],
+	] as const)("%s: typed words go back word for word", (agent, id, content) => {
+		const form = agentForms[agent];
+		const ask = elicitationAsk(form);
+		if (!ask) throw new Error("no ask");
+		expect(
+			elicitationContent(
+				ask,
+				{
+					kind: "question",
+					answers: { [id]: { options: [], other: "Cobalt Tuesday" } },
+				},
+				form,
+			),
+		).toEqual(content);
+	});
+
+	it("several questions: the first heads the card and each keeps its own words", () => {
+		const { q0, q0_custom } = agentForms.opencode.requestedSchema.properties;
+		const ask = elicitationAsk({
+			message: "Questions",
+			requestedSchema: {
+				properties: {
+					q0,
+					q0_custom,
+					q1: { ...q0, description: "Which language?" },
+					q1_custom: q0_custom,
+				},
+			},
+		});
+		if (ask?.kind !== "question") throw new Error("no question");
+		expect(ask.title).toBe("Which release note style?");
+		expect(ask.questions.map((q) => q.prompt)).toEqual([
+			"Which release note style?",
+			"Which language?",
+		]);
+	});
+
+	it("a question keeps every choice when there are more than four", () => {
+		const names = ["a", "b", "c", "d", "e", "f"];
+		const ask = elicitationAsk({
+			message: "Which package?",
+			requestedSchema: { properties: { q: { type: "string", enum: names } } },
+		});
+		if (ask?.kind !== "question") throw new Error("no question");
+		expect(ask.questions[0]?.options.map((o) => o.label)).toEqual(names);
+	});
+
+	it("a tool server's one-choice form keeps its own message as the question", () => {
+		const ask = elicitationAsk({
+			message: "Deploy where?",
+			requestedSchema: {
+				properties: {
+					env: {
+						type: "string",
+						description: "The cluster",
+						enum: ["staging", "prod"],
+					},
+				},
+			},
+		});
+		expect(ask?.title).toBe("Deploy where?");
+	});
+});
+
+describe("elicitationReply: a skipped question", () => {
+	const declined = {
+		outcome: "declined",
+		answer: { kind: "decline" },
+	} as const;
+	it.each(["opencode", "codex", "claude"] as const)(
+		"%s hears an answer with nothing in it, so its turn goes on",
+		(agent) => {
+			const form = agentForms[agent];
+			const ask = elicitationAsk(form);
+			if (!ask) throw new Error("no ask");
+			expect(elicitationReply(ask, declined, form)).toEqual({
+				action: "accept",
+				content: {},
+			});
+			expect(elicitationReply(ask, { outcome: "expired" }, form)).toEqual({
+				action: "accept",
+				content: {},
+			});
+			expect(elicitationReply(ask, { outcome: "stopped" }, form)).toEqual({
+				action: "cancel",
+			});
+		},
+	);
+
+	it("a tool server's form that is refused stays refused", () => {
+		const form = {
+			message: "Deploy where?",
+			requestedSchema: {
+				properties: { env: { type: "string", enum: ["staging", "prod"] } },
+			},
+		};
+		const ask = elicitationAsk(form);
+		if (!ask) throw new Error("no ask");
+		expect(elicitationReply(ask, declined, form)).toEqual({
+			action: "decline",
+		});
+	});
+});

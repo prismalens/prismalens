@@ -243,17 +243,17 @@ describe("createInProcessRunner", () => {
 		expect(outcome).toEqual({ outcome: "succeeded" });
 	});
 
-	it("a refusal's reason goes to the agent as the next message, once, and a bare refusal sends none", async () => {
+	it("only a sub-agent's refusal queues its reason as the next message; the agent's own run hands it over itself", async () => {
 		const runInvestigationJob = (await import("./investigation-run.js")).default;
 		let steer: SteerPort | undefined;
 		const decisions: Promise<unknown>[] = [];
 		vi.mocked(runInvestigationJob).mockImplementation(async (_job, _data, io) => {
 			steer = io.steer;
-			for (const askId of ["ask-1", "ask-2"])
+			for (const [askId, sessionId] of [["ask-1"], ["ask-2"], ["ask-3", "child-1"]] as [string, string?][])
 				decisions.push(
 					Promise.resolve(
 						io.permission!(
-							{ options: [{ optionId: "no", kind: "reject_once" }] },
+							{ options: [{ optionId: "no", kind: "reject_once" }], ...(sessionId ? { sessionId } : {}) },
 							{ askId, signal: io.signal },
 						),
 					),
@@ -264,12 +264,14 @@ describe("createInProcessRunner", () => {
 		const markAwaitingApproval = vi.fn(async () => {});
 		const runner = createInProcessRunner({ markAwaitingApproval } as unknown as RunPorts);
 		const running = runner(job({ investigationId: "inv-1"}), sink());
-		await vi.waitFor(() => expect(decisions).toHaveLength(2));
+		await vi.waitFor(() => expect(decisions).toHaveLength(3));
 
 		const deny = { kind: "permission", decision: "deny" } as const;
 		expect(running.answer?.("ask-1", deny)).toEqual({ outcome: "denied" });
 		expect(steer?.next()).toBeNull();
-		expect(running.answer?.("ask-2", { ...deny, reason: "use pnpm" })).toEqual({ outcome: "denied", reason: "use pnpm" });
+		expect(running.answer?.("ask-2", { ...deny, reason: "use npm" })).toEqual({ outcome: "denied" });
+		expect(steer?.next()).toBeNull();
+		expect(running.answer?.("ask-3", { ...deny, reason: "use pnpm" })).toEqual({ outcome: "denied", reason: "use pnpm" });
 		expect(steer?.next()).toMatchObject({ text: "use pnpm", origin: { kind: "person" } });
 		expect(steer?.next()).toBeNull();
 		await running.done;

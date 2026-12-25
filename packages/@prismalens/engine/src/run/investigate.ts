@@ -1781,6 +1781,12 @@ async function* sessionRun(
 				openAsks.delete(item.askId);
 				if (!item.allowed && REFUSALS.has(item.outcome))
 					lastRefusal = item.outcome;
+				// ACP's refusal carries no words. The turn stops here, before the agent can answer a
+				// bare no, and goes on with the refusal and the reason in one message.
+				if (item.reason) {
+					sendNow.push(declinedLine(item.reason, item.request.toolCall));
+					session.cancel();
+				}
 				yield adapter.permissionAnswer(
 					item.askId,
 					item.outcome,
@@ -1793,6 +1799,11 @@ async function* sessionRun(
 				yield adapter.askOpened(elicitedAsk(item));
 			} else if (item.kind === "elicit_closed") {
 				openElicits.delete(item.askId);
+				if (
+					item.closed.outcome === "declined" ||
+					item.closed.outcome === "expired"
+				)
+					lastRefusal = "skipped";
 				yield adapter.askClosed(
 					item.askId,
 					item.closed.outcome,
@@ -2642,8 +2653,8 @@ async function* sessionRun(
 				if (levelFailed && "stop" in end)
 					return yield* ended({ error: (levelFailed as Error).message });
 				if (
-					refusalEndsTurn &&
 					lastRefusal &&
+					(refusalEndsTurn || lastRefusal === "skipped") &&
 					"stop" in end &&
 					end.stop === "cancelled" &&
 					!end.forced &&
@@ -3161,15 +3172,36 @@ const REFUSALS: ReadonlySet<string> = new Set([
 	"timed_out",
 ]);
 
+/** A refusal and the person's words as one message; the transcript shows the words. */
+const declinedLine = (
+	reason: string,
+	call: PermissionRequest["toolCall"],
+): SteerLine => {
+	const { command } = (call?.rawInput ?? {}) as { command?: unknown };
+	const what = (typeof command === "string" ? command : call?.title)?.trim();
+	return {
+		text: reason,
+		origin: { kind: "person" },
+		id: randomUUID(),
+		context: {
+			addendum: `[PrismaLens] The person declined your last action, and the words above are their reason. It did not run${
+				what ? `: ${what.length > 500 ? `${what.slice(0, 500)}…` : what}` : ""
+			}`,
+		},
+	};
+};
+
 /** Sent when a refused ask ended the agent's turn, so it goes on without the action. */
 const refusedNote = (outcome: string): string =>
-	`[PrismaLens] That action was refused: ${
-		outcome === "denied"
-			? "the person said no"
-			: outcome === "timed_out"
-				? "nobody answered in time"
-				: "nobody is watching this run"
-	}. It did not run. Go on without it.`;
+	outcome === "skipped"
+		? "[PrismaLens] The person skipped your question and gave no answer. Go on without one."
+		: `[PrismaLens] That action was refused: ${
+				outcome === "denied"
+					? "the person said no"
+					: outcome === "timed_out"
+						? "nobody answered in time"
+						: "nobody is watching this run"
+			}. It did not run. Go on without it.`;
 
 /** Sent once background sub-agents ended after the agent's turn did. */
 const SUBAGENTS_DONE_NOTE =
