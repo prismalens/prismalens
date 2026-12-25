@@ -554,7 +554,7 @@ export const listGallery: GallerySection[] = [
 					now={NOW}
 					currentId={uuid(3)}
 					onSettle={() => {}}
-					expandAll
+					settledOpen
 				/>
 			</div>
 		),

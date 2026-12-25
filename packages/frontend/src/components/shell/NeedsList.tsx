@@ -38,8 +38,6 @@ const KINDS: readonly {
 	{ mark: "failed", word: "To look at", is: (s) => !isAskStatus(s) },
 ];
 
-const NOTHING = () => {};
-
 /** The threads the badge counts, by what they need: an answer, an approval or a look. */
 export function NeedsList({
 	needs,
@@ -90,7 +88,6 @@ export function NeedsList({
 									askCount={waiting.length}
 									answering={answering === n.id}
 									onAnswering={onAnswering}
-									onAnswered={NOTHING}
 									leaving={false}
 								/>
 							);
