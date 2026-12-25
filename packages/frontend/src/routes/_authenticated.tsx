@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
 import { BrowserGuestLayer } from "@/components/run/BrowserGuestLayer";
-import { Loading } from "@/components/shared/State";
+import { Loading, Problem } from "@/components/shared/State";
 import { PanelShell } from "@/components/shell/PanelShell";
 import { TerminalDock } from "@/components/terminal/TerminalDock";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
@@ -34,7 +34,17 @@ const PagesColumn = lazyPart(
 	() => import("@/components/settings/PagesColumn").then((m) => m.PagesColumn),
 	// Its own width while it loads, so the page beside it never shifts.
 	<div className="w-60 shrink-0 bg-sidebar xl:w-72 min-[1440px]:w-80" />,
-	{ now: true },
+	{
+		now: true,
+		failed: (retry) => (
+			<div
+				className="w-60 shrink-0 bg-sidebar px-3 xl:w-72 min-[1440px]:w-80"
+				data-testid="pages-column-failed"
+			>
+				<Problem text="This list didn't load." onRetry={retry} />
+			</div>
+		),
+	},
 );
 const RestartNotice = lazyPart(() =>
 	import("@/components/shell/RestartNotice").then((m) => m.RestartNotice),

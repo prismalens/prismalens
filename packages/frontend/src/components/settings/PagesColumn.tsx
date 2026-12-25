@@ -3,6 +3,7 @@
 
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
+import { useEffect } from "react";
 import { BADGE_CLASS, BadgeFace } from "@/components/shell/NeedsBadge";
 import { useThreadListModel } from "@/components/shell/ThreadList";
 import { Button } from "@/components/ui/button";
@@ -58,8 +59,20 @@ export function PagesColumn() {
 
 /** The sidebar's count of threads that wait for you; pressing it opens the most urgent one. */
 function Waiting() {
-	const { model } = useThreadListModel();
-	const first = model.needs[0];
+	const { model, feed } = useThreadListModel();
+	const ask = model.needs.find((n) => isAskStatus(n.info.status));
+	const first = ask ?? model.needs[0];
+	// An answer someone waits for can be past the first page, below newer threads that only want a look.
+	const { fetchNextPage } = feed;
+	const seek =
+		!ask &&
+		model.asksCount > 0 &&
+		feed.hasNextPage &&
+		!feed.isFetching &&
+		!feed.isError;
+	useEffect(() => {
+		if (seek) void fetchNextPage();
+	}, [seek, fetchNextPage]);
 	if (!model.needsCount || !first) return null;
 	return (
 		<Link
@@ -68,10 +81,7 @@ function Waiting() {
 			className={cn(BADGE_CLASS, "h-8 px-2 text-meta")}
 			data-testid="pages-needs"
 		>
-			<BadgeFace
-				count={model.needsCount}
-				asks={model.needs.some((n) => isAskStatus(n.info.status))}
-			/>
+			<BadgeFace count={model.needsCount} asks={model.asksCount > 0} />
 		</Link>
 	);
 }

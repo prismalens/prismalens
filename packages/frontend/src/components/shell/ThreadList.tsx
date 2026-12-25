@@ -207,6 +207,17 @@ export function ThreadList() {
 		restore();
 		land(undo.id);
 	};
+	const everyThread = () => {
+		setListProject(null);
+		if (by)
+			void navigate({
+				to: ".",
+				search: (prev: Record<string, unknown>) => {
+					const { by: _, ...rest } = prev;
+					return rest;
+				},
+			} as never);
+	};
 	return (
 		<div
 			ref={listRef}
@@ -225,15 +236,7 @@ export function ThreadList() {
 						/>
 					}
 					title={starterTitle(model, by) ?? "A thread"}
-					onClear={() =>
-						void navigate({
-							to: ".",
-							search: (prev: Record<string, unknown>) => {
-								const { by: _, ...rest } = prev;
-								return rest;
-							},
-						} as never)
-					}
+					onClear={everyThread}
 				/>
 			)}
 			<RowProviders>
@@ -247,7 +250,7 @@ export function ThreadList() {
 							/>
 						}
 						title={project.name}
-						onClear={() => setListProject(null)}
+						onClear={everyThread}
 					/>
 				)}
 				<ThreadListView
@@ -272,6 +275,7 @@ export function ThreadList() {
 					}
 					pages={feed.data?.pages.length ?? 0}
 					hasMore={feed.hasNextPage}
+					moreFailed={feed.isFetchNextPageError}
 					onMore={more}
 					onBring={held.bring}
 				/>

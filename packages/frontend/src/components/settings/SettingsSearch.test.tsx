@@ -24,7 +24,7 @@ async function search(query: string, list: ApiFn = () => []) {
 		component: () => (
 			<>
 				<SettingsSearchBox query={query} />
-				<SettingsResults query={query} />
+				{query && <SettingsResults query={query} />}
 			</>
 		),
 	});
@@ -70,7 +70,9 @@ it("ArrowDown goes from the box through the results, and ArrowUp comes back to t
 it("the box names the results it controls only while they are on the page", async () => {
 	const { box } = await search("branch");
 	expect(box?.getAttribute("aria-controls")).toBe("settings-results");
+	expect(document.getElementById("settings-results")).not.toBeNull();
 	const empty = await search("");
+	expect(empty.results).toHaveLength(0);
 	expect(empty.box?.getAttribute("aria-label")).toBe("Search settings");
 	expect(empty.box?.hasAttribute("aria-controls")).toBe(false);
 });

@@ -312,6 +312,23 @@ for (const [screen, width, holds, hide] of [
 		await expect(list.getByTestId("thread-row")).toHaveCount(3);
 	});
 
+test("a page's title stays in line with its rows when the sidebar was hidden", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1440, height: 844 });
+	await serveFeed(page);
+	await page.goto("/new");
+	await expect(page.getByTestId("thread-row").first()).toBeVisible();
+	await page.getByTestId("sidebar-hide").click();
+	await expect(page.getByTestId("sidebar")).toHaveCount(0);
+	await page.goto("/settings");
+	await expect(page.getByTestId("settings-title")).toHaveText("General");
+	await expect(page.getByTestId("page-header")).toHaveCSS(
+		"padding-left",
+		"0px",
+	);
+});
+
 test.describe("Settings on a phone", () => {
 	test.use({ viewport: { width: 390, height: 844 } });
 

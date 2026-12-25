@@ -7,6 +7,7 @@ import { MutationError } from "@/components/shared/MutationError";
 import { PathWhole } from "@/components/shared/PathTail";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
+import { Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useOperator } from "@/hooks/use-operator";
@@ -16,7 +17,7 @@ import {
 } from "@/lib/api/hooks/use-project-settings-orpc";
 import { PROJECT_SETTINGS_ANCHOR } from "@/lib/project-source";
 import { terminalStore, useTerminalState } from "@/lib/terminal/store";
-import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
+import { useTerminalCheck } from "@/lib/terminal/use-terminal-availability";
 
 /** The project's name and folder; a "Project settings" link lands here. */
 export function ProjectIdentity({
@@ -111,8 +112,16 @@ export function ProjectIdentity({
 
 /** Only a folder on this machine draws it, so no other project asks whether a terminal can open. */
 function OpenTerminal({ project }: { project: string }) {
-	const terminal = useTerminalAvailability();
-	if (!terminal?.available) return null;
+	const { availability, failed, retry } = useTerminalCheck();
+	if (failed)
+		return (
+			<Problem
+				text="Couldn't check for a terminal."
+				onRetry={retry}
+				className="py-0"
+			/>
+		);
+	if (!availability?.available) return null;
 	return (
 		<Button
 			size="sm"

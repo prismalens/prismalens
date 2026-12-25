@@ -40,6 +40,7 @@ export function PageTop({
 			data-testid="page-header"
 			{...rest}
 			data-title-row
+			data-managing-top
 			className={cn(
 				"flex min-w-0 items-center gap-2 max-md:sticky max-md:top-0 max-md:z-10 max-md:-mx-4 max-md:mb-3 max-md:min-h-12 max-md:bg-surface-1 max-md:py-1.5 max-md:pr-3 max-md:pl-1 md:mb-6 md:pt-6",
 				className,

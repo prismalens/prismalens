@@ -41,7 +41,7 @@ const unit = (t: ReturnType<typeof thread>) => ({
 
 afterEach(() => act(() => setListProject(null)));
 
-async function list(pages: (cursor: string | undefined) => unknown) {
+async function list(pages: (cursor: string | undefined) => unknown, at = "/") {
 	localStorage.clear();
 	const root = createRootRoute({ component: ThreadList });
 	const router = createRouter({
@@ -49,16 +49,20 @@ async function list(pages: (cursor: string | undefined) => unknown) {
 			createRoute({ getParentRoute: () => root, path: "/" }),
 			createRoute({ getParentRoute: () => root, path: "/threads/$id" }),
 		]),
-		history: createMemoryHistory({ initialEntries: ["/"] }),
+		history: createMemoryHistory({ initialEntries: [at] }),
 	});
 	await router.load();
-	const { container, acknowledgeUnmocked } = await renderWithApp(
+	const { container } = await renderWithApp(
 		<RouterProvider router={router} />,
 		{
 			api: {
 				"threads.feed": ({ query }: ApiRequest) =>
 					pages(query.cursor as string | undefined),
 				"threads.asks": { asks: [] },
+				"settings.harnesses.getHarnesses": { harnesses: [] },
+				"settings.harnesses.getSettings": () => new Promise(() => {}),
+				"repositories.list": { data: [], total: 0 },
+				"sources.hostImages": { enabled: false },
 				"operator.whoami": { via: "local", scopes: [], reason: null },
 			},
 		},
@@ -70,14 +74,14 @@ async function list(pages: (cursor: string | undefined) => unknown) {
 			r.getAttribute("data-id"),
 		);
 	await waitForUi(() => expect(q("thread-list")).not.toBeNull());
-	return { q, ids, acknowledgeUnmocked };
+	return { q, ids, router };
 }
 
 const counts = { needs: 0, working: 3, active: 0, settled: 1, needsThreads: 0 };
 
 it("a list kept to one project finds its threads past the first page, names the project, and its clear brings every thread back", async () => {
 	setListProject({ id: SHOP, name: "shop" });
-	const { q, ids, acknowledgeUnmocked } = await list((cursor) =>
+	const { q, ids } = await list((cursor) =>
 		cursor === "1"
 			? {
 					units: [
@@ -101,7 +105,6 @@ it("a list kept to one project finds its threads past the first page, names the 
 		expect(ids().sort()).toEqual(["late", "near", "other"]),
 	);
 	expect(q("project-filter")).toBeNull();
-	acknowledgeUnmocked();
 });
 
 it("a list kept to one project says it is searching until the last page, then that nothing matches", async () => {
@@ -115,7 +118,7 @@ it("a list kept to one project says it is searching until the last page, then th
 		nextCursor,
 		counts,
 	});
-	const { q, acknowledgeUnmocked } = await list((cursor) =>
+	const { q } = await list((cursor) =>
 		cursor === "1" ? held.then(() => page(null)) : page(1),
 	);
 	await waitForUi(() =>
@@ -125,5 +128,43 @@ it("a list kept to one project says it is searching until the last page, then th
 	await waitForUi(() =>
 		expect(q("threads-empty")?.textContent).toBe("No threads match"),
 	);
-	acknowledgeUnmocked();
+});
+
+it("Show every thread clears the project and the starter together, from either line", async () => {
+	for (const line of ["project-filter", "started-by-filter"]) {
+		setListProject({ id: SHOP, name: "shop" });
+		const { q, ids, router } = await list(
+			() => ({
+				units: [unit(thread("near", SHOP)), unit(thread("other", null))],
+				nextCursor: null,
+				counts,
+			}),
+			"/?by=near",
+		);
+		await waitForUi(() => expect(q("project-filter")).not.toBeNull());
+		await act(async () => q(`${line}-clear`)?.click());
+		await waitForUi(() => expect(ids().sort()).toEqual(["near", "other"]));
+		expect(router.state.location.search).toEqual({});
+	}
+});
+
+it("a list kept to one project says when a page did not load, and Retry finishes the search", async () => {
+	setListProject({ id: SHOP, name: "shop" });
+	let broken = true;
+	const { q, ids } = await list((cursor) => {
+		if (cursor !== "1")
+			return { units: [unit(thread("other", null))], nextCursor: 1, counts };
+		if (broken) throw new Error("dropped");
+		return { units: [unit(thread("late", SHOP))], nextCursor: null, counts };
+	});
+	await waitForUi(() =>
+		expect(q("state-problem")?.textContent).toBe(
+			"Not every thread was searched.Retry",
+		),
+	);
+	expect(q("threads-empty")?.textContent).toBe("");
+	broken = false;
+	await act(async () => q("state-problem")?.querySelector("button")?.click());
+	await waitForUi(() => expect(ids()).toEqual(["late"]));
+	expect(q("state-problem")).toBeNull();
 });

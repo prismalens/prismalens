@@ -27,7 +27,8 @@ export interface TerminalTab {
 
 export type TerminalPlace =
 	/** `folder` tells a thread's worktree from the one it had before; `soon` while it is being made. */
-	{ thread: string; folder?: string; soon?: boolean } | { project: string };
+	| { thread: string; folder?: string; soon?: boolean }
+	| { project: string; moved?: boolean };
 
 function samePlace(
 	a: TerminalPlace | undefined,
@@ -35,7 +36,12 @@ function samePlace(
 ): boolean {
 	if (!a || !b) return false;
 	if ("project" in a || "project" in b)
-		return "project" in a && "project" in b && a.project === b.project;
+		return (
+			"project" in a &&
+			"project" in b &&
+			a.project === b.project &&
+			!a.moved === !b.moved
+		);
 	if (a.folder && a.folder === b.folder) return true;
 	return a.thread === b.thread && a.folder === b.folder;
 }
@@ -205,16 +211,26 @@ export function createTerminalStore() {
 		/** Shows a running tab that started in this project's folder, or opens one there. */
 		openProject(project: string) {
 			const tab = state.tabs.find(
-				(t) =>
+				(t) => t.exitCode === undefined && samePlace(t.place, { project }),
+			);
+			const id = tab?.id ?? store.newTab();
+			// Asked for by name, so another page never replaces it as unused.
+			patch(id, { place: { project }, used: true });
+			store.activate(id);
+			store.requestOpen();
+		},
+		/** The project's folder moved: its running shells stay, but none stands for the project any more. */
+		projectMoved(project: string) {
+			set({
+				tabs: state.tabs.map((t) =>
 					t.exitCode === undefined &&
 					t.place &&
 					"project" in t.place &&
-					t.place.project === project,
-			);
-			const id = tab?.id ?? store.newTab();
-			if (!tab) patch(id, { place: { project } });
-			store.activate(id);
-			store.requestOpen();
+					t.place.project === project
+						? { ...t, place: { project, moved: true }, used: true }
+						: t,
+				),
+			});
 		},
 		closeTab(id: number) {
 			senders.delete(id);

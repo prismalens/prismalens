@@ -281,7 +281,9 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 		await tree("hidden", next);
 		await act(async () => vi.advanceTimersByTime(RELEASE_MS * 3));
 		await tree("visible", next);
-		await act(async () => vi.advanceTimersByTime(RELEASE_MS));
+		await act(async () => vi.advanceTimersByTime(RELEASE_MS - 1));
+		expect(seen).toMatchObject({ active: ["a", "b"], pending: 2 });
+		await act(async () => vi.advanceTimersByTime(1));
 		expect(seen).toMatchObject({ active: ["b", "a"], pending: 0 });
 	});
 

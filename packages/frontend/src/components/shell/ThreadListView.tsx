@@ -13,6 +13,7 @@ import {
 	useState,
 } from "react";
 import { fact } from "@/components/kit/fact";
+import { Problem } from "@/components/shared/State";
 import { ListBar } from "@/components/shell/ListBar";
 import { ListRow } from "@/components/shell/ListRow";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
@@ -53,6 +54,8 @@ export interface ThreadListViewProps {
 	/** Unsettled threads, past what loaded too. */
 	total?: number;
 	hasMore?: boolean;
+	/** The last page asked for did not load. */
+	moreFailed?: boolean;
 	onMore?: () => void;
 	/** Next goes to a thread whose row a held list keeps out. */
 	onBring?: (id: string) => void;
@@ -104,6 +107,7 @@ export function ThreadListView({
 	leaving,
 	total,
 	hasMore = false,
+	moreFailed = false,
 	onMore,
 	onBring,
 	pages,
@@ -276,17 +280,26 @@ export function ThreadListView({
 						className="px-8 py-1 text-meta text-text-3"
 						data-testid="threads-empty"
 					>
-						{!filter
-							? "No threads yet"
-							: hasMore
-								? "Searching"
-								: "No threads match"}
+						{moreFailed
+							? null
+							: !filter
+								? "No threads yet"
+								: hasMore
+									? "Searching"
+									: "No threads match"}
 					</p>,
 				)}
 			{totals.settled > 0 && section("settled")}
+			{narrowed && moreFailed && (
+				<Problem
+					text="Not every thread was searched."
+					onRetry={onMore}
+					className="px-3"
+				/>
+			)}
 			{seeking && (
 				<>
-					{none && (
+					{none && !moreFailed && (
 						<p
 							role="status"
 							className="px-3 pt-4 pb-1 text-text-3"
@@ -427,7 +440,12 @@ function useAskRun({
 	const next = useRef<() => void>(() => {});
 	next.current = () => {
 		const to = model.needs.find(
-			(n) => n.id !== sent && n.id !== currentId && asks.get(n.id)?.length,
+			// A row the list leaves out would open its thread, and nobody asked to go there.
+			(n) =>
+				n.id !== sent &&
+				n.id !== currentId &&
+				asks.get(n.id)?.length &&
+				listed(n),
 		);
 		setSent(null);
 		if (running.current && to && !typing()) step(to, true);

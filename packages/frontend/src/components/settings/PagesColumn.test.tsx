@@ -14,16 +14,28 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
 import { PagesColumn } from "./PagesColumn";
 
-const list = vi.hoisted(() => ({ waiting: [] as string[], asks: 0 }));
+const list = vi.hoisted(() => ({
+	waiting: [] as string[],
+	/** Threads past the first page that wait for an answer. */
+	unread: [] as string[],
+	asks: 0,
+	more: vi.fn(),
+}));
 vi.mock("@/components/shell/ThreadList", () => ({
 	useThreadListModel: () => ({
 		model: {
-			needsCount: list.waiting.length,
+			needsCount: list.waiting.length + list.unread.length,
 			asksCount: list.asks,
 			needs: list.waiting.map((id) => ({
 				thread: { id },
-				info: { status: "approval" },
+				info: { status: id.startsWith("look") ? "failed" : "approval" },
 			})),
+		},
+		feed: {
+			hasNextPage: list.unread.length > 0,
+			isFetching: false,
+			isError: false,
+			fetchNextPage: list.more,
 		},
 	}),
 }));
@@ -42,7 +54,9 @@ vi.mock("@/lib/api/hooks/use-previews-orpc", async (real) => ({
 
 beforeEach(() => {
 	list.waiting = [];
+	list.unread = [];
 	list.asks = 0;
+	list.more.mockReset();
 	previews.data = [];
 });
 
@@ -79,6 +93,19 @@ describe("the managing pages' column", () => {
 		expect(c.needs()?.getAttribute("aria-label")).toBe(
 			"2 to answer, 1 needs a look, open the first",
 		);
+	});
+
+	it("reads on past threads that only want a look until it has the one to answer, and links that", async () => {
+		list.waiting = ["look-1", "look-2"];
+		list.unread = ["t-ask"];
+		list.asks = 1;
+		await column("/settings");
+		expect(list.more).toHaveBeenCalledTimes(1);
+		list.waiting = ["look-1", "look-2", "t-ask"];
+		list.unread = [];
+		const c = await column("/settings");
+		expect(c.needs()?.getAttribute("href")).toBe("/threads/t-ask");
+		expect(list.more).toHaveBeenCalledTimes(1);
 	});
 
 	it("shows no waiting count when nothing waits", async () => {

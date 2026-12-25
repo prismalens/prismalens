@@ -68,7 +68,18 @@ async function page(missing: boolean) {
 				syncBranch: "main",
 				syncHead: null,
 			},
+			"sources.gitAccess": {
+				state: "local",
+				host: null,
+				account: null,
+				via: null,
+				fix: null,
+			},
+			// The settings section is not drawn here, so its read may stay open.
+			"projectSettings.get": () => new Promise(() => {}),
 			"repositories.runBase": { branch: "main", head: null },
+			"repositories.list": { data: [], total: 0 },
+			"sources.hostImages": { enabled: false },
 			"operator.whoami": { via: "local", scopes: [], reason: null },
 		},
 	});
@@ -90,7 +101,6 @@ it("a project's page has no message box or thread list, and its header offers Ne
 	expect(p.byId("composer-input")).toBeNull();
 	expect(p.byId("project-threads")).toBeNull();
 	expect(actions(p.byId("page-header"))).toEqual(["Threads", "New thread"]);
-	p.acknowledgeUnmocked();
 });
 
 it("New thread on a project's page opens New thread with that project picked", async () => {
@@ -99,7 +109,6 @@ it("New thread on a project's page opens New thread with that project picked", a
 	await waitForUi(() => expect(p.router.state.location.pathname).toBe("/new"));
 	expect(p.router.state.location.search).toEqual({ project: ID });
 	expect(p.byId("list-of")?.textContent).toBe("");
-	p.acknowledgeUnmocked();
 });
 
 it("Threads on a project's page keeps the thread list to that project", async () => {
@@ -110,7 +119,6 @@ it("Threads on a project's page keeps the thread list to that project", async ()
 	);
 	expect(p.router.state.location.pathname).toBe("/new");
 	expect(p.router.state.location.search).toEqual({ project: ID });
-	p.acknowledgeUnmocked();
 });
 
 it("a project whose folder is gone offers its Threads but no New thread", async () => {
@@ -118,5 +126,4 @@ it("a project whose folder is gone offers its Threads but no New thread", async 
 	await waitForUi(() =>
 		expect(actions(p.byId("page-header"))).toEqual(["Threads"]),
 	);
-	p.acknowledgeUnmocked();
 });
