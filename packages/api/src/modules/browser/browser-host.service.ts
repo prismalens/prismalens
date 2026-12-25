@@ -62,6 +62,8 @@ const KEY = "browser.agent";
 const SNAPSHOT_CHARS = 20_000;
 const SCRIPT_CHARS = 20_000;
 const ACTION_MS = 5_000;
+/** Chromium's answer when its graphics process stopped during a capture; it starts a new one, which the next capture uses. */
+const LOST_CAPTURE = /Unable to capture screenshot/;
 const LOAD_MS = 15_000;
 const IDLE_MS = 10 * 60_000;
 /** Entries each tab keeps of its console and of its requests, since its last page load. */
@@ -1104,24 +1106,28 @@ export class BrowserHostService
 		ref: string | undefined,
 		signal: AbortSignal,
 	): Promise<ToolOutcome> {
+		const stops = this.stops(tab, signal);
+		const opts = { type: "jpeg", quality: 70, timeout: ACTION_MS } as const;
+		const take = () =>
+			ref
+				? tab.page
+						.getByRef(ref)
+						.screenshot(opts)
+						.catch((e: Error) => {
+							if (LOST_CAPTURE.test(e.message)) throw e;
+							return null;
+						})
+				: tab.page.screenshot(opts);
 		const shot = await this.painting(
 			tab,
 			() =>
-				ref
-					? tab.page
-							.getByRef(ref)
-							.screenshot({ type: "jpeg", quality: 70, timeout: ACTION_MS })
-							.catch(() => null)
-					: tab.page.screenshot({
-							type: "jpeg",
-							quality: 70,
-							timeout: ACTION_MS,
-						}),
+				take().catch((e: Error) => {
+					if (!LOST_CAPTURE.test(e.message)) throw e;
+					stops.throwIfAborted();
+					return take();
+				}),
 			// One turn ahead of it, then its own.
-			AbortSignal.any([
-				this.stops(tab, signal),
-				AbortSignal.timeout(2 * ACTION_MS),
-			]),
+			AbortSignal.any([stops, AbortSignal.timeout(2 * ACTION_MS)]),
 		);
 		if (!shot)
 			return fail(

@@ -244,6 +244,55 @@ describe("BrowserHostService.watch", () => {
 		expect(taken).toHaveBeenCalledTimes(2);
 	}, 60_000);
 
+	it("takes a screenshot again, of the page and of one element, when the browser's graphics process stopped during it, and says so when the second is lost too (skipped when no Chromium engine is installed)", async (ctx) => {
+		if (skipReason) {
+			ctx.skip(skipReason);
+			return;
+		}
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		ctx.onTestFinished(() => {
+			warn.mockRestore();
+		});
+		const lost = "Protocol error (Page.captureScreenshot): Unable to capture screenshot";
+		let losing = 0;
+		let shown: Page | null = null;
+		const taken = vi.fn(async (real: () => Promise<Buffer>) => {
+			if (losing > 0) {
+				losing--;
+				throw new Error(lost);
+			}
+			return real();
+		});
+		const host = stillHost(ctx, (real, page) => {
+			shown = page;
+			return taken(real);
+		});
+		const thread = "th-lost";
+		const never = new AbortController().signal;
+		const shoot = (ref?: string) => host.call(thread, { tool: "pl_browser_screenshot", ...(ref ? { ref } : {}) }, never);
+		await host.call(thread, { tool: "pl_browser_navigate", to: base }, never);
+
+		losing = 1;
+		expect(await shoot()).toMatchObject({ value: { image: "attached" } });
+		expect(taken).toHaveBeenCalledTimes(2);
+
+		const page = shown as unknown as Page;
+		const body = page.locator("body");
+		const real = body.screenshot.bind(body);
+		vi.spyOn(body, "screenshot").mockImplementation((o) => taken(() => real(o)));
+		vi.spyOn(page, "getByRef").mockReturnValue(body);
+		losing = 1;
+		expect(await shoot("e1")).toMatchObject({ value: { image: "attached" } });
+		expect(taken).toHaveBeenCalledTimes(4);
+
+		const gone = { failure: { error: "internal", message: `The browser could not do that: ${lost}` } };
+		losing = 2;
+		expect(await shoot("e1")).toMatchObject(gone);
+		losing = 2;
+		expect(await shoot()).toMatchObject(gone);
+		expect(taken).toHaveBeenCalledTimes(8);
+	}, 60_000);
+
 	it("says a page is loading until it lands, while a newer address replaces one still waiting, and stops when an address fails (skipped when no Chromium engine is installed)", async (ctx) => {
 		if (skipReason) {
 			ctx.skip(skipReason);
