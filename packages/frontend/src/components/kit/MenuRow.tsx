@@ -28,7 +28,9 @@ export function MenuRow({
 					)}
 				/>
 			)}
-			<span className="min-w-0 flex-1 truncate">{e.label}</span>
+			<span className="min-w-0 flex-1 truncate pointer-coarse:whitespace-normal pointer-coarse:break-words">
+				{e.label}
+			</span>
 			{e.note && !e.disabled && (
 				<span className="shrink-0 text-meta tabular-nums">{e.note}</span>
 			)}

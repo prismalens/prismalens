@@ -2214,10 +2214,11 @@ export function ThreadPage({ id }: { id: string }) {
 		) : null;
 	const dock = (
 		<>
-			{askDock}
 			{slots.dock}
 			{failedDock}
 			{gitDock}
+			{/* Last: the waiting messages stand under the question, limit or failure they wait behind. */}
+			{askDock}
 		</>
 	);
 	const main = (

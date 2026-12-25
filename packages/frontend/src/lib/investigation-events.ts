@@ -480,6 +480,8 @@ export interface PendingMessage {
 	mode: "queue" | "now";
 	at: string;
 	undelivered?: boolean;
+	/** The thread was idle: it starts a turn, so it never waits in the line. */
+	startsTurn?: boolean;
 	attachments?: AttachmentView[];
 }
 
@@ -2369,7 +2371,7 @@ export function queuedMessages(
 			attachments: q.attachments ?? [],
 		})),
 		...unmatchedPending(events, pending)
-			.filter((m) => m.mode === "queue" && !m.undelivered)
+			.filter((m) => m.mode === "queue" && !m.undelivered && !m.startsTurn)
 			.map((m) => ({
 				key: m.id,
 				...(m.messageId ? { messageId: m.messageId } : {}),

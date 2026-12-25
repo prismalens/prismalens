@@ -196,7 +196,8 @@ export function WaitingList({
 			<ul
 				className={cn(
 					"flex flex-col",
-					all && "max-h-[40vh] overflow-y-auto overscroll-contain",
+					all &&
+						"max-h-[40vh] overflow-x-hidden overflow-y-auto overscroll-contain",
 				)}
 				data-testid="waiting-rows"
 			>

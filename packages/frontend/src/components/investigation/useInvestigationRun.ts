@@ -290,7 +290,11 @@ export function useInvestigationRun(
 			cancelMutate(
 				{ id },
 				{
-					onSuccess: () => opts?.onSuccess?.(),
+					onSuccess: () => {
+						// The answer carries the stop; kept here too, it would mark the next turn as stopping.
+						setStopRequestedFor(null);
+						opts?.onSuccess?.();
+					},
 					onError: (error) => {
 						setStopRequestedFor(null);
 						opts?.onError?.(error);
@@ -336,6 +340,7 @@ export function useInvestigationRun(
 				mode,
 				at: new Date().toISOString(),
 				attachments,
+				...(isActive ? {} : { startsTurn: true }),
 			};
 			setUndeliverable(null);
 			setPending((p) => ({ runId: p.runId, items: [...p.items, local] }));
@@ -389,7 +394,9 @@ export function useInvestigationRun(
 				setPending((p) => ({
 					runId: p.runId,
 					items: p.items.map((m) =>
-						m.id === local.id ? { ...m, messageId } : m,
+						m.id === local.id
+							? { ...m, messageId, startsTurn: result.state === "resumed" }
+							: m,
 					),
 				}));
 			// A follow-up reopened the run: refetch so it reads live and the stream connects.
@@ -402,7 +409,7 @@ export function useInvestigationRun(
 			catchUp().catch(() => {});
 			return "sent";
 		},
-		[messageSend, id, queryClient, lastSeq, catchUp],
+		[messageSend, id, isActive, queryClient, lastSeq, catchUp],
 	);
 
 	const lineRead = useRead("messages", useThreadLine(investigationId));
