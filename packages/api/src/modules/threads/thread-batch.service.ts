@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
 import {
 	Injectable,
 	type OnModuleDestroy,
@@ -12,6 +13,7 @@ import {
 	isWorkflowLive,
 	LIVE_WORKFLOW_STATUSES,
 	SETTLE_UNDO_MS,
+	type SettledBy,
 	type ThreadBatchAction,
 	type ThreadBatchCount,
 	type ThreadBatchOutcome,
@@ -61,7 +63,12 @@ interface Item {
 	side?: boolean;
 	sessionId?: string;
 	/** What Undo writes back, read when the batch was applied. */
-	prior?: { at: string | null; teardownAt?: string | null };
+	prior?: {
+		at: string | null;
+		teardownAt?: string | null;
+		settledBy?: string | null;
+		settleEnds?: string | null;
+	};
 	outcome?: ThreadBatchOutcome["outcome"];
 	reason?: string;
 }
@@ -75,6 +82,8 @@ const ROW = {
 	archivedAt: true,
 	deleteAt: true,
 	teardownAt: true,
+	settledBy: true,
+	settleEnds: true,
 	lastActivityAt: true,
 	updatedAt: true,
 } satisfies Prisma.InvestigationSelect;
@@ -290,7 +299,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		let undoUntil: Date | null = null;
 		if (action === "stop") await this.stopAll(items);
 		else if (action === "settle")
-			undoUntil = await this.settleAll(batchId, items);
+			undoUntil = await this.settleAll(batchId, items, batch.byThread);
 		else if (action === "archive")
 			undoUntil = await this.archiveAll(batchId, items);
 		else undoUntil = await this.deleteAll(batchId, items);
@@ -361,7 +370,11 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		}
 	}
 
-	private async settleAll(batchId: string, items: Item[]): Promise<Date> {
+	private async settleAll(
+		batchId: string,
+		items: Item[],
+		byThread: string | null,
+	): Promise<Date> {
 		let rows = await this.byId(items);
 		const live: string[] = [];
 		for (const item of items) {
@@ -389,16 +402,35 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 				item.prior = {
 					at: iso(row.settledAt),
 					teardownAt: iso(row.teardownAt),
+					settledBy: row.settledBy,
+					settleEnds: row.settleEnds,
 				};
 				writes.push([item, row]);
 			}
 		}
 		await this.keepPrior(batchId, items, at, undoUntil);
+		const settledBy = JSON.stringify(await this.settler(byThread));
 		await this.write(writes, (r) => ({
 			where: { id: r.id, status: { notIn: LIVE }, deleteAt: null },
-			data: { settledAt: at, teardownAt: undoUntil },
+			data: {
+				settledAt: at,
+				teardownAt: undoUntil,
+				settleActionId: batchId,
+				settledBy,
+				settleEnds: null,
+			},
 		}));
 		return undoUntil;
+	}
+
+	/** Who settled them, as each row keeps it: the agent's thread, or the person. */
+	private async settler(byThread: string | null): Promise<SettledBy> {
+		if (!byThread) return { by: "person" };
+		const row = await this.prisma.investigation.findUnique({
+			where: { id: byThread },
+			select: { title: true },
+		});
+		return { by: "thread", id: byThread, title: row?.title ?? null };
 	}
 
 	private async archiveAll(batchId: string, items: Item[]): Promise<Date> {
@@ -579,6 +611,9 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 						data: {
 							settledAt: dateOf(was?.at),
 							teardownAt: dateOf(was?.teardownAt),
+							settleActionId: randomUUID(),
+							settledBy: was?.settledBy ?? null,
+							settleEnds: was?.settleEnds ?? null,
 						},
 					};
 				case "archive":

@@ -126,3 +126,49 @@ describe("a restart inside the Undo window", () => {
 		expect(await feedIds()).toEqual([]);
 	});
 });
+
+describe("who settled a batch", () => {
+	type Settled = { by: string; undoUntil?: string; actionId: string | null; pr?: number; thread?: object };
+	const settledOf = async (id: string) =>
+		(
+			await pl.api<{ statuses: Record<string, { settled?: Settled }> }>("/threads/statuses", {
+				method: "POST",
+				body: { ids: [id] },
+			})
+		).statuses[id]?.settled;
+	const old = () => new Date(t0 - HOUR);
+
+	it("is the thread whose agent asked, and Undo takes it back", async () => {
+		const asker = await thread({ title: "Release notes draft" });
+		const a = await thread({ lastActivityAt: old(), updatedAt: old() });
+		const counted = await service().count({ action: "settle", ids: [a.id] }, { byThread: asker.id, canRead: async () => true });
+		const result = await service().apply(counted.batchId);
+
+		expect(await settledOf(a.id)).toEqual({
+			by: "thread",
+			thread: { id: asker.id, title: "Release notes draft", gone: false },
+			at: new Date(t0).toISOString(),
+			undoUntil: result.undoUntil,
+			actionId: counted.batchId,
+		});
+		await service().undo(counted.batchId);
+		expect(await settledOf(a.id)).toBeUndefined();
+	});
+
+	it("is the person for a batch from the list, whatever settled the thread before; Undo puts the earlier reason back", async () => {
+		const a = await thread({
+			settledAt: new Date(t0 - 2 * HOUR),
+			settledBy: '{"by":"merge","pr":418}',
+			lastActivityAt: old(),
+			updatedAt: old(),
+		});
+		const { batchId } = await count("settle", { ids: [a.id] });
+		await apply(batchId);
+		const now = await settledOf(a.id);
+		expect([now?.by, now?.pr]).toEqual(["person", undefined]);
+
+		await undo(batchId);
+		const back = await row(a.id);
+		expect([back?.settledAt, back?.settledBy]).toEqual([new Date(t0 - 2 * HOUR), '{"by":"merge","pr":418}']);
+	});
+});
