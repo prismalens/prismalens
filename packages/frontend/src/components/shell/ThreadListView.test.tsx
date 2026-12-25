@@ -197,6 +197,33 @@ describe("the list's sections", () => {
 		await press(q("settled-toggle"));
 		expect(rowsIn("settled")).toEqual([]);
 	});
+	it("brings Settled to the top when a press opens it, and moves nothing when it closes or a redraw finds it open", async () => {
+		const seen: unknown[] = [];
+		vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+			this: Element,
+			how,
+		) {
+			seen.push([this.getAttribute("data-testid"), how]);
+		});
+		await draw({ model });
+		await press(q("settled-toggle"));
+		const opened = [["thread-section-settled", { block: "start" }]];
+		expect(seen).toEqual(opened);
+		await leave();
+		await draw({ model });
+		expect(rowsIn("settled")).toEqual(["s"]);
+		await press(q("settled-toggle"));
+		expect(rowsIn("settled")).toEqual([]);
+		expect(seen).toEqual(opened);
+	});
+	it("keeps what the list says about itself right above Settled, or last with nothing settled", async () => {
+		const notice = <p data-testid="said">Update the list</p>;
+		const { again } = await draw({ model, notice });
+		const line = () => q("said")?.parentElement;
+		expect(line()?.nextElementSibling).toBe(q("thread-section-settled"));
+		await again({ model: listOf(row("d", "done", 1)), notice });
+		expect(q("thread-sections")?.lastElementChild).toBe(line());
+	});
 	it("shows no Settled when nothing is settled, and counts the settled threads past what loaded", async () => {
 		const units: ThreadUnit[] = [
 			{ section: "active", threads: [row("d", "done", 1)] },

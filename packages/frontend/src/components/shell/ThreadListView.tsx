@@ -8,6 +8,7 @@ import {
 	useCallback,
 	useDeferredValue,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -53,6 +54,8 @@ export interface ThreadListViewProps {
 	filter?: (n: ListNode) => boolean;
 	/** Settled stands open, whatever the person chose. */
 	settledOpen?: boolean;
+	/** What the list says about itself: in sight at its foot, above Settled. */
+	notice?: ReactNode;
 }
 
 const rowOf = (id: string) =>
@@ -67,7 +70,7 @@ const focusRow = (row: HTMLElement) =>
 
 /**
  * The thread list (#1101 category 1): pinned rows, then the rest with what needs you on top,
- * then Settled, the one part that folds. Every thread is a row of its own, whoever started it. Visual order is DOM order.
+ * then Settled, the one part that folds: closed, it stays in sight at the foot. Every thread is a row of its own, whoever started it. Visual order is DOM order.
  */
 export function ThreadListView({
 	model,
@@ -83,6 +86,7 @@ export function ThreadListView({
 	pages,
 	filter,
 	settledOpen = false,
+	notice,
 }: ThreadListViewProps) {
 	const openSearch = useOpenSearch();
 	const words = searchWords(useListSearch());
@@ -181,7 +185,7 @@ export function ThreadListView({
 			)}
 		</>
 	);
-	const section = (k: SectionKey, children: ReactNode) => (
+	const section = (k: "pinned" | "threads", children: ReactNode) => (
 		<section
 			aria-label={NAMES[k]}
 			className="flex flex-col"
@@ -190,9 +194,22 @@ export function ThreadListView({
 			{children}
 		</section>
 	);
+	const settledRef = useRef<HTMLElement>(null);
+	const flipped = useRef(false);
+	// Pressed at the foot, its rows open below what is in sight.
+	useLayoutEffect(() => {
+		if (flipped.current && opened)
+			settledRef.current?.scrollIntoView({ block: "start" });
+		flipped.current = false;
+	}, [opened]);
+	const settled = totals.settled > 0;
+	const atFoot = settled && !showsSettled;
 	const none = seeking && Object.values(rows).every((r) => r.length === 0);
 	return (
-		<div className="flex flex-col pb-4 text-body" data-testid="thread-sections">
+		<div
+			className="flex flex-1 flex-col text-body"
+			data-testid="thread-sections"
+		>
 			{rows.pinned.length > 0 && section("pinned", list("pinned"))}
 			{totals.threads > 0 && section("threads", list("threads"))}
 			{!seeking && totals.pinned + totals.threads === 0 && (
@@ -207,20 +224,44 @@ export function ThreadListView({
 							: "No threads yet"}
 				</p>
 			)}
-			{totals.settled > 0 &&
-				section(
-					"settled",
-					<>
-						<SettledHead
-							open={showsSettled}
-							count={totals.settled}
-							// A search opens it by itself.
-							fixed={seeking || settledOpen}
-							onFlip={() => setSettledOpen(!opened)}
-						/>
-						{showsSettled && list("settled")}
-					</>,
-				)}
+			{notice && (
+				<div
+					className={cn(
+						"sticky z-30 -mx-2 mt-auto flex h-12 shrink-0 items-center bg-sidebar px-2 after:absolute after:inset-x-0 after:top-0 after:h-px after:bg-hairline touch:h-14",
+						// Closed, Settled holds the last line; open, its head holds the first.
+						atFoot ? "bottom-6 touch:bottom-9" : "-bottom-2 top-8 touch:top-11",
+						!settled && "-mb-2",
+					)}
+				>
+					{notice}
+				</div>
+			)}
+			{settled && (
+				<section
+					ref={settledRef}
+					aria-label={NAMES.settled}
+					className={cn(
+						"flex flex-col",
+						atFoot
+							? "sticky -bottom-2 z-20 -mb-2 bg-sidebar after:absolute after:inset-x-0 after:top-0 after:h-px after:bg-hairline"
+							: "pt-2",
+						atFoot && !notice && "mt-auto",
+					)}
+					data-testid="thread-section-settled"
+				>
+					<SettledHead
+						open={showsSettled}
+						count={totals.settled}
+						// A search opens it by itself.
+						fixed={seeking || settledOpen}
+						onFlip={() => {
+							flipped.current = true;
+							setSettledOpen(!opened);
+						}}
+					/>
+					{showsSettled && list("settled")}
+				</section>
+			)}
 			{seeking && (
 				<>
 					{none && (
@@ -260,7 +301,7 @@ function SettledHead({
 	onFlip: () => void;
 }) {
 	return (
-		<h2 className="sticky top-0 z-[15] mt-2 flex h-8 bg-sidebar text-meta text-text-3 touch:h-11">
+		<h2 className="sticky top-0 z-[15] flex h-8 bg-sidebar text-meta text-text-3 touch:h-11">
 			<button
 				type="button"
 				aria-expanded={open}

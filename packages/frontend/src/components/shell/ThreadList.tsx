@@ -204,6 +204,38 @@ export function ThreadList() {
 		restore();
 		land(undo.id);
 	};
+	const notice = undo ? (
+		<div
+			className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control bg-surface-2 px-2.5 text-meta text-text-2 touch:h-11"
+			data-testid="settle-undo-line"
+		>
+			<span className="min-w-0 truncate">
+				{undo.failed ? "Not undone:" : "Settled"} {undo.title}
+			</span>
+			<button
+				type="button"
+				disabled={undo.restoring || undo.wanted}
+				onClick={undoNow}
+				className="ml-auto shrink-0 rounded-control px-1.5 font-medium text-text-1 hover:bg-surface-3 disabled:text-text-3"
+				data-testid="settle-undo"
+			>
+				Undo
+			</button>
+		</div>
+	) : held.pending > 0 ? (
+		<button
+			type="button"
+			onClick={() => {
+				held.update();
+				land(null);
+			}}
+			className="mx-auto flex h-7 items-center gap-1.5 rounded-full bg-surface-3 px-3 font-medium text-meta text-text-1 touch:h-11"
+			data-testid="list-update"
+		>
+			<ArrowDownUp aria-hidden className="size-3" />
+			Update the list
+		</button>
+	) : null;
 	return (
 		<div
 			ref={listRef}
@@ -247,56 +279,12 @@ export function ThreadList() {
 					pages={feed.data?.pages.length ?? 0}
 					hasMore={feed.hasNextPage}
 					onMore={more}
+					notice={notice}
 				/>
 			</RowProviders>
-			{undo ? (
-				<ListFoot>
-					<div
-						className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control bg-surface-2 px-2.5 text-meta text-text-2 touch:h-11"
-						data-testid="settle-undo-line"
-					>
-						<span className="min-w-0 truncate">
-							{undo.failed ? "Not undone:" : "Settled"} {undo.title}
-						</span>
-						<button
-							type="button"
-							disabled={undo.restoring || undo.wanted}
-							onClick={undoNow}
-							className="ml-auto shrink-0 rounded-control px-1.5 font-medium text-text-1 hover:bg-surface-3 disabled:text-text-3"
-							data-testid="settle-undo"
-						>
-							Undo
-						</button>
-					</div>
-				</ListFoot>
-			) : (
-				held.pending > 0 && (
-					<ListFoot>
-						<button
-							type="button"
-							onClick={() => {
-								held.update();
-								land(null);
-							}}
-							className="mx-auto flex h-7 items-center gap-1.5 rounded-full bg-surface-3 px-3 font-medium text-meta text-text-1 touch:h-11"
-							data-testid="list-update"
-						>
-							<ArrowDownUp aria-hidden className="size-3" />
-							Update the list
-						</button>
-					</ListFoot>
-				)
-			)}
 		</div>
 	);
 }
-
-/** What the list says about itself stands at its foot, in sight from anywhere in it. */
-const ListFoot = ({ children }: { children: ReactNode }) => (
-	<div className="sticky -bottom-2 z-30 -mx-2 mt-auto -mb-2 flex h-12 shrink-0 items-center bg-sidebar px-2 after:absolute after:inset-x-0 after:top-0 after:h-px after:bg-hairline touch:h-14">
-		{children}
-	</div>
-);
 
 /** The list's place while its threads, or this device's sign-in, are read. */
 export const ListLoading = () => (

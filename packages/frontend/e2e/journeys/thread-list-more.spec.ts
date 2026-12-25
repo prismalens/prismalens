@@ -184,6 +184,58 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		);
 	});
 
+	test("1b. Closed, Settled stays at the foot of the list while the rows scroll above it; opened, its threads are in sight", async ({
+		page,
+	}) => {
+		await serveFeed(page, () =>
+			single([
+				...Array.from({ length: 25 }, (_, i) =>
+					threadRow({ id: id(300 + i), title: `Open thread ${i}` }),
+				),
+				threadRow({
+					id: id(400),
+					title: "Finished long ago",
+					section: "settled",
+					completedAt: ago(60 * MIN),
+					settledAt: ago(30 * MIN),
+					lastActivityAt: ago(60 * MIN),
+				}),
+			]),
+		);
+		await page.goto("/new");
+		const list = page.getByTestId("thread-list");
+		const toggle = list.getByTestId("settled-toggle");
+		await expect(list.getByTestId("thread-row")).toHaveCount(25);
+		/** How far the closed line ends from the foot of what scrolls, with the list scrolled to `part` of its way. */
+		const gapAt = (part: number) =>
+			toggle.evaluate((el, part) => {
+				let box = el.parentElement;
+				while (box && getComputedStyle(box).overflowY !== "auto")
+					box = box.parentElement;
+				if (!box) throw new Error("the list has no scroll container");
+				const way = box.scrollHeight - box.clientHeight;
+				if (way < 200) throw new Error(`the list scrolls only ${way} px`);
+				box.scrollTop = way * part;
+				return Math.round(
+					box.getBoundingClientRect().bottom -
+						el.getBoundingClientRect().bottom,
+				);
+			}, part);
+		expect([await gapAt(0), await gapAt(0.5), await gapAt(1)]).toEqual([
+			0, 0, 0,
+		]);
+
+		await gapAt(0);
+		await toggle.click();
+		await expect(
+			list.getByTestId("thread-section-settled").getByTestId("thread-row"),
+		).toBeInViewport({ ratio: 1 });
+		await expect(toggle).toBeInViewport({ ratio: 1 });
+		await toggle.click();
+		await expect(toggle).toHaveAttribute("aria-expanded", "false");
+		expect(await gapAt(0)).toBe(0);
+	});
+
 	test("2. A settled thread is off Threads, and new activity brings it back at the top as working", async ({
 		page,
 	}) => {

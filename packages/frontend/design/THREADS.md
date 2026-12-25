@@ -7,7 +7,7 @@ Adds to [GUIDELINES.md](GUIDELINES.md).
 - A group is a loose set of threads with no owner; any joins or leaves. A row shows only its own thread's state. Who started a thread never nests, sinks or marks a row.
 - Only a group and Settled have a heading; a group's rows share one edge. A folded group shows one mark, its most pressing thread's.
 - Pinned threads come first, a pin under their status mark; others show it on hover or focus. On touch, the menu pins.
-- Settled is last, counted in a badge, closed at every start, gone at zero.
+- Settled stands at the foot, counted in a badge, closed at every start, gone at zero.
 - The tab's title counts what waits. Order holds while pointer or focus is inside.
 - The project is named on every row. A merged pull request shows only in the box.
 

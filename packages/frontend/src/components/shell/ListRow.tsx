@@ -329,7 +329,7 @@ function ListRowView({
 					pop.leave();
 				}}
 				className={cn(
-					"group/row relative flex min-w-0 scroll-mt-9 scroll-mb-14 touch:scroll-mt-12 flex-col gap-0.5 rounded-control py-1.5 pr-2 pl-2 hover:bg-row-hover touch:py-2",
+					"group/row relative flex min-w-0 scroll-mt-9 scroll-mb-20 touch:scroll-mt-12 touch:scroll-mb-25 flex-col gap-0.5 rounded-control py-1.5 pr-2 pl-2 hover:bg-row-hover touch:py-2",
 					(askSeen || peek || fixSeen) && "bg-row-hover",
 					askOpen && "ring-1 ring-accent ring-inset",
 					on && "bg-row-selected hover:bg-row-selected",
