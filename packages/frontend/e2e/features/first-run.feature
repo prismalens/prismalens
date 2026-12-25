@@ -4,7 +4,7 @@
 Feature: First run
 
   Background:
-    Given a paired browser on a workspace with no incidents
+    Given a paired browser on a workspace with no threads
 
   Scenario: Only the box
     When I open the app
@@ -12,4 +12,4 @@ Feature: First run
 
   Scenario: No agent on this machine
     Given no coding agent is on PATH
-    Then Home's agent chip says no agent is installed and opens Settings, Agents
+    Then Home's agent control has no agent picked and leads to Settings, Agents

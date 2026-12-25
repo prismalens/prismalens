@@ -3,10 +3,11 @@
 // Copyright 2026 Sumit Patel
 
 // Installed databases record each migration's checksum, so once the base ref's history.json says
-// `frozen`, a migration that existed at the merge base may not be deleted, edited or renamed.
+// `frozen`, a migration that existed at the merge base may not be deleted, edited or renamed, and a
+// new one must be later than the newest on the base ref as it is now, or the runner refuses to start.
 //   node scripts/check-migration-history.mjs [baseRef]   (default: the PR's base in CI, else origin/main)
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -34,6 +35,25 @@ export function changedHistory(base, head) {
 			return now === blob ? [] : [{ path, change: "edited" }];
 		})
 		.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/**
+ * Migrations the base ref lacks that are not later than its newest one. The same time counts as
+ * misplaced: the rest of the name would decide the order.
+ * @param {string[]} base migration names on the base ref
+ * @param {string[]} head migration names here
+ */
+export function misplacedMigrations(base, head) {
+	const time = (name) => name.split("_")[0];
+	const newest = [...base].sort().at(-1);
+	if (newest === undefined) return { newest, misplaced: [] };
+	return {
+		newest,
+		misplaced: head
+			.filter((name) => !base.includes(name))
+			.filter((name) => name < newest || time(name) === time(newest))
+			.sort(),
+	};
 }
 
 /**
@@ -68,7 +88,13 @@ function main() {
 	if (
 		tryGit(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) === null
 	) {
-		console.log(`migration-history: ${ref} is not available here; skipped`);
+		if (process.env.GITHUB_BASE_REF) {
+			console.error(
+				`migration-history: ${ref} is not available here, so nothing was checked`,
+			);
+			process.exitCode = 1;
+		} else
+			console.log(`migration-history: ${ref} is not available here; skipped`);
 		return;
 	}
 	if (!isFrozen(tryGit(["show", `${ref}:${MARKER}`]))) {
@@ -102,7 +128,21 @@ function main() {
 			`\n${bad.length} frozen migration file(s) changed. Installed databases recorded them; add a new migration instead (docs/contributing/migrations.md).`,
 		);
 		process.exitCode = 1;
-	} else
+	}
+	const { newest, misplaced } = misplacedMigrations(
+		git(["ls-tree", "-d", "--name-only", `${ref}:${SCHEMA_DIR}`])
+			.split("\n")
+			.filter(Boolean),
+		readdirSync(join(ROOT, SCHEMA_DIR), { withFileTypes: true })
+			.filter((entry) => entry.isDirectory())
+			.map((entry) => entry.name),
+	);
+	for (const name of misplaced)
+		console.error(
+			`${SCHEMA_DIR}/${name}: not later than ${newest}, the newest on ${ref}; rename it to a later time`,
+		);
+	if (misplaced.length) process.exitCode = 1;
+	if (!bad.length && !misplaced.length)
 		console.log(`migration-history: every migration on ${ref} is unchanged`);
 }
 

@@ -81,7 +81,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		endProcesses: ReturnType<typeof vi.fn>;
 		liveCount: ReturnType<typeof vi.fn>;
 	};
-	const service = () =>
+	const service = (status?: { statuses: () => Promise<Map<string, { status: string }>> }) =>
 		new ThreadsService(
 			prisma as never,
 			{} as never,
@@ -92,6 +92,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			{ compose: async () => undefined } as never,
 			{ rowGlyphs: async () => new Map() } as never,
 			lifecycle as never,
+			status as never,
 		);
 	const query = (over: Record<string, unknown> = {}) =>
 		ThreadFeedQuerySchema.parse(over);
@@ -171,12 +172,36 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		]);
 		expect(feed.counts).toEqual({
 			needs: 1,
+			working: 0,
 			active: 1,
 			settled: 1,
 			needsThreads: 1,
+			needsAnswers: 1,
 		});
 		expect(feed.units[0]?.threads[0]).not.toHaveProperty("serviceName");
 		expect(feed.units[1]?.threads[0]?.projectName).toBe("acme/shop");
+	});
+
+	it("counts approvals and questions apart from what only needs a look, past the page asked for", async () => {
+		const states = ["approval", "question", "failed", "blocked", "done"];
+		feedRows = states.map(() => run());
+		const byId = new Map(feedRows.map((r, i) => [r.id, { status: states[i] as string }]));
+		const feed = await service({ statuses: async () => byId }).feed(query({ limit: 1 }), NOW);
+		expect(feed.units).toHaveLength(1);
+		expect([feed.counts.needsThreads, feed.counts.needsAnswers]).toEqual([4, 2]);
+	});
+
+	it("says when the next seen failure stops needing you, on a page not asked for too, and leaves out one not seen", async () => {
+		const at = (time: string) => new Date(`2026-11-10T${time}:00Z`);
+		const ask = run();
+		const seen = ["10:00", "09:00"].map((t) => run({ status: "failed", createdAt: at(t), lastVisitedAt: at("11:30") }));
+		const unseen = run({ status: "failed", createdAt: at("08:00"), lastVisitedAt: null });
+		feedRows = [ask, ...seen, unseen];
+		const byId = new Map(feedRows.map((r) => [r.id, { status: r === ask ? "question" : "failed" }]));
+		const feedOf = () => service({ statuses: async () => byId }).feed(query({ limit: 1 }), NOW);
+		expect((await feedOf()).counts.needsUntil).toBe("2026-11-11T09:00:00.000Z");
+		feedRows = [ask, unseen];
+		expect((await feedOf()).counts).not.toHaveProperty("needsUntil");
 	});
 
 	it("a row says what its thread waits on, new and legacy asks alike, and whether it keeps a draft (#1024)", async () => {
@@ -395,24 +420,34 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 				lastActivityAt: true,
 				updatedAt: true,
 				teardownAt: true,
+				settleActionId: true,
 			},
 		});
 		for (const id of ids)
 			expect(prisma.investigation.updateMany).toHaveBeenCalledWith({
 				where: { id, updatedAt: stamp },
-				data: { settledAt: expect.any(Date), updatedAt: stamp },
+				data: {
+					settledAt: expect.any(Date),
+					settleActionId: expect.any(String),
+					teardownAt: expect.any(Date),
+					updatedAt: stamp,
+				},
 			});
 		// A bare Undo clears only the thread it names, never its siblings (#1020).
 		prisma.investigation.updateMany.mockClear();
 		await service().settle(ids[0] as string, false);
 		expect(prisma.investigation.updateMany).toHaveBeenCalledWith({
 			where: { id: ids[0], updatedAt: stamp },
-			data: { settledAt: null, updatedAt: stamp },
+			data: {
+				settledAt: null,
+				settleActionId: expect.any(String),
+				teardownAt: null,
+				reopenedAt: expect.any(Date),
+				updatedAt: stamp,
+			},
 		});
-		expect(prisma.investigation.updateMany).toHaveBeenCalledWith({
-			where: { id: ids[0] },
-			data: { teardownAt: null, updatedAt: stamp },
-		});
+		const written = prisma.investigation.updateMany.mock.calls.map(([args]) => args.where.id);
+		expect(written.filter((id) => id !== ids[0])).toEqual([]);
 		lifecycle.block.mockResolvedValue([]);
 		await expect(service().settle(uuid(), true)).rejects.toMatchObject({
 			code: "NOT_FOUND",
@@ -423,15 +458,15 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		const earlier = new Date("2020-01-01T08:00:00Z");
 		const stamp = new Date("2026-01-01T00:00:00Z");
 		const rows = [
-			{ id: uuid(), settledAt: earlier, teardownAt: null as Date | null },
-			{ id: uuid(), settledAt: null as Date | null, teardownAt: null as Date | null },
+			{ id: uuid(), settledAt: earlier, settleActionId: "", teardownAt: null as Date | null },
+			{ id: uuid(), settledAt: null as Date | null, settleActionId: "", teardownAt: null as Date | null },
 		];
 		lifecycle.block.mockResolvedValue(rows.map((r) => r.id));
 		lifecycle.descendants.mockResolvedValue([]);
 		prisma.investigation.findUnique.mockImplementation(
 			async ({ where }: { where: { id: string } }) => {
 				const r = rows.find((x) => x.id === where.id);
-				return r ? { id: r.id, updatedAt: stamp, settledAt: r.settledAt } : null;
+				return r ? { id: r.id, updatedAt: stamp, settledAt: r.settledAt, settleActionId: r.settleActionId } : null;
 			},
 		);
 		prisma.investigation.findMany.mockImplementation(async () =>
@@ -444,9 +479,10 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			})),
 		);
 		prisma.investigation.updateMany.mockImplementation(
-			async ({ where, data }: { where: { id: string | { in: string[] } }; data: { settledAt?: Date | null; teardownAt?: Date | null } }) => {
+			async ({ where, data }: { where: { id: string | { in: string[] } }; data: { settledAt?: Date | null; settleActionId?: string; teardownAt?: Date | null } }) => {
 				if (typeof where.id === "string") {
 					const r = rows.find((x) => x.id === where.id);
+					if (r && data.settleActionId) r.settleActionId = data.settleActionId;
 					if (r && "settledAt" in data) r.settledAt = data.settledAt ?? null;
 					if (r && "teardownAt" in data) r.teardownAt = data.teardownAt ?? null;
 					return { count: 1 };
@@ -465,9 +501,10 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		const done = await service().settle(rows[1]?.id as string, true);
 		expect(rows.every((r) => r.settledAt && r.settledAt > earlier)).toBe(true);
 		expect(done.previous).toEqual([
-			{ id: rows[0]?.id, settledAt: earlier.toISOString() },
-			{ id: rows[1]?.id, settledAt: null },
+			{ id: rows[0]?.id, settledAt: earlier.toISOString(), settleActionId: rows[0]?.settleActionId },
+			{ id: rows[1]?.id, settledAt: null, settleActionId: rows[1]?.settleActionId },
 		]);
+		expect(rows[1]?.settleActionId).toMatch(/^[0-9a-f-]{36}$/);
 
 		await service().settle(rows[1]?.id as string, false, done.previous);
 		expect(rows.map((r) => r.settledAt)).toEqual([earlier, null]);
@@ -581,6 +618,9 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			updatedAt: stamp,
 			teardownAt: null,
 		});
+		prisma.investigation.findUnique.mockImplementation(
+			async ({ where }: { where: { id: string } }) => rowOf(where.id, null),
+		);
 		prisma.investigation.findMany.mockImplementation(async () => [
 			rowOf(open, null),
 			rowOf(earlier, new Date("2026-11-01T00:00:00.000Z")),

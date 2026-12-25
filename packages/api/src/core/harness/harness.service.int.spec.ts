@@ -24,8 +24,8 @@ const credentials = new CredentialsService({
 		key === "PRISMALENS_ENCRYPTION_KEY" ? "ab".repeat(32) : undefined,
 } as ConstructorParameters<typeof CredentialsService>[0]);
 const service = new HarnessService(prisma, undefined, undefined, credentials);
-const openCodeRefusal = "OpenCode 2.5.1 isolated instances need the tested 1.19 release.";
-const openCodePluginWarning = "Readiness check for opencode failed: OpenCode 2.5.1 has no switch for its plugins";
+const openCodeRefusal = "OpenCode 1.18.5 isolated instances need the tested 1.19 release.";
+const openCodePluginWarning = "Readiness check for opencode failed: OpenCode 1.18.5 has no switch for its plugins";
 const openCode1192PluginWarning = "Readiness check for opencode failed: OpenCode 1.19.2 has no switch for its plugins";
 
 async function openCodeInstance(label: string, version: string) {
@@ -99,7 +99,7 @@ it("returns the OpenCode binary it version-checked when settings change during t
 
 		const replacementBin = join(instance.home, "replacement-bin");
 		mkdirSync(replacementBin);
-		installFakeAgent(replacementBin, { binaries: ["opencode"], version: "2.5.1" });
+		installFakeAgent(replacementBin, { binaries: ["opencode"], version: "1.18.5" });
 		const replacementBinary = join(replacementBin, process.platform === "win32" ? "opencode.cmd" : "opencode");
 		const record = recordVersionProbe(bin, checkedBinary);
 		const release = join(bin, "release-version");
@@ -131,13 +131,13 @@ it("lists an OpenCode instance's note and version refusal, blocks runs and still
 	const note = "Own saved logins. Your OpenCode config still applies.";
 	const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 	try {
-		const { instance, install, listed } = await openCodeInstance("OpenCode work", "2.5.1");
+		const { instance, install, listed } = await openCodeInstance("OpenCode work", "1.18.5");
 		expect(instance).toMatchObject({ harness: "opencode", label: "OpenCode work" });
 		for (const name of Object.keys(process.env)) {
 			if (/_API_KEY$/i.test(name)) vi.stubEnv(name, undefined);
 		}
 		expect(await listed()).toMatchObject({ note, checked: null, versionRefusal: null });
-		expect(await service.check("opencode")).toMatchObject({ outcome: "answers-acp", version: "2.5.1" });
+		expect(await service.check("opencode")).toMatchObject({ outcome: "answers-acp", version: "1.18.5" });
 		expect(await listed()).toMatchObject({ note, checked: null, versionRefusal: openCodeRefusal });
 
 		install("1.19.6");
@@ -149,13 +149,13 @@ it("lists an OpenCode instance's note and version refusal, blocks runs and still
 		expect(await listed()).toMatchObject({ note, checked: { version: "1.19.6" }, versionRefusal: null });
 		expect(await service.runtimeFor("opencode", instance.id)).toMatchObject({ instanceHome: instance.home });
 
-		install("2.5.1");
+		install("1.18.5");
 		expect(await service.check("opencode", { instance: instance.id })).toMatchObject({
 			agentInstance: instance.id,
 			outcome: "answers-acp",
-			version: "2.5.1",
+			version: "1.18.5",
 		});
-		expect(await listed()).toMatchObject({ note, checked: { version: "2.5.1" }, versionRefusal: openCodeRefusal });
+		expect(await listed()).toMatchObject({ note, checked: { version: "1.18.5" }, versionRefusal: openCodeRefusal });
 		const failure = service.runtimeFor("opencode", instance.id);
 		await expect(failure).rejects.toBeInstanceOf(HarnessSettingsError);
 		await expect(failure).rejects.toHaveProperty("message", openCodeRefusal);
@@ -206,15 +206,15 @@ it("uses a newer external OpenCode check to refuse an instance until a newer sup
 		});
 
 		vi.setSystemTime(start + 1_000);
-		install("2.5.1");
+		install("1.18.5");
 		expect(await service.check("opencode")).toMatchObject({
 			outcome: "answers-acp",
-			version: "2.5.1",
+			version: "1.18.5",
 		});
 		const status = await service.getStatus();
 		expect(status.harnesses.find(({ id }) => id === "opencode")?.checked).toMatchObject({
 			at: new Date(start + 1_000).toISOString(),
-			version: "2.5.1",
+			version: "1.18.5",
 		});
 		const afterExternal = status.instances.find(({ id }) => id === instance.id);
 
@@ -251,7 +251,7 @@ it("refuses an in-place OpenCode upgrade even with a fresh supported instance ch
 		outcome: "answers-acp",
 		version: "1.19.7",
 	});
-	install("2.5.1");
+	install("1.18.5");
 
 	await expect(service.runtimeFor("opencode", instance.id)).rejects.toThrow(
 		new HarnessSettingsError(openCodeRefusal),

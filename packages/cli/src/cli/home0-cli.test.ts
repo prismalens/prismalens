@@ -415,7 +415,7 @@ describe("HOME0: CLI bin review fixes (PR #1422)", () => {
 			const selected = `${victim}\\`;
 			for (const home of [victim, selected]) {
 				mkdirSync(home);
-				writeFileSync(join(home, "home.json"), JSON.stringify({ format: 1, instanceId: "b819e824-17da-4a70-9f93-cc4bc1e8073d", port: 6473, createdBy: "test", createdAt: "2026-01-01T00:00:00.000Z" }));
+				writeFileSync(join(home, "home.json"), JSON.stringify({ format: 1, instanceId: "b819e824-17da-4a70-9f93-cc4bc1e8073d", port: 6473, createdBy: "0.6.0+source", createdAt: "2026-01-01T00:00:00.000Z" }));
 				writeFileSync(join(home, "prismalens.db"), `db-of-${home}\n`);
 				writeFileSync(join(home, "keep.txt"), `marker-of-${home}\n`);
 			}

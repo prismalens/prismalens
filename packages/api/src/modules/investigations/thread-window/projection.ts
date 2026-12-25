@@ -6,6 +6,8 @@ import {
 	anchorIdsOf,
 	anchorRefOf,
 	askTime,
+	type CallEnd,
+	type CallWork,
 	type CanonicalEvent,
 	comparePosition,
 	eventFold,
@@ -15,9 +17,13 @@ import {
 	type IndexTurn,
 	indexEntryOf,
 	rowKey,
+	type TurnDid,
+	timesTurn,
 	toolConnectionOf,
 	turnAuthorOf,
+	turnDid,
 	workedSeconds,
+	workOf,
 } from "@prismalens/contracts";
 
 /** One stored event, light: enough to page, fold, index and count without its payload. */
@@ -28,6 +34,8 @@ export interface LightEntry {
 	ordinal: number;
 	kind: string;
 	ts: string | null;
+	/** Whether it moves its turn's clock. */
+	timed: boolean;
 	/** Bytes of the stored JSON. */
 	bytes: number;
 	wait?: AskTime;
@@ -41,6 +49,12 @@ export interface LightEntry {
 	failed: boolean;
 	/** The PrismaLens tool this event calls, for a folded turn's own half of its summary (#1101 cat 9.1). */
 	pl: string | null;
+	/** What its calls do and how its result ended, for a folded turn's row (`turnDid`). */
+	calls: CallWork[];
+	ended?: CallEnd;
+	/** An approval and its call, or the approval it refuses: a refused call did nothing. */
+	asks?: { askId: string; callId: string };
+	refused?: string;
 	toolConnection?: ReturnType<typeof toolConnectionOf>;
 	/** A turn's end the transcript reads as the run's standing (report, error). */
 	end: boolean;
@@ -56,6 +70,7 @@ export interface Turn {
 	/** Index past the last entry. */
 	end: number;
 	summary: IndexTurn;
+	did: TurnDid | null;
 }
 
 /** A thread's light projection at one `(gen, revision)`. */
@@ -87,6 +102,7 @@ export function lightEntry(
 ): LightEntry {
 	const key = rowKey(row.branchId, row.seq);
 	const ref = anchorRefOf(event);
+	const work = workOf(event);
 	const prose =
 		event.kind === "agent_step" &&
 		event.path.length === 0 &&
@@ -98,6 +114,7 @@ export function lightEntry(
 		ordinal: row.ordinal,
 		kind: event.kind,
 		ts: "ts" in event ? event.ts : null,
+		timed: timesTurn(event),
 		bytes: row.bytes,
 		wait: askTime(event),
 		// Resolved against the opener map once every entry is known.
@@ -115,6 +132,10 @@ export function lightEntry(
 		failed: event.kind === "tool_result" && !event.result.ok,
 		toolConnection: toolConnectionOf(event),
 		pl: event.kind === "harness_tool_call" ? event.name : null,
+		calls: work.calls,
+		...(work.end ? { ended: work.end } : {}),
+		...(work.asks ? { asks: work.asks } : {}),
+		...(work.refused ? { refused: work.refused } : {}),
 		end: event.kind === "error",
 		prose,
 		fold: eventFold(event),
@@ -182,12 +203,17 @@ export function buildProjection(
 					seconds: null,
 					events: 0,
 				},
+				did: null,
 			});
 		}
 		turnOf[i] = turns.length - 1;
 	}
 	// Totals count each event in its anchor's turn, the turn it is drawn in.
 	const waits = new Map<number, AskTime[]>();
+	const calls: CallWork[][] = turns.map(() => []);
+	const ended = new Map<string, CallEnd>();
+	const askedFor = new Map<string, string>();
+	const refused = new Set<string>();
 	const firstTs: (number | null)[] = turns.map(() => null);
 	const lastTs: (number | null)[] = turns.map(() => null);
 	for (let i = 0; i < n; i++) {
@@ -200,9 +226,15 @@ export function buildProjection(
 			waits.set(t, times);
 		}
 		s.steps += e.steps;
-		if (e.failed) s.failed += 1;
+		calls[t]?.push(...e.calls);
+		if (e.ended) ended.set(e.ended.id, e.ended);
+		if (e.asks) askedFor.set(e.asks.askId, e.asks.callId);
+		const no = e.refused && askedFor.get(e.refused);
+		if (no) refused.add(no);
+		// A refused call is said as refused, never as a failure.
+		if (e.failed && !(e.ended && refused.has(e.ended.id))) s.failed += 1;
 		s.events += 1;
-		const ms = e.ts ? Date.parse(e.ts) : Number.NaN;
+		const ms = e.timed && e.ts ? Date.parse(e.ts) : Number.NaN;
 		if (!Number.isNaN(ms)) {
 			const f = firstTs[t];
 			const l = lastTs[t];
@@ -211,6 +243,7 @@ export function buildProjection(
 		}
 	}
 	turns.forEach((t, i) => {
+		t.did = turnDid(calls[i] ?? [], ended, refused);
 		const f = firstTs[i];
 		const l = lastTs[i];
 		if (f != null && l != null)

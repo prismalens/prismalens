@@ -10,11 +10,11 @@ import {
 	type Quote,
 	type ReferenceRef,
 	type ResumeCause,
+	type TurnDid,
 	withoutStartedByLine,
 } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import {
-	ArrowDown,
 	Brain,
 	CircleCheck,
 	FileText,
@@ -30,6 +30,7 @@ import {
 	memo,
 	type ReactElement,
 	type ReactNode,
+	useCallback,
 	useContext,
 	useEffect,
 	useMemo,
@@ -58,9 +59,8 @@ import { Status, type StatusKind } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { ArtifactCard } from "@/components/run/ArtifactCard";
-import { PlMark } from "@/components/run/PlMark";
 import type { RunStep } from "@/components/run/run-steps";
-import { StepCard } from "@/components/run/StepCard";
+import { failLine } from "@/components/run/StepCard";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import {
@@ -86,6 +86,7 @@ import { useSecondClock } from "@/hooks/use-clock";
 import { useToast } from "@/hooks/use-toast";
 import { useResolvedLinks } from "@/lib/api/hooks/use-thread-context-orpc";
 import { useAppCommand } from "@/lib/app-commands";
+import { chipData, fileChipData, placeReferences } from "@/lib/copy-chip";
 import { sizeWord } from "@/lib/evidence-files";
 import { failureSentence } from "@/lib/failure-sentence";
 import {
@@ -102,7 +103,6 @@ import {
 	type AttachmentView,
 	OPERATOR_STATE_LABEL,
 	type OperatorState,
-	STALE_AFTER_S,
 	seconds,
 	type TranscriptItem,
 } from "@/lib/investigation-events";
@@ -119,13 +119,7 @@ import {
 	askWho,
 	refusedVerb,
 } from "@/lib/run-asks";
-import {
-	type RunFold,
-	runFolds,
-	type TurnFold,
-	turnFolds,
-	workedLabel,
-} from "@/lib/spine";
+import { type RunFold, runFolds, type TurnFold, turnFolds } from "@/lib/spine";
 import { STOP_SOURCE_WORDS } from "@/lib/stop-causes";
 import {
 	nextTranscriptView,
@@ -133,10 +127,21 @@ import {
 	transcriptViewLabel,
 	useTranscriptView,
 } from "@/lib/transcript-view";
+import {
+	capital,
+	didOf,
+	type LiveFold,
+	liveFold,
+	sayDid,
+	turnWords,
+	type WorkSegment,
+	workSegments,
+} from "@/lib/transcript-work";
 import { type ChangedFile, reviewTurn } from "@/lib/turn-review";
 import { type TurnSummary, turnSummary } from "@/lib/turn-summary";
 import { cn } from "@/lib/utils";
 import { stopReasons } from "@/registry/closed/stop-reason";
+import { FailMark } from "./FailMark";
 import { FoldLine } from "./FoldLine";
 import { FoldProvider, useFold, useFoldState } from "./fold-state";
 import { TurnEnd, type TurnSeq, useTurnFiles } from "./TurnEnd";
@@ -152,26 +157,23 @@ import {
 	type TranscriptWindow,
 	WindowedTranscript,
 } from "./WindowedTranscript";
+import {
+	AskLine,
+	type GroupSteps,
+	type RowSteps,
+	TIGHT,
+	WorkRow,
+} from "./WorkRow";
 
 export { unfence } from "@/components/run/run-steps";
 
 const ENTER =
 	"motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200";
 
-const LEVEL_TEST_ID = {
-	allowed: "transcript-allowed",
-	mode_kept: "transcript-mode-kept",
-	unattended: "transcript-unattended",
-} as const;
-
-/** A group longer than this shows its ends and folds the middle (#811, very long step lists). */
 /** The statuses a run's stop can leave a thread in that need you (the `stopReason` set). */
 const STOP_KINDS: ReadonlySet<StatusKind> = new Set(
 	stopReasons.members.map((r) => stopReasons.get(r).status).filter(isNeedsYou),
 );
-
-const FOLD_OVER = 8;
-const FOLD_KEEP = 3;
 
 /** A message sent with Ctrl+Enter: drawn as the delivery mark's arrow, the word in its hint. */
 const STEERED_WORD = "sent now";
@@ -209,10 +211,40 @@ export interface TranscriptSteps {
 
 const NONE: ReadonlySet<number> = new Set();
 
-/** A tool group's own steps, and the ask on each; kept by identity while unchanged. */
-interface GroupSteps {
-	own: RunStep[];
-	asks: (AskRecord | undefined)[];
+function liveTurn(
+	items: readonly TranscriptItem[],
+	f: LiveFold,
+	end: number,
+): TurnFold {
+	const first = items[f.start];
+	return {
+		key: `fold-${first?.key ?? "start"}`,
+		at: f.at,
+		hidden: f.hidden,
+		seconds: null,
+		start: f.start,
+		end,
+	};
+}
+
+/** A segment's view of the run's steps. */
+function rowSteps(
+	steps: TranscriptSteps | undefined,
+	group: GroupSteps | undefined,
+	has: (set: ReadonlySet<number> | undefined) => ReadonlySet<number>,
+	lit: number | null,
+): RowSteps {
+	return {
+		hasSteps: !!steps,
+		group,
+		open: has(steps?.open),
+		flagged: has(steps?.flagged),
+		highlight: lit !== null && group?.own.some((s) => s.n === lit) ? lit : null,
+		onToggle: steps?.onToggle,
+		onSeeFlag: steps?.onSeeFlag,
+		fileOf: steps?.fileOf,
+		onOpenFile: steps?.onOpenFile,
+	};
 }
 
 function sameList<T>(a: readonly T[], b: readonly T[]): boolean {
@@ -247,6 +279,55 @@ function useGroupSteps(
 	}, [items, all, allAsks]);
 }
 
+/** A segment with its items and steps, each kept by identity while unchanged (#874). */
+interface SegmentRow extends WorkSegment {
+	items: TranscriptItem[];
+	group?: GroupSteps;
+}
+
+function useSegments(
+	items: TranscriptItem[],
+	groups: ReadonlyMap<string, GroupSteps>,
+	asks: readonly AskRecord[] | undefined,
+): SegmentRow[] {
+	const cache = useRef(new Map<string, SegmentRow>());
+	return useMemo(() => {
+		const silent = (it: TranscriptItem) => {
+			if (it.kind !== "ask") return false;
+			const ask = asks?.find((a) => a.askId === it.askId);
+			return !ask || ask.step !== undefined;
+		};
+		const next = new Map<string, SegmentRow>();
+		for (const seg of workSegments(items, silent)) {
+			const mine = seg.members
+				.map((i) => items[i] as TranscriptItem)
+				.filter((it) => it.kind !== "ask");
+			const parts = mine.flatMap((it) => groups.get(it.key) ?? []);
+			const group = parts.length
+				? {
+						own: parts.flatMap((g) => g.own),
+						asks: parts.flatMap((g) => g.asks),
+					}
+				: undefined;
+			const prev = cache.current.get(seg.key);
+			const kept =
+				prev?.group && group
+					? sameList(prev.group.own, group.own) &&
+						sameList(prev.group.asks, group.asks)
+						? prev.group
+						: group
+					: group;
+			next.set(seg.key, {
+				...seg,
+				items: prev && sameList(prev.items, mine) ? prev.items : mine,
+				group: kept,
+			});
+		}
+		cache.current = next;
+		return Array.from(next.values());
+	}, [items, groups, asks]);
+}
+
 /**
  * A run's transcript (#811): the brief and your messages on the right,
  * the agent's prose, each tool call a numbered step, and how the run ended.
@@ -264,6 +345,7 @@ export const Transcript = memo(function Transcript({
 	lead,
 	loginHint,
 	runId,
+	foldsOf = runId,
 	foldTurns,
 	chat = false,
 	onOpenSubagent,
@@ -305,6 +387,8 @@ export const Transcript = memo(function Transcript({
 	lead?: ReactNode;
 	/** The run a waiting ask's inline card answers (#1020). */
 	runId?: string;
+	/** Whose folds these are while the app is open: the run's own, unless a sub-agent's pane names its own. */
+	foldsOf?: string;
 	/** Each finished turn's work folds behind `Worked for …`; the answer stays out (#1020). */
 	foldTurns?: { live: boolean };
 	/** A thread that owes an answer: its first message is a message, never a brief (#1020). */
@@ -330,7 +414,10 @@ export const Transcript = memo(function Transcript({
 		};
 	}, []);
 	const groups = useGroupSteps(items, steps);
+	const segments = useSegments(items, groups, steps?.asks);
 	const live = foldTurns?.live;
+	const windowed = !!window;
+	const answersKeys = !!window && !window.beside;
 	// The saved view level, or Full while Expand all holds for this thread (#1101 cat 12).
 	const view = useTranscriptView();
 	const [expandAll, setExpandAll] = useState(false);
@@ -341,13 +428,13 @@ export const Transcript = memo(function Transcript({
 			setExpandAll(false);
 			nextTranscriptView();
 		},
-		!!window,
+		answersKeys,
 	);
 	// Alt+V has no control on screen (Settings › Appearance holds it), so a notice says where it went.
 	const { toast } = useToast();
 	useEffect(
 		() =>
-			window
+			answersKeys
 				? onTranscriptViewSwitch((v) =>
 						toast({
 							title: `${transcriptViewLabel(v)} view`,
@@ -356,33 +443,136 @@ export const Transcript = memo(function Transcript({
 						}),
 					)
 				: undefined,
-		[toast, window],
+		[toast, answersKeys],
 	);
-	useAppCommand("expandAll", () => setExpandAll((e) => !e), !!window);
+	useAppCommand("expandAll", () => setExpandAll((e) => !e), answersKeys);
 	const level = expandAll ? "full" : view;
-	const fold = useFoldState(level);
-	const turns = useMemo(
-		() => (live === undefined ? [] : turnFolds(items, live, level === "focus")),
-		[items, live, level],
-	);
+	const fold = useFoldState(level, foldsOf);
+	const { turnStarts, turnKey, openedStep } = useMemo(() => {
+		const turnStarts = items.flatMap((it, i) =>
+			it.kind === "operator" && it.state !== "queued" ? [i] : [],
+		);
+		const from = turnStarts.at(-1) ?? -1;
+		return {
+			turnStarts,
+			turnKey: items[from]?.key,
+			openedStep: segments.some(
+				(seg) =>
+					(seg.members[0] as number) > from &&
+					(fold.isOpen(`group:${seg.key}`, false) ||
+						seg.group?.own.some((s) => steps?.open.has(s.n))),
+			),
+		};
+	}, [items, segments, steps?.open, fold]);
+	// A run that starts again before anything new is said leaves its last turn as it ended.
+	const bodyCount = items.filter((it) => it.kind !== "thinking").length;
+	const over = useRef<{ turn?: string; count: number } | null>(null);
+	if (live === false) over.current = { turn: turnKey, count: bodyCount };
+	const working =
+		!!live &&
+		!(over.current?.turn === turnKey && over.current?.count === bodyCount);
+	// While the reader is away from the tail or has a step open, a turn's rows stay as they
+	// were, also past its end: finished work must not close over what they read.
+	const [away, setAway] = useState(false);
+	const held = useRef(new Map<string, string | null>());
+	const { turns, early } = useMemo(() => {
+		const early = new Set<TurnFold>();
+		if (live === undefined) return { turns: [] as TurnFold[], early };
+		const byKey = new Map(
+			turnFolds(items, working, level === "focus", !windowed).map((t) => [
+				t.key,
+				t,
+			]),
+		);
+		turnStarts.forEach((start, n) => {
+			const key = (items[start] as TranscriptItem).key;
+			const last = n === turnStarts.length - 1;
+			const holds = held.current.has(key) && (away || (last && openedStep));
+			if (!holds && !(last && working)) {
+				held.current.delete(key);
+				return;
+			}
+			const end = turnStarts[n + 1] ?? items.length;
+			const f = liveFold(
+				items,
+				holds ? held.current.get(key) : undefined,
+				start,
+				end,
+			);
+			if (!holds) held.current.set(key, f?.until ?? null);
+			byKey.delete(`fold-${key}`);
+			if (!f) return;
+			const t = liveTurn(items, f, end);
+			early.add(t);
+			byKey.set(t.key, t);
+		});
+		return { turns: Array.from(byKey.values()), early };
+	}, [items, live, working, level, away, windowed, openedStep, turnStarts]);
 	const ends = useMemo(
-		() => turnEnds(items, groups, live ?? false),
-		[items, groups, live],
+		() => turnEnds(items, groups, working),
+		[items, groups, working],
 	);
-	const { turnAt, turnHidden, turnShut } = useMemo(() => {
+	const { segAt, inSegment, liveKey } = useMemo(() => {
+		const segAt = new Map<number, SegmentRow>();
+		const inSegment = new Set<number>();
+		for (const seg of segments) {
+			segAt.set(seg.members[0] as number, seg);
+			for (const i of seg.members) inSegment.add(i);
+		}
+		const working = segments.findLast((seg) =>
+			seg.items.some(
+				(it) =>
+					it.kind === "thinking" ||
+					(it.kind === "tools" && it.running > 0 && !it.unfinished),
+			),
+		);
+		return { segAt, inSegment, liveKey: working?.key };
+	}, [segments]);
+	// Sub-agents still at work since your last message: what an idle run waits for.
+	const waitsOn = useMemo(() => {
+		const from = items.findLastIndex((it) => it.kind === "operator");
+		return items.filter(
+			(it, i) =>
+				i > from && it.kind === "subagent" && it.agent.state === "running",
+		).length;
+	}, [items]);
+	const fullFor = useRef(window?.fullFor);
+	fullFor.current = window?.fullFor;
+	const fullOf = useCallback(
+		(item: TranscriptItem) => fullFor.current?.(item) ?? null,
+		[],
+	);
+	const { turnAt, turnHidden, turnShut, turnShown } = useMemo(() => {
 		const turnAt = new Map<number, TurnFold>();
 		const turnHidden = new Set<number>();
 		const turnShut = new Set<number>();
+		const turnShown = new Set<number>();
 		for (const t of turns) {
 			turnAt.set(t.at, t);
 			if (!fold.isOpen(t.key)) {
 				for (const i of t.hidden) turnHidden.add(i);
 				turnShut.add(t.start);
-			}
+			} else for (const i of t.hidden) turnShown.add(i);
 		}
-		return { turnAt, turnHidden, turnShut };
+		return { turnAt, turnHidden, turnShut, turnShown };
 	}, [turns, fold]);
-	const runs = useMemo(() => runFolds(items), [items]);
+	// A turn's own fold already holds its rows; a long run folds only where none does.
+	const runs = useMemo(() => {
+		const covered = new Set(turns.flatMap((t) => t.hidden));
+		// A turn whose rows are held in view is not folded a second way.
+		const loose = turnStarts.flatMap((start, n) =>
+			held.current.has((items[start] as TranscriptItem).key)
+				? [[start, turnStarts[n + 1] ?? items.length] as const]
+				: [],
+		);
+		return runFolds(items).filter(
+			(r) =>
+				!r.hidden.some(
+					(i) =>
+						covered.has(i) || loose.some(([from, to]) => i > from && i < to),
+				),
+		);
+	}, [items, turns, turnStarts]);
 	const runOpen = (r: RunFold) => fold.isOpen(r.key) || fold.isOpen(r.endKey);
 	const { runAt, runHidden } = useMemo(() => {
 		const runAt = new Map<number, RunFold>();
@@ -410,15 +600,44 @@ export const Transcript = memo(function Transcript({
 			return next;
 		});
 	};
-	// A turn the server sent folded opens once its steps load: one click, not two.
-	const [loadedTurn, setLoadedTurn] = useState<string | null>(null);
+	// An open turn whose steps the page left out reads them: on a click, and again when the
+	// reader comes back to a turn they had open.
+	const [turnLoad, setTurnLoad] = useState<
+		ReadonlyMap<string, "loading" | "error">
+	>(new Map());
+	const turnAsked = useRef(new Set<string>());
+	const onUnfold = useRef(window?.onUnfold);
+	onUnfold.current = window?.onUnfold;
+	const leftOut = window?.folded;
 	useEffect(() => {
-		if (!loadedTurn) return;
-		const t = turns.find((t) => itemEventKey(t.key.slice(5)) === loadedTurn);
-		if (!t) return;
-		fold.open([t.key]);
-		setLoadedTurn(null);
-	}, [loadedTurn, turns, fold]);
+		if (!leftOut?.size) return;
+		for (const it of items) {
+			const turnKey = itemEventKey(it.key);
+			const key = `fold-${it.key}`;
+			if (!turnKey || !leftOut.has(turnKey) || !fold.isOpen(key, false))
+				continue;
+			if (turnAsked.current.has(key)) continue;
+			turnAsked.current.add(key);
+			const say = (state?: "loading" | "error") =>
+				setTurnLoad((m) => {
+					const next = new Map(m);
+					if (state) next.set(key, state);
+					else next.delete(key);
+					return next;
+				});
+			say("loading");
+			void onUnfold
+				.current?.(turnKey)
+				.then(
+					() => say(),
+					() => {
+						fold.set(key, false);
+						say("error");
+					},
+				)
+				.finally(() => turnAsked.current.delete(key));
+		}
+	}, [items, leftOut, fold]);
 	// Folds opened all the way past their scroll area, until closed again.
 	const [areaOff, setAreaOff] = useState<ReadonlySet<string>>(new Set());
 	// Each finished turn's end, by fold and by index, so its row carries the turn's summary.
@@ -438,7 +657,8 @@ export const Transcript = memo(function Transcript({
 	const jumpNonce = window?.target?.nonce;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new nonce repeats the jump.
 	useEffect(() => {
-		if (!jumpKey) return;
+		// Arriving at news only scrolls there: nobody asked for what a fold holds.
+		if (!jumpKey || window?.target?.quiet) return;
 		let at = -1;
 		items.forEach((item, i) => {
 			const k = itemEventKey(item.key);
@@ -450,6 +670,28 @@ export const Transcript = memo(function Transcript({
 		];
 		if (path.length) fold.open(path);
 	}, [jumpKey, jumpNonce]);
+	// A row left inside a fold that has closed since (its turn ended) opens the way to it again.
+	const left = window?.left;
+	const leftOpened = useRef(false);
+	useEffect(() => {
+		if (!left || leftOpened.current) return;
+		const seg = segments.find((s) => s.key === left.row);
+		const at = seg?.members[0] ?? items.findIndex((it) => it.key === left.row);
+		if (at < 0) return;
+		leftOpened.current = true;
+		const path = [...turns, ...runs]
+			.filter((f) => f.hidden.includes(at))
+			.map((f) => f.key);
+		if (path.length) fold.open(path);
+	}, [left, items, segments, turns, runs, fold]);
+	const onFollow = window?.onFollow;
+	const win = window && {
+		...window,
+		onFollow: (on: boolean) => {
+			setAway(!on);
+			onFollow?.(on);
+		},
+	};
 	// A message still streaming is not resolved: its text keeps changing.
 	const liveProse = live
 		? items.findLast((i) => i.kind === "prose")?.key
@@ -509,7 +751,8 @@ export const Transcript = memo(function Transcript({
 				node: <TimeBreak label={pause} at={stamp ?? ""} />,
 			});
 		if (noted.has(i)) return;
-		const group = groups.get(item.key);
+		const seg = segAt.get(i);
+		const group = seg?.group;
 		const has = (set: ReadonlySet<number> | undefined) =>
 			set && group?.own.some((s) => set.has(s.n)) ? set : NONE;
 		const lit = steps?.highlight ?? null;
@@ -520,14 +763,14 @@ export const Transcript = memo(function Transcript({
 			!!turn && !!window?.folded.has(itemEventKey(turn.key.slice(5)) ?? "");
 		if (turn && !remoteTurn)
 			push(i, {
-				key: `${item.key}:turn`,
+				work: true,
+				key: `${turn.key}:turn`,
 				at,
 				node: (
 					<TurnToggle
 						fold={turn}
-						summary={endOf.get(turn.key)?.full}
-						runId={runId}
-						seq={endOf.get(turn.key)?.seq}
+						early={early.has(turn)}
+						{...foldCounts(turn.hidden, items, groups)}
 						open={fold.isOpen(turn.key)}
 						onToggle={toggleFold}
 					/>
@@ -536,11 +779,13 @@ export const Transcript = memo(function Transcript({
 		const run = runAt.get(i);
 		if (run && !turnHidden.has(i))
 			push(i, {
+				work: true,
 				key: `${item.key}:run`,
 				at,
 				node: (
 					<RunToggle
 						fold={run}
+						did={foldCounts(run.hidden, items, groups).did}
 						open={runOpen(run)}
 						onToggle={() => {
 							const open = !runOpen(run);
@@ -552,7 +797,52 @@ export const Transcript = memo(function Transcript({
 				),
 			});
 		const shown = !turnHidden.has(i) && !runHidden.has(i);
-		if (shown)
+		if (shown && seg)
+			push(i, {
+				work: true,
+				key: seg.key,
+				at,
+				node: (
+					<WorkRow
+						foldKey={seg.key}
+						items={seg.items}
+						{...rowSteps(steps, group, has, lit)}
+						cwd={cwd}
+						agent={agent}
+						live={live !== false && seg.key === liveKey}
+						waitsOn={seg.key === liveKey ? waitsOn : 0}
+						fullOf={fullOf}
+						tight={rows.at(-1)?.work}
+					/>
+				),
+			});
+		else if (shown && item.kind === "subagent") {
+			// Helpers started together read as one list, one line each.
+			if (items[i - 1]?.kind === "subagent" && !turnHidden.has(i - 1)) return;
+			const list: TranscriptItem[] = [];
+			for (let j = i; items[j]?.kind === "subagent"; j++)
+				list.push(items[j] as TranscriptItem);
+			push(i, {
+				work: true,
+				key: item.key,
+				at,
+				node: (
+					<li className={cn(rows.at(-1)?.work && TIGHT)}>
+						<ul className="m-0 flex list-none flex-col p-0">
+							{list.map((it) =>
+								it.kind === "subagent" ? (
+									<SubagentNode
+										key={it.key}
+										agent={it.agent}
+										onOpen={onOpenSubagent}
+									/>
+								) : null,
+							)}
+						</ul>
+					</li>
+				),
+			});
+		} else if (shown && !inSegment.has(i))
 			push(i, {
 				key: item.key,
 				at,
@@ -567,24 +857,12 @@ export const Transcript = memo(function Transcript({
 						chat={chat}
 						loginHint={loginHint}
 						endStatus={i === lastEnd ? status : undefined}
-						hasSteps={!!steps}
-						group={group}
-						open={has(steps?.open)}
-						flagged={has(steps?.flagged)}
-						highlight={
-							lit !== null && group?.own.some((s) => s.n === lit) ? lit : null
-						}
 						ask={
 							item.kind === "ask"
 								? steps?.asks?.find((a) => a.askId === item.askId)
 								: undefined
 						}
-						onToggle={steps?.onToggle}
-						onSeeFlag={steps?.onSeeFlag}
-						fileOf={steps?.fileOf}
-						onOpenFile={steps?.onOpenFile}
 						runId={runId}
-						onOpenSubagent={onOpenSubagent}
 						onFork={responseEnds.has(item.key) ? onFork : undefined}
 						note={notes.get(i)}
 						hoverActions={
@@ -617,20 +895,19 @@ export const Transcript = memo(function Transcript({
 		const remote = window && at ? window.folded.get(at) : undefined;
 		if (remote)
 			push(i, {
-				key: `${item.key}:remote-fold`,
+				work: true,
+				// The same row as the turn's own, so its line stays put when the steps arrive.
+				key: `fold-${item.key}:turn`,
 				at,
 				node: (
 					<RemoteFoldToggle
 						fold={remote}
-						onOpen={
-							window
-								? (k) => window.onUnfold(k).then(() => setLoadedTurn(k))
-								: undefined
-						}
+						state={turnLoad.get(`fold-${item.key}`) ?? "idle"}
+						onOpen={() => fold.open([`fold-${item.key}`])}
 					/>
 				),
 			});
-		const full = shown ? window?.fullFor?.(item) : null;
+		const full = shown && !inSegment.has(i) ? window?.fullFor?.(item) : null;
 		if (full)
 			push(i, {
 				key: `${item.key}:full`,
@@ -640,8 +917,8 @@ export const Transcript = memo(function Transcript({
 		const turnEnd = ends.get(i);
 		const endTurn = turnEnd ? turnOfEnd.get(i) : undefined;
 		const shut = !!endTurn && turnShut.has(endTurn.start);
-		// Focus keeps a folded turn to its summary row and its answer (#1101 cat 12).
-		if (turnEnd && !(shut && level === "focus"))
+		// A closed turn is its row and its answer, the same before and after its steps load.
+		if (turnEnd && !shut)
 			push(i, {
 				key: `${item.key}:turn-end`,
 				at,
@@ -652,7 +929,8 @@ export const Transcript = memo(function Transcript({
 						runId={runId}
 						turnSeq={turnEnd.seq}
 						cwd={cwd}
-						quiet={shut}
+						// The turn's own row above already counts its work, open or shut.
+						quiet={!!endTurn}
 						onOpenDiff={
 							links ? () => links.open({ type: "diff", path: "" }) : undefined
 						}
@@ -660,11 +938,22 @@ export const Transcript = memo(function Transcript({
 				),
 			});
 	});
-	// An opened turn or long run keeps your place: its rows scroll in one area (#1101 cat 12 item 6).
+	// An opened turn's rows sit one step in from its line, so its end shows without a box.
+	rows.forEach((r, n) => {
+		if (!turnShown.has(rowItem[n] ?? -1) || r.key.endsWith(":turn")) return;
+		rows[n] = {
+			...r,
+			node: (
+				<li>
+					<ul className={OPENED_TURN}>{r.node}</ul>
+				</li>
+			),
+		};
+	});
+	// An opened long run keeps your place: its rows scroll in one area (#1101 cat 12 item 6).
 	if (level !== "full")
-		for (const f of [...turns, ...runs]) {
-			const open = "endKey" in f ? runOpen(f) : fold.isOpen(f.key);
-			if (!open || areaOff.has(f.key)) continue;
+		for (const f of runs) {
+			if (!runOpen(f) || areaOff.has(f.key)) continue;
 			const hidden = new Set(f.hidden);
 			const first = rowItem.findIndex(
 				(x, r) => hidden.has(x) && !rows[r]?.key.endsWith(":turn"),
@@ -684,7 +973,6 @@ export const Transcript = memo(function Transcript({
 					<li>
 						<FoldArea
 							label="Opened steps"
-							count={`${f.hidden.length} rows`}
 							onOpenAll={() => setAreaOff((s) => new Set(s).add(f.key))}
 							jump={
 								target && index >= 0 ? { index, nonce: target.nonce } : null
@@ -702,14 +990,14 @@ export const Transcript = memo(function Transcript({
 			rows.splice(first, inner.length, area);
 			rowItem.splice(first, inner.length, -1);
 		}
-	if (window)
+	if (win)
 		return (
 			<FoldProvider value={fold}>
 				<TranscriptLinksContext.Provider value={linkValue}>
 					<EditProvider edit={edit}>
 						<WindowedTranscript
 							rows={rows}
-							win={window}
+							win={win}
 							live={!!live}
 							level={level}
 						/>
@@ -745,6 +1033,10 @@ export const Transcript = memo(function Transcript({
 		</FoldProvider>
 	);
 });
+
+/** Its lines always show they open: a phone has no pointer to find that out with. */
+const OPENED_TURN =
+	"m-0 flex min-w-0 list-none flex-col p-0 pl-[22px] max-md:pl-3 [&_svg.lucide-chevron-right]:opacity-60";
 
 /**
  * Where each finished turn ends and what it did (#1101 cat 9): a turn runs from one of
@@ -863,8 +1155,13 @@ function LinkedProse({
 	);
 	const shown = useMemo(() => linkify(text, targets), [text, targets]);
 	const value = useMemo(
-		() => ({ targets, href: links.href, open: links.open }),
-		[links.href, links.open, targets],
+		() => ({
+			targets,
+			href: links.href,
+			open: links.open,
+			threadId: links.threadId,
+		}),
+		[links.href, links.open, links.threadId, targets],
 	);
 	return <MessageResponse links={value}>{shown}</MessageResponse>;
 }
@@ -878,43 +1175,70 @@ function ReleaseOnUnfold({ open }: { open: boolean }) {
 	return null;
 }
 
-/**
- * A finished turn's steps as one line (#1101 cat 12 item 6): how long, what it ran and
- * what it edited, then PrismaLens's actions apart (#1101 cat 9.1).
- */
-export function turnFoldParts(
-	seconds: number | null,
-	summary?: TurnSummary,
-	changed: ChangedFile[] = summary?.files ?? [],
-): { work: string; pl: string } {
-	const parts = [workedLabel(seconds) ?? "Worked"];
-	if (summary?.work) parts.push(summary.work);
-	const { files, add, del } = reviewTurn(changed).reviewed;
-	if (files.length) {
-		const totals = files.some((f) => f.unknownLines) ? "" : ` +${add} −${del}`;
-		parts.push(
-			`Edited ${files.length} ${files.length === 1 ? "file" : "files"}${totals}`,
-		);
+interface FoldCounts {
+	did: TurnDid | null;
+	/** The PrismaLens tools called, by name. */
+	pl: string[];
+	failed: number;
+	/** The last failure's reason. */
+	why: string | null;
+}
+
+/** What a fold's rows did, PrismaLens's own calls apart, and how many failed. */
+function foldCounts(
+	hidden: readonly number[],
+	items: readonly TranscriptItem[],
+	groups: ReadonlyMap<string, GroupSteps>,
+): FoldCounts {
+	const own: RunStep[] = [];
+	const pl: string[] = [];
+	const agents: string[] = [];
+	let failed = 0;
+	let why: string | null = null;
+	for (const i of hidden) {
+		const it = items[i];
+		if (it?.kind === "subagent")
+			agents.push(it.agent.title === "Sub-agent" ? "" : it.agent.title);
+		if (it?.kind === "gateway") pl.push(it.name);
+		if (it?.kind !== "tools") continue;
+		const g = groups.get(it.key);
+		if (!g) failed += it.failed;
+		g?.own.forEach((s, j) => {
+			const ask = g.asks[j];
+			// A refused call never ran: the work it was part of doesn't claim it.
+			const refused = !!ask && refusedVerb(ask.state) !== null;
+			if (s.pl) pl.push(s.pl.name);
+			else if (!refused) own.push(s);
+			if (s.ok !== false || refused) return;
+			failed++;
+			why = s.output ? failLine(s.output) : why;
+		});
 	}
-	return { work: parts.join(" · "), pl: summary?.pl ?? "" };
+	return { did: didOf(own, agents), pl, failed, why };
 }
 
 function TurnToggle({
-	runId,
-	seq,
 	fold,
-	summary,
+	early,
+	did,
+	pl: names,
+	failed,
+	why,
 	open,
 	onToggle,
-}: {
-	runId?: string;
-	seq?: TurnSeq;
+}: FoldCounts & {
 	fold: TurnFold;
-	summary?: TurnSummary;
+	/** The turn's later part is still in view: this row holds what came before it. */
+	early?: boolean;
 	open: boolean;
 	onToggle: (key: string) => void;
 }) {
-	const { files } = useTurnFiles(runId, seq, summary?.files ?? []);
+	const { work, pl } = turnWords({
+		seconds: fold.seconds,
+		did,
+		pl: names,
+		earlier: early,
+	});
 	return (
 		<li>
 			<button
@@ -924,7 +1248,8 @@ function TurnToggle({
 				className={TOOL_LINE}
 				data-testid="turn-fold"
 			>
-				<FoldLine {...turnFoldParts(fold.seconds, summary, files)} />
+				<FoldLine work={work} pl={pl} />
+				{failed > 0 && <FailMark n={failed} fixed={did?.fixed} why={why} />}
 				<ToolLineChevron open={open} />
 			</button>
 		</li>
@@ -949,6 +1274,7 @@ const RESUME_WORDS: Readonly<Record<ResumeCause, string>> = {
 function RestartNote({
 	itemKey,
 	restart,
+	stopSaid,
 	text,
 	session,
 	inputs,
@@ -957,6 +1283,7 @@ function RestartNote({
 }: {
 	itemKey: string;
 	restart?: RestartVia;
+	stopSaid?: boolean;
 	text: string;
 	session?: string;
 	inputs?: TurnInputRef[];
@@ -981,7 +1308,7 @@ function RestartNote({
 			>
 				<span className="truncate">
 					{restart
-						? restartDivider(restart, Date.now(), session)
+						? restartDivider(restart, Date.now(), session, stopSaid)
 						: RESUME_WORDS[cause ?? "wake"]}
 				</span>
 				<ToolLineChevron open={open} />
@@ -1093,17 +1420,15 @@ function TimeBreak({ label, at }: { label: string; at: string }) {
 /** A long run's folded middle: how many rows and steps, its ends left in view (#1101 agent.runaway). */
 function RunToggle({
 	fold,
+	did,
 	open,
 	onToggle,
 }: {
 	fold: RunFold;
+	did: TurnDid | null;
 	open: boolean;
 	onToggle: (key: string) => void;
 }) {
-	const rows = fold.hidden.length;
-	const steps = fold.steps
-		? `, ${fold.steps} ${fold.steps === 1 ? "step" : "steps"}`
-		: "";
 	return (
 		<li>
 			<button
@@ -1118,25 +1443,12 @@ function RunToggle({
 					className="size-3.5 shrink-0 stroke-[1.75] text-text-3"
 				/>
 				<span className="truncate">
-					{open ? "Fold" : "Folded"} {rows} rows{steps}
+					{capital(sayDid(did)) || `${fold.hidden.length} rows`}
 				</span>
 				<ToolLineChevron open={open} />
 			</button>
 		</li>
 	);
-}
-
-/** What a tool group's row knows of the run's steps; every field is stable while its own steps are. */
-interface RowSteps {
-	hasSteps: boolean;
-	group?: GroupSteps;
-	open: ReadonlySet<number>;
-	flagged: ReadonlySet<number>;
-	highlight: number | null;
-	onToggle?: (n: number) => void;
-	onSeeFlag?: () => void;
-	fileOf?: (s: RunStep) => { sha: string } | null;
-	onOpenFile?: (s: RunStep) => void;
 }
 
 const TranscriptRow = memo(function TranscriptRow({
@@ -1150,13 +1462,11 @@ const TranscriptRow = memo(function TranscriptRow({
 	ask,
 	runId,
 	chat,
-	onOpenSubagent,
 	onFork,
 	endStatus,
 	note,
 	hoverActions,
-	...steps
-}: RowSteps & {
+}: {
 	/** A status row folded into this message's hover (`META_ROW`). */
 	note?: string;
 	/** An earlier response's Copy and Fork, shown on hover or focus (`META_ROW.responseActions`). */
@@ -1174,11 +1484,10 @@ const TranscriptRow = memo(function TranscriptRow({
 	ask?: AskRecord;
 	runId?: string;
 	chat?: boolean;
-	onOpenSubagent?: (sessionId: string) => void;
 	/** Set on a response's last row, where the response row offers Fork too. */
 	onFork?: (itemKey: string) => void;
 }) {
-	useRenderProbe("TranscriptRow", { item, ask, ...steps });
+	useRenderProbe("TranscriptRow", { item, ask });
 	const withMenu = (text: string, row: ReactElement) => (
 		<Surface
 			id="message"
@@ -1239,7 +1548,6 @@ const TranscriptRow = memo(function TranscriptRow({
 					<CircleCheck aria-hidden className="mt-0.5 size-3.5 shrink-0" />
 					<span className="[overflow-wrap:anywhere]">
 						You chose <span className="text-text-1">{item.choice}</span>
-						{` · ${item.next}`}
 					</span>
 				</li>
 			);
@@ -1275,39 +1583,24 @@ const TranscriptRow = memo(function TranscriptRow({
 			return (
 				<li
 					className={cn("text-meta text-text-3", ENTER)}
-					data-testid={LEVEL_TEST_ID[item.outcome]}
+					data-testid={
+						item.outcome === "mode_kept"
+							? "transcript-mode-kept"
+							: "transcript-unattended"
+					}
 				>
 					{item.text}
 				</li>
 			);
+		// Work is drawn by its segment's row (`WorkRow`).
 		case "tools":
-			return <StepGroup item={item} steps={steps} cwd={cwd} />;
+		case "gateway":
+		case "thought":
+		case "thinking":
+			return null;
 		case "ask": {
 			// The dock is the one place to answer; where it was asked, a line points there (#1101 cat 8).
-			if (ask?.state === "waiting" && runId)
-				return (
-					<li
-						className={cn(
-							"flex min-w-0 items-center gap-2 text-meta text-warn",
-							ENTER,
-						)}
-						data-testid="transcript-ask-ref"
-					>
-						<ShieldAlert aria-hidden className="size-3.5 shrink-0" />
-						<span className="min-w-0 truncate">
-							{askWho(ask, agent)} asks to run {shortPath(askTitle(ask), cwd)}
-						</span>
-						<button
-							type="button"
-							onClick={() => goToAsk(ask.askId)}
-							className="inline-flex shrink-0 items-center gap-1 rounded-control px-1 text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11"
-							data-testid="transcript-ask-go"
-						>
-							Answer
-							<ArrowDown aria-hidden className="size-3.5" />
-						</button>
-					</li>
-				);
+			if (ask?.state === "waiting" && runId) return <AskLine ask={ask} />;
 			// An ask no step carries keeps its own line where it was (#820).
 			if (!ask || ask.step !== undefined) return null;
 			const end = askEnd(ask);
@@ -1328,60 +1621,15 @@ const TranscriptRow = memo(function TranscriptRow({
 		}
 		case "artifact":
 			return <ArtifactCard artifact={item.artifact} />;
-		case "gateway":
-			return (
-				<li
-					className={cn(TOOL_LINE, "hover:text-text-2", ENTER)}
-					data-testid="transcript-gateway"
-					data-node={item.node}
-				>
-					<span
-						className={cn(
-							"flex size-3.5 shrink-0 items-center justify-center",
-							item.failed ? "text-danger" : "text-text-3",
-						)}
-					>
-						{item.failed ? (
-							<X aria-label="Failed" className="size-3.5 stroke-[2]" />
-						) : (
-							<PlMark />
-						)}
-					</span>
-					<span className="min-w-0 shrink-0 truncate">
-						{plLabel(item.name, item.input, item.failed ? "failed" : "done")}
-					</span>
-					{item.outcome && (
-						<span
-							className={cn(
-								"min-w-0 flex-1 truncate",
-								item.failed ? "text-danger" : "text-text-3",
-							)}
-						>
-							{item.outcome}
-						</span>
-					)}
-				</li>
-			);
-		case "thought":
-			return (
-				<li
-					className="flex h-7 min-w-0 items-center gap-2 text-meta text-text-3"
-					data-testid="transcript-thought"
-				>
-					<Brain aria-hidden className="size-3.5 shrink-0 stroke-[1.75]" />
-					Thought for {formatElapsed(item.seconds)}
-				</li>
-			);
-		case "thinking":
-			return <ThinkingLine since={item.since} quiet={item.quiet} />;
 		case "subagent":
-			return <SubagentNode agent={item.agent} onOpen={onOpenSubagent} />;
+			return null;
 		case "operator": {
 			if (item.restart)
 				return (
 					<RestartNote
 						itemKey={item.key}
 						restart={item.restart}
+						stopSaid={item.stopSaid}
 						text={item.text}
 						session={item.session}
 						inputs={item.inputs}
@@ -1414,7 +1662,7 @@ const TranscriptRow = memo(function TranscriptRow({
 			// Only the user's own sent words can be edited (#1193): never a queued one, never a starter's brief.
 			const own =
 				!item.key.startsWith("queued-") &&
-				(item.state !== "started" || briefBy === "You");
+				(item.state !== "started" || !briefFrom);
 			return (
 				<EditableMessage
 					itemKey={item.key}
@@ -1479,6 +1727,12 @@ const TranscriptRow = memo(function TranscriptRow({
 							</span>
 						) : (
 							<span className="[overflow-wrap:anywhere]">
+								{item.error && (
+									<X
+										aria-label="Failed"
+										className="mr-2 inline size-3.5 align-[-2px] stroke-[2] text-danger"
+									/>
+								)}
 								{item.text}
 								{item.detail ? ` ${item.detail}` : ""}
 								{/[.!?]$/.test(item.detail ?? item.text) ? "" : "."}
@@ -1535,11 +1789,6 @@ const TranscriptRow = memo(function TranscriptRow({
 	}
 });
 
-/**
- * A run of tool calls, one card per step. Past {@link FOLD_OVER} the middle
- * folds behind one control; a step opened or highlighted there unfolds it.
- */
-/** A group's mark: the ring while one of its calls runs, the tool icon after. */
 /** PrismaLens telling the agent what you decided: a quiet marked line, never your message. */
 function OutcomeRow({
 	item,
@@ -1567,256 +1816,6 @@ function OutcomeRow({
 			<span className="ml-auto shrink-0 tabular-nums">
 				{formatClock(item.at)}
 			</span>
-		</li>
-	);
-}
-
-function GroupIcon({ live }: { live: boolean }) {
-	return (
-		<span className="flex size-3.5 shrink-0 items-center justify-center text-text-3">
-			{live ? (
-				<Ring className="size-3.5" />
-			) : (
-				<Wrench aria-hidden className="size-3.5 stroke-[1.75]" />
-			)}
-		</span>
-	);
-}
-
-/** A group's failures as a mark: a cross and a count, the words in the hint. */
-function FailMark({ n }: { n: number }) {
-	const label = `${n} failed`;
-	return (
-		<Hint label={label}>
-			<span
-				role="img"
-				aria-label={label}
-				className="flex shrink-0 items-center gap-0.5 text-meta text-danger tabular-nums"
-				data-testid="tools-failed"
-			>
-				<X aria-hidden className="size-3 stroke-[2]" />
-				{n}
-			</span>
-		</Hint>
-	);
-}
-
-function StepGroup({
-	item,
-	steps,
-	cwd,
-}: {
-	item: Extract<TranscriptItem, { kind: "tools" }>;
-	steps: RowSteps;
-	cwd?: string | null;
-}) {
-	useRenderProbe("StepGroup", { item, group: steps.group });
-	const [unfolded, setUnfolded] = useState(false);
-	// Full opens every group; a hand choice holds until you leave the thread (#1101 cat 12).
-	const [expanded, , setExpanded] = useFold(`group:${item.key}`);
-	const own = steps.group?.own ?? [];
-	const words = item.summary || `ran ${item.count} tools`;
-	const summary = words.charAt(0).toUpperCase() + words.slice(1);
-	// The agent's words lead; its steps fold to one line unless one needs you or was linked to.
-	const needs =
-		own.some((s) => steps.open.has(s.n) || steps.highlight === s.n) ||
-		(steps.group?.asks ?? []).some((a) => a?.state === "waiting");
-	// Once an ask or a link opened the group, it stays open: answering must not fold it away under the click.
-	const held = useRef(false);
-	if (needs) held.current = true;
-	const open = expanded || held.current;
-	if (!steps.hasSteps || own.length === 0)
-		return (
-			<li
-				className="flex min-h-7 items-center gap-2 text-body text-text-2"
-				data-testid="transcript-tools"
-			>
-				<Wrench
-					aria-hidden
-					className="size-3.5 shrink-0 stroke-[1.75] text-text-3"
-				/>
-				<span className="truncate">{summary}</span>
-			</li>
-		);
-	const live = own.findLast((s) => s.ok === null && !s.unfinished);
-	const denied = (steps.group?.asks ?? []).filter(
-		(a) => a?.state === "denied",
-	).length;
-	const failed = Math.max(0, item.failed - denied);
-	const card = (s: RunStep) => (
-		<StepCard
-			key={s.callId}
-			nested
-			step={{ ...s, command: shortPath(s.command, cwd) }}
-			open={steps.open.has(s.n)}
-			onToggle={() => steps.onToggle?.(s.n)}
-			highlight={steps.highlight === s.n}
-			flagged={steps.flagged.has(s.n)}
-			onSeeFlag={steps.onSeeFlag}
-			ask={steps.group?.asks[own.indexOf(s)]}
-			fileSha={steps.fileOf?.(s)?.sha}
-			onOpenFile={steps.onOpenFile ? () => steps.onOpenFile?.(s) : undefined}
-		/>
-	);
-	const groupCtx = (isOpen: boolean) => ({
-		commands: own.map((s) => shortPath(s.command, cwd)).join("\n"),
-		onToggle: () => {
-			held.current = false;
-			setExpanded(!isOpen);
-		},
-		facts: { is: { open: isOpen } },
-	});
-	if (!open && !needs) {
-		// A failure never hides in a fold: it keeps its own line under the header.
-		const broken = own.filter(
-			(s, i) => s.ok === false && !steps.group?.asks[i],
-		);
-		return (
-			<>
-				<Surface id="tool.group" ctx={groupCtx(false)}>
-					<li data-testid="transcript-tools" data-folded="">
-						<button
-							type="button"
-							onClick={() => setExpanded(true)}
-							className={cn(TOOL_LINE, "max-md:min-h-11")}
-							aria-expanded={false}
-							data-testid="tools-expand"
-						>
-							<GroupIcon live={!!live} />
-							<span className="truncate">{summary}</span>
-							{failed > 0 && <FailMark n={failed} />}
-							{denied > 0 && (
-								<span className="shrink-0 text-text-3">
-									{denied} denied by you
-								</span>
-							)}
-							<span className="flex-1" />
-							<ToolLineChevron open={false} />
-						</button>
-						{live && (
-							<p className="truncate pl-[22px] font-mono text-meta text-text-3">
-								{shortPath(live.command, cwd)}
-							</p>
-						)}
-					</li>
-				</Surface>
-				{broken.map(card)}
-			</>
-		);
-	}
-	// The middle folds, but a flagged or asked step stays in view (#1101 cat 9).
-	const middle = own.length > FOLD_OVER ? own.slice(FOLD_KEEP, -FOLD_KEEP) : [];
-	const pinned = (s: RunStep) =>
-		steps.flagged.has(s.n) || !!steps.group?.asks[own.indexOf(s)];
-	const hidden = new Set(middle.filter((s) => !pinned(s)));
-	// Opening or linking a folded step unfolds the whole group, as a jump always did.
-	const fold =
-		!unfolded &&
-		hidden.size > 0 &&
-		!middle.some((s) => steps.open.has(s.n) || steps.highlight === s.n);
-	const shown = fold ? own.filter((s) => !hidden.has(s)) : own;
-	/** The folded run just before a shown step, if any. */
-	const runBefore = (s: RunStep): RunStep[] => {
-		const run: RunStep[] = [];
-		for (
-			let i = own.indexOf(s) - 1;
-			i >= 0 && hidden.has(own[i] as RunStep);
-			i--
-		)
-			run.unshift(own[i] as RunStep);
-		return run;
-	};
-	return (
-		<>
-			{/* The header stays while steps show, so opening one never moves the page. */}
-			<Surface id="tool.group" ctx={groupCtx(true)}>
-				<li>
-					<button
-						type="button"
-						onClick={() => {
-							held.current = false;
-							setExpanded(false);
-						}}
-						className={TOOL_LINE}
-						aria-expanded
-						data-testid="tools-collapse"
-					>
-						<GroupIcon live={!!live} />
-						<span className="truncate">{summary}</span>
-						{failed > 0 && <FailMark n={failed} />}
-						<span className="flex-1" />
-						<ToolLineChevron open />
-					</button>
-				</li>
-			</Surface>
-			{shown.map((s) => {
-				const run = fold ? runBefore(s) : [];
-				return (
-					<Fragment key={s.callId}>
-						{run.length > 0 && (
-							<li>
-								<button
-									type="button"
-									onClick={() => setUnfolded(true)}
-									className={cn(TOOL_LINE, "pl-[22px] text-text-3")}
-									data-testid="steps-unfold"
-								>
-									{run.length} more
-								</button>
-							</li>
-						)}
-						{card(s)}
-					</Fragment>
-				);
-			})}
-		</>
-	);
-}
-
-/** The dock card answering this ask: into view, focus on its first button. */
-function goToAsk(askId: string) {
-	const card = document.querySelector<HTMLElement>(
-		`[data-ask-id="${CSS.escape(askId)}"]`,
-	);
-	card?.scrollIntoView({ block: "nearest" });
-	(
-		card?.querySelector<HTMLElement>(
-			"button[aria-keyshortcuts]:not(:disabled)",
-		) ?? card?.querySelector<HTMLElement>("button:not(:disabled)")
-	)?.focus();
-}
-
-/** The live `Thinking for Ns` line: the one part of the transcript that reads the clock (#874). */
-function ThinkingLine({
-	since,
-	quiet,
-}: {
-	since: string;
-	quiet?: string | null;
-}) {
-	useRenderProbe("ThinkingLine");
-	const now = useSecondClock();
-	// With the thread's status known, Quiet and its time are the header's; without it, the record's.
-	const s = now === null ? 0 : seconds(since, now);
-	const stale = quiet === undefined ? s > STALE_AFTER_S : quiet !== null;
-	return (
-		<li
-			className={cn(
-				"flex items-center gap-2 tabular-nums",
-				stale ? "text-warn" : "text-text-2",
-			)}
-			data-testid="transcript-thinking"
-		>
-			<span
-				aria-hidden
-				className={cn(
-					"size-[7px] rounded-full",
-					stale ? "bg-warn" : "breathe bg-live",
-				)}
-				data-testid="transcript-thinking-bar"
-			/>
-			{stale ? "Quiet" : "Thinking"}
-			<span className="text-meta text-text-3">for {formatElapsed(s)}</span>
 		</li>
 	);
 }
@@ -1991,7 +1990,6 @@ function OperatorMessage({
 	);
 }
 
-/** A sent message: each placed file inline where its chip sat (#1101), the rest below it. */
 /** Your message past about 6 lines shows them and Show more (`FOLD.operator`, #1101 cat 12). */
 function OwnClamp({
 	foldKey,
@@ -2016,6 +2014,7 @@ function OwnClamp({
 	);
 }
 
+/** A sent message: each file and reference where its chip sat (#1101), any other below. */
 function OperatorBody({
 	text,
 	files,
@@ -2034,17 +2033,34 @@ function OperatorBody({
 }) {
 	const page = useCitingThread();
 	const at = here ?? page ?? undefined;
-	const placed = files
-		.filter((f) => f.at !== undefined && f.at <= text.length)
-		.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+	const placed = files.filter((f) => f.at !== undefined && f.at <= text.length);
 	const rest = files.filter((f) => !placed.includes(f));
+	const named = placeReferences(text, references);
+	const unnamed = references.filter((r) => !named.some((n) => n.ref === r));
+	const sent = (r: ReferenceRef) => (
+		<SentChip
+			key={`${r.kind}:${r.id}`}
+			attrs={{ chip: "ref", ref: r }}
+			{...(r.kind === "message"
+				? { cited: parseMessageRefId(r.id) ?? undefined }
+				: {})}
+			turnFromRow
+		/>
+	);
+	const marks = [
+		...placed.map((f) => ({
+			at: f.at ?? 0,
+			end: f.at ?? 0,
+			node: <InlineFile key={f.id} file={f} base={base} />,
+		})),
+		...named.map((n) => ({ at: n.at, end: n.end, node: sent(n.ref) })),
+	].sort((a, b) => a.at - b.at);
 	const pieces: ReactNode[] = [];
 	let from = 0;
-	for (const f of placed) {
-		const at = f.at ?? 0;
-		if (at > from) pieces.push(text.slice(from, at));
-		pieces.push(<InlineFile key={f.id} file={f} base={base} />);
-		from = at;
+	for (const m of marks) {
+		if (m.at > from) pieces.push(text.slice(from, m.at));
+		pieces.push(m.node);
+		from = Math.max(from, m.end);
 	}
 	if (from < text.length) pieces.push(text.slice(from));
 	return (
@@ -2070,19 +2086,8 @@ function OperatorBody({
 					{pieces}
 				</p>
 			)}
-			{references.length > 0 && (
-				<span className="flex flex-wrap gap-1">
-					{references.map((r) => (
-						<SentChip
-							key={`${r.kind}:${r.id}`}
-							attrs={{ chip: "ref", ref: r }}
-							{...(r.kind === "message"
-								? { cited: parseMessageRefId(r.id) ?? undefined }
-								: {})}
-							turnFromRow
-						/>
-					))}
-				</span>
+			{unnamed.length > 0 && (
+				<span className="flex flex-wrap gap-1">{unnamed.map(sent)}</span>
 			)}
 			{rest.length > 0 && base && <Attachments base={base} files={rest} />}
 		</>
@@ -2118,7 +2123,7 @@ function SentChip({
 		</>
 	);
 	const look =
-		"inline-flex h-6 max-w-full min-w-0 items-center gap-1 self-start rounded-control bg-surface-4 px-1.5 text-meta text-text-2";
+		"mx-px inline-flex h-6 max-w-full min-w-0 items-center gap-1 self-start rounded-control bg-surface-4 px-1.5 align-middle text-meta text-text-2";
 	return (
 		<Hint label={cited ? `From another thread: ${label}` : label}>
 			{cited ? (
@@ -2128,12 +2133,17 @@ function SentChip({
 					{...(cited.key ? { hash: `item-${cited.key}` } : {})}
 					className={cn(look, "hover:text-text-1")}
 					data-testid={`transcript-sent-${attrs.chip}`}
+					{...chipData(attrs)}
 					data-cited
 				>
 					{body}
 				</Link>
 			) : (
-				<span className={look} data-testid={`transcript-sent-${attrs.chip}`}>
+				<span
+					className={look}
+					data-testid={`transcript-sent-${attrs.chip}`}
+					{...chipData(attrs)}
+				>
 					{body}
 				</span>
 			)}
@@ -2160,6 +2170,7 @@ function InlineFile({
 					: { download: f.name })}
 				className="mx-px inline-flex h-6 max-w-64 items-center gap-1 rounded-control bg-surface-4 px-1.5 align-middle text-meta text-text-1 hover:bg-surface-3"
 				data-testid="transcript-inline-file"
+				{...fileChipData(f)}
 			>
 				{image && href ? (
 					<img
@@ -2204,6 +2215,7 @@ function Attachments({
 						key={f.id}
 						href={href}
 						download={f.name}
+						{...fileChipData(f)}
 						className="inline-flex h-7 max-w-56 items-center gap-1.5 rounded-[var(--radius-control)] bg-surface-2 px-2 text-meta text-text-1 hover:bg-surface-4"
 					>
 						<FileText className="size-3.5 shrink-0 text-text-3" />

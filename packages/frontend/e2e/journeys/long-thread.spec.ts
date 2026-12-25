@@ -76,6 +76,13 @@ const rowsInDom = (page: Page) =>
  * as a chip when it mounts, the way a quote sent from another thread arrives (#1195).
  */
 async function holdKeylessQuote(page: Page, id: string, text: string) {
+	// The box takes a held quote as it opens: this page's must be open first, or it takes the reload's.
+	await expect(
+		page
+			.getByTestId("composer-input")
+			.or(page.getByTestId("composer-stand-in"))
+			.first(),
+	).toBeAttached({ timeout: 30_000 });
 	await page.evaluate(
 		([threadId, quoted]) => {
 			const chip = {
@@ -120,7 +127,7 @@ test("A 5,000-item thread over Slow 3G with one drop: windowed, paged, jumpable,
 	await expect(page.getByTestId("composer-input")).toBeAttached({
 		timeout: 30_000,
 	});
-	await page.getByTestId("nav-search").click();
+	await page.keyboard.press("Control+k");
 	await expect(page.getByTestId("thread-search-input")).toBeVisible();
 	await page.keyboard.press("Escape");
 	await expect(page.getByTestId("thread-search")).toBeHidden();
@@ -132,7 +139,7 @@ test("A 5,000-item thread over Slow 3G with one drop: windowed, paged, jumpable,
 	const network = await throttle(page);
 
 	// 12.1: one round trip at the tail; 12.2: the DOM stays bounded.
-	await page.getByTestId("nav-search").click();
+	await page.keyboard.press("Control+k");
 	await page.getByTestId("thread-search-input").fill("Long thread (5,000");
 	await page.getByTestId("thread-search-result").first().click();
 	await expect(turnRow(page, "Turn 242:").first()).toBeVisible({
@@ -277,7 +284,7 @@ test("A live thread's dropped stream shows a reconnect line, and new messages be
 		.evaluate((el) => el.scrollBy(0, -1500));
 	await expect(page.getByTestId("transcript-to-end")).toBeVisible();
 	live.release();
-	await expect(page.getByTestId("transcript-new")).toHaveText("1 new", {
+	await expect(page.getByTestId("transcript-new")).toHaveText("New messages", {
 		timeout: 30_000,
 	});
 	await expect(page.getByTestId("transcript-reconnecting")).toBeVisible({
@@ -399,7 +406,10 @@ test("Show source on a keyless quote of an unrendered row lands there and stays 
 		.getByTestId("composer-quote")
 		.getByTestId("composer-chip-open")
 		.click();
-	const tailOffset = await scroller.evaluate((el) => el.scrollTop);
+	// Rows above are measured as they draw, which moves scrollTop; the gap to the end does not.
+	const toEnd = () =>
+		scroller.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+	const atTail = await toEnd();
 	await expect(turnRow(page, sourceTurn)).toHaveCount(0);
 
 	const opensAtClick = streamOpens;
@@ -407,16 +417,12 @@ test("Show source on a keyless quote of an unrendered row lands there and stays 
 	await expect(turnRow(page, sourceTurn).first()).toBeInViewport({
 		timeout: 30_000,
 	});
-	await expect
-		.poll(() => scroller.evaluate((el) => el.scrollTop))
-		.toBeLessThan(tailOffset);
+	await expect.poll(toEnd).toBeGreaterThan(atTail + 100);
 
 	// Two more drop-and-reconnect cycles: the view stays at the row, not re-pinned to the tail.
 	await expect
 		.poll(() => streamOpens, { timeout: 30_000 })
 		.toBeGreaterThanOrEqual(opensAtClick + 3);
 	await expect(turnRow(page, sourceTurn).first()).toBeInViewport();
-	expect(await scroller.evaluate((el) => el.scrollTop)).toBeLessThan(
-		tailOffset,
-	);
+	expect(await toEnd()).toBeGreaterThan(atTail + 100);
 });

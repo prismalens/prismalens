@@ -126,7 +126,7 @@ describe("precedence", () => {
 });
 
 describe("retention at run end", () => {
-	it("by default keeps even a clean workspace until its incident is resolved", async () => {
+	it("by default keeps even a clean workspace until it is resolved", async () => {
 		global = { ...DEFAULT_RUN_WORKSPACE_SETTINGS };
 		const { dest } = await run("r1", initRepo());
 		await end("r1");
@@ -174,7 +174,7 @@ describe("retention at run end", () => {
 		expect(recorded.at(-1)).toMatchObject({ removed: true, reason: "expired" });
 	});
 
-	it("keep-until-resolved keeps it until its incident is resolved", async () => {
+	it("keep-until-resolved keeps it until it is resolved", async () => {
 		global = { ...global, retention: { kind: "keep-until-resolved" } };
 		const { dest } = await run("r1", initRepo());
 		await end("r1");
@@ -253,9 +253,29 @@ describe("a run a restart interrupted (#981)", () => {
 		expect(readFileSync(join(dest, "a.txt"), "utf8")).toBe("agent's edit");
 		await sweepRunWorktrees({ isLive: () => false, isInterrupted: (id) => id === "r1" });
 		expect(existsSync(dest)).toBe(true);
-		// Resumed (or, with #987, skipped): its own rule applies again.
+		// Never resumed: no sweep takes work a cut-off turn left, whatever the rule.
 		await sweepRunWorktrees({ isInterrupted: () => false });
+		await sweepRunWorktrees({ isInterrupted: () => false });
+		expect(readFileSync(join(dest, "a.txt"), "utf8")).toBe("agent's edit");
+		expect(recorded.filter((r) => r.removed)).toEqual([]);
+	});
+
+	it("a sweep under always-remove still removes the clean folder a cut-off turn left", async () => {
+		global = { ...global, retention: { kind: "always-remove" } };
+		const { dest } = await run("r1", initRepo());
+		unbindRun("r1");
+		await sweepRunWorktrees();
 		expect(existsSync(dest)).toBe(false);
+		expect(recorded.at(-1)).toMatchObject({ runId: "r1", removed: true, reason: "always-remove" });
+	});
+
+	it("choosing Always remove later never takes a folder already kept for its changes", async () => {
+		const { dest } = await run("r1", initRepo());
+		writeFileSync(join(dest, "a.txt"), "agent's edit");
+		await end("r1");
+		global = { ...global, retention: { kind: "always-remove" } };
+		await sweepRunWorktrees();
+		expect(readFileSync(join(dest, "a.txt"), "utf8")).toBe("agent's edit");
 	});
 
 	it("a multi-repo run's folder survives the boot sweep too", async () => {
@@ -388,7 +408,7 @@ function initPushedRepo() {
 /** Each automatic rule that falls due after a run: ends the run, then makes the rule due and sweeps. */
 const DUE = [
 	{
-		rule: "its incident is resolved",
+		rule: "it is resolved",
 		retention: { kind: "keep-until-resolved" },
 		reason: "resolved",
 		endAndSweep: async (_dest: string) => {
@@ -441,6 +461,56 @@ describe.each(DUE)("automatic cleanup when $rule", ({ retention, reason, endAndS
 		expect(existsSync(dest)).toBe(false);
 		expect(recorded.at(-1)).toMatchObject({ runId: "r1", removed: true, reason });
 	});
+});
+
+describe.each(["worktree", "clone"] as const)("remove-unless-changed counts the commits made in a %s", (method) => {
+	beforeEach(() => {
+		global = { ...global, method };
+	});
+
+	it("keeps a clean one whose commit exists nowhere else", async () => {
+		const { dest } = await run("r1", initRepo());
+		const commit = commitIn(dest);
+		await end("r1");
+		expect(git(["rev-parse", "HEAD"], dest)).toBe(commit);
+		expect(recorded.at(-1)).toMatchObject({ removed: false, reason: "changed" });
+	});
+
+	it("removes a clean one with no commit of its own", async () => {
+		const { dest } = await run("r1", initRepo());
+		await end("r1");
+		expect(existsSync(dest)).toBe(false);
+	});
+});
+
+it("remove-unless-changed removes a worktree whose commit stays on its branch in the person's repository", async () => {
+	global = { ...global, branch: "named" };
+	const repo = initRepo();
+	const { dest } = await run("r1", repo);
+	const commit = commitIn(dest);
+	await end("r1");
+	expect(existsSync(dest)).toBe(false);
+	expect(git(["rev-parse", "refs/heads/pl/r1"], repo.dir)).toBe(commit);
+});
+
+it.each([
+	["a commit on another branch", (dest: string) => {
+		git(["checkout", "-q", "-b", "side"], dest);
+		commitIn(dest);
+		git(["checkout", "-q", "-"], dest);
+	}],
+	["a stash", (dest: string) => {
+		writeFileSync(join(dest, "a.txt"), "stashed");
+		git(["-c", "user.email=t@t.local", "-c", "user.name=T", "stash"], dest);
+	}],
+])("remove-unless-changed keeps a clone for %s", async (_what, leave) => {
+	global = { ...global, method: "clone", branch: "named" };
+	const { dest } = await run("r1", initRepo());
+	leave(dest);
+	expect(git(["status", "--porcelain"], dest)).toBe("");
+	await end("r1");
+	expect(existsSync(join(dest, "a.txt"))).toBe(true);
+	expect(recorded.at(-1)).toMatchObject({ removed: false, reason: "changed" });
 });
 
 describe("the choices that discard local commits", () => {
@@ -505,7 +575,7 @@ describe("review round 1 (#925)", () => {
 		unbindRun("r1");
 	});
 
-	it("names a run with no incident (a scheduled check) after the run alone", async () => {
+	it("names a scheduled check after the run alone", async () => {
 		const bound = await bindRun("r12", {});
 		expect(bound.branch).toBe("pl/r12");
 		unbindRun("r12");
@@ -537,7 +607,24 @@ describe("Codex pass (#925)", () => {
 		expect(existsSync(join(target, "api", "a.txt"))).toBe(true);
 	});
 
-	it("an earlier version's plain clone stays while it holds changes, and goes once clean", async () => {
+	it("an earlier version's plain clone stays while it holds changes, a commit, or a commit a reset left behind", async () => {
+		const repo = initRepo();
+		const clone = join(tmp, "runs", "r5", "repo");
+		git(["clone", "-q", repo.dir, clone], tmp);
+		writeFileSync(join(clone, "a.txt"), "edited");
+		await releaseWorktreesIn(clone);
+		expect(readFileSync(join(clone, "a.txt"), "utf8")).toBe("edited");
+		git(["checkout", "--", "a.txt"], clone);
+		commitIn(clone);
+		await releaseWorktreesIn(clone);
+		expect(readFileSync(join(clone, "a.txt"), "utf8")).toBe("agent's commit");
+		const dropped = git(["rev-parse", "HEAD"], clone);
+		git(["reset", "-q", "--hard", "HEAD~1"], clone);
+		await releaseWorktreesIn(clone);
+		expect(git(["cat-file", "-t", dropped], clone)).toBe("commit");
+	});
+
+	it("an earlier version's plain clone goes once its edits are undone", async () => {
 		const repo = initRepo();
 		const clone = join(tmp, "runs", "r5", "repo");
 		git(["clone", "-q", repo.dir, clone], tmp);

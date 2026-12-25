@@ -46,10 +46,10 @@ let forking = false;
 let agentsHere = false;
 vi.mock("./CarryLine", () => ({ CarryLine: () => null }));
 
+vi.mock("@/components/agent/AgentControl", () => ({
+	AgentControl: () => null,
+}));
 vi.mock("@/components/agent/AgentPicker", () => ({
-	ModelChip: () => <span data-testid="model-chip" />,
-	EffortChip: () => <span data-testid="effort-chip" />,
-	ModeChip: () => <span data-testid="access-chip" />,
 	effortLevels: () => [],
 	useAgentChoice: () => ({
 		harnesses: forking || agentsHere ? [claude, opencode] : [],
@@ -124,14 +124,16 @@ const render = async (
 	runBase: RunBase | undefined,
 	runBaseLoading: boolean,
 	agent?: string,
+	over: { project?: string; onRetry?: () => void } = {},
 ) => {
 	await act(async () =>
 		root.render(
 			<NewThread
-				subject={{ kind: "project", repositoryId: "r1" }}
+				subject={{ kind: "project", repositoryId: over.project ?? "r1" }}
 				branch={runBase?.branch ?? null}
 				runBase={runBase}
 				runBaseLoading={runBaseLoading}
+				onRetryRunBase={over.onRetry}
 				agent={agent}
 			/>,
 		),
@@ -197,35 +199,89 @@ it("Run anyway on a Claude Code fork warns about the selected OpenCode version a
 	expect(startThread).not.toHaveBeenCalled();
 });
 
-describe("NewThread holds Send while runBaseLoading is true (COMP1)", () => {
-	it("disables Send and ignores Enter while runBaseLoading is true, then sends once runBase arrives", async () => {
-		await render(undefined, true);
-		const box = inputBox();
-		if (!box) throw new Error("composer-input missing");
-		await act(async () => {
-			getEditor(box).commands.insertContent("go");
+describe("Enter pressed while the project's workspaces load", () => {
+	const type = (text: string) =>
+		act(async () => {
+			const box = inputBox();
+			if (!box) throw new Error("composer-input missing");
+			getEditor(box).commands.insertContent(text);
 		});
-		expect(sendBtn()?.disabled).toBe(true);
-		await act(async () =>
-			box.dispatchEvent(
+	const enter = () =>
+		act(async () => {
+			inputBox()?.dispatchEvent(
 				new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-			),
+			);
+		});
+	const waits = () => sendBtn()?.querySelector('[data-ring="busy"]') != null;
+	const texts = () =>
+		(startThread.mock.calls as unknown as [{ text: string }][]).map(
+			([input]) => input.text,
 		);
-		expect(startThread).not.toHaveBeenCalled();
+
+	it("sends once, by itself, when they have loaded, and Send shows its busy mark until then", async () => {
+		await render(undefined, true);
+		await type("go");
+		expect(waits()).toBe(false);
+		await enter();
+		await enter();
+		expect(texts()).toEqual([]);
+		expect(sendBtn()?.disabled).toBe(true);
+		expect(waits()).toBe(true);
 
 		await render(base, false);
+		expect(startThread.mock.calls).toEqual([
+			[
+				expect.objectContaining({
+					text: "go",
+					subject: { kind: "project", repositoryId: "r1" },
+				}),
+			],
+		]);
+		expect(waits()).toBe(false);
+	});
+
+	it("sends nothing when they load and Enter was never pressed", async () => {
+		await render(undefined, true);
+		await type("go");
+		await render(base, false);
+		expect(texts()).toEqual([]);
 		expect(sendBtn()?.disabled).toBe(false);
-		await act(async () =>
-			box.dispatchEvent(
-				new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-			),
-		);
-		expect(startThread).toHaveBeenCalledTimes(1);
-		expect(startThread).toHaveBeenCalledWith(
-			expect.objectContaining({
-				text: "go",
-				subject: { kind: "project", repositoryId: "r1" },
-			}),
+	});
+
+	it("is dropped by an edit: the text stays for the person to send", async () => {
+		await render(undefined, true);
+		await type("go");
+		await enter();
+		await type(" on");
+		expect(waits()).toBe(false);
+		await render(base, false);
+		expect(texts()).toEqual([]);
+		expect(inputBox()?.textContent).toBe("go on");
+		await enter();
+		expect(texts()).toEqual(["go on"]);
+	});
+
+	it("is dropped by another project, whose box never sends it", async () => {
+		await render(undefined, true);
+		await type("go");
+		await enter();
+		await render(undefined, true, undefined, { project: "r2" });
+		expect(waits()).toBe(false);
+		await render(base, false, undefined, { project: "r2" });
+		await render(base, false);
+		expect(texts()).toEqual([]);
+	});
+
+	it("is dropped when they can't be read: the box says so and keeps the text", async () => {
+		await render(undefined, true);
+		await type("go");
+		await enter();
+		await render(undefined, false, undefined, { onRetry: () => undefined });
+		expect(texts()).toEqual([]);
+		expect(waits()).toBe(false);
+		expect(inputBox()?.textContent).toBe("go");
+		expect(container.textContent).toContain(
+			"Couldn't read this project's worktrees.",
 		);
 	});
 });

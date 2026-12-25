@@ -123,6 +123,12 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 			.filter((h) => h.runnable && h.id !== inv?.harness)
 			.map((h) => ({ id: h.id, label: h.label })),
 	};
+	const notSwitched = (to: string) => (e: unknown) =>
+		toast({
+			title: `Not switched to ${to}`,
+			description: getErrorMessage(e),
+			variant: "destructive",
+		});
 	const mode = limit ? stopMode(limit) : null;
 	const pending = autoResume.isPending || retry.isPending;
 	// No reset brings a deleted folder back, so its dock goes in place of the limit's.
@@ -162,21 +168,23 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 					: null
 			}
 			switchChoices={choices}
-			onSwitchModel={(model) => void ctx.send?.(SWITCH_NOTE, { model })}
+			onSwitchModel={(model) =>
+				ctx
+					.send?.(SWITCH_NOTE, { model })
+					.catch(
+						notSwitched(
+							choices.models.find((m) => m.id === model)?.label ?? model,
+						),
+					)
+			}
 			onSwitchAgent={(id) =>
 				ctx
 					.send?.(TAKE_OVER_NOTE, { harness: id as HarnessId })
-					.catch((e: unknown) =>
-						toast({
-							title: `Not switched to ${harnesses.find((h) => h.id === id)?.label ?? id}`,
-							description: getErrorMessage(e),
-							variant: "destructive",
-						}),
-					)
+					.catch(notSwitched(harnesses.find((h) => h.id === id)?.label ?? id))
 			}
 		/>
 	);
-	// The incident run page has its own Interrupted line and Resume.
+	// The run page has its own Interrupted line and Resume.
 	const interrupted =
 		ctx.page === "thread" && !live && !!threadId && !!inv?.cut;
 	const interruptedDock = interrupted && inv && (

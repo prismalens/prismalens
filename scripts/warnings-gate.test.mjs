@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -8,9 +9,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findWarnings, unexpected } from "./lib/warning-lines.mjs";
+import {
+	findWarnings,
+	readAllowlist,
+	unexpected,
+} from "./lib/warning-lines.mjs";
 
 const GATE = join(dirname(fileURLToPath(import.meta.url)), "warnings-gate.mjs");
+const E2E_LIST = join(dirname(GATE), "warnings", "e2e.json");
 
 /** Runs the gate for `check` over a node child that prints `lines` and exits `code`. */
 function gate(check, lines, code = 0) {
@@ -134,6 +140,32 @@ test("unexpected keeps only the warnings no entry's match names", () => {
 	);
 });
 
+// The API names the route in its error line (`orpcErrorLine`), so an entry has to allow for one.
+const READ_GONE =
+	"\nInvalid `prisma.threadRead.upsert()` invocation:\n\n\nForeign key constraint violated on the foreign key";
+const DRAFT_SLOW =
+	"\nInvalid `prisma.composerDraft.create()` invocation:\n\n\nOperation has timed out";
+for (const [says, msg, named] of [
+	["a route", `POST /threads/{id}/read: ${READ_GONE}`, true],
+	["no path", `POST (no path): ${DRAFT_SLOW}`, true],
+	["no route", READ_GONE, false],
+	["other words after the route", `POST /x: again: ${READ_GONE}`, false],
+])
+	test(`e2e.json ${named ? "names" : "does not name"} a known oRPC failure logged with ${says}`, () => {
+		const found = findWarnings(
+			JSON.stringify({
+				level: 50,
+				context: "oRPC",
+				msg: `oRPC Error: ${msg}`,
+			}),
+		);
+		assert.equal(found.length, 1);
+		assert.deepEqual(
+			unexpected(found, readAllowlist(E2E_LIST)),
+			named ? [] : found,
+		);
+	});
+
 test("a multi-line pino message is one line of text, so an entry names its whole text", () => {
 	const rec = JSON.stringify({
 		level: 50,
@@ -198,4 +230,84 @@ test("a React act warning's explanation paragraphs and indented stack lines are 
 			"src/components/Sidebar.test.tsx: TypeError: x is not a function",
 		],
 	);
+});
+
+/** A console block as Vitest prints it when another file's result lands inside the message `cut` splits. */
+const cutBlock = (before, after, between = []) => [
+	"stderr | src/components/settings/HarnessSettings.turnLimit.test.tsx > saves > sends that one value",
+	"An update to SelectProvider inside a test was not wrapped in act(...).",
+	"",
+	`${before} ✓ src/components/usage/UsageLimitsPanel.test.tsx (8 tests) 229ms`,
+	...between,
+	after,
+	"",
+	"When testing, code that causes React state updates should be wrapped into act(...):",
+	"",
+	" ✓ src/components/settings/HarnessSettings.turnLimit.test.tsx (4 tests) 1166ms",
+];
+
+test("a named warning cut in two by another file's result still passes", () => {
+	const named =
+		"An update to ForwardRef(SelectItem) inside a test was not wrapped in act(";
+	for (const between of [
+		[],
+		["     ✓ shows both limits 512ms", " ✓ ui-budget.test.ts (13 tests) 553ms"],
+	]) {
+		const r = gate("unit", cutBlock(named, "...).", between));
+		assert.equal(r.status, 0, r.stderr);
+	}
+});
+
+test("an unnamed warning cut in two still fails, named in full", () => {
+	const file = "src/components/settings/HarnessSettings.turnLimit.test.tsx";
+	const r = gate(
+		"unit",
+		cutBlock("Each child in a list should", " have a unique key"),
+	);
+	assert.equal(r.status, 1, r.stdout);
+	assert.deepEqual(
+		r.stderr.split(/\r?\n/).filter((l) => l.startsWith("  ")),
+		[`  console: ${file}: Each child in a list should have a unique key`],
+	);
+});
+
+test("a message cut at its last character hides nothing after it", () => {
+	const block = cutBlock(
+		"An update to A inside a test was not wrapped in act(...).",
+		"",
+	);
+	block.splice(-1, 0, "A brand new warning", "");
+	assert.deepEqual(
+		findWarnings(block.join("\n")).map((w) => [
+			w.message.split(": ")[1],
+			w.line,
+		]),
+		[
+			[
+				"An update to SelectProvider inside a test was not wrapped in act(...).",
+				2,
+			],
+			["An update to A inside a test was not wrapped in act(...).", 4],
+			["A brand new warning", 9],
+		],
+	);
+});
+
+test("a block's own first line cut in two still names its file", () => {
+	const r = findWarnings(
+		[
+			"stderr | src/a.te ✓ src/b.test.ts (1 test) 5ms",
+			"st.tsx > renders",
+			"A brand new warning",
+			"",
+			" ✓ src/a.test.tsx (1 test) 5ms",
+		].join("\n"),
+	);
+	assert.deepEqual(r, [
+		{
+			kind: "console",
+			message: "src/a.test.tsx: A brand new warning",
+			line: 3,
+		},
+	]);
 });

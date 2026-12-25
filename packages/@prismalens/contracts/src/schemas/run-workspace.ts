@@ -157,6 +157,8 @@ export const WorkspaceRemovalSchema = /* @__PURE__ */ lazySchema(() =>
 		reason: z.string(),
 		at: z.string(),
 		teardown: HookResultSchema.nullable(),
+		/** The branch a removed folder was on; null is none, absent is not known. */
+		branch: z.string().nullable().optional(),
 	}),
 );
 export type WorkspaceRemoval = z.infer<typeof WorkspaceRemovalSchema>;

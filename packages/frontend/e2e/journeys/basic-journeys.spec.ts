@@ -9,7 +9,7 @@ import {
 	realpathSync,
 	writeFileSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import {
 	errors,
 	expect,
@@ -36,6 +36,7 @@ import {
 import manifest from "../../../../scripts/fakes/basic-journeys.json" with {
 	type: "json",
 };
+import { openNewThread } from "../new-thread";
 import { test } from "../steps/fixtures";
 import { BASIC_JOURNEY, prepareBasicAgent } from "./basic-journey-agent";
 import { advanceBasicJourneyClock } from "./basic-journey-clock";
@@ -114,7 +115,7 @@ async function readPermissionReply(page: Page, option: string) {
 	await expect(receipt.or(newest).first()).toBeVisible();
 	if (await newest.isVisible()) {
 		await test.step("Jump to the one new reply", async () => {
-			await expect(newest).toHaveText("1 new");
+			await expect(newest).toHaveText("New messages");
 			await newest.click();
 		});
 	}
@@ -190,7 +191,7 @@ async function permissionDock(page: Page, id: string, testInfo: TestInfo) {
 		}
 		await expect(dock).toHaveAttribute("data-ask-id", pending[0].ask.askId);
 	}
-	await expect(dock.getByTestId("ask-dock-title")).toHaveText(COMMAND);
+	await expect(dock.getByTestId("ask-dock-subject")).toHaveText(COMMAND);
 	return dock;
 }
 
@@ -336,7 +337,8 @@ async function assertFolderOpen(page: Page, id: string, dir: string) {
 	const event = JSON.parse(
 		readFileSync(log, "utf8").trim().split("\n").at(-1) ?? "null",
 	) as { command: string; args: string[] };
-	expect(event.command).toBe(OPENER);
+	expect(isAbsolute(event.command), event.command).toBe(true);
+	expect(basename(event.command).toLowerCase()).toBe(OPENER);
 	expect(event.args.map((arg) => realpathSync.native(arg))).toEqual([
 		realpathSync.native(dir),
 	]);
@@ -372,6 +374,8 @@ for (const agentId of HARNESS_IDS) {
 				const id =
 					await test.step("Add and open the local project, then start a thread and read its reply", async () => {
 						await addProject(page, dir, name);
+						await page.getByTestId("project-go-new").click();
+						await expect(page).toHaveURL(/\/new\?project=/);
 						await send(page, `Start the journey in ${name}`);
 						await expect(page).toHaveURL(/\/threads\/[^/?]+$/);
 						const id = new URL(page.url()).pathname.split("/").at(-1) ?? "";
@@ -384,7 +388,7 @@ for (const agentId of HARNESS_IDS) {
 					});
 
 				await test.step("Click the existing thread and read its recorded reply", async () => {
-					await page.getByTestId("nav-new").click();
+					await openNewThread(page);
 					await expect(page).toHaveURL(/\/new(?:\?|$)/);
 					await rowOf(page, id).click();
 					await expect(page).toHaveURL(new RegExp(`/threads/${id}$`));
@@ -410,8 +414,8 @@ for (const agentId of HARNESS_IDS) {
 				await test.step("Allow once, then reject the same tool on its next request", async () => {
 					await send(page, BASIC_JOURNEY.prompts.once);
 					await permissionDock(page, id, testInfo);
-					await test.step("Open the same ask from the sidebar with Answer or Space and from the row in chat", async () => {
-						await page.getByTestId("nav-new").click();
+					await test.step("Open the same ask from the sidebar by pointing at its row or with Space, and from the row in chat", async () => {
+						await openNewThread(page);
 						await expect(page).toHaveURL(/\/new(?:\?|$)/);
 						const row = rowOf(page, id);
 						const wrap = rowWrap(page, id);
@@ -419,7 +423,6 @@ for (const agentId of HARNESS_IDS) {
 						const subject = card.getByTestId("row-ask-subject");
 						await expect(row).toHaveAttribute("data-state", "approval");
 						await wrap.hover();
-						await wrap.getByTestId("row-answer").click();
 						await expect(card).toBeVisible();
 						await expect(subject).toHaveText(COMMAND);
 						await expect(page).toHaveURL(/\/new(?:\?|$)/);
@@ -437,7 +440,7 @@ for (const agentId of HARNESS_IDS) {
 						await expect(page).toHaveURL(new RegExp(`/threads/${id}$`));
 						const dock = page.getByTestId("ask-dock");
 						await expect(dock).toBeVisible();
-						await expect(dock.getByTestId("ask-dock-title")).toHaveText(
+						await expect(dock.getByTestId("ask-dock-subject")).toHaveText(
 							COMMAND,
 						);
 						await expect(card).toHaveCount(0);
@@ -474,6 +477,8 @@ for (const agentId of HARNESS_IDS) {
 							.getByTestId("permissions-settings")
 							.getByText(COMMAND, { exact: true }),
 					).toHaveCount(0);
+					// Settings takes the whole window; the list is back on Home.
+					await page.getByRole("button", { name: "Back" }).click();
 					await rowOf(page, id).click();
 					await expect(page).toHaveURL(new RegExp(`/threads/${id}$`));
 					await expect(page.getByTestId("thread-page")).toBeVisible();
@@ -568,9 +573,7 @@ for (const agentId of HARNESS_IDS) {
 					const updateList = sidebar.getByTestId("list-update");
 					if (await updateList.isVisible())
 						await test.step("Known failure: the list-update button can cover the Settled disclosure", async () => {
-							await expect(updateList).toHaveAccessibleName(
-								/^[1-9]\d* rows? moved\. Update the list$/,
-							);
+							await expect(updateList).toHaveAccessibleName("Update the list");
 							await updateList.click();
 							await expect(updateList).toHaveCount(0);
 						});

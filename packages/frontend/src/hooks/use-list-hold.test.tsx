@@ -3,7 +3,14 @@
 // Copyright 2026 Sumit Patel
 
 import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
-import { act, createElement, Suspense, startTransition, useRef } from "react";
+import {
+	Activity,
+	act,
+	createElement,
+	Suspense,
+	startTransition,
+	useRef,
+} from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ThreadListModel, threadList } from "@/lib/thread-list";
@@ -18,7 +25,12 @@ import {
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-const unit = (id: string, status: string, at: string): ThreadUnit => ({
+const unit = (
+	id: string,
+	status: string,
+	at: string,
+	pinnedAt: string | null = null,
+): ThreadUnit => ({
 	section: "active",
 	threads: [
 		{
@@ -39,6 +51,7 @@ const unit = (id: string, status: string, at: string): ThreadUnit => ({
 			titleSetBy: null,
 			serviceName: null,
 			section: "active",
+			pinnedAt,
 			state: { status },
 		} as unknown as ThreadRow,
 	],
@@ -48,16 +61,16 @@ const first = threadList([
 	unit("a", "working", "2026-11-12T11:00:00.000Z"),
 	unit("b", "working", "2026-11-12T10:00:00.000Z"),
 ]);
-// b streams and becomes newest; a asks the reader something.
+// b asks the reader something, which puts it on top.
 const next = threadList([
-	unit("a", "question", "2026-11-12T11:00:00.000Z"),
-	unit("b", "working", "2026-11-12T11:30:00.000Z"),
+	unit("a", "working", "2026-11-12T11:00:00.000Z"),
+	unit("b", "question", "2026-11-12T10:00:00.000Z"),
 ]);
 
-// c starts waiting too, on its own: nothing the reader did.
+// The reader pinned b; c starts waiting on its own.
 const third = threadList([
-	unit("a", "question", "2026-11-12T11:00:00.000Z"),
-	unit("b", "working", "2026-11-12T11:30:00.000Z"),
+	unit("a", "working", "2026-11-12T11:00:00.000Z"),
+	unit("b", "working", "2026-11-12T10:00:00.000Z", "2026-11-12T11:59:00.000Z"),
 	unit("c", "question", "2026-11-12T09:00:00.000Z"),
 ]);
 const firstWithC = threadList([
@@ -67,9 +80,9 @@ const firstWithC = threadList([
 ]);
 // d arrives, so the count of held moves changes.
 const withD = threadList([
-	unit("a", "question", "2026-11-12T11:00:00.000Z"),
-	unit("b", "working", "2026-11-12T11:30:00.000Z"),
-	unit("c", "question", "2026-11-12T09:00:00.000Z"),
+	unit("a", "working", "2026-11-12T11:00:00.000Z"),
+	unit("b", "question", "2026-11-12T10:00:00.000Z"),
+	unit("c", "working", "2026-11-12T09:00:00.000Z"),
 	unit("d", "working", "2026-11-12T08:00:00.000Z"),
 ]);
 // The next page brings an older thread; a newer one arrives on top at the same time.
@@ -87,16 +100,13 @@ const pagedTwice = threadList([
 	unit("old", "working", "2026-11-12T07:00:00.000Z"),
 	unit("older", "working", "2026-11-12T06:00:00.000Z"),
 ]);
-// b starts waiting after a's move was applied.
-const fourth = threadList([
-	unit("a", "question", "2026-11-12T11:00:00.000Z"),
-	unit("b", "question", "2026-11-12T11:30:00.000Z"),
-]);
+// b is answered after its move was applied.
+const fourth = first;
 
 let container: HTMLDivElement;
 let root: Root;
 let seen: {
-	needs: string[];
+	pinned: string[];
 	active: string[];
 	pending: number;
 	update: () => void;
@@ -113,7 +123,7 @@ function Probe({
 	const ref = useRef<HTMLDivElement>(null);
 	const held = useListHold(ref, model);
 	seen = {
-		needs: held.model.needs.map((n) => n.id),
+		pinned: held.model.pinned.map((n) => n.id),
 		active: held.model.active.map((n) => n.id),
 		pending: held.pending,
 		update: held.update,
@@ -153,19 +163,19 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 	it("moves rows at once when nobody is in the list", async () => {
 		await draw(first);
 		await draw(next);
-		expect(seen).toMatchObject({ needs: ["a"], active: ["b"], pending: 0 });
+		expect(seen).toMatchObject({ active: ["b", "a"], pending: 0 });
 	});
 
 	it("holds both moves while the pointer is over the list, then applies them 600 ms after it leaves", async () => {
 		await draw(first);
 		await pointer("pointerenter");
 		await draw(next);
-		expect(seen).toMatchObject({ needs: [], active: ["a", "b"], pending: 1 });
+		expect(seen).toMatchObject({ active: ["a", "b"], pending: 2 });
 		await pointer("pointerleave");
 		await act(async () => vi.advanceTimersByTime(RELEASE_MS - 1));
 		expect(seen.active).toEqual(["a", "b"]);
 		await act(async () => vi.advanceTimersByTime(1));
-		expect(seen).toMatchObject({ needs: ["a"], active: ["b"], pending: 0 });
+		expect(seen).toMatchObject({ active: ["b", "a"], pending: 0 });
 	});
 
 	it("holds while focus is inside the list, after the pointer has gone", async () => {
@@ -174,7 +184,7 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 		await draw(next);
 		await pointer("pointerleave");
 		await act(async () => vi.advanceTimersByTime(RELEASE_MS * 3));
-		expect(seen).toMatchObject({ needs: [], active: ["a", "b"], pending: 1 });
+		expect(seen).toMatchObject({ active: ["a", "b"], pending: 2 });
 	});
 
 	it("holds for 2 s after a touch, then applies the move", async () => {
@@ -186,7 +196,7 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 		await act(async () => vi.advanceTimersByTime(TOUCH_MS - RELEASE_MS));
 		expect(seen.active).toEqual(["a", "b"]);
 		await act(async () => vi.advanceTimersByTime(TOUCH_MS));
-		expect(seen).toMatchObject({ needs: ["a"], active: ["b"], pending: 0 });
+		expect(seen).toMatchObject({ active: ["b", "a"], pending: 0 });
 	});
 
 	it("applies held moves on Update while the pointer stays, and holds from there", async () => {
@@ -194,20 +204,20 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 		await pointer("pointerenter");
 		await draw(next);
 		await act(async () => seen.update());
-		expect(seen).toMatchObject({ needs: ["a"], active: ["b"], pending: 0 });
+		expect(seen).toMatchObject({ active: ["b", "a"], pending: 0 });
 		await draw(fourth);
-		expect(seen).toMatchObject({ needs: ["a"], active: ["b"], pending: 1 });
+		expect(seen).toMatchObject({ active: ["b", "a"], pending: 2 });
 	});
 
 	it("applies only the move the reader caused (pin, archive); another thread's move still waits", async () => {
 		await draw(firstWithC);
 		await pointer("pointerenter");
-		userMovedThreads(["a"]);
+		userMovedThreads(["b"]);
 		await draw(third);
 		expect(seen).toMatchObject({
-			needs: ["a"],
-			active: ["b", "c"],
-			pending: 1,
+			pinned: ["b"],
+			active: ["a", "c"],
+			pending: 2,
 		});
 	});
 
@@ -216,10 +226,10 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 		await draw(first);
 		await pointer("pointerenter");
 		await draw(next);
-		expect(seen).toMatchObject({ needs: [], active: ["a", "b"], pending: 1 });
+		expect(seen).toMatchObject({ active: ["a", "b"], pending: 2 });
 		await pointer("pointerleave");
 		await act(async () => vi.advanceTimersByTime(RELEASE_MS));
-		expect(seen).toMatchObject({ needs: ["a"], active: ["b"], pending: 0 });
+		expect(seen).toMatchObject({ active: ["b", "a"], pending: 0 });
 	});
 
 	it("keeps the release 600 ms after the reader left though more moves arrive meanwhile", async () => {
@@ -233,10 +243,31 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 		expect(seen.pending).toBe(3);
 		await act(async () => vi.advanceTimersByTime(100));
 		expect(seen).toMatchObject({
-			needs: ["c", "a"],
-			active: ["b", "d"],
+			active: ["b", "a", "c", "d"],
 			pending: 0,
 		});
+	});
+
+	it("applies the held moves 600 ms after the list is shown again, when it was hidden under the pointer", async () => {
+		const tree = (mode: "visible" | "hidden", model: ThreadListModel) =>
+			act(async () =>
+				root.render(
+					<Activity mode={mode}>
+						<Probe model={model} />
+					</Activity>,
+				),
+			);
+		await tree("visible", first);
+		await pointer("pointerenter");
+		await tree("visible", next);
+		expect(seen).toMatchObject({ active: ["a", "b"], pending: 2 });
+		await tree("hidden", next);
+		await act(async () => vi.advanceTimersByTime(RELEASE_MS * 3));
+		await tree("visible", next);
+		await act(async () => vi.advanceTimersByTime(RELEASE_MS - 1));
+		expect(seen).toMatchObject({ active: ["a", "b"], pending: 2 });
+		await act(async () => vi.advanceTimersByTime(1));
+		expect(seen).toMatchObject({ active: ["b", "a"], pending: 0 });
 	});
 
 	it("holds from what was on screen, not from a render React set aside", async () => {
@@ -267,7 +298,7 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 			await gate;
 		});
 		await act(async () => root.render(tree(next)));
-		expect(seen).toMatchObject({ needs: [], active: ["a", "b"], pending: 1 });
+		expect(seen).toMatchObject({ active: ["a", "b"], pending: 2 });
 	});
 	it("shows the rows the reader asked for (Show more) below the held ones, and holds a new arrival on top", async () => {
 		await draw(first);
@@ -305,14 +336,27 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 	it("keeps the reader's exemption until their move reaches the list, though the list draws first", async () => {
 		await draw(firstWithC);
 		await pointer("pointerenter");
-		userMovedThreads(["a"]);
+		userMovedThreads(["b"]);
 		// The list redraws before the pin or archive has reached the live model.
 		await draw(firstWithC);
 		await draw(third);
 		expect(seen).toMatchObject({
-			needs: ["a"],
-			active: ["b", "c"],
-			pending: 1,
+			pinned: ["b"],
+			active: ["a", "c"],
+			pending: 2,
+		});
+	});
+	it("holds a later move of a thread whose own move landed while nobody was in the list", async () => {
+		await draw(firstWithC);
+		userMovedThreads(["b"]);
+		await draw(third);
+		await act(async () => vi.advanceTimersByTime(20_000));
+		await pointer("pointerenter");
+		await draw(firstWithC);
+		expect(seen).toMatchObject({
+			pinned: ["b"],
+			active: ["c", "a"],
+			pending: 3,
 		});
 	});
 });

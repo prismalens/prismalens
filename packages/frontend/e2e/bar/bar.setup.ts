@@ -5,6 +5,7 @@ import { execSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test as setup } from "@playwright/test";
+import { simClientEnv } from "../../../../scripts/sim/lib.mjs";
 import { setFirstRunDone } from "../steps/product";
 import { readSim } from "./bar";
 
@@ -23,13 +24,13 @@ setup("pair the bar checks' browser with the sim", async ({ browser }) => {
 		{
 			encoding: "utf8",
 			cwd: resolve(import.meta.dirname, "../../../.."),
-			env: { ...process.env, PRISMALENS_HOME: state.workspace },
+			env: { ...process.env, ...simClientEnv(state.workspace) },
 		},
 	);
 	const token = out.match(/\/pair#([^\s#]+)/)?.[1];
 	expect(token, `no pairing link in:\n${out}`).toBeTruthy();
 	await page.goto(`/pair#${token}`);
-	await page.waitForURL(/\/(new|incidents|threads|welcome)/);
+	await page.waitForURL(/\/(new|threads|welcome)/);
 	// The checks start past first run's one-time screen (#1239).
 	await setFirstRunDone(page, true, sim.url);
 	mkdirSync(OUT, { recursive: true });

@@ -5,9 +5,11 @@
 import type {
 	CanonicalEvent,
 	GitState,
+	PendingAsk,
 	ThreadAsks,
 	ThreadStatusInfo,
 } from "@prismalens/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
@@ -17,14 +19,29 @@ import {
 	describe,
 	expect,
 	it,
+	onTestFinished,
 	vi,
 } from "vitest";
 import { runAppCommand } from "@/lib/app-commands";
+import { compose } from "@/lib/compose";
 import type { SendInterceptor } from "@/lib/composer-send";
 import { formatClock } from "@/lib/format-time";
 import { setTranscriptView } from "@/lib/transcript-view";
+import { waitForUi } from "@/test/wait-for-ui";
+import { primeAside } from "./aside-bus";
+import { AskDock } from "./composer/AskDock";
 import { loadEditorKit } from "./composer/editor/load-kit";
-import { settleEditor, typeIn } from "./composer/editor/test-helpers";
+import {
+	getEditor,
+	settleEditor,
+	typeIn,
+} from "./composer/editor/test-helpers";
+import {
+	type QuoteChip,
+	quoteOf,
+	sendQuote,
+	sendReference,
+} from "./composer/quote";
 import { useDetailsCard } from "./panel/use-details-card";
 import { ThreadPage } from "./ThreadPage";
 
@@ -46,31 +63,42 @@ const h = vi.hoisted(() => ({
 	importResult: vi.fn(),
 	toast: vi.fn(),
 	accessLevels: {} as Record<string, string>,
+	/** More agents than the thread's own and Codex. */
+	agents: [] as object[],
 	asks: new Map<string, ThreadAsks["asks"]>(),
 	status: undefined as ThreadStatusInfo | undefined,
 	openSubagent: null as null | ((sessionId: string) => void),
+	/** Draws the real side question panel; off, no panel is listening. */
+	asidePanel: false,
+	/** The side question's request. */
+	sideFork: vi.fn(),
+	/** The draft's save, held open while a test needs one on its way. */
+	saveDraft: vi.fn(async () => ({ rev: 1, generation: 0 })),
+	answer: vi.fn(),
+	onHost: true,
 }));
 
-vi.mock("@/components/agent/AgentPicker", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/agent/AgentPicker")>()),
-	// The chip alone: the agent and model the composer runs next, and a pick of Codex.
-	ModelChip: ({
+// The real control over a list of one: the agent and model the composer runs next, and Codex.
+vi.mock("@/components/agent/model-rail", () => ({
+	useModelRail: ({
 		harness,
 		model,
 		onPick,
 	}: Parameters<
-		typeof import("@/components/agent/AgentPicker").ModelChip
-	>[0]) => (
-		<button
-			type="button"
-			data-testid="agent-picker"
-			onClick={() =>
-				onPick({ id: "codex" } as Parameters<typeof onPick>[0], "gpt-x")
-			}
-		>
-			{harness?.label} {model}
-		</button>
-	),
+		typeof import("@/components/agent/model-rail").useModelRail
+	>[0]) => ({
+		name: `${harness?.label} ${model}`,
+		value: "",
+		options: [{ id: "codex", name: "Codex", testId: "model-option" }],
+		pick: () =>
+			onPick({ id: "codex" } as Parameters<typeof onPick>[0], "gpt-x"),
+		reset: () => undefined,
+		emptyText: "",
+		isLoading: false,
+	}),
+}));
+vi.mock("@/components/agent/use-model-facts", () => ({
+	useModelFacts: () => undefined,
 }));
 vi.mock("@/components/usage/UsageLimitsPanel", () => ({
 	ComposerUsageRing: () => null,
@@ -95,9 +123,7 @@ vi.mock("@/lib/api/hooks/use-drafts-orpc", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/api/hooks/use-drafts-orpc")>()),
 	fetchServerDraft: async () => null,
 	useServerDraft: () => ({ data: null, isPending: false }),
-	useSaveDraft: () => ({
-		mutateAsync: vi.fn(async () => ({ rev: 1, generation: 0 })),
-	}),
+	useSaveDraft: () => ({ mutateAsync: h.saveDraft }),
 }));
 // The person's settings are saved to the API; here they stay in the browser's cache.
 vi.mock("@/lib/person-settings", async (importOriginal) => ({
@@ -153,6 +179,7 @@ const panelState = vi.hoisted(() => ({
 	/** What the page handed the browser mark, and the sub-agents the thread stored. */
 	showBrowser: null as null | (() => void),
 	subagents: undefined as undefined | Array<Record<string, unknown>>,
+	startedBy: undefined as Record<string, unknown> | undefined,
 }));
 const invState = vi.hoisted(() => ({
 	investigation: {
@@ -160,7 +187,7 @@ const invState = vi.hoisted(() => ({
 		title: "Thread Investigation",
 		status: "running" as const,
 		kind: "chat",
-		harness: "mock-harness",
+		harness: "claude-code",
 		model: "base-model",
 		effort: null,
 		accessLevel: "auto-edits",
@@ -189,7 +216,10 @@ const invState = vi.hoisted(() => ({
 	stop: vi.fn(),
 }));
 
-vi.mock("@/components/investigation/useInvestigationRun", () => ({
+vi.mock("@/components/investigation/useInvestigationRun", async (original) => ({
+	...(await original<
+		typeof import("@/components/investigation/useInvestigationRun")
+	>()),
 	useInvestigationRun: () => ({
 		...invState,
 		sendMessage,
@@ -202,15 +232,20 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 	useAgentChoice: () => ({
 		harnesses: [
 			{
-				id: "mock-harness",
+				id: "claude-code",
 				label: "Agent",
+				installed: true,
+				models: { source: "harness", asOf: "", entries: [] },
 				checked: { outcome: "answers-acp" },
 			},
 			{
 				id: "codex",
 				label: "Codex",
+				installed: true,
+				models: { source: "harness", asOf: "", entries: [] },
 				checked: { outcome: "answers-acp" },
 			},
+			...h.agents,
 		],
 		effective: undefined,
 		model: "base-model",
@@ -226,10 +261,13 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useAnsweredHere: () => [],
 	useAnswerAsk: () => ({
-		mutate: vi.fn(),
-		mutateAsync: vi.fn(),
+		mutate: (sent: unknown) => {
+			h.answer(sent).catch(() => {});
+		},
+		mutateAsync: h.answer,
 		isPending: false,
 	}),
+	useAnswerSecret: () => ({ mutate: vi.fn(), isPending: false }),
 	useCompactThread: () => ({ mutate: vi.fn(), isPending: false }),
 	useResumeInvestigation: () => ({
 		mutate: vi.fn(),
@@ -240,6 +278,11 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 			? { route: "handoff", carried: "2 messages", preflight: null }
 			: undefined,
 	}),
+}));
+
+vi.mock("@/hooks/use-operator", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/hooks/use-operator")>()),
+	useOperator: () => ({ managesPairing: h.onHost }),
 }));
 
 vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
@@ -281,22 +324,42 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 		data: h.status ? { statuses: { "inv-1": h.status } } : undefined,
 	}),
 	useSettleThread: () => ({ mutate: vi.fn() }),
-	useForkThread: () => ({ mutateAsync: forkThread }),
+	useForkThread: () => ({ mutate: h.sideFork, mutateAsync: forkThread }),
+	useKeepAside: () => ({ mutate: vi.fn() }),
 	useThreadRoots: () => ({ data: undefined, error: null, isFetching: false }),
 	useThreadRootActions: () => ({}),
 }));
-vi.mock("./aside", () => ({
-	AsideHost: () => null,
-	askAside: vi.fn(),
-	btwQuestion: () => null,
-	onPrimeAside: () => () => {},
+// A file added to the box is uploaded at once; no API answers here.
+vi.mock("@/lib/attachments", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/attachments")>()),
+	uploadThreadAttachment: vi.fn(async () => ({
+		id: "00000000-0000-4000-8000-0000000000f1",
+	})),
 }));
+const asideQueries = new QueryClient();
+vi.mock("./aside", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("./aside")>();
+	return {
+		...actual,
+		AsideHost: (props: Parameters<typeof actual.AsideHost>[0]) =>
+			h.asidePanel ? (
+				<QueryClientProvider client={asideQueries}>
+					<actual.AsideHost {...props} />
+				</QueryClientProvider>
+			) : null,
+	};
+});
+vi.mock("./CarryLine", () => ({ CarryLine: () => null }));
 
 vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
 	useThreadLinks: () => ({
-		data: panelState.subagents
-			? { subagents: panelState.subagents }
-			: undefined,
+		data:
+			panelState.subagents || panelState.startedBy
+				? {
+						subagents: panelState.subagents,
+						startedBy: panelState.startedBy,
+					}
+				: undefined,
 	}),
 	useLinksFollowSubagents: () => undefined,
 }));
@@ -332,7 +395,23 @@ vi.mock("@/hooks/use-page-title", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-	Link: ({ children }: { children: ReactNode }) => children,
+	// Only the opening message's starter link is drawn as an anchor, so its target can be read.
+	Link: (props: {
+		children: ReactNode;
+		to?: string;
+		params?: { id?: string };
+		"data-testid"?: string;
+	}) =>
+		props["data-testid"] === "transcript-starter" ? (
+			<a
+				data-testid="transcript-starter"
+				href={props.to?.replace("$id", props.params?.id ?? "")}
+			>
+				{props.children}
+			</a>
+		) : (
+			props.children
+		),
 	useSearch: () => panelState.search,
 	useLocation: () => null,
 	useNavigate: () => navigate,
@@ -494,7 +573,14 @@ beforeEach(() => {
 	h.accessLevels = {};
 	h.asks = new Map();
 	h.status = undefined;
+	h.asidePanel = false;
+	h.sideFork.mockClear();
+	h.answer.mockReset().mockResolvedValue({});
+	h.onHost = true;
+	invState.asks = [];
+	delete (invState as { openAsks?: unknown }).openAsks;
 	panelState.subagents = undefined;
+	panelState.startedBy = undefined;
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
@@ -570,6 +656,362 @@ it("shows a listed permission before its transcript event and drops it on a tran
 	expect(status()).toBe("working");
 });
 
+describe("typing while an ask is on the page", () => {
+	const ASK = "00000000-0000-4000-8000-0000000000b1";
+	const waits = (
+		over: {
+			requiresHost?: boolean;
+			kind?: "question";
+			source?: { kind: "tool"; tool: string; requestId: string };
+		} = {},
+	) => {
+		Object.assign(invState, {
+			asks: [
+				{
+					askId: ASK,
+					title: "npm test",
+					detail: "npm test",
+					input: null,
+					server: null,
+					at: "2026-10-11T16:01:00.000Z",
+					clamped: false,
+					state: "waiting",
+				},
+			],
+			openAsks: [
+				{
+					askId: ASK,
+					threadId: "inv-1",
+					kind: "permission",
+					title: "npm test",
+					openedAt: "2026-10-11T16:01:00.000Z",
+					requiresHost: false,
+					source: { kind: "agent" },
+					...over,
+				},
+			],
+		});
+	};
+	const type = async (text: string) => {
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, text);
+		await act(async () => q("composer-send")?.click());
+	};
+	const box = () => q("composer-input")?.textContent;
+
+	it("declines a waiting ask with the words, and sends no message", async () => {
+		waits();
+		await render();
+		await type("use pnpm");
+
+		expect(h.answer.mock.calls).toEqual([
+			[
+				{
+					id: "inv-1",
+					askId: ASK,
+					answer: { kind: "permission", decision: "deny", reason: "use pnpm" },
+				},
+			],
+		]);
+		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("declines an ask that arrived past the window while the reader is scrolled up", async () => {
+		waits();
+		// The window's rows, and so its ask records, stop above the ask.
+		Object.assign(invState, { asks: [] });
+		await render();
+		await type("use pnpm");
+
+		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+			{
+				id: "inv-1",
+				askId: ASK,
+				answer: { kind: "permission", decision: "deny", reason: "use pnpm" },
+			},
+		]);
+		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("sends a message while a question waits, which takes no decline", async () => {
+		waits({ kind: "question" });
+		await render();
+		await type("carry on");
+
+		expect(h.answer).not.toHaveBeenCalled();
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["carry on"]);
+	});
+
+	it("sends a message when the ask's run has ended", async () => {
+		finished();
+		waits();
+		await render();
+		await type("carry on");
+
+		expect(h.answer).not.toHaveBeenCalled();
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["carry on"]);
+		expect(box()).toBe("");
+	});
+
+	it("declines a PrismaLens action with the words after its run has ended", async () => {
+		finished();
+		waits({
+			source: { kind: "tool", tool: "pl_pr_finish", requestId: "merge-1" },
+		});
+		await render();
+		await type("wait for the review");
+
+		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+			{
+				id: "inv-1",
+				askId: ASK,
+				answer: {
+					kind: "permission",
+					decision: "deny",
+					reason: "wait for the review",
+				},
+			},
+		]);
+		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("sends a message when only the host may answer the ask", async () => {
+		h.onHost = false;
+		waits({ requiresHost: true });
+		await render();
+		await type("carry on");
+
+		expect(h.answer).not.toHaveBeenCalled();
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["carry on"]);
+	});
+
+	it("sends the words as a message when the ask was already settled, takes its card away, and never asks it again", async () => {
+		h.answer.mockRejectedValue({ code: "CONFLICT" });
+		waits();
+		await render();
+		expect(q("run-dock")).not.toBeNull();
+		await type("use pnpm");
+
+		expect(h.answer).toHaveBeenCalledTimes(1);
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["use pnpm"]);
+		expect(box()).toBe("");
+		expect(q("run-dock")).toBeNull();
+
+		await type("and lint");
+		expect(h.answer).toHaveBeenCalledTimes(1);
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual([
+			"use pnpm",
+			"and lint",
+		]);
+	});
+
+	/** The card itself above the box, over the ask the page holds. */
+	const docked = () => {
+		const { openAsks } = invState as unknown as { openAsks: PendingAsk[] };
+		slotState.slots.dock = (
+			<AskDock asks={openAsks} threadId="inv-1" agent="Agent" onHost />
+		);
+		onTestFinished(() => {
+			slotState.slots.dock = null;
+		});
+	};
+	const write = async (text: string) => {
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, text);
+	};
+	const declined = (reason?: string) => ({
+		id: "inv-1",
+		askId: ASK,
+		answer: { kind: "permission", decision: "deny", reason },
+	});
+
+	it("the card's Decline takes the words in the box with it, and empties the box", async () => {
+		waits();
+		docked();
+		await render();
+		expect(q("ask-dock-words")).toBeNull();
+		await write("use pnpm");
+		expect(q("ask-dock-words")?.textContent).toBe(
+			"Decline also sends your words, as the next message.",
+		);
+		await act(async () => q("ask-dock-deny")?.click());
+
+		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+			declined("use pnpm"),
+		]);
+		expect(sendMessage).not.toHaveBeenCalled();
+		expect(box()).toBe("");
+	});
+
+	it("Alt+N takes the words with it too, and a PrismaLens tool hears them as the reason", async () => {
+		waits({
+			source: { kind: "tool", tool: "pl_pr_finish", requestId: "merge-1" },
+		});
+		docked();
+		await render();
+		await write("wait for the review");
+		expect(q("ask-dock-words")?.textContent).toBe(
+			"Decline sends your words as the reason.",
+		);
+		await act(async () => {
+			window.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					code: "KeyN",
+					altKey: true,
+					bubbles: true,
+				}),
+			);
+		});
+
+		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+			declined("wait for the review"),
+		]);
+		expect(box()).toBe("");
+	});
+
+	it("keeps the words when the card's Decline does not go through", async () => {
+		h.answer.mockRejectedValue(new Error("offline"));
+		waits();
+		docked();
+		await render();
+		await write("use pnpm");
+		await act(async () => q("ask-dock-deny")?.click());
+
+		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+			declined("use pnpm"),
+		]);
+		expect(box()).toBe("use pnpm");
+	});
+
+	it("words with a quote go as a message, so the quote is not lost", async () => {
+		waits();
+		await render();
+		const chip = quoteOf("a line of the answer", {
+			threadId: "00000000-0000-4000-8000-000000000001",
+			kind: "transcript",
+		});
+		if (!chip) throw new Error("no quote");
+		await act(async () => {
+			expect(sendQuote("inv-1", chip)).toBe(true);
+		});
+		await act(async () => {
+			getEditor(q("composer-input") as HTMLElement).commands.focus("end");
+			getEditor(q("composer-input") as HTMLElement).commands.insertContent(
+				"why this?",
+			);
+		});
+		await act(async () => q("composer-send")?.click());
+
+		expect(h.answer).not.toHaveBeenCalled();
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["why this?"]);
+		expect(sendMessage.mock.calls[0]?.[2]).toMatchObject({
+			fields: { quotes: [chip.quote] },
+		});
+	});
+
+	it.each([
+		[
+			"a reference",
+			() =>
+				sendReference("inv-1", {
+					kind: "pull_request",
+					id: "128",
+					label: "#128",
+				}),
+		],
+		[
+			"a file still loading",
+			() =>
+				getEditor(q("composer-input") as HTMLElement).commands.insertContent({
+					type: "chip",
+					attrs: {
+						chip: "file",
+						key: "f1",
+						name: "trace.log",
+						type: "text/plain",
+						size: 12,
+					},
+				}),
+		],
+	])(
+		"words beside %s are no reason: Decline goes alone and the draft stays",
+		async (_what, add) => {
+			waits();
+			docked();
+			await render();
+			await write("use pnpm");
+			await act(async () => {
+				expect(add()).toBe(true);
+			});
+			const draft = () =>
+				getEditor(q("composer-input") as HTMLElement).getJSON();
+			const before = draft();
+			expect(JSON.stringify(before)).toContain('"type":"chip"');
+			expect(q("ask-dock-words")).toBeNull();
+			await act(async () => q("ask-dock-deny")?.click());
+
+			expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+				{
+					id: "inv-1",
+					askId: ASK,
+					answer: { kind: "permission", decision: "deny" },
+				},
+			]);
+			expect(draft()).toEqual(before);
+		},
+	);
+
+	it("a command in the box is no reason: Decline goes alone and the command stays", async () => {
+		waits();
+		docked();
+		await render();
+		await write("/btw what is left");
+		expect(q("ask-dock-words")).toBeNull();
+		await act(async () => q("ask-dock-deny")?.click());
+
+		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+			{
+				id: "inv-1",
+				askId: ASK,
+				answer: { kind: "permission", decision: "deny" },
+			},
+		]);
+		expect(box()).toBe("/btw what is left");
+	});
+
+	it.each([
+		["an agent's ask", undefined, "Type to decline and send a message"],
+		[
+			"a PrismaLens tool's ask",
+			{ kind: "tool", tool: "pl_pr_finish", requestId: "merge-1" } as const,
+			"Type to decline with a reason",
+		],
+	])(
+		"the empty box says what typing does to %s",
+		async (_name, source, hint) => {
+			waits(source ? { source } : {});
+			await render();
+			expect(
+				q("composer-input")
+					?.querySelector("[data-placeholder]")
+					?.getAttribute("data-placeholder"),
+			).toBe(hint);
+		},
+	);
+
+	it("keeps the words in the box when the decline failed for another reason", async () => {
+		h.answer.mockRejectedValue(new Error("offline"));
+		waits();
+		await render();
+		await type("use pnpm");
+
+		expect(sendMessage).not.toHaveBeenCalled();
+		expect(box()).toBe("use pnpm");
+	});
+});
+
 describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 	it("on a finished thread is unlocked, and a Full access pick goes with the next send as accessLevel full-access", async () => {
 		finished();
@@ -604,6 +1046,98 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 		expect(sent).toEqual({ accessLevel: "full-access" });
 	});
 
+	it.each(
+		(
+			[
+				["antigravity", ["default", "accept-edits", "auto", "plan"]],
+				["opencode", ["build", "plan"]],
+			] as const
+		).flatMap(([agent, modes]) =>
+			(
+				[
+					["supervised", "Ask always"],
+					["auto-edits", "Auto-accept edits"],
+					["auto", "Auto"],
+					["full-access", "Full access"],
+				] as const
+			).map(([level, name]) => [agent, level, name, modes] as const),
+		),
+	)(
+		"on a finished %s thread sends a pick of %s and reads %s",
+		async (agent, level, name, modes) => {
+			const own = invState.investigation;
+			h.agents = [
+				{
+					id: agent,
+					label: "Its agent",
+					installed: true,
+					models: { source: "harness", asOf: "", entries: [] },
+					checked: {
+						outcome: "answers-acp",
+						modes: modes.map((id) => ({ id, name: id })),
+					},
+				},
+			];
+			try {
+				finished();
+				invState.investigation = {
+					...invState.investigation,
+					harness: agent,
+					accessLevel: level === "auto-edits" ? "supervised" : "auto-edits",
+				};
+				await render();
+				await act(async () => q("access-chip")?.click());
+				await act(async () => {
+					await vi.dynamicImportSettled();
+				});
+				await act(async () => q(`access-level-${level}`)?.click());
+				expect(q("access-chip")?.getAttribute("aria-label")).toBe(
+					`Permission: ${name}`,
+				);
+				const field = q("composer-input");
+				if (!field) throw new Error("no composer input");
+				await typeIn(field, "go on");
+				await act(async () => q("composer-send")?.click());
+				expect(sendMessage).toHaveBeenCalledTimes(1);
+				const options = sendMessage.mock.calls[0]?.[2] as {
+					fields?: { accessLevel?: string };
+					to?: { accessLevel?: string };
+				};
+				expect({ ...options.to, ...options.fields }.accessLevel).toBe(level);
+			} finally {
+				h.agents = [];
+				invState.investigation = own;
+			}
+		},
+	);
+
+	it("on a finished thread sends a Fast pick as fast true", async () => {
+		finished();
+		await render();
+		await act(async () => q("agent-picker")?.click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const fast = q("speed-fast");
+		if (!fast) throw new Error("the panel did not open");
+		await act(async () => fast.click());
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "fix it");
+		await act(async () => q("composer-send")?.click());
+
+		expect(sendMessage).toHaveBeenCalledTimes(1);
+		const options = sendMessage.mock.calls[0]?.[2] as {
+			to?: object;
+			fields?: object;
+		};
+		const { draftScope: _scope, ...sent } = {
+			...options.to,
+			...options.fields,
+		} as Record<string, unknown>;
+		expect(sent).toEqual({ fast: true });
+	});
+
 	it('while the run is active is locked and says "The agent is working. Change it when the turn ends."', async () => {
 		await render();
 		const chip = q("access-chip");
@@ -619,7 +1153,7 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 	});
 
 	it("on a finished alert thread shows Settings' non-default Auto-accept edits level rather than the alert's Auto level", async () => {
-		h.accessLevels = { "mock-harness": "auto-edits" };
+		h.accessLevels = { "claude-code": "auto-edits" };
 		finished({ triggerType: "auto_critical", accessLevel: "auto" });
 		await render();
 		expect(q("access-chip")?.getAttribute("aria-label")).toBe(
@@ -629,9 +1163,15 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 });
 
 describe("a finished thread sent to another agent", () => {
-	const agent = () => q("agent-picker")?.textContent;
+	const agent = () => q("agent-picker")?.getAttribute("aria-label");
 	const sendToCodex = async () => {
 		await act(async () => q("agent-picker")?.click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const codex = q("model-option");
+		if (!codex) throw new Error("the list did not open");
+		await act(async () => codex.click());
 		const field = q("composer-input");
 		if (!field) throw new Error("no composer input");
 		await typeIn(field, "carry on");
@@ -641,16 +1181,37 @@ describe("a finished thread sent to another agent", () => {
 	it("shows the new agent before the thread's row names it, and the thread's own again when that run ends without switching", async () => {
 		finished();
 		await render();
-		expect(agent()).toBe("Agent base-model");
+		expect(agent()).toBe("Model: Agent base-model");
 		await sendToCodex();
 		expect(sendMessage.mock.calls[0]?.[2].fields.harness).toBe("codex");
-		expect(agent()).toBe("Codex gpt-x");
+		expect(agent()).toBe("Model: Codex gpt-x");
 		invState.isActive = true;
 		await render();
-		expect(agent()).toBe("Codex gpt-x");
+		expect(agent()).toBe("Model: Codex gpt-x");
 		finished();
 		await render();
-		expect(agent()).toBe("Agent base-model");
+		expect(agent()).toBe("Model: Agent base-model");
+	});
+
+	it("keeps showing the new agent's picked Fast until the thread's row names that agent", async () => {
+		finished();
+		await render();
+		await act(async () => q("agent-picker")?.click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		await act(async () => q("model-option")?.click());
+		await act(async () => q("speed-fast")?.click());
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "carry on");
+		await act(async () => q("composer-send")?.click());
+		expect(sendMessage.mock.calls[0]?.[2].fields).toMatchObject({
+			harness: "codex",
+			fast: true,
+		});
+		expect(agent()).toBe("Model: Codex gpt-x");
+		expect(q("speed-chip")?.getAttribute("aria-label")).toBe("Speed: Fast");
 	});
 
 	it("keeps the pick unsent when the API refuses the message, so the next send asks for that agent again", async () => {
@@ -749,6 +1310,89 @@ describe("the thread page's view level (COMP1)", () => {
 	});
 });
 
+describe("the thread page's opening message", () => {
+	const source = "00000000-0000-4000-8000-0000000000aa";
+
+	async function open(opening: CanonicalEvent) {
+		finished();
+		h.realTranscript = true;
+		invState.events = [opening];
+		await render();
+		const row = q("transcript-operator");
+		if (!row) throw new Error("no opening message");
+		return row;
+	}
+
+	/** The thread "Continue as thread" makes: a person's fork, opening on the source thread's words. */
+	function openContinued(name = "Fix the retries") {
+		panelState.startedBy = {
+			id: source,
+			title: name,
+			link: `/threads/${source}`,
+			state: "idle",
+			unread: 0,
+			via: "fork",
+		};
+		return open({
+			...said(1, "Read the retry code"),
+			origin: {
+				kind: "thread",
+				id: source,
+				name,
+				link: `/threads/${source}`,
+			},
+		} as CanonicalEvent);
+	}
+
+	/** The message menu's Edit entry, read once the menu has drawn its Copy entry. */
+	async function menuEdit(row: HTMLElement) {
+		await act(async () => {
+			row.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+		});
+		await vi.waitFor(() =>
+			expect(q("menu-copy")?.textContent).toContain("Copy"),
+		);
+		return q("menu-edit");
+	}
+
+	it("names the source thread and links to it, not You, on a thread continued from a sub-agent", async () => {
+		const row = await openContinued();
+		const starter = row.querySelector('[data-testid="transcript-starter"]');
+		expect(starter?.textContent).toBe("Fix the retries");
+		expect(starter?.getAttribute("href")).toBe(`/threads/${source}`);
+		expect(row.textContent).not.toContain("You");
+	});
+
+	it("does not offer Edit on a thread continued from a sub-agent", async () => {
+		const row = await openContinued();
+		expect(await menuEdit(row)).toBeNull();
+	});
+
+	it('links a source thread titled "You" by that name and does not offer Edit', async () => {
+		const row = await openContinued("You");
+		const starter = row.querySelector('[data-testid="transcript-starter"]');
+		expect(starter?.textContent).toBe("You");
+		expect(starter?.getAttribute("href")).toBe(`/threads/${source}`);
+		expect(await menuEdit(row)).toBeNull();
+	});
+
+	it("has no starter link and offers Edit when the person wrote it", async () => {
+		const row = await open(said(1, "Read the retry code"));
+		expect(row.querySelector('[data-testid="transcript-starter"]')).toBeNull();
+		expect(row.querySelector('[data-testid="message-meta"]')?.textContent).toBe(
+			`You, ${formatClock("2026-11-26T05:00:00.000Z")}, sent`,
+		);
+		expect((await menuEdit(row))?.textContent).toBe("Edit");
+	});
+});
+
 describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
 	it("is absent on a turn its agent's exits left cut, which Resume continues instead of Retry", async () => {
 		finished({
@@ -772,6 +1416,49 @@ describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
 		});
 		await render();
 		expect(q("failed-dock-retry")?.textContent).toBe("Retry");
+	});
+});
+
+describe("the thread page when reading its thread fails", () => {
+	afterEach(() => Object.assign(invState, { error: null }));
+
+	it("keeps the conversation when a later read can't reach the server", async () => {
+		h.realTranscript = true;
+		invState.events = [said(1, "Why is checkout slow?")];
+		await render();
+		expect(q("transcript")?.textContent).toContain("Why is checkout slow?");
+		Object.assign(invState, {
+			error: new Error("Unable to connect to API server"),
+		});
+		await render();
+		expect(q("transcript")?.textContent).toContain("Why is checkout slow?");
+		expect(container.textContent).not.toContain(
+			"Unable to connect to API server",
+		);
+	});
+
+	it.each([401, 403])(
+		"takes the conversation away when the server refuses this device (%s)",
+		async (status) => {
+			await render();
+			expect(q("transcript")).not.toBeNull();
+			Object.assign(invState, {
+				error: Object.assign(new Error("Pair this device again"), { status }),
+			});
+			await render();
+			expect(q("transcript")).toBeNull();
+			expect(q("composer-input")).toBeNull();
+			expect(container.textContent).toContain("Pair this device again");
+		},
+	);
+
+	it("says the thread is gone once the server answers that it is", async () => {
+		Object.assign(invState, {
+			error: Object.assign(new Error("Not found"), { status: 404 }),
+		});
+		await render();
+		expect(q("transcript")).toBeNull();
+		expect(container.textContent).toContain("No thread here.");
 	});
 });
 
@@ -977,4 +1664,263 @@ it("Show browser while a sub-agent's view fills the panel replaces that view", a
 		q("thread-panel")?.querySelector('[data-testid="browser-pane"]'),
 	).not.toBeNull();
 	expect(q("subagent-pane")).toBeNull();
+});
+
+describe("outside text never replaces the message box", () => {
+	const FIRST = "pool size was halved";
+	const SECOND = "p99 climbed to 4s";
+	const quote = (text: string) =>
+		quoteOf(text, {
+			threadId: "00000000-0000-4000-8000-000000000001",
+			kind: "transcript",
+		}) as QuoteChip;
+	const box = () => {
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		return field;
+	};
+	/** The box's words without its chips; a paragraph or a line break starts a new line. */
+	const words = () =>
+		Array.from(box().querySelectorAll("p"), (p) => {
+			const line = p.cloneNode(true) as HTMLElement;
+			for (const extra of line.querySelectorAll(
+				".composer-chip, br.ProseMirror-trailingBreak",
+			))
+				extra.remove();
+			for (const br of line.querySelectorAll("br")) br.replaceWith("\n");
+			return line.textContent ?? "";
+		})
+			.join("\n")
+			.split("\n")
+			.map((line) => line.replace(/[^\S\n]+/g, " ").trim())
+			.join("\n")
+			.trim();
+	const chips = (id: "composer-quote" | "composer-file") =>
+		Array.from(
+			box().querySelectorAll(`[data-testid="${id}"]`),
+			(c) => c.querySelector('[data-testid="composer-chip-open"]')?.textContent,
+		);
+	const open = async () => {
+		finished();
+		await render();
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+	};
+	const type = async (text: string) => {
+		await act(async () => {
+			getEditor(box()).commands.focus("end");
+		});
+		await typeIn(box(), text);
+	};
+	const addQuote = async (text: string) => {
+		await act(async () => {
+			expect(sendQuote("inv-1", quote(text))).toBe(true);
+		});
+		expect(chips("composer-quote")).toContain(text);
+	};
+	const addFile = async () => {
+		const input = q("composer-file-input") as HTMLInputElement;
+		Object.defineProperty(input, "files", {
+			value: [new File(["p99"], "latency.txt", { type: "text/plain" })],
+			configurable: true,
+		});
+		await act(async () => {
+			input.dispatchEvent(new Event("change", { bubbles: true }));
+		});
+		expect(chips("composer-file")).toEqual(["latency.txt"]);
+	};
+	const askAsideOn = (text: string) =>
+		act(async () => primeAside("inv-1", quote(text)));
+	const composed = (text: string) => act(async () => compose(text));
+	const send = () =>
+		act(async () => {
+			q("composer-send")?.click();
+			await vi.dynamicImportSettled();
+		});
+
+	it("Ask aside on an empty box puts /btw and the quote chip in it", async () => {
+		await open();
+		await askAsideOn(FIRST);
+		expect(words()).toBe("/btw");
+		expect(chips("composer-quote")).toEqual([FIRST]);
+	});
+
+	it("Ask aside keeps the typed text, the earlier quote and the file, and puts /btw before the text", async () => {
+		await open();
+		await type("why is it slow");
+		await addQuote(FIRST);
+		await addFile();
+		await askAsideOn(SECOND);
+		expect(words()).toBe("/btw why is it slow");
+		expect(chips("composer-quote")).toEqual([FIRST, SECOND]);
+		expect(chips("composer-file")).toEqual(["latency.txt"]);
+	});
+
+	it("Ask aside on a box that starts with /btw adds the new quote and no second /btw", async () => {
+		await open();
+		await type("/btw why is it slow");
+		await addQuote(FIRST);
+		await askAsideOn(SECOND);
+		expect(words()).toBe("/btw why is it slow");
+		expect(chips("composer-quote")).toEqual([FIRST, SECOND]);
+	});
+
+	it("Ask aside on a box that starts with /compact changes nothing and says to send or clear it first", async () => {
+		await open();
+		await type("/compact keep the pool notes");
+		await addQuote(FIRST);
+		await askAsideOn(SECOND);
+		expect(words()).toBe("/compact keep the pool notes");
+		expect(chips("composer-quote")).toEqual([FIRST]);
+		expect(q("composer-hint")?.textContent).toBe(
+			"Send or clear /compact first, then ask aside.",
+		);
+	});
+
+	it("Composed text goes after the typed text, quote and file, a blank line between", async () => {
+		await open();
+		await type("my own words");
+		await addQuote(FIRST);
+		await addFile();
+		await composed("Resolve the conflicts in pool.ts");
+		expect(words()).toBe("my own words\n\nResolve the conflicts in pool.ts");
+		expect(chips("composer-quote")).toEqual([FIRST]);
+		expect(chips("composer-file")).toEqual(["latency.txt"]);
+		const walker = document.createTreeWalker(box(), NodeFilter.SHOW_TEXT);
+		let added = walker.nextNode();
+		while (added && !added.textContent?.includes("Resolve the conflicts"))
+			added = walker.nextNode();
+		if (!added) throw new Error("the composed text is not in the box");
+		expect(
+			Array.from(box().querySelectorAll(".composer-chip"), (chip) =>
+				chip.compareDocumentPosition(added),
+			),
+		).toEqual([
+			Node.DOCUMENT_POSITION_FOLLOWING,
+			Node.DOCUMENT_POSITION_FOLLOWING,
+		]);
+	});
+
+	it("The same composed text is added once, and again after the person edits it", async () => {
+		await open();
+		await type("my own words");
+		await composed("Explain the retry");
+		await composed("Explain the retry");
+		expect(words()).toBe("my own words\n\nExplain the retry");
+		await type(" in one line");
+		await composed("Explain the retry");
+		expect(words()).toBe(
+			"my own words\n\nExplain the retry in one line\n\nExplain the retry",
+		);
+	});
+
+	it("Sending /btw asks a side question with the bare text and both quotes, and keeps only the file", async () => {
+		h.asidePanel = true;
+		await open();
+		await type("/btw why is it slow");
+		await addQuote(FIRST);
+		await addQuote(SECOND);
+		await addFile();
+		await send();
+		expect(h.sideFork.mock.calls.map(([request]) => request)).toEqual([
+			{
+				id: "inv-1",
+				mode: "side",
+				text: "why is it slow",
+				quotes: [quote(FIRST).quote, quote(SECOND).quote],
+			},
+		]);
+		expect(sendMessage).not.toHaveBeenCalled();
+		expect(words()).toBe("");
+		expect(chips("composer-quote")).toEqual([]);
+		expect(chips("composer-file")).toEqual(["latency.txt"]);
+		expect(q("composer-hint")?.textContent).toBe(
+			"Your files are still here. A side question can't take files.",
+		);
+	});
+
+	it("Sending /btw with no side question panel listening fails and keeps the text, quote and file", async () => {
+		await open();
+		await type("/btw why is it slow");
+		await addQuote(FIRST);
+		await addFile();
+		await send();
+		expect(q("composer-refusal")?.textContent).toBe(
+			"Side questions aren't ready yet. Try again.",
+		);
+		expect(words()).toBe("/btw why is it slow");
+		expect(chips("composer-quote")).toEqual([FIRST]);
+		expect(chips("composer-file")).toEqual(["latency.txt"]);
+		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("Sending /btw with a quote but no question asks for one, and sends nothing to either agent", async () => {
+		h.asidePanel = true;
+		await open();
+		await askAsideOn(FIRST);
+		await send();
+		expect(q("composer-refusal")?.textContent).toBe(
+			"Type your question after /btw.",
+		);
+		expect(h.sideFork).not.toHaveBeenCalled();
+		expect(sendMessage).not.toHaveBeenCalled();
+		expect(words()).toBe("/btw");
+		expect(chips("composer-quote")).toEqual([FIRST]);
+	});
+
+	describe("while the draft's save holds the side question back", () => {
+		/** Sends `/btw` with a file while a save is on its way; returns what lets that save finish. */
+		const sendDuringSave = async () => {
+			let finish = () => {};
+			h.saveDraft.mockClear();
+			h.saveDraft.mockImplementationOnce(
+				() =>
+					new Promise((done) => {
+						finish = () => done({ rev: 1, generation: 0 });
+					}),
+			);
+			h.asidePanel = true;
+			await open();
+			await type("/btw why is it slow");
+			await addFile();
+			await waitForUi(() => expect(h.saveDraft).toHaveBeenCalled());
+			await send();
+			expect(h.sideFork).not.toHaveBeenCalled();
+			return async () => {
+				await act(async () => finish());
+				await waitForUi(() => expect(h.sideFork).toHaveBeenCalledOnce());
+				expect(h.sideFork.mock.calls[0]?.[0].text).toBe("why is it slow");
+				expect(q("composer-hint")?.textContent).toBe(
+					"Your files are still here. A side question can't take files.",
+				);
+			};
+		};
+
+		it("keeps what you typed and quoted after Send", async () => {
+			const land = await sendDuringSave();
+			await type(" on Mondays");
+			await addQuote(SECOND);
+			await land();
+			expect(words()).toBe("/btw why is it slow on Mondays");
+			expect(chips("composer-quote")).toEqual([SECOND]);
+			expect(chips("composer-file")).toEqual(["latency.txt"]);
+		});
+
+		it("leaves the focus where you moved it, and only the file in the box", async () => {
+			const land = await sendDuringSave();
+			const elsewhere = document.body.appendChild(
+				document.createElement("input"),
+			);
+			onTestFinished(() => elsewhere.remove());
+			await act(async () => elsewhere.focus());
+			await land();
+			await act(async () => {
+				await new Promise((done) => requestAnimationFrame(done));
+			});
+			expect(document.activeElement).toBe(elsewhere);
+			expect(words()).toBe("");
+			expect(chips("composer-file")).toEqual(["latency.txt"]);
+		});
+	});
 });

@@ -287,9 +287,8 @@ export function threadSession(
 		typeof wake?.payload.maxAttempts === "number"
 			? wake.payload.maxAttempts
 			: opts.maxAttempts;
-	const nextTry = wake
-		? nextTryOf(wake, row.limitResetsAt, opts.maxAttempts)
-		: null;
+	const resetsAt = wake ? limitResetOf(wake.payload, row.limitResetsAt) : null;
+	const nextTry = wake ? nextTryOf(wake, resetsAt, opts.maxAttempts) : null;
 	const autoResume = row.autoResume ?? opts.resumeAfterLimit;
 	const message =
 		typeof wake?.payload.message === "string"
@@ -304,7 +303,7 @@ export function threadSession(
 		...(limited && wake
 			? {
 					limit: {
-						resetsAt: row.limitResetsAt?.toISOString() ?? null,
+						resetsAt: resetsAt?.toISOString() ?? null,
 						since: wake.createdAt.toISOString(),
 						autoResume,
 						...(autoResume && wake.state === "pending"
@@ -322,6 +321,16 @@ export function threadSession(
 				}
 			: {}),
 	};
+}
+
+/** A limit's reset, from its own wake so one read holds both; a wake saved before it carried one uses the thread's. */
+export function limitResetOf(
+	payload: Record<string, unknown>,
+	threadReset: Date | null,
+): Date | null {
+	const { resetsAt } = payload;
+	if (resetsAt === undefined) return threadReset;
+	return typeof resetsAt === "string" ? new Date(resetsAt) : null;
 }
 
 /**

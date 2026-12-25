@@ -1347,8 +1347,15 @@ describe("run snapshot reaping (#637 N3)", () => {
 		openTestHome(tmp);
 		try {
 			const runDir = join(tmp, "state", "runs", "inv-reap");
-			mkdirSync(join(runDir, "repo"), { recursive: true });
-			writeFileSync(join(runDir, "repo", "file.txt"), "x");
+			const origin = join(tmp, "origin");
+			mkdirSync(origin);
+			writeFileSync(join(origin, "file.txt"), "x");
+			const git = (...args: string[]) =>
+				execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], { cwd: origin });
+			git("init", "-q", "-b", "main");
+			git("add", "file.txt");
+			git("commit", "-q", "-m", "init");
+			git("clone", "-q", origin, join(runDir, "repo"));
 			mocks.conductRun.mockReset();
 			mocks.conductRun.mockImplementation(async ({ transcriptFile }: { transcriptFile: string }) => {
 				mkdirSync(dirname(transcriptFile), { recursive: true });
@@ -2575,6 +2582,21 @@ describe("toolsServer per run and follow-up (#848)", () => {
 		const updateCall = findWorkspaceCall(updateStatus);
 		const parsed = JSON.parse(updateCall[1].workspace ?? "{}");
 		expect(parsed.toolsServer).toBe(leasedName);
+	});
+
+	it.each([
+		["set to wait for the person", { unattended: false, waitForAsks: true }, { attended: true, waitForAsks: true }],
+		["with nobody watching", { unattended: true }, { attended: false, waitForAsks: false }],
+	])("the tools of a scheduled run %s know it", async (_when, how, scope) => {
+		const lease = vi.fn(async (_id: string, serverName: string) => ({ serverName }) as never);
+		mocks.conductRun.mockResolvedValue({ report: { summary: "done", rootCause: null, nextSteps: [] } });
+		await runInvestigationJob(
+			{ id: "job-ts-w", investigationId: "inv-ts-w", attempts: 1 },
+			{ threadId: "inv-ts-w", startedBy: "schedule", ...how },
+			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
+			fakePorts({ gateway: { lease, revoke: vi.fn() } }),
+		);
+		expect(lease.mock.calls.map((c) => (c as unknown[])[4])).toEqual([expect.objectContaining(scope)]);
 	});
 
 	it("toolsServer: a follow-up of a run named prismalens-reused1234 serves as prismalens and writes that in its rebuilt workspace (#1101)", async () => {

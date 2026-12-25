@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 // Areas (#1419): @area:core
 
-import { expect, type Locator } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import { hideQueryDevtools, setTheme } from "./live-stream-fixtures";
 
@@ -18,18 +18,22 @@ test.describe("Hint: the only tooltip", () => {
 	test("opens on hover, never catches the pointer, and the trigger has no native title", async ({
 		page,
 	}) => {
-		await page.goto("/settings");
+		await page.goto("/new");
 		// The thread list renders once the app has hydrated, so the hover lands.
 		await expect(page.getByTestId("thread-list")).toBeVisible();
 		// The sidebar's Hide button: an icon whose name lives in its Hint.
 		const create = page.getByTestId("sidebar").getByTestId("sidebar-hide");
 		await expect(create).toBeVisible();
 		expect(await create.getAttribute("title")).toBeNull();
-		await create.hover();
 		const hint = page.getByTestId("hint");
-		await expect(hint).toBeVisible();
-		await expect(hint).toHaveCSS("pointer-events", "none");
-		await expect(hint).toHaveAttribute("data-float", "tip");
+		// Home still settles after the list shows, and a redraw closes the tip under a still pointer.
+		await expect(async () => {
+			await page.mouse.move(0, 0);
+			await create.hover();
+			await expect(hint).toBeVisible({ timeout: 2_000 });
+			await expect(hint).toHaveCSS("pointer-events", "none", { timeout: 500 });
+			await expect(hint).toHaveAttribute("data-float", "tip", { timeout: 500 });
+		}).toPass({ timeout: 15_000 });
 	});
 
 	test("the shell carries no DOM title attribute anywhere", async ({
@@ -39,12 +43,14 @@ test.describe("Hint: the only tooltip", () => {
 			"/settings?tab=projects",
 			"/settings?tab=usage",
 			"/settings",
+			"/new",
 		]) {
 			await page.goto(path);
-			await expect(page.getByTestId("sidebar")).toBeVisible();
+			const bar = path === "/new" ? "sidebar" : "pages-column";
+			await expect(page.getByTestId(bar)).toBeVisible();
 			const titled = await page
 				.locator(
-					"[data-testid=sidebar] [title], [data-testid=page-header] [title]",
+					"[data-testid=sidebar] [title], [data-testid=pages-column] [title], [data-testid=page-header] [title]",
 				)
 				.count();
 			expect(titled, `${path}: elements with a title attribute`).toBe(0);
@@ -57,7 +63,7 @@ test.describe("Hint: the only tooltip", () => {
 		test("does not open: tooltips render only where (hover: hover)", async ({
 			page,
 		}) => {
-			await page.goto("/settings");
+			await page.goto("/new");
 			expect(
 				await page.evaluate(() => matchMedia("(hover: hover)").matches),
 			).toBe(false);
@@ -79,88 +85,79 @@ test.describe("Hint: the only tooltip", () => {
 });
 
 test.describe("Select: keyboard", () => {
-	async function stateFilter(page: import("@playwright/test").Page) {
-		await page.goto("/new");
-		const filter = page.getByTestId("sidebar-filter");
-		await expect(filter).toHaveAttribute("aria-haspopup", "dialog");
-		await filter.click();
-		await expect(page.getByTestId("thread-filters")).toBeVisible();
-		return page.getByTestId("thread-filter-state");
+	const DAYS = ["1 day", "3 days", "7 days", "14 days", "30 days"];
+	/** How long a quiet thread waits before it settles: five choices, 7 days unless changed. */
+	async function settleDays(page: Page) {
+		await page.goto("/settings");
+		const trigger = page.getByTestId("general-settle-days");
+		await expect(trigger).toHaveText("7 days");
+		return trigger;
 	}
+	test.afterEach(async ({ page }) => {
+		const res = await page.request.put("/api/threads/settings", {
+			data: { settleAfterDays: 7 },
+		});
+		expect(res.status(), await res.text()).toBe(200);
+	});
 
 	test("Enter opens, arrows move, Enter chooses, Esc closes without changing", async ({
 		page,
 	}) => {
-		const trigger = await stateFilter(page);
+		const trigger = await settleDays(page);
 		await expect(trigger).toHaveAttribute("role", "combobox");
-		const initial =
-			(await trigger.textContent())?.replace(/^State/, "").trim() ?? "";
 
 		await trigger.focus();
 		await page.keyboard.press("Enter");
 		const list = page.getByRole("listbox");
 		await expect(list).toBeVisible();
 		const options = list.getByRole("option");
-		const names = (await options.allInnerTexts()).map((t) => t.trim());
-		expect(names.length).toBeGreaterThan(2);
-		const at = names.indexOf(initial);
-		expect(at).toBeGreaterThanOrEqual(0);
-		expect(at).toBeLessThan(names.length - 1);
-		await expect(options.nth(at)).toBeFocused();
+		await expect(options).toHaveText(DAYS);
+		await expect(options.nth(2)).toBeFocused();
 
 		await page.keyboard.press("ArrowDown");
-		await expect(options.nth(at + 1)).toBeFocused();
+		await expect(options.nth(3)).toBeFocused();
 		await page.keyboard.press("ArrowUp");
-		await expect(options.nth(at)).toBeFocused();
+		await expect(options.nth(2)).toBeFocused();
 
 		await page.keyboard.press("ArrowDown");
-		await expect(options.nth(at + 1)).toBeFocused();
+		await expect(options.nth(3)).toBeFocused();
 		await page.keyboard.press("Enter");
 		await expect(list).toBeHidden();
-		await expect(trigger).toHaveText(`State${names[at + 1]}`);
+		await expect(trigger).toHaveText("14 days");
 		await expect(trigger).toBeFocused();
 
 		await page.keyboard.press("Enter");
 		await expect(list).toBeVisible();
 		await page.keyboard.press("ArrowDown");
-		await expect(options.nth(at + 2)).toBeFocused();
+		await expect(options.nth(4)).toBeFocused();
 		await page.keyboard.press("Escape");
 		await expect(list).toBeHidden();
-		await expect(trigger).toHaveText(`State${names[at + 1]}`);
+		await expect(trigger).toHaveText("14 days");
 		await expect(trigger).toBeFocused();
-		await expect(page.getByTestId("thread-filters")).toBeVisible();
 	});
 
 	test("typeahead jumps to the option that starts with the typed letters", async ({
 		page,
 	}) => {
-		const trigger = await stateFilter(page);
+		const trigger = await settleDays(page);
 		await trigger.focus();
 		await page.keyboard.press("Enter");
 		const list = page.getByRole("listbox");
 		await expect(list).toBeVisible();
-		const names = (await list.getByRole("option").allInnerTexts()).map((t) =>
-			t.trim(),
-		);
-		const target = names.find((n) => n !== (names[0] ?? "")) ?? "";
-
 		await expect(list.getByRole("option", { selected: true })).toBeFocused();
-		await page.keyboard.type(target.slice(0, 2).toLowerCase());
-		await expect(list.getByRole("option", { name: target })).toBeFocused();
+		await page.keyboard.type("30");
+		await expect(list.getByRole("option", { name: "30 days" })).toBeFocused();
 		await page.keyboard.press("Enter");
-		await expect(trigger).toHaveText(`State${target}`);
+		await expect(trigger).toHaveText("30 days");
 	});
 
 	test("the trigger is a button with a combobox role, never a native select", async ({
 		page,
 	}) => {
-		const trigger = await stateFilter(page);
+		const trigger = await settleDays(page);
 		await expect(trigger).toHaveJSProperty("tagName", "BUTTON");
 		// Radix keeps an aria-hidden form twin; the page has no other native select.
-		const native = page
-			.getByTestId("thread-filters")
-			.locator("select:not([aria-hidden=true])");
-		expect(await native.count()).toBe(0);
+		await expect(page.locator("select:not([aria-hidden=true])")).toHaveCount(0);
 	});
 });
 
@@ -344,7 +341,7 @@ for (const theme of ["dark", "light"] as const) {
 	test(`${theme}: keyboard focus draws one solid focus outline`, async ({
 		page,
 	}) => {
-		await page.goto("/settings");
+		await page.goto("/new");
 		await setTheme(page, theme);
 		await expect(page.getByTestId("thread-list")).toBeVisible();
 		const focus = await page.evaluate(() => {

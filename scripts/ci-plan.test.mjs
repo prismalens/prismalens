@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** What a `CI` run runs for a given push (#1052, #1053), with the package tiers read from turbo's own graph. */
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -451,6 +452,7 @@ test("a change to packaging, the gate scripts or the workflows that run the proo
 		"scripts/pack-cli.mjs",
 		"scripts/gate-side-checks.mjs",
 		"scripts/lib/service-proof.mjs",
+		"scripts/lib/update-rollback-proof.mjs",
 	])
 		assert.equal(planFor([file]).full, true, file);
 	// proofs.yml also runs the agent legs, so editing it runs those too.

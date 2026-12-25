@@ -11,6 +11,7 @@ import {
 	deriveTranscript,
 	type TranscriptItem,
 } from "@/lib/investigation-events";
+import { ThemeProvider } from "@/lib/providers/theme-provider";
 import { type AskRecord, deriveAsks } from "@/lib/run-asks";
 import { type ApiMap, type RenderedApp, renderWithApp } from "@/test/render";
 import { Transcript } from "./Transcript";
@@ -237,34 +238,17 @@ describe("a step you denied (#673 w8-18)", () => {
 				}}
 			/>,
 		);
-		const folded = container.querySelector('[data-testid="tools-expand"]');
-		expect(folded?.textContent).toContain("1 denied by you");
-		expect(folded?.textContent).not.toContain("failed");
-		await act(async () => {
-			(folded as HTMLButtonElement).click();
-		});
+		// One step is its own row, with no line over it.
+		expect(container.querySelector('[data-testid="tools-expand"]')).toBeNull();
 		expect(
 			container.querySelector('[data-testid="step-verb"]')?.textContent,
 		).toBe("Denied by you");
+		expect(container.querySelector('[data-testid="tools-failed"]')).toBeNull();
 	});
 });
 
 describe("a tool group", () => {
-	it("folds to one quiet line that opens to its steps", async () => {
-		const step = {
-			n: 1,
-			callId: "c1",
-			title: "git log",
-			command: "git log --oneline -5",
-			kind: "command" as const,
-			verb: "Ran",
-			ok: true,
-			unfinished: false,
-			output: "",
-			at: "2026-10-13T04:30:00Z",
-			took: 1,
-			input: null,
-		};
+	it("shows a stretch of one step as that step's own row", async () => {
 		await show(
 			<Transcript
 				items={[
@@ -281,7 +265,22 @@ describe("a tool group", () => {
 				]}
 				agent="Claude Code"
 				steps={{
-					all: [step],
+					all: [
+						{
+							n: 1,
+							callId: "c1",
+							title: "git log",
+							command: "git log --oneline -5",
+							kind: "command",
+							verb: "Ran",
+							ok: true,
+							unfinished: false,
+							output: "",
+							at: "2026-10-13T04:30:00Z",
+							took: 1,
+							input: null,
+						},
+					],
 					open: new Set<number>(),
 					onToggle: () => {},
 					highlight: null,
@@ -290,13 +289,11 @@ describe("a tool group", () => {
 				}}
 			/>,
 		);
-		const folded = container.querySelector('[data-testid="tools-expand"]');
-		expect(folded?.textContent).toBe("Ran 1 command");
-		expect(container.querySelector('[data-testid="step-verb"]')).toBeNull();
-		await act(async () => {
-			(folded as HTMLButtonElement).click();
-		});
-		expect(container.querySelector('[data-testid="step-verb"]')).not.toBeNull();
+		expect(container.querySelector('[data-testid="tools-expand"]')).toBeNull();
+		expect(
+			container.querySelector('[data-testid="step-title"]')?.textContent,
+		).toBe("git log");
+		expect(container.querySelector('[data-testid="step-body"]')).toBeNull();
 	});
 });
 
@@ -313,6 +310,43 @@ describe("Transcript spine (#1020)", () => {
 		state,
 		mode: "queue",
 		attachments: [],
+	});
+
+	it("prints a declined merge as one quiet line with the reason, never as your message", async () => {
+		const items = deriveTranscript([
+			{
+				kind: "operator_message",
+				runId: "run-1",
+				branchId: "run",
+				path: [],
+				seq: 1,
+				label: null,
+				ts: "2026-11-03T10:00:00.000Z",
+				text: "[PrismaLens] Your mcp__prismalens__pl_merge_pr call was denied by the user: Not today Do not ask again for the same thing.",
+				mode: "queue",
+				delivered: true,
+				origin: {
+					kind: "system",
+					id: "r-1",
+					name: "mcp__prismalens__pl_merge_pr",
+					about: "merging PR #7",
+				},
+			} as CanonicalEvent,
+		]);
+		await show(<Transcript items={items} agent="Agent" />);
+		const lines = [
+			...container.querySelectorAll('[data-testid="transcript-outcome"]'),
+		];
+		expect(lines.map((l) => l.getAttribute("data-verdict"))).toEqual([
+			"denied",
+		]);
+		expect(lines[0]?.textContent).toContain(
+			"You declined merging PR #7Not today",
+		);
+		expect(container.textContent).not.toContain("Do not ask again");
+		expect(
+			container.querySelector('[data-testid="transcript-operator"]'),
+		).toBeNull();
 	});
 
 	// 395146a00 introduces TurnEnd review query, requiring QueryClientProvider.
@@ -462,8 +496,8 @@ describe("Transcript spine (#1020)", () => {
 		).not.toBeNull();
 	});
 
-	it("renders a long tools group of 12 steps with steps.open = {12} and flagged = {6}: step 6 is rendered, steps 4,5 and 7..9 are folded behind two buttons (#1101)", async () => {
-		const stepsAll = Array.from({ length: 12 }, (_, i) => ({
+	it("folds the middle of a 32-step group behind one button and keeps the flagged step in view (#1101)", async () => {
+		const stepsAll = Array.from({ length: 32 }, (_, i) => ({
 			n: i + 1,
 			callId: `call-${i + 1}`,
 			title: `command-${i + 1}`,
@@ -481,8 +515,8 @@ describe("Transcript spine (#1020)", () => {
 		const item: TranscriptItem = {
 			kind: "tools",
 			key: "tools-long",
-			count: 12,
-			summary: "ran 12 commands",
+			count: 32,
+			summary: "ran 32 commands",
 			failed: 0,
 			running: 0,
 			rows: [],
@@ -490,35 +524,42 @@ describe("Transcript spine (#1020)", () => {
 		};
 
 		await show(
-			<Transcript
-				items={[item]}
-				agent="Agent"
-				steps={{
-					all: stepsAll,
-					open: new Set<number>([12]),
-					onToggle: () => {},
-					highlight: null,
-					flagged: new Set<number>([6]),
-					asks: [],
-				}}
-			/>,
+			<ThemeProvider>
+				<Transcript
+					items={[item]}
+					agent="Agent"
+					steps={{
+						all: stepsAll,
+						open: new Set<number>([32]),
+						onToggle: () => {},
+						highlight: null,
+						flagged: new Set<number>([16]),
+						asks: [],
+					}}
+				/>
+			</ThemeProvider>,
 		);
 
-		// Step 6 is flagged and should be rendered in the document
+		// Step 16 is flagged and should be rendered in the document
 		const renderedSteps = Array.from(
 			container.querySelectorAll('[data-testid="step"]'),
 		);
 		const renderedTitles = renderedSteps.map(
 			(el) => el.querySelector('[data-testid="step-title"]')?.textContent,
 		);
-		expect(renderedTitles).toContain("echo 6");
+		expect(renderedTitles).toEqual(
+			[
+				1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+				32,
+			].map((n) => `command-${n}`),
+		);
 
-		// Two unfold buttons should exist with the exact requested text
+		// Ten steps stay at each end; the flagged one is not counted as hidden.
 		const unfoldButtons = Array.from(
 			container.querySelectorAll('[data-testid="steps-unfold"]'),
 		).map((b) => b.textContent);
 
-		expect(unfoldButtons).toEqual(["2 more", "3 more"]);
+		expect(unfoldButtons).toEqual(["11 more"]);
 	});
 
 	// 395146a00 introduces TurnEnd review query, requiring QueryClientProvider.
@@ -894,7 +935,7 @@ describe("refused or unfinished write/edit calls in rendered Transcript", () => 
 		["Edit", "stopped"],
 		["Edit", "restarted"],
 	] as const)(
-		"renders 'Nothing ran' and no 'Changed' for a %s call with a failed result and permission ask closed as %s",
+		"renders a Denied step and no 'Changed' for a %s call with a failed result and permission ask closed as %s",
 		async (toolName, outcome) => {
 			await renderEditRun(
 				toolName,
@@ -915,9 +956,12 @@ describe("refused or unfinished write/edit calls in rendered Transcript", () => 
 				outcome === "stopped" ? "cancelled" : "completed",
 			);
 			expect(
-				container.querySelector('[data-testid="tools-expand"] span.truncate')
-					?.textContent,
-			).toBe("Nothing ran");
+				container.querySelector('[data-testid="tools-expand"]'),
+			).toBeNull();
+			expect(
+				container.querySelector('[data-testid="step-verb"]')?.textContent,
+			).toBe("Denied");
+			expect(container.querySelector('[data-testid="step-lines"]')).toBeNull();
 			expect(
 				container.querySelector('[data-testid="turn-changes"]'),
 			).toBeNull();
@@ -927,7 +971,7 @@ describe("refused or unfinished write/edit calls in rendered Transcript", () => 
 		},
 	);
 
-	it("renders '1 file operation failed' and no change summary for an approved edit that fails", async () => {
+	it("renders a Failed step and no change summary for an approved edit that fails", async () => {
 		await renderEditRun(
 			"Edit",
 			[
@@ -946,24 +990,26 @@ describe("refused or unfinished write/edit calls in rendered Transcript", () => 
 			],
 			"completed",
 		);
+		expect(container.querySelector('[data-testid="tools-expand"]')).toBeNull();
 		expect(
-			container.querySelector('[data-testid="tools-expand"] span.truncate')
-				?.textContent,
-		).toBe("1 file operation failed");
+			container.querySelector('[data-testid="step-verb"]')?.textContent,
+		).toBe("Failed");
+		expect(container.querySelector('[data-testid="step-lines"]')).toBeNull();
 		expect(container.querySelector('[data-testid="turn-changes"]')).toBeNull();
 		expect(container.textContent).not.toContain("Changed");
 	});
 
-	it("renders '1 not finished' and no 'Changed' when stopped before a Write call returns a result", async () => {
+	it("renders a Not finished step and no 'Changed' when stopped before a Write call returns a result", async () => {
 		await renderEditRun(
 			"Write",
 			[ev(4, { kind: "error", message: "investigation cancelled" })],
 			"cancelled",
 		);
+		expect(container.querySelector('[data-testid="tools-expand"]')).toBeNull();
 		expect(
-			container.querySelector('[data-testid="tools-expand"] span.truncate')
-				?.textContent,
-		).toBe("1 not finished");
+			container.querySelector('[data-testid="step-verb"]')?.textContent,
+		).toBe("Not finished");
+		expect(container.querySelector('[data-testid="step-lines"]')).toBeNull();
 		expect(container.querySelector('[data-testid="turn-changes"]')).toBeNull();
 		expect(container.textContent).not.toContain("Wrote");
 		expect(container.textContent).not.toContain("Changed");
@@ -1127,6 +1173,16 @@ describe("a finished turn's edit totals", () => {
 		ev(11, { kind: "agent_step", text: "Done.", toolCalls: [] }),
 	];
 
+	// A turn opened by hand stays open for its thread, so a second press would close it.
+	const openTurn = () =>
+		act(async () =>
+			container
+				.querySelector<HTMLButtonElement>(
+					'[data-testid="turn-fold"][aria-expanded="false"]',
+				)
+				?.click(),
+		);
+
 	it.each([
 		["neither edit carries counts", { filePath: "test/greet.test.js" }],
 		[
@@ -1135,7 +1191,10 @@ describe("a finished turn's edit totals", () => {
 		],
 	])("names the edited files with no line totals when %s", async (_, args) => {
 		await showTurn(RUN, turn(args));
-		expect(textOf("turn-fold")).toBe("Worked for 10s · Edited 2 files");
+		expect(textOf("turn-fold")).toBe(
+			"Worked for 10s · edited greet.js and greet.test.js",
+		);
+		await openTurn();
 		expect(textOf("turn-changes-toggle")).toBe("Changed 2 files");
 		expect(
 			container.querySelector('[data-testid="turn-changes"]'),
@@ -1200,6 +1259,7 @@ describe("a finished turn's edit totals", () => {
 				],
 				{ "investigations.getChanges": getChanges },
 			);
+			await openTurn();
 			const asked = () =>
 				getChanges.mock.calls.some(([c]) => c.query.scope === "turn");
 			for (let i = 0; i < 100 && !asked(); i++)
@@ -1207,11 +1267,13 @@ describe("a finished turn's edit totals", () => {
 			for (let i = 0; i < 5; i++)
 				await act(() => new Promise((done) => setTimeout(done, 0)));
 			expect(asked()).toBe(true);
-			expect(textOf("turn-fold")).toBe("Worked for 10s · Edited 2 files");
+			expect(textOf("turn-fold")).toBe(
+				"Worked for 10s · edited greet.js and greet.test.js",
+			);
 		},
 	);
 
-	it("shows the turn's snapshot totals on both its lines", async () => {
+	it("shows the turn's snapshot totals once opened, its row naming the files", async () => {
 		await showTurn(RUN, turn({ filePath: "test/greet.test.js" }), {
 			"investigations.getChanges": ({
 				query,
@@ -1237,11 +1299,14 @@ describe("a finished turn's edit totals", () => {
 				],
 			}),
 		});
+		await openTurn();
 		// No gap between ticks: a query that lands outside act warns and fails CI.
 		for (let i = 0; i < 100 && textOf("turn-changes-open") !== "+7 −1"; i++)
 			await act(() => new Promise((done) => setTimeout(done, 0)));
 		expect(textOf("turn-changes-open")).toBe("+7 −1");
-		expect(textOf("turn-fold")).toBe("Worked for 10s · Edited 2 files +7 −1");
+		expect(textOf("turn-fold")).toBe(
+			"Worked for 10s · edited greet.js and greet.test.js",
+		);
 	});
 });
 

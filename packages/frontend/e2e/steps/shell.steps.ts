@@ -52,9 +52,13 @@ Then(
 	"the sidebar shows the threads with Search, New thread and Settings as icons and no Projects or Triggers door",
 	async ({ page }) => {
 		const sidebar = page.getByTestId("sidebar");
-		// Search, New thread and Settings are icons: a name and no words.
+		// The list has its own search at full width, so Search's icon is the rail's.
+		await expect(sidebar.getByTestId("list-search")).toHaveAccessibleName(
+			"Search threads",
+		);
+		await expect(sidebar.getByTestId("nav-search")).toBeHidden();
+		// New thread and Settings are icons: a name and no words.
 		for (const [door, name] of [
-			["search", "Search"],
 			["new", "New thread"],
 			["settings", "Settings"],
 		]) {
@@ -95,27 +99,26 @@ When("I open Triggers", async ({ page }) => {
 });
 
 Then(
-	"Triggers is current, the page offers schedules, and the sidebar keeps the threads",
+	"Triggers is current, the page offers schedules, and the sidebar is put away",
 	async ({ page }) => {
-		const sidebar = page.getByTestId("sidebar");
 		await expect(page.getByTestId("settings-nav-triggers")).toHaveAttribute(
 			"aria-current",
 			"page",
 		);
-		// One list of threads in the sidebar on every page (#1020).
 		await expect(
 			page.getByRole("heading", { name: "Schedules", level: 2 }),
 		).toBeVisible();
-		await expect(sidebar.getByTestId("thread-list")).toBeVisible();
+		await expect(page.getByTestId("sidebar")).toBeHidden();
 	},
 );
 
 Then("no button on the page creates anything", async ({ page }) => {
 	const header = page.getByTestId("page-header");
 	await expect(header.getByRole("heading").first()).toBeVisible();
-	await expect(page.getByRole("button", { name: /^(\+ )?new/i })).toHaveCount(
-		0,
-	);
+	// The sidebar beside it keeps its New thread button on every page.
+	await expect(
+		page.getByRole("main").getByRole("button", { name: /^(\+ )?new/i }),
+	).toHaveCount(0);
 });
 
 Given("I am on my chat", async ({ page, unique }) => {
@@ -136,35 +139,22 @@ When("I open Settings", async ({ page }) => {
 });
 
 Then(
-	"the page lists the settings sections beside the app's own sidebar",
+	"the settings pages are the only list beside the page",
 	async ({ page }) => {
 		await expect(page.getByTestId("settings-sections")).toBeVisible();
-		await expect(
-			page.getByTestId("sidebar").getByTestId("nav-new"),
-		).toBeVisible();
+		await expect(page.getByTestId("sidebar")).toBeHidden();
+		await expect(page.getByTestId("thread-list")).toBeHidden();
 	},
 );
-
-When("I open New from the sidebar", async ({ page }) => {
-	await here(page).getByTestId("sidebar").getByTestId("nav-new").click();
-});
 
 const KEYS = new Set(["Escape", "Enter", "Tab", "?"]);
 const OPENS_ON: Record<string, string> = {};
 
-/** A key by its name, Back in Settings' bar, else the button with that label, an open dialog's first. */
+/** A key by its name, Back over the page list, else the button with that label, an open dialog's first. */
 When("I press {string}", async ({ page }, key: string) => {
 	const p = here(page);
 	if (key === "Back") {
-		const backBtn = p.getByTestId("settings-back");
-		if (await backBtn.isVisible().catch(() => false)) {
-			await backBtn.click();
-		} else {
-			await p.goBack();
-			if (p.url().includes("/settings")) {
-				await visit(p, "/new");
-			}
-		}
+		await p.getByTestId("pages-back").click();
 		return;
 	}
 	if (KEYS.has(key) || key.length === 1) {
@@ -183,13 +173,12 @@ When("I open Settings and press Escape", async ({ page }) => {
 	await page.getByTestId("sidebar").getByTestId("nav-settings").click();
 	await expect(page.getByTestId("settings-sections")).toBeVisible();
 	await page.keyboard.press("Escape");
-	if (page.url().includes("/settings")) {
-		await page.goBack();
-	}
 });
 
 When("I hover Search in the sidebar", async ({ page }) => {
-	await visit(page, "/settings");
+	// The rail shows Search as an icon; at full width the list has a search of its own.
+	await page.setViewportSize({ width: 1024, height: 900 });
+	await visit(page, "/new");
 	await page.getByTestId("nav-search").hover();
 });
 
@@ -257,12 +246,10 @@ Then(
 		await strip.getByTestId("strip-menu").click();
 		const menu = page.getByTestId("phone-menu");
 		await expect(menu).toBeVisible();
-		for (const [slug, door] of [
-			["search", "Search"],
-			["settings", "Settings"],
-		]) {
-			await expect(menu.getByTestId(`menu-${slug}`)).toHaveText(door);
-		}
+		await expect(menu.getByTestId("list-search")).toHaveAccessibleName(
+			"Search threads",
+		);
+		await expect(menu.getByTestId("menu-settings")).toHaveText("Settings");
 		// Home is the strip's New and the mark; Projects and Triggers are Settings pages.
 		for (const slug of ["new", "automation", "projects"]) {
 			await expect(menu.getByTestId(`menu-${slug}`)).toHaveCount(0);
@@ -339,10 +326,7 @@ Then(
 	async ({ page }) => {
 		const list = page.getByTestId("settings-section-list");
 		await expect(list).toBeVisible();
-		// Devices folds under Notifications, a tab over its page (SETTINGS_NAV, #1101).
-		await list.getByTestId("settings-section-notifications").click();
-		await expect(page).toHaveURL(/tab=notifications/);
-		await page.getByTestId("settings-tab-devices").click();
+		await list.getByTestId("settings-section-devices").click();
 		await expect(page).toHaveURL(/tab=devices/);
 		await expect(page.getByTestId("devices-list")).toBeVisible();
 		await page
@@ -351,7 +335,9 @@ Then(
 			.click();
 		await expect(page.getByTestId("settings-section-list")).toBeVisible();
 		await list.getByTestId("settings-section-notifications").click();
-		await expect(page.getByTestId("settings-page-tabs")).toBeVisible();
+		await expect(page.getByTestId("settings-title")).toHaveText(
+			"Notifications",
+		);
 		const topbar = page.getByTestId("topbar");
 		const stripSettings = topbar.getByTestId("strip-settings");
 		if (await stripSettings.isVisible().catch(() => false)) {

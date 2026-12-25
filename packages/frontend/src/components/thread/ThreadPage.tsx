@@ -45,6 +45,7 @@ import {
 	modelName,
 	useAgentChoice,
 } from "@/components/agent/agent-choice";
+import { sentChoices } from "@/components/agent/run-choices";
 import { useThreadFollow } from "@/components/attention/thread-follow";
 import { runFollowUpLevel } from "@/components/investigation/follow-up-level";
 import { Transcript } from "@/components/investigation/Transcript";
@@ -54,7 +55,10 @@ import {
 } from "@/components/investigation/transcript/nodes.rewind";
 import { hasTranscriptNode } from "@/components/investigation/transcript/registry";
 import { unseenLabel } from "@/components/investigation/unseen.surface";
-import { useInvestigationRun } from "@/components/investigation/useInvestigationRun";
+import {
+	isConflict,
+	useInvestigationRun,
+} from "@/components/investigation/useInvestigationRun";
 import {
 	itemEventKey,
 	type TranscriptWindow,
@@ -84,7 +88,7 @@ import {
 	useRightPanelControl,
 } from "@/components/shell/LayoutToggles";
 import { RightPanel, useRightPanelWidth } from "@/components/shell/PanelShell";
-import { StatusLabel } from "@/components/shell/ThreadTree";
+import { StatusLabel } from "@/components/shell/ThreadStatus";
 import type {
 	PageState,
 	ThreadPageControls,
@@ -95,6 +99,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
+import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
 import { knownAccessLevel } from "@/lib/access-levels";
@@ -121,6 +126,8 @@ import {
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { useAppCommand } from "@/lib/app-commands";
+import { declineHint } from "@/lib/ask-lines";
+import { askRefusal, startedByPrismaLens } from "@/lib/ask-refusal";
 import { uploadThreadAttachment } from "@/lib/attachments";
 import { useOpeningRead, useReadAdvance } from "@/lib/attention/use-attention";
 import { onCompose } from "@/lib/compose";
@@ -143,9 +150,15 @@ import { formatClock, formatDayClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { deriveTranscript } from "@/lib/investigation-events";
 import { lazyPart, useAfterFirstContent, useAfterFirstPaint } from "@/lib/lazy";
+import {
+	keepThreadView,
+	type ReadingPlace,
+	threadView,
+} from "@/lib/reading-place";
 import { openAsksOf } from "@/lib/run-asks";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { deriveSubagents } from "@/lib/subagents";
+import { useThreadTerminalPlace } from "@/lib/terminal/thread-place";
 import { threadLogin } from "@/lib/thread-login";
 import { onPullThread } from "@/lib/thread-pull";
 import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
@@ -155,6 +168,7 @@ import { BrowserMark } from "./BrowserMark";
 import type { ComposerState } from "./Composer";
 import { ComposerStandIn } from "./ComposerStandIn";
 import { decidedForYou } from "./composer/decided";
+import type { OutsideAdd, OutsideItem } from "./composer/outside";
 import { openNewThread, quoteOf, setItemJumper } from "./composer/quote";
 import { scopedChangesOptions } from "./diff/use-scoped-changes";
 import type { FindView } from "./find/find-highlight";
@@ -192,7 +206,12 @@ import {
 } from "./session/StopDocks";
 import { usePageSlots } from "./slots";
 import { headerPr, PrSurface, ThreadPrChip } from "./ThreadPrChip";
-import { threadLanding } from "./thread-landing";
+import {
+	itemFromHash,
+	threadLanding,
+	useKeptPlace,
+	wasOpenedBySend,
+} from "./thread-landing";
 import { useRewind } from "./use-rewind";
 import { useSentSwitch } from "./use-sent-switch";
 import { useTranscriptJumps } from "./use-transcript-jumps";
@@ -351,15 +370,15 @@ const ThreadBrowser = lazyPart(
 /** A session that received the prompt can pick up where it stopped. */
 const RETRY_NOTE = "Try that again.";
 
-/** Where Back goes: the thread's project, or home. */
+/** Where Back goes: New thread, on the thread's project when it has one. */
 function backOf(inv: { repositoryId?: string | null }) {
 	if (inv.repositoryId)
 		return {
-			to: "/projects/$id" as const,
-			params: { id: inv.repositoryId },
-			label: "Back to the project",
+			to: "/new" as const,
+			search: { project: inv.repositoryId },
+			label: "Back to New thread in this project",
 		};
-	return { to: "/" as const, params: {}, label: "Back home" };
+	return { to: "/" as const, search: {}, label: "Back home" };
 }
 
 /**
@@ -399,7 +418,10 @@ export function ThreadPage({ id }: { id: string }) {
 	// then (#1101 category 12).
 	const afterFirst = useAfterFirstContent();
 	const transcriptWaits = !afterFirst && firstContentOf() === "diff";
-	const [landing] = useState(threadLanding);
+	const [landing] = useState(() => threadLanding(id));
+	// A link goes to its item; without one, a thread left mid-way reopens at that place.
+	const [linked] = useState(itemFromHash);
+	const [saved] = useState(() => (linked ? null : threadView(id).place));
 	// With no link, the thread opens at its first unseen event (#1101 category 3).
 	const run = useInvestigationRun(id, {
 		windowed: landing,
@@ -408,6 +430,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const rewind = useRewind();
 	const rewindRows = useMemo(() => rewindRowsOf(run.events), [run.events]);
 	const win = run.window;
+	const leftAt = useKeptPlace(saved, win);
 	const { harnesses, instances, effective, axes } = useAgentChoice();
 	const resume = useResumeInvestigation("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
@@ -422,20 +445,33 @@ export function ThreadPage({ id }: { id: string }) {
 	const navigate = useNavigate();
 	const panelOpen = !!search.panel;
 	const [browserOpened, setBrowserOpened] = useState(false);
-	const [openSteps, setOpenSteps] = useState<ReadonlySet<number>>(new Set());
+	const [openSteps, setOpenSteps] = useState(() => threadView(id).steps);
+	useEffect(() => keepThreadView(id, { steps: openSteps }), [id, openSteps]);
+	const keepPlace = useCallback(
+		(place: ReadingPlace | null) => keepThreadView(id, { place }),
+		[id],
+	);
 	const [subagentId, setSubagentId] = useState<string | null>(null);
 	const [draft, setDraft] = useState("");
 	// Why a rewind kept its edited text in the box unsent; it goes when the box empties.
 	const [keptWhy, setKeptWhy] = useState<string | null>(null);
-	const [keptText, setKeptText] = useState<{
-		id: number;
-		text: string;
-	} | null>(null);
+	// What the page adds to the box, held until the box has taken it.
+	const [outside, setOutside] = useState<OutsideItem[]>([]);
+	const outsideId = useRef(0);
+	const addToBox = useCallback((add: OutsideAdd) => {
+		const id = ++outsideId.current;
+		setOutside((all) => [...all, { ...add, id }]);
+	}, []);
+	const onOutside = useCallback(
+		(last: number) => setOutside((all) => all.filter((x) => x.id > last)),
+		[],
+	);
 	const onDraft = useCallback((t: string) => {
 		setDraft(t);
 		if (!t.trim()) setKeptWhy(null);
 	}, []);
 	const [focusSignal, setFocusSignal] = useState(0);
+	const [fromSend] = useState(() => wasOpenedBySend(id));
 	// A write from the panel (a review reply) lands while no run streams: read it once.
 	const pullWindow = win?.pull;
 	useEffect(
@@ -444,11 +480,11 @@ export function ThreadPage({ id }: { id: string }) {
 	);
 	useEffect(
 		() =>
-			onPrimeAside(id, () => {
-				setDraft((d) => (btwQuestion(`${d} x`) ? d : `/btw ${d}`));
+			onPrimeAside(id, (quote) => {
+				addToBox({ kind: "aside", quote });
 				setFocusSignal((n) => n + 1);
 			}),
-		[id],
+		[id, addToBox],
 	);
 	const inv = run.investigation;
 	// The rail and the panel's contents render after the transcript paints, in slices (#1101 category 12).
@@ -476,6 +512,10 @@ export function ThreadPage({ id }: { id: string }) {
 			: effective;
 	const repo = useRepository(inv?.repositoryId ?? "");
 	const workspace = inv?.workspace;
+	useThreadTerminalPlace(id, inv, {
+		loading: run.isLoading,
+		live: run.isActive,
+	});
 	const context = useThreadContext(inv?.id ?? null, run.isActive);
 	const pulls = usePanelPullRequests(
 		inv?.id ?? "",
@@ -600,13 +640,13 @@ export function ThreadPage({ id }: { id: string }) {
 			setFocusSignal((n) => n + 1);
 		}
 		return onCompose((text) => {
-			if (text) setDraft(text);
+			if (text) addToBox({ kind: "text", text });
 			if (phone && panelOpen) {
 				focusAfterPanel.current = true;
 				closePanel();
 			} else setFocusSignal((n) => n + 1);
 		});
-	}, [phone, panelOpen, closePanel]);
+	}, [phone, panelOpen, closePanel, addToBox]);
 	const fromStep = useLocation({
 		select: ({ state }) => state.stepFileOrigin ?? null,
 	});
@@ -632,10 +672,6 @@ export function ThreadPage({ id }: { id: string }) {
 		},
 		[openPanel, search.panel],
 	);
-	const askMain = useCallback((quote: string) => {
-		setDraft((d) => quote + d);
-		setFocusSignal((n) => n + 1);
-	}, []);
 	const toggleStep = useCallback(
 		(n: number) =>
 			setOpenSteps((o) => {
@@ -652,9 +688,9 @@ export function ThreadPage({ id }: { id: string }) {
 	const jumps = useTranscriptJumps(
 		win,
 		run.steps,
-		landing.at ?? win?.landing ?? undefined,
+		leftAt ? undefined : (linked ?? win?.landing ?? undefined),
 		setOpenSteps,
-		!!landing.at,
+		!!linked,
 	);
 	const steps = useMemo(
 		() => ({
@@ -708,11 +744,19 @@ export function ThreadPage({ id }: { id: string }) {
 		},
 		[sendMessage, setSentSwitch],
 	);
-	const { openAsks, answeredHere } = useOpenThreadAsks(
+	/** Asks the API said wait no longer (409): neither their card nor the message box offers them again. */
+	const [settledAsks, setSettledAsks] = useState<ReadonlySet<string>>(
+		new Set(),
+	);
+	const { openAsks: listedAsks, answeredHere } = useOpenThreadAsks(
 		id,
 		run.events,
 		run.openAsks,
 		run.window?.delta,
+	);
+	const openAsks = useMemo(
+		() => listedAsks.filter((a) => !settledAsks.has(a.askId)),
+		[listedAsks, settledAsks],
 	);
 	const feedRow = useFeedRow(id);
 	// Opening the thread marks it seen, and again when its run ends (#1101 cat 2.2, 22.2).
@@ -730,6 +774,7 @@ export function ThreadPage({ id }: { id: string }) {
 	}, [idle, queryClient, id]);
 	const statuses = useThreadStatuses([id]);
 	const declineAsk = useAnswerAsk();
+	const { managesPairing: onHost } = useOperator();
 	const { goTo } = jumps;
 	const focusStep = useRef<number | null>(null);
 	const wasSheet = useRef(false);
@@ -889,7 +934,6 @@ export function ThreadPage({ id }: { id: string }) {
 						trimmed: win.trimmed,
 						hasAfter: win.hasAfter,
 						edges: win.edges,
-						change: win.change,
 						onBefore: () => void win.loadBefore(),
 						onAfter: () => void win.loadAfter(),
 						folded: win.folded,
@@ -905,9 +949,19 @@ export function ThreadPage({ id }: { id: string }) {
 						lost: win.lost,
 						fullFor: jumps.fullFor,
 						divider,
+						left: leftAt,
+						onPlace: keepPlace,
 					}
 				: undefined,
-		[win, jumps.target, jumps.setRange, jumps.fullFor, divider],
+		[
+			win,
+			jumps.target,
+			jumps.setRange,
+			jumps.fullFor,
+			divider,
+			leftAt,
+			keepPlace,
+		],
 	);
 	const decided = useMemo(() => decidedForYou(run.events), [run.events]);
 	const agentSaid = useMemo(() => {
@@ -933,6 +987,7 @@ export function ThreadPage({ id }: { id: string }) {
 		harness?: HarnessId;
 		model?: string;
 		effort?: string | null;
+		fast?: boolean;
 		/** The next turn's permission; it stays the thread's after the send. */
 		accessLevel?: AccessLevel;
 	}>({});
@@ -946,6 +1001,21 @@ export function ThreadPage({ id }: { id: string }) {
 		!!inv && run.ended && !run.resumable && inv.endReason !== "interrupted";
 	// Another agent picked: the preview says what its new session gets, or why it can't (#1166).
 	const switchTo = harnesses.find((h) => h.id === nextChoice.harness);
+	// Another agent starts at its own effort and speed, not at the last one's.
+	const standing = nextChoice.harness ? null : (sentSwitch ?? inv);
+	const standingEffort = standing?.effort ?? null;
+	const nextSend = useMemo(
+		() => ({
+			...nextChoice,
+			...sentChoices(
+				switchTo ?? boxHarness,
+				nextChoice.model ?? lastModel,
+				nextChoice,
+				standingEffort,
+			),
+		}),
+		[nextChoice, switchTo, boxHarness, lastModel, standingEffort],
+	);
 	const previewing = !!switchTo && !run.isActive && !startsFresh;
 	const preview = useHandoffPreview(
 		inv?.id ?? "",
@@ -1011,7 +1081,7 @@ export function ThreadPage({ id }: { id: string }) {
 					text: env.text,
 					...(env.acceptRating ? { acceptRating: true } : {}),
 					...(env.quotes.length ? { quotes: env.quotes } : {}),
-					...nextChoice,
+					...nextSend,
 				});
 				await navigate({
 					to: "/threads/$id",
@@ -1030,7 +1100,7 @@ export function ThreadPage({ id }: { id: string }) {
 					...(retryFirst && env.attachmentsAt?.length
 						? { attachmentsAt: env.attachmentsAt }
 						: {}),
-					...nextChoice,
+					...nextSend,
 				},
 			});
 			// Refused: the pick stays, since the thread is still on its own agent.
@@ -1044,6 +1114,8 @@ export function ThreadPage({ id }: { id: string }) {
 				setSentSwitch({
 					harness: nextChoice.harness,
 					model: nextChoice.model,
+					effort: nextSend.effort,
+					fast: nextSend.fast,
 				});
 			setNextChoice({});
 		},
@@ -1051,6 +1123,7 @@ export function ThreadPage({ id }: { id: string }) {
 			id,
 			sendMessage,
 			nextChoice,
+			nextSend,
 			startsFresh,
 			fork,
 			navigate,
@@ -1496,7 +1569,11 @@ export function ThreadPage({ id }: { id: string }) {
 			/>
 		);
 
-	const ready = !run.isLoading && !run.error && !!inv;
+	const answered = (run.error as { status?: number } | null)?.status;
+	const gone = answered === 404;
+	// A device the server turned away keeps nothing it read before.
+	const shut = gone || answered === 401 || answered === 403;
+	const ready = !run.isLoading && !shut && !!inv;
 	useRightPanelControl({
 		open: panelOpen,
 		toggle: toggleDetails,
@@ -1701,7 +1778,7 @@ export function ThreadPage({ id }: { id: string }) {
 			className="flex min-h-(--header-h) shrink-0 items-center gap-2 bg-surface-1 py-1.5 pr-3 pl-2 max-sm:gap-1 max-sm:pr-1 max-sm:pl-1"
 		>
 			<Button variant="ghost" size="icon-lg" aria-label={back.label} asChild>
-				<Link to={back.to} params={back.params}>
+				<Link to={back.to} search={back.search}>
 					<ChevronLeft />
 				</Link>
 			</Button>
@@ -1890,15 +1967,14 @@ export function ThreadPage({ id }: { id: string }) {
 				</div>
 			</div>
 		);
-	if (run.error || !inv) {
+	// A re-read that can't reach the server leaves the conversation as it was; the connection line says why.
+	if (shut || !inv) {
 		const home = (
 			<Button variant="text" size="sm" asChild>
 				<Link to="/">Back home</Link>
 			</Button>
 		);
-		const gone =
-			!run.error || (run.error as { status?: number }).status === 404;
-		return gone ? (
+		return gone || !run.error ? (
 			<NotFound text="No thread here." back={home} />
 		) : (
 			<Problem
@@ -1916,6 +1992,33 @@ export function ThreadPage({ id }: { id: string }) {
 			: "ready";
 	// Open asks come from the ask record: one outlives the run that opened it (#1024).
 	const asks = openAsksOf(run.asks, openAsks);
+	// Typed words decline an ask only while this device can answer it; otherwise they are a message.
+	// From the open asks, not the window's records, which stop where a scrolled-up reader left them.
+	const declinable = openAsks.find(
+		(a) =>
+			a.kind === "permission" &&
+			(run.isActive || a.source.kind === "tool") &&
+			!askRefusal(a, onHost, startedByPrismaLens(inv)),
+	);
+	const declineWith = (askId: string, env: SendEnvelope, now = false) =>
+		declineAsk
+			.mutateAsync({
+				id: inv.id,
+				askId,
+				answer: {
+					kind: "permission",
+					decision: "deny",
+					reason: env.text.trim(),
+				},
+			})
+			.then(
+				() => "sent" as const,
+				(e) => {
+					if (!isConflict(e)) throw e;
+					setSettledAsks((s) => new Set(s).add(askId));
+					return onSend(env, now);
+				},
+			);
 	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet §2).
 	const forkable = !inv.scheduleId;
 	const forkFrom = (key: string) => {
@@ -2037,6 +2140,19 @@ export function ThreadPage({ id }: { id: string }) {
 					: i,
 			),
 	];
+	// Another thread's words open one an agent started or one holding copied work: never "You" (#1101 cat 10).
+	const starter = startLinks.data?.startedBy;
+	const openedOn = run.events.find((e) => e.kind === "operator_message");
+	const source =
+		openedOn?.kind === "operator_message" && openedOn.origin?.kind === "thread"
+			? openedOn.origin
+			: undefined;
+	const [briefBy, briefFrom] =
+		starter?.via === "agent"
+			? [starter.title ?? "Its starter", starter.id]
+			: source
+				? [source.name ?? "Its source thread", source.id]
+				: [];
 	// A settled thread ends on the line that says so (#1101 category 20).
 	const shownItems: typeof items =
 		settledAt && !run.isActive
@@ -2193,17 +2309,8 @@ export function ThreadPage({ id }: { id: string }) {
 								agent={[agentLabel, inv.model].filter(Boolean).join(", ")}
 								runName={title}
 								chat={inv.kind === "chat"}
-								// A thread an agent started opens on its starter's words, never "You" (#1101 cat 10).
-								briefBy={
-									startLinks.data?.startedBy?.via === "agent"
-										? (startLinks.data.startedBy.title ?? "Its starter")
-										: undefined
-								}
-								briefFrom={
-									startLinks.data?.startedBy?.via === "agent"
-										? startLinks.data.startedBy.id
-										: undefined
-								}
+								briefBy={briefBy}
+								briefFrom={briefFrom}
 								steps={steps}
 								runId={inv.id}
 								foldTurns={{ live: run.isActive }}
@@ -2238,7 +2345,7 @@ export function ThreadPage({ id }: { id: string }) {
 							target={rewind.target}
 							onClose={rewind.close}
 							onKept={(kept) => {
-								setKeptText((k) => ({ id: (k?.id ?? 0) + 1, text: kept.text }));
+								addToBox({ kind: "text", text: kept.text });
 								setKeptWhy(kept.why);
 								setFocusSignal((n) => n + 1);
 							}}
@@ -2249,35 +2356,31 @@ export function ThreadPage({ id }: { id: string }) {
 						onSend={(env, now) => {
 							// `/btw` asks aside: never into this transcript or its agent's context (sheet §2).
 							const btw = btwQuestion(env.text);
-							if (btw) {
-								const about = env.quotes[0]?.text.slice(0, 1500);
-								askAside(
-									inv.id,
-									about
-										? `${btw}
-
-About:
-${about}`
-										: btw,
+							if (btw === "")
+								return Promise.reject(
+									new Error("Type your question after /btw."),
 								);
-								return Promise.resolve("sent" as const);
+							if (btw) {
+								if (!askAside(inv.id, btw, env.quotes))
+									return Promise.reject(
+										new Error("Side questions aren't ready yet. Try again."),
+									);
+								return Promise.resolve({
+									result: "sent" as const,
+									keepsFiles: true,
+								});
 							}
 							// Typing while an ask waits declines it with your words as the reason (#1101 cat 8 item 4).
-							const waiting = asks[0];
-							if (waiting && env.text.trim() && !env.attachments.length)
-								return declineAsk
-									.mutateAsync({
-										id: inv.id,
-										askId: waiting.askId,
-										answer: {
-											kind: "permission",
-											decision: "deny",
-											reason: env.text.trim(),
-										},
-									})
-									.then(() => "sent" as const);
+							if (
+								declinable &&
+								env.text.trim() &&
+								!env.attachments.length &&
+								!env.quotes.length
+							)
+								return declineWith(declinable.askId, env, now);
 							return onSend(env, now);
 						}}
+						onDeclineAsk={declineWith}
 						scope={`thread:${inv.id}`}
 						recallable={recallable}
 						onStop={() => run.stop()}
@@ -2292,8 +2395,8 @@ ${about}`
 						}}
 						resuming={resume.isPending}
 						placeholder={
-							asks.length
-								? "Type to decline with feedback"
+							declinable
+								? declineHint(declinable)
 								: run.isActive
 									? "Message the agent"
 									: // A send that forks says so on its button; the box always reads Reply.
@@ -2311,7 +2414,8 @@ ${about}`
 							effort:
 								nextChoice.effort !== undefined
 									? nextChoice.effort
-									: (inv.effort ?? null),
+									: standingEffort,
+							fast: nextChoice.fast ?? standing?.fast ?? null,
 							// What the next send runs at: on an alert's thread, the person's own level (#818).
 							accessLevel:
 								nextChoice.accessLevel ??
@@ -2340,6 +2444,7 @@ ${about}`
 								...c,
 								...(next.model !== undefined ? { model: next.model } : {}),
 								...(next.effort !== undefined ? { effort: next.effort } : {}),
+								...(typeof next.fast === "boolean" ? { fast: next.fast } : {}),
 								...(next.accessLevel ? { accessLevel: next.accessLevel } : {}),
 							}));
 						}}
@@ -2347,15 +2452,20 @@ ${about}`
 						nextSession={nextLine?.line ?? null}
 						nextSessionDetail={nextLine?.detail ?? null}
 						sharedEvents={run.events}
-						levelModesOnly
 						dock={dock}
 						strip={slots.strip}
 						blockedReason={blocked ?? switchBlocked}
+						// A handoff that can't go is undone by picking another agent.
+						blockedByAgent={!blocked}
 						blockedQuiet={!!failedDock}
-						text={draft}
 						onText={onDraft}
-						append={keptText}
+						outside={outside}
+						onOutside={onOutside}
 						notice={keptWhy ?? undefined}
+						// A thread that has not started waits for its first message; one a send just opened, for the next.
+						autoFocus={
+							run.resumable && (fromSend || (!inv.startedAt && !inv.workspace))
+						}
 						focusSignal={focusSignal}
 						footer={slots.composerFooter}
 						usageRing
@@ -2460,7 +2570,10 @@ ${about}`
 												agent={viewedSubagent}
 												events={run.events}
 												live={run.isActive}
-												onAskMain={askMain}
+												cwd={workspace?.cwd}
+												links={links}
+												onOpenSubagent={openSubagent}
+												fullFor={jumps.fullFor}
 											/>
 										) : (
 											viewedPr && (
@@ -2469,10 +2582,7 @@ ${about}`
 													pr={viewedPr}
 													initialTab="checks"
 													onAppend={(text) => {
-														setKeptText((last) => ({
-															id: (last?.id ?? 0) + 1,
-															text,
-														}));
+														addToBox({ kind: "text", text });
 														if (phone && panelOpen) {
 															focusAfterPanel.current = true;
 															closePanel();

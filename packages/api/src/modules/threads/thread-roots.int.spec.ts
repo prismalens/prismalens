@@ -8,9 +8,24 @@ import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:f
 import { join } from "node:path";
 import { DEFAULT_RUN_WORKSPACE_SETTINGS, type ThreadRoots } from "@prismalens/contracts";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { installAppClock } from "../../../test/scenarios/support/app-clock.js";
 import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 60_000 }); // real runs; 3x the slowest (#1154)
+
+/** While set, a worktree PrismaLens removed is off the disk but its removal is not reported yet. */
+const removal = vi.hoisted(() => ({ held: null as Promise<void> | null }));
+vi.mock("@prismalens/agent-host", async (original) => {
+	const real = await original<typeof import("@prismalens/agent-host")>();
+	return {
+		...real,
+		releaseWorkspace: async (input: Parameters<typeof real.releaseWorkspace>[0]) => {
+			const records = await real.releaseWorkspace(input);
+			if (records[0]?.removed && records[0].reason !== "gone") await removal.held;
+			return records;
+		},
+	};
+});
 
 const pl = new ScenarioApp();
 
@@ -92,6 +107,11 @@ const agentEvents = async (id: string) =>
 	(await (await pl.prisma()).investigationEvent.findMany({ where: { investigationId: id } }))
 		.map((e) => (JSON.parse(e.event) as { kind: string }).kind)
 		.filter((k) => k.startsWith("agent"));
+/** The follow-ups the fake agent answered, by the message each answer quotes. */
+const answers = async (id: string) =>
+	(await (await pl.prisma()).investigationEvent.findMany({ where: { investigationId: id } })).filter(({ event }) =>
+		event.includes("On your question (*And the other one?*)"),
+	).length;
 const jobData = async (id: string) =>
 	JSON.parse((await (await pl.prisma()).job.findFirstOrThrow({ where: { investigationId: id } })).payload) as {
 		chat: { text: string };
@@ -256,7 +276,23 @@ async function failedStart(name: string) {
 	const p = await plainProject(name);
 	const id = await start(p.id, { roots: [{ memberId: p.a.id }, { memberId: p.b.id, baseRef: "no-such-ref" }] });
 	expect((await ended(id)).endReason).toBe("repo_failed");
+	// The thread shows as failed before its job ends; a loop stopped in between leaves the job running for good.
+	await eventually(
+		() => jobStatus(id),
+		(s) => s === "failed",
+		`the job of ${id} to end`,
+	);
 	return { p, id };
+}
+const jobStatus = async (id: string) =>
+	(await (await pl.prisma()).job.findUniqueOrThrow({ where: { investigationId: id } })).status;
+/** A failed start in the moment before its job ends. */
+async function finishingStart(name: string) {
+	const { id } = await failedStart(name);
+	await (await loop()).stop();
+	const jobs = (await pl.prisma()).job;
+	await jobs.update({ where: { investigationId: id }, data: { status: "running" } });
+	return { id, finish: () => jobs.update({ where: { investigationId: id }, data: { status: "failed" } }) };
 }
 const startAgain = async (id: string, without?: string[]) => {
 	const res = await pl.fetchAs("POST", `/threads/${id}/start-again`, without ? { without } : {});
@@ -272,6 +308,53 @@ describe("starting a thread again", () => {
 		expect(both.find((r) => r.status === 409)?.body.message).toBe("This thread is not waiting to start again.");
 		const jobs = await (await pl.prisma()).job.findMany({ where: { investigationId: id } });
 		expect(jobs.map((j) => j.status)).toEqual(["pending"]);
+	});
+
+	it("startAgain waits while the failed start's job is finishing; of two presses, one starts and the other is told.", async () => {
+		const { id, finish } = await finishingStart("finishing");
+		const answered: number[] = [];
+		const both = [startAgain(id), startAgain(id)].map(async (press) => {
+			const answer = await press;
+			answered.push(answer.status);
+			return answer;
+		});
+		await new Promise((done) => setTimeout(done, 500));
+		expect(answered).toEqual([]);
+		expect((await row(id)).status).toBe("failed");
+		await finish();
+		const said = await Promise.all(both);
+		expect(said.map((r) => r.status).sort()).toEqual([200, 409]);
+		expect(said.find((r) => r.status === 409)?.body.message).toBe("This thread is not waiting to start again.");
+		expect((await row(id)).status).toBe("pending");
+		expect(await jobStatus(id)).toBe("pending");
+	});
+
+	it("startAgain is refused with why when the job does not finish in time, changes nothing, and works once it has.", async () => {
+		const { id, finish } = await finishingStart("stuck");
+		const time = installAppClock();
+		const refused: Awaited<ReturnType<typeof startAgain>>[] = [];
+		try {
+			void startAgain(id).then((answer) => refused.push(answer));
+			await eventually(
+				async () => {
+					for (let i = 0; i < 20; i++) await time.tick(100);
+					return refused.length;
+				},
+				(n) => n === 1,
+				"the wait to run out",
+				40_000,
+			);
+		} finally {
+			time.restore();
+		}
+		expect(refused[0]?.status).toBe(409);
+		expect(refused[0]?.body.message).toBe("The previous run is still finishing. Try again.");
+		const left = await row(id);
+		expect([left.status, left.endReason]).toEqual(["failed", "repo_failed"]);
+		expect(await jobStatus(id)).toBe("running");
+		await finish();
+		expect((await startAgain(id)).status).toBe(200);
+		expect(await jobStatus(id)).toBe("pending");
 	});
 
 	it("startAgain without a repository that did not stop the last start is refused, and nothing starts.", async () => {
@@ -318,6 +401,16 @@ async function workedThread(name: string, set: { location?: string } = {}) {
 	const [a, b] = (await dirs(id)) as [string, string];
 	return { p, id, a, b };
 }
+/** Stops the loop once the thread's job has ended, which is after the thread does: cut in between, it never ends. */
+async function stopLoopAfter(id: string) {
+	await eventually(
+		async () => (await pl.prisma()).job.findFirstOrThrow({ where: { investigationId: id } }),
+		(job) => job.status !== "running",
+		`the job of thread ${id} to end`,
+		20_000,
+	);
+	await (await loop()).stop();
+}
 const followUp = (id: string) => pl.fetchAs("POST", `/threads/${id}/messages`, { text: "And the other one?" });
 const continueInNew = async (id: string) => {
 	const res = await pl.fetchAs("POST", `/threads/${id}/new-worktree`, {});
@@ -345,7 +438,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 			const t = await workedThread(`unplugged-${how.replace(" ", "-")}`, { location: drive });
 			rmSync(t.a, { recursive: true, force: true });
 			await followUp(t.id);
-			await (await loop()).stop();
+			await stopLoopAfter(t.id);
 			expect((await continueInNew(t.id)).status).toBe(200);
 			const away = await unplug(t.id, drive);
 			if (how === "runs") (await loop()).start();
@@ -378,7 +471,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 
 		await followUp(t.id);
 		expect((await row(t.id)).endReason).toBe("folder_gone");
-		await (await loop()).stop();
+		await stopLoopAfter(t.id);
 		expect((await continueInNew(t.id)).status).toBe(200);
 		const addendum = (await jobData(t.id)).resume?.context?.addendum;
 		expect(addendum).toContain(`b: branch ${branch} at ${head.slice(0, 12)}`);
@@ -391,6 +484,39 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		expect(git(t.b, "rev-parse", "--abbrev-ref", "HEAD")).toBe(branch);
 		expect(existsSync(join(t.b, "kept.txt"))).toBe(true);
 		expect(existsSync(join(t.b, "lost.txt"))).toBe(false);
+	});
+
+	it("a message sent while PrismaLens is still removing the finished turn's worktrees is answered.", async () => {
+		await pl.api("/settings/run-workspace", {
+			method: "PUT",
+			body: { ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "remove-unless-changed" } },
+		});
+		let reported = () => {};
+		removal.held = new Promise((done) => {
+			reported = done;
+		});
+		try {
+			const t = await workedThread("reply-at-once");
+			await eventually(async () => existsSync(t.a), (there) => !there, "the first worktree to be removed", 20_000);
+			expect(await answers(t.id)).toBe(0);
+			const sending = followUp(t.id);
+			// A refusal comes back at once; a send that waits for the removal needs it to end.
+			await Promise.race([sending, new Promise((r) => setTimeout(r, 2_000))]);
+			reported();
+			const sent = await sending;
+			expect({ status: sent.status, body: await sent.text() }).toMatchObject({ status: 202 });
+			const done = await ended(t.id);
+			expect({ status: done.status, endReason: done.endReason, error: done.error }).toEqual({
+				status: "completed",
+				endReason: null,
+				error: null,
+			});
+			expect(await answers(t.id)).toBe(1);
+		} finally {
+			reported();
+			removal.held = null;
+			await pl.api("/settings/run-workspace", { method: "PUT", body: DEFAULT_RUN_WORKSPACE_SETTINGS });
+		}
 	});
 
 	it("one repository PrismaLens cleaned up does not hide another deleted outside it.", async () => {
@@ -406,9 +532,13 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		writeFileSync(join(t.a, "draft.txt"), "uncommitted");
 		await settings("remove-unless-changed");
 		try {
-			await followUp(t.id);
+			const sent = await followUp(t.id);
+			expect({ status: sent.status, body: await sent.text() }).toMatchObject({ status: 202 });
 			await eventually(
-				async () => ({ status: (await row(t.id)).status, b: existsSync(t.b) }),
+				async () => {
+					const { status, error } = await row(t.id);
+					return { status, error, b: existsSync(t.b) };
+				},
 				(now) => now.status === "completed" && !now.b,
 				"the clean worktree to be removed",
 				40_000,
@@ -429,7 +559,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		const t = await workedThread("two-gone");
 		rmSync(t.a, { recursive: true, force: true });
 		await followUp(t.id);
-		await (await loop()).stop();
+		await stopLoopAfter(t.id);
 		expect((await continueInNew(t.id)).status).toBe(200);
 		rmSync(t.b, { recursive: true, force: true });
 		(await loop()).start();
@@ -467,7 +597,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		const t = await workedThread("stop-race");
 		rmSync(t.b, { recursive: true, force: true });
 		await followUp(t.id);
-		await (await loop()).stop();
+		await stopLoopAfter(t.id);
 		const jobs = async () => (await pl.prisma()).job.findMany({ where: { investigationId: t.id } });
 		const before = await jobs();
 		const { DispatchService } = await import("../../infrastructure/dispatch/dispatch.service.js");
@@ -495,7 +625,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		const t = await workedThread("cancelled-continue");
 		rmSync(t.b, { recursive: true, force: true });
 		await followUp(t.id);
-		await (await loop()).stop();
+		await stopLoopAfter(t.id);
 		expect((await continueInNew(t.id)).status).toBe(200);
 		expect((await pl.fetchAs("POST", `/threads/${t.id}/cancel`, {})).status).toBe(200);
 		const now = await ended(t.id);

@@ -35,11 +35,11 @@
 	"devDependencies": {
 		"@electron/asar": "4.3.4",
 		"@types/node": "catalog:",
-		"builder-util": "27.0.0-alpha.17",
+		"builder-util": "27.0.0-alpha.18",
 		"concurrently": "^10.1.0",
 		"esbuild": "^0.28.1",
 		"dmg-builder": "26.18.1",
-		"electron": "45.7.0",
+		"electron": "45.8.2",
 		"electron-builder": "26.18.1",
 		"electron-builder-squirrel-windows": "26.18.1",
 		"electronmon": "^2.0.4",

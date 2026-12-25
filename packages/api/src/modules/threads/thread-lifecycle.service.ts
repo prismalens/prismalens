@@ -17,6 +17,7 @@ import {
 	type SettlePreview,
 	type WorktreeVerdict,
 } from "@prismalens/contracts";
+import type { Prisma } from "@prismalens/database";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { gitEnv } from "../../core/harness/git-env.js";
@@ -237,24 +238,21 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 
 	/**
 	 * Checks in the transaction that ends the jobs, so nothing lands between: `idle` ends nothing when any
-	 * thread gained outstanding work since it was picked, `due` leaves out a thread reopened since.
+	 * thread no longer matches what picked it, `due` leaves out a thread reopened since.
 	 */
 	private async end(
 		ids: readonly string[],
-		only: "idle" | "due",
+		only: { idle: Prisma.InvestigationWhereInput } | "due",
 		now: Date = clock.date(),
 	): Promise<Ended | null> {
 		let list = [...ids];
 		if (!list.length) return NOTHING_ENDED;
 		const ended = await this.prisma.$transaction(async (tx) => {
 			if (
-				only === "idle" &&
+				only !== "due" &&
 				(await tx.investigation.count({
-					where: {
-						id: { in: list },
-						OR: [...OUTSTANDING, { autoSettle: "never" }],
-					},
-				}))
+					where: { AND: [only.idle, { id: { in: list } }] },
+				})) !== list.length
 			)
 				return null;
 			const rows = await tx.investigation.findMany({
@@ -339,12 +337,41 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			where: { id: { in: list }, status: { notIn: LIVE } },
 			select: { id: true, status: true },
 		});
-		for (const r of done)
-			if (isWorkflowTerminal(r.status))
-				await releaseSettledWorkspace(r.id).catch((e: unknown) =>
-					this.logger.warn(`Kept ${r.id}'s workspace: ${String(e)}`),
-				);
+		for (const r of done) {
+			if (!isWorkflowTerminal(r.status)) continue;
+			if (only === "due") {
+				if (!(await this.stillDue(r.id, now))) continue;
+				// First, as what a finished run left running may hold the workspace's files. A failure
+				// is thrown, so the deadline stays and the next pass tries again.
+				await endLeftovers(runDirFor(r.id));
+				// That can take seconds: a thread reopened meanwhile keeps its workspace.
+				if (!(await this.stillDue(r.id, now))) continue;
+			}
+			await releaseSettledWorkspace(r.id).catch((e: unknown) =>
+				this.logger.warn(`Kept ${r.id}'s workspace: ${String(e)}`),
+			);
+		}
 		return ended;
+	}
+
+	/** Whether the settle whose deadline passed still stands, with no run started since. */
+	private async stillDue(id: string, now: Date): Promise<boolean> {
+		const row = await this.prisma.investigation.findUnique({
+			where: { id },
+			select: {
+				status: true,
+				settledAt: true,
+				lastActivityAt: true,
+				updatedAt: true,
+				teardownAt: true,
+			},
+		});
+		return (
+			!!row &&
+			isWorkflowTerminal(row.status) &&
+			isDue(row, now) &&
+			isSettled(row)
+		);
 	}
 
 	/**
@@ -395,21 +422,24 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	async autoSettle(now: Date = clock.date()): Promise<void> {
 		const days = await this.settleAfterDays();
 		const quiet = new Date(now.getTime() - days * DAY_MS);
+		// Up to and with the cutoff, as the list reads it (`isQuiet`).
+		const idle: Prisma.InvestigationWhereInput = {
+			teardownAt: null,
+			OR: [
+				{ lastActivityAt: { lte: quiet } },
+				{ lastActivityAt: null, updatedAt: { lte: quiet } },
+			],
+			AND: { OR: [{ reopenedAt: null }, { reopenedAt: { lte: quiet } }] },
+			cronJobs: { some: {} },
+			autoSettle: "default",
+			NOT: { OR: OUTSTANDING },
+		};
 		const candidates = await this.prisma.investigation.findMany({
-			where: {
-				teardownAt: null,
-				OR: [
-					{ lastActivityAt: { lt: quiet } },
-					{ lastActivityAt: null, updatedAt: { lt: quiet } },
-				],
-				cronJobs: { some: {} },
-				autoSettle: "default",
-				NOT: { OR: OUTSTANDING },
-			},
+			where: idle,
 			select: { id: true },
 			take: 50,
 		});
-		for (const { id } of candidates) await this.end([id], "idle");
+		for (const { id } of candidates) await this.end([id], { idle });
 	}
 
 	private async settleAfterDays(): Promise<number> {

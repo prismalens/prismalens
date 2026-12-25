@@ -32,6 +32,7 @@ import {
 	type ModelOptions,
 	ModelOptionsSchema,
 } from "@prismalens/contracts/schemas";
+import { modelFactsOf } from "@prismalens/engine";
 import { z } from "zod";
 import * as clock from "../clock.js";
 import { configStamp } from "./agent-config.js";
@@ -252,6 +253,20 @@ export class HarnessModelsService {
 	/** Null until a check selected `model` on this login. */
 	modelOptions(id: string, model: string): KeptModelOptions | null {
 		return this.options.get(id)?.get(model) ?? null;
+	}
+
+	/** What each checked model offers on this login, under the version and config in force. */
+	factsOf(id: string, harness: HarnessId): HarnessStatus["modelFacts"] {
+		const kept = [...(this.options.get(id) ?? [])].filter(
+			([, entry]) => entry.confirmed,
+		);
+		if (!kept.length) return undefined;
+		return Object.fromEntries(
+			kept.map(([model, { options }]) => [
+				model,
+				modelFactsOf(options, HARNESS_REGISTRY[harness]),
+			]),
+		);
 	}
 
 	/** Marks kept options unconfirmed: all of them, one model's, or those another version or config listed. */

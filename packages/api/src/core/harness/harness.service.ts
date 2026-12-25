@@ -1108,7 +1108,8 @@ export class HarnessService implements OnApplicationBootstrap {
 		if (
 			launch &&
 			row.managed &&
-			(rules[row.managed.cli] ||
+			(row.managed.unsupported ||
+				rules[row.managed.cli] ||
 				(row.managed.adapter && rules[row.managed.adapter]))
 		) {
 			const cli = launch.adapter ? launch.companionPath : launch.command;
@@ -1134,7 +1135,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		);
 		if (
 			rating?.rating === "broken" &&
-			(!options.acceptRating || options.unattended)
+			(rating.fixed || !options.acceptRating || options.unattended)
 		) {
 			const label =
 				rating.component === row.managed?.adapter
@@ -2272,6 +2273,7 @@ export class HarnessService implements OnApplicationBootstrap {
 					localDefault: this.localDefaultOf(h.id, runtimes.get(h.id)?.env),
 					envVars: envVarStates(h.id, settings.envNames?.[h.id] ?? []),
 					models: this.models.modelsFor(h.id, catalogue),
+					modelFacts: this.models.factsOf(h.id, h.id),
 					checked,
 					...cleanProfileStatus(
 						h.id,
@@ -2398,6 +2400,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				i.harness,
 				row.configDir ? { [row.configDir.envKey]: i.home } : {},
 			),
+			modelFacts: this.models.factsOf(i.id, i.harness),
 			checked,
 			readiness,
 			...(stops.length ? { accountStops: stops } : {}),

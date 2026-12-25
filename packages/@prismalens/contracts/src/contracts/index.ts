@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+export type { RouteAccess, RouteMeta } from "./access.js";
 export * from "./agents.js";
 // Import individual contracts
 export { attentionContract } from "./attention.js";
@@ -33,6 +34,7 @@ export {
 } from "./operator.js";
 export { type PairedDevice, pairingContract } from "./pairing.js";
 export { prSubscriptionsContract } from "./pr-subscriptions.js";
+export { type Preview, PreviewSchema, previewsContract } from "./previews.js";
 export { projectImportContract } from "./project-import.js";
 export { projectSettingsContract } from "./project-settings.js";
 export {
@@ -60,6 +62,7 @@ export {
 } from "./setup.js";
 export { sourcesContract } from "./sources.js";
 export { terminalContract } from "./terminal.js";
+export { ARRANGE_THREADS, threadGroupsContract } from "./thread-groups.js";
 export { threadTreeContract } from "./thread-tree.js";
 export { threadsContract } from "./threads.js";
 export { usageContract } from "./usage.js";
@@ -76,6 +79,7 @@ import { liveContract } from "./live.js";
 import { operatorContract } from "./operator.js";
 import { pairingContract } from "./pairing.js";
 import { prSubscriptionsContract } from "./pr-subscriptions.js";
+import { previewsContract } from "./previews.js";
 import { projectImportContract } from "./project-import.js";
 import { projectSettingsContract } from "./project-settings.js";
 import { pushContract } from "./push.js";
@@ -86,6 +90,7 @@ import { settingsContract } from "./settings.js";
 import { setupContract } from "./setup.js";
 import { sourcesContract } from "./sources.js";
 import { terminalContract } from "./terminal.js";
+import { threadGroupsContract } from "./thread-groups.js";
 import { threadTreeContract } from "./thread-tree.js";
 import { threadsContract } from "./threads.js";
 import { usageContract } from "./usage.js";
@@ -102,6 +107,7 @@ export type Contract = {
 	references: typeof referencesContract;
 	investigations: typeof investigationsContract;
 	live: typeof liveContract;
+	previews: typeof previewsContract;
 	projectImport: typeof projectImportContract;
 	projectSettings: typeof projectSettingsContract;
 	repositories: typeof repositoriesContract;
@@ -119,6 +125,7 @@ export type Contract = {
 	terminal: typeof terminalContract;
 	threads: typeof threadsContract;
 	prSubscriptions: typeof prSubscriptionsContract;
+	threadGroups: typeof threadGroupsContract;
 	threadTree: typeof threadTreeContract;
 	usage: typeof usageContract;
 };
@@ -130,6 +137,7 @@ export const contract: Contract = {
 	references: referencesContract,
 	investigations: investigationsContract,
 	live: liveContract,
+	previews: previewsContract,
 	projectImport: projectImportContract,
 	projectSettings: projectSettingsContract,
 	repositories: repositoriesContract,
@@ -147,6 +155,7 @@ export const contract: Contract = {
 	terminal: terminalContract,
 	threads: threadsContract,
 	prSubscriptions: prSubscriptionsContract,
+	threadGroups: threadGroupsContract,
 	threadTree: threadTreeContract,
 	usage: usageContract,
 };

@@ -1,57 +1,42 @@
-- heading "The Needs you badge's list by urgency, each row with its status's registered fix" [level=2]
-- 'region "Question, Approval needed: 2"':
-  - heading "Question Approval needed 2" [level=3]:
-    - img "Question"
-    - img "Approval needed"
-    - text: ""
-  - list:
-    - listitem:
-      - link /Run the suite \d+ times/:
-        - /url: /threads/00000000-0000-4000-8000-000000000012
-      - time: /[\d,.]+[bkmBKM]+/
-      - text: Question
-      - img "Claude Code · claude-opus-5-5"
-      - img "Started by Flaky test in payments"
-      - paragraph: Run it with the race detector on?
-      - button "Answer"
-    - listitem:
-      - link "Restart the checkout pods":
-        - /url: /threads/00000000-0000-4000-8000-000000000002
-      - time: /[\d,.]+[bkmBKM]+/
-      - text: Approval needed
-      - img "Claude Code · claude-opus-5-5"
-      - img /Started by Checkout \d+[hmsp]+ after deploy/
-      - paragraph: kubectl rollout restart deploy/checkout -n prod
-      - button "Answer"
-- 'region "Blocked, Failed: 3"':
-  - heading "Blocked Failed 3" [level=3]:
-    - img "Blocked"
-    - img "Failed"
-    - text: ""
-  - list:
-    - listitem:
-      - link "Investigate latency regression":
-        - /url: /threads/00000000-0000-4000-8000-000000000025
-      - time: /[\d,.]+[bkmBKM]+/
-      - text: Blocked
-      - img "Codex · gpt-6.1"
-      - paragraph: "Automatic updates paused: daily ceiling"
-      - button "Open"
-    - listitem:
-      - link "Upgrade the API client":
-        - /url: /threads/00000000-0000-4000-8000-000000000017
-      - time: /[\d,.]+[bkmBKM]+/
-      - text: Blocked
-      - img "Claude Code · claude-opus-5-5"
-      - img "Started by Nightly dependency upgrade"
-      - paragraph: API key rejected
-      - button "Update key"
-    - listitem:
-      - link "Rerun under load":
-        - /url: /threads/00000000-0000-4000-8000-000000000013
-      - time: /[\d,.]+[bkmBKM]+/
-      - text: Failed
-      - img "Claude Code · claude-opus-5-5"
-      - img "Started by Flaky test in payments"
-      - paragraph: /The load generator exited with code \d+/
-      - button "Open"
+- heading "The Needs you badge's list by urgency, in the sidebar's own rows" [level=2]
+- 'region "Questions: 1"':
+  - heading "Questions 1" [level=3]
+  - img "Question"
+  - link "Which commit changed maxIdle?":
+    - /url: /threads/00000000-0000-4000-8000-000000000006
+  - time: /[\d,.]+[bkmBKM]+/
+  - text: payments
+  - img "Claude Code"
+  - button "Thread actions"
+- 'region "Approvals: 1"':
+  - heading "Approvals 1" [level=3]
+  - img "Approval needed"
+  - link "Rotate the staging secrets":
+    - /url: /threads/00000000-0000-4000-8000-000000000021
+  - time: /[\d,.]+[bkmBKM]+/
+  - text: checkout
+  - img "Claude Code"
+  - button "Thread actions"
+- 'region "To look at: 3"':
+  - heading "To look at 3" [level=3]
+  - img "Blocked"
+  - link "Raise the checkout timeout":
+    - /url: /threads/00000000-0000-4000-8000-000000000041
+  - time: /[\d,.]+[bkmBKM]+/
+  - text: checkout
+  - img "Claude Code"
+  - button "Thread actions"
+  - img "Failed"
+  - link "Rerun under load":
+    - /url: /threads/00000000-0000-4000-8000-000000000013
+  - time: /[\d,.]+[bkmBKM]+/
+  - text: checkout
+  - img "Claude Code"
+  - button "Thread actions"
+  - img "Blocked"
+  - link "Upgrade the API client":
+    - /url: /threads/00000000-0000-4000-8000-000000000017
+  - time: /[\d,.]+[bkmBKM]+/
+  - text: checkout
+  - img "Claude Code"
+  - button "Thread actions"

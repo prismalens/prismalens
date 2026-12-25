@@ -134,12 +134,16 @@ export interface AgentDescriptor {
 		/** The env var holding the server's password; the user name is `username`. */
 		passwordEnv: string;
 		username: string;
+		/** Its names, in a retry it waits out, for an account's own limit rather than a passing refusal. */
+		limitReasons: readonly string[];
 	};
 	/** The agent ignores ACP `mcpServers`; the gateway goes in a run file instead (#848). */
 	gatewayDelivery?: "mcp-config-file";
 	/** `_meta` on ACP `session/new`; it may follow the user's sub-agent stop choice. */
 	sessionMeta?: (o?: {
 		subagentsOnStop?: SubagentStopChoice;
+		/** The CLI is new enough for its `serversOverStdin` fact. */
+		serversOverStdin?: boolean;
 	}) => Record<string, unknown>;
 	/** What PrismaLens relies on this agent to do, each with the versions it was checked on; absent, nothing. */
 	facts?: AgentFacts;
@@ -171,6 +175,11 @@ export interface AgentDescriptor {
 	providerKeys: readonly string[];
 	/** The env var naming the agent's own config folder (#907). */
 	configDir?: { envKey: string; shownDefault: string };
+	/**
+	 * Env vars that move its home or saved login. Every launch floor passes them, and a stored
+	 * one leaves Sign in to the copied hint (#1171).
+	 */
+	loginEnvKeys?: readonly string[];
 	/**
 	 * The agent's own files that change which models it offers; an edit drops the kept list.
 	 * `{configDir}` is the folder above (or its default), `{xdgConfig}` XDG_CONFIG_HOME or ~/.config.
@@ -233,6 +242,13 @@ export const AGENT_REGISTRY: Readonly<Record<AgentId, AgentDescriptor>> =
 	Object.fromEntries(
 		AGENT_ROWS.map((r): [AgentId, AgentDescriptor] => [r.id, r]),
 	) as Record<AgentId, AgentDescriptor>;
+
+/** Every row's `loginEnvKeys`, once each. */
+export const loginEnvKeys = (): string[] => [
+	...new Set(
+		Object.values(AGENT_REGISTRY).flatMap((r) => r.loginEnvKeys ?? []),
+	),
+];
 
 // Functions, not constants: a browser bundle that never calls them carries none of it (#1239).
 /** The rows with a history reader: the agents a project import scans (#1239). */

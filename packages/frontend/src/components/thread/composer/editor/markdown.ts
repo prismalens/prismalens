@@ -16,6 +16,7 @@ import {
 } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { Nodes, Parents } from "mdast";
+import { fenceAt, isPlainEnter } from "@/lib/composer-keys";
 import { parseMarkdown } from "@/lib/markdown-parse";
 
 const OBJECT = "￼";
@@ -175,30 +176,11 @@ export function inFence(
 	const here = lines[index] as Line;
 	const line = text.slice(here.off, here.off + here.len);
 	const atEnd = $from.pos === here.pos + here.len;
-	let fence: string | null = null;
-	let openAt = -1;
-	for (let i = 0; i < lines.length; i++) {
-		const l = lines[i] as Line;
-		const t = text.slice(l.off, l.off + l.len);
-		const m = /^\s{0,3}(```+|~~~+)/.exec(t);
-		if (!m) continue;
-		const bar = m[1] as string;
-		if (fence === null) {
-			fence = bar;
-			openAt = i;
-		} else if (
-			bar[0] === fence[0] &&
-			bar.length >= fence.length &&
-			!t.trim().slice(bar.length).trim()
-		) {
-			if (index >= openAt && index < i) return { closed: true, line, atEnd };
-			fence = null;
-		}
-		if (i >= index && fence === null) break;
-	}
-	return fence !== null && index >= openAt
-		? { closed: false, line, atEnd }
-		: null;
+	const fence = fenceAt(
+		lines.map((l) => text.slice(l.off, l.off + l.len)),
+		index,
+	);
+	return fence && { ...fence, line, atEnd };
 }
 
 /** A new line, as Shift+Enter makes it: a paragraph split. */
@@ -217,8 +199,7 @@ function newLine(view: EditorView, extra?: string) {
  * opening line it also closes the block below, with the caret between. Mod+Enter sends.
  */
 export function fenceEnter(view: EditorView, e: KeyboardEvent): boolean {
-	if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey)
-		return false;
+	if (!isPlainEnter(e)) return false;
 	const f = inFence(view.state);
 	if (!f) return false;
 	const opening = /^\s{0,3}(```+|~~~+)[\w+#.-]*\s*$/.exec(f.line);

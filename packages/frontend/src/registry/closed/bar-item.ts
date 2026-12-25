@@ -45,8 +45,6 @@ export const barItems = defineClosed(
 		"3.2",
 		"3.3",
 		"3.5",
-		"3.6",
-		"3.7",
 		"4.1",
 		"4.2",
 		"4.3",
@@ -208,7 +206,7 @@ export const barItems = defineClosed(
 		"1.2": {
 			category: "1",
 			mark: "checked",
-			text: "Needs-you rows sit on top, and the section header always shows the full count.",
+			text: "Rows that need you sit on top of Threads, and the bar above the list always shows the full count.",
 		},
 		"1.3": {
 			category: "1",
@@ -218,7 +216,7 @@ export const barItems = defineClosed(
 		"1.4": {
 			category: "1",
 			mark: "checked",
-			text: "Each row reads title, one status word, age and one detail line (the ask, the live step or the cause) without hovering.",
+			text: "Each row reads its state mark, title, age, project and agent without hovering, and an open pull request's number. Its card says why it waits or stopped.",
 		},
 		"1.5": {
 			category: "1",
@@ -233,7 +231,7 @@ export const barItems = defineClosed(
 		"1.7": {
 			category: "1",
 			mark: "checked",
-			text: "A typed filter (state, started by, PR state) is kept in the URL.",
+			text: 'Typing a state, a PR state or "agent" in the list\'s search filters the list.',
 		},
 		"1.8": {
 			category: "1",
@@ -253,7 +251,7 @@ export const barItems = defineClosed(
 		"2.3": {
 			category: "2",
 			mark: "checked",
-			text: 'Waiting names what it waits on: "Watching PR #331 checks", "Cron every 30 min, next 14:10", "Wake at 15:40".',
+			text: 'A waiting row\'s card names what it waits on: "Watching PR #331 checks", "Cron every 30 min, next 14:10", "Wake at 15:40".',
 		},
 		"2.4": {
 			category: "2",
@@ -263,12 +261,12 @@ export const barItems = defineClosed(
 		"2.5": {
 			category: "2",
 			mark: "checked",
-			text: 'A stalled Working thread reads "Working, quiet for 12 min", not an endless spinner.',
+			text: 'A stalled Working thread\'s mark turns to a moon that reads "Working, quiet for 12 min", not an endless spinner; its card and transcript say it too.',
 		},
 		"2.6": {
 			category: "2",
 			mark: "checked",
-			text: "One failure reads one state: the header, the transcript, the row and the phone agree, the cause shows once, and the row offers the fix (a full disk: Blocked, with Free space).",
+			text: "One failure reads one state: the header, the transcript, the row and the phone agree, the cause shows once, and the row's card offers the fix (a full disk: Blocked, with Free space).",
 		},
 		"3.1": {
 			category: "3",
@@ -290,16 +288,6 @@ export const barItems = defineClosed(
 			mark: "checked",
 			text: "The tab title carries the needs-you count.",
 		},
-		"3.6": {
-			category: "3",
-			mark: "checked",
-			text: "An event list has Unread / All and Mark all read.",
-		},
-		"3.7": {
-			category: "3",
-			mark: "checked",
-			text: "It covers chat threads and incidents alike.",
-		},
 		"4.1": {
 			category: "4",
 			mark: "checked",
@@ -313,7 +301,7 @@ export const barItems = defineClosed(
 		"4.3": {
 			category: "4",
 			mark: "checked",
-			text: "In the app:\n   - a toast for another thread's event (at most two, click opens the event);\n   - an event list;\n   - the tab-title count.",
+			text: "In the app:\n   - a toast for another thread's event (at most two, click opens the event);\n   - the tab-title count.",
 		},
 		"4.4": {
 			category: "4",
@@ -393,7 +381,7 @@ export const barItems = defineClosed(
 		"6.4": {
 			category: "6",
 			mark: "checked",
-			text: "Model, effort and permission each have one footer control, showing an icon and a word. Their pickers:\n   - explain each level in one sentence;\n   - mark a level above the agent's default as a warning;\n   - say why a choice is locked.",
+			text: "One footer control holds the agent, model, effort, speed and permission, and shows the effort as a word and the permission as an icon. Its panel:\n   - keeps the same rows and places for every agent;\n   - dims what the model or agent lacks and says why;\n   - marks full access as a warning;\n   - says why a choice is locked.",
 		},
 		"6.5": {
 			category: "6",
@@ -554,12 +542,12 @@ export const barItems = defineClosed(
 		"8.1": {
 			category: "8",
 			mark: "checked",
-			text: "A waiting ask shows in three places:\n   - the thread's dock;\n   - its list row (what is asked, in one line, and how long ago);\n   - a global count (tab title, push).",
+			text: "A waiting ask shows in three places:\n   - the thread's dock;\n   - its list row (that it waits, by its mark, and the row's age), with what is asked in the card beside it;\n   - a global count (tab title, push).",
 		},
 		"8.2": {
 			category: "8",
 			mark: "checked",
-			text: 'From the list:\n   - clicking or tapping a thread row opens its conversation;\n   - hovering or focusing a needs-you row shows a little more about the ask (for example the full command or question, the agent, how long it has waited) in the row\'s own spare space, moving nothing else; Answer or Space opens its card;\n   - a question is answered by a click or its number key;\n   - a permission ask offers Approve and Decline with the exact command or path visible, never an Approve button without the thing being approved;\n   - "Always allow" and "Deny with reason" are one step away.',
+			text: 'From the list:\n   - clicking or tapping a thread row opens its conversation;\n   - resting on a waiting row, or Space, opens its request in a card beside it, moving nothing; on a phone its mark, or Next, opens it as a sheet;\n   - a question is answered by a click or its number key;\n   - a permission ask offers Approve and Decline with the exact command or path visible, never an Approve button without the thing being approved;\n   - "Always allow" and "Deny with reason" are one step away.',
 		},
 		"8.3": {
 			category: "8",
@@ -579,12 +567,12 @@ export const barItems = defineClosed(
 		"8.6": {
 			category: "8",
 			mark: "checked",
-			text: "One line says why it asked (mode, rule) and what Always will remember.",
+			text: "One line says why it asked (rule, mode), and one under Always allow says what it will remember.",
 		},
 		"8.7": {
 			category: "8",
 			mark: "checked",
-			text: "The mode picker explains each level in one sentence, and the card shows the active mode.",
+			text: "The mode picker explains each level in one sentence, and an approval card shows the active mode.",
 		},
 		"9.1": {
 			category: "9",
@@ -944,7 +932,7 @@ export const barItems = defineClosed(
 		"19.1": {
 			category: "19",
 			mark: "checked",
-			text: "One overlay for threads, incidents, projects, schedules and actions, with type tabs and recents when empty.",
+			text: "One overlay for threads, projects, schedules and actions, with type tabs and recents when empty.",
 		},
 		"19.2": {
 			category: "19",

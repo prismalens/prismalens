@@ -33,7 +33,7 @@ describe("contextBreakdown (#1101)", () => {
 				kind: "harness_tool_call",
 				name: "pl_run_status",
 				input: { id: "inc-1" }, // '{"id":"inc-1"}' = 16 chars -> 4 tokens
-				output: "Incident details output text", // 28 chars -> 7 tokens
+				output: "Rollback details output text", // 28 chars -> 7 tokens
 			} as unknown as CanonicalEvent,
 			{
 				kind: "tool_result",

@@ -640,6 +640,8 @@ export const LOG_UNAVAILABLE = {
 
 /** A PR's changed files as an adapter read them (#1176 D14). */
 export interface FilesRead {
+	/** The commit the host itself says these files are of; null when it does not say one. */
+	headSha: string | null;
 	files: PrFile[];
 	truncated: boolean;
 }

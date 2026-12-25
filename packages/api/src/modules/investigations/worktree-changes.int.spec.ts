@@ -249,6 +249,24 @@ describe("readWorktreeChanges (#1020)", () => {
 		expect(repo.patch ?? "").not.toContain("new.bin");
 	});
 
+	it("a file a clean filter rewrites is modified only when it changed, and its bytes stay out of the patch", async () => {
+		git(["config", "filter.crypt.clean", "sed s/plain/cipher/"], run);
+		write(run, { ".gitattributes": "*.key filter=crypt\n", "a.key": "plain a\n", "b.key": "plain b\n" });
+		git(["add", "-A"], run);
+		git(["commit", "-q", "-m", "keys"], run);
+		const head = git(["rev-parse", "HEAD"], run);
+		write(run, { "b.key": "plain b, edited\n", "src/retry.ts": "changed\n" });
+
+		const repo = await changes(run, head);
+
+		expect(repo.files.map((f) => [f.path, f.status])).toEqual([
+			["b.key", "modified"],
+			["src/retry.ts", "modified"],
+		]);
+		expect(repo.patch).toContain("src/retry.ts");
+		expect(repo.patch).not.toContain(".key");
+	});
+
 	it("never runs a program the repo's config or attributes name", async () => {
 		const marker = join(root, "pwned");
 		const script = join(root, "evil.sh");

@@ -1,32 +1,20 @@
 - heading "Started threads stopped, one row per reason in STOP_REASONS" [level=2]
-- list:
-  - listitem:
-    - text: Failed
-    - link "Started thread 1":
-      - /url: /threads/00000000-0000-4000-8000-000000000000
-    - text: "/stopped: failed with an error \\d+:\\d+/"
-  - listitem:
-    - text: Failed
-    - link "Started thread 2":
-      - /url: /threads/00000000-0000-4000-8000-000000000001
-    - text: "stopped: its agent process ended"
-  - listitem:
-    - text: Interrupted
-    - link "Started thread 3":
-      - /url: /threads/00000000-0000-4000-8000-000000000002
-    - text: "stopped: interrupted from outside"
-  - listitem:
-    - text: Blocked
-    - link "Started thread 4":
-      - /url: /threads/00000000-0000-4000-8000-000000000003
-    - text: "stopped: its provider refused it"
-  - listitem:
-    - text: Stopped
-    - link "Started thread 5":
-      - /url: /threads/00000000-0000-4000-8000-000000000004
-    - text: "stopped: stopped by the user"
-  - listitem:
-    - text: Limited
-    - link "Started thread 6":
-      - /url: /threads/00000000-0000-4000-8000-000000000005
-    - text: "stopped: hit a usage limit and resumes at its reset"
+- paragraph:
+  - link "Started thread 1":
+    - /url: /threads/00000000-0000-4000-8000-000000000000
+  - text: "stopped: failed with an error ·"
+  - link "Started thread 2":
+    - /url: /threads/00000000-0000-4000-8000-000000000001
+  - text: "stopped: its agent process ended ·"
+  - link "Started thread 3":
+    - /url: /threads/00000000-0000-4000-8000-000000000002
+  - text: "stopped: interrupted from outside ·"
+  - link "Started thread 4":
+    - /url: /threads/00000000-0000-4000-8000-000000000003
+  - text: "stopped: its provider refused it ·"
+  - link "Started thread 5":
+    - /url: /threads/00000000-0000-4000-8000-000000000004
+  - text: "stopped: stopped by the user ·"
+  - link "Started thread 6":
+    - /url: /threads/00000000-0000-4000-8000-000000000005
+  - text: "/stopped: hit a usage limit and resumes at its reset \\d+:\\d+/"

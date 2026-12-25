@@ -103,6 +103,8 @@ export type AcpStreamItem =
 			message: string;
 			failure?: RunFailure;
 			refused?: true;
+			/** The agent never answered the cancel, so it may still be writing. */
+			forced?: true;
 			/** The prompt was never sent: the agent had exited or the session was closed. */
 			unsent?: true;
 	  }
@@ -229,8 +231,10 @@ export interface AcpSessionConfig {
 	/** The harness's pid once spawned, so a later boot can prove it is gone (#981). */
 	onSpawn?: (pid: number | undefined) => void;
 	permission: PermissionPolicy;
-	/** Sent as `_meta` on `session/new`. */
-	sessionMeta?: Record<string, unknown>;
+	/** Sent as `_meta` when the session opens, awaited first; it must not reject. */
+	sessionMeta?:
+		| Record<string, unknown>
+		| Promise<Record<string, unknown> | undefined>;
 	sessionFailure?: boolean;
 	terminalOutputDelta?: boolean;
 	/** An ACP `authenticate` method sent after `initialize` when the agent listed it, or it is `unlisted` (#1235). */
@@ -367,6 +371,34 @@ function terminalFailure(result: unknown): string | null {
 	)
 		return "Authentication required";
 	return title || "The agent stopped without an answer";
+}
+
+/**
+ * claude-agent-acp titles an MCP call `<server>: <tool>` since 0.119; the run's rules and the UI
+ * know it by `mcp__<server>__<tool>`. Renamed only where the agent's own `_meta` says the same.
+ */
+function qualifyMcpTitle(call: Record<string, unknown> | null | undefined) {
+	const parts =
+		typeof call?.title === "string" && /^([\w-]+): (\S+)$/.exec(call.title);
+	if (!call || !parts) return;
+	const own = (
+		call._meta as
+			| {
+					claudeCode?: {
+						toolName?: unknown;
+						mcpServer?: { name?: unknown };
+					};
+			  }
+			| undefined
+	)?.claudeCode;
+	const full = `mcp__${parts[1]}__${parts[2]}`;
+	const server = own?.mcpServer?.name;
+	const ours =
+		own?.toolName === undefined
+			? typeof server === "string" &&
+				server.replace(/[^A-Za-z0-9_-]/g, "_") === parts[1]
+			: own.toolName === full;
+	if (ours) call.title = full;
 }
 
 /** ACP's `replay_complete` (RFD agent-client-protocol#2407), or claude-agent-acp's AIR `loadReplayEnd`. */
@@ -626,6 +658,9 @@ export function selectedModel(
 	return null;
 }
 
+/** The effort level above an agent's own; its row's `ultraOption` says how one without it gets there. */
+export const ULTRA = "ultra";
+
 /** The effort a harness offers as a `thought_level` select option (R4.2). */
 export interface AcpOfferedEffort {
 	id: string;
@@ -785,6 +820,7 @@ export type PromptPart =
 			size?: number;
 	  };
 
+const NOT_A_REQUEST = -1;
 const STOPPED_SETUP = "cancelled while the session was being set up";
 
 export class AcpSession {
@@ -858,6 +894,8 @@ export class AcpSession {
 	private prompted = false;
 	/** A `session/prompt` is in flight. */
 	private turnOpen = false;
+	/** What the open turn ends as, whatever the agent answers once it is cancelled. */
+	private turnFailure: { message: string; failure: RunFailure } | null = null;
 	private cancelTimer: ReturnType<typeof setTimeout> | null = null;
 	/** The user messages a reload replayed, each joined from its chunks (#1168). */
 	readonly replayedPrompts: string[] = [];
@@ -968,7 +1006,12 @@ export class AcpSession {
 				clientCapabilities: {
 					fs: { readTextFile: false, writeTextFile: false },
 					// ACP RFD "Session Compaction": the agent reports its compactions as `compaction_update` (#1024).
-					session: { replayComplete: {}, compaction: {} },
+					// Without `boolean`, an agent may leave its on/off options out.
+					session: {
+						replayComplete: {},
+						compaction: {},
+						configOptions: { boolean: {} },
+					},
 					// ACP's unstable Subagent Sessions RFD; claude-agent-acp strips a child's words without the meta (#1025).
 					subagents: {},
 					_meta: {
@@ -1035,13 +1078,14 @@ export class AcpSession {
 				);
 			});
 		const roots = this.takesDirectories && config.roots;
+		const meta = await this.duringSetup(config.sessionMeta);
 		const params = {
 			...(roots
 				? { cwd: roots.cwd, additionalDirectories: roots.additional }
 				: { cwd: config.cwd }),
 			mcpServers:
 				config.mcpServers?.(init?.agentCapabilities?.mcpCapabilities) ?? [],
-			...(config.sessionMeta ? { _meta: config.sessionMeta } : {}),
+			...(meta ? { _meta: meta } : {}),
 		};
 		const started = Date.now();
 		if (config.resume?.fork) {
@@ -1338,6 +1382,27 @@ export class AcpSession {
 		return currentValueOf(answer.configOptions, configId);
 	}
 
+	/**
+	 * Whether an on/off option reads on; null when the session lists none by that id.
+	 * An agent may list one as a select of `on` and `off` instead of a boolean.
+	 */
+	switchedOn(configId: string): boolean | null {
+		const value = currentValueOf(this.options, configId);
+		return typeof value === "boolean"
+			? value
+			: value === "on" || value === "off"
+				? value === "on"
+				: null;
+	}
+
+	/** Turns an on/off option on or off, in the form it is listed; true once it reads as asked. */
+	async switchOption(configId: string, on: boolean): Promise<boolean> {
+		const now = currentValueOf(this.options, configId);
+		if (now === null) return false;
+		const value = typeof now === "boolean" ? on : on ? "on" : "off";
+		return (await this.setConfigOption(configId, value)) === value;
+	}
+
 	/** The agent's own permission modes, as it named them. */
 	get offeredModes(): AcpOfferedMode[] {
 		return this.modes.modes;
@@ -1409,8 +1474,14 @@ export class AcpSession {
 		return this.currentSessionId;
 	}
 
-	/** One prompt turn. Yields updates and permission decisions, then exactly one done or error. */
-	async *prompt(input: string | PromptPart[]): AsyncGenerator<AcpStreamItem> {
+	/**
+	 * One prompt turn. Yields updates and permission decisions, then exactly one done or error.
+	 * The first `next()` calls `onSent` before it returns, unless the prompt is not sent.
+	 */
+	async *prompt(
+		input: string | PromptPart[],
+		onSent?: () => void,
+	): AsyncGenerator<AcpStreamItem> {
 		if (!this.currentSessionId)
 			throw new Error("AcpSession.prompt before open()");
 		const prompt =
@@ -1433,12 +1504,17 @@ export class AcpSession {
 		let turnDone = false;
 		this.prompted = true;
 		this.turnOpen = true;
+		this.turnFailure = null;
 		this.request(
 			"session/prompt",
 			{ sessionId: this.currentSessionId, prompt },
 			this.config.promptTimeoutMs,
 		)
 			.then((res) => {
+				if (this.turnFailure) {
+					this.push({ kind: "error", ...this.turnFailure });
+					return;
+				}
 				const stopReason = (res as { stopReason?: string } | null)?.stopReason;
 				this.drift("session/prompt", "stopReason", stopReason);
 				if (this.config.sessionFailure && stopReason !== "cancelled") {
@@ -1461,6 +1537,10 @@ export class AcpSession {
 				});
 			})
 			.catch((err: unknown) => {
+				if (this.turnFailure) {
+					this.push({ kind: "error", ...this.turnFailure });
+					return;
+				}
 				const message = err instanceof Error ? err.message : String(err);
 				const said =
 					(err instanceof AcpRpcError
@@ -1499,6 +1579,7 @@ export class AcpSession {
 				this.clearCancelTimer();
 				this.toolCalls.clear();
 			});
+		onSent?.();
 		while (!turnDone) {
 			while (this.queue.length > 0) {
 				const item = this.queue.shift() as AcpStreamItem;
@@ -1538,12 +1619,35 @@ export class AcpSession {
 			for (const p of waiting) p.reject(new OpenStopped(STOPPED_SETUP));
 			return;
 		}
+		// The person's Stop outranks a failure still on its way.
+		this.turnFailure = null;
+		this.closeUnlessAnswered();
+	}
+
+	/** Cancels the open turn and ends it with this provider stop, for an agent that would wait it out unsaid. */
+	failTurn(message: string, failure: RunFailure): void {
+		if (!this.turnOpen || this.stopped || this.turnFailure) return;
+		this.turnFailure = { message, failure };
+		this.cancel();
+		this.closeUnlessAnswered();
+	}
+
+	/** The open turn is already ending as a provider stop. */
+	get failing(): boolean {
+		return this.turnOpen && !!this.turnFailure;
+	}
+
+	private closeUnlessAnswered(): void {
 		if (this.cancelTimer) return;
 		this.cancelTimer = clock.setTimeout(() => {
 			this.cancelTimer = null;
 			if (!this.turnOpen || this.closed) return;
 			this.turnOpen = false;
-			this.push({ kind: "done", stopReason: "cancelled", forced: true });
+			this.push(
+				this.turnFailure
+					? { kind: "error", ...this.turnFailure, forced: true }
+					: { kind: "done", stopReason: "cancelled", forced: true },
+			);
 			void this.close();
 		}, CANCEL_GRACE_MS);
 		this.cancelTimer.unref?.();
@@ -1667,7 +1771,12 @@ export class AcpSession {
 		this.exitMessage = message;
 		for (const p of this.pending.values()) p.reject(new Error(message));
 		this.pending.clear();
-		this.push({ kind: "error", message });
+		// An agent that exits on the cancel still ends the turn as the stop that cancelled it.
+		this.push({
+			kind: "error",
+			message,
+			...(this.failing ? this.turnFailure : null),
+		});
 	}
 
 	private send(obj: unknown): void {
@@ -1712,6 +1821,18 @@ export class AcpSession {
 				},
 			});
 			this.send({ jsonrpc: "2.0", id, method, params });
+		});
+	}
+
+	/** `work`, given up as a setup request is: when Stop, a close or the agent's exit rejects what is pending. */
+	private duringSetup<T>(work: T | Promise<T>): Promise<T> {
+		if (this.stopped) return Promise.reject(new OpenStopped(STOPPED_SETUP));
+		return new Promise<T>((resolve, reject) => {
+			// No request has this id, so the agent answers none under it.
+			this.pending.set(NOT_A_REQUEST, { resolve: () => {}, reject });
+			Promise.resolve(work)
+				.then(resolve, reject)
+				.finally(() => this.pending.delete(NOT_A_REQUEST));
 		});
 	}
 
@@ -1791,6 +1912,7 @@ export class AcpSession {
 				) {
 					this.drift("session/update", "kind", u.kind);
 					this.drift("session/update", "status", u.status);
+					qualifyMcpTitle(u);
 					this.noteToolCall(u);
 				}
 				const child = this.childOf(msg.params);
@@ -1943,6 +2065,7 @@ export class AcpSession {
 		if (method === "session/request_permission") {
 			const params = msg.params ?? {};
 			const child = this.childOf(params);
+			qualifyMcpTitle(params.toolCall as Record<string, unknown> | undefined);
 			const request: PermissionRequest = {
 				options: (params.options as PermissionRequest["options"]) ?? [],
 				toolCall: this.withAnnounced(

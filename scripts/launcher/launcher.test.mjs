@@ -4,6 +4,7 @@
 // What npm serves and when (#717): the packed launcher's guards, the publish refusals, the
 // release completeness check, and an install through a registry that drops bundle metadata
 // the way a JFrog Artifactory remote did.
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

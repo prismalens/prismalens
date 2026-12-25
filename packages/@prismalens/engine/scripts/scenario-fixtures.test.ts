@@ -308,15 +308,15 @@ describe("the behaviour matrix is well formed (#914)", () => {
 		});
 	});
 
-	it("expects `cancelled` of the cancel row, and a known orphan only of codex (#1153)", () => {
+	it("expects `cancelled` of the cancel row, and a known orphan only of codex before 0.178.0 (#1153)", () => {
 		const cancel = rows.find((r) => r.row === "cancel");
 		expect(cancel?.expect).toBe("cancelled");
 		expect(
 			Object.fromEntries(
-				Object.entries(cancel?.agents ?? {}).map(([a, v]) => [a, v.expect]),
+				Object.entries(cancel?.agents ?? {}).map(([a, v]) => [a, [v.expect, v.until]]),
 			),
 		).toEqual({
-			codex: "cancelled-orphaned",
+			codex: ["cancelled-orphaned", "0.178.0"],
 		});
 	});
 

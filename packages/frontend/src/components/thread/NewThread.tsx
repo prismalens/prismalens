@@ -27,8 +27,8 @@ import {
 	defaultModel,
 	forLogin,
 } from "@/components/agent/agent-choice";
-import { modeOnSwitch } from "@/components/agent/agent-modes";
 import { InstancePicker } from "@/components/agent/InstancePicker";
+import { sentChoices } from "@/components/agent/run-choices";
 import {
 	defaultWorkspace,
 	type WorkspacePick,
@@ -55,6 +55,7 @@ import { useTerminalPlace } from "@/lib/terminal/store";
 import { CarryLine } from "./CarryLine";
 import { Composer, type ComposerProps, type SlashCommand } from "./Composer";
 import { takeNewThreadSeed } from "./composer/quote";
+import { openedBySend } from "./thread-landing";
 
 /** The draft scope a new thread's box keeps its text under (#1024). */
 export function newThreadScope(
@@ -102,7 +103,7 @@ interface Picked {
 	model?: string;
 	effort?: string | null;
 	accessLevel?: AccessLevel;
-	agentMode?: string | null;
+	fast?: boolean;
 }
 
 /**
@@ -162,14 +163,10 @@ export function NewThread({
 	onAgent?: (agent: {
 		id: string | undefined;
 		model: string;
-		checking?: boolean;
 		agentInstance?: string | null;
 	}) => void;
-	/**
-	 * Switches the box to this agent in place, keeping its draft: first run's Set up an agent,
-	 * or a pick of agent and model outside the box (a new object per pick).
-	 */
-	agent?: string | { id: HarnessId; model: string };
+	/** Switches the box to this agent in place, keeping its draft: first run's Set up an agent. */
+	agent?: string;
 	/** A panel beside the box already explains the agent's state, so the box only blocks. */
 	quiet?: boolean;
 }) {
@@ -292,21 +289,18 @@ export function NewThread({
 			id: hid,
 			model,
 			agentInstance: picked.agentInstance,
-			...(waiting?.label ? { checking: true } : {}),
 		});
-	}, [hid, model, waiting?.label, onAgent, picked.agentInstance]);
+	}, [hid, model, onAgent, picked.agentInstance]);
 	const pickAgent = useRef<ComposerProps["onChoice"]>(() => undefined);
 	useEffect(() => {
-		if (typeof switchTo === "object")
-			pickAgent.current({ harnessId: switchTo.id, model: switchTo.model });
-		else if (switchTo)
+		if (switchTo)
 			setPicked((p) => ({
 				...p,
 				harness: switchTo as HarnessId,
 				agentInstance: null,
 				model: undefined,
 				effort: undefined,
-				agentMode: null,
+				fast: undefined,
 			}));
 	}, [switchTo]);
 	const hasInstances = !!choice.instances?.some((i) => i.harness === hid);
@@ -320,17 +314,15 @@ export function NewThread({
 		picked.accessLevel ?? defaultAccessOf(harness, choice.axes).level.level;
 	const gate = harness && !choice.isLoading ? composerGate(harness, model) : {};
 
-	const agentMode = picked.agentMode ?? null;
 	// The chip's agent, picked or Auto's: a check landing before Send never swaps it (#1239).
 	const run = {
 		accessLevel,
-		...(agentMode ? { agentMode } : {}),
 		...(hid ? { harness: hid } : {}),
 		...(hid && picked.agentInstance
 			? { agentInstance: picked.agentInstance }
 			: {}),
 		...(model ? { model } : {}),
-		...(picked.effort !== undefined ? { effort: picked.effort } : {}),
+		...sentChoices(harness, model, picked, effort),
 	};
 
 	const startThread = async (env: SendEnvelope) => {
@@ -346,11 +338,16 @@ export function NewThread({
 				id: seed.forkOf.id,
 				mode: "fork",
 				...(hid ? { harness: hid } : {}),
+				// Unpicked, a fork keeps what its source thread ran at.
+				...(picked.model ? { model: picked.model } : {}),
+				...sentChoices(harness, model, picked),
+				...(picked.accessLevel ? { accessLevel: picked.accessLevel } : {}),
 				...(env.acceptRating ? { acceptRating: true } : {}),
 				text,
 				...(quotes ? { quotes } : {}),
 			});
 			if (visit.current !== from) return;
+			openedBySend(forked.investigationId);
 			void navigate({
 				to: "/threads/$id",
 				params: { id: forked.investigationId },
@@ -425,11 +422,13 @@ export function NewThread({
 			});
 			if (visit.current === from) retry.current = null;
 			if (controller.signal.aborted) return;
-			if (visit.current === from)
+			if (visit.current === from) {
+				openedBySend(started.investigationId);
 				void navigate({
 					to: "/threads/$id",
 					params: { id: started.investigationId },
 				});
+			}
 		} catch (e) {
 			if (visit.current === from) onFocusBox?.();
 			if (controller.signal.aborted) return "cancelled" as const;
@@ -469,28 +468,27 @@ export function NewThread({
 			...(next.harnessId
 				? {
 						harness: next.harnessId,
-						// A model pick re-sends the same agent; only a new agent drops the instance.
-						...(next.harnessId !== hid ? { agentInstance: null } : {}),
-						effort: undefined,
-						agentMode: null,
-						...modeOnSwitch(
-							choice.harnesses.find((h) => h.id === next.harnessId),
-							accessLevel,
-							agentMode,
-						),
+						// A model pick re-sends the same agent; only a new agent drops the rest.
+						...(next.harnessId !== hid
+							? { agentInstance: null, effort: undefined, fast: undefined }
+							: {}),
 					}
 				: {}),
-			...(next.agentMode !== undefined ? { agentMode: next.agentMode } : {}),
 			...(next.model !== undefined ? { model: next.model } : {}),
 			...(next.effort !== undefined ? { effort: next.effort } : {}),
+			...(typeof next.fast === "boolean" ? { fast: next.fast } : {}),
 			...(next.accessLevel ? { accessLevel: next.accessLevel } : {}),
 		}));
 
 	const box = (
 		<Composer
 			state="ready"
-			// Until the workspace shows, a send could land somewhere the person never saw.
-			holdSend={reserveWorkspace || !!harness?.replacementNotice}
+			holdSend={!!harness?.replacementNotice}
+			// Until the agent, its model and the workspace show, a send could use one the person never saw.
+			sendNeeds={{
+				loading: reserveWorkspace || choice.isLoading,
+				failed: runBaseFailed || choice.unread,
+			}}
 			usageRing
 			lean={lean}
 			sendRef={sendNow}
@@ -568,7 +566,7 @@ export function NewThread({
 			}
 			seed={seed}
 			placeholder={placeholder ?? "Ask or describe a change"}
-			choice={{ harness, model, effort, accessLevel, agentMode }}
+			choice={{ harness, model, effort, accessLevel, fast: picked.fast }}
 			onChoice={pickAgent.current}
 			// "Run copy of <branch>" is true only of a new worktree; a checkout or an existing worktree is no copy.
 			branch={
@@ -578,6 +576,7 @@ export function NewThread({
 					: branch
 			}
 			blockedReason={gate.blockedReason}
+			blockedByAgent
 			notice={harness?.replacementNotice || (quiet ? undefined : gate.warning)}
 			autoFocus={autoFocus}
 			top={
@@ -651,6 +650,7 @@ export function NewThread({
 										...(hid ? { harness: hid } : {}),
 										model,
 										effort,
+										...(picked.fast !== undefined ? { fast: picked.fast } : {}),
 										accessLevel,
 										...(hid && picked.agentInstance
 											? { agentInstance: picked.agentInstance }
@@ -662,11 +662,10 @@ export function NewThread({
 			]}
 		/>
 	);
-	return onFocusBox ? (
+	// Always wrapped: a wrapper that came with the project list would remount the box and lose its waiting Enter.
+	return (
 		<div className="contents" onFocusCapture={onFocusBox}>
 			{box}
 		</div>
-	) : (
-		box
 	);
 }

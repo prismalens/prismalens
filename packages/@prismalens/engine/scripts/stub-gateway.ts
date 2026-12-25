@@ -58,6 +58,8 @@ export interface StubGateway {
 	count: () => number;
 	/** Authorized MCP requests of any method, so a turn can tell an agent that connected and listed tools. */
 	requests: () => number;
+	/** A `tools/list` was answered, so the agent had the tools to offer its model. */
+	listed: () => boolean;
 	close: () => Promise<void>;
 }
 
@@ -82,6 +84,7 @@ export async function startStubGateway(
 	const search = opts.search ?? stubSearch(opts.harness ?? "");
 	let connected = false;
 	let requests = 0;
+	let listed = false;
 	let open = true;
 	const waiters = new Set<(ok: boolean) => void>();
 	const listeners = new Set<(c: GatewayCall) => void>();
@@ -331,9 +334,19 @@ export async function startStubGateway(
 				connected = true;
 				for (const done of waiters) done(true);
 			}
-			const response = await handler.fetch(toRequest(req), {
+			const request = toRequest(req);
+			const asked = (
+				request.body
+					? await request
+							.clone()
+							.json()
+							.catch(() => null)
+					: null
+			) as { method?: string } | null;
+			const response = await handler.fetch(request, {
 				authInfo: { token, clientId: "stub", scopes: [] },
 			});
+			if (response.ok && asked?.method === "tools/list") listed = true;
 			res.statusCode = response.status;
 			response.headers.forEach((value, name) => {
 				res.setHeader(name, value);
@@ -388,6 +401,7 @@ export async function startStubGateway(
 		harnessCalls: () => [...seen],
 		count: () => seen.length,
 		requests: () => requests,
+		listed: () => listed,
 		close: () => {
 			open = false;
 			return new Promise<void>((resolve) => {

@@ -5,6 +5,7 @@ import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { simClientEnv } from "../../../../../scripts/sim/lib.mjs";
 import { defineChecks, verdict } from "../bar";
 
 /** The one-time pairing token of a device that is not the host, from `prismalens pair`. */
@@ -14,7 +15,7 @@ function mintPairToken(): string {
 	const out = execSync("pnpm --silent --filter prismalens dev pair", {
 		encoding: "utf8",
 		cwd: resolve(import.meta.dirname, "../../../.."),
-		env: { ...process.env, PRISMALENS_HOME: state.workspace },
+		env: { ...process.env, ...simClientEnv(state.workspace) },
 	});
 	const token = out.match(/\/pair#([A-Za-z0-9_-]+)/)?.[1];
 	if (!token) throw new Error("could not mint a pairing token");
@@ -110,7 +111,7 @@ export default defineChecks([
 			try {
 				const phone = await paired.newPage();
 				await phone.goto(`/pair#${mintPairToken()}`);
-				await phone.waitForURL(/\/(new|incidents|threads)/);
+				await phone.waitForURL(/\/(new|threads)/);
 				await phone.goto(`${sim.thread("huge.diff", 0)}?panel=new`);
 				await phone.getByTestId("new-tab-browser").click();
 				const unavailable = phone.getByTestId("browser-host-only");

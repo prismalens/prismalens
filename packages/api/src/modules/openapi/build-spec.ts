@@ -28,7 +28,7 @@ export function buildOpenApiSpec(
 		info: {
 			title: "PrismaLens API",
 			version: "1.0.0",
-			description: "PrismaLens API - incident investigation",
+			description: "PrismaLens API",
 			contact: {
 				name: "PrismaLens Team",
 				url: "https://github.com/prismalens-org/prismalens",

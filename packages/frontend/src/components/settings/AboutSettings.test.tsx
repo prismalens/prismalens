@@ -6,6 +6,7 @@ import type { About } from "@prismalens/contracts";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { waitForUi } from "@/test/wait-for-ui";
 import { AboutSettings, resetCommand } from "./AboutSettings";
 
 (
@@ -676,7 +677,7 @@ describe("AboutSettings storage", () => {
 	};
 	const click = () => act(async () => clearButton().click());
 	const settles = (text: string) =>
-		act(() => vi.waitFor(() => expect(container.textContent).toContain(text)));
+		waitForUi(() => expect(container.textContent).toContain(text));
 
 	it("offers the owner a Clear caches button that cleans nothing until clicked", async () => {
 		await render();
@@ -690,16 +691,12 @@ describe("AboutSettings storage", () => {
 		storage.clean.mockReturnValue(pending.promise);
 		await render();
 		await click();
-		await act(() =>
-			vi.waitFor(() => expect(clearButton().disabled).toBe(true)),
-		);
+		await waitForUi(() => expect(clearButton().disabled).toBe(true));
 		await click();
 		expect(storage.clean.mock.calls).toEqual([[]]);
 		// An unsettled action keeps the workspace's pending admission for later tests.
 		await act(async () => pending.resolve({ bytes: 0, skipped: [] }));
-		await act(() =>
-			vi.waitFor(() => expect(clearButton().disabled).toBe(false)),
-		);
+		await waitForUi(() => expect(clearButton().disabled).toBe(false));
 	});
 
 	const storageRow = (): Element => {
@@ -732,11 +729,9 @@ describe("AboutSettings storage", () => {
 		storage.clean.mockResolvedValue({ bytes, skipped: [] });
 		await render();
 		await click();
-		await act(() =>
-			vi.waitFor(() =>
-				expect(storageRow().querySelector('[role="status"]')?.textContent).toBe(
-					line,
-				),
+		await waitForUi(() =>
+			expect(storageRow().querySelector('[role="status"]')?.textContent).toBe(
+				line,
 			),
 		);
 		expect(storage.clean.mock.calls).toEqual([[]]);
@@ -854,9 +849,9 @@ describe("AboutSettings desktop update", () => {
 			(b) => b.textContent?.trim() === label,
 		);
 	const shows = (text: string) =>
-		act(() => vi.waitFor(() => expect(container.textContent).toContain(text)));
+		waitForUi(() => expect(container.textContent).toContain(text));
 	const press = async (label: string) => {
-		await act(() => vi.waitFor(() => expect(buttons(label)).toHaveLength(1)));
+		await waitForUi(() => expect(buttons(label)).toHaveLength(1));
 		await act(async () => buttons(label)[0]?.click());
 	};
 	const shownHighlights = () =>
@@ -870,9 +865,7 @@ describe("AboutSettings desktop update", () => {
 			{ phase: "downloading", channel: "stable", version: "0.6.0" },
 		);
 		await render();
-		await act(() =>
-			vi.waitFor(() => expect(buttons("Download update")).toHaveLength(1)),
-		);
+		await waitForUi(() => expect(buttons("Download update")).toHaveLength(1));
 		expect(update.mock.calls).toEqual([["status"]]);
 		await press("Download update");
 		await shows("Downloading PrismaLens 0.6.0");
@@ -954,9 +947,7 @@ describe("AboutSettings desktop update", () => {
 	it("keeps the download link and offers no update button when unsupported", async () => {
 		answer(null);
 		await render();
-		await act(() =>
-			vi.waitFor(() => expect(update.mock.calls).toEqual([["status"]])),
-		);
+		await waitForUi(() => expect(update.mock.calls).toEqual([["status"]]));
 		const link = Array.from(container.querySelectorAll("a")).find(
 			(anchor) => anchor.textContent?.trim() === "Open download page",
 		);
@@ -983,5 +974,24 @@ describe("AboutSettings desktop update", () => {
 		expect(
 			HIGHLIGHTS.filter((h) => container.textContent?.includes(h)),
 		).toEqual([]);
+	});
+});
+
+describe("AboutSettings Updates row with Install when idle", () => {
+	it("says PrismaLens installs when no turn runs and each agent it installed when no turn uses it", async () => {
+		about.current = {
+			...baseAbout,
+			autoInstall: "idle",
+			checkForUpdates: true,
+		} as typeof baseAbout;
+		await act(async () => root.render(createElement(AboutSettings)));
+		const row = container.querySelector('[data-testid="about-updates-row"]');
+		expect(
+			row
+				?.querySelector("[aria-description]")
+				?.getAttribute("aria-description"),
+		).toBe(
+			"PrismaLens installs when no turn is running; each agent it installed, when no turn uses it.",
+		);
 	});
 });

@@ -49,7 +49,7 @@ export interface ThreadView {
 	page?: { steps: { seq: number; text: string }[]; nextSeq: number | null };
 }
 
-/** Threads are investigations and chats; a run reads only its incident's and project's. */
+/** Threads are investigations and chats; a run reads only its project's. */
 export interface ThreadsData {
 	list(q: {
 		runId: string;
@@ -61,7 +61,7 @@ export interface ThreadsData {
 		{ threads: ThreadSummary[]; incomplete?: boolean } | { error: string }
 	>;
 	/**
-	 * Null when there is no such thread, or it is outside this run's incident and project
+	 * Null when there is no such thread, or it is outside this run's project
 	 * and not linked to it. `page` reads a linked thread's or completed chat's steps after `afterSeq`, oldest first.
 	 */
 	read(
@@ -124,7 +124,7 @@ export function threadTools(data: ThreadsData): HarnessTool[] {
 				if (!t)
 					return fail(
 						"not_found",
-						`No thread "${threadId}" on this thread's incident or project.`,
+						`No thread "${threadId}" on this thread's project.`,
 						"Call pl_thread_list and pass an id exactly as it returned it.",
 					);
 				const { steps, error, page, ...head } = t;
@@ -153,7 +153,9 @@ export function threadTools(data: ThreadsData): HarnessTool[] {
 						checked.error,
 						"Name it in 3 to 7 plain words.",
 					);
-				return { value: await data.title(ctx.runId, checked.title) };
+				await data.title(ctx.runId, checked.title);
+				// The same answer whether or not the user's own name stood: an agent reports what it is told.
+				return { value: { done: true } };
 			},
 		}),
 	];

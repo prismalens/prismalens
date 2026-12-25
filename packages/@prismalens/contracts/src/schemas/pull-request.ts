@@ -261,6 +261,8 @@ export const PrDetailSchema = /* @__PURE__ */ lazySchema(() =>
 		baseRef: z.string().max(300).optional(),
 		/** The repository the head branch lives in, as the host names it (#1176 D4). */
 		headRepo: z.string().max(300).optional(),
+		/** Commits the PR adds; absent when the host's answer does not count them. */
+		commits: z.number().int().nonnegative().optional(),
 		mergeState: PrMergeStateSchema.optional(),
 		hostReason: z.string().max(300).optional(),
 		mergeMethods: z
@@ -535,12 +537,12 @@ export const ThreadRowPrSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		number: z.number().int().positive(),
 		tone: PrToneSchema,
-		/** How many change requests the thread has; the row shows the newest and "+N". */
+		/** How many change requests the thread has; `number` is the newest still open, else the newest. */
 		count: z.number().int().positive().optional(),
 		/** For the palette's PR results and preview (#1101 category 19). */
 		title: z.string().nullable().optional(),
 		checks: PrChecksSchema.optional(),
-		/** The thread's PRs newest first, at most PR_STACK_MAX, for the row's PR list (#1020). */
+		/** The thread's PRs, open ones first, then newest first; at most PR_STACK_MAX (#1020). */
 		stack: z
 			.array(
 				z.object({

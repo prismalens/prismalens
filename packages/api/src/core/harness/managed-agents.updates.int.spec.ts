@@ -22,9 +22,18 @@ import type { ModuleRef } from "@nestjs/core";
 import { homePaths, openHome } from "@prismalens/config";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import { shippedVersion } from "@prismalens/config/harness-selection";
-import { firstValueFrom } from "rxjs";
+import { firstValueFrom, take, toArray } from "rxjs";
 import { create } from "tar";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { AgentChannels } from "./agent-channels.js";
 import {
 	AgentInstallError,
@@ -35,6 +44,17 @@ import {
 import { useAgentProgram } from "./agent-use.js";
 import type { HarnessService } from "./harness.service.js";
 import { ManagedAgentsService } from "./managed-agents.service.js";
+
+/** The database client binds its file at import, so the scratch home it uses is fixed before the import. */
+const scratch = await vi.hoisted(async () => {
+	const fs = await import("node:fs");
+	const os = await import("node:os");
+	const path = await import("node:path");
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "pl-managed-agents-"));
+	process.env.PRISMALENS_HOME = path.join(root, "data");
+	return { root };
+});
+const { PrismaService } = await import("../prisma/prisma.service.js");
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -216,6 +236,7 @@ function bytes(component: string, version: string) {
 function setup(
 	qualify: (staged: StagedAgent) => Promise<void> = async () => {},
 	ownVersions?: () => Promise<{ cli?: string }>,
+	prisma: object = {},
 ) {
 	const channels = new AgentChannels({
 		home,
@@ -235,7 +256,7 @@ function setup(
 		channels,
 		installs,
 		harness as unknown as HarnessService,
-		{ get: () => ({}) } as unknown as ModuleRef,
+		{ get: () => prisma } as unknown as ModuleRef,
 	);
 	return { service, harness };
 }
@@ -250,6 +271,13 @@ async function start(service: ManagedAgentsService, input: Input) {
 }
 const apply = async (service: ManagedAgentsService, input: Input) =>
 	(await start(service, input)).outcome;
+
+/** The offers read from the test's registry; none at all means it didn't answer in time. */
+async function offers(service: ManagedAgentsService) {
+	const { rows } = await service.updates();
+	if (!rows.length) throw new Error("The local registry didn't answer: no offer was read.");
+	return rows;
+}
 
 const reaches = (service: ManagedAgentsService, jobs: object[]) =>
 	vi.waitFor(() => expect(service.status()).toEqual(jobs), { timeout: 10_000 });
@@ -481,7 +509,7 @@ describe("an agent and its adapter", () => {
 	it("updates both in one step and rolls both back", async () => {
 		await codex();
 		const { service } = setup();
-		expect((await service.updates()).rows).toEqual([
+		expect(await offers(service)).toEqual([
 			row("codex", "1.0.0", offer),
 		]);
 
@@ -833,4 +861,559 @@ describe("what the agent will run is checked before its copies change", () => {
 			expect(existsSync(journal)).toBe(false);
 		},
 	);
+});
+
+describe("applyWhenIdle (Install when idle)", () => {
+	const KEY = "opencode:cli@1.2.0";
+	const TRIED = "agents.autoApplied";
+	const RETRY = "agents.autoRetryAt";
+	const COPILOT = "copilot:cli@3.1.0";
+	async function copilot() {
+		installed("copilot", "3.0.0");
+		await publishCli("copilot", "3.1.0", { "3.0.0": {}, "3.1.0": {} });
+	}
+	/** Collects the next `count` outcomes, in the order they settle. */
+	const settled = (service: ManagedAgentsService, count: number) =>
+		firstValueFrom(service.outcomes.pipe(take(count), toArray()));
+	let db: InstanceType<typeof PrismaService>;
+	const withDb = () => setup(undefined, undefined, db);
+
+	beforeAll(async () => {
+		const { resolveMigrationsDir, runMigrations } = await import(
+			"@prismalens/database/migrator"
+		);
+		await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
+		db = new PrismaService();
+		await db.$connect();
+	});
+	afterAll(async () => {
+		await db.$disconnect();
+		rmSync(scratch.root, { recursive: true, force: true, maxRetries: 5 });
+	});
+	beforeEach(async () => {
+		await db.setting.deleteMany({ where: { key: { in: [TRIED, RETRY] } } });
+	});
+
+	it("starts each offered update once and installs it with no run using the agent", async () => {
+		await opencode("1.0.0", "1.2.0");
+		await copilot();
+		const { service } = withDb();
+		const outcomes = settled(service, 2);
+
+		expect((await service.applyWhenIdle()).sort()).toEqual([COPILOT, KEY]);
+
+		expect(
+			(await outcomes).map(({ agent, target, version, result }) => ({ agent, target, version, result })).sort((a, b) => a.agent.localeCompare(b.agent)),
+		).toEqual([
+			{ agent: "copilot", target: "cli", version: "3.1.0", result: "installed" },
+			{ agent: "opencode", target: "cli", version: "1.2.0", result: "installed" },
+		]);
+		expect([state("opencode"), state("copilot")]).toEqual([
+			{ active: "1.2.0", previous: "1.0.0" },
+			{ active: "3.1.0", previous: "3.0.0" },
+		]);
+		expect(await service.applyWhenIdle()).toEqual([]);
+		expect(versionsOnDisk("opencode")).toEqual(["1.0.0", "1.2.0"]);
+	});
+
+	it("starts a version only once: after a rollback offers it again, a second call starts nothing", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = withDb();
+		const outcome = firstValueFrom(service.outcomes);
+		expect(await service.applyWhenIdle()).toEqual([KEY]);
+		await outcome;
+		await service.maintain("opencode", "rollback");
+		expect((await service.updates()).rows).toEqual([
+			row("opencode", "1.0.0", to("1.2.0")),
+		]);
+
+		expect(await service.applyWhenIdle()).toEqual([]);
+
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: "1.2.0" });
+	});
+
+	it("keeps a rolled-back version skipped after a restart: a new service over the same database starts nothing", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const first = withDb().service;
+		const outcome = firstValueFrom(first.outcomes);
+		expect(await first.applyWhenIdle()).toEqual([KEY]);
+		await outcome;
+		await first.maintain("opencode", "rollback");
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: "1.2.0" });
+		expect(JSON.parse((await db.setting.findUnique({ where: { key: TRIED } }))?.value ?? "null")).toEqual([KEY]);
+
+		const restarted = withDb().service;
+
+		expect((await restarted.updates()).rows).toEqual([
+			row("opencode", "1.0.0", to("1.2.0")),
+		]);
+		expect(await restarted.applyWhenIdle()).toEqual([]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: "1.2.0" });
+	});
+
+	it("records a version only after its update starts: a refused start leaves nothing stored", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = withDb();
+		const release = hold("opencode");
+		const { operation, outcome } = await start(service, {
+			agent: "opencode",
+			version: "1.2.0",
+		});
+		await reaches(service, [{ ...operation, phase: "waiting" }]);
+
+		expect(await service.applyWhenIdle()).toEqual([]);
+
+		expect(await db.setting.findUnique({ where: { key: TRIED } })).toBeNull();
+		service.cancel("opencode", operation.id);
+		await outcome;
+		release();
+	});
+
+	it.each([
+		["not JSON", "{oops"],
+		["not an array", '{"a":1}'],
+	])("treats a stored value that is %s as empty and rewrites it", async (_, value) => {
+		await opencode("1.0.0", "1.2.0");
+		await db.setting.create({
+			data: { key: TRIED, value, type: "json", category: "general" },
+		});
+		const { service } = withDb();
+		const outcome = firstValueFrom(service.outcomes);
+
+		expect(await service.applyWhenIdle()).toEqual([KEY]);
+
+		await outcome;
+		await service.maintain("opencode", "rollback");
+		expect(
+			JSON.parse((await db.setting.findUnique({ where: { key: TRIED } }))?.value ?? "null"),
+		).toEqual([KEY]);
+	});
+
+	it("returns nothing and starts nothing when no update is offered", async () => {
+		await opencode("1.0.0");
+		const { service } = withDb();
+
+		expect(await service.applyWhenIdle()).toEqual([]);
+
+		expect(service.status()).toEqual([]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+	});
+
+	it("skips a version for good once the person cancels an update they started themselves, also after a restart", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = withDb();
+		const release = hold("opencode");
+		const { operation, outcome } = await start(service, {
+			agent: "opencode",
+			version: "1.2.0",
+		});
+		await reaches(service, [{ ...operation, phase: "waiting" }]);
+
+		service.cancel("opencode", operation.id);
+		expect(await outcome).toMatchObject({ result: "cancelled" });
+		release();
+
+		expect(await stored()).toEqual([KEY]);
+		expect(await service.applyWhenIdle()).toEqual([]);
+		expect(await withDb().service.applyWhenIdle()).toEqual([]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+	});
+
+	it("skips a version for good once a copy the person updated to themselves is refused, also after a restart", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = setup(async () => {
+			throw new AgentInstallError("integrity", "bad bytes");
+		}, undefined, db);
+
+		expect(await apply(service, { agent: "opencode", version: "1.2.0" })).toMatchObject({
+			result: "failed",
+			reason: "This copy didn't pass verification.",
+		});
+
+		expect(await stored()).toEqual([KEY]);
+		expect(await withDb().service.applyWhenIdle()).toEqual([]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+	});
+
+	it("starts nothing when the person no longer wants agent updates installed", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = withDb();
+		const asked = vi.fn(async () => false);
+
+		expect(await service.applyWhenIdle(asked)).toEqual([]);
+
+		expect(asked.mock.calls).toEqual([[]]);
+		expect(service.status()).toEqual([]);
+		expect(await stored()).toEqual([]);
+	});
+
+	/** The test database with some of its `setting` calls replaced. */
+	type SettingCalls = InstanceType<typeof PrismaService>["setting"];
+	const dbWith = (calls: (real: SettingCalls) => Partial<Record<keyof SettingCalls, unknown>>) =>
+		new Proxy(db, {
+			get: (target, prop) => {
+				if (prop !== "setting") return Reflect.get(target, prop);
+				const swapped = calls(target.setting);
+				return new Proxy(target.setting, {
+					get: (setting, name) =>
+						name in swapped ? swapped[name as keyof SettingCalls] : Reflect.get(setting, name),
+				});
+			},
+		});
+	/** A promise the test resolves itself. */
+	const gate = () => {
+		let open = () => {};
+		const opened = new Promise<void>((resolve) => {
+			open = resolve;
+		});
+		return { opened, open };
+	};
+	/** Holds the read of offers inside update(), after applyWhenIdle's own read. */
+	function holdSecondOffersRead(service: ManagedAgentsService) {
+		const read = gate();
+		const reached = gate();
+		const real = service.updates.bind(service);
+		let calls = 0;
+		vi.spyOn(service, "updates").mockImplementation(async () => {
+			calls += 1;
+			if (calls === 2) {
+				reached.open();
+				await read.opened;
+			}
+			return real();
+		});
+		return { reached: reached.opened, release: read.open };
+	}
+
+	it("keeps both records when two agents' outcomes are saved at the same time", async () => {
+		await opencode("1.0.0", "1.2.0");
+		await copilot();
+		// After the first refusal, its read of the records waits until the second one reads too.
+		let armed = false;
+		let first: ReturnType<typeof gate> | null = null;
+		const racing = dbWith((real) => ({
+			findUnique: async (args: { where: { key: string } }) => {
+				if (armed && args.where.key === TRIED) {
+					if (!first) {
+						first = gate();
+						await Promise.race([first.opened, new Promise((r) => setTimeout(r, 1_000))]);
+					} else first.open();
+				}
+				return real.findUnique(args);
+			},
+		}));
+		const { service } = setup(async () => {
+			armed = true;
+			throw new AgentInstallError("qualification", "no answer");
+		}, undefined, racing);
+		const outcomes = settled(service, 2);
+
+		expect((await service.applyWhenIdle()).sort()).toEqual([COPILOT, KEY]);
+
+		expect((await outcomes).map((o) => o.result)).toEqual(["failed", "failed"]);
+		expect((await stored()).sort()).toEqual([COPILOT, KEY]);
+	});
+
+	it("does not start a version again when the person cancels it while the offers are read", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const write = gate();
+		const writing = gate();
+		const slow = dbWith((real) => ({
+			upsert: async (args: Parameters<SettingCalls["upsert"]>[0]) => {
+				if (args.where.key === TRIED) {
+					writing.open();
+					await write.opened;
+				}
+				return real.upsert(args);
+			},
+		}));
+		const { service } = setup(undefined, undefined, slow);
+		const release = hold("opencode");
+		expect(await service.applyWhenIdle()).toEqual([KEY]);
+		await vi.waitFor(() => expect(service.status().map((job) => job.phase)).toEqual(["waiting"]), { timeout: 10_000 });
+		const [job] = service.status();
+		const offers = holdSecondOffersRead(service);
+		const second = service.applyWhenIdle();
+		await offers.reached;
+
+		service.cancel("opencode", job?.id ?? "");
+		await writing.opened;
+		offers.release();
+		write.open();
+
+		expect(await second).toEqual([]);
+		release();
+		expect(await stored()).toEqual([KEY]);
+		expect(service.status().map((item) => [item.id, item.phase])).toEqual([[job?.id, "finished"]]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+	});
+
+	it("starts nothing when the person turns Install when idle off while the records are read before the start", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const read = gate();
+		const reached = gate();
+		let reads = 0;
+		const slow = dbWith((real) => ({
+			findUnique: async (args: { where: { key: string } }) => {
+				// The first read of the retry times is the early filter; the second is the final check.
+				if (args.where.key === RETRY && ++reads === 2) {
+					reached.open();
+					await read.opened;
+				}
+				return real.findUnique(args);
+			},
+		}));
+		const { service } = setup(undefined, undefined, slow);
+		let wanted = true;
+		const run = service.applyWhenIdle(async () => wanted);
+		await reached.opened;
+
+		wanted = false;
+		read.open();
+
+		expect(await run).toEqual([]);
+		expect(service.status()).toEqual([]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+	});
+
+	it("starts nothing when the person turns Install when idle off while the offers are read", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = withDb();
+		let wanted = true;
+		const offers = holdSecondOffersRead(service);
+		const run = service.applyWhenIdle(async () => wanted);
+		await offers.reached;
+
+		wanted = false;
+		offers.release();
+
+		expect(await run).toEqual([]);
+		expect(service.status()).toEqual([]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+	});
+
+	it("keeps a rollback's record when saving it fails, and saves it with the next write", async () => {
+		await opencode("1.0.0", "1.2.0");
+		let failing = true;
+		const flaky = new Proxy(db, {
+			get: (target, prop) =>
+				prop === "setting"
+					? new Proxy(target.setting, {
+							get: (setting, name) =>
+								name === "upsert" && failing
+									? async () => {
+											throw new Error("database is locked");
+										}
+									: Reflect.get(setting, name),
+						})
+					: Reflect.get(target, prop),
+		});
+		const { service } = setup(undefined, undefined, flaky);
+		expect(await apply(service, { agent: "opencode", version: "1.2.0" })).toMatchObject({ result: "installed" });
+
+		await service.maintain("opencode", "rollback");
+
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: "1.2.0" });
+		expect(await stored()).toEqual([]);
+		expect(await service.applyWhenIdle()).toEqual([]);
+		failing = false;
+		expect(await service.applyWhenIdle()).toEqual([]);
+		expect(await stored()).toEqual([KEY]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: "1.2.0" });
+	});
+
+	const HOUR = 3_600_000;
+	const stored = async () =>
+		JSON.parse((await db.setting.findUnique({ where: { key: TRIED } }))?.value ?? "[]");
+
+	it("tries a failed download again after an hour and not before, and stores nothing for it", async () => {
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T10:00:00Z") });
+		try {
+			await opencode("1.0.0", "1.2.0");
+			const tarball = "/-/opencode-host-1.2.0.tgz";
+			const bytes = routes.get(tarball);
+			routes.delete(tarball);
+			const { service } = withDb();
+			const failed = firstValueFrom(service.outcomes);
+			expect(await service.applyWhenIdle()).toEqual([KEY]);
+			expect(await failed).toMatchObject({ result: "failed", reason: "Couldn't download this copy." });
+			expect(await stored()).toEqual([]);
+
+			vi.setSystemTime(new Date("2026-12-01T10:59:00Z"));
+			expect(await service.applyWhenIdle()).toEqual([]);
+
+			routes.set(tarball, bytes as Buffer);
+			vi.setSystemTime(new Date(Date.parse("2026-12-01T10:00:00Z") + HOUR));
+			const next = firstValueFrom(service.outcomes);
+			expect(await service.applyWhenIdle()).toEqual([KEY]);
+			expect(await next).toMatchObject({ version: "1.2.0", result: "installed" });
+			expect(state("opencode")).toEqual({ active: "1.2.0", previous: "1.0.0" });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("keeps a failed download's hour after a restart: a new service at 10:05 starts nothing, at 11:00 it tries", async () => {
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T10:00:00Z") });
+		try {
+			await opencode("1.0.0", "1.2.0");
+			const tarball = "/-/opencode-host-1.2.0.tgz";
+			const bytes = routes.get(tarball);
+			routes.delete(tarball);
+			const first = withDb().service;
+			const failed = firstValueFrom(first.outcomes);
+			expect(await first.applyWhenIdle()).toEqual([KEY]);
+			expect(await failed).toMatchObject({ result: "failed", reason: "Couldn't download this copy." });
+			routes.set(tarball, bytes as Buffer);
+
+			vi.setSystemTime(new Date("2026-12-01T10:05:00Z"));
+			expect(await withDb().service.applyWhenIdle()).toEqual([]);
+
+			vi.setSystemTime(new Date("2026-12-01T11:00:00Z"));
+			const restarted = withDb().service;
+			const next = firstValueFrom(restarted.outcomes);
+			expect(await restarted.applyWhenIdle()).toEqual([KEY]);
+			expect(await next).toMatchObject({ version: "1.2.0", result: "installed" });
+			expect(state("opencode")).toEqual({ active: "1.2.0", previous: "1.0.0" });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("tries again after a restart in the middle of an update", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const never = new Promise<void>(() => {});
+		const first = setup(() => never, undefined, db).service;
+		expect(await first.applyWhenIdle()).toEqual([KEY]);
+		await vi.waitFor(() => expect(first.status().map((job) => job.phase)).toEqual(["checking"]), { timeout: 10_000 });
+		expect(await stored()).toEqual([]);
+
+		const restarted = withDb().service;
+		const outcome = firstValueFrom(restarted.outcomes);
+		expect(await restarted.applyWhenIdle()).toEqual([KEY]);
+		expect(await outcome).toMatchObject({ version: "1.2.0", result: "installed" });
+		expect(state("opencode")).toEqual({ active: "1.2.0", previous: "1.0.0" });
+	});
+
+	it("skips a refused copy for good, also after a restart", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = setup(async () => {
+			throw new AgentInstallError("qualification", "no answer");
+		}, undefined, db);
+		const refused = firstValueFrom(service.outcomes);
+		expect(await service.applyWhenIdle()).toEqual([KEY]);
+		expect(await refused).toMatchObject({ result: "failed", reason: "This copy didn't pass verification." });
+		expect(await stored()).toEqual([KEY]);
+		expect(await service.applyWhenIdle()).toEqual([]);
+		expect(await withDb().service.applyWhenIdle()).toEqual([]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+	});
+
+	it("skips a version for good once the person cancels the update it started", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = withDb();
+		const release = hold("opencode");
+		const cancelled = firstValueFrom(service.outcomes);
+		expect(await service.applyWhenIdle()).toEqual([KEY]);
+		await vi.waitFor(() => expect(service.status().map((job) => job.phase)).toEqual(["waiting"]), { timeout: 10_000 });
+		const [job] = service.status();
+		service.cancel("opencode", job?.id ?? "");
+		expect(await cancelled).toMatchObject({ result: "cancelled" });
+		release();
+		expect(await stored()).toEqual([KEY]);
+		expect(await service.applyWhenIdle()).toEqual([]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+	});
+
+	it("does not install again a version the person updated to themselves and then rolled back", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = withDb();
+		expect(await apply(service, { agent: "opencode", version: "1.2.0" })).toMatchObject({ result: "installed" });
+		expect(await stored()).toEqual([]);
+		await service.maintain("opencode", "rollback");
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: "1.2.0" });
+		expect(await stored()).toEqual([KEY]);
+
+		expect(await service.applyWhenIdle()).toEqual([]);
+		expect(await withDb().service.applyWhenIdle()).toEqual([]);
+
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: "1.2.0" });
+	});
+
+	it("leaves the active copy alone while a run uses the agent and activates once it is released", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = withDb();
+		const before = bytes("opencode", "1.0.0");
+		const release = hold("opencode");
+		const outcome = firstValueFrom(service.outcomes);
+
+		expect(await service.applyWhenIdle()).toEqual([KEY]);
+
+		await vi.waitFor(
+			() => expect(service.status().map((job) => job.phase)).toEqual(["waiting"]),
+			{ timeout: 10_000 },
+		);
+		expect(bytes("opencode", "1.0.0")).toEqual(before);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+		release();
+		expect(await outcome).toMatchObject({ version: "1.2.0", result: "installed" });
+		expect(state("opencode")).toEqual({ active: "1.2.0", previous: "1.0.0" });
+	});
+
+	describe("an agent and its adapter", () => {
+		async function paired(adapters: string[]) {
+			installed("codex", "1.0.0");
+			installed("codex-acp", "2.0.0");
+			await publishCli("codex", "1.2.0", { "1.0.0": {}, "1.2.0": {} });
+			await publishAdapters(adapters);
+			const needs = (range: string, adapter: string) => ({
+				range,
+				rating: "supported",
+				note: "",
+				by: "nightly",
+				requires: { "codex-acp": adapter },
+			});
+			manifest({ codex: rules([needs("<1.2.0", "<2.1.0"), needs(">=1.2.0", ">=2.1.0")]) });
+		}
+
+		it("skips a pair whose adapter version is skipped, though its CLI version is not", async () => {
+			await paired(["2.0.0", "2.1.0"]);
+			await db.setting.create({
+				data: { key: TRIED, value: JSON.stringify(["codex:adapter@2.1.0"]), type: "json", category: "general" },
+			});
+			const { service } = withDb();
+			expect((await service.updates()).rows).toEqual([
+				row("codex", "1.0.0", { update: { version: "1.2.0", pair: "2.1.0" } }),
+			]);
+
+			expect(await service.applyWhenIdle()).toEqual([]);
+
+			expect(service.status()).toEqual([]);
+			expect([state("codex"), state("codex-acp")]).toEqual([
+				{ active: "1.0.0", previous: null },
+				{ active: "2.0.0", previous: null },
+			]);
+		});
+
+		it("skips the refused adapter and starts the CLI with the older adapter that works", async () => {
+			await paired(["2.0.0", "2.1.0", "2.2.0"]);
+			const { service } = setup(async ({ component, version }) => {
+				if (component === "codex-acp" && version === "2.2.0")
+					throw new AgentInstallError("qualification", PROTOCOL);
+			}, undefined, db);
+			const refused = firstValueFrom(service.outcomes);
+			expect(await service.applyWhenIdle()).toEqual(["codex:cli@1.2.0"]);
+			expect(await refused).toMatchObject({ pair: "2.2.0", result: "failed" });
+			expect(await stored()).toEqual(["codex:adapter@2.2.0"]);
+
+			const next = firstValueFrom(service.outcomes);
+			expect(await service.applyWhenIdle()).toEqual(["codex:cli@1.2.0"]);
+
+			expect(await next).toMatchObject({ version: "1.2.0", pair: "2.1.0", result: "installed" });
+			expect([state("codex"), state("codex-acp")]).toEqual([
+				{ active: "1.2.0", previous: "1.0.0" },
+				{ active: "2.1.0", previous: "2.0.0" },
+			]);
+		});
+	});
 });

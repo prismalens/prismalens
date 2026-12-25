@@ -3,8 +3,9 @@
 // Copyright 2026 Sumit Patel
 
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { renderHookWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { useGitHosts } from "./use-app-settings-orpc";
 import { useDeleteConnection } from "./use-integrations-orpc";
 
@@ -31,12 +32,12 @@ describe("useDeleteConnection", () => {
 			result.current.hosts.data?.map((h) =>
 				h.stored.map((t) => t.connectionId),
 			);
-		await act(() => vi.waitFor(() => expect(stored()).toEqual([["a", "b"]])));
+		await waitForUi(() => expect(stored()).toEqual([["a", "b"]]));
 		await act(async () => {
 			await result.current.remove.mutateAsync({ id: "a" });
 		});
-		await act(() => vi.waitFor(() => expect(reads).toBe(2)));
-		expect(stored()).toEqual([["b"]]);
+		await waitForUi(() => expect(reads).toBe(2));
+		await waitForUi(() => expect(stored()).toEqual([["b"]]));
 	});
 
 	it("stops calling a host ambiguous once the delete leaves it one token", async () => {
@@ -56,15 +57,19 @@ describe("useDeleteConnection", () => {
 				},
 			},
 		);
-		const ambiguous = () => result.current.hosts.data?.[0]?.ambiguous;
-		await act(() => vi.waitFor(() => expect(ambiguous()).toBe(true)));
+		const host = () => {
+			const h = result.current.hosts.data?.[0];
+			return [h?.stored.map((t) => t.connectionId), h?.ambiguous];
+		};
+		await waitForUi(() => expect(host()).toEqual([["a", "b", "c"], true]));
 		await act(async () => {
 			await result.current.remove.mutateAsync({ id: "a" });
 		});
-		expect(ambiguous()).toBe(true);
+		// The query tells the hook on a later timer, which `act` does not wait for.
+		await waitForUi(() => expect(host()).toEqual([["b", "c"], true]));
 		await act(async () => {
 			await result.current.remove.mutateAsync({ id: "b" });
 		});
-		expect(ambiguous()).toBe(false);
+		await waitForUi(() => expect(host()).toEqual([["c"], false]));
 	});
 });

@@ -1,42 +1,38 @@
 - heading "Thread list kept to one starter's threads (?by=)" [level=2]
-- region "Needs you":
-  - heading "Needs you 2 of 8" [level=2]
-  - link /Question [\d,.]+[bkmBKM]+ Run the suit e \d+ times Run it with the race detector on\? Started by Flaky test in payments Claude Code · claude-opus-5-5/:
-    - /url: /threads/00000000-0000-4000-8000-000000000012
-    - img "Question"
-    - time: /[\d,.]+[bkmBKM]+/
-    - text: ""
-    - img "Started by Flaky test in payments"
-    - img "Claude Code · claude-opus-5-5"
-  - link /Project acme\/checkout Failed [\d,.]+[bkmBKM]+ Rerun under load The load generator exited with code \d+ Started by Flaky test in payments Branch feat\/orders-index-restore-concurrently Claude Code · claude-opus-5-5/:
-    - /url: /threads/00000000-0000-4000-8000-000000000013
-    - img "Project acme/checkout"
-    - img "Failed"
-    - time: /[\d,.]+[bkmBKM]+/
-    - text: ""
-    - img "Started by Flaky test in payments"
-    - img "Branch feat/orders-index-restore-concurrently": feat/order…currently
-    - img "Claude Code · claude-opus-5-5"
 - region "Threads":
-  - heading "Threads" [level=2]
-  - link /Project booklogr\/api Waiting [\d,.]+[bkmBKM]+ Retry after the cache warms Started by Flaky test in payments Wakes in [\d,.]+[bkmBKM]+ Branch fix\/checkout-pool-size Codex · gpt-6\.1/:
+  - img "Question"
+  - link /Run the suite \d+ times/:
+    - /url: /threads/00000000-0000-4000-8000-000000000012
+  - time: /[\d,.]+[bkmBKM]+/
+  - text: No project
+  - img "Claude Code"
+  - button "Pin"
+  - button "Settle" [disabled]
+  - button "Thread actions"
+  - img "Failed"
+  - link "Rerun under load":
+    - /url: /threads/00000000-0000-4000-8000-000000000013
+  - time: /[\d,.]+[bkmBKM]+/
+  - text: checkout
+  - img "Claude Code"
+  - button "Pin"
+  - button "Settle"
+  - button "Thread actions"
+  - img "Waiting"
+  - link "Retry after the cache warms":
     - /url: /threads/00000000-0000-4000-8000-000000000015
-    - img "Project booklogr/api"
-    - img "Waiting"
-    - time: /[\d,.]+[bkmBKM]+/
-    - text: ""
-    - img "Started by Flaky test in payments"
-    - img /Wakes in [\d,.]+[bkmBKM]+/
-    - img "Branch fix/checkout-pool-size": fix/checko…pool-size
-    - img "Codex · gpt-6.1"
-  - link /Project acme\/payments Waiting [\d,.]+[bkmBKM]+ Watch the nightly run Started by Flaky test in payments Every \d+ minutes, next in [\d,.]+[bkmBKM]+ Claude Code · claude-opus-5-5/:
+  - time: /[\d,.]+[bkmBKM]+/
+  - text: api
+  - img "Codex"
+  - button "Pin"
+  - button "Settle"
+  - button "Thread actions"
+  - img "Waiting"
+  - link "Watch the nightly run":
     - /url: /threads/00000000-0000-4000-8000-000000000014
-    - img "Project acme/payments"
-    - img "Waiting"
-    - time: /[\d,.]+[bkmBKM]+/
-    - text: ""
-    - img "Started by Flaky test in payments"
-    - img /Every \d+ minutes, next in [\d,.]+[bkmBKM]+/
-    - img "Claude Code · claude-opus-5-5"
-- region "Settled":
-  - button "Settled 7"
+  - time: /[\d,.]+[bkmBKM]+/
+  - text: payments
+  - img "Claude Code"
+  - button "Pin"
+  - button "Settle"
+  - button "Thread actions"

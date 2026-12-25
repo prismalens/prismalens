@@ -27,15 +27,36 @@ export const TOUCH_MS = 2000;
 const SLIDE_MS = 180;
 /** How long a move the reader made waits to reach the list before it counts as any other. */
 const OWN_MS = 5000;
+/** A move made on a slow server still lands as the reader's own. */
+const OWN_MOVE_MS = 60_000;
 
 const moved = new Map<string, number>();
 /** Threads the reader moved (pin, archive): their move applies at once; the rest stay held. */
 export const userMovedThreads = (ids: readonly string[]) => {
 	for (const id of ids) moved.set(id, Date.now());
 };
+let going: ReadonlySet<string> = new Set();
+const goers = new Set<() => void>();
+/** Rows archived a moment ago: gone from the list before the server answers, back if it refuses. */
+export const archivedNow = {
+	set: (id: string, gone: boolean) => {
+		const next = new Set(going);
+		if (gone) next.add(id);
+		else next.delete(id);
+		going = next;
+		for (const f of goers) f();
+	},
+	read: () => going,
+	hear: (f: () => void) => {
+		goers.add(f);
+		return () => void goers.delete(f);
+	},
+};
 const ownMoves = () =>
 	new Set(
-		[...moved].filter(([, at]) => Date.now() - at <= OWN_MS).map(([id]) => id),
+		[...moved]
+			.filter(([, at]) => Date.now() - at <= OWN_MOVE_MS)
+			.map(([id]) => id),
 	);
 
 /** Open menus, peeks and ask cards inside the list keep it still. */
@@ -49,7 +70,11 @@ const OPEN = '[data-state="open"], [data-card-open]';
 export function useListHold(
 	ref: RefObject<HTMLElement | null>,
 	live: ThreadListModel,
-): Held & { update: () => void; expectMore: () => void } {
+): Held & {
+	update: () => void;
+	expectMore: () => void;
+	still: number | null;
+} {
 	// The list can mount after a loading render, so the listeners follow the element.
 	const [el, setEl] = useState<HTMLElement | null>(null);
 	const inside = useRef(false);
@@ -63,7 +88,7 @@ export function useListHold(
 	// `asked` keeps that open until the hold ends, however slow or many the pages (#1193 bar 17.5).
 	const moreUntil = useRef(0);
 	const asked = useRef(false);
-	const [, redraw] = useReducer((n: number) => n + 1, 0);
+	const [turn, redraw] = useReducer((n: number) => n + 1, 0);
 
 	const engaged = useCallback(() => {
 		const el = ref.current;
@@ -126,6 +151,11 @@ export function useListHold(
 		}
 		if (held.current && tail) held.current = layoutOf(result.model);
 		if (!held.current) {
+			// A move that landed with nobody in the list is done: the next one there waits like any other.
+			const was = shown.current;
+			if (was)
+				for (const id of ownMoves())
+					if (sectionOf(was, id) !== sectionOf(live, id)) moved.delete(id);
 			shown.current = layoutOf(live);
 			asked.current = false;
 		}
@@ -176,7 +206,16 @@ export function useListHold(
 	useEffect(() => {
 		if (pending && !timer.current) settle();
 	}, [pending, settle]);
-	useEffect(() => () => clearTimeout(timer.current), []);
+	// Hidden (Settings takes the window), no pointer event says the reader left: forget them, so
+	// a move still held is applied once the list shows again.
+	useEffect(
+		() => () => {
+			clearTimeout(timer.current);
+			timer.current = undefined;
+			inside.current = false;
+		},
+		[],
+	);
 	// The moved rows slide from where they were; reduced motion shows the end at once.
 	useLayoutEffect(() => {
 		const from = slideFrom.current;
@@ -202,5 +241,10 @@ export function useListHold(
 		moreUntil.current = Date.now() + OWN_MS;
 		asked.current = true;
 	}, []);
-	return { ...result, update: release, expectMore };
+	return {
+		...result,
+		update: release,
+		expectMore,
+		still: base ? turn : null,
+	};
 }

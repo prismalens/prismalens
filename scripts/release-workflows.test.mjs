@@ -4,6 +4,7 @@
 // The release and nightly workflows' decision scripts, run as bash with gh, npm and node
 // stubbed: what a cancelled nightly stage reports, which release takes `latest`, and that two
 // overlapping releases never hand npm's `latest` back to the older one (#717).
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -576,7 +577,7 @@ test("draft code changes run install ownership on Linux, leave macOS and Windows
 	const proofs = workflow("proofs.yml").jobs;
 	assert.equal(
 		proofs.pack.if,
-		"(inputs.full || inputs.sim || (inputs.code && !inputs.ci)) && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')",
+		"(inputs.full || inputs.sim || (inputs.code && !inputs.ci) || inputs.suite == 'launchd-update') && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')",
 	);
 	assert.equal(proofs["update-ownership"].if, "inputs.ownership");
 	assert.equal(

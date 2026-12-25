@@ -104,7 +104,7 @@ const toolsPath = process.env.PRISMALENS_E2E_TOOLS_PATH;
 function stackEnv(stack: Stack): Record<string, string> {
 	// The fake ACP agent on PATH as `opencode`, `claude-agent-acp` and `claude`: the server's
 	// harness gate passes and a run replays scripts/fakes/sessions/success.json
-	// (or the session a `fake-session:<name>` in the alert picks).
+	// (or the session a `fake-session:<name>` in the prompt picks).
 	const harnessBinDir = join(stack.workspaceDir, "harness-bin");
 	const inherited = Object.entries(process.env).filter(
 		(e): e is [string, string] => e[1] !== undefined,
@@ -244,7 +244,9 @@ export default defineConfig({
 	reporter: [
 		...(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME
 			? ([["list"], ["html", { open: "never" }], ["json"]] as const)
-			: ([["html", { open: "never" }]] as const)),
+			: process.env.CI
+				? ([["list"], ["html", { open: "never" }]] as const)
+				: ([["html", { open: "never" }]] as const)),
 		["./e2e/server-warnings.ts"],
 	],
 	globalTeardown: "./e2e/server-warnings.teardown.ts",

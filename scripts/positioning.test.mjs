@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** One positioning source (.github/positioning.json) for the npm keywords, the repo description and its topics. */
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,8 +17,8 @@ import {
 
 const source = {
 	description: "Runs your coding agents in threads.",
-	npmKeywords: ["coding-agents", "incident-response"],
-	topics: ["alertmanager", "coding-agents"],
+	npmKeywords: ["coding-agents", "local-first"],
+	topics: ["acp", "coding-agents"],
 };
 
 /** A checkout holding the positioning source and the published package's manifest. */
@@ -38,24 +39,21 @@ function checkout(keywords) {
 
 test("keywordDrift is empty when the npm keywords match the source in order", () => {
 	assert.deepEqual(
-		keywordDrift(checkout(["coding-agents", "incident-response"])),
+		keywordDrift(checkout(["coding-agents", "local-first"])),
 		[],
 	);
 });
 
 test("keywordDrift names the keywords the package adds and lacks against the source", () => {
 	assert.deepEqual(keywordDrift(checkout(["coding-agents", "sre"])), [
-		'packages/cli/package.json keywords drift from .github/positioning.json npmKeywords: extra "sre"; missing "incident-response". Run node scripts/positioning.mjs sync',
+		'packages/cli/package.json keywords drift from .github/positioning.json npmKeywords: extra "sre"; missing "local-first". Run node scripts/positioning.mjs sync',
 	]);
 });
 
 test("keywordDrift fails a reordered list, since sync writes the source's order", () => {
-	assert.deepEqual(
-		keywordDrift(checkout(["incident-response", "coding-agents"])),
-		[
-			"packages/cli/package.json keywords drift from .github/positioning.json npmKeywords: order differs. Run node scripts/positioning.mjs sync",
-		],
-	);
+	assert.deepEqual(keywordDrift(checkout(["local-first", "coding-agents"])), [
+		"packages/cli/package.json keywords drift from .github/positioning.json npmKeywords: order differs. Run node scripts/positioning.mjs sync",
+	]);
 });
 
 test("syncKeywords writes the source's keywords and keeps the manifest's other fields and tab indent", () => {
@@ -63,7 +61,7 @@ test("syncKeywords writes the source's keywords and keeps the manifest's other f
 	syncKeywords(root);
 	assert.equal(
 		readFileSync(join(root, "packages", "cli", "package.json"), "utf8"),
-		'{\n\t"name": "prismalens",\n\t"keywords": [\n\t\t"coding-agents",\n\t\t"incident-response"\n\t],\n\t"version": "1.0.0"\n}\n',
+		'{\n\t"name": "prismalens",\n\t"keywords": [\n\t\t"coding-agents",\n\t\t"local-first"\n\t],\n\t"version": "1.0.0"\n}\n',
 	);
 	assert.deepEqual(keywordDrift(root), []);
 });
@@ -72,7 +70,7 @@ test("repoDrift is empty when the live description and topics match, topics in a
 	assert.deepEqual(
 		repoDrift(source, {
 			description: "Runs your coding agents in threads.",
-			topics: ["coding-agents", "alertmanager"],
+			topics: ["coding-agents", "acp"],
 		}),
 		[],
 	);
@@ -81,12 +79,12 @@ test("repoDrift is empty when the live description and topics match, topics in a
 test("repoDrift names a changed description and each extra and missing topic", () => {
 	assert.deepEqual(
 		repoDrift(source, {
-			description: "Incident response.",
+			description: "Old words.",
 			topics: ["coding-agents", "sre"],
 		}),
 		[
-			'repo description is "Incident response.", .github/positioning.json says "Runs your coding agents in threads."',
-			'repo topics drift from .github/positioning.json: extra "sre"; missing "alertmanager"',
+			'repo description is "Old words.", .github/positioning.json says "Runs your coding agents in threads."',
+			'repo topics drift from .github/positioning.json: extra "sre"; missing "acp"',
 		],
 	);
 });
@@ -99,7 +97,7 @@ test("topicArgs sets the description and replaces the topics with the source's",
 		"--description",
 		"Runs your coding agents in threads.",
 		"--add-topic",
-		"alertmanager,coding-agents",
+		"acp,coding-agents",
 		"--remove-topic",
 		"sre",
 	]);

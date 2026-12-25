@@ -72,6 +72,7 @@ export {
 	type InstalledService,
 	installedService,
 	LAUNCHD_LABEL,
+	loadLaunchdAgent,
 	parseServiceUnit,
 	readWindowsUnit,
 	type ServiceManagerKind,
@@ -107,6 +108,7 @@ export {
 	type HomeMarker,
 	type HomeState,
 	inspectHome,
+	installedHomeMessage,
 	LEGACY_ENTRIES,
 	legacyHomeMessage,
 	newerHomeMessage,
@@ -176,6 +178,7 @@ export {
 	processStart,
 	sameProcess,
 } from "./utils/process-start.js";
+export { requestRestartExit, restartExitCode } from "./utils/restart-exit.js";
 export type { SecretEnvVar } from "./utils/secrets.js";
 // Re-export secret constants
 export {

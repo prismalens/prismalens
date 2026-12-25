@@ -33,7 +33,7 @@ const MARKER = `${JSON.stringify({
 	format: 1,
 	instanceId: "11111111-2222-4333-8444-555555555555",
 	port: 6473,
-	createdBy: "test",
+	createdBy: "0.6.0+source",
 	createdAt: "2026-01-01T00:00:00.000Z",
 })}\n`;
 

@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
+import { simClientEnv } from "../../../../../scripts/sim/lib.mjs";
 import { defineChecks, notSetUp, verdict } from "../bar";
 
 const ROOT = resolve(import.meta.dirname, "../../../../..");
@@ -28,7 +29,7 @@ function freshStalled(url: string): string | null {
 		{
 			cwd: ROOT,
 			encoding: "utf8",
-			env: { ...process.env, PRISMALENS_HOME: workspace },
+			env: { ...process.env, ...simClientEnv(workspace) },
 		},
 	);
 	return /\/threads\/([0-9a-f-]{36})/.exec(out)?.[1] ?? null;
@@ -40,11 +41,10 @@ export default defineChecks([
 		item: "2.2",
 		async run({ page, open }) {
 			await open("/new");
-			const tree = page.getByTestId("thread-tree");
+			const tree = page.getByTestId("thread-list");
 			await expect(tree).toBeVisible();
 
 			const activeSection = page.getByTestId("thread-section-threads");
-			// The first frame draws only Needs you; Threads fills after it (#1101 cat 1).
 			await expect(activeSection.getByTestId("thread-row").first()).toBeVisible(
 				{ timeout: 30_000 },
 			);
@@ -70,10 +70,9 @@ export default defineChecks([
 						wrap
 							.querySelector('[role="img"][data-fact="status"]')
 							?.getAttribute("aria-label") ?? "";
-					const quiet = el.getAttribute("data-quiet") === "true";
-					const titleEl = wrap.querySelector('[data-testid="row-title"]');
-					const isUnread = titleEl?.classList.contains("font-semibold");
-					const title = titleEl?.textContent?.trim() ?? "";
+					const quiet = el.classList.contains("text-text-3");
+					const isUnread = el.hasAttribute("data-unread");
+					const title = el.textContent?.trim() ?? "";
 					const hasSettle = !!wrap.querySelector(
 						'[data-testid="thread-settle"]',
 					);
@@ -89,7 +88,7 @@ export default defineChecks([
 				}
 				if (!r.isUnread && !r.quiet) {
 					fails.push(
-						`seen thread "${r.title}" is not dimmed (lacks data-quiet)`,
+						`seen thread "${r.title}" is not dimmed (its title keeps the full text colour)`,
 					);
 				}
 				if (!r.hasSettle) {
@@ -115,7 +114,7 @@ export default defineChecks([
 					);
 					await expect(after).toBeVisible({ timeout: 30_000 });
 					quiet = await expect(after)
-						.toHaveAttribute("data-quiet", "true", { timeout: 8000 })
+						.not.toHaveAttribute("data-unread", { timeout: 8000 })
 						.then(
 							() => true,
 							() => false,
@@ -124,7 +123,7 @@ export default defineChecks([
 				if (quiet) dimmed = 1;
 				else
 					fails.push(
-						"opening an unread Done thread never marks it seen, so it stays bold and undimmed (the /threads page makes no visit call; RunPage does)",
+						"opening an unread Done thread never marks it seen, so it stays undimmed (the /threads page makes no visit call; RunPage does)",
 					);
 			}
 
@@ -138,7 +137,7 @@ export default defineChecks([
 		item: "2.3",
 		async run({ page, open }) {
 			await open("/new");
-			const tree = page.getByTestId("thread-tree");
+			const tree = page.getByTestId("thread-list");
 			await expect(tree).toBeVisible();
 
 			await expect(
@@ -213,13 +212,13 @@ export default defineChecks([
 		item: "2.4",
 		async run({ page, open, device, sim }) {
 			await open("/new");
-			const tree1 = page.getByTestId("thread-tree");
+			const tree1 = page.getByTestId("thread-list");
 			await expect(tree1).toBeVisible();
 
 			// Open second paired device at desktop width to inspect synced sidebar state
 			const secondDevice = await device({ width: 1280, height: 800 });
 			await secondDevice.goto(`${sim.url}/new`);
-			const tree2 = secondDevice.getByTestId("thread-tree");
+			const tree2 = secondDevice.getByTestId("thread-list");
 			await expect(tree2).toBeVisible();
 
 			const rows1 = tree1.getByTestId("thread-row");
@@ -228,14 +227,10 @@ export default defineChecks([
 			await expect(rows2).toHaveCount(expectedCount);
 
 			const getUnread = async (p: typeof page) => {
-				const rows = p.getByTestId("thread-tree").getByTestId("thread-row");
+				const rows = p.getByTestId("thread-list").getByTestId("thread-row");
 				return rows.evaluateAll((els) =>
 					els
-						.filter((el) => {
-							const wrap = el.closest('[data-testid="thread-row-wrap"]') ?? el;
-							const titleEl = wrap.querySelector('[data-testid="row-title"]');
-							return titleEl?.classList.contains("font-semibold");
-						})
+						.filter((el) => el.hasAttribute("data-unread"))
 						.map((el) => ({
 							id: el.getAttribute("data-id") ?? "",
 							state: el.getAttribute("data-state") ?? "",
@@ -324,7 +319,7 @@ export default defineChecks([
 				.not.toBeNull();
 
 			await open("/new");
-			const tree = page.getByTestId("thread-tree");
+			const tree = page.getByTestId("thread-list");
 			await expect(tree).toBeVisible();
 			const row = page.locator(
 				`[data-testid="thread-row"][data-id="${threadId}"]`,

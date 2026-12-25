@@ -60,7 +60,7 @@ function investigation(id: string, status: string) {
 		id,
 		incidentId: "inc-1",
 		status,
-		startedAt: null,
+		startedAt: status === "pending" ? null : now,
 		completedAt: null,
 		summary: null,
 		rootCause: null,
@@ -191,9 +191,33 @@ describe("InvestigationsController.message (#743)", () => {
 			const result = await messageHandler()({ input: { id: "inv-1", text: "why the pool?", mode: "queue" } });
 
 			expect(result).toEqual({ state: "resumed" });
-			expect(mockDispatchService.resumeInvestigation).toHaveBeenCalledWith("inv-1", { text: "why the pool?", origin: { kind: "person" } }, "queue", "chat", [], {});
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenCalledWith("inv-1", { text: "why the pool?", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, { pressed: true });
 			expect(mockDispatchService.sendMessage).not.toHaveBeenCalled();
 			expect(mockInvestigationsService.personSpoke).toHaveBeenCalledWith("inv-1");
+		});
+
+		it("carries the message on when the run ends before it arrives, as right after Stop", async () => {
+			mockInvestigationsService.findById
+				.mockResolvedValueOnce({ ...finished("opencode"), status: "running" })
+				.mockResolvedValue({ ...finished("opencode"), status: "cancelled" });
+			mockDispatchService.sendMessage.mockReturnValue(null);
+			mockDispatchService.resumeInvestigation.mockResolvedValue(true);
+
+			const result = await messageHandler()({ input: { id: "inv-1", text: "try the other way", mode: "queue" } });
+
+			expect(result).toEqual({ state: "resumed" });
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenCalledExactlyOnceWith("inv-1", { text: "try the other way", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, { pressed: true });
+			expect(mockInvestigationsService.personSpoke).toHaveBeenCalledExactlyOnceWith("inv-1");
+		});
+
+		it("refuses a message that a run which goes on never took", async () => {
+			mockInvestigationsService.findById.mockResolvedValue({ ...finished("opencode"), status: "running" });
+			mockDispatchService.sendMessage.mockReturnValue(null);
+
+			await expect(
+				messageHandler()({ input: { id: "inv-1", text: "hi", mode: "queue" } }),
+			).rejects.toMatchObject({ code: "CONFLICT", message: "The run ended before your message reached it." });
+			expect(mockDispatchService.resumeInvestigation).not.toHaveBeenCalled();
 		});
 
 		it("passes the follow-up's permission level to dispatch (COMP1)", async () => {
@@ -206,7 +230,7 @@ describe("InvestigationsController.message (#743)", () => {
 
 			expect(mockDispatchService.resumeInvestigation).toHaveBeenCalledWith("inv-1", { text: "fix it", origin: { kind: "person" } }, "queue", "chat", [], {
 				accessLevel: "full-access",
-			});
+			}, undefined, { pressed: true });
 		});
 
 		it("carries the cold-session choice: compact with the agent's command, or start fresh (#1024)", async () => {
@@ -215,10 +239,12 @@ describe("InvestigationsController.message (#743)", () => {
 			await messageHandler()({ input: { id: "inv-1", text: "still slow?", mode: "queue", compact: true } });
 			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "still slow?", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, {
 				compact: { command: "compact" },
+				pressed: true,
 			});
 			await messageHandler()({ input: { id: "inv-1", text: "fresh look", mode: "queue", fresh: true } });
 			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "fresh look", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, {
 				fresh: true,
+				pressed: true,
 			});
 		});
 
@@ -256,6 +282,8 @@ describe("InvestigationsController.message (#743)", () => {
 				"chat",
 				[],
 				{},
+				undefined,
+				{ pressed: true },
 			);
 		});
 
@@ -270,7 +298,7 @@ describe("InvestigationsController.message (#743)", () => {
 			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "hi", origin: { kind: "person" } }, "queue", "chat", [], {
 				harness: "codex",
 				model: "gpt-x",
-			});
+			}, undefined, { pressed: true });
 		});
 
 		it("refuses only a run that kept no workspace", async () => {
@@ -291,7 +319,7 @@ describe("InvestigationsController.message (#743)", () => {
 			mockDispatchService.resumeInvestigation.mockResolvedValue(true);
 
 			await messageHandler()({ input: { id: "inv-1", text: "and then?", mode: "queue" } });
-			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "and then?", origin: { kind: "person" } }, "queue", "chat", [], {});
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "and then?", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, { pressed: true });
 
 		});
 
@@ -299,11 +327,11 @@ describe("InvestigationsController.message (#743)", () => {
 			mockDispatchService.resumeInvestigation.mockResolvedValue(true);
 			mockInvestigationsService.findById.mockResolvedValue({ ...finished("opencode"), status: "failed", error: "boom" });
 			await messageHandler()({ input: { id: "inv-1", text: "try again", mode: "queue" } });
-			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "try again", origin: { kind: "person" } }, "queue", "chat", [], {});
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "try again", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, { pressed: true });
 
 			mockInvestigationsService.findById.mockResolvedValue({ ...finished("opencode"), report: "{}" });
 			await messageHandler()({ input: { id: "inv-1", text: "why?", mode: "queue" } });
-			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "why?", origin: { kind: "person" } }, "queue", "chat", [], {});
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "why?", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, { pressed: true });
 		});
 
 		it("refuses a second follow-up while the first holds the run", async () => {

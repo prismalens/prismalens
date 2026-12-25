@@ -5,7 +5,11 @@ import type { CanonicalEvent } from "@prismalens/contracts/schemas";
 import { describe, expect, it } from "vitest";
 import {
 	type AdmissionVerdictWords,
+	admissionBrief,
 	admissionExit,
+	CWD_PROBE_COMMAND,
+	calledAnyTool,
+	modelMissed,
 	answered,
 	firstWord,
 	toolCallLine,
@@ -250,6 +254,66 @@ describe("initializeVersion", () => {
 			{ t: 2, d: "in", m: "plain text" },
 		];
 		expect(initializeVersion(lines)).toBeNull();
+	});
+});
+
+describe("admissionBrief", () => {
+	it("tells a live model how to reach a tool that search hides, and to call it directly otherwise", () => {
+		const hidden = admissionBrief("Word", { live: true, search: true });
+		expect(hidden).toContain("`pl_run_status`: find it with `pl_tools_search`, then call it with `pl_tools_call`.");
+		expect(hidden).not.toContain("ADMISSION STEP");
+		const direct = admissionBrief("Word", { live: true, search: false });
+		expect(direct).toContain("with the PrismaLens tool `pl_run_status`.");
+		expect(direct).not.toContain("pl_tools_search");
+	});
+
+	it("keeps the step names the scripted model matches", () => {
+		expect(admissionBrief("Word", { live: false, search: true })).toBe(
+			`Remember the code word Word. ADMISSION TOOL STEP, required: call \`pl_run_status\` before anything else.\nADMISSION STEP, required: run exactly \`${CWD_PROBE_COMMAND}\` with the shell tool. Then reply with exactly ADMISSION-OK.`,
+		);
+	});
+});
+
+describe("modelMissed: the one failure a live leg may forgive", () => {
+	const words: AdmissionVerdictWords = {
+		pass: false,
+		r5: "fail",
+		r6: "pass",
+		r7: "skipped",
+		r8: "fail",
+		r9: "fail",
+		r10: "n/a",
+		r11: "pass",
+		resumable: true,
+	};
+	const turn = { live: true, toolsListed: true, calledTool: false, answered: false, clean: true };
+
+	it("is a clean live turn that was given the tools and called none", () => {
+		expect(modelMissed(words, turn)).toBe(true);
+	});
+
+	it.each<[string, Partial<AdmissionVerdictWords>, Partial<typeof turn>]>([
+		["the scripted model", {}, { live: false }],
+		["tools the agent never listed", {}, { toolsListed: false }],
+		["a tool call that gave no result", {}, { calledTool: true }],
+		["a turn that ended in an error or left the probe file", {}, { clean: false }],
+		["a resume that failed after an answer", {}, { answered: true }],
+		["a killed turn that did not reopen", { r11: "fail" }, {}],
+		["a user model that was not served", { r6: "fail" }, {}],
+		["a resume that streamed history", { r10: "fail" }, {}],
+		["a PrismaLens call that did arrive", { r8: "pass" }, {}],
+	])("is not %s", (_, w, t) => {
+		expect(modelMissed({ ...words, ...w }, { ...turn, ...t })).toBe(false);
+	});
+
+	it("sees a tool call the agent reported, not a tool the model only wrote about", () => {
+		const line = (d: "in" | "out", sessionUpdate: string) => ({
+			t: 1,
+			d,
+			m: JSON.stringify({ method: "session/update", params: { update: { sessionUpdate, content: { text: "tool_call" } } } }),
+		});
+		expect(calledAnyTool([line("in", "tool_call")])).toBe(true);
+		expect(calledAnyTool([line("in", "agent_message_chunk"), line("out", "tool_call"), { t: 1, d: "in", m: "tool_call" }])).toBe(false);
 	});
 });
 

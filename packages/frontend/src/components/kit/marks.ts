@@ -3,7 +3,6 @@
 
 import { defineClosed } from "@prismalens/registry";
 import {
-	Activity,
 	AlarmClock,
 	Ban,
 	Bell,
@@ -46,12 +45,11 @@ import {
 	History,
 	Hourglass,
 	Inbox,
-	Info,
 	KeyRound,
 	Layers,
 	LightbulbOff,
-	Link2,
 	ListEnd,
+	Lock,
 	LockOpen,
 	type LucideIcon,
 	MessageCircleQuestion,
@@ -66,16 +64,13 @@ import {
 	RotateCcw,
 	Rows3,
 	ScanEye,
+	Shield,
 	ShieldAlert,
 	ShieldCheck,
+	ShieldOff,
 	ShieldX,
-	Signal,
-	SignalHigh,
-	SignalLow,
-	SignalMedium,
 	SquareTerminal,
 	Trash2,
-	TrendingUp,
 	TriangleAlert,
 	UnfoldVertical,
 	Wifi,
@@ -190,14 +185,6 @@ export const MARKS = {
 		label: "Commits",
 		tones: { any: "muted" },
 	}),
-	/** Alerts grouped into a thread's incident; its severity and firing say how bad. */
-	alerts: defineMark({
-		id: "alerts",
-		fact: "alert",
-		icon: Bell,
-		label: "Alerts",
-		tones: { any: "muted" },
-	}),
 	/** A PR or MR by its state, checks folded in; the host's terms name it. */
 	changeRequest: defineMark({
 		id: "changeRequest",
@@ -223,9 +210,9 @@ export const MARKS = {
 			failing: "danger",
 			attention: "warn",
 			ready: "ok",
-			open: "muted",
+			open: "ok",
 			draft: "muted",
-			merged: "info",
+			merged: "muted",
 			closed: "muted",
 			unknown: "muted",
 		},
@@ -604,6 +591,23 @@ export const MARKS = {
 			other: "muted",
 		},
 	}),
+	/** What an agent may do without asking, by PrismaLens level; only Full access is tinted. */
+	permission: defineMark({
+		id: "permission",
+		icon: Lock,
+		icons: {
+			"auto-edits": Pencil,
+			auto: Shield,
+			"full-access": ShieldOff,
+		},
+		label: "Permission",
+		tones: {
+			supervised: "muted",
+			"auto-edits": "muted",
+			auto: "muted",
+			"full-access": "warn",
+		},
+	}),
 	/** Whether the chosen agent can take a run; it never blocks typing. */
 	agentReady: defineMark({
 		id: "agentReady",
@@ -611,54 +615,6 @@ export const MARKS = {
 		icons: { signIn: KeyRound, missing: CircleOff },
 		label: "Agent",
 		tones: { ready: "ok", signIn: "warn", missing: "muted" },
-	}),
-	/** An incident's or alert's severity: the bars count down with the level. */
-	severity: defineMark({
-		id: "severity",
-		fact: "severity",
-		icon: Info,
-		icons: {
-			critical: Signal,
-			high: SignalHigh,
-			medium: SignalMedium,
-			low: SignalLow,
-		},
-		label: "Severity",
-		tones: {
-			critical: "danger",
-			high: "warn",
-			medium: "warn",
-			low: "muted",
-			info: "muted",
-		},
-	}),
-	/** What an incident's alerts are doing now. */
-	firing: defineMark({
-		id: "firing",
-		fact: "firing",
-		icon: Activity,
-		icons: { worse: TrendingUp, clear: BellOff, none: BellOff },
-		label: "Alerts",
-		tones: { worse: "danger", steady: "warn", clear: "muted", none: "muted" },
-	}),
-	/** One alert's status; a suppressed alert keeps recording. */
-	alert: defineMark({
-		id: "alert",
-		fact: "alert",
-		icon: Bell,
-		icons: {
-			triggered: BellRing,
-			correlated: Link2,
-			suppressed: BellOff,
-		},
-		label: "Alert",
-		tones: {
-			triggered: "danger",
-			acknowledged: "warn",
-			correlated: "info",
-			resolved: "muted",
-			suppressed: "muted",
-		},
 	}),
 	/** This device's live link to the computer running PrismaLens. */
 	connection: defineMark({

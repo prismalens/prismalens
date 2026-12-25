@@ -9,6 +9,7 @@ import type {
 	ThreadUnit,
 } from "@prismalens/contracts";
 import { THREAD_STATUSES } from "@prismalens/contracts";
+import { FolderGit2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { fact } from "@/components/kit/fact";
 import { StartedByMark, startedByLabel } from "@/components/kit/MarkBadges";
@@ -16,12 +17,10 @@ import { statusWord } from "@/components/kit/Status";
 import { SurfaceMore } from "@/components/kit/Surface";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { RowProjectIcons } from "@/components/shell/RowLines";
+import { ListFilter } from "@/components/shell/ThreadList";
+import { ThreadListView } from "@/components/shell/ThreadListView";
 import { ThreadMenu } from "@/components/shell/ThreadMenu";
-import {
-	StatusLabel,
-	StatusMark,
-	ThreadTreeView,
-} from "@/components/shell/ThreadTree";
+import { StatusLabel, StatusMark } from "@/components/shell/ThreadStatus";
 import type { ThreadCtx } from "@/components/shell/thread.actions";
 import { threadList } from "@/lib/thread-list";
 import { infoReason } from "@/lib/thread-status";
@@ -442,11 +441,11 @@ const ASKS = new Map<string, RowAskEntry[]>([
 	],
 ]);
 
-/** The sidebar's tree with the list's project logos, as ThreadList provides them. */
-function GalleryTree(props: ComponentProps<typeof ThreadTreeView>) {
+/** The sidebar's list with the list's project logos, as ThreadList provides them. */
+function GalleryList(props: ComponentProps<typeof ThreadListView>) {
 	return (
 		<RowProjectIcons.Provider value={GALLERY_PROJECT_ICONS}>
-			<ThreadTreeView {...props} />
+			<ThreadListView {...props} />
 		</RowProjectIcons.Provider>
 	);
 }
@@ -532,7 +531,7 @@ export const listGallery: GallerySection[] = [
 				data-testid="gallery-list-collapsed"
 				data-kit-state="list-rows"
 			>
-				<GalleryTree
+				<GalleryList
 					model={MODEL}
 					asks={ASKS}
 					now={NOW}
@@ -551,13 +550,13 @@ export const listGallery: GallerySection[] = [
 				data-testid="gallery-list-expanded"
 				data-kit-state="list-rows-settled"
 			>
-				<GalleryTree
+				<GalleryList
 					model={MODEL}
 					asks={ASKS}
 					now={NOW}
 					currentId={uuid(3)}
 					onSettle={() => {}}
-					expandAll
+					settledOpen
 				/>
 			</div>
 		),
@@ -590,13 +589,39 @@ export const listGallery: GallerySection[] = [
 				className="w-[300px] bg-surface-1 py-2"
 				data-testid="gallery-list-by-starter"
 			>
-				<GalleryTree
+				<GalleryList
 					model={MODEL}
 					asks={ASKS}
 					now={NOW}
 					currentId={null}
 					onSettle={() => {}}
 					filter={(n) => n.thread.startedBy?.id === uuid(11)}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "thread-list-filter",
+		title: "What the thread list is kept to: a project, a long name, a thread",
+		render: () => (
+			<div className="w-[300px] bg-surface-1 p-2">
+				<ListFilter
+					testId="gallery-filter-project"
+					mark={<FolderGit2 aria-hidden className="size-4" />}
+					title="shop"
+					onClear={() => {}}
+				/>
+				<ListFilter
+					testId="gallery-filter-long"
+					mark={<FolderGit2 aria-hidden className="size-4" />}
+					title="payments-platform/checkout-service-and-ledger-reconciliation"
+					onClear={() => {}}
+				/>
+				<ListFilter
+					testId="gallery-filter-thread"
+					mark={<StartedByMark by={{ title: "Plan the week", via: "agent" }} />}
+					title="Plan the week"
+					onClear={() => {}}
 				/>
 			</div>
 		),
@@ -635,9 +660,10 @@ export const listGallery: GallerySection[] = [
 
 const noop = () => {};
 const RESULT_CTX: ThreadCtx = {
+	id: "t-pal",
 	rename: noop,
 	nameAgain: noop,
-	togglePin: noop,
+	togglePin: async () => {},
 	toggleArchive: noop,
 	settle: noop,
 	open: noop,

@@ -163,7 +163,7 @@ function ProjectKind({ context }: { context: Of<"project"> }) {
 						params={{ id: project.id }}
 						className="text-accent hover:underline"
 					>
-						Open the project
+						Project settings
 					</Link>
 				</p>
 			</PanelSection>

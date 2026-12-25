@@ -13,8 +13,10 @@ import {
 	type LaunchPolicy,
 	type PlanLaunchInput,
 	planLaunch,
+	versionOf,
 	writeLaunchFiles,
 } from "@prismalens/agent-host";
+import { compareVersions } from "@prismalens/config";
 import {
 	type AccessLevel,
 	DEFAULT_ACCESS_LEVEL,
@@ -83,6 +85,7 @@ import {
 	isKnownUpdate,
 	type PromptPart,
 	type ReopenPath,
+	ULTRA,
 } from "../runner/acp-client.js";
 import { OpenStopped, ReopenRefused } from "../runner/reopen-refusal.js";
 import type { ThreadFolder } from "./auto-review.js";
@@ -121,6 +124,7 @@ import {
 	newerRunNote,
 } from "./prompt.js";
 import {
+	classifyFailure,
 	PROVIDER_RETRY_NOTE,
 	retriesInTurn,
 	retryDelayMs,
@@ -186,7 +190,12 @@ export interface RunInvestigationOptions {
 		Partial<
 			Pick<
 				HarnessDescriptor,
-				"modelVia" | "adapterPackage" | "gatewayDelivery" | "facts"
+				| "modelVia"
+				| "adapterPackage"
+				| "gatewayDelivery"
+				| "facts"
+				| "fastModeOption"
+				| "ultraOption"
 			>
 		>;
 	cwd: string;
@@ -204,6 +213,8 @@ export interface RunInvestigationOptions {
 	customModel?: boolean;
 	/** A value of the harness's `thought_level` option; set before every prompt (R4.2). */
 	effort?: string;
+	/** The agent's Fast mode on or off; absent leaves it as the agent has it. */
+	fast?: boolean;
 	/** Files that go with the brief (R4.3). */
 	attachments?: JobAttachment[];
 	/**
@@ -961,6 +972,18 @@ function sessionMetaOf(
 	return Object.keys(meta).length ? meta : row;
 }
 
+/** Whether the agent's CLI reads its MCP servers over stdin; false when it is older or its version can't be read. */
+async function takesServersOverStdin(
+	facts: HarnessDescriptor["facts"],
+	cli: { path?: string; version: string | null; env: Record<string, string> },
+): Promise<boolean> {
+	const since = facts?.serversOverStdin?.value.since;
+	if (!since || !cli.path) return false;
+	const version =
+		cli.version ?? (await versionOf(cli.path, undefined, cli.env));
+	return !!version && (compareVersions(version, since) ?? -1) >= 0;
+}
+
 /** A session-opening request with each `pl-*` server reduced to its name and type (§3.3 sinks). */
 function withoutSharedDefs(line: string): string {
 	if (!line.includes('"pl-')) return line;
@@ -1005,7 +1028,7 @@ export async function* runInvestigation(
 		...(opts.shared?.hidden ?? []),
 	]);
 	if (!secrets.length) {
-		yield* runSession(opts);
+		for await (const ev of runSession(opts)) yield shortRaw(ev);
 		return;
 	}
 	// A requested or shared secret never reaches an event or the host log, even split across chunks.
@@ -1024,7 +1047,7 @@ export async function* runInvestigation(
 	const events = new RecordScrubber<CanonicalEvent>(secrets, eventChannel);
 	try {
 		for await (const ev of runSession(scrubbed)) {
-			const out = events.push(redactEvent(ev, secrets));
+			const out = events.push(shortRaw(redactEvent(ev, secrets)));
 			// Anything else may wait on the person, so it goes out with all before it.
 			yield* CARRIED_EVENTS.has(ev.kind) ? out : [...out, ...events.flush()];
 		}
@@ -1306,6 +1329,14 @@ async function* sessionRun(
 						sharedServers.filter((s) => caps?.http === true || !("type" in s)),
 					)
 			: null;
+	// Read while the agent starts, so an own install's version adds no wait.
+	const serversOverStdin = mcpServers
+		? takesServersOverStdin(descriptor.facts, {
+				path: runEnv.companionPath,
+				version: launch.version,
+				env,
+			})
+		: Promise.resolve(false);
 	const row = HARNESS_REGISTRY[opts.harness];
 	const inSystemPrompt = row?.facts?.systemPromptVia?.value === "claude-meta";
 	const reportsInit = row?.loadoutReport === "claude-sdk-init";
@@ -1398,18 +1429,23 @@ async function* sessionRun(
 				opts.limits?.wallClockMs,
 				Date.now() - spawnedAt,
 			),
-		sessionMeta: sessionMetaOf(
-			cleanMeta
-				? mergeConfigPatch(
-						(descriptor.sessionMeta?.() ?? {}) as Parameters<
-							typeof mergeConfigPatch
-						>[0],
-						cleanMeta as Parameters<typeof mergeConfigPatch>[1],
-					)
-				: descriptor.sessionMeta?.(),
-			inSystemPrompt && sharedText ? [sharedText] : [],
-			reportsInit && !!opts.shared,
-		),
+		sessionMeta: serversOverStdin.then((overStdin) => {
+			const onStop = opts.subagentLimits?.onStop;
+			const rowMeta = descriptor.sessionMeta?.({
+				...(onStop ? { subagentsOnStop: onStop } : {}),
+				...(overStdin ? { serversOverStdin: true } : {}),
+			});
+			return sessionMetaOf(
+				cleanMeta
+					? mergeConfigPatch(
+							(rowMeta ?? {}) as Parameters<typeof mergeConfigPatch>[0],
+							cleanMeta as Parameters<typeof mergeConfigPatch>[1],
+						)
+					: rowMeta,
+				inSystemPrompt && sharedText ? [sharedText] : [],
+				reportsInit && !!opts.shared,
+			);
+		}),
 		...authenticateOf(descriptor, env),
 		initTimeoutMs: opts.initTimeoutMs,
 		promptTimeoutMs: opts.promptTimeoutMs,
@@ -1675,6 +1711,7 @@ async function* sessionRun(
 					error: item.message,
 					...(item.failure ? { failure: item.failure } : {}),
 					...(item.refused ? { refused: true as const } : {}),
+					...(item.forced ? { forced: true as const } : {}),
 				};
 			}
 		}
@@ -1757,10 +1794,31 @@ async function* sessionRun(
 		}
 	};
 	let firstPending = !opts.resume;
+	// A recovery's text is PrismaLens's or already in the conversation, and a lone compaction has none.
+	let resumePending =
+		!!opts.resume && !opts.resume.via?.restart && !opts.resume.compact?.only;
 	const leftovers = function* (tools = true): Generator<CanonicalEvent> {
 		if (firstPending) {
 			firstPending = false;
 			yield openingMessage(adapter, opts);
+		}
+		if (resumePending && opts.resume) {
+			resumePending = false;
+			const { text, mode, attachments, messageId, context, delivers } =
+				opts.resume;
+			yield adapter.operatorMessage(
+				text,
+				mode,
+				false,
+				undefined,
+				refsOf(attachments),
+				undefined,
+				messageId,
+				undefined,
+				context,
+				delivers,
+				opts.resume,
+			);
 		}
 		yield* settleRows(false);
 		for (const askId of openAsks)
@@ -1820,9 +1878,18 @@ async function* sessionRun(
 				opts.cwd,
 				(error) => {
 					rulesFailed ??= error;
-					session.stop(error);
+					// An agent that exits on a provider stop takes its event stream with it.
+					if (!session.failing) session.stop(error);
 				},
 				opts.signal,
+				({ message, limit, seconds, at }) =>
+					session.failTurn(message, {
+						mode: limit
+							? "usage_limit"
+							: (classifyFailure(message)?.mode ?? "rate_limited"),
+						retryAfterSeconds: seconds,
+						...(at ? { retryAt: at.toISOString() } : {}),
+					}),
 			)
 		: null;
 	try {
@@ -1934,13 +2001,12 @@ async function* sessionRun(
 			yield adapter.sessionConfig("model", chosenModel, took === chosenModel);
 			if (took !== chosenModel) {
 				const offered = session.models.map((m) => m.id).join(", ");
-				yield* toolsSummary();
+				yield* leftovers();
 				yield adapter.error(
 					via
 						? `${label} would not switch to ${chosenModel}; it offered ${offered || "no models"}`
 						: `${label} offers no model option, so it cannot take ${chosenModel}`,
 				);
-				yield* leftovers();
 				return;
 			}
 		}
@@ -1948,23 +2014,54 @@ async function* sessionRun(
 			fidelity = { ...fidelity, servedModel: session.servedModel };
 		}
 		const effortId = opts.effort ? (session.effort?.id ?? null) : null;
-		const sendEffort = async (): Promise<boolean> =>
-			!opts.effort ||
-			(!!effortId &&
-				(await session.setConfigOption(effortId, opts.effort)) === opts.effort);
+		const ultra = descriptor.ultraOption;
+		// Ultra is the agent's own level where it lists one, else its option beside the row's level.
+		const viaUltra =
+			opts.effort === ULTRA && !session.effort?.values.includes(ULTRA)
+				? ultra
+				: undefined;
+		const ownEffort = viaUltra?.effort ?? opts.effort;
+		const sendEffort = async (): Promise<boolean> => {
+			if (!ownEffort) return true;
+			if (!effortId || (viaUltra && session.switchedOn(viaUltra.id) === null))
+				return false;
+			if ((await session.setConfigOption(effortId, ownEffort)) !== ownEffort)
+				return false;
+			// Any other level turns a standing Ultra off, or the level shown is not what runs.
+			if (ultra && (viaUltra || session.switchedOn(ultra.id)))
+				return session.switchOption(ultra.id, !!viaUltra);
+			return true;
+		};
+		const fastId = descriptor.fastModeOption;
+		/** Null when there is nothing to say: none asked, or standard speed on a model with no Fast. */
+		const sendFast = async (): Promise<boolean | null> => {
+			if (opts.fast === undefined) return null;
+			const now = fastId ? session.switchedOn(fastId) : null;
+			if (!fastId || now === null) return opts.fast ? false : null;
+			return now === opts.fast || session.switchOption(fastId, opts.fast);
+		};
 		if (opts.effort) {
 			const ok = await sendEffort();
 			yield adapter.sessionConfig("effort", opts.effort, ok);
 			if (!ok) {
-				yield* toolsSummary();
+				yield* leftovers();
 				yield adapter.error(
 					`${label} would not take ${opts.effort} effort; it offered ${session.effort?.values.join(", ") || "none"}`,
 				);
-				yield* leftovers();
 				return;
 			}
 			fidelity = { ...fidelity, effort: opts.effort };
 		}
+		// A model with no Fast still answers, so the refusal is a line and never ends the run.
+		const hasFast = !!fastId && session.switchedOn(fastId) !== null;
+		const fastTook = await sendFast();
+		if (fastTook !== null)
+			yield adapter.sessionConfig(
+				"speed",
+				opts.fast ? "fast" : "standard",
+				fastTook,
+				hasFast,
+			);
 		const seed = opts.resume?.seed;
 		const back = opts.resume?.back;
 		const got =
@@ -2213,6 +2310,8 @@ async function* sessionRun(
 			yield* recordQueued();
 			if (turns++ > 0 && opts.effort && !(await sendEffort()))
 				opts.onPolicyWarning?.(`${label} did not keep ${opts.effort} effort`);
+			if (turns > 1 && fastTook && !(await sendFast()))
+				opts.onPolicyWarning?.(`${label} did not keep its speed`);
 			// The set's instructions open the first prompt after the session opens (§3.3, `first-message`);
 			// a command keeps its turn to itself.
 			// Owed until a turn is received: a `cancelled` stop may mean the prompt never went in.
@@ -2220,7 +2319,7 @@ async function* sessionRun(
 			if (carriesShared && sharedText)
 				parts = [{ type: "text", text: sharedText }, ...parts];
 			// One turn for the hooks however many tries it takes: a retry takes no second snapshot.
-			// Reserve the opening row before its input, but wait for the adapter's send result.
+			// Reserve the opening row before its input; it is stored once the prompt went out or can't.
 			const openingRow = firstPending
 				? openingMessage(adapter, opts, opened(undefined))
 				: null;
@@ -2256,18 +2355,26 @@ async function* sessionRun(
 				const last = await tripped();
 				if (last) return yield* ended({ error: last }, false);
 				watching = false;
-				const turn = session.prompt(sent);
+				let went = false;
+				const turn = session.prompt(sent, () => {
+					went = true;
+				});
+				// Runs up to the send. The rows are stored before the agent's first answer, so a
+				// kill while it thinks keeps the person's message.
+				const answer = turn.next();
 				// A prompt refused or never sent (an unread image, an exited agent) writes no line.
-				const first = await turn.next();
-				const unsent =
-					!first.done && first.value.kind === "error" && first.value.unsent;
+				if (!went) {
+					const first = await answer;
+					went =
+						first.done || first.value.kind !== "error" || !first.value.unsent;
+				}
 				if (firstPending && openingRow?.kind === "operator_message") {
 					firstPending = false;
-					yield { ...openingRow, delivered: !unsent };
+					yield { ...openingRow, delivered: went };
 				}
-				yield* settleRows(!unsent);
-				if (!unsent) for (const e of input) yield e;
-				const end = yield* consume(resumed(turn, first));
+				yield* settleRows(went);
+				if (went) for (const e of input) yield e;
+				const end = yield* consume(resumed(turn, await answer));
 				// A stop other than cancelled is the receipt; claude-agent-acp's `cancelled` may mean the
 				// prompt never went in. A compact carries no missed context (#1168, #1179).
 				if ("stop" in end && end.stop !== "cancelled") {
@@ -2526,6 +2633,8 @@ async function* sessionRun(
 			(opts.resume?.compact && !opts.resume.compact.only
 				? randomUUID()
 				: undefined);
+		// From here its own row or its queued one records it.
+		resumePending = false;
 		if (opts.resume?.compact && !opts.resume.compact.only && lineId)
 			yield adapter.messageQueued(
 				lineId,
@@ -2712,7 +2821,7 @@ type OperatorRow = Extract<CanonicalEvent, { kind: "operator_message" }>;
 /** How a turn ended: its stop reason and reported usage, or its error and the provider stop it was. */
 type TurnEnd =
 	| { stop: string; forced?: true; usage?: TurnUsage }
-	| { error: string; failure?: RunFailure; refused?: true };
+	| { error: string; failure?: RunFailure; refused?: true; forced?: true };
 
 const AUTH_REQUIRED = /authentication required|auth_required/i;
 
@@ -2739,8 +2848,17 @@ export function plainStop(
 	if (!failure) return [message];
 	return [
 		`${failureLine(failure, agent)}.`,
-		{ ...failure, raw: failure.raw ?? message.slice(0, 500) },
+		{ ...failure, raw: failure.raw ?? message },
 	];
+}
+
+/** Cuts a stop's `raw` to what is stored. After redaction, which can't match a secret the cut split. */
+function shortRaw(ev: CanonicalEvent): CanonicalEvent {
+	if (ev.kind !== "error" || !ev.failure?.raw) return ev;
+	return {
+		...ev,
+		failure: { ...ev.failure, raw: ev.failure.raw.slice(0, 500) },
+	};
 }
 
 /** The agent runs on an API key: one of its key variables (not a base URL or model) is set. */

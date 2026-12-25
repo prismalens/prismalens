@@ -26,7 +26,7 @@ async function limitShown(page: Page, open: Ctx["open"], path: string) {
 /** One thread's sidebar row: its state mark, its slot time and its status label. */
 async function rowOf(page: Page, id: string) {
 	const row = page.locator(`[data-testid="thread-row"][data-id="${id}"]`);
-	await expect(page.getByTestId("thread-tree")).toBeVisible();
+	await expect(page.getByTestId("thread-list")).toBeVisible();
 	// A Limited thread waits on a clock, not on the user, so it can sit past "Show N more".
 	// The list loads in pages: scroll to its end and press Show more, as a person would.
 	for (let i = 0; i < 15 && (await row.count()) === 0; i++) {

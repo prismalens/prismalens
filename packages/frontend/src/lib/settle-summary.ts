@@ -6,7 +6,7 @@
  * local shape stands in until that contract lands; only these fields are read.
  */
 export interface SettlePreview {
-	/** Agents running in the thread, its incident block or its descendants. */
+	/** Agents running in the thread, its run block or its descendants. */
 	running: number;
 	watches: number;
 	crons: number;

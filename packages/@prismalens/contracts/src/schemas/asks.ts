@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { AskActionSchema } from "./ask-action.js";
 
 /**
  * How a legacy permission ask ended (#673 w21): the operator answered, nobody
@@ -22,7 +23,7 @@ export const PERMISSION_ASK_OUTCOMES = [
 	"restarted",
 	"allowed",
 	"mode_kept",
-	// An alert-started run refused it: nobody was there to answer (#818 w5-29).
+	// An unattended run refused it: nobody was there to answer (#818 w5-29).
 	"unattended",
 ] as const;
 export type PermissionAskOutcome = (typeof PERMISSION_ASK_OUTCOMES)[number];
@@ -118,6 +119,8 @@ export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 		/** A mode-switch ask out of plan mode: "Plan ready: Approve / Keep planning". */
 		variant: z.literal("plan").optional(),
 		command: z.string().optional(),
+		/** What the call would do, for a PrismaLens tool the thread's level asks about. */
+		action: AskActionSchema.optional(),
 		/** The call's input as JSON when it names no command or path. */
 		input: z.string().optional(),
 		/** What Always allow will match, shown on its button. */
@@ -212,7 +215,8 @@ export const PendingAskSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Only the host's own session (`admin:access`) may answer. */
 		requiresHost: z.boolean(),
 		source: AskSourceSchema,
-		title: z.string().max(500),
+		/** Never capped: a permission's title can be the whole command, and the person approves what they read. */
+		title: z.string(),
 		detail: z.string().nullable().optional(),
 		openedAt: z.string().datetime(),
 		expiresAt: z.string().datetime().optional(),

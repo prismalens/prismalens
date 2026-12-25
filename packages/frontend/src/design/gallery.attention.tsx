@@ -1,14 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	type AttentionEvent,
-	type AttentionKind,
-	type AttentionThread,
-	DEFAULT_NOTIFY_PREFS,
-	type PendingAsk,
-} from "@prismalens/contracts";
-import { EventListView } from "@/components/attention/EventList";
+import { DEFAULT_NOTIFY_PREFS, type PendingAsk } from "@prismalens/contracts";
 import { unseenLabel } from "@/components/investigation/unseen.surface";
 import { UnseenDivider } from "@/components/investigation/WindowedTranscript";
 import { NotifyChoicesView } from "@/components/settings/NotifyChoices";
@@ -28,82 +21,6 @@ import {
 import type { PermissionState } from "@/lib/attention/permission";
 import type { GallerySection } from "./gallery";
 import { LIST_FIXTURE } from "./gallery.list";
-
-const NOW = Date.parse("2026-11-12T06:15:00Z");
-const at = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
-const uuid = (n: number) =>
-	`00000000-0000-4000-8000-${String(700 + n).padStart(12, "0")}`;
-
-const thread = (
-	n: number,
-	title: string,
-	more: Partial<AttentionThread> = {},
-): AttentionThread => ({
-	id: uuid(n),
-	title,
-	kind: "chat",
-	startedBy: null,
-	answer: null,
-	error: null,
-	endReason: null,
-	status: "done",
-	follow: null,
-	...more,
-});
-
-const event = (
-	n: number,
-	kind: AttentionKind,
-	t: AttentionThread,
-	hoursAgo: number,
-	more: Partial<AttentionEvent> = {},
-): AttentionEvent => ({
-	id: `e${n}`,
-	threadId: t.id,
-	kind,
-	detail: null,
-	resetsAt: null,
-	at: at(hoursAgo),
-	readAt: null,
-	notify: true,
-	silenced: false,
-	thread: t,
-	...more,
-});
-
-const INCIDENT = thread(1, "Checkout 502s after deploy", {
-	answer: "v2.14.1 cut the checkout DB pool from 50 to 5 connections.",
-});
-const RESTART = thread(2, "Restart the checkout pods", {
-	startedBy: { id: uuid(1), title: INCIDENT.title },
-	status: "approval",
-});
-const BISECT = thread(3, "Bisect the deploy", {
-	startedBy: { id: uuid(1), title: INCIDENT.title },
-	answer: "Found it: 3f2a1c9 changes DB_POOL_SIZE from 50 to 5.",
-});
-const RETRY = thread(4, "Refactor the retry helper", {
-	answer: "Done: retries now back off with jitter, and all 212 tests pass.",
-});
-const SDK = thread(5, "Upgrade the payment SDK", { status: "limited" });
-const FLAKY = thread(6, "Nightly flaky test triage", { status: "blocked" });
-const CRON = thread(7, "Migrate the cron jobs", {
-	status: "failed",
-	answer: "The new scheduler refused the 03:00 job: its timezone is missing.",
-});
-
-const EVENTS: AttentionEvent[] = [
-	event(1, "needs_you", RESTART, 4, { detail: "Run kubectl" }),
-	event(2, "finished", INCIDENT, 5),
-	event(3, "finished", BISECT, 6, { notify: false }),
-	event(4, "failed", CRON, 2),
-	event(5, "blocked", FLAKY, 3, { detail: "key_rejected" }),
-	event(6, "limited", SDK, 4, {
-		detail: "usage_limit",
-		resetsAt: new Date(NOW + 47 * 60_000).toISOString(),
-	}),
-	event(7, "finished", RETRY, 8, { readAt: at(1) }),
-];
 
 const PERMISSIONS: { id: string; title: string; p: PermissionState }[] = [
 	{
@@ -183,10 +100,9 @@ export const attentionGallery: GallerySection[] = [
 	},
 	{
 		id: "home-needs-fixes",
-		title:
-			"The Needs you badge's list by urgency, each row with its status's registered fix",
+		title: "The Needs you badge's list by urgency, in the sidebar's own rows",
 		render: () => {
-			// One card per status and cause, so every fix in `needs.card` is drawn.
+			// One row per status and cause; the fix is in the card a row opens.
 			const seen = new Set<string>();
 			const one = LIST_FIXTURE.model.needs.filter((n) => {
 				const key = `${n.info.status}:${n.info.mode ?? n.thread.limit?.mode ?? ""}`;
@@ -220,27 +136,6 @@ export const attentionGallery: GallerySection[] = [
 				<UnseenDivider label={unseenLabel(2, "20:41")} />
 				<p>Moved 14 call sites to the new helper.</p>
 				<p>Done: retries now back off with jitter, and all 212 tests pass.</p>
-			</div>
-		),
-	},
-	{
-		id: "event-list",
-		title: "The event list, Unread",
-		render: () => (
-			<div
-				className="w-full max-w-[360px] rounded-surface bg-surface-1"
-				data-testid="gallery-event-list"
-			>
-				<EventListView
-					filter="unread"
-					onFilter={noop}
-					events={EVENTS.filter((e) => !e.readAt)}
-					loading={false}
-					unread={6}
-					onMarkAll={noop}
-					onOpenEvent={noop}
-					now={NOW}
-				/>
 			</div>
 		),
 	},

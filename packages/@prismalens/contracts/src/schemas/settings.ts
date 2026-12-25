@@ -203,6 +203,7 @@ const AgentReadinessSchema = /* @__PURE__ */ lazySchema(() =>
 				rating: z.enum(["supported", "graceful", "broken"]),
 				note: z.string().optional(),
 				use: z.string().optional(),
+				fixed: z.boolean().optional(),
 				component: z.string().optional(),
 				version: z.string().optional(),
 			})
@@ -347,6 +348,16 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 				on: z.boolean(),
 				reason: z.string().optional(),
 			})
+			.optional(),
+		/** By model id: its effort levels and whether its Fast mode is on (null: it has none), as a check read them. */
+		modelFacts: z
+			.record(
+				z.string(),
+				z.object({
+					efforts: z.array(EffortLevelSchema).nullable(),
+					fast: z.boolean().nullable(),
+				}),
+			)
 			.optional(),
 		/**
 		 * What the last readiness check read from the harness itself (R4.2 d4,
@@ -716,6 +727,7 @@ export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 		createdAt: z.string(),
 		/** Its own last check; null when never checked. */
 		checked: HarnessStatusSchema.shape.checked,
+		modelFacts: HarnessStatusSchema.shape.modelFacts,
 		localDefault: HarnessStatusSchema.shape.localDefault,
 		models: HarnessStatusSchema.shape.models.optional(),
 		checking: HarnessStatusSchema.shape.checking,
@@ -820,21 +832,6 @@ export const HarnessProbeResultSchema = /* @__PURE__ */ lazySchema(() =>
 export type HarnessProbeResult = z.infer<typeof HarnessProbeResultSchema>;
 
 // =============================================================================
-// INVESTIGATION POLICIES
-// =============================================================================
-
-/**
- * Per-service auto-investigation policy, stored under the service's
- * `metadata.investigation.trigger` and read by the API's trigger service when an
- * alert lands on an incident. A service without one uses the default.
- */
-export const TriggerPolicySchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["always", "critical_and_high", "critical_only", "never"]),
-);
-export type TriggerPolicy = z.infer<typeof TriggerPolicySchema>;
-export const DEFAULT_TRIGGER_POLICY: TriggerPolicy = "critical_and_high";
-
-// =============================================================================
 // INVESTIGATION TRIGGERS
 // =============================================================================
 
@@ -852,22 +849,6 @@ export const InvestigationTriggerTypeSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type InvestigationTriggerType = z.infer<
 	typeof InvestigationTriggerTypeSchema
->;
-
-/**
- * Update strategy for alerts arriving during investigation
- */
-export const InvestigationUpdateStrategySchema = /* @__PURE__ */ lazySchema(
-	() =>
-		z.enum([
-			"ignore", // Don't notify - investigation proceeds
-			"notify", // Add to pendingAlerts for Commander awareness
-			"queue_partial", // Queue partial re-analysis after completion
-			"restart", // Cancel and restart investigation
-		]),
-);
-export type InvestigationUpdateStrategy = z.infer<
-	typeof InvestigationUpdateStrategySchema
 >;
 
 // =============================================================================
@@ -892,6 +873,8 @@ export const DangerOperationResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		success: z.boolean(),
 		message: z.string().optional(),
+		/** Previews whose work a factory reset could not stop; a restart ends it. */
+		stillRunning: z.array(z.string()).optional(),
 	}),
 );
 export type DangerOperationResult = z.infer<typeof DangerOperationResultSchema>;
@@ -1222,10 +1205,19 @@ export const ShortcutRemapsSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ShortcutRemaps = z.infer<typeof ShortcutRemapsSchema>;
 
+/**
+ * The settings registered with `scope: "person"`: how this person reads, so any paired
+ * device may write them.
+ */
+export const PERSON_SETTING_KEYS = [
+	"pl.panelWidth",
+	"pl.transcriptView",
+] as const;
+
 /** A person's settings that follow them across devices, by stored key (#1101 cat 12). */
 export const PersonSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		values: z.record(z.string().min(1).max(80), z.string().max(200)),
+		values: z.partialRecord(z.enum(PERSON_SETTING_KEYS), z.string().max(200)),
 	}),
 );
 export type PersonSettings = z.infer<typeof PersonSettingsSchema>;

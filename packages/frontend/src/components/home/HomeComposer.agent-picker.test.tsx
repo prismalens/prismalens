@@ -161,51 +161,42 @@ const get = (id: string) => {
 	if (!el) throw new Error(`no ${id}`);
 	return el;
 };
-const box = () => ({
-	agent: get("composer-agent-ready").textContent,
-	model: get("agent-picker").getAttribute("aria-label"),
-});
+const model = () => get("agent-picker").getAttribute("aria-label");
+
+const stopped = "Claude Code is out of credit on its API account";
+const READY = "Model: Opus · via Claude Code";
 
 describe("Home's box picks its agent", () => {
-	it("opens the agents and their models from the agent chip, and a pick changes the box's agent and model", async () => {
+	it("opens the agents and their models from the box's control, and a pick changes the box's agent and model", async () => {
 		await draw("claude-code", [claude(), opencode]);
-		expect(box()).toEqual({
-			agent: "Claude Code",
-			model: "Model: Opus · via Claude Code",
-		});
-		await act(async () => get("composer-agent-ready").click());
+		expect(model()).toBe("Model: Opus · via Claude Code");
+		await act(async () => get("agent-picker").click());
 		await act(async () => get("rail-opencode").click());
 		const row = [
 			...document.querySelectorAll<HTMLElement>('[data-testid="model-option"]'),
 		].find((o) => o.textContent?.includes("Big Pickle"));
 		await act(async () => row?.click());
-		expect(box()).toEqual({
-			agent: "OpenCode",
-			model: "Model: Big Pickle · via OpenCode",
-		});
+		expect(model()).toBe("Model: Big Pickle · via OpenCode");
 	});
 
 	it("keeps the agent it first showed when a later check makes the server prefer another", async () => {
 		await draw("opencode", [claude({ checked: null }), opencode]);
-		expect(box().agent).toBe("OpenCode");
+		expect(model()).toBe("Model: DeepSeek Free · via OpenCode");
 		await draw("claude-code", [claude(), opencode]);
-		expect(box()).toEqual({
-			agent: "OpenCode",
-			model: "Model: DeepSeek Free · via OpenCode",
-		});
+		expect(model()).toBe("Model: DeepSeek Free · via OpenCode");
 	});
 
 	it("moves to the server's next agent when the one it shows runs out of credit", async () => {
 		await draw("claude-code", [claude(), opencode]);
 		await draw("opencode", [claude(outOfCredit), opencode]);
-		expect(box().agent).toBe("OpenCode");
+		expect(model()).toBe("Model: DeepSeek Free · via OpenCode");
 	});
 
-	it("says a stopped agent is out of credit, on the chip and under the box", async () => {
+	it("says a stopped agent is out of credit, on the control and under the box", async () => {
 		await draw("claude-code", [claude(outOfCredit)]);
-		const chip = get("composer-agent-ready");
+		const chip = get("agent-picker");
 		expect(chip.getAttribute("aria-label")).toBe(
-			"Agent: Claude Code is out of credit on its API account",
+			`Model: Opus · via Claude Code. ${stopped}`,
 		);
 		expect(chip.getAttribute("data-mark-state")).toBe("signIn");
 		expect(container.textContent).toContain(
@@ -231,17 +222,16 @@ describe("Home's box picks its agent", () => {
 		await act(async () => get("composer-instance").click());
 		await act(async () => get("composer-instance-claude-work").click());
 	};
-	const stopped = "Claude Code is out of credit on its API account";
 	const said = () => ({
-		chip: get("composer-agent-ready").getAttribute("aria-label"),
+		chip: model(),
 		box: container.textContent?.includes(stopped),
 	});
 
 	it("reads ready on an added login while the person's own is out of credit", async () => {
 		await draw("claude-code", [claude(outOfCredit)], [work()]);
-		expect(said()).toEqual({ chip: `Agent: ${stopped}`, box: true });
+		expect(said()).toEqual({ chip: `${READY}. ${stopped}`, box: true });
 		await pickWork();
-		expect(said()).toEqual({ chip: "Agent: Claude Code ready", box: false });
+		expect(said()).toEqual({ chip: READY, box: false });
 	});
 
 	it("says an added login is out of credit while the person's own is ready", async () => {
@@ -256,8 +246,8 @@ describe("Home's box picks its agent", () => {
 			[claude()],
 			[work({ ...outOfCredit, readiness })],
 		);
-		expect(said()).toEqual({ chip: "Agent: Claude Code ready", box: false });
+		expect(said()).toEqual({ chip: READY, box: false });
 		await pickWork();
-		expect(said()).toEqual({ chip: `Agent: ${stopped}`, box: true });
+		expect(said()).toEqual({ chip: `${READY}. ${stopped}`, box: true });
 	});
 });

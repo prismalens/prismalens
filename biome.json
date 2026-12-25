@@ -284,6 +284,17 @@
 	},
 	"plugins": [
 		{
+			"path": "./tools/lint/no-bare-program.grit",
+			"includes": [
+				"packages/{api,cli,desktop}/src/**/*.ts",
+				"packages/@prismalens/*/src/**/*.ts",
+				"!packages/@prismalens/registry/**",
+				"!**/*.spec.ts",
+				"!**/*.test.ts",
+				"!**/__fixtures__/**"
+			]
+		},
+		{
 			"path": "./tools/lint/no-bare-file-move.grit",
 			"includes": [
 				"packages/{api,cli,desktop}/src/**/*.ts",
@@ -413,6 +424,10 @@
 			]
 		},
 		{
+			"path": "./packages/frontend/biome-plugins/no-wait-inside-act.grit",
+			"includes": ["packages/frontend/src/**/*.test.tsx"]
+		},
+		{
 			"path": "./packages/frontend/biome-plugins/one-spinner.grit",
 			"includes": [
 				"packages/frontend/src/**/*.tsx",
@@ -458,6 +473,7 @@
 				"!packages/frontend/src/components/shell/PageHeader.tsx",
 				"!packages/frontend/src/components/run/IncidentHeader.tsx",
 				"!packages/frontend/src/components/Sidebar.tsx",
+				"!packages/frontend/src/components/settings/PagesColumn.tsx",
 				"!packages/frontend/src/components/run/RunDetailsPanel.tsx",
 				"!packages/frontend/src/components/thread/ThreadPanel.tsx",
 				"!packages/frontend/src/components/thread/panel/ThreadSidePanel.tsx",

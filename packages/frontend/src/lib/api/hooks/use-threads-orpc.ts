@@ -12,6 +12,7 @@ import type {
 	ThreadStatusInfo,
 } from "@prismalens/contracts";
 import {
+	type InfiniteData,
 	MutationObserver,
 	partialMatchKey,
 	type QueryClient,
@@ -98,14 +99,35 @@ export function useThreadRootActions() {
 	};
 }
 
+const feedOptions = (input: ThreadFeedInput) =>
+	orpc.threads.feed.infiniteOptions({
+		input: (cursor: number) => ({ ...input, cursor }),
+		initialPageParam: 0,
+		getNextPageParam: (last) => last.nextCursor ?? undefined,
+	});
+
+/** Each thread once: a pinned one is on the first page and again at its own place. */
+const onceEach = (
+	data: InfiniteData<ThreadFeed, number>,
+): InfiniteData<ThreadFeed, number> => {
+	const seen = new Set<string>();
+	return {
+		...data,
+		pages: data.pages.map((p) => ({
+			...p,
+			units: p.units.filter((u) => {
+				const key = u.threads.map((t) => t.id).join();
+				return !seen.has(key) && seen.add(key);
+			}),
+		})),
+	};
+};
+
 /** Every thread in its section, a page of units at a time, refetched while anything is live. */
 export function useThreadFeed(input: ThreadFeedInput, enabled = true) {
 	return useInfiniteQuery({
-		...orpc.threads.feed.infiniteOptions({
-			input: (cursor: number) => ({ ...input, cursor }),
-			initialPageParam: 0,
-			getNextPageParam: (last) => last.nextCursor ?? undefined,
-		}),
+		...feedOptions(input),
+		select: onceEach,
 		enabled,
 		refetchInterval: useLiveRefreshInterval(),
 		placeholderData: (prev) => prev,
@@ -210,7 +232,7 @@ const refreshThreads = (queryClient: ReturnType<typeof useQueryClient>) =>
 	queryClient.invalidateQueries({ queryKey: threadKeys.all() });
 
 /**
- * Pin, Archive and "Name it again" for a thread menu, built when picked: every list row holds a
+ * Pin, Archive and "Rename automatically" for a thread menu, built when picked: every list row holds a
  * menu, and a mutation hook per row was a share of the first frame (#1130).
  */
 export const threadMenuMutations = {
@@ -247,6 +269,15 @@ export function useForkThread() {
 	});
 }
 
+/** Continue as thread: a new idle thread holding a sub-agent's work. */
+export function useContinueSubagent() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		...orpc.threads.continueSubagent.mutationOptions(),
+		onSettled: () => refreshThreads(queryClient),
+	});
+}
+
 /** Keep as thread: a side question becomes a listed fork. */
 export function useKeepAside() {
 	const queryClient = useQueryClient();
@@ -256,8 +287,21 @@ export function useKeepAside() {
 	});
 }
 
-/** A thread's row from any loaded feed page: its pin, archive and settle state for the header menu. */
-export function useFeedRow(id: string): ThreadRow | undefined {
+const rowIn = (
+	data: { pages: ThreadFeed[] } | undefined,
+	id: string | null,
+): ThreadRow | undefined => {
+	for (const page of data?.pages ?? [])
+		for (const u of page.units)
+			for (const t of u.threads) if (t.id === id) return t;
+	return undefined;
+};
+
+/**
+ * A thread's row: its pin, archive and settle state for the header menu, and its place in the
+ * list. One the list's loaded pages do not hold is asked for by itself.
+ */
+export function useFeedRow(id: string | null): ThreadRow | undefined {
 	const queryClient = useQueryClient();
 	// Re-read when a feed page changes, so a settle or a pin shows in the header too.
 	const [, bump] = useReducer((n: number) => n + 1, 0);
@@ -272,13 +316,17 @@ export function useFeedRow(id: string): ThreadRow | undefined {
 			}),
 		[queryClient],
 	);
-	const pages = queryClient.getQueriesData<{ pages: ThreadFeed[] }>({
+	const list = queryClient.getQueryData(feedOptions({}).queryKey);
+	const listed = rowIn(list, id);
+	const own = useThreadFeed(id ? { id } : {}, !!id && !!list && !listed);
+	const row = listed ?? rowIn(own.data, id);
+	if (row) return row;
+	for (const [, data] of queryClient.getQueriesData<{ pages: ThreadFeed[] }>({
 		queryKey: orpc.threads.feed.key(),
-	});
-	for (const [, data] of pages)
-		for (const page of data?.pages ?? [])
-			for (const u of page.units)
-				for (const t of u.threads) if (t.id === id) return t;
+	})) {
+		const found = rowIn(data, id);
+		if (found) return found;
+	}
 	return undefined;
 }
 

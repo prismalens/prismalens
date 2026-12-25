@@ -9,6 +9,7 @@ import {
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { ScriptDialog, scriptErrors } from "./ScriptDialog";
 
 const { addScriptSpy, updateScriptSpy, removeScriptSpy } = vi.hoisted(() => ({
@@ -123,15 +124,15 @@ describe("ScriptDialog", () => {
 
 	/**
 	 * The save settles some ticks after the submit's act scope ends (#1185), and the query client
-	 * renders its result on a later timer, so the wait and that render stay inside act (#1392).
+	 * renders its result on a later timer, so that render stays inside act (#1392).
 	 */
 	async function settled(check: () => void) {
+		await waitForUi(check);
+		// FormDialog leaves its working state once the save settles.
+		await waitForUi(() =>
+			expect(document.querySelector('[aria-busy="true"]')).toBeNull(),
+		);
 		await act(async () => {
-			await vi.waitFor(check);
-			// FormDialog leaves its working state once the save settles; that render stays in act too.
-			await vi.waitFor(() =>
-				expect(document.querySelector('[aria-busy="true"]')).toBeNull(),
-			);
 			await new Promise((r) => setTimeout(r, 0));
 		});
 	}

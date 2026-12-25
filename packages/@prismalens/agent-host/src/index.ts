@@ -4,6 +4,7 @@
 /** The Node side: launch plans, spawning, run workspaces and the probe. The registry is re-exported. */
 export * from "./errors.js";
 export * from "./launch.js";
+export * from "./path-lookup.js";
 export * from "./probe.js";
 export * from "./process.js";
 export * from "./registry/index.js";

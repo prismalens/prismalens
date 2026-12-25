@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { describe, expect, it } from "vitest";
+import { deliveryEnvelope } from "./transcript-fold.js";
+
+const MERGE = "mcp__prismalens__pl_merge_pr";
+
+describe("the envelope a decided PrismaLens call comes back in", () => {
+	it.each([
+		["approved: Merged.", "approved", "You approved merging PR #7", "Merged."],
+		[
+			"denied by the user: Not today Do not ask again for the same thing.",
+			"denied",
+			"You declined merging PR #7",
+			"Not today",
+		],
+		[
+			"denied by the user. Do not ask again for the same thing.",
+			"denied",
+			"You declined merging PR #7",
+			"",
+		],
+		[
+			"approved but did not run: Checks failed.",
+			"failed",
+			"You approved merging PR #7, but it did not run",
+			"Checks failed.",
+		],
+		[
+			"expired before the user answered. Ask again only if you still need it.",
+			"expired",
+			"Closed before you answered: merging PR #7",
+			"",
+		],
+	])("reads `%s` with no request key, as %s: %s", (was, verdict, title, text) => {
+		expect(
+			deliveryEnvelope(
+				`[PrismaLens] Your ${MERGE} call was ${was}`,
+				"merging PR #7",
+			),
+		).toEqual({ from: "outcome", tool: MERGE, verdict, title, text });
+	});
+
+	it("keeps the request key of a call that has one, and names the tool when no action was recorded", () => {
+		expect(
+			deliveryEnvelope(
+				'[PrismaLens] Your nobodys_tool call (requestId "r-1") was denied by the user: No',
+			),
+		).toEqual({
+			from: "outcome",
+			tool: "nobodys_tool",
+			requestId: "r-1",
+			verdict: "denied",
+			title: "You denied: nobodys_tool",
+			text: "No",
+		});
+	});
+
+	it("leaves a message you wrote about a call alone", () => {
+		expect(
+			deliveryEnvelope("Your call was approved: go", "merging PR #7"),
+		).toBeNull();
+	});
+});

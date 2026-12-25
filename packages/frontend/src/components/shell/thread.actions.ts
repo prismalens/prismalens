@@ -36,9 +36,11 @@ import {
 
 /** A thread, from a sidebar row, its page header or a palette result. */
 export interface ThreadCtx {
+	id: string;
 	rename: () => void;
 	nameAgain: () => void;
-	togglePin: () => void;
+	/** Settles with the request, so a second pin of this thread waits for it. */
+	togglePin: () => Promise<unknown>;
 	toggleArchive: () => void;
 	settle: () => void;
 	/** Takes a settled thread back to the open list, any time after the toast's Undo is gone. */
@@ -79,6 +81,8 @@ export type ThreadState =
 	| "archived"
 	| "live"
 	| "settleable"
+	/** It would settle, but it runs or waits on an answer. */
+	| "settleLater"
 	| "settled"
 	| "standalone"
 	/** A title is being made now. */
@@ -137,7 +141,7 @@ export const threadRename = defineAction({
 
 export const threadNameAgain = defineAction({
 	id: "thread.nameAgain",
-	label: "Name it again",
+	label: "Rename automatically",
 	icon: RefreshCw,
 	disabled: (f) => !!f.is?.naming,
 	run: (c) => c.nameAgain(),
@@ -152,6 +156,7 @@ export const threadPin = defineAction({
 	},
 	label: (c: ThreadCtx) => (pinned(c) ? "Unpin" : "Pin"),
 	icon: (c: ThreadCtx) => (pinned(c) ? PinOff : Pin),
+	target: (c) => c.id,
 	run: (c) => c.togglePin(),
 });
 
@@ -197,7 +202,13 @@ export const threadSettle = defineAction({
 	keys: { combo: "S", label: "Settle the focused thread", group: "Thread" },
 	label: "Settle",
 	icon: Check,
-	when: (f) => !!f.is?.settleable,
+	when: (f) => !!f.is?.settleable || !!f.is?.settleLater,
+	disabled: (f) =>
+		f.is?.settleLater
+			? f.is.live
+				? "Stop the run first"
+				: "Answer it first"
+			: false,
 	run: (c) => c.settle(),
 });
 

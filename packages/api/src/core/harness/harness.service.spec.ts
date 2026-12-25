@@ -3,7 +3,7 @@
 
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { homePaths, openHome } from "@prismalens/config";
 import type { AgentCompat } from "@prismalens/config/agent-compat";
 import { HARNESS_IDS, HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
@@ -57,17 +57,32 @@ async function instanceChecks(svc: HarnessService) {
 	};
 }
 
-/** A PATH containing exactly the named binaries (registry `binary` values, not ids). */
-function pathWith(...binaries: string[]): string {
-	const dir = mkdtempSync(join(tmpdir(), "harness-path-"));
-	for (const bin of binaries) {
-		const file = join(dir, bin);
-		writeFileSync(file, "#!/bin/sh\nexit 0\n");
-		chmodSync(file, 0o755);
-		// Windows finds a binary on PATH only by a PATHEXT extension (#937).
-		if (process.platform === "win32") writeFileSync(`${file}.cmd`, "@exit /b 0\r\n");
-	}
+const BINS = mkdtempSync(join(tmpdir(), "harness-bins-"));
+/** A PATH with no binary on it. */
+const EMPTY_PATH = join(BINS, "empty");
+mkdirSync(EMPTY_PATH);
+
+/** The folder holding only this binary, made once: a disk write inside a test can stall past its limit. */
+const binDirs = new Map<string, string>();
+function binDir(bin: string): string {
+	const made = binDirs.get(bin);
+	if (made) return made;
+	const dir = join(BINS, bin);
+	mkdirSync(dir);
+	const file = join(dir, bin);
+	writeFileSync(file, "#!/bin/sh\nexit 0\n");
+	chmodSync(file, 0o755);
+	// Windows finds a binary on PATH only by a PATHEXT extension (#937).
+	if (process.platform === "win32") writeFileSync(`${file}.cmd`, "@exit /b 0\r\n");
+	binDirs.set(bin, dir);
 	return dir;
+}
+for (const { binary, companionBinary } of Object.values(HARNESS_REGISTRY))
+	for (const bin of [binary, companionBinary]) if (bin) binDir(bin);
+
+/** A PATH containing exactly the named binaries (registry `binary` values, not ids); the folders are shared, so never change one. */
+function pathWith(...binaries: string[]): string {
+	return binaries.map(binDir).join(delimiter);
 }
 
 function service(): HarnessService {
@@ -90,7 +105,7 @@ describe("HarnessService", () => {
 		process.env.PRISMALENS_HARNESS = undefined;
 		delete process.env.PRISMALENS_HARNESS;
 		// Nothing on PATH unless a test puts it there.
-		process.env.PATH = mkdtempSync(join(tmpdir(), "harness-empty-"));
+		process.env.PATH = EMPTY_PATH;
 	});
 
 	afterEach(() => {
@@ -909,7 +924,7 @@ describe("HarnessService agent runtime settings (#907)", () => {
 
 	beforeEach(() => {
 		store = {};
-		process.env.PATH = mkdtempSync(join(tmpdir(), "harness-empty-"));
+		process.env.PATH = EMPTY_PATH;
 		delete process.env.ANTHROPIC_BASE_URL;
 		delete process.env.PRISMALENS_HARNESS;
 	});
@@ -1248,9 +1263,10 @@ describe("HarnessService agent runtime settings (#907)", () => {
 
 	it("a binary path that stops existing reads as not on this machine", async () => {
 		const { svc } = runtimeService();
-		const dir = pathWith("codex");
-		await svc.updateSettings({ binaryPaths: { codex: join(dir, "codex") } });
-		rmSync(join(dir, "codex"));
+		const own = join(mkdtempSync(join(tmpdir(), "codex-own-")), "codex");
+		writeFileSync(own, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+		await svc.updateSettings({ binaryPaths: { codex: own } });
+		rmSync(own);
 		expect(await svc.resolveSelection({ harness: "codex" })).toMatchObject({
 			runnable: false,
 			reason: expect.stringContaining("Codex is not on this machine"),
@@ -1894,7 +1910,7 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 		});
 	});
 
-	it("an alert-started run keeps the first runnable agent whose login is known, a person-started one takes the checked Cursor", async () => {
+	it("an unattended run keeps the first runnable agent whose login is known, a person-started one takes the checked Cursor", async () => {
 		const { svc } = world(["opencode", "cursor-agent"], ["cursor"]);
 		expect(await svc.resolveSelection()).toEqual({ runnable: true, harness: "opencode", auto: true });
 		expect(await svc.resolveSelection({}, { personStarted: true })).toEqual({
@@ -1982,7 +1998,7 @@ describe("HarnessService managed agent launch", () => {
 
 	beforeEach(() => {
 		delete process.env.PRISMALENS_HARNESS;
-		process.env.PATH = mkdtempSync(join(tmpdir(), "harness-empty-"));
+		process.env.PATH = EMPTY_PATH;
 		entry = join(pathWith("managed-opencode"), "managed-opencode");
 		copies = { opencode: { version: "1.19.4", entry, pathDirs: [], args: [] } };
 	});
@@ -2148,11 +2164,11 @@ describe("HarnessService managed agent launch", () => {
 
 	describe("rating gate", () => {
 		const note = "cancel never returns";
-		const refusal = `OpenCode 2.5.1 doesn't work with PrismaLens: ${note}.`;
+		const refusal = `OpenCode 1.20.1 doesn't work with PrismaLens: ${note}.`;
 		type Component = AgentCompat["components"];
 		const compatOf = (components: Component): AgentCompat => ({ schema: 1, components });
 		const openCode = (rating: "broken" | "graceful") =>
-			compatOf({ opencode: { ranges: [{ range: ">=2.5.0 <2.6.0", rating, note, by: "nightly" }], withdrawn: [] } });
+			compatOf({ opencode: { ranges: [{ range: ">=1.20.0 <1.21.0", rating, note, by: "nightly" }], withdrawn: [] } });
 		const copy = (version: string, name: string) => ({ version, entry: join(pathWith(name), name), pathDirs: [], args: [] });
 		const refusalOf = (run: Promise<unknown>) =>
 			run.then(
@@ -2181,20 +2197,28 @@ describe("HarnessService managed agent launch", () => {
 		}
 
 		it("refuses a broken managed version, starts it once on a person's override, and never unattended", async () => {
-			copies = { opencode: copy("2.5.1", "managed-opencode") };
+			copies = { opencode: copy("1.20.1", "managed-opencode") };
 			const svc = managedService(vi.fn(), openCode("broken"));
 			expect(await refusalOf(svc.runtimeFor("opencode"))).toBe(refusal);
 			expect((await svc.runtimeFor("opencode", undefined, { acceptRating: true })).launch).toMatchObject({
 				source: "managed",
-				version: "2.5.1",
+				version: "1.20.1",
 			});
 			expect(await refusalOf(svc.runtimeFor("opencode"))).toBe(refusal);
 			expect(await refusalOf(svc.runtimeFor("opencode", undefined, { unattended: true }))).toBe(refusal);
 			expect(await refusalOf(svc.runtimeFor("opencode", undefined, { acceptRating: true, unattended: true }))).toBe(refusal);
 		});
 
+		it("refuses OpenCode 2.6.6 on an empty manifest, even on a person's override", async () => {
+			copies = { opencode: copy("2.6.6", "managed-opencode") };
+			const svc = managedService();
+			const fixed = "OpenCode 2.6.6 doesn't work with PrismaLens: it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode.";
+			expect(await refusalOf(svc.runtimeFor("opencode"))).toBe(fixed);
+			expect(await refusalOf(svc.runtimeFor("opencode", undefined, { acceptRating: true }))).toBe(fixed);
+		});
+
 		it("rates the user's own version from its check, refusing it and honouring only a person's override", async () => {
-			const { svc, own } = await ownOpenCode("2.5.1");
+			const { svc, own } = await ownOpenCode("1.20.1");
 			expect(await refusalOf(svc.runtimeFor("opencode"))).toBe(refusal);
 			expect((await svc.runtimeFor("opencode", undefined, { acceptRating: true })).launch).toMatchObject({
 				source: "own",
@@ -2204,7 +2228,7 @@ describe("HarnessService managed agent launch", () => {
 		});
 
 		it("does not rate the user's own unbroken version by a broken managed copy that is present", async () => {
-			copies = { opencode: copy("2.5.1", "managed-opencode") };
+			copies = { opencode: copy("1.20.1", "managed-opencode") };
 			const { svc, own } = await ownOpenCode("1.19.4");
 			expect((await svc.runtimeFor("opencode", undefined, { unattended: true })).launch).toMatchObject({
 				source: "own",
@@ -2213,26 +2237,26 @@ describe("HarnessService managed agent launch", () => {
 		});
 
 		it("starts a graceful version, unattended too, and reports its note in readiness", async () => {
-			copies = { opencode: copy("2.5.1", "managed-opencode") };
+			copies = { opencode: copy("1.20.1", "managed-opencode") };
 			const svc = managedService(vi.fn(), openCode("graceful"));
-			expect((await svc.runtimeFor("opencode", undefined, { unattended: true })).launch).toMatchObject({ version: "2.5.1" });
+			expect((await svc.runtimeFor("opencode", undefined, { unattended: true })).launch).toMatchObject({ version: "1.20.1" });
 			expect((await readinessOf(svc, "opencode"))?.rating).toMatchObject({ rating: "graceful", note });
 		});
 
 		it("reports the managed binary, a null adapter and a broken rating in readiness", async () => {
-			const managed = copy("2.5.1", "managed-opencode");
+			const managed = copy("1.20.1", "managed-opencode");
 			copies = { opencode: managed };
 			const readiness = await readinessOf(managedService(vi.fn(), openCode("broken")), "opencode");
-			expect(readiness?.binary).toStrictEqual({ source: "managed", path: managed.entry, version: "2.5.1" });
+			expect(readiness?.binary).toStrictEqual({ source: "managed", path: managed.entry, version: "1.20.1" });
 			expect(readiness?.adapter).toBeNull();
 			expect(readiness?.fellBack).toBeUndefined();
 			expect(readiness?.rating).toMatchObject({ rating: "broken", note });
 		});
 
 		it("reports the user's own binary and checked version in readiness, not the managed copy's", async () => {
-			const { svc, own } = await ownOpenCode("2.5.1");
+			const { svc, own } = await ownOpenCode("1.20.1");
 			const readiness = await readinessOf(svc, "opencode");
-			expect(readiness?.binary).toStrictEqual({ source: "own", path: own, version: "2.5.1" });
+			expect(readiness?.binary).toStrictEqual({ source: "own", path: own, version: "1.20.1" });
 			expect(readiness?.rating).toMatchObject({ rating: "broken", note });
 		});
 

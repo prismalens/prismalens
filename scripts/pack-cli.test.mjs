@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// Tests resolvePublishTag in scripts/pack-cli.mjs.
+// Tests scripts/pack-cli.mjs.
 
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +15,7 @@ import {
 	nativeCopyOffenders,
 	resolveBuildSha,
 	resolvePublishTag,
+	tarEntries,
 } from "./pack-cli.mjs";
 
 /** A workspace package `owner` whose node_modules holds `dep` with this manifest. */
@@ -189,3 +191,16 @@ test("resolveBuildSha returns undefined when git fails and GITHUB_SHA is absent"
 	});
 	assert.equal(sha, undefined);
 });
+
+for (const [tar, end] of [
+	["GNU tar", "\n"],
+	["Windows' own tar", "\r\n"],
+]) {
+	test(`a listing from ${tar} gives the exact path of every entry`, () => {
+		const paths = [
+			"package/package.json",
+			"package/node_modules/@prisma/adapter-better-sqlite3/package.json",
+		];
+		assert.deepEqual(tarEntries(paths.join(end) + end), paths);
+	});
+}

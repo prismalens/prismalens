@@ -2,13 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { act } from "react";
+import { act, Suspense, use } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdmission } from "@/components/kit/admission";
 import { runAction, setActiveSurface } from "@/components/kit/registry";
 import type { PrCtx } from "../thread/panel/pr.actions";
-import { feedInput, projectOptions } from "./ThreadFilters";
 
 const h = vi.hoisted(() => ({
 	phone: false,
@@ -43,7 +42,7 @@ vi.mock("@/lib/api/orpc-client", () => {
 		},
 	};
 });
-vi.mock("@/components/shell/ThreadTree", () => ({
+vi.mock("@/components/shell/ThreadStatus", () => ({
 	StatusMark: () => <svg data-testid="status-mark" />,
 	wordTone: () => "text-text-2",
 }));
@@ -114,6 +113,38 @@ afterEach(async () => {
 });
 
 describe("the search palette (#1101 category 19)", () => {
+	it("keeps the words it opened on when React draws it twice before showing it", async () => {
+		const { Palette } = await import("./Palette");
+		let ready = () => {};
+		const loading = new Promise<void>((r) => {
+			ready = r;
+		});
+		const Late = () => {
+			use(loading);
+			return null;
+		};
+		let words = "cache";
+		const takeTyped = () => {
+			const typed = words;
+			words = "";
+			return typed;
+		};
+		await act(async () =>
+			root.render(
+				<Suspense>
+					<Palette onDone={() => {}} takeTyped={takeTyped} />
+					<Late />
+				</Suspense>,
+			),
+		);
+		await act(async () => ready());
+		expect(
+			container.querySelector<HTMLInputElement>(
+				'[data-testid="thread-search-input"]',
+			)?.value,
+		).toBe("cache");
+	});
+
 	it("gives every item a mark, with Recent threads and Actions at rest", async () => {
 		const { ThreadSearch } = await import("./SearchHost");
 		await act(async () =>
@@ -204,6 +235,34 @@ describe("the search palette (#1101 category 19)", () => {
 			input.dispatchEvent(new Event("input", { bubbles: true }));
 		});
 		expect(actionLabels()).toEqual(["Go to Projects"]);
+	});
+});
+
+describe("a project in the search palette", () => {
+	it("opens New thread with that project picked", async () => {
+		const { ThreadSearch } = await import("./SearchHost");
+		await act(async () =>
+			root.render(<ThreadSearch open onOpenChange={() => {}} />),
+		);
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const input = document.querySelector("[cmdk-input]") as HTMLInputElement;
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				"value",
+			)?.set?.call(input, "shop");
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		const row = document.querySelector<HTMLElement>(
+			'[data-testid="thread-search-project"]',
+		);
+		expect(row?.textContent).toContain("shop");
+		await act(async () => row?.click());
+		expect(h.navigate.mock.calls).toEqual([
+			[{ to: "/new", search: { project: "r1" } }],
+		]);
 	});
 });
 
@@ -369,39 +428,6 @@ describe("the palette project search (#1020)", () => {
 			input.dispatchEvent(new Event("input", { bubbles: true }));
 		});
 		expect(h.repoArgs.at(-1)).toMatchObject({ search: "sho", enabled: true });
-	});
-});
-
-describe("projectOptions (#1020)", () => {
-	it("keeps a picked project the loaded page does not hold", () => {
-		const repos = [{ id: "r1", fullName: "shop" }];
-		expect(projectOptions(repos, undefined)).toEqual([["r1", "shop"]]);
-		expect(projectOptions(repos, "r1")).toEqual([["r1", "shop"]]);
-		expect(projectOptions(repos, "r9")).toEqual([
-			["r9", "Selected project"],
-			["r1", "shop"],
-		]);
-	});
-});
-
-describe("feedInput (#1020)", () => {
-	it("turns the filter popover's picks into the list's query", () => {
-		expect(feedInput({})).toEqual({});
-		const at = Date.parse("2026-11-03T12:00:00Z");
-		expect(
-			feedInput({
-				kind: "report",
-				section: "settled",
-				repositoryId: "r1",
-				since: "1d",
-				sinceAt: at,
-			}),
-		).toEqual({
-			kind: "report",
-			section: "settled",
-			repositoryId: "r1",
-			since: new Date(at - 86_400_000),
-		});
 	});
 });
 

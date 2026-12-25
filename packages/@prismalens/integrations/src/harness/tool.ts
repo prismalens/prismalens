@@ -3,6 +3,8 @@
 
 import { createHash } from "node:crypto";
 import {
+	type ActRule,
+	type AskAction,
 	PL_TOOLS,
 	type PlToolName,
 	THREAD_SUBJECTS,
@@ -27,7 +29,7 @@ export interface HarnessServes {
 	subjects: readonly ThreadSubjectKind[];
 	/** Also served to any member of a thread tree, whatever its subject (#1024). */
 	tree?: true;
-	/** Only a run a person can answer: not one an alert or schedule started unwatched (#1024 spec B). */
+	/** Only a run a person can answer: not one a schedule started unwatched (#1024 spec B). */
 	attended?: true;
 	/** Agents whose own tool already does this through the client (e.g. a question by elicitation). */
 	notFor?: readonly string[];
@@ -45,6 +47,8 @@ export interface HarnessScope {
 	tree?: boolean;
 	/** False for a run nobody can answer; unknown keeps every tool. */
 	attended?: boolean;
+	/** A scheduled run whose every ask waits for a person, whatever its level (#1020). */
+	waitForAsks?: boolean;
 	/** The agent the run is in. */
 	agent?: string;
 	/** The UI can answer a tool's question or secret ask. */
@@ -114,6 +118,19 @@ export interface ToolContext {
 	/** The bearer's run; a tool's input never names one. */
 	runId: string;
 	signal: AbortSignal;
+	/** Set once the person allowed this call: what `askFirst` pinned when they were asked. */
+	approved?: Readonly<Record<string, string>>;
+}
+
+/** What the approval card says and what it holds the call to. */
+export interface AskedCall {
+	title: string;
+	/** What the card draws. */
+	action?: AskAction;
+	/** Shown under the title when there is no `action`. */
+	detail?: string;
+	/** Facts the call must still find when it runs, such as the commit. */
+	pins?: Record<string, string>;
 }
 
 export interface HarnessTool<
@@ -137,6 +154,14 @@ export interface HarnessTool<
 	 * permission level answers it as it answers a shell command (#1061).
 	 */
 	runsCode?: true;
+	/** Who allows an `act` call; with `level`, `executeTool` runs it only through the run's gate. */
+	rule?: ActRule;
+	/** `rule: "level"`: checks the call before anyone is asked, and says what they are asked. */
+	askFirst?(input: z.output<S>, ctx: ToolContext): Promise<AskedCall | Failure>;
+	/** `rule: "level"`: one line for the agent once an allowed call ran. */
+	done?(value: unknown): string;
+	/** `rule: "level"`: it takes the thread's gate itself, so its approval must not hold it. */
+	takesGate?: true;
 	run(input: z.output<S>, ctx: ToolContext): Promise<ToolOutcome>;
 }
 
@@ -156,6 +181,7 @@ export function registered<N extends PlToolName>(name: N) {
 		title: d.title,
 		description: d.describe,
 		effect: d.access,
+		...(d.rule ? { rule: d.rule } : {}),
 	};
 }
 

@@ -9,7 +9,6 @@ import type {
 import { Link } from "@tanstack/react-router";
 import { PanelBottom, PanelRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { AgentReadyChip, agentTrigger } from "@/components/home/HomeComposer";
 import { InboundRowView } from "@/components/investigation/transcript/InboundRow";
 import { ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
@@ -376,25 +375,6 @@ const MORE_STOPS: { id: string; title: string; dock: ReactNode }[] = [
 
 const panelKeys = () => keyText(bindingOf("app.rightPanel")).split("+");
 
-/** Home's agent chip where it opens the picker, with no list behind it. */
-function HomeAgentPicker({
-	name,
-	...chip
-}: Parameters<typeof agentTrigger>[0] & { name: string }) {
-	const { state, ...display } = agentTrigger(chip, name);
-	return (
-		<Picker
-			label="Model"
-			options={[]}
-			value=""
-			onChange={() => undefined}
-			display={display}
-			state={state}
-			side="bottom"
-		/>
-	);
-}
-
 /** UI 3's states in the gallery (#1024, #1101). Only UI 3 edits this file. */
 export const appGallery: GallerySection[] = [
 	{
@@ -443,17 +423,7 @@ export const appGallery: GallerySection[] = [
 		render: () => (
 			<Stage id="app-marks" caption="Every state of the list marks">
 				<div className="flex flex-col gap-2">
-					{(
-						[
-							"agentReady",
-							"severity",
-							"firing",
-							"alert",
-							"code",
-							"reach",
-							"repeats",
-						] as const
-					).map((id) => (
+					{(["agentReady", "code", "reach", "repeats"] as const).map((id) => (
 						<MarkRow key={id} id={id} />
 					))}
 				</div>
@@ -464,38 +434,8 @@ export const appGallery: GallerySection[] = [
 		id: "app-home-chips",
 		title: "Home chips",
 		render: () => (
-			<Stage
-				id="app-home-chips"
-				caption="Agent picker ready and out of credit; agent ready, needs sign-in, not installed; no code linked"
-			>
+			<Stage id="app-home-chips" caption="No code linked">
 				<div className="flex flex-wrap items-center gap-0.5">
-					<HomeAgentPicker
-						agent="opencode"
-						name="OpenCode"
-						state="ready"
-						word="OpenCode ready"
-					/>
-					<HomeAgentPicker
-						agent="claude-code"
-						name="Claude Code"
-						state="signIn"
-						word="Claude Code is out of credit on its API account"
-					/>
-					<AgentReadyChip
-						agent="claude-code"
-						state="ready"
-						word="Claude Code ready"
-					/>
-					<AgentReadyChip
-						agent="codex"
-						state="signIn"
-						word="Codex needs a sign-in"
-					/>
-					<AgentReadyChip
-						agent={null}
-						state="missing"
-						word="No agent installed"
-					/>
 					<span className="inline-flex h-8 items-center px-2">
 						<Mark id="code" state="missing" word="No code linked" />
 					</span>

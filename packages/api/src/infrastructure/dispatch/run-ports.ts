@@ -77,6 +77,8 @@ export interface RunPorts {
 	): Promise<void>;
 	/** The worktrees a turn that ended worked in: one missing later was deleted outside PrismaLens. */
 	worktreesKept?(id: string, dirs: readonly string[]): Promise<void>;
+	/** The turn ended and its folders are still there: keeps the branch each is on. */
+	branchesKept?(id: string): Promise<void>;
 	/** Those of {@link worktreesKept} that PrismaLens has not removed itself since. */
 	keptWorktrees?(id: string): Promise<string[]>;
 	/** An ended thread's worktree is gone: it reads Blocked until the person continues or stops. */
@@ -90,6 +92,8 @@ export interface RunPorts {
 		model: string | null;
 		/** The effort the run asked for; a follow-up asks for it again (#673 w52). */
 		effort?: string | null;
+		/** Whether it asked for the agent's Fast mode; null left it to the agent. */
+		fast?: boolean | null;
 		acpSessionId: string | null;
 		/** JSON RunWorkspace. */
 		workspace: string | null;
@@ -117,6 +121,7 @@ export interface RunPorts {
 			agentInstance?: string | null;
 			model: string | null;
 			effort: string | null;
+			fast?: boolean | null;
 			acpSessionId: string | null;
 		},
 	): Promise<void>;
@@ -133,7 +138,7 @@ export interface RunPorts {
 	recordAccepted?(
 		id: string,
 		harness: HarnessId,
-		accepted: { model?: string; effort?: string },
+		accepted: { model?: string; effort?: string; fast?: boolean },
 		instance?: string | null,
 	): Promise<void>;
 	/** `sessionId` answered a prompt (#1168): `harness` has seen up to `seq`, while that session is still its own. */
@@ -169,6 +174,7 @@ export interface RunPorts {
 			agentInstance?: string | null;
 			model?: string;
 			effort?: string;
+			fast?: boolean;
 			acpSessionId?: string;
 			/** JSON RunWorkspace. */
 			workspace?: string;
@@ -207,6 +213,8 @@ export interface RunPorts {
 			error?: string | null;
 			/** JSON RunWorkspace the follow-up rebuilt, with the credentials it used. */
 			workspace?: string;
+			/** Set by the first turn of a thread that was made idle. */
+			startedAt?: Date;
 		},
 	): Promise<void>;
 	/**

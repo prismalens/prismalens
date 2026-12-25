@@ -135,6 +135,25 @@ describe("planLaunch env", () => {
 		expect(env.GEMINI_CLI_HOME).toBe("/g");
 	});
 	it.each([
+		{ agent: "claude-code", name: "CLAUDE_CONFIG_DIR" },
+		{ agent: "codex", name: "CODEX_HOME" },
+		{ agent: "copilot", name: "COPILOT_HOME" },
+		{ agent: "antigravity", name: "GEMINI_HOME" },
+		{ agent: "grok", name: "GROK_HOME" },
+		{ agent: "opencode", name: "OPENCODE_DB" },
+		{ agent: "opencode", name: "XDG_DATA_HOME" },
+	] as const)("keeps the host $name for $agent under the allowlist floor", ({ agent, name }) => {
+		const value = `/elsewhere/${name}`;
+		const { env } = plan({
+			agent,
+			launch: { command: agent },
+			policy: { ...POLICY, floor: { mode: "allowlist" } },
+			hostEnv: { ...HOST, [name]: value },
+		});
+		expect(env[name]).toBe(value);
+	});
+
+	it.each([
 		{ agent: "codex", name: "OPENAI_BASE_URL" },
 		{ agent: "claude-code", name: "ANTHROPIC_BASE_URL" },
 	] as const)("keeps the host $name for an isolated $agent under the allowlist floor", ({ agent, name }) => {
@@ -452,6 +471,7 @@ describe("launch files", () => {
 			username: "opencode",
 			password: "pw-1",
 			rules: opencodeSessionRules("auto-edits", {}),
+			limitReasons: ["free_tier_limit", "account_rate_limit"],
 		});
 		expect(p.cwd).toBe("/w");
 		expect(p.level?.mode).toEqual({ id: "build", name: "Build" });

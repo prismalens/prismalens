@@ -3,7 +3,7 @@
 
 // `pl upgrade` with a launchd service on a fake Cellar; `spawnSync` is faked, so nothing is installed.
 
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCommand } from "citty";
@@ -11,7 +11,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
 	workspace: "",
-	spawnSync: vi.fn((_cmd: string, _args: string[]) => ({ status: 0, stdout: "", stderr: "" })),
+	// launchd has let the stopped job go: it has nothing to print.
+	spawnSync: vi.fn((_cmd: string, args: string[]) => ({ status: args[0] === "print" ? 113 : 0, stdout: "", stderr: "" })),
 	log: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), success: vi.fn(), start: vi.fn() },
 }));
 
@@ -72,6 +73,10 @@ it.skipIf(process.platform === "win32")(
 		mkdirSync(join(root, "Cellar/prismalens/0.5.1"), { recursive: true });
 		mkdirSync(join(root, "opt"));
 		symlinkSync("../Cellar/prismalens/0.5.1", join(root, "opt/prismalens"));
+		const brew = join(root, "bin/brew");
+		mkdirSync(join(root, "bin"));
+		writeFileSync(brew, "", { mode: 0o755 });
+		vi.stubEnv("PATH", join(root, "bin"));
 		process.execPath = join(root, "Cellar/prismalens/0.5.1/libexec/node/bin/node");
 
 		await expect(runCommand(upgrade, { rawArgs: ["--trial-seconds", "1"] })).rejects.toThrow("exit 1");
@@ -82,9 +87,9 @@ it.skipIf(process.platform === "win32")(
 			],
 		]);
 		const ran = h.spawnSync.mock.calls.map(([cmd, args]) => [cmd, ...args].join(" "));
-		expect(ran.indexOf("brew upgrade prismalens")).toBeGreaterThan(0);
+		expect(ran.indexOf(`${brew} upgrade prismalens`)).toBeGreaterThan(0);
 		expect(ran.at(-1)).toContain("launchctl");
-		expect(ran.slice(ran.indexOf("brew upgrade prismalens") + 1).join("\n")).toContain("bootstrap");
+		expect(ran.slice(ran.indexOf(`${brew} upgrade prismalens`) + 1).join("\n")).toContain("bootstrap");
 		expect(readTrial(h.workspace)).toBeNull();
 		expect(readOutcome(h.workspace)).toMatchObject({
 			from: "0.5.1",

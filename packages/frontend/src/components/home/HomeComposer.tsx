@@ -126,16 +126,14 @@ export function HomeComposer({
 	const [live, setLive] = useState<{
 		id: string | undefined;
 		model: string;
-		checking?: boolean;
 		agentInstance?: string | null;
 	}>();
 	// An agent Set up an agent listed, applied to the box in place so its draft stays.
-	const [switchTo, setSwitchTo] = useState<
-		string | { id: HarnessId; model: string }
-	>();
+	const [switchTo, setSwitchTo] = useState<string>();
 	const liveAgent = live?.id
 		? (choice.harnesses ?? []).find((h) => h.id === live.id)
 		: undefined;
+	useFirstCheck(live?.agentInstance ? undefined : liveAgent);
 	const liveReady =
 		!!liveAgent && agentReadiness(liveAgent, live?.model ?? "") === "ready";
 	// The hand-off's setup, for whichever agent the box will send to now.
@@ -207,13 +205,6 @@ export function HomeComposer({
 					</button>
 				</Hint>
 			)}
-			<AgentReady
-				sending={live?.checking}
-				agentId={live?.id ?? seedAgent}
-				model={live?.model}
-				agentInstance={live?.agentInstance}
-				onPick={(h, model) => setSwitchTo({ id: h.id as HarnessId, model })}
-			/>
 		</div>
 	);
 
@@ -253,7 +244,8 @@ export function HomeComposer({
 				onFocusBox={repo ? () => void runBase.refetch() : undefined}
 				top={top}
 				onText={(text) => {
-					if (text) setTyped(true);
+					// A default already shown stays while the address takes it.
+					if (text && !onlyId) setTyped(true);
 				}}
 				placeholder="Ask anything"
 				{...(canSchedule ? { onRepeat: setRepeat } : {})}
@@ -355,208 +347,19 @@ function SubjectPicker({
 	);
 }
 
-export { agentReadiness };
-
 /** Agents Home has asked to check on this page load: one ask each, so a refusal is not retried (#1239). */
 const askedChecks = new Set<HarnessId>();
 
-/** The box's agent with its readiness dot, opening the composer's agent and model picker; with no agent to pick it opens Settings, Agent. */
-export function AgentReady({
-	sending,
-	agentId,
-	model: given,
-	agentInstance,
-	onPick,
-}: {
-	agentId?: string;
-	agentInstance?: string | null;
-	onPick?: (harness: HarnessStatus, model: string) => void;
-	sending?: boolean;
-	model?: string;
-} = {}) {
-	const choice = useAgentChoice();
-	const navigate = useNavigate();
-
-	// The box's own agent and model when it reports them; else the default's.
-	const seeded =
-		agentId && !choice.isLoading
-			? choice.harnesses.find((x) => x.id === agentId)
-			: undefined;
-	// The box may run on an added login: its check, stops and models, not the person's own login's.
-	const h = forLogin(
-		seeded ?? choice.effective,
-		choice.instances,
-		agentInstance,
-	);
-	const { mutate: check, isPending } = useCheckHarness(h?.id);
-	const checking = !!(sending || (isPending && !agentInstance) || h?.checking);
-	// Never checked: the startup sweep's isolated check, so the chip can reach Ready with no click.
+/** The box's agent, never checked: ask once, so it can read ready with no click. */
+function useFirstCheck(agent: HarnessStatus | undefined) {
+	const { mutate: check } = useCheckHarness();
 	const unchecked =
-		!checking && !agentInstance && h?.installed && !h.checked
-			? (h.id as HarnessId)
+		agent?.installed && !agent.checked && !agent.checking
+			? (agent.id as HarnessId)
 			: null;
 	useEffect(() => {
 		if (!unchecked || askedChecks.has(unchecked)) return;
 		askedChecks.add(unchecked);
 		check({ id: unchecked, background: true });
 	}, [unchecked, check]);
-	if (choice.isLoading) return null;
-	const model =
-		given ??
-		(seeded ? (choice.models[seeded.id as HarnessId] ?? "") : choice.model);
-	const state = agentReadiness(h, model);
-	const word = !h
-		? "No agent installed"
-		: state === "ready"
-			? `${h.label} ready`
-			: state === "missing"
-				? (h.replacementNotice ?? `${h.label} not installed`)
-				: (unreadyReason(h, model) ??
-					(providerState(h, model) === "unchecked"
-						? `${h.label}: sign-in not checked`
-						: `${h.label} not checked`));
-	const chip = {
-		agent: h?.id ?? null,
-		name: h?.label,
-		state,
-		checking,
-		word: checking ? `Checking ${h?.label}` : word,
-	};
-	if (!h || state === "missing" || !onPick) return <AgentReadyChip {...chip} />;
-	return (
-		<ModelChip
-			harness={h}
-			model={model}
-			side="bottom"
-			onPick={onPick}
-			trigger={{
-				...agentTrigger(chip, h.label),
-				testId: "composer-agent-ready",
-				actions: [
-					{
-						id: "agent-settings",
-						name: "Agent settings",
-						icon: Settings2,
-						run: () =>
-							void navigate({
-								to: "/settings",
-								search: { tab: "agent", agent: h.id as HarnessId },
-							}),
-					},
-				],
-			}}
-		/>
-	);
-}
-
-type ReadyState = "ready" | "signIn" | "missing";
-
-function readyLabel({
-	checking,
-	state,
-	word,
-}: {
-	checking?: boolean;
-	state: ReadyState;
-	word: string;
-}) {
-	return checking ? word : `${markLook("agentReady", state).label}: ${word}`;
-}
-
-/** How the picker's trigger names the box's agent and its readiness; the gallery draws it too. */
-export function agentTrigger(
-	chip: Parameters<typeof readyLabel>[0] & { agent: string | null },
-	name: string,
-) {
-	return {
-		name,
-		mark: <ReadyMark {...chip} />,
-		label: readyLabel(chip),
-		state: chip.checking ? "checking" : chip.state,
-	};
-}
-
-function ReadyMark({
-	agent,
-	state,
-	checking,
-}: {
-	agent: string | null;
-	state: ReadyState;
-	checking?: boolean;
-}) {
-	const look = markLook("agentReady", state);
-	return (
-		<span className="relative flex">
-			{agent ? (
-				<AgentMark id={agent} className="size-4" />
-			) : (
-				<Bot aria-hidden className="size-4 text-text-3" />
-			)}
-			<span className="absolute -right-1 -bottom-1 flex rounded-full bg-surface-1 p-px">
-				{checking ? (
-					<Clock aria-hidden className="size-2.5 text-text-2" />
-				) : (
-					<look.icon
-						aria-hidden
-						className={cn("size-2.5 stroke-[2.5]", look.className)}
-					/>
-				)}
-			</span>
-		</span>
-	);
-}
-
-/** The chip with nothing to pick: a state alone, or the way to Settings. */
-export function AgentReadyChip({
-	checking,
-	agent,
-	name,
-	state,
-	word,
-}: {
-	checking?: boolean;
-	agent: string | null;
-	/** The agent's name beside its mark: a mark alone is not known on first use. */
-	name?: string;
-	state: ReadyState;
-	word: string;
-}) {
-	const label = readyLabel({ checking, state, word });
-	const body = (
-		<>
-			<ReadyMark agent={agent} state={state} checking={checking} />
-			{name && (
-				<span aria-hidden className="max-w-32 truncate">
-					{name}
-				</span>
-			)}
-		</>
-	);
-	return (
-		<Hint label={word}>
-			{checking || state === "ready" ? (
-				<span
-					role="img"
-					aria-label={label}
-					className={cn(CHIP, "gap-2 px-2 hover:bg-transparent")}
-					data-testid="composer-agent-ready"
-					data-state={checking ? "checking" : state}
-				>
-					{body}
-				</span>
-			) : (
-				<Link
-					to="/settings"
-					search={{ tab: "agent" }}
-					aria-label={label}
-					className={cn(CHIP, "gap-2 px-2")}
-					data-testid="composer-agent-ready"
-					data-state={state}
-				>
-					{body}
-				</Link>
-			)}
-		</Hint>
-	);
 }

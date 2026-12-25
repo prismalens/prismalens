@@ -9,7 +9,7 @@ import {
 import { Given, Then } from "./fixtures";
 import { visit } from "./product";
 
-Given("a paired browser on a workspace with no incidents", async ({ page }) => {
+Given("a paired browser on a workspace with no threads", async ({ page }) => {
 	// Settings, Danger zone, Reset data: the product's own way to an empty workspace.
 	// It refuses while runs are live, so the scenarios before this one's are stopped first.
 	await expect
@@ -61,14 +61,16 @@ Given("no coding agent is on PATH", async ({ page, agents, $test }) => {
 });
 
 Then(
-	"Home's agent chip says no agent is installed and opens Settings, Agents",
+	"Home's agent control has no agent picked and leads to Settings, Agents",
 	async ({ page }) => {
 		await visit(page, "/new");
-		// Home's box carries the agent's readiness; not ready, it links to Settings (HomeComposer).
-		const chip = page.getByTestId("home").getByTestId("composer-agent-ready");
-		await expect(chip).toHaveAttribute("data-state", "missing");
-		await expect(chip).toHaveAccessibleName(/: No agent installed$/);
-		await chip.click();
+		const model = page.getByTestId("home").getByTestId("agent-picker");
+		await expect(model).toHaveAccessibleName("Model: Pick an agent");
+		await model.click();
+		await page
+			.getByTestId("agent-picker-list")
+			.getByText("Agent settings", { exact: true })
+			.click();
 		await expect(page).toHaveURL(/tab=agent/);
 		await expect(page.getByTestId("settings-title")).toHaveText("Agents");
 	},

@@ -3,6 +3,7 @@
 
 // install.sh takes SHA256SUMS from GitHub only and verifies an archive from any base against it,
 // run against a fake curl that serves a mirror directory and a GitHub directory.
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { cpSync } from "node:fs";
 import { test } from "node:test";

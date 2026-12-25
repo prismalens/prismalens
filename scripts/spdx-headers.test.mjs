@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** Every first-party source file under packages/ opens with the SPDX licence header. */
+import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

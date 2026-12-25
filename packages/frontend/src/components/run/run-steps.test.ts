@@ -297,7 +297,7 @@ describe("a step's verb and subject never repeat the verb (#1101 cat 9)", () => 
 		["Grep", { pattern: "DB_POOL_SIZE" }, { toolCategory: "search" as const }, "Searched DB_POOL_SIZE"],
 		["Bash", { command: "kubectl logs checkout-0" }, {}, "Ran kubectl logs checkout-0"],
 		["WebFetch", { url: "https://example.com/status" }, {}, "Fetched https://example.com/status"],
-		["mcp__grafana__query", { expr: "up" }, {}, "Ran query (grafana)"],
+		["mcp__grafana__query", { expr: "up" }, {}, "Used Query (grafana)"],
 		["Bash", { command: "pnpm test" }, { ok: false }, "Failed pnpm test"],
 	])("%s %j reads %s", (name, args, extra, want) => {
 		expect(one(name, args, extra)).toBe(want);

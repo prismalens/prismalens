@@ -118,7 +118,9 @@ test.describe("#979 - schedules", () => {
 			whenAsks: "wait",
 		});
 		expect(made).not.toHaveProperty("serviceId");
-		await expect(page.getByText("No project").first()).toBeVisible();
+		await expect(
+			page.getByTestId("settings-frame").getByText("No project").first(),
+		).toBeVisible();
 		await page.request.delete(`/api/schedules/${made?.id}`);
 	});
 });

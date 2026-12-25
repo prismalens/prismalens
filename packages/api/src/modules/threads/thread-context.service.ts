@@ -34,7 +34,7 @@ import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { originOf, supported } from "../integrations/git-access.js";
 import { workspaceGitState } from "../investigations/git-state.js";
 import { shownWorkspace } from "../investigations/investigations.controller.js";
-import { gitDirOf } from "../investigations/remote-heads.js";
+import { gitDirOf, workspaceBranches } from "../investigations/remote-heads.js";
 import { runScope, threadSubject } from "../investigations/run-scope.js";
 import {
 	baseEnv,
@@ -116,7 +116,6 @@ export async function worktreeTip(
 	tip?: string;
 	detached?: boolean;
 	pushable?: boolean;
-	branch?: string;
 }> {
 	const [tip, ref] = await Promise.all([
 		probe(dir, ["rev-parse", "--verify", "-q", "HEAD"]),
@@ -127,11 +126,9 @@ export async function worktreeTip(
 	const out: { tip: string; detached?: boolean } =
 		ref === null ? { tip } : { tip, detached: ref === "HEAD" };
 	if (!own) return out;
-	// The branch the run made after starting detached; the recorded branch stays null (#1176 F2).
-	const live = ref && ref !== "HEAD" ? { branch: ref } : {};
 	const gitDir = await gitDirOf(dir);
 	if (!gitDir || gitDir === join(dir, ".git"))
-		return { ...out, ...live, pushable: false };
+		return { ...out, pushable: false };
 	const [push, fetch] = await Promise.all([
 		probe(dir, ["remote", "get-url", "--push", "--all", "origin"]),
 		probe(dir, ["remote", "get-url", "origin"]),
@@ -141,7 +138,6 @@ export async function worktreeTip(
 	const b = fetch ? remoteOf("", fetch) : null;
 	return {
 		...out,
-		...live,
 		pushable: !!a && !!b && destinationOf(a) === destinationOf(b),
 	};
 }
@@ -331,6 +327,7 @@ export class ThreadContextService {
 					: worktreeTip(r.dir, own || ws.layout === "in_place"),
 			),
 		);
+		const branches = await workspaceBranches(raw);
 		// Counts only: no patch, so the diff's read and this one share a kept result.
 		const changes = await readWorktreeChanges(raw, {
 			deadlineMs: CHANGES_DEADLINE_MS,
@@ -345,13 +342,10 @@ export class ThreadContextService {
 			repos: ws.repos.map((r, i) => {
 				const c = changes?.repos[i];
 				const ok = c?.state === "ok" ? c : null;
-				const {
-					branch: live,
-					...tip
-				}: Awaited<ReturnType<typeof worktreeTip>> = tips[i] ?? {};
+				const tip: Awaited<ReturnType<typeof worktreeTip>> = tips[i] ?? {};
 				return {
 					name: r.name,
-					branch: tip.detached ? null : (live ?? r.branch ?? null),
+					branch: branches[i] ?? null,
 					gitHost: hosts[i],
 					gitRepo:
 						hosts[i] === "github" ||

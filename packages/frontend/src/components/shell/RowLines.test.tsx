@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadRow } from "@prismalens/contracts";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { waitForUi } from "@/test/wait-for-ui";
 import { RowBadges } from "./RowBadges";
-import { RowPlace, RowProjectIcons, RowProjectMark, useRest } from "./RowLines";
+import { RowProjectIcons, RowProjectMark, useRest } from "./RowLines";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -17,7 +17,7 @@ let host: HTMLDivElement;
 let root: Root;
 const draw = (el: ReactElement) => act(() => root.render(el));
 const waitForMark = () =>
-	vi.waitFor(() => {
+	waitForUi(() => {
 		expect(host.querySelector('[data-testid="project-mark"]')).not.toBeNull();
 	});
 const names = () =>
@@ -36,129 +36,32 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-type Badged = Pick<ThreadRow, "pr" | "commits" | "harness" | "model">;
-const t = (over: Partial<Badged> = {}): Badged => ({
-	harness: null,
-	model: null,
-	...over,
-});
-
 describe("RowBadges", () => {
-	it("draws PR, commits and agent in that order, each named in words, the agent last", async () => {
+	it("draws an open PR with its number, then the agent, each named in words", async () => {
 		await draw(
 			<RowBadges
-				t={t({
-					pr: { number: 412, tone: "failing", count: 3 },
-					commits: 2,
-					harness: "claude",
-					model: "opus",
-				})}
-			/>,
-		);
-		expect(names()).toEqual([
-			["row-badge-pr", "3 PRs, newest #412, checks failing"],
-			["row-badge-commits", "2 commits"],
-			["row-badge-agent", "Claude · opus"],
-		]);
-		expect(
-			host.querySelector('[data-testid="row-badge-pr"]')?.textContent,
-		).toBe("#412+2");
-	});
-
-	it("names one PR as a pull request and one commit in the singular", async () => {
-		await draw(
-			<RowBadges t={t({ pr: { number: 9, tone: "open" }, commits: 1 })} />,
-		);
-		expect(names()).toEqual([
-			["row-badge-pr", "Pull request #9, open"],
-			["row-badge-commits", "1 commit"],
-		]);
-	});
-
-	it("leaves out a badge with nothing to say: no PR, no commits, no agent", async () => {
-		await draw(<RowBadges t={t({ commits: 0 })} />);
-		expect(names()).toEqual([]);
-	});
-
-	it("hands the PR badge's element to the rest handler as the pointer enters, and says when it leaves", async () => {
-		const onPrEnter = vi.fn();
-		const onPrLeave = vi.fn();
-		await draw(
-			<RowBadges
-				t={t({ pr: { number: 9, tone: "open" } })}
-				onPrEnter={onPrEnter}
-				onPrLeave={onPrLeave}
-			/>,
-		);
-		const badge = host.querySelector<HTMLElement>(
-			'[data-testid="row-badge-pr"]',
-		);
-		await act(async () => {
-			badge?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
-		});
-		expect(onPrEnter.mock.calls).toEqual([[badge]]);
-		await act(async () => {
-			badge?.dispatchEvent(new PointerEvent("pointerout", { bubbles: true }));
-		});
-		expect(onPrLeave).toHaveBeenCalledTimes(1);
-	});
-});
-
-describe("RowPlace", () => {
-	it("names the project, and draws nothing without one", async () => {
-		await draw(<RowPlace t={{ projectName: "shop" }} />);
-		expect(
-			host
-				.querySelector('[data-testid="row-place"]')
-				?.getAttribute("aria-label"),
-		).toBe("Project shop");
-		await draw(<RowPlace t={{ projectName: null }} />);
-		expect(host.innerHTML).toBe("");
-	});
-
-	it("shows the project mark without a generic svg icon for a project thread", async () => {
-		await draw(
-			<RowPlace
 				t={{
-					projectName: "acme/shop",
-					repositoryId: "r1",
+					pr: { number: 412, tone: "failing", count: 3 },
+					harness: "claude-code",
 				}}
 			/>,
 		);
-		await waitForMark();
-		const place = host.querySelector(
-			'[data-testid="row-place"]',
-		) as HTMLElement;
-		expect(place.getAttribute("aria-label")).toBe("Project acme/shop");
-		expect(place.querySelector("svg")).toBeNull();
+		expect(names()).toEqual([
+			["row-badge-pr", "Pull request #412, checks failing, and 2 more"],
+			["row-badge-agent", "Claude Code"],
+		]);
 		expect(
-			Array.from(
-				place.children,
-				(el) => el.getAttribute("data-testid") ?? el.tagName.toLowerCase(),
-			),
-		).toEqual(["project-mark", "span"]);
-		const projectMark = place.querySelector('[data-testid="project-mark"]');
-		expect(projectMark?.getAttribute("data-mark")).toBe("monogram");
-		expect(projectMark?.textContent).toBe("S");
-		expect(place.lastElementChild?.textContent).toBe("acme/shop");
+			host.querySelector('[data-testid="row-badge-pr"]')?.textContent,
+		).toBe("#412");
 	});
 
-	it("says the project once, in its label: the mark is hidden and no row-project-name is drawn", async () => {
-		await draw(
-			<RowPlace t={{ projectName: "acme/cart", repositoryId: "r1" }} />,
-		);
-		await waitForMark();
-		const place = host.querySelector(
-			'[data-testid="row-place"]',
-		) as HTMLElement;
-		expect(place.getAttribute("aria-label")).toBe("Project acme/cart");
-		expect(
-			place
-				.querySelector('[data-testid="project-mark"]')
-				?.getAttribute("aria-hidden"),
-		).toBe("true");
-		expect(place.querySelector('[data-testid="row-project-name"]')).toBeNull();
-	});
+	it.each(["merged", "closed"] as const)(
+		"draws no badge for a %s PR",
+		async (tone) => {
+			await draw(<RowBadges t={{ pr: { number: 9, tone }, harness: null }} />);
+			expect(names()).toEqual([]);
+		},
+	);
 });
 
 describe("RowProjectMark", () => {

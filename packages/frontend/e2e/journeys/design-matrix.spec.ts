@@ -13,7 +13,12 @@ import {
 	threadPath,
 } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
-import { galleryComplete } from "../steps/gallery";
+import {
+	drawOnly,
+	followToEnd,
+	galleryComplete,
+	galleryStill,
+} from "../steps/gallery";
 import {
 	apiOriginOf,
 	asHostBrowser,
@@ -23,7 +28,7 @@ import {
 	windowScrollFaults,
 } from "../steps/product";
 import { designChat, fresh as it } from "./design-chat";
-import { walkOpenStates } from "./gallery-walk";
+import { WALK_STAGES, walkOpenStates } from "./gallery-walk";
 import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
 import { liveStreamOnce, seedLongThread } from "./long-thread-fixtures";
 import { hoverShifts, measurePage, measureShape } from "./page-measure";
@@ -644,7 +649,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 	);
 	expect((await page.request.post(`/api${asking}/cancel`)).ok()).toBe(true);
 	await shoot("sidebar-sections", "/new", home, { widths: [DESK] });
-	// The row's fixed lines (#1020): place and status corner, title, meta with its badges; on a phone, in its Menu drawer.
+	// The row's fixed lines (#1020): its status, title and age, then its project and badges; on a phone, in its Menu drawer.
 	await shoot(
 		"sidebar-rows",
 		"/new",
@@ -787,7 +792,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 	await page.waitForTimeout(500);
 	await page.screenshot({ path: join(OUT, "frames-live-reduced.png") });
 
-	// A chat that waits on an approval: the sidebar's Needs you, at every width (#1020).
+	// A chat that waits on an approval: on top of the sidebar's threads, at every width (#1020).
 	const waiting = await designChat(
 		page,
 		"Rotate the staging API key fake-session:ask",
@@ -799,7 +804,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 		if (width < 768) await p.getByTestId("strip-menu").click();
 		else if (width < 1280) await p.getByTestId("nav-threads").click();
 		return p
-			.getByTestId("thread-section-needs")
+			.getByTestId("thread-section-threads")
 			.filter({ visible: true })
 			.locator(`[href="${waiting}"]`);
 	};
@@ -902,7 +907,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 	}
 
 	// Last, so no state above gains a row (#1020): one project thread with every badge. Its
-	// place, branch and two commits are real; the e2e stack has no code host and a project
+	// place is real; the e2e stack has no code host and a project
 	// thread has none, so the feed is given a two-PR stack.
 	const badged = await projectThreadWithCommits(page, 2);
 	await page.route("**/api/threads/feed**", async (route) => {
@@ -931,19 +936,15 @@ it("design coverage matrix", async ({ page, agents }) => {
 		"/new",
 		async (p) => {
 			await home(p);
+			// The row is redrawn once when its lazy context menu arrives (data-surface marks it), and a
+			// list scroll cancels a rest (useRest): wait for both before the one hover.
 			const row = p.locator(
-				`[data-testid="thread-row"][data-id="${badged.id}"]`,
+				`[data-testid="thread-row-wrap"][data-surface="thread.row"]:has([data-id="${badged.id}"])`,
 			);
-			await expect(row.getByTestId("row-place")).toHaveAttribute(
-				"aria-label",
-				"Project shop",
-			);
-			await expect(row.getByTestId("row-branch")).toHaveAttribute(
-				"aria-label",
-				`Branch ${badged.branch}`,
-			);
+			await expect(row).toHaveCount(1);
+			await expect(row.getByTestId("row-place")).toContainText("shop");
 			const badges = row.locator('[data-testid^="row-badge-"]');
-			await expect(badges).toHaveCount(3);
+			await expect(badges).toHaveCount(2);
 			expect(
 				await badges.evaluateAll((els) =>
 					els.map((e) => [
@@ -952,17 +953,9 @@ it("design coverage matrix", async ({ page, agents }) => {
 					]),
 				),
 			).toEqual([
-				["row-badge-pr", "2 PRs, newest #42, open"],
-				["row-badge-commits", "2 commits"],
+				["row-badge-pr", "Pull request #42, open, and 1 more"],
 				["row-badge-agent", AGENT_LABEL],
 			]);
-			// The row is redrawn once when its lazy context menu arrives (data-surface marks it), and a
-			// list scroll cancels a rest (useRest): wait for both before the one hover.
-			await expect(
-				p.locator(
-					`[data-testid="thread-row-wrap"][data-surface="thread.row"]:has([data-id="${badged.id}"])`,
-				),
-			).toHaveCount(1);
 			await row.scrollIntoViewIfNeeded();
 			await p.evaluate(
 				() =>
@@ -970,8 +963,8 @@ it("design coverage matrix", async ({ page, agents }) => {
 						requestAnimationFrame(() => requestAnimationFrame(() => r())),
 					),
 			);
-			await row.getByTestId("row-title").hover();
-			await expect(p.getByTestId("row-rest-card")).toBeVisible();
+			await row.hover();
+			await expect(p.getByTestId("row-rest-card")).toContainText(badged.branch);
 		},
 		{ widths: [DESK] },
 	);
@@ -979,9 +972,9 @@ it("design coverage matrix", async ({ page, agents }) => {
 
 	// The composer's workspace chip on that project, whose thread left a real worktree; then
 	// while the run base loads (no chip yet) and when it fails (no chip, the default is sent).
-	const projectPath = `/projects/${badged.repositoryId}`;
+	const projectPath = `/new?project=${badged.repositoryId}`;
 	const projectReady = (p: Page) =>
-		expect(p.getByTestId("project-page")).toBeVisible();
+		expect(p.getByTestId("new-thread-page")).toBeVisible();
 	await shoot("workspace-chip-open", projectPath, async (p) => {
 		await p.getByTestId("composer-workspace").click();
 		await expect(p.getByTestId("workspace-existing").first()).toBeVisible();
@@ -1138,66 +1131,74 @@ async function projectThreadWithCommits(page: Page, commits: number) {
 	}
 }
 
-/** The Wave 2 kit's states (#1101): each `data-kit-state` box at 1440 and 390, both themes. */
-test("design kit states", async ({ page }) => {
-	const dir = join(OUT, "kit");
-	mkdirSync(dir, { recursive: true });
-	await hideQueryDevtools(page);
-	page.setDefaultTimeout(8_000);
-	const faults: Record<string, string[]> = {};
-	const stage = (id: string) => page.locator(`[data-kit-state="${id}"]`);
-	/** A stage, or the viewport when a popover leaves the stage's box. */
-	const shot = async (key: string, id?: string) => {
-		await page.waitForTimeout(250);
-		const opts = {
-			path: join(dir, `${key}.png`),
-			animations: "disabled",
-		} as const;
-		if (id) await stage(id).screenshot(opts);
-		else await page.screenshot(opts);
-	};
-	for (const t of THEMES) {
-		await theme(page, t);
-		for (const size of [
-			{ w: 1440, h: 900 },
-			{ w: 390, h: 844 },
-		]) {
+/**
+ * The Wave 2 kit's states (#1101): each `data-kit-state` box at 1440 and 390, both themes. One test
+ * per theme and width, so workers share them out; each has its own stack, browser and page.
+ */
+for (const t of THEMES)
+	for (const size of [
+		{ w: 1440, h: 900 },
+		{ w: 390, h: 844 },
+	]) {
+		const sfx = `${size.w}-${t}`;
+		test(`design kit states ${sfx}`, async ({ page }) => {
+			const dir = join(OUT, "kit");
+			mkdirSync(dir, { recursive: true });
+			await hideQueryDevtools(page);
+			page.setDefaultTimeout(8_000);
+			const faults: Record<string, string[]> = {};
+			const stage = (id: string) => page.locator(`[data-kit-state="${id}"]`);
+			/** A stage, or the viewport when a popover leaves the stage's box. */
+			const shot = async (key: string, id?: string) => {
+				await page.waitForTimeout(250);
+				const opts = {
+					path: join(dir, `${key}-${sfx}.png`),
+					animations: "disabled",
+				} as const;
+				if (id) {
+					await followToEnd(stage(id));
+					await stage(id).screenshot(opts);
+				} else await page.screenshot(opts);
+			};
+			const axeFaults = async (extra?: string) => {
+				const axe = wcag(page).include("[data-kit-state]");
+				const found = await (extra ? axe.include(extra) : axe).analyze();
+				return found.violations.map(
+					(v) =>
+						`${v.id} (${v.nodes.length}): ${v.nodes[0]?.html.replace(/\s+/g, " ").slice(0, 90) ?? ""}`,
+				);
+			};
+			await theme(page, t);
 			await page.setViewportSize({ width: size.w, height: size.h });
 			await visit(page, "/_design", "design-gallery");
 			await galleryComplete(page);
+			await galleryStill(page);
 			const states = page.locator("[data-kit-state]");
 			await expect(states.first()).toBeVisible();
-			const sfx = `${size.w}-${t}`;
 			for (const id of await states.evaluateAll((els) =>
 				els.map((e) => (e as HTMLElement).dataset.kitState ?? ""),
 			)) {
+				// A screenshot costs more the more the page draws, and the whole gallery is ~67k nodes.
+				await drawOnly(page, [id]);
 				await stage(id).scrollIntoViewIfNeeded();
-				await shot(`${id}-${sfx}`, id);
+				await shot(id, id);
 			}
+			await drawOnly(page, WALK_STAGES);
 			await walkOpenStates(
 				page,
 				async (key, id) => {
-					await shot(`${key}-${sfx}`, id);
-					if (size.w === 1440 && key === "picker-mode-open") {
-						const axe = await wcag(page)
-							.include("[data-kit-state]")
-							.include('[data-float="pop"]')
-							.analyze();
-						faults[`${sfx}-open`] = axe.violations.map(
-							(v) =>
-								`${v.id} (${v.nodes.length}): ${v.nodes[0]?.html.replace(/\s+/g, " ").slice(0, 90) ?? ""}`,
-						);
-					}
+					await shot(key, id);
+					if (size.w === 1440 && key === "picker-mode-open")
+						faults[`${sfx}-open`] = await axeFaults('[data-float="pop"]');
 				},
 				// Hover hints open unreliably under Playwright (Y2 plan, "hover hints"); CI shots skip them.
 				{ wide: size.w === 1440, hints: !process.env.CI },
 			);
-			const axe = await wcag(page).include("[data-kit-state]").analyze();
-			faults[sfx] = axe.violations.map(
-				(v) =>
-					`${v.id} (${v.nodes.length}): ${v.nodes[0]?.html.replace(/\s+/g, " ").slice(0, 90) ?? ""}`,
+			await drawOnly(page);
+			faults[sfx] = await axeFaults();
+			writeFileSync(
+				join(dir, `kit-axe-${sfx}.json`),
+				JSON.stringify(faults, null, 2),
 			);
-		}
+		});
 	}
-	writeFileSync(join(dir, "kit-axe.json"), JSON.stringify(faults, null, 2));
-});

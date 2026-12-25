@@ -10,8 +10,8 @@ import { visit } from "../steps/product";
 
 /**
  * A chat thread (`POST /api/threads`, shown at /threads/:id) waits on the fake agent's
- * permission ask: the composer's Always allow answers it, and the sidebar row's title
- * opens the thread while its Answer button and Space open the ask card.
+ * permission ask: the composer's Always allow answers it, and the sidebar row opens the
+ * thread on a click while resting the pointer on it, or Space, opens the ask card.
  */
 
 const made: string[] = [];
@@ -73,7 +73,7 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 		await expect(dock).toBeHidden({ timeout: 10_000 });
 	});
 
-	test("the sidebar title opens a waiting chat on click or Enter and releases the row's answer shortcuts", async ({
+	test("a waiting row opens its ask card under the pointer or on Space and its thread on click or Enter, where the ask is in the message box alone", async ({
 		page,
 		unique,
 	}) => {
@@ -85,34 +85,40 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 			.getByTestId("thread-row-wrap")
 			.filter({ has: page.locator(`[data-id="${threadId}"]`) });
 		const row = wrap.getByTestId("thread-row");
-		await expect(wrap.getByTestId("row-answer")).toBeAttached({
-			timeout: 30_000,
-		});
+		const card = page.getByTestId("row-ask-card");
+		// The row names its answer keys once its ask has loaded.
+		const loaded = () =>
+			expect(row).toHaveAttribute("aria-keyshortcuts", "Y N Space", {
+				timeout: 30_000,
+			});
+		await loaded();
 
-		await row.getByTestId("row-title").click();
+		await wrap.hover();
+		await expect(card).toBeVisible();
+		await expect(page).toHaveURL(/\/new(\?|$)/);
+		await row.press("Escape");
+		await expect(card).toHaveCount(0);
+
+		await row.press("Space");
+		await expect(card).toBeVisible();
+		await row.press("Escape");
+		await expect(card).toHaveCount(0);
+
+		await row.click();
 		await expect(page).toHaveURL(new RegExp(`/threads/${threadId}$`));
 		await expect(page.getByTestId("transcript")).toBeVisible({
 			timeout: 15_000,
 		});
 		await expect(page.getByTestId("ask-dock")).toBeVisible();
-		await expect(page.getByTestId("row-ask-card")).toHaveCount(0);
+		await expect(card).toHaveCount(0);
+		await expect(wrap.getByTestId("row-ask-elsewhere")).toHaveCount(0);
 		await expect(row).not.toBeFocused();
 		await page.keyboard.press("n");
 		const pending = await waitForAsk(page, threadId);
 		expect(pending.ask.askId).toBe(originalAsk.ask.askId);
 
-		await wrap.hover();
-		await wrap.getByTestId("row-answer").click();
-		await expect(page.getByTestId("row-ask-card")).toBeVisible();
-		await expect(page).toHaveURL(new RegExp(`/threads/${threadId}$`));
-		await page.keyboard.press("Escape");
-		await expect(page.getByTestId("row-ask-card")).toHaveCount(0);
-
-		await row.focus();
-		await page.keyboard.press("Space");
-		await expect(page.getByTestId("row-ask-card")).toBeVisible();
-
 		await visit(page, "/new");
+		await loaded();
 		await row.focus();
 		await page.keyboard.press("Enter");
 		await expect(page).toHaveURL(new RegExp(`/threads/${threadId}$`));
@@ -129,7 +135,10 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 		const row = page
 			.getByTestId("thread-row-wrap")
 			.filter({ has: page.locator(`[data-id="${threadId}"]`) });
-		await expect(row.getByTestId("row-answer")).toBeAttached();
+		await expect(row.getByTestId("thread-row")).toHaveAttribute(
+			"data-state",
+			"approval",
+		);
 		await expect(page.getByTestId("ask-dock")).toBeVisible();
 		let withheldEndedAsk = false;
 		await page.route("**/api/threads/asks", async (route) => {
@@ -175,7 +184,10 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 		expect(stopped.status(), await stopped.text()).toBe(200);
 		await expect(page.getByTestId("ask-dock")).toHaveCount(0);
 		await expect.poll(() => withheldEndedAsk).toBe(true);
-		await expect(row.getByTestId("row-answer")).toHaveCount(0);
+		await expect(row.getByTestId("thread-row")).not.toHaveAttribute(
+			"data-state",
+			"approval",
+		);
 		const notes = await elsewhere.evaluate(({ observer, mentions }) => {
 			observer.disconnect();
 			return [...new Set(mentions)];

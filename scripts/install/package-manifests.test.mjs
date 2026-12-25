@@ -5,6 +5,7 @@
 
 // Tests the Homebrew formula and Scoop manifest in scripts/install/package-manifests.mjs.
 
+import "../lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {

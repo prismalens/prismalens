@@ -310,6 +310,27 @@ describe("NotifyChoicesView", () => {
 		expect(document.activeElement).toBe(soundSwitch);
 	});
 
+	it.each(["default", "denied", "insecure", "unsupported"] as const)(
+		"with notifications %s, the row's reason shows every line",
+		async (permission) => {
+			await act(async () =>
+				root.render(
+					createElement(NotifyChoicesView, {
+						prefs: basePrefs(),
+						onChange: vi.fn(),
+						permission,
+						onAllow: vi.fn(),
+					}),
+				),
+			);
+			const why = container.querySelector(
+				'[data-testid="notify-permission-why"]',
+			) as HTMLElement;
+			expect(why.textContent).not.toBe("");
+			expect(why.closest(".line-clamp-2")).toBeNull();
+		},
+	);
+
 	it("keeps event switches, test button, and permission row with Allow action", async () => {
 		const onChange = vi.fn();
 		const onAllow = vi.fn();
@@ -360,6 +381,28 @@ describe("NotifyChoicesView", () => {
 			(b) => b.textContent?.trim() === "Test",
 		);
 		expect(testBtn).not.toBeUndefined();
+	});
+
+	it("says a child thread's finish counts toward its parent", async () => {
+		await act(async () =>
+			root.render(
+				createElement(NotifyChoicesView, {
+					prefs: basePrefs(),
+					onChange: vi.fn(),
+					permission: "granted",
+					onAllow: vi.fn(),
+				}),
+			),
+		);
+		const help = container.querySelector<HTMLElement>(
+			'[aria-label="About a thread finished"]',
+		);
+		await act(async () => help?.click());
+		await vi.waitFor(() =>
+			expect(document.querySelector('[role="dialog"]')?.textContent).toBe(
+				"Only threads you started or chose to watch.A child thread's finish counts toward its parent.",
+			),
+		);
 	});
 
 	describe("notify-test with threads off and other groups on", () => {

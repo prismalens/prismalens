@@ -188,7 +188,9 @@ export class InvestigationsController {
 					const limit = input.limit;
 					const offset = input.offset;
 					return {
-						data: data.map((i) => this.serializeInvestigationWithRelations(i)),
+						data: await Promise.all(
+							data.map((i) => this.serializeInvestigationWithRelations(i)),
+						),
 						pagination: {
 							total,
 							limit,
@@ -224,7 +226,7 @@ export class InvestigationsController {
 					}
 
 					return {
-						investigation: this.serializeInvestigation(investigation),
+						investigation: await this.serializeInvestigation(investigation),
 						job: jobStatus
 							? {
 									id: jobStatus.id,
@@ -513,7 +515,7 @@ export class InvestigationsController {
 						throw new ORPCError("CONFLICT", {
 							message: "The run is live; message it instead.",
 						});
-					const blocked = followUpBlockedReason(inv);
+					const blocked = await this.blockedReason(inv);
 					if (blocked) throw new ORPCError("CONFLICT", { message: blocked });
 					const plan = await this.dispatchService.planFollowUp(inv, {
 						...(input.harness ? { harness: input.harness } : {}),
@@ -799,8 +801,6 @@ export class InvestigationsController {
 					const messageContext = await this.references.compose(input, {
 						threadId: investigation.id,
 					});
-					// Only a message with quotes or references passes one on.
-					const withContext = messageContext ? [messageContext] : [];
 					// A thread never moves between the user's checkout and a worktree (#1024).
 					if (input.workIn) {
 						const borrowed = (
@@ -813,8 +813,8 @@ export class InvestigationsController {
 									: "This thread works in its own worktree. Start a new thread to work in your checkout.",
 							});
 					}
-					if (TERMINAL_STATUSES.has(investigation.status)) {
-						const reason = followUpBlockedReason(investigation);
+					const followUp = async (investigation: Investigation) => {
+						const reason = await this.blockedReason(investigation);
 						if (reason) throw new ORPCError("CONFLICT", { message: reason });
 						const chosen = await this.followUpSession(investigation, input);
 						const model = await this.askedModel(investigation, input);
@@ -836,14 +836,13 @@ export class InvestigationsController {
 									...(input.effort !== undefined
 										? { effort: input.effort }
 										: {}),
+									...(input.fast !== undefined ? { fast: input.fast } : {}),
 									...(input.accessLevel
 										? { accessLevel: input.accessLevel }
 										: {}),
 								},
-								// The message context keeps its place; the cold-session choice follows it.
-								...((chosen.length
-									? [messageContext, ...chosen]
-									: withContext) as [typeof messageContext?, FollowUpSession?]),
+								messageContext ?? undefined,
+								{ ...chosen, pressed: true },
 							)
 							.catch((e: unknown) => {
 								if (e instanceof FollowUpRefused)
@@ -866,7 +865,9 @@ export class InvestigationsController {
 						);
 						await this.investigationsService.personSpoke(input.id);
 						return { state: "resumed" as const };
-					}
+					};
+					if (TERMINAL_STATUSES.has(investigation.status))
+						return followUp(investigation);
 					// A message that says what it asks for must match the live turn (#673 w59, OBJ-004).
 					if (input.kind) {
 						const refusal = await this.investigationsService.liveKindRefusal(
@@ -875,6 +876,8 @@ export class InvestigationsController {
 						);
 						if (refusal) throw new ORPCError("CONFLICT", { message: refusal });
 					}
+					// Only a message with quotes or references passes one on.
+					const withContext = messageContext ? [messageContext] : [];
 					// The kind rides with every send, retries included: the turn that receives it checks it.
 					const messageId = randomUUID();
 					let state = this.dispatchService.sendMessage(
@@ -912,6 +915,10 @@ export class InvestigationsController {
 						});
 					}
 					if (state === null) {
+						// It ended while the message was on its way, as right after Stop: nothing took it, so it carries on.
+						const ended = await this.investigationsService.findById(input.id);
+						if (ended && TERMINAL_STATUSES.has(ended.status))
+							return followUp(ended);
 						// A pending run has no holder until the dispatcher claims it.
 						if (investigation.status === "pending") {
 							throw new ORPCError("CONFLICT", {
@@ -1140,16 +1147,16 @@ export class InvestigationsController {
 	private async followUpSession(
 		investigation: Investigation,
 		input: { compact?: boolean; fresh?: boolean },
-	): Promise<[] | [FollowUpSession]> {
-		if (input.fresh) return [{ fresh: true }];
-		if (!input.compact) return [];
+	): Promise<FollowUpSession> {
+		if (input.fresh) return { fresh: true };
+		if (!input.compact) return {};
 		const command = compactCommandOf(registryFacts(investigation.harness));
 		if (!command)
 			throw new ORPCError("CONFLICT", {
 				message:
 					"This agent has no compact command; send as is or start fresh.",
 			});
-		return [{ compact: { command } }];
+		return { compact: { command } };
 	}
 
 	private async withSession(id: string) {
@@ -1159,20 +1166,28 @@ export class InvestigationsController {
 				message: `Thread ${id} not found`,
 			});
 		return {
-			...this.serializeInvestigation(now),
+			...(await this.serializeInvestigation(now)),
 			session: await this.sessions.sessionOf(now),
 		};
 	}
 
+	/** A thread that has not started yet has no workspace: its first message makes one. */
+	private async blockedReason(inv: Investigation): Promise<string | null> {
+		const reason = followUpBlockedReason(inv);
+		if (!reason || inv.startedAt || inv.status !== "completed") return reason;
+		// A status set over the API can leave any run looking like this; only the stored job tells them apart.
+		return (await this.dispatchService.holdsThreadJob(inv.id)) ? null : reason;
+	}
+
 	/** Only a finished run can take a follow-up; a live one takes messages (#747). */
-	private resumeState(investigation: Investigation) {
+	private async resumeState(investigation: Investigation) {
 		if (!TERMINAL_STATUSES.has(investigation.status))
 			return {
 				resumable: false,
 				resumeBlockedReason: null,
 				continuable: false,
 			};
-		const reason = followUpBlockedReason(investigation);
+		const reason = await this.blockedReason(investigation);
 		return {
 			resumable: reason === null,
 			resumeBlockedReason: reason,
@@ -1180,7 +1195,7 @@ export class InvestigationsController {
 		};
 	}
 
-	private serializeInvestigation(investigation: Investigation) {
+	private async serializeInvestigation(investigation: Investigation) {
 		return {
 			id: investigation.id,
 			scheduleId: investigation.scheduleId ?? null,
@@ -1203,6 +1218,7 @@ export class InvestigationsController {
 			agentInstance: investigation.agentInstance ?? null,
 			model: investigation.model ?? null,
 			effort: investigation.effort ?? null,
+			fast: investigation.fast ?? null,
 			usage: this.parseUsage(investigation.usage),
 			stopRequestedAt: investigation.stopRequestedAt?.toISOString() ?? null,
 			awaitingApprovalAt:
@@ -1219,7 +1235,7 @@ export class InvestigationsController {
 			acpSessionId: investigation.acpSessionId ?? null,
 			sessions: sessionsOf(investigation),
 			workspace: shownWorkspace(this.parseWorkspace(investigation.workspace)),
-			...this.resumeState(investigation),
+			...(await this.resumeState(investigation)),
 			createdAt: investigation.createdAt.toISOString(),
 			updatedAt: investigation.updatedAt.toISOString(),
 		};
@@ -1233,7 +1249,7 @@ export class InvestigationsController {
 				message: `Thread ${id} not found`,
 			});
 		}
-		const base = this.serializeInvestigationWithRelations(investigation);
+		const base = await this.serializeInvestigationWithRelations(investigation);
 		const agentMode = base.agentMode ?? null;
 		return {
 			...base,
@@ -1246,7 +1262,7 @@ export class InvestigationsController {
 		};
 	}
 
-	private serializeInvestigationWithRelations(
+	private async serializeInvestigationWithRelations(
 		investigation: InvestigationWithRelations,
 	) {
 		return this.serializeInvestigation(investigation);

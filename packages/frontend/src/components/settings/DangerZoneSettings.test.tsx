@@ -8,7 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DangerZoneSettings } from "./DangerZoneSettings";
 
 const h = vi.hoisted(() => ({
-	factoryReset: vi.fn(() => Promise.resolve({})),
+	factoryReset: vi.fn(
+		(): Promise<{ stillRunning?: string[] }> => Promise.resolve({}),
+	),
+	refused: vi.fn(),
 }));
 
 vi.mock("@/components/settings/AboutSettings", () => ({
@@ -38,7 +41,10 @@ vi.mock("@/components/shared/Confirm", async () => {
 						{
 							type: "button",
 							"data-testid": `confirm-${p.confirmLabel}`,
-							onClick: () => p.onConfirm(),
+							onClick: () =>
+								Promise.resolve(p.onConfirm()).catch((e: Error) =>
+									h.refused(e.message),
+								),
 						},
 						p.confirmLabel,
 					)
@@ -91,5 +97,28 @@ describe("Factory reset (#673 w6-32)", () => {
 			confirmation: "FACTORY RESET",
 		});
 		expect(window.location.href).toBe("/");
+		expect(h.refused).not.toHaveBeenCalled();
+	});
+
+	it("stays and says so when a preview is still running after it", async () => {
+		h.factoryReset.mockResolvedValueOnce({ stillRunning: ["Alpha", "Beta"] });
+		await act(async () => root.render(createElement(DangerZoneSettings)));
+		const open = Array.from(container.querySelectorAll("button")).find(
+			(b) => b.textContent === "Factory reset",
+		);
+		await act(async () => open?.click());
+		await act(async () =>
+			(
+				container.querySelector(
+					'[data-testid="confirm-Factory reset"]',
+				) as HTMLButtonElement
+			).click(),
+		);
+		expect(h.refused.mock.calls).toEqual([
+			[
+				"Everything is deleted, but part of this is still running: Alpha, Beta. Restart PrismaLens to end it.",
+			],
+		]);
+		expect(window.location.href).toBe("http://localhost/settings?tab=danger");
 	});
 });

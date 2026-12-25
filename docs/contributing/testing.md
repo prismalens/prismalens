@@ -11,7 +11,7 @@ Test behaviour once its shape settles. The app changes weekly, so a test pins wh
 - A change cleans up the test files it touches: cut tests of DOM, framework or language basics, type-checker guarantees, implementation details, or another test's claim at the same seam; move a slow or timer-based test that guards real behaviour to a fake clock or an event wait; keep real-time race guards, coverage floors and any test that alone kills a mutant; list each cut in the PR body.
 - Coverage shows a reviewer what is untested. Each package's floor in its `vitest.config.ts` is a ratchet: raise it, never lower it. On a PR, the *Unit tests* job lists the added lines no test runs, in its summary and as notices on the diff (`scripts/changed-line-coverage.mjs`); it never fails.
 
-Each test file gets a home: `vitest.home.global.mts`.
+Each test file gets a home: `vitest.home.global.mts`. A test file under `scripts/` imports `scripts/lib/test-temp.mjs` first: its temp folder is then removed when it ends, and a leftover fails it.
 
 A frontend unit test that reaches the API fails (`packages/frontend/src/test-setup.ts`): mock the hook or give the component the data it reads. Every PR touching `packages/frontend` ships or extends a spec covering its changed surface.
 
@@ -36,7 +36,7 @@ A test that passes only on a retry is quarantined, not retried. Tag it `@quarant
 ```gherkin
   # Quarantined: #891 - the inbox's new-alert-row journey passes on its first attempt
   @quarantine #891
-  Scenario: A new alert's row appears without a reload
+  Scenario: A new thread's row appears without a reload
 ```
 
 It then runs in the non-blocking `chromium-quarantine` and `journeys-quarantine` projects, and the issue closes only when the tag comes off. On the default branch a failing one opens or updates the `Quarantined e2e tests failing` issue.
@@ -51,7 +51,7 @@ It then runs in the non-blocking `chromium-quarantine` and `journeys-quarantine`
 gh workflow run e2e-browser.yml --ref <branch> -f linux='[1]' -f windows='[]' -f specs=e2e/thread-list -f repeat_each=10
 ```
 
-`pnpm ci:local <job|file:job> [--shard N] [-- act args]` runs a Linux job and its needs under act 0.2.98 in the image `.actrc` pins by digest. On Windows, run it from a clone inside a WSL distro with Docker. `scripts/ci-local.mjs` explains its defaults. act ignores `concurrency`, `timeout-minutes` and OIDC; hosted CI stays the proof.
+`pnpm ci:local <job|file:job> [--shard N] [-- act args]` runs a Linux job and its needs under act 0.2.98 in the image `.actrc` pins by digest. On Windows, run it from a clone inside a WSL distro with Docker. `scripts/ci-local.mjs` explains its defaults. act ignores `concurrency`, `timeout-minutes` and OIDC, so a pass here does not replace the hosted run.
 
 ## The agent loop
 

@@ -9,8 +9,11 @@ import { Injectable, Optional } from "@nestjs/common";
 import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
+	AccessLevelSchema,
 	type Artifact,
+	type AskWhy,
 	isWorkflowLive,
+	plTool,
 	RunUsageSchema,
 	type RunWorkspace,
 	RunWorkspaceSchema,
@@ -21,25 +24,32 @@ import {
 	type GatewayCall,
 	type GatewayCallCount,
 	type GatewayEntry,
+	levelVerdict,
 } from "@prismalens/engine";
 import {
+	type AskedCall,
 	autoAllowed,
 	fail,
 	type HarnessScope,
 	type HarnessTool,
 	harnessMcpServer,
 	harnessPromptLine,
+	isFailure,
+	type LevelGate,
 	type RunView,
 	runView,
 	servedTo,
+	type ToolOutcome,
 } from "@prismalens/integrations/harness";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
+import { PreviewsService } from "../../core/previews/previews.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { hasWildcard } from "../../shared/utils/literal-like.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { attachmentsDir } from "../investigations/attachments.service.js";
+import { workspaceBranches } from "../investigations/remote-heads.js";
 import { Citations } from "../references/citations.js";
 import { threadLink } from "../thread-tree/tree-text.js";
 import { SIDE_QUESTION } from "../threads/side-question.js";
@@ -197,6 +207,10 @@ export function quietly<T>(make: () => T): T {
 
 interface RunState {
 	turnSignal?: AbortSignal;
+	/** False for a run nobody can answer. */
+	attended?: boolean;
+	/** Every ask waits for a person, at Full access too. */
+	waitForAsks?: boolean;
 	connected: boolean;
 	waiters: Set<(ok: boolean) => void>;
 	calls: Map<string, GatewayCallCount>;
@@ -210,6 +224,9 @@ interface RunState {
 	recording: boolean;
 	/** What this run lists and may execute (#848). */
 	view: RunView;
+	/** What the lease gave it, a preview turned off since included; `view` is read from this. */
+	leased: readonly HarnessTool[];
+	search: boolean;
 	/** Set for a follow-up turn, whose wall clock starts anew; the first turn's runs from the row's `startedAt`. */
 	turnStartedAt?: Date;
 	/** A schedule's turn limit; a person's thread has none (#1334). */
@@ -218,10 +235,24 @@ interface RunState {
 
 const NO_TOOLS: RunView = { direct: [], deferred: [] };
 
+/** A call the thread's level asks about, held to what the card says. */
+export interface AskUserCall {
+	runId: string;
+	tool: string;
+	args: LevelArgs;
+	why: AskWhy;
+}
+export interface LevelArgs {
+	input: Record<string, unknown>;
+	asked: AskedCall;
+}
+
 /** The thread tree as the gateway reaches it; bound by the tree module, which depends on this one. */
 export interface TreePort {
 	tree: ThreadTreeData;
 	proposals: ProposalsData;
+	/** Opens the approval card for a call the thread's level asks about, and answers at once. */
+	askUser(call: AskUserCall): Promise<ToolOutcome>;
 	/** "Agents may start threads" is Never: the act tools leave the run's view. */
 	actsOff(): Promise<boolean>;
 	/** One line on the threads this run started whose state it has not read, or null. */
@@ -259,6 +290,11 @@ const NO_SUBSCRIPTIONS = {
 	message: "PrismaLens cannot follow a pull request here.",
 	next: "Carry on without a subscription.",
 } as const;
+const NO_ACTIONS = {
+	error: "disabled",
+	message: "Git actions unavailable.",
+	next: "Continue without it.",
+} as const;
 
 @Injectable()
 export class GatewayService {
@@ -282,6 +318,7 @@ export class GatewayService {
 					view: this.runs.get(runId)?.view ?? NO_TOOLS,
 					version: this.version,
 					onCall: (call) => this.called(runId, call),
+					byLevel: this.byLevel,
 					// Every thread tool's result carries what changed in the threads this run started.
 					note: async (tool) =>
 						tool.startsWith("pl_thread_") && this.treePort
@@ -300,12 +337,89 @@ export class GatewayService {
 		private readonly prisma: PrismaService,
 		@Optional() private readonly http?: HttpAdapterHost,
 		@Optional() private readonly moduleRef?: ModuleRef,
+		@Optional() private readonly previews?: PreviewsService,
 	) {
 		this.tools = gatewayTools(this.data);
 	}
 
 	bindTree(port: TreePort): void {
 		this.treePort = port;
+	}
+
+	/**
+	 * Runs a call to a `rule: "level"` tool, asks the user first, or refuses it, by the level the thread
+	 * holds now, the same for every agent. No stored level asks.
+	 */
+	private readonly byLevel: LevelGate = async (tool, input, ctx) => {
+		const row = await this.prisma.investigation.findUnique({
+			where: { id: ctx.runId },
+			select: { accessLevel: true },
+		});
+		if (!row)
+			return fail(
+				"run_ended",
+				"This thread is gone.",
+				"Stop; nothing more can be done here.",
+			);
+		const level =
+			AccessLevelSchema.safeParse(row.accessLevel).data ?? "supervised";
+		const state = this.runs.get(ctx.runId);
+		// Before "nobody is there": Full access has nothing to wait for, unless the run waits for a person.
+		if (level === "full-access" && !state?.waitForAsks)
+			return tool.run(input, ctx);
+		const answer = levelVerdict(
+			{
+				level,
+				reviewer: null,
+				unattended: state?.attended === false,
+				waitForAsks: state?.waitForAsks,
+			},
+			{},
+		);
+		if (answer.verdict === "allow") return tool.run(input, ctx);
+		if (answer.verdict === "refuse")
+			return fail(
+				"disabled",
+				`${tool.title} needs the user's approval at this thread's permission level, and nobody is watching this run.`,
+				"Leave it undone and say so in your answer.",
+			);
+		if (!this.treePort)
+			return fail(
+				"disabled",
+				"Approvals cannot open in this PrismaLens, so nothing that needs one can run.",
+				"Continue without it.",
+			);
+		const asked = (await tool.askFirst?.(input, ctx)) ?? {
+			title: tool.title,
+			detail: JSON.stringify(input),
+		};
+		if (isFailure(asked)) return asked;
+		return this.treePort.askUser({
+			runId: ctx.runId,
+			tool: tool.name,
+			args: { input, asked },
+			why: answer.why,
+		});
+	};
+
+	/** Runs a call the user allowed, held to what they were asked; its turn may have ended since. */
+	async runAllowed(
+		tool: HarnessTool,
+		runId: string,
+		{ input, asked }: LevelArgs,
+	): Promise<ToolOutcome> {
+		const parsed = tool.input.safeParse(input);
+		if (!parsed.success)
+			return fail(
+				"invalid_input",
+				`${tool.name} changed since the user was asked.`,
+				"Call it again.",
+			);
+		return tool.run(parsed.data, {
+			runId,
+			signal: new AbortController().signal,
+			approved: asked.pins ?? {},
+		});
 	}
 
 	/** The run's gateway entry, or null when the api is not listening on a reachable address. */
@@ -326,9 +440,22 @@ export class GatewayService {
 		const browser =
 			scope.attended === true && (await this.data.browser.enabled());
 		const supportsPr = await this.watches()?.supportsPr?.(runId, repos);
+		const leased = await this.withoutOffPreviews(
+			servedTo(this.tools, { ...scope, tree: tree.member }).filter(
+				(t) =>
+					(supportsPr || t.name !== "pl_pr_create") &&
+					(!!repos?.length || t.name !== "pl_turn_revert") &&
+					(browser || !BROWSER_TOOLS.has(t.name)) &&
+					// "Never" also stops messaging between threads, though pl_thread_send is a record tool.
+					!(tree.actsOff && TREE_TOOLS.has(t.name)),
+			),
+		);
+		const search = this.toolSearch(harness);
 		const token = this.tokens.mint(runId);
 		const state: RunState = {
 			turnSignal,
+			attended: scope.attended,
+			waitForAsks: scope.waitForAsks,
 			connected: false,
 			waiters: new Set(),
 			calls: new Map(),
@@ -337,17 +464,9 @@ export class GatewayService {
 			artifacts: [],
 			published: new Set(),
 			recording: true,
-			view: runView(
-				servedTo(this.tools, { ...scope, tree: tree.member }).filter(
-					(t) =>
-						(supportsPr || t.name !== "pl_pr_create") &&
-						(!!repos?.length || t.name !== "pl_turn_revert") &&
-						(browser || !BROWSER_TOOLS.has(t.name)) &&
-						// "Never" also stops messaging between threads, though pl_thread_send is a record tool.
-						!(tree.actsOff && TREE_TOOLS.has(t.name)),
-				),
-				{ search: this.toolSearch(harness) },
-			),
+			view: runView(leased, { search }),
+			leased,
+			search,
 			turnStartedAt,
 			...(turnLimitMs ? { turnLimitMs } : {}),
 		};
@@ -402,6 +521,17 @@ export class GatewayService {
 							state.waiters.add(done);
 						}),
 		};
+	}
+
+	/** `tools` without those of a preview that is off, or whose switch can't be read. */
+	private async withoutOffPreviews(
+		tools: readonly HarnessTool[],
+	): Promise<readonly HarnessTool[]> {
+		const off = new Set<string>();
+		for (const id of new Set(tools.map((t) => plTool(t.name)?.preview)))
+			if (id && !(await this.previews?.isOn(id))) off.add(id);
+		if (!off.size) return tools;
+		return tools.filter((t) => !off.has(plTool(t.name)?.preview ?? ""));
 	}
 
 	/** Whether the run is linked to another thread, and whether its act tools are off (they then cost no tokens). */
@@ -461,6 +591,11 @@ export class GatewayService {
 			state.connected = true;
 			for (const done of state.waiters) done(true);
 		}
+		// A preview turned off mid-turn leaves the next list, search and call.
+		if (state?.leased.some((t) => plTool(t.name)?.preview))
+			state.view = runView(await this.withoutOffPreviews(state.leased), {
+				search: state.search,
+			});
 		return this.handler.fetch(request, {
 			authInfo: { token: token as string, clientId: runId, scopes: [] },
 		});
@@ -603,11 +738,20 @@ export class GatewayService {
 					id,
 					turn,
 				),
-			createPr: async (id, input, signal) =>
+			toOpen: async (id, input) =>
+				(await this.watches()?.toOpen?.(id, input)) ?? NO_ACTIONS,
+			toFinish: async (id, prId) =>
+				(await this.watches()?.toFinish?.(id, prId)) ?? NO_ACTIONS,
+			toUndo: async (id, turn) =>
+				(await this.watches()?.toUndo?.(id, turn)) ?? NO_ACTIONS,
+			undoTurn: async (id, turn) =>
+				(await this.watches()?.undoTurn?.(id, turn)) ?? NO_ACTIONS,
+			createPr: async (id, input, signal, approved) =>
 				(await this.watches()?.createPr?.(
 					id,
 					input,
 					AbortSignal.any([signal, this.runs.get(id)?.turnSignal ?? signal]),
+					...(approved ? [approved] : []),
 				)) ?? {
 					error: true,
 					message: "Git actions unavailable.",
@@ -1027,6 +1171,7 @@ export class GatewayService {
 		if (!row) return null;
 		const usage = parseWith(RunUsageSchema, row.usage);
 		const ws = parseWith(RunWorkspaceSchema, row.workspace);
+		const branches = await workspaceBranches(ws);
 		const live = this.runs.get(runId);
 		const clockStart = live?.turnStartedAt ?? row.startedAt;
 		const limitMs = live?.turnLimitMs;
@@ -1048,10 +1193,10 @@ export class GatewayService {
 						)
 					: null,
 			accessLevel: row.accessLevel,
-			repos: (ws?.repos ?? []).map((r) => ({
+			repos: (ws?.repos ?? []).map((r, i) => ({
 				name: r.name,
 				subPath: r.subPath,
-				branch: r.branch,
+				branch: branches[i] ?? null,
 				commit: r.head,
 			})),
 		};

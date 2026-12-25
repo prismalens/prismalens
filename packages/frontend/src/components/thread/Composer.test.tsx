@@ -21,6 +21,7 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { ratingNotice } from "@/lib/agent-rating";
 import type { SendEnvelope } from "@/lib/composer-send";
 import { Composer, type ComposerProps } from "./Composer";
 import { QUEUE_HINT, STEER_HINT } from "./composer/chips";
@@ -34,16 +35,20 @@ import {
 } from "./composer/editor/test-helpers";
 import { sendQuote } from "./composer/quote";
 
+vi.mock("@/components/agent/AgentControl", () => ({
+	AgentControl: (p: {
+		harness?: { label: string };
+		model: string;
+		level: string;
+		lean?: boolean;
+	}) => (
+		<span data-testid="agent-control" data-agent={p.harness?.label}>
+			<span data-testid="model-chip">{p.model}</span>
+			{!p.lean && <span data-testid="access-chip">{p.level}</span>}
+		</span>
+	),
+}));
 vi.mock("@/components/agent/AgentPicker", () => ({
-	ModelChip: ({ model }: { model: string }) => (
-		<span data-testid="model-chip">{model}</span>
-	),
-	EffortChip: () => <span data-testid="effort-chip" />,
-	ModeChip: ({ level }: { level: string }) => (
-		<span data-testid="access-chip">{level}</span>
-	),
-	effortLevels: (h?: { checked?: { efforts?: unknown[] } }) =>
-		h?.checked?.efforts ?? [],
 	useAgentChoice: () => ({ axes: { accessLevels: {} } }),
 	defaultAccessOf: () => ({
 		level: { level: "supervised", from: "prismalens" },
@@ -239,20 +244,6 @@ describe("the one composer (#1020)", () => {
 		expect(shell?.lastElementChild).toBe(q("composer-blocked"));
 	});
 
-	it("shows the effort control on an agent with a context window, and on one with levels", async () => {
-		await render();
-		expect(q("effort-chip")).not.toBeNull();
-		await render({
-			choice: {
-				harness: agent([{ id: "high", name: "High", default: true }]),
-				model: "sonnet",
-				effort: "high",
-				accessLevel: "supervised",
-			},
-		});
-		expect(q("effort-chip")).not.toBeNull();
-	});
-
 	it("turns Send into Stop while the agent works, and into Resume on a cut-off run", async () => {
 		const onStop = vi.fn();
 		await render({ state: "live", onStop });
@@ -293,6 +284,38 @@ describe("the one composer (#1020)", () => {
 		);
 		expect(q("composer-refusal")?.textContent).toContain("Run #2 is working");
 		expect(getText(again)).toBe("again");
+	});
+
+	it("a refused message keeps its words and files under the reason, and Send again sends them", async () => {
+		const why =
+			"PrismaLens can't tell whether Claude from before the restart has stopped. If it hasn't, both would change the same files and one could undo the other's work. Send again to go ahead.";
+		const onSend = vi
+			.fn(async (_env: SendEnvelope, _now: boolean): Promise<"sent"> => "sent")
+			.mockRejectedValueOnce(new Error(why));
+		await render({
+			onSend,
+			initialFiles: [new File(["a"], "sent.log", { type: "text/plain" })],
+		});
+		const box = await type("carry on");
+		const files = () =>
+			Array.from(
+				container.querySelectorAll('[data-testid="composer-file"]'),
+			).map((f) => f.textContent);
+		const kept = getText(box);
+		await act(async () => (q("composer-send") as HTMLButtonElement).click());
+		expect(q("composer-refusal")?.textContent).toBe(why);
+		expect(getText(box)).toBe(kept);
+		expect(files()).toEqual([expect.stringContaining("sent.log")]);
+
+		await act(async () => (q("composer-send") as HTMLButtonElement).click());
+		expect(onSend).toHaveBeenCalledTimes(2);
+		const first = onSend.mock.calls[0]?.[0];
+		expect(first?.text.trim()).toBe("carry on");
+		expect(first?.attachments.map((a) => a.name)).toEqual(["sent.log"]);
+		expect(onSend.mock.calls[1]).toEqual(onSend.mock.calls[0]);
+		expect(q("composer-refusal")).toBeNull();
+		expect(getText(box).trim()).toBe("");
+		expect(files()).toEqual([]);
 	});
 
 	it("withholds the box with the reason when nothing can be sent", async () => {
@@ -481,7 +504,10 @@ describe("the one composer (#1020)", () => {
 		});
 		await act(async () =>
 			root.render(
-				<Composer {...props} append={{ id: 1, text: "Use port 8080" }} />,
+				<Composer
+					{...props}
+					outside={[{ id: 1, kind: "text", text: "Use port 8080" }]}
+				/>,
 			),
 		);
 		const parts = docParts(
@@ -1212,16 +1238,15 @@ describe("dropping files on the box (#1101 7, row 13)", () => {
 });
 
 describe("an empty page's quick question (#1101)", () => {
-	it("keeps the model alone in the footer: no effort or permission picker", async () => {
+	it("asks the control for the agent and model alone", async () => {
 		await render({ lean: true });
+		expect(q("agent-control")?.getAttribute("data-agent")).toBe("Claude Code");
 		expect(q("model-chip")?.textContent).toBe("sonnet");
-		expect(q("effort-chip")).toBeNull();
 		expect(q("access-chip")).toBeNull();
 	});
 
-	it("keeps both pickers in an ordinary box", async () => {
+	it("asks for the whole control in an ordinary box", async () => {
 		await render();
-		expect(q("effort-chip")?.tagName).toBe("SPAN");
 		expect(q("access-chip")?.textContent).toBe("auto-edits");
 	});
 });
@@ -1270,7 +1295,6 @@ describe("a schedule's composer (#1020)", () => {
 		});
 		expect(props.onChoice).toHaveBeenCalledWith({
 			accessLevel: "auto",
-			agentMode: null,
 		});
 		expect(q("composer-hint")?.textContent).toBe("Permission: Auto");
 		const described = box.getAttribute("aria-describedby") ?? "";
@@ -1279,30 +1303,29 @@ describe("a schedule's composer (#1020)", () => {
 		);
 	});
 
-	it("Shift+Tab steps through the agent's own modes, sending a mode no level maps to as the agent's mode", async () => {
+	it("Shift+Tab wraps past the last permission level to the first", async () => {
 		const props = await render({
 			choice: {
 				harness: {
-					id: "claude-code",
-					label: "Claude Code",
+					id: "antigravity",
+					label: "Antigravity",
 					checked: {
 						outcome: "answers-acp",
 						images: true,
 						efforts: [],
 						modes: [
-							{ id: "default", name: "Manual" },
-							{ id: "plan", name: "Plan" },
+							{ id: "default", name: "default" },
+							{ id: "auto", name: "Auto" },
 						],
 					},
 				} as unknown as HarnessStatus,
 				model: "sonnet",
 				effort: null,
-				accessLevel: "supervised",
+				accessLevel: "full-access",
 			},
 		});
-		const box = q("composer-input") as HTMLElement;
 		await act(async () => {
-			box.dispatchEvent(
+			q("composer-input")?.dispatchEvent(
 				new KeyboardEvent("keydown", {
 					key: "Tab",
 					shiftKey: true,
@@ -1311,52 +1334,10 @@ describe("a schedule's composer (#1020)", () => {
 				}),
 			);
 		});
-		expect(props.onChoice).toHaveBeenCalledWith({ agentMode: "plan" });
-		expect(q("composer-hint")?.textContent).toBe("Permission: Plan");
-	});
-
-	it("with levelModesOnly and an unmapped mode, Shift+Tab skips the unmapped mode and never sends an agentMode id", async () => {
-		const props = await render({
-			levelModesOnly: true,
-			choice: {
-				harness: {
-					id: "claude-code",
-					label: "Claude Code",
-					checked: {
-						outcome: "answers-acp",
-						images: true,
-						efforts: [],
-						modes: [
-							{ id: "default", name: "Manual" },
-							{ id: "plan", name: "Plan" },
-							{ id: "acceptEdits", name: "Accept edits" },
-						],
-					},
-				} as unknown as HarnessStatus,
-				model: "sonnet",
-				effort: null,
-				accessLevel: "supervised",
-			},
+		expect(props.onChoice).toHaveBeenCalledExactlyOnceWith({
+			accessLevel: "supervised",
 		});
-		const box = q("composer-input") as HTMLElement;
-		await act(async () => {
-			box.dispatchEvent(
-				new KeyboardEvent("keydown", {
-					key: "Tab",
-					shiftKey: true,
-					bubbles: true,
-					cancelable: true,
-				}),
-			);
-		});
-		expect(props.onChoice).toHaveBeenCalledTimes(1);
-		expect(props.onChoice).toHaveBeenCalledWith({
-			accessLevel: "auto-edits",
-			agentMode: null,
-		});
-		expect(q("composer-hint")?.textContent).toBe(
-			"Permission: Auto-accept edits",
-		);
+		expect(q("composer-hint")?.textContent).toBe("Permission: Ask always");
 	});
 });
 
@@ -1440,6 +1421,55 @@ describe("an agent's rating at send time", () => {
 		await type("again");
 		await enter(box);
 		expect(onSend).toHaveBeenCalledTimes(1);
+	});
+
+	const fixedAgent = {
+		...rated("broken"),
+		readiness: {
+			rating: {
+				rating: "broken",
+				fixed: true,
+				component: "opencode",
+				version: "2.6.6",
+				note: "it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode",
+			},
+		},
+	} as unknown as HarnessStatus;
+
+	it("a fixed broken rating states why, offers no Run anyway and keeps Send disabled", async () => {
+		const onSend = vi.fn(() => "sent" as const);
+		await render({
+			onSend,
+			choice: {
+				harness: fixedAgent,
+				model: "sonnet",
+				effort: null,
+				accessLevel: "auto-edits",
+			},
+		});
+		const box = await type("fix it");
+		expect(document.body.textContent).toContain(
+			"OpenCode 2.6.6 doesn't work with PrismaLens: it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode.",
+		);
+		expect(runAnyway()).toBeUndefined();
+		expect((q("composer-send") as HTMLButtonElement).disabled).toBe(true);
+		await enter(box);
+		await act(async () => (q("composer-send") as HTMLButtonElement).click());
+		expect(onSend).not.toHaveBeenCalled();
+		expect(getText(box)).toBe("fix it");
+	});
+
+	it("ratingNotice says whether a broken rating is fixed", () => {
+		expect(ratingNotice(fixedAgent)).toStrictEqual({
+			broken: true,
+			fixed: true,
+			text: "OpenCode 2.6.6 doesn't work with PrismaLens: it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode.",
+		});
+		expect(ratingNotice(rated("broken"))).toStrictEqual({
+			broken: true,
+			fixed: false,
+			text: "OpenCode 2.5.1 doesn't work with PrismaLens: cancel never returns.",
+		});
 	});
 
 	it("a graceful agent states its limits and sends normally without acceptRating", async () => {

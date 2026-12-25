@@ -5,6 +5,7 @@
  * The line that ends a turn (#1101 cat 9): ordinary work and PrismaLens actions counted
  * apart, and the files the turn edited with their added and removed lines.
  */
+import { diffLines } from "diff";
 import { plSummary } from "./pl-tools";
 
 /** Lines a file edit added and removed, from the call's own arguments. */
@@ -75,6 +76,35 @@ export function editStat(
 		return { path: path ?? named ?? "patch", add, del };
 	}
 	return null;
+}
+
+/** What one edit call proposed, as the agent sent it. */
+export type EditChange = { old: string; new: string } | { patch: string };
+
+/** The same three shapes `editStat` counts, kept whole so an opened edit can show its lines. */
+export function editChange(args: Record<string, unknown>): EditChange | null {
+	const old = args.old_string ?? args.oldText ?? args.old_str;
+	const next = args.new_string ?? args.newText ?? args.new_str;
+	if (typeof old === "string" && typeof next === "string")
+		return { old, new: next };
+	if (typeof args.content === "string") return { old: "", new: args.content };
+	const patch = args.patch ?? args.input;
+	return typeof patch === "string" ? { patch } : null;
+}
+
+/** An edit as lines that start with "+", "-" or a space. */
+export function changeText(change: EditChange): string {
+	if ("patch" in change) return change.patch.trimEnd();
+	const end = (s: string) => (s && !s.endsWith("\n") ? `${s}\n` : s);
+	return diffLines(end(change.old), end(change.new))
+		.flatMap((part) => {
+			const sign = part.added ? "+" : part.removed ? "-" : " ";
+			return part.value
+				.replace(/\n$/, "")
+				.split("\n")
+				.map((l) => sign + l);
+		})
+		.join("\n");
 }
 
 /** The parts of a turn a summary counts. */

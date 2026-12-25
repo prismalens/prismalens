@@ -20,14 +20,14 @@ import { primeAside } from "@/components/thread/aside-bus";
 import { openNewThread } from "@/components/thread/composer/quote";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { userMovedThreads } from "@/hooks/use-list-hold";
+import { archivedNow, userMovedThreads } from "@/hooks/use-list-hold";
 import { useOperator } from "@/hooks/use-operator";
 import { toast } from "@/hooks/use-toast";
 import {
 	threadMenuMutations,
 	useRenameThread,
 } from "@/lib/api/hooks/use-threads-orpc";
-import { client } from "@/lib/api/orpc-client";
+import { client, orpc } from "@/lib/api/orpc-client";
 import { copyPending, copyText } from "@/lib/clipboard";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
@@ -36,6 +36,7 @@ import { senderName } from "@/lib/sender";
 import { settleEndsLine } from "@/lib/settle-holds";
 import { threadLink } from "@/lib/thread-rows";
 import { rowSettleable, rowSettled } from "@/lib/thread-status";
+import { pinThread } from "./pin-thread";
 import type {
 	PageState,
 	ThreadCtx,
@@ -117,7 +118,14 @@ export async function allEvents(id: string): Promise<CanonicalEvent[]> {
 	return out;
 }
 
-/** Why "Name it again" kept the title, by the server's outcome. */
+/** A notice's one button. */
+const noticeButton = (label: string, testId: string, onClick: () => void) => (
+	<Button size="sm" variant="secondary" onClick={onClick} data-testid={testId}>
+		{label}
+	</Button>
+);
+
+/** Why "Rename automatically" kept the title, by the server's outcome. */
 const NAME_AGAIN_WHY: Record<string, string> = {
 	off: "Thread titles are off in Settings, Models.",
 	"no-model":
@@ -174,35 +182,56 @@ export function useThreadCtx(
 		onDone?.();
 		fn();
 	};
+	const unarchive = (): Promise<unknown> =>
+		archive(false).catch((e: unknown) => {
+			const failed = toast({
+				title: "Still archived",
+				description: getErrorMessage(e),
+				variant: "destructive",
+				action: noticeButton("Try again", "archive-undo-again", () => {
+					failed.dismiss();
+					userMovedThreads([thread.id]);
+					void unarchive();
+				}),
+			});
+		});
 	const doArchive = () => {
 		const on = !thread.archivedAt;
 		userMovedThreads([thread.id]);
-		archive(on).then(
-			() =>
-				on &&
-				toast({
+		// The row leaves the list now; the list says itself where the thread is once read again.
+		if (on) archivedNow.set(thread.id, true);
+		const sent = archive(on);
+		const said = on
+			? toast({
 					title: "Thread archived",
-					action: (
-						<Button
-							size="sm"
-							variant="secondary"
-							onClick={() => void archive(false).catch(() => {})}
-							data-testid="archive-undo"
-						>
-							Undo
-						</Button>
-					) as never,
-				}),
-			(e: unknown) =>
+					action: noticeButton("Undo", "archive-undo", () => {
+						archivedNow.set(thread.id, false);
+						// Its return is the reader's move too, so a list held still takes it back at once.
+						userMovedThreads([thread.id]);
+						said?.dismiss();
+						// The archive itself failing is said below; there is then nothing to undo.
+						void sent.then(unarchive, () => {});
+					}),
+				})
+			: null;
+		sent
+			.catch((e: unknown) => {
+				said?.dismiss();
 				toast({
-					title: "Not archived",
+					title: on ? "Not archived" : "Still archived",
 					description: getErrorMessage(e),
 					variant: "destructive",
-				}),
-		);
+				});
+			})
+			.finally(() =>
+				queryClient
+					.invalidateQueries({ queryKey: orpc.threads.feed.key() })
+					.finally(() => archivedNow.set(thread.id, false)),
+			);
 	};
 	const standalone = !thread.scheduleId;
 	const ctx: ThreadCtx = {
+		id: thread.id,
 		rename: done(() => (onRename ? onRename() : setRenaming(thread))),
 		nameAgain: done(() => {
 			setNaming(true);
@@ -225,14 +254,10 @@ export function useThreadCtx(
 				)
 				.finally(() => setNaming(false));
 		}),
-		togglePin: done(() => {
-			// The reader moved this row: the list applies it now, not after they leave (#1247 D25).
-			userMovedThreads([thread.id]);
-			void threadMenuMutations
-				.pin(queryClient)
-				.mutate({ id: thread.id, on: !thread.pinnedAt })
-				.catch(() => {});
-		}),
+		togglePin: () => {
+			onDone?.();
+			return pinThread(queryClient, thread);
+		},
 		toggleArchive: done(doArchive),
 		settle: done(() => onSettle?.()),
 		unsettle: done(() => {
@@ -302,6 +327,8 @@ export function useThreadCtx(
 				archived: !!thread.archivedAt,
 				live: isWorkflowLive(thread.status),
 				settleable: !!onSettle && (!row || rowSettleable(thread)),
+				settleLater:
+					!!onSettle && row && !rowSettleable(thread) && !rowSettled(thread),
 				settled: rowSettled(thread),
 				standalone,
 				naming,

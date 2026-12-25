@@ -17,6 +17,10 @@
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js"
 		},
+		"./path-lookup": {
+			"types": "./dist/path-lookup.d.ts",
+			"import": "./dist/path-lookup.js"
+		},
 		"./spawn": {
 			"types": "./dist/spawn-program.d.ts",
 			"import": "./dist/spawn-program.js"

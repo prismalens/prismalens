@@ -126,10 +126,10 @@ describe("L3-04 session reopen refusals (#1334)", () => {
 				turnId: refused.cut?.turnId,
 			});
 			expect(
-				eventsAfterRefusal.filter(
-					(e) => e.kind === "operator_message" && e.text.includes("PL-RECALL"),
+				eventsAfterRefusal.flatMap((e) =>
+					e.kind === "operator_message" && e.text.includes("PL-RECALL") ? [[e.text, e.delivered]] : [],
 				),
-			).toEqual([]);
+			).toEqual([["PL-RECALL check", false]]);
 
 			setFakeOpenError(null, pl.fakeState);
 			const turnId = refused.cut?.turnId;
@@ -153,7 +153,7 @@ describe("L3-04 session reopen refusals (#1334)", () => {
 			);
 			expect(recallReplies).toHaveLength(1);
 			const recallMsgs = eventsAfterResume.filter(
-				(e) => e.kind === "operator_message" && e.text.includes("PL-RECALL"),
+				(e) => e.kind === "operator_message" && e.delivered && e.text.includes("PL-RECALL"),
 			);
 			expect(recallMsgs).toHaveLength(1);
 		},

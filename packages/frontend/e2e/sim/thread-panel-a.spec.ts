@@ -13,6 +13,7 @@ import {
 	test,
 } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
+import { simClientEnv } from "../../../../scripts/sim/lib.mjs";
 import { readSim } from "../bar/bar";
 
 /**
@@ -244,7 +245,7 @@ test.describe
 						encoding: "utf8",
 						env: {
 							...process.env,
-							PRISMALENS_HOME: simState.workspace,
+							...simClientEnv(simState.workspace),
 						},
 						timeout: 300_000,
 					},
@@ -696,7 +697,7 @@ test.describe
 			);
 			expect(fp.carried.toLowerCase()).not.toContain("alert");
 			await page.goto(`/threads/${thread}`);
-			await page.locator('[data-testid="thread-menu"]:visible').first().click();
+			await page.getByRole("main").getByTestId("thread-menu").click();
 			await page.getByRole("menuitem", { name: /Fork here/ }).click();
 			await expect(page.getByTestId("carry-line")).toContainText(
 				`Carries ${fp.carried}`,

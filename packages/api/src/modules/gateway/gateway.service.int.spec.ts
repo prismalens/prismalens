@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -868,23 +869,43 @@ describe("read tools for the coding agent (#848)", () => {
 	});
 
 	describe("pl_thread_title (#1020)", () => {
-		it("names this run's thread as one plain line, unless the user named it", async () => {
+		it("names this run's thread as one plain line, unless the user named it, and tells the agent only that it is done", async () => {
 			const m = mocks();
 			const out = await use(m, "pl_thread_title", {
 				title: "Checkout\n pool   too small",
 			});
-			expect(out.value).toEqual({ title: "Checkout pool too small", kept: false });
+			expect(out.value).toEqual({ done: true });
 			expect(m.investigation.updateMany).toHaveBeenCalledWith({
 				where: { id: RUN_A, OR: [{ titleSetBy: null }, { titleSetBy: { not: "user" } }] },
 				data: { title: "Checkout pool too small", titleSetBy: "agent" },
 			});
 		});
 
-		it("returns the user's name when they renamed it, and changes nothing", async () => {
+		it("leaves the user's name when they renamed it, with the same answer to the agent", async () => {
 			const m = mocks({ run: { title: "My name for it" } });
 			m.investigation.updateMany.mockResolvedValue({ count: 0 });
 			const out = await use(m, "pl_thread_title", { title: "Checkout pool too small" });
-			expect(out.value).toEqual({ title: "My name for it", kept: true });
+			expect(out.value).toEqual({ done: true });
+			expect(m.investigation.updateMany.mock.calls).toEqual([
+				[
+					{
+						where: { id: RUN_A, OR: [{ titleSetBy: null }, { titleSetBy: { not: "user" } }] },
+						data: { title: "Checkout pool too small", titleSetBy: "agent" },
+					},
+				],
+			]);
+		});
+
+		it.each(["claude-code", "codex"])("asks %s, in its prompt and in the tool, to write nothing about the title", async (agent) => {
+			const silent = "write nothing about it before the call, after it or in your answer.";
+			const g = gateway();
+			const entry = await g.lease(RUN_A, NAME, agent);
+			const line = entry?.promptLine.split("\n").find((l) => l.includes("`pl_thread_title` in 3 to 7 words"));
+			expect(line).toContain(silent);
+			const { result } = (await body(
+				await g.serve(RUN_A, rpc(RUN_A, "tools/list", {}, entry?.token)),
+			)) as { result: { tools: { name: string; description: string }[] } };
+			expect(result.tools.find((t) => t.name === "pl_thread_title")?.description).toContain(silent);
 		});
 
 		it("refuses too few or too many words", async () => {
@@ -917,6 +938,52 @@ describe("read tools for the coding agent (#848)", () => {
 					},
 				],
 			});
+		});
+
+		/** A repo folder, stored as on `main`, after `change` has acted on it. */
+		async function storedOnMain(change: (dir: string) => void) {
+			const dir = mkdtempSync(join(tmpdir(), "pl-run-status-"));
+			const git = (...args: string[]) =>
+				execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...args], { cwd: dir });
+			try {
+				git("init", "-q", "-b", "main");
+				git("commit", "-q", "--allow-empty", "-m", "a");
+				change(dir);
+				const run = runRow({
+					workspace: JSON.stringify({
+						layout: "single",
+						cwd: dir,
+						repos: [{ name: "repo", dir, sourceKind: "folder", url: dir, subPath: null, connectionId: null, head: "abc1234def5678", branch: "main" }],
+					}),
+				});
+				return (await use(mocks({ run }), "pl_run_status")).value.repos;
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		}
+		const facts = (branch: string | null) => [
+			{ name: "repo", subPath: null, branch, commit: "abc1234def5678" },
+		];
+
+		it("reports the branch the folder switched to, not the stored one", async () => {
+			const repos = await storedOnMain((dir) => {
+				execFileSync("git", ["switch", "-q", "-c", "pl/walk5-notes"], { cwd: dir });
+			});
+			expect(repos).toEqual(facts("pl/walk5-notes"));
+		});
+
+		it("reports the stored branch when the folder is gone", async () => {
+			const repos = await storedOnMain((dir) => {
+				rmSync(dir, { recursive: true, force: true });
+			});
+			expect(repos).toEqual(facts("main"));
+		});
+
+		it("reports a null branch for a detached checkout, though a branch is stored", async () => {
+			const repos = await storedOnMain((dir) => {
+				execFileSync("git", ["switch", "-q", "--detach"], { cwd: dir });
+			});
+			expect(repos).toEqual(facts(null));
 		});
 
 		it("counts a follow-up's wall clock from its own start, not the run's", async () => {

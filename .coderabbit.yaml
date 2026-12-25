@@ -3,27 +3,13 @@ language: en-US
 reviews:
   profile: chill
   auto_review:
-    # Admission (Sumit1993/rig#150): automatic review is off. The hourly `CodeRabbit summoner`
-    # routine (Sumit1993/rig scripts/coderabbit-routine) summons one PR per hour across every
-    # repo, because the allowance is one review per developer per hour. Marking a PR ready
-    # starts nothing. Sessions never summon by hand: fix, push once, reply in each thread,
-    # and the routine re-reviews. `coderabbit_review` below is the operator's override for a
-    # review now; `labels` gates automatic review only.
-    #
-    # The Claude lane is separate and opt-in here (`admission: label` in
-    # .github/claude-review.yml): it reviews only PRs labelled `claude_review`.
-    # Merge is enforced by `CI gate`, the conventional-title check, and
-    # `required_review_thread_resolution`.
-    #
-    # No dry run exists for this setting: CodeRabbit applies base-branch config
-    # only for open-source repos, so it takes effect the moment it lands on main.
-    # The revert is one commit: set `enabled: true` again.
+    # Automatic review is off: a review starts with an `@coderabbitai review` comment from a
+    # maintainer, or with the `coderabbit_review` label. Marking a PR ready starts nothing.
+    # CodeRabbit reads this file from the base branch, so a change here applies once it is on main.
     enabled: false
     labels:
       - "coderabbit_review"
-    # Still load-bearing under the flip: once a PR IS admitted, this stops a
-    # fix-push loop from spending the counter again on every push. Push fixes as
-    # a batch, then re-request explicitly with `@coderabbitai review`.
+    # Stops a fix-push loop from spending a review on every push: push fixes as a batch, then ask again.
     auto_pause_after_reviewed_commits: 1
     ignore_title_keywords:
       - "WIP"
@@ -34,15 +20,8 @@ reviews:
       - "docs("
       - "chore(main): release"
       - "-minor-patch group"
-  # `request_changes_workflow` is deliberately ABSENT (default: false). It was set
-  # true in #411 so a clean diff would still yield a formal review object for
-  # `review-evidence.sh` to consume; that consumer was deleted in #415. Left on, it
-  # is a redundant second blocker: a REQUEST_CHANGES verdict blocks merge on top of
-  # the unresolved threads that already do, and clearing it needs a dismissal or a
-  # re-review rather than resolving the finding it names.
-  #
-  # Not a rate-limit lever (the limit counts reviews, not files) — this keeps PRs under
-  # the OSS files-per-review cap of 50-150 and off generated noise.
+  # `request_changes_workflow` stays absent (default false): unresolved threads already block the merge.
+  # The filters keep a PR under the plan's files-per-review cap and off generated noise.
   path_filters:
     - "!.changeset/**"
     - "!pnpm-lock.yaml"
@@ -53,11 +32,14 @@ reviews:
     - "!scripts/fakes/**"
     - "!packages/api/scripts/prove-*.ts"
     - "!packages/api/scripts/fixture-*.ts"
+    # Stand-ins for tests, like the fakes above. Other `__fixtures__` folders also hold tests and expected results.
+    - "!packages/@prismalens/engine/src/run/__fixtures__/**"
+    # Sample screens; a release build refuses to open them.
+    - "!packages/frontend/src/design/gallery*.tsx"
   path_instructions:
-    # CodeRabbit cannot execute code; CI at the head is the proof it reads (github-checks).
     - path: "**"
       instructions: >-
-        You cannot run code here. A green `CI gate`, `Unit tests` and `Build & typecheck` at the PR head is the proof that the tests and typecheck pass; never ask the author to confirm a local run. For a test you asked for, read the test itself: it asserts the claim, and its fixture would fail on the old code. When both hold and CI is green at the head, mark the finding addressed. Ask for a new test only when a finding is a behaviour defect a test can show at a public seam; a finding about style, copy, naming or visuals needs none (AGENTS.md, test rule).
+        Judge the code and the tests as written. Never wait for, look up or ask for CI, check runs or a local run: the repository blocks a merge until CI passes. For a test you asked for, read the test itself: it asserts the claim, and its fixture would fail on the old code. When the code fixes a finding, close its thread at once. Ask for a new test only when a finding is a behaviour defect a test can show at a public seam; a finding about style, copy, naming or visuals needs none (AGENTS.md, test rule).
     - path: "packages/*/src/**"
       instructions: >-
         docs.prismalens.io documents a short contract, not every feature; the list is `docs/POLICY.md` in prismalens/prismalens.io. Flag a documentation gap only when this PR changes an item on that list (install or upgrade commands, the basic use of `pl up`, `pl doctor` or `pl upgrade`, starting a first thread, the supported agents and how each signs in, the alert webhook contract, the report's structure, or what leaves the machine, what the agent can reach and where data lives), and name the page. Do not flag new or changed settings, screens, flags, environment variables, events or internal behaviour as documentation gaps: `--help`, the UI and the release notes describe them. One exception: `packages/cli/README.md` lists every top-level `pl` command, so a new or removed command updates it.
@@ -84,35 +66,12 @@ reviews:
         test never asserts; a bare toBeInstanceOf, toBeDefined, truthiness or ">= 1" where the behaviour has an exact
         value, code or message; an expect inside an if, a loop or a mock; a test that returns early instead of failing
         or being skipped by name; a test that pins internals (private helpers, call order, mock call counts) where the
-        public seam or a journey would show the same behaviour; and a fixture the broken code would still pass on. You cannot run this test: a green CI run at the head proves it passes, so never ask the author to confirm a local run.
-# `chat` governs comment-chat commands (@coderabbitai ...), which is a separate
-# surface from the `reviews` block above. It defaults to allow_non_org_members:
-# true, so on a public repo any GitHub user who can comment could otherwise
-# issue commands — see https://docs.coderabbit.ai/guides/commands and
-# https://docs.coderabbit.ai/reference/review-commands.
-#
-# The command that matters here is `@coderabbitai resolve`: it resolves review
-# threads, and required_review_thread_resolution: true (ruleset 18441175) is now
-# the ONLY mechanism that blocks a merge on findings — #415 deleted the
-# review-evidence gate and everything that fed it. So an outside commenter
-# clearing threads on someone else's PR removes the last remaining blocker.
-# That is the whole reason for this change.
-#
-# `@coderabbitai approve` is not a live concern any more: it only submits an
-# approving review when reviews.request_changes_workflow is enabled, and #415
-# removed that setting (deliberately absent above, default false). With it off,
-# the command does nothing.
-#
-# Restricting to org members is a mitigation, not a fix: a PR author who is an
-# org member can still issue `resolve` on their own PR. Ruleset 18441175 stands
-# regardless.
-#
-# Real cost, stated honestly: this also takes @coderabbitai review away from
-# outside contributors as a self-service re-request after
-# auto_pause_after_reviewed_commits stops incremental review on their PR.
-# Acceptable because admission is already a manual maintainer action (auto_review
-# is off; coderabbit_review is applied by hand) — a maintainer can issue the
-# re-request too — and because no merge depends on a CodeRabbit review any more,
-# so the worst case is friction, not a deadlock.
+        public seam or a journey would show the same behaviour; and a fixture the broken code would still pass on. Judge the test
+        as written: never wait for, look up or ask for CI, check runs or a local run. When the code fixes a finding, close its thread at once.
+  tools:
+    github-checks:
+      enabled: false
+# Only org members may give CodeRabbit commands: `@coderabbitai resolve` clears review threads, and
+# unresolved threads are what blocks a merge on findings.
 chat:
   allow_non_org_members: false

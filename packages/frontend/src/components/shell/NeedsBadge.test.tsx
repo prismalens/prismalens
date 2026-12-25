@@ -3,12 +3,14 @@
 // Copyright 2026 Sumit Patel
 
 import type { PendingAsk, ThreadRow, ThreadUnit } from "@prismalens/contracts";
-import { act, createElement, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, createElement, type ReactNode, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import type { ThreadListModel } from "@/lib/thread-list";
 import { threadList } from "@/lib/thread-list";
+import { waitForUi } from "@/test/wait-for-ui";
 import { NeedsBadge, NeedsBadgePart } from "./NeedsBadge";
 import { NeedsList } from "./NeedsList";
 
@@ -17,7 +19,9 @@ import { NeedsList } from "./NeedsList";
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const answer = vi.fn();
+let pathname = "/";
 vi.mock("@tanstack/react-router", () => ({
+	useLocation: () => pathname,
 	useNavigate: () => vi.fn(),
 	Link: ({ children, ...props }: { children?: ReactNode }) =>
 		createElement("a", props, children),
@@ -27,6 +31,7 @@ vi.mock("@/components/shared/Hint", () => ({
 }));
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useAnswerAsk: () => ({ mutate: answer, isPending: false }),
+	useAnsweredHere: () => [],
 	// The Interrupted card's Resume (`needs.resume`).
 	useResumeInvestigation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
@@ -37,7 +42,12 @@ vi.mock("@/lib/api/hooks/use-settings-orpc", () => ({
 	useHarnesses: () => ({ data: undefined }),
 }));
 let listed: ThreadListModel;
+vi.mock("@/components/shell/ThreadMenu", () => ({
+	ThreadContextMenu: ({ children }: { children?: ReactNode }) => children,
+	ThreadMenu: () => null,
+}));
 vi.mock("@/components/shell/ThreadList", () => ({
+	RowProviders: ({ children }: { children?: ReactNode }) => children,
 	useThreadListModel: () => ({ model: listed, asks: new Map() }),
 }));
 vi.mock("@/hooks/use-operator", () => ({
@@ -88,6 +98,9 @@ const permission = (threadId: string): RowAskEntry => ({
 
 let container: HTMLDivElement;
 let root: Root;
+/** A failed thread's Retry sends a message, so its row reads the query client. */
+const inApp = (el: ReactNode) =>
+	createElement(QueryClientProvider, { client: new QueryClient() }, el);
 
 beforeEach(() => {
 	answer.mockReset();
@@ -107,24 +120,20 @@ const list = (
 	asks = new Map<string, RowAskEntry[]>(),
 ) =>
 	act(async () =>
-		root.render(createElement(NeedsList, { needs, asks, now: NOW })),
+		root.render(inApp(createElement(NeedsList, { needs, asks, now: NOW }))),
 	);
-const tiers = () =>
-	Array.from(document.querySelectorAll('[data-testid="needs-tier"]')).map(
+const kinds = () =>
+	Array.from(document.querySelectorAll('[data-testid="needs-kind"]')).map(
 		(t) => ({
 			label: t.getAttribute("aria-label"),
-			icons: Array.from(t.querySelectorAll('h3 [role="img"]')).map((i) =>
-				i.getAttribute("aria-label"),
-			),
-			count: t.querySelector("h3")?.textContent,
-			rows: Array.from(t.querySelectorAll('[data-testid="needs-row"]')).map(
-				(r) => r.getAttribute("data-id"),
-			),
+			rows: Array.from(
+				t.querySelectorAll('[data-testid="thread-row-wrap"]'),
+			).map((r) => r.getAttribute("data-row")),
 		}),
 	);
 
-describe("the Needs you list groups waiting threads by the status registry's urgency (#1247 D25)", () => {
-	it("puts asks first, then Interrupted and Blocked, each tier headed by its icons and its count", async () => {
+describe("the Needs you list groups threads by what they need", () => {
+	it("puts questions first, then approvals, then what only wants a look, each with its count", async () => {
 		const model = threadList([
 			unit(thread("i", "interrupted")),
 			unit(thread("q", "question")),
@@ -132,57 +141,107 @@ describe("the Needs you list groups waiting threads by the status registry's urg
 			unit(thread("a", "approval")),
 		]);
 		await list(model.needs);
-		expect(tiers()).toEqual([
-			{
-				label: "Question, Approval needed: 2",
-				icons: ["Question", "Approval needed"],
-				count: "2",
-				rows: ["q", "a"],
-			},
-			{
-				label: "Interrupted, Blocked: 2",
-				icons: ["Interrupted", "Blocked"],
-				count: "2",
-				rows: ["i", "b"],
-			},
+		expect(kinds()).toEqual([
+			{ label: "Questions: 1", rows: ["q"] },
+			{ label: "Approvals: 1", rows: ["a"] },
+			{ label: "To look at: 2", rows: ["i", "b"] },
 		]);
 	});
 
-	it("words a row's status and its ask beside the title", async () => {
+	it("says so when nothing needs you", async () => {
+		await list([]);
+		expect(container.textContent).toBe("Nothing needs you");
+	});
+
+	it("draws the sidebar's own row: its mark, title and project line", async () => {
 		const model = threadList([unit(thread("p", "approval"))]);
 		await list(model.needs, new Map([["p", [permission("p")]]]));
 		const row = container.querySelector(
-			'[data-testid="needs-row"]',
+			'[data-testid="thread-row-wrap"]',
 		) as HTMLElement;
+		expect(
+			row.querySelector("[data-fact=status]")?.getAttribute("aria-label"),
+		).toMatch(/^Approval needed/);
 		expect(row.querySelector("[data-fact=title]")?.textContent).toBe(
 			"Thread p",
 		);
-		expect(row.querySelector("[data-status=approval]")?.textContent).toBe(
-			"Approval needed",
-		);
-		expect(row.querySelector("[data-fact=cause]")?.textContent).toBe(
-			"Run kubectl rollout restart",
+		expect(row.querySelector('[data-testid="row-place"]')?.textContent).toBe(
+			"No project",
 		);
 	});
 
-	// 546388e43: the row's one fix is Answer, which opens the ask beside it.
-	it("answers a waiting permission with Approve from the row's Answer", async () => {
+	it("answers a waiting permission with Approve from the row's own card", async () => {
 		const model = threadList([unit(thread("p", "approval"))]);
 		await list(model.needs, new Map([["p", [permission("p")]]]));
-		const fix = container.querySelector(
-			'[data-testid="needs-fix"]',
-		) as HTMLButtonElement;
-		expect(fix.dataset.fix).toBe("answer");
-		await act(async () => fix.click());
-		const approve = Array.from(
-			document.querySelectorAll('[data-testid="needs-ask-card"] button'),
-		).find((b) => b.textContent === "Approve") as HTMLButtonElement;
-		await act(async () => approve.click());
+		const row = container.querySelector(
+			'[data-testid="thread-row"]',
+		) as HTMLElement;
+		await act(async () => {
+			row.dispatchEvent(
+				new KeyboardEvent("keydown", { key: " ", bubbles: true }),
+			);
+		});
+		const approve = () =>
+			document.querySelector<HTMLButtonElement>(
+				'[data-testid="row-ask-card"] [data-testid="row-ask-approve"]',
+			);
+		await waitForUi(() => expect(approve()).not.toBeNull());
+		// A press that lands as the card appears is dropped (RowAskPop's ARM_MS).
+		await act(async () => {
+			await new Promise((r) => setTimeout(r, 450));
+		});
+		await act(async () => approve()?.click());
 		expect(answer.mock.calls[0]?.[0]).toEqual({
 			id: "p",
 			askId: "ask-p",
 			answer: { kind: "permission", decision: "approve", scope: "once" },
 		});
+	});
+
+	it("answers by the keys the open card names, Y and N, and by none while it is closed or has just opened", async () => {
+		const model = threadList([unit(thread("p", "approval"))]);
+		await list(model.needs, new Map([["p", [permission("p")]]]));
+		const press = (key: string) =>
+			act(async () => {
+				document.body.dispatchEvent(
+					new KeyboardEvent("keydown", { key, bubbles: true }),
+				);
+			});
+		await press("y");
+		expect(answer.mock.calls).toEqual([]);
+		const row = container.querySelector(
+			'[data-testid="thread-row"]',
+		) as HTMLElement;
+		await act(async () => {
+			row.dispatchEvent(
+				new KeyboardEvent("keydown", { key: " ", bubbles: true }),
+			);
+		});
+		await waitForUi(() =>
+			expect(
+				document.querySelector('[data-testid="row-ask-card"]'),
+			).not.toBeNull(),
+		);
+		await press("y");
+		expect(answer.mock.calls).toEqual([]);
+		// The card takes keys once it has stood for 400 ms.
+		await act(async () => {
+			await new Promise((r) => setTimeout(r, 450));
+		});
+		await press("y");
+		await press("n");
+		expect(answer.mock.calls.map(([sent]) => sent)).toEqual([
+			{
+				id: "p",
+				askId: "ask-p",
+				answer: { kind: "permission", decision: "approve", scope: "once" },
+			},
+			{
+				id: "p",
+				askId: "ask-p",
+				answer: { kind: "permission", decision: "deny" },
+			},
+		]);
 	});
 });
 
@@ -191,18 +250,24 @@ describe("the Needs you badge (#1247 D25)", () => {
 		container.querySelector('[data-testid="badge"]') as HTMLButtonElement;
 	const draw = () =>
 		act(async () =>
-			root.render(createElement(NeedsBadge, { testId: "badge" })),
+			root.render(inApp(createElement(NeedsBadge, { testId: "badge" }))),
 		);
 
-	it("shows the count with the most urgent status, and nothing when nothing waits", async () => {
+	it("shows one number for all of it, marked for an answer first, and nothing when nothing waits", async () => {
 		listed = threadList(
 			[unit(thread("i", "interrupted")), unit(thread("q", "question"))],
 			9,
 		);
 		await draw();
 		expect(badge().textContent).toBe("9");
-		expect(badge().getAttribute("aria-label")).toBe("9 waiting for you");
-		expect(badge().dataset.urgent).toBe("question");
+		expect(badge().getAttribute("aria-label")).toBe(
+			"1 to answer, 8 need a look",
+		);
+		expect(badge().dataset.asks).toBe("true");
+		listed = threadList([unit(thread("i", "interrupted"))], 12);
+		await draw();
+		expect(badge().textContent).toBe("9+");
+		expect(badge().dataset.asks).toBeUndefined();
 		listed = threadList([]);
 		await draw();
 		expect(badge()).toBeNull();
@@ -231,7 +296,7 @@ describe("the Needs you badge (#1247 D25)", () => {
 			vi.advanceTimersByTime(150);
 		});
 		expect(
-			popover()?.querySelectorAll('[data-testid="needs-row"]').length,
+			popover()?.querySelectorAll('[data-testid="thread-row-wrap"]').length,
 		).toBe(2);
 		await act(async () => {
 			badge().dispatchEvent(
@@ -256,7 +321,7 @@ describe("the Needs you badge (#1247 D25)", () => {
 			vi.advanceTimersByTime(150);
 		});
 		expect(
-			popover()?.querySelectorAll('[data-testid="needs-tier"]').length,
+			popover()?.querySelectorAll('[data-testid="needs-kind"]').length,
 		).toBe(2);
 	});
 	it("stays closed after Escape though focus returns to the badge", async () => {
@@ -292,18 +357,49 @@ describe("the Needs you badge (#1247 D25)", () => {
 		await act(async () => vi.advanceTimersByTime(300));
 		expect(popover()).toBeNull();
 	});
+	it("closes when a thread opens from it, and takes no focus back from that thread", async () => {
+		listed = threadList([unit(thread("q", "question"))]);
+		await NeedsBadgePart.preload(true);
+		await draw();
+		await act(async () => badge().click());
+		const popover = () =>
+			document.querySelector(
+				'[data-testid="needs-popover"][data-state="open"]',
+			);
+		expect(popover()).not.toBeNull();
+		// The opened thread's message box, which takes the focus as its page draws.
+		const box = document.createElement("textarea");
+		document.body.append(box);
+		pathname = "/threads/q";
+		await act(async () => {
+			box.focus();
+			root.render(inApp(createElement(NeedsBadge, { testId: "badge" })));
+		});
+		await act(async () => new Promise((r) => setTimeout(r, 20)));
+		expect(popover()).toBeNull();
+		expect(document.activeElement).toBe(box);
+		box.remove();
+		pathname = "/";
+	});
 	it("opens the list for a click that came before the badge's code had loaded", async () => {
 		vi.resetModules();
 		const fresh = await import("./NeedsBadge");
 		listed = threadList([unit(thread("q", "question"))]);
 		await act(async () =>
-			root.render(createElement(fresh.NeedsBadge, { testId: "badge" })),
+			root.render(
+				// React runs a new part's effects twice here, as the dev app does.
+				createElement(
+					StrictMode,
+					null,
+					inApp(createElement(fresh.NeedsBadge, { testId: "badge" })),
+				),
+			),
 		);
 		await act(async () => badge().click());
 		await act(async () => {
 			await fresh.NeedsBadgePart.preload(true);
 		});
-		await vi.waitFor(() =>
+		await waitForUi(() =>
 			expect(
 				document.querySelector(
 					'[data-testid="needs-popover"][data-state="open"]',

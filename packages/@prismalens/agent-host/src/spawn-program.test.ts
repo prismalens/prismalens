@@ -7,7 +7,7 @@ import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { type SpawnImpl, spawnProgram } from "./spawn-program.js";
-import { probeVersion, versionOf } from "./process.js";
+import { directToThisComputer, probeVersion, spawnAgent, versionOf } from "./process.js";
 
 it("aborting a version probe sends SIGKILL and returns no version", async () => {
 	const kill = vi.spyOn(ChildProcess.prototype, "kill");
@@ -152,30 +152,6 @@ describe("spawnProgram rethrows everything else unchanged", () => {
 		expect(thrown).toBe(err);
 		expect(f.nodeSpawn).not.toHaveBeenCalled();
 	});
-
-	it("rethrows the same object when the command cannot be resolved", () => {
-		const err = metaError();
-		const f = fake("win32", null, err);
-		let thrown: unknown;
-		try {
-			spawnProgram("ghost", [], OPTS, f.impl);
-		} catch (e) {
-			thrown = e;
-		}
-		expect(thrown).toBe(err);
-		expect(f.nodeSpawn).not.toHaveBeenCalled();
-	});
-});
-
-describe("spawnProgram when cross-spawn succeeds", () => {
-	it("returns its child and never resolves or starts directly", () => {
-		const f = fake("win32", "C:\\tools\\a.exe", null);
-		const child = spawnProgram("a", ["1"], OPTS, f.impl);
-		expect(child).toBe(f.crossChild);
-		expect(f.crossSpawn).toHaveBeenCalledWith("a", ["1"], OPTS);
-		expect(f.resolve).not.toHaveBeenCalled();
-		expect(f.nodeSpawn).not.toHaveBeenCalled();
-	});
 });
 
 const WINDOWS_ONLY = process.platform !== "win32";
@@ -208,6 +184,15 @@ async function runSum(exe: string): Promise<{ out: string; code: number | null }
 }
 
 describe("spawnProgram starting real programs", () => {
+	it("reports a bare command that is not on PATH as Node reports a missing program: by the child's error event, naming the command", async () => {
+		const child = spawnProgram("plghost", ["1"], { stdio: "pipe", env: { PATH: tmpdir() } });
+		const closed = new Promise((resolve) => child.once("close", resolve));
+		const failed = new Promise((resolve) => child.once("error", resolve));
+		expect(child.pid).toBeUndefined();
+		expect(await failed).toMatchObject({ code: "ENOENT", message: "spawn plghost ENOENT", syscall: "spawn plghost", path: "plghost" });
+		await closed;
+	});
+
 	it.skipIf(WINDOWS_ONLY)(
 		"starts a plain .exe in a folder named with ^ and prints its output (Windows only: cross-spawn 8's ^/% check exists only there)",
 		async () => {
@@ -350,5 +335,64 @@ setTimeout(() => {}, 20000);`,
 	it("leaves versionOf returning the version string, or null on failure", async () => {
 		expect(await versionOf(process.execPath, 5000)).toBe(process.versions.node);
 		expect(await versionOf(program("exit7-string", "process.exit(7);"), 5000)).toBeNull();
+	});
+});
+
+describe("behind a proxy, this computer is reached directly", () => {
+	const own = "127.0.0.1,localhost,::1";
+	const proxy = "http://proxy.corp:3128";
+	const both = (value: string) =>
+		process.platform === "win32" ? { NO_PROXY: value } : { NO_PROXY: value, no_proxy: value };
+
+	it.each(["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"])(
+		"%s alone is enough",
+		(name) => {
+			expect(directToThisComputer({ PATH: "/bin", [name]: proxy })).toEqual({ PATH: "/bin", [name]: proxy, ...both(own) });
+		},
+	);
+
+	it.each([
+		["their entries stay as written, first", { NO_PROXY: "corp.example, .lan" }, `corp.example, .lan,${own}`],
+		["one already there is not repeated", { no_proxy: "LOCALHOST,127.0.0.1" }, "LOCALHOST,127.0.0.1,::1"],
+		["all three there: nothing is added", { NO_PROXY: "::1 localhost 127.0.0.1" }, "::1 localhost 127.0.0.1"],
+		["a port or a longer name is another entry", { NO_PROXY: "localhost:3000,mylocalhost" }, `localhost:3000,mylocalhost,${own}`],
+		["* stays *", { NO_PROXY: "*" }, "*"],
+		["* among others is not made to mean everything", { NO_PROXY: "a.example,*" }, `a.example,*,${own}`],
+		["an empty value is none", { NO_PROXY: "" }, own],
+		["two names with two values keep both", { NO_PROXY: "a.example", no_proxy: "b.example" }, `a.example,b.example,${own}`],
+		["two names with one value keep it once", { NO_PROXY: "a.example", no_proxy: "a.example" }, `a.example,${own}`],
+	])("%s", (_name, theirs, value) => {
+		expect(directToThisComputer({ HTTP_PROXY: proxy, ...theirs })).toEqual({ HTTP_PROXY: proxy, ...both(value) });
+	});
+
+	it.each([[{}], [{ HTTP_PROXY: "" }], [{ NO_PROXY: "corp.example" }], [{ no_proxy: "corp.example" }]])(
+		"without a proxy %j is left alone",
+		(env) => {
+			const before = { ...env };
+			expect(directToThisComputer(env)).toEqual(before);
+			expect(env).toEqual(before);
+		},
+	);
+
+	it("an agent started with a proxy gets it, and its plan is not changed", async () => {
+		const env = {
+			...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+			https_proxy: proxy,
+			no_proxy: "corp.example",
+		};
+		const before = { ...env };
+		const child = spawnAgent({
+			command: process.execPath,
+			args: ["-e", "console.log(JSON.stringify(Object.entries(process.env).filter(([k]) => /^(no|https)_proxy$/i.test(k)).sort()))"],
+			cwd: process.cwd(),
+			env,
+		});
+		let out = "";
+		child.stdout.setEncoding("utf8").on("data", (d: string) => {
+			out += d;
+		});
+		await new Promise((done) => child.once("close", done));
+		expect(JSON.parse(out)).toEqual(Object.entries({ https_proxy: proxy, ...both(`corp.example,${own}`) }).sort());
+		expect(env).toEqual(before);
 	});
 });

@@ -2,7 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 /** `pl --version` on a Windows `.cmd` shim: Node cannot spawn one without cmd.exe (#634). */
-import { resolveOnPath } from "@prismalens/config/harness-selection";
+import {
+	resolveOnPath,
+	windowsProgram,
+} from "@prismalens/config/harness-selection";
 
 /** `.cmd`/`.bat` — the npm shim extensions Node's own spawn cannot exec directly on Windows. */
 const CMD_SHIM_RE = /\.(cmd|bat)$/i;
@@ -101,13 +104,13 @@ export function windowsSpawnPlan(
 	const target = CMD_SHIM_RE.test(command) ? command : resolved;
 	if (target === null || !CMD_SHIM_RE.test(target))
 		return { command, args, options: {} };
-	const comSpec = process.env.ComSpec ?? "cmd.exe";
 	const line = [
 		escapeBatchCommand(target),
 		...args.map(escapeBatchArgument),
 	].join(" ");
 	return {
-		command: comSpec,
+		// Not ComSpec: the line is written for cmd.exe.
+		command: windowsProgram("System32", "cmd.exe"),
 		args: ["/d", "/e:on", "/v:off", "/s", "/c", `"${line}"`],
 		options: { windowsVerbatimArguments: true },
 	};

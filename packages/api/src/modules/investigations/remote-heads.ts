@@ -7,7 +7,8 @@ import { readFile } from "node:fs/promises";
  * poll's head read, or `git ls-remote` for a pushed branch with no watch. Kept per worktree.
  */
 import { isAbsolute, join } from "node:path";
-import { PR_WATCH_EVERY_MS } from "@prismalens/contracts";
+import { branchAt } from "@prismalens/agent-host";
+import { PR_WATCH_EVERY_MS, type RunWorkspace } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
 import { gitEnv } from "../../core/harness/git-env.js";
 import {
@@ -73,6 +74,25 @@ export async function gitDirOf(dir: string): Promise<string | null> {
 export async function branchOfDir(gitDir: string): Promise<string | null> {
 	const head = await readFile(join(gitDir, "HEAD"), "utf8").catch(() => "");
 	return /^ref:\s*refs\/heads\/(.+?)\s*$/.exec(head)?.[1] ?? null;
+}
+
+/**
+ * The branch each repo is on, null on none: its folder's now, else the last one kept, else the
+ * one recorded at the start. `folder: false` reads no disk: an unplugged drive holds a read for
+ * many seconds, and a person's own checkout moves on once its thread is done.
+ */
+export function workspaceBranches(
+	ws: RunWorkspace | null,
+	{ folder = true } = {},
+): Promise<(string | null)[]> {
+	const reads = folder && ws?.layout !== "folder" && ws?.layout !== "unmapped";
+	return Promise.all(
+		(ws?.repos ?? []).map(async (repo) => {
+			const now = reads ? await branchAt(repo.dir) : undefined;
+			if (now !== undefined) return now;
+			return repo.lastBranch !== undefined ? repo.lastBranch : repo.branch;
+		}),
+	);
 }
 
 const probe = async (cwd: string, args: string[]) =>
