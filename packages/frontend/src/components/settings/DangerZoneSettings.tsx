@@ -57,7 +57,7 @@ export function DangerZoneSettings() {
 					</SettingRow>
 					<SettingRow
 						label="Factory reset"
-						description="Reset data, plus every integration and setting; local projects stay and devices stay paired"
+						description="Reset data, plus every integration and setting; local projects and paired devices stay"
 					>
 						<Button
 							variant="danger"
