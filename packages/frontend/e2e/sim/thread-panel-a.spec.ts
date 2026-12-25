@@ -13,6 +13,7 @@ import {
 	test,
 } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
+import { simClientEnv } from "../../../../scripts/sim/lib.mjs";
 import { readSim } from "../bar/bar";
 
 /**
@@ -244,7 +245,7 @@ test.describe
 						encoding: "utf8",
 						env: {
 							...process.env,
-							PRISMALENS_HOME: simState.workspace,
+							...simClientEnv(simState.workspace),
 						},
 						timeout: 300_000,
 					},
