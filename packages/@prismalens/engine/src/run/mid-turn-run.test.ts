@@ -769,8 +769,10 @@ describe.each([
 	});
 
 	it("does not go in once the turn was told to stop", async () => {
-		const r = opencode([codexTool(), hold, closes(), words("Done.", "m-2")]);
+		// The stopped turn stays open for a while: the agent takes its time to answer the cancel.
+		const r = opencode([codexTool(), { delayMs: 3000 }, closes(), words("Done.", "m-2")]);
 		await r.toolRuns();
+		await wait(800);
 		expect(r.stop()).toBe(true);
 		r.press(line(A, "alpha"));
 		await wait(SETTLED);
