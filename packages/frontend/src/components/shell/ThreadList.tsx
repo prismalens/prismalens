@@ -301,7 +301,7 @@ const ListFoot = ({ children }: { children: ReactNode }) => (
 /** The list's place while its threads, or this device's sign-in, are read. */
 export const ListLoading = () => (
 	<div
-		className="flex flex-col gap-4 px-8 pt-12"
+		className="flex flex-col gap-4 px-8 pt-3"
 		aria-busy
 		data-testid="threads-loading"
 	>
