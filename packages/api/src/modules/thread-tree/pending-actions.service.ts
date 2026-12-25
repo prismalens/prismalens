@@ -669,6 +669,8 @@ export class PendingActionsService {
 
 	/** What the person decided, for the thread's one line about it. Words never hold a delivery back. */
 	private about(row: PendingAction): { about?: string } {
+		// Only a call that follows the level names its action.
+		if (!followsLevel(row.tool)) return {};
 		try {
 			const executor = this.executors.get(plToolName(row.tool));
 			const action = executor?.describe(JSON.parse(row.args)).action;
