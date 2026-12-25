@@ -1000,6 +1000,8 @@ export function deriveTranscript(
 		items.splice(i, 1);
 		for (const [id, at] of Array.from(inboundAt))
 			if (at > i) inboundAt.set(id, at - 1);
+		if (standingAt > i) standingAt--;
+		if (lastFollowUpAt > i) lastFollowUpAt--;
 	};
 	// The PR a watch last met or let go, for the incoming row its wake brings.
 	let watchedPr: string | undefined;
@@ -1821,7 +1823,7 @@ export function deriveTranscript(
 			(byOperator.has(it.row.messageId) ||
 				(it.row.state === "delivered" && carried.has(it.row.messageId)))
 		)
-			items.splice(i, 1);
+			cutItem(i);
 	}
 
 	if (!atTail) {
