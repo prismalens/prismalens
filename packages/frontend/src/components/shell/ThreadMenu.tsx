@@ -36,6 +36,7 @@ import { senderName } from "@/lib/sender";
 import { settleEndsLine } from "@/lib/settle-holds";
 import { threadLink } from "@/lib/thread-rows";
 import { rowSettleable, rowSettled } from "@/lib/thread-status";
+import { pinThread } from "./pin-thread";
 import type {
 	PageState,
 	ThreadCtx,
@@ -118,17 +119,11 @@ export async function allEvents(id: string): Promise<CanonicalEvent[]> {
 }
 
 /** A notice's one button. */
-const noticeButton = (label: string, testId: string, onClick: () => void) =>
-	(
-		<Button
-			size="sm"
-			variant="secondary"
-			onClick={onClick}
-			data-testid={testId}
-		>
-			{label}
-		</Button>
-	) as never;
+const noticeButton = (label: string, testId: string, onClick: () => void) => (
+	<Button size="sm" variant="secondary" onClick={onClick} data-testid={testId}>
+		{label}
+	</Button>
+);
 
 /** Why "Rename automatically" kept the title, by the server's outcome. */
 const NAME_AGAIN_WHY: Record<string, string> = {
@@ -236,6 +231,7 @@ export function useThreadCtx(
 	};
 	const standalone = !thread.scheduleId;
 	const ctx: ThreadCtx = {
+		id: thread.id,
 		rename: done(() => (onRename ? onRename() : setRenaming(thread))),
 		nameAgain: done(() => {
 			setNaming(true);
@@ -258,14 +254,10 @@ export function useThreadCtx(
 				)
 				.finally(() => setNaming(false));
 		}),
-		togglePin: done(() => {
-			// The reader moved this row: the list applies it now, not after they leave (#1247 D25).
-			userMovedThreads([thread.id]);
-			void threadMenuMutations
-				.pin(queryClient)
-				.mutate({ id: thread.id, on: !thread.pinnedAt })
-				.catch(() => {});
-		}),
+		togglePin: () => {
+			onDone?.();
+			return pinThread(queryClient, thread);
+		},
 		toggleArchive: done(doArchive),
 		settle: done(() => onSettle?.()),
 		unsettle: done(() => {

@@ -84,13 +84,11 @@ export async function openAskCard(page: Page, wrap: Locator): Promise<Locator> {
 	return card;
 }
 
-/** What the bar over the list counts: threads to answer and threads to look at. */
+/** How many threads need you, as the server counts them; what the screen says is held to it. */
 export async function needsCount(page: Page): Promise<number> {
-	let sum = 0;
-	for (const part of ["needs-bar-answer", "needs-bar-look"])
-		sum += Number.parseInt(
-			(await page.getByTestId(part).textContent()) ?? "",
-			10,
-		);
-	return sum;
+	const res = await page.request.get("/api/threads/feed?cursor=0");
+	const { counts } = (await res.json()) as {
+		counts: { needsThreads: number };
+	};
+	return counts.needsThreads;
 }

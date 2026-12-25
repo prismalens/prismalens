@@ -11,6 +11,7 @@ import {
 	RouterProvider,
 } from "@tanstack/react-router";
 import { expect, it } from "vitest";
+import { useNeedsCount } from "@/lib/attention/needs-count";
 import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { ThreadList } from "./ThreadList";
@@ -28,6 +29,9 @@ const failedAt = (at: string) => ({
 	unseen: false,
 });
 
+/** What the tab title counts: the list gives it. */
+const Count = () => <output data-testid="count">{useNeedsCount()}</output>;
+
 /** The list over a feed whose one seen failure turns a day old at `day`; `needsOn(n)` says whether read n still counts it. */
 async function drawList(
 	day: number,
@@ -36,7 +40,14 @@ async function drawList(
 ) {
 	localStorage.clear();
 	const failed = failedAt(new Date(day - FAILURE_NEEDS_MS).toISOString());
-	const root = createRootRoute({ component: ThreadList });
+	const root = createRootRoute({
+		component: () => (
+			<>
+				<Count />
+				<ThreadList />
+			</>
+		),
+	});
 	const router = createRouter({
 		routeTree: root.addChildren([
 			createRoute({ getParentRoute: () => root, path: "/" }),
@@ -76,10 +87,7 @@ async function drawList(
 	return {
 		acknowledgeUnmocked,
 		reads: () => reads,
-		look: () =>
-			container
-				.querySelector('[data-testid="needs-bar-look"]')
-				?.getAttribute("aria-label"),
+		look: () => container.querySelector('[data-testid="count"]')?.textContent,
 	};
 }
 
@@ -91,15 +99,15 @@ it.each([
 	async (_, loaded) => {
 		const day = Date.now() + 700;
 		const list = await drawList(day, () => Date.now() < day, loaded);
-		await waitForUi(() => expect(list.look()).toBe("1 needs a look"));
-		await waitForUi(() => expect(list.look()).toBe("0 need a look"));
+		await waitForUi(() => expect(list.look()).toBe("1"));
+		await waitForUi(() => expect(list.look()).toBe("0"));
 		list.acknowledgeUnmocked();
 	},
 );
 
 it("reads the feed again when an answer worked out before that time arrives after it", async () => {
 	const list = await drawList(Date.now() - 1000, (read) => read === 1);
-	await waitForUi(() => expect(list.look()).toBe("0 need a look"));
+	await waitForUi(() => expect(list.look()).toBe("0"));
 	expect(list.reads()).toBe(2);
 	list.acknowledgeUnmocked();
 });
@@ -109,6 +117,6 @@ it("reads the feed once more, not over and over, when the server still counts a 
 	await waitForUi(() => expect(list.reads()).toBe(2));
 	await new Promise((done) => setTimeout(done, 500));
 	expect(list.reads()).toBe(2);
-	expect(list.look()).toBe("1 needs a look");
+	expect(list.look()).toBe("1");
 	list.acknowledgeUnmocked();
 });

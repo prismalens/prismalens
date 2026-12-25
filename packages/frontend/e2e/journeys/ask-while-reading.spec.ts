@@ -103,13 +103,13 @@ test("an approval answered on another page stays answered here once you have gon
 
 	const box = page.getByTestId("composer-input");
 	await box.fill("Thanks fake-session:live");
+	// The page posts the thread's read position on a timer of its own.
 	const sent = page.waitForResponse(
-		(r) => r.request().method() === "POST" && r.url().includes(id),
+		(r) =>
+			r.request().method() === "POST" &&
+			new URL(r.url()).pathname === `/api/threads/${id}/messages`,
 	);
 	await box.press("Enter");
-	expect(new URL((await sent).url()).pathname).toBe(
-		`/api/threads/${id}/messages`,
-	);
 	expect((await sent).status()).toBe(202);
 	await expect(box).toHaveText("");
 	// Each run's end opens one more stream, which sends the ask and its answer again.
