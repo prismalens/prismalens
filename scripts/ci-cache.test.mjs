@@ -330,7 +330,7 @@ test("a ci.yml run, PR or main, leaves macos-tests and macOS/Windows gate-side-c
 
 	assert.equal(
 		proofs.jobs["macos-tests"].if,
-		"(inputs.full || inputs.code) && !inputs.ci",
+		"inputs.suite == 'macos-tests' || ((inputs.full || inputs.code) && !inputs.ci)",
 	);
 
 	const sideChecks = proofs.jobs["gate-side-checks"];
@@ -397,13 +397,13 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 	);
 	assert.equal(
 		jobs["macos-tests"].if,
-		"(inputs.full || inputs.code) && !inputs.ci",
+		"inputs.suite == 'macos-tests' || ((inputs.full || inputs.code) && !inputs.ci)",
 	);
 	// Only these are manual suite picks; workflow_call has no suite.
 	assert.deepEqual(proofs.on.workflow_dispatch.inputs.suite, {
 		description: proofs.on.workflow_dispatch.inputs.suite.description,
 		type: "choice",
-		options: ["windows-tests", "api-repeat", "launchd-update"],
+		options: ["windows-tests", "macos-tests", "api-repeat", "launchd-update"],
 		default: "windows-tests",
 		required: true,
 	});
@@ -411,7 +411,7 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 		Object.entries(jobs)
 			.filter(([, job]) => JSON.stringify(job).includes("inputs.suite"))
 			.map(([name]) => name),
-		["pack", "windows-tests", "api-repeat", "launchd-update"],
+		["pack", "macos-tests", "windows-tests", "api-repeat", "launchd-update"],
 	);
 	assert.equal(jobs["api-repeat"].if, "inputs.suite == 'api-repeat'");
 	assert.equal(
