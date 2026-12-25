@@ -106,7 +106,7 @@
 
   code, pre, kbd, samp {
     font-family: var(--font-mono);
-    font-size: 0.92em;
+    font-size: max(12px, 0.92em);
   }
 
   pre {
@@ -222,12 +222,12 @@
 }
 .composer-editor .md-code {
   font-family: var(--font-mono);
-  font-size: 0.92em;
+  font-size: max(12px, 0.92em);
   background-color: var(--surface-4);
 }
 .composer-editor p.md-fence {
   font-family: var(--font-mono);
-  font-size: 0.92em;
+  font-size: max(12px, 0.92em);
   background-color: var(--surface-4);
   padding: 0 8px;
 }

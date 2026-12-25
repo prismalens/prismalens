@@ -60,6 +60,7 @@ export function PermissionsSettings() {
 									)}
 								</>
 							}
+							wholeDescription
 							testId={`permissions-level-${level}`}
 						/>
 					))}
@@ -102,6 +103,7 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 	const offered = levelsOffered(harness);
 	return (
 		<SettingRow
+			wholeDescription
 			label={
 				<span className="flex items-center gap-2">
 					<AgentMark id={harness.id} className="size-4" />

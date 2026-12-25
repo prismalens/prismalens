@@ -211,13 +211,16 @@
 	}
 
 	/* An icon draws a pixel smaller each side than its box, so it never outweighs the words beside
-	   it and no target or column moves. The 12px sizes and below already draw at that size. */
+	   it and no target or column moves. The 12px sizes and below already draw at that size, and a
+	   chevron or arrow is too thin a shape to lose any. */
 	:where(
 		svg.lucide:not(
 			.size-1\.5,
 			.size-2,
 			.size-2\.5,
 			.size-3,
+			[class*="lucide-chevron"],
+			[class*="lucide-arrow"],
 			[data-size$="xs"] > :not([class*="size-"])
 		)
 	) {
@@ -242,7 +245,8 @@
 	--surface-2: oklch(1 0 0);
 	--surface-3: oklch(0.935 0.007 235);
 	--surface-4: oklch(0.89 0.009 235);
-	--track: oklch(0.6 0.01 235);
+	--track: oklch(0.87 0.01 235);
+	--control-edge: oklch(0.6 0.01 235);
 	--well: oklch(0.943 0.007 235);
 	--sidebar: oklch(0.96 0.006 235);
 	--hairline: oklch(0.25 0.03 235 / 0.08);
@@ -310,7 +314,8 @@
 	--surface-2: oklch(0.235 0.014 240);
 	--surface-3: oklch(0.275 0.015 240);
 	--surface-4: oklch(0.325 0.016 240);
-	--track: oklch(0.56 0.016 240);
+	--track: var(--surface-4);
+	--control-edge: oklch(0.56 0.016 240);
 	--well: oklch(0.155 0.011 240);
 	--sidebar: oklch(0.17 0.012 240);
 	--hairline: oklch(1 0 0 / 0.06);
