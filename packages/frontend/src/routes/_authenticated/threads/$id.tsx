@@ -40,7 +40,7 @@ export const Route = createFileRoute("/_authenticated/threads/$id")({
 		void context.queryClient.prefetchQuery(
 			orpc.investigations.get.queryOptions({ input: { id: params.id } }),
 		);
-		prefetchWindow(params.id, threadLanding());
+		prefetchWindow(params.id, threadLanding(params.id));
 		if (deps.changes)
 			void context.queryClient.prefetchQuery(
 				scopedChangesOptions(params.id, deps.scope ?? "all", deps.turn),

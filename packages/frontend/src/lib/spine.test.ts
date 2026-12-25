@@ -202,10 +202,10 @@ describe("turnFolds (#1020)", () => {
 		expect(turnFolds(items, false).map((f) => f.key)).toEqual(["fold-o1"]);
 	});
 
-	it("says Worked with no time when the turn kept none", () => {
+	it("says no time when the turn kept none", () => {
 		const [fold] = turnFolds([{ kind: "operator", key: "o", state: "started" }, { kind: "tools", key: "t" }], false);
 		expect(fold?.seconds).toBeNull();
-		expect(workedLabel(null)).toBe("Worked");
+		expect(workedLabel(null)).toBeNull();
 		expect(workedLabel(252)).toBe("Worked for 4m 12s");
 	});
 
@@ -245,13 +245,10 @@ describe("turnFolds (#1020)", () => {
 		expect(turnFolds(items, false).map((f) => f.seconds)).toEqual([42, 8]);
 	});
 
-	it("drops a duration under a second, and draws no line for a turn with neither time nor steps", () => {
-		expect(workedLabel(0)).toBe("Worked");
-		expect(workedLabel(0.4, 3)).toBe("Worked, 3 steps");
-		expect(workedLabel(0, 0)).toBeNull();
-		expect(workedLabel(null, 0)).toBeNull();
-		expect(workedLabel(1, 1)).toBe("Worked for 1s, 1 step");
-		expect(workedLabel(252, 23)).toBe("Worked for 4m 12s, 23 steps");
+	it("drops a duration under a second", () => {
+		expect(workedLabel(0)).toBeNull();
+		expect(workedLabel(0.4)).toBeNull();
+		expect(workedLabel(1)).toBe("Worked for 1s");
 	});
 });
 

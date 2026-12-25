@@ -15,30 +15,7 @@ import {
 	type Quote,
 	type ReferenceRef,
 } from "./composer.js";
-
-const HASH_KINDS = new Set<ReferenceRef["kind"]>([
-	"pull_request",
-	"issue",
-	"thread",
-]);
-
-/** How a chip reads as plain text: on the clipboard, in a recalled line, in `text`. */
-export function chipText(a: ChipAttrs): string {
-	switch (a.chip) {
-		case "command":
-			return `/${a.name}`;
-		case "ref": {
-			if (a.url) return a.url;
-			const label = a.ref.label;
-			if (/^[#@/]/.test(label)) return label;
-			return `${HASH_KINDS.has(a.ref.kind) ? "#" : "@"}${label}`;
-		}
-		case "quote":
-			return `> ${a.quote.text.split("\n")[0]?.slice(0, 120) ?? ""}`;
-		case "file":
-			return a.pasted ?? `[${a.name}]`;
-	}
-}
+import { chipText } from "./composer-values.js";
 
 export const emptyDoc = (): ComposerDoc => ({
 	type: "doc",

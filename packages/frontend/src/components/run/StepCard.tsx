@@ -3,25 +3,80 @@
 
 import { HARNESS_DATA_NOTE } from "@prismalens/contracts";
 import { ShieldAlert, TriangleAlert, X } from "lucide-react";
-import { Block } from "@/components/kit/Block";
-import { CommandText } from "@/components/kit/CommandText";
 import { Surface } from "@/components/kit/Surface";
+import { Text } from "@/components/kit/Text";
 import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import {
-	commandBlock,
-	logTailBlock,
-	toolInputBlock,
-	toolOutputBlock,
-} from "@/components/run/step.blocks";
+	ChangeView,
+	CommandView,
+	FileView,
+	InputView,
+	OutputView,
+	PageView,
+	RestOf,
+} from "@/components/run/step-views";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import { Button } from "@/components/ui/button";
 import { refusalReason, refusalSentence } from "@/lib/refusal-sentence";
+import { commandGist, shortPath } from "@/lib/report-view";
 import { type AskRecord, askEnd, refusedVerb } from "@/lib/run-asks";
 import { NODE_ICON } from "@/lib/spine";
+import { changeText } from "@/lib/turn-summary";
 import { cn } from "@/lib/utils";
 import { PlMark } from "./PlMark";
 import { exitCode, type RunStep, stepTook } from "./run-steps";
+
+const NOW: Partial<Record<NonNullable<RunStep["node"]>, string>> = {
+	read: "Reading",
+	edit: "Editing",
+	search: "Searching",
+};
+
+/**
+ * A step's line in words: what the agent said it was for, else its verb and the command,
+ * file or pattern, workspace paths read as `repo/`.
+ */
+export function stepWords(
+	step: RunStep,
+	cwd?: string | null,
+): { verb: string | null; text: string; mono: boolean } {
+	if (step.gateway) return { verb: null, text: step.title, mono: false };
+	const running = step.ok === null && !step.unfinished;
+	if (step.title && step.title !== step.command)
+		return { verb: null, text: step.title, mono: false };
+	const file = step.path?.split(/[\\/]/).at(-1);
+	if (file && (step.node === "read" || step.node === "edit"))
+		return {
+			verb: running ? (NOW[step.node] ?? "Running") : step.verb,
+			text: file,
+			mono: true,
+		};
+	const subject = step.subject ?? step.command;
+	if (!step.shell && step.node !== "read" && step.node !== "edit") {
+		if (/^select:/.test(subject))
+			return {
+				verb: running ? "Loading" : "Loaded",
+				text: "tools",
+				mono: false,
+			};
+		if (/^(execute|other|bash|shell|terminal|command)$/i.test(subject))
+			return {
+				verb: running ? "Running" : step.verb,
+				text: "a command",
+				mono: false,
+			};
+		// The agent named the call in words of its own: a verb before them reads double.
+		if (step.verb !== "Failed" && /^[A-Z][a-z]+ [a-z]/.test(subject))
+			return { verb: null, text: subject, mono: false };
+	}
+	return {
+		verb: running ? (NOW[step.node ?? "command"] ?? "Running") : step.verb,
+		text: commandGist(shortPath(step.subject ?? step.command, cwd)),
+		// Another server's tool is said in words.
+		mono: step.shell || !/ \([^()]+\)$/.test(step.subject ?? ""),
+	};
+}
 
 /**
  * One tool call as a flat line (sheet §2): icon, verb, subject, chevron; no
@@ -29,7 +84,8 @@ import { exitCode, type RunStep, stepTook } from "./run-steps";
  * plain mono. A flagged step carries its note under it.
  */
 export function StepCard({
-	step,
+	step: given,
+	cwd,
 	open,
 	onToggle,
 	highlight,
@@ -39,8 +95,11 @@ export function StepCard({
 	fileSha,
 	onOpenFile,
 	nested,
+	rest,
 }: {
 	step: RunStep;
+	/** The run's workspace: its paths read as `repo/`. */
+	cwd?: string | null;
 	open: boolean;
 	onToggle: () => void;
 	highlight?: boolean;
@@ -53,28 +112,45 @@ export function StepCard({
 	onOpenFile?: () => void;
 	/** Under its group's line: indented one icon's width. */
 	nested?: boolean;
+	/** Loads what the page left out of this call; null when it is whole. */
+	rest?: (() => Promise<void>) | null;
 }) {
+	const step = cwd
+		? { ...given, command: shortPath(given.command, cwd) }
+		: given;
+	const words = stepWords(step, cwd);
+	// The file leads, its folder follows: a cut path must not lose the name that tells rows apart.
+	const folder =
+		given.path && words.text !== given.path && given.path.endsWith(words.text)
+			? shortPath(given.path, cwd).slice(0, -words.text.length - 1)
+			: "";
 	const node = step.node ?? (step.kind === "file" ? "read" : "command");
 	const Icon = NODE_ICON[node];
 	const waiting = ask?.state === "waiting";
 	const refused =
 		step.ok === false ? refusalReason(step.output ?? undefined) : null;
-	const denied = step.ok === false && ask ? refusedVerb(ask.state) : null;
+	// The answer settles it: the agent may never send a result for a call it was refused.
+	const denied = step.ok !== true && ask ? refusedVerb(ask.state) : null;
 	const failed = step.ok === false && !denied;
-	const running = step.ok === null && !step.unfinished && !waiting;
+	const running = step.ok === null && !step.unfinished && !waiting && !denied;
 	const command = step.run ?? step.command;
-	// The reason rides the line until the row opens; the body then says it once (#1101 cat 9.3).
+	// What came back waits for the click; a call that never ran says so at once.
 	const why = open
 		? null
 		: refused
 			? refusalSentence(refused)
-			: failed && step.output
-				? failLine(step.output)
-				: step.unfinished
-					? "The turn ended before this call answered."
-					: null;
+			: step.unfinished
+				? "The turn ended before this call answered."
+				: null;
 	const canOpenFile = !!fileSha && !!onOpenFile;
 	const exit = exitCode(step);
+	const change = open && step.change ? changeText(step.change) : null;
+	const whole =
+		step.change && "new" in step.change && !step.change.old
+			? step.change.new
+			: null;
+	// A finished edit's own reply only says it worked; its lines say what it did.
+	const quiet = !!change && (step.ok === true || running);
 	return (
 		<Surface
 			id="tool.row"
@@ -139,21 +215,26 @@ export function StepCard({
 							<Icon aria-hidden className="size-3.5 stroke-[1.75]" />
 						)}
 					</span>
-					{/* A PrismaLens step's title carries its own verb, running or done (#1101). */}
-					{(waiting || denied || !step.gateway || step.ok === false) && (
+					{/* Words the agent gave need no verb; a PrismaLens step's carry their own (#1101). */}
+					{(waiting || denied || words.verb || step.ok === false) && (
 						<span className="shrink-0" data-testid="step-verb">
-							{waiting ? "Waiting" : (denied ?? step.verb)}
+							{waiting
+								? "Waiting"
+								: (denied ?? (failed ? "Failed" : words.verb))}
 						</span>
 					)}
-					<span
-						className={cn(
-							"min-w-0 truncate",
-							!step.gateway && "font-mono text-mono",
-						)}
-						data-testid="step-title"
+					<Text
+						overflow="truncate"
+						className={cn(words.mono && "font-mono text-mono")}
+						testId="step-title"
 					>
-						{step.gateway ? step.title : (step.subject ?? step.command)}
-					</span>
+						{words.text}
+					</Text>
+					{folder && (
+						<span className="min-w-0 shrink-[3] truncate font-mono text-meta text-text-3">
+							{folder}
+						</span>
+					)}
 					{why ? (
 						<span
 							className="min-w-0 shrink-[2] truncate text-danger"
@@ -182,8 +263,17 @@ export function StepCard({
 							</span>
 						</Hint>
 					)}
+					{step.ok === true && step.edit && !step.edit.unknownLines && (
+						<span
+							className="shrink-0 text-meta tabular-nums"
+							data-testid="step-lines"
+						>
+							<span className="text-ok">+{step.edit.add}</span>{" "}
+							<span className="text-danger">−{step.edit.del}</span>
+						</span>
+					)}
 					<span className="shrink-0 text-meta text-text-3 tabular-nums">
-						{waiting ? "" : stepTook(step.took)}
+						{waiting || (step.took ?? 0) < 1 ? "" : stepTook(step.took)}
 					</span>
 					<ToolLineChevron open={open} />
 				</button>
@@ -206,21 +296,16 @@ export function StepCard({
 				{open && (
 					<div
 						id={`step-${step.n}-body`}
-						className="flex min-w-0 flex-col gap-1 pb-1 pl-[22px]"
+						className="flex min-w-0 flex-col gap-1 pb-3 pl-[22px]"
 						data-testid="step-body"
 					>
-						<Block
-							spec={commandBlock}
-							data={{ command, shell: !!step.shell }}
-							testId="step-command"
-						>
-							<pre className="m-0 pr-16 font-mono text-mono whitespace-pre-wrap text-text-1 [overflow-wrap:anywhere]">
-								${" "}
-								<code>
-									<CommandText text={step.command} />
-								</code>
-							</pre>
-						</Block>
+						{(step.shell || (!step.input && !change && !step.path)) && (
+							<CommandView
+								command={command}
+								shown={step.command}
+								shell={!!step.shell}
+							/>
+						)}
 						{fileSha && onOpenFile && (
 							<button
 								type="button"
@@ -232,31 +317,25 @@ export function StepCard({
 								Open the file at {fileSha.slice(0, 7)}
 							</button>
 						)}
-						{step.input && (
-							<Block spec={toolInputBlock} data={{ text: step.input }}>
-								<pre
-									className="m-0 max-h-60 overflow-auto pr-8 font-mono text-mono whitespace-pre-wrap text-text-2 [overflow-wrap:anywhere]"
-									data-testid="step-input"
-								>
-									{step.input}
-								</pre>
-							</Block>
-						)}
-						{step.output && !refused ? (
-							<Block
-								spec={step.ok === false ? logTailBlock : toolOutputBlock}
-								data={{ text: step.output }}
-							>
-								<pre
-									className={cn(
-										"m-0 max-h-80 overflow-auto pr-8 font-mono text-mono whitespace-pre-wrap [overflow-wrap:anywhere]",
-										step.ok === false ? "text-danger" : "text-text-2",
-									)}
-									data-testid="step-output"
-								>
-									{step.output}
-								</pre>
-							</Block>
+						{step.html && step.ok === true ? (
+							<PageView html={step.html} title={words.text} />
+						) : change ? (
+							whole ? (
+								<FileView text={whole} path={step.path ?? undefined} />
+							) : (
+								<ChangeView text={change} path={step.path ?? undefined} />
+							)
+						) : step.input ? (
+							<InputView text={step.input} />
+						) : null}
+						{quiet ? null : step.output && !refused ? (
+							<OutputView
+								text={step.output}
+								path={node === "read" ? (step.path ?? undefined) : undefined}
+								failed={step.ok === false}
+								cut={step.cut}
+								loading={!!rest}
+							/>
 						) : (
 							<pre
 								className={cn(
@@ -269,9 +348,16 @@ export function StepCard({
 									? refusalSentence(refused)
 									: step.unfinished
 										? "The turn ended before this call answered."
-										: "Running."}
+										: running
+											? "Running."
+											: waiting
+												? "Waiting for your answer."
+												: denied
+													? "It never ran."
+													: "No text came back."}
 							</pre>
 						)}
+						{rest && <RestOf load={rest} />}
 					</div>
 				)}
 				{ask && (

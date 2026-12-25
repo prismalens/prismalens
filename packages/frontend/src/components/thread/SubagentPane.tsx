@@ -6,7 +6,14 @@ import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { MessageSquarePlus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
-import { Transcript } from "@/components/investigation/Transcript";
+import {
+	Transcript,
+	type TranscriptLinks,
+} from "@/components/investigation/Transcript";
+import {
+	type TranscriptWindow,
+	wholeWindow,
+} from "@/components/investigation/WindowedTranscript";
 import { ActionButton } from "@/components/kit/ActionButton";
 import { Surface } from "@/components/kit/Surface";
 import { deriveSteps } from "@/components/run/run-steps";
@@ -33,12 +40,21 @@ export function SubagentPane({
 	agent: given,
 	events,
 	live,
+	cwd,
+	links,
+	onOpenSubagent,
+	fullFor,
 }: {
 	runId: string;
 	/** The window's view, or the stored summary when the window never reached it. */
 	agent: SubagentView | SubagentSummary;
 	events: readonly CanonicalEvent[];
 	live: boolean;
+	/** What the page gives its own transcript, so both read and open the same. */
+	cwd?: string | null;
+	links?: TranscriptLinks;
+	onOpenSubagent?: (sessionId: string) => void;
+	fullFor?: TranscriptWindow["fullFor"];
 }) {
 	const agent = "parent" in given ? given : summaryView(given);
 	const cancel = useMutation(
@@ -48,23 +64,32 @@ export function SubagentPane({
 		() => subagentEvents(events, agent.sessionId),
 		[events, agent.sessionId],
 	);
-	// The window stays the live source while it holds any of its steps; else they are read stored (#1176 D16).
-	const stored = useSubagentEvents(
-		runId,
-		agent.sessionId,
-		windowed.length === 0,
+	// The window stays the live source while it holds any of its own steps; its start and state, or a
+	// helper's steps, are none of them. Else they are read stored (#1176 D16).
+	const inWindow = useMemo(
+		() => windowed.some((e) => e.kind !== "subagent" && e.path.length === 0),
+		[windowed],
 	);
+	const stored = useSubagentEvents(runId, agent.sessionId, !inWindow);
 	// Its steps read as a run of their own, so the transcript draws them as the main agent's would.
 	const own = useMemo(
 		() =>
-			(windowed.length ? windowed : (stored.data?.events ?? [])).map(
-				(e) => ({ ...e, path: [] }) as CanonicalEvent,
-			),
-		[windowed, stored.data],
+			inWindow
+				? windowed
+				: subagentEvents(stored.data?.events ?? [], agent.sessionId),
+		[inWindow, windowed, stored.data, agent.sessionId],
 	);
 	const ended = agent.state !== "running";
 	const items = useMemo(() => (own.length ? deriveTranscript(own) : []), [own]);
-	const all = useMemo(() => deriveSteps(own, { ended }), [own, ended]);
+	const all = useMemo(
+		() => deriveSteps(own, { ended, cwd }),
+		[own, ended, cwd],
+	);
+	const messages = items.filter((i) => i.kind === "prose").length;
+	const window = useMemo(
+		() => wholeWindow(messages, fullFor),
+		[messages, fullFor],
+	);
 	const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
 	const onToggle = useCallback(
 		(n: number) =>
@@ -164,14 +189,14 @@ export function SubagentPane({
 				</div>
 			</Surface>
 			<div className="min-h-0 flex-1">
-				{!windowed.length && stored.isError ? (
+				{!inWindow && stored.isError ? (
 					<div className="px-3" data-testid="subagent-steps-failed">
 						<Problem
 							text="Steps didn't load"
 							onRetry={() => void stored.refetch()}
 						/>
 					</div>
-				) : !windowed.length && stored.isPending ? (
+				) : !inWindow && stored.isPending ? (
 					<div className="px-3">
 						<Loading rows={4} />
 					</div>
@@ -179,8 +204,14 @@ export function SubagentPane({
 					<Transcript
 						items={items}
 						agent={agent.title}
+						cwd={cwd}
 						steps={steps}
 						runId={runId}
+						foldsOf={`${runId}:${agent.sessionId}`}
+						foldTurns={{ live: live && !ended }}
+						onOpenSubagent={onOpenSubagent}
+						links={links}
+						window={window}
 					/>
 				) : (
 					<div className="px-3">

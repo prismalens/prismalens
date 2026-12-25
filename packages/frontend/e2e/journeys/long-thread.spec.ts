@@ -284,7 +284,7 @@ test("A live thread's dropped stream shows a reconnect line, and new messages be
 		.evaluate((el) => el.scrollBy(0, -1500));
 	await expect(page.getByTestId("transcript-to-end")).toBeVisible();
 	live.release();
-	await expect(page.getByTestId("transcript-new")).toHaveText("1 new", {
+	await expect(page.getByTestId("transcript-new")).toHaveText("New messages", {
 		timeout: 30_000,
 	});
 	await expect(page.getByTestId("transcript-reconnecting")).toBeVisible({
@@ -406,7 +406,10 @@ test("Show source on a keyless quote of an unrendered row lands there and stays 
 		.getByTestId("composer-quote")
 		.getByTestId("composer-chip-open")
 		.click();
-	const tailOffset = await scroller.evaluate((el) => el.scrollTop);
+	// Rows above are measured as they draw, which moves scrollTop; the gap to the end does not.
+	const toEnd = () =>
+		scroller.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+	const atTail = await toEnd();
 	await expect(turnRow(page, sourceTurn)).toHaveCount(0);
 
 	const opensAtClick = streamOpens;
@@ -414,16 +417,12 @@ test("Show source on a keyless quote of an unrendered row lands there and stays 
 	await expect(turnRow(page, sourceTurn).first()).toBeInViewport({
 		timeout: 30_000,
 	});
-	await expect
-		.poll(() => scroller.evaluate((el) => el.scrollTop))
-		.toBeLessThan(tailOffset);
+	await expect.poll(toEnd).toBeGreaterThan(atTail + 100);
 
 	// Two more drop-and-reconnect cycles: the view stays at the row, not re-pinned to the tail.
 	await expect
 		.poll(() => streamOpens, { timeout: 30_000 })
 		.toBeGreaterThanOrEqual(opensAtClick + 3);
 	await expect(turnRow(page, sourceTurn).first()).toBeInViewport();
-	expect(await scroller.evaluate((el) => el.scrollTop)).toBeLessThan(
-		tailOffset,
-	);
+	expect(await toEnd()).toBeGreaterThan(atTail + 100);
 });

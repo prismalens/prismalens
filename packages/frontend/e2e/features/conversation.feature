@@ -7,7 +7,7 @@ Feature: Messages and permissions
 
     Scenario: Tool calls read as commands and nothing scrolls sideways
       When I expand "Ran 8 commands"
-      Then each row shows the command or path that ran, such as "git show e87ad72" or "read api/routes/books.py"
+      Then each row shows the command or path that ran, such as "git show e87ad72" or "books.py" in "repo/api/routes"
       And no row shows "bash({" or "read({})"
       And the run's workspace path appears as "repo/"
       And a refused call reads "Not run:" followed by a plain reason
@@ -41,7 +41,7 @@ Feature: Messages and permissions
 
     Scenario: An ask waits for you: Approve
       Given a thread waits for approval
-      Then the card shows "Waiting for your approval"
+      Then the transcript says "Asked for approval" where it was asked, and the card holds the answer
       And the card names "Write pl-ask-probe.txt"
       When I click "Allow once"
       Then the card reads "You approved it"
@@ -50,7 +50,7 @@ Feature: Messages and permissions
 
     Scenario: An ask waits for you: Deny
       Given a thread waits for approval
-      Then the card shows "Waiting for your approval"
+      Then the transcript says "Asked for approval" where it was asked, and the card holds the answer
       And the card names "Write pl-ask-probe.txt"
       When I click "Deny"
       Then the card reads "You denied it"
