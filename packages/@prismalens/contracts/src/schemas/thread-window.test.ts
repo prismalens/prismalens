@@ -392,6 +392,12 @@ describe("indexEntryOf for provider stops (#1101 categories 14 and 17)", () => {
 		expect(indexEntryOf(continued)?.[3]).toBe("Interrupted by agent exit");
 	});
 
+	it("gives the end PrismaLens writes for its own stop no rail entry, whether or not it says why", () => {
+		const end = (message: string) => indexEntryOf({ kind: "error", ...base, message } as CanonicalEvent);
+		expect(end("PrismaLens stopped before the follow-up finished.")).toBeNull();
+		expect(end("PrismaLens stopped before the follow-up finished. Not resumed: it ended long ago.")).toBeNull();
+	});
+
 	it("marks an interrupted run as a restart, and a classified error by its stop", () => {
 		expect(
 			mark({ kind: "run_interrupted", ...base, reason: "restart" } as CanonicalEvent),

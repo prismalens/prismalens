@@ -24,10 +24,12 @@ import {
 	HARNESS_DATA_NOTE,
 	INTERRUPT_CAUSES,
 	interruptedAt,
+	isOwnStop,
 	plToolName,
 	splitReportDraft,
 	stopReasonOf,
 	systemWritten,
+	timesTurn,
 	withEditedText,
 } from "@prismalens/contracts";
 import { defineClosed } from "@prismalens/registry";
@@ -46,7 +48,7 @@ import { handoffRecord } from "./handoff-line";
  */
 import { addRetry, foldInbound, type InboundRow } from "./inbound-rows";
 import { isQuietCall, plToolOf } from "./pl-tools";
-import type { RestartVia } from "./restart";
+import { NOT_RESUMED, type RestartVia } from "./restart";
 import { endHint, isStopMessage, messageEndLine } from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
 import { senderName } from "./sender";
@@ -600,6 +602,8 @@ export type TranscriptItem =
 			inbound?: InboundRow;
 			/** Its event's seq: where its turn starts, for the turn's snapshot (#1110). */
 			seq?: number;
+			/** When its turn's last work came, once the turn is over: the server times a folded turn so too. */
+			ended?: string;
 	  }
 	| {
 			kind: "end";
@@ -1034,6 +1038,8 @@ export function deriveTranscript(
 	let group: OpenGroup | null = null;
 	let lastTs: string | null = null;
 	let visibleTs: string | null = null;
+	/** The last event that times the turn: what opens the next one is not its work. */
+	let workedTs: string | null = null;
 	let sawAgent = prior?.agent ?? false;
 	let sawError = false;
 	/** PrismaLens tool asks by id, so a closed one names the options you picked. */
@@ -1058,6 +1064,8 @@ export function deriveTranscript(
 	} | null = null;
 	// The run's first end (stop, failure) is its standing; any later end is a follow-up's.
 	let sawEnd = prior?.ended ?? false;
+	/** PrismaLens stopped during the turn being read. */
+	let cutThisTurn = false;
 	let standingAt = -1;
 	let lastFollowUpAt = -1;
 	const operators: {
@@ -1175,6 +1183,9 @@ export function deriveTranscript(
 			owner.waits ??= [];
 			owner.waits.push(wait);
 		}
+		if (event.kind === "operator_message" && owner && workedTs)
+			owner.ended = workedTs;
+		if (timesTurn(event)) workedTs = event.ts;
 		const key = `${event.branchId}-${event.seq}`;
 		if (isSubagentStep(event)) {
 			lastTs = event.ts;
@@ -1205,6 +1216,8 @@ export function deriveTranscript(
 			limited = true;
 		else if (event.kind === "resumed") limited = false;
 
+		if (event.kind === "run_interrupted") cutThisTurn = true;
+		else if (event.kind === "operator_message") cutThisTurn = false;
 		if (event.kind === "error" || event.kind === "run_interrupted") {
 			const ended = operators.at(-1);
 			if (ended) ended.cutOff = true;
@@ -1679,6 +1692,12 @@ export function deriveTranscript(
 					}
 					break;
 				}
+				// PrismaLens's own stop: its marker says when and the dock says why, so the agent has no end here.
+				if (
+					cutThisTurn &&
+					(isOwnStop(event.message) || event.message.includes(NOT_RESUMED))
+				)
+					break;
 				// A message's own end on a thread whose standing it does not change (#673 w59, #804 OBJ-028).
 				if (!first || run?.kind === "chat" || isStopMessage(event.message)) {
 					items.push({
@@ -1876,7 +1895,11 @@ export function deriveTranscript(
 	}
 
 	const waiting = Array.from(asks.values()).filter(Boolean);
-	if (run && !run.live) endOpenCalls();
+	if (run && !run.live) {
+		endOpenCalls();
+		const last = operators.at(-1)?.item;
+		if (last && workedTs) last.ended = workedTs;
+	}
 
 	if (run?.live) {
 		const last = items[items.length - 1];
@@ -1975,7 +1998,8 @@ export function deriveTranscript(
 	if (
 		run &&
 		lastFollowUpAt > lastEnd &&
-		(run.lastTurnOutcome === "error" || run.lastTurnOutcome === "stopped")
+		((run.lastTurnOutcome === "error" && !cutThisTurn) ||
+			run.lastTurnOutcome === "stopped")
 	)
 		items.push({
 			kind: "end",

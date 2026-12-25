@@ -32,6 +32,10 @@ reviews:
     - "!scripts/fakes/**"
     - "!packages/api/scripts/prove-*.ts"
     - "!packages/api/scripts/fixture-*.ts"
+    # Stand-ins for tests, like the fakes above. Other `__fixtures__` folders also hold tests and expected results.
+    - "!packages/@prismalens/engine/src/run/__fixtures__/**"
+    # Sample screens; a release build refuses to open them.
+    - "!packages/frontend/src/design/gallery*.tsx"
   path_instructions:
     - path: "**"
       instructions: >-
