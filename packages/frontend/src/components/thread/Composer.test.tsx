@@ -24,7 +24,6 @@ import {
 import { ratingNotice } from "@/lib/agent-rating";
 import type { SendEnvelope } from "@/lib/composer-send";
 import { Composer, type ComposerProps } from "./Composer";
-import { QUEUE_HINT, STEER_HINT } from "./composer/chips";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import {
 	getEditor,
@@ -210,21 +209,19 @@ describe("the one composer (#1020)", () => {
 		).toBeTruthy();
 	});
 
-	it("shows Enter and Ctrl+Enter as queue and steer keycaps by Send only while the agent works and the box has words (#1101)", async () => {
-		await render({ state: "live", onStop: vi.fn() });
-		expect(q("composer-send-keys")).toBeNull();
+	it("says what the keys do in a line that shows only while the agent works and the box has words (#1101)", async () => {
+		const note = "Enter adds to the queue";
+		const line = { face: "queue" as const, note };
+		const shown = () => {
+			const el = q("composer-note");
+			return el && !el.classList.contains("invisible") ? el.textContent : null;
+		};
+		await render({ state: "live", onStop: vi.fn(), line });
+		expect(shown()).toBeNull();
 		await type("check the pool");
-		expect(q("composer-key-queue")?.getAttribute("aria-label")).toBe(
-			QUEUE_HINT,
-		);
-		expect(q("composer-key-queue")?.textContent).toBe("↵");
-		expect(q("composer-key-steer")?.getAttribute("aria-label")).toBe(
-			STEER_HINT,
-		);
-		expect(q("composer-key-steer")?.textContent).toBe("Ctrl↵");
-		expect(q("composer-send-keys")?.querySelector("button")).toBeNull();
-		await render({ state: "ready" });
-		expect(q("composer-send-keys")).toBeNull();
+		expect(shown()).toBe(note);
+		await render({ state: "ready", line: { face: "send" } });
+		expect(q("composer-note")).toBeNull();
 	});
 
 	it("renders nothing under the box unless it is blocked", async () => {

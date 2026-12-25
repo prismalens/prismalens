@@ -2,12 +2,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { WaitingMessage } from "@/lib/investigation-events";
 import { renderWithApp } from "@/test/render";
 import { RunDock } from "./RunDock";
 import type { HeldLine } from "./WaitingList";
+
+vi.mock("@/components/shared/Hint", () => ({
+	Hint: ({ children, meta }: { children: ReactNode; meta?: ReactNode }) => (
+		<>
+			{children}
+			{meta && <span data-testid="hint-meta">{meta}</span>}
+		</>
+	),
+}));
 
 type By = HeldLine["paused"]["by"];
 
@@ -122,6 +131,19 @@ describe("the heading over messages a hold keeps", () => {
 		await press(q("line-continue"));
 		expect(onContinue).toHaveBeenCalledTimes(1);
 	});
+
+	it.each([
+		[1, "1 schedule or update goes on too"],
+		[2, "2 schedules and updates go on too"],
+	])(
+		"says on Continue that %i stopped with it go on too",
+		async (jobs, words) => {
+			await renderWithApp(
+				dock({ paused: paused(), onContinue: vi.fn(), jobs }),
+			);
+			expect(q("hint-meta")?.textContent).toBe(words);
+		},
+	);
 
 	it.each([
 		["held", { paused: paused() }],

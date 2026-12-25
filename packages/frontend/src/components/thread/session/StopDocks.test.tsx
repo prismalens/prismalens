@@ -1256,11 +1256,11 @@ describe("PausedJobsDock", () => {
 		expect(onContinue).toHaveBeenCalledTimes(1);
 	});
 
-	it("is disabled and says Resuming… while pending", async () => {
+	it("is disabled and says Continuing… while pending", async () => {
 		await render({ count: 2, pending: true });
 
 		expect([button().textContent, button().disabled]).toEqual([
-			"Resuming…",
+			"Continuing…",
 			true,
 		]);
 	});

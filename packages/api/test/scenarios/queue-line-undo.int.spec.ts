@@ -215,6 +215,45 @@ describe("lifting a pause", () => {
 		expect((await lineOf(t.id)).paused).toBeNull();
 	});
 
+	it("Retry after a failed run runs that message again, and then the line goes on", async () => {
+		const t = await lined("queue-refused");
+		release(t.key);
+		await becomes(t.id, "failed");
+		await quiet();
+		expect((await lineOf(t.id)).paused?.cause).toBe("failed_run");
+		const retry = word();
+		release(t.a, t.b, t.c, retry);
+
+		// What the failure box's Retry sends.
+		await say(t.id, `Try that again. ${retry}`);
+
+		await gets([t.a, t.b, t.c, retry], [[retry], [t.a], [t.b], [t.c]]);
+		await becomes(t.id, "completed");
+		expect((await lineOf(t.id)).paused).toBeNull();
+	});
+
+	it("Retry runs on a thread a person stopped, and the Stop stays a Stop", async () => {
+		const t = await lined("queue-refused-later");
+		await pl.api(`${threadPath(t.id)}/cancel`, { method: "POST" });
+		await becomes(t.id, "cancelled");
+		const broken = word();
+		await pl.api(`${threadPath(t.id)}/messages`, { method: "POST", body: { text: `Break this ${broken}`, mode: "now" } });
+		await becomes(t.id, "failed");
+		await quiet();
+		expect((await lineOf(t.id)).paused?.cause).toBe("stop");
+		const retry = word();
+		release(t.a, t.b, t.c, retry);
+
+		await say(t.id, `Try that again. ${retry}`);
+
+		await gets([retry], [[retry]]);
+		await becomes(t.id, "completed");
+		await quiet();
+		expect(sent(t.a, t.b, t.c)).toEqual([]);
+		expect(await waiting(t.id)).toEqual(t.texts);
+		expect((await lineOf(t.id)).paused?.cause).toBe("stop");
+	});
+
 	it("a person's Resume of a turn cut by a restart sends the waiting messages after that turn", async () => {
 		await resumesAfterRestart(false);
 		try {

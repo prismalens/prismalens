@@ -474,9 +474,15 @@ vi.mock("@/components/investigation/transcript/ChildCards", () => ({
 }));
 
 vi.mock("@/components/investigation/RunDock", () => ({
-	RunDock: (props: { editing?: MessageEditing }) => {
+	RunDock: (props: {
+		editing?: MessageEditing;
+		asks: unknown[];
+		queued: unknown[];
+	}) => {
 		h.editing = props.editing ?? null;
-		return <div data-testid="run-dock" />;
+		return props.asks.length || props.queued.length ? (
+			<div data-testid="run-dock" />
+		) : null;
 	},
 }));
 
