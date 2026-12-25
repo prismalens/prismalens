@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
 	catchUp: vi.fn(async () => {}),
 	send: vi.fn(),
 	cancel: vi.fn(),
+	stopRequestedAt: null as string | null,
 	/** Succeeded mutations by key, as useMutationState reads them. */
 	succeeded: {} as Record<string, number[]>,
 }));
@@ -31,7 +32,12 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 	useMutationState: (o: { filters: { mutationKey: string[] } }) =>
 		h.succeeded[o.filters.mutationKey[0] ?? ""] ?? [],
 	useQuery: () => ({
-		data: { id: "inv", status: h.status, workspace: null },
+		data: {
+			id: "inv",
+			status: h.status,
+			workspace: null,
+			stopRequestedAt: h.stopRequestedAt,
+		},
 		isLoading: false,
 		isRefetching: false,
 		refetch: vi.fn(),
@@ -309,12 +315,17 @@ describe("useInvestigationRun: what the page lists and says around a turn", () =
 
 	it("does not say Stopping, nor hold Stop off, on the turn after a Stop", async () => {
 		h.cancel.mockReset();
-		h.cancel.mockImplementation((_input, o) =>
-			o?.onSuccess?.({ stopRequestedAt: "2026-12-01T10:00:00.000Z" }),
-		);
+		// The server's answer, and each read after it, carry when the Stop was asked for.
+		h.cancel.mockImplementation((_input, o) => {
+			h.stopRequestedAt = "2026-12-01T10:00:00.000Z";
+			o?.onSuccess?.({ stopRequestedAt: h.stopRequestedAt });
+		});
 		const page = await mount("running");
 		await act(async () => captured?.stop());
+		await page.at("running");
 		expect(captured?.stopRequested).toBe(true);
+		// The turn ends, and a new one has no Stop asked of it.
+		h.stopRequestedAt = null;
 		await page.at("cancelled");
 		// Continue starts a turn from the line.
 		await page.at("running");
