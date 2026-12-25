@@ -220,7 +220,7 @@ describe("lifting a pause", () => {
 		expect((await lineOf(t.id)).paused).toBeNull();
 	});
 
-	it("Retry after a failed run runs that message again, and then the line goes on", async () => {
+	it("Retry after a refused first message sends that message again, and then the line goes on", async () => {
 		const t = await lined("queue-refused");
 		release(t.key);
 		await becomes(t.id, "failed");
@@ -231,7 +231,8 @@ describe("lifting a pause", () => {
 
 		await press(t.id, `Try that again. ${retry}`);
 
-		await gets([t.a, t.b, t.c, retry], [[retry], [t.a], [t.b], [t.c]]);
+		// No sign it was read: the thread's first message goes once more, not the Retry words.
+		await gets([t.key, t.a, t.b, t.c, retry], [[t.key], [t.key], [t.a], [t.b], [t.c]]);
 		await becomes(t.id, "completed");
 		expect((await lineOf(t.id)).paused).toBeNull();
 	});
@@ -276,16 +277,16 @@ describe("lifting a pause", () => {
 	});
 
 	it("a Retry that fails again leaves the line held by the failed run, with every waiting message in place", async () => {
-		const t = await lined("queue-refused");
+		const t = await lined("queue-refused-again");
 		release(t.key);
 		await becomes(t.id, "failed");
 		await quiet();
 		const retry = word();
 		release(t.a, t.b, t.c, retry);
 
-		await press(t.id, `Break this ${retry}`);
+		await press(t.id, `Try that again. ${retry}`);
 
-		await gets([retry], [[retry]]);
+		await gets([t.key, retry], [[t.key], [t.key]]);
 		await becomes(t.id, "failed");
 		await quiet();
 		expect(sent(t.a, t.b, t.c)).toEqual([]);

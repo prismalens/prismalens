@@ -183,7 +183,9 @@ export function setFakeCapability(
 		| "fork"
 		| "ignoreForkPoint"
 		| "exitOnOpen"
-		| "exitOnEveryOpen",
+		| "exitOnEveryOpen"
+		| "steering"
+		| "steerNoTurn",
 	on: boolean,
 	stateDir?: string,
 ): void;
