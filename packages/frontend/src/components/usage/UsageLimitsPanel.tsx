@@ -216,18 +216,23 @@ function WindowMeter({
 							aria-label={reads}
 							aria-expanded={told}
 							onClick={() => setTold((was) => !was)}
-							className={cn(
-								bar,
-								"outline-none after:absolute after:inset-x-0 after:-inset-y-3 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-1",
-							)}
+							// Touch makes a button 36 px tall; the bar inside keeps its height, and the row its own.
+							className="group flex w-full items-center outline-none max-md:-my-2"
 							data-testid="usage-meter"
 						>
-							{fill}
 							<span
-								className="absolute -inset-y-1 w-0.5 rounded-full bg-text-1 shadow-[0_0_0_2px_var(--surface-1)]"
-								style={{ left: `${elapsed * 100}%` }}
-								data-testid="usage-pace-tick"
-							/>
+								className={cn(
+									bar,
+									"group-focus-visible:ring-2 group-focus-visible:ring-accent group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-surface-1",
+								)}
+							>
+								{fill}
+								<span
+									className="absolute -inset-y-1 w-0.5 rounded-full bg-text-1 shadow-[0_0_0_2px_var(--surface-1)]"
+									style={{ left: `${elapsed * 100}%` }}
+									data-testid="usage-pace-tick"
+								/>
+							</span>
 						</button>
 					</Hint>
 				)}
@@ -451,7 +456,7 @@ function RefreshLimits({
 			size="sm"
 			disabled={reading}
 			onClick={() => onRefresh(agent)}
-			className={cn("max-sm:min-h-11 max-sm:min-w-11", className)}
+			className={className}
 			aria-live="polite"
 			data-testid={`limits-refresh-${agent}`}
 		>
@@ -510,7 +515,10 @@ function ShownPanel({
 									)}
 							<CheckedTime a={a} now={now} />
 							{a.windows.length === 0 && (
-								<span data-testid={`limits-empty-${a.agent}`}>
+								<span
+									className="inline-flex min-w-0"
+									data-testid={`limits-empty-${a.agent}`}
+								>
 									<AgentGap agent={a.agent} text={emptyText(a)} />
 								</span>
 							)}
