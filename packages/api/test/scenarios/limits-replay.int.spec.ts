@@ -84,7 +84,11 @@ function prUpdates(urls: string[]): HostEvent[] {
 
 beforeAll(async () => {
 	vi.stubGlobal("fetch", host.fetch(globalThis.fetch));
-	// Without an env token each poll asks the machine's own git credential helper.
+	// The machine's own git login comes before an env token, so each poll would ask its helper: no git config here.
+	const gitConfig = join(pl.workspace, "no-gitconfig");
+	writeFileSync(gitConfig, "");
+	vi.stubEnv("GIT_CONFIG_GLOBAL", gitConfig);
+	vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
 	vi.stubEnv("GH_TOKEN", "fake-host-token");
 	vi.stubEnv("GITHUB_TOKEN", "");
 	await pl.boot();
