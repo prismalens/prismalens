@@ -10,5 +10,7 @@
   - listitem: Blocked , Automatic updates paused Automatic updates paused
   - listitem: Interrupted No reason
   - listitem: Stopped , Stopped by you Stopped by you
+  - listitem: Stopped , Stopped by Claude Code Stopped by Claude Code
+  - listitem: Stopped , Stopped by another thread, Fix the flaky test Stopped by another thread, Fix the flaky test
   - listitem: Failed No reason
   - listitem: Settled No reason

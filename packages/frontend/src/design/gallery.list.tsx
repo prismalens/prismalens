@@ -22,7 +22,7 @@ import { StatusLabel, StatusMark } from "@/components/shell/ThreadStatus";
 import type { ThreadCtx } from "@/components/shell/thread.actions";
 import { threadList } from "@/lib/thread-list";
 import { infoReason } from "@/lib/thread-status";
-import type { GallerySection } from "./gallery";
+import { fixtureId, type GallerySection } from "./gallery";
 
 const NOW = Date.parse("2026-11-12T15:15:00Z");
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
@@ -482,7 +482,11 @@ const LABELS: {
 	},
 	{
 		info: st("stopped", {
-			stoppedBy: { by: "thread", id: "t-1", title: "Fix the flaky test" },
+			stoppedBy: {
+				by: "thread",
+				id: fixtureId("t-1"),
+				title: "Fix the flaky test",
+			},
 		}),
 	},
 	{ info: st("failed") },
