@@ -45,7 +45,7 @@ export function DangerZoneSettings() {
 				<Pool>
 					<SettingRow
 						label="Reset all data"
-						description="Deletes every thread; projects, schedules, integrations and settings stay"
+						description="Deletes every thread, with any schedule set inside it; projects, other schedules, integrations and settings stay"
 					>
 						<Button
 							variant="danger"
@@ -76,10 +76,10 @@ export function DangerZoneSettings() {
 				description={
 					<>
 						<p>
-							This permanently deletes every thread and the files attached to
-							it.
+							This permanently deletes every thread, the files attached to it
+							and any schedule set inside it.
 						</p>
-						<p>Projects, schedules, integrations and settings stay.</p>
+						<p>Projects, other schedules, integrations and settings stay.</p>
 					</>
 				}
 				confirmWord="RESET"
@@ -124,13 +124,16 @@ export function DangerZoneSettings() {
 					<>
 						<p>This permanently deletes:</p>
 						<ul>
-							<li>All threads and the files attached to them</li>
+							<li>
+								All threads, the files attached to them and any schedule set
+								inside them
+							</li>
 							<li>
 								All integrations and connections, with any project tied to one
 							</li>
 							<li>All settings and added agent instances</li>
 						</ul>
-						<p>Other projects, their schedules and paired devices stay.</p>
+						<p>Other projects, other schedules and paired devices stay.</p>
 					</>
 				}
 				confirmWord="FACTORY RESET"

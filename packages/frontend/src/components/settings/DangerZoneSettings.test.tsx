@@ -105,21 +105,21 @@ describe("what each reset says it deletes", () => {
 
 	it("Reset data names threads, and what stays", async () => {
 		expect(await says("Reset data")).toEqual([
-			"This permanently deletes every thread and the files attached to it.",
-			"Projects, schedules, integrations and settings stay.",
+			"This permanently deletes every thread, the files attached to it and any schedule set inside it.",
+			"Projects, other schedules, integrations and settings stay.",
 		]);
 		expect(container.textContent).toContain(
-			"Deletes every thread; projects, schedules, integrations and settings stay",
+			"Deletes every thread, with any schedule set inside it; projects, other schedules, integrations and settings stay",
 		);
 	});
 
 	it("Factory reset names threads, integrations and settings, and what stays", async () => {
 		expect(await says("Factory reset")).toEqual([
 			"This permanently deletes:",
-			"All threads and the files attached to them",
+			"All threads, the files attached to them and any schedule set inside them",
 			"All integrations and connections, with any project tied to one",
 			"All settings and added agent instances",
-			"Other projects, their schedules and paired devices stay.",
+			"Other projects, other schedules and paired devices stay.",
 		]);
 	});
 });

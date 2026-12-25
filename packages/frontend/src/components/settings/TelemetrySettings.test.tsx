@@ -66,15 +66,20 @@ const button = (text: string) =>
 	);
 
 describe("telemetry consent", () => {
-	it("lists only the events PrismaLens sends", () => {
+	it("lists what goes with every event, then each event PrismaLens can send, and nothing else", () => {
 		act(() => root.render(createElement(TelemetrySettings)));
-		const text = host.querySelector(
-			'[data-testid="telemetry-disclosure"]',
-		)?.textContent;
-		expect(text).toContain(
-			"setup finished; an integration was set up (GitHub, Slack or other); a turn started (which coding agent, and whether a chat message started it); a turn ended (its outcome, how long it took as one of four ranges, and a category for a failure).",
+		const items = Array.from(
+			host.querySelectorAll('[data-testid="telemetry-sent-list"] > li'),
+			(li) => li.textContent,
 		);
-		expect(text).not.toMatch(/alert|incident|report|service gained/i);
+		expect(items.slice(1)).toEqual([
+			"Sharing was turned on: sent once.",
+			"An account was connected: GitHub, Slack or other.",
+			"A thread's first turn started: which coding agent, and whether the thread is a chat, was started by hand or neither. Later turns send nothing.",
+			"A thread's first turn ended: its outcome, how long it took as one of four ranges, and a category for a failure.",
+			"Once a day while PrismaLens is running: this install is active.",
+		]);
+		expect(items[0]).toMatch(/^With every event: the install id/);
 	});
 	it("shows Inbox consent to the owner but not to a non-owner", () => {
 		act(() => root.render(createElement(TelemetryConsent)));
