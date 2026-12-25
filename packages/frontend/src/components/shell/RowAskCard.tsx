@@ -14,12 +14,14 @@ import { fact } from "@/components/kit/fact";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Status } from "@/components/kit/Status";
 import { AskActionCard } from "@/components/shared/AskActionCard";
+import { AskFold } from "@/components/shared/AskFold";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import {
 	alwaysLine,
 	askSubject,
 	exactInput,
+	reasonHint,
 	titleIsCommand,
 	waitedFor,
 	whyAsked,
@@ -134,25 +136,29 @@ export function RowAsk({
 					testIds={{ approve: "row-ask-approve", decline: "row-ask-decline" }}
 				/>
 			) : titleIsCommand(ask) ? null : (
-				<p
-					data-testid="row-ask-title"
-					className={cn(
-						"text-body font-medium text-text-1 text-pretty",
-						// The question starts where its answers start.
-						state.question && "pl-5.5",
-					)}
+				<AskFold
+					text={ask.title}
+					// The question starts where its answers start.
+					className={state.question && "pl-5.5"}
 				>
-					{ask.title}
-				</p>
+					<p
+						data-testid="row-ask-title"
+						className="text-body font-medium text-pretty text-text-1 [overflow-wrap:anywhere] md:max-h-24 md:overflow-y-auto"
+					>
+						{ask.title}
+					</p>
+				</AskFold>
 			)}
 			{!action && subject && (
-				<code
-					className="block max-h-24 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-control bg-surface-3 px-2 py-1 font-mono text-meta text-text-1"
-					data-testid="row-ask-subject"
-					{...fact("cause")}
-				>
-					<CommandText text={subject} />
-				</code>
+				<AskFold text={subject}>
+					<code
+						className="block whitespace-pre-wrap [overflow-wrap:anywhere] rounded-control bg-surface-3 px-2 py-1 font-mono text-meta text-text-1 md:max-h-24 md:overflow-y-auto"
+						data-testid="row-ask-subject"
+						{...fact("cause")}
+					>
+						<CommandText text={subject} />
+					</code>
+				</AskFold>
 			)}
 			{!ended && !action && ask.kind === "permission" && (
 				// Why it asked, on the card itself (#1101 cat 8 item 6).
@@ -194,7 +200,7 @@ export function RowAsk({
 							// The reason is the one thing to type once Deny with reason opens it.
 							ref={focusOnMount}
 							aria-label="Reason"
-							placeholder="Reason"
+							placeholder={reasonHint(ask)}
 							value={reason}
 							onChange={(e) => setReason(e.target.value)}
 							onKeyDown={(e) => e.stopPropagation()}

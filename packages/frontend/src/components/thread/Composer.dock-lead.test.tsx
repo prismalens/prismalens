@@ -205,7 +205,7 @@ async function renderComposer(over: Partial<ComposerProps> = {}) {
 	const props: ComposerProps = {
 		state: "ready",
 		onSend: vi.fn(),
-		placeholder: "Type to decline with feedback",
+		placeholder: "Type to decline and send a message",
 		choice: {
 			harness: agent(),
 			model: "sonnet",

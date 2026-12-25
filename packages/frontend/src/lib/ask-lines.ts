@@ -85,6 +85,28 @@ export function alwaysLine(ask: PendingAsk): string | null {
 		: "Always allows this exact action in this thread from now on.";
 }
 
+/**
+ * Whether a refusal carries its reason. A PrismaLens tool answers with it; an agent's own ask
+ * takes a bare no (ACP's outcome is an option id), so the words follow as the next message.
+ */
+const takesReason = (ask: PendingAsk) => ask.source.kind === "tool";
+
+/** What typing in the empty box does while this ask waits. */
+export const declineHint = (ask: PendingAsk) =>
+	takesReason(ask)
+		? "Type to decline with a reason"
+		: "Type to decline and send a message";
+
+/** What Decline does with the words already in the box. */
+export const declineWords = (ask: PendingAsk) =>
+	takesReason(ask)
+		? "Decline sends your words as the reason."
+		: "Decline also sends your words, as the next message.";
+
+/** The hint in a reason field of its own. */
+export const reasonHint = (ask: PendingAsk) =>
+	takesReason(ask) ? "Reason" : "Goes as the next message";
+
 /** False when the agent offers only a standing allow, so a once-only approval cannot be sent (#1180). */
 export function onceOffered(ask: PendingAsk): boolean {
 	const p = ask.permission;

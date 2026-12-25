@@ -272,6 +272,11 @@ export interface ComposerProps {
 		envelope: SendEnvelope,
 		now: boolean,
 	) => Promise<ComposerReply> | ComposerReply;
+	/** Declines a docked ask with this envelope's words; the box clears as after a send. */
+	onDeclineAsk?: (
+		askId: string,
+		envelope: SendEnvelope,
+	) => Promise<ComposerReply>;
 	/** Merged into every envelope this box sends. */
 	extras?: EnvelopeExtras;
 	/** The page's footer slot, under the box. */
@@ -567,6 +572,7 @@ const NO_EVENTS: readonly SharedRevisionEvent[] = [];
 export function Composer({
 	state,
 	onSend,
+	onDeclineAsk,
 	extras,
 	footer,
 	usageRing = false,
@@ -1507,7 +1513,7 @@ export function Composer({
 
 	// The warning the person chose to run past: another agent's, or a changed one, asks again.
 	const accepted = useRef<string | null>(null);
-	const submit = async (now: boolean, acceptRating = false) => {
+	const submit = async (now: boolean, acceptRating = false, to = onSend) => {
 		if (rating?.broken && (rating.fixed || !acceptRating)) return;
 		if (sendable && waits) {
 			if (sendNeeds?.failed) return;
@@ -1587,7 +1593,7 @@ export function Composer({
 		};
 		try {
 			const fields = await draft.sendFields();
-			const reply = await onSend(
+			const reply = await to(
 				{
 					...envelopeOf(
 						sentText,
@@ -1657,6 +1663,20 @@ export function Composer({
 		setQueued(null);
 		if (kept) void submit(queued.now);
 	});
+
+	// Only what a plain send would take as text: a command, a file or a quote is not a reason.
+	const declineWithWords =
+		onDeclineAsk &&
+		canSend &&
+		hasText &&
+		!command &&
+		!rating?.broken &&
+		!keptFiles.length &&
+		!parts.quotes.length &&
+		!/^\/[\w:.-]+(\s|$)/.test(parts.text)
+			? (askId: string) =>
+					void submit(false, false, (env) => onDeclineAsk(askId, env))
+			: null;
 
 	useEffect(() => {
 		if (sendRef)
@@ -2012,7 +2032,11 @@ export function Composer({
 				: "Images: not checked yet. Other files attach.";
 	const docked = !!dock;
 	return (
-		<DockLeadProvider lead={lead} setAskWaiting={setAskWaiting}>
+		<DockLeadProvider
+			lead={lead}
+			setAskWaiting={setAskWaiting}
+			declineWithWords={declineWithWords}
+		>
 			<div
 				ref={root}
 				className="flex flex-col gap-1"

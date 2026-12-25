@@ -5,6 +5,7 @@
 import type {
 	CanonicalEvent,
 	GitState,
+	PendingAsk,
 	ThreadAsks,
 	ThreadStatusInfo,
 } from "@prismalens/contracts";
@@ -28,6 +29,7 @@ import { formatClock } from "@/lib/format-time";
 import { setTranscriptView } from "@/lib/transcript-view";
 import { waitForUi } from "@/test/wait-for-ui";
 import { primeAside } from "./aside-bus";
+import { AskDock } from "./composer/AskDock";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import {
 	getEditor,
@@ -257,10 +259,13 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useAnsweredHere: () => [],
 	useAnswerAsk: () => ({
-		mutate: vi.fn(),
+		mutate: (sent: unknown) => {
+			h.answer(sent).catch(() => {});
+		},
 		mutateAsync: h.answer,
 		isPending: false,
 	}),
+	useAnswerSecret: () => ({ mutate: vi.fn(), isPending: false }),
 	useCompactThread: () => ({ mutate: vi.fn(), isPending: false }),
 	useResumeInvestigation: () => ({
 		mutate: vi.fn(),
@@ -651,7 +656,13 @@ it("shows a listed permission before its transcript event and drops it on a tran
 
 describe("typing while an ask is on the page", () => {
 	const ASK = "00000000-0000-4000-8000-0000000000b1";
-	const waits = (over: { requiresHost?: boolean; kind?: "question" } = {}) => {
+	const waits = (
+		over: {
+			requiresHost?: boolean;
+			kind?: "question";
+			source?: { kind: "tool"; tool: string; requestId: string };
+		} = {},
+	) => {
 		Object.assign(invState, {
 			asks: [
 				{
@@ -741,6 +752,28 @@ describe("typing while an ask is on the page", () => {
 		expect(box()).toBe("");
 	});
 
+	it("declines a PrismaLens action with the words after its run has ended", async () => {
+		finished();
+		waits({
+			source: { kind: "tool", tool: "pl_pr_finish", requestId: "merge-1" },
+		});
+		await render();
+		await type("wait for the review");
+
+		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+			{
+				id: "inv-1",
+				askId: ASK,
+				answer: {
+					kind: "permission",
+					decision: "deny",
+					reason: "wait for the review",
+				},
+			},
+		]);
+		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
 	it("sends a message when only the host may answer the ask", async () => {
 		h.onHost = false;
 		waits({ requiresHost: true });
@@ -770,6 +803,146 @@ describe("typing while an ask is on the page", () => {
 			"and lint",
 		]);
 	});
+
+	/** The card itself above the box, over the ask the page holds. */
+	const docked = () => {
+		const { openAsks } = invState as unknown as { openAsks: PendingAsk[] };
+		slotState.slots.dock = (
+			<AskDock asks={openAsks} threadId="inv-1" agent="Agent" onHost />
+		);
+		onTestFinished(() => {
+			slotState.slots.dock = null;
+		});
+	};
+	const write = async (text: string) => {
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, text);
+	};
+	const declined = (reason?: string) => ({
+		id: "inv-1",
+		askId: ASK,
+		answer: { kind: "permission", decision: "deny", reason },
+	});
+
+	it("the card's Decline takes the words in the box with it, and empties the box", async () => {
+		waits();
+		docked();
+		await render();
+		expect(q("ask-dock-words")).toBeNull();
+		await write("use pnpm");
+		expect(q("ask-dock-words")?.textContent).toBe(
+			"Decline also sends your words, as the next message.",
+		);
+		await act(async () => q("ask-dock-deny")?.click());
+
+		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+			declined("use pnpm"),
+		]);
+		expect(sendMessage).not.toHaveBeenCalled();
+		expect(box()).toBe("");
+	});
+
+	it("Alt+N takes the words with it too, and a PrismaLens tool hears them as the reason", async () => {
+		waits({
+			source: { kind: "tool", tool: "pl_pr_finish", requestId: "merge-1" },
+		});
+		docked();
+		await render();
+		await write("wait for the review");
+		expect(q("ask-dock-words")?.textContent).toBe(
+			"Decline sends your words as the reason.",
+		);
+		await act(async () => {
+			window.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					code: "KeyN",
+					altKey: true,
+					bubbles: true,
+				}),
+			);
+		});
+
+		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+			declined("wait for the review"),
+		]);
+		expect(box()).toBe("");
+	});
+
+	it("keeps the words when the card's Decline does not go through", async () => {
+		h.answer.mockRejectedValue(new Error("offline"));
+		waits();
+		docked();
+		await render();
+		await write("use pnpm");
+		await act(async () => q("ask-dock-deny")?.click());
+
+		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+			declined("use pnpm"),
+		]);
+		expect(box()).toBe("use pnpm");
+	});
+
+	it("words with a quote go as a message, so the quote is not lost", async () => {
+		waits();
+		await render();
+		const chip = quoteOf("a line of the answer", {
+			threadId: "00000000-0000-4000-8000-000000000001",
+			kind: "transcript",
+		});
+		if (!chip) throw new Error("no quote");
+		await act(async () => {
+			expect(sendQuote("inv-1", chip)).toBe(true);
+		});
+		await act(async () => {
+			getEditor(q("composer-input") as HTMLElement).commands.focus("end");
+			getEditor(q("composer-input") as HTMLElement).commands.insertContent(
+				"why this?",
+			);
+		});
+		await act(async () => q("composer-send")?.click());
+
+		expect(h.answer).not.toHaveBeenCalled();
+		expect(sendMessage.mock.calls.map((c) => c[0])).toEqual(["why this?"]);
+	});
+
+	it("a command in the box is no reason: Decline goes alone and the command stays", async () => {
+		waits();
+		docked();
+		await render();
+		await write("/btw what is left");
+		expect(q("ask-dock-words")).toBeNull();
+		await act(async () => q("ask-dock-deny")?.click());
+
+		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+			{
+				id: "inv-1",
+				askId: ASK,
+				answer: { kind: "permission", decision: "deny" },
+			},
+		]);
+		expect(box()).toBe("/btw what is left");
+	});
+
+	it.each([
+		["an agent's ask", undefined, "Type to decline and send a message"],
+		[
+			"a PrismaLens tool's ask",
+			{ kind: "tool", tool: "pl_pr_finish", requestId: "merge-1" } as const,
+			"Type to decline with a reason",
+		],
+	])(
+		"the empty box says what typing does to %s",
+		async (_name, source, hint) => {
+			waits(source ? { source } : {});
+			await render();
+			expect(
+				q("composer-input")
+					?.querySelector("[data-placeholder]")
+					?.getAttribute("data-placeholder"),
+			).toBe(hint);
+		},
+	);
 
 	it("keeps the words in the box when the decline failed for another reason", async () => {
 		h.answer.mockRejectedValue(new Error("offline"));

@@ -25,6 +25,7 @@ import { OptionMark } from "@/components/kit/OptionMark";
 import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { AskActionCard } from "@/components/shared/AskActionCard";
+import { AskFold } from "@/components/shared/AskFold";
 import { Hint } from "@/components/shared/Hint";
 import { Kbd } from "@/components/shell/RowAsk";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,7 @@ import { useAskError } from "@/lib/ask-errors";
 import {
 	alwaysLine,
 	askSubject,
+	declineWords,
 	exactInput,
 	onceOffered,
 	titleIsCommand,
@@ -59,7 +61,11 @@ import { takesKeys } from "@/lib/takes-keys";
 import { toolTitle } from "@/lib/tool-title";
 import { cn } from "@/lib/utils";
 import type { AutoDecision } from "./decided";
-import { useAskWaiting, useDockVariant } from "./dock-lead";
+import {
+	useAskWaiting,
+	useDeclineWithWords,
+	useDockVariant,
+} from "./dock-lead";
 
 export { type AutoDecision, decidedForYou, docksHere } from "./decided";
 
@@ -327,13 +333,15 @@ export function AskDock({
 					testId="ask-dock-reach"
 				/>
 			)}
-			<code
-				className="block max-h-36 min-w-0 flex-1 overflow-y-auto rounded-control bg-surface-3 px-2.5 py-1.5 font-mono text-meta whitespace-pre-wrap [overflow-wrap:anywhere] text-text-1"
-				data-testid="ask-dock-subject"
-				{...fact("cause")}
-			>
-				<CommandText text={subject} />
-			</code>
+			<AskFold key={ask.askId} text={subject} className="flex-1">
+				<code
+					className="block min-w-0 rounded-control bg-surface-3 px-2.5 py-1.5 font-mono text-meta whitespace-pre-wrap [overflow-wrap:anywhere] text-text-1 md:max-h-36 md:overflow-y-auto"
+					data-testid="ask-dock-subject"
+					{...fact("cause")}
+				>
+					<CommandText text={subject} />
+				</code>
+			</AskFold>
 		</div>
 	);
 	const bare = titleIsCommand(ask);
@@ -391,24 +399,26 @@ export function AskDock({
 						{bare ? (
 							what
 						) : (
-							<p
-								className="min-w-0 flex-1 pt-0.5 text-body text-text-1"
-								data-testid="ask-dock-title"
-							>
-								{ask.source.kind === "subagent" && (
-									<span className="text-text-3" data-testid="ask-dock-who">
-										{who(ask, agent)} ·{" "}
-									</span>
-								)}
-								{echoes(said, toolTitle(ask.title)) ? (
-									<>
-										<Status kind="question" />
-										<span className="sr-only">: {toolTitle(ask.title)}</span>
-									</>
-								) : (
-									toolTitle(ask.title)
-								)}
-							</p>
+							<AskFold key={ask.askId} text={ask.title} className="flex-1">
+								<p
+									className="min-w-0 pt-0.5 text-body text-text-1 [overflow-wrap:anywhere] md:max-h-36 md:overflow-y-auto"
+									data-testid="ask-dock-title"
+								>
+									{ask.source.kind === "subagent" && (
+										<span className="text-text-3" data-testid="ask-dock-who">
+											{who(ask, agent)} ·{" "}
+										</span>
+									)}
+									{echoes(said, toolTitle(ask.title)) ? (
+										<>
+											<Status kind="question" />
+											<span className="sr-only">: {toolTitle(ask.title)}</span>
+										</>
+									) : (
+										toolTitle(ask.title)
+									)}
+								</p>
+							</AskFold>
 						)}
 						{corner}
 					</header>
@@ -569,26 +579,42 @@ function Approval({
 	const approve = once
 		? () => onAnswer({ kind: "permission", decision: "approve", scope: "once" })
 		: undefined;
-	const decline = () => onAnswer({ kind: "permission", decision: "deny" });
+	const withWords = useDeclineWithWords();
+	const words = busy ? null : withWords;
+	const decline = () =>
+		words
+			? words(ask.askId)
+			: onAnswer({ kind: "permission", decision: "deny" });
+	const wordsLine = words && (
+		<p
+			className="basis-full text-meta text-text-3"
+			data-testid="ask-dock-words"
+		>
+			{declineWords(ask)}
+		</p>
+	);
 	useAskKeys(!busy, { approve: () => approve?.(), decline });
 	const always = alwaysLine(ask);
 	const variant = useDockVariant("ask");
 	const action = ask.permission?.action;
 	if (action)
 		return (
-			<AskActionCard
-				action={action}
-				threadId={ask.threadId}
-				why={why}
-				input={exactInput(ask)}
-				busy={busy}
-				variant={variant}
-				keys={{ approve: "Alt+Y", decline: "Alt+N" }}
-				corner={corner}
-				onApprove={approve}
-				onDecline={decline}
-				testIds={{ approve: "ask-dock-allow", decline: "ask-dock-deny" }}
-			/>
+			<>
+				<AskActionCard
+					action={action}
+					threadId={ask.threadId}
+					why={why}
+					input={exactInput(ask)}
+					busy={busy}
+					variant={variant}
+					keys={{ approve: "Alt+Y", decline: "Alt+N" }}
+					corner={corner}
+					onApprove={approve}
+					onDecline={decline}
+					testIds={{ approve: "ask-dock-allow", decline: "ask-dock-deny" }}
+				/>
+				{wordsLine}
+			</>
 		);
 	return (
 		<div className="flex flex-wrap items-center gap-1.5">
@@ -626,12 +652,13 @@ function Approval({
 			<Button
 				variant="secondary"
 				disabled={busy}
-				onClick={() => onAnswer({ kind: "permission", decision: "deny" })}
+				onClick={decline}
 				aria-keyshortcuts="Alt+N"
 				data-testid="ask-dock-deny"
 			>
 				{plan ? "Keep planning" : "Decline"} <Kbd>Alt N</Kbd>
 			</Button>
+			{wordsLine}
 		</div>
 	);
 }

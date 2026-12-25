@@ -384,6 +384,41 @@ describe("AskDock (#1024)", () => {
 		).toEqual(["", "Approve Alt Y", "Decline Alt N"]);
 	});
 
+	it("folds a long command and a long title on a phone, whole behind Show all, with the buttons outside both", async () => {
+		const long = Array.from({ length: 30 }, (_, i) => `echo step ${i}`).join(
+			"\n",
+		);
+		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
+		await dock({
+			...ask,
+			title: `Run ${long}`,
+			permission: { ...ask.permission, command: long } as never,
+		});
+		const folds = [...container.querySelectorAll('[data-testid="ask-fold"]')];
+		expect(folds.map((f) => f.getAttribute("data-open"))).toEqual([
+			"false",
+			"false",
+		]);
+		const [title, body] = folds as [HTMLElement, HTMLElement];
+		expect(title.contains(q("ask-dock-title"))).toBe(true);
+		expect(body.contains(q("ask-dock-subject"))).toBe(true);
+		expect(q("ask-dock-subject").textContent).toBe(long);
+		expect(folds.some((f) => f.contains(q("ask-dock-allow")))).toBe(false);
+
+		const toggle = body.querySelector<HTMLElement>("button");
+		expect(toggle?.textContent).toBe("Show all");
+		await act(async () => toggle?.click());
+		expect(body.getAttribute("data-open")).toBe("true");
+		expect(title.getAttribute("data-open")).toBe("false");
+		expect(toggle?.textContent).toBe("Show less");
+	});
+
+	it("draws a short command whole, with no fold", async () => {
+		await dock(command("ask-1", "2026-11-11T10:00:00.000Z"));
+		expect(q("ask-dock-subject").textContent).toBe("make release");
+		expect(q("ask-fold")).toBeNull();
+	});
+
 	it("moves focus to the next card itself, never its button, as an answered one leaves", async () => {
 		const first = command("ask-1", "2026-11-11T10:00:00.000Z");
 		const second = command("ask-2", "2026-11-11T10:01:00.000Z");
