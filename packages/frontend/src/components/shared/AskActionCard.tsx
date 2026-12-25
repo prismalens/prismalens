@@ -702,6 +702,7 @@ export function AskActionCard({
 	busy,
 	variant = "primary",
 	keys,
+	wide,
 	corner,
 	onApprove,
 	onDecline,
@@ -717,6 +718,8 @@ export function AskActionCard({
 	variant?: "primary" | "secondary";
 	/** The keys its host answers by; the buttons only name them. */
 	keys: { approve: string; decline: string };
+	/** Characters one line of the heading holds on a wide screen. */
+	wide: number;
 	/** The host's own controls at the top right: the dock's pager and fold. */
 	corner?: ReactNode;
 	/** Absent when this ask takes no once-only yes. */
@@ -770,7 +773,7 @@ export function AskActionCard({
 						{mark}
 					</span>
 				)}
-				<AskFold text={actionHeading(a)}>
+				<AskFold text={actionHeading(a)} wide={wide}>
 					<strong
 						dir="auto"
 						className="block text-title font-semibold text-text-1 [overflow-wrap:anywhere]"

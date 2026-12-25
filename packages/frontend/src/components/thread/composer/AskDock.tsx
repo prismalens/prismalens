@@ -333,9 +333,9 @@ export function AskDock({
 					testId="ask-dock-reach"
 				/>
 			)}
-			<AskFold key={ask.askId} text={subject} className="flex-1">
+			<AskFold key={ask.askId} text={subject} wide={64} className="flex-1">
 				<code
-					className="block min-w-0 rounded-control bg-surface-3 px-2.5 py-1.5 font-mono text-meta whitespace-pre-wrap [overflow-wrap:anywhere] text-text-1 md:max-h-36 md:overflow-y-auto"
+					className="block min-w-0 rounded-control bg-surface-3 px-2.5 py-1.5 font-mono text-meta whitespace-pre-wrap [overflow-wrap:anywhere] text-text-1"
 					data-testid="ask-dock-subject"
 					{...fact("cause")}
 				>
@@ -399,9 +399,14 @@ export function AskDock({
 						{bare ? (
 							what
 						) : (
-							<AskFold key={ask.askId} text={ask.title} className="flex-1">
+							<AskFold
+								key={ask.askId}
+								text={ask.title}
+								wide={84}
+								className="flex-1"
+							>
 								<p
-									className="min-w-0 pt-0.5 text-body text-text-1 [overflow-wrap:anywhere] md:max-h-36 md:overflow-y-auto"
+									className="min-w-0 pt-0.5 text-body text-text-1 [overflow-wrap:anywhere]"
 									data-testid="ask-dock-title"
 								>
 									{ask.source.kind === "subagent" && (
@@ -604,6 +609,7 @@ function Approval({
 					action={action}
 					threadId={ask.threadId}
 					why={why}
+					wide={70}
 					input={exactInput(ask)}
 					busy={busy}
 					variant={variant}
@@ -768,7 +774,11 @@ function Questions({
 					data-testid="ask-dock-question"
 				>
 					{questions.length > 1 && (
-						<legend className="text-meta text-text-2">{q.prompt}</legend>
+						<legend className="text-meta text-text-2">
+							<AskFold text={q.prompt} wide={84}>
+								{q.prompt}
+							</AskFold>
+						</legend>
 					)}
 					{q.options.map((o, n) => {
 						const on = picks[q.id]?.options.includes(o.id) ?? false;

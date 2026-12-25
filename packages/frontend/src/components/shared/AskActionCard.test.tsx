@@ -61,6 +61,7 @@ async function draw(action: unknown, over: object = {}) {
 				<AskActionCard
 					action={action as AskAction}
 					threadId="t1"
+					wide={70}
 					busy={false}
 					keys={{ approve: "Y", decline: "N" }}
 					onApprove={() => {}}
@@ -450,15 +451,18 @@ describe("AskActionCard", () => {
 		},
 	);
 
-	it("folds a long title on a phone behind Show all, and draws a short one plain", async () => {
+	it("folds a long title behind Show all, on a phone or where the card is narrow, and draws a short one plain", async () => {
 		const title = "Round cart totals per line ".repeat(8).trim();
 		await draw(merge({ title }));
 		expect(q("ask-fold")?.getAttribute("data-open")).toBe("false");
+		expect(q("ask-fold")?.getAttribute("data-folds")).toBe("phone");
 		expect(q("ask-action-title")?.textContent).toBe(title);
 		const toggle = q("ask-fold")?.querySelector("button");
 		expect(toggle?.textContent).toBe("Show all");
 		await act(async () => toggle?.click());
 		expect(q("ask-fold")?.getAttribute("data-open")).toBe("true");
+		await draw(merge({ title }), { wide: 26 });
+		expect(q("ask-fold")?.getAttribute("data-folds")).toBe("all");
 		await draw(merge());
 		expect(q("ask-fold")).toBeNull();
 	});

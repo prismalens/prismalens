@@ -1123,6 +1123,14 @@ function run() {
 			JSON.stringify(step)
 				.replaceAll("{{cwd}}", JSON.stringify(cwd).slice(1, -1))
 				.replaceAll("{{call}}", `${process.pid}-${calls}`)
+				// One command line per step, for a request far longer than a card.
+				.replace(/\{\{steps:(\d+)\}\}/g, (_, n) =>
+					Array.from(
+						{ length: Number(n) },
+						(_, i) =>
+							`pnpm --filter checkout-api run migrate:step --env staging --step ${i + 1}`,
+					).join("\\n"),
+				)
 				.replace(/\{\{env:([A-Z0-9_]+)\}\}/g, (_, name) =>
 					JSON.stringify(process.env[name] ?? "").slice(1, -1),
 				),
