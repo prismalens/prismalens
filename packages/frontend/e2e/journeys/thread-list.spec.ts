@@ -615,6 +615,51 @@ test.describe("#1020 — thread list and Home", () => {
 		expect(shown).toEqual({ width: 16, height: 20 });
 	});
 
+	test("i3. in a narrow window with a mouse, a press on a row's status mark shows why, and its pin takes only its own press", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 700, height: 800 });
+		const pins: unknown[] = [];
+		await page.route(
+			(url) => url.pathname === `/api/threads/${RUN_ID}/pin`,
+			(route) => {
+				pins.push(route.request().postDataJSON());
+				return route.fulfill({
+					status: 200,
+					contentType: "application/json",
+					body: JSON.stringify({
+						id: RUN_ID,
+						pinnedAt: new Date().toISOString(),
+					}),
+				});
+			},
+		);
+		await serveFeed(page, () => [
+			threadRow({
+				status: "failed",
+				section: "needs",
+				state: { status: "failed" },
+				error: "The provider closed the connection.",
+			}),
+		]);
+		await page.goto("/new");
+		await expect(page.getByTestId("composer-input")).toBeVisible();
+		await page.getByTestId("strip-menu").click();
+		const row = page.getByTestId("phone-menu").getByTestId("thread-row-wrap");
+		const pin = row.getByTestId("row-pin");
+		await expect(pin).toBeAttached();
+		// A press by place, as a person's is: a locator's click would wait for the mark to be clear.
+		const mark = await row.getByTestId("row-why").boundingBox();
+		if (!mark) throw new Error("the row draws no status mark");
+		await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
+		await expect(page.getByTestId("row-rest-card")).toBeVisible();
+		expect(pins).toEqual([]);
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("row-rest-card")).toHaveCount(0);
+		await pin.click();
+		await expect.poll(() => pins).toEqual([{ on: true }]);
+	});
+
 	test("j. J and K move through the rows and Enter opens the focused one", async ({
 		page,
 	}) => {
