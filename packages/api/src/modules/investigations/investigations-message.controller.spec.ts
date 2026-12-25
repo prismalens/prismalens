@@ -196,6 +196,30 @@ describe("InvestigationsController.message (#743)", () => {
 			expect(mockInvestigationsService.personSpoke).toHaveBeenCalledWith("inv-1");
 		});
 
+		it("carries the message on when the run ends before it arrives, as right after Stop", async () => {
+			mockInvestigationsService.findById
+				.mockResolvedValueOnce({ ...finished("opencode"), status: "running" })
+				.mockResolvedValue({ ...finished("opencode"), status: "cancelled" });
+			mockDispatchService.sendMessage.mockReturnValue(null);
+			mockDispatchService.resumeInvestigation.mockResolvedValue(true);
+
+			const result = await messageHandler()({ input: { id: "inv-1", text: "try the other way", mode: "queue" } });
+
+			expect(result).toEqual({ state: "resumed" });
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenCalledExactlyOnceWith("inv-1", { text: "try the other way", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, { pressed: true });
+			expect(mockInvestigationsService.personSpoke).toHaveBeenCalledExactlyOnceWith("inv-1");
+		});
+
+		it("refuses a message that a run which goes on never took", async () => {
+			mockInvestigationsService.findById.mockResolvedValue({ ...finished("opencode"), status: "running" });
+			mockDispatchService.sendMessage.mockReturnValue(null);
+
+			await expect(
+				messageHandler()({ input: { id: "inv-1", text: "hi", mode: "queue" } }),
+			).rejects.toMatchObject({ code: "CONFLICT", message: "The run ended before your message reached it." });
+			expect(mockDispatchService.resumeInvestigation).not.toHaveBeenCalled();
+		});
+
 		it("passes the follow-up's permission level to dispatch (COMP1)", async () => {
 			mockInvestigationsService.findById.mockResolvedValue(finished("opencode"));
 			mockDispatchService.resumeInvestigation.mockResolvedValue(true);

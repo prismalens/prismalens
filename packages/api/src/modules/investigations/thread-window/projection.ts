@@ -15,6 +15,7 @@ import {
 	type IndexTurn,
 	indexEntryOf,
 	rowKey,
+	timesTurn,
 	toolConnectionOf,
 	turnAuthorOf,
 	workedSeconds,
@@ -28,6 +29,8 @@ export interface LightEntry {
 	ordinal: number;
 	kind: string;
 	ts: string | null;
+	/** Whether it moves its turn's clock. */
+	timed: boolean;
 	/** Bytes of the stored JSON. */
 	bytes: number;
 	wait?: AskTime;
@@ -98,6 +101,7 @@ export function lightEntry(
 		ordinal: row.ordinal,
 		kind: event.kind,
 		ts: "ts" in event ? event.ts : null,
+		timed: timesTurn(event),
 		bytes: row.bytes,
 		wait: askTime(event),
 		// Resolved against the opener map once every entry is known.
@@ -202,7 +206,7 @@ export function buildProjection(
 		s.steps += e.steps;
 		if (e.failed) s.failed += 1;
 		s.events += 1;
-		const ms = e.ts ? Date.parse(e.ts) : Number.NaN;
+		const ms = e.timed && e.ts ? Date.parse(e.ts) : Number.NaN;
 		if (!Number.isNaN(ms)) {
 			const f = firstTs[t];
 			const l = lastTs[t];
