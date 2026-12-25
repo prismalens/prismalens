@@ -128,6 +128,8 @@ const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
 	"cancelled",
 ]);
 
+const TOLD_KEPT = 1000;
+
 // Reads pass: a record view reads its run three ways, and a 429 left it "did not load".
 @Controller()
 @UseGuards(MutationThrottleGuard)
@@ -178,6 +180,9 @@ export class InvestigationsController {
 		{ mode?: string; answer: Promise<SendInvestigationMessageResult> }
 	>();
 
+	/** The thread each lately taken message went to, by the message's id: a run may not have recorded it yet. */
+	private static readonly told = new Map<string, string>();
+
 	/** A message sent again with its own id answers what became of the first, and sends nothing. */
 	private oncePerMessage<
 		A extends {
@@ -193,7 +198,7 @@ export class InvestigationsController {
 			requireOperate(a.context.request as Request | undefined);
 			const { id, messageId, mode } = a.input;
 			if (!messageId) return send({ ...a, messageId: randomUUID() });
-			const { sending } = InvestigationsController;
+			const { sending, told } = InvestigationsController;
 			const key = `${id}:${messageId}`;
 			for (let first = sending.get(key); first; first = sending.get(key)) {
 				if (first.mode === mode) return first.answer;
@@ -201,12 +206,21 @@ export class InvestigationsController {
 				await first.answer.catch(() => null);
 			}
 			const answer = (async () => {
-				const before = await this.dispatchService.sentBefore(id, messageId);
+				const last = told.get(messageId);
+				const before =
+					(await this.dispatchService.sentBefore(id, messageId)) ??
+					(last ? (last === id ? "sent" : "elsewhere") : null);
 				if (before === "elsewhere")
 					throw new ORPCError("CONFLICT", {
 						message: "Another thread already has a message with this id.",
 					});
-				if (!before) return { messageId, ...(await send({ ...a, messageId })) };
+				if (!before) {
+					const taken = { messageId, ...(await send({ ...a, messageId })) };
+					told.set(messageId, id);
+					const [oldest] = told.keys();
+					if (oldest && told.size > TOLD_KEPT) told.delete(oldest);
+					return taken;
+				}
 				if (before === "queued" && mode === "now")
 					await this.dispatchService.sendNow(id, messageId, { kind: "person" });
 				return { state: before, messageId };
@@ -757,6 +771,7 @@ export class InvestigationsController {
 							input.text,
 						);
 						if (!state) throw errors.ALREADY_DELIVERED();
+						if (state === "moved") throw errors.EDIT_MOVED();
 						return { state };
 					}
 					const words = await this.editedWords(input.id, input);
@@ -851,7 +866,7 @@ export class InvestigationsController {
 					input.messageId,
 					null,
 				);
-				if (!state) throw errors.ALREADY_DELIVERED();
+				if (!state || state === "moved") throw errors.ALREADY_DELIVERED();
 				const undoMs = await this.dispatchService.undoTime(input.messageId);
 				return { state, ...(undoMs ? { undoMs } : {}) };
 			}),

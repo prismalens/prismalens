@@ -672,7 +672,9 @@ export function isCustomModel(
 }
 
 const LEASE_RETRY_MS = 60_000;
-/** `turn`: the one that runs, or earlier messages. `cut_in`: a turn another agent's Send now started. */
+/** Where a repeated send is looked for; reading a long thread's whole history would slow every send. */
+const NEWEST_EVENTS = 500;
+
 /** What let a thread's line go on. */
 interface LineCause {
 	person?: boolean;
@@ -709,6 +711,7 @@ type ThreadMessageListener = (
 	change: ThreadMessageChange,
 ) => Promise<void>;
 
+/** `turn`: the one that runs, or earlier messages. `cut_in`: a turn another agent's Send now started. */
 export type LineWait = "paused" | "question" | "cut_in" | "turn";
 
 @Injectable()
@@ -2669,13 +2672,6 @@ export class DispatchService
 	}
 
 	/**
-	 * Ask a running investigation to stop.
-	 *
-	 * Returns how many receivers took the request. The EventBus has no retention, so 0
-	 * means nobody holds the run and nobody will ever write its terminal state — the
-	 * caller must write it. Same contract the Redis cancel channel had.
-	 */
-	/**
 	 * Every sender's way to a thread that works or has a line (#1334): the message waits in the stored
 	 * line, or, with the preview off and nothing in line, goes to the live run. Null when neither takes it.
 	 */
@@ -3052,15 +3048,20 @@ export class DispatchService
 			if (item.investigationId !== threadId) return "elsewhere";
 			return item.state === "waiting" ? "queued" : "sent";
 		}
-		const names = { contains: `"messageId":"${messageId}"` };
-		const known =
-			(await this.prisma.job.count({
-				where: { investigationId: threadId, payload: names },
-			})) ||
-			(await this.prisma.investigationEvent.count({
-				where: { investigationId: threadId, event: names },
-			}));
-		return known ? "sent" : null;
+		const name = `"messageId":"${messageId}"`;
+		if (
+			await this.prisma.job.count({
+				where: { investigationId: threadId, payload: { contains: name } },
+			})
+		)
+			return "sent";
+		// Told before a restart: its agent ended with it, so its record is among the newest.
+		const [found] = await this.prisma.$queryRaw<{ n: bigint }[]>`
+			SELECT count(*) AS n FROM (
+				SELECT "event" FROM "thread_events" WHERE "threadId" = ${threadId}
+				ORDER BY "ordinal" DESC LIMIT ${NEWEST_EVENTS}
+			) WHERE instr("event", ${name}) > 0`;
+		return found?.n ? "sent" : null;
 	}
 
 	/** Whether the thread's line still has this message, or its agent has it now. */
@@ -3122,12 +3123,12 @@ export class DispatchService
 		return result;
 	}
 
-	/** Edit (`text`) or withdraw (`null`) a queued message; null once the run claimed it (#1024). */
+	/** Edit (`text`) or withdraw (`null`) a queued message; `moved` while it is edited elsewhere, null once the run claimed it (#1024). */
 	async changeQueued(
 		investigationId: string,
 		messageId: string,
 		text: string | null,
-	): Promise<"edited" | "withdrawn" | null> {
+	): Promise<"edited" | "withdrawn" | "moved" | null> {
 		if (this.queue && (await this.queue.item(messageId))) {
 			if (text === null) {
 				if (!(await this.queue.takeBack(investigationId, messageId)))
@@ -3139,6 +3140,7 @@ export class DispatchService
 				editId: null,
 				words: { text },
 			});
+			if (saved === "moved") return saved;
 			return saved === "saved" ? "edited" : null;
 		}
 		let state: "edited" | "withdrawn" | null = null;
@@ -3244,6 +3246,10 @@ export class DispatchService
 		return this.dispatcher.working;
 	}
 
+	/**
+	 * Ask a running investigation to stop. Returns how many receivers took the request: 0 means nobody
+	 * holds the run or will ever write its terminal state, so the caller must.
+	 */
 	async requestCancel(investigationId: string): Promise<number> {
 		const receivers = this.bus.publish(runCancelTopic(investigationId), {
 			kind: "cancel",
