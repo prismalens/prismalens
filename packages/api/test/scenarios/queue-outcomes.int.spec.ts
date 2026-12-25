@@ -348,7 +348,7 @@ describe("a device that may only read", () => {
 		});
 		const cookie = paired.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."))?.split(";")[0] ?? "";
 
-		const statuses = [];
+		const statuses: number[] = [];
 		for (const what of ["again", "dismiss"])
 			statuses.push(
 				(
