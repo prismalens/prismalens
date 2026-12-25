@@ -374,6 +374,8 @@ for (const agentId of HARNESS_IDS) {
 				const id =
 					await test.step("Add and open the local project, then start a thread and read its reply", async () => {
 						await addProject(page, dir, name);
+						await page.getByTestId("project-go-new").click();
+						await expect(page).toHaveURL(/\/new\?project=/);
 						await send(page, `Start the journey in ${name}`);
 						await expect(page).toHaveURL(/\/threads\/[^/?]+$/);
 						const id = new URL(page.url()).pathname.split("/").at(-1) ?? "";
