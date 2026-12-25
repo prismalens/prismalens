@@ -269,7 +269,7 @@ describe("words that take facts", () => {
 	});
 
 	it.each([
-		["none", undefined, "Handed to Claude. Not confirmed read yet"],
+		["none", undefined, "Sent, not read yet"],
 		[
 			"went_on",
 			"14:02",
