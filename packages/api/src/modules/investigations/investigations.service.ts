@@ -12,6 +12,7 @@ import type {
 	InvestigationKind,
 	LiveTurn,
 	RunEndReason,
+	StoppedBy,
 	TurnOutcome,
 	WorkflowStatus,
 } from "@prismalens/contracts";
@@ -42,6 +43,7 @@ import { instantTitle } from "../threads/thread-titles.js";
 import { endAgentWakes } from "../wakes/agent-wakes.js";
 import { type InternalInvestigationResultDto } from "./dto/index.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
+import { isStopEnd, stoppedByOf } from "./stopped-by.js";
 import { recordLane, recordSubagent } from "./subagent-sessions.js";
 
 export type { Investigation };
@@ -371,16 +373,47 @@ export class InvestigationsService {
 		return await this.writeStatus(id, status, updateData);
 	}
 
-	/** Record that the operator asked a running run to stop (#743). */
-	async markStopRequested(id: string): Promise<void> {
+	/**
+	 * Record that a running run was asked to stop (#743), and by whom: null is the user. The first
+	 * one asked for names who stopped it.
+	 */
+	async markStopRequested(
+		id: string,
+		by: StoppedBy | null = null,
+	): Promise<void> {
 		await this.prisma.investigation.updateMany({
 			where: {
 				id,
 				stopRequestedAt: null,
 				status: { in: [...LIVE_WORKFLOW_STATUSES] },
 			},
-			data: { stopRequestedAt: clock.date() },
+			data: {
+				stopRequestedAt: clock.date(),
+				stoppedBy: by && JSON.stringify(by),
+			},
 		});
+	}
+
+	/** Who stops a turn no agent has: written before its end, which no run is there to write. */
+	async noteStopper(id: string, by: StoppedBy | null): Promise<void> {
+		await this.prisma.investigation.updateMany({
+			where: { id, status: { in: [...LIVE_WORKFLOW_STATUSES] } },
+			data: { stoppedBy: by && JSON.stringify(by) },
+		});
+	}
+
+	/** The end of a stopped turn, naming the app or thread that stopped it; any other event as it is. */
+	private async signed(
+		id: string,
+		event: CanonicalEvent,
+	): Promise<CanonicalEvent> {
+		if (event.kind !== "error" || !isStopEnd(event.message)) return event;
+		const row = await this.prisma.investigation.findUnique({
+			where: { id },
+			select: { stoppedBy: true },
+		});
+		const stoppedBy = stoppedByOf(row?.stoppedBy);
+		return stoppedBy ? { ...event, stoppedBy } : event;
 	}
 
 	/** `Run #N` as the sidebar counts it: every thread in its scope, oldest first. */
@@ -613,7 +646,8 @@ export class InvestigationsService {
 		stored: CanonicalEvent[],
 		count: (n: { inserted: number; duplicates: number }) => void,
 	): Promise<void> {
-		for (const event of events) {
+		for (const raw of events) {
+			const event = await this.signed(investigationId, raw);
 			const { branchId } = event;
 			const data = {
 				investigationId,

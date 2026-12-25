@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { StoppedBy } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
 import type { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import type { InvestigationsService } from "./investigations.service.js";
+import { STOPPED_QUEUED, STOPPED_UNHELD } from "./stopped-by.js";
 
 /** Long enough for a run that just took its job to start listening for a cancel. */
 export const CANCEL_PUBLISH_RETRY_MS = 250;
 
 /**
  * Stops a live thread, as the Stop button does. `asked`: its run heard the cancel and ends
- * on its own; `ended`: nobody held the run, so the thread's standing is written here.
+ * on its own; `ended`: nobody held the run, so the thread's standing is written here. `by` is the
+ * app or thread that stops it, null for the user.
  */
 export async function stopThread(
 	investigations: InvestigationsService,
 	dispatch: DispatchService,
 	thread: { id: string; status: string },
+	by: StoppedBy | null,
 ): Promise<"asked" | "ended"> {
 	const { id } = thread;
 	// A follow-up is put back, never cancelled as a first run. It is retried once: a row it
@@ -27,12 +31,13 @@ export async function stopThread(
 	// A stop ends what the agent asked for too: its own wakes and PR watches (#1024 spec B).
 	await investigations.endAgentWakes(id);
 	if (thread.status === "pending" && (await dispatch.cancelPendingJob(id))) {
-		if (!(await restore("Stopped before the follow-up started.")))
+		await investigations.noteStopper(id, by);
+		if (!(await restore(STOPPED_QUEUED)))
 			await investigations.cancelPending(id);
 		return "ended";
 	}
 	// Past here a dispatcher may have claimed the job; the run that holds it writes the end.
-	await investigations.markStopRequested(id);
+	await investigations.markStopRequested(id, by);
 	let receivers = await dispatch.requestCancel(id);
 	for (let attempt = 0; receivers === 0 && attempt < 2; attempt++) {
 		await clock.sleep(CANCEL_PUBLISH_RETRY_MS);
@@ -41,7 +46,6 @@ export async function stopThread(
 	if (receivers) return "asked";
 	// The job first: a row left `running` would read as failed after the next restart.
 	await dispatch.cancelOrphanedRun(id);
-	if (!(await restore("Stopped; no run held the follow-up.")))
-		await investigations.cancelPending(id);
+	if (!(await restore(STOPPED_UNHELD))) await investigations.cancelPending(id);
 	return "ended";
 }

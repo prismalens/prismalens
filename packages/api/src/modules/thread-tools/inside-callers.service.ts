@@ -89,6 +89,11 @@ export class InsideCallers {
 			link: (path) => path,
 			starter: async () => (await this.self(runId))?.parentId ?? null,
 			noteRead: async () => {},
+			stopper: async () => ({
+				by: "thread",
+				id: runId,
+				title: (await this.self(runId))?.title ?? null,
+			}),
 			once: (call, act) => this.once(runId, call, act),
 		};
 	}
@@ -96,7 +101,12 @@ export class InsideCallers {
 	private async self(runId: string) {
 		const row = await this.prisma.investigation.findUnique({
 			where: { id: runId },
-			select: { repositoryId: true, parentId: true, accessLevel: true },
+			select: {
+				repositoryId: true,
+				parentId: true,
+				accessLevel: true,
+				title: true,
+			},
 		});
 		return row && { ...row, level: levelOf(row.accessLevel) };
 	}

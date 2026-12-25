@@ -162,6 +162,7 @@ model Investigation {
   effort            String? // the effort it was asked for, if any (#673 w52)
   usage             String? // JSON RunUsage: the harness's last ACP usage_update; null when it sent none
   stopRequestedAt   DateTime? // the operator asked it to stop (#743)
+  stoppedBy         String? // JSON StoppedBy: the app or thread that stopped its last turn; null for the user
   acpSessionId      String? // the harness's own session id, set only when it can be loaded again (#747)
   agentSessions     String? // JSON { [instance key]: its own session and the last event it saw } (#1168)
   agentInstance     String? // the isolated agent instance it runs under; null is the harness's external login (#1398)

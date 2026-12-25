@@ -1986,6 +1986,7 @@ export class DispatchService
 						error: null,
 						...(session.recreate ? { endReason: null } : {}),
 						stopRequestedAt: null,
+						stoppedBy: null,
 						liveTurn: "answer",
 						...(noted ? { endedNote: null } : {}),
 						// A new message supersedes a cut turn: a later Resume of it is stale (#1334 L3).
@@ -2925,6 +2926,7 @@ export class DispatchService
 					completedAt: null,
 					error: null,
 					stopRequestedAt: null,
+					stoppedBy: null,
 					endReason: "interrupted",
 					liveTurn: turn,
 					cutTurnId: null,

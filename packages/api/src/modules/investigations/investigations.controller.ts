@@ -71,6 +71,7 @@ import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { AttachmentsService } from "./attachments.service.js";
 import type { InternalInvestigationResultDto } from "./dto/index.js";
 import { EvidenceRequestRefused, readEvidenceBlob } from "./evidence-blob.js";
+import { STOPPED_QUEUED, STOPPED_UNHELD } from "./stopped-by.js";
 
 /** The row keeps the address a rebuild clones; an answer never carries a legacy credential (#938). */
 export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
@@ -440,7 +441,7 @@ export class InvestigationsController {
 							// A follow-up is put back, never cancelled as a first run (#804 OBJ-031).
 							const restoredFollowUp = await this.restoreStoppedFollowUp(
 								input.id,
-								"Stopped before the follow-up started.",
+								STOPPED_QUEUED,
 							);
 							if (restoredFollowUp) {
 								const restored = await this.investigationsService.findById(
@@ -476,7 +477,7 @@ export class InvestigationsController {
 						// An orphaned follow-up puts its thread's standing back, as a stop (#673 w59).
 						const restored = await this.restoreStoppedFollowUp(
 							input.id,
-							"Stopped; no run held the follow-up.",
+							STOPPED_UNHELD,
 						);
 						if (restored) {
 							const after = await this.investigationsService.findById(input.id);
