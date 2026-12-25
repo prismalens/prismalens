@@ -225,7 +225,7 @@ export const threadSettle = defineAction({
 
 export const threadResumeLine = defineAction({
 	id: "thread.resumeLine",
-	label: "Resume",
+	label: "Continue",
 	icon: Play,
 	when: (f) => !!f.is?.held,
 	run: (c) => c.resumeLine?.(),

@@ -81,7 +81,11 @@ export function ChipView({ node, selected, editor, getPos }: NodeViewProps) {
 	const file = a.chip === "file" ? ctx.files.get(a.key) : undefined;
 	// A file chip whose bytes stayed on another device or another box says so.
 	const missing =
-		a.chip === "file" && !a.pasted && !a.refusal && !file
+		a.chip === "file" &&
+		!a.pasted &&
+		!a.refusal &&
+		!file &&
+		!ctx.stored?.has(a.key)
 			? "Not on this device"
 			: null;
 	const refusal = (a.chip === "file" && a.refusal) || missing;

@@ -10,9 +10,10 @@ import {
 	MessageSquarePlus,
 	MessagesSquare,
 	Pencil,
+	PencilOff,
 	Quote,
 	Type,
-	Undo2,
+	X,
 } from "lucide-react";
 import {
 	defineAction,
@@ -180,13 +181,24 @@ export function messageCtx(
 }
 
 type QueuedState =
-	"claimable" | "pending" | "notYours" | "waitsTurn" | "viewOnly";
+	| "claimable"
+	| "pending"
+	| "noEdit"
+	| "waitsTurn"
+	| "viewOnly"
+	/** Its edit is open: in the message box here, left by this device, or on another one. */
+	| "editingHere"
+	| "editLeft"
+	| "editElsewhere";
 
-/** A queued message: editable and withdrawable once the API has given it an id. */
+/** A waiting message: it can be changed once the API has given it an id. */
 export interface QueuedCtx {
 	edit: () => void;
-	withdraw: () => void;
+	cancelEdit: () => void;
+	remove: () => void;
 	sendNow: () => void;
+	/** Names what Send now does to the work, such as "Send now, stops Claude's work". */
+	nowLabel: string;
 	facts: Facts<QueuedState>;
 }
 
@@ -198,37 +210,56 @@ const queuedWait = (f: Facts<"claimable" | "pending">) =>
 
 export const queuedEdit = defineAction({
 	id: "queued.edit",
-	label: "Edit",
+	label: (c) =>
+		c.facts.is?.editLeft
+			? "Go on editing"
+			: c.facts.is?.editElsewhere
+				? "Edit here"
+				: "Edit",
 	icon: Pencil,
-	when: (f) => !f.is?.viewOnly,
-	// An edit would keep the sender's name over the person's words.
-	disabled: (f) => (f.is?.notYours ? "You didn't write this" : queuedWait(f)),
+	when: (f) => !f.is?.viewOnly && !f.is?.noEdit && !f.is?.editingHere,
+	disabled: queuedWait,
 	run: (c) => c.edit(),
 });
 
-export const queuedWithdraw = defineAction({
-	id: "queued.withdraw",
-	label: "Withdraw",
-	icon: Undo2,
+/** The message goes on waiting as it was before the edit. */
+export const queuedCancelEdit = defineAction({
+	id: "queued.cancelEdit",
+	label: "Cancel edit",
+	icon: PencilOff,
+	when: (f) => !f.is?.viewOnly && !!(f.is?.editLeft || f.is?.editingHere),
+	disabled: queuedWait,
+	run: (c) => c.cancelEdit(),
+});
+
+export const queuedRemove = defineAction({
+	id: "queued.remove",
+	label: "Remove",
+	icon: X,
 	destructive: true,
 	when: (f) => !f.is?.viewOnly,
 	disabled: queuedWait,
-	run: (c) => c.withdraw(),
+	run: (c) => c.remove(),
 });
 
-/** Goes before the others, and stops the turn that runs. */
+/** Goes before the others. */
 export const queuedSendNow = defineAction({
 	id: "queued.sendNow",
-	label: "Send now",
+	label: (c) => c.nowLabel,
 	icon: CornerDownRight,
-	when: (f) => !!f.is?.waitsTurn && !f.is.viewOnly,
+	when: (f) =>
+		!!f.is?.waitsTurn &&
+		!f.is.viewOnly &&
+		!f.is.editingHere &&
+		!f.is.editLeft &&
+		!f.is.editElsewhere,
 	disabled: queuedWait,
 	run: (c) => c.sendNow(),
 });
 
-/** A queued message's context: `claimable` once it has a server id, `pending` while a change is in flight. */
+/** A waiting message's context: `claimable` once it has a server id, `pending` while a change is in flight. */
 export function queuedCtx(
-	is: Record<QueuedState, boolean>,
+	is: Partial<Record<QueuedState, boolean>>,
 	does: Omit<QueuedCtx, "facts">,
 ): QueuedCtx {
 	return { ...does, facts: { is } };

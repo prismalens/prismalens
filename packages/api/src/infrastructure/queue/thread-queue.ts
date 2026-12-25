@@ -102,7 +102,7 @@ const mayActOn = (
 	(who.kind === item.senderKind && !!who.id && who.id === item.senderId);
 
 /** The mark of a sender whose own Stop lets one message of its through; a person needs none. */
-const passOf = (by: MessageOrigin): string | null =>
+export const passOf = (by: MessageOrigin): string | null =>
 	(by.kind === "thread" || by.kind === "child" || by.kind === "app") && by.id
 		? `${by.kind === "app" ? "app" : "thread"}:${by.id}`
 		: null;
@@ -133,6 +133,24 @@ export async function holdLine(
 			where: { investigationId: threadId, state: "waiting", passesHold: true },
 			data: { passesHold: false },
 		});
+}
+
+/**
+ * Whether this sender's message is the one its own Stop lets through: the first it sends after it,
+ * and only that one.
+ */
+export async function usesPass(
+	tx: QueueTx,
+	threadId: string,
+	sender: MessageOrigin,
+): Promise<boolean> {
+	const pass = passOf(sender);
+	if (!pass) return false;
+	const { count } = await tx.investigation.updateMany({
+		where: { id: threadId, pausedAt: { not: null }, pausedPass: pass },
+		data: { pausedPass: null },
+	});
+	return count > 0;
 }
 
 /** Whose messages a person can edit: people's and agents' words, never what PrismaLens wrote for a job. */
@@ -201,7 +219,7 @@ export class ThreadQueue {
 		}
 		const kind = item.kind ?? "message";
 		const passes =
-			(await this.usesPass(tx, item.threadId, sender)) ||
+			(await usesPass(tx, item.threadId, sender)) ||
 			(item.how === "interrupt" && sender.kind === "person");
 		const row = await tx.queueItem.create({
 			data: {
@@ -724,24 +742,6 @@ export class ThreadQueue {
 		tx: QueueTx = this.prisma,
 	): Promise<void> {
 		await holdLine(tx, threadId, by, cause);
-	}
-
-	/**
-	 * Whether this sender's message is the one its own Stop lets through: the first it sends after it,
-	 * and only that one.
-	 */
-	private async usesPass(
-		tx: QueueTx,
-		threadId: string,
-		sender: MessageOrigin,
-	): Promise<boolean> {
-		const pass = passOf(sender);
-		if (!pass) return false;
-		const { count } = await tx.investigation.updateMany({
-			where: { id: threadId, pausedAt: { not: null }, pausedPass: pass },
-			data: { pausedPass: null },
-		});
-		return count > 0;
 	}
 
 	/** False when nothing was held, or not by the hold of `since`: a late press releases no newer Stop. */

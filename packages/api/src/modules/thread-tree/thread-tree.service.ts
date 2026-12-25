@@ -25,6 +25,7 @@ import {
 	THREAD_MESSAGE_CHARS,
 	type ThreadLink,
 	type ThreadLinks,
+	type ThreadMessageChange,
 	type ThreadMessageMode,
 	type ThreadNodeState,
 	type ThreadStopReason,
@@ -33,6 +34,7 @@ import {
 import type {
 	Investigation,
 	Prisma,
+	QueueItem,
 	SubagentSession,
 	ThreadMessage as ThreadMessageRow,
 } from "@prismalens/database";
@@ -83,6 +85,7 @@ import {
 	resultsMessage,
 	resultText,
 } from "./child-results.js";
+import { changedLines, type MessageChangedEvent } from "./message-changes.js";
 import { PendingActionsService } from "./pending-actions.service.js";
 import { PutOff } from "./put-off.js";
 import {
@@ -98,6 +101,7 @@ import { TreeSettings } from "./tree-settings.service.js";
 import {
 	AGENT_ROLE,
 	AGENT_STARTED,
+	TREE_BRANCH,
 	threadIdOf,
 	threadLink,
 	treeMessageText,
@@ -316,7 +320,8 @@ export type CanRead = (runId: string, threadId: string) => Promise<boolean>;
  */
 /** What the sender is told about a message that waits in the receiver's line. */
 const LINE_WAITS: Record<LineWait, string> = {
-	paused: "is paused: your message waits in line until the user resumes it.",
+	paused:
+		"is stopped: your message waits in line until the user presses Continue.",
 	question:
 		"waits for an answer from the user: your message goes once that is given.",
 	cut_in:
@@ -346,6 +351,8 @@ export class ThreadTreeService
 	private readonly woken = new Map<string, number>();
 	/** The state of each started thread its starter last read, by starter (#1101 cat 10). */
 	private readonly seen = new Map<string, Map<string, string>>();
+	/** The newest message change each sender's agent was told of, by its event's seq. */
+	private readonly changesTold = new Map<string, number>();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -374,6 +381,10 @@ export class ThreadTreeService
 		});
 		// The starter's next prompt carries what changed in the threads it started.
 		dispatch.addPromptNote?.((id) => this.statusLine(id));
+		dispatch.addPromptNote?.((id) => this.changedLine(id));
+		dispatch.onThreadMessageChanged?.((item, change) =>
+			this.messageChanged(item, change),
+		);
 		investigations.onEventsAppended((id, events) => this.takeBack(id, events));
 		actions.register("pl_thread_start", {
 			check: (caller) => this.startRefusal(caller),
@@ -1194,6 +1205,7 @@ export class ThreadTreeService
 			type: "message",
 			text: args.text,
 			mode: args.mode,
+			messageId: message.id,
 		} as const;
 		if (held) {
 			await this.io.record(callerId, { ...sentEvent, held: true });
@@ -1503,6 +1515,64 @@ export class ThreadTreeService
 			mode: m.mode as ThreadMessageMode,
 			messageId,
 		});
+	}
+
+	/** Both threads' transcripts say what the user did to a message that still waited. */
+	private async messageChanged(
+		item: QueueItem,
+		change: ThreadMessageChange,
+	): Promise<void> {
+		const m = await this.prisma.threadMessage.findUnique({
+			where: { id: item.id },
+			select: { fromId: true, type: true },
+		});
+		const from = m && (await this.row(m.fromId));
+		const to = await this.row(item.investigationId);
+		if (!from || !to) return;
+		const said = {
+			kind: "thread_message_changed",
+			messageId: item.id,
+			change,
+			...(change === "edited" ? { text: item.text } : {}),
+		} as const;
+		const ends: [Row, Row][] = [[to, from]];
+		// PrismaLens writes a closing message for its thread, whose agent never sent one.
+		if (m.type === "message") ends.push([from, to]);
+		for (const [{ id }, peer] of ends)
+			await this.io.record(id, {
+				...said,
+				peerId: peer.id,
+				peerTitle: nameOf(peer),
+				peerLink: threadLink(peer),
+			});
+	}
+
+	/** What the user changed in this thread's waiting messages since its agent was last prompted. */
+	private async changedLine(sender: string): Promise<string | null> {
+		const last = await this.prisma.turnInput.aggregate({
+			where: { investigationId: sender },
+			_max: { seq: true },
+		});
+		const after = Math.max(
+			last._max.seq ?? -1,
+			this.changesTold.get(sender) ?? -1,
+		);
+		const rows = await this.prisma.investigationEvent.findMany({
+			where: {
+				investigationId: sender,
+				seq: { gt: after },
+				branchId: TREE_BRANCH,
+				event: { contains: '"kind":"thread_message_changed"' },
+			},
+			orderBy: { seq: "asc" },
+			select: { seq: true, event: true },
+		});
+		const lines = changedLines(
+			rows.map((r) => JSON.parse(r.event) as MessageChangedEvent),
+		);
+		const seq = rows.at(-1)?.seq;
+		if (seq !== undefined) this.changesTold.set(sender, seq);
+		return lines.length ? lines.join("\n") : null;
 	}
 
 	// ---------- stop notices and the live status line (amendment 2026-11-13) ----------

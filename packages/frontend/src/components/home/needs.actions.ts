@@ -158,7 +158,7 @@ export const needsResume = defineAction({
 export const needsResumeLine = defineAction({
 	id: "needs.resumeLine",
 	placement: "form",
-	label: "Resume",
+	label: "Continue",
 	icon: Play,
 	when: (f) => !!f.is?.held,
 	disabled: (f) => !!f.is?.busy,

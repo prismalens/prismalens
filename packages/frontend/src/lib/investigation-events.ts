@@ -243,6 +243,7 @@ export const EVENT_VIEWS = {
 	message_inbound: builtIn,
 	thread_started: node,
 	thread_message: node,
+	thread_message_changed: node,
 	threads_stopped: node,
 	action_proposed: node,
 	action_resolved: node,
@@ -652,6 +653,8 @@ export type TranscriptItem =
 			event: CanonicalEvent;
 			/** On a received message: who else sent it before the others, "you" or a name. */
 			nowBy?: string;
+			/** What you did to a thread's message while it waited. */
+			changed?: "edited" | "removed";
 			inputs?: TurnInputRef[];
 	  }
 	/** An incoming message, its states and provider retries folded into one row (#1101 cat 17 item 9). */
@@ -1135,6 +1138,7 @@ export function deriveTranscript(
 			e.kind === "thread_message" && e.messageId ? [e.messageId] : [],
 		),
 	);
+	const editedMessages = new Set<string>();
 	// A reopen's operator message carries no message id; the received card's text names it.
 	const carriedText = new Set(
 		events.flatMap((e) =>
@@ -1875,6 +1879,31 @@ export function deriveTranscript(
 							};
 						break;
 					}
+					// A change belongs on the message's own card; without one on this page it is a line.
+					if (event.kind === "thread_message_changed") {
+						const at = items.findLastIndex(
+							(i) =>
+								i.kind === "node" &&
+								i.event.kind === "thread_message" &&
+								i.event.messageId === event.messageId,
+						);
+						const card = items[at];
+						if (card?.kind === "node" && card.event.kind === "thread_message") {
+							const next: typeof card = { ...card };
+							if (event.change === "restored") {
+								delete next.changed;
+								if (editedMessages.has(event.messageId))
+									next.changed = "edited";
+							} else next.changed = event.change;
+							if (event.change === "edited")
+								editedMessages.add(event.messageId);
+							if (event.text !== undefined)
+								next.event = { ...card.event, text: event.text };
+							items[at] = next;
+							if (turnOwner === card) turnOwner = next;
+							break;
+						}
+					}
 					// The next try replaces the last one: a retry is a counter, not a new line.
 					if (
 						event.kind === "provider_retry" &&
@@ -2262,8 +2291,15 @@ export interface WaitingMessage {
 	messageId?: string;
 	/** Who sent it, when that isn't you. */
 	from?: string;
-	/** Another sender's words: withdrawn whole, never reworded under its name. */
-	app?: boolean;
+	/** What kind of sender, for its icon; absent for one only the run holds. */
+	kind?: MessageOrigin["kind"];
+	/** Nobody wrote it as a message, such as a schedule: it goes or is removed, never edited. */
+	noEdit?: boolean;
+	/** When it was saved, and when a person last changed it; absent for one only the run holds. */
+	at?: string;
+	editedAt?: string;
+	/** The edit open on it, here or on another device: the line passes it by. */
+	editId?: string;
 	text: string;
 	attachments: AttachmentView[];
 	/** The stored line's own word for why it hasn't gone yet; absent for one only the run holds. */
@@ -2282,7 +2318,11 @@ export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
 		key: m.messageId,
 		messageId: m.messageId,
 		...(m.origin.kind === "person" ? {} : { from: nameOf(m.origin) }),
-		...(m.can.includes("edit") ? {} : { app: true }),
+		kind: m.origin.kind,
+		...(m.can.includes("edit") ? {} : { noEdit: true }),
+		at: m.at,
+		...(m.editedAt ? { editedAt: m.editedAt } : {}),
+		...(m.editId ? { editId: m.editId } : {}),
 		text: m.label ?? withoutReadWholeLine(m.text),
 		attachments: m.attachments,
 		why: m.why.text,
@@ -2290,6 +2330,12 @@ export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
 		...(m.nowBy ? { nowBy: nameOf(m.nowBy) } : {}),
 	}));
 }
+
+/** The one Ctrl+Enter sends from an empty box: the first that isn't being edited. */
+export const firstToGo = (
+	queued: readonly WaitingMessage[],
+): WaitingMessage | undefined =>
+	queued.find((m) => m.canSendNow && m.messageId && !m.editId);
 
 /** Messages waiting for the agent's next pause, recorded by the run or just sent (#820). */
 export function queuedMessages(
@@ -2316,7 +2362,7 @@ export function queuedMessages(
 			key: q.messageId,
 			messageId: q.messageId,
 			...(authorOf(q) === "you" ? {} : { from: senderName(q) }),
-			...(authorOf(q) === "app" ? { app: true } : {}),
+			...(authorOf(q) === "app" ? { noEdit: true } : {}),
 			text: withoutReadWholeLine(q.text),
 			attachments: q.attachments ?? [],
 		})),

@@ -534,7 +534,7 @@ export const appGallery: GallerySection[] = [
 				</div>
 				<div className="flex flex-col gap-1">
 					<span className="text-meta text-text-3">Jobs paused by a stop</span>
-					<PausedJobsDock count={3} onResume={noop} />
+					<PausedJobsDock count={3} onContinue={noop} />
 				</div>
 				<div className="flex flex-col gap-1">
 					<span className="text-meta text-text-3">Interrupted by restart</span>

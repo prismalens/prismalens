@@ -212,7 +212,7 @@ describe("A connected app messages a thread", () => {
 	});
 
 	it.each<[string, NotAdmitted, string, string, string]>([
-		["is running", { code: "busy" }, "busy", 'Not sent. "Retry loop" is running, and takes no message until its turn ends.', "pl_thread_wait"],
+		["is running", { code: "busy", why: "working" }, "busy", 'Not sent. "Retry loop" is running, and takes no message until its turn ends.', "pl_thread_wait"],
 		["is settled", { code: "settled" }, "settled", 'Not sent. "Retry loop" is settled: the user is done with it.', "`reopen: true`"],
 		["is not the app's to reach", { code: "not_found" }, "not_found", "Not sent. No such thread that you may reach.", "pl_thread_list"],
 		["is above the app's level", { code: "above_level" }, "above_level", "Not sent. That needs a higher permission level than the user gave you.", "pl_catalog"],

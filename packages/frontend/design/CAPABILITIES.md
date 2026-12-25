@@ -46,5 +46,6 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Apply or dismiss an agent's proposal | The proposal card in the transcript | 1 |
 | Start git in a plain folder | Project page, Start git here (host only) | 1 |
 | Stop a running thread or resume an interrupted turn | Stop in the message box or Resume above it | 1 |
+| Send, edit, remove or continue waiting messages | Above the message box | 1 |
 | A step's command, output and file | The folded tool line, then the step | 2 |
 | Send a suggested command to the terminal | Its code block or step | 1 |

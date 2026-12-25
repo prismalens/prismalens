@@ -6,28 +6,22 @@ import { senderName } from "./sender";
 
 export type LinePause = NonNullable<ThreadLine["paused"]>;
 
-/**
- * Why a thread's messages are held, in one line. `failureShown`: the failure's own box is on
- * screen, so it isn't said twice. `jobs` are the scheduled jobs the same Stop paused.
- */
-export function pausedWords(
-	{ by, cause }: Pick<LinePause, "by" | "cause">,
-	{ failureShown = false, jobs = 0 } = {},
+/** What holds a thread's line, as the end of a sentence; null `held` is a hold not read yet. */
+export function heldBecause(
+	held: Pick<LinePause, "by" | "cause"> | null,
 ): string {
-	const also = jobs ? `, with ${jobs} ${jobs === 1 ? "job" : "jobs"}` : "";
-	if (cause === "failed_run")
-		return failureShown
-			? `Paused${also}`
-			: `Paused: the last run failed${also}`;
+	if (!held) return "the thread was stopped";
+	if (held.cause === "failed_run") return "the last run failed";
+	const { by } = held;
 	switch (by.kind) {
 		case "person":
-			return `Paused when you stopped it${also}`;
+			return "you stopped the thread";
 		case "app":
-			return `Paused by ${by.name || "a connected app"}${also}`;
+			return `${by.name || "a connected app"} stopped the thread`;
 		case "thread":
 		case "child":
-			return `Paused by ${by.name || "another thread"}${also}`;
+			return `${by.name || "another thread"} stopped the thread`;
 		default:
-			return `Paused by ${senderName({ text: "", origin: by })}${also}`;
+			return `${senderName({ text: "", origin: by })} stopped the thread`;
 	}
 }

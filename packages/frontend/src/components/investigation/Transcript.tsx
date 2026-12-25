@@ -1813,7 +1813,12 @@ const TranscriptRow = memo(function TranscriptRow({
 		case "node":
 			return (
 				<TurnInputAside itemKey={item.key} inputs={item.inputs} agent={agent}>
-					<TranscriptNode event={item.event} runId={runId} nowBy={item.nowBy} />
+					<TranscriptNode
+						event={item.event}
+						runId={runId}
+						nowBy={item.nowBy}
+						changed={item.changed}
+					/>
 				</TurnInputAside>
 			);
 	}

@@ -284,7 +284,7 @@ export function useThreadCtx(
 				.mutate({ id: thread.id })
 				.catch((e: unknown) =>
 					toast({
-						title: "Not resumed",
+						title: "Not continued",
 						description: getErrorMessage(e),
 						variant: "destructive",
 					}),

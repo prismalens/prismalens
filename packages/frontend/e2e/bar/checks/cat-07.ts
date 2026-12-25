@@ -710,7 +710,7 @@ const checks = defineChecks([
 				await liveInput.focus();
 				await liveInput.pressSequentially("queued note");
 				await page.keyboard.press("Enter");
-				const queued = page.getByTestId("composer-queued");
+				const queued = page.getByTestId("waiting-row");
 				await expect(queued).toHaveCount(1);
 				const queuedText = (await queued.textContent())?.trim() ?? "";
 				if (!queuedText.includes("queued note"))

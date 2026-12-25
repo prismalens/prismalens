@@ -79,6 +79,7 @@ import { ThreadStopShape } from "./thread-stops.js";
 import {
 	ProposalSchema,
 	ProposalStateSchema,
+	ThreadMessageChangedShape,
 	ThreadMessageEventShape,
 	ThreadStartedShape,
 } from "./thread-tree.js";
@@ -817,6 +818,8 @@ export const SendInvestigationMessageSchema = /* @__PURE__ */ lazySchema(() =>
 		fresh: z.boolean().optional(),
 		/** Must match where the thread works; a thread never moves between checkout and worktree (#1024). */
 		workIn: WorkInSchema.optional(),
+		/** The sender's own id for this message: sent again with the same one, it is never a second message. */
+		messageId: z.string().uuid().optional(),
 	}),
 );
 export type SendInvestigationMessageInput = z.infer<
@@ -968,7 +971,7 @@ export const QueuedMessageChangeResultSchema = /* @__PURE__ */ lazySchema(() =>
 export const SendInvestigationMessageResultSchema = /* @__PURE__ */ lazySchema(
 	() =>
 		z.object({
-			/** `resumed`: the run had finished and a follow-up reopened its session (#747). */
+			/** `queued`: it waits in line. `resumed`: the run had finished and a follow-up reopened its session (#747). */
 			state: z.enum(["queued", "sent", "resumed"]),
 			/** A queued message's id: its `message_queued` and `operator_message` events carry it (#820). */
 			messageId: z.string().uuid().optional(),
@@ -1303,6 +1306,12 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			kind: z.literal("thread_message"),
 			...StreamBaseShape,
 			...ThreadMessageEventShape,
+		}),
+		z.object({
+			/** The user edited, removed or put back a thread's message while it waited. */
+			kind: z.literal("thread_message_changed"),
+			...StreamBaseShape,
+			...ThreadMessageChangedShape,
 		}),
 		z.object({
 			/** PrismaLens's own notice that threads this one started stopped without finishing; never their results. */

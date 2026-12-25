@@ -26,6 +26,8 @@ export function leadVariant(
 
 interface DockLeadState {
 	lead: DockLead;
+	/** Nothing is typed or attached: Ctrl+Enter then belongs to the first waiting message. */
+	empty?: boolean;
 	setAskWaiting: (waiting: boolean) => void;
 }
 
@@ -33,10 +35,14 @@ const DockLeadContext = createContext<DockLeadState | null>(null);
 
 export function DockLeadProvider({
 	lead,
+	empty = false,
 	setAskWaiting,
 	children,
 }: DockLeadState & { children: ReactNode }) {
-	const value = useMemo(() => ({ lead, setAskWaiting }), [lead, setAskWaiting]);
+	const value = useMemo(
+		() => ({ lead, empty, setAskWaiting }),
+		[lead, empty, setAskWaiting],
+	);
 	return (
 		<DockLeadContext.Provider value={value}>
 			{children}
@@ -49,6 +55,10 @@ export function useDockVariant(role: DockLead): "primary" | "secondary" {
 	const state = useContext(DockLeadContext);
 	return state ? leadVariant(state.lead, role) : "primary";
 }
+
+/** Whether the message box around this is empty; false outside one. */
+export const useBoxEmpty = (): boolean =>
+	useContext(DockLeadContext)?.empty ?? false;
 
 /** An ask card that takes an answer marks the dock as waiting while it is shown. */
 export function useAskWaiting(waiting: boolean): void {

@@ -311,15 +311,15 @@ export type SettleFields = Pick<ThreadRow, "status" | "settledAt"> &
 export const rowSettled = (t: Pick<SettleFields, "section" | "settledAt">) =>
 	t.section ? t.section === "settled" : !!t.settledAt;
 
-/** Messages held on a paused thread, in words; null when nothing waits or nothing holds them. */
+/** Messages held on a stopped thread, in words; null when nothing waits or nothing holds them. */
 export function heldLine(t: Pick<ThreadRow, "line">): string | null {
 	const n = t.line?.paused ? t.line.waiting : 0;
-	return n ? `${n} ${n === 1 ? "message waits" : "messages wait"}` : null;
+	return n ? `${n} ${n === 1 ? "message" : "messages"} waiting` : null;
 }
 
 /**
  * The state a thread shows everywhere: one at rest in Settled reads Settled, as its header does,
- * and one at rest with messages held reads Paused. An ask, a stop, a failure or a run wins.
+ * and one at rest with messages held says how many wait. An ask, a stop, a failure or a run wins.
  */
 export const shownStatus = (
 	t: Pick<SettleFields, "section" | "settledAt"> & Pick<ThreadRow, "line">,

@@ -11,9 +11,9 @@ import {
 	CirclePause,
 	CircleStop,
 	Clock3,
+	Hand,
 	Hourglass,
 	type LucideIcon,
-	Pause,
 	ShieldAlert,
 	TriangleAlert,
 } from "lucide-react";
@@ -148,12 +148,12 @@ export const STATUS_DEFS: Readonly<Record<StatusKind, StatusDef>> = {
 		Icon: CircleStop,
 		urgency: 5,
 	},
-	// Messages wait behind a pause, usually the person's own: quiet, and never counted as needing them.
+	// Messages wait behind a stop, usually the person's own: quiet, and never counted as needing them.
 	paused: {
-		word: "Paused",
+		word: "Stopped",
 		icon: "text-text-3",
 		text: "text-text-2",
-		Icon: Pause,
+		Icon: Hand,
 		urgency: 5,
 		fix: "needs.resumeLine",
 	},

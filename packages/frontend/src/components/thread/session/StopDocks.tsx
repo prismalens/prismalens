@@ -24,6 +24,7 @@ import {
 import { failureSentence } from "@/lib/failure-sentence";
 import { failureWords, protocolRefusal } from "@/lib/failure-words";
 import { formatClock } from "@/lib/format-time";
+import { heldBecause, type LinePause } from "@/lib/paused-line";
 import { stopCause } from "@/lib/stop-causes";
 import type { ThreadLogin } from "@/lib/thread-login";
 import { cn } from "@/lib/utils";
@@ -139,26 +140,29 @@ export function InterruptedDock({
 	);
 }
 
-/** What a Stop paused on this thread: its cron jobs, wakes and pull request updates, until Resume (#1334 L13). */
+/** What a Stop held on this thread: its schedules, wakes and pull request updates, until Continue (#1334 L13). */
 export function PausedJobsDock({
 	count,
-	onResume,
+	by = null,
+	onContinue,
 	pending = false,
 	error,
 }: {
 	count: number;
-	onResume: () => void;
+	/** The hold they wait behind, for its reason. */
+	by?: LinePause | null;
+	onContinue: () => void;
 	pending?: boolean;
 	error?: string | null;
 }) {
-	const head = `${count} ${count === 1 ? "job" : "jobs"} paused`;
+	const head = `${count} ${count === 1 ? "schedule waits" : "schedules wait"}, because ${heldBecause(by)}`;
 	return (
 		<div className="contents" data-testid="paused-jobs-dock">
 			<Strip
 				status="stopped"
 				head={head}
 				label={head}
-				title="Stopping this thread paused its scheduled prompts, wakes and pull request updates. A message doesn't bring them back; Resume does."
+				title="Stopping this thread held its scheduled prompts, wakes and pull request updates. A message doesn't bring them back; Continue does."
 				detail={
 					error ? (
 						<span className="text-danger" role="alert">
@@ -169,10 +173,10 @@ export function PausedJobsDock({
 				actions={
 					<StripAction
 						disabled={pending}
-						onClick={onResume}
-						testId="paused-jobs-dock-resume"
+						onClick={onContinue}
+						testId="paused-jobs-dock-continue"
 					>
-						{pending ? "Resuming…" : "Resume"}
+						Continue
 					</StripAction>
 				}
 			/>

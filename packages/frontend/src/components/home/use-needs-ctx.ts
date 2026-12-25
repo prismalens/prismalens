@@ -90,7 +90,7 @@ export function useNeedsCtx(node: ListNode): NeedsCtx {
 			const turnId = node.info.turnId;
 			if (turnId) resume.mutate({ id: node.id, turnId });
 		},
-		resumeLine: () => line.mutate(),
+		resumeLine: () => line.mutate(undefined),
 		facts: {
 			is: {
 				held: operates && !!heldLine(t),

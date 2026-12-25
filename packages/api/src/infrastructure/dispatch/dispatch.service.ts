@@ -37,6 +37,7 @@ import type {
 	ResumeCause,
 	RunChoice,
 	ThreadLine,
+	ThreadMessageChange,
 	ThreadRun,
 	TurnOutcome,
 	WorkflowStatus,
@@ -325,6 +326,8 @@ export interface FollowUpSession {
 	) => Promise<void>;
 	/** The queued message the text sends again. */
 	again?: string;
+	/** The id the sender gave a new message. */
+	messageId?: string;
 	/** The run opens with the thread's next waiting message, picked right before the agent is called. */
 	fromQueue?: true;
 	/** Deleted worktrees the person chose to make again. */
@@ -684,7 +687,7 @@ const madeBy = (origin: MessageOrigin, mode: OperatorMessageMode): LineCause =>
 			: { typed: true };
 
 /** A provider's limit cut the last run and PrismaLens takes it up again by itself. */
-const limitResumes = async (
+export const limitResumes = async (
 	tx: Prisma.TransactionClient,
 	id: string,
 ): Promise<boolean> =>
@@ -696,6 +699,11 @@ const limitResumes = async (
 			investigation: { status: "failed" },
 		},
 	}));
+
+type ThreadMessageListener = (
+	item: QueueItem,
+	change: ThreadMessageChange,
+) => Promise<void>;
 
 export type LineWait = "paused" | "question" | "cut_in" | "turn";
 
@@ -710,6 +718,7 @@ export class DispatchService
 	private recheckTimer: ReturnType<typeof setInterval> | undefined;
 	private leaseRetry?: ReturnType<typeof setTimeout>;
 	/** Lines another module adds to a thread's next follow-up prompt, such as its started threads' status. */
+	private readonly messageListeners: ThreadMessageListener[] = [];
 	private readonly promptNotes: ((id: string) => Promise<string | null>)[] = [];
 
 	/** Recomposes a message's quote and reference text; set by the module that owns references. */
@@ -717,6 +726,23 @@ export class DispatchService
 		input: Pick<JobMessageContext, "quotes" | "references">,
 		threadId: string,
 	) => Promise<JobMessageContext | undefined>;
+
+	/** Hears of each change the user made to another thread's waiting message. */
+	onThreadMessageChanged(listener: ThreadMessageListener): void {
+		this.messageListeners.push(listener);
+	}
+
+	private async tellThreads(
+		messageId: string,
+		change: ThreadMessageChange,
+	): Promise<void> {
+		const item = await this.queue?.item(messageId);
+		if (item?.senderKind !== "thread" && item?.senderKind !== "child") return;
+		for (const tell of this.messageListeners)
+			await tell(item, change).catch((e) =>
+				this.logger.warn(`Telling ${item.senderId} of a change failed: ${e}`),
+			);
+	}
 
 	/** Adds a line source for every follow-up prompt; it answers null when it has nothing new. */
 	addPromptNote(note: (id: string) => Promise<string | null>): void {
@@ -1960,6 +1986,7 @@ export class DispatchService
 			const item = await this.joinLine(id, said, mode, {
 				attachments,
 				...(context ? { context } : {}),
+				...(session.messageId ? { id: session.messageId } : {}),
 				...(session.delivers?.length === 1 ? { id: session.delivers[0] } : {}),
 				...(Object.keys(opens).length ? { opens } : {}),
 			});
@@ -2152,7 +2179,9 @@ export class DispatchService
 				...(session.wakeId
 					? { wakeId: session.wakeId, messageId: session.wakeId }
 					: {}),
-				...(session.again ? { messageId: session.again } : {}),
+				...(session.again || session.messageId
+					? { messageId: session.again ?? session.messageId }
+					: {}),
 				...(session.delivers?.length ? { delivers: session.delivers } : {}),
 				...(session.cause ? { cause: session.cause } : {}),
 				...((await this.afterRestart(id, row.endReason))
@@ -2835,6 +2864,20 @@ export class DispatchService
 		return (await queue.inAgentCutIn(id, this.prisma)) ? "cut_in" : "turn";
 	}
 
+	/** Whether a message just sent waits in line, rather than opening the run that starts now. */
+	async waitsBehind(threadId: string, messageId: string): Promise<boolean> {
+		if ((await this.queue?.item(messageId))?.state !== "waiting") return false;
+		const row = await this.prisma.investigation.findUnique({
+			where: { id: threadId },
+			select: { status: true },
+		});
+		if (!row || isWorkflowTerminal(row.status)) return true;
+		const next = await this.prisma.$transaction(async (tx) =>
+			this.queue?.next(tx, threadId, { running: false }),
+		);
+		return next?.id !== messageId;
+	}
+
 	/** Whether the preview sends new messages through the stored line. */
 	async usesLine(): Promise<boolean> {
 		return (
@@ -2952,6 +2995,27 @@ export class DispatchService
 		);
 	}
 
+	/** What became of a message sent with this id before; null for one never taken. */
+	async sentBefore(
+		threadId: string,
+		messageId: string,
+	): Promise<"queued" | "sent" | "elsewhere" | null> {
+		const item = await this.queue?.item(messageId);
+		if (item) {
+			if (item.investigationId !== threadId) return "elsewhere";
+			return item.state === "waiting" ? "queued" : "sent";
+		}
+		const names = { contains: `"messageId":"${messageId}"` };
+		const known =
+			(await this.prisma.job.count({
+				where: { investigationId: threadId, payload: names },
+			})) ||
+			(await this.prisma.investigationEvent.count({
+				where: { investigationId: threadId, event: names },
+			}));
+		return known ? "sent" : null;
+	}
+
 	/** Whether the thread's line still has this message, or its agent has it now. */
 	async inLine(itemId: string): Promise<boolean> {
 		return !!(await this.queue?.holds([itemId]))?.has(itemId);
@@ -3018,10 +3082,12 @@ export class DispatchService
 		text: string | null,
 	): Promise<"edited" | "withdrawn" | null> {
 		if (this.queue && (await this.queue.item(messageId))) {
-			if (text === null)
-				return (await this.queue.takeBack(investigationId, messageId))
-					? "withdrawn"
-					: null;
+			if (text === null) {
+				if (!(await this.queue.takeBack(investigationId, messageId)))
+					return null;
+				await this.tellThreads(messageId, "removed");
+				return "withdrawn";
+			}
 			const saved = await this.saveEdit(investigationId, messageId, {
 				editId: null,
 				words: { text },
@@ -3095,6 +3161,7 @@ export class DispatchService
 		const { editId, words, now } = edit;
 		const item = await this.queue?.saveEdit(id, messageId, editId, words);
 		if (!item || typeof item === "string") return item ?? "gone";
+		await this.tellThreads(messageId, "edited");
 		if (now) await this.sendNow(id, messageId, { kind: "person" });
 		else await this.wakeLine(id, { typed: true });
 		return "saved";
@@ -3108,6 +3175,7 @@ export class DispatchService
 	/** Puts a message just withdrawn back where it waited; false once the time for it has passed. */
 	async restoreQueued(id: string, messageId: string): Promise<boolean> {
 		if (!(await this.queue?.undoTakeBack(id, messageId))) return false;
+		await this.tellThreads(messageId, "restored");
 		await this.wakeLine(id, { typed: true });
 		return true;
 	}

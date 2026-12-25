@@ -36,7 +36,7 @@ const LINK =
 const idOf = (link: string, fallback: string) =>
 	link.split("?")[0]?.split("/").pop() || fallback;
 
-function ThreadLink({ id, children }: { id: string; children: string }) {
+export function ThreadLink({ id, children }: { id: string; children: string }) {
 	return (
 		<Link to="/threads/$id" params={{ id }} className={LINK}>
 			{children}
@@ -139,10 +139,13 @@ export function ThreadsStoppedCard({
 export function ThreadMessageCard({
 	event,
 	nowBy,
+	changed,
 }: {
 	event: Ev<"thread_message">;
 	/** Who else sent it before the others: "you" or a name. */
 	nowBy?: string;
+	/** What you did to it while it waited. */
+	changed?: "edited" | "removed";
 }) {
 	const [open, setOpen] = useState(false);
 	const sent = event.direction === "sent";
@@ -178,8 +181,9 @@ export function ThreadMessageCard({
 						: event.mode === "steer" && !event.outcome
 							? " · steered"
 							: ""}
+					{changed && ` · you ${changed} it`}
 				</span>
-				{sent && event.outcome && !held && (
+				{sent && event.outcome && !held && changed !== "removed" && (
 					<MessageOutcome outcome={event.outcome} />
 				)}
 				<span className="ml-auto shrink-0 tabular-nums">

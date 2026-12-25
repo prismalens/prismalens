@@ -28,6 +28,7 @@ export type TreeEvent = Extract<
 		kind:
 			| "thread_started"
 			| "thread_message"
+			| "thread_message_changed"
 			| "threads_stopped"
 			| "action_proposed"
 			| "action_resolved";

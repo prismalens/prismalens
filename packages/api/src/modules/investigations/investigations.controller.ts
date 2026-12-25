@@ -17,6 +17,7 @@ import type {
 	LiveTurn,
 	RootCauseCategory,
 	RunChoice,
+	SendInvestigationMessageResult,
 	TurnOutcome,
 	WorkflowStatus,
 } from "@prismalens/contracts";
@@ -169,6 +170,46 @@ export class InvestigationsController {
 			});
 		scheduledRunHostOnly(run, request);
 		return run;
+	}
+
+	/** Sends in progress, by message id: a second press waits for the first one's answer. */
+	private readonly sending = new Map<
+		string,
+		Promise<SendInvestigationMessageResult>
+	>();
+
+	/** A message sent again with its own id answers what became of the first, and sends nothing. */
+	private oncePerMessage<
+		A extends {
+			input: { id: string; messageId?: string; mode?: string };
+			context: { request?: unknown };
+		},
+	>(
+		send: (
+			a: A & { messageId: string },
+		) => Promise<SendInvestigationMessageResult>,
+	): (a: A) => Promise<SendInvestigationMessageResult> {
+		return async (a) => {
+			requireOperate(a.context.request as Request | undefined);
+			const { id, messageId } = a.input;
+			if (!messageId) return send({ ...a, messageId: randomUUID() });
+			const key = `${id}:${messageId}`;
+			const running = this.sending.get(key);
+			if (running) return running;
+			const once = (async () => {
+				const before = await this.dispatchService.sentBefore(id, messageId);
+				if (before === "elsewhere")
+					throw new ORPCError("CONFLICT", {
+						message: "Another thread already has a message with this id.",
+					});
+				if (!before) return send({ ...a, messageId });
+				if (before === "queued" && a.input.mode === "now")
+					await this.dispatchService.sendNow(id, messageId, { kind: "person" });
+				return { state: before, messageId };
+			})();
+			this.sending.set(key, once);
+			return once.finally(() => this.sending.delete(key));
+		};
 	}
 
 	/** What an edit holds: its files are the thread's own, each where its chip sat. */
@@ -860,7 +901,7 @@ export class InvestigationsController {
 			),
 
 			message: implement(investigationsContract.message).handler(
-				async ({ input, context }) => {
+				this.oncePerMessage(async ({ input, context, messageId }) => {
 					requireOperate(context.request);
 					const investigation = await this.investigationsService.findById(
 						input.id,
@@ -940,7 +981,7 @@ export class InvestigationsController {
 										: {}),
 								},
 								messageContext ?? undefined,
-								{ ...chosen, pressed: true },
+								{ ...chosen, pressed: true, messageId },
 							)
 							.catch((e: unknown) => {
 								if (e instanceof FollowUpRefused)
@@ -962,7 +1003,9 @@ export class InvestigationsController {
 							input.draftRev,
 						);
 						await this.investigationsService.personSpoke(input.id);
-						return { state: "resumed" as const };
+						return (await this.dispatchService.waitsBehind(input.id, messageId))
+							? { state: "queued" as const, messageId }
+							: { state: "resumed" as const };
 					};
 					if (TERMINAL_STATUSES.has(investigation.status))
 						return followUp(investigation);
@@ -977,7 +1020,6 @@ export class InvestigationsController {
 					// Only a message with quotes or references passes one on.
 					const withContext = messageContext ? [messageContext] : [];
 					// The kind rides with every send, retries included: the turn that receives it checks it.
-					const messageId = randomUUID();
 					const send = () =>
 						this.dispatchService
 							.sendMessage(
@@ -1029,7 +1071,7 @@ export class InvestigationsController {
 					await consumeAfterSend(this.drafts, input.draftScope, input.draftRev);
 					await this.investigationsService.personSpoke(input.id);
 					return state === "queued" ? { state, messageId } : { state };
-				},
+				}),
 			),
 
 			// PATCH /threads/:id/status - Update status (Worker)

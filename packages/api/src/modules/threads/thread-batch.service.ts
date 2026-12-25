@@ -11,6 +11,7 @@ import {
 	type CountThreadBatch,
 	isWorkflowLive,
 	LIVE_WORKFLOW_STATUSES,
+	type MessageOrigin,
 	SETTLE_UNDO_MS,
 	type ThreadBatchAction,
 	type ThreadBatchCount,
@@ -288,7 +289,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 			return this.resultOf(batchId, action, items, batch.undoUntil);
 		}
 		let undoUntil: Date | null = null;
-		if (action === "stop") await this.stopAll(items);
+		if (action === "stop") await this.stopAll(items, batch.byThread);
 		else if (action === "settle")
 			undoUntil = await this.settleAll(batchId, items);
 		else if (action === "archive")
@@ -340,8 +341,10 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		};
 	}
 
-	private async stopAll(items: Item[]): Promise<void> {
+	/** `byThread`: the thread whose agent asked for it; null for the user's own. */
+	private async stopAll(items: Item[], byThread: string | null): Promise<void> {
 		const rows = await this.byId(items);
+		const by = byThread ? await this.threadOrigin(byThread) : undefined;
 		for (const item of items) {
 			if (item.sessionId) {
 				const asked = this.dispatch.cancelSubagent(item.id, item.sessionId);
@@ -356,9 +359,21 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 				continue;
 			}
 			await this.each(item, () =>
-				stopThread(this.investigations, this.dispatch, row),
+				stopThread(this.investigations, this.dispatch, row, by),
 			);
 		}
+	}
+
+	private async threadOrigin(id: string): Promise<MessageOrigin> {
+		const row = await this.prisma.investigation.findUnique({
+			where: { id },
+			select: { title: true },
+		});
+		return {
+			kind: "thread",
+			id,
+			...(row?.title ? { name: row.title.slice(0, 200) } : {}),
+		};
 	}
 
 	private async settleAll(batchId: string, items: Item[]): Promise<Date> {

@@ -36,6 +36,7 @@ import {
 	type PendingMessage,
 	queuedMessages,
 } from "@/lib/investigation-events";
+import { randomId } from "@/lib/random-id";
 import { deriveAsks } from "@/lib/run-asks";
 import { overlayAsks, queueEvents } from "@/lib/thread-window/overlay";
 import { useThreadWindow } from "@/lib/thread-window/use-thread-window";
@@ -300,9 +301,12 @@ export function useInvestigationRun(
 		[cancelMutate, id],
 	);
 
+	const unanswered = useRef<{ content: string; messageId: string } | null>(
+		null,
+	);
 	const { mutateAsync: messageSend } = message;
 	/**
-	 * Settles once the API answered: true when it took the message, false on a 409 without a reason (the text
+	 * Settles once the API answered: what became of the message, or false on a 409 without a reason (the text
 	 * waits as undeliverable); any other failure rejects so the box keeps what was typed and says why.
 	 */
 	const sendMessage = useCallback(
@@ -319,7 +323,7 @@ export function useInvestigationRun(
 				/** The envelope's quotes, references, draft and cold-dock choices (lib/composer-send.ts). */
 				fields?: MessageFields;
 			},
-		): Promise<boolean> => {
+		): Promise<false | "queued" | "sent"> => {
 			const places = opts?.fields?.attachmentsAt;
 			const attachments = (opts?.attachments ?? []).map((a, i) =>
 				places?.[i] === undefined ? a : { ...a, at: places[i] },
@@ -333,12 +337,24 @@ export function useInvestigationRun(
 			};
 			setUndeliverable(null);
 			setPending((p) => ({ runId: p.runId, items: [...p.items, local] }));
+			// The same words pressed again after a lost answer go under the same id, so they are one message.
+			const { draftRev: _rev, ...said } = opts?.fields ?? {};
+			const content = JSON.stringify([
+				id,
+				text,
+				said,
+				opts?.to,
+				attachments.map((a) => [a.name, a.size]),
+			]);
+			if (unanswered.current?.content !== content)
+				unanswered.current = { content, messageId: randomId() };
 			let result: Awaited<ReturnType<typeof messageSend>>;
 			try {
 				result = await messageSend({
 					id,
 					text,
 					mode,
+					messageId: unanswered.current.messageId,
 					branchId: opts?.branchId,
 					...(opts?.kind ? { kind: opts.kind } : {}),
 					...opts?.to,
@@ -347,6 +363,7 @@ export function useInvestigationRun(
 						? { attachments: attachments.map((a) => a.id) }
 						: {}),
 				});
+				unanswered.current = null;
 			} catch (error) {
 				if (isConflict(error) && !hasReason(error)) {
 					setPending((p) => ({
@@ -373,13 +390,14 @@ export function useInvestigationRun(
 					),
 				}));
 			// A follow-up reopened the run: refetch so it reads live and the stream connects.
-			if (result.state !== "resumed") return true;
+			if (result.state !== "resumed")
+				return result.state === "queued" ? "queued" : "sent";
 			// A stop on the finished run must not read as a stop on its follow-up.
 			setStopRequestedFor(null);
 			setFollowUpFrom({ runId: id, seq: lastSeq });
 			queryClient.invalidateQueries({ queryKey: investigationKeys.detail(id) });
 			catchUp().catch(() => {});
-			return true;
+			return "sent";
 		},
 		[messageSend, id, queryClient, lastSeq, catchUp],
 	);

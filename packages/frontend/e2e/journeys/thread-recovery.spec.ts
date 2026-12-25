@@ -171,7 +171,7 @@ test("Enter queues a live message and Control+Enter sends now", async ({
 		text: "Message queued for pause",
 	});
 	// Queued messages wait in the dock on the box (#820).
-	await expect(page.getByTestId("composer-queued")).toBeVisible();
+	await expect(page.getByTestId("waiting-row")).toBeVisible();
 	await expect(page.getByTestId("composer-dock")).toBeVisible();
 
 	// Ctrl+Enter sends now
