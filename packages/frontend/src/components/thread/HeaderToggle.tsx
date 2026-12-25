@@ -38,7 +38,9 @@ export function HeaderToggle({
 				className={cn(
 					"flex size-7 shrink-0 items-center justify-center rounded-control transition-colors duration-(--dur-instant)",
 					disabled ? "cursor-default opacity-50" : "hover:bg-surface-3",
-					pressed ? "bg-surface-3 text-text-1" : "bg-surface-2 text-text-2",
+					pressed
+						? "bg-surface-3 text-text-1"
+						: "bg-surface-2 text-text-2 calm:bg-transparent calm:hover:bg-surface-3",
 				)}
 				data-testid={testId}
 			>

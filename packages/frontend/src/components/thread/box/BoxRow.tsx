@@ -73,7 +73,7 @@ export function BoxRow({
 			<span
 				className={cn(
 					"flex min-w-0 flex-1 items-center gap-1",
-					quiet ? "text-text-3" : "text-text-1",
+					quiet ? "text-text-3" : "text-text-1 calmer:text-text-2",
 				)}
 			>
 				{typeof label === "string" ? (

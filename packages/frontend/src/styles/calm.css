@@ -1,0 +1,69 @@
+/*
+ * Trial: a calmer look in two strengths, `<html data-calm="little|clearly">`, and two ways to
+ * draw the details box, `<html data-box="line|raised">`. Without the attributes nothing changes.
+ * Values only: the parts that recede say so with the `calm:` and `calmer:` variants.
+ */
+
+:root[data-calm] {
+	--hairline: oklch(0.25 0.03 235 / 0.08);
+	--text-1: oklch(0.25 0.015 240);
+	--icon-stroke: 1.5;
+}
+:root[data-calm="clearly"] {
+	--text-1: oklch(0.29 0.015 240);
+	--text-2: oklch(0.45 0.014 240);
+	--text-3: oklch(0.495 0.013 240);
+	--row-selected: oklch(0.25 0.03 235 / 0.08);
+	--icon-inset: 1px;
+	--icon-stroke: 1.75;
+	--row-pad: 8px;
+	--text-title: 14px;
+}
+.dark[data-calm] {
+	--hairline: oklch(1 0 0 / 0.06);
+	--text-1: oklch(0.92 0.006 240);
+	--text-2: oklch(0.77 0.012 240);
+	--text-3: oklch(0.695 0.012 240);
+}
+.dark[data-calm="clearly"] {
+	--text-1: oklch(0.89 0.006 240);
+	--text-2: oklch(0.75 0.012 240);
+	--text-3: oklch(0.68 0.012 240);
+	--row-selected: oklch(1 0 0 / 0.08);
+	--row-hover: oklch(1 0 0 / 0.04);
+	--control: oklch(1 0 0 / 0.045);
+}
+
+/* A phone's page title is also a button's label there, so its size stays. */
+@media (min-width: 768px) {
+	:root[data-calm="clearly"] {
+		--text-display: 18px;
+		--text-display--line-height: 24px;
+	}
+}
+
+/* The drawn icon is a pixel smaller each side and its box keeps its size, so no target, column or
+   gap moves. Unlayered to win over the size utilities. */
+:root[data-calm] svg.lucide:is(.size-3\.5, .size-4),
+:root[data-calm] [data-slot="button"] svg.lucide:not([class*="size-"]) {
+	stroke-width: var(--icon-stroke);
+	padding: var(--icon-inset, 0);
+}
+
+/* The details box. `line`: the page's own colour inside one edge. `raised`: the message box's
+   height, a lighter fill with an edge and a shadow. */
+:root[data-box] [data-dock] [data-details-box] {
+	--box-edge: oklch(0.25 0.03 235 / 0.14);
+	border-radius: var(--radius-dialog);
+}
+.dark[data-box] [data-dock] [data-details-box] {
+	--box-edge: oklch(1 0 0 / 0.13);
+}
+:root[data-box="line"] [data-dock] [data-details-box] {
+	background-color: var(--canvas);
+	box-shadow: inset 0 0 0 1px var(--box-edge);
+}
+:root[data-box="raised"] [data-dock] [data-details-box] {
+	background-color: var(--surface-2);
+	box-shadow: var(--shadow-raised);
+}

@@ -5,6 +5,7 @@
 @import './styles/tokens.css';
 @import './styles/motion.css';
 @import './styles/tailwind-preset.css';
+@import './styles/calm.css';
 
 @plugin "tailwindcss-animate";
 
@@ -27,6 +28,10 @@
 		@slot;
 	}
 }
+
+/* The calmer trial (styles/calm.css): both strengths, then the stronger alone. */
+@custom-variant calm (&:where([data-calm] *));
+@custom-variant calmer (&:where([data-calm="clearly"] *));
 
 /* Inside the Electron window (#736): `data-desktop` carries the platform. */
 @custom-variant desktop (&:where([data-desktop] *));

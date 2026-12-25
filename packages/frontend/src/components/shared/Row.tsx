@@ -71,7 +71,10 @@ export function Row({
 						stackOnPhone && "max-sm:basis-40",
 					)}
 				>
-					<div data-row-label="" className="text-body font-medium text-text-1">
+					<div
+						data-row-label=""
+						className="text-body font-medium text-text-1 calmer:font-normal"
+					>
 						{label}
 					</div>
 					{meta && (

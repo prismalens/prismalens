@@ -277,6 +277,7 @@ export function BoxFrame({
 			aria-busy={busy || undefined}
 			tabIndex={-1}
 			data-testid="details-card"
+			data-details-box
 			className={cn(
 				"group/box flex min-h-0 flex-col overflow-y-auto overscroll-contain outline-none",
 				className,
