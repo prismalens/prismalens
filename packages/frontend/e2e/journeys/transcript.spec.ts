@@ -121,7 +121,7 @@ test("an edit step shows its change under its file name, and a denied edit is ne
 		kept.getByTestId("step-change").locator(":scope > span"),
 	).toHaveText(["-a = 1", "+a = 2"]);
 	const refused = stepNamed(page, "refused.py");
-	await expect(refused.getByTestId("step-verb")).toHaveText("Denied by you");
+	await expect(refused.getByTestId("step-verb")).toHaveText("Declined by you");
 	await refused.getByTestId("step-toggle").click();
 	await expect(
 		refused.getByTestId("step-change").locator(":scope > span"),

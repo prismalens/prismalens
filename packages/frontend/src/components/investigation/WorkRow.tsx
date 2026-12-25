@@ -393,7 +393,7 @@ export const WorkRow = memo(function WorkRow({
 		? own.filter((s) => s.ok === null && !s.unfinished && !refused(s))
 		: [];
 	const finished = own.filter((s) => !running.includes(s));
-	const denied = asks.filter((a) => a?.state === "denied").length;
+	const approved = asks.filter((a) => a?.state === "approved").length;
 	const broken = own.filter((s) => s.ok === false && !refused(s));
 	const calls = items.filter((i) => i.kind === "gateway");
 	const failedCalls = calls.filter((c) => c.failed);
@@ -555,8 +555,13 @@ export const WorkRow = memo(function WorkRow({
 			}
 		/>
 	);
-	const deniedNote = denied > 0 && (
-		<span className="shrink-0 text-text-3">{denied} denied by you</span>
+	const approvedNote = approved > 0 && (
+		<span
+			className="shrink-0 text-meta text-text-3"
+			data-testid="work-approved"
+		>
+			{own.length === 1 ? "You approved" : `You approved ${approved}`}
+		</span>
 	);
 	// While it thinks or waits, the last thing it did keeps the line from saying nothing.
 	const lastThing = items.findLast((i) => i.kind !== "thinking");
@@ -616,14 +621,14 @@ export const WorkRow = memo(function WorkRow({
 							{before}
 						</span>
 					)}
-					{!live && words && (
+					{!live && words && done.length > 1 && (
 						<span className="shrink-0 text-meta text-text-3 tabular-nums">
 							{done.length} steps
 						</span>
 					)}
 					{canOpen && <ToolLineChevron open={open} />}
 				</button>
-				{deniedNote}
+				{approvedNote}
 				{failMark}
 				{live && !open && (
 					<span className="flex shrink-0 items-center gap-2 text-meta text-text-3 tabular-nums">

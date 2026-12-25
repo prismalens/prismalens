@@ -53,7 +53,7 @@ const items: TranscriptItem[] = [
 	},
 ];
 
-it("counts one step done and says the other was denied by you in a live turn", () => {
+it("counts one step done in a live turn and leaves the one you declined to its own line", () => {
 	const host = document.createElement("ul");
 	document.body.append(host);
 	const root = createRoot(host);
@@ -79,7 +79,7 @@ it("counts one step done and says the other was denied by you in a live turn", (
 	);
 	const words = Array.from(host.querySelectorAll("span"), (s) => s.textContent);
 	expect(words).toContain("1 step done");
-	expect(words).toContain("1 denied by you");
+	expect(words.join(" ")).not.toContain("declined");
 	act(() => root.unmount());
 	host.remove();
 });

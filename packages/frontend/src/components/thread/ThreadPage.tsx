@@ -99,6 +99,7 @@ import {
 import { browserLinks } from "@/lib/api/hooks/use-browser-orpc";
 import {
 	useAnswerAsk,
+	useAnsweredHere,
 	useHandoffPreview,
 	useResumeInvestigation,
 	useSendQueuedNow,
@@ -154,7 +155,7 @@ import {
 	type ReadingPlace,
 	threadView,
 } from "@/lib/reading-place";
-import { openAsksOf } from "@/lib/run-asks";
+import { openAsksOf, withAnswers } from "@/lib/run-asks";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { settledWhy } from "@/lib/settled-words";
 import { deriveSubagents } from "@/lib/subagents";
@@ -627,6 +628,11 @@ export function ThreadPage({ id }: { id: string }) {
 		setOpenSteps,
 		!!linked,
 	);
+	const sentAnswers = useAnsweredHere();
+	const answeredAsks = useMemo(
+		() => withAnswers(run.asks, sentAnswers),
+		[run.asks, sentAnswers],
+	);
 	const steps = useMemo(
 		() => ({
 			all: run.steps,
@@ -634,7 +640,7 @@ export function ThreadPage({ id }: { id: string }) {
 			onToggle: toggleStep,
 			highlight: jumps.highlight,
 			flagged: new Set<number>(),
-			asks: run.asks,
+			asks: answeredAsks,
 			fileOf: fileOfStep,
 			onOpenFile: (s: RunStep) => {
 				const f = fileOfStep(s);
@@ -643,7 +649,7 @@ export function ThreadPage({ id }: { id: string }) {
 		}),
 		[
 			run.steps,
-			run.asks,
+			answeredAsks,
 			jumps.highlight,
 			openSteps,
 			toggleStep,

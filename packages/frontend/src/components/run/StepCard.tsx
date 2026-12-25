@@ -254,6 +254,14 @@ export function StepCard({
 						)
 					)}
 					<span className="flex-1" />
+					{ask?.state === "approved" && !open && (
+						<span
+							className="shrink-0 text-meta text-text-3"
+							data-testid="step-approved"
+						>
+							You approved
+						</span>
+					)}
 					{exit !== null && (
 						<Hint label={`Exit code ${exit}`}>
 							<span

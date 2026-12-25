@@ -131,9 +131,117 @@ describe("Transcript asks (#820)", () => {
 		);
 		expect(
 			container.querySelector('[data-testid="transcript-ask"]')?.textContent,
-		).toBe(
-			"Claude Code asked to run a 60-line JavaScript script: you denied it",
+		).toBe("You declined a 60-line JavaScript script");
+	});
+
+	const call = (n: number) => ({
+		n,
+		callId: `c${n}`,
+		title: `make ${n}`,
+		command: `make ${n}`,
+		kind: "command" as const,
+		shell: true,
+		verb: "Ran",
+		ok: true,
+		unfinished: false,
+		output: "done",
+		at: ask.at,
+		took: null,
+		input: null,
+		work: {
+			call: {
+				id: `c${n}`,
+				did: "ran" as const,
+				open: false,
+				verb: "read" as const,
+				path: null,
+				label: null,
+				same: null,
+				named: true,
+			},
+		},
+	});
+	/** One finished turn whose calls you were each asked about. */
+	const turn = (states: AskRecord[]) => {
+		const items = [
+			{
+				kind: "operator",
+				key: "main-1",
+				text: "Go",
+				mode: "queue",
+				state: "delivered",
+				at: ask.at,
+				seq: 1,
+				attachments: [],
+			},
+			...states.flatMap((a, i) => [
+				{
+					kind: "tools",
+					key: `tools-${i}`,
+					count: 1,
+					summary: "Ran 1 command",
+					failed: 0,
+					running: 0,
+					rows: [],
+					callIds: [`c${i + 1}`],
+				},
+				{ kind: "ask", key: `ask-${i}`, askId: a.askId },
+			]),
+			{ kind: "prose", key: "end", text: "All done.", at: ask.at },
+		] as unknown as TranscriptItem[];
+		return (
+			<Transcript
+				items={items}
+				agent="Claude Code"
+				foldTurns={{ live: false }}
+				steps={{
+					...steps(states),
+					all: states.map((_, i) => call(i + 1)) as never,
+				}}
+			/>
 		);
+	};
+	const answered = (n: number, over: Partial<AskRecord>): AskRecord => ({
+		...ask,
+		askId: `ask-${n}`,
+		title: `make ${n}`,
+		step: n,
+		state: "approved",
+		...over,
+	});
+	const lines = () =>
+		Array.from(
+			container.querySelectorAll('[data-testid="transcript-ask"]'),
+			(l) => l.textContent,
+		);
+
+	it("leaves a receipt for each answer where its turn is folded, and counts what they cover once", async () => {
+		await show(
+			turn([
+				answered(1, {}),
+				answered(2, { state: "denied", reason: "Use staging." }),
+				answered(3, { state: "denied" }),
+			]),
+		);
+		expect(lines()).toEqual([
+			"You approved make 1",
+			"Declined: Use staging. make 2",
+			"You declined make 3",
+		]);
+		expect(
+			container.querySelector('[data-testid="turn-fold"]')?.textContent,
+		).toBe("Worked");
+	});
+
+	it("says a long run of approvals as one count that opens to each", async () => {
+		await show(turn([1, 2, 3, 4].map((n) => answered(n, {}))));
+		const toggle = container.querySelector<HTMLElement>(
+			'[data-testid="ask-receipts-toggle"]',
+		);
+		expect(toggle?.textContent).toBe("You approved 4 actions");
+		expect(lines()).toEqual([]);
+		await act(async () => toggle?.click());
+		expect(lines()).toEqual([1, 2, 3, 4].map((n) => `You approved make ${n}`));
 	});
 
 	it("leaves the line to the step when a step carries the ask", async () => {
@@ -207,7 +315,7 @@ describe("Transcript report drafts (#673 w8-14)", () => {
 });
 
 describe("a step you denied (#673 w8-18)", () => {
-	it("reads Denied by you, not Failed", async () => {
+	it("reads Declined by you, not Failed", async () => {
 		const denied: AskRecord = {
 			askId: "a1",
 			title: "docker ps",
@@ -264,7 +372,7 @@ describe("a step you denied (#673 w8-18)", () => {
 		expect(container.querySelector('[data-testid="tools-expand"]')).toBeNull();
 		expect(
 			container.querySelector('[data-testid="step-verb"]')?.textContent,
-		).toBe("Denied by you");
+		).toBe("Declined by you");
 		expect(container.querySelector('[data-testid="tools-failed"]')).toBeNull();
 	});
 });

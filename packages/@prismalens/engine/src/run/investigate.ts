@@ -515,6 +515,8 @@ export interface SteerLine extends OutgoingMessage {
 	context?: JobMessageContext;
 	/** A person's Send now. */
 	now?: boolean;
+	/** Why PrismaLens itself wrote it: its row is then never the person's. */
+	cause?: MessageCause;
 }
 
 /** A message's text as the agent receives it: the quotes and references it carries after it. */
@@ -1813,6 +1815,7 @@ async function* sessionRun(
 					item.askId,
 					item.outcome,
 					item.sync ? item.request.toolCall : undefined,
+					item.reason,
 				);
 			} else if (item.kind === "elicit_asked") {
 				const flushed = adapter.flushText();
@@ -2021,7 +2024,12 @@ async function* sessionRun(
 				refsOf(line.attachments),
 				undefined,
 				line.id,
-				undefined,
+				line.cause && {
+					harness: opts.harness,
+					model: lastModel ?? null,
+					accessLevel: keepMode ? null : level,
+					cause: line.cause,
+				},
 				line.context,
 				undefined,
 				line,
@@ -2873,7 +2881,12 @@ async function* sessionRun(
 					refsOf(line.attachments),
 					undefined,
 					line.id,
-					undefined,
+					line.cause && {
+						harness: opts.harness,
+						model: opening.model,
+						accessLevel: keepMode ? null : level,
+						cause: line.cause,
+					},
 					line.context,
 					undefined,
 					line,
@@ -3220,7 +3233,7 @@ async function factsOfAsk(
 	};
 }
 
-/** A refusal and the person's words as one message; the transcript shows the words. */
+/** A refusal and the person's words as one message; the ask's own receipt shows the words. */
 const declinedLine = (
 	reason: string,
 	call: PermissionRequest["toolCall"],
@@ -3228,14 +3241,14 @@ const declinedLine = (
 	const { command } = (call?.rawInput ?? {}) as { command?: unknown };
 	const what = (typeof command === "string" ? command : call?.title)?.trim();
 	return {
-		text: reason,
-		origin: { kind: "person" },
+		// The person's words lead, named as theirs: an agent repeats what a refusal opens with.
+		text: `Declined. The person's reason: "${reason}"\n\nThis did not run${
+			what ? `: ${what.length > 500 ? `${what.slice(0, 500)}…` : what}` : "."
+		}`,
+		origin: { kind: "system" },
+		asSent: true,
+		cause: "action_refused",
 		id: randomUUID(),
-		context: {
-			addendum: `[PrismaLens] The person declined your last action, and the words above are their reason. It did not run${
-				what ? `: ${what.length > 500 ? `${what.slice(0, 500)}…` : what}` : ""
-			}`,
-		},
 	};
 };
 

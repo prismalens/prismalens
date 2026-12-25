@@ -4948,13 +4948,18 @@ describe("OpenCode 2.x holds the permission level", () => {
 			expect(t.prompts()).toHaveLength(2);
 			expect(t.prompts()[1]).toEqual([
 				text(
-					"Use staging.\n\n[PrismaLens] The person declined your last action, and the words above are their reason. It did not run: npm test",
+					'Declined. The person\'s reason: "Use staging."\n\nThis did not run: npm test',
 				),
 			]);
-			expect(order(events)).toEqual(["message", "input", "message", "input"]);
+			expect(order(events)).toEqual(["message", "input", "note", "input"]);
 			expect(
-				events.flatMap((e) => (e.kind === "operator_message" ? [{ text: e.text, by: e.origin?.kind }] : [])).at(-1),
-			).toEqual({ text: "Use staging.", by: "person" });
+				events
+					.flatMap((e) => (e.kind === "operator_message" ? [{ by: e.origin?.kind, cause: e.via?.cause }] : []))
+					.at(-1),
+			).toEqual({ by: "system", cause: "action_refused" });
+			expect(
+				events.flatMap((e) => (e.kind === "permission_answer" ? [{ outcome: e.outcome, reason: e.reason }] : [])),
+			).toEqual([{ outcome: "denied", reason: "Use staging." }]);
 			expect(JSON.stringify(events)).not.toContain("Guessed on.");
 			expect(errorsOf(events)).toEqual([]);
 			expect(events.at(-1)?.kind).toBe("branch_done");

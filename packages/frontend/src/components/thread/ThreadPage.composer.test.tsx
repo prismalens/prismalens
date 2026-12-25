@@ -696,7 +696,7 @@ it("shows a listed permission before its transcript event and drops it on a tran
 	expect(status()).toBe("working");
 });
 
-it("names the agent alone, never its model, in the line an answered ask leaves", async () => {
+it("names what you approved, and no model, in the line an answered ask leaves", async () => {
 	const askId = "00000000-0000-4000-8000-0000000000c1";
 	finished();
 	h.realTranscript = true;
@@ -729,9 +729,7 @@ it("names the agent alone, never its model, in the line an answered ask leaves",
 		} as unknown as CanonicalEvent,
 	];
 	await render();
-	expect(q("transcript-ask")?.textContent).toBe(
-		"Agent asked to run git log: you approved it",
-	);
+	expect(q("transcript-ask")?.textContent).toBe("You approved git log");
 });
 
 describe("typing while an ask is on the page", () => {

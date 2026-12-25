@@ -40,7 +40,7 @@ const ask: AskRecord = {
 	state: "denied",
 };
 
-it("reads a call with no result and a denied ask as Denied by you, not Running", () => {
+it("reads a call with no result and a denied ask as Declined by you, not Running", () => {
 	const host = document.createElement("ul");
 	document.body.append(host);
 	const root = createRoot(host);
@@ -52,7 +52,7 @@ it("reads a call with no result and a denied ask as Denied by you, not Running",
 		),
 	);
 	expect(host.querySelector('[data-testid="step-verb"]')?.textContent).toBe(
-		"Denied by you",
+		"Declined by you",
 	);
 	expect(host.querySelector('[aria-label="Running"]')).toBeNull();
 	act(() => root.unmount());

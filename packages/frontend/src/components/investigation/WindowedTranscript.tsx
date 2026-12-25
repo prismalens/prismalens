@@ -25,6 +25,7 @@ import { Ring } from "@/components/shared/Ring";
 import { HOLD_PLACE } from "@/components/thread/session/TurnInput";
 import type { TranscriptItem } from "@/lib/investigation-events";
 import type { ReadingPlace } from "@/lib/reading-place";
+import type { AskRecord } from "@/lib/run-asks";
 import type { Connection } from "@/lib/thread-window/use-thread-window";
 import type { EdgeState } from "@/lib/thread-window/window-store";
 import { turnWords } from "@/lib/transcript-work";
@@ -41,6 +42,8 @@ export interface TranscriptRowNode {
 	keep?: boolean;
 	/** A row of work: the next one sits right under it. */
 	work?: boolean;
+	/** The answers this row says, so the next one joins it. */
+	receipts?: readonly AskRecord[];
 }
 
 export interface TranscriptWindow {

@@ -55,6 +55,7 @@ export interface LightEntry {
 	/** An approval and its call, or the approval it refuses: a refused call did nothing. */
 	asks?: { askId: string; callId: string };
 	refused?: string;
+	approved?: string;
 	toolConnection?: ReturnType<typeof toolConnectionOf>;
 	/** A turn's end the transcript reads as the run's standing (report, error). */
 	end: boolean;
@@ -136,6 +137,7 @@ export function lightEntry(
 		...(work.end ? { ended: work.end } : {}),
 		...(work.asks ? { asks: work.asks } : {}),
 		...(work.refused ? { refused: work.refused } : {}),
+		...(work.approved ? { approved: work.approved } : {}),
 		end: event.kind === "error",
 		prose,
 		fold: eventFold(event),
@@ -214,6 +216,7 @@ export function buildProjection(
 	const ended = new Map<string, CallEnd>();
 	const askedFor = new Map<string, string>();
 	const refused = new Set<string>();
+	const approved = new Set<string>();
 	const firstTs: (number | null)[] = turns.map(() => null);
 	const lastTs: (number | null)[] = turns.map(() => null);
 	for (let i = 0; i < n; i++) {
@@ -231,6 +234,8 @@ export function buildProjection(
 		if (e.asks) askedFor.set(e.asks.askId, e.asks.callId);
 		const no = e.refused && askedFor.get(e.refused);
 		if (no) refused.add(no);
+		const yes = e.approved && askedFor.get(e.approved);
+		if (yes) approved.add(yes);
 		// A refused call is said as refused, never as a failure.
 		if (e.failed && !(e.ended && refused.has(e.ended.id))) s.failed += 1;
 		s.events += 1;
@@ -243,7 +248,7 @@ export function buildProjection(
 		}
 	}
 	turns.forEach((t, i) => {
-		t.did = turnDid(calls[i] ?? [], ended, refused);
+		t.did = turnDid(calls[i] ?? [], ended, refused, approved);
 		const f = firstTs[i];
 		const l = lastTs[i];
 		if (f != null && l != null)

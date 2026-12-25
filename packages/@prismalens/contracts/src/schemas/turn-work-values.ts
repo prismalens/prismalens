@@ -180,11 +180,15 @@ export function workOf(e: CanonicalEvent): {
 	asks?: { askId: string; callId: string };
 	/** An approval that was refused. */
 	refused?: string;
+	/** An approval a person gave: its receipt names the call. */
+	approved?: string;
 } {
 	if (e.kind === "permission_ask" && e.toolCallId)
 		return { calls: [], asks: { askId: e.askId, callId: e.toolCallId } };
 	if (e.kind === "permission_answer" && REFUSES.has(e.outcome))
 		return { calls: [], refused: e.askId };
+	if (e.kind === "permission_answer" && e.outcome === "approved")
+		return { calls: [], approved: e.askId };
 	if (e.kind === "agent_step" && e.path.length === 0)
 		return { calls: e.toolCalls.flatMap((c) => callWork(c) ?? []) };
 	if (e.kind === "tool_result")
@@ -208,10 +212,15 @@ export function turnDid(
 	calls: readonly CallWork[],
 	ends: ReadonlyMap<string, CallEnd>,
 	refused: ReadonlySet<string> = new Set(),
+	/** Calls whose approval stands on its own line: commands it all covers are not counted again. */
+	approved: ReadonlySet<string> = new Set(),
 ): TurnDid | null {
 	const byId = new Map<string, CallWork>();
 	for (const c of calls)
 		if (!refused.has(c.id) && (!byId.has(c.id) || c.named)) byId.set(c.id, c);
+	const ran = Array.from(byId.values()).filter((c) => c.did === "ran");
+	if (ran.every((c) => approved.has(c.id)))
+		for (const c of ran) byId.delete(c.id);
 	const files = { edited: new Set<string>(), read: new Set<string>() };
 	const did = { edited: 0, agents: 0, ran: 0, read: 0, searched: 0, used: 0 };
 	const edits = new Set<string>();

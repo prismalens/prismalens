@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type {
+	AskAnswer,
 	AskSource,
 	CanonicalEvent,
 	PermissionAskOutcome,
@@ -29,6 +30,8 @@ export interface AskRecord {
 	expiresAt?: string;
 	clamped: boolean;
 	state: AskState;
+	/** Your words with a no. */
+	reason?: string;
 	/** The step it asked about; none when the agent named no call the run made. */
 	step?: number;
 	/** Who asked; absent is the main agent (#1025). */
@@ -43,7 +46,7 @@ export function askWho(ask: Pick<AskRecord, "source">, agent: string): string {
 /** How an ask ended, in one line (#673 w21). */
 export const ASK_END: Record<Exclude<AskState, "waiting">, string> = {
 	approved: "You approved it",
-	denied: "You denied it",
+	denied: "You declined it",
 	timed_out: "No one answered in 10 minutes, so it was denied",
 	stopped: "Denied: the run stopped",
 	restarted: "Denied: PrismaLens restarted",
@@ -62,7 +65,7 @@ export function askEnd(ask: Pick<AskRecord, "state" | "clamped">): string {
 
 /** The verb of a step its ask refused, in place of "Failed" (#673 w8-18); null when the ask let it run. */
 export function refusedVerb(state: AskState): string | null {
-	if (state === "denied") return "Denied by you";
+	if (state === "denied") return "Declined by you";
 	if (state === "timed_out" || state === "stopped" || state === "restarted")
 		return "Denied";
 	if (state === "mode_kept" || state === "unattended") return "Refused";
@@ -113,7 +116,9 @@ export function deriveAsks(
 			});
 		else if (e.kind === "permission_answer") {
 			const ask = asks.get(e.askId);
-			if (ask) ask.state = e.outcome;
+			if (!ask) continue;
+			ask.state = e.outcome;
+			if (e.reason) ask.reason = e.reason;
 		}
 	}
 	return Array.from(asks.values()).map(({ call, ...ask }) => {
@@ -143,6 +148,24 @@ export function askTitle(ask: Pick<AskRecord, "title" | "server">): string {
 	const mcp = mcpTool(ask.title);
 	if (!mcp) return ask.title;
 	return `${mcp.tool}, a tool from the ${ask.server ?? mcp.server} MCP server`;
+}
+
+/** The asks with this device's own answers already on them, before the record says so. */
+export function withAnswers(
+	records: readonly AskRecord[],
+	answered: readonly { askId: string; answer?: AskAnswer }[],
+): AskRecord[] {
+	return records.map((a) => {
+		const mine = answered.find((x) => x.askId === a.askId)?.answer;
+		if (a.state !== "waiting" || mine?.kind !== "permission") return a;
+		return mine.decision === "approve"
+			? { ...a, state: "approved" as const }
+			: {
+					...a,
+					state: "denied" as const,
+					...(mine.reason ? { reason: mine.reason } : {}),
+				};
+	});
 }
 
 /**

@@ -1407,6 +1407,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			...StreamBaseShape,
 			askId: z.string().uuid(),
 			outcome: z.enum(PERMISSION_ASK_OUTCOMES),
+			/** The person's words for a no, as they typed them. */
+			reason: z.string().optional(),
 			/** On an ask the level answered, which never showed a card: what it was. */
 			title: z.string().optional(),
 			toolKind: z.string().nullable().optional(),
