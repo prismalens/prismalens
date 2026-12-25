@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import type { BrowserStreamEvent } from "@prismalens/contracts";
 import { Logger } from "@prismalens/logger";
-import type { CDPSession, Page } from "playwright-core";
+import type { CDPSession, Page, PageScreenshotOptions } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it, type TestContext, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import * as browserEngine from "./browser-engine.js";
@@ -72,7 +72,7 @@ afterAll(async () => {
 
 describe("BrowserHostService.watch", () => {
 	/** A service whose tabs cast nothing, with `screenshot` standing in for each page's own. */
-	function stillHost(ctx: TestContext, screenshot: (real: () => Promise<Buffer>, page: Page) => Promise<Buffer>) {
+	function stillHost(ctx: TestContext, screenshot: (real: () => Promise<Buffer>, page: Page, signal?: AbortSignal) => Promise<Buffer>) {
 		const launch = browserEngine.launchEngine;
 		const launchSpy = vi.spyOn(browserEngine, "launchEngine").mockImplementation(async (...args) => {
 			const engine = await launch(...args);
@@ -82,7 +82,7 @@ describe("BrowserHostService.watch", () => {
 				vi.spyOn(engine.context, "newPage").mockImplementation(async () => {
 					const page = await newPage();
 					const real = page.screenshot.bind(page);
-					vi.spyOn(page, "screenshot").mockImplementation((o) => screenshot(() => real(o), page));
+					vi.spyOn(page, "screenshot").mockImplementation((o?: PageScreenshotOptions) => screenshot(() => real(o), page, o?.signal));
 					return page;
 				});
 			}
@@ -244,6 +244,9 @@ describe("BrowserHostService.watch", () => {
 		expect(taken).toHaveBeenCalledTimes(2);
 	}, 60_000);
 
+	/** What Chromium answers when its graphics process stops during a capture. */
+	const LOST = "Protocol error (Page.captureScreenshot): Unable to capture screenshot";
+
 	it("takes a screenshot again, of the page and of one element, when the browser's graphics process stopped during it, and says so when the second is lost too (skipped when no Chromium engine is installed)", async (ctx) => {
 		if (skipReason) {
 			ctx.skip(skipReason);
@@ -253,44 +256,102 @@ describe("BrowserHostService.watch", () => {
 		ctx.onTestFinished(() => {
 			warn.mockRestore();
 		});
-		const lost = "Protocol error (Page.captureScreenshot): Unable to capture screenshot";
 		let losing = 0;
-		let shown: Page | null = null;
-		const taken = vi.fn(async (real: () => Promise<Buffer>) => {
+		const taken = vi.fn(async (_of: "page" | "element", real: () => Promise<Buffer>) => {
 			if (losing > 0) {
 				losing--;
-				throw new Error(lost);
+				throw new Error(LOST);
 			}
 			return real();
 		});
+		let shown: Page | null = null;
 		const host = stillHost(ctx, (real, page) => {
 			shown = page;
-			return taken(real);
+			return taken("page", real);
 		});
 		const thread = "th-lost";
 		const never = new AbortController().signal;
 		const shoot = (ref?: string) => host.call(thread, { tool: "pl_browser_screenshot", ...(ref ? { ref } : {}) }, never);
+		const sizeOf = (outcome: Awaited<ReturnType<typeof shoot>>) =>
+			"images" in outcome && outcome.images?.[0] ? jpegSize(outcome.images[0].data) : null;
 		await host.call(thread, { tool: "pl_browser_navigate", to: base }, never);
 
 		losing = 1;
-		expect(await shoot()).toMatchObject({ value: { image: "attached" } });
-		expect(taken).toHaveBeenCalledTimes(2);
+		expect(sizeOf(await shoot())).toEqual({ width: 1280, height: 800 });
+		expect(taken.mock.calls.map(([of]) => of)).toEqual(["page", "page"]);
 
 		const page = shown as unknown as Page;
-		const body = page.locator("body");
-		const real = body.screenshot.bind(body);
-		vi.spyOn(body, "screenshot").mockImplementation((o) => taken(() => real(o)));
-		vi.spyOn(page, "getByRef").mockReturnValue(body);
+		await page.setContent('<button style="position:fixed;left:40px;top:40px;width:120px;height:60px;border:0">Go</button>');
+		const seen = await host.call(thread, { tool: "pl_browser_snapshot" }, never);
+		const ref = /button "Go"[^\n]*\[ref=([a-z0-9]+)\]/.exec(JSON.stringify(seen).replaceAll('\\"', '"'))?.[1];
+		const byRef = page.getByRef.bind(page);
+		vi.spyOn(page, "getByRef").mockImplementation((r) => {
+			const element = byRef(r);
+			const real = element.screenshot.bind(element);
+			vi.spyOn(element, "screenshot").mockImplementation((o) => taken("element", () => real(o)));
+			return element;
+		});
+		taken.mockClear();
 		losing = 1;
-		expect(await shoot("e1")).toMatchObject({ value: { image: "attached" } });
-		expect(taken).toHaveBeenCalledTimes(4);
+		expect(sizeOf(await shoot(ref))).toEqual({ width: 120, height: 60 });
+		expect(taken.mock.calls.map(([of]) => of)).toEqual(["element", "element"]);
 
-		const gone = { failure: { error: "internal", message: `The browser could not do that: ${lost}` } };
+		const gone = { failure: { error: "internal", message: `The browser could not do that: ${LOST}` } };
+		taken.mockClear();
 		losing = 2;
-		expect(await shoot("e1")).toMatchObject(gone);
+		expect(await shoot(ref)).toMatchObject(gone);
 		losing = 2;
 		expect(await shoot()).toMatchObject(gone);
-		expect(taken).toHaveBeenCalledTimes(8);
+		expect(taken.mock.calls.map(([of]) => of)).toEqual(["element", "element", "page", "page"]);
+	}, 60_000);
+
+	it("ends a screenshot's capture with its call, so the next one is not held up, and takes no second one past the time limit (skipped when no Chromium engine is installed)", async (ctx) => {
+		if (skipReason) {
+			ctx.skip(skipReason);
+			return;
+		}
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		const limit = new AbortController();
+		const timeout = AbortSignal.timeout.bind(AbortSignal);
+		let limited = false;
+		const timeouts = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (limited ? limit.signal : timeout(ms)));
+		ctx.onTestFinished(() => {
+			warn.mockRestore();
+			timeouts.mockRestore();
+		});
+		let next: "hang" | "lose at the limit" | "real" = "real";
+		const taken = vi.fn(async (real: () => Promise<Buffer>, signal: AbortSignal | undefined) => {
+			if (next === "hang")
+				return new Promise<Buffer>((_, no) => signal?.addEventListener("abort", () => no(signal.reason), { once: true }));
+			if (next === "lose at the limit") {
+				limit.abort(new Error("time is up"));
+				throw new Error(LOST);
+			}
+			return real();
+		});
+		const host = stillHost(ctx, (real, _page, signal) => taken(real, signal));
+		const thread = "th-ended";
+		const never = new AbortController().signal;
+		const shoot = (signal: AbortSignal) => host.call(thread, { tool: "pl_browser_screenshot" }, signal);
+		await host.call(thread, { tool: "pl_browser_navigate", to: base }, never);
+
+		next = "hang";
+		const ends = new AbortController();
+		const stopped = shoot(ends.signal);
+		await vi.waitFor(() => expect(taken).toHaveBeenCalledTimes(1));
+		ends.abort();
+		expect(await within(2_000, stopped)).toMatchObject({ failure: { error: "run_ended" } });
+		next = "real";
+		expect(await within(4_000, shoot(never))).toMatchObject({ value: { image: "attached" } });
+
+		taken.mockClear();
+		next = "lose at the limit";
+		limited = true;
+		expect(await within(2_000, shoot(never))).toMatchObject({ failure: { error: "internal" } });
+		limited = false;
+		next = "real";
+		expect(await within(4_000, shoot(never))).toMatchObject({ value: { image: "attached" } });
+		expect(taken).toHaveBeenCalledTimes(2);
 	}, 60_000);
 
 	it("says a page is loading until it lands, while a newer address replaces one still waiting, and stops when an address fails (skipped when no Chromium engine is installed)", async (ctx) => {

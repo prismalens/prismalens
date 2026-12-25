@@ -109,10 +109,12 @@ ctypes.CDLL = _cdll
 describe("processMemory", () => {
 	// Python's first start on a fresh Mac took over 5 s; the tests time only what comes after it.
 	beforeAll(() => {
-		execFileSync(process.platform === "win32" ? "python" : "python3", [
-			"-c",
-			"import ctypes, json",
-		]);
+		withFakes({}, () =>
+			execFileSync(process.platform === "win32" ? "python" : "python3", [
+				"-c",
+				"import ctypes, json",
+			]),
+		);
 	}, 60_000);
 
 	it("rejects a missing descendant even after sampling the shell and backend", () => {

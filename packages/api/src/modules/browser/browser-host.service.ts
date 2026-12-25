@@ -1107,7 +1107,14 @@ export class BrowserHostService
 		signal: AbortSignal,
 	): Promise<ToolOutcome> {
 		const stops = this.stops(tab, signal);
-		const opts = { type: "jpeg", quality: 70, timeout: ACTION_MS } as const;
+		// One turn ahead of it, then its own.
+		const until = AbortSignal.any([stops, AbortSignal.timeout(2 * ACTION_MS)]);
+		const opts = {
+			type: "jpeg",
+			quality: 70,
+			timeout: ACTION_MS,
+			signal: until,
+		} as const;
 		const take = () =>
 			ref
 				? tab.page
@@ -1123,11 +1130,10 @@ export class BrowserHostService
 			() =>
 				take().catch((e: Error) => {
 					if (!LOST_CAPTURE.test(e.message)) throw e;
-					stops.throwIfAborted();
+					until.throwIfAborted();
 					return take();
 				}),
-			// One turn ahead of it, then its own.
-			AbortSignal.any([stops, AbortSignal.timeout(2 * ACTION_MS)]),
+			until,
 		);
 		if (!shot)
 			return fail(
