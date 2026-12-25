@@ -270,6 +270,8 @@ export const LISTED = {
 	OR: [{ role: null }, { role: { not: SIDE_QUESTION } }],
 };
 
+type WaitingAsk = { askId: string; kind: AskKind; title: string };
+
 @Injectable()
 export class ThreadsService {
 	private readonly logger = new Logger(ThreadsService.name);
@@ -1180,10 +1182,8 @@ export class ThreadsService {
 	}
 
 	/** Each thread's newest waiting ask, from its ask events, legacy and new (#1024). */
-	private async waitingAsks(
-		ids: string[],
-	): Promise<Map<string, { kind: AskKind; title: string }>> {
-		const out = new Map<string, { kind: AskKind; title: string }>();
+	private async waitingAsks(ids: string[]): Promise<Map<string, WaitingAsk>> {
+		const out = new Map<string, WaitingAsk>();
 		if (ids.length === 0) return out;
 		const rows = await this.prisma.investigationEvent.findMany({
 			where: {
@@ -1207,7 +1207,12 @@ export class ThreadsService {
 		}
 		for (const [id, events] of byThread) {
 			const newest = pendingAsks(id, events).at(-1);
-			if (newest) out.set(id, { kind: newest.kind, title: newest.title });
+			if (newest)
+				out.set(id, {
+					askId: newest.askId,
+					kind: newest.kind,
+					title: newest.title,
+				});
 		}
 		return out;
 	}

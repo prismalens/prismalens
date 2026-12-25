@@ -368,6 +368,32 @@ describe("InvestigationEvent create classification (#1181)", () => {
 		}
 	});
 
+	it("an ask's hint goes out in the short window, not the one an agent's rows share", async () => {
+		vi.useFakeTimers();
+		try {
+			const live = new LiveChanges(10, 1_000);
+			const seen: unknown[] = [];
+			void (async () => {
+				for await (const c of live.subscribe()) seen.push(c);
+			})();
+			live.noteWrite(
+				"InvestigationEvent",
+				"create",
+				{},
+				{
+					investigationId: "inv-1",
+					branchId: TOOL_ASK_BRANCH,
+					event: JSON.stringify({ kind: "ask_opened" }),
+					createdAt: "2026-11-18T00:00:00.000Z",
+				},
+			);
+			await vi.advanceTimersByTimeAsync(10);
+			expect(seen).toMatchObject([{ topics: ["threads"], scope: ["inv-1"] }]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("NON_AGENT_BRANCHES equals the module constants plus workspace", () => {
 		expect(NON_AGENT_BRANCHES).toEqual(
 			new Set([

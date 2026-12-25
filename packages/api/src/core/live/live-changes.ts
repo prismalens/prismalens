@@ -177,11 +177,13 @@ export class LiveChanges {
 	}
 
 	/** For a write to a shared model (Setting) that only one list reads. */
-	noteTopic(topic: LiveTopic, thread?: string): void {
+	noteTopic(
+		topic: LiveTopic,
+		thread?: string,
+		ms = SLOW_TOPICS.has(topic) ? this.slowMs : this.windowMs,
+	): void {
 		this.topicVersion++;
-		const batch = this.batch(
-			SLOW_TOPICS.has(topic) ? this.slowMs : this.windowMs,
-		);
+		const batch = this.batch(ms);
 		batch.topics.add(topic);
 		if (!SCOPED_TOPICS.has(topic)) return;
 		if (thread) batch.scope.add(thread);
@@ -271,11 +273,12 @@ export class LiveChanges {
 		}
 		const { kind, text } = eventShape(raw);
 		const branch = str(field(result, "branchId")) ?? "";
-		if (
-			NON_AGENT_BRANCHES.has(branch) ||
-			kind.startsWith("ask_") ||
-			kind.startsWith("permission_")
-		) {
+		// A person may be looking at the list for this: it never waits out the slow window.
+		if (kind.startsWith("ask_") || kind.startsWith("permission_")) {
+			this.noteTopic("threads", id, this.windowMs);
+			return;
+		}
+		if (NON_AGENT_BRANCHES.has(branch)) {
 			this.noteTopic("threads", id);
 			return;
 		}

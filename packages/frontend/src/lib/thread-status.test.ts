@@ -22,6 +22,19 @@ it.each<ThreadStatusInfo>([
 	expect(statusWithAsks("run", info, [], [{ askId: "ask", kind: "question" }])).toEqual(info);
 });
 
+describe("statusWithAsks after this device answered an ask", () => {
+	const answered = [{ threadId: "run", askId: "first" }];
+
+	it("works again while the server still names the answered ask", () => {
+		expect(statusWithAsks("run", { status: "approval" }, answered, [], "first")).toEqual({ status: "working" });
+	});
+
+	it("keeps asking when the server names a new ask the list has not brought yet", () => {
+		expect(statusWithAsks("run", { status: "approval" }, answered, [], "second")).toEqual({ status: "approval" });
+		expect(statusWithAsks("run", { status: "question" }, answered, [], "second")).toEqual({ status: "question" });
+	});
+});
+
 describe("waitingLine (#1101 category 2)", () => {
 	it("pr kind", () => {
 		const wChecks: WaitingOn = {

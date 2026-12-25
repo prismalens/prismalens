@@ -232,6 +232,8 @@ export function statusWithAsks(
 	info: ThreadStatusInfo,
 	answered: readonly { threadId: string; askId: string }[],
 	openAsks: readonly Pick<PendingAsk, "askId" | "kind">[],
+	/** The ask `info` itself speaks of: a new one is not the one just answered. */
+	waitingId?: string,
 ): ThreadStatusInfo {
 	const asking = isAskStatus(info.status);
 	if (!asking && info.status !== "working" && info.status !== "waiting")
@@ -242,7 +244,8 @@ export function statusWithAsks(
 	const ask = openAsks.find((a) => !mine.has(a.askId));
 	if (ask)
 		return { status: ask.kind === "permission" ? "approval" : "question" };
-	return mine.size && asking ? { status: "working" } : info;
+	const answeredIt = waitingId ? mine.has(waitingId) : mine.size > 0;
+	return asking && answeredIt ? { status: "working" } : info;
 }
 
 /** A thread that needs you now: asks, stops, and a failure until it is settled or a day old. */

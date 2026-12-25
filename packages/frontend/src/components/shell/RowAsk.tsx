@@ -120,7 +120,11 @@ export function Kbd({
 		// The button's name stays its verb; the key reaches screen readers as aria-keyshortcuts.
 		<kbd
 			aria-hidden
-			className={cn(KEYCAP, "text-text-2 touch-only:hidden", className)}
+			className={cn(
+				KEYCAP,
+				"text-text-2 touch-only:hidden max-md:hidden",
+				className,
+			)}
 		>
 			{children}
 		</kbd>
@@ -138,10 +142,12 @@ const lastAsk = new Map<string, SeenAsk>();
  */
 export function useAnswerNote(
 	threadId: string,
-	askId: string | null,
+	/** The ask it waits on; one answered here no longer counts, whatever a list still says. */
+	waitingId: string | null,
 	stopRequestedAt: number | undefined,
 ): "here" | "elsewhere" | null {
 	const answered = useAnsweredHere();
+	const askId = answered.some((a) => a.askId === waitingId) ? null : waitingId;
 	const [note, setNote] = useState<SeenAsk | null>(() => {
 		const s = lastAsk.get(threadId);
 		return s?.goneAt && Date.now() - s.goneAt < ANSWER_NOTE_MS ? s : null;

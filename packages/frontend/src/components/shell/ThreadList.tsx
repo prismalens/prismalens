@@ -97,7 +97,7 @@ export function useThreadListModel(
 				units,
 				counts?.needsThreads,
 				counts?.settled,
-				(t, info) => statusFor(t.id, info),
+				(t, info) => statusFor(t.id, info, t.waitingAsk?.askId),
 				counts?.needsAnswers,
 			),
 		[
@@ -187,7 +187,7 @@ export function ThreadList() {
 	const [open] =
 		openRow && !openRow.archivedAt && !archived.has(openRow.id)
 			? nodesOf({ section: openRow.section, threads: [openRow] }, (t, info) =>
-					statusFor(t.id, info),
+					statusFor(t.id, info, t.waitingAsk?.askId),
 				)
 			: [];
 

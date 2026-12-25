@@ -267,7 +267,12 @@ export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
 		autoSettle: AutoSettleSchema.optional(),
 		/** The newest ask the thread waits on, for the row's approval preview (#1024). */
 		waitingAsk: z
-			.object({ kind: AskKindSchema, title: z.string() })
+			.object({
+				/** Absent from an older API. */
+				askId: z.string().optional(),
+				kind: AskKindSchema,
+				title: z.string(),
+			})
 			.nullable()
 			.optional(),
 		/** The thread's composer keeps unsent words or files (#1024). */

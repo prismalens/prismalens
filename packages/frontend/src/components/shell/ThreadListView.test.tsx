@@ -386,6 +386,20 @@ describe("a row", () => {
 	});
 });
 
+it("a new ask the feed names first replaces who answered the last one", async () => {
+	const asking = (askId: string) =>
+		listOf(
+			row("n", "approval", 2, {
+				waitingAsk: { askId, kind: "permission", title: "Push" },
+			}),
+		);
+	const { again } = await draw({ model: asking("ask-n"), asks: asksFor("n") });
+	await again({ model: listOf(row("n", "working", 2)), asks: new Map() });
+	expect(q("row-ask-elsewhere")).not.toBeNull();
+	await again({ model: asking("ask-next"), asks: new Map() });
+	expect(q("row-ask-elsewhere")).toBeNull();
+});
+
 /** A row's mark, its words' strength and its one time. */
 const look = (id: string) => {
 	const link = document.querySelector<HTMLElement>(`a[data-id="${id}"]`);
@@ -822,6 +836,30 @@ describe("a phone's ask sheet", () => {
 			"ask-a",
 			"ask-second",
 		]);
+	});
+
+	/** A finger's or a mouse's press, which a script's click() is not. */
+	const tap = (el: HTMLElement | null) =>
+		act(async () => {
+			el?.dispatchEvent(
+				new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+			);
+		});
+
+	it("opens from a tap on the waiting row, which stays where it is, and Open thread goes there", async () => {
+		const { router } = await draw({ model: a, asks: asksFor("a") });
+		await tap(q("thread-row"));
+		await until(() => expect(q("row-ask-approve")).not.toBeNull());
+		expect(router.state.location.pathname).toBe("/");
+		await press(q("row-ask-open"));
+		expect(router.state.location.pathname).toBe("/threads/a");
+		expect(q("row-ask-card")).toBeNull();
+	});
+
+	it("leaves a tap on a row that waits for nothing to open its thread", async () => {
+		const { router } = await draw({ model: listOf(row("b", "done", 2)) });
+		await tap(q("thread-row"));
+		expect(router.state.location.pathname).toBe("/threads/b");
 	});
 
 	it("closes alone on Escape: the drawer around it never hears the key", async () => {

@@ -233,7 +233,12 @@ function ListRowView({
 	const fixSeen = holds && pop.on;
 	const setAskOpen = (to: boolean) => onAnswering(node.id, to);
 	const ask = useRowAsk(entry);
-	const note = useAnswerNote(node.id, askId, stopRequestedAt);
+	// The row and the asks are read apart, so either may name a new ask first.
+	const note = useAnswerNote(
+		node.id,
+		askId ?? t.waitingAsk?.askId ?? null,
+		stopRequestedAt,
+	);
 	const title = rowTitle(node);
 	// Just settled, it already wears the mark its section will show.
 	const shows = leaving && !asks ? "settled" : shownNow;
@@ -386,6 +391,15 @@ function ListRowView({
 					<Link
 						{...threadLink(t)}
 						onClick={(e) => {
+							// A finger has no hover: a tap on a waiting row answers it, and its sheet opens the thread.
+							const touch =
+								(e.nativeEvent as globalThis.PointerEvent).pointerType ===
+								"touch";
+							if (entry && (phone || touch) && e.detail !== 0) {
+								e.preventDefault();
+								openCard();
+								return;
+							}
 							close();
 							// A plain press ends the row's turn, so Y or N typed in the opened thread never answers its ask.
 							if (

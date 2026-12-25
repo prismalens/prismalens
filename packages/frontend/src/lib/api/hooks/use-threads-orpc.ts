@@ -243,7 +243,11 @@ export function useThreadAskState(enabled = true) {
 			list.push(entry);
 			asks.set(entry.ask.threadId, list);
 		}
-		const statusFor = (id: string, info: ThreadStatusInfo) =>
+		const statusFor = (
+			id: string,
+			info: ThreadStatusInfo,
+			waitingId?: string,
+		) =>
 			statusWithAsks(
 				id,
 				info,
@@ -251,6 +255,7 @@ export function useThreadAskState(enabled = true) {
 				(asks.get(id) ?? []).flatMap((entry) =>
 					entry.ended ? [] : [entry.ask],
 				),
+				waitingId,
 			);
 		return { asks, statusFor };
 	}, [data, answered]);
