@@ -34,6 +34,9 @@ vi.mock("@/lib/api/orpc-client", () => ({
 		settings: { key: () => ["settings"] },
 	},
 }));
+vi.mock("@/lib/api/live-refresh", () => ({
+	useLiveRefreshInterval: () => false,
+}));
 const previews = vi.hoisted(() => ({
 	data: [] as { id: string; on: boolean }[] | undefined,
 	status: "success",

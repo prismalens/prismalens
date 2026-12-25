@@ -93,7 +93,7 @@ describe("Settings, Previews", () => {
 			await act(async () => vi.advanceTimersByTime(LIVE_REFRESH_MS * 3));
 			expect(isOn("groups")).toBe("true");
 		} finally {
-			setConnected(false);
+			act(() => setConnected(false));
 			vi.useRealTimers();
 		}
 	});
