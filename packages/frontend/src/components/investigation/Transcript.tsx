@@ -1997,7 +1997,7 @@ const SENDER_LINK =
 
 /** Who wrote the words below it: a connected app links to its page; your own part of a batch says "You". */
 function SenderName({ sender }: { sender: MessageSender }) {
-	if (sender.name === "You") return <>You</>;
+	if (sender.you) return <>You</>;
 	return (
 		<>
 			From{" "}

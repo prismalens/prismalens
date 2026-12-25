@@ -24,6 +24,8 @@ export function senderName(m: SaidMessage): string {
 export interface MessageSender {
 	at: number;
 	name: string;
+	/** The person's own words: an app may call itself "You", so the name can't say so. */
+	you?: true;
 	app?: string;
 }
 
@@ -43,6 +45,7 @@ export function appSenders(m: SaidMessage): MessageSender[] | null {
 		senders.push({
 			at,
 			name: senderName({ text, origin }),
+			...(authorOf({ text, origin }) === "you" ? { you: true } : {}),
 			...(origin.kind === "app" && origin.id ? { app: origin.id } : {}),
 		});
 	}
