@@ -862,6 +862,8 @@ export class AcpSession {
 	private closing?: Promise<void>;
 	/** Stop was asked: no further setup request is sent. */
 	private stopped = false;
+	/** The turn that runs, or ran last, was told to stop. */
+	private cancelled = false;
 	private exitMessage: string | null = null;
 	private readonly stderrChunks: string[] = [];
 	private readonly driftSeen = new Set<string>();
@@ -1537,6 +1539,7 @@ export class AcpSession {
 		let turnDone = false;
 		this.prompted = true;
 		this.turnOpen = true;
+		this.cancelled = false;
 		this.turnFailure = null;
 		// Whatever ended before this prompt is answered by it: one note per result, even to a silent turn.
 		this.resultAfter = null;
@@ -1652,6 +1655,11 @@ export class AcpSession {
 		);
 	}
 
+	/** The turn that runs, or ran last, was told to stop: by a Stop, a Send now or a provider's refusal. */
+	get stopping(): boolean {
+		return this.cancelled;
+	}
+
 	/** A turn runs that a message may enter. */
 	get takesMessage(): boolean {
 		return this.takesSteers && this.turnOpen && !this.stopped && !this.closed;
@@ -1705,6 +1713,7 @@ export class AcpSession {
 	/** Cancel the in-flight turn; the harness answers with a done carrying stopReason "cancelled". */
 	cancel(reason?: unknown): void {
 		if (!this.currentSessionId) return;
+		this.cancelled = true;
 		if (this.following) this.push({ kind: "done", stopReason: "cancelled" });
 		// ACP: a cancelled turn's waiting asks are answered `cancelled`; the reason says why (#981).
 		for (const ask of this.asks) ask.abort(reason);

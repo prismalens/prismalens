@@ -746,13 +746,14 @@ export class ThreadQueue {
 		return by.name ?? (by.kind === "system" ? "PrismaLens" : "Another thread");
 	}
 
-	/** What went into the turn that runs and its agent hasn't said it read, oldest first. */
+	/** What went into the turn that runs, until its agent says it read it or goes on after it, oldest first. */
 	async handed(threadId: string): Promise<(QueueItem & { handedAt: Date })[]> {
 		const open = await this.prisma.queueAttempt.findMany({
 			where: {
 				item: { investigationId: threadId, state: "handed_over" },
 				canProveRead: true,
 				readAt: null,
+				wentOnAt: null,
 				turnEndedAt: null,
 			},
 			orderBy: { handedOverAt: "asc" },

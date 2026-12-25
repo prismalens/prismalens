@@ -512,6 +512,8 @@ export interface MidTurnPort {
 	claim(turnId: number): Promise<SteerLine | null>;
 	/** A model request carried it. */
 	read(id: string): void;
+	/** The agent said something new from a request made after it took it; it can't confirm more. */
+	wentOn(id: string): void;
 	/** The agent never used it: it waits again, in its old place. */
 	unused(id: string): Promise<void>;
 }
@@ -1582,7 +1584,7 @@ async function* sessionRun(
 				inSystemPrompt && sharedText ? [sharedText] : [],
 				[
 					...(reportsInit && opts.shared ? [CLAUDE_INIT] : []),
-					...((await takesMidTurn) ? CLAUDE_SIGNALS : []),
+					...(reportsInit && (await takesMidTurn) ? CLAUDE_SIGNALS : []),
 				],
 			);
 		}),
@@ -2141,11 +2143,17 @@ async function* sessionRun(
 	try {
 		spawnedAt = Date.now();
 		await session.open();
-		const moves = row?.facts?.midTurn?.value.moves ?? [];
-		if (opts.queue?.midTurn && session.takesSteers && (await takesMidTurn))
+		const enters = row?.facts?.midTurn?.value;
+		if (
+			enters &&
+			opts.queue?.midTurn &&
+			session.takesSteers &&
+			(await takesMidTurn)
+		)
 			midTurn = new MidTurn(opts.queue.midTurn, {
-				moves: (tool) =>
-					moves.some((m) =>
+				tells: enters.tells,
+				keeps: (tool) =>
+					enters.keeps.some((m) =>
 						m.endsWith("*") ? tool.startsWith(m.slice(0, -1)) : tool === m,
 					),
 				steer: (line) =>
@@ -2159,6 +2167,7 @@ async function* sessionRun(
 				changed: () => session.nudge(),
 				free: () =>
 					session.takesMessage && !session.asking && !opts.signal?.aborted,
+				stopped: () => session.stopping,
 			});
 		if (session.sessionId) {
 			opts.onSession?.({

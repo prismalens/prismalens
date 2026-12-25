@@ -58,11 +58,12 @@ export const claudeCode = {
 			verifiedAt: { cli: "2.1.329", adapter: "0.109.0" },
 			where: "src/v1/acp-agent.ts params._meta?.systemPrompt",
 		},
-		// A tool outside `moves`, a file edit or a sentence is cut off instead.
+		// A tool outside `keeps`, a file edit or a sentence is cut off instead.
 		midTurn: {
 			value: {
 				since: "2.1.287",
-				moves: ["Bash", "Agent", "Task", "WebFetch", "WebSearch", "mcp__*"],
+				keeps: ["Bash", "Agent", "Task", "WebFetch", "WebSearch", "mcp__*"],
+				tells: "named",
 			},
 			via: "source",
 			verifiedAt: { cli: "2.1.329", adapter: "0.109.0" },

@@ -52,10 +52,15 @@ export interface AgentFacts {
 	/** The adapter joins every text block once a file goes as a link; absent, it keeps their order. */
 	regroupsLinks?: AgentFact<true, "source">;
 	/**
-	 * A running turn takes a message, from this CLI version on; `moves`: the tools it moves to the
-	 * background for one, a trailing `*` for a prefix. Absent, a message waits for the turn's end.
+	 * A running turn takes a message, from this CLI version on. `keeps`: the tools one leaves
+	 * running, a trailing `*` for a prefix. `tells`: how the agent shows it took one, by naming it in
+	 * a model request, or only by new words after a request's usage. Absent, a message waits for the
+	 * turn's end.
 	 */
-	midTurn?: AgentFact<{ since: string; moves: readonly string[] }, "source">;
+	midTurn?: AgentFact<
+		{ since: string; keeps: readonly string[]; tells: "named" | "went-on" },
+		"source"
+	>;
 	/** What a stop does to its sub-agents; absent, unknown. */
 	subagentsOnStop?: AgentFact<SubagentStopFacts, "source">;
 	/**

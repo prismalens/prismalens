@@ -207,6 +207,11 @@ export function runQueue(
 			const at = { jobId, turnSeq };
 			shown = shown.then(() => queue.proveRead(id, at)).catch(() => {});
 		},
+		wentOn(id) {
+			if (turnSeq === null) return;
+			const at = { jobId, turnSeq };
+			shown = shown.then(() => queue.wentOn([id], at)).catch(() => {});
+		},
 		async unused(id) {
 			await queue.back(id);
 		},

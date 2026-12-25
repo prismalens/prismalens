@@ -100,6 +100,14 @@ export const codex = {
 			where:
 				"dist/index.js:33070 clientSupportsAirCapability, :40171 getTerminalSessionFailureMeta, :52924 AIR_SESSION_FAILURE_KEY",
 		},
+		// A message cuts off the words it writes, never a tool; a stopped turn drops one no request held.
+		midTurn: {
+			value: { since: "0.180.0", keeps: ["*"], tells: "went-on" },
+			via: "source",
+			verifiedAt: { cli: "0.180.0", adapter: "2.12.1" },
+			where:
+				"dist/index.js:55516 tryInjectSteeringRequest; ACP v1 is not told when it lands (:54222)",
+		},
 		subagentsOnStop: {
 			value: {
 				stop: false,

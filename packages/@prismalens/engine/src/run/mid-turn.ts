@@ -5,8 +5,8 @@ import * as clock from "../clock.js";
 import type { MidTurnPort, SteerLine } from "./investigate.js";
 
 /**
- * A message that enters a turn while the agent works. Claude Code cuts off whatever can't move to
- * the background, a sentence or a file edit included, so its turn says when a message may go in.
+ * A message that enters a turn while the agent works. An agent cuts off the words it writes for one,
+ * and Claude Code a file edit too, so the turn says when a message may go in.
  */
 
 /** What one of Claude Code's own messages tells about the messages it holds and what it still runs. */
@@ -73,11 +73,11 @@ const OVER = new Set(["completed", "failed", "cancelled"]);
 
 /** Says when a message may enter the turn under way without cutting off what the agent is doing. */
 export class MidTurnGate {
-	/** The main session's open tool calls, each with whether it can move to the background. */
+	/** The main session's open tool calls, each with whether a message leaves it running. */
 	private readonly open = new Map<string, boolean>();
 
-	/** `moves`: whether a tool of this name can go on in the background. */
-	constructor(private readonly moves: (tool: string) => boolean) {}
+	/** `keeps`: whether a tool of this name goes on when a message comes in; "" when the agent names none. */
+	constructor(private readonly keeps: (tool: string) => boolean) {}
 
 	/** An update of the main session; a sub-agent's own must not come here. True when the agent said something new. */
 	note(update: Record<string, unknown>): boolean {
@@ -97,9 +97,9 @@ export class MidTurnGate {
 		}
 		const tool = toolNameOf(update);
 		if (sessionUpdate === "tool_call")
-			this.open.set(id, tool !== null && this.moves(tool));
+			this.open.set(id, this.keeps(tool ?? ""));
 		else if (tool !== null && this.open.has(id))
-			this.open.set(id, this.moves(tool));
+			this.open.set(id, this.keeps(tool));
 		return sessionUpdate === "tool_call" || update.rawInput !== undefined;
 	}
 
@@ -113,7 +113,7 @@ export class MidTurnGate {
 		return this.open.size;
 	}
 
-	/** Every tool that runs can move to the background, and one does run. */
+	/** A message cuts none of the tools that run, and one does run. */
 	get clear(): boolean {
 		return this.open.size > 0 && ![...this.open.values()].includes(false);
 	}
@@ -137,7 +137,11 @@ interface OnItsWay {
 	line: SteerLine & { id: string };
 	/** The agent's own id for it, once it said so. */
 	named: string | null;
-	fate: "open" | "read" | "unused";
+	fate: "open" | "read" | "went-on" | "unused";
+	/** It answered that the turn has it. */
+	took: boolean;
+	/** The agent took it, and a model request ended since: what it says next comes from one that held it. */
+	due: boolean;
 	changed: () => void;
 }
 
@@ -164,16 +168,19 @@ export class MidTurn {
 	constructor(
 		private readonly port: MidTurnPort,
 		private readonly agent: {
-			moves: (tool: string) => boolean;
+			keeps: (tool: string) => boolean;
+			tells: "named" | "went-on";
 			/** False: no turn took it. */
 			steer: (line: SteerLine) => Promise<boolean>;
 			/** {@link rows}, {@link atWork} or {@link keepsOpen} may answer anew. */
 			changed: () => void;
 			/** Nothing waits for an answer, and the run goes on. */
 			free: () => boolean;
+			/** The turn was told to stop. */
+			stopped: () => boolean;
 		},
 	) {
-		this.gate = new MidTurnGate(agent.moves);
+		this.gate = new MidTurnGate(agent.keeps);
 		this.unasked = port.onAsked(() => {
 			this.asked = true;
 			this.look();
@@ -183,7 +190,10 @@ export class MidTurn {
 	}
 
 	note(update: Record<string, unknown>): void {
+		if (update.sessionUpdate === "usage_update" && !this.agent.stopped())
+			for (const m of this.taken) if (m.took) m.due = true;
 		if (!this.gate.note(update)) return;
+		if (update.sessionUpdate !== "tool_call_update") this.wentOn();
 		this.stopTimer();
 		this.timer = clock.setTimeout(() => {
 			this.timer = null;
@@ -191,7 +201,20 @@ export class MidTurn {
 		}, QUIET_MS);
 	}
 
+	/** The agent said something new: every message a finished request made due is behind it. */
+	private wentOn(): void {
+		if (this.agent.tells !== "went-on") return;
+		for (const m of this.taken)
+			if (m.due && m.fate === "open") {
+				m.fate = "went-on";
+				this.port.wentOn(m.line.id);
+				this.record(m);
+				m.changed();
+			}
+	}
+
 	signal(s: ClaudeSignal): void {
+		if (this.agent.tells !== "named") return;
 		if (s.kind === "serving") {
 			for (const m of this.taken)
 				if (m.named && s.ids.includes(m.named) && m.fate === "open") {
@@ -277,9 +300,17 @@ export class MidTurn {
 		this.stopTimer();
 		await this.going;
 		const taken = this.taken;
-		await Promise.all(
-			taken.map((m) => this.until(m, (x) => x.fate !== "open", FATE_MS)),
-		);
+		if (this.agent.tells === "went-on") {
+			// Stopped before a request held it, the agent drops it; ended any other way, nobody can tell.
+			for (const m of taken)
+				if (m.fate === "open" && m.took && !m.due && this.agent.stopped()) {
+					m.fate = "unused";
+					await this.port.unused(m.line.id);
+				}
+		} else
+			await Promise.all(
+				taken.map((m) => this.until(m, (x) => x.fate !== "open", FATE_MS)),
+			);
 		this.taken = [];
 		await this.returning;
 		for (const m of taken) if (m.fate === "open") this.record(m);
@@ -326,6 +357,8 @@ export class MidTurn {
 			line: line as OnItsWay["line"],
 			named: null,
 			fate: "open",
+			took: false,
+			due: false,
 			changed: () => {},
 		};
 		// Storing it took time: the agent may write, ask or be done by now.
@@ -347,6 +380,11 @@ export class MidTurn {
 			this.taken = this.taken.filter((x) => x !== m);
 			this.moving = 0;
 			await this.port.unused(m.line.id);
+			this.asked = true;
+			return;
+		}
+		m.took = took === true;
+		if (this.agent.tells === "went-on") {
 			this.asked = true;
 			return;
 		}
