@@ -613,6 +613,8 @@ export class PullRequestsService implements OnModuleInit {
 		force: boolean,
 		/** Each row whose host did not answer, for a caller that backs off. */
 		failures?: string[],
+		/** Each row whose host did. */
+		answered?: Set<string>,
 	): Promise<PullRequestRow[]> {
 		const remotes = await this.remotes();
 		const out: PullRequestRow[] = [];
@@ -672,6 +674,7 @@ export class PullRequestsService implements OnModuleInit {
 						}),
 					),
 				);
+				answered?.add(row.id);
 				if (read.state === "merged" || read.state === "closed")
 					await this.settleMerged(row.investigationId);
 			} catch (e) {
@@ -899,12 +902,21 @@ export class PullRequestsService implements OnModuleInit {
 		threadId: string,
 		prId: string,
 	): Promise<PullRequest | null> {
+		return (await this.askHost(threadId, prId))?.pr ?? null;
+	}
+
+	/** The same read, and whether the host answered it; without an answer `pr` is what was stored. */
+	async askHost(
+		threadId: string,
+		prId: string,
+	): Promise<{ pr: PullRequest; answered: boolean } | null> {
 		const row = await this.prisma.pullRequest.findFirst({
 			where: { id: prId, investigationId: threadId },
 		});
 		if (!row) return null;
-		const [fresh] = await this.refreshRows([row], true);
-		return this.view(fresh ?? row);
+		const answered = new Set<string>();
+		const [fresh] = await this.refreshRows([row], true, undefined, answered);
+		return { pr: this.view(fresh ?? row), answered: answered.has(row.id) };
 	}
 
 	/** A stored PR as a read shows it, or null when the thread has no such PR. */
@@ -1670,7 +1682,12 @@ export class PullRequestsService implements OnModuleInit {
 	}
 
 	/** The files a PR changes, read live and kept 60 s per head commit, never stored (#1176 D14). */
-	async files(investigationId: string, prId: string): Promise<PrFiles> {
+	async files(
+		investigationId: string,
+		prId: string,
+		/** Skips the kept copy, which may have been read while the branch stood elsewhere. */
+		{ fresh = false } = {},
+	): Promise<PrFiles> {
 		const row = await this.prisma.pullRequest.findFirst({
 			where: { id: prId, investigationId },
 		});
@@ -1694,7 +1711,7 @@ export class PullRequestsService implements OnModuleInit {
 			);
 		const key = `${prId}:${headSha ?? ""}`;
 		const hit = this.filesCache.get(key);
-		if (hit && clock.now() - hit.at < PR_CACHE_MS) return hit.files;
+		if (!fresh && hit && clock.now() - hit.at < PR_CACHE_MS) return hit.files;
 		let files: PrFiles;
 		try {
 			const read = await host.readFiles(

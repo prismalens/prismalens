@@ -49,14 +49,16 @@ const PASSED = {
 	checks: { ...NO_CHECKS, state: "passing" as const, total: 1 },
 	checkRuns: [{ name: "build", state: "passing" }] as PullRequest["checkRuns"],
 };
-/** What the host answers now: the time it was read is the clock's. */
-const fresh = (over: Partial<PullRequest> = {}) => pr({ fetchedAt: new Date().toISOString(), ...over });
+type Asked = { pr: PullRequest; answered: boolean };
+/** What the host answers now, and what is stored when it does not. */
+const fresh = (over: Partial<PullRequest> = {}): Asked => ({ pr: pr(over), answered: true });
+const unanswered = (over: Partial<PullRequest> = {}): Asked => ({ pr: pr(over), answered: false });
 const never = () => new Promise<never>(() => {});
 
-function service(over: { prStatus?: boolean; refreshOne?: () => Promise<PullRequest | null>; files?: () => Promise<PrFiles>; one?: () => Promise<PullRequest | null> } = {}) {
+function service(over: { prStatus?: boolean; askHost?: () => Promise<Asked | null>; files?: () => Promise<PrFiles>; one?: () => Promise<PullRequest | null> } = {}) {
 	const prs = {
 		one: vi.fn(over.one ?? (async () => pr())),
-		refreshOne: vi.fn(over.refreshOne ?? (async () => fresh(PASSED))),
+		askHost: vi.fn(over.askHost ?? (async () => fresh(PASSED))),
 		files: vi.fn(over.files ?? (async () => FILES)),
 	};
 	const value = JSON.stringify({ prStatus: over.prStatus ?? true });
@@ -75,28 +77,28 @@ describe("ThreadWatchesService.toFinish", () => {
 		expect(await svc.toFinish(THREAD, INPUT)).toMatchObject({
 			action: { kind: "merge", title: "Title now", checks: { total: 1, running: 0, passed: 1 }, changes: { total: 1 } },
 		});
-		expect(prs.refreshOne).toHaveBeenCalledWith(THREAD, PR_ID);
-		expect(prs.files).toHaveBeenCalledWith(THREAD, PR_ID);
+		expect(prs.askHost).toHaveBeenCalledWith(THREAD, PR_ID);
+		expect(prs.files).toHaveBeenCalledWith(THREAD, PR_ID, { fresh: true });
 	});
 
 	it.each([
-		["fails", { refreshOne: async () => Promise.reject(new Error("reset")), files: async () => Promise.reject(new Error("reset")) }],
-		["was read last time but not now", { refreshOne: async () => fresh({ stale: true, complete: false }), files: async () => Promise.reject(new Error("reset")) }],
+		["fails", { askHost: async () => Promise.reject(new Error("reset")), files: async () => Promise.reject(new Error("reset")) }],
+		["was read last time but not now", { askHost: async () => unanswered({ stale: true, complete: false }), files: async () => Promise.reject(new Error("reset")) }],
 	])("when the host %s it still opens, with the stored title and no checks, reviews or files", async (_how, over) => {
 		const answer = await service(over).svc.toFinish(THREAD, INPUT);
 		expect(answer).toMatchObject({ action: { kind: "merge", title: "Stored title", number: 7 } });
 		for (const fact of ["checks", "reviews", "changes"]) expect(answer).not.toHaveProperty(`action.${fact}`);
 	});
 
-	it("when no host could be asked, what was stored is not shown as today's checks, reviews or files", async () => {
-		const { svc } = service({ refreshOne: async () => pr(PASSED) });
+	it("when no host could be asked, what was stored in this same millisecond is not shown as today's checks, reviews or files", async () => {
+		const { svc } = service({ askHost: async () => unanswered({ ...PASSED, fetchedAt: new Date().toISOString() }) });
 		const answer = await svc.toFinish(THREAD, INPUT);
 		expect(answer).toMatchObject({ action: { title: "Title now" } });
 		for (const fact of ["checks", "reviews", "changes"]) expect(answer).not.toHaveProperty(`action.${fact}`);
 	});
 
 	it("files read while the branch moved are left out", async () => {
-		const { svc } = service({ refreshOne: async () => fresh({ ...PASSED, headSha: "b".repeat(40) }) });
+		const { svc } = service({ askHost: async () => fresh({ ...PASSED, headSha: "b".repeat(40) }) });
 		const answer = await svc.toFinish(THREAD, INPUT);
 		expect(answer).toMatchObject({ action: { title: "Title now" } });
 		expect(answer).not.toHaveProperty("action.changes");
@@ -106,7 +108,7 @@ describe("ThreadWatchesService.toFinish", () => {
 		const order: string[] = [];
 		const { svc } = service({
 			one: async () => pr({ headSha: "b".repeat(40) }),
-			refreshOne: async () => {
+			askHost: async () => {
 				order.push("request");
 				return fresh(PASSED);
 			},
@@ -120,7 +122,7 @@ describe("ThreadWatchesService.toFinish", () => {
 	});
 
 	it("when the host never answers it opens after five seconds for the files and five for the request", async () => {
-		const { svc } = service({ refreshOne: never, files: never });
+		const { svc } = service({ askHost: never, files: never });
 		let opened = false;
 		const answer = svc.toFinish(THREAD, INPUT).finally(() => {
 			opened = true;
@@ -147,12 +149,12 @@ describe("ThreadWatchesService.toFinish", () => {
 	it("with Follow pull requests off it asks the host nothing", async () => {
 		const { svc, prs } = service({ prStatus: false });
 		expect(await svc.toFinish(THREAD, INPUT)).toMatchObject({ action: { title: "Stored title" } });
-		expect(prs.refreshOne).not.toHaveBeenCalled();
+		expect(prs.askHost).not.toHaveBeenCalled();
 		expect(prs.files).not.toHaveBeenCalled();
 	});
 
 	it("a pull request the thread does not have is refused before anyone is asked", async () => {
-		const { svc } = service({ one: async () => null, refreshOne: async () => null });
+		const { svc } = service({ one: async () => null, askHost: async () => null });
 		expect(await svc.toFinish(THREAD, INPUT)).toEqual({
 			error: "not_found",
 			message: "Pull request not found.",
