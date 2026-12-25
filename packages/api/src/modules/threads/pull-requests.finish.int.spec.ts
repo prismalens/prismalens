@@ -457,13 +457,44 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 		expect(await settledAt()).toBeNull();
 	});
 
-	it("a confirmed merge of the thread's only open PR settles that thread at the clock's time", async () => {
+	it("a confirmed merge of the thread's only open PR settles that thread at the clock's time and says which merge did it", async () => {
 		const at = new Date("2026-12-19T10:00:00.000Z");
 		vi.useFakeTimers({ toFake: ["Date"], now: at });
 		const host = scriptedHost({ pull: pullAt() });
-		const { finish, settledAt } = await setup(host, { openedHere: true });
+		const { finish, settledAt, db } = await setup(host, { openedHere: true });
 		await expect(finish()).resolves.toEqual({ state: "confirmed" });
 		expect(await settledAt()).toEqual(at);
+		expect(
+			await db.investigation.findUnique({ where: { id: RUN } }),
+		).toMatchObject({ settledBy: '{"by":"merge","pr":14927}', settleEnds: null });
+	});
+
+	it("names the pull request that merged last, not the first one linked", async () => {
+		vi.useFakeTimers({
+			toFake: ["Date"],
+			now: new Date("2026-12-19T10:00:00.000Z"),
+		});
+		const host = scriptedHost({ pull: pullAt() });
+		const { finish, db } = await setup(host, { openedHere: true });
+		const [last] = db.prs;
+		// Linked first, and merged a day before.
+		db.prs.unshift({
+			...last,
+			id: "pr-earlier",
+			url: OTHER_URL,
+			number: 14928,
+			state: "merged",
+			createdAt: new Date("2026-12-01T00:00:00.000Z"),
+			detail: JSON.stringify({
+				openedHere: true,
+				settlePending: true,
+				mergeSeenAt: "2026-12-18T10:00:00.000Z",
+			}),
+		});
+		await expect(finish()).resolves.toEqual({ state: "confirmed" });
+		expect(
+			await db.investigation.findUnique({ where: { id: RUN } }),
+		).toMatchObject({ settledBy: '{"by":"merge","pr":14927}' });
 	});
 
 	it("a thread settled before its latest activity settles again on a confirmed merge of its only open PR", async () => {

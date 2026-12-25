@@ -421,6 +421,8 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 				updatedAt: true,
 				teardownAt: true,
 				settleActionId: true,
+				settledBy: true,
+				settleEnds: true,
 			},
 		});
 		for (const id of ids)
@@ -429,6 +431,8 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 				data: {
 					settledAt: expect.any(Date),
 					settleActionId: expect.any(String),
+					settledBy: '{"by":"person"}',
+					settleEnds: null,
 					teardownAt: expect.any(Date),
 					updatedAt: stamp,
 				},
@@ -441,6 +445,8 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			data: {
 				settledAt: null,
 				settleActionId: expect.any(String),
+				settledBy: null,
+				settleEnds: null,
 				teardownAt: null,
 				reopenedAt: expect.any(Date),
 				updatedAt: stamp,

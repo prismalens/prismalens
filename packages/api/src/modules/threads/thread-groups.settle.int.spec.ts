@@ -209,6 +209,7 @@ describe("Settle finished", () => {
 		expect(settled.map((r) => [r.settledAt?.getTime(), r.teardownAt?.getTime(), r.updatedAt.getTime()])).toEqual(
 			Array(3).fill([settledAt.getTime(), settledAt.getTime() + SETTLE_UNDO_MS, STAMP.getTime()]),
 		);
+		expect(settled.map((r) => r.settledBy)).toEqual(Array(3).fill('{"by":"person"}'));
 		expect(res.undoUntil).toBe(new Date(settledAt.getTime() + SETTLE_UNDO_MS).toISOString());
 		expect(res.settled).toEqual(expect.any(String));
 		expect(await rowsOf(others)).toEqual(before);
@@ -230,7 +231,7 @@ describe("Settle finished", () => {
 
 		expect(undone.ids.slice().sort()).toEqual(Object.values(t).sort());
 		expect(undone.left).toEqual([]);
-		expect((await rowsOf(Object.values(t))).map((r) => [r.settledAt, r.teardownAt, r.updatedAt.getTime()])).toEqual(Array(2).fill([null, null, STAMP.getTime()]));
+		expect((await rowsOf(Object.values(t))).map((r) => [r.settledAt, r.teardownAt, r.settledBy, r.updatedAt.getTime()])).toEqual(Array(2).fill([null, null, null, STAMP.getTime()]));
 	});
 
 	it("Undo after the deadline answers ended for every thread, whether its teardown is past or already cleared, and leaves them settled", async () => {

@@ -32,7 +32,11 @@ import { FailureModeSchema, NextTrySchema } from "./provider-failure.js";
 import { ThreadRowPrSchema } from "./pull-request.js";
 import { WorkInSchema } from "./repository.js";
 import { AccessLevelSchema } from "./settings.js";
-import { ThreadStatusInfoSchema } from "./thread-status.js";
+import {
+	SettledBySchema,
+	SettleEndsSchema,
+	ThreadStatusInfoSchema,
+} from "./thread-status.js";
 import { STARTED_BY_VIAS, THREAD_ROOTS_MAX } from "./thread-tree-values.js";
 import { QueryFlagSchema } from "./thread-window.js";
 
@@ -364,6 +368,9 @@ export const SettledStateSchema = /* @__PURE__ */ lazySchema(() =>
 		settledAt: DateStringSchema.nullable(),
 		/** The settle this came from: Undo that carries it leaves a newer settle alone. */
 		settleActionId: z.string().max(80).optional(),
+		/** Why it was settled before, and what that settle ended; absent when it was not. */
+		settledBy: SettledBySchema.optional(),
+		settleEnds: SettleEndsSchema.optional(),
 	}),
 );
 
@@ -375,6 +382,8 @@ export const SettleThreadSchema = /* @__PURE__ */ lazySchema(() =>
 		settled: z.boolean(),
 		/** On Undo: each thread's state from Settle's `previous`, restored exactly. */
 		restore: z.array(SettledStateSchema).optional(),
+		/** On Reopen: the settle it was pressed on (`SettledInfo.actionId`); a newer one is left standing. */
+		onlyIf: z.string().max(80).nullable().optional(),
 		/** Required when the block has a running run: settling stops it at once. */
 		stopRunning: z.boolean().optional(),
 	}),

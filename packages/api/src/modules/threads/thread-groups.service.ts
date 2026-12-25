@@ -10,6 +10,7 @@ import {
 	type MoveThreadGroupInput,
 	type PinOrderInput,
 	SETTLE_UNDO_MS,
+	type SettledBy,
 	type SettleGroupResponse,
 	type SettleLeftReason,
 	type ThreadGroupInfo,
@@ -1037,7 +1038,8 @@ export class ThreadGroupsService {
 				await writeMany(
 					w.tx,
 					"Investigation",
-					Prisma.sql`UPDATE "threads" SET "settledAt" = ${settledAt}, "teardownAt" = ${until}, "settleActionId" = ${settleActionId}
+					Prisma.sql`UPDATE "threads" SET "settledAt" = ${settledAt}, "teardownAt" = ${until}, "settleActionId" = ${settleActionId},
+						"settledBy" = ${JSON.stringify({ by: "person" } satisfies SettledBy)}, "settleEnds" = NULL
 						WHERE "id" IN (SELECT value FROM json_each(${json(checked.ids)}))`,
 				);
 			return { ...checked, undoUntil: until, seq: w.seq };
@@ -1143,7 +1145,7 @@ export class ThreadGroupsService {
 				await writeMany(
 					tx,
 					"Investigation",
-					Prisma.sql`UPDATE "threads" SET "settledAt" = NULL, "teardownAt" = NULL, "settleActionId" = ${randomUUID()}
+					Prisma.sql`UPDATE "threads" SET "settledAt" = NULL, "teardownAt" = NULL, "settleActionId" = ${randomUUID()}, "settledBy" = NULL, "settleEnds" = NULL
 						WHERE "id" IN (SELECT value FROM json_each(${json(ids)}))`,
 				);
 			return { ids, left };

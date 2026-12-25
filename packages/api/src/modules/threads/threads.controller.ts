@@ -277,6 +277,7 @@ export class ThreadsController {
 			settle: implement(threadsContract.settle).handler(({ input, context }) =>
 				this.threads.settle(input.id, input.settled, input.restore, {
 					...(input.stopRunning ? { stopRunning: true } : {}),
+					...(input.onlyIf !== undefined ? { onlyIf: input.onlyIf } : {}),
 					operate: canOperate(context.request),
 				}),
 			),

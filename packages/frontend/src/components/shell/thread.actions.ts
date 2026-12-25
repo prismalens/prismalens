@@ -214,7 +214,7 @@ export const threadSettle = defineAction({
 
 export const threadUnsettle = defineAction({
 	id: "thread.unsettle",
-	label: "Unsettle",
+	label: "Reopen",
 	icon: RotateCcw,
 	// Settle's Undo outlives its toast and a reload (#1101 cat 20 item 3).
 	when: (f) => !!f.is?.settled,

@@ -296,7 +296,7 @@ export const EVENT_VIEWS = {
 	message_received: hidden,
 	plan: hidden,
 	thought: builtIn,
-	jobs_ended: hidden,
+	jobs_ended: builtIn,
 	auto_paused: hidden,
 	pull_request_linked: hidden,
 	agent_loadout: hidden,
@@ -1249,6 +1249,14 @@ export function deriveTranscript(
 			if (ended) ended.cutOff = true;
 		}
 		switch (event.kind) {
+			case "jobs_ended":
+				// The rest of the line is advice for the agent.
+				items.push({
+					kind: "divider",
+					key: `jobs-ended-${key}`,
+					text: event.text.replace(/\. Re-arm what you still need\.$/, ""),
+				});
+				break;
 			case "pr_watch":
 				if (event.phase === "met" || event.phase === "expired")
 					watchedPr = event.prId;

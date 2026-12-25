@@ -231,6 +231,8 @@ model Investigation {
   pinPosition    Float? // place in Pinned
   placeActionId  String? // the action that last moved, placed or cleared it; its Undo compares this
   settleActionId String? // the settle that last wrote settledAt; its Undo compares this
+  settledBy      String? // JSON SettledBy: what wrote settledAt; null when it is not known
+  settleEnds     String? // JSON SettleEnds: what that settle ends, then what it ended
 
   group           ThreadGroup?         @relation(fields: [groupId], references: [id], onDelete: SetNull)
   repository      Repository?          @relation("ProjectThreads", fields: [repositoryId], references: [id], onDelete: SetNull)

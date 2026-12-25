@@ -178,14 +178,11 @@ describe("the card a resting pointer opened", () => {
 		const field = document.body.appendChild(document.createElement("input"));
 		try {
 			await over("pointerover", row(), document.body);
-			// The card's own wait, and the load of its code, run inside `act`.
-			await vi.waitFor(
-				async () => {
-					await act(() => new Promise((r) => setTimeout(r, 100)));
-					expect(card()).not.toBeNull();
-				},
-				{ timeout: 4_000 },
-			);
+			// The card's own wait and the load of its code run inside `act`, with no pause between two of
+			// them: an update in that pause would be a warning, which fails CI.
+			for (let i = 0; i < 40 && !card(); i++)
+				await act(() => new Promise((r) => setTimeout(r, 100)));
+			expect(card()).not.toBeNull();
 			// The message box takes focus by itself once a page has loaded.
 			await act(async () => {
 				field.focus();
