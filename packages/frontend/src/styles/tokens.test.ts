@@ -32,7 +32,7 @@ describe("contrast nudges and 48 px touch targets (#848 case 20)", () => {
 		const rootMatch = roles.match(/:root\s*\{([\s\S]*?)\n\}/);
 		expect(rootMatch).not.toBeNull();
 		const rootContent = rootMatch ? rootMatch[1] : "";
-		expect(rootContent).toMatch(/--text-3:\s*oklch\(0\.48\s+0\.013\s+240\);/);
+		expect(rootContent).toMatch(/--text-3:\s*oklch\(0\.495\s+0\.013\s+240\);/);
 		expect(rootContent).toMatch(/--danger:\s*oklch\(0\.5\s+0\.22\s+27\);/);
 		expect(rootContent).toMatch(/--live:\s*oklch\(0\.46\s+0\.11\s+195\);/);
 		expect(rootContent).toMatch(/--ok:\s*oklch\(0\.44\s+0\.14\s+160\);/);
@@ -41,7 +41,7 @@ describe("contrast nudges and 48 px touch targets (#848 case 20)", () => {
 		const darkMatch = roles.match(/\.dark\s*\{([\s\S]*?)\n\}/);
 		expect(darkMatch).not.toBeNull();
 		const darkContent = darkMatch ? darkMatch[1] : "";
-		expect(darkContent).toMatch(/--text-3:\s*oklch\(0\.71\s+0\.012\s+240\);/);
+		expect(darkContent).toMatch(/--text-3:\s*oklch\(0\.68\s+0\.012\s+240\);/);
 	});
 
 	it("defines --info, --done, and --neutral tokens in :root and .dark, and tailwind-preset.css maps them", () => {

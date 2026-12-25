@@ -599,7 +599,7 @@ function Tile({
 		>
 			{mark}
 			<span className="grid min-w-0 gap-0.5">
-				<Text overflow="truncate" className="text-body font-medium text-text-1">
+				<Text overflow="truncate" className="text-body text-text-1">
 					{label}
 				</Text>
 				{state && (

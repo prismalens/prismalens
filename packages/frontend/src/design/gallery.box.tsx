@@ -470,7 +470,7 @@ function Box({
 			<DetailsBox {...props} />
 		</DetailsButton>
 	) : (
-		<DetailsBox {...props} className="rounded-pool bg-surface-1" />
+		<DetailsBox {...props} className="outlined rounded-dialog" />
 	);
 }
 

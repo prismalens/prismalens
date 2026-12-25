@@ -3,8 +3,9 @@
 Adds to [GUIDELINES.md](GUIDELINES.md).
 
 ## Sidebar
-- Two lines, one set of slots, 50 px; a phone may use another height, the same for every row. First: status, title, time. Second: project, pull request, agent.
-- A group is a loose set of threads with no owner; any joins or leaves. A row shows only its own thread's state. Who started a thread never nests, sinks or marks a row.
+- Two lines, one set of slots, 54 px at every width. First: status, title, time. Second: project, pull request, agent.
+- On a read row the agent's mark keeps its place but shows only on hover or focus; touch always shows it.
+- A group is a loose set of threads with no owner; any joins or leaves. A row shows only its own thread's state, whoever started it.
 - Only a group and Settled have a heading; a group's rows share one edge. A folded group shows one mark, its most pressing thread's.
 - Pinned threads come first, a pin under their status mark; others show it on hover or focus. On touch, the menu pins.
 - Settled stands at the foot, counted in a badge, closed at every start, gone at zero.
@@ -15,7 +16,7 @@ Adds to [GUIDELINES.md](GUIDELINES.md).
 - Blocks, top to bottom: Workspace, Code, Agents, each with a label and a thin divider. Rows are one line, 28 px, taller on a phone. A thread with several pull requests leads with the same one here and on its sidebar row.
 - Only the sub-agent list under Agents changes length: seven rows at most, the last "N more".
 - The box lists sub-agents and no threads; the sidebar lists threads and no sub-agents.
-- Drag a label or its grip to reorder, or use Space and the arrows. Right-click chooses what shows, with Reset. It holds everywhere.
+- Reorder by dragging a label or its grip, or by Space and arrows. Right-click chooses what shows, with Reset. It holds everywhere.
 - Every thread shows the same `data-block`s in the same order: design matrix `boxBlocks` (rule 25).
 
 ## Panel

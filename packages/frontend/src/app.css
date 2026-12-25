@@ -57,6 +57,11 @@
   background-color: var(--surface-2);
   box-shadow: var(--shadow-raised);
 }
+/* Facts that stand beside the content (design/CALM.md): the page's own colour inside one edge. */
+@utility outlined {
+  background-color: var(--canvas);
+  box-shadow: var(--shadow-outline);
+}
 @utility well {
   background-color: var(--well);
   box-shadow: var(--shadow-inset);

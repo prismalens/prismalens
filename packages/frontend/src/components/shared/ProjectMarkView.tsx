@@ -62,7 +62,10 @@ export function ProjectMarkView({
 	return (
 		<span
 			aria-hidden
-			className={cn(box, "bg-surface-3 font-medium text-text-2")}
+			className={cn(
+				box,
+				"bg-surface-3 font-medium text-text-2 group-data-read/row:bg-transparent group-data-read/row:text-text-3",
+			)}
 			data-testid="project-mark"
 			data-mark="monogram"
 		>

@@ -25,6 +25,7 @@
   --color-hairline: var(--hairline);
   --shadow-raised: var(--shadow-raised);
   --shadow-float: var(--shadow-float);
+  --shadow-outline: var(--shadow-outline);
   --shadow-inset: var(--shadow-inset);
   --shadow-button: var(--shadow-button);
   --shadow-primary: var(--shadow-primary);
@@ -59,11 +60,12 @@
   --color-sev-info: var(--sev-info);
 
   /* type: five steps */
+  /* A phone's size; tokens.css sets 18px from 768px, where the title is not also a button. */
   --text-display: 22px;
   --text-display--line-height: 28px;
   --text-display--letter-spacing: -0.01em;
   --text-display--font-weight: 600;
-  --text-title: 15px;
+  --text-title: 14px;
   --text-title--line-height: 20px;
   --text-title--font-weight: 600;
   --text-heading: 13px;

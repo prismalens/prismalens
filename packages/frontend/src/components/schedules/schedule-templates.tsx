@@ -148,7 +148,7 @@ export function AddScheduleFromThread({
 						aria-label="Add scheduled task"
 						onClick={() => setOpen(true)}
 						className={cn(
-							"flex size-7 shrink-0 items-center justify-center rounded-control bg-surface-2 text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3",
+							"flex size-7 shrink-0 items-center justify-center rounded-control text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3",
 							className,
 						)}
 						data-testid="thread-add-schedule"

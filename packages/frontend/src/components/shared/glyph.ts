@@ -9,4 +9,4 @@ export const GLYPH_COL = "grid size-4 shrink-0 place-items-center";
 
 /** A keycap: control radius, 16px, glyphs centred. Colour is the caller's. */
 export const KEYCAP =
-	"inline-flex h-4 min-w-4 items-center justify-center rounded-control bg-surface-4 px-1 font-mono text-[11px] leading-none";
+	"inline-flex h-4 min-w-4 items-center justify-center rounded-control bg-surface-4 px-1 font-mono text-meta leading-none";

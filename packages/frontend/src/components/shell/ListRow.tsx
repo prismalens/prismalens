@@ -77,7 +77,7 @@ const RowSettle = lazyPart(
 );
 /** The free place under the status mark, so a pin moves and covers nothing. */
 const PIN_PLACE =
-	"absolute bottom-0.5 left-1 flex size-6 items-center justify-center";
+	"absolute bottom-1 left-1 flex size-6 items-center justify-center";
 const RowPin = lazyPart(
 	() => import("./RowPin").then((m) => m.RowPin),
 	(p: { thread: ThreadRow; className: string }) =>
@@ -265,8 +265,10 @@ function ListRowView({
 		if (askOpen) setAskOpen(false);
 	};
 	const hover = (e: PointerEvent) => {
-		if (e.pointerType !== "mouse" || on || !box.current) return;
-		if (entry || holds) pop.enter();
+		if (e.pointerType !== "mouse" || !box.current) return;
+		// The open thread's page says the rest, so its row opens a card only for a cut title.
+		if (on && !isCut(box.current)) return;
+		if (!on && (entry || holds)) pop.enter();
 		else rest.enter(box.current);
 	};
 	const openCard = () => (entry ? setAskOpen(true) : setPeek(true));
@@ -306,7 +308,7 @@ function ListRowView({
 	const wash = on ? "--color-row-selected" : "--color-row-hover";
 	const settle = onSettle && (() => onSettle(t));
 	const mark = (
-		<span className={cn("flex", read && "opacity-45 grayscale")}>
+		<span className={cn("flex", read && "opacity-60 grayscale")}>
 			<StatusMark status={shows} quiet={!!quiet} />
 		</span>
 	);
@@ -320,6 +322,7 @@ function ListRowView({
 				ref={box}
 				data-testid="thread-row-wrap"
 				data-row={node.id}
+				data-read={read || undefined}
 				// An open card keeps the list still (use-list-hold).
 				data-card-open={askSeen || peek || fixSeen || undefined}
 				onPointerEnter={(e) => {
@@ -331,7 +334,7 @@ function ListRowView({
 					pop.leave();
 				}}
 				className={cn(
-					"group/row relative flex min-w-0 scroll-mt-9 scroll-mb-20 touch:scroll-mt-12 touch:scroll-mb-25 flex-col gap-0.5 rounded-control py-1.5 pr-2 pl-2 hover:bg-row-hover touch:py-2",
+					"group/row relative flex min-w-0 scroll-mt-9 scroll-mb-20 touch:scroll-mt-12 touch:scroll-mb-25 flex-col gap-0.5 rounded-control py-2 pr-2 pl-2 hover:bg-row-hover",
 					(askSeen || peek || fixSeen) && "bg-row-hover",
 					askOpen && "ring-1 ring-accent ring-inset",
 					on && "bg-row-selected hover:bg-row-selected",
@@ -392,7 +395,16 @@ function ListRowView({
 								e.currentTarget.blur();
 						}}
 						onKeyDown={onKey}
-						onFocus={preloadCards}
+						onFocus={(e) => {
+							preloadCards();
+							if (
+								box.current &&
+								e.currentTarget.matches(":focus-visible") &&
+								isCut(box.current)
+							)
+								rest.enter(box.current);
+						}}
+						onBlur={rest.leave}
 						onContextMenu={close}
 						aria-current={on ? "page" : undefined}
 						aria-keyshortcuts={

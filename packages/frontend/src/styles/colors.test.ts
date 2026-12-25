@@ -61,12 +61,12 @@ describe("Relief colour roles", () => {
 			"surface-4": "oklch(0.89 0.009 235)",
 			well: "oklch(0.943 0.007 235)",
 			sidebar: "oklch(0.96 0.006 235)",
-			"text-1": "oklch(0.21 0.015 240)",
-			"text-3": "oklch(0.48 0.013 240)",
+			"text-1": "oklch(0.29 0.015 240)",
+			"text-3": "oklch(0.495 0.013 240)",
 			accent: "oklch(0.47 0.11 228)",
 			"accent-hover": "oklch(0.42 0.11 228)",
 			focus: "oklch(0.55 0.13 228)",
-			"row-selected": "oklch(0.47 0.11 228 / 0.11)",
+			"row-selected": "oklch(0.25 0.03 235 / 0.08)",
 			"sev-high": "oklch(0.52 0.17 50)",
 		});
 	});
@@ -96,8 +96,8 @@ describe("Relief colour roles", () => {
 			"surface-4": "oklch(0.325 0.016 240)",
 			well: "oklch(0.155 0.011 240)",
 			sidebar: "oklch(0.17 0.012 240)",
-			"text-1": "oklch(0.955 0.006 240)",
-			"text-3": "oklch(0.71 0.012 240)",
+			"text-1": "oklch(0.89 0.006 240)",
+			"text-3": "oklch(0.68 0.012 240)",
 			accent: "oklch(0.8 0.1 222)",
 			"accent-solid": "oklch(0.74 0.1 222)",
 			"accent-fg": "oklch(0.2 0.03 235)",
@@ -155,8 +155,8 @@ describe("throwaway theme pair invariants", () => {
 	it("passes every contrastTable row in both light and dark modes", () => {
 		const lightRows = contrastTable("light", throwaway);
 		const darkRows = contrastTable("dark", throwaway);
-		expect(lightRows.length).toBe(34);
-		expect(darkRows.length).toBe(34);
+		expect(lightRows.length).toBe(37);
+		expect(darkRows.length).toBe(37);
 		expect(lightRows.filter((r) => !r.pass).map((r) => r.pair)).toEqual([]);
 		expect(darkRows.filter((r) => !r.pass).map((r) => r.pair)).toEqual([]);
 	});

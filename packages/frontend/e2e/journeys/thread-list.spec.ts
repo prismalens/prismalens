@@ -615,6 +615,95 @@ test.describe("#1020 — thread list and Home", () => {
 		expect(shown).toEqual({ width: 16, height: 20 });
 	});
 
+	test("i3. a read row's agent mark shows on hover and on keyboard focus, and the row stays put", async ({
+		page,
+	}) => {
+		await serveFeed(page, () => [
+			threadRow({ harness: "claude-code", unseen: false }),
+		]);
+		await page.goto("/new");
+		await expect(page.getByTestId("composer-input")).toBeFocused();
+		const row = page.getByTestId("thread-row-wrap");
+		const mark = row.getByTestId("row-badge-agent");
+		const boxes = () =>
+			row.evaluate((el) =>
+				[
+					el,
+					...el.querySelectorAll(
+						"[data-testid=thread-row],[data-testid=row-place],[data-testid=row-age],[data-testid=row-badge-agent]",
+					),
+				].map((e) => {
+					const { x, y, width, height } = e.getBoundingClientRect();
+					return [x, y, width, height];
+				}),
+			);
+		await expect(mark).toHaveCSS("opacity", "0");
+		const rest = await boxes();
+		expect(rest).toHaveLength(5);
+		expect(rest[0]?.[3]).toBe(54);
+
+		await row.hover();
+		await expect(mark).toHaveCSS("opacity", "1");
+		expect(await boxes()).toEqual(rest);
+		await page.mouse.move(900, 700);
+		await expect(mark).toHaveCSS("opacity", "0");
+
+		// Search and New stand just before the list.
+		await page.getByTestId("nav-new").focus();
+		await page.keyboard.press("Tab");
+		await expect(page.getByTestId("thread-row")).toBeFocused();
+		await expect(mark).toHaveCSS("opacity", "1");
+		expect(await boxes()).toEqual(rest);
+	});
+
+	test("i4. a thread not yet read shows its agent mark at rest", async ({
+		page,
+	}) => {
+		await serveFeed(page, () => [threadRow({ harness: "claude-code" })]);
+		await page.goto("/new");
+		await expect(page.getByTestId("row-badge-agent")).toHaveCSS("opacity", "1");
+	});
+
+	test("i5. a cut title shows whole on hover and on keyboard focus, also on the open thread, and a title that fits does not", async ({
+		page,
+	}) => {
+		const long =
+			"Checkout answers 500 for carts with more than fifty lines after the nightly cache flush";
+		const other = "f7777777-7777-4777-8777-777777777777";
+		await serveFeed(page, () => [
+			threadRow({ title: long, unseen: false }),
+			threadRow({ id: other, title: "Short one", unseen: false }),
+		]);
+		await page.goto("/new");
+		const rows = page.getByTestId("thread-row");
+		await expect(rows).toHaveCount(2);
+		const cut = rows.filter({ hasText: long });
+		const fits = rows.filter({ hasText: "Short one" });
+		const card = page.getByTestId("row-rest-card");
+
+		await cut.hover();
+		await expect(card.getByText(long, { exact: true })).toBeVisible();
+		await page.mouse.move(900, 700);
+		await expect(card).toHaveCount(0);
+
+		// A key first, so the focus counts as the keyboard's.
+		await page.getByTestId("nav-new").focus();
+		await page.keyboard.press("Tab");
+		await fits.focus();
+		// Past the card's own wait.
+		await page.waitForTimeout(900);
+		await expect(card).toHaveCount(0);
+		await cut.focus();
+		await expect(card.getByText(long, { exact: true })).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(card).toHaveCount(0);
+
+		await page.goto(`/threads/${RUN_ID}`);
+		await expect(cut).toHaveAttribute("aria-current", "page");
+		await cut.hover();
+		await expect(card.getByText(long, { exact: true })).toBeVisible();
+	});
+
 	test("j. J and K move through the rows and Enter opens the focused one", async ({
 		page,
 	}) => {
