@@ -124,6 +124,13 @@ export class OutsideCallers {
 						date(),
 					),
 				),
+			stopper: async () => {
+				const { name } = await this.prisma.toolClient.findUniqueOrThrow({
+					where: { id: clientId },
+					select: { name: true },
+				});
+				return { by: "app", id: clientId, name };
+			},
 			noteStopped: (threadId) => this.note(clientId, "stopped", threadId),
 			once: (call, act) => this.once(app, call, act),
 		};

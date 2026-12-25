@@ -14,7 +14,7 @@
   - text: "stopped: its provider refused it ·"
   - link "Started thread 5":
     - /url: /threads/00000000-0000-4000-8000-000000000004
-  - text: "stopped: stopped by the user ·"
+  - text: "stopped: stopped by Claude Code ·"
   - link "Started thread 6":
     - /url: /threads/00000000-0000-4000-8000-000000000005
   - text: "/stopped: hit a usage limit and resumes at its reset \\d+:\\d+/"

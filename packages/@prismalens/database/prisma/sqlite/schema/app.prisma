@@ -163,6 +163,7 @@ model Investigation {
   fast              Boolean? // the agent's Fast mode as asked; null leaves it to the agent
   usage             String? // JSON RunUsage: the harness's last ACP usage_update; null when it sent none
   stopRequestedAt   DateTime? // the operator asked it to stop (#743)
+  stoppedBy         String? // JSON StoppedBy: the app or thread that stopped its last turn; null for the user
   acpSessionId      String? // the harness's own session id, set only when it can be loaded again (#747)
   agentSessions     String? // JSON { [instance key]: its own session and the last event it saw } (#1168)
   agentInstance     String? // the isolated agent instance it runs under; null is the harness's external login (#1398)
@@ -875,6 +876,7 @@ model ThreadMessage {
   mode        String    @default("queue") // queue | steer
   state       String    @default("queued") // queued | moved (it is a queue item) | delivered | withdrawn
   requestId   String // the sender's idempotency key; a result's is its child's end
+  stoppedBy   String? // a stop notice's JSON StoppedBy, as it was when the thread stopped
   createdAt   DateTime  @default(now())
   deliveredAt DateTime?
 

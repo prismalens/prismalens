@@ -132,7 +132,15 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 			},
 			payload,
 			{
-				emit: (event) => sink.onEvent(event),
+				// Only a turn's end can carry a name; every other event leaves at once.
+				emit: async (event) =>
+					sink.onEvent(
+						event.kind === "error"
+							? await ports
+									.signed(job.investigationId, event)
+									.catch(() => event)
+							: event,
+					),
 				streamDone: () => closeStream(),
 				signal: controller.signal,
 				steer: steer.port,

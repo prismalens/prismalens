@@ -75,6 +75,7 @@ function makePorts(overrides: Partial<RunPorts> = {}): RunPorts {
 	return {
 		findInvestigation: vi.fn(async () => ({ id: "inv-1", status: "running", harness: null, model: null, acpSessionId: null, workspace: null })),
 		updateStatus: vi.fn(async () => true),
+		signed: vi.fn(async (_id: string, event: CanonicalEvent) => event),
 		appendEvents: vi.fn(async (_id: string, _events: CanonicalEvent[]) => {}),
 		clearEvents: vi.fn(async () => {}),
 		followUpStatus: vi.fn(async () => {}),

@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
-import {
-	isWorkflowLive,
-	LIVE_WORKFLOW_STATUSES,
-	type MessageOrigin,
-} from "@prismalens/contracts";
+import { isWorkflowLive, LIVE_WORKFLOW_STATUSES } from "@prismalens/contracts";
 import { sanitizeUntrustedLine } from "@prismalens/engine";
 import {
 	type AskedCall,
@@ -263,6 +259,7 @@ export class ThreadStopping {
 		// One refusal for everything it named is the answer itself, with its code.
 		if (all && !lines.length && isFailureOfAll(refused, only)) return only;
 		if (!bound && !all) await bind?.(JSON.stringify(turns));
+		const by = await caller.stopper();
 		for (const row of named.running) {
 			const thread = this.name(caller, row);
 			const why =
@@ -290,7 +287,7 @@ export class ThreadStopping {
 				this.investigations,
 				this.dispatch,
 				row,
-				await this.stopper(caller),
+				by,
 			);
 			await caller.noteStopped?.(row.id);
 			await this.actions.cancelFor(row.id);
@@ -319,21 +316,6 @@ export class ThreadStopping {
 					: []),
 			].join("\n"),
 		);
-	}
-
-	/** Whose pause it is on the stopped thread. */
-	private async stopper(caller: ThreadCaller): Promise<MessageOrigin> {
-		const id = caller.id.slice(caller.id.indexOf(":") + 1);
-		if (caller.audience === "outside") return { kind: "app", id };
-		const row = await this.prisma.investigation.findUnique({
-			where: { id },
-			select: { title: true },
-		});
-		return {
-			kind: "thread",
-			id,
-			...(row?.title ? { name: row.title.slice(0, 200) } : {}),
-		};
 	}
 
 	private async refusal(

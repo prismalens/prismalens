@@ -12,7 +12,6 @@ import {
 	type CountThreadBatch,
 	isWorkflowLive,
 	LIVE_WORKFLOW_STATUSES,
-	type MessageOrigin,
 	SETTLE_UNDO_MS,
 	type SettledBy,
 	type ThreadBatchAction,
@@ -353,7 +352,8 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 	/** `byThread`: the thread whose agent asked for it; null for the user's own. */
 	private async stopAll(items: Item[], byThread: string | null): Promise<void> {
 		const rows = await this.byId(items);
-		const by = byThread ? await this.threadOrigin(byThread) : undefined;
+		const who = await this.asker(byThread);
+		const by = who.by === "thread" ? who : null;
 		for (const item of items) {
 			if (item.sessionId) {
 				const asked = this.dispatch.cancelSubagent(item.id, item.sessionId);
@@ -371,18 +371,6 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 				stopThread(this.investigations, this.dispatch, row, by),
 			);
 		}
-	}
-
-	private async threadOrigin(id: string): Promise<MessageOrigin> {
-		const row = await this.prisma.investigation.findUnique({
-			where: { id },
-			select: { title: true },
-		});
-		return {
-			kind: "thread",
-			id,
-			...(row?.title ? { name: row.title.slice(0, 200) } : {}),
-		};
 	}
 
 	private async settleAll(
@@ -424,7 +412,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 			}
 		}
 		await this.keepPrior(batchId, items, at, undoUntil);
-		const settledBy = JSON.stringify(await this.settler(byThread));
+		const settledBy = JSON.stringify(await this.asker(byThread));
 		await this.write(writes, (r) => ({
 			where: { id: r.id, status: { notIn: LIVE }, deleteAt: null },
 			data: {
@@ -438,8 +426,10 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		return undoUntil;
 	}
 
-	/** Who settled them, as each row keeps it: the agent's thread, or the person. */
-	private async settler(byThread: string | null): Promise<SettledBy> {
+	/** Who asked for it, as each row keeps it: the agent's thread, or the person. */
+	private async asker(
+		byThread: string | null,
+	): Promise<Extract<SettledBy, { by: "thread" | "person" }>> {
 		if (!byThread) return { by: "person" };
 		const row = await this.prisma.investigation.findUnique({
 			where: { id: byThread },

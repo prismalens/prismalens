@@ -60,6 +60,38 @@ describe("createInProcessRunner", () => {
 		expect(s.onStreamDone).toHaveBeenCalledTimes(1);
 	});
 
+	it("sends a stopped turn's end live with the name it is stored under, before the stream closes", async () => {
+		const runInvestigationJob = (await import("./investigation-run.js")).default;
+		const event = (seq: number, message: string) =>
+			({ kind: "error", runId: "inv-1", branchId: "run", path: [], ts: "2026-01-01T00:00:00.000Z", seq, message }) as never;
+		vi.mocked(runInvestigationJob).mockImplementation(async (_job, _data, io) => {
+			await io.emit(event(0, "the tool failed"));
+			await io.emit(event(1, "investigation cancelled"));
+			await io.streamDone();
+			return { success: true, investigationId: "inv-1", findings: {} };
+		});
+		const by = { by: "app", id: "a1", name: "Helper" };
+		const signed = vi.fn(async (_id: string, e: object) => ("message" in e && e.message === "investigation cancelled" ? { ...e, stoppedBy: by } : e));
+		const live: unknown[] = [];
+		const s = { ...sink(), onEvent: (e: unknown) => live.push(e), onStreamDone: () => live.push("done") } as RunSink;
+		await createInProcessRunner({ ...ports, signed } as unknown as RunPorts)(job({ investigationId: "inv-1" }), s).done;
+		expect(live).toEqual([event(0, "the tool failed"), { ...(event(1, "investigation cancelled") as object), stoppedBy: by }, "done"]);
+		expect(signed.mock.calls.map(([id]) => id)).toEqual(["inv-1", "inv-1"]);
+	});
+
+	it("sends a stopped turn's end live without a name when the name can't be read", async () => {
+		const runInvestigationJob = (await import("./investigation-run.js")).default;
+		const end = { kind: "error", seq: 1, message: "investigation cancelled" } as never;
+		vi.mocked(runInvestigationJob).mockImplementation(async (_job, _data, io) => {
+			await io.emit(end);
+			return { success: true, investigationId: "inv-1", findings: {} };
+		});
+		const s = sink();
+		const signed = async () => Promise.reject(new Error("busy"));
+		expect(await createInProcessRunner({ ...ports, signed } as unknown as RunPorts)(job({ investigationId: "inv-1" }), s).done).toEqual({ outcome: "succeeded" });
+		expect(s.onEvent).toHaveBeenCalledExactlyOnceWith(end);
+	});
+
 	it("resolves a failed outcome (with error) when the run rejects, and still closes the stream", async () => {
 		const runInvestigationJob = (await import("./investigation-run.js")).default;
 		vi.mocked(runInvestigationJob).mockRejectedValue(new Error("boom"));

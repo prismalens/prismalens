@@ -517,6 +517,7 @@ export class InvestigationsController {
 						this.investigationsService,
 						this.dispatchService,
 						investigation,
+						null,
 					);
 					// Read again: ended, or still running with the time the stop was asked for.
 					return this.serializeInvestigation(

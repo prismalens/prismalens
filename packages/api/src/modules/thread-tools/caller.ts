@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { AccessLevel } from "@prismalens/config/harness";
-import type { OutsideAction } from "@prismalens/contracts/schemas";
+import type { OutsideAction, StoppedBy } from "@prismalens/contracts/schemas";
 import type { Prisma } from "@prismalens/database";
 import type { Failure, ToolOutcome } from "@prismalens/integrations/harness";
 
@@ -130,6 +130,8 @@ export interface ThreadCaller {
 		reason: "not_found" | "above_level",
 		threadId: string | null,
 	): Promise<void>;
+	/** This caller as the thread it stops will name it. */
+	stopper(): Promise<StoppedBy>;
 	/** A turn of this thread was stopped at this caller's word. */
 	noteStopped?(threadId: string): Promise<void>;
 	/**

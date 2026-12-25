@@ -2123,3 +2123,22 @@ describe("typing while a PrismaLens action waits", () => {
 		expect(h.answer).not.toHaveBeenCalled();
 	});
 });
+
+it("names the same thread as the stopper in the header's reason and the end line", async () => {
+	const completedAt = "2026-10-11T16:10:00.000Z";
+	finished({ status: "cancelled", startedAt: null, completedAt });
+	h.status = {
+		status: "stopped",
+		stoppedBy: { by: "thread", id: "t-2", title: "Fix the flaky test" },
+	};
+	h.realTranscript = true;
+	invState.events = [said(1, "first")];
+	await render();
+	const words = "Stopped by another thread, Fix the flaky test";
+	expect(q("status-label")?.querySelector(".sr-only")?.textContent).toBe(
+		`, ${words}`,
+	);
+	expect(q("transcript-end")?.textContent).toBe(
+		`${words} at ${formatClock(completedAt)}.`,
+	);
+});

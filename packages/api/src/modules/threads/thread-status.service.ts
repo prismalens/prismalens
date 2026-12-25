@@ -23,6 +23,7 @@ import {
 	SettledBySchema,
 	type SettledInfo,
 	SettleEndsSchema,
+	type StoppedBy,
 	TERMINAL_WORKFLOW_STATUSES,
 	type ThreadAsks,
 	type ThreadSection,
@@ -39,6 +40,7 @@ import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { AsksService } from "../asks/asks.service.js";
 import { shownAsk } from "../asks/shown-ask.js";
+import { stoppedByOf } from "../investigations/stopped-by.js";
 import { OUTSTANDING } from "./outstanding.js";
 import { isSettled } from "./settled.js";
 import { isQuiet, isUnseen, threadSection } from "./thread-sections.js";
@@ -115,7 +117,44 @@ export class ThreadStatusService {
 					now,
 				),
 			);
+		await this.nameStoppers(out);
 		return out;
+	}
+
+	/** Who stopped each thread that reads Stopped, when it wasn't the user, and whether it is still there. */
+	private async nameStoppers(
+		statuses: Map<string, ThreadStatusInfo>,
+	): Promise<void> {
+		const ids = [...statuses]
+			.filter(([, info]) => info.status === "stopped")
+			.map(([id]) => id);
+		if (!ids.length) return;
+		const rows = await this.prisma.investigation.findMany({
+			where: { id: { in: ids }, stoppedBy: { not: null } },
+			select: { id: true, stoppedBy: true },
+		});
+		const found = rows.flatMap(({ id, stoppedBy }) => {
+			const by = stoppedByOf(stoppedBy);
+			return by ? [{ id, by }] : [];
+		});
+		if (!found.length) return;
+		const named = (kind: StoppedBy["by"]) =>
+			found.flatMap(({ by }) => (by.by === kind ? [by.id] : []));
+		const [apps, threads] = await Promise.all([
+			this.prisma.toolClient.findMany({
+				where: { id: { in: named("app") }, removedAt: null },
+				select: { id: true },
+			}),
+			this.prisma.investigation.findMany({
+				where: { id: { in: named("thread") } },
+				select: { id: true },
+			}),
+		]);
+		const there = new Set([...apps, ...threads].map((r) => r.id));
+		for (const { id, by } of found) {
+			const stoppedBy = there.has(by.id) ? by : { ...by, gone: true };
+			statuses.set(id, { status: "stopped", stoppedBy });
+		}
 	}
 
 	/**
