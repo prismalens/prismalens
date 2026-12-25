@@ -742,7 +742,7 @@ test.describe("#1020 — thread list and Home", () => {
 			const row = page
 				.getByTestId("phone-menu")
 				.getByTestId("thread-row-wrap")
-				.filter({ hasText: "Thread 5" });
+				.filter({ hasText: "Thread 7" });
 			await row.getByTestId("row-why").tap();
 			const card = page.getByTestId("row-rest-card");
 			await expect(card).toHaveAttribute("data-side", "top");
