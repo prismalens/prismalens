@@ -170,6 +170,7 @@ const SHADOWS: Record<
 			["0 6px 12px -6px", ink(0.16)],
 			["0 20px 36px -12px", ink(0.22)],
 		],
+		"shadow-outline": [["inset 0 0 0 1px", ink(0.14)]],
 		"shadow-inset": [
 			["inset 0 1px 2px", ink(0.1)],
 			["inset 0 0 0 1px", ink(0.05)],
@@ -198,6 +199,7 @@ const SHADOWS: Record<
 			["0 4px 10px", black(0.35)],
 			["0 20px 40px -10px", black(0.6)],
 		],
+		"shadow-outline": [["inset 0 0 0 1px", white(0.13)]],
 		"shadow-inset": [
 			["inset 0 1px 3px", black(0.35)],
 			["inset 0 0 0 1px", white(0.03)],

@@ -292,6 +292,7 @@
 		0 0 0 1px oklch(0.25 0.03 235 / 0.09),
 		0 6px 12px -6px oklch(0.25 0.03 235 / 0.16),
 		0 20px 36px -12px oklch(0.25 0.03 235 / 0.22);
+	--shadow-outline: inset 0 0 0 1px oklch(0.25 0.03 235 / 0.14);
 	--shadow-inset:
 		inset 0 1px 2px oklch(0.25 0.03 235 / 0.1),
 		inset 0 0 0 1px oklch(0.25 0.03 235 / 0.05);
@@ -357,6 +358,7 @@
 	--shadow-float:
 		inset 0 1px 0 oklch(1 0 0 / 0.08), 0 0 0 1px oklch(1 0 0 / 0.1),
 		0 4px 10px oklch(0 0 0 / 0.35), 0 20px 40px -10px oklch(0 0 0 / 0.6);
+	--shadow-outline: inset 0 0 0 1px oklch(1 0 0 / 0.13);
 	--shadow-inset:
 		inset 0 1px 3px oklch(0 0 0 / 0.35), inset 0 0 0 1px oklch(1 0 0 / 0.03);
 	--shadow-button:

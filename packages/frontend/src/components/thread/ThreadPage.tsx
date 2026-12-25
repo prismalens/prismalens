@@ -2330,7 +2330,7 @@ export function ThreadPage({ id }: { id: string }) {
 								card={
 									<DetailsBox
 										{...boxProps}
-										className="max-h-full rounded-pool bg-surface-1"
+										className="outlined max-h-full rounded-dialog"
 									/>
 								}
 								className="pr-3"

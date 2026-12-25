@@ -25,6 +25,7 @@
   --color-hairline: var(--hairline);
   --shadow-raised: var(--shadow-raised);
   --shadow-float: var(--shadow-float);
+  --shadow-outline: var(--shadow-outline);
   --shadow-inset: var(--shadow-inset);
   --shadow-button: var(--shadow-button);
   --shadow-primary: var(--shadow-primary);
