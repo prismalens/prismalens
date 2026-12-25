@@ -95,12 +95,17 @@ describe("the managing pages' column", () => {
 		);
 	});
 
-	it("reads on past threads that only want a look until it has the one to answer, and links that", async () => {
+	it("reads on past threads that only want a look, opens none of them, and links the one to answer once it has it", async () => {
 		list.waiting = ["look-1", "look-2"];
 		list.unread = ["t-ask"];
 		list.asks = 1;
-		await column("/settings");
+		const early = await column("/settings");
 		expect(list.more).toHaveBeenCalledTimes(1);
+		expect(early.needs()?.textContent).toContain("3");
+		expect(early.needs()?.tagName).toBe("SPAN");
+		expect(early.needs()?.getAttribute("aria-label")).toBe(
+			"1 to answer, 2 need a look",
+		);
 		list.waiting = ["look-1", "look-2", "t-ask"];
 		list.unread = [];
 		const c = await column("/settings");

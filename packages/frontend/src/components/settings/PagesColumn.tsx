@@ -64,16 +64,28 @@ function Waiting() {
 	const first = ask ?? model.needs[0];
 	// An answer someone waits for can be past the first page, below newer threads that only want a look.
 	const { fetchNextPage } = feed;
-	const seek =
-		!ask &&
-		model.asksCount > 0 &&
-		feed.hasNextPage &&
-		!feed.isFetching &&
-		!feed.isError;
+	const seeking =
+		!ask && model.asksCount > 0 && feed.hasNextPage && !feed.isError;
+	const seek = seeking && !feed.isFetching;
 	useEffect(() => {
 		if (seek) void fetchNextPage();
 	}, [seek, fetchNextPage]);
 	if (!model.needsCount || !first) return null;
+	const face = (
+		<BadgeFace count={model.needsCount} asks={model.asksCount > 0} />
+	);
+	// Until that thread is read, a press could only open the wrong one.
+	if (seeking)
+		return (
+			<span
+				role="img"
+				aria-label={needsWords(model)}
+				className={cn(BADGE_CLASS, "h-8 px-2 text-meta hover:bg-transparent")}
+				data-testid="pages-needs"
+			>
+				{face}
+			</span>
+		);
 	return (
 		<Link
 			{...threadLink(first.thread)}
@@ -81,7 +93,7 @@ function Waiting() {
 			className={cn(BADGE_CLASS, "h-8 px-2 text-meta")}
 			data-testid="pages-needs"
 		>
-			<BadgeFace count={model.needsCount} asks={model.asksCount > 0} />
+			{face}
 		</Link>
 	);
 }
