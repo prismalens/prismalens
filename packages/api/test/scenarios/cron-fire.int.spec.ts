@@ -240,6 +240,19 @@ describe("A schedule's waiting message the person deletes", () => {
 		expect([(await t.causes()).at(-1), await t.state()]).toEqual(["removed", "skipped"]);
 	}, 90_000);
 
+	it("says it was removed once the turn ends when that could not be recorded and a Stop ended its wake", async () => {
+		const t = await removedOne({ unrecorded: true });
+		expect(await t.causes()).not.toContain("removed");
+		const { endAgentWakes } = await import("../../src/modules/wakes/agent-wakes.js");
+		await endAgentWakes(t.prisma, [t.id]);
+		expect(await t.state()).toBe("cancelled");
+
+		t.mend();
+		await pl.api(`${threadPath(t.id)}/cancel`, { method: "POST" });
+
+		await saysRemoved(t);
+	}, 90_000);
+
 	it("doesn't cost the schedule its next time when that is the first pass after", async () => {
 		const t = await removedOne();
 		await t.approve();

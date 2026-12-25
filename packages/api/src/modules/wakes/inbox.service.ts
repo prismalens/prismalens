@@ -36,6 +36,14 @@ import { TREE_BRANCH, treeMessageText } from "../thread-tree/tree-text.js";
 import { registryFacts } from "./session.js";
 import type { Wake } from "./wakes.service.js";
 
+/** A removal, and the ends of the turn it was made in: they record one that could not be stored. */
+const SAYS_REMOVED: ReadonlySet<CanonicalEvent["kind"]> = new Set([
+	"message_withdrawn",
+	"branch_done",
+	"error",
+	"run_interrupted",
+]);
+
 type Inbound = Extract<CanonicalEvent, { kind: "message_inbound" }>;
 export type InboundEntry = Pick<
 	Inbound,
@@ -105,10 +113,9 @@ export class InboxService implements OnModuleInit {
 	onModuleInit(): void {
 		this.investigations.onEventsAppended(async (id, events) => {
 			await this.markDelivered(id, events);
-			// Said as it is removed: a Stop or a settle may end its wake before that is looked at.
-			for (const e of events)
-				if (e.kind === "message_withdrawn")
-					await this.failed(id, e.messageId, { cause: "removed" });
+			// Not left to its wake, which a Stop or a settle may end first.
+			if (events.some((e) => SAYS_REMOVED.has(e.kind)))
+				await this.closeRemoved(id);
 		});
 	}
 
@@ -274,6 +281,21 @@ export class InboxService implements OnModuleInit {
 			state: "failed",
 			...cause,
 		});
+	}
+
+	/** Ends every row still waiting for a message the person removed. */
+	private async closeRemoved(threadId: string): Promise<void> {
+		const waiting = [...(await this.latest(threadId))].filter(
+			([, e]) => e.state === "waiting",
+		);
+		if (!waiting.length) return;
+		const gone = new Set(
+			(
+				await this.investigations.allEvents(threadId, ["message_withdrawn"])
+			).flatMap((e) => (e.kind === "message_withdrawn" ? [e.messageId] : [])),
+		);
+		for (const [id] of waiting)
+			if (gone.has(id)) await this.failed(threadId, id, { cause: "removed" });
 	}
 
 	/** Each message's latest state on this thread. */
