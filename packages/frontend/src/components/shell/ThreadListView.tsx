@@ -201,7 +201,7 @@ export function ThreadListView({
 							setShown((s) => ({ ...s, [k]: to }));
 							if (rows[k].length < to) onMore?.();
 						}}
-						className="flex h-8 items-center rounded-control pl-8 text-left text-meta text-text-3 outline-none hover:bg-row-hover hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent touch:h-11"
+						className="flex h-8 items-center rounded-control pl-7.5 text-left text-meta text-text-3 outline-none hover:bg-row-hover hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent touch:h-11"
 						data-testid={`${k}-show-more`}
 					>
 						Show {left} more
@@ -270,7 +270,8 @@ export function ThreadListView({
 					className={cn(
 						"flex flex-col",
 						atFoot
-							? "sticky -bottom-2 z-20 -mb-2 bg-sidebar after:absolute after:inset-x-0 after:top-0 after:h-px after:bg-hairline"
+							? // The line is above the head, which is a layer of its own.
+								"sticky -bottom-2 z-20 -mb-2 bg-sidebar after:absolute after:inset-x-0 after:top-0 after:z-20 after:h-px after:bg-hairline"
 							: "pt-2",
 						atFoot && !notice && "mt-auto",
 					)}
