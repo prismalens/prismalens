@@ -23,12 +23,15 @@ import { UnattendedGithubRow } from "@/components/settings/HarnessSettings";
 import { PermissionsSettings } from "@/components/settings/PermissionsSettings";
 import { ToolsSettings } from "@/components/settings/ToolsSettings";
 import { SettleDialog } from "@/components/shell/SettleDialog";
+import { CommandRows } from "@/components/thread/box/BoxCommands";
+import { ScheduleRows } from "@/components/thread/box/BoxSchedules";
 import { GitOutcome } from "@/components/thread/git/GitOutcome";
 import { KindTab } from "@/components/thread/panel/KindTab";
 import { PrFinish } from "@/components/thread/panel/PrFinish";
 import { PrSubscriptions } from "@/components/thread/panel/PrSubscriptions";
 import { RewindDialog } from "@/components/thread/RewindDialog";
 import type { RewindTarget } from "@/components/thread/use-rewind";
+import { useThreadCommands } from "@/lib/api/hooks/use-scheduled-orpc";
 import { Route as ScheduleRoute } from "@/routes/_authenticated/schedules/$id";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
 
@@ -267,7 +270,45 @@ const openMenu = async () => {
 	await press(tid("menu-delete"));
 };
 
+const BoxCommandRows = () => (
+	<CommandRows commands={useThreadCommands(THREAD)} />
+);
+
 const USES: Use[] = [
+	{
+		name: "thread/box/BoxCommands",
+		file: "components/thread/box/BoxCommands.tsx",
+		mount: () => <BoxCommandRows />,
+		api: {
+			"threads.commands": j(
+				'{"commands":[{"id":"cmd-1","command":"pnpm test --watch","reason":"Keep it running","startedAt":"2026-01-01T00:00:00Z"}]}',
+			),
+		},
+		route: "threads.stopCommand",
+		result: { stopped: true },
+		sends: { id: THREAD, commandId: "cmd-1" },
+		opener: () => tid("details-command-stop"),
+	},
+	{
+		name: "thread/box/BoxSchedules",
+		file: "components/thread/box/BoxSchedules.tsx",
+		mount: () => <ScheduleRows threadId={THREAD} context={projectContext} />,
+		api: {
+			"threads.cron": j(
+				'{"jobs":[{"id":"job-1","name":"Error rate","schedule":"0 9 * * *","prompt":"Read it","createdBy":"agent","skipIfBusy":false,"paused":null,"recurring":true,"next":null,"expires":null,"pending":false,"lastFiredAt":null,"skipped":0,"createdAt":"2026-01-01T00:00:00Z"}]}',
+			),
+		},
+		route: "threads.deleteCron",
+		result: { removed: true },
+		sends: { id: THREAD, jobId: "job-1" },
+		opener: () => {
+			const row = document.querySelector<HTMLElement>(
+				'[data-testid="details-schedule"] [aria-expanded=false], [data-testid="details-schedule"][aria-expanded=false]',
+			);
+			row?.click();
+			return tid("details-job-delete");
+		},
+	},
 	{
 		name: "thread/GitOutcome abort merge",
 		file: "components/thread/git/GitOutcome.tsx",
