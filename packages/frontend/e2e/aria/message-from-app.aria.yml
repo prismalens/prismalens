@@ -1,0 +1,12 @@
+- text: A connected app's messages, and a batch it shares with yours
+- log:
+  - list:
+    - listitem:
+      - text: /\d+:\d+, sent From Claude Code/
+      - paragraph: List the open pull requests that touch checkout.
+    - listitem:
+      - text: /\d+:\d+ From Claude Code, not delivered/
+      - paragraph: Then rank them by risk.
+    - listitem:
+      - text: /\d+:\d+, delivered at the next pause You/
+      - paragraph: Skip the drafts. From Claude Code Add who owns each one.

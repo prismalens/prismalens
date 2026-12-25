@@ -1,0 +1,12 @@
+- 'heading "The page an app opens: the owner''s browser" [level=2]'
+- text: PrismaLens
+- heading "Allow Claude Code?" [level=1]
+- paragraph: /Only if you just started this, through localhost:\d+\. Its sign-in goes back to localhost\./
+- text: Threads
+- combobox "Threads": Read, start and reply
+- text: Highest permission
+- combobox "Highest permission": Auto
+- text: Projects
+- 'button "Projects: All projects"'
+- button "Refuse Claude Code"
+- button "Allow Claude Code"
