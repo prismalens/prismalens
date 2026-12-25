@@ -985,14 +985,25 @@ const editingAs = (
 	removed: noop,
 	pending: false,
 });
-const WAITING: ({ id: string; empty?: boolean } & ComponentProps<
+const WAITING: ({ id: string; title: string; empty?: boolean } & ComponentProps<
 	typeof WaitingList
 >)[] = [
-	{ id: "working", queued: LINE.slice(0, 2) },
-	{ id: "the-box-is-empty", empty: true, queued: LINE.slice(0, 2) },
-	{ id: "stopped-by-you", held: { ...YOU, jobs: 2 }, queued: LINE },
+	{ id: "waiting-working", title: "Working", queued: LINE.slice(0, 2) },
 	{
-		id: "stopped-by-a-thread",
+		id: "waiting-box-is-empty",
+		title: "The message box is empty",
+		empty: true,
+		queued: LINE.slice(0, 2),
+	},
+	{
+		id: "waiting-stopped-by-you",
+		title: "Stopped by you",
+		held: { ...YOU, jobs: 2 },
+		queued: LINE,
+	},
+	{
+		id: "waiting-stopped-by-a-thread",
+		title: "Stopped by a thread",
 		held: stoppedBy({
 			kind: "thread",
 			name: "Move the checkout service to the shared connection pool and retire the old one",
@@ -1000,18 +1011,27 @@ const WAITING: ({ id: string; empty?: boolean } & ComponentProps<
 		queued: LINE.slice(0, 1),
 	},
 	{
-		id: "the-last-run-failed",
+		id: "waiting-last-run-failed",
+		title: "The last run failed",
 		held: stoppedBy({ kind: "system" }, "failed_run"),
 		queued: LINE.slice(0, 1),
 	},
 	{
-		id: "edits",
+		id: "waiting-edits",
+		title: "Edits: left, elsewhere and here",
 		queued: LINE.slice(0, 4),
 		editing: editingAs({ w1: "left", w2: "elsewhere", w4: "here" }),
 	},
-	{ id: "view-only", held: YOU, viewOnly: true, queued: LINE.slice(0, 2) },
 	{
-		id: "not-continued",
+		id: "waiting-view-only",
+		title: "A device that may only watch",
+		held: YOU,
+		viewOnly: true,
+		queued: LINE.slice(0, 2),
+	},
+	{
+		id: "waiting-not-continued",
+		title: "Continue didn't work",
 		held: { ...YOU, error: "PrismaLens can't be reached. Try again." },
 		queued: LINE.slice(0, 1),
 	},
@@ -1037,8 +1057,8 @@ export const composerGallery: GallerySection[] = [
 		title: "Messages that wait, above the message box",
 		render: () => (
 			<div className="grid max-w-[760px] gap-3">
-				{WAITING.map(({ id, empty, editing, ...line }) => (
-					<Stage key={id} id={id} caption={id.replaceAll("-", " ")}>
+				{WAITING.map(({ id, title, empty, editing, ...line }) => (
+					<Stage key={id} id={id} caption={title}>
 						<Box>
 							<DockLeadProvider lead="send" empty={empty} setAskWaiting={noop}>
 								<WaitingList

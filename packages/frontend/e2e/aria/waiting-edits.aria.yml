@@ -1,0 +1,23 @@
+- text: "Edits: left, elsewhere and here"
+- list:
+  - listitem:
+    - button "Also check the pool size on checkout-api"
+    - text: "Files: 1 You are still editing this"
+    - button "Go on editing"
+    - button "Cancel edit"
+    - button "Remove"
+  - listitem:
+    - 'button "Fix the login page: The staging token is rotated, use the new one"'
+    - text: Editing on another device
+    - button "Edit here"
+    - button "Remove"
+  - listitem:
+    - 'img "Sent by: Waiting, 3 of 4: Behind 1 other"'
+    - 'button "Schedule: Nightly check"'
+    - text: /\d+ min/
+    - button "Send now, stops Codex's work"
+    - button "Remove"
+  - listitem:
+    - button "Then write the changelog entry"
+    - text: Editing
+    - button "Remove"
