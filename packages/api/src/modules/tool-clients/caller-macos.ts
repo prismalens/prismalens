@@ -53,6 +53,7 @@ export function processIn(line: string): CallerProcess | null {
 	};
 }
 
+const PS = "/bin/ps";
 const COLUMNS = "pid=,ppid=,pgid=,lstart=,comm=";
 
 /**
@@ -61,8 +62,8 @@ const COLUMNS = "pid=,ppid=,pgid=,lstart=,comm=";
  */
 async function mark(process: CallerProcess): Promise<MarkPresence> {
 	const pid = String(process.pid);
-	const shown = await run("ps", ["-E", "-ww", "-o", "command=", "-p", pid]);
-	const now = processIn(await run("ps", ["-o", COLUMNS, "-p", pid]));
+	const shown = await run(PS, ["-E", "-ww", "-o", "command=", "-p", pid]);
+	const now = processIn(await run(PS, ["-o", COLUMNS, "-p", pid]));
 	if (now?.birth !== process.birth) return "unknown";
 	return ` ${shown}`.includes(` ${AGENT_MARK}=`) ? "present" : "unknown";
 }
@@ -72,7 +73,7 @@ export function macCallerHost(): CallerHost {
 		platform: "darwin",
 		owners: async (clientPort, serverPort) =>
 			ownersIn(
-				await run("lsof", [
+				await run("/usr/sbin/lsof", [
 					"-nP",
 					"-a",
 					`-iTCP:${clientPort}`,
@@ -83,7 +84,7 @@ export function macCallerHost(): CallerHost {
 				serverPort,
 			),
 		processes: async () =>
-			(await run("ps", ["-axo", COLUMNS]))
+			(await run(PS, ["-axo", COLUMNS]))
 				.split("\n")
 				.flatMap((line) => processIn(line) ?? []),
 		mark,
