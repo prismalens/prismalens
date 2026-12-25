@@ -6,9 +6,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Pin } from "lucide-react";
 import { runOnTarget } from "@/components/kit/registry";
 import { Hint } from "@/components/shared/Hint";
-import { userMovedThreads } from "@/hooks/use-list-hold";
-import { threadMenuMutations } from "@/lib/api/hooks/use-threads-orpc";
 import { cn } from "@/lib/utils";
+import { pinThread } from "./pin-thread";
 
 /** The row's pin where there is a mouse: it pins and unpins. A pinned one always shows. */
 export function RowPin({
@@ -21,13 +20,10 @@ export function RowPin({
 	const queryClient = useQueryClient();
 	const on = !!thread.pinnedAt;
 	const label = on ? "Unpin" : "Pin";
-	const toggle = () => {
-		// The reader moved this row: the list applies it now, not after they leave.
-		userMovedThreads([thread.id]);
+	const toggle = () =>
 		void runOnTarget("thread.pin", thread.id, () =>
-			threadMenuMutations.pin(queryClient).mutate({ id: thread.id, on: !on }),
+			pinThread(queryClient, thread),
 		);
-	};
 	return (
 		<Hint label={label}>
 			<button

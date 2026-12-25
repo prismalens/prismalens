@@ -151,7 +151,6 @@ export async function addProjectFromHome(
 export const USER_WORDS = [
 	'[data-testid="project-name"]',
 	'[data-testid="project-path"]',
-	'[data-testid="project-thread-row"]',
 	'[data-testid="thread-title"]',
 	'[data-testid="thread-row"]',
 	'[data-testid="transcript"]',

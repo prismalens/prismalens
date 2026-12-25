@@ -12,6 +12,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { Problem } from "@/components/shared/State";
 import { ListRow } from "@/components/shell/ListRow";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { useOpenSearch } from "@/components/shell/SearchHost";
@@ -49,6 +50,8 @@ export interface ThreadListViewProps {
 	/** Unsettled threads, past what loaded too. */
 	total?: number;
 	hasMore?: boolean;
+	/** The last page asked for did not load. */
+	moreFailed?: boolean;
 	onMore?: () => void;
 	/** Feed pages loaded: a page that brings no row for a short section still asks for the next. */
 	pages?: number;
@@ -85,6 +88,7 @@ export function ThreadListView({
 	leaving,
 	total,
 	hasMore = false,
+	moreFailed = false,
 	onMore,
 	pages,
 	filter,
@@ -105,8 +109,9 @@ export function ThreadListView({
 	const settleNow = useRef(onSettle);
 	settleNow.current = onSettle;
 	const settle = useCallback((t: ThreadRow) => settleNow.current?.(t), []);
-	const keep = (n: ListNode) =>
-		(!filter || filter(n)) && (!seeking || matchesSearch(n, words));
+	function keep(n: ListNode) {
+		return (!filter || filter(n)) && (!seeking || matchesSearch(n, words));
+	}
 	const rows: Record<SectionKey, ListNode[]> = {
 		pinned: model.pinned.filter(keep),
 		threads: model.active.filter(keep),
@@ -123,14 +128,15 @@ export function ThreadListView({
 	};
 
 	// What needs you comes first in the feed, so the badge's list, on the same
-	// pages, is whole a page or two in. A search looks through every thread, and an open section fills to what it says it shows.
+	// pages, is whole a page or two in. A search or a
+	// filter looks through every thread, and an open section fills to what it says it shows.
 	const short = (["threads", "settled"] as const).some(
 		(k) =>
 			(k !== "settled" || showsSettled) &&
 			rows[k].length < Math.min(shown[k], totals[k]),
 	);
 	const wantsMore =
-		hasMore && (seeking || short || model.needs.length < model.needsCount);
+		hasMore && (narrowed || short || model.needs.length < model.needsCount);
 	const more = useRef(onMore);
 	more.current = onMore;
 	const askFor = wantsMore ? `${pages ?? 0}` : null;
@@ -168,9 +174,12 @@ export function ThreadListView({
 		const past = rows[k].slice(shown[k]).find((n) => n.id === currentId);
 		return past ? [past] : open && !loaded && openIn === k ? [open] : [];
 	};
+	const hasThreads = totals.threads > 0 || below("threads").length > 0;
 	const list = (k: SectionKey): ReactNode => {
 		const after = below(k);
-		const left = totals[k] - shown[k] - after.length;
+		// On no page yet, the open row may or may not be in the server's count: no number then.
+		const unsure = after.length > 0 && !loaded && hasMore;
+		const left = totals[k] - shown[k] - (loaded ? after.length : 0);
 		return (
 			<>
 				{[...rows[k].slice(0, narrowed ? undefined : drawn[k]), ...after].map(
@@ -204,7 +213,7 @@ export function ThreadListView({
 						className="flex h-8 items-center rounded-control pl-7.5 text-left text-meta text-text-3 outline-none hover:bg-row-hover hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent touch:h-11"
 						data-testid={`${k}-show-more`}
 					>
-						Show {left} more
+						{unsure ? "Show more" : `Show ${left} more`}
 					</button>
 				)}
 			</>
@@ -238,18 +247,29 @@ export function ThreadListView({
 			data-testid="thread-sections"
 		>
 			{rows.pinned.length > 0 && section("pinned", list("pinned"))}
-			{totals.threads > 0 && section("threads", list("threads"))}
-			{!seeking && totals.pinned + totals.threads === 0 && (
+			{hasThreads && section("threads", list("threads"))}
+			{!seeking && totals.pinned === 0 && !hasThreads && (
 				<p
 					className="px-8 py-1 text-meta text-text-3"
 					data-testid="threads-empty"
 				>
-					{totals.settled > 0
-						? "No open threads"
-						: filter
-							? "No threads match"
-							: "No threads yet"}
+					{filter && hasMore
+						? moreFailed
+							? null
+							: "Searching"
+						: totals.settled > 0
+							? "No open threads"
+							: filter
+								? "No threads match"
+								: "No threads yet"}
 				</p>
+			)}
+			{narrowed && moreFailed && (
+				<Problem
+					text="Not every thread was searched."
+					onRetry={onMore}
+					className="px-3"
+				/>
 			)}
 			{notice && (
 				<div
@@ -292,7 +312,7 @@ export function ThreadListView({
 			)}
 			{seeking && (
 				<>
-					{none && (
+					{none && !moreFailed && (
 						<p
 							role="status"
 							className="px-3 pt-4 pb-1 text-text-3"

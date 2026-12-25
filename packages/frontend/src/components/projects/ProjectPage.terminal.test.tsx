@@ -70,10 +70,6 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
 	}),
 	useRunBase: () => ({ data: undefined, isPending: true, isLoading: true }),
 }));
-vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
-	useThreadAskState: () => ({ statusFor: (_id: string, i: unknown) => i }),
-	useThreads: () => ({ data: { data: [] }, isLoading: false, error: null }),
-}));
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ data: undefined }),
 }));

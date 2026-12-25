@@ -256,6 +256,7 @@ export function NotifyChoicesView({
 							<span data-testid="notify-permission-why">{perm.hint}</span>
 						)
 					}
+					wholeDescription
 					testId="notify-permission"
 				>
 					<span className="flex items-center gap-2">

@@ -267,8 +267,8 @@ describe("the list's sections", () => {
 
 describe("a row's pin", () => {
 	const pinOf = (id: string) =>
-		document.querySelector<HTMLElement>(
-			`[data-row="${id}"] [data-testid="row-pin"]`,
+		document.querySelector<HTMLButtonElement>(
+			`[data-row="${id}"] button[data-testid="row-pin"]`,
 		);
 	it("is a button that pins an unpinned thread and unpins a pinned one, and opens neither", async () => {
 		const { router } = await draw({
@@ -290,17 +290,29 @@ describe("a row's pin", () => {
 		]);
 		expect(router.state.location.pathname).toBe("/");
 	});
-	it("is offered on no settled row, which would stay in Settled", async () => {
+	it("is offered on no settled row that is not pinned, and unpins one that is", async () => {
 		await draw({
 			model: listOf(
 				row("d", "done", 1),
 				row("s", "done", 9, { settledAt: ago(8), section: "settled" }),
+				row("sp", "done", 10, {
+					settledAt: ago(8),
+					section: "settled",
+					pinnedAt: ago(9),
+				}),
 			),
 		});
 		await press(q("settled-toggle"));
-		await until(() => expect(pinOf("d")).not.toBeNull());
-		expect(rowsIn("settled")).toEqual(["s"]);
+		await until(() => expect(rowsIn("settled")).toEqual(["s", "sp"]));
+		expect(pinOf("d")?.getAttribute("aria-label")).toBe("Pin");
 		expect(pinOf("s")).toBeNull();
+		expect(pinOf("sp")?.getAttribute("aria-label")).toBe("Unpin");
+		await press(pinOf("sp"));
+		await until(() =>
+			expect(pin.mock.calls.map((c) => c[0])).toEqual([
+				{ id: "sp", on: false },
+			]),
+		);
 	});
 });
 

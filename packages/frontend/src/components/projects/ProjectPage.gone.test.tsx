@@ -8,12 +8,19 @@ import { type ApiRequest, renderWithApp } from "@/test/render";
 import { ProjectPage } from "./ProjectPage";
 
 vi.mock("@tanstack/react-router", () => ({
-	Link: ({ children }: { children?: ReactNode }) => <a href="/">{children}</a>,
+	Link: ({
+		children,
+		"data-testid": testId,
+	}: {
+		children?: ReactNode;
+		"data-testid"?: string;
+	}) => (
+		<a href="/" data-testid={testId}>
+			{children}
+		</a>
+	),
 	useNavigate: () => () => {},
 	useLocation: () => "",
-}));
-vi.mock("@/components/thread/NewThread", () => ({
-	NewThread: () => <div data-testid="message-box" />,
 }));
 vi.mock("@/components/settings/SourceDisplaySettings", () => ({
 	PrDefaults: () => null,
@@ -27,10 +34,6 @@ vi.mock("./ProjectRepositories", () => ({ ProjectRepositories: () => null }));
 vi.mock("./RemoveProject", () => ({
 	RemoveProject: ({ open }: { open: boolean }) =>
 		open ? <div data-testid="remove-dialog" /> : null,
-}));
-vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
-	useThreadAskState: () => ({ statusFor: () => ({}) }),
-	useThreads: () => ({ data: { data: [] }, isLoading: false, error: null }),
 }));
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -146,7 +149,7 @@ async function page({ canEdit = true, refusal = null as string | null } = {}) {
 }
 
 describe("a project page whose folder is gone", () => {
-	it('shows "Folder is gone" with the path in place of the message box', async () => {
+	it('shows "Folder is gone" with the path and offers no New thread', async () => {
 		const p = await page();
 		expect(p.byId("project-gone")?.querySelector("h2")?.textContent).toBe(
 			"Folder is gone",
@@ -154,17 +157,15 @@ describe("a project page whose folder is gone", () => {
 		expect(p.byId("project-gone")?.querySelector("p")?.textContent).toBe(
 			"Nothing is at C:/work/shop. If it moved, show where it is now: its threads and settings stay.",
 		);
-		expect(p.byId("message-box")).toBeNull();
+		expect(p.byId("project-go-new")).toBeNull();
 	});
 
-	it("posts the picked folder on Locate and brings the message box back", async () => {
+	it("posts the picked folder on Locate and brings New thread back", async () => {
 		const p = await page();
 		await p.locate("C:/moved/shop");
 		await until(() => expect(p.byId("project-gone")).toBeNull());
 		expect(p.server.located).toStrictEqual([{ path: "C:/moved/shop" }]);
-		expect(
-			p.container.querySelectorAll('[data-testid="message-box"]'),
-		).toHaveLength(1);
+		expect(p.byId("project-go-new")?.textContent).toBe("New thread");
 	});
 
 	it("keeps the picked folder and the message in Locate's dialog when it is refused, and Use tries again", async () => {
@@ -207,7 +208,9 @@ describe("removing a project from its page", () => {
 		const p = await page();
 		const button = p.byId("project-remove");
 		expect(button?.textContent).toBe("Remove project");
-		expect(p.container.querySelector("header")?.textContent).toBe("shop");
+		expect(p.container.querySelector("header")?.textContent).toBe(
+			"shopThreads",
+		);
 		const section = p.byId("project-remove-section");
 		expect(section?.contains(button)).toBe(true);
 		expect(section?.nextElementSibling).toBeNull();

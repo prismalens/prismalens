@@ -55,7 +55,7 @@ it("Show more counts what needs you, what runs and the rest, past the page that 
 									needs: 2,
 									working: 17,
 									active: 21,
-									settled: 0,
+									settled: 3,
 									needsThreads: 2,
 								},
 							},

@@ -372,15 +372,15 @@ const ThreadBrowser = lazyPart(
 /** A session that received the prompt can pick up where it stopped. */
 const RETRY_NOTE = "Try that again.";
 
-/** Where Back goes: the thread's project, or home. */
+/** Where Back goes: New thread, on the thread's project when it has one. */
 function backOf(inv: { repositoryId?: string | null }) {
 	if (inv.repositoryId)
 		return {
-			to: "/projects/$id" as const,
-			params: { id: inv.repositoryId },
-			label: "Back to the project",
+			to: "/new" as const,
+			search: { project: inv.repositoryId },
+			label: "Back to New thread in this project",
 		};
-	return { to: "/" as const, params: {}, label: "Back home" };
+	return { to: "/" as const, search: {}, label: "Back home" };
 }
 
 /**
@@ -1785,7 +1785,7 @@ export function ThreadPage({ id }: { id: string }) {
 			className="flex min-h-(--header-h) shrink-0 items-center gap-2 bg-surface-1 py-1.5 pr-3 pl-2 max-sm:gap-1 max-sm:pr-1 max-sm:pl-1"
 		>
 			<Button variant="ghost" size="icon-lg" aria-label={back.label} asChild>
-				<Link to={back.to} params={back.params}>
+				<Link to={back.to} search={back.search}>
 					<ChevronLeft />
 				</Link>
 			</Button>

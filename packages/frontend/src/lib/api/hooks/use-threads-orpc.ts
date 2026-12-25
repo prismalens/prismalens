@@ -12,6 +12,7 @@ import type {
 	ThreadStatusInfo,
 } from "@prismalens/contracts";
 import {
+	type InfiniteData,
 	MutationObserver,
 	partialMatchKey,
 	type QueryClient,
@@ -105,10 +106,28 @@ const feedOptions = (input: ThreadFeedInput) =>
 		getNextPageParam: (last) => last.nextCursor ?? undefined,
 	});
 
+/** Each thread once: a pinned one is on the first page and again at its own place. */
+const onceEach = (
+	data: InfiniteData<ThreadFeed, number>,
+): InfiniteData<ThreadFeed, number> => {
+	const seen = new Set<string>();
+	return {
+		...data,
+		pages: data.pages.map((p) => ({
+			...p,
+			units: p.units.filter((u) => {
+				const key = u.threads.map((t) => t.id).join();
+				return !seen.has(key) && seen.add(key);
+			}),
+		})),
+	};
+};
+
 /** Every thread in its section, a page of units at a time, refetched while anything is live. */
 export function useThreadFeed(input: ThreadFeedInput, enabled = true) {
 	return useInfiniteQuery({
 		...feedOptions(input),
+		select: onceEach,
 		enabled,
 		refetchInterval: useLiveRefreshInterval(),
 		placeholderData: (prev) => prev,
