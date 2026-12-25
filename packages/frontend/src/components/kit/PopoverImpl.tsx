@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import * as PopoverPrimitive from "@radix-ui/react-popover";
-import { useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import { Hint } from "@/components/shared/Hint";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { titleRowHeight } from "@/lib/desktop";
@@ -15,6 +15,7 @@ import { FAMILY_CLASS, type KitPopoverProps, SURFACE } from "./Popover";
 
 export function KitPopover({
 	trigger,
+	anchorRef,
 	family,
 	side = "bottom",
 	align = "start",
@@ -78,7 +79,11 @@ export function KitPopover({
 	);
 	return (
 		<PopoverPrimitive.Root open={shown} onOpenChange={change}>
-			{hint ? (
+			{anchorRef ? (
+				<PopoverPrimitive.Anchor
+					virtualRef={anchorRef as RefObject<HTMLElement>}
+				/>
+			) : hint ? (
 				<Hint label={hint} {...hintProps}>
 					{t}
 				</Hint>
@@ -104,6 +109,12 @@ export function KitPopover({
 					data-family={family}
 					className={cn(SURFACE, FAMILY_CLASS[family], "p-1")}
 					{...contentProps}
+					onInteractOutside={(e) => {
+						// A press on the anchor's own buttons is theirs to answer.
+						if (anchorRef?.current?.contains(e.target as Node))
+							e.preventDefault();
+						contentProps?.onInteractOutside?.(e);
+					}}
 					onEscapeKeyDown={(e) => {
 						// Escape inside an input method ends the composition; it never closes the popup.
 						escapeAsked.current = e;

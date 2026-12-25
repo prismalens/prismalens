@@ -28,6 +28,7 @@ const AgentSessionSchema = z.object({
 	checkpoint: z.string().nullable().default(null),
 	model: z.string().nullable(),
 	effort: z.string().nullable(),
+	fast: z.boolean().nullable().optional(),
 	/** It started work on its own when reopened: it gets handoffs from then on. */
 	noReturn: z.boolean().optional(),
 });

@@ -197,6 +197,8 @@ export const claudeCode = defineAgent({
 		limitsBeforeRun: "claude-sdk",
 		// claude-agent-acp 0.109.0 `session-fast-mode.js`.
 		fastModeOption: "fast",
+		// The same adapter's `session-ultracode.js`: offered on the models that take `xhigh`.
+		ultraOption: { id: "ultracode", effort: "xhigh" },
 		routingEnvKeys: [
 			"ANTHROPIC_BASE_URL",
 			"CLAUDE_CODE_USE_BEDROCK",

@@ -19,14 +19,10 @@ import { AskDock } from "./composer/AskDock";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import { getEditor, settleEditor } from "./composer/editor/test-helpers";
 
+vi.mock("@/components/agent/AgentControl", () => ({
+	AgentControl: () => null,
+}));
 vi.mock("@/components/agent/AgentPicker", () => ({
-	ModelChip: ({ model }: { model: string }) => (
-		<span data-testid="model-chip">{model}</span>
-	),
-	EffortChip: () => <span data-testid="effort-chip" />,
-	ModeChip: ({ level }: { level: string }) => (
-		<span data-testid="access-chip">{level}</span>
-	),
 	effortLevels: (h?: { checked?: { efforts?: unknown[] } }) =>
 		h?.checked?.efforts ?? [],
 	useAgentChoice: () => ({ axes: { accessLevels: {} } }),

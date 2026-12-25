@@ -8,6 +8,23 @@ export function itemFromHash(): string | undefined {
 	return m?.[1] ? decodeURIComponent(m[1]) : undefined;
 }
 
+/** A touch screen, where moving focus into a text box raises the keyboard. */
+export const coarsePointer = (): boolean =>
+	!!globalThis.matchMedia?.("(pointer: coarse)").matches;
+
+let sent: string | null = null;
+
+/** A first message opened thread `id`: its box takes the next words. Touch is left out, as focus there raises the keyboard. */
+export function openedBySend(id: string) {
+	sent = coarsePointer() ? null : id;
+}
+
+/** Whether the thread now opening is the one a send just made; any other one forgets it. */
+export function wasOpenedBySend(id: string): boolean {
+	if (sent !== id) sent = null;
+	return sent === id;
+}
+
 /** Where a thread opens: at a linked item, else at its first unseen event (#1101 category 3). */
 export function threadLanding(): { at?: string; position?: string } {
 	const at = itemFromHash();
